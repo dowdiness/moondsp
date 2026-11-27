@@ -113,6 +113,9 @@ check_manifest "trig/moon.pkg" '^$'
 check_manifest "dsp/moon.pkg" '^(dowdiness/moondsp/trig)$'
 check_manifest "identity/moon.pkg" '^$'
 check_manifest "codec/wav/moon.pkg" '^$'
+# The fixture generator for codec/wav's ffmpeg tests (ADR-0036) imports no
+# moondsp package, so its expected values do not come from the code under test.
+check_manifest "scripts/gen_wav_fixtures/moon.pkg" '^$'
 check_manifest "control/moon.pkg" '^$'
 check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|identity))$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/pattern)$'
