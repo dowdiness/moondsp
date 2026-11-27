@@ -66,10 +66,11 @@ that sits outside them and imports no moondsp package.
 - ADR-0001's dependency rules hold: `codec/wav` adds no edge into `dsp` or
   any other layer, so `dsp`'s internal dependencies stay as ADR-0027 left
   them.
-- The ffmpeg cross-check tests embed ffmpeg-made WAV files and the expected
-  samples as hex, so they run on every CI target without ffmpeg. The script
-  that generated them is not in the repository, so the fixtures cannot be
-  regenerated.
+- The ffmpeg cross-check tests embed WAV files that ffmpeg wrote as hex, so
+  they run on every CI target without ffmpeg. `scripts/gen_wav_fixtures`, a
+  native-only MoonBit program that imports no moondsp package, regenerates
+  them with ffmpeg. It uses the experimental `moonbitlang/core/async`
+  process and file APIs, which only that program depends on.
 - Whether adding FLAC brings in a `moonbitlang/x` dependency is for a later
   ADR.
 

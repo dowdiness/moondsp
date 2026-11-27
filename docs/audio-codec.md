@@ -60,7 +60,13 @@ The contract of `codec/wav` is written as QuickCheck properties in
 Expected values come from the format itself, not from the code under test, and the
 generators favor full scale, half steps, values past ±1, non-finite input, and header
 fields at their limits. `wav_test.mbt` keeps hand-built examples, and
-`ffmpeg_crosscheck_test.mbt` compares five ffmpeg fixtures (s16, s24, and f32) sample by sample.
+`ffmpeg_crosscheck_test.mbt` decodes five small files that ffmpeg wrote (16-bit, 24-bit
+EXTENSIBLE, float32 with a fact chunk, and LIST metadata), embedded as hex, and checks that they
+return exactly the samples ffmpeg was given. Regenerate it with ffmpeg on PATH:
+
+```sh
+NEW_MOON_MOD=0 moon run scripts/gen_wav_fixtures --target native
+```
 
 ## License and sources
 
