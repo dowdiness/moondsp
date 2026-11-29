@@ -42,10 +42,10 @@ fn check(
   samples~ : Array[Double],
 ) -> Unit raise {
   let f = @wav.decode(bytes_of_hex(hex))
-  assert_true(f.source_format() == format)
-  assert_true(f.channels() == channels)
-  assert_true(f.sample_rate() == sample_rate)
-  assert_true(f.samples() == ReadOnlyArray::from_array(samples))
+  assert_eq(
+    (f.source_format(), f.channels(), f.sample_rate(), f.samples()),
+    (format, channels, sample_rate, ReadOnlyArray::from_array(samples)),
+  )
 }
 
 ///|
