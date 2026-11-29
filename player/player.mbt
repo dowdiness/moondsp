@@ -20,15 +20,13 @@ pub struct Player {
 ///|
 /// A player whose drums, instruments and samples sound as `sounds` says,
 /// rendering in `ctx`'s format and reading samples from its store. Raises
-/// `UnsupportedFormat` when a voice pool or the scheduler cannot run that
+/// which sound makes no voice pool, or that the scheduler cannot run that
 /// format.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
-) -> Player raise UnsupportedFormat {
-  guard scheduler_with_sounds(ctx, sounds) is Some((scheduler, sampler_pool)) else {
-    raise UnsupportedFormat
-  }
+) -> Player raise SetupError {
+  let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   let size = ctx.block_size()
   let onsets = @scheduler.OnsetBuffer()
   scheduler.attach_onset_buffer(onsets)
@@ -149,14 +147,29 @@ pub fn ScoreError::message(self : ScoreError) -> String {
 }
 
 ///|
-/// A voice pool or the scheduler cannot run the context's format.
+/// Why `Player(ctx, sounds)` refuses.
 #derive(Eq, Debug)
-pub suberror UnsupportedFormat
+pub suberror SetupError {
+  /// The scheduler cannot run the context's sample rate and block size.
+  UnsupportedFormat
+  /// A drum's graph makes no voice pool.
+  InvalidDrum(@score.Drum, @moondsp.BoundVoicePoolError)
+  /// An instrument's template makes no voice pool.
+  InvalidInstrument(@score.Instrument, @moondsp.BoundVoicePoolError)
+  /// The sampler's voice makes no voice pool.
+  InvalidSampler(@moondsp.BoundVoicePoolError)
+}
 
 ///|
-pub fn UnsupportedFormat::message(self : UnsupportedFormat) -> String {
-  ignore(self)
-  "the player cannot run this sample rate and block size"
+pub fn SetupError::message(self : SetupError) -> String {
+  match self {
+    UnsupportedFormat => "the player cannot run this sample rate and block size"
+    InvalidDrum(drum, error) =>
+      "the \{drum.name()} drum makes no voice pool: \{error}"
+    InvalidInstrument(instrument, error) =>
+      "the \{instrument.name()} instrument makes no voice pool: \{error}"
+    InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
+  }
 }
 
 ///|
