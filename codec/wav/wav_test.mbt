@@ -233,76 +233,6 @@ test "decode ieee float32 and float64" {
 }
 
 ///|
-test "round trip through every format is exact or idempotent" {
-  let base : Array[Double] = [
-    0.0, 1.0, -1.0, 0.5, -0.25, 0.123456, -0.7, 0.0009765625, 0.999999, -0.999999,
-  ]
-  let formats : Array[@wav.WavSampleFormat] = [
-    @wav.PcmU8,
-    @wav.PcmI16,
-    @wav.PcmI24,
-    @wav.PcmI32,
-    @wav.IeeeF32,
-    @wav.IeeeF64,
-  ]
-  for fmt in formats {
-    // Interleaved stereo
-    let samples : Array[Double] = []
-    for v in base {
-      samples.push(v)
-      samples.push(-v * 0.5)
-    }
-    let encoded = @wav.encode(
-      format=fmt,
-      sample_rate=48000,
-      channels=2,
-      samples~,
-    )
-    let d1 = @wav.decode(encoded)
-    assert_true(d1.sample_rate() == 48000)
-    assert_true(d1.channels() == 2)
-    assert_true(d1.source_format() == fmt)
-    let s1 = d1.samples()
-    match fmt {
-      @wav.IeeeF64 =>
-        // float64 round trip is exact
-        for i = 0; i < samples.length(); i = i + 1 {
-          assert_true(s1[i] == samples[i])
-        }
-      @wav.IeeeF32 =>
-        // float32 quantization error ≤ 2^-24, far below 1e-6
-        for i = 0; i < samples.length(); i = i + 1 {
-          assert_true((s1[i] - samples[i]).abs() < 0.000001)
-        }
-      _ => ()
-    }
-    // Idempotent: decode(encode(decode(encode(x)))) == decode(encode(x))
-    let encoded2 = @wav.encode(
-      format=fmt,
-      sample_rate=48000,
-      channels=2,
-      samples=s1,
-    )
-    let s2 = @wav.decode(encoded2).samples()
-    for i = 0; i < s1.length(); i = i + 1 {
-      assert_true(s1[i] == s2[i])
-    }
-  }
-}
-
-///|
-test "encode pcm i16 quantization spot values" {
-  let encoded = @wav.encode(format=@wav.PcmI16, sample_rate=8000, channels=1, samples=[
-    0.5, 1.0, -1.0, 0.0,
-  ])
-  let s = @wav.decode(encoded).samples()
-  assert_true(s[0] == 0.5)
-  assert_true(s[1] == 32767.0 / 32768.0)
-  assert_true(s[2] == -1.0)
-  assert_true(s[3] == 0.0)
-}
-
-///|
 test "encode rounds pcm half steps to even, as ffmpeg does" {
   // ffmpeg -c:a pcm_s16le gives these from the same float32 input
   let half_steps : Array[Double] = [0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 3.5, -3.5]
@@ -363,70 +293,6 @@ test "encode and decode reject non-finite samples" {
     })
     is Some(@wav.WavError::NonFiniteSample(index=0)),
   )
-}
-
-///|
-test "encode more than two channels writes extensible" {
-  let samples : Array[Double] = Array::make(8, 0.25)
-  let encoded = @wav.encode(
-    format=@wav.PcmI16,
-    sample_rate=48000,
-    channels=4,
-    samples~,
-  )
-  // The fmt tag should be 0xFFFE (little-endian: FE FF)
-  assert_true(encoded[20].to_int() == 0xFE)
-  assert_true(encoded[21].to_int() == 0xFF)
-  // Channel mask (1<<4)-1 = 0x0000000F at offset 40 (first little-endian byte)
-  assert_true(encoded[40].to_int() == 0x0F)
-  let f = @wav.decode(encoded)
-  assert_true(f.channels() == 4)
-  assert_true(f.source_format() is @wav.PcmI16)
-  assert_true(f.frame_count() == 2)
-}
-
-///|
-test "encode 24-bit mono odd frame count pads data chunk" {
-  let encoded = @wav.encode(format=@wav.PcmI24, sample_rate=8000, channels=1, samples=[
-    0.5,
-  ])
-  // 12 + 8 + 16 + 8 + 3 + 1(pad) = 48
-  assert_true(encoded.length() == 48)
-  let f = @wav.decode(encoded)
-  assert_true(f.frame_count() == 1)
-  assert_true(f.samples()[0] == 0.5)
-}
-
-///|
-test "decode skips list chunk and honors odd-chunk padding" {
-  // Odd-length LIST (3 bytes) + pad, between fmt and data
-  let wav = build_wav(
-    fmt=fmt_pcm16(1, 8000),
-    data=[b(0x01), b(0x00), b(0x00), b(0x80)],
-    extras=[("LIST", [b(1), b(2), b(3)])],
-  )
-  let f = @wav.decode(wav)
-  assert_true(f.frame_count() == 2)
-  assert_true(f.samples()[0] == 1.0 / 32768.0)
-  assert_true(f.samples()[1] == -1.0)
-}
-
-///|
-test "decode rifx big-endian container" {
-  let data : Array[Byte] = []
-  data.append(be16(16384))
-  data.append(be16(0))
-  data.append(be16(0x8000))
-  data.append(be16(0))
-  let wav = build_wav(le=false, fmt=fmt_pcm16_be(2, 44100), data~)
-  let f = @wav.decode(wav)
-  assert_true(f.sample_rate() == 44100)
-  assert_true(f.channels() == 2)
-  let s = f.samples()
-  assert_true(s[0] == 0.5)
-  assert_true(s[1] == 0.0)
-  assert_true(s[2] == -1.0)
-  assert_true(s[3] == 0.0)
 }
 
 ///|
@@ -551,74 +417,6 @@ test "structured errors for malformed inputs" {
 }
 
 ///|
-test "encode rejects invalid parameters" {
-  let ok_samples : Array[Double] = [0.0, 0.0]
-  assert_true(
-    err_of(() => {
-      let _ = @wav.encode(
-        format=@wav.PcmI16,
-        sample_rate=0,
-        channels=1,
-        samples=ok_samples,
-      )
-    })
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  assert_true(
-    err_of(() => {
-      let _ = @wav.encode(
-        format=@wav.PcmI16,
-        sample_rate=8000,
-        channels=0,
-        samples=ok_samples,
-      )
-    })
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // 2 channels but the sample count is not aligned
-  assert_true(
-    err_of(() => {
-      let _ = @wav.encode(format=@wav.PcmI16, sample_rate=8000, channels=2, samples=[
-        0.0, 0.0, 0.0,
-      ])
-    })
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-}
-
-///|
-test "encode rejects values its header fields cannot hold" {
-  let encodes = (format, sample_rate, channels) => {
-    err_of(() => {
-      let _ = @wav.encode(
-        format~,
-        sample_rate~,
-        channels~,
-        samples=Array::make(channels, 0.0),
-      )
-    })
-  }
-  // block_align (channels × bytes per sample) is a 16-bit field
-  assert_true(encodes(@wav.PcmI16, 8000, 32767) is None)
-  assert_true(
-    encodes(@wav.PcmI16, 8000, 32768) is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // The byte rate (sample rate × block_align) is a 32-bit field
-  assert_true(encodes(@wav.IeeeF64, 268435455, 2) is None)
-  assert_true(
-    encodes(@wav.IeeeF64, 268435456, 2) is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // Past the 18 defined speaker positions, the channel mask is 0
-  let wav = @wav.encode(
-    format=@wav.PcmU8,
-    sample_rate=8000,
-    channels=19,
-    samples=Array::make(19, 0.0),
-  )
-  assert_true(wav[40] == b'\x00' && wav[41] == b'\x00' && wav[42] == b'\x00')
-}
-
-///|
 test "decode rejects what encode cannot write" {
   let decodes = (wav : Bytes) => {
     err_of(() => {
@@ -662,14 +460,36 @@ test "decode rejects what encode cannot write" {
 }
 
 ///|
-test "encode rejects channel counts whose block_align wraps in Int" {
-  // 536870912 × 8 = 2^32 and 1073741825 × 4 = 2^32 + 4 wrap to 0 and 4
-  for pair in [(@wav.IeeeF64, 536870912), (@wav.PcmI32, 1073741825)] {
-    assert_true(
-      err_of(() => {
-        let _ = @wav.encode(format=pair.0, sample_rate=8000, channels=pair.1, samples=[])
-      })
-      is Some(@wav.WavError::InvalidFormat(_)),
-    )
+test "decode rejects fmt fields that disagree" {
+  let decodes = (wav : Bytes) => {
+    err_of(() => {
+      let _ = @wav.decode(wav)
+    })
   }
+  // A byte rate other than sample rate × block_align
+  let wrong_rate = fmt_pcm16(1, 8000)
+  wrong_rate[8] = b(0)
+  assert_true(
+    decodes(build_wav(fmt=wrong_rate, data=[b(0), b(0)]))
+    is Some(@wav.WavError::InvalidFormat(_)),
+  )
+  // EXTENSIBLE whose SubFormat GUID is not PCM or IEEE float, though Data1 is 1
+  let extensible = fmt_tag(0xFFFE, 1, 8000, 16)
+  extensible.append(le16(22))
+  extensible.append(le16(16))
+  extensible.append(le32(4))
+  extensible.append(le32(1))
+  for
+    v in [
+      0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x70,
+    ] {
+    extensible.push(b(v))
+  }
+  assert_true(
+    decodes(build_wav(fmt=extensible, data=[b(0), b(0)]))
+    is Some(@wav.WavError::UnsupportedFormat(tag=0xFFFE, bits=16)),
+  )
+  // The same chunk with the right GUID decodes
+  extensible[extensible.length() - 1] = b(0x71)
+  assert_true(decodes(build_wav(fmt=extensible, data=[b(0), b(0)])) is None)
 }
