@@ -33,22 +33,6 @@ priv struct Fixture {
 ///|
 let fixtures : Array[Fixture] = [
   {
-    name: "s16_mono",
-    about: "16-bit PCM, 16-byte fmt, LIST chunk",
-    channels: 1,
-    codec: "pcm_s16le",
-    format: "PcmI16",
-    extra_args: [],
-  },
-  {
-    name: "s16_stereo",
-    about: "16-bit PCM stereo, 16-byte fmt, LIST chunk",
-    channels: 2,
-    codec: "pcm_s16le",
-    format: "PcmI16",
-    extra_args: [],
-  },
-  {
     name: "s24_mono",
     about: "24-bit PCM, WAVE_FORMAT_EXTENSIBLE (40-byte fmt) even for mono",
     channels: 1,
@@ -66,7 +50,7 @@ let fixtures : Array[Fixture] = [
   },
   {
     name: "s16_meta",
-    about: "16-bit PCM stereo, a larger LIST chunk from metadata",
+    about: "16-bit PCM stereo, 16-byte fmt, a LIST chunk from metadata",
     channels: 2,
     codec: "pcm_s16le",
     format: "PcmI16",
