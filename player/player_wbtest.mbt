@@ -478,3 +478,75 @@ test "a player names the instrument whose template makes no pool, apart from the
     Some(UnsupportedFormat),
   )
 }
+
+///|
+/// RMS of the left channel from `from_ms` to `to_ms` of one sustained note
+/// at MIDI 60 with `controls`, on the test instrument. Mini cannot write
+/// `decay` or `sustain`, so the note is built as content.
+fn sustained_note_rms(
+  controls : @pattern.ControlMap,
+  from_ms~ : Double,
+  to_ms~ : Double,
+) -> Double raise {
+  let player = test_player()
+  let sound = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
+  let event : @score.ScoreEvent = { sound, controls, }
+  let note = @pattern.Pat::pure(event, content=sound.content())
+  let doc = @pattern.PatternDoc::from_pattern(
+    id=@identity.PatternNodeId::from_string("envelope"),
+    pat=note,
+  )
+  // At 30 BPM the note lasts the whole 8 s cycle.
+  player.restart(Score::pattern(doc.lower().playback(), tempo=Tempo(30.0)))
+  let from = (from_ms * 48.0).to_int()
+  let to = (to_ms * 48.0).to_int()
+  let mut sum = 0.0
+  let mut frame = 0
+  while frame < to {
+    render_blocks(player, 1)
+    for i in 0..<out_left.length() {
+      if frame + i >= from && frame + i < to {
+        sum += out_left.get(i) * out_left.get(i)
+      }
+    }
+    frame += out_left.length()
+  }
+  (sum / (to - from).to_double()).sqrt()
+}
+
+///|
+test "a note's sustain sets its level after the decay, and its decay in ms how long it falls" {
+  let envelope = (decay_ms : Double, sustain : Double) => {
+    @pattern.ControlMap::single(Decay, decay_ms).set(Sustain, sustain)
+  }
+  // Past a 20 ms decay, the level follows the sustain.
+  let quiet = sustained_note_rms(
+    envelope(20.0, 0.2),
+    from_ms=300.0,
+    to_ms=500.0,
+  )
+  let loud = sustained_note_rms(envelope(20.0, 0.8), from_ms=300.0, to_ms=500.0)
+  assert_true(quiet > 0.0)
+  assert_true(loud / quiet > 3.5 && loud / quiet < 4.5)
+  // 100-200 ms in, a 400 ms decay is still falling from the peak, while a
+  // 20 ms decay has reached the same sustain.
+  let fast = sustained_note_rms(envelope(20.0, 0.2), from_ms=100.0, to_ms=200.0)
+  let slow = sustained_note_rms(
+    envelope(400.0, 0.2),
+    from_ms=100.0,
+    to_ms=200.0,
+  )
+  assert_true(slow > fast * 2.0)
+  // Once both decays end, both notes sit at the sustain.
+  let fast_after = sustained_note_rms(
+    envelope(20.0, 0.2),
+    from_ms=600.0,
+    to_ms=800.0,
+  )
+  let slow_after = sustained_note_rms(
+    envelope(400.0, 0.2),
+    from_ms=600.0,
+    to_ms=800.0,
+  )
+  assert_true((slow_after / fast_after - 1.0).abs() < 0.02)
+}
