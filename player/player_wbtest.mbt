@@ -39,7 +39,7 @@ fn test_voice(_ : @score.Instrument) -> NoteVoice {
 fn test_player(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
-) -> Player raise UnsupportedFormat {
+) -> Player raise SetupError {
   let ctx = @moondsp.DspContext(sample_rate~, block_size~)
   Player(ctx, {
     drum: test_drum,
@@ -208,7 +208,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       voices: 4,
     },
     ctx,
-  ).unwrap()
+  )
   assert_true(pool.binding(Lpf) is Some(_))
   assert_true(pool.binding(Note) is Some(_))
   assert_true(!samples.has(0))
@@ -314,7 +314,7 @@ fn rendered_with(
 ///|
 test "a custom note template plays through the player with Note on its oscillator" {
   // A square layered with noise, enveloped and clipped: not the NoteVoice
-  // layout, so only the template's own bindings reach it.
+  // layout. The player binds Note to its pitch and the voice frame.
   let layered = (seed : UInt32) => {
     graph: @moondsp.AnalyzedGraph::analyze([
       @moondsp.DspNode::oscillator(@moondsp.Waveform::Square, 440.0),
@@ -331,12 +331,9 @@ test "a custom note template plays through the player with Note on its oscillato
       @moondsp.DspNode::clip(5, 0.5),
       @moondsp.DspNode::output(6),
     ]),
-    bindings: voice_frame_bindings().bind(
-      key=Note,
-      node_index=0,
-      slot=@moondsp.GraphParamSlot::Value0,
-      unit=MidiToHz,
-    ),
+    pitch_node: 0,
+    pitch_slot: Value0,
+    controls: [],
     voices: 4,
   }
   let low = rendered_with(() => layered(7), "note(\"60\")")
@@ -363,73 +360,48 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
     lpf_q: 2.0,
   }
   // The layout before templates existed, spelled out: [0] oscillator,
-  // [1] adsr, [2] low-pass, [3] high-pass, Note on the oscillator.
+  // [1] adsr, [2] low-pass, [3] high-pass, the pitch on the oscillator.
+  let control = (key, node, slot, unit) => {
+    @moondsp.ControlBinding(key~, target=Graph(node, slot), unit~)
+  }
   let spelled = () => {
-    // Each instrument's pool gets its own builder.
-    let bindings : @moondsp.ControlBindingBuilder[@moondsp.Control] = @moondsp.ControlBindingBuilder()
-    {
-      graph: @moondsp.AnalyzedGraph::analyze([
-        @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 440.0),
-        @moondsp.DspNode::adsr(
-          attack_ms=10.0,
-          decay_ms=100.0,
-          sustain=0.7,
-          release_ms=300.0,
-        ),
-        @moondsp.DspNode::biquad(
-          input=0,
-          mode=@moondsp.BiquadMode::LowPass,
-          cutoff_hz=8000.0,
-          q=2.0,
-        ),
-        @moondsp.DspNode::biquad(
-          input=2,
-          mode=@moondsp.BiquadMode::HighPass,
-          cutoff_hz=20.0,
-          q=0.707,
-        ),
-        @moondsp.DspNode::envelope_gain(input=3, envelope=1, amount=1.0),
-        @moondsp.DspNode::gain(4, 1.0),
-        @moondsp.DspNode::output(5),
-      ]),
-      bindings: bindings
-      .bind_voice(key=Gain, param=Gain)
-      .bind_voice(key=Pan, param=Pan)
-      .bind_voice(key=Room, param=Send)
-      .bind(
-        key=Attack,
-        node_index=1,
-        slot=@moondsp.GraphParamSlot::Value0,
-        unit=SecondsToMs,
-      )
-      .bind(key=Decay, node_index=1, slot=@moondsp.GraphParamSlot::Value1)
-      .bind(key=Sustain, node_index=1, slot=@moondsp.GraphParamSlot::Value2)
-      .bind(
-        key=Release,
-        node_index=1,
-        slot=@moondsp.GraphParamSlot::Value3,
-        unit=SecondsToMs,
-      )
-      .bind(key=Lpf, node_index=2, slot=@moondsp.GraphParamSlot::Value0)
-      .bind(
-        key=LpfResonance,
-        node_index=2,
-        slot=@moondsp.GraphParamSlot::Value1,
-      )
-      .bind(key=Hpf, node_index=3, slot=@moondsp.GraphParamSlot::Value0)
-      .bind(
-        key=HpfResonance,
-        node_index=3,
-        slot=@moondsp.GraphParamSlot::Value1,
-      )
-      .bind(
-        key=Note,
-        node_index=0,
-        slot=@moondsp.GraphParamSlot::Value0,
-        unit=MidiToHz,
+    graph: @moondsp.AnalyzedGraph::analyze([
+      @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 440.0),
+      @moondsp.DspNode::adsr(
+        attack_ms=10.0,
+        decay_ms=100.0,
+        sustain=0.7,
+        release_ms=300.0,
       ),
-      voices: 12,
-    }
+      @moondsp.DspNode::biquad(
+        input=0,
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=8000.0,
+        q=2.0,
+      ),
+      @moondsp.DspNode::biquad(
+        input=2,
+        mode=@moondsp.BiquadMode::HighPass,
+        cutoff_hz=20.0,
+        q=0.707,
+      ),
+      @moondsp.DspNode::envelope_gain(input=3, envelope=1, amount=1.0),
+      @moondsp.DspNode::gain(4, 1.0),
+      @moondsp.DspNode::output(5),
+    ]),
+    pitch_node: 0,
+    pitch_slot: Value0,
+    controls: [
+      control(Attack, 1, @moondsp.GraphParamSlot::Value0, SecondsToMs),
+      control(Decay, 1, @moondsp.GraphParamSlot::Value1, Linear),
+      control(Sustain, 1, @moondsp.GraphParamSlot::Value2, Linear),
+      control(Release, 1, @moondsp.GraphParamSlot::Value3, SecondsToMs),
+      control(Lpf, 2, @moondsp.GraphParamSlot::Value0, Linear),
+      control(LpfResonance, 2, @moondsp.GraphParamSlot::Value1, Linear),
+      control(Hpf, 3, @moondsp.GraphParamSlot::Value0, Linear),
+      control(HpfResonance, 3, @moondsp.GraphParamSlot::Value1, Linear),
+    ],
+    voices: 12,
   }
   // Mini's envelope, filter and voice-frame controls all move.
   let text = "note(\"[48,55,60] 62 ~ 67\").attack(0.01).release(0.2).lpf(\"900 3000\", 4).hpf(200, 2).gain(0.7).pan(0.3).room(0.4)"
@@ -437,5 +409,72 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   assert_true(expected.fold(init=0.0, (sum, x) => sum + x.abs()) > 1.0)
   assert_true(
     rendered_with(() => voice.template(), text, blocks=400) == expected,
+  )
+}
+
+///|
+/// What `Player(ctx, sounds)` raised, if it raised, with the test drums and
+/// sampler and `instrument`'s templates.
+fn setup_error(
+  instrument : (@score.Instrument) -> NoteTemplate,
+  sample_rate~ : Double = 48000.0,
+) -> SetupError? {
+  let ctx = @moondsp.DspContext(sample_rate~, block_size=128)
+  ignore(
+    Player(ctx, {
+      drum: test_drum,
+      instrument,
+      sampler: {
+        attack_ms: 0.0,
+        decay_ms: 0.0,
+        sustain: 1.0,
+        release_ms: 10.0,
+        lpf_hz: 8000.0,
+        lpf_q: 0.707,
+        amount: 1.0,
+        voices: 4,
+      },
+    }) catch {
+      error => return Some(error)
+    },
+  )
+  None
+}
+
+///|
+test "a player names the instrument whose template makes no pool, apart from the format" {
+  let bass = @score.Instrument::all()[1]
+  let only_bass = (change : (NoteTemplate) -> NoteTemplate) => {
+    (i : @score.Instrument) => {
+      let template = test_voice(i).template()
+      if i == bass {
+        change(template)
+      } else {
+        template
+      }
+    }
+  }
+  assert_eq(setup_error(i => test_voice(i).template()), None)
+  // The pitch's node is not in the graph.
+  assert_eq(
+    setup_error(only_bass(t => { ..t, pitch_node: 9, })),
+    Some(InvalidInstrument(bass, Binding(InvalidNodeIndex(9)))),
+  )
+  // The player binds Note and the voice frame; a template cannot rebind them.
+  assert_eq(
+    setup_error(
+      only_bass(t => {
+        ..t,
+        controls: [
+          @moondsp.ControlBinding(key=Gain, target=Voice(Gain), unit=Linear),
+        ],
+      }),
+    ),
+    Some(InvalidInstrument(bass, Binding(DuplicateKey(Gain)))),
+  )
+  // Valid sounds in a format the scheduler cannot run.
+  assert_eq(
+    setup_error(i => test_voice(i).template(), sample_rate=768000.0),
+    Some(UnsupportedFormat),
   )
 }

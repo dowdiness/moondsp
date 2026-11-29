@@ -10,6 +10,7 @@ import {
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/voice",
   "moonbitlang/core/debug",
 }
 
@@ -39,12 +40,17 @@ pub suberror ScoreError {
 pub fn ScoreError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub suberror TempoOutOfRange
-pub fn TempoOutOfRange::message(Self) -> String
+pub suberror SetupError {
+  UnsupportedFormat
+  InvalidDrum(@score.Drum, @voice.BoundVoicePoolError)
+  InvalidInstrument(@score.Instrument, @voice.BoundVoicePoolError)
+  InvalidSampler(@voice.BoundVoicePoolError)
+}
+pub fn SetupError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub suberror UnsupportedFormat
-pub fn UnsupportedFormat::message(Self) -> String
+pub suberror TempoOutOfRange
+pub fn TempoOutOfRange::message(Self) -> String
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -58,7 +64,9 @@ pub fn FaultReason::to_repr(Self) -> @debug.Repr
 
 pub(all) struct NoteTemplate {
   graph : @graph.AnalyzedGraph
-  bindings : @graph.ControlBindingBuilder[@control.Control]
+  pitch_node : Int32
+  pitch_slot : @graph.GraphParamSlot
+  controls : Array[@graph.ControlBinding[@control.Control]]
   voices : Int32
 }
 
@@ -91,7 +99,7 @@ pub fn PlayState::to_repr(Self) -> @debug.Repr
 pub struct Player {
   // private fields
 }
-pub fn Player::Player(@dsp.DspContext, Sounds) -> Self raise UnsupportedFormat
+pub fn Player::Player(@dsp.DspContext, Sounds) -> Self raise SetupError
 pub fn Player::bpm(Self) -> Double
 pub fn Player::compile(Self, @mini.PlaybackInput) -> Score raise ScoreError
 pub fn Player::cycle_position(Self) -> Double
