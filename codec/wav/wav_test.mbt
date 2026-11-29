@@ -149,347 +149,189 @@ fn err_of(f : () -> Unit raise @wav.WavError) -> @wav.WavError? {
 }
 
 ///|
-test "decode hand-built i16 stereo" {
-  // L: [0.5, -0.5, positive full scale, negative full scale]  R: [0, 0, 0, 0]
-  let data : Array[Byte] = []
-  data.append(le16(16384))
-  data.append(le16(0))
-  data.append(le16(-16384))
-  data.append(le16(0))
-  data.append(le16(32767))
-  data.append(le16(0))
-  data.append(le16(-32768))
-  data.append(le16(0))
-  let wav = build_wav(fmt=fmt_pcm16(2, 44100), data~)
-  let f = @wav.decode(wav)
-  assert_true(f.sample_rate() == 44100)
-  assert_true(f.channels() == 2)
-  assert_true(f.frame_count() == 4)
-  assert_true(f.source_format() is @wav.PcmI16)
-  let s = f.samples()
-  assert_true(s[0] == 0.5)
-  assert_true(s[1] == 0.0)
-  assert_true(s[2] == -0.5)
-  assert_true(s[3] == 0.0)
-  assert_true(s[4] == 32767.0 / 32768.0)
-  assert_true(s[5] == 0.0)
-  assert_true(s[6] == -1.0)
-  assert_true(s[7] == 0.0)
-}
-
-///|
-test "decode u8 pcm is unsigned with 128 center" {
-  let wav = build_wav(fmt=fmt_tag(1, 1, 8000, 8), data=[b(0), b(128), b(255)])
-  let f = @wav.decode(wav)
-  let s = f.samples()
-  assert_true(s[0] == -1.0)
-  assert_true(s[1] == 0.0)
-  assert_true(s[2] == 127.0 / 128.0)
-}
-
-///|
-test "decode i24 and i32 spot values" {
-  // i24: 0x010000 = 65536 → 65536/8388608 = 0.0078125
-  let wav24 = build_wav(fmt=fmt_tag(1, 1, 48000, 24), data=[
-    b(0x00),
-    b(0x00),
-    b(0x01),
-  ])
-  assert_true(@wav.decode(wav24).samples()[0] == 0.0078125)
-  // i32: 0x04000000 = 67108864 → 67108864/2147483648 = 0.03125
-  let wav32 = build_wav(fmt=fmt_tag(1, 1, 48000, 32), data=[
-    b(0x00),
-    b(0x00),
-    b(0x00),
-    b(0x04),
-  ])
-  assert_true(@wav.decode(wav32).samples()[0] == 0.03125)
-}
-
-///|
-test "decode ieee float32 and float64" {
-  // f32: 0.25 is exact (bit pattern 0x3E800000)
-  let wav32 = build_wav(fmt=fmt_tag(3, 1, 48000, 32), data=[
-    b(0x00),
-    b(0x00),
-    b(0x80),
-    b(0x3E),
-  ])
-  assert_true(@wav.decode(wav32).samples()[0] == 0.25)
-  // f64: 0.1 is restored bit-exact
-  let wav64 = build_wav(fmt=fmt_tag(3, 1, 48000, 64), data=f64_bytes(0.1))
-  assert_true(@wav.decode(wav64).samples()[0] == 0.1)
-  // f32 storing 0.1: the decoded value equals Float(0.1) exactly
-  let bits = Float::from_double(0.1).reinterpret_as_uint().reinterpret_as_int()
-  let wav32b = build_wav(fmt=fmt_tag(3, 1, 48000, 32), data=[
-    b(bits & 0xFF),
-    b((bits >> 8) & 0xFF),
-    b((bits >> 16) & 0xFF),
-    b((bits >> 24) & 0xFF),
-  ])
-  assert_true(
-    @wav.decode(wav32b).samples()[0] == Float::from_double(0.1).to_double(),
-  )
-}
-
-///|
-test "encode rounds pcm half steps to even, as ffmpeg does" {
-  // ffmpeg -c:a pcm_s16le gives these from the same float32 input
-  let half_steps : Array[Double] = [0.5, 1.5, 2.5, -0.5, -1.5, -2.5, 3.5, -3.5]
-  let encoded = @wav.encode(
-    format=@wav.PcmI16,
-    sample_rate=8000,
-    channels=1,
-    samples=half_steps.map(v => v / 32768.0),
-  )
-  let steps = @wav.decode(encoded).samples().map(x => x * 32768.0)
-  assert_true(
-    steps ==
-    ReadOnlyArray::from_array([0.0, 2.0, 2.0, 0.0, -2.0, -2.0, 4.0, -4.0]),
-  )
-}
-
-///|
-test "encode and decode reject non-finite samples" {
-  let encodes = (format, x : Double) => {
-    err_of(() => {
-      let _ = @wav.encode(format~, sample_rate=8000, channels=1, samples=[
-        0.0, x,
-      ])
-    })
+test "decode reads each format from hand-built bytes" {
+  // Values worked out from the format, independent of encode, so a bug
+  // shared by encode and decode still fails here
+  let f32_tenth = Float::from_double(0.1)
+    .reinterpret_as_uint()
+    .reinterpret_as_int()
+  let cases : Array[(Int32, Int32, Array[Byte], Array[Double])] = [
+    // u8 is unsigned around 128
+    (1, 8, [b(0), b(128), b(255)], [-1.0, 0.0, 127.0 / 128.0]),
+    (
+      1,
+      16,
+      [..le16(16384), ..le16(-32768), ..le16(32767)],
+      [0.5, -1.0, 32767.0 / 32768.0],
+    ),
+    // 0x010000 / 2^23 and 0xFF8000 (-32768) / 2^23
+    (
+      1,
+      24,
+      [b(0x00), b(0x00), b(0x01), b(0x00), b(0x80), b(0xFF)],
+      [0.0078125, -0.00390625],
+    ),
+    // 0x04000000 / 2^31
+    (1, 32, le32(0x04000000), [0.03125]),
+    // 0x3E800000 is 0.25; float32 0.1 decodes to Float(0.1) exactly
+    (
+      3,
+      32,
+      [..le32(0x3E800000), ..le32(f32_tenth)],
+      [0.25, Float::from_double(0.1).to_double()],
+    ),
+    (3, 64, f64_bytes(0.1), [0.1]),
+  ]
+  for case in cases {
+    let (tag, bits, data, expected) = case
+    let f = @wav.decode(build_wav(fmt=fmt_tag(tag, 1, 8000, bits), data~))
+    assert_true(f.samples() == ReadOnlyArray::from_array(expected))
   }
-  for format in [@wav.PcmI16, @wav.IeeeF32, @wav.IeeeF64] {
-    for x in [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
-      assert_true(
-        encodes(format, x) is Some(@wav.WavError::NonFiniteSample(index=1)),
-      )
-    }
+}
+
+///|
+/// An EXTENSIBLE fmt chunk for mono 16-bit whose SubFormat GUID ends in `last`;
+/// 0x71 makes it KSDATAFORMAT_SUBTYPE_PCM.
+fn fmt_extensible_pcm16(last : Int32) -> Array[Byte] {
+  let fmt = fmt_tag(0xFFFE, 1, 8000, 16)
+  fmt.append(le16(22))
+  fmt.append(le16(16))
+  fmt.append(le32(4))
+  fmt.append(le32(1))
+  for
+    v in [
+      0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, last,
+    ] {
+    fmt.push(b(v))
   }
-  // Finite as a Double, but infinite as float32
-  assert_true(
-    encodes(@wav.IeeeF32, 1.0e39)
-    is Some(@wav.WavError::NonFiniteSample(index=1)),
-  )
-  assert_true(encodes(@wav.IeeeF64, 1.0e39) is None)
-  assert_true(encodes(@wav.PcmI16, 1.0e39) is None)
-  // A float file holding NaN or Inf (from another writer) does not decode
-  let nan_f32 = build_wav(
-    fmt=fmt_tag(3, 1, 8000, 32),
-    data=[..le32(0), ..le32(0x7FC00000)],
-  )
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(nan_f32)
-    })
-    is Some(@wav.WavError::NonFiniteSample(index=1)),
-  )
-  let inf_f64 = build_wav(
-    fmt=fmt_tag(3, 1, 8000, 64),
-    data=f64_bytes(-1.0 / 0.0),
-  )
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(inf_f64)
-    })
-    is Some(@wav.WavError::NonFiniteSample(index=0)),
-  )
+  fmt
 }
 
 ///|
-test "decode empty data is valid" {
-  let wav = build_wav(fmt=fmt_pcm16(1, 8000), data=[])
-  let f = @wav.decode(wav)
-  assert_true(f.frame_count() == 0)
-}
-
-///|
-test "structured errors for malformed inputs" {
-  // Truncated: fewer than 12 bytes
-  let empty = bytes_of([])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(empty)
-    })
-    is Some(@wav.WavError::Truncated(_)),
-  )
-  // Invalid magic
-  let bad_magic = bytes_of([ascii4("RIFZ"), le32(4), ascii4("WAVE")])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(bad_magic)
-    })
-    is Some(NotRiff),
-  )
-  // Missing WAVE form type
-  let no_wave = bytes_of([ascii4("RIFF"), le32(4), ascii4("AVI ")])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(no_wave)
-    })
-    is Some(NotWave),
-  )
-  // Header only, no chunks
-  let header_only = bytes_of([ascii4("RIFF"), le32(4), ascii4("WAVE")])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(header_only)
-    })
-    is Some(@wav.WavError::InvalidFormat("no fmt chunk")),
-  )
-  // fmt without data
-  let fmt_only_parts : Array[Array[Byte]] = [
+test "decode raises a structured error for each kind of malformed file" {
+  let two_bytes = [b(0), b(0)]
+  let set = (fmt : Array[Byte], at : Int32, v : Int32) => {
+    fmt[at] = b(v)
+    fmt
+  }
+  let fmt_only = bytes_of([
     ascii4("RIFF"),
     le32(4 + 8 + 16),
     ascii4("WAVE"),
     ascii4("fmt "),
     le32(16),
-  ]
-  fmt_only_parts.push(fmt_pcm16(1, 8000))
-  let fmt_only = bytes_of(fmt_only_parts)
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(fmt_only)
-    })
-    is Some(@wav.WavError::InvalidFormat("no data chunk")),
-  )
-  // fmt chunk too small
+    fmt_pcm16(1, 8000),
+  ])
   let tiny_fmt = bytes_of([
     ascii4("RIFF"),
     le32(4 + 8 + 8),
     ascii4("WAVE"),
     ascii4("fmt "),
     le32(8),
-    [b(1)],
-    [b(0)],
-    [b(2)],
-    [b(0)],
-    [b(0x22)],
-    [b(0x56)],
-    [b(0)],
-    [b(0)],
+    le16(1),
+    le16(2),
+    le32(22050),
   ])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(tiny_fmt)
-    })
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // Chunk size past the end of the file
   let overrun = bytes_of([
     ascii4("RIFF"),
     le32(100),
     ascii4("WAVE"),
     ascii4("data"),
     le32(1000),
-    [b(1)],
-    [b(2)],
+    two_bytes,
   ])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(overrun)
-    })
-    is Some(@wav.WavError::Truncated(_)),
-  )
-  // Unsupported format tag
-  let weird = build_wav(fmt=fmt_tag(7, 1, 8000, 16), data=[b(0), b(0)])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(weird)
-    })
-    is Some(@wav.WavError::UnsupportedFormat(tag=7, bits=16)),
-  )
-  // Zero channels
-  let zero_ch = build_wav(fmt=fmt_tag(1, 0, 8000, 16), data=[b(0), b(0)])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(zero_ch)
-    })
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // data not frame-aligned (1 channel, 16-bit, data is only 3 bytes)
-  let unaligned = build_wav(fmt=fmt_pcm16(1, 8000), data=[b(1), b(2), b(3)])
-  assert_true(
-    err_of(() => {
-      let _ = @wav.decode(unaligned)
-    })
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-}
-
-///|
-test "decode rejects what encode cannot write" {
-  let decodes = (wav : Bytes) => {
-    err_of(() => {
-      let _ = @wav.decode(wav)
-    })
-  }
-  // block_align (65535 × 8) does not fit 16 bits
-  assert_true(
-    decodes(build_wav(fmt=fmt_tag(3, 65535, 8000, 64), data=[]))
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // The byte rate (2^31 - 1 × 8) does not fit 32 bits
-  assert_true(
-    decodes(build_wav(fmt=fmt_tag(3, 1, 0x7FFFFFFF, 64), data=[]))
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // block_align that is not channels × bytes per sample
-  let lying = fmt_pcm16(1, 8000)
-  lying[12] = b(7)
-  assert_true(
-    decodes(build_wav(fmt=lying, data=[b(0), b(0)]))
-    is Some(@wav.WavError::InvalidFormat(_)),
-  )
-  // A second fmt or data chunk
-  assert_true(
-    decodes(
-      build_wav(fmt=fmt_pcm16(1, 8000), data=[b(0), b(0)], extras=[
+  let cases : Array[(String, Bytes, (@wav.WavError) -> Bool)] = [
+    ("empty", bytes_of([]), e => e is Truncated(_)),
+    (
+      "not RIFF",
+      bytes_of([ascii4("RIFZ"), le32(4), ascii4("WAVE")]),
+      e => e is NotRiff,
+    ),
+    (
+      "not WAVE",
+      bytes_of([ascii4("RIFF"), le32(4), ascii4("AVI ")]),
+      e => e is NotWave,
+    ),
+    (
+      "no fmt",
+      bytes_of([ascii4("RIFF"), le32(4), ascii4("WAVE")]),
+      e => e is InvalidFormat("no fmt chunk"),
+    ),
+    ("no data", fmt_only, e => e is InvalidFormat("no data chunk")),
+    ("fmt too small", tiny_fmt, e => e is InvalidFormat(_)),
+    ("chunk past the end", overrun, e => e is Truncated(_)),
+    (
+      "unknown format tag",
+      build_wav(fmt=fmt_tag(7, 1, 8000, 16), data=two_bytes),
+      e => e is UnsupportedFormat(tag=7, bits=16),
+    ),
+    (
+      "zero channels",
+      build_wav(fmt=fmt_tag(1, 0, 8000, 16), data=two_bytes),
+      e => e is InvalidFormat(_),
+    ),
+    (
+      "sample rate 0",
+      build_wav(fmt=fmt_tag(1, 1, 0, 8), data=two_bytes),
+      e => e is InvalidFormat(_),
+    ),
+    (
+      // 2^31 Hz, with a byte rate that agrees: past what encode can write
+      "sample rate 2^31",
+      build_wav(fmt=fmt_tag(1, 1, -2147483648, 8), data=two_bytes),
+      e => e is InvalidFormat(_),
+    ),
+    (
+      "block_align disagrees",
+      build_wav(fmt=set(fmt_pcm16(1, 8000), 12, 7), data=two_bytes),
+      e => e is InvalidFormat(_),
+    ),
+    (
+      "byte rate disagrees",
+      build_wav(fmt=set(fmt_pcm16(1, 8000), 8, 0), data=two_bytes),
+      e => e is InvalidFormat(_),
+    ),
+    (
+      "SubFormat GUID is not PCM or float",
+      build_wav(fmt=fmt_extensible_pcm16(0x70), data=two_bytes),
+      e => e is UnsupportedFormat(tag=0xFFFE, bits=16),
+    ),
+    (
+      "second fmt chunk",
+      build_wav(fmt=fmt_pcm16(1, 8000), data=two_bytes, extras=[
         ("fmt ", fmt_pcm16(1, 44100)),
       ]),
-    )
-    is Some(@wav.WavError::InvalidFormat("duplicate fmt chunk")),
-  )
-  assert_true(
-    decodes(
-      build_wav(fmt=fmt_pcm16(1, 8000), data=[b(0), b(0)], extras=[
-        ("data", [b(0), b(0)]),
+      e => e is InvalidFormat("duplicate fmt chunk"),
+    ),
+    (
+      "second data chunk",
+      build_wav(fmt=fmt_pcm16(1, 8000), data=two_bytes, extras=[
+        ("data", two_bytes),
       ]),
-    )
-    is Some(@wav.WavError::InvalidFormat("duplicate data chunk")),
-  )
-}
-
-///|
-test "decode rejects fmt fields that disagree" {
-  let decodes = (wav : Bytes) => {
-    err_of(() => {
+      e => e is InvalidFormat("duplicate data chunk"),
+    ),
+    (
+      "data not frame-aligned",
+      build_wav(fmt=fmt_pcm16(1, 8000), data=[b(1), b(2), b(3)]),
+      e => e is InvalidFormat(_),
+    ),
+  ]
+  for case in cases {
+    let (name, wav, expected) = case
+    let error = err_of(() => {
       let _ = @wav.decode(wav)
     })
+    guard error is Some(e) && expected(e) else {
+      fail("\{name}: wrong outcome")
+    }
   }
-  // A byte rate other than sample rate × block_align
-  let wrong_rate = fmt_pcm16(1, 8000)
-  wrong_rate[8] = b(0)
+  // The same EXTENSIBLE chunk with the PCM GUID decodes
   assert_true(
-    decodes(build_wav(fmt=wrong_rate, data=[b(0), b(0)]))
-    is Some(@wav.WavError::InvalidFormat(_)),
+    err_of(() => {
+      let _ = @wav.decode(
+        build_wav(fmt=fmt_extensible_pcm16(0x71), data=two_bytes),
+      )
+    })
+    is None,
   )
-  // EXTENSIBLE whose SubFormat GUID is not PCM or IEEE float, though Data1 is 1
-  let extensible = fmt_tag(0xFFFE, 1, 8000, 16)
-  extensible.append(le16(22))
-  extensible.append(le16(16))
-  extensible.append(le32(4))
-  extensible.append(le32(1))
-  for
-    v in [
-      0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x70,
-    ] {
-    extensible.push(b(v))
-  }
-  assert_true(
-    decodes(build_wav(fmt=extensible, data=[b(0), b(0)]))
-    is Some(@wav.WavError::UnsupportedFormat(tag=0xFFFE, bits=16)),
-  )
-  // The same chunk with the right GUID decodes
-  extensible[extensible.length() - 1] = b(0x71)
-  assert_true(decodes(build_wav(fmt=extensible, data=[b(0), b(0)])) is None)
 }

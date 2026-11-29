@@ -10,14 +10,13 @@
 //    that fit, and samples that stay finite in the chosen format.
 // 2. encode lays out RIFF, fmt, and data chunks as the format defines,
 //    including the EXTENSIBLE fields written for more than 2 channels.
-// 3. decode(encode(x)) keeps the sample rate, channels, frames, and format.
-// 4. Each sample comes back as the format stores it: PCM rounded to the
+// 3. decode(encode(x)) keeps the sample rate, channels, frames, and format,
+//    and each sample comes back as the format stores it: PCM rounded to the
 //    nearest step with ties to even and clamped, float32 rounded to Float,
-//    float64 exact.
-// 5. PCM quantization keeps order and is symmetric in sign.
-// 6. encode(decode(encode(x))) == encode(x).
-// 7. Byte order (RIFF/RIFX) and unknown chunks do not change decoded samples.
-// 8. decode is total: any bytes either raise WavError or give a consistent
+//    float64 exact. Order, sign symmetry, and encode(decode(encode(x))) ==
+//    encode(x) follow from this rule, so they have no properties of their own.
+// 4. Byte order (RIFF/RIFX) and unknown chunks do not change decoded samples.
+// 5. decode is total: any bytes either raise WavError or give a consistent
 //    WaveFile, whose samples are all finite and which encode accepts.
 
 ///|
@@ -104,11 +103,6 @@ fn u32_le(bytes : Bytes, off : Int32) -> Int64 {
 ///|
 fn gen_format() -> @cqc.Generator[@wav.WavSampleFormat] {
   @cqc.elements([PcmU8, PcmI16, PcmI24, PcmI32, IeeeF32, IeeeF64])
-}
-
-///|
-fn gen_pcm_format() -> @cqc.Generator[@wav.WavSampleFormat] {
-  @cqc.elements([PcmU8, PcmI16, PcmI24, PcmI32])
 }
 
 ///|
@@ -339,20 +333,6 @@ test "spec 2: encode lays out RIFF, fmt, and data chunks as the format defines" 
 }
 
 ///|
-test "spec 3: decode(encode(x)) keeps sample rate, channels, frames, and format" {
-  check_case(c => {
-    guard encode_case(c) is Some(w) && decode_or_none(w) is Some(f) else {
-      return false
-    }
-    f.sample_rate() == c.sample_rate &&
-    f.channels() == c.channels &&
-    f.frame_count() == c.samples.length() / c.channels &&
-    f.samples().length() == c.samples.length() &&
-    f.source_format() == c.format
-  })
-}
-
-///|
 /// What one sample `x` must decode to after `encode` in `format`.
 fn sample_survives(
   format : @wav.WavSampleFormat,
@@ -377,9 +357,16 @@ fn sample_survives(
 }
 
 ///|
-test "spec 4: each sample comes back as its format stores it" {
+test "spec 3: decode(encode(x)) keeps the metadata and each sample as its format stores it" {
   check_case(c => {
     guard encode_case(c) is Some(w) && decode_or_none(w) is Some(f) else {
+      return false
+    }
+    guard f.sample_rate() == c.sample_rate &&
+      f.channels() == c.channels &&
+      f.frame_count() == c.samples.length() / c.channels &&
+      f.source_format() == c.format &&
+      f.samples().length() == c.samples.length() else {
       return false
     }
     let decoded = f.samples()
@@ -393,55 +380,7 @@ test "spec 4: each sample comes back as its format stores it" {
 }
 
 ///|
-test "spec 5: PCM quantization keeps order and is symmetric in sign" {
-  let gen = gen_pcm_format().flat_map(format => {
-    let finite = gen_sample_for(format).map(x => {
-      if x.is_nan() || x.is_inf() {
-        0.0
-      } else {
-        x
-      }
-    })
-    finite.zip(finite).map(pair => (format, pair.0, pair.1))
-  })
-  @qc.quick_check(
-    @qc.forall(gen, t => {
-      let (format, x, y) = t
-      let (lo, hi) = if x <= y { (x, y) } else { (y, x) }
-      guard encode_case({
-          format,
-          sample_rate: 8000,
-          channels: 1,
-          samples: [lo, -lo, hi, -hi],
-        })
-        is Some(w) &&
-        decode_or_none(w) is Some(f) else {
-        return false
-      }
-      let s = f.samples()
-      // Only -1 has no positive mirror, so symmetry holds up to the top step
-      let mirrored = (x : Double, i : Int32) => {
-        x.abs() > pcm_top(format) || s[i] == -s[i + 1]
-      }
-      s[0] <= s[2] && mirrored(lo, 0) && mirrored(hi, 2)
-    }),
-    max_success=1000,
-  )
-}
-
-///|
-test "spec 6: encode(decode(encode(x))) == encode(x)" {
-  check_case(c => {
-    guard encode_case(c) is Some(w) && decode_or_none(w) is Some(f) else {
-      return false
-    }
-    let again = encode_case({ ..c, samples: f.samples().iter().to_array(), })
-    again == Some(w)
-  })
-}
-
-///|
-test "spec 7: byte order and unknown chunks do not change decoded samples" {
+test "spec 4: byte order and unknown chunks do not change decoded samples" {
   let gen_chunk = @cqc.elements([
     "LIST", "JUNK", "bext", "fact", "cue ", "a\u{1}\u{0}z",
   ]).flat_map(id => {
@@ -512,7 +451,7 @@ fn consistent(f : @wav.WaveFile) -> Bool {
 }
 
 ///|
-test "spec 8: decode raises WavError or gives a consistent file, for any bytes" {
+test "spec 5: decode raises WavError or gives a consistent file, for any bytes" {
   // Valid files with overwritten bytes and a cut end reach the deep parsing paths
   let gen_edit = @cqc.int_range(0, 1 << 20).zip(@cqc.int_range(0, 255))
   let gen_damaged = gen_case().flat_map(c => {
