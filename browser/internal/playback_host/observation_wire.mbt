@@ -53,15 +53,12 @@ fn is_wire_safe(value : Int64) -> Bool {
 }
 
 ///|
-/// Encode `onsets` into `onset_wire`.
+/// Encode `onsets` into `onset_wire`; onsets past its capacity are left out.
 fn encode_onsets(onsets : @player.Onsets) -> Unit {
   onset_wire.reset()
   for index in 0..<onsets.count() {
-    if encode_onset(
-        onset_wire.count,
-        onsets.sample(index),
-        onsets.source(index),
-      ) {
+    if onset_wire.count < WIRE_CAPACITY &&
+      encode_onset(onset_wire.count, onsets.sample(index), onsets.source(index)) {
       onset_wire.count += 1
     } else {
       onset_wire.left_out += 1
@@ -135,13 +132,15 @@ fn onset_field(index : Int32, field : Int32) -> Double {
 }
 
 ///|
-/// Encode `signals` into `signal_wire`.
+/// Encode `signals` into `signal_wire`; values past its capacity are left
+/// out.
 fn encode_signals(signals : @player.SignalValues) -> Unit {
   signal_wire.reset()
   for index in 0..<signals.count() {
     let sample = signals.sample(index)
     let signal = signals.signal(index)
-    guard is_wire_safe(sample) &&
+    guard signal_wire.count < WIRE_CAPACITY &&
+      is_wire_safe(sample) &&
       is_wire_safe(signal.epoch().serial()) &&
       is_wire_safe(signal.serial()) else {
       signal_wire.left_out += 1
