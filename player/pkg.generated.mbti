@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/player"
 
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/mini",
@@ -55,6 +56,12 @@ pub fn FaultReason::equal(Self, Self) -> Bool
 pub fn FaultReason::not_equal(Self, Self) -> Bool
 pub fn FaultReason::to_repr(Self) -> @debug.Repr
 
+pub(all) struct NoteTemplate {
+  graph : @graph.AnalyzedGraph
+  bindings : @graph.ControlBindingBuilder[@control.Control]
+  voices : Int32
+}
+
 pub(all) struct NoteVoice {
   waveform : @dsp.Waveform
   attack_ms : Double
@@ -66,6 +73,7 @@ pub(all) struct NoteVoice {
   amount : Double
   voices : Int32
 }
+pub fn NoteVoice::template(Self) -> NoteTemplate
 
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
@@ -131,7 +139,7 @@ pub fn ScoreKind::to_repr(Self) -> @debug.Repr
 
 pub(all) struct Sounds {
   drum : (@score.Drum) -> @graph.AnalyzedGraph
-  instrument : (@score.Instrument) -> NoteVoice
+  instrument : (@score.Instrument) -> NoteTemplate
   sampler : SamplerVoice
 }
 

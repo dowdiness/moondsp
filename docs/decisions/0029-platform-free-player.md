@@ -1,7 +1,8 @@
 # ADR-0029: The player is platform-free, below the browser host
 
 - **Status:** Accepted. Its `Player` interface is refined by
-  [ADR-0030](0030-players-accept-scores.md).
+  [ADR-0030](0030-players-accept-scores.md); its instrument sounds by
+  [ADR-0035](0035-note-instruments-are-templates.md).
 - **Date:** 2026-11-25
 - **Refines:** [ADR-0015](0015-graph-internal-boundaries-and-maintainability.md)
   (browser shape: `browser/internal/playback_host`)

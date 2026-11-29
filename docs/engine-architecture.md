@@ -146,7 +146,7 @@ Shared authoring identity:
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `parse_snapshot`, `Draft`, `PlaybackInput` |
 | [`song/`](../song/README.mbt.md) | Macro-level musical structure placing length-bounded, layered sections on a timeline and listing their playback entries | `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[C]`, `SongContent` |
 | [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization, tempo clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PlaybackSnapshot`, `BlockFrame`, `PatternVoiceScope`, `SongVoiceScope` |
-| `player/` | The performance of one score: compiling and accepting scores, Play/Pause/Ended, tempo, gain, reverb, and block rendering into caller buffers, shared by the browser host and offline renderers (ADR-0029, ADR-0030) | `Player`, `Score`, `Sounds`, `ScoreError`, `PlayerError`, `PlayState`, `ScoreKind`, `NoteVoice`, `SamplerVoice` |
+| `player/` | The performance of one score: compiling and accepting scores, Play/Pause/Ended, tempo, gain, reverb, and block rendering into caller buffers, shared by the browser host and offline renderers (ADR-0029, ADR-0030); each note instrument is a `NoteTemplate`, any graph with its bindings, and `NoteVoice::template` makes the standard one (ADR-0035) | `Player`, `Score`, `Sounds`, `ScoreError`, `PlayerError`, `PlayState`, `ScoreKind`, `NoteTemplate`, `NoteVoice`, `SamplerVoice` |
 
 ### Platform Adapters & Native Scaffolding
 

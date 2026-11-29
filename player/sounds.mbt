@@ -27,8 +27,21 @@ fn make_drum_pool(
 }
 
 ///|
-/// The sound of a note instrument. The player builds its graph, so the graph
-/// always has the node layout that `make_note_pool` binds controls to.
+/// A note instrument's sound: any graph, the controls its notes bind, and
+/// how many notes it sounds at once. `bindings` must bind `Note`, the MIDI
+/// note the scheduler sets, to the graph's pitch, and binds each other key
+/// the instrument follows, such as the voice-frame `Gain`, `Pan` and `Room`
+/// (`bind_voice`). Each key targets one node slot. `NoteVoice::template`
+/// makes the player's standard instrument.
+pub(all) struct NoteTemplate {
+  graph : @moondsp.AnalyzedGraph
+  bindings : @moondsp.ControlBindingBuilder[@moondsp.Control]
+  voices : Int32
+}
+
+///|
+/// The player's standard note instrument: an oscillator through an envelope,
+/// a low-pass and a high-pass. `template` builds its graph and bindings.
 pub(all) struct NoteVoice {
   waveform : @moondsp.Waveform
   attack_ms : Double
@@ -45,7 +58,7 @@ pub(all) struct NoteVoice {
 
 ///|
 /// [0] oscillator, [1] adsr, [2] low-pass, [3] high-pass: the indices
-/// `make_note_pool` binds. `note` binds directly to oscillator Value0: a
+/// `NoteVoice::template` binds. `note` binds directly to oscillator Value0: a
 /// constant -> oscillator_from path crackled on sustained browser notes.
 fn NoteVoice::graph(self : NoteVoice) -> Array[@moondsp.DspNode] {
   [
@@ -101,23 +114,34 @@ fn instrument_bindings() -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
 }
 
 ///|
-/// Create a note instrument pool (with note->freq binding).
+/// The voice's graph with the voice-frame keys, its envelope and filters,
+/// and `Note` on the oscillator's frequency.
+pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
+  {
+    graph: @moondsp.AnalyzedGraph::analyze(self.graph()),
+    bindings: instrument_bindings().bind(
+      key=Note,
+      node_index=0, // oscillator(Value0) frequency placeholder
+      slot=@moondsp.GraphParamSlot::Value0,
+      unit=MidiToHz,
+    ),
+    voices: self.voices,
+  }
+}
+
+///|
+/// Create a note instrument pool from its template.
 fn make_note_pool(
-  voice : NoteVoice,
+  template : NoteTemplate,
   ctx : @moondsp.DspContext,
 ) -> @moondsp.BoundVoicePool? {
   Some(
     // See make_drum_pool for the .jux headroom rationale.
     @moondsp.BoundVoicePool(
-      @moondsp.AnalyzedGraph::analyze(voice.graph()),
+      template.graph,
       ctx,
-      instrument_bindings().bind(
-        key=Note,
-        node_index=0, // oscillator(Value0) frequency placeholder
-        slot=@moondsp.GraphParamSlot::Value0,
-        unit=MidiToHz,
-      ),
-      max_voices=voice.voices,
+      template.bindings,
+      max_voices=template.voices,
     ),
   ) catch {
     _ => None
@@ -206,8 +230,9 @@ fn make_sample_pool(
 pub(all) struct Sounds {
   /// The graph each drum plays.
   drum : (@score.Drum) -> @moondsp.AnalyzedGraph
-  /// The voice each instrument plays notes on.
-  instrument : (@score.Instrument) -> NoteVoice
+  /// The template each instrument plays notes on, any graph whose bindings
+  /// bind `Note`; `NoteVoice::template` makes the standard one.
+  instrument : (@score.Instrument) -> NoteTemplate
   /// The voice every sample plays on.
   sampler : SamplerVoice
 }
