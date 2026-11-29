@@ -107,14 +107,8 @@ fn channel_mask(n : Int32) -> Int32 {
 }
 
 ///|
-/// Encodes interleaved samples as a WAV (RIFF, little-endian) byte stream.
-///
-/// - The length of `samples` must be a multiple of `channels` (frame-aligned)
-/// - Every sample must stay finite in `format`; otherwise `NonFiniteSample` names the first one
-/// - PCM quantization: scale 2^(bits-1), round ties to even, and clamp; `decode(encode(x))` is idempotent
-/// - Float formats keep values past ±1
-/// - More than 2 channels writes WAVE_FORMAT_EXTENSIBLE
-/// - An odd-length data chunk is padded with a zero byte
+/// Encodes interleaved samples as a RIFF WAV file. Raises `WavError` for any
+/// input the file could not describe exactly; see `wav_spec_test.mbt`.
 pub fn encode(
   format~ : WavSampleFormat,
   sample_rate~ : Int32,
@@ -154,7 +148,12 @@ pub fn encode(
   put_u16le(fa, 20, if extensible { 0xFFFE } else { tag })
   put_u16le(fa, 22, channels)
   put_u32le(fa, 24, sample_rate)
-  put_u32le(fa, 28, sample_rate * block_align)
+  // block_align already checked that this product fits 32 unsigned bits
+  put_u32le(
+    fa,
+    28,
+    (sample_rate.reinterpret_as_uint() * block_align.reinterpret_as_uint()).reinterpret_as_int(),
+  )
   put_u16le(fa, 32, block_align)
   put_u16le(fa, 34, bps * 8)
   if extensible {

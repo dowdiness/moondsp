@@ -8,7 +8,8 @@
 //
 // 1. encode accepts exactly the inputs a WAV file can describe: header fields
 //    that fit, and samples that stay finite in the chosen format.
-// 2. encode lays out RIFF, fmt, and data chunks as the format defines.
+// 2. encode lays out RIFF, fmt, and data chunks as the format defines,
+//    including the EXTENSIBLE fields written for more than 2 channels.
 // 3. decode(encode(x)) keeps the sample rate, channels, frames, and format.
 // 4. Each sample comes back as the format stores it: PCM rounded to the
 //    nearest step with ties to even and clamped, float32 rounded to Float,
@@ -202,7 +203,7 @@ fn shrink_case(c : Case) -> Iter[Case] {
     })
   }
   for i, x in c.samples {
-    if x != 0.0 || x.is_nan() {
+    if x != 0.0 {
       let zeroed = c.samples.copy()
       zeroed[i] = 0.0
       out.push({ ..c, samples: zeroed, })
@@ -321,7 +322,16 @@ test "spec 2: encode lays out RIFF, fmt, and data chunks as the format defines" 
     u32_le(w, 28) == c.sample_rate.to_int64() * block_align.to_int64() &&
     u16_le(w, 32) == block_align &&
     u16_le(w, 34) == bytes_per_sample * 8 &&
-    (!extensible || u16_le(w, 44) == tag) &&
+    (
+      !extensible ||
+      (
+        u16_le(w, 38) == bytes_per_sample * 8 &&
+        u32_le(w, 40) ==
+        (if c.channels <= 18 { (1L << c.channels) - 1L } else { 0L }) &&
+        u32_le(w, 44) == tag.to_int64() &&
+        w[48:60] == b"\x00\x00\x10\x00\x80\x00\x00\xAA\x00\x38\x9B\x71"
+      )
+    ) &&
     w[data_at:data_at + 4] == b"data" &&
     u32_le(w, data_at + 4) == data_size.to_int64() &&
     (data_size % 2 == 0 || w[w.length() - 1] == b'\x00')
@@ -351,14 +361,7 @@ fn sample_survives(
 ) -> Bool {
   match format {
     IeeeF64 => d.reinterpret_as_int64() == x.reinterpret_as_int64()
-    IeeeF32 => {
-      let expected = Float::from_double(x).to_double()
-      if expected.is_nan() {
-        d.is_nan()
-      } else {
-        d == expected
-      }
-    }
+    IeeeF32 => d == Float::from_double(x).to_double()
     _ => {
       // PCM: a whole step of 2^-(bits-1) inside [-1, 1 - step], nearest to x
       // clamped to that range; at exactly half a step, the even step

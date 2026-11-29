@@ -1,6 +1,6 @@
 ///|
-/// Reads a four-byte chunk ID as a printable string: printable ASCII as is, other bytes escaped as \xNN,
-/// so error messages never contain raw control bytes.
+/// A four-byte chunk ID for an error message: printable ASCII as is, other
+/// bytes escaped as \xNN, so messages never contain raw control bytes.
 fn tag_at(b : Bytes, off : Int32) -> String {
   let hex = "0123456789ABCDEF"
   let buf = StringBuilder()
@@ -97,33 +97,34 @@ fn decode_sample_at(
 }
 
 ///|
-/// Parses a WAV (RIFF or RIFX) byte stream. Unknown chunks (such as LIST/INFO) are skipped;
-/// every structural defect returns a structured error instead of panicking.
+/// Parses a RIFF or RIFX WAV file. Raises `WavError` for any defect, and returns
+/// only files `encode` could write; see `wav_spec_test.mbt`.
 pub fn decode(bytes : Bytes) -> WaveFile raise WavError {
   let total = bytes.length()
   guard total >= 12 else { raise Truncated("RIFF header") }
-  let big = match tag_at(bytes, 0) {
-    "RIFF" => false
-    "RIFX" => true
+  let big = match bytes[0:4] {
+    b"RIFF" => false
+    b"RIFX" => true
     _ => raise NotRiff
   }
-  guard tag_at(bytes, 8) == "WAVE" else { raise NotWave }
+  guard bytes[8:12] == b"WAVE" else { raise NotWave }
   let mut pos = 12
   let mut fmt : WavSampleFormat? = None
   let mut n_channels = 0
   let mut rate = 0
+  let mut declared_rate : UInt32 = 0
   let mut declared_align = 0
   let mut data_off = -1
   let mut data_len = 0
   while pos + 8 <= total {
-    let id = tag_at(bytes, pos)
+    let id = bytes[pos:pos + 4]
     let body = pos + 8
     let size_u = u32_uint_at(bytes, pos + 4, big)
     guard size_u <= (total - body).reinterpret_as_uint() else {
-      raise Truncated("chunk " + id)
+      raise Truncated("chunk " + tag_at(bytes, pos))
     }
     let size = size_u.reinterpret_as_int()
-    if id == "fmt " {
+    if id == b"fmt " {
       guard fmt is None else { raise InvalidFormat("duplicate fmt chunk") }
       if size < 16 {
         raise InvalidFormat("fmt chunk too small: " + size.to_string())
@@ -131,23 +132,32 @@ pub fn decode(bytes : Bytes) -> WaveFile raise WavError {
       let mut tag = u16_at(bytes, body, big)
       n_channels = u16_at(bytes, body + 2, big)
       let rate_u = u32_uint_at(bytes, body + 4, big)
+      declared_rate = u32_uint_at(bytes, body + 8, big)
       declared_align = u16_at(bytes, body + 12, big)
       let bits = u16_at(bytes, body + 14, big)
       if tag == 0xFFFE {
-        // WAVE_FORMAT_EXTENSIBLE: the real format is in the first two bytes of the SubFormat GUID
+        // WAVE_FORMAT_EXTENSIBLE: the real format is the SubFormat GUID, which
+        // for PCM and IEEE float is {tag}-0000-0010-8000-00AA00389B71
         if size < 40 {
           raise InvalidFormat(
             "extensible fmt chunk too small: " + size.to_string(),
           )
         }
-        tag = u16_at(bytes, body + 24, big)
+        let data1 = u32_uint_at(bytes, body + 24, big)
+        guard data1 <= 0xFFFFU &&
+          u16_at(bytes, body + 28, big) == 0 &&
+          u16_at(bytes, body + 30, big) == 0x0010 &&
+          bytes[body + 32:body + 40] == b"\x80\x00\x00\xAA\x00\x38\x9B\x71" else {
+          raise UnsupportedFormat(tag=0xFFFE, bits~)
+        }
+        tag = data1.reinterpret_as_int()
       }
       rate = rate_u.reinterpret_as_int()
       fmt = match WavSampleFormat::from_tag_bits(tag, bits) {
         Some(f) => Some(f)
         None => raise UnsupportedFormat(tag~, bits~)
       }
-    } else if id == "data" {
+    } else if id == b"data" {
       guard data_off < 0 else { raise InvalidFormat("duplicate data chunk") }
       data_off = body
       data_len = size
@@ -169,6 +179,13 @@ pub fn decode(bytes : Bytes) -> WaveFile raise WavError {
       " is not channels × bytes per sample (" +
       frame_bytes.to_string() +
       ")",
+    )
+  }
+  guard declared_rate.to_uint64() == rate.to_uint64() * frame_bytes.to_uint64() else {
+    raise InvalidFormat(
+      "byte rate " +
+      declared_rate.to_string() +
+      " is not sample rate × block_align",
     )
   }
   guard data_len % frame_bytes == 0 else {

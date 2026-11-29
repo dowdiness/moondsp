@@ -1,15 +1,9 @@
 ///|
-/// codec/wav — a pure MoonBit RIFF/WAVE decoder and encoder, with no FFI; builds for js / wasm-gc / native.
+/// codec/wav — a pure MoonBit WAV decoder and encoder for offline use (ADR-0036).
 ///
-/// Decoding supports RIFF (little-endian) and RIFX (big-endian) containers; PCM u8/i16/i24/i32 and IEEE float32/64;
-/// WAVE_FORMAT_EXTENSIBLE (0xFFFE). Unknown chunks (such as LIST/INFO) are skipped, honoring even-byte padding.
-/// Encoding supports all six sample formats; more than 2 channels writes WAVE_FORMAT_EXTENSIBLE.
-///
-/// Samples are interleaved, finite Doubles with nominal full scale ±1: PCM samples lie in
-/// [-1, 1), and float samples may exceed ±1. Neither `decode` nor `encode` accepts NaN or ±Inf.
-/// PCM scales by 2^(bits-1) (an exact dyadic fraction) and rounds to the nearest step, ties to
-/// even, so `decode(encode(x))` is idempotent: decoding yields the quantized value, and encoding
-/// it again yields the same bytes.
+/// `decode` reads RIFF and RIFX files in six sample formats; `encode` writes RIFF.
+/// Samples are interleaved, finite Doubles with nominal full scale ±1. The
+/// contract is defined by the properties in `wav_spec_test.mbt`.
 ///
 /// Design reference: the WAV codec in yabaobao070510/moonvoice (Apache-2.0).
 
