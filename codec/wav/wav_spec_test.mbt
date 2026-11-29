@@ -333,25 +333,20 @@ test "spec 2: encode lays out RIFF, fmt, and data chunks as the format defines" 
 }
 
 ///|
-/// What one sample `x` must decode to after `encode` in `format`.
-fn sample_survives(
-  format : @wav.WavSampleFormat,
-  x : Double,
-  d : Double,
-) -> Bool {
+/// The value `x` decodes to after `encode` in `format`: float64 as is, float32
+/// rounded to Float, PCM clamped to [-1, 1 - 2^-(bits-1)] and rounded to the
+/// nearest 2^-(bits-1) step, at exactly half a step to the even one.
+fn stored_as(format : @wav.WavSampleFormat, x : Double) -> Double {
   match format {
-    IeeeF64 => d.reinterpret_as_int64() == x.reinterpret_as_int64()
-    IeeeF32 => d == Float::from_double(x).to_double()
+    IeeeF64 => x
+    IeeeF32 => Float::from_double(x).to_double()
     _ => {
-      // PCM: a whole step of 2^-(bits-1) inside [-1, 1 - step], nearest to x
-      // clamped to that range; at exactly half a step, the even step
       let full = (1L << (bits_of(format) - 1)).to_double()
       let top = pcm_top(format)
-      let steps = d * full
-      let on_grid = steps == steps.floor() && d >= -1.0 && d <= top
-      let target = if x > top { top } else if x < -1.0 { -1.0 } else { x }
-      let off_by = (steps - target * full).abs()
-      on_grid && (off_by < 0.5 || (off_by == 0.5 && steps % 2.0 == 0.0))
+      let t = (if x > top { top } else if x < -1.0 { -1.0 } else { x }) * full
+      let below = t.floor()
+      let up = t - below > 0.5 || (t - below == 0.5 && below % 2.0 != 0.0)
+      (below.to_int64() + (if up { 1L } else { 0L })).to_double() / full
     }
   }
 }
@@ -362,20 +357,14 @@ test "spec 3: decode(encode(x)) keeps the metadata and each sample as its format
     guard encode_case(c) is Some(w) && decode_or_none(w) is Some(f) else {
       return false
     }
-    guard f.sample_rate() == c.sample_rate &&
-      f.channels() == c.channels &&
-      f.frame_count() == c.samples.length() / c.channels &&
-      f.source_format() == c.format &&
-      f.samples().length() == c.samples.length() else {
-      return false
+    // Compared as bits, so float64 keeps the sign of zero
+    let bits = (xs : Iter[Double]) => {
+      xs.map(Double::reinterpret_as_int64).to_array()
     }
-    let decoded = f.samples()
-    for i, x in c.samples {
-      if !sample_survives(c.format, x, decoded[i]) {
-        return false
-      }
-    }
-    true
+    (f.sample_rate(), f.channels(), f.frame_count(), f.source_format()) ==
+    (c.sample_rate, c.channels, c.samples.length() / c.channels, c.format) &&
+    bits(f.samples().iter()) ==
+    bits(c.samples.iter().map(x => stored_as(c.format, x)))
   })
 }
 
