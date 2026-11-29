@@ -57,7 +57,11 @@ pub fn Onsets::dropped(self : Onsets) -> Int32 {
 }
 
 ///|
+/// Forget recorded onsets, releasing their events. Allocates nothing.
 pub fn Onsets::clear(self : Onsets) -> Unit {
+  for index in 0..<self.count {
+    self.sources[(self.head + index) % OBSERVATION_CAPACITY] = None
+  }
   self.head = 0
   self.count = 0
   self.dropped = 0
@@ -154,8 +158,12 @@ pub fn SignalValues::dropped(self : SignalValues) -> Int32 {
 }
 
 ///|
-/// Forget recorded values; followed voices keep being observed.
+/// Forget recorded values, releasing their signals; followed voices keep
+/// being observed. Allocates nothing.
 pub fn SignalValues::clear(self : SignalValues) -> Unit {
+  for index in 0..<self.count {
+    self.signals[(self.head + index) % OBSERVATION_CAPACITY] = None
+  }
   self.head = 0
   self.count = 0
   self.dropped = 0
