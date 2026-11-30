@@ -1,0 +1,18 @@
+// Regenerates codec/flac/encoder_crosscheck_test.mbt from FLAC files that
+// libFLAC's flac and ffmpeg write. Run from the repository root, with flac,
+// metaflac, and ffmpeg on PATH:
+//   NEW_MOON_MOD=0 moon run scripts/gen_flac_fixtures --target native
+// Imports no moondsp package, so its expected values do not come from codec/flac.
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+}
+
+supported_targets = "-all+native"
+
+pkgtype(kind: "executable")
+
+options(
+  "allow-experimental-packages": true,
+)
