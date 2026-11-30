@@ -22,6 +22,11 @@ priv struct FrameHeader {
   bits_per_sample : Int32
   /// Byte offset of the frame start, where the CRC-16 coverage begins.
   start_byte : Int32
+  /// Blocking strategy: true when block sizes vary and the coded number is
+  /// the frame's first sample, false when it is the frame's index.
+  variable_blocksize : Bool
+  /// The coded frame index or first sample number.
+  coded_number : Int64
 }
 
 ///|
@@ -119,7 +124,7 @@ fn parse_frame_header(
   if reserved != 0 {
     raise InvalidStream("nonzero reserved bit in frame header")
   }
-  let _ = br.read_bit() // blocking strategy: decoding does not depend on it
+  let variable_blocksize = br.read_bit() != 0
   br.check()
   let bs_code = br.read_bits64(4).to_int()
   br.check()
@@ -146,7 +151,7 @@ fn parse_frame_header(
   if last_reserved != 0 {
     raise InvalidStream("nonzero reserved bit after bit depth")
   }
-  let _ = read_coded_number(br) // validates the coded frame or sample number
+  let coded_number = read_coded_number(br)
   // Block size extension field, after the coded number
   let mut block_size = if bs_code == 1 {
     192
@@ -244,5 +249,7 @@ fn parse_frame_header(
     channels,
     bits_per_sample,
     start_byte,
+    variable_blocksize,
+    coded_number,
   }
 }

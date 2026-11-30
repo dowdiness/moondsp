@@ -15,7 +15,6 @@ pub suberror FlacError {
   Truncated(String)
   InvalidStream(String)
   CrcMismatch(String)
-  Md5Mismatch
 }
 
 // Types and methods

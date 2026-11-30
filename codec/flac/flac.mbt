@@ -55,6 +55,8 @@ pub fn FlacFile::frame_count(self : FlacFile) -> Int32 {
 ///|
 /// One decoded frame, decorrelated, with `block_size` samples per channel.
 priv struct Block {
+  variable_blocksize : Bool
+  coded_number : Int64
   block_size : Int32
   channels : Int32
   samples : Array[Array[Int32]]
@@ -181,68 +183,12 @@ fn decode_next_block(
   }
   decode_frame_body(br, h, temp)
   Some({
+    variable_blocksize: h.variable_blocksize,
+    coded_number: h.coded_number,
     block_size: h.block_size,
     channels: h.channels,
     samples: decorrelate(h, temp),
   })
-}
-
-///|
-/// When STREAMINFO records an MD5 (not all zero), checks it: samples interleaved,
-/// little-endian, each sign-extended to ceil(bps / 8) bytes (RFC 9639
-/// section 8.2), which covers bit depths that are not a multiple of 8.
-fn verify_md5(
-  info : StreamInfo,
-  channels : Array[Array[Int32]],
-) -> Unit raise FlacError {
-  let mut has_md5 = false
-  for i in 0..<info.md5.length() {
-    if info.md5.unsafe_get(i).to_int() != 0 {
-      has_md5 = true
-    }
-  }
-  if !has_md5 {
-    return
-  }
-  let bps = info.bits_per_sample
-  if bps > 32 {
-    return
-  }
-  // A sample of bps bits is sign-extended to ceil(bps / 8) bytes. Its
-  // two's-complement Int is already sign-extended, so the low nbytes bytes
-  // are the ones to hash; at 8, 16, 24, and 32 bits that is bps / 8 bytes.
-  let nbytes = (bps + 7) / 8
-  let nch = channels.length()
-  if nch == 0 {
-    return
-  }
-  let frames = channels[0].length()
-  let ctx = @crypto.MD5::new()
-  let buf = @buffer.Buffer()
-  for f in 0..<frames {
-    for c in 0..<nch {
-      let v = channels[c][f]
-      for i in 0..<nbytes {
-        buf.write_byte(((v >> (8 * i)) & 0xFF).to_byte())
-      }
-    }
-    if buf.length() >= 65536 {
-      ctx.update(buf.to_bytes())
-      buf.reset()
-    }
-  }
-  if buf.length() > 0 {
-    ctx.update(buf.to_bytes())
-  }
-  let fa = ctx.finalize()
-  let dbuf = @buffer.Buffer()
-  for i in 0..<fa.length() {
-    dbuf.write_byte(fa[i])
-  }
-  let digest = dbuf.to_bytes()
-  if !digest.equal(info.md5) {
-    raise Md5Mismatch
-  }
 }
 
 ///|
@@ -256,7 +202,9 @@ fn verify_md5(
 /// - When STREAMINFO gives the total sample count, the output has exactly
 ///   that many frames: fewer is `Truncated`, and bytes after the last needed
 ///   frame are ignored. Otherwise the frames run to the end of the data.
-/// - When STREAMINFO records an MD5, the decoded samples must match it.
+/// - Frames come in order, none repeated or missing: every frame has the
+///   blocking strategy of the first, and its coded number is its index (fixed
+///   block size) or the number of samples before it (variable block size).
 pub fn decode(data : Bytes) -> FlacFile raise FlacError {
   let meta = parse_metadata(data)
   let info = meta.stream_info
@@ -268,6 +216,8 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
   }
   let total = info.total_samples
   let mut decoded : Int64 = 0
+  let mut index = 0L
+  let mut variable : Bool? = None
   let mut eof = false
   while !eof {
     if total > 0 && decoded >= total {
@@ -276,6 +226,23 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
     match decode_next_block(br, info) {
       None => eof = true
       Some(b) => {
+        // CRCs cover single frames; the coded numbers show that the frames
+        // are the stream's own, in order, with none repeated or missing
+        let strategy = variable.unwrap_or(b.variable_blocksize)
+        variable = Some(strategy)
+        let expected = if strategy { decoded } else { index }
+        guard b.variable_blocksize == strategy && b.coded_number == expected else {
+          raise InvalidStream(
+            "frame " +
+            index.to_string() +
+            " is numbered " +
+            b.coded_number.to_string() +
+            "; expected " +
+            expected.to_string() +
+            (if strategy { " samples" } else { "" }),
+          )
+        }
+        index += 1L
         // With total_samples known, keep only that many
         let take64 = if total > 0 && decoded + b.block_size.to_int64() > total {
           total - decoded
@@ -301,7 +268,6 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
       decoded.to_string(),
     )
   }
-  verify_md5(info, out)
   let channels = info.channels
   let scale = 1.0 / (1L << (info.bits_per_sample - 1)).to_double()
   {

@@ -19,8 +19,6 @@ priv struct StreamInfo {
   bits_per_sample : Int32
   /// Total samples per channel; 0 means unknown.
   total_samples : Int64
-  /// MD5 of the decoded samples (16 bytes); all zero means none.
-  md5 : Bytes
 }
 
 ///|
@@ -102,17 +100,9 @@ fn parse_streaminfo(data : Bytes, offset : Int32) -> StreamInfo raise FlacError 
     min_block_size > max_block_size {
     raise InvalidStream("invalid block size range")
   }
-  let md5w = @buffer.Buffer()
-  for i in 18..<34 {
-    md5w.write_byte(data.unsafe_get(offset + i))
-  }
-  {
-    sample_rate,
-    channels,
-    bits_per_sample,
-    total_samples: total,
-    md5: md5w.to_bytes(),
-  }
+  // Bytes 18..34 hold an MD5 of the decoded samples, which decode does not
+  // check (ADR-0041)
+  { sample_rate, channels, bits_per_sample, total_samples: total, }
 }
 
 ///|
