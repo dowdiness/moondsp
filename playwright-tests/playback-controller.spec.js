@@ -35,7 +35,6 @@ test.beforeEach(async ({ page }) => {
       snapshot() {
         return controller.snapshot();
       },
-      setTempo(revision, bpm) { controller.handle({ type: 'set-scheduler-bpm', revision, bpm }); },
     };
   });
 });
@@ -124,18 +123,6 @@ test('Update after Ended preserves position; Play starts the latest score', asyn
   }));
   expect(result.replay).toEqual(expect.objectContaining({ id: 3, operation: 'play', accepted: true, state: 'Playing', samplePosition: 0 }));
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', samplePosition: 128 }));
-});
-
-test('source tempo replaces the legacy tempo setting, including omission default', async ({ page }) => {
-  const result = await page.evaluate(() => {
-    const p = window.playback;
-    p.setTempo(1, 72.12345);
-    const tempo = p.receipts()[0];
-    p.update(2, 'note("60")');
-    return { tempo, update: p.receipts()[0] };
-  });
-  expect(result.tempo).toEqual({ type: 'tempo-updated', revision: 1, tempo: 72.123 });
-  expect(result.update).toEqual(expect.objectContaining({ operation: 'update', accepted: true, tempo: 120 }));
 });
 
 test('source size boundary preserves playback for rejected Update and Restart', async ({ page }) => {

@@ -255,7 +255,7 @@ Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with
 `.repeat()`. Repetition preserves release and effect tails. Restart clears
 them only after the new source has been accepted.
-`set_scheduler_bpm` and `set_scheduler_gain` remain lower-level demo/probe controls.
+`set_scheduler_bpm` and `set_scheduler_gain` remain lower-level controls outside the Player command API.
 
 ## Demo and compiled export families
 

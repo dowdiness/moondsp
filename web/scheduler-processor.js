@@ -59,8 +59,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       return;
     }
     if (data.type === "player-update" || data.type === "player-restart" ||
-        data.type === "player-play" || data.type === "player-pause" ||
-        data.type === "set-scheduler-bpm") {
+        data.type === "player-play" || data.type === "player-pause") {
       this.playback.handle(data);
     } else if (data.type === "set-scheduler-gain") {
       this.gain = this.sanitizeGain(data.gain);
@@ -86,7 +85,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       const missingExports = this.missingExports([
         "init_scheduler_graph", "process_scheduler_block",
         "scheduler_left_sample", "scheduler_right_sample",
-        "set_scheduler_bpm", "set_scheduler_gain", "scheduler_bpm",
+        "set_scheduler_gain", "scheduler_bpm",
         "clear_playback_input", "push_playback_char",
         "player_update_input", "player_restart_input", "player_play", "player_pause",
         "player_state", "player_pending_count", "player_skipped_count",

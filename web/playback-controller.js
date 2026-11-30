@@ -110,13 +110,6 @@ export class PlaybackController {
         this.receipt(data.id, "pause", status, status === 0 ? "" : this.errorMessage());
         break;
       }
-      case "set-scheduler-bpm": {
-        const status = this.wasm.set_scheduler_bpm(data.bpm);
-        this.post(status === 0
-          ? { type: "tempo-updated", revision: data.revision, tempo: this.wasm.scheduler_bpm() }
-          : { type: "tempo-error", revision: data.revision, tempo: this.wasm.scheduler_bpm(), message: this.errorMessage() });
-        break;
-      }
     }
   }
 }

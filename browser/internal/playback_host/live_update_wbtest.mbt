@@ -104,6 +104,7 @@ test "exports map player states, modes and errors to their codes" {
   assert_eq(scheduler_bpm(), 90.0)
   let short = "song(section(\"a\",1/200,note(\"60\")),part(\"a1\",\"a\"))"
   assert_eq(submit_for_test(short), 0)
+  assert_eq(scheduler_bpm(), 120.0)
   for _ in 0..<4 {
     assert_true(process_scheduler_block())
   }

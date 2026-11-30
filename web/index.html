@@ -399,52 +399,6 @@
       accent-color: var(--accent);
     }
 
-    /* Scheduler controls stack — mirrors .controls cadence */
-    #schedulerControls {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-3);
-    }
-
-    .pattern-field {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-    }
-
-    .pattern-field-row {
-      display: flex;
-      gap: var(--space-2);
-      align-items: stretch;
-    }
-
-    .pattern-input {
-      flex: 1;
-      min-width: 0;
-      padding: var(--space-3) var(--space-4);
-      min-height: 44px;
-      font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 1rem;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      background: white;
-      color: var(--ink);
-    }
-
-    #patternStatus {
-      font-size: 0.88rem;
-      color: var(--ink-muted);
-      min-height: 1.25em;
-    }
-
-    #patternStatus.pattern-status-ok {
-      color: var(--ok-fg);
-    }
-
-    #patternStatus.pattern-status-err {
-      color: var(--err-fg);
-    }
-
     #status {
       padding: var(--space-3) var(--space-4);
       border-radius: var(--radius-sm);
@@ -503,41 +457,7 @@
 
     <div class="buttons">
       <button id="startBtn">Start Audio</button>
-      <button id="btnScheduler" onclick="startScheduler()">Pattern Mode</button>
       <button id="stopBtn" class="secondary" disabled>Stop</button>
-    </div>
-
-    <div id="schedulerControls" style="display: none;">
-      <div class="slider-card">
-        <div class="pattern-field">
-          <label for="patternInput"><strong>Pattern</strong></label>
-          <div class="pattern-field-row">
-            <input type="text" id="patternInput" class="pattern-input"
-                   value='s("bd sd hh sd").fast(2)'
-                   placeholder='s("bd sd hh sd").fast(2)'>
-            <button onclick="evalPattern()">Eval</button>
-          </div>
-        </div>
-        <div id="patternStatus" role="status" aria-live="polite"></div>
-      </div>
-
-      <div class="slider-card">
-        <div class="slider-row">
-          <label for="bpmSlider"><strong>BPM</strong></label>
-          <span id="bpmValue"></span>
-        </div>
-        <input type="range" id="bpmSlider" min="0.001" max="1000" step="0.001"
-               oninput="setSchedulerBpm(this.value)">
-      </div>
-
-      <div class="slider-card">
-        <div class="slider-row">
-          <label for="schedulerGainSlider"><strong>Gain</strong></label>
-          <span id="schedulerGainValue">0.30</span>
-        </div>
-        <input type="range" id="schedulerGainSlider" min="0" max="100" value="30"
-               oninput="setSchedulerGain(this.value / 100)">
-      </div>
     </div>
 
     <section class="controls">
@@ -857,7 +777,7 @@
       draw();
     }
 
-    async function start(extraOptions = {}) {
+    async function start() {
       window.__moondspTelemetry = {
         sequence: 0,
         overallPeak: 0,
@@ -895,9 +815,6 @@
         const exports = WebAssembly.Module.exports(wasmModule).map((entry) => entry.name);
         console.log("wasm exports:", exports);
 
-        // When scheduler is requested, disable all other variant flags
-        // to ensure mutual exclusivity.
-        const isScheduler = Boolean(extraOptions.useScheduler);
         node = new AudioWorkletNode(audioContext, "moonbit-dsp", {
           processorOptions: {
             wasmModule,
@@ -906,12 +823,11 @@
             initialPan: Number(panSlider.value) / 100,
             initialDelaySamples: Number(delaySlider.value),
             initialCutoff: Number(cutoffSlider.value),
-            useCompiledHotSwap: isScheduler ? false : useCompiledHotSwap,
-            useCompiledTopologyEdit: isScheduler ? false : useCompiledTopologyEdit,
-            useCompiledStereoHotSwap: isScheduler ? false : useCompiledStereoHotSwap,
-            useCompiledStereoTopologyEdit: isScheduler ? false : useCompiledStereoTopologyEdit,
-            useExitDeliverable: isScheduler ? false : useExitDeliverable,
-            ...extraOptions,
+            useCompiledHotSwap,
+            useCompiledTopologyEdit,
+            useCompiledStereoHotSwap,
+            useCompiledStereoTopologyEdit,
+            useExitDeliverable,
           },
           numberOfInputs: 0,
           numberOfOutputs: 1,
@@ -931,8 +847,6 @@
               ? "StereoDspHotSwap block runtime"
               : event.data.mode === "exit-deliverable-dsp"
               ? "Exit Deliverable FM Synthesis (Phase 2)"
-              : event.data.mode === "scheduler-dsp"
-              ? "Pattern Scheduler (Phase 5)"
               : event.data.mode === "compiled-stereo-dsp"
               ? "StereoDsp block runtime"
               : event.data.mode === "compiled-dsp"
@@ -961,24 +875,6 @@
             window.__moondspStereoHotSwapQueued = event.data;
           } else if (event.data?.type === "stereo-topology-edit-queued") {
             window.__moondspStereoTopologyEditQueued = event.data;
-          } else if (event.data?.type === "player-receipt") {
-            const statusEl = document.getElementById('patternStatus');
-            if (statusEl) {
-              statusEl.textContent = event.data.accepted
-                ? `${event.data.operation} accepted · ${event.data.pendingCount} pending · ${event.data.skippedCount} skipped`
-                : event.data.message;
-              statusEl.classList.toggle("pattern-status-err", !event.data.accepted);
-              statusEl.classList.toggle("pattern-status-ok", event.data.accepted);
-            }
-            window.__moondspPlayerReceipt = event.data;
-            reflectSchedulerBpm(event.data.tempo);
-          } else if (event.data?.type === "tempo-updated" || event.data?.type === "tempo-error") {
-            reflectSchedulerBpm(event.data.tempo);
-            if (event.data.type === "tempo-error") {
-              const statusEl = document.getElementById('patternStatus');
-              statusEl.textContent = event.data.message;
-              statusEl.classList.add("pattern-status-err");
-            }
           }
         };
 
@@ -1046,8 +942,6 @@
       rightAnalyserData = null;
       startBtn.disabled = false;
       stopBtn.disabled = true;
-      document.getElementById('schedulerControls').style.display = 'none';
-      document.querySelector('.controls').style.display = '';
       resetMeter();
       window.__moondspTelemetry = {
         sequence: 0,
@@ -1064,49 +958,6 @@
       window.__moondspStereoHotSwapQueued = null;
       window.__moondspStereoTopologyEditQueued = null;
       setStatus("Stopped.");
-    }
-
-    function startScheduler() {
-      if (!audioContext) {
-        document.getElementById('schedulerControls').style.display = 'block';
-        document.querySelector('.controls').style.display = 'none';
-        document.getElementById('pageTitle').innerHTML = 'MoonBit DSP<br>Pattern Sequencer';
-        document.getElementById('pageDesc').textContent =
-          'Type a pattern and hear it play. Try s("bd sd hh sd").fast(2), ' +
-          'note("60 64 67"), or s("bd [sd hh], hh hh hh").';
-        document.getElementById('pageDetails').hidden = true;
-        start({ useScheduler: true });
-        setTimeout(() => evalPattern(), 200);
-      }
-    }
-
-    function evalPattern() {
-      const text = document.getElementById('patternInput').value;
-      if (node) {
-        const input = JSON.stringify({ schema: 1, kind: 'text', text });
-        node.port.postMessage({ type: 'player-restart', id: ++tempoRevision, input });
-      }
-    }
-
-    let tempoRevision = 0;
-
-    function reflectSchedulerBpm(bpm) {
-      const value = String(bpm);
-      document.getElementById('bpmValue').textContent = value;
-      document.getElementById('bpmSlider').value = value;
-    }
-
-    function setSchedulerBpm(bpm) {
-      if (node) {
-        node.port.postMessage({ type: 'set-scheduler-bpm', bpm: Number(bpm), revision: ++tempoRevision });
-      }
-    }
-
-    function setSchedulerGain(gain) {
-      document.getElementById('schedulerGainValue').textContent = gain.toFixed(2);
-      if (node) {
-        node.port.postMessage({ type: 'set-scheduler-gain', gain: gain });
-      }
     }
 
     startBtn.addEventListener("click", () => {
@@ -1156,12 +1007,6 @@
 
     syncLabels();
     resetMeter();
-
-    document.getElementById('patternInput')?.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        evalPattern();
-      }
-    });
   </script>
 </body>
 </html>
