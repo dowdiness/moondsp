@@ -107,7 +107,24 @@ fn decode_frame_body(
 fn decorrelate(
   h : FrameHeader,
   temp : Array[Array[Int64]],
-) -> Array[Array[Int32]] {
+) -> Array[Array[Int32]] raise FlacError {
+  // A decoded sample must fit the frame's bit depth. Prediction or
+  // decorrelation can leave it, in a stream whose CRCs are correct, so decode
+  // checks every sample rather than wrapping it into range.
+  let hi = (1L << (h.bits_per_sample - 1)) - 1L
+  let lo = -hi - 1L
+  fn fit(v : Int64) -> Int32 raise FlacError {
+    guard v >= lo && v <= hi else {
+      raise InvalidStream(
+        "sample " +
+        v.to_string() +
+        " does not fit " +
+        h.bits_per_sample.to_string() +
+        " bits",
+      )
+    }
+    v.to_int()
+  }
   let out : Array[Array[Int32]] = []
   for _ in 0..<h.channels {
     out.push([])
@@ -117,30 +134,30 @@ fn decorrelate(
     for c in 0..<h.channels {
       let t = temp[c]
       for i in 0..<h.block_size {
-        out[c].push(t[i].to_int())
+        out[c].push(fit(t[i]))
       }
     }
   } else if assign == 8 {
     // left / side
     for i in 0..<h.block_size {
       let l = temp[0][i]
-      out[0].push(l.to_int())
-      out[1].push((l - temp[1][i]).to_int())
+      out[0].push(fit(l))
+      out[1].push(fit(l - temp[1][i]))
     }
   } else if assign == 9 {
     // side / right
     for i in 0..<h.block_size {
       let r = temp[1][i]
-      out[0].push((temp[0][i] + r).to_int())
-      out[1].push(r.to_int())
+      out[0].push(fit(temp[0][i] + r))
+      out[1].push(fit(r))
     }
   } else {
     // mid/side: mid lost its LSB, which equals the LSB of side
     for i in 0..<h.block_size {
       let side = temp[1][i]
       let mid2 = (temp[0][i] << 1) | (side & 1L)
-      out[0].push(((mid2 + side) >> 1).to_int())
-      out[1].push(((mid2 - side) >> 1).to_int())
+      out[0].push(fit((mid2 + side) >> 1))
+      out[1].push(fit((mid2 - side) >> 1))
     }
   }
   out
