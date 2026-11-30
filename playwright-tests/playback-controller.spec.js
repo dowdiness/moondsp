@@ -19,10 +19,10 @@ test.beforeEach(async ({ page }) => {
     window.playback = {
       send,
       update(id, text) {
-        send({ type: 'player-update', id, input: JSON.stringify({ schema: 1, kind: 'text', text }) });
+        send({ type: 'player-update', id, input: JSON.stringify({ schema: 2, text }) });
       },
       restart(id, text) {
-        send({ type: 'player-restart', id, input: JSON.stringify({ schema: 1, kind: 'text', text }) });
+        send({ type: 'player-restart', id, input: JSON.stringify({ schema: 2, text }) });
       },
       play(id = 1) { send({ type: 'player-play', id }); },
       pause(id = 1) { send({ type: 'player-pause', id }); },
@@ -40,14 +40,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [reason, input] of [
-  ['invalid source', { kind: 'text', text: 'note(' }],
+  ['invalid source', { text: 'note(' }],
   ['incomplete pattern provenance', {
-    kind: 'pattern', text: 'note("72")', version: [9, 3],
-    sourceMap: { epoch: 9, atoms: [], definitions: [], references: [] },
+    text: 'note("72")', draft: {
+      version: [9, 3], sourceMap: { epoch: 9, atoms: [], definitions: [], references: [] },
+    },
   }],
-  ['missing song provenance', {
-    kind: 'song', text: 'song(section("a",1,note("67")),part("first","a"))',
-    version: [10, 4],
+  ['a draft without a source map', {
+    text: 'song(section("a",1,note("67")),part("first","a"))', draft: { version: [10, 4] },
   }],
 ]) {
   test(`Restart rejects ${reason} without disturbing playback`, async ({ page }) => {
@@ -55,7 +55,7 @@ for (const [reason, input] of [
       const p = window.playback;
       p.restart(1, 'note("60").slow(8)'); p.render(8); p.receipts();
       const before = p.snapshot();
-      p.send({ type: 'player-restart', id: 2, input: JSON.stringify({ schema: 1, ...input }) });
+      p.send({ type: 'player-restart', id: 2, input: JSON.stringify({ schema: 2, ...input }) });
       const rejected = p.receipts()[0];
       const after = p.snapshot();
       p.render();
@@ -63,7 +63,7 @@ for (const [reason, input] of [
     }, input);
     expect(result.before.state).toBe('Playing');
     expect(result.rejected).toMatchObject({
-      id: 2, accepted: false, draftVersion: input.version ?? null,
+      id: 2, accepted: false,
     });
     expect(result.after).toEqual(result.before);
     expect(result.continued.samplePosition).toBe(result.before.samplePosition + 128);
@@ -119,9 +119,9 @@ test('Update after Ended preserves position; Play starts the latest score', asyn
   });
   expect(result.ended).toEqual(expect.objectContaining({ state: 'Ended', mode: 'song', samplePosition: 480, cyclePosition: 0.005 }));
   expect(result.update).toEqual(expect.objectContaining({
-    id: 2, operation: 'update', accepted: true, state: 'Ended', mode: 'pattern', samplePosition: 480, cyclePosition: 0.005,
+    id: 2, accepted: true, state: 'Ended', mode: 'pattern', samplePosition: 480, cyclePosition: 0.005,
   }));
-  expect(result.replay).toEqual(expect.objectContaining({ id: 3, operation: 'play', accepted: true, state: 'Playing', samplePosition: 0 }));
+  expect(result.replay).toEqual(expect.objectContaining({ id: 3, accepted: true, state: 'Playing', samplePosition: 0 }));
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', samplePosition: 128 }));
 });
 
@@ -140,8 +140,8 @@ test('source size boundary preserves playback for rejected Update and Restart', 
   });
   expect(result.accepted).toMatchObject({ accepted: true, state: 'Playing', tempo: 80 });
   expect(result.rejected).toEqual([
-    expect.objectContaining({ id: 2, operation: 'update', accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
-    expect.objectContaining({ id: 3, operation: 'restart', accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
+    expect.objectContaining({ id: 2, accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
+    expect.objectContaining({ id: 3, accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
   ]);
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', tempo: 80, samplePosition: 1152 }));
 });

@@ -57,7 +57,8 @@ test "exact wire rejects broken witnesses atomically and accepts UTF16 source sp
   assert_true(pending > 0)
   let json = @json.parse(candidate.encode_wire())
   guard json is Object(fields) &&
-    fields.get("sourceMap") is Some(Object(sources)) else {
+    fields.get("draft") is Some(Object(draft)) &&
+    draft.get("sourceMap") is Some(Object(sources)) else {
     fail("missing exact witness")
   }
   sources["atoms"] = []

@@ -19,7 +19,7 @@ function prepare(text) {
   assert.ok(r.input, JSON.stringify(r));
   return r.input;
 }
-const text = t => JSON.stringify({ schema: 1, kind: "text", text: t });
+const text = t => JSON.stringify({ schema: 2, text: t });
 async function run(path, wire, onsets) {
   const { instance: { exports: h } } = await WebAssembly.instantiate(fs.readFileSync(path), {
     spectest: { print_char() {} }, "moonbit:ffi": { make_closure: (fn, c) => fn.bind(null, c) } });

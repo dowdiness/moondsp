@@ -34,7 +34,6 @@ export type PlaybackView = Readonly<{
   diagnostic: DraftDiagnostic | null;
 }>;
 type Pending = {
-  operation: PlayerOperation;
   input: PlaybackInput | undefined;
   resolve: (receipt: PlayerReceipt) => void;
   reject: (error: Error) => void;
@@ -321,7 +320,7 @@ export class Player {
     const id = this.next;
     this.next = id.next();
     return new Promise((resolve, reject) => {
-      this.pending.set(id.value, { operation, input, resolve, reject });
+      this.pending.set(id.value, { input, resolve, reject });
       this.render();
       try {
         const result = operation === "update" ? session.update(id, input!)
@@ -378,13 +377,6 @@ export class Player {
     const pending = this.pending.get(receipt.id.value);
     if (!pending) return;
     this.pending.delete(receipt.id.value);
-    if (receipt.operation !== pending.operation ||
-        !sameDraftVersion(receipt.draftVersion, pending.input?.draftVersion ?? null)) {
-      const error = new Error("Player receipt operation/version mismatch");
-      pending.reject(error);
-      this.fail(error.message);
-      return;
-    }
     if (receipt.id.value > this.lastReceipt) {
       this.lastReceipt = receipt.id.value;
       this.snapshot = receipt;

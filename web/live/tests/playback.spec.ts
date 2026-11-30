@@ -63,8 +63,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const draft = new Draft(text);
   const player = new Player(engine, { draft }, () => {});
   const reply = (command: Command, accepted = true, state: PlayState = "Playing") => {
-    const draftVersion = command.input === undefined ? null : JSON.parse(command.input).version ?? null;
-    const snapshot = { id: RequestId.decode(command.id)!, operation: command.operation, draftVersion, state,
+    const snapshot = { id: RequestId.decode(command.id)!, state,
       mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0 };
     deliver({ kind: "receipt", receipt: accepted ? { ...snapshot, kind: "accepted" }
       : { ...snapshot, kind: "rejected", restartRequired: false, message: "invalid source" } });
@@ -317,24 +316,7 @@ test("an invalid draft cancels queued automatic input without losing real accept
   expect(h.player.view().diagnostic).toEqual(diagnostic);
   expect(diagnostic).not.toBeNull();
   expect(h.player.view().draftStatus).toBe("invalid");
-  expect(h.player.view().acceptedVersion).toEqual(JSON.parse(automatic.input!).version);
-  await h.player.close();
-});
-
-test("receipt version mismatch is a protocol failure, not acceptance", async () => {
-  const h = harness(); await h.start();
-  const pending = h.player.update(h.draft.prepare());
-  const rejected = expect(pending).rejects.toThrow(/version mismatch/);
-  const command = await h.command(1);
-  h.deliver({ kind: "receipt", receipt: {
-    id: RequestId.decode(command.id)!, operation: "update", draftVersion: null,
-    kind: "accepted", state: "Playing", samplePosition: 128, tempo: 60,
-    mode: "pattern", cyclePosition: 0,
-    pendingCount: 0, skippedCount: 0,
-  } });
-  await rejected;
-  expect(h.player.view().state).toBe("Fault");
-  expect(h.player.view().currentSource).toBeNull();
+  expect(h.player.view().acceptedVersion).toEqual(JSON.parse(automatic.input!).draft.version);
   await h.player.close();
 });
 

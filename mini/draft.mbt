@@ -603,26 +603,22 @@ fn SourceMap::resolve_reference(
 }
 
 ///|
-/// A Draft's version and source map, and whether the source is a song.
-priv enum PlaybackPayload {
-  Pattern(DraftVersion, SourceMap)
-  Song(DraftVersion, SourceMap)
-}
-
-///|
-/// Frozen authoring input: text and the source map its events take their
-/// origins from. It contains no runtime closure or serialized AST.
+/// Frozen authoring input: text, its Draft version, and the source map its
+/// events take their origins from. It contains no runtime closure or
+/// serialized AST.
 pub struct PlaybackInput {
   priv input : String
-  priv payload : PlaybackPayload
+  priv at : DraftVersion
+  priv sources : SourceMap
 }
 
 ///|
 fn PlaybackInput::PlaybackInput(
   input : String,
-  payload : PlaybackPayload,
+  at : DraftVersion,
+  sources : SourceMap,
 ) -> PlaybackInput {
-  { input, payload, }
+  { input, at, sources, }
 }
 
 ///|
@@ -633,14 +629,8 @@ fn PlaybackInput::PlaybackInput(
 pub fn PlaybackInput::text(
   input : String,
 ) -> PlaybackInput raise DraftEditError {
-  let (at, mode, sources) = fresh_sources(input, next_text_epoch())
-  PlaybackInput(
-    input,
-    match mode {
-      Song => Song(at, sources)
-      Pattern | TrackingUnavailable => Pattern(at, sources)
-    },
-  )
+  let (at, _, sources) = fresh_sources(input, next_text_epoch())
+  PlaybackInput(input, at, sources)
 }
 
 ///|
@@ -670,15 +660,12 @@ pub fn CompiledPlayback::bpm(self : CompiledPlayback) -> Double {
 
 ///|
 /// Compile this frozen input, independently of any subsequent Draft edits.
-/// The parse decides the shape; the payload's kind does not.
+/// The parse decides whether it is a pattern or a song.
 pub fn PlaybackInput::compile(
   self : PlaybackInput,
   query_window? : @pattern.QueryWindow,
 ) -> CompiledPlayback raise SourceProblem {
-  let origins = match self.payload {
-    Pattern(_, origins) | Song(_, origins) => origins
-  }
-  let source = parse_tracked_source(self.input, query_window, origins)
+  let source = parse_tracked_source(self.input, query_window, self.sources)
   let material : CompiledMaterial = match source.body() {
     Pattern(doc) =>
       Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
@@ -720,14 +707,14 @@ pub struct Draft {
 ///|
 priv enum DraftAnalysis {
   /// It parses and fits the player's window when that is known.
-  Playable(PlaySource, PlaybackPayload)
+  Playable(PlaySource)
   Rejected(DraftDiagnostic)
 }
 
 ///|
 fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
   match self {
-    Playable(_, _) => None
+    Playable(_) => None
     Rejected(diagnostic) => Some(diagnostic)
   }
 }
@@ -766,16 +753,13 @@ fn draft_analysis(
   sources : SourceMap,
   query_window : @pattern.QueryWindow?,
 ) -> DraftAnalysis {
-  let payload = match mode {
-    Pattern => PlaybackPayload::Pattern(at, sources)
-    Song => PlaybackPayload::Song(at, sources)
-    TrackingUnavailable =>
-      return Rejected(DraftDiagnostic(at, OverLimit(Length)))
+  guard mode != TrackingUnavailable else {
+    return Rejected(DraftDiagnostic(at, OverLimit(Length)))
   }
   let source = parse_tracked_source(input, query_window, sources) catch {
     problem => return Rejected(DraftDiagnostic(at, problem))
   }
-  Playable(source, payload)
+  Playable(source)
 }
 
 ///|
@@ -960,7 +944,7 @@ pub fn Draft::prepare_playback(
 ) -> Result[PlaybackInput, DraftDiagnostic] {
   match self.analysis {
     Rejected(diagnostic) => Err(diagnostic)
-    Playable(_, payload) => Ok(PlaybackInput(self.input, payload))
+    Playable(_) => Ok(PlaybackInput(self.input, self.at, self.sources))
   }
 }
 

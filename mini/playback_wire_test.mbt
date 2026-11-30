@@ -62,7 +62,8 @@ test "wire rejects forged or missing facts including unused definitions" {
   for corruption in 0..<5 {
     let json = @json.parse(input.encode_wire())
     guard json is Object(fields) &&
-      fields.get("sourceMap") is Some(Object(sources)) &&
+      fields.get("draft") is Some(Object(draft)) &&
+      draft.get("sourceMap") is Some(Object(sources)) &&
       sources.get("atoms") is Some(Array(atoms)) &&
       sources.get("references") is Some(Array(references)) &&
       atoms[0] is Array(first_atom) &&
@@ -82,30 +83,38 @@ test "wire rejects forged or missing facts including unused definitions" {
 }
 
 ///|
-test "wire capabilities cannot downgrade exact failure or forge song mode" {
+test "a wire without a draft is text; anything else it carries is rejected" {
   let input = wire_test_input("note(\"60\")")
-  let json = @json.parse(input.encode_wire())
-  guard json is Object(fields) else { fail("expected object") }
-  fields["kind"] = "text"
-  assert_true(@mini.PlaybackInput::decode_wire(json.stringify()) is Err(_))
-  fields["kind"] = "song"
-  ignore(fields.remove("sourceMap"))
-  assert_true(@mini.PlaybackInput::decode_wire(json.stringify()) is Err(_))
-  // Text without witnesses decodes to a fresh source map of its own.
+  let tracked = @json.parse(input.encode_wire())
+  guard tracked is Object(fields) && fields.get("draft") is Some(Object(draft)) else {
+    fail("expected a draft")
+  }
+  fields["extra"] = true
+  assert_true(@mini.PlaybackInput::decode_wire(tracked.stringify()) is Err(_))
+  ignore(fields.remove("extra"))
+  draft["extra"] = true
+  assert_true(@mini.PlaybackInput::decode_wire(tracked.stringify()) is Err(_))
+  ignore(draft.remove("extra"))
+  ignore(draft.remove("sourceMap"))
+  assert_true(@mini.PlaybackInput::decode_wire(tracked.stringify()) is Err(_))
+  fields["draft"] = Json::null()
+  assert_true(@mini.PlaybackInput::decode_wire(tracked.stringify()) is Err(_))
+  let schema_1 = "{\"schema\":1,\"kind\":\"text\",\"text\":\"note(\\\"60\\\")\"}"
+  assert_true(@mini.PlaybackInput::decode_wire(schema_1) is Err(_))
+  // Text without a draft decodes to a fresh source map of its own.
   let text = @mini.PlaybackInput::text("note(\"60\")")
-  let wire = "{\"schema\":1,\"kind\":\"text\",\"text\":\"note(\\\"60\\\")\"}"
+  let wire = "{\"schema\":2,\"text\":\"note(\\\"60\\\")\"}"
   guard @mini.PlaybackInput::decode_wire(wire) is Ok(runtime) else {
     fail("expected text decode")
   }
   // Each decode takes an epoch of its own.
   assert_true(runtime.encode_wire() != text.encode_wire())
   assert_true(runtime.compile().material() is Pattern(_))
-  // Encoding it carries the witnesses it was given.
+  // Encoding it carries the draft it was given.
   guard @json.parse(runtime.encode_wire()) is Object(encoded) else {
     fail("expected object")
   }
-  assert_true(encoded.get("kind") is Some(String("pattern")))
-  assert_true(encoded.get("sourceMap") is Some(_))
+  assert_true(encoded.get("draft") is Some(Object(_)))
 }
 
 ///|
@@ -114,13 +123,14 @@ test "wire validates safe integers versions and input bounds" {
   for invalid in [0.0, -1.0, 1.5, 9007199254740992.0] {
     let json = @json.parse(input.encode_wire())
     guard json is Object(fields) &&
-      fields.get("version") is Some(version) &&
-      fields.get("sourceMap") is Some(Object(sources)) else {
+      fields.get("draft") is Some(Object(draft)) &&
+      draft.get("version") is Some(version) &&
+      draft.get("sourceMap") is Some(Object(sources)) else {
       fail("expected tracked input")
     }
-    fields["version"] = [Json(invalid), 0]
+    draft["version"] = [Json(invalid), 0]
     assert_true(@mini.PlaybackInput::decode_wire(json.stringify()) is Err(_))
-    fields["version"] = version
+    draft["version"] = version
     sources["epoch"] = Json(invalid)
     assert_true(@mini.PlaybackInput::decode_wire(json.stringify()) is Err(_))
   }
@@ -190,7 +200,8 @@ test "Song source maps preserve literal frame identities on the wire" {
   }
   let original = @json.parse(input.encode_wire())
   guard original is Object(original_fields) &&
-    original_fields.get("sourceMap") is Some(Object(source_map)) &&
+    original_fields.get("draft") is Some(Object(original_draft)) &&
+    original_draft.get("sourceMap") is Some(Object(source_map)) &&
     source_map.get("literals")
     is Some(
       Array(
@@ -208,7 +219,8 @@ test "Song source maps preserve literal frame identities on the wire" {
   }
   let roundtrip = @json.parse(decoded.encode_wire())
   guard roundtrip is Object(roundtrip_fields) &&
-    roundtrip_fields.get("sourceMap") is Some(Object(roundtrip_map)) &&
+    roundtrip_fields.get("draft") is Some(Object(roundtrip_draft)) &&
+    roundtrip_draft.get("sourceMap") is Some(Object(roundtrip_map)) &&
     roundtrip_map.get("literals")
     is Some(
       Array(
