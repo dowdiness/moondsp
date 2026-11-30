@@ -1075,8 +1075,9 @@
           'Type a pattern and hear it play. Try s("bd sd hh sd").fast(2), ' +
           'note("60 64 67"), or s("bd [sd hh], hh hh hh").';
         document.getElementById('pageDetails').hidden = true;
-        start({ useScheduler: true });
-        setTimeout(() => evalPattern(), 200);
+        // The first pattern goes as soon as the node exists: the worklet keeps
+        // player commands that arrive before its Wasm is ready.
+        start({ useScheduler: true }).then(() => evalPattern());
       }
     }
 

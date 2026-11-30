@@ -1,5 +1,10 @@
 import { PlaybackController } from "./playback-controller.js";
 
+/** Commands the scheduler answers; they wait for Wasm instead of vanishing. */
+const PLAYER_COMMANDS = new Set([
+  "player-update", "player-restart", "player-play", "player-pause", "set-scheduler-bpm",
+]);
+
 class MoonBitDspProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -12,6 +17,8 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
     this.cutoff = Number(options?.processorOptions?.initialCutoff ?? 1800.0);
     this.ready = false;
     this.initError = null;
+    /** Player commands that arrived before Wasm was ready, in order. */
+    this.earlyCommands = [];
     this.wasm = null;
     this.prefersCompiledHotSwap = Boolean(options?.processorOptions?.useCompiledHotSwap);
     this.prefersCompiledTopologyEdit = Boolean(options?.processorOptions?.useCompiledTopologyEdit);
@@ -52,15 +59,9 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         this.delaySamples = Number(data.value);
       } else if (data.type === "set-cutoff") {
         this.cutoff = Number(data.value);
-      } else if (data.type === "player-update" || data.type === "player-restart" ||
-                 data.type === "player-play" || data.type === "player-pause") {
-        if (this.usesScheduler) this.playback.handle(data);
-      } else if (data.type === "set-scheduler-bpm") {
-        if (this.usesScheduler) {
-          this.playback.handle(data);
-        } else {
-          this.port.postMessage({ type: "error", message: "Tempo requires scheduler playback" });
-        }
+      } else if (PLAYER_COMMANDS.has(data.type)) {
+        if (this.ready) this.handlePlayerCommand(data);
+        else if (this.initError === null) this.earlyCommands.push(data);
       } else if (data.type === "set-scheduler-gain") {
         if (this.usesScheduler && this.wasm && typeof this.wasm.set_scheduler_gain === "function") {
           this.wasm.set_scheduler_gain(Number(data.gain));
@@ -388,9 +389,21 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
             ? "compiled-dsp"
             : "legacy-tick",
       });
+      const early = this.earlyCommands;
+      this.earlyCommands = [];
+      for (const data of early) this.handlePlayerCommand(data);
     } catch (error) {
       this.initError = error instanceof Error ? error.message : String(error);
+      this.earlyCommands = [];
       this.port.postMessage({ type: "error", message: this.initError });
+    }
+  }
+
+  handlePlayerCommand(data) {
+    if (this.usesScheduler) {
+      this.playback.handle(data);
+    } else if (data.type === "set-scheduler-bpm") {
+      this.port.postMessage({ type: "error", message: "Tempo requires scheduler playback" });
     }
   }
 

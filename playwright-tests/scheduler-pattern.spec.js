@@ -60,6 +60,16 @@ test.describe('Scheduler Initialization', () => {
     expect(telemetry.overallPeak).toBeGreaterThan(0);
   });
 
+  test('the first pattern reaches the player however long the engine takes to start', async ({ page }) => {
+    // A loaded machine can take longer than any fixed delay to fetch and
+    // compile the Wasm; the page must still send its pattern once it can.
+    await page.route('**/moonbit_dsp.wasm', async route => {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    const receipt = await startScheduler(page);
+    expect(receipt.operation).toBe('restart');
+  });
 });
 
 test.describe('Pattern Text Input', () => {
