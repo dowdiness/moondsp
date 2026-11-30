@@ -163,8 +163,8 @@ pub fn Oscillator::phase(Self) -> Double
 pub fn Oscillator::process(Self, context~ : DspContext, output~ : AudioBuffer, freq_hz~ : Double) -> Unit
 pub fn Oscillator::process_waveform(Self, context~ : DspContext, output~ : AudioBuffer, waveform~ : Waveform, freq_hz~ : Double) -> Unit
 pub fn Oscillator::reset(Self) -> Unit
-pub fn Oscillator::tick(Self, freq_hz~ : Double, sample_rate~ : Double, phase_offset_turns? : Double) -> Double
-pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, freq_hz~ : Double, sample_rate~ : Double, phase_offset_turns? : Double) -> Double
+pub fn Oscillator::tick(Self, phase_increment~ : Double, phase_offset_turns? : Double) -> Double
+pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, phase_increment~ : Double, phase_offset_turns? : Double) -> Double
 
 pub struct Pan {
 }

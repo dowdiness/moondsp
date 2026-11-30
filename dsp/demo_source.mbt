@@ -31,42 +31,25 @@ pub fn DemoSource::reset(self : DemoSource) -> Unit {
 /// - `2`: square
 /// - `3`: triangle
 /// - `4`: noise
+///
+/// The browser passes `freq_hz` and `sample_rate` on every call, so they are
+/// checked here: an invalid sample rate, or for the oscillator a phase step
+/// that is not finite, gives 0.0 and leaves the source unchanged.
 pub fn DemoSource::tick_source(
   self : DemoSource,
   source_id~ : Int32,
   freq_hz~ : Double,
   sample_rate~ : Double,
 ) -> Double {
-  match source_id {
-    1 =>
-      self.oscillator.tick_waveform(
-        waveform=Waveform::Saw,
-        freq_hz~,
-        sample_rate~,
-      )
-    2 =>
-      self.oscillator.tick_waveform(
-        waveform=Waveform::Square,
-        freq_hz~,
-        sample_rate~,
-      )
-    3 =>
-      self.oscillator.tick_waveform(
-        waveform=Waveform::Triangle,
-        freq_hz~,
-        sample_rate~,
-      )
-    4 =>
-      if !is_finite(sample_rate) || sample_rate <= 0.0 {
-        0.0
-      } else {
-        self.noise.tick()
-      }
-    _ =>
-      self.oscillator.tick_waveform(
-        waveform=Waveform::Sine,
-        freq_hz~,
-        sample_rate~,
-      )
+  guard is_finite_positive(sample_rate) else { return 0.0 }
+  let waveform = match source_id {
+    1 => Waveform::Saw
+    2 => Waveform::Square
+    3 => Waveform::Triangle
+    4 => return self.noise.tick()
+    _ => Waveform::Sine
   }
+  let phase_increment = freq_hz / sample_rate
+  guard is_finite(phase_increment) else { return 0.0 }
+  self.oscillator.tick_waveform(waveform~, phase_increment~)
 }

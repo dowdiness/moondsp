@@ -1,12 +1,9 @@
 ///|
 test "the phase offset moves the read position and wraps" {
-  // At 0 Hz the phase stays at 0, so the offset alone sets the read position.
+  // With no phase step the phase stays at 0, so the offset alone sets the
+  // read position.
   let read = (offset : Double) => {
-    @dsp.Oscillator().tick(
-      freq_hz=0.0,
-      sample_rate=48000.0,
-      phase_offset_turns=offset,
-    )
+    @dsp.Oscillator().tick(phase_increment=0.0, phase_offset_turns=offset)
   }
   assert_true((read(0.25) - 1.0).abs() < 1.0e-12)
   assert_true((read(-0.25) + 1.0).abs() < 1.0e-12)
@@ -22,8 +19,7 @@ test "the phase offset works for every waveform" {
   let read = (waveform : @dsp.Waveform) => {
     @dsp.Oscillator().tick_waveform(
       waveform~,
-      freq_hz=0.0,
-      sample_rate=48000.0,
+      phase_increment=0.0,
       phase_offset_turns=0.25,
     )
   }
@@ -34,14 +30,14 @@ test "the phase offset works for every waveform" {
 
 ///|
 test "modulation does not accumulate in the phase" {
+  let step = 330.0 / 48000.0
   let plain = @dsp.Oscillator()
   let modulated = @dsp.Oscillator()
   for i in 0..<500 {
-    ignore(plain.tick(freq_hz=330.0, sample_rate=48000.0))
+    ignore(plain.tick(phase_increment=step))
     ignore(
       modulated.tick(
-        freq_hz=330.0,
-        sample_rate=48000.0,
+        phase_increment=step,
         phase_offset_turns=3.0 * @math.sin(i.to_double()),
       ),
     )
@@ -54,13 +50,13 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
   let sample_rate = 48000.0
   let freq = 252.7
   let index = 2.7
+  let step = freq / sample_rate
   let carrier = @dsp.Oscillator()
   let modulator = @dsp.Oscillator()
   for n in 0..<512 {
-    let modulation = modulator.tick(freq_hz=2.0 * freq, sample_rate~)
+    let modulation = modulator.tick(phase_increment=2.0 * step)
     let actual = carrier.tick(
-      freq_hz=freq,
-      sample_rate~,
+      phase_increment=step,
       phase_offset_turns=index * modulation / (2.0 * @math.PI),
     )
     let t = n.to_double() / sample_rate
@@ -69,19 +65,6 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
       index * @math.sin(2.0 * @math.PI * 2.0 * freq * t),
     )
     assert_true((actual - expected).abs() < 1.0e-9)
-  }
-}
-
-///|
-test "a non-finite offset returns zero and keeps the phase" {
-  let osc = @dsp.Oscillator()
-  ignore(osc.tick(freq_hz=12000.0, sample_rate=48000.0))
-  for offset in [@double.not_a_number, @double.infinity, -@double.infinity] {
-    assert_eq(
-      osc.tick(freq_hz=440.0, sample_rate=48000.0, phase_offset_turns=offset),
-      0.0,
-    )
-    assert_eq(osc.phase(), 0.25)
   }
 }
 
@@ -101,8 +84,7 @@ test "prop: phase modulated output stays in [-1, 1]" {
         for i = 0; i < 128; i = i + 1 {
           let out = osc.tick_waveform(
             waveform~,
-            freq_hz=freq,
-            sample_rate=48000.0,
+            phase_increment=freq / 48000.0,
             phase_offset_turns=raw * 37.0 + i.to_double() * 0.37,
           )
           if out < -1.0 || out > 1.0 {

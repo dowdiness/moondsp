@@ -1,18 +1,8 @@
 ///|
-test "tick returns silence for non-positive sample rate" {
-  let osc = @dsp.Oscillator()
-  let first = osc.tick(freq_hz=440.0, sample_rate=0.0)
-  let second = osc.tick(freq_hz=440.0, sample_rate=-1.0)
-  @debug.assert_eq(first, 0.0)
-  @debug.assert_eq(second, 0.0)
-  @debug.assert_eq(osc.phase(), 0.0)
-}
-
-///|
 test "tick advances phase continuously" {
   let osc = @dsp.Oscillator()
-  let first = osc.tick(freq_hz=440.0, sample_rate=48000.0)
-  let second = osc.tick(freq_hz=440.0, sample_rate=48000.0)
+  let first = osc.tick(phase_increment=440.0 / 48000.0)
+  let second = osc.tick(phase_increment=440.0 / 48000.0)
 
   @debug.assert_eq(first, 0.0)
   assert_true(second > first)
@@ -39,18 +29,15 @@ test "saw waveform ramps upward from negative values" {
 
   let first = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    freq_hz=440.0,
-    sample_rate=48000.0,
+    phase_increment=440.0 / 48000.0,
   )
   let second = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    freq_hz=440.0,
-    sample_rate=48000.0,
+    phase_increment=440.0 / 48000.0,
   )
   let third = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    freq_hz=440.0,
-    sample_rate=48000.0,
+    phase_increment=440.0 / 48000.0,
   )
 
   assert_true(first < second)

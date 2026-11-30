@@ -50,49 +50,49 @@ pub fn Oscillator::copy_state_from(
 /// Generate one sample for the selected waveform and advance the oscillator
 /// state.
 ///
-/// `phase_offset_turns` is phase modulation: the sample is read that many
-/// turns (1.0 is one cycle; `i` radians is `i / 2π` turns) away from the
-/// oscillator's phase. The offset moves only this sample's read position; the
-/// phase advances by `freq_hz / sample_rate` alone, so modulation never
-/// accumulates in it. Non-finite inputs, a non-positive sample rate, or a
-/// phase step that overflows return 0.0 and leave the phase unchanged.
+/// `phase_increment` is the phase step of one sample in turns (1.0 is one
+/// cycle): `freq_hz / sample_rate`. `phase_offset_turns` is phase modulation:
+/// the sample is read that many turns (`i` radians is `i / 2π` turns) away
+/// from the oscillator's phase. Only the increment advances the phase, so
+/// modulation never accumulates in it.
+///
+/// Both must be finite; nothing is checked per sample. Convert and check a
+/// frequency where it enters, at control rate when it can be (as
+/// `process_waveform` does once per block). A non-finite offset makes that
+/// sample NaN; a non-finite increment makes the phase NaN until `reset`.
 pub fn Oscillator::tick_waveform(
   self : Oscillator,
   waveform~ : Waveform,
-  freq_hz~ : Double,
-  sample_rate~ : Double,
+  phase_increment~ : Double,
   phase_offset_turns~ : Double = 0.0,
 ) -> Double {
-  guard is_finite(freq_hz) &&
-    is_finite(sample_rate) &&
-    sample_rate > 0.0 &&
-    is_finite(phase_offset_turns) else {
-    return 0.0
-  }
-  let phase_increment = freq_hz / sample_rate
-  guard is_finite(phase_increment) else { return 0.0 }
-  self.tick_step(waveform, phase_increment, phase_offset_turns)
+  let out = sample_for_phase(
+    waveform,
+    wrap_phase(self.phase + phase_offset_turns),
+  )
+  self.phase = wrap_phase(self.phase + phase_increment)
+  out
 }
 
 ///|
-/// Generate one sine sample and advance the oscillator state.
-/// `phase_offset_turns` is as for `Oscillator::tick_waveform`.
+/// Generate one sine sample and advance the oscillator state. The arguments
+/// are as for `Oscillator::tick_waveform`.
 pub fn Oscillator::tick(
   self : Oscillator,
-  freq_hz~ : Double,
-  sample_rate~ : Double,
+  phase_increment~ : Double,
   phase_offset_turns~ : Double = 0.0,
 ) -> Double {
   self.tick_waveform(
     waveform=Waveform::Sine,
-    freq_hz~,
-    sample_rate~,
+    phase_increment~,
     phase_offset_turns~,
   )
 }
 
 ///|
-/// Fill an output buffer with samples for the selected waveform.
+/// Fill an output buffer with samples for the selected waveform. A
+/// non-finite frequency, an invalid sample rate, or a phase step that
+/// overflows writes silence and leaves the phase unchanged.
 pub fn Oscillator::process_waveform(
   self : Oscillator,
   context~ : DspContext,
@@ -102,45 +102,19 @@ pub fn Oscillator::process_waveform(
 ) -> Unit {
   let sample_rate = context.sample_rate()
   let sample_count = effective_sample_count(context, output)
-
-  if !is_finite(freq_hz) ||
-    !is_finite(sample_rate) ||
-    sample_rate <= 0.0 ||
-    sample_count <= 0 {
-    output.fill(0.0)
-    return
-  }
-
   let phase_increment = freq_hz / sample_rate
-  if !is_finite(phase_increment) {
+  guard is_finite_positive(sample_rate) &&
+    is_finite(phase_increment) &&
+    sample_count > 0 else {
     output.fill(0.0)
     return
   }
-  for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick_step(waveform, phase_increment, 0.0))
+  for index in 0..<sample_count {
+    output.set(index, self.tick_waveform(waveform~, phase_increment~))
   }
-
-  for index = sample_count; index < output.length(); index = index + 1 {
+  for index in sample_count..<output.length() {
     output.set(index, 0.0)
   }
-}
-
-///|
-/// Read the sample `phase_offset_turns` away from the phase, then step the
-/// phase by `phase_increment`. The one implementation behind every tick.
-/// Callers must ensure both arguments are finite.
-fn Oscillator::tick_step(
-  self : Oscillator,
-  waveform : Waveform,
-  phase_increment : Double,
-  phase_offset_turns : Double,
-) -> Double {
-  let out = sample_for_phase(
-    waveform,
-    wrap_phase(self.phase + phase_offset_turns),
-  )
-  self.phase = wrap_phase(self.phase + phase_increment)
-  out
 }
 
 ///|

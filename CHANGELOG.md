@@ -49,6 +49,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `Oscillator::tick` and `Oscillator::tick_waveform` take
+  `phase_increment~`, the phase step in turns per sample
+  (`freq_hz / sample_rate`), instead of `freq_hz~` and `sample_rate~`, and
+  check nothing per sample. Frequencies are converted and checked where they
+  enter: `process_waveform` once per block, a graph oscillator once per
+  frequency sample, the browser demo once per call. A non-finite increment
+  leaves the phase NaN until `reset`, instead of giving silence.
 - **Breaking:** text input is tracked (ADR-0040). `PlaybackInput::text`
   prepares its text as a Draft with no history would, so its events carry
   origins local to that text; it raises `DraftEditError` only when draft
@@ -201,9 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - An oscillator's phase stays in [0, 1). A tiny negative step used to round
-  to exactly 1.0; it now wraps to 0.0. `tick` and `tick_waveform` reject a
-  phase step that overflows, as `process` already did, instead of leaving
-  the phase NaN.
+  to exactly 1.0; it now wraps to 0.0.
 - `.s(...)` no longer gets slower as a note goes on. To read the instrument
   at a note's onset, each later block queried the instruments over the whole
   note so far: `note("60").slow(65536).s("bass pad")` cost about 16 times the

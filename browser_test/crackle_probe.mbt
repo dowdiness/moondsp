@@ -397,7 +397,10 @@ pub fn crackle_probe_stream_process() -> Bool {
                 for i in 0..<block_size {
                   output.set(
                     i,
-                    output_osc.tick_waveform(waveform~, freq_hz~, sample_rate~),
+                    output_osc.tick_waveform(
+                      waveform~,
+                      phase_increment=freq_hz / sample_rate,
+                    ),
                   )
                 }
               } else {
@@ -639,7 +642,10 @@ fn crackle_probe_run_direct(
       for i in 0..<block_size {
         output.set(
           i,
-          output_osc.tick_waveform(waveform~, freq_hz~, sample_rate~),
+          output_osc.tick_waveform(
+            waveform~,
+            phase_increment=freq_hz / sample_rate,
+          ),
         )
       }
     } else {

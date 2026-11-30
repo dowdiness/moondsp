@@ -66,9 +66,12 @@ fn CompiledGraph::process_feedback_graph_impl(
           } else {
             node.value0()
           }
-          let value = self.osc_states[node_index]
-            .unwrap()
-            .tick_waveform(waveform=node.waveform(), freq_hz=freq, sample_rate~)
+          let value = tick_frequency_signal(
+            self.osc_states[node_index].unwrap(),
+            node.waveform(),
+            freq,
+            sample_rate,
+          )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }

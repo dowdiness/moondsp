@@ -1,4 +1,20 @@
 ///|
+/// One oscillator sample at a frequency that is a graph signal, so it is
+/// checked every sample. The process entry points have already checked the
+/// sample rate; a frequency whose phase step is not finite gives 0.0 and
+/// leaves the phase unchanged.
+fn tick_frequency_signal(
+  osc : @dsp.Oscillator,
+  waveform : @dsp.Waveform,
+  freq_hz : Double,
+  sample_rate : Double,
+) -> Double {
+  let phase_increment = freq_hz / sample_rate
+  guard @dsp.is_finite(phase_increment) else { return 0.0 }
+  osc.tick_waveform(waveform~, phase_increment~)
+}
+
+///|
 /// Process one node for a full block. Shared dispatch for mono, stereo, and
 /// debug process loops. Both Output and StereoOutput arms are present —
 /// compile-time validation guarantees only the appropriate one fires.
@@ -21,11 +37,7 @@ fn process_node_block(
         for i in 0..<sample_count {
           buffer.set(
             i,
-            osc.tick_waveform(
-              waveform=node.waveform(),
-              freq_hz=freq_buf.get(i),
-              sample_rate=sr,
-            ),
+            tick_frequency_signal(osc, node.waveform(), freq_buf.get(i), sr),
           )
         }
       } else {

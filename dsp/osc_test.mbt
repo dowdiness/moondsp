@@ -52,8 +52,7 @@ test "oscillator tick matches process output" {
   for i = 0; i < 4; i = i + 1 {
     let sample = osc2.tick_waveform(
       waveform=@dsp.Waveform::Sine,
-      freq_hz=440.0,
-      sample_rate=48000.0,
+      phase_increment=440.0 / 48000.0,
     )
     assert_true((buf.get(i) - sample).abs() < 0.000001)
   }
@@ -62,8 +61,8 @@ test "oscillator tick matches process output" {
 ///|
 test "oscillator reset returns phase to zero" {
   let osc = @dsp.Oscillator()
-  ignore(osc.tick(freq_hz=440.0, sample_rate=48000.0))
-  ignore(osc.tick(freq_hz=440.0, sample_rate=48000.0))
+  ignore(osc.tick(phase_increment=440.0 / 48000.0))
+  ignore(osc.tick(phase_increment=440.0 / 48000.0))
   assert_true(osc.phase() > 0.0)
   osc.reset()
   assert_true(osc.phase() == 0.0)

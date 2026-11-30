@@ -2,14 +2,14 @@
 test "reset rewinds phase to zero" {
   let osc = Oscillator()
 
-  ignore(osc.tick(freq_hz=440.0, sample_rate=48000.0))
-  ignore(osc.tick(freq_hz=440.0, sample_rate=48000.0))
+  ignore(osc.tick(phase_increment=440.0 / 48000.0))
+  ignore(osc.tick(phase_increment=440.0 / 48000.0))
   assert_true(osc.phase() > 0.0)
 
   osc.reset()
 
   assert_eq(osc.phase(), 0.0)
-  assert_eq(osc.tick(freq_hz=440.0, sample_rate=48000.0), 0.0)
+  assert_eq(osc.tick(phase_increment=440.0 / 48000.0), 0.0)
 }
 
 ///|
@@ -48,54 +48,18 @@ test "waveform selection preserves shared phase progression" {
   let osc = Oscillator()
 
   ignore(
-    osc.tick_waveform(
-      waveform=Waveform::Saw,
-      freq_hz=440.0,
-      sample_rate=48000.0,
-    ),
+    osc.tick_waveform(waveform=Waveform::Saw, phase_increment=440.0 / 48000.0),
   )
   let phase_after_saw = osc.phase()
   ignore(
     osc.tick_waveform(
       waveform=Waveform::Triangle,
-      freq_hz=440.0,
-      sample_rate=48000.0,
+      phase_increment=440.0 / 48000.0,
     ),
   )
 
   assert_true(phase_after_saw > 0.0)
   assert_eq(osc.phase(), 880.0 / 48000.0)
-}
-
-///|
-test "tick_waveform rejects non-finite parameters without poisoning phase" {
-  let osc = Oscillator()
-
-  assert_eq(
-    osc.tick_waveform(
-      waveform=Waveform::Saw,
-      freq_hz=0.0 / 0.0,
-      sample_rate=48000.0,
-    ),
-    0.0,
-  )
-  assert_eq(
-    osc.tick_waveform(
-      waveform=Waveform::Square,
-      freq_hz=440.0,
-      sample_rate=1.0 / 0.0,
-    ),
-    0.0,
-  )
-  assert_eq(osc.phase(), 0.0)
-  assert_eq(
-    osc.tick_waveform(
-      waveform=Waveform::Triangle,
-      freq_hz=440.0,
-      sample_rate=48000.0,
-    ),
-    -1.0,
-  )
 }
 
 ///|
