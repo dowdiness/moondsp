@@ -840,3 +840,36 @@ test "merge_values gives a fragment the value at its event's onset" {
   )
   @debug.assert_eq(next.map(event => event.value.get(Gain)), [Some(0.25)])
 }
+
+///|
+test "merge_values reads a late fragment's onset value over no more than the query" {
+  let id = (name : String) => @identity.PatternNodeId::from_string(name)
+  // A provider that records the widest span it was asked for.
+  let widest = Ref(@pattern.Rational::from_int(0))
+  let values = @pattern.Pat::pure(0.25)
+  let provider : @pattern.PatternDoc[Double] = @pattern.PatternDoc::from_pattern(
+    id=id("values"),
+    pat=@pattern.Pat::from_query(arc => {
+      if arc.duration() > widest.val {
+        widest.val = arc.duration()
+      }
+      values.query(arc)
+    }),
+  )
+  let merged = @pattern.PatternDoc::merge_values(
+    id=id("merged"),
+    left=@pattern.PatternDoc::pure(
+      id=id("note"),
+      value=@pattern.ControlMap::empty(),
+    ).slow(id=id("long"), factor=@pattern.Rational::from_int(4096)),
+    right=provider,
+    apply=(controls, gain) => controls.set(Gain, gain),
+  ).lower()
+  // A block late in the note: its value comes from the note's onset.
+  let start = @pattern.Rational(4000L * 90L + 7L, 90L)
+  let later = merged.query(
+    @pattern.TimeSpan(start, start + @pattern.Rational(1L, 90L)),
+  )
+  @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
+  @debug.assert_eq(widest.val, @pattern.Rational(1L, 90L))
+}
