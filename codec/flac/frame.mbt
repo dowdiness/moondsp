@@ -94,21 +94,6 @@ fn read_coded_number(br : BitReader) -> Int64 raise FlacError {
 }
 
 ///|
-/// 在字节层面扫描下一个帧同步候选（0xFF + 111110x，且保留位为 0）。
-/// 返回字节偏移，未找到返回 -1。
-fn scan_sync(data : Bytes, from_byte : Int32) -> Int32 {
-  let mut i = if from_byte < 0 { 0 } else { from_byte }
-  while i + 1 < data.length() {
-    if data.unsafe_get(i).to_int() == 0xFF &&
-      (data.unsafe_get(i + 1).to_int() & 0xFE) == 0xF8 {
-      return i
-    }
-    i += 1
-  }
-  -1
-}
-
-///|
 /// 从当前位置（须在帧起始字节上）解析完整帧头，含 CRC-8 校验。
 /// 成功后读取器停在子帧区起点（字节对齐）。
 fn parse_frame_header(
@@ -226,6 +211,29 @@ fn parse_frame_header(
     24
   } else {
     32
+  }
+  // The decoded file has one rate, channel count, and bit depth, the ones
+  // STREAMINFO declares (RFC 9639 section 9.1), so every frame must match them.
+  guard sample_rate == info.sample_rate &&
+    channels == info.channels &&
+    bits_per_sample == info.bits_per_sample else {
+    raise InvalidStream(
+      "frame at byte " +
+      start_byte.to_string() +
+      " has " +
+      sample_rate.to_string() +
+      " Hz, " +
+      channels.to_string() +
+      " channels, " +
+      bits_per_sample.to_string() +
+      " bits; STREAMINFO declares " +
+      info.sample_rate.to_string() +
+      " Hz, " +
+      info.channels.to_string() +
+      " channels, " +
+      info.bits_per_sample.to_string() +
+      " bits",
+    )
   }
   {
     block_size,
