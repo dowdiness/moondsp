@@ -549,3 +549,204 @@ test "a note's sustain sets its level after the decay, and its decay in ms how l
   )
   assert_true((slow_after / fast_after - 1.0).abs() < 0.02)
 }
+
+///|
+/// A template whose `sources` feed an envelope at full sustain, with the
+/// pitch on `sources[0]`'s Value0 and `controls` bound besides.
+fn layered_template(
+  sources : Array[@moondsp.DspNode],
+  controls : Array[@moondsp.ControlBinding[@moondsp.Control]],
+) -> NoteTemplate {
+  let last = sources.length() - 1
+  {
+    graph: @moondsp.AnalyzedGraph::analyze(
+      [
+        ..sources,
+        @moondsp.DspNode::adsr(
+          attack_ms=1.0,
+          decay_ms=1.0,
+          sustain=1.0,
+          release_ms=20.0,
+        ),
+        @moondsp.DspNode::envelope_gain(
+          input=last,
+          envelope=last + 1,
+          amount=0.4,
+        ),
+        @moondsp.DspNode::output(last + 2),
+      ],
+    ),
+    pitch_node: 0,
+    pitch_slot: Value0,
+    controls,
+    voices: 4,
+  }
+}
+
+///|
+/// `Note` on oscillator `node`'s frequency at `scale`.
+fn note_on_oscillator(
+  node : Int32,
+  scale : Double,
+) -> @moondsp.ControlBinding[@moondsp.Control] {
+  @moondsp.ControlBinding(
+    key=Note,
+    target=Graph(node~, slot=Value0, unit=MidiToHz, scale~),
+  )
+}
+
+///|
+/// Whether `a` and `b` hold the same samples within `tolerance`.
+fn close(a : Array[Double], b : Array[Double], tolerance : Double) -> Bool {
+  a.length() == b.length() &&
+  a.iter().zip(b.iter()).all(pair => (pair.0 - pair.1).abs() <= tolerance)
+}
+
+///|
+test "Note drives a second oscillator at its binding's scale" {
+  let saw = (freq : Double) => {
+    @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, freq)
+  }
+  // Two saws on one Note sound as one saw at twice the level.
+  let unison = rendered_with(
+    () => {
+      layered_template([saw(440.0), saw(440.0), @moondsp.DspNode::mix(0, 1)], [
+        note_on_oscillator(1, 1.0),
+      ])
+    },
+    "note(\"60\")",
+  )
+  let doubled = rendered_with(
+    () => layered_template([saw(440.0), @moondsp.DspNode::gain(0, 2.0)], []),
+    "note(\"60\")",
+  )
+  assert_true(doubled.fold(init=0.0, (sum, x) => sum + x.abs()) > 1.0)
+  assert_true(close(unison, doubled, 1.0e-9))
+  // The scale multiplies the pitch in Hz: the second saw an octave above
+  // note 60 sounds as the second saw an octave below note 72.
+  let octave = (scale : Double) => {
+    () => {
+      layered_template([saw(440.0), saw(440.0), @moondsp.DspNode::mix(0, 1)], [
+        note_on_oscillator(1, scale),
+      ])
+    }
+  }
+  // The pitch slot is Note's first, primary target, whatever `controls` add.
+  let pool = make_note_pool(
+    octave(2.0)(),
+    @moondsp.DspContext(sample_rate=48000.0, block_size=128),
+  )
+  assert_eq(
+    pool.bindings(Note).map(b => b.map(binding => binding.target)),
+    Some([
+      Graph(node=0, slot=Value0, unit=MidiToHz, scale=1.0),
+      Graph(node=1, slot=Value0, unit=MidiToHz, scale=2.0),
+    ]),
+  )
+  let above = rendered_with(octave(2.0), "note(\"60\")")
+  let below = rendered_with(octave(0.5), "note(\"72\")")
+  assert_true(close(above, below, 1.0e-6))
+  assert_true(!close(above, unison, 1.0e-3))
+}
+
+///|
+test "a detuned oscillator beats against its pair at the scale's frequency" {
+  let sine = (freq : Double) => {
+    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, freq)
+  }
+  // At note 69 a second sine at 442/440 beats at 2 Hz: the pair cancels at
+  // 0.25 s and adds again at 0.5 s.
+  let samples = rendered_with(
+    () => {
+      layered_template(
+        [sine(440.0), sine(440.0), @moondsp.DspNode::mix(0, 1)],
+        [note_on_oscillator(1, 442.0 / 440.0)],
+      )
+    },
+    "note(\"69\").slow(4)",
+    blocks=250,
+  )
+  // RMS of the left channel over 20 ms around `seconds`.
+  let rms = (seconds : Double) => {
+    let middle = (seconds * 48000.0).to_int()
+    let mut sum = 0.0
+    for frame in (middle - 480)..<(middle + 480) {
+      sum += samples[frame * 2] * samples[frame * 2]
+    }
+    (sum / 960.0).sqrt()
+  }
+  assert_true(rms(0.5) > 0.1)
+  assert_true(rms(0.25) < rms(0.5) * 0.1)
+  assert_true(rms(0.125) > rms(0.25) * 3.0 && rms(0.125) < rms(0.5))
+}
+
+///|
+test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
+  // [0] carrier Hz, [1] modulator at twice the carrier, [2] its depth in Hz,
+  // [3] carrier plus modulation, [4] the oscillator they drive.
+  let fm = (index : Double) => {
+    () => {
+      layered_template(
+        [
+          @moondsp.DspNode::constant(440.0),
+          @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 880.0),
+          @moondsp.DspNode::gain(1, 0.0),
+          @moondsp.DspNode::mix(0, 2),
+          @moondsp.DspNode::oscillator_from(3, @moondsp.Waveform::Sine),
+        ],
+        [
+          note_on_oscillator(1, 2.0),
+          ..if index == 0.0 {
+            []
+          } else {
+            [
+              @moondsp.ControlBinding(
+                key=@moondsp.Control::Note,
+                target=Graph(
+                  node=2,
+                  slot=Value0,
+                  unit=MidiToHz,
+                  scale=2.0 * index,
+                ),
+              ),
+            ]
+          },
+        ],
+      )
+    }
+  }
+  let plain = rendered_with(
+    () => {
+      layered_template(
+        [
+          @moondsp.DspNode::constant(440.0),
+          @moondsp.DspNode::oscillator_from(0, @moondsp.Waveform::Sine),
+        ],
+        [],
+      )
+    },
+    "note(\"60\")",
+  )
+  assert_true(plain.fold(init=0.0, (sum, x) => sum + x.abs()) > 1.0)
+  // At depth 0 the carrier alone sounds, at the note's pitch.
+  assert_true(close(rendered_with(fm(0.0), "note(\"60\")"), plain, 1.0e-9))
+  // At note 69 (440 Hz) the bindings give what a fixed graph spells out: a
+  // modulator at 880 Hz, 880 Hz deep.
+  let fixed = rendered_with(
+    () => {
+      layered_template(
+        [
+          @moondsp.DspNode::constant(440.0),
+          @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 880.0),
+          @moondsp.DspNode::gain(1, 880.0),
+          @moondsp.DspNode::mix(0, 2),
+          @moondsp.DspNode::oscillator_from(3, @moondsp.Waveform::Sine),
+        ],
+        [],
+      )
+    },
+    "note(\"69\")",
+  )
+  assert_true(!close(fixed, rendered_with(fm(0.0), "note(\"69\")"), 1.0e-3))
+  assert_true(close(rendered_with(fm(1.0), "note(\"69\")"), fixed, 1.0e-9))
+}
