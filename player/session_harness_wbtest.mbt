@@ -39,7 +39,7 @@ fn raised(f : () -> Unit raise) -> Error? {
 }
 
 ///|
-/// Compile `text` as the host's `kind: "text"` wire sends it, and accept it by
+/// Compile `text` as the host's wire without a draft sends it, and accept it by
 /// restart or update.
 fn submit(player : Player, text : String, restart~ : Bool = true) -> Error? {
   raised(() => {

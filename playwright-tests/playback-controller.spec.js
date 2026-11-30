@@ -19,10 +19,10 @@ test.beforeEach(async ({ page }) => {
     window.playback = {
       send,
       update(id, text) {
-        send({ type: 'player-update', id, input: JSON.stringify({ schema: 1, kind: 'text', text }) });
+        send({ type: 'player-update', id, input: JSON.stringify({ schema: 2, text }) });
       },
       restart(id, text) {
-        send({ type: 'player-restart', id, input: JSON.stringify({ schema: 1, kind: 'text', text }) });
+        send({ type: 'player-restart', id, input: JSON.stringify({ schema: 2, text }) });
       },
       play(id = 1) { send({ type: 'player-play', id }); },
       pause(id = 1) { send({ type: 'player-pause', id }); },
@@ -40,14 +40,14 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [reason, input] of [
-  ['invalid source', { kind: 'text', text: 'note(' }],
+  ['invalid source', { text: 'note(' }],
   ['incomplete pattern provenance', {
-    kind: 'pattern', text: 'note("72")', version: [9, 3],
-    sourceMap: { epoch: 9, atoms: [], definitions: [], references: [] },
+    text: 'note("72")', draft: {
+      version: [9, 3], sourceMap: { epoch: 9, atoms: [], definitions: [], references: [] },
+    },
   }],
-  ['missing song provenance', {
-    kind: 'song', text: 'song(section("a",1,note("67")),part("first","a"))',
-    version: [10, 4],
+  ['a draft without a source map', {
+    text: 'song(section("a",1,note("67")),part("first","a"))', draft: { version: [10, 4] },
   }],
 ]) {
   test(`Restart rejects ${reason} without disturbing playback`, async ({ page }) => {
@@ -55,7 +55,7 @@ for (const [reason, input] of [
       const p = window.playback;
       p.restart(1, 'note("60").slow(8)'); p.render(8); p.receipts();
       const before = p.snapshot();
-      p.send({ type: 'player-restart', id: 2, input: JSON.stringify({ schema: 1, ...input }) });
+      p.send({ type: 'player-restart', id: 2, input: JSON.stringify({ schema: 2, ...input }) });
       const rejected = p.receipts()[0];
       const after = p.snapshot();
       p.render();
@@ -63,7 +63,7 @@ for (const [reason, input] of [
     }, input);
     expect(result.before.state).toBe('Playing');
     expect(result.rejected).toMatchObject({
-      id: 2, accepted: false, draftVersion: input.version ?? null,
+      id: 2, accepted: false, draftVersion: input.draft?.version ?? null,
     });
     expect(result.after).toEqual(result.before);
     expect(result.continued.samplePosition).toBe(result.before.samplePosition + 128);

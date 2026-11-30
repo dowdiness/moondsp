@@ -57,23 +57,18 @@ export class PlaybackController {
     }
     let envelope;
     try { envelope = JSON.parse(wire); } catch (_) { return { error: "invalid playback input wire" }; }
-    if (!envelope || typeof envelope !== "object" || envelope.schema !== 1 ||
-        !["pattern", "song", "text"].includes(envelope.kind) || typeof envelope.text !== "string") {
+    if (!envelope || typeof envelope !== "object" || envelope.schema !== 2 ||
+        typeof envelope.text !== "string") {
       return { error: "invalid playback input header" };
     }
-    if (envelope.kind === "text") {
-      if (Object.prototype.hasOwnProperty.call(envelope, "version") ||
-          Object.prototype.hasOwnProperty.call(envelope, "sourceMap")) {
-        return { error: "text playback input cannot carry draft metadata" };
-      }
-      return { wire, version: null };
-    }
-    if (!Array.isArray(envelope.version) || envelope.version.length !== 2 ||
-        !Number.isSafeInteger(envelope.version[0]) || envelope.version[0] <= 0 ||
-        !Number.isSafeInteger(envelope.version[1]) || envelope.version[1] < 0) {
+    if (!Object.prototype.hasOwnProperty.call(envelope, "draft")) return { wire, version: null };
+    const version = envelope.draft?.version;
+    if (!Array.isArray(version) || version.length !== 2 ||
+        !Number.isSafeInteger(version[0]) || version[0] <= 0 ||
+        !Number.isSafeInteger(version[1]) || version[1] < 0) {
       return { error: "invalid playback draft version" };
     }
-    return { wire, version: envelope.version };
+    return { wire, version };
   }
 
   update(data, restart) {

@@ -905,7 +905,7 @@ transactions; the old symbols and wire aliases are not retained.
 | `apply_prepared_playback(token, true)` | `player_restart_input()` preflights, resets, and starts atomically |
 | `discard_prepared_playback(token)` | Delete token bookkeeping. Cancel an unsent editor update locally; an accepted command is not a deferred preparation that can be discarded |
 | `restart_playback()` | Fill the input buffer with the desired source and call `player_restart_input()`. To rewind Current song rather than the draft, retain and resubmit the last accepted text |
-| `apply-score` with `policy: "continue"` / `"restart"` | `player-update` / `player-restart`, each with `{ id, input }`, where `input` is the immutable schema-1 wire string; omit the old `mode`, `policy`, and `revision` fields |
+| `apply-score` with `policy: "continue"` / `"restart"` | `player-update` / `player-restart`, each with `{ id, input }`, where `input` is the immutable schema-2 wire string; omit the old `mode`, `policy`, and `revision` fields |
 | `restart-playback` | `player-restart` with `{ id, input }` |
 | `pattern-updated`, `song-updated`, `playback-restarted`, and their old error replies | Correlate immediate `player-receipt` messages by `id`; handle `accepted`, `restartRequired`, and `message` |
 | `playback-superseded` / render-triggered `didRender()` acknowledgement | No replacement notification. Coalesce unsent edits in the host; accepted commands receive their own immediate receipts |

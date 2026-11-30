@@ -63,7 +63,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const draft = new Draft(text);
   const player = new Player(engine, { draft }, () => {});
   const reply = (command: Command, accepted = true, state: PlayState = "Playing") => {
-    const draftVersion = command.input === undefined ? null : JSON.parse(command.input).version ?? null;
+    const draftVersion = command.input === undefined ? null : JSON.parse(command.input).draft?.version ?? null;
     const snapshot = { id: RequestId.decode(command.id)!, operation: command.operation, draftVersion, state,
       mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0 };
     deliver({ kind: "receipt", receipt: accepted ? { ...snapshot, kind: "accepted" }
@@ -317,7 +317,7 @@ test("an invalid draft cancels queued automatic input without losing real accept
   expect(h.player.view().diagnostic).toEqual(diagnostic);
   expect(diagnostic).not.toBeNull();
   expect(h.player.view().draftStatus).toBe("invalid");
-  expect(h.player.view().acceptedVersion).toEqual(JSON.parse(automatic.input!).version);
+  expect(h.player.view().acceptedVersion).toEqual(JSON.parse(automatic.input!).draft.version);
   await h.player.close();
 });
 

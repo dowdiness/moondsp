@@ -1536,9 +1536,10 @@ The finite song endpoint is checked on the proposed clock before commit,
 including Restart. Ready/Ended source updates check the future zero-anchored
 clock without touching the old performance or tails.
 
-Both worklets share `PlaybackController`. Commands are `player-update` and
-`player-restart` with `{ id, input }`, where `input` is an immutable schema-1
-playback wire string, or `player-play` and `player-pause` with `{ id }`. IDs are
+The dedicated scheduler worklet uses `PlaybackController`. Commands are
+`player-update` and `player-restart` with `{ id, input }`, where `input` is an
+immutable schema-2 playback wire string, or `player-play` and `player-pause`
+with `{ id }`. IDs are
 positive safe integers. An immediate `player-receipt` reports the ID, operation,
 acceptance, submitted `draftVersion` (null for text input or Play/Pause), and
 complete owner projection: `state`, `mode`, `cyclePosition`, `samplePosition`,

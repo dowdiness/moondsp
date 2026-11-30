@@ -190,8 +190,8 @@ pub fn player_restart_input() -> Int32 {
   let notes = try {
     match @json.parse(wire) {
       Object(fields) =>
-        match (fields.get("schema"), fields.get("kind"), fields.get("text")) {
-          (Some(Number(1, ..)), Some(String("text")), Some(String(text))) =>
+        match (fields.get("schema"), fields.get("text"), fields.length()) {
+          (Some(Number(2, ..)), Some(String(text)), 2) =>
             scheduler_probe_pattern_notes(text)
           _ => None
         }
