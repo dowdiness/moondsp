@@ -1540,7 +1540,7 @@ Both worklets share `PlaybackController`. Commands are `player-update` and
 `player-restart` with `{ id, input }`, where `input` is an immutable schema-1
 playback wire string, or `player-play` and `player-pause` with `{ id }`. IDs are
 positive safe integers. An immediate `player-receipt` reports the ID, operation,
-acceptance, submitted `draftVersion` (null for untracked text or Play/Pause), and
+acceptance, submitted `draftVersion` (null for text input or Play/Pause), and
 complete owner projection: `state`, `mode`, `cyclePosition`, `samplePosition`,
 `tempo`, `pendingCount`, and `skippedCount`. Rejections also carry `message` and
 `restartRequired`. The dedicated scheduler worklet refreshes

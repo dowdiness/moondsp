@@ -225,11 +225,12 @@ those origins through pending material boundaries, but does not yet emit source
 highlighting observations.
 
 At the MessagePort boundary, Update/Restart use `{ type, id, input }`, where
-`input` is the schema-1 JSON string. Explicit untracked callers construct
-`{ schema: 1, kind: "text", text }`; tracked callers use Draft preparation rather
-than hand-building witnesses. Play/Pause contain no input. Every receipt has
-`draftVersion: [epoch, revision]` for tracked submissions, otherwise `null`.
-Malformed tracked witnesses are rejected, never retried as plain text.
+`input` is the schema-1 JSON string. A caller with a Draft sends its prepared
+input; a caller without one sends `{ schema: 1, kind: "text", text }`, and the
+player prepares it as a Draft with no history would, so its events still carry
+origins, local to that text (ADR-0038). Play/Pause contain no input. Every
+receipt has the submitted `draftVersion: [epoch, revision]`, or `null` for text
+and Play/Pause. Malformed witnesses are rejected, never retried as plain text.
 
 Source is limited to 8192 UTF-16 code units; the complete wire envelope is limited
 to 2097152. The receiver validates integer IDs, UTF-16 ranges, complete atom and

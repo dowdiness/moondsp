@@ -1,11 +1,13 @@
 ///|
 /// The source accepted by the player, after pattern bindings and declarations
-/// have been separated from the playable body.
-/// A song is lowered while parsing, its sections to `S`: tracked snapshots
-/// when the source is tracked, untracked ones otherwise.
-priv enum PlayBody[S] {
+/// have been separated from the playable body. A song is lowered while
+/// parsing, its sections to tracked snapshots.
+priv enum PlayBody {
   Pattern(ScoreDoc)
-  Arrangement(@song.Song[S], Bool)
+  Arrangement(
+    @song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]],
+    Bool,
+  )
 }
 
 ///|
@@ -13,18 +15,18 @@ priv enum PlayBody[S] {
 pub const DEFAULT_BPM : Double = 120.0
 
 ///|
-priv struct PlaySource[S] {
-  body : PlayBody[S]
+priv struct PlaySource {
+  body : PlayBody
   bpm : Double
 }
 
 ///|
-fn[S] PlaySource::body(self : PlaySource[S]) -> PlayBody[S] {
+fn PlaySource::body(self : PlaySource) -> PlayBody {
   self.body
 }
 
 ///|
-fn[S] PlaySource::bpm(self : PlaySource[S]) -> Double {
+fn PlaySource::bpm(self : PlaySource) -> Double {
   self.bpm
 }
 
@@ -48,58 +50,28 @@ fn Parser::parse_bpm_statement(
 }
 
 ///|
-/// Parse one player source. Bindings use the existing mini parser and are
-/// resolved before dispatching the body by its leading token (`song(` versus
-/// an ordinary pattern expression); no parser fallback is used.
+/// Parse one player source with its source map. Bindings use the existing
+/// mini parser and are resolved before dispatching the body by its leading
+/// token (`song(` versus an ordinary pattern expression); no parser fallback
+/// is used.
 ///
 /// A top-level `bpm(number);` is optional. A song may also contain its
 /// historical `bpm(number)` item, but declaring both is rejected.
 /// Supplying `query_window` enables conservative browser playback admission.
 /// It bounds source construction and every query up to that window,
 /// including future conditional branches; no pattern queries are executed.
-fn parse_untracked_source(
-  input : String,
-  query_window : @pattern.QueryWindow?,
-) -> PlaySource[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem {
-  parse_source(input, query_window, origins=None, syntax_depth_limit=None, lower=doc => {
-    doc.lower()
-  })
-}
-
-///|
-/// Parse a Draft's source with its source map: song sections are tracked.
 fn parse_tracked_source(
   input : String,
   query_window : @pattern.QueryWindow?,
   origins : SourceMap,
-) -> PlaySource[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem {
-  parse_source(
-    input,
-    query_window,
-    origins=Some(origins),
-    syntax_depth_limit=Some(32),
-    lower=doc => doc.lower_tracked(),
-  )
-}
-
-///|
-fn[S] parse_source(
-  input : String,
-  query_window : @pattern.QueryWindow?,
-  origins~ : SourceMap?,
-  syntax_depth_limit~ : Int32?,
-  lower~ : (ScoreDoc) -> S raise @pattern.PatternDocError,
-) -> PlaySource[S] raise SourceProblem {
+) -> PlaySource raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  // A bounded parse, by syntax depth or by playback admission, first bounds the text.
-  if syntax_depth_limit is Some(_) || query_window is Some(_) {
-    check_playback_source_size(input)
-  }
+  check_playback_source_size(input)
   let admission = query_window.map(window => {
     PlaybackAdmission(window.span().to_double())
   })
-  let parser = Parser(input, admission~, syntax_depth_limit~)
-  let builder = MiniDocBuilder(origins~)
+  let parser = Parser(input, admission~, syntax_depth_limit=Some(32))
+  let builder = MiniDocBuilder(origins=Some(origins))
   // A top-level `bpm(...)` and where it was written.
   let mut authored_bpm : (Int32, Double)? = None
   // Where `song(` opens the body, when it does.
@@ -130,7 +102,7 @@ fn[S] parse_source(
       builder,
       admission,
       authored_bpm,
-      lower~,
+      lower=doc => doc.lower_tracked(),
     )
     { body: Arrangement(song, repeating), bpm, }
   } else {

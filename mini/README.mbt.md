@@ -46,7 +46,7 @@ surface:
 | **Text Parsing** | `parse`, `parse_song` | Parse string into `Pat[ScoreEvent]` or `ParsedSong[UntrackedPatternSnapshot[ScoreEvent]]` |
 | **Documents** | `parse_doc`, `parse_snapshot` | Parse deterministic graph documents or general snapshots without cross-draft source continuity |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `CompiledPlayback`, `CompiledMaterial` | `PlaybackInput::text`, `source`, `version`, `compile`, `encode_wire`, `decode_wire`; tracked Pattern/Song or explicitly runtime-only text |
+| **Frozen Playback Input** | `PlaybackInput`, `CompiledPlayback`, `CompiledMaterial` | `PlaybackInput::text`, `source`, `version`, `compile`, `encode_wire`, `decode_wire`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder::new`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `ParsedSong[C]` | `ParsedSong::song`, `ParsedSong::bpm` |
 
@@ -138,13 +138,15 @@ does not revive it.
 `DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
 its captured text/version/source witnesses; subsequent edits or disposal do not
 change it. `compile()` returns a `CompiledPlayback`: its `bpm()` and its
-`material()`, a `CompiledMaterial` that is a tracked or untracked pattern
-snapshot or a `Song[C]`. A song
+`material()`, a `CompiledMaterial` that is a tracked pattern snapshot or a
+`Song` of them. A song
 contains the identities its source declares: each part's id (or its name) and
 its section's name, encoded into the identity alphabet (ADR-0032); the song
 parser builds a `Song` directly. `compile()` raises a `SourceProblem`.
-`PlaybackInput::text(text)` explicitly selects untracked programmatic input.
-A tracked compilation failure never falls back to untracked playback.
+`PlaybackInput::text(text)` is the input a Draft with no history would
+prepare, for a caller that keeps no Draft: its events carry origins local to
+that text, which no other Draft can locate (ADR-0038). The wire's
+`kind: "text"` decodes to it.
 
 `encode_wire()` serializes a frozen input as schema-1 JSON. `decode_wire(wire)`
 returns a `Result`, validating bounded source/wire sizes, safe integer identities,

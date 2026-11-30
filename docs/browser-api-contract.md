@@ -1107,7 +1107,7 @@ separately. `draftStatus` is `unsubmitted`, `queued`, `submitting`, `accepted`,
 `invalid`; a correlated owner refusal is `rejected`. A valid edit first queues
 for debounce and automatic backpressure, not acceptance. Only a successful
 source receipt changes the accepted version; Play/Pause and periodic status do
-not. Explicit untracked text inputs have a null accepted version and cannot
+not. Text inputs sent without a Draft have a null accepted version and cannot
 mark an equal-text Draft accepted. Close/failure clears accepted ownership.
 Source acceptance ordering is independent of control-receipt ordering, and a
 late acceptance cannot erase a newer refusal of the same Draft.
@@ -1287,7 +1287,7 @@ browser's native resume promise pending.
 `decodeWorkletMessage` is the single live-editor wire decoder. It turns
 `unknown` into complete typed events or an explicit protocol failure, which
 tears down the graph and enables Retry. `player-receipt` includes the request
-ID, operation, acceptance, submitted `draftVersion` (or null for untracked inputs
+ID, operation, acceptance, submitted `draftVersion` (or null for text inputs
 and Play/Pause), and full state projection: `state`, `mode`, `cyclePosition`,
 `samplePosition`, `tempo`, `pendingCount`, and `skippedCount`. `PlaybackController`
 converts the low-level ABI codes before publishing either kind of message:

@@ -268,7 +268,7 @@ fn notation_projection_events(
   rests_only : Bool,
 ) -> Array[Json] raise EditWireError {
   match compiled.material() {
-    TrackedPattern(snapshot) => {
+    Pattern(snapshot) => {
       let arc = @pattern.TimeSpan(
         @pattern.Rational::from_int(0),
         @pattern.Rational::from_int(span),
@@ -323,8 +323,7 @@ fn notation_projection_events(
       }
       projected
     }
-    UntrackedPattern(_) | TrackedSong(_, _) | UntrackedSong(_, _) =>
-      raise InvalidEdit("notation did not compile to a tracked pattern")
+    Song(_, _) => raise InvalidEdit("notation did not compile to a pattern")
   }
 }
 

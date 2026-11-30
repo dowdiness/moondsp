@@ -1,5 +1,5 @@
-// Count Wasm GC constructions while the Player renders tracked and untracked
-// material (patterns and songs), with onset observation off and on. Setup, the
+// Count Wasm GC constructions while the Player renders Draft-prepared input and
+// text input (patterns and songs), with onset observation off and on. Setup, the
 // update, and the first second of playback are excluded. Each case also runs
 // uninstrumented: the PCM must match. Prints one JSON line per case: onset rows,
 // a sum of every onset field (NaN counted as 7), constructions, and a PCM hash.
@@ -48,7 +48,7 @@ async function run(path, wire, onsets) {
 }
 const pat = 'bpm(240); $: note("C2*8 E2 G2*3").s("bass")\n$: s("bd*4 sd hh*8")';
 const song = 'bpm(240); song(section("a", 2, note("C2*4")),\n  section("b", 4, s("bd*4 hh*8")),\n  part("p1", "a"), part("p2", "b"))';
-const cases = { tracked_pattern: prepare(pat), tracked_song: prepare(song), untracked_pattern: text(pat), untracked_song: text(song) };
+const cases = { tracked_pattern: prepare(pat), tracked_song: prepare(song), text_pattern: text(pat), text_song: text(song) };
 for (const [name, wire] of Object.entries(cases)) for (const onsets of [false, true]) {
   const m = await run(countedPath, wire, onsets);
   const r = await run(referencePath, wire, onsets);

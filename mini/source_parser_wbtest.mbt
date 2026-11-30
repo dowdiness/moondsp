@@ -201,15 +201,15 @@ fn pitch_of(event : @score.ScoreEvent) -> Double? {
 }
 
 ///|
-/// `input` parsed as untracked text, as a result.
+/// `input` parsed as a Draft with no history would parse it, as a result.
 fn parse_play_source(
   input : String,
   query_window? : @pattern.QueryWindow,
-) -> Result[
-  PlaySource[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
-  SourceProblem,
-] {
-  try parse_untracked_source(input, query_window) catch {
+) -> Result[PlaySource, SourceProblem] {
+  let (_, _, sources) = fresh_sources(input) catch {
+    _ => abort("draft identities exhausted")
+  }
+  try parse_tracked_source(input, query_window, sources) catch {
     problem => Err(problem)
   } noraise {
     source => Ok(source)

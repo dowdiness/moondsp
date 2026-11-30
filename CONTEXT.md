@@ -73,11 +73,11 @@ The continuously established relationship between a pattern reference and its de
 An event's source atom and route through named pattern references. It exists before playback and does not by itself identify a playback run or material version.
 
 **Tracked material**:
-Playback material whose events carry event origins, so each playback onset can be attributed to a source atom. Scores prepared from a draft score are always tracked.
+Playback material whose events carry event origins, so each playback onset can be attributed to a source atom. Every score compiled from text is tracked: from a draft score, or from text sent without one, which is prepared as a draft score with no history.
 _Avoid_: Exact, with origins (for this meaning)
 
 **Untracked material**:
-Playback material whose events carry no event origin, so its playback onsets cannot be attributed to a source atom and it produces no playback highlight. It sounds the same as tracked material.
+Playback material whose events carry no event origin, so its playback onsets cannot be attributed to a source atom and it produces no playback highlight. It sounds the same as tracked material. Only content built without source text is untracked.
 _Avoid_: Runtime, anonymous, plain (for this meaning)
 
 **Playback origin path**:

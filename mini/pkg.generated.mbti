@@ -82,10 +82,8 @@ pub struct Call {
 pub impl @json.ToJson for Call
 
 pub(all) enum CompiledMaterial {
-  TrackedPattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
-  UntrackedPattern(@pattern.UntrackedPatternSnapshot[@score.ScoreEvent])
-  TrackedSong(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
-  UntrackedSong(@song.Song[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]], Bool)
+  Pattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
+  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
 }
 
 pub struct CompiledPlayback {
@@ -209,8 +207,8 @@ pub fn PlaybackInput::compile(Self, query_window? : @pattern.QueryWindow) -> Com
 pub fn PlaybackInput::decode_wire(String) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
 pub fn PlaybackInput::source(Self) -> String
-pub fn PlaybackInput::text(String) -> Self
-pub fn PlaybackInput::version(Self) -> DraftVersion?
+pub fn PlaybackInput::text(String) -> Self raise DraftEditError
+pub fn PlaybackInput::version(Self) -> DraftVersion
 
 pub enum Position {
   Declaration

@@ -39,8 +39,8 @@ fn raised(f : () -> Unit raise) -> Error? {
 }
 
 ///|
-/// Compile untracked `text`, as the host's `kind: "text"` wire sends it, and
-/// accept it by restart or update.
+/// Compile `text` as the host's `kind: "text"` wire sends it, and accept it by
+/// restart or update.
 fn submit(player : Player, text : String, restart~ : Bool = true) -> Error? {
   raised(() => {
     let score = player.compile(@mini.PlaybackInput::text(text))
