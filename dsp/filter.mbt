@@ -70,8 +70,9 @@ pub fn Biquad::update(
     return false
   }
 
-  // cutoff < Nyquist, so w0 < π.
-  let w0 = 2.0 * @math.PI * cutoff / sample_rate
+  // cutoff < Nyquist, so cutoff / sample_rate < 0.5 and w0 < π. Dividing
+  // first keeps a huge sample rate from overflowing the product.
+  let w0 = 2.0 * @math.PI * (cutoff / sample_rate)
   let cos_w0 = @trig.cos(w0)
   let alpha = @trig.sin(w0) / (2.0 * q)
   let a0 = 1.0 + alpha

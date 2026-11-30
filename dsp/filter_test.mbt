@@ -112,7 +112,7 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
     }
   }
   for cutoff in cutoffs {
-    let angle = 2.0 * @math.PI * cutoff / 48000.0
+    let angle = 2.0 * @math.PI * (cutoff / 48000.0)
     let cosine = @math.cos(angle)
     let alpha = @math.sin(angle) / (2.0 * 0.73)
     let inverse = 1.0 / (1.0 + alpha)
@@ -127,7 +127,9 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
       assert_eq(filter.tick(1.0), numerator * inverse)
     }
   }
+  // A cutoff below Nyquist is valid at any sample rate; dividing first keeps
+  // 2π · cutoff from overflowing at a huge one.
   let huge = @dsp.DspContext(sample_rate=@dsp.SampleRate(1.0e308), block_size=1)
-  assert_false(filter.update(huge, @dsp.LowPass, 4.0e307, 0.73))
-  assert_eq(filter.tick(1.0), 0.0)
+  assert_true(filter.update(huge, @dsp.LowPass, 4.0e307, 0.73))
+  assert_true(@dsp.is_finite(filter.tick(1.0)))
 }

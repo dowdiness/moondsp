@@ -224,6 +224,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - An oscillator's phase stays in [0, 1). A tiny negative step used to round
   to exactly 1.0; it now wraps to 0.0.
+- `Biquad::update` accepts a cutoff below Nyquist at any sample rate. At a
+  huge rate, `2π · cutoff` used to overflow before the divide and reject it.
 - `.s(...)` no longer gets slower as a note goes on. To read the instrument
   at a note's onset, each later block queried the instruments over the whole
   note so far: `note("60").slow(65536).s("bass pad")` cost about 16 times the
