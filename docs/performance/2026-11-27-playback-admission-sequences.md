@@ -1,0 +1,190 @@
+# Playback admission of nested sequences
+
+Measured 2026-11-27 at commit 4a86637 (`origin/main`), before any change to
+`mini/playback_admission.mbt`. Linux x64 orb, Moon 0.1.20261117 (eb64713),
+default `moon test` target (wasm-gc). Counts are exact; no timings.
+
+## Question
+
+Two spellings of the same events got very different admission estimates. In
+mid-November a 4-bar arpeggio written as
+`note("[f4 ab4 c5 g5]*4 [f4 ab4 db5 f5]*4 ...").slow(4)` was estimated at
+about 16 times the same 64 notes written as a flat 64-step sequence, and a
+7-part song was refused as "Score is too large to play". Was the estimate
+coarser than the query, or was the nested query really heavier?
+
+## Method
+
+A scratch whitebox test in `mini/` (not committed) took each source through
+`compile_score(...).doc().lower().pat()` and queried it with consecutive
+block-sized arcs over 4 cycles, from cycle 0 and from cycle 1,000,000. A
+temporary probe in `Pat::query` (not committed) counted, per block query,
+every `Pat::query` call and every event those calls returned, at every
+layer. The table gives the largest block query. The estimate is
+`MiniQueryWork::estimate(width)` from `PlaybackAdmission::expression`. Width
+1/90 cycle is one 128-frame block at 48 kHz and 1000 BPM (the browser
+default); 2/45 is the 512-frame calibration window that the admission tests use.
+Both spellings produced the same events in each pair.
+
+The same harness was also run on `af5b06a^`, the last commit before
+sequences were queried through `TimeMap`.
+
+## Results (width 1/90)
+
+| Source | Estimated events | Estimated work | Output events | Calls | Intermediate events | Same, at `af5b06a^` |
+|---|---:|---:|---:|---:|---:|---:|
+| arpeggio, nested `[4 notes]*4` ×4, `.slow(4)` | 32 | 203 | 2 | 13 | 22 | 41 calls, 106 events |
+| arpeggio, flat 64 steps, `.slow(4)` | 2 | 135 | 2 | 9 | 14 | 9 calls, 14 events |
+| `[[60 62]*2 [64 65]*2]*4` | 8 | 55 | 2 | 17 | 22 | 29 calls, 58 events |
+| same, flat 32 steps | 2 | 68 | 2 | 7 | 10 | 7 calls, 10 events |
+| `s("[hh*4] [hh*4] [hh*4] [hh*4]")` | 8 | 34 | 2 | 11 | 14 | 11 calls, 38 events |
+| `s("hh hh ...")`, 16 steps | 2 | 36 | 2 | 7 | 10 | 7 calls, 10 events |
+| 7-part stack, nested | 102 | 725 | 11 | 74 | 131 | 151 calls, 353 events |
+| 7-part stack, flat | 14 | 462 | 11 | 52 | 95 | 52 calls, 95 events |
+| `note("[60 64]*8")` / flat 16 | 2 / 2 | 11 / 36 | 2 / 2 | 9 / 7 | 14 / 10 | unchanged |
+| `note("60(3,8)")` / `60 ~ ~ 60 ~ ~ 60 ~` | 2 / 2 | 20 / 20 | 1 / 1 | 6 / 6 | 5 / 5 | unchanged |
+
+At width 2/45 the estimates are the same. The nested arpeggio takes 17
+calls and 22 events (77 and 202 at `af5b06a^`), and the flat one takes 9
+and 14.
+
+The 7-part stack as two 4-cycle sections of a repeating `song(...)` is
+refused at both widths (`ArrangementExpansion`). The flat spelling is
+accepted. The arrangement multiplies the largest section estimate (102 vs 14
+events) by `parts × 2`, which pushes the nested one past 256 events.
+
+## Findings
+
+- The 16× gap reproduces on current main, and in the event bound only (32
+  vs 2 for the arpeggio). Estimated work differs 1.5×. Events are the limit
+  that refuses the song.
+- At current main the nested query is not much heavier: 1.5× the calls
+  plus intermediate events of the flat one (35 vs 23), with the same output.
+  At `af5b06a^` it was 6.4× (147 vs 23), because `sequence` then queried
+  every intersected child over its full cycle `[0,1)`.
+- `af5b06a` (2026-11-24, ADR-0024) changed `sequence` to query each child
+  only over the intersected piece, mapped into one child cycle. The `Slots`
+  rule still estimates every slot child at width 1 aligned, as the old query
+  did. Its comment, "sequence queries exactly [0,1), even for a tiny
+  intersected slot", and the docs that mention "full-cycle child queries
+  used by sequence" describe the old query.
+- The estimator's work unit is not the calls-plus-returned-events count of
+  the probe. That count also includes the wrapper layers that document lowering adds.
+  At main, `note("60*200")` is estimated at 21 work, while the probe counts
+  55 at width 2/45. Only the event estimate can be checked directly against the query
+  (output events), which the existing admission tests do.
+
+## Fix A: estimate each slot over its piece (on hold)
+
+Estimating each `Slots` child over its intersected piece, at width
+`min(width × n, 1)` inside one child cycle, brings the nested arpeggio to 4
+estimated events against 2 flat and the 7-part stack to 22 against 14. It
+leaves up to 2× per nesting level. It was implemented and then put on hold in
+favour of the prototype below. The patch is not in the repository.
+
+## Prototype: a density bound owned by `pattern`
+
+`PatternDoc::query_bound` (prototype, `pattern/query_bound.mbt`, not
+committed) summarises each document node once, independently of the query
+width, as `q·w² + d·w + r` for events and for work. `d` is a peak density in
+the node's own cycles. `r` is a boundary term that depends on how the query
+lies on those cycles: exactly one cycle, beginning on a boundary, ending on
+one, inside one cycle, or anywhere. A sequence, `rev` and `every` cut the
+query at boundaries and query a child inside one child cycle per piece, so
+they share one composition rule. Full pieces fold into the density, and at
+most two partial pieces add their boundary terms. `fast(f)` scales the
+width. Stack, jux and controls add terms. A merge multiplies the event
+bounds into a fold. `.s(...)` also adds the provider queried again over the
+longest event. Work counts every query call and every event a layer returns,
+including the layers lowering adds (`prepend`, the source-frame capture), so
+it is in the same units as the probe.
+
+Same harness, the same commit plus the prototype. Real counts are the largest
+block query on `pat()` and on the player's per-entry path, untracked and
+tracked. Width 1/90:
+
+| Source | Events: old / new / real | Work: old / new / real (`pat()`) |
+|---|---:|---:|
+| arpeggio, nested | 32 / 2.2 / 2 | 203 / 44.7 / 39 |
+| arpeggio, flat 64 steps | 2 / 2.2 / 2 | 135 / 27.8 / 23 |
+| `[[60 62]*2 [64 65]*2]*4` | 8 / 2.4 / 2 | 55 / 48.6 / 39 |
+| same, flat 32 steps | 2 / 2.4 / 2 | 68 / 22.8 / 17 |
+| `[[[60 62]*2]*2]*2` | 2 / 2.2 / 2 | 17 / 40.5 / 35 |
+| 7-part stack, nested | 102 / 14.9 / 12 | 725 / 299 / 234 |
+| 7-part stack, flat | 14 / 14.8 / 12 | 462 / 214 / 158 |
+| `note("60*1000 ~")` | refused / 24.2 / 24 | refused / 206 / 175 |
+
+Nested and flat spellings estimate the same events within 0.2, whatever the
+nesting depth. Their work estimates follow the measured work, which really is
+1.5–2× higher when nested.
+
+### Soundness
+
+1,584 rows: 39 hand-written sources covering every node mini lowers
+(`every`, `jux`, `rev`, decimal `fast`/`slow`, steps and signal controls,
+`fadeIn`/`fadeOut`, `.s(...)`, Euclid, weights, `?`, `gate`, chords, `/`,
+bindings) at widths 1/90, 2/45, 1/3 and 3/2, plus 5 atoms × 12 transforms ×
+12 transforms at 2/45 and 3/2. Each was queried block by block over 4 to 6
+cycles from cycles 0, 1/7 and 1,000,000. No row was counted above its
+estimate, on any of the three paths.
+
+| Width | New worst events ratio | New worst work ratio | Old worst events ratio | Old work below counted |
+|---|---:|---:|---:|---:|
+| 1/90 | 2.1 | 5.4 | 32 | 20 rows |
+| 2/45 | 4.5 | 5.5 | 216 | 324 rows |
+| 1/3 | 3.3 | 5.6 | 21 | 20 rows |
+| 3/2 | 8 | 9.8 | 81 | 292 rows |
+
+The old estimate's work is in structural units, so its rows below the count
+are not by themselves failures. One is: `.s(...)` on a long note queries the
+provider again from the note's onset for every block. The old estimate
+ignores that.
+
+| Source | Accepted at main | Counted work in one block mid-note | New work bound |
+|---|---|---:|---:|
+| `note("60").slow(128).s("bass pad pluck sawtooth")` | yes | 2,140 | 9,306 |
+| `note("60").slow(4096).s(...)` | yes | 65,564 | 295,000 |
+| `note("60").slow(65536).s(...)` | yes | 1,048,604 | 4,718,679 |
+
+The loosest work ratios at block width are this requery: the bound charges
+the provider over the whole note for every fragment.
+
+### The `.s(...)` onset requery, fixed in the query
+
+`merge_at_onset_kernel` read a late fragment's onset value by querying the
+provider over `[onset, arc.begin)`, which grows with the note. Only provider
+events containing the onset are used, so it now queries
+`[onset, onset + min(arc.begin − onset, arc width))`. The events it merges
+are unchanged. Counted with the same probe at width 1/90 (old estimate
+unchanged):
+
+| Source | Counted work before | Counted work after | Estimated work |
+|---|---:|---:|---:|
+| `note("60").slow(16).s("bass pad pluck sawtooth")` | 484 | 36 | 22 |
+| `note("60").slow(128).s(...)` | 3,860 | 36 | 22 |
+| `note("60").slow(4096).s(...)` | 92,308 | 36 | 22 |
+| `note("60").slow(65536).s(...)` | 1,777,812 | 36 | 22 |
+| `note("60").slow(16).s("[bass pad]*16")` | 4,594 | 54 | 21 |
+
+The per-block cost no longer depends on note length. The estimate's
+structural units stay below the counted work here, by about 2×, as in the
+other rows below the count above. That is the unit mismatch the density
+bound removes, not a hole that grows. An estimate-side fix that charged the
+requery (`MergeAtOnset` with a carried hold) was tried and withdrawn in
+favour of this one.
+
+### Alias DAGs
+
+`let a1 = a0 + a0.fast(2); …` estimates 658 events at depth 8 and 1.1
+million at depth 16, computed once per node. Without admission, building the
+depth-24 document ran out of memory while growing a string. The bound cannot
+replace the check before construction unless the document builds it as it
+builds its nodes.
+
+### Open
+
+- Songs: the arrangement's parts formula still needs the section bound.
+- Construction limits stay in mini: text, syntax nodes, nesting, Euclid steps
+  and exact-time factor growth.
+- The memo is keyed by node ID across referenced documents. `Runtime` nodes
+  are unbounded, and mini does not lower to them.

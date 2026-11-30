@@ -1,4 +1,4 @@
-# ADR-0035: Playback reports typed observations to its host, which keeps what it needs
+# ADR-0037: Playback reports typed observations to its host, which keeps what it needs
 
 - **Status:** Accepted
 - **Date:** 2026-11-30

@@ -41,7 +41,9 @@ for number, function in enumerate(re.finditer(r'\(func (\$[^\s()]+)', source)):
         edits.append((pairs[position], ')'))
 
 module = re.search(r'\(module(?:\s+\$[^\s()]+)?', source)
-edits.append((module.end(), '\n' + '\n'.join(globals_) + '\n'))
+# Wasm text requires imports before any other definition, so counters follow the last import.
+imports = [pairs[m.start()] for m in re.finditer(r'\(import ', source)]
+edits.append((max(imports, default=module.end()), '\n' + '\n'.join(globals_) + '\n'))
 for position, text in sorted(edits, reverse=True):
     source = source[:position] + text + source[position:]
 Path(sys.argv[2]).write_text(source)

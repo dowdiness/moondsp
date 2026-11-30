@@ -22,7 +22,7 @@ pub fn init_scheduler_graph_with_sounds(
   sample_rate : Double,
   block_size : Int32,
   drum~ : (@score.Drum) -> Array[@moondsp.DspNode],
-  instrument~ : (@score.Instrument) -> @player.NoteVoice,
+  instrument~ : (@score.Instrument) -> @player.NoteTemplate,
   sampler~ : @player.SamplerVoice,
 ) -> Bool {
   // The scheduler and its voice pools refuse any format they cannot run.

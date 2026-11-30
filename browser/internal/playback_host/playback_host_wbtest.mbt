@@ -62,7 +62,7 @@ fn init_scheduler_graph_for_test(
     sample_rate,
     block_size,
     drum=test_drum,
-    instrument=test_voice,
+    instrument=i => test_voice(i).template(),
     sampler=test_sampler,
   )
 }
@@ -247,7 +247,7 @@ test ".s plays each note on its instrument's pool" {
         drum=test_drum,
         instrument=i => {
           let rank = @score.Instrument::all().search(i).unwrap() + 1
-          { ..test_voice(i), amount: rank.to_double() * 0.1, }
+          { ..test_voice(i), amount: rank.to_double() * 0.1, }.template()
         },
         sampler=test_sampler,
       ),

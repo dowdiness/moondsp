@@ -52,4 +52,6 @@ shipped plan or spec.
 - [ADR-0032 — A Mini song's sections and parts are identified by their names](0032-mini-song-identities-are-their-names.md) (Accepted)
 - [ADR-0033 — The scheduler decides whether a song can replace the playing one](0033-the-scheduler-decides-what-continues.md) (Accepted)
 - [ADR-0034 — A song is built one way, from identified parts](0034-a-song-is-built-one-way.md) (Accepted)
-- [ADR-0035 — Playback reports typed observations to its host, which keeps what it needs](0035-playback-reports-typed-observations.md) (Accepted)
+- [ADR-0035 — A player's note instruments are graph templates](0035-note-instruments-are-templates.md) (Accepted)
+- [ADR-0036 — WAV reading and writing belong to an offline leaf, `codec/wav`, outside the engine](0036-offline-wav-codec-leaf.md) (Accepted)
+- [ADR-0037 — Playback reports typed observations to its host, which keeps what it needs](0037-playback-reports-typed-observations.md) (Accepted)

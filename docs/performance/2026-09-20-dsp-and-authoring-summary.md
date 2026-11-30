@@ -27,6 +27,86 @@ graph. Sampling harness: ~92 MB → ~0.23 MB (1 graph), ~1470 MB → ~0.39 MB
 GC events. Fixed: 0. One fixed window recorded one underrun (11.625 ms) with
 zero GC; original recorded none. **Does not establish glitch-free audio.**
 
+## pan-allocation
+
+*Source: 2026-11-30 issue #254 pan follow-up. Base: `0cba25c`. Lead from the
+investigation note in #287 by @e780671166-netizen.*
+
+`pan_left_gain` / `pan_right_gain` called `@math.cos` / `@math.sin`. On
+wasm-gc, core's `sin` and `cos` build `let y = [0.0, 0.0]` on every call, even on
+the small-angle path that never reads it. `Pan::process` and the feedback
+graph compute both gains once per block per Pan node, so each Pan node made
+4 GC constructions per block (1,500/s at 48 kHz / 128). The fix calls
+`@trig.cos` / `@trig.sin`, the scalar kernels the oscillator and biquad
+already use; the pan angle, [0, π/2], is inside their range.
+
+**Method:** moonc `v0.10.21+06da1ed44`, `--target wasm-gc --release`,
+Binaryen 125, Node 26.13.1 with `--experimental-wasm-custom-descriptors`
+(audit artifact only). A probe compiled oscillator → pan → stereo output as a
+`StereoDsp` and rendered N blocks; `scripts/instrument-wasm-allocations.py`
+counted executed `struct.new*` / `array.new*` per function.
+
+| Blocks | Constructions before | After |
+|---:|---:|---:|
+| 1,000 | 4,176 | 172 |
+| 2,000 | 8,176 | 172 |
+
+Before, the only counts that grew with N were the two gain functions, 2 each
+per call (an array and its wrapper). After, all 172 are setup. The probe's
+printed sample sum was identical before and after, and a scratch test found
+`pan_left_gain` / `pan_right_gain` bit-identical to core over 200,001 positions
+on wasm-gc, js, and native. Probe wasm SHA-256: before `31396aeb629f9b2a…`,
+after `3ee7771ff89855bc…`. No AudioWorklet trace was taken: the removed
+stream is 1/128 of the per-sample sine case above, and counts alone do not
+show audible effect.
+
+```sh
+NEW_MOON_MOD=0 moon build --target wasm-gc --release   # with the probe package below
+moon-wasm-opt --all-features -S probe.wasm -o probe.wat
+python3 scripts/instrument-wasm-allocations.py probe.wat counted.wat
+moon-wasm-opt --all-features counted.wat -o counted.wasm
+# instantiate with spectest.print_char and moonbit:ffi.make_closure, call _start,
+# then sum the exported alloc:* globals
+```
+
+```moonbit
+// moon.pkg: import dsp and graph; pkgtype(kind: "executable")
+fn main {
+  let context = @dsp.DspContext(sample_rate=48000.0, block_size=128)
+  let graph = @graph.AnalyzedGraph::analyze([
+    @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0),
+    @graph.DspNode::pan(0, 0.3),
+    @graph.DspNode::stereo_output(1),
+  ])
+  guard @graph.StereoDsp::compile(graph, context) is Some(dsp) else { abort("") }
+  let left = @dsp.AudioBuffer::filled(128)
+  let right = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for _ in 0..<1000 {
+    dsp.process(context, left, right)
+    sum = sum + left.get(0) + right.get(127)
+  }
+  println(sum)
+}
+```
+
+**Hot-swap crossfade, same cause.** `equal_power_old_gain` /
+`equal_power_new_gain` in `graph/internal/staging` called `@math.cos` /
+`@math.sin` once per **sample** while a crossfade runs, 4 constructions per
+sample. They now call `@trig` too (progress ∈ [0, 1], angle ∈ [0, π/2]), and
+staging may import `trig`. A probe that swaps one `Dsp` (sine → output) for
+another with a 4,800-sample crossfade and renders 39 blocks: 19,754
+constructions before (9,728 in each gain function), 294 after, none growing
+with the fade. Same printed sum; gains bit-identical to core over 200,001
+progress values on wasm-gc, js, and native. Probe wasm SHA-256: before
+`9dd58b2eeea3e98b…`, after `c639418836652bab…`. The probe is the pan one with
+`DspHotSwap::from_graph(a, crossfade_samples=4800)`, `queue_swap(b)`, and
+`process` in the loop.
+
+The probe module imports functions, so the instrumenter now inserts its
+counters after the last import (Wasm text rejects definitions before an
+import); the browser module has no imports and instruments byte-identically.
+
 ## graph-control
 
 *Source: 2026-09-20 graph single-control allocation probe. Base: `e2c3fd7`.*

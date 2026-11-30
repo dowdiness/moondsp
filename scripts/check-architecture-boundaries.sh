@@ -112,6 +112,10 @@ check_manifest \
 check_manifest "trig/moon.pkg" '^$'
 check_manifest "dsp/moon.pkg" '^(dowdiness/moondsp/trig)$'
 check_manifest "identity/moon.pkg" '^$'
+check_manifest "codec/wav/moon.pkg" '^$'
+# The fixture generator for codec/wav's ffmpeg tests (ADR-0036) imports no
+# moondsp package, so its expected values do not come from the code under test.
+check_manifest "scripts/gen_wav_fixtures/moon.pkg" '^$'
 check_manifest "control/moon.pkg" '^$'
 check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|identity))$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/pattern)$'
@@ -139,7 +143,8 @@ check_manifest "graph/internal/model/moon.pkg" '^(dowdiness/moondsp/dsp)$'
 check_manifest "graph/internal/template/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/model))$'
 check_manifest "graph/internal/binding/moon.pkg" '^(dowdiness/moondsp/graph/internal/(model|template))$'
 check_manifest "graph/internal/runtime/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/(model|template)))$'
-check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/(model|template|runtime)))$'
+# The hot-swap crossfade computes its equal-power gains per sample with trig (ADR-0027).
+check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|trig|graph/internal/(model|template|runtime)))$'
 check_manifest "graph/internal/authoring/moon.pkg" '^(dowdiness/moondsp/(identity|graph/internal/(model|template|binding|runtime|staging)))$'
 
 # Scheduler and browser internals are intentionally looser for now than the
@@ -156,8 +161,17 @@ check_manifest "browser/internal/slot/moon.pkg" '^(dowdiness/moondsp)$'
 check_manifest "browser/internal/demo_templates/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(score|player))$'
 # The browser adapter of the player: globals, wire decoding, diagnostics,
 # samples, and the wire rows of what it observes, read from `pattern`'s event
-# origins and `identity`'s source atoms (ADR-0035).
+# origins and `identity`'s source atoms (ADR-0037).
 check_manifest "browser/internal/playback_host/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score))$'
+
+# ADR-0036: codec/wav allocates and is offline only. No audio-path package may
+# import it in production code, even if one of the allowlists above is later
+# widened; their tests may.
+while IFS= read -r manifest; do
+  if manifest_imports "$manifest" | grep -qx 'prod dowdiness/moondsp/codec/wav'; then
+    violations+=("$manifest imports dowdiness/moondsp/codec/wav, which is offline only (ADR-0036)")
+  fi
+done < <(find dsp graph voice scheduler engine browser clap_engine clap_host clap_plugin -name moon.pkg)
 
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures
 # mention @dsp types, but it must not publicly re-export DSP package types,

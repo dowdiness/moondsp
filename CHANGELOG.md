@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** playback reports typed observations to its host (ADR-0035).
+- **Breaking:** playback reports typed observations to its host (ADR-0037).
   `PatternScheduler::observe_onsets` and `Player::observe_onsets` take a
   function given each tracked onset's sample and `EventWithOrigin`;
   `observe_signals` takes one given, at each block start, what every sounding
@@ -163,6 +163,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `.s(...)` no longer gets slower as a note goes on. To read the instrument
+  at a note's onset, each later block queried the instruments over the whole
+  note so far: `note("60").slow(65536).s("bass pad")` cost about 16 times the
+  playback work limit per block, and passed admission. It now queries from
+  the onset over no more than the block, so every block costs the same.
 - `rev()` reverses each cycle in place. A pattern longer than one cycle, such
   as `note("60 64 67").slow(3).rev()`, used to replay its first cycle forever,
   and a control under `rev` read its signal from the first cycle, so

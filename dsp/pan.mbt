@@ -66,7 +66,7 @@ pub fn pan_left_gain(position : Double) -> Double {
       0.0
     } else {
       let angle = (clamped + 1.0) * @math.PI * 0.25
-      @math.cos(angle)
+      @trig.cos(angle)
     }
   }
 }
@@ -86,7 +86,7 @@ pub fn pan_right_gain(position : Double) -> Double {
       1.0
     } else {
       let angle = (clamped + 1.0) * @math.PI * 0.25
-      @math.sin(angle)
+      @trig.sin(angle)
     }
   }
 }

@@ -232,9 +232,12 @@ fn[A, B] merge_at_onset_kernel(
           Some(whole) => whole.begin
           None => ae.part.begin
         }
-        // A fragment that starts after its onset reads the onset's values.
+        // A fragment that starts after its onset reads the onset's values,
+        // from a span beginning there no wider than this query.
         let candidates = if onset < arc.begin {
-          b.query(TimeSpan(onset, arc.begin))
+          let back = arc.begin - onset
+          let width = if back < arc.duration() { back } else { arc.duration() }
+          b.query(TimeSpan(onset, onset + width))
         } else {
           in_arc
         }
