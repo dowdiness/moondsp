@@ -130,8 +130,16 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
 
 ///|
 pub fn[A] Pat::query(self : Pat[A], arc : TimeSpan) -> Array[Event[A]] {
-  (self.query)(arc)
+  let events = (self.query)(arc)
+  query_work.val += 1L + events.length().to_int64()
+  events
 }
+
+///|
+/// The work queries have done, in the units admission bounds (ADR-0039):
+/// one per `Pat::query` call and one per event it returns. Only this
+/// package's tests read it, to check that no query costs more than its bound.
+let query_work : Ref[Int64] = Ref(0L)
 
 ///|
 /// The inner pattern sees time `factor` times faster; its events come back on
