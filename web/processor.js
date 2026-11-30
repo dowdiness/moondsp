@@ -3,11 +3,13 @@ import { PlaybackController } from "./playback-controller.js";
 class MoonBitDspProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
-    this.freq = 440.0;
-    this.gain = 0.3;
-    this.pan = 0.0;
+    // Initial controls arrive with the node so the first rendered block uses
+    // them; port messages may land after Wasm is ready and blocks have run.
+    this.freq = Number(options?.processorOptions?.initialFreq ?? 440.0);
+    this.gain = Number(options?.processorOptions?.initialGain ?? 0.3);
+    this.pan = Number(options?.processorOptions?.initialPan ?? 0.0);
     this.delaySamples = Number(options?.processorOptions?.initialDelaySamples ?? 24);
-    this.cutoff = 1800.0;
+    this.cutoff = Number(options?.processorOptions?.initialCutoff ?? 1800.0);
     this.ready = false;
     this.initError = null;
     this.wasm = null;

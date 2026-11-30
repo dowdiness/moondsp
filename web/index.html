@@ -901,7 +901,11 @@
         node = new AudioWorkletNode(audioContext, "moonbit-dsp", {
           processorOptions: {
             wasmModule,
+            initialFreq: Number(freqSlider.value),
+            initialGain: Number(gainSlider.value) / 100,
+            initialPan: Number(panSlider.value) / 100,
             initialDelaySamples: Number(delaySlider.value),
+            initialCutoff: Number(cutoffSlider.value),
             useCompiledHotSwap: isScheduler ? false : useCompiledHotSwap,
             useCompiledTopologyEdit: isScheduler ? false : useCompiledTopologyEdit,
             useCompiledStereoHotSwap: isScheduler ? false : useCompiledStereoHotSwap,
@@ -999,12 +1003,6 @@
         splitterNode.connect(leftAnalyserNode, 0);
         splitterNode.connect(rightAnalyserNode, 1);
         gainNode.connect(audioContext.destination);
-
-        node.port.postMessage({ type: "set-freq", value: Number(freqSlider.value) });
-        node.port.postMessage({ type: "set-cutoff", value: Number(cutoffSlider.value) });
-        node.port.postMessage({ type: "set-delay-samples", value: Number(delaySlider.value) });
-        node.port.postMessage({ type: "set-gain", value: Number(gainSlider.value) / 100 });
-        node.port.postMessage({ type: "set-pan", value: Number(panSlider.value) / 100 });
 
         startMeterLoop();
         startBtn.disabled = true;

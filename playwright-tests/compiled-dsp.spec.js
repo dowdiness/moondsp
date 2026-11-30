@@ -171,6 +171,10 @@ async function startAudio(page, path) {
 
 test('browser demo first render proves StereoDsp feedback recurrence', async ({ page }) => {
   await startAudio(page, '/?freq=0&delaySamples=0');
+  // The first block must already render at freq=0. A block at the processor's
+  // 440 Hz default advances the oscillator phase, and freq=0 then freezes it
+  // into a DC offset of up to ±0.2 that can hold the plateau outside the band.
+  expect((await firstTelemetry(page)).freq).toBe(0);
   // The `mix(3,5)` + `gain(0.3)` z^-1 feedback loop, with freq=0 the
   // oscillator drops out, so the loop solves
   //   x = 1.0 + 0.3 * x  →  x = 1/0.7 ≈ 1.4286
@@ -181,13 +185,9 @@ test('browser demo first render proves StereoDsp feedback recurrence', async ({ 
   // upper bound 0.35 > 0.30305 plateau ensures the loop is bounded (feedback
   // gain < 1), not runaway.
   //
-  // Poll directly for actual convergence in the target band [0.25, 0.35].
-  // Earlier attempts pinned to sequence=2 (~48ms) or sequence ≥ 8 (~218ms),
-  // both proxies for "settled by now" — flaky on CI because Chrome's first-run
-  // wasm/JIT warmup stretches effective settling past any fixed block count.
-  // Waiting for leftPreview[0] to actually land in the band is robust: the
-  // feed-forward path alone peaks at ~0.2121 (below 0.25), so any sample
-  // above 0.25 proves feedback recurrence regardless of how many blocks elapsed.
+  // Poll for convergence in the target band [0.25, 0.35] rather than pinning
+  // a block count: the feed-forward path alone peaks at ~0.2121 (below 0.25),
+  // so any sample above 0.25 proves feedback recurrence.
   let telemetry;
   let attempts = 0;
   await expect
