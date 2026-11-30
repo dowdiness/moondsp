@@ -49,46 +49,19 @@ pub fn Oscillator::copy_state_from(
 ///|
 /// Generate one sample for the selected waveform and advance the oscillator
 /// state.
+///
+/// `phase_offset_turns` is phase modulation: the sample is read that many
+/// turns (1.0 is one cycle; `i` radians is `i / 2π` turns) away from the
+/// oscillator's phase. The offset moves only this sample's read position; the
+/// phase advances by `freq_hz / sample_rate` alone, so modulation never
+/// accumulates in it. Non-finite inputs, a non-positive sample rate, or a
+/// phase step that overflows return 0.0 and leave the phase unchanged.
 pub fn Oscillator::tick_waveform(
   self : Oscillator,
   waveform~ : Waveform,
   freq_hz~ : Double,
   sample_rate~ : Double,
-) -> Double {
-  if !is_finite(freq_hz) || !is_finite(sample_rate) || sample_rate <= 0.0 {
-    return 0.0
-  }
-  let out = sample_for_phase(waveform, self.phase)
-  self.phase = wrap_phase(self.phase + freq_hz / sample_rate)
-  out
-}
-
-///|
-/// Generate one sine sample and advance the oscillator state.
-pub fn Oscillator::tick(
-  self : Oscillator,
-  freq_hz~ : Double,
-  sample_rate~ : Double,
-) -> Double {
-  self.tick_waveform(waveform=Waveform::Sine, freq_hz~, sample_rate~)
-}
-
-///|
-/// Generate one sine sample read `phase_offset_turns` away from the
-/// oscillator's phase, and advance the oscillator state.
-///
-/// This is phase modulation: pass a modulator's output scaled to turns
-/// (1.0 is one cycle; a modulation index of `i` radians is `i / 2π` turns).
-/// The offset moves only this sample's read position. The phase advances by
-/// `freq_hz / sample_rate` alone, so modulation never accumulates in it.
-/// With a zero offset the output and state match `Oscillator::tick`
-/// exactly. Non-finite inputs or a non-positive sample rate return 0.0 and
-/// leave the phase unchanged.
-pub fn Oscillator::tick_phase_modulated(
-  self : Oscillator,
-  freq_hz~ : Double,
-  sample_rate~ : Double,
-  phase_offset_turns~ : Double,
+  phase_offset_turns~ : Double = 0.0,
 ) -> Double {
   guard is_finite(freq_hz) &&
     is_finite(sample_rate) &&
@@ -96,19 +69,26 @@ pub fn Oscillator::tick_phase_modulated(
     is_finite(phase_offset_turns) else {
     return 0.0
   }
-  // The phase is already in [0, 1], so a zero offset reads it unchanged and
-  // matches `tick`; only a read position outside [0, 1] is wrapped.
-  let read = self.phase + phase_offset_turns
-  let out = sample_for_phase(
-    Waveform::Sine,
-    if read >= 0.0 && read <= 1.0 {
-      read
-    } else {
-      wrap_phase(read)
-    },
+  let phase_increment = freq_hz / sample_rate
+  guard is_finite(phase_increment) else { return 0.0 }
+  self.tick_step(waveform, phase_increment, phase_offset_turns)
+}
+
+///|
+/// Generate one sine sample and advance the oscillator state.
+/// `phase_offset_turns` is as for `Oscillator::tick_waveform`.
+pub fn Oscillator::tick(
+  self : Oscillator,
+  freq_hz~ : Double,
+  sample_rate~ : Double,
+  phase_offset_turns~ : Double = 0.0,
+) -> Double {
+  self.tick_waveform(
+    waveform=Waveform::Sine,
+    freq_hz~,
+    sample_rate~,
+    phase_offset_turns~,
   )
-  self.phase = wrap_phase(self.phase + freq_hz / sample_rate)
-  out
 }
 
 ///|
@@ -137,7 +117,7 @@ pub fn Oscillator::process_waveform(
     return
   }
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick_step(waveform, phase_increment))
+    output.set(index, self.tick_step(waveform, phase_increment, 0.0))
   }
 
   for index = sample_count; index < output.length(); index = index + 1 {
@@ -146,14 +126,19 @@ pub fn Oscillator::process_waveform(
 }
 
 ///|
-/// Step the oscillator by `phase_increment` and return the current sample.
-/// Callers must ensure `phase_increment` is finite.
+/// Read the sample `phase_offset_turns` away from the phase, then step the
+/// phase by `phase_increment`. The one implementation behind every tick.
+/// Callers must ensure both arguments are finite.
 fn Oscillator::tick_step(
   self : Oscillator,
   waveform : Waveform,
   phase_increment : Double,
+  phase_offset_turns : Double,
 ) -> Double {
-  let out = sample_for_phase(waveform, self.phase)
+  let out = sample_for_phase(
+    waveform,
+    wrap_phase(self.phase + phase_offset_turns),
+  )
   self.phase = wrap_phase(self.phase + phase_increment)
   out
 }
@@ -180,12 +165,14 @@ fn sample_for_phase(waveform : Waveform, phase : Double) -> Double {
 }
 
 ///|
+/// `phase` wrapped into [0, 1). NaN and infinities give NaN.
 fn wrap_phase(phase : Double) -> Double {
-  if phase >= 1.0 {
-    phase - @math.floor(phase)
-  } else if phase < 0.0 {
-    phase - @math.floor(phase)
+  guard phase >= 1.0 || phase < 0.0 else { return phase }
+  let wrapped = phase - @math.floor(phase)
+  // A tiny negative phase rounds up to exactly 1.0 here; that is 0.0.
+  if wrapped >= 1.0 {
+    0.0
   } else {
-    phase
+    wrapped
   }
 }

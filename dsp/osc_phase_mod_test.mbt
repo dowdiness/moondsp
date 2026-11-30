@@ -1,26 +1,8 @@
 ///|
-test "phase modulation with a zero offset matches tick" {
-  for freq in [0.0, 440.0, 12000.0, 23999.0, -440.0] {
-    let plain = @dsp.Oscillator()
-    let modulated = @dsp.Oscillator()
-    for _ in 0..<1000 {
-      let expected = plain.tick(freq_hz=freq, sample_rate=48000.0)
-      let actual = modulated.tick_phase_modulated(
-        freq_hz=freq,
-        sample_rate=48000.0,
-        phase_offset_turns=0.0,
-      )
-      assert_eq(actual, expected)
-      assert_eq(modulated.phase(), plain.phase())
-    }
-  }
-}
-
-///|
 test "the phase offset moves the read position and wraps" {
   // At 0 Hz the phase stays at 0, so the offset alone sets the read position.
   let read = (offset : Double) => {
-    @dsp.Oscillator().tick_phase_modulated(
+    @dsp.Oscillator().tick(
       freq_hz=0.0,
       sample_rate=48000.0,
       phase_offset_turns=offset,
@@ -36,13 +18,28 @@ test "the phase offset moves the read position and wraps" {
 }
 
 ///|
+test "the phase offset works for every waveform" {
+  let read = (waveform : @dsp.Waveform) => {
+    @dsp.Oscillator().tick_waveform(
+      waveform~,
+      freq_hz=0.0,
+      sample_rate=48000.0,
+      phase_offset_turns=0.25,
+    )
+  }
+  assert_eq(read(@dsp.Waveform::Saw), -0.5)
+  assert_eq(read(@dsp.Waveform::Square), 1.0)
+  assert_eq(read(@dsp.Waveform::Triangle), 0.0)
+}
+
+///|
 test "modulation does not accumulate in the phase" {
   let plain = @dsp.Oscillator()
   let modulated = @dsp.Oscillator()
   for i in 0..<500 {
     ignore(plain.tick(freq_hz=330.0, sample_rate=48000.0))
     ignore(
-      modulated.tick_phase_modulated(
+      modulated.tick(
         freq_hz=330.0,
         sample_rate=48000.0,
         phase_offset_turns=3.0 * @math.sin(i.to_double()),
@@ -61,7 +58,7 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
   let modulator = @dsp.Oscillator()
   for n in 0..<512 {
     let modulation = modulator.tick(freq_hz=2.0 * freq, sample_rate~)
-    let actual = carrier.tick_phase_modulated(
+    let actual = carrier.tick(
       freq_hz=freq,
       sample_rate~,
       phase_offset_turns=index * modulation / (2.0 * @math.PI),
@@ -76,32 +73,15 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
 }
 
 ///|
-test "non-finite inputs return zero and keep the phase" {
+test "a non-finite offset returns zero and keeps the phase" {
   let osc = @dsp.Oscillator()
-  ignore(osc.tick(freq_hz=1000.0, sample_rate=48000.0))
-  let phase = osc.phase()
-  let inf = @double.infinity
-  let nan = @double.not_a_number
-  let cases : Array[(Double, Double, Double)] = [
-    (440.0, 48000.0, nan),
-    (440.0, 48000.0, inf),
-    (nan, 48000.0, 0.0),
-    (inf, 48000.0, 0.0),
-    (440.0, nan, 0.0),
-    (440.0, 0.0, 0.0),
-    (440.0, -48000.0, 0.0),
-  ]
-  for case in cases {
-    let (freq, rate, offset) = case
+  ignore(osc.tick(freq_hz=12000.0, sample_rate=48000.0))
+  for offset in [@double.not_a_number, @double.infinity, -@double.infinity] {
     assert_eq(
-      osc.tick_phase_modulated(
-        freq_hz=freq,
-        sample_rate=rate,
-        phase_offset_turns=offset,
-      ),
+      osc.tick(freq_hz=440.0, sample_rate=48000.0, phase_offset_turns=offset),
       0.0,
     )
-    assert_eq(osc.phase(), phase)
+    assert_eq(osc.phase(), 0.25)
   }
 }
 
@@ -110,15 +90,24 @@ test "prop: phase modulated output stays in [-1, 1]" {
   @qc.quick_check_fn(
     fn(raw : Double) {
       let freq = raw.abs() * 19999.0 + 1.0
-      let osc = @dsp.Oscillator()
-      for i = 0; i < 128; i = i + 1 {
-        let out = osc.tick_phase_modulated(
-          freq_hz=freq,
-          sample_rate=48000.0,
-          phase_offset_turns=raw * 37.0 + i.to_double() * 0.37,
-        )
-        if out < -1.0 || out > 1.0 {
-          return false
+      let waveforms : FixedArray[@dsp.Waveform] = [
+        @dsp.Waveform::Sine,
+        @dsp.Waveform::Saw,
+        @dsp.Waveform::Square,
+        @dsp.Waveform::Triangle,
+      ]
+      for waveform in waveforms {
+        let osc = @dsp.Oscillator()
+        for i = 0; i < 128; i = i + 1 {
+          let out = osc.tick_waveform(
+            waveform~,
+            freq_hz=freq,
+            sample_rate=48000.0,
+            phase_offset_turns=raw * 37.0 + i.to_double() * 0.37,
+          )
+          if out < -1.0 || out > 1.0 {
+            return false
+          }
         }
       }
       true

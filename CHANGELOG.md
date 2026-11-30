@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `Oscillator::tick_phase_modulated` generates one sine sample read a given
-  number of turns away from the oscillator's phase, for phase modulation by
-  any signal. The offset does not accumulate in the phase, and a zero offset
-  gives exactly what `Oscillator::tick` gives.
+- `Oscillator::tick` and `Oscillator::tick_waveform` take an optional
+  `phase_offset_turns` for phase modulation by any signal, on every waveform.
+  The sample is read that many turns away from the oscillator's phase; the
+  offset never accumulates in the phase.
 - The built-in sample bank holds nine recordings from the Versilian Community
   Sample Library (CC0), named after their instrument and measured root:
   `piano_c2`, `piano_c4`, `piano_c6`, `upright_a4`, `mbira_e3`, `mbira_b4`,
@@ -200,6 +200,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An oscillator's phase stays in [0, 1). A tiny negative step used to round
+  to exactly 1.0; it now wraps to 0.0. `tick` and `tick_waveform` reject a
+  phase step that overflows, as `process` already did, instead of leaving
+  the phase NaN.
 - `.s(...)` no longer gets slower as a note goes on. To read the instrument
   at a note's onset, each later block queried the instruments over the whole
   note so far: `note("60").slow(65536).s("bass pad")` cost about 16 times the
