@@ -5,7 +5,14 @@ const DRAFT_SOURCE_LIMIT : Int32 = 8192
 const DRAFT_IDENTITY_MAX : Int64 = 9007199254740991L
 
 ///|
+/// The last epoch a Draft took; Draft epochs count up from 1.
 let draft_epoch_counter : Ref[Int64] = Ref(0L)
+
+///|
+/// The last epoch a text input took; text epochs count down from
+/// `DRAFT_IDENTITY_MAX`, so no Draft, in this instance or another that counts
+/// from 1, takes one.
+let text_epoch_counter : Ref[Int64] = Ref(DRAFT_IDENTITY_MAX + 1L)
 
 ///|
 /// An opaque document epoch and revision. Only Draft issues versions.
@@ -314,14 +321,23 @@ fn SourceMap::empty(epoch : @identity.SourceEpoch) -> SourceMap {
 
 ///|
 fn next_draft_epoch() -> @identity.SourceEpoch raise DraftEditError {
-  guard draft_epoch_counter.val < DRAFT_IDENTITY_MAX else {
-    raise IdentityExhausted
-  }
   let next = draft_epoch_counter.val + 1L
+  guard next < text_epoch_counter.val else { raise IdentityExhausted }
   let epoch = @identity.SourceEpoch::SourceEpoch(next) catch {
     _ => raise IdentityExhausted
   }
   draft_epoch_counter.val = next
+  epoch
+}
+
+///|
+fn next_text_epoch() -> @identity.SourceEpoch raise DraftEditError {
+  let next = text_epoch_counter.val - 1L
+  guard next > draft_epoch_counter.val else { raise IdentityExhausted }
+  let epoch = @identity.SourceEpoch::SourceEpoch(next) catch {
+    _ => raise IdentityExhausted
+  }
+  text_epoch_counter.val = next
   epoch
 }
 
@@ -587,14 +603,15 @@ fn SourceMap::resolve_reference(
 }
 
 ///|
+/// A Draft's version and source map, and whether the source is a song.
 priv enum PlaybackPayload {
   Pattern(DraftVersion, SourceMap)
   Song(DraftVersion, SourceMap)
-  Text
 }
 
 ///|
-/// Frozen authoring input. It contains no runtime closure or serialized AST.
+/// Frozen authoring input: text and the source map its events take their
+/// origins from. It contains no runtime closure or serialized AST.
 pub struct PlaybackInput {
   priv input : String
   priv payload : PlaybackPayload
@@ -609,38 +626,29 @@ fn PlaybackInput::PlaybackInput(
 }
 
 ///|
-/// Explicit untracked input for programmatic text playback.
-pub fn PlaybackInput::text(input : String) -> PlaybackInput {
-  PlaybackInput(input, Text)
+/// `input` as a Draft with no history would prepare it, for a caller that
+/// keeps no Draft. Its events carry origins in `input`, in an epoch no Draft
+/// takes, so no Draft locates them. Problems in the source are reported by
+/// `compile`.
+pub fn PlaybackInput::text(
+  input : String,
+) -> PlaybackInput raise DraftEditError {
+  let (at, mode, sources) = fresh_sources(input, next_text_epoch())
+  PlaybackInput(
+    input,
+    match mode {
+      Song => Song(at, sources)
+      Pattern | TrackingUnavailable => Pattern(at, sources)
+    },
+  )
 }
 
 ///|
-pub fn PlaybackInput::source(self : PlaybackInput) -> String {
-  self.input
-}
-
-///|
-pub fn PlaybackInput::version(self : PlaybackInput) -> DraftVersion? {
-  match self.payload {
-    Pattern(version, _) | Song(version, _) => Some(version)
-    Text => None
-  }
-}
-
-///|
-/// What a compiled input plays: lowered snapshots, or songs of them, tracked
-/// when the input carries source origins. A repeating song's `Bool` is true.
+/// What a compiled input plays: a tracked pattern, or a song of tracked
+/// sections and whether it repeats.
 pub(all) enum CompiledMaterial {
-  TrackedPattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
-  UntrackedPattern(@pattern.UntrackedPatternSnapshot[@score.ScoreEvent])
-  TrackedSong(
-    @song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]],
-    Bool,
-  )
-  UntrackedSong(
-    @song.Song[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
-    Bool,
-  )
+  Pattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
+  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
 }
 
 ///|
@@ -662,38 +670,21 @@ pub fn CompiledPlayback::bpm(self : CompiledPlayback) -> Double {
 
 ///|
 /// Compile this frozen input, independently of any subsequent Draft edits.
-/// Text compiles untracked; a Draft's input compiles tracked and never falls
-/// back to untracked playback.
+/// The parse decides the shape; the payload's kind does not.
 pub fn PlaybackInput::compile(
   self : PlaybackInput,
   query_window? : @pattern.QueryWindow,
 ) -> CompiledPlayback raise SourceProblem {
-  match self.payload {
-    Text => {
-      let source = parse_untracked_source(self.input, query_window)
-      let material : CompiledMaterial = match source.body() {
-        Pattern(doc) =>
-          UntrackedPattern(doc.lower() catch { error => raise lowering(error) })
-        Arrangement(song, repeat) => UntrackedSong(song, repeat)
-      }
-      { material, bpm: source.bpm(), }
-    }
-    // The parse decides the shape: the payload's kind only selects tracked
-    // parsing, whether the Draft or the wire decoder set it.
-    Pattern(_, origins) | Song(_, origins) => {
-      let source = parse_tracked_source(self.input, query_window, origins)
-      let material : CompiledMaterial = match source.body() {
-        Pattern(doc) =>
-          TrackedPattern(
-            doc.lower_tracked() catch {
-              error => raise lowering(error)
-            },
-          )
-        Arrangement(song, repeat) => TrackedSong(song, repeat)
-      }
-      { material, bpm: source.bpm(), }
-    }
+  let origins = match self.payload {
+    Pattern(_, origins) | Song(_, origins) => origins
   }
+  let source = parse_tracked_source(self.input, query_window, origins)
+  let material : CompiledMaterial = match source.body() {
+    Pattern(doc) =>
+      Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
+    Arrangement(song, repeat) => Song(song, repeat)
+  }
+  { material, bpm: source.bpm(), }
 }
 
 ///|
@@ -729,10 +720,7 @@ pub struct Draft {
 ///|
 priv enum DraftAnalysis {
   /// It parses and fits the player's window when that is known.
-  Playable(
-    PlaySource[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]],
-    PlaybackPayload,
-  )
+  Playable(PlaySource, PlaybackPayload)
   Rejected(DraftDiagnostic)
 }
 
@@ -798,11 +786,11 @@ pub fn Draft::Draft(input : String) -> Draft raise DraftEditError {
 }
 
 ///|
-fn Draft::starting_with(
+/// A new version, tracking and source map in `epoch` for `input`.
+fn fresh_sources(
   input : String,
-  query_window : @pattern.QueryWindow?,
-) -> Draft raise DraftEditError {
-  let epoch = next_draft_epoch()
+  epoch : @identity.SourceEpoch,
+) -> (DraftVersion, DraftTracking, SourceMap) raise DraftEditError {
   let facts = draft_recognize(input)
   let mode = draft_tracking(facts, Pattern)
   let empty = SourceMap::empty(epoch)
@@ -810,7 +798,15 @@ fn Draft::starting_with(
     Some(facts) if mode == Pattern || mode == Song => empty.advance(facts, [])
     _ => empty
   }
-  let at = DraftVersion(epoch, 0L)
+  (DraftVersion(epoch, 0L), mode, sources)
+}
+
+///|
+fn Draft::starting_with(
+  input : String,
+  query_window : @pattern.QueryWindow?,
+) -> Draft raise DraftEditError {
+  let (at, mode, sources) = fresh_sources(input, next_draft_epoch())
   let analysis = draft_analysis(input, at, mode, sources, query_window)
   { input, at, mode, sources, analysis, query_window, }
 }

@@ -108,7 +108,6 @@ fn SourceMap::wire_json(self : SourceMap) -> Json {
 pub fn PlaybackInput::encode_wire(self : PlaybackInput) -> String {
   let fields : Map[String, Json] = { "schema": 1, "text": Json(self.input) }
   match self.payload {
-    Text => fields["kind"] = "text"
     Song(version, sources) => {
       fields["kind"] = "song"
       fields["version"] = draft_version_json(version)
@@ -313,11 +312,15 @@ fn decode_playback_wire(wire : String) -> PlaybackInput raise PlaybackWireError 
     raise InvalidWire("playback source exceeds 8192 characters")
   }
   let payload = match kind {
+    // Text without witnesses: the receiver makes its source map, as a Draft
+    // with no history would.
     "text" => {
       guard fields.length() == 3 else {
         raise InvalidWire("unexpected text input metadata")
       }
-      PlaybackPayload::Text
+      return PlaybackInput::text(input) catch {
+        _ => raise InvalidWire("no source identity left for text input")
+      }
     }
     "song" | "pattern" => {
       guard fields.get("version") is Some(version) else {

@@ -587,7 +587,7 @@ fn draft_snapshot(
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem().to_string())
   }
-  guard input.compile().material() is TrackedPattern(snapshot) else {
+  guard input.compile().material() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }
   snapshot
@@ -664,8 +664,7 @@ test "Draft same-text replacement is causal and frozen input is immutable" {
   assert_true(old[0].origin().atom() != fresh[0].origin().atom())
   assert_eq(old[1].origin(), fresh[1].origin())
   assert_true(draft.locate_origin(old[0].origin()) is Unavailable(AtomRetired))
-  assert_eq(input.version(), Some(version))
-  guard input.compile().material() is TrackedPattern(retained) else {
+  guard input.compile().material() is Pattern(retained) else {
     fail("frozen compilation failed")
   }
   assert_eq(retained.query(draft_arc())[0].origin(), old[0].origin())
@@ -998,7 +997,7 @@ test "Draft control changes preserve live source paths including zero gain" {
 }
 
 ///|
-test "Draft exact lowering preserves music material and graph scopes" {
+test "Draft and text input lower to the same material, and only the Draft locates its origins" {
   for
     text in [
       "note(\"60 [62 64] ~\").every(2, rev()).jux(fast(2)).gain(0)", "chord(\"C+7 F#m7 Cø7\").rev().slow(2).gate(0.5)",
@@ -1008,14 +1007,14 @@ test "Draft exact lowering preserves music material and graph scopes" {
     let draft = @mini.Draft(text)
     let exact = draft_snapshot(draft)
     guard compile_text(text) is Ok(compiled) else {
-      fail("general parse failed")
+      fail("text input did not compile")
     }
-    guard compiled.material() is UntrackedPattern(general) else {
+    guard compiled.material() is Pattern(general) else {
       fail("expected pattern")
     }
     let span = song_span(0L, 1L, 4L, 1L)
     let actual = exact.query(span)
-    let expected = general.query_sourced_events(span)
+    let expected = general.query(span)
     assert_named_events(
       actual.map(e => e.event()),
       expected.map(e => e.event()),
@@ -1029,6 +1028,10 @@ test "Draft exact lowering preserves music material and graph scopes" {
         expected[index].pattern_node_path(),
       )
       assert_true(draft.locate_origin(actual[index].origin()) is Located(_, _))
+      // A text input's origins are its own, which no other Draft locates.
+      assert_true(
+        draft.locate_origin(expected[index].origin()) is Unavailable(_),
+      )
     }
     for index in 0..<actual_entries.length() {
       assert_eq(
@@ -1112,7 +1115,7 @@ test "resetting a Draft does not invalidate a separately frozen playback input" 
   let origin = draft_snapshot(draft).query(draft_arc())[0].origin()
   assert_true(draft.reset("note(\"62\")") is Ok(_))
   assert_true(draft.locate_origin(origin) is Unavailable(SourceReset))
-  guard input.compile().material() is TrackedPattern(snapshot) else {
+  guard input.compile().material() is Pattern(snapshot) else {
     fail("frozen input was invalidated")
   }
   assert_eq(snapshot.query(draft_arc())[0].origin(), origin)
@@ -1130,7 +1133,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   }
   let compiled = input.compile()
   assert_eq(compiled.bpm(), 72.0)
-  guard compiled.material() is TrackedSong(song, repeating) else {
+  guard compiled.material() is Song(song, repeating) else {
     fail("expected tracked song")
   }
   assert_true(repeating)
@@ -1147,12 +1150,14 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     draft_snapshot(draft).query(draft_arc())[0].origin().atom().epoch() !=
     old.atom().epoch(),
   )
-  let untracked = @mini.PlaybackInput::text("note(\"62\")")
-  assert_true(untracked.version() is None)
-  guard untracked.compile().material() is UntrackedPattern(snapshot) else {
-    fail("text input must be explicitly untracked")
+  let text = @mini.PlaybackInput::text("note(\"62\")")
+  guard text.compile().material() is Pattern(snapshot) else {
+    fail("text input must compile to a pattern")
   }
-  assert_eq(pitch_of(snapshot.query(draft_arc())[0].value), Some(62.0))
+  let event = snapshot.query(draft_arc())[0]
+  assert_eq(pitch_of(event.event().value), Some(62.0))
+  // Its origins are its own, in a source epoch of its own.
+  assert_true(event.origin().atom().epoch() != old.atom().epoch())
 }
 
 ///|
@@ -2552,11 +2557,14 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
 }
 
 ///|
-/// `source` compiled as untracked text.
+/// `source` compiled as text input.
 fn compile_text(
   source : String,
 ) -> Result[@mini.CompiledPlayback, @mini.SourceProblem] {
-  try @mini.PlaybackInput::text(source).compile() catch {
+  let input = @mini.PlaybackInput::text(source) catch {
+    _ => abort("draft identities exhausted")
+  }
+  try input.compile() catch {
     problem => Err(problem)
   } noraise {
     compiled => Ok(compiled)

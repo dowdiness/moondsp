@@ -11,7 +11,7 @@ fn wire_test_input(text : String) -> @mini.PlaybackInput raise {
 fn wire_test_snapshot(
   input : @mini.PlaybackInput,
 ) -> @pattern.TrackedPatternSnapshot[@score.ScoreEvent] raise {
-  guard input.compile().material() is TrackedPattern(snapshot) else {
+  guard input.compile().material() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }
   snapshot
@@ -34,7 +34,7 @@ test "wire roundtrip preserves named routes and frozen source identity" {
   guard @mini.PlaybackInput::decode_wire(encoded) is Ok(decoded) else {
     fail("decode failed")
   }
-  assert_eq(decoded.version(), input.version())
+  assert_eq(decoded.encode_wire(), input.encode_wire())
   let arc = @pattern.TimeSpan(
     @pattern.Rational::from_int(0),
     @pattern.Rational::from_int(1),
@@ -91,12 +91,21 @@ test "wire capabilities cannot downgrade exact failure or forge song mode" {
   fields["kind"] = "song"
   ignore(fields.remove("sourceMap"))
   assert_true(@mini.PlaybackInput::decode_wire(json.stringify()) is Err(_))
+  // Text without witnesses decodes to a fresh source map of its own.
   let text = @mini.PlaybackInput::text("note(\"60\")")
-  guard @mini.PlaybackInput::decode_wire(text.encode_wire()) is Ok(runtime) else {
+  let wire = "{\"schema\":1,\"kind\":\"text\",\"text\":\"note(\\\"60\\\")\"}"
+  guard @mini.PlaybackInput::decode_wire(wire) is Ok(runtime) else {
     fail("expected text decode")
   }
-  assert_true(runtime.version() is None)
-  assert_true(runtime.compile().material() is UntrackedPattern(_))
+  // Each decode takes an epoch of its own.
+  assert_true(runtime.encode_wire() != text.encode_wire())
+  assert_true(runtime.compile().material() is Pattern(_))
+  // Encoding it carries the witnesses it was given.
+  guard @json.parse(runtime.encode_wire()) is Object(encoded) else {
+    fail("expected object")
+  }
+  assert_true(encoded.get("kind") is Some(String("pattern")))
+  assert_true(encoded.get("sourceMap") is Some(_))
 }
 
 ///|
@@ -164,7 +173,7 @@ test "wire preserves rotated source epochs independently of document versions" {
       fail("expected transported input")
     }
     let actual = wire_test_snapshot(decoded).query(arc)[0].origin()
-    assert_eq(decoded.version(), input.version())
+    assert_eq(decoded.encode_wire(), input.encode_wire())
     assert_eq(actual, expected)
     assert_true(actual.atom().epoch() != old_origin.atom().epoch())
     assert_true(draft.locate_origin(actual) is Located(_, _))

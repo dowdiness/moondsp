@@ -56,3 +56,4 @@ shipped plan or spec.
 - [ADR-0036 — WAV reading and writing belong to an offline leaf, `codec/wav`, outside the engine](0036-offline-wav-codec-leaf.md) (Accepted)
 - [ADR-0037 — Playback reports typed observations to its host, which keeps what it needs](0037-playback-reports-typed-observations.md) (Accepted)
 - [ADR-0038 — One control key drives several targets, each at its own scale](0038-one-key-drives-several-targets.md) (Accepted)
+- [ADR-0040 — Text input is a draft with no history](0040-text-input-is-a-draft-with-no-history.md) (Accepted)

@@ -235,10 +235,8 @@ pub fn Player::compile(
   }
   let tempo = score_tempo(compiled.bpm())
   let score = match compiled.material() {
-    TrackedPattern(snapshot) => Score::pattern(snapshot.playback(), tempo~)
-    UntrackedPattern(snapshot) => Score::pattern(snapshot.playback(), tempo~)
-    TrackedSong(song, repeat) => Score::song(song, tempo~, repeat~)
-    UntrackedSong(song, repeat) => Score::song(song, tempo~, repeat~)
+    Pattern(snapshot) => Score::pattern(snapshot.playback(), tempo~)
+    Song(song, repeat) => Score::song(song, tempo~, repeat~)
   }
   { ..score, admitted: Some(window), }
 }
