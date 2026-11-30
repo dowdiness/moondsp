@@ -5,7 +5,48 @@ pub struct MiniDocBuilder {
   priv source_atom_by_graph_id : Map[String, @identity.SourceAtomId]
   /// Musical content by node ID. Unlike IDs it omits occurrences and binding
   /// names, so equal expressions get equal content wherever they are written.
-  priv contents : Map[String, String]
+  priv contents : Map[String, Content]
+}
+
+///|
+/// A node's content, kept as the seed it gives rather than as text. The text
+/// of a node embeds its children's, so it grows exponentially through
+/// bindings that use each other twice; the seed of a concatenation composes
+/// from its parts in constant time.
+priv struct Content {
+  /// The seed: `17·131^n + Σ c_i·131^(n−1−i)`, mod 2^30, over the n units.
+  seed : Int64
+  /// `131^n` mod 2^30.
+  power : Int64
+  /// The number of UTF-16 units, n.
+  length : Int64
+}
+
+///|
+const CONTENT_MASK : Int64 = 0x3fffffffL
+
+///|
+fn Content::of(text : String) -> Content {
+  let mut seed = 17L
+  let mut power = 1L
+  for index in 0..<text.length() {
+    seed = (seed * 131L + text[index].to_int().to_int64()) & CONTENT_MASK
+    power = (power * 131L) & CONTENT_MASK
+  }
+  { seed, power, length: text.length().to_int64(), }
+}
+
+///|
+/// The content of this text followed by `next`'s.
+fn Content::then(self : Content, next : Content) -> Content {
+  // Shifting this seed past `next` multiplies it by 131^|next|, and `next`
+  // contributes its seed less its own initial 17.
+  let tail = (next.seed - 17L * next.power) & CONTENT_MASK
+  {
+    seed: (self.seed * next.power + tail) & CONTENT_MASK,
+    power: (self.power * next.power) & CONTENT_MASK,
+    length: self.length + next.length,
+  }
 }
 
 ///|
@@ -104,7 +145,9 @@ fn MiniDocBuilder::chord_doc_from_notes(
   id : @identity.PatternNodeId,
   notes : Array[Int32],
 ) -> ScoreDoc raise SourceProblem {
-  self.contents[id.value()] = "chord:\{notes.map(note => "\{note}").join(":")}"
+  self.contents[id.value()] = Content::of(
+    "chord:\{notes.map(note => "\{note}").join(":")}",
+  )
   let note_docs : Array[ScoreDoc] = []
   for tone_index, midi in notes {
     let note_id = self.chord_tone_id(id, tone_index, midi)
@@ -368,16 +411,18 @@ fn MiniDocBuilder::node_id(
   params : String,
 ) -> @identity.PatternNodeId raise SourceProblem {
   let parts = inputs.map(input => input.value())
-  let mut content = "\{kind}("
+  let mut content = Content::of("\{kind}(")
   for input in inputs {
     let input_content = self.content(input)
-    content += "\{input_content.length()}:\{input_content}"
+    content = content
+      .then(Content::of("\{input_content.length}:"))
+      .then(input_content)
   }
   if params != "" {
     parts.push(params)
   }
   let id = self.id("mini:\{kind}:\{parts.join(":")}")
-  self.contents[id.value()] = "\{content};\{params})"
+  self.contents[id.value()] = content.then(Content::of(";\{params})"))
   id
 }
 
@@ -387,10 +432,10 @@ fn MiniDocBuilder::node_id(
 fn MiniDocBuilder::content(
   self : MiniDocBuilder,
   root : @identity.PatternNodeId,
-) -> String {
+) -> Content {
   match self.contents.get(root.value()) {
     Some(content) => content
-    None => "doc:\{root.value()}"
+    None => Content::of("doc:\{root.value()}")
   }
 }
 
@@ -399,7 +444,7 @@ fn[A] MiniDocBuilder::rest_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
 ) -> @pattern.PatternDoc[A] {
-  self.contents[id.value()] = "silence"
+  self.contents[id.value()] = Content::of("silence")
   @pattern.PatternDoc::silence(id~)
 }
 
@@ -410,7 +455,7 @@ fn MiniDocBuilder::control_doc(
   key : @control.Control,
   value : Double,
 ) -> @pattern.PatternDoc[@pattern.ControlMap] {
-  self.contents[id.value()] = "control:\{key}:\{value}"
+  self.contents[id.value()] = Content::of("control:\{key}:\{value}")
   @pattern.PatternDoc::control_atom(
     id~,
     source_atom?=self.source_atom_by_graph_id.get(id.value()),
@@ -427,7 +472,7 @@ fn MiniDocBuilder::sound_doc(
   sound : @score.Sound,
 ) -> ScoreDoc {
   let content = sound.content()
-  self.contents[id.value()] = content
+  self.contents[id.value()] = Content::of(content)
   @pattern.PatternDoc::atom(
     id~,
     source_atom?=self.source_atom_by_graph_id.get(id.value()),
@@ -446,7 +491,7 @@ fn MiniDocBuilder::instrument_doc(
 ) -> @pattern.PatternDoc[VoiceName] raise SourceProblem {
   let id = self.atom_id("instrument", voice.name())
   let content = "instrument:\{voice.name()}"
-  self.contents[id.value()] = content
+  self.contents[id.value()] = Content::of(content)
   @pattern.PatternDoc::atom(id~, value=voice, content~)
 }
 
@@ -590,7 +635,7 @@ fn[A] MiniDocBuilder::degrade_doc(
     None => ""
     Some(step) => ":step:\{step}"
   }
-  let seed = stable_seed(self.content(doc.root()) + salt)
+  let seed = self.content(doc.root()).then(Content::of(salt)).seed.to_int()
   let id = self.node_id("degrade", [doc.root()], "\{p}\{salt}")
   doc.degrade_by(id~, p~, seed~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
@@ -678,7 +723,7 @@ fn[A] MiniDocBuilder::control_value_doc(
         "\{signal.shape.name()}:\{signal.low}:\{signal.high}:\{signal.rate.num}:\{signal.rate.den}",
       )
       let id = self.atom_id("signal", "\{key}:\{signature}")
-      self.contents[id.value()] = "signal:\{key}:\{signature}"
+      self.contents[id.value()] = Content::of("signal:\{key}:\{signature}")
       let source = self.origins.bind(origins => {
         origins.atom_at("signal", signal.span.start, signal.span.end)
       })
@@ -718,15 +763,6 @@ fn[A] MiniDocBuilder::control_value_doc(
   @pattern.PatternDoc::merge_control(id~, left=doc, right=control_doc) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
-}
-
-///|
-fn stable_seed(value : String) -> Int32 {
-  let mut hash = 17
-  for index in 0..<value.length() {
-    hash = (hash * 131 + value[index].to_int()) & 0x3fffffff
-  }
-  hash
 }
 
 ///|

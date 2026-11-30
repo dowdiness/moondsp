@@ -2562,3 +2562,44 @@ fn compile_text(
     compiled => Ok(compiled)
   }
 }
+
+///|
+/// Which events `?` and `degradeBy` drop follows the content they apply to,
+/// however deeply it nests and through bindings. It must not change, or saved
+/// scores play differently.
+test "degrade seeds follow nested content and stay fixed" {
+  let sources = [
+    "note(\"[60 64 67 72]*4?\").fast(2)", "let m = note(\"[60 62]*8\").rev(); stack(m.degradeBy(0.5), m.fast(2).jux(rev).degradeBy(0.5))",
+    "note(\"60 [62 64]? 65(3,8)?\").every(2, fast(2)).gain(\"0.2 0.4\").degradeBy(0.3)",
+  ]
+  let kept = sources.map(source => {
+    @mini.parse(source)
+    .unwrap()
+    .query(
+      @pattern.TimeSpan(
+        @pattern.Rational::from_int(0),
+        @pattern.Rational::from_int(1),
+      ),
+    )
+    .filter_map(event => {
+      event.whole.map(whole => "\{whole.begin.num}/\{whole.begin.den}")
+    })
+    .join(" ")
+  })
+  assert_eq(kept, [
+    "1/32 1/16 3/32 7/32 1/4 11/32 3/8 13/32 7/16 17/32 5/8 11/16 23/32 3/4 13/16 27/32 7/8 15/16 31/32",
+    "13/16 3/4 11/16 1/2 3/8 1/8 0/1 15/32 13/32 5/16 1/4 7/32 3/16 1/8 0/1 7/8 27/32 13/16 23/32 11/16 5/8 19/32 17/32 1/2 1/2 17/32 19/32 5/8 11/16 23/32 13/16 27/32 7/8 0/1 1/8 3/16 7/32 1/4 5/16 13/32 15/32",
+    "0/1 1/3 19/48 1/2 2/3 5/6",
+  ])
+}
+
+///|
+/// A binding used twice doubles the layers it plays at every level, but
+/// building the document stays proportional to the source.
+test "documents of deeply shared bindings build without copying them" {
+  let defs = ["let a0 = note(\"60 64\")"]
+  for i in 1..<=24 {
+    defs.push("let a\{i} = a\{i - 1} + a\{i - 1}.fast(2)")
+  }
+  assert_true(@mini.parse_doc(defs.join("; ") + "; a24") is Ok(_))
+}
