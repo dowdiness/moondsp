@@ -51,8 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   identities run out. The wire's `kind: "text"` decodes the same way and is
   otherwise unchanged. `CompiledMaterial` is `Pattern` or `Song`
   (`TrackedPattern`, `UntrackedPattern`, `TrackedSong` and `UntrackedSong` are
-  removed), `PlaybackInput::version()` is always present, and text input now
-  has the same 32-level syntax depth limit as a Draft's.
+  removed), `PlaybackInput::source()` and `version()`, which nothing read,
+  are removed, and text input now has the same 32-level syntax depth limit as
+  a Draft's.
 - **Breaking:** playback reports typed observations to its host (ADR-0037).
   `PatternScheduler::observe_onsets` and `Player::observe_onsets` take a
   function given each tracked onset's sample and `EventWithOrigin`;

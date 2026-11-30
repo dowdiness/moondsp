@@ -206,9 +206,7 @@ pub struct PlaybackInput {
 pub fn PlaybackInput::compile(Self, query_window? : @pattern.QueryWindow) -> CompiledPlayback raise SourceProblem
 pub fn PlaybackInput::decode_wire(String) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
-pub fn PlaybackInput::source(Self) -> String
 pub fn PlaybackInput::text(String) -> Self raise DraftEditError
-pub fn PlaybackInput::version(Self) -> DraftVersion
 
 pub enum Position {
   Declaration

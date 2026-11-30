@@ -34,7 +34,7 @@ test "wire roundtrip preserves named routes and frozen source identity" {
   guard @mini.PlaybackInput::decode_wire(encoded) is Ok(decoded) else {
     fail("decode failed")
   }
-  assert_eq(decoded.version(), input.version())
+  assert_eq(decoded.encode_wire(), input.encode_wire())
   let arc = @pattern.TimeSpan(
     @pattern.Rational::from_int(0),
     @pattern.Rational::from_int(1),
@@ -97,7 +97,8 @@ test "wire capabilities cannot downgrade exact failure or forge song mode" {
   guard @mini.PlaybackInput::decode_wire(wire) is Ok(runtime) else {
     fail("expected text decode")
   }
-  assert_true(runtime.version() != text.version())
+  // Each decode takes an epoch of its own.
+  assert_true(runtime.encode_wire() != text.encode_wire())
   assert_true(runtime.compile().material() is Pattern(_))
   // Encoding it carries the witnesses it was given.
   guard @json.parse(runtime.encode_wire()) is Object(encoded) else {
@@ -172,7 +173,7 @@ test "wire preserves rotated source epochs independently of document versions" {
       fail("expected transported input")
     }
     let actual = wire_test_snapshot(decoded).query(arc)[0].origin()
-    assert_eq(decoded.version(), input.version())
+    assert_eq(decoded.encode_wire(), input.encode_wire())
     assert_eq(actual, expected)
     assert_true(actual.atom().epoch() != old_origin.atom().epoch())
     assert_true(draft.locate_origin(actual) is Located(_, _))

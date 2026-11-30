@@ -43,7 +43,8 @@ structure for both kinds (ADR-0031).
 4. **Compiling has one path.** `CompiledMaterial` is `Pattern` or `Song`, both
    tracked. `parse_untracked_source`, the untracked material variants and the
    optional arguments of the player-source parser are removed.
-   `PlaybackInput::version()` is always present.
+   `PlaybackInput::source()` and `version()`, which nothing read and which
+   for text would name a version no sender knows, are removed.
 5. **Untracked material remains for content built without source text**, such
    as `PatternDoc::lower()` and `@mini.parse_song`, played through
    `Score::pattern` / `Score::song`.

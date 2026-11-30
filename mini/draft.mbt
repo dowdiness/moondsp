@@ -644,18 +644,6 @@ pub fn PlaybackInput::text(
 }
 
 ///|
-pub fn PlaybackInput::source(self : PlaybackInput) -> String {
-  self.input
-}
-
-///|
-pub fn PlaybackInput::version(self : PlaybackInput) -> DraftVersion {
-  match self.payload {
-    Pattern(version, _) | Song(version, _) => version
-  }
-}
-
-///|
 /// What a compiled input plays: a tracked pattern, or a song of tracked
 /// sections and whether it repeats.
 pub(all) enum CompiledMaterial {

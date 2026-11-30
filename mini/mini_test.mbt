@@ -664,7 +664,6 @@ test "Draft same-text replacement is causal and frozen input is immutable" {
   assert_true(old[0].origin().atom() != fresh[0].origin().atom())
   assert_eq(old[1].origin(), fresh[1].origin())
   assert_true(draft.locate_origin(old[0].origin()) is Unavailable(AtomRetired))
-  assert_eq(input.version(), version)
   guard input.compile().material() is Pattern(retained) else {
     fail("frozen compilation failed")
   }
