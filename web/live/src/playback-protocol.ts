@@ -1,4 +1,3 @@
-import { decodeDraftVersion, type DraftVersion } from "./draft-version";
 const PLAY_STATES = ["Empty", "Ready", "Playing", "Paused", "Ended", "Fault"] as const;
 const PLAY_MODES = ["none", "pattern", "song"] as const;
 
@@ -27,7 +26,7 @@ export type PlayerSnapshot = Readonly<{
   pendingCount: number;
   skippedCount: number;
 }>;
-export type PlayerReceipt = PlayerSnapshot & Readonly<{ id: RequestId; operation: PlayerOperation; draftVersion: DraftVersion | null }> & (
+export type PlayerReceipt = PlayerSnapshot & Readonly<{ id: RequestId }> & (
   | Readonly<{ kind: "accepted" }>
   | Readonly<{ kind: "rejected"; restartRequired: boolean; message: string }>
 );
@@ -69,9 +68,6 @@ function playState(value: unknown): value is PlayState {
 }
 function mode(value: unknown): value is PlayerMode {
   return typeof value === "string" && (PLAY_MODES as readonly string[]).includes(value);
-}
-function operation(value: unknown): value is PlayerOperation {
-  return value === "update" || value === "restart" || value === "play" || value === "pause";
 }
 function names(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(name => typeof name === "string");
@@ -119,13 +115,10 @@ export function decodeWorkletMessage(value: unknown): WorkletMessage {
   if (value.type === "player-receipt") {
     const id = RequestId.decode(value.id);
     const view = snapshot(value);
-    const version = value.draftVersion === null ? null : decodeDraftVersion(value.draftVersion);
-    if (!id || !view || !operation(value.operation) || typeof value.accepted !== "boolean" ||
-        (value.draftVersion !== null && version === null) ||
-        ((value.operation === "play" || value.operation === "pause") && version !== null)) {
+    if (!id || !view || typeof value.accepted !== "boolean") {
       return { kind: "protocol-error", message: "invalid player receipt" };
     }
-    const base = { ...view, id, operation: value.operation, draftVersion: version };
+    const base = { ...view, id };
     if (value.accepted) return { kind: "receipt", receipt: { ...base, kind: "accepted" } };
     if (typeof value.restartRequired !== "boolean" || typeof value.message !== "string") return { kind: "protocol-error", message: "invalid rejection receipt" };
     return { kind: "receipt", receipt: { ...base, kind: "rejected", restartRequired: value.restartRequired, message: value.message } };

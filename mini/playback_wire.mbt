@@ -106,20 +106,12 @@ fn SourceMap::wire_json(self : SourceMap) -> Json {
 ///|
 /// Encode frozen text and witnesses together; never serialize closures or history.
 pub fn PlaybackInput::encode_wire(self : PlaybackInput) -> String {
-  let fields : Map[String, Json] = { "schema": 1, "text": Json(self.input) }
-  match self.payload {
-    Song(version, sources) => {
-      fields["kind"] = "song"
-      fields["version"] = draft_version_json(version)
-      fields["sourceMap"] = sources.wire_json()
-    }
-    Pattern(version, sources) => {
-      fields["kind"] = "pattern"
-      fields["version"] = draft_version_json(version)
-      fields["sourceMap"] = sources.wire_json()
-    }
+  let draft : Json = {
+    "version": draft_version_json(self.at),
+    "sourceMap": self.sources.wire_json(),
   }
-  Json::object(fields).stringify()
+  let wire : Json = { "schema": 2, "text": Json(self.input), "draft": draft }
+  wire.stringify()
 }
 
 ///|
@@ -155,7 +147,6 @@ fn wire_span(
 fn decode_source_map(
   value : Json,
   input : String,
-  expected_mode : MiniSourceMode,
 ) -> SourceMap raise PlaybackWireError {
   guard value is Object(fields) &&
     fields.length() == 5 &&
@@ -178,11 +169,7 @@ fn decode_source_map(
     raise InvalidWire("source map exceeds source bounds")
   }
   let facts = recognize_mini_source(input)
-  let mode_matches = match (facts.mode, expected_mode) {
-    (Some(Pattern), Pattern) | (Some(Song), Song) => true
-    _ => false
-  }
-  guard mode_matches &&
+  guard facts.mode is Some(_) &&
     atom_rows.length() == facts.atoms.length() &&
     literal_rows.length() == facts.literals.length() &&
     definition_rows.length() == facts.definitions.length() &&
@@ -303,48 +290,39 @@ fn decode_playback_wire(wire : String) -> PlaybackInput raise PlaybackWireError 
     _ => raise InvalidWire("invalid playback input JSON")
   }
   guard json is Object(fields) &&
-    fields.get("schema") is Some(Number(1, ..)) &&
-    fields.get("kind") is Some(String(kind)) &&
+    fields.get("schema") is Some(Number(2, ..)) &&
     fields.get("text") is Some(String(input)) else {
     raise InvalidWire("invalid playback input envelope")
   }
   guard input.length() <= DRAFT_SOURCE_LIMIT else {
     raise InvalidWire("playback source exceeds 8192 characters")
   }
-  let payload = match kind {
-    // Text without witnesses: the receiver makes its source map, as a Draft
+  match fields.get("draft") {
+    // Text without a draft: the receiver makes its source map, as a Draft
     // with no history would.
-    "text" => {
-      guard fields.length() == 3 else {
-        raise InvalidWire("unexpected text input metadata")
+    None => {
+      guard fields.length() == 2 else {
+        raise InvalidWire("unexpected playback input field")
       }
-      return PlaybackInput::text(input) catch {
+      PlaybackInput::text(input) catch {
         _ => raise InvalidWire("no source identity left for text input")
       }
     }
-    "song" | "pattern" => {
-      guard fields.get("version") is Some(version) else {
-        raise InvalidWire("missing draft version")
+    Some(Object(draft)) => {
+      guard fields.length() == 3 &&
+        draft.length() == 2 &&
+        draft.get("version") is Some(version) &&
+        draft.get("sourceMap") is Some(sources) else {
+        raise InvalidWire("invalid playback draft")
       }
-      let version = decode_draft_version(version)
-      if kind == "song" {
-        guard fields.length() == 5 && fields.get("sourceMap") is Some(sources) else {
-          raise InvalidWire("missing song source map")
-        }
-        PlaybackPayload::Song(version, decode_source_map(sources, input, Song))
-      } else {
-        guard fields.length() == 5 && fields.get("sourceMap") is Some(sources) else {
-          raise InvalidWire("missing pattern source map")
-        }
-        PlaybackPayload::Pattern(
-          version,
-          decode_source_map(sources, input, Pattern),
-        )
-      }
+      PlaybackInput(
+        input,
+        decode_draft_version(version),
+        decode_source_map(sources, input),
+      )
     }
-    _ => raise InvalidWire("unknown playback input capability")
+    Some(_) => raise InvalidWire("invalid playback draft")
   }
-  PlaybackInput(input, payload)
 }
 
 ///|

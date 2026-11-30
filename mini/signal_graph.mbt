@@ -90,7 +90,7 @@ pub fn Draft::signal_graphs(
   self : Draft,
   buckets~ : Int32,
 ) -> Array[SignalGraph] {
-  guard self.analysis is Playable(source, _) && buckets > 0 else { return [] }
+  guard self.analysis is Playable(source) && buckets > 0 else { return [] }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
   match source.body {
     Pattern(doc) => {

@@ -145,14 +145,17 @@ its section's name, encoded into the identity alphabet (ADR-0032); the song
 parser builds a `Song` directly. `compile()` raises a `SourceProblem`.
 `PlaybackInput::text(text)` is the input a Draft with no history would
 prepare, for a caller that keeps no Draft: its events carry origins local to
-that text, which no other Draft can locate (ADR-0040). The wire's
-`kind: "text"` decodes to it.
+that text, which no other Draft can locate (ADR-0040). A wire without a
+`draft` decodes to it.
 
-`encode_wire()` serializes a frozen input as schema-1 JSON. `decode_wire(wire)`
-returns a `Result`, validating bounded source/wire sizes, safe integer identities,
-and complete source witnesses without inferring identity continuity. It does
-not replace `compile()` or host workload admission. `compile` accepts an
-optional `query_window`. A transported Song input must still parse as a song.
+`encode_wire()` serializes a frozen input as schema-2 JSON:
+`{ "schema": 2, "text": ..., "draft": { "version": ..., "sourceMap": ... } }`.
+`decode_wire(wire)` returns a `Result`, validating bounded source/wire sizes,
+safe integer identities, and complete source witnesses without inferring
+identity continuity. The text decides whether the input is a pattern or a
+song; the source map must cover exactly what the text declares. It does not
+replace `compile()` or host workload admission. `compile` accepts an optional
+`query_window`.
 
 `locate_origin(origin)` returns `Located(atom_range, reference_ranges)` with
 outer-to-inner reference ranges, or `Unavailable(SourceReset | AtomRetired |

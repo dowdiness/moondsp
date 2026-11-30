@@ -71,6 +71,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so `set_target` no longer ignores bad input; its constructor raises
   `InvalidSmoothingTime` for a negative or non-finite time. `from_context`,
   `set_smoothing_time`, and `set_smoothing_time_from_context` are removed.
+- **Breaking:** the playback-input wire is schema 2:
+  `{ "schema": 2, "text": ..., "draft": { "version": ..., "sourceMap": ... } }`.
+  `kind` is gone: the text decides whether it is a pattern or a song, and a
+  wire without `draft` is text input, what `kind: "text"` was. Schema 1 is
+  rejected. The wire lives only within a page load and both ends ship in
+  one build, so no saved data changes. `player-receipt` no longer carries
+  `draftVersion` or `operation`: the page knows what it sent under each
+  request ID. The worklet's `PlaybackController` passes the wire to the Wasm
+  unread, which validates it.
 - **Breaking:** text input is tracked (ADR-0040). `PlaybackInput::text`
   prepares its text as a Draft with no history would, so its events carry
   origins local to that text; it raises `DraftEditError` only when draft

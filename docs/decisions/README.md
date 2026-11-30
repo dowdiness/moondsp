@@ -57,3 +57,4 @@ shipped plan or spec.
 - [ADR-0037 — Playback reports typed observations to its host, which keeps what it needs](0037-playback-reports-typed-observations.md) (Accepted)
 - [ADR-0038 — One control key drives several targets, each at its own scale](0038-one-key-drives-several-targets.md) (Accepted)
 - [ADR-0040 — Text input is a draft with no history](0040-text-input-is-a-draft-with-no-history.md) (Accepted)
+- [ADR-0041 — FLAC decoding belongs to an offline leaf, `codec/flac`, with no new dependency](0041-offline-flac-decoder-leaf.md) (Accepted)

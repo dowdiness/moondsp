@@ -89,12 +89,8 @@ test "the player refuses at init any format its scheduler cannot run" {
 ///|
 fn submit_for_test(text : String, restart~ : Bool = true) -> Int32 {
   clear_playback_input()
-  let fields : Map[String, Json] = {
-    "schema": Json::number(1.0),
-    "kind": Json::string("text"),
-    "text": Json::string(text),
-  }
-  let wire = Json::object(fields).stringify()
+  let wire : Json = { "schema": 2, "text": Json(text) }
+  let wire = wire.stringify()
   for i in 0..<wire.length() {
     push_playback_char(wire[i].to_int())
   }

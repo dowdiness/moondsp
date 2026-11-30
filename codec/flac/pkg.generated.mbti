@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/codec/flac"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode(Bytes) -> FlacFile raise FlacError
+
+// Errors
+#derive(@debug.Debug)
+pub suberror FlacError {
+  NotFlac
+  Truncated(String)
+  InvalidStream(String)
+  CrcMismatch(String)
+}
+
+// Types and methods
+#derive(@debug.Debug)
+pub struct FlacFile {
+  // private fields
+}
+pub fn FlacFile::bits_per_sample(Self) -> Int32
+pub fn FlacFile::channels(Self) -> Int32
+pub fn FlacFile::frame_count(Self) -> Int32
+pub fn FlacFile::sample_rate(Self) -> Int32
+pub fn FlacFile::samples(Self) -> ReadOnlyArray[Double]
+
+// Type aliases
+
+// Traits
