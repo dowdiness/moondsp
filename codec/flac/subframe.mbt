@@ -46,16 +46,17 @@ fn decode_subframe(
     raise InvalidStream("nonzero subframe padding bit")
   }
   let subframe_type = read_subframe_type(br)
-  // Wasted bits: unary, k - 1 zeros then a 1, so k = zeros + 1
+  // Wasted bits: unary, k - 1 zeros then a 1, so k = zeros + 1. RFC 9639
+  // section 9.2.2 requires k < bps, so the subframe keeps at least one bit.
   let mut k = 0
   if br.read_bit() != 0 {
     k = 1
     while br.read_bit() == 0 {
       k += 1
+      guard k < bps else {
+        raise InvalidStream("as many wasted bits as the subframe has")
+      }
     }
-  }
-  if k > bps {
-    raise InvalidStream("more wasted bits than the subframe has")
   }
   let eff = bps - k
   let xs = match subframe_type {
@@ -112,10 +113,12 @@ fn read_lpc_predictor(
     raise InvalidStream("forbidden LPC coefficient precision 0b1111")
   }
   let precision = precision_field + 1
-  // RFC 9639 Table 22: the prediction right shift is s(5), -16..15;
-  // a field of 16 or more is negative, a left shift.
-  let shift_field = br.read_bits64(5).to_int()
-  let shift = if shift_field >= 16 { shift_field - 32 } else { shift_field }
+  // RFC 9639 section 9.2.6: the prediction right shift is s(5), and a
+  // negative shift is forbidden, so a field of 16 or more is invalid.
+  let shift = br.read_bits64(5).to_int()
+  if shift >= 16 {
+    raise InvalidStream("forbidden negative LPC shift")
+  }
   let coeffs = Array::makei(order, _ => br.read_sample64(precision))
   (coeffs, shift)
 }

@@ -97,8 +97,7 @@ let fixed_coeffs : ReadOnlyArray[Array[Int64]] = [
 ///|
 /// Linear prediction, in place, in the eff-bit domain:
 /// `x[i] = r[i] + (Σ coeff[j] * x[i-1-j]) >> shift`, from `i = coeffs.length()`.
-/// `shift` is the s(5) field: nonnegative shifts right arithmetically, negative
-/// shifts left.
+/// `shift` is 0 to 15 and shifts right arithmetically.
 fn predict(xs : Array[Int64], coeffs : Array[Int64], shift : Int32) -> Unit {
   let order = coeffs.length()
   for i in order..<xs.length() {
@@ -106,7 +105,6 @@ fn predict(xs : Array[Int64], coeffs : Array[Int64], shift : Int32) -> Unit {
     for j in 0..<order {
       acc += coeffs[j] * xs[i - 1 - j]
     }
-    let pred = if shift >= 0 { acc >> shift } else { acc << -shift }
-    xs[i] = xs[i] + pred
+    xs[i] = xs[i] + (acc >> shift)
   }
 }

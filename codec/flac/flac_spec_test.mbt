@@ -23,11 +23,13 @@
 //    FlacFile, with each sample on the grid of its bit depth.
 // 6. A frame that does not fit STREAMINFO raises InvalidStream, even with
 //    correct CRCs: a header stating another sample rate, channel count, or bit
-//    depth, or a sample outside the bit depth, which prediction can produce
-//    and decode never wraps back.
+//    depth, or a sample outside the bit depth, which prediction or stereo
+//    decorrelation can produce and decode never wraps back.
 // 7. The stream head follows RFC 9639 section 8: another marker raises
 //    NotFlac and a shorter one Truncated; STREAMINFO must be the first block
 //    and the only one, and type 127 is forbidden (InvalidStream).
+// 8. A subframe field RFC 9639 forbids raises InvalidStream: a negative LPC
+//    shift, or as many wasted bits as the subframe has bits.
 //
 // The test "the generated streams make every RFC 9639 choice" checks that
 // the writer reaches every code and coding these specs depend on.
@@ -40,9 +42,13 @@ priv struct Frame {
   assignment : Int32
   /// Seeds the per-frame choices: header codes, subframe types, partitions.
   seed : UInt64
-  /// Codes every subframe as FIXED order 0, whose residuals are the samples
-  /// themselves, so samples outside the bit depth reach the stream unchanged.
-  residual_only : Bool
+  /// Codes every subframe with a predictor that predicts 0, so its residuals
+  /// are the samples themselves and reach the stream unchanged: FIXED order 0
+  /// for Some(0), or LPC order 1 with coefficient 0 and this shift (specs 6, 8)
+  zero_predictor : Int32?
+  /// Codes every subframe as CONSTANT with as many wasted bits as it has bits,
+  /// which RFC 9639 forbids (spec 8)
+  no_bits_left : Bool
   /// The coded number the header states instead of the frame's own (spec 3)
   coded : Int64?
 }
@@ -82,6 +88,18 @@ fn Stream::frame_count(self : Stream) -> Int32 {
     n += f.samples[0].length()
   }
   n
+}
+
+///|
+/// The stream at no more than 30 bits, each sample shifted right to fit, so a
+/// side channel's residuals of up to 31 bits fit an escaped partition.
+fn Stream::narrowed(self : Stream) -> Stream {
+  let bits = @cmp.minimum(self.bits, 30)
+  let frames = self.frames.map(f => {
+    ..f,
+    samples: f.samples.map(c => c.map(x => x >> (self.bits - bits))),
+  })
+  { ..self, bits, frame_bits: bits, frames, }
 }
 
 ///|
@@ -320,7 +338,7 @@ fn write_subframe(
   rs : @splitmix.RandomState,
   xs : Array[Int64],
   cbps : Int32,
-  residual_only : Bool,
+  zero_predictor : Int32?,
 ) -> Unit {
   let n = xs.length()
   // Wasted bits: the trailing zeros every sample shares, up to cbps - 1
@@ -332,23 +350,29 @@ fn write_subframe(
     }
     shared = t
   }
-  let k = if residual_only { 0 } else { rs.next_positive_int() % (shared + 1) }
+  let k = if zero_predictor is Some(_) {
+    0
+  } else {
+    rs.next_positive_int() % (shared + 1)
+  }
   let eff = cbps - k
   let ys = xs.map(x => x >> k)
   let constant = ys.all(y => y == ys[0])
   let choice = rs.next_positive_int() % 4
   // A predictor: its type code, coefficients, shift, and coefficient precision
-  let predictor = if residual_only || choice == 2 {
-    let order = if residual_only {
-      0
+  let predictor = if zero_predictor is Some(shift) {
+    if shift == 0 {
+      Some((8, fixed_predictors[0], 0, 0))
     } else {
-      rs.next_positive_int() % (@cmp.minimum(4, n) + 1)
+      Some((32, [0L], shift, 1))
     }
+  } else if choice == 2 {
+    let order = rs.next_positive_int() % (@cmp.minimum(4, n) + 1)
     Some((8 + order, fixed_predictors[order], 0, 0))
   } else if choice == 3 {
     let order = 1 + rs.next_positive_int() % @cmp.minimum(32, n)
     let precision = 1 + rs.next_positive_int() % 15
-    let shift = rs.next_positive_int() % 32 - 16
+    let shift = rs.next_positive_int() % 16
     let coeffs = Array::makei(order, _ => {
       (rs.next_positive_int() % (1 << precision) - (1 << (precision - 1))).to_int64()
     })
@@ -368,7 +392,6 @@ fn write_subframe(
       (0, _) => "CONSTANT"
       (1, _) => "VERBATIM"
       (t, _) if t < 32 => "FIXED order \{t - 8}"
-      (_, Some((_, _, shift, _))) if shift < 0 => "LPC negative shift"
       (t, _) => if t == 63 { "LPC order 32" } else { "LPC" }
     },
   )
@@ -498,7 +521,13 @@ fn write_frame(
       (10, 1) => (l.mapi((i, x) => x - f.samples[1][i]), s.bits + 1)
       _ => (f.samples[c], s.bits)
     }
-    write_subframe(w, rs, xs, cbps, f.residual_only)
+    if f.no_bits_left {
+      // Padding 0, type 0 (CONSTANT), wasted-bits flag 1, then k - 1 = cbps - 1
+      w.put(0b00000001, 8)
+      w.unary((cbps - 1).to_int64())
+    } else {
+      write_subframe(w, rs, xs, cbps, f.zero_predictor)
+    }
   }
   w.align()
   w.put(crc(w.bytes, start, 16, 0x8005), 16)
@@ -648,7 +677,8 @@ fn gen_stream() -> @cqc.Generator[Stream] {
         samples: Array::makei(channels, _ => gen_channel(rs, n, bits)),
         assignment,
         seed: rs.next_int64().reinterpret_as_uint64(),
-        residual_only: false,
+        zero_predictor: None,
+        no_bits_left: false,
         coded: None,
       }
     })
@@ -929,24 +959,43 @@ test "spec 6: a frame that does not fit STREAMINFO raises InvalidStream" {
           frame_bits: named[rs.next_positive_int() % named.length()],
         }
       }
-      // One sample just past the bit depth, in a stream of at most 30 bits so
-      // the FIXED order 0 residual that carries it fits an escape
-      let bits = @cmp.minimum(s.bits, 30)
-      let frames = s.frames.mapi((i, f) => {
-        let n = f.samples[0].length()
-        let samples = f.samples.map(c => c.map(x => x >> (s.bits - bits)))
-        if i == 0 {
-          let c = rs.next_positive_int() % s.channels
-          samples[c][rs.next_positive_int() % n] = if rs.next_positive_int() % 2 ==
-            0 {
-            1L << (bits - 1)
-          } else {
-            -(1L << (bits - 1)) - 1L
-          }
+      // One sample just past the bit depth. With a stereo pair coded as a side
+      // channel and another, both subframes fit their widths and only the
+      // decorrelated channel does not.
+      let s = s.narrowed()
+      let hi = (1L << (s.bits - 1)) - 1L
+      let (edge, step) = if rs.next_positive_int() % 2 == 0 {
+        (hi, 1L)
+      } else {
+        (-hi - 1L, -1L)
+      }
+      let frames = s.frames.copy()
+      let f = frames[0]
+      let samples = f.samples.map(c => c.copy())
+      let at = rs.next_positive_int() % samples[0].length()
+      let assignment = if s.channels == 2 {
+        [1, 8, 9, 10][rs.next_positive_int() % 4]
+      } else {
+        s.channels - 1
+      }
+      let pair = match assignment {
+        // Left fits; right = left - side is just past
+        8 => Some((edge, edge + step))
+        // Right fits; left = side + right is just past
+        9 => Some((edge + step, edge))
+        // Mid = edge and side = 2 * step fit; left is just past
+        10 => Some((edge + step, edge - step))
+        _ => None
+      }
+      match pair {
+        Some((l, r)) => {
+          samples[0][at] = l
+          samples[1][at] = r
         }
-        { ..f, samples, assignment: s.channels - 1, residual_only: i == 0, }
-      })
-      { ..s, bits, frame_bits: bits, frames, }
+        None => samples[rs.next_positive_int() % s.channels][at] = edge + step
+      }
+      frames[0] = { ..f, samples, assignment, zero_predictor: Some(0), }
+      { ..s, frames, }
     })
   })
   @qc.quick_check(
@@ -954,6 +1003,32 @@ test "spec 6: a frame that does not fit STREAMINFO raises InvalidStream" {
       decode_result(s.encode().0) is Raised(@flac.InvalidStream(_))
     }),
     max_success=300,
+  )
+}
+
+///|
+test "spec 8: a subframe field RFC 9639 forbids raises InvalidStream" {
+  // Section 9.2.6 forbids a negative LPC shift; the subframes predict 0, so
+  // the shift changes no sample and only the rule rejects the frame. Section
+  // 9.2.2 requires fewer wasted bits than the subframe has bits; with as many,
+  // a CONSTANT subframe has no bits left and would otherwise decode as 0.
+  let gen = gen_stream().flat_map(s => {
+    @cqc.Generator((_, rs) => {
+      let s = s.narrowed()
+      let frames = s.frames.copy()
+      frames[0] = if rs.next_positive_int() % 2 == 0 {
+        { ..frames[0], zero_predictor: Some(-1 - rs.next_positive_int() % 16), }
+      } else {
+        { ..frames[0], no_bits_left: true, }
+      }
+      { ..s, frames, }
+    })
+  })
+  @qc.quick_check(
+    @qc.forall(gen, s => {
+      decode_result(s.encode().0) is Raised(@flac.InvalidStream(_))
+    }),
+    max_success=100,
   )
 }
 
@@ -1029,8 +1104,8 @@ test "the generated streams make every RFC 9639 choice" {
     }
   }
   let required = [
-    "CONSTANT", "VERBATIM", "LPC", "LPC order 32", "LPC negative shift", "wasted bits",
-    "Rice", "Rice2", "escape", "escape of width 0", "partition order above 0", "coded number 1 byte",
+    "CONSTANT", "VERBATIM", "LPC", "LPC order 32", "wasted bits", "Rice", "Rice2",
+    "escape", "escape of width 0", "partition order above 0", "coded number 1 byte",
     "coded number 2 bytes", "coded number 3 bytes", "coded number 4 bytes",
   ]
   for order in 0..<=4 {
