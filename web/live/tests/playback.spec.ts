@@ -63,7 +63,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const draft = new Draft(text);
   const player = new Player(engine, { draft }, () => {});
   const reply = (command: Command, accepted = true, state: PlayState = "Playing") => {
-    const snapshot = { id: RequestId.decode(command.id)!, operation: command.operation, state,
+    const snapshot = { id: RequestId.decode(command.id)!, state,
       mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0 };
     deliver({ kind: "receipt", receipt: accepted ? { ...snapshot, kind: "accepted" }
       : { ...snapshot, kind: "rejected", restartRequired: false, message: "invalid source" } });

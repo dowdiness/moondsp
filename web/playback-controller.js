@@ -34,23 +34,22 @@ export class PlaybackController {
     };
   }
 
-  receipt(id, operation, status, message) {
+  receipt(id, status, message) {
     const snapshot = this.snapshot();
-    this.post({ type: "player-receipt", id, operation, accepted: status === 0,
+    this.post({ type: "player-receipt", id, accepted: status === 0,
       restartRequired: status === RESTART_REQUIRED, message, ...snapshot });
   }
 
   // The wire is opaque here: the Wasm validates and decodes it.
   update(data, restart) {
-    const operation = restart ? "restart" : "update";
     if (typeof data.input !== "string") {
-      this.receipt(data.id, operation, 1, "invalid playback input payload");
+      this.receipt(data.id, 1, "invalid playback input payload");
       return;
     }
     this.wasm.clear_playback_input();
     for (let i = 0; i < data.input.length; i++) this.wasm.push_playback_char(data.input.charCodeAt(i));
     const status = this.wasm[restart ? "player_restart_input" : "player_update_input"]();
-    this.receipt(data.id, operation, status, status === 0 ? "" : this.errorMessage());
+    this.receipt(data.id, status, status === 0 ? "" : this.errorMessage());
   }
 
   handle(data) {
@@ -66,12 +65,12 @@ export class PlaybackController {
       case "player-restart": this.update(data, true); break;
       case "player-play": {
         const status = this.wasm.player_play();
-        this.receipt(data.id, "play", status, status === 0 ? "" : this.errorMessage());
+        this.receipt(data.id, status, status === 0 ? "" : this.errorMessage());
         break;
       }
       case "player-pause": {
         const status = this.wasm.player_pause();
-        this.receipt(data.id, "pause", status, status === 0 ? "" : this.errorMessage());
+        this.receipt(data.id, status, status === 0 ? "" : this.errorMessage());
         break;
       }
     }

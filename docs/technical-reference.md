@@ -1540,7 +1540,7 @@ The dedicated scheduler worklet uses `PlaybackController`. Commands are
 `player-update` and `player-restart` with `{ id, input }`, where `input` is an
 immutable schema-2 playback wire string, or `player-play` and `player-pause`
 with `{ id }`. IDs are
-positive safe integers. An immediate `player-receipt` reports the ID, operation,
+positive safe integers. An immediate `player-receipt` reports the ID,
 acceptance, and complete owner projection: `state`, `mode`, `cyclePosition`,
 `samplePosition`,
 `tempo`, `pendingCount`, and `skippedCount`. Rejections also carry `message` and

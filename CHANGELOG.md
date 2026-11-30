@@ -51,9 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wire without `draft` is text input, what `kind: "text"` was. Schema 1 is
   rejected. The wire lives only within a page load and both ends ship in
   one build, so no saved data changes. `player-receipt` no longer carries
-  `draftVersion`: the page knows what it sent under each request ID. The
-  worklet's `PlaybackController` passes the wire to the Wasm unread, which
-  validates it.
+  `draftVersion` or `operation`: the page knows what it sent under each
+  request ID. The worklet's `PlaybackController` passes the wire to the Wasm
+  unread, which validates it.
 - **Breaking:** text input is tracked (ADR-0040). `PlaybackInput::text`
   prepares its text as a Draft with no history would, so its events carry
   origins local to that text; it raises `DraftEditError` only when draft

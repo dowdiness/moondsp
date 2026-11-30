@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { decodeWorkletMessage, RequestId } from "../src/playback-protocol";
 
 test("receipts carry the player's state and mode by name, not by ABI code", () => {
-  const receipt = { type: "player-receipt", id: 1, operation: "update",
+  const receipt = { type: "player-receipt", id: 1,
     accepted: true, restartRequired: false, state: "Playing", mode: "song", cyclePosition: 0, samplePosition: 128, tempo: 60,
     pendingCount: 2, skippedCount: 0 };
   const decoded = decodeWorkletMessage(receipt);
@@ -12,7 +12,7 @@ test("receipts carry the player's state and mode by name, not by ABI code", () =
 });
 
 test("rejects incomplete or unknown replies", () => {
-  expect(decodeWorkletMessage({ type: "player-receipt", id: 1, operation: "play" }).kind).toBe("protocol-error");
+  expect(decodeWorkletMessage({ type: "player-receipt", id: 1 }).kind).toBe("protocol-error");
   expect(decodeWorkletMessage({ type: "invented-success", id: 1 }).kind).toBe("protocol-error");
   expect(RequestId.decode(Number.MAX_SAFE_INTEGER + 1)).toBeNull();
 });

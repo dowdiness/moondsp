@@ -63,7 +63,7 @@ for (const [reason, input] of [
     }, input);
     expect(result.before.state).toBe('Playing');
     expect(result.rejected).toMatchObject({
-      id: 2, operation: 'restart', accepted: false,
+      id: 2, accepted: false,
     });
     expect(result.after).toEqual(result.before);
     expect(result.continued.samplePosition).toBe(result.before.samplePosition + 128);
@@ -119,9 +119,9 @@ test('Update after Ended preserves position; Play starts the latest score', asyn
   });
   expect(result.ended).toEqual(expect.objectContaining({ state: 'Ended', mode: 'song', samplePosition: 480, cyclePosition: 0.005 }));
   expect(result.update).toEqual(expect.objectContaining({
-    id: 2, operation: 'update', accepted: true, state: 'Ended', mode: 'pattern', samplePosition: 480, cyclePosition: 0.005,
+    id: 2, accepted: true, state: 'Ended', mode: 'pattern', samplePosition: 480, cyclePosition: 0.005,
   }));
-  expect(result.replay).toEqual(expect.objectContaining({ id: 3, operation: 'play', accepted: true, state: 'Playing', samplePosition: 0 }));
+  expect(result.replay).toEqual(expect.objectContaining({ id: 3, accepted: true, state: 'Playing', samplePosition: 0 }));
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', samplePosition: 128 }));
 });
 
@@ -140,8 +140,8 @@ test('source size boundary preserves playback for rejected Update and Restart', 
   });
   expect(result.accepted).toMatchObject({ accepted: true, state: 'Playing', tempo: 80 });
   expect(result.rejected).toEqual([
-    expect.objectContaining({ id: 2, operation: 'update', accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
-    expect.objectContaining({ id: 3, operation: 'restart', accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
+    expect.objectContaining({ id: 2, accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
+    expect.objectContaining({ id: 3, accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
   ]);
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', tempo: 80, samplePosition: 1152 }));
 });
