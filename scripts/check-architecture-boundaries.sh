@@ -165,7 +165,7 @@ check_manifest "browser/internal/demo_templates/moon.pkg" '^(dowdiness/moondsp|d
 # origins and `identity`'s source atoms (ADR-0037).
 check_manifest "browser/internal/playback_host/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score))$'
 
-# ADR-0036, ADR-0037: the codecs allocate and are offline only. No audio-path
+# ADR-0036, ADR-0041: the codecs allocate and are offline only. No audio-path
 # package may import them in production code, even if one of the allowlists
 # above is later widened; their tests may.
 while IFS= read -r manifest; do
@@ -173,20 +173,10 @@ while IFS= read -r manifest; do
     # grep without -q reads all its input; with -q and pipefail, the SIGPIPE it
     # sends manifest_imports would hide a match that is not the last import.
     if manifest_imports "$manifest" | grep -x "prod dowdiness/moondsp/$codec" >/dev/null; then
-      violations+=("$manifest imports dowdiness/moondsp/$codec, which is offline only (ADR-0036, ADR-0037)")
+      violations+=("$manifest imports dowdiness/moondsp/$codec, which is offline only (ADR-0036, ADR-0041)")
     fi
   done
 done < <(find dsp graph voice scheduler engine browser clap_engine clap_host clap_plugin -name moon.pkg)
-
-# ADR-0037: moonbitlang/x is admitted for one use, the MD5 that codec/flac
-# checks against STREAMINFO. No other package imports any part of it.
-while IFS= read -r manifest; do
-  while IFS= read -r import_path; do
-    if [[ "$manifest" != "./codec/flac/moon.pkg" || "$import_path" != "moonbitlang/x/crypto" ]]; then
-      violations+=("${manifest#./} imports $import_path; only codec/flac may import moonbitlang/x/crypto (ADR-0037)")
-    fi
-  done < <(grep -o '"moonbitlang/x[/"][^"]*' "$manifest" | tr -d '"')
-done < <(find . -name moon.pkg -not -path './.mooncakes/*' -not -path './_build/*' -not -path './node_modules/*' -not -path './third_party/*')
 
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures
 # mention @dsp types, but it must not publicly re-export DSP package types,

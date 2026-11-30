@@ -22,6 +22,4 @@ pub suberror FlacError {
   InvalidStream(String)
   /// A frame header's CRC-8 or a frame's CRC-16 does not match its bytes.
   CrcMismatch(String)
-  /// The decoded samples do not match the MD5 that STREAMINFO records.
-  Md5Mismatch
 }

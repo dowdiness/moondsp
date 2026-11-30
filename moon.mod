@@ -5,7 +5,6 @@ version = "0.6.0"
 import {
   "dowdiness/incr@0.16.0",
   "moonbitlang/quickcheck@0.15.1",
-  "moonbitlang/x@0.5.5",
 }
 
 readme = "README.mbt.md"
