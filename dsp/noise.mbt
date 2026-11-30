@@ -44,10 +44,9 @@ pub fn Noise::process(
   context : DspContext,
   output : AudioBuffer,
 ) -> Unit {
-  let sample_rate = context.sample_rate()
   let sample_count = effective_sample_count(context, output)
 
-  if !is_finite_positive(sample_rate) || sample_count <= 0 {
+  if sample_count <= 0 {
     output.fill(0.0)
     return
   }

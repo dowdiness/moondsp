@@ -275,7 +275,6 @@ pub impl @dsp.StereoSym for GraphBuilder
 
 #derive(@debug.Debug)
 pub(all) enum GraphCompileError {
-  InvalidSampleRate(Double)
   MissingOutput(DspNodeKind)
   MultipleOutputs(DspNodeKind)
   WrongOutputKind(Int32, DspNodeKind, DspNodeKind)

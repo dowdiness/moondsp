@@ -49,7 +49,7 @@ Pattern Engine (Human Time)           DSP Engine (Audio Time)
 
 ```moonbit
 let context = @moondsp.DspContext::DspContext(
-  sample_rate=48000.0,
+  sample_rate=@moondsp.SampleRate(48000.0),
   block_size=128,
 )
 let engine = @moondsp.GraphEngine::GraphEngine(context)

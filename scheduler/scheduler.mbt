@@ -29,7 +29,7 @@ pub struct PatternScheduler {
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
   priv mut last_error : @transport.TransportError?
-  priv contexts : Array[@moondsp.DspContext]
+  priv contexts : FixedArray[@moondsp.DspContext]
   priv scratch_left : @moondsp.AudioBuffer
   priv scratch_right : @moondsp.AudioBuffer
   priv scratch_send_left : @moondsp.AudioBuffer
@@ -61,16 +61,16 @@ pub fn PatternScheduler::PatternScheduler(
   route~ : (@score.Sound) -> Int32,
 ) -> PatternScheduler raise @transport.TransportError {
   let tempo = @transport.Tempo::from_bpm(bpm).unwrap_or_error()
-  let clock = @transport.Clock::at_start(tempo, ctx.sample_rate()).unwrap_or_error()
+  let clock = @transport.Clock::at_start(tempo, ctx.sample_rate().hz()).unwrap_or_error()
   let max_query_window = max_query_window_for(
-    sample_rate=ctx.sample_rate(),
+    sample_rate=ctx.sample_rate().hz(),
     block_size=ctx.block_size(),
   ).unwrap_or_error()
   {
     clock,
     max_query_window,
     last_error: None,
-    contexts: Array::makei(ctx.block_size() + 1, n => ctx.with_block_size(n)),
+    contexts: ctx.shorter_blocks(),
     scratch_left: ctx.make_buffer(),
     scratch_right: ctx.make_buffer(),
     scratch_send_left: ctx.make_buffer(),
@@ -149,7 +149,7 @@ fn PatternScheduler::process_single_event(
               self.clock,
               whole.begin,
               gate,
-              self.ctx.sample_rate(),
+              self.ctx.sample_rate().hz(),
             )
           InvalidDuration => Err(@transport.TransportError::TimeOutOfRange)
         }

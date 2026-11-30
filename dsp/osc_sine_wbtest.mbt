@@ -14,22 +14,8 @@ test "wrap_phase keeps phases in [0, 1)" {
 ///|
 test "a tiny negative step wraps the phase to 0" {
   let oscillator = Oscillator()
-  let _ = oscillator.tick(phase_increment=-1UL.reinterpret_as_double())
-  assert_eq(oscillator.phase(), 0.0)
-}
-
-///|
-test "process_waveform writes silence when the phase step overflows" {
-  let oscillator = Oscillator()
-  // 1e308 / 1e-308 overflows: silence, and the phase is left alone.
-  let context = DspContext(sample_rate=1.0e-308, block_size=4)
-  let output = AudioBuffer::filled(4, init=1.0)
-  oscillator.process_waveform(
-    context~,
-    output~,
-    waveform=Waveform::Sine,
-    freq_hz=1.0e308,
+  let _ = oscillator.tick(
+    step=PhaseStep(-1UL.reinterpret_as_double(), SampleRate(1.0)),
   )
-  assert_true(output.every(sample => sample == 0.0))
   assert_eq(oscillator.phase(), 0.0)
 }

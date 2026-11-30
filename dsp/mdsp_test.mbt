@@ -1,8 +1,8 @@
 ///|
 test "tick advances phase continuously" {
   let osc = @dsp.Oscillator()
-  let first = osc.tick(phase_increment=440.0 / 48000.0)
-  let second = osc.tick(phase_increment=440.0 / 48000.0)
+  let first = osc.tick(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)))
+  let second = osc.tick(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)))
 
   @debug.assert_eq(first, 0.0)
   assert_true(second > first)
@@ -12,10 +12,17 @@ test "tick advances phase continuously" {
 ///|
 test "process fills a block with bounded samples" {
   let osc = @dsp.Oscillator()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=128)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let buffer = @dsp.AudioBuffer::filled(128)
 
-  osc.process(context~, output=buffer, freq_hz=440.0)
+  osc.process(
+    context~,
+    output=buffer,
+    step=@dsp.PhaseStep(440.0, context.sample_rate()),
+  )
 
   @debug.assert_eq(buffer.length(), 128)
   @debug.assert_eq(buffer.get(0), 0.0)
@@ -29,15 +36,15 @@ test "saw waveform ramps upward from negative values" {
 
   let first = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    phase_increment=440.0 / 48000.0,
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
   )
   let second = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    phase_increment=440.0 / 48000.0,
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
   )
   let third = osc.tick_waveform(
     waveform=@dsp.Waveform::Saw,
-    phase_increment=440.0 / 48000.0,
+    step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
   )
 
   assert_true(first < second)
@@ -48,14 +55,17 @@ test "saw waveform ramps upward from negative values" {
 ///|
 test "square waveform toggles only between bipolar levels" {
   let osc = @dsp.Oscillator()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=8)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
   let buffer = @dsp.AudioBuffer::filled(8)
 
   osc.process_waveform(
     context~,
     output=buffer,
     waveform=@dsp.Waveform::Square,
-    freq_hz=440.0,
+    step=@dsp.PhaseStep(440.0, context.sample_rate()),
   )
 
   assert_true(buffer.every(sample => sample == 1.0 || sample == -1.0))
@@ -64,14 +74,17 @@ test "square waveform toggles only between bipolar levels" {
 ///|
 test "triangle waveform stays bounded and changes smoothly" {
   let osc = @dsp.Oscillator()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=8)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
   let buffer = @dsp.AudioBuffer::filled(8)
 
   osc.process_waveform(
     context~,
     output=buffer,
     waveform=@dsp.Waveform::Triangle,
-    freq_hz=440.0,
+    step=@dsp.PhaseStep(440.0, context.sample_rate()),
   )
 
   assert_true(buffer.every(sample => sample >= -1.0 && sample <= 1.0))
@@ -211,25 +224,12 @@ test "audio buffer adopted writes through methods still normalize" {
 }
 
 ///|
-test "dsp context stores normalized runtime values" {
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=128)
-
-  @debug.assert_eq(context.sample_rate(), 48000.0)
-  @debug.assert_eq(context.block_size(), 128)
-}
-
-///|
-test "dsp context normalizes invalid runtime values" {
-  let context = @dsp.DspContext(sample_rate=-1.0, block_size=-64)
-
-  @debug.assert_eq(context.sample_rate(), 0.0)
-  @debug.assert_eq(context.block_size(), 0)
-}
-
-///|
 test "gain with unity amount preserves samples" {
   let gain = @dsp.Gain()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let buffer = @dsp.AudioBuffer(make_gain_test_samples())
 
   gain.process(context~, buffer~, amount=1.0)
@@ -243,7 +243,10 @@ test "gain with unity amount preserves samples" {
 ///|
 test "gain with zero amount silences samples" {
   let gain = @dsp.Gain()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let buffer = @dsp.AudioBuffer(make_gain_test_samples())
 
   gain.process(context~, buffer~, amount=0.0)
@@ -254,7 +257,10 @@ test "gain with zero amount silences samples" {
 ///|
 test "gain with negative amount inverts polarity" {
   let gain = @dsp.Gain()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let buffer = @dsp.AudioBuffer(make_gain_test_samples())
 
   gain.process(context~, buffer~, amount=-2.0)
@@ -278,7 +284,10 @@ fn make_gain_test_samples() -> FixedArray[Double] {
 ///|
 test "mix sums two buffers in place" {
   let mix = @dsp.Mix()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let output = @dsp.AudioBuffer(make_mix_output_samples())
   let input = @dsp.AudioBuffer(make_mix_input_samples())
 
@@ -293,7 +302,10 @@ test "mix sums two buffers in place" {
 ///|
 test "mix does not implicitly clip summed output" {
   let mix = @dsp.Mix()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=2)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=2,
+  )
   let output = @dsp.AudioBuffer(make_mix_hot_output_samples())
   let input = @dsp.AudioBuffer(make_mix_hot_input_samples())
 
@@ -364,7 +376,10 @@ test "noise reset reproduces the same sequence" {
 ///|
 test "noise process fills a block with bounded samples" {
   let noise = @dsp.Noise(7U)
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=128)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let buffer = @dsp.AudioBuffer::filled(128)
 
   noise.process(context, buffer)
@@ -377,7 +392,10 @@ test "noise process fills a block with bounded samples" {
 ///|
 test "clip limits positive and negative peaks symmetrically" {
   let clip = @dsp.Clip()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let buffer = @dsp.AudioBuffer(make_clip_test_samples())
 
   clip.process(context~, buffer~, threshold=0.5)
@@ -391,7 +409,10 @@ test "clip limits positive and negative peaks symmetrically" {
 ///|
 test "clip leaves in-range samples unchanged" {
   let clip = @dsp.Clip()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let buffer = @dsp.AudioBuffer(make_clip_in_range_samples())
 
   clip.process(context~, buffer~, threshold=0.5)
@@ -430,7 +451,10 @@ test "adsr attack reaches full scale then enters decay" {
     sustain=0.5,
     release_ms=10.0,
   )
-  let context = @dsp.DspContext(sample_rate=1000.0, block_size=8)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(1000.0),
+    block_size=8,
+  )
 
   env.gate_on()
 
@@ -446,7 +470,10 @@ test "adsr decay settles at sustain level" {
     sustain=0.25,
     release_ms=10.0,
   )
-  let context = @dsp.DspContext(sample_rate=1000.0, block_size=8)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(1000.0),
+    block_size=8,
+  )
 
   env.gate_on()
   ignore(env.tick(context))
@@ -462,7 +489,10 @@ test "adsr decay settles at sustain level" {
 ///|
 test "adsr release falls from the current level to idle" {
   let env = @dsp.Adsr(attack_ms=0.0, decay_ms=0.0, sustain=0.5, release_ms=2.0)
-  let context = @dsp.DspContext(sample_rate=1000.0, block_size=8)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(1000.0),
+    block_size=8,
+  )
 
   env.gate_on()
   @debug.assert_eq(env.tick(context), 0.5)
@@ -481,7 +511,10 @@ test "adsr process fills a block of envelope values" {
     sustain=0.75,
     release_ms=10.0,
   )
-  let context = @dsp.DspContext(sample_rate=1000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(1000.0),
+    block_size=4,
+  )
   let buffer = @dsp.AudioBuffer::filled(4)
 
   env.gate_on()
@@ -546,7 +579,10 @@ test "delay line recirculates echoes when feedback is enabled" {
 ///|
 test "pan sends mono input fully left at -1 position" {
   let pan = @dsp.Pan()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let input = @dsp.AudioBuffer(make_pan_test_samples())
   let left = @dsp.AudioBuffer::filled(4)
   let right = @dsp.AudioBuffer::filled(4)
@@ -569,7 +605,10 @@ test "pan sends mono input fully left at -1 position" {
 ///|
 test "pan uses equal-power gains at center" {
   let pan = @dsp.Pan()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let input = @dsp.AudioBuffer(make_pan_test_samples())
   let left = @dsp.AudioBuffer::filled(4)
   let right = @dsp.AudioBuffer::filled(4)
@@ -592,7 +631,10 @@ test "pan uses equal-power gains at center" {
 ///|
 test "pan sends mono input fully right at +1 position" {
   let pan = @dsp.Pan()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let input = @dsp.AudioBuffer(make_pan_test_samples())
   let left = @dsp.AudioBuffer::filled(4)
   let right = @dsp.AudioBuffer::filled(4)
@@ -615,7 +657,10 @@ test "pan sends mono input fully right at +1 position" {
 ///|
 test "pan clamps finite positions outside the supported range" {
   let pan = @dsp.Pan()
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=2)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=2,
+  )
   let input = @dsp.AudioBuffer(make_pan_test_samples())
   let left = @dsp.AudioBuffer::filled(2)
   let right = @dsp.AudioBuffer::filled(2)

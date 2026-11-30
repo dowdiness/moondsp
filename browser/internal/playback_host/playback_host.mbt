@@ -26,7 +26,12 @@ pub fn init_scheduler_graph_with_sounds(
   sampler~ : @player.SamplerVoice,
 ) -> Bool {
   // The scheduler and its voice pools refuse any format they cannot run.
-  let ctx = sample_context(sample_rate, block_size)
+  let ctx = sample_context(sample_rate, block_size) catch {
+    _ => {
+      reset_scheduler_graph()
+      return false
+    }
+  }
   let sounds : @player.Sounds = {
     drum: d => @moondsp.AnalyzedGraph::analyze(drum(d)),
     instrument,

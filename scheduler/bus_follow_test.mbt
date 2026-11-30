@@ -74,7 +74,10 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.BoundVoicePool raise {
 fn bus_brightness(
   snapshot : @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
 ) -> Array[Double] raise {
-  let ctx = @moondsp.DspContext(sample_rate=BUS_RATE, block_size=BUS_BLOCK)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(BUS_RATE),
+    block_size=BUS_BLOCK,
+  )
   let scheduler = @scheduler.PatternScheduler(
     bpm=120.0,
     ctx~,
@@ -144,7 +147,10 @@ test "a held voice follows a stretched lpf sweep through its bus" {
 fn bus_first_block_rms(
   doc : @pattern.PatternDoc[@score.ScoreEvent],
 ) -> Double raise {
-  let ctx = @moondsp.DspContext(sample_rate=BUS_RATE, block_size=BUS_BLOCK)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(BUS_RATE),
+    block_size=BUS_BLOCK,
+  )
   let pool = @moondsp.BoundVoicePool(
     @moondsp.AnalyzedGraph::analyze([
       @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0),
@@ -249,7 +255,10 @@ test "the scheduler reports the value each held voice follows, at every block st
     )
     .slow(id=bus_id("slow"), factor=@pattern.Rational::from_int(2))
     .lower()
-  let ctx = @moondsp.DspContext(sample_rate=BUS_RATE, block_size=BUS_BLOCK)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(BUS_RATE),
+    block_size=BUS_BLOCK,
+  )
   let scheduler = @scheduler.PatternScheduler(
     bpm=240.0,
     ctx~,
@@ -305,7 +314,10 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
       ),
     ),
   ).lower()
-  let ctx = @moondsp.DspContext(sample_rate=BUS_RATE, block_size=BUS_BLOCK)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(BUS_RATE),
+    block_size=BUS_BLOCK,
+  )
   let scheduler = @scheduler.PatternScheduler(
     bpm=240.0,
     ctx~,
@@ -359,7 +371,10 @@ test "the scheduler keeps signals of different epochs apart even when their seri
     voice("old", 3L, 60.0),
     voice("new", 4L, 64.0),
   ]).lower()
-  let ctx = @moondsp.DspContext(sample_rate=BUS_RATE, block_size=BUS_BLOCK)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(BUS_RATE),
+    block_size=BUS_BLOCK,
+  )
   let scheduler = @scheduler.PatternScheduler(
     bpm=240.0,
     ctx~,

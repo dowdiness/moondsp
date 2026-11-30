@@ -23,11 +23,8 @@ pub fn Pan::process(
   position~ : Double,
 ) -> Unit {
   ignore(self)
-  let sample_rate = context.sample_rate()
   let sample_count = pan_sample_count(context, input, left_output, right_output)
-  if !is_finite_positive(sample_rate) ||
-    !is_finite(position) ||
-    sample_count <= 0 {
+  if !is_finite(position) || sample_count <= 0 {
     left_output.fill(0.0)
     right_output.fill(0.0)
     return

@@ -263,7 +263,10 @@ turn a rejected combination into a no-op.
 ```mbt check
 ///|
 test "edit orchestration stages a replacement and reconciles active voices" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let pool = @moondsp.BoundVoicePool(
     @moondsp.AnalyzedGraph::analyze([
       @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),

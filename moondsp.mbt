@@ -10,6 +10,9 @@
 pub using @dsp {
   type AudioBuffer,
   type DspContext,
+  type SampleRate,
+  type PhaseStep,
+  type DspValueError,
   type Mono,
   type Stereo,
 
@@ -24,6 +27,7 @@ pub using @dsp {
   type DelayLine,
   type StereoReverb,
   type ParamSmoother,
+  trait Smoothable,
 
   // DSP primitives — stateless
   type Gain,

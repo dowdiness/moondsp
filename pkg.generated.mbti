@@ -94,6 +94,8 @@ pub using @graph {type DspNodeKind}
 
 pub using @graph {type DspTopologyController}
 
+pub using @dsp {type DspValueError}
+
 pub using @dsp {type EnvStage}
 
 pub using @dsp {type Gain}
@@ -150,11 +152,15 @@ pub using @dsp {type Pan}
 
 pub using @dsp {type ParamSmoother}
 
+pub using @dsp {type PhaseStep}
+
 pub using @identity {type Revision}
 
 pub using @dsp {type SampleLimit}
 
 pub using @dsp {type SamplePlayer}
+
+pub using @dsp {type SampleRate}
 
 pub using @dsp {type SampleStore}
 
@@ -199,6 +205,8 @@ pub using @dsp {trait FilterSym}
 pub using @graph {trait GraphControllable}
 
 pub using @graph {trait GraphDebuggable}
+
+pub using @dsp {trait Smoothable}
 
 pub using @dsp {trait StereoDelaySym}
 

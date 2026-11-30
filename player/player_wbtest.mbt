@@ -39,8 +39,11 @@ fn test_voice(_ : @score.Instrument) -> NoteVoice {
 fn test_player(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
-) -> Player raise SetupError {
-  let ctx = @moondsp.DspContext(sample_rate~, block_size~)
+) -> Player raise {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(sample_rate),
+    block_size~,
+  )
   Player(ctx, {
     drum: test_drum,
     instrument: i => test_voice(i).template(),
@@ -195,7 +198,11 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     max_length=48000,
     capacity=48000,
   )
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128, samples~)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+    samples~,
+  )
   let pool = make_sample_pool(
     {
       attack_ms: 0.0,
@@ -284,7 +291,10 @@ fn rendered_with(
   text : String,
   blocks~ : Int32 = 200,
 ) -> Array[Double] raise {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let player = Player(ctx, {
     drum: test_drum,
     instrument: _ => instrument(),
@@ -418,8 +428,11 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
 fn setup_error(
   instrument : (@score.Instrument) -> NoteTemplate,
   sample_rate~ : Double = 48000.0,
-) -> SetupError? {
-  let ctx = @moondsp.DspContext(sample_rate~, block_size=128)
+) -> SetupError? raise {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(sample_rate),
+    block_size=128,
+  )
   ignore(
     Player(ctx, {
       drum: test_drum,
@@ -634,7 +647,10 @@ test "Note drives a second oscillator at its binding's scale" {
   // The pitch slot is Note's first, primary target, whatever `controls` add.
   let pool = make_note_pool(
     octave(2.0)(),
-    @moondsp.DspContext(sample_rate=48000.0, block_size=128),
+    @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size=128,
+    ),
   )
   assert_eq(
     pool.bindings(Note).map(b => b.map(binding => binding.target)),

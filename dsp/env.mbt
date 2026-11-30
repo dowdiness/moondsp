@@ -92,17 +92,11 @@ pub fn Adsr::reset(self : Adsr) -> Unit {
 ///|
 /// Advance the envelope by one sample using the given DSP context.
 pub fn Adsr::tick(self : Adsr, context : DspContext) -> Double {
-  let sample_rate = context.sample_rate()
-  if !is_finite_positive(sample_rate) {
-    self.reset()
-    return 0.0
-  }
-  self.tick_step(sample_rate)
+  self.tick_step(context.sample_rate().hz())
 }
 
 ///|
-/// Step the envelope by one sample assuming `sample_rate` is finite and positive.
-/// Callers must validate before invoking.
+/// Step the envelope by one sample at `sample_rate` Hz, a `SampleRate`'s.
 fn Adsr::tick_step(self : Adsr, sample_rate : Double) -> Double {
   // WHY bounded loop: zero-time stages (e.g. attack_ms=0) advance to the next
   // stage without producing a sample. The loop re-evaluates until a non-zero
@@ -172,13 +166,8 @@ pub fn Adsr::process(
   context : DspContext,
   output : AudioBuffer,
 ) -> Unit {
-  let sample_rate = context.sample_rate()
+  let sample_rate = context.sample_rate().hz()
   let sample_count = effective_sample_count(context, output)
-  if !is_finite_positive(sample_rate) {
-    output.fill(0.0)
-    self.reset()
-    return
-  }
   if sample_count <= 0 {
     return
   }

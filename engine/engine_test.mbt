@@ -9,7 +9,10 @@ fn patch(frequency : Double) -> Array[@graph.DspNode] {
 
 ///|
 test "independent MoonBit engines and graph handles preserve paused phase" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let engine = @engine.GraphEngine::GraphEngine(ctx)
   let other_engine = @engine.GraphEngine::GraphEngine(ctx)
   let sound = engine.mount(patch(437.0))
@@ -64,7 +67,10 @@ test "independent MoonBit engines and graph handles preserve paused phase" {
 
 ///|
 test "retired handles cannot affect a reused slot or seal mount admission" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
   let retired = engine.mount(patch(440.0))
   retired.unmount()
@@ -99,7 +105,10 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
 
 ///|
 test "invalid compilation and capacity rejection leave the engine usable" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
   let invalid = try {
     let _ = engine.mount([])
@@ -145,7 +154,10 @@ test "invalid compilation and capacity rejection leave the engine usable" {
 
 ///|
 test "mounted control batches are atomic and lifecycle-aware" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let engine = @engine.GraphEngine::GraphEngine(ctx)
   let sound = engine.mount(patch(440.0))
   let rejected = try {
@@ -207,7 +219,10 @@ test "mounted control batches are atomic and lifecycle-aware" {
 
 ///|
 test "close is idempotent and invalidates remaining handles with typed errors" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let engine = @engine.GraphEngine::GraphEngine(ctx)
   let sound = engine.mount(patch(440.0))
   let retired = engine.mount(patch(220.0))
@@ -257,7 +272,10 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
 
 ///|
 test "invalid engine configuration is rejected before allocation" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let invalid = try {
     let _ = @engine.GraphEngine::GraphEngine(ctx, capacity=0)
     None
@@ -272,7 +290,10 @@ test "invalid engine configuration is rejected before allocation" {
 
 ///|
 test "public controls reject orphan targets atomically without changing defaults" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
   let nodes = [
     @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0),

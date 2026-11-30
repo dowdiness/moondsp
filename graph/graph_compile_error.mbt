@@ -5,7 +5,6 @@
 /// authoring indices when they can be mapped from the analyzed template.
 #derive(Debug)
 pub(all) enum GraphCompileError {
-  InvalidSampleRate(Double)
   MissingOutput(DspNodeKind)
   MultipleOutputs(DspNodeKind)
   WrongOutputKind(Int32, DspNodeKind, DspNodeKind)
@@ -44,8 +43,6 @@ fn graph_compile_error_from_runtime(
   error : @runtime.GraphCompileError,
 ) -> GraphCompileError {
   match error {
-    @runtime.GraphCompileError::InvalidSampleRate(sample_rate) =>
-      GraphCompileError::InvalidSampleRate(sample_rate)
     @runtime.GraphCompileError::MissingOutput(kind) =>
       GraphCompileError::MissingOutput(dsp_node_kind_from_model(kind))
     @runtime.GraphCompileError::MultipleOutputs(kind) =>

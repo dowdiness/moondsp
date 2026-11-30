@@ -490,16 +490,6 @@ fn clip_feedback_sample(value : Double, threshold : Double) -> Double {
 }
 
 ///|
-fn reset_graph_env_states(env_states : FixedArray[Adsr?]) -> Unit {
-  for index = 0; index < env_states.length(); index = index + 1 {
-    match env_states[index] {
-      Some(env) => env.reset()
-      None => ()
-    }
-  }
-}
-
-///|
 fn clear_compiled_buffers(buffers : FixedArray[AudioBuffer]) -> Unit {
   for index = 0; index < buffers.length(); index = index + 1 {
     buffers[index].fill(0.0)

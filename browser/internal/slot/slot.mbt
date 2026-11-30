@@ -144,7 +144,7 @@ pub fn[T, O : Output] GraphSlot::ensure(
   block : Int32,
   on_rebuild~ : () -> Unit = fn() {  },
 ) -> Bool {
-  if rate <= 0.0 || block <= 0 {
+  if block <= 0 {
     self.reset()
     return false
   }
@@ -153,7 +153,15 @@ pub fn[T, O : Output] GraphSlot::ensure(
     self.block_size.val == block {
     return true
   }
-  let ctx = @moondsp.DspContext(sample_rate=rate, block_size=block)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(rate),
+    block_size=block,
+  ) catch {
+    _ => {
+      self.reset()
+      return false
+    }
+  }
   match (self.compile)(ctx) {
     Some(g) => {
       self.output.allocate(block)

@@ -47,30 +47,57 @@ pub fn Oscillator::copy_state_from(
 }
 
 ///|
+/// How far an oscillator's phase moves in one sample, in turns (1.0 is one
+/// cycle). Always finite, so a phase stepped by it stays finite.
+#valtype
+#derive(Eq, Debug)
+pub struct PhaseStep {
+  priv turns : Double
+}
+
+///|
+/// The step of `freq_hz` at `sample_rate`: `freq_hz / sample_rate` turns.
+/// Finite for every finite frequency, since the rate is at least 1 Hz.
+pub fn PhaseStep::PhaseStep(
+  freq_hz : Double,
+  sample_rate : SampleRate,
+) -> PhaseStep raise DspValueError {
+  guard is_finite(freq_hz) else { raise InvalidFrequency(freq_hz) }
+  { turns: freq_hz / sample_rate.hz(), }
+}
+
+///|
+/// The step in turns per sample.
+pub fn PhaseStep::turns(self : PhaseStep) -> Double {
+  self.turns
+}
+
+///|
+/// The frequency this step plays at `sample_rate`, in Hz.
+pub fn PhaseStep::freq_hz(self : PhaseStep, sample_rate : SampleRate) -> Double {
+  self.turns * sample_rate.hz()
+}
+
+///|
 /// Generate one sample for the selected waveform and advance the oscillator
-/// state.
+/// state by `step`.
 ///
-/// `phase_increment` is the phase step of one sample in turns (1.0 is one
-/// cycle): `freq_hz / sample_rate`. `phase_offset_turns` is phase modulation:
-/// the sample is read that many turns (`i` radians is `i / 2π` turns) away
-/// from the oscillator's phase. Only the increment advances the phase, so
-/// modulation never accumulates in it.
-///
-/// Both must be finite; nothing is checked per sample. Convert and check a
-/// frequency where it enters, at control rate when it can be (as
-/// `process_waveform` does once per block). A non-finite offset makes that
-/// sample NaN; a non-finite increment makes the phase NaN until `reset`.
+/// `phase_offset_turns` is phase modulation: the sample is read that many
+/// turns (`i` radians is `i / 2π` turns) away from the oscillator's phase.
+/// Only `step` advances the phase, so modulation never accumulates in it.
+/// The offset is not stored, so it cannot corrupt the oscillator: a
+/// non-finite offset makes only that sample NaN.
 pub fn Oscillator::tick_waveform(
   self : Oscillator,
   waveform~ : Waveform,
-  phase_increment~ : Double,
+  step~ : PhaseStep,
   phase_offset_turns~ : Double = 0.0,
 ) -> Double {
   let out = sample_for_phase(
     waveform,
     wrap_phase(self.phase + phase_offset_turns),
   )
-  self.phase = wrap_phase(self.phase + phase_increment)
+  self.phase = wrap_phase(self.phase + step.turns)
   out
 }
 
@@ -79,38 +106,25 @@ pub fn Oscillator::tick_waveform(
 /// are as for `Oscillator::tick_waveform`.
 pub fn Oscillator::tick(
   self : Oscillator,
-  phase_increment~ : Double,
+  step~ : PhaseStep,
   phase_offset_turns~ : Double = 0.0,
 ) -> Double {
-  self.tick_waveform(
-    waveform=Waveform::Sine,
-    phase_increment~,
-    phase_offset_turns~,
-  )
+  self.tick_waveform(waveform=Waveform::Sine, step~, phase_offset_turns~)
 }
 
 ///|
-/// Fill an output buffer with samples for the selected waveform. A
-/// non-finite frequency, an invalid sample rate, or a phase step that
-/// overflows writes silence and leaves the phase unchanged.
+/// Fill an output buffer with samples for the selected waveform, stepping
+/// by `step` each sample.
 pub fn Oscillator::process_waveform(
   self : Oscillator,
   context~ : DspContext,
   output~ : AudioBuffer,
   waveform~ : Waveform,
-  freq_hz~ : Double,
+  step~ : PhaseStep,
 ) -> Unit {
-  let sample_rate = context.sample_rate()
   let sample_count = effective_sample_count(context, output)
-  let phase_increment = freq_hz / sample_rate
-  guard is_finite_positive(sample_rate) &&
-    is_finite(phase_increment) &&
-    sample_count > 0 else {
-    output.fill(0.0)
-    return
-  }
   for index in 0..<sample_count {
-    output.set(index, self.tick_waveform(waveform~, phase_increment~))
+    output.set(index, self.tick_waveform(waveform~, step~))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)
@@ -118,14 +132,14 @@ pub fn Oscillator::process_waveform(
 }
 
 ///|
-/// Fill an output buffer with oscillator samples.
+/// Fill an output buffer with sine samples.
 pub fn Oscillator::process(
   self : Oscillator,
   context~ : DspContext,
   output~ : AudioBuffer,
-  freq_hz~ : Double,
+  step~ : PhaseStep,
 ) -> Unit {
-  self.process_waveform(context~, output~, waveform=Waveform::Sine, freq_hz~)
+  self.process_waveform(context~, output~, waveform=Waveform::Sine, step~)
 }
 
 ///|

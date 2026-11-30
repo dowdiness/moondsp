@@ -55,7 +55,8 @@ pub fn Biquad::copy_state_from(self : Biquad, source : Biquad) -> Unit {
 ///|
 /// Recalculate filter coefficients for the given mode, cutoff, and resonance.
 ///
-/// Returns `false` and disables processing when the parameters are invalid.
+/// Returns `false` and disables processing when the cutoff is not below
+/// Nyquist or the resonance is not positive.
 pub fn Biquad::update(
   self : Biquad,
   context : DspContext,
@@ -63,18 +64,14 @@ pub fn Biquad::update(
   cutoff : Double,
   q : Double,
 ) -> Bool {
-  let sample_rate = context.sample_rate()
+  let sample_rate = context.sample_rate().hz()
   if !valid_biquad_params(sample_rate, cutoff, q) {
     self.invalidate()
     return false
   }
 
+  // cutoff < Nyquist, so w0 < π.
   let w0 = 2.0 * @math.PI * cutoff / sample_rate
-  // Finite inputs can still overflow the multiplication above.
-  if !is_finite(w0) {
-    self.invalidate()
-    return false
-  }
   let cos_w0 = @trig.cos(w0)
   let alpha = @trig.sin(w0) / (2.0 * q)
   let a0 = 1.0 + alpha
@@ -141,9 +138,8 @@ pub fn Biquad::process(
   context : DspContext,
   buffer : AudioBuffer,
 ) -> Unit {
-  let sample_rate = context.sample_rate()
   let sample_count = effective_sample_count(context, buffer)
-  if sample_rate <= 0.0 || sample_count <= 0 || !self.configured {
+  if sample_count <= 0 || !self.configured {
     buffer.fill(0.0)
     return
   }
@@ -164,8 +160,6 @@ fn valid_biquad_params(
   q : Double,
 ) -> Bool {
   let nyquist = sample_rate * 0.5
-  sample_rate > 0.0 &&
-  is_finite(sample_rate) &&
   cutoff > 0.0 &&
   cutoff < nyquist &&
   is_finite(cutoff) &&

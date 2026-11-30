@@ -31,6 +31,13 @@ pub fn sanitize_buffer(AudioBuffer, Int32) -> Int32
 pub fn stereo_shape() -> Int32
 
 // Errors
+#derive(@debug.Debug)
+pub suberror DspValueError {
+  InvalidSampleRate(Double)
+  InvalidBlockSize(Int32)
+  InvalidFrequency(Double)
+  InvalidSmoothingTime(Double)
+}
 
 // Types and methods
 pub struct Adsr {
@@ -110,12 +117,12 @@ pub fn DemoSource::tick_source(Self, source_id~ : Int32, freq_hz~ : Double, samp
 pub struct DspContext {
   // private fields
 }
-pub fn DspContext::DspContext(sample_rate~ : Double, block_size~ : Int32, samples? : SampleStore) -> Self
+pub fn DspContext::DspContext(sample_rate~ : SampleRate, block_size~ : Int32, samples? : SampleStore) -> Self raise DspValueError
 pub fn DspContext::block_size(Self) -> Int32
 pub fn DspContext::make_buffer(Self, init? : Double) -> AudioBuffer
-pub fn DspContext::sample_rate(Self) -> Double
+pub fn DspContext::sample_rate(Self) -> SampleRate
 pub fn DspContext::samples(Self) -> SampleStore
-pub fn DspContext::with_block_size(Self, Int32) -> Self
+pub fn DspContext::shorter_blocks(Self) -> FixedArray[Self]
 
 #derive(Eq)
 pub enum EnvStage {
@@ -160,29 +167,35 @@ pub struct Oscillator {
 pub fn Oscillator::Oscillator() -> Self
 pub fn Oscillator::copy_state_from(Self, Self) -> Unit
 pub fn Oscillator::phase(Self) -> Double
-pub fn Oscillator::process(Self, context~ : DspContext, output~ : AudioBuffer, freq_hz~ : Double) -> Unit
-pub fn Oscillator::process_waveform(Self, context~ : DspContext, output~ : AudioBuffer, waveform~ : Waveform, freq_hz~ : Double) -> Unit
+pub fn Oscillator::process(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep) -> Unit
+pub fn Oscillator::process_waveform(Self, context~ : DspContext, output~ : AudioBuffer, waveform~ : Waveform, step~ : PhaseStep) -> Unit
 pub fn Oscillator::reset(Self) -> Unit
-pub fn Oscillator::tick(Self, phase_increment~ : Double, phase_offset_turns? : Double) -> Double
-pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, phase_increment~ : Double, phase_offset_turns? : Double) -> Double
+pub fn Oscillator::tick(Self, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
+pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
 
 pub struct Pan {
 }
 pub fn Pan::Pan() -> Self
 pub fn Pan::process(Self, context~ : DspContext, input~ : AudioBuffer, left_output~ : AudioBuffer, right_output~ : AudioBuffer, position~ : Double) -> Unit
 
-pub struct ParamSmoother {
+pub struct ParamSmoother[T] {
   // private fields
 }
-pub fn ParamSmoother::ParamSmoother(Double, Double, Double) -> Self
-pub fn ParamSmoother::current(Self) -> Double
-pub fn ParamSmoother::from_context(Double, Double, DspContext) -> Self
-pub fn ParamSmoother::reset(Self, Double) -> Unit
-pub fn ParamSmoother::set_smoothing_time(Self, Double, Double) -> Unit
-pub fn ParamSmoother::set_smoothing_time_from_context(Self, Double, DspContext) -> Unit
-pub fn ParamSmoother::set_target(Self, Double) -> Unit
-pub fn ParamSmoother::target(Self) -> Double
-pub fn ParamSmoother::tick(Self) -> Double
+pub fn[T] ParamSmoother::ParamSmoother(T, smoothing_ms~ : Double, sample_rate~ : SampleRate) -> Self[T] raise DspValueError
+pub fn[T] ParamSmoother::current(Self[T]) -> T
+pub fn[T] ParamSmoother::reset(Self[T], T) -> Unit
+pub fn[T] ParamSmoother::set_target(Self[T], T) -> Unit
+pub fn[T] ParamSmoother::target(Self[T]) -> T
+pub fn[T : Smoothable] ParamSmoother::tick(Self[T]) -> T
+
+#derive(Eq, @debug.Debug)
+pub struct PhaseStep {
+  // private fields
+}
+pub fn PhaseStep::PhaseStep(Double, SampleRate) -> Self raise DspValueError
+pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
+pub fn PhaseStep::turns(Self) -> Double
+pub impl Smoothable for PhaseStep
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {
@@ -203,6 +216,13 @@ pub fn SamplePlayer::mark_samples(Self) -> Unit
 pub fn SamplePlayer::process(Self, DspContext, AudioBuffer, number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Unit
 pub fn SamplePlayer::reset(Self) -> Unit
 pub fn SamplePlayer::tick(Self, number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub struct SampleRate {
+  // private fields
+}
+pub fn SampleRate::SampleRate(Double) -> Self raise DspValueError
+pub fn SampleRate::hz(Self) -> Double
 
 pub struct SampleStore {
   // private fields
@@ -227,7 +247,7 @@ pub impl ChannelSpec for Stereo
 pub struct StereoReverb {
   // private fields
 }
-pub fn StereoReverb::StereoReverb(Double, decay_seconds? : Double, damping? : Double) -> Self
+pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self
 pub fn StereoReverb::process(Self, DspContext, AudioBuffer, AudioBuffer, AudioBuffer, AudioBuffer) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
 
@@ -269,6 +289,10 @@ pub(open) trait DspSym : ArithSym {
 
 pub(open) trait FilterSym : DspSym {
   fn biquad(Self, BiquadMode, Double, Double) -> Self
+}
+
+pub(open) trait Smoothable {
+  fn toward(Self, Self, Double) -> Self
 }
 
 pub(open) trait StereoDelaySym : StereoSym + DelaySym {

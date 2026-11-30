@@ -386,30 +386,21 @@ fn samples_identical(a : Array[Double], b : Array[Double]) -> Bool {
 /// Compile a mono graph, abort on failure. Generators produce valid graphs,
 /// so compilation failure indicates a generator bug, not expected rejection.
 fn compile_mono(nodes : Array[@graph.DspNode]) -> @graph.Dsp {
-  let context = DspContext(
-    sample_rate=PROP_SAMPLE_RATE,
-    block_size=PROP_BLOCK_SIZE,
-  )
+  let context = prop_context()
   @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context).unwrap()
 }
 
 ///|
 /// Compile a stereo graph, abort on failure.
 fn compile_stereo(nodes : Array[@graph.DspNode]) -> @graph.StereoDsp {
-  let context = DspContext(
-    sample_rate=PROP_SAMPLE_RATE,
-    block_size=PROP_BLOCK_SIZE,
-  )
+  let context = prop_context()
   @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(nodes), context).unwrap()
 }
 
 ///|
 /// Process a mono compiled graph for N blocks, return all samples.
 fn run_mono(compiled : @graph.Dsp, num_blocks : Int32) -> Array[Double] {
-  let context = DspContext(
-    sample_rate=PROP_SAMPLE_RATE,
-    block_size=PROP_BLOCK_SIZE,
-  )
+  let context = prop_context()
   let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
   let samples : Array[Double] = Array(capacity=num_blocks * PROP_BLOCK_SIZE)
   for _block = 0; _block < num_blocks; _block = _block + 1 {
@@ -427,10 +418,7 @@ fn run_stereo(
   compiled : @graph.StereoDsp,
   num_blocks : Int32,
 ) -> (Array[Double], Array[Double]) {
-  let context = DspContext(
-    sample_rate=PROP_SAMPLE_RATE,
-    block_size=PROP_BLOCK_SIZE,
-  )
+  let context = prop_context()
   let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
   let right = AudioBuffer::filled(PROP_BLOCK_SIZE)
   let left_samples : Array[Double] = Array(
@@ -484,10 +472,7 @@ test "prop: mono ADSR graph — compile twice, process identically" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
       let nodes = gen_adsr_graph(seed)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let compiled_a = @graph.Dsp::compile(
         @graph.AnalyzedGraph::analyze(nodes),
         context,
@@ -572,10 +557,7 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
     fn(seed : Int32) {
       let s = prop_seed(seed)
       let nodes = gen_mono_feedback_graph(s)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let compiled_a = @graph.Dsp::compile(
         @graph.AnalyzedGraph::analyze(nodes),
         context,
@@ -649,10 +631,7 @@ test "prop: mono hot-swap — same swap sequence produces identical output" {
       let s = prop_seed(seed)
       let nodes_initial = gen_mono_graph(s)
       let nodes_replacement = gen_mono_graph(s + 1000)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let crossfade = 64 + s % 128
       let hs_a = @graph.DspHotSwap::from_graph(
         compile_mono(nodes_initial),
@@ -696,10 +675,7 @@ test "prop: stereo hot-swap — same swap sequence produces identical output" {
       let s = prop_seed(seed)
       let nodes_initial = gen_stereo_graph(s)
       let nodes_replacement = gen_stereo_graph(s + 1000)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let crossfade = 64 + s % 128
       let hs_a = @graph.StereoDspHotSwap::from_graph(
         compile_stereo(nodes_initial),
@@ -757,10 +733,7 @@ test "prop: runtime param update is deterministic across compilations" {
         @graph.DspNode::gain(0, gain_val),
         @graph.DspNode::output(1),
       ]
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let compiled_a = @graph.Dsp::compile(
         @graph.AnalyzedGraph::analyze(nodes),
         context,
@@ -805,10 +778,7 @@ test "prop: runtime control variants are deterministic" {
     fn(seed : Int32) {
       let s = prop_seed(seed)
       let variant = s % 3
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
       match variant {
@@ -975,10 +945,7 @@ test "prop: mono graphs produce finite output" {
       let nodes = gen_mono_graph(seed)
       let compiled = compile_mono(nodes)
       let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      compiled.process(
-        DspContext(sample_rate=PROP_SAMPLE_RATE, block_size=PROP_BLOCK_SIZE),
-        output,
-      )
+      compiled.process(prop_context(), output)
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
         if !is_finite(output.get(s)) {
           break false
@@ -1000,11 +967,7 @@ test "prop: stereo graphs produce finite output" {
       let compiled = compile_stereo(nodes)
       let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let right = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      compiled.process(
-        DspContext(sample_rate=PROP_SAMPLE_RATE, block_size=PROP_BLOCK_SIZE),
-        left,
-        right,
-      )
+      compiled.process(prop_context(), left, right)
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
         if !is_finite(left.get(s)) || !is_finite(right.get(s)) {
           break false
@@ -1024,10 +987,7 @@ test "prop: mono feedback graphs produce finite output" {
     fn(seed : Int32) {
       let nodes = gen_mono_feedback_graph(seed)
       let compiled = compile_mono(nodes)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
       // Process multiple blocks — feedback can diverge over time
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
@@ -1058,10 +1018,7 @@ test "prop: stereo feedback graphs produce finite output" {
     fn(seed : Int32) {
       let nodes = gen_stereo_feedback_graph(seed)
       let compiled = compile_stereo(nodes)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let right = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
@@ -1100,10 +1057,7 @@ test "prop: debug mode produces same output as normal mode (acyclic)" {
       compiled_debug.enable_debug_validation()
       let out_normal = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let out_debug = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let identical = for _block in 0..<PROP_NUM_BLOCKS; same = true {
         compiled_normal.process(context, out_normal)
         compiled_debug.process(context, out_debug)
@@ -1132,10 +1086,7 @@ test "prop: stereo debug mode produces same output as normal mode (acyclic)" {
       let right_normal = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let left_debug = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let right_debug = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let identical = for _block in 0..<PROP_NUM_BLOCKS; same = true {
         compiled_normal.process(context, left_normal, right_normal)
         compiled_debug.process(context, left_debug, right_debug)
@@ -1167,10 +1118,7 @@ test "prop: debug mode equals production for mono feedback graphs" {
       compiled_debug.enable_debug_validation()
       let out_debug = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let out_prod = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let identical = for _block in 0..<PROP_NUM_BLOCKS; same = true {
         compiled_debug.process(context, out_debug)
         compiled_prod.process(context, out_prod)
@@ -1203,10 +1151,7 @@ test "prop: debug mode equals production for stereo feedback graphs" {
       let right_debug = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let left_prod = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let right_prod = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let context = DspContext(
-        sample_rate=PROP_SAMPLE_RATE,
-        block_size=PROP_BLOCK_SIZE,
-      )
+      let context = prop_context()
       let identical = for _block in 0..<PROP_NUM_BLOCKS; same = true {
         compiled_debug.process(context, left_debug, right_debug)
         compiled_prod.process(context, left_prod, right_prod)
@@ -1226,10 +1171,7 @@ test "prop: debug mode equals production for stereo feedback graphs" {
 
 ///|
 test "graph generators compile at signed seed boundaries and topology variants" {
-  let context = DspContext(
-    sample_rate=PROP_SAMPLE_RATE,
-    block_size=PROP_BLOCK_SIZE,
-  )
+  let context = prop_context()
   for seed in [-2147483648, -3, -2, -1, 0, 1, 2, 2147483647] {
     for
       generate in [
@@ -1254,5 +1196,17 @@ test "graph generators compile at signed seed boundaries and topology variants" 
         Err(error) => fail("stereo seed \{seed}: \{error}")
       }
     }
+  }
+}
+
+///|
+/// The context every property runs at. Its values are valid constants, so
+/// parsing them cannot fail.
+fn prop_context() -> DspContext {
+  DspContext(
+    sample_rate=SampleRate(PROP_SAMPLE_RATE),
+    block_size=PROP_BLOCK_SIZE,
+  ) catch {
+    _ => abort("invalid property context")
   }
 }

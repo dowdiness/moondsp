@@ -7,7 +7,7 @@ const REVERB_BENCH_BLOCK_SIZE : Int32 = 128
 ///|
 test "bench/reverb/dry_stereo_copy_128" (b : @bench.T) {
   let context = DspContext(
-    sample_rate=REVERB_BENCH_SAMPLE_RATE,
+    sample_rate=SampleRate(REVERB_BENCH_SAMPLE_RATE),
     block_size=REVERB_BENCH_BLOCK_SIZE,
   )
   let left_input = context.make_buffer()
@@ -31,10 +31,10 @@ test "bench/reverb/dry_stereo_copy_128" (b : @bench.T) {
 ///|
 test "bench/reverb/shared_stereo_128" (b : @bench.T) {
   let context = DspContext(
-    sample_rate=REVERB_BENCH_SAMPLE_RATE,
+    sample_rate=SampleRate(REVERB_BENCH_SAMPLE_RATE),
     block_size=REVERB_BENCH_BLOCK_SIZE,
   )
-  let reverb = StereoReverb(REVERB_BENCH_SAMPLE_RATE)
+  let reverb = StereoReverb(SampleRate(REVERB_BENCH_SAMPLE_RATE))
   let left_input = context.make_buffer()
   let right_input = context.make_buffer()
   let left_output = context.make_buffer()

@@ -35,7 +35,11 @@ fn sample_graph_render(
 ///|
 test "a compiled sample player reads the waveform from its context's store" {
   let store = sample_graph_store(6, index => (index + 1).to_double() / 8.0)
-  let context = DspContext(sample_rate=48000.0, block_size=4, samples=store)
+  let context = DspContext(
+    sample_rate=SampleRate(48000.0),
+    block_size=4,
+    samples=store,
+  )
   let player = [
     @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
     @graph.DspNode::output(0),
@@ -48,13 +52,13 @@ test "a compiled sample player reads the waveform from its context's store" {
     @graph.DspNode::output(0),
   ]
   assert_eq(sample_graph_render(unregistered, context, 1), [0.0, 0.0, 0.0, 0.0])
-  let no_store = DspContext(sample_rate=48000.0, block_size=4)
+  let no_store = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   assert_eq(sample_graph_render(player, no_store, 1), [0.0, 0.0, 0.0, 0.0])
 }
 
 ///|
 test "a sample player rejects non-finite params at compile and at runtime" {
-  let context = DspContext(sample_rate=48000.0, block_size=4)
+  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nan = 0.0 / 0.0
   assert_true(
     @graph.Dsp::compile(
@@ -85,7 +89,7 @@ test "a sample player rejects non-finite params at compile and at runtime" {
 test "a topology recompile keeps the context's sample store" {
   let store = sample_graph_store(64, _ => 0.5)
   let context = DspContext(
-    sample_rate=HOT_SWAP_SAMPLE_RATE,
+    sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
     samples=store,
   )

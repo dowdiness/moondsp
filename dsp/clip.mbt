@@ -17,12 +17,8 @@ pub fn Clip::process(
   threshold~ : Double,
 ) -> Unit {
   ignore(self)
-  let sample_rate = context.sample_rate()
   let sample_count = effective_sample_count(context, buffer)
-  if sample_rate <= 0.0 ||
-    sample_count <= 0 ||
-    threshold <= 0.0 ||
-    !is_finite(threshold) {
+  if sample_count <= 0 || threshold <= 0.0 || !is_finite(threshold) {
     buffer.fill(0.0)
     return
   }

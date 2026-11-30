@@ -1,6 +1,9 @@
 ///|
 test "PatternScheduler constructor initializes with zero position" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[], route=_ => {
     0
   })
@@ -10,7 +13,10 @@ test "PatternScheduler constructor initializes with zero position" {
 
 ///|
 test "PatternScheduler::bpm round-trips construction and set_tempo" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[], route=_ => {
     0
   })
@@ -23,7 +29,10 @@ test "PatternScheduler::bpm round-trips construction and set_tempo" {
 
 ///|
 test "current_block exposes sample range and logical arc" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[], route=_ => {
     0
   })
@@ -46,7 +55,7 @@ fn make_test_pool() -> (
   @moondsp.BoundVoicePool,
   Array[@moondsp.DspNode],
   @moondsp.DspContext,
-) {
+) raise {
   let template : Array[@moondsp.DspNode] = [
     @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
     @moondsp.DspNode::adsr(
@@ -58,7 +67,10 @@ fn make_test_pool() -> (
     @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
     @moondsp.DspNode::output(2),
   ]
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let pool = Ok(
     @moondsp.BoundVoicePool(
       @moondsp.AnalyzedGraph::analyze(template),
@@ -888,7 +900,10 @@ test "render_block: stolen voice gate-off is harmless" {
     @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
     @moondsp.DspNode::output(2),
   ]
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let pool = Ok(
     @moondsp.BoundVoicePool(
       @moondsp.AnalyzedGraph::analyze(template),

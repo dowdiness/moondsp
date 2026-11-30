@@ -30,8 +30,11 @@ fn sample_test_play(
   speed~ : Double = 1.0,
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
-) -> Array[Double] {
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+) -> Array[Double] raise {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let block = @dsp.AudioBuffer::filled(4)
   let played = []
   while played.length() < count {
@@ -180,7 +183,10 @@ test "a sample number with no waveform plays silence" {
     let played = sample_test_play(@dsp.SamplePlayer(store), 4, number~)
     assert_eq(played, [0.0, 0.0, 0.0, 0.0])
   }
-  let default_store = @dsp.DspContext(sample_rate=48000.0, block_size=4).samples()
+  let default_store = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  ).samples()
   assert_eq(default_store.entries(), 0)
   let played = sample_test_play(@dsp.SamplePlayer(default_store), 4)
   assert_eq(played, [0.0, 0.0, 0.0, 0.0])

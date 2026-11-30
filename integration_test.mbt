@@ -180,7 +180,10 @@ const GRAPH_BANDPASS_CLIP : Double = 0.9
 
 ///|
 test "voice chain stays bounded across note on and release" {
-  let context = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
     attack_ms=0.0,
@@ -204,7 +207,7 @@ test "voice chain stays bounded across note on and release" {
     context~,
     output=signal,
     waveform=@moondsp.Waveform::Saw,
-    freq_hz=220.0,
+    step=@moondsp.PhaseStep(220.0, context.sample_rate()),
   )
   env.process(context, envelope)
   integration_apply_modulation(signal, envelope)
@@ -228,7 +231,7 @@ test "voice chain stays bounded across note on and release" {
     context~,
     output=signal,
     waveform=@moondsp.Waveform::Saw,
-    freq_hz=220.0,
+    step=@moondsp.PhaseStep(220.0, context.sample_rate()),
   )
   env.process(context, envelope)
   integration_apply_modulation(signal, envelope)
@@ -249,10 +252,17 @@ test "voice chain stays bounded across note on and release" {
 
 ///|
 test "mixed oscillator and noise buses remain finite and bounded" {
-  let context = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let osc = @moondsp.Oscillator()
   let noise = @moondsp.Noise(123U)
-  let smoother = @moondsp.ParamSmoother::from_context(0.0, 1.0, context)
+  let smoother = @moondsp.ParamSmoother(
+    IntegrationGain(0.0),
+    smoothing_ms=1.0,
+    sample_rate=context.sample_rate(),
+  )
   let mix = @moondsp.Mix()
   let clip = @moondsp.Clip()
   let filter = @moondsp.Biquad()
@@ -267,13 +277,13 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     context~,
     output=tone,
     waveform=@moondsp.Waveform::Triangle,
-    freq_hz=110.0,
+    step=@moondsp.PhaseStep(110.0, context.sample_rate()),
   )
   let tone_before_mix = integration_copy_samples(tone)
   noise.process(context, noise_bus)
   filter.process(context, noise_bus)
 
-  smoother.set_target(0.5)
+  smoother.set_target(IntegrationGain(0.5))
   integration_apply_smoothed_gain(noise_bus, smoother)
 
   assert_true(integration_buffer_is_finite_and_bounded(noise_bus, 1.0))
@@ -288,13 +298,16 @@ test "mixed oscillator and noise buses remain finite and bounded" {
 
   assert_true(integration_buffer_is_finite_and_bounded(tone, 0.75))
   assert_true(integration_any_non_zero(tone))
-  assert_true(smoother.current() > 0.0)
-  assert_true(smoother.current() < 0.5)
+  assert_true(smoother.current().0 > 0.0)
+  assert_true(smoother.current().0 < 0.5)
 }
 
 ///|
 test "stereo voice path with pan stays balanced and bounded" {
-  let context = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
     attack_ms=0.0,
@@ -319,7 +332,7 @@ test "stereo voice path with pan stays balanced and bounded" {
     context~,
     output=mono,
     waveform=@moondsp.Waveform::Triangle,
-    freq_hz=330.0,
+    step=@moondsp.PhaseStep(330.0, context.sample_rate()),
   )
   env.process(context, envelope)
   integration_apply_modulation(mono, envelope)
@@ -353,7 +366,7 @@ test "stereo voice path with pan stays balanced and bounded" {
 ///|
 test "compiled stereo graph voice path responds to runtime pan updates" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_STEREO_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
   )
   let nodes = [
@@ -417,7 +430,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
 ///|
 test "compiled stereo graph applies batched control frames" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_STEREO_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
   )
   let nodes = [
@@ -503,7 +516,7 @@ test "compiled stereo graph applies batched control frames" {
 ///|
 test "compiled stereo graph stereo biquad retune changes output" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_STEREO_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
   )
   let baseline_nodes = [
@@ -585,7 +598,7 @@ test "compiled stereo graph stereo biquad retune changes output" {
 ///|
 test "compiled stereo graph stereo delay retune changes output" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_STEREO_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
   )
   let nodes = [
@@ -665,7 +678,7 @@ test "compiled stereo graph stereo delay retune changes output" {
 ///|
 test "compiled stereo graph stereo delay feedback increases tail energy" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_STEREO_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
   )
   let nodes = [
@@ -735,7 +748,7 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
 ///|
 test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_STEREO_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
   )
   let stereo_nodes = [
@@ -792,7 +805,7 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
 ///|
 test "compiled graph stereo mixdown matches equivalent mono gain path" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_STEREO_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_STEREO_SAMPLE_RATE),
     block_size=GRAPH_STEREO_BLOCK_SIZE,
   )
   let mono_gain = GRAPH_STEREO_GAIN *
@@ -845,7 +858,7 @@ test "compiled graph stereo mixdown matches equivalent mono gain path" {
 ///|
 test "compiled graph z^-1 feedback cycle persists across blocks and stays bounded" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let nodes = [
@@ -880,7 +893,7 @@ test "compiled graph z^-1 feedback cycle persists across blocks and stays bounde
 ///|
 test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let nodes = [
@@ -927,7 +940,7 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
 ///|
 test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let nodes = [
@@ -989,7 +1002,7 @@ test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
 ///|
 test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime changes" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let nodes = [
@@ -1040,7 +1053,7 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
 ///|
 test "compiled graph hot swap crossfades between bounded mono graphs" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let active = @moondsp.Dsp::compile(
@@ -1081,7 +1094,7 @@ test "compiled graph hot swap crossfades between bounded mono graphs" {
 ///|
 test "compiled graph topology edit crossfades rebuilt mono graphs" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let topology = @moondsp.DspTopologyController::from_nodes(
@@ -1137,7 +1150,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
 ///|
 test "compiled graph topology edit rewires rebuilt mono graphs" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let topology = @moondsp.DspTopologyController::from_nodes(
@@ -1182,7 +1195,7 @@ test "compiled graph topology edit rewires rebuilt mono graphs" {
 ///|
 test "compiled graph topology edit inserts rebuilt mono graphs" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let topology = @moondsp.DspTopologyController::from_nodes(
@@ -1221,7 +1234,7 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
 ///|
 test "compiled graph topology edit deletes rebuilt mono graphs" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let topology = @moondsp.DspTopologyController::from_nodes(
@@ -1263,7 +1276,7 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
 ///|
 test "compiled graph topology edit insert delete roundtrip restores rebuilt mono graphs" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let topology = @moondsp.DspTopologyController::from_nodes(
@@ -1336,7 +1349,7 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
 ///|
 test "compiled stereo graph hot swap preserves bounded stereo output" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let active = @moondsp.StereoDsp::compile(
@@ -1428,7 +1441,7 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
 ///|
 test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_FEEDBACK_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_FEEDBACK_SAMPLE_RATE),
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let topology = @moondsp.StereoDspTopologyController::from_nodes(
@@ -1493,7 +1506,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
 ///|
 test "compiled graph voice path stays coherent across gates and runtime updates" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_VOICE_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_VOICE_SAMPLE_RATE),
     block_size=GRAPH_VOICE_BLOCK_SIZE,
   )
   let nodes = [
@@ -1601,7 +1614,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 ///|
 test "compiled graph control frames apply batched runtime changes per block" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_VOICE_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_VOICE_SAMPLE_RATE),
     block_size=GRAPH_VOICE_BLOCK_SIZE,
   )
   let nodes = [
@@ -1695,7 +1708,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
 ///|
 test "compiled graph multi-source path responds to runtime biquad retune" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_MULTI_SOURCE_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_MULTI_SOURCE_SAMPLE_RATE),
     block_size=GRAPH_MULTI_SOURCE_BLOCK_SIZE,
   )
   let nodes = [
@@ -1796,7 +1809,7 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
 ///|
 test "compiled graph runtime high-pass retune changes output directionally" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_HIGHPASS_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_HIGHPASS_SAMPLE_RATE),
     block_size=GRAPH_HIGHPASS_BLOCK_SIZE,
   )
   let nodes = [
@@ -1867,7 +1880,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
 ///|
 test "compiled graph runtime band-pass retune changes output" {
   let context = @moondsp.DspContext(
-    sample_rate=GRAPH_BANDPASS_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(GRAPH_BANDPASS_SAMPLE_RATE),
     block_size=GRAPH_BANDPASS_BLOCK_SIZE,
   )
   let nodes = [
@@ -1938,7 +1951,10 @@ test "compiled graph runtime band-pass retune changes output" {
 ///|
 test "exit deliverable compiles and produces non-zero output" {
   let graph : @moondsp.GraphBuilder = @moondsp.exit_deliverable()
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let compiled = @moondsp.Dsp::compile(
     @moondsp.AnalyzedGraph::analyze(graph.nodes()),
     ctx,
@@ -1974,12 +1990,25 @@ fn integration_apply_modulation(
 }
 
 ///|
+/// A gain for the smoother: tests build it only from finite values.
+struct IntegrationGain(Double)
+
+///|
+impl @moondsp.Smoothable for IntegrationGain with fn toward(
+  current,
+  target,
+  keep,
+) {
+  IntegrationGain(keep * current.0 + (1.0 - keep) * target.0)
+}
+
+///|
 fn integration_apply_smoothed_gain(
   signal : @moondsp.AudioBuffer,
-  smoother : @moondsp.ParamSmoother,
+  smoother : @moondsp.ParamSmoother[IntegrationGain],
 ) -> Unit {
   for index = 0; index < signal.length(); index = index + 1 {
-    signal.set(index, signal.get(index) * smoother.tick())
+    signal.set(index, signal.get(index) * smoother.tick().0)
   }
 }
 

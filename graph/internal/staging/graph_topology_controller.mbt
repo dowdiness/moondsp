@@ -95,7 +95,7 @@ fn build_topology_graph(
   }
   Some({
     authoring_nodes: nodes.copy(),
-    compile_sample_rate: context.sample_rate(),
+    compile_sample_rate: context.sample_rate().hz(),
     compile_context: context,
     hot_swap,
   })

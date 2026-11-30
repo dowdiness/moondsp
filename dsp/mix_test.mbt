@@ -1,7 +1,7 @@
 ///|
 test "mix adds two buffers sample-wise" {
   let mix = @dsp.Mix()
-  let ctx = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let dst = @dsp.AudioBuffer(FixedArray::from_array([1.0, 2.0, 3.0, 4.0]))
   let src = @dsp.AudioBuffer(FixedArray::from_array([0.1, 0.2, 0.3, 0.4]))
   mix.process(ctx, dst, src)
@@ -14,7 +14,7 @@ test "mix adds two buffers sample-wise" {
 ///|
 test "mix with silence is identity" {
   let mix = @dsp.Mix()
-  let ctx = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
   let dst = @dsp.AudioBuffer(FixedArray::from_array([1.0, 2.0, 3.0, 4.0]))
   let silent = @dsp.AudioBuffer::filled(4)
   mix.process(ctx, dst, silent)
@@ -24,6 +24,7 @@ test "mix with silence is identity" {
 
 ///|
 test "prop: mix is additive" {
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
   @qc.quick_check_fn(
     fn(pair : (Double, Double)) {
       let (a, b) = pair
@@ -31,7 +32,6 @@ test "prop: mix is additive" {
         return true
       }
       let mix = @dsp.Mix()
-      let ctx = @dsp.DspContext(sample_rate=48000.0, block_size=1)
       let dst = @dsp.AudioBuffer::filled(1, init=a)
       let src = @dsp.AudioBuffer::filled(1, init=b)
       mix.process(ctx, dst, src)

@@ -139,7 +139,7 @@ pub fn compiled_stereo_right_sample(_index : Int32) -> Double {
 
 ///|
 fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
-  if sample_rate <= 0.0 || block_size <= 0 {
+  if block_size <= 0 {
     reset_compiled_graph()
     return false
   }
@@ -149,7 +149,15 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     return true
   }
 
-  let context = @moondsp.DspContext(sample_rate~, block_size~)
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(sample_rate),
+    block_size~,
+  ) catch {
+    _ => {
+      reset_compiled_graph()
+      return false
+    }
+  }
   let output = @moondsp.AudioBuffer::filled(block_size)
   let nodes = [
     @moondsp.DspNode::constant(BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT),
@@ -218,7 +226,12 @@ fn reset_compiled_graph() -> Unit {
 /// wasm-gc release build produces non-trivial audio — counter-evidence to the
 /// former "Mul wasm-gc bug" memory. Returns -1.0 if compile fails.
 pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
-  let ctx = @moondsp.DspContext(sample_rate~, block_size~)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(sample_rate),
+    block_size~,
+  ) catch {
+    _ => return -1.0
+  }
   let nodes = [
     @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
     @moondsp.DspNode::adsr(
