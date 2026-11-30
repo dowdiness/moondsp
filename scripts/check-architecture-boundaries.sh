@@ -117,6 +117,8 @@ check_manifest "codec/wav/moon.pkg" '^$'
 # moondsp package, so its expected values do not come from the code under test.
 check_manifest "scripts/gen_wav_fixtures/moon.pkg" '^$'
 check_manifest "codec/flac/moon.pkg" '^$'
+# Likewise the generator of codec/flac's reference-encoder tests (ADR-0041).
+check_manifest "scripts/gen_flac_fixtures/moon.pkg" '^$'
 check_manifest "control/moon.pkg" '^$'
 check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|identity))$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/pattern)$'
