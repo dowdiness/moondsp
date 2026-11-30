@@ -1,17 +1,14 @@
 ///|
 /// The voices that follow authored signals, one entry per voice slot of every
 /// pool, so it never fills. A note that follows a signal takes its voice's
-/// slot at dispatch; the pool owns which voices still follow what, so an
+/// slot at dispatch with its controls, which name each signal's source and
+/// the material clock; the pool owns which voices still follow what, so an
 /// entry ends exactly when its voice does.
 priv struct FollowingVoices {
   /// Where each pool's slots start.
   offsets : FixedArray[Int32]
   handles : FixedArray[@moondsp.VoiceHandle?]
   controls : FixedArray[@pattern.Controls?]
-  /// Playback cycle `t` is material time `(t - origin) * rate`, as doubles so
-  /// observing a block needs no exact arithmetic.
-  origins : FixedArray[Double]
-  rates : FixedArray[Double]
 }
 
 ///|
@@ -28,8 +25,6 @@ fn FollowingVoices::FollowingVoices(
     offsets,
     handles: FixedArray::make(total, None),
     controls: FixedArray::make(total, None),
-    origins: FixedArray::make(total, 0.0),
-    rates: FixedArray::make(total, 1.0),
   }
 }
 
@@ -86,8 +81,6 @@ fn PatternScheduler::follow_voice(
   let index = following.offsets[instrument] + handle.slot
   following.handles[index] = Some(handle)
   following.controls[index] = Some(controls)
-  following.origins[index] = controls.material_origin().to_double()
-  following.rates[index] = controls.material_rate().to_double()
 }
 
 ///|
@@ -109,7 +102,9 @@ fn PatternScheduler::observe_followed(
         following.controls[index] is Some(controls) else {
         continue
       }
-      let material = (cycle - following.origins[index]) * following.rates[index]
+      // Playback cycle `t` is material time `(t - origin) * rate`.
+      let material = (cycle - controls.material_origin().to_double()) *
+        controls.material_rate().to_double()
       let mut follower_index = 0
       while pool.followed(handle, follower_index) is Some(follower) {
         follower_index += 1
