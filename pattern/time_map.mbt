@@ -297,3 +297,59 @@ fn[A] TimeMap::query(
   })
   result
 }
+
+///|
+/// What `query` costs, given what one query of each child costs in the
+/// child's own cycles (ADR-0039). Its exact times grow by the map's
+/// coefficients.
+fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
+  let mut depth = 0
+  let mut magnitude = 1.0
+  for child in children {
+    depth = depth.max(child.depth)
+    magnitude = magnitude.max(child.magnitude)
+  }
+  // Mirrored pieces are the map's only ones cut at cycle boundaries.
+  fn pieces(scales : Array[Double], mirror : Bool) -> NodeCost {
+    let per_cycle = mirror
+    {
+      events: WidthBound::pieces(
+        children.mapi((k, child) => (child.events, scales[k])),
+        per_cycle~,
+        mirror~,
+      ),
+      work: WidthBound::pieces(
+        children.mapi((k, child) => (child.work, scales[k])),
+        per_cycle~,
+        mirror~,
+      ),
+      depth,
+      magnitude,
+    }
+  }
+  match self {
+    Affine(scale, offset) => {
+      let child = children[0]
+      let growth = scale.num.max(scale.den).max(offset.den).to_double()
+      NodeCost::{
+        events: child.events.mapped(scale, offset),
+        work: child.work.mapped(scale, offset),
+        depth,
+        magnitude: magnitude * growth,
+      }
+    }
+    MirrorCycles => pieces([1.0], true)
+    Slots(bounds) => {
+      let total = bounds[bounds.length() - 1].to_double()
+      {
+        ..pieces(
+          Array::makei(children.length(), k => {
+            total / (bounds[k + 1] - bounds[k]).to_double()
+          }),
+          false,
+        ),
+        magnitude: magnitude * total,
+      }
+    }
+  }
+}

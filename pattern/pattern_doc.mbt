@@ -56,6 +56,8 @@ priv struct ProvidedValues[A] {
   nodes : Array[@identity.PatternNodeId]
   revision : @identity.Revision
   cache_token : Array[Int64]
+  /// What one query of `changes` costs; `None` when unknown.
+  cost : NodeCost?
 }
 
 ///|
@@ -1601,6 +1603,141 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
 }
 
 ///|
+/// What one query of the pattern `compile_pattern_node` lowers `id` to may
+/// cost (ADR-0039), counting the layers lowering adds. Each rule follows its
+/// node's lowering above; change them together.
+fn[A] pattern_node_cost(
+  nodes : Map[String, PatternDocEntry[A]],
+  id : @identity.PatternNodeId,
+  memo : Map[String, NodeCost],
+) -> NodeCost raise UnknownCost {
+  if memo.get(id.value()) is Some(cost) {
+    return cost
+  }
+  // Every constructor adds a node's children before the node.
+  guard nodes.get(id.value()) is Some(entry) else {
+    abort("pattern document misses node \{id.value()}")
+  }
+  let known = (cost : NodeCost?) => {
+    guard cost is Some(cost) else { raise UnknownCost }
+    cost
+  }
+  let child = (child : @identity.PatternNodeId) => {
+    pattern_node_cost(nodes, child, memo)
+  }
+  // A transform that silences its child lowers to a mapped `Pat::silence`.
+  let through = (map : TimeMap?, child : NodeCost) => {
+    match map {
+      Some(map) => map.cost([child]).layers(1)
+      None => NodeCost::silent()
+    }
+  }
+  let cost = match entry.node {
+    Reference(definition, _) => known(definition.root_cost()).layers(1)
+    Runtime(_) => raise UnknownCost
+    Continuous(_, _, _, _) =>
+      NodeCost::{
+        events: WidthBound::constant(1.0),
+        work: WidthBound::constant(2.0),
+        depth: 1,
+        magnitude: 1.0,
+      }.layers(1)
+    Silence => NodeCost::silent()
+    Pure(_) => NodeCost::pure()
+    Atom(_, _, _) => NodeCost::pure().layers(1)
+    Fast(c, factor) => through(TimeMap::scaled(factor), child(c)).layers(1)
+    Slow(c, factor) =>
+      through(TimeTransform::Slow(factor).time_map(), child(c)).layers(1)
+    Gate(c, factor) => {
+      let cost = child(c).layers(2)
+      let growth = normalize_gate_factor(factor).den.to_double()
+      { ..cost, magnitude: cost.magnitude * growth, }
+    }
+    Rev(c) => MirrorCycles.cost([child(c)]).layers(2)
+    FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
+    Euclid(c, k, n, rotation) =>
+      if n <= 0 || k <= 0 {
+        NodeCost::silent().layers(1)
+      } else {
+        let pulse = child(c)
+        let pulses = bjorklund(k, n)
+        let r = (rotation % n + n) % n
+        TimeMap::sequence(n)
+        .cost(
+          Array::makei(n, i => {
+            if pulses[(i + r) % n] {
+              pulse
+            } else {
+              NodeCost::silent()
+            }
+          }),
+        )
+        .layers(2)
+      }
+    Every(c, n, transform) => {
+      let base = child(c).layers(1)
+      if n <= 0 {
+        base
+      } else {
+        let changed = through(transform.time_map(), base).layers(1)
+        NodeCost::{
+          events: base.events.max_of(changed.events),
+          work: base.work.max_of(changed.work),
+          depth: base.depth.max(changed.depth),
+          magnitude: base.magnitude.max(changed.magnitude),
+        }
+        .per_cycle()
+        .layers(1)
+      }
+    }
+    Jux(c, transform, _) => {
+      let base = child(c)
+      let pan = NodeCost::pure()
+      // The transformed branch shifts its bus bindings in one more layer.
+      let moved = through(transform.time_map(), base.layers(1))
+      NodeCost::stacked([base.merged_with(pan), moved.merged_with(pan)]).layers(
+        2,
+      )
+    }
+    MergeControl(c, _) => child(c).layers(1)
+    MergeValues(c, provided) => child(c).merged_at_onset(known(provided.cost))
+    // A child after siblings with buses renumbers its bindings in one more
+    // layer (`concat_child_buses`).
+    Sequence(children) =>
+      TimeMap::sequence(children.length())
+      .cost(children.map(c => child(c).layers(1)))
+      .layers(2)
+    WeightedSequence(children, weights) =>
+      TimeMap::weighted(weights)
+      .cost(children.map(c => child(c).layers(1)))
+      .layers(2)
+    Stack(children) =>
+      NodeCost::stacked(children.map(c => child(c).layers(1))).layers(2)
+  }
+  // Tracked lowering captures the source frame in one more layer.
+  let cost = if entry.source_frame is Some(_) { cost.layers(1) } else { cost }
+  memo[id.value()] = cost
+  cost
+}
+
+///|
+/// What one query of the root's lowering costs; `None` when unknown. Each
+/// document computes it once, from its nodes and the costs of the documents
+/// they hold.
+fn[A] PatternDoc::root_cost(self : PatternDoc[A]) -> NodeCost? {
+  match self.cost {
+    Some(cost) => cost
+    None => {
+      let cost = Some(pattern_node_cost(self.nodes, self.root, {})) catch {
+        UnknownCost => None
+      }
+      self.cost = Some(cost)
+      cost
+    }
+  }
+}
+
+///|
 priv struct CompiledCacheEntry[A, O] {
   token : Array[Int64]
   context : OriginBindings
@@ -2104,6 +2241,10 @@ pub struct PatternDoc[A] {
   priv revision : @identity.Revision
   priv incr_revision : @types.Revision
   priv nodes : Map[String, PatternDocEntry[A]]
+  /// What one query of the root's lowering costs, once something asks
+  /// (ADR-0039): `Some(None)` when unknown. The document never changes, so
+  /// neither does its cost.
+  priv mut cost : NodeCost??
 }
 
 ///|
@@ -2124,7 +2265,13 @@ fn[A] PatternDoc::PatternDoc(
   revision~ : @identity.Revision,
   nodes~ : Map[String, PatternDocEntry[A]],
 ) -> PatternDoc[A] {
-  { root, revision, incr_revision: next_pattern_doc_incr_revision(), nodes, }
+  {
+    root,
+    revision,
+    incr_revision: next_pattern_doc_incr_revision(),
+    nodes,
+    cost: None,
+  }
 }
 
 ///|
@@ -2595,6 +2742,8 @@ pub fn[A, B] PatternDoc::merge_values(
     nodes: provider_nodes,
     revision: right.revision,
     cache_token: pattern_node_cache_token_memoized(right.nodes, right.root, {}),
+    // `values` and `changes` each map the provider's events.
+    cost: right.root_cost().map(cost => cost.layers(2)),
   }
   let nodes = copy_pattern_nodes(left.nodes)
   let revision = left.revision.combine(right.revision).next()

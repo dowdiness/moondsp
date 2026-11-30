@@ -137,7 +137,8 @@ pub fn[A] Pat::query(self : Pat[A], arc : TimeSpan) -> Array[Event[A]] {
 
 ///|
 /// The work queries have done, in the units admission bounds (ADR-0039):
-/// one per `Pat::query` call and one per event it returns. Only this
+/// one per `Pat::query` call, one per event it returns, and one per step of
+/// a merge's fold. Only this
 /// package's tests read it, to check that no query costs more than its bound.
 let query_work : Ref[Int64] = Ref(0L)
 

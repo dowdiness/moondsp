@@ -176,6 +176,7 @@ pub fn[A] PatternDoc::node_count(Self[A]) -> Int32
 pub fn[A] PatternDoc::node_revision(Self[A], @identity.PatternNodeId) -> @identity.Revision raise PatternDocError
 pub fn PatternDoc::once(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (Double, Bool) -> Double, signature~ : String, source? : @identity.SourceAtomId?) -> Self[ControlMap]
 pub fn[A] PatternDoc::pure(id~ : @identity.PatternNodeId, value~ : A) -> Self[A]
+pub fn[A] PatternDoc::query_cost(Self[A], Double, from_cycle_start? : Bool) -> QueryCost?
 pub fn[A] PatternDoc::reference(id~ : @identity.PatternNodeId, definition~ : Self[A]) -> Self[A]
 pub fn[A] PatternDoc::reference_with_binding(id~ : @identity.PatternNodeId, resolved_reference~ : ResolvedReference[A]) -> Self[A]
 pub fn[A] PatternDoc::referenced_definition(Self[A], @identity.PatternNodeId) -> Self[A]?
@@ -236,6 +237,14 @@ pub struct PlaybackPattern[A] {
 pub fn[A : WithControls] PlaybackPattern::entered(Self[A], Rational) -> Self[A]
 pub fn[A] PlaybackPattern::entries(Self[A]) -> Array[Pat[A]]
 pub fn[A : WithControls, B] PlaybackPattern::query_for_entry(Self[A], Int32, TimeSpan, at~ : Placement, within? : Placement, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B) -> Array[B]
+
+#derive(@debug.Debug)
+pub struct QueryCost {
+  events : Double
+  work : Double
+  depth : Int32
+  magnitude : Double
+}
 
 pub struct QueryWindow {
   // private fields

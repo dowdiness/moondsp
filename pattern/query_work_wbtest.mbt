@@ -7,7 +7,7 @@ fn take_query_work() -> Int64 {
 }
 
 ///|
-test "query work counts each query call and each event it returns" {
+test "query work counts each query call, each event it returns and each fold step" {
   let whole = TimeSpan(Rational::from_int(0), Rational::from_int(1))
   ignore(take_query_work())
   // One call returning one event.
@@ -16,6 +16,15 @@ test "query work counts each query call and each event it returns" {
   // The stack's call returns two events; each member's call returns one.
   ignore(stack([Pat::pure(1), Pat::pure(2)]).query(whole))
   assert_eq(take_query_work(), 3L + 4L)
+  // A merge's call and its event, both sides' queries, and one fold step
+  // per pair of events.
+  ignore(
+    merge_control_kernel(Pat::pure(1), stack([Pat::pure(2), Pat::pure(3)]), (
+      a,
+      _,
+    ) => a).query(whole),
+  )
+  assert_eq(take_query_work(), 2L + 2L + 7L + 2L)
   // An empty query still costs its call.
   ignore((Pat::silence() : Pat[Int32]).query(whole))
   assert_eq(take_query_work(), 1L)

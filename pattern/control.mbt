@@ -187,9 +187,11 @@ fn[A, B] merge_control_kernel(
   make_pat(
     fn(arc) {
       let b_events = b.query(arc)
-      left
-      .query(arc)
-      .map(ae => {
+      let a_events = left.query(arc)
+      // Each step of the fold below is work admission bounds (ADR-0039).
+      query_work.val += a_events.length().to_int64() *
+        b_events.length().to_int64()
+      a_events.map(ae => {
         let merged = b_events.fold(init=ae.value, (merged, be) => {
           // Sample the control at the fragment start, so the value does not
           // depend on how long the query arc is.
@@ -241,6 +243,8 @@ fn[A, B] merge_at_onset_kernel(
         } else {
           in_arc
         }
+        // Each step of the fold below is work admission bounds (ADR-0039).
+        query_work.val += candidates.length().to_int64()
         let merged = candidates.fold(init=ae.value, (merged, be) => {
           if be.part.contains(onset) {
             merge(merged, be.value)
