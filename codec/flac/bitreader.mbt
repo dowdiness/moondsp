@@ -11,7 +11,7 @@
 
 ///|
 /// MSB-first 位读取器。
-struct BitReader {
+priv struct BitReader {
   data : Bytes
   mut pos : Int32 // 当前位位置，从 0 开始
   mut truncated : Bool // 是否发生过越界读取
@@ -19,20 +19,14 @@ struct BitReader {
 
 ///|
 /// 用整段字节序列构造从第 0 位开始的读取器。
-fn BitReader::new(data : Bytes) -> BitReader {
+fn BitReader::BitReader(data : Bytes) -> BitReader {
   { data, pos: 0, truncated: false, }
 }
 
 ///|
 /// 总位数。
-pub fn BitReader::total_bits(self : BitReader) -> Int32 {
+fn BitReader::total_bits(self : BitReader) -> Int32 {
   self.data.length() * 8
-}
-
-///|
-/// 剩余可读位数。
-pub fn BitReader::remaining_bits(self : BitReader) -> Int32 {
-  self.total_bits() - self.pos
 }
 
 ///|
@@ -48,7 +42,7 @@ fn BitReader::seek(self : BitReader, pos : Int32) -> Unit {
 
 ///|
 /// 读 1 位（MSB-first）。越界时返回 0 并置 truncated。
-pub fn BitReader::read_bit(self : BitReader) -> Int32 {
+fn BitReader::read_bit(self : BitReader) -> Int32 {
   let byte_index = self.pos >> 3
   if byte_index >= self.data.length() {
     self.truncated = true
@@ -105,6 +99,6 @@ fn BitReader::check(self : BitReader) -> Unit raise FlacError {
   if self.truncated {
     let offset = self.pos
     self.truncated = false
-    raise Truncated(offset~, need=1, actual=self.data.length() * 8)
+    raise Truncated("read past the end at bit " + offset.to_string())
   }
 }

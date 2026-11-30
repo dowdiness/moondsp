@@ -18,7 +18,7 @@ fn decode_subframe(
   bps : Int32,
 ) -> Unit raise FlacError {
   if br.read_bit() != 0 {
-    raise BadSubframe(reason="子帧首保留位非零")
+    raise InvalidStream("子帧首保留位非零")
   }
   let subframe_type = br.read_bits64(6).to_int()
   br.check()
@@ -34,7 +34,7 @@ fn decode_subframe(
     k += 1
   }
   if k > bps {
-    raise BadSubframe(reason="wasted 位数超过子帧位宽")
+    raise InvalidStream("wasted 位数超过子帧位宽")
   }
   let eff = bps - k
   if subframe_type == 0 {
@@ -52,7 +52,7 @@ fn decode_subframe(
     // FIXED，阶 = 类型码 - 8
     let order = subframe_type - 8
     if order > block_size {
-      raise BadSubframe(reason="FIXED 阶超过块长")
+      raise InvalidStream("FIXED 阶超过块长")
     }
     for i in 0..<order {
       xs[i] = br.read_sample64(eff)
@@ -63,7 +63,7 @@ fn decode_subframe(
     // LPC，阶 = 类型码低 5 位 + 1（1..32）
     let order = (subframe_type & 31) + 1
     if order > block_size {
-      raise BadSubframe(reason="LPC 阶超过块长")
+      raise InvalidStream("LPC 阶超过块长")
     }
     for i in 0..<order {
       xs[i] = br.read_sample64(eff)
@@ -73,8 +73,8 @@ fn decode_subframe(
       // RFC 9639 Table 22：系数精度字段 = (精度位数 - 1)，"0b1111 is forbidden"。
       // 即字段 15 对应 16-bit 精度，规范不允许出现；读到它说明码流非法。
       // 合法范围是字段 0..14 = 精度 1..15 bit，全部支持。
-      raise BadSubframe(
-        reason="LPC 系数精度字段 0b1111（RFC 9639 禁止值）",
+      raise InvalidStream(
+        "LPC 系数精度字段 0b1111（RFC 9639 禁止值）",
       )
     }
     let precision = precision_field + 1
@@ -89,7 +89,7 @@ fn decode_subframe(
     decode_residuals(br, xs, block_size, order)
     reconstruct_lpc(xs, block_size, order, coeffs, shift)
   } else {
-    raise BadSubframe(reason="子帧类型为保留值")
+    raise InvalidStream("子帧类型为保留值")
   }
   br.check()
   if k > 0 {

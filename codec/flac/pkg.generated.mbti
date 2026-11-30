@@ -8,144 +8,26 @@ import {
 // Values
 pub fn decode(Bytes) -> FlacFile raise FlacError
 
-pub fn parse_metadata(Bytes) -> ParsedMetadata raise FlacError
-
-pub fn read_application(Bytes, MetadataBlock) -> ApplicationBlock raise FlacError
-
-pub fn read_cuesheet(Bytes, MetadataBlock) -> CueSheet raise FlacError
-
-pub fn read_picture(Bytes, MetadataBlock) -> Picture raise FlacError
-
-pub fn read_seektable(Bytes, MetadataBlock) -> Array[SeekPoint] raise FlacError
-
-pub fn read_vorbis_comment(Bytes, MetadataBlock) -> VorbisComment raise FlacError
-
 // Errors
 #derive(@debug.Debug)
 pub suberror FlacError {
-  Truncated(offset~ : Int32, need~ : Int32, actual~ : Int32)
   NotFlac
-  BadMetadata(reason~ : String)
-  BadFrameHeader(reason~ : String)
-  BadCrc(kind~ : String, expected~ : Int32, actual~ : Int32)
-  BadSubframe(reason~ : String)
-  BadResidual(reason~ : String)
-  Md5Mismatch(expected~ : String, actual~ : String)
+  Truncated(String)
+  InvalidStream(String)
+  CrcMismatch(String)
+  Md5Mismatch
 }
-pub fn FlacError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-pub struct ApplicationBlock {
-  app_id : String
-  data : Bytes
-}
-
-type BitReader
-pub fn BitReader::read_bit(Self) -> Int32
-pub fn BitReader::remaining_bits(Self) -> Int32
-pub fn BitReader::total_bits(Self) -> Int32
-
-pub struct CueSheet {
-  media_catalog_number : String
-  lead_in_samples : Int64
-  is_cd : Bool
-  tracks : Array[CueSheetTrack]
-}
-
-pub struct CueSheetIndex {
-  offset : Int64
-  index_number : Int32
-}
-
-pub struct CueSheetTrack {
-  offset : Int64
-  track_number : Int32
-  isrc : String
-  is_non_audio : Bool
-  pre_emphasis : Bool
-  indexes : Array[CueSheetIndex]
-}
-
-pub struct FlacFeeder {
-  mut buf : Array[Byte]
-  mut base_offset : Int32
-  mut info : StreamInfo?
-  mut blocks : Array[MetadataBlock]
-  mut next_frame_byte : Int32
-  mut meta_done : Bool
-  mut finished : Bool
-  mut decoded : Int64
-  mut eof : Bool
-}
-pub fn FlacFeeder::feed(Self, Bytes) -> Unit
-pub fn FlacFeeder::finish(Self) -> Unit raise FlacError
-pub fn FlacFeeder::is_done(Self) -> Bool
-pub fn FlacFeeder::new() -> Self
-pub fn FlacFeeder::next(Self) -> Array[Array[Int32]]? raise FlacError
-
+#derive(@debug.Debug)
 pub struct FlacFile {
-  info : StreamInfo
-  channels : Array[Array[Int32]]
+  // private fields
 }
-
-pub struct FlacStream {
-  info : StreamInfo
-  br : BitReader
-  blocks : Array[MetadataBlock]
-  frame_offset : Int32
-  mut decoded : Int64
-  mut pending : Array[Array[Int32]]
-  mut eof : Bool
-}
-pub fn FlacStream::new(Bytes) -> Self raise FlacError
-pub fn FlacStream::next(Self) -> Array[Array[Int32]]? raise FlacError
-pub fn FlacStream::seek(Self, Int64) -> Unit raise FlacError
-
-pub struct MetadataBlock {
-  block_type : Int32
-  offset : Int32
-  length : Int32
-}
-
-pub struct ParsedMetadata {
-  stream_info : StreamInfo
-  blocks : Array[MetadataBlock]
-  frame_offset : Int32
-}
-
-pub struct Picture {
-  picture_type : Int32
-  mime : String
-  description : String
-  width : Int32
-  height : Int32
-  depth : Int32
-  colors : Int32
-  data : Bytes
-}
-
-pub struct SeekPoint {
-  sample_position : Int64
-  byte_offset : Int64
-  frame_samples : Int32
-}
-
-pub struct StreamInfo {
-  min_block_size : Int32
-  max_block_size : Int32
-  min_frame_size : Int32
-  max_frame_size : Int32
-  sample_rate : Int32
-  channels : Int32
-  bits_per_sample : Int32
-  total_samples : Int64
-  md5 : Bytes
-}
-
-pub struct VorbisComment {
-  vendor : String
-  comments : Array[(String, String)]
-}
+pub fn FlacFile::bits_per_sample(Self) -> Int32
+pub fn FlacFile::channels(Self) -> Int32
+pub fn FlacFile::frame_count(Self) -> Int32
+pub fn FlacFile::sample_rate(Self) -> Int32
+pub fn FlacFile::samples(Self) -> ReadOnlyArray[Double]
 
 // Type aliases
 

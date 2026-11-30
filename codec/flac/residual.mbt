@@ -58,22 +58,22 @@ fn decode_residuals(
   order : Int32,
 ) -> Unit raise FlacError {
   if order > block_size {
-    raise BadResidual(reason="预测阶超过块长")
+    raise InvalidStream("预测阶超过块长")
   }
   let entropy_method = br.read_bits64(2).to_int()
   br.check()
   if entropy_method > 1 {
-    raise BadResidual(reason="熵编码方法 2/3 为保留值")
+    raise InvalidStream("熵编码方法 2/3 为保留值")
   }
   let porder = br.read_bits64(4).to_int()
   br.check()
   let parts = 1 << porder
   if block_size % parts != 0 {
-    raise BadResidual(reason="块长不能被分区数整除")
+    raise InvalidStream("块长不能被分区数整除")
   }
   let psize = block_size >> porder
   if psize < order {
-    raise BadResidual(reason="每分区样本数小于预测阶")
+    raise InvalidStream("每分区样本数小于预测阶")
   }
   let param_len = if entropy_method == 0 { 4 } else { 5 }
   let escape = (1 << param_len) - 1
@@ -98,7 +98,7 @@ fn decode_residuals(
     p += 1
   }
   if idx != block_size {
-    raise BadResidual(reason="分区覆盖样本数与块长不符")
+    raise InvalidStream("分区覆盖样本数与块长不符")
   }
 }
 

@@ -20,10 +20,6 @@ priv struct FrameHeader {
   bits_per_sample : Int32
   /// 帧起始字节偏移（CRC-16 覆盖范围的起点）。
   start_byte : Int32
-  /// 编码编号：固定块流为帧号、可变块流为帧首样本号（用于 seek 落地校验）。
-  coded_number : Int64
-  /// 阻塞策略：true = 可变块长（编号是样本号），false = 固定块长（编号是帧号）。
-  variable_blocksize : Bool
 }
 
 ///|
@@ -69,7 +65,7 @@ fn read_coded_number(br : BitReader) -> Int64 raise FlacError {
   let b0 = br.read_bits64(8).to_int()
   br.check()
   if b0 == 0xFF {
-    raise BadFrameHeader(reason="变长帧号出现 0xFF")
+    raise InvalidStream("变长帧号出现 0xFF")
   }
   let mut k = 0
   let mut mask = 0x80
@@ -82,7 +78,7 @@ fn read_coded_number(br : BitReader) -> Int64 raise FlacError {
   }
   if k == 1 {
     // 10xxxxxx 是续字节形状，不能作为首字节
-    raise BadFrameHeader(reason="变长帧号首字节非法")
+    raise InvalidStream("变长帧号首字节非法")
   }
   // k 个前导 1 -> 共 k 字节；首字节数据位 8-k-1 个
   let mut value = (b0 & ((1 << (7 - k)) - 1)).to_int64()
@@ -90,7 +86,7 @@ fn read_coded_number(br : BitReader) -> Int64 raise FlacError {
     let b = br.read_bits64(8).to_int()
     br.check()
     if (b & 0xC0) != 0x80 {
-      raise BadFrameHeader(reason="变长帧号续字节非法")
+      raise InvalidStream("变长帧号续字节非法")
     }
     value = (value << 6) | (b & 0x3F).to_int64()
   }
@@ -120,7 +116,7 @@ fn parse_frame_header(
   info : StreamInfo,
 ) -> FrameHeader raise FlacError {
   if !br.is_aligned() {
-    raise BadFrameHeader(reason="帧头未字节对齐")
+    raise InvalidStream("帧头未字节对齐")
   }
   let start_byte = br.pos >> 3
   let sync = br.read_bits64(14).to_int()
@@ -128,41 +124,41 @@ fn parse_frame_header(
   // 误报成 BadFrameHeader（增量解码依赖 Truncated 与之区分）。
   br.check()
   if sync != 0x3FFE {
-    raise BadFrameHeader(reason="帧同步码错误")
+    raise InvalidStream("帧同步码错误")
   }
   let reserved = br.read_bit()
   br.check()
   if reserved != 0 {
-    raise BadFrameHeader(reason="帧头保留位非零")
+    raise InvalidStream("帧头保留位非零")
   }
-  let variable_blocksize = br.read_bit() != 0
+  let _ = br.read_bit() // blocking strategy: decoding does not depend on it
   br.check()
   let bs_code = br.read_bits64(4).to_int()
   br.check()
   if bs_code == 0 {
-    raise BadFrameHeader(reason="块长码 0 为保留值")
+    raise InvalidStream("块长码 0 为保留值")
   }
   let sr_code = br.read_bits64(4).to_int()
   br.check()
   if sr_code == 15 {
-    raise BadFrameHeader(reason="采样率码 15 为保留值")
+    raise InvalidStream("采样率码 15 为保留值")
   }
   let ch_code = br.read_bits64(4).to_int()
   br.check()
   if ch_code > 10 {
-    raise BadFrameHeader(reason="声道分配码超过 10")
+    raise InvalidStream("声道分配码超过 10")
   }
   let ss_code = br.read_bits64(3).to_int()
   br.check()
   if ss_code == 3 {
-    raise BadFrameHeader(reason="位深码 3 为保留值")
+    raise InvalidStream("位深码 3 为保留值")
   }
   let last_reserved = br.read_bit()
   br.check()
   if last_reserved != 0 {
-    raise BadFrameHeader(reason="帧头末保留位非零")
+    raise InvalidStream("帧头末保留位非零")
   }
-  let coded_number = read_coded_number(br)
+  let _ = read_coded_number(br) // validates the coded frame or sample number
   // 块长扩展字段（跟在变长帧号之后）
   let mut block_size = if bs_code == 1 {
     192
@@ -183,7 +179,7 @@ fn parse_frame_header(
   // （"A value of 65535 ... is forbidden"），因为 STREAMINFO 的
   // max_block_size 是 u(16)，最大只能表示 65535。合法上限是 65535。
   if block_size < 1 || block_size > 65535 {
-    raise BadFrameHeader(reason="块长超出合法范围（1..65535）")
+    raise InvalidStream("块长超出合法范围（1..65535）")
   }
   // 采样率扩展字段
   let mut sample_rate = if sr_code == 0 {
@@ -202,18 +198,18 @@ fn parse_frame_header(
   }
   br.check()
   if sample_rate < 1 {
-    raise BadFrameHeader(reason="采样率为 0")
+    raise InvalidStream("采样率为 0")
   }
   // 此处读取器落在字节边界：帧头全部字段都是字节数的整数倍
   if !br.is_aligned() {
-    raise BadFrameHeader(reason="帧头结束未字节对齐")
+    raise InvalidStream("帧头结束未字节对齐")
   }
   let header_end = br.pos >> 3
   let expect_crc = br.read_bits64(8).to_int()
   br.check()
   let actual = crc8_range(br.data, start_byte, header_end)
   if expect_crc != actual {
-    raise BadCrc(kind="CRC-8", expected=actual, actual=expect_crc)
+    raise CrcMismatch("CRC-8")
   }
   let channels = if ch_code < 8 { ch_code + 1 } else { 2 }
   let bits_per_sample = if ss_code == 0 {
@@ -237,7 +233,5 @@ fn parse_frame_header(
     channels,
     bits_per_sample,
     start_byte,
-    coded_number,
-    variable_blocksize,
   }
 }
