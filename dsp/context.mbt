@@ -13,6 +13,20 @@ pub suberror DspValueError {
 }
 
 ///|
+pub impl Show for DspValueError with fn output(self, logger) {
+  match self {
+    InvalidSampleRate(hz) =>
+      logger.write_string("sample rate \{hz} Hz is not finite or below 1 Hz")
+    InvalidBlockSize(frames) =>
+      logger.write_string("block size \{frames} is negative")
+    InvalidFrequency(hz) =>
+      logger.write_string("frequency \{hz} Hz is not finite")
+    InvalidSmoothingTime(ms) =>
+      logger.write_string("smoothing time \{ms} ms is not finite or negative")
+  }
+}
+
+///|
 /// A sample rate in Hz: finite and at least 1 Hz. Parse one with
 /// `SampleRate(hz)` where the rate enters; code that has one needs no checks.
 /// At least 1 Hz keeps `freq_hz / sample_rate` finite for any finite

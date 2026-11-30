@@ -38,6 +38,7 @@ pub suberror DspValueError {
   InvalidFrequency(Double)
   InvalidSmoothingTime(Double)
 }
+pub impl Show for DspValueError
 
 // Types and methods
 pub struct Adsr {
