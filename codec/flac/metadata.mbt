@@ -19,7 +19,7 @@ pub struct StreamInfo {
   min_frame_size : Int
   /// 最大帧长（字节），0 表示未知。
   max_frame_size : Int
-  /// 采样率（Hz），1..655350。
+  /// 采样率（Hz），1..1048575（RFC 9639 §3：1 Hz 至 1048575 Hz）。
   sample_rate : Int
   /// 声道数，1..8。
   channels : Int
@@ -95,13 +95,16 @@ fn parse_streaminfo(data : Bytes, offset : Int) -> StreamInfo raise FlacError {
   let sample_rate = (b0 << 12) | (b1 << 4) | (b2 >> 4)
   let channels = ((b2 >> 1) & 0x7) + 1
   let bits_per_sample = (((b2 & 0x1) << 4) | (b3 >> 4)) + 1
-  let mut total = Int64::from_int(b3 & 0x0F) << 32
+  let mut total = (b3 & 0x0F).to_int64() << 32
   for i in 14..<18 {
     total = total |
-      (Int64::from_int(data.unsafe_get(offset + i).to_int()) << ((17 - i) * 8))
+      (data.unsafe_get(offset + i).to_int().to_int64() << ((17 - i) * 8))
   }
-  if sample_rate < 1 || sample_rate > 655350 {
-    raise BadMetadata(reason="采样率非法")
+  // 采样率是 u(20)：RFC 9639 §3 规定合法范围 1..1048575 Hz。
+  // 帧头的 uncommon sample rate 只能表达到 655350 Hz，但 STREAMINFO 可写
+  // 更大值（此时帧头用采样率码 0 回落到 STREAMINFO），不能因此拒绝。
+  if sample_rate < 1 || sample_rate > 1048575 {
+    raise BadMetadata(reason="采样率非法（合法范围 1..1048575 Hz）")
   }
   if bits_per_sample < 4 || bits_per_sample > 32 {
     raise BadMetadata(reason="位深非法（合法范围 4..32）")
