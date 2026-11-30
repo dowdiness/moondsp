@@ -1,36 +1,37 @@
-// 移植自 moonflac(https://github.com/Xcsa-ee/moonflac)
-// 版权:Apache-2.0 (c) Xcsa-ee;来源 commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068(2026-10-31)
-// 移植说明:解码逻辑原样保留,仅适配包路径与依赖(见 docs/audio-codec.md)。
+// Ported from moonflac (https://github.com/Xcsa-ee/moonflac), Copyright Xcsa-ee,
+// Apache-2.0; source commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068 (2026-10-31).
+// Modified for moondsp; see docs/audio-codec.md and the git history of codec/flac.
 
 //
-// MSB-first 位读取器：FLAC 的比特流最高位先读——每个字节内 bit7 最先读出，
-// 跨字节时高位字节先读。这与 moonvorbis 里 Vorbis 的 LSB-first 恰好相反。
+// MSB-first bit reader: FLAC reads the most significant bit first, bit 7 of
+// each byte before bit 0, and earlier bytes before later ones.
 //
-// 越界读取不 panic：读到末尾会置 `truncated` 标志并返回 0，
-// 由调用方在帧边界上用 `check` 统一转成错误。
+// Reading past the end does not panic: it sets `truncated` and returns 0,
+// and callers turn that into an error with `check` at field boundaries.
 
 ///|
-/// MSB-first 位读取器。
+/// MSB-first bit reader.
 priv struct BitReader {
   data : Bytes
-  mut pos : Int32 // 当前位位置，从 0 开始
-  mut truncated : Bool // 是否发生过越界读取
+  mut pos : Int32 // current bit position, from 0
+  mut truncated : Bool // whether a read went past the end
 }
 
 ///|
-/// 用整段字节序列构造从第 0 位开始的读取器。
+/// A reader over `data`, starting at bit 0.
 fn BitReader::BitReader(data : Bytes) -> BitReader {
   { data, pos: 0, truncated: false, }
 }
 
 ///|
-/// 总位数。
+/// Total bit count.
 fn BitReader::total_bits(self : BitReader) -> Int32 {
   self.data.length() * 8
 }
 
 ///|
-/// 移动到位位置 `pos`（字节对齐处）。越界位置视为读取失败而不是 panic。
+/// Moves to bit position `pos`. A position out of range counts as a failed
+/// read, not a panic.
 fn BitReader::seek(self : BitReader, pos : Int32) -> Unit {
   if pos < 0 || pos > self.total_bits() {
     self.truncated = true
@@ -41,7 +42,7 @@ fn BitReader::seek(self : BitReader, pos : Int32) -> Unit {
 }
 
 ///|
-/// 读 1 位（MSB-first）。越界时返回 0 并置 truncated。
+/// Reads one bit (MSB first). Past the end it returns 0 and sets `truncated`.
 fn BitReader::read_bit(self : BitReader) -> Int32 {
   let byte_index = self.pos >> 3
   if byte_index >= self.data.length() {
@@ -54,8 +55,8 @@ fn BitReader::read_bit(self : BitReader) -> Int32 {
 }
 
 ///|
-/// 连续读 `n` 位（`0 <= n <= 40`），按位扩展后的 Int64 返回。
-/// 用 Int64 累加避免 31 位以上左移溢出 Int。
+/// Reads `n` bits (`0 <= n <= 40`) as an unsigned Int64.
+/// Accumulating in Int64 keeps shifts past 31 bits from overflowing Int.
 fn BitReader::read_bits64(self : BitReader, n : Int32) -> Int64 {
   guard! n >= 0 && n <= 40
   let mut acc = 0L
@@ -66,7 +67,8 @@ fn BitReader::read_bits64(self : BitReader, n : Int32) -> Int64 {
 }
 
 ///|
-/// 读 `n` 位并符号扩展为 Int64（子帧位宽最大 33，side 声道在 32bps 时需要）。
+/// Reads `n` bits and sign-extends them to Int64 (a subframe is up to 33 bits
+/// wide: a side channel at 32 bps).
 fn BitReader::read_sample64(self : BitReader, n : Int32) -> Int64 {
   if n <= 0 {
     if n < 0 {
@@ -88,13 +90,13 @@ fn BitReader::read_sample64(self : BitReader, n : Int32) -> Int64 {
 }
 
 ///|
-/// 是否落在字节边界上。
+/// Whether the position is on a byte boundary.
 fn BitReader::is_aligned(self : BitReader) -> Bool {
   (self.pos & 7) == 0
 }
 
 ///|
-/// 若发生过越界读取，抛出 Truncated 错误（带发生时的位置）。
+/// Raises Truncated, with the position, if a read went past the end.
 fn BitReader::check(self : BitReader) -> Unit raise FlacError {
   if self.truncated {
     let offset = self.pos

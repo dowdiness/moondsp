@@ -1,16 +1,17 @@
-// 移植自 moonflac(https://github.com/Xcsa-ee/moonflac)
-// 版权:Apache-2.0 (c) Xcsa-ee;来源 commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068(2026-10-31)
-// 移植说明:解码逻辑原样保留,仅适配包路径与依赖(见 docs/audio-codec.md)。
+// Ported from moonflac (https://github.com/Xcsa-ee/moonflac), Copyright Xcsa-ee,
+// Apache-2.0; source commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068 (2026-10-31).
+// Modified for moondsp; see docs/audio-codec.md and the git history of codec/flac.
 
 //
-// 子帧解析：子帧头（1 位零填充 + 6 位类型 + wasted bits 标志）与四类子帧
-// （CONSTANT / VERBATIM / FIXED / LPC）。类型位图、wasted bits 的
-// 「(k-1) 个 0 + 终止 1」计数约定均经 ffmpeg 双向验证。
-// wasted 语义：按 eff = bps - k 位宽解码/重建，最后整体左移 k 还原。
+// Subframes: a header (1 zero bit, 6-bit type, wasted-bits flag) and four
+// kinds (CONSTANT, VERBATIM, FIXED, LPC). The type codes and the wasted-bits
+// count (k - 1 zeros, then a 1) are checked against ffmpeg.
+// With k wasted bits, samples decode at eff = bps - k bits and are shifted left
+// by k at the end.
 
 ///|
-/// 解码一个子帧，把 `block_size` 个样本写入 `xs`（Int64 中间域：
-/// side 声道在 bps=32 时宽 33 位，且残差重建可能瞬时超宽）。
+/// Decodes one subframe into the `block_size` samples of `xs` (Int64, since
+/// a side channel at 32 bps is 33 bits wide and prediction can briefly exceed that).
 fn decode_subframe(
   br : BitReader,
   xs : Array[Int64],
@@ -18,11 +19,11 @@ fn decode_subframe(
   bps : Int32,
 ) -> Unit raise FlacError {
   if br.read_bit() != 0 {
-    raise InvalidStream("子帧首保留位非零")
+    raise InvalidStream("nonzero subframe padding bit")
   }
   let subframe_type = br.read_bits64(6).to_int()
   br.check()
-  // wasted bits：unary 计 (k-1) 个 0，终止 1；k = 零个数 + 1
+  // Wasted bits: unary, k - 1 zeros then a 1, so k = zeros + 1
   let mut k = 0
   if br.read_bit() != 0 {
     while br.read_bit() == 0 {
@@ -34,25 +35,25 @@ fn decode_subframe(
     k += 1
   }
   if k > bps {
-    raise InvalidStream("wasted 位数超过子帧位宽")
+    raise InvalidStream("more wasted bits than the subframe has")
   }
   let eff = bps - k
   if subframe_type == 0 {
-    // CONSTANT：一个样本值填满整帧
+    // CONSTANT: one value for the whole block
     let v = br.read_sample64(eff)
     for i in 0..<block_size {
       xs[i] = v
     }
   } else if subframe_type == 1 {
-    // VERBATIM：逐样本原样存储
+    // VERBATIM: every sample stored as is
     for i in 0..<block_size {
       xs[i] = br.read_sample64(eff)
     }
   } else if subframe_type >= 8 && subframe_type <= 12 {
-    // FIXED，阶 = 类型码 - 8
+    // FIXED, order = type code - 8
     let order = subframe_type - 8
     if order > block_size {
-      raise InvalidStream("FIXED 阶超过块长")
+      raise InvalidStream("FIXED order exceeds block size")
     }
     for i in 0..<order {
       xs[i] = br.read_sample64(eff)
@@ -60,26 +61,24 @@ fn decode_subframe(
     decode_residuals(br, xs, block_size, order)
     reconstruct_fixed(xs, block_size, order)
   } else if subframe_type >= 32 {
-    // LPC，阶 = 类型码低 5 位 + 1（1..32）
+    // LPC, order = low 5 bits of the type code + 1 (1..32)
     let order = (subframe_type & 31) + 1
     if order > block_size {
-      raise InvalidStream("LPC 阶超过块长")
+      raise InvalidStream("LPC order exceeds block size")
     }
     for i in 0..<order {
       xs[i] = br.read_sample64(eff)
     }
     let precision_field = br.read_bits64(4).to_int()
     if precision_field == 15 {
-      // RFC 9639 Table 22：系数精度字段 = (精度位数 - 1)，"0b1111 is forbidden"。
-      // 即字段 15 对应 16-bit 精度，规范不允许出现；读到它说明码流非法。
-      // 合法范围是字段 0..14 = 精度 1..15 bit，全部支持。
-      raise InvalidStream(
-        "LPC 系数精度字段 0b1111（RFC 9639 禁止值）",
-      )
+      // RFC 9639 Table 22: the coefficient precision field is precision - 1, and
+      // "0b1111 is forbidden", so field 15 (16 bits) means an invalid stream.
+      // Fields 0..14, precisions of 1 to 15 bits, are all supported.
+      raise InvalidStream("forbidden LPC coefficient precision 0b1111")
     }
     let precision = precision_field + 1
-    // RFC 9639 Table 22：Prediction right shift 是 s(5)，范围 -16..15。
-    // 字段值为二补码：>= 16 表示负数（即预测左移）。
+    // RFC 9639 Table 22: the prediction right shift is s(5), -16..15;
+    // a field of 16 or more is negative, a left shift.
     let shift_field = br.read_bits64(5).to_int()
     let shift = if shift_field >= 16 { shift_field - 32 } else { shift_field }
     let coeffs = []
@@ -89,7 +88,7 @@ fn decode_subframe(
     decode_residuals(br, xs, block_size, order)
     reconstruct_lpc(xs, block_size, order, coeffs, shift)
   } else {
-    raise InvalidStream("子帧类型为保留值")
+    raise InvalidStream("reserved subframe type")
   }
   br.check()
   if k > 0 {

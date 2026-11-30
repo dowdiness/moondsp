@@ -1,13 +1,14 @@
-// 移植自 moonflac(https://github.com/Xcsa-ee/moonflac)
-// 版权:Apache-2.0 (c) Xcsa-ee;来源 commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068(2026-10-31)
-// 移植说明:解码逻辑原样保留,仅适配包路径与依赖(见 docs/audio-codec.md)。
+// Ported from moonflac (https://github.com/Xcsa-ee/moonflac), Copyright Xcsa-ee,
+// Apache-2.0; source commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068 (2026-10-31).
+// Modified for moondsp; see docs/audio-codec.md and the git history of codec/flac.
 
 //
-// 顶层解码编排：元数据 → 帧定位（同步扫描 + 帧头校验）→ 子帧解码 →
-// 声道去相关 → 输出。声道去相关公式（left/right/side、mid/side 的
-// `mid' = (mid<<1)|(side&1)` 还原）经 ffmpeg 手造帧与真实文件双向验证；
-// side 声道位宽恒为 bps+1（bps=32 时 33 位，故子帧域用 Int64）。
-// 帧迭代逻辑集中在 `decode_next_block`。
+// Decoding in order: metadata, then for each frame its header, subframes,
+// and channel decorrelation. The decorrelation formulas (left/side,
+// right/side, and mid/side's `mid' = (mid << 1) | (side & 1)`) are checked
+// against ffmpeg. A side channel is bps + 1 bits wide (33 at bps 32), so
+// subframes decode into Int64.
+// `decode_next_block` reads one frame.
 
 ///|
 /// Decoded FLAC content: interleaved samples in [-1, 1), each an integer
@@ -52,7 +53,7 @@ pub fn FlacFile::frame_count(self : FlacFile) -> Int32 {
 }
 
 ///|
-/// 一个完整块的解码产物（已按声道分配去相关，长度 = 帧的 block_size）。
+/// One decoded frame, decorrelated, with `block_size` samples per channel.
 priv struct Block {
   block_size : Int32
   channels : Int32
@@ -60,8 +61,8 @@ priv struct Block {
 }
 
 ///|
-/// 解码帧体：各声道子帧 + 零填充到字节边界 + CRC-16 校验。
-/// 成功后读取器停在下一帧起点（字节边界）。
+/// Decodes a frame body: one subframe per channel, zero padding to a byte
+/// boundary, and the CRC-16. The reader then stands at the next frame.
 fn decode_frame_body(
   br : BitReader,
   h : FrameHeader,
@@ -82,12 +83,12 @@ fn decode_frame_body(
     }
     decode_subframe(br, temp[c], h.block_size, cbps)
   }
-  // 子帧区零填充到字节边界（帧 CRC-16 之前）
+  // Zero padding to a byte boundary before the frame's CRC-16
   if !br.is_aligned() {
     let pad = 8 - (br.pos & 7)
     for _ in 0..<pad {
       if br.read_bit() != 0 {
-        raise InvalidStream("帧尾填充位非零")
+        raise InvalidStream("nonzero padding bit after the subframes")
       }
     }
   }
@@ -102,7 +103,7 @@ fn decode_frame_body(
 }
 
 ///|
-/// 把子帧域（Int64）的声道矩阵按声道分配去相关成最终 Int 样本。
+/// Turns the Int64 subframe channels into Int samples by the channel assignment.
 fn decorrelate(
   h : FrameHeader,
   temp : Array[Array[Int64]],
@@ -134,7 +135,7 @@ fn decorrelate(
       out[1].push(r.to_int())
     }
   } else {
-    // mid / side：mid 丢过 LSB，用 side 的最低位补回
+    // mid/side: mid lost its LSB, which equals the LSB of side
     for i in 0..<h.block_size {
       let side = temp[1][i]
       let mid2 = (temp[0][i] << 1) | (side & 1L)
@@ -170,9 +171,9 @@ fn decode_next_block(
 }
 
 ///|
-/// 若 STREAMINFO 写了 MD5（非全零）则校验：交织小端、每样本符号扩展到
-/// ceil(bps/8) 字节后紧凑打包（RFC 9639 §8.4，含 4/12/20 位等非 8 倍数
-/// 位深；8/16/24/32 位的打包方式此前已与 ffmpeg 写入值交叉验证）。
+/// When STREAMINFO records an MD5 (not all zero), checks it: samples interleaved,
+/// little-endian, each sign-extended to ceil(bps / 8) bytes (RFC 9639
+/// section 8.2), which covers bit depths that are not a multiple of 8.
 fn verify_md5(
   info : StreamInfo,
   channels : Array[Array[Int32]],
@@ -190,10 +191,9 @@ fn verify_md5(
   if bps > 32 {
     return
   }
-  // RFC 9639 §8.4：位深非整数字节时，每个样本符号扩展到下一个完整
-  // 字节数（ceil(bps/8)），小端存储、跨声道交织。Int 的补码表示
-  // 已天然完成符号扩展，取低 nbytes 字节即可——8/16/24/32 位时
-  // ceil(bps/8)==bps/8，与既有验证过的行为完全一致。
+  // A sample of bps bits is sign-extended to ceil(bps / 8) bytes. Its
+  // two's-complement Int is already sign-extended, so the low nbytes bytes
+  // are the ones to hash; at 8, 16, 24, and 32 bits that is bps / 8 bytes.
   let nbytes = (bps + 7) / 8
   let nch = channels.length()
   if nch == 0 {
@@ -259,7 +259,7 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
     match decode_next_block(br, info) {
       None => eof = true
       Some(b) => {
-        // total_samples 已知时截断到总长
+        // With total_samples known, keep only that many
         let take64 = if total > 0 && decoded + b.block_size.to_int64() > total {
           total - decoded
         } else {

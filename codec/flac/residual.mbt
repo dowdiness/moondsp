@@ -1,18 +1,21 @@
-// 移植自 moonflac(https://github.com/Xcsa-ee/moonflac)
-// 版权:Apache-2.0 (c) Xcsa-ee;来源 commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068(2026-10-31)
-// 移植说明:解码逻辑原样保留,仅适配包路径与依赖(见 docs/audio-codec.md)。
+// Ported from moonflac (https://github.com/Xcsa-ee/moonflac), Copyright Xcsa-ee,
+// Apache-2.0; source commit 151a1aca96925242f0d5f1ea19a79a30ce7b7068 (2026-10-31).
+// Modified for moondsp; see docs/audio-codec.md and the git history of codec/flac.
 
 //
-// 子帧残差：分区 Rice 编码。以下全部约定经 ffmpeg 编码器真实输出 + 手造帧
-// 双向交叉验证：
-// - 熵编码方法 2 位：0 = Rice（参数 4 位），1 = Rice2（参数 5 位）；
-// - 分区序 4 位；每个分区先写参数、再写该分区残差（交错布局）；
-// - 首分区样本数 = (块长 >> 分区序) - 预测阶，其余 = 块长 >> 分区序；
-// - 商的 unary 是「q 个 0 + 终止 1」，余数参数位宽，值按 zigzag 映射；
-// - 转义：参数达上限（15/31）时跟 5 位原码位宽，该分区残差按二补码原样存储。
+// Subframe residuals: partitioned Rice coding. Each rule below is checked
+// against ffmpeg output and hand-built frames:
+// - a 2-bit coding method: 0 is Rice (4-bit parameter), 1 is Rice2 (5-bit);
+// - a 4-bit partition order; each partition has its parameter, then its residuals;
+// - the first partition holds (block size >> order) - predictor order samples,
+//   the rest block size >> order;
+// - the quotient is unary (q zeros, then a 1), the remainder has the
+//   parameter's width, and values are zigzag-mapped;
+// - escape: the top parameter (15 or 31) is followed by a 5-bit width, and the
+//   partition stores raw two's-complement residuals.
 
 ///|
-/// zigzag 逆映射：偶数 u -> u/2，奇数 u -> -(u+1)/2。
+/// Inverse zigzag: even u -> u / 2, odd u -> -(u + 1) / 2.
 fn zigzag_decode(u : Int64) -> Int64 {
   if (u & 1L) != 0L {
     0L - ((u >> 1) + 1L)
@@ -22,7 +25,7 @@ fn zigzag_decode(u : Int64) -> Int64 {
 }
 
 ///|
-/// 解码 `size` 个 Rice 残差写入 `xs[idx ..]`（商为 unary「q 个 0 + 1」）。
+/// Decodes `size` Rice residuals into `xs[idx ..]` (unary quotient: q zeros, then a 1).
 fn decode_rice_partition(
   br : BitReader,
   xs : Array[Int64],
@@ -49,8 +52,8 @@ fn decode_rice_partition(
 }
 
 ///|
-/// 解码子帧残差区，就地写入 `xs[order .. block_size]`；
-/// 调用前 `xs[0 .. order]` 已填好 warmup 样本（均为 eff 位宽）。
+/// Decodes a subframe's residuals into `xs[order .. block_size]`; the caller
+/// has already put the warm-up samples (eff bits wide) in `xs[0 .. order]`.
 fn decode_residuals(
   br : BitReader,
   xs : Array[Int64],
@@ -58,22 +61,22 @@ fn decode_residuals(
   order : Int32,
 ) -> Unit raise FlacError {
   if order > block_size {
-    raise InvalidStream("预测阶超过块长")
+    raise InvalidStream("predictor order exceeds block size")
   }
   let entropy_method = br.read_bits64(2).to_int()
   br.check()
   if entropy_method > 1 {
-    raise InvalidStream("熵编码方法 2/3 为保留值")
+    raise InvalidStream("reserved residual coding method 2 or 3")
   }
   let porder = br.read_bits64(4).to_int()
   br.check()
   let parts = 1 << porder
   if block_size % parts != 0 {
-    raise InvalidStream("块长不能被分区数整除")
+    raise InvalidStream("block size is not a multiple of the partition count")
   }
   let psize = block_size >> porder
   if psize < order {
-    raise InvalidStream("每分区样本数小于预测阶")
+    raise InvalidStream("partition smaller than predictor order")
   }
   let param_len = if entropy_method == 0 { 4 } else { 5 }
   let escape = (1 << param_len) - 1
@@ -83,7 +86,7 @@ fn decode_residuals(
     let size = if p == 0 { psize - order } else { psize }
     let param = br.read_bits64(param_len).to_int()
     if param == escape {
-      // 转义：再读 5 位原码位宽，残差按二补码原样存储
+      // Escape: a 5-bit width, then raw two's-complement residuals
       let raw_bits = br.read_bits64(5).to_int()
       let mut j = 0
       while j < size {
@@ -98,12 +101,12 @@ fn decode_residuals(
     p += 1
   }
   if idx != block_size {
-    raise InvalidStream("分区覆盖样本数与块长不符")
+    raise InvalidStream("partitions do not cover the block")
   }
 }
 
 ///|
-/// FIXED 预测重建（阶 0..4），在 eff 位宽域内就地进行。
+/// FIXED prediction (order 0..4), in place, in the eff-bit domain.
 fn reconstruct_fixed(
   xs : Array[Int64],
   block_size : Int32,
@@ -128,8 +131,9 @@ fn reconstruct_fixed(
 }
 
 ///|
-/// LPC 预测重建：`x[i] = r[i] + (Σ coeff[j] * x[i-1-j]) >> shift`。
-/// `shift` 已按规范解释为 s(5)：非负为算术右移，负值为左移。
+/// LPC prediction: `x[i] = r[i] + (Σ coeff[j] * x[i-1-j]) >> shift`.
+/// `shift` is the s(5) field: nonnegative shifts right arithmetically, negative
+/// shifts left.
 fn reconstruct_lpc(
   xs : Array[Int64],
   block_size : Int32,
