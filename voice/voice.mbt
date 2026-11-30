@@ -645,10 +645,10 @@ pub fn BoundVoicePool::update_follows(
           Voice(Gain) => slot.update_gain(value)
           Voice(Pan) => slot.update_pan(value)
           Voice(Send) => slot.update_send(value)
-          Graph(node~, slot=param, unit~) =>
+          Graph(node~, slot=param, unit~, scale~) =>
             match slot.compiled {
               Some(compiled) => {
-                let converted = unit.convert(value)
+                let converted = unit.convert(value) * scale
                 if compiled.can_set_param_bool(node, param, converted) {
                   ignore(compiled.set_param_bool(node, param, converted))
                 }

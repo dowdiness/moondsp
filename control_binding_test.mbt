@@ -66,7 +66,7 @@ test "build: invalid slot for node returns InvalidSlotForNode" {
 }
 
 ///|
-test "build: duplicate keys returns DuplicateKey" {
+test "build: a key binding one parameter twice returns DuplicateGraphBinding, whatever its scale" {
   // Oscillator feeds gain feeds output — all nodes are live (osc is not
   // foldable, so constant-folding cannot eliminate it).
   let template = [
@@ -77,10 +77,22 @@ test "build: duplicate keys returns DuplicateKey" {
   let result = @moondsp.ControlBindingBuilder()
     .bind(key="freq", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
     .bind(key="freq", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
+    .bind(
+      key="freq",
+      node_index=0,
+      slot=@moondsp.GraphParamSlot::Value0,
+      scale=2.0,
+    )
     .build(@moondsp.AnalyzedGraph::analyze(template))
   @debug.assert_eq(
     result,
-    Err(@moondsp.ControlBindingError::DuplicateKey("freq")),
+    Err(
+      @moondsp.ControlBindingError::DuplicateGraphBinding(
+        "freq",
+        0,
+        @moondsp.GraphParamSlot::Value0,
+      ),
+    ),
   )
 }
 
@@ -314,7 +326,7 @@ test "build: orphan preempts duplicate key" {
 }
 
 ///|
-test "build: duplicate key still reported for live-node bindings" {
+test "build: duplicate graph binding still reported for live-node bindings" {
   // Regression: no orphans present, duplicate check still fires.
   let template = [
     @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
@@ -322,10 +334,19 @@ test "build: duplicate key still reported for live-node bindings" {
     @moondsp.DspNode::output(1),
   ]
   let result = @moondsp.ControlBindingBuilder()
-    .bind(key="g", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key="g", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
     .bind(key="g", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
     .build(@moondsp.AnalyzedGraph::analyze(template))
-  @debug.assert_eq(result, Err(@moondsp.ControlBindingError::DuplicateKey("g")))
+  @debug.assert_eq(
+    result,
+    Err(
+      @moondsp.ControlBindingError::DuplicateGraphBinding(
+        "g",
+        1,
+        @moondsp.GraphParamSlot::Value0,
+      ),
+    ),
+  )
 }
 
 ///|
@@ -427,4 +448,79 @@ test "bindings convert score units and route voice-frame keys" {
     voice.push((param, value))
   })
   @debug.assert_eq(voice, [(@moondsp.VoiceParam::Pan, -1.0)])
+}
+
+///|
+test "one key drives several targets, each at its own scale" {
+  // Two oscillators mixed: the second follows the first at a fifth (×1.5).
+  let template = @moondsp.AnalyzedGraph::analyze([
+    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 220.0),
+    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
+    @moondsp.DspNode::mix(0, 1),
+    @moondsp.DspNode::output(2),
+  ])
+  let map = @moondsp.ControlBindingBuilder()
+    .bind(
+      key="note",
+      node_index=0,
+      slot=@moondsp.GraphParamSlot::Value0,
+      unit=MidiToHz,
+    )
+    .bind(
+      key="note",
+      node_index=1,
+      slot=@moondsp.GraphParamSlot::Value0,
+      unit=MidiToHz,
+      scale=1.5,
+    )
+    .bind_voice(key="note", param=Gain)
+    .build(template)
+    .unwrap()
+  let controls = { "note": 69.0 }
+  let result = map.resolve_controls(key => controls.get(key))
+  @debug.assert_eq(result.length(), 2)
+  @debug.assert_eq(result[0].node_index(), 0)
+  @debug.assert_eq(result[0].value(), 440.0)
+  @debug.assert_eq(result[1].node_index(), 1)
+  @debug.assert_eq(result[1].value(), 660.0)
+  @debug.assert_eq(map.bindings("note").map(b => b.length()), Some(3))
+  @debug.assert_eq(map.bindings("missing"), None)
+  // The default reads back from the first binding: 220 Hz is MIDI 57.
+  assert_true((map.default_value("note").unwrap() - 57.0).abs() < 0.000000001)
+  // The key's voice-frame binding is a third target.
+  let voice = []
+  map.each_voice_value(key => controls.get(key), (param, value) => {
+    voice.push((param, value))
+  })
+  @debug.assert_eq(voice, [(@moondsp.VoiceParam::Gain, 69.0)])
+}
+
+///|
+test "a scale must be finite and non-zero, and divides the default" {
+  let template = @moondsp.AnalyzedGraph::analyze([
+    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
+    @moondsp.DspNode::output(0),
+  ])
+  let with_scale = (scale : Double) => {
+    @moondsp.ControlBindingBuilder()
+    .bind(
+      key="freq",
+      node_index=0,
+      slot=@moondsp.GraphParamSlot::Value0,
+      scale~,
+    )
+    .build(template)
+  }
+  for scale in [0.0, 0.0 / 0.0, 1.0 / 0.0] {
+    @debug.assert_eq(
+      with_scale(scale),
+      Err(@moondsp.ControlBindingError::InvalidScale("freq")),
+    )
+  }
+  // 440 Hz at scale 4 is 110 in score units; a negative scale is allowed.
+  @debug.assert_eq(with_scale(4.0).unwrap().default_value("freq"), Some(110.0))
+  @debug.assert_eq(
+    with_scale(-2.0).unwrap().default_value("freq"),
+    Some(-220.0),
+  )
 }
