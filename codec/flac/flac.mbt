@@ -16,15 +16,15 @@ pub struct FlacFile {
   /// 流的 STREAMINFO 等元数据。
   info : StreamInfo
   /// 每声道样本（声道数 = `info.channels`）。
-  channels : Array[Array[Int]]
+  channels : Array[Array[Int32]]
 }
 
 ///|
 /// 一个完整块的解码产物（已按声道分配去相关，长度 = 帧的 block_size）。
 priv struct Block {
-  block_size : Int
-  channels : Int
-  samples : Array[Array[Int]]
+  block_size : Int32
+  channels : Int32
+  samples : Array[Array[Int32]]
 }
 
 ///|
@@ -84,8 +84,8 @@ fn decode_frame_body(
 fn decorrelate(
   h : FrameHeader,
   temp : Array[Array[Int64]],
-) -> Array[Array[Int]] {
-  let out : Array[Array[Int]] = []
+) -> Array[Array[Int32]] {
+  let out : Array[Array[Int32]] = []
   for _ in 0..<h.channels {
     out.push([])
   }
@@ -183,7 +183,7 @@ fn hex_string(bytes : Bytes) -> String {
 /// 位深；8/16/24/32 位的打包方式此前已与 ffmpeg 写入值交叉验证）。
 fn verify_md5(
   info : StreamInfo,
-  channels : Array[Array[Int]],
+  channels : Array[Array[Int32]],
 ) -> Unit raise FlacError {
   let mut has_md5 = false
   for i in 0..<info.md5.length() {
@@ -249,7 +249,7 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
   let info = meta.stream_info
   let br = BitReader::new(data)
   br.seek(meta.frame_offset * 8)
-  let out : Array[Array[Int]] = []
+  let out : Array[Array[Int32]] = []
   for _ in 0..<info.channels {
     out.push([])
   }

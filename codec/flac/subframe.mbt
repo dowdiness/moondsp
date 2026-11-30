@@ -14,8 +14,8 @@
 fn decode_subframe(
   br : BitReader,
   xs : Array[Int64],
-  block_size : Int,
-  bps : Int,
+  block_size : Int32,
+  bps : Int32,
 ) -> Unit raise FlacError {
   if br.read_bit() != 0 {
     raise BadSubframe(reason="子帧首保留位非零")

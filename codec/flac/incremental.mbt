@@ -22,13 +22,13 @@ pub struct FlacFeeder {
   /// 未消费字节（`buf[0]` 对应整个流的绝对偏移 `base_offset`）。
   mut buf : Array[Byte]
   /// `buf[0]` 在整条流中的绝对字节偏移。
-  mut base_offset : Int
+  mut base_offset : Int32
   /// 已解析的 STREAMINFO（元数据凑齐前为 None）。
   mut info : StreamInfo?
   /// 元数据块（不含 STREAMINFO）。
   mut blocks : Array[MetadataBlock]
   /// 下一帧的绝对起始字节偏移（元数据凑齐后有效）。
-  mut next_frame_byte : Int
+  mut next_frame_byte : Int32
   /// 元数据是否已完整解析。
   mut meta_done : Bool
   /// `finish()` 是否已被调用（不会再有新输入）。
@@ -129,7 +129,7 @@ fn FlacFeeder::try_metadata(self : FlacFeeder) -> Bool raise FlacError {
 ///   且未解满时发生（与整文件 `decode` 对截断文件的处理一致）。
 pub fn FlacFeeder::next(
   self : FlacFeeder,
-) -> Array[Array[Int]]? raise FlacError {
+) -> Array[Array[Int32]]? raise FlacError {
   if self.eof {
     return None
   }
@@ -184,9 +184,9 @@ pub fn FlacFeeder::next(
     h.block_size.to_int64()
   }
   let take = take64.to_int()
-  let out : Array[Array[Int]] = []
+  let out : Array[Array[Int32]] = []
   for c in 0..<h.channels {
-    let arr : Array[Int] = []
+    let arr : Array[Int32] = []
     for i in 0..<take {
       arr.push(samples[c][i])
     }

@@ -26,9 +26,9 @@ fn zigzag_decode(u : Int64) -> Int64 {
 fn decode_rice_partition(
   br : BitReader,
   xs : Array[Int64],
-  idx : Int,
-  size : Int,
-  param : Int,
+  idx : Int32,
+  size : Int32,
+  param : Int32,
 ) -> Unit {
   let mut j = 0
   while j < size {
@@ -54,8 +54,8 @@ fn decode_rice_partition(
 fn decode_residuals(
   br : BitReader,
   xs : Array[Int64],
-  block_size : Int,
-  order : Int,
+  block_size : Int32,
+  order : Int32,
 ) -> Unit raise FlacError {
   if order > block_size {
     raise BadResidual(reason="预测阶超过块长")
@@ -104,7 +104,11 @@ fn decode_residuals(
 
 ///|
 /// FIXED 预测重建（阶 0..4），在 eff 位宽域内就地进行。
-fn reconstruct_fixed(xs : Array[Int64], block_size : Int, order : Int) -> Unit {
+fn reconstruct_fixed(
+  xs : Array[Int64],
+  block_size : Int32,
+  order : Int32,
+) -> Unit {
   let mut i = order
   while i < block_size {
     let pred = if order == 1 {
@@ -128,10 +132,10 @@ fn reconstruct_fixed(xs : Array[Int64], block_size : Int, order : Int) -> Unit {
 /// `shift` 已按规范解释为 s(5)：非负为算术右移，负值为左移。
 fn reconstruct_lpc(
   xs : Array[Int64],
-  block_size : Int,
-  order : Int,
+  block_size : Int32,
+  order : Int32,
   coeffs : Array[Int64],
-  shift : Int,
+  shift : Int32,
 ) -> Unit {
   let mut i = order
   while i < block_size {

@@ -10,7 +10,7 @@
 
 ///|
 /// 对字节区间 `[start, end)` 计算 CRC-8（多项式 0x07）。
-fn crc8_range(data : Bytes, start : Int, end : Int) -> Int {
+fn crc8_range(data : Bytes, start : Int32, end : Int32) -> Int32 {
   let mut c = 0
   let hi = if end < data.length() { end } else { data.length() }
   let mut i = start
@@ -30,7 +30,7 @@ fn crc8_range(data : Bytes, start : Int, end : Int) -> Int {
 
 ///|
 /// 对字节区间 `[start, end)` 计算 CRC-16（多项式 0x8005）。
-fn crc16_range(data : Bytes, start : Int, end : Int) -> Int {
+fn crc16_range(data : Bytes, start : Int32, end : Int32) -> Int32 {
   let mut c = 0
   let hi = if end < data.length() { end } else { data.length() }
   let mut i = start
