@@ -1,10 +1,13 @@
-# Audio codec: WAV (`codec/wav`)
+# Audio codecs: WAV (`codec/wav`) and FLAC (`codec/flac`)
 
-`codec/wav` gives moondsp a pure MoonBit WAV reader and writer, with no FFI; it builds for js / wasm-gc / native.
+`codec/wav` gives moondsp a pure MoonBit WAV reader and writer, and `codec/flac` a FLAC reader,
+with no FFI; both build for js / wasm-gc / native. Both are offline only: the audio path must
+not call them, because they allocate their results (ADR-0036, ADR-0041).
 
 | Package | Responsibility | Dependencies |
 |---|---|---|
 | `codec/wav` | RIFF/WAVE decoding and encoding | core only |
+| `codec/flac` | FLAC decoding | core only |
 
 ## WAV (`codec/wav`)
 
@@ -28,11 +31,36 @@ Samples are finite reals with nominal full scale ±1. PCM rounds to the nearest 
 even (as ffmpeg does), and clamps; float formats do not clamp. Both directions raise `WavError`
 for anything a WAV file could not describe exactly, so every decoded file can be encoded again.
 
+## FLAC (`codec/flac`)
+
+`decode` reads a whole FLAC stream (RFC 9639): bit depths from 4 to 32, one to eight channels,
+independent, left/side, right/side, and mid/side stereo, CONSTANT, VERBATIM, FIXED, and LPC
+subframes, wasted bits, Rice and Rice2 residuals with escapes, and fixed or variable block
+sizes. STREAMINFO must be the first metadata block, as RFC 9639 section 8 requires; decode
+skips every other block.
+
+```moonbit
+let file : FlacFile = @flac.decode(bytes)
+file.sample_rate()     // Int
+file.channels()        // Int
+file.frame_count()     // Int, samples per channel
+file.samples()         // ReadOnlyArray[Double] (interleaved by channel)
+file.bits_per_sample() // Int, 4 to 32
+```
+
+Each sample is the stream's integer divided by 2^(bits − 1), so it lies in [-1, 1) and decoding
+is lossless. `decode` raises `FlacError` instead of returning samples it cannot vouch for: a
+frame whose CRC-8 or CRC-16 fails, frames out of order or repeated (by their coded numbers),
+bytes between frames, a frame or sample that does not fit STREAMINFO's sample rate, channel
+count, or bit depth, and fewer samples than STREAMINFO's total. With a total, bytes after the
+last frame are ignored. `decode` does not check STREAMINFO's MD5.
+
 ## Support matrix
 
 | Capability | js | wasm-gc | native | Notes |
 |---|---|---|---|---|
 | WAV decode/encode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
+| FLAC decode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
 
 ## Tests
 
@@ -49,10 +77,26 @@ return exactly the samples ffmpeg was given. Regenerate it with ffmpeg on PATH:
 NEW_MOON_MOD=0 moon run scripts/gen_wav_fixtures --target native
 ```
 
+The contract of `codec/flac` is defined the same way, in
+[`codec/flac/flac_spec_test.mbt`](../codec/flac/flac_spec_test.mbt). Its streams come from a FLAC
+writer in the test that makes each choice RFC 9639 allows at random, so the expected samples are
+the ones it encoded. `encoder_crosscheck_test.mbt` decodes six files that libFLAC's `flac` and
+ffmpeg wrote, including the first 512 samples of the sample bank's `kalimba_g5`, and checks that
+they return exactly the samples each encoder was given. Regenerate it with flac, metaflac, and
+ffmpeg on PATH:
+
+```sh
+NEW_MOON_MOD=0 moon run scripts/gen_flac_fixtures --target native
+```
+
 ## License and sources
 
 - New code in this directory follows the repository LICENSE (Apache-2.0)
 - The WAV codec design follows the module of the same name in [yabaobao070510/moonvoice](https://github.com/yabaobao070510/moonvoice)
   (Apache-2.0); the code is an independent implementation
+- `codec/flac` is ported from [Xcsa-ee/moonflac](https://github.com/Xcsa-ee/moonflac) (Apache-2.0,
+  Copyright Xcsa-ee) at commit `151a1ac`, by e780671166-netizen in
+  [#287](https://github.com/dowdiness/moondsp/pull/287), with moonflac's later decoder fixes, and
+  modified for moondsp; each file keeps a notice of its source
 - AI tool use: the codec code was generated with AI assistance; its correctness is backed by the tests above and
   the external ffmpeg cross-check
