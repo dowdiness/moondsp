@@ -60,16 +60,6 @@ priv struct Block {
 }
 
 ///|
-/// 尝试在读取器当前位置解析帧头：任何帧头级失败（同步码、保留位、
-/// 变长帧号、CRC-8、截断）都折叠为 None，交给上层决定是否继续扫描；
-/// 帧头之后的子帧/CRC-16 错误则直接上抛，不静默跳过。
-fn try_parse_header(br : BitReader, info : StreamInfo) -> FrameHeader? {
-  Some(parse_frame_header(br, info)) catch {
-    _ => None
-  }
-}
-
-///|
 /// 解码帧体：各声道子帧 + 零填充到字节边界 + CRC-16 校验。
 /// 成功后读取器停在下一帧起点（字节边界）。
 fn decode_frame_body(
@@ -156,43 +146,27 @@ fn decorrelate(
 }
 
 ///|
-/// 定位并解码下一个完整块。
-/// 帧头级失败向后扫描同步码重同步（容忍尾部杂字节）；扫描到尽头返回 None。
-/// 子帧或 CRC-16 失败直接上抛，不跳帧。
+/// Decodes the frame that starts at the reader's position, or returns None at
+/// the end of the data. Frames follow each other with nothing between them, so
+/// any other bytes there are an error, never skipped.
 fn decode_next_block(
   br : BitReader,
   info : StreamInfo,
 ) -> Block? raise FlacError {
-  let mut header : FrameHeader? = None
-  let mut scan_done = false
-  while header is None && !scan_done {
-    let cur = br.pos >> 3
-    br.truncated = false
-    header = try_parse_header(br, info)
-    if header is None {
-      let next = scan_sync(br.data, cur + 1)
-      if next < 0 {
-        scan_done = true
-      } else {
-        br.seek(next * 8)
-      }
-    }
+  if br.pos >> 3 >= br.data.length() {
+    return None
   }
-  match header {
-    None => None
-    Some(h) => {
-      let temp : Array[Array[Int64]] = []
-      for _ in 0..<h.channels {
-        temp.push(Array::make(h.block_size, 0L))
-      }
-      decode_frame_body(br, h, temp)
-      Some({
-        block_size: h.block_size,
-        channels: h.channels,
-        samples: decorrelate(h, temp),
-      })
-    }
+  let h = parse_frame_header(br, info)
+  let temp : Array[Array[Int64]] = []
+  for _ in 0..<h.channels {
+    temp.push(Array::make(h.block_size, 0L))
   }
+  decode_frame_body(br, h, temp)
+  Some({
+    block_size: h.block_size,
+    channels: h.channels,
+    samples: decorrelate(h, temp),
+  })
 }
 
 ///|
@@ -255,13 +229,17 @@ fn verify_md5(
 }
 
 ///|
-/// 解码整条 FLAC 流。
+/// Decodes a whole FLAC stream.
 ///
-/// - 帧头级失败会向后扫描同步码尝试重同步（容忍尾部附带的标签等杂字节）；
-/// - 子帧或 CRC-16 失败直接报错，不跳帧，保证错误可见；
-/// - `STREAMINFO.total_samples` 非 0 时以此为准截断输出，且帧数不足会报
-///   Truncated 而不是静默少样本；
-/// - STREAMINFO 记录了 MD5 时校验解码 PCM 的 MD5（4–32 位全支持）。
+/// - Frames follow the metadata and each other with no bytes between them;
+///   decoding never skips ahead to the next sync code, so a damaged frame is an
+///   error rather than missing samples.
+/// - Every frame has the sample rate, channel count, and bit depth STREAMINFO
+///   declares.
+/// - When STREAMINFO gives the total sample count, the output has exactly
+///   that many frames: fewer is `Truncated`, and bytes after the last needed
+///   frame are ignored. Otherwise the frames run to the end of the data.
+/// - When STREAMINFO records an MD5, the decoded samples must match it.
 pub fn decode(data : Bytes) -> FlacFile raise FlacError {
   let meta = parse_metadata(data)
   let info = meta.stream_info
