@@ -143,7 +143,8 @@ check_manifest "graph/internal/model/moon.pkg" '^(dowdiness/moondsp/dsp)$'
 check_manifest "graph/internal/template/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/model))$'
 check_manifest "graph/internal/binding/moon.pkg" '^(dowdiness/moondsp/graph/internal/(model|template))$'
 check_manifest "graph/internal/runtime/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/(model|template)))$'
-check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/(model|template|runtime)))$'
+# The hot-swap crossfade computes its equal-power gains per sample with trig (ADR-0027).
+check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|trig|graph/internal/(model|template|runtime)))$'
 check_manifest "graph/internal/authoring/moon.pkg" '^(dowdiness/moondsp/(identity|graph/internal/(model|template|binding|runtime|staging)))$'
 
 # Scheduler and browser internals are intentionally looser for now than the

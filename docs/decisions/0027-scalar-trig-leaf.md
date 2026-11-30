@@ -52,6 +52,8 @@ dsp/  mini/
   their only user, and it calls `trig` directly.
 - The architecture boundary script lists `trig` as a leaf, and as the only
   moondsp import of `dsp` and an allowed import of Mini.
+- `graph/internal/staging` also imports `trig`, for the hot-swap crossfade's
+  per-sample equal-power gains (2026-11-30, issue #254).
 - A future allocation-free numeric helper that both sides need belongs in
   `trig` only if it is scalar trigonometry; anything else needs its own
   decision.
