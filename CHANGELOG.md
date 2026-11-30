@@ -182,6 +182,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lpf(cutoff)` and `bpm` to `bpm(tempo);`. Before the score
   tools load, completion offers only bindings, `let`, and `$:`.
 
+### Removed
+
+- The demo page `web/index.html` loses its Pattern Mode, and the demo
+  worklet `web/processor.js` its scheduler mode. Pattern and song playback
+  has one worklet, `web/scheduler-processor.js`, used by the live editor.
+  The Pattern Mode tests sent their first pattern from a fixed 200 ms timer
+  and failed under load when the engine had not started by then (#302).
+- **Breaking:** the `set-scheduler-bpm` worklet message and its
+  `tempo-updated` / `tempo-error` replies are gone; only the Pattern Mode
+  sent them. Tempo comes from `bpm(...)` in source. The
+  `set_scheduler_bpm` Wasm export remains for probes.
+
 ### Fixed
 
 - `.s(...)` no longer gets slower as a note goes on. To read the instrument

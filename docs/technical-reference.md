@@ -1582,12 +1582,11 @@ subsequent Play waits for cleanup. Cleanup awaits the browser's native
 not given a false cleanup acknowledgement. The opening signal has no authority
 over a session after successful activation.
 
-`set_scheduler_bpm` remains a lower-level demo/probe control, returning 0 on
-success and 1 on rejection. Its `set-scheduler-bpm` worklet message reports a
-`tempo-updated` or `tempo-error` receipt with a request revision. It uses the same
-tempo plan, but is not part of the live Player command API.
+`set_scheduler_bpm` remains a lower-level probe control, returning 0 on
+success and 1 on rejection. It uses the same tempo plan, but is not part of
+the Player command API and has no worklet message.
 `scheduler_bpm()` reports accepted tempo at the runtime's 0.001-BPM precision;
-source updates replace a previous demo tempo, including the omission default.
+source updates replace a previous direct tempo, including the omission default.
 Snapshots and preparation plans stay inside WASM.
 
 The browser audio owner also owns exactly one stereo room reverb, outside all

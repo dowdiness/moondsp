@@ -909,7 +909,7 @@ transactions; the old symbols and wire aliases are not retained.
 | `restart-playback` | `player-restart` with `{ id, input }` |
 | `pattern-updated`, `song-updated`, `playback-restarted`, and their old error replies | Correlate immediate `player-receipt` messages by `id`; handle `accepted`, `restartRequired`, and `message` |
 | `playback-superseded` / render-triggered `didRender()` acknowledgement | No replacement notification. Coalesce unsent edits in the host; accepted commands receive their own immediate receipts |
-| `PlaybackController.setTempo(data)` | `PlaybackController.handle({ type: "set-scheduler-bpm", bpm, revision })` for the separate legacy demo control |
+| `PlaybackController.setTempo(data)` and the `set-scheduler-bpm` worklet message | Author `bpm(...)` in source |
 
 Request IDs are positive safe integers. A receipt's `samplePosition` is the
 owner's next unrendered sample, not the removed `acceptedAtSample` or a promise
@@ -1349,13 +1349,12 @@ compatibility; direct string crossing is not the canonical JS/wasm-gc transport.
 | Entry point | Worklet module / registered processor | Purpose |
 |---|---|---|
 | Live editor | `web/scheduler-processor.js` / `moondsp-scheduler` | Pattern/song playback |
-| Demos and probe modes implemented in `processor.js` | `web/processor.js` / `moonbit-dsp` | Graph controls, hot swaps, topology edits, and optional scheduler/probe modes selected through processor options |
+| Graph demos implemented in `processor.js` | `web/processor.js` / `moonbit-dsp` | Graph controls, hot swaps, and topology edits selected through processor options |
 | Dedicated scheduler probes (`playwright-tests/scheduler-probe.spec.js`) | `web/scheduler-probe-processor.js` / `moondsp-scheduler-probe` | Isolated scheduler-path rendering probes |
 | Dedicated crackle probes (`playwright-tests/crackle-probe.spec.js`) | `web/crackle-probe-processor.js` / `moondsp-crackle-probe` | Isolated crackle-investigation rendering probes |
 
-The live page always uses the dedicated scheduler. Do not infer the registered
-processor's mode from its filename alone: `processor.js` also retains a
-scheduler path selected through `useScheduler` and available WASM exports.
+The live page always uses the dedicated scheduler; `processor.js` has no
+scheduler path.
 
 The dedicated probe tests load their own modules into `OfflineAudioContext`;
 they do not select a live-editor mode. These two probe modules are separate
@@ -1365,10 +1364,10 @@ run these dedicated probe suites.
 
 Message responsibilities:
 
-- Both scheduler paths use `PlaybackController` in `web/playback-controller.js`
-  for `player-update`, `player-restart`, `player-play`, `player-pause`, and the
-  separate revisioned demo `set-scheduler-bpm`. It returns immediate owner
-  receipts; it does not retain public tokens or wait for rendering.
+- Both scheduler worklets use `PlaybackController` in `web/playback-controller.js`
+  for `player-update`, `player-restart`, `player-play`, and `player-pause`. It
+  returns immediate owner receipts; it does not retain public tokens or wait
+  for rendering.
 - Each worklet owns WASM initialization, graph initialization, sample copying,
   readiness and runtime errors. The dedicated scheduler reports `ready` after
   graph initialization, carrying the `sampleRate` and `blockSize` it built the
@@ -1379,9 +1378,7 @@ Message responsibilities:
   `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and graph queue
   messages. These are not the dedicated live scheduler's protocol.
 
-Keep demo/probe behavior out of the dedicated scheduler. This division does not
-require removing the existing scheduler mode from the demo worklet or duplicating
-the shared playback protocol.
+Keep demo/probe behavior out of the dedicated scheduler.
 
 ## Live editor startup
 

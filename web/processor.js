@@ -1,10 +1,3 @@
-import { PlaybackController } from "./playback-controller.js";
-
-/** Commands the scheduler answers; they wait for Wasm instead of vanishing. */
-const PLAYER_COMMANDS = new Set([
-  "player-update", "player-restart", "player-play", "player-pause", "set-scheduler-bpm",
-]);
-
 class MoonBitDspProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -17,15 +10,12 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
     this.cutoff = Number(options?.processorOptions?.initialCutoff ?? 1800.0);
     this.ready = false;
     this.initError = null;
-    /** Player commands that arrived before Wasm was ready, in order. */
-    this.earlyCommands = [];
     this.wasm = null;
     this.prefersCompiledHotSwap = Boolean(options?.processorOptions?.useCompiledHotSwap);
     this.prefersCompiledTopologyEdit = Boolean(options?.processorOptions?.useCompiledTopologyEdit);
     this.prefersCompiledStereoHotSwap = Boolean(options?.processorOptions?.useCompiledStereoHotSwap);
     this.prefersCompiledStereoTopologyEdit = Boolean(options?.processorOptions?.useCompiledStereoTopologyEdit);
     this.prefersExitDeliverable = Boolean(options?.processorOptions?.useExitDeliverable);
-    this.prefersScheduler = Boolean(options?.processorOptions?.useScheduler);
     this.usesCompiledHotSwap = false;
     this.usesCompiledTopologyEdit = false;
     this.usesCompiledStereoHotSwap = false;
@@ -33,8 +23,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
     this.usesExitDeliverable = false;
     this.usesCompiledStereoGraph = false;
     this.usesCompiledGraph = false;
-    this.usesScheduler = false;
-    this.playback = null;
     this.reportedRuntimeError = false;
     this.telemetryCountdown = 0;
     this.telemetryWarmupBlocks = 16;
@@ -59,13 +47,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         this.delaySamples = Number(data.value);
       } else if (data.type === "set-cutoff") {
         this.cutoff = Number(data.value);
-      } else if (PLAYER_COMMANDS.has(data.type)) {
-        if (this.ready) this.handlePlayerCommand(data);
-        else if (this.initError === null) this.earlyCommands.push(data);
-      } else if (data.type === "set-scheduler-gain") {
-        if (this.usesScheduler && this.wasm && typeof this.wasm.set_scheduler_gain === "function") {
-          this.wasm.set_scheduler_gain(Number(data.gain));
-        }
       } else if (data.type === "queue-hot-swap") {
         if (this.usesCompiledHotSwap && this.wasm && typeof this.wasm.queue_compiled_hot_swap === "function") {
           const queued = this.wasm.queue_compiled_hot_swap();
@@ -256,22 +237,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         typeof this.wasm.process_exit_deliverable_block === "function" &&
         typeof this.wasm.exit_deliverable_output_sample === "function";
 
-      const supportsScheduler =
-        typeof this.wasm.init_scheduler_graph === "function" &&
-        typeof this.wasm.process_scheduler_block === "function" &&
-        typeof this.wasm.scheduler_left_sample === "function" &&
-        typeof this.wasm.scheduler_right_sample === "function" &&
-        typeof this.wasm.scheduler_bpm === "function" &&
-        typeof this.wasm.player_update_input === "function" &&
-        typeof this.wasm.player_restart_input === "function" &&
-        typeof this.wasm.player_play === "function" &&
-        typeof this.wasm.player_pause === "function" &&
-        typeof this.wasm.player_state === "function" &&
-        typeof this.wasm.player_mode === "function" &&
-        typeof this.wasm.scheduler_cycle_position === "function" &&
-        typeof this.wasm.player_pending_count === "function" &&
-        typeof this.wasm.player_skipped_count === "function";
-
       if (
         !this.usesCompiledHotSwap &&
         !this.usesCompiledTopologyEdit &&
@@ -286,23 +251,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         }
       }
 
-      if (
-        !this.usesCompiledHotSwap &&
-        !this.usesCompiledTopologyEdit &&
-        !this.usesCompiledStereoTopologyEdit &&
-        !this.usesCompiledStereoHotSwap &&
-        !this.usesExitDeliverable &&
-        this.prefersScheduler &&
-        supportsScheduler
-      ) {
-        const initialized = this.wasm.init_scheduler_graph(sampleRate, 128);
-        if (initialized) {
-          this.playback = new PlaybackController(this.wasm, reply => this.port.postMessage(reply));
-          this.usesScheduler = true;
-        }
-      }
-
-      if (!this.usesCompiledHotSwap && !this.usesCompiledTopologyEdit && !this.usesCompiledStereoTopologyEdit && !this.usesCompiledStereoHotSwap && !this.usesExitDeliverable && !this.usesScheduler && supportsCompiledStereoGraph) {
+      if (!this.usesCompiledHotSwap && !this.usesCompiledTopologyEdit && !this.usesCompiledStereoTopologyEdit && !this.usesCompiledStereoHotSwap && !this.usesExitDeliverable && supportsCompiledStereoGraph) {
         const initialized = this.wasm.init_compiled_stereo_graph(sampleRate, 128);
         if (initialized) {
           this.usesCompiledStereoGraph = true;
@@ -315,7 +264,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         !this.usesCompiledStereoTopologyEdit &&
         !this.usesCompiledStereoHotSwap &&
         !this.usesExitDeliverable &&
-        !this.usesScheduler &&
         !this.usesCompiledStereoGraph &&
         supportsCompiledGraph
       ) {
@@ -331,7 +279,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         !this.usesCompiledStereoTopologyEdit &&
         !this.usesCompiledStereoHotSwap &&
         !this.usesExitDeliverable &&
-        !this.usesScheduler &&
         !this.usesCompiledStereoGraph &&
         !this.usesCompiledGraph &&
         (
@@ -340,7 +287,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
           supportsCompiledStereoTopologyEdit ||
           supportsCompiledStereoHotSwap ||
           supportsExitDeliverable ||
-          supportsScheduler ||
           supportsCompiledStereoGraph ||
           supportsCompiledGraph
         )
@@ -356,7 +302,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         !this.usesCompiledStereoTopologyEdit &&
         !this.usesCompiledStereoHotSwap &&
         !this.usesExitDeliverable &&
-        !this.usesScheduler &&
         !this.usesCompiledStereoGraph &&
         !this.usesCompiledGraph &&
         typeof this.wasm.tick !== "function" &&
@@ -381,29 +326,15 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
             ? "compiled-stereo-hot-swap-dsp"
           : this.usesExitDeliverable
             ? "exit-deliverable-dsp"
-          : this.usesScheduler
-            ? "scheduler-dsp"
           : this.usesCompiledStereoGraph
           ? "compiled-stereo-dsp"
           : this.usesCompiledGraph
             ? "compiled-dsp"
             : "legacy-tick",
       });
-      const early = this.earlyCommands;
-      this.earlyCommands = [];
-      for (const data of early) this.handlePlayerCommand(data);
     } catch (error) {
       this.initError = error instanceof Error ? error.message : String(error);
-      this.earlyCommands = [];
       this.port.postMessage({ type: "error", message: this.initError });
-    }
-  }
-
-  handlePlayerCommand(data) {
-    if (this.usesScheduler) {
-      this.playback.handle(data);
-    } else if (data.type === "set-scheduler-bpm") {
-      this.port.postMessage({ type: "error", message: "Tempo requires scheduler playback" });
     }
   }
 
@@ -556,32 +487,6 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         left[index] = this.wasm.compiled_stereo_hot_swap_left_sample(index);
         if (right) {
           right[index] = this.wasm.compiled_stereo_hot_swap_right_sample(index);
-        }
-      }
-
-      this.reportBlockTelemetry(left, right);
-      return true;
-    }
-
-    if (this.usesScheduler) {
-      const processed = this.wasm.process_scheduler_block();
-      if (!processed) {
-        this.fillSilence(left, right);
-        if (!this.reportedRuntimeError) {
-          this.reportedRuntimeError = true;
-          this.port.postMessage({
-            type: "error",
-            message: "Scheduler block processing failed",
-          });
-        }
-        return true;
-      }
-
-
-      for (let index = 0; index < left.length; index += 1) {
-        left[index] = this.wasm.scheduler_left_sample(index);
-        if (right) {
-          right[index] = this.wasm.scheduler_right_sample(index);
         }
       }
 
