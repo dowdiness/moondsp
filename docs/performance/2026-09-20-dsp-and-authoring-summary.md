@@ -90,6 +90,19 @@ fn main {
 }
 ```
 
+**Hot-swap crossfade, same cause.** `equal_power_old_gain` /
+`equal_power_new_gain` in `graph/internal/staging` called `@math.cos` /
+`@math.sin` once per **sample** while a crossfade runs, 4 constructions per
+sample. They now call `@trig` too (progress ∈ [0, 1], angle ∈ [0, π/2]), and
+staging may import `trig`. A probe that swaps one `Dsp` (sine → output) for
+another with a 4,800-sample crossfade and renders 39 blocks: 19,754
+constructions before (9,728 in each gain function), 294 after, none growing
+with the fade. Same printed sum; gains bit-identical to core over 200,001
+progress values on wasm-gc, js, and native. Probe wasm SHA-256: before
+`9dd58b2eeea3e98b…`, after `c639418836652bab…`. The probe is the pan one with
+`DspHotSwap::from_graph(a, crossfade_samples=4800)`, `queue_swap(b)`, and
+`process` in the loop.
+
 The probe module imports functions, so the instrumenter now inserts its
 counters after the last import (Wasm text rejects definitions before an
 import); the browser module has no imports and instruments byte-identically.

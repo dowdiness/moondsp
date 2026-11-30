@@ -496,12 +496,12 @@ fn hot_swap_progress(position : Int32, crossfade_samples : Int32) -> Double {
 
 ///|
 fn equal_power_old_gain(progress : Double) -> Double {
-  @math.cos(progress * 0.5 * @math.PI)
+  @trig.cos(progress * 0.5 * @math.PI)
 }
 
 ///|
 fn equal_power_new_gain(progress : Double) -> Double {
-  @math.sin(progress * 0.5 * @math.PI)
+  @trig.sin(progress * 0.5 * @math.PI)
 }
 
 ///|
