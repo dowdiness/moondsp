@@ -7,16 +7,48 @@
 // 声道去相关 → 输出。声道去相关公式（left/right/side、mid/side 的
 // `mid' = (mid<<1)|(side&1)` 还原）经 ffmpeg 手造帧与真实文件双向验证；
 // side 声道位宽恒为 bps+1（bps=32 时 33 位，故子帧域用 Int64）。
-// 帧迭代逻辑集中在 `decode_next_block`，整文件 `decode` 与流式
-// `FlacStream` 共用同一条路径。
+// 帧迭代逻辑集中在 `decode_next_block`。
 
 ///|
-/// 整文件解码结果（planar：每声道一个样本数组，样本为 bps 位宽的有符号值）。
+/// Decoded FLAC content: interleaved samples in [-1, 1), each an integer
+/// sample of `bits_per_sample` bits divided by 2^(bits_per_sample - 1).
+#derive(Debug)
 pub struct FlacFile {
-  /// 流的 STREAMINFO 等元数据。
-  info : StreamInfo
-  /// 每声道样本（声道数 = `info.channels`）。
-  channels : Array[Array[Int32]]
+  priv sample_rate : Int32
+  priv channels : Int32
+  priv bits_per_sample : Int32
+  priv samples : ReadOnlyArray[Double]
+}
+
+///|
+/// Sample rate in Hz.
+pub fn FlacFile::sample_rate(self : FlacFile) -> Int32 {
+  self.sample_rate
+}
+
+///|
+/// Channel count. Samples are interleaved by channel.
+pub fn FlacFile::channels(self : FlacFile) -> Int32 {
+  self.channels
+}
+
+///|
+/// Interleaved samples; length = frame count × channel count.
+pub fn FlacFile::samples(self : FlacFile) -> ReadOnlyArray[Double] {
+  self.samples
+}
+
+///|
+/// The stream's bit depth, 4 to 32. Every sample is a multiple of
+/// 2^-(bits_per_sample - 1).
+pub fn FlacFile::bits_per_sample(self : FlacFile) -> Int32 {
+  self.bits_per_sample
+}
+
+///|
+/// Frame count (samples per channel).
+pub fn FlacFile::frame_count(self : FlacFile) -> Int32 {
+  self.samples.length() / self.channels
 }
 
 ///|
@@ -65,7 +97,7 @@ fn decode_frame_body(
     let pad = 8 - (br.pos & 7)
     for _ in 0..<pad {
       if br.read_bit() != 0 {
-        raise BadSubframe(reason="帧尾填充位非零")
+        raise InvalidStream("帧尾填充位非零")
       }
     }
   }
@@ -75,7 +107,7 @@ fn decode_frame_body(
   br.check()
   let actual = crc16_range(br.data, h.start_byte, crc_pos)
   if expect != actual {
-    raise BadCrc(kind="CRC-16", expected=actual, actual=expect)
+    raise CrcMismatch("CRC-16")
   }
 }
 
@@ -164,20 +196,6 @@ fn decode_next_block(
 }
 
 ///|
-/// 十六进制编码（MD5 错误消息用）。
-fn hex_string(bytes : Bytes) -> String {
-  let hexs : Array[String] = [
-    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
-  ]
-  let mut out = ""
-  for i in 0..<bytes.length() {
-    let v = bytes.unsafe_get(i).to_int()
-    out = out + hexs[v >> 4] + hexs[v & 0xF]
-  }
-  out
-}
-
-///|
 /// 若 STREAMINFO 写了 MD5（非全零）则校验：交织小端、每样本符号扩展到
 /// ceil(bps/8) 字节后紧凑打包（RFC 9639 §8.4，含 4/12/20 位等非 8 倍数
 /// 位深；8/16/24/32 位的打包方式此前已与 ffmpeg 写入值交叉验证）。
@@ -232,7 +250,7 @@ fn verify_md5(
   }
   let digest = dbuf.to_bytes()
   if !digest.equal(info.md5) {
-    raise Md5Mismatch(expected=hex_string(info.md5), actual=hex_string(digest))
+    raise Md5Mismatch
   }
 }
 
@@ -247,7 +265,7 @@ fn verify_md5(
 pub fn decode(data : Bytes) -> FlacFile raise FlacError {
   let meta = parse_metadata(data)
   let info = meta.stream_info
-  let br = BitReader::new(data)
+  let br = BitReader(data)
   br.seek(meta.frame_offset * 8)
   let out : Array[Array[Int32]] = []
   for _ in 0..<info.channels {
@@ -282,11 +300,21 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
   }
   if total > 0 && decoded < total {
     raise Truncated(
-      offset=data.length(),
-      need=(total - decoded).to_int(),
-      actual=decoded.to_int(),
+      "STREAMINFO declares " +
+      total.to_string() +
+      " samples; the frames hold " +
+      decoded.to_string(),
     )
   }
   verify_md5(info, out)
-  { info, channels: out, }
+  let channels = info.channels
+  let scale = 1.0 / (1L << (info.bits_per_sample - 1)).to_double()
+  {
+    sample_rate: info.sample_rate,
+    channels,
+    bits_per_sample: info.bits_per_sample,
+    samples: ReadOnlyArray::makei(out[0].length() * channels, i => {
+      out[i % channels][i / channels].to_double() * scale
+    }),
+  }
 }

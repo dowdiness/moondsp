@@ -10,27 +10,18 @@
 // 实现，解码器遇到的非 Truncated 错误都表示码流违反规范。
 
 ///|
-/// 解码过程中可能出现的错误。
+/// A recoverable FLAC decode failure. Every defect in the input returns this
+/// error instead of panicking; callers can match it but not construct it.
 #derive(Debug)
 pub suberror FlacError {
-  /// 数据长度不足（文件被截断）。
-  Truncated(offset~ : Int32, need~ : Int32, actual~ : Int32)
-  /// 文件开头不是 `fLaC` 魔数。
+  /// The input is not a FLAC stream: it does not start with `fLaC`.
   NotFlac
-  /// 元数据块（含 STREAMINFO）字段非法。
-  BadMetadata(reason~ : String)
-  /// 帧头字段非法。
-  BadFrameHeader(reason~ : String)
-  /// CRC-8 / CRC-16 校验失败。
-  BadCrc(kind~ : String, expected~ : Int32, actual~ : Int32)
-  /// 子帧头或子帧数据非法。
-  BadSubframe(reason~ : String)
-  /// 残差分区编码非法。
-  BadResidual(reason~ : String)
-  /// STREAMINFO 记录的 MD5 与解码 PCM 不符（数据已损坏）。
-  Md5Mismatch(expected~ : String, actual~ : String)
+  /// The input ends before the data its headers declare.
+  Truncated(String)
+  /// A metadata block, frame header, subframe, or residual breaks RFC 9639.
+  InvalidStream(String)
+  /// A frame header's CRC-8 or a frame's CRC-16 does not match its bytes.
+  CrcMismatch(String)
+  /// The decoded samples do not match the MD5 that STREAMINFO records.
+  Md5Mismatch
 }
-
-///|
-/// 移植适配:为统一错误包装(CodecError)提供 Debug 派生所需的方法声明。
-pub extend FlacError with @moonbitlang/core/debug.Debug::{to_repr}
