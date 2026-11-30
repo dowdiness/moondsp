@@ -1,6 +1,7 @@
 # ADR-0035: A player's note instruments are graph templates
 
-- **Status:** Accepted
+- **Status:** Accepted. Its "one key binds one slot" consequence is
+  superseded by [ADR-0038](0038-one-key-drives-several-targets.md).
 - **Date:** 2026-11-29
 - **Refines:** [ADR-0029](0029-platform-free-player.md) decision 1 (the sound
   set passes each instrument as a `NoteVoice`) and
@@ -49,7 +50,8 @@ any other graph.
 - The pitch is always MIDI to Hz. An instrument whose pitch slot takes MIDI,
   as the sampler's does, needs a template field for the unit.
 - `ControlBindingBuilder::build` still refuses a key bound twice, so a
-  template cannot yet send `Note` to two oscillators, detune, or FM.
-  Instruments are still the `@score.Instrument` constructors.
+  template cannot yet send `Note` to two oscillators, detune, or FM
+  (superseded by ADR-0038). Instruments are still the `@score.Instrument`
+  constructors.
 - Drums, instruments and the sampler still cross in three shapes: a graph, a
   template, and a parameter record.

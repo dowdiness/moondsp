@@ -362,7 +362,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   // The layout before templates existed, spelled out: [0] oscillator,
   // [1] adsr, [2] low-pass, [3] high-pass, the pitch on the oscillator.
   let control = (key, node, slot, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~))
+    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~, scale=1.0))
   }
   let spelled = () => {
     graph: @moondsp.AnalyzedGraph::analyze([
@@ -460,7 +460,8 @@ test "a player names the instrument whose template makes no pool, apart from the
     setup_error(only_bass(t => { ..t, pitch_node: 9, })),
     Some(InvalidInstrument(bass, Binding(InvalidNodeIndex(9)))),
   )
-  // The player binds Note and the voice frame; a template cannot rebind them.
+  // The player binds Note's pitch slot and the voice frame; a template
+  // cannot bind the same target again.
   assert_eq(
     setup_error(
       only_bass(t => {
@@ -468,7 +469,7 @@ test "a player names the instrument whose template makes no pool, apart from the
         controls: [@moondsp.ControlBinding(key=Gain, target=Voice(Gain))],
       }),
     ),
-    Some(InvalidInstrument(bass, Binding(DuplicateKey(Gain)))),
+    Some(InvalidInstrument(bass, Binding(DuplicateVoiceBinding(Gain, Gain)))),
   )
   // Valid sounds in a format the scheduler cannot run.
   assert_eq(

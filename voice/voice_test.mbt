@@ -1554,3 +1554,55 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   scan()
   assert_eq(store.register(0, waveform, root_pitch=60.0), None)
 }
+
+///|
+test "one follower sets every target its key binds, each at its scale" {
+  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  // Two gains in series, both following Lpf: the second at twice the value.
+  let pool = @voice.BoundVoicePool(
+    AnalyzedGraph::analyze([
+      DspNode::constant(1.0),
+      DspNode::adsr(
+        attack_ms=0.01,
+        decay_ms=0.01,
+        sustain=1.0,
+        release_ms=1000.0,
+      ),
+      DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
+      DspNode::gain(2, 1.0),
+      DspNode::gain(3, 1.0),
+      DspNode::output(4),
+    ]),
+    ctx,
+    ControlBindingBuilder()
+    .bind(key=@control.Control::Lpf, node_index=3, slot=GraphParamSlot::Value0)
+    .bind(
+      key=@control.Control::Lpf,
+      node_index=4,
+      slot=GraphParamSlot::Value0,
+      scale=2.0,
+    ),
+    max_voices=1,
+  )
+  assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(2))
+  let left = AudioBuffer::filled(4)
+  let right = AudioBuffer::filled(4)
+  let level = () => {
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(ctx, left, right)
+    left.get(3)
+  }
+  let handle = pool.note_on(fixed([])).unwrap()
+  for _ in 0..<100 {
+    ignore(level())
+  }
+  let full = level()
+  let quarter = (_ : Int64, _ : Int64) => @control.ControlValue::of(0.25)
+  assert_true(pool.follow(handle, pool.follower(Lpf, quarter).unwrap()))
+  // One follower for the key, however many targets it binds.
+  assert_true(pool.followed(handle, 1) is None)
+  pool.update_follows(0L, 1L)
+  // 0.25 × 0.5: only the first target would give 0.25, only the second 0.5.
+  assert_true((level() / full - 0.125).abs() < 0.000001)
+}

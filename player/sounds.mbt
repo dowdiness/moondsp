@@ -64,11 +64,16 @@ fn make_note_pool(
   @moondsp.BoundVoicePool(
     template.graph,
     ctx,
-    with_controls(voice_frame_bindings(), template.controls).bind(
-      key=Note,
-      node_index=template.pitch_node,
-      slot=template.pitch_slot,
-      unit=MidiToHz,
+    // The pitch slot binds before `controls`, so it is `Note`'s first and
+    // primary target.
+    with_controls(
+      voice_frame_bindings().bind(
+        key=Note,
+        node_index=template.pitch_node,
+        slot=template.pitch_slot,
+        unit=MidiToHz,
+      ),
+      template.controls,
     ),
     max_voices=template.voices,
   )
@@ -131,7 +136,7 @@ fn envelope_and_filter_controls() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
   let graph = (node, slot, key, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~))
+    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~, scale=1.0))
   }
   [
     graph(1, @moondsp.GraphParamSlot::Value0, Attack, SecondsToMs),
