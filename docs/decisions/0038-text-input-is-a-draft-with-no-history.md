@@ -31,16 +31,20 @@ structure for both kinds (ADR-0031).
 
 1. **Text input is prepared as a Draft with no history would prepare it.**
    `PlaybackInput::text(text)` takes a fresh source epoch and the text's
-   source map, so its events carry origins local to that text, which no other
-   Draft can locate. It raises `DraftEditError` only when draft identities run
-   out; problems in the source are still reported by `compile`.
-2. **The wire is unchanged.** `kind: "text"` decodes to the same input, and
+   source map, so its events carry origins local to that text. It raises
+   `DraftEditError` only when draft identities run out; problems in the
+   source are still reported by `compile`.
+2. **No Draft takes a text input's epoch.** Draft epochs count up from 1 and
+   text epochs count down from 2^53 - 1, so origins of text the player
+   prepared never resolve in a Draft — not in the receiver's instance, and not
+   in a sender's that counts from 1, such as the browser's authoring module.
+3. **The wire is unchanged.** `kind: "text"` decodes to the same input, and
    receipts still report a null `draftVersion` for it: the sender has no Draft.
-3. **Compiling has one path.** `CompiledMaterial` is `Pattern` or `Song`, both
+4. **Compiling has one path.** `CompiledMaterial` is `Pattern` or `Song`, both
    tracked. `parse_untracked_source`, the untracked material variants and the
    optional arguments of the player-source parser are removed.
    `PlaybackInput::version()` is always present.
-4. **Untracked material remains for content built without source text**, such
+5. **Untracked material remains for content built without source text**, such
    as `PatternDoc::lower()` and `@mini.parse_song`, played through
    `Score::pattern` / `Score::song`.
 
@@ -49,7 +53,8 @@ structure for both kinds (ADR-0031).
 - Text input gets the Draft's 32-level syntax depth limit; with a player's
   query window both kinds already had the 8192-character limit and admission.
 - Text input records onset observations, since its events have origins.
-- Each text input takes a draft epoch from the receiver's counter.
+- Continuity across updates does not depend on epochs: it is keyed by pattern
+  structure and occurrence identity (ADR-0031, ADR-0033).
 - Tests and test pages keep sending text without depending on an untracked
   path.
 

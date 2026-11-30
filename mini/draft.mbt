@@ -5,7 +5,14 @@ const DRAFT_SOURCE_LIMIT : Int32 = 8192
 const DRAFT_IDENTITY_MAX : Int64 = 9007199254740991L
 
 ///|
+/// The last epoch a Draft took; Draft epochs count up from 1.
 let draft_epoch_counter : Ref[Int64] = Ref(0L)
+
+///|
+/// The last epoch a text input took; text epochs count down from
+/// `DRAFT_IDENTITY_MAX`, so no Draft, in this instance or another that counts
+/// from 1, takes one.
+let text_epoch_counter : Ref[Int64] = Ref(DRAFT_IDENTITY_MAX + 1L)
 
 ///|
 /// An opaque document epoch and revision. Only Draft issues versions.
@@ -314,14 +321,23 @@ fn SourceMap::empty(epoch : @identity.SourceEpoch) -> SourceMap {
 
 ///|
 fn next_draft_epoch() -> @identity.SourceEpoch raise DraftEditError {
-  guard draft_epoch_counter.val < DRAFT_IDENTITY_MAX else {
-    raise IdentityExhausted
-  }
   let next = draft_epoch_counter.val + 1L
+  guard next < text_epoch_counter.val else { raise IdentityExhausted }
   let epoch = @identity.SourceEpoch::SourceEpoch(next) catch {
     _ => raise IdentityExhausted
   }
   draft_epoch_counter.val = next
+  epoch
+}
+
+///|
+fn next_text_epoch() -> @identity.SourceEpoch raise DraftEditError {
+  let next = text_epoch_counter.val - 1L
+  guard next > draft_epoch_counter.val else { raise IdentityExhausted }
+  let epoch = @identity.SourceEpoch::SourceEpoch(next) catch {
+    _ => raise IdentityExhausted
+  }
+  text_epoch_counter.val = next
   epoch
 }
 
@@ -611,12 +627,13 @@ fn PlaybackInput::PlaybackInput(
 
 ///|
 /// `input` as a Draft with no history would prepare it, for a caller that
-/// keeps no Draft: its events carry origins in `input`, which no other Draft
-/// can locate. Problems in the source are reported by `compile`.
+/// keeps no Draft. Its events carry origins in `input`, in an epoch no Draft
+/// takes, so no Draft locates them. Problems in the source are reported by
+/// `compile`.
 pub fn PlaybackInput::text(
   input : String,
 ) -> PlaybackInput raise DraftEditError {
-  let (at, mode, sources) = fresh_sources(input)
+  let (at, mode, sources) = fresh_sources(input, next_text_epoch())
   PlaybackInput(
     input,
     match mode {
@@ -781,11 +798,11 @@ pub fn Draft::Draft(input : String) -> Draft raise DraftEditError {
 }
 
 ///|
-/// A new Draft's version, tracking and source map for `input`.
+/// A new version, tracking and source map in `epoch` for `input`.
 fn fresh_sources(
   input : String,
+  epoch : @identity.SourceEpoch,
 ) -> (DraftVersion, DraftTracking, SourceMap) raise DraftEditError {
-  let epoch = next_draft_epoch()
   let facts = draft_recognize(input)
   let mode = draft_tracking(facts, Pattern)
   let empty = SourceMap::empty(epoch)
@@ -801,7 +818,7 @@ fn Draft::starting_with(
   input : String,
   query_window : @pattern.QueryWindow?,
 ) -> Draft raise DraftEditError {
-  let (at, mode, sources) = fresh_sources(input)
+  let (at, mode, sources) = fresh_sources(input, next_draft_epoch())
   let analysis = draft_analysis(input, at, mode, sources, query_window)
   { input, at, mode, sources, analysis, query_window, }
 }

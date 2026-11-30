@@ -201,17 +201,60 @@ fn pitch_of(event : @score.ScoreEvent) -> Double? {
 }
 
 ///|
-/// `input` parsed as a Draft with no history would parse it, as a result.
+/// `input` parsed as its text input would be, as a result.
 fn parse_play_source(
   input : String,
   query_window? : @pattern.QueryWindow,
 ) -> Result[PlaySource, SourceProblem] {
-  let (_, _, sources) = fresh_sources(input) catch {
+  let (_, _, sources) = fresh_sources(input, next_text_epoch()) catch {
     _ => abort("draft identities exhausted")
   }
   try parse_tracked_source(input, query_window, sources) catch {
     problem => Err(problem)
   } noraise {
     source => Ok(source)
+  }
+}
+
+///|
+test "a player source lowers to the same material tracked and untracked" {
+  for
+    text in [
+      "note(\"60 [62 64] ~\").every(2, rev()).jux(fast(2)).gain(0)", "chord(\"C+7 F#m7 Cø7\").rev().slow(2).gate(0.5)",
+      "s(\"bd(3,8) sd*2 hh/2?\").degradeBy(0.3).lpf(800).pan(0.2)", "/* 𝄞 */ let tone = note(\"C-1 F#3\"); bpm(120); let group = tone; stack(group,group.rev())",
+      "let tone = note(\"60\");\n$: tone\n$: chord(\"C\")", "silence() + s(\"~ bd\")",
+    ] {
+    guard parse_play_source(text) is Ok({ body: Pattern(doc), .. }) else {
+      fail("expected a pattern: \{text}")
+    }
+    let tracked = doc.lower_tracked()
+    let untracked = doc.lower()
+    let span = @pattern.TimeSpan(
+      @pattern.Rational::from_int(0),
+      @pattern.Rational::from_int(4),
+    )
+    let exact = tracked.query(span)
+    let general = untracked.query_sourced_events(span)
+    // The audible event, without the source identities only tracked events carry.
+    let audible = (event : @pattern.Event[@score.ScoreEvent]) => {
+      (event.whole, event.part, event.value.controls.entries())
+    }
+    @debug.assert_eq(
+      exact.map(e => audible(e.event())),
+      general.map(e => audible(e.event())),
+    )
+    assert_eq(
+      exact.map(e => e.pattern_node_path()),
+      general.map(e => e.pattern_node_path()),
+    )
+    let exact_entries = tracked.pat().entries()
+    let general_entries = untracked.pat().entries()
+    assert_eq(
+      exact_entries.map(e => (e.entry_key(), e.entry_period())),
+      general_entries.map(e => (e.entry_key(), e.entry_period())),
+    )
+    for index, entry in exact_entries {
+      assert_true(entry.same_content(general_entries[index]))
+    }
   }
 }
