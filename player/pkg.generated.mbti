@@ -5,9 +5,9 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/voice",
@@ -104,7 +104,8 @@ pub fn Player::bpm(Self) -> Double
 pub fn Player::compile(Self, @mini.PlaybackInput) -> Score raise ScoreError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::mode(Self) -> ScoreKind?
-pub fn Player::onsets(Self) -> @scheduler.OnsetBuffer
+pub fn Player::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
+pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
 pub fn Player::pause(Self) -> Unit raise PlayerError
 pub fn Player::pending_materials(Self) -> Int32
 pub fn Player::play(Self) -> Unit raise PlayerError
@@ -114,7 +115,6 @@ pub fn Player::restart(Self, Score) -> Unit raise PlayerError
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Unit
 pub fn Player::set_tempo(Self, Tempo) -> Unit raise PlayerError
-pub fn Player::signals(Self) -> @scheduler.SignalBuffer
 pub fn Player::skipped_materials(Self) -> Int32
 pub fn Player::state(Self) -> PlayState
 pub fn Player::update(Self, Score) -> Unit raise PlayerError

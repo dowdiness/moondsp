@@ -41,8 +41,12 @@ pub struct PatternScheduler {
   priv route : (@score.Sound) -> Int32
   priv active_notes : @voice_runtime.ActiveNotes
   priv playback_state : @playback.PlaybackState
-  priv mut onsets : OnsetBuffer?
-  priv mut signals : SignalBuffer?
+  priv mut onset_observer : ((
+    Int64,
+    @pattern.EventWithOrigin[@score.ScoreEvent],
+  ) -> Unit)?
+  priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
+  priv following : FollowingVoices
 }
 
 ///|
@@ -78,8 +82,9 @@ pub fn PatternScheduler::PatternScheduler(
     route,
     active_notes: @voice_runtime.ActiveNotes(),
     playback_state: @playback.PlaybackState(),
-    onsets: None,
-    signals: None,
+    onset_observer: None,
+    signal_observer: None,
+    following: FollowingVoices(pools),
   }
 }
 
@@ -170,11 +175,11 @@ fn PatternScheduler::process_single_event(
               end_sample~,
               musical_end?,
             )
-            if self.signals is Some(signals) {
-              signals.follow(controls.controls, pool, instrument, handle)
-            }
-            if onset_sample >= 0L && self.onsets is Some(buffer) {
-              buffer.record(onset_sample, source)
+            self.follow_voice(instrument, handle, controls.controls)
+            if self.onset_observer is Some(report) &&
+              source is Some(source) &&
+              onset_sample >= 0L {
+              report(onset_sample, source)
             }
           }
         }
@@ -271,9 +276,7 @@ fn PatternScheduler::process_block_events(
   for pool in self.pools {
     pool.update_follows(at.num, at.den)
   }
-  if self.signals is Some(signals) {
-    signals.observe(self.pools, at, frame.sample_begin)
-  }
+  self.observe_followed(at, frame.sample_begin)
   // Ceil may put a preceding block's final fractional onset at this block's
   // first sample. Retain that query result for one block; never query history.
   for sourced in self.previous_events {
