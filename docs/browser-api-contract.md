@@ -1364,7 +1364,7 @@ run these dedicated probe suites.
 
 Message responsibilities:
 
-- Both scheduler worklets use `PlaybackController` in `web/playback-controller.js`
+- The dedicated scheduler uses `PlaybackController` in `web/playback-controller.js`
   for `player-update`, `player-restart`, `player-play`, and `player-pause`. It
   returns immediate owner receipts; it does not retain public tokens or wait
   for rendering.
@@ -1373,8 +1373,8 @@ Message responsibilities:
   graph initialization, carrying the `sampleRate` and `blockSize` it built the
   player for; the page checks drafts against that format. It refreshes Player
   status every 32 rendered quanta.
-- `set-scheduler-gain` is handled by the worklets, not the shared controller.
-- `processor.js` additionally handles demo controls such as `set-freq`,
+- `set-scheduler-gain` is handled by the dedicated scheduler, not the shared controller.
+- `processor.js` handles demo controls such as `set-freq`,
   `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and graph queue
   messages. These are not the dedicated live scheduler's protocol.
 
