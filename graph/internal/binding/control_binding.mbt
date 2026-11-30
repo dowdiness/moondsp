@@ -52,9 +52,11 @@ pub extend VoiceParam with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend VoiceParam with Eq::{not_equal, equal}
 
 ///|
+/// What a bound key sets. A graph parameter takes the score value through
+/// `unit`; a voice-frame parameter takes it as it is.
 #derive(Debug, Eq)
 pub(all) enum BindingTarget {
-  Graph(Int32, @model.GraphParamSlot)
+  Graph(node~ : Int32, slot~ : @model.GraphParamSlot, unit~ : ControlUnit)
   Voice(VoiceParam)
 }
 
@@ -69,7 +71,6 @@ pub extend BindingTarget with Eq::{not_equal, equal}
 priv struct ControlBinding[K] {
   key : K
   target : BindingTarget
-  unit : ControlUnit
 }
 
 ///|
@@ -111,9 +112,8 @@ pub fn[K] ControlBindingBuilder::bind(
   self : ControlBindingBuilder[K],
   key~ : K,
   target~ : BindingTarget,
-  unit~ : ControlUnit,
 ) -> ControlBindingBuilder[K] {
-  self.bindings.push({ key, target, unit, })
+  self.bindings.push({ key, target, })
   self
 }
 
@@ -167,8 +167,8 @@ pub fn[K : Eq + Hash] ControlBindingBuilder::build(
       return Err(ControlBindingError::DuplicateKey(binding.key))
     }
     seen_keys[binding.key] = true
-    let (node_index, slot) = match binding.target {
-      Graph(node_index, slot) => (node_index, slot)
+    let (node_index, slot, unit) = match binding.target {
+      Graph(node~, slot~, unit~) => (node, slot, unit)
       // A new voice starts with unit gain, centre pan, and no send.
       Voice(Gain) => {
         defaults.push(1.0)
@@ -190,7 +190,7 @@ pub fn[K : Eq + Hash] ControlBindingBuilder::build(
     }
     let node = compiled_template.node_at(node_index)
     defaults.push(
-      binding.unit.invert(
+      unit.invert(
         match slot {
           Value0 => node.value0()
           Value1 => node.value1()
@@ -223,13 +223,9 @@ pub fn[K] ControlBindingMap::resolve_controls(
   for i in 0..<self.bindings.length() {
     let binding = self.bindings[i]
     match (binding.target, value_of(binding.key)) {
-      (Graph(node_index, slot), Some(value)) =>
+      (Graph(node~, slot~, unit~), Some(value)) =>
         result.push(
-          @model.GraphControl::set_param(
-            node_index,
-            slot,
-            binding.unit.convert(value),
-          ),
+          @model.GraphControl::set_param(node, slot, unit.convert(value)),
         )
       _ => ()
     }
@@ -238,7 +234,8 @@ pub fn[K] ControlBindingMap::resolve_controls(
 }
 
 ///|
-/// Visit each voice-frame-bound key `value_of` gives a value, in binding order.
+/// Visit each voice-frame binding whose key `value_of` gives a value, in
+/// binding order.
 pub fn[K] ControlBindingMap::each_voice_value(
   self : ControlBindingMap[K],
   value_of : (K) -> Double?,
@@ -253,17 +250,14 @@ pub fn[K] ControlBindingMap::each_voice_value(
 }
 
 ///|
-/// The target and unit `key` is bound to, if any.
-pub fn[K : Eq] ControlBindingMap::binding(
+/// Visit every binding, in binding order.
+pub fn[K] ControlBindingMap::each_binding(
   self : ControlBindingMap[K],
-  key : K,
-) -> (BindingTarget, ControlUnit)? {
+  f : (K, BindingTarget) -> Unit,
+) -> Unit {
   for binding in self.bindings {
-    if binding.key == key {
-      return Some((binding.target, binding.unit))
-    }
+    f(binding.key, binding.target)
   }
-  None
 }
 
 ///|
