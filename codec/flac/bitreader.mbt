@@ -10,28 +10,34 @@
 // Reading past the end raises Truncated.
 
 ///|
-/// MSB-first bit reader.
+/// MSB-first bit reader. The position is a byte index, which never passes the
+/// data's length, and a bit within that byte, so it cannot overflow.
 priv struct BitReader {
   data : BytesView
-  mut pos : Int32 // current bit position, from 0
+  mut byte : Int32
+  mut bit : Int32 // 0 to 7, from the most significant bit
 }
 
 ///|
 /// A reader over `data`, starting at its first bit.
 fn BitReader::BitReader(data : BytesView) -> BitReader {
-  { data, pos: 0, }
+  { data, byte: 0, bit: 0, }
 }
 
 ///|
 /// Reads one bit (MSB first).
 fn BitReader::read_bit(self : BitReader) -> Int32 raise FlacError {
-  let byte_index = self.pos >> 3
-  guard byte_index < self.data.length() else {
+  guard self.byte < self.data.length() else {
     raise Truncated("subframes run past the end of the data")
   }
-  let shift = 7 - (self.pos & 7)
-  self.pos += 1
-  (self.data.unsafe_get(byte_index).to_int() >> shift) & 1
+  let v = (self.data.unsafe_get(self.byte).to_int() >> (7 - self.bit)) & 1
+  if self.bit == 7 {
+    self.bit = 0
+    self.byte += 1
+  } else {
+    self.bit += 1
+  }
+  v
 }
 
 ///|
@@ -65,12 +71,12 @@ fn BitReader::read_sample64(
 ///|
 /// Whether the position is on a byte boundary.
 fn BitReader::is_aligned(self : BitReader) -> Bool {
-  (self.pos & 7) == 0
+  self.bit == 0
 }
 
 ///|
 /// The data after the bytes read so far; the position must be on a byte
 /// boundary.
 fn BitReader::rest(self : BitReader) -> BytesView {
-  self.data[self.pos >> 3:]
+  self.data[self.byte:]
 }
