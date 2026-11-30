@@ -230,9 +230,10 @@ with a Draft sends its prepared input, whose `draft` carries the version and
 source map. A caller without one sends `{ schema: 2, text }`, and the player
 prepares it as a Draft with no history would, so its events still carry
 origins, local to that text (ADR-0040). Whether the text is a pattern or a
-song is read from the text. Play/Pause contain no input. Every receipt has
-the submitted `draftVersion: [epoch, revision]`, or `null` for text and
-Play/Pause. Malformed witnesses are rejected, never retried as plain text.
+song is read from the text. Play/Pause contain no input. A receipt names its
+request ID; it does not repeat the input. Malformed witnesses are rejected,
+never retried as plain text. The worklet passes the wire to the Wasm
+unread; all validation happens there.
 
 Source is limited to 8192 UTF-16 code units; the complete wire envelope is limited
 to 2097152. The receiver validates integer IDs, UTF-16 ranges, complete atom and

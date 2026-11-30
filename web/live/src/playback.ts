@@ -378,9 +378,8 @@ export class Player {
     const pending = this.pending.get(receipt.id.value);
     if (!pending) return;
     this.pending.delete(receipt.id.value);
-    if (receipt.operation !== pending.operation ||
-        !sameDraftVersion(receipt.draftVersion, pending.input?.draftVersion ?? null)) {
-      const error = new Error("Player receipt operation/version mismatch");
+    if (receipt.operation !== pending.operation) {
+      const error = new Error("Player receipt operation mismatch");
       pending.reject(error);
       this.fail(error.message);
       return;

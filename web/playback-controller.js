@@ -1,7 +1,6 @@
 // Audio-owner adapter for the unified source/player ABI. All replies are
 // immediate owner receipts; render is only used to refresh diagnostics.
 const RESTART_REQUIRED = 2;
-const MAX_WIRE_CODE_UNITS = 2097152;
 const PLAYBACK_STATES = ["Empty", "Ready", "Playing", "Paused", "Ended", "Fault"];
 const PLAYBACK_MODES = ["none", "pattern", "song"];
 
@@ -35,53 +34,23 @@ export class PlaybackController {
     };
   }
 
-  receipt(id, operation, status, message, draftVersion = null) {
+  receipt(id, operation, status, message) {
     const snapshot = this.snapshot();
     this.post({ type: "player-receipt", id, operation, accepted: status === 0,
-      restartRequired: status === RESTART_REQUIRED, message, draftVersion, ...snapshot });
+      restartRequired: status === RESTART_REQUIRED, message, ...snapshot });
   }
 
-  validateWire(wire) {
-    if (typeof wire !== "string") return { error: "invalid playback input payload" };
-    if (wire.length > MAX_WIRE_CODE_UNITS) return { error: "playback input exceeds 2097152 UTF-16 code units" };
-    for (let i = 0; i < wire.length; i++) {
-      const code = wire.charCodeAt(i);
-      if (code >= 0xd800 && code <= 0xdbff) {
-        if (i + 1 >= wire.length || wire.charCodeAt(i + 1) < 0xdc00 || wire.charCodeAt(i + 1) > 0xdfff) {
-          return { error: "invalid UTF-16 surrogate pair" };
-        }
-        i++;
-      } else if (code >= 0xdc00 && code <= 0xdfff) {
-        return { error: "invalid UTF-16 surrogate pair" };
-      }
-    }
-    let envelope;
-    try { envelope = JSON.parse(wire); } catch (_) { return { error: "invalid playback input wire" }; }
-    if (!envelope || typeof envelope !== "object" || envelope.schema !== 2 ||
-        typeof envelope.text !== "string") {
-      return { error: "invalid playback input header" };
-    }
-    if (!Object.prototype.hasOwnProperty.call(envelope, "draft")) return { wire, version: null };
-    const version = envelope.draft?.version;
-    if (!Array.isArray(version) || version.length !== 2 ||
-        !Number.isSafeInteger(version[0]) || version[0] <= 0 ||
-        !Number.isSafeInteger(version[1]) || version[1] < 0) {
-      return { error: "invalid playback draft version" };
-    }
-    return { wire, version };
-  }
-
+  // The wire is opaque here: the Wasm validates and decodes it.
   update(data, restart) {
     const operation = restart ? "restart" : "update";
-    const checked = this.validateWire(data.input);
-    if (checked.error) {
-      this.receipt(data.id, operation, 1, checked.error);
+    if (typeof data.input !== "string") {
+      this.receipt(data.id, operation, 1, "invalid playback input payload");
       return;
     }
     this.wasm.clear_playback_input();
-    for (let i = 0; i < checked.wire.length; i++) this.wasm.push_playback_char(checked.wire.charCodeAt(i));
+    for (let i = 0; i < data.input.length; i++) this.wasm.push_playback_char(data.input.charCodeAt(i));
     const status = this.wasm[restart ? "player_restart_input" : "player_update_input"]();
-    this.receipt(data.id, operation, status, status === 0 ? "" : this.errorMessage(), checked.version);
+    this.receipt(data.id, operation, status, status === 0 ? "" : this.errorMessage());
   }
 
   handle(data) {

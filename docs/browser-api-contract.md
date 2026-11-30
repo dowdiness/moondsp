@@ -1287,9 +1287,10 @@ browser's native resume promise pending.
 `decodeWorkletMessage` is the single live-editor wire decoder. It turns
 `unknown` into complete typed events or an explicit protocol failure, which
 tears down the graph and enables Retry. `player-receipt` includes the request
-ID, operation, acceptance, submitted `draftVersion` (or null for text inputs
-and Play/Pause), and full state projection: `state`, `mode`, `cyclePosition`,
-`samplePosition`, `tempo`, `pendingCount`, and `skippedCount`. `PlaybackController`
+ID, operation, acceptance, and full state projection: `state`, `mode`,
+`cyclePosition`, `samplePosition`, `tempo`, `pendingCount`, and
+`skippedCount`. It does not repeat the input; the page knows what it sent
+under each ID. `PlaybackController`
 converts the low-level ABI codes before publishing either kind of message:
 `state` is `Empty`/`Ready`/`Playing`/`Paused`/`Ended`/`Fault`, and `mode` is
 `none`/`pattern`/`song`. The live decoder validates those strings; it does not

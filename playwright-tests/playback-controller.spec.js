@@ -63,7 +63,7 @@ for (const [reason, input] of [
     }, input);
     expect(result.before.state).toBe('Playing');
     expect(result.rejected).toMatchObject({
-      id: 2, accepted: false, draftVersion: input.draft?.version ?? null,
+      id: 2, operation: 'restart', accepted: false,
     });
     expect(result.after).toEqual(result.before);
     expect(result.continued.samplePosition).toBe(result.before.samplePosition + 128);
