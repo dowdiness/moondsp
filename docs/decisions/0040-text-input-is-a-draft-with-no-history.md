@@ -1,4 +1,4 @@
-# ADR-0038: Text input is a draft with no history
+# ADR-0040: Text input is a draft with no history
 
 - **Status:** Accepted
 - **Date:** 2026-11-30

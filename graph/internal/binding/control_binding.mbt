@@ -52,9 +52,17 @@ pub extend VoiceParam with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend VoiceParam with Eq::{not_equal, equal}
 
 ///|
+/// What a bound key sets. A graph parameter takes the score value through
+/// `unit`, times `scale`, so one key can drive several parameters at fixed
+/// ratios (ADR-0038). A voice-frame parameter takes the score value as it is.
 #derive(Debug, Eq)
 pub(all) enum BindingTarget {
-  Graph(Int32, @model.GraphParamSlot)
+  Graph(
+    node~ : Int32,
+    slot~ : @model.GraphParamSlot,
+    unit~ : ControlUnit,
+    scale~ : Double,
+  )
   Voice(VoiceParam)
 }
 
@@ -69,7 +77,6 @@ pub extend BindingTarget with Eq::{not_equal, equal}
 priv struct ControlBinding[K] {
   key : K
   target : BindingTarget
-  unit : ControlUnit
 }
 
 ///|
@@ -77,7 +84,12 @@ priv struct ControlBinding[K] {
 pub enum ControlBindingError[K] {
   InvalidNodeIndex(Int32)
   InvalidSlotForNode(Int32, @model.GraphParamSlot)
-  DuplicateKey(K)
+  /// The key binds this graph parameter twice.
+  DuplicateGraphBinding(K, Int32, @model.GraphParamSlot)
+  /// The key binds this voice-frame parameter twice.
+  DuplicateVoiceBinding(K, VoiceParam)
+  /// The key's scale on a graph parameter is zero or not finite.
+  InvalidScale(K)
   /// Binding (key, node_index) targets a template node that
   /// optimize_graph eliminated. Prevents silent set_param no-ops.
   OrphanBinding(K, Int32)
@@ -106,21 +118,21 @@ pub fn[K] ControlBindingBuilder::ControlBindingBuilder() -> ControlBindingBuilde
 }
 
 ///|
-/// Add a binding. Mutates internal array, returns self for chaining.
+/// Add a binding. A key may bind several targets. Mutates internal array,
+/// returns self for chaining.
 pub fn[K] ControlBindingBuilder::bind(
   self : ControlBindingBuilder[K],
   key~ : K,
   target~ : BindingTarget,
-  unit~ : ControlUnit,
 ) -> ControlBindingBuilder[K] {
-  self.bindings.push({ key, target, unit, })
+  self.bindings.push({ key, target, })
   self
 }
 
 ///|
 /// Proven-valid control bindings. Validated against a specific
 /// AnalyzedGraph at build time (bounds + slot compatibility +
-/// orphan detection + key uniqueness).
+/// orphan detection + no key binding one parameter twice).
 ///
 /// No public constructor — only reachable through ControlBindingBuilder::build().
 ///
@@ -154,21 +166,31 @@ pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
 /// to the proven-valid ControlBindingMap. Per-binding checks in order:
 /// node index bounds, slot compatibility with the authoring node kind,
 /// post-optimization liveness (rejects bindings on nodes eliminated by
-/// optimize_graph), and key uniqueness. Returns the first error found.
-pub fn[K : Eq + Hash] ControlBindingBuilder::build(
+/// optimize_graph), a finite non-zero scale, and that no key binds one
+/// parameter twice. A key may bind several parameters. Returns the first
+/// error found.
+pub fn[K : Eq] ControlBindingBuilder::build(
   self : ControlBindingBuilder[K],
   compiled_template : @template.AnalyzedGraph,
 ) -> Result[ControlBindingMap[K], ControlBindingError[K]] {
   let defaults : Array[Double] = []
-  let seen_keys : Map[K, Bool] = Map([])
   for i in 0..<self.bindings.length() {
     let binding = self.bindings[i]
-    if seen_keys.contains(binding.key) {
-      return Err(ControlBindingError::DuplicateKey(binding.key))
+    for j in 0..<i {
+      let earlier = self.bindings[j]
+      guard earlier.key == binding.key else { continue }
+      match (earlier.target, binding.target) {
+        (Graph(node~, slot~, ..), Graph(node=other_node, slot=other_slot, ..)) if node ==
+          other_node &&
+          slot == other_slot =>
+          return Err(DuplicateGraphBinding(binding.key, node, slot))
+        (Voice(param), Voice(other_param)) if param == other_param =>
+          return Err(DuplicateVoiceBinding(binding.key, param))
+        _ => ()
+      }
     }
-    seen_keys[binding.key] = true
-    let (node_index, slot) = match binding.target {
-      Graph(node_index, slot) => (node_index, slot)
+    let (node_index, slot, unit, scale) = match binding.target {
+      Graph(node~, slot~, unit~, scale~) => (node, slot, unit, scale)
       // A new voice starts with unit gain, centre pan, and no send.
       Voice(Gain) => {
         defaults.push(1.0)
@@ -178,6 +200,9 @@ pub fn[K : Eq + Hash] ControlBindingBuilder::build(
         defaults.push(0.0)
         continue
       }
+    }
+    if scale == 0.0 || scale.is_nan() || scale.is_inf() {
+      return Err(InvalidScale(binding.key))
     }
     if node_index < 0 || node_index >= compiled_template.length() {
       return Err(ControlBindingError::InvalidNodeIndex(node_index))
@@ -190,15 +215,16 @@ pub fn[K : Eq + Hash] ControlBindingBuilder::build(
     }
     let node = compiled_template.node_at(node_index)
     defaults.push(
-      binding.unit.invert(
-        match slot {
+      unit.invert(
+        (match slot {
           Value0 => node.value0()
           Value1 => node.value1()
           Value2 => node.value2()
           Value3 => node.value3()
           Value4 => node.value4()
           DelaySamples => node.delay_samples().to_double()
-        },
+        }) /
+        scale,
       ),
     )
   }
@@ -210,8 +236,9 @@ pub fn[K : Eq + Hash] ControlBindingBuilder::build(
 
 ///|
 /// Convert score controls to graph controls using the validated bindings.
-/// Emits GraphControl::set_param, in target units, for each graph-bound key
-/// `value_of` gives a value, in binding insertion order. Missing keys are
+/// Emits GraphControl::set_param, in target units and scaled, for each
+/// graph binding whose key `value_of` gives a value, in binding insertion
+/// order. Missing keys are
 /// skipped; unrecognized keys and voice-frame keys are ignored. Values are
 /// passed through without domain validation.
 pub fn[K] ControlBindingMap::resolve_controls(
@@ -223,12 +250,12 @@ pub fn[K] ControlBindingMap::resolve_controls(
   for i in 0..<self.bindings.length() {
     let binding = self.bindings[i]
     match (binding.target, value_of(binding.key)) {
-      (Graph(node_index, slot), Some(value)) =>
+      (Graph(node~, slot~, unit~, scale~), Some(value)) =>
         result.push(
           @model.GraphControl::set_param(
-            node_index,
+            node,
             slot,
-            binding.unit.convert(value),
+            unit.convert(value) * scale,
           ),
         )
       _ => ()
@@ -238,7 +265,8 @@ pub fn[K] ControlBindingMap::resolve_controls(
 }
 
 ///|
-/// Visit each voice-frame-bound key `value_of` gives a value, in binding order.
+/// Visit each voice-frame binding whose key `value_of` gives a value, in
+/// binding order.
 pub fn[K] ControlBindingMap::each_voice_value(
   self : ControlBindingMap[K],
   value_of : (K) -> Double?,
@@ -253,22 +281,19 @@ pub fn[K] ControlBindingMap::each_voice_value(
 }
 
 ///|
-/// The target and unit `key` is bound to, if any.
-pub fn[K : Eq] ControlBindingMap::binding(
+/// Visit every binding, in binding order.
+pub fn[K] ControlBindingMap::each_binding(
   self : ControlBindingMap[K],
-  key : K,
-) -> (BindingTarget, ControlUnit)? {
+  f : (K, BindingTarget) -> Unit,
+) -> Unit {
   for binding in self.bindings {
-    if binding.key == key {
-      return Some((binding.target, binding.unit))
-    }
+    f(binding.key, binding.target)
   }
-  None
 }
 
 ///|
 /// Read the default captured when these bindings were validated, in score
-/// units.
+/// units, from the key's first binding.
 pub fn[K : Eq] ControlBindingMap::default_value(
   self : ControlBindingMap[K],
   key : K,

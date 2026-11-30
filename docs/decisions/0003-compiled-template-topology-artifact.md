@@ -1,6 +1,8 @@
 # ADR-0003: CompiledTemplate as topology artifact for orphan detection
 
-- **Status:** Accepted
+- **Status:** Accepted. Check 4 (`DuplicateKey`) is refined by
+  [ADR-0038](0038-one-key-drives-several-targets.md): a key may bind several
+  targets, and only the same target twice is refused.
 - **Date:** 2026-04-22 (decision shipped 2026-04-18, PR #9)
 - **Source:** [`docs/superpowers/specs/archive/2026-04-18-control-binding-orphan-design.md`](../superpowers/specs/archive/2026-04-18-control-binding-orphan-design.md)
 - **Related:** PR #8 (orphan-ADSR detection in `VoicePool`)

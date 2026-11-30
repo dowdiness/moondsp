@@ -15,13 +15,7 @@ fn with_controls(
   controls : Array[@moondsp.ControlBinding[@moondsp.Control]],
 ) -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
   for control in controls {
-    match control.target {
-      Graph(node_index, slot) =>
-        ignore(
-          bindings.bind(key=control.key, node_index~, slot~, unit=control.unit),
-        )
-      Voice(param) => ignore(bindings.bind_voice(key=control.key, param~))
-    }
+    ignore(bindings.add(control))
   }
   bindings
 }
@@ -50,9 +44,11 @@ fn make_drum_pool(
 /// it follows, and how many notes it sounds at once. The player binds the
 /// note's pitch in Hz (`Note`, MIDI to Hz) to `pitch_node`'s `pitch_slot`,
 /// and the voice-frame `Gain`, `Pan` and `Room` to every voice, as it does
-/// for drums; `controls` binds the instrument's own keys. Each key targets
-/// one slot, so `controls` cannot rebind those keys. `NoteVoice::template`
-/// makes the player's standard instrument.
+/// for drums; `controls` binds the instrument's own keys. A key may drive
+/// several targets, each at its binding's scale, so `controls` may bind
+/// `Note` again: a second oscillator, detuned at scale 2^(cents / 1200), or
+/// an FM modulator and its depth (ADR-0038). No key binds one target twice.
+/// `NoteVoice::template` makes the player's standard instrument.
 pub(all) struct NoteTemplate {
   graph : @moondsp.AnalyzedGraph
   pitch_node : Int32
@@ -70,11 +66,16 @@ fn make_note_pool(
   @moondsp.BoundVoicePool(
     template.graph,
     ctx,
-    with_controls(voice_frame_bindings(), template.controls).bind(
-      key=Note,
-      node_index=template.pitch_node,
-      slot=template.pitch_slot,
-      unit=MidiToHz,
+    // The pitch slot binds before `controls`, so it is `Note`'s first and
+    // primary target.
+    with_controls(
+      voice_frame_bindings().bind(
+        key=Note,
+        node_index=template.pitch_node,
+        slot=template.pitch_slot,
+        unit=MidiToHz,
+      ),
+      template.controls,
     ),
     max_voices=template.voices,
   )
@@ -137,7 +138,7 @@ fn envelope_and_filter_controls() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
   let graph = (node, slot, key, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node, slot), unit~)
+    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~, scale=1.0))
   }
   [
     graph(1, @moondsp.GraphParamSlot::Value0, Attack, SecondsToMs),

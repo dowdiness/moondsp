@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** text input is tracked (ADR-0038). `PlaybackInput::text`
+- **Breaking:** text input is tracked (ADR-0040). `PlaybackInput::text`
   prepares its text as a Draft with no history would, so its events carry
   origins local to that text; it raises `DraftEditError` only when draft
   identities run out. The wire's `kind: "text"` decodes the same way and is
@@ -54,6 +54,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed), `PlaybackInput::source()` and `version()`, which nothing read,
   are removed, and text input now has the same 32-level syntax depth limit as
   a Draft's.
+- **Breaking:** one control key drives several targets, each at its own scale
+  (ADR-0038). A graph target carries its unit and scale:
+  `ControlTarget::Graph(node~, slot~, unit~, scale~)` takes
+  `unit.convert(value) * scale`, so a note instrument can send `Note` to a
+  detuned second oscillator or an FM modulator and its depth.
+  `ControlBinding` is `{ key, target }`. `DuplicateKey` becomes
+  `DuplicateGraphBinding(key, node, slot)` and
+  `DuplicateVoiceBinding(key, param)`, refused only for the same parameter
+  twice; a zero or non-finite scale is `InvalidScale`.
+  `ControlBindingMap::binding` and `BoundVoicePool::binding` become
+  `bindings`, which return a key's bindings or `None`. Existing sounds
+  render the same samples.
 - **Breaking:** playback reports typed observations to its host (ADR-0037).
   `PatternScheduler::observe_onsets` and `Player::observe_onsets` take a
   function given each tracked onset's sample and `EventWithOrigin`;

@@ -145,7 +145,7 @@ its section's name, encoded into the identity alphabet (ADR-0032); the song
 parser builds a `Song` directly. `compile()` raises a `SourceProblem`.
 `PlaybackInput::text(text)` is the input a Draft with no history would
 prepare, for a caller that keeps no Draft: its events carry origins local to
-that text, which no other Draft can locate (ADR-0038). The wire's
+that text, which no other Draft can locate (ADR-0040). The wire's
 `kind: "text"` decodes to it.
 
 `encode_wire()` serializes a frozen input as schema-1 JSON. `decode_wire(wire)`

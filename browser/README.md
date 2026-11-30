@@ -228,7 +228,7 @@ At the MessagePort boundary, Update/Restart use `{ type, id, input }`, where
 `input` is the schema-1 JSON string. A caller with a Draft sends its prepared
 input; a caller without one sends `{ schema: 1, kind: "text", text }`, and the
 player prepares it as a Draft with no history would, so its events still carry
-origins, local to that text (ADR-0038). Play/Pause contain no input. Every
+origins, local to that text (ADR-0040). Play/Pause contain no input. Every
 receipt has the submitted `draftVersion: [epoch, revision]`, or `null` for text
 and Play/Pause. Malformed witnesses are rejected, never retried as plain text.
 

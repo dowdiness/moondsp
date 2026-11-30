@@ -49,7 +49,7 @@ pub fn BoundVoicePool::active_voice_count(Self) -> Int32
 pub fn BoundVoicePool::apply_voice_control_result(Self, VoiceHandle, @graph.GraphControl) -> Result[Unit, VoiceControlError]
 pub fn BoundVoicePool::apply_voice_controls_result(Self, VoiceHandle, Array[@graph.GraphControl]) -> Result[Unit, VoiceControlError]
 pub fn BoundVoicePool::apply_voice_param_bool(Self, VoiceHandle, Int32, @graph.GraphParamSlot, Double) -> Bool
-pub fn BoundVoicePool::binding(Self, @control.Control) -> @graph.ControlBinding[@control.Control]?
+pub fn BoundVoicePool::bindings(Self, @control.Control) -> Array[@graph.ControlBinding[@control.Control]]?
 pub fn BoundVoicePool::follow(Self, VoiceHandle, VoiceFollower) -> Bool
 pub fn BoundVoicePool::followed(Self, VoiceHandle, Int32) -> VoiceFollower?
 pub fn BoundVoicePool::follower(Self, @control.Control, (Int64, Int64) -> @control.ControlValue) -> VoiceFollower?

@@ -444,7 +444,9 @@ pub fn[K] GraphIndexMap::bind_control(
 ) -> @binding.ControlBindingBuilder[K]? {
   self
   .node_index(id)
-  .map(fn(index) { builder.bind(key~, target=Graph(index, slot), unit=Linear) })
+  .map(fn(index) {
+    builder.bind(key~, target=Graph(node=index, slot~, unit=Linear, scale=1.0))
+  })
 }
 
 ///|
