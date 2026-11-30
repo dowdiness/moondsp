@@ -20,6 +20,10 @@ priv struct FrameHeader {
   bits_per_sample : Int
   /// 帧起始字节偏移（CRC-16 覆盖范围的起点）。
   start_byte : Int
+  /// 编码编号：固定块流为帧号、可变块流为帧首样本号（用于 seek 落地校验）。
+  coded_number : Int64
+  /// 阻塞策略：true = 可变块长（编号是样本号），false = 固定块长（编号是帧号）。
+  variable_blocksize : Bool
 }
 
 ///|
@@ -74,21 +78,21 @@ fn read_coded_number(br : BitReader) -> Int64 raise FlacError {
     mask = mask >> 1
   }
   if k == 0 {
-    return Int64::from_int(b0)
+    return b0.to_int64()
   }
   if k == 1 {
     // 10xxxxxx 是续字节形状，不能作为首字节
     raise BadFrameHeader(reason="变长帧号首字节非法")
   }
   // k 个前导 1 -> 共 k 字节；首字节数据位 8-k-1 个
-  let mut value = Int64::from_int(b0 & ((1 << (7 - k)) - 1))
+  let mut value = (b0 & ((1 << (7 - k)) - 1)).to_int64()
   for _ in 1..<k {
     let b = br.read_bits64(8).to_int()
     br.check()
     if (b & 0xC0) != 0x80 {
       raise BadFrameHeader(reason="变长帧号续字节非法")
     }
-    value = (value << 6) | Int64::from_int(b & 0x3F)
+    value = (value << 6) | (b & 0x3F).to_int64()
   }
   value
 }
@@ -131,7 +135,7 @@ fn parse_frame_header(
   if reserved != 0 {
     raise BadFrameHeader(reason="帧头保留位非零")
   }
-  let _ = br.read_bit() // 阻塞策略位：M1 不做按样本号校验，读过即可
+  let variable_blocksize = br.read_bit() != 0
   br.check()
   let bs_code = br.read_bits64(4).to_int()
   br.check()
@@ -158,7 +162,7 @@ fn parse_frame_header(
   if last_reserved != 0 {
     raise BadFrameHeader(reason="帧头末保留位非零")
   }
-  let _ = read_coded_number(br) // 帧号/样本号：读过即校验其编码合法性
+  let coded_number = read_coded_number(br)
   // 块长扩展字段（跟在变长帧号之后）
   let mut block_size = if bs_code == 1 {
     192
@@ -233,5 +237,7 @@ fn parse_frame_header(
     channels,
     bits_per_sample,
     start_byte,
+    coded_number,
+    variable_blocksize,
   }
 }
