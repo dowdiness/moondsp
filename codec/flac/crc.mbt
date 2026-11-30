@@ -10,41 +10,22 @@
 // Both start at 0, with no reflection and no final XOR.
 
 ///|
-/// CRC-8 (polynomial 0x07) of the bytes `[start, end)`.
-fn crc8_range(data : Bytes, start : Int32, end : Int32) -> Int32 {
+/// The `width`-bit CRC (8 or 16) of `data` with polynomial `poly`.
+fn crc(data : BytesView, width : Int32, poly : Int32) -> Int32 {
+  let top = 1 << (width - 1)
+  let mask = (1 << width) - 1
   let mut c = 0
-  let hi = if end < data.length() { end } else { data.length() }
-  let mut i = start
-  while i < hi {
-    c = c ^ data.unsafe_get(i).to_int()
+  for b in data {
+    c = c ^ (b.to_int() << (width - 8))
     for _ in 0..<8 {
-      c = if (c & 0x80) != 0 {
-        ((c << 1) ^ 0x07) & 0xFF
-      } else {
-        (c << 1) & 0xFF
-      }
+      c = ((c << 1) ^ (if (c & top) != 0 { poly } else { 0 })) & mask
     }
-    i += 1
   }
   c
 }
 
 ///|
-/// CRC-16 (polynomial 0x8005) of the bytes `[start, end)`.
-fn crc16_range(data : Bytes, start : Int32, end : Int32) -> Int32 {
-  let mut c = 0
-  let hi = if end < data.length() { end } else { data.length() }
-  let mut i = start
-  while i < hi {
-    c = c ^ (data.unsafe_get(i).to_int() << 8)
-    for _ in 0..<8 {
-      c = if (c & 0x8000) != 0 {
-        ((c << 1) ^ 0x8005) & 0xFFFF
-      } else {
-        (c << 1) & 0xFFFF
-      }
-    }
-    i += 1
-  }
-  c
+/// The part of `whole` before `tail`, a suffix of it: the bytes a CRC covers.
+fn covered(whole : BytesView, tail : BytesView) -> BytesView {
+  whole[:whole.length() - tail.length()]
 }

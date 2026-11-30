@@ -3,51 +3,31 @@
 // Modified for moondsp; see docs/audio-codec.md and the git history of codec/flac.
 
 //
-// MSB-first bit reader: FLAC reads the most significant bit first, bit 7 of
-// each byte before bit 0, and earlier bytes before later ones.
-//
-// Reading past the end does not panic: it sets `truncated` and returns 0,
-// and callers turn that into an error with `check` at field boundaries.
+// MSB-first bit reader for the parts of a frame that do not start on a byte
+// boundary: subframes and their residuals. FLAC reads the most significant
+// bit first, bit 7 of each byte before bit 0, and earlier bytes before later
+// ones. Byte-aligned fields are parsed with bitstring patterns instead.
+// Reading past the end raises Truncated.
 
 ///|
 /// MSB-first bit reader.
 priv struct BitReader {
-  data : Bytes
+  data : BytesView
   mut pos : Int32 // current bit position, from 0
-  mut truncated : Bool // whether a read went past the end
 }
 
 ///|
-/// A reader over `data`, starting at bit 0.
-fn BitReader::BitReader(data : Bytes) -> BitReader {
-  { data, pos: 0, truncated: false, }
+/// A reader over `data`, starting at its first bit.
+fn BitReader::BitReader(data : BytesView) -> BitReader {
+  { data, pos: 0, }
 }
 
 ///|
-/// Total bit count.
-fn BitReader::total_bits(self : BitReader) -> Int32 {
-  self.data.length() * 8
-}
-
-///|
-/// Moves to bit position `pos`. A position out of range counts as a failed
-/// read, not a panic.
-fn BitReader::seek(self : BitReader, pos : Int32) -> Unit {
-  if pos < 0 || pos > self.total_bits() {
-    self.truncated = true
-    self.pos = if pos < 0 { 0 } else { self.total_bits() }
-    return
-  }
-  self.pos = pos
-}
-
-///|
-/// Reads one bit (MSB first). Past the end it returns 0 and sets `truncated`.
-fn BitReader::read_bit(self : BitReader) -> Int32 {
+/// Reads one bit (MSB first).
+fn BitReader::read_bit(self : BitReader) -> Int32 raise FlacError {
   let byte_index = self.pos >> 3
-  if byte_index >= self.data.length() {
-    self.truncated = true
-    return 0
+  guard byte_index < self.data.length() else {
+    raise Truncated("subframes run past the end of the data")
   }
   let shift = 7 - (self.pos & 7)
   self.pos += 1
@@ -55,10 +35,8 @@ fn BitReader::read_bit(self : BitReader) -> Int32 {
 }
 
 ///|
-/// Reads `n` bits (`0 <= n <= 40`) as an unsigned Int64.
-/// Accumulating in Int64 keeps shifts past 31 bits from overflowing Int.
-fn BitReader::read_bits64(self : BitReader, n : Int32) -> Int64 {
-  guard! n >= 0 && n <= 40
+/// Reads `n` bits (at most 33) as an unsigned Int64.
+fn BitReader::read_bits64(self : BitReader, n : Int32) -> Int64 raise FlacError {
   let mut acc = 0L
   for _ in 0..<n {
     acc = acc * 2 + self.read_bit().to_int64()
@@ -67,23 +45,18 @@ fn BitReader::read_bits64(self : BitReader, n : Int32) -> Int64 {
 }
 
 ///|
-/// Reads `n` bits and sign-extends them to Int64 (a subframe is up to 33 bits
-/// wide: a side channel at 32 bps).
-fn BitReader::read_sample64(self : BitReader, n : Int32) -> Int64 {
-  if n <= 0 {
-    if n < 0 {
-      self.truncated = true
-    }
-    return 0L
-  }
-  if n >= 64 {
-    self.truncated = true
+/// Reads `n` bits (0 to 33: a side channel at 32 bps is 33 bits wide) as a
+/// two's-complement Int64. Zero bits read as 0.
+fn BitReader::read_sample64(
+  self : BitReader,
+  n : Int32,
+) -> Int64 raise FlacError {
+  if n == 0 {
     return 0L
   }
   let v = self.read_bits64(n)
-  let limit = (1).to_int64() << (n - 1)
-  if v >= limit {
-    v - ((1).to_int64() << n)
+  if v >= 1L << (n - 1) {
+    v - (1L << n)
   } else {
     v
   }
@@ -96,11 +69,8 @@ fn BitReader::is_aligned(self : BitReader) -> Bool {
 }
 
 ///|
-/// Raises Truncated, with the position, if a read went past the end.
-fn BitReader::check(self : BitReader) -> Unit raise FlacError {
-  if self.truncated {
-    let offset = self.pos
-    self.truncated = false
-    raise Truncated("read past the end at bit " + offset.to_string())
-  }
+/// The data after the bytes read so far; the position must be on a byte
+/// boundary.
+fn BitReader::rest(self : BitReader) -> BytesView {
+  self.data[self.pos >> 3:]
 }
