@@ -141,90 +141,63 @@ pub fn scheduler_sample_position() -> Double {
 }
 
 ///|
+/// Record tracked onsets into the onset rows while `enabled` is 1.
 pub fn player_onset_enable(enabled : Int32) -> Unit {
   if player.val is Some(owner) {
-    owner.observe_onsets(enabled == 1)
+    owner.observe_onsets(if enabled == 1 { Some(record_onset) } else { None })
   }
 }
 
 ///|
-/// Encode the onsets recorded since the last clear and count the rows; read
-/// them with `player_onset_field` before the next count.
+/// Onset rows kept since the last clear.
 pub fn player_onset_count() -> Int32 {
-  match player.val {
-    Some(owner) => {
-      encode_onsets(owner.onsets())
-      onset_wire.count
-    }
-    None => 0
-  }
+  onset_wire.count
 }
 
 ///|
-/// Read one field of an encoded onset row; no array or binding path is
-/// copied.
+/// Read one field of a kept onset row; no array or binding path is copied.
 pub fn player_onset_field(index : Int32, field : Int32) -> Double {
   onset_field(index, field)
 }
 
 ///|
 pub fn player_onset_clear() -> Unit {
-  if player.val is Some(owner) {
-    owner.onsets().clear()
-  }
   onset_wire.reset()
 }
 
 ///|
-/// Onsets overwritten or left out of the encoded rows since the last clear.
+/// Onsets overwritten or left out of the rows since the last clear.
 pub fn player_onset_dropped() -> Double {
-  match player.val {
-    Some(owner) => (owner.onsets().dropped() + onset_wire.left_out).to_double()
-    None => 0.0
-  }
+  onset_wire.dropped.to_double()
 }
 
 ///|
+/// Record followed signal values into the signal rows while `enabled` is 1.
 pub fn player_signal_enable(enabled : Int32) -> Unit {
   if player.val is Some(owner) {
-    owner.observe_signals(enabled == 1)
+    owner.observe_signals(if enabled == 1 { Some(record_signal) } else { None })
   }
 }
 
 ///|
-/// Encode the signal values recorded since the last clear and count the
-/// rows; read them with `player_signal_field` before the next count.
+/// Signal rows kept since the last clear.
 pub fn player_signal_count() -> Int32 {
-  match player.val {
-    Some(owner) => {
-      encode_signals(owner.signals())
-      signal_wire.count
-    }
-    None => 0
-  }
+  signal_wire.count
 }
 
 ///|
-/// Read one field of an encoded signal-value row.
+/// Read one field of a kept signal-value row.
 pub fn player_signal_field(index : Int32, field : Int32) -> Double {
   signal_field(index, field)
 }
 
 ///|
 pub fn player_signal_clear() -> Unit {
-  if player.val is Some(owner) {
-    owner.signals().clear()
-  }
   signal_wire.reset()
 }
 
 ///|
-/// Values overwritten, unobserved, or left out of the encoded rows since the
-/// last clear.
+/// Values overwritten or left out of the rows since the last clear.
 pub fn player_signal_dropped() -> Double {
-  match player.val {
-    Some(owner) =>
-      (owner.signals().dropped() + signal_wire.left_out).to_double()
-    None => 0.0
-  }
+  signal_wire.dropped.to_double()
 }

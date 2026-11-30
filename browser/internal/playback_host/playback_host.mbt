@@ -42,6 +42,8 @@ pub fn init_scheduler_graph_with_sounds(
   output_left.val = @moondsp.AudioBuffer::filled(block_size)
   output_right.val = @moondsp.AudioBuffer::filled(block_size)
   playback_input_chars.clear()
+  onset_wire.reset()
+  signal_wire.reset()
   true
 }
 
@@ -51,6 +53,8 @@ pub fn reset_scheduler_graph() -> Unit {
   output_left.val = @moondsp.AudioBuffer::filled(0)
   output_right.val = @moondsp.AudioBuffer::filled(0)
   playback_input_chars.clear()
+  onset_wire.reset()
+  signal_wire.reset()
 }
 
 ///|

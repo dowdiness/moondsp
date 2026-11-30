@@ -855,6 +855,12 @@ pub fn BoundVoicePool::active_voice_count(self : BoundVoicePool) -> Int32 {
 }
 
 ///|
+/// How many voices the pool plays at once: every handle's `slot` is below it.
+pub fn BoundVoicePool::max_voices(self : BoundVoicePool) -> Int32 {
+  self.pool.max_voices
+}
+
+///|
 pub fn BoundVoicePool::last_sanitized_count(self : BoundVoicePool) -> Int32 {
   self.pool.last_sanitized_count()
 }

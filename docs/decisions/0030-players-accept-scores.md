@@ -91,4 +91,4 @@ range".
 - The session tests call `Player` directly and assert the states and errors
   it raises.
 - `onsets()` and `signals()` still return the scheduler's ring types
-  (resolved by [ADR-0035](0035-players-keep-typed-observations.md)).
+  (resolved by [ADR-0035](0035-playback-reports-typed-observations.md)).

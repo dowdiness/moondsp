@@ -221,7 +221,7 @@ test "a voice starts from its bus value, which rev defines" {
 }
 
 ///|
-test "the scheduler reports the value held voices follow, once per block, on its material clock" {
+test "the scheduler reports the value each held voice follows, at every block start, on its material clock" {
   let source = @identity.SourceAtomId::SourceAtomId(
     @identity.SourceEpoch::SourceEpoch(3L),
     7L,
@@ -266,14 +266,17 @@ test "the scheduler reports the value held voices follow, once per block, on its
   for _ in 0..<376 {
     scheduler.render_block(left, right)
   }
-  // Block 375 reports sample 48000: signal 3/7 at material cycle 1, value 2100.
+  // Block 375 reports sample 48000: signal 3/7 at material cycle 1, value
+  // 2100, once for each chord tone.
   let signals = observer.signals
-  @debug.assert_eq(signals[signals.length() - 1], (48000L, 3L, 7L, 1.0, 2100.0))
-  // One report per block for both tones: the chord started in block 0, so
-  // blocks 1 to 375 report.
-  @debug.assert_eq(signals.length(), 375)
-  for index in 1..<signals.length() {
-    assert_eq(signals[index].0 - signals[index - 1].0, 128L)
+  @debug.assert_eq(signals[signals.length() - 2:].to_owned(), [
+    (48000L, 3L, 7L, 1.0, 2100.0),
+    (48000L, 3L, 7L, 1.0, 2100.0),
+  ])
+  // The chord started in block 0, so blocks 1 to 375 report both tones.
+  @debug.assert_eq(signals.length(), 2 * 375)
+  for index in 1..<375 {
+    assert_eq(signals[2 * index].0 - signals[2 * index - 2].0, 128L)
   }
 }
 
@@ -389,44 +392,26 @@ struct RecordingObserver {
 }
 
 ///|
-/// An observer attached to `scheduler`, with onsets and signals observed.
+/// An observer of `scheduler`'s onsets and signal values.
 fn RecordingObserver::attached(
   scheduler : @scheduler.PatternScheduler,
 ) -> RecordingObserver {
   let observer = { onsets: [], signals: [], }
-  scheduler.attach_observer(observer)
-  scheduler.observe_onsets(true)
-  scheduler.observe_signals(true)
-  observer
-}
-
-///|
-impl @scheduler.PlaybackObserver for RecordingObserver with fn onset(
-  self,
-  sample,
-  source,
-) {
-  let pitch = match source.event().value.sound {
-    Note(_, pitch~) | Play(_, pitch~) => Some(pitch)
-    Hit(_) => None
-  }
-  self.onsets.push((sample, pitch))
-}
-
-///|
-impl @scheduler.PlaybackObserver for RecordingObserver with fn signal(
-  self,
-  sample,
-  signal,
-  material,
-  value,
-) {
-  self.signals.push(
-    (sample, signal.epoch().serial(), signal.serial(), material, value),
+  scheduler.observe_onsets(
+    Some((sample, source) => {
+      let pitch = match source.event().value.sound {
+        Note(_, pitch~) | Play(_, pitch~) => Some(pitch)
+        Hit(_) => None
+      }
+      observer.onsets.push((sample, pitch))
+    }),
   )
-}
-
-///|
-impl @scheduler.PlaybackObserver for RecordingObserver with fn signal_lost(_) {
-  ()
+  scheduler.observe_signals(
+    Some((sample, signal, material, value) => {
+      observer.signals.push(
+        (sample, signal.epoch().serial(), signal.serial(), material, value),
+      )
+    }),
+  )
+  observer
 }

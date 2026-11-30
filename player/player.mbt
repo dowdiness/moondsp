@@ -5,8 +5,6 @@
 pub struct Player {
   priv scheduler : @scheduler.PatternScheduler
   priv sampler_pool : @moondsp.BoundVoicePool
-  priv onsets : Onsets
-  priv signals : SignalValues
   priv context : @moondsp.DspContext
   priv reverb : @moondsp.StereoReverb
   priv send_left : @moondsp.AudioBuffer
@@ -30,14 +28,9 @@ pub fn Player::Player(
     raise UnsupportedFormat
   }
   let size = ctx.block_size()
-  let onsets = Onsets()
-  let signals = SignalValues()
-  scheduler.attach_observer(Observations::{ onsets, signals, })
   {
     scheduler,
     sampler_pool,
-    onsets,
-    signals,
     context: ctx,
     reverb: @moondsp.StereoReverb::StereoReverb(ctx.sample_rate()),
     send_left: @moondsp.AudioBuffer::filled(size),
@@ -552,27 +545,27 @@ pub fn Player::skipped_materials(self : Player) -> Int32 {
 }
 
 ///|
-/// The tracked onsets the player recorded while `observe_onsets` is on.
-pub fn Player::onsets(self : Player) -> Onsets {
-  self.onsets
+/// Report each tracked onset the player dispatches to `observer`: the sample
+/// it sounds at and its event, with its source origin, frame, local start and
+/// sound. `None`, the default, reports nothing. The observer runs on the
+/// render path and must not allocate.
+pub fn Player::observe_onsets(
+  self : Player,
+  observer : ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?,
+) -> Unit {
+  self.scheduler.observe_onsets(observer)
 }
 
 ///|
-/// The followed signal values the player recorded while `observe_signals`
-/// is on.
-pub fn Player::signals(self : Player) -> SignalValues {
-  self.signals
-}
-
-///|
-/// Whether to record the tracked onsets the player dispatches. Off at first.
-pub fn Player::observe_onsets(self : Player, enabled : Bool) -> Unit {
-  self.scheduler.observe_onsets(enabled)
-}
-
-///|
-/// Whether to record the values sounding voices read from the signals they
-/// follow. Off at first; turning it off forgets the voices followed.
-pub fn Player::observe_signals(self : Player, enabled : Bool) -> Unit {
-  self.scheduler.observe_signals(enabled)
+/// Report to `observer`, at each block start, what every sounding voice reads
+/// from each authored signal it follows: the block's first sample, the
+/// signal's source atom, the time in cycles of the material that dispatched
+/// the voice's note, and the value. `None`, the default, reports nothing and
+/// forgets the voices followed. The observer runs on the render path and must
+/// not allocate.
+pub fn Player::observe_signals(
+  self : Player,
+  observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?,
+) -> Unit {
+  self.scheduler.observe_signals(observer)
 }
