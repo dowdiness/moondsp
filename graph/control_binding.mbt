@@ -74,11 +74,34 @@ fn VoiceParam::from_model(param : @binding.VoiceParam) -> VoiceParam {
 }
 
 ///|
-/// What a bound key sets: a graph parameter or a voice-frame parameter.
+/// What a bound key sets. A graph parameter takes the score value through
+/// `unit`; a voice-frame parameter takes it as it is.
 #derive(Debug, Eq)
 pub(all) enum ControlTarget {
-  Graph(Int32, GraphParamSlot)
+  Graph(node~ : Int32, slot~ : GraphParamSlot, unit~ : ControlUnit)
   Voice(VoiceParam)
+}
+
+///|
+fn ControlTarget::to_model(self : ControlTarget) -> @binding.BindingTarget {
+  match self {
+    Graph(node~, slot~, unit~) =>
+      Graph(node~, slot=slot.to_model(), unit=unit.to_model())
+    Voice(param) => Voice(param.to_model())
+  }
+}
+
+///|
+fn target_from_model(target : @binding.BindingTarget) -> ControlTarget {
+  match target {
+    Graph(node~, slot~, unit~) =>
+      Graph(
+        node~,
+        slot=graph_param_slot_from_model(slot),
+        unit=ControlUnit::from_model(unit),
+      )
+    Voice(param) => Voice(VoiceParam::from_model(param))
+  }
 }
 
 ///|
@@ -88,11 +111,11 @@ pub extend ControlTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend ControlTarget with Eq::{not_equal, equal}
 
 ///|
+/// `key` driving `target`.
 #derive(Debug, Eq)
 pub struct ControlBinding[K] {
   key : K
   target : ControlTarget
-  unit : ControlUnit
 }
 
 ///|
@@ -105,9 +128,8 @@ pub extend ControlBinding with Eq::{not_equal, equal}
 pub fn[K] ControlBinding::ControlBinding(
   key~ : K,
   target~ : ControlTarget,
-  unit~ : ControlUnit,
 ) -> ControlBinding[K] {
-  { key, target, unit, }
+  { key, target, }
 }
 
 ///|
@@ -179,13 +201,17 @@ pub fn[K] ControlBindingBuilder::bind(
   slot~ : GraphParamSlot,
   unit~ : ControlUnit = Linear,
 ) -> ControlBindingBuilder[K] {
-  {
-    raw: self.raw.bind(
-      key~,
-      target=@binding.BindingTarget::Graph(node_index, slot.to_model()),
-      unit=unit.to_model(),
-    ),
-  }
+  self.add({ key, target: Graph(node=node_index, slot~, unit~), })
+}
+
+///|
+/// Add `binding`, whatever its target. Mutates internal array, returns self
+/// for chaining.
+pub fn[K] ControlBindingBuilder::add(
+  self : ControlBindingBuilder[K],
+  binding : ControlBinding[K],
+) -> ControlBindingBuilder[K] {
+  { raw: self.raw.bind(key=binding.key, target=binding.target.to_model()), }
 }
 
 ///|
@@ -196,7 +222,7 @@ pub fn[K] ControlBindingBuilder::bind_voice(
   key~ : K,
   param~ : VoiceParam,
 ) -> ControlBindingBuilder[K] {
-  { raw: self.raw.bind(key~, target=Voice(param.to_model()), unit=Linear), }
+  self.add({ key, target: Voice(param), })
 }
 
 ///|
@@ -216,6 +242,9 @@ pub fn[K] ControlBindingBuilder::bind_voice(
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
   priv raw : @binding.ControlBindingMap[K]
+  /// Each bound key with its bindings, in binding order, grouped when the
+  /// map is validated so `bindings` allocates nothing.
+  priv groups : Array[(K, Array[ControlBinding[K]])]
 }
 
 ///|
@@ -225,10 +254,18 @@ pub extend ControlBindingMap with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend ControlBindingMap with Eq::{not_equal, equal}
 
 ///|
-fn[K] ControlBindingMap::from_internal(
+fn[K : Eq] ControlBindingMap::from_internal(
   raw : @binding.ControlBindingMap[K],
 ) -> ControlBindingMap[K] {
-  { raw, }
+  let groups : Array[(K, Array[ControlBinding[K]])] = []
+  raw.each_binding((key, target) => {
+    let binding = { key, target: target_from_model(target), }
+    match groups.search_by(group => group.0 == key) {
+      Some(index) => groups[index].1.push(binding)
+      None => groups.push((key, [binding]))
+    }
+  })
+  { raw, groups, }
 }
 
 ///|
@@ -273,34 +310,23 @@ pub fn[K] ControlBindingMap::resolve_controls(
 }
 
 ///|
-/// The binding for `key`, if any.
-pub fn[K : Eq] ControlBindingMap::binding(
+/// Each binding of `key`, in binding order; `None` when `key` is unbound.
+/// Allocates nothing.
+pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
-) -> ControlBinding[K]? {
-  match self.raw.binding(key) {
-    Some((Graph(node_index, slot), unit)) =>
-      Some(
-        ControlBinding(
-          key~,
-          target=Graph(node_index, graph_param_slot_from_model(slot)),
-          unit=ControlUnit::from_model(unit),
-        ),
-      )
-    Some((Voice(param), unit)) =>
-      Some(
-        ControlBinding(
-          key~,
-          target=Voice(VoiceParam::from_model(param)),
-          unit=ControlUnit::from_model(unit),
-        ),
-      )
-    None => None
+) -> Array[ControlBinding[K]]? {
+  for group in self.groups {
+    if group.0 == key {
+      return Some(group.1)
+    }
   }
+  None
 }
 
 ///|
-/// Visit each voice-frame-bound key `value_of` gives a value, in binding order.
+/// Visit each voice-frame binding whose key `value_of` gives a value, in
+/// binding order.
 pub fn[K] ControlBindingMap::each_voice_value(
   self : ControlBindingMap[K],
   value_of : (K) -> Double?,

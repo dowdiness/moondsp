@@ -172,24 +172,16 @@ pub impl Show for VoiceControlError with fn output(self, logger) {
 pub extend VoiceControlError with Show::{to_string, output}
 
 ///|
-/// Where a followed value goes on its voice.
-priv enum FollowTarget {
-  Gain
-  Pan
-  Send
-  Graph(Int32, GraphParamSlot, @graph.ControlUnit)
-}
-
-///|
 /// A bound voice parameter paired with the bus it reads: a function of exact
 /// time `num / den` in the caller's clock. A voice that follows it reads the
 /// bus while it sounds, including its release tail (ADR-0019 Decisions 1 and 9).
 ///
 /// Resolved once against the pool's bindings, so attaching it with `follow`
-/// allocates nothing. A follower made before `set_template` no longer attaches.
+/// allocates nothing. It sets every target its key binds. A follower made
+/// before `set_template` no longer attaches.
 pub struct VoiceFollower {
   priv key : @control.Control
-  priv target : FollowTarget
+  priv bindings : Array[@graph.ControlBinding[@control.Control]]
   priv read : (Int64, Int64) -> @control.ControlValue
   priv template_generation : Int32
 }
@@ -470,8 +462,9 @@ pub fn BoundVoicePool::BoundVoicePool(
 }
 
 ///|
-/// A voice follows at most one bus per bound key, so reserving that many
-/// entries keeps `follow` from allocating on the audio thread.
+/// A voice follows at most one bus per bound key, and there are no more keys
+/// than bindings, so reserving that many entries keeps `follow` from
+/// allocating on the audio thread.
 fn reserve_follows(
   pool : VoicePool,
   bindings : ControlBindingMap[@control.Control],
@@ -524,16 +517,10 @@ pub fn BoundVoicePool::follower(
   key : @control.Control,
   read : (Int64, Int64) -> @control.ControlValue,
 ) -> VoiceFollower? {
-  guard self.bindings.binding(key) is Some(binding) else { return None }
-  let target = match binding.target {
-    Voice(Gain) => FollowTarget::Gain
-    Voice(Pan) => Pan
-    Voice(Send) => Send
-    Graph(node, param) => Graph(node, param, binding.unit)
-  }
+  guard self.bindings.bindings(key) is Some(bindings) else { return None }
   Some({
     key,
-    target,
+    bindings,
     read,
     template_generation: self.pool.template_generation,
   })
@@ -652,20 +639,23 @@ pub fn BoundVoicePool::update_follows(
       // Present by the guard. `get` would box an `Option` per read on wasm-gc
       // (it is not inlined there), so the audio thread reads with `unwrap_or`.
       let value = read.unwrap_or(0.0)
-      match follower.target {
-        Gain => slot.update_gain(value)
-        Pan => slot.update_pan(value)
-        Send => slot.update_send(value)
-        Graph(node, param, unit) =>
-          match slot.compiled {
-            Some(compiled) => {
-              let converted = unit.convert(value)
-              if compiled.can_set_param_bool(node, param, converted) {
-                ignore(compiled.set_param_bool(node, param, converted))
+      for target in 0..<follower.bindings.length() {
+        let binding = follower.bindings[target]
+        match binding.target {
+          Voice(Gain) => slot.update_gain(value)
+          Voice(Pan) => slot.update_pan(value)
+          Voice(Send) => slot.update_send(value)
+          Graph(node~, slot=param, unit~) =>
+            match slot.compiled {
+              Some(compiled) => {
+                let converted = unit.convert(value)
+                if compiled.can_set_param_bool(node, param, converted) {
+                  ignore(compiled.set_param_bool(node, param, converted))
+                }
               }
+              None => ()
             }
-            None => ()
-          }
+        }
       }
     }
   }
@@ -833,12 +823,13 @@ pub fn BoundVoicePool::apply_voice_controls_result(
 }
 
 ///|
-/// The graph parameter this pool's template binds `key` to, if any.
-pub fn BoundVoicePool::binding(
+/// Each target this pool's template binds `key` to, in binding order;
+/// `None` when the template does not bind `key`.
+pub fn BoundVoicePool::bindings(
   self : BoundVoicePool,
   key : @control.Control,
-) -> @graph.ControlBinding[@control.Control]? {
-  self.bindings.binding(key)
+) -> Array[@graph.ControlBinding[@control.Control]]? {
+  self.bindings.bindings(key)
 }
 
 ///|

@@ -209,8 +209,8 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     },
     ctx,
   )
-  assert_true(pool.binding(Lpf) is Some(_))
-  assert_true(pool.binding(Note) is Some(_))
+  assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(1))
+  assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
   assert_true(!samples.has(0))
   assert_eq(sampler_energy(pool, ctx), 0.0)
   // A noise burst, so the low-pass has highs to remove.
@@ -362,7 +362,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   // The layout before templates existed, spelled out: [0] oscillator,
   // [1] adsr, [2] low-pass, [3] high-pass, the pitch on the oscillator.
   let control = (key, node, slot, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node, slot), unit~)
+    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~))
   }
   let spelled = () => {
     graph: @moondsp.AnalyzedGraph::analyze([
@@ -465,9 +465,7 @@ test "a player names the instrument whose template makes no pool, apart from the
     setup_error(
       only_bass(t => {
         ..t,
-        controls: [
-          @moondsp.ControlBinding(key=Gain, target=Voice(Gain), unit=Linear),
-        ],
+        controls: [@moondsp.ControlBinding(key=Gain, target=Voice(Gain))],
       }),
     ),
     Some(InvalidInstrument(bass, Binding(DuplicateKey(Gain)))),

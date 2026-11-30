@@ -41,9 +41,8 @@ pub impl Eq for AnalyzedGraph
 pub struct ControlBinding[K] {
   key : K
   target : ControlTarget
-  unit : ControlUnit
 }
-pub fn[K] ControlBinding::ControlBinding(key~ : K, target~ : ControlTarget, unit~ : ControlUnit) -> Self[K]
+pub fn[K] ControlBinding::ControlBinding(key~ : K, target~ : ControlTarget) -> Self[K]
 pub fn[K : Eq] ControlBinding::equal(Self[K], Self[K]) -> Bool
 pub fn[K : Eq] ControlBinding::not_equal(Self[K], Self[K]) -> Bool
 pub fn[K : @debug.Debug] ControlBinding::output(Self[K], &Logger) -> Unit
@@ -56,6 +55,7 @@ pub struct ControlBindingBuilder[K] {
   // private fields
 }
 pub fn[K] ControlBindingBuilder::ControlBindingBuilder() -> Self[K]
+pub fn[K] ControlBindingBuilder::add(Self[K], ControlBinding[K]) -> Self[K]
 pub fn[K] ControlBindingBuilder::bind(Self[K], key~ : K, node_index~ : Int32, slot~ : GraphParamSlot, unit? : ControlUnit) -> Self[K]
 pub fn[K] ControlBindingBuilder::bind_voice(Self[K], key~ : K, param~ : VoiceParam) -> Self[K]
 pub fn[K : Eq + Hash] ControlBindingBuilder::build(Self[K], AnalyzedGraph) -> Result[ControlBindingMap[K], ControlBindingError[K]]
@@ -82,7 +82,7 @@ pub impl[K : @debug.Debug] Show for ControlBindingError[K]
 pub struct ControlBindingMap[K] {
   // private fields
 }
-pub fn[K : Eq] ControlBindingMap::binding(Self[K], K) -> ControlBinding[K]?
+pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> Array[ControlBinding[K]]?
 pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
 pub fn[K] ControlBindingMap::each_voice_value(Self[K], (K) -> Double?, (VoiceParam, Double) -> Unit) -> Unit
 pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool
@@ -96,7 +96,7 @@ pub impl[K : @debug.Debug] Show for ControlBindingMap[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ControlTarget {
-  Graph(Int32, GraphParamSlot)
+  Graph(node~ : Int32, slot~ : GraphParamSlot, unit~ : ControlUnit)
   Voice(VoiceParam)
 }
 pub fn ControlTarget::equal(Self, Self) -> Bool

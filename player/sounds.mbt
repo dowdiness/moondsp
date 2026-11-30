@@ -15,13 +15,7 @@ fn with_controls(
   controls : Array[@moondsp.ControlBinding[@moondsp.Control]],
 ) -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
   for control in controls {
-    match control.target {
-      Graph(node_index, slot) =>
-        ignore(
-          bindings.bind(key=control.key, node_index~, slot~, unit=control.unit),
-        )
-      Voice(param) => ignore(bindings.bind_voice(key=control.key, param~))
-    }
+    ignore(bindings.add(control))
   }
   bindings
 }
@@ -137,7 +131,7 @@ fn envelope_and_filter_controls() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
   let graph = (node, slot, key, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node, slot), unit~)
+    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~))
   }
   [
     graph(1, @moondsp.GraphParamSlot::Value0, Attack, SecondsToMs),
