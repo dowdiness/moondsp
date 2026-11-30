@@ -14,11 +14,11 @@ pub struct FlacStream {
   info : StreamInfo
   br : BitReader
   blocks : Array[MetadataBlock]
-  frame_offset : Int
+  frame_offset : Int32
   /// 已消费（并已交给调用方）的样本位置。
   mut decoded : Int64
   /// seek 后待返回的目标块尾部（planar）；空数组表示无。
-  mut pending : Array[Array[Int]]
+  mut pending : Array[Array[Int32]]
   mut eof : Bool
 }
 
@@ -53,7 +53,7 @@ fn FlacStream::rewind(self : FlacStream) -> Unit {
 /// `total_samples` 已知且不足时抛 Truncated，与 `decode` 口径一致。
 pub fn FlacStream::next(
   self : FlacStream,
-) -> Array[Array[Int]]? raise FlacError {
+) -> Array[Array[Int32]]? raise FlacError {
   if self.pending.length() > 0 {
     let p = self.pending
     self.pending = []
@@ -87,9 +87,9 @@ pub fn FlacStream::next(
         b.block_size.to_int64()
       }
       let take = take64.to_int()
-      let out : Array[Array[Int]] = []
+      let out : Array[Array[Int32]] = []
       for c in 0..<b.channels {
-        let arr : Array[Int] = []
+        let arr : Array[Int32] = []
         for i in 0..<take {
           arr.push(b.samples[c][i])
         }
@@ -184,9 +184,9 @@ pub fn FlacStream::seek(
           // 目标落在本块内
           let off = (sample - cur).to_int()
           let take = take64.to_int()
-          let pend : Array[Array[Int]] = []
+          let pend : Array[Array[Int32]] = []
           for c in 0..<b.channels {
-            let arr : Array[Int] = []
+            let arr : Array[Int32] = []
             let mut i = off
             while i < take {
               arr.push(b.samples[c][i])

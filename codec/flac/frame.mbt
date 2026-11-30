@@ -11,15 +11,15 @@
 /// 解析成功的帧头。
 priv struct FrameHeader {
   /// 本帧每声道的样本数。
-  block_size : Int
+  block_size : Int32
   /// 声道分配码：0..7 独立声道，8=left/side，9=right/side，10=mid/side。
-  channel_assignment : Int
+  channel_assignment : Int32
   /// 声道数。
-  channels : Int
+  channels : Int32
   /// 本帧位深（side 声道会在此基础上 +1）。
-  bits_per_sample : Int
+  bits_per_sample : Int32
   /// 帧起始字节偏移（CRC-16 覆盖范围的起点）。
-  start_byte : Int
+  start_byte : Int32
   /// 编码编号：固定块流为帧号、可变块流为帧首样本号（用于 seek 落地校验）。
   coded_number : Int64
   /// 阻塞策略：true = 可变块长（编号是样本号），false = 固定块长（编号是帧号）。
@@ -28,7 +28,7 @@ priv struct FrameHeader {
 
 ///|
 /// 采样率码 1..11 对应的固定采样率。
-fn fixed_sample_rate(code : Int) -> Int {
+fn fixed_sample_rate(code : Int32) -> Int32 {
   if code == 1 {
     return 88200
   }
@@ -100,7 +100,7 @@ fn read_coded_number(br : BitReader) -> Int64 raise FlacError {
 ///|
 /// 在字节层面扫描下一个帧同步候选（0xFF + 111110x，且保留位为 0）。
 /// 返回字节偏移，未找到返回 -1。
-fn scan_sync(data : Bytes, from_byte : Int) -> Int {
+fn scan_sync(data : Bytes, from_byte : Int32) -> Int32 {
   let mut i = if from_byte < 0 { 0 } else { from_byte }
   while i + 1 < data.length() {
     if data.unsafe_get(i).to_int() == 0xFF &&

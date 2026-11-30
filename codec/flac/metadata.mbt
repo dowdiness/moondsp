@@ -12,19 +12,19 @@
 /// STREAMINFO 的解析结果。
 pub struct StreamInfo {
   /// 最小块长（样本数）。
-  min_block_size : Int
+  min_block_size : Int32
   /// 最大块长（样本数）。
-  max_block_size : Int
+  max_block_size : Int32
   /// 最小帧长（字节），0 表示未知。
-  min_frame_size : Int
+  min_frame_size : Int32
   /// 最大帧长（字节），0 表示未知。
-  max_frame_size : Int
+  max_frame_size : Int32
   /// 采样率（Hz），1..1048575（RFC 9639 §3：1 Hz 至 1048575 Hz）。
-  sample_rate : Int
+  sample_rate : Int32
   /// 声道数，1..8。
-  channels : Int
+  channels : Int32
   /// 位深，4..32。
-  bits_per_sample : Int
+  bits_per_sample : Int32
   /// 总样本数，0 表示未知。
   total_samples : Int64
   /// MD5 原始签名（16 字节）。
@@ -35,11 +35,11 @@ pub struct StreamInfo {
 /// STREAMINFO 之外的元数据块（只记录位置，不拷贝数据）。
 pub struct MetadataBlock {
   /// 块类型码（1=PADDING 2=APPLICATION 3=SEEKTABLE 4=VORBIS_COMMENT 5=CUESHEET 6=PICTURE）。
-  block_type : Int
+  block_type : Int32
   /// 相对文件起始的字节偏移。
-  offset : Int
+  offset : Int32
   /// 载荷字节长度。
-  length : Int
+  length : Int32
 }
 
 ///|
@@ -50,15 +50,15 @@ pub struct ParsedMetadata {
   /// 其余元数据块（不含 STREAMINFO）。
   blocks : Array[MetadataBlock]
   /// 第一个音频帧的字节偏移。
-  frame_offset : Int
+  frame_offset : Int32
 }
 
 ///|
 /// 断言 `[offset, offset + length)` 在数据范围内，否则抛 Truncated。
 fn require_range(
   data : Bytes,
-  offset : Int,
-  length : Int,
+  offset : Int32,
+  length : Int32,
 ) -> Unit raise FlacError {
   if offset < 0 ||
     length < 0 ||
@@ -70,7 +70,11 @@ fn require_range(
 
 ///|
 /// 读 1..3 字节大端序无符号整数（帧长/块长字段都在 24 位内，不会溢出 Int）。
-fn read_be(data : Bytes, offset : Int, length : Int) -> Int raise FlacError {
+fn read_be(
+  data : Bytes,
+  offset : Int32,
+  length : Int32,
+) -> Int32 raise FlacError {
   require_range(data, offset, length)
   let mut v = 0
   for i in 0..<length {
@@ -81,7 +85,7 @@ fn read_be(data : Bytes, offset : Int, length : Int) -> Int raise FlacError {
 
 ///|
 /// 解析 STREAMINFO 的 34 字节载荷。
-fn parse_streaminfo(data : Bytes, offset : Int) -> StreamInfo raise FlacError {
+fn parse_streaminfo(data : Bytes, offset : Int32) -> StreamInfo raise FlacError {
   require_range(data, offset, 34)
   let min_block_size = read_be(data, offset, 2)
   let max_block_size = read_be(data, offset + 2, 2)

@@ -11,8 +11,8 @@
 /// 字节区间切片拷贝（Bytes 无子视图，小范围拷贝即可）。
 fn slice_bytes(
   data : Bytes,
-  offset : Int,
-  length : Int,
+  offset : Int32,
+  length : Int32,
 ) -> Bytes raise FlacError {
   require_range(data, offset, length)
   let buf = @buffer.Buffer()
@@ -24,7 +24,7 @@ fn slice_bytes(
 
 ///|
 /// 大端 u32，但要求 < 2^31（长度/尺寸字段语义上限，防 Int 溢出）。
-fn be32_len(data : Bytes, offset : Int) -> Int raise FlacError {
+fn be32_len(data : Bytes, offset : Int32) -> Int32 raise FlacError {
   require_range(data, offset, 4)
   let b0 = data.unsafe_get(offset).to_int()
   if b0 >= 0x80 {
@@ -38,7 +38,7 @@ fn be32_len(data : Bytes, offset : Int) -> Int raise FlacError {
 
 ///|
 /// 小端 u32（VORBIS_COMMENT 用），同样限制 < 2^31。
-fn le32_len(data : Bytes, offset : Int) -> Int raise FlacError {
+fn le32_len(data : Bytes, offset : Int32) -> Int32 raise FlacError {
   require_range(data, offset, 4)
   let b3 = data.unsafe_get(offset + 3).to_int()
   if b3 >= 0x80 {
@@ -58,7 +58,7 @@ pub struct SeekPoint {
   /// 该帧在文件中的字节偏移。
   byte_offset : Int64
   /// 该帧的样本数。
-  frame_samples : Int
+  frame_samples : Int32
 }
 
 ///|
@@ -173,19 +173,19 @@ pub fn read_vorbis_comment(
 /// PICTURE 块（内嵌图片）。
 pub struct Picture {
   /// 图片类型（3 = 封面正/背，规范见 Vorbis PICTURE 规范）。
-  picture_type : Int
+  picture_type : Int32
   /// MIME 类型。
   mime : String
   /// 描述文本。
   description : String
   /// 像素宽（0 = 未知）。
-  width : Int
+  width : Int32
   /// 像素高（0 = 未知）。
-  height : Int
+  height : Int32
   /// 每像素位深（0 = 未知）。
-  depth : Int
+  depth : Int32
   /// 调色板颜色数（0 = 非调色板）。
-  colors : Int
+  colors : Int32
   /// 图片数据。
   data : Bytes
 }
@@ -271,7 +271,7 @@ pub struct CueSheetIndex {
   /// 相对轨道起点的样本偏移。
   offset : Int64
   /// 索引点编号（0 = 轨道前置空白，之后必须严格递增）。
-  index_number : Int
+  index_number : Int32
 }
 
 ///|
@@ -280,7 +280,7 @@ pub struct CueSheetTrack {
   /// 轨道首个索引点相对音频流起点的样本偏移。
   offset : Int64
   /// 轨道号（CD-DA：1-99，170 = lead-out；非 CD-DA：255 = lead-out）。
-  track_number : Int
+  track_number : Int32
   /// 12 字节 ISRC（全零表示无）。
   isrc : String
   /// 是否非音频轨道（CD-DA Q 通道控制位 3）。
@@ -310,8 +310,8 @@ pub struct CueSheet {
 /// 非零时抛 BadMetadata。
 fn require_zero_reserved(
   data : Bytes,
-  offset : Int,
-  length : Int,
+  offset : Int32,
+  length : Int32,
   what : String,
 ) -> Unit raise FlacError {
   require_range(data, offset, length)
@@ -325,7 +325,7 @@ fn require_zero_reserved(
 ///|
 /// 读 u64 大端（CUESHEET 的偏移/前导区字段），要求 < 2^63 防 Int64 溢出
 /// 出现负值。
-fn read_be64(data : Bytes, offset : Int) -> Int64 raise FlacError {
+fn read_be64(data : Bytes, offset : Int32) -> Int64 raise FlacError {
   require_range(data, offset, 8)
   if data.unsafe_get(offset).to_int() >= 0x80 {
     raise BadMetadata(reason="CUESHEET 64 位字段超出范围")
@@ -349,7 +349,7 @@ fn trim_ascii_nulls(bytes : Bytes) -> String {
 
 ///|
 /// slice_bytes 的非 raise 包装（输入已在 require_range 中验证过边界）。
-fn slice_bytes_range(bytes : Bytes, offset : Int, length : Int) -> Bytes {
+fn slice_bytes_range(bytes : Bytes, offset : Int32, length : Int32) -> Bytes {
   let buf = @buffer.Buffer()
   for i in 0..<length {
     buf.write_byte(bytes.unsafe_get(offset + i))

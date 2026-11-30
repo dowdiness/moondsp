@@ -13,7 +13,7 @@
 /// MSB-first 位读取器。
 struct BitReader {
   data : Bytes
-  mut pos : Int // 当前位位置，从 0 开始
+  mut pos : Int32 // 当前位位置，从 0 开始
   mut truncated : Bool // 是否发生过越界读取
 }
 
@@ -25,19 +25,19 @@ fn BitReader::new(data : Bytes) -> BitReader {
 
 ///|
 /// 总位数。
-pub fn BitReader::total_bits(self : BitReader) -> Int {
+pub fn BitReader::total_bits(self : BitReader) -> Int32 {
   self.data.length() * 8
 }
 
 ///|
 /// 剩余可读位数。
-pub fn BitReader::remaining_bits(self : BitReader) -> Int {
+pub fn BitReader::remaining_bits(self : BitReader) -> Int32 {
   self.total_bits() - self.pos
 }
 
 ///|
 /// 移动到位位置 `pos`（字节对齐处）。越界位置视为读取失败而不是 panic。
-fn BitReader::seek(self : BitReader, pos : Int) -> Unit {
+fn BitReader::seek(self : BitReader, pos : Int32) -> Unit {
   if pos < 0 || pos > self.total_bits() {
     self.truncated = true
     self.pos = if pos < 0 { 0 } else { self.total_bits() }
@@ -48,7 +48,7 @@ fn BitReader::seek(self : BitReader, pos : Int) -> Unit {
 
 ///|
 /// 读 1 位（MSB-first）。越界时返回 0 并置 truncated。
-pub fn BitReader::read_bit(self : BitReader) -> Int {
+pub fn BitReader::read_bit(self : BitReader) -> Int32 {
   let byte_index = self.pos >> 3
   if byte_index >= self.data.length() {
     self.truncated = true
@@ -62,7 +62,7 @@ pub fn BitReader::read_bit(self : BitReader) -> Int {
 ///|
 /// 连续读 `n` 位（`0 <= n <= 40`），按位扩展后的 Int64 返回。
 /// 用 Int64 累加避免 31 位以上左移溢出 Int。
-fn BitReader::read_bits64(self : BitReader, n : Int) -> Int64 {
+fn BitReader::read_bits64(self : BitReader, n : Int32) -> Int64 {
   guard! n >= 0 && n <= 40
   let mut acc = 0L
   for _ in 0..<n {
@@ -73,7 +73,7 @@ fn BitReader::read_bits64(self : BitReader, n : Int) -> Int64 {
 
 ///|
 /// 读 `n` 位并符号扩展为 Int64（子帧位宽最大 33，side 声道在 32bps 时需要）。
-fn BitReader::read_sample64(self : BitReader, n : Int) -> Int64 {
+fn BitReader::read_sample64(self : BitReader, n : Int32) -> Int64 {
   if n <= 0 {
     if n < 0 {
       self.truncated = true
