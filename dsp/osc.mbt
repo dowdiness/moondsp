@@ -74,6 +74,44 @@ pub fn Oscillator::tick(
 }
 
 ///|
+/// Generate one sine sample read `phase_offset_turns` away from the
+/// oscillator's phase, and advance the oscillator state.
+///
+/// This is phase modulation: pass a modulator's output scaled to turns
+/// (1.0 is one cycle; a modulation index of `i` radians is `i / 2π` turns).
+/// The offset moves only this sample's read position. The phase advances by
+/// `freq_hz / sample_rate` alone, so modulation never accumulates in it.
+/// With a zero offset the output and state match `Oscillator::tick`
+/// exactly. Non-finite inputs or a non-positive sample rate return 0.0 and
+/// leave the phase unchanged.
+pub fn Oscillator::tick_phase_modulated(
+  self : Oscillator,
+  freq_hz~ : Double,
+  sample_rate~ : Double,
+  phase_offset_turns~ : Double,
+) -> Double {
+  guard is_finite(freq_hz) &&
+    is_finite(sample_rate) &&
+    sample_rate > 0.0 &&
+    is_finite(phase_offset_turns) else {
+    return 0.0
+  }
+  // The phase is already in [0, 1], so a zero offset reads it unchanged and
+  // matches `tick`; only a read position outside [0, 1] is wrapped.
+  let read = self.phase + phase_offset_turns
+  let out = sample_for_phase(
+    Waveform::Sine,
+    if read >= 0.0 && read <= 1.0 {
+      read
+    } else {
+      wrap_phase(read)
+    },
+  )
+  self.phase = wrap_phase(self.phase + freq_hz / sample_rate)
+  out
+}
+
+///|
 /// Fill an output buffer with samples for the selected waveform.
 pub fn Oscillator::process_waveform(
   self : Oscillator,
