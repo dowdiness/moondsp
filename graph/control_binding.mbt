@@ -269,10 +269,12 @@ pub fn[K] ControlBindingBuilder::bind_voice(
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
   priv raw : @binding.ControlBindingMap[K]
-  /// Each bound key with its bindings, in binding order, grouped when the
-  /// map is validated so `bindings` allocates nothing. Read-only, so what was
+  /// Each bound key once, in the order of its first binding.
+  priv keys : ReadOnlyArray[K]
+  /// The bindings of `keys[i]`, in binding order, grouped when the map is
+  /// validated so `bindings` allocates nothing. Read-only, so what was
   /// validated stays as it was validated.
-  priv groups : Array[(K, ReadOnlyArray[ControlBinding[K]])]
+  priv groups : ReadOnlyArray[ReadOnlyArray[ControlBinding[K]]]
 }
 
 ///|
@@ -285,18 +287,33 @@ pub extend ControlBindingMap with Eq::{not_equal, equal}
 fn[K : Eq] ControlBindingMap::from_internal(
   raw : @binding.ControlBindingMap[K],
 ) -> ControlBindingMap[K] {
-  let grouping : Array[(K, Array[ControlBinding[K]])] = []
+  let keys : Array[K] = []
+  let groups : Array[Array[ControlBinding[K]]] = []
   raw.each_binding((key, target) => {
     let binding = { key, target: target_from_model(target), }
-    match grouping.search_by(group => group.0 == key) {
-      Some(index) => grouping[index].1.push(binding)
-      None => grouping.push((key, [binding]))
+    match keys.search(key) {
+      Some(index) => groups[index].push(binding)
+      None => {
+        keys.push(key)
+        groups.push([binding])
+      }
     }
   })
-  let groups = grouping.map(group => {
-    (group.0, ReadOnlyArray::from_array(group.1))
-  })
-  { raw, groups, }
+  {
+    raw,
+    keys: ReadOnlyArray::from_array(keys),
+    groups: ReadOnlyArray::from_array(
+      groups.map(group => ReadOnlyArray::from_array(group)),
+    ),
+  }
+}
+
+///|
+/// Each bound key once, in the order of its first binding. Allocates nothing.
+pub fn[K] ControlBindingMap::keys(
+  self : ControlBindingMap[K],
+) -> ReadOnlyArray[K] {
+  self.keys
 }
 
 ///|
@@ -352,9 +369,11 @@ pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
 ) -> ReadOnlyArray[ControlBinding[K]]? {
-  for group in self.groups {
-    if group.0 == key {
-      return Some(group.1)
+  // WHY not `keys.search`: its `Int?` is a new object on wasm-gc, and this
+  // runs at every note-on.
+  for index in 0..<self.keys.length() {
+    if self.keys[index] == key {
+      return Some(self.groups[index])
     }
   }
   None

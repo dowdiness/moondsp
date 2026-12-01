@@ -132,6 +132,7 @@ pub using @voice {
   type BoundVoicePoolError,
   type NoteGate,
   type GateSeconds,
+  type FollowError,
   type VoiceControlError,
   type VoiceFollower,
   type VoiceHandle,

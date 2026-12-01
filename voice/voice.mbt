@@ -172,6 +172,33 @@ pub impl Show for VoiceControlError with fn output(self, logger) {
 pub extend VoiceControlError with Show::{to_string, output}
 
 ///|
+/// Why `follow` did not attach a follower.
+#derive(Debug, Eq)
+pub(all) enum FollowError {
+  /// The handle is out of range or stale, or its voice is idle.
+  InvalidVoiceHandle
+  /// The follower was made for another template than the one the voice
+  /// plays.
+  StaleFollower
+  /// The voice already follows the follower's key; its first follower stays.
+  KeyAlreadyFollowed
+}
+
+///|
+pub extend FollowError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend FollowError with Eq::{not_equal, equal}
+
+///|
+pub impl Show for FollowError with fn output(self, logger) {
+  logger.write_string(@debug.to_string(self))
+}
+
+///|
+pub extend FollowError with Show::{to_string, output}
+
+///|
 /// A bound voice parameter paired with the bus it reads: a function of exact
 /// time `num / den` in the caller's clock. A voice that follows it reads the
 /// bus while it sounds, including its release tail (ADR-0019 Decisions 1 and 9).
@@ -462,9 +489,9 @@ pub fn BoundVoicePool::BoundVoicePool(
 }
 
 ///|
-/// A voice follows at most one bus per bound key, and there are no more keys
-/// than bindings, so reserving that many entries keeps `follow` from
-/// allocating on the audio thread.
+/// A voice follows at most one bus per key, every key it follows is bound,
+/// and there are no more keys than bindings, so reserving that many entries
+/// keeps attaching followers from allocating on the audio thread.
 fn reserve_follows(
   pool : VoicePool,
   bindings : ControlBindingMap[@control.Control],
@@ -547,25 +574,42 @@ pub fn BoundVoicePool::followed(
 
 ///|
 /// Make the voice behind `handle` follow `follower` from the next
-/// `update_follows`. False for a stale handle, or for a follower made before
-/// the template the voice plays. Allocates nothing within the reserved entries.
+/// `update_follows`; `None` when it does, otherwise why not. A voice follows
+/// each key once: a second follower for a key it follows is refused and the
+/// first stays. Allocates nothing, so a host may call it on the audio thread.
+///
+/// WHY an Option, not a Result: `Ok(())` is a new object on native and
+/// wasm-gc, while `None` and a field-less `FollowError` are immediates on
+/// both.
 pub fn BoundVoicePool::follow(
   self : BoundVoicePool,
   handle : VoiceHandle,
   follower : VoiceFollower,
-) -> Bool {
+) -> FollowError? {
   guard handle.slot >= 0 && handle.slot < self.pool.slots.length() else {
-    return false
+    return Some(InvalidVoiceHandle)
   }
   let slot = self.pool.slots[handle.slot]
-  guard slot.is_handle_valid(handle) &&
-    !(slot.state is VoiceState::Idle) &&
-    slot.template_generation == follower.template_generation else {
-    return false
+  guard slot.is_handle_valid(handle) && !(slot.state is VoiceState::Idle) else {
+    return Some(InvalidVoiceHandle)
   }
+  guard slot.template_generation == follower.template_generation else {
+    return Some(StaleFollower)
+  }
+  guard !slot.follows_key(follower.key) else { return Some(KeyAlreadyFollowed) }
   slot.follows.push(follower)
   slot.follow_last.push(@control.ControlValue::absent())
-  true
+  None
+}
+
+///|
+fn VoiceSlot::follows_key(self : VoiceSlot, key : @control.Control) -> Bool {
+  for follower in self.follows {
+    if follower.key == key {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -607,15 +651,19 @@ pub fn[C : @control.ControlSource] BoundVoicePool::note_on(
       }
     })
     let slot = self.pool.slots[handle.slot]
-    controls.each_varying((key, read) => {
+    let keys = self.bindings.keys()
+    for index in 0..<keys.length() {
+      let key = keys[index]
       // A control fixed at onset gets no follower, so it costs nothing per
       // block (ADR-0026 Decision 4).
-      guard key.follows() else { return }
-      guard self.follower(key, read) is Some(follower) else { return }
+      guard key.follows() && controls.reader(key) is Some(read) else {
+        continue
+      }
+      guard self.follower(key, read) is Some(follower) else { continue }
       slot.follows.push(follower)
       // The voice already holds its onset value, so only a change applies.
       slot.follow_last.push(controls.value(key))
-    })
+    }
   }
   handle
 }

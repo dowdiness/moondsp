@@ -601,12 +601,13 @@ test "a voice follows only the keys whose bus varies" {
       @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 4L)),
     )[0]
   let controls = onset.controls()
-  let followed = []
-  @control.ControlSource::each_varying(controls, (key, read) => {
-    followed.push("\{key} \{read(1L, 2L)}")
+  let keys : Array[@control.Control] = [Lpf, Gain, Pan]
+  let followed = keys.filter_map(key => {
+    @control.ControlSource::reader(controls, key).map(read => {
+      "\{key} \{read(1L, 2L)}"
+    })
   })
   @debug.assert_eq(followed, ["gain 0.5"])
-  let keys : Array[@control.Control] = [Lpf, Gain, Pan]
   @debug.assert_eq(
     keys.map(key => "\{@control.ControlSource::value(controls, key)}"),
     ["1200", "0", "absent"],

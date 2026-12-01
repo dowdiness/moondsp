@@ -348,21 +348,6 @@ fn place_signal(signal : BusSignal, placement : Placement) -> BusSignal {
 }
 
 ///|
-/// The bus `key` follows, read at exact time `num / den` (`den > 0`) on this
-/// event's clock. Reading allocates nothing. `None` when `key` follows no bus.
-pub fn Controls::reader(
-  self : Controls,
-  key : @control.Control,
-) -> ((Int64, Int64) -> @control.ControlValue)? {
-  bus_binding_for(self.bindings, key).map(binding => {
-    let placed = self.place(
-      binding.signal(self.own, self.table[binding.bus].signal),
-    )
-    (num, den) => placed.eval(num, den, false)
-  })
-}
-
-///|
 pub impl @control.ControlSource for Controls with fn value(self, key) {
   match self.values.get(key) {
     Some(value) => @control.ControlValue::of(value)
@@ -371,15 +356,21 @@ pub impl @control.ControlSource for Controls with fn value(self, key) {
 }
 
 ///|
-/// A constant bus has no reader: the onset value already holds.
-pub impl @control.ControlSource for Controls with fn each_varying(self, f) {
-  for binding in self.bindings {
-    let signal = binding.signal(self.own, self.table[binding.bus].signal)
-    guard !signal.is_constant() else { continue }
-    let placed = self.place(signal)
-    f(binding.key, (num, den) => placed.eval(num, den, false))
+/// The bus `key` follows, read at exact time `num / den` (`den > 0`) on this
+/// event's clock. Reading allocates nothing. `None` when `key` follows no bus
+/// or a constant one: the onset value already holds.
+pub impl @control.ControlSource for Controls with fn reader(self, key) {
+  guard bus_binding_for(self.bindings, key) is Some(binding) else {
+    return None
   }
+  let signal = binding.signal(self.own, self.table[binding.bus].signal)
+  guard !signal.is_constant() else { return None }
+  let placed = self.place(signal)
+  Some((num, den) => placed.eval(num, den, false))
 }
+
+///|
+pub extend Controls with @control.ControlSource::{reader}
 
 ///|
 /// A control as a function of exact time, with gaps (`Absent`).

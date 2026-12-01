@@ -50,7 +50,7 @@ pub fn BoundVoicePool::apply_voice_control_result(Self, VoiceHandle, @graph.Grap
 pub fn BoundVoicePool::apply_voice_controls_result(Self, VoiceHandle, Array[@graph.GraphControl]) -> Result[Unit, VoiceControlError]
 pub fn BoundVoicePool::apply_voice_param_bool(Self, VoiceHandle, Int32, @graph.GraphParamSlot, Double) -> Bool
 pub fn BoundVoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.ControlBinding[@control.Control]]?
-pub fn BoundVoicePool::follow(Self, VoiceHandle, VoiceFollower) -> Bool
+pub fn BoundVoicePool::follow(Self, VoiceHandle, VoiceFollower) -> FollowError?
 pub fn BoundVoicePool::followed(Self, VoiceHandle, Int32) -> VoiceFollower?
 pub fn BoundVoicePool::follower(Self, @control.Control, (Int64, Int64) -> @control.ControlValue) -> VoiceFollower?
 pub fn BoundVoicePool::kill_all(Self) -> Unit
@@ -74,6 +74,19 @@ pub fn BoundVoicePool::set_voice_pan_result(Self, VoiceHandle, Double) -> Result
 pub fn BoundVoicePool::set_voice_send_result(Self, VoiceHandle, Double) -> Result[Unit, VoiceControlError]
 pub fn BoundVoicePool::update_follows(Self, Int64, Int64) -> Unit
 pub fn BoundVoicePool::voice_state(Self, VoiceHandle) -> VoiceState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FollowError {
+  InvalidVoiceHandle
+  StaleFollower
+  KeyAlreadyFollowed
+}
+pub fn FollowError::equal(Self, Self) -> Bool
+pub fn FollowError::not_equal(Self, Self) -> Bool
+pub fn FollowError::output(Self, &Logger) -> Unit
+pub fn FollowError::to_repr(Self) -> @debug.Repr
+pub fn FollowError::to_string(Self) -> String
+pub impl Show for FollowError
 
 #derive(Eq, @debug.Debug)
 pub struct GateSeconds {

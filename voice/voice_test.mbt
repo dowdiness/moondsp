@@ -1313,7 +1313,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
 }
 
 ///|
-test "a follower attaches only to voices of the template it was made for" {
+test "follow refuses a stale handle, an earlier template's follower, and a key the voice follows" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let bindings = ControlBindingBuilder().bind_voice(
@@ -1327,12 +1327,18 @@ test "a follower attaches only to voices of the template it was made for" {
     max_voices=1,
   )
   let half = (_ : Int64, _ : Int64) => @control.ControlValue::of(0.5)
+  let quarter = (_ : Int64, _ : Int64) => @control.ControlValue::of(0.25)
   let stale = pool.follower(Gain, half).unwrap()
   assert_true(pool.follower(Lpf, half) is None)
   pool.set_template(AnalyzedGraph::analyze(nodes), bindings).unwrap()
   let handle = pool.note_on(fixed([])).unwrap()
-  assert_true(!pool.follow(handle, stale))
-  assert_true(pool.follow(handle, pool.follower(Gain, half).unwrap()))
+  assert_eq(pool.follow(handle, stale), Some(StaleFollower))
+  assert_eq(pool.follow(handle, pool.follower(Gain, half).unwrap()), None)
+  assert_eq(
+    pool.follow(handle, pool.follower(Gain, quarter).unwrap()),
+    Some(KeyAlreadyFollowed),
+  )
+  assert_true(pool.followed(handle, 1) is None)
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
   pool.process(ctx, left, right)
@@ -1341,7 +1347,13 @@ test "a follower attaches only to voices of the template it was made for" {
   left.fill(0.0)
   right.fill(0.0)
   pool.process(ctx, left, right)
+  // The first follower stays: half, not a quarter.
   assert_true((left.get(3) / unit - 0.5).abs() < 0.000001)
+  pool.kill_all()
+  assert_eq(
+    pool.follow(handle, pool.follower(Gain, half).unwrap()),
+    Some(InvalidVoiceHandle),
+  )
 }
 
 ///|
@@ -1366,10 +1378,14 @@ impl @control.ControlSource for GainRamp with fn value(self, key) {
 }
 
 ///|
-impl @control.ControlSource for GainRamp with fn each_varying(_, f) {
-  f(Gain, (num, den) => {
-    @control.ControlValue::of(num.to_double() / den.to_double())
-  })
+impl @control.ControlSource for GainRamp with fn reader(_, key) {
+  match key {
+    Gain =>
+      Some((num, den) => {
+        @control.ControlValue::of(num.to_double() / den.to_double())
+      })
+    _ => None
+  }
 }
 
 ///|
@@ -1468,12 +1484,13 @@ impl @control.ControlSource for SliceRamp with fn value(_, key) {
 }
 
 ///|
-impl @control.ControlSource for SliceRamp with fn each_varying(_, f) {
-  let ramp = (num : Int64, den : Int64) => {
-    @control.ControlValue::of(num.to_double() / den.to_double())
-  }
-  for key in [@control.Control::Begin, End, Speed, Gain] {
-    f(key, ramp)
+impl @control.ControlSource for SliceRamp with fn reader(_, key) {
+  match key {
+    Begin | End | Speed | Gain =>
+      Some((num, den) => {
+        @control.ControlValue::of(num.to_double() / den.to_double())
+      })
+    _ => None
   }
 }
 
@@ -1607,7 +1624,7 @@ test "one follower sets every target its key binds, each at its scale" {
   }
   let full = level()
   let quarter = (_ : Int64, _ : Int64) => @control.ControlValue::of(0.25)
-  assert_true(pool.follow(handle, pool.follower(Lpf, quarter).unwrap()))
+  assert_eq(pool.follow(handle, pool.follower(Lpf, quarter).unwrap()), None)
   // One follower for the key, however many targets it binds.
   assert_true(pool.followed(handle, 1) is None)
   pool.update_follows(0L, 1L)
