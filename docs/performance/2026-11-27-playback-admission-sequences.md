@@ -188,3 +188,65 @@ builds its nodes.
   and exact-time factor growth.
 - The memo is keyed by node ID across referenced documents. `Runtime` nodes
   are unbounded, and mini does not lower to them.
+
+## Investigation for ADR-0039, 2026-11-30
+
+Throwaway code against `2efbbe0`, with the prototype bound above.
+
+- **Query counter cost.** A private counter in `Pat::query` changed
+  `sequence_600_varied_arcs` from 923 µs to 926 µs (release wasm-gc), within
+  noise.
+- **Time per counted unit.** 125–212 ns across four sources (release wasm-gc
+  under Node on the orb, 360 blocks of 1/90). The current 65,536 work limit
+  would be about 8–14 ms per block. This is not the AudioWorklet figure ADR-0039
+  calibrates on.
+- **Shipped sources.** All 68 (9 `examples/*.mini`, the inline sources of
+  `web/live/src/examples.ts`, 29 cookbook blocks), at 1/90 with the
+  arrangement multiplier, need at most 2,460 work units (`kalimba-garden`, 68
+  events, a song ×3), then 2,020 (`shared-room-afterglow`) and 1,654
+  (`light-orbit`); every pattern is under 450. The bound was at least the
+  counted cost in every row.
+- **Refusals.** Still refused with a trial limit of 8,192: `fast(100000)`,
+  `60*100000`, `dense.fast(1000)`, `every(1000000, fast(100000))`,
+  `jux(fast(100000))`, the same in a song section, the alias DAG at depth 8
+  (658 events), a silent alias DAG at depth 16 (work 458,748), a 200-voice
+  stack (402 events). Accepted: `fast(1000).slow(1000)` (2 events),
+  `note("60*1000 ~")` (24 events, real 24).
+- **Exact time.** `note("60").slow(1000000000).slow(1000000000)` builds,
+  lowers and queries without error but returns no event at cycle 123,456,789,
+  where one sounds: exact times overflow silently.
+- **Query depth.** A chain of 1,000 `*1` builds and lowers, but its query
+  overflows the stack; 700 still queries.
+- **Projection.** `[~ 60]*128` bounds 257 events even for a query starting on
+  a cycle boundary, because a sequence's density is its densest slot's.
+- **Building.** With node content kept as text, the depth-24 alias DAG ran out
+  of memory while building; with the composable seed (`550c970`) depth 30
+  builds in under a second.
+
+## ADR-0039 step 2: the cost each document carries, 2026-11-30
+
+`PatternDoc::query_cost` (`a526768`), in units the query counter
+(`88d67da`, extended in `a526768` to each step of a merge's fold) counts.
+
+- **Soundness.** Random compositions of every node lowering knows (up to 14
+  constructors, shared definitions, controls, signals, source frames),
+  queried block by block over 2 cycles from cycles 0, 1/7 and 1,000,000 at
+  widths 1/90, 2/45, 1/3, 1 and 3/2, on `pat()` and both per-entry paths.
+  3,000 compositions each with seeds 7 and 12,345: no query counted more
+  events or work than its bound. With fold steps counted, 3,000 more with
+  seed 7: none either. The committed test runs 100.
+- **A missed layer.** The first run found work 1–2 units over the bound: a
+  sequence's or stack's child after siblings with buses renumbers its
+  bindings in one more layer (`concat_child_buses`). The rules now count it.
+- **When the cost is computed.** Computing it in every constructor slowed
+  `bench/draft/edit` (release wasm-gc), the editor's per-edit rebuild:
+
+  | Case | Before | Every constructor | First asked |
+  |---|---:|---:|---:|
+  | `syntax/direct` | 12.6 µs | 15.8 µs | 12.6 µs |
+  | `syntax/default_example` | 121.5 µs | 196.4 µs | 116.9–120.6 µs |
+  | `syntax/nested_reused` | 39.3 µs | 49.7 µs | 39.0 µs |
+  | `syntax/song_4_sections` | 90.0 µs | 103.8 µs | 89.2–94.6 µs |
+
+  A document now computes its cost the first time it is asked and keeps it.
+
