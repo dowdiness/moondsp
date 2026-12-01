@@ -270,8 +270,10 @@ fn idle_entry(material : EntrySpec, spec : EntrySpec) -> Bool {
   guard material.start == spec.start && material.end_ == spec.end_ else {
     return false
   }
+  // A pattern's period is always positive.
+  let period = @pattern.TimeScale::new(material.body.entry_period()).unwrap()
   let idle : @pattern.Pat[@score.ScoreEvent] = @pattern.Pat::silence().slow(
-    material.body.entry_period(),
+    period,
   )
   idle.same_content(spec.body)
 }

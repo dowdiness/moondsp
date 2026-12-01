@@ -1,29 +1,17 @@
 ///|
-/// `pat` as one entry addressed by the document node `name`.
-fn addressed(
-  pat : @pattern.Pat[@score.ScoreEvent],
-  name : String,
-) -> @pattern.Pat[@score.ScoreEvent] raise {
-  @pattern.PatternDoc::from_pattern(
-    id=@identity.PatternNodeId::from_string(name),
-    pat=pat.material(),
-  )
-  .lower()
-  .pat()
-}
-
-///|
+/// `note` then `note + 1` over `period` cycles, as one entry addressed by the
+/// document node `name`.
 fn material(
   name : String,
   note : Int32,
   period : Int32,
-) -> @pattern.Pat[@score.ScoreEvent] raise {
-  addressed(
-    @pattern.sequence([
-      @score.note(note.to_double()),
-      @score.note((note + 1).to_double()),
-    ]).slow(@pattern.Rational::from_int(period)),
-    name,
+) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+  @pattern.PatternDoc::sequence(id=@identity.PatternNodeId::from_string(name), docs=[
+    note_doc("\{name}:0", note.to_double()),
+    note_doc("\{name}:1", (note + 1).to_double()),
+  ]).slow(
+    id=@identity.PatternNodeId::from_string("\{name}:slow"),
+    factor=scale(period),
   )
 }
 
@@ -33,10 +21,7 @@ fn material_snapshot(
   note : Int32,
   period : Int32,
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise {
-  @pattern.PatternDoc::from_pattern(
-    id=@identity.PatternNodeId::from_string(name),
-    pat=material(name, note, period),
-  ).lower()
+  material(name, note, period).lower()
 }
 
 ///|
@@ -69,22 +54,21 @@ fn playback_song(
 
 ///|
 fn score(
-  parts : Array[@pattern.Pat[@score.ScoreEvent]],
+  parts : Array[@pattern.PatternDoc[@score.ScoreEvent]],
 ) -> PlaybackSnapshot raise {
-  PlaybackSnapshot::pattern(
-    @pattern.PatternDoc::from_pattern(
-      id=@identity.PatternNodeId::from_string("test"),
-      pat=@pattern.stack(parts),
-    )
-    .lower()
-    .playback(),
-  )
+  let id = @identity.PatternNodeId::from_string("test")
+  let doc = if parts.is_empty() {
+    @pattern.PatternDoc::silence(id~)
+  } else {
+    @pattern.PatternDoc::stack(id~, docs=parts)
+  }
+  PlaybackSnapshot::pattern(doc.lower().playback())
 }
 
 ///|
 fn accept(
   state : PlaybackState,
-  parts : Array[@pattern.Pat[@score.ScoreEvent]],
+  parts : Array[@pattern.PatternDoc[@score.ScoreEvent]],
   at : Int32,
 ) -> Unit raise {
   state.queue(score(parts))
@@ -227,8 +211,12 @@ test "reverting cancels a reservation while a new material waits for its entry" 
 
 ///|
 test "content edits preserve the cycle count used by variation" {
-  fn varying(note : Int32) -> @pattern.Pat[@score.ScoreEvent] raise {
-    @pattern.every(2, p => p.rev(), material("a", note, 3))
+  fn varying(note : Int32) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+    material("a", note, 3).every(
+      id=@identity.PatternNodeId::from_string("a:every"),
+      n=@pattern.CycleCount::new(2).unwrap(),
+      transform=Reverse,
+    )
   }
   let state = PlaybackState()
   accept(state, [varying(60)], 0)
@@ -244,14 +232,19 @@ test "content edits preserve the cycle count used by variation" {
 
 ///|
 test "combined custom content without signatures is conservatively replaced" {
-  fn combined(note : Int32) -> @pattern.Pat[@score.ScoreEvent] raise {
-    addressed(
-      @pattern.stack([
-        @score.note(note.to_double()),
-        @score.note((note + 1).to_double()),
-      ]).jux(p => p.rev()),
-      "a",
+  fn combined(note : Int32) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+    // The map is a callback, so the combined content has no signature.
+    @pattern.PatternDoc::stack(
+      id=@identity.PatternNodeId::from_string("a:stack"),
+      docs=[
+        note_doc("a:0", note.to_double()),
+        note_doc("a:1", (note + 1).to_double()),
+      ],
     )
+    .jux(id=@identity.PatternNodeId::from_string("a:jux"), transform=Reverse)
+    .filter_map(id=@identity.PatternNodeId::from_string("a"), f=event => {
+      Some(event)
+    })
   }
   let state = PlaybackState()
   accept(state, [combined(60)], 0)
@@ -285,10 +278,9 @@ test "silence cancels a waiting addition without starting its old material" {
   let state = PlaybackState()
   accept(state, [], 0)
   accept(state, [material("a", 60, 3)], 1)
-  let silence = addressed(
-    @pattern.Pat::silence().slow(@pattern.Rational::from_int(3)),
-    "a",
-  )
+  let silence : @pattern.PatternDoc[@score.ScoreEvent] = @pattern.PatternDoc::silence(
+    id=@identity.PatternNodeId::from_string("a"),
+  ).slow(id=@identity.PatternNodeId::from_string("a:slow"), factor=scale(3))
   accept(state, [silence], 2)
   assert_false(state.has_pending())
   assert_eq(notes(state, 2, 5), [])
@@ -554,10 +546,7 @@ test "pending material retains old exact origins until its musical boundary" {
       id=@identity.PatternNodeId::from_string("tone"),
       source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
       value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=note)),
-    ).slow(
-      id=@identity.PatternNodeId::from_string("phrase"),
-      factor=@pattern.Rational::from_int(3),
-    )
+    ).slow(id=@identity.PatternNodeId::from_string("phrase"), factor=scale(3))
     PlaybackSnapshot::pattern(doc.lower_tracked().playback())
   }
   let state = PlaybackState()
@@ -618,7 +607,7 @@ fn faded_layer(
       key=Gain,
       f=fall,
       signature="fall",
-    ).slow(id=id("slow"), factor=@pattern.Rational::from_int(4)),
+    ).slow(id=id("slow"), factor=scale(4)),
   )
 }
 
@@ -699,4 +688,10 @@ test "a layer added while playing starts its fade where it enters" {
   assert_eq(gains(state, 5), [(60, 1.0, 1.0)])
   assert_eq(gains(state, 6), [(60, 1.0, 1.0), (70, 1.0, 0.875)])
   assert_eq(gains(state, 8), [(60, 1.0, 1.0), (70, 0.5, 0.375)])
+}
+
+///|
+/// The positive whole time scale `n`.
+fn scale(n : Int32) -> @pattern.TimeScale {
+  @pattern.TimeScale::new(@pattern.Rational::from_int(n)).unwrap()
 }

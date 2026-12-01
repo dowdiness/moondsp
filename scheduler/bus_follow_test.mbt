@@ -34,7 +34,7 @@ fn bus_doc(
       signature="cutoff",
     ),
   )
-  .slow(id=bus_id("slow"), factor=@pattern.Rational::from_int(2))
+  .slow(id=bus_id("slow"), factor=scale(2))
   .lower()
 }
 
@@ -253,7 +253,7 @@ test "the scheduler reports the value each held voice follows, at every block st
         source=Some(source),
       ),
     )
-    .slow(id=bus_id("slow"), factor=@pattern.Rational::from_int(2))
+    .slow(id=bus_id("slow"), factor=scale(2))
     .lower()
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(BUS_RATE),

@@ -17,13 +17,9 @@ priv enum TimeMap {
 }
 
 ///|
-/// `fast(factor)`; `None` when the factor silences the pattern.
-fn TimeMap::scaled(factor : Rational) -> TimeMap? {
-  if factor.num > 0L {
-    Some(Affine(factor, Rational::from_int(0)))
-  } else {
-    None
-  }
+/// `fast(scale)`.
+fn TimeMap::scaled(scale : TimeScale) -> TimeMap {
+  Affine(scale.factor, Rational::from_int(0))
 }
 
 ///|
@@ -43,17 +39,12 @@ fn TimeMap::weighted(weights : Array[Int32]) -> TimeMap {
 }
 
 ///|
-/// The map of a known transform; `None` when it silences the pattern.
-fn TimeTransform::time_map(self : TimeTransform) -> TimeMap? {
+/// The map of a known transform.
+fn TimeTransform::time_map(self : TimeTransform) -> TimeMap {
   match self {
-    Fast(factor) => TimeMap::scaled(factor)
-    Slow(factor) =>
-      if factor.num > 0L {
-        TimeMap::scaled(Rational::from_int(1) / factor)
-      } else {
-        None
-      }
-    Reverse => Some(MirrorCycles)
+    Fast(scale) => TimeMap::scaled(scale)
+    Slow(scale) => TimeMap::scaled(scale.inverse())
+    Reverse => MirrorCycles
   }
 }
 

@@ -108,30 +108,6 @@ fn control_numbers(key : @control.Control) -> NotationVocabulary[ControlNumber] 
 }
 
 ///|
-/// What `(pulses,steps[,rotation])` plays, read as `Pat::euclid` reads it.
-priv enum EuclidRhythm {
-  /// No pulses or no steps: the step is silent.
-  Silent
-  /// `pulses` of `steps` play, rotated left by `rotation`, with
-  /// 1 ≤ pulses ≤ steps and 0 ≤ rotation < steps.
-  Pulses(pulses~ : Int32, steps~ : Int32, rotation~ : Int32)
-}
-
-///|
-fn EuclidRhythm::from_written(
-  pulses : Int32,
-  steps : Int32,
-  rotation : Int32,
-) -> EuclidRhythm {
-  guard pulses > 0 && steps > 0 else { return Silent }
-  Pulses(
-    pulses=pulses.min(steps),
-    steps~,
-    rotation=(rotation % steps + steps) % steps,
-  )
-}
-
-///|
 /// The numbers of `(pulses,steps[,rotation])` as written.
 priv struct EuclidArguments {
   pulses : Int32
@@ -142,12 +118,13 @@ priv struct EuclidArguments {
 ///|
 /// A change to what a step plays, applied to what the changes before it made.
 priv enum NotationModifierKind {
-  /// `(pulses,steps[,rotation])`
-  Euclid(EuclidRhythm, written~ : EuclidArguments)
+  /// `(pulses,steps[,rotation])`; `None` when no pulse or no step is
+  /// written, and the step is silent.
+  Euclid(@pattern.EuclidRhythm?, written~ : EuclidArguments)
   /// `*n`: the step plays n times in its slot.
-  Repeat(Int32)
+  Repeat(@pattern.CycleCount)
   /// `/n`: the step stretches over n cycles of its slot.
-  Slow(Int32)
+  Slow(@pattern.CycleCount)
   /// `?`: each event drops at random. `draw` numbers the `?` of one
   /// notation in source order, so each drops independently of the others.
   Degrade(draw~ : Int32)
@@ -162,7 +139,7 @@ priv struct NotationModifier {
 ///|
 /// `@n`: the step takes n slots of its layer.
 priv struct NotationWeight {
-  slots : Int32
+  slots : @pattern.SlotWeight
   span : MiniSpan
 }
 
@@ -187,27 +164,35 @@ priv struct NotationStep[W] {
 }
 
 ///|
-fn[W] NotationStep::slots(self : NotationStep[W]) -> Int32 {
+fn[W] NotationStep::slots(self : NotationStep[W]) -> @pattern.SlotWeight {
   match self.weight {
     Some(weight) => weight.slots
-    None => 1
+    None => @pattern.SlotWeight::one()
   }
 }
 
 ///|
-/// How a layer divides its cycle among its steps.
-priv enum LayerTiming {
+/// A layer's steps, and how they divide its cycle.
+priv enum LayerSteps[W] {
   /// Every step takes one slot.
-  EqualSlots
+  EqualSlots(Array[NotationStep[W]])
   /// Some step takes other than one slot; each takes its `slots()`.
-  RelativeDurations
+  RelativeDurations(@pattern.WeightedSlots[NotationStep[W]])
+}
+
+///|
+/// The steps in written order.
+fn[W] LayerSteps::all(self : LayerSteps[W]) -> Array[NotationStep[W]] {
+  match self {
+    EqualSlots(steps) => steps
+    RelativeDurations(slots) => slots.members()
+  }
 }
 
 ///|
 /// Space-separated steps sharing one cycle.
 priv struct NotationLayer[W] {
-  steps : Array[NotationStep[W]]
-  timing : LayerTiming
+  steps : LayerSteps[W]
   /// From the first step through any spaces after the last.
   span : MiniSpan
 }
@@ -234,7 +219,7 @@ fn[W] NotationSyntax::each_word(
 ) -> Unit {
   fn walk(layers : Array[NotationLayer[W]]) -> Unit {
     for layer in layers {
-      for step in layer.steps {
+      for step in layer.steps.all() {
         match step.body {
           Rest(_) => ()
           Word(word, span) => visit(word, span)
@@ -389,8 +374,28 @@ fn[W] NotationParser::parse_layers(
 }
 
 ///|
-/// The most slots one layer's relative durations may add up to.
-const RELATIVE_DURATION_SUM_LIMIT : Int32 = 256
+/// `before`, each taking one slot, then `step`; `None` when their weights
+/// add up to more than a weighted sequence allows.
+fn[W] weighted_slots(
+  before : Array[NotationStep[W]],
+  step : NotationStep[W],
+) -> @pattern.WeightedSlots[NotationStep[W]]? {
+  let steps = before.copy()
+  steps.push(step)
+  let mut slots = @pattern.WeightedSlots::of(steps[0], steps[0].slots())
+  for next in steps[1:] {
+    guard slots.then(next, next.slots()) is Some(more) else { return None }
+    slots = more
+  }
+  Some(slots)
+}
+
+///|
+/// Past the step just read, to where the next one can begin.
+fn continue_layer(cursor : NotationCursor) -> Unit raise SourceProblem {
+  cursor.require_step_boundary()
+  cursor.skip_spaces()
+}
 
 ///|
 /// Space-separated steps up to a `,`, a `]`, or the end.
@@ -400,30 +405,39 @@ fn[W] NotationParser::parse_layer(
   let cursor = self.cursor
   cursor.skip_spaces()
   let start = cursor.pos
-  let steps : Array[NotationStep[W]] = []
-  let mut total_slots = 0
-  let mut timing = EqualSlots
+  let equal : Array[NotationStep[W]] = []
+  // From the first step with a weight other than one.
+  let mut weighted : @pattern.WeightedSlots[NotationStep[W]]? = None
   while !cursor.at_end() && !cursor.next_is(',') && !cursor.next_is(']') {
     let step_start = cursor.pos
     let step = self.parse_step()
-    total_slots += step.slots()
-    if step.slots() != 1 {
-      timing = RelativeDurations
+    let next = match weighted {
+      None if step.slots() == @pattern.SlotWeight::one() => {
+        equal.push(step)
+        continue_layer(cursor)
+        continue
+      }
+      // The steps before it each take one slot.
+      None => weighted_slots(equal, step)
+      Some(slots) => slots.then(step, step.slots())
     }
-    guard timing is EqualSlots || total_slots <= RELATIVE_DURATION_SUM_LIMIT else {
+    guard next is Some(_) else {
       raise cursor.mistake(
         step_start,
-        "relative durations in one layer must add up to at most \{RELATIVE_DURATION_SUM_LIMIT}",
+        "relative durations in one layer must add up to at most \{@pattern.WEIGHTED_SLOTS_TOTAL_LIMIT}",
       )
     }
-    steps.push(step)
-    cursor.require_step_boundary()
-    cursor.skip_spaces()
+    weighted = next
+    continue_layer(cursor)
   }
-  guard !steps.is_empty() else {
+  let steps = match weighted {
+    Some(slots) => RelativeDurations(slots)
+    None => EqualSlots(equal)
+  }
+  guard !steps.all().is_empty() else {
     raise cursor.mistake(cursor.pos, "expected at least one element in layer")
   }
-  { steps, timing, span: cursor.span_from(start), }
+  { steps, span: cursor.span_from(start), }
 }
 
 ///|
@@ -467,10 +481,10 @@ fn[W] NotationParser::parse_step(
       '(' => {
         let written = cursor.read_euclid_arguments()
         Euclid(
-          EuclidRhythm::from_written(
-            written.pulses,
-            written.steps,
-            written.rotation,
+          @pattern.EuclidRhythm::new(
+            pulses=written.pulses,
+            steps=written.steps,
+            rotation=written.rotation,
           ),
           written~,
         )
@@ -637,27 +651,24 @@ fn NotationCursor::read_control_number(
 /// `*n` or `/n`, with n positive.
 fn NotationCursor::read_positive_count(
   self : NotationCursor,
-) -> Int32 raise SourceProblem {
+) -> @pattern.CycleCount raise SourceProblem {
   let operator_at = self.pos
   let operator = self.input[operator_at:operator_at + 1].to_owned()
   self.pos += 1
   let n = self.read_int_signed(operator_at)
-  guard n > 0 else {
+  guard @pattern.CycleCount::new(n) is Some(count) else {
     raise self.mistake(
       operator_at,
       "'\{operator}' requires a positive integer, got \{n}",
     )
   }
-  n
+  count
 }
-
-///|
-const RELATIVE_DURATION_WEIGHT_LIMIT : Int32 = 16
 
 ///|
 fn NotationCursor::read_relative_duration(
   self : NotationCursor,
-) -> Int32 raise SourceProblem {
+) -> @pattern.SlotWeight raise SourceProblem {
   let at_pos = self.pos
   self.pos += 1
   let digits_start = self.pos
@@ -665,7 +676,9 @@ fn NotationCursor::read_relative_duration(
   while !self.at_end() &&
         self.input[self.pos] >= '0' &&
         self.input[self.pos] <= '9' {
-    weight = if weight > RELATIVE_DURATION_WEIGHT_LIMIT {
+    // Once past the limit the weight is out of range anyway; stop before it
+    // overflows.
+    weight = if weight > @pattern.SLOT_WEIGHT_LIMIT {
       weight
     } else {
       weight * 10 + self.input[self.pos].to_int() - '0'.to_int()
@@ -673,9 +686,11 @@ fn NotationCursor::read_relative_duration(
     self.pos += 1
   }
   guard self.pos > digits_start &&
-    weight > 0 &&
-    weight <= RELATIVE_DURATION_WEIGHT_LIMIT else {
-    raise self.mistake(at_pos, "'@' requires a positive integer from 1 to 16")
+    @pattern.SlotWeight::new(weight) is Some(weight) else {
+    raise self.mistake(
+      at_pos,
+      "'@' requires a positive integer from 1 to \{@pattern.SLOT_WEIGHT_LIMIT}",
+    )
   }
   weight
 }

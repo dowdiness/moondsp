@@ -2,8 +2,8 @@
 /// Known musical-time operations. Each operation owns execution and identity;
 /// callers cannot attach a misleading identity to an unrelated callback.
 pub(all) enum TimeTransform {
-  Fast(Rational)
-  Slow(Rational)
+  Fast(TimeScale)
+  Slow(TimeScale)
   Reverse
 }
 
@@ -19,8 +19,8 @@ pub fn[A] TimeTransform::apply(self : TimeTransform, pat : Pat[A]) -> Pat[A] {
 ///|
 fn TimeTransform::signature(self : TimeTransform) -> String {
   match self {
-    Fast(n) => "fast:\{n.num}:\{n.den}"
-    Slow(n) => "slow:\{n.num}:\{n.den}"
+    Fast(n) => "fast:\{n.factor.num}:\{n.factor.den}"
+    Slow(n) => "slow:\{n.factor.num}:\{n.factor.den}"
     Reverse => "rev"
   }
 }
@@ -28,7 +28,7 @@ fn TimeTransform::signature(self : TimeTransform) -> String {
 ///|
 pub fn[A] TimeTransform::every(
   self : TimeTransform,
-  n : Int32,
+  n : CycleCount,
   pat : Pat[A],
 ) -> Pat[A] {
   every_known(n, p => self.apply(p), pat, self.signature())

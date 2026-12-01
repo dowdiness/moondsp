@@ -20,7 +20,9 @@ fn bench_jux_rev_pattern() -> Pat[ControlMap] {
 
 ///|
 fn bench_jux_fast_pattern() -> Pat[ControlMap] {
-  bench_jux_base_pattern().jux(fn(p) { p.fast(Rational::from_int(2)) })
+  bench_jux_base_pattern().jux(fn(p) {
+    p.fast(TimeScale::new(Rational::from_int(2)).unwrap())
+  })
 }
 
 ///|

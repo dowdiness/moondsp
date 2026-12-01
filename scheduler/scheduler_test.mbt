@@ -124,14 +124,8 @@ test "each event plays on the pool its sound routes to" {
     route=sound => if sound is Hit(_) { 0 } else { 1 },
   )
   let doc = @pattern.PatternDoc::stack(id=pid("routed-events"), docs=[
-    @pattern.PatternDoc::from_pattern(
-      id=pid("routed-drum"),
-      pat=@score.hit(drum_named("bd")),
-    ),
-    @pattern.PatternDoc::from_pattern(
-      id=pid("routed-synth"),
-      pat=@score.note(60.0),
-    ),
+    hit_doc(pid("routed-drum"), drum_named("bd")),
+    note_doc(pid("routed-synth"), 60.0),
   ])
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(doc.lower().playback()),
@@ -161,11 +155,7 @@ fn note_snapshot(
   id_value : String,
   note_value : Double,
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] {
-  let doc = @pattern.PatternDoc::from_pattern(
-    id=pid(id_value),
-    pat=@score.note(note_value),
-  )
-  doc.lower() catch {
+  note_doc(pid(id_value), note_value).lower() catch {
     _ => abort("expected pattern snapshot")
   }
 }
@@ -407,8 +397,8 @@ test "Pattern selection kills the selected child but leaves its sibling sounding
   )
   reference.render_block(expected_left, expected_right)
   let doc = @pattern.PatternDoc::stack(id=pid("mix"), docs=[
-    @pattern.PatternDoc::from_pattern(id=pid("selected"), pat=@score.note(60.0)),
-    @pattern.PatternDoc::from_pattern(id=pid("sibling"), pat=@score.note(72.0)),
+    note_doc(pid("selected"), 60.0),
+    note_doc(pid("sibling"), 72.0),
   ])
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(doc.lower().playback()),
@@ -526,9 +516,9 @@ test "Retune preflights later voices before mutating the first voice" {
     .unwrap()
     // A distinct entry starts while the retiring original voice is still held.
     let quick = @pattern.PatternDoc::stack(id=root, docs=[
-      @pattern.PatternDoc::from_pattern(
+      note_doc(pid("mixed-templates-new:note"), 60.0).fast(
         id=pid("mixed-templates-new"),
-        pat=@score.note(60.0).fast(@pattern.Rational::from_int(400)),
+        factor=scale(400),
       ),
     ])
     s.queue_playback_snapshot(
@@ -773,14 +763,12 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
 }
 
 ///|
-/// Accept `pat` as the playing material, entering at the next unrendered sample.
+/// Accept `doc` as the playing material, entering at the next unrendered sample.
 fn play(
   sched : @scheduler.PatternScheduler,
-  pat : @pattern.Pat[@score.ScoreEvent],
+  doc : @pattern.PatternDoc[@score.ScoreEvent],
 ) -> Unit {
-  let snapshot = @pattern.PatternDoc::from_pattern(id=pid("played"), pat~).lower() catch {
-    _ => abort("expected pattern snapshot")
-  }
+  let snapshot = doc.lower() catch { _ => abort("expected pattern snapshot") }
   sched.accept_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
   )
@@ -797,7 +785,9 @@ fn stop(sched : @scheduler.PatternScheduler) -> Unit {
 ///|
 test "render_block: empty pattern triggers no voices" {
   let (pool, sched, left, right) = make_test_sched()
-  let pat : @pattern.Pat[@score.ScoreEvent] = @pattern.Pat::silence()
+  let pat : @pattern.PatternDoc[@score.ScoreEvent] = @pattern.PatternDoc::silence(
+    id=pid("played"),
+  )
   play(sched, pat)
   sched.render_block(left, right)
   @debug.assert_eq(pool.active_voice_count(), 0)
@@ -807,7 +797,10 @@ test "render_block: empty pattern triggers no voices" {
 ///|
 test "render_block: fast(2) triggers two voices per cycle" {
   let (pool, sched, left, right) = make_test_sched()
-  let pat = @score.note(60.0).fast(@pattern.Rational::from_int(2))
+  let pat = note_doc(pid("played:note"), 60.0).fast(
+    id=pid("played"),
+    factor=scale(2),
+  )
   play(sched, pat)
   sched.render_block(left, right)
   assert_true(pool.active_voice_count() >= 1)
@@ -824,7 +817,7 @@ test "render_block: fast(2) triggers two voices per cycle" {
 ///|
 test "render_block: gate-off fires after note ends" {
   let (_, sched, left, right) = make_test_sched()
-  let pat = @score.note(60.0)
+  let pat = note_doc(pid("played"), 60.0)
   play(sched, pat)
   sched.render_block(left, right)
   @debug.assert_eq(sched.active_note_count(), 1)
@@ -838,7 +831,7 @@ test "render_block: gate-off fires after note ends" {
 ///|
 test "render_block: gate-off is sent within the block containing the endpoint" {
   let (_, sched, left, right) = make_test_sched()
-  let note_pat = @score.note(60.0)
+  let note_pat = note_doc(pid("played"), 60.0)
   play(sched, note_pat)
   sched.render_block(left, right)
   stop(sched)
@@ -852,7 +845,10 @@ test "render_block: gate-off is sent within the block containing the endpoint" {
 ///|
 test "render_block: gate fraction ends a note before its next onset" {
   let (_, sched, left, right) = make_test_sched()
-  let pat = @score.note(60.0).gate(@pattern.Rational(1L, 8L))
+  let pat = note_doc(pid("played:note"), 60.0).gate(
+    id=pid("played"),
+    factor=@pattern.GateFraction::new(@pattern.Rational(1L, 8L)).unwrap(),
+  )
   play(sched, pat)
   sched.render_block(left, right)
   stop(sched)
@@ -869,8 +865,9 @@ test "render_block: gate fraction ends a note before its next onset" {
 ///|
 test "render_block: pan key applies per-voice pan" {
   let (pool, sched, left, right) = make_test_sched()
-  let pat = @pattern.Pat::pure(
-    played(@pattern.ControlMap::single(Note, 60.0).set(Pan, -1.0)),
+  let pat = @pattern.PatternDoc::pure(
+    id=pid("played"),
+    value=played(@pattern.ControlMap::single(Note, 60.0).set(Pan, -1.0)),
   )
   play(sched, pat)
   sched.render_block(left, right)
@@ -881,7 +878,10 @@ test "render_block: pan key applies per-voice pan" {
 ///|
 test "render_block: dense pattern fires multiple note-ons per block" {
   let (pool, sched, left, right) = make_test_sched()
-  let pat = @score.note(60.0).fast(@pattern.Rational::from_int(1000))
+  let pat = note_doc(pid("played:note"), 60.0).fast(
+    id=pid("played"),
+    factor=scale(1000),
+  )
   play(sched, pat)
   sched.render_block(left, right)
   assert_true(pool.active_voice_count() >= 1)
@@ -924,7 +924,10 @@ test "render_block: stolen voice gate-off is harmless" {
       let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => {
         0
       })
-      let pat = @score.note(60.0).fast(@pattern.Rational::from_int(2))
+      let pat = note_doc(pid("played:note"), 60.0).fast(
+        id=pid("played"),
+        factor=scale(2),
+      )
       let left = @moondsp.AudioBuffer::filled(128)
       let right = @moondsp.AudioBuffer::filled(128)
       play(sched, pat)
@@ -952,7 +955,9 @@ fn buffer_abs_sum(buf : @moondsp.AudioBuffer) -> Double {
 ///|
 test "render_block silence produces zero output" {
   let (_, sched, left, right) = make_test_sched()
-  let pat : @pattern.Pat[@score.ScoreEvent] = @pattern.Pat::silence()
+  let pat : @pattern.PatternDoc[@score.ScoreEvent] = @pattern.PatternDoc::silence(
+    id=pid("played"),
+  )
   play(sched, pat)
   sched.render_block(left, right)
   let all_zero = for i in 0..<left.length() {
@@ -968,7 +973,7 @@ test "render_block silence produces zero output" {
 ///|
 test "render_block note pattern produces non-zero output" {
   let (_, sched, left, right) = make_test_sched()
-  let pat = @score.note(60.0)
+  let pat = note_doc(pid("played"), 60.0)
   // Process several blocks so the oscillator has time to produce output
   play(sched, pat)
   for _i = 0; _i < 4; _i = _i + 1 {
@@ -987,8 +992,9 @@ test "render_block note pattern produces non-zero output" {
 ///|
 test "render_block: pan=-1 routes signal to left buffer only" {
   let (_, sched, left, right) = make_test_sched()
-  let pat = @pattern.Pat::pure(
-    played(@pattern.ControlMap::single(Note, 60.0).set(Pan, -1.0)),
+  let pat = @pattern.PatternDoc::pure(
+    id=pid("played"),
+    value=played(@pattern.ControlMap::single(Note, 60.0).set(Pan, -1.0)),
   )
   // Run 4 blocks so the ADSR attack accumulates audible energy; matches
   // the `render_block note pattern produces non-zero output` test shape.
@@ -1008,8 +1014,9 @@ test "render_block: pan=-1 routes signal to left buffer only" {
 ///|
 test "render_block: pan=+1 routes signal to right buffer only" {
   let (_, sched, left, right) = make_test_sched()
-  let pat = @pattern.Pat::pure(
-    played(@pattern.ControlMap::single(Note, 60.0).set(Pan, 1.0)),
+  let pat = @pattern.PatternDoc::pure(
+    id=pid("played"),
+    value=played(@pattern.ControlMap::single(Note, 60.0).set(Pan, 1.0)),
   )
   play(sched, pat)
   for _i = 0; _i < 4; _i = _i + 1 {
@@ -1024,7 +1031,7 @@ test "render_block: pan=+1 routes signal to right buffer only" {
 ///|
 test "render_block multi-block note expiry" {
   let (_, sched, left, right) = make_test_sched()
-  let note_pat = @score.note(60.0)
+  let note_pat = note_doc(pid("played"), 60.0)
   // First block triggers the note
   play(sched, note_pat)
   sched.render_block(left, right)
@@ -1043,11 +1050,9 @@ test "render_block multi-block note expiry" {
 test "Switching send output leaves dry playback and transport unchanged" {
   let (_, sched, left, right) = make_test_sched()
   let (_, dry_sched, dry_left, dry_right) = make_test_sched()
-  let snapshot = @pattern.PatternDoc::from_pattern(
+  let snapshot = @pattern.PatternDoc::pure(
     id=pid("send-toggle"),
-    pat=@pattern.Pat::pure(
-      played(@pattern.ControlMap::single(Note, 60.0).set(Room, 0.5)),
-    ),
+    value=played(@pattern.ControlMap::single(Note, 60.0).set(Room, 0.5)),
   ).lower()
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
@@ -1084,12 +1089,10 @@ test "Switching send output leaves dry playback and transport unchanged" {
 ///|
 test "Room scales each post-pan send channel and overwrites previous audio" {
   let (_, sched, left, right) = make_test_sched()
-  let snapshot = @pattern.PatternDoc::from_pattern(
+  let snapshot = @pattern.PatternDoc::pure(
     id=pid("room-send"),
-    pat=@pattern.Pat::pure(
-      played(
-        @pattern.ControlMap::single(Note, 60.0).set(Pan, -0.4).set(Room, 0.5),
-      ),
+    value=played(
+      @pattern.ControlMap::single(Note, 60.0).set(Pan, -0.4).set(Room, 0.5),
     ),
   ).lower()
   sched.queue_playback_snapshot(
@@ -1113,15 +1116,15 @@ test "deferred pattern replacement preserves selected voice provenance" {
   let selected = pid("deferred-provenance-selected")
   let sibling = pid("deferred-provenance-sibling")
   let initial = @pattern.PatternDoc::stack(id=root, docs=[
-    @pattern.PatternDoc::from_pattern(id=selected, pat=@score.note(60.0)),
-    @pattern.PatternDoc::from_pattern(id=sibling, pat=@score.note(72.0)),
+    note_doc(selected, 60.0),
+    note_doc(sibling, 72.0),
   ])
   let replacement = @pattern.PatternDoc::stack(id=root, docs=[
-    @pattern.PatternDoc::from_pattern(
+    note_doc(pid("deferred-provenance-selected:note"), 64.0).fast(
       id=selected,
-      pat=@score.note(64.0).fast(@pattern.Rational::from_int(2)),
+      factor=scale(2),
     ),
-    @pattern.PatternDoc::from_pattern(id=sibling, pat=@score.note(72.0)),
+    note_doc(sibling, 72.0),
   ])
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(initial.lower().playback()),
@@ -1171,12 +1174,9 @@ test "deferred song replacement preserves selected layer provenance" {
     ],
   )
   let initial = scheduler_song([@song.SongPart(id=occurrence, section~)])
-  let edited_lead = @pattern.PatternDoc::from_pattern(
-    id=pid(lead_id.value()),
-    pat=@score.note(64.0).fast(@pattern.Rational::from_int(2)),
-  ).lower() catch {
-    _ => abort("edited layer snapshot creation failed")
-  }
+  let edited_lead = note_doc(pid(lead_id.value()), 64.0)
+    .fast(id=pid("\{lead_id.value()}:fast"), factor=scale(2))
+    .lower()
   let replacement_section = try! @song.Section(
     id=section_id,
     length_cycles=@pattern.Rational::from_int(4),
@@ -1235,14 +1235,8 @@ test "Retune changes only its instrument's voices" {
   )
   let root = pid("two-instruments")
   let doc = @pattern.PatternDoc::stack(id=root, docs=[
-    @pattern.PatternDoc::from_pattern(
-      id=pid("synth-note"),
-      pat=@score.note(60.0),
-    ),
-    @pattern.PatternDoc::from_pattern(
-      id=pid("other-note"),
-      pat=@score.note(62.0),
-    ),
+    note_doc(pid("synth-note"), 60.0),
+    note_doc(pid("other-note"), 62.0),
   ])
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(doc.lower().playback()),
@@ -1266,4 +1260,10 @@ test "Retune changes only its instrument's voices" {
   // The synth is muted; the other instrument still sounds.
   sched.render_block(left, right)
   assert_true(buffer_abs_sum(left) > 0.0)
+}
+
+///|
+/// The positive whole time scale `n`.
+fn scale(n : Int32) -> @pattern.TimeScale {
+  @pattern.TimeScale::new(@pattern.Rational::from_int(n)).unwrap()
 }

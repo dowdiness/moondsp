@@ -4,7 +4,6 @@ pub(all) suberror PatternDocError {
   MissingNode(String)
   DuplicateNodeId(String)
   EmptyPatternDocs
-  InvalidSequenceWeights
   MissingAtomOrigin(@identity.PatternNodeId)
   MissingReferenceBinding(@identity.PatternNodeId)
   /// A control provider outside the bus signal set (ADR-0019): an opaque
@@ -14,7 +13,6 @@ pub(all) suberror PatternDocError {
 
 ///|
 priv enum PatternDocNode[A] {
-  Runtime(Pat[A])
   /// A continuous control as both its query form and its allocation-free
   /// bus signal for one key, and the authored signal it compiles.
   Continuous(Pat[A], @control.Control, BusSignal, @identity.SourceAtomId?)
@@ -24,16 +22,16 @@ priv enum PatternDocNode[A] {
   /// A pure value; the pattern carries its content signature. Without a
   /// source atom it has no exact origin.
   Atom(Pat[A], A, @identity.SourceAtomId?)
-  Fast(@identity.PatternNodeId, Rational)
-  Slow(@identity.PatternNodeId, Rational)
-  Gate(@identity.PatternNodeId, Rational)
+  Fast(@identity.PatternNodeId, TimeScale)
+  Slow(@identity.PatternNodeId, TimeScale)
+  Gate(@identity.PatternNodeId, GateFraction)
   Rev(@identity.PatternNodeId)
   /// The map sees each event's controls, read and written through the
   /// access its constructor captured.
   FilterMap(@identity.PatternNodeId, (A) -> A?, ControlAccess[A])
-  Euclid(@identity.PatternNodeId, Int32, Int32, Int32)
-  DegradeBy(@identity.PatternNodeId, Double, Int32)
-  Every(@identity.PatternNodeId, Int32, TimeTransform)
+  Euclid(@identity.PatternNodeId, EuclidRhythm)
+  DegradeBy(@identity.PatternNodeId, Probability, Int32)
+  Every(@identity.PatternNodeId, CycleCount, TimeTransform)
   Jux(@identity.PatternNodeId, TimeTransform, ControlAccess[A])
   /// The right-hand controls merge into each left-hand event, as buses.
   /// The provider is a document of its own, as a reference keeps its
@@ -43,6 +41,7 @@ priv enum PatternDocNode[A] {
   /// does not change while the event sounds, so it derives no bus.
   MergeValues(@identity.PatternNodeId, ProvidedValues[A])
   Sequence(Array[@identity.PatternNodeId])
+  /// The weights `WeightedSlots` bounds.
   WeightedSequence(Array[@identity.PatternNodeId], Array[Int32])
   Stack(Array[@identity.PatternNodeId])
 }
@@ -56,8 +55,8 @@ priv struct ProvidedValues[A] {
   nodes : Array[@identity.PatternNodeId]
   revision : @identity.Revision
   cache_token : Array[Int64]
-  /// What one query of `changes` costs; `None` when unknown.
-  cost : NodeCost?
+  /// What one query of `changes` costs.
+  cost : NodeCost
 }
 
 ///|
@@ -80,7 +79,6 @@ fn next_pattern_node_generation() -> Int64 {
 ///|
 fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
   match self {
-    Runtime(pat) => Runtime(pat)
     Continuous(pat, key, signal, source) => Continuous(pat, key, signal, source)
     Reference(definition, binding) => Reference(definition, binding)
     Silence => Silence
@@ -91,7 +89,7 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
     Gate(child, factor) => Gate(child, factor)
     Rev(child) => Rev(child)
     FilterMap(child, f, access) => FilterMap(child, f, access)
-    Euclid(child, k, n, rotation) => Euclid(child, k, n, rotation)
+    Euclid(child, rhythm) => Euclid(child, rhythm)
     DegradeBy(child, p, seed) => DegradeBy(child, p, seed)
     Every(child, n, f) => Every(child, n, f)
     Jux(child, transform, access) => Jux(child, transform, access)
@@ -245,17 +243,13 @@ fn[A] pattern_node_cache_token_memoized(
                   {},
                 ),
               )
-            Runtime(_)
-            | Continuous(_, _, _, _)
-            | Silence
-            | Pure(_)
-            | Atom(_, _, _) => ()
+            Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
             Fast(child, _)
             | Slow(child, _)
             | Gate(child, _)
             | Rev(child)
             | FilterMap(child, _, _)
-            | Euclid(child, _, _, _)
+            | Euclid(child, _)
             | DegradeBy(child, _, _)
             | Every(child, _, _)
             | Jux(child, _, _) =>
@@ -335,17 +329,13 @@ fn[A] copy_reachable_pattern_nodes(
       target[key] = entry.snapshot()
       match entry.node {
         Reference(_, _) => ()
-        Runtime(_)
-        | Continuous(_, _, _, _)
-        | Silence
-        | Pure(_)
-        | Atom(_, _, _) => ()
+        Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
         Fast(child, _)
         | Slow(child, _)
         | Gate(child, _)
         | Rev(child)
         | FilterMap(child, _, _)
-        | Euclid(child, _, _, _)
+        | Euclid(child, _)
         | DegradeBy(child, _, _)
         | Every(child, _, _)
         | Jux(child, _, _) =>
@@ -378,17 +368,13 @@ fn[A] pattern_node_revision_memoized(
           match entry.node {
             Reference(definition, _) =>
               revision = revision.combine(definition.revision)
-            Runtime(_)
-            | Continuous(_, _, _, _)
-            | Silence
-            | Pure(_)
-            | Atom(_, _, _) => ()
+            Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
             Fast(child, _)
             | Slow(child, _)
             | Gate(child, _)
             | Rev(child)
             | FilterMap(child, _, _)
-            | Euclid(child, _, _, _)
+            | Euclid(child, _)
             | DegradeBy(child, _, _)
             | Every(child, _, _)
             | Jux(child, _, _) =>
@@ -888,7 +874,7 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, Rational) -> B) -> Pat[B] {
 
 ///|
 /// Exact lowering creates a fresh ScopedValue for every queried atom, and each
-/// transform remaps it. Pure/Runtime cannot enter that lowering. Capture on those
+/// transform remaps it. Pure cannot enter that lowering. Capture on those
 /// owned query values without another array, event, origin, or option allocation.
 /// General lowering skips this operation because Pure may share a cold payload.
 fn[A, O] Pat::capture_source_frame(
@@ -1056,17 +1042,13 @@ fn[A] append_reachable_pattern_source_ids(
             result,
             {},
           )
-        Runtime(_)
-        | Continuous(_, _, _, _)
-        | Silence
-        | Pure(_)
-        | Atom(_, _, _) => ()
+        Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
         Fast(child, _)
         | Slow(child, _)
         | Gate(child, _)
         | Rev(child)
         | FilterMap(child, _, _)
-        | Euclid(child, _, _, _)
+        | Euclid(child, _)
         | DegradeBy(child, _, _)
         | Every(child, _, _)
         | Jux(child, _, _) =>
@@ -1296,7 +1278,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         buses=target.buses,
       )
     }
-    Runtime(pat) | Continuous(pat, _, _, _) => {
+    Continuous(pat, _, _, _) => {
       let origin : O = O::make_origin(id, None, context)
       let path = PatternNodePath(id)
       let source = pat.map_payload(value => ScopedValue(value, path, origin))
@@ -1317,38 +1299,20 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let source = pat.map_payload(value => ScopedValue(value, path, origin))
       CompiledPattern(source, opaque_compiled_entries(source, id))
     }
-    Fast(child, factor) => {
-      let child = lower(child)
-      let result = child
-        .transform(pat => prepend(pat.fast(factor)))
-        .map_buses(signal => {
-          signal.through(TimeTransform::Fast(factor).time_map())
-        })
-      if factor.num <= 0L {
-        CompiledPattern(result.pat, [], buses=result.buses)
-      } else {
-        result
-      }
-    }
-    Slow(child, factor) => {
-      let child = lower(child)
-      let result = child
-        .transform(pat => prepend(pat.slow(factor)))
-        .map_buses(signal => {
-          signal.through(TimeTransform::Slow(factor).time_map())
-        })
-      if factor.num <= 0L {
-        CompiledPattern(result.pat, [], buses=result.buses)
-      } else {
-        result
-      }
-    }
+    Fast(child, scale) =>
+      lower(child)
+      .transform(pat => prepend(pat.fast(scale)))
+      .map_buses(signal => signal.through(TimeMap::scaled(scale)))
+    Slow(child, scale) =>
+      lower(child)
+      .transform(pat => prepend(pat.slow(scale)))
+      .map_buses(signal => signal.through(TimeMap::scaled(scale.inverse())))
     Gate(child, factor) =>
       lower(child).transform(pat => prepend(pat.gate(factor)))
     Rev(child) =>
       lower(child)
       .transform(pat => prepend(pat.rev()))
-      .map_buses(signal => signal.through(Some(MirrorCycles)))
+      .map_buses(signal => signal.through(MirrorCycles))
     // The map sees the child's controls with their bus values, on the
     // child's clock. Returning them unchanged keeps the own values and their
     // buses; a replaced value becomes the event's own values and follows no
@@ -1377,14 +1341,14 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         )
       })
     }
-    Euclid(child, k, n, rotation) => {
+    Euclid(child, rhythm) => {
       let child = lower(child)
       let compiled = CompiledPattern::single_material(
-        prepend(child.pat.euclid(k, n, rotation~)),
+        prepend(child.pat.euclid(rhythm)),
         id,
       )
       { ..compiled, buses: child.buses, }.map_buses(signal => {
-        euclid_slots(k, n, rotation, signal)
+        euclid_slots(rhythm, signal)
       })
     }
     DegradeBy(child, p, seed) =>
@@ -1404,7 +1368,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         transform.signature(),
       )
       // `every_known` returns these unchanged, so they keep the child's entries.
-      let unchanged = n <= 0 || base.body is Silence
+      let unchanged = base.body is Silence
       let entries = if unchanged {
         child.entries.map(entry => {
           CompiledEntry(entry.key, prepend(entry.source))
@@ -1417,7 +1381,11 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       } else {
         child.buses.map(bus => {
           bus.map_signal(signal => {
-            Every(n.to_int64(), signal, signal.through(transform.time_map()))
+            Every(
+              n.count.to_int64(),
+              signal,
+              signal.through(transform.time_map()),
+            )
           })
         })
       }
@@ -1569,7 +1537,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       })
       let pats = children.map(child => child.pat)
       let compiled = CompiledPattern::single_material(
-        prepend(sequence_weighted(pats, weights)),
+        prepend(sequence_weighted_known(pats, weights)),
         id,
       )
       { ..compiled, buses, }
@@ -1610,7 +1578,7 @@ fn[A] pattern_node_cost(
   nodes : Map[String, PatternDocEntry[A]],
   id : @identity.PatternNodeId,
   memo : Map[String, NodeCost],
-) -> NodeCost raise UnknownCost {
+) -> NodeCost {
   if memo.get(id.value()) is Some(cost) {
     return cost
   }
@@ -1618,23 +1586,11 @@ fn[A] pattern_node_cost(
   guard nodes.get(id.value()) is Some(entry) else {
     abort("pattern document misses node \{id.value()}")
   }
-  let known = (cost : NodeCost?) => {
-    guard cost is Some(cost) else { raise UnknownCost }
-    cost
-  }
   let child = (child : @identity.PatternNodeId) => {
     pattern_node_cost(nodes, child, memo)
   }
-  // A transform that silences its child lowers to a mapped `Pat::silence`.
-  let through = (map : TimeMap?, child : NodeCost) => {
-    match map {
-      Some(map) => map.cost([child]).layers(1)
-      None => NodeCost::silent()
-    }
-  }
   let cost = match entry.node {
-    Reference(definition, _) => known(definition.root_cost()).layers(1)
-    Runtime(_) => raise UnknownCost
+    Reference(definition, _) => definition.root_cost().layers(1)
     Continuous(_, _, _, _) =>
       NodeCost::{
         events: WidthBound::constant(1.0),
@@ -1645,62 +1601,47 @@ fn[A] pattern_node_cost(
     Silence => NodeCost::silent()
     Pure(_) => NodeCost::pure()
     Atom(_, _, _) => NodeCost::pure().layers(1)
-    Fast(c, factor) => through(TimeMap::scaled(factor), child(c)).layers(1)
-    Slow(c, factor) =>
-      through(TimeTransform::Slow(factor).time_map(), child(c)).layers(1)
-    Gate(c, factor) => {
+    Fast(c, scale) => TimeMap::scaled(scale).cost([child(c)]).layers(2)
+    Slow(c, scale) =>
+      TimeMap::scaled(scale.inverse()).cost([child(c)]).layers(2)
+    Gate(c, fraction) => {
       let cost = child(c).layers(2)
-      let growth = normalize_gate_factor(factor).den.to_double()
+      let growth = fraction.fraction.den.to_double()
       { ..cost, magnitude: cost.magnitude * growth, }
     }
     Rev(c) => MirrorCycles.cost([child(c)]).layers(2)
     FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
-    Euclid(c, k, n, rotation) =>
-      if n <= 0 || k <= 0 {
-        NodeCost::silent().layers(1)
-      } else {
-        let pulse = child(c)
-        let pulses = bjorklund(k, n)
-        let r = (rotation % n + n) % n
-        TimeMap::sequence(n)
-        .cost(
-          Array::makei(n, i => {
-            if pulses[(i + r) % n] {
-              pulse
-            } else {
-              NodeCost::silent()
-            }
-          }),
-        )
-        .layers(2)
-      }
-    Every(c, n, transform) => {
+    Euclid(c, rhythm) => {
+      let pulse = child(c)
+      TimeMap::sequence(rhythm.steps)
+      .cost(
+        rhythm.onsets().map(on => if on { pulse } else { NodeCost::silent() }),
+      )
+      .layers(2)
+    }
+    Every(c, _, transform) => {
       let base = child(c).layers(1)
-      if n <= 0 {
-        base
-      } else {
-        let changed = through(transform.time_map(), base).layers(1)
-        NodeCost::{
-          events: base.events.max_of(changed.events),
-          work: base.work.max_of(changed.work),
-          depth: base.depth.max(changed.depth),
-          magnitude: base.magnitude.max(changed.magnitude),
-        }
-        .per_cycle()
-        .layers(1)
+      let changed = transform.time_map().cost([base]).layers(2)
+      NodeCost::{
+        events: base.events.max_of(changed.events),
+        work: base.work.max_of(changed.work),
+        depth: base.depth.max(changed.depth),
+        magnitude: base.magnitude.max(changed.magnitude),
       }
+      .per_cycle()
+      .layers(1)
     }
     Jux(c, transform, _) => {
       let base = child(c)
       let pan = NodeCost::pure()
       // The transformed branch shifts its bus bindings in one more layer.
-      let moved = through(transform.time_map(), base.layers(1))
+      let moved = transform.time_map().cost([base.layers(1)]).layers(1)
       NodeCost::stacked([base.merged_with(pan), moved.merged_with(pan)]).layers(
         2,
       )
     }
     MergeControl(c, _) => child(c).layers(1)
-    MergeValues(c, provided) => child(c).merged_at_onset(known(provided.cost))
+    MergeValues(c, provided) => child(c).merged_at_onset(provided.cost)
     // A child after siblings with buses renumbers its bindings in one more
     // layer (`concat_child_buses`).
     Sequence(children) =>
@@ -1721,16 +1662,13 @@ fn[A] pattern_node_cost(
 }
 
 ///|
-/// What one query of the root's lowering costs; `None` when unknown. Each
-/// document computes it once, from its nodes and the costs of the documents
-/// they hold.
-fn[A] PatternDoc::root_cost(self : PatternDoc[A]) -> NodeCost? {
+/// What one query of the root's lowering costs. Each document computes it
+/// once, from its nodes and the costs of the documents they hold.
+fn[A] PatternDoc::root_cost(self : PatternDoc[A]) -> NodeCost {
   match self.cost {
     Some(cost) => cost
     None => {
-      let cost = Some(pattern_node_cost(self.nodes, self.root, {})) catch {
-        UnknownCost => None
-      }
+      let cost = pattern_node_cost(self.nodes, self.root, {})
       self.cost = Some(cost)
       cost
     }
@@ -2242,9 +2180,8 @@ pub struct PatternDoc[A] {
   priv incr_revision : @types.Revision
   priv nodes : Map[String, PatternDocEntry[A]]
   /// What one query of the root's lowering costs, once something asks
-  /// (ADR-0039): `Some(None)` when unknown. The document never changes, so
-  /// neither does its cost.
-  priv mut cost : NodeCost??
+  /// (ADR-0039). The document never changes, so neither does its cost.
+  priv mut cost : NodeCost?
 }
 
 ///|
@@ -2272,18 +2209,6 @@ fn[A] PatternDoc::PatternDoc(
     nodes,
     cost: None,
   }
-}
-
-///|
-pub fn[A] PatternDoc::from_pattern(
-  id~ : @identity.PatternNodeId,
-  pat~ : Pat[A],
-) -> PatternDoc[A] {
-  PatternDoc(
-    root=id,
-    revision=@identity.Revision::zero(),
-    nodes=singleton_pattern_nodes(id, Runtime(pat)),
-  )
 }
 
 ///|
@@ -2519,17 +2444,6 @@ pub fn[A] PatternDoc::with_root(
 }
 
 ///|
-pub fn[A] PatternDoc::replace_with_pattern(
-  self : PatternDoc[A],
-  id~ : @identity.PatternNodeId,
-  pat~ : Pat[A],
-) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  replace_pattern_node(nodes, id, Runtime(pat))
-  PatternDoc(root=self.root, revision=self.revision.next(), nodes~)
-}
-
-///|
 pub fn[A] PatternDoc::replace_with_silence(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
@@ -2574,7 +2488,7 @@ pub fn[A] PatternDoc::with_source_frame(
 pub fn[A] PatternDoc::fast(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  factor~ : Rational,
+  factor~ : TimeScale,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(
@@ -2590,7 +2504,7 @@ pub fn[A] PatternDoc::fast(
 pub fn[A] PatternDoc::slow(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  factor~ : Rational,
+  factor~ : TimeScale,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(
@@ -2606,7 +2520,7 @@ pub fn[A] PatternDoc::slow(
 pub fn[A] PatternDoc::gate(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  factor~ : Rational,
+  factor~ : GateFraction,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(
@@ -2648,15 +2562,13 @@ pub fn[A : WithControls] PatternDoc::filter_map(
 pub fn[A] PatternDoc::euclid(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  k~ : Int32,
-  n~ : Int32,
-  rotation~ : Int32 = 0,
+  rhythm~ : EuclidRhythm,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
   insert_pattern_node(
     nodes,
     id,
-    Euclid(self.root, k, n, rotation),
+    Euclid(self.root, rhythm),
     revision=self.revision.next(),
   )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)
@@ -2666,7 +2578,7 @@ pub fn[A] PatternDoc::euclid(
 pub fn[A] PatternDoc::degrade_by(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  p~ : Double,
+  p~ : Probability,
   seed~ : Int32 = 42,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
@@ -2683,7 +2595,7 @@ pub fn[A] PatternDoc::degrade_by(
 pub fn[A] PatternDoc::every(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  n~ : Int32,
+  n~ : CycleCount,
   transform~ : TimeTransform,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)
@@ -2743,7 +2655,7 @@ pub fn[A, B] PatternDoc::merge_values(
     revision: right.revision,
     cache_token: pattern_node_cache_token_memoized(right.nodes, right.root, {}),
     // `values` and `changes` each map the provider's events.
-    cost: right.root_cost().map(cost => cost.layers(2)),
+    cost: right.root_cost().layers(2),
   }
   let nodes = copy_pattern_nodes(left.nodes)
   let revision = left.revision.combine(right.revision).next()
@@ -2772,25 +2684,9 @@ pub fn[A] PatternDoc::sequence(
 ///|
 pub fn[A] PatternDoc::sequence_weighted(
   id~ : @identity.PatternNodeId,
-  docs~ : Array[PatternDoc[A]],
-  weights~ : Array[Int32],
+  slots~ : WeightedSlots[PatternDoc[A]],
 ) -> PatternDoc[A] raise PatternDocError {
-  if docs.is_empty() {
-    raise EmptyPatternDocs
-  }
-  if weights.length() != docs.length() {
-    raise InvalidSequenceWeights
-  }
-  let mut total = 0
-  for weight in weights {
-    if weight <= 0 || weight > 16 {
-      raise InvalidSequenceWeights
-    }
-    total += weight
-    if total > 256 {
-      raise InvalidSequenceWeights
-    }
-  }
+  let docs = slots.members
   let nodes : Map[String, PatternDocEntry[A]] = Map([])
   for doc in docs {
     merge_pattern_nodes(nodes, doc.nodes)
@@ -2800,7 +2696,7 @@ pub fn[A] PatternDoc::sequence_weighted(
   insert_pattern_node(
     nodes,
     id,
-    WeightedSequence(children, weights.copy()),
+    WeightedSequence(children, slots.weights.copy()),
     revision~,
   )
   PatternDoc(root=id, revision~, nodes~)
@@ -2828,7 +2724,7 @@ pub fn[A] PatternDoc::stack(
 /// A use-site node referencing an immutable definition document. The definition
 /// keeps its own node identities; combining uses does not duplicate its nodes.
 /// References cannot form cycles because construction only accepts existing
-/// immutable documents. Runtime closures remain an explicit, separate API.
+/// immutable documents.
 pub fn[A] PatternDoc::reference(
   id~ : @identity.PatternNodeId,
   definition~ : PatternDoc[A],

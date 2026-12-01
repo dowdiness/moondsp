@@ -201,7 +201,7 @@ pub fn[C] SongEntry::content_entry(self : SongEntry[C]) -> Int32 {
 pub fn[C] SongEntry::placement(self : SongEntry[C]) -> @pattern.Placement {
   @pattern.Placement(
     origin=self.occurrence.start(),
-    rate=self.occurrence.section.rate,
+    rate=self.occurrence.section.rate.factor(),
   )
 }
 

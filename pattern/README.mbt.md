@@ -40,7 +40,7 @@ streams, situated between text notation and audio-rate scheduling:
 | **Combinators** | `sequence`, `stack`, `controls`, `+` | `sequence`, `stack`, `controls`, `Pat::entries`, `Pat::material`, `Pat::select_control` |
 | **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::gate`, `Pat::jux`, `Pat::filter_map` |
 | **Control Helpers** | `ControlMap`, helper functions | `control`, `s_gain`, `s_cutoff`, `s_pan`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
-| **Document & Identity** | `PatternDoc`, `UntrackedPatternSnapshot`, `PatternLoweringCache` | `PatternDoc::from_pattern`, `PatternDoc::pure`, `PatternDoc::sequence`, `PatternDoc::stack`, `PatternDoc::lower`, `PatternDoc::lower_with_cache`, `UntrackedPatternSnapshot::query` |
+| **Document & Identity** | `PatternDoc`, `UntrackedPatternSnapshot`, `PatternLoweringCache` | `PatternDoc::atom`, `PatternDoc::pure`, `PatternDoc::sequence`, `PatternDoc::stack`, `PatternDoc::lower`, `PatternDoc::lower_with_cache`, `UntrackedPatternSnapshot::query` |
 | **Tracked material** | `TrackedPatternSnapshot`, `EventWithOrigin`, `EventOrigin`, `ResolvedReference` | `PatternDoc::atom`, `PatternDoc::control_atom`, `PatternDoc::reference_with_binding`, `PatternDoc::lower_tracked` |
 
 A pattern is a query:
@@ -187,21 +187,24 @@ The main time operations are:
 
 | Operation | Effect |
 |---|---|
-| `fast(factor)` | Fit more events into the same span |
-| `slow(factor)` | Stretch events across a longer span |
+| `fast(scale)` | Fit more events into the same span |
+| `slow(scale)` | Stretch events across a longer span |
 | `rev()` | Reverse events inside each cycle |
-| `euclid(k, n)` | Spread `k` events over `n` steps |
+| `euclid(rhythm)` | Play on the steps of a Euclidean rhythm |
 | `degrade_by(p)` | Drop events with probability `p` |
 | `every(n, f)` | Apply a transform every nth cycle |
 
-Factors use `Rational`:
+Each parameter is a type that holds only meaningful values: `TimeScale` (a
+positive factor), `EuclidRhythm` (at least one pulse and one step),
+`Probability`, `CycleCount` (positive), `GateFraction` and `WeightedSlots`.
+Their `new` returns `None` for any other value, so callers decide once, where
+the value enters, what an invalid one means:
 
 ```mbt nocheck
 ///|
-let twice = pat.fast(@pattern.Rational::from_int(2))
-
-///|
-let half_speed = pat.slow(@pattern.Rational::from_int(2))
+let twice = pat.fast(
+  @pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+)
 ```
 
 `filter_map` changes or removes event values without defining new timing.
@@ -253,8 +256,8 @@ allocates non-reused epochs and serials for edited text.
 `doc.lower_tracked(cache?)` returns `TrackedPatternSnapshot` or raises
 `PatternDocError`. It rejects unattributed primary leaves with `MissingAtomOrigin`
 and ordinary references with `MissingReferenceBinding` during lowering. A merge's
-right-hand control provider needs no primary origin. `pure`, `from_pattern`,
-ordinary `reference`, and `lower` remain valid general APIs.
+right-hand control provider needs no primary origin. `pure`, ordinary
+`reference`, and `lower` remain valid general APIs.
 
 The tracked snapshot's `query(arc)` and `query_for_entry(index, arc)` return
 `EventWithOrigin`: `event()` carries the musical event, `origin()` carries its
@@ -271,7 +274,7 @@ returns an allocation-free reader of exact time that yields a
 (`@control.ControlSource`): onset values from the payload, and through
 `each_varying` the keys whose bus changes over time. A
 provider must be built from atoms, `pure`, `continuous`, and time or
-structure nodes; an opaque `from_pattern` provider raises
+structure nodes; a provider that selects or maps events raises
 `UnsupportedControl`.
 
 `doc.with_source_frame(frame~)` captures literal-local onset coordinates before

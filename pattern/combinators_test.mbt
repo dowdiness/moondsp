@@ -125,7 +125,7 @@ test "stack: 3 patterns produce 3 events per cycle" {
 ///|
 test "every: n=1 always applies f (doubles events every cycle)" {
   let pat = @pattern.Pat::pure(42)
-  let p = @pattern.every(1, fn(x) { x.fast(r(2, 1)) }, pat)
+  let p = @pattern.every(cycle_count(1), fn(x) { x.fast(scale(2, 1)) }, pat)
   // Cycle 0: f applied → 2 events
   let events0 = p.query(span(0, 1, 1, 1))
   inspect(events0.length(), content="2")
@@ -137,7 +137,7 @@ test "every: n=1 always applies f (doubles events every cycle)" {
 ///|
 test "every: n=3 applies f on cycle 0 but not on cycles 1 and 2" {
   let pat = @pattern.Pat::pure(42)
-  let p = @pattern.every(3, fn(x) { x.fast(r(2, 1)) }, pat)
+  let p = @pattern.every(cycle_count(3), fn(x) { x.fast(scale(2, 1)) }, pat)
   // Cycle 0: f applied → 2 events
   let events0 = p.query(span(0, 1, 1, 1))
   inspect(events0.length(), content="2")
@@ -150,15 +150,10 @@ test "every: n=3 applies f on cycle 0 but not on cycles 1 and 2" {
 }
 
 ///|
-test "every: n<=0 returns pattern unchanged" {
-  let pat = @pattern.Pat::pure(42)
-  let p0 = @pattern.every(0, fn(x) { x.fast(r(2, 1)) }, pat)
-  let p_neg = @pattern.every(-1, fn(x) { x.fast(r(2, 1)) }, pat)
-  // Both should behave like the original pat → 1 event per cycle
-  let events0 = p0.query(span(0, 1, 1, 1))
-  inspect(events0.length(), content="1")
-  let events_neg = p_neg.query(span(0, 1, 1, 1))
-  inspect(events_neg.length(), content="1")
+test "CycleCount::new rejects zero and negative counts" {
+  assert_eq(@pattern.CycleCount::new(0), None)
+  assert_eq(@pattern.CycleCount::new(-1), None)
+  assert_eq(@pattern.CycleCount::new(1).map(count => count.count()), Some(1))
 }
 
 ///|
@@ -202,7 +197,7 @@ test "filter_map: on silence returns empty" {
 ///|
 test "euclid: (3,8) tresillo — 3 pulses at steps 0, 3, 6" {
   let pat = @pattern.Pat::pure(1)
-  let p = pat.euclid(3, 8)
+  let p = pat.euclid(rhythm(3, 8))
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="3")
   // Hits at slots 0, 3, 6 of 8 → parts [0,1/8), [3/8,1/2), [3/4,7/8)
@@ -228,7 +223,7 @@ test "euclid: (3,8) tresillo — 3 pulses at steps 0, 3, 6" {
 
 ///|
 test "euclid: (5,8) cinquillo — 5 pulses at steps 0, 2, 3, 5, 6" {
-  let p = @pattern.Pat::pure(1).euclid(5, 8)
+  let p = @pattern.Pat::pure(1).euclid(rhythm(5, 8))
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="5")
   // Verify slot positions: 0, 2, 3, 5, 6 (each slot is 1/8)
@@ -266,7 +261,7 @@ test "euclid: (5,8) cinquillo — 5 pulses at steps 0, 2, 3, 5, 6" {
 
 ///|
 test "euclid: rotation=1 shifts (3,8) pulses left by one slot" {
-  let p = @pattern.Pat::pure(1).euclid(3, 8, rotation=1)
+  let p = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=1))
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="3")
   // Original tresillo: hits at 0,3,6
@@ -293,30 +288,23 @@ test "euclid: rotation=1 shifts (3,8) pulses left by one slot" {
 
 ///|
 test "euclid: k>=n produces n pulses (every slot)" {
-  let p = @pattern.Pat::pure(1).euclid(8, 8)
+  let p = @pattern.Pat::pure(1).euclid(rhythm(8, 8))
   inspect(p.query(span(0, 1, 1, 1)).length(), content="8")
-  let p2 = @pattern.Pat::pure(1).euclid(10, 8)
+  let p2 = @pattern.Pat::pure(1).euclid(rhythm(10, 8))
   inspect(p2.query(span(0, 1, 1, 1)).length(), content="8")
 }
 
 ///|
-test "euclid: k=0 or k<0 produces silence" {
-  let p0 = @pattern.Pat::pure(1).euclid(0, 8)
-  inspect(p0.query(span(0, 1, 1, 1)).length(), content="0")
-  let pn = @pattern.Pat::pure(1).euclid(-3, 8)
-  inspect(pn.query(span(0, 1, 1, 1)).length(), content="0")
-}
-
-///|
-test "euclid: n<=0 produces silence" {
-  let p = @pattern.Pat::pure(1).euclid(3, 0)
-  inspect(p.query(span(0, 1, 1, 1)).length(), content="0")
+test "EuclidRhythm::new rejects rhythms without pulses or steps" {
+  assert_eq(@pattern.EuclidRhythm::new(pulses=0, steps=8), None)
+  assert_eq(@pattern.EuclidRhythm::new(pulses=-3, steps=8), None)
+  assert_eq(@pattern.EuclidRhythm::new(pulses=3, steps=0), None)
 }
 
 ///|
 test "euclid: rotation wraps modulo n (rotation=8 same as 0)" {
-  let pa = @pattern.Pat::pure(1).euclid(3, 8)
-  let pb = @pattern.Pat::pure(1).euclid(3, 8, rotation=8)
+  let pa = @pattern.Pat::pure(1).euclid(rhythm(3, 8))
+  let pb = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=8))
   let ea = pa.query(span(0, 1, 1, 1))
   let eb = pb.query(span(0, 1, 1, 1))
   inspect(ea.length() == eb.length(), content="true")
@@ -333,7 +321,7 @@ test "degrade_by(0.0) keeps every event" {
     @pattern.Pat::pure(3),
     @pattern.Pat::pure(4),
   ])
-  let d = p.degrade_by(0.0)
+  let d = p.degrade_by(chance(0.0))
   inspect(d.query(span(0, 1, 1, 1)).length(), content="4")
 }
 
@@ -345,7 +333,7 @@ test "degrade_by(1.0) drops every event (silence)" {
     @pattern.Pat::pure(3),
     @pattern.Pat::pure(4),
   ])
-  let d = p.degrade_by(1.0)
+  let d = p.degrade_by(chance(1.0))
   inspect(d.query(span(0, 1, 1, 1)).length(), content="0")
 }
 
@@ -361,7 +349,7 @@ test "degrade_by is deterministic — same query yields same result" {
     @pattern.Pat::pure(7),
     @pattern.Pat::pure(8),
   ])
-  let d = p.degrade_by(0.5)
+  let d = p.degrade_by(chance(0.5))
   let a = d.query(span(0, 1, 1, 1))
   let b = d.query(span(0, 1, 1, 1))
   inspect(a.length() == b.length(), content="true")
@@ -377,7 +365,7 @@ test "degrade_by(0.5) drops some but not all events from 32-event pattern" {
     pats.push(@pattern.Pat::pure(i))
   }
   let p = @pattern.sequence(pats)
-  let d = p.degrade_by(0.5)
+  let d = p.degrade_by(chance(0.5))
   let kept = d.query(span(0, 1, 1, 1)).length()
   inspect(kept > 0 && kept < 32, content="true")
 }
@@ -392,7 +380,7 @@ test "degrade_by: split-arc query equivalent to single full-arc query" {
   for i in 0..<8 {
     pats.push(@pattern.Pat::pure(i))
   }
-  let p = @pattern.sequence(pats).degrade_by(0.5)
+  let p = @pattern.sequence(pats).degrade_by(chance(0.5))
   let full = p.query(span(0, 1, 1, 1))
   let first_half = p.query(span(0, 1, 1, 2))
   let second_half = p.query(span(1, 2, 1, 1))
@@ -423,7 +411,7 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
     @pattern.Pat::pure(38),
     @pattern.Pat::pure(42),
   ])
-  let p2 = @pattern.every(2, fn(x) { x.rev() }, p)
+  let p2 = @pattern.every(cycle_count(2), fn(x) { x.rev() }, p)
   let cyc0 = p2.query(span(0, 1, 1, 1))
   inspect(cyc0.length(), content="3")
   inspect(
@@ -443,10 +431,9 @@ test "every(2, rev) on sequence — cycle 0 timing reversed, cycle 1 not" {
 }
 
 ///|
-test "degrade_by clamps p outside [0,1]" {
-  let p = @pattern.sequence([@pattern.Pat::pure(1), @pattern.Pat::pure(2)])
-  inspect(p.degrade_by(-0.5).query(span(0, 1, 1, 1)).length(), content="2")
-  inspect(p.degrade_by(2.0).query(span(0, 1, 1, 1)).length(), content="0")
+test "Probability::new rejects values outside [0,1]" {
+  assert_eq(@pattern.Probability::new(-0.5), None)
+  assert_eq(@pattern.Probability::new(2.0), None)
 }
 
 ///|

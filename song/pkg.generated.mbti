@@ -20,7 +20,6 @@ pub fn NegativeStart::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) suberror SectionBuildError {
   NonPositiveLength
-  NonPositiveRate
   EmptyLayers
   DuplicateLayer(String)
 }
@@ -41,11 +40,11 @@ pub fn SongBuildError::to_repr(Self) -> @debug.Repr
 pub struct Section[C] {
   // private fields
 }
-pub fn[C] Section::Section(id~ : @identity.SectionId, length_cycles~ : @pattern.Rational, rate? : @pattern.Rational, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
+pub fn[C] Section::Section(id~ : @identity.SectionId, length_cycles~ : @pattern.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
 pub fn[C] Section::id(Self[C]) -> @identity.SectionId
 pub fn[C] Section::layers(Self[C]) -> ArrayView[SectionLayer[C]]
 pub fn[C] Section::length_cycles(Self[C]) -> @pattern.Rational
-pub fn[C] Section::rate(Self[C]) -> @pattern.Rational
+pub fn[C] Section::rate(Self[C]) -> @pattern.TimeScale
 
 pub struct SectionLayer[C] {
   // private fields

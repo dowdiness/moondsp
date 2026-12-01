@@ -102,7 +102,7 @@ test "fractional tempo remains queryable after eight hours" {
   )
   assert_true(arc.duration() == @pattern.Rational(120123L, 90000000L))
   let events = @pattern.sequence([@score.note(60.0), @score.note(64.0)])
-    .slow(@pattern.Rational::from_int(3))
+    .slow(@pattern.TimeScale::new(@pattern.Rational::from_int(3)).unwrap())
     .query(arc)
   assert_eq(events.length(), 1)
   assert_eq(pitch_of(events[0].value), Some(64.0))

@@ -120,7 +120,7 @@ pub fn Draft::signal_graphs(
           let section = occurrence.section()
           let placement = @pattern.Placement(
             origin=occurrence.start(),
-            rate=section.rate(),
+            rate=section.rate().factor(),
           )
           let mut index = 0
           for layer in section.layers() {

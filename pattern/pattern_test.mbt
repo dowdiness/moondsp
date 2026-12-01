@@ -103,7 +103,7 @@ test "pure slices part across cycle boundary: query [3/4, 5/4)" {
 
 ///|
 test "fast(2) produces 2 events per cycle with correct part spans" {
-  let p = @pattern.Pat::pure(42).fast(r(2, 1))
+  let p = @pattern.Pat::pure(42).fast(scale(2, 1))
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="2")
   // first event part: [0, 1/2)
@@ -124,7 +124,7 @@ test "fast(2) produces 2 events per cycle with correct part spans" {
 
 ///|
 test "fast(2) transforms whole correctly (half-cycle each)" {
-  let p = @pattern.Pat::pure(42).fast(r(2, 1))
+  let p = @pattern.Pat::pure(42).fast(scale(2, 1))
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="2")
   match events[0].whole {
@@ -151,7 +151,7 @@ test "fast(2) transforms whole correctly (half-cycle each)" {
 
 ///|
 test "slow(2) halves events: 1 event per cycle, whole spans 2 cycles" {
-  let p = @pattern.Pat::pure(42).slow(r(2, 1))
+  let p = @pattern.Pat::pure(42).slow(scale(2, 1))
   // Query cycle 0: the event's whole should span [0, 2)
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="1")
@@ -169,7 +169,7 @@ test "slow(2) halves events: 1 event per cycle, whole spans 2 cycles" {
 
 ///|
 test "rev of fast(2) mirrors the two events" {
-  let p = @pattern.Pat::pure(42).fast(r(2, 1)).rev()
+  let p = @pattern.Pat::pure(42).fast(scale(2, 1)).rev()
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="2")
   // After rev, the first event should be [1/2, 1) and second [0, 1/2)
@@ -196,7 +196,7 @@ test "rev of a pattern longer than one cycle reverses each of its cycles" {
       @pattern.Pat::pure(3),
       @pattern.Pat::pure(4),
     ])
-    .slow(r(2, 1))
+    .slow(scale(2, 1))
     .rev()
   let events = p.query(span(0, 1, 2, 1))
   events.sort_by((a, b) => a.part.begin.compare(b.part.begin))
@@ -209,28 +209,27 @@ test "rev of a pattern longer than one cycle reverses each of its cycles" {
 ///|
 test "rev and sequences repeat after a whole number of cycles" {
   // A 3/2-cycle pattern under rev or in a slot repeats only after 3 cycles.
-  let p = @pattern.Pat::pure(1).slow(r(3, 2))
+  let p = @pattern.Pat::pure(1).slow(scale(3, 2))
   @debug.assert_eq(
     [
       p.rev().entry_period(),
       @pattern.sequence([p, @pattern.Pat::pure(2)]).entry_period(),
-      @pattern.sequence_weighted([p], [2]).entry_period(),
-      p.fast(r(3, 1)).entry_period(),
+      @pattern.sequence_weighted(weighted([(p, 2)])).entry_period(),
+      p.fast(scale(3, 1)).entry_period(),
     ],
     [r(3, 1), r(3, 1), r(3, 1), r(1, 2)],
   )
   // A stack repeats with its members, which need not fill whole cycles.
   @debug.assert_eq(
-    @pattern.stack([p, @pattern.Pat::pure(2).slow(r(3, 4))]).entry_period(),
+    @pattern.stack([p, @pattern.Pat::pure(2).slow(scale(3, 4))]).entry_period(),
     r(3, 2),
   )
 }
 
 ///|
-test "fast(0) returns silence (no events)" {
-  let p = @pattern.Pat::pure(42).fast(r(0, 1))
-  let events = p.query(span(0, 1, 1, 1))
-  inspect(events.length(), content="0")
+test "TimeScale::new rejects zero and negative factors" {
+  assert_eq(@pattern.TimeScale::new(r(0, 1)), None)
+  assert_eq(@pattern.TimeScale::new(r(-2, 1)), None)
 }
 
 ///|
@@ -291,7 +290,7 @@ test "stack merges events from all patterns" {
 ///|
 test "every(2, fast(2), pat): cycle 0 gets 2 events, cycle 1 gets 1" {
   let pat = @pattern.Pat::pure(42)
-  let p = @pattern.every(2, fn(x) { x.fast(r(2, 1)) }, pat)
+  let p = @pattern.every(cycle_count(2), fn(x) { x.fast(scale(2, 1)) }, pat)
   // Cycle 0: every fires, so fast(2) applied → 2 events
   let events0 = p.query(span(0, 1, 1, 1))
   inspect(events0.length(), content="2")
@@ -305,4 +304,17 @@ test "empty sequence produces 0 events" {
   let p : @pattern.Pat[Int32] = @pattern.sequence([])
   let events = p.query(span(0, 1, 1, 1))
   inspect(events.length(), content="0")
+}
+
+///|
+test "WeightedSlots::new rejects empty, out-of-range, and oversized weights" {
+  let p = @pattern.Pat::pure(1)
+  assert_true(
+    @pattern.WeightedSlots::new(([] : Array[(@pattern.Pat[Int32], Int32)]))
+    is None,
+  )
+  assert_true(@pattern.WeightedSlots::new([(p, 0)]) is None)
+  assert_true(@pattern.WeightedSlots::new([(p, 17)]) is None)
+  assert_true(@pattern.WeightedSlots::new(Array::make(17, (p, 16))) is None)
+  assert_true(@pattern.WeightedSlots::new(Array::make(16, (p, 16))) is Some(_))
 }

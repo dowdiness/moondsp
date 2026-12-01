@@ -221,7 +221,7 @@ fn parse_mini_doc_builder_note_text(text : String) -> Result[Double, String] {
 pub fn[A] MiniDocBuilder::fast(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  factor : @pattern.Rational,
+  factor : @pattern.TimeScale,
 ) -> Result[@pattern.PatternDoc[A], String] {
   let doc = self.fast_doc(doc, factor) catch {
     problem => return Err(problem.to_string())
@@ -234,7 +234,7 @@ pub fn[A] MiniDocBuilder::fast(
 pub fn[A] MiniDocBuilder::slow(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  factor : @pattern.Rational,
+  factor : @pattern.TimeScale,
 ) -> Result[@pattern.PatternDoc[A], String] {
   let doc = self.slow_doc(doc, factor) catch {
     problem => return Err(problem.to_string())
@@ -259,11 +259,9 @@ pub fn[A] MiniDocBuilder::rev(
 pub fn[A] MiniDocBuilder::euclid(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  k : Int32,
-  n : Int32,
-  rotation : Int32,
+  rhythm : @pattern.EuclidRhythm,
 ) -> Result[@pattern.PatternDoc[A], String] {
-  let doc = self.euclid_doc(doc, k, n, rotation) catch {
+  let doc = self.euclid_doc(doc, rhythm) catch {
     problem => return Err(problem.to_string())
   }
   Ok(doc)
@@ -275,7 +273,7 @@ pub fn[A] MiniDocBuilder::euclid(
 pub fn[A] MiniDocBuilder::degrade(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  p : Double,
+  p : @pattern.Probability,
   step? : Int32,
 ) -> Result[@pattern.PatternDoc[A], String] {
   let doc = self.degrade_doc(doc, p, step?) catch {
@@ -303,7 +301,7 @@ pub fn[A] MiniDocBuilder::control(
 pub fn[A] MiniDocBuilder::every(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  n : Int32,
+  n : @pattern.CycleCount,
   transform : @pattern.TimeTransform,
 ) -> Result[@pattern.PatternDoc[A], String] {
   let doc = self.every_doc(doc, n, transform) catch {
@@ -533,16 +531,15 @@ fn[A] MiniDocBuilder::sequence_doc(
 ///|
 fn[A] MiniDocBuilder::weighted_sequence_doc(
   self : MiniDocBuilder,
-  docs : Array[@pattern.PatternDoc[A]],
-  weights : Array[Int32],
+  slots : @pattern.WeightedSlots[@pattern.PatternDoc[A]],
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let id = self.node_id(
     "weighted_seq",
-    docs.map(doc => doc.root()),
-    weights.map(weight => "\{weight}").join(":"),
+    slots.members().map(doc => doc.root()),
+    slots.weights().map(weight => "\{weight}").join(":"),
   )
-  @pattern.PatternDoc::sequence_weighted(id~, docs~, weights~) catch {
-    _ => raise Internal("invalid relative duration sequence")
+  @pattern.PatternDoc::sequence_weighted(id~, slots~) catch {
+    _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
 
@@ -564,10 +561,11 @@ fn[A] MiniDocBuilder::stack_doc(
 fn[A] MiniDocBuilder::fast_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  factor : @pattern.Rational,
+  scale : @pattern.TimeScale,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
+  let factor = scale.factor()
   let id = self.node_id("fast", [doc.root()], "\{factor.num}:\{factor.den}")
-  doc.fast(id~, factor~) catch {
+  doc.fast(id~, factor=scale) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -576,10 +574,11 @@ fn[A] MiniDocBuilder::fast_doc(
 fn[A] MiniDocBuilder::slow_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  factor : @pattern.Rational,
+  scale : @pattern.TimeScale,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
+  let factor = scale.factor()
   let id = self.node_id("slow", [doc.root()], "\{factor.num}:\{factor.den}")
-  doc.slow(id~, factor~) catch {
+  doc.slow(id~, factor=scale) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -588,10 +587,11 @@ fn[A] MiniDocBuilder::slow_doc(
 fn[A] MiniDocBuilder::gate_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  factor : @pattern.Rational,
+  fraction : @pattern.GateFraction,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
+  let factor = fraction.fraction()
   let id = self.node_id("gate", [doc.root()], "\{factor.num}:\{factor.den}")
-  doc.gate(id~, factor~) catch {
+  doc.gate(id~, factor=fraction) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -611,12 +611,14 @@ fn[A] MiniDocBuilder::rev_doc(
 fn[A] MiniDocBuilder::euclid_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  k : Int32,
-  n : Int32,
-  rotation : Int32,
+  rhythm : @pattern.EuclidRhythm,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let id = self.node_id("euclid", [doc.root()], "\{k}:\{n}:\{rotation}")
-  doc.euclid(id~, k~, n~, rotation~) catch {
+  let id = self.node_id(
+    "euclid",
+    [doc.root()],
+    "\{rhythm.pulses()}:\{rhythm.steps()}:\{rhythm.rotation()}",
+  )
+  doc.euclid(id~, rhythm~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -625,7 +627,7 @@ fn[A] MiniDocBuilder::euclid_doc(
 fn[A] MiniDocBuilder::degrade_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  p : Double,
+  p : @pattern.Probability,
   step? : Int32,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   // Seed by content so a named pattern drops the events its inline form does.
@@ -636,7 +638,7 @@ fn[A] MiniDocBuilder::degrade_doc(
     Some(step) => ":step:\{step}"
   }
   let seed = self.content(doc.root()).then(Content::of(salt)).seed.to_int()
-  let id = self.node_id("degrade", [doc.root()], "\{p}\{salt}")
+  let id = self.node_id("degrade", [doc.root()], "\{p.value()}\{salt}")
   doc.degrade_by(id~, p~, seed~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
@@ -646,11 +648,11 @@ fn[A] MiniDocBuilder::degrade_doc(
 fn[A] MiniDocBuilder::every_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  n : Int32,
+  n : @pattern.CycleCount,
   transform : @pattern.TimeTransform,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let signature = time_transform_signature(transform)
-  let id = self.node_id("every", [doc.root()], "\{n}:\{signature}")
+  let id = self.node_id("every", [doc.root()], "\{n.count()}:\{signature}")
   doc.every(id~, n~, transform~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
@@ -674,7 +676,8 @@ fn[A : @pattern.WithControls] MiniDocBuilder::jux_doc(
 
 ///|
 fn time_transform_signature(transform : @pattern.TimeTransform) -> String {
-  fn factor(name : String, r : @pattern.Rational) -> String {
+  fn factor(name : String, scale : @pattern.TimeScale) -> String {
+    let r = scale.factor()
     if r.den == 1L {
       "\{name}:\{r.num}"
     } else {
@@ -720,7 +723,7 @@ fn[A] MiniDocBuilder::control_value_doc(
       })
     Signal(signal) => {
       let signature = mini_doc_id_fragment(
-        "\{signal.shape.name()}:\{signal.low}:\{signal.high}:\{signal.rate.num}:\{signal.rate.den}",
+        "\{signal.shape.name()}:\{signal.low}:\{signal.high}:\{signal.rate.factor().num}:\{signal.rate.factor().den}",
       )
       let id = self.atom_id("signal", "\{key}:\{signature}")
       self.contents[id.value()] = Content::of("signal:\{key}:\{signature}")
@@ -747,7 +750,7 @@ fn[A] MiniDocBuilder::control_value_doc(
             source~,
           )
       }
-      if signal.rate == @pattern.Rational::from_int(1) {
+      if signal.rate == @pattern.TimeScale::unit() {
         shaped
       } else {
         self.fast_doc(shaped, signal.rate)
@@ -911,14 +914,11 @@ fn[W, A] NotationDocReader::layer(
   self : NotationDocReader[W, A],
   layer : NotationLayer[W],
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let steps = layer.steps.map(step => self.step(step))
-  match layer.timing {
-    EqualSlots => self.builder.sequence_doc(steps)
-    RelativeDurations =>
-      self.builder.weighted_sequence_doc(
-        steps,
-        layer.steps.map(step => step.slots()),
-      )
+  match layer.steps {
+    EqualSlots(steps) =>
+      self.builder.sequence_doc(steps.map(step => self.step(step)))
+    RelativeDurations(slots) =>
+      self.builder.weighted_sequence_doc(slots.map(step => self.step(step)))
   }
 }
 
@@ -936,9 +936,8 @@ fn[W, A] NotationDocReader::step(
   }
   for modifier in step.modifiers {
     doc = match modifier.kind {
-      Euclid(Pulses(pulses~, steps~, rotation~), ..) =>
-        builder.euclid_doc(doc, pulses, steps, rotation)
-      Euclid(Silent, ..) =>
+      Euclid(Some(rhythm), ..) => builder.euclid_doc(doc, rhythm)
+      Euclid(None, ..) =>
         builder.rest_doc(
           builder.atom_id_at(
             "rest",
@@ -947,9 +946,9 @@ fn[W, A] NotationDocReader::step(
             modifier.span.end,
           ),
         )
-      Repeat(n) => builder.fast_doc(doc, @pattern.Rational::from_int(n))
-      Slow(n) => builder.slow_doc(doc, @pattern.Rational::from_int(n))
-      Degrade(draw~) => builder.degrade_doc(doc, 0.5, step=draw)
+      Repeat(n) => builder.fast_doc(doc, @pattern.TimeScale::whole(n))
+      Slow(n) => builder.slow_doc(doc, @pattern.TimeScale::whole(n))
+      Degrade(draw~) => builder.degrade_doc(doc, notation_drop, step=draw)
     }
   }
   doc
@@ -1027,3 +1026,7 @@ fn MiniDocBuilder::control_number_doc(
 ///|
 /// A document of score events, as Mini builds from a score expression.
 type ScoreDoc = @pattern.PatternDoc[@score.ScoreEvent]
+
+///|
+/// The chance a notation `?` drops each event.
+let notation_drop : @pattern.Probability = @pattern.Probability::new(0.5).unwrap()

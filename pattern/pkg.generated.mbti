@@ -9,6 +9,10 @@ import {
 }
 
 // Values
+pub const SLOT_WEIGHT_LIMIT : Int32 = 16
+
+pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
+
 pub fn chord_notes(String, octave? : Int32) -> Array[Double]?
 
 pub fn continuous(@control.Control, (Double) -> Double) -> Pat[ControlMap]
@@ -17,7 +21,7 @@ pub fn control(@control.Control, Double) -> Pat[ControlMap]
 
 pub fn controls(ControlMap) -> Pat[ControlMap]
 
-pub fn[A] every(Int32, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
+pub fn[A] every(CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
 
 pub fn note_name_to_midi(String) -> Double?
 
@@ -33,7 +37,7 @@ pub fn s_pan(Double) -> Pat[ControlMap]
 
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
 
-pub fn[A] sequence_weighted(Array[Pat[A]], Array[Int32]) -> Pat[A]
+pub fn[A] sequence_weighted(WeightedSlots[Pat[A]]) -> Pat[A]
 
 pub fn[A] stack(Array[Pat[A]]) -> Pat[A]
 
@@ -43,7 +47,6 @@ pub(all) suberror PatternDocError {
   MissingNode(String)
   DuplicateNodeId(String)
   EmptyPatternDocs
-  InvalidSequenceWeights
   MissingAtomOrigin(@identity.PatternNodeId)
   MissingReferenceBinding(@identity.PatternNodeId)
   UnsupportedControl(@identity.PatternNodeId)
@@ -91,6 +94,22 @@ pub fn Controls::signal_source(Self, @control.Control) -> @identity.SourceAtomId
 pub fn Controls::values(Self) -> ControlMap
 pub impl @control.ControlSource for Controls
 
+#derive(Eq, @debug.Debug)
+pub struct CycleCount {
+  // private fields
+}
+pub fn CycleCount::count(Self) -> Int32
+pub fn CycleCount::new(Int32) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub struct EuclidRhythm {
+  // private fields
+}
+pub fn EuclidRhythm::new(pulses~ : Int32, steps~ : Int32, rotation? : Int32) -> Self?
+pub fn EuclidRhythm::pulses(Self) -> Int32
+pub fn EuclidRhythm::rotation(Self) -> Int32
+pub fn EuclidRhythm::steps(Self) -> Int32
+
 #derive(@debug.Debug)
 pub struct Event[A] {
   whole : TimeSpan?
@@ -125,20 +144,27 @@ pub fn[A] EventWithOrigin::pattern_node_path(Self[A]) -> PatternNodePath
 pub fn[A] EventWithOrigin::source_frame(Self[A]) -> @identity.SourceFrameId?
 pub fn[A] EventWithOrigin::source_start(Self[A]) -> Double
 
+#derive(Eq, @debug.Debug)
+pub struct GateFraction {
+  // private fields
+}
+pub fn GateFraction::fraction(Self) -> Rational
+pub fn GateFraction::new(Rational) -> Self?
+
 pub struct Pat[A] {
   query : (TimeSpan) -> Array[Event[A]]
   // private fields
 }
 pub fn[A] Pat::add(Self[A], Self[A]) -> Self[A]
-pub fn[A] Pat::degrade_by(Self[A], Double, seed? : Int32) -> Self[A]
+pub fn[A] Pat::degrade_by(Self[A], Probability, seed? : Int32) -> Self[A]
 pub fn[A] Pat::entries(Self[A]) -> Array[Self[A]]
 pub fn[A] Pat::entry_key(Self[A]) -> String
 pub fn[A] Pat::entry_period(Self[A]) -> Rational
-pub fn[A] Pat::euclid(Self[A], Int32, Int32, rotation? : Int32) -> Self[A]
-pub fn[A] Pat::fast(Self[A], Rational) -> Self[A]
+pub fn[A] Pat::euclid(Self[A], EuclidRhythm) -> Self[A]
+pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
 pub fn[A] Pat::from_query((TimeSpan) -> Array[Event[A]]) -> Self[A]
-pub fn[A] Pat::gate(Self[A], Rational) -> Self[A]
+pub fn[A] Pat::gate(Self[A], GateFraction) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
 pub fn[A] Pat::pure(A, content? : String) -> Self[A]
@@ -147,7 +173,7 @@ pub fn[A] Pat::rev(Self[A]) -> Self[A]
 pub fn[A] Pat::same_content(Self[A], Self[A]) -> Bool
 pub fn[A : WithControls] Pat::select_control(Self[A], @control.Control, value? : Double) -> Self[A]
 pub fn[A] Pat::silence() -> Self[A]
-pub fn[A] Pat::slow(Self[A], Rational) -> Self[A]
+pub fn[A] Pat::slow(Self[A], TimeScale) -> Self[A]
 pub impl[A] Add for Pat[A]
 
 pub struct PatternDoc[A] {
@@ -159,13 +185,12 @@ pub fn[A] PatternDoc::changed_at(Self[A]) -> @types.Revision
 pub fn[A] PatternDoc::contains_node(Self[A], @identity.PatternNodeId) -> Bool
 pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (Double, Bool) -> Double, signature~ : String, period? : Rational?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
 pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, key~ : @control.Control, value~ : Double) -> Self[ControlMap]
-pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Double, seed? : Int32) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, k~ : Int32, n~ : Int32, rotation? : Int32) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : Int32, transform~ : TimeTransform) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : Rational) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : EuclidRhythm) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : CycleCount, transform~ : TimeTransform) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::from_pattern(id~ : @identity.PatternNodeId, pat~ : Pat[A]) -> Self[A]
-pub fn[A] PatternDoc::gate(Self[A], id~ : @identity.PatternNodeId, factor~ : Rational) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::gate(Self[A], id~ : @identity.PatternNodeId, factor~ : GateFraction) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transform~ : TimeTransform) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower(Self[A]) -> UntrackedPatternSnapshot[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_tracked(Self[A], cache? : PatternLoweringCache[A]) -> TrackedPatternSnapshot[A] raise PatternDocError
@@ -176,20 +201,19 @@ pub fn[A] PatternDoc::node_count(Self[A]) -> Int32
 pub fn[A] PatternDoc::node_revision(Self[A], @identity.PatternNodeId) -> @identity.Revision raise PatternDocError
 pub fn PatternDoc::once(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (Double, Bool) -> Double, signature~ : String, source? : @identity.SourceAtomId?) -> Self[ControlMap]
 pub fn[A] PatternDoc::pure(id~ : @identity.PatternNodeId, value~ : A) -> Self[A]
-pub fn[A] PatternDoc::query_cost(Self[A], Double, from_cycle_start? : Bool) -> QueryCost?
+pub fn[A] PatternDoc::query_cost(Self[A], Double, from_cycle_start? : Bool) -> QueryCost
 pub fn[A] PatternDoc::reference(id~ : @identity.PatternNodeId, definition~ : Self[A]) -> Self[A]
 pub fn[A] PatternDoc::reference_with_binding(id~ : @identity.PatternNodeId, resolved_reference~ : ResolvedReference[A]) -> Self[A]
 pub fn[A] PatternDoc::referenced_definition(Self[A], @identity.PatternNodeId) -> Self[A]?
-pub fn[A] PatternDoc::replace_with_pattern(Self[A], id~ : @identity.PatternNodeId, pat~ : Pat[A]) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::replace_with_pure(Self[A], id~ : @identity.PatternNodeId, value~ : A) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::replace_with_silence(Self[A], id~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::rev(Self[A], id~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::revision(Self[A]) -> @identity.Revision
 pub fn[A] PatternDoc::root(Self[A]) -> @identity.PatternNodeId
 pub fn[A] PatternDoc::sequence(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]]) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::sequence_weighted(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]], weights~ : Array[Int32]) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::sequence_weighted(id~ : @identity.PatternNodeId, slots~ : WeightedSlots[Self[A]]) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::silence(id~ : @identity.PatternNodeId) -> Self[A]
-pub fn[A] PatternDoc::slow(Self[A], id~ : @identity.PatternNodeId, factor~ : Rational) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::slow(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::stack(id~ : @identity.PatternNodeId, docs~ : Array[Self[A]]) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::subdoc(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::with_root(Self[A], root~ : @identity.PatternNodeId) -> Self[A] raise PatternDocError
@@ -237,6 +261,13 @@ pub struct PlaybackPattern[A] {
 pub fn[A : WithControls] PlaybackPattern::entered(Self[A], Rational) -> Self[A]
 pub fn[A] PlaybackPattern::entries(Self[A]) -> Array[Pat[A]]
 pub fn[A : WithControls, B] PlaybackPattern::query_for_entry(Self[A], Int32, TimeSpan, at~ : Placement, within? : Placement, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B) -> Array[B]
+
+#derive(Eq, @debug.Debug)
+pub struct Probability {
+  // private fields
+}
+pub fn Probability::new(Double) -> Self?
+pub fn Probability::value(Self) -> Double
 
 #derive(@debug.Debug)
 pub struct QueryCost {
@@ -300,6 +331,25 @@ pub struct ResolvedReference[A] {
 pub fn[A] ResolvedReference::ResolvedReference(definition~ : PatternDoc[A], definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self[A] raise @identity.StableIdError
 
 #derive(Eq, @debug.Debug)
+pub struct SlotWeight {
+  // private fields
+}
+pub fn SlotWeight::new(Int32) -> Self?
+pub fn SlotWeight::one() -> Self
+pub fn SlotWeight::value(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct TimeScale {
+  // private fields
+}
+pub fn TimeScale::factor(Self) -> Rational
+pub fn TimeScale::inverse(Self) -> Self
+pub fn TimeScale::new(Rational) -> Self?
+pub fn TimeScale::times(Self, Self) -> Self
+pub fn TimeScale::unit() -> Self
+pub fn TimeScale::whole(CycleCount) -> Self
+
+#derive(Eq, @debug.Debug)
 pub struct TimeSpan {
   begin : Rational
   end_ : Rational
@@ -318,12 +368,12 @@ pub fn TimeSpan::whole_cycles(Self) -> Array[Self]
 pub impl Show for TimeSpan
 
 pub(all) enum TimeTransform {
-  Fast(Rational)
-  Slow(Rational)
+  Fast(TimeScale)
+  Slow(TimeScale)
   Reverse
 }
 pub fn[A] TimeTransform::apply(Self, Pat[A]) -> Pat[A]
-pub fn[A] TimeTransform::every(Self, Int32, Pat[A]) -> Pat[A]
+pub fn[A] TimeTransform::every(Self, CycleCount, Pat[A]) -> Pat[A]
 pub fn[A : WithControls] TimeTransform::jux(Self, Pat[A]) -> Pat[A]
 
 pub struct TrackedPatternSnapshot[A] {
@@ -350,6 +400,16 @@ pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events(Self[A],
 pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events_for_entry(Self[A], Int32, TimeSpan) -> Array[PatternSnapshotEvent[A]]
 pub fn[A] UntrackedPatternSnapshot::revision(Self[A]) -> @identity.Revision
 pub fn[A] UntrackedPatternSnapshot::root(Self[A]) -> @identity.PatternNodeId
+
+pub struct WeightedSlots[A] {
+  // private fields
+}
+pub fn[A, B] WeightedSlots::map(Self[A], (A) -> B raise?) -> Self[B] raise?
+pub fn[A] WeightedSlots::members(Self[A]) -> Array[A]
+pub fn[A] WeightedSlots::new(Array[(A, Int32)]) -> Self[A]?
+pub fn[A] WeightedSlots::of(A, SlotWeight) -> Self[A]
+pub fn[A] WeightedSlots::then(Self[A], A, SlotWeight) -> Self[A]?
+pub fn[A] WeightedSlots::weights(Self[A]) -> Array[Int32]
 
 // Type aliases
 

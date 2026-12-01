@@ -1,27 +1,24 @@
 ///|
 fn allocation_bench_snapshot(dense : Bool) -> PlaybackSnapshot raise {
-  let note = @pattern.PatternDoc::from_pattern(
+  let note = @pattern.PatternDoc::sequence(
     id=@identity.PatternNodeId::from_string("bench-notes"),
-    pat=@pattern.sequence([
-      @score.note(60.0),
-      @score.note(64.0),
-      @score.note(67.0),
-    ]),
+    docs=[
+      note_doc("bench-notes:0", 60.0),
+      note_doc("bench-notes:1", 64.0),
+      note_doc("bench-notes:2", 67.0),
+    ],
   )
   if !dense {
     return PlaybackSnapshot::pattern(note.lower().playback())
   }
   let motif = note.fast(
     id=@identity.PatternNodeId::from_string("bench-fast"),
-    factor=@pattern.Rational::from_int(16),
+    factor=scale(16),
   )
   let slower = @pattern.PatternDoc::reference(
     id=@identity.PatternNodeId::from_string("bench-slow-reference"),
     definition=motif,
-  ).slow(
-    id=@identity.PatternNodeId::from_string("bench-slow"),
-    factor=@pattern.Rational::from_int(2),
-  )
+  ).slow(id=@identity.PatternNodeId::from_string("bench-slow"), factor=scale(2))
   let phrase = @pattern.PatternDoc::stack(
     id=@identity.PatternNodeId::from_string("bench-phrase"),
     docs=[
@@ -37,14 +34,18 @@ fn allocation_bench_snapshot(dense : Bool) -> PlaybackSnapshot raise {
     definition=phrase,
   ).slow(
     id=@identity.PatternNodeId::from_string("bench-third"),
-    factor=@pattern.Rational::from_int(3),
+    factor=scale(3),
   )
-  let chord = @pattern.PatternDoc::from_pattern(
+  let chord = @pattern.PatternDoc::stack(
     id=@identity.PatternNodeId::from_string("bench-chord"),
-    pat=@pattern.stack([@score.note(60.0), @score.note(64.0), @score.note(67.0)]),
+    docs=[
+      note_doc("bench-chord:0", 60.0),
+      note_doc("bench-chord:1", 64.0),
+      note_doc("bench-chord:2", 67.0),
+    ],
   ).fast(
     id=@identity.PatternNodeId::from_string("bench-chord-fast"),
-    factor=@pattern.Rational::from_int(16),
+    factor=scale(16),
   )
   PlaybackSnapshot::pattern(
     @pattern.PatternDoc::stack(

@@ -167,14 +167,14 @@ let tm_cycles : Int32 = 64
 /// came from.
 fn tm_leaf() -> @pattern.Pat[Int32] {
   @pattern.sequence(Array::makei(tm_cycles, c => @pattern.Pat::pure(c))).slow(
-    @pattern.Rational::from_int(tm_cycles),
+    times(tm_cycles.to_int64()),
   )
 }
 
 ///|
 fn tm_apply(pat : @pattern.Pat[Int32], op : TimeOp) -> @pattern.Pat[Int32] {
   match op {
-    Scale(num, den) => pat.fast(tm_r(num, den))
+    Scale(num, den) => pat.fast(scale(num, den))
     Mirror => pat.rev()
     Slot(i, weights) => {
       let pats = Array::makei(weights.length(), j => {
@@ -187,10 +187,12 @@ fn tm_apply(pat : @pattern.Pat[Int32], op : TimeOp) -> @pattern.Pat[Int32] {
       if weights.iter().all(w => w == 1) {
         @pattern.sequence(pats)
       } else {
-        @pattern.sequence_weighted(pats, weights)
+        @pattern.sequence_weighted(
+          weighted(pats.mapi((j, slot) => (slot, weights[j]))),
+        )
       }
     }
-    Tresillo => pat.euclid(3, 8)
+    Tresillo => pat.euclid(rhythm(3, 8))
   }
 }
 
@@ -296,7 +298,7 @@ fn tm_apply_doc(
   counter : Array[Int32],
 ) -> @pattern.PatternDoc[@pattern.ControlMap] raise {
   match op {
-    Scale(num, den) => doc.fast(id=tm_id(counter), factor=tm_r(num, den))
+    Scale(num, den) => doc.fast(id=tm_id(counter), factor=scale(num, den))
     Mirror => doc.rev(id=tm_id(counter))
     Slot(i, weights) => {
       let docs = Array::makei(weights.length(), j => {
@@ -311,12 +313,11 @@ fn tm_apply_doc(
       } else {
         @pattern.PatternDoc::sequence_weighted(
           id=tm_id(counter),
-          docs~,
-          weights~,
+          slots=weighted(docs.mapi((j, slot) => (slot, weights[j]))),
         )
       }
     }
-    Tresillo => doc.euclid(id=tm_id(counter), k=3, n=8)
+    Tresillo => doc.euclid(id=tm_id(counter), rhythm=rhythm(3, 8))
   }
 }
 

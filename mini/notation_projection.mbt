@@ -82,11 +82,12 @@ fn[W] NotationProjection::layer(
   self : NotationProjection,
   layer : NotationLayer[W],
 ) -> Int32 raise SourceProblem {
-  let children = layer.steps.map(step => self.step(step))
-  for index, step in layer.steps {
-    self.nodes[children[index]].weight = step.slots()
+  let steps = layer.steps.all()
+  let children = steps.map(step => self.step(step))
+  for index, step in steps {
+    self.nodes[children[index]].weight = step.slots().value()
   }
-  guard children.length() > 1 || layer.timing is RelativeDurations else {
+  guard children.length() > 1 || layer.steps is RelativeDurations(_) else {
     return children[0]
   }
   self.node("sequence", layer.span, "", children)
@@ -110,8 +111,8 @@ fn[W] NotationProjection::step(
           written.pulses.to_double(),
           [written.pulses, written.steps, written.rotation],
         )
-      Repeat(n) => ("repeat", n.to_double(), [])
-      Slow(n) => ("slow", n.to_double(), [])
+      Repeat(n) => ("repeat", n.count().to_double(), [])
+      Slow(n) => ("slow", n.count().to_double(), [])
       Degrade(..) => ("degrade", 0.5, [])
     }
     { kind, from: modifier.span.start, to: modifier.span.end, value, args, }
@@ -121,7 +122,7 @@ fn[W] NotationProjection::step(
       kind: "weight",
       from: weight.span.start,
       to: weight.span.end,
-      value: weight.slots.to_double(),
+      value: weight.slots.value().to_double(),
       args: [],
     })
   }

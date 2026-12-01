@@ -293,7 +293,7 @@ fn Parser::read_control_value(
   }
   let mut low = 0.0
   let mut high = 1.0
-  let mut rate = @pattern.Rational::from_int(1)
+  let mut rate = @pattern.TimeScale::unit()
   while true {
     let before = self.pos
     self.skip_whitespace()
@@ -329,11 +329,15 @@ fn Parser::read_control_value(
         low = next_low
       }
       Fast =>
-        rate = rate *
-          self.read_positive_factor(method_start, signal_method.name())
+        rate = rate.times(
+          self.read_positive_factor(method_start, signal_method.name()),
+        )
       Slow =>
-        rate = rate /
-          self.read_positive_factor(method_start, signal_method.name())
+        rate = rate.times(
+          self
+          .read_positive_factor(method_start, signal_method.name())
+          .inverse(),
+        )
     }
   }
   let span : MiniSpan = { start, end: self.pos, }
@@ -521,7 +525,7 @@ fn Parser::read_positive_factor(
   self : Parser,
   method_start : Int32,
   name : String,
-) -> @pattern.Rational raise SourceProblem {
+) -> @pattern.TimeScale raise SourceProblem {
   self.expect_char('(')
   self.skip_whitespace()
   let value_start = self.pos
@@ -535,7 +539,19 @@ fn Parser::read_positive_factor(
       "\{name}() requires a finite positive number, got \{value}",
     )
   }
-  parse_decimal_rational(self.input, value_start, value_end, method_start)
+  let factor = parse_decimal_rational(
+    self.input,
+    value_start,
+    value_end,
+    method_start,
+  )
+  guard @pattern.TimeScale::new(factor) is Some(scale) else {
+    raise Mistake(
+      method_start,
+      "\{name}() requires a representable positive factor",
+    )
+  }
+  scale
 }
 
 ///|

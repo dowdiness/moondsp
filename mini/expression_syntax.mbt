@@ -16,8 +16,8 @@ priv enum MiniLiteral {
 
 ///|
 priv enum MiniCallback {
-  Fast(Int32)
-  Slow(Int32)
+  Fast(@pattern.CycleCount)
+  Slow(@pattern.CycleCount)
   Rev
 }
 
@@ -122,7 +122,7 @@ priv struct MiniSignal {
   shape : MiniShape
   low : Double
   high : Double
-  rate : @pattern.Rational
+  rate : @pattern.TimeScale
   span : MiniSpan
 }
 
@@ -155,14 +155,14 @@ priv struct ControlArgument {
 ///|
 /// A transform; `A` is its control arguments, as written or as read.
 priv enum MiniTransform[A] {
-  Fast(@pattern.Rational)
-  Slow(@pattern.Rational)
-  Gate(@pattern.Rational)
+  Fast(@pattern.TimeScale)
+  Slow(@pattern.TimeScale)
+  Gate(@pattern.GateFraction)
   Rev
-  Degrade(Double)
+  Degrade(@pattern.Probability)
   Control(@control.Control, A)
   Filter(MiniFilterKind, A, A?)
-  Every(Int32, MiniCallback)
+  Every(@pattern.CycleCount, MiniCallback)
   Jux(MiniCallback)
 }
 
@@ -360,12 +360,12 @@ fn Parser::parse_method(
       self.expect_char(')')
       return Instruments(receiver, { text, at, })
     }
-    Fast => Fast(self.read_method_factor(method_start, name))
-    Slow => Slow(self.read_method_factor(method_start, name))
+    Fast => Fast(self.read_positive_factor(method_start, name))
+    Slow => Slow(self.read_positive_factor(method_start, name))
     FadeIn | FadeOut => {
       // `gain(ramp.slow(n))` or `gain(ramp.range(1, 0).slow(n))`: gain
       // multiplies, so the fade scales any other gain, and keeps its end value.
-      let cycles = self.read_method_factor(method_start, name)
+      let cycles = self.read_positive_factor(method_start, name)
       let fade_in = called is FadeIn
       let fade = {
         shape: Ramp,
@@ -379,7 +379,7 @@ fn Parser::parse_method(
         } else {
           0.0
         },
-        rate: @pattern.Rational::from_int(1) / cycles,
+        rate: cycles.inverse(),
         // No signal argument is written, so the fade has no signal identity.
         span: { start: method_start, end: self.pos, },
       }
@@ -402,11 +402,10 @@ fn Parser::parse_method(
         value_end,
         method_start,
       )
-      guard factor >= @pattern.Rational::from_int(0) &&
-        factor <= @pattern.Rational::from_int(1) else {
+      guard @pattern.GateFraction::new(factor) is Some(fraction) else {
         raise Mistake(method_start, "gate() expects a fraction between 0 and 1")
       }
-      Gate(factor)
+      Gate(fraction)
     }
     Rev => {
       self.expect_char('(')
@@ -419,6 +418,11 @@ fn Parser::parse_method(
       let p = self.read_number()
       self.skip_whitespace()
       self.expect_char(')')
+      guard @pattern.Probability::new(p) is Some(p) else {
+        raise Mistake(
+          method_start, "degradeBy() expects a probability between 0 and 1",
+        )
+      }
       Degrade(p)
     }
     Lpf => self.read_filter(LowPass, method_start)
@@ -446,7 +450,7 @@ fn Parser::parse_method(
       self.skip_whitespace()
       self.expect_char(')')
       let n = require_integer(n_dbl, method_start, "every() first argument")
-      guard n > 0 else {
+      guard @pattern.CycleCount::new(n) is Some(n) else {
         raise Mistake(
           method_start,
           "every() requires a positive integer, got \{n}",
@@ -488,7 +492,7 @@ fn Parser::parse_transform_callback(
       self.skip_whitespace()
       self.expect_char(')')
       let k = require_integer(k_dbl, method_start, "\{calling_method}(fast(k))")
-      guard k > 0 else {
+      guard @pattern.CycleCount::new(k) is Some(k) else {
         raise Mistake(
           method_start,
           "\{calling_method}(fast(k)) requires a positive integer, got \{k}",
@@ -503,7 +507,7 @@ fn Parser::parse_transform_callback(
       self.skip_whitespace()
       self.expect_char(')')
       let k = require_integer(k_dbl, method_start, "\{calling_method}(slow(k))")
-      guard k > 0 else {
+      guard @pattern.CycleCount::new(k) is Some(k) else {
         raise Mistake(
           method_start,
           "\{calling_method}(slow(k)) requires a positive integer, got \{k}",
@@ -520,23 +524,6 @@ fn Parser::parse_transform_callback(
       Rev
     }
   }
-}
-
-///|
-/// The positive factor of a `fast(n)` or `slow(n)` method named `name`.
-fn Parser::read_method_factor(
-  self : Parser,
-  method_start : Int32,
-  name : String,
-) -> @pattern.Rational raise SourceProblem {
-  let factor = self.read_positive_factor(method_start, name)
-  guard factor > @pattern.Rational::from_int(0) else {
-    raise Mistake(
-      method_start,
-      "\{name}() requires a representable positive factor",
-    )
-  }
-  factor
 }
 
 ///|

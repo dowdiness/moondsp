@@ -13,17 +13,22 @@ test "bench/control_bus/per_block" (b : @bench.T) {
     f=(t, _) => 200.0 + 3800.0 * t,
     signature="sweep",
   )
-  let chord = @pattern.PatternDoc::from_pattern(
-    id=id("chord"),
-    pat=@pattern.stack(
-      [62.0, 65.0, 69.0, 72.0, 76.0].map(pitch => @pattern.control(Note, pitch)),
-    ),
-  )
-  let doc = @pattern.PatternDoc::merge_control(
-    id=id("merge"),
-    left=chord,
-    right=sweep,
-  ).slow(id=id("slow"), factor=@pattern.Rational::from_int(2)) catch {
+  let doc = try {
+    let chord = @pattern.PatternDoc::stack(
+      id=id("chord"),
+      docs=[62.0, 65.0, 69.0, 72.0, 76.0].map(pitch => {
+        @pattern.PatternDoc::control_atom(
+          id=id("chord:\{pitch}"),
+          key=Note,
+          value=pitch,
+        )
+      }),
+    )
+    @pattern.PatternDoc::merge_control(id=id("merge"), left=chord, right=sweep).slow(
+      id=id("slow"),
+      factor=times(2),
+    )
+  } catch {
     _ => abort("doc")
   }
   let snapshot = doc.lower() catch { _ => abort("lower") }

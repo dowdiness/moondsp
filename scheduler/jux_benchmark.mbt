@@ -62,22 +62,29 @@ fn bench_scheduler(
 }
 
 ///|
-fn bench_jux_pattern() -> @pattern.Pat[@score.ScoreEvent] {
-  @pattern.sequence([
-    @score.note(60.0),
-    @score.note(64.0),
-    @score.note(67.0),
-    @score.note(72.0),
-  ]).jux(fn(p) { p.rev() })
+fn bench_jux_doc(
+  prefix : String,
+) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+  let notes = [60.0, 64.0, 67.0, 72.0].mapi((i, pitch) => {
+    let sound = @score.Sound::Note(@score.Instrument::default(), pitch~)
+    @pattern.PatternDoc::atom(
+      id=@identity.PatternNodeId::from_string("\{prefix}:note:\{i}"),
+      value=@score.ScoreEvent(sound),
+      content=sound.content(),
+    )
+  })
+  @pattern.PatternDoc::sequence(
+    id=@identity.PatternNodeId::from_string("\{prefix}:sequence"),
+    docs=notes,
+  ).jux(
+    id=@identity.PatternNodeId::from_string("\{prefix}:jux"),
+    transform=Reverse,
+  )
 }
 
 ///|
 fn bench_seed_jux_voices(scheduler : PatternScheduler) -> Unit {
-  let id = try! @identity.PatternNodeId::from_string("bench:seed")
-  let snapshot = try! @pattern.PatternDoc::from_pattern(
-    id~,
-    pat=bench_jux_pattern(),
-  ).lower()
+  let snapshot = try! bench_jux_doc("bench:seed").lower()
   scheduler.queue_playback_snapshot(
     PlaybackSnapshot::pattern(snapshot.playback()),
   )
@@ -91,11 +98,7 @@ test "bench/jux/scheduler_render" (b : @bench.T) {
   let ctx = bench_ctx()
   let pool = bench_pool(bench_template(), ctx)
   let scheduler = bench_scheduler(ctx, pool)
-  let id = try! @identity.PatternNodeId::from_string("bench:scheduler")
-  let snapshot = try! @pattern.PatternDoc::from_pattern(
-    id~,
-    pat=bench_jux_pattern(),
-  ).lower()
+  let snapshot = try! bench_jux_doc("bench:scheduler").lower()
   scheduler.queue_playback_snapshot(
     PlaybackSnapshot::pattern(snapshot.playback()),
   )
@@ -132,11 +135,7 @@ test "bench/jux/render_block" (b : @bench.T) {
   let ctx = bench_ctx()
   let pool = bench_pool(bench_template(), ctx)
   let scheduler = bench_scheduler(ctx, pool)
-  let id = try! @identity.PatternNodeId::from_string("bench:jux")
-  let snapshot = try! @pattern.PatternDoc::from_pattern(
-    id~,
-    pat=bench_jux_pattern(),
-  ).lower()
+  let snapshot = try! bench_jux_doc("bench:jux").lower()
   scheduler.queue_playback_snapshot(
     PlaybackSnapshot::pattern(snapshot.playback()),
   )
@@ -154,14 +153,18 @@ test "bench/entries/prepared_playback" (b : @bench.T) {
   let ctx = bench_ctx()
   let pool = bench_pool(bench_template(), ctx)
   let scheduler = bench_scheduler(ctx, pool)
-  let source = bench_jux_pattern()
-  let id = try! @identity.PatternNodeId::from_string("bench:entries")
-  let snapshot = try! @pattern.PatternDoc::from_pattern(
-    id~,
-    pat=@pattern.stack([
-      source.slow(@pattern.Rational::from_int(3)).material(),
-      source.slow(@pattern.Rational::from_int(4)).material(),
-    ]),
+  let snapshot = try! @pattern.PatternDoc::stack(
+    id=@identity.PatternNodeId::from_string("bench:entries"),
+    docs=[
+      bench_jux_doc("bench:entries:3").slow(
+        id=@identity.PatternNodeId::from_string("bench:entries:3:slow"),
+        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(3)).unwrap(),
+      ),
+      bench_jux_doc("bench:entries:4").slow(
+        id=@identity.PatternNodeId::from_string("bench:entries:4:slow"),
+        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(4)).unwrap(),
+      ),
+    ],
   ).lower()
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)

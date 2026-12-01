@@ -2,7 +2,7 @@
 test "references retain distinct use-site paths into the same definition" {
   let definition = @pattern.PatternDoc::pure(id=pid("note"), value=n(60)).slow(
     id=pid("phrase"),
-    factor=@pattern.Rational::from_int(3),
+    factor=times(3),
   )
   let left = @pattern.PatternDoc::reference(id=pid("left"), definition~)
   let right = @pattern.PatternDoc::reference(id=pid("right"), definition~)
@@ -22,7 +22,7 @@ test "references retain distinct use-site paths into the same definition" {
 test "references to divergent definition revisions never share stale values" {
   let original = @pattern.PatternDoc::pure(id=pid("note"), value=n(60)).slow(
     id=pid("phrase"),
-    factor=@pattern.Rational::from_int(3),
+    factor=times(3),
   )
   let edited = original.replace_with_pure(id=pid("note"), value=n(72))
   let doc = @pattern.PatternDoc::stack(id=pid("mix"), docs=[

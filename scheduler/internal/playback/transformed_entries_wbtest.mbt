@@ -1,12 +1,26 @@
 ///|
 test "public transformations of identified material reach playback" {
-  let source = @pattern.sequence([@score.note(60.0), @score.note(72.0)]).material()
+  let source = @pattern.PatternDoc::sequence(
+    id=@identity.PatternNodeId::from_string("source"),
+    docs=[note_doc("source:0", 60.0), note_doc("source:1", 72.0)],
+  )
+  let changed = @identity.PatternNodeId::from_string("changed")
   let cases = [
-    (source.filter_map(_ => None), []),
-    (source.rev(), [72, 60]),
-    (source.degrade_by(1.0), []),
-    (@pattern.every(1, p => p.rev(), source), [72, 60]),
-    (source.jux(p => p.rev()), [60, 72, 72, 60]),
+    (source.filter_map(id=changed, f=_ => None), []),
+    (source.rev(id=changed), [72, 60]),
+    (
+      source.degrade_by(id=changed, p=@pattern.Probability::new(1.0).unwrap()),
+      [],
+    ),
+    (
+      source.every(
+        id=changed,
+        n=@pattern.CycleCount::new(1).unwrap(),
+        transform=Reverse,
+      ),
+      [72, 60],
+    ),
+    (source.jux(id=changed, transform=Reverse), [60, 72, 72, 60]),
   ]
   for case in cases {
     let (changed, expected) = case
@@ -24,10 +38,13 @@ test "authored Euclid preserves stacked notes timing and child provenance" {
   let pair = @identity.PatternNodeId::from_string("pair")
   let euclid = @identity.PatternNodeId::from_string("euclid")
   let snapshot = @pattern.PatternDoc::stack(id=pair, docs=[
-      @pattern.PatternDoc::from_pattern(id=left, pat=@score.note(60.0)),
-      @pattern.PatternDoc::from_pattern(id=right, pat=@score.note(67.0)),
+      note_doc("left", 60.0),
+      note_doc("right", 67.0),
     ])
-    .euclid(id=euclid, k=1, n=2)
+    .euclid(
+      id=euclid,
+      rhythm=@pattern.EuclidRhythm::new(pulses=1, steps=2).unwrap(),
+    )
     .lower()
   let state = PlaybackState()
   state.queue(PlaybackSnapshot::pattern(snapshot.playback()))

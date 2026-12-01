@@ -51,9 +51,11 @@ fn untracked(
   name : String,
   midi : Double,
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] {
-  @pattern.PatternDoc::from_pattern(
+  let sound = @score.Sound::Note(@score.Instrument::default(), pitch=midi)
+  @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
-    pat=@score.note(midi),
+    value=@score.ScoreEvent(sound),
+    content=sound.content(),
   ).lower() catch {
     _ => abort("pattern snapshot creation failed")
   }
@@ -198,7 +200,7 @@ test "a part cannot start before the song begins" {
 test "a section lasts, plays at a positive rate, and has distinct layers" {
   let build = (
     length : @pattern.Rational,
-    rate : @pattern.Rational,
+    rate : @pattern.TimeScale,
     layers : Array[String],
   ) => {
     try
@@ -217,22 +219,25 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
     }
   }
   @debug.assert_eq(
-    build(cycles(0), cycles(1), ["main"]),
+    build(cycles(0), @pattern.TimeScale::unit(), ["main"]),
     Some(SectionBuildError::NonPositiveLength),
   )
+  // A non-positive rate cannot be written as a section's rate at all.
+  @debug.assert_eq(@pattern.TimeScale::new(rat(-1L, 2L)), None)
   @debug.assert_eq(
-    build(cycles(1), rat(-1L, 2L), ["main"]),
-    Some(SectionBuildError::NonPositiveRate),
-  )
-  @debug.assert_eq(
-    build(cycles(1), cycles(1), []),
+    build(cycles(1), @pattern.TimeScale::unit(), []),
     Some(SectionBuildError::EmptyLayers),
   )
   @debug.assert_eq(
-    build(cycles(1), cycles(1), ["lead", "lead"]),
+    build(cycles(1), @pattern.TimeScale::unit(), ["lead", "lead"]),
     Some(SectionBuildError::DuplicateLayer("lead")),
   )
-  @debug.assert_eq(build(rat(1L, 2L), rat(1L, 3L), ["lead", "pad"]), None)
+  @debug.assert_eq(
+    build(rat(1L, 2L), @pattern.TimeScale::new(rat(1L, 3L)).unwrap(), [
+      "lead", "pad",
+    ]),
+    None,
+  )
 }
 
 ///|
@@ -323,7 +328,7 @@ test "exact entry origins survive a placed, rated section" {
   let fast = Section(
     id=sid("section:exact"),
     length_cycles=cycles(1),
-    rate=cycles(2),
+    rate=@pattern.TimeScale::new(cycles(2)).unwrap(),
     layers=[SectionLayer(id=lid("layer:exact"), content=exact)],
   )
   let entries = song([at("occurrence:exact", cycles(3), fast)]).entries()
@@ -370,7 +375,7 @@ test "song events read their buses on the song clock" {
   let fast = Section(
     id=sid("section:bus"),
     length_cycles=cycles(1),
-    rate=cycles(2),
+    rate=@pattern.TimeScale::new(cycles(2)).unwrap(),
     layers=[SectionLayer(id=lid("layer:bus"), content=pattern)],
   )
   let events = query(

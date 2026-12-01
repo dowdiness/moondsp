@@ -49,13 +49,13 @@ fn events_equal(
 test "prop: fast(a, fast(b, pat)) == fast(a*b, pat)" {
   @qc.quick_check_fn(
     fn(pair : (Int32, Int32)) {
-      let a_raw = pair.0.abs() % 7 + 1
-      let b_raw = pair.1.abs() % 7 + 1
-      let a = @pattern.Rational::from_int(a_raw)
-      let b = @pattern.Rational::from_int(b_raw)
+      let a_raw = (pair.0 % 7).abs() + 1
+      let b_raw = (pair.1 % 7).abs() + 1
+      let a = times(a_raw.to_int64())
+      let b = times(b_raw.to_int64())
       let pat = @pattern.Pat::pure(42)
       let lhs = pat.fast(a).fast(b)
-      let rhs = pat.fast(a * b)
+      let rhs = pat.fast(a.times(b))
       let arc = span_prop(0, 1, 1, 1)
       let lhs_events = lhs.query(arc)
       let rhs_events = rhs.query(arc)
@@ -71,9 +71,9 @@ test "prop: fast(a, fast(b, pat)) == fast(a*b, pat)" {
 test "prop: slow(n, pat) == fast(1/n, pat)" {
   @qc.quick_check_fn(
     fn(n_raw : Int32) {
-      let n_val = n_raw.abs() % 7 + 1
-      let n = @pattern.Rational::from_int(n_val)
-      let inv_n = @pattern.Rational(1L, n_val.to_int64())
+      let n_val = (n_raw % 7).abs() + 1
+      let n = times(n_val.to_int64())
+      let inv_n = scale(1L, n_val.to_int64())
       let pat = @pattern.Pat::pure(42)
       let lhs = pat.slow(n)
       let rhs = pat.fast(inv_n)
@@ -92,7 +92,7 @@ test "prop: fast(1, pat) == pat" {
     fn(value : Int32) {
       let v = value.abs() % 1000
       let pat = @pattern.Pat::pure(v)
-      let lhs = pat.fast(@pattern.Rational::from_int(1))
+      let lhs = pat.fast(times(1))
       let arc = span_prop(0, 1, 1, 1)
       events_equal(lhs.query(arc), pat.query(arc))
     },
@@ -125,7 +125,7 @@ test "prop: sequence([pat]) == fast(1, pat)" {
       let v = value.abs() % 1000
       let pat = @pattern.Pat::pure(v)
       let seq1 = @pattern.sequence([pat])
-      let fast1 = pat.fast(@pattern.Rational::from_int(1))
+      let fast1 = pat.fast(times(1))
       let arc = span_prop(0, 1, 1, 1)
       events_equal(seq1.query(arc), fast1.query(arc))
     },
@@ -189,17 +189,17 @@ test "prop: pure produces exactly N events for N-cycle query" {
 test "prop: fast associativity with sequence over multi-cycle" {
   @qc.quick_check_fn(
     fn(pair : (Int32, Int32)) {
-      let a_raw = pair.0.abs() % 4 + 1
-      let b_raw = pair.1.abs() % 4 + 1
-      let a = @pattern.Rational::from_int(a_raw)
-      let b = @pattern.Rational::from_int(b_raw)
+      let a_raw = (pair.0 % 4).abs() + 1
+      let b_raw = (pair.1 % 4).abs() + 1
+      let a = times(a_raw.to_int64())
+      let b = times(b_raw.to_int64())
       let pat = @pattern.sequence([
         @pattern.Pat::pure(1),
         @pattern.Pat::pure(2),
         @pattern.Pat::pure(3),
       ])
       let lhs = pat.fast(a).fast(b)
-      let rhs = pat.fast(a * b)
+      let rhs = pat.fast(a.times(b))
       let arc = span_prop(0, 1, 2, 1) // 2 cycles
       events_equal(lhs.query(arc), rhs.query(arc))
     },
@@ -232,7 +232,7 @@ test "prop: rev(rev(sequence)) is identity over multi-cycle" {
 // fast(3/2, pure) over [0, 1) should produce 2 events (ceil(3/2) = 2 cycles in inner time)
 test "fast with non-integer factor 3/2" {
   let pat = @pattern.Pat::pure(42)
-  let fast_pat = pat.fast(r_prop(3, 2))
+  let fast_pat = pat.fast(scale(3, 2))
   let events = fast_pat.query(span_prop(0, 1, 1, 1))
   // Inner query is [0, 3/2) which spans 2 cycles → 2 events
   @debug.assert_eq(events.length(), 2)

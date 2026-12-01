@@ -53,9 +53,17 @@ test "control selection tracks both predicate and selected events" {
 test "known time operations track their operation and parameters" {
   let source = @pattern.control(Note, 60.0)
   let reverse = @pattern.TimeTransform::Reverse
-  let fast = @pattern.TimeTransform::Fast(@pattern.Rational::from_int(2))
-  assert_true(reverse.every(2, source).same_content(reverse.every(2, source)))
-  assert_false(reverse.every(2, source).same_content(reverse.every(3, source)))
+  let fast = @pattern.TimeTransform::Fast(times(2))
+  assert_true(
+    reverse
+    .every(cycle_count(2), source)
+    .same_content(reverse.every(cycle_count(2), source)),
+  )
+  assert_false(
+    reverse
+    .every(cycle_count(2), source)
+    .same_content(reverse.every(cycle_count(3), source)),
+  )
   assert_true(reverse.jux(source).same_content(reverse.jux(source)))
   assert_false(reverse.jux(source).same_content(fast.jux(source)))
 }
@@ -64,7 +72,7 @@ test "known time operations track their operation and parameters" {
 test "grouping and known transforms cannot identify arbitrary code" {
   let unknown = @pattern.Pat::from_query(@pattern.control(Note, 60.0).query)
   assert_false(unknown.same_content(unknown))
-  let grouped = unknown.material().slow(@pattern.Rational::from_int(3))
+  let grouped = unknown.material().slow(times(3))
   assert_false(grouped.same_content(grouped))
   let filtered = @pattern.control(Note, 60.0)
     .filter_map(v => Some(v))

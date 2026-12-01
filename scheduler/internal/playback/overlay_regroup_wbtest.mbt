@@ -5,10 +5,7 @@ test "regrouping overlay keeps material clocks and publishes current provenance"
     note : Int32,
     period : Int32,
   ) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
-    @pattern.PatternDoc::from_pattern(
-      id=@identity.PatternNodeId::from_string(name),
-      pat=material(name, note, period),
-    )
+    material(name, note, period)
   }
   let a = leaf("a", 60, 3)
   let b = leaf("b", 80, 4)
@@ -58,16 +55,35 @@ test "regrouping overlay keeps material clocks and publishes current provenance"
 
 ///|
 test "internal metadata changes do not reserve a material replacement" {
-  let a = @score.note(60.0)
-  let b = @score.note(64.0)
-  let c = @score.note(67.0)
-  let period = @pattern.Rational::from_int(3)
-  let before = addressed((a + b + c).material().slow(period), "track")
-  let after = addressed(
-    ((a + b).material() + c + @pattern.Pat::silence().material())
-    .material()
-    .slow(period),
-    "track",
+  fn id(name : String) -> @identity.PatternNodeId raise {
+    @identity.PatternNodeId::from_string(name)
+  }
+  // One entry, addressed by the sequence node "track", whose inner stack is
+  // regrouped without changing its events.
+  fn track(
+    body : @pattern.PatternDoc[@score.ScoreEvent],
+  ) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+    @pattern.PatternDoc::sequence(id=id("track"), docs=[body]).slow(
+      id=id("track:slow"),
+      factor=scale(3),
+    )
+  }
+  let before = track(
+    @pattern.PatternDoc::stack(id=id("chord"), docs=[
+      note_doc("a", 60.0),
+      note_doc("b", 64.0),
+      note_doc("c", 67.0),
+    ]),
+  )
+  let after = track(
+    @pattern.PatternDoc::stack(id=id("chord"), docs=[
+      @pattern.PatternDoc::stack(id=id("group"), docs=[
+        note_doc("a", 60.0),
+        note_doc("b", 64.0),
+      ]),
+      note_doc("c", 67.0),
+      @pattern.PatternDoc::silence(id=id("rest")),
+    ]),
   )
   let control = PlaybackState()
   let edited = PlaybackState()

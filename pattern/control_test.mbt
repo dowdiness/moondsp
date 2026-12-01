@@ -105,7 +105,7 @@ test "jux(fast(2)): right channel doubles event count" {
     @pattern.control(Note, 36.0),
     @pattern.control(Note, 38.0),
   ])
-  let result = pat.jux(fn(p) { p.fast(@pattern.Rational::from_int(2)) })
+  let result = pat.jux(fn(p) { p.fast(times(2)) })
   let events = result.query(span(0, 1, 1, 1))
   // Left: 2 events. Right: fast(2) of 2-event = 4 events. Total 6.
   @debug.assert_eq(events.length(), 6)
@@ -117,7 +117,7 @@ test "deliverable: sequence c3 e3 g3 fast 2 produces 6 events" {
     @pattern.control(Note, 48.0),
     @pattern.control(Note, 52.0),
     @pattern.control(Note, 55.0),
-  ]).fast(@pattern.Rational::from_int(2))
+  ]).fast(times(2))
   let events = pat.query(span(0, 1, 1, 1))
   @debug.assert_eq(events.length(), 6)
   // First half: c3 e3 g3 in [0, 1/2)

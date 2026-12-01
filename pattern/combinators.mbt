@@ -16,21 +16,18 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
 }
 
 ///|
-/// Sequence patterns whose positive integer weights determine their cycle shares.
+/// Sequence patterns whose weights determine their cycle shares.
 /// In cycle c each child plays its own cycle c over its entire slot.
-/// Weights must be 1–16 and their sum at most 256; invalid inputs yield silence.
-pub fn[A] sequence_weighted(
+pub fn[A] sequence_weighted(slots : WeightedSlots[Pat[A]]) -> Pat[A] {
+  sequence_weighted_known(slots.members, slots.weights)
+}
+
+///|
+/// `sequence_weighted` of weights `WeightedSlots` already bounds.
+fn[A] sequence_weighted_known(
   pats : Array[Pat[A]],
   weights : Array[Int32],
 ) -> Pat[A] {
-  let n = pats.length()
-  guard n > 0 && n == weights.length() else { return Pat::silence() }
-  let mut total = 0
-  for weight in weights {
-    guard weight > 0 && weight <= 16 else { return Pat::silence() }
-    total += weight
-    guard total <= 256 else { return Pat::silence() }
-  }
   let pats = pats.copy()
   let map = TimeMap::weighted(weights)
   let signature = combine_signature(
@@ -157,17 +154,8 @@ fn[A, B] Pat::filter_map_payload(
 /// each pair) until ≤ 1 trailing group remains. Concatenate front then
 /// back to produce the final pattern.
 ///
-/// Edge cases: `k <= 0` → all-false; `k >= n` → all-true (saturates).
+/// Requires 1 ≤ k ≤ n (`EuclidRhythm`).
 fn bjorklund(k : Int32, n : Int32) -> Array[Bool] {
-  if n <= 0 {
-    return []
-  }
-  if k <= 0 {
-    return Array::make(n, false)
-  }
-  if k >= n {
-    return Array::make(n, true)
-  }
   let mut front : Array[Array[Bool]] = Array::makei(k, _ => [true])
   let mut back : Array[Array[Bool]] = Array::makei(n - k, _ => [false])
   while back.length() > 1 {
@@ -192,28 +180,10 @@ fn bjorklund(k : Int32, n : Int32) -> Array[Bool] {
 }
 
 ///|
-/// Euclidean rhythm: distribute `k` pulses across `n` steps within one
-/// cycle using Bjorklund's algorithm. Pulse positions play `self`, off
-/// positions are silent. Each step occupies `1/n` of the cycle.
-///
-/// `rotation` left-rotates the pulse pattern by that many steps (mod n).
-/// `k <= 0` or `n <= 0` yields silence; `k >= n` yields one pulse per step.
-pub fn[A] Pat::euclid(
-  self : Pat[A],
-  k : Int32,
-  n : Int32,
-  rotation~ : Int32 = 0,
-) -> Pat[A] {
-  if n <= 0 || k <= 0 {
-    return Pat::silence()
-  }
-  let pattern = bjorklund(k, n)
-  let r = (rotation % n + n) % n
-  sequence(
-    [
-      for i in 0..<n => if pattern[(i + r) % n] { self } else { Pat::silence() }
-    ],
-  )
+/// Play `self` on the steps of `rhythm` that sound; the others are silent.
+/// Each step occupies `1/steps` of the cycle.
+pub fn[A] Pat::euclid(self : Pat[A], rhythm : EuclidRhythm) -> Pat[A] {
+  sequence(rhythm.onsets().map(on => if on { self } else { Pat::silence() }))
 }
 
 ///|
@@ -235,9 +205,9 @@ fn hash_unit(num : Int64, den : Int64, seed : Int32) -> Double {
 }
 
 ///|
-/// Drop each event with probability `p` (clamped to `[0, 1]`). The drop
-/// decision is deterministic per `(event.whole.begin, seed)` so multiple
-/// queries of the same arc produce identical event sets.
+/// Drop each event with probability `p`. The drop decision is deterministic
+/// per `(event.whole.begin, seed)` so multiple queries of the same arc
+/// produce identical event sets.
 ///
 /// `seed` lets users decorrelate two `degrade_by` instances that would
 /// otherwise drop the same events.
@@ -245,15 +215,11 @@ fn hash_unit(num : Int64, den : Int64, seed : Int32) -> Double {
 /// `bd?` in mini-notation is sugar for `degrade_by(0.5)`.
 pub fn[A] Pat::degrade_by(
   self : Pat[A],
-  p : Double,
+  p : Probability,
   seed~ : Int32 = 42,
 ) -> Pat[A] {
-  let prob = if p < 0.0 { 0.0 } else if p > 1.0 { 1.0 } else { p }
-  guard !(prob <= 0.0) else { return self }
-  if prob >= 1.0 {
-    return self.filter_map_known(_ => None, "silence")
-  }
   guard !(self.body is Silence) else { return self }
+  let prob = p.value
   let inner = self
   let children = self.transform_children(pattern_member => {
     pattern_member.degrade_by(p, seed~)
@@ -279,24 +245,21 @@ pub fn[A] Pat::degrade_by(
 
 ///|
 /// Apply an arbitrary callback every n source cycles. Its content is unknown.
-pub fn[A] every(n : Int32, f : (Pat[A]) -> Pat[A], pat : Pat[A]) -> Pat[A] {
+pub fn[A] every(n : CycleCount, f : (Pat[A]) -> Pat[A], pat : Pat[A]) -> Pat[A] {
   every_known(n, f, pat, "")
 }
 
 ///|
 fn[A] every_known(
-  n : Int32,
+  n : CycleCount,
   f : (Pat[A]) -> Pat[A],
   pat : Pat[A],
   signature : String,
 ) -> Pat[A] {
-  if n <= 0 {
-    return pat
-  }
   if signature != "" && pat.body is Silence {
     return pat
   }
-  let n64 = n.to_int64()
+  let n64 = n.count.to_int64()
   let inner = pat
   make_pat(
     fn(arc) {
@@ -323,7 +286,7 @@ fn[A] every_known(
       if signature == "" {
         ""
       } else {
-        "every:\{n}:" + signature
+        "every:\{n.count}:" + signature
       },
     ),
   )

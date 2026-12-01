@@ -2,7 +2,6 @@
 #derive(Eq, Debug)
 pub(all) suberror SectionBuildError {
   NonPositiveLength
-  NonPositiveRate
   EmptyLayers
   DuplicateLayer(String)
 }
@@ -41,22 +40,21 @@ pub fn[C] SectionLayer::content(self : SectionLayer[C]) -> C {
 pub struct Section[C] {
   priv id : @identity.SectionId
   priv length_cycles : @pattern.Rational
-  priv rate : @pattern.Rational
+  priv rate : @pattern.TimeScale
   priv layers : Array[SectionLayer[C]]
 }
 
 ///|
 /// A section of `layers` lasting `length_cycles`, or `SectionBuildError` when
-/// it does not last, its rate is not positive, it has no layer, or two layers
+/// it does not last, it has no layer, or two layers
 /// share an id.
 pub fn[C] Section::Section(
   id~ : @identity.SectionId,
   length_cycles~ : @pattern.Rational,
-  rate~ : @pattern.Rational = @pattern.Rational::from_int(1),
+  rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
   layers~ : Array[SectionLayer[C]],
 ) -> Section[C] raise SectionBuildError {
   guard length_cycles.num > 0L else { raise NonPositiveLength }
-  guard rate.num > 0L else { raise NonPositiveRate }
   guard !layers.is_empty() else { raise EmptyLayers }
   let ids : Map[String, Bool] = Map([])
   for layer in layers {
@@ -80,7 +78,7 @@ pub fn[C] Section::length_cycles(self : Section[C]) -> @pattern.Rational {
 }
 
 ///|
-pub fn[C] Section::rate(self : Section[C]) -> @pattern.Rational {
+pub fn[C] Section::rate(self : Section[C]) -> @pattern.TimeScale {
   self.rate
 }
 

@@ -682,7 +682,6 @@ fn lowering(error : @pattern.PatternDocError) -> SourceProblem {
     MissingNode(id) => "missing node \{id}"
     DuplicateNodeId(id) => "duplicate node \{id}"
     EmptyPatternDocs => "empty document list"
-    InvalidSequenceWeights => "invalid relative sequence weights"
     MissingAtomOrigin(id) => "missing atom origin \{id.value()}"
     MissingReferenceBinding(id) => "missing reference binding \{id.value()}"
     UnsupportedControl(id) => "unsupported control provider \{id.value()}"

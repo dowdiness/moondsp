@@ -143,10 +143,10 @@ pub fn[A] Pat::query(self : Pat[A], arc : TimeSpan) -> Array[Event[A]] {
 let query_work : Ref[Int64] = Ref(0L)
 
 ///|
-/// The inner pattern sees time `factor` times faster; its events come back on
+/// The inner pattern sees time `scale` times faster; its events come back on
 /// the caller's clock (`TimeMap::Affine`).
-pub fn[A] Pat::fast(self : Pat[A], factor : Rational) -> Pat[A] {
-  guard TimeMap::scaled(factor) is Some(map) else { return Pat::silence() }
+pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
+  let map = TimeMap::scaled(scale)
   guard !(self.body is Silence) else {
     return make_pat(
       self.query,
@@ -157,7 +157,7 @@ pub fn[A] Pat::fast(self : Pat[A], factor : Rational) -> Pat[A] {
     )
   }
   let inner = [self]
-  let children = self.transform_children(p => p.fast(factor))
+  let children = self.transform_children(p => p.fast(scale))
   make_pat(
     arc => map.query(inner, arc),
     map.period(self.metadata.period),
@@ -165,16 +165,14 @@ pub fn[A] Pat::fast(self : Pat[A], factor : Rational) -> Pat[A] {
     self.metadata.scope,
     transformed_signature(
       self.entry_signature(),
-      "fast:\{factor.num}:\{factor.den}",
+      "fast:\{scale.factor.num}:\{scale.factor.den}",
     ),
   )
 }
 
 ///|
-pub fn[A] Pat::slow(self : Pat[A], factor : Rational) -> Pat[A] {
-  guard factor.num > 0L else { return Pat::silence() }
-  let inv = Rational(1L, 1L) / factor
-  self.fast(inv)
+pub fn[A] Pat::slow(self : Pat[A], scale : TimeScale) -> Pat[A] {
+  self.fast(scale.inverse())
 }
 
 ///|

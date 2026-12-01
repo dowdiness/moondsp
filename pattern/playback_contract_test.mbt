@@ -1,14 +1,16 @@
 ///|
 test "document control merge preserves material clocks and broad voice scopes" {
-  let bass = @pattern.control(Note, 60.0)
-    .slow(@pattern.Rational::from_int(2))
-    .material()
-  let lead = @pattern.control(Note, 64.0)
-    .fast(@pattern.Rational::from_int(2))
-    .material()
+  let bass = @pattern.control(Note, 60.0).slow(times(2)).material()
+  let lead = @pattern.control(Note, 64.0).fast(times(2)).material()
   let source = @pattern.PatternDoc::stack(id=pid("parts"), docs=[
-    @pattern.PatternDoc::from_pattern(id=pid("bass"), pat=bass),
-    @pattern.PatternDoc::from_pattern(id=pid("lead"), pat=lead),
+    @pattern.PatternDoc::control_atom(id=pid("bass-note"), key=Note, value=60.0).slow(
+      id=pid("bass"),
+      factor=times(2),
+    ),
+    @pattern.PatternDoc::control_atom(id=pid("lead-note"), key=Note, value=64.0).fast(
+      id=pid("lead"),
+      factor=times(2),
+    ),
   ])
   let controls = @pattern.PatternDoc::control_atom(
     id=pid("gain"),
@@ -41,7 +43,9 @@ test "document control merge preserves material clocks and broad voice scopes" {
     expected,
   )
   for event in scoped {
-    assert_pattern_event_path(event, ["merge", "parts", "bass", "lead", "gain"])
+    assert_pattern_event_path(event, [
+      "merge", "parts", "bass", "bass-note", "lead", "lead-note", "gain",
+    ])
   }
   let entries = snapshot.pat().entries()
   @debug.assert_eq(entries.map(p => p.entry_period()), [
@@ -81,8 +85,8 @@ test "document every preserves negative cycle selection and branch voice scopes"
   let snapshot = source
     .every(
       id=pid("every"),
-      n=2,
-      transform=@pattern.TimeTransform::Fast(@pattern.Rational::from_int(2)),
+      n=cycle_count(2),
+      transform=@pattern.TimeTransform::Fast(times(2)),
     )
     .lower()
   let events = snapshot.query_sourced_events(doc_span(-1, 1, 1, 1))
@@ -106,16 +110,12 @@ test "document every preserves negative cycle selection and branch voice scopes"
 ///|
 test "document jux preserves atomic material pan precedence and its content" {
   let source = @pattern.PatternDoc::stack(id=pid("parts"), docs=[
-    @pattern.PatternDoc::from_pattern(
+    @pattern.PatternDoc::atom(
       id=pid("left"),
-      pat=@pattern.controls(
-        @pattern.ControlMap::single(Note, 60.0).set(Pan, 0.25),
-      ),
+      value=@pattern.ControlMap::single(Note, 60.0).set(Pan, 0.25),
+      content="note:60 pan:0.25",
     ),
-    @pattern.PatternDoc::from_pattern(
-      id=pid("right"),
-      pat=@pattern.control(Note, 64.0),
-    ),
+    @pattern.PatternDoc::control_atom(id=pid("right"), key=Note, value=64.0),
   ])
   let snapshot = source
     .jux(id=pid("jux"), transform=@pattern.TimeTransform::Reverse)
@@ -144,7 +144,5 @@ test "document jux preserves atomic material pan precedence and its content" {
   }
 
   assert_true(snapshot.pat().same_content(jux_with(Reverse)))
-  assert_false(
-    snapshot.pat().same_content(jux_with(Fast(@pattern.Rational::from_int(2)))),
-  )
+  assert_false(snapshot.pat().same_content(jux_with(Fast(times(2)))))
 }

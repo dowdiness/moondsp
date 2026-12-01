@@ -6,6 +6,45 @@ fn pid(value : String) -> @identity.PatternNodeId {
 }
 
 ///|
+fn scale(num : Int64, den : Int64) -> @pattern.TimeScale {
+  @pattern.TimeScale::new(@pattern.Rational(num, den)).unwrap()
+}
+
+///|
+fn times(count : Int64) -> @pattern.TimeScale {
+  scale(count, 1L)
+}
+
+///|
+fn cycle_count(count : Int32) -> @pattern.CycleCount {
+  @pattern.CycleCount::new(count).unwrap()
+}
+
+///|
+fn rhythm(
+  pulses : Int32,
+  steps : Int32,
+  rotation~ : Int32 = 0,
+) -> @pattern.EuclidRhythm {
+  @pattern.EuclidRhythm::new(pulses~, steps~, rotation~).unwrap()
+}
+
+///|
+fn chance(value : Double) -> @pattern.Probability {
+  @pattern.Probability::new(value).unwrap()
+}
+
+///|
+fn gate_of(num : Int64, den : Int64) -> @pattern.GateFraction {
+  @pattern.GateFraction::new(@pattern.Rational(num, den)).unwrap()
+}
+
+///|
+fn[A] weighted(slots : Array[(A, Int32)]) -> @pattern.WeightedSlots[A] {
+  @pattern.WeightedSlots::new(slots).unwrap()
+}
+
+///|
 fn doc_span(
   b_num : Int32,
   b_den : Int32,
@@ -107,7 +146,7 @@ test "PatternDoc::fast adds stable root and bumps revision" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(7)).fast(
       id=pid("fast"),
-      factor=@pattern.Rational::from_int(2),
+      factor=times(2),
     )
   })
   inspect(doc.root().value(), content="fast")
@@ -123,7 +162,7 @@ test "PatternSnapshot::query_sourced_events tags fast ancestor and leaf path" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(7)).fast(
       id=pid("fast"),
-      factor=@pattern.Rational::from_int(2),
+      factor=times(2),
     )
   })
   let snapshot = unwrap_snapshot(() => doc.lower())
@@ -178,8 +217,8 @@ test "PatternSnapshot::query_sourced_events covers every callback subtrees" {
   let doc = unwrap_doc(() => {
     child.every(
       id=pid("every"),
-      n=1,
-      transform=@pattern.TimeTransform::Fast(@pattern.Rational::from_int(2)),
+      n=cycle_count(1),
+      transform=@pattern.TimeTransform::Fast(times(2)),
     )
   })
   let events = unwrap_snapshot(() => doc.lower()).query_sourced_events(
@@ -195,21 +234,20 @@ test "PatternSnapshot::query_sourced_events covers every callback subtrees" {
 test "PatternSnapshot::query_sourced_events covers jux callback subtrees" {
   let child = unwrap_doc(() => {
     @pattern.PatternDoc::stack(id=pid("jux-stack"), docs=[
-      @pattern.PatternDoc::from_pattern(
+      @pattern.PatternDoc::control_atom(
         id=pid("jux-left"),
-        pat=@pattern.control(Note, 60.0),
+        key=Note,
+        value=60.0,
       ),
-      @pattern.PatternDoc::from_pattern(
+      @pattern.PatternDoc::control_atom(
         id=pid("jux-right"),
-        pat=@pattern.control(Note, 67.0),
+        key=Note,
+        value=67.0,
       ),
     ])
   })
   let doc = unwrap_doc(() => {
-    child.jux(
-      id=pid("jux"),
-      transform=@pattern.TimeTransform::Fast(@pattern.Rational::from_int(2)),
-    )
+    child.jux(id=pid("jux"), transform=@pattern.TimeTransform::Fast(times(2)))
   })
   let events = unwrap_snapshot(() => doc.lower()).query_sourced_events(
     doc_span(0, 1, 1, 100),
@@ -222,9 +260,10 @@ test "PatternSnapshot::query_sourced_events covers jux callback subtrees" {
 
 ///|
 test "PatternSnapshot::query_sourced_events covers merge_control inputs" {
-  let left = @pattern.PatternDoc::from_pattern(
+  let left = @pattern.PatternDoc::control_atom(
     id=pid("merge-left"),
-    pat=@pattern.control(Note, 60.0),
+    key=Note,
+    value=60.0,
   )
   let right = @pattern.PatternDoc::control_atom(
     id=pid("merge-right"),
@@ -248,7 +287,7 @@ test "PatternDoc edit preserves ids and changes lowered future events" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).fast(
       id=pid("fast"),
-      factor=@pattern.Rational::from_int(2),
+      factor=times(2),
     )
   })
   let edited = unwrap_doc(() => {
@@ -373,23 +412,6 @@ test "PatternLoweringCache does not reuse divergent replacements" {
   inspect(cache.hit_count(), content="1")
   inspect(cache.miss_count(), content="2")
   inspect(cache.entry_count(), content="5")
-}
-
-///|
-test "PatternDoc::replace_with_pattern swaps runtime body under stable id" {
-  let doc = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1))
-  let edited = unwrap_doc(() => {
-    doc.replace_with_pattern(
-      id=pid("leaf"),
-      pat=@pattern.sequence([@pattern.Pat::pure(n(2)), @pattern.Pat::pure(n(3))]),
-    )
-  })
-  inspect(edited.root().value(), content="leaf")
-  inspect(edited.revision().value(), content="1")
-  let events = unwrap_snapshot(() => edited.lower()).query(doc_span(0, 1, 1, 1))
-  inspect(events.length(), content="2")
-  @debug.assert_eq(events[0].value, n(2))
-  @debug.assert_eq(events[1].value, n(3))
 }
 
 ///|
@@ -550,7 +572,7 @@ test "PatternDoc::with_root selects an existing stable node" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).fast(
       id=pid("fast"),
-      factor=@pattern.Rational::from_int(2),
+      factor=times(2),
     )
   })
   let rerooted = unwrap_doc(() => doc.with_root(root=pid("leaf")))
@@ -567,7 +589,7 @@ test "PatternDoc::slow and rev lower through runtime combinators" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).slow(
       id=pid("slow"),
-      factor=@pattern.Rational::from_int(2),
+      factor=times(2),
     )
   })
   let revved = unwrap_doc(() => doc.rev(id=pid("rev")))
@@ -602,8 +624,7 @@ test "PatternDoc::euclid lowers through runtime combinator" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).euclid(
       id=pid("euclid"),
-      k=3,
-      n=8,
+      rhythm=rhythm(3, 8),
     )
   })
   inspect(doc.revision().value(), content="1")
@@ -619,7 +640,7 @@ test "PatternDoc::degrade_by lowers through runtime combinator" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).degrade_by(
       id=pid("drop"),
-      p=1.0,
+      p=chance(1.0),
       seed=7,
     )
   })
@@ -633,8 +654,8 @@ test "PatternDoc::every lowers through runtime combinator" {
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).every(
       id=pid("every"),
-      n=2,
-      transform=@pattern.TimeTransform::Fast(@pattern.Rational::from_int(2)),
+      n=cycle_count(2),
+      transform=@pattern.TimeTransform::Fast(times(2)),
     )
   })
   inspect(doc.revision().value(), content="1")
@@ -644,17 +665,16 @@ test "PatternDoc::every lowers through runtime combinator" {
 
 ///|
 test "PatternDoc::jux lowers through control-map runtime combinator" {
-  let doc = @pattern.PatternDoc::from_pattern(
-    id=pid("sound"),
-    pat=@pattern.sequence([
-      @pattern.control(Note, 36.0),
-      @pattern.control(Note, 38.0),
-    ]),
-  )
+  let doc = unwrap_doc(() => {
+    @pattern.PatternDoc::sequence(id=pid("sound"), docs=[
+      @pattern.PatternDoc::control_atom(id=pid("kick"), key=Note, value=36.0),
+      @pattern.PatternDoc::control_atom(id=pid("snare"), key=Note, value=38.0),
+    ])
+  })
   let juxed = unwrap_doc(() => {
     doc.jux(id=pid("jux"), transform=@pattern.TimeTransform::Reverse)
   })
-  inspect(juxed.revision().value(), content="1")
+  inspect(juxed.revision().value(), content="2")
   let events = unwrap_snapshot(() => juxed.lower()).query(doc_span(0, 1, 1, 1))
   inspect(events.length(), content="4")
   let (pan_neg1, pan_pos1) = for event in events; neg = 0, pos = 0 {
@@ -672,9 +692,10 @@ test "PatternDoc::jux lowers through control-map runtime combinator" {
 
 ///|
 test "PatternDoc::merge_control lowers through control-map runtime combinator" {
-  let note_doc = @pattern.PatternDoc::from_pattern(
+  let note_doc = @pattern.PatternDoc::control_atom(
     id=pid("note"),
-    pat=@pattern.control(Note, 60.0),
+    key=Note,
+    value=60.0,
   )
   let gain_doc = @pattern.PatternDoc::control_atom(
     id=pid("gain"),
@@ -697,26 +718,27 @@ test "PatternDoc::merge_control lowers through control-map runtime combinator" {
 
 ///|
 test "PatternDoc::merge_control revision changes when lower-revision input changes" {
-  let note_doc = @pattern.PatternDoc::from_pattern(
+  let note_doc = @pattern.PatternDoc::control_atom(
     id=pid("note"),
-    pat=@pattern.control(Note, 60.0),
+    key=Note,
+    value=60.0,
   )
   let note_doc = unwrap_doc(() => {
-    note_doc.replace_with_pattern(
+    note_doc.replace_with_pure(
       id=pid("note"),
-      pat=@pattern.control(Note, 61.0),
+      value=@pattern.ControlMap::single(Note, 61.0),
     )
   })
   let note_doc = unwrap_doc(() => {
-    note_doc.replace_with_pattern(
+    note_doc.replace_with_pure(
       id=pid("note"),
-      pat=@pattern.control(Note, 62.0),
+      value=@pattern.ControlMap::single(Note, 62.0),
     )
   })
   let note_doc = unwrap_doc(() => {
-    note_doc.replace_with_pattern(
+    note_doc.replace_with_pure(
       id=pid("note"),
-      pat=@pattern.control(Note, 63.0),
+      value=@pattern.ControlMap::single(Note, 63.0),
     )
   })
   let gain_doc = @pattern.PatternDoc::pure(
@@ -751,7 +773,7 @@ test "PatternDoc::merge_control revision changes when lower-revision input chang
 ///|
 test "PatternDoc rejects duplicate node ids" {
   let doc = @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1))
-  try doc.fast(id=pid("leaf"), factor=@pattern.Rational::from_int(2)) catch {
+  try doc.fast(id=pid("leaf"), factor=times(2)) catch {
     @pattern.PatternDocError::DuplicateNodeId("leaf") => ()
     _ => abort("expected duplicate node id")
   } noraise {
@@ -794,18 +816,6 @@ test "PatternDoc rejects empty sequence documents" {
 }
 
 ///|
-test "PatternDoc::from_pattern wraps existing runtime patterns" {
-  let doc = @pattern.PatternDoc::from_pattern(
-    id=pid("runtime"),
-    pat=@pattern.sequence([@pattern.Pat::pure(n(1)), @pattern.Pat::pure(n(2))]),
-  )
-  let events = unwrap_snapshot(() => doc.lower()).query(doc_span(0, 1, 1, 1))
-  inspect(events.length(), content="2")
-  @debug.assert_eq(events[0].value, n(1))
-  @debug.assert_eq(events[1].value, n(2))
-}
-
-///|
 /// A payload that stands for the number `value`, for structural tests.
 fn n(value : Int32) -> @pattern.ControlMap {
   @pattern.ControlMap::single(Note, value.to_double())
@@ -844,32 +854,37 @@ test "merge_values gives a fragment the value at its event's onset" {
 ///|
 test "merge_values reads a late fragment's onset value over no more than the query" {
   let id = (name : String) => @identity.PatternNodeId::from_string(name)
-  // A provider that records the widest span it was asked for.
-  let widest = Ref(@pattern.Rational::from_int(0))
-  let values = @pattern.Pat::pure(0.25)
-  let provider : @pattern.PatternDoc[Double] = @pattern.PatternDoc::from_pattern(
-    id=id("values"),
-    pat=@pattern.Pat::from_query(arc => {
-      if arc.duration() > widest.val {
-        widest.val = arc.duration()
-      }
-      values.query(arc)
-    }),
-  )
+  // A provider with 90 events per cycle that counts the events it is
+  // asked for: reading from the note's onset to the query would visit
+  // hundreds of thousands of them.
+  let visited = Ref(0)
+  let provider = @pattern.PatternDoc::control_atom(
+      id=id("values"),
+      key=Gain,
+      value=0.25,
+    )
+    .fast(id=id("dense"), factor=times(90))
+    .filter_map(id=id("count"), f=value => {
+      visited.val += 1
+      Some(value)
+    })
   let merged = @pattern.PatternDoc::merge_values(
     id=id("merged"),
     left=@pattern.PatternDoc::pure(
       id=id("note"),
       value=@pattern.ControlMap::empty(),
-    ).slow(id=id("long"), factor=@pattern.Rational::from_int(4096)),
+    ).slow(id=id("long"), factor=times(4096)),
     right=provider,
-    apply=(controls, gain) => controls.set(Gain, gain),
+    apply=(controls, gain) => controls.set(Gain, gain.get(Gain).unwrap()),
   ).lower()
+  visited.val = 0
   // A block late in the note: its value comes from the note's onset.
   let start = @pattern.Rational(4000L * 90L + 7L, 90L)
   let later = merged.query(
     @pattern.TimeSpan(start, start + @pattern.Rational(1L, 90L)),
   )
   @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
-  @debug.assert_eq(widest.val, @pattern.Rational(1L, 90L))
+  // One event from the read over the query and one from the onset read, each
+  // no wider than the query.
+  @debug.assert_eq(visited.val, 2)
 }

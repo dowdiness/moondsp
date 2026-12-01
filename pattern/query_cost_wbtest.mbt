@@ -45,7 +45,7 @@ fn CostDocBuilder::pop(
 }
 
 ///|
-let cost_factors : Array[Rational] = [
+let cost_factors : Array[TimeScale] = [
   Rational(2L, 1L),
   Rational(3L, 1L),
   Rational(1L, 2L),
@@ -54,7 +54,7 @@ let cost_factors : Array[Rational] = [
   Rational(2L, 3L),
   Rational(5L, 4L),
   Rational(4L, 1L),
-]
+].map(factor => TimeScale::new(factor).unwrap())
 
 ///|
 fn cost_transform(op : Int32) -> TimeTransform {
@@ -79,10 +79,13 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
     }
     4 => {
       let members = [self.pop(op), self.pop(op)]
-      PatternDoc::sequence_weighted(id=self.id(), docs=members, weights=[
-        op % 4 + 1,
-        op / 4 % 3 + 1,
-      ])
+      PatternDoc::sequence_weighted(
+        id=self.id(),
+        slots=WeightedSlots::new([
+          (members[0], op % 4 + 1),
+          (members[1], op / 4 % 3 + 1),
+        ]).unwrap(),
+      )
     }
     5 => PatternDoc::stack(id=self.id(), docs=[self.pop(op), self.pop(op)])
     6 =>
@@ -96,17 +99,34 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
     8 =>
       self
       .pop(op)
-      .gate(id=self.id(), factor=Rational((op % 3 + 1).to_int64(), 4L))
+      .gate(
+        id=self.id(),
+        factor=GateFraction::new(Rational((op % 3 + 1).to_int64(), 4L)).unwrap(),
+      )
     9 => self.pop(op).rev(id=self.id())
-    10 =>
+    10 => {
+      let pulse = self.pop(op)
+      match
+        EuclidRhythm::new(pulses=op % 5, steps=op / 5 % 7 + 1, rotation=op / 35) {
+        Some(rhythm) => pulse.euclid(id=self.id(), rhythm~)
+        None => PatternDoc::silence(id=self.id())
+      }
+    }
+    11 =>
       self
       .pop(op)
-      .euclid(id=self.id(), k=op % 5, n=op / 5 % 7 + 1, rotation=op / 35)
-    11 => self.pop(op).degrade_by(id=self.id(), p=(op % 3).to_double() / 2.0)
+      .degrade_by(
+        id=self.id(),
+        p=Probability::new((op % 3).to_double() / 2.0).unwrap(),
+      )
     12 =>
       self
       .pop(op)
-      .every(id=self.id(), n=op % 3, transform=cost_transform(op / 3))
+      .every(
+        id=self.id(),
+        n=CycleCount::new(op % 3 + 1).unwrap(),
+        transform=cost_transform(op / 3),
+      )
     13 => self.pop(op).jux(id=self.id(), transform=cost_transform(op))
     14 =>
       self
@@ -211,8 +231,8 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
       Rational(3L, 2L),
     ] {
     let w = width.to_double()
-    let anywhere = doc.query_cost(w).unwrap()
-    let from_start = doc.query_cost(w, from_cycle_start=true).unwrap()
+    let anywhere = doc.query_cost(w)
+    let from_start = doc.query_cost(w, from_cycle_start=true)
     for origin in [Rational(0L, 1L), Rational(1L, 7L), Rational(1000000L, 1L)] {
       let mut start = origin
       while start < origin + Rational(2L, 1L) {
@@ -252,30 +272,19 @@ test "query cost carries call depth and exact-time growth" {
   let b = { docs: [], serial: 0L, }
   let note = b.note(0)
   // The projection, the atom's map, and `pure`.
-  assert_eq(note.query_cost(1.0).unwrap().depth, 3)
-  let billion = Rational(1000000000L, 1L)
+  assert_eq(note.query_cost(1.0).depth, 3)
+  let billion = TimeScale::new(Rational(1000000000L, 1L)).unwrap()
   let slowed = note
     .slow(id=b.id(), factor=billion)
     .slow(id=b.id(), factor=billion)
-  assert_eq(slowed.query_cost(1.0).unwrap().depth, 7)
-  assert_eq(slowed.query_cost(1.0).unwrap().magnitude, 1.0e18)
+  assert_eq(slowed.query_cost(1.0).depth, 7)
+  assert_eq(slowed.query_cost(1.0).magnitude, 1.0e18)
   let steps = PatternDoc::sequence(id=b.id(), docs=[
     b.note(1),
     b.note(2),
     b.note(3),
-  ]).fast(id=b.id(), factor=Rational(3L, 2L))
-  assert_eq(steps.query_cost(1.0).unwrap().magnitude, 9.0)
-  let runtime : PatternDoc[ControlMap] = PatternDoc::from_pattern(
-    id=b.id(),
-    pat=Pat::silence(),
-  )
-  // Nor has any document that holds it.
-  let held = PatternDoc::stack(id=b.id(), docs=[
-    b.note(1),
-    PatternDoc::reference(id=b.id(), definition=runtime),
-  ])
-  assert_true(runtime.query_cost(1.0) is None)
-  assert_true(held.query_cost(1.0) is None)
+  ]).fast(id=b.id(), factor=TimeScale::new(Rational(3L, 2L)).unwrap())
+  assert_eq(steps.query_cost(1.0).magnitude, 9.0)
 }
 
 ///|
@@ -285,12 +294,12 @@ test "a definition shared at every level is costed once" {
   for _ in 0..<40 {
     let fast = PatternDoc::reference(id=b.id(), definition=doc).fast(
       id=b.id(),
-      factor=Rational(2L, 1L),
+      factor=TimeScale::new(Rational(2L, 1L)).unwrap(),
     )
     doc = PatternDoc::stack(id=b.id(), docs=[
       PatternDoc::reference(id=b.id(), definition=doc),
       fast,
     ])
   }
-  assert_true(doc.query_cost(1.0).unwrap().events > 1.0e12)
+  assert_true(doc.query_cost(1.0).events > 1.0e12)
 }

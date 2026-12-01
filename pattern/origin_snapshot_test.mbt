@@ -61,18 +61,18 @@ test "exact compiler shares musical kernels without changing material metadata" 
     @pattern.control(Note, 60.0),
     @pattern.control(Note, 64.0),
   ])
-  let factor = @pattern.Rational::from_int(2)
+  let factor = times(2)
   let docs = [
     base,
     base.fast(id=pid("fast"), factor~),
     base.slow(id=pid("slow"), factor~),
     base.rev(id=pid("rev")),
-    base.gate(id=pid("gate"), factor=@pattern.Rational(1L, 3L)),
-    base.euclid(id=pid("euclid"), k=3, n=8, rotation=2),
-    base.degrade_by(id=pid("degrade"), p=0.4, seed=71),
+    base.gate(id=pid("gate"), factor=gate_of(1L, 3L)),
+    base.euclid(id=pid("euclid"), rhythm=rhythm(3, 8, rotation=2)),
+    base.degrade_by(id=pid("degrade"), p=chance(0.4), seed=71),
     base.every(
       id=pid("every"),
-      n=2,
+      n=cycle_count(2),
       transform=@pattern.TimeTransform::Fast(factor),
     ),
     base.jux(id=pid("jux"), transform=@pattern.TimeTransform::Reverse),
@@ -86,10 +86,10 @@ test "exact compiler shares musical kernels without changing material metadata" 
     raw.fast(factor),
     raw.slow(factor),
     raw.rev(),
-    raw.gate(@pattern.Rational(1L, 3L)),
-    raw.euclid(3, 8, rotation=2),
-    raw.degrade_by(0.4, seed=71),
-    @pattern.every(2, p => p.fast(factor), raw),
+    raw.gate(gate_of(1L, 3L)),
+    raw.euclid(rhythm(3, 8, rotation=2)),
+    raw.degrade_by(chance(0.4), seed=71),
+    @pattern.every(cycle_count(2), p => p.fast(factor), raw),
     raw.jux(p => p.rev()),
     @pattern.stack([
       @pattern.control(Note, 60.0).slow(factor),
@@ -298,10 +298,10 @@ test "same music refreshes origins through reused cache without changing entry i
     before.query(arc)[0].origin(),
   )
   let old_degraded = before_doc
-    .degrade_by(id=pid("random"), p=0.5, seed=37)
+    .degrade_by(id=pid("random"), p=chance(0.5), seed=37)
     .lower_tracked(cache~)
   let new_degraded = after_doc
-    .degrade_by(id=pid("random"), p=0.5, seed=37)
+    .degrade_by(id=pid("random"), p=chance(0.5), seed=37)
     .lower_tracked(cache~)
   @debug.assert_eq(
     musical_rows(old_degraded.pat().query(doc_span(-4, 1, 8, 1))),
@@ -324,19 +324,19 @@ test "exact lowering rejects missing attribution before returning a snapshot" {
     missing_atom,
     Some(@pattern.PatternDocError::MissingAtomOrigin(pid("runtime"))),
   )
-  let custom = @pattern.PatternDoc::from_pattern(
-    id=pid("opaque"),
-    pat=@pattern.Pat::pure(n(1)),
+  let unattributed = @pattern.PatternDoc::atom(
+    id=pid("unattributed"),
+    value=n(1),
   )
-  let missing_opaque = try {
-    ignore(custom.lower_tracked(cache~))
+  let missing_source_atom = try {
+    ignore(unattributed.lower_tracked(cache~))
     None
   } catch {
     error => Some(error)
   }
   @debug.assert_eq(
-    missing_opaque,
-    Some(@pattern.PatternDocError::MissingAtomOrigin(pid("opaque"))),
+    missing_source_atom,
+    Some(@pattern.PatternDocError::MissingAtomOrigin(pid("unattributed"))),
   )
   let reference = @pattern.PatternDoc::reference(
     id=pid("reference"),
@@ -429,12 +429,12 @@ test "source frame distinguishes repeated atoms through reference slow and rever
   let base = @pattern.PatternDoc::sequence(id=pid("framed-sequence"), docs=[
     origin_note("framed-c", 1L, 60.0),
     origin_note("framed-e", 2L, 64.0),
-  ]).fast(id=pid("literal-repeat"), factor=@pattern.Rational::from_int(2))
+  ]).fast(id=pid("literal-repeat"), factor=times(2))
   let frame = @identity.SourceFrameId(@identity.SourceEpoch(1L), 50L)
   let framed = base.with_source_frame(frame~)
   let transformed = resolved_use("frame-use", framed, 201L, 301L)
     .rev(id=pid("outer-reverse"))
-    .slow(id=pid("outer-slow"), factor=@pattern.Rational::from_int(2))
+    .slow(id=pid("outer-slow"), factor=times(2))
     .lower_tracked()
   let events = transformed.query(doc_span(0, 1, 2, 1))
   let rows = events.map(event => {
@@ -478,10 +478,10 @@ test "source frame uses full whole-cycle repeat span for rational notation rates
       origin_note("rational-c", 1L, 60.0),
       origin_note("rational-e", 2L, 64.0),
     ])
-    .slow(id=pid("literal-slow"), factor=@pattern.Rational::from_int(3))
-    .fast(id=pid("literal-fast"), factor=@pattern.Rational::from_int(2))
+    .slow(id=pid("literal-slow"), factor=times(3))
+    .fast(id=pid("literal-fast"), factor=times(2))
     .with_source_frame(frame~)
-    .fast(id=pid("playback-fast"), factor=@pattern.Rational::from_int(2))
+    .fast(id=pid("playback-fast"), factor=times(2))
     .lower_tracked()
   for cycle in [-3L, 3L] {
     let arc = @pattern.TimeSpan(

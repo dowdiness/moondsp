@@ -14,9 +14,11 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     max_voices=1,
   )
   let sched = PatternScheduler(bpm=1000.0, ctx~, pools=[pool], route=_ => 0)
-  let snapshot = @pattern.PatternDoc::from_pattern(
+  let sound = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
+  let snapshot = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("unaccepted"),
-    pat=@score.note(60.0),
+    value=@score.ScoreEvent(sound),
+    content=sound.content(),
   ).lower()
   sched.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot.playback()))
   // Move directly to the last representable sample at 1000 BPM without

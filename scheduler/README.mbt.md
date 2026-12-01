@@ -294,15 +294,19 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let replacement_root = try! @identity.PatternNodeId::from_string(
     "docs:replacement",
   )
-  let active_doc = @pattern.PatternDoc::from_pattern(
+  let lead = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
+  let active_doc = @pattern.PatternDoc::atom(
     id=edited,
-    pat=@score.note(60.0),
+    value=@score.ScoreEvent(lead),
+    content=lead.content(),
   )
   let active_snapshot = try! active_doc.lower()
 
-  let replacement_doc = @pattern.PatternDoc::from_pattern(
+  let next = @score.Sound::Note(@score.Instrument::default(), pitch=67.0)
+  let replacement_doc = @pattern.PatternDoc::atom(
     id=replacement_root,
-    pat=@score.note(67.0),
+    value=@score.ScoreEvent(next),
+    content=next.content(),
   )
   let replacement = try! replacement_doc.lower()
   let left = @moondsp.AudioBuffer::filled(128)

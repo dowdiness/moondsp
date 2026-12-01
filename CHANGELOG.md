@@ -101,6 +101,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ControlBindingMap::binding` and `BoundVoicePool::binding` become
   `bindings`, which return a key's bindings or `None`. Existing sounds
   render the same samples.
+- **Breaking (`pattern`):** pattern parameters are types that hold only
+  values with a meaning, parsed once where they enter: `TimeScale` (a
+  positive factor) for `fast`, `slow`, `TimeTransform` and a song section's
+  rate; `CycleCount` for `every`; `EuclidRhythm` for `euclid`; `Probability`
+  for `degrade_by`; `GateFraction` for `gate`; and `WeightedSlots` for
+  `sequence_weighted`. Each `new` returns `None` for a value the old API
+  silenced, passed through or clamped. `PatternDocError::InvalidSequenceWeights`
+  and `SectionBuildError::NonPositiveRate` are gone.
+- **Breaking (`pattern`):** `PatternDoc::from_pattern` and
+  `PatternDoc::replace_with_pattern` are removed; documents are built from
+  their constructors only. `PatternDoc::query_cost` always returns a cost.
+- `.degradeBy(p)` with `p` outside 0 to 1 is an error instead of being
+  clamped.
 - **Breaking:** playback reports typed observations to its host (ADR-0037).
   `PatternScheduler::observe_onsets` and `Player::observe_onsets` take a
   function given each tracked onset's sample and `EventWithOrigin`;

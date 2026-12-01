@@ -1,8 +1,8 @@
 ///|
 fn MiniCallback::operation(self : MiniCallback) -> @pattern.TimeTransform {
   match self {
-    Fast(n) => @pattern.TimeTransform::Fast(@pattern.Rational::from_int(n))
-    Slow(n) => @pattern.TimeTransform::Slow(@pattern.Rational::from_int(n))
+    Fast(n) => @pattern.TimeTransform::Fast(@pattern.TimeScale::whole(n))
+    Slow(n) => @pattern.TimeTransform::Slow(@pattern.TimeScale::whole(n))
     Rev => @pattern.TimeTransform::Reverse
   }
 }

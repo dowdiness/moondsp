@@ -246,9 +246,17 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
 ///|
 test "a score with no source text plays and reports no source" {
   let player = test_player()
-  let doc = @pattern.PatternDoc::from_pattern(
+  let note = (name : String, pitch : Double) => {
+    let sound = @score.Sound::Note(@score.Instrument::default(), pitch~)
+    @pattern.PatternDoc::atom(
+      id=@identity.PatternNodeId::from_string(name),
+      value=@score.ScoreEvent(sound),
+      content=sound.content(),
+    )
+  }
+  let doc = @pattern.PatternDoc::sequence(
     id=@identity.PatternNodeId::from_string("generated"),
-    pat=@pattern.sequence([@score.note(60.0), @score.note(67.0)]),
+    docs=[note("generated:60", 60.0), note("generated:67", 67.0)],
   )
   player.restart(Score::pattern(doc.lower().playback(), tempo=Tempo(120.0)))
   assert_eq(player.mode(), Some(Pattern))
@@ -503,10 +511,10 @@ fn sustained_note_rms(
   let player = test_player()
   let sound = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
   let event : @score.ScoreEvent = { sound, controls, }
-  let note = @pattern.Pat::pure(event, content=sound.content())
-  let doc = @pattern.PatternDoc::from_pattern(
+  let doc = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("envelope"),
-    pat=note,
+    value=event,
+    content=sound.content(),
   )
   // At 30 BPM the note lasts the whole 8 s cycle.
   player.restart(Score::pattern(doc.lower().playback(), tempo=Tempo(30.0)))

@@ -637,28 +637,15 @@ fn BusSignal::of_value(value : Double) -> BusSignal {
 
 ///|
 /// This signal through `map`; `None` silences it.
-fn BusSignal::through(self : BusSignal, map : TimeMap?) -> BusSignal {
-  match map {
-    Some(map) => Mapped(map, [self])
-    None => Absent
-  }
+fn BusSignal::through(self : BusSignal, map : TimeMap) -> BusSignal {
+  Mapped(map, [self])
 }
 
 ///|
-fn euclid_slots(
-  k : Int32,
-  n : Int32,
-  rotation : Int32,
-  hit : BusSignal,
-) -> BusSignal {
-  if n <= 0 || k <= 0 {
-    return Absent
-  }
-  let pattern = bjorklund(k, n)
-  let r = (rotation % n + n) % n
+fn euclid_slots(rhythm : EuclidRhythm, hit : BusSignal) -> BusSignal {
   Mapped(
-    TimeMap::sequence(n),
-    Array::makei(n, i => if pattern[(i + r) % n] { hit } else { Absent }),
+    TimeMap::sequence(rhythm.steps),
+    rhythm.onsets().map(on => if on { hit } else { Absent }),
   )
 }
 
@@ -692,12 +679,11 @@ fn[A : WithControls] control_keys(
     Continuous(_, key, _, _) => add(key)
     Pure(value) | Atom(_, value, _) =>
       value.controls().each((key, _) => add(key))
-    Runtime(_) => raise UnsupportedControl(id)
     Silence => ()
     Fast(child, _)
     | Slow(child, _)
     | Rev(child)
-    | Euclid(child, _, _, _)
+    | Euclid(child, _)
     | Every(child, _, _)
     | Gate(child, _)
     | DegradeBy(child, _, _)
@@ -748,21 +734,16 @@ fn[A : WithControls] compile_signal(
             None => Absent
           }
       }
-    Runtime(_) => raise UnsupportedControl(id)
     Silence => Absent
     Fast(child, factor) =>
       sub(child).through(TimeTransform::Fast(factor).time_map())
     Slow(child, factor) =>
       sub(child).through(TimeTransform::Slow(factor).time_map())
-    Rev(child) => sub(child).through(Some(MirrorCycles))
-    Euclid(child, k, n, rotation) => euclid_slots(k, n, rotation, sub(child))
+    Rev(child) => sub(child).through(MirrorCycles)
+    Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
     Every(child, n, transform) => {
       let plain = sub(child)
-      if n <= 0 {
-        plain
-      } else {
-        Every(n.to_int64(), plain, plain.through(transform.time_map()))
-      }
+      Every(n.count.to_int64(), plain, plain.through(transform.time_map()))
     }
     Sequence(children) =>
       Mapped(TimeMap::sequence(children.length()), children.map(sub))

@@ -59,10 +59,15 @@ fn transport_content(
   control : @pattern.ControlMap,
   duration : @pattern.Rational,
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise {
-  @pattern.PatternDoc::from_pattern(
+  @pattern.PatternDoc::pure(
+    id=@identity.PatternNodeId::from_string("transport:\{name}:value"),
+    value=played(control),
+  )
+  .slow(
     id=@identity.PatternNodeId::from_string("transport:\{name}"),
-    pat=@pattern.Pat::pure(played(control)).slow(duration),
-  ).lower()
+    factor=@pattern.TimeScale::new(duration).unwrap(),
+  )
+  .lower()
 }
 
 ///|
@@ -375,13 +380,13 @@ fn rated_song(
   let section = @song.Section(
     id=@identity.SectionId::from_string("rated"),
     length_cycles=@pattern.Rational(length, 1L),
-    rate=@pattern.Rational(rate, 1L),
+    rate=@pattern.TimeScale::new(@pattern.Rational(rate, 1L)).unwrap(),
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string("main"),
-        content=@pattern.PatternDoc::from_pattern(
+        content=@pattern.PatternDoc::pure(
           id=@identity.PatternNodeId::from_string("rated"),
-          pat=@pattern.Pat::pure(played(@pattern.ControlMap::empty())),
+          value=played(@pattern.ControlMap::empty()),
         ).lower(),
       ),
     ],
@@ -449,9 +454,9 @@ test "the scheduler reports reaching the accepted song's finite end" {
   // A pattern has no finite end.
   sched.accept_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      @pattern.PatternDoc::from_pattern(
+      @pattern.PatternDoc::pure(
         id=@identity.PatternNodeId::from_string("end:pattern"),
-        pat=@pattern.Pat::pure(played(@pattern.ControlMap::empty())),
+        value=played(@pattern.ControlMap::empty()),
       )
       .lower()
       .playback(),
@@ -472,9 +477,9 @@ test "fit is checked from the snapshot: repetition and finite end" {
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string("main"),
-        content=@pattern.PatternDoc::from_pattern(
+        content=@pattern.PatternDoc::pure(
           id=@identity.PatternNodeId::from_string("fit"),
-          pat=@pattern.Pat::pure(played(@pattern.ControlMap::empty())),
+          value=played(@pattern.ControlMap::empty()),
         ).lower(),
       ),
     ],

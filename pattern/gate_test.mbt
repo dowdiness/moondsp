@@ -1,7 +1,7 @@
 ///|
 test "gate shortens notes without moving onsets or pattern period" {
   let pat = @pattern.sequence([@pattern.Pat::pure(1), @pattern.Pat::pure(2)]).gate(
-    @pattern.Rational(2L, 5L),
+    gate_of(2L, 5L),
   )
   let events = pat.query(
     @pattern.TimeSpan(
@@ -19,7 +19,7 @@ test "gate shortens notes without moving onsets or pattern period" {
 
 ///|
 test "gate removes the silent tail from later queries" {
-  let pat = @pattern.Pat::pure(1).gate(@pattern.Rational(2L, 5L))
+  let pat = @pattern.Pat::pure(1).gate(gate_of(2L, 5L))
   let tail = pat.query(
     @pattern.TimeSpan(@pattern.Rational(1L, 2L), @pattern.Rational::from_int(1)),
   )
@@ -29,7 +29,7 @@ test "gate removes the silent tail from later queries" {
 ///|
 test "gate keeps high-precision events valid in later cycles" {
   let pat = @pattern.Pat::pure(1).gate(
-    @pattern.Rational(123456789012345679L, 1000000000000000000L),
+    gate_of(123456789012345679L, 1000000000000000000L),
   )
   let events = pat.query(
     @pattern.TimeSpan(
@@ -43,27 +43,13 @@ test "gate keeps high-precision events valid in later cycles" {
 }
 
 ///|
-test "gate clamps fractions to the closed unit interval" {
-  let source = @pattern.Pat::pure(1)
+test "GateFraction::new rejects fractions outside the closed unit interval" {
+  assert_eq(@pattern.GateFraction::new(@pattern.Rational(-1L, 2L)), None)
+  assert_eq(@pattern.GateFraction::new(@pattern.Rational::from_int(2)), None)
   assert_eq(
-    source
-    .gate(@pattern.Rational(-1L, 2L))
-    .query(
-      @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
-      ),
-    )
-    .length(),
-    0,
+    @pattern.GateFraction::new(@pattern.Rational::from_int(1)).map(gate => {
+      gate.fraction()
+    }),
+    Some(@pattern.Rational::from_int(1)),
   )
-  let full = source
-    .gate(@pattern.Rational::from_int(2))
-    .query(
-      @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
-      ),
-    )
-  assert_eq(full[0].whole.unwrap().end_, @pattern.Rational::from_int(1))
 }

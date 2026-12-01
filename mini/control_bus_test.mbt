@@ -208,7 +208,7 @@ test "a provider that is itself a merge sets the key wherever its left has an ev
 test "held voice follows a stretched sweep through its bus" {
   let doc = bus_with_ramp("note(\"60\")", "held").slow(
     id=bus_id("slow"),
-    factor=bus_r(2L, 1L),
+    factor=@pattern.TimeScale::new(bus_r(2L, 1L)).unwrap(),
   )
   let snapshot = doc.lower()
   let step = bus_r(1L, 4L)

@@ -161,16 +161,16 @@ pub struct MiniDocBuilder {
 }
 pub fn MiniDocBuilder::chord_atom(Self, @identity.PatternNodeId, String) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
 pub fn[A] MiniDocBuilder::control(Self, @pattern.PatternDoc[A], @control.Control, Double) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::degrade(Self, @pattern.PatternDoc[A], Double, step? : Int32) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::euclid(Self, @pattern.PatternDoc[A], Int32, Int32, Int32) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::every(Self, @pattern.PatternDoc[A], Int32, @pattern.TimeTransform) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::fast(Self, @pattern.PatternDoc[A], @pattern.Rational) -> Result[@pattern.PatternDoc[A], String]
+pub fn[A] MiniDocBuilder::degrade(Self, @pattern.PatternDoc[A], @pattern.Probability, step? : Int32) -> Result[@pattern.PatternDoc[A], String]
+pub fn[A] MiniDocBuilder::euclid(Self, @pattern.PatternDoc[A], @pattern.EuclidRhythm) -> Result[@pattern.PatternDoc[A], String]
+pub fn[A] MiniDocBuilder::every(Self, @pattern.PatternDoc[A], @pattern.CycleCount, @pattern.TimeTransform) -> Result[@pattern.PatternDoc[A], String]
+pub fn[A] MiniDocBuilder::fast(Self, @pattern.PatternDoc[A], @pattern.TimeScale) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A : @pattern.WithControls] MiniDocBuilder::jux(Self, @pattern.PatternDoc[A], @pattern.TimeTransform) -> Result[@pattern.PatternDoc[A], String]
 pub fn MiniDocBuilder::new() -> Self
 pub fn MiniDocBuilder::note_atom(Self, @identity.PatternNodeId, String) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
 pub fn[A] MiniDocBuilder::rev(Self, @pattern.PatternDoc[A]) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A] MiniDocBuilder::sequence(Self, Array[@pattern.PatternDoc[A]]) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::slow(Self, @pattern.PatternDoc[A], @pattern.Rational) -> Result[@pattern.PatternDoc[A], String]
+pub fn[A] MiniDocBuilder::slow(Self, @pattern.PatternDoc[A], @pattern.TimeScale) -> Result[@pattern.PatternDoc[A], String]
 pub fn MiniDocBuilder::sound_atom(Self, @identity.PatternNodeId, String) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
 pub fn[A] MiniDocBuilder::stack(Self, Array[@pattern.PatternDoc[A]]) -> Result[@pattern.PatternDoc[A], String]
 

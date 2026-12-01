@@ -234,8 +234,14 @@ fn MiniCallback::query_work(
   child : MiniQueryWork,
 ) -> MiniQueryWork {
   match self {
-    Fast(n) => Precision(Accelerate(child, n.to_double()), n.to_double())
-    Slow(n) => Precision(Accelerate(child, 1.0 / n.to_double()), n.to_double())
+    Fast(n) => {
+      let n = n.count().to_double()
+      Precision(Accelerate(child, n), n)
+    }
+    Slow(n) => {
+      let n = n.count().to_double()
+      Precision(Accelerate(child, 1.0 / n), n)
+    }
     Rev => Split(child)
   }
 }
@@ -262,16 +268,20 @@ fn PlaybackAdmission::expression(
     Apply(child, transform) => {
       let child = self.expression(child, depth=depth + 1)
       match transform {
-        Fast(n) =>
+        Fast(scale) => {
+          let n = scale.factor()
           Precision(
             Accelerate(child, n.to_double()),
-            n.num.to_double().abs().max(n.den.to_double()),
+            n.num.to_double().max(n.den.to_double()),
           )
-        Slow(n) =>
+        }
+        Slow(scale) => {
+          let n = scale.factor()
           Precision(
             Accelerate(child, 1.0 / n.to_double()),
-            n.num.to_double().abs().max(n.den.to_double()),
+            n.num.to_double().max(n.den.to_double()),
           )
+        }
         Gate(_) | Degrade(_) => MapEvents(child)
         Rev => Split(child)
         Control(_, value) => control_value_work(value, child)
@@ -357,9 +367,9 @@ fn[W] notation_layers_work(
 ) -> MiniQueryWork raise SourceProblem {
   let works = layers.map(layer => {
     let slots = []
-    for step in layer.steps {
+    for step in layer.steps.all() {
       slots.push(notation_step_work(step, word_work))
-      for _ in 1..<step.slots() {
+      for _ in 1..<step.slots().value() {
         slots.push(Quiet)
       }
     }
@@ -388,15 +398,22 @@ fn[W] notation_step_work(
   }
   for modifier in step.modifiers {
     work = match modifier.kind {
-      Euclid(Silent, ..) => Quiet
-      Euclid(Pulses(steps~, ..), ..) => {
+      Euclid(None, ..) => Quiet
+      Euclid(Some(rhythm), ..) => {
+        let steps = rhythm.steps()
         guard steps <= EUCLIDEAN_STEP_LIMIT else {
           raise OverLimit(EuclideanSteps)
         }
         Slots(Array::make(steps, work))
       }
-      Repeat(n) => Precision(Accelerate(work, n.to_double()), n.to_double())
-      Slow(n) => Precision(Accelerate(work, 1.0 / n.to_double()), n.to_double())
+      Repeat(n) => {
+        let n = n.count().to_double()
+        Precision(Accelerate(work, n), n)
+      }
+      Slow(n) => {
+        let n = n.count().to_double()
+        Precision(Accelerate(work, 1.0 / n), n)
+      }
       Degrade(..) => MapEvents(work)
     }
     work.check(0.0)

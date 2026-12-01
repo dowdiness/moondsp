@@ -205,10 +205,6 @@ priv struct NodeCost {
 }
 
 ///|
-/// A pattern has no known cost (`PatternDoc::from_pattern`).
-priv suberror UnknownCost
-
-///|
 /// `Pat::silence`: its call, and no event.
 fn NodeCost::silent() -> NodeCost {
   {
@@ -311,19 +307,17 @@ fn NodeCost::per_cycle(self : NodeCost) -> NodeCost {
 ///|
 /// What one query `width` cycles wide of this document's lowered pattern may
 /// cost; with `from_cycle_start`, a query that begins on a cycle boundary.
-/// `None` when the document holds a pattern of unknown cost
-/// (`PatternDoc::from_pattern`).
 pub fn[A] PatternDoc::query_cost(
   self : PatternDoc[A],
   width : Double,
   from_cycle_start~ : Bool = false,
-) -> QueryCost? {
+) -> QueryCost {
   // `pat()` projects controls in one more layer.
-  let cost = self.root_cost().map(cost => cost.layers(1))
-  cost.map(cost => {
+  let cost = self.root_cost().layers(1)
+  {
     events: cost.events.at(width, from_cycle_start),
     work: cost.work.at(width, from_cycle_start),
     depth: cost.depth,
     magnitude: cost.magnitude,
-  })
+  }
 }
