@@ -89,6 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed), `PlaybackInput::source()` and `version()`, which nothing read,
   are removed, and text input now has the same 32-level syntax depth limit as
   a Draft's.
+- **Breaking:** `ControlBindingMap::bindings` and `BoundVoicePool::bindings`
+  return a `ReadOnlyArray` instead of the map's own array, which a caller
+  could change after validation.
 - **Breaking:** one control key drives several targets, each at its own scale
   (ADR-0038). A graph target carries its unit and scale:
   `ControlTarget::Graph(node~, slot~, unit~, scale~)` takes

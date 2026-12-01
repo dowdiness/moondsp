@@ -181,7 +181,7 @@ pub extend VoiceControlError with Show::{to_string, output}
 /// before `set_template` no longer attaches.
 pub struct VoiceFollower {
   priv key : @control.Control
-  priv bindings : Array[@graph.ControlBinding[@control.Control]]
+  priv bindings : ReadOnlyArray[@graph.ControlBinding[@control.Control]]
   priv read : (Int64, Int64) -> @control.ControlValue
   priv template_generation : Int32
 }
@@ -828,7 +828,7 @@ pub fn BoundVoicePool::apply_voice_controls_result(
 pub fn BoundVoicePool::bindings(
   self : BoundVoicePool,
   key : @control.Control,
-) -> Array[@graph.ControlBinding[@control.Control]]? {
+) -> ReadOnlyArray[@graph.ControlBinding[@control.Control]]? {
   self.bindings.bindings(key)
 }
 

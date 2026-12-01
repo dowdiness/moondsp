@@ -84,7 +84,7 @@ pub impl[K : @debug.Debug] Show for ControlBindingError[K]
 pub struct ControlBindingMap[K] {
   // private fields
 }
-pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> Array[ControlBinding[K]]?
+pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> ReadOnlyArray[ControlBinding[K]]?
 pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
 pub fn[K] ControlBindingMap::each_voice_value(Self[K], (K) -> Double?, (VoiceParam, Double) -> Unit) -> Unit
 pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool

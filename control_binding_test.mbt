@@ -353,6 +353,39 @@ test "build: duplicate graph binding still reported for live-node bindings" {
 }
 
 ///|
+test "build: a binding with several errors reports duplicate, scale, bounds, slot, then liveness" {
+  let template = @moondsp.AnalyzedGraph::analyze(orphan_template())
+  let first = @moondsp.ControlBinding::ControlBinding(
+    key="k",
+    target=Graph(node=0, slot=Value0, unit=Linear, scale=1.0),
+  )
+  // Each case has every error of the case after it, plus one more.
+  let build = (target : @moondsp.ControlTarget) => {
+    @moondsp.ControlBindingBuilder()
+    .add(first)
+    .add(@moondsp.ControlBinding::ControlBinding(key="k", target~))
+    .build(template)
+  }
+  @debug.assert_eq(
+    build(Graph(node=0, slot=Value0, unit=Linear, scale=0.0)),
+    Err(@moondsp.ControlBindingError::DuplicateGraphBinding("k", 0, Value0)),
+  )
+  @debug.assert_eq(
+    build(Graph(node=99, slot=Value0, unit=Linear, scale=0.0)),
+    Err(@moondsp.ControlBindingError::InvalidScale("k")),
+  )
+  @debug.assert_eq(
+    build(Graph(node=99, slot=Value0, unit=Linear, scale=1.0)),
+    Err(@moondsp.ControlBindingError::InvalidNodeIndex(99)),
+  )
+  // Node 1 is an orphaned oscillator, which has no delay slot.
+  @debug.assert_eq(
+    build(Graph(node=1, slot=DelaySamples, unit=Linear, scale=1.0)),
+    Err(@moondsp.ControlBindingError::InvalidSlotForNode(1, DelaySamples)),
+  )
+}
+
+///|
 test "build: empty builder still succeeds on any template" {
   let result = (
     @moondsp.ControlBindingBuilder() : @moondsp.ControlBindingBuilder[String]).build(
@@ -486,7 +519,13 @@ test "one key drives several targets, each at its own scale" {
   @debug.assert_eq(result[0].value(), 440.0)
   @debug.assert_eq(result[1].node_index(), 1)
   @debug.assert_eq(result[1].value(), 660.0)
-  @debug.assert_eq(map.bindings("note").map(b => b.length()), Some(3))
+  let note = map.bindings("note").unwrap()
+  @debug.assert_eq(note.length(), 3)
+  @debug.assert_eq(
+    note[1].target,
+    Graph(node=1, slot=Value0, unit=MidiToHz, scale=1.5),
+  )
+  @debug.assert_eq(note[2].target, Voice(Gain))
   @debug.assert_eq(map.bindings("missing"), None)
   // The default reads back from the first binding: 220 Hz is MIDI 57.
   assert_true((map.default_value("note").unwrap() - 57.0).abs() < 0.000000001)
