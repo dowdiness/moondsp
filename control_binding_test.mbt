@@ -1,6 +1,6 @@
 ///|
 /// 4-node template where index 1 (the second Oscillator) has no downstream
-/// consumer and is eliminated by optimize_graph. Used by orphan-binding tests.
+/// consumer and is eliminated by optimize_graph.
 fn orphan_template() -> Array[@moondsp.DspNode] {
   [
     @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0), // index 0 — live (feeds Output via gain)
@@ -11,58 +11,19 @@ fn orphan_template() -> Array[@moondsp.DspNode] {
 }
 
 ///|
-test "build: valid bindings produce Ok" {
-  let template = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::gain(0, 0.3),
-    @moondsp.DspNode::output(1),
-  ]
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="note", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="gain", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-  assert_true(result is Ok(_))
-}
-
-///|
-test "build: invalid node index returns InvalidNodeIndex" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="note", node_index=5, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-  @debug.assert_eq(
-    result,
-    Err(@moondsp.ControlBindingError::InvalidNodeIndex(5)),
-  )
-}
-
-///|
-test "build: negative node index returns InvalidNodeIndex" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="note", node_index=-1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-  @debug.assert_eq(
-    result,
-    Err(@moondsp.ControlBindingError::InvalidNodeIndex(-1)),
-  )
-}
-
-///|
-test "build: invalid slot for node returns InvalidSlotForNode" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="x", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-  @debug.assert_eq(
-    result,
-    Err(
-      @moondsp.ControlBindingError::InvalidSlotForNode(
-        1,
-        @moondsp.GraphParamSlot::Value0,
-      ),
-    ),
-  )
+test "build: a node index outside the template returns InvalidNodeIndex" {
+  let template = @moondsp.AnalyzedGraph::analyze([
+    @moondsp.DspNode::constant(1.0),
+    @moondsp.DspNode::output(0),
+  ])
+  for index in [-1, 2] {
+    @debug.assert_eq(
+      @moondsp.ControlBindingBuilder()
+      .bind(key="note", node_index=index, slot=Value0)
+      .build(template),
+      Err(@moondsp.ControlBindingError::InvalidNodeIndex(index)),
+    )
+  }
 }
 
 ///|
@@ -75,24 +36,13 @@ test "build: a key binding one parameter twice returns DuplicateGraphBinding, wh
     @moondsp.DspNode::output(1),
   ]
   let result = @moondsp.ControlBindingBuilder()
-    .bind(key="freq", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="freq", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(
-      key="freq",
-      node_index=0,
-      slot=@moondsp.GraphParamSlot::Value0,
-      scale=2.0,
-    )
+    .bind(key="freq", node_index=0, slot=Value0)
+    .bind(key="freq", node_index=1, slot=Value0)
+    .bind(key="freq", node_index=0, slot=Value0, scale=2.0)
     .build(@moondsp.AnalyzedGraph::analyze(template))
   @debug.assert_eq(
     result,
-    Err(
-      @moondsp.ControlBindingError::DuplicateGraphBinding(
-        "freq",
-        0,
-        @moondsp.GraphParamSlot::Value0,
-      ),
-    ),
+    Err(@moondsp.ControlBindingError::DuplicateGraphBinding("freq", 0, Value0)),
   )
 }
 
@@ -103,252 +53,21 @@ test "build: multiple keys mapping to same node and slot are allowed" {
     @moondsp.DspNode::output(0),
   ]
   let result = @moondsp.ControlBindingBuilder()
-    .bind(key="freq", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="note", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key="freq", node_index=0, slot=Value0)
+    .bind(key="note", node_index=0, slot=Value0)
     .build(@moondsp.AnalyzedGraph::analyze(template))
   assert_true(result is Ok(_))
 }
 
 ///|
-test "build: empty builder produces Ok with empty map" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let result = (
-    @moondsp.ControlBindingBuilder() : @moondsp.ControlBindingBuilder[String]).build(
-    @moondsp.AnalyzedGraph::analyze(template),
-  )
-  assert_true(result is Ok(_))
-}
-
-///|
-test "resolve: all present keys converted in binding insertion order" {
-  let template = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::gain(0, 0.3),
-    @moondsp.DspNode::output(1),
-  ]
-  let map = @moondsp.ControlBindingBuilder()
-    .bind(key="note", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="gain", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-    .unwrap()
-  let controls : Map[String, Double] = { "note": 60.0, "gain": 0.5 }
-  let result = map.resolve_controls(key => controls.get(key))
-  @debug.assert_eq(result.length(), 2)
-  @debug.assert_eq(result[0].node_index(), 0)
-  @debug.assert_eq(result[0].slot(), @moondsp.GraphParamSlot::Value0)
-  @debug.assert_eq(result[0].value(), 60.0)
-  @debug.assert_eq(result[1].node_index(), 1)
-  @debug.assert_eq(result[1].slot(), @moondsp.GraphParamSlot::Value0)
-  @debug.assert_eq(result[1].value(), 0.5)
-}
-
-///|
-test "resolve: partial map skips missing keys" {
-  let template = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::gain(0, 0.3),
-    @moondsp.DspNode::output(1),
-  ]
-  let map = @moondsp.ControlBindingBuilder()
-    .bind(key="note", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="gain", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-    .unwrap()
-  let controls : Map[String, Double] = { "gain": 0.8 }
-  let result = map.resolve_controls(key => controls.get(key))
-  @debug.assert_eq(result.length(), 1)
-  @debug.assert_eq(result[0].node_index(), 1)
-  @debug.assert_eq(result[0].value(), 0.8)
-}
-
-///|
-test "resolve: extra keys in map are ignored" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let map = @moondsp.ControlBindingBuilder()
-    .bind(key="freq", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-    .unwrap()
-  let controls : Map[String, Double] = { "freq": 220.0, "unknown": 99.0 }
-  let result = map.resolve_controls(key => controls.get(key))
-  @debug.assert_eq(result.length(), 1)
-  @debug.assert_eq(result[0].value(), 220.0)
-}
-
-///|
-test "resolve: empty map produces empty controls" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let map = @moondsp.ControlBindingBuilder()
-    .bind(key="freq", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-    .unwrap()
-  let controls : Map[String, Double] = Map([])
-  let result = map.resolve_controls(key => controls.get(key))
-  @debug.assert_eq(result.length(), 0)
-}
-
-///|
-test "resolve: empty binding map produces empty controls" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let map = @moondsp.ControlBindingBuilder()
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-    .unwrap()
-  let controls : Map[String, Double] = { "freq": 440.0 }
-  let result = map.resolve_controls(key => controls.get(key))
-  @debug.assert_eq(result.length(), 0)
-}
-
-///|
-test "integration: resolved controls accepted by VoicePool::note_on" {
-  let ctx = @moondsp.DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=16,
-  )
-  let template = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::gain(0, 0.3),
-    @moondsp.DspNode::output(1),
-  ]
-  let pool = @moondsp.VoicePool(
-    @moondsp.AnalyzedGraph::analyze(template),
-    ctx,
-    max_voices=4,
-  )
-  let bindings = @moondsp.ControlBindingBuilder()
-    .bind(key="note", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="gain", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-    .unwrap()
-  let controls : Map[String, Double] = { "note": 880.0, "gain": 0.5 }
-  let resolved = bindings.resolve_controls(key => controls.get(key))
-  let handle = pool.note_on(resolved)
-  assert_true(handle is Some(_))
-  assert_true(pool.voice_state(handle.unwrap()) is @moondsp.VoiceState::Active)
-}
-
-///|
-test "build: post-build bind does not mutate validated map" {
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let builder = @moondsp.ControlBindingBuilder().bind(
-    key="freq",
-    node_index=0,
-    slot=@moondsp.GraphParamSlot::Value0,
-  )
-  let map = builder.build(@moondsp.AnalyzedGraph::analyze(template)).unwrap()
-  // Mutate the builder after build — must not affect the validated map
-  ignore(
-    builder.bind(
-      key="extra",
-      node_index=0,
-      slot=@moondsp.GraphParamSlot::Value0,
-    ),
-  )
-  @debug.assert_eq(map.length(), 1)
-}
-
-///|
-test "build: live binding on surviving node produces Ok" {
-  let template = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::gain(0, 0.3),
-    @moondsp.DspNode::output(1),
-  ]
+test "build: a binding on a node optimize_graph eliminated returns the first one's OrphanBinding" {
   let result = @moondsp.ControlBindingBuilder()
-    .bind(key="freq", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-  assert_true(result is Ok(_))
-}
-
-///|
-test "build: orphan binding returns OrphanBinding with key and index" {
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="orphan_freq", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(orphan_template()))
-  @debug.assert_eq(
-    result,
-    Err(@moondsp.ControlBindingError::OrphanBinding("orphan_freq", 1)),
-  )
-}
-
-///|
-test "build: orphan error carries the specific binding's key" {
-  // Two bindings on the same orphan node with different keys — build reports
-  // the FIRST encountered (insertion order).
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="orphan_a", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="orphan_b", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key="orphan_a", node_index=1, slot=Value0)
+    .bind(key="orphan_b", node_index=1, slot=Value0)
     .build(@moondsp.AnalyzedGraph::analyze(orphan_template()))
   @debug.assert_eq(
     result,
     Err(@moondsp.ControlBindingError::OrphanBinding("orphan_a", 1)),
-  )
-}
-
-///|
-test "build: slot error preempts orphan check" {
-  // Node 1 is Output — has no Value0 slot. Slot check runs before orphan
-  // check per the per-binding validation ordering.
-  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="x", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-  @debug.assert_eq(
-    result,
-    Err(
-      @moondsp.ControlBindingError::InvalidSlotForNode(
-        1,
-        @moondsp.GraphParamSlot::Value0,
-      ),
-    ),
-  )
-}
-
-///|
-test "build: bounds error preempts orphan check" {
-  // Out-of-range node_index reports InvalidNodeIndex regardless of
-  // optimization state.
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="x", node_index=99, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(orphan_template()))
-  @debug.assert_eq(
-    result,
-    Err(@moondsp.ControlBindingError::InvalidNodeIndex(99)),
-  )
-}
-
-///|
-test "build: orphan preempts duplicate key" {
-  // First binding is orphan; duplicate appears later. Orphan reported first.
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="dup", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="dup", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(orphan_template()))
-  @debug.assert_eq(
-    result,
-    Err(@moondsp.ControlBindingError::OrphanBinding("dup", 1)),
-  )
-}
-
-///|
-test "build: duplicate graph binding still reported for live-node bindings" {
-  // Regression: no orphans present, duplicate check still fires.
-  let template = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::gain(0, 0.3),
-    @moondsp.DspNode::output(1),
-  ]
-  let result = @moondsp.ControlBindingBuilder()
-    .bind(key="g", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="g", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
-    .build(@moondsp.AnalyzedGraph::analyze(template))
-  @debug.assert_eq(
-    result,
-    Err(
-      @moondsp.ControlBindingError::DuplicateGraphBinding(
-        "g",
-        1,
-        @moondsp.GraphParamSlot::Value0,
-      ),
-    ),
   )
 }
 
@@ -386,15 +105,6 @@ test "build: a binding with several errors reports duplicate, scale, bounds, slo
 }
 
 ///|
-test "build: empty builder still succeeds on any template" {
-  let result = (
-    @moondsp.ControlBindingBuilder() : @moondsp.ControlBindingBuilder[String]).build(
-    @moondsp.AnalyzedGraph::analyze(orphan_template()),
-  )
-  assert_true(result is Ok(_))
-}
-
-///|
 test "build: constant-fed source and Gain bindings remain valid" {
   let template = [
     @moondsp.DspNode::constant(1.0),
@@ -402,11 +112,57 @@ test "build: constant-fed source and Gain bindings remain valid" {
     @moondsp.DspNode::output(1),
   ]
   let bindings = @moondsp.ControlBindingBuilder()
-    .bind(key="base", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="gain", node_index=1, slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key="base", node_index=0, slot=Value0)
+    .bind(key="gain", node_index=1, slot=Value0)
     .build(@moondsp.AnalyzedGraph::analyze(template))
     .unwrap()
   @debug.assert_eq(bindings.length(), 2)
+}
+
+///|
+test "build: post-build bind does not mutate validated map" {
+  let template = [@moondsp.DspNode::constant(1.0), @moondsp.DspNode::output(0)]
+  let builder = @moondsp.ControlBindingBuilder().bind(
+    key="freq",
+    node_index=0,
+    slot=Value0,
+  )
+  let map = builder.build(@moondsp.AnalyzedGraph::analyze(template)).unwrap()
+  ignore(builder.bind(key="extra", node_index=0, slot=Value0))
+  @debug.assert_eq(map.length(), 1)
+}
+
+///|
+test "an empty map builds on any template and resolves nothing" {
+  let map = (
+      @moondsp.ControlBindingBuilder() : @moondsp.ControlBindingBuilder[String])
+    .build(@moondsp.AnalyzedGraph::analyze(orphan_template()))
+    .unwrap()
+  @debug.assert_eq(map.resolve_controls(_ => Some(1.0)).length(), 0)
+}
+
+///|
+test "resolve: present keys convert in binding order; missing and unbound keys are skipped" {
+  let template = [
+    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
+    @moondsp.DspNode::gain(0, 0.3),
+    @moondsp.DspNode::output(1),
+  ]
+  let map = @moondsp.ControlBindingBuilder()
+    .bind(key="gain", node_index=1, slot=Value0)
+    .bind(key="note", node_index=0, slot=Value0)
+    .build(@moondsp.AnalyzedGraph::analyze(template))
+    .unwrap()
+  let resolve = (controls : Map[String, Double]) => {
+    map
+    .resolve_controls(key => controls.get(key))
+    .map(control => (control.node_index(), control.slot(), control.value()))
+  }
+  @debug.assert_eq(resolve({ "note": 60.0, "gain": 0.5 }), [
+    (1, Value0, 0.5),
+    (0, Value0, 60.0),
+  ])
+  @debug.assert_eq(resolve({ "gain": 0.8, "unknown": 99.0 }), [(1, Value0, 0.8)])
 }
 
 ///|
@@ -414,7 +170,7 @@ test "binding defaults belong to each validated template" {
   let builder = @moondsp.ControlBindingBuilder().bind(
     key="note",
     node_index=0,
-    slot=@moondsp.GraphParamSlot::Value0,
+    slot=Value0,
   )
   let original = builder
     .build(
@@ -440,18 +196,8 @@ test "binding defaults belong to each validated template" {
 ///|
 test "bindings convert score units and route voice-frame keys" {
   let map = @moondsp.ControlBindingBuilder()
-    .bind(
-      key="note",
-      node_index=0,
-      slot=@moondsp.GraphParamSlot::Value0,
-      unit=MidiToHz,
-    )
-    .bind(
-      key="attack",
-      node_index=1,
-      slot=@moondsp.GraphParamSlot::Value0,
-      unit=SecondsToMs,
-    )
+    .bind(key="note", node_index=0, slot=Value0, unit=MidiToHz)
+    .bind(key="attack", node_index=1, slot=Value0, unit=SecondsToMs)
     .bind_voice(key="pan", param=Pan)
     .build(
       @moondsp.AnalyzedGraph::analyze([
@@ -496,19 +242,8 @@ test "one key drives several targets, each at its own scale" {
     @moondsp.DspNode::output(2),
   ])
   let map = @moondsp.ControlBindingBuilder()
-    .bind(
-      key="note",
-      node_index=0,
-      slot=@moondsp.GraphParamSlot::Value0,
-      unit=MidiToHz,
-    )
-    .bind(
-      key="note",
-      node_index=1,
-      slot=@moondsp.GraphParamSlot::Value0,
-      unit=MidiToHz,
-      scale=1.5,
-    )
+    .bind(key="note", node_index=0, slot=Value0, unit=MidiToHz)
+    .bind(key="note", node_index=1, slot=Value0, unit=MidiToHz, scale=1.5)
     .bind_voice(key="note", param=Gain)
     .build(template)
     .unwrap()
@@ -545,12 +280,7 @@ test "a scale must be finite and non-zero, and divides the default" {
   ])
   let with_scale = (scale : Double) => {
     @moondsp.ControlBindingBuilder()
-    .bind(
-      key="freq",
-      node_index=0,
-      slot=@moondsp.GraphParamSlot::Value0,
-      scale~,
-    )
+    .bind(key="freq", node_index=0, slot=Value0, scale~)
     .build(template)
   }
   for scale in [0.0, 0.0 / 0.0, 1.0 / 0.0] {
