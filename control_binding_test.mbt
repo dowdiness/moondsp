@@ -226,8 +226,10 @@ test "bindings convert score units and route voice-frame keys" {
   @debug.assert_eq(map.default_value("pan"), Some(0.0))
   let voice = []
   let controls = { "note": 60.0, "pan": -1.0 }
-  map.each_voice_value(key => controls.get(key), (param, value) => {
-    voice.push((param, value))
+  map.each_target(key => controls.get(key), (target, value) => {
+    if target is Voice(param) {
+      voice.push((param, value))
+    }
   })
   @debug.assert_eq(voice, [(@moondsp.VoiceParam::Pan, -1.0)])
 }
@@ -256,18 +258,21 @@ test "one key drives several targets, each at its own scale" {
   @debug.assert_eq(result[1].value(), 660.0)
   let note = map.bindings("note").unwrap()
   @debug.assert_eq(note.length(), 3)
-  @debug.assert_eq(
-    note[1].target,
-    Graph(node=1, slot=Value0, unit=MidiToHz, scale=1.5),
-  )
-  @debug.assert_eq(note[2].target, Voice(Gain))
+  guard note[1] is Graph(param, unit=MidiToHz, scale=1.5) &&
+    param.node() == 1 &&
+    param.slot() is Value0 else {
+    fail("expected the second oscillator's frequency at scale 1.5")
+  }
+  @debug.assert_eq(note[2], Voice(@moondsp.VoiceParam::Gain))
   @debug.assert_eq(map.bindings("missing"), None)
   // The default reads back from the first binding: 220 Hz is MIDI 57.
   assert_true((map.default_value("note").unwrap() - 57.0).abs() < 0.000000001)
   // The key's voice-frame binding is a third target.
   let voice = []
-  map.each_voice_value(key => controls.get(key), (param, value) => {
-    voice.push((param, value))
+  map.each_target(key => controls.get(key), (target, value) => {
+    if target is Voice(param) {
+      voice.push((param, value))
+    }
   })
   @debug.assert_eq(voice, [(@moondsp.VoiceParam::Gain, 69.0)])
 }

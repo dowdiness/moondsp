@@ -62,25 +62,43 @@ pub fn Dsp::gate_off_bool(self : Dsp, node_index : Int32) -> Bool {
 }
 
 ///|
-/// Allocation-conscious parameter primitive for prevalidated host paths.
-pub fn Dsp::set_param_bool(
+/// Set `target` to `value` projected into its domain. Total: `target` was
+/// resolved against the template this graph was compiled from. Allocates
+/// nothing.
+pub fn Dsp::write(
   self : Dsp,
-  node_index : Int32,
-  slot : GraphParamSlot,
+  target : @model.ParamTarget,
   value : Double,
-) -> Bool {
-  self.0.apply_param_control_bool_impl(node_index, slot, value)
+) -> Unit {
+  let graph = self.0
+  let index = graph.index_map[target.node]
+  let node = graph.nodes[index]
+  @model.set_node_param(
+    node,
+    target.slot,
+    target.domain.project(value, graph.compile_sample_rate),
+  )
+  apply_runtime_param_side_effect(graph, index, node, target.slot)
 }
 
 ///|
-/// Allocation-conscious parameter validation for prevalidated host paths.
-pub fn Dsp::can_set_param_bool(
+/// Reset this graph for a new note and apply `controls` to its defaults, or
+/// change nothing when one is rejected.
+pub fn Dsp::start_note(
   self : Dsp,
-  node_index : Int32,
-  slot : GraphParamSlot,
-  value : Double,
-) -> Bool {
-  self.0.can_param_control_bool_impl(node_index, slot, value)
+  controls : Array[GraphControl],
+) -> Result[Unit, GraphControlError] {
+  let graph = self.0
+  graph.controls.begin(graph.default_nodes)
+  for control in controls {
+    match graph.prepare_control(control) {
+      Ok(_) => ()
+      Err(error) => return Err(error)
+    }
+  }
+  graph.reset_runtime_state()
+  graph.commit_prepared_controls()
+  Ok(())
 }
 
 ///|
@@ -235,7 +253,7 @@ fn CompiledGraph::prepare_control(
       let slot = control.slot()
       let value = control.value()
       let node = self.controls.nodes[compiled_index]
-      if !@model.node_accepts_slot(node, slot) {
+      guard @model.param_domain(node, slot) is Some(domain) else {
         return Err(
           GraphControlError::InvalidSlotForNode(
             control.node_index(),
@@ -244,7 +262,7 @@ fn CompiledGraph::prepare_control(
           ),
         )
       }
-      if !model_node_param_valid(node, slot, value, self.compile_sample_rate) {
+      guard domain.contains(value, self.compile_sample_rate) else {
         return Err(
           GraphControlError::InvalidParamValue(
             control.node_index(),
@@ -254,14 +272,7 @@ fn CompiledGraph::prepare_control(
           ),
         )
       }
-      match slot {
-        Value0 => @model.set_node_value0(node, value)
-        Value1 => @model.set_node_value1(node, value)
-        Value2 => @model.set_node_value2(node, value)
-        Value3 => @model.set_node_value3(node, value)
-        Value4 => @model.set_node_value4(node, value)
-        DelaySamples => @model.set_node_delay_samples(node, value.to_int())
-      }
+      @model.set_node_param(node, slot, value)
       self.controls.touched[compiled_index] = true
       Ok(())
     }
@@ -386,47 +397,6 @@ fn CompiledGraph::apply_gate_control_bool_impl(
 }
 
 ///|
-fn CompiledGraph::apply_param_control_bool_impl(
-  self : CompiledGraph,
-  node_index : Int32,
-  slot : GraphParamSlot,
-  value : Double,
-) -> Bool {
-  match self.compiled_index_for(node_index) {
-    None => false
-    Some(compiled_index) => {
-      let node = self.nodes[compiled_index]
-      if !set_model_node_param_in_place(
-          node,
-          slot,
-          value,
-          self.compile_sample_rate,
-        ) {
-        return false
-      }
-      apply_runtime_param_side_effect(self, compiled_index, node, slot)
-    }
-  }
-}
-
-///|
-fn CompiledGraph::can_param_control_bool_impl(
-  self : CompiledGraph,
-  node_index : Int32,
-  slot : GraphParamSlot,
-  value : Double,
-) -> Bool {
-  match self.compiled_index_for(node_index) {
-    None => false
-    Some(compiled_index) => {
-      let node = self.nodes[compiled_index]
-      model_node_param_valid(node, slot, value, self.compile_sample_rate) &&
-      runtime_param_state_available(self, compiled_index, node, slot)
-    }
-  }
-}
-
-///|
 pub fn updated_model_node_param_result(
   node : @model.DspNode,
   node_index : Int32,
@@ -435,529 +405,51 @@ pub fn updated_model_node_param_result(
   sample_rate : Double,
 ) -> Result[@model.DspNode, GraphControlError] {
   let kind = node.kind()
-  if !@model.node_accepts_slot(node, slot) {
+  guard @model.param_domain(node, slot) is Some(domain) else {
     return Err(GraphControlError::InvalidSlotForNode(node_index, kind, slot))
   }
-  match updated_model_node_param(node, slot, value, sample_rate) {
-    Some(updated) => Ok(updated)
-    None =>
-      Err(GraphControlError::InvalidParamValue(node_index, kind, slot, value))
+  guard domain.contains(value, sample_rate) else {
+    return Err(
+      GraphControlError::InvalidParamValue(node_index, kind, slot, value),
+    )
   }
+  let updated = @model.clone_node(node)
+  @model.set_node_param(updated, slot, value)
+  Ok(updated)
 }
 
 ///|
-fn model_node_param_valid(
-  node : @model.DspNode,
-  slot : GraphParamSlot,
-  value : Double,
-  sample_rate : Double,
-) -> Bool {
-  match node.kind() {
-    Constant => slot is Value0 && @dsp.is_finite(value)
-    Oscillator => node.input0() < 0 && slot is Value0 && @dsp.is_finite(value)
-    Adsr =>
-      @dsp.is_finite(value) &&
-      value >= 0.0 &&
-      (match slot {
-        Value0 | Value1 | Value3 => true
-        Value2 => value <= 1.0
-        _ => false
-      })
-    Noise => false
-    SamplePlayer => !(slot is DelaySamples) && @dsp.is_finite(value)
-    Biquad =>
-      match slot {
-        Value0 => valid_biquad_graph_params(sample_rate, value, node.value1())
-        Value1 => valid_biquad_graph_params(sample_rate, node.value0(), value)
-        _ => false
-      }
-    Delay =>
-      match slot {
-        Value0 => valid_delay_feedback(value)
-        DelaySamples =>
-          match exact_int_value(value) {
-            Some(ds) => valid_delay_samples(ds, node.delay_max_samples())
-            _ => false
-          }
-        _ => false
-      }
-    Gain => slot is Value0 && @dsp.is_finite(value)
-    Mul => false
-    Mix => false
-    Clip => slot is Value0 && @dsp.is_finite(value) && value > 0.0
-    Output => false
-    Pan => slot is Value0 && @dsp.is_finite(value)
-    StereoGain => slot is Value0 && @dsp.is_finite(value)
-    StereoClip => slot is Value0 && @dsp.is_finite(value) && value > 0.0
-    StereoBiquad =>
-      match slot {
-        Value0 => valid_biquad_graph_params(sample_rate, value, node.value1())
-        Value1 => valid_biquad_graph_params(sample_rate, node.value0(), value)
-        _ => false
-      }
-    StereoDelay =>
-      match slot {
-        Value0 => valid_delay_feedback(value)
-        DelaySamples =>
-          match exact_int_value(value) {
-            Some(ds) => valid_delay_samples(ds, node.delay_max_samples())
-            _ => false
-          }
-        _ => false
-      }
-    StereoMixDown => false
-    StereoOutput => false
-  }
-}
-
-///|
-fn runtime_param_state_available(
-  graph : CompiledGraph,
-  compiled_index : Int32,
-  node : @model.DspNode,
-  slot : GraphParamSlot,
-) -> Bool {
-  match node.kind() {
-    Adsr => graph.env_states[compiled_index] is Some(_)
-    Delay =>
-      match slot {
-        Value0 | DelaySamples => graph.delay_states[compiled_index] is Some(_)
-        _ => false
-      }
-    StereoDelay =>
-      match slot {
-        Value0 | DelaySamples =>
-          graph.stereo_delay_left_states[compiled_index] is Some(_) &&
-          graph.stereo_delay_right_states[compiled_index] is Some(_)
-        _ => false
-      }
-    SamplePlayer => graph.sample_states[compiled_index] is Some(_)
-    Constant
-    | Oscillator
-    | Biquad
-    | Gain
-    | Clip
-    | Pan
-    | StereoGain
-    | StereoClip
-    | StereoBiquad => true
-    _ => false
-  }
-}
-
-///|
-fn set_model_node_param_in_place(
-  node : @model.DspNode,
-  slot : GraphParamSlot,
-  value : Double,
-  sample_rate : Double,
-) -> Bool {
-  match node.kind() {
-    Constant =>
-      match slot {
-        Value0 if @dsp.is_finite(value) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        _ => false
-      }
-    Oscillator =>
-      if node.input0() >= 0 {
-        false
-      } else {
-        match slot {
-          Value0 if @dsp.is_finite(value) => {
-            @model.set_node_value0(node, value)
-            true
-          }
-          _ => false
-        }
-      }
-    Adsr => {
-      if !model_node_param_valid(node, slot, value, sample_rate) {
-        return false
-      }
-      match slot {
-        Value0 => @model.set_node_value0(node, value)
-        Value1 => @model.set_node_value1(node, value)
-        Value2 => @model.set_node_value2(node, value)
-        Value3 => @model.set_node_value3(node, value)
-        _ => return false
-      }
-      true
-    }
-    Noise => false
-    SamplePlayer =>
-      match slot {
-        Value0 if @dsp.is_finite(value) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        Value1 if @dsp.is_finite(value) => {
-          @model.set_node_value1(node, value)
-          true
-        }
-        Value2 if @dsp.is_finite(value) => {
-          @model.set_node_value2(node, value)
-          true
-        }
-        Value3 if @dsp.is_finite(value) => {
-          @model.set_node_value3(node, value)
-          true
-        }
-        Value4 if @dsp.is_finite(value) => {
-          @model.set_node_value4(node, value)
-          true
-        }
-        _ => false
-      }
-    Biquad =>
-      match slot {
-        Value0 if valid_biquad_graph_params(sample_rate, value, node.value1()) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        Value1 if valid_biquad_graph_params(sample_rate, node.value0(), value) => {
-          @model.set_node_value1(node, value)
-          true
-        }
-        _ => false
-      }
-    Delay =>
-      match slot {
-        Value0 if valid_delay_feedback(value) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        DelaySamples =>
-          match exact_int_value(value) {
-            Some(ds) if valid_delay_samples(ds, node.delay_max_samples()) => {
-              @model.set_node_delay_samples(node, ds)
-              true
-            }
-            _ => false
-          }
-        _ => false
-      }
-    Gain =>
-      match slot {
-        Value0 if @dsp.is_finite(value) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        _ => false
-      }
-    Mul => false
-    Mix => false
-    Clip =>
-      match slot {
-        Value0 if @dsp.is_finite(value) && value > 0.0 => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        _ => false
-      }
-    Output => false
-    Pan =>
-      match slot {
-        Value0 if @dsp.is_finite(value) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        _ => false
-      }
-    StereoGain =>
-      match slot {
-        Value0 if @dsp.is_finite(value) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        _ => false
-      }
-    StereoClip =>
-      match slot {
-        Value0 if @dsp.is_finite(value) && value > 0.0 => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        _ => false
-      }
-    StereoBiquad =>
-      match slot {
-        Value0 if valid_biquad_graph_params(sample_rate, value, node.value1()) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        Value1 if valid_biquad_graph_params(sample_rate, node.value0(), value) => {
-          @model.set_node_value1(node, value)
-          true
-        }
-        _ => false
-      }
-    StereoDelay =>
-      match slot {
-        Value0 if valid_delay_feedback(value) => {
-          @model.set_node_value0(node, value)
-          true
-        }
-        DelaySamples =>
-          match exact_int_value(value) {
-            Some(ds) if valid_delay_samples(ds, node.delay_max_samples()) => {
-              @model.set_node_delay_samples(node, ds)
-              true
-            }
-            _ => false
-          }
-        _ => false
-      }
-    StereoMixDown => false
-    StereoOutput => false
-  }
-}
-
-///|
-fn updated_model_node_param(
-  node : @model.DspNode,
-  slot : GraphParamSlot,
-  value : Double,
-  sample_rate : Double,
-) -> @model.DspNode? {
-  match node.kind() {
-    Constant =>
-      match slot {
-        Value0 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value0(node, value))
-        _ => None
-      }
-    Oscillator =>
-      // FM oscillators (input0 >= 0) read frequency from input buffer;
-      // reject Value0 updates for them since the value is unused.
-      if node.input0() >= 0 {
-        None
-      } else {
-        match slot {
-          Value0 if @dsp.is_finite(value) =>
-            Some(@model.node_with_value0(node, value))
-          _ => None
-        }
-      }
-    Adsr => {
-      if !model_node_param_valid(node, slot, value, sample_rate) {
-        return None
-      }
-      match slot {
-        Value0 => Some(@model.node_with_value0(node, value))
-        Value1 => Some(@model.node_with_value1(node, value))
-        Value2 => Some(@model.node_with_value2(node, value))
-        Value3 => Some(@model.node_with_value3(node, value))
-        _ => None
-      }
-    }
-    Noise => None
-    SamplePlayer =>
-      match slot {
-        Value0 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value0(node, value))
-        Value1 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value1(node, value))
-        Value2 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value2(node, value))
-        Value3 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value3(node, value))
-        Value4 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value4(node, value))
-        _ => None
-      }
-    Biquad =>
-      match slot {
-        Value0 if valid_biquad_graph_params(sample_rate, value, node.value1()) =>
-          Some(@model.node_with_value0(node, value))
-        Value1 if valid_biquad_graph_params(sample_rate, node.value0(), value) =>
-          Some(@model.node_with_value1(node, value))
-        _ => None
-      }
-    Delay =>
-      match slot {
-        Value0 if valid_delay_feedback(value) =>
-          Some(@model.node_with_value0(node, value))
-        DelaySamples =>
-          match exact_int_value(value) {
-            Some(ds) if valid_delay_samples(ds, node.delay_max_samples()) =>
-              Some(@model.node_with_delay_samples(node, ds))
-            _ => None
-          }
-        _ => None
-      }
-    Gain =>
-      match slot {
-        Value0 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value0(node, value))
-        _ => None
-      }
-    Mul => None
-    Mix => None
-    Clip =>
-      match slot {
-        Value0 if @dsp.is_finite(value) && value > 0.0 =>
-          Some(@model.node_with_value0(node, value))
-        _ => None
-      }
-    Output => None
-    Pan =>
-      match slot {
-        Value0 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value0(node, value))
-        _ => None
-      }
-    StereoGain =>
-      match slot {
-        Value0 if @dsp.is_finite(value) =>
-          Some(@model.node_with_value0(node, value))
-        _ => None
-      }
-    StereoClip =>
-      match slot {
-        Value0 if @dsp.is_finite(value) && value > 0.0 =>
-          Some(@model.node_with_value0(node, value))
-        _ => None
-      }
-    StereoBiquad =>
-      match slot {
-        Value0 if valid_biquad_graph_params(sample_rate, value, node.value1()) =>
-          Some(@model.node_with_value0(node, value))
-        Value1 if valid_biquad_graph_params(sample_rate, node.value0(), value) =>
-          Some(@model.node_with_value1(node, value))
-        _ => None
-      }
-    StereoDelay =>
-      match slot {
-        Value0 if valid_delay_feedback(value) =>
-          Some(@model.node_with_value0(node, value))
-        DelaySamples =>
-          match exact_int_value(value) {
-            Some(ds) if valid_delay_samples(ds, node.delay_max_samples()) =>
-              Some(@model.node_with_delay_samples(node, ds))
-            _ => None
-          }
-        _ => None
-      }
-    StereoMixDown => None
-    StereoOutput => None
-  }
-}
-
-///|
+/// Carry a parameter change into the runtime state that holds it.
 fn apply_runtime_param_side_effect(
   graph : CompiledGraph,
   compiled_index : Int32,
   node : @model.DspNode,
   slot : GraphParamSlot,
-) -> Bool {
-  match node.kind() {
-    Adsr =>
-      match graph.env_states[compiled_index] {
-        Some(env) => {
-          env.set_parameters(
-            attack_ms=node.value0(),
-            decay_ms=node.value1(),
-            sustain=node.value2(),
-            release_ms=node.value3(),
-          )
-          true
-        }
-        None => false
+) -> Unit {
+  match (node.kind(), slot) {
+    (Adsr, _) =>
+      if graph.env_states[compiled_index] is Some(env) {
+        env.set_parameters(
+          attack_ms=node.value0(),
+          decay_ms=node.value1(),
+          sustain=node.value2(),
+          release_ms=node.value3(),
+        )
       }
-    Delay =>
-      match slot {
-        Value0 =>
-          match graph.delay_states[compiled_index] {
-            Some(delay) => {
-              delay.set_feedback(node.value0())
-              delay.set_delay_samples(node.delay_samples())
-              true
-            }
-            None => false
-          }
-        DelaySamples =>
-          match graph.delay_states[compiled_index] {
-            Some(delay) => {
-              delay.set_feedback(node.value0())
-              delay.set_delay_samples(node.delay_samples())
-              true
-            }
-            None => false
-          }
-        _ => false
+    (Delay, Value0 | DelaySamples) =>
+      if graph.delay_states[compiled_index] is Some(delay) {
+        delay.set_feedback(node.value0())
+        delay.set_delay_samples(node.delay_samples())
       }
-    Constant => true
-    Oscillator => true
-    SamplePlayer => true
-    Biquad => true
-    Gain => true
-    Clip => true
-    Pan => true
-    StereoGain => true
-    StereoClip => true
-    StereoBiquad => true
-    StereoDelay =>
-      match slot {
-        Value0 =>
-          apply_stereo_delay_param_side_effect(
-            graph.stereo_delay_left_states,
-            graph.stereo_delay_right_states,
-            compiled_index,
-            node.delay_samples(),
-            node.value0(),
-          )
-        DelaySamples =>
-          apply_stereo_delay_param_side_effect(
-            graph.stereo_delay_left_states,
-            graph.stereo_delay_right_states,
-            compiled_index,
-            node.delay_samples(),
-            node.value0(),
-          )
-        _ => false
+    (StereoDelay, Value0 | DelaySamples) =>
+      if graph.stereo_delay_left_states[compiled_index] is Some(left) &&
+        graph.stereo_delay_right_states[compiled_index] is Some(right) {
+        left.set_feedback(node.value0())
+        left.set_delay_samples(node.delay_samples())
+        right.set_feedback(node.value0())
+        right.set_delay_samples(node.delay_samples())
       }
-    StereoMixDown => false
-    _ => false
-  }
-}
-
-///|
-fn exact_int_value(value : Double) -> Int32? {
-  if !@dsp.is_finite(value) || value.trunc() != value {
-    return None
-  }
-  let int_value = value.to_int()
-  if int_value.to_double() == value {
-    Some(int_value)
-  } else {
-    None
-  }
-}
-
-///|
-fn apply_stereo_delay_param_side_effect(
-  left_states : FixedArray[DelayLine?],
-  right_states : FixedArray[DelayLine?],
-  compiled_index : Int32,
-  delay_samples : Int32,
-  feedback : Double,
-) -> Bool {
-  match left_states[compiled_index] {
-    Some(left_delay) =>
-      match right_states[compiled_index] {
-        Some(right_delay) => {
-          left_delay.set_feedback(feedback)
-          left_delay.set_delay_samples(delay_samples)
-          right_delay.set_feedback(feedback)
-          right_delay.set_delay_samples(delay_samples)
-          true
-        }
-        None => false
-      }
-    None => false
+    _ => ()
   }
 }
 

@@ -77,11 +77,15 @@ test "a sample player rejects non-finite params at compile and at runtime" {
     ]),
     context,
   ).unwrap()
-  assert_true(graph.set_param_bool(0, @graph.GraphParamSlot::Value2, 2.0))
-  assert_true(!graph.set_param_bool(0, @graph.GraphParamSlot::Value1, nan))
-  assert_true(!graph.set_param_bool(0, @graph.GraphParamSlot::Value4, nan))
+  assert_true(graph.set_param(0, Value2, 2.0) is Ok(_))
   assert_true(
-    !graph.set_param_bool(0, @graph.GraphParamSlot::DelaySamples, 1.0),
+    graph.set_param(0, Value1, nan) is Err(InvalidParamValue(_, _, _, _)),
+  )
+  assert_true(
+    graph.set_param(0, Value4, nan) is Err(InvalidParamValue(_, _, _, _)),
+  )
+  assert_true(
+    graph.set_param(0, DelaySamples, 1.0) is Err(InvalidSlotForNode(_, _, _)),
   )
 }
 

@@ -696,9 +696,10 @@ The current repository already implements:
   - missing outputs
   - unreachable nodes
   - invalid references
-  - non-finite constants
-  - invalid fixed `Biquad` parameters
-  - fixed `Delay` / `StereoDelay` feedback outside the live supported range
+  - a settable parameter outside its domain (the table below), such as a
+    non-finite constant, an invalid fixed `Biquad` cutoff or Q, an `Adsr`
+    sustain above 1, or a `Delay` / `StereoDelay` feedback outside the live
+    supported range
 - runtime processing fails closed to silence if the caller requests a block size
   larger than the graph was compiled for
 - `Dsp::reset_runtime_state(...)` restores compile-time node
@@ -831,6 +832,15 @@ Current `set_param(node_index, slot, value)` support matrix:
 | `Output` | none | No runtime params |
 | `StereoOutput` | none | No runtime params |
 
+The table is the parameter domains' only statement in code
+(`@model.param_domain`). Compile checks a template's values against it, and
+`set_param` / `apply_controls` reject a host's value outside it. A bound
+score value instead reaches a parameter through a `ParamTarget`, resolved
+once against the analyzed template, and `Dsp::write` takes it to the nearest
+value in the domain: a voice's note-on and followers cannot fail, and
+`note("60").lpf(30000)` plays at the highest cutoff below the Nyquist
+frequency.
+
 Current limits:
 
 - stereo graph support is still narrow: terminal stereo remains
@@ -947,14 +957,15 @@ Current semantics:
     active
 - `BoundVoicePool::note_on(controls)` takes any `@control.ControlSource`
   (a pattern event's `@pattern.Controls`, or a `Map[Control, Double]` of fixed
-  controls), resolves its onset values through the current binding map,
-  follows each bound key the source has a reader for, and delegates to the inner
-  `VoicePool::note_on(...)`; hosts that already have a materialized
-  graph-control batch may call `note_on_graph_controls(...)` to bypass the
-  control-key map resolution layer. Stable-template hosts with a fixed four-
-  parameter note-on layout may use `note_on_prevalidated_params4_id(...)` to
-  reset a prepared graph, apply scalar parameters, set pan, and receive a packed
-  primitive handle id without constructing graph-control batches.
+  controls), writes each bound key's onset value to its targets in binding
+  order, follows each bound key the source has a reader for, and starts the
+  voice; hosts that already have a materialized graph-control batch may call
+  `note_on_graph_controls(...)`, which applies the batch to the template's
+  defaults or starts no voice when a control is rejected. Stable-template
+  hosts with a fixed four-parameter note-on layout resolve each parameter
+  once with `param_target(node, slot)` and call `note_on_params4_id(...)`,
+  which returns a packed primitive handle id, or a negative id when a target
+  belongs to an earlier template.
 - voice-control validation and application target already-sounding voices by
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool template or bindings

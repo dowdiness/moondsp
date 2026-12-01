@@ -528,7 +528,7 @@ test "bound voice graph-control invalid steal leaves active voice unchanged" {
 }
 
 ///|
-test "bound voice prevalidated params4 id sets params and rejects invalid steal" {
+test "params4 sets a voice's params; a target from an earlier template starts none" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
@@ -537,20 +537,10 @@ test "bound voice prevalidated params4 id sets params and rejects invalid steal"
     ControlBindingBuilder(),
     max_voices=1,
   )
-  let handle_id = pool.note_on_prevalidated_params4_id(
-    0,
-    GraphParamSlot::Value0,
-    2.0,
-    0,
-    GraphParamSlot::Value0,
-    2.0,
-    0,
-    GraphParamSlot::Value0,
-    2.0,
-    0,
-    GraphParamSlot::Value0,
-    2.0,
-    0.0,
+  assert_true(pool.param_target(99, GraphParamSlot::Value0) is None)
+  let level = pool.param_target(0, GraphParamSlot::Value0).unwrap()
+  let handle_id = pool.note_on_params4_id(
+    level, 2.0, level, 2.0, level, 2.0, level, 2.0, 0.0,
   )
   assert_true(handle_id >= 0L)
   let current = @voice.VoiceHandle::from_parts(
@@ -562,20 +552,11 @@ test "bound voice prevalidated params4 id sets params and rejects invalid steal"
   pool.process(ctx, before_left, before_right)
   assert_true(pool.voice_state(current) is @voice.VoiceState::Active)
   assert_true(before_left.get(0) > 1.0)
-  let rejected = pool.note_on_prevalidated_params4_id(
-    99,
-    GraphParamSlot::Value0,
-    3.0,
-    0,
-    GraphParamSlot::Value0,
-    1.0,
-    0,
-    GraphParamSlot::Value0,
-    1.0,
-    0,
-    GraphParamSlot::Value0,
-    1.0,
-    0.0,
+  pool
+  .set_template(AnalyzedGraph::analyze(nodes), ControlBindingBuilder())
+  .unwrap()
+  let rejected = pool.note_on_params4_id(
+    level, 3.0, level, 3.0, level, 3.0, level, 3.0, 0.0,
   )
   assert_true(rejected < 0L)
   let after_left = AudioBuffer::filled(4)
@@ -1202,8 +1183,11 @@ test "per-note envelope controls preserve older voices and reset on reuse" {
   pool.note_off_result(reused).unwrap()
   render_second()
   assert_eq(left.get(0), 0.0)
-  assert_true(pool.note_on(fixed([(Sustain, 2.0)])) is None)
-  assert_true(pool.note_on(fixed([(Release, -1.0)])) is None)
+  // A value outside the envelope's range takes the nearest one it accepts:
+  // sustain 2 holds at full level.
+  ignore(pool.note_on(fixed([(Sustain, 2.0)])).unwrap())
+  render_second()
+  assert_true((left.get(127) - peak).abs() < 0.000001)
 }
 
 ///|

@@ -40,7 +40,6 @@ type Dsp
 pub fn Dsp::apply_control(Self, @model.GraphControl) -> Result[Unit, GraphControlError]
 pub fn Dsp::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
 pub fn[T] Dsp::apply_controls_to_all(Array[Result[Self, T]], Array[@model.GraphControl], (GraphControlError) -> T) -> Result[Unit, T]
-pub fn Dsp::can_set_param_bool(Self, Int32, @model.GraphParamSlot, Double) -> Bool
 pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn Dsp::compile_raw(Array[@model.DspNode], @dsp.DspContext) -> Self?
 pub fn Dsp::compile_result(@template.AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
@@ -58,8 +57,9 @@ pub fn Dsp::mark_samples(Self) -> Unit
 pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn Dsp::raw_graph(Self) -> CompiledGraph
 pub fn Dsp::reset_runtime_state(Self) -> Unit
-pub fn Dsp::set_param_bool(Self, Int32, @model.GraphParamSlot, Double) -> Bool
+pub fn Dsp::start_note(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
 pub fn Dsp::validate_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
+pub fn Dsp::write(Self, @model.ParamTarget, Double) -> Unit
 
 #derive(@debug.Debug)
 pub enum GraphCompileError {

@@ -355,6 +355,8 @@ fn count_output_kind(
 }
 
 ///|
+/// The node's first invalid input, then its first settable parameter outside
+/// its domain.
 fn invalid_compile_node(
   index : Int32,
   node : DspNode,
@@ -362,223 +364,66 @@ fn invalid_compile_node(
   sample_rate : Double,
   output_kind : DspNodeKind,
 ) -> GraphCompileError? {
-  match node.kind() {
-    Constant =>
-      invalid_finite_param(
-        index,
-        node.kind(),
-        GraphParamSlot::Value0,
-        node.value0(),
-      )
-    Oscillator => invalid_oscillator_node(index, node, node_count)
-    Noise => None
-    SamplePlayer => invalid_finite_params(index, node, 5)
-    Adsr => invalid_finite_params(index, node, 4)
-    Biquad | StereoBiquad =>
-      invalid_biquad_node(index, node, node_count, sample_rate)
-    Delay | StereoDelay => invalid_delay_node(index, node, node_count)
-    Gain => invalid_gain_node(index, node, node_count)
-    Mul | Mix => invalid_binary_input_node(index, node, node_count)
-    Clip | StereoClip =>
-      invalid_unary_positive_param_node(index, node, node_count)
-    Output | StereoOutput =>
-      invalid_output_node(index, node, node_count, output_kind)
-    Pan | StereoGain => invalid_unary_finite_param_node(index, node, node_count)
-    StereoMixDown => invalid_unary_input_node(index, node, node_count)
-  }
-}
-
-///|
-fn invalid_oscillator_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-) -> GraphCompileError? {
-  if node.input0() >= 0 {
-    invalid_unary_input_node(index, node, node_count)
-  } else {
-    invalid_finite_param(
-      index,
-      node.kind(),
-      GraphParamSlot::Value0,
-      node.value0(),
-    )
-  }
-}
-
-///|
-/// The first of the node's `count` leading value slots that is not finite.
-fn invalid_finite_params(
-  index : Int32,
-  node : DspNode,
-  count : Int32,
-) -> GraphCompileError? {
-  let params : Array[(GraphParamSlot, Double)] = [
-    (GraphParamSlot::Value0, node.value0()),
-    (GraphParamSlot::Value1, node.value1()),
-    (GraphParamSlot::Value2, node.value2()),
-    (GraphParamSlot::Value3, node.value3()),
-    (GraphParamSlot::Value4, node.value4()),
-  ]
-  for param in params[:count] {
-    match invalid_finite_param(index, node.kind(), param.0, param.1) {
-      Some(error) => return Some(error)
-      None => ()
-    }
-  }
-  None
-}
-
-///|
-fn invalid_biquad_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-  sample_rate : Double,
-) -> GraphCompileError? {
-  match invalid_unary_input_node(index, node, node_count) {
-    Some(error) => Some(error)
-    None =>
-      invalid_biquad_params(
-        index,
-        node.kind(),
-        sample_rate,
-        node.value0(),
-        node.value1(),
-      )
-  }
-}
-
-///|
-fn invalid_delay_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-) -> GraphCompileError? {
-  match invalid_unary_input_node(index, node, node_count) {
-    Some(error) => Some(error)
-    None =>
-      invalid_delay_params(
-        index,
-        node.kind(),
-        node.value0(),
-        node.delay_samples(),
-        node.delay_max_samples(),
-      )
-  }
-}
-
-///|
-fn invalid_gain_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-) -> GraphCompileError? {
-  match invalid_unary_input_node(index, node, node_count) {
-    Some(error) => Some(error)
-    None =>
-      if node.input1() >= 0 {
-        match
+  let invalid_inputs : GraphCompileError? = match node.kind() {
+    Constant | Noise | SamplePlayer | Adsr => None
+    Oscillator if node.input0() < 0 => None
+    Output | StereoOutput if node.kind() != output_kind =>
+      Some(GraphCompileError::WrongOutputKind(index, node.kind(), output_kind))
+    Gain if node.input1() < 0 =>
+      invalid_unary_input_node(index, node, node_count)
+    Gain | Mul | Mix =>
+      match invalid_unary_input_node(index, node, node_count) {
+        Some(error) => Some(error)
+        None =>
           invalid_input(
             index,
             node.kind(),
             GraphInputSlot::Input1,
             node.input1(),
             node_count,
-          ) {
-          Some(error) => Some(error)
-          None =>
-            invalid_finite_param(
-              index,
-              node.kind(),
-              GraphParamSlot::Value0,
-              node.value0(),
-            )
-        }
-      } else {
-        invalid_finite_param(
-          index,
-          node.kind(),
-          GraphParamSlot::Value0,
-          node.value0(),
-        )
+          )
       }
+    _ => invalid_unary_input_node(index, node, node_count)
+  }
+  match invalid_inputs {
+    Some(error) => Some(error)
+    None => invalid_params(index, node, sample_rate)
   }
 }
 
 ///|
-fn invalid_binary_input_node(
+/// The first of the node's settable parameters outside its domain.
+fn invalid_params(
   index : Int32,
   node : DspNode,
-  node_count : Int32,
+  sample_rate : Double,
 ) -> GraphCompileError? {
-  match invalid_unary_input_node(index, node, node_count) {
-    Some(error) => Some(error)
-    None =>
-      invalid_input(
-        index,
-        node.kind(),
-        GraphInputSlot::Input1,
-        node.input1(),
-        node_count,
-      )
-  }
-}
-
-///|
-fn invalid_unary_positive_param_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-) -> GraphCompileError? {
-  match invalid_unary_input_node(index, node, node_count) {
-    Some(error) => Some(error)
-    None =>
-      if @dsp.is_finite(node.value0()) && node.value0() > 0.0 {
-        None
-      } else {
-        Some(
-          GraphCompileError::InvalidParamValue(
+  let slots : Array[GraphParamSlot] = [
+    Value0,
+    Value1,
+    Value2,
+    Value3,
+    Value4,
+    DelaySamples,
+  ]
+  for slot in slots {
+    guard @model.param_domain(node, slot) is Some(domain) else { continue }
+    let value = @model.node_param(node, slot)
+    guard !domain.contains(value, sample_rate) else { continue }
+    return Some(
+      match domain {
+        DelaySamples(max) =>
+          GraphCompileError::InvalidDelaySamples(
             index,
-            node.kind(),
-            GraphParamSlot::Value0,
-            node.value0(),
-          ),
-        )
-      }
+            node.delay_samples(),
+            max,
+          )
+        _ =>
+          GraphCompileError::InvalidParamValue(index, node.kind(), slot, value)
+      },
+    )
   }
-}
-
-///|
-fn invalid_output_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-  output_kind : DspNodeKind,
-) -> GraphCompileError? {
-  if node.kind() != output_kind {
-    Some(GraphCompileError::WrongOutputKind(index, node.kind(), output_kind))
-  } else {
-    invalid_unary_input_node(index, node, node_count)
-  }
-}
-
-///|
-fn invalid_unary_finite_param_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-) -> GraphCompileError? {
-  match invalid_unary_input_node(index, node, node_count) {
-    Some(error) => Some(error)
-    None =>
-      invalid_finite_param(
-        index,
-        node.kind(),
-        GraphParamSlot::Value0,
-        node.value0(),
-      )
-  }
+  None
 }
 
 ///|
@@ -608,80 +453,6 @@ fn invalid_input(
     None
   } else {
     Some(GraphCompileError::InvalidInput(index, kind, slot, input))
-  }
-}
-
-///|
-fn invalid_finite_param(
-  index : Int32,
-  kind : DspNodeKind,
-  slot : GraphParamSlot,
-  value : Double,
-) -> GraphCompileError? {
-  if @dsp.is_finite(value) {
-    None
-  } else {
-    Some(GraphCompileError::InvalidParamValue(index, kind, slot, value))
-  }
-}
-
-///|
-fn invalid_biquad_params(
-  index : Int32,
-  kind : DspNodeKind,
-  sample_rate : Double,
-  cutoff : Double,
-  q : Double,
-) -> GraphCompileError? {
-  let nyquist = sample_rate * @model.NYQUIST_RATIO
-  if !@dsp.is_finite(cutoff) || cutoff <= 0.0 || cutoff >= nyquist {
-    Some(
-      GraphCompileError::InvalidParamValue(
-        index,
-        kind,
-        GraphParamSlot::Value0,
-        cutoff,
-      ),
-    )
-  } else if !@dsp.is_finite(q) || q <= 0.0 {
-    Some(
-      GraphCompileError::InvalidParamValue(
-        index,
-        kind,
-        GraphParamSlot::Value1,
-        q,
-      ),
-    )
-  } else {
-    None
-  }
-}
-
-///|
-fn invalid_delay_params(
-  index : Int32,
-  kind : DspNodeKind,
-  feedback : Double,
-  delay_samples : Int32,
-  delay_max_samples : Int32,
-) -> GraphCompileError? {
-  if !valid_delay_feedback(feedback) {
-    Some(
-      GraphCompileError::InvalidParamValue(
-        index,
-        kind,
-        GraphParamSlot::Value0,
-        feedback,
-      ),
-    )
-  } else if !valid_delay_samples(delay_samples, delay_max_samples) {
-    Some(
-      GraphCompileError::InvalidDelaySamples(
-        index, delay_samples, delay_max_samples,
-      ),
-    )
-  } else {
-    None
   }
 }
 

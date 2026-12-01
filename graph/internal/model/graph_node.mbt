@@ -124,10 +124,8 @@ pub fn GraphControl::value(self : GraphControl) -> Double {
 ///
 /// 1. **Flat memory layout** — all nodes are the same size, enabling fixed-array
 ///    storage without boxing. Critical for zero-allocation audio processing.
-/// 2. **Copy-on-update** — node_with_value0/value1/delay_samples create updated
-///    copies without knowing the node kind, supporting runtime parameter changes.
-///    Narrow in-place setters are reserved for compiled-graph hot paths that own
-///    their node storage and restore from separate defaults.
+/// 2. **Kind-independent updates** — `set_node_param` writes a slot without
+///    knowing the node kind, once `param_domain` has given the slot's domain.
 /// 3. **Serialization** — uniform layout simplifies graph serialization for
 ///    hot-swap and topology editing.
 ///
@@ -302,24 +300,6 @@ pub fn clone_node(node : DspNode) -> DspNode {
     node.delay_samples(),
     node.seed(),
   )
-}
-
-///|
-/// Mutate runtime value0 in place. Intended for compiled graph hot paths.
-pub fn set_node_value0(node : DspNode, value : Double) -> Unit {
-  node.value0 = value
-}
-
-///|
-/// Mutate runtime value1 in place. Intended for compiled graph hot paths.
-pub fn set_node_value1(node : DspNode, value : Double) -> Unit {
-  node.value1 = value
-}
-
-///|
-/// Mutate runtime delay samples in place. Intended for compiled graph hot paths.
-pub fn set_node_delay_samples(node : DspNode, value : Int32) -> Unit {
-  node.delay_samples = value
 }
 
 ///|
@@ -870,119 +850,154 @@ pub fn node_with_offset_inputs(node : DspNode, offset : Int32) -> DspNode {
 }
 
 ///|
-pub fn node_with_value0(node : DspNode, value0 : Double) -> DspNode {
-  DspNode(
-    node.kind,
-    node.input0,
-    node.input1,
-    value0,
-    node.value1,
-    node.value2,
-    node.value3,
-    node.value4,
-    node.waveform,
-    node.filter_mode,
-    node.delay_max_samples,
-    node.delay_samples,
-    node.seed,
-  )
+/// What a settable parameter slot accepts: the one statement of parameter
+/// domains. A host's raw value is checked against it (`contains`); a bound
+/// score value is projected into it (`project`).
+#derive(Eq, Debug)
+pub(all) enum ParamDomain {
+  /// Any finite value.
+  Finite
+  /// Finite and at least 0: envelope times.
+  NonNegative
+  /// From 0 to 1: envelope sustain.
+  UnitInterval
+  /// Finite and above 0: clip threshold, filter Q.
+  Positive
+  /// Above 0 and below the Nyquist frequency of the graph's sample rate.
+  Cutoff
+  /// Within the delay line's stable feedback range.
+  Feedback
+  /// Whole samples from 0 to the node's maximum.
+  DelaySamples(Int32)
 }
 
 ///|
-pub fn node_with_value1(node : DspNode, value1 : Double) -> DspNode {
-  DspNode(
-    node.kind,
-    node.input0,
-    node.input1,
-    node.value0,
-    value1,
-    node.value2,
-    node.value3,
-    node.value4,
-    node.waveform,
-    node.filter_mode,
-    node.delay_max_samples,
-    node.delay_samples,
-    node.seed,
-  )
+pub extend ParamDomain with Eq::{not_equal, equal}
+
+///|
+pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// The domain of `node`'s `slot`, or `None` when the slot is not settable.
+pub fn param_domain(node : DspNode, slot : GraphParamSlot) -> ParamDomain? {
+  match (node.kind, slot) {
+    (Constant | Gain | Pan | StereoGain, Value0) => Some(Finite)
+    // An oscillator driven by an input reads its frequency from that input.
+    (Oscillator, Value0) if node.input0 < 0 => Some(Finite)
+    (SamplePlayer, Value0 | Value1 | Value2 | Value3 | Value4) => Some(Finite)
+    (Adsr, Value0 | Value1 | Value3) => Some(NonNegative)
+    (Adsr, Value2) => Some(UnitInterval)
+    (Biquad | StereoBiquad, Value0) => Some(Cutoff)
+    (Biquad | StereoBiquad, Value1) | (Clip | StereoClip, Value0) =>
+      Some(Positive)
+    (Delay | StereoDelay, Value0) => Some(Feedback)
+    (Delay | StereoDelay, DelaySamples) =>
+      Some(DelaySamples(node.delay_max_samples))
+    _ => None
+  }
 }
 
 ///|
-pub fn node_with_delay_samples(
-  node : DspNode,
-  delay_samples : Int32,
-) -> DspNode {
-  DspNode(
-    node.kind,
-    node.input0,
-    node.input1,
-    node.value0,
-    node.value1,
-    node.value2,
-    node.value3,
-    node.value4,
-    node.waveform,
-    node.filter_mode,
-    node.delay_max_samples,
-    delay_samples,
-    node.seed,
-  )
-}
-
-///|
-pub fn valid_biquad_graph_params(
-  sample_rate : Double,
-  cutoff : Double,
-  q : Double,
-) -> Bool {
-  let nyquist = sample_rate * NYQUIST_RATIO
-  @dsp.is_finite(sample_rate) &&
-  sample_rate > 0.0 &&
-  @dsp.is_finite(cutoff) &&
-  cutoff > 0.0 &&
-  cutoff < nyquist &&
-  @dsp.is_finite(q) &&
-  q > 0.0
-}
-
-///|
-pub fn valid_delay_feedback(value : Double) -> Bool {
-  @dsp.is_finite(value) &&
-  value >= -@dsp.max_feedback_amount() &&
-  value <= @dsp.max_feedback_amount()
-}
-
-///|
-pub fn valid_delay_samples(
-  delay_samples : Int32,
-  delay_max_samples : Int32,
-) -> Bool {
-  delay_samples >= 0 && delay_samples <= delay_max_samples
-}
-
-///|
-/// Structural check: does this node kind accept SetParam on the given slot?
+/// Does `node` accept SetParam on `slot`?
 pub fn node_accepts_slot(node : DspNode, slot : GraphParamSlot) -> Bool {
-  match node.kind {
-    Constant => slot is Value0
-    Oscillator => node.input0 < 0 && slot is Value0
-    Noise => false
-    SamplePlayer => !(slot is DelaySamples)
-    Adsr => slot is Value0 || slot is Value1 || slot is Value2 || slot is Value3
-    Biquad => slot is Value0 || slot is Value1
-    Delay => slot is Value0 || slot is DelaySamples
-    Gain => slot is Value0
-    Mul => false
-    Mix => false
-    Clip => slot is Value0
-    Output => false
-    Pan => slot is Value0
-    StereoGain => slot is Value0
-    StereoClip => slot is Value0
-    StereoBiquad => slot is Value0 || slot is Value1
-    StereoDelay => slot is Value0 || slot is DelaySamples
-    StereoMixDown => false
-    StereoOutput => false
+  param_domain(node, slot) is Some(_)
+}
+
+///|
+/// The largest finite Double.
+const MAX_FINITE : Double = 1.7976931348623157e308
+
+///|
+/// The smallest positive Double, so every value above 0 is in range.
+const MIN_POSITIVE : Double = 4.9406564584124654e-324
+
+///|
+/// The value of `[lower, upper]` nearest `value`; `NaN` maps to `lower`.
+fn between(value : Double, lower : Double, upper : Double) -> Double {
+  if value > upper {
+    upper
+  } else if value >= lower {
+    value
+  } else {
+    lower
+  }
+}
+
+///|
+/// The largest Double below `value`, for a positive finite `value`.
+fn below(value : Double) -> Double {
+  (value.reinterpret_as_uint64() - 1UL).reinterpret_as_double()
+}
+
+///|
+/// Whether `value` lies in the domain, at `sample_rate`.
+pub fn ParamDomain::contains(
+  self : ParamDomain,
+  value : Double,
+  sample_rate : Double,
+) -> Bool {
+  match self {
+    Finite => @dsp.is_finite(value)
+    NonNegative => @dsp.is_finite(value) && value >= 0.0
+    UnitInterval => value >= 0.0 && value <= 1.0
+    Positive => @dsp.is_finite(value) && value > 0.0
+    Cutoff => value > 0.0 && value < sample_rate * NYQUIST_RATIO
+    Feedback =>
+      value >= -@dsp.max_feedback_amount() &&
+      value <= @dsp.max_feedback_amount()
+    DelaySamples(max) =>
+      value >= 0.0 && value <= max.to_double() && value.trunc() == value
+  }
+}
+
+///|
+/// The value of the domain nearest `value`, at `sample_rate`. Total, so a
+/// bound score value always takes effect; `NaN` maps to the lower bound.
+pub fn ParamDomain::project(
+  self : ParamDomain,
+  value : Double,
+  sample_rate : Double,
+) -> Double {
+  match self {
+    Finite => between(value, -MAX_FINITE, MAX_FINITE)
+    NonNegative => between(value, 0.0, MAX_FINITE)
+    UnitInterval => between(value, 0.0, 1.0)
+    Positive => between(value, MIN_POSITIVE, MAX_FINITE)
+    Cutoff => between(value, MIN_POSITIVE, below(sample_rate * NYQUIST_RATIO))
+    Feedback =>
+      between(value, -@dsp.max_feedback_amount(), @dsp.max_feedback_amount())
+    DelaySamples(max) => between(value, 0.0, max.to_double()).round()
+  }
+}
+
+///|
+/// Set `node`'s `slot` to `value` in place. The slot is settable and `value`
+/// lies in its domain.
+pub fn set_node_param(
+  node : DspNode,
+  slot : GraphParamSlot,
+  value : Double,
+) -> Unit {
+  match slot {
+    Value0 => node.value0 = value
+    Value1 => node.value1 = value
+    Value2 => node.value2 = value
+    Value3 => node.value3 = value
+    Value4 => node.value4 = value
+    DelaySamples => node.delay_samples = value.to_int()
+  }
+}
+
+///|
+/// `node`'s `slot` as a Double.
+pub fn node_param(node : DspNode, slot : GraphParamSlot) -> Double {
+  match slot {
+    Value0 => node.value0
+    Value1 => node.value1
+    Value2 => node.value2
+    Value3 => node.value3
+    Value4 => node.value4
+    DelaySamples => node.delay_samples.to_double()
   }
 }
 
@@ -1005,38 +1020,18 @@ fn remapped_input(input : Int32, remap : FixedArray[Int32]) -> Int32 {
 }
 
 ///|
-pub fn set_node_value2(node : DspNode, value : Double) -> Unit {
-  node.value2 = value
+/// A settable parameter of a live node, resolved once against an analyzed
+/// template: its authoring index, slot and domain. Every graph compiled from
+/// that template has it, so writing to one cannot fail.
+#derive(Debug, Eq)
+pub(all) struct ParamTarget {
+  node : Int32
+  slot : GraphParamSlot
+  domain : ParamDomain
 }
 
 ///|
-pub fn node_with_value2(node : DspNode, value : Double) -> DspNode {
-  let copy = node_with_value0(node, node.value0)
-  copy.value2 = value
-  copy
-}
+pub extend ParamTarget with Eq::{not_equal, equal}
 
 ///|
-pub fn set_node_value3(node : DspNode, value : Double) -> Unit {
-  node.value3 = value
-}
-
-///|
-pub fn node_with_value3(node : DspNode, value : Double) -> DspNode {
-  let copy = node_with_value0(node, node.value0)
-  copy.value3 = value
-  copy
-}
-
-///|
-/// Mutate runtime value4 in place. Intended for compiled graph hot paths.
-pub fn set_node_value4(node : DspNode, value : Double) -> Unit {
-  node.value4 = value
-}
-
-///|
-pub fn node_with_value4(node : DspNode, value : Double) -> DspNode {
-  let copy = node_with_value0(node, node.value0)
-  copy.value4 = value
-  copy
-}
+pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}

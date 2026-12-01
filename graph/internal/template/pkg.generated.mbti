@@ -3,6 +3,7 @@ package "dowdiness/moondsp/graph/internal/template"
 
 import {
   "dowdiness/moondsp/graph/internal/model",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -23,7 +24,18 @@ pub fn AnalyzedGraph::length(Self) -> Int32
 pub fn AnalyzedGraph::node_at(Self, Int32) -> @model.DspNode
 pub fn AnalyzedGraph::not_equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::optimized_nodes(Self) -> Array[@model.DspNode]
+pub fn AnalyzedGraph::param_target(Self, Int32, @model.GraphParamSlot) -> Result[@model.ParamTarget, ParamTargetError]
 pub impl Eq for AnalyzedGraph
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParamTargetError {
+  NodeOutOfRange
+  SlotNotSettable
+  NodeEliminated
+}
+pub fn ParamTargetError::equal(Self, Self) -> Bool
+pub fn ParamTargetError::not_equal(Self, Self) -> Bool
+pub fn ParamTargetError::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

@@ -125,6 +125,41 @@ pub fn AnalyzedGraph::is_node_live(self : AnalyzedGraph, index : Int32) -> Bool 
 }
 
 ///|
+/// Why a node's slot is not a parameter target.
+#derive(Debug, Eq)
+pub(all) enum ParamTargetError {
+  NodeOutOfRange
+  SlotNotSettable
+  /// `optimize_graph` eliminated the node.
+  NodeEliminated
+}
+
+///|
+pub extend ParamTargetError with Eq::{not_equal, equal}
+
+///|
+pub extend ParamTargetError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// The parameter `slot` of authoring node `node`, resolved once: the node is
+/// in range, the slot is settable, and the node survives the optimizer,
+/// checked in that order.
+pub fn AnalyzedGraph::param_target(
+  self : AnalyzedGraph,
+  node : Int32,
+  slot : @model.GraphParamSlot,
+) -> Result[@model.ParamTarget, ParamTargetError] {
+  guard node >= 0 && node < self.template.length() else {
+    return Err(NodeOutOfRange)
+  }
+  guard @model.param_domain(self.template[node], slot) is Some(domain) else {
+    return Err(SlotNotSettable)
+  }
+  guard self.index_map[node] >= 0 else { return Err(NodeEliminated) }
+  Ok({ node, slot, domain, })
+}
+
+///|
 /// Authoring indices of ADSR nodes that survived optimize_graph,
 /// in authoring order. Used by voice/ to gate the surviving ADSRs
 /// on note_on / note_off — they call Dsp::gate_on/gate_off

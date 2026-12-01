@@ -1,7 +1,7 @@
 ///|
 /// Prepared-slot steal cost across Delay capacities.
 ///
-/// `note_on_prevalidated_params4_id` reuses the compiled voice and calls
+/// `note_on_params4_id` reuses the compiled voice and calls
 /// `reset_runtime_state`, which resets every DelayLine. These rows exist to
 /// show that active-slot steal no longer scales with delay capacity.
 fn delay_reset_voice_nodes(capacity : Int32) -> Array[@graph.DspNode] {
@@ -59,44 +59,28 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
         0.3 + i.to_double() / 1000.0,
       )
     })
-    let first = values[0]
-    ignore(
-      pool.note_on_prevalidated_params4_id(
-        0,
-        @graph.GraphParamSlot::Value0,
-        first.0,
-        2,
-        @graph.GraphParamSlot::Value0,
-        first.1,
-        6,
-        @graph.GraphParamSlot::Value0,
-        first.2,
-        7,
-        @graph.GraphParamSlot::Value0,
-        first.3,
-        0.0,
-      ),
-    )
-    let mut fi = 0
-    b.bench(name="params4_active_steal_cap_\{capacity}", fn() {
-      let value = values[fi]
+    let targets = [0, 2, 6, 7].map(node => {
+      pool.param_target(node, @graph.GraphParamSlot::Value0).unwrap()
+    })
+    let note_on = (value : (Double, Double, Double, Double)) => {
       ignore(
-        pool.note_on_prevalidated_params4_id(
-          0,
-          @graph.GraphParamSlot::Value0,
+        pool.note_on_params4_id(
+          targets[0],
           value.0,
-          2,
-          @graph.GraphParamSlot::Value0,
+          targets[1],
           value.1,
-          6,
-          @graph.GraphParamSlot::Value0,
+          targets[2],
           value.2,
-          7,
-          @graph.GraphParamSlot::Value0,
+          targets[3],
           value.3,
           0.0,
         ),
       )
+    }
+    note_on(values[0])
+    let mut fi = 0
+    b.bench(name="params4_active_steal_cap_\{capacity}", fn() {
+      note_on(values[fi])
       fi = (fi + 1) % 64
     })
   }
