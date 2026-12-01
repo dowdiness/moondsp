@@ -270,8 +270,9 @@ pub fn[K] ControlBindingBuilder::bind_voice(
 pub struct ControlBindingMap[K] {
   priv raw : @binding.ControlBindingMap[K]
   /// Each bound key with its bindings, in binding order, grouped when the
-  /// map is validated so `bindings` allocates nothing.
-  priv groups : Array[(K, Array[ControlBinding[K]])]
+  /// map is validated so `bindings` allocates nothing. Read-only, so what was
+  /// validated stays as it was validated.
+  priv groups : Array[(K, ReadOnlyArray[ControlBinding[K]])]
 }
 
 ///|
@@ -284,13 +285,16 @@ pub extend ControlBindingMap with Eq::{not_equal, equal}
 fn[K : Eq] ControlBindingMap::from_internal(
   raw : @binding.ControlBindingMap[K],
 ) -> ControlBindingMap[K] {
-  let groups : Array[(K, Array[ControlBinding[K]])] = []
+  let grouping : Array[(K, Array[ControlBinding[K]])] = []
   raw.each_binding((key, target) => {
     let binding = { key, target: target_from_model(target), }
-    match groups.search_by(group => group.0 == key) {
-      Some(index) => groups[index].1.push(binding)
-      None => groups.push((key, [binding]))
+    match grouping.search_by(group => group.0 == key) {
+      Some(index) => grouping[index].1.push(binding)
+      None => grouping.push((key, [binding]))
     }
+  })
+  let groups = grouping.map(group => {
+    (group.0, ReadOnlyArray::from_array(group.1))
   })
   { raw, groups, }
 }
@@ -303,12 +307,14 @@ pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
 
 ///|
 /// Validate all bindings against the compiled template and transition
-/// to the proven-valid ControlBindingMap. Per-binding checks in order:
-/// node index bounds, slot compatibility with the authoring node kind,
-/// post-optimization liveness (rejects bindings on nodes eliminated by
-/// optimize_graph), a finite non-zero scale, and that no key binds one
-/// target twice. A key may bind several targets. Returns the first error
-/// found.
+/// to the proven-valid ControlBindingMap. A key may bind several targets.
+/// Returns the error of the first failing binding, in binding order. A graph
+/// binding is checked in this order: no earlier binding of its key targets
+/// the same parameter, a finite non-zero scale, node index bounds, slot
+/// compatibility with the authoring node kind, then post-optimization
+/// liveness (rejects bindings on nodes eliminated by optimize_graph). A
+/// voice-frame binding is checked for an earlier binding of its key to the
+/// same parameter only.
 pub fn[K : Eq] ControlBindingBuilder::build(
   self : ControlBindingBuilder[K],
   compiled_template : AnalyzedGraph,
@@ -340,12 +346,12 @@ pub fn[K] ControlBindingMap::resolve_controls(
 }
 
 ///|
-/// Each binding of `key`, in binding order; `None` when `key` is unbound.
+/// The bindings of `key`, in binding order; `None` when `key` is unbound.
 /// Allocates nothing.
 pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
-) -> Array[ControlBinding[K]]? {
+) -> ReadOnlyArray[ControlBinding[K]]? {
   for group in self.groups {
     if group.0 == key {
       return Some(group.1)

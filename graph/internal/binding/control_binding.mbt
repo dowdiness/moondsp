@@ -163,12 +163,14 @@ pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
 
 ///|
 /// Validate all bindings against the compiled template and transition
-/// to the proven-valid ControlBindingMap. Per-binding checks in order:
-/// node index bounds, slot compatibility with the authoring node kind,
-/// post-optimization liveness (rejects bindings on nodes eliminated by
-/// optimize_graph), a finite non-zero scale, and that no key binds one
-/// parameter twice. A key may bind several parameters. Returns the first
-/// error found.
+/// to the proven-valid ControlBindingMap. A key may bind several targets.
+/// Returns the error of the first failing binding, in binding order. A graph
+/// binding is checked in this order: no earlier binding of its key targets
+/// the same parameter, a finite non-zero scale, node index bounds, slot
+/// compatibility with the authoring node kind, then post-optimization
+/// liveness (rejects bindings on nodes eliminated by optimize_graph). A
+/// voice-frame binding is checked for an earlier binding of its key to the
+/// same parameter only.
 pub fn[K : Eq] ControlBindingBuilder::build(
   self : ControlBindingBuilder[K],
   compiled_template : @template.AnalyzedGraph,
