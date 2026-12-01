@@ -187,7 +187,7 @@ pub fn[T] ParamSmoother::current(Self[T]) -> T
 pub fn[T] ParamSmoother::reset(Self[T], T) -> Unit
 pub fn[T] ParamSmoother::set_target(Self[T], T) -> Unit
 pub fn[T] ParamSmoother::target(Self[T]) -> T
-pub fn[T : Smoothable] ParamSmoother::tick(Self[T]) -> T
+pub fn[T : Smoothable + Eq] ParamSmoother::tick(Self[T]) -> T
 
 #derive(Eq, @debug.Debug)
 pub struct PhaseStep {

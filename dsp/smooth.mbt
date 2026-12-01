@@ -8,13 +8,8 @@ pub(open) trait Smoothable {
 }
 
 ///|
-/// At rest it returns `target` exactly.
 pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
-  if current.turns == target.turns {
-    target
-  } else {
-    { turns: keep * current.turns + (1.0 - keep) * target.turns, }
-  }
+  { turns: keep * current.turns + (1.0 - keep) * target.turns, }
 }
 
 ///|
@@ -73,7 +68,14 @@ pub fn[T] ParamSmoother::set_target(self : ParamSmoother[T], value : T) -> Unit 
 
 ///|
 /// Advance the smoother by one sample and return its value.
-pub fn[T : Smoothable] ParamSmoother::tick(self : ParamSmoother[T]) -> T {
-  self.current = T::toward(self.current, self.target, self.keep)
+///
+/// Near the target, rounding stops a glide a few hundred ulps short: the
+/// weighted mean returns the current value again. That is where the glide
+/// ends, so the smoother takes the target exactly and rests, and a resting
+/// smoother costs one comparison per sample.
+pub fn[T : Smoothable + Eq] ParamSmoother::tick(self : ParamSmoother[T]) -> T {
+  guard self.current != self.target else { return self.current }
+  let next = Smoothable::toward(self.current, self.target, self.keep)
+  self.current = if next == self.current { self.target } else { next }
   self.current
 }
