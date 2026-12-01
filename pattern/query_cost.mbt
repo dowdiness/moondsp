@@ -282,11 +282,16 @@ fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
 /// `merged_with`, where each fragment that starts after its onset also
 /// queries `provider` from the onset, over at most the query's width
 /// (`merge_at_onset_kernel`). Those fragments are the events that hold
-/// across the query's start.
+/// across the query's start. A requery starts at a time this node computed,
+/// which the provider's maps grow again.
 fn NodeCost::merged_at_onset(self : NodeCost, provider : NodeCost) -> NodeCost {
   let merged = self.merged_with(provider)
   let requery = provider.work.plus(provider.events).placed_anywhere()
-  { ..merged, work: merged.work.plus(requery.times(self.events.anywhere)), }
+  {
+    ..merged,
+    work: merged.work.plus(requery.times(self.events.anywhere)),
+    magnitude: self.magnitude * provider.magnitude,
+  }
 }
 
 ///|

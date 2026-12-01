@@ -207,7 +207,8 @@ fn cost_doc(ops : Array[Int32]) -> PatternDoc[ControlMap] raise {
 
 ///|
 /// Whether every block query of `doc`, on `pat()` and both per-entry paths,
-/// counts no more events and work than `query_cost` bounds.
+/// counts no more events, work, nesting and exact-time growth than
+/// `query_cost` bounds.
 fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
   let untracked = doc.lower()
   let tracked = doc.lower_tracked()
@@ -238,14 +239,30 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
       while start < origin + Rational(2L, 1L) {
         let arc = TimeSpan(start, start + width)
         let cost = if start.den == 1L { from_start } else { anywhere }
+        // The query's times over their common denominator, as every time
+        // derived from both ends is, reaching to the end of their cycle.
+        let common = arc.begin.den /
+          gcd(arc.begin.den, arc.end_.den) *
+          arc.end_.den
+        let own = ((arc.begin.num.abs() * (common / arc.begin.den)).max(
+          arc.end_.num.abs() * (common / arc.end_.den),
+        ) +
+        common).to_double()
         for path in paths {
           ignore(take_query_work())
+          ignore(take_query_reach())
           let events = path(arc)
           let work = take_query_work()
-          if events.to_double() > cost.events || work.to_double() > cost.work {
+          let (depth, largest) = take_query_reach()
+          let growth = largest.to_double() / own
+          if events.to_double() > cost.events ||
+            work.to_double() > cost.work ||
+            depth > cost.depth ||
+            growth > cost.magnitude {
             println(
               "over bound at \{arc.begin.num}/\{arc.begin.den} width \{w}: " +
-              "events \{events} > \{cost.events} or work \{work} > \{cost.work}",
+              "events \{events} > \{cost.events} or work \{work} > \{cost.work} " +
+              "or depth \{depth} > \{cost.depth} or growth \{growth} > \{cost.magnitude}",
             )
             return false
           }

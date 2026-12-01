@@ -7,6 +7,16 @@ fn take_query_work() -> Int64 {
 }
 
 ///|
+/// The deepest nesting and the largest queried time since the last call,
+/// which starts measuring again.
+fn take_query_reach() -> (Int32, Int64) {
+  let reach = (query_reach.deepest, query_reach.largest)
+  query_reach.deepest = 0
+  query_reach.largest = 0L
+  reach
+}
+
+///|
 test "query work counts each query call, each event it returns and each fold step" {
   let whole = TimeSpan(Rational::from_int(0), Rational::from_int(1))
   ignore(take_query_work())
@@ -28,4 +38,17 @@ test "query work counts each query call, each event it returns and each fold ste
   // An empty query still costs its call.
   ignore((Pat::silence() : Pat[Int32]).query(whole))
   assert_eq(take_query_work(), 1L)
+}
+
+///|
+test "the probe records the deepest nesting and the largest queried time" {
+  let whole = TimeSpan(Rational(0L, 1L), Rational(1L, 3L))
+  ignore(take_query_reach())
+  ignore(stack([Pat::pure(1), Pat::pure(2)]).query(whole))
+  assert_eq(take_query_reach(), (2, 3L))
+  ignore(
+    Pat::pure(1).fast(TimeScale::new(Rational(5L, 1L)).unwrap()).query(whole),
+  )
+  // `[0, 1/3)` five times faster is `[0, 5/3)`.
+  assert_eq(take_query_reach().1, 5L)
 }

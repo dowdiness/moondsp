@@ -250,3 +250,96 @@ Throwaway code against `2efbbe0`, with the prototype bound above.
 
   A document now computes its cost the first time it is asked and keeps it.
 
+
+## ADR-0039 step 3: calibration, 2026-12-01
+
+Measured at commit 1ea267b in the orb's headless Chromium
+(HeadlessChrome 159.0.8154.6, Linux x64), inside a running
+`AudioContext`'s AudioWorklet, on the release wasm-gc build. No Mac or
+desktop browser was measured; the owner chose the orb alone.
+
+### Method
+
+A scratch foreign-library package (not committed) exported a source table,
+`Draft` → `prepare_playback` → `compile`, and a loop that queries the
+compiled `PlaybackSnapshot` block by block over the first 32 cycles. A
+scratch `pub` reader of `Pat::query`'s work counter (not committed) returned
+the counted units. The worklet ran each source for at least 300 ms after two
+warm-up passes, at block width 1/90 (one 128-frame block at 48 kHz and
+1000 BPM) and 32/90. The two widths separate a fixed cost per block from the
+marginal cost per unit. Three runs; the table gives each source's slowest.
+
+### Time per counted unit (slowest of three runs)
+
+| Source | Units per 1/90 block | Units per 32/90 block | Marginal ns per unit | Average ns per unit at 1/90, fixed cost included |
+|---|---:|---:|---:|---:|
+| `examples/light-orbit.mini` | 194 | 302 | 230 | 151 |
+| `examples.ts` #26 (Euclid, `.slow(3)`) | 48 | 92 | 197 | 162 |
+| `examples.ts` #25 (Euclid, `every(4, rev)`) | 16 | 75 | 170 | **234** |
+| `note("60*1000 ~")` | 86 | 2499 | 170 | 177 |
+| `examples.ts` #27 (Euclid, `jux(rev)`) | 38 | 164 | 159 | 189 |
+| `examples/kalimba-garden.mini` | 234 | 358 | 159 | 118 |
+| nested arpeggio, `.slow(4)` | 24 | 97 | 156 | 193 |
+| flat arpeggio, `.slow(4)` | 15 | 65 | 157 | 196 |
+| Euclid `*8`, `every(2, rev)`, `jux(fast(2))`, `degradeBy` | 167 | 3690 | 146 | 172 |
+| `.s(...)` onset requery, 64 notes | 51 | 359 | 111 | 147 |
+| five control merges on `60*32` | 21 | 120 | 100 | 99 |
+
+The other 60 sources measured at most 166 ns marginal and 219 ns average.
+Runs varied by up to 15% for the same source. The fixed cost of a block was 0 to 6 µs, below 1% of the budget.
+
+The slowest time per unit, counting the fixed cost of a block, was 234 ns;
+the slowest marginal time was 230 ns. With margin, **250 ns per unit**.
+One third of a 2.667 ms quantum is 889 µs, so the work limit is
+889 µs ÷ 250 ns = 3,555, rounded down to **3,500**.
+
+Under Node on the orb, step 2's investigation measured 125 to 212 ns per
+unit; the AudioWorklet is no faster.
+
+### Bounds of shipped sources at width 1/90
+
+`query_cost` of each pattern's root, or of each song section times the
+arrangement multiplier (`parts × 2` when repeating), against the counted
+worst block (0 to 8 cycles, from cycle 0 and 1,000; per section for songs).
+"Current" is today's `MiniQueryWork` verdict.
+
+| Source | Kind | Current | Events bound | Work bound | Counted worst block |
+|---|---|---|---:|---:|---:|
+| `examples/kalimba-garden.mini` | song ×3 | accepted | 68 | 2,530 | 404 per section |
+| `examples/shared-room-afterglow.mini` | song ×3 | accepted | 86 | 2,378 | 390 per section |
+| `examples/light-orbit.mini` | song ×3 | accepted | 86 | 2,013 | 381 per section |
+| cookbook L258 | song ×3 | accepted | 50 | 979 | 216 per section |
+| `examples/room-of-light.mini` | song ×3 | accepted | 37 | 848 | 157 per section |
+| `examples/shared-room-comparison.mini` | song ×2 | accepted | 25 | 539 | 127 per section |
+| `examples.ts` #28 | pattern | accepted | 17 | 502 | 231 |
+| `examples.ts` #3 | pattern | accepted | 17 | 329 | 176 |
+| `examples.ts` #20 | pattern | accepted | 13 | 279 | 135 |
+| `note("60*1000 ~")` | pattern | **refused** | 25 | 233 | 175 |
+| Euclid `*8`, `every`, `jux(fast(2))` | pattern | **refused** | 13 | 380 | 238 |
+| nested arpeggio, `.slow(4)` | pattern | accepted | 3 | 54 | 35 |
+| flat arpeggio, `.slow(4)` | pattern | accepted | 3 | 33 | 23 |
+
+The other 58 sources have work bounds of 13 to 256 and event bounds of 3
+to 15. Every source fits 3,500 work and 256 events; the largest,
+kalimba-garden, uses 72% of the work limit. No bound was below its counted
+worst block. The nested and flat arpeggios differ by 1.6× in work and not at
+all in events.
+
+### Depth and exact-time growth
+
+`Pat::query` now also records how many calls are open at once and the
+largest numerator or denominator of any queried time. The property test
+compares them with `query_cost`'s depth and magnitude. A query's own size is
+its times over their common denominator, plus one cycle: `rev` reflects
+`[c, c + 1/90)` to `[c + 89/90, c + 1)` in the same cycle, which adds up to
+one denominator to the numerator, not a factor.
+
+The first sweep found one wrong rule. `merge_at_onset` requeries the provider
+from an onset its left side computed, and the provider's maps grow that time
+again, so the growths multiply; the rule had taken their maximum. With the
+product, 100 cases and 3,000 more (seeds 7 and 12,345) hold for events,
+work, depth and magnitude. Depth held everywhere from the start.
+
+The counters cost no measurable query time: `bench/exact_origin/query` and
+`bench/jux/query` (release wasm-gc) moved by 0 to 10% between runs either
+way, the same as the spread between runs without them.
