@@ -34,11 +34,13 @@ pub fn init_sample_store() -> Int32 {
 
 ///|
 /// A context of this format that compiles graphs over the sample store, or
-/// over an empty store before `init_sample_store`.
+/// over an empty store before `init_sample_store`. The format comes from
+/// JavaScript as plain numbers, so it is parsed here.
 fn sample_context(
   sample_rate : Double,
   block_size : Int32,
-) -> @moondsp.DspContext {
+) -> @moondsp.DspContext raise @moondsp.DspValueError {
+  let sample_rate = @moondsp.SampleRate(sample_rate)
   match sample_store.val {
     Some(samples) => @moondsp.DspContext(sample_rate~, block_size~, samples~)
     None => @moondsp.DspContext(sample_rate~, block_size~)

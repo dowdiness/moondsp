@@ -199,7 +199,10 @@ test "resolve: empty binding map produces empty controls" {
 
 ///|
 test "integration: resolved controls accepted by VoicePool::note_on" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let template = [
     @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
     @moondsp.DspNode::gain(0, 0.3),

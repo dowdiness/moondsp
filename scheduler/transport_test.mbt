@@ -9,7 +9,10 @@ fn transport_fixture(
   @moondsp.AudioBuffer,
   @moondsp.AudioBuffer,
 ) raise {
-  let ctx = @moondsp.DspContext(sample_rate~, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(sample_rate),
+    block_size=128,
+  )
   let template = @moondsp.AnalyzedGraph::analyze([
     @moondsp.DspNode::constant(1.0),
     @moondsp.DspNode::adsr(

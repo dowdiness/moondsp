@@ -33,9 +33,9 @@ signal processing leaf layer:
 
 | Category | Types / Primitives | Key operations |
 |---|---|---|
-| **Context & Buffers** | `DspContext`, `AudioBuffer` | `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `sanitize_buffer` |
-| **Generators** | `Oscillator`, `Noise`, `Waveform` | `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
-| **Envelopes & Modulation** | `Adsr`, `ParamSmoother`, `EnvStage` | `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
+| **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `sanitize_buffer` |
+| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
+| **Envelopes & Modulation** | `Adsr`, `ParamSmoother`, `Smoothable`, `EnvStage` | `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `Pan`, `StereoReverb` | `Biquad::update`, `Biquad::process`, `Biquad::tick`, `Pan::process`, `pan_left_gain`, `pan_right_gain`, `StereoReverb::process` |
 | **Dynamics & Routing** | `Gain`, `Mix`, `Clip`, `DelayLine` | `Gain::process`, `Mix::process`, `Clip::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `max_feedback_amount` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
@@ -45,10 +45,19 @@ signal processing leaf layer:
 `DspContext` carries the sample rate and block size. `AudioBuffer` wraps a
 `FixedArray[Double]` used for one block of samples.
 
+Values are parsed once, where they enter, into types that cannot hold a bad
+value: `SampleRate(hz)` is finite and at least 1 Hz, and `PhaseStep(freq_hz,
+sample_rate)` is a finite phase step. Both raise `DspValueError` on bad
+input. Code that holds them needs no checks, so processors do not re-check
+the sample rate, and an oscillator's phase cannot become NaN.
+
 ```mbt check
 ///|
 test "render one oscillator block" {
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=128)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let output = context.make_buffer()
   let oscillator = @dsp.Oscillator()
 
@@ -56,7 +65,7 @@ test "render one oscillator block" {
     context~,
     output~,
     waveform=@dsp.Waveform::Sine,
-    freq_hz=440.0,
+    step=@dsp.PhaseStep(440.0, context.sample_rate()),
   )
 
   assert_eq(output.length(), 128)
@@ -79,7 +88,10 @@ wraps it without copying.
 ```mbt check
 ///|
 test "gain processes a buffer in place" {
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let buffer = @dsp.AudioBuffer::filled(4, init=0.5)
   let gain = @dsp.Gain()
 
@@ -118,7 +130,10 @@ example generates a saw wave, filters it, and pans it to stereo:
 ```mbt check
 ///|
 test "process a mono source into stereo" {
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=16)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let mono = context.make_buffer()
   let left = context.make_buffer()
   let right = context.make_buffer()
@@ -130,7 +145,7 @@ test "process a mono source into stereo" {
     context~,
     output=mono,
     waveform=@dsp.Waveform::Saw,
-    freq_hz=220.0,
+    step=@dsp.PhaseStep(220.0, context.sample_rate()),
   )
   assert_true(filter.update(context, @dsp.BiquadMode::LowPass, 1200.0, 0.707))
   filter.process(context, mono)

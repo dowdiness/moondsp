@@ -116,9 +116,11 @@ pub fn graph_host_init(sample_rate : Double) -> Bool {
     return graph_host_reject(InvalidState, "Engine already initialized")
   }
   let context = @moondsp.DspContext::DspContext(
-    sample_rate~,
+    sample_rate=@moondsp.SampleRate(sample_rate),
     block_size=GRAPH_HOST_BLOCK_SIZE,
-  )
+  ) catch {
+    error => return graph_host_reject(InvalidState, @debug.to_string(error))
+  }
   try {
     graph_host_engine.val = Some(
       @lifecycle.Engine::Engine(context, @runtime.BoundDsp::process),

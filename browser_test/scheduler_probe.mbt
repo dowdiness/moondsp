@@ -84,11 +84,19 @@ fn init_scheduler_probe_graph_with_waveform(
   block_size : Int32,
   waveform : @moondsp.Waveform,
 ) -> Bool {
-  if sample_rate <= 0.0 || block_size <= 0 {
+  if block_size <= 0 {
     reset_scheduler_probe_graph()
     return false
   }
-  let ctx = @moondsp.DspContext(sample_rate~, block_size~)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(sample_rate),
+    block_size~,
+  ) catch {
+    _ => {
+      reset_scheduler_probe_graph()
+      return false
+    }
+  }
   try
     @moondsp.BoundVoicePool(
       @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),

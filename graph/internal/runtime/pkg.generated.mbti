@@ -63,7 +63,6 @@ pub fn Dsp::validate_controls(Self, Array[@model.GraphControl]) -> Result[Unit, 
 
 #derive(@debug.Debug)
 pub enum GraphCompileError {
-  InvalidSampleRate(Double)
   MissingOutput(@model.DspNodeKind)
   MultipleOutputs(@model.DspNodeKind)
   WrongOutputKind(Int32, @model.DspNodeKind, @model.DspNodeKind)

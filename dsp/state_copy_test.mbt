@@ -1,6 +1,9 @@
 ///|
 test "copied envelope history retains destination timing" {
-  let context = @dsp.DspContext(sample_rate=1000.0, block_size=16)
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(1000.0),
+    block_size=16,
+  )
   let old = @dsp.Adsr(
     attack_ms=100.0,
     decay_ms=100.0,

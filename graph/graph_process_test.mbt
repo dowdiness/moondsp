@@ -1,7 +1,7 @@
 ///|
 test "compiled dsp renders a constant graph" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [
@@ -25,7 +25,7 @@ test "compiled dsp renders a constant graph" {
 ///|
 test "compiled dsp renders an oscillator gain clip chain" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
   let nodes = [
@@ -52,7 +52,7 @@ test "compiled dsp renders an oscillator gain clip chain" {
 ///|
 test "compiled dsp mixes two constants" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [
@@ -78,7 +78,7 @@ test "compiled dsp mixes two constants" {
 ///|
 test "compiled dsp noise graph stays bounded and non-zero" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
   let nodes = [@graph.DspNode::noise(NOISE_SEED), @graph.DspNode::output(0)]
@@ -99,7 +99,7 @@ test "compiled dsp noise graph stays bounded and non-zero" {
 ///|
 test "compiled dsp applies adsr envelope through multiply" {
   let context = DspContext(
-    sample_rate=ADSR_TEST_SAMPLE_RATE,
+    sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [
@@ -137,44 +137,9 @@ test "compiled dsp applies adsr envelope through multiply" {
 }
 
 ///|
-test "compiled dsp resets adsr state on invalid context" {
-  let valid_context = DspContext(
-    sample_rate=ADSR_TEST_SAMPLE_RATE,
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let invalid_context = DspContext(
-    sample_rate=ZERO_SAMPLE,
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let nodes = [
-    @graph.DspNode::output(1),
-    @graph.DspNode::mul(3, 2),
-    @graph.DspNode::adsr(
-      attack_ms=ADSR_ATTACK_MS,
-      decay_ms=ADSR_DECAY_MS,
-      sustain=ADSR_SUSTAIN_LEVEL,
-      release_ms=ADSR_RELEASE_MS,
-    ),
-    @graph.DspNode::constant(UNIT_SAMPLE),
-  ]
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
-    valid_context,
-  ).unwrap()
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  assert_true(compiled.apply_control(@graph.GraphControl::gate_on(2)) is Ok(_))
-  compiled.process(valid_context, output)
-  compiled.process(invalid_context, output)
-  compiled.process(valid_context, output)
-
-  assert_true(output.every(sample => sample == ZERO_SAMPLE))
-}
-
-///|
 test "compiled dsp applies low-pass biquad in graph" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
   let nodes = [
@@ -205,7 +170,7 @@ test "compiled dsp applies low-pass biquad in graph" {
 ///|
 test "compiled dsp applies delay line in graph across blocks" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [
@@ -241,11 +206,11 @@ test "compiled dsp applies delay line in graph across blocks" {
 ///|
 test "compiled dsp silences when runtime block exceeds compiled capacity" {
   let compile_context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let runtime_context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
   let nodes = [
@@ -266,7 +231,7 @@ test "compiled dsp silences when runtime block exceeds compiled capacity" {
 ///|
 test "compiled dsp: oscillator reads frequency from input buffer" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [
@@ -289,7 +254,7 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
 ///|
 test "compiled dsp: FM oscillator with modulated frequency" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
   let nodes = [
@@ -314,7 +279,7 @@ test "compiled dsp: FM oscillator with modulated frequency" {
 ///|
 test "process: clean graph has zero sanitized count" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [
@@ -333,7 +298,7 @@ test "process: clean graph has zero sanitized count" {
 ///|
 test "process: NaN constant is rejected at compile time" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [
@@ -349,7 +314,7 @@ test "process: NaN constant is rejected at compile time" {
 ///|
 test "process: last_sanitized_count resets each call" {
   let context = DspContext(
-    sample_rate=STANDARD_SAMPLE_RATE,
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let nodes = [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)]

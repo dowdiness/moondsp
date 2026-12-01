@@ -18,7 +18,10 @@ fn mount(
 
 ///|
 test "numeric batches are bounded atomic and mount-local" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let engine = @lifecycle.Engine::Engine(
     ctx,
     @runtime.BoundDsp::process,
@@ -118,7 +121,10 @@ test "numeric batches are bounded atomic and mount-local" {
 
 ///|
 test "numeric gates retain supplied order and reject atomically" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let engine = @lifecycle.Engine::Engine(ctx, @runtime.BoundDsp::process)
   let nodes = [
     @model.DspNode::constant(99.0),
@@ -169,7 +175,10 @@ test "numeric gates retain supplied order and reject atomically" {
 
 ///|
 test "targets resolve before registration and are independent of authoring arrays" {
-  let ctx = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let engine = @lifecycle.Engine::Engine(
     ctx,
     @runtime.BoundDsp::process,

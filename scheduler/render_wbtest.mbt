@@ -1,6 +1,9 @@
 ///|
 test "Unrepresentable render frame silences dry and send without accepting queued edits" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let pool = @moondsp.BoundVoicePool(
     @moondsp.AnalyzedGraph::analyze([
       @moondsp.DspNode::constant(1.0),

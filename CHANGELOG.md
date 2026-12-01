@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `SampleRate` and `PhaseStep` are parsed values. `SampleRate(hz)` is finite
+  and at least 1 Hz; `PhaseStep(freq_hz, sample_rate)` is a finite phase step
+  per sample. Both raise `DspValueError` on bad input, where the value enters.
+- `Oscillator::tick` and `Oscillator::tick_waveform` take an optional
+  `phase_offset_turns` for phase modulation by any signal, on every waveform.
+  The sample is read that many turns away from the oscillator's phase; the
+  offset never accumulates in the phase.
+- `DspContext::shorter_blocks` gives the context at every block size up to its
+  own, for hosts that render shorter blocks.
 - The built-in sample bank holds nine recordings from the Versilian Community
   Sample Library (CC0), named after their instrument and measured root:
   `piano_c2`, `piano_c4`, `piano_c6`, `upright_a4`, `mbira_e3`, `mbira_b4`,
@@ -45,6 +54,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** values are parsed once instead of checked everywhere.
+  `DspContext` takes a `SampleRate` and raises `InvalidBlockSize` for a
+  negative block size, instead of turning bad values into 0;
+  `DspContext::sample_rate` returns the `SampleRate`. Processors, graphs, and
+  engines no longer re-check the sample rate, and
+  `GraphCompileError::InvalidSampleRate` is gone. `StereoReverb` takes a
+  `SampleRate`. `DspContext::with_block_size` is replaced by `shorter_blocks`.
+- **Breaking:** `Oscillator::tick`, `tick_waveform`, `process`, and
+  `process_waveform` take `step~ : PhaseStep` instead of a frequency and
+  check nothing, so an oscillator's phase cannot become NaN. Graphs parse
+  frequency signals and node values into steps and play silence for ones that
+  are not finite, as before; the browser demo parses its numbers per call.
+- **Breaking:** `ParamSmoother[T]` glides values of a `Smoothable` type
+  (`PhaseStep`, or your own) instead of `Double`. It holds only valid values,
+  so `set_target` no longer ignores bad input; its constructor raises
+  `InvalidSmoothingTime` for a negative or non-finite time. `from_context`,
+  `set_smoothing_time`, and `set_smoothing_time_from_context` are removed.
 - **Breaking:** the playback-input wire is schema 2:
   `{ "schema": 2, "text": ..., "draft": { "version": ..., "sourceMap": ... } }`.
   `kind` is gone: the text decides whether it is a pattern or a song, and a
@@ -205,6 +231,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An oscillator's phase stays in [0, 1). A tiny negative step used to round
+  to exactly 1.0; it now wraps to 0.0.
+- `Biquad::update` accepts a cutoff below Nyquist at any sample rate. At a
+  huge rate, `2π · cutoff` used to overflow before the divide and reject it.
 - `.s(...)` no longer gets slower as a note goes on. To read the instrument
   at a note's onset, each later block queried the instruments over the whole
   note so far: `note("60").slow(65536).s("bass pad")` cost about 16 times the

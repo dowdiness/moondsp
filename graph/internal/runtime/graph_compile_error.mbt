@@ -18,7 +18,6 @@ pub extend GraphInputSlot with Eq::{not_equal, equal}
 ///|
 #derive(Debug)
 pub enum GraphCompileError {
-  InvalidSampleRate(Double)
   MissingOutput(DspNodeKind)
   MultipleOutputs(DspNodeKind)
   WrongOutputKind(Int32, DspNodeKind, DspNodeKind)
@@ -80,10 +79,7 @@ fn build_template_program(
   context : DspContext,
   output_kind : DspNodeKind,
 ) -> Result[GraphProgram, GraphCompileError] {
-  let sample_rate = context.sample_rate()
-  if !@dsp.is_finite_positive(sample_rate) {
-    return Err(GraphCompileError::InvalidSampleRate(sample_rate))
-  }
+  let sample_rate = context.sample_rate().hz()
   match
     authoring_graph_compile_error(
       compiled_template.authoring_nodes(),
@@ -128,10 +124,7 @@ fn build_graph_program(
   context : DspContext,
   output_kind : DspNodeKind,
 ) -> Result[GraphProgram, GraphCompileError] {
-  let sample_rate = context.sample_rate()
-  if !@dsp.is_finite_positive(sample_rate) {
-    return Err(GraphCompileError::InvalidSampleRate(sample_rate))
-  }
+  let sample_rate = context.sample_rate().hz()
   let output_count = count_output_kind(nodes, output_kind)
   if output_count == 0 {
     return Err(GraphCompileError::MissingOutput(output_kind))

@@ -55,9 +55,7 @@ pub fn[G] Engine::Engine(
   render : (G, @dsp.DspContext, @dsp.AudioBuffer) -> Unit,
   capacity~ : Int32 = 16,
 ) -> Engine[G] raise LifecycleError {
-  guard capacity > 0 &&
-    context.block_size() > 0 &&
-    @dsp.is_finite_positive(context.sample_rate()) else {
+  guard capacity > 0 && context.block_size() > 0 else {
     raise InvalidConfiguration
   }
   { context, render, slots: FixedArray::make(capacity, None), state: Mounting, }

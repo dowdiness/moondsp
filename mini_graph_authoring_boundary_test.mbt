@@ -100,7 +100,10 @@ fn resolve_mini_graph_controls(
 
 ///|
 test "Mini graph boundary: sound selects template and controls resolve" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let bd = prepared_bd_graph_template(ctx)
   let event = first_mini_event(
     "s(\"bd\").lpf(1200).hpf(80).gain(0.5).pan(-0.25)",
@@ -126,7 +129,10 @@ test "Mini graph boundary: sound selects template and controls resolve" {
 
 ///|
 test "Mini graph boundary: missing selected template is diagnostic" {
-  let ctx = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let bd = prepared_bd_graph_template(ctx)
   let event = first_mini_event("s(\"sd\").gain(0.5)")
   match resolve_mini_graph_controls(event, [bd]) {

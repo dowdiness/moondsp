@@ -1,114 +1,79 @@
 ///|
-/// Stateful one-pole smoother for click-free control changes.
-pub struct ParamSmoother {
-  priv mut current : Double
-  priv mut target : Double
-  priv mut coeff : Double
+/// A value a `ParamSmoother` can glide. `toward(current, target, keep)` is
+/// the weighted mean `keep · current + (1 − keep) · target`, with `keep` in
+/// [0, 1]. A weighted mean lies between its two values, so an implementation
+/// keeps its type's invariant without a check.
+pub(open) trait Smoothable {
+  fn toward(Self, Self, Double) -> Self
 }
 
 ///|
-/// Create a parameter smoother from an initial value, smoothing time, and
-/// explicit sample rate.
-pub fn ParamSmoother::ParamSmoother(
-  initial : Double,
-  smoothing_ms : Double,
-  sample_rate : Double,
-) -> ParamSmoother {
-  let normalized = normalize_param_value(initial)
-  {
-    current: normalized,
-    target: normalized,
-    coeff: smoothing_coeff(smoothing_ms, sample_rate),
+/// At rest it returns `target` exactly.
+pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
+  if current.turns == target.turns {
+    target
+  } else {
+    { turns: keep * current.turns + (1.0 - keep) * target.turns, }
   }
 }
 
 ///|
-/// Create a parameter smoother using the sample rate stored in a DSP context.
-pub fn ParamSmoother::from_context(
-  initial : Double,
-  smoothing_ms : Double,
-  context : DspContext,
-) -> ParamSmoother {
-  ParamSmoother(initial, smoothing_ms, context.sample_rate())
+/// One-pole smoother for click-free control changes. It holds values of a
+/// type that keeps its own invariant (`PhaseStep`, or one of yours), so every
+/// value it holds or returns is valid.
+pub struct ParamSmoother[T] {
+  priv mut current : T
+  priv mut target : T
+  priv keep : Double
 }
 
 ///|
-/// Return the current smoothed value.
-pub fn ParamSmoother::current(self : ParamSmoother) -> Double {
+/// A smoother resting at `initial` that glides toward each new target with
+/// time constant `smoothing_ms` (0 jumps at once).
+pub fn[T] ParamSmoother::ParamSmoother(
+  initial : T,
+  smoothing_ms~ : Double,
+  sample_rate~ : SampleRate,
+) -> ParamSmoother[T] raise DspValueError {
+  guard is_finite(smoothing_ms) && smoothing_ms >= 0.0 else {
+    raise InvalidSmoothingTime(smoothing_ms)
+  }
+  let keep = if smoothing_ms == 0.0 {
+    0.0
+  } else {
+    @math.exp(-1000.0 / (smoothing_ms * sample_rate.hz()))
+  }
+  { current: initial, target: initial, keep, }
+}
+
+///|
+/// The current smoothed value.
+pub fn[T] ParamSmoother::current(self : ParamSmoother[T]) -> T {
   self.current
 }
 
 ///|
-/// Return the current target value.
-pub fn ParamSmoother::target(self : ParamSmoother) -> Double {
+/// The value the smoother glides toward.
+pub fn[T] ParamSmoother::target(self : ParamSmoother[T]) -> T {
   self.target
 }
 
 ///|
-/// Immediately snap both the current and target value to a new point.
-pub fn ParamSmoother::reset(self : ParamSmoother, value : Double) -> Unit {
-  let normalized = normalize_param_value(value)
-  self.current = normalized
-  self.target = normalized
+/// Jump to `value` at once and rest there.
+pub fn[T] ParamSmoother::reset(self : ParamSmoother[T], value : T) -> Unit {
+  self.current = value
+  self.target = value
 }
 
 ///|
-/// Update the smoothing time using an explicit sample rate.
-pub fn ParamSmoother::set_smoothing_time(
-  self : ParamSmoother,
-  smoothing_ms : Double,
-  sample_rate : Double,
-) -> Unit {
-  self.coeff = smoothing_coeff(smoothing_ms, sample_rate)
+/// Glide toward `value` from now on.
+pub fn[T] ParamSmoother::set_target(self : ParamSmoother[T], value : T) -> Unit {
+  self.target = value
 }
 
 ///|
-/// Update the smoothing time using the sample rate stored in a DSP context.
-pub fn ParamSmoother::set_smoothing_time_from_context(
-  self : ParamSmoother,
-  smoothing_ms : Double,
-  context : DspContext,
-) -> Unit {
-  self.set_smoothing_time(smoothing_ms, context.sample_rate())
-}
-
-///|
-/// Set a new target value. Invalid inputs are ignored to keep the state
-/// deterministic inside the audio path.
-pub fn ParamSmoother::set_target(self : ParamSmoother, value : Double) -> Unit {
-  if is_finite(value) {
-    self.target = value
-  }
-}
-
-///|
-/// Advance the smoother by one sample.
-pub fn ParamSmoother::tick(self : ParamSmoother) -> Double {
-  if self.current == self.target {
-    return self.current
-  }
-
-  self.current = self.target + self.coeff * (self.current - self.target)
+/// Advance the smoother by one sample and return its value.
+pub fn[T : Smoothable] ParamSmoother::tick(self : ParamSmoother[T]) -> T {
+  self.current = T::toward(self.current, self.target, self.keep)
   self.current
-}
-
-///|
-fn smoothing_coeff(smoothing_ms : Double, sample_rate : Double) -> Double {
-  if !is_finite(smoothing_ms) ||
-    !is_finite(sample_rate) ||
-    smoothing_ms <= 0.0 ||
-    sample_rate <= 0.0 {
-    0.0
-  } else {
-    @math.exp(-1000.0 / (smoothing_ms * sample_rate))
-  }
-}
-
-///|
-fn normalize_param_value(value : Double) -> Double {
-  if is_finite(value) {
-    value
-  } else {
-    0.0
-  }
 }

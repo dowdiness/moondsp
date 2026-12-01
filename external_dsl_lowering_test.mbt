@@ -39,7 +39,10 @@ fn unresolved_external_reference_fixture() -> Result[
 
 ///|
 test "external DSL lowering contract: generated graph compiles with bindings" {
-  let context = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let fixture = valid_external_lowering_fixture()
   let template = @moondsp.AnalyzedGraph::analyze(fixture.nodes)
   let bindings = fixture.bindings.build(template).unwrap()
@@ -64,7 +67,10 @@ test "external DSL lowering contract: unresolved references reject before analyz
 
 ///|
 test "external DSL lowering contract: compile errors preserve last good runtime" {
-  let context = @moondsp.DspContext(sample_rate=48000.0, block_size=16)
+  let context = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
   let last_good = @moondsp.Dsp::compile_result(
     @moondsp.AnalyzedGraph::analyze([
       @moondsp.DspNode::constant(0.25),

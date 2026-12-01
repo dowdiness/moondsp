@@ -298,7 +298,10 @@ pub fn ClapSynthEngine::ClapSynthEngine(
   max_block_size~ : Int32 = DEFAULT_MAX_BLOCK_SIZE,
   max_voices~ : Int32 = DEFAULT_MAX_VOICES,
 ) -> ClapSynthEngine raise ClapEngineError {
-  if !is_valid_sample_rate(sample_rate) {
+  let rate = @moondsp.SampleRate(sample_rate) catch {
+    _ => raise ClapEngineError::InvalidSampleRate
+  }
+  guard rate.hz() >= MIN_SAFE_SAMPLE_RATE else {
     raise ClapEngineError::InvalidSampleRate
   }
   if max_block_size <= 0 {
@@ -307,7 +310,9 @@ pub fn ClapSynthEngine::ClapSynthEngine(
   if max_voices <= 0 {
     raise ClapEngineError::InvalidMaxVoices
   }
-  let ctx = @moondsp.DspContext(sample_rate~, block_size=max_block_size)
+  let ctx = @moondsp.DspContext(sample_rate=rate, block_size=max_block_size) catch {
+    _ => raise ClapEngineError::InvalidMaxBlockSize
+  }
   let template = @moondsp.AnalyzedGraph::analyze(default_synth_template())
   let pool = @moondsp.BoundVoicePool(
     template,
@@ -337,9 +342,7 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     pool,
     left: @moondsp.AudioBuffer::filled(max_block_size),
     right: @moondsp.AudioBuffer::filled(max_block_size),
-    render_contexts: FixedArray::makei(max_block_size + 1, block_size => {
-      ctx.with_block_size(block_size)
-    }),
+    render_contexts: ctx.shorter_blocks(),
     active_notes: ActiveNoteTable(max_voices),
     last_frame_count: 0,
     params,

@@ -27,7 +27,7 @@ fn assert_invalid_voice_handle(
 
 ///|
 test "is_voice_finished returns false during active envelope" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [
     DspNode::oscillator(Waveform::Sine, 440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
@@ -43,7 +43,7 @@ test "is_voice_finished returns false during active envelope" {
 
 ///|
 test "is_voice_finished returns true after envelope completes release" {
-  let ctx = DspContext(sample_rate=1000.0, block_size=8)
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = [
     DspNode::oscillator(Waveform::Sine, 100.0),
     DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=1.0),
@@ -63,7 +63,7 @@ test "is_voice_finished returns true after envelope completes release" {
 
 ///|
 test "is_voice_finished returns true for graph with no ADSR when output is silent" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(0.0), DspNode::output(0)]
   let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
   let buf = AudioBuffer::filled(4)
@@ -73,7 +73,7 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
 
 ///|
 test "is_voice_finished returns false when delay tail is audible" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [
     DspNode::oscillator(Waveform::Sine, 440.0),
     DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=0.0),
@@ -97,7 +97,7 @@ test "is_voice_finished returns false when delay tail is audible" {
 
 ///|
 test "voice pool constructor accepts valid template" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = Ok(@voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx)) catch {
     e => Err(e)
@@ -108,7 +108,7 @@ test "voice pool constructor accepts valid template" {
 
 ///|
 test "voice pool constructor rejects invalid template" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes : Array[DspNode] = []
   let pool = Ok(@voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx)) catch {
     e => Err(e)
@@ -118,7 +118,7 @@ test "voice pool constructor rejects invalid template" {
 
 ///|
 test "voice pool constructor rejects template with orphan ADSR" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   // ADSR at index 1 is unwired — gain reads from osc (0), not adsr (1).
   // Without the orphan-ADSR guard, VoicePool::note_on would silently no-op
   // `gate_on(1)` and voices would play with a flat envelope.
@@ -136,7 +136,7 @@ test "voice pool constructor rejects template with orphan ADSR" {
 
 ///|
 test "voice pool constructor accepts wired-ADSR template via envelope_gain" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let template = [
     DspNode::oscillator(Waveform::Sine, 440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
@@ -151,7 +151,7 @@ test "voice pool constructor accepts wired-ADSR template via envelope_gain" {
 
 ///|
 test "set_template rejects template with orphan ADSR" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let wired_template = [
     DspNode::oscillator(Waveform::Sine, 440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
@@ -175,7 +175,7 @@ test "set_template rejection leaves previous template intact" {
   // Regression guard: a failed set_template must not partially mutate state.
   // note_on must still work against the original (wired) template after the
   // rejected attempt.
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let wired_template = [
     DspNode::oscillator(Waveform::Sine, 440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
@@ -199,7 +199,7 @@ test "set_template rejection leaves previous template intact" {
 
 ///|
 test "set_template accepts valid template" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx)
   let new_nodes = [DspNode::constant(880.0), DspNode::output(0)]
@@ -208,7 +208,7 @@ test "set_template accepts valid template" {
 
 ///|
 test "set_template rejects invalid template" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx)
   assert_true(pool.set_template(AnalyzedGraph::analyze([])) is Err(_))
@@ -216,7 +216,7 @@ test "set_template rejects invalid template" {
 
 ///|
 test "bound voice pool constructor accepts valid empty bindings" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = Ok(
     @voice.BoundVoicePool(
@@ -232,7 +232,7 @@ test "bound voice pool constructor accepts valid empty bindings" {
 
 ///|
 test "bound voice pool constructor reports invalid bindings" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let result = Ok(
     @voice.BoundVoicePool(
@@ -259,7 +259,7 @@ test "bound voice pool constructor reports invalid bindings" {
 
 ///|
 test "bound voice pool set_template rejection leaves prior bindings active" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes_a = [DspNode::oscillator(Waveform::Sine, 440.0), DspNode::output(0)]
   let nodes_b = [DspNode::noise(1U), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
@@ -290,7 +290,7 @@ test "bound voice pool set_template rejection leaves prior bindings active" {
 
 ///|
 test "bound voice live control updates one active voice" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -319,7 +319,7 @@ test "bound voice live control updates one active voice" {
 
 ///|
 test "bound voice live control rejects stale handles" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -343,7 +343,7 @@ test "bound voice live control rejects stale handles" {
 
 ///|
 test "bound voice live control invalid batch leaves voice unchanged" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -374,7 +374,7 @@ test "bound voice live control invalid batch leaves voice unchanged" {
 
 ///|
 test "multi voice rejection preserves earlier targets and diagnostic order" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let template = AnalyzedGraph::analyze([
     DspNode::constant(1.0),
     DspNode::output(0),
@@ -438,7 +438,7 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
 
 ///|
 test "bound voice live control leaves future voice template unchanged" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -470,7 +470,7 @@ test "bound voice live control leaves future voice template unchanged" {
 
 ///|
 test "bound voice graph-control note_on reuses template defaults" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -498,7 +498,7 @@ test "bound voice graph-control note_on reuses template defaults" {
 
 ///|
 test "bound voice graph-control invalid steal leaves active voice unchanged" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -529,7 +529,7 @@ test "bound voice graph-control invalid steal leaves active voice unchanged" {
 
 ///|
 test "bound voice prevalidated params4 id sets params and rejects invalid steal" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -587,7 +587,7 @@ test "bound voice prevalidated params4 id sets params and rejects invalid steal"
 
 ///|
 test "note_on allocates a voice and returns valid handle" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
   let handle = pool.note_on([])
@@ -597,7 +597,7 @@ test "note_on allocates a voice and returns valid handle" {
 
 ///|
 test "note_on fills pool to capacity" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
   for i = 0; i < 4; i = i + 1 {
@@ -609,7 +609,7 @@ test "note_on fills pool to capacity" {
 
 ///|
 test "note_on steals oldest active when pool is full" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=2)
   let h1 = pool.note_on([]).unwrap()
@@ -621,7 +621,7 @@ test "note_on steals oldest active when pool is full" {
 
 ///|
 test "note_off transitions voice to Releasing" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [
     DspNode::constant(440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
@@ -636,7 +636,7 @@ test "note_off transitions voice to Releasing" {
 
 ///|
 test "note_off_result transitions voice to Releasing" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [
     DspNode::constant(440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
@@ -651,7 +651,7 @@ test "note_off_result transitions voice to Releasing" {
 
 ///|
 test "stale handle note_off_result returns error" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let h1 = pool.note_on([]).unwrap()
@@ -661,7 +661,7 @@ test "stale handle note_off_result returns error" {
 
 ///|
 test "stale handle note_off_result reports invalid handle" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let h1 = pool.note_on([]).unwrap()
@@ -671,7 +671,7 @@ test "stale handle note_off_result reports invalid handle" {
 
 ///|
 test "stale handle voice_state returns Idle" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let h1 = pool.note_on([]).unwrap()
@@ -681,7 +681,7 @@ test "stale handle voice_state returns Idle" {
 
 ///|
 test "stale handle set_voice_pan_result returns error" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let h1 = pool.note_on([]).unwrap()
@@ -691,7 +691,7 @@ test "stale handle set_voice_pan_result returns error" {
 
 ///|
 test "stale handle set_voice_pan_result reports invalid handle" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let h1 = pool.note_on([]).unwrap()
@@ -702,7 +702,7 @@ test "stale handle set_voice_pan_result reports invalid handle" {
 ///|
 test "drum template sd: noise envelope decays to silence via envelope_gain" {
   // Exact sd_template from browser_scheduler: noise → biquad → adsr → envelope_gain → output
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes = [
     DspNode::noise(12345U),
     DspNode::biquad(
@@ -742,7 +742,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
 
 ///|
 test "process produces stereo output from mono voices" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
   ignore(pool.note_on([]))
@@ -758,7 +758,7 @@ test "process produces stereo output from mono voices" {
 
 ///|
 test "process pans hard left" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
   let handle = pool.note_on([]).unwrap()
@@ -774,7 +774,7 @@ test "process pans hard left" {
 
 ///|
 test "set_voice_pan_result pans hard right" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
   let handle = pool.note_on([]).unwrap()
@@ -790,7 +790,7 @@ test "set_voice_pan_result pans hard right" {
 
 ///|
 test "shared send follows post-pan voice output and resets per note" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let handle = pool.note_on([]).unwrap()
@@ -818,7 +818,7 @@ test "shared send follows post-pan voice output and resets per note" {
 
 ///|
 test "voice gain scales dry and send before pan; gain and pan reset per note" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let handle = pool.note_on([]).unwrap()
@@ -851,7 +851,7 @@ test "voice gain scales dry and send before pan; gain and pan reset per note" {
 
 ///|
 test "process reclaims finished releasing voices" {
-  let ctx = DspContext(sample_rate=1000.0, block_size=8)
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = [
     DspNode::constant(0.0),
     DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=0.0),
@@ -872,7 +872,7 @@ test "process reclaims finished releasing voices" {
 
 ///|
 test "kill immediately idles an active voice" {
-  let ctx = DspContext(sample_rate=1000.0, block_size=8)
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = [
     DspNode::constant(1.0),
     DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=100.0),
@@ -895,7 +895,7 @@ test "kill immediately idles an active voice" {
 
 ///|
 test "kill_result immediately idles an active voice" {
-  let ctx = DspContext(sample_rate=1000.0, block_size=8)
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = [
     DspNode::constant(1.0),
     DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=100.0),
@@ -918,7 +918,7 @@ test "kill_result immediately idles an active voice" {
 
 ///|
 test "bound note_off_result transitions voice to Releasing" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [
     DspNode::constant(440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
@@ -938,7 +938,7 @@ test "bound note_off_result transitions voice to Releasing" {
 
 ///|
 test "bound note_off_result reports stale handle" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -955,7 +955,7 @@ test "bound note_off_result reports stale handle" {
 
 ///|
 test "bound set_voice_pan_result pans hard left" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -976,7 +976,7 @@ test "bound set_voice_pan_result pans hard left" {
 
 ///|
 test "bound set_voice_pan_result reports stale handle" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [DspNode::constant(440.0), DspNode::output(0)]
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze(nodes),
@@ -992,7 +992,7 @@ test "bound set_voice_pan_result reports stale handle" {
 
 ///|
 test "process mixes multiple voices" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
   ignore(pool.note_on([]))
@@ -1012,7 +1012,7 @@ test "process mixes multiple voices" {
 
 ///|
 test "new voices use updated template after set_template" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes_a = [DspNode::constant(1.0), DspNode::output(0)]
   let nodes_b = [DspNode::constant(2.0), DspNode::output(0)]
   let pool = @voice.VoicePool(
@@ -1035,7 +1035,7 @@ test "new voices use updated template after set_template" {
 
 ///|
 test "rejected note after template replacement preserves old voice and prepared defaults" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let original = AnalyzedGraph::analyze([
     DspNode::constant(0.25),
     DspNode::output(0),
@@ -1076,7 +1076,7 @@ test "rejected note after template replacement preserves old voice and prepared 
 
 ///|
 test "stealing prefers releasing over active" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = [
     DspNode::constant(440.0),
     DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=100.0),
@@ -1097,7 +1097,7 @@ test "stealing prefers releasing over active" {
 
 ///|
 test "VoicePool process sanitizes final mixdown output" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=2)
   ignore(pool.note_on([]))
@@ -1117,7 +1117,7 @@ test "B7: VoicePool constructor with max_voices=0 raises InvalidMaxVoices" {
     DspNode::oscillator(Waveform::Sine, 440.0),
     DspNode::output(0),
   ]
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let template = AnalyzedGraph::analyze(nodes)
   try @voice.VoicePool(template, ctx, max_voices=0) catch {
     e => @debug.assert_eq(e, @voice.VoicePoolError::InvalidMaxVoices)
@@ -1134,7 +1134,7 @@ test "B7: VoicePool constructor with orphan ADSR raises OrphanAdsr" {
     DspNode::adsr(attack_ms=10.0, decay_ms=50.0, sustain=0.5, release_ms=100.0),
     DspNode::output(0),
   ]
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let template = AnalyzedGraph::analyze(nodes)
   try @voice.VoicePool(template, ctx, max_voices=4) catch {
     e => @debug.assert_eq(e, @voice.VoicePoolError::OrphanAdsr)
@@ -1147,7 +1147,7 @@ test "B7: VoicePool constructor with orphan ADSR raises OrphanAdsr" {
 /// B7: VoicePoolError::CompileRejected fires for missing Output.
 test "B7: VoicePool constructor with missing Output raises CompileRejected" {
   let nodes : Array[DspNode] = [DspNode::oscillator(Waveform::Sine, 440.0)]
-  let ctx = DspContext(sample_rate=48000.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let template = AnalyzedGraph::analyze(nodes)
   try @voice.VoicePool(template, ctx, max_voices=4) catch {
     e => @debug.assert_eq(e, @voice.VoicePoolError::CompileRejected)
@@ -1158,7 +1158,7 @@ test "B7: VoicePool constructor with missing Output raises CompileRejected" {
 
 ///|
 test "per-note envelope controls preserve older voices and reset on reuse" {
-  let ctx = DspContext(sample_rate=128.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(128.0), block_size=128)
   let template = AnalyzedGraph::analyze([
     DspNode::constant(1.0),
     DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=0.0),
@@ -1233,7 +1233,7 @@ test "instrument gate follows template changes without mutating note controls" {
       unit=SecondsToMs,
     )
   }
-  let ctx = DspContext(sample_rate=128.0, block_size=128)
+  let ctx = DspContext(sample_rate=SampleRate(128.0), block_size=128)
   let pool = @voice.BoundVoicePool(template(1000.0), ctx, bindings())
   let controls : Map[@control.Control, Double] = Map([(Hold, 2.0)])
   assert_eq(gate_seconds(pool.note_gate(controls)), Some(3.0))
@@ -1266,7 +1266,7 @@ test "instrument gate follows template changes without mutating note controls" {
 
 ///|
 test "followed values reach a releasing voice and end with the voice's slot" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze([
       DspNode::constant(1.0),
@@ -1314,7 +1314,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
 
 ///|
 test "a follower attaches only to voices of the template it was made for" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nodes = [DspNode::constant(1.0), DspNode::output(0)]
   let bindings = ControlBindingBuilder().bind_voice(
     key=@control.Control::Gain,
@@ -1396,7 +1396,11 @@ fn sample_voice_restart(
   })
   let store = @dsp.SampleStore(entries=1, max_length=16, capacity=32)
   assert_eq(store.register(0, first, root_pitch=60.0), None)
-  let ctx = DspContext(sample_rate=48000.0, block_size=4, samples=store)
+  let ctx = DspContext(
+    sample_rate=SampleRate(48000.0),
+    block_size=4,
+    samples=store,
+  )
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze([
       DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
@@ -1475,7 +1479,7 @@ impl @control.ControlSource for SliceRamp with fn each_varying(_, f) {
 
 ///|
 test "controls fixed at onset get no follower; speed and gain follow" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze([
       DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
@@ -1510,7 +1514,11 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   let waveform = FixedArray::make(4800, Float::from_double(0.5))
   let store = @dsp.SampleStore(entries=1, max_length=4800, capacity=9600)
   assert_eq(store.register(0, waveform, root_pitch=60.0), None)
-  let ctx = DspContext(sample_rate=48000.0, block_size=4, samples=store)
+  let ctx = DspContext(
+    sample_rate=SampleRate(48000.0),
+    block_size=4,
+    samples=store,
+  )
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze([
       DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
@@ -1557,7 +1565,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
 
 ///|
 test "one follower sets every target its key binds, each at its scale" {
-  let ctx = DspContext(sample_rate=48000.0, block_size=4)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   // Two gains in series, both following Lpf: the second at twice the value.
   let pool = @voice.BoundVoicePool(
     AnalyzedGraph::analyze([

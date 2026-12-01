@@ -1,35 +1,80 @@
 ///|
+/// A value DSP code cannot run with, and the value given.
+#derive(Debug)
+pub suberror DspValueError {
+  /// Not finite, or below 1 Hz.
+  InvalidSampleRate(Double)
+  /// Negative.
+  InvalidBlockSize(Int32)
+  /// Not finite.
+  InvalidFrequency(Double)
+  /// Not finite, or negative.
+  InvalidSmoothingTime(Double)
+}
+
+///|
+pub impl Show for DspValueError with fn output(self, logger) {
+  match self {
+    InvalidSampleRate(hz) =>
+      logger.write_string("sample rate \{hz} Hz is not finite or below 1 Hz")
+    InvalidBlockSize(frames) =>
+      logger.write_string("block size \{frames} is negative")
+    InvalidFrequency(hz) =>
+      logger.write_string("frequency \{hz} Hz is not finite")
+    InvalidSmoothingTime(ms) =>
+      logger.write_string("smoothing time \{ms} ms is not finite or negative")
+  }
+}
+
+///|
+/// A sample rate in Hz: finite and at least 1 Hz. Parse one with
+/// `SampleRate(hz)` where the rate enters; code that has one needs no checks.
+/// At least 1 Hz keeps `freq_hz / sample_rate` finite for any finite
+/// frequency.
+#valtype
+#derive(Eq, Debug)
+pub struct SampleRate {
+  priv hz : Double
+}
+
+///|
+pub fn SampleRate::SampleRate(hz : Double) -> SampleRate raise DspValueError {
+  guard is_finite(hz) && hz >= 1.0 else { raise InvalidSampleRate(hz) }
+  { hz, }
+}
+
+///|
+/// The rate in Hz.
+pub fn SampleRate::hz(self : SampleRate) -> Double {
+  self.hz
+}
+
+///|
 /// Shared execution context for block-based DSP processing.
 pub struct DspContext {
-  priv sample_rate : Double
+  priv sample_rate : SampleRate
   priv block_size : Int32
   priv samples : SampleStore
 }
 
 ///|
-/// Create a DSP context with normalized runtime parameters. Graphs compiled
-/// with it read recorded waveforms from `samples`, which defaults to a store
-/// with no entries (ADR-0026 Decision 2).
+/// Create a DSP context. `block_size` must not be negative; 0 processes
+/// nothing. Graphs compiled with it read recorded waveforms from `samples`,
+/// which defaults to a store with no entries (ADR-0026 Decision 2).
 pub fn DspContext::DspContext(
-  sample_rate~ : Double,
+  sample_rate~ : SampleRate,
   block_size~ : Int32,
   samples~ : SampleStore = empty_sample_store,
-) -> DspContext {
-  {
-    sample_rate: normalize_sample_rate(sample_rate),
-    block_size: normalize_block_size(block_size),
-    samples,
-  }
+) -> DspContext raise DspValueError {
+  guard block_size >= 0 else { raise InvalidBlockSize(block_size) }
+  { sample_rate, block_size, samples, }
 }
 
 ///|
-/// This context with another block size and the same sample rate and store.
-/// Derive contexts with this instead of constructing one, so the store stays.
-pub fn DspContext::with_block_size(
-  self : DspContext,
-  block_size : Int32,
-) -> DspContext {
-  { ..self, block_size: normalize_block_size(block_size), }
+/// This context at every block size from 0 to its own, indexed by size, with
+/// the same sample rate and store. For hosts that render shorter blocks.
+pub fn DspContext::shorter_blocks(self : DspContext) -> FixedArray[DspContext] {
+  FixedArray::makei(self.block_size + 1, block_size => { ..self, block_size, })
 }
 
 ///|
@@ -40,7 +85,7 @@ pub fn DspContext::samples(self : DspContext) -> SampleStore {
 
 ///|
 /// Return the configured sample rate for this processing context.
-pub fn DspContext::sample_rate(self : DspContext) -> Double {
+pub fn DspContext::sample_rate(self : DspContext) -> SampleRate {
   self.sample_rate
 }
 
@@ -57,22 +102,4 @@ pub fn DspContext::make_buffer(
   init~ : Double = 0.0,
 ) -> AudioBuffer {
   AudioBuffer::filled(self.block_size, init~)
-}
-
-///|
-fn normalize_sample_rate(sample_rate : Double) -> Double {
-  if sample_rate > 0.0 {
-    sample_rate
-  } else {
-    0.0
-  }
-}
-
-///|
-fn normalize_block_size(block_size : Int32) -> Int32 {
-  if block_size > 0 {
-    block_size
-  } else {
-    0
-  }
 }

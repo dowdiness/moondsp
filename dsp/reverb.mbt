@@ -8,9 +8,6 @@ const REVERB_INPUT_GAIN : Double = 0.015
 const REVERB_OUTPUT_GAIN : Double = 0.12
 
 ///|
-const REVERB_DEFAULT_SAMPLE_RATE : Double = 48000.0
-
-///|
 const REVERB_DEFAULT_DECAY_SECONDS : Double = 2.4
 
 ///|
@@ -136,15 +133,11 @@ fn reverb_scaled_delay(base : Int32, sample_rate : Double) -> Int32 {
 
 ///|
 pub fn StereoReverb::StereoReverb(
-  sample_rate : Double,
+  sample_rate : SampleRate,
   decay_seconds~ : Double = REVERB_DEFAULT_DECAY_SECONDS,
   damping~ : Double = REVERB_DEFAULT_DAMPING,
 ) -> StereoReverb {
-  let safe_rate = if is_finite_positive(sample_rate) {
-    sample_rate
-  } else {
-    REVERB_DEFAULT_SAMPLE_RATE
-  }
+  let rate = sample_rate.hz()
   let safe_decay = if !is_finite(decay_seconds) {
     REVERB_DEFAULT_DECAY_SECONDS
   } else {
@@ -157,29 +150,24 @@ pub fn StereoReverb::StereoReverb(
   }
   let comb_tunings = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
   let allpass_tunings = [556, 441, 341, 225]
-  let stereo_spread = reverb_scaled_delay(23, safe_rate)
+  let stereo_spread = reverb_scaled_delay(23, rate)
   {
     left_combs: comb_tunings.map(n => {
-      ReverbComb(
-        reverb_scaled_delay(n, safe_rate),
-        safe_rate,
-        safe_decay,
-        safe_damping,
-      )
+      ReverbComb(reverb_scaled_delay(n, rate), rate, safe_decay, safe_damping)
     }),
     right_combs: comb_tunings.map(n => {
       ReverbComb(
-        reverb_scaled_delay(n, safe_rate) + stereo_spread,
-        safe_rate,
+        reverb_scaled_delay(n, rate) + stereo_spread,
+        rate,
         safe_decay,
         safe_damping,
       )
     }),
     left_allpasses: allpass_tunings.map(n => {
-      ReverbAllpass(reverb_scaled_delay(n, safe_rate))
+      ReverbAllpass(reverb_scaled_delay(n, rate))
     }),
     right_allpasses: allpass_tunings.map(n => {
-      ReverbAllpass(reverb_scaled_delay(n, safe_rate) + stereo_spread)
+      ReverbAllpass(reverb_scaled_delay(n, rate) + stereo_spread)
     }),
   }
 }

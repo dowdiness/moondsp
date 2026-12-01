@@ -50,7 +50,10 @@ instead of implementing your own Worklet bridge.
 ```mbt check
 ///|
 test "mount and play a graph" {
-  let context = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=128)
+  let context = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=128,
+  )
   let engine = @engine.GraphEngine::GraphEngine(context)
   let sound = engine.mount([
     @graph.DspNode::oscillator(@dsp.Waveform::Sine, 375.0),
@@ -84,7 +87,10 @@ writes the mono sum of all playing mounts.
 ```mbt check
 ///|
 test "mix playing mounts" {
-  let context = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let engine = @engine.GraphEngine::GraphEngine(context)
   let quiet = engine.mount([
     @graph.DspNode::constant(0.25),
@@ -126,7 +132,10 @@ playback does not reopen admission.
 ```mbt check
 ///|
 test "play seals mount admission" {
-  let context = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let engine = @engine.GraphEngine::GraphEngine(context, capacity=2)
   let sound = engine.mount([
     @graph.DspNode::constant(0.25),
@@ -182,7 +191,10 @@ is rejected before the buffer changes or any graph advances.
 ```mbt check
 ///|
 test "reject a mismatched output buffer" {
-  let context = @dsp.DspContext::DspContext(sample_rate=48000.0, block_size=4)
+  let context = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
   let engine = @engine.GraphEngine::GraphEngine(context)
   let output = @dsp.AudioBuffer::filled(3, init=0.25)
   let rejected = try {

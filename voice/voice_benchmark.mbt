@@ -122,7 +122,7 @@ fn bench_full_voice_nodes() -> Array[@graph.DspNode] {
 ///|
 test "bench voice: minimal_voice template compiles + pool accepts" {
   let ctx = @dsp.DspContext(
-    sample_rate=BENCH_SAMPLE_RATE,
+    sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())
@@ -133,7 +133,7 @@ test "bench voice: minimal_voice template compiles + pool accepts" {
 ///|
 test "bench voice: fm_voice template compiles + pool accepts" {
   let ctx = @dsp.DspContext(
-    sample_rate=BENCH_SAMPLE_RATE,
+    sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = @graph.AnalyzedGraph::analyze(bench_fm_voice_nodes())
@@ -144,7 +144,7 @@ test "bench voice: fm_voice template compiles + pool accepts" {
 ///|
 test "bench voice: full_voice template compiles + pool accepts" {
   let ctx = @dsp.DspContext(
-    sample_rate=BENCH_SAMPLE_RATE,
+    sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = @graph.AnalyzedGraph::analyze(bench_full_voice_nodes())
@@ -163,7 +163,7 @@ test "bench voice: full_voice template compiles + pool accepts" {
 ///|
 test "bench/voice/set_template" (b : @bench.T) {
   let ctx = @dsp.DspContext(
-    sample_rate=BENCH_SAMPLE_RATE,
+    sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
   let minimal = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())
@@ -197,7 +197,7 @@ test "bench/voice/set_template" (b : @bench.T) {
 ///|
 test "bench/voice/note_on" (b : @bench.T) {
   let ctx = @dsp.DspContext(
-    sample_rate=BENCH_SAMPLE_RATE,
+    sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
   let minimal = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())
@@ -234,7 +234,7 @@ test "bench/voice/note_on" (b : @bench.T) {
 ///|
 test "bench/voice/voicepool_new" (b : @bench.T) {
   let ctx = @dsp.DspContext(
-    sample_rate=BENCH_SAMPLE_RATE,
+    sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
   let minimal = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())

@@ -102,7 +102,7 @@ the template it was built with.
 ## Public example
 
 ```moonbit
-let context = DspContext(sample_rate=48000.0, block_size=128)
+let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
 
 // Produced by a validated external DSL. Comments show stable external IDs.
 let nodes = [

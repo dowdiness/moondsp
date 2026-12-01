@@ -1,4 +1,19 @@
 ///|
+/// One oscillator sample at a frequency that is a graph signal. Graph
+/// signals are plain numbers, so the frequency is parsed into a phase step
+/// here, every sample: one that is not finite gives 0.0 and leaves the phase
+/// unchanged.
+fn tick_frequency_signal(
+  osc : @dsp.Oscillator,
+  waveform : @dsp.Waveform,
+  freq_hz : Double,
+  sample_rate : @dsp.SampleRate,
+) -> Double {
+  let step = @dsp.PhaseStep(freq_hz, sample_rate) catch { _ => return 0.0 }
+  osc.tick_waveform(waveform~, step~)
+}
+
+///|
 /// Process one node for a full block. Shared dispatch for mono, stereo, and
 /// debug process loops. Both Output and StereoOutput arms are present —
 /// compile-time validation guarantees only the appropriate one fires.
@@ -21,22 +36,26 @@ fn process_node_block(
         for i in 0..<sample_count {
           buffer.set(
             i,
-            osc.tick_waveform(
-              waveform=node.waveform(),
-              freq_hz=freq_buf.get(i),
-              sample_rate=sr,
-            ),
+            tick_frequency_signal(osc, node.waveform(), freq_buf.get(i), sr),
           )
         }
       } else {
-        graph.osc_states[index]
-        .unwrap()
-        .process_waveform(
-          context~,
-          output=buffer,
-          waveform=node.waveform(),
-          freq_hz=node.value0(),
-        )
+        // Node values are plain numbers too: parse the frequency once per
+        // block, and play silence for one that is not finite.
+        let osc = graph.osc_states[index].unwrap()
+        match
+          (Ok(@dsp.PhaseStep(node.value0(), context.sample_rate())) catch {
+            e => Err(e)
+          }) {
+          Ok(step) =>
+            osc.process_waveform(
+              context~,
+              output=buffer,
+              waveform=node.waveform(),
+              step~,
+            )
+          Err(_) => buffer.fill(0.0)
+        }
       }
     Noise => graph.noise_states[index].unwrap().process(context, buffer)
     SamplePlayer =>
@@ -212,17 +231,7 @@ pub fn Dsp::process(
   context : DspContext,
   output : AudioBuffer,
 ) -> Unit {
-  let sample_rate = context.sample_rate()
   let sample_count = @dsp.effective_sample_count(context, output)
-  if !@dsp.is_finite_positive(sample_rate) {
-    clear_compiled_buffers(self.0.buffers)
-    clear_compiled_buffers(self.0.left_buffers)
-    clear_compiled_buffers(self.0.right_buffers)
-    reset_graph_env_states(self.0.env_states)
-    output.fill(0.0)
-    self.0.last_sanitized_count = 0
-    return
-  }
   if sample_count <= 0 || sample_count > self.compiled_buffer_capacity() {
     clear_compiled_buffers(self.0.buffers)
     clear_compiled_buffers(self.0.left_buffers)
@@ -254,20 +263,9 @@ pub fn StereoDsp::process(
   left_output : AudioBuffer,
   right_output : AudioBuffer,
 ) -> Unit {
-  let sample_rate = context.sample_rate()
   let sample_count = compiled_stereo_sample_count(
     context, left_output, right_output,
   )
-  if !@dsp.is_finite_positive(sample_rate) {
-    clear_compiled_buffers(self.0.buffers)
-    clear_compiled_buffers(self.0.left_buffers)
-    clear_compiled_buffers(self.0.right_buffers)
-    reset_graph_env_states(self.0.env_states)
-    left_output.fill(0.0)
-    right_output.fill(0.0)
-    self.0.last_sanitized_count = 0
-    return
-  }
   if sample_count <= 0 || sample_count > self.compiled_buffer_capacity() {
     clear_compiled_buffers(self.0.buffers)
     clear_compiled_buffers(self.0.left_buffers)

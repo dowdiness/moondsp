@@ -17,9 +17,8 @@ pub fn Mix::process(
   input : AudioBuffer,
 ) -> Unit {
   ignore(self)
-  let sample_rate = context.sample_rate()
   let sample_count = mix_sample_count(context, output, input)
-  if sample_rate <= 0.0 || sample_count <= 0 {
+  if sample_count <= 0 {
     output.fill(0.0)
     return
   }

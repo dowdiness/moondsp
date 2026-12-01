@@ -250,7 +250,7 @@ pub fn PatternScheduler::check_fits(
   snapshot : PlaybackSnapshot,
   tempo : Tempo,
 ) -> Result[Unit, PlaybackFitError] {
-  let sample_rate = self.ctx.sample_rate()
+  let sample_rate = self.ctx.sample_rate().hz()
   if snapshot.raw.period() is Some(period) {
     match tempo.span_for_samples(self.ctx.block_size(), sample_rate~) {
       Err(error) => return Err(Transport(error))

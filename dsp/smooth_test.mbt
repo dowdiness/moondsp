@@ -1,91 +1,75 @@
 ///|
-test "param smoother approaches the target monotonically" {
-  let smoother = @dsp.ParamSmoother(0.0, 10.0, 48000.0)
-  smoother.set_target(1.0)
+/// The step of `freq_hz` at 48 kHz; 48000 Hz is one turn per sample.
+fn step(freq_hz : Double) -> @dsp.PhaseStep raise {
+  @dsp.PhaseStep(freq_hz, @dsp.SampleRate(48000.0))
+}
 
-  let mut previous = smoother.tick()
+///|
+fn smoother(smoothing_ms : Double) -> @dsp.ParamSmoother[@dsp.PhaseStep] raise {
+  @dsp.ParamSmoother(
+    step(0.0),
+    smoothing_ms~,
+    sample_rate=@dsp.SampleRate(48000.0),
+  )
+}
+
+///|
+test "param smoother approaches the target monotonically" {
+  let smoother = smoother(10.0)
+  smoother.set_target(step(48000.0))
+  let mut previous = smoother.tick().turns()
   assert_true(previous > 0.0)
   assert_true(previous < 1.0)
-
-  for index = 0; index < 255; index = index + 1 {
-    let next = smoother.tick()
+  for _ in 0..<255 {
+    let next = smoother.tick().turns()
     assert_true(next >= previous)
     assert_true(next <= 1.0)
     previous = next
   }
-
-  for index = 0; index < 8192; index = index + 1 {
-    previous = smoother.tick()
+  for _ in 0..<8192 {
+    previous = smoother.tick().turns()
   }
-
   assert_true(1.0 - previous < 0.000001)
 }
 
 ///|
 test "shorter smoothing times move faster than longer ones" {
-  let fast = @dsp.ParamSmoother(0.0, 1.0, 48000.0)
-  let slow = @dsp.ParamSmoother(0.0, 20.0, 48000.0)
-
-  fast.set_target(1.0)
-  slow.set_target(1.0)
-
-  for index = 0; index < 64; index = index + 1 {
+  let fast = smoother(1.0)
+  let slow = smoother(20.0)
+  fast.set_target(step(48000.0))
+  slow.set_target(step(48000.0))
+  for _ in 0..<64 {
     ignore(fast.tick())
     ignore(slow.tick())
   }
-
-  assert_true(fast.current() > slow.current())
-  assert_true(slow.current() > 0.0)
+  assert_true(fast.current().turns() > slow.current().turns())
+  assert_true(slow.current().turns() > 0.0)
 }
 
 ///|
-test "context-based setup matches explicit sample rate setup" {
-  let context = @dsp.DspContext(sample_rate=48000.0, block_size=128)
-  let from_rate = @dsp.ParamSmoother(0.0, 5.0, 48000.0)
-  let from_context = @dsp.ParamSmoother::from_context(0.0, 5.0, context)
+test "a smoothing time of 0 jumps at once" {
+  let smoother = smoother(0.0)
+  smoother.set_target(step(440.0))
+  assert_eq(smoother.tick(), step(440.0))
+}
 
-  from_rate.set_target(1.0)
-  from_context.set_target(1.0)
-
-  for index = 0; index < 128; index = index + 1 {
-    ignore(from_rate.tick())
-    ignore(from_context.tick())
+///|
+test "a negative or non-finite smoothing time is rejected" {
+  for smoothing_ms in [-1.0, 0.0 / 0.0, 1.0 / 0.0] {
+    assert_true(
+      (Ok(smoother(smoothing_ms)) catch { e => Err(e) })
+      is Err(@dsp.InvalidSmoothingTime(_)),
+    )
   }
-
-  assert_true(
-    (from_rate.current() - from_context.current()).abs() < 0.000000001,
-  )
 }
 
 ///|
-test "invalid smoothing parameters snap immediately" {
-  let smoother = @dsp.ParamSmoother(0.0, 0.0, 48000.0)
-  smoother.set_target(1.0)
-  @debug.assert_eq(smoother.tick(), 1.0)
-
-  smoother.reset(0.0)
-  smoother.set_smoothing_time(5.0, 0.0)
-  smoother.set_target(0.5)
-  @debug.assert_eq(smoother.tick(), 0.5)
-
-  let context = @dsp.DspContext(sample_rate=0.0, block_size=128)
-  smoother.reset(0.0)
-  smoother.set_smoothing_time_from_context(5.0, context)
-  smoother.set_target(-0.25)
-  @debug.assert_eq(smoother.tick(), -0.25)
-}
-
-///|
-test "invalid values are normalized or ignored deterministically" {
-  let smoother = @dsp.ParamSmoother(0.0 / 0.0, 10.0, 48000.0)
-  @debug.assert_eq(smoother.current(), 0.0)
-  @debug.assert_eq(smoother.target(), 0.0)
-
-  smoother.set_target(1.0 / 0.0)
-  @debug.assert_eq(smoother.target(), 0.0)
-  @debug.assert_eq(smoother.tick(), 0.0)
-
-  smoother.reset(0.75)
-  smoother.set_target(-0.5)
-  assert_true(smoother.tick() < 0.75)
+test "reset jumps to a value and rests there" {
+  let smoother = smoother(10.0)
+  smoother.set_target(step(48000.0))
+  ignore(smoother.tick())
+  smoother.reset(step(440.0))
+  assert_eq(smoother.current(), step(440.0))
+  assert_eq(smoother.target(), step(440.0))
+  assert_eq(smoother.tick(), step(440.0))
 }

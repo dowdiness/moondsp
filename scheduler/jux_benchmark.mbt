@@ -5,9 +5,9 @@ const BENCH_SAMPLE_RATE : Double = 48000.0
 const BENCH_BLOCK_SIZE : Int32 = 128
 
 ///|
-fn bench_ctx() -> @moondsp.DspContext {
+fn bench_ctx() -> @moondsp.DspContext raise {
   @moondsp.DspContext(
-    sample_rate=BENCH_SAMPLE_RATE,
+    sample_rate=@moondsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
 }

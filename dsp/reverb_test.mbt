@@ -1,6 +1,6 @@
 ///|
-fn reverb_test_context() -> @dsp.DspContext {
-  DspContext(sample_rate=48000.0, block_size=128)
+fn reverb_test_context() -> @dsp.DspContext raise {
+  DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=128)
 }
 
 ///|
@@ -30,7 +30,7 @@ fn render_reverb_block(
 test "stereo reverb keeps a decorrelated tail after input stops" {
   let context = reverb_test_context()
   let reverb = @dsp.StereoReverb::StereoReverb(
-    48000.0,
+    @dsp.SampleRate(48000.0),
     decay_seconds=2.4,
     damping=0.35,
   )
@@ -59,12 +59,12 @@ test "stereo reverb keeps a decorrelated tail after input stops" {
 test "longer reverb T60 retains more late energy" {
   let context = reverb_test_context()
   let short = @dsp.StereoReverb::StereoReverb(
-    48000.0,
+    @dsp.SampleRate(48000.0),
     decay_seconds=0.4,
     damping=0.35,
   )
   let long = @dsp.StereoReverb::StereoReverb(
-    48000.0,
+    @dsp.SampleRate(48000.0),
     decay_seconds=2.4,
     damping=0.35,
   )
@@ -100,7 +100,7 @@ test "longer reverb T60 retains more late energy" {
 ///|
 test "reverb rejects non-finite excitation and reset clears its tail" {
   let context = reverb_test_context()
-  let reverb = @dsp.StereoReverb::StereoReverb(48000.0)
+  let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
   let left_input = context.make_buffer()
   let right_input = context.make_buffer()
   let left_output = context.make_buffer()

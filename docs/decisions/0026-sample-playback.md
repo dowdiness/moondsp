@@ -92,7 +92,7 @@ drop the store:
 
 Render contexts do not matter, because the node reads the store at compile.
 The topology controller recompiles, so it must keep its original context,
-for example through `DspContext::with_block_size`, instead of rebuilding one.
+for example through `DspContext::shorter_blocks`, instead of rebuilding one.
 
 Rejected:
 

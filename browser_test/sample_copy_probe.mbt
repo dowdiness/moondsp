@@ -84,9 +84,7 @@ let sample_player_probe_output : @ref.Ref[@moondsp.AudioBuffer] = Ref(
 )
 
 ///|
-let sample_player_probe_context : @ref.Ref[@moondsp.DspContext] = Ref(
-  @moondsp.DspContext(sample_rate=48000.0, block_size=128),
-)
+let sample_player_probe_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
 
 ///|
 /// Register one second of a 440 Hz sine as sample 0, root pitch 69, and
@@ -114,11 +112,13 @@ pub fn sample_player_probe_init(
   guard store.register(0, sine, root_pitch=69.0) is None else { return 0 }
   sample_player_probe_store.val = Some((store, sine))
   let context = @moondsp.DspContext(
-    sample_rate=48000.0,
+    sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
     samples=store,
-  )
-  sample_player_probe_context.val = context
+  ) catch {
+    _ => return 0
+  }
+  sample_player_probe_context.val = Some(context)
   sample_player_probe_graph.val = @moondsp.Dsp::compile(
     @moondsp.AnalyzedGraph::analyze([
       @moondsp.DspNode::sample_player(number=0.0, pitch~, speed~, begin~, end~),
@@ -160,8 +160,10 @@ pub fn sample_player_probe_process(
   blocks : Int32,
   reset_every : Int32,
 ) -> Double {
-  guard sample_player_probe_graph.val is Some(graph) else { return 0.0 }
-  let context = sample_player_probe_context.val
+  guard sample_player_probe_graph.val is Some(graph) &&
+    sample_player_probe_context.val is Some(context) else {
+    return 0.0
+  }
   let output = sample_player_probe_output.val
   let mut sum = 0.0
   for block in 0..<blocks {
