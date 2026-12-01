@@ -43,15 +43,17 @@ type ControlValue = MiniValue[NotationSyntax[ControlNumber]]
 /// What an author reads when a control value is outside its domain.
 fn control_domain_message(key : @control.Control) -> String {
   match key {
-    Attack | Hold | Release =>
+    Attack | Decay | Hold | Release =>
       "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
     Room => "room() expects a send between 0 and 1"
+    Sustain => "sustain() expects a level between 0 and 1"
     Begin | End => "\{key}() expects a fraction between 0 and 1"
-    Speed => "speed() expects a finite number"
+    Lpf => "lpf() expects a finite frequency above 0"
+    Hpf => "hpf() expects a finite frequency above 0"
     LpfResonance => "lpf() expects finite resonance above 0"
     HpfResonance => "hpf() expects finite resonance above 0"
-    Note | Gain | Pan | Lpf | Hpf | Decay | Sustain | SampleNumber =>
-      "\{key}() expects a number"
+    Note | Gain | Pan | Speed | SampleNumber =>
+      "\{key}() expects a finite number"
   }
 }
 

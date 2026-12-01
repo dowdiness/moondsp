@@ -89,6 +89,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed), `PlaybackInput::source()` and `version()`, which nothing read,
   are removed, and text input now has the same 32-level syntax depth limit as
   a Draft's.
+- **Breaking:** a control's domain is tighter where its control cannot take
+  a value: `lpf` and `hpf` need a finite frequency above 0, `sustain` a
+  level from 0 to 1, `decay` seconds from 0 to 86400, and `note`, `gain`
+  and `pan` a finite number. Mini reports `note("60").lpf(-5)` where it is
+  written. `@control.Control::project(value)` gives the nearest value a
+  control admits. `note_gate` takes `attack` and `hold` to it instead of
+  dropping the note, so `NoteGate::InvalidDuration` is removed and the
+  scheduler no longer reports `TimeOutOfRange` for a negative hold.
 - **Breaking:** a parameter's domain is stated once (`ParamDomain`), and a
   bound value is parsed once into the parameter it sets. A binding resolves
   to a `ParamTarget` (a live node's settable slot) when its map is built;

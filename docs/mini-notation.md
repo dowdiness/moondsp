@@ -68,8 +68,8 @@ in the browser bundle.
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
   <dt>.gate(n)</dt><dd>sound for n of each step, from 0 to 1</dd>
   <dt>.gain(n)</dt><dd>level of any sound, including drums; 0 is silent, 1 keeps the template level</dd>
-  <dt>.lpf(hz, resonance?)</dt><dd>reduce frequencies above hz; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
-  <dt>.hpf(hz, resonance?)</dt><dd>reduce frequencies below hz; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
+  <dt>.lpf(hz, resonance?)</dt><dd>reduce frequencies above hz, which must be finite and above 0; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
+  <dt>.hpf(hz, resonance?)</dt><dd>reduce frequencies below hz, which must be finite and above 0; resonance/Q must be finite and greater than 0 (default 0.707)</dd>
 </dl>
 <p><code>s("bd hh").slow(2) +<br>note("E4").slow(4).gain(0.6).lpf(1800, 2).hpf(80).room(0.35)</code></p>
 <p class="cheat-note">Resonance is the filter Q: it defaults to <code>0.707</code> when omitted and must be finite and above 0. Higher values create a stronger peak around the cutoff frequency.</p>

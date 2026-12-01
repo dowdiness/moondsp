@@ -432,6 +432,8 @@ test "Mini control arguments are range-checked and syntax-checked" {
       error("note(\"60\").room(\"0.5 2\")"),
       error("note(\"60\").attack(saw.range(0, 100000))"),
       error("note(\"60\").lpf(800, saw.range(0, 2))"),
+      error("note(\"60\").lpf(-5)"),
+      error("note(\"60\").hpf(saw.range(0, 800))"),
       error("note(\"60\").gain(sin)"),
       error("note(\"60\").gain(saw.wobble(2))"),
       error("note(\"60\").gain(\"0.3 C4\")"),
@@ -442,6 +444,8 @@ test "Mini control arguments are range-checked and syntax-checked" {
       #|position 11: room() expects a send between 0 and 1
       #|position 11: attack() expects seconds between 0 and 86400
       #|position 11: lpf() expects finite resonance above 0
+      #|position 11: lpf() expects a finite frequency above 0
+      #|position 11: hpf() expects a finite frequency above 0
       #|position 16: expected a number, a quoted pattern, or a signal (ramp, sine, cosine, saw, isaw, tri, square), got 'sin'
       #|position 20: unknown signal method 'wobble'; use range, fast, or slow
       #|position 21: expected number

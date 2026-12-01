@@ -1230,11 +1230,9 @@ test "instrument gate follows template changes without mutating note controls" {
     pool.note_gate(fixed([(Hold, 0.0 / 0.0)])),
     @voice.NoteGate::EventEnd,
   )
-  assert_eq(
-    pool.note_gate(fixed([(Hold, -1.0)])),
-    @voice.NoteGate::InvalidDuration,
-  )
-  assert_true(pool.note_on(fixed([(Hold, -1.0)])) is None)
+  // A hold outside its domain holds for the nearest duration it admits.
+  assert_eq(gate_seconds(pool.note_gate(fixed([(Hold, -1.0)]))), Some(1.0))
+  assert_true(pool.note_on(fixed([(Hold, -1.0)])) is Some(_))
   pool.set_template(template(2000.0), bindings()).unwrap()
   assert_eq(gate_seconds(pool.note_gate(controls)), Some(4.0))
   let invalid = ControlBindingBuilder().bind(

@@ -210,10 +210,10 @@ replaced during the most recent call.
 ## Gate timing
 
 `BoundVoicePool::note_gate` lets the scheduler derive a physical gate duration
-from named envelope controls. A valid `hold` control produces
+from named envelope controls. A `hold` control produces
 `AfterSeconds(attack + hold)` only when attack, decay, sustain, and release are
-all bound. Otherwise the event retains `EventEnd` timing. Invalid durations
-produce `InvalidDuration`.
+all bound; each duration is taken to the nearest one its control admits.
+Otherwise the event retains `EventEnd` timing.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.

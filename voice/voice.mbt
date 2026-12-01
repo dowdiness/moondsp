@@ -645,7 +645,6 @@ pub fn[C : @control.ControlSource] BoundVoicePool::note_on(
 ) -> VoiceHandle? {
   let value_of = key => controls.value(key).get()
   let onset_value = match self.note_gate(controls) {
-    InvalidDuration => return None
     EventEnd => value_of
     // A held note sustains at full level until its gate ends.
     AfterSeconds(_) =>
@@ -1404,7 +1403,6 @@ pub fn VoicePool::process_with_send(
 pub(all) enum NoteGate {
   EventEnd
   AfterSeconds(GateSeconds)
-  InvalidDuration
 }
 
 ///|
@@ -1428,26 +1426,24 @@ pub extend NoteGate with Eq::{not_equal, equal}
 
 ///|
 /// Resolve gate timing without starting a voice or changing the input controls.
-/// Controls are in score units: attack and hold in seconds.
-/// Instruments without all four envelope bindings retain their event gate.
+/// Controls are in score units: attack and hold in seconds, each taken to the
+/// nearest value its control's domain admits. Instruments without all four
+/// envelope bindings retain their event gate.
 pub fn[C : @control.ControlSource] BoundVoicePool::note_gate(
   self : BoundVoicePool,
   controls : C,
 ) -> NoteGate {
-  let hold = match controls.value(Hold).get() {
-    Some(seconds) => seconds
-    None => return EventEnd
-  }
+  let hold = controls.value(Hold)
+  guard !hold.is_absent() else { return EventEnd }
   let default_attack = match self.bindings.default_value(Attack) {
     Some(attack) if self.bindings.default_value(Decay) is Some(_) &&
       self.bindings.default_value(Sustain) is Some(_) &&
       self.bindings.default_value(Release) is Some(_) => attack
     _ => return EventEnd
   }
-  let attack = controls.value(Attack).get().unwrap_or(default_attack)
-  guard @control.Control::Hold.admits(hold) &&
-    @control.Control::Attack.admits(attack) else {
-    InvalidDuration
-  }
-  AfterSeconds({ seconds: attack + hold, })
+  let attack = controls.value(Attack).unwrap_or(default_attack)
+  AfterSeconds({
+    seconds: @control.Control::Attack.project(attack) +
+    @control.Control::Hold.project(hold.unwrap_or(0.0)),
+  })
 }

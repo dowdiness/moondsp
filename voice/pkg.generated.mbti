@@ -98,7 +98,6 @@ pub fn GateSeconds::seconds(Self) -> Double
 pub(all) enum NoteGate {
   EventEnd
   AfterSeconds(GateSeconds)
-  InvalidDuration
 }
 pub fn NoteGate::equal(Self, Self) -> Bool
 pub fn NoteGate::not_equal(Self, Self) -> Bool
