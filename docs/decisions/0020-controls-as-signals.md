@@ -143,14 +143,19 @@ becomes a `ControlValue`. Bus readers and voice followers return
 
 ### 4. One read path at note-on and while sounding
 
+*Amended 2026-12-01 (#314 Phase 2).* The source first pushed its varying
+keys through `each_varying`; nothing stopped it from visiting a key twice,
+and it built a reader for keys the pool does not bind. The pool now asks for
+the keys it binds, so a voice cannot follow a key twice.
+
 A voice reads a note's controls through one source, the
 `@control.ControlSource` trait: `value(key)` is the key's value at the onset,
-and `each_varying` visits each key whose value changes while the note sounds,
-with its reader. `BoundVoicePool::note_on(controls)` and `note_gate(controls)`
-take any source; `note_on` resolves graph and voice-frame bindings from the
-onset values, and the varying keys become the voice's followers. The `hold`
-envelope substitutes `Decay` and `Sustain` in its lookup instead of copying
-the controls.
+and `reader(key)` is its reader while the note sounds, or `None` when it
+keeps its onset value. `BoundVoicePool::note_on(controls)` and
+`note_gate(controls)` take any source; `note_on` resolves graph and
+voice-frame bindings from the onset values, and each bound key with a reader
+becomes one of the voice's followers. The `hold` envelope substitutes `Decay`
+and `Sustain` in its lookup instead of copying the controls.
 
 `@pattern.Controls` is the source for a pattern event: its payload as it
 leaves lowering, and its `EventBuses`. The payload is projected at the onset

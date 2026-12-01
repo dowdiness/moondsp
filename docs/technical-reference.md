@@ -948,7 +948,7 @@ Current semantics:
 - `BoundVoicePool::note_on(controls)` takes any `@control.ControlSource`
   (a pattern event's `@pattern.Controls`, or a `Map[Control, Double]` of fixed
   controls), resolves its onset values through the current binding map,
-  follows each key whose value varies, and delegates to the inner
+  follows each bound key the source has a reader for, and delegates to the inner
   `VoicePool::note_on(...)`; hosts that already have a materialized
   graph-control batch may call `note_on_graph_controls(...)` to bypass the
   control-key map resolution layer. Stable-template hosts with a fixed four-

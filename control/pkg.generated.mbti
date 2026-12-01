@@ -61,6 +61,6 @@ pub fn Nesting::name(Self) -> String
 // Traits
 pub(open) trait ControlSource {
   fn value(Self, Control) -> ControlValue
-  fn each_varying(Self, (Control, (Int64, Int64) -> ControlValue) -> Unit) -> Unit
+  fn reader(Self, Control) -> ((Int64, Int64) -> ControlValue)?
 }
 pub impl ControlSource for Map[Control, Double]

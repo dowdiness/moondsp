@@ -99,9 +99,10 @@ pub impl Show for ControlValue with fn output(self, logger) {
 pub(open) trait ControlSource {
   /// `key`'s value at the note's onset.
   fn value(Self, Control) -> ControlValue
-  /// Visit each key whose value changes while the note sounds, with its
-  /// reader at exact time `num / den` (`den > 0`). Reading allocates nothing.
-  fn each_varying(Self, (Control, (Int64, Int64) -> ControlValue) -> Unit) -> Unit
+  /// `key`'s reader while the note sounds, at exact time `num / den`
+  /// (`den > 0`); `None` when `key` keeps its onset value. Reading allocates
+  /// nothing.
+  fn reader(Self, Control) -> ((Int64, Int64) -> ControlValue)?
 }
 
 ///|
@@ -114,6 +115,6 @@ pub impl ControlSource for Map[Control, Double] with fn value(self, key) {
 }
 
 ///|
-pub impl ControlSource for Map[Control, Double] with fn each_varying(_, _) {
-  ()
+pub impl ControlSource for Map[Control, Double] with fn reader(_, _) {
+  None
 }

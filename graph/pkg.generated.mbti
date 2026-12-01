@@ -88,6 +88,7 @@ pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> ReadOnlyArray[ControlB
 pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
 pub fn[K] ControlBindingMap::each_voice_value(Self[K], (K) -> Double?, (VoiceParam, Double) -> Unit) -> Unit
 pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool
+pub fn[K] ControlBindingMap::keys(Self[K]) -> ReadOnlyArray[K]
 pub fn[K] ControlBindingMap::length(Self[K]) -> Int32
 pub fn[K : Eq] ControlBindingMap::not_equal(Self[K], Self[K]) -> Bool
 pub fn[K : @debug.Debug] ControlBindingMap::output(Self[K], &Logger) -> Unit

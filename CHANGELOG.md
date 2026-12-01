@@ -89,6 +89,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed), `PlaybackInput::source()` and `version()`, which nothing read,
   are removed, and text input now has the same 32-level syntax depth limit as
   a Draft's.
+- **Breaking:** a voice follows each control key once.
+  `@control.ControlSource` gives a key's reader on request,
+  `reader(key) -> reader?`, instead of visiting its varying keys through
+  `each_varying`. `BoundVoicePool::note_on` asks for each key it binds, in
+  the order of the key's first binding, so a voice cannot follow a key twice
+  and no reader is built for a key the pool does not bind. A constant bus has
+  no reader. `BoundVoicePool::follow` returns `FollowError?` instead of
+  `Bool`: `None` when the voice follows, otherwise `InvalidVoiceHandle`,
+  `StaleFollower` (made for another template), or `KeyAlreadyFollowed`; it
+  allocates nothing on native or wasm-gc, so hosts may call it on the audio
+  thread. `ControlBindingMap::keys` gives each bound key once.
 - **Breaking:** `ControlBindingMap::bindings` and `BoundVoicePool::bindings`
   return a `ReadOnlyArray` instead of the map's own array, which a caller
   could change after validation.

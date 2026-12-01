@@ -19,8 +19,8 @@ impl @control.ControlSource for NoteOnControls with fn value(self, key) {
 }
 
 ///|
-impl @control.ControlSource for NoteOnControls with fn each_varying(self, f) {
-  @control.ControlSource::each_varying(self.controls, f)
+impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
+  @control.ControlSource::reader(self.controls, key)
 }
 
 ///|
