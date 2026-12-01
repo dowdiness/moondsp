@@ -69,13 +69,24 @@ pub fn[T] ParamSmoother::set_target(self : ParamSmoother[T], value : T) -> Unit 
 ///|
 /// Advance the smoother by one sample and return its value.
 ///
-/// Near the target, rounding stops a glide a few hundred ulps short: the
-/// weighted mean returns the current value again. That is where the glide
-/// ends, so the smoother takes the target exactly and rests, and a resting
+/// A step is kept only if it lands strictly between the current value and
+/// the target. Otherwise rounding has ended the glide (the weighted mean
+/// returned the current value, or overshot), and the smoother takes the
+/// target exactly. Every kept step moves strictly toward the target over a
+/// finite set of values, so every glide ends on its target, and a resting
 /// smoother costs one comparison per sample.
-pub fn[T : Smoothable + Eq] ParamSmoother::tick(self : ParamSmoother[T]) -> T {
-  guard self.current != self.target else { return self.current }
-  let next = Smoothable::toward(self.current, self.target, self.keep)
-  self.current = if next == self.current { self.target } else { next }
+pub fn[T : Smoothable + Compare] ParamSmoother::tick(
+  self : ParamSmoother[T],
+) -> T {
+  let current = self.current
+  let target = self.target
+  guard current != target else { return current }
+  let next = Smoothable::toward(current, target, self.keep)
+  self.current = if (current < next && next < target) ||
+    (target < next && next < current) {
+    next
+  } else {
+    target
+  }
   self.current
 }

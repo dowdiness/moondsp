@@ -1991,7 +1991,7 @@ fn integration_apply_modulation(
 
 ///|
 /// A gain for the smoother: tests build it only from finite values.
-#derive(Eq)
+#derive(Eq, Compare)
 struct IntegrationGain(Double)
 
 ///|

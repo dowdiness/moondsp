@@ -50,7 +50,7 @@ pub fn Oscillator::copy_state_from(
 /// How far an oscillator's phase moves in one sample, in turns (1.0 is one
 /// cycle). Always finite, so a phase stepped by it stays finite.
 #valtype
-#derive(Eq, Debug)
+#derive(Eq, Compare, Debug)
 pub struct PhaseStep {
   priv turns : Double
 }
