@@ -73,3 +73,16 @@ test "reset jumps to a value and rests there" {
   assert_eq(smoother.target(), step(440.0))
   assert_eq(smoother.tick(), step(440.0))
 }
+
+///|
+test "a glide ends exactly on its target" {
+  let smoother = smoother(20.0)
+  // 110 Hz to 880 Hz at 48 kHz: without settling, rounding stalls the glide
+  // short of the target forever.
+  smoother.reset(step(110.0))
+  smoother.set_target(step(880.0))
+  for _ in 0..<48000 {
+    ignore(smoother.tick())
+  }
+  assert_eq(smoother.current(), step(880.0))
+}

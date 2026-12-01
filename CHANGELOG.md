@@ -231,6 +231,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ParamSmoother` ends every glide exactly on its target and then rests.
+  Rounding used to stall it a few hundred ulps short, so it kept computing
+  every sample. A step that does not land strictly between the current value
+  and the target now ends the glide. `ParamSmoother::tick` now needs
+  `T : Smoothable + Compare`, and `PhaseStep` derives `Compare`.
 - An oscillator's phase stays in [0, 1). A tiny negative step used to round
   to exactly 1.0; it now wraps to 0.0.
 - `Biquad::update` accepts a cutoff below Nyquist at any sample rate. At a
