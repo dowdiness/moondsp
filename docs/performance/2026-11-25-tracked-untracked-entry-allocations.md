@@ -99,3 +99,24 @@ Constructions only, not bytes. One run per build; the counts are deterministic.
 The baseline render path is not allocation-free (pattern queries and event
 dispatch construct objects every block), so this audit shows no growth, not
 none.
+
+## Follow-up 2026-12-02: note onsets (#349 step 2)
+
+Same audits, base `51bdbe4`, change `4c7f556`. `BoundVoicePool::note_on`
+writes each binding and starts each follower in place, without the closures
+that read onset values, a boxed `Double?` per binding, or a `VoiceFollower`
+per followed key. PCM, onset rows and signal rows are identical in every case.
+
+| Case | Base | Change |
+|---|---|---|
+| source tracked/text pattern (200 onsets) | 1,260,432 | 1,259,936 |
+| source tracked/text song (52 onsets) | 455,682 | 455,574 |
+| signal pattern | 769,654 | 769,110 |
+| signal song | 328,472 | 328,380 |
+| signal sine / cosine | 387,135 | 386,975 |
+
+Remaining per-onset constructions on the voice path, from a named-site build:
+`VoiceHandle::from_parts`, one per onset because `note_on` returns
+`VoiceHandle?` (#349 step 9), and the closure `Controls::reader` builds per
+followed key, plus `place_signal` for placed events, which come from the
+per-event `Controls` rather than from `note_on`.

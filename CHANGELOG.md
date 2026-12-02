@@ -151,7 +151,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value instead of skipping it. Compile rejects a template parameter outside
   its domain, such as an envelope sustain above 1. `ControlBindingMap::bindings`
   and `BoundVoicePool::bindings` return `ReadOnlyArray[BoundTarget]`, and
-  `each_target` replaces `each_voice_value`. `Dsp::set_param_bool` and
+  `in_order` replaces `each_voice_value`. `Dsp::set_param_bool` and
   `can_set_param_bool` are removed. `note_on_prevalidated_params4_id`
   becomes `param_target(node, slot)` resolved once and
   `note_on_params4_id(...)`, which rejects only a target from an earlier
@@ -326,10 +326,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before anything is applied, so a batch no longer copies the graph to stage
   its changes.
 - **Breaking:** `BoundVoicePool::followed` and `VoiceFollower::key`/`read`
-  are replaced by `BoundVoicePool::followed_key` and `followed_reader`, and
-  `ControlBindingMap::each_target` by `ControlBindingMap::in_order`, which
-  lists each binding's key and target in binding order. A note's onset no
-  longer allocates closures or a follower per followed key.
+  are replaced by `BoundVoicePool::followed_key` and `followed_reader`.
+  `ControlBindingMap::in_order` lists each binding's key and target in
+  binding order. A note's onset no longer allocates closures or a follower
+  per followed key.
 - The demo page `web/index.html` loses its Pattern Mode, and the demo
   worklet `web/processor.js` its scheduler mode. Pattern and song playback
   has one worklet, `web/scheduler-processor.js`, used by the live editor.
