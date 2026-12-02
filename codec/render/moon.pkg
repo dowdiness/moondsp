@@ -1,8 +1,0 @@
-import {
-  "dowdiness/moondsp",
-  "dowdiness/moondsp/codec/wav",
-  "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/mini",
-  "dowdiness/moondsp/scheduler",
-  "moonbitlang/core/debug",
-}

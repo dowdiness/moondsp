@@ -1,0 +1,11 @@
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/player",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/sounds",
+} for "test"
