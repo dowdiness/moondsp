@@ -55,12 +55,36 @@ bytes between frames, a frame or sample that does not fit STREAMINFO's sample ra
 count, or bit depth, and fewer samples than STREAMINFO's total. With a total, bytes after the
 last frame are ignored. `decode` does not check STREAMINFO's MD5.
 
+## Rendering a score to a file (`render`)
+
+`render` plays a score from its beginning on a `Player` you built and returns exactly the frames
+you asked for, as interleaved stereo samples, left first. It encodes no format itself:
+
+```moonbit
+let sample_rate = @moondsp.SampleRate(48000.0)
+let player = @player.Player(
+  @moondsp.DspContext(sample_rate~, block_size=128),
+  @sounds.standard(), // the sounds the browser plays
+)
+player.set_gain(0.3)
+let score = player.compile(@mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))"))
+// Score::end is None for a pattern or a repeating song, which never end.
+let end_sample = score.end().bind(end_ => score.sample_at(end_, sample_rate~)).unwrap()
+let samples = @render.render(player, score, @render.Frames(end_sample + 48000L)) // one second of tail
+let bytes = @wav.encode(format=PcmI24, sample_rate=48000, channels=2, samples=samples.exact_view())
+```
+
+`Frames(count)` raises `FramesOutOfRange` unless 0 ≤ count ≤ 1073741823, so rendering itself only
+raises the player's own `PlayerError`. [`examples/render-to-file`](../examples/render-to-file/README.md)
+writes the result to disk on the native target.
+
 ## Support matrix
 
 | Capability | js | wasm-gc | native | Notes |
 |---|---|---|---|---|
 | WAV decode/encode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
 | FLAC decode | ✅ | ✅ | ✅ | Pure MoonBit, no FFI |
+| Offline render | ✅ | ✅ | ✅ | Pure MoonBit; the example CLI writes files on native only |
 
 ## Tests
 

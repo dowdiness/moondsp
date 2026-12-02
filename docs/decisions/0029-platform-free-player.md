@@ -2,7 +2,10 @@
 
 - **Status:** Accepted. Its `Player` interface is refined by
   [ADR-0030](0030-players-accept-scores.md); its instrument sounds by
-  [ADR-0035](0035-note-instruments-are-templates.md).
+  [ADR-0035](0035-note-instruments-are-templates.md). Its offline adapter is
+  `render`, and the standard sounds moved to `sounds`; their tests,
+  `render/render_test.mbt` and `browser/browser_render_test.mbt`, check that
+  a render is the player's and the browser's own output.
 - **Date:** 2026-11-25
 - **Refines:** [ADR-0015](0015-graph-internal-boundaries-and-maintainability.md)
   (browser shape: `browser/internal/playback_host`)
