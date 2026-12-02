@@ -4,7 +4,7 @@ import { Player } from "../src/playback";
 import { Draft, PlaybackInput } from "../src/authoring";
 import type { AudioEvent, AudioFormat, AudioSession, OpenSessionResult } from "../src/audio";
 import { RequestId } from "../src/playback-protocol";
-import type { PlayerOperation, PlayState } from "../src/playback-protocol";
+import type { PlayerOperation, PlayerReceipt, PlayState } from "../src/playback-protocol";
 
 type Command = { id: number; operation: PlayerOperation; input?: string };
 const PLAYER_FORMAT: AudioFormat = { sampleRate: 48000, blockSize: 128 };
@@ -62,11 +62,11 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   } };
   const draft = new Draft(text);
   const player = new Player(engine, { draft }, () => {});
-  const reply = (command: Command, accepted = true, state: PlayState = "Playing") => {
+  const reply = (command: Command, outcome: PlayerReceipt["kind"] = "accepted", state: PlayState = "Playing") => {
     const snapshot = { id: RequestId.decode(command.id)!, state,
       mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0 };
-    deliver({ kind: "receipt", receipt: accepted ? { ...snapshot, kind: "accepted" }
-      : { ...snapshot, kind: "rejected", restartRequired: false, message: "invalid source" } });
+    deliver({ kind: "receipt", receipt: outcome === "accepted" ? { ...snapshot, kind: outcome }
+      : { ...snapshot, kind: outcome, message: outcome === "rejected" ? "invalid source" : "song layout changed" } });
   };
   const command = async (index: number) => {
     await expect.poll(() => commands.length).toBeGreaterThan(index);
@@ -122,7 +122,7 @@ test("a format no player can run gets no early check, and an unplayable session 
 
 test("resuming uses Current song even when the editor contains invalid source", async () => {
   const h = harness(); await h.start();
-  const paused = h.player.pause(); h.reply(await h.command(1), true, "Paused"); await paused;
+  const paused = h.player.pause(); h.reply(await h.command(1), "accepted", "Paused"); await paused;
   h.edit("note(");
   const diagnostic = h.player.view().diagnostic;
   expect(diagnostic).not.toBeNull();
@@ -152,7 +152,7 @@ test("a failure inside the editor is reported as one until the draft moves on", 
 test("a late source error cannot annotate a newer editor version", async () => {
   const h = harness(); await h.start();
   const pending = h.player.update(h.draft.prepare()); const old = await h.command(1);
-  h.edit('note("60")'); h.reply(old, false); await pending;
+  h.edit('note("60")'); h.reply(old, "rejected"); await pending;
   expect(h.player.view().diagnostic).toBeNull();
   expect(h.player.view().feedback).toBeNull();
   expect(h.player.view().currentSource).toBe('note("60")');
@@ -339,7 +339,7 @@ test("an older source receipt still records acceptance after a newer Pause recei
   const updating = h.player.update(input);
   const source = await h.command(1);
   const pausing = h.player.pause();
-  h.reply(await h.command(2), true, "Paused"); await pausing;
+  h.reply(await h.command(2), "accepted", "Paused"); await pausing;
   h.reply(source); await updating;
   expect(h.player.view().state).toBe("Paused");
   expect(h.player.view().acceptedVersion).toEqual(input.draftVersion);
@@ -352,7 +352,7 @@ test("the newest current-draft outcome survives reordered source receipts", asyn
   const input = h.draft.prepare();
   const olderAcceptance = h.player.update(input);
   const newerRejection = h.player.update(input);
-  h.reply(await h.command(2), false); await newerRejection;
+  h.reply(await h.command(2), "rejected"); await newerRejection;
   const diagnostic = h.player.view().diagnostic;
   h.reply(await h.command(1)); await olderAcceptance;
   expect(h.player.view().acceptedVersion).toEqual(input.draftVersion);
@@ -361,8 +361,18 @@ test("the newest current-draft outcome survives reordered source receipts", asyn
   const olderRejection = h.player.update(input);
   const newerAcceptance = h.player.update(input);
   h.reply(await h.command(4)); await newerAcceptance;
-  h.reply(await h.command(3), false); await olderRejection;
+  h.reply(await h.command(3), "rejected"); await olderRejection;
   expect(h.player.view().draftStatus).toBe("accepted");
   expect(h.player.view().diagnostic).toBeNull();
+  await h.player.close();
+});
+
+test("a refusal that needs Restart stays distinct from a rejected draft", async () => {
+  const h = harness(); await h.start();
+  const input = h.draft.prepare();
+  const updating = h.player.update(input);
+  h.reply(await h.command(1), "restart-required"); await updating;
+  expect(h.player.view()).toMatchObject({ draftStatus: "restart-required", feedback: null,
+    diagnostic: { kind: "restart-required", message: "song layout changed" } });
   await h.player.close();
 });

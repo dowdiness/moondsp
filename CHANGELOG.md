@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** a worklet `player-receipt` names its result as one `outcome`,
+  `accepted`, `rejected`, or `restart-required`, instead of the `accepted` and
+  `restartRequired` booleans. Only refusals carry `message`. The live editor
+  shows a restart-required refusal as "Restart to apply changes", not as an
+  error in the code (#321).
 - **Breaking:** values are parsed once instead of checked everywhere.
   `DspContext` takes a `SampleRate` and raises `InvalidBlockSize` for a
   negative block size, instead of turning bad values into 0;

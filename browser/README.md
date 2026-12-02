@@ -249,7 +249,9 @@ for that request.
 | `1` | Invalid source, unavailable song, or unrepresentable request |
 | `2` | Playing/Paused update arranged differently requires Restart (ADR-0033) |
 
-Read errors through `get_playback_error` or its length/character pair.
+Read errors through `get_playback_error` or its length/character pair. The
+worklet's `player-receipt` names the result as `outcome`: `accepted`,
+`rejected`, or `restart-required`, with the diagnostic `message` on refusals.
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.
 `player_pending_count` and `player_skipped_count` distinguish waiting material
 changes from finite additions that cannot enter during the current occurrence.

@@ -1540,11 +1540,12 @@ The dedicated scheduler worklet uses `PlaybackController`. Commands are
 `player-update` and `player-restart` with `{ id, input }`, where `input` is an
 immutable schema-2 playback wire string, or `player-play` and `player-pause`
 with `{ id }`. IDs are
-positive safe integers. An immediate `player-receipt` reports the ID,
-acceptance, and complete owner projection: `state`, `mode`, `cyclePosition`,
+positive safe integers. An immediate `player-receipt` reports the ID, the
+`outcome` (`accepted`, `rejected`, or `restart-required`, from status codes
+0/1/2), and complete owner projection: `state`, `mode`, `cyclePosition`,
 `samplePosition`,
-`tempo`, `pendingCount`, and `skippedCount`. Rejections also carry `message` and
-`restartRequired`. The dedicated scheduler worklet refreshes
+`tempo`, `pendingCount`, and `skippedCount`. Refusals also carry the
+diagnostic `message`; accepted receipts have none. The dedicated scheduler worklet refreshes
 the projection with `player-status` every 32 rendered quanta; the editor does
 not poll it per sample. That worklet reports Ready only after graph initialization.
 

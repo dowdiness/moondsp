@@ -26,10 +26,12 @@ export type PlayerSnapshot = Readonly<{
   pendingCount: number;
   skippedCount: number;
 }>;
-export type PlayerReceipt = PlayerSnapshot & Readonly<{ id: RequestId }> & (
-  | Readonly<{ kind: "accepted" }>
-  | Readonly<{ kind: "rejected"; restartRequired: boolean; message: string }>
-);
+/**
+ * The player's refusal of a command: `restart-required` when only Restart can
+ * play the submitted song (ADR-0033), `rejected` for anything else.
+ */
+export type Refusal = Readonly<{ kind: "rejected" | "restart-required"; message: string }>;
+export type PlayerReceipt = PlayerSnapshot & Readonly<{ id: RequestId }> & (Readonly<{ kind: "accepted" }> | Refusal);
 /** How the player's audio arrives: blocks of `blockSize` frames at `sampleRate`. */
 export type AudioFormat = Readonly<{ sampleRate: number; blockSize: number }>;
 
@@ -115,13 +117,14 @@ export function decodeWorkletMessage(value: unknown): WorkletMessage {
   if (value.type === "player-receipt") {
     const id = RequestId.decode(value.id);
     const view = snapshot(value);
-    if (!id || !view || typeof value.accepted !== "boolean") {
-      return { kind: "protocol-error", message: "invalid player receipt" };
+    if (id && view) {
+      const { outcome, message } = value;
+      if (outcome === "accepted") return { kind: "receipt", receipt: { ...view, id, kind: "accepted" } };
+      if ((outcome === "rejected" || outcome === "restart-required") && typeof message === "string") {
+        return { kind: "receipt", receipt: { ...view, id, kind: outcome, message } };
+      }
     }
-    const base = { ...view, id };
-    if (value.accepted) return { kind: "receipt", receipt: { ...base, kind: "accepted" } };
-    if (typeof value.restartRequired !== "boolean" || typeof value.message !== "string") return { kind: "protocol-error", message: "invalid rejection receipt" };
-    return { kind: "receipt", receipt: { ...base, kind: "rejected", restartRequired: value.restartRequired, message: value.message } };
+    return { kind: "protocol-error", message: "invalid player receipt" };
   }
   return { kind: "protocol-error", message: "unknown worklet message" };
 }

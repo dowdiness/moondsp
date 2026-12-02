@@ -25,6 +25,7 @@ export function phraseUpdateFeedback(state: PlaybackView): PhraseUpdateFeedback 
     case "rejected": return state.state === "Playing"
       ? { text: "Rejected · accepted playback continues (score-wide)", scope: "score", tone: "error" }
       : { text: "Rejected · score update not accepted", scope: "score", tone: "error" };
+    case "restart-required": return { text: "Song layout changed · Restart to apply", scope: "score", tone: "neutral" };
     case "accepted":
       if (state.acceptedVersion === null || state.acceptedVersion[0] !== state.draftVersion[0] ||
           state.acceptedVersion[1] !== state.draftVersion[1]) return { text: "Accepted earlier version · newer edits remain", scope: "phrase", tone: "neutral" };

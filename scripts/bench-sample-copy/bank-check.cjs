@@ -177,7 +177,7 @@ async function run({ subclass, bank, scores }) {
     const captured = wait(d => d.type === 'captured');
     node.port.postMessage({ type: 'player-restart', id: ++id, input: JSON.stringify({ schema: 1, kind: 'text', text }) });
     const receipt = await wait(d => d.type === 'player-receipt' && d.id === id);
-    if (!receipt.accepted) throw new Error(`${text}: ${receipt.message}`);
+    if (receipt.outcome !== 'accepted') throw new Error(`${text}: ${receipt.message}`);
     const result = await captured;
     node.port.postMessage({ type: 'player-pause', id: ++id });
     await wait(d => d.type === 'player-receipt' && d.id === id);
