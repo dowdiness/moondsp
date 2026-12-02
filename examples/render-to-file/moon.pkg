@@ -5,13 +5,15 @@ import {
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/render",
   "dowdiness/moondsp/sounds",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
 }
 
+supported_targets = "-all+native"
+
 pkgtype(kind: "executable")
 
 options(
-  targets: { "native_io.mbt": [ "native" ], "stub_io.mbt": [ "not", "native" ] },
   "native-stub": [ "io.c" ],
 )

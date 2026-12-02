@@ -1,33 +1,28 @@
 # render-to-file
 
-把一段 [Mini 记谱](../../docs/mini-notation.md) 离线渲染为 `.wav`
-(48 kHz 立体声 16-bit PCM)。文件写入仅支持 native target
-(`moon run` 的 `--target native`),wasm/js target 会打印提示退出。
-
-## 三步复现
+Renders a [Mini](../../docs/mini-notation.md) score offline with the
+browser's standard sounds, at the browser's initial Loop Gain of 0.3, and
+writes it as a 48 kHz stereo 16-bit WAV file. It builds for the native target
+only.
 
 ```sh
-# 1. 用内置示例乐句渲染 2 秒到 out.wav
-moon run examples/render-to-file --target native
+# A two-cycle song, to its end and one second of tails, into out.wav
+NEW_MOON_MOD=0 moon run examples/render-to-file --target native
 
-# 2. 自定义乐句 / 输出名 / 时长(毫秒)
-moon run examples/render-to-file --target native -- "note(\"60 [60 67]\")" out.wav 2000
+# Your own score, output file and length in milliseconds
+NEW_MOON_MOD=0 moon run examples/render-to-file --target native -- 'note("60 [64 67]")' loop.wav 1500
 
-# 3. 外部校验(可选)
+# Check it
 ffprobe out.wav
 ```
 
-预期输出:
+Without a length, a song renders to its end and one more second; a pattern
+plays forever, so it needs a length. The first command prints
+`wrote out.wav: 960044 bytes`, and ffprobe reports `pcm_s16le`, 48000 Hz,
+2 channels, 5 s: two cycles at the default 120 BPM, then the tail.
 
-```text
-wrote out.wav: 384044 bytes, 2 s @ 48 kHz stereo i16
-```
-
-`ffprobe` 应显示 `pcm_s16le, 48000 Hz, 2 channels, duration=2.000000`。
-
-## 实现说明
-
-- 渲染走 `codec/render` 的 `render_wav`:Mini 解析 → `PatternScheduler`
-  逐块离线渲染 → `codec/wav` 编码,全程确定性。
-- 写文件通过 `io.c`(`native-stub`)桥接平台 `FILE*`;MoonBit 侧声明见
-  `native_io.mbt`,仅 native target 编译。
+- `@render.render` plays the score on a `Player` with `@sounds.standard()`
+  and `@wav.encode` writes the samples. The sampler plays nothing: the browser
+  loads its samples from JavaScript.
+- `io.c`, built as a native stub, writes the file. It takes the path as UTF-8,
+  which Windows' `fopen` does not read, so non-ASCII paths fail there.
