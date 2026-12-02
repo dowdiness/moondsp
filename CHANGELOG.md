@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Song::map` turns each section's content into another type, keeping the
   layout; a section that several occurrences share is turned once.
+- Offline rendering: `@render.render(player, score, frames)` plays a score
+  from its beginning on a `Player` and returns exactly `frames` of its
+  interleaved stereo samples, for `@wav.encode` or any other consumer.
+  `@render.Frames(count)` is parsed once and raises `FramesOutOfRange`
+  outside what one array holds. `examples/render-to-file` writes a score to a WAV file
+  on the native target. Based on #287 by e780671166-netizen.
+- `Score::end` gives the cycle a song that does not repeat ends at,
+  `Score::sample_at` the sample a player reaches a cycle at, and
+  `Player::block_size` the length of the buffers `process` takes.
+- `@sounds.standard()` gives the drums, instruments and sampler the browser
+  plays, for any other player. The browser host's
+  `init_scheduler_graph_with_sounds` now takes that `@player.Sounds` instead
+  of separate `drum~`, `instrument~` and `sampler~` arguments.
 - `SampleRate` and `PhaseStep` are parsed values. `SampleRate(hz)` is finite
   and at least 1 Hz; `PhaseStep(freq_hz, sample_rate)` is a phase step per
   sample, folded into [-0.5, 0.5) turns, so a frequency above Nyquist becomes
