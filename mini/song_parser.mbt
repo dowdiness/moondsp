@@ -68,7 +68,7 @@ pub fn parse_song(
   guard p.read_call(Arrangement::parse) is Some(Song) else {
     return Err("position \{song_at}: expected 'song('")
   }
-  let result = p.parse_song_body(song_at, builder, lower=doc => doc.lower()) catch {
+  let parsed = p.parse_song_body(song_at, builder) catch {
     problem => return Err(problem.to_string())
   }
   p.skip_whitespace()
@@ -77,46 +77,34 @@ pub fn parse_song(
       "position \{p.pos}: unexpected trailing input '\{input[p.pos:].to_owned()}'",
     )
   }
-  Ok(result)
+  let song = parsed.song.map(doc => doc.lower()) catch {
+    error => return Err(lowering(error).to_string())
+  }
+  Ok({ song, bpm: parsed.bpm, })
 }
 
 ///|
-/// The items of the `song(` opened at `song_start`, from after its `(`.
-/// `lower` turns each section's compiled document into the song's content.
-fn[C] Parser::parse_song_body(
+/// The items of the `song(` opened at `song_start`, from after its `(`, each
+/// section's content its compiled document.
+fn Parser::parse_song_body(
   self : Parser,
   song_start : Int32,
   builder : MiniDocBuilder,
-  lower~ : (ScoreDoc) -> C raise @pattern.PatternDocError,
-) -> ParsedSong[C] raise SourceProblem {
+) -> ParsedSong[ScoreDoc] raise SourceProblem {
   self.skip_whitespace()
   guard !self.at_end() && self.input[self.pos] != ')' else {
     raise Mistake(song_start, "song() requires at least one item")
   }
-  let sections : Map[String, @song.Section[C]] = Map([])
+  let sections : Map[String, @song.Section[ScoreDoc]] = Map([])
   let part_specs : Array[SongPartSpec] = []
   let fill_specs : Array[SongFillSpec] = []
   let bpm_values : Array[Double] = []
-  self.parse_song_item(
-    sections,
-    part_specs,
-    fill_specs,
-    bpm_values,
-    builder~,
-    lower~,
-  )
+  self.parse_song_item(sections, part_specs, fill_specs, bpm_values, builder~)
   self.skip_whitespace()
   while !self.at_end() && self.input[self.pos] == ',' {
     self.pos += 1
     self.skip_whitespace()
-    self.parse_song_item(
-      sections,
-      part_specs,
-      fill_specs,
-      bpm_values,
-      builder~,
-      lower~,
-    )
+    self.parse_song_item(sections, part_specs, fill_specs, bpm_values, builder~)
     self.skip_whitespace()
   }
   self.expect_char(')')
@@ -135,9 +123,6 @@ fn[C] Parser::parse_song_body(
       at=fill.section_at,
     )
     let gaps = song.gap_spans()
-    if self.admission is Some(_) && parts.length() + gaps.length() > 128 {
-      raise OverLimit(Occurrences)
-    }
     for index, gap in gaps {
       let name = "\{fill.prefix}:\{index}"
       let identity = identity_text(name)
@@ -169,14 +154,13 @@ fn[C] Parser::parse_song_body(
 }
 
 ///|
-fn[C] Parser::parse_song_item(
+fn Parser::parse_song_item(
   self : Parser,
-  sections : Map[String, @song.Section[C]],
+  sections : Map[String, @song.Section[ScoreDoc]],
   part_specs : Array[SongPartSpec],
   fill_specs : Array[SongFillSpec],
   bpm_values : Array[Double],
   builder~ : MiniDocBuilder,
-  lower~ : (ScoreDoc) -> C raise @pattern.PatternDocError,
 ) -> Unit raise SourceProblem {
   self.skip_whitespace()
   let item_start = self.pos
@@ -186,11 +170,7 @@ fn[C] Parser::parse_song_item(
   }
   match item {
     Section => {
-      let (name, section) = self.parse_song_section(
-        item_start,
-        builder~,
-        lower~,
-      )
+      let (name, section) = self.parse_song_section(item_start, builder~)
       if sections.contains(name) {
         raise Mistake(item_start, "duplicate section '\{name}'")
       }
@@ -205,9 +185,6 @@ fn[C] Parser::parse_song_item(
     PartId => part_specs.push(self.parse_song_part_with_id(item_start))
     Part => part_specs.push(self.parse_song_part(item_start))
     Fill => fill_specs.push(self.parse_song_fill(item_start))
-  }
-  if self.admission is Some(_) && part_specs.length() > 128 {
-    raise OverLimit(Occurrences)
   }
 }
 
@@ -227,12 +204,11 @@ fn Parser::parse_song_bpm(
 }
 
 ///|
-fn[C] Parser::parse_song_section(
+fn Parser::parse_song_section(
   self : Parser,
   item_start : Int32,
   builder~ : MiniDocBuilder,
-  lower~ : (ScoreDoc) -> C raise @pattern.PatternDocError,
-) -> (String, @song.Section[C]) raise SourceProblem {
+) -> (String, @song.Section[ScoreDoc]) raise SourceProblem {
   self.skip_whitespace()
   let name = self.read_quoted_string()
   self.expect_comma()
@@ -242,9 +218,6 @@ fn[C] Parser::parse_song_section(
   // so it is not overlaid with the other sections.
   let syntax = resolve_mini_expr(self.parse_syntax_expr(), self.bindings)
   let doc = compile_score(syntax, builder).doc()
-  if self.admission is Some(admission) {
-    admission.section(song_section_id(name).value(), doc)
-  }
   self.skip_whitespace()
   self.expect_char(')')
   let compile_error = Internal("could not compile section '\{name}'")
@@ -252,9 +225,8 @@ fn[C] Parser::parse_song_section(
     item_start,
     "section '\{name}' requires a positive length",
   )
-  let content = lower(doc) catch { _ => raise compile_error }
   let section = @song.Section(id=song_section_id(name), length_cycles~, layers=[
-    @song.SectionLayer(id=main_layer(), content~),
+    @song.SectionLayer(id=main_layer(), content=doc),
   ]) catch {
     NonPositiveLength => raise length_error
     _ => raise compile_error

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Song::map` turns each section's content into another type, keeping the
+  layout; a section that several occurrences share is turned once.
 - `SampleRate` and `PhaseStep` are parsed values. `SampleRate(hz)` is finite
   and at least 1 Hz; `PhaseStep(freq_hz, sample_rate)` is a phase step per
   sample, folded into [-0.5, 0.5) turns, so a frequency above Nyquist becomes

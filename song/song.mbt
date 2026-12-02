@@ -122,6 +122,29 @@ pub fn[C] Song::Song(
 }
 
 ///|
+/// This song with each section's content turned into what `f` returns. A
+/// section that several occurrences share is turned once, so they still share
+/// its new content.
+pub fn[C, D] Song::map(self : Song[C], f : (C) -> D raise?) -> Song[D] raise? {
+  let turned : Array[(Section[C], Section[D])] = []
+  let occurrences : Array[SectionOccurrence[D]] = []
+  for occurrence in self.occurrences {
+    let original = occurrence.section
+    let section = match
+      turned.search_by(pair => physical_equal(pair.0, original)) {
+      Some(index) => turned[index].1
+      None => {
+        let section = original.map(f)
+        turned.push((original, section))
+        section
+      }
+    }
+    occurrences.push({ id: occurrence.id, section, span: occurrence.span, })
+  }
+  { occurrences, duration: self.duration, }
+}
+
+///|
 pub fn[C] Song::duration(self : Song[C]) -> @pattern.Rational {
   self.duration
 }

@@ -214,7 +214,13 @@ fn parse_play_source(
   let (_, _, sources) = fresh_sources(input, next_text_epoch()) catch {
     _ => abort("draft identities exhausted")
   }
-  try parse_tracked_source(input, query_window, sources) catch {
+  try {
+    let source = parse_tracked_source(input, sources)
+    if query_window is Some(window) {
+      source.admit(window)
+    }
+    source
+  } catch {
     problem => Err(problem)
   } noraise {
     source => Ok(source)

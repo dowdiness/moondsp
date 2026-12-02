@@ -127,13 +127,7 @@ pub fn methods_after(receiver : String) -> Array[Call] {
     let at = parser.pos
     match parser.read_call(Arrangement::parse) {
       Some(Song) => {
-        let (_, repeating, _) = parser.parse_play_song(
-          at,
-          builder,
-          None,
-          None,
-          lower=doc => doc.lower(),
-        )
+        let (_, repeating, _) = parser.parse_play_song(at, builder, None)
         if repeating {
           []
         } else {

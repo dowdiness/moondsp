@@ -200,9 +200,6 @@ fn Parser::parse_syntax_expr(
   self : Parser,
   depth~ : Int32 = 0,
 ) -> MiniExpr raise SourceProblem {
-  guard self.admission is None || depth < 32 else {
-    raise OverLimit(Nesting(32))
-  }
   if self.syntax_depth_limit is Some(limit) {
     guard depth < limit else { raise OverLimit(Nesting(limit)) }
   }

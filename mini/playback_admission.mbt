@@ -26,109 +26,56 @@ fn query_affordable(cost : @pattern.QueryCost) -> Bool {
 }
 
 ///|
-/// Whether one query of what `cost` bounds fits one block of playback.
-fn fits_block(cost : @pattern.QueryCost) -> Bool {
-  cost.events <= PLAYBACK_EVENT_LIMIT && query_affordable(cost)
+/// Whether `queries` queries of what `cost` bounds fit one block of playback.
+fn fits_block(cost : @pattern.QueryCost, queries~ : Double = 1.0) -> Bool {
+  cost.events * queries <= PLAYBACK_EVENT_LIMIT &&
+  cost.work * queries <= PLAYBACK_WORK_LIMIT &&
+  query_affordable(cost)
 }
 
 ///|
-/// The pre-scan only bounds lexical size/depth; syntax still belongs to Parser.
-fn check_playback_source_size(input : String) -> Unit raise SourceProblem {
-  guard input.length() <= 8192 else { raise OverLimit(Length) }
-  let mut depth = 0
-  let mut quoted_depth = 0
-  let mut quoted = false
-  let mut index = 0
-  while index < input.length() {
-    let unit = input[index]
-    if !quoted && unit == '/' {
-      match mini_comment_end(input, index) {
-        Some(end_) => {
-          index = end_
-          continue
-        }
-        None =>
-          if index + 1 < input.length() && input[index + 1] == '*' {
-            raise Mistake(index, "unterminated block comment")
-          }
+/// The most occurrences, fills included, a playable song may have.
+const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
+
+///|
+/// Refuses this source when one query of a block `window` long could cost
+/// more than playback affords. Each document is costed as `pattern` lowers
+/// it, before it is lowered.
+fn PlaySource::admit(
+  self : PlaySource,
+  window : @pattern.QueryWindow,
+) -> Unit raise SourceProblem {
+  let width = window.span().to_double()
+  match self.body {
+    Pattern(doc) =>
+      if !fits_block(doc.query_cost(width)) {
+        raise OverLimit(PatternExpansion)
       }
-    }
-    if unit == '"' {
-      quoted = !quoted
-      quoted_depth = 0
-    } else {
-      match unit {
-        '(' | '[' => if quoted { quoted_depth += 1 } else { depth += 1 }
-        ')' | ']' =>
-          if quoted {
-            quoted_depth = (quoted_depth - 1).max(0)
-          } else {
-            depth = (depth - 1).max(0)
-          }
-        _ => ()
-      }
-    }
-    guard depth + quoted_depth <= 32 else { raise OverLimit(Nesting(32)) }
-    index += 1
+    Arrangement(song, repeating) => admit_arrangement(song, repeating, width)
   }
 }
 
 ///|
-/// What the player's longest block may query. Each finished document is
-/// admitted by the cost `pattern` gives it, before it is lowered.
-priv struct PlaybackAdmission {
-  width : Double
-  /// The cost of one query of each section, by its id.
-  sections : Map[String, @pattern.QueryCost]
-}
-
-///|
-fn PlaybackAdmission::PlaybackAdmission(width : Double) -> PlaybackAdmission {
-  { width, sections: {}, }
-}
-
-///|
-/// Refuses a pattern whose block query costs more than playback affords.
-fn PlaybackAdmission::pattern(
-  self : PlaybackAdmission,
-  doc : ScoreDoc,
-) -> Unit raise SourceProblem {
-  guard fits_block(doc.query_cost(self.width)) else {
-    raise OverLimit(PatternExpansion)
-  }
-}
-
-///|
-/// Refuses a section that no block could query once, and keeps its cost for
-/// `arrangement`.
-fn PlaybackAdmission::section(
-  self : PlaybackAdmission,
-  id : String,
-  doc : ScoreDoc,
-) -> Unit raise SourceProblem {
-  let cost = doc.query_cost(self.width)
-  guard fits_block(cost) else { raise OverLimit(PatternExpansion) }
-  self.sections[id] = cost
-}
-
-///|
-fn[C] PlaybackAdmission::arrangement(
-  self : PlaybackAdmission,
-  song : @song.Song[C],
+/// A block query of a song queries each occurrence it overlaps, so every
+/// section must fit as many times as a block can overlap occurrences.
+fn admit_arrangement(
+  song : @song.Song[ScoreDoc],
   repeating : Bool,
+  width : Double,
 ) -> Unit raise SourceProblem {
   let occurrences = song.occurrences()
-  guard occurrences is [first, ..] else { return }
-  let mut minimum_length = first.section().length_cycles().to_double()
+  guard occurrences.length() <= PLAYBACK_OCCURRENCE_LIMIT else {
+    raise OverLimit(Occurrences)
+  }
+  let costs = []
+  let mut minimum_length = song.duration().to_double()
   let mut maximum_overlap = 0
-  // `section` already refused any section whose depth or growth is too
-  // large; only the costliest section's events and work multiply.
-  let mut events = 0.0
-  let mut work = 0.0
   for occurrence in occurrences {
-    let cost = self.sections[occurrence.section().id().value()]
-    events = events.max(cost.events)
-    work = work.max(cost.work)
+    for layer in occurrence.section().layers() {
+      let cost = layer.content().query_cost(width)
+      guard fits_block(cost) else { raise OverLimit(PatternExpansion) }
+      costs.push(cost)
+    }
     minimum_length = minimum_length.min(
       occurrence.section().length_cycles().to_double(),
     )
@@ -145,12 +92,11 @@ fn[C] PlaybackAdmission::arrangement(
   // Each track contributes at most ceil(width/min_length)+2 intersected parts.
   // The extra boundary allowance is conservative under Double rounding too.
   let parts = (maximum_overlap.to_double() *
-  ((self.width / minimum_length).ceil() + 2.0)).min(
-    occurrences.length().to_double(),
-  )
+  ((width / minimum_length).ceil() + 2.0)).min(occurrences.length().to_double())
   let queries = parts * (if repeating { 2.0 } else { 1.0 })
-  guard events * queries <= PLAYBACK_EVENT_LIMIT &&
-    work * queries <= PLAYBACK_WORK_LIMIT else {
-    raise OverLimit(ArrangementExpansion)
+  for cost in costs {
+    guard fits_block(cost, queries~) else {
+      raise OverLimit(ArrangementExpansion)
+    }
   }
 }

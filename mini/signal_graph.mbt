@@ -90,7 +90,11 @@ pub fn Draft::signal_graphs(
   self : Draft,
   buckets~ : Int32,
 ) -> Array[SignalGraph] {
-  guard self.analysis is Playable(source) && buckets > 0 else { return [] }
+  guard self.analysis is Playable(source) &&
+    self.admission is None &&
+    buckets > 0 else {
+    return []
+  }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
   match source.body {
     Pattern(doc) => {
@@ -111,6 +115,7 @@ pub fn Draft::signal_graphs(
       })
     }
     Arrangement(song, _) => {
+      let song = song.map(doc => doc.lower_tracked()) catch { _ => return [] }
       let window = song.duration()
       signals.filter_map(signal => {
         // Curve i follows the i-th trace in every occurrence, placed as

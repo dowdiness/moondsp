@@ -68,6 +68,19 @@ pub fn[C] Section::Section(
 }
 
 ///|
+/// This section with each layer's content turned into what `f` returns.
+fn[C, D] Section::map(
+  self : Section[C],
+  f : (C) -> D raise?,
+) -> Section[D] raise? {
+  let layers : Array[SectionLayer[D]] = []
+  for layer in self.layers {
+    layers.push({ id: layer.id, content: f(layer.content), })
+  }
+  { id: self.id, length_cycles: self.length_cycles, rate: self.rate, layers, }
+}
+
+///|
 pub fn[C] Section::id(self : Section[C]) -> @identity.SectionId {
   self.id
 }

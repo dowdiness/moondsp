@@ -1632,9 +1632,12 @@ sequential section as though all played simultaneously.
 
 `PlaybackController` rejects oversized strings before its per-character WASM
 transfer; MoonBit checks the same bound independently for direct callers.
-Mini's whitespace parser and admission pre-scan share line/block comment scanning.
-Unterminated block comments reject rather than accepting a valid source prefix;
-bounded recursive descent also checks its own depth before descending.
+Unterminated block comments reject rather than accepting a valid source prefix.
+Nesting is bounded once, where the recursive-descent parser descends: 32
+levels of calls and brackets, and 32 levels in quoted notation.
+Parsing produces the whole source without lowering it; admission then costs
+each document for the player's window, so a Draft that learns its player later
+re-checks admission without parsing again.
 
 The window comes from `Tempo::span_for_samples` at the actual sample rate and
 block size, using the maximum supported tempo (1000 BPM). Demo tempo changes

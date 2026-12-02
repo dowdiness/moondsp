@@ -1,13 +1,11 @@
 ///|
 /// The source accepted by the player, after pattern bindings and declarations
-/// have been separated from the playable body. A song is lowered while
-/// parsing, its sections to tracked snapshots.
+/// have been separated from the playable body. Nothing is lowered yet, so
+/// admission can cost every document first.
 priv enum PlayBody {
   Pattern(ScoreDoc)
-  Arrangement(
-    @song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]],
-    Bool,
-  )
+  /// The song, its sections still documents, and whether it repeats.
+  Arrangement(@song.Song[ScoreDoc], Bool)
 }
 
 ///|
@@ -57,20 +55,14 @@ fn Parser::parse_bpm_statement(
 ///
 /// A top-level `bpm(number);` is optional. A song may also contain its
 /// historical `bpm(number)` item, but declaring both is rejected.
-/// Supplying `query_window` enables conservative browser playback admission.
-/// It bounds source construction and every query up to that window,
-/// including future conditional branches; no pattern queries are executed.
+/// What a player can afford is decided afterwards, by `PlaySource::admit`.
 fn parse_tracked_source(
   input : String,
-  query_window : @pattern.QueryWindow?,
   origins : SourceMap,
 ) -> PlaySource raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
-  check_playback_source_size(input)
-  let admission = query_window.map(window => {
-    PlaybackAdmission(window.span().to_double())
-  })
-  let parser = Parser(input, admission~, syntax_depth_limit=Some(32))
+  guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
+  let parser = Parser(input, syntax_depth_limit=Some(32))
   let builder = MiniDocBuilder(origins=Some(origins))
   // A top-level `bpm(...)` and where it was written.
   let mut authored_bpm : (Int32, Double)? = None
@@ -98,11 +90,7 @@ fn parse_tracked_source(
   let body_at = parser.pos
   if song_at is Some(song_at) {
     let (song, repeating, bpm) = parser.parse_play_song(
-      song_at,
-      builder,
-      admission,
-      authored_bpm,
-      lower=doc => doc.lower_tracked(),
+      song_at, builder, authored_bpm,
     )
     { body: Arrangement(song, repeating), bpm, }
   } else {
@@ -122,9 +110,6 @@ fn parse_tracked_source(
         doc
       }
     }
-    if admission is Some(admission) {
-      admission.pattern(doc)
-    }
     {
       body: Pattern(doc),
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
@@ -135,15 +120,13 @@ fn parse_tracked_source(
 ///|
 /// Parse the `song(` body opened at `song_at`, from after its `(`, and its
 /// optional `.repeat()`, returning the song, whether it repeats, and its tempo.
-fn[C] Parser::parse_play_song(
+fn Parser::parse_play_song(
   self : Parser,
   song_at : Int32,
   builder : MiniDocBuilder,
-  admission : PlaybackAdmission?,
   authored_bpm : (Int32, Double)?,
-  lower~ : (ScoreDoc) -> C raise @pattern.PatternDocError,
-) -> (@song.Song[C], Bool, Double) raise SourceProblem {
-  let parsed = self.parse_song_body(song_at, builder, lower~)
+) -> (@song.Song[ScoreDoc], Bool, Double) raise SourceProblem {
+  let parsed = self.parse_song_body(song_at, builder)
   self.skip_whitespace()
   let before_method = self.pos
   let repeating = if !self.at_end() && self.input[self.pos] == '.' {
@@ -174,9 +157,6 @@ fn[C] Parser::parse_play_song(
   let bpm = match authored_bpm {
     Some((_, value)) => value
     None => parsed.bpm().unwrap_or(DEFAULT_BPM)
-  }
-  if admission is Some(admission) {
-    admission.arrangement(parsed.song(), repeating)
   }
   (parsed.song(), repeating, bpm)
 }

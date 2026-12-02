@@ -69,6 +69,7 @@ pub fn[C] Song::Song(parts~ : Array[SongPart[C]]) -> Self[C] raise SongBuildErro
 pub fn[C] Song::duration(Self[C]) -> @pattern.Rational
 pub fn[C : SongContent] Song::entries(Self[C]) -> Array[SongEntry[C]]
 pub fn[C] Song::gap_spans(Self[C]) -> Array[@pattern.TimeSpan]
+pub fn[C, D] Song::map(Self[C], (C) -> D raise?) -> Self[D] raise?
 pub fn[C] Song::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]
 
 pub struct SongEntry[C] {

@@ -665,11 +665,20 @@ pub fn PlaybackInput::compile(
   self : PlaybackInput,
   query_window? : @pattern.QueryWindow,
 ) -> CompiledPlayback raise SourceProblem {
-  let source = parse_tracked_source(self.input, query_window, self.sources)
+  let source = parse_tracked_source(self.input, self.sources)
+  if query_window is Some(window) {
+    source.admit(window)
+  }
   let material : CompiledMaterial = match source.body() {
     Pattern(doc) =>
       Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
-    Arrangement(song, repeat) => Song(song, repeat)
+    Arrangement(song, repeat) =>
+      Song(
+        song.map(doc => doc.lower_tracked()) catch {
+          error => raise lowering(error)
+        },
+        repeat,
+      )
   }
   { material, bpm: source.bpm(), }
 }
@@ -697,15 +706,17 @@ pub struct Draft {
   priv mut at : DraftVersion
   priv mut mode : DraftTracking
   priv mut sources : SourceMap
-  /// What the current text means for playback, or why it cannot be played.
+  /// What the current text means, or why it does not parse.
   priv mut analysis : DraftAnalysis
   /// The window of the player the text is checked for, once that is known.
   priv mut query_window : @pattern.QueryWindow?
+  /// Why that player cannot afford the parsed text, if it cannot.
+  priv mut admission : DraftDiagnostic?
 }
 
 ///|
 priv enum DraftAnalysis {
-  /// It parses and fits the player's window when that is known.
+  /// It parses.
   Playable(PlaySource)
   Rejected(DraftDiagnostic)
 }
@@ -741,7 +752,7 @@ fn draft_tracking(
 }
 
 ///|
-/// Every problem the author can cause, decided while editing so that preparing
+/// Every problem in the text itself, decided while editing so that preparing
 /// playback never finds a new one. Exact lowering is not repeated here: the
 /// parser already rejects every source it cannot lower, so a failure there is
 /// a compiler bug that `PlaybackInput::compile` still reports.
@@ -750,15 +761,32 @@ fn draft_analysis(
   at : DraftVersion,
   mode : DraftTracking,
   sources : SourceMap,
-  query_window : @pattern.QueryWindow?,
 ) -> DraftAnalysis {
   guard mode != TrackingUnavailable else {
     return Rejected(DraftDiagnostic(at, OverLimit(Length)))
   }
-  let source = parse_tracked_source(input, query_window, sources) catch {
+  let source = parse_tracked_source(input, sources) catch {
     problem => return Rejected(DraftDiagnostic(at, problem))
   }
   Playable(source)
+}
+
+///|
+/// Why the player with `query_window` cannot afford what `analysis` parsed;
+/// nothing when it parsed nothing or no player is known.
+fn draft_admission(
+  analysis : DraftAnalysis,
+  at : DraftVersion,
+  query_window : @pattern.QueryWindow?,
+) -> DraftDiagnostic? {
+  guard analysis is Playable(source) && query_window is Some(window) else {
+    return None
+  }
+  try source.admit(window) catch {
+    problem => Some(DraftDiagnostic(at, problem))
+  } noraise {
+    _ => None
+  }
 }
 
 ///|
@@ -790,13 +818,22 @@ fn Draft::starting_with(
   query_window : @pattern.QueryWindow?,
 ) -> Draft raise DraftEditError {
   let (at, mode, sources) = fresh_sources(input, next_draft_epoch())
-  let analysis = draft_analysis(input, at, mode, sources, query_window)
-  { input, at, mode, sources, analysis, query_window, }
+  let analysis = draft_analysis(input, at, mode, sources)
+  let admission = draft_admission(analysis, at, query_window)
+  { input, at, mode, sources, analysis, query_window, admission, }
 }
 
 ///|
 pub fn Draft::state(self : Draft) -> DraftState {
-  DraftState(self.input, self.at, self.mode, self.analysis.diagnostic())
+  DraftState(
+    self.input,
+    self.at,
+    self.mode,
+    match self.analysis.diagnostic() {
+      Some(diagnostic) => Some(diagnostic)
+      None => self.admission
+    },
+  )
 }
 
 ///|
@@ -807,13 +844,7 @@ pub fn Draft::check_playback_within(
   window : @pattern.QueryWindow,
 ) -> DraftState {
   self.query_window = Some(window)
-  self.analysis = draft_analysis(
-    self.input,
-    self.at,
-    self.mode,
-    self.sources,
-    self.query_window,
-  )
+  self.admission = draft_admission(self.analysis, self.at, self.query_window)
   self.state()
 }
 
@@ -895,13 +926,15 @@ fn Draft::edit_checked(
     _ => baseline
   }
   let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
-  let analysis = draft_analysis(input, at, mode, sources, self.query_window)
+  let analysis = draft_analysis(input, at, mode, sources)
+  let admission = draft_admission(analysis, at, self.query_window)
   // Commit only after all validation and checked identity allocation succeeded.
   self.input = input
   self.at = at
   self.mode = mode
   self.sources = sources
   self.analysis = analysis
+  self.admission = admission
   self.state()
 }
 
@@ -932,6 +965,7 @@ pub fn Draft::reset(
       self.mode = fresh.mode
       self.sources = fresh.sources
       self.analysis = fresh.analysis
+      self.admission = fresh.admission
       Ok(self.state())
     }
   }
@@ -941,9 +975,10 @@ pub fn Draft::reset(
 pub fn Draft::prepare_playback(
   self : Draft,
 ) -> Result[PlaybackInput, DraftDiagnostic] {
-  match self.analysis {
-    Rejected(diagnostic) => Err(diagnostic)
-    Playable(_) => Ok(PlaybackInput(self.input, self.at, self.sources))
+  match (self.analysis, self.admission) {
+    (Rejected(diagnostic), _) | (Playable(_), Some(diagnostic)) =>
+      Err(diagnostic)
+    (Playable(_), None) => Ok(PlaybackInput(self.input, self.at, self.sources))
   }
 }
 

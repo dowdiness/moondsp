@@ -27,7 +27,6 @@ priv struct Parser {
   input : String
   mut pos : Int32
   bindings : Map[String, MiniDefinition]
-  admission : PlaybackAdmission?
   mut recognition : Bool
   mut recognized_pattern : Bool
   recognized_atoms : Array[RecognizedAtom]
@@ -48,14 +47,12 @@ priv struct MiniDollarBlock {
 ///|
 fn Parser::Parser(
   input : String,
-  admission~ : PlaybackAdmission? = None,
   syntax_depth_limit~ : Int32? = None,
 ) -> Parser {
   {
     input,
     pos: 0,
     bindings: Map([]),
-    admission,
     recognition: false,
     recognized_pattern: false,
     recognized_atoms: [],

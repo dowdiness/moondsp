@@ -395,3 +395,36 @@ test "song events read their buses on the song clock" {
     span(rat(17L, 4L), rat(9L, 2L)),
   )
 }
+
+///|
+test "map turns every section once and keeps the layout" {
+  let verse = section("verse", cycles(2), 60)
+  let chorus = section("chorus", cycles(1), 64)
+  let original = song([
+    at("v1", cycles(0), verse),
+    at("c1", cycles(2), chorus),
+    at("v2", cycles(3), verse),
+  ])
+  let mut calls = 0
+  let mapped = original.map(midi => {
+    calls += 1
+    "note \{midi}"
+  })
+  // `verse` is shared by two occurrences and turned once.
+  assert_eq(calls, 2)
+  assert_eq(mapped.duration(), cycles(5))
+  let occurrences = mapped.occurrences()
+  assert_eq(
+    occurrences.map(o => {
+      (o.id().value(), o.span(), o.section().layers()[0].content())
+    }),
+    [
+      ("v1", span(cycles(0), cycles(2)), "note 60"),
+      ("c1", span(cycles(2), cycles(3)), "note 64"),
+      ("v2", span(cycles(3), cycles(5)), "note 60"),
+    ],
+  )
+  assert_true(
+    physical_equal(occurrences[0].section(), occurrences[2].section()),
+  )
+}
