@@ -94,21 +94,31 @@ because of it:
    `GraphParamSlot`. It is a closed enum whose names say the unit, for
    example `AttackMs`, `CutoffHz`, `Q`, `Feedback`, `DelaySamples`, `Amount`
    and `Position`. Each node kind has a fixed set of these parameters, stated
-   once next to `param_domain`. `param_domain(node, param) -> ParamDomain?`
-   stays as the one check of a name that comes from host data. A node whose
-   value is driven by an input has no parameter for it: an oscillator played
-   from a frequency input has no `FrequencyHz`.
+   once next to `param_domain`. A node whose value is driven by an input has
+   no parameter for it: an oscillator played from a frequency input has no
+   `FrequencyHz`. Most bindings never name a `GraphParam`, because they are
+   declared where the parameter is written (Decision 2). The name is needed
+   only to bind by position, which is what an external DSL does with a raw
+   `Array[DspNode]`. There, `param_domain(node, param) -> ParamDomain?` is
+   the one check of the name.
 
-2. **A template declares its controls where it builds its graph.**
+2. **A template declares its controls where it builds its graph, and the
+   two are one value.**
    - The authoring builder lets a graph bind a key to a parameter where the
-     parameter is written, with its unit and scale. The builder emits these
-     bindings with the nodes and remaps them on every merge, exactly as it
-     already remaps inputs (`node_with_offset_inputs`). The browser's JSON
-     decoder already builds nodes and bindings together this way.
-   - What crosses into the runtime is unchanged: `Array[DspNode]` through
-     `AnalyzedGraph::analyze`, plus the binding table built against the
-     analyzed graph (ADR-0010). The analyzed graph carries no names, and
-     the public-boundary check is unaffected.
+     parameter is written, with its unit and scale. A binding refers to its
+     node the same way an input does. Once ADR-0043 gives nodes one
+     identity, that reference is an id, so merges rewrite neither inputs nor
+     bindings. The browser's JSON decoder already builds nodes and bindings
+     together this way.
+   - Analyzing a graph together with its bindings yields one
+     `BoundTemplate[K]`: the `AnalyzedGraph` and the `ControlBindingMap[K]`
+     built against it. A table can no longer be paired with a different
+     template. `set_template`, the voice pool constructor, mounts, hot-swaps
+     and topology edits take a `BoundTemplate` instead of a template and a
+     separate `ControlBindingBuilder`.
+   - Bindings cross into the runtime as their own value, built against the
+     analyzed graph. The analyzed graph carries no names and no binding;
+     ADR-0043 decides what the authoring exchange type is.
    - In-repo templates (player instruments, CLAP) declare their bindings
      this way. `NoteTemplate`'s `pitch_node`, and every `node_index` in
      their bindings, go away.
@@ -126,9 +136,9 @@ because of it:
      removed, and no generic reader replaces them. `replay`, the only code
      that reads a node generically, matches the variant inside the package.
      A public reader is added when a consumer needs one.
-   - Indices stay in the authoring data, because `Array[DspNode]` is
-     index-based by ADR-0010. Compile still checks them and the parameter
-     values. That check is essential, since the data is authored.
+   - Inputs stay references in the authoring data; ADR-0043 makes them
+     node ids. Compile still checks them and the parameter values. That
+     check is essential, since the data is authored.
    - Authoring equality keeps ADR-0014's NaN policy.
 
 4. **A compiled node is one value, and nothing revalidates it.**
@@ -152,26 +162,27 @@ because of it:
      and off, on is a fresh attack (`dsp/env.mbt`). `ControlScratch` and
      `PreparedGate` are removed.
 
-6. **Controls are declared with the template; owners hold its table;
-   hosts address controls by key.**
-   - Every owner of a running template uses one table type, the
-     `ControlBindingMap[K]` built against that template. Owners are a bound
-     graph, a hot-swap wrapper, a topology controller and a voice pool. The
-     table maps each key to parameter targets, each with its unit and scale,
-     and to gate targets.
+6. **Owners hold a `BoundTemplate`; hosts address controls by key.**
+   - Every owner of a running template holds the `BoundTemplate` it runs
+     (Decision 2): a bound graph, a hot-swap wrapper, a topology controller,
+     or a voice pool. Its table maps each key to parameter targets, each with
+     its unit and scale, and to gate targets.
    - `ParamTarget` and `GateTarget` become entries of that table, internal
-     to it. The only check of a node and a parameter happens when the table
-     is built.
-   - A template change brings its own table. The owner swaps graph and table
+     to it. The only check of a node and a parameter happens when the
+     `BoundTemplate` is built.
+   - A template change is a new `BoundTemplate`, so graph and table change
      together:
-     - A hot-swap builds the incoming table before it queues the swap, and
-       during a crossfade each graph uses its own table.
-     - A topology edit rebuilds the table from the template's bindings,
+     - A hot-swap queues a `BoundTemplate`, and during a crossfade each
+       graph uses its own table.
+     - A topology edit yields a new `BoundTemplate`, whose bindings are
        remapped through the edit's index map.
-     - A change whose table cannot be built is rejected before anything
-       changes, as `set_template` already is.
+     - A change whose `BoundTemplate` cannot be built is rejected before
+       anything changes, as `set_template` already is.
      - There is nothing to issue or release, no generation to compare, and
        no `StaleTarget`.
+   - Whether the bound graph, the hot-swap wrapper and the topology
+     controller remain three owners is decided in step 5, from the code. They
+     would differ only in whether a template change crossfades.
    - Hosts address controls by key. For scores and voices the key is a
      `Control`, a closed enum, so there is nothing to check. For the browser
      the key is a per-mount binding id from JavaScript; its range check, the
@@ -225,28 +236,30 @@ because of it:
 ## Plan
 
 Each step below is one PR, stacked after #345. Every step leaves the tree
-building and the suite passing. The order matters in two places:
+building and the suite passing. The order matters in three places:
 
-- Step 3 moves the render loops onto `CompiledNode` while the authoring
+- Step 1 introduces named parameters and declared bindings together. Doing
+  them separately would migrate every in-repo binding to `GraphParam` and
+  then rewrite the same call sites as declarations.
+- Step 2 moves the render loops onto `CompiledNode` while the authoring
   `DspNode` is still flat. This way, the process, feedback and reset code is
   rewritten once.
-- Step 4 then retypes `DspNode`, which only compile, optimization,
+- Step 3 then retypes `DspNode`, which only compile, optimization,
   validation, topology edits and `replay` still read.
 
 | Step | Change | Depends on | Evidence required |
 |---|---|---|---|
-| 1 | `GraphParam` replaces `GraphParamSlot` everywhere: model, facade, bindings, the browser decoder, CLAP, player instruments, tests and the documented parameter table. `DspNode` storage is unchanged. | #345 | Full suite on all three targets, all six boundary checks, browser smoke |
-| 2 | The authoring builder declares bindings with the nodes and remaps them on merges; player instruments and CLAP declare theirs this way; `pitch_node` and in-repo `node_index` bindings are removed. | 1 | Full suite, Player PCM fingerprint, CLAP smoke |
-| 3 | `CompiledNode`, built from the flat `DspNode` at compile, merges `nodes`, `default_nodes` and `runtimes`. The runtime stops reading `DspNode`, and the debug validation mode is removed. | 1 | Graph benchmarks against the base (feedback, stereo, voices), graph PCM fingerprint, CLAP allocation audit |
-| 4 | `DspNode` becomes a typed variant per kind. Optimizer, validation, compile diagnostics, topology edits and `replay` are rewritten over it, and the slot accessors are removed. | 3 | Graph PCM fingerprint; compile and topology-edit benchmarks against the base |
-| 5 | Batches are checked, then applied; `ControlScratch` is removed. | 3 | Batch atomicity and gate-order tests already in the suite, browser smoke, CLAP allocation audit |
-| 6 | Declared binding tables for every owner: bound graph (`BoundDsp` generalized), hot-swap, topology controller and voice pool; hosts address by key; `GraphControlError?` with one case; the removals listed in Decision 6; staging's error copy removed; the technical reference and `docs/mini-graph-authoring-boundary.md` (which documents `resolve_controls`) updated. | 2, 5 | Browser ABI check, browser smoke, hot-swap and topology tests, CLAP smoke and allocation audit |
-| 7 | Voices take gate targets from their table; voice mutators return `E?`; CLAP becomes a bound instrument, and `note_on_params4_id` and `VoiceParamTarget` are removed. | 6, 8 | CLAP allocation audit (zero, as now) and smoke, voice tests |
-| 8 | Per-slot followers, and onset values without boxing. | #345 | Player allocation audits against the base; PCM unchanged |
+| 1 | `GraphParam` replaces `GraphParamSlot`. The authoring builder declares bindings with the nodes, referring to them as inputs do. Analysis with bindings yields a `BoundTemplate`, which `set_template`, the voice pool constructor and mounts take. Player instruments and CLAP declare their bindings, which removes `pitch_node` and in-repo `node_index` bindings. The browser decoder and the documented parameter table are updated. `DspNode` storage is unchanged. | #345 | Full suite on all three targets, all six boundary checks, browser smoke, Player PCM fingerprint, CLAP smoke |
+| 2 | `CompiledNode`, built from the flat `DspNode` at compile, merges `nodes`, `default_nodes` and `runtimes`. The runtime stops reading `DspNode`, and the debug validation mode is removed. | #345 | Graph benchmarks against the base (feedback, stereo, voices), graph PCM fingerprint, CLAP allocation audit |
+| 3 | `DspNode` becomes a typed variant per kind. Optimizer, validation, compile diagnostics, topology edits and `replay` are rewritten over it, and the slot accessors are removed. | 2 | Graph PCM fingerprint; compile and topology-edit benchmarks against the base |
+| 4 | Batches are checked, then applied; `ControlScratch` is removed. | 2 | Batch atomicity and gate-order tests already in the suite, browser smoke, CLAP allocation audit |
+| 5 | Every owner holds a `BoundTemplate`: bound graph (`BoundDsp` generalized), hot-swap and topology controller as well as the voice pool. Hosts address by key; `GraphControlError?` has one case; the removals listed in Decision 6; staging's error copy removed; the technical reference and `docs/mini-graph-authoring-boundary.md` (which documents `resolve_controls`) updated. | 1, 4 | Browser ABI check, browser smoke, hot-swap and topology tests, CLAP smoke and allocation audit |
+| 6 | Voices take gate targets from their table; voice mutators return `E?`; CLAP becomes a bound instrument, and `note_on_params4_id` and `VoiceParamTarget` are removed. | 5, 7 | CLAP allocation audit (zero, as now) and smoke, voice tests |
+| 7 | Per-slot followers, and onset values without boxing. | #345 | Player allocation audits against the base; PCM unchanged |
 
-Step 8 depends on nothing after #345 and must land before step 7. Steps 2
-and 3 both depend only on step 1, and steps 4 and 5 only on step 3, so each
-pair can go in either order.
+Steps 2 and 7 depend on nothing after #345, and step 7 must land before
+step 6. Steps 3 and 4 depend only on step 2. ADR-0043 sets the order in
+which these steps and its own land.
 
 ## Consequences
 
@@ -264,14 +277,17 @@ pair can go in either order.
   code names no node position, outside the tests of external-DSL lowering.
 - Every step is a breaking API change. No deprecated aliases or shims are
   kept: each step migrates every caller in the repository.
-- Step 3 is expected to recover #345's feedback-loop cost, because
+- Step 2 is expected to recover #345's feedback-loop cost, because
   parameters and state then share one object. This is an inference until
   that step's benchmark shows it.
 
 ## Out of scope
 
-- **Signal shape typing.** Whether an input is mono or stereo stays a
-  compile check: an index-based `Array[DspNode]` cannot carry it in types.
+- **Node identity, authored units, and mono and stereo node kinds.** These
+  change public authoring contracts: ADR-0010's exchange type, the browser
+  wire, and the node vocabulary. [ADR-0043](0043-one-node-identity-and-authored-units.md)
+  decides them, and sets the order in which both ADRs' steps land, so that
+  nothing is rewritten twice.
 - **Domains at each layer.** Score controls (`Control::least`/`greatest`, in
   score units) and graph parameters (`ParamDomain`, in parameter units)
   differ in units and in what they can know; the cutoff limit depends on
@@ -280,7 +296,7 @@ pair can go in either order.
   normalizing their own inputs. They are public and used outside graphs.
 - **Facade copies required by ADR-0015.**
 - **Separate `Dsp` and `StereoDsp`.** The output shape is essential: one
-  buffer or two. After step 6, the methods both types share are thin
+  buffer or two. After step 5, the methods both types share are thin
   forwards to the shared core, and there are fewer of them. A generic type
   over the shape would remove only those forwards.
 
@@ -288,8 +304,8 @@ pair can go in either order.
 
 - **Keep the flat `DspNode` and add only named parameters.** This removes
   the magic slots, but keeps the per-kind field mapping, the `-1` inputs, and
-  the split compiled arrays. Step 1 is this alternative, taken as the first
-  step rather than the end state.
+  the split compiled arrays. Step 1 takes the named parameters as part of
+  this ADR, not as its end state.
 - **Make `DspNode` a public enum with public variants.** External editors
   could match on nodes directly. But under ADR-0015 the facade would have to
   own a full copy of every variant, and only `replay` in this repository
@@ -311,5 +327,5 @@ pair can go in either order.
   reports a lost node on every apply, after the swap, instead of once,
   before it.
 - **Kind dispatch in the feedback loop, with an abort on a mismatched
-  runtime.** Rejected in #345: it brings back the invariant step 3 removes
+  runtime.** Rejected in #345: it brings back the invariant step 2 removes
   from the types.
