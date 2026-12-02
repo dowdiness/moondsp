@@ -49,13 +49,13 @@ fn CompiledGraph::process_feedback_graph_impl(
         node_index < self.nodes.length()
         node_index = node_index + 1 {
       let node = self.nodes[node_index]
-      match node.kind() {
+      match self.runtimes[node_index] {
         Constant => {
           let value = node.value0()
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Oscillator => {
+        Oscillator(osc) => {
           let freq = if node.input0() >= 0 {
             self_register_input_sample(
               sample_values,
@@ -67,7 +67,7 @@ fn CompiledGraph::process_feedback_graph_impl(
             node.value0()
           }
           let value = tick_frequency_signal(
-            self.osc_states[node_index].unwrap(),
+            osc,
             node.waveform(),
             freq,
             sample_rate,
@@ -75,48 +75,46 @@ fn CompiledGraph::process_feedback_graph_impl(
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Noise => {
-          let value = self.noise_states[node_index].unwrap().tick()
+        Noise(noise) => {
+          let value = noise.tick()
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        SamplePlayer => {
-          let value = self.sample_states[node_index]
-            .unwrap()
-            .tick(
-              number=node.value0(),
-              pitch=node.value1(),
-              speed=node.value2(),
-              begin=node.value3(),
-              end=node.value4(),
-            )
+        SamplePlayer(player) => {
+          let value = player.tick(
+            number=node.value0(),
+            pitch=node.value1(),
+            speed=node.value2(),
+            begin=node.value3(),
+            end=node.value4(),
+          )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Adsr => {
-          let value = self.env_states[node_index].unwrap().tick(context)
+        Adsr(env) => {
+          let value = env.state.tick(context)
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Biquad => {
+        Biquad(biquad) => {
           let input0 = self_register_input_sample(
             sample_values,
             self.self_values,
             node.input0(),
             self.back_edge_input0_source[node_index],
           )
-          let value = self.biquad_states[node_index].unwrap().tick(input0)
+          let value = biquad.tick(input0)
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Delay => {
+        Delay(delay) => {
           let input0 = self_register_input_sample(
             sample_values,
             self.self_values,
             node.input0(),
             self.back_edge_input0_source[node_index],
           )
-          let value = self.delay_states[node_index].unwrap().tick(input0)
+          let value = delay.tick(input0)
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
@@ -242,7 +240,7 @@ fn CompiledGraph::process_feedback_graph_impl(
           self.left_buffers[node_index].set(sample_index, left)
           self.right_buffers[node_index].set(sample_index, right)
         }
-        StereoBiquad => {
+        StereoBiquad(left_biquad, right_biquad) => {
           let input_left = self_register_stereo_input_left(
             left_sv,
             self.self_left_values,
@@ -255,18 +253,14 @@ fn CompiledGraph::process_feedback_graph_impl(
             node.input0(),
             self.back_edge_input0_source[node_index],
           )
-          let left = self.stereo_biquad_left_states[node_index]
-            .unwrap()
-            .tick(input_left)
-          let right = self.stereo_biquad_right_states[node_index]
-            .unwrap()
-            .tick(input_right)
+          let left = left_biquad.tick(input_left)
+          let right = right_biquad.tick(input_right)
           left_sv[node_index] = left
           right_sv[node_index] = right
           self.left_buffers[node_index].set(sample_index, left)
           self.right_buffers[node_index].set(sample_index, right)
         }
-        StereoDelay => {
+        StereoDelay(left_delay, right_delay) => {
           let input_left = self_register_stereo_input_left(
             left_sv,
             self.self_left_values,
@@ -279,12 +273,8 @@ fn CompiledGraph::process_feedback_graph_impl(
             node.input0(),
             self.back_edge_input0_source[node_index],
           )
-          let left = self.stereo_delay_left_states[node_index]
-            .unwrap()
-            .tick(input_left)
-          let right = self.stereo_delay_right_states[node_index]
-            .unwrap()
-            .tick(input_right)
+          let left = left_delay.tick(input_left)
+          let right = right_delay.tick(input_right)
           left_sv[node_index] = left
           right_sv[node_index] = right
           self.left_buffers[node_index].set(sample_index, left)
@@ -406,26 +396,46 @@ fn CompiledGraph::prepare_feedback_biquads(
 ) -> Unit {
   for index = 0; index < self.nodes.length(); index = index + 1 {
     let node = self.nodes[index]
-    match node.kind() {
-      Biquad =>
+    match self.runtimes[index] {
+      Biquad(biquad) =>
         ignore(
-          self.biquad_states[index]
-          .unwrap()
-          .update(context, node.filter_mode(), node.value0(), node.value1()),
+          biquad.update(
+            context,
+            node.filter_mode(),
+            node.value0(),
+            node.value1(),
+          ),
         )
-      StereoBiquad => {
+      StereoBiquad(left, right) => {
         ignore(
-          self.stereo_biquad_left_states[index]
-          .unwrap()
-          .update(context, node.filter_mode(), node.value0(), node.value1()),
+          left.update(context, node.filter_mode(), node.value0(), node.value1()),
         )
         ignore(
-          self.stereo_biquad_right_states[index]
-          .unwrap()
-          .update(context, node.filter_mode(), node.value0(), node.value1()),
+          right.update(
+            context,
+            node.filter_mode(),
+            node.value0(),
+            node.value1(),
+          ),
         )
       }
-      _ => ()
+      Constant
+      | Oscillator(_)
+      | Noise(_)
+      | SamplePlayer(_)
+      | Adsr(_)
+      | Delay(_)
+      | Gain
+      | Mul
+      | Mix
+      | Clip
+      | Output
+      | Pan
+      | StereoGain
+      | StereoClip
+      | StereoDelay(_, _)
+      | StereoMixDown
+      | StereoOutput => ()
     }
   }
 }

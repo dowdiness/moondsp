@@ -3,7 +3,6 @@
 pub(all) enum GraphValidationError {
   InvalidInput0(Int32, Int32, Int32)
   InvalidInput1(Int32, Int32, Int32)
-  InvalidStateIndex(Int32, String)
 }
 
 ///|
@@ -29,8 +28,6 @@ fn graph_validation_error_from_runtime(
       GraphValidationError::InvalidInput0(index, input, max_valid)
     @runtime.GraphValidationError::InvalidInput1(index, input, max_valid) =>
       GraphValidationError::InvalidInput1(index, input, max_valid)
-    @runtime.GraphValidationError::InvalidStateIndex(index, kind) =>
-      GraphValidationError::InvalidStateIndex(index, kind)
   }
 }
 

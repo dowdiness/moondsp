@@ -20,82 +20,22 @@ pub fn CompiledGraph::copy_compatible_runtime_state_from(
       old_compiled < old_graph.nodes.length() &&
       new_compiled < self.nodes.length() &&
       old_graph.nodes[old_compiled].kind() == self.nodes[new_compiled].kind() {
-      match
-        (old_graph.osc_states[old_compiled], self.osc_states[new_compiled]) {
-        (Some(old_state), Some(new_state)) =>
-          new_state.copy_state_from(old_state)
-        _ => ()
-      }
-      match
-        (old_graph.noise_states[old_compiled], self.noise_states[new_compiled]) {
-        (Some(old_state), Some(new_state)) =>
-          new_state.copy_state_from(old_state)
-        _ => ()
-      }
-      match
-        (
-          old_graph.sample_states[old_compiled],
-          self.sample_states[new_compiled],
-        ) {
-        (Some(old_state), Some(new_state)) =>
-          new_state.copy_state_from(old_state)
-        _ => ()
-      }
-      match
-        (old_graph.env_states[old_compiled], self.env_states[new_compiled]) {
-        (Some(old_state), Some(new_state)) =>
-          new_state.copy_state_from(old_state)
-        _ => ()
-      }
-      match
-        (
-          old_graph.biquad_states[old_compiled],
-          self.biquad_states[new_compiled],
-        ) {
-        (Some(old_state), Some(new_state)) =>
-          new_state.copy_state_from(old_state)
-        _ => ()
-      }
-      match
-        (
-          old_graph.stereo_biquad_left_states[old_compiled],
-          self.stereo_biquad_left_states[new_compiled],
-        ) {
-        (Some(old_state), Some(new_state)) =>
-          new_state.copy_state_from(old_state)
-        _ => ()
-      }
-      match
-        (
-          old_graph.stereo_biquad_right_states[old_compiled],
-          self.stereo_biquad_right_states[new_compiled],
-        ) {
-        (Some(old_state), Some(new_state)) =>
-          new_state.copy_state_from(old_state)
-        _ => ()
-      }
-      match
-        (old_graph.delay_states[old_compiled], self.delay_states[new_compiled]) {
-        (Some(old_state), Some(new_state)) =>
-          ignore(new_state.copy_state_from(old_state))
-        _ => ()
-      }
-      match
-        (
-          old_graph.stereo_delay_left_states[old_compiled],
-          self.stereo_delay_left_states[new_compiled],
-        ) {
-        (Some(old_state), Some(new_state)) =>
-          ignore(new_state.copy_state_from(old_state))
-        _ => ()
-      }
-      match
-        (
-          old_graph.stereo_delay_right_states[old_compiled],
-          self.stereo_delay_right_states[new_compiled],
-        ) {
-        (Some(old_state), Some(new_state)) =>
-          ignore(new_state.copy_state_from(old_state))
+      match (old_graph.runtimes[old_compiled], self.runtimes[new_compiled]) {
+        (Oscillator(old), Oscillator(new)) => new.copy_state_from(old)
+        (Noise(old), Noise(new)) => new.copy_state_from(old)
+        (SamplePlayer(old), SamplePlayer(new)) => new.copy_state_from(old)
+        (Adsr(old), Adsr(new)) => new.state.copy_state_from(old.state)
+        (Biquad(old), Biquad(new)) => new.copy_state_from(old)
+        (Delay(old), Delay(new)) => ignore(new.copy_state_from(old))
+        (StereoBiquad(old_left, old_right), StereoBiquad(new_left, new_right)) => {
+          new_left.copy_state_from(old_left)
+          new_right.copy_state_from(old_right)
+        }
+        (StereoDelay(old_left, old_right), StereoDelay(new_left, new_right)) => {
+          ignore(new_left.copy_state_from(old_left))
+          ignore(new_right.copy_state_from(old_right))
+        }
+        // Stateless nodes; kinds already match.
         _ => ()
       }
       self.self_values[new_compiled] = old_graph.self_values[old_compiled]

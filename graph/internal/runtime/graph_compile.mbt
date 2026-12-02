@@ -17,16 +17,7 @@ pub struct CompiledGraph {
   // Stereo signal path buffers — one pair per node (populated only for stereo-aware nodes)
   priv left_buffers : FixedArray[AudioBuffer]
   priv right_buffers : FixedArray[AudioBuffer]
-  priv osc_states : FixedArray[Oscillator?]
-  priv noise_states : FixedArray[Noise?]
-  priv sample_states : FixedArray[@dsp.SamplePlayer?]
-  priv env_states : FixedArray[Adsr?]
-  priv biquad_states : FixedArray[Biquad?]
-  priv stereo_biquad_left_states : FixedArray[Biquad?]
-  priv stereo_biquad_right_states : FixedArray[Biquad?]
-  priv delay_states : FixedArray[DelayLine?]
-  priv stereo_delay_left_states : FixedArray[DelayLine?]
-  priv stereo_delay_right_states : FixedArray[DelayLine?]
+  priv runtimes : FixedArray[NodeRuntime]
   priv feedback_edges : FixedArray[(Int32, Int32, Int32)]
   // Feedback graph per-sample self-registers — one value per node, updated each sample
   priv self_values : FixedArray[Double]
@@ -152,38 +143,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let right_buffers = FixedArray::makei(node_count, _ => {
     AudioBuffer::filled(block_size)
   })
-  let osc_states = FixedArray::makei(node_count, index => {
-    make_graph_osc_state(fixed_nodes[index])
-  })
-  let noise_states = FixedArray::makei(node_count, index => {
-    make_graph_noise_state(fixed_nodes[index])
-  })
-  let sample_states = FixedArray::makei(node_count, index => {
-    match fixed_nodes[index].kind() {
-      SamplePlayer => Some(@dsp.SamplePlayer(self.samples))
-      _ => None
-    }
-  })
-  let env_states = FixedArray::makei(node_count, index => {
-    make_graph_env_state(fixed_nodes[index])
-  })
-  let biquad_states = FixedArray::makei(node_count, index => {
-    make_graph_biquad_state(fixed_nodes[index])
-  })
-  let stereo_biquad_left_states = FixedArray::makei(node_count, index => {
-    make_graph_stereo_biquad_state(fixed_nodes[index])
-  })
-  let stereo_biquad_right_states = FixedArray::makei(node_count, index => {
-    make_graph_stereo_biquad_state(fixed_nodes[index])
-  })
-  let delay_states = FixedArray::makei(node_count, index => {
-    make_graph_delay_state(fixed_nodes[index])
-  })
-  let stereo_delay_left_states = FixedArray::makei(node_count, index => {
-    make_graph_stereo_delay_state(fixed_nodes[index])
-  })
-  let stereo_delay_right_states = FixedArray::makei(node_count, index => {
-    make_graph_stereo_delay_state(fixed_nodes[index])
+  let runtimes = FixedArray::makei(node_count, index => {
+    make_node_runtime(fixed_nodes[index], self.samples)
   })
   let self_values = FixedArray::make(node_count, 0.0)
   let self_left_values = FixedArray::make(node_count, 0.0)
@@ -195,22 +156,11 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
       @model.clone_node(fixed_nodes[index])
     }),
     index_map,
-    controls: make_control_scratch(
-      fixed_nodes, env_states, delay_states, stereo_delay_left_states, stereo_delay_right_states,
-    ),
+    controls: make_control_scratch(fixed_nodes),
     buffers,
     left_buffers,
     right_buffers,
-    osc_states,
-    noise_states,
-    sample_states,
-    env_states,
-    biquad_states,
-    stereo_biquad_left_states,
-    stereo_biquad_right_states,
-    delay_states,
-    stereo_delay_left_states,
-    stereo_delay_right_states,
+    runtimes,
     feedback_edges,
     self_values,
     self_left_values,
@@ -569,69 +519,6 @@ fn compiled_block_size(context : DspContext) -> Int32 {
     context.block_size()
   } else {
     1
-  }
-}
-
-///|
-fn make_graph_osc_state(node : @model.DspNode) -> Oscillator? {
-  match node.kind() {
-    Oscillator => Some(Oscillator())
-    _ => None
-  }
-}
-
-///|
-fn make_graph_noise_state(node : @model.DspNode) -> Noise? {
-  match node.kind() {
-    Noise => Some(Noise(node.seed()))
-    _ => None
-  }
-}
-
-///|
-fn make_graph_env_state(node : @model.DspNode) -> Adsr? {
-  match node.kind() {
-    Adsr =>
-      Some(
-        Adsr(
-          attack_ms=node.value0(),
-          decay_ms=node.value1(),
-          sustain=node.value2(),
-          release_ms=node.value3(),
-        ),
-      )
-    _ => None
-  }
-}
-
-///|
-fn make_graph_biquad_state(node : @model.DspNode) -> Biquad? {
-  match node.kind() {
-    Biquad => Some(Biquad())
-    _ => None
-  }
-}
-
-///|
-fn make_graph_stereo_biquad_state(node : @model.DspNode) -> Biquad? {
-  match node.kind() {
-    StereoBiquad => Some(Biquad())
-    _ => None
-  }
-}
-
-///|
-fn make_graph_stereo_delay_state(node : @model.DspNode) -> DelayLine? {
-  match node.kind() {
-    StereoDelay =>
-      Some(
-        DelayLine(
-          node.delay_max_samples(),
-          delay_samples=node.delay_samples(),
-          feedback=node.value0(),
-        ),
-      )
-    _ => None
   }
 }
 

@@ -752,8 +752,8 @@ Current runtime control support:
   runtime-control entrypoint. Direct compiled mono/stereo graphs and their
   hot-swap/topology wrappers all return `Result[Unit, GraphControlError]` and
   report the specific rejection reason (`InvalidNodeIndex`, `OrphanNode`,
-  `InvalidGateNode`, `InvalidSlotForNode`, `InvalidParamValue`,
-  `MissingRuntimeState`) when a control is refused
+  `InvalidGateNode`, `InvalidSlotForNode`, `InvalidParamValue`) when a control
+  is refused.
 - hot-swap and topology wrappers participate in the same `GraphControllable`
   trait surface; the trait returns `Result[Unit, GraphControlError]` so
   consumer code can be written generically over any controllable graph

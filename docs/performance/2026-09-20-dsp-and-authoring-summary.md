@@ -163,6 +163,41 @@ frames at 48 kHz: wasm-gc 26.05 µs (0.98 % of 2.667 ms quantum), js 23.71 µs
 (0.89 %), native 19.58 µs (0.73 %). Local focused snapshot, not a worst-case
 AudioWorklet guarantee.
 
+## node-runtime-dispatch
+
+*Source: 2026-12-02 per-node runtime state. Base: `016b8a2`. moonc
+v0.10.21+06da1ed44, moon 0.1.20261117.*
+
+A compiled graph holds one `NodeRuntime` per node, each stateful variant
+carrying its state, in place of ten parallel `FixedArray[T?]` state arrays.
+Process loops dispatch on the runtime instead of the node kind.
+**Method:** `NEW_MOON_MOD=0 moon bench -p dowdiness/moondsp/graph -f
+graph_benchmark.mbt --target {wasm-gc,native}`, base and new trees run in
+alternation for two rounds on a shared workstation. The table compares the
+better run of each, at 128-sample blocks for process cases:
+
+| Case | wasm-gc base → new | native base → new |
+|---|---|---|
+| process/feedback_voice | 5.43 → 6.08 µs (+12.0 %) | 5.80 → 6.38 µs (+10.0 %) |
+| process/minimal_voice | 6.12 → 6.42 µs (+4.9 %) | 5.61 → 5.78 µs (+3.0 %) |
+| process/fm_voice | 9.81 → 9.68 µs (−1.3 %) | 9.78 → 9.78 µs (0.0 %) |
+| process/full_voice | 13.56 → 13.05 µs (−3.8 %) | 13.06 → 13.14 µs (+0.6 %) |
+| process/stereo_chain | 15.73 → 15.71 µs (−0.1 %) | 14.70 → 14.24 µs (−3.1 %) |
+| topology/replace_node/128 | 20.39 → 19.39 µs (−4.9 %) | 19.47 → 18.19 µs (−6.6 %) |
+| topology/insert_delete_roundtrip/128 | 39.08 → 38.31 µs (−2.0 %) | 39.52 → 37.02 µs (−6.3 %) |
+
+The feedback loop dispatches per node per sample. It now loads every node's
+runtime object, including stateless nodes (`Gain`, `Mix`, `Output`) that
+formerly dispatched on the node's kind field alone. In the generated native
+C this adds one dependent load and a reference-count increment per node per
+sample. Spread over the benchmark's four stateless nodes, the difference is
+about 1.1 ns (native) and 1.3 ns (wasm-gc) per node per sample, derived from
+the totals rather than measured directly. Block-at-a-time paths pay it once
+per node per block.
+It was accepted as the cost of a graph that cannot lack a node's state; the
+rejected alternative dispatched on the kind in the feedback loop and kept an
+abort for a mismatched runtime. No audio-thread allocation was added.
+
 ## external-authoring
 
 *Sources: 2026-06-02 external authoring, 2026-06-03 cross-target / diagnostic
