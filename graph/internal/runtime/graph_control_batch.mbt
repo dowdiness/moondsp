@@ -17,7 +17,7 @@ pub enum GraphControlBatchError {
 ///|
 priv enum ResolvedControlTarget {
   Param(Int32, Int32, GraphParamSlot, @model.ParamDomain)
-  Gate(Int32, EnvelopeControl)
+  Gate(Int32, Adsr)
 }
 
 ///|
@@ -80,11 +80,12 @@ fn Dsp::resolve_targets(
     let authoring = match target {
       Param(i, _) | Gate(i) => i
     }
-    let index = match graph.compiled_index_result(authoring) {
-      Ok(i) => i
-      Err(e) => return Err(e)
+    guard authoring >= 0 && authoring < graph.index_map.length() else {
+      return Err(InvalidNodeIndex(authoring))
     }
-    let node = graph.nodes[index]
+    let index = graph.index_map[authoring]
+    guard index >= 0 else { return Err(OrphanNode(authoring)) }
+    let node = graph.template[index]
     match target {
       Param(_, slot) => {
         guard @model.param_domain(node, slot) is Some(domain) else {
@@ -95,7 +96,7 @@ fn Dsp::resolve_targets(
         )
       }
       Gate(_) => {
-        guard graph.runtimes[index] is Adsr(env) else {
+        guard graph.nodes[index] is Adsr(env~, ..) else {
           return Err(InvalidGateNode(authoring, node.kind()))
         }
         bindings.push(ResolvedControlTarget::Gate(authoring, env))
@@ -145,14 +146,12 @@ pub fn BoundDsp::process(
 }
 
 ///|
-// None is success; only rejected batches construct an error payload.
 pub fn BoundDsp::update(
   self : BoundDsp,
   batch : GraphControlBatch,
 ) -> GraphControlBatchError? {
   guard !batch.overflowed else { return Some(BatchCapacityExceeded) }
   let graph = self.graph.0
-  graph.begin_controls(graph.nodes)
   for i = 0; i < batch.count; i = i + 1 {
     let id = batch.ids[i]
     guard id >= 0 && id < self.bindings.length() else {
@@ -161,21 +160,37 @@ pub fn BoundDsp::update(
     let value = batch.values[i]
     match self.bindings[id] {
       Param(authoring, index, slot, domain) => {
-        let node = graph.controls.nodes[index]
         guard domain.contains(value, graph.compile_sample_rate) else {
-          return Some(InvalidParamValue(authoring, node.kind(), slot, value))
+          return Some(
+            InvalidParamValue(
+              authoring,
+              graph.template[index].kind(),
+              slot,
+              value,
+            ),
+          )
         }
-        @model.set_node_param(node, slot, value)
-        graph.controls.touched[index] = true
       }
-      Gate(authoring, env) => {
+      Gate(authoring, _) => {
         guard value == 0.0 || value == 1.0 else {
           return Some(InvalidGateValue(authoring, value))
         }
-        env.gate = fold_gate_state(env.gate, value == 1.0)
       }
     }
   }
-  graph.commit_prepared_controls()
+  for i = 0; i < batch.count; i = i + 1 {
+    if self.bindings[batch.ids[i]] is Param(_, index, slot, _) {
+      graph.nodes[index].set(slot, batch.values[i])
+    }
+  }
+  for i = 0; i < batch.count; i = i + 1 {
+    if self.bindings[batch.ids[i]] is Gate(_, env) {
+      if batch.values[i] == 1.0 {
+        env.gate_on()
+      } else {
+        env.gate_off()
+      }
+    }
+  }
   None
 }

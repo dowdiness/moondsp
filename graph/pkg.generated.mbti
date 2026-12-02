@@ -133,8 +133,6 @@ pub fn Dsp::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphContr
 pub fn[T] Dsp::apply_controls_to_all(Array[Result[Self, T]], Array[GraphControl], (GraphControlError) -> T) -> Result[Unit, T]
 pub fn Dsp::compile(AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn Dsp::compile_result(AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
-pub fn Dsp::disable_debug_validation(Self) -> Unit
-pub fn Dsp::enable_debug_validation(Self) -> Unit
 pub fn Dsp::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
 pub fn Dsp::gate_off_bool(Self, Int32) -> Bool
 pub fn Dsp::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
@@ -142,7 +140,6 @@ pub fn Dsp::gate_on_bool(Self, Int32) -> Bool
 pub fn Dsp::has_feedback_edges(Self) -> Bool
 pub fn Dsp::is_voice_finished(Self) -> Bool
 pub fn Dsp::last_sanitized_count(Self) -> Int32
-pub fn Dsp::last_validation_errors(Self) -> Array[GraphValidationError]
 pub fn Dsp::mark_samples(Self) -> Unit
 pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn Dsp::reset_runtime_state(Self) -> Unit
@@ -151,7 +148,6 @@ pub fn Dsp::start_note(Self, Array[GraphControl]) -> Result[Unit, GraphControlEr
 pub fn Dsp::validate_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn Dsp::write(Self, ParamTarget, Double) -> Unit
 pub impl GraphControllable for Dsp
-pub impl GraphDebuggable for Dsp
 
 type DspHotSwap
 pub fn DspHotSwap::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
@@ -450,18 +446,6 @@ pub fn GraphTopologyQueueError::to_repr(Self) -> @debug.Repr
 pub fn GraphTopologyQueueError::to_string(Self) -> String
 pub impl Show for GraphTopologyQueueError
 
-#derive(Eq, @debug.Debug)
-pub(all) enum GraphValidationError {
-  InvalidInput0(Int32, Int32, Int32)
-  InvalidInput1(Int32, Int32, Int32)
-}
-pub fn GraphValidationError::equal(Self, Self) -> Bool
-pub fn GraphValidationError::not_equal(Self, Self) -> Bool
-pub fn GraphValidationError::output(Self, &Logger) -> Unit
-pub fn GraphValidationError::to_repr(Self) -> @debug.Repr
-pub fn GraphValidationError::to_string(Self) -> String
-pub impl Show for GraphValidationError
-
 #derive(@debug.Debug)
 pub(all) enum HotSwapQueueError {
   SampleRateMismatch(Double, Double)
@@ -487,18 +471,14 @@ pub fn StereoDsp::apply_control(Self, GraphControl) -> Result[Unit, GraphControl
 pub fn StereoDsp::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::compile(AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn StereoDsp::compile_result(AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
-pub fn StereoDsp::disable_debug_validation(Self) -> Unit
-pub fn StereoDsp::enable_debug_validation(Self) -> Unit
 pub fn StereoDsp::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::has_feedback_edges(Self) -> Bool
 pub fn StereoDsp::last_sanitized_count(Self) -> Int32
-pub fn StereoDsp::last_validation_errors(Self) -> Array[GraphValidationError]
 pub fn StereoDsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn StereoDsp::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::validate_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub impl GraphControllable for StereoDsp
-pub impl GraphDebuggable for StereoDsp
 
 type StereoDspHotSwap
 pub fn StereoDspHotSwap::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
@@ -540,12 +520,6 @@ pub fn VoiceParam::to_repr(Self) -> @debug.Repr
 pub trait GraphControllable {
   fn apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
   fn apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
-}
-
-pub(open) trait GraphDebuggable {
-  fn enable_debug_validation(Self) -> Unit
-  fn disable_debug_validation(Self) -> Unit
-  fn last_validation_errors(Self) -> Array[GraphValidationError]
 }
 
 pub(open) trait NodeEditable : NodeSpanning + NodeFoldable {

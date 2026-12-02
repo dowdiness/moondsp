@@ -44,15 +44,12 @@ pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn Dsp::compile_raw(Array[@model.DspNode], @dsp.DspContext) -> Self?
 pub fn Dsp::compile_result(@template.AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
 pub fn Dsp::compiled_buffer_capacity(Self) -> Int32
-pub fn Dsp::disable_debug_validation(Self) -> Unit
-pub fn Dsp::enable_debug_validation(Self) -> Unit
 pub fn Dsp::from_graph(CompiledGraph) -> Self
 pub fn Dsp::gate_off_bool(Self, Int32) -> Bool
 pub fn Dsp::gate_on_bool(Self, Int32) -> Bool
 pub fn Dsp::has_feedback_edges(Self) -> Bool
 pub fn Dsp::is_voice_finished(Self) -> Bool
 pub fn Dsp::last_sanitized_count(Self) -> Int32
-pub fn Dsp::last_validation_errors(Self) -> Array[GraphValidationError]
 pub fn Dsp::mark_samples(Self) -> Unit
 pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn Dsp::raw_graph(Self) -> CompiledGraph
@@ -121,18 +118,6 @@ pub fn GraphInputSlot::equal(Self, Self) -> Bool
 pub fn GraphInputSlot::not_equal(Self, Self) -> Bool
 pub fn GraphInputSlot::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub enum GraphValidationError {
-  InvalidInput0(Int32, Int32, Int32)
-  InvalidInput1(Int32, Int32, Int32)
-}
-pub fn GraphValidationError::equal(Self, Self) -> Bool
-pub fn GraphValidationError::not_equal(Self, Self) -> Bool
-pub fn GraphValidationError::output(Self, &Logger) -> Unit
-pub fn GraphValidationError::to_repr(Self) -> @debug.Repr
-pub fn GraphValidationError::to_string(Self) -> String
-pub impl Show for GraphValidationError
-
 type StereoDsp
 pub fn StereoDsp::apply_control(Self, @model.GraphControl) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
@@ -140,12 +125,9 @@ pub fn StereoDsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn StereoDsp::compile_raw(Array[@model.DspNode], @dsp.DspContext) -> Self?
 pub fn StereoDsp::compile_result(@template.AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
 pub fn StereoDsp::compiled_buffer_capacity(Self) -> Int32
-pub fn StereoDsp::disable_debug_validation(Self) -> Unit
-pub fn StereoDsp::enable_debug_validation(Self) -> Unit
 pub fn StereoDsp::from_graph(CompiledGraph) -> Self
 pub fn StereoDsp::has_feedback_edges(Self) -> Bool
 pub fn StereoDsp::last_sanitized_count(Self) -> Int32
-pub fn StereoDsp::last_validation_errors(Self) -> Array[GraphValidationError]
 pub fn StereoDsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn StereoDsp::raw_graph(Self) -> CompiledGraph
 pub fn StereoDsp::validate_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]

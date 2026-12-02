@@ -138,8 +138,6 @@ pub using @graph {type GraphTopologyInputSlot}
 
 pub using @graph {type GraphTopologyQueueError}
 
-pub using @graph {type GraphValidationError}
-
 pub using @graph {type HotSwapQueueError}
 
 pub using @dsp {type Mix}
@@ -213,8 +211,6 @@ pub using @dsp {trait DspSym}
 pub using @dsp {trait FilterSym}
 
 pub using @graph {trait GraphControllable}
-
-pub using @graph {trait GraphDebuggable}
 
 pub using @dsp {trait Smoothable}
 

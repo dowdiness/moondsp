@@ -207,6 +207,101 @@ test "compiled dsp applies mixed control batches in order" {
 }
 
 ///|
+fn enveloped_unit() -> @graph.Dsp raise {
+  @graph.Dsp::compile(
+    @graph.AnalyzedGraph::analyze([
+      @graph.DspNode::output(1),
+      @graph.DspNode::mul(3, 2),
+      @graph.DspNode::adsr(
+        attack_ms=ADSR_ATTACK_MS,
+        decay_ms=ADSR_DECAY_MS,
+        sustain=ADSR_SUSTAIN_LEVEL,
+        release_ms=ADSR_RELEASE_MS,
+      ),
+      @graph.DspNode::constant(UNIT_SAMPLE),
+    ]),
+    DspContext(
+      sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
+      block_size=SMALL_BLOCK_SIZE,
+    ),
+  ).unwrap()
+}
+
+///|
+fn rendered(dsp : @graph.Dsp) -> Array[Double] raise {
+  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+  dsp.process(
+    DspContext(
+      sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
+      block_size=SMALL_BLOCK_SIZE,
+    ),
+    output,
+  )
+  Array::makei(SMALL_BLOCK_SIZE, i => output.get(i))
+}
+
+///|
+test "a rejected batch opens no gate" {
+  let dsp = enveloped_unit()
+  assert_true(
+    dsp.apply_controls([
+      @graph.GraphControl::gate_on(2),
+      @graph.GraphControl::set_param(
+        3,
+        @graph.GraphParamSlot::Value0,
+        0.0 / 0.0,
+      ),
+    ])
+    is Err(_),
+  )
+  assert_eq(rendered(dsp), [0.0, 0.0, 0.0, 0.0])
+}
+
+///|
+test "a batch's gates act in the order written" {
+  let opened = enveloped_unit()
+  assert_true(opened.gate_on(2) is Ok(_))
+  let off_then_on = enveloped_unit()
+  assert_true(
+    off_then_on.apply_controls([
+      @graph.GraphControl::gate_off(2),
+      @graph.GraphControl::gate_on(2),
+    ])
+    is Ok(_),
+  )
+  assert_eq(rendered(off_then_on), rendered(opened))
+  let closed = enveloped_unit()
+  assert_true(closed.gate_on(2) is Ok(_))
+  assert_true(closed.gate_off(2) is Ok(_))
+  let on_then_off = enveloped_unit()
+  assert_true(
+    on_then_off.apply_controls([
+      @graph.GraphControl::gate_on(2),
+      @graph.GraphControl::gate_off(2),
+    ])
+    is Ok(_),
+  )
+  assert_eq(rendered(on_then_off), rendered(closed))
+}
+
+///|
+test "validating a batch changes nothing" {
+  let validated = enveloped_unit()
+  assert_true(
+    validated.validate_controls([
+      @graph.GraphControl::set_param(3, @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::gate_on(2),
+    ])
+    is Ok(_),
+  )
+  assert_eq(rendered(validated), [0.0, 0.0, 0.0, 0.0])
+  let opened = enveloped_unit()
+  assert_true(validated.gate_on(2) is Ok(_))
+  assert_true(opened.gate_on(2) is Ok(_))
+  assert_eq(rendered(validated), rendered(opened))
+}
+
+///|
 test "compiled dsp rejects invalid control batches without partial updates" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),

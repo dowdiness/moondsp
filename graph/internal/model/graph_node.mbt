@@ -303,17 +303,6 @@ pub fn clone_node(node : DspNode) -> DspNode {
 }
 
 ///|
-/// Restore runtime-mutable node parameters from a default node.
-pub fn restore_node_runtime_params(node : DspNode, defaults : DspNode) -> Unit {
-  node.value0 = defaults.value0()
-  node.value1 = defaults.value1()
-  node.value2 = defaults.value2()
-  node.value3 = defaults.value3()
-  node.value4 = defaults.value4()
-  node.delay_samples = defaults.delay_samples()
-}
-
-///|
 /// Create a constant-value node.
 pub fn DspNode::constant(value : Double) -> DspNode {
   DspNode(

@@ -221,6 +221,27 @@ It was accepted as the cost of a graph that cannot lack a node's state; the
 rejected alternative dispatched on the kind in the feedback loop and kept an
 abort for a mismatched runtime. No audio-thread allocation was added.
 
+*Follow-up 2026-12-02 (#349 step 1). Base: `bf324e0`.* Each compiled node now
+holds its parameters, input buffers and state in one value, and control
+batches are checked before they are applied, with no staged copy of the
+graph. Same method; better of two alternating runs, 128-sample blocks:
+
+| Case | wasm-gc base → new | native base → new |
+|---|---|---|
+| process/feedback_voice | 5.77 → 5.57 µs (−3.5 %) | 6.32 → 5.79 µs (−8.4 %) |
+| process/minimal_voice | 1.64 → 1.63 µs (−0.6 %) | 1.66 → 1.62 µs (−2.4 %) |
+| process/fm_voice | 6.31 → 6.24 µs (−1.1 %) | 6.27 → 6.18 µs (−1.4 %) |
+| process/full_voice | 4.85 → 4.93 µs (+1.6 %) | 4.96 → 4.86 µs (−2.0 %) |
+| process/stereo_chain | 9.41 → 9.36 µs (−0.5 %) | 8.91 → 8.77 µs (−1.6 %) |
+| hotswap/full_voice | 12.96 → 12.72 µs (−1.9 %) | 12.89 → 12.79 µs (−0.8 %) |
+| hotswap/stereo_chain | 15.89 → 15.42 µs (−3.0 %) | 14.60 → 14.53 µs (−0.5 %) |
+| compile/full_voice | 9.33 → 8.73 µs (−6.4 %) | 6.29 → 5.89 µs (−6.4 %) |
+| compile/stereo_chain | 13.97 → 13.27 µs (−5.0 %) | 8.52 → 7.88 µs (−7.5 %) |
+
+The feedback loop loads one object per stateless node again. Block
+processing of the other graphs changes by less than the run-to-run spread.
+Compile no longer clones every node twice or builds a control scratch copy.
+
 ## external-authoring
 
 *Sources: 2026-06-02 external authoring, 2026-06-03 cross-target / diagnostic
