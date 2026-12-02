@@ -6,7 +6,6 @@ const MAX_DEBUG_ERRORS : Int32 = 32
 pub enum GraphValidationError {
   InvalidInput0(Int32, Int32, Int32)
   InvalidInput1(Int32, Int32, Int32)
-  InvalidStateIndex(Int32, String)
 }
 
 ///|
@@ -96,81 +95,8 @@ fn validate_node_inputs(
 }
 
 ///|
-/// Check that stateful node has its required state present.
-/// Called per node in debug mode only. Returns true if valid.
-fn validate_node_state(
-  graph : CompiledGraph,
-  node : @model.DspNode,
-  node_index : Int32,
-  errors : Array[GraphValidationError],
-) -> Bool {
-  let missing = match node.kind() {
-    Oscillator =>
-      if graph.osc_states[node_index] is None {
-        Some("osc")
-      } else {
-        None
-      }
-    Noise =>
-      if graph.noise_states[node_index] is None {
-        Some("noise")
-      } else {
-        None
-      }
-    SamplePlayer =>
-      if graph.sample_states[node_index] is None {
-        Some("sample")
-      } else {
-        None
-      }
-    Adsr =>
-      if graph.env_states[node_index] is None {
-        Some("env")
-      } else {
-        None
-      }
-    Biquad =>
-      if graph.biquad_states[node_index] is None {
-        Some("biquad")
-      } else {
-        None
-      }
-    Delay =>
-      if graph.delay_states[node_index] is None {
-        Some("delay")
-      } else {
-        None
-      }
-    StereoBiquad =>
-      if graph.stereo_biquad_left_states[node_index] is None ||
-        graph.stereo_biquad_right_states[node_index] is None {
-        Some("stereo_biquad")
-      } else {
-        None
-      }
-    StereoDelay =>
-      if graph.stereo_delay_left_states[node_index] is None ||
-        graph.stereo_delay_right_states[node_index] is None {
-        Some("stereo_delay")
-      } else {
-        None
-      }
-    _ => None
-  }
-  match missing {
-    Some(kind) => {
-      if errors.length() < MAX_DEBUG_ERRORS {
-        errors.push(GraphValidationError::InvalidStateIndex(node_index, kind))
-      }
-      false
-    }
-    None => true
-  }
-}
-
-///|
 /// Shared debug process loop for both mono and stereo graphs.
-/// Validates each node's inputs and state before processing.
+/// Validates each node's inputs before processing.
 /// On violation, fills output with silence and skips to next node.
 ///
 /// Delegates per-node processing to process_node_block (graph_process.mbt),
@@ -183,7 +109,7 @@ fn process_debug_loop(
 ) -> Unit {
   graph.last_validation_errors = []
   let buffer_count = graph.buffers.length()
-  let pan = Pan()
+  let pan = @dsp.Pan::Pan()
   for index = 0; index < graph.nodes.length(); index = index + 1 {
     let node = graph.nodes[index]
     if !validate_node_inputs(
@@ -191,8 +117,7 @@ fn process_debug_loop(
         index,
         buffer_count,
         graph.last_validation_errors,
-      ) ||
-      !validate_node_state(graph, node, index, graph.last_validation_errors) {
+      ) {
       // WHY zero all three buffers: stereo nodes (Pan, StereoGain, etc.) write
       // to left_buffers/right_buffers, not the mono buffer. Without zeroing all
       // three, downstream stereo consumers would see stale data from the
@@ -207,23 +132,18 @@ fn process_debug_loop(
 }
 
 ///|
-/// Validate all nodes once (inputs in bounds, required state present).
-/// Resets `last_validation_errors` and returns true when every node passes.
+/// Validate all node inputs once before feedback processing.
 fn validate_all_nodes(graph : CompiledGraph) -> Bool {
   graph.last_validation_errors = []
   let buffer_count = graph.buffers.length()
   for index = 0; index < graph.nodes.length(); index = index + 1 {
-    let node = graph.nodes[index]
     ignore(
       validate_node_inputs(
-        node,
+        graph.nodes[index],
         index,
         buffer_count,
         graph.last_validation_errors,
       ),
-    )
-    ignore(
-      validate_node_state(graph, node, index, graph.last_validation_errors),
     )
   }
   graph.last_validation_errors.is_empty()

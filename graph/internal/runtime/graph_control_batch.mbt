@@ -95,7 +95,7 @@ fn Dsp::resolve_targets(
         )
       }
       Gate(_) => {
-        guard graph.controls.targets[index] is Envelope(env) else {
+        guard graph.runtimes[index] is Adsr(env) else {
           return Err(InvalidGateNode(authoring, node.kind()))
         }
         bindings.push(ResolvedControlTarget::Gate(authoring, env))
@@ -152,7 +152,7 @@ pub fn BoundDsp::update(
 ) -> GraphControlBatchError? {
   guard !batch.overflowed else { return Some(BatchCapacityExceeded) }
   let graph = self.graph.0
-  graph.controls.begin(graph.nodes)
+  graph.begin_controls(graph.nodes)
   for i = 0; i < batch.count; i = i + 1 {
     let id = batch.ids[i]
     guard id >= 0 && id < self.bindings.length() else {

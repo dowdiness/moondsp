@@ -77,7 +77,6 @@ fn graph_control_error_node_index(error : @runtime.GraphControlError) -> Int32 {
     InvalidGateNode(index, _) => index
     InvalidSlotForNode(index, _, _) => index
     InvalidParamValue(index, _, _, _) => index
-    MissingRuntimeState(index, _) => index
   }
 }
 

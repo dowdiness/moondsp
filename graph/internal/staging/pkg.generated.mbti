@@ -38,7 +38,6 @@ pub enum GraphControlError {
   InvalidGateNode(Int32, @model.DspNodeKind)
   InvalidSlotForNode(Int32, @model.DspNodeKind, @model.GraphParamSlot)
   InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
-  MissingRuntimeState(Int32, @model.DspNodeKind)
 }
 pub fn GraphControlError::output(Self, &Logger) -> Unit
 pub fn GraphControlError::to_repr(Self) -> @debug.Repr
