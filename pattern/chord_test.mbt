@@ -497,3 +497,13 @@ test "explicit chord atoms reject malformed pitch sets" {
     assert_true(@pattern.parse_chord(source) is None)
   }
 }
+
+///|
+test "chord names whose pitches leave MIDI 0 to 127 are rejected" {
+  @debug.assert_eq(@pattern.parse_chord("C09"), Some([120, 124, 127]))
+  @debug.assert_eq(@pattern.parse_chord("G09"), None)
+  @debug.assert_eq(@pattern.parse_chord("Cm7b59"), None)
+  @debug.assert_eq(@pattern.parse_chord("Cb0"), Some([11, 15, 18]))
+  @debug.assert_eq(@pattern.chord_notes("G", octave=9), None)
+  @debug.assert_eq(@pattern.chord_notes("G", octave=-2), None)
+}

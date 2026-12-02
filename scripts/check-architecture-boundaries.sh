@@ -105,6 +105,8 @@ check_manifest() {
 # pattern, below its users (song, Mini, scheduler, the browser host).
 # `trig` is allocation-free scalar trigonometry (ADR-0027): a leaf below both
 # dsp and Mini, so Mini's signals share the kernel without the DSP layers.
+# `harmony` is pure musical vocabulary (pitch classes, chords, keys, voicings):
+# a leaf below pattern, so chord notation and structural callers share it.
 check_manifest \
   "moon.pkg" \
   '^(dowdiness/moondsp/(control|dsp|graph|identity|voice|engine))$' \
@@ -112,6 +114,7 @@ check_manifest \
 check_manifest "trig/moon.pkg" '^$'
 check_manifest "dsp/moon.pkg" '^(dowdiness/moondsp/trig)$'
 check_manifest "identity/moon.pkg" '^$'
+check_manifest "harmony/moon.pkg" '^$'
 check_manifest "codec/wav/moon.pkg" '^$'
 # The fixture generator for codec/wav's ffmpeg tests (ADR-0036) imports no
 # moondsp package, so its expected values do not come from the code under test.
@@ -120,7 +123,7 @@ check_manifest "codec/flac/moon.pkg" '^$'
 # Likewise the generator of codec/flac's reference-encoder tests (ADR-0041).
 check_manifest "scripts/gen_flac_fixtures/moon.pkg" '^$'
 check_manifest "control/moon.pkg" '^$'
-check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|identity))$'
+check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity))$'
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/pattern)$'
 check_manifest "song/moon.pkg" '^(dowdiness/moondsp/(identity|pattern|score))$'
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|score|song|trig))$'
