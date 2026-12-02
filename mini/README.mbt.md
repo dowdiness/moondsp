@@ -179,8 +179,10 @@ revisions never wrap. `Draft(...)` raises `DraftEditError` on epoch exhaustion;
 A Draft checks every problem the author can cause while the text is edited:
 syntax and, after `check_playback_within(window)`, the player's admission
 limits over that `@pattern.QueryWindow`. `prepare_playback` never finds a new
-problem. Exact lowering runs only in `PlaybackInput::compile`; the parser
-rejects every source it cannot lower, so a failure there is a compiler bug.
+problem. Exact lowering runs only in `PlaybackInput::compile`, which admits
+the source for the player's window first, and in `PlaybackInput::lower`, which
+does not and is for inspecting material; the parser rejects every source it
+cannot lower, so a failure there is a compiler bug.
 
 The live editor uses the JS-target `browser_authoring` adapter to keep this Draft
 on the main thread, independent of AudioContext lifetime. Once the page knows

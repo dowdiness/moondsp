@@ -67,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `restartRequired` booleans. Only refusals carry `message`. The live editor
   shows a restart-required refusal as "Restart to apply changes", not as an
   error in the code (#321).
+- **Breaking:** `PlaybackInput::compile` requires `query_window~` and always
+  admits the source for it. `PlaybackInput::lower()` lowers without admission,
+  for callers that inspect the material instead of playing it.
 - Playback admission reads the query cost each pattern document carries
   (ADR-0039) instead of estimating the source syntax. Nested and flat
   spellings of the same events now get about the same bound: a 4-bar

@@ -38,13 +38,20 @@ fn fits_block(cost : @pattern.QueryCost, queries~ : Double = 1.0) -> Bool {
 const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
 
 ///|
-/// Refuses this source when one query of a block `window` long could cost
-/// more than playback affords. Each document is costed as `pattern` lowers
-/// it, before it is lowered.
+/// A source the player it was admitted for can afford. Only
+/// `PlaySource::admit` makes one.
+priv struct AdmittedSource {
+  source : PlaySource
+}
+
+///|
+/// This source, admitted for blocks `window` long, or why one query of such a
+/// block could cost more than playback affords. Each document is costed as
+/// `pattern` lowers it, before it is lowered.
 fn PlaySource::admit(
   self : PlaySource,
   window : @pattern.QueryWindow,
-) -> Unit raise SourceProblem {
+) -> AdmittedSource raise SourceProblem {
   let width = window.span().to_double()
   match self.body {
     Pattern(doc) =>
@@ -53,6 +60,7 @@ fn PlaySource::admit(
       }
     Arrangement(song, repeating) => admit_arrangement(song, repeating, width)
   }
+  { source: self, }
 }
 
 ///|

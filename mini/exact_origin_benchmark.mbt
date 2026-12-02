@@ -1,14 +1,12 @@
 ///|
 fn bench_origin_draft_doc(text : String) -> ScoreDoc {
   let draft = try! Draft(text)
-  match draft.analysis {
-    Playable(source) =>
-      match source.body() {
-        Pattern(doc) => doc
-        Arrangement(_, _) => abort("expected pattern source")
-      }
-    Rejected(diagnostic) =>
-      abort("benchmark parse failed: \{diagnostic.problem().message()}")
+  guard draft.analysis.source() is Some(source) else {
+    abort("benchmark source does not parse")
+  }
+  match source.body() {
+    Pattern(doc) => doc
+    Arrangement(_, _) => abort("expected pattern source")
   }
 }
 

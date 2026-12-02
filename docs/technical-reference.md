@@ -1644,8 +1644,10 @@ block size, using the maximum supported tempo (1000 BPM). Demo tempo changes
 therefore cannot bypass admission. The same canonical conversion checks repeat
 periods without reconstructing millibpm in the browser host. Only the finished
 document is bounded, so a transform that reduces its child's cost is credited.
-Direct Mini parsers remain unrestricted unless
-`PlaybackInput::compile(query_window=window)` is requested.
+`PlaybackInput::compile(query_window~)` always admits for the window it is
+given; `PlaybackInput::lower()` lowers without admission, for callers that
+inspect material instead of playing it, and the direct Mini parsers are
+unrestricted.
 
 The scheduler owns the window. `@scheduler.max_query_window_for(sample_rate~,
 block_size~)` returns a `@pattern.QueryWindow`, which is always positive, or

@@ -12,7 +12,7 @@ fn cycle_span(begin : Int32, end : Int32) -> @pattern.TimeSpan {
 fn compiled_song(
   source : String,
 ) -> @song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]] raise {
-  guard @mini.PlaybackInput::text(source).compile().material() is Song(song, _) else {
+  guard @mini.PlaybackInput::text(source).lower().material() is Song(song, _) else {
     fail("expected a song")
   }
   song
@@ -97,7 +97,7 @@ test "part names and fill prefixes outside the identity alphabet compile" {
 test "a part name repeated by another part is reported where it repeats" {
   let source = "song(section(\"a\",1,note(\"60\")),part(\"my part\",\"a\"),part(\"my part\",\"a\",1))"
   let input = @mini.PlaybackInput::text(source)
-  let problem = try input.compile() catch {
+  let problem = try input.lower() catch {
     problem => Some(problem)
   } noraise {
     _ => None
@@ -121,7 +121,7 @@ test "a part with an empty name is a mistake at that part" {
 /// The mistake compiling `source` reports, and the source from its position.
 fn song_mistake_of(source : String) -> (String, String) raise {
   let input = @mini.PlaybackInput::text(source)
-  let problem = try input.compile() catch {
+  let problem = try input.lower() catch {
     problem => Some(problem)
   } noraise {
     _ => None

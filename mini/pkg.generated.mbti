@@ -203,9 +203,10 @@ pub fn[C] ParsedSong::song(Self[C]) -> @song.Song[C]
 pub struct PlaybackInput {
   // private fields
 }
-pub fn PlaybackInput::compile(Self, query_window? : @pattern.QueryWindow) -> CompiledPlayback raise SourceProblem
+pub fn PlaybackInput::compile(Self, query_window~ : @pattern.QueryWindow) -> CompiledPlayback raise SourceProblem
 pub fn PlaybackInput::decode_wire(String) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
+pub fn PlaybackInput::lower(Self) -> CompiledPlayback raise SourceProblem
 pub fn PlaybackInput::text(String) -> Self raise DraftEditError
 
 pub enum Position {

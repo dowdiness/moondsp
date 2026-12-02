@@ -217,7 +217,7 @@ fn parse_play_source(
   try {
     let source = parse_tracked_source(input, sources)
     if query_window is Some(window) {
-      source.admit(window)
+      ignore(source.admit(window))
     }
     source
   } catch {

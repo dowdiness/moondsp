@@ -11,7 +11,7 @@ fn wire_test_input(text : String) -> @mini.PlaybackInput raise {
 fn wire_test_snapshot(
   input : @mini.PlaybackInput,
 ) -> @pattern.TrackedPatternSnapshot[@score.ScoreEvent] raise {
-  guard input.compile().material() is Pattern(snapshot) else {
+  guard input.lower().material() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }
   snapshot
@@ -109,7 +109,7 @@ test "a wire without a draft is text; anything else it carries is rejected" {
   }
   // Each decode takes an epoch of its own.
   assert_true(runtime.encode_wire() != text.encode_wire())
-  assert_true(runtime.compile().material() is Pattern(_))
+  assert_true(runtime.lower().material() is Pattern(_))
   // Encoding it carries the draft it was given.
   guard @json.parse(runtime.encode_wire()) is Object(encoded) else {
     fail("expected object")

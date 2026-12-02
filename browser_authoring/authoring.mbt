@@ -340,7 +340,7 @@ fn notation_projection_compile_events(
     Ok(input) => input
     Err(diagnostic) => raise InvalidEdit(diagnostic.problem().to_string())
   }
-  let compiled = input.compile() catch {
+  let compiled = input.lower() catch {
     problem => raise InvalidEdit(problem.to_string())
   }
   notation_projection_events(

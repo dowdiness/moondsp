@@ -594,7 +594,7 @@ fn draft_snapshot(
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem().to_string())
   }
-  guard input.compile().material() is Pattern(snapshot) else {
+  guard input.lower().material() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }
   snapshot
@@ -670,7 +670,7 @@ test "Draft same-text replacement is causal and frozen input is immutable" {
   assert_true(old[0].origin().atom() != fresh[0].origin().atom())
   assert_eq(old[1].origin(), fresh[1].origin())
   assert_true(draft.locate_origin(old[0].origin()) is Unavailable(AtomRetired))
-  guard input.compile().material() is Pattern(retained) else {
+  guard input.lower().material() is Pattern(retained) else {
     fail("frozen compilation failed")
   }
   assert_eq(retained.query(draft_arc())[0].origin(), old[0].origin())
@@ -1121,7 +1121,7 @@ test "resetting a Draft does not invalidate a separately frozen playback input" 
   let origin = draft_snapshot(draft).query(draft_arc())[0].origin()
   assert_true(draft.reset("note(\"62\")") is Ok(_))
   assert_true(draft.locate_origin(origin) is Unavailable(SourceReset))
-  guard input.compile().material() is Pattern(snapshot) else {
+  guard input.lower().material() is Pattern(snapshot) else {
     fail("frozen input was invalidated")
   }
   assert_eq(snapshot.query(draft_arc())[0].origin(), origin)
@@ -1137,7 +1137,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   guard draft.prepare_playback() is Ok(input) else {
     fail("valid song preparation failed")
   }
-  let compiled = input.compile()
+  let compiled = input.lower()
   assert_eq(compiled.bpm(), 72.0)
   guard compiled.material() is Song(song, repeating) else {
     fail("expected tracked song")
@@ -1157,7 +1157,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     old.atom().epoch(),
   )
   let text = @mini.PlaybackInput::text("note(\"62\")")
-  guard text.compile().material() is Pattern(snapshot) else {
+  guard text.lower().material() is Pattern(snapshot) else {
     fail("text input must compile to a pattern")
   }
   let event = snapshot.query(draft_arc())[0]
@@ -2570,7 +2570,7 @@ fn compile_text(
   let input = @mini.PlaybackInput::text(source) catch {
     _ => abort("draft identities exhausted")
   }
-  try input.compile() catch {
+  try input.lower() catch {
     problem => Err(problem)
   } noraise {
     compiled => Ok(compiled)
