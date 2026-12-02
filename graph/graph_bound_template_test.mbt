@@ -7,8 +7,30 @@ fn bound_document(
   @graph.GraphDocument,
   Array[(String, Array[(@graph.GraphParam, Double)], Bool)],
 ) raise {
-  let entries = [("src", @graph.DspNode::oscillator(Saw, 220.0))]
-  let nodes = [("src", [(@graph.GraphParam::Frequency, 220.0)], true)]
+  let (source, source_params) : (
+    @graph.DspNode,
+    Array[(@graph.GraphParam, Double)],
+  ) = match gen.next(3) {
+    0 => (@graph.DspNode::oscillator(Saw, 220.0), [(Frequency, 220.0)])
+    1 =>
+      (
+        @graph.DspNode::adsr(attack=0.01, decay=0.02, sustain=0.6, release=0.03),
+        [(Attack, 0.01), (Decay, 0.02), (Sustain, 0.6), (Release, 0.03)],
+      )
+    _ =>
+      (
+        @graph.DspNode::sample_player(
+          number=1.0,
+          pitch=62.0,
+          speed=1.5,
+          begin=0.1,
+          end=0.8,
+        ),
+        [(Number, 1.0), (Pitch, 62.0), (Speed, 1.5), (Begin, 0.1), (End, 0.8)],
+      )
+  }
+  let entries = [("src", source)]
+  let nodes = [("src", source_params, true)]
   let mut previous = "src"
   for index in 0..<(1 + gen.next(4)) {
     let name = "n\{index}"
@@ -113,42 +135,21 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
   match (@graph.BoundTemplate::of(graph, bindings), expected) {
     (Err(error), Some(wanted)) => error == wanted
     (Ok(template), None) => {
-      let map = template.bindings()
-      let table = map.in_order()
-      let in_order = table.length() == bindings.length() &&
-        bindings
-        .iter()
-        .zip(table.iter())
-        .all(pair => {
-          let (binding, (key, target)) = pair
-          key == binding.key &&
-          (match (binding.target, target) {
-            (Graph(node~, param~, ..), Graph(live, ..)) =>
-              live.node() == node && live.param() == param
-            (Voice(wanted), Voice(param)) => wanted == param
-            _ => false
-          })
+      let table = template.bindings().in_order()
+      table.length() == bindings.length() &&
+      bindings
+      .iter()
+      .zip(table.iter())
+      .all(pair => {
+        let (binding, (key, target)) = pair
+        key == binding.key &&
+        (match (binding.target, target) {
+          (Graph(node~, param~, ..), Graph(live, ..)) =>
+            live.node() == node && live.param() == param
+          (Voice(wanted), Voice(param)) => wanted == param
+          _ => false
         })
-      // A key's default is its first target's authored value, in score units.
-      let defaults = bindings
-        .iter()
-        .all(binding => {
-          guard binding.target is Graph(node~, param~, scale~, ..) &&
-            bindings.iter().find_first(first => first.key == binding.key) ==
-            Some(binding) else {
-            return true
-          }
-          let authored = nodes
-            .iter()
-            .find_first(entry => entry.0 == node)
-            .unwrap().1
-            .iter()
-            .find_first(entry => entry.0 == param)
-            .unwrap().1
-          map.default_value(binding.key) is Some(value) &&
-          (value - authored / scale).abs() <= 1.0e-12 * authored.abs()
-        })
-      in_order && defaults
+      })
     }
     _ => false
   }
@@ -159,5 +160,38 @@ test "prop: a bound template keeps every valid binding in order and rejects the 
   @qc.quick_check_fn(
     seed => bound_template_matches_rules(seed) catch { _ => false },
     max_success=500,
+  )
+}
+
+///|
+fn defaults_are_authored_values(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let (document, nodes) = bound_document(gen)
+  let graph = @graph.AnalyzedGraph::analyze(document)
+  let scale = gen.between(0.5, 2.0)
+  nodes
+  .iter()
+  .filter(entry => entry.2)
+  .all(entry => {
+    let (node, params, _) = entry
+    params
+    .iter()
+    .all(authored => {
+      let (param, value) = authored
+      @graph.BoundTemplate::of(graph, [
+        @graph.ControlBinding::graph(key=0, node~, param~, scale~),
+      ])
+      is Ok(template) &&
+      template.bindings().default_value(0) is Some(default) &&
+      (default - value / scale).abs() <= 1.0e-12 * value.abs()
+    })
+  })
+}
+
+///|
+test "prop: a binding's default is its target's authored value in score units" {
+  @qc.quick_check_fn(
+    seed => defaults_are_authored_values(seed) catch { _ => false },
+    max_success=100,
   )
 }

@@ -296,71 +296,81 @@ fn param_runs(rig : ParamRig, gated : Bool) -> Array[Double] {
 }
 
 ///|
+fn param_default(case : ParamCase, param : @graph.GraphParam) -> Double {
+  for entry in case.params {
+    if entry.0 == param {
+      return (entry.1 + entry.2) / 2.0
+    }
+  }
+  abort("no default")
+}
+
+///|
 fn setting_matches_authoring(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
-  let settable = param_cases().filter(case => case.params.length() > 0)
-  let case = settable[gen.next(settable.length())]
-  let (param, low, high) = case.params[gen.next(case.params.length())]
-  let value = gen.between(low, high)
-  fn default(p : @graph.GraphParam) -> Double {
+  let ctx = param_context()
+  for case in param_cases() {
     for entry in case.params {
-      if entry.0 == p {
-        return (entry.1 + entry.2) / 2.0
+      let (param, low, high) = entry
+      let value = gen.between(low, high)
+      let authored = param_rig(
+        case,
+        p => if p == param { value } else { param_default(case, p) },
+        false,
+        ctx,
+      )
+      let set = param_rig(
+        case,
+        p => param_default(case, p),
+        gen.next(2) == 0,
+        ctx,
+      )
+      guard (set.set)(param, value) is Ok(_) &&
+        param_runs(authored, case.gated) == param_runs(set, case.gated) else {
+        return false
       }
     }
-    abort("no default")
   }
-  let ctx = param_context()
-  let authored = param_rig(
-    case,
-    p => if p == param { value } else { default(p) },
-    false,
-    ctx,
-  )
-  let set = param_rig(case, default, gen.next(2) == 0, ctx)
-  guard (set.set)(param, value) is Ok(_) else { return false }
-  param_runs(authored, case.gated) == param_runs(set, case.gated)
+  true
 }
 
 ///|
 test "prop: setting a parameter at runtime sounds the same as authoring it" {
   @qc.quick_check_fn(
     seed => setting_matches_authoring(seed) catch { _ => false },
-    max_success=300,
+    max_success=40,
   )
 }
 
 ///|
 fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
-  let cases = param_cases()
-  let case = cases[gen.next(cases.length())]
-  let param = all_graph_params[gen.next(all_graph_params.length())]
-  let listed = case.params.iter().any(entry => entry.0 == param)
-  guard !listed else { return true }
-  let rig = param_rig(
-    case,
-    p => {
-      for entry in case.params {
-        if entry.0 == p {
-          return entry.1
-        }
+  let ctx = param_context()
+  for case in param_cases() {
+    let rig = param_rig(
+      case,
+      p => param_default(case, p),
+      gen.next(2) == 0,
+      ctx,
+    )
+    for param in all_graph_params {
+      guard !case.params.iter().any(entry => entry.0 == param) else { continue }
+      guard (rig.set)(param, gen.between(-2.0, 2.0))
+        is Err(InvalidParamForNode(node, kind, rejected)) &&
+        node == "node" &&
+        kind == case.kind &&
+        rejected == param else {
+        return false
       }
-      abort("no default")
-    },
-    gen.next(2) == 0,
-    param_context(),
-  )
-  (rig.set)(param, 0.5) is Err(InvalidParamForNode(node, kind, rejected)) &&
-  node == "node" &&
-  kind == case.kind &&
-  rejected == param
+    }
+  }
+  true
 }
 
 ///|
 test "prop: a node sets exactly its kind's parameters" {
   @qc.quick_check_fn(
     seed => only_listed_params_are_settable(seed) catch { _ => false },
-    max_success=500,
+    max_success=20,
   )
 }
