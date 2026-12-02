@@ -58,7 +58,7 @@ pub extend VoiceParam with Eq::{not_equal, equal}
 #derive(Debug, Eq)
 pub(all) enum BindingTarget {
   Graph(
-    node~ : Int32,
+    node~ : String,
     slot~ : @model.GraphParamSlot,
     unit~ : ControlUnit,
     scale~ : Double,
@@ -104,17 +104,17 @@ priv struct ValidBinding[K] {
 ///|
 #derive(Debug, Eq)
 pub enum ControlBindingError[K] {
-  InvalidNodeIndex(Int32)
-  InvalidSlotForNode(Int32, @model.GraphParamSlot)
+  UnknownNode(String)
+  InvalidSlotForNode(String, @model.GraphParamSlot)
   /// The key binds this graph parameter twice.
-  DuplicateGraphBinding(K, Int32, @model.GraphParamSlot)
+  DuplicateGraphBinding(K, String, @model.GraphParamSlot)
   /// The key binds this voice-frame parameter twice.
   DuplicateVoiceBinding(K, VoiceParam)
   /// The key's scale on a graph parameter is zero or not finite.
   InvalidScale(K)
-  /// Binding (key, node_index) targets a template node that
-  /// optimize_graph eliminated. Prevents silent set_param no-ops.
-  OrphanBinding(K, Int32)
+  /// Binding (key, node) targets a template node that optimize_graph
+  /// eliminated. Prevents silent set_param no-ops.
+  OrphanBinding(K, String)
 }
 
 ///|
@@ -152,19 +152,10 @@ pub fn[K] ControlBindingBuilder::bind(
 }
 
 ///|
-/// Proven-valid control bindings. Validated against a specific
-/// AnalyzedGraph at build time (bounds + slot compatibility +
-/// orphan detection + no key binding one parameter twice).
-///
-/// No public constructor — only reachable through ControlBindingBuilder::build().
-///
-/// WARNING: A ControlBindingMap's validity is tied to the template it was
-/// built against. After VoicePool::set_template swaps to a new template,
-/// bindings validated against the prior template remain type-level valid
-/// but may silently retarget the wrong kind of node or no-op against
-/// nodes the new template's optimize_graph eliminated. Rebuild the
-/// ControlBindingMap whenever the template changes. Structural staleness
-/// detection is tracked as a follow-up.
+/// Proven-valid control bindings, validated against one AnalyzedGraph at
+/// build time: every node exists, every slot is settable, no node is
+/// eliminated, and no key binds one parameter twice. Only
+/// `ControlBindingBuilder::build` makes one; rebuild it for another template.
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
   priv bindings : Array[ValidBinding[K]]
@@ -188,7 +179,7 @@ pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
 /// to the proven-valid ControlBindingMap. A key may bind several targets.
 /// Returns the error of the first failing binding, in binding order. A graph
 /// binding is checked in this order: no earlier binding of its key targets
-/// the same parameter, a finite non-zero scale, node index bounds, slot
+/// the same parameter, a finite non-zero scale, the node exists, slot
 /// compatibility with the authoring node kind, then post-optimization
 /// liveness (rejects bindings on nodes eliminated by optimize_graph). A
 /// voice-frame binding is checked for an earlier binding of its key to the
@@ -214,7 +205,7 @@ pub fn[K : Eq] ControlBindingBuilder::build(
         _ => ()
       }
     }
-    let (node_index, slot, unit, scale) = match binding.target {
+    let (node, slot, unit, scale) = match binding.target {
       Graph(node~, slot~, unit~, scale~) => (node, slot, unit, scale)
       Voice(param) => {
         valid.push({ key: binding.key, target: Voice(param), })
@@ -226,19 +217,18 @@ pub fn[K : Eq] ControlBindingBuilder::build(
     if scale == 0.0 || scale.is_nan() || scale.is_inf() {
       return Err(InvalidScale(binding.key))
     }
-    let target = match compiled_template.param_target(node_index, slot) {
+    let target = match compiled_template.param_target(node, slot) {
       Ok(target) => target
-      Err(NodeOutOfRange) =>
-        return Err(ControlBindingError::InvalidNodeIndex(node_index))
+      Err(UnknownNode) => return Err(ControlBindingError::UnknownNode(node))
       Err(SlotNotSettable) =>
-        return Err(ControlBindingError::InvalidSlotForNode(node_index, slot))
+        return Err(ControlBindingError::InvalidSlotForNode(node, slot))
       Err(NodeEliminated) =>
-        return Err(ControlBindingError::OrphanBinding(binding.key, node_index))
+        return Err(ControlBindingError::OrphanBinding(binding.key, node))
     }
     valid.push({ key: binding.key, target: Graph(target, unit~, scale~), })
     defaults.push(
       unit.invert(
-        @model.node_param(compiled_template.node_at(node_index), slot) / scale,
+        @model.node_param(compiled_template.node_at(target.node), slot) / scale,
       ),
     )
   }

@@ -134,8 +134,10 @@ deliberately narrow:
 - optional `params` mapping declaring up to 256 named parameters with finite initial values, referenced by nodes via `{ "param": "name" }`.
 - optional `gates` mapping declaring up to 64 names of reachable ADSR nodes.
 
-MoonBit decodes this data and delegates to the canonical `GraphEngine` compile
-path. JavaScript does not contain a second graph compiler or DSP
+This description is positional: node inputs and gate targets are array indices.
+MoonBit decodes it, naming node `i` `"n{i}"`, and compiles it with the same
+graph analyzer and compiler as `GraphEngine::mount`; error node indices are
+positions in the description. JavaScript does not contain a second graph compiler or DSP
 implementation. Use `Graph(params, build)` to create this description
 with opaque node references rather than numeric input indices; see the
 [application example](../packages/browser/README.md#updating-sound-prefer-named-parameters).

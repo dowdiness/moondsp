@@ -4,11 +4,16 @@ let compiled_stereo_hot_swap : GraphSlot[@moondsp.StereoDspHotSwap, StereoOut] =
   compile=fn(ctx) {
     match
       @moondsp.StereoDsp::compile(
-        @moondsp.AnalyzedGraph::analyze([
-          @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
-          @moondsp.DspNode::pan(0, 0.0),
-          @moondsp.DspNode::stereo_output(1),
-        ]),
+        @moondsp.AnalyzedGraph::analyze(
+          try! @moondsp.GraphDocument::of([
+            (
+              "constant",
+              @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
+            ),
+            ("pan", @moondsp.DspNode::pan("constant", 0.0)),
+            ("out", @moondsp.DspNode::stereo_output("pan")),
+          ]),
+        ),
         ctx,
       ) {
       Some(active) =>
@@ -50,11 +55,16 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
   }
   let replacement = match
     @moondsp.StereoDsp::compile(
-      @moondsp.AnalyzedGraph::analyze([
-        @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
-        @moondsp.DspNode::pan(0, 0.0),
-        @moondsp.DspNode::stereo_output(1),
-      ]),
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          (
+            "constant",
+            @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
+          ),
+          ("pan", @moondsp.DspNode::pan("constant", 0.0)),
+          ("out", @moondsp.DspNode::stereo_output("pan")),
+        ]),
+      ),
       ctx,
     ) {
     Some(r) => r

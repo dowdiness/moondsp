@@ -69,7 +69,7 @@ fn graph_json_param(
         raise InvalidDescription("Unknown parameter \{name}", index)
       }
       ids.push(targets.length())
-      targets.push(@runtime.GraphControlTarget::Param(index, slot))
+      targets.push(@runtime.GraphControlTarget::Param("n\{index}", slot))
       value
     }
     _ => graph_json_number(node, key, index)
@@ -83,7 +83,7 @@ fn decode_browser_graph(
   bindings~ : Map[String, Array[Int32]],
   gates~ : Map[String, Int32],
   targets~ : Array[@runtime.GraphControlTarget],
-) -> Array[@model.DspNode] raise GraphDecodeError {
+) -> (Array[@model.DspNode], FixedArray[String]) raise GraphDecodeError {
   let json = @json.parse(text) catch {
     _ => raise InvalidDescription("Invalid graph JSON", -1)
   }
@@ -115,6 +115,10 @@ fn decode_browser_graph(
     }
     Some(_) =>
       raise InvalidDescription("Expected parameter declarations object", -1)
+  }
+  let names = FixedArray::make(nodes.length(), "")
+  for index in 0..<nodes.length() {
+    names[index] = "n\{index}"
   }
   let decoded = []
   for index, node in nodes {
@@ -260,10 +264,10 @@ fn decode_browser_graph(
           raise InvalidDescription("Invalid gate target for \{name}", -1)
         }
         gates[name] = targets.length()
-        targets.push(@runtime.GraphControlTarget::Gate(index.to_int()))
+        targets.push(@runtime.GraphControlTarget::Gate("n\{index.to_int()}"))
       }
     }
     Some(_) => raise InvalidDescription("Expected gate declarations object", -1)
   }
-  decoded
+  (decoded, names)
 }

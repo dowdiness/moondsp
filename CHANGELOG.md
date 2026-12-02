@@ -98,6 +98,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   modifier counts as one nesting level, a Euclidean rhythm over 128 steps is
   a notation error before any player is known, query chains deeper than 64
   calls are refused, and `SourceLimit::SyntaxNodes` is gone.
+- **Breaking:** graph nodes are identified by name everywhere outside
+  analysis and compile. `GraphDocument::of([(name, DspNode)])` is the
+  authoring exchange type and checks names and references once;
+  `AnalyzedGraph::analyze` takes a `GraphDocument`. `DspNode` inputs,
+  `GraphControl`, `gate_on`/`gate_off`/`set_param`, `ControlBindingBuilder::bind`
+  (`node=`), `GraphTopologyEdit`, `AnalyzedGraph::param_target` and every
+  graph error name nodes instead of giving positions.
+  `DspTopologyController::from_document` replaces `from_nodes`, and
+  `GraphDocument::edit` applies a batch of named edits. A topology edit now
+  carries every surviving node's state over by name, including after a
+  delete, which used to restart every node. Removed: `GraphIndexMap`,
+  `GraphDocument::from_nodes` and its per-edit methods, `GraphBuilder::nodes`
+  (use `document()`), `AnalyzedGraph::adsr_authoring_indices` (use
+  `adsr_nodes`), and `GraphCompileError::InvalidInput`, which a document
+  cannot produce. The browser graph description stays positional.
 - **Breaking:** values are parsed once instead of checked everywhere.
   `DspContext` takes a `SampleRate` and raises `InvalidBlockSize` for a
   negative block size, instead of turning bad values into 0;

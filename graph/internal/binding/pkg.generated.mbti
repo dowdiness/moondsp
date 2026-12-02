@@ -14,7 +14,7 @@ import {
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum BindingTarget {
-  Graph(node~ : Int32, slot~ : @model.GraphParamSlot, unit~ : ControlUnit, scale~ : Double)
+  Graph(node~ : String, slot~ : @model.GraphParamSlot, unit~ : ControlUnit, scale~ : Double)
   Voice(VoiceParam)
 }
 pub fn BindingTarget::equal(Self, Self) -> Bool
@@ -32,12 +32,12 @@ pub fn[K : @debug.Debug] ControlBindingBuilder::to_repr(Self[K]) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub enum ControlBindingError[K] {
-  InvalidNodeIndex(Int32)
-  InvalidSlotForNode(Int32, @model.GraphParamSlot)
-  DuplicateGraphBinding(K, Int32, @model.GraphParamSlot)
+  UnknownNode(String)
+  InvalidSlotForNode(String, @model.GraphParamSlot)
+  DuplicateGraphBinding(K, String, @model.GraphParamSlot)
   DuplicateVoiceBinding(K, VoiceParam)
   InvalidScale(K)
-  OrphanBinding(K, Int32)
+  OrphanBinding(K, String)
 }
 pub fn[K : Eq] ControlBindingError::equal(Self[K], Self[K]) -> Bool
 pub fn[K : Eq] ControlBindingError::not_equal(Self[K], Self[K]) -> Bool

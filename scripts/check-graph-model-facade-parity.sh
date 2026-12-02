@@ -13,6 +13,8 @@
 #   and wbtests cover behavior; this script covers public surface parity.
 # - Internal-only model helpers such as node_with_value0/remap_node_inputs are
 #   intentionally not part of the facade parity set.
+# - Facade DspNode inputs are node names (`String`); the model keeps positions
+#   (`Int32`). DspNode signatures are compared with that one substitution.
 #
 # The check parses generated .mbti files rather than source so it validates the
 # public contract reviewers actually see after `moon info`.
@@ -112,12 +114,15 @@ for enum_name in DspNodeKind GraphParamSlot GraphControlKind; do
     "$(extract_enum_variants "$model" "$enum_name")"
 done
 
-for type_name in DspNode GraphControl; do
-  compare_blocks \
-    "$type_name public methods" \
-    "$(extract_type_methods "$facade" "$type_name")" \
-    "$(extract_type_methods "$model" "$type_name")"
-done
+compare_blocks \
+  "DspNode public methods" \
+  "$(extract_type_methods "$facade" DspNode | sed -E "s/String\?/Int32/g; s/String/Int32/g")" \
+  "$(extract_type_methods "$model" DspNode)"
+
+compare_blocks \
+  "GraphControl public methods" \
+  "$(extract_type_methods "$facade" GraphControl)" \
+  "$(extract_type_methods "$model" GraphControl)"
 
 compare_blocks \
   "node_accepts_slot facade function" \

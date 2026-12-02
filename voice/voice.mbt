@@ -217,12 +217,9 @@ priv struct VoiceSlot {
   /// Its position in the pool, which handles carry.
   index : Int32
   mut compiled : Dsp
-  /// WHY per-slot snapshot: after set_template, the pool's
-  /// adsr_authoring_indices changes. note_off must iterate the SAME
-  /// indices used at note_on to gate the right ADSRs. Without this,
-  /// gate_off would target wrong nodes (or miss freshly-orphaned ADSRs)
-  /// if the new template differs.
-  mut adsr_authoring_indices_snapshot : FixedArray[Int32]
+  /// Holds the ADSR names selected when this note starts, even if the
+  /// pool adopts a different template before the note is released.
+  mut adsr_node_names_snapshot : ReadOnlyArray[String]
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
@@ -250,7 +247,7 @@ fn VoiceSlot::VoiceSlot(
   {
     index,
     compiled,
-    adsr_authoring_indices_snapshot: FixedArray::make(0, 0),
+    adsr_node_names_snapshot: ReadOnlyArray::from_array([]),
     state: VoiceState::Idle,
     generation: 0,
     allocation_order: 0,
@@ -335,25 +332,18 @@ fn VoiceSlot::write(
 }
 
 ///|
-/// Gate on or off all surviving ADSR nodes using authoring indices.
-/// WHY authoring indices: Dsp::gate_on/gate_off accept original
-/// authoring indices and internally map through index_map (which
-/// accounts for optimizer elimination + topological reordering).
-/// WHY unwrap: VoicePool construction rejects orphan ADSRs (see
-/// validate_voice_template) and adsr_authoring_indices is a snapshot of
-/// surviving ADSR indices only. Gate operations on those indices must
-/// succeed; an Err here means an invariant has been violated.
+/// Gate on or off all surviving ADSR nodes by name.
 fn gate_adsrs_at_bool(
   compiled : Dsp,
-  authoring_indices : FixedArray[Int32],
+  node_names : ReadOnlyArray[String],
   gate_on : Bool,
 ) -> Bool {
-  for n in 0..<authoring_indices.length() {
-    let i = authoring_indices[n]
+  for n in 0..<node_names.length() {
+    let name = node_names[n]
     let ok = if gate_on {
-      compiled.gate_on_bool(i)
+      compiled.gate_on_bool(name)
     } else {
-      compiled.gate_off_bool(i)
+      compiled.gate_off_bool(name)
     }
     if !ok {
       return false
@@ -365,10 +355,10 @@ fn gate_adsrs_at_bool(
 ///|
 fn gate_adsrs_at(
   compiled : Dsp,
-  authoring_indices : FixedArray[Int32],
+  node_names : ReadOnlyArray[String],
   gate_on : Bool,
 ) -> Unit {
-  if !gate_adsrs_at_bool(compiled, authoring_indices, gate_on) {
+  if !gate_adsrs_at_bool(compiled, node_names, gate_on) {
     abort("voice ADSR gate invariant violated")
   }
 }
@@ -393,7 +383,7 @@ fn VoicePool::resolve_slot(
 ///|
 pub struct VoicePool {
   priv slots : FixedArray[VoiceSlot]
-  priv mut adsr_authoring_indices : FixedArray[Int32]
+  priv mut adsr_node_names : ReadOnlyArray[String]
   priv mut compiled_template : AnalyzedGraph
   priv mut prepared_graph : Dsp?
   priv compile_context : DspContext
@@ -420,7 +410,7 @@ fn prepare_voice_template(
 ///|
 /// Reject orphan envelopes before preparing independent runtime slots.
 /// The first compiled graph becomes slot zero rather than a discarded check.
-/// Each sounding voice retains its ADSR index snapshot across template changes.
+/// Each sounding voice retains its ADSR-name snapshot across template changes.
 pub fn VoicePool::VoicePool(
   compiled_template : AnalyzedGraph,
   context : DspContext,
@@ -444,7 +434,7 @@ pub fn VoicePool::VoicePool(
   })
   {
     slots,
-    adsr_authoring_indices: compiled_template.adsr_authoring_indices(),
+    adsr_node_names: compiled_template.adsr_nodes(),
     compiled_template,
     prepared_graph: None,
     compile_context: context,
@@ -477,7 +467,7 @@ fn VoicePool::adopt_template(
 ) -> Unit {
   self.compiled_template = compiled_template
   self.prepared_graph = Some(prepared)
-  self.adsr_authoring_indices = compiled_template.adsr_authoring_indices()
+  self.adsr_node_names = compiled_template.adsr_nodes()
   self.template_generation = self.next_template_generation()
 }
 
@@ -791,12 +781,11 @@ pub extend VoiceParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend VoiceParamTarget with Eq::{not_equal, equal}
 
 ///|
-/// The parameter `slot` of authoring node `node` in this pool's template;
-/// `None` when the node is out of range or eliminated, or the slot is not
-/// settable.
+/// The `slot` parameter of named node `node` in this pool's template;
+/// `None` when the node is unknown, eliminated, or the slot is not settable.
 pub fn BoundVoicePool::param_target(
   self : BoundVoicePool,
-  node : Int32,
+  node : String,
   slot : GraphParamSlot,
 ) -> VoiceParamTarget? {
   self.pool.compiled_template
@@ -1112,10 +1101,7 @@ fn VoicePool::begin(
   }
   slot.compiled = compiled
   slot.template_generation = self.template_generation
-  // WHY direct snapshot reference: `set_template` replaces the pool snapshot
-  // instead of mutating it. Holding the current FixedArray preserves the note-on
-  // ADSR set for later note_off without allocating a per-note copy.
-  slot.adsr_authoring_indices_snapshot = self.adsr_authoring_indices
+  slot.adsr_node_names_snapshot = self.adsr_node_names
   slot.set_frame(Pan, pan)
   slot.send_gain = 0.0
   slot.gain = 1.0
@@ -1137,7 +1123,7 @@ fn VoicePool::claim(self : VoicePool, pan~ : Double) -> VoiceSlot? {
 /// Gate the claimed `slot`'s envelopes on and make it the newest sounding
 /// voice; returns its packed handle id.
 fn VoicePool::activate_id(self : VoicePool, slot : VoiceSlot) -> Int64 {
-  gate_adsrs_at(slot.compiled, slot.adsr_authoring_indices_snapshot, true)
+  gate_adsrs_at(slot.compiled, slot.adsr_node_names_snapshot, true)
   slot.state = VoiceState::Active
   // WHY overflow guard on generation: after 2^31 increments the counter
   // wraps negative, which could revalidate stale VoiceHandles. Resetting
@@ -1188,7 +1174,7 @@ fn VoicePool::note_off_bool(self : VoicePool, handle : VoiceHandle) -> Bool {
       if slot.state is VoiceState::Idle {
         return false
       }
-      gate_adsrs_at(slot.compiled, slot.adsr_authoring_indices_snapshot, false)
+      gate_adsrs_at(slot.compiled, slot.adsr_node_names_snapshot, false)
       slot.state = VoiceState::Releasing
       true
     }
@@ -1206,10 +1192,7 @@ pub fn VoicePool::note_off_result(
       if slot.state is VoiceState::Idle {
         return Err(VoiceControlError::InvalidVoiceHandle(handle))
       }
-      // WHY adsr_authoring_indices_snapshot: uses the indices from note_on
-      // time, not the current self.adsr_authoring_indices which may have
-      // changed via set_template.
-      gate_adsrs_at(slot.compiled, slot.adsr_authoring_indices_snapshot, false)
+      gate_adsrs_at(slot.compiled, slot.adsr_node_names_snapshot, false)
       slot.state = VoiceState::Releasing
       Ok(())
     }
@@ -1239,7 +1222,7 @@ pub fn VoicePool::note_off_all(self : VoicePool) -> Unit {
   for i = 0; i < self.max_voices; i = i + 1 {
     let slot = self.slots[i]
     if slot.state is VoiceState::Active {
-      gate_adsrs_at(slot.compiled, slot.adsr_authoring_indices_snapshot, false)
+      gate_adsrs_at(slot.compiled, slot.adsr_node_names_snapshot, false)
       slot.state = VoiceState::Releasing
     }
   }

@@ -1,26 +1,10 @@
 ///|
-fn editor_preview_gid(value : String) -> @moondsp.GraphNodeId {
-  @moondsp.GraphNodeId::from_string(value) catch {
-    _ => abort("expected valid graph node id")
-  }
-}
-
-///|
-fn editor_preview_base_doc() -> @moondsp.GraphDocument {
-  @moondsp.GraphDocument::from_nodes(
-    ids=[
-      editor_preview_gid("osc"),
-      editor_preview_gid("gain"),
-      editor_preview_gid("out"),
-    ],
-    nodes=[
-      @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-      @moondsp.DspNode::gain(0, 0.3),
-      @moondsp.DspNode::output(1),
-    ],
-  ) catch {
-    error => abort("expected graph template doc, got \{error}")
-  }
+fn editor_preview_base_doc() -> @moondsp.GraphDocument raise @moondsp.GraphDocumentError {
+  @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    ("gain", @moondsp.DspNode::gain("osc", 0.3)),
+    ("out", @moondsp.DspNode::output("gain")),
+  ])
 }
 
 ///|
@@ -30,50 +14,41 @@ test "editor preview handoff: stages topology replacement and parameter update" 
     block_size=16,
   )
   let active_doc = editor_preview_base_doc()
-  let active_runtime = @moondsp.Dsp::compile_result(active_doc.analyze(), ctx).unwrap()
+  let active_runtime = @moondsp.Dsp::compile(
+    @moondsp.AnalyzedGraph::analyze(active_doc),
+    ctx,
+  ).unwrap()
   let preview = @moondsp.DspHotSwap::from_graph(
     active_runtime,
     crossfade_samples=16,
   )
 
-  let replacement_doc = active_doc.insert_node(
-    editor_preview_gid("clip"),
-    editor_preview_gid("out"),
-    @moondsp.GraphTopologyInputSlot::Input0,
-    @moondsp.DspNode::clip(1, 0.75),
-  )
-  let replacement_template = replacement_doc.analyze()
-  let replacement_index = replacement_doc.index_map()
-  let replacement_bindings = match
-    replacement_index.bind_control(
-      @moondsp.ControlBindingBuilder(),
-      "gain",
-      editor_preview_gid("gain"),
-      @moondsp.GraphParamSlot::Value0,
-    ) {
-    Some(builder) => builder.build(replacement_template).unwrap()
-    None => fail("expected stable gain id to bind")
-  }
+  let replacement_doc = active_doc.edit([
+    @moondsp.GraphTopologyEdit::insert_node(
+      "clip",
+      @moondsp.DspNode::clip("gain", 0.75),
+      retarget="out",
+      slot=@moondsp.GraphTopologyInputSlot::Input0,
+    ),
+  ])
+  let replacement_template = @moondsp.AnalyzedGraph::analyze(replacement_doc)
+  let replacement_bindings = @moondsp.ControlBindingBuilder()
+    .bind(key="gain", node="gain", slot=@moondsp.GraphParamSlot::Value0)
+    .build(replacement_template)
+    .unwrap()
   @debug.assert_eq(replacement_bindings.length(), 1)
 
-  let replacement_runtime = @moondsp.Dsp::compile_result(
-    replacement_template, ctx,
-  ).unwrap()
+  let replacement_runtime = @moondsp.Dsp::compile(replacement_template, ctx).unwrap()
   preview.queue_swap(replacement_runtime).unwrap()
 
-  // Parameter-only UI edits target the current authoring index for the stable
-  // node ID and are applied as controls, not as graph recompiles. Because a
-  // hot-swap is pending, the runtime validates and applies this batch to both
-  // the active and pending graphs transactionally.
-  let gain_control = match
-    replacement_index.set_param(
-      editor_preview_gid("gain"),
-      @moondsp.GraphParamSlot::Value0,
-      0.2,
-    ) {
-    Some(control) => control
-    None => fail("expected stable gain id to resolve to a control")
-  }
+  // Parameter-only UI edits target the named node and are applied as controls,
+  // not as graph recompiles. Because a hot-swap is pending, the runtime
+  // validates and applies this batch to both graphs transactionally.
+  let gain_control = @moondsp.GraphControl::set_param(
+    "gain",
+    @moondsp.GraphParamSlot::Value0,
+    0.2,
+  )
   preview.apply_control(gain_control).unwrap()
 
   let output = @moondsp.AudioBuffer::filled(16)
@@ -88,29 +63,32 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
     block_size=16,
   )
   let last_good = @moondsp.Dsp::compile_result(
-    @moondsp.AnalyzedGraph::analyze([
-      @moondsp.DspNode::constant(0.25),
-      @moondsp.DspNode::output(0),
-    ]),
+    @moondsp.AnalyzedGraph::analyze(
+      @moondsp.GraphDocument::of([
+        ("constant", @moondsp.DspNode::constant(0.25)),
+        ("out", @moondsp.DspNode::output("constant")),
+      ]),
+    ),
     ctx,
   ).unwrap()
-  let candidate = @moondsp.GraphDocument::from_nodes(
-    ids=[editor_preview_gid("gain"), editor_preview_gid("out")],
-    nodes=[@moondsp.DspNode::gain(99, 0.5), @moondsp.DspNode::output(0)],
-  )
+  let candidate = @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    ("gain", @moondsp.DspNode::gain("osc", 1.0 / 0.0)),
+    ("out", @moondsp.DspNode::output("gain")),
+  ])
 
-  match @moondsp.Dsp::compile_result(candidate.analyze(), ctx) {
-    Err(@moondsp.GraphCompileError::InvalidInput(index, kind, slot, input)) => {
-      @debug.assert_eq(index, 0)
+  match
+    @moondsp.Dsp::compile_result(
+      @moondsp.AnalyzedGraph::analyze(candidate),
+      ctx,
+    ) {
+    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, slot, value)) => {
+      @debug.assert_eq(node, "gain")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Gain)
-      @debug.assert_eq(slot, @moondsp.GraphTopologyInputSlot::Input0)
-      @debug.assert_eq(input, 99)
-      match candidate.index_map().node_id_at(index) {
-        Some(id) => @debug.assert_eq(id.value(), "gain")
-        None => fail("expected compile diagnostic to map to a stable node id")
-      }
+      @debug.assert_eq(slot, @moondsp.GraphParamSlot::Value0)
+      @debug.assert_eq(value, 1.0 / 0.0)
     }
-    _ => fail("expected invalid preview candidate to report InvalidInput")
+    _ => fail("expected invalid preview candidate to report InvalidParamValue")
   }
 
   // The failed candidate must not replace the previous preview runtime.

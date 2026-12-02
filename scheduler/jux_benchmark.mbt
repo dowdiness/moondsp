@@ -13,18 +13,24 @@ fn bench_ctx() -> @moondsp.DspContext raise {
 }
 
 ///|
-fn bench_template() -> Array[@moondsp.DspNode] {
-  [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=0.01,
-      decay_ms=0.1,
-      sustain=0.7,
-      release_ms=0.3,
+fn bench_template() -> @moondsp.GraphDocument raise {
+  @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=0.01,
+        decay_ms=0.1,
+        sustain=0.7,
+        release_ms=0.3,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
-    @moondsp.DspNode::output(2),
-  ]
+    (
+      "amp",
+      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.DspNode::output("amp")),
+  ])
 }
 
 ///|
@@ -33,7 +39,7 @@ fn bench_binding_builder() -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
   bindings
   .bind(
     key=Note,
-    node_index=0,
+    node="osc",
     slot=@moondsp.GraphParamSlot::Value0,
     unit=MidiToHz,
   )
@@ -42,7 +48,7 @@ fn bench_binding_builder() -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
 
 ///|
 fn bench_pool(
-  template : Array[@moondsp.DspNode],
+  template : @moondsp.GraphDocument,
   ctx : @moondsp.DspContext,
 ) -> @moondsp.BoundVoicePool raise {
   @moondsp.BoundVoicePool(

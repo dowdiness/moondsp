@@ -55,11 +55,13 @@ test "mount and play a graph" {
     block_size=128,
   )
   let engine = @engine.GraphEngine::GraphEngine(context)
-  let sound = engine.mount([
-    @graph.DspNode::oscillator(@dsp.Waveform::Sine, 375.0),
-    @graph.DspNode::gain(0, 0.1),
-    @graph.DspNode::output(1),
-  ])
+  let sound = engine.mount(
+    @graph.GraphDocument::of([
+      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 375.0)),
+      ("gain", @graph.DspNode::gain("osc", 0.1)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
+  )
   let output = context.make_buffer()
 
   engine.process(output)
@@ -92,14 +94,18 @@ test "mix playing mounts" {
     block_size=4,
   )
   let engine = @engine.GraphEngine::GraphEngine(context)
-  let quiet = engine.mount([
-    @graph.DspNode::constant(0.25),
-    @graph.DspNode::output(0),
-  ])
-  let loud = engine.mount([
-    @graph.DspNode::constant(0.5),
-    @graph.DspNode::output(0),
-  ])
+  let quiet = engine.mount(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(0.25)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
+  )
+  let loud = engine.mount(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(0.5)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
+  )
   let output = context.make_buffer()
 
   quiet.play()
@@ -137,17 +143,21 @@ test "play seals mount admission" {
     block_size=4,
   )
   let engine = @engine.GraphEngine::GraphEngine(context, capacity=2)
-  let sound = engine.mount([
-    @graph.DspNode::constant(0.25),
-    @graph.DspNode::output(0),
-  ])
+  let sound = engine.mount(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(0.25)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
+  )
   sound.play()
 
   let rejected = try {
-    let _ = engine.mount([
-      @graph.DspNode::constant(0.5),
-      @graph.DspNode::output(0),
-    ])
+    let _ = engine.mount(
+      @graph.GraphDocument::of([
+        ("constant", @graph.DspNode::constant(0.5)),
+        ("out", @graph.DspNode::output("constant")),
+      ]),
+    )
     None
   } catch {
     error => Some(error)

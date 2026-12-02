@@ -3,15 +3,23 @@ let compiled : GraphSlot[@moondsp.Dsp, MonoOut] = GraphSlot(output=MonoOut(), co
   ctx,
 ) {
   @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze([
-      @moondsp.DspNode::oscillator(
-        @moondsp.Waveform::Triangle,
-        BROWSER_COMPILED_DEFAULT_FREQ,
-      ),
-      @moondsp.DspNode::gain(0, BROWSER_COMPILED_DEFAULT_GAIN),
-      @moondsp.DspNode::clip(1, BROWSER_COMPILED_CLIP_THRESHOLD),
-      @moondsp.DspNode::output(2),
-    ]),
+    @moondsp.AnalyzedGraph::analyze(
+      try! @moondsp.GraphDocument::of([
+        (
+          "osc",
+          @moondsp.DspNode::oscillator(
+            @moondsp.Waveform::Triangle,
+            BROWSER_COMPILED_DEFAULT_FREQ,
+          ),
+        ),
+        ("gain", @moondsp.DspNode::gain("osc", BROWSER_COMPILED_DEFAULT_GAIN)),
+        (
+          "clip",
+          @moondsp.DspNode::clip("gain", BROWSER_COMPILED_CLIP_THRESHOLD),
+        ),
+        ("out", @moondsp.DspNode::output("clip")),
+      ]),
+    ),
     ctx,
   )
 })
@@ -41,8 +49,16 @@ pub fn process_compiled_block(
   let graph = compiled.graph_val()
   match
     graph.apply_controls([
-      @moondsp.GraphControl::set_param(0, @moondsp.GraphParamSlot::Value0, freq),
-      @moondsp.GraphControl::set_param(1, @moondsp.GraphParamSlot::Value0, gain),
+      @moondsp.GraphControl::set_param(
+        "osc",
+        @moondsp.GraphParamSlot::Value0,
+        freq,
+      ),
+      @moondsp.GraphControl::set_param(
+        "gain",
+        @moondsp.GraphParamSlot::Value0,
+        gain,
+      ),
     ]) {
     Ok(_) => ()
     Err(error) => return set_browser_control_error("compiled.process", error)

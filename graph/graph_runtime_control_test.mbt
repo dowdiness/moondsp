@@ -4,13 +4,13 @@ test "compiled dsp preserves constant-fed gain controls and reset" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(3.0),
-    @graph.DspNode::gain(0, 0.5),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(3.0)),
+    ("gain", @graph.DspNode::gain("constant", 0.5)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -20,7 +20,7 @@ test "compiled dsp preserves constant-fed gain controls and reset" {
 
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 2.0),
+      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 2.0),
     )
     is Ok(_),
   )
@@ -44,13 +44,13 @@ test "compiled dsp preserves constant-fed clip controls" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(10.0),
-    @graph.DspNode::clip(0, 3.0),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(10.0)),
+    ("clip", @graph.DspNode::clip("constant", 3.0)),
+    ("out", @graph.DspNode::output("clip")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -60,7 +60,7 @@ test "compiled dsp preserves constant-fed clip controls" {
 
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 7.0),
+      @graph.GraphControl::set_param("clip", @graph.GraphParamSlot::Value0, 7.0),
     )
     is Ok(_),
   )
@@ -77,17 +77,20 @@ test "compiled dsp runtime param update changes delay length" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(ZERO_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=0,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(ZERO_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="constant",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=0,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -99,7 +102,7 @@ test "compiled dsp runtime param update changes delay length" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        0,
+        "constant",
         @graph.GraphParamSlot::Value0,
         UNIT_SAMPLE,
       ),
@@ -109,7 +112,7 @@ test "compiled dsp runtime param update changes delay length" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         DELAY_SAMPLES_DOUBLE,
       ),
@@ -130,17 +133,20 @@ test "compiled dsp reset restores runtime delay parameters" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=0,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="constant",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=0,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -148,7 +154,7 @@ test "compiled dsp reset restores runtime delay parameters" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         DELAY_SAMPLES_DOUBLE,
       ),
@@ -170,19 +176,22 @@ test "compiled dsp applies mixed control batches in order" {
     sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::output(1),
-    @graph.DspNode::mul(3, 2),
-    @graph.DspNode::adsr(
-      attack_ms=ADSR_ATTACK_MS,
-      decay_ms=ADSR_DECAY_MS,
-      sustain=ADSR_SUSTAIN_LEVEL,
-      release_ms=ADSR_RELEASE_MS,
+  let doc = @graph.GraphDocument::of([
+    ("out", @graph.DspNode::output("mul")),
+    ("mul", @graph.DspNode::mul("constant", "env")),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=ADSR_ATTACK_MS,
+        decay_ms=ADSR_DECAY_MS,
+        sustain=ADSR_SUSTAIN_LEVEL,
+        release_ms=ADSR_RELEASE_MS,
+      ),
     ),
-    @graph.DspNode::constant(UNIT_SAMPLE),
-  ]
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -190,11 +199,11 @@ test "compiled dsp applies mixed control batches in order" {
   assert_true(
     compiled.apply_controls([
       @graph.GraphControl::set_param(
-        3,
+        "constant",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
-      @graph.GraphControl::gate_on(2),
+      @graph.GraphControl::gate_on("env"),
     ])
     is Ok(_),
   )
@@ -209,17 +218,22 @@ test "compiled dsp applies mixed control batches in order" {
 ///|
 fn enveloped_unit() -> @graph.Dsp raise {
   @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::output(1),
-      @graph.DspNode::mul(3, 2),
-      @graph.DspNode::adsr(
-        attack_ms=ADSR_ATTACK_MS,
-        decay_ms=ADSR_DECAY_MS,
-        sustain=ADSR_SUSTAIN_LEVEL,
-        release_ms=ADSR_RELEASE_MS,
-      ),
-      @graph.DspNode::constant(UNIT_SAMPLE),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("out", @graph.DspNode::output("mul")),
+        ("mul", @graph.DspNode::mul("constant", "env")),
+        (
+          "env",
+          @graph.DspNode::adsr(
+            attack_ms=ADSR_ATTACK_MS,
+            decay_ms=ADSR_DECAY_MS,
+            sustain=ADSR_SUSTAIN_LEVEL,
+            release_ms=ADSR_RELEASE_MS,
+          ),
+        ),
+        ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+      ]),
+    ),
     DspContext(
       sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
       block_size=SMALL_BLOCK_SIZE,
@@ -245,9 +259,9 @@ test "a rejected batch opens no gate" {
   let dsp = enveloped_unit()
   assert_true(
     dsp.apply_controls([
-      @graph.GraphControl::gate_on(2),
+      @graph.GraphControl::gate_on("env"),
       @graph.GraphControl::set_param(
-        3,
+        "constant",
         @graph.GraphParamSlot::Value0,
         0.0 / 0.0,
       ),
@@ -260,24 +274,24 @@ test "a rejected batch opens no gate" {
 ///|
 test "a batch's gates act in the order written" {
   let opened = enveloped_unit()
-  assert_true(opened.gate_on(2) is Ok(_))
+  assert_true(opened.gate_on("env") is Ok(_))
   let off_then_on = enveloped_unit()
   assert_true(
     off_then_on.apply_controls([
-      @graph.GraphControl::gate_off(2),
-      @graph.GraphControl::gate_on(2),
+      @graph.GraphControl::gate_off("env"),
+      @graph.GraphControl::gate_on("env"),
     ])
     is Ok(_),
   )
   assert_eq(rendered(off_then_on), rendered(opened))
   let closed = enveloped_unit()
-  assert_true(closed.gate_on(2) is Ok(_))
-  assert_true(closed.gate_off(2) is Ok(_))
+  assert_true(closed.gate_on("env") is Ok(_))
+  assert_true(closed.gate_off("env") is Ok(_))
   let on_then_off = enveloped_unit()
   assert_true(
     on_then_off.apply_controls([
-      @graph.GraphControl::gate_on(2),
-      @graph.GraphControl::gate_off(2),
+      @graph.GraphControl::gate_on("env"),
+      @graph.GraphControl::gate_off("env"),
     ])
     is Ok(_),
   )
@@ -289,15 +303,19 @@ test "validating a batch changes nothing" {
   let validated = enveloped_unit()
   assert_true(
     validated.validate_controls([
-      @graph.GraphControl::set_param(3, @graph.GraphParamSlot::Value0, 0.5),
-      @graph.GraphControl::gate_on(2),
+      @graph.GraphControl::set_param(
+        "constant",
+        @graph.GraphParamSlot::Value0,
+        0.5,
+      ),
+      @graph.GraphControl::gate_on("env"),
     ])
     is Ok(_),
   )
   assert_eq(rendered(validated), [0.0, 0.0, 0.0, 0.0])
   let opened = enveloped_unit()
-  assert_true(validated.gate_on(2) is Ok(_))
-  assert_true(opened.gate_on(2) is Ok(_))
+  assert_true(validated.gate_on("env") is Ok(_))
+  assert_true(opened.gate_on("env") is Ok(_))
   assert_eq(rendered(validated), rendered(opened))
 }
 
@@ -307,13 +325,13 @@ test "compiled dsp rejects invalid control batches without partial updates" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::gain(0, QUARTER_SAMPLE),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -321,12 +339,12 @@ test "compiled dsp rejects invalid control batches without partial updates" {
   assert_true(
     compiled.apply_controls([
       @graph.GraphControl::set_param(
-        1,
+        "gain",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
       @graph.GraphControl::set_param(
-        1,
+        "gain",
         @graph.GraphParamSlot::DelaySamples,
         DELAY_SAMPLES_DOUBLE,
       ),
@@ -343,31 +361,31 @@ test "compiled dsp rejects invalid control batches without partial updates" {
 }
 
 ///|
-test "compiled dsp apply_control reports invalid node index" {
+test "compiled dsp apply_control reports unknown node" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::gain(0, QUARTER_SAMPLE),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
 
   match
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        99,
+        "missing",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
     ) {
-    Err(@graph.GraphControlError::InvalidNodeIndex(99)) => ()
-    other => fail("expected InvalidNodeIndex, got \{@debug.to_string(other)}")
+    Err(@graph.GraphControlError::UnknownNode("missing")) => ()
+    other => fail("expected UnknownNode, got \{@debug.to_string(other)}")
   }
 }
 
@@ -377,25 +395,25 @@ test "compiled dsp apply_control reports orphan optimized node" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::constant(HALF_GAIN),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("unused", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("source", @graph.DspNode::constant(HALF_GAIN)),
+    ("out", @graph.DspNode::output("source")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
 
   match
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        0,
+        "unused",
         @graph.GraphParamSlot::Value0,
         QUARTER_SAMPLE,
       ),
     ) {
-    Err(@graph.GraphControlError::OrphanNode(0)) => ()
+    Err(@graph.GraphControlError::OrphanNode("unused")) => ()
     other => fail("expected OrphanNode, got \{@debug.to_string(other)}")
   }
 }
@@ -406,31 +424,34 @@ test "compiled dsp apply_control reports invalid slot and value" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=0,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="constant",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=0,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
 
   match
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        0,
+        "constant",
         @graph.GraphParamSlot::DelaySamples,
         1.0,
       ),
     ) {
     Err(
       @graph.GraphControlError::InvalidSlotForNode(
-        0,
+        "constant",
         @graph.DspNodeKind::Constant,
         @graph.GraphParamSlot::DelaySamples,
       ),
@@ -441,14 +462,14 @@ test "compiled dsp apply_control reports invalid slot and value" {
   match
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         1.5,
       ),
     ) {
     Err(
       @graph.GraphControlError::InvalidParamValue(
-        1,
+        "delay",
         @graph.DspNodeKind::Delay,
         @graph.GraphParamSlot::DelaySamples,
         1.5,
@@ -464,13 +485,13 @@ test "compiled dsp apply_controls is transactional" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::gain(0, QUARTER_SAMPLE),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -478,19 +499,19 @@ test "compiled dsp apply_controls is transactional" {
   match
     compiled.apply_controls([
       @graph.GraphControl::set_param(
-        1,
+        "gain",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
       @graph.GraphControl::set_param(
-        1,
+        "gain",
         @graph.GraphParamSlot::DelaySamples,
         DELAY_SAMPLES_DOUBLE,
       ),
     ]) {
     Err(
       @graph.GraphControlError::InvalidSlotForNode(
-        1,
+        "gain",
         @graph.DspNodeKind::Gain,
         @graph.GraphParamSlot::DelaySamples,
       ),
@@ -512,19 +533,20 @@ test "compiled stereo dsp apply_control reports invalid gate target" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, 0.0),
-    @graph.DspNode::stereo_output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", 0.0)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
 
-  match compiled.apply_control(@graph.GraphControl::gate_on(1)) {
-    Err(@graph.GraphControlError::InvalidGateNode(1, @graph.DspNodeKind::Pan)) =>
-      ()
+  match compiled.apply_control(@graph.GraphControl::gate_on("pan")) {
+    Err(
+      @graph.GraphControlError::InvalidGateNode("pan", @graph.DspNodeKind::Pan),
+    ) => ()
     other => fail("expected InvalidGateNode, got \{@debug.to_string(other)}")
   }
 }
@@ -535,17 +557,20 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=0,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="constant",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=0,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -553,7 +578,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        0,
+        "constant",
         @graph.GraphParamSlot::DelaySamples,
         DELAY_SAMPLES_DOUBLE,
       ),
@@ -563,7 +588,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         1.5,
       ),
@@ -573,7 +598,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         0.0 / 0.0,
       ),
@@ -583,7 +608,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::Value0,
         INVALID_DELAY_FEEDBACK,
       ),
@@ -593,7 +618,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::Value0,
         CLAMPED_HIGH_DELAY_FEEDBACK,
       ),
@@ -616,13 +641,21 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
     block_size=SMALL_BLOCK_SIZE,
   )
   let oscillator = freq_hz => {
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::oscillator(@dsp.Waveform::Saw, freq_hz),
-      @graph.DspNode::output(0),
-    ])
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, freq_hz)),
+        ("out", @graph.DspNode::output("osc")),
+      ]) catch {
+        _ => abort("document")
+      },
+    )
   }
   let set = freq_hz => {
-    @graph.GraphControl::set_param(0, @graph.GraphParamSlot::Value0, freq_hz)
+    @graph.GraphControl::set_param(
+      "osc",
+      @graph.GraphParamSlot::Value0,
+      freq_hz,
+    )
   }
   @qc.quick_check_fn(
     fn(input : (UInt64, Array[(UInt32, UInt64, UInt64)])) {
@@ -649,7 +682,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
             )
           1U =>
             (
-              compiled.set_param(0, @graph.GraphParamSlot::Value0, first)
+              compiled.set_param("osc", @graph.GraphParamSlot::Value0, first)
               is Ok(_),
               @dsp.is_finite(first),
               first,
@@ -695,18 +728,21 @@ test "compiled dsp runtime param update rejects invalid biquad values" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::biquad(
-      input=0,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="constant",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("filter")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -715,7 +751,7 @@ test "compiled dsp runtime param update rejects invalid biquad values" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "filter",
         @graph.GraphParamSlot::Value0,
         INVALID_NYQUIST_CUTOFF,
       ),
@@ -725,7 +761,7 @@ test "compiled dsp runtime param update rejects invalid biquad values" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "filter",
         @graph.GraphParamSlot::Value1,
         ZERO_SAMPLE,
       ),
@@ -745,31 +781,34 @@ test "compiled dsp legacy wrappers match apply_control" {
     sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::output(1),
-    @graph.DspNode::mul(3, 2),
-    @graph.DspNode::adsr(
-      attack_ms=ADSR_ATTACK_MS,
-      decay_ms=ADSR_DECAY_MS,
-      sustain=ADSR_SUSTAIN_LEVEL,
-      release_ms=ADSR_RELEASE_MS,
+  let doc = @graph.GraphDocument::of([
+    ("out", @graph.DspNode::output("mul")),
+    ("mul", @graph.DspNode::mul("constant", "env")),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=ADSR_ATTACK_MS,
+        decay_ms=ADSR_DECAY_MS,
+        sustain=ADSR_SUSTAIN_LEVEL,
+        release_ms=ADSR_RELEASE_MS,
+      ),
     ),
-    @graph.DspNode::constant(UNIT_SAMPLE),
-  ]
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+  ])
   let wrapper_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let unified_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let wrapper_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let unified_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
-  assert_true(wrapper_compiled.gate_on(2) is Ok(_))
+  assert_true(wrapper_compiled.gate_on("env") is Ok(_))
   assert_true(
-    unified_compiled.apply_control(@graph.GraphControl::gate_on(2)) is Ok(_),
+    unified_compiled.apply_control(@graph.GraphControl::gate_on("env")) is Ok(_),
   )
 
   wrapper_compiled.process(context, wrapper_output)
@@ -779,9 +818,10 @@ test "compiled dsp legacy wrappers match apply_control" {
     @debug.assert_eq(wrapper_output.get(index), unified_output.get(index))
   }
 
-  assert_true(wrapper_compiled.gate_off(2) is Ok(_))
+  assert_true(wrapper_compiled.gate_off("env") is Ok(_))
   assert_true(
-    unified_compiled.apply_control(@graph.GraphControl::gate_off(2)) is Ok(_),
+    unified_compiled.apply_control(@graph.GraphControl::gate_off("env"))
+    is Ok(_),
   )
 
   wrapper_compiled.process(context, wrapper_output)
@@ -798,30 +838,30 @@ test "compiled dsp set_param wrapper matches apply_control" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::gain(0, QUARTER_SAMPLE),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
   let wrapper_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let unified_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
   let wrapper_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let unified_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    wrapper_compiled.set_param(1, @graph.GraphParamSlot::Value0, HALF_GAIN)
+    wrapper_compiled.set_param("gain", @graph.GraphParamSlot::Value0, HALF_GAIN)
     is Ok(_),
   )
   assert_true(
     unified_compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "gain",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
@@ -843,17 +883,20 @@ test "compiled dsp rejects negative delay_samples via set_param" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="constant",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
 
@@ -861,7 +904,7 @@ test "compiled dsp rejects negative delay_samples via set_param" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         -1.0,
       ),
@@ -880,17 +923,20 @@ test "compiled dsp rejects delay_samples exceeding delay_max_samples via set_par
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="constant",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
 
@@ -898,7 +944,7 @@ test "compiled dsp rejects delay_samples exceeding delay_max_samples via set_par
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         5.0, // exceeds DELAY_CAPACITY of 4
       ),
@@ -913,17 +959,20 @@ test "compiled dsp accepts valid delay_samples within bounds via set_param" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="constant",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(doc),
     context,
   ).unwrap()
 
@@ -931,7 +980,7 @@ test "compiled dsp accepts valid delay_samples within bounds via set_param" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         0.0,
       ),
@@ -942,7 +991,7 @@ test "compiled dsp accepts valid delay_samples within bounds via set_param" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         4.0, // equals DELAY_CAPACITY
       ),
@@ -953,7 +1002,7 @@ test "compiled dsp accepts valid delay_samples within bounds via set_param" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "delay",
         @graph.GraphParamSlot::DelaySamples,
         3.0,
       ),

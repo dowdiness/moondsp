@@ -8,11 +8,11 @@ let topo_edit_inserted : @ref.Ref[Bool] = Ref(false)
 let compiled_topology_edit : GraphSlot[@moondsp.DspTopologyController, MonoOut] = GraphSlot(
   output=MonoOut(),
   compile=fn(ctx) {
-    @moondsp.DspTopologyController::from_nodes(
-      [
-        @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN),
-        @moondsp.DspNode::output(0),
-      ],
+    @moondsp.DspTopologyController::from_document(
+      try! @moondsp.GraphDocument::of([
+        ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
+        ("out", @moondsp.DspNode::output("level")),
+      ]),
       ctx,
       crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     )
@@ -53,9 +53,10 @@ pub fn queue_compiled_topology_edit() -> Bool {
   match
     topology.queue_topology_edit(
       @moondsp.GraphTopologyEdit::insert_node(
-        1,
-        @moondsp.GraphTopologyInputSlot::Input0,
-        @moondsp.DspNode::gain(0, BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN),
+        "inserted_gain",
+        @moondsp.DspNode::gain("level", BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN),
+        retarget="out",
+        slot=@moondsp.GraphTopologyInputSlot::Input0,
       ),
     ) {
     Ok(_) => {
@@ -85,10 +86,10 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
   match
     topology.queue_topology_edit(
       @moondsp.GraphTopologyEdit::delete_node(
-        2,
-        1,
-        @moondsp.GraphTopologyInputSlot::Input0,
-        2,
+        "inserted_gain",
+        retarget="out",
+        slot=@moondsp.GraphTopologyInputSlot::Input0,
+        replacement="level",
       ),
     ) {
     Ok(_) => {
@@ -128,7 +129,7 @@ pub fn process_compiled_topology_edit_block(
   match
     topology.apply_control(
       @moondsp.GraphControl::set_param(
-        0,
+        "level",
         @moondsp.GraphParamSlot::Value0,
         topo_edit_gain.val,
       ),

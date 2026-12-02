@@ -10,15 +10,16 @@ contract and the Mini/graph bridge contract rather than redefining either one.
 An editor or external graph DSL owns the authoring model:
 
 - source text, CST/projection state, and source ranges;
-- stable graph node IDs and the current stable-ID -> authoring-index map;
-- control declarations: stable control keys, target stable IDs, target
+- graph node names, stable across edits; MoonDsp addresses nodes by these
+  names;
+- control declarations: stable control keys, target node names, target
   `GraphParamSlot`s, and declaration source ranges;
-- source-language diagnostics before `Array[DspNode]` exists;
+- source-language diagnostics before a `GraphDocument` exists;
 - the last-good source/lowering snapshot when the current edit is invalid.
 
 MoonDsp owns runtime artifacts and validation at the graph boundary:
 
-- `AnalyzedGraph::analyze(Array[DspNode])` as the single crossing from an
+- `AnalyzedGraph::analyze(GraphDocument)` as the single crossing from an
   authoring graph snapshot to a template artifact;
 - `ControlBindingBuilder::build(template)` validation against that template;
 - `Dsp::compile_result` / `StereoDsp::compile_result`
@@ -33,7 +34,7 @@ are editor/control-thread work. The audio callback only processes already
 compiled runtimes and applies already prepared block-boundary controls or swaps.
 
 A `Ready` or last-good preview bundle should contain the authoring revision,
-source maps, the `Array[DspNode]` snapshot, the `AnalyzedGraph`, bindings
+source maps, the `GraphDocument` snapshot, the `AnalyzedGraph`, bindings
 proven against that template, and the compiled runtime or owning wrapper
 (`DspHotSwap`, stereo hot-swap, topology controller, or
 `BoundVoicePool`). The editor owns the metadata and source maps; MoonDsp runtime
@@ -94,7 +95,7 @@ Use topology analysis and replacement when the authoring graph snapshot changes:
 - changing terminal shape (`Output` vs `StereoOutput`) or graph routing shape;
 - changing graph-authored static defaults encoded in `DspNode` values;
 - adding/removing a control declaration, changing a control key, or changing a
-  declaration's target stable node ID or `GraphParamSlot`;
+  declaration's target node name or `GraphParamSlot`;
 - rebuilding or replacing a prepared template selected by Mini or another
   external pattern/control layer.
 
@@ -102,7 +103,7 @@ Topology replacement flow:
 
 ```text
 normalized authoring graph revision
-  -> Array[DspNode]
+  -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
   -> rebuild ControlBindingBuilder from stable declarations
   -> ControlBindingBuilder::build(template)
@@ -122,8 +123,8 @@ Use the control path when the graph topology and control declarations are
 unchanged and only runtime values change:
 
 - `GraphOperation::SetParam`-style edits for an already declared parameter;
-- `GraphControl::set_param`, `gate_on`, and `gate_off` targeting live authoring
-  indices;
+- `GraphControl::set_param`, `gate_on`, and `gate_off` targeting live nodes by
+  name;
 - Mini/pattern `ControlMap` events resolved through the current
   `ControlBindingMap`;
 - scheduler live voice-control edits that target already-sounding voices.
@@ -131,8 +132,8 @@ unchanged and only runtime values change:
 Control update flow:
 
 ```text
-stable control key or stable target node ID
-  -> current GraphIndexMap / ControlBindingMap
+stable control key or target node name
+  -> current ControlBindingMap (keys) or the node name itself
   -> GraphControl batch
   -> runtime validation / preflight
   -> transactional block-boundary apply
@@ -148,34 +149,35 @@ either graph rejects the batch, neither graph is mutated.
 
 Canopy should keep source mapping data alongside each authoring revision:
 
-- stable node ID -> current authoring index;
-- authoring index -> stable node ID;
-- stable node ID -> source ranges for the node, each input slot, and each
+- node name -> source ranges for the node, each input slot, and each
   parameter slot;
-- stable control key -> declaration source range and target stable node ID/slot;
+- stable control key -> declaration source range and target node name/slot;
 - edit-batch item -> source range for topology controller diagnostics.
 
 Use those maps as follows:
 
 - Parser, projection, name-resolution, and semantic-lowering errors are Canopy
   diagnostics. Report them directly from the source/projection layer and stop
-  before constructing `Array[DspNode]`.
-- `ControlBindingError` reports a key or authoring index. Map keys through the
-  control declaration table, and map indices through authoring index -> stable
-  node ID -> source range.
-- `GraphCompileError` node indices are original authoring indices when MoonDsp
-  can map them back. Map the index to a stable node ID, then to the narrowest
+  before constructing a `GraphDocument`.
+- `GraphDocument::of` raises `GraphDocumentError` for an invalid, duplicate, or
+  missing node name. Treat it as a lowering defect and map the name to its
+  source range.
+- `ControlBindingError` reports a key or node name. Map keys through the
+  control declaration table, and node names to their source ranges.
+- `GraphCompileError` names the authoring node. Map the name to the narrowest
   known source range for the reported input slot or `GraphParamSlot`. Global
   compile errors such as missing/multiple outputs should highlight the graph or
   terminal declaration region.
-- `GraphControlError` reports the current authoring index and slot/kind. Map it
-  through the active preview revision's index map and show it as a rejected
-  parameter update, not as a topology failure.
-- `GraphTopologyQueueError::InvalidEdit(batch_index, reason)` maps first to the
-  source range of the submitted edit operation, then to stable node IDs carried
-  by that operation. If the queue reports `RecompileRejected`, reproduce the
-  candidate snapshot through `compile_result` for source-mappable details when
-  the UI needs a precise diagnostic.
+- `GraphControlError` reports the node name and slot/kind. Map it through the
+  active preview revision's source map and show it as a rejected parameter
+  update, not as a topology failure.
+- `GraphTopologyQueueError::InvalidEdit(error)` carries a `GraphDocumentError`.
+  `Topology(edit_index, reason)` maps first to the source range of the submitted
+  edit operation, then to the node names carried by that operation; a missing,
+  duplicate, invalid, or retired name maps to the source range of that name. If
+  the queue reports `RecompileRejected`, reproduce the candidate snapshot
+  through `compile_result` for source-mappable details when the UI needs a
+  precise diagnostic.
 
 `AnalyzedGraph::analyze` itself is infallible and does not validate source
 language semantics or numeric parameter domains. Diagnostics shown in the
@@ -188,8 +190,8 @@ queue/staging APIs.
 A typical external UI edit should follow this shape:
 
 1. User inserts a filter or clip node in Canopy.
-2. Canopy updates its normalized graph, stable IDs, and source-range maps.
-3. On the control side, Canopy lowers the valid snapshot to `Array[DspNode]`,
+2. Canopy updates its normalized graph, node names, and source-range maps.
+3. On the control side, Canopy lowers the valid snapshot to a `GraphDocument`,
    analyzes it, rebuilds bindings from stable control declarations, and calls
    `compile_result`.
 4. If compile succeeds, Canopy queues a hot-swap or replaces the bound voice
@@ -197,14 +199,14 @@ A typical external UI edit should follow this shape:
    the next block boundary.
 5. If compile fails, Canopy enters `UsingLastGoodTemplate` when a previous
    runtime exists, or `Failed` when none exists, and maps diagnostics through
-   the authoring index/stable-ID/source-range tables.
+   the node-name/source-range tables.
 6. If the user then turns a knob for an already declared gain/cutoff/frequency,
-   Canopy resolves the stable ID or control key to a `GraphControl` and applies
+   Canopy resolves the node name or control key to a `GraphControl` and applies
    the control batch at a block boundary without rebuilding the graph.
 
 The checked fixture in `editor_preview_handoff_test.mbt` exercises this pattern:
-it builds a stable-ID `GraphDocument`, stages an append-only topology
-replacement through `DspHotSwap::queue_swap`, applies a stable-ID
-parameter update while the replacement is pending, and verifies that a failed
-candidate maps its compile diagnostic back to the authoring node ID while the
-last-good runtime remains usable.
+it builds a named `GraphDocument`, stages an append-only topology
+replacement through `DspHotSwap::queue_swap`, applies a parameter update by
+node name while the replacement is pending, and verifies that a failed
+candidate's compile diagnostic names the authoring node while the last-good
+runtime remains usable.

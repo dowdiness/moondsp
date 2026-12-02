@@ -1,56 +1,37 @@
 ///|
 /// Seam contract for the one canonical authoring->runtime crossing, ADR-0010.
 ///
-/// `AnalyzedGraph::analyze(Array[DspNode]) -> AnalyzedGraph` is the single
-/// boundary between the authoring model and the runtime. ADR-0010's stated
-/// guarantee is that the analyzed template is a *reusable, immutable* runtime
-/// exchange artifact: `optimize_graph` runs exactly once per template, and the
-/// same `AnalyzedGraph` value can be compiled repeatedly. VoicePool and
-/// BoundVoicePool depend on this — they analyze once and compile one graph per
-/// voice from that single template.
-///
-/// WHY this is not covered by the determinism property test: that test calls
-/// `AnalyzedGraph::analyze` once *per compile* (a fresh analyze each time), so
-/// it pins "same topology, re-analyzed -> identical output". It would not catch
-/// `compile` consuming or mutating a *shared* template — the exact failure mode
-/// that would corrupt every voice after the first. This test analyzes once and
-/// compiles the same value twice to pin that reuse invariant directly.
+/// `AnalyzedGraph::analyze(GraphDocument)` is the single boundary between the
+/// authoring model and the runtime. The analyzed template is reusable and
+/// immutable: optimization runs once per template, and the same value can be
+/// compiled repeatedly.
 test "seam contract: one analyzed AnalyzedGraph compiles into independent deterministic graphs" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=64,
   )
-  // Stateful topology (oscillator -> biquad -> output) so per-sample identity
-  // across the block is a real signal: divergent internal state would show up.
-  let nodes = [
-    @graph.DspNode::oscillator(Waveform::Saw, 220.0),
-    @graph.DspNode::biquad(
-      input=0,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=1000.0,
-      q=0.707,
+  let doc = @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(Waveform::Saw, 220.0)),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="osc",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=1000.0,
+        q=0.707,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
-
-  // Cross the boundary exactly once.
-  let template = @graph.AnalyzedGraph::analyze(nodes)
+    ("out", @graph.DspNode::output("filter")),
+  ])
+  let template = @graph.AnalyzedGraph::analyze(doc)
   let orphan_before = template.orphan_adsr_count()
-
-  // Compile the *same* template value twice. If `compile` consumed or mutated
-  // `template`, the second graph would be built from a disturbed artifact.
   let compiled_a = @graph.Dsp::compile(template, context).unwrap()
   let compiled_b = @graph.Dsp::compile(template, context).unwrap()
-
   let out_a = AudioBuffer::filled(64)
   let out_b = AudioBuffer::filled(64)
   compiled_a.process(context, out_a)
   compiled_b.process(context, out_b)
-
-  // Reuse-determinism: two compiles of one analyzed template are identical.
   assert_true(buffers_identical(out_a, out_b, 64))
-
-  // NaN firewall: the seam never lets non-finite samples through.
   let all_finite = for s in 0..<64 {
     if !is_finite(out_a.get(s)) {
       break false
@@ -59,9 +40,6 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     true
   }
   assert_true(all_finite)
-
-  // Immutability observed on the public template surface: analyzing once and
-  // compiling twice leaves the template's reported structure unchanged.
   @debug.assert_eq(template.orphan_adsr_count(), orphan_before)
 }
 
@@ -73,41 +51,32 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=64,
   )
-  // Stateful mono chain (oscillator -> biquad) into a stereo terminal, so per-sample
-  // identity across L and R is a real signal of undisturbed internal state.
-  let nodes = [
-    @graph.DspNode::oscillator(Waveform::Saw, 220.0),
-    @graph.DspNode::biquad(
-      input=0,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=1000.0,
-      q=0.707,
+  let doc = @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(Waveform::Saw, 220.0)),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="osc",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=1000.0,
+        q=0.707,
+      ),
     ),
-    @graph.DspNode::pan(1, PAN_CENTER),
-    @graph.DspNode::stereo_output(2),
-  ]
-
-  // Cross the boundary exactly once.
-  let template = @graph.AnalyzedGraph::analyze(nodes)
+    ("pan", @graph.DspNode::pan("filter", PAN_CENTER)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
+  let template = @graph.AnalyzedGraph::analyze(doc)
   let orphan_before = template.orphan_adsr_count()
-
-  // Compile the *same* template value twice.
   let compiled_a = @graph.StereoDsp::compile(template, context).unwrap()
   let compiled_b = @graph.StereoDsp::compile(template, context).unwrap()
-
   let left_a = AudioBuffer::filled(64)
   let right_a = AudioBuffer::filled(64)
   let left_b = AudioBuffer::filled(64)
   let right_b = AudioBuffer::filled(64)
   compiled_a.process(context, left_a, right_a)
   compiled_b.process(context, left_b, right_b)
-
-  // Reuse-determinism: two compiles of one analyzed template are identical on
-  // both channels.
   assert_true(buffers_identical(left_a, left_b, 64))
   assert_true(buffers_identical(right_a, right_b, 64))
-
-  // NaN firewall on both channels: the seam never lets non-finite samples through.
   let all_finite = for s in 0..<64 {
     if !is_finite(left_a.get(s)) || !is_finite(right_a.get(s)) {
       break false
@@ -116,7 +85,5 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     true
   }
   assert_true(all_finite)
-
-  // Immutability observed on the public template surface.
   @debug.assert_eq(template.orphan_adsr_count(), orphan_before)
 }

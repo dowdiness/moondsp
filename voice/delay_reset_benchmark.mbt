@@ -4,35 +4,46 @@
 /// `note_on_params4_id` reuses the compiled voice and calls
 /// `reset_runtime_state`, which resets every DelayLine. These rows exist to
 /// show that active-slot steal no longer scales with delay capacity.
-fn delay_reset_voice_nodes(capacity : Int32) -> Array[@graph.DspNode] {
+fn delay_reset_voice_nodes(
+  capacity : Int32,
+) -> @graph.GraphDocument raise @graph.GraphDocumentError {
   let delay_samples = if capacity < 2400 { capacity } else { 2400 }
-  [
-    @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0),
-    @graph.DspNode::noise(42U),
-    @graph.DspNode::gain(1, 0.2),
-    @graph.DspNode::mix(0, 2),
-    @graph.DspNode::adsr(
-      attack_ms=5.0,
-      decay_ms=10.0,
-      sustain=0.6,
-      release_ms=50.0,
+  @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
+    ("noise", @graph.DspNode::noise(42U)),
+    ("noise_gain", @graph.DspNode::gain("noise", 0.2)),
+    ("mix", @graph.DspNode::mix("osc", "noise_gain")),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=5.0,
+        decay_ms=10.0,
+        sustain=0.6,
+        release_ms=50.0,
+      ),
     ),
-    @graph.DspNode::mul(3, 4),
-    @graph.DspNode::biquad(
-      input=5,
-      mode=@dsp.BiquadMode::LowPass,
-      cutoff_hz=1200.0,
-      q=0.707,
+    ("amp", @graph.DspNode::mul("mix", "env")),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="amp",
+        mode=@dsp.BiquadMode::LowPass,
+        cutoff_hz=1200.0,
+        q=0.707,
+      ),
     ),
-    @graph.DspNode::gain(6, 0.7),
-    @graph.DspNode::delay(
-      input=7,
-      max_delay_samples=capacity,
-      delay_samples~,
-      feedback=0.3,
+    ("trim", @graph.DspNode::gain("filter", 0.7)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="trim",
+        max_delay_samples=capacity,
+        delay_samples~,
+        feedback=0.3,
+      ),
     ),
-    @graph.DspNode::output(8),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
 }
 
 ///|
@@ -59,7 +70,7 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
         0.3 + i.to_double() / 1000.0,
       )
     })
-    let targets = [0, 2, 6, 7].map(node => {
+    let targets = ["osc", "noise_gain", "filter", "trim"].map(node => {
       pool.param_target(node, @graph.GraphParamSlot::Value0).unwrap()
     })
     let note_on = (value : (Double, Double, Double, Double)) => {

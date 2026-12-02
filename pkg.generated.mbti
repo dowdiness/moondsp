@@ -35,7 +35,7 @@ pub fn pan_right_gain(Double) -> Double
 
 pub fn[T : @dsp.ArithSym] range(T, Double, Double) -> T
 
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym + @dsp.StereoFilterSym + @dsp.StereoDelaySym] replay(Array[@graph.DspNode]) -> T?
+pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym + @dsp.StereoFilterSym + @dsp.StereoDelaySym] replay(@graph.GraphDocument) -> T?
 
 pub fn sanitize_buffer(@dsp.AudioBuffer, Int32) -> Int32
 
@@ -125,8 +125,6 @@ pub using @graph {type GraphDocumentError}
 pub using @engine {type GraphEngine}
 
 pub using @engine {type GraphEngineError}
-
-pub using @graph {type GraphIndexMap}
 
 pub using @identity {type GraphNodeId}
 

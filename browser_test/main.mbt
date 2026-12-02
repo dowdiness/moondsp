@@ -76,12 +76,12 @@ pub fn process_compiled_block(
   let graph = compiled_graph.val.unwrap()
   if graph.apply_controls([
       @moondsp.GraphControl::set_param(
-        0,
+        "constant",
         @moondsp.GraphParamSlot::Value0,
         bounded_feedback_constant(freq),
       ),
       @moondsp.GraphControl::set_param(
-        2,
+        "gain",
         @moondsp.GraphParamSlot::Value0,
         bounded_feedback_gain(gain),
       ),
@@ -159,14 +159,21 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     }
   }
   let output = @moondsp.AudioBuffer::filled(block_size)
-  let nodes = [
-    @moondsp.DspNode::constant(BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT),
-    @moondsp.DspNode::mix(0, 3),
-    @moondsp.DspNode::gain(1, BROWSER_TEST_FEEDBACK_DEFAULT_GAIN),
-    @moondsp.DspNode::clip(2, BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD),
-    @moondsp.DspNode::output(3),
-  ]
-  match @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(nodes), context) {
+  let document = try! @moondsp.GraphDocument::of([
+    (
+      "constant",
+      @moondsp.DspNode::constant(BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT),
+    ),
+    ("mix", @moondsp.DspNode::mix("constant", "clip")),
+    ("gain", @moondsp.DspNode::gain("mix", BROWSER_TEST_FEEDBACK_DEFAULT_GAIN)),
+    (
+      "clip",
+      @moondsp.DspNode::clip("gain", BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD),
+    ),
+    ("out", @moondsp.DspNode::output("clip")),
+  ])
+  match
+    @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(document), context) {
     Some(graph) => {
       compiled_graph.val = Some(graph)
       compiled_context.val = Some(context)
@@ -232,20 +239,23 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   ) catch {
     _ => return -1.0
   }
-  let nodes = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=5.0,
-      decay_ms=5.0,
-      sustain=0.5,
-      release_ms=50.0,
+  let document = try! @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=5.0,
+        decay_ms=5.0,
+        sustain=0.5,
+        release_ms=50.0,
+      ),
     ),
-    @moondsp.DspNode::mul(0, 1),
-    @moondsp.DspNode::output(2),
-  ]
-  match @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(nodes), ctx) {
+    ("voice", @moondsp.DspNode::mul("osc", "env")),
+    ("out", @moondsp.DspNode::output("voice")),
+  ])
+  match @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(document), ctx) {
     Some(graph) => {
-      ignore(graph.gate_on(1))
+      ignore(graph.gate_on("env"))
       let buf = @moondsp.AudioBuffer::filled(block_size)
       graph.process(ctx, buf)
       let peak = for i in 0..<block_size; best = 0.0 {

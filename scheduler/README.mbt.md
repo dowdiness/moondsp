@@ -268,21 +268,33 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     block_size=128,
   )
   let pool = @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze([
-      @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-      @moondsp.DspNode::adsr(
-        attack_ms=0.01,
-        decay_ms=0.1,
-        sustain=0.7,
-        release_ms=0.3,
-      ),
-      @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
-      @moondsp.DspNode::output(2),
-    ]),
+    @moondsp.AnalyzedGraph::analyze(
+      @moondsp.GraphDocument::of([
+        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+        (
+          "env",
+          @moondsp.DspNode::adsr(
+            attack_ms=0.01,
+            decay_ms=0.1,
+            sustain=0.7,
+            release_ms=0.3,
+          ),
+        ),
+        (
+          "amp",
+          @moondsp.DspNode::envelope_gain(
+            input="osc",
+            envelope="env",
+            amount=1.0,
+          ),
+        ),
+        ("out", @moondsp.DspNode::output("amp")),
+      ]),
+    ),
     ctx,
     @moondsp.ControlBindingBuilder().bind(
       key=@moondsp.Control::Note,
-      node_index=0,
+      node="osc",
       slot=@moondsp.GraphParamSlot::Value0,
     ),
     max_voices=4,

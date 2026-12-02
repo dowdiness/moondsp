@@ -10,16 +10,16 @@ import {
 // Values
 pub fn node_accepts_slot(DspNode, GraphParamSlot) -> Bool
 
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym + @dsp.StereoFilterSym + @dsp.StereoDelaySym] replay(Array[DspNode]) -> T?
+pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym + @dsp.StereoFilterSym + @dsp.StereoDelaySym] replay(GraphDocument) -> T?
 
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror GraphDocumentError {
-  LengthMismatch(Int32, Int32)
+  InvalidNodeId(String)
   DuplicateNodeId(String)
   MissingNodeId(String)
   RetiredNodeId(String)
-  Topology(GraphTopologyEditError)
+  Topology(Int32, GraphTopologyEditError)
 }
 pub fn GraphDocumentError::output(Self, &Logger) -> Unit
 pub fn GraphDocumentError::to_repr(Self) -> @debug.Repr
@@ -30,12 +30,12 @@ pub impl Show for GraphDocumentError
 pub struct AnalyzedGraph {
   // private fields
 }
-pub fn AnalyzedGraph::adsr_authoring_indices(Self) -> FixedArray[Int32]
-pub fn AnalyzedGraph::analyze(Array[DspNode]) -> Self
+pub fn AnalyzedGraph::adsr_nodes(Self) -> ReadOnlyArray[String]
+pub fn AnalyzedGraph::analyze(GraphDocument) -> Self
 pub fn AnalyzedGraph::equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::not_equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::orphan_adsr_count(Self) -> Int32
-pub fn AnalyzedGraph::param_target(Self, Int32, GraphParamSlot) -> ParamTarget?
+pub fn AnalyzedGraph::param_target(Self, String, GraphParamSlot) -> ParamTarget?
 pub impl Eq for AnalyzedGraph
 
 #derive(Eq, @debug.Debug)
@@ -66,7 +66,7 @@ pub struct ControlBindingBuilder[K] {
 }
 pub fn[K] ControlBindingBuilder::ControlBindingBuilder() -> Self[K]
 pub fn[K] ControlBindingBuilder::add(Self[K], ControlBinding[K]) -> Self[K]
-pub fn[K] ControlBindingBuilder::bind(Self[K], key~ : K, node_index~ : Int32, slot~ : GraphParamSlot, unit? : ControlUnit, scale? : Double) -> Self[K]
+pub fn[K] ControlBindingBuilder::bind(Self[K], key~ : K, node~ : String, slot~ : GraphParamSlot, unit? : ControlUnit, scale? : Double) -> Self[K]
 pub fn[K] ControlBindingBuilder::bind_voice(Self[K], key~ : K, param~ : VoiceParam) -> Self[K]
 pub fn[K : Eq] ControlBindingBuilder::build(Self[K], AnalyzedGraph) -> Result[ControlBindingMap[K], ControlBindingError[K]]
 pub fn[K : @debug.Debug] ControlBindingBuilder::output(Self[K], &Logger) -> Unit
@@ -76,12 +76,12 @@ pub impl[K : @debug.Debug] Show for ControlBindingBuilder[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ControlBindingError[K] {
-  InvalidNodeIndex(Int32)
-  InvalidSlotForNode(Int32, GraphParamSlot)
-  DuplicateGraphBinding(K, Int32, GraphParamSlot)
+  UnknownNode(String)
+  InvalidSlotForNode(String, GraphParamSlot)
+  DuplicateGraphBinding(K, String, GraphParamSlot)
   DuplicateVoiceBinding(K, VoiceParam)
   InvalidScale(K)
-  OrphanBinding(K, Int32)
+  OrphanBinding(K, String)
 }
 pub fn[K : Eq] ControlBindingError::equal(Self[K], Self[K]) -> Bool
 pub fn[K : Eq] ControlBindingError::not_equal(Self[K], Self[K]) -> Bool
@@ -109,7 +109,7 @@ pub impl[K : @debug.Debug] Show for ControlBindingMap[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ControlTarget {
-  Graph(node~ : Int32, slot~ : GraphParamSlot, unit~ : ControlUnit, scale~ : Double)
+  Graph(node~ : String, slot~ : GraphParamSlot, unit~ : ControlUnit, scale~ : Double)
   Voice(VoiceParam)
 }
 pub fn ControlTarget::equal(Self, Self) -> Bool
@@ -133,17 +133,17 @@ pub fn Dsp::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphContr
 pub fn[T] Dsp::apply_controls_to_all(Array[Result[Self, T]], Array[GraphControl], (GraphControlError) -> T) -> Result[Unit, T]
 pub fn Dsp::compile(AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn Dsp::compile_result(AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
-pub fn Dsp::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
-pub fn Dsp::gate_off_bool(Self, Int32) -> Bool
-pub fn Dsp::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
-pub fn Dsp::gate_on_bool(Self, Int32) -> Bool
+pub fn Dsp::gate_off(Self, String) -> Result[Unit, GraphControlError]
+pub fn Dsp::gate_off_bool(Self, String) -> Bool
+pub fn Dsp::gate_on(Self, String) -> Result[Unit, GraphControlError]
+pub fn Dsp::gate_on_bool(Self, String) -> Bool
 pub fn Dsp::has_feedback_edges(Self) -> Bool
 pub fn Dsp::is_voice_finished(Self) -> Bool
 pub fn Dsp::last_sanitized_count(Self) -> Int32
 pub fn Dsp::mark_samples(Self) -> Unit
 pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn Dsp::reset_runtime_state(Self) -> Unit
-pub fn Dsp::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
+pub fn Dsp::set_param(Self, String, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
 pub fn Dsp::start_note(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn Dsp::validate_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn Dsp::write(Self, ParamTarget, Double) -> Unit
@@ -153,52 +153,52 @@ type DspHotSwap
 pub fn DspHotSwap::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
 pub fn DspHotSwap::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn DspHotSwap::from_graph(Dsp, crossfade_samples? : Int32) -> Self
-pub fn DspHotSwap::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
-pub fn DspHotSwap::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
+pub fn DspHotSwap::gate_off(Self, String) -> Result[Unit, GraphControlError]
+pub fn DspHotSwap::gate_on(Self, String) -> Result[Unit, GraphControlError]
 pub fn DspHotSwap::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn DspHotSwap::queue_swap(Self, Dsp) -> Result[Unit, HotSwapQueueError]
-pub fn DspHotSwap::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
+pub fn DspHotSwap::set_param(Self, String, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
 pub impl GraphControllable for DspHotSwap
 
 pub struct DspNode {
   // private fields
 }
 pub fn DspNode::adsr(attack_ms~ : Double, decay_ms~ : Double, sustain~ : Double, release_ms~ : Double) -> Self
-pub fn DspNode::biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
+pub fn DspNode::biquad(input~ : String, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
 pub fn DspNode::can_delete(Self) -> Bool
 pub fn DspNode::can_insert_after(Self) -> Bool
-pub fn DspNode::clip(Int32, Double) -> Self
+pub fn DspNode::clip(String, Double) -> Self
 pub fn DspNode::constant(Double) -> Self
-pub fn DspNode::delay(input~ : Int32, max_delay_samples~ : Int32, delay_samples? : Int32, feedback? : Double) -> Self
+pub fn DspNode::delay(input~ : String, max_delay_samples~ : Int32, delay_samples? : Int32, feedback? : Double) -> Self
 pub fn DspNode::delay_max_samples(Self) -> Int32
 pub fn DspNode::delay_samples(Self) -> Int32
-pub fn DspNode::envelope_gain(input~ : Int32, envelope~ : Int32, amount~ : Double) -> Self
+pub fn DspNode::envelope_gain(input~ : String, envelope~ : String, amount~ : Double) -> Self
 pub fn DspNode::equal(Self, Self) -> Bool
 pub fn DspNode::filter_mode(Self) -> @dsp.BiquadMode
 pub fn DspNode::fold_value(Self, Double, Double) -> Double
-pub fn DspNode::gain(Int32, Double) -> Self
-pub fn DspNode::input0(Self) -> Int32
-pub fn DspNode::input1(Self) -> Int32
+pub fn DspNode::gain(String, Double) -> Self
+pub fn DspNode::input0(Self) -> String?
+pub fn DspNode::input1(Self) -> String?
 pub fn DspNode::is_foldable(Self) -> Bool
 pub fn DspNode::is_stateful(Self) -> Bool
 pub fn DspNode::kind(Self) -> DspNodeKind
-pub fn DspNode::mix(Int32, Int32) -> Self
-pub fn DspNode::mul(Int32, Int32) -> Self
+pub fn DspNode::mix(String, String) -> Self
+pub fn DspNode::mul(String, String) -> Self
 pub fn DspNode::noise(UInt32) -> Self
 pub fn DspNode::not_equal(Self, Self) -> Bool
 pub fn DspNode::oscillator(@dsp.Waveform, Double) -> Self
-pub fn DspNode::oscillator_from(Int32, @dsp.Waveform) -> Self
-pub fn DspNode::output(Int32) -> Self
-pub fn DspNode::pan(Int32, Double) -> Self
+pub fn DspNode::oscillator_from(String, @dsp.Waveform) -> Self
+pub fn DspNode::output(String) -> Self
+pub fn DspNode::pan(String, Double) -> Self
 pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
 pub fn DspNode::seed(Self) -> UInt32
 pub fn DspNode::signal_shape(Self) -> Int32
-pub fn DspNode::stereo_biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
-pub fn DspNode::stereo_clip(input~ : Int32, threshold~ : Double) -> Self
-pub fn DspNode::stereo_delay(input~ : Int32, max_delay_samples~ : Int32, delay_samples? : Int32, feedback? : Double) -> Self
-pub fn DspNode::stereo_gain(input~ : Int32, amount~ : Double) -> Self
-pub fn DspNode::stereo_mixdown(Int32) -> Self
-pub fn DspNode::stereo_output(Int32) -> Self
+pub fn DspNode::stereo_biquad(input~ : String, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
+pub fn DspNode::stereo_clip(input~ : String, threshold~ : Double) -> Self
+pub fn DspNode::stereo_delay(input~ : String, max_delay_samples~ : Int32, delay_samples? : Int32, feedback? : Double) -> Self
+pub fn DspNode::stereo_gain(input~ : String, amount~ : Double) -> Self
+pub fn DspNode::stereo_mixdown(String) -> Self
+pub fn DspNode::stereo_output(String) -> Self
 pub fn DspNode::value0(Self) -> Double
 pub fn DspNode::value1(Self) -> Double
 pub fn DspNode::value2(Self) -> Double
@@ -237,16 +237,18 @@ pub fn DspNodeKind::equal(Self, Self) -> Bool
 pub fn DspNodeKind::not_equal(Self, Self) -> Bool
 pub fn DspNodeKind::to_repr(Self) -> @debug.Repr
 
-type DspTopologyController
+pub struct DspTopologyController {
+  // private fields
+}
 pub fn DspTopologyController::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
 pub fn DspTopologyController::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
-pub fn DspTopologyController::from_nodes(Array[DspNode], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
-pub fn DspTopologyController::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
-pub fn DspTopologyController::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
+pub fn DspTopologyController::from_document(GraphDocument, @dsp.DspContext, crossfade_samples? : Int32) -> Self?
+pub fn DspTopologyController::gate_off(Self, String) -> Result[Unit, GraphControlError]
+pub fn DspTopologyController::gate_on(Self, String) -> Result[Unit, GraphControlError]
 pub fn DspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn DspTopologyController::queue_topology_edit(Self, GraphTopologyEdit) -> Result[Unit, GraphTopologyQueueError]
 pub fn DspTopologyController::queue_topology_edits(Self, Array[GraphTopologyEdit]) -> Result[Unit, GraphTopologyQueueError]
-pub fn DspTopologyController::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
+pub fn DspTopologyController::set_param(Self, String, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
 pub impl GraphControllable for DspTopologyController
 
 pub struct GraphBuilder {
@@ -258,10 +260,10 @@ pub fn GraphBuilder::biquad(Self, @dsp.BiquadMode, Double, Double) -> Self
 pub fn GraphBuilder::clip(Self, Double) -> Self
 pub fn GraphBuilder::constant(Double) -> Self
 pub fn GraphBuilder::delay(Self, Int32, Int32, Double) -> Self
+pub fn GraphBuilder::document(Self) -> GraphDocument
 pub fn GraphBuilder::gain(Self, Double) -> Self
 pub fn GraphBuilder::mix(Self, Self) -> Self
 pub fn GraphBuilder::mul(Self, Self) -> Self
-pub fn GraphBuilder::nodes(Self) -> Array[DspNode]
 pub fn GraphBuilder::noise(UInt32) -> Self
 pub fn GraphBuilder::oscillator(Self, @dsp.Waveform) -> Self
 pub fn GraphBuilder::output(Self) -> Self
@@ -284,13 +286,12 @@ pub impl @dsp.StereoSym for GraphBuilder
 pub(all) enum GraphCompileError {
   MissingOutput(DspNodeKind)
   MultipleOutputs(DspNodeKind)
-  WrongOutputKind(Int32, DspNodeKind, DspNodeKind)
-  InvalidInput(Int32, DspNodeKind, GraphTopologyInputSlot, Int32)
-  InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
-  InvalidDelaySamples(Int32, Int32, Int32)
-  UnreachableNode(Int32)
-  InvalidFeedbackEdge(Int32, Int32, Int32)
-  DuplicateFeedbackInput(Int32, GraphTopologyInputSlot)
+  WrongOutputKind(String, DspNodeKind, DspNodeKind)
+  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
+  InvalidDelaySamples(String, Int32, Int32)
+  UnreachableNode(String)
+  InvalidFeedbackEdge(String, String, Int32)
+  DuplicateFeedbackInput(String, GraphTopologyInputSlot)
   InvalidTerminalShape(DspNodeKind)
 }
 pub fn GraphCompileError::output(Self, &Logger) -> Unit
@@ -301,21 +302,21 @@ pub impl Show for GraphCompileError
 pub struct GraphControl {
   // private fields
 }
-pub fn GraphControl::gate_off(Int32) -> Self
-pub fn GraphControl::gate_on(Int32) -> Self
+pub fn GraphControl::gate_off(String) -> Self
+pub fn GraphControl::gate_on(String) -> Self
 pub fn GraphControl::kind(Self) -> GraphControlKind
-pub fn GraphControl::node_index(Self) -> Int32
-pub fn GraphControl::set_param(Int32, GraphParamSlot, Double) -> Self
+pub fn GraphControl::node(Self) -> String
+pub fn GraphControl::set_param(String, GraphParamSlot, Double) -> Self
 pub fn GraphControl::slot(Self) -> GraphParamSlot
 pub fn GraphControl::value(Self) -> Double
 
 #derive(@debug.Debug)
 pub(all) enum GraphControlError {
-  InvalidNodeIndex(Int32)
-  OrphanNode(Int32)
-  InvalidGateNode(Int32, DspNodeKind)
-  InvalidSlotForNode(Int32, DspNodeKind, GraphParamSlot)
-  InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
+  UnknownNode(String)
+  OrphanNode(String)
+  InvalidGateNode(String, DspNodeKind)
+  InvalidSlotForNode(String, DspNodeKind, GraphParamSlot)
+  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
 }
 pub fn GraphControlError::output(Self, &Logger) -> Unit
 pub fn GraphControlError::to_repr(Self) -> @debug.Repr
@@ -334,43 +335,14 @@ pub fn GraphControlKind::not_equal(Self, Self) -> Bool
 pub struct GraphDocument {
   // private fields
 }
-pub fn GraphDocument::analyze(Self) -> AnalyzedGraph
-pub fn GraphDocument::compile(Self, @dsp.DspContext) -> Dsp?
-pub fn GraphDocument::compile_stereo(Self, @dsp.DspContext) -> StereoDsp?
-pub fn GraphDocument::contains_node(Self, @identity.GraphNodeId) -> Bool
-pub fn GraphDocument::contains_retired_node(Self, @identity.GraphNodeId) -> Bool
-pub fn GraphDocument::delete_chain(Self, @identity.GraphNodeId, @identity.GraphNodeId, @identity.GraphNodeId, GraphTopologyInputSlot, @identity.GraphNodeId) -> Self raise GraphDocumentError
-pub fn GraphDocument::delete_node(Self, @identity.GraphNodeId, @identity.GraphNodeId, GraphTopologyInputSlot, @identity.GraphNodeId) -> Self raise GraphDocumentError
-pub fn GraphDocument::from_nodes(ids~ : Array[@identity.GraphNodeId], nodes~ : Array[DspNode]) -> Self raise GraphDocumentError
-pub fn GraphDocument::index_map(Self) -> GraphIndexMap
-pub fn GraphDocument::insert_chain(Self, Array[@identity.GraphNodeId], @identity.GraphNodeId, GraphTopologyInputSlot, Array[DspNode]) -> Self raise GraphDocumentError
-pub fn GraphDocument::insert_node(Self, @identity.GraphNodeId, @identity.GraphNodeId, GraphTopologyInputSlot, DspNode) -> Self raise GraphDocumentError
+pub fn GraphDocument::contains_node(Self, String) -> Bool
+pub fn GraphDocument::contains_retired_node(Self, String) -> Bool
+pub fn GraphDocument::edit(Self, Array[GraphTopologyEdit]) -> Self raise GraphDocumentError
+pub fn GraphDocument::entries(Self) -> Array[(String, DspNode)]
 pub fn GraphDocument::length(Self) -> Int32
-pub fn GraphDocument::node_at(Self, @identity.GraphNodeId) -> DspNode?
-pub fn GraphDocument::node_id_at(Self, Int32) -> @identity.GraphNodeId?
-pub fn GraphDocument::node_index(Self, @identity.GraphNodeId) -> Int32?
-pub fn GraphDocument::nodes(Self) -> Array[DspNode]
-pub fn GraphDocument::replace_node(Self, @identity.GraphNodeId, DspNode) -> Self raise GraphDocumentError
+pub fn GraphDocument::node(Self, String) -> DspNode?
+pub fn GraphDocument::of(Array[(String, DspNode)]) -> Self raise GraphDocumentError
 pub fn GraphDocument::revision(Self) -> @identity.Revision
-pub fn GraphDocument::rewire_input(Self, @identity.GraphNodeId, GraphTopologyInputSlot, @identity.GraphNodeId) -> Self raise GraphDocumentError
-
-pub struct GraphIndexMap {
-  // private fields
-}
-pub fn[K] GraphIndexMap::bind_control(Self, ControlBindingBuilder[K], K, @identity.GraphNodeId, GraphParamSlot) -> ControlBindingBuilder[K]?
-pub fn GraphIndexMap::delete_chain(Self, @identity.GraphNodeId, @identity.GraphNodeId, @identity.GraphNodeId, GraphTopologyInputSlot, @identity.GraphNodeId) -> GraphTopologyEdit?
-pub fn GraphIndexMap::delete_node(Self, @identity.GraphNodeId, @identity.GraphNodeId, GraphTopologyInputSlot, @identity.GraphNodeId) -> GraphTopologyEdit?
-pub fn GraphIndexMap::gate_off(Self, @identity.GraphNodeId) -> GraphControl?
-pub fn GraphIndexMap::gate_on(Self, @identity.GraphNodeId) -> GraphControl?
-pub fn GraphIndexMap::insert_chain(Self, @identity.GraphNodeId, GraphTopologyInputSlot, Array[DspNode]) -> GraphTopologyEdit?
-pub fn GraphIndexMap::insert_node(Self, @identity.GraphNodeId, GraphTopologyInputSlot, DspNode) -> GraphTopologyEdit?
-pub fn GraphIndexMap::length(Self) -> Int32
-pub fn GraphIndexMap::node_id_at(Self, Int32) -> @identity.GraphNodeId?
-pub fn GraphIndexMap::node_index(Self, @identity.GraphNodeId) -> Int32?
-pub fn GraphIndexMap::replace_node(Self, @identity.GraphNodeId, DspNode) -> GraphTopologyEdit?
-pub fn GraphIndexMap::revision(Self) -> @identity.Revision
-pub fn GraphIndexMap::rewire_input(Self, @identity.GraphNodeId, GraphTopologyInputSlot, @identity.GraphNodeId) -> GraphTopologyEdit?
-pub fn GraphIndexMap::set_param(Self, @identity.GraphNodeId, GraphParamSlot, Double) -> GraphControl?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GraphParamSlot {
@@ -389,36 +361,34 @@ pub fn GraphParamSlot::to_string(Self) -> String
 pub impl Show for GraphParamSlot
 
 pub(all) enum GraphTopologyEdit {
-  ReplaceNode(Int32, DspNode)
-  RewireInput(Int32, GraphTopologyInputSlot, Int32)
-  InsertNode(Int32, GraphTopologyInputSlot, DspNode)
-  DeleteNode(Int32, Int32, GraphTopologyInputSlot, Int32)
-  InsertChain(Int32, GraphTopologyInputSlot, Array[DspNode])
-  DeleteChain(Int32, Int32, Int32, GraphTopologyInputSlot, Int32)
+  ReplaceNode(String, DspNode)
+  RewireInput(String, GraphTopologyInputSlot, String)
+  InsertNode(String, DspNode, String, GraphTopologyInputSlot)
+  DeleteNode(String, String, GraphTopologyInputSlot, String)
+  InsertChain(Array[(String, DspNode)], String, GraphTopologyInputSlot)
+  DeleteChain(String, String, String, GraphTopologyInputSlot, String)
 }
-pub fn GraphTopologyEdit::delete_chain(Int32, Int32, Int32, GraphTopologyInputSlot, Int32) -> Self
-pub fn GraphTopologyEdit::delete_node(Int32, Int32, GraphTopologyInputSlot, Int32) -> Self
-pub fn GraphTopologyEdit::insert_chain(Int32, GraphTopologyInputSlot, Array[DspNode]) -> Self
-pub fn GraphTopologyEdit::insert_node(Int32, GraphTopologyInputSlot, DspNode) -> Self
-pub fn GraphTopologyEdit::replace_node(Int32, DspNode) -> Self
-pub fn GraphTopologyEdit::rewire_input(Int32, GraphTopologyInputSlot, Int32) -> Self
+pub fn GraphTopologyEdit::delete_chain(start~ : String, end~ : String, retarget~ : String, slot~ : GraphTopologyInputSlot, replacement~ : String) -> Self
+pub fn GraphTopologyEdit::delete_node(String, retarget~ : String, slot~ : GraphTopologyInputSlot, replacement~ : String) -> Self
+pub fn GraphTopologyEdit::insert_chain(Array[(String, DspNode)], retarget~ : String, slot~ : GraphTopologyInputSlot) -> Self
+pub fn GraphTopologyEdit::insert_node(String, DspNode, retarget~ : String, slot~ : GraphTopologyInputSlot) -> Self
+pub fn GraphTopologyEdit::replace_node(String, DspNode) -> Self
+pub fn GraphTopologyEdit::rewire_input(String, GraphTopologyInputSlot, String) -> Self
 
 #derive(@debug.Debug)
 pub(all) enum GraphTopologyEditError {
-  InvalidNodeIndex(Int32)
-  InvalidSourceIndex(Int32)
-  UnsupportedInputSlot(Int32, GraphTopologyInputSlot, DspNodeKind)
+  UnsupportedInputSlot(String, GraphTopologyInputSlot, DspNodeKind)
   UnsupportedInsertTemplate(DspNodeKind)
   EmptyInsertChain
   UnsupportedChainNode(Int32, DspNodeKind)
-  InvalidDeleteRange(Int32, Int32)
-  ReplacementSourceInDeletedRange(Int32)
-  DeleteNodeRequiresUnary(Int32, DspNodeKind)
-  DeleteNodeRequiresSingleConsumer(Int32)
-  DeleteNodeConsumerMismatch(Int32, Int32)
-  DeleteChainRequiresUnary(Int32, DspNodeKind)
-  DeleteChainRequiresSingleConsumer(Int32)
-  DeleteChainConsumerMismatch(Int32, Int32, Int32)
+  InvalidDeleteRange(String, String)
+  ReplacementSourceInDeletedRange(String)
+  DeleteNodeRequiresUnary(String, DspNodeKind)
+  DeleteNodeRequiresSingleConsumer(String)
+  DeleteNodeConsumerMismatch(String, String)
+  DeleteChainRequiresUnary(String, DspNodeKind)
+  DeleteChainRequiresSingleConsumer(String)
+  DeleteChainConsumerMismatch(String, String, String)
 }
 pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
 pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr
@@ -437,7 +407,7 @@ pub fn GraphTopologyInputSlot::to_repr(Self) -> @debug.Repr
 #derive(@debug.Debug)
 pub(all) enum GraphTopologyQueueError {
   PendingSwap
-  InvalidEdit(Int32, GraphTopologyEditError)
+  InvalidEdit(GraphDocumentError)
   RecompileRejected
   HotSwap(HotSwapQueueError)
 }
@@ -461,7 +431,7 @@ pub struct ParamTarget {
   // private fields
 }
 pub fn ParamTarget::equal(Self, Self) -> Bool
-pub fn ParamTarget::node(Self) -> Int32
+pub fn ParamTarget::node(Self) -> String
 pub fn ParamTarget::not_equal(Self, Self) -> Bool
 pub fn ParamTarget::slot(Self) -> GraphParamSlot
 pub fn ParamTarget::to_repr(Self) -> @debug.Repr
@@ -471,12 +441,12 @@ pub fn StereoDsp::apply_control(Self, GraphControl) -> Result[Unit, GraphControl
 pub fn StereoDsp::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::compile(AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn StereoDsp::compile_result(AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
-pub fn StereoDsp::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
-pub fn StereoDsp::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
+pub fn StereoDsp::gate_off(Self, String) -> Result[Unit, GraphControlError]
+pub fn StereoDsp::gate_on(Self, String) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::has_feedback_edges(Self) -> Bool
 pub fn StereoDsp::last_sanitized_count(Self) -> Int32
 pub fn StereoDsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn StereoDsp::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
+pub fn StereoDsp::set_param(Self, String, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::validate_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub impl GraphControllable for StereoDsp
 
@@ -484,23 +454,25 @@ type StereoDspHotSwap
 pub fn StereoDspHotSwap::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
 pub fn StereoDspHotSwap::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn StereoDspHotSwap::from_graph(StereoDsp, crossfade_samples? : Int32) -> Self
-pub fn StereoDspHotSwap::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
-pub fn StereoDspHotSwap::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
+pub fn StereoDspHotSwap::gate_off(Self, String) -> Result[Unit, GraphControlError]
+pub fn StereoDspHotSwap::gate_on(Self, String) -> Result[Unit, GraphControlError]
 pub fn StereoDspHotSwap::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn StereoDspHotSwap::queue_swap(Self, StereoDsp) -> Result[Unit, HotSwapQueueError]
-pub fn StereoDspHotSwap::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
+pub fn StereoDspHotSwap::set_param(Self, String, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
 pub impl GraphControllable for StereoDspHotSwap
 
-type StereoDspTopologyController
+pub struct StereoDspTopologyController {
+  // private fields
+}
 pub fn StereoDspTopologyController::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
 pub fn StereoDspTopologyController::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
-pub fn StereoDspTopologyController::from_nodes(Array[DspNode], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
-pub fn StereoDspTopologyController::gate_off(Self, Int32) -> Result[Unit, GraphControlError]
-pub fn StereoDspTopologyController::gate_on(Self, Int32) -> Result[Unit, GraphControlError]
+pub fn StereoDspTopologyController::from_document(GraphDocument, @dsp.DspContext, crossfade_samples? : Int32) -> Self?
+pub fn StereoDspTopologyController::gate_off(Self, String) -> Result[Unit, GraphControlError]
+pub fn StereoDspTopologyController::gate_on(Self, String) -> Result[Unit, GraphControlError]
 pub fn StereoDspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn StereoDspTopologyController::queue_topology_edit(Self, GraphTopologyEdit) -> Result[Unit, GraphTopologyQueueError]
 pub fn StereoDspTopologyController::queue_topology_edits(Self, Array[GraphTopologyEdit]) -> Result[Unit, GraphTopologyQueueError]
-pub fn StereoDspTopologyController::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
+pub fn StereoDspTopologyController::set_param(Self, String, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
 pub impl GraphControllable for StereoDspTopologyController
 
 #derive(Eq, @debug.Debug)

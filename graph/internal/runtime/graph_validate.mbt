@@ -1,11 +1,4 @@
 ///|
-fn valid_reference(input : Int32, node_count : Int32) -> Bool {
-  input >= 0 && input < node_count
-}
-
-///|
-
-///|
 fn valid_feedback_terminal_mono_graph(
   nodes : FixedArray[@model.DspNode],
   feedback_edges : FixedArray[(Int32, Int32, Int32)],

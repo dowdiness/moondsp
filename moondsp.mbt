@@ -98,7 +98,6 @@ pub using @graph {
   type GraphControl,
   type GraphControlError,
   type GraphControlKind,
-  type GraphIndexMap,
   type GraphParamSlot,
   type ParamTarget,
   type GraphDocument,

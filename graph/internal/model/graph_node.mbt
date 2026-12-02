@@ -81,7 +81,7 @@ pub const STEREO_SIGNAL_SHAPE : Int32 = 1
 #valtype
 pub struct GraphControl {
   priv kind : GraphControlKind
-  priv node_index : Int32
+  priv node : String
   priv slot : GraphParamSlot
   priv value : Double
 }
@@ -89,11 +89,11 @@ pub struct GraphControl {
 ///|
 fn GraphControl::GraphControl(
   kind : GraphControlKind,
-  node_index : Int32,
+  node : String,
   slot : GraphParamSlot,
   value : Double,
 ) -> GraphControl {
-  { kind, node_index, slot, value, }
+  { kind, node, slot, value, }
 }
 
 ///|
@@ -102,8 +102,8 @@ pub fn GraphControl::kind(self : GraphControl) -> GraphControlKind {
 }
 
 ///|
-pub fn GraphControl::node_index(self : GraphControl) -> Int32 {
-  self.node_index
+pub fn GraphControl::node(self : GraphControl) -> String {
+  self.node
 }
 
 ///|
@@ -767,36 +767,22 @@ pub fn DspNode::stereo_output(input : Int32) -> DspNode {
 }
 
 ///|
-/// Create a runtime gate-on control targeting an original authoring index.
-pub fn GraphControl::gate_on(node_index : Int32) -> GraphControl {
-  GraphControl(
-    GraphControlKind::GateOn,
-    node_index,
-    GraphParamSlot::Value0,
-    0.0,
-  )
+pub fn GraphControl::gate_on(node : String) -> GraphControl {
+  GraphControl(GraphControlKind::GateOn, node, GraphParamSlot::Value0, 0.0)
 }
 
 ///|
-/// Create a runtime gate-off control targeting an original authoring index.
-pub fn GraphControl::gate_off(node_index : Int32) -> GraphControl {
-  GraphControl(
-    GraphControlKind::GateOff,
-    node_index,
-    GraphParamSlot::Value0,
-    0.0,
-  )
+pub fn GraphControl::gate_off(node : String) -> GraphControl {
+  GraphControl(GraphControlKind::GateOff, node, GraphParamSlot::Value0, 0.0)
 }
 
 ///|
-/// Create a runtime numeric parameter update targeting an original authoring
-/// index.
 pub fn GraphControl::set_param(
-  node_index : Int32,
+  node : String,
   slot : GraphParamSlot,
   value : Double,
 ) -> GraphControl {
-  GraphControl(GraphControlKind::SetParam, node_index, slot, value)
+  GraphControl(GraphControlKind::SetParam, node, slot, value)
 }
 
 ///|
@@ -1010,11 +996,12 @@ fn remapped_input(input : Int32, remap : FixedArray[Int32]) -> Int32 {
 
 ///|
 /// A settable parameter of a live node, resolved once against an analyzed
-/// template: its authoring index, slot and domain. Every graph compiled from
-/// that template has it, so writing to one cannot fail.
+/// template: its authoring position and name, slot and domain. Every graph
+/// compiled from that template has it, so writing to one cannot fail.
 #derive(Debug, Eq)
 pub(all) struct ParamTarget {
   node : Int32
+  name : String
   slot : GraphParamSlot
   domain : ParamDomain
 }
@@ -1024,3 +1011,14 @@ pub extend ParamTarget with Eq::{not_equal, equal}
 
 ///|
 pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// The position of `name` in `names`, or -1. Allocates nothing.
+pub fn name_position(names : FixedArray[String], name : String) -> Int32 {
+  for index in 0..<names.length() {
+    if names[index] == name {
+      return index
+    }
+  }
+  -1
+}

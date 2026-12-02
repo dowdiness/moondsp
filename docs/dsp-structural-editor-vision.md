@@ -113,7 +113,7 @@ The editor document is not the runtime graph.
 
 The system should maintain a deliberate boundary:
 
-`editor document -> normalized DSP graph -> Array[DspNode] -> compiled runtime`
+`editor document -> normalized DSP graph -> GraphDocument (named DspNodes) -> compiled runtime`
 
 That preserves the existing `moondsp` architecture rather than replacing it.
 

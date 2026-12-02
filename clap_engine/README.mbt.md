@@ -38,7 +38,7 @@ and the DSP graph / voice subsystem:
 | **Note Events** | `ClapSynthEngine` | `ClapSynthEngine::note_on`, `ClapSynthEngine::note_off`, `ClapSynthEngine::all_notes_off` |
 | **Parameters** | `CLAP_PARAM_*`, `ClapSynthEngine` | `ClapSynthEngine::set_param`, `ClapSynthEngine::set_master_gain`, `ClapSynthEngine::set_cutoff_hz`, `ClapSynthEngine::set_resonance`, `ClapSynthEngine::set_pan` |
 | **Audio Rendering** | `ClapSynthEngine` | `ClapSynthEngine::process`, `ClapSynthEngine::left_sample`, `ClapSynthEngine::right_sample` |
-| **Template** | `default_synth_template` | Predefined 6-node stereo subtractive synth graph (Saw osc -> LowPass biquad -> ADSR gain -> Pan -> StereoOutput) |
+| **Template** | `default_synth_template` | Named six-node subtractive synth graph compiled for each voice |
 
 ## Initialize and render audio
 

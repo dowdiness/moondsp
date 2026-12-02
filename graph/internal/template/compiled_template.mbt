@@ -11,6 +11,8 @@
 /// (the same AnalyzedGraph shape applies to any graph variant).
 pub struct AnalyzedGraph {
   priv template : Array[@model.DspNode]
+  /// Each authoring node's name, in authoring order.
+  priv names : FixedArray[String]
   priv optimized : Array[@model.DspNode]
   priv index_map : FixedArray[Int32]
 }
@@ -51,6 +53,7 @@ fn int_fixed_array_equal(
 /// Structural equality for analyzed template artifacts.
 pub impl Eq for AnalyzedGraph with fn equal(self, other) {
   dsp_node_array_equal(self.template, other.template) &&
+  self.names == other.names &&
   dsp_node_array_equal(self.optimized, other.optimized) &&
   int_fixed_array_equal(self.index_map, other.index_map)
 }
@@ -59,24 +62,27 @@ pub impl Eq for AnalyzedGraph with fn equal(self, other) {
 pub extend AnalyzedGraph with Eq::{not_equal, equal}
 
 ///|
-/// Snapshot the template and run optimize_graph once.
-///
-/// WHY defensive copy: the caller's `template` array is mutable from
-/// outside. Without a snapshot, any post-analyze mutation of the source
-/// array would corrupt the `self.template` field we rely on for every
-/// subsequent query. `optimize_graph` itself does not mutate its input,
-/// so the copy is only guarding against caller-side mutation.
-///
-/// WHY no DspContext: optimize_graph is a pure function of Array[DspNode];
-/// sample rate and block size do not affect which nodes survive
-/// dead-code elimination. Omitting the context makes analyze infallible
-/// and cheap.
+/// Snapshot the template and run optimize_graph once. `names[i]` names
+/// `template[i]`; the names are distinct.
 pub fn AnalyzedGraph::analyze(
   template : Array[@model.DspNode],
+  names : FixedArray[String],
 ) -> AnalyzedGraph {
   let snapshot = template.map(node => @model.clone_node(node))
   let (optimized, index_map) = optimize_graph(snapshot)
-  { template: snapshot, optimized, index_map, }
+  { template: snapshot, names, optimized, index_map, }
+}
+
+///|
+/// Each authoring node's name, in authoring order.
+pub fn AnalyzedGraph::names(self : AnalyzedGraph) -> FixedArray[String] {
+  self.names
+}
+
+///|
+/// The authoring position of the node named `name`, or -1. Allocates nothing.
+pub fn AnalyzedGraph::position(self : AnalyzedGraph, name : String) -> Int32 {
+  @model.name_position(self.names, name)
 }
 
 ///|
@@ -128,7 +134,7 @@ pub fn AnalyzedGraph::is_node_live(self : AnalyzedGraph, index : Int32) -> Bool 
 /// Why a node's slot is not a parameter target.
 #derive(Debug, Eq)
 pub(all) enum ParamTargetError {
-  NodeOutOfRange
+  UnknownNode
   SlotNotSettable
   /// `optimize_graph` eliminated the node.
   NodeEliminated
@@ -141,22 +147,21 @@ pub extend ParamTargetError with Eq::{not_equal, equal}
 pub extend ParamTargetError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// The parameter `slot` of authoring node `node`, resolved once: the node is
-/// in range, the slot is settable, and the node survives the optimizer,
+/// The parameter `slot` of the node named `name`, resolved once: the node
+/// exists, the slot is settable, and the node survives the optimizer,
 /// checked in that order.
 pub fn AnalyzedGraph::param_target(
   self : AnalyzedGraph,
-  node : Int32,
+  name : String,
   slot : @model.GraphParamSlot,
 ) -> Result[@model.ParamTarget, ParamTargetError] {
-  guard node >= 0 && node < self.template.length() else {
-    return Err(NodeOutOfRange)
-  }
+  let node = self.position(name)
+  guard node >= 0 else { return Err(UnknownNode) }
   guard @model.param_domain(self.template[node], slot) is Some(domain) else {
     return Err(SlotNotSettable)
   }
   guard self.index_map[node] >= 0 else { return Err(NodeEliminated) }
-  Ok({ node, slot, domain, })
+  Ok({ node, name, slot, domain, })
 }
 
 ///|

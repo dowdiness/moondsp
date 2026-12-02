@@ -18,6 +18,7 @@ test "program instances own parameters reset and oscillator history" {
         DspNode::oscillator_from(0, @dsp.Waveform::Sine),
         DspNode::output(1),
       ],
+      positional_names(3),
       context,
       DspNodeKind::Output,
     ).unwrap(),
@@ -28,7 +29,7 @@ test "program instances own parameters reset and oscillator history" {
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
   changed
-  .apply_control(GraphControl::set_param(0, GraphParamSlot::Value0, 880.0))
+  .apply_control(GraphControl::set_param("n0", GraphParamSlot::Value0, 880.0))
   .unwrap()
   changed.process(context, actual)
   changed.reset_runtime_state()
@@ -79,12 +80,20 @@ test "transferred mono histories are independent of the old graph" {
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
   for nodes in sources {
-    let old = Dsp::compile_raw(nodes, context).unwrap()
-    let next = Dsp::compile_raw(nodes, context).unwrap()
-    let reference = Dsp::compile_raw(nodes, context).unwrap()
+    let old = Dsp::compile_raw(nodes, positional_names(nodes.length()), context).unwrap()
+    let next = Dsp::compile_raw(
+      nodes,
+      positional_names(nodes.length()),
+      context,
+    ).unwrap()
+    let reference = Dsp::compile_raw(
+      nodes,
+      positional_names(nodes.length()),
+      context,
+    ).unwrap()
     if nodes[0].kind() is Adsr {
-      old.apply_control(GraphControl::gate_on(0)).unwrap()
-      reference.apply_control(GraphControl::gate_on(0)).unwrap()
+      old.apply_control(GraphControl::gate_on("n0")).unwrap()
+      reference.apply_control(GraphControl::gate_on("n0")).unwrap()
     }
     for _ in 0..<3 {
       old.process(context, actual)
@@ -120,9 +129,21 @@ test "transferred stereo filter and delay histories remain independent" {
     ),
     DspNode::stereo_output(3),
   ]
-  let old = StereoDsp::compile_raw(nodes, context).unwrap()
-  let next = StereoDsp::compile_raw(nodes, context).unwrap()
-  let reference = StereoDsp::compile_raw(nodes, context).unwrap()
+  let old = StereoDsp::compile_raw(
+    nodes,
+    positional_names(nodes.length()),
+    context,
+  ).unwrap()
+  let next = StereoDsp::compile_raw(
+    nodes,
+    positional_names(nodes.length()),
+    context,
+  ).unwrap()
+  let reference = StereoDsp::compile_raw(
+    nodes,
+    positional_names(nodes.length()),
+    context,
+  ).unwrap()
   let left = AudioBuffer::filled(128)
   let right = AudioBuffer::filled(128)
   let expected_left = AudioBuffer::filled(128)
@@ -139,4 +160,9 @@ test "transferred stereo filter and delay histories remain independent" {
     assert_same_audio(left, expected_left)
     assert_same_audio(right, expected_right)
   }
+}
+
+///|
+fn positional_names(count : Int32) -> FixedArray[String] {
+  FixedArray::makei(count, i => "n\{i}")
 }

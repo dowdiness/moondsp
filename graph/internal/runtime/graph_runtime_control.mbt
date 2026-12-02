@@ -1,11 +1,11 @@
 ///|
 #derive(Debug)
 pub enum GraphControlError {
-  InvalidNodeIndex(Int32)
-  OrphanNode(Int32)
-  InvalidGateNode(Int32, DspNodeKind)
-  InvalidSlotForNode(Int32, DspNodeKind, GraphParamSlot)
-  InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
+  UnknownNode(String)
+  OrphanNode(String)
+  InvalidGateNode(String, DspNodeKind)
+  InvalidSlotForNode(String, DspNodeKind, GraphParamSlot)
+  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
 }
 
 ///|
@@ -44,13 +44,19 @@ pub fn Dsp::validate_controls(
 }
 
 ///|
-pub fn Dsp::gate_on_bool(self : Dsp, node_index : Int32) -> Bool {
-  self.0.gate(node_index, true)
+pub fn Dsp::gate_on_bool(self : Dsp, node : String) -> Bool {
+  self.0.gate(self.0.position(node), true)
 }
 
 ///|
-pub fn Dsp::gate_off_bool(self : Dsp, node_index : Int32) -> Bool {
-  self.0.gate(node_index, false)
+pub fn Dsp::gate_off_bool(self : Dsp, node : String) -> Bool {
+  self.0.gate(self.0.position(node), false)
+}
+
+///|
+/// The authoring position of the node named `name`, or -1. Allocates nothing.
+fn CompiledGraph::position(self : CompiledGraph, name : String) -> Int32 {
+  @model.name_position(self.names, name)
 }
 
 ///|
@@ -240,35 +246,29 @@ fn CompiledGraph::check_control(
   self : CompiledGraph,
   control : GraphControl,
 ) -> GraphControlError? {
-  let authoring = control.node_index()
-  guard authoring >= 0 && authoring < self.index_map.length() else {
-    return Some(InvalidNodeIndex(authoring))
-  }
+  let name = control.node()
+  let authoring = self.position(name)
+  guard authoring >= 0 else { return Some(UnknownNode(name)) }
   let index = self.index_map[authoring]
-  guard index >= 0 else { return Some(OrphanNode(authoring)) }
+  guard index >= 0 else { return Some(OrphanNode(name)) }
   let template = self.template[index]
   match control.kind() {
     GateOn | GateOff =>
       if self.nodes[index] is Adsr(_) {
         None
       } else {
-        Some(InvalidGateNode(authoring, template.kind()))
+        Some(InvalidGateNode(name, template.kind()))
       }
     SetParam => {
       let slot = control.slot()
       match @model.param_domain(template, slot) {
-        None => Some(InvalidSlotForNode(authoring, template.kind(), slot))
+        None => Some(InvalidSlotForNode(name, template.kind(), slot))
         Some(domain) =>
           if domain.contains(control.value(), self.compile_sample_rate) {
             None
           } else {
             Some(
-              InvalidParamValue(
-                authoring,
-                template.kind(),
-                slot,
-                control.value(),
-              ),
+              InvalidParamValue(name, template.kind(), slot, control.value()),
             )
           }
       }
@@ -282,7 +282,7 @@ fn CompiledGraph::apply_param(
   control : GraphControl,
 ) -> Unit {
   if control.kind() is SetParam {
-    self.nodes[self.index_map[control.node_index()]].set(
+    self.nodes[self.index_map[self.position(control.node())]].set(
       control.slot(),
       control.value(),
     )
@@ -295,8 +295,8 @@ fn CompiledGraph::apply_gate(
   control : GraphControl,
 ) -> Unit {
   match control.kind() {
-    GateOn => ignore(self.gate(control.node_index(), true))
-    GateOff => ignore(self.gate(control.node_index(), false))
+    GateOn => ignore(self.gate(self.position(control.node()), true))
+    GateOff => ignore(self.gate(self.position(control.node()), false))
     SetParam => ()
   }
 }
@@ -323,19 +323,17 @@ fn CompiledGraph::gate(
 ///|
 pub fn updated_model_node_param_result(
   node : @model.DspNode,
-  node_index : Int32,
+  name : String,
   slot : GraphParamSlot,
   value : Double,
   sample_rate : Double,
 ) -> Result[@model.DspNode, GraphControlError] {
   let kind = node.kind()
   guard @model.param_domain(node, slot) is Some(domain) else {
-    return Err(GraphControlError::InvalidSlotForNode(node_index, kind, slot))
+    return Err(GraphControlError::InvalidSlotForNode(name, kind, slot))
   }
   guard domain.contains(value, sample_rate) else {
-    return Err(
-      GraphControlError::InvalidParamValue(node_index, kind, slot, value),
-    )
+    return Err(GraphControlError::InvalidParamValue(name, kind, slot, value))
   }
   let updated = @model.clone_node(node)
   @model.set_node_param(updated, slot, value)

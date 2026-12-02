@@ -4,10 +4,15 @@ let compiled_hot_swap : GraphSlot[@moondsp.DspHotSwap, MonoOut] = GraphSlot(
   compile=fn(ctx) {
     match
       @moondsp.Dsp::compile(
-        @moondsp.AnalyzedGraph::analyze([
-          @moondsp.DspNode::constant(BROWSER_HOT_SWAP_OLD_CONSTANT),
-          @moondsp.DspNode::output(0),
-        ]),
+        @moondsp.AnalyzedGraph::analyze(
+          try! @moondsp.GraphDocument::of([
+            (
+              "constant",
+              @moondsp.DspNode::constant(BROWSER_HOT_SWAP_OLD_CONSTANT),
+            ),
+            ("out", @moondsp.DspNode::output("constant")),
+          ]),
+        ),
         ctx,
       ) {
       Some(active) =>
@@ -49,10 +54,15 @@ pub fn queue_compiled_hot_swap() -> Bool {
   }
   let replacement = match
     @moondsp.Dsp::compile(
-      @moondsp.AnalyzedGraph::analyze([
-        @moondsp.DspNode::constant(BROWSER_HOT_SWAP_NEW_CONSTANT),
-        @moondsp.DspNode::output(0),
-      ]),
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          (
+            "constant",
+            @moondsp.DspNode::constant(BROWSER_HOT_SWAP_NEW_CONSTANT),
+          ),
+          ("out", @moondsp.DspNode::output("constant")),
+        ]),
+      ),
       ctx,
     ) {
     Some(r) => r

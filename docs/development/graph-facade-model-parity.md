@@ -10,7 +10,7 @@ supported downstream import path and generated interface stay anchored at
 
 | Duplicated concept | Policy | Rationale |
 | --- | --- | --- |
-| `DspNode` | Keep wrapped by the public facade. | `Array[DspNode]` is the authoring exchange type from ADR-0010. The facade owns the supported origin path while raw storage remains internal. |
+| `DspNode` | Keep wrapped by the public facade. | `GraphDocument`, built from named `(String, DspNode)` entries, is the authoring exchange type; facade `DspNode` inputs are node names. The facade owns the supported origin path while raw storage, which addresses inputs by position, remains internal. |
 | `DspNodeKind` | Keep a facade enum mirrored from the model enum. | Public compile/control/topology errors mention node kinds; those signatures should stay graph-owned. Exhaustive conversion catches new model variants. |
 | `GraphParamSlot` | Keep a facade enum mirrored from the model enum. | Slots appear in public controls, bindings, and errors. The facade maps slots to the model at package boundaries. |
 | `GraphControl` | Keep wrapped by the public facade. | Runtime control messages cross into model/runtime internals, but callers should construct and inspect them through `graph/`. |
@@ -27,13 +27,12 @@ public compatibility policy changes.
 
 | Conversion/wrapper | Direction | Expected status |
 | --- | --- | --- |
-| `DspNode::from_model` / `DspNode::raw` | model ↔ facade | Private bridge for facade/runtime/template/staging code. |
+| `DspNode::named` / `DspNode::resolve` | model ↔ facade | Private bridge that names a raw node's input positions from the document's node names, or resolves input names back to positions; `GraphDocument::of` reports an unknown input name as `MissingNodeId`. |
 | `GraphControl::from_model` / `GraphControl::raw` | model ↔ facade | Private bridge for control binding, identity, runtime, and staging code. |
 | `dsp_node_kind_from_model` | model → facade | Exhaustive mapping for public errors, accessors, and tests. |
 | `GraphParamSlot::to_model` | facade → model | Exhaustive mapping for controls, bindings, and identity helpers. |
 | `graph_param_slot_from_model` | model → facade | Exhaustive mapping for public controls, bindings, and errors. |
 | `graph_control_kind_from_model` | model → facade | Exhaustive mapping for public `GraphControl::kind`. |
-| `dsp_nodes_to_model` / `dsp_nodes_from_model` | array bridge | Private bridge at `CompiledTemplate` and authoring/topology boundaries. |
 | `node_accepts_slot` facade function | facade → model | Public forwarding function; parity is checked against model behavior. |
 | Node trait impls for facade `DspNode` | facade → model | Public trait surface delegates to model `node_*` semantics. |
 

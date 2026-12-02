@@ -15,8 +15,21 @@ fn context(samples? : @dsp.SampleStore) -> @dsp.DspContext {
 }
 
 ///|
-fn mono(nodes : Array[@graph.DspNode], context : @dsp.DspContext) -> @graph.Dsp {
-  guard @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context)
+fn document(nodes : Array[(String, @graph.DspNode)]) -> @graph.GraphDocument {
+  @graph.GraphDocument::of(nodes) catch {
+    _ => abort("document")
+  }
+}
+
+///|
+fn mono(
+  nodes : Array[(String, @graph.DspNode)],
+  context : @dsp.DspContext,
+) -> @graph.Dsp {
+  guard @graph.Dsp::compile(
+      @graph.AnalyzedGraph::analyze(document(nodes)),
+      context,
+    )
     is Some(dsp) else {
     abort("compile")
   }
@@ -25,10 +38,13 @@ fn mono(nodes : Array[@graph.DspNode], context : @dsp.DspContext) -> @graph.Dsp 
 
 ///|
 fn stereo(
-  nodes : Array[@graph.DspNode],
+  nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
 ) -> @graph.StereoDsp {
-  guard @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(nodes), context)
+  guard @graph.StereoDsp::compile(
+      @graph.AnalyzedGraph::analyze(document(nodes)),
+      context,
+    )
     is Some(dsp) else {
     abort("compile stereo")
   }
@@ -47,67 +63,93 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
   let context = context(samples=store)
   let mono_dsp = mono(
     [
-      @graph.DspNode::oscillator(@dsp.Waveform::Saw, 110.0),
-      @graph.DspNode::noise(7U),
-      @graph.DspNode::mix(0, 1),
-      @graph.DspNode::adsr(
-        attack_ms=5.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=50.0,
+      ("saw", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 110.0)),
+      ("noise", @graph.DspNode::noise(7U)),
+      ("source", @graph.DspNode::mix("saw", "noise")),
+      (
+        "env",
+        @graph.DspNode::adsr(
+          attack_ms=5.0,
+          decay_ms=50.0,
+          sustain=0.5,
+          release_ms=50.0,
+        ),
       ),
-      @graph.DspNode::mul(2, 3),
-      @graph.DspNode::delay(
-        input=4,
-        max_delay_samples=480,
-        delay_samples=240,
-        feedback=0.3,
+      ("shaped", @graph.DspNode::mul("source", "env")),
+      (
+        "echo",
+        @graph.DspNode::delay(
+          input="shaped",
+          max_delay_samples=480,
+          delay_samples=240,
+          feedback=0.3,
+        ),
       ),
-      @graph.DspNode::gain(5, 0.8),
-      @graph.DspNode::clip(6, 0.9),
-      @graph.DspNode::constant(330.0),
-      @graph.DspNode::oscillator_from(8, @dsp.Waveform::Triangle),
-      @graph.DspNode::envelope_gain(input=9, envelope=3, amount=0.5),
-      @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-      @graph.DspNode::mix(7, 10),
-      @graph.DspNode::mix(12, 11),
-      @graph.DspNode::biquad(input=13, mode=LowPass, cutoff_hz=1200.0, q=0.7),
-      @graph.DspNode::output(14),
+      ("amp", @graph.DspNode::gain("echo", 0.8)),
+      ("limit", @graph.DspNode::clip("amp", 0.9)),
+      ("pitch", @graph.DspNode::constant(330.0)),
+      ("tri", @graph.DspNode::oscillator_from("pitch", @dsp.Waveform::Triangle)),
+      (
+        "voiced",
+        @graph.DspNode::envelope_gain(input="tri", envelope="env", amount=0.5),
+      ),
+      (
+        "sample",
+        @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
+      ),
+      ("both", @graph.DspNode::mix("limit", "voiced")),
+      ("all", @graph.DspNode::mix("both", "sample")),
+      (
+        "filter",
+        @graph.DspNode::biquad(
+          input="all",
+          mode=LowPass,
+          cutoff_hz=1200.0,
+          q=0.7,
+        ),
+      ),
+      ("out", @graph.DspNode::output("filter")),
     ],
     context,
   )
   let stereo_dsp = stereo(
     [
-      @graph.DspNode::oscillator(@dsp.Waveform::Square, 220.0),
-      @graph.DspNode::pan(0, -0.4),
-      @graph.DspNode::stereo_gain(input=1, amount=0.7),
-      @graph.DspNode::stereo_biquad(
-        input=2,
-        mode=HighPass,
-        cutoff_hz=300.0,
-        q=0.9,
+      ("square", @graph.DspNode::oscillator(@dsp.Waveform::Square, 220.0)),
+      ("pan", @graph.DspNode::pan("square", -0.4)),
+      ("amp", @graph.DspNode::stereo_gain(input="pan", amount=0.7)),
+      (
+        "filter",
+        @graph.DspNode::stereo_biquad(
+          input="amp",
+          mode=HighPass,
+          cutoff_hz=300.0,
+          q=0.9,
+        ),
       ),
-      @graph.DspNode::stereo_delay(
-        input=3,
-        max_delay_samples=480,
-        delay_samples=100,
-        feedback=0.2,
+      (
+        "echo",
+        @graph.DspNode::stereo_delay(
+          input="filter",
+          max_delay_samples=480,
+          delay_samples=100,
+          feedback=0.2,
+        ),
       ),
-      @graph.DspNode::stereo_clip(input=4, threshold=0.8),
-      @graph.DspNode::stereo_output(5),
+      ("limit", @graph.DspNode::stereo_clip(input="echo", threshold=0.8)),
+      ("out", @graph.DspNode::stereo_output("limit")),
     ],
     context,
   )
   let mixdown_dsp = mono(
     [
-      @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
-      @graph.DspNode::pan(0, 0.2),
-      @graph.DspNode::stereo_mixdown(1),
-      @graph.DspNode::output(2),
+      ("sine", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
+      ("pan", @graph.DspNode::pan("sine", 0.2)),
+      ("mixdown", @graph.DspNode::stereo_mixdown("pan")),
+      ("out", @graph.DspNode::output("mixdown")),
     ],
     context,
   )
-  ignore(mono_dsp.gate_on(3))
+  ignore(mono_dsp.gate_on("env"))
   let out = @dsp.AudioBuffer::filled(128)
   let left = @dsp.AudioBuffer::filled(128)
   let right = @dsp.AudioBuffer::filled(128)
@@ -128,11 +170,11 @@ pub fn render_feedback(blocks : Int32) -> Double {
   let context = context()
   let dsp = mono(
     [
-      @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0),
-      @graph.DspNode::mix(0, 3),
-      @graph.DspNode::oscillator_from(1, @dsp.Waveform::Sine),
-      @graph.DspNode::gain(2, 0.5),
-      @graph.DspNode::output(3),
+      ("carrier", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0)),
+      ("pitch", @graph.DspNode::mix("carrier", "amp")),
+      ("fm", @graph.DspNode::oscillator_from("pitch", @dsp.Waveform::Sine)),
+      ("amp", @graph.DspNode::gain("fm", 0.5)),
+      ("out", @graph.DspNode::output("amp")),
     ],
     context,
   )
@@ -150,12 +192,12 @@ pub fn render_feedback(blocks : Int32) -> Double {
 pub fn render_hot_swap(blocks : Int32) -> Double {
   let context = context()
   let sine = [
-    @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0),
-    @graph.DspNode::output(0),
+    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0)),
+    ("out", @graph.DspNode::output("osc")),
   ]
   let saw = [
-    @graph.DspNode::oscillator(@dsp.Waveform::Saw, 330.0),
-    @graph.DspNode::output(0),
+    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 330.0)),
+    ("out", @graph.DspNode::output("osc")),
   ]
   let swap = @graph.DspHotSwap::from_graph(
     mono(sine, context),

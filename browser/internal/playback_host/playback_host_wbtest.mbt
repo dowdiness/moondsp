@@ -1,20 +1,26 @@
 ///|
-fn test_drum_template(freq : Double) -> Array[@moondsp.DspNode] {
-  [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, freq),
-    @moondsp.DspNode::adsr(
-      attack_ms=0.5,
-      decay_ms=60.0,
-      sustain=0.0,
-      release_ms=40.0,
+fn test_drum_template(freq : Double) -> @moondsp.GraphDocument {
+  try! @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, freq)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=0.5,
+        decay_ms=60.0,
+        sustain=0.0,
+        release_ms=40.0,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
-    @moondsp.DspNode::output(2),
-  ]
+    (
+      "voice",
+      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.DspNode::output("voice")),
+  ])
 }
 
 ///|
-fn test_drum(drum : @score.Drum) -> Array[@moondsp.DspNode] {
+fn test_drum(drum : @score.Drum) -> @moondsp.GraphDocument {
   test_drum_template(
     match drum {
       Bd => 60.0

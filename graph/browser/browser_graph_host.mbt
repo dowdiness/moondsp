@@ -70,13 +70,16 @@ fn graph_host_reject(
 }
 
 ///|
-fn graph_control_error_node_index(error : @runtime.GraphControlError) -> Int32 {
+fn graph_control_error_node_index(
+  error : @runtime.GraphControlError,
+  names : FixedArray[String],
+) -> Int32 {
   match error {
-    InvalidNodeIndex(index) => index
-    OrphanNode(index) => index
-    InvalidGateNode(index, _) => index
-    InvalidSlotForNode(index, _, _) => index
-    InvalidParamValue(index, _, _, _) => index
+    UnknownNode(name)
+    | OrphanNode(name)
+    | InvalidGateNode(name, _)
+    | InvalidSlotForNode(name, _, _)
+    | InvalidParamValue(name, _, _, _) => @model.name_position(names, name)
   }
 }
 
@@ -85,7 +88,6 @@ fn graph_control_error_node_index(error : @runtime.GraphControlError) -> Int32 {
 fn graph_compile_error_node_index(error : @runtime.GraphCompileError) -> Int32 {
   match error {
     WrongOutputKind(index, _, _)
-    | InvalidInput(index, _, _, _)
     | InvalidParamValue(index, _, _, _)
     | InvalidDelaySamples(index, _, _)
     | UnreachableNode(index)
@@ -177,7 +179,7 @@ pub fn graph_host_mount() -> Int32 {
   let bindings : Map[String, Array[Int32]] = Map([])
   let gates : Map[String, Int32] = Map([])
   let targets : Array[@runtime.GraphControlTarget] = []
-  let nodes = decode_browser_graph(text, bindings~, gates~, targets~) catch {
+  let (nodes, names) = decode_browser_graph(text, bindings~, gates~, targets~) catch {
     InvalidDescription(message, node_index) => {
       let _ = graph_host_reject(InvalidGraph, message, node_index~)
       return 0
@@ -191,7 +193,7 @@ pub fn graph_host_mount() -> Int32 {
   }
   guard graph_host_context.val is Some(context) else { return 0 }
   let compiled = @runtime.BoundDsp::BoundDsp(
-    @template.AnalyzedGraph::analyze(nodes),
+    @template.AnalyzedGraph::analyze(nodes, names),
     context,
     targets,
   ) catch {
@@ -199,7 +201,7 @@ pub fn graph_host_mount() -> Int32 {
       let _ = graph_host_reject(
         InvalidGraph,
         @debug.to_string(error),
-        node_index=graph_control_error_node_index(error),
+        node_index=graph_control_error_node_index(error, names),
       )
       return 0
     }

@@ -26,18 +26,18 @@ pub fn DspHotSwap::queue_swap(Self, @runtime.Dsp) -> Result[Unit, HotSwapQueueEr
 type DspTopologyController
 pub fn DspTopologyController::apply_control(Self, @model.GraphControl) -> Result[Unit, GraphControlError]
 pub fn DspTopologyController::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
-pub fn DspTopologyController::from_nodes(Array[@model.DspNode], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
+pub fn DspTopologyController::authoring_nodes(Self) -> Array[@model.DspNode]
+pub fn DspTopologyController::from_nodes(Array[@model.DspNode], FixedArray[String], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
 pub fn DspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
-pub fn DspTopologyController::queue_topology_edit(Self, GraphTopologyEdit) -> Result[Unit, GraphTopologyQueueError]
-pub fn DspTopologyController::queue_topology_edits(Self, Array[GraphTopologyEdit]) -> Result[Unit, GraphTopologyQueueError]
+pub fn DspTopologyController::queue_replacement(Self, Array[@model.DspNode], FixedArray[String]) -> Result[Unit, GraphTopologyQueueError]
 
 #derive(@debug.Debug)
 pub enum GraphControlError {
-  InvalidNodeIndex(Int32)
-  OrphanNode(Int32)
-  InvalidGateNode(Int32, @model.DspNodeKind)
-  InvalidSlotForNode(Int32, @model.DspNodeKind, @model.GraphParamSlot)
-  InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
+  UnknownNode(String)
+  OrphanNode(String)
+  InvalidGateNode(String, @model.DspNodeKind)
+  InvalidSlotForNode(String, @model.DspNodeKind, @model.GraphParamSlot)
+  InvalidParamValue(String, @model.DspNodeKind, @model.GraphParamSlot, Double)
 }
 pub fn GraphControlError::output(Self, &Logger) -> Unit
 pub fn GraphControlError::to_repr(Self) -> @debug.Repr
@@ -104,7 +104,6 @@ pub fn GraphTopologyInputSlot::to_repr(Self) -> @debug.Repr
 #derive(@debug.Debug)
 pub(all) enum GraphTopologyQueueError {
   PendingSwap
-  InvalidEdit(Int32, GraphTopologyEditError)
   RecompileRejected
   HotSwap(HotSwapQueueError)
 }
@@ -133,10 +132,10 @@ pub fn StereoDspHotSwap::queue_swap(Self, @runtime.StereoDsp) -> Result[Unit, Ho
 type StereoDspTopologyController
 pub fn StereoDspTopologyController::apply_control(Self, @model.GraphControl) -> Result[Unit, GraphControlError]
 pub fn StereoDspTopologyController::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
-pub fn StereoDspTopologyController::from_nodes(Array[@model.DspNode], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
+pub fn StereoDspTopologyController::authoring_nodes(Self) -> Array[@model.DspNode]
+pub fn StereoDspTopologyController::from_nodes(Array[@model.DspNode], FixedArray[String], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
 pub fn StereoDspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn StereoDspTopologyController::queue_topology_edit(Self, GraphTopologyEdit) -> Result[Unit, GraphTopologyQueueError]
-pub fn StereoDspTopologyController::queue_topology_edits(Self, Array[GraphTopologyEdit]) -> Result[Unit, GraphTopologyQueueError]
+pub fn StereoDspTopologyController::queue_replacement(Self, Array[@model.DspNode], FixedArray[String]) -> Result[Unit, GraphTopologyQueueError]
 
 // Type aliases
 

@@ -18,20 +18,31 @@ fn build_bench_passthrough() -> GraphBuilder {
 ///|
 /// Pre-fix optimized shape for a constant-fed runtime control: the derived
 /// scalar was emitted directly through Output.
-fn build_bench_folded_control_equivalent_nodes() -> Array[DspNode] {
-  [DspNode::constant(5.0), DspNode::output(0)]
+fn build_bench_folded_control_equivalent_nodes() -> GraphDocument raise {
+  GraphDocument::of([
+    ("constant", DspNode::constant(5.0)),
+    ("out", DspNode::output("constant")),
+  ])
 }
 
 ///|
 /// Corrected shape retaining the authored Gain runtime-control identity.
-fn build_bench_retained_gain_nodes() -> Array[DspNode] {
-  [DspNode::constant(10.0), DspNode::gain(0, 0.5), DspNode::output(1)]
+fn build_bench_retained_gain_nodes() -> GraphDocument raise {
+  GraphDocument::of([
+    ("constant", DspNode::constant(10.0)),
+    ("gain", DspNode::gain("constant", 0.5)),
+    ("out", DspNode::output("gain")),
+  ])
 }
 
 ///|
 /// Corrected shape retaining the authored Clip runtime-control identity.
-fn build_bench_retained_clip_nodes() -> Array[DspNode] {
-  [DspNode::constant(10.0), DspNode::clip(0, 5.0), DspNode::output(1)]
+fn build_bench_retained_clip_nodes() -> GraphDocument raise {
+  GraphDocument::of([
+    ("constant", DspNode::constant(10.0)),
+    ("clip", DspNode::clip("constant", 5.0)),
+    ("out", DspNode::output("clip")),
+  ])
 }
 
 ///|
@@ -75,32 +86,38 @@ fn build_bench_full_voice() -> GraphBuilder {
 
 ///|
 /// Feedback voice (7 nodes): osc → filter → mix(filter, gain) → delay → gain → output.
-/// WHY raw DspNode array: GraphBuilder cannot express feedback cycles. The mix
-/// node at index 3 references the gain node at index 5 (which is downstream),
-/// creating a z^-1 back-edge that the compiler detects and routes through the
-/// per-sample feedback path (process_feedback_graph) instead of the per-buffer path.
+/// WHY the explicit document: GraphBuilder cannot express feedback cycles. The
+/// mix node references the later-named gain node, creating a z^-1 back-edge
+/// that the compiler detects and routes through the per-sample feedback path
+/// (process_feedback_graph) instead of the per-buffer path.
 /// WHY feedback=0.0 on delay: the recirculating feedback comes from the
-/// explicit back-edge in mix(2,5), not from the delay's internal feedback tap.
-fn build_bench_feedback_voice_nodes() -> Array[DspNode] {
-  [
-    DspNode::constant(440.0), // 0: freq
-    DspNode::oscillator(Waveform::Saw, 440.0), // 1: osc (fixed freq)
-    DspNode::biquad(
-      input=1,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=1000.0,
-      q=0.707,
-    ), // 2: filter
-    DspNode::mix(2, 5), // 3: mix (filter + feedback from gain) — back-edge
-    DspNode::delay(
-      input=3,
-      max_delay_samples=4800,
-      delay_samples=2400,
-      feedback=0.0,
-    ), // 4: delay
-    DspNode::gain(4, 0.5), // 5: gain (feedback source)
-    DspNode::output(5), // 6: output
-  ]
+/// explicit back-edge in mix(filter, fb), not from the delay's internal feedback tap.
+fn build_bench_feedback_voice_nodes() -> GraphDocument raise {
+  GraphDocument::of([
+    ("freq", DspNode::constant(440.0)),
+    ("osc", DspNode::oscillator(Waveform::Saw, 440.0)),
+    (
+      "filter",
+      DspNode::biquad(
+        input="osc",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=1000.0,
+        q=0.707,
+      ),
+    ),
+    ("mix", DspNode::mix("filter", "fb")),
+    (
+      "delay",
+      DspNode::delay(
+        input="mix",
+        max_delay_samples=4800,
+        delay_samples=2400,
+        feedback=0.0,
+      ),
+    ),
+    ("fb", DspNode::gain("delay", 0.5)),
+    ("out", DspNode::output("fb")),
+  ])
 }
 
 ///|
@@ -147,10 +164,7 @@ test "bench graph: passthrough compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_passthrough().nodes()),
-    ctx,
-  )
+  let compiled = Dsp::compile(build_bench_passthrough().analyze(), ctx)
   assert_true(compiled is Some(_))
 }
 
@@ -165,8 +179,8 @@ test "bench graph: runtime-control fold-barrier A/B shapes are equivalent" {
     build_bench_retained_gain_nodes(),
     build_bench_retained_clip_nodes(),
   ]
-  for nodes in shapes {
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
+  for document in shapes {
+    let compiled = Dsp::compile(AnalyzedGraph::analyze(document), ctx).unwrap()
     let output = AudioBuffer::filled(128)
     compiled.process(ctx, output)
     @debug.assert_eq(output.get(0), 5.0)
@@ -179,10 +193,7 @@ test "bench graph: minimal voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_minimal_voice().nodes()),
-    ctx,
-  )
+  let compiled = Dsp::compile(build_bench_minimal_voice().analyze(), ctx)
   assert_true(compiled is Some(_))
 }
 
@@ -192,10 +203,7 @@ test "bench graph: fm voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_fm_voice().nodes()),
-    ctx,
-  )
+  let compiled = Dsp::compile(build_bench_fm_voice().analyze(), ctx)
   assert_true(compiled is Some(_))
 }
 
@@ -205,10 +213,7 @@ test "bench graph: full voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_full_voice().nodes()),
-    ctx,
-  )
+  let compiled = Dsp::compile(build_bench_full_voice().analyze(), ctx)
   assert_true(compiled is Some(_))
 }
 
@@ -231,10 +236,7 @@ test "bench graph: stereo chain compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = StereoDsp::compile(
-    AnalyzedGraph::analyze(build_bench_stereo_chain().nodes()),
-    ctx,
-  )
+  let compiled = StereoDsp::compile(build_bench_stereo_chain().analyze(), ctx)
   assert_true(compiled is Some(_))
 }
 
@@ -244,10 +246,7 @@ test "bench graph: stereo chain hotswap compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = StereoDsp::compile(
-    AnalyzedGraph::analyze(build_bench_stereo_chain().nodes()),
-    ctx,
-  )
+  let compiled = StereoDsp::compile(build_bench_stereo_chain().analyze(), ctx)
   assert_true(compiled is Some(_))
   let hs = StereoDspHotSwap::from_graph(
     compiled.unwrap(),
@@ -301,10 +300,10 @@ test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
 
 ///|
 test "bench/process/passthrough" (b : @bench.T) {
-  let nodes = build_bench_passthrough().nodes()
+  let nodes = build_bench_passthrough().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
+    let compiled = Dsp::compile(nodes, ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="passthrough/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -315,10 +314,10 @@ test "bench/process/passthrough" (b : @bench.T) {
 
 ///|
 test "bench/process/minimal_voice" (b : @bench.T) {
-  let nodes = build_bench_minimal_voice().nodes()
+  let nodes = build_bench_minimal_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
+    let compiled = Dsp::compile(nodes, ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="minimal_voice/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -329,10 +328,10 @@ test "bench/process/minimal_voice" (b : @bench.T) {
 
 ///|
 test "bench/process/fm_voice" (b : @bench.T) {
-  let nodes = build_bench_fm_voice().nodes()
+  let nodes = build_bench_fm_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
+    let compiled = Dsp::compile(nodes, ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="fm_voice/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -343,10 +342,10 @@ test "bench/process/fm_voice" (b : @bench.T) {
 
 ///|
 test "bench/process/full_voice" (b : @bench.T) {
-  let nodes = build_bench_full_voice().nodes()
+  let nodes = build_bench_full_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
+    let compiled = Dsp::compile(nodes, ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="full_voice/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -371,10 +370,10 @@ test "bench/process/feedback_voice" (b : @bench.T) {
 
 ///|
 test "bench/process/stereo_chain" (b : @bench.T) {
-  let nodes = build_bench_stereo_chain().nodes()
+  let nodes = build_bench_stereo_chain().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = StereoDsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
+    let compiled = StereoDsp::compile(nodes, ctx).unwrap()
     let left = AudioBuffer::filled(block_size)
     let right = AudioBuffer::filled(block_size)
     b.bench(name="stereo_chain/\{block_size}", fn() {
@@ -387,52 +386,52 @@ test "bench/process/stereo_chain" (b : @bench.T) {
 
 ///|
 test "bench/compile/passthrough" (b : @bench.T) {
-  let nodes = build_bench_passthrough().nodes()
+  let nodes = build_bench_passthrough().analyze()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
   b.bench(name="passthrough", fn() {
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx)
+    let compiled = Dsp::compile(nodes, ctx)
     b.keep(compiled)
   })
 }
 
 ///|
 test "bench/compile/minimal_voice" (b : @bench.T) {
-  let nodes = build_bench_minimal_voice().nodes()
+  let nodes = build_bench_minimal_voice().analyze()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
   b.bench(name="minimal_voice", fn() {
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx)
+    let compiled = Dsp::compile(nodes, ctx)
     b.keep(compiled)
   })
 }
 
 ///|
 test "bench/compile/fm_voice" (b : @bench.T) {
-  let nodes = build_bench_fm_voice().nodes()
+  let nodes = build_bench_fm_voice().analyze()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
   b.bench(name="fm_voice", fn() {
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx)
+    let compiled = Dsp::compile(nodes, ctx)
     b.keep(compiled)
   })
 }
 
 ///|
 test "bench/compile/full_voice" (b : @bench.T) {
-  let nodes = build_bench_full_voice().nodes()
+  let nodes = build_bench_full_voice().analyze()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
   b.bench(name="full_voice", fn() {
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx)
+    let compiled = Dsp::compile(nodes, ctx)
     b.keep(compiled)
   })
 }
@@ -452,13 +451,13 @@ test "bench/compile/feedback_voice" (b : @bench.T) {
 
 ///|
 test "bench/compile/stereo_chain" (b : @bench.T) {
-  let nodes = build_bench_stereo_chain().nodes()
+  let nodes = build_bench_stereo_chain().analyze()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
   b.bench(name="stereo_chain", fn() {
-    let compiled = StereoDsp::compile(AnalyzedGraph::analyze(nodes), ctx)
+    let compiled = StereoDsp::compile(nodes, ctx)
     b.keep(compiled)
   })
 }
@@ -497,12 +496,12 @@ fn build_bench_stereo_chain_alt() -> GraphBuilder {
 
 ///|
 test "bench/hotswap/minimal_voice" (b : @bench.T) {
-  let nodes_a = build_bench_minimal_voice().nodes()
-  let nodes_b = build_bench_minimal_voice_alt().nodes()
+  let nodes_a = build_bench_minimal_voice().analyze()
+  let nodes_b = build_bench_minimal_voice_alt().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = Dsp::compile(AnalyzedGraph::analyze(nodes_a), ctx).unwrap()
-    let compiled_b = Dsp::compile(AnalyzedGraph::analyze(nodes_b), ctx).unwrap()
+    let compiled_a = Dsp::compile(nodes_a, ctx).unwrap()
+    let compiled_b = Dsp::compile(nodes_b, ctx).unwrap()
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
     let output = AudioBuffer::filled(block_size)
     let use_b = Ref(true)
@@ -518,12 +517,12 @@ test "bench/hotswap/minimal_voice" (b : @bench.T) {
 
 ///|
 test "bench/hotswap/fm_voice" (b : @bench.T) {
-  let nodes_a = build_bench_fm_voice().nodes()
-  let nodes_b = build_bench_minimal_voice().nodes()
+  let nodes_a = build_bench_fm_voice().analyze()
+  let nodes_b = build_bench_minimal_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = Dsp::compile(AnalyzedGraph::analyze(nodes_a), ctx).unwrap()
-    let compiled_b = Dsp::compile(AnalyzedGraph::analyze(nodes_b), ctx).unwrap()
+    let compiled_a = Dsp::compile(nodes_a, ctx).unwrap()
+    let compiled_b = Dsp::compile(nodes_b, ctx).unwrap()
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
     let output = AudioBuffer::filled(block_size)
     let use_b = Ref(true)
@@ -539,12 +538,12 @@ test "bench/hotswap/fm_voice" (b : @bench.T) {
 
 ///|
 test "bench/hotswap/full_voice" (b : @bench.T) {
-  let nodes_a = build_bench_full_voice().nodes()
-  let nodes_b = build_bench_fm_voice().nodes()
+  let nodes_a = build_bench_full_voice().analyze()
+  let nodes_b = build_bench_fm_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = Dsp::compile(AnalyzedGraph::analyze(nodes_a), ctx).unwrap()
-    let compiled_b = Dsp::compile(AnalyzedGraph::analyze(nodes_b), ctx).unwrap()
+    let compiled_a = Dsp::compile(nodes_a, ctx).unwrap()
+    let compiled_b = Dsp::compile(nodes_b, ctx).unwrap()
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
     let output = AudioBuffer::filled(block_size)
     let use_b = Ref(true)
@@ -560,12 +559,12 @@ test "bench/hotswap/full_voice" (b : @bench.T) {
 
 ///|
 test "bench/hotswap/stereo_chain" (b : @bench.T) {
-  let nodes_a = build_bench_stereo_chain().nodes()
-  let nodes_b = build_bench_stereo_chain_alt().nodes()
+  let nodes_a = build_bench_stereo_chain().analyze()
+  let nodes_b = build_bench_stereo_chain_alt().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = StereoDsp::compile(AnalyzedGraph::analyze(nodes_a), ctx).unwrap()
-    let compiled_b = StereoDsp::compile(AnalyzedGraph::analyze(nodes_b), ctx).unwrap()
+    let compiled_a = StereoDsp::compile(nodes_a, ctx).unwrap()
+    let compiled_b = StereoDsp::compile(nodes_b, ctx).unwrap()
     let hs = StereoDspHotSwap::from_graph(
       compiled_a,
       crossfade_samples=block_size,
@@ -592,20 +591,19 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
 // swaps pre-compiled graphs) or replace_node (which substitutes in-place).
 
 ///|
-/// WHY replace_node is stable across iterations: replace mutates the node
-/// in-place without changing the graph's node count or topology, so the
-/// authoring array stays the same size every iteration.
+/// WHY replace_node is stable across iterations: replacing a node preserves
+/// node count and topology, so each iteration measures the same graph shape.
 test "bench/topology/replace_node" (b : @bench.T) {
-  let nodes = build_bench_fm_voice().nodes()
+  let document = build_bench_fm_voice().document()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let tc = DspTopologyController::from_nodes(
-      nodes,
+    let tc = DspTopologyController::from_document(
+      document,
       ctx,
       crossfade_samples=block_size,
     ).unwrap()
     let output = AudioBuffer::filled(block_size)
-    let edit = GraphTopologyEdit::replace_node(0, DspNode::constant(3.0))
+    let edit = GraphTopologyEdit::replace_node("n0", DspNode::constant(3.0))
     b.bench(name="replace_node/\{block_size}", fn() {
       tc.queue_topology_edit(edit).unwrap()
       tc.process(ctx, output)
@@ -622,31 +620,26 @@ test "bench/topology/replace_node" (b : @bench.T) {
 /// to its original size every two process() calls, keeping measurements stable.
 /// The cost measured is one insert recompile + one delete recompile per iteration.
 test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
-  let nodes = build_bench_fm_voice().nodes()
+  let document = build_bench_fm_voice().document()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let tc = DspTopologyController::from_nodes(
-      nodes,
+    let tc = DspTopologyController::from_document(
+      document,
       ctx,
       crossfade_samples=block_size,
     ).unwrap()
     let output = AudioBuffer::filled(block_size)
-    let last_index = nodes.length() - 1
     let insert_edit = GraphTopologyEdit::insert_node(
-      last_index,
-      GraphTopologyInputSlot::Input0,
-      DspNode::gain(-1, 0.9),
+      "bench_gain",
+      DspNode::gain("n10", 0.9),
+      retarget="n11",
+      slot=GraphTopologyInputSlot::Input0,
     )
-    // WHY delete targets last_index + 1: after insert, the new gain node is
-    // appended at index last_index + 1. The output node (at last_index) was
-    // rewired to read from the new gain. Deleting the gain (last_index + 1)
-    // and retargeting output (last_index) back to its original source restores
-    // the graph to its pre-insert state.
     let delete_edit = GraphTopologyEdit::delete_node(
-      last_index + 1,
-      last_index,
-      GraphTopologyInputSlot::Input0,
-      last_index + 1,
+      "bench_gain",
+      retarget="n11",
+      slot=GraphTopologyInputSlot::Input0,
+      replacement="n10",
     )
     b.bench(name="insert_delete_roundtrip/\{block_size}", fn() {
       tc.queue_topology_edit(insert_edit).unwrap()

@@ -45,28 +45,33 @@ test "current_block exposes sample range and logical arc" {
 
 ///|
 /// Helper: build a VoicePool with a minimal osc→adsr→envelope_gain→output
-/// template. Envelope_gain wires the ADSR at index 1 into the signal path so
-/// `VoicePool constructor`'s orphan-ADSR gate accepts it; swapping to bare `gain(0)`
-/// would orphan the ADSR and be rejected.
+/// template. `amp` wires the ADSR named `env` into the signal path so the
+/// constructor's orphan-ADSR gate accepts it.
 /// The 0.3 ms release at 48 kHz lasts about 14 samples: the first 128-sample
 /// block after gate-off contains a tail, and the following block is silent.
 /// Release/Kill tests deliberately use this timing to distinguish their effects.
 fn make_test_pool() -> (
   @moondsp.BoundVoicePool,
-  Array[@moondsp.DspNode],
+  @moondsp.GraphDocument,
   @moondsp.DspContext,
 ) raise {
-  let template : Array[@moondsp.DspNode] = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=0.01,
-      decay_ms=0.1,
-      sustain=0.7,
-      release_ms=0.3,
+  let template = @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=0.01,
+        decay_ms=0.1,
+        sustain=0.7,
+        release_ms=0.3,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
-    @moondsp.DspNode::output(2),
-  ]
+    (
+      "amp",
+      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.DspNode::output("amp")),
+  ])
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
@@ -78,7 +83,7 @@ fn make_test_pool() -> (
       @moondsp.ControlBindingBuilder()
       .bind(
         key=@moondsp.Control::Note,
-        node_index=0,
+        node="osc",
         slot=@moondsp.GraphParamSlot::Value0,
         unit=MidiToHz,
       )
@@ -313,7 +318,11 @@ test "Retune changes the sounding voice without detaching its note" {
   // Mute the envelope gain rather than asserting oscillator sample values.
   let mute = @scheduler.VoiceControlBatch(
     instrument=0,
-    @moondsp.GraphControl::set_param(2, @moondsp.GraphParamSlot::Value0, 0.0),
+    @moondsp.GraphControl::set_param(
+      "amp",
+      @moondsp.GraphParamSlot::Value0,
+      0.0,
+    ),
   )
   let outcome = sched
     .apply_pattern_voice_effect_result(
@@ -353,11 +362,15 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   // A valid mutation followed by an invalid one must not partially apply.
   let invalid = @scheduler.VoiceControlBatch(
     instrument=0,
-    @moondsp.GraphControl::set_param(2, @moondsp.GraphParamSlot::Value0, 0.0),
+    @moondsp.GraphControl::set_param(
+      "amp",
+      @moondsp.GraphParamSlot::Value0,
+      0.0,
+    ),
     rest=[
       @moondsp.GraphControl::set_param(
-        99,
-        @moondsp.GraphParamSlot::Value0,
+        "osc",
+        @moondsp.GraphParamSlot::DelaySamples,
         880.0,
       ),
     ],
@@ -493,23 +506,35 @@ test "Retune preflights later voices before mutating the first voice" {
       ),
     )
     s.render_block(left, right)
-    // Old voices keep ADSR at index 1; new voices have an oscillator there.
+    // Old voices have an ADSR named `env`; new voices name theirs `gate`.
     p
     .set_template(
-      @moondsp.AnalyzedGraph::analyze([
-        @moondsp.DspNode::adsr(
-          attack_ms=0.01,
-          decay_ms=0.1,
-          sustain=0.7,
-          release_ms=0.3,
-        ),
-        @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-        @moondsp.DspNode::envelope_gain(input=1, envelope=0, amount=1.0),
-        @moondsp.DspNode::output(2),
-      ]),
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          (
+            "gate",
+            @moondsp.DspNode::adsr(
+              attack_ms=0.01,
+              decay_ms=0.1,
+              sustain=0.7,
+              release_ms=0.3,
+            ),
+          ),
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+          (
+            "amp",
+            @moondsp.DspNode::envelope_gain(
+              input="osc",
+              envelope="gate",
+              amount=1.0,
+            ),
+          ),
+          ("out", @moondsp.DspNode::output("amp")),
+        ]),
+      ),
       @moondsp.ControlBindingBuilder().bind(
         key=@moondsp.Control::Note,
-        node_index=1,
+        node="osc",
         slot=@moondsp.GraphParamSlot::Value0,
       ),
     )
@@ -529,9 +554,17 @@ test "Retune preflights later voices before mutating the first voice" {
   @debug.assert_eq(sched.active_note_count(), 2)
   let controls = @scheduler.VoiceControlBatch(
     instrument=0,
-    @moondsp.GraphControl::set_param(2, @moondsp.GraphParamSlot::Value0, 0.0),
+    @moondsp.GraphControl::set_param(
+      "amp",
+      @moondsp.GraphParamSlot::Value0,
+      0.0,
+    ),
     rest=[
-      @moondsp.GraphControl::set_param(1, @moondsp.GraphParamSlot::Value2, 0.0),
+      @moondsp.GraphControl::set_param(
+        "env",
+        @moondsp.GraphParamSlot::Value2,
+        0.0,
+      ),
     ],
   )
   assert_true(
@@ -889,17 +922,23 @@ test "render_block: dense pattern fires multiple note-ons per block" {
 
 ///|
 test "render_block: stolen voice gate-off is harmless" {
-  let template : Array[@moondsp.DspNode] = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=0.01,
-      decay_ms=0.1,
-      sustain=0.7,
-      release_ms=0.3,
+  let template = @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=0.01,
+        decay_ms=0.1,
+        sustain=0.7,
+        release_ms=0.3,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
-    @moondsp.DspNode::output(2),
-  ]
+    (
+      "amp",
+      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.DspNode::output("amp")),
+  ])
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
@@ -910,7 +949,7 @@ test "render_block: stolen voice gate-off is harmless" {
       ctx,
       @moondsp.ControlBindingBuilder().bind(
         key=@moondsp.Control::Note,
-        node_index=0,
+        node="osc",
         slot=@moondsp.GraphParamSlot::Value0,
       ),
       max_voices=1,
@@ -1217,12 +1256,14 @@ test "deferred song replacement preserves selected layer provenance" {
 ///|
 test "Retune changes only its instrument's voices" {
   let (synth, _, ctx) = make_test_pool()
-  // Node 2 is the synth's envelope gain; this graph has no node 2.
+  // The other graph has no `amp` node.
   let other = @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze([
-      @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 220.0),
-      @moondsp.DspNode::output(0),
-    ]),
+    @moondsp.AnalyzedGraph::analyze(
+      @moondsp.GraphDocument::of([
+        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 220.0)),
+        ("out", @moondsp.DspNode::output("osc")),
+      ]),
+    ),
     ctx,
     @moondsp.ControlBindingBuilder(),
     max_voices=4,
@@ -1248,7 +1289,11 @@ test "Retune changes only its instrument's voices" {
   @debug.assert_eq(other.active_voice_count(), 1)
   let mute = @scheduler.VoiceControlBatch(
     instrument=1,
-    @moondsp.GraphControl::set_param(2, @moondsp.GraphParamSlot::Value0, 0.0),
+    @moondsp.GraphControl::set_param(
+      "amp",
+      @moondsp.GraphParamSlot::Value0,
+      0.0,
+    ),
   )
   let outcome = sched
     .apply_pattern_voice_effect_result(

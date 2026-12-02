@@ -16,36 +16,42 @@ enum MiniGraphBridgeError {
 ///|
 fn prepared_bd_graph_template(
   ctx : @moondsp.DspContext,
-) -> MiniGraphPreparedTemplate {
-  let nodes = [
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 110.0),
-    @moondsp.DspNode::biquad(
-      input=0,
-      mode=@moondsp.BiquadMode::LowPass,
-      cutoff_hz=800.0,
-      q=0.707,
+) -> MiniGraphPreparedTemplate raise @moondsp.GraphDocumentError {
+  let document = @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 110.0)),
+    (
+      "lpf",
+      @moondsp.DspNode::biquad(
+        input="osc",
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=800.0,
+        q=0.707,
+      ),
     ),
-    @moondsp.DspNode::biquad(
-      input=1,
-      mode=@moondsp.BiquadMode::HighPass,
-      cutoff_hz=20.0,
-      q=0.707,
+    (
+      "hpf",
+      @moondsp.DspNode::biquad(
+        input="lpf",
+        mode=@moondsp.BiquadMode::HighPass,
+        cutoff_hz=20.0,
+        q=0.707,
+      ),
     ),
-    @moondsp.DspNode::gain(2, 0.2),
-    @moondsp.DspNode::output(3),
-  ]
-  let template = @moondsp.AnalyzedGraph::analyze(nodes)
+    ("amp", @moondsp.DspNode::gain("hpf", 0.2)),
+    ("out", @moondsp.DspNode::output("amp")),
+  ])
+  let template = @moondsp.AnalyzedGraph::analyze(document)
   let bindings = @moondsp.ControlBindingBuilder()
     .bind(
       key=@moondsp.Control::Lpf,
-      node_index=1,
+      node="lpf",
       slot=@moondsp.GraphParamSlot::Value0,
     )
-    .bind(key=Hpf, node_index=2, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key=Gain, node_index=3, slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key=Hpf, node="hpf", slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key=Gain, node="amp", slot=@moondsp.GraphParamSlot::Value0)
     .build(template)
     .unwrap()
-  let runtime = @moondsp.Dsp::compile_result(template, ctx).unwrap()
+  let runtime = @moondsp.Dsp::compile(template, ctx).unwrap()
   { name: "bd", bindings, runtime, }
 }
 
@@ -110,14 +116,13 @@ test "Mini graph boundary: sound selects template and controls resolve" {
   )
   let resolved = resolve_mini_graph_controls(event, [bd]).unwrap()
 
-  @debug.assert_eq(resolved.length(), 3)
-  @debug.assert_eq(resolved[0].node_index(), 1)
+  @debug.assert_eq(resolved[0].node(), "lpf")
   @debug.assert_eq(resolved[0].slot(), @moondsp.GraphParamSlot::Value0)
   @debug.assert_eq(resolved[0].value(), 1200.0)
-  @debug.assert_eq(resolved[1].node_index(), 2)
+  @debug.assert_eq(resolved[1].node(), "hpf")
   @debug.assert_eq(resolved[1].slot(), @moondsp.GraphParamSlot::Value0)
   @debug.assert_eq(resolved[1].value(), 80.0)
-  @debug.assert_eq(resolved[2].node_index(), 3)
+  @debug.assert_eq(resolved[2].node(), "amp")
   @debug.assert_eq(resolved[2].slot(), @moondsp.GraphParamSlot::Value0)
   @debug.assert_eq(resolved[2].value(), 0.5)
 

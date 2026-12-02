@@ -40,11 +40,15 @@ No DSP algorithms or hot process paths were changed for this inventory.
 
 This inventory preserves ADR-0010:
 
-- `Array[DspNode]` remains an authoring exchange type.
-- `CompiledTemplate` remains the runtime exchange type.
-- `CompiledTemplate::analyze(Array[DspNode])` remains the canonical crossing.
-- Runtime APIs must not add new bare `Array[DspNode]` public entry points except
-  documented topology-controller/authoring carve-outs.
+- `GraphDocument` (named `DspNode` entries) remains the authoring exchange
+  type; public inputs, controls, bindings, topology edits, and compile
+  diagnostics address nodes by name.
+- `AnalyzedGraph` (internally the analyzed template) remains the runtime
+  exchange type.
+- `AnalyzedGraph::analyze(GraphDocument)` remains the canonical crossing.
+- Runtime APIs must not add public entry points that take bare node arrays or
+  node positions. Internal raw-compile paths (`compile_raw(nodes, names,
+  context)`) remain the documented topology-controller/authoring carve-outs.
 
 It also preserves ADR-0015:
 
@@ -199,7 +203,7 @@ split candidates by themselves.
 | Symbol | Category | Notes |
 | --- | --- | --- |
 | `GraphInputSlot` | C | Compile-diagnostic input-slot enum (`Input0`, `Input1`). |
-| `GraphCompileError` | C | Typed compile rejection enum. Variants: invalid sample rate, missing/multiple/wrong output, invalid input/param/delay, unreachable node, invalid/duplicate feedback, invalid terminal shape, internal rejection. |
+| `GraphCompileError` | C | Typed compile rejection enum. Variants: missing/multiple/wrong output, invalid param/delay, unreachable node, invalid/duplicate feedback, invalid terminal shape. Node operands are authoring positions; the public `graph` facade reports them as node names. |
 | `Show for GraphCompileError` | C | Diagnostic formatting. |
 | `CompiledDsp::compile_result` | C | Mono typed compile entry point. |
 | `CompiledStereoDsp::compile_result` | C | Stereo typed compile entry point. |
@@ -233,7 +237,7 @@ split candidates by themselves.
 
 | Symbol | Category | Notes |
 | --- | --- | --- |
-| `GraphControlError` | R | Runtime control rejection enum. Variants: invalid index, orphan node, invalid gate, invalid slot, invalid param value, missing runtime state. |
+| `GraphControlError` | R | Runtime control rejection enum, addressed by node name. Variants: unknown node, orphan node, invalid gate, invalid slot, invalid param value, missing runtime state. |
 | `Show for GraphControlError` | R | Diagnostic formatting. |
 | `CompiledDsp::apply_control` | R | Mono control application wrapper. |
 | `CompiledDsp::apply_controls` | R | Mono transactional batch application wrapper. |

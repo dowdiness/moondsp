@@ -50,8 +50,8 @@ pub fn SongVoiceScope::layer(
 }
 
 ///|
-/// Graph controls for the voices of one instrument: node indices only mean
-/// something for that instrument's graph.
+/// Graph controls for the voices of one instrument address that instrument's
+/// graph by node name.
 pub struct VoiceControlBatch {
   priv instrument : Int32
   priv controls : Array[@moondsp.GraphControl]

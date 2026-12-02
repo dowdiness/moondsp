@@ -2,7 +2,10 @@
 fn analyzed_optimized_graph(
   nodes : Array[@model.DspNode],
 ) -> (Array[@model.DspNode], FixedArray[Int32]) {
-  let analyzed = AnalyzedGraph::analyze(nodes)
+  let analyzed = AnalyzedGraph::analyze(
+    nodes,
+    FixedArray::makei(nodes.length(), i => "n\{i}"),
+  )
   (analyzed.optimized_nodes(), analyzed.index_map())
 }
 

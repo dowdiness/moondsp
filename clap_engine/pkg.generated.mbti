@@ -18,7 +18,7 @@ pub const CLAP_PARAM_RESONANCE : Int32 = 3
 
 pub const CLAP_PARAM_VOICE_GAIN : Int32 = 1
 
-pub fn default_synth_template() -> Array[@graph.DspNode]
+pub fn default_synth_template() -> @graph.GraphDocument
 
 // Errors
 #derive(Eq, @debug.Debug)

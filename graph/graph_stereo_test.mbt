@@ -4,13 +4,13 @@ test "compiled stereo dsp pans mono input to stereo output" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -30,14 +30,14 @@ test "compiled stereo dsp applies stereo gain after pan" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_gain(input=1, amount=HALF_GAIN),
-    @graph.DspNode::stereo_output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    ("stereo_gain", @graph.DspNode::stereo_gain(input="pan", amount=HALF_GAIN)),
+    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -62,14 +62,14 @@ test "compiled stereo dsp preserves constant-fed mono gain controls" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(3.0),
-    @graph.DspNode::gain(0, 0.5),
-    @graph.DspNode::pan(1, PAN_CENTER),
-    @graph.DspNode::stereo_output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(3.0)),
+    ("gain", @graph.DspNode::gain("constant", 0.5)),
+    ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -81,7 +81,7 @@ test "compiled stereo dsp preserves constant-fed mono gain controls" {
 
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 2.0),
+      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 2.0),
     )
     is Ok(_),
   )
@@ -103,14 +103,17 @@ test "compiled stereo dsp applies stereo clip after pan" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_clip(input=1, threshold=STEREO_CLIP_THRESHOLD),
-    @graph.DspNode::stereo_output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_clip",
+      @graph.DspNode::stereo_clip(input="pan", threshold=STEREO_CLIP_THRESHOLD),
+    ),
+    ("out", @graph.DspNode::stereo_output("stereo_clip")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -130,19 +133,22 @@ test "compiled stereo dsp applies stereo biquad after pan" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_biquad(
-      input=1,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_filter",
+      @graph.DspNode::stereo_biquad(
+        input="pan",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::stereo_output(2),
-  ]
+    ("out", @graph.DspNode::stereo_output("stereo_filter")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -164,18 +170,18 @@ test "compiled stereo dsp compile matches compile output" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_gain(input=1, amount=HALF_GAIN),
-    @graph.DspNode::stereo_output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    ("stereo_gain", @graph.DspNode::stereo_gain(input="pan", amount=HALF_GAIN)),
+    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let compiled_template = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -198,18 +204,21 @@ test "compiled stereo dsp applies stereo delay after pan" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::stereo_output(2),
-  ]
+    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -233,13 +242,13 @@ test "compiled stereo dsp apply_control updates pan position" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -248,7 +257,7 @@ test "compiled stereo dsp apply_control updates pan position" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        1,
+        "pan",
         @graph.GraphParamSlot::Value0,
         PAN_HARD_RIGHT,
       ),
@@ -269,15 +278,21 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_gain(input=1, amount=UNIT_SAMPLE),
-    @graph.DspNode::stereo_clip(input=2, threshold=UNIT_SAMPLE),
-    @graph.DspNode::stereo_output(3),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_gain",
+      @graph.DspNode::stereo_gain(input="pan", amount=UNIT_SAMPLE),
+    ),
+    (
+      "stereo_clip",
+      @graph.DspNode::stereo_clip(input="stereo_gain", threshold=UNIT_SAMPLE),
+    ),
+    ("out", @graph.DspNode::stereo_output("stereo_clip")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -286,7 +301,7 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_gain",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
@@ -296,7 +311,7 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        3,
+        "stereo_clip",
         @graph.GraphParamSlot::Value0,
         STEREO_CLIP_THRESHOLD,
       ),
@@ -317,19 +332,22 @@ test "compiled stereo dsp runtime params update stereo biquad" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_biquad(
-      input=1,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_filter",
+      @graph.DspNode::stereo_biquad(
+        input="pan",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::stereo_output(2),
-  ]
+    ("out", @graph.DspNode::stereo_output("stereo_filter")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let baseline_left = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -341,7 +359,7 @@ test "compiled stereo dsp runtime params update stereo biquad" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_filter",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN * LOWPASS_CUTOFF,
       ),
@@ -350,7 +368,11 @@ test "compiled stereo dsp runtime params update stereo biquad" {
   )
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(2, @graph.GraphParamSlot::Value1, 1.2),
+      @graph.GraphControl::set_param(
+        "stereo_filter",
+        @graph.GraphParamSlot::Value1,
+        1.2,
+      ),
     )
     is Ok(_),
   )
@@ -366,18 +388,21 @@ test "compiled stereo dsp runtime params update stereo delay" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=0,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=0,
+      ),
     ),
-    @graph.DspNode::stereo_output(2),
-  ]
+    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -386,7 +411,7 @@ test "compiled stereo dsp runtime params update stereo delay" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_delay",
         @graph.GraphParamSlot::DelaySamples,
         DELAY_SAMPLES_DOUBLE,
       ),
@@ -411,22 +436,25 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::stereo_output(2),
-  ]
+    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+  ])
   let baseline = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let retuned = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let baseline_left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -439,7 +467,7 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
   assert_true(
     retuned.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_delay",
         @graph.GraphParamSlot::Value0,
         DELAY_FEEDBACK,
       ),
@@ -463,13 +491,13 @@ test "compiled stereo dsp apply_controls updates pan and source together" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_HARD_LEFT),
-    @graph.DspNode::stereo_output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_HARD_LEFT)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -478,12 +506,12 @@ test "compiled stereo dsp apply_controls updates pan and source together" {
   assert_true(
     compiled.apply_controls([
       @graph.GraphControl::set_param(
-        0,
+        "constant",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
       @graph.GraphControl::set_param(
-        1,
+        "pan",
         @graph.GraphParamSlot::Value0,
         PAN_CENTER,
       ),
@@ -509,18 +537,21 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, ZERO_SAMPLE),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", ZERO_SAMPLE)),
+    (
+      "stereo_delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::stereo_output(2),
-  ]
+    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
 
@@ -528,7 +559,7 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_delay",
         @graph.GraphParamSlot::DelaySamples,
         -1.0,
       ),
@@ -539,7 +570,7 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_delay",
         @graph.GraphParamSlot::DelaySamples,
         5.0,
       ),
@@ -550,7 +581,7 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_delay",
         @graph.GraphParamSlot::DelaySamples,
         3.0,
       ),
@@ -565,14 +596,14 @@ test "compiled dsp folds stereo graph back to mono output" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_mixdown(1),
-    @graph.DspNode::output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    ("mixdown", @graph.DspNode::stereo_mixdown("pan")),
+    ("out", @graph.DspNode::output("mixdown")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -584,28 +615,38 @@ test "compiled dsp folds stereo graph back to mono output" {
   }
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(2, @graph.GraphParamSlot::Value0, 1.0),
+      @graph.GraphControl::set_param(
+        "mixdown",
+        @graph.GraphParamSlot::Value0,
+        1.0,
+      ),
     )
     is Err(_),
   )
 }
 
 ///|
-test "compiled dsp runtime params update stereo nodes before mixdown" {
+test "compiled dsp runtime params update stereo document before mixdown" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_gain(input=1, amount=UNIT_SAMPLE),
-    @graph.DspNode::stereo_clip(input=2, threshold=UNIT_SAMPLE),
-    @graph.DspNode::stereo_mixdown(3),
-    @graph.DspNode::output(4),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_gain",
+      @graph.DspNode::stereo_gain(input="pan", amount=UNIT_SAMPLE),
+    ),
+    (
+      "stereo_clip",
+      @graph.DspNode::stereo_clip(input="stereo_gain", threshold=UNIT_SAMPLE),
+    ),
+    ("mixdown", @graph.DspNode::stereo_mixdown("stereo_clip")),
+    ("out", @graph.DspNode::output("mixdown")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -613,7 +654,7 @@ test "compiled dsp runtime params update stereo nodes before mixdown" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_gain",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN,
       ),
@@ -623,7 +664,7 @@ test "compiled dsp runtime params update stereo nodes before mixdown" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        3,
+        "stereo_clip",
         @graph.GraphParamSlot::Value0,
         STEREO_CLIP_THRESHOLD,
       ),
@@ -638,12 +679,12 @@ test "compiled dsp runtime params update stereo nodes before mixdown" {
   assert_true(
     compiled.apply_controls([
       @graph.GraphControl::set_param(
-        2,
+        "stereo_gain",
         @graph.GraphParamSlot::Value0,
         UNIT_SAMPLE,
       ),
       @graph.GraphControl::set_param(
-        3,
+        "stereo_clip",
         @graph.GraphParamSlot::Value0,
         UNIT_SAMPLE,
       ),
@@ -658,20 +699,23 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_biquad(
-      input=1,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_filter",
+      @graph.DspNode::stereo_biquad(
+        input="pan",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::stereo_mixdown(2),
-    @graph.DspNode::output(3),
-  ]
+    ("mixdown", @graph.DspNode::stereo_mixdown("stereo_filter")),
+    ("out", @graph.DspNode::output("mixdown")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -679,7 +723,7 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_filter",
         @graph.GraphParamSlot::Value0,
         HALF_GAIN * LOWPASS_CUTOFF,
       ),
@@ -688,7 +732,11 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
   )
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(2, @graph.GraphParamSlot::Value1, 1.2),
+      @graph.GraphControl::set_param(
+        "stereo_filter",
+        @graph.GraphParamSlot::Value1,
+        1.2,
+      ),
     )
     is Ok(_),
   )
@@ -705,19 +753,22 @@ test "compiled dsp applies stereo delay before mixdown" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::stereo_mixdown(2),
-    @graph.DspNode::output(3),
-  ]
+    ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
+    ("out", @graph.DspNode::output("mixdown")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -736,19 +787,22 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=0,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=0,
+      ),
     ),
-    @graph.DspNode::stereo_mixdown(2),
-    @graph.DspNode::output(3),
-  ]
+    ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
+    ("out", @graph.DspNode::output("mixdown")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -756,7 +810,7 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_delay",
         @graph.GraphParamSlot::DelaySamples,
         DELAY_SAMPLES_DOUBLE,
       ),
@@ -777,23 +831,26 @@ test "compiled dsp runtime params update stereo delay feedback before mixdown" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
+    (
+      "stereo_delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::stereo_mixdown(2),
-    @graph.DspNode::output(3),
-  ]
+    ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
+    ("out", @graph.DspNode::output("mixdown")),
+  ])
   let baseline = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let retuned = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let baseline_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -804,7 +861,7 @@ test "compiled dsp runtime params update stereo delay feedback before mixdown" {
   assert_true(
     retuned.apply_control(
       @graph.GraphControl::set_param(
-        2,
+        "stereo_delay",
         @graph.GraphParamSlot::Value0,
         DELAY_FEEDBACK,
       ),
@@ -832,13 +889,13 @@ test "stereo process: clean graph has zero sanitized count" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(1.0),
-    @graph.DspNode::pan(0, 0.0),
-    @graph.DspNode::stereo_output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(1.0)),
+    ("pan", @graph.DspNode::pan("constant", 0.0)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
   let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let left = AudioBuffer::filled(SMALL_BLOCK_SIZE)

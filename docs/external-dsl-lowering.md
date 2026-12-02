@@ -11,110 +11,102 @@ compile diagnostics), the Mini/graph bridge contract in
 
 ```text
 validated authoring graph
-  -> Array[DspNode]
+  -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
   -> Dsp::compile_result / StereoDsp::compile_result
   -> compile, hot-swap, or voice-pool replacement on the control side
 ```
 
-Parser, projection, semantic lowering, `AnalyzedGraph::analyze`, binding
-validation, and compile are editor/control-thread work. They are not audio-hot
-path work. The audio thread should only process already compiled graphs and
-apply block-boundary controls or swaps.
+Parser, projection, semantic lowering, `GraphDocument::of`,
+`AnalyzedGraph::analyze`, binding validation, and compile are
+editor/control-thread work. They are not audio-hot path work. The audio thread
+should only process already compiled graphs and apply block-boundary controls
+or swaps.
 
 ## What the external DSL owns
 
 An external DSL owns source-level facts that MoonDsp cannot reconstruct from a
-flat graph:
+graph:
 
 - source ranges and diagnostics for parser/projection errors;
-- stable authoring node IDs;
-- the current mapping from stable IDs to authoring array indices;
-- control keys and their target stable IDs plus `GraphParamSlot`s;
+- the name of every node, stable across edits;
+- control keys and their target node names plus `GraphParamSlot`s;
 - last-good source/lowering state if the current edit is invalid.
 
-Reject syntax errors, unresolved IDs, type errors, ambiguous names, and other
-source-language failures before constructing `Array[DspNode]`. Do not encode
+Reject syntax errors, unresolved names, type errors, ambiguous names, and other
+source-language failures before building a `GraphDocument`. Do not encode
 those failures as sentinel graph nodes just to hand them to MoonDsp.
 
-## Required `DspNode` array contract
+## `GraphDocument` contract
 
-The array passed to `AnalyzedGraph::analyze` is an authoring graph snapshot.
-It should satisfy these invariants:
+A `GraphDocument` is the authoring graph snapshot. `GraphDocument::of` takes
+`(name, DspNode)` entries in authoring order and checks:
 
-- Build nodes through the public `DspNode` constructors.
-- `input0` and `input1` values are authoring indices into the same array for
-  slots that the node kind uses. The array does not have to be topologically
-  sorted; MoonDsp sorts the reachable graph during compile.
+- every name is a valid id (`[A-Za-z0-9_.:-]`, non-empty) and names one entry
+  (`InvalidNodeId`, `DuplicateNodeId`);
+- every input a node names is an entry of the document (`MissingNodeId`).
+  An input may name a later entry; that is a feedback edge.
+
+The entries do not have to be topologically sorted; MoonDsp sorts the reachable
+graph during compile. Beyond that:
+
 - Choose one terminal shape for the compile path: one `Output` for mono
-  `Dsp`, or one `StereoOutput` for terminal-stereo
-  `StereoDsp`.
+  `Dsp`, or one `StereoOutput` for terminal-stereo `StereoDsp`.
 - Numeric parameters should satisfy the domains in
-  `docs/technical-reference.md` (finite frequencies/gains, valid
-  filter cutoffs, valid delay lengths and feedback, positive clip thresholds,
-  and so on). If they do not, `compile_result` returns a typed
-  `GraphCompileError`.
-- Dead authoring nodes may exist in the snapshot. They remain visible to
+  `docs/technical-reference.md`. If they do not, `compile_result` returns a
+  typed `GraphCompileError` naming the node.
+- Dead nodes may exist in the document. They remain visible to
   `AnalyzedGraph` equality, but optimization can eliminate them. Do not bind
   controls or voice gates to nodes that the analyzed template eliminates.
-- Runtime controls target original authoring indices, not optimized runtime
-  indices.
+- Runtime controls, bindings, topology edits and compile diagnostics address
+  nodes by name. `GraphDocument::edit` applies topology edits by name; a name
+  an edit removes is retired and never names a new node.
 
 ## What `AnalyzedGraph::analyze` does
 
-`AnalyzedGraph::analyze(Array[DspNode])` is the single canonical crossing
-from authoring data to the runtime template artifact. It snapshots the input
-array, runs graph optimization/liveness analysis once, and retains the mapping
-from authoring indices to optimized nodes.
+`AnalyzedGraph::analyze(GraphDocument)` is the single canonical crossing
+from authoring data to the runtime template artifact. It snapshots the
+document and runs graph optimization/liveness analysis once.
 
-`analyze` is deliberately infallible and does not take a `DspContext`. It is
-not a source validator and not a numeric-domain validator. Use
-`compile_result` for MoonDsp graph rejection after analysis.
+`analyze` is infallible and does not take a `DspContext`. It is not a
+numeric-domain validator. Use `compile_result` for MoonDsp graph rejection
+after analysis.
 
 ## Compile and last-good behavior
 
 Use `Dsp::compile_result(template, context)` or
 `StereoDsp::compile_result(template, context)` when an editor or DSL
-needs diagnostics. The older `compile(...) -> Self?` APIs remain compatibility
-entry points, but they intentionally do not explain rejections.
+needs diagnostics; `compile(...) -> Self?` does not explain rejections.
 
 On `Err(GraphCompileError)`, keep the last-good runtime graph/template alive,
-show the diagnostic through the external DSL's source mapping, and do not queue
-a hot-swap or replace a voice-pool template. Node-indexed compile diagnostics
-are reported as authoring indices when MoonDsp can map them back.
+show the diagnostic through the external DSL's source mapping by node name,
+and do not queue a hot-swap or replace a voice-pool template.
 
 ## Control bindings
 
-A lowering layer should retain enough data to rebuild bindings for every valid
-snapshot:
-
-1. stable external control key;
-2. stable target node ID;
-3. current authoring index for that node ID;
-4. target `GraphParamSlot`.
-
-After `AnalyzedGraph::analyze`, call `ControlBindingBuilder::build` with the
-same analyzed template. The builder checks authoring-index bounds, slot
-compatibility, post-optimization liveness, and duplicate keys. Rebuild the
-`ControlBindingMap` whenever the template changes; a map is proven only against
-the template it was built with.
+A lowering layer keeps, for every control, its external key, target node name
+and `GraphParamSlot`. After `AnalyzedGraph::analyze`, call
+`ControlBindingBuilder::build` with the same analyzed template. The builder
+checks that each named node exists, slot compatibility, post-optimization
+liveness, and duplicate keys. Rebuild the `ControlBindingMap` whenever the
+template changes; a map is proven only against the template it was built with.
 
 ## Public example
 
 ```moonbit
 let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
 
-// Produced by a validated external DSL. Comments show stable external IDs.
-let nodes = [
-  DspNode::oscillator(Waveform::Sine, 440.0), // id: "osc"
-  DspNode::gain(0, 0.25), // id: "amp"
-  DspNode::output(1), // id: "out"
-]
+// Produced by a validated external DSL.
+let document = GraphDocument::of([
+  ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+  ("amp", DspNode::gain("osc", 0.25)),
+  ("out", DspNode::output("amp")),
+])
 
-let template = AnalyzedGraph::analyze(nodes)
+let template = AnalyzedGraph::analyze(document)
 let bindings = ControlBindingBuilder()
-  .bind(key="freq", node_index=0, slot=GraphParamSlot::Value0)
-  .bind(key="gain", node_index=1, slot=GraphParamSlot::Value0)
+  .bind(key="freq", node="osc", slot=GraphParamSlot::Value0)
+  .bind(key="gain", node="amp", slot=GraphParamSlot::Value0)
   .build(template)
 
 match Dsp::compile_result(template, context) {
@@ -124,8 +116,8 @@ match Dsp::compile_result(template, context) {
     ignore(next_runtime)
   }
   Err(error) => {
-    // Editor side: keep the previous runtime alive and map `error` through
-    // the external DSL's authoring-index -> source-range table.
+    // Editor side: keep the previous runtime alive and map the node names in
+    // `error` to source ranges.
     ignore(error)
   }
 }
@@ -134,8 +126,8 @@ match Dsp::compile_result(template, context) {
 For an external semantic failure, stop earlier:
 
 ```text
-source edit -> parse/project/lower -> Err(unresolved stable node id)
+source edit -> parse/project/lower -> Err(unresolved node name)
 ```
 
-No `Array[DspNode]` is produced in that case, so the current runtime template is
+No `GraphDocument` is built in that case, so the current runtime template is
 left untouched.

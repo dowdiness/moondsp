@@ -1,7 +1,7 @@
 ///|
 pub(all) enum GraphControlTarget {
-  Param(Int32, GraphParamSlot)
-  Gate(Int32)
+  Param(String, GraphParamSlot)
+  Gate(String)
 }
 
 ///|
@@ -77,19 +77,18 @@ fn Dsp::resolve_targets(
   let graph = self.0
   let bindings = []
   for target in targets {
-    let authoring = match target {
-      Param(i, _) | Gate(i) => i
+    let name = match target {
+      Param(name, _) | Gate(name) => name
     }
-    guard authoring >= 0 && authoring < graph.index_map.length() else {
-      return Err(InvalidNodeIndex(authoring))
-    }
+    let authoring = graph.position(name)
+    guard authoring >= 0 else { return Err(UnknownNode(name)) }
     let index = graph.index_map[authoring]
-    guard index >= 0 else { return Err(OrphanNode(authoring)) }
+    guard index >= 0 else { return Err(OrphanNode(name)) }
     let node = graph.template[index]
     match target {
       Param(_, slot) => {
         guard @model.param_domain(node, slot) is Some(domain) else {
-          return Err(InvalidSlotForNode(authoring, node.kind(), slot))
+          return Err(InvalidSlotForNode(name, node.kind(), slot))
         }
         bindings.push(
           ResolvedControlTarget::Param(authoring, index, slot, domain),
@@ -97,7 +96,7 @@ fn Dsp::resolve_targets(
       }
       Gate(_) => {
         guard graph.nodes[index] is Adsr(env~, ..) else {
-          return Err(InvalidGateNode(authoring, node.kind()))
+          return Err(InvalidGateNode(name, node.kind()))
         }
         bindings.push(ResolvedControlTarget::Gate(authoring, env))
       }

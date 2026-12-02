@@ -50,7 +50,7 @@ worklet messages.
 
 The implementation is MoonBit-first: `engine/` owns `GraphEngine`,
 `MountedGraph`, and checked domain errors, re-exported from the root package.
-Native MoonBit callers use `engine.mount(Array[DspNode])`, handle methods,
+Native MoonBit callers use `engine.mount(GraphDocument)` with named nodes, handle methods,
 and `engine.process(AudioBuffer)` directly. See the checked examples in
 [`engine/README.mbt.md`](../engine/README.mbt.md#mount-and-play-a-graph) and the authoritative
 [engine contract](technical-reference.md#354-host-independent-graph-engine).
@@ -102,7 +102,8 @@ perform browser admission.
   a public authoring or persistence API. There is no raw-data import API.
   A description contains `nodes`, an array of 1–64 node objects. It may also
   contain `params`, a record of at most 256 exact string names mapped to finite
-  numeric initial values. Array indices identify connections. The caller
+  numeric initial values. Array indices identify connections; unlike the
+  MoonBit graph API, this wire format is positional. The caller
   supplies the graph; it is not a demo preset.
 - A scalar field may be a finite number or an exact reference
   `{ param: "name" }`. References are supported for oscillator `frequency`,
@@ -126,7 +127,8 @@ perform browser admission.
   output structure and graph semantics; exactly one mono output is required.
 - The `params` values are initial values only. They do not form a current-value
   cache: named updates subsequently change runtime targets, not the description.
-- Optional `gates` maps at most 64 exact names to authoring node indices. Each
+- Optional `gates` maps at most 64 exact names to node indices in the
+  description. Each
   target must be a reachable ADSR in the compiled graph. Invalid, non-envelope,
   or optimized-away targets reject mounting before a handle is published.
   Multiple names may refer to one envelope. All envelopes initially have closed gates.
@@ -144,9 +146,10 @@ perform browser admission.
   names from defaults and gate names from the returned map. It does not prove
   per-builder ownership or graph validity; runtime checks remain authoritative.
 - The Worklet serializes the description as JSON. MoonBit decodes the browser
-  node and parameter subset, then `GraphEngine::mount` uses the existing
-  `AnalyzedGraph::analyze` and `Dsp::compile_result` path. There is
-  no JS node validator, DSP implementation, or second compiler.
+  node and parameter subset, naming node `i` `"n{i}"`, and analyzes and
+  compiles it with the same graph analyzer and compiler as
+  `GraphEngine::mount`. There is no JS node validator, DSP implementation, or
+  second compiler.
 - The browser's 64-node description and 256-parameter limits are adapter
   constraints; the direct MoonBit API accepts canonical nodes supported by the
   mono compiler.
@@ -583,14 +586,15 @@ wire-message, or ABI alias remains. Ship the JS, Worklet, and Wasm together.
 The former JavaScript `applyControls()` method and `GraphControl` type are
 removed, without an alias. Declare parameters and gates on the graph and use
 `update` instead. The unused `graph_host_apply_controls` JSON ABI is also removed.
-The native MoonBit `MountedGraph::apply_controls` API remains independent.
+The native MoonBit `MountedGraph::apply_controls` API remains independent and
+addresses nodes by name.
 Updates take effect between render callbacks, not at sample timestamps.
 
 JS rejects unknown names before transport; MoonBit validates the whole numeric
 batch before changing runtime state. Invalid names, values, or gate targets
 reject with `INVALID_CONTROL`; preceding controls do not take effect.
-An error's `nodeIndex`, when present, is the original authoring index, not the
-optimized execution index. Lifecycle errors take
+An error's `nodeIndex`, when present, is the node's index in the graph
+description, not the optimized execution index. Lifecycle errors take
 precedence. Gate-off starts the release tail; keep the graph playing until it
 finishes. `pause()` freezes the envelope and is not a substitute for gate-off.
 The numeric batch has capacity 320 (64 nodes × at most four parameter fields,
@@ -620,7 +624,8 @@ poisons the batch until the next begin; a failed update never commits a prefix.
 This replaces the previous JSON-input meaning of `graph_host_update`, without
 a fallback. Errors cross the Wasm boundary as separate primitive fields, not
 JSON: `graph_host_error_length/char` read the message as UTF-16 code units;
-`graph_host_error_node_index` returns an original node index or -1.
+`graph_host_error_node_index` returns the node's index in the graph description
+or -1.
 `graph_host_error_code` returns 0 for no error, 1 `INVALID_STATE`, 2 `ENGINE_CLOSED`,
 3 `MOUNT_CLOSED`, 4 `MOUNT_REJECTED`, 5 `INVALID_HANDLE`, 6 `PROCESSOR_FAILED`,
 7 `INVALID_CONTROL`, or 8 `INVALID_GRAPH`. Read the fields synchronously after

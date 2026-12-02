@@ -4,12 +4,12 @@ test "compiled dsp renders a constant graph" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(QUARTER_SAMPLE),
-    @graph.DspNode::output(0),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
+    ("out", @graph.DspNode::output("src")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -28,14 +28,14 @@ test "compiled dsp renders an oscillator gain clip chain" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ),
-    @graph.DspNode::gain(0, HALF_GAIN),
-    @graph.DspNode::clip(1, CLIP_THRESHOLD),
-    @graph.DspNode::output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
+    ("amp", @graph.DspNode::gain("osc", HALF_GAIN)),
+    ("clip", @graph.DspNode::clip("amp", CLIP_THRESHOLD)),
+    ("out", @graph.DspNode::output("clip")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -55,14 +55,14 @@ test "compiled dsp mixes two constants" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(QUARTER_SAMPLE),
-    @graph.DspNode::constant(NEGATIVE_MIX_SAMPLE),
-    @graph.DspNode::mix(0, 1),
-    @graph.DspNode::output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("a", @graph.DspNode::constant(QUARTER_SAMPLE)),
+    ("b", @graph.DspNode::constant(NEGATIVE_MIX_SAMPLE)),
+    ("mix", @graph.DspNode::mix("a", "b")),
+    ("out", @graph.DspNode::output("mix")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -81,9 +81,12 @@ test "compiled dsp noise graph stays bounded and non-zero" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [@graph.DspNode::noise(NOISE_SEED), @graph.DspNode::output(0)]
+  let document = @graph.GraphDocument::of([
+    ("noise", @graph.DspNode::noise(NOISE_SEED)),
+    ("out", @graph.DspNode::output("noise")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -102,24 +105,29 @@ test "compiled dsp applies adsr envelope through multiply" {
     sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::output(1),
-    @graph.DspNode::mul(3, 2),
-    @graph.DspNode::adsr(
-      attack_ms=ADSR_ATTACK_MS,
-      decay_ms=ADSR_DECAY_MS,
-      sustain=ADSR_SUSTAIN_LEVEL,
-      release_ms=ADSR_RELEASE_MS,
+  let document = @graph.GraphDocument::of([
+    ("out", @graph.DspNode::output("voice")),
+    ("voice", @graph.DspNode::mul("env", "constant")),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=ADSR_ATTACK_MS,
+        decay_ms=ADSR_DECAY_MS,
+        sustain=ADSR_SUSTAIN_LEVEL,
+        release_ms=ADSR_RELEASE_MS,
+      ),
     ),
-    @graph.DspNode::constant(UNIT_SAMPLE),
-  ]
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
-  assert_true(compiled.apply_control(@graph.GraphControl::gate_on(2)) is Ok(_))
+  assert_true(
+    compiled.apply_control(@graph.GraphControl::gate_on("env")) is Ok(_),
+  )
   compiled.process(context, output)
 
   @debug.assert_eq(output.get(0), UNIT_SAMPLE)
@@ -127,7 +135,9 @@ test "compiled dsp applies adsr envelope through multiply" {
   @debug.assert_eq(output.get(2), ADSR_SUSTAIN_LEVEL)
   @debug.assert_eq(output.get(3), ADSR_SUSTAIN_LEVEL)
 
-  assert_true(compiled.apply_control(@graph.GraphControl::gate_off(2)) is Ok(_))
+  assert_true(
+    compiled.apply_control(@graph.GraphControl::gate_off("env")) is Ok(_),
+  )
   compiled.process(context, output)
 
   @debug.assert_eq(output.get(0), 0.125)
@@ -142,18 +152,21 @@ test "compiled dsp applies low-pass biquad in graph" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::biquad(
-      input=0,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="src",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("filter")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -173,17 +186,20 @@ test "compiled dsp applies delay line in graph across blocks" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="src",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -213,12 +229,12 @@ test "compiled dsp silences when runtime block exceeds compiled capacity" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(QUARTER_SAMPLE),
-    @graph.DspNode::output(0),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
+    ("out", @graph.DspNode::output("src")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     compile_context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE, init=UNIT_SAMPLE)
@@ -234,13 +250,13 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(OSCILLATOR_FREQ),
-    @graph.DspNode::oscillator_from(0, Waveform::Sine),
-    @graph.DspNode::output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("freq", @graph.DspNode::constant(OSCILLATOR_FREQ)),
+    ("osc", @graph.DspNode::oscillator_from("freq", Waveform::Sine)),
+    ("out", @graph.DspNode::output("osc")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -257,16 +273,16 @@ test "compiled dsp: FM oscillator with modulated frequency" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::oscillator(Waveform::Sine, 2.0),
-    @graph.DspNode::constant(300.0),
-    @graph.DspNode::gain(0, 100.0),
-    @graph.DspNode::mix(2, 1),
-    @graph.DspNode::oscillator_from(3, Waveform::Sine),
-    @graph.DspNode::output(4),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(Waveform::Sine, 2.0)),
+    ("constant", @graph.DspNode::constant(300.0)),
+    ("mod", @graph.DspNode::gain("osc", 100.0)),
+    ("freq", @graph.DspNode::mix("mod", "constant")),
+    ("carrier", @graph.DspNode::oscillator_from("freq", Waveform::Sine)),
+    ("out", @graph.DspNode::output("carrier")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -282,12 +298,12 @@ test "process: clean graph has zero sanitized count" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ),
-    @graph.DspNode::output(0),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
+    ("out", @graph.DspNode::output("osc")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -301,13 +317,14 @@ test "process: NaN constant is rejected at compile time" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(@double.not_a_number),
-    @graph.DspNode::output(0),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(@double.not_a_number)),
+    ("out", @graph.DspNode::output("src")),
+  ])
   // NaN constants are caught by validation — compile returns None
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context) is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
+    is None,
   )
 }
 
@@ -317,9 +334,12 @@ test "process: last_sanitized_count resets each call" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(1.0)),
+    ("out", @graph.DspNode::output("src")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
