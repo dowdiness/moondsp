@@ -19,6 +19,7 @@ pub(all) suberror GraphDocumentError {
   DuplicateNodeId(String)
   MissingNodeId(String)
   Topology(Int32, GraphTopologyEditError)
+  InvalidParamValue(String, GraphParam, Double)
 }
 pub fn GraphDocumentError::output(Self, &Logger) -> Unit
 pub fn GraphDocumentError::to_repr(Self) -> @debug.Repr
@@ -234,12 +235,12 @@ pub struct GraphBuilder {
   // private fields
 }
 pub fn GraphBuilder::adsr(Double, Double, Double, Double) -> Self
-pub fn GraphBuilder::analyze(Self) -> AnalyzedGraph
+pub fn GraphBuilder::analyze(Self) -> AnalyzedGraph raise GraphDocumentError
 pub fn GraphBuilder::biquad(Self, @dsp.BiquadMode, Double, Double) -> Self
 pub fn GraphBuilder::clip(Self, Double) -> Self
 pub fn GraphBuilder::constant(Double) -> Self
 pub fn GraphBuilder::delay(Self, Double, Double, Double) -> Self
-pub fn GraphBuilder::document(Self) -> GraphDocument
+pub fn GraphBuilder::document(Self) -> GraphDocument raise GraphDocumentError
 pub fn GraphBuilder::gain(Self, Double) -> Self
 pub fn GraphBuilder::mix(Self, Self) -> Self
 pub fn GraphBuilder::mul(Self, Self) -> Self
@@ -259,7 +260,6 @@ pub(all) enum GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
-  InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   InvalidFeedbackEdge(String, String, Int32)
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)

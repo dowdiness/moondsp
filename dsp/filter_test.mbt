@@ -1,23 +1,4 @@
 ///|
-test "biquad rejects invalid parameters and writes silence" {
-  let biquad = @dsp.Biquad()
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=4,
-  )
-  let buffer = @dsp.AudioBuffer::filled(4, init=1.0)
-
-  @debug.assert_eq(
-    biquad.update(context, @dsp.BiquadMode::LowPass, 0.0, 0.707),
-    false,
-  )
-
-  biquad.process(context, buffer)
-
-  assert_true(buffer.all(sample => sample == 0.0))
-}
-
-///|
 test "low-pass filter smooths a step input" {
   let biquad = @dsp.Biquad()
   let context = @dsp.DspContext(
@@ -26,7 +7,11 @@ test "low-pass filter smooths a step input" {
   )
   let buffer = @dsp.AudioBuffer::filled(8, init=1.0)
 
-  assert_true(biquad.update(context, @dsp.BiquadMode::LowPass, 1000.0, 0.707))
+  biquad.update(
+    @dsp.BiquadMode::LowPass,
+    @dsp.CutoffFrequency(1000.0, context.sample_rate()),
+    @dsp.QFactor(0.707),
+  )
 
   biquad.process(context, buffer)
 
@@ -47,7 +32,11 @@ test "high-pass filter attenuates dc across successive blocks" {
   let first = @dsp.AudioBuffer::filled(64, init=1.0)
   let second = @dsp.AudioBuffer::filled(64, init=1.0)
 
-  assert_true(biquad.update(context, @dsp.BiquadMode::HighPass, 4000.0, 0.707))
+  biquad.update(
+    @dsp.BiquadMode::HighPass,
+    @dsp.CutoffFrequency(4000.0, context.sample_rate()),
+    @dsp.QFactor(0.707),
+  )
 
   biquad.process(context, first)
   biquad.process(context, second)
@@ -65,7 +54,11 @@ test "band-pass filter rejects dc input" {
   let first = @dsp.AudioBuffer::filled(64, init=1.0)
   let second = @dsp.AudioBuffer::filled(64, init=1.0)
 
-  assert_true(biquad.update(context, @dsp.BiquadMode::BandPass, 4000.0, 0.707))
+  biquad.update(
+    @dsp.BiquadMode::BandPass,
+    @dsp.CutoffFrequency(4000.0, context.sample_rate()),
+    @dsp.QFactor(0.707),
+  )
 
   biquad.process(context, first)
   biquad.process(context, second)
@@ -82,7 +75,11 @@ test "biquad respects context block size" {
   )
   let buffer = @dsp.AudioBuffer::filled(4, init=1.0)
 
-  assert_true(biquad.update(context, @dsp.BiquadMode::LowPass, 1000.0, 0.707))
+  biquad.update(
+    @dsp.BiquadMode::LowPass,
+    @dsp.CutoffFrequency(1000.0, context.sample_rate()),
+    @dsp.QFactor(0.707),
+  )
 
   biquad.process(context, buffer)
 
@@ -123,13 +120,20 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
         BandPass => alpha
       }
       filter.reset()
-      assert_true(filter.update(context, mode, cutoff, 0.73))
+      filter.update(
+        mode,
+        @dsp.CutoffFrequency(cutoff, context.sample_rate()),
+        @dsp.QFactor(0.73),
+      )
       assert_eq(filter.tick(1.0), numerator * inverse)
     }
   }
   // A cutoff below Nyquist is valid at any sample rate; dividing first keeps
   // 2π · cutoff from overflowing at a huge one.
-  let huge = @dsp.DspContext(sample_rate=@dsp.SampleRate(1.0e308), block_size=1)
-  assert_true(filter.update(huge, @dsp.LowPass, 4.0e307, 0.73))
+  filter.update(
+    @dsp.LowPass,
+    @dsp.CutoffFrequency(4.0e307, @dsp.SampleRate(1.0e308)),
+    @dsp.QFactor(0.73),
+  )
   assert_true(@dsp.is_finite(filter.tick(1.0)))
 }

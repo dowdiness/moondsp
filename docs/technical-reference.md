@@ -698,9 +698,11 @@ The current repository already implements:
   - unreachable nodes
   - a node given the wrong channel count (`WrongChannels`)
   - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
-  - a settable parameter outside its domain (the table below), such as a
-    non-finite constant, an invalid fixed `Biquad` cutoff or Q, an `Adsr`
-    sustain above 1, or a `Delay` feedback outside the live supported range
+  - a `Biquad` cutoff at or above the Nyquist frequency of the compile rate
+    (`InvalidParamValue`); `GraphDocument::of` and `GraphDocument::edit`
+    already reject every other value outside its domain (the table below),
+    such as a non-finite constant, an `Adsr` sustain above 1, or a `Delay`
+    feedback outside the live supported range
 - runtime processing fails closed to silence if the caller requests a block size
   larger than the graph was compiled for
 - `Dsp::reset_runtime_state(...)` restores compile-time node
@@ -810,7 +812,7 @@ Current `set_param(node, param, value)` support matrix:
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Number`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
-| `Biquad` | `Cutoff`, `Q` | Validated against the compile-time sample rate |
+| `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` | `Amount` | Finite gain only |
 | `Mul` | none | No runtime params |
@@ -821,8 +823,11 @@ Current `set_param(node, param, value)` support matrix:
 | `Output` | none | No runtime params |
 
 The table is the parameter domains' only statement in code
-(`@model.param_domain`). Compile checks a template's values against it, and
-`set_param` / `apply_controls` reject a host's value outside it. A bound
+(`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
+`GraphDocument::of`/`edit` reject a value outside it at every sample rate
+(`GraphDocumentError::InvalidParamValue`), compile rejects a cutoff not below
+the compile rate's Nyquist frequency, and `set_param` / `apply_controls`
+reject a host's value outside it. A bound
 score value instead reaches a parameter through a `ParamTarget`, resolved
 once against the analyzed template, and `Dsp::write` takes it to the nearest
 value in the domain: a voice's note-on and followers cannot fail, and

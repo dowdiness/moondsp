@@ -29,7 +29,6 @@ pub(all) enum GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
-  InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   /// A feedback edge from the first node to input slot `Int32` of the second.
   InvalidFeedbackEdge(String, String, Int32)
@@ -62,8 +61,6 @@ fn graph_compile_error_from_runtime(
         graph_param_from_model(param),
         value,
       )
-    InvalidDelayTime(name, delay, max_delay) =>
-      InvalidDelayTime(name, delay, max_delay)
     UnreachableNode(name) => UnreachableNode(name)
     InvalidFeedbackEdge(source, target, slot) =>
       InvalidFeedbackEdge(source, target, slot)

@@ -11,7 +11,7 @@ fn CompiledGraph::process_feedback_graph_impl(
   clear_compiled_buffers(self.buffers)
   clear_compiled_buffers(self.left_buffers)
   clear_compiled_buffers(self.right_buffers)
-  self.prepare_feedback_biquads(context)
+  self.prepare_feedback_biquads()
   let sample_values = self.sample_values
   let left_sv = self.left_sample_values
   let right_sv = self.right_sample_values
@@ -364,28 +364,38 @@ fn process_graph_biquad(
   context : DspContext,
   buffer : AudioBuffer,
   mode : BiquadMode,
-  cutoff : Double,
-  q : Double,
+  cutoff : @dsp.CutoffFrequency,
+  q : @dsp.QFactor,
 ) -> Unit {
-  if !biquad.update(context, mode, cutoff, q) {
-    buffer.fill(0.0)
-    return
-  }
+  biquad.update(mode, cutoff, q)
   biquad.process(context, buffer)
 }
 
 ///|
-fn CompiledGraph::prepare_feedback_biquads(
-  self : CompiledGraph,
-  context : DspContext,
-) -> Unit {
+/// The cutoff in `cell`, in its domain at `sample_rate`.
+fn cutoff_frequency(
+  cell : Ref[Double],
+  sample_rate : @dsp.SampleRate,
+) -> @dsp.CutoffFrequency {
+  @dsp.CutoffFrequency::or_abort(cell.val, sample_rate)
+}
+
+///|
+fn CompiledGraph::prepare_feedback_biquads(self : CompiledGraph) -> Unit {
+  let sample_rate = self.compile_sample_rate
   for node in self.nodes {
     match node {
       Biquad(mode~, cutoff~, q~, filter~, ..) =>
-        ignore(filter.update(context, mode, cutoff.val, q.val))
+        filter.update(
+          mode,
+          cutoff_frequency(cutoff, sample_rate),
+          @dsp.QFactor::or_abort(q.val),
+        )
       StereoBiquad(mode~, cutoff~, q~, left~, right~, ..) => {
-        ignore(left.update(context, mode, cutoff.val, q.val))
-        ignore(right.update(context, mode, cutoff.val, q.val))
+        let cutoff = cutoff_frequency(cutoff, sample_rate)
+        let q = @dsp.QFactor::or_abort(q.val)
+        left.update(mode, cutoff, q)
+        right.update(mode, cutoff, q)
       }
       _ => ()
     }

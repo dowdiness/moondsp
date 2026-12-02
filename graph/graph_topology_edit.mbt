@@ -47,6 +47,7 @@ fn GraphTopologyEdit::apply_to(
       guard !raw.contains_retired_node(name) else {
         raise Topology(index, RetiredNode(name))
       }
+      node.check_params(name)
       let end = raw.length()
       match
         node.resolve(input => {
@@ -63,6 +64,7 @@ fn GraphTopologyEdit::apply_to(
     Replace(name, node) => {
       let position = raw.position(name)
       guard position >= 0 else { raise Topology(index, UnknownNode(name)) }
+      node.check_params(name)
       match node.resolve(input => raw.position(input)) {
         Ok(resolved) => raw.replace(position, resolved)
         Err(input) => raise Topology(index, UnknownInput(name, input))

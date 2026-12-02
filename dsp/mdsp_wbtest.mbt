@@ -233,7 +233,12 @@ fn make_clip_test_samples_wb() -> FixedArray[Double] {
 
 ///|
 test "adsr zero times transition immediately" {
-  let env = Adsr(attack=0.0, decay=0.0, sustain=0.25, release=0.0)
+  let env = Adsr(
+    attack=StageLength(0.0),
+    decay=StageLength(0.0),
+    sustain=SustainLevel(0.25),
+    release=StageLength(0.0),
+  )
   let context = DspContext(sample_rate=SampleRate(1000.0), block_size=4)
 
   env.gate_on()
@@ -247,7 +252,12 @@ test "adsr zero times transition immediately" {
 
 ///|
 test "adsr process respects context block size" {
-  let env = Adsr(attack=0.0, decay=0.0, sustain=0.5, release=10.0)
+  let env = Adsr(
+    attack=StageLength(0.0),
+    decay=StageLength(0.0),
+    sustain=SustainLevel(0.5),
+    release=StageLength(10.0),
+  )
   let context = DspContext(sample_rate=SampleRate(1000.0), block_size=2)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
@@ -262,7 +272,12 @@ test "adsr process respects context block size" {
 
 ///|
 test "adsr zero-sample process preserves state" {
-  let env = Adsr(attack=10.0, decay=10.0, sustain=0.5, release=10.0)
+  let env = Adsr(
+    attack=StageLength(10.0),
+    decay=StageLength(10.0),
+    sustain=SustainLevel(0.5),
+    release=StageLength(10.0),
+  )
   let context = DspContext(sample_rate=SampleRate(1000.0), block_size=0)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
@@ -281,28 +296,8 @@ test "adsr zero-sample process preserves state" {
 }
 
 ///|
-test "delay line clamps invalid delay lengths deterministically" {
-  let delay = DelayLine(4, delay_samples=99)
-  assert_eq(delay.delay_samples(), 4)
-
-  delay.set_delay_samples(-3)
-  assert_eq(delay.delay_samples(), 0)
-}
-
-///|
-test "delay line clamps invalid feedback deterministically" {
-  let delay = DelayLine(4, feedback=99.0)
-  assert_eq(delay.feedback(), 0.99)
-
-  delay.set_feedback(-2.0)
-  assert_eq(delay.feedback(), -0.99)
-  delay.set_feedback(0.0 / 0.0)
-  assert_eq(delay.feedback(), 0.0)
-}
-
-///|
 test "delay line process respects context block size" {
-  let delay = DelayLine(4, delay_samples=1)
+  let delay = DelayLine(DelaySamples(1, capacity=4))
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
   let buffer = AudioBuffer(make_delay_process_samples())
 
@@ -316,7 +311,7 @@ test "delay line process respects context block size" {
 
 ///|
 test "delay line zero-sample process writes silence" {
-  let delay = DelayLine(4, delay_samples=1)
+  let delay = DelayLine(DelaySamples(1, capacity=4))
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=0)
   let buffer = AudioBuffer(make_delay_process_samples())
 

@@ -62,7 +62,6 @@ pub enum GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, @model.DspNodeKind, @model.GraphParam, Double)
-  InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   InvalidFeedbackEdge(String, String, Int32)
   DuplicateFeedbackInput(String, @model.GraphTopologyInputSlot)

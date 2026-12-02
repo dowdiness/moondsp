@@ -60,7 +60,14 @@ fn process_node_block(
     Adsr(env~, ..) => env.process(context, buffer)
     Biquad(input~, mode~, cutoff~, q~, filter~) => {
       copy_buffer(graph.buffers[input], buffer, sample_count)
-      process_graph_biquad(filter, context, buffer, mode, cutoff.val, q.val)
+      process_graph_biquad(
+        filter,
+        context,
+        buffer,
+        mode,
+        cutoff_frequency(cutoff, graph.compile_sample_rate),
+        @dsp.QFactor::or_abort(q.val),
+      )
     }
     Delay(input~, line~, ..) => {
       copy_buffer(graph.buffers[input], buffer, sample_count)
@@ -115,15 +122,10 @@ fn process_node_block(
       right=right_filter,
     ) => {
       copy_stereo_input(graph, input, left, right, sample_count)
-      process_graph_biquad(left_filter, context, left, mode, cutoff.val, q.val)
-      process_graph_biquad(
-        right_filter,
-        context,
-        right,
-        mode,
-        cutoff.val,
-        q.val,
-      )
+      let cutoff = cutoff_frequency(cutoff, graph.compile_sample_rate)
+      let q = @dsp.QFactor::or_abort(q.val)
+      process_graph_biquad(left_filter, context, left, mode, cutoff, q)
+      process_graph_biquad(right_filter, context, right, mode, cutoff, q)
     }
     StereoDelay(input~, left=left_line, right=right_line, ..) => {
       copy_stereo_input(graph, input, left, right, sample_count)

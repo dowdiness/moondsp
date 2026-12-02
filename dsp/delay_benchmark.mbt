@@ -5,14 +5,20 @@
 /// already-reset line; use reset-plus-ticks and prepared stealing as the
 /// primary evidence for active-use cost.
 fn delay_reset_fixture(capacity : Int32) -> DelayLine {
-  let delay = DelayLine(capacity, delay_samples=1, feedback=0.3)
+  let delay = DelayLine(
+    DelaySamples::or_abort(1, capacity~),
+    feedback=FeedbackAmount::or_abort(0.3),
+  )
   ignore(delay.tick(1.0))
   delay
 }
 
 ///|
 fn delay_tick_fixture(capacity : Int32) -> DelayLine {
-  DelayLine(capacity, delay_samples=2400, feedback=0.3)
+  DelayLine(
+    DelaySamples::or_abort(2400, capacity~),
+    feedback=FeedbackAmount::or_abort(0.3),
+  )
 }
 
 ///|

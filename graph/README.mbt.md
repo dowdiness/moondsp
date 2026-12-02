@@ -90,27 +90,37 @@ topologically sorts reachable nodes.
 ## Compilation failures
 
 Prefer `compile_result` when the caller needs a rejection reason. Compilation
-rejects missing or multiple outputs, invalid parameters, unreachable nodes,
-and unsupported feedback cycles. `GraphDocument::of` validates node names and
-input references during authoring.
+rejects missing or multiple outputs, a filter cutoff at or above the Nyquist
+frequency of the compile rate, unreachable nodes, and unsupported feedback
+cycles. `GraphDocument::of` validates node names, input references, and every
+other parameter domain during authoring (`GraphDocumentError::InvalidParamValue`).
 
 ```mbt check
 ///|
-test "compile_result reports a non-finite parameter" {
+test "compile_result reports a cutoff above Nyquist" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
   let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(0.0 / 0.0)),
-    ("out", @graph.DspNode::output("src")),
+    ("src", @graph.DspNode::noise(1)),
+    (
+      "lpf",
+      @graph.DspNode::biquad(
+        input="src",
+        mode=LowPass,
+        cutoff_hz=30000.0,
+        q=0.707,
+      ),
+    ),
+    ("out", @graph.DspNode::output("lpf")),
   ])
   let template = @graph.AnalyzedGraph::analyze(document)
 
   match @graph.Dsp::compile_result(template, context) {
     Err(@graph.GraphCompileError::InvalidParamValue(name, _, _, value)) => {
-      assert_eq(name, "src")
-      assert_true(value.is_nan())
+      assert_eq(name, "lpf")
+      assert_eq(value, 30000.0)
     }
     _ => assert_true(false)
   }

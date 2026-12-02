@@ -161,6 +161,18 @@ fn DspNode::resolve(
 }
 
 ///|
+/// Raise `InvalidParamValue` for the first parameter of this node, named
+/// `name`, outside its domain at every sample rate.
+fn DspNode::check_params(
+  self : DspNode,
+  name : String,
+) -> Unit raise GraphDocumentError {
+  if @model.invalid_param(self.body) is Some((param, value)) {
+    raise InvalidParamValue(name, graph_param_from_model(param), value)
+  }
+}
+
+///|
 /// Structural equality for authoring graph nodes.
 pub impl Eq for DspNode with fn equal(self, other) {
   self.body == other.body && self.inputs == other.inputs

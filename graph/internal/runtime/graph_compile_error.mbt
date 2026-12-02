@@ -5,7 +5,6 @@ pub enum GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
-  InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   InvalidFeedbackEdge(String, String, Int32)
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)
@@ -55,7 +54,7 @@ fn build_template_program(
   context : DspContext,
   output : Channels,
 ) -> Result[GraphProgram, GraphCompileError] {
-  let sample_rate = context.sample_rate().hz()
+  let sample_rate = context.sample_rate()
   let names = compiled_template.names()
   match
     authoring_graph_compile_error(
@@ -116,7 +115,7 @@ fn build_graph_program(
   output : Channels,
   node_name~ : (Int32) -> String = index => names[index],
 ) -> Result[GraphProgram, GraphCompileError] {
-  let sample_rate = context.sample_rate().hz()
+  let sample_rate = context.sample_rate()
   let output_count = count_outputs(nodes)
   if output_count == 0 {
     return Err(GraphCompileError::MissingOutput)
@@ -182,13 +181,14 @@ fn build_graph_program(
 }
 
 ///|
-/// The first invalid parameter of the reachable authoring graph, naming
-/// nodes by authoring name. Dead authoring nodes are ignored here so
-/// diagnostics preserve compile compatibility with optimizer elimination.
+/// The first parameter of the reachable authoring graph outside its domain
+/// at `sample_rate`, naming nodes by authoring name. Dead authoring nodes are
+/// ignored here so diagnostics preserve compile compatibility with optimizer
+/// elimination.
 fn authoring_graph_compile_error(
   nodes : Array[DspNode],
   names : FixedArray[String],
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> GraphCompileError? {
   let output_index = match find_single_output_index(nodes) {
     Some(index) => index
@@ -243,12 +243,12 @@ fn count_outputs(nodes : Array[DspNode]) -> Int32 {
 }
 
 ///|
-/// The first of the node's settable parameters outside its domain;
-/// `node_name(index)` names the node.
+/// The first of the node's settable parameters outside its domain at
+/// `sample_rate`; `node_name(index)` names the node.
 fn invalid_params(
   index : Int32,
   node : DspNode,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
   node_name : (Int32) -> String,
 ) -> GraphCompileError? {
   for param in @model.all_graph_params {
@@ -257,19 +257,14 @@ fn invalid_params(
       continue
     }
     let value = cell.val
-    guard !domain.contains(value, sample_rate) else { continue }
+    guard !domain.admits_at(value, sample_rate) else { continue }
     return Some(
-      match domain {
-        DelayTime(max) =>
-          GraphCompileError::InvalidDelayTime(node_name(index), value, max)
-        _ =>
-          GraphCompileError::InvalidParamValue(
-            node_name(index),
-            node.kind(),
-            param,
-            value,
-          )
-      },
+      GraphCompileError::InvalidParamValue(
+        node_name(index),
+        node.kind(),
+        param,
+        value,
+      ),
     )
   }
   None

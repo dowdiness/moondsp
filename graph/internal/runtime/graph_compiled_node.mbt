@@ -67,14 +67,15 @@ priv enum CompiledNode {
 }
 
 ///|
-/// Build `node`'s runtime state for its inferred `channels` at `sample_rate`
-/// Hz, converting its authored seconds to samples. The state reads `node`'s
-/// parameter cells.
+/// Build `node`'s runtime state for its inferred `channels` at
+/// `sample_rate`, converting its authored seconds to samples. The state reads
+/// `node`'s parameter cells, which hold values in their domains at
+/// `sample_rate`.
 fn compile_node(
   node : DspNode,
   channels : Channels,
   samples : @dsp.SampleStore,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> CompiledNode {
   match (node, channels) {
     (Constant(value~), _) => Constant(value~)
@@ -92,19 +93,15 @@ fn compile_node(
         end~,
         player=@dsp.SamplePlayer(samples),
       )
-    (Adsr(attack~, decay~, sustain~, release~), _) =>
-      Adsr(
-        attack~,
-        decay~,
-        sustain~,
-        release~,
-        env=Adsr(
-          attack=attack.val * sample_rate,
-          decay=decay.val * sample_rate,
-          sustain=sustain.val,
-          release=release.val * sample_rate,
-        ),
+    (Adsr(attack~, decay~, sustain~, release~), _) => {
+      let env = @dsp.Adsr::Adsr(
+        attack=stage_length(attack.val, sample_rate),
+        decay=stage_length(decay.val, sample_rate),
+        sustain=@dsp.SustainLevel::or_abort(sustain.val),
+        release=stage_length(release.val, sample_rate),
       )
+      Adsr(attack~, decay~, sustain~, release~, env~)
+    }
     (Biquad(input~, mode~, cutoff~, q~), Mono) =>
       Biquad(input~, mode~, cutoff~, q~, filter=Biquad())
     (Biquad(input~, mode~, cutoff~, q~), Stereo) =>
@@ -141,62 +138,91 @@ fn compile_node(
 }
 
 ///|
-/// The whole number of samples nearest `seconds` at `sample_rate` Hz.
-fn seconds_to_samples(seconds : Double, sample_rate : Double) -> Int32 {
-  (seconds * sample_rate).round().to_int()
+/// The whole number of samples nearest `seconds` at `sample_rate`.
+fn seconds_to_samples(seconds : Double, sample_rate : @dsp.SampleRate) -> Int32 {
+  (seconds * sample_rate.hz()).round().to_int()
 }
 
 ///|
+/// The stage length of `seconds`, in its domain, at `sample_rate`.
+fn stage_length(
+  seconds : Double,
+  sample_rate : @dsp.SampleRate,
+) -> @dsp.StageLength {
+  @dsp.StageLength::or_abort(seconds * sample_rate.hz())
+}
+
+///|
+/// The delay of `seconds`, in its domain, for `line` at `sample_rate`.
+fn delay_samples(
+  line : DelayLine,
+  seconds : Double,
+  sample_rate : @dsp.SampleRate,
+) -> @dsp.DelaySamples {
+  @dsp.DelaySamples::or_abort(
+    seconds_to_samples(seconds, sample_rate),
+    capacity=line.max_delay_samples(),
+  )
+}
+
+///|
+/// A delay line holding `max_delay` seconds, and at least one sample, at
+/// `sample_rate`, delaying by `delay_time` seconds; both are in their domain.
 fn delay_line(
   max_delay : Double,
   delay_time : Double,
   feedback : Double,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> DelayLine {
+  let capacity = seconds_to_samples(max_delay, sample_rate).max(1)
   DelayLine(
-    seconds_to_samples(max_delay, sample_rate),
-    delay_samples=seconds_to_samples(delay_time, sample_rate),
-    feedback~,
+    @dsp.DelaySamples::or_abort(
+      seconds_to_samples(delay_time, sample_rate),
+      capacity~,
+    ),
+    feedback=@dsp.FeedbackAmount::or_abort(feedback),
   )
 }
 
 ///|
 /// Give an `Adsr` node's envelope its authored seconds as samples at
-/// `sample_rate` Hz.
+/// `sample_rate`.
 fn CompiledNode::update_envelope(
   self : CompiledNode,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> Unit {
   if self is Adsr(attack~, decay~, sustain~, release~, env~) {
     env.set_parameters(
-      attack=attack.val * sample_rate,
-      decay=decay.val * sample_rate,
-      sustain=sustain.val,
-      release=release.val * sample_rate,
+      attack=stage_length(attack.val, sample_rate),
+      decay=stage_length(decay.val, sample_rate),
+      sustain=@dsp.SustainLevel::or_abort(sustain.val),
+      release=stage_length(release.val, sample_rate),
     )
   }
 }
 
 ///|
 /// Update the state derived from `param` after its cell changed, at the
-/// graph's `sample_rate` Hz.
+/// graph's `sample_rate`.
 fn CompiledNode::refresh(
   self : CompiledNode,
   param : GraphParam,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> Unit {
   match (self, param) {
     (Adsr(_), Attack | Decay | Sustain | Release) =>
       self.update_envelope(sample_rate)
-    (Delay(feedback~, line~, ..), Feedback) => line.set_feedback(feedback.val)
+    (Delay(feedback~, line~, ..), Feedback) =>
+      line.set_feedback(@dsp.FeedbackAmount::or_abort(feedback.val))
     (Delay(delay_time~, line~, ..), DelayTime) =>
-      line.set_delay_samples(seconds_to_samples(delay_time.val, sample_rate))
+      line.set_delay_samples(delay_samples(line, delay_time.val, sample_rate))
     (StereoDelay(feedback~, left~, right~, ..), Feedback) => {
-      left.set_feedback(feedback.val)
-      right.set_feedback(feedback.val)
+      let feedback = @dsp.FeedbackAmount::or_abort(feedback.val)
+      left.set_feedback(feedback)
+      right.set_feedback(feedback)
     }
     (StereoDelay(delay_time~, left~, right~, ..), DelayTime) => {
-      let delay = seconds_to_samples(delay_time.val, sample_rate)
+      let delay = delay_samples(left, delay_time.val, sample_rate)
       left.set_delay_samples(delay)
       right.set_delay_samples(delay)
     }
@@ -206,11 +232,11 @@ fn CompiledNode::refresh(
 
 ///|
 /// Clear the running state and derive it again from the parameter cells, at
-/// the graph's `sample_rate` Hz. `source` is the node this was compiled from.
+/// the graph's `sample_rate`. `source` is the node this was compiled from.
 fn CompiledNode::reset(
   self : CompiledNode,
   source : DspNode,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> Unit {
   match (self, source) {
     (Oscillator(osc~, ..) | OscillatorFrom(osc~, ..), _) => osc.reset()
@@ -240,10 +266,10 @@ fn reset_delay_line(
   line : DelayLine,
   delay_time : Double,
   feedback : Double,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> Unit {
-  line.set_feedback(feedback)
-  line.set_delay_samples(seconds_to_samples(delay_time, sample_rate))
+  line.set_feedback(@dsp.FeedbackAmount::or_abort(feedback))
+  line.set_delay_samples(delay_samples(line, delay_time, sample_rate))
   line.reset()
 }
 

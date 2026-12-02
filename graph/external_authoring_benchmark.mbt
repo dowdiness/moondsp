@@ -738,11 +738,20 @@ fn bench_external_multiple_outputs_template(
 }
 
 ///|
+/// Node 1 becomes a filter whose cutoff is the sample rate, above Nyquist.
 fn bench_external_invalid_param_template(
   fixture : BenchExternalAuthoringFixture,
 ) -> AnalyzedGraph {
   let nodes = fixture.nodes.copy()
-  nodes[1] = (nodes[1].0, DspNode::gain(nodes[0].0, 0.0 / 0.0))
+  nodes[1] = (
+    nodes[1].0,
+    DspNode::biquad(
+      input=nodes[0].0,
+      mode=LowPass,
+      cutoff_hz=BENCH_SAMPLE_RATE,
+      q=0.707,
+    ),
+  )
   AnalyzedGraph::analyze(bench_external_document(nodes))
 }
 

@@ -1,6 +1,6 @@
 ///|
 /// The builder's nodes in build order, without their generated names.
-fn builder_nodes(builder : @graph.GraphBuilder) -> Array[@graph.DspNode] {
+fn builder_nodes(builder : @graph.GraphBuilder) -> Array[@graph.DspNode] raise {
   builder.document().entries().map(entry => entry.1)
 }
 

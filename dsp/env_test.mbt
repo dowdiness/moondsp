@@ -1,20 +1,35 @@
 ///|
+fn adsr(
+  attack : Double,
+  decay : Double,
+  sustain : Double,
+  release : Double,
+) -> @dsp.Adsr raise {
+  @dsp.Adsr(
+    attack=@dsp.StageLength(attack),
+    decay=@dsp.StageLength(decay),
+    sustain=@dsp.SustainLevel(sustain),
+    release=@dsp.StageLength(release),
+  )
+}
+
+///|
 test "adsr starts in idle stage" {
-  let env = @dsp.Adsr(attack=240.0, decay=240.0, sustain=0.5, release=480.0)
+  let env = adsr(240.0, 240.0, 0.5, 480.0)
   assert_true(env.stage() is @dsp.EnvStage::Idle)
   assert_true(env.level() == 0.0)
 }
 
 ///|
 test "adsr gate_on triggers attack" {
-  let env = @dsp.Adsr(attack=240.0, decay=240.0, sustain=0.5, release=480.0)
+  let env = adsr(240.0, 240.0, 0.5, 480.0)
   env.gate_on()
   assert_true(env.stage() is @dsp.EnvStage::Attack)
 }
 
 ///|
 test "adsr transitions through all stages" {
-  let env = @dsp.Adsr(attack=1.0, decay=1.0, sustain=0.5, release=1.0)
+  let env = adsr(1.0, 1.0, 0.5, 1.0)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(1000.0), block_size=8)
   let buf = @dsp.AudioBuffer::filled(8)
   env.gate_on()
@@ -28,7 +43,7 @@ test "adsr transitions through all stages" {
 
 ///|
 test "adsr zero attack reaches peak immediately" {
-  let env = @dsp.Adsr(attack=0.0, decay=240.0, sustain=0.5, release=480.0)
+  let env = adsr(0.0, 240.0, 0.5, 480.0)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
   let buf = @dsp.AudioBuffer::filled(1)
   env.gate_on()
@@ -38,7 +53,7 @@ test "adsr zero attack reaches peak immediately" {
 
 ///|
 test "adsr reset returns to idle" {
-  let env = @dsp.Adsr(attack=240.0, decay=240.0, sustain=0.5, release=480.0)
+  let env = adsr(240.0, 240.0, 0.5, 480.0)
   env.gate_on()
   assert_true(env.stage() is @dsp.EnvStage::Attack)
   env.reset()
@@ -48,7 +63,7 @@ test "adsr reset returns to idle" {
 
 ///|
 test "adsr zero-time attack/decay/release skips via loop not recursion" {
-  let env = @dsp.Adsr(attack=0.0, decay=0.0, sustain=0.5, release=0.0)
+  let env = adsr(0.0, 0.0, 0.5, 0.0)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
   let buf = @dsp.AudioBuffer::filled(1)
   // After gate_on + tick: should skip attack and decay, land on sustain
@@ -80,7 +95,9 @@ test "prop: adsr output in [0, 1]" {
         sustain_clamped.is_nan() {
         return true
       }
-      let env = @dsp.Adsr(attack~, decay~, sustain=sustain_clamped, release~)
+      let env = adsr(attack, decay, sustain_clamped, release) catch {
+        _ => return false
+      }
       let buf = @dsp.AudioBuffer::filled(64)
       env.gate_on()
       env.process(ctx, buf)

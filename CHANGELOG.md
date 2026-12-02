@@ -101,6 +101,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through `AnalyzedGraph::analyze`, so a node nothing reads is optimized away
   instead of rejecting the graph; a control naming such a node reports
   `OrphanNode`, as on `Dsp`.
+- **Breaking:** a document holds only parameter values in their domains.
+  `GraphDocument::of` and `GraphDocument::edit` raise
+  `GraphDocumentError::InvalidParamValue(node, param, value)` for a value
+  outside its domain at every sample rate, and so do `GraphBuilder::document`
+  and `GraphBuilder::analyze`; compile rejects only a biquad
+  cutoff not below the compile rate's Nyquist frequency, and
+  `GraphCompileError::InvalidDelayTime` is removed. `@dsp` primitives take
+  parsed parameters instead of clamping: `Adsr` and `Adsr::set_parameters`
+  take `StageLength` and `SustainLevel`, `DelayLine(DelaySamples(samples,
+  capacity~), feedback~ : FeedbackAmount)` replaces
+  `DelayLine(max_delay_samples, delay_samples~, feedback~)`,
+  `set_delay_samples` and `set_feedback` take `DelaySamples` and
+  `FeedbackAmount`, and `Biquad::update(mode, CutoffFrequency(hz,
+  sample_rate), QFactor(q))` no longer takes a context or returns whether
+  the parameters were valid. Each type raises `DspValueError` on bad input,
+  `or_abort` builds one from a value known to be valid without raising, and
+  `is_stage_length`, `is_sustain_level`, `is_feedback_amount` and
+  `is_cutoff_frequency` state each domain. A compiled graph's filters use the
+  compile rate. An envelope stage too long to count in samples now never ends
+  instead of ending at once.
 - **Breaking:** `DspNode` keeps only its own kind's inputs and parameters.
   Its positional accessors (`input0`, `input1`, `value0` to `value4`,
   `waveform`, `filter_mode`, `max_delay`, `delay_time`, `seed`) are removed;
@@ -162,7 +182,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `adsr` take seconds; `DspNode::delay` and `stereo_delay` take
   `max_delay~`/`delay~` in seconds, and `GraphParamSlot::DelaySamples` is
   `DelayTime`, in seconds.
-  `GraphCompileError::InvalidDelaySamples` is `InvalidDelayTime`, and a delay
+  `GraphCompileError::InvalidDelaySamples` is removed, and a delay
   must have a positive maximum. `ControlUnit::SecondsToMs` is removed: score
   times bind `Linear`. `@dsp.Adsr` takes stage lengths in samples. The
   `NoteVoice`/`SamplerVoice` fields are `attack`/`decay`/`release` in seconds.
@@ -233,7 +253,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parameter accepts and cannot fail. A note whose value lies outside a
   parameter's range now plays at the nearest value instead of being dropped
   (`note("60").lpf(30000)` was silent), and a follower writes the nearest
-  value instead of skipping it. Compile rejects a template parameter outside
+  value instead of skipping it. A document rejects a parameter outside
   its domain, such as an envelope sustain above 1. `ControlBindingMap::bindings`
   and `BoundVoicePool::bindings` return `ReadOnlyArray[BoundTarget]`, and
   `in_order` replaces `each_voice_value`. `Dsp::set_param_bool` and

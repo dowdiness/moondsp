@@ -14,6 +14,8 @@ pub let all_graph_params : FixedArray[GraphParam]
 
 pub fn clone_node(DspNode) -> DspNode
 
+pub fn invalid_param(DspNode) -> (GraphParam, Double)?
+
 pub fn map_node_inputs(DspNode, (Int32) -> Int32) -> DspNode
 
 pub fn name_position(FixedArray[String], String) -> Int32
@@ -183,10 +185,12 @@ pub(all) enum ParamDomain {
   Feedback
   DelayTime(Double)
 }
-pub fn ParamDomain::contains(Self, Double, Double) -> Bool
+pub fn ParamDomain::admits_at(Self, Double, @dsp.SampleRate) -> Bool
+pub fn ParamDomain::contains(Self, Double, @dsp.SampleRate) -> Bool
+pub fn ParamDomain::contains_at_some_rate(Self, Double) -> Bool
 pub fn ParamDomain::equal(Self, Self) -> Bool
 pub fn ParamDomain::not_equal(Self, Self) -> Bool
-pub fn ParamDomain::project(Self, Double, Double) -> Double
+pub fn ParamDomain::project(Self, Double, @dsp.SampleRate) -> Double
 pub fn ParamDomain::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)

@@ -445,7 +445,7 @@ fn make_clip_in_range_samples() -> FixedArray[Double] {
 
 ///|
 test "adsr attack reaches full scale then enters decay" {
-  let env = @dsp.Adsr(attack=1.0, decay=10.0, sustain=0.5, release=10.0)
+  let env = adsr(1.0, 10.0, 0.5, 10.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=8,
@@ -459,7 +459,7 @@ test "adsr attack reaches full scale then enters decay" {
 
 ///|
 test "adsr decay settles at sustain level" {
-  let env = @dsp.Adsr(attack=0.0, decay=2.0, sustain=0.25, release=10.0)
+  let env = adsr(0.0, 2.0, 0.25, 10.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=8,
@@ -478,7 +478,7 @@ test "adsr decay settles at sustain level" {
 
 ///|
 test "adsr release falls from the current level to idle" {
-  let env = @dsp.Adsr(attack=0.0, decay=0.0, sustain=0.5, release=2.0)
+  let env = adsr(0.0, 0.0, 0.5, 2.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=8,
@@ -495,7 +495,7 @@ test "adsr release falls from the current level to idle" {
 
 ///|
 test "adsr process fills a block of envelope values" {
-  let env = @dsp.Adsr(attack=0.0, decay=0.0, sustain=0.75, release=10.0)
+  let env = adsr(0.0, 0.0, 0.75, 10.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=4,
@@ -513,7 +513,7 @@ test "adsr process fills a block of envelope values" {
 
 ///|
 test "delay line outputs samples after the configured delay" {
-  let delay = @dsp.DelayLine(4, delay_samples=2)
+  let delay = delay_line(4, 2)
 
   @debug.assert_eq(delay.tick(1.0), 0.0)
   @debug.assert_eq(delay.tick(2.0), 0.0)
@@ -523,24 +523,15 @@ test "delay line outputs samples after the configured delay" {
 
 ///|
 test "zero-delay line passes input through immediately" {
-  let delay = @dsp.DelayLine(4, delay_samples=0)
+  let delay = delay_line(4, 0)
 
   @debug.assert_eq(delay.tick(0.25), 0.25)
   @debug.assert_eq(delay.tick(-0.5), -0.5)
 }
 
 ///|
-test "zero-capacity constructor defaults to passthrough delay" {
-  let delay = @dsp.DelayLine(0)
-
-  @debug.assert_eq(delay.max_delay_samples(), 1)
-  @debug.assert_eq(delay.delay_samples(), 0)
-  @debug.assert_eq(delay.tick(0.75), 0.75)
-}
-
-///|
 test "delay line wraps around its circular buffer" {
-  let delay = @dsp.DelayLine(3, delay_samples=3)
+  let delay = delay_line(3, 3)
 
   @debug.assert_eq(delay.tick(1.0), 0.0)
   @debug.assert_eq(delay.tick(2.0), 0.0)
@@ -551,7 +542,7 @@ test "delay line wraps around its circular buffer" {
 
 ///|
 test "delay line recirculates echoes when feedback is enabled" {
-  let delay = @dsp.DelayLine(4, delay_samples=2, feedback=0.5)
+  let delay = delay_line(4, 2, feedback=0.5)
 
   @debug.assert_eq(delay.tick(1.0), 0.0)
   @debug.assert_eq(delay.tick(0.0), 0.0)

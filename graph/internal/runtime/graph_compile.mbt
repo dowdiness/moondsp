@@ -7,7 +7,7 @@
 /// `buffers`; stereo nodes write only to `left_buffers`/`right_buffers`. This
 /// uniform layout enables hot-swap state copy without knowing the variant.
 pub struct CompiledGraph {
-  priv compile_sample_rate : Double
+  priv compile_sample_rate : @dsp.SampleRate
   priv template : FixedArray[@model.DspNode]
   /// Each compiled node's model node, a copy of its template node: the
   /// parameter cells the compiled node reads and `set` writes.
@@ -43,7 +43,7 @@ pub struct CompiledGraph {
 
 ///|
 pub fn CompiledGraph::compile_sample_rate(self : CompiledGraph) -> Double {
-  self.compile_sample_rate
+  self.compile_sample_rate.hz()
 }
 
 ///|

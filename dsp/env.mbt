@@ -25,19 +25,77 @@ pub struct Adsr {
 }
 
 ///|
-/// Create a new ADSR envelope whose stages last `attack`, `decay` and
-/// `release` samples (fractional lengths allowed).
+/// An envelope stage length in samples, fractional lengths allowed: at least
+/// 0, and infinite for a stage that never ends.
+#valtype
+pub struct StageLength {
+  priv samples : Double
+}
+
+///|
+pub fn StageLength::StageLength(
+  samples : Double,
+) -> StageLength raise DspValueError {
+  guard is_stage_length(samples) else { raise InvalidStageLength(samples) }
+  { samples, }
+}
+
+///|
+/// `StageLength(samples)` for `samples` known to be a stage length, without
+/// raising; aborts otherwise.
+pub fn StageLength::or_abort(samples : Double) -> StageLength {
+  guard is_stage_length(samples) else { abort("not a stage length") }
+  { samples, }
+}
+
+///|
+/// Whether `StageLength(samples)` accepts `samples`.
+pub fn is_stage_length(samples : Double) -> Bool {
+  samples >= 0.0
+}
+
+///|
+/// An envelope sustain level, from 0 to 1.
+#valtype
+pub struct SustainLevel {
+  priv level : Double
+}
+
+///|
+pub fn SustainLevel::SustainLevel(
+  level : Double,
+) -> SustainLevel raise DspValueError {
+  guard is_sustain_level(level) else { raise InvalidSustainLevel(level) }
+  { level, }
+}
+
+///|
+/// `SustainLevel(level)` for `level` known to be a sustain level, without
+/// raising; aborts otherwise.
+pub fn SustainLevel::or_abort(level : Double) -> SustainLevel {
+  guard is_sustain_level(level) else { abort("not a sustain level") }
+  { level, }
+}
+
+///|
+/// Whether `SustainLevel(level)` accepts `level`.
+pub fn is_sustain_level(level : Double) -> Bool {
+  level >= 0.0 && level <= 1.0
+}
+
+///|
+/// Create a new ADSR envelope with these stage lengths and sustain level.
 pub fn Adsr::Adsr(
-  attack~ : Double,
-  decay~ : Double,
-  sustain~ : Double,
-  release~ : Double,
+  attack~ : StageLength,
+  decay~ : StageLength,
+  sustain~ : SustainLevel,
+  release~ : StageLength,
 ) -> Adsr {
   {
-    attack: normalize_stage_length(attack),
-    decay: normalize_stage_length(decay),
-    sustain: normalize_sustain(sustain),
-    release: normalize_stage_length(release),
+    attack: attack.samples,
+    decay: decay.samples,
+    sustain: sustain.level,
+    release: release.samples,
     stage: EnvStage::Idle,
     level: 0.0,
     level_at_release: 0.0,
@@ -178,34 +236,16 @@ pub fn Adsr::process(
 }
 
 ///|
-fn normalize_stage_length(value : Double) -> Double {
-  if value.is_nan() || value.is_inf() || value < 0.0 {
-    0.0
-  } else {
-    value
-  }
-}
-
-///|
-fn normalize_sustain(value : Double) -> Double {
-  if !is_finite(value) {
-    0.0
-  } else {
-    value.clamp(min=0.0, max=1.0)
-  }
-}
-
-///|
 /// Update envelope parameters without restarting its stage or level.
 pub fn Adsr::set_parameters(
   self : Adsr,
-  attack~ : Double,
-  decay~ : Double,
-  sustain~ : Double,
-  release~ : Double,
+  attack~ : StageLength,
+  decay~ : StageLength,
+  sustain~ : SustainLevel,
+  release~ : StageLength,
 ) -> Unit {
-  self.attack = normalize_stage_length(attack)
-  self.decay = normalize_stage_length(decay)
-  self.sustain = normalize_sustain(sustain)
-  self.release = normalize_stage_length(release)
+  self.attack = attack.samples
+  self.decay = decay.samples
+  self.sustain = sustain.level
+  self.release = release.samples
 }

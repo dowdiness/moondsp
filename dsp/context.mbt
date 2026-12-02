@@ -12,6 +12,18 @@ pub suberror DspValueError {
   InvalidSmoothingTime(Double)
   /// Not finite.
   InvalidRatio(Double)
+  /// Negative or NaN.
+  InvalidStageLength(Double)
+  /// Outside 0 to 1.
+  InvalidSustainLevel(Double)
+  /// Outside the stable feedback range.
+  InvalidFeedbackAmount(Double)
+  /// The delay, outside 0 to the capacity, or the capacity, below 1.
+  InvalidDelaySamples(Int32, Int32)
+  /// Not above 0 and below the Nyquist frequency of the sample rate.
+  InvalidCutoffFrequency(Double)
+  /// Not finite, or not above 0.
+  InvalidQFactor(Double)
 }
 
 ///|
@@ -26,6 +38,24 @@ pub impl Show for DspValueError with fn output(self, logger) {
     InvalidSmoothingTime(ms) =>
       logger.write_string("smoothing time \{ms} ms is not finite or negative")
     InvalidRatio(ratio) => logger.write_string("ratio \{ratio} is not finite")
+    InvalidStageLength(samples) =>
+      logger.write_string("stage length \{samples} samples is negative or NaN")
+    InvalidSustainLevel(level) =>
+      logger.write_string("sustain level \{level} is outside 0 to 1")
+    InvalidFeedbackAmount(amount) =>
+      logger.write_string(
+        "feedback amount \{amount} is outside the stable feedback range",
+      )
+    InvalidDelaySamples(samples, capacity) =>
+      logger.write_string(
+        "delay \{samples} samples does not fit a capacity of \{capacity} samples of at least 1",
+      )
+    InvalidCutoffFrequency(hz) =>
+      logger.write_string(
+        "cutoff frequency \{hz} Hz is not above 0 and below Nyquist",
+      )
+    InvalidQFactor(q) =>
+      logger.write_string("Q factor \{q} is not finite or not above 0")
   }
 }
 

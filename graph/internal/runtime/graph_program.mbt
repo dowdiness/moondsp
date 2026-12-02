@@ -2,7 +2,7 @@
 /// Checked topology and immutable initial parameters. Runtime state is never
 /// retained here: each instantiation owns its nodes, buffers and DSP histories.
 priv struct GraphProgram {
-  sample_rate : Double
+  sample_rate : @dsp.SampleRate
   block_size : Int32
   samples : @dsp.SampleStore
   nodes : FixedArray[@model.DspNode]

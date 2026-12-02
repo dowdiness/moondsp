@@ -6,6 +6,8 @@ pub(all) suberror GraphDocumentError {
   MissingNodeId(String)
   /// Edit `Int32` of a batch cannot apply.
   Topology(Int32, GraphTopologyEditError)
+  /// The node's parameter value lies outside its domain at every sample rate.
+  InvalidParamValue(String, GraphParam, Double)
 }
 
 ///|
@@ -28,8 +30,9 @@ pub struct GraphDocument {
 
 ///|
 /// The document of `entries`, in authoring order. Checks each name is a
-/// valid id and new, then that every input names an entry. An input may name
-/// a later entry (a feedback edge).
+/// valid id and new, then that each node's parameters lie in their domains
+/// and every input names an entry. An input may name a later entry (a
+/// feedback edge).
 pub fn GraphDocument::of(
   entries : Array[(String, DspNode)],
 ) -> GraphDocument raise GraphDocumentError {
@@ -41,6 +44,7 @@ pub fn GraphDocument::of(
     }
   }
   let nodes = entries.map(entry => {
+    entry.1.check_params(entry.0)
     match entry.1.resolve(input => @model.name_position(names, input)) {
       Ok(node) => node
       Err(input) => raise MissingNodeId(input)

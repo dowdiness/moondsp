@@ -210,13 +210,8 @@ pub(all) enum DspNode {
 }
 
 ///|
-/// Authoring-structural Double equality for graph nodes.
-///
-/// This is intentionally not IEEE sample equality: invalid authoring graphs may
-/// contain NaN while an editor keeps the last-good compiled template alive. Treat
-/// NaN as a stable sentinel so unchanged invalid templates can still compare
-/// equal in incr-backed pipelines. Normal Double equality already treats +0.0
-/// and -0.0 as equal, which is the authoring policy we want.
+/// Authoring-structural Double equality for graph nodes: NaN equals NaN, so
+/// every node equals itself, and +0.0 equals -0.0.
 fn graph_authoring_double_equal(left : Double, right : Double) -> Bool {
   if left.is_nan() && right.is_nan() {
     true
@@ -590,23 +585,22 @@ pub fn GraphControl::set_param(
 
 ///|
 /// What a settable parameter accepts: the one statement of parameter
-/// domains. A host's raw value is checked against it (`contains`); a bound
-/// score value is projected into it (`project`).
+/// domains, in the parse rules of the `@dsp` types the graph compiles to. A
+/// document admits a value in its domain at some sample rate
+/// (`contains_at_some_rate`); a host's raw value is checked at the graph's
+/// rate (`contains`); a bound score value is projected into it (`project`).
 #derive(Eq, Debug)
 pub(all) enum ParamDomain {
-  /// Any finite value.
   Finite
-  /// Finite and at least 0: envelope times in seconds.
+  /// Envelope stage times in seconds.
   NonNegative
-  /// From 0 to 1: envelope sustain.
+  /// Envelope sustain.
   UnitInterval
-  /// Finite and above 0: clip threshold, filter Q.
+  /// Clip threshold, filter Q.
   Positive
-  /// Above 0 and below the Nyquist frequency of the graph's sample rate.
   Cutoff
-  /// Within the delay line's stable feedback range.
   Feedback
-  /// Seconds from 0 to the node's maximum delay, which is finite and above 0.
+  /// Delay time in seconds, up to the node's maximum delay.
   DelayTime(Double)
 }
 
@@ -672,6 +666,22 @@ pub fn param_domain(node : DspNode, param : GraphParam) -> ParamDomain? {
 }
 
 ///|
+/// The first of `node`'s settable parameters outside its domain at every
+/// sample rate, with its value.
+pub fn invalid_param(node : DspNode) -> (GraphParam, Double)? {
+  for param in all_graph_params {
+    guard param_domain(node, param) is Some(domain) &&
+      node_param(node, param) is Some(cell) else {
+      continue
+    }
+    guard domain.contains_at_some_rate(cell.val) else {
+      return Some((param, cell.val))
+    }
+  }
+  None
+}
+
+///|
 /// Does `node` accept SetParam on `param`?
 pub fn node_accepts_param(node : DspNode, param : GraphParam) -> Bool {
   node_param(node, param) is Some(_)
@@ -715,24 +725,44 @@ fn below(value : Double) -> Double {
 }
 
 ///|
-/// Whether `value` lies in the domain, at `sample_rate`.
-pub fn ParamDomain::contains(
+/// Whether `value` lies in the domain at some sample rate.
+pub fn ParamDomain::contains_at_some_rate(
   self : ParamDomain,
   value : Double,
-  sample_rate : Double,
 ) -> Bool {
   match self {
     Finite => @dsp.is_finite(value)
-    NonNegative => @dsp.is_finite(value) && value >= 0.0
-    UnitInterval => value >= 0.0 && value <= 1.0
-    Positive => @dsp.is_finite(value) && value > 0.0
-    Cutoff => value > 0.0 && value < sample_rate * NYQUIST_RATIO
-    Feedback =>
-      value >= -@dsp.max_feedback_amount() &&
-      value <= @dsp.max_feedback_amount()
+    NonNegative => @dsp.is_finite(value) && @dsp.is_stage_length(value)
+    UnitInterval => @dsp.is_sustain_level(value)
+    Positive | Cutoff => @dsp.is_finite_positive(value)
+    Feedback => @dsp.is_feedback_amount(value)
     DelayTime(max) =>
       @dsp.is_finite_positive(max) && value >= 0.0 && value <= max
   }
+}
+
+///|
+/// Whether `value`, in the domain at some sample rate, lies in it at
+/// `sample_rate`.
+pub fn ParamDomain::admits_at(
+  self : ParamDomain,
+  value : Double,
+  sample_rate : @dsp.SampleRate,
+) -> Bool {
+  match self {
+    Cutoff => @dsp.is_cutoff_frequency(value, sample_rate)
+    _ => true
+  }
+}
+
+///|
+/// Whether `value` lies in the domain at `sample_rate`.
+pub fn ParamDomain::contains(
+  self : ParamDomain,
+  value : Double,
+  sample_rate : @dsp.SampleRate,
+) -> Bool {
+  self.contains_at_some_rate(value) && self.admits_at(value, sample_rate)
 }
 
 ///|
@@ -741,14 +771,15 @@ pub fn ParamDomain::contains(
 pub fn ParamDomain::project(
   self : ParamDomain,
   value : Double,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> Double {
   match self {
     Finite => between(value, -MAX_FINITE, MAX_FINITE)
     NonNegative => between(value, 0.0, MAX_FINITE)
     UnitInterval => between(value, 0.0, 1.0)
     Positive => between(value, MIN_POSITIVE, MAX_FINITE)
-    Cutoff => between(value, MIN_POSITIVE, below(sample_rate * NYQUIST_RATIO))
+    Cutoff =>
+      between(value, MIN_POSITIVE, below(sample_rate.hz() * NYQUIST_RATIO))
     Feedback =>
       between(value, -@dsp.max_feedback_amount(), @dsp.max_feedback_amount())
     DelayTime(max) => between(value, 0.0, max)

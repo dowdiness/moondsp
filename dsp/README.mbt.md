@@ -35,9 +35,9 @@ signal processing leaf layer:
 |---|---|---|
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
-| **Envelopes & Modulation** | `Adsr`, `ParamSmoother`, `Smoothable`, `EnvStage` | `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
-| **Filters & Space** | `Biquad`, `BiquadMode`, `Pan`, `StereoReverb` | `Biquad::update`, `Biquad::process`, `Biquad::tick`, `Pan::process`, `pan_left_gain`, `pan_right_gain`, `StereoReverb::process` |
-| **Dynamics & Routing** | `Gain`, `Mix`, `Clip`, `DelayLine` | `Gain::process`, `Mix::process`, `Clip::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `max_feedback_amount` |
+| **Envelopes & Modulation** | `Adsr`, `StageLength`, `SustainLevel`, `ParamSmoother`, `Smoothable`, `EnvStage` | `StageLength(samples)`, `SustainLevel(level)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
+| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `Pan`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `Pan::process`, `pan_left_gain`, `pan_right_gain`, `StereoReverb::process` |
+| **Dynamics & Routing** | `Gain`, `Mix`, `Clip`, `DelayLine`, `DelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Gain::process`, `Mix::process`, `Clip::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `max_feedback_amount` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
 
 ## Process one block
@@ -47,9 +47,13 @@ signal processing leaf layer:
 
 Values are parsed once, where they enter, into types that cannot hold a bad
 value: `SampleRate(hz)` is finite and at least 1 Hz, and `PhaseStep(freq_hz,
-sample_rate)` is a finite phase step. Both raise `DspValueError` on bad
-input. Code that holds them needs no checks, so processors do not re-check
-the sample rate, and an oscillator's phase cannot become NaN.
+sample_rate)` is a finite phase step. Envelope, filter and delay parameters
+are parsed the same way (`StageLength`, `SustainLevel`, `CutoffFrequency`,
+`QFactor`, `DelaySamples`, `FeedbackAmount`). Each raises `DspValueError` on
+bad input. Code that holds them needs no checks, so processors do not re-check
+the sample rate, and an oscillator's phase cannot become NaN. For a value
+already known to be valid, `or_abort` builds one without raising, so without
+allocating on wasm-gc (`PhaseStep::or_zero` maps a non-finite frequency to 0).
 
 ```mbt check
 ///|
@@ -147,7 +151,11 @@ test "process a mono source into stereo" {
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep(220.0, context.sample_rate()),
   )
-  assert_true(filter.update(context, @dsp.BiquadMode::LowPass, 1200.0, 0.707))
+  filter.update(
+    @dsp.BiquadMode::LowPass,
+    @dsp.CutoffFrequency(1200.0, context.sample_rate()),
+    @dsp.QFactor(0.707),
+  )
   filter.process(context, mono)
   pan.process(
     context~,
@@ -169,14 +177,13 @@ compiled, or replaced at runtime.
 
 ## Delay and feedback
 
-`DelayLine` allocates its circular buffer at construction. Processing and
-parameter updates reuse that storage. Feedback is clamped to the supported safe
-range.
+`DelayLine` allocates its circular buffer, of a `DelaySamples`' capacity, at
+construction. Processing and parameter updates reuse that storage.
 
 ```mbt check
 ///|
 test "delay returns an impulse after its delay" {
-  let delay = @dsp.DelayLine(8, delay_samples=2, feedback=0.0)
+  let delay = @dsp.DelayLine(@dsp.DelaySamples(2, capacity=8))
 
   assert_true(delay.tick(1.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)

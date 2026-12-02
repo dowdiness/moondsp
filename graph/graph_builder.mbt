@@ -12,9 +12,22 @@ pub struct GraphBuilder {
 }
 
 ///|
-/// The built graph, its nodes named `n0`, `n1`, ... in build order.
-pub fn GraphBuilder::document(self : GraphBuilder) -> GraphDocument {
+/// The built graph, its nodes named `n0`, `n1`, ... in build order. Raises
+/// `InvalidParamValue` for a parameter outside its domain, as
+/// `GraphDocument::of` does.
+pub fn GraphBuilder::document(
+  self : GraphBuilder,
+) -> GraphDocument raise GraphDocumentError {
   let names = FixedArray::makei(self.nodes_.length(), i => "n\{i}")
+  for index, node in self.nodes_ {
+    if @model.invalid_param(node) is Some((param, value)) {
+      raise InvalidParamValue(
+        names[index],
+        graph_param_from_model(param),
+        value,
+      )
+    }
+  }
   { raw: @authoring.GraphDocument(names, self.nodes_.copy()), }
 }
 
@@ -257,6 +270,8 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
 
 ///|
 /// `AnalyzedGraph::analyze(self.document())`.
-pub fn GraphBuilder::analyze(self : GraphBuilder) -> AnalyzedGraph {
+pub fn GraphBuilder::analyze(
+  self : GraphBuilder,
+) -> AnalyzedGraph raise GraphDocumentError {
   AnalyzedGraph::analyze(self.document())
 }

@@ -77,8 +77,16 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
   ).unwrap()
   let candidate = @moondsp.GraphDocument::of([
     ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("gain", @moondsp.DspNode::gain("osc", 1.0 / 0.0)),
-    ("out", @moondsp.DspNode::output("gain")),
+    (
+      "lpf",
+      @moondsp.DspNode::biquad(
+        input="osc",
+        mode=LowPass,
+        cutoff_hz=30000.0,
+        q=0.707,
+      ),
+    ),
+    ("out", @moondsp.DspNode::output("lpf")),
   ])
 
   match
@@ -87,10 +95,10 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
       ctx,
     ) {
     Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
-      @debug.assert_eq(node, "gain")
-      @debug.assert_eq(kind, @moondsp.DspNodeKind::Gain)
-      @debug.assert_eq(param, @moondsp.GraphParam::Amount)
-      @debug.assert_eq(value, 1.0 / 0.0)
+      @debug.assert_eq(node, "lpf")
+      @debug.assert_eq(kind, @moondsp.DspNodeKind::Biquad)
+      @debug.assert_eq(param, @moondsp.GraphParam::Cutoff)
+      @debug.assert_eq(value, 30000.0)
     }
     _ => fail("expected invalid preview candidate to report InvalidParamValue")
   }

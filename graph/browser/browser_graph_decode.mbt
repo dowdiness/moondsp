@@ -234,6 +234,12 @@ fn decode_browser_graph(
           "Unknown or incomplete node description", index,
         )
     }
+    if @model.invalid_param(graph_node) is Some((param, value)) {
+      raise InvalidDescription(
+        "Parameter \{param} value \{value} is outside its valid range",
+        index,
+      )
+    }
     decoded.push(graph_node)
   }
   for name, targets in bindings {

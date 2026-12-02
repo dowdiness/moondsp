@@ -206,7 +206,7 @@ split candidates by themselves.
 | `authoring_graph_compile_error` | C | Reachable authoring-graph diagnostic pass before optimization. |
 | `mark_reachable` | C | Diagnostic-local reachability helper. |
 | `count_outputs` | C | Output-kind count helper. |
-| `invalid_params` | C | First settable parameter outside its domain, as `InvalidParamValue` or `InvalidDelayTime`. |
+| `invalid_params` | C | First settable parameter outside its domain at the compile rate (a biquad cutoff not below Nyquist), as `InvalidParamValue`. |
 | `build_feedback_inputs` | C | Feedback-edge structural diagnostic helper. |
 
 ### `graph_runtime_control.mbt`
