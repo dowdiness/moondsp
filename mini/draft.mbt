@@ -720,40 +720,63 @@ pub struct Draft {
   priv mut at : DraftVersion
   priv mut mode : DraftTracking
   priv mut sources : SourceMap
-  /// What the current text means for the player, decided by
-  /// `draft_analysis` from the text and `query_window`.
+  /// What the current text means, for the player once that is known.
   priv mut analysis : DraftAnalysis
-  /// The window of the player the text is checked for, once that is known.
-  priv mut query_window : @pattern.QueryWindow?
 }
 
 ///|
+/// Whether a player is known decides what the text is analysed for. Once a
+/// player is known it stays known across edits and resets.
 priv enum DraftAnalysis {
+  /// No player is known yet, so the text is only parsed.
+  Unchecked(DraftParse)
+  /// The text is checked for the player querying at most the window.
+  Checked(@pattern.QueryWindow, DraftVerdict)
+}
+
+///|
+priv enum DraftParse {
+  Unparsable(DraftDiagnostic)
+  Parsed(PlaySource)
+}
+
+///|
+/// What the text means for a known player.
+priv enum DraftVerdict {
   /// The text does not parse.
   Unparsable(DraftDiagnostic)
-  /// It parses; no player is known yet.
-  Unchecked(PlaySource)
-  /// It parses, but the known player cannot afford it.
+  /// It parses, but the player cannot afford it.
   TooCostly(PlaySource, DraftDiagnostic)
-  /// It parses and the known player can afford it.
+  /// It parses and the player can afford it.
   Playable(AdmittedSource)
 }
 
 ///|
 fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
   match self {
-    Unparsable(diagnostic) | TooCostly(_, diagnostic) => Some(diagnostic)
-    Unchecked(_) | Playable(_) => None
+    Unchecked(Unparsable(diagnostic))
+    | Checked(_, Unparsable(diagnostic))
+    | Checked(_, TooCostly(_, diagnostic)) => Some(diagnostic)
+    Unchecked(Parsed(_)) | Checked(_, Playable(_)) => None
   }
 }
 
 ///|
-/// The parsed source, whether or not a player can afford it.
-fn DraftAnalysis::source(self : DraftAnalysis) -> PlaySource? {
+fn DraftAnalysis::query_window(self : DraftAnalysis) -> @pattern.QueryWindow? {
   match self {
-    Unparsable(_) => None
-    Unchecked(source) | TooCostly(source, _) | Playable({ source, }) =>
-      Some(source)
+    Unchecked(_) => None
+    Checked(window, _) => Some(window)
+  }
+}
+
+///|
+/// The parse the analysis was made from, so a new player can check it.
+fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
+  match self {
+    Unchecked(parse) => parse
+    Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
+    Checked(_, TooCostly(source, _)) | Checked(_, Playable({ source, })) =>
+      Parsed(source)
   }
 }
 
@@ -780,36 +803,41 @@ fn draft_tracking(
 }
 
 ///|
-/// Every problem the author can cause, decided while editing so that preparing
+fn draft_parse(
+  input : String,
+  at : DraftVersion,
+  sources : SourceMap,
+) -> DraftParse {
+  // Text too long to track is too long to parse, which refuses it.
+  try parse_tracked_source(input, sources) catch {
+    problem => Unparsable(DraftDiagnostic(at, problem))
+  } noraise {
+    source => Parsed(source)
+  }
+}
+
+///|
+/// What `parse` means for the player with `query_window`, if one is known:
+/// every problem the author can cause, decided while editing so that preparing
 /// playback never finds a new one. Exact lowering is not repeated here: the
 /// parser already rejects every source it cannot lower, so a failure there is
 /// a compiler bug that `PlaybackInput::compile` still reports.
 fn draft_analysis(
-  input : String,
-  at : DraftVersion,
-  sources : SourceMap,
-  query_window : @pattern.QueryWindow?,
-) -> DraftAnalysis {
-  // Text too long to track is too long to parse, which refuses it.
-  let source = parse_tracked_source(input, sources) catch {
-    problem => return Unparsable(DraftDiagnostic(at, problem))
-  }
-  admitted_analysis(source, at, query_window)
-}
-
-///|
-/// What `source` means for the player with `query_window`, if one is known.
-fn admitted_analysis(
-  source : PlaySource,
+  parse : DraftParse,
   at : DraftVersion,
   query_window : @pattern.QueryWindow?,
 ) -> DraftAnalysis {
-  guard query_window is Some(window) else { return Unchecked(source) }
-  try source.admit(window) catch {
-    problem => TooCostly(source, DraftDiagnostic(at, problem))
-  } noraise {
-    admitted => Playable(admitted)
+  guard query_window is Some(window) else { return Unchecked(parse) }
+  let verdict : DraftVerdict = match parse {
+    Unparsable(diagnostic) => Unparsable(diagnostic)
+    Parsed(source) =>
+      try source.admit(window) catch {
+        problem => TooCostly(source, DraftDiagnostic(at, problem))
+      } noraise {
+        admitted => Playable(admitted)
+      }
   }
+  Checked(window, verdict)
 }
 
 ///|
@@ -841,8 +869,12 @@ fn Draft::starting_with(
   query_window : @pattern.QueryWindow?,
 ) -> Draft raise DraftEditError {
   let (at, mode, sources) = fresh_sources(input, next_draft_epoch())
-  let analysis = draft_analysis(input, at, sources, query_window)
-  { input, at, mode, sources, analysis, query_window, }
+  let analysis = draft_analysis(
+    draft_parse(input, at, sources),
+    at,
+    query_window,
+  )
+  { input, at, mode, sources, analysis, }
 }
 
 ///|
@@ -857,10 +889,7 @@ pub fn Draft::check_playback_within(
   self : Draft,
   window : @pattern.QueryWindow,
 ) -> DraftState {
-  self.query_window = Some(window)
-  if self.analysis.source() is Some(source) {
-    self.analysis = admitted_analysis(source, self.at, self.query_window)
-  }
+  self.analysis = draft_analysis(self.analysis.parse(), self.at, Some(window))
   self.state()
 }
 
@@ -942,7 +971,11 @@ fn Draft::edit_checked(
     _ => baseline
   }
   let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
-  let analysis = draft_analysis(input, at, sources, self.query_window)
+  let analysis = draft_analysis(
+    draft_parse(input, at, sources),
+    at,
+    self.analysis.query_window(),
+  )
   // Commit only after all validation and checked identity allocation succeeded.
   self.input = input
   self.at = at
@@ -970,7 +1003,7 @@ pub fn Draft::reset(
   self : Draft,
   input : String,
 ) -> Result[DraftState, DraftEditError] {
-  try Draft::starting_with(input, self.query_window) catch {
+  try Draft::starting_with(input, self.analysis.query_window()) catch {
     error => Err(error)
   } noraise {
     fresh => {
@@ -988,10 +1021,9 @@ pub fn Draft::reset(
 pub fn Draft::prepare_playback(
   self : Draft,
 ) -> Result[PlaybackInput, DraftDiagnostic] {
-  match self.analysis {
-    Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Unchecked(_) | Playable(_) =>
-      Ok(PlaybackInput(self.input, self.at, self.sources))
+  match self.analysis.diagnostic() {
+    Some(diagnostic) => Err(diagnostic)
+    None => Ok(PlaybackInput(self.input, self.at, self.sources))
   }
 }
 

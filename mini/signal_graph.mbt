@@ -91,7 +91,8 @@ pub fn Draft::signal_graphs(
   buckets~ : Int32,
 ) -> Array[SignalGraph] {
   let source = match self.analysis {
-    Unchecked(source) | Playable({ source, }) if buckets > 0 => source
+    Unchecked(Parsed(source)) | Checked(_, Playable({ source, })) if buckets > 0 =>
+      source
     _ => return []
   }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")

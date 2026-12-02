@@ -647,6 +647,16 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
     draft.check_playback_within(window).diagnostic().map(d => d.problem()),
     Some(OverLimit(PatternExpansion)),
   )
+  // The player stays known while an edit leaves the text unparsable, so
+  // restoring the text refuses it again.
+  let end = draft.state().text().length()
+  edit_draft(draft, end - 1, end, "")
+  assert_true(draft.state().diagnostic() is Some(_))
+  edit_draft(draft, end - 1, end - 1, ")")
+  assert_eq(
+    draft.state().diagnostic().map(d => d.problem()),
+    Some(OverLimit(PatternExpansion)),
+  )
   // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
   // refuses it before any player is known.
   let euclid = @mini.Draft("note(\"c4(3,200) e4\")")

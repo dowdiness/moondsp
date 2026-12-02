@@ -1,7 +1,7 @@
 ///|
 fn bench_origin_draft_doc(text : String) -> ScoreDoc {
   let draft = try! Draft(text)
-  guard draft.analysis.source() is Some(source) else {
+  guard draft.analysis is Unchecked(Parsed(source)) else {
     abort("benchmark source does not parse")
   }
   match source.body() {
