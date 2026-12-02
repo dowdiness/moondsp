@@ -41,7 +41,8 @@ because of it:
   authoring builder: `GraphBuilder` merges node arrays and shifts every
   index by an offset (`graph/graph_builder.mbt`), so an index taken before a
   merge is wrong after it. The browser's `Graph()` builder already avoids
-  this by naming parameters (`g.param('attackMs')`).
+  this: it declares each binding where it writes the parameter
+  (`g.param('attackMs')`), and its decoder emits nodes and bindings together.
 - **A debug mode revalidates compiled graphs.**
   `enable_debug_validation` re-checks input indices on every block and
   silences a node that fails. Compile has already proven those indices. No
@@ -98,18 +99,21 @@ because of it:
    value is driven by an input has no parameter for it: an oscillator played
    from a frequency input has no `FrequencyHz`.
 
-2. **A graph names the parameters it exposes; templates bind by name.**
-   - The authoring builder lets a graph name a parameter where the parameter
-     is written, as the browser's `Graph()` does. The name survives merges,
-     which shift indices.
-   - `AnalyzedGraph` carries those names, each naming one node's parameter,
-     and resolves a name to a target once.
-   - In-repo templates (player instruments, CLAP) bind keys to names.
-     `NoteTemplate`'s `pitch_node`, and every `node_index` in their bindings,
-     go away.
-   - Addressing by position, `param_target(node, param)`, stays only for a
-     raw `Array[DspNode]` that an external DSL hands over without names
-     (ADR-0010).
+2. **A template declares its controls where it builds its graph.**
+   - The authoring builder lets a graph bind a key to a parameter where the
+     parameter is written, with its unit and scale. The builder emits these
+     bindings with the nodes and remaps them on every merge, exactly as it
+     already remaps inputs (`node_with_offset_inputs`). The browser's JSON
+     decoder already builds nodes and bindings together this way.
+   - What crosses into the runtime is unchanged: `Array[DspNode]` through
+     `AnalyzedGraph::analyze`, plus the binding table built against the
+     analyzed graph (ADR-0010). The analyzed graph carries no names, and
+     the public-boundary check is unaffected.
+   - In-repo templates (player instruments, CLAP) declare their bindings
+     this way. `NoteTemplate`'s `pitch_node`, and every `node_index` in
+     their bindings, go away.
+   - Binding by position, `bind(key, node_index, param)`, stays for a raw
+     `Array[DspNode]` that an external DSL hands over.
    - Several targets per key stay as several bindings, each with its own
      scale (ADR-0038).
 
@@ -148,47 +152,67 @@ because of it:
      and off, on is a fresh attack (`dsp/env.mbt`). `ControlScratch` and
      `PreparedGate` are removed.
 
-6. **Whoever owns a template's lifetime issues its targets and re-resolves
-   them.**
-   - A `ParamTarget` or `GateTarget` comes from the object that holds the
-     template: an analyzed graph, a hot-swap wrapper, a topology controller,
-     or a voice pool. A name, or for unnamed graphs a node and a parameter,
-     is checked once, when a target is issued.
-   - `GraphControl` holds a target: setting a `ParamTarget` to a value, or
-     opening or closing a `GateTarget`.
-   - When the owner's template changes, the owner re-resolves every target
-     it issued, before the change takes effect. For named parameters it
-     resolves by name. After a topology edit it resolves through the edit's
-     index map.
-   - A change that would lose an issued target is rejected and names the
-     target. The host releases targets it no longer needs.
-   - Applying a target therefore never meets a missing node. The voice
-     pool's template-generation check and `StaleTarget` go away.
-   - Applying controls returns `GraphControlError?`, which says only that a
-     value is outside its domain or that a target came from another owner.
-     A target records its owner, because MoonBit's types cannot tie a value
-     to one object. `Dsp::write` stays the projecting path for score values.
+6. **Controls are declared with the template; owners hold its table;
+   hosts address controls by key.**
+   - Every owner of a running template uses one table type, the
+     `ControlBindingMap[K]` built against that template. Owners are a bound
+     graph, a hot-swap wrapper, a topology controller and a voice pool. The
+     table maps each key to parameter targets, each with its unit and scale,
+     and to gate targets.
+   - `ParamTarget` and `GateTarget` become entries of that table, internal
+     to it. The only check of a node and a parameter happens when the table
+     is built.
+   - A template change brings its own table. The owner swaps graph and table
+     together:
+     - A hot-swap builds the incoming table before it queues the swap, and
+       during a crossfade each graph uses its own table.
+     - A topology edit rebuilds the table from the template's bindings,
+       remapped through the edit's index map.
+     - A change whose table cannot be built is rejected before anything
+       changes, as `set_template` already is.
+     - There is nothing to issue or release, no generation to compare, and
+       no `StaleTarget`.
+   - Hosts address controls by key. For scores and voices the key is a
+     `Control`, a closed enum, so there is nothing to check. For the browser
+     the key is a per-mount binding id from JavaScript; its range check, the
+     existing `InvalidBindingIndex`, is the boundary check for untrusted
+     input.
+   - A key that the current template does not bind changes nothing. That is
+     the instrument contract documented in
+     [`mini-graph-authoring-boundary.md`](../mini-graph-authoring-boundary.md),
+     not a rejected value. Editor bridges report unknown keys before playback.
+   - Score values are projected into their domain (`write`). Host values are
+     rejected when outside it, and applying them returns
+     `GraphControlError?`, whose one case is a value outside its domain.
    - Removed, with no replacement:
-     - `set_param(node, slot)`, `apply_control`, `validate_controls`, and
-       `gate_on`/`gate_off(node)` with their `_bool` twins, on `Dsp`,
+     - `GraphControl` and every index-addressed control: `set_param(node,
+       slot)`, `apply_control(s)`, `validate_controls`,
+       `gate_on`/`gate_off(node)` and their `_bool` twins, on `Dsp`,
        `StereoDsp` and both hot-swap wrappers.
      - `apply_controls_to_all` and `GraphControllable`.
      - `ControlBindingMap::resolve_controls`.
      - `BoundVoicePool::note_on_graph_controls`.
-   - `apply_controls_to_voices` becomes a voice-pool method over that pool's
-     voices, which is what the scheduler's retune needs. `start_note` stays
-     for hosts that start a note with controls, now over resolved targets.
-   - The browser's `BoundDsp` and `GraphControlTarget` become this
-     mechanism. The browser's Wasm exports, which take an id and a value,
-     are unchanged.
+     - The unbound `VoicePool::note_on` and `Dsp::start_note`, which no
+       production code calls.
+     - The public `AnalyzedGraph::param_target`.
+   - `apply_controls_to_voices` becomes a voice-pool method that addresses
+     that pool's voices by key, which is what the scheduler's retune needs.
+   - The browser's `BoundDsp` becomes a bound graph over this table, and
+     `GraphControlTarget` is removed. The browser's Wasm exports, which take
+     an id and a value, are unchanged.
 
-7. **A voice gates resolved targets.**
-   - A voice pool resolves its template's `GateTarget`s when it sets the
-     template, so gating a voice cannot fail.
+7. **A voice gates resolved targets, and CLAP is an ordinary bound
+   instrument.**
+   - A voice pool takes its envelopes' gate targets from its table when it
+     sets the template, so gating a voice cannot fail.
    - `adsr_authoring_indices`, `gate_adsrs_at_bool` and its abort are
      removed.
    - Each voice mutator returns one `E?`, in place of a `_bool` / `_result`
      pair.
+   - CLAP binds its four note controls as keys, and starts notes through
+     `BoundVoicePool::note_on`. After Decision 9, that path allocates nothing
+     per onset. `note_on_params4_id`, `VoiceParamTarget` and
+     `param_target` on the pool are removed.
 
 8. **Internal packages share types; only facades copy them.** Staging uses
    runtime's control error directly. Facade copies remain where ADR-0015
@@ -212,32 +236,32 @@ building and the suite passing. The order matters in two places:
 | Step | Change | Depends on | Evidence required |
 |---|---|---|---|
 | 1 | `GraphParam` replaces `GraphParamSlot` everywhere: model, facade, bindings, the browser decoder, CLAP, player instruments, tests and the documented parameter table. `DspNode` storage is unchanged. | #345 | Full suite on all three targets, all six boundary checks, browser smoke |
-| 2 | Graphs name parameters in the authoring builder; `AnalyzedGraph` resolves names; player instruments and CLAP bind by name; `pitch_node` and in-repo `node_index` bindings are removed. | 1 | Full suite, Player PCM fingerprint, CLAP smoke |
+| 2 | The authoring builder declares bindings with the nodes and remaps them on merges; player instruments and CLAP declare theirs this way; `pitch_node` and in-repo `node_index` bindings are removed. | 1 | Full suite, Player PCM fingerprint, CLAP smoke |
 | 3 | `CompiledNode`, built from the flat `DspNode` at compile, merges `nodes`, `default_nodes` and `runtimes`. The runtime stops reading `DspNode`, and the debug validation mode is removed. | 1 | Graph benchmarks against the base (feedback, stereo, voices), graph PCM fingerprint, CLAP allocation audit |
 | 4 | `DspNode` becomes a typed variant per kind. Optimizer, validation, compile diagnostics, topology edits and `replay` are rewritten over it, and the slot accessors are removed. | 3 | Graph PCM fingerprint; compile and topology-edit benchmarks against the base |
 | 5 | Batches are checked, then applied; `ControlScratch` is removed. | 3 | Batch atomicity and gate-order tests already in the suite, browser smoke, CLAP allocation audit |
-| 6 | Owner-issued targets: `GraphControl` over `ParamTarget`/`GateTarget`; re-resolution on template change by the analyzed graph, hot-swap, topology controller and voice pool; a smaller `GraphControlError` returned as `E?`; the removals listed in Decision 6; `BoundDsp` unified with this; staging's error copy removed; the technical reference updated. | 2, 5 | Browser ABI check, browser smoke, hot-swap and topology tests, CLAP smoke and allocation audit |
-| 7 | Voices gate resolved targets; voice mutators return `E?`; CLAP moves to them. | 6 | CLAP allocation audit and smoke, voice tests |
+| 6 | Declared binding tables for every owner: bound graph (`BoundDsp` generalized), hot-swap, topology controller and voice pool; hosts address by key; `GraphControlError?` with one case; the removals listed in Decision 6; staging's error copy removed; the technical reference and `docs/mini-graph-authoring-boundary.md` (which documents `resolve_controls`) updated. | 2, 5 | Browser ABI check, browser smoke, hot-swap and topology tests, CLAP smoke and allocation audit |
+| 7 | Voices take gate targets from their table; voice mutators return `E?`; CLAP becomes a bound instrument, and `note_on_params4_id` and `VoiceParamTarget` are removed. | 6, 8 | CLAP allocation audit (zero, as now) and smoke, voice tests |
 | 8 | Per-slot followers, and onset values without boxing. | #345 | Player allocation audits against the base; PCM unchanged |
 
-Step 8 is independent of the others and can land at any point. Steps 2 and
-3 both depend only on step 1, and steps 4 and 5 only on step 3, so each pair
-can go in either order.
+Step 8 depends on nothing after #345 and must land before step 7. Steps 2
+and 3 both depend only on step 1, and steps 4 and 5 only on step 3, so each
+pair can go in either order.
 
 ## Consequences
 
 - Every remaining check sits where data enters:
-  - Mini source and binding structure.
+  - Mini source.
   - The authored graph, at compile.
-  - Issuing a target, and re-resolving it when its owner's template changes.
+  - A template's bindings, when its table is built: at `set_template`, a
+    hot-swap, a topology edit or a mount.
+  - A browser binding id against its mount's table.
   - A host value against its domain.
-  - A target's owner.
 
-  Block processing and score writes check nothing. Applying a host control
-  checks only its value's domain and its target's owner.
-- Templates name their parameters, and bindings name them back. The note
-  instrument reads `bind(key=Release, param="release", unit=SecondsToMs)`;
-  no node position appears in repository code outside external-DSL tests.
+  Block processing, score writes and gating check nothing. Applying a host
+  control checks only its value's domain.
+- Templates declare their controls where they build their graph. Repository
+  code names no node position, outside the tests of external-DSL lowering.
 - Every step is a breaking API change. No deprecated aliases or shims are
   kept: each step migrates every caller in the repository.
 - Step 3 is expected to recover #345's feedback-loop cost, because
@@ -272,7 +296,17 @@ can go in either order.
   reads nodes generically. Opaque nodes keep one definition.
 - **Typed node references from the authoring builder.** A reference that
   holds an index breaks when `GraphBuilder` merges arrays and shifts
-  indices. A name survives the merge, so names were chosen.
+  indices. Declared bindings are remapped together with the nodes, so they
+  need no reference at all.
+- **Names carried by the analyzed graph.** A name would have to cross
+  ADR-0010's boundary, either as a field on every `DspNode` or as a second
+  input to `analyze`. The binding table already crosses as its own value.
+- **Targets issued by an owner, re-resolved on template change and released
+  by hosts.** Owners would track every target, hosts would need a release
+  call, and a forgotten target would block a template change. Applying a
+  target would still check that it came from the same owner. Declaring
+  targets with the template, as `BoundDsp` and `ControlBindingBuilder`
+  already do, needs none of this.
 - **Map hot-swap targets through the index map on every apply.** It
   reports a lost node on every apply, after the swap, instead of once,
   before it.
