@@ -102,11 +102,7 @@ test "compiled dsp runtime delay update matches fixed feedback loop compile" {
     ("mix", @graph.DspNode::mix("constant", "gain")),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="mix",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=0,
-      ),
+      @graph.DspNode::delay(input="mix", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("gain", @graph.DspNode::gain("delay", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
@@ -116,11 +112,7 @@ test "compiled dsp runtime delay update matches fixed feedback loop compile" {
     ("mix", @graph.DspNode::mix("constant", "gain")),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="mix",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
-      ),
+      @graph.DspNode::delay(input="mix", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
     ("gain", @graph.DspNode::gain("delay", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
@@ -140,8 +132,8 @@ test "compiled dsp runtime delay update matches fixed feedback loop compile" {
     runtime_compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     )
     is Ok(_),

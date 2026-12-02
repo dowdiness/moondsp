@@ -23,16 +23,10 @@ test "node_accepts_slot: Biquad accepts Value0 and Value1" {
 }
 
 ///|
-test "node_accepts_slot: Delay accepts Value0 and DelaySamples" {
-  let node = @graph.DspNode::delay(
-    input="src",
-    max_delay_samples=128,
-    delay_samples=0,
-  )
+test "node_accepts_slot: Delay accepts Value0 and DelayTime" {
+  let node = @graph.DspNode::delay(input="src", max_delay=0.128, delay=0.0)
   assert_true(@graph.node_accepts_slot(node, @graph.GraphParamSlot::Value0))
-  assert_true(
-    @graph.node_accepts_slot(node, @graph.GraphParamSlot::DelaySamples),
-  )
+  assert_true(@graph.node_accepts_slot(node, @graph.GraphParamSlot::DelayTime))
   assert_false(@graph.node_accepts_slot(node, @graph.GraphParamSlot::Value1))
 }
 
@@ -40,9 +34,7 @@ test "node_accepts_slot: Delay accepts Value0 and DelaySamples" {
 test "node_accepts_slot: Output rejects all slots" {
   let node = @graph.DspNode::output("src")
   assert_false(@graph.node_accepts_slot(node, @graph.GraphParamSlot::Value0))
-  assert_false(
-    @graph.node_accepts_slot(node, @graph.GraphParamSlot::DelaySamples),
-  )
+  assert_false(@graph.node_accepts_slot(node, @graph.GraphParamSlot::DelayTime))
 }
 
 ///|

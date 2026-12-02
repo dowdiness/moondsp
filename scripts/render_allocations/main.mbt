@@ -69,10 +69,10 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
       (
         "env",
         @graph.DspNode::adsr(
-          attack_ms=5.0,
-          decay_ms=50.0,
+          attack=0.005,
+          decay=0.05,
           sustain=0.5,
-          release_ms=50.0,
+          release=0.05,
         ),
       ),
       ("shaped", @graph.DspNode::mul("source", "env")),
@@ -80,8 +80,8 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
         "echo",
         @graph.DspNode::delay(
           input="shaped",
-          max_delay_samples=480,
-          delay_samples=240,
+          max_delay=0.01,
+          delay=0.005,
           feedback=0.3,
         ),
       ),
@@ -130,8 +130,8 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
         "echo",
         @graph.DspNode::stereo_delay(
           input="filter",
-          max_delay_samples=480,
-          delay_samples=100,
+          max_delay=0.01,
+          delay=100.0 / 48000.0,
           feedback=0.2,
         ),
       ),

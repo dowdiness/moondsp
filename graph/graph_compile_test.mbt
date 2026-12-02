@@ -54,8 +54,8 @@ test "compiled dsp rejects stereo-only nodes" {
       "delay",
       @graph.DspNode::stereo_delay(
         input="src",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("out", @graph.DspNode::output("delay")),
@@ -89,10 +89,10 @@ test "compiled dsp rejects non-finite adsr parameters" {
     (
       "env",
       @graph.DspNode::adsr(
-        attack_ms=0.0 / 0.0,
-        decay_ms=ADSR_DECAY_MS,
+        attack=0.0 / 0.0,
+        decay=ADSR_DECAY,
         sustain=HALF_GAIN,
-        release_ms=10.0,
+        release=0.01,
       ),
     ),
     ("out", @graph.DspNode::output("env")),
@@ -373,28 +373,25 @@ test "compiled dsp compile preserves named authoring controls" {
 }
 
 ///|
-test "compiled dsp delay node keeps zero-capacity default as passthrough" {
+test "compile_result rejects a delay node with zero max delay" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let document = @graph.GraphDocument::of([
     ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
-    ("delay", @graph.DspNode::delay(input="src", max_delay_samples=0)),
+    ("delay", @graph.DspNode::delay(input="src", max_delay=0.0)),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, output)
-
-  @debug.assert_eq(output.get(0), QUARTER_SAMPLE)
-  @debug.assert_eq(output.get(1), QUARTER_SAMPLE)
-  @debug.assert_eq(output.get(2), QUARTER_SAMPLE)
-  @debug.assert_eq(output.get(3), QUARTER_SAMPLE)
+  match
+    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
+    Err(@graph.GraphCompileError::InvalidDelayTime(name, delay, max_delay)) => {
+      @debug.assert_eq(name, "delay")
+      @debug.assert_eq(delay, 0.0)
+      @debug.assert_eq(max_delay, 0.0)
+    }
+    _ => fail("expected InvalidDelayTime")
+  }
 }
 
 ///|
@@ -409,8 +406,8 @@ test "compiled graphs reject delay feedback outside live supported range" {
       "delay",
       @graph.DspNode::delay(
         input="src",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
         feedback=CLAMPED_HIGH_DELAY_FEEDBACK,
       ),
     ),
@@ -423,8 +420,8 @@ test "compiled graphs reject delay feedback outside live supported range" {
       "delay",
       @graph.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
         feedback=CLAMPED_LOW_DELAY_FEEDBACK,
       ),
     ),

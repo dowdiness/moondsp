@@ -5,10 +5,10 @@ fn test_drum_template(freq : Double) -> @moondsp.GraphDocument {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.5,
-        decay_ms=60.0,
+        attack=0.0005,
+        decay=0.06,
         sustain=0.0,
-        release_ms=40.0,
+        release=0.04,
       ),
     ),
     (
@@ -36,10 +36,10 @@ fn test_drum(drum : @score.Drum) -> @moondsp.GraphDocument {
 fn test_voice(_ : @score.Instrument) -> @player.NoteVoice {
   {
     waveform: Sine,
-    attack_ms: 10.0,
-    decay_ms: 100.0,
+    attack: 0.01,
+    decay: 0.1,
     sustain: 0.7,
-    release_ms: 300.0,
+    release: 0.3,
     lpf_hz: 8000.0,
     lpf_q: 0.707,
     amount: 1.0,
@@ -49,10 +49,10 @@ fn test_voice(_ : @score.Instrument) -> @player.NoteVoice {
 
 ///|
 let test_sampler : @player.SamplerVoice = {
-  attack_ms: 0.0,
-  decay_ms: 0.0,
+  attack: 0.0,
+  decay: 0.0,
   sustain: 1.0,
-  release_ms: 10.0,
+  release: 0.01,
   lpf_hz: 8000.0,
   lpf_q: 0.707,
   amount: 1.0,

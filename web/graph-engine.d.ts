@@ -32,11 +32,12 @@ export interface GraphBuilder<Name extends string> {
   gain(input: GraphSignal, gain: Scalar<Name>): GraphSignal;
   mul(left: GraphSignal, right: GraphSignal): GraphSignal;
   biquad(input: GraphSignal, mode: BiquadMode, cutoff: Scalar<Name>, q: Scalar<Name>): GraphSignal;
+  /** Stage times in seconds; `sustain` is a level from 0 to 1. */
   adsr(options: {
-    readonly attackMs: Scalar<Name>;
-    readonly decayMs: Scalar<Name>;
+    readonly attack: Scalar<Name>;
+    readonly decay: Scalar<Name>;
     readonly sustain: Scalar<Name>;
-    readonly releaseMs: Scalar<Name>;
+    readonly release: Scalar<Name>;
   }): GraphSignal<'adsr'>;
 }
 

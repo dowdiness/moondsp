@@ -6,10 +6,10 @@ fn bd_template() -> @moondsp.GraphDocument {
     (
       "pitch_env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.5,
-        decay_ms=40.0,
+        attack=0.0005,
+        decay=0.04,
         sustain=0.0,
-        release_ms=40.0,
+        release=0.04,
       ),
     ),
     ("pitch_range", @moondsp.DspNode::gain("pitch_env", 180.0)),
@@ -22,10 +22,10 @@ fn bd_template() -> @moondsp.GraphDocument {
     (
       "amp_env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.5,
-        decay_ms=120.0,
+        attack=0.0005,
+        decay=0.12,
         sustain=0.0,
-        release_ms=80.0,
+        release=0.08,
       ),
     ),
     (
@@ -59,10 +59,10 @@ fn sd_template() -> @moondsp.GraphDocument {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.5,
-        decay_ms=60.0,
+        attack=0.0005,
+        decay=0.06,
         sustain=0.0,
-        release_ms=40.0,
+        release=0.04,
       ),
     ),
     (
@@ -90,10 +90,10 @@ fn hh_template() -> @moondsp.GraphDocument {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.5,
-        decay_ms=25.0,
+        attack=0.0005,
+        decay=0.025,
         sustain=0.0,
-        release_ms=15.0,
+        release=0.015,
       ),
     ),
     (
@@ -126,12 +126,7 @@ fn oh_template() -> @moondsp.GraphDocument {
     ),
     (
       "env",
-      @moondsp.DspNode::adsr(
-        attack_ms=0.5,
-        decay_ms=200.0,
-        sustain=0.0,
-        release_ms=100.0,
-      ),
+      @moondsp.DspNode::adsr(attack=0.0005, decay=0.2, sustain=0.0, release=0.1),
     ),
     (
       "voice",
@@ -165,10 +160,10 @@ fn cp_template() -> @moondsp.GraphDocument {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.5,
-        decay_ms=40.0,
+        attack=0.0005,
+        decay=0.04,
         sustain=0.0,
-        release_ms=30.0,
+        release=0.03,
       ),
     ),
     (
@@ -200,10 +195,10 @@ fn drum_template(drum : @score.Drum) -> @moondsp.GraphDocument {
 /// its note lasts, then fades over the release, like an instrument note.
 fn sampler_voice() -> @player.SamplerVoice {
   {
-    attack_ms: 1.0,
-    decay_ms: 0.0,
+    attack: 0.001,
+    decay: 0.0,
     sustain: 1.0,
-    release_ms: 40.0,
+    release: 0.04,
     lpf_hz: 18000.0,
     lpf_q: 0.707,
     amount: 0.8,
@@ -226,10 +221,10 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
     Triangle =>
       {
         waveform: Triangle,
-        attack_ms: 2.0,
-        decay_ms: 800.0,
+        attack: 0.002,
+        decay: 0.8,
         sustain: 0.08,
-        release_ms: 20.0,
+        release: 0.02,
         lpf_hz: 8000.0,
         lpf_q: 0.707,
         amount: 0.5,
@@ -238,10 +233,10 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
     Bass =>
       {
         waveform: Saw,
-        attack_ms: 3.0,
-        decay_ms: 300.0,
+        attack: 0.003,
+        decay: 0.3,
         sustain: 0.6,
-        release_ms: 80.0,
+        release: 0.08,
         lpf_hz: 700.0,
         lpf_q: 1.2,
         amount: 0.45,
@@ -250,10 +245,10 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
     Pad =>
       {
         waveform: Saw,
-        attack_ms: 400.0,
-        decay_ms: 1200.0,
+        attack: 0.4,
+        decay: 1.2,
         sustain: 0.7,
-        release_ms: 900.0,
+        release: 0.9,
         lpf_hz: 1800.0,
         lpf_q: 0.707,
         amount: 0.22,
@@ -262,10 +257,10 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
     Pluck =>
       {
         waveform: Square,
-        attack_ms: 1.0,
-        decay_ms: 180.0,
+        attack: 0.001,
+        decay: 0.18,
         sustain: 0.0,
-        release_ms: 120.0,
+        release: 0.12,
         lpf_hz: 3000.0,
         lpf_q: 0.707,
         amount: 0.3,
@@ -274,10 +269,10 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
     Sawtooth =>
       {
         waveform: Saw,
-        attack_ms: 5.0,
-        decay_ms: 200.0,
+        attack: 0.005,
+        decay: 0.2,
         sustain: 0.7,
-        release_ms: 120.0,
+        release: 0.12,
         lpf_hz: 6000.0,
         lpf_q: 0.707,
         amount: 0.3,

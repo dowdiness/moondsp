@@ -45,7 +45,7 @@ pub(all) enum GraphParamSlot {
   Value2
   Value3
   Value4
-  DelaySamples
+  DelayTime
 }
 
 ///|
@@ -239,13 +239,15 @@ pub fn DspNode::filter_mode(self : DspNode) -> BiquadMode {
 }
 
 ///|
-pub fn DspNode::delay_max_samples(self : DspNode) -> Int32 {
-  self.body.delay_max_samples()
+/// The longest delay a delay node can be set to, in seconds.
+pub fn DspNode::max_delay(self : DspNode) -> Double {
+  self.body.max_delay()
 }
 
 ///|
-pub fn DspNode::delay_samples(self : DspNode) -> Int32 {
-  self.body.delay_samples()
+/// A delay node's delay, in seconds.
+pub fn DspNode::delay_time(self : DspNode) -> Double {
+  self.body.delay_time()
 }
 
 ///|
@@ -296,16 +298,14 @@ pub fn DspNode::sample_player(
 }
 
 ///|
-/// Create an ADSR envelope source node.
+/// Create an ADSR envelope source node; times are in seconds.
 pub fn DspNode::adsr(
-  attack_ms~ : Double,
-  decay_ms~ : Double,
+  attack~ : Double,
+  decay~ : Double,
   sustain~ : Double,
-  release_ms~ : Double,
+  release~ : Double,
 ) -> DspNode {
-  DspNode::source(
-    @model.DspNode::adsr(attack_ms~, decay_ms~, sustain~, release_ms~),
-  )
+  DspNode::source(@model.DspNode::adsr(attack~, decay~, sustain~, release~))
 }
 
 ///|
@@ -320,20 +320,15 @@ pub fn DspNode::biquad(
 }
 
 ///|
-/// Create a fixed-delay node from one upstream node.
+/// Create a fixed-delay node from one upstream node; times are in seconds.
 pub fn DspNode::delay(
   input~ : String,
-  max_delay_samples~ : Int32,
-  delay_samples~ : Int32 = graph_default_delay_samples(max_delay_samples),
+  max_delay~ : Double,
+  delay~ : Double = max_delay,
   feedback~ : Double = 0.0,
 ) -> DspNode {
   DspNode::unary(
-    @model.DspNode::delay(
-      input=-1,
-      max_delay_samples~,
-      delay_samples~,
-      feedback~,
-    ),
+    @model.DspNode::delay(input=-1, max_delay~, delay~, feedback~),
     input,
   )
 }
@@ -415,20 +410,16 @@ pub fn DspNode::stereo_biquad(
 }
 
 ///|
-/// Create a stereo delay node from one stereo upstream node.
+/// Create a stereo delay node from one stereo upstream node; times are in
+/// seconds.
 pub fn DspNode::stereo_delay(
   input~ : String,
-  max_delay_samples~ : Int32,
-  delay_samples~ : Int32 = graph_default_delay_samples(max_delay_samples),
+  max_delay~ : Double,
+  delay~ : Double = max_delay,
   feedback~ : Double = 0.0,
 ) -> DspNode {
   DspNode::unary(
-    @model.DspNode::stereo_delay(
-      input=-1,
-      max_delay_samples~,
-      delay_samples~,
-      feedback~,
-    ),
+    @model.DspNode::stereo_delay(input=-1, max_delay~, delay~, feedback~),
     input,
   )
 }
@@ -474,15 +465,6 @@ pub fn node_accepts_slot(node : DspNode, slot : GraphParamSlot) -> Bool {
 }
 
 ///|
-fn graph_default_delay_samples(value : Int32) -> Int32 {
-  if value > 0 {
-    value
-  } else {
-    0
-  }
-}
-
-///|
 fn dsp_node_kind_from_model(kind : @model.DspNodeKind) -> DspNodeKind {
   match kind {
     @model.DspNodeKind::Constant => DspNodeKind::Constant
@@ -515,7 +497,7 @@ fn GraphParamSlot::to_model(self : GraphParamSlot) -> @model.GraphParamSlot {
     Value2 => @model.GraphParamSlot::Value2
     Value3 => @model.GraphParamSlot::Value3
     Value4 => @model.GraphParamSlot::Value4
-    DelaySamples => @model.GraphParamSlot::DelaySamples
+    DelayTime => @model.GraphParamSlot::DelayTime
   }
 }
 
@@ -527,7 +509,7 @@ fn graph_param_slot_from_model(slot : @model.GraphParamSlot) -> GraphParamSlot {
     @model.GraphParamSlot::Value2 => GraphParamSlot::Value2
     @model.GraphParamSlot::Value3 => GraphParamSlot::Value3
     @model.GraphParamSlot::Value4 => GraphParamSlot::Value4
-    @model.GraphParamSlot::DelaySamples => GraphParamSlot::DelaySamples
+    @model.GraphParamSlot::DelayTime => GraphParamSlot::DelayTime
   }
 }
 

@@ -98,7 +98,7 @@ test "a sample player rejects non-finite params at compile and at runtime" {
     graph.set_param("player", Value4, nan) is Err(InvalidParamValue(_, _, _, _)),
   )
   assert_true(
-    graph.set_param("player", DelaySamples, 1.0)
+    graph.set_param("player", DelayTime, 1.0)
     is Err(InvalidSlotForNode(_, _, _)),
   )
 }

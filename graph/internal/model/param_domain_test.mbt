@@ -8,7 +8,7 @@ test "projecting any value lands in the domain" {
     Positive,
     Cutoff,
     Feedback,
-    DelaySamples(480),
+    DelayTime(0.01),
   ]
   let values = [
     -1.0 / 0.0,
@@ -19,7 +19,7 @@ test "projecting any value lands in the domain" {
     0.5,
     1.0,
     2.5,
-    479.6,
+    0.0096,
     24000.0,
     30000.0,
     1.0e308,

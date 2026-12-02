@@ -42,8 +42,8 @@ fn assert_facade_node_matches_model(
   guard node.filter_mode() == raw.filter_mode() else {
     fail("facade node filter mode drift: \{label}")
   }
-  @debug.assert_eq(node.delay_max_samples(), raw.delay_max_samples())
-  @debug.assert_eq(node.delay_samples(), raw.delay_samples())
+  @debug.assert_eq(node.max_delay(), raw.max_delay())
+  @debug.assert_eq(node.delay_time(), raw.delay_time())
   @debug.assert_eq(node.seed(), raw.seed())
 }
 
@@ -102,12 +102,12 @@ fn parity_node_cases() -> Array[(String, DspNode, @model.DspNode)] {
     ("noise", DspNode::noise(99U), @model.DspNode::noise(99U)),
     (
       "adsr",
-      DspNode::adsr(attack_ms=1.0, decay_ms=2.0, sustain=0.5, release_ms=3.0),
+      DspNode::adsr(attack=0.001, decay=0.002, sustain=0.5, release=0.003),
       @model.DspNode::adsr(
-        attack_ms=1.0,
-        decay_ms=2.0,
+        attack=0.001,
+        decay=0.002,
         sustain=0.5,
-        release_ms=3.0,
+        release=0.003,
       ),
     ),
     (
@@ -127,23 +127,18 @@ fn parity_node_cases() -> Array[(String, DspNode, @model.DspNode)] {
     ),
     (
       "delay explicit",
-      DspNode::delay(
-        input="src",
-        max_delay_samples=64,
-        delay_samples=12,
-        feedback=0.25,
-      ),
+      DspNode::delay(input="src", max_delay=0.064, delay=0.012, feedback=0.25),
       @model.DspNode::delay(
         input=0,
-        max_delay_samples=64,
-        delay_samples=12,
+        max_delay=0.064,
+        delay=0.012,
         feedback=0.25,
       ),
     ),
     (
       "delay default",
-      DspNode::delay(input="src", max_delay_samples=64),
-      @model.DspNode::delay(input=0, max_delay_samples=64),
+      DspNode::delay(input="src", max_delay=0.064),
+      @model.DspNode::delay(input=0, max_delay=0.064),
     ),
     ("gain", DspNode::gain("src", 0.5), @model.DspNode::gain(0, 0.5)),
     (
@@ -185,21 +180,21 @@ fn parity_node_cases() -> Array[(String, DspNode, @model.DspNode)] {
       "stereo_delay explicit",
       DspNode::stereo_delay(
         input="src",
-        max_delay_samples=128,
-        delay_samples=24,
+        max_delay=0.128,
+        delay=0.024,
         feedback=0.2,
       ),
       @model.DspNode::stereo_delay(
         input=0,
-        max_delay_samples=128,
-        delay_samples=24,
+        max_delay=0.128,
+        delay=0.024,
         feedback=0.2,
       ),
     ),
     (
       "stereo_delay default",
-      DspNode::stereo_delay(input="src", max_delay_samples=128),
-      @model.DspNode::stereo_delay(input=0, max_delay_samples=128),
+      DspNode::stereo_delay(input="src", max_delay=0.128),
+      @model.DspNode::stereo_delay(input=0, max_delay=0.128),
     ),
     (
       "stereo_mixdown",
@@ -246,11 +241,7 @@ fn parity_slot_cases() -> Array[(String, GraphParamSlot, @model.GraphParamSlot)]
     ("Value2", GraphParamSlot::Value2, @model.GraphParamSlot::Value2),
     ("Value3", GraphParamSlot::Value3, @model.GraphParamSlot::Value3),
     ("Value4", GraphParamSlot::Value4, @model.GraphParamSlot::Value4),
-    (
-      "DelaySamples",
-      GraphParamSlot::DelaySamples,
-      @model.GraphParamSlot::DelaySamples,
-    ),
+    ("DelayTime", GraphParamSlot::DelayTime, @model.GraphParamSlot::DelayTime),
   ]
 }
 

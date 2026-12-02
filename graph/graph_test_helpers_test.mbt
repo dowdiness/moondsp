@@ -61,25 +61,22 @@ const LOWPASS_Q : Double = 0.707
 const INVALID_NYQUIST_CUTOFF : Double = 24000.0
 
 ///|
-const ADSR_ATTACK_MS : Double = 1.0
+const ADSR_ATTACK : Double = 0.001
 
 ///|
-const ADSR_DECAY_MS : Double = 1.0
+const ADSR_DECAY : Double = 0.001
 
 ///|
 const ADSR_SUSTAIN_LEVEL : Double = 0.25
 
 ///|
-const ADSR_RELEASE_MS : Double = 2.0
+const ADSR_RELEASE : Double = 0.002
 
 ///|
-const DELAY_CAPACITY : Int32 = 4
+const MAX_DELAY : Double = 4.0 / STANDARD_SAMPLE_RATE
 
 ///|
-const DELAY_SAMPLES : Int32 = 2
-
-///|
-const DELAY_SAMPLES_DOUBLE : Double = 2.0
+const DELAY_TIME : Double = 2.0 / STANDARD_SAMPLE_RATE
 
 ///|
 const DELAY_FEEDBACK : Double = 0.5

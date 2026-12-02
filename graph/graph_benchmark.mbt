@@ -70,7 +70,7 @@ fn build_bench_full_voice() -> GraphBuilder {
   let noise : GraphBuilder = @dsp.DspSym::noise(42U)
   let noise_gained = @dsp.DspSym::gain(noise, 0.2)
   let mixed = @dsp.ArithSym::mix(osc, noise_gained)
-  let env : GraphBuilder = @dsp.DspSym::adsr(5.0, 10.0, 0.6, 50.0)
+  let env : GraphBuilder = @dsp.DspSym::adsr(0.005, 0.01, 0.6, 0.05)
   let modulated = @dsp.ArithSym::mul(mixed, env)
   let filtered = @dsp.FilterSym::biquad(
     modulated,
@@ -79,7 +79,7 @@ fn build_bench_full_voice() -> GraphBuilder {
     0.707,
   )
   let gained = @dsp.DspSym::gain(filtered, 0.7)
-  let delayed = @dsp.DelaySym::delay(gained, 4800, 2400, 0.3)
+  let delayed = @dsp.DelaySym::delay(gained, 0.1, 0.05, 0.3)
   let clipped = @dsp.ArithSym::clip(delayed, 0.9)
   @dsp.DspSym::output(clipped)
 }
@@ -108,12 +108,7 @@ fn build_bench_feedback_voice_nodes() -> GraphDocument raise {
     ("mix", DspNode::mix("filter", "fb")),
     (
       "delay",
-      DspNode::delay(
-        input="mix",
-        max_delay_samples=4800,
-        delay_samples=2400,
-        feedback=0.0,
-      ),
+      DspNode::delay(input="mix", max_delay=0.1, delay=0.05, feedback=0.0),
     ),
     ("fb", DspNode::gain("delay", 0.5)),
     ("out", DspNode::output("fb")),
@@ -129,7 +124,7 @@ fn build_bench_stereo_chain() -> GraphBuilder {
   let noise : GraphBuilder = @dsp.DspSym::noise(42U)
   let noise_gained = @dsp.DspSym::gain(noise, 0.2)
   let mixed = @dsp.ArithSym::mix(osc, noise_gained)
-  let env : GraphBuilder = @dsp.DspSym::adsr(5.0, 10.0, 0.6, 50.0)
+  let env : GraphBuilder = @dsp.DspSym::adsr(0.005, 0.01, 0.6, 0.05)
   let modulated = @dsp.ArithSym::mul(mixed, env)
   let filtered = @dsp.FilterSym::biquad(
     modulated,
@@ -146,7 +141,7 @@ fn build_bench_stereo_chain() -> GraphBuilder {
     0.707,
   )
   let stereo_delayed = @dsp.StereoDelaySym::stereo_delay(
-    stereo_filtered, 4800, 2400, 0.3,
+    stereo_filtered, 0.1, 0.05, 0.3,
   )
   let stereo_gained = @dsp.StereoSym::stereo_gain(stereo_delayed, 0.8)
   let stereo_clipped = @dsp.StereoSym::stereo_clip(stereo_gained, 0.9)

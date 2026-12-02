@@ -12,7 +12,7 @@ const graph = Graph({}, g => ({ output: g.gain(g.oscillator('triangle', 220), 0.
 
 const extendedGraph = Graph({}, g => {
   const filtered = g.biquad(g.oscillator('triangle', 220), 'lowpass', 2000, 0.7);
-  const envelope = g.adsr({ attackMs: 10, decayMs: 80, sustain: 0.7, releaseMs: 180 });
+  const envelope = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
   return { output: g.gain(g.mul(filtered, envelope), 0.15) };
 });
 
@@ -71,7 +71,7 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   await (await engine.mount(dynamic)).update({ params: dynamicValues });
   const built = Graph({ pitch: 220 }, g => {
     const oscillator = g.oscillator('sine', g.param('pitch'));
-    const amp = g.adsr({ attackMs: 0, decayMs: 0, sustain: 1, releaseMs: 10 });
+    const amp = g.adsr({ attack: 0, decay: 0, sustain: 1, release: 0.01 });
     // @ts-expect-error Numeric indices are not builder references.
     g.gain(0, 0.1);
     // @ts-expect-error Parameter names come from defaults, not their usages.

@@ -81,11 +81,7 @@ test "compiled dsp runtime param update changes delay length" {
     ("constant", @graph.DspNode::constant(ZERO_SAMPLE)),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="constant",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=0,
-      ),
+      @graph.DspNode::delay(input="constant", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
@@ -113,8 +109,8 @@ test "compiled dsp runtime param update changes delay length" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     )
     is Ok(_),
@@ -137,11 +133,7 @@ test "compiled dsp reset restores runtime delay parameters" {
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="constant",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=0,
-      ),
+      @graph.DspNode::delay(input="constant", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
@@ -155,8 +147,8 @@ test "compiled dsp reset restores runtime delay parameters" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     )
     is Ok(_),
@@ -182,10 +174,10 @@ test "compiled dsp applies mixed control batches in order" {
     (
       "env",
       @graph.DspNode::adsr(
-        attack_ms=ADSR_ATTACK_MS,
-        decay_ms=ADSR_DECAY_MS,
+        attack=ADSR_ATTACK,
+        decay=ADSR_DECAY,
         sustain=ADSR_SUSTAIN_LEVEL,
-        release_ms=ADSR_RELEASE_MS,
+        release=ADSR_RELEASE,
       ),
     ),
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
@@ -225,10 +217,10 @@ fn enveloped_unit() -> @graph.Dsp raise {
         (
           "env",
           @graph.DspNode::adsr(
-            attack_ms=ADSR_ATTACK_MS,
-            decay_ms=ADSR_DECAY_MS,
+            attack=ADSR_ATTACK,
+            decay=ADSR_DECAY,
             sustain=ADSR_SUSTAIN_LEVEL,
-            release_ms=ADSR_RELEASE_MS,
+            release=ADSR_RELEASE,
           ),
         ),
         ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
@@ -345,8 +337,8 @@ test "compiled dsp rejects invalid control batches without partial updates" {
       ),
       @graph.GraphControl::set_param(
         "gain",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     ])
     is Err(_),
@@ -428,11 +420,7 @@ test "compiled dsp apply_control reports invalid slot and value" {
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="constant",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=0,
-      ),
+      @graph.DspNode::delay(input="constant", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
@@ -445,7 +433,7 @@ test "compiled dsp apply_control reports invalid slot and value" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "constant",
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
         1.0,
       ),
     ) {
@@ -453,7 +441,7 @@ test "compiled dsp apply_control reports invalid slot and value" {
       @graph.GraphControlError::InvalidSlotForNode(
         "constant",
         @graph.DspNodeKind::Constant,
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
       ),
     ) => ()
     other => fail("expected InvalidSlotForNode, got \{@debug.to_string(other)}")
@@ -463,7 +451,7 @@ test "compiled dsp apply_control reports invalid slot and value" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
         1.5,
       ),
     ) {
@@ -471,7 +459,7 @@ test "compiled dsp apply_control reports invalid slot and value" {
       @graph.GraphControlError::InvalidParamValue(
         "delay",
         @graph.DspNodeKind::Delay,
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
         1.5,
       ),
     ) => ()
@@ -505,15 +493,15 @@ test "compiled dsp apply_controls is transactional" {
       ),
       @graph.GraphControl::set_param(
         "gain",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     ]) {
     Err(
       @graph.GraphControlError::InvalidSlotForNode(
         "gain",
         @graph.DspNodeKind::Gain,
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
       ),
     ) => ()
     other => fail("expected InvalidSlotForNode, got \{@debug.to_string(other)}")
@@ -561,11 +549,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="constant",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=0,
-      ),
+      @graph.DspNode::delay(input="constant", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
@@ -579,8 +563,8 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "constant",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     )
     is Err(_),
@@ -589,7 +573,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
         1.5,
       ),
     )
@@ -599,7 +583,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
         0.0 / 0.0,
       ),
     )
@@ -787,10 +771,10 @@ test "compiled dsp legacy wrappers match apply_control" {
     (
       "env",
       @graph.DspNode::adsr(
-        attack_ms=ADSR_ATTACK_MS,
-        decay_ms=ADSR_DECAY_MS,
+        attack=ADSR_ATTACK,
+        decay=ADSR_DECAY,
         sustain=ADSR_SUSTAIN_LEVEL,
-        release_ms=ADSR_RELEASE_MS,
+        release=ADSR_RELEASE,
       ),
     ),
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
@@ -878,7 +862,7 @@ test "compiled dsp set_param wrapper matches apply_control" {
 }
 
 ///|
-test "compiled dsp rejects negative delay_samples via set_param" {
+test "compiled dsp rejects a negative delay time via set_param" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -889,8 +873,8 @@ test "compiled dsp rejects negative delay_samples via set_param" {
       "delay",
       @graph.DspNode::delay(
         input="constant",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("out", @graph.DspNode::output("delay")),
@@ -900,25 +884,25 @@ test "compiled dsp rejects negative delay_samples via set_param" {
     context,
   ).unwrap()
 
-  // Negative delay_samples must be rejected
+  // A negative delay time must be rejected
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
-        -1.0,
+        @graph.GraphParamSlot::DelayTime,
+        -1.0 / STANDARD_SAMPLE_RATE,
       ),
     )
     is Err(_),
   )
-  // Verify the node still works with the original valid delay_samples
+  // Verify the node still works with the original valid delay time
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   compiled.process(context, output)
   @debug.assert_eq(output.get(0), ZERO_SAMPLE)
 }
 
 ///|
-test "compiled dsp rejects delay_samples exceeding delay_max_samples via set_param" {
+test "compiled dsp rejects a delay time exceeding max delay via set_param" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -929,8 +913,8 @@ test "compiled dsp rejects delay_samples exceeding delay_max_samples via set_par
       "delay",
       @graph.DspNode::delay(
         input="constant",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("out", @graph.DspNode::output("delay")),
@@ -940,13 +924,13 @@ test "compiled dsp rejects delay_samples exceeding delay_max_samples via set_par
     context,
   ).unwrap()
 
-  // delay_samples > delay_max_samples (DELAY_CAPACITY=4) must be rejected
+  // A delay time above MAX_DELAY must be rejected
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
-        5.0, // exceeds DELAY_CAPACITY of 4
+        @graph.GraphParamSlot::DelayTime,
+        5.0 / STANDARD_SAMPLE_RATE,
       ),
     )
     is Err(_),
@@ -954,7 +938,7 @@ test "compiled dsp rejects delay_samples exceeding delay_max_samples via set_par
 }
 
 ///|
-test "compiled dsp accepts valid delay_samples within bounds via set_param" {
+test "compiled dsp accepts a valid delay time within bounds via set_param" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -965,8 +949,8 @@ test "compiled dsp accepts valid delay_samples within bounds via set_param" {
       "delay",
       @graph.DspNode::delay(
         input="constant",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("out", @graph.DspNode::output("delay")),
@@ -976,35 +960,35 @@ test "compiled dsp accepts valid delay_samples within bounds via set_param" {
     context,
   ).unwrap()
 
-  // delay_samples == 0 (lower bound) is valid
+  // A delay time of 0 (lower bound) is valid
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
         0.0,
       ),
     )
     is Ok(_),
   )
-  // delay_samples == delay_max_samples (upper bound) is valid
+  // A delay time equal to the max delay (upper bound) is valid
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
-        4.0, // equals DELAY_CAPACITY
+        @graph.GraphParamSlot::DelayTime,
+        MAX_DELAY,
       ),
     )
     is Ok(_),
   )
-  // delay_samples == 3 (mid-range) is valid
+  // A mid-range delay time is valid
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelaySamples,
-        3.0,
+        @graph.GraphParamSlot::DelayTime,
+        3.0 / STANDARD_SAMPLE_RATE,
       ),
     )
     is Ok(_),

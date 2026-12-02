@@ -89,7 +89,7 @@ fn graph_compile_error_node_index(error : @runtime.GraphCompileError) -> Int32 {
   match error {
     WrongOutputKind(index, _, _)
     | InvalidParamValue(index, _, _, _)
-    | InvalidDelaySamples(index, _, _)
+    | InvalidDelayTime(index, _, _)
     | UnreachableNode(index)
     | InvalidFeedbackEdge(index, _, _)
     | DuplicateFeedbackInput(index, _) => index

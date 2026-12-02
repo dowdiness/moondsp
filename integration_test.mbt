@@ -23,16 +23,16 @@ const GRAPH_VOICE_CLIP : Double = 0.35
 const GRAPH_VOICE_SUSTAIN : Double = 0.5
 
 ///|
-const GRAPH_VOICE_RELEASE_MS : Double = 2.0
+const GRAPH_VOICE_RELEASE : Double = 0.002
 
 ///|
-const GRAPH_VOICE_DELAY_CAPACITY : Int32 = 4
+const GRAPH_VOICE_MAX_DELAY : Double = 0.004
+
+///|
+const GRAPH_VOICE_DELAY : Double = 0.002
 
 ///|
 const GRAPH_VOICE_DELAY_SAMPLES : Int32 = 2
-
-///|
-const GRAPH_VOICE_DELAY_SAMPLES_DOUBLE : Double = 2.0
 
 ///|
 const GRAPH_VOICE_RELEASE_TAIL_LIMIT : Double = 0.001
@@ -122,10 +122,10 @@ const GRAPH_STEREO_FILTER_RETUNED_CUTOFF : Double = 4000.0
 const GRAPH_STEREO_FILTER_Q : Double = 0.707
 
 ///|
-const GRAPH_STEREO_DELAY_CAPACITY : Int32 = 8
+let graph_stereo_max_delay : Double = 8.0 / GRAPH_STEREO_SAMPLE_RATE
 
 ///|
-const GRAPH_STEREO_DELAY_SAMPLES : Int32 = 4
+let graph_stereo_delay : Double = 4.0 / GRAPH_STEREO_SAMPLE_RATE
 
 ///|
 const GRAPH_STEREO_DELAY_FEEDBACK : Double = 0.5
@@ -185,12 +185,7 @@ test "voice chain stays bounded across note on and release" {
     block_size=16,
   )
   let osc = @moondsp.Oscillator()
-  let env = @moondsp.Adsr(
-    attack_ms=0.0,
-    decay_ms=0.0,
-    sustain=0.5,
-    release_ms=5.0,
-  )
+  let env = @moondsp.Adsr(attack=0.0, decay=0.0, sustain=0.5, release=240.0)
   let filter = @moondsp.Biquad()
   let gain = @moondsp.Gain()
   let delay = @moondsp.DelayLine(4, delay_samples=2)
@@ -309,12 +304,7 @@ test "stereo voice path with pan stays balanced and bounded" {
     block_size=16,
   )
   let osc = @moondsp.Oscillator()
-  let env = @moondsp.Adsr(
-    attack_ms=0.0,
-    decay_ms=0.0,
-    sustain=0.6,
-    release_ms=10.0,
-  )
+  let env = @moondsp.Adsr(attack=0.0, decay=0.0, sustain=0.6, release=480.0)
   let filter = @moondsp.Biquad()
   let gain = @moondsp.Gain()
   let pan = @moondsp.Pan()
@@ -650,8 +640,8 @@ test "compiled stereo graph stereo delay retune changes output" {
       "delay",
       @moondsp.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=GRAPH_STEREO_DELAY_CAPACITY,
-        delay_samples=GRAPH_STEREO_DELAY_SAMPLES,
+        max_delay=graph_stereo_max_delay,
+        delay=graph_stereo_delay,
       ),
     ),
     ("out", @moondsp.DspNode::stereo_output("delay")),
@@ -674,7 +664,7 @@ test "compiled stereo graph stereo delay retune changes output" {
     retuned.apply_control(
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelaySamples,
+        @moondsp.GraphParamSlot::DelayTime,
         0.0,
       ),
     )
@@ -733,8 +723,8 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
       "delay",
       @moondsp.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=GRAPH_STEREO_DELAY_CAPACITY,
-        delay_samples=GRAPH_STEREO_DELAY_SAMPLES,
+        max_delay=graph_stereo_max_delay,
+        delay=graph_stereo_delay,
       ),
     ),
     ("out", @moondsp.DspNode::stereo_output("delay")),
@@ -806,8 +796,8 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
       "delay",
       @moondsp.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=GRAPH_STEREO_DELAY_CAPACITY,
-        delay_samples=GRAPH_STEREO_DELAY_SAMPLES,
+        max_delay=graph_stereo_max_delay,
+        delay=graph_stereo_delay,
       ),
     ),
     ("mixdown", @moondsp.DspNode::stereo_mixdown("delay")),
@@ -819,8 +809,8 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
       "delay",
       @moondsp.DspNode::delay(
         input="constant",
-        max_delay_samples=GRAPH_STEREO_DELAY_CAPACITY,
-        delay_samples=GRAPH_STEREO_DELAY_SAMPLES,
+        max_delay=graph_stereo_max_delay,
+        delay=graph_stereo_delay,
       ),
     ),
     ("out", @moondsp.DspNode::output("delay")),
@@ -1601,8 +1591,8 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
       "delay",
       @moondsp.DspNode::delay(
         input="gain",
-        max_delay_samples=GRAPH_VOICE_DELAY_CAPACITY,
-        delay_samples=GRAPH_VOICE_DELAY_SAMPLES,
+        max_delay=GRAPH_VOICE_MAX_DELAY,
+        delay=GRAPH_VOICE_DELAY,
       ),
     ),
     ("gain", @moondsp.DspNode::gain("filter", GRAPH_VOICE_GAIN)),
@@ -1619,10 +1609,10 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.0,
-        decay_ms=0.0,
+        attack=0.0,
+        decay=0.0,
         sustain=GRAPH_VOICE_SUSTAIN,
-        release_ms=GRAPH_VOICE_RELEASE_MS,
+        release=GRAPH_VOICE_RELEASE,
       ),
     ),
     (
@@ -1678,8 +1668,8 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     compiled.apply_control(
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelaySamples,
-        GRAPH_VOICE_DELAY_SAMPLES_DOUBLE,
+        @moondsp.GraphParamSlot::DelayTime,
+        GRAPH_VOICE_DELAY,
       ),
     )
     is Ok(_),
@@ -1725,8 +1715,8 @@ test "compiled graph control frames apply batched runtime changes per block" {
       "delay",
       @moondsp.DspNode::delay(
         input="gain",
-        max_delay_samples=GRAPH_VOICE_DELAY_CAPACITY,
-        delay_samples=GRAPH_VOICE_DELAY_SAMPLES,
+        max_delay=GRAPH_VOICE_MAX_DELAY,
+        delay=GRAPH_VOICE_DELAY,
       ),
     ),
     ("gain", @moondsp.DspNode::gain("filter", GRAPH_VOICE_GAIN)),
@@ -1743,10 +1733,10 @@ test "compiled graph control frames apply batched runtime changes per block" {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.0,
-        decay_ms=0.0,
+        attack=0.0,
+        decay=0.0,
         sustain=GRAPH_VOICE_SUSTAIN,
-        release_ms=GRAPH_VOICE_RELEASE_MS,
+        release=GRAPH_VOICE_RELEASE,
       ),
     ),
     (
@@ -1787,7 +1777,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
       ),
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelaySamples,
+        @moondsp.GraphParamSlot::DelayTime,
         0.0,
       ),
     ])

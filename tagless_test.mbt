@@ -93,7 +93,7 @@ impl FilterSym for Eval with fn biquad(self, _mode, _cutoff, _q) {
 }
 
 ///|
-impl DelaySym for Eval with fn delay(self, _max, _samples, _feedback) {
+impl DelaySym for Eval with fn delay(self, _max_delay, _delay, _feedback) {
   self
 }
 
@@ -130,8 +130,8 @@ impl StereoFilterSym for Eval with fn stereo_biquad(self, _mode, _cutoff, _q) {
 ///|
 impl StereoDelaySym for Eval with fn stereo_delay(
   self,
-  _max,
-  _samples,
+  _max_delay,
+  _delay,
   _feedback,
 ) {
   self

@@ -144,7 +144,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     AudioBuffer::filled(block_size)
   })
   let nodes = FixedArray::makei(node_count, index => {
-    compile_node(self.nodes[index], self.samples)
+    compile_node(self.nodes[index], self.samples, compile_sample_rate)
   })
   let self_values = FixedArray::make(node_count, 0.0)
   let self_left_values = FixedArray::make(node_count, 0.0)

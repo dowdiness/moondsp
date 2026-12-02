@@ -99,10 +99,8 @@ test "build: a binding with several errors reports duplicate, scale, node, slot,
   )
   // The orphaned oscillator has no delay slot.
   @debug.assert_eq(
-    build(Graph(node="orphan", slot=DelaySamples, unit=Linear, scale=1.0)),
-    Err(
-      @moondsp.ControlBindingError::InvalidSlotForNode("orphan", DelaySamples),
-    ),
+    build(Graph(node="orphan", slot=DelayTime, unit=Linear, scale=1.0)),
+    Err(@moondsp.ControlBindingError::InvalidSlotForNode("orphan", DelayTime)),
   )
 }
 
@@ -208,7 +206,7 @@ test "binding defaults belong to each validated template" {
 test "bindings convert score units and route voice-frame keys" {
   let map = @moondsp.ControlBindingBuilder()
     .bind(key="note", node="osc", slot=Value0, unit=MidiToHz)
-    .bind(key="attack", node="env", slot=Value0, unit=SecondsToMs)
+    .bind(key="attack", node="env", slot=Value0)
     .bind_voice(key="pan", param=Pan)
     .build(
       @moondsp.AnalyzedGraph::analyze(
@@ -217,10 +215,10 @@ test "bindings convert score units and route voice-frame keys" {
           (
             "env",
             @moondsp.DspNode::adsr(
-              attack_ms=5.0,
-              decay_ms=10.0,
+              attack=0.005,
+              decay=0.01,
               sustain=1.0,
-              release_ms=50.0,
+              release=0.05,
             ),
           ),
           (
@@ -242,8 +240,8 @@ test "bindings convert score units and route voice-frame keys" {
   @debug.assert_eq(result.length(), 2)
   // 440 × 2^((60 − 69) / 12)
   assert_true((result[0].value() - 261.6255653006).abs() < 0.000001)
-  @debug.assert_eq(result[1].value(), 250.0)
-  // Defaults read back in score units: 440 Hz is MIDI 69, 5 ms is 0.005 s.
+  @debug.assert_eq(result[1].value(), 0.25)
+  // Defaults read back in score units: 440 Hz is MIDI 69.
   assert_true((map.default_value("note").unwrap() - 69.0).abs() < 0.000000001)
   @debug.assert_eq(map.default_value("attack"), Some(0.005))
   @debug.assert_eq(map.default_value("pan"), Some(0.0))

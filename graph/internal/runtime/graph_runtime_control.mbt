@@ -69,6 +69,7 @@ pub fn Dsp::write(
   graph.nodes[graph.index_map[target.node]].set(
     target.slot,
     target.domain.project(value, graph.compile_sample_rate),
+    graph.compile_sample_rate,
   )
 }
 
@@ -285,6 +286,7 @@ fn CompiledGraph::apply_param(
     self.nodes[self.index_map[self.position(control.node())]].set(
       control.slot(),
       control.value(),
+      self.compile_sample_rate,
     )
   }
 }

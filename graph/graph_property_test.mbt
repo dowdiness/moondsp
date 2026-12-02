@@ -146,8 +146,8 @@ fn gen_mono_graph(seed : Int32) -> @graph.GraphDocument {
         "delay",
         @graph.DspNode::delay(
           input=last,
-          max_delay_samples=max_samples,
-          delay_samples~,
+          max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
+          delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
           feedback~,
         ),
       ),
@@ -234,8 +234,8 @@ fn gen_stereo_graph(seed : Int32) -> @graph.GraphDocument {
         "stereo_delay",
         @graph.DspNode::stereo_delay(
           input=last,
-          max_delay_samples=max_samples,
-          delay_samples~,
+          max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
+          delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
           feedback~,
         ),
       ),
@@ -292,13 +292,13 @@ fn gen_binary_graph(seed : Int32) -> @graph.GraphDocument {
 /// Generate a graph with ADSR envelope (stateful, time-varying).
 fn gen_adsr_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
-  let attack_ms = 0.5 + (s % 10).to_double() * 0.5
-  let decay_ms = 0.5 + (s / 3 % 10).to_double() * 0.5
+  let attack = 0.0005 + (s % 10).to_double() * 0.0005
+  let decay = 0.0005 + (s / 3 % 10).to_double() * 0.0005
   let sustain = 0.1 + (s / 7 % 9).to_double() * 0.1
-  let release_ms = 0.5 + (s / 11 % 20).to_double() * 0.5
+  let release = 0.0005 + (s / 11 % 20).to_double() * 0.0005
   let freq = 220.0 + (s % 440).to_double()
   prop_document([
-    ("env", @graph.DspNode::adsr(attack_ms~, decay_ms~, sustain~, release_ms~)),
+    ("env", @graph.DspNode::adsr(attack~, decay~, sustain~, release~)),
     ("osc", @graph.DspNode::oscillator(prop_waveform(s), freq)),
     ("voice", @graph.DspNode::mul("env", "osc")),
     ("out", @graph.DspNode::output("voice")),
@@ -357,8 +357,8 @@ fn gen_mono_feedback_graph(seed : Int32) -> @graph.GraphDocument {
           "delay",
           @graph.DspNode::delay(
             input="mix",
-            max_delay_samples=max_samples,
-            delay_samples~,
+            max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
+            delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
             feedback=0.0,
           ),
         ),
@@ -809,7 +809,7 @@ test "prop: runtime param update is deterministic across compilations" {
 }
 
 ///|
-/// Broader runtime control: biquad cutoff/Q, delay_samples, and gate
+/// Broader runtime control: biquad cutoff/Q, delay time, and gate
 /// transitions all produce deterministic output across two compilations.
 test "prop: runtime control variants are deterministic" {
   @qc.quick_check_fn(
@@ -888,7 +888,7 @@ test "prop: runtime control variants are deterministic" {
           buffers_identical(out_a, out_b, PROP_BLOCK_SIZE)
         }
         1 => {
-          // Delay samples update
+          // Delay time update
           let max_samples = 8 + s % 56
           let initial_delay = 1 + s % (max_samples / 2)
           let new_delay = 1 + s / 3 % max_samples
@@ -898,8 +898,8 @@ test "prop: runtime control variants are deterministic" {
               "delay",
               @graph.DspNode::delay(
                 input="osc",
-                max_delay_samples=max_samples,
-                delay_samples=initial_delay,
+                max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
+                delay=initial_delay.to_double() / PROP_SAMPLE_RATE,
                 feedback=0.3,
               ),
             ),
@@ -918,16 +918,16 @@ test "prop: runtime control variants are deterministic" {
           if ca.apply_control(
               @graph.GraphControl::set_param(
                 "delay",
-                @graph.GraphParamSlot::DelaySamples,
-                new_delay.to_double(),
+                @graph.GraphParamSlot::DelayTime,
+                new_delay.to_double() / PROP_SAMPLE_RATE,
               ),
             )
             is Err(_) ||
             cb.apply_control(
               @graph.GraphControl::set_param(
                 "delay",
-                @graph.GraphParamSlot::DelaySamples,
-                new_delay.to_double(),
+                @graph.GraphParamSlot::DelayTime,
+                new_delay.to_double() / PROP_SAMPLE_RATE,
               ),
             )
             is Err(_) {
@@ -939,15 +939,12 @@ test "prop: runtime control variants are deterministic" {
         }
         _ => {
           // Gate on/off transitions
-          let attack_ms = 1.0 + (s % 5).to_double()
-          let decay_ms = 1.0 + (s / 3 % 5).to_double()
+          let attack = 0.001 + (s % 5).to_double() * 0.001
+          let decay = 0.001 + (s / 3 % 5).to_double() * 0.001
           let sustain = 0.2 + (s / 7 % 8).to_double() * 0.1
-          let release_ms = 2.0 + (s / 11 % 10).to_double()
+          let release = 0.002 + (s / 11 % 10).to_double() * 0.001
           let document = prop_document([
-            (
-              "env",
-              @graph.DspNode::adsr(attack_ms~, decay_ms~, sustain~, release_ms~),
-            ),
+            ("env", @graph.DspNode::adsr(attack~, decay~, sustain~, release~)),
             ("osc", @graph.DspNode::oscillator(Waveform::Sine, 440.0)),
             ("mul", @graph.DspNode::mul("env", "osc")),
             ("out", @graph.DspNode::output("mul")),

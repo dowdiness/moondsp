@@ -98,15 +98,7 @@ test "A2: max_voices=0 fails with InvalidMaxVoices" {
 test "A2: orphan ADSR fails with OrphanAdsr" {
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=100.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("out", DspNode::output("osc")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
@@ -167,15 +159,7 @@ test "A3: orphan ADSR replacement fails with OrphanAdsr" {
   )
   let new_nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=100.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("out", DspNode::output("osc")),
   ])
   @debug.assert_eq(pr2_a3_closure(pool, new_nodes), Err(A3Reason::OrphanAdsr))
@@ -260,15 +244,7 @@ test "A4: max_voices=0 fails with InvalidMaxVoices" {
 test "A4: orphan ADSR fails with OrphanAdsr" {
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=100.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("out", DspNode::output("osc")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)

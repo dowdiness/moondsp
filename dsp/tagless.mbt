@@ -13,6 +13,7 @@ pub(open) trait ArithSym {
 pub(open) trait DspSym: ArithSym {
   fn oscillator(Self, Waveform) -> Self
   fn noise(UInt32) -> Self
+  /// `adsr(attack, decay, sustain, release)`, times in seconds.
   fn adsr(Double, Double, Double, Double) -> Self
   fn gain(Self, Double) -> Self
   fn output(Self) -> Self
@@ -25,7 +26,8 @@ pub(open) trait FilterSym: DspSym {
 
 ///|
 pub(open) trait DelaySym: DspSym {
-  fn delay(Self, Int32, Int32, Double) -> Self
+  /// `delay(input, max_delay, delay, feedback)`, times in seconds.
+  fn delay(Self, Double, Double, Double) -> Self
 }
 
 ///|
@@ -44,5 +46,6 @@ pub(open) trait StereoFilterSym: StereoSym + FilterSym {
 
 ///|
 pub(open) trait StereoDelaySym: StereoSym + DelaySym {
-  fn stereo_delay(Self, Int32, Int32, Double) -> Self
+  /// `stereo_delay(input, max_delay, delay, feedback)`, times in seconds.
+  fn stereo_delay(Self, Double, Double, Double) -> Self
 }

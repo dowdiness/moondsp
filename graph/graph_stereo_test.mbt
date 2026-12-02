@@ -211,8 +211,8 @@ test "compiled stereo dsp applies stereo delay after pan" {
       "stereo_delay",
       @graph.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("out", @graph.DspNode::stereo_output("stereo_delay")),
@@ -393,11 +393,7 @@ test "compiled stereo dsp runtime params update stereo delay" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(
-        input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=0,
-      ),
+      @graph.DspNode::stereo_delay(input="pan", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("out", @graph.DspNode::stereo_output("stereo_delay")),
   ])
@@ -412,8 +408,8 @@ test "compiled stereo dsp runtime params update stereo delay" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     )
     is Ok(_),
@@ -443,8 +439,8 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
       "stereo_delay",
       @graph.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("out", @graph.DspNode::stereo_output("stereo_delay")),
@@ -532,7 +528,7 @@ test "compiled stereo dsp apply_controls updates pan and source together" {
 }
 
 ///|
-test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
+test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -544,8 +540,8 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
       "stereo_delay",
       @graph.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("out", @graph.DspNode::stereo_output("stereo_delay")),
@@ -555,13 +551,13 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
     context,
   ).unwrap()
 
-  // Negative delay_samples must be rejected
+  // A negative delay time must be rejected
   assert_true(
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelaySamples,
-        -1.0,
+        @graph.GraphParamSlot::DelayTime,
+        -1.0 / STANDARD_SAMPLE_RATE,
       ),
     )
     is Err(_),
@@ -571,8 +567,8 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelaySamples,
-        5.0,
+        @graph.GraphParamSlot::DelayTime,
+        5.0 / STANDARD_SAMPLE_RATE,
       ),
     )
     is Err(_),
@@ -582,8 +578,8 @@ test "compiled stereo dsp rejects out-of-bounds delay_samples via set_param" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelaySamples,
-        3.0,
+        @graph.GraphParamSlot::DelayTime,
+        3.0 / STANDARD_SAMPLE_RATE,
       ),
     )
     is Ok(_),
@@ -760,8 +756,8 @@ test "compiled dsp applies stereo delay before mixdown" {
       "stereo_delay",
       @graph.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
@@ -792,11 +788,7 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(
-        input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=0,
-      ),
+      @graph.DspNode::stereo_delay(input="pan", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
     ("out", @graph.DspNode::output("mixdown")),
@@ -811,8 +803,8 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelaySamples,
-        DELAY_SAMPLES_DOUBLE,
+        @graph.GraphParamSlot::DelayTime,
+        DELAY_TIME,
       ),
     )
     is Ok(_),
@@ -838,8 +830,8 @@ test "compiled dsp runtime params update stereo delay feedback before mixdown" {
       "stereo_delay",
       @graph.DspNode::stereo_delay(
         input="pan",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
+        max_delay=MAX_DELAY,
+        delay=DELAY_TIME,
       ),
     ),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),

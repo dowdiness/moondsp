@@ -544,10 +544,10 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
         (
           "source",
           @graph.DspNode::adsr(
-            attack_ms=0.01,
-            decay_ms=0.1,
+            attack=0.00001,
+            decay=0.0001,
             sustain=0.5,
-            release_ms=0.2,
+            release=0.0002,
           ),
         ),
         ("pan", @graph.DspNode::pan("source", 0.0)),

@@ -71,7 +71,7 @@ test('named updates apply atomically and gate release keeps the graph playable',
     const engine = await GraphEngine({ context });
     const source = await engine.mount(Graph({ volume: 0.2, sustain: 1 }, g => {
       const filtered = g.biquad(g.oscillator('sine', 440), 'lowpass', 2000, 0.7);
-      const amp = g.adsr({ attackMs: 0, decayMs: 0, sustain: g.param('sustain'), releaseMs: 1 });
+      const amp = g.adsr({ attack: 0, decay: 0, sustain: g.param('sustain'), release: 0.001 });
       return { output: g.gain(g.mul(filtered, amp), g.param('volume')), gates: { amp } };
     }));
     let rejected;
@@ -753,7 +753,7 @@ test.describe('named parameters', () => {
       const { engine, render } = window.namedParameters;
       const sound = await engine.mount(Graph({ shared: 0.5 }, g => {
         const signal = g.gain(g.oscillator('square', 375), g.param('shared'));
-        const amp = g.adsr({ attackMs: 0, decayMs: 0, sustain: g.param('shared'), releaseMs: 0 });
+        const amp = g.adsr({ attack: 0, decay: 0, sustain: g.param('shared'), release: 0 });
         return { output: g.mul(signal, amp), gates: { amp } };
       }));
       await sound.update({ gates: [{ target: 'amp', action: 'on' }] });
@@ -800,7 +800,7 @@ test.describe('named parameters', () => {
             if (reason === 'numeric gate references') return { output, gates: { amp: 0.5 } };
             if (reason === 'undefined gate references') return { output, gates: { amp: undefined } };
             if (reason === 'orphan gate targets') return {
-              output, gates: { amp: g.adsr({ attackMs: 0, decayMs: 0, sustain: 1, releaseMs: 0 }) },
+              output, gates: { amp: g.adsr({ attack: 0, decay: 0, sustain: 1, release: 0 }) },
             };
             return { output };
           });
@@ -820,16 +820,16 @@ test.describe('named parameters', () => {
       const envelope = defaults => Graph(defaults, g => {
         g.oscillator('sine', 220); // Optimized away: diagnostics must retain authoring index 1.
         const amp = g.adsr({
-          attackMs: g.param('attackMs'), decayMs: g.param('decayMs'),
-          sustain: g.param('sustain'), releaseMs: g.param('releaseMs'),
+          attack: g.param('attack'), decay: g.param('decay'),
+          sustain: g.param('sustain'), release: g.param('release'),
         });
         return { output: amp, gates: { amp } };
       });
-      const defaults = { attackMs: 0, decayMs: 0, sustain: 0.25, releaseMs: 0 };
+      const defaults = { attack: 0, decay: 0, sustain: 0.25, release: 0 };
       const errors = [];
       for (const [name, value] of [
         ['sustain', 1.5], ['sustain', -0.5],
-        ['attackMs', -1], ['decayMs', -1], ['releaseMs', -1],
+        ['attack', -1], ['decay', -1], ['release', -1],
       ]) {
         try {
           const unexpected = await engine.mount(envelope({ ...defaults, [name]: value }));
@@ -898,7 +898,7 @@ test('builder graph applies named params and ordered gates atomically at render 
     engine.connect(context.destination);
     const description = Graph({ pitch: 375, volume: 0.5, sustain: 1 }, g => {
       const oscillator = g.oscillator('square', g.param('pitch'));
-      const envelope = g.adsr({ attackMs: 0, decayMs: 0, sustain: g.param('sustain'), releaseMs: 0 });
+      const envelope = g.adsr({ attack: 0, decay: 0, sustain: g.param('sustain'), release: 0 });
       return { output: g.gain(g.mul(oscillator, envelope), g.param('volume')), gates: { '音🙂': envelope } };
     });
     const sound = await engine.mount(description);

@@ -98,6 +98,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   modifier counts as one nesting level, a Euclidean rhythm over 128 steps is
   a notation error before any player is known, query chains deeper than 64
   calls are refused, and `SourceLimit::SyntaxNodes` is gone.
+- **Breaking:** graph times are authored in seconds, and compile converts them
+  to samples at the compile rate, so a template plays the same at every sample
+  rate. `DspNode::adsr(attack~, decay~, sustain~, release~)` and the tagless
+  `adsr` take seconds; `DspNode::delay` and `stereo_delay` take
+  `max_delay~`/`delay~` in seconds (`max_delay()`/`delay_time()` read them
+  back), and `GraphParamSlot::DelaySamples` is `DelayTime`, in seconds.
+  `GraphCompileError::InvalidDelaySamples` is `InvalidDelayTime`, and a delay
+  must have a positive maximum. `ControlUnit::SecondsToMs` is removed: score
+  times bind `Linear`. `@dsp.Adsr` takes stage lengths in samples. The
+  `NoteVoice`/`SamplerVoice` fields are `attack`/`decay`/`release` in seconds.
+- **Breaking (browser):** `adsr({ attack, decay, sustain, release })` takes
+  seconds instead of `attackMs`, `decayMs` and `releaseMs`.
 - **Breaking:** graph nodes are identified by name everywhere outside
   analysis and compile. `GraphDocument::of([(name, DspNode)])` is the
   authoring exchange type and checks names and references once;
@@ -362,6 +374,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/check-render-allocations.sh` fails when rendering allocates per
   block: compiled graphs with every node kind, feedback, and hot-swap
   crossfades, and `DemoSource::tick_source`.
+- A note's `decay` control set the envelope's decay in milliseconds although
+  it is in seconds, so `.decay(0.4)` decayed in 0.4 ms instead of 400 ms.
+
 - `ParamSmoother` ends every glide exactly on its target and then rests.
   Rounding used to stall it a few hundred ulps short, so it kept computing
   every sample. A step that does not land strictly between the current value

@@ -943,10 +943,10 @@ fn crackle_probe_stream_browser_synth_shape_state(
       (
         "env",
         @moondsp.DspNode::adsr(
-          attack_ms=2.0,
-          decay_ms=800.0,
+          attack=0.002,
+          decay=0.8,
           sustain=0.08,
-          release_ms=20.0,
+          release=0.02,
         ),
       ),
       (

@@ -86,10 +86,10 @@ fn make_note_pool(
 /// a low-pass and a high-pass. `template` builds its graph and controls.
 pub(all) struct NoteVoice {
   waveform : @moondsp.Waveform
-  attack_ms : Double
-  decay_ms : Double
+  attack : Double
+  decay : Double
   sustain : Double
-  release_ms : Double
+  release : Double
   lpf_hz : Double
   lpf_q : Double
   /// Envelope depth, which sets the voice's level.
@@ -109,10 +109,10 @@ fn NoteVoice::graph(self : NoteVoice) -> @moondsp.GraphDocument {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=self.attack_ms,
-        decay_ms=self.decay_ms,
+        attack=self.attack,
+        decay=self.decay,
         sustain=self.sustain,
-        release_ms=self.release_ms,
+        release=self.release,
       ),
     ),
     (
@@ -152,18 +152,21 @@ fn NoteVoice::graph(self : NoteVoice) -> @moondsp.GraphDocument {
 fn envelope_and_filter_controls() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
-  let graph = (node : String, slot, key, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~, scale=1.0))
+  let graph = (node : String, slot, key) => {
+    @moondsp.ControlBinding(
+      key~,
+      target=Graph(node~, slot~, unit=Linear, scale=1.0),
+    )
   }
   [
-    graph("env", @moondsp.GraphParamSlot::Value0, Attack, SecondsToMs),
-    graph("env", @moondsp.GraphParamSlot::Value1, Decay, Linear),
-    graph("env", @moondsp.GraphParamSlot::Value2, Sustain, Linear),
-    graph("env", @moondsp.GraphParamSlot::Value3, Release, SecondsToMs),
-    graph("lpf", @moondsp.GraphParamSlot::Value0, Lpf, Linear),
-    graph("lpf", @moondsp.GraphParamSlot::Value1, LpfResonance, Linear),
-    graph("hpf", @moondsp.GraphParamSlot::Value0, Hpf, Linear),
-    graph("hpf", @moondsp.GraphParamSlot::Value1, HpfResonance, Linear),
+    graph("env", @moondsp.GraphParamSlot::Value0, Attack),
+    graph("env", @moondsp.GraphParamSlot::Value1, Decay),
+    graph("env", @moondsp.GraphParamSlot::Value2, Sustain),
+    graph("env", @moondsp.GraphParamSlot::Value3, Release),
+    graph("lpf", @moondsp.GraphParamSlot::Value0, Lpf),
+    graph("lpf", @moondsp.GraphParamSlot::Value1, LpfResonance),
+    graph("hpf", @moondsp.GraphParamSlot::Value0, Hpf),
+    graph("hpf", @moondsp.GraphParamSlot::Value1, HpfResonance),
   ]
 }
 
@@ -184,10 +187,10 @@ pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
 /// The sound of the sampler, which plays every sample: the envelope and
 /// filters of an instrument over a sample player.
 pub(all) struct SamplerVoice {
-  attack_ms : Double
-  decay_ms : Double
+  attack : Double
+  decay : Double
   sustain : Double
-  release_ms : Double
+  release : Double
   lpf_hz : Double
   lpf_q : Double
   /// Envelope depth, which sets the voice's level.
@@ -210,10 +213,10 @@ fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=self.attack_ms,
-        decay_ms=self.decay_ms,
+        attack=self.attack,
+        decay=self.decay,
         sustain=self.sustain,
-        release_ms=self.release_ms,
+        release=self.release,
       ),
     ),
     (

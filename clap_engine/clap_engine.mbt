@@ -254,10 +254,10 @@ pub fn default_synth_template() -> @moondsp.GraphDocument {
     (
       ENVELOPE_NODE_NAME,
       @moondsp.DspNode::adsr(
-        attack_ms=2.0,
-        decay_ms=80.0,
+        attack=0.002,
+        decay=0.08,
         sustain=0.7,
-        release_ms=120.0,
+        release=0.12,
       ),
     ),
     (

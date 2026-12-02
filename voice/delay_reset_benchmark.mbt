@@ -5,9 +5,9 @@
 /// `reset_runtime_state`, which resets every DelayLine. These rows exist to
 /// show that active-slot steal no longer scales with delay capacity.
 fn delay_reset_voice_nodes(
-  capacity : Int32,
+  max_delay : Double,
 ) -> @graph.GraphDocument raise @graph.GraphDocumentError {
-  let delay_samples = if capacity < 2400 { capacity } else { 2400 }
+  let delay = if max_delay < 0.05 { max_delay } else { 0.05 }
   @graph.GraphDocument::of([
     ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
     ("noise", @graph.DspNode::noise(42U)),
@@ -15,12 +15,7 @@ fn delay_reset_voice_nodes(
     ("mix", @graph.DspNode::mix("osc", "noise_gain")),
     (
       "env",
-      @graph.DspNode::adsr(
-        attack_ms=5.0,
-        decay_ms=10.0,
-        sustain=0.6,
-        release_ms=50.0,
-      ),
+      @graph.DspNode::adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05),
     ),
     ("amp", @graph.DspNode::mul("mix", "env")),
     (
@@ -35,12 +30,7 @@ fn delay_reset_voice_nodes(
     ("trim", @graph.DspNode::gain("filter", 0.7)),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="trim",
-        max_delay_samples=capacity,
-        delay_samples~,
-        feedback=0.3,
-      ),
+      @graph.DspNode::delay(input="trim", max_delay~, delay~, feedback=0.3),
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
@@ -52,9 +42,9 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  for capacity in [4800, 48000, 480000] {
+  for max_delay in [0.1, 1.0, 10.0] {
     let template = @graph.AnalyzedGraph::analyze(
-      delay_reset_voice_nodes(capacity),
+      delay_reset_voice_nodes(max_delay),
     )
     let pool = BoundVoicePool(
       template,
@@ -90,7 +80,7 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
     }
     note_on(values[0])
     let mut fi = 0
-    b.bench(name="params4_active_steal_cap_\{capacity}", fn() {
+    b.bench(name="params4_active_steal_cap_\{max_delay}s", fn() {
       note_on(values[fi])
       fi = (fi + 1) % 64
     })

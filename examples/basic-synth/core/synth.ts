@@ -10,7 +10,7 @@ export type SynthUpdate = GraphUpdate<SynthParam, "amp">;
 export const SYNTH_GRAPH = Graph({ ...DEFAULT_SETTINGS, frequency: 261.625565 }, g => {
   const oscillator = g.oscillator("triangle", g.param("frequency"));
   const filter = g.biquad(oscillator, "lowpass", g.param("cutoff"), 0.7);
-  const amp = g.adsr({ attackMs: 10, decayMs: 80, sustain: 0.7, releaseMs: 180 });
+  const amp = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
   return { output: g.gain(g.mul(filter, amp), g.param("volume")), gates: { amp } };
 });
 

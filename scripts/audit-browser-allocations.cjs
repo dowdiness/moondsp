@@ -14,7 +14,7 @@ async function run(path, waveform, mode, scenario) {
   const description = { params: { pitch: 220, volume: 0.1, sustain: 0.7, cutoff: 1200 }, gates: { amp: 2 }, nodes: [
     { type: 'oscillator', waveform, frequency: { param: 'pitch' } },
     { type: 'biquad', input: 0, mode, cutoff: { param: 'cutoff' }, q: 0.7 },
-    { type: 'adsr', attackMs: 2, decayMs: 20, sustain: { param: 'sustain' }, releaseMs: 30 },
+    { type: 'adsr', attack: 0.002, decay: 0.02, sustain: { param: 'sustain' }, release: 0.03 },
     { type: 'mul', input0: 1, input1: 2 },
     { type: 'gain', input: 3, gain: { param: 'volume' } },
     { type: 'output', input: 4 },

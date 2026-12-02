@@ -159,12 +159,7 @@ fn build_bench_external_branch_fanout_fixture() -> BenchExternalAuthoringFixture
   let filter_gain = builder.push_node(DspNode::gain(branch_filter, 0.55))
   builder.push_value0_control("branch:filter_gain", filter_gain)
   let branch_delay = builder.push_node(
-    DspNode::delay(
-      input=pre_gain,
-      max_delay_samples=4800,
-      delay_samples=900,
-      feedback=0.22,
-    ),
+    DspNode::delay(input=pre_gain, max_delay=0.1, delay=0.01875, feedback=0.22),
   )
   builder.push_value0_control("branch:delay_feedback", branch_delay)
   let delayed_clip = builder.push_node(DspNode::clip(branch_delay, 0.85))
@@ -227,8 +222,8 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
   let bus_delay = builder.push_node(
     DspNode::delay(
       input=bus_filter,
-      max_delay_samples=7200,
-      delay_samples=1800,
+      max_delay=0.15,
+      delay=0.0375,
       feedback=0.18,
     ),
   )
@@ -270,12 +265,7 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
   builder.push_value0_control("stereo:noise_gain", noise_gain)
   let dry_mix = builder.push_node(DspNode::mix(voice_gain, noise_gain))
   let mono_delay = builder.push_node(
-    DspNode::delay(
-      input=dry_mix,
-      max_delay_samples=4800,
-      delay_samples=1200,
-      feedback=0.15,
-    ),
+    DspNode::delay(input=dry_mix, max_delay=0.1, delay=0.025, feedback=0.15),
   )
   builder.push_value0_control("stereo:mono_delay", mono_delay)
   let wet_mix = builder.push_node(DspNode::mix(dry_mix, mono_delay))
@@ -295,8 +285,8 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
   let stereo_delay = builder.push_node(
     DspNode::stereo_delay(
       input=stereo_filter,
-      max_delay_samples=9600,
-      delay_samples=2400,
+      max_delay=0.2,
+      delay=0.05,
       feedback=0.2,
     ),
   )
@@ -340,12 +330,7 @@ fn build_bench_external_feedback_loop_fixture() -> BenchExternalAuthoringFixture
   builder.push_value0_control("feedback:filter", filter)
   let loop_mix = builder.push_node(DspNode::mix(filter, "bench:node:4"))
   let delay = builder.push_node(
-    DspNode::delay(
-      input=loop_mix,
-      max_delay_samples=4800,
-      delay_samples=2400,
-      feedback=0.0,
-    ),
+    DspNode::delay(input=loop_mix, max_delay=0.1, delay=0.05, feedback=0.0),
   )
   builder.push_value0_control("feedback:delay_feedback", delay)
   let gain = builder.push_node(DspNode::gain(delay, 0.5))

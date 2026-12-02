@@ -153,7 +153,7 @@ import { Graph } from "@moondsp/browser";
 
 const instrument = Graph({ frequency: 220, volume: 0.1 }, g => {
   const oscillator = g.oscillator("sine", g.param("frequency"));
-  const amp = g.adsr({ attackMs: 10, decayMs: 80, sustain: 0.7, releaseMs: 180 });
+  const amp = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
   return { output: g.gain(g.mul(oscillator, amp), g.param("volume")), gates: { amp } };
 });
 
@@ -207,6 +207,10 @@ aliases. Deploy the matching package/Worklet/Wasm together; the ABI now uses
 Replace raw objects passed to `mount` with `Graph(params, build)`. The numeric
 description format and node-shape types are no longer public authoring APIs;
 there is no raw-data import API.
+`g.adsr` takes `attack`, `decay`, and `release` in seconds; replace
+`{ attackMs: 10, decayMs: 80, sustain: 0.7, releaseMs: 180 }` with
+`{ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 }`. Parameters bound
+to ADSR times are seconds too.
 
 ## Package-owned realtime audio
 
@@ -391,7 +395,7 @@ if (exit.type === "failed") {
 | Node type | Fields | Description |
 |---|---|---|
 | `oscillator` | `waveform` (`"sine"`, `"saw"`, `"square"`, `"triangle"`), `frequency` | Audio-rate waveform generator |
-| `adsr` | `attackMs`, `decayMs`, `sustain`, `releaseMs` | Linear attack/decay/release envelope with sustain level (0.0–1.0) |
+| `adsr` | `attack`, `decay`, `sustain`, `release` | Linear attack/decay/release envelope; times in seconds, sustain level (0.0–1.0) |
 | `biquad` | `input`, `mode` (`"lowpass"`, `"highpass"`, `"bandpass"`), `cutoff`, `q` | 2-pole resonant filter |
 | `gain` | `input`, `gain` | Linear gain multiplier |
 | `mul` | `input0`, `input1` | Audio-rate multiplication of two input signals (e.g. VCA / ring modulation) |

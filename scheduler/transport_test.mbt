@@ -18,12 +18,7 @@ fn transport_fixture(
       ("constant", @moondsp.DspNode::constant(1.0)),
       (
         "env",
-        @moondsp.DspNode::adsr(
-          attack_ms=0.0,
-          decay_ms=0.0,
-          sustain=1.0,
-          release_ms=0.0,
-        ),
+        @moondsp.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0),
       ),
       (
         "amp",
@@ -41,20 +36,10 @@ fn transport_fixture(
     ctx,
     @moondsp.ControlBindingBuilder()
     .bind_voice(key=@moondsp.Control::Pan, param=Pan)
-    .bind(
-      key=Attack,
-      node="env",
-      slot=@moondsp.GraphParamSlot::Value0,
-      unit=SecondsToMs,
-    )
+    .bind(key=Attack, node="env", slot=@moondsp.GraphParamSlot::Value0)
     .bind(key=Decay, node="env", slot=@moondsp.GraphParamSlot::Value1)
     .bind(key=Sustain, node="env", slot=@moondsp.GraphParamSlot::Value2)
-    .bind(
-      key=Release,
-      node="env",
-      slot=@moondsp.GraphParamSlot::Value3,
-      unit=SecondsToMs,
-    ),
+    .bind(key=Release, node="env", slot=@moondsp.GraphParamSlot::Value3),
     max_voices=4,
   )
   (

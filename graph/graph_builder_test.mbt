@@ -68,14 +68,14 @@ test "GraphBuilder: noise source" {
 
 ///|
 test "GraphBuilder: adsr source" {
-  let e : @graph.GraphBuilder = DspSym::adsr(10.0, 50.0, 0.7, 200.0)
+  let e : @graph.GraphBuilder = DspSym::adsr(0.01, 0.05, 0.7, 0.2)
   let nodes = builder_nodes(e)
   @debug.assert_eq(nodes.length(), 1)
   assert_true(nodes[0].kind() is @graph.DspNodeKind::Adsr)
-  @debug.assert_eq(nodes[0].value0(), 10.0)
-  @debug.assert_eq(nodes[0].value1(), 50.0)
+  @debug.assert_eq(nodes[0].value0(), 0.01)
+  @debug.assert_eq(nodes[0].value1(), 0.05)
   @debug.assert_eq(nodes[0].value2(), 0.7)
-  @debug.assert_eq(nodes[0].value3(), 200.0)
+  @debug.assert_eq(nodes[0].value3(), 0.2)
 }
 
 ///|
@@ -110,13 +110,13 @@ test "GraphBuilder: biquad filter" {
 ///|
 test "GraphBuilder: delay" {
   let c : @graph.GraphBuilder = ArithSym::constant(1.0)
-  let delayed : @graph.GraphBuilder = DelaySym::delay(c, 48000, 24000, 0.5)
+  let delayed : @graph.GraphBuilder = DelaySym::delay(c, 1.0, 0.5, 0.5)
   let nodes = builder_nodes(delayed)
   @debug.assert_eq(nodes.length(), 2)
   assert_true(nodes[1].kind() is @graph.DspNodeKind::Delay)
   @debug.assert_eq(nodes[1].input0(), Some("n0"))
-  @debug.assert_eq(nodes[1].delay_max_samples(), 48000)
-  @debug.assert_eq(nodes[1].delay_samples(), 24000)
+  @debug.assert_eq(nodes[1].max_delay(), 1.0)
+  @debug.assert_eq(nodes[1].delay_time(), 0.5)
   @debug.assert_eq(nodes[1].value0(), 0.5)
 }
 
@@ -178,15 +178,13 @@ test "GraphBuilder: stereo_biquad" {
 test "GraphBuilder: stereo_delay" {
   let c : @graph.GraphBuilder = ArithSym::constant(1.0)
   let p : @graph.GraphBuilder = StereoSym::pan(c, 0.0)
-  let sd : @graph.GraphBuilder = StereoDelaySym::stereo_delay(
-    p, 48000, 12000, 0.3,
-  )
+  let sd : @graph.GraphBuilder = StereoDelaySym::stereo_delay(p, 1.0, 0.25, 0.3)
   let nodes = builder_nodes(sd)
   @debug.assert_eq(nodes.length(), 3)
   assert_true(nodes[2].kind() is @graph.DspNodeKind::StereoDelay)
   @debug.assert_eq(nodes[2].input0(), Some("n1"))
-  @debug.assert_eq(nodes[2].delay_max_samples(), 48000)
-  @debug.assert_eq(nodes[2].delay_samples(), 12000)
+  @debug.assert_eq(nodes[2].max_delay(), 1.0)
+  @debug.assert_eq(nodes[2].delay_time(), 0.25)
   @debug.assert_eq(nodes[2].value0(), 0.3)
 }
 
@@ -277,7 +275,7 @@ test "GraphBuilder: full mono pipeline" {
 
 ///|
 test "GraphBuilder: adsr * osc pipeline" {
-  let env : @graph.GraphBuilder = DspSym::adsr(10.0, 50.0, 0.7, 200.0)
+  let env : @graph.GraphBuilder = DspSym::adsr(0.01, 0.05, 0.7, 0.2)
   let freq : @graph.GraphBuilder = ArithSym::constant(440.0)
   let osc : @graph.GraphBuilder = DspSym::oscillator(freq, Waveform::Sine)
   let modulated : @graph.GraphBuilder = ArithSym::mul(env, osc)

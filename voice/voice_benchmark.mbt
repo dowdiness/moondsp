@@ -38,12 +38,7 @@ fn bench_minimal_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumen
     ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
     (
       "env",
-      @graph.DspNode::adsr(
-        attack_ms=5.0,
-        decay_ms=10.0,
-        sustain=0.6,
-        release_ms=50.0,
-      ),
+      @graph.DspNode::adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05),
     ),
     ("amp", @graph.DspNode::mul("osc", "env")),
     ("out", @graph.DspNode::output("amp")),
@@ -70,12 +65,7 @@ fn bench_fm_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentErro
     ),
     (
       "env",
-      @graph.DspNode::adsr(
-        attack_ms=5.0,
-        decay_ms=10.0,
-        sustain=0.6,
-        release_ms=50.0,
-      ),
+      @graph.DspNode::adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05),
     ),
     ("amp", @graph.DspNode::mul("carrier", "env")),
     (
@@ -104,12 +94,7 @@ fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentEr
     ("mix", @graph.DspNode::mix("osc", "noise_gain")),
     (
       "env",
-      @graph.DspNode::adsr(
-        attack_ms=5.0,
-        decay_ms=10.0,
-        sustain=0.6,
-        release_ms=50.0,
-      ),
+      @graph.DspNode::adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05),
     ),
     ("amp", @graph.DspNode::mul("mix", "env")),
     (
@@ -126,8 +111,8 @@ fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentEr
       "delay",
       @graph.DspNode::delay(
         input="trim",
-        max_delay_samples=4800,
-        delay_samples=2400,
+        max_delay=0.1,
+        delay=0.05,
         feedback=0.3,
       ),
     ),

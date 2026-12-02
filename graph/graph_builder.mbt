@@ -115,9 +115,7 @@ pub impl DspSym for GraphBuilder with fn noise(seed) -> GraphBuilder {
 ///|
 pub impl DspSym for GraphBuilder with fn adsr(a, d, s, r) -> GraphBuilder {
   {
-    nodes_: [
-      @model.DspNode::adsr(attack_ms=a, decay_ms=d, sustain=s, release_ms=r),
-    ],
+    nodes_: [@model.DspNode::adsr(attack=a, decay=d, sustain=s, release=r)],
     index: 0,
   }
 }
@@ -159,18 +157,13 @@ pub extend GraphBuilder with @dowdiness/moondsp/dsp.FilterSym::{biquad}
 ///|
 pub impl DelaySym for GraphBuilder with fn delay(
   self,
-  max_samples,
-  delay_samples,
+  max_delay,
+  delay,
   feedback,
 ) -> GraphBuilder {
   let idx = self.nodes_.length()
   self.nodes_.push(
-    @model.DspNode::delay(
-      input=self.index,
-      max_delay_samples=max_samples,
-      delay_samples~,
-      feedback~,
-    ),
+    @model.DspNode::delay(input=self.index, max_delay~, delay~, feedback~),
   )
   { nodes_: self.nodes_, index: idx, }
 }
@@ -256,16 +249,16 @@ pub extend GraphBuilder with @dowdiness/moondsp/dsp.StereoFilterSym::{
 ///|
 pub impl StereoDelaySym for GraphBuilder with fn stereo_delay(
   self,
-  max_samples,
-  delay_samples,
+  max_delay,
+  delay,
   feedback,
 ) -> GraphBuilder {
   let idx = self.nodes_.length()
   self.nodes_.push(
     @model.DspNode::stereo_delay(
       input=self.index,
-      max_delay_samples=max_samples,
-      delay_samples~,
+      max_delay~,
+      delay~,
       feedback~,
     ),
   )
@@ -345,8 +338,8 @@ pub fn[
             Some(
               @dsp.DelaySym::delay(
                 v,
-                node.delay_max_samples(),
-                node.delay_samples(),
+                node.max_delay(),
+                node.delay_time(),
                 node.value0(),
               ),
             )
@@ -419,8 +412,8 @@ pub fn[
             Some(
               @dsp.StereoDelaySym::stereo_delay(
                 v,
-                node.delay_max_samples(),
-                node.delay_samples(),
+                node.max_delay(),
+                node.delay_time(),
                 node.value0(),
               ),
             )
