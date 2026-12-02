@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside what one array holds. `examples/render-to-file` writes a score to a WAV file
   on the native target. Based on #287 by e780671166-netizen.
 - `Score::end` gives the cycle a song that does not repeat ends at,
-  `Score::sample_at` the sample a player reaches a cycle at, and
+  `Player::sample_at` the sample the player reaches a score's cycle at, and
   `Player::block_size` the length of the buffers `process` takes.
 - `@sounds.standard()` gives the drums, instruments and sampler the browser
   plays, for any other player. The browser host's

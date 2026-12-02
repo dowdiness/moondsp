@@ -2,6 +2,8 @@
 fn main {
   run(@env.args()) catch {
     @player.ScoreError::InvalidSource(problem) => println(problem.to_string())
+    @render.FramesOutOfRange =>
+      println("the render is longer than one array of samples holds")
     error => println("render-to-file: \{error}")
   }
 }
@@ -20,32 +22,31 @@ fn run(args : Array[String]) -> Unit raise {
     "song(section(\"a\",2,note(\"60 [64 67] 72 67\").release(0.2).room(0.4)),part(\"a1\",\"a\"))"
   }
   let output = if args.length() > 2 { args[2] } else { "out.wav" }
-  let sample_rate = @moondsp.SampleRate(RATE.to_double())
   let player = @player.Player(
-    @moondsp.DspContext(sample_rate~, block_size=128),
+    @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(RATE.to_double()),
+      block_size=128,
+    ),
     @sounds.standard(),
   )
   player.set_gain(BROWSER_INITIAL_LOOP_GAIN)
   let score = player.compile(@mini.PlaybackInput::text(source))
   let frames = if args.length() > 3 {
     let millis = args[3]
-    let frames = @render.Frames(
-      @string.parse_int(millis).to_int64() * RATE.to_int64() / 1000L,
-    ) catch {
-      _ => {
-        println("invalid milliseconds: " + millis)
-        return
-      }
+    guard (Some(@string.parse_int(millis)) catch { _ => None })
+      is Some(millis_count) &&
+      millis_count >= 0 else {
+      println("invalid milliseconds: " + millis)
+      return
     }
-    frames
+    @render.Frames(millis_count.to_int64() * RATE.to_int64() / 1000L)
   } else {
-    match score.end().bind(end_ => score.sample_at(end_, sample_rate~)) {
-      Some(end_sample) => @render.Frames(end_sample + RATE.to_int64())
-      None => {
-        println("the score does not end: pass a length in milliseconds")
-        return
-      }
+    guard score.end().bind(end_ => player.sample_at(score, end_))
+      is Some(end_sample) else {
+      println("the score does not end: pass a length in milliseconds")
+      return
     }
+    @render.Frames(end_sample + RATE.to_int64())
   }
   let samples = @render.render(player, score, frames)
   let bytes = @wav.encode(

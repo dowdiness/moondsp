@@ -76,8 +76,7 @@ test "a song's end sample, plus a tail, renders its releases and reverb" {
   let rendering = player()
   let score = compile(rendering, song)
   guard score.end() is Some(end_) &&
-    score.sample_at(end_, sample_rate=@moondsp.SampleRate(RATE.to_double()))
-    is Some(end_sample) else {
+    rendering.sample_at(score, end_) is Some(end_sample) else {
     fail("expected a song that ends")
   }
   let tail = RATE / 2

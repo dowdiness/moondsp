@@ -77,15 +77,3 @@ pub fn Tempo::bpm(self : Tempo) -> Double {
 pub fn Score::end(self : Score) -> @pattern.Rational? {
   self.snapshot.finite_end()
 }
-
-///|
-pub fn Score::sample_at(
-  self : Score,
-  position : @pattern.Rational,
-  sample_rate~ : @moondsp.SampleRate,
-) -> Int64? {
-  match self.tempo.sample_at_start(position, sample_rate=sample_rate.hz()) {
-    Ok(sample) if sample >= 0L => Some(sample)
-    _ => None
-  }
-}

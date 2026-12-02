@@ -113,6 +113,7 @@ pub fn Player::play(Self) -> Unit raise PlayerError
 pub fn Player::process(Self, @dsp.AudioBuffer, @dsp.AudioBuffer) -> PlayerError?
 pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::restart(Self, Score) -> Unit raise PlayerError
+pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Unit
 pub fn Player::set_tempo(Self, Tempo) -> Unit raise PlayerError
@@ -136,7 +137,6 @@ pub struct Score {
 }
 pub fn Score::end(Self) -> @pattern.Rational?
 pub fn Score::pattern(@pattern.PlaybackPattern[@score.ScoreEvent], tempo~ : Tempo) -> Self
-pub fn Score::sample_at(Self, @pattern.Rational, sample_rate~ : @dsp.SampleRate) -> Int64?
 pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : Tempo, repeat? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)

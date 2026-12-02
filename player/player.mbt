@@ -46,6 +46,22 @@ pub fn Player::block_size(self : Player) -> Int32 {
 }
 
 ///|
+pub fn Player::sample_at(
+  self : Player,
+  score : Score,
+  position : @pattern.Rational,
+) -> Int64? {
+  match
+    score.tempo.sample_at_start(
+      position,
+      sample_rate=self.context.sample_rate().hz(),
+    ) {
+    Ok(sample) if sample >= 0L => Some(sample)
+    _ => None
+  }
+}
+
+///|
 /// Reclaim replaced waveforms no sounding sampler voice reads. Call before
 /// loading a waveform into this player's context store (ADR-0026). Allocates
 /// nothing; the pool stays private to the player.
