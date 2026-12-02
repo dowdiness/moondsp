@@ -187,9 +187,9 @@ split candidates by themselves.
 | `valid_node_inputs` | C | Mono output-kind validation wrapper. |
 | `valid_stereo_node_inputs` | C | Stereo output-kind validation wrapper. |
 | `valid_reference` | C | Input index bounds helper shared by diagnostics. |
-| `infer_channels` | C | One topological pass inferring each node's channel count and reporting `WrongChannels`. |
-| `passes_channels` / `produced_channels` / `needed_channels` | C | Per-kind channel rules. |
-| `followed_channels` | C | Channel count of a feedback source, which comes later in topological order. |
+| `infer_channels` | C | One pass inferring each node's channel count and reporting `WrongChannels`. |
+| `passed_input` / `needed_channels` | C | Per-kind channel rules. |
+| `node_channels` | C | A node's channel count, found once by following the inputs nodes pass on, feedback sources included. |
 | `output_feedback_error` | C | Rejects feedback edges into or out of the output node. |
 
 ### `graph_compile_error.mbt`

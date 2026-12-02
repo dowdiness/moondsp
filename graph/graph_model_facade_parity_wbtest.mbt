@@ -4,13 +4,13 @@ fn assert_facade_node_matches_model(
   node : DspNode,
   raw : @model.DspNode,
 ) -> Unit raise {
-  guard node.body == @model.node_with_inputs(raw, input0=-1, input1=-1) else {
+  guard node.body == raw else {
     fail("facade node constructor drift: \{label}")
   }
   guard node.kind() == dsp_node_kind_from_model(raw.kind()) else {
     fail("facade node kind drift: \{label}")
   }
-  let (expected_input0, expected_input1) = match label {
+  let expected_inputs = match label {
     "oscillator_from"
     | "biquad"
     | "delay explicit"
@@ -19,26 +19,12 @@ fn assert_facade_node_matches_model(
     | "clip"
     | "output"
     | "pan"
-    | "stereo_mixdown" => (Some("src"), None)
-    "envelope_gain" => (Some("src"), Some("env"))
-    "mul" | "mix" => (Some("src"), Some("other"))
-    _ => (None, None)
+    | "stereo_mixdown" => ["src"]
+    "envelope_gain" => ["src", "env"]
+    "mul" | "mix" => ["src", "other"]
+    _ => []
   }
-  @debug.assert_eq(node.input0(), expected_input0)
-  @debug.assert_eq(node.input1(), expected_input1)
-  @debug.assert_eq(node.value0(), raw.value0())
-  @debug.assert_eq(node.value1(), raw.value1())
-  @debug.assert_eq(node.value2(), raw.value2())
-  @debug.assert_eq(node.value3(), raw.value3())
-  guard node.waveform() == raw.waveform() else {
-    fail("facade node waveform drift: \{label}")
-  }
-  guard node.filter_mode() == raw.filter_mode() else {
-    fail("facade node filter mode drift: \{label}")
-  }
-  @debug.assert_eq(node.max_delay(), raw.max_delay())
-  @debug.assert_eq(node.delay_time(), raw.delay_time())
-  @debug.assert_eq(node.seed(), raw.seed())
+  @debug.assert_eq(node.inputs(), expected_inputs)
 }
 
 ///|
@@ -253,28 +239,28 @@ test "graph facade node param and trait behavior delegates to internal model" {
       let (_, param, raw_param) = param_item
       @debug.assert_eq(
         node_accepts_param(node, param),
-        @model.node_accepts_param(node.shape(), raw_param),
+        @model.node_accepts_param(node.body, raw_param),
       )
     }
     @debug.assert_eq(
       NodeFoldable::is_foldable(node),
-      @model.node_is_foldable(node.shape()),
+      @model.node_is_foldable(node.body),
     )
     @debug.assert_eq(
       NodeFoldable::fold_value(node, 2.0, 3.0),
-      @model.node_fold_value(node.shape(), 2.0, 3.0),
+      @model.node_fold_value(node.body, 2.0, 3.0),
     )
     @debug.assert_eq(
       NodeStateful::is_stateful(node),
-      @model.node_is_stateful(node.shape()),
+      @model.node_is_stateful(node.body),
     )
     @debug.assert_eq(
       NodeEditable::can_insert_after(node),
-      @model.node_can_insert_after(node.shape()),
+      @model.node_can_insert_after(node.body),
     )
     @debug.assert_eq(
       NodeEditable::can_delete(node),
-      @model.node_can_delete(node.shape()),
+      @model.node_can_delete(node.body),
     )
   }
 }

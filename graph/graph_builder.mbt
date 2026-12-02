@@ -30,19 +30,9 @@ fn merge_into(
   }
   let offset = target.length()
   for i = 0; i < source.length(); i = i + 1 {
-    target.push(remap_node_by_offset(source[i], offset))
+    target.push(@model.map_node_inputs(source[i], input => input + offset))
   }
   offset
-}
-
-///|
-/// Create a copy of `node` with `input0` and `input1` shifted by `offset`.
-/// Inputs that are `-1` (meaning "no input") are left unchanged.
-fn remap_node_by_offset(
-  node : @model.DspNode,
-  offset : Int32,
-) -> @model.DspNode {
-  @model.node_with_offset_inputs(node, offset)
 }
 
 // ---------------------------------------------------------------------------
@@ -214,103 +204,48 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
   }
   let results : FixedArray[T?] = FixedArray::make(len, None)
   for i = 0; i < len; i = i + 1 {
-    let node = nodes[i]
-    let value : T? = match node.kind() {
-      Constant => Some(@dsp.ArithSym::constant(node.value0()))
-      Oscillator =>
-        if node.input0() >= 0 {
-          match replay_get_result(results, node.input0()) {
-            Some(v) => Some(@dsp.DspSym::oscillator(v, node.waveform()))
-            None => None
-          }
-        } else {
-          Some(
-            @dsp.DspSym::oscillator(
-              @dsp.ArithSym::constant(node.value0()),
-              node.waveform(),
-            ),
-          )
-        }
-      Noise => Some(@dsp.DspSym::noise(node.seed()))
-      SamplePlayer => None
-      Adsr =>
+    let value : T? = match nodes[i] {
+      Constant(value~) => Some(@dsp.ArithSym::constant(value.val))
+      OscillatorFrom(input~, waveform~) =>
+        results[input].map(v => @dsp.DspSym::oscillator(v, waveform))
+      Oscillator(waveform~, frequency~) =>
         Some(
-          @dsp.DspSym::adsr(
-            node.value0(),
-            node.value1(),
-            node.value2(),
-            node.value3(),
+          @dsp.DspSym::oscillator(
+            @dsp.ArithSym::constant(frequency.val),
+            waveform,
           ),
         )
-      Biquad =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) =>
-            Some(
-              @dsp.FilterSym::biquad(
-                v,
-                node.filter_mode(),
-                node.value0(),
-                node.value1(),
-              ),
-            )
-          None => None
-        }
-      Delay =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) =>
-            Some(
-              @dsp.DelaySym::delay(
-                v,
-                node.max_delay(),
-                node.delay_time(),
-                node.value0(),
-              ),
-            )
-          None => None
-        }
-      Gain =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.DspSym::gain(v, node.value0()))
-          None => None
-        }
-      Mul =>
-        match
-          (
-            replay_get_result(results, node.input0()),
-            replay_get_result(results, node.input1()),
-          ) {
+      Noise(seed~) => Some(@dsp.DspSym::noise(seed))
+      SamplePlayer(_) => None
+      Adsr(attack~, decay~, sustain~, release~) =>
+        Some(@dsp.DspSym::adsr(attack.val, decay.val, sustain.val, release.val))
+      Biquad(input~, mode~, cutoff~, q~) =>
+        results[input].map(v => {
+          @dsp.FilterSym::biquad(v, mode, cutoff.val, q.val)
+        })
+      Delay(input~, max_delay~, delay_time~, feedback~) =>
+        results[input].map(v => {
+          @dsp.DelaySym::delay(v, max_delay, delay_time.val, feedback.val)
+        })
+      Gain(input~, amount~, ..) =>
+        results[input].map(v => @dsp.DspSym::gain(v, amount.val))
+      Mul(left~, right~) =>
+        match (results[left], results[right]) {
           (Some(a), Some(b)) => Some(@dsp.ArithSym::mul(a, b))
           _ => None
         }
-      Mix =>
-        match
-          (
-            replay_get_result(results, node.input0()),
-            replay_get_result(results, node.input1()),
-          ) {
+      Mix(left~, right~) =>
+        match (results[left], results[right]) {
           (Some(a), Some(b)) => Some(@dsp.ArithSym::mix(a, b))
           _ => None
         }
-      Clip =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.ArithSym::clip(v, node.value0()))
-          None => None
-        }
-      Output =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.DspSym::output(v))
-          None => None
-        }
-      Pan =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.StereoSym::pan(v, node.value0()))
-          None => None
-        }
-      StereoMixDown =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.StereoSym::stereo_mixdown(v))
-          None => None
-        }
+      Clip(input~, threshold~) =>
+        results[input].map(v => @dsp.ArithSym::clip(v, threshold.val))
+      Output(input~) => results[input].map(v => @dsp.DspSym::output(v))
+      Pan(input~, position~) =>
+        results[input].map(v => @dsp.StereoSym::pan(v, position.val))
+      StereoMixDown(input~) =>
+        results[input].map(v => @dsp.StereoSym::stereo_mixdown(v))
     }
     match value {
       Some(v) => results[i] = Some(v)
@@ -324,15 +259,4 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
 /// `AnalyzedGraph::analyze(self.document())`.
 pub fn GraphBuilder::analyze(self : GraphBuilder) -> AnalyzedGraph {
   AnalyzedGraph::analyze(self.document())
-}
-
-///|
-/// Safely access a replay result by index, returning None for out-of-bounds
-/// or missing results.
-fn[T] replay_get_result(results : FixedArray[T?], index : Int32) -> T? {
-  if index >= 0 && index < results.length() {
-    results[index]
-  } else {
-    None
-  }
 }

@@ -20,7 +20,7 @@ pub(open) trait NodeEditable: NodeFoldable {
 
 ///|
 pub impl NodeFoldable for DspNode with fn is_foldable(self) -> Bool {
-  @model.node_is_foldable(self.shape())
+  @model.node_is_foldable(self.body)
 }
 
 ///|
@@ -32,12 +32,12 @@ pub impl NodeFoldable for DspNode with fn fold_value(
   input0 : Double,
   input1 : Double,
 ) -> Double {
-  @model.node_fold_value(self.shape(), input0, input1)
+  @model.node_fold_value(self.body, input0, input1)
 }
 
 ///|
 pub impl NodeStateful for DspNode with fn is_stateful(self) -> Bool {
-  @model.node_is_stateful(self.shape())
+  @model.node_is_stateful(self.body)
 }
 
 ///|
@@ -45,7 +45,7 @@ pub extend DspNode with NodeStateful::{is_stateful}
 
 ///|
 pub impl NodeEditable for DspNode with fn can_insert_after(self) -> Bool {
-  @model.node_can_insert_after(self.shape())
+  @model.node_can_insert_after(self.body)
 }
 
 ///|
@@ -53,5 +53,5 @@ pub extend DspNode with NodeEditable::{can_insert_after, can_delete}
 
 ///|
 pub impl NodeEditable for DspNode with fn can_delete(self) -> Bool {
-  @model.node_can_delete(self.shape())
+  @model.node_can_delete(self.body)
 }

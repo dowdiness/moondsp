@@ -127,46 +127,22 @@ pub fn GraphControl::value(self : GraphControl) -> Double {
 /// A graph node whose inputs name other nodes. Only `GraphDocument::of`
 /// checks the names.
 pub struct DspNode {
-  /// The node with every input position unset.
+  /// The node reading its input `i` at position `i`.
   priv body : @model.DspNode
-  priv input0 : String?
-  priv input1 : String?
-}
-
-///|
-fn DspNode::source(body : @model.DspNode) -> DspNode {
-  { body, input0: None, input1: None, }
-}
-
-///|
-fn DspNode::unary(body : @model.DspNode, input : String) -> DspNode {
-  { body, input0: Some(input), input1: None, }
-}
-
-///|
-fn DspNode::binary(
-  body : @model.DspNode,
-  input0 : String,
-  input1 : String,
-) -> DspNode {
-  { body, input0: Some(input0), input1: Some(input1), }
+  /// Each input's name, in input order.
+  priv inputs : Array[String]
 }
 
 ///|
 /// The node `raw` with its input positions named by `names`.
 fn DspNode::named(raw : @model.DspNode, names : FixedArray[String]) -> DspNode {
+  let mut slot = 0
   {
-    body: @model.node_with_inputs(raw, input0=-1, input1=-1),
-    input0: if raw.input0() >= 0 {
-      Some(names[raw.input0()])
-    } else {
-      None
-    },
-    input1: if raw.input1() >= 0 {
-      Some(names[raw.input1()])
-    } else {
-      None
-    },
+    body: @model.map_node_inputs(raw, _ => {
+      slot += 1
+      slot - 1
+    }),
+    inputs: raw.inputs().map(input => names[input]),
   }
 }
 
@@ -177,42 +153,17 @@ fn DspNode::resolve(
   self : DspNode,
   position : (String) -> Int32,
 ) -> Result[@model.DspNode, String] {
-  let input0 = match self.input0 {
-    None => -1
-    Some(name) => {
-      let at = position(name)
-      guard at >= 0 else { return Err(name) }
-      at
-    }
+  let positions = self.inputs.map(position)
+  for slot, at in positions {
+    guard at >= 0 else { return Err(self.inputs[slot]) }
   }
-  let input1 = match self.input1 {
-    None => -1
-    Some(name) => {
-      let at = position(name)
-      guard at >= 0 else { return Err(name) }
-      at
-    }
-  }
-  Ok(@model.node_with_inputs(self.body, input0~, input1~))
-}
-
-///|
-/// This node with each named input at placeholder position 0: its shape
-/// (which inputs it has), for queries.
-fn DspNode::shape(self : DspNode) -> @model.DspNode {
-  @model.node_with_inputs(
-    self.body,
-    input0=if self.input0 is Some(_) { 0 } else { -1 },
-    input1=if self.input1 is Some(_) { 0 } else { -1 },
-  )
+  Ok(@model.map_node_inputs(self.body, slot => positions[slot]))
 }
 
 ///|
 /// Structural equality for authoring graph nodes.
 pub impl Eq for DspNode with fn equal(self, other) {
-  self.body == other.body &&
-  self.input0 == other.input0 &&
-  self.input1 == other.input1
+  self.body == other.body && self.inputs == other.inputs
 }
 
 ///|
@@ -224,89 +175,33 @@ pub fn DspNode::kind(self : DspNode) -> DspNodeKind {
 }
 
 ///|
-pub fn DspNode::input0(self : DspNode) -> String? {
-  self.input0
-}
-
-///|
-pub fn DspNode::input1(self : DspNode) -> String? {
-  self.input1
-}
-
-///|
-pub fn DspNode::value0(self : DspNode) -> Double {
-  self.body.value0()
-}
-
-///|
-pub fn DspNode::value1(self : DspNode) -> Double {
-  self.body.value1()
-}
-
-///|
-pub fn DspNode::value2(self : DspNode) -> Double {
-  self.body.value2()
-}
-
-///|
-pub fn DspNode::value3(self : DspNode) -> Double {
-  self.body.value3()
-}
-
-///|
-pub fn DspNode::value4(self : DspNode) -> Double {
-  self.body.value4()
-}
-
-///|
-pub fn DspNode::waveform(self : DspNode) -> Waveform {
-  self.body.waveform()
-}
-
-///|
-pub fn DspNode::filter_mode(self : DspNode) -> BiquadMode {
-  self.body.filter_mode()
-}
-
-///|
-/// The longest delay a delay node can be set to, in seconds.
-pub fn DspNode::max_delay(self : DspNode) -> Double {
-  self.body.max_delay()
-}
-
-///|
-/// A delay node's delay, in seconds.
-pub fn DspNode::delay_time(self : DspNode) -> Double {
-  self.body.delay_time()
-}
-
-///|
-pub fn DspNode::seed(self : DspNode) -> UInt32 {
-  self.body.seed()
+/// The names of the node's inputs, in input order.
+pub fn DspNode::inputs(self : DspNode) -> Array[String] {
+  self.inputs.copy()
 }
 
 ///|
 /// Create a constant-value node.
 pub fn DspNode::constant(value : Double) -> DspNode {
-  DspNode::source(@model.DspNode::constant(value))
+  { body: @model.DspNode::constant(value), inputs: [], }
 }
 
 ///|
 /// Create an oscillator node with a fixed frequency.
 pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
-  DspNode::source(@model.DspNode::oscillator(waveform, freq))
+  { body: @model.DspNode::oscillator(waveform, freq), inputs: [], }
 }
 
 ///|
 /// Create an oscillator node that reads frequency from another node (FM mode).
 pub fn DspNode::oscillator_from(input : String, waveform : Waveform) -> DspNode {
-  DspNode::unary(@model.DspNode::oscillator_from(-1, waveform), input)
+  { body: @model.DspNode::oscillator_from(0, waveform), inputs: [input], }
 }
 
 ///|
 /// Create a white-noise source node.
 pub fn DspNode::noise(seed : UInt32) -> DspNode {
-  DspNode::source(@model.DspNode::noise(seed))
+  { body: @model.DspNode::noise(seed), inputs: [], }
 }
 
 ///|
@@ -321,9 +216,10 @@ pub fn DspNode::sample_player(
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
 ) -> DspNode {
-  DspNode::source(
-    @model.DspNode::sample_player(number~, pitch~, speed~, begin~, end~),
-  )
+  {
+    body: @model.DspNode::sample_player(number~, pitch~, speed~, begin~, end~),
+    inputs: [],
+  }
 }
 
 ///|
@@ -334,7 +230,10 @@ pub fn DspNode::adsr(
   sustain~ : Double,
   release~ : Double,
 ) -> DspNode {
-  DspNode::source(@model.DspNode::adsr(attack~, decay~, sustain~, release~))
+  {
+    body: @model.DspNode::adsr(attack~, decay~, sustain~, release~),
+    inputs: [],
+  }
 }
 
 ///|
@@ -345,7 +244,10 @@ pub fn DspNode::biquad(
   cutoff_hz~ : Double,
   q~ : Double,
 ) -> DspNode {
-  DspNode::unary(@model.DspNode::biquad(input=-1, mode~, cutoff_hz~, q~), input)
+  {
+    body: @model.DspNode::biquad(input=0, mode~, cutoff_hz~, q~),
+    inputs: [input],
+  }
 }
 
 ///|
@@ -356,16 +258,16 @@ pub fn DspNode::delay(
   delay~ : Double = max_delay,
   feedback~ : Double = 0.0,
 ) -> DspNode {
-  DspNode::unary(
-    @model.DspNode::delay(input=-1, max_delay~, delay~, feedback~),
-    input,
-  )
+  {
+    body: @model.DspNode::delay(input=0, max_delay~, delay~, feedback~),
+    inputs: [input],
+  }
 }
 
 ///|
 /// Create an in-place gain node from one upstream node.
 pub fn DspNode::gain(input : String, amount : Double) -> DspNode {
-  DspNode::unary(@model.DspNode::gain(-1, amount), input)
+  { body: @model.DspNode::gain(0, amount), inputs: [input], }
 }
 
 ///|
@@ -375,48 +277,47 @@ pub fn DspNode::envelope_gain(
   envelope~ : String,
   amount~ : Double,
 ) -> DspNode {
-  DspNode::binary(
-    @model.DspNode::envelope_gain(input=-1, envelope=-1, amount~),
-    input,
-    envelope,
-  )
+  {
+    body: @model.DspNode::envelope_gain(input=0, envelope=1, amount~),
+    inputs: [input, envelope],
+  }
 }
 
 ///|
 /// Create a sample-wise multiply node from two upstream nodes.
 pub fn DspNode::mul(left : String, right : String) -> DspNode {
-  DspNode::binary(@model.DspNode::mul(-1, -1), left, right)
+  { body: @model.DspNode::mul(0, 1), inputs: [left, right], }
 }
 
 ///|
 /// Create a mix node from two upstream nodes.
 pub fn DspNode::mix(left : String, right : String) -> DspNode {
-  DspNode::binary(@model.DspNode::mix(-1, -1), left, right)
+  { body: @model.DspNode::mix(0, 1), inputs: [left, right], }
 }
 
 ///|
 /// Create a clip node from one upstream node.
 pub fn DspNode::clip(input : String, threshold : Double) -> DspNode {
-  DspNode::unary(@model.DspNode::clip(-1, threshold), input)
+  { body: @model.DspNode::clip(0, threshold), inputs: [input], }
 }
 
 ///|
 /// Mark the final output node, mono or stereo as its input is.
 pub fn DspNode::output(input : String) -> DspNode {
-  DspNode::unary(@model.DspNode::output(-1), input)
+  { body: @model.DspNode::output(0), inputs: [input], }
 }
 
 ///|
 /// Create a pan node: one mono upstream node, panned to stereo.
 pub fn DspNode::pan(input : String, position : Double) -> DspNode {
-  DspNode::unary(@model.DspNode::pan(-1, position), input)
+  { body: @model.DspNode::pan(0, position), inputs: [input], }
 }
 
 ///|
 /// Create a fixed-policy stereo-to-mono fold-down node from one stereo
 /// upstream node.
 pub fn DspNode::stereo_mixdown(input : String) -> DspNode {
-  DspNode::unary(@model.DspNode::stereo_mixdown(-1), input)
+  { body: @model.DspNode::stereo_mixdown(0), inputs: [input], }
 }
 
 ///|
@@ -444,7 +345,7 @@ pub fn GraphControl::set_param(
 ///|
 /// Structural check: does this node kind accept SetParam on `param`?
 pub fn node_accepts_param(node : DspNode, param : GraphParam) -> Bool {
-  @model.node_accepts_param(node.shape(), param.to_model())
+  @model.node_accepts_param(node.body, param.to_model())
 }
 
 ///|

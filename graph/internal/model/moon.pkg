@@ -1,5 +1,4 @@
 import {
   "dowdiness/moondsp/dsp",
   "moonbitlang/core/debug",
-  "moonbitlang/core/double",
 }

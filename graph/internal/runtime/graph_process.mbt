@@ -28,7 +28,7 @@ fn process_node_block(
   let left = graph.left_buffers[index]
   let right = graph.right_buffers[index]
   match graph.nodes[index] {
-    Constant(value~) => fill_constant_buffer(buffer, sample_count, value)
+    Constant(value~) => fill_constant_buffer(buffer, sample_count, value.val)
     OscillatorFrom(input~, waveform~, osc~) => {
       let frequencies = graph.buffers[input]
       let rate = context.sample_rate()
@@ -44,23 +44,31 @@ fn process_node_block(
         context~,
         output=buffer,
         waveform~,
-        step=@dsp.PhaseStep::or_zero(frequency, context.sample_rate()),
+        step=@dsp.PhaseStep::or_zero(frequency.val, context.sample_rate()),
       )
     Noise(noise) => noise.process(context, buffer)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, player~) =>
-      player.process(context, buffer, number~, pitch~, speed~, begin~, end~)
+      player.process(
+        context,
+        buffer,
+        number=number.val,
+        pitch=pitch.val,
+        speed=speed.val,
+        begin=begin.val,
+        end=end.val,
+      )
     Adsr(env~, ..) => env.process(context, buffer)
     Biquad(input~, mode~, cutoff~, q~, filter~) => {
       copy_buffer(graph.buffers[input], buffer, sample_count)
-      process_graph_biquad(filter, context, buffer, mode, cutoff, q)
+      process_graph_biquad(filter, context, buffer, mode, cutoff.val, q.val)
     }
-    Delay(input~, line~) => {
+    Delay(input~, line~, ..) => {
       copy_buffer(graph.buffers[input], buffer, sample_count)
       line.process(context, buffer)
     }
     Gain(input~, amount~) => {
       copy_buffer(graph.buffers[input], buffer, sample_count)
-      apply_gain_buffer(buffer, sample_count, amount)
+      apply_gain_buffer(buffer, sample_count, amount.val)
     }
     EnvelopeGain(input~, envelope~, amount~) => {
       copy_buffer(graph.buffers[input], buffer, sample_count)
@@ -68,7 +76,7 @@ fn process_node_block(
         buffer,
         graph.buffers[envelope],
         sample_count,
-        amount,
+        amount.val,
       )
     }
     Mul(left=a, right=b) =>
@@ -77,7 +85,7 @@ fn process_node_block(
       mix_buffers(graph.buffers[a], graph.buffers[b], buffer, sample_count)
     Clip(input~, threshold~) => {
       copy_buffer(graph.buffers[input], buffer, sample_count)
-      clip_buffer(buffer, sample_count, threshold)
+      clip_buffer(buffer, sample_count, threshold.val)
     }
     Output(input~) => copy_buffer(graph.buffers[input], buffer, sample_count)
     Pan(input~, position~) =>
@@ -86,17 +94,17 @@ fn process_node_block(
         input=graph.buffers[input],
         left_output=left,
         right_output=right,
-        position~,
+        position=position.val,
       )
     StereoGain(input~, amount~) => {
       copy_stereo_input(graph, input, left, right, sample_count)
-      apply_gain_buffer(left, sample_count, amount)
-      apply_gain_buffer(right, sample_count, amount)
+      apply_gain_buffer(left, sample_count, amount.val)
+      apply_gain_buffer(right, sample_count, amount.val)
     }
     StereoClip(input~, threshold~) => {
       copy_stereo_input(graph, input, left, right, sample_count)
-      clip_buffer(left, sample_count, threshold)
-      clip_buffer(right, sample_count, threshold)
+      clip_buffer(left, sample_count, threshold.val)
+      clip_buffer(right, sample_count, threshold.val)
     }
     StereoBiquad(
       input~,
@@ -107,10 +115,17 @@ fn process_node_block(
       right=right_filter,
     ) => {
       copy_stereo_input(graph, input, left, right, sample_count)
-      process_graph_biquad(left_filter, context, left, mode, cutoff, q)
-      process_graph_biquad(right_filter, context, right, mode, cutoff, q)
+      process_graph_biquad(left_filter, context, left, mode, cutoff.val, q.val)
+      process_graph_biquad(
+        right_filter,
+        context,
+        right,
+        mode,
+        cutoff.val,
+        q.val,
+      )
     }
-    StereoDelay(input~, left=left_line, right=right_line) => {
+    StereoDelay(input~, left=left_line, right=right_line, ..) => {
       copy_stereo_input(graph, input, left, right, sample_count)
       left_line.process(context, left)
       right_line.process(context, right)

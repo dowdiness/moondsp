@@ -1,137 +1,142 @@
 ///|
+/// A node's runtime state. Its parameters are the cells of the model node it
+/// was compiled from, which `CompiledGraph::set` writes.
 priv enum CompiledNode {
-  Constant(mut value~ : Double)
+  Constant(value~ : Ref[Double])
   Oscillator(
-    mut frequency~ : Double,
+    frequency~ : Ref[Double],
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
   OscillatorFrom(input~ : Int32, waveform~ : @dsp.Waveform, osc~ : Oscillator)
   Noise(Noise)
   SamplePlayer(
-    mut number~ : Double,
-    mut pitch~ : Double,
-    mut speed~ : Double,
-    mut begin~ : Double,
-    mut end~ : Double,
+    number~ : Ref[Double],
+    pitch~ : Ref[Double],
+    speed~ : Ref[Double],
+    begin~ : Ref[Double],
+    end~ : Ref[Double],
     player~ : @dsp.SamplePlayer,
   )
   Adsr(
-    mut attack~ : Double,
-    mut decay~ : Double,
-    mut sustain~ : Double,
-    mut release~ : Double,
+    attack~ : Ref[Double],
+    decay~ : Ref[Double],
+    sustain~ : Ref[Double],
+    release~ : Ref[Double],
     env~ : Adsr,
   )
   Biquad(
     input~ : Int32,
     mode~ : BiquadMode,
-    mut cutoff~ : Double,
-    mut q~ : Double,
+    cutoff~ : Ref[Double],
+    q~ : Ref[Double],
     filter~ : Biquad,
   )
-  Delay(input~ : Int32, line~ : DelayLine)
-  Gain(input~ : Int32, mut amount~ : Double)
-  EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Double)
+  Delay(
+    input~ : Int32,
+    delay_time~ : Ref[Double],
+    feedback~ : Ref[Double],
+    line~ : DelayLine,
+  )
+  Gain(input~ : Int32, amount~ : Ref[Double])
+  EnvelopeGain(input~ : Int32, envelope~ : Int32, amount~ : Ref[Double])
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32)
-  Clip(input~ : Int32, mut threshold~ : Double)
+  Clip(input~ : Int32, threshold~ : Ref[Double])
   Output(input~ : Int32)
-  Pan(input~ : Int32, mut position~ : Double)
-  StereoGain(input~ : Int32, mut amount~ : Double)
-  StereoClip(input~ : Int32, mut threshold~ : Double)
+  Pan(input~ : Int32, position~ : Ref[Double])
+  StereoGain(input~ : Int32, amount~ : Ref[Double])
+  StereoClip(input~ : Int32, threshold~ : Ref[Double])
   StereoBiquad(
     input~ : Int32,
     mode~ : BiquadMode,
-    mut cutoff~ : Double,
-    mut q~ : Double,
+    cutoff~ : Ref[Double],
+    q~ : Ref[Double],
     left~ : Biquad,
     right~ : Biquad,
   )
-  StereoDelay(input~ : Int32, left~ : DelayLine, right~ : DelayLine)
+  StereoDelay(
+    input~ : Int32,
+    delay_time~ : Ref[Double],
+    feedback~ : Ref[Double],
+    left~ : DelayLine,
+    right~ : DelayLine,
+  )
   StereoMixDown(input~ : Int32)
   StereoOutput(input~ : Int32)
 }
 
 ///|
 /// Build `node`'s runtime state for its inferred `channels` at `sample_rate`
-/// Hz, converting its authored seconds to samples.
+/// Hz, converting its authored seconds to samples. The state reads `node`'s
+/// parameter cells.
 fn compile_node(
   node : DspNode,
   channels : Channels,
   samples : @dsp.SampleStore,
   sample_rate : Double,
 ) -> CompiledNode {
-  let input = node.input0()
-  match (node.kind(), channels) {
-    (Constant, _) => Constant(value=node.value0())
-    (Oscillator, _) if input >= 0 =>
-      OscillatorFrom(input~, waveform=node.waveform(), osc=Oscillator())
-    (Oscillator, _) =>
-      Oscillator(
-        frequency=node.value0(),
-        waveform=node.waveform(),
-        osc=Oscillator(),
-      )
-    (Noise, _) => Noise(Noise(node.seed()))
-    (SamplePlayer, _) =>
+  match (node, channels) {
+    (Constant(value~), _) => Constant(value~)
+    (OscillatorFrom(input~, waveform~), _) =>
+      OscillatorFrom(input~, waveform~, osc=Oscillator())
+    (Oscillator(waveform~, frequency~), _) =>
+      Oscillator(frequency~, waveform~, osc=Oscillator())
+    (Noise(seed~), _) => Noise(Noise(seed))
+    (SamplePlayer(number~, pitch~, speed~, begin~, end~), _) =>
       SamplePlayer(
-        number=node.value0(),
-        pitch=node.value1(),
-        speed=node.value2(),
-        begin=node.value3(),
-        end=node.value4(),
+        number~,
+        pitch~,
+        speed~,
+        begin~,
+        end~,
         player=@dsp.SamplePlayer(samples),
       )
-    (Adsr, _) =>
+    (Adsr(attack~, decay~, sustain~, release~), _) =>
       Adsr(
-        attack=node.value0(),
-        decay=node.value1(),
-        sustain=node.value2(),
-        release=node.value3(),
+        attack~,
+        decay~,
+        sustain~,
+        release~,
         env=Adsr(
-          attack=node.value0() * sample_rate,
-          decay=node.value1() * sample_rate,
-          sustain=node.value2(),
-          release=node.value3() * sample_rate,
+          attack=attack.val * sample_rate,
+          decay=decay.val * sample_rate,
+          sustain=sustain.val,
+          release=release.val * sample_rate,
         ),
       )
-    (Biquad, Mono) =>
-      Biquad(
+    (Biquad(input~, mode~, cutoff~, q~), Mono) =>
+      Biquad(input~, mode~, cutoff~, q~, filter=Biquad())
+    (Biquad(input~, mode~, cutoff~, q~), Stereo) =>
+      StereoBiquad(input~, mode~, cutoff~, q~, left=Biquad(), right=Biquad())
+    (Delay(input~, max_delay~, delay_time~, feedback~), Mono) =>
+      Delay(
         input~,
-        mode=node.filter_mode(),
-        cutoff=node.value0(),
-        q=node.value1(),
-        filter=Biquad(),
+        delay_time~,
+        feedback~,
+        line=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
       )
-    (Biquad, Stereo) =>
-      StereoBiquad(
-        input~,
-        mode=node.filter_mode(),
-        cutoff=node.value0(),
-        q=node.value1(),
-        left=Biquad(),
-        right=Biquad(),
-      )
-    (Delay, Mono) => Delay(input~, line=delay_line(node, sample_rate))
-    (Delay, Stereo) =>
+    (Delay(input~, max_delay~, delay_time~, feedback~), Stereo) =>
       StereoDelay(
         input~,
-        left=delay_line(node, sample_rate),
-        right=delay_line(node, sample_rate),
+        delay_time~,
+        feedback~,
+        left=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
+        right=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
       )
-    (Gain, _) if node.input1() >= 0 =>
-      EnvelopeGain(input~, envelope=node.input1(), amount=node.value0())
-    (Gain, Mono) => Gain(input~, amount=node.value0())
-    (Gain, Stereo) => StereoGain(input~, amount=node.value0())
-    (Mul, _) => Mul(left=input, right=node.input1())
-    (Mix, _) => Mix(left=input, right=node.input1())
-    (Clip, Mono) => Clip(input~, threshold=node.value0())
-    (Clip, Stereo) => StereoClip(input~, threshold=node.value0())
-    (Output, Mono) => Output(input~)
-    (Output, Stereo) => StereoOutput(input~)
-    (Pan, _) => Pan(input~, position=node.value0())
-    (StereoMixDown, _) => StereoMixDown(input~)
+    (Gain(input~, envelope=Some(envelope), amount~), _) =>
+      EnvelopeGain(input~, envelope~, amount~)
+    (Gain(input~, envelope=None, amount~), Mono) => Gain(input~, amount~)
+    (Gain(input~, envelope=None, amount~), Stereo) =>
+      StereoGain(input~, amount~)
+    (Mul(left~, right~), _) => Mul(left~, right~)
+    (Mix(left~, right~), _) => Mix(left~, right~)
+    (Clip(input~, threshold~), Mono) => Clip(input~, threshold~)
+    (Clip(input~, threshold~), Stereo) => StereoClip(input~, threshold~)
+    (Output(input~), Mono) => Output(input~)
+    (Output(input~), Stereo) => StereoOutput(input~)
+    (Pan(input~, position~), _) => Pan(input~, position~)
+    (StereoMixDown(input~), _) => StereoMixDown(input~)
   }
 }
 
@@ -142,11 +147,16 @@ fn seconds_to_samples(seconds : Double, sample_rate : Double) -> Int32 {
 }
 
 ///|
-fn delay_line(node : DspNode, sample_rate : Double) -> DelayLine {
+fn delay_line(
+  max_delay : Double,
+  delay_time : Double,
+  feedback : Double,
+  sample_rate : Double,
+) -> DelayLine {
   DelayLine(
-    seconds_to_samples(node.max_delay(), sample_rate),
-    delay_samples=seconds_to_samples(node.delay_time(), sample_rate),
-    feedback=node.value0(),
+    seconds_to_samples(max_delay, sample_rate),
+    delay_samples=seconds_to_samples(delay_time, sample_rate),
+    feedback~,
   )
 }
 
@@ -159,132 +169,81 @@ fn CompiledNode::update_envelope(
 ) -> Unit {
   if self is Adsr(attack~, decay~, sustain~, release~, env~) {
     env.set_parameters(
-      attack=attack * sample_rate,
-      decay=decay * sample_rate,
-      sustain~,
-      release=release * sample_rate,
+      attack=attack.val * sample_rate,
+      decay=decay.val * sample_rate,
+      sustain=sustain.val,
+      release=release.val * sample_rate,
     )
   }
 }
 
 ///|
-/// Set a parameter `@model.param_domain` gave a domain for, to a value in it.
-/// Times are seconds, converted at the graph's `sample_rate` Hz.
-fn CompiledNode::set(
+/// Update the state derived from `param` after its cell changed, at the
+/// graph's `sample_rate` Hz.
+fn CompiledNode::refresh(
   self : CompiledNode,
   param : GraphParam,
-  value : Double,
   sample_rate : Double,
 ) -> Unit {
   match (self, param) {
-    (Constant(_) as node, Value) => node.value = value
-    (Oscillator(_) as node, Frequency) => node.frequency = value
-    (SamplePlayer(_) as node, Number) => node.number = value
-    (SamplePlayer(_) as node, Pitch) => node.pitch = value
-    (SamplePlayer(_) as node, Speed) => node.speed = value
-    (SamplePlayer(_) as node, Begin) => node.begin = value
-    (SamplePlayer(_) as node, End) => node.end = value
-    (Adsr(_) as node, Attack | Decay | Sustain | Release) => {
-      match param {
-        Attack => node.attack = value
-        Decay => node.decay = value
-        Sustain => node.sustain = value
-        _ => node.release = value
-      }
-      node.update_envelope(sample_rate)
+    (Adsr(_), Attack | Decay | Sustain | Release) =>
+      self.update_envelope(sample_rate)
+    (Delay(feedback~, line~, ..), Feedback) => line.set_feedback(feedback.val)
+    (Delay(delay_time~, line~, ..), DelayTime) =>
+      line.set_delay_samples(seconds_to_samples(delay_time.val, sample_rate))
+    (StereoDelay(feedback~, left~, right~, ..), Feedback) => {
+      left.set_feedback(feedback.val)
+      right.set_feedback(feedback.val)
     }
-    (Biquad(_) as node, Cutoff) => node.cutoff = value
-    (Biquad(_) as node, Q) => node.q = value
-    (StereoBiquad(_) as node, Cutoff) => node.cutoff = value
-    (StereoBiquad(_) as node, Q) => node.q = value
-    (Delay(line~, ..), Feedback) => line.set_feedback(value)
-    (Delay(line~, ..), DelayTime) =>
-      line.set_delay_samples(seconds_to_samples(value, sample_rate))
-    (StereoDelay(left~, right~, ..), Feedback) => {
-      left.set_feedback(value)
-      right.set_feedback(value)
-    }
-    (StereoDelay(left~, right~, ..), DelayTime) => {
-      let delay = seconds_to_samples(value, sample_rate)
+    (StereoDelay(delay_time~, left~, right~, ..), DelayTime) => {
+      let delay = seconds_to_samples(delay_time.val, sample_rate)
       left.set_delay_samples(delay)
       right.set_delay_samples(delay)
     }
-    (Gain(_) as node, Amount) => node.amount = value
-    (EnvelopeGain(_) as node, Amount) => node.amount = value
-    (StereoGain(_) as node, Amount) => node.amount = value
-    (Clip(_) as node, Threshold) => node.threshold = value
-    (StereoClip(_) as node, Threshold) => node.threshold = value
-    (Pan(_) as node, Position) => node.position = value
     _ => ()
   }
 }
 
 ///|
-/// Restore `template`'s parameters, at the graph's `sample_rate` Hz, and
-/// clear the running state.
+/// Clear the running state and derive it again from the parameter cells, at
+/// the graph's `sample_rate` Hz. `source` is the node this was compiled from.
 fn CompiledNode::reset(
   self : CompiledNode,
-  template : DspNode,
+  source : DspNode,
   sample_rate : Double,
 ) -> Unit {
-  match self {
-    Constant(_) as node => node.value = template.value0()
-    Oscillator(osc~, ..) as node => {
-      node.frequency = template.value0()
-      osc.reset()
-    }
-    OscillatorFrom(osc~, ..) => osc.reset()
-    Noise(noise) => noise.reset(template.seed())
-    SamplePlayer(player~, ..) as node => {
-      node.number = template.value0()
-      node.pitch = template.value1()
-      node.speed = template.value2()
-      node.begin = template.value3()
-      node.end = template.value4()
-      player.reset()
-    }
-    Adsr(env~, ..) as node => {
-      node.attack = template.value0()
-      node.decay = template.value1()
-      node.sustain = template.value2()
-      node.release = template.value3()
-      node.update_envelope(sample_rate)
+  match (self, source) {
+    (Oscillator(osc~, ..) | OscillatorFrom(osc~, ..), _) => osc.reset()
+    (Noise(noise), Noise(seed~)) => noise.reset(seed)
+    (SamplePlayer(player~, ..), _) => player.reset()
+    (Adsr(env~, ..), _) => {
+      self.update_envelope(sample_rate)
       env.reset()
     }
-    Biquad(filter~, ..) as node => {
-      node.cutoff = template.value0()
-      node.q = template.value1()
-      filter.reset()
-    }
-    Delay(line~, ..) => reset_delay_line(line, template, sample_rate)
-    Gain(_) as node => node.amount = template.value0()
-    EnvelopeGain(_) as node => node.amount = template.value0()
-    StereoGain(_) as node => node.amount = template.value0()
-    Clip(_) as node => node.threshold = template.value0()
-    StereoClip(_) as node => node.threshold = template.value0()
-    Pan(_) as node => node.position = template.value0()
-    StereoBiquad(left~, right~, ..) as node => {
-      node.cutoff = template.value0()
-      node.q = template.value1()
+    (Biquad(filter~, ..), _) => filter.reset()
+    (StereoBiquad(left~, right~, ..), _) => {
       left.reset()
       right.reset()
     }
-    StereoDelay(left~, right~, ..) => {
-      reset_delay_line(left, template, sample_rate)
-      reset_delay_line(right, template, sample_rate)
+    (Delay(delay_time~, feedback~, line~, ..), _) =>
+      reset_delay_line(line, delay_time.val, feedback.val, sample_rate)
+    (StereoDelay(delay_time~, feedback~, left~, right~, ..), _) => {
+      reset_delay_line(left, delay_time.val, feedback.val, sample_rate)
+      reset_delay_line(right, delay_time.val, feedback.val, sample_rate)
     }
-    Mul(_) | Mix(_) | Output(_) | StereoMixDown(_) | StereoOutput(_) => ()
+    _ => ()
   }
 }
 
 ///|
 fn reset_delay_line(
   line : DelayLine,
-  template : DspNode,
+  delay_time : Double,
+  feedback : Double,
   sample_rate : Double,
 ) -> Unit {
-  line.set_feedback(template.value0())
-  line.set_delay_samples(seconds_to_samples(template.delay_time(), sample_rate))
+  line.set_feedback(feedback)
+  line.set_delay_samples(seconds_to_samples(delay_time, sample_rate))
   line.reset()
 }
 

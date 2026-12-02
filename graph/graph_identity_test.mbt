@@ -21,8 +21,7 @@ test "GraphDocument exposes named entries and nodes" {
   inspect(doc.revision().value(), content="0")
   inspect(doc.length(), content="3")
   assert_eq(doc.entries().map(entry => entry.0), ["osc", "gain", "out"])
-  let gain = unwrap_graph_node(doc.node("gain"))
-  inspect(gain.value0(), content="0.5")
+  assert_true(doc.node("gain") == Some(@graph.DspNode::gain("osc", 0.5)))
   assert_true(doc.contains_node("gain"))
   assert_true(!doc.contains_node("missing"))
 }
@@ -52,13 +51,13 @@ test "GraphDocument edits preserve names and track retired nodes" {
   ])
   inspect(replaced.revision().value(), content="1")
   assert_eq(replaced.entries().map(entry => entry.0), ["osc", "gain", "out"])
-  inspect(unwrap_graph_node(replaced.node("gain")).value0(), content="0.25")
-  assert_eq(unwrap_graph_node(replaced.node("out")).input0(), Some("osc"))
+  assert_true(replaced.node("gain") == Some(@graph.DspNode::gain("osc", 0.25)))
+  assert_eq(unwrap_graph_node(replaced.node("out")).inputs(), ["osc"])
   let deleted = doc.edit([@graph.GraphTopologyEdit::Delete("gain")])
   inspect(deleted.length(), content="2")
   assert_true(!deleted.contains_node("gain"))
   assert_true(deleted.contains_retired_node("gain"))
-  assert_eq(unwrap_graph_node(deleted.node("out")).input0(), Some("osc"))
+  assert_eq(unwrap_graph_node(deleted.node("out")).inputs(), ["osc"])
   try
     deleted.edit([
       @graph.GraphTopologyEdit::Insert(

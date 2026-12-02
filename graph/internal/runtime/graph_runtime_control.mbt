@@ -66,11 +66,26 @@ pub fn Dsp::write(
   value : Double,
 ) -> Unit {
   let graph = self.0
-  graph.nodes[graph.index_map[target.node]].set(
+  graph.set(
+    graph.index_map[target.node],
     target.param,
     target.domain.project(value, graph.compile_sample_rate),
-    graph.compile_sample_rate,
   )
+}
+
+///|
+/// Set compiled node `index`'s `param`, which it has, to `value` in its
+/// domain.
+fn CompiledGraph::set(
+  self : CompiledGraph,
+  index : Int32,
+  param : GraphParam,
+  value : Double,
+) -> Unit {
+  if @model.node_param(self.sources[index], param) is Some(cell) {
+    cell.val = value
+    self.nodes[index].refresh(param, self.compile_sample_rate)
+  }
 }
 
 ///|
@@ -283,10 +298,10 @@ fn CompiledGraph::apply_param(
   control : GraphControl,
 ) -> Unit {
   if control.kind() is SetParam {
-    self.nodes[self.index_map[self.position(control.node())]].set(
+    self.set(
+      self.index_map[self.position(control.node())],
       control.param(),
       control.value(),
-      self.compile_sample_rate,
     )
   }
 }

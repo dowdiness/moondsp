@@ -101,6 +101,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through `AnalyzedGraph::analyze`, so a node nothing reads is optimized away
   instead of rejecting the graph; a control naming such a node reports
   `OrphanNode`, as on `Dsp`.
+- **Breaking:** `DspNode` keeps only its own kind's inputs and parameters.
+  Its positional accessors (`input0`, `input1`, `value0` to `value4`,
+  `waveform`, `filter_mode`, `max_delay`, `delay_time`, `seed`) are removed;
+  `DspNode::inputs()` gives the names of its inputs in input order, and nodes
+  compare with `==`.
 - **Breaking:** graph parameters are named by what they set. `GraphParam`
   (`Value`, `Frequency`, `Amount`, `Position`, `Threshold`, `Cutoff`, `Q`,
   `Feedback`, `DelayTime`, `Attack`, `Decay`, `Sustain`, `Release`, `Number`,
@@ -155,8 +160,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to samples at the compile rate, so a template plays the same at every sample
   rate. `DspNode::adsr(attack~, decay~, sustain~, release~)` and the tagless
   `adsr` take seconds; `DspNode::delay` and `stereo_delay` take
-  `max_delay~`/`delay~` in seconds (`max_delay()`/`delay_time()` read them
-  back), and `GraphParamSlot::DelaySamples` is `DelayTime`, in seconds.
+  `max_delay~`/`delay~` in seconds, and `GraphParamSlot::DelaySamples` is
+  `DelayTime`, in seconds.
   `GraphCompileError::InvalidDelaySamples` is `InvalidDelayTime`, and a delay
   must have a positive maximum. `ControlUnit::SecondsToMs` is removed: score
   times bind `Linear`. `@dsp.Adsr` takes stage lengths in samples. The

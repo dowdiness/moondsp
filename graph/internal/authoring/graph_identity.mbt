@@ -88,11 +88,10 @@ pub fn GraphDocument::apply_control(
   control : GraphControl,
 ) -> Unit {
   guard control.kind() is SetParam else { return }
-  @model.set_node_param(
-    self.nodes[self.position(control.node())],
-    control.param(),
-    control.value(),
-  )
+  let node = self.nodes[self.position(control.node())]
+  if @model.node_param(node, control.param()) is Some(cell) {
+    cell.val = control.value()
+  }
 }
 
 ///|
@@ -142,23 +141,23 @@ pub fn GraphDocument::delete(
   position : Int32,
 ) -> GraphDocument? {
   let count = self.nodes.length()
-  let source = self.nodes[position].input0()
   let remap = FixedArray::makei(count, i => if i < position { i } else { i - 1 })
-  remap[position] = if source >= 0 && source != position {
-    remap[source]
-  } else {
-    -1
+  let first_input = match self.nodes[position].inputs() {
+    [input, ..] if input != position => Some(input)
+    _ => None
+  }
+  if first_input is Some(input) {
+    remap[position] = remap[input]
   }
   let names : Array[String] = Array(capacity=count - 1)
   let nodes : Array[DspNode] = Array(capacity=count - 1)
   for index, node in self.nodes {
     guard index != position else { continue }
-    if remap[position] < 0 &&
-      (node.input0() == position || node.input1() == position) {
+    if first_input is None && node.inputs().contains(position) {
       return None
     }
     names.push(self.names[index])
-    nodes.push(@model.remap_node_inputs(node, remap))
+    nodes.push(@model.map_node_inputs(node, input => remap[input]))
   }
   let retired = Map::from_iter(self.retired.iter())
   retired[self.names[position]] = true

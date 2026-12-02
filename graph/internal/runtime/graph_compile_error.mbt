@@ -150,7 +150,7 @@ fn build_graph_program(
     topo_map[order[new_index]] = new_index
   }
   let fixed_nodes = FixedArray::makei(nodes.length(), index => {
-    @model.remap_node_inputs(nodes[order[index]], topo_map)
+    @model.map_node_inputs(nodes[order[index]], input => topo_map[input])
   })
   let feedback_edges = remapped_feedback_edges(raw_feedback_edges, topo_map)
   let (self_enabled, back_edge_input0_source, back_edge_input1_source) = match
@@ -162,11 +162,7 @@ fn build_graph_program(
     Some(error) => return Err(error)
     None => ()
   }
-  let channels = match
-    infer_channels(
-      fixed_nodes, order, back_edge_input0_source, back_edge_input1_source, output,
-      node_name,
-    ) {
+  let channels = match infer_channels(fixed_nodes, order, output, node_name) {
     Err(error) => return Err(error)
     Ok(channels) => channels
   }
@@ -186,9 +182,9 @@ fn build_graph_program(
 }
 
 ///|
-/// Validate the reachable authoring graph before optimization can rewrite bad
-/// references into sentinel `-1` inputs. Dead authoring nodes are ignored here
-/// so diagnostics preserve compile compatibility with optimizer elimination.
+/// The first invalid parameter of the reachable authoring graph, naming
+/// nodes by authoring name. Dead authoring nodes are ignored here so
+/// diagnostics preserve compile compatibility with optimizer elimination.
 fn authoring_graph_compile_error(
   nodes : Array[DspNode],
   names : FixedArray[String],
@@ -224,16 +220,12 @@ fn mark_reachable(
   let stack : Array[Int32] = [start]
   while !stack.is_empty() {
     let index = stack.pop().unwrap()
-    if index < 0 || index >= nodes.length() || reachable[index] {
+    if reachable[index] {
       continue
     }
     reachable[index] = true
-    let node = nodes[index]
-    if node.input0() >= 0 {
-      stack.push(node.input0())
-    }
-    if node.input1() >= 0 {
-      stack.push(node.input1())
+    for input in nodes[index].inputs() {
+      stack.push(input)
     }
   }
 }
@@ -260,17 +252,16 @@ fn invalid_params(
   node_name : (Int32) -> String,
 ) -> GraphCompileError? {
   for param in @model.all_graph_params {
-    guard @model.param_domain(node, param) is Some(domain) else { continue }
-    let value = @model.node_param(node, param)
+    guard @model.param_domain(node, param) is Some(domain) &&
+      @model.node_param(node, param) is Some(cell) else {
+      continue
+    }
+    let value = cell.val
     guard !domain.contains(value, sample_rate) else { continue }
     return Some(
       match domain {
         DelayTime(max) =>
-          GraphCompileError::InvalidDelayTime(
-            node_name(index),
-            node.delay_time(),
-            max,
-          )
+          GraphCompileError::InvalidDelayTime(node_name(index), value, max)
         _ =>
           GraphCompileError::InvalidParamValue(
             node_name(index),
