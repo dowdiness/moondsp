@@ -48,7 +48,8 @@ pub fn Oscillator::copy_state_from(
 
 ///|
 /// How far an oscillator's phase moves in one sample, in turns (1.0 is one
-/// cycle). Always finite, so a phase stepped by it stays finite.
+/// cycle), folded into [-0.5, 0.5): a whole number of turns does not change
+/// the phase sequence.
 #valtype
 #derive(Eq, Compare, Debug)
 pub struct PhaseStep {
@@ -56,18 +57,26 @@ pub struct PhaseStep {
 }
 
 ///|
-/// The step of `freq_hz` at `sample_rate`: `freq_hz / sample_rate` turns.
-/// Finite for every finite frequency, since the rate is at least 1 Hz.
+/// The step of `freq_hz` at `sample_rate`: `freq_hz / sample_rate` turns,
+/// folded.
 pub fn PhaseStep::PhaseStep(
   freq_hz : Double,
   sample_rate : SampleRate,
 ) -> PhaseStep raise DspValueError {
   guard is_finite(freq_hz) else { raise InvalidFrequency(freq_hz) }
-  { turns: freq_hz / sample_rate.hz(), }
+  fold_step(freq_hz / sample_rate.hz())
 }
 
 ///|
-/// The step in turns per sample.
+/// `turns` (finite) folded into [-0.5, 0.5).
+fn fold_step(turns : Double) -> PhaseStep {
+  guard turns < -0.5 || turns >= 0.5 else { return { turns, } }
+  let wrapped = turns - @math.floor(turns)
+  { turns: if wrapped >= 0.5 { wrapped - 1.0 } else { wrapped }, }
+}
+
+///|
+/// The step in turns per sample, in [-0.5, 0.5).
 pub fn PhaseStep::turns(self : PhaseStep) -> Double {
   self.turns
 }
@@ -76,6 +85,28 @@ pub fn PhaseStep::turns(self : PhaseStep) -> Double {
 /// The frequency this step plays at `sample_rate`, in Hz.
 pub fn PhaseStep::freq_hz(self : PhaseStep, sample_rate : SampleRate) -> Double {
   self.turns * sample_rate.hz()
+}
+
+///|
+/// This step times `ratio`: the step of a frequency `ratio` times this one.
+pub fn PhaseStep::scale(self : PhaseStep, ratio : FrequencyRatio) -> PhaseStep {
+  fold_step(self.turns * ratio.value)
+}
+
+///|
+/// One frequency as a multiple of another: finite, so a step scaled by it
+/// is finite.
+#valtype
+pub struct FrequencyRatio {
+  priv value : Double
+}
+
+///|
+pub fn FrequencyRatio::FrequencyRatio(
+  value : Double,
+) -> FrequencyRatio raise DspValueError {
+  guard is_finite(value) else { raise InvalidRatio(value) }
+  { value, }
 }
 
 ///|

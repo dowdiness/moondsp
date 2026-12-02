@@ -10,6 +10,8 @@ pub suberror DspValueError {
   InvalidFrequency(Double)
   /// Not finite, or negative.
   InvalidSmoothingTime(Double)
+  /// Not finite.
+  InvalidRatio(Double)
 }
 
 ///|
@@ -23,6 +25,7 @@ pub impl Show for DspValueError with fn output(self, logger) {
       logger.write_string("frequency \{hz} Hz is not finite")
     InvalidSmoothingTime(ms) =>
       logger.write_string("smoothing time \{ms} ms is not finite or negative")
+    InvalidRatio(ratio) => logger.write_string("ratio \{ratio} is not finite")
   }
 }
 

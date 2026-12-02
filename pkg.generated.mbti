@@ -100,6 +100,8 @@ pub using @dsp {type EnvStage}
 
 pub using @voice {type FollowError}
 
+pub using @dsp {type FrequencyRatio}
+
 pub using @dsp {type Gain}
 
 pub using @voice {type GateSeconds}

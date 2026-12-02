@@ -10,8 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `SampleRate` and `PhaseStep` are parsed values. `SampleRate(hz)` is finite
-  and at least 1 Hz; `PhaseStep(freq_hz, sample_rate)` is a finite phase step
-  per sample. Both raise `DspValueError` on bad input, where the value enters.
+  and at least 1 Hz; `PhaseStep(freq_hz, sample_rate)` is a phase step per
+  sample, folded into [-0.5, 0.5) turns, so a frequency above Nyquist becomes
+  the alias it plays. Both raise `DspValueError` on bad input, where the value
+  enters.
+- `PhaseStep::scale(FrequencyRatio)` gives the step of an oscillator locked to
+  a ratio of another, such as a phase modulation operator, and always
+  succeeds: one smoothed step can drive every operator. `FrequencyRatio(value)`
+  is finite and raises `DspValueError` otherwise.
 - `Oscillator::tick` and `Oscillator::tick_waveform` take an optional
   `phase_offset_turns` for phase modulation by any signal, on every waveform.
   The sample is read that many turns away from the oscillator's phase; the
