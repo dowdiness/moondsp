@@ -17,10 +17,9 @@ priv struct BenchExternalAuthoringFixture {
   control_keys : Array[String]
   control_nodes : Array[String]
   control_params : Array[GraphParam]
+  /// The node `shape_rewired` replaces, and the node with a rewired input.
   shape_rewire_target : String
-  shape_rewire_slot : GraphTopologyInputSlot
-  shape_rewire_source : String
-  shape_rewire_restore : String
+  shape_rewired : DspNode
 }
 
 ///|
@@ -73,9 +72,7 @@ fn BenchExternalFixtureBuilder::finish(
   name : String,
   graph_kind : BenchExternalGraphKind,
   shape_rewire_target : String,
-  shape_rewire_slot : GraphTopologyInputSlot,
-  shape_rewire_source : String,
-  shape_rewire_restore : String,
+  shape_rewired : DspNode,
 ) -> BenchExternalAuthoringFixture {
   {
     name,
@@ -85,9 +82,7 @@ fn BenchExternalFixtureBuilder::finish(
     control_nodes: self.control_nodes,
     control_params: self.control_params,
     shape_rewire_target,
-    shape_rewire_slot,
-    shape_rewire_source,
-    shape_rewire_restore,
+    shape_rewired,
   }
 }
 
@@ -103,33 +98,35 @@ fn build_bench_external_authoring_fixture(
   let mut previous = builder.push_node(
     DspNode::oscillator(Waveform::Saw, 220.0),
   )
+  let mut rewired = DspNode::output(previous)
   for stage in 0..<stage_count {
-    let (node, param) = match stage % 3 {
-      0 => (DspNode::gain(previous, 0.7), GraphParam::Amount)
+    let (stage_node, param) = match stage % 3 {
+      0 => (input => DspNode::gain(input, 0.7), GraphParam::Amount)
       1 =>
         (
-          DspNode::biquad(
-            input=previous,
-            mode=BiquadMode::LowPass,
-            cutoff_hz=900.0 + stage.to_double(),
-            q=0.707,
-          ),
+          input => {
+            DspNode::biquad(
+              input~,
+              mode=BiquadMode::LowPass,
+              cutoff_hz=900.0 + stage.to_double(),
+              q=0.707,
+            )
+          },
           GraphParam::Cutoff,
         )
-      _ => (DspNode::clip(previous, 0.9), GraphParam::Threshold)
+      _ => (input => DspNode::clip(input, 0.9), GraphParam::Threshold)
     }
-    let stage_node = builder.push_node(node)
-    builder.push_control("p:\{stage}", stage_node, param)
-    previous = stage_node
+    let stage_name = builder.push_node(stage_node(previous))
+    builder.push_control("p:\{stage}", stage_name, param)
+    rewired = stage_node("bench:node:0")
+    previous = stage_name
   }
-  let output_index = builder.push_node(DspNode::output(previous))
+  ignore(builder.push_node(DspNode::output(previous)))
   builder.finish(
     name,
     BenchExternalGraphKind::MonoExternalGraph,
-    output_index,
-    GraphTopologyInputSlot::Input0,
-    "bench:node:0",
     previous,
+    rewired,
   )
 }
 
@@ -178,9 +175,12 @@ fn build_bench_external_branch_fanout_fixture() -> BenchExternalAuthoringFixture
     "branch_fanout_11_nodes",
     BenchExternalGraphKind::MonoExternalGraph,
     branch_filter,
-    GraphTopologyInputSlot::Input0,
-    osc,
-    pre_gain,
+    DspNode::biquad(
+      input=osc,
+      mode=BiquadMode::LowPass,
+      cutoff_hz=1400.0,
+      q=0.707,
+    ),
   )
 }
 
@@ -240,9 +240,12 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
     "mix_bus_17_nodes",
     BenchExternalGraphKind::MonoExternalGraph,
     bus_filter,
-    GraphTopologyInputSlot::Input0,
-    mix_ab,
-    bus_mix,
+    DspNode::biquad(
+      input=mix_ab,
+      mode=BiquadMode::LowPass,
+      cutoff_hz=2400.0,
+      q=0.707,
+    ),
   )
 }
 
@@ -298,19 +301,13 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
     "terminal_stereo_15_nodes",
     BenchExternalGraphKind::StereoExternalGraph,
     stereo_output,
-    GraphTopologyInputSlot::Input0,
-    stereo_gain,
-    stereo_clip,
+    DspNode::output(stereo_gain),
   )
 }
 
 ///|
-/// Feedback fixture with no dead authoring nodes.
-///
-/// WHY no unused frequency constant: topology-controller benchmarks compile raw
-/// authoring arrays to preserve control indices, so dead nodes would be rejected
-/// instead of optimized away. The forward `mix(filter, gain)` input still gives
-/// the compiler a safe feedback edge to route.
+/// Feedback fixture with no dead authoring nodes. The forward
+/// `mix(filter, gain)` input gives the compiler a safe feedback edge to route.
 fn build_bench_external_feedback_loop_fixture() -> BenchExternalAuthoringFixture {
   let builder = BenchExternalFixtureBuilder(node_capacity=6, control_capacity=3)
   let osc = builder.push_node(DspNode::oscillator(Waveform::Saw, 440.0))
@@ -335,9 +332,7 @@ fn build_bench_external_feedback_loop_fixture() -> BenchExternalAuthoringFixture
     "feedback_loop_6_nodes",
     BenchExternalGraphKind::MonoExternalGraph,
     output,
-    GraphTopologyInputSlot::Input0,
-    delay,
-    gain,
+    DspNode::output(delay),
   )
 }
 
@@ -443,17 +438,12 @@ fn bench_external_replace_roundtrip(
   let (target, original) = fixture.nodes[1]
   let replaced = bench_external_edit(
     doc,
-    [
-      GraphTopologyEdit::replace_node(
-        target,
-        DspNode::gain(fixture.nodes[0].0, 0.55),
-      ),
-    ],
+    [Replace(target, DspNode::gain(fixture.nodes[0].0, 0.55))],
     "replace edit",
   )
   bench_external_edit(
     replaced,
-    [GraphTopologyEdit::replace_node(target, original)],
+    [Replace(target, original)],
     "replace roundtrip",
   )
 }
@@ -468,27 +458,12 @@ fn bench_external_add_roundtrip(
   let added = bench_external_edit(
     doc,
     [
-      GraphTopologyEdit::insert_node(
-        inserted,
-        DspNode::gain(output, 0.8),
-        retarget=output,
-        slot=Input0,
-      ),
+      Insert(inserted, DspNode::gain(bench_external_name(fixture, 2), 0.8)),
+      Replace(output, DspNode::output(inserted)),
     ],
     "insert edit",
   )
-  bench_external_edit(
-    added,
-    [
-      GraphTopologyEdit::delete_node(
-        inserted,
-        retarget=output,
-        slot=Input0,
-        replacement=inserted,
-      ),
-    ],
-    "add roundtrip",
-  )
+  bench_external_edit(added, [Delete(inserted)], "add roundtrip")
 }
 
 ///|
@@ -498,53 +473,12 @@ fn bench_external_remove_roundtrip(
 ) -> GraphDocument {
   let output = bench_external_name(fixture, 1)
   let (deleted, node) = fixture.nodes[fixture.nodes.length() - 2]
-  let removed = bench_external_edit(
-    doc,
-    [
-      GraphTopologyEdit::delete_node(
-        deleted,
-        retarget=output,
-        slot=Input0,
-        replacement=deleted,
-      ),
-    ],
-    "delete edit",
-  )
+  let removed = bench_external_edit(doc, [Delete(deleted)], "delete edit")
+  let restored = "bench:inserted:restore"
   bench_external_edit(
     removed,
-    [
-      GraphTopologyEdit::insert_node(
-        "bench:inserted:restore",
-        node,
-        retarget=output,
-        slot=Input0,
-      ),
-    ],
+    [Insert(restored, node), Replace(output, DspNode::output(restored))],
     "remove roundtrip",
-  )
-}
-
-///|
-fn bench_external_rewire_roundtrip(
-  doc : GraphDocument,
-  fixture : BenchExternalAuthoringFixture,
-) -> GraphDocument {
-  let target = bench_external_name(fixture, 2)
-  let rewired = bench_external_edit(
-    doc,
-    [GraphTopologyEdit::rewire_input(target, Input0, fixture.nodes[0].0)],
-    "rewire edit",
-  )
-  bench_external_edit(
-    rewired,
-    [
-      GraphTopologyEdit::rewire_input(
-        target,
-        Input0,
-        bench_external_name(fixture, 3),
-      ),
-    ],
-    "rewire roundtrip",
   )
 }
 
@@ -555,14 +489,8 @@ fn bench_external_shape_rewire_doc(
 ) -> GraphDocument {
   bench_external_edit(
     doc,
-    [
-      GraphTopologyEdit::rewire_input(
-        fixture.shape_rewire_target,
-        fixture.shape_rewire_slot,
-        fixture.shape_rewire_source,
-      ),
-    ],
-    "realistic shape rewire",
+    [Replace(fixture.shape_rewire_target, fixture.shape_rewired)],
+    "shape rewire",
   )
 }
 
@@ -571,16 +499,11 @@ fn bench_external_shape_rewire_roundtrip(
   doc : GraphDocument,
   fixture : BenchExternalAuthoringFixture,
 ) -> GraphDocument {
+  let original = doc.node(fixture.shape_rewire_target).unwrap()
   bench_external_edit(
     bench_external_shape_rewire_doc(doc, fixture),
-    [
-      GraphTopologyEdit::rewire_input(
-        fixture.shape_rewire_target,
-        fixture.shape_rewire_slot,
-        fixture.shape_rewire_restore,
-      ),
-    ],
-    "realistic shape rewire roundtrip",
+    [Replace(fixture.shape_rewire_target, original)],
+    "shape rewire roundtrip",
   )
 }
 
@@ -756,17 +679,14 @@ fn bench_external_invalid_param_batch(
 }
 
 ///|
-/// An oscillator has no input to rewire.
+/// An oscillator has no input to read in its place.
 fn bench_external_invalid_topology_edit() -> GraphTopologyEdit {
-  GraphTopologyEdit::rewire_input("bench:node:0", Input0, "bench:node:1")
+  Delete("bench:node:0")
 }
 
 ///|
 fn bench_external_valid_replace_edit(amount : Double) -> GraphTopologyEdit {
-  GraphTopologyEdit::replace_node(
-    "bench:node:1",
-    DspNode::gain("bench:node:0", amount),
-  )
+  Replace("bench:node:1", DspNode::gain("bench:node:0", amount))
 }
 
 ///|
@@ -782,29 +702,18 @@ fn bench_external_invalid_topology_edit_batch() -> Array[GraphTopologyEdit] {
 fn bench_external_recompile_rejected_topology_edit(
   fixture : BenchExternalAuthoringFixture,
 ) -> GraphTopologyEdit {
-  GraphTopologyEdit::replace_node(
+  Replace(
     bench_external_name(fixture, 1),
     DspNode::gain(bench_external_name(fixture, 2), 0.5),
   )
 }
 
 ///|
-fn bench_external_invalid_doc_rewire(
-  doc : GraphDocument,
-  fixture : BenchExternalAuthoringFixture,
-) -> GraphDocumentError {
-  try
-    doc.edit([
-      GraphTopologyEdit::rewire_input(
-        fixture.nodes[0].0,
-        Input0,
-        fixture.nodes[1].0,
-      ),
-    ])
-  catch {
+fn bench_external_invalid_doc_edit(doc : GraphDocument) -> GraphDocumentError {
+  try doc.edit([bench_external_invalid_topology_edit()]) catch {
     error => error
   } noraise {
-    _ => abort("expected invalid topology document rewire")
+    _ => abort("expected invalid topology document edit")
   }
 }
 
@@ -868,7 +777,7 @@ test "bench graph: external authoring fixtures compile, bind, and edit" {
       fixture.nodes.length(),
     )
     assert_true(
-      bench_external_rewire_roundtrip(doc, fixture).length() ==
+      bench_external_shape_rewire_roundtrip(doc, fixture).length() ==
       fixture.nodes.length(),
     )
   }
@@ -901,7 +810,7 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
       )
       is Err(_),
     )
-    ignore(bench_external_invalid_doc_rewire(doc, fixture))
+    ignore(bench_external_invalid_doc_edit(doc))
     assert_true(doc.length() == fixture.nodes.length())
     assert_true(
       Dsp::compile_result(bench_external_missing_output_template(fixture), ctx)
@@ -1124,7 +1033,7 @@ test "bench/external_authoring/topology_doc_roundtrips" (b : @bench.T) {
       b.keep(edited)
     })
     b.bench(name="reconnect_edge/\{fixture_name}", fn() {
-      let edited = bench_external_rewire_roundtrip(doc, fixture)
+      let edited = bench_external_shape_rewire_roundtrip(doc, fixture)
       b.keep(edited)
     })
   }
@@ -1272,13 +1181,13 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
 }
 
 ///|
-test "bench/external_authoring_diagnostics/topology_doc_invalid_rewire" (
+test "bench/external_authoring_diagnostics/topology_doc_invalid_edit" (
   b : @bench.T,
 ) {
   for fixture in bench_external_authoring_fixtures() {
     let doc = bench_external_doc(fixture)
     b.bench(name=fixture.name, fn() {
-      let error = bench_external_invalid_doc_rewire(doc, fixture)
+      let error = bench_external_invalid_doc_edit(doc)
       b.keep(error)
     })
   }

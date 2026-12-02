@@ -114,9 +114,8 @@ pub fn Dsp::compile(
 }
 
 ///|
-/// Compile without optimization — used by topology controllers where authoring
-/// positions must be preserved for runtime controls. `names[i]` names
-/// `nodes[i]`.
+/// Compile without optimization, keeping every authoring position. `names[i]`
+/// names `nodes[i]`.
 pub fn Dsp::compile_raw(
   nodes : Array[DspNode],
   names : FixedArray[String],

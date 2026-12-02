@@ -1,27 +1,4 @@
 ///|
-#derive(Debug)
-pub(all) suberror GraphDocumentError {
-  InvalidNodeId(String)
-  DuplicateNodeId(String)
-  MissingNodeId(String)
-  RetiredNodeId(String)
-  /// An edit the staging layer rejects, with positions of the document the
-  /// edit applied to.
-  Topology(GraphTopologyEditError)
-}
-
-///|
-pub extend GraphDocumentError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub impl Show for GraphDocumentError with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend GraphDocumentError with Show::{to_string, output}
-
-///|
 /// Named authoring nodes: `nodes[i]` is named `names[i]`, and every input is
 /// the position of another node. Names are valid ids and distinct; a name an
 /// edit removed is retired and never names a new node.
@@ -42,10 +19,12 @@ pub fn GraphDocument::GraphDocument(
 }
 
 ///|
-/// `name` is a valid id, or the error saying why not.
-pub fn check_node_name(name : String) -> Unit raise GraphDocumentError {
-  ignore(@identity.GraphNodeId::from_string(name)) catch {
-    _ => raise InvalidNodeId(name)
+pub fn is_node_name(name : String) -> Bool {
+  try {
+    ignore(@identity.GraphNodeId::from_string(name))
+    true
+  } catch {
+    _ => false
   }
 }
 
@@ -84,15 +63,6 @@ pub fn GraphDocument::contains_retired_node(
 }
 
 ///|
-/// The same names with `nodes` in their places; `nodes` has one node per name.
-pub fn GraphDocument::with_nodes(
-  self : GraphDocument,
-  nodes : Array[DspNode],
-) -> GraphDocument {
-  { ..self, nodes: nodes.copy(), }
-}
-
-///|
 pub fn GraphDocument::analyze(self : GraphDocument) -> @template.AnalyzedGraph {
   @template.AnalyzedGraph::analyze(self.nodes, self.names)
 }
@@ -104,157 +74,93 @@ pub fn GraphDocument::next_revision(self : GraphDocument) -> GraphDocument {
 }
 
 ///|
-/// The position of the node named `name`.
-pub fn GraphDocument::require(
-  self : GraphDocument,
-  name : String,
-) -> Int32 raise GraphDocumentError {
-  let position = self.position(name)
-  guard position >= 0 else { raise MissingNodeId(name) }
-  position
+/// The same document with nodes of its own, so `apply_control` writes no
+/// other document.
+pub fn GraphDocument::copy(self : GraphDocument) -> GraphDocument {
+  { ..self, nodes: self.nodes.map(@model.clone_node), }
 }
 
 ///|
-fn GraphDocument::check_fresh(
+/// Write the value `control` sets into its node, in place. The caller has
+/// checked `control` against a graph compiled from this document.
+pub fn GraphDocument::apply_control(
   self : GraphDocument,
-  names : Array[String],
-) -> Unit raise GraphDocumentError {
-  for index, name in names {
-    check_node_name(name)
-    for earlier in 0..<index {
-      guard names[earlier] != name else { raise DuplicateNodeId(name) }
-    }
-    guard self.position(name) < 0 else { raise DuplicateNodeId(name) }
-    guard !self.retired.contains(name) else { raise RetiredNodeId(name) }
-  }
-}
-
-///|
-/// Apply `edit`; `inserted` names the nodes it appends, in order.
-fn GraphDocument::apply(
-  self : GraphDocument,
-  edit : GraphTopologyEdit,
-  inserted : Array[String],
-) -> GraphDocument raise GraphDocumentError {
-  self.check_fresh(inserted)
-  let result = match @staging.apply_topology_edit_result(self.nodes, edit) {
-    Ok(result) => result
-    Err(error) => raise Topology(error)
-  }
-  let old_to_new = result.old_to_new()
-  let retired = Map::from_iter(self.retired.iter())
-  let names : Array[String] = []
-  for index in 0..<self.names.length() {
-    if old_to_new[index] >= 0 {
-      names.push(self.names[index])
-    } else {
-      retired[self.names[index]] = true
-    }
-  }
-  names.append(inserted)
-  {
-    revision: self.revision,
-    names: FixedArray::from_array(names),
-    nodes: result.nodes(),
-    retired,
-  }
-}
-
-///|
-/// `replacement`'s inputs are positions in this document.
-pub fn GraphDocument::replace_node(
-  self : GraphDocument,
-  name : String,
-  replacement : DspNode,
-) -> GraphDocument raise GraphDocumentError {
-  self.apply(GraphTopologyEdit::replace_node(self.require(name), replacement), [])
-}
-
-///|
-pub fn GraphDocument::rewire_input(
-  self : GraphDocument,
-  name : String,
-  slot : GraphTopologyInputSlot,
-  source : String,
-) -> GraphDocument raise GraphDocumentError {
-  self.apply(
-    GraphTopologyEdit::rewire_input(
-      self.require(name),
-      slot,
-      self.require(source),
-    ),
-    [],
+  control : GraphControl,
+) -> Unit {
+  guard control.kind() is SetParam else { return }
+  @model.set_node_param(
+    self.nodes[self.position(control.node())],
+    control.param(),
+    control.value(),
   )
 }
 
 ///|
-pub fn GraphDocument::insert_node(
+/// The document with `node`, named `name`, appended. The caller has checked
+/// `name` is a valid id, neither present nor retired; `node`'s inputs are
+/// positions in the document this returns.
+pub fn GraphDocument::insert(
   self : GraphDocument,
-  inserted : String,
+  name : String,
   node : DspNode,
-  retarget : String,
-  slot : GraphTopologyInputSlot,
-) -> GraphDocument raise GraphDocumentError {
-  self.apply(
-    GraphTopologyEdit::insert_node(self.require(retarget), slot, node),
-    [inserted],
-  )
+) -> GraphDocument {
+  let count = self.names.length()
+  let nodes = self.nodes.copy()
+  nodes.push(node)
+  {
+    ..self,
+    names: FixedArray::makei(count + 1, i => {
+      if i < count {
+        self.names[i]
+      } else {
+        name
+      }
+    }),
+    nodes,
+  }
 }
 
 ///|
-/// `chain` gives each inserted node with its name, in chain order.
-pub fn GraphDocument::insert_chain(
+/// The document with `node` at `position`; `node`'s inputs are positions in
+/// this document.
+pub fn GraphDocument::replace(
   self : GraphDocument,
-  chain : Array[(String, DspNode)],
-  retarget : String,
-  slot : GraphTopologyInputSlot,
-) -> GraphDocument raise GraphDocumentError {
-  self.apply(
-    GraphTopologyEdit::insert_chain(
-      self.require(retarget),
-      slot,
-      chain.map(entry => entry.1),
-    ),
-    chain.map(entry => entry.0),
-  )
+  position : Int32,
+  node : DspNode,
+) -> GraphDocument {
+  let nodes = self.nodes.copy()
+  nodes[position] = node
+  { ..self, nodes, }
 }
 
 ///|
-pub fn GraphDocument::delete_node(
+/// The document without the node at `position`, whose name is retired; every
+/// input that read it reads its first input instead. `None` when it has no
+/// first input other than itself and another node reads it.
+pub fn GraphDocument::delete(
   self : GraphDocument,
-  name : String,
-  retarget : String,
-  slot : GraphTopologyInputSlot,
-  replacement : String,
-) -> GraphDocument raise GraphDocumentError {
-  self.apply(
-    GraphTopologyEdit::delete_node(
-      self.require(name),
-      self.require(retarget),
-      slot,
-      self.require(replacement),
-    ),
-    [],
-  )
-}
-
-///|
-pub fn GraphDocument::delete_chain(
-  self : GraphDocument,
-  start : String,
-  end : String,
-  retarget : String,
-  slot : GraphTopologyInputSlot,
-  replacement : String,
-) -> GraphDocument raise GraphDocumentError {
-  self.apply(
-    GraphTopologyEdit::delete_chain(
-      self.require(start),
-      self.require(end),
-      self.require(retarget),
-      slot,
-      self.require(replacement),
-    ),
-    [],
-  )
+  position : Int32,
+) -> GraphDocument? {
+  let count = self.nodes.length()
+  let source = self.nodes[position].input0()
+  let remap = FixedArray::makei(count, i => if i < position { i } else { i - 1 })
+  remap[position] = if source >= 0 && source != position {
+    remap[source]
+  } else {
+    -1
+  }
+  let names : Array[String] = Array(capacity=count - 1)
+  let nodes : Array[DspNode] = Array(capacity=count - 1)
+  for index, node in self.nodes {
+    guard index != position else { continue }
+    if remap[position] < 0 &&
+      (node.input0() == position || node.input1() == position) {
+      return None
+    }
+    names.push(self.names[index])
+    nodes.push(@model.remap_node_inputs(node, remap))
+  }
+  let retired = Map::from_iter(self.retired.iter())
+  retired[self.names[position]] = true
+  Some({ ..self, names: FixedArray::from_array(names), nodes, retired, })
 }

@@ -24,12 +24,11 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   )
 
   let replacement_doc = active_doc.edit([
-    @moondsp.GraphTopologyEdit::insert_node(
+    @moondsp.GraphTopologyEdit::Insert(
       "clip",
       @moondsp.DspNode::clip("gain", 0.75),
-      retarget="out",
-      slot=@moondsp.GraphTopologyInputSlot::Input0,
     ),
+    @moondsp.GraphTopologyEdit::Replace("out", @moondsp.DspNode::output("clip")),
   ])
   let replacement_template = @moondsp.AnalyzedGraph::analyze(replacement_doc)
   let replacement_bindings = @moondsp.BoundTemplate::of(replacement_template, [

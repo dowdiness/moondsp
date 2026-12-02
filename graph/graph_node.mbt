@@ -171,27 +171,39 @@ fn DspNode::named(raw : @model.DspNode, names : FixedArray[String]) -> DspNode {
 }
 
 ///|
-/// This node with each input name replaced by its position in `names`.
+/// This node with each input name replaced by `position(name)`, or the first
+/// input name whose position is -1.
 fn DspNode::resolve(
   self : DspNode,
-  names : FixedArray[String],
-) -> @model.DspNode raise @authoring.GraphDocumentError {
-  fn position(input : String?) -> Int32 raise @authoring.GraphDocumentError {
-    match input {
-      None => -1
-      Some(name) => {
-        let position = @model.name_position(names, name)
-        guard position >= 0 else {
-          raise @authoring.GraphDocumentError::MissingNodeId(name)
-        }
-        position
-      }
+  position : (String) -> Int32,
+) -> Result[@model.DspNode, String] {
+  let input0 = match self.input0 {
+    None => -1
+    Some(name) => {
+      let at = position(name)
+      guard at >= 0 else { return Err(name) }
+      at
     }
   }
+  let input1 = match self.input1 {
+    None => -1
+    Some(name) => {
+      let at = position(name)
+      guard at >= 0 else { return Err(name) }
+      at
+    }
+  }
+  Ok(@model.node_with_inputs(self.body, input0~, input1~))
+}
+
+///|
+/// This node with each named input at placeholder position 0: its shape
+/// (which inputs it has), for queries.
+fn DspNode::shape(self : DspNode) -> @model.DspNode {
   @model.node_with_inputs(
     self.body,
-    input0=position(self.input0),
-    input1=position(self.input1),
+    input0=if self.input0 is Some(_) { 0 } else { -1 },
+    input1=if self.input1 is Some(_) { 0 } else { -1 },
   )
 }
 

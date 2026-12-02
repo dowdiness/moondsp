@@ -18,7 +18,6 @@ pub(all) suberror GraphDocumentError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
   MissingNodeId(String)
-  RetiredNodeId(String)
   Topology(Int32, GraphTopologyEditError)
 }
 pub fn GraphDocumentError::output(Self, &Logger) -> Unit
@@ -356,34 +355,18 @@ pub fn GraphParam::to_string(Self) -> String
 pub impl Show for GraphParam
 
 pub(all) enum GraphTopologyEdit {
-  ReplaceNode(String, DspNode)
-  RewireInput(String, GraphTopologyInputSlot, String)
-  InsertNode(String, DspNode, String, GraphTopologyInputSlot)
-  DeleteNode(String, String, GraphTopologyInputSlot, String)
-  InsertChain(Array[(String, DspNode)], String, GraphTopologyInputSlot)
-  DeleteChain(String, String, String, GraphTopologyInputSlot, String)
+  Insert(String, DspNode)
+  Replace(String, DspNode)
+  Delete(String)
 }
-pub fn GraphTopologyEdit::delete_chain(start~ : String, end~ : String, retarget~ : String, slot~ : GraphTopologyInputSlot, replacement~ : String) -> Self
-pub fn GraphTopologyEdit::delete_node(String, retarget~ : String, slot~ : GraphTopologyInputSlot, replacement~ : String) -> Self
-pub fn GraphTopologyEdit::insert_chain(Array[(String, DspNode)], retarget~ : String, slot~ : GraphTopologyInputSlot) -> Self
-pub fn GraphTopologyEdit::insert_node(String, DspNode, retarget~ : String, slot~ : GraphTopologyInputSlot) -> Self
-pub fn GraphTopologyEdit::replace_node(String, DspNode) -> Self
-pub fn GraphTopologyEdit::rewire_input(String, GraphTopologyInputSlot, String) -> Self
 
 #derive(@debug.Debug)
 pub(all) enum GraphTopologyEditError {
-  UnsupportedInputSlot(String, GraphTopologyInputSlot, DspNodeKind)
-  UnsupportedInsertTemplate(DspNodeKind)
-  EmptyInsertChain
-  UnsupportedChainNode(Int32, DspNodeKind)
-  InvalidDeleteRange(String, String)
-  ReplacementSourceInDeletedRange(String)
-  DeleteNodeRequiresUnary(String, DspNodeKind)
-  DeleteNodeRequiresSingleConsumer(String)
-  DeleteNodeConsumerMismatch(String, String)
-  DeleteChainRequiresUnary(String, DspNodeKind)
-  DeleteChainRequiresSingleConsumer(String)
-  DeleteChainConsumerMismatch(String, String, String)
+  UnknownNode(String)
+  DuplicateNode(String)
+  RetiredNode(String)
+  UnknownInput(String, String)
+  DeletedNodeHasNoInput(String)
 }
 pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
 pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr

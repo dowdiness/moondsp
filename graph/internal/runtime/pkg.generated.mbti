@@ -9,7 +9,6 @@ import {
 }
 
 // Values
-pub fn updated_model_node_param_result(@model.DspNode, String, @model.GraphParam, Double, Double) -> Result[@model.DspNode, GraphControlError]
 
 // Errors
 pub suberror BoundGraphError {

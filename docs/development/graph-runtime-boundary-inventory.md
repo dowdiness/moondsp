@@ -47,8 +47,9 @@ This inventory preserves ADR-0010:
   exchange type.
 - `AnalyzedGraph::analyze(GraphDocument)` remains the canonical crossing.
 - Runtime APIs must not add public entry points that take bare node arrays or
-  node positions. Internal raw-compile paths (`compile_raw(nodes, names,
-  context)`) remain the documented topology-controller/authoring carve-outs.
+  node positions. The internal raw compile (`compile_raw(nodes, names,
+  context)`) compiles without optimization; topology controllers compile
+  their document through `AnalyzedGraph`.
 
 It also preserves ADR-0015:
 
@@ -153,11 +154,11 @@ split candidates by themselves.
 | `CompiledDsp::has_feedback_edges` | A | Runtime topology metadata accessor. |
 | `CompiledStereoDsp::has_feedback_edges` | A | Runtime topology metadata accessor. |
 | `CompiledDsp::compile` | C | Mono compile from `CompiledTemplate`; constructs A state. |
-| `CompiledDsp::compile_raw` | C | Mono raw compile for documented topology-controller carve-out. |
+| `CompiledDsp::compile_raw` | C | Mono raw compile without optimization. |
 | `compile_graph_impl` | C + A | Shared compile pipeline; allocates buffers/state for runtime. |
 | `CompiledDsp::compile_internal` | C | Mono compile implementation. |
 | `CompiledStereoDsp::compile` | C | Stereo compile from `CompiledTemplate`; constructs A state. |
-| `CompiledStereoDsp::compile_raw` | C | Stereo raw compile for documented topology-controller carve-out. |
+| `CompiledStereoDsp::compile_raw` | C | Stereo raw compile without optimization. |
 | `CompiledStereoDsp::compile_internal` | C | Stereo compile implementation. |
 | `stereo_compile_plan` | C | Stereo topology validation/planning and feedback-edge detection. |
 | `CompiledGraph::compiled_buffer_capacity` | A | Runtime buffer capacity accessor. |
@@ -230,7 +231,6 @@ split candidates by themselves.
 | `valid_graph_control_result` | R | Control validation dispatcher. |
 | `valid_graph_gate_control_result` | R | Gate validation. |
 | `valid_graph_param_control_result` | R | Parameter validation using simulated nodes for batches. |
-| `updated_model_node_param_result` | R | Public internal helper for validating/model-updating a parameter control. |
 | `updated_model_node_param` | R | Per-node parameter update rules. |
 | `apply_runtime_param_side_effect` | R + A | Applies runtime state side effects after accepted parameter control. |
 | `exact_int_value` | R | `Double` to exact `Int` helper for delay samples. |

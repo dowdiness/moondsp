@@ -4,7 +4,6 @@ pub(all) suberror GraphDocumentError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
   MissingNodeId(String)
-  RetiredNodeId(String)
   /// Edit `Int32` of a batch cannot apply.
   Topology(Int32, GraphTopologyEditError)
 }
@@ -19,23 +18,6 @@ pub impl Show for GraphDocumentError with fn output(self, logger) {
 
 ///|
 pub extend GraphDocumentError with Show::{to_string, output}
-
-///|
-/// `error` from edit `edit` of a batch, applied to a document named `names`.
-fn graph_document_error_from_authoring(
-  error : @authoring.GraphDocumentError,
-  edit : Int32,
-  names : FixedArray[String],
-) -> GraphDocumentError {
-  match error {
-    InvalidNodeId(name) => InvalidNodeId(name)
-    DuplicateNodeId(name) => DuplicateNodeId(name)
-    MissingNodeId(name) => MissingNodeId(name)
-    RetiredNodeId(name) => RetiredNodeId(name)
-    Topology(error) =>
-      Topology(edit, graph_topology_edit_error_from_staging(error, names))
-  }
-}
 
 ///|
 /// Named graph nodes: the authoring exchange type. Every name is a valid id
@@ -53,16 +35,15 @@ pub fn GraphDocument::of(
 ) -> GraphDocument raise GraphDocumentError {
   let names = FixedArray::makei(entries.length(), i => entries[i].0)
   for index, name in names {
-    @authoring.check_node_name(name) catch {
-      _ => raise InvalidNodeId(name)
-    }
+    guard @authoring.is_node_name(name) else { raise InvalidNodeId(name) }
     for earlier in 0..<index {
       guard names[earlier] != name else { raise DuplicateNodeId(name) }
     }
   }
   let nodes = entries.map(entry => {
-    entry.1.resolve(names) catch {
-      error => raise graph_document_error_from_authoring(error, 0, names)
+    match entry.1.resolve(input => @model.name_position(names, input)) {
+      Ok(node) => node
+      Err(input) => raise MissingNodeId(input)
     }
   })
   { raw: @authoring.GraphDocument(names, nodes), }
@@ -102,7 +83,7 @@ pub fn GraphDocument::contains_node(
 }
 
 ///|
-/// Did an edit remove a node named `name`? Such a name never names a new node.
+/// Did an edit remove a node named `name`?
 pub fn GraphDocument::contains_retired_node(
   self : GraphDocument,
   name : String,
@@ -111,18 +92,14 @@ pub fn GraphDocument::contains_retired_node(
 }
 
 ///|
-/// The document after `edits`, applied in order, as the next revision; on
-/// error, the error of the first edit that cannot apply.
+/// The document after `edits`, applied in order, as the next revision.
 pub fn GraphDocument::edit(
   self : GraphDocument,
   edits : Array[GraphTopologyEdit],
 ) -> GraphDocument raise GraphDocumentError {
   let mut raw = self.raw
   for index, edit in edits {
-    let names = raw.names()
-    raw = edit.apply_to(raw) catch {
-      error => raise graph_document_error_from_authoring(error, index, names)
-    }
+    raw = edit.apply_to(raw, index)
   }
   { raw: raw.next_revision(), }
 }

@@ -321,23 +321,3 @@ fn CompiledGraph::gate(
   }
   true
 }
-
-///|
-pub fn updated_model_node_param_result(
-  node : @model.DspNode,
-  name : String,
-  param : GraphParam,
-  value : Double,
-  sample_rate : Double,
-) -> Result[@model.DspNode, GraphControlError] {
-  let kind = node.kind()
-  guard @model.param_domain(node, param) is Some(domain) else {
-    return Err(GraphControlError::InvalidParamForNode(name, kind, param))
-  }
-  guard domain.contains(value, sample_rate) else {
-    return Err(GraphControlError::InvalidParamValue(name, kind, param, value))
-  }
-  let updated = @model.clone_node(node)
-  @model.set_node_param(updated, param, value)
-  Ok(updated)
-}

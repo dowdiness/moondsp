@@ -1,4 +1,28 @@
 ///|
+/// An input slot of a node.
+#derive(Eq, Debug)
+pub(all) enum GraphTopologyInputSlot {
+  Input0
+  Input1
+}
+
+///|
+pub extend GraphTopologyInputSlot with Eq::{not_equal, equal}
+
+///|
+pub extend GraphTopologyInputSlot with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+fn graph_topology_input_slot_from_model(
+  slot : @model.GraphTopologyInputSlot,
+) -> GraphTopologyInputSlot {
+  match slot {
+    @model.GraphTopologyInputSlot::Input0 => GraphTopologyInputSlot::Input0
+    @model.GraphTopologyInputSlot::Input1 => GraphTopologyInputSlot::Input1
+  }
+}
+
+///|
 /// Typed rejection reason for graph compilation, naming the nodes involved.
 #derive(Debug)
 pub(all) enum GraphCompileError {

@@ -1151,7 +1151,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
 
   assert_true(
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::replace_node(
+      @moondsp.GraphTopologyEdit::Replace(
         "gain",
         @moondsp.DspNode::gain("constant", 0.75),
       ),
@@ -1211,10 +1211,9 @@ test "compiled graph topology edit rewires rebuilt mono graphs" {
 
   assert_true(
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::rewire_input(
+      @moondsp.GraphTopologyEdit::Replace(
         "mix_a",
-        @moondsp.GraphTopologyInputSlot::Input1,
-        "constant_a",
+        @moondsp.DspNode::mix("gain_a", "constant_a"),
       ),
     )
     is Ok(_),
@@ -1250,14 +1249,16 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::insert_node(
+    topology.queue_topology_edits([
+      @moondsp.GraphTopologyEdit::Insert(
         "gain",
         @moondsp.DspNode::gain("constant", HALF_GAIN),
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
       ),
-    )
+      @moondsp.GraphTopologyEdit::Replace(
+        "out",
+        @moondsp.DspNode::output("gain"),
+      ),
+    ])
     is Ok(_),
   )
   topology.process(context, first_block)
@@ -1294,14 +1295,7 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::delete_node(
-        "gain",
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
-        replacement="constant",
-      ),
-    )
+    topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
     is Ok(_),
   )
   topology.process(context, first_block)
@@ -1346,14 +1340,16 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   let restored_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::insert_node(
+    topology.queue_topology_edits([
+      @moondsp.GraphTopologyEdit::Insert(
         "gain",
         @moondsp.DspNode::gain("constant", HALF_GAIN),
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
       ),
-    )
+      @moondsp.GraphTopologyEdit::Replace(
+        "out",
+        @moondsp.DspNode::output("gain"),
+      ),
+    ])
     is Ok(_),
   )
   topology.process(context, insert_first_block)
@@ -1361,14 +1357,7 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   topology.process(context, inserted_block)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::delete_node(
-        "gain",
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
-        replacement="constant",
-      ),
-    )
+    topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
     is Ok(_),
   )
   topology.process(context, delete_first_block)
@@ -1513,7 +1502,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
 
   assert_true(
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::replace_node(
+      @moondsp.GraphTopologyEdit::Replace(
         "pan",
         @moondsp.DspNode::pan("constant", GRAPH_STEREO_HARD_RIGHT),
       ),

@@ -86,6 +86,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
   `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
   was (#329).
+- **Breaking:** topology edits address entries by name only.
+  `GraphTopologyEdit` is `Insert(name, node)`, `Replace(name, node)` and
+  `Delete(name)`: a node is wired by its own inputs, and a deleted entry's
+  readers read its first input instead. Splicing a node into an edge is an
+  `Insert` plus a `Replace` of the consumer; rewiring is a `Replace`. The
+  constructor functions (`replace_node`, `rewire_input`, `insert_node`,
+  `delete_node`, `insert_chain`, `delete_chain`) are removed.
+  `GraphTopologyEditError` is `UnknownNode`, `DuplicateNode`, `RetiredNode`,
+  `UnknownInput` and `DeletedNodeHasNoInput`, and
+  `GraphDocumentError::RetiredNodeId` is gone (an edit reports
+  `Topology(index, RetiredNode(name))`). A topology controller holds one
+  document, writes accepted `set_param` values into it, and compiles it
+  through `AnalyzedGraph::analyze`, so a node nothing reads is optimized away
+  instead of rejecting the graph; a control naming such a node reports
+  `OrphanNode`, as on `Dsp`.
 - **Breaking:** graph parameters are named by what they set. `GraphParam`
   (`Value`, `Frequency`, `Amount`, `Position`, `Threshold`, `Cutoff`, `Q`,
   `Feedback`, `DelayTime`, `Attack`, `Decay`, `Sustain`, `Release`, `Number`,

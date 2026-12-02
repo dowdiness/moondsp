@@ -5,13 +5,11 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/internal/model",
   "dowdiness/moondsp/graph/internal/runtime",
+  "dowdiness/moondsp/graph/internal/template",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn apply_topology_edit_result(Array[@model.DspNode], GraphTopologyEdit) -> Result[GraphEditResult, GraphTopologyEditError]
-
-pub fn apply_topology_edits(Array[@model.DspNode], Array[GraphTopologyEdit]) -> Result[GraphEditResult, GraphTopologyEditFailure]
 
 // Errors
 
@@ -26,58 +24,9 @@ pub fn DspHotSwap::queue_swap(Self, @runtime.Dsp) -> Result[Unit, HotSwapQueueEr
 type DspTopologyController
 pub fn DspTopologyController::apply_control(Self, @model.GraphControl) -> Result[Unit, @runtime.GraphControlError]
 pub fn DspTopologyController::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, @runtime.GraphControlError]
-pub fn DspTopologyController::authoring_nodes(Self) -> Array[@model.DspNode]
-pub fn DspTopologyController::from_nodes(Array[@model.DspNode], FixedArray[String], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
+pub fn DspTopologyController::compile(@template.AnalyzedGraph, @dsp.DspContext, crossfade_samples? : Int32) -> Self?
 pub fn DspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
-pub fn DspTopologyController::queue_replacement(Self, Array[@model.DspNode], FixedArray[String]) -> Result[Unit, GraphTopologyQueueError]
-
-pub struct GraphEditResult {
-  // private fields
-}
-pub fn GraphEditResult::nodes(Self) -> Array[@model.DspNode]
-pub fn GraphEditResult::old_to_new(Self) -> FixedArray[Int32]
-
-pub(all) enum GraphTopologyEdit {
-  ReplaceNode(Int32, @model.DspNode)
-  RewireInput(Int32, @model.GraphTopologyInputSlot, Int32)
-  InsertNode(Int32, @model.GraphTopologyInputSlot, @model.DspNode)
-  DeleteNode(Int32, Int32, @model.GraphTopologyInputSlot, Int32)
-  InsertChain(Int32, @model.GraphTopologyInputSlot, Array[@model.DspNode])
-  DeleteChain(Int32, Int32, Int32, @model.GraphTopologyInputSlot, Int32)
-}
-pub fn GraphTopologyEdit::delete_chain(Int32, Int32, Int32, @model.GraphTopologyInputSlot, Int32) -> Self
-pub fn GraphTopologyEdit::delete_node(Int32, Int32, @model.GraphTopologyInputSlot, Int32) -> Self
-pub fn GraphTopologyEdit::insert_chain(Int32, @model.GraphTopologyInputSlot, Array[@model.DspNode]) -> Self
-pub fn GraphTopologyEdit::insert_node(Int32, @model.GraphTopologyInputSlot, @model.DspNode) -> Self
-pub fn GraphTopologyEdit::replace_node(Int32, @model.DspNode) -> Self
-pub fn GraphTopologyEdit::rewire_input(Int32, @model.GraphTopologyInputSlot, Int32) -> Self
-
-#derive(@debug.Debug)
-pub(all) enum GraphTopologyEditError {
-  InvalidNodeIndex(Int32)
-  InvalidSourceIndex(Int32)
-  UnsupportedInputSlot(Int32, @model.GraphTopologyInputSlot, @model.DspNodeKind)
-  UnsupportedInsertTemplate(@model.DspNodeKind)
-  EmptyInsertChain
-  UnsupportedChainNode(Int32, @model.DspNodeKind)
-  InvalidDeleteRange(Int32, Int32)
-  ReplacementSourceInDeletedRange(Int32)
-  DeleteNodeRequiresUnary(Int32, @model.DspNodeKind)
-  DeleteNodeRequiresSingleConsumer(Int32)
-  DeleteNodeConsumerMismatch(Int32, Int32)
-  DeleteChainRequiresUnary(Int32, @model.DspNodeKind)
-  DeleteChainRequiresSingleConsumer(Int32)
-  DeleteChainConsumerMismatch(Int32, Int32, Int32)
-}
-pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
-pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr
-pub fn GraphTopologyEditError::to_string(Self) -> String
-pub impl Show for GraphTopologyEditError
-
-pub(all) struct GraphTopologyEditFailure {
-  edit_index : Int32
-  reason : GraphTopologyEditError
-}
+pub fn DspTopologyController::queue_replacement(Self, @template.AnalyzedGraph) -> Result[Unit, GraphTopologyQueueError]
 
 #derive(@debug.Debug)
 pub(all) enum GraphTopologyQueueError {
@@ -110,10 +59,9 @@ pub fn StereoDspHotSwap::queue_swap(Self, @runtime.StereoDsp) -> Result[Unit, Ho
 type StereoDspTopologyController
 pub fn StereoDspTopologyController::apply_control(Self, @model.GraphControl) -> Result[Unit, @runtime.GraphControlError]
 pub fn StereoDspTopologyController::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, @runtime.GraphControlError]
-pub fn StereoDspTopologyController::authoring_nodes(Self) -> Array[@model.DspNode]
-pub fn StereoDspTopologyController::from_nodes(Array[@model.DspNode], FixedArray[String], @dsp.DspContext, crossfade_samples? : Int32) -> Self?
+pub fn StereoDspTopologyController::compile(@template.AnalyzedGraph, @dsp.DspContext, crossfade_samples? : Int32) -> Self?
 pub fn StereoDspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn StereoDspTopologyController::queue_replacement(Self, Array[@model.DspNode], FixedArray[String]) -> Result[Unit, GraphTopologyQueueError]
+pub fn StereoDspTopologyController::queue_replacement(Self, @template.AnalyzedGraph) -> Result[Unit, GraphTopologyQueueError]
 
 // Type aliases
 

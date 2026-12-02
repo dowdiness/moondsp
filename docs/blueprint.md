@@ -246,7 +246,7 @@ Current implemented surface:
 Completed in Phase 2:
 - Self-register feedback model: stereo and mixed-channel feedback accepted
 - Constant folding and dead-node elimination via `optimize_graph()`
-- `InsertChain` / `DeleteChain` multi-node topology edits with stereo parity
+- Multi-node topology edit batches with stereo parity
 - State preservation across topology edit recompilation
 - `ChannelSpec` trait with `Mono` / `Stereo` types
 - Two-layer Finally Tagless trait hierarchy (`ArithSym`, `DspSym`, `FilterSym`,

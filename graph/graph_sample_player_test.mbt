@@ -128,7 +128,7 @@ test "a topology recompile keeps the context's sample store" {
   assert_true(block.every(sample => sample == 0.5))
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(
+      @graph.GraphTopologyEdit::Replace(
         "amp",
         @graph.DspNode::gain("player", 2.0),
       ),
