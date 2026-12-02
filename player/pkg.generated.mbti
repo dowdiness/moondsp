@@ -100,6 +100,7 @@ pub struct Player {
   // private fields
 }
 pub fn Player::Player(@dsp.DspContext, Sounds) -> Self raise SetupError
+pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::compile(Self, @mini.PlaybackInput) -> Score raise ScoreError
 pub fn Player::cycle_position(Self) -> Double
@@ -133,7 +134,9 @@ pub(all) struct SamplerVoice {
 pub struct Score {
   // private fields
 }
+pub fn Score::end(Self) -> @pattern.Rational?
 pub fn Score::pattern(@pattern.PlaybackPattern[@score.ScoreEvent], tempo~ : Tempo) -> Self
+pub fn Score::sample_at(Self, @pattern.Rational, sample_rate~ : @dsp.SampleRate) -> Int64?
 pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : Tempo, repeat? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)

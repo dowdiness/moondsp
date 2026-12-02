@@ -45,3 +45,10 @@ pub fn PlaybackSnapshot::query(
 ) -> Array[@pattern.Event[@score.ScoreEvent]] {
   self.raw.query_events(arc)
 }
+
+///|
+pub fn PlaybackSnapshot::finite_end(
+  self : PlaybackSnapshot,
+) -> @pattern.Rational? {
+  self.raw.finite_end()
+}
