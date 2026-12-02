@@ -116,10 +116,10 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     [
       ("square", @graph.DspNode::oscillator(@dsp.Waveform::Square, 220.0)),
       ("pan", @graph.DspNode::pan("square", -0.4)),
-      ("amp", @graph.DspNode::stereo_gain(input="pan", amount=0.7)),
+      ("amp", @graph.DspNode::gain("pan", 0.7)),
       (
         "filter",
-        @graph.DspNode::stereo_biquad(
+        @graph.DspNode::biquad(
           input="amp",
           mode=HighPass,
           cutoff_hz=300.0,
@@ -128,15 +128,15 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
       ),
       (
         "echo",
-        @graph.DspNode::stereo_delay(
+        @graph.DspNode::delay(
           input="filter",
           max_delay=0.01,
           delay=100.0 / 48000.0,
           feedback=0.2,
         ),
       ),
-      ("limit", @graph.DspNode::stereo_clip(input="echo", threshold=0.8)),
-      ("out", @graph.DspNode::stereo_output("limit")),
+      ("limit", @graph.DspNode::clip("echo", 0.8)),
+      ("out", @graph.DspNode::output("limit")),
     ],
     context,
   )

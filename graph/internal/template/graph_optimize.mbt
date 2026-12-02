@@ -114,10 +114,8 @@ fn eliminate_dead(
   let reachable = FixedArray::make(n, false)
   // Walk backward from all output nodes
   for i = n - 1; i >= 0; i = i - 1 {
-    match nodes[i].kind() {
-      @model.DspNodeKind::Output | @model.DspNodeKind::StereoOutput =>
-        mark_reachable(nodes, reachable, i)
-      _ => ()
+    if nodes[i].kind() is @model.DspNodeKind::Output {
+      mark_reachable(nodes, reachable, i)
     }
   }
   // Check if anything was eliminated

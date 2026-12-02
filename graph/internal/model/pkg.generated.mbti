@@ -7,11 +7,7 @@ import {
 }
 
 // Values
-pub const MONO_SIGNAL_SHAPE : Int32 = 0
-
 pub const NYQUIST_RATIO : Double = 0.5
-
-pub const STEREO_SIGNAL_SHAPE : Int32 = 1
 
 pub fn clone_node(DspNode) -> DspNode
 
@@ -31,8 +27,6 @@ pub fn node_is_stateful(DspNode) -> Bool
 
 pub fn node_param(DspNode, GraphParamSlot) -> Double
 
-pub fn node_signal_shape(DspNode) -> Int32
-
 pub fn node_with_inputs(DspNode, input0~ : Int32, input1~ : Int32) -> DspNode
 
 pub fn node_with_offset_inputs(DspNode, Int32) -> DspNode
@@ -46,6 +40,15 @@ pub fn set_node_param(DspNode, GraphParamSlot, Double) -> Unit
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Channels {
+  Mono
+  Stereo
+}
+pub fn Channels::equal(Self, Self) -> Bool
+pub fn Channels::not_equal(Self, Self) -> Bool
+pub fn Channels::to_repr(Self) -> @debug.Repr
+
 pub struct DspNode {
   // private fields
 }
@@ -78,13 +81,7 @@ pub fn DspNode::output(Int32) -> Self
 pub fn DspNode::pan(Int32, Double) -> Self
 pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
 pub fn DspNode::seed(Self) -> UInt32
-pub fn DspNode::signal_shape(Self) -> Int32
-pub fn DspNode::stereo_biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
-pub fn DspNode::stereo_clip(input~ : Int32, threshold~ : Double) -> Self
-pub fn DspNode::stereo_delay(input~ : Int32, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
-pub fn DspNode::stereo_gain(input~ : Int32, amount~ : Double) -> Self
 pub fn DspNode::stereo_mixdown(Int32) -> Self
-pub fn DspNode::stereo_output(Int32) -> Self
 pub fn DspNode::value0(Self) -> Double
 pub fn DspNode::value1(Self) -> Double
 pub fn DspNode::value2(Self) -> Double
@@ -93,7 +90,6 @@ pub fn DspNode::value4(Self) -> Double
 pub fn DspNode::waveform(Self) -> @dsp.Waveform
 pub impl NodeEditable for DspNode
 pub impl NodeFoldable for DspNode
-pub impl NodeSpanning for DspNode
 pub impl NodeStateful for DspNode
 pub impl Eq for DspNode
 
@@ -111,12 +107,7 @@ pub(all) enum DspNodeKind {
   Clip
   Output
   Pan
-  StereoGain
-  StereoClip
-  StereoBiquad
-  StereoDelay
   StereoMixDown
-  StereoOutput
   SamplePlayer
 }
 pub fn DspNodeKind::equal(Self, Self) -> Bool
@@ -189,20 +180,16 @@ pub fn ParamTarget::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
-pub trait NodeEditable : NodeSpanning + NodeFoldable {
+pub trait NodeEditable : NodeFoldable {
   fn can_insert_after(Self) -> Bool
   fn can_delete(Self) -> Bool
 }
 
-pub trait NodeFoldable : NodeSpanning {
+pub trait NodeFoldable {
   fn is_foldable(Self) -> Bool
   fn fold_value(Self, Double, Double) -> Double
 }
 
-pub trait NodeSpanning {
-  fn signal_shape(Self) -> Int32
-}
-
-pub trait NodeStateful : NodeSpanning {
+pub trait NodeStateful {
   fn is_stateful(Self) -> Bool
 }

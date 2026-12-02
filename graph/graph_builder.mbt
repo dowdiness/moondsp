@@ -184,25 +184,8 @@ pub impl StereoSym for GraphBuilder with fn pan(self, position) -> GraphBuilder 
 
 ///|
 pub extend GraphBuilder with @dowdiness/moondsp/dsp.StereoSym::{
-  stereo_clip,
   pan,
-  stereo_gain,
   stereo_mixdown,
-  stereo_output,
-}
-
-///|
-pub impl StereoSym for GraphBuilder with fn stereo_gain(self, amount) -> GraphBuilder {
-  let idx = self.nodes_.length()
-  self.nodes_.push(@model.DspNode::stereo_gain(input=self.index, amount~))
-  { nodes_: self.nodes_, index: idx, }
-}
-
-///|
-pub impl StereoSym for GraphBuilder with fn stereo_clip(self, threshold) -> GraphBuilder {
-  let idx = self.nodes_.length()
-  self.nodes_.push(@model.DspNode::stereo_clip(input=self.index, threshold~))
-  { nodes_: self.nodes_, index: idx, }
 }
 
 ///|
@@ -210,64 +193,6 @@ pub impl StereoSym for GraphBuilder with fn stereo_mixdown(a) -> GraphBuilder {
   let idx = a.nodes_.length()
   a.nodes_.push(@model.DspNode::stereo_mixdown(a.index))
   { nodes_: a.nodes_, index: idx, }
-}
-
-///|
-pub impl StereoSym for GraphBuilder with fn stereo_output(a) -> GraphBuilder {
-  let idx = a.nodes_.length()
-  a.nodes_.push(@model.DspNode::stereo_output(a.index))
-  { nodes_: a.nodes_, index: idx, }
-}
-
-// ---------------------------------------------------------------------------
-// StereoFilterSym
-// ---------------------------------------------------------------------------
-
-///|
-pub impl StereoFilterSym for GraphBuilder with fn stereo_biquad(
-  self,
-  mode,
-  cutoff,
-  q,
-) -> GraphBuilder {
-  let idx = self.nodes_.length()
-  self.nodes_.push(
-    @model.DspNode::stereo_biquad(input=self.index, mode~, cutoff_hz=cutoff, q~),
-  )
-  { nodes_: self.nodes_, index: idx, }
-}
-
-///|
-pub extend GraphBuilder with @dowdiness/moondsp/dsp.StereoFilterSym::{
-  stereo_biquad,
-}
-
-// ---------------------------------------------------------------------------
-// StereoDelaySym
-// ---------------------------------------------------------------------------
-
-///|
-pub impl StereoDelaySym for GraphBuilder with fn stereo_delay(
-  self,
-  max_delay,
-  delay,
-  feedback,
-) -> GraphBuilder {
-  let idx = self.nodes_.length()
-  self.nodes_.push(
-    @model.DspNode::stereo_delay(
-      input=self.index,
-      max_delay~,
-      delay~,
-      feedback~,
-    ),
-  )
-  { nodes_: self.nodes_, index: idx, }
-}
-
-///|
-pub extend GraphBuilder with @dowdiness/moondsp/dsp.StereoDelaySym::{
-  stereo_delay,
 }
 
 // ---------------------------------------------------------------------------
@@ -279,9 +204,7 @@ pub extend GraphBuilder with @dowdiness/moondsp/dsp.StereoDelaySym::{
 /// (GraphBuilder -> document -> replay -> Eval). Returns `None` for an empty
 /// document, a node that reads a later one (a feedback edge), or a sample
 /// player, which the tagless API does not express.
-pub fn[
-  T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym + StereoFilterSym + StereoDelaySym,
-] replay(
+pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
   document : GraphDocument,
 ) -> T? {
   let nodes = document.raw.nodes()
@@ -383,50 +306,9 @@ pub fn[
           Some(v) => Some(@dsp.StereoSym::pan(v, node.value0()))
           None => None
         }
-      StereoGain =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.StereoSym::stereo_gain(v, node.value0()))
-          None => None
-        }
-      StereoClip =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.StereoSym::stereo_clip(v, node.value0()))
-          None => None
-        }
-      StereoBiquad =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) =>
-            Some(
-              @dsp.StereoFilterSym::stereo_biquad(
-                v,
-                node.filter_mode(),
-                node.value0(),
-                node.value1(),
-              ),
-            )
-          None => None
-        }
-      StereoDelay =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) =>
-            Some(
-              @dsp.StereoDelaySym::stereo_delay(
-                v,
-                node.max_delay(),
-                node.delay_time(),
-                node.value0(),
-              ),
-            )
-          None => None
-        }
       StereoMixDown =>
         match replay_get_result(results, node.input0()) {
           Some(v) => Some(@dsp.StereoSym::stereo_mixdown(v))
-          None => None
-        }
-      StereoOutput =>
-        match replay_get_result(results, node.input0()) {
-          Some(v) => Some(@dsp.StereoSym::stereo_output(v))
           None => None
         }
     }

@@ -448,11 +448,3 @@ fn clear_compiled_buffers(buffers : FixedArray[AudioBuffer]) -> Unit {
     buffers[index].fill(0.0)
   }
 }
-
-///|
-fn is_mono_shape(shape : Int32?) -> Bool {
-  match shape {
-    Some(MONO_SIGNAL_SHAPE) => true
-    _ => false
-  }
-}

@@ -25,8 +25,6 @@ pub fn[T : @dsp.ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
 
-pub fn mono_shape() -> Int32
-
 pub fn node_accepts_slot(@graph.DspNode, @graph.GraphParamSlot) -> Bool
 
 pub fn pan_left_gain(Double) -> Double
@@ -35,11 +33,9 @@ pub fn pan_right_gain(Double) -> Double
 
 pub fn[T : @dsp.ArithSym] range(T, Double, Double) -> T
 
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym + @dsp.StereoFilterSym + @dsp.StereoDelaySym] replay(@graph.GraphDocument) -> T?
+pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(@graph.GraphDocument) -> T?
 
 pub fn sanitize_buffer(@dsp.AudioBuffer, Int32) -> Int32
-
-pub fn stereo_shape() -> Int32
 
 // Errors
 
@@ -61,6 +57,8 @@ pub using @graph {type BoundTarget}
 pub using @voice {type BoundVoicePool}
 
 pub using @voice {type BoundVoicePoolError}
+
+pub using @graph {type Channels}
 
 pub using @dsp {type Clip}
 
@@ -211,10 +209,6 @@ pub using @dsp {trait FilterSym}
 pub using @graph {trait GraphControllable}
 
 pub using @dsp {trait Smoothable}
-
-pub using @dsp {trait StereoDelaySym}
-
-pub using @dsp {trait StereoFilterSym}
 
 pub using @dsp {trait StereoSym}
 

@@ -98,6 +98,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   modifier counts as one nesting level, a Euclidean rhythm over 128 steps is
   a notation error before any player is known, query chains deeper than 64
   calls are refused, and `SourceLimit::SyntaxNodes` is gone.
+- **Breaking:** a signal's channel count is inferred. `stereo_gain`,
+  `stereo_clip`, `stereo_biquad`, `stereo_delay` and `stereo_output` are
+  removed in favour of `gain`, `clip`, `biquad`, `delay` and `output`, with the
+  tagless `StereoFilterSym`/`StereoDelaySym`, `NodeSpanning`, `signal_shape`
+  and `@dsp.mono_shape`/`stereo_shape`. `GraphCompileError::WrongChannels`
+  replaces `WrongOutputKind` and `InvalidTerminalShape`.
 - **Breaking:** graph times are authored in seconds, and compile converts them
   to samples at the compile rate, so a template plays the same at every sample
   rate. `DspNode::adsr(attack~, decay~, sustain~, release~)` and the tagless

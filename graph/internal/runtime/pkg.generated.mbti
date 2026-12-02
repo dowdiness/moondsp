@@ -60,15 +60,14 @@ pub fn Dsp::write(Self, @model.ParamTarget, Double) -> Unit
 
 #derive(@debug.Debug)
 pub enum GraphCompileError {
-  MissingOutput(@model.DspNodeKind)
-  MultipleOutputs(@model.DspNodeKind)
-  WrongOutputKind(Int32, @model.DspNodeKind, @model.DspNodeKind)
+  MissingOutput
+  MultipleOutputs
   InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
   InvalidDelayTime(Int32, Double, Double)
   UnreachableNode(Int32)
   InvalidFeedbackEdge(Int32, Int32, Int32)
   DuplicateFeedbackInput(Int32, GraphInputSlot)
-  InvalidTerminalShape(@model.DspNodeKind)
+  WrongChannels(Int32, @model.Channels, @model.Channels)
 }
 pub fn GraphCompileError::output(Self, &Logger) -> Unit
 pub fn GraphCompileError::to_repr(Self) -> @debug.Repr

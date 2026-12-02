@@ -132,34 +132,34 @@ test "GraphBuilder: pan" {
 }
 
 ///|
-test "GraphBuilder: stereo_gain" {
+test "GraphBuilder: gain on a stereo signal" {
   let c : @graph.GraphBuilder = ArithSym::constant(1.0)
   let p : @graph.GraphBuilder = StereoSym::pan(c, 0.0)
-  let sg : @graph.GraphBuilder = StereoSym::stereo_gain(p, 0.8)
+  let sg : @graph.GraphBuilder = DspSym::gain(p, 0.8)
   let nodes = builder_nodes(sg)
   @debug.assert_eq(nodes.length(), 3)
-  assert_true(nodes[2].kind() is @graph.DspNodeKind::StereoGain)
+  assert_true(nodes[2].kind() is @graph.DspNodeKind::Gain)
   @debug.assert_eq(nodes[2].input0(), Some("n1"))
   @debug.assert_eq(nodes[2].value0(), 0.8)
 }
 
 ///|
-test "GraphBuilder: stereo_clip" {
+test "GraphBuilder: clip on a stereo signal" {
   let c : @graph.GraphBuilder = ArithSym::constant(1.0)
   let p : @graph.GraphBuilder = StereoSym::pan(c, 0.0)
-  let sc : @graph.GraphBuilder = StereoSym::stereo_clip(p, 0.5)
+  let sc : @graph.GraphBuilder = ArithSym::clip(p, 0.5)
   let nodes = builder_nodes(sc)
   @debug.assert_eq(nodes.length(), 3)
-  assert_true(nodes[2].kind() is @graph.DspNodeKind::StereoClip)
+  assert_true(nodes[2].kind() is @graph.DspNodeKind::Clip)
   @debug.assert_eq(nodes[2].input0(), Some("n1"))
   @debug.assert_eq(nodes[2].value0(), 0.5)
 }
 
 ///|
-test "GraphBuilder: stereo_biquad" {
+test "GraphBuilder: biquad on a stereo signal" {
   let c : @graph.GraphBuilder = ArithSym::constant(1.0)
   let p : @graph.GraphBuilder = StereoSym::pan(c, 0.0)
-  let sb : @graph.GraphBuilder = StereoFilterSym::stereo_biquad(
+  let sb : @graph.GraphBuilder = FilterSym::biquad(
     p,
     BiquadMode::HighPass,
     500.0,
@@ -167,7 +167,7 @@ test "GraphBuilder: stereo_biquad" {
   )
   let nodes = builder_nodes(sb)
   @debug.assert_eq(nodes.length(), 3)
-  assert_true(nodes[2].kind() is @graph.DspNodeKind::StereoBiquad)
+  assert_true(nodes[2].kind() is @graph.DspNodeKind::Biquad)
   @debug.assert_eq(nodes[2].input0(), Some("n1"))
   @debug.assert_eq(nodes[2].value0(), 500.0)
   @debug.assert_eq(nodes[2].value1(), 1.0)
@@ -175,13 +175,13 @@ test "GraphBuilder: stereo_biquad" {
 }
 
 ///|
-test "GraphBuilder: stereo_delay" {
+test "GraphBuilder: delay on a stereo signal" {
   let c : @graph.GraphBuilder = ArithSym::constant(1.0)
   let p : @graph.GraphBuilder = StereoSym::pan(c, 0.0)
-  let sd : @graph.GraphBuilder = StereoDelaySym::stereo_delay(p, 1.0, 0.25, 0.3)
+  let sd : @graph.GraphBuilder = DelaySym::delay(p, 1.0, 0.25, 0.3)
   let nodes = builder_nodes(sd)
   @debug.assert_eq(nodes.length(), 3)
-  assert_true(nodes[2].kind() is @graph.DspNodeKind::StereoDelay)
+  assert_true(nodes[2].kind() is @graph.DspNodeKind::Delay)
   @debug.assert_eq(nodes[2].input0(), Some("n1"))
   @debug.assert_eq(nodes[2].max_delay(), 1.0)
   @debug.assert_eq(nodes[2].delay_time(), 0.25)
@@ -201,13 +201,13 @@ test "GraphBuilder: stereo_mixdown unary" {
 }
 
 ///|
-test "GraphBuilder: stereo_output unary" {
+test "GraphBuilder: output of a stereo signal is unary" {
   let c : @graph.GraphBuilder = ArithSym::constant(1.0)
   let p : @graph.GraphBuilder = StereoSym::pan(c, -1.0)
-  let out : @graph.GraphBuilder = StereoSym::stereo_output(p)
+  let out : @graph.GraphBuilder = DspSym::output(p)
   let nodes = builder_nodes(out)
   @debug.assert_eq(nodes.length(), 3)
-  assert_true(nodes[2].kind() is @graph.DspNodeKind::StereoOutput)
+  assert_true(nodes[2].kind() is @graph.DspNodeKind::Output)
   @debug.assert_eq(nodes[2].input0(), Some("n1"))
   @debug.assert_eq(nodes[2].input1(), None)
 }

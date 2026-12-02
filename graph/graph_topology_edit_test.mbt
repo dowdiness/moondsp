@@ -860,7 +860,7 @@ test "compiled stereo dsp topology controller crossfades a replaced pan node" {
     @graph.GraphDocument::of([
       ("constant", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("constant", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -933,7 +933,7 @@ test "compiled stereo dsp topology controller rejects invalid edit batches trans
     @graph.GraphDocument::of([
       ("constant", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("constant", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
   ).unwrap()
@@ -947,8 +947,8 @@ test "compiled stereo dsp topology controller rejects invalid edit batches trans
         @graph.DspNode::constant(0.5),
       ),
       @graph.GraphTopologyEdit::replace_node(
-        "out",
-        @graph.DspNode::output("pan"),
+        "pan",
+        @graph.DspNode::stereo_mixdown("constant"),
       ),
     ])
     is Err(_),
@@ -977,7 +977,7 @@ test "compiled stereo dsp topology controller result queues valid edit" {
     @graph.GraphDocument::of([
       ("constant", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("constant", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
   ).unwrap()
@@ -1010,7 +1010,7 @@ test "compiled stereo dsp topology controller accepts insert nodes" {
     @graph.GraphDocument::of([
       ("constant", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("constant", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -1026,7 +1026,7 @@ test "compiled stereo dsp topology controller accepts insert nodes" {
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_node(
         "stereo_gain",
-        @graph.DspNode::stereo_gain(input="constant", amount=0.5),
+        @graph.DspNode::gain("constant", 0.5),
         retarget="out",
         slot=@graph.GraphTopologyInputSlot::Input0,
       ),
@@ -1037,7 +1037,7 @@ test "compiled stereo dsp topology controller accepts insert nodes" {
   topology.process(context, second_left, second_right)
   topology.process(context, settled_left, settled_right)
 
-  // After insert: constant -> pan -> stereo_gain(0.5) -> out.
+  // After insert: constant -> pan -> gain(0.5) -> out.
   // Center pan = ~0.707, then * 0.5 = ~0.354
   let expected = HOT_SWAP_CENTER_GAIN * 0.5
   assert_true(
@@ -1057,8 +1057,8 @@ test "compiled stereo dsp topology controller accepts delete nodes" {
   let topology_doc = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(1.0)),
     ("pan", @graph.DspNode::pan("constant", 0.0)),
-    ("stereo_gain", @graph.DspNode::stereo_gain(input="pan", amount=0.5)),
-    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+    ("stereo_gain", @graph.DspNode::gain("pan", 0.5)),
+    ("out", @graph.DspNode::output("stereo_gain")),
   ])
   let topology = @graph.StereoDspTopologyController::from_document(
     topology_doc,
@@ -1111,7 +1111,7 @@ test "compiled stereo dsp topology controller mirrors runtime params into queued
     @graph.GraphDocument::of([
       ("constant", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("constant", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -1168,7 +1168,7 @@ test "compiled stereo dsp topology controller set_param reports invalid value" {
     @graph.GraphDocument::of([
       ("constant", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("constant", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
   ).unwrap()
@@ -1215,7 +1215,7 @@ test "compiled stereo dsp topology controller crossfades a rewired input" {
       ("mix_a", @graph.DspNode::mix("gain_a", "gain_b")),
       ("mix_b", @graph.DspNode::mix("mix_a", "gain_b")),
       ("pan", @graph.DspNode::pan("mix_b", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -1295,7 +1295,7 @@ test "compiled stereo dsp topology controller preserves runtime params across la
     @graph.GraphDocument::of([
       ("constant", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("constant", 0.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -1595,7 +1595,7 @@ test "topology edit preserves stereo oscillator phase across recompilation" {
     ("constant", @graph.DspNode::constant(440.0)),
     ("osc", @graph.DspNode::oscillator_from("constant", Waveform::Sine)),
     ("pan", @graph.DspNode::pan("osc", 0.0)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let controller = @graph.StereoDspTopologyController::from_document(
@@ -1609,10 +1609,10 @@ test "topology edit preserves stereo oscillator phase across recompilation" {
   let right = AudioBuffer::filled(128)
   controller.process(ctx, left, right)
 
-  // Insert a stereo_gain(1.0) identity node — should not change output
+  // Insert a gain(1.0) identity node — should not change output
   let edit = @graph.GraphTopologyEdit::insert_node(
     "stereo_gain",
-    @graph.DspNode::stereo_gain(input="pan", amount=1.0),
+    @graph.DspNode::gain("pan", 1.0),
     retarget="out",
     slot=@graph.GraphTopologyInputSlot::Input0,
   )

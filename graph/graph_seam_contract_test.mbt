@@ -44,8 +44,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
 }
 
 ///|
-/// Stereo compilation has its own terminal-shape contract. Reusing the analyzed
-/// graph must still construct independent histories for every stereo instance.
+/// Stereo compilation needs a stereo output. Reusing the analyzed graph must
+/// still construct independent histories for every stereo instance.
 test "seam contract: one analyzed AnalyzedGraph compiles into independent deterministic stereo graphs" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
@@ -63,7 +63,7 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
       ),
     ),
     ("pan", @graph.DspNode::pan("filter", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let template = @graph.AnalyzedGraph::analyze(doc)
   let orphan_before = template.orphan_adsr_count()

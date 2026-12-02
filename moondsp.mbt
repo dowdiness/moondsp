@@ -47,8 +47,6 @@ pub using @dsp {
   trait FilterSym,
   trait DelaySym,
   trait StereoSym,
-  trait StereoFilterSym,
-  trait StereoDelaySym,
   trait ChannelSpec,
 
   // Utility functions
@@ -56,8 +54,6 @@ pub using @dsp {
   is_finite_positive,
   effective_sample_count,
   sanitize_buffer,
-  mono_shape,
-  stereo_shape,
   max_feedback_amount,
   pan_left_gain,
   pan_right_gain,
@@ -95,6 +91,7 @@ pub using @graph {
   type DspNodeKind,
   type GraphBuilder,
   type GraphCompileError,
+  type Channels,
   type GraphControl,
   type GraphControlError,
   type GraphControlKind,

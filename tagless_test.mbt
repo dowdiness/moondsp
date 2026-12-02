@@ -103,38 +103,8 @@ impl StereoSym for Eval with fn pan(self, _pos) {
 }
 
 ///|
-impl StereoSym for Eval with fn stereo_gain(self, _amount) {
-  self
-}
-
-///|
-impl StereoSym for Eval with fn stereo_clip(self, _threshold) {
-  self
-}
-
-///|
 impl StereoSym for Eval with fn stereo_mixdown(a) {
   a
-}
-
-///|
-impl StereoSym for Eval with fn stereo_output(a) {
-  a
-}
-
-///|
-impl StereoFilterSym for Eval with fn stereo_biquad(self, _mode, _cutoff, _q) {
-  self
-}
-
-///|
-impl StereoDelaySym for Eval with fn stereo_delay(
-  self,
-  _max_delay,
-  _delay,
-  _feedback,
-) {
-  self
 }
 
 ///|

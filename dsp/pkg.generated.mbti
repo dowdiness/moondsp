@@ -18,8 +18,6 @@ pub fn[T : ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
 
-pub fn mono_shape() -> Int32
-
 pub fn pan_left_gain(Double) -> Double
 
 pub fn pan_right_gain(Double) -> Double
@@ -27,8 +25,6 @@ pub fn pan_right_gain(Double) -> Double
 pub fn[T : ArithSym] range(T, Double, Double) -> T
 
 pub fn sanitize_buffer(AudioBuffer, Int32) -> Int32
-
-pub fn stereo_shape() -> Int32
 
 // Errors
 #derive(@debug.Debug)
@@ -304,18 +300,7 @@ pub(open) trait Smoothable {
   fn toward(Self, Self, Double) -> Self
 }
 
-pub(open) trait StereoDelaySym : StereoSym + DelaySym {
-  fn stereo_delay(Self, Double, Double, Double) -> Self
-}
-
-pub(open) trait StereoFilterSym : StereoSym + FilterSym {
-  fn stereo_biquad(Self, BiquadMode, Double, Double) -> Self
-}
-
 pub(open) trait StereoSym : DspSym {
   fn pan(Self, Double) -> Self
-  fn stereo_gain(Self, Double) -> Self
-  fn stereo_clip(Self, Double) -> Self
   fn stereo_mixdown(Self) -> Self
-  fn stereo_output(Self) -> Self
 }

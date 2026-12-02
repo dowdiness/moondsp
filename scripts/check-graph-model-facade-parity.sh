@@ -8,7 +8,7 @@
 #   internal model instead of re-exporting raw internal types. This preserves a
 #   stable public origin path for the authoring exchange type while keeping
 #   graph/internal/model hidden as implementation detail.
-# - Keep DspNodeKind, GraphParamSlot, GraphControlKind, and Node* traits as
+# - Keep DspNodeKind, Channels, GraphParamSlot, GraphControlKind, and Node* traits as
 #   facade-visible duplicates that mirror model semantics. The conversion code
 #   and wbtests cover behavior; this script covers public surface parity.
 # - Internal-only model helpers such as node_with_value0/remap_node_inputs are
@@ -107,7 +107,7 @@ compare_blocks() {
   rm -f "$left_file" "$right_file" "$diff_file"
 }
 
-for enum_name in DspNodeKind GraphParamSlot GraphControlKind; do
+for enum_name in DspNodeKind Channels GraphParamSlot GraphControlKind; do
   compare_blocks \
     "$enum_name variants" \
     "$(extract_enum_variants "$facade" "$enum_name")" \
@@ -129,7 +129,7 @@ compare_blocks \
   "$(extract_value_fn "$facade" node_accepts_slot)" \
   "$(extract_value_fn "$model" node_accepts_slot)"
 
-for trait_name in NodeSpanning NodeFoldable NodeStateful NodeEditable; do
+for trait_name in NodeFoldable NodeStateful NodeEditable; do
   compare_blocks \
     "$trait_name trait shape" \
     "$(extract_trait_block "$facade" "$trait_name")" \

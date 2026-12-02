@@ -524,7 +524,7 @@ test "compiled stereo dsp apply_control reports invalid gate target" {
   let doc = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", 0.0)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(doc),

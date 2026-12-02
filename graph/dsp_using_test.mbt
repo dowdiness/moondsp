@@ -11,7 +11,5 @@ using @dsp {
   trait FilterSym,
   trait DelaySym,
   trait StereoSym,
-  trait StereoFilterSym,
-  trait StereoDelaySym,
   is_finite,
 }

@@ -33,19 +33,5 @@ pub(open) trait DelaySym: DspSym {
 ///|
 pub(open) trait StereoSym: DspSym {
   fn pan(Self, Double) -> Self
-  fn stereo_gain(Self, Double) -> Self
-  fn stereo_clip(Self, Double) -> Self
   fn stereo_mixdown(Self) -> Self
-  fn stereo_output(Self) -> Self
-}
-
-///|
-pub(open) trait StereoFilterSym: StereoSym + FilterSym {
-  fn stereo_biquad(Self, BiquadMode, Double, Double) -> Self
-}
-
-///|
-pub(open) trait StereoDelaySym: StereoSym + DelaySym {
-  /// `stereo_delay(input, max_delay, delay, feedback)`, times in seconds.
-  fn stereo_delay(Self, Double, Double, Double) -> Self
 }

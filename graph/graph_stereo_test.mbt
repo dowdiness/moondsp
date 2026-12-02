@@ -7,7 +7,7 @@ test "compiled stereo dsp pans mono input to stereo output" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -33,8 +33,8 @@ test "compiled stereo dsp applies stereo gain after pan" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
-    ("stereo_gain", @graph.DspNode::stereo_gain(input="pan", amount=HALF_GAIN)),
-    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+    ("stereo_gain", @graph.DspNode::gain("pan", HALF_GAIN)),
+    ("out", @graph.DspNode::output("stereo_gain")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -66,7 +66,7 @@ test "compiled stereo dsp preserves constant-fed mono gain controls" {
     ("constant", @graph.DspNode::constant(3.0)),
     ("gain", @graph.DspNode::gain("constant", 0.5)),
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -106,11 +106,8 @@ test "compiled stereo dsp applies stereo clip after pan" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
-    (
-      "stereo_clip",
-      @graph.DspNode::stereo_clip(input="pan", threshold=STEREO_CLIP_THRESHOLD),
-    ),
-    ("out", @graph.DspNode::stereo_output("stereo_clip")),
+    ("stereo_clip", @graph.DspNode::clip("pan", STEREO_CLIP_THRESHOLD)),
+    ("out", @graph.DspNode::output("stereo_clip")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -138,14 +135,14 @@ test "compiled stereo dsp applies stereo biquad after pan" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_filter",
-      @graph.DspNode::stereo_biquad(
+      @graph.DspNode::biquad(
         input="pan",
         mode=BiquadMode::LowPass,
         cutoff_hz=LOWPASS_CUTOFF,
         q=LOWPASS_Q,
       ),
     ),
-    ("out", @graph.DspNode::stereo_output("stereo_filter")),
+    ("out", @graph.DspNode::output("stereo_filter")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -173,8 +170,8 @@ test "compiled stereo dsp compile matches compile output" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
-    ("stereo_gain", @graph.DspNode::stereo_gain(input="pan", amount=HALF_GAIN)),
-    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+    ("stereo_gain", @graph.DspNode::gain("pan", HALF_GAIN)),
+    ("out", @graph.DspNode::output("stereo_gain")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -209,13 +206,9 @@ test "compiled stereo dsp applies stereo delay after pan" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(
-        input="pan",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-      ),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
-    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+    ("out", @graph.DspNode::output("stereo_delay")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -245,7 +238,7 @@ test "compiled stereo dsp apply_control updates pan position" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -281,15 +274,9 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
-    (
-      "stereo_gain",
-      @graph.DspNode::stereo_gain(input="pan", amount=UNIT_SAMPLE),
-    ),
-    (
-      "stereo_clip",
-      @graph.DspNode::stereo_clip(input="stereo_gain", threshold=UNIT_SAMPLE),
-    ),
-    ("out", @graph.DspNode::stereo_output("stereo_clip")),
+    ("stereo_gain", @graph.DspNode::gain("pan", UNIT_SAMPLE)),
+    ("stereo_clip", @graph.DspNode::clip("stereo_gain", UNIT_SAMPLE)),
+    ("out", @graph.DspNode::output("stereo_clip")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -337,14 +324,14 @@ test "compiled stereo dsp runtime params update stereo biquad" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_filter",
-      @graph.DspNode::stereo_biquad(
+      @graph.DspNode::biquad(
         input="pan",
         mode=BiquadMode::LowPass,
         cutoff_hz=LOWPASS_CUTOFF,
         q=LOWPASS_Q,
       ),
     ),
-    ("out", @graph.DspNode::stereo_output("stereo_filter")),
+    ("out", @graph.DspNode::output("stereo_filter")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -393,9 +380,9 @@ test "compiled stereo dsp runtime params update stereo delay" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(input="pan", max_delay=MAX_DELAY, delay=0.0),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=0.0),
     ),
-    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+    ("out", @graph.DspNode::output("stereo_delay")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -437,13 +424,9 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(
-        input="pan",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-      ),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
-    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+    ("out", @graph.DspNode::output("stereo_delay")),
   ])
   let baseline = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -490,7 +473,7 @@ test "compiled stereo dsp apply_controls updates pan and source together" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_HARD_LEFT)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -538,13 +521,9 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
     ("pan", @graph.DspNode::pan("constant", ZERO_SAMPLE)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(
-        input="pan",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-      ),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
-    ("out", @graph.DspNode::stereo_output("stereo_delay")),
+    ("out", @graph.DspNode::output("stereo_delay")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -630,14 +609,8 @@ test "compiled dsp runtime params update stereo document before mixdown" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
-    (
-      "stereo_gain",
-      @graph.DspNode::stereo_gain(input="pan", amount=UNIT_SAMPLE),
-    ),
-    (
-      "stereo_clip",
-      @graph.DspNode::stereo_clip(input="stereo_gain", threshold=UNIT_SAMPLE),
-    ),
+    ("stereo_gain", @graph.DspNode::gain("pan", UNIT_SAMPLE)),
+    ("stereo_clip", @graph.DspNode::clip("stereo_gain", UNIT_SAMPLE)),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_clip")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
@@ -700,7 +673,7 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_filter",
-      @graph.DspNode::stereo_biquad(
+      @graph.DspNode::biquad(
         input="pan",
         mode=BiquadMode::LowPass,
         cutoff_hz=LOWPASS_CUTOFF,
@@ -754,11 +727,7 @@ test "compiled dsp applies stereo delay before mixdown" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(
-        input="pan",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-      ),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
     ("out", @graph.DspNode::output("mixdown")),
@@ -788,7 +757,7 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(input="pan", max_delay=MAX_DELAY, delay=0.0),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=0.0),
     ),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
     ("out", @graph.DspNode::output("mixdown")),
@@ -828,11 +797,7 @@ test "compiled dsp runtime params update stereo delay feedback before mixdown" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     (
       "stereo_delay",
-      @graph.DspNode::stereo_delay(
-        input="pan",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-      ),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
     ("out", @graph.DspNode::output("mixdown")),
@@ -884,7 +849,7 @@ test "stereo process: clean graph has zero sanitized count" {
   let document = @graph.GraphDocument::of([
     ("constant", @graph.DspNode::constant(1.0)),
     ("pan", @graph.DspNode::pan("constant", 0.0)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),

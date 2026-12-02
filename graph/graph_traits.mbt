@@ -1,36 +1,22 @@
 ///|
-/// Capability trait for signal shape queries.
-pub(open) trait NodeSpanning {
-  fn signal_shape(Self) -> Int32
-}
-
-///|
 /// Capability trait for compile-time constant folding.
-pub(open) trait NodeFoldable: NodeSpanning {
+pub(open) trait NodeFoldable {
   fn is_foldable(Self) -> Bool
   fn fold_value(Self, Double, Double) -> Double
 }
 
 ///|
 /// Capability trait for stateful node identification.
-pub(open) trait NodeStateful: NodeSpanning {
+pub(open) trait NodeStateful {
   fn is_stateful(Self) -> Bool
 }
 
 ///|
 /// Capability trait for topology editing queries.
-pub(open) trait NodeEditable: NodeSpanning + NodeFoldable {
+pub(open) trait NodeEditable: NodeFoldable {
   fn can_insert_after(Self) -> Bool
   fn can_delete(Self) -> Bool
 }
-
-///|
-pub impl NodeSpanning for DspNode with fn signal_shape(self) -> Int32 {
-  @model.node_signal_shape(self.shape())
-}
-
-///|
-pub extend DspNode with NodeSpanning::{signal_shape}
 
 ///|
 pub impl NodeFoldable for DspNode with fn is_foldable(self) -> Bool {

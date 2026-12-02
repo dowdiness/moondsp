@@ -13,7 +13,7 @@ let compiled_stereo_topology_edit : GraphSlot[
         "pan",
         @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
       ),
-      ("out", @moondsp.DspNode::stereo_output("pan")),
+      ("out", @moondsp.DspNode::output("pan")),
     ]),
     ctx,
     crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,

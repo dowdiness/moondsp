@@ -1,0 +1,257 @@
+///|
+fn channels_context() -> DspContext raise {
+  DspContext(sample_rate=SampleRate(48000.0), block_size=64)
+}
+
+///|
+priv struct ChannelsGen {
+  mut state : UInt32
+}
+
+///|
+fn ChannelsGen::ChannelsGen(seed : Int32) -> ChannelsGen {
+  { state: seed.reinterpret_as_uint() * 2654435761U + 1U, }
+}
+
+///|
+fn ChannelsGen::next(self : ChannelsGen, bound : Int32) -> Int32 {
+  self.state = self.state * 1664525U + 1013904223U
+  ((self.state >> 8) % bound.reinterpret_as_uint()).reinterpret_as_int()
+}
+
+///|
+fn ChannelsGen::between(
+  self : ChannelsGen,
+  low : Double,
+  high : Double,
+) -> Double {
+  low + (high - low) * self.next(10001).to_double() / 10000.0
+}
+
+///|
+fn channels_stage(gen : ChannelsGen, input : String) -> @graph.DspNode {
+  match gen.next(4) {
+    0 => @graph.DspNode::gain(input, gen.between(0.1, 2.0))
+    1 =>
+      @graph.DspNode::biquad(
+        input~,
+        mode=match gen.next(3) {
+          0 => LowPass
+          1 => HighPass
+          _ => BandPass
+        },
+        cutoff_hz=gen.between(100.0, 8000.0),
+        q=gen.between(0.5, 2.0),
+      )
+    2 =>
+      @graph.DspNode::delay(
+        input~,
+        max_delay=0.01,
+        delay=gen.next(481).to_double() / 48000.0,
+      )
+    // Above any signal here, so the clip is linear.
+    _ => @graph.DspNode::clip(input, 64.0)
+  }
+}
+
+///|
+fn channel_keeping_holds(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let position = gen.between(-1.0, 1.0)
+  let stages = Array::makei(1 + gen.next(6), _ => gen.next(1 << 30))
+  fn chain(
+    head : Array[(String, @graph.DspNode)],
+    from : String,
+  ) -> @graph.GraphDocument raise {
+    let entries = head.copy()
+    let mut previous = from
+    for index, stage in stages {
+      let name = "s\{index}"
+      entries.push((name, channels_stage(ChannelsGen(stage), previous)))
+      previous = name
+    }
+    entries.push(("out", @graph.DspNode::output(previous)))
+    @graph.GraphDocument::of(entries)
+  }
+  let osc = ("osc", @graph.DspNode::oscillator(Saw, 220.0))
+  let ctx = channels_context()
+  let mono = @graph.Dsp::compile(
+    @graph.AnalyzedGraph::analyze(chain([osc], "osc")),
+    ctx,
+  ).unwrap()
+  let stereo = @graph.StereoDsp::compile(
+    @graph.AnalyzedGraph::analyze(
+      chain([osc, ("pan", @graph.DspNode::pan("osc", position))], "pan"),
+    ),
+    ctx,
+  ).unwrap()
+  let left_gain = @dsp.pan_left_gain(position)
+  let right_gain = @dsp.pan_right_gain(position)
+  let out = AudioBuffer::filled(64)
+  let left = AudioBuffer::filled(64)
+  let right = AudioBuffer::filled(64)
+  for _ in 0..<12 {
+    mono.process(ctx, out)
+    stereo.process(ctx, left, right)
+    for i in 0..<64 {
+      let tolerance = 0.000000001 * (1.0 + out.get(i).abs())
+      if (left.get(i) - out.get(i) * left_gain).abs() > tolerance ||
+        (right.get(i) - out.get(i) * right_gain).abs() > tolerance {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: channel-keeping stages act on each channel as on a mono signal" {
+  @qc.quick_check_fn(
+    seed => channel_keeping_holds(seed) catch { _ => false },
+    max_success=100,
+  )
+}
+
+///|
+priv enum ChannelsOp {
+  Keep
+  Pan
+  MixDown
+  EnvelopeGain
+  Mul
+  /// Mixed with the oscillator, or fed back from the given later node.
+  Mix(Int32?)
+}
+
+///|
+fn channels_name(index : Int32) -> String {
+  if index < 0 {
+    "osc"
+  } else {
+    "n\{index}"
+  }
+}
+
+///|
+fn channel_inference_holds(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let count = 1 + gen.next(6)
+  let ops = Array::makei(count, index => {
+    match gen.next(6) {
+      0 => Keep
+      1 => Pan
+      2 => MixDown
+      3 => EnvelopeGain
+      4 => Mul
+      _ =>
+        Mix(
+          if index + 1 < count && gen.next(2) == 0 {
+            Some(index + 1 + gen.next(count - index - 1))
+          } else {
+            None
+          },
+        )
+    }
+  })
+  // No op's output count depends on its second input, so a forward pass
+  // gives every node's count, feedback sources included.
+  let channels : Array[@graph.Channels] = []
+  for index, op in ops {
+    let input : @graph.Channels = if index == 0 {
+      Mono
+    } else {
+      channels[index - 1]
+    }
+    channels.push(
+      match op {
+        Keep => input
+        Pan => Stereo
+        _ => Mono
+      },
+    )
+  }
+  let entries = [("osc", @graph.DspNode::oscillator(Saw, 220.0))]
+  let mut first : (String, @graph.Channels, @graph.Channels)? = None
+  for index, op in ops {
+    let name = channels_name(index)
+    let input = channels_name(index - 1)
+    let got : @graph.Channels = if index == 0 {
+      Mono
+    } else {
+      channels[index - 1]
+    }
+    let (node, need, second) : (
+      @graph.DspNode,
+      @graph.Channels?,
+      @graph.Channels,
+    ) = match op {
+      Keep => (@graph.DspNode::gain(input, 0.5), None, Mono)
+      Pan => (@graph.DspNode::pan(input, 0.0), Some(Mono), Mono)
+      MixDown => (@graph.DspNode::stereo_mixdown(input), Some(Stereo), Mono)
+      EnvelopeGain =>
+        (
+          @graph.DspNode::envelope_gain(input~, envelope="osc", amount=0.5),
+          Some(Mono),
+          Mono,
+        )
+      Mul => (@graph.DspNode::mul(input, "osc"), Some(Mono), Mono)
+      Mix(None) => (@graph.DspNode::mix(input, "osc"), Some(Mono), Mono)
+      Mix(Some(source)) =>
+        (
+          @graph.DspNode::mix(input, channels_name(source)),
+          Some(Mono),
+          channels[source],
+        )
+    }
+    if first is None {
+      if need is Some(need) && need != got {
+        first = Some((name, need, got))
+      } else if second is Stereo {
+        first = Some((name, Mono, Stereo))
+      }
+    }
+    entries.push((name, node))
+  }
+  entries.push(("out", @graph.DspNode::output(channels_name(count - 1))))
+  let template = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of(entries),
+  )
+  let ctx = channels_context()
+  let last = channels[count - 1]
+  fn expected(
+    wanted : @graph.Channels,
+  ) -> (String, @graph.Channels, @graph.Channels)? {
+    match first {
+      Some(error) => Some(error)
+      None if last != wanted => Some(("out", wanted, last))
+      None => None
+    }
+  }
+  fn matches(
+    result : Result[Unit, @graph.GraphCompileError],
+    error : (String, @graph.Channels, @graph.Channels)?,
+  ) -> Bool {
+    match (result, error) {
+      (Ok(_), None) => true
+      (Err(WrongChannels(node, need, got)), Some((name, wanted, actual))) =>
+        node == name && need == wanted && got == actual
+      _ => false
+    }
+  }
+  matches(
+    @graph.Dsp::compile_result(template, ctx).map(_ => ()),
+    expected(Mono),
+  ) &&
+  matches(
+    @graph.StereoDsp::compile_result(template, ctx).map(_ => ()),
+    expected(Stereo),
+  )
+}
+
+///|
+test "prop: compile infers each signal's channel count and names the first node that gets the wrong one" {
+  @qc.quick_check_fn(
+    seed => channel_inference_holds(seed) catch { _ => false },
+    max_success=200,
+  )
+}

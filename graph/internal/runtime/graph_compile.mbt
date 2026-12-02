@@ -9,6 +9,8 @@
 pub struct CompiledGraph {
   priv compile_sample_rate : Double
   priv template : FixedArray[@model.DspNode]
+  /// Each compiled node's channel count.
+  priv channels : FixedArray[Channels]
   /// Each authoring node's name, in authoring order.
   priv names : FixedArray[String]
   priv index_map : FixedArray[Int32]
@@ -120,7 +122,7 @@ pub fn Dsp::compile_raw(
   names : FixedArray[String],
   context : DspContext,
 ) -> Dsp? {
-  match build_graph_program(nodes, names, context, DspNodeKind::Output) {
+  match build_graph_program(nodes, names, context, Mono) {
     Ok(program) => Some(DspProgram(program).instantiate())
     Err(_) => None
   }
@@ -144,7 +146,12 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     AudioBuffer::filled(block_size)
   })
   let nodes = FixedArray::makei(node_count, index => {
-    compile_node(self.nodes[index], self.samples, compile_sample_rate)
+    compile_node(
+      self.nodes[index],
+      self.channels[index],
+      self.samples,
+      compile_sample_rate,
+    )
   })
   let self_values = FixedArray::make(node_count, 0.0)
   let self_left_values = FixedArray::make(node_count, 0.0)
@@ -152,6 +159,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   {
     compile_sample_rate,
     template: self.nodes,
+    channels: self.channels,
     names: self.names,
     index_map,
     buffers,
@@ -179,9 +187,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
 /// stereo graph.
 ///
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010) and returns `None` if the template's topology is rejected
-/// — including the stereo-specific requirement of a single reachable
-/// `StereoOutput`.
+/// ADR-0010) and returns `None` if the template's topology is rejected.
 pub fn StereoDsp::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,
@@ -198,7 +204,7 @@ pub fn StereoDsp::compile_raw(
   names : FixedArray[String],
   context : DspContext,
 ) -> StereoDsp? {
-  match build_graph_program(nodes, names, context, DspNodeKind::StereoOutput) {
+  match build_graph_program(nodes, names, context, Stereo) {
     Ok(program) => Some(StereoDspProgram(program).instantiate())
     Err(_) => None
   }
@@ -379,57 +385,7 @@ fn visit_graph_dependencies_with_feedback(
         order,
         feedback_edges,
       )
-    StereoGain =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    StereoClip =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    StereoBiquad =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    StereoDelay =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
     StereoMixDown =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    StereoOutput =>
       visit_graph_input_with_feedback(
         node.input0(),
         index,
@@ -461,13 +417,10 @@ fn visit_graph_input_with_feedback(
 }
 
 ///|
-fn find_single_output_index_of_kind(
-  nodes : Array[DspNode],
-  kind : DspNodeKind,
-) -> Int32? {
+fn find_single_output_index(nodes : Array[DspNode]) -> Int32? {
   let mut output_index = -1
   for index = 0; index < nodes.length(); index = index + 1 {
-    if nodes[index].kind() == kind {
+    if nodes[index].kind() is Output {
       if output_index >= 0 {
         return None
       }

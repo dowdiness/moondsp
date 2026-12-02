@@ -6,6 +6,8 @@ priv struct GraphProgram {
   block_size : Int32
   samples : @dsp.SampleStore
   nodes : FixedArray[@model.DspNode]
+  /// Each node's inferred channel count.
+  channels : FixedArray[Channels]
   names : FixedArray[String]
   index_map : FixedArray[Int32]
   feedback_edges : FixedArray[(Int32, Int32, Int32)]

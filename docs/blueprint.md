@@ -210,11 +210,10 @@ Current implemented surface:
 - Declarative mono `DspNode` graph compiled into opaque `Dsp`
 - Explicit `Mono -> Stereo -> Mono` graph segments via `Pan` and
   `StereoMixDown` inside `Dsp`
-- First narrow terminal-stereo graph slice via `StereoDsp` for
-  `Mono -> Pan -> Stereo post-processing -> StereoOutput`, currently including
-  `StereoGain`, `StereoClip`, `StereoBiquad`, and `StereoDelay`
-- `Delay` and `StereoDelay` now support internal recirculating feedback
-  coefficients
+- Stereo graphs via `StereoDsp` for graphs whose output is stereo; a signal's
+  channel count is inferred, and `Gain`, `Clip`, `Biquad`, `Delay` and
+  `Output` take mono or stereo input
+- `Delay` now supports internal recirculating feedback coefficients
 - `Dsp` now supports a first narrow automatic graph-feedback slice for
   mono-only back-edges via implicit `z^-1`, including direct self-feedback and
   runtime retunes on accepted loops
@@ -245,17 +244,17 @@ Current implemented surface:
   `set_param(...)` slot matrix, and exact runtime-control surface
 
 Completed in Phase 2:
-- Self-register feedback model: stereo and mixed-shape feedback accepted
+- Self-register feedback model: stereo and mixed-channel feedback accepted
 - Constant folding and dead-node elimination via `optimize_graph()`
 - `InsertChain` / `DeleteChain` multi-node topology edits with stereo parity
 - State preservation across topology edit recompilation
 - `ChannelSpec` trait with `Mono` / `Stereo` types
 - Two-layer Finally Tagless trait hierarchy (`ArithSym`, `DspSym`, `FilterSym`,
-  `DelaySym`, `StereoSym`, `StereoFilterSym`, `StereoDelaySym`)
+  `DelaySym`, `StereoSym`)
 - `GraphBuilder` interpretation and `replay()` tagless round-trip
 - Composed `range()` / `lin_map()` operations as generic `ArithSym` functions
 - Oscillator FM mode via `DspNode::oscillator_from()`
-- `NodeSpanning`, `NodeFoldable`, `NodeStateful`, `NodeEditable` capability
+- `NodeFoldable`, `NodeStateful`, `NodeEditable` capability
   traits (graph-internal — `pub(open)` inside `@graph` for internal
   extension; not re-exported from the `@moondsp` facade as of v0.3.0)
 

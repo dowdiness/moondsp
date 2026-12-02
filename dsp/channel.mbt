@@ -34,15 +34,3 @@ pub impl ChannelSpec for Stereo with fn channel_count(_self) {
 
 ///|
 pub extend Stereo with ChannelSpec::{channel_count}
-
-///|
-/// Bridge to existing MONO_SIGNAL_SHAPE constant (value 0).
-pub fn mono_shape() -> Int32 {
-  0
-}
-
-///|
-/// Bridge to existing STEREO_SIGNAL_SHAPE constant (value 1).
-pub fn stereo_shape() -> Int32 {
-  1
-}

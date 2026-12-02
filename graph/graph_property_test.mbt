@@ -163,7 +163,7 @@ fn gen_mono_graph(seed : Int32) -> @graph.GraphDocument {
 /// Generate a valid stereo graph from a seed.
 ///
 /// Builds a mono chain, then adds Pan → optional stereo processors →
-/// StereoOutput.
+/// Output.
 fn gen_stereo_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
   let entries : Array[(String, @graph.DspNode)] = []
@@ -197,16 +197,12 @@ fn gen_stereo_graph(seed : Int32) -> @graph.GraphDocument {
   let stereo_bits = s / 7 % 16
   if stereo_bits % 2 >= 1 {
     let gain_val = 0.1 + (s % 9).to_double() * 0.1
-    entries.push(
-      ("stereo_gain", @graph.DspNode::stereo_gain(input=last, amount=gain_val)),
-    )
+    entries.push(("stereo_gain", @graph.DspNode::gain(last, gain_val)))
     last = "stereo_gain"
   }
   if stereo_bits / 2 % 2 >= 1 {
     let threshold = 0.1 + (s % 9).to_double() * 0.1
-    entries.push(
-      ("stereo_clip", @graph.DspNode::stereo_clip(input=last, threshold~)),
-    )
+    entries.push(("stereo_clip", @graph.DspNode::clip(last, threshold)))
     last = "stereo_clip"
   }
   if stereo_bits / 4 % 2 >= 1 {
@@ -215,7 +211,7 @@ fn gen_stereo_graph(seed : Int32) -> @graph.GraphDocument {
     entries.push(
       (
         "stereo_filter",
-        @graph.DspNode::stereo_biquad(
+        @graph.DspNode::biquad(
           input=last,
           mode=prop_biquad_mode(s / 3),
           cutoff_hz=cutoff,
@@ -232,7 +228,7 @@ fn gen_stereo_graph(seed : Int32) -> @graph.GraphDocument {
     entries.push(
       (
         "stereo_delay",
-        @graph.DspNode::stereo_delay(
+        @graph.DspNode::delay(
           input=last,
           max_delay=max_samples.to_double() / PROP_SAMPLE_RATE,
           delay=delay_samples.to_double() / PROP_SAMPLE_RATE,
@@ -242,8 +238,7 @@ fn gen_stereo_graph(seed : Int32) -> @graph.GraphDocument {
     )
     last = "stereo_delay"
   }
-  // StereoOutput
-  entries.push(("out", @graph.DspNode::stereo_output(last)))
+  entries.push(("out", @graph.DspNode::output(last)))
   prop_document(entries)
 }
 
@@ -386,12 +381,9 @@ fn gen_stereo_feedback_graph(seed : Int32) -> @graph.GraphDocument {
     ("mix", @graph.DspNode::mix("constant", "mixdown")),
     ("gain", @graph.DspNode::gain("mix", feedback_gain)),
     ("pan", @graph.DspNode::pan("gain", pan_pos)),
-    (
-      "stereo_gain",
-      @graph.DspNode::stereo_gain(input="pan", amount=stereo_gain_val),
-    ),
+    ("stereo_gain", @graph.DspNode::gain("pan", stereo_gain_val)),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_gain")),
-    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+    ("out", @graph.DspNode::output("stereo_gain")),
   ])
 }
 

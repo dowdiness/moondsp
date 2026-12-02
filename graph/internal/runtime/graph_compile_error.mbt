@@ -18,15 +18,14 @@ pub extend GraphInputSlot with Eq::{not_equal, equal}
 ///|
 #derive(Debug)
 pub enum GraphCompileError {
-  MissingOutput(DspNodeKind)
-  MultipleOutputs(DspNodeKind)
-  WrongOutputKind(Int32, DspNodeKind, DspNodeKind)
+  MissingOutput
+  MultipleOutputs
   InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
   InvalidDelayTime(Int32, Double, Double)
   UnreachableNode(Int32)
   InvalidFeedbackEdge(Int32, Int32, Int32)
   DuplicateFeedbackInput(Int32, GraphInputSlot)
-  InvalidTerminalShape(DspNodeKind)
+  WrongChannels(Int32, Channels, Channels)
 }
 
 ///|
@@ -47,8 +46,7 @@ pub fn Dsp::compile_result(
   compiled_template : AnalyzedGraph,
   context : DspContext,
 ) -> Result[Dsp, GraphCompileError] {
-  match
-    build_template_program(compiled_template, context, DspNodeKind::Output) {
+  match build_template_program(compiled_template, context, Mono) {
     Ok(program) => Ok(DspProgram(program).instantiate())
     Err(error) => Err(error)
   }
@@ -61,12 +59,7 @@ pub fn StereoDsp::compile_result(
   compiled_template : AnalyzedGraph,
   context : DspContext,
 ) -> Result[StereoDsp, GraphCompileError] {
-  match
-    build_template_program(
-      compiled_template,
-      context,
-      DspNodeKind::StereoOutput,
-    ) {
+  match build_template_program(compiled_template, context, Stereo) {
     Ok(program) => Ok(StereoDspProgram(program).instantiate())
     Err(error) => Err(error)
   }
@@ -76,26 +69,20 @@ pub fn StereoDsp::compile_result(
 fn build_template_program(
   compiled_template : AnalyzedGraph,
   context : DspContext,
-  output_kind : DspNodeKind,
+  output : Channels,
 ) -> Result[GraphProgram, GraphCompileError] {
   let sample_rate = context.sample_rate().hz()
   match
     authoring_graph_compile_error(
       compiled_template.authoring_nodes(),
       sample_rate,
-      output_kind,
     ) {
     Some(error) => return Err(error)
     None => ()
   }
   let optimized = compiled_template.optimized_nodes()
   match
-    build_graph_program(
-      optimized,
-      compiled_template.names(),
-      context,
-      output_kind,
-    ) {
+    build_graph_program(optimized, compiled_template.names(), context, output) {
     Err(error) =>
       Err(
         remap_graph_compile_error(
@@ -128,26 +115,25 @@ fn build_graph_program(
   nodes : Array[DspNode],
   names : FixedArray[String],
   context : DspContext,
-  output_kind : DspNodeKind,
+  output : Channels,
 ) -> Result[GraphProgram, GraphCompileError] {
   let sample_rate = context.sample_rate().hz()
-  let output_count = count_output_kind(nodes, output_kind)
+  let output_count = count_outputs(nodes)
   if output_count == 0 {
-    return Err(GraphCompileError::MissingOutput(output_kind))
+    return Err(GraphCompileError::MissingOutput)
   }
   if output_count > 1 {
-    return Err(GraphCompileError::MultipleOutputs(output_kind))
+    return Err(GraphCompileError::MultipleOutputs)
   }
   for index in 0..<nodes.length() {
-    match invalid_compile_node(index, nodes[index], sample_rate, output_kind) {
+    match invalid_params(index, nodes[index], sample_rate) {
       Some(error) => return Err(error)
       None => ()
     }
   }
-  let output_index = match
-    find_single_output_index_of_kind(nodes, output_kind) {
+  let output_index = match find_single_output_index(nodes) {
     Some(index) => index
-    None => return Err(GraphCompileError::MissingOutput(output_kind))
+    None => return Err(GraphCompileError::MissingOutput)
   }
   let marks = FixedArray::make(nodes.length(), 0)
   let order : Array[Int32] = []
@@ -173,25 +159,23 @@ fn build_graph_program(
     Err(error) => return Err(error)
     Ok(inputs) => inputs
   }
-  let valid_shape = if output_kind is DspNodeKind::Output {
-    if feedback_edges.is_empty() {
-      valid_terminal_mono_shapes(fixed_nodes)
-    } else {
-      valid_feedback_terminal_mono_graph(fixed_nodes, feedback_edges)
-    }
-  } else if feedback_edges.is_empty() {
-    valid_terminal_stereo_shapes(fixed_nodes)
-  } else {
-    valid_feedback_terminal_stereo_graph(fixed_nodes, feedback_edges)
+  match output_feedback_error(fixed_nodes, order, feedback_edges) {
+    Some(error) => return Err(error)
+    None => ()
   }
-  if !valid_shape {
-    return Err(GraphCompileError::InvalidTerminalShape(output_kind))
+  let channels = match
+    infer_channels(
+      fixed_nodes, order, back_edge_input0_source, back_edge_input1_source, output,
+    ) {
+    Err(error) => return Err(error)
+    Ok(channels) => channels
   }
   Ok({
     sample_rate,
     block_size: compiled_block_size(context),
     samples: context.samples(),
     nodes: fixed_nodes,
+    channels,
     names,
     index_map: topo_map,
     feedback_edges,
@@ -208,13 +192,8 @@ fn build_graph_program(
 fn authoring_graph_compile_error(
   nodes : Array[DspNode],
   sample_rate : Double,
-  output_kind : DspNodeKind,
 ) -> GraphCompileError? {
-  if count_output_kind(nodes, output_kind) != 1 {
-    return None
-  }
-  let output_index = match
-    find_single_output_index_of_kind(nodes, output_kind) {
+  let output_index = match find_single_output_index(nodes) {
     Some(index) => index
     None => return None
   }
@@ -222,8 +201,7 @@ fn authoring_graph_compile_error(
   mark_reachable(nodes, reachable, output_index)
   for index in 0..<nodes.length() {
     if reachable[index] {
-      match
-        invalid_compile_node(index, nodes[index], sample_rate, output_kind) {
+      match invalid_params(index, nodes[index], sample_rate) {
         Some(error) => return Some(error)
         None => ()
       }
@@ -290,12 +268,6 @@ fn remap_graph_compile_error(
   inverse : FixedArray[Int32],
 ) -> GraphCompileError {
   match error {
-    WrongOutputKind(index, actual, expected) =>
-      GraphCompileError::WrongOutputKind(
-        remap_compile_index(index, inverse),
-        actual,
-        expected,
-      )
     InvalidParamValue(index, kind, slot, value) =>
       GraphCompileError::InvalidParamValue(
         remap_compile_index(index, inverse),
@@ -322,38 +294,25 @@ fn remap_graph_compile_error(
         remap_compile_index(target, inverse),
         slot,
       )
-    _ => error
+    WrongChannels(index, needed, got) =>
+      GraphCompileError::WrongChannels(
+        remap_compile_index(index, inverse),
+        needed,
+        got,
+      )
+    MissingOutput | MultipleOutputs => error
   }
 }
 
 ///|
-fn count_output_kind(
-  nodes : Array[DspNode],
-  output_kind : DspNodeKind,
-) -> Int32 {
+fn count_outputs(nodes : Array[DspNode]) -> Int32 {
   for node in nodes; count = 0 {
-    if node.kind() == output_kind {
+    if node.kind() is Output {
       continue count + 1
     }
     continue count
   } nobreak {
     count
-  }
-}
-
-///|
-/// The node's wrong output kind, then its first settable parameter outside
-/// its domain.
-fn invalid_compile_node(
-  index : Int32,
-  node : DspNode,
-  sample_rate : Double,
-  output_kind : DspNodeKind,
-) -> GraphCompileError? {
-  match node.kind() {
-    Output | StereoOutput if node.kind() != output_kind =>
-      Some(GraphCompileError::WrongOutputKind(index, node.kind(), output_kind))
-    _ => invalid_params(index, node, sample_rate)
   }
 }
 

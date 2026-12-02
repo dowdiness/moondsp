@@ -20,7 +20,7 @@ test "program instances own parameters reset and oscillator history" {
       ],
       positional_names(3),
       context,
-      DspNodeKind::Output,
+      Mono,
     ).unwrap(),
   )
   let changed = program.instantiate()
@@ -115,19 +115,19 @@ test "transferred stereo filter and delay histories remain independent" {
   let nodes = [
     DspNode::noise(42U),
     DspNode::pan(0, -0.3),
-    DspNode::stereo_biquad(
+    DspNode::biquad(
       input=1,
       mode=@dsp.BiquadMode::LowPass,
       cutoff_hz=1000.0,
       q=0.7,
     ),
-    DspNode::stereo_delay(
+    DspNode::delay(
       input=2,
       max_delay=512.0 / 48000.0,
       delay=200.0 / 48000.0,
       feedback=0.4,
     ),
-    DspNode::stereo_output(3),
+    DspNode::output(3),
   ]
   let old = StereoDsp::compile_raw(
     nodes,
