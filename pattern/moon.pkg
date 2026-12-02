@@ -14,3 +14,13 @@ import {
 import {
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
+
+options(
+  targets: {
+    "query_probe_debug.mbt": [ "debug" ],
+    "query_probe_release.mbt": [ "release" ],
+    // These tests read the probe, which only debug builds have.
+    "query_work_wbtest.mbt": [ "debug" ],
+    "query_cost_wbtest.mbt": [ "debug" ],
+  },
+)

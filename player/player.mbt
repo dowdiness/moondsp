@@ -233,12 +233,16 @@ pub fn Player::compile(
   let compiled = input.compile(query_window=window) catch {
     problem => raise InvalidSource(problem)
   }
-  let tempo = score_tempo(compiled.bpm())
-  let score = match compiled.material() {
-    Pattern(snapshot) => Score::pattern(snapshot.playback(), tempo~)
-    Song(song, repeat) => Score::song(song, tempo~, repeat~)
+  let snapshot = match compiled.material() {
+    Pattern(snapshot) =>
+      @scheduler.PlaybackSnapshot::pattern(snapshot.playback())
+    Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
   }
-  { ..score, admitted: Some(window), }
+  {
+    tempo: score_tempo(compiled.bpm()).value,
+    snapshot,
+    work: Admitted(window),
+  }
 }
 
 ///|
@@ -279,9 +283,12 @@ fn Player::admit(self : Player, score : Score) -> Unit raise PlayerError {
   if self.session is Fault(reason) {
     raise Faulted(reason)
   }
-  if score.admitted is Some(window) &&
-    window.span() < self.scheduler.max_query_window().span() {
-    raise CompiledForShorterBlocks
+  match score.work {
+    Admitted(window) =>
+      if window.span() < self.scheduler.max_query_window().span() {
+        raise CompiledForShorterBlocks
+      }
+    CallerAnswers => ()
   }
   self.check_fits(score, score.tempo)
   guard score.snapshot.material_count() <= PLAYBACK_MATERIAL_LIMIT else {

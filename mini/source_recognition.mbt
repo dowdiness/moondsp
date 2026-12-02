@@ -287,7 +287,7 @@ fn Parser::recognize_song_sections(
 
 ///|
 fn recognize_mini_source(input : String) -> SourceRecognition {
-  let parser = Parser(input, syntax_depth_limit=Some(32))
+  let parser = Parser(input)
   parser.recognition = true
   let definitions : Array[RecognizedDefinition] = []
   let references : Array[RecognizedReference] = []

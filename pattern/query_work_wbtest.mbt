@@ -10,9 +10,9 @@ fn take_query_work() -> Int64 {
 /// The deepest nesting and the largest queried time since the last call,
 /// which starts measuring again.
 fn take_query_reach() -> (Int32, Int64) {
-  let reach = (query_reach.deepest, query_reach.largest)
-  query_reach.deepest = 0
-  query_reach.largest = 0L
+  let reach = (query_probe.deepest, query_probe.largest)
+  query_probe.deepest = 0
+  query_probe.largest = 0L
   reach
 }
 

@@ -1646,8 +1646,8 @@ periods without reconstructing millibpm in the browser host. Only the finished
 document is bounded, so a transform that reduces its child's cost is credited.
 `PlaybackInput::compile(query_window~)` always admits for the window it is
 given; `PlaybackInput::lower()` lowers without admission, for callers that
-inspect material instead of playing it, and the direct Mini parsers are
-unrestricted.
+inspect material instead of playing it, and the direct Mini parsers do not
+admit either; every parser bounds nesting the same way.
 
 The scheduler owns the window. `@scheduler.max_query_window_for(sample_rate~,
 block_size~)` returns a `@pattern.QueryWindow`, which is always positive, or

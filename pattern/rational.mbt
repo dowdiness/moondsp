@@ -49,13 +49,6 @@ pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
 }
 
 ///|
-/// The larger of the numerator's magnitude and the denominator: how large
-/// the exact time is.
-fn Rational::size(self : Rational) -> Int64 {
-  self.num.abs().max(self.den)
-}
-
-///|
 pub fn Rational::from_int(n : Int32) -> Rational {
   { num: n.to_int64(), den: 1L, }
 }

@@ -200,8 +200,8 @@ fn Parser::parse_syntax_expr(
   self : Parser,
   depth~ : Int32 = 0,
 ) -> MiniExpr raise SourceProblem {
-  if self.syntax_depth_limit is Some(limit) {
-    guard depth < limit else { raise OverLimit(Nesting(limit)) }
+  guard depth < SYNTAX_NESTING_LIMIT else {
+    raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
   }
   let start = self.pos
   let first = self.parse_syntax_chain(depth)
@@ -253,8 +253,8 @@ fn Parser::parse_syntax_chain(
     self.pos += 1
     self.skip_whitespace()
     chain_depth += 1
-    if self.syntax_depth_limit is Some(limit) {
-      guard chain_depth < limit else { raise OverLimit(Nesting(limit)) }
+    guard chain_depth < SYNTAX_NESTING_LIMIT else {
+      raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
     }
     let node = self.parse_method(expr)
     expr = { span: { start, end: self.pos, }, node, }
@@ -543,3 +543,8 @@ fn Parser::read_filter(
   self.expect_char(')')
   Filter(kind, frequency_hz, resonance)
 }
+
+///|
+/// How deeply calls, brackets and method chains may nest, so that recursive
+/// descent cannot exhaust the stack.
+const SYNTAX_NESTING_LIMIT : Int32 = 32

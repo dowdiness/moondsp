@@ -130,37 +130,11 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
 
 ///|
 pub fn[A] Pat::query(self : Pat[A], arc : TimeSpan) -> Array[Event[A]] {
-  let reach = query_reach
-  reach.open += 1
-  reach.deepest = reach.deepest.max(reach.open)
-  reach.largest = reach.largest.max(arc.begin.size()).max(arc.end_.size())
+  probe_query_opened(arc)
   let events = (self.query)(arc)
-  reach.open -= 1
-  query_work.val += 1L + events.length().to_int64()
+  probe_query_closed(events.length())
   events
 }
-
-///|
-/// The work queries have done, in the units admission bounds (ADR-0039):
-/// one per `Pat::query` call, one per event it returns, and one per step of
-/// a merge's fold. Only this
-/// package's tests read it, to check that no query costs more than its bound.
-let query_work : Ref[Int64] = Ref(0L)
-
-///|
-/// How deep queries nest and how large their exact times grow, which
-/// admission also bounds. Only this package's tests read it.
-priv struct QueryReach {
-  /// `Pat::query` calls open now.
-  mut open : Int32
-  /// The most calls open at once.
-  mut deepest : Int32
-  /// The largest numerator or denominator of any queried time.
-  mut largest : Int64
-}
-
-///|
-let query_reach : QueryReach = { open: 0, deepest: 0, largest: 0L, }
 
 ///|
 /// The inner pattern sees time `scale` times faster; its events come back on

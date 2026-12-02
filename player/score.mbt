@@ -2,16 +2,24 @@
 const PLAYBACK_MATERIAL_LIMIT = 256
 
 ///|
-/// A score the player can accept: lowered material with its tempo. `Player::compile` builds one from Mini
-/// input and records the query window Mini admitted its work for;
-/// `pattern` and `song` build one from
-/// content that has no source text, whose work nothing bounds: the caller
-/// answers for it, as it does when it hands the scheduler a snapshot.
+/// A score the player can accept: lowered material with its tempo, and who
+/// answers for the work its queries do.
 pub struct Score {
   priv tempo : @scheduler.Tempo
   priv snapshot : @scheduler.PlaybackSnapshot
-  /// The window Mini bounded this score's work for, when it was compiled.
-  priv admitted : @pattern.QueryWindow?
+  priv work : ScoreWork
+}
+
+///|
+/// Who answers for a score's query work (ADR-0030).
+priv enum ScoreWork {
+  /// `Player::compile` built it from Mini input, which admitted its work for
+  /// blocks spanning at most this window.
+  Admitted(@pattern.QueryWindow)
+  /// `pattern` or `song` built it from content that has no source text,
+  /// whose work nothing bounds: the caller answers for it, as it does when it
+  /// hands the scheduler a snapshot.
+  CallerAnswers
 }
 
 ///|
@@ -22,7 +30,7 @@ pub fn Score::pattern(
   tempo~ : Tempo,
 ) -> Score {
   {
-    admitted: None,
+    work: CallerAnswers,
     tempo: tempo.value,
     snapshot: @scheduler.PlaybackSnapshot::pattern(pattern),
   }
@@ -39,7 +47,7 @@ pub fn[C : @song.SongContent] Score::song(
   repeat~ : Bool = false,
 ) -> Score {
   {
-    admitted: None,
+    work: CallerAnswers,
     tempo: tempo.value,
     snapshot: @scheduler.PlaybackSnapshot::song(song, repeat~),
   }

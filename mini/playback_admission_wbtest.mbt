@@ -91,7 +91,7 @@ test "bounded recursive descent rejects depth itself" {
   let source = Array::make(2000, "(").join("") +
     "note(\"60\")" +
     Array::make(2000, ")").join("")
-  let parser = Parser(source, syntax_depth_limit=Some(32))
+  let parser = Parser(source)
   let rejected = try parser.parse_syntax_expr() catch {
     problem => problem == OverLimit(Nesting(32))
   } noraise {

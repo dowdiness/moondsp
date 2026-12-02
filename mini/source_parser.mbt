@@ -62,7 +62,7 @@ fn parse_tracked_source(
 ) -> PlaySource raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
-  let parser = Parser(input, syntax_depth_limit=Some(32))
+  let parser = Parser(input)
   let builder = MiniDocBuilder(origins=Some(origins))
   // A top-level `bpm(...)` and where it was written.
   let mut authored_bpm : (Int32, Double)? = None

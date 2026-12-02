@@ -33,7 +33,6 @@ priv struct Parser {
   recognized_literals : Array[RecognizedLiteral]
   recognized_references : Array[RecognizedReference]
   mut last_binding_span : MiniSpan
-  syntax_depth_limit : Int32?
   mut limit : Int32
 }
 
@@ -45,10 +44,7 @@ priv struct MiniDollarBlock {
 }
 
 ///|
-fn Parser::Parser(
-  input : String,
-  syntax_depth_limit~ : Int32? = None,
-) -> Parser {
+fn Parser::Parser(input : String) -> Parser {
   {
     input,
     pos: 0,
@@ -59,7 +55,6 @@ fn Parser::Parser(
     recognized_literals: [],
     recognized_references: [],
     last_binding_span: { start: 0, end: 0, },
-    syntax_depth_limit,
     limit: input.length(),
   }
 }

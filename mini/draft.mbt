@@ -752,7 +752,7 @@ fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
 fn DraftAnalysis::source(self : DraftAnalysis) -> PlaySource? {
   match self {
     Unparsable(_) => None
-    Unchecked(source) | TooCostly(source, _) | Playable({ source }) =>
+    Unchecked(source) | TooCostly(source, _) | Playable({ source, }) =>
       Some(source)
   }
 }
@@ -787,13 +787,10 @@ fn draft_tracking(
 fn draft_analysis(
   input : String,
   at : DraftVersion,
-  mode : DraftTracking,
   sources : SourceMap,
   query_window : @pattern.QueryWindow?,
 ) -> DraftAnalysis {
-  guard mode != TrackingUnavailable else {
-    return Unparsable(DraftDiagnostic(at, OverLimit(Length)))
-  }
+  // Text too long to track is too long to parse, which refuses it.
   let source = parse_tracked_source(input, sources) catch {
     problem => return Unparsable(DraftDiagnostic(at, problem))
   }
@@ -844,7 +841,7 @@ fn Draft::starting_with(
   query_window : @pattern.QueryWindow?,
 ) -> Draft raise DraftEditError {
   let (at, mode, sources) = fresh_sources(input, next_draft_epoch())
-  let analysis = draft_analysis(input, at, mode, sources, query_window)
+  let analysis = draft_analysis(input, at, sources, query_window)
   { input, at, mode, sources, analysis, query_window, }
 }
 
@@ -945,7 +942,7 @@ fn Draft::edit_checked(
     _ => baseline
   }
   let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
-  let analysis = draft_analysis(input, at, mode, sources, self.query_window)
+  let analysis = draft_analysis(input, at, sources, self.query_window)
   // Commit only after all validation and checked identity allocation succeeded.
   self.input = input
   self.at = at
