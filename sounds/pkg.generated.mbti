@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dowdiness/moondsp/browser/internal/demo_templates"
+package "dowdiness/moondsp/sounds"
 
 import {
   "dowdiness/moondsp/graph",
@@ -13,6 +13,8 @@ pub fn drum_template(@score.Drum) -> Array[@graph.DspNode]
 pub fn instrument_voice(@score.Instrument) -> @player.NoteVoice
 
 pub fn sampler_voice() -> @player.SamplerVoice
+
+pub fn standard() -> @player.Sounds
 
 // Errors
 

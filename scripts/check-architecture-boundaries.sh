@@ -135,7 +135,8 @@ check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(cont
 # the browser host and offline renderers. It knows no browser or CLAP detail.
 # `identity` names the source atom of each signal value it reports.
 check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|scheduler|score|song))$'
-check_manifest "browser/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|scheduler|browser/internal/(slot|demo_templates|playback_host)))$'
+check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(score|player))$'
+check_manifest "browser/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/(slot|playback_host)))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 check_manifest "cmd/main/moon.pkg" '^$'
 
@@ -161,7 +162,6 @@ check_manifest \
 check_manifest "scheduler/internal/playback/moon.pkg" '^(dowdiness/moondsp/(identity|pattern|score|song|scheduler/internal/model))$'
 check_manifest "scheduler/internal/voice_runtime/moon.pkg" '^(dowdiness/moondsp/(pattern|score|scheduler/internal/model|voice))$'
 check_manifest "browser/internal/slot/moon.pkg" '^(dowdiness/moondsp)$'
-check_manifest "browser/internal/demo_templates/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(score|player))$'
 # The browser adapter of the player: globals, wire decoding, diagnostics,
 # samples, and the wire rows of what it observes, read from `pattern`'s event
 # origins and `identity`'s source atoms (ADR-0037).

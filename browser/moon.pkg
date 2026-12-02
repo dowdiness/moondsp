@@ -2,7 +2,7 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/graph/browser" @graph_host,
   "dowdiness/moondsp/browser/internal/slot",
-  "dowdiness/moondsp/browser/internal/demo_templates",
+  "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/browser/internal/playback_host",
   "moonbitlang/core/debug",
   "moonbitlang/core/ref",

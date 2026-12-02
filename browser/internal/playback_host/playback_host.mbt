@@ -15,15 +15,13 @@ let output_right : @ref.Ref[@moondsp.AudioBuffer] = Ref(
 )
 
 ///|
-/// Give every drum and instrument a voice pool, built from `drum` and
-/// `instrument`, and the samples one pool, built from `sampler`. Pools read
-/// samples from the store `init_sample_store` made, if it made one.
+/// Make the browser's player, whose drums, instruments and samples sound as
+/// `sounds` says. Its sampler reads the store `init_sample_store` made, if it
+/// made one.
 pub fn init_scheduler_graph_with_sounds(
   sample_rate : Double,
   block_size : Int32,
-  drum~ : (@score.Drum) -> Array[@moondsp.DspNode],
-  instrument~ : (@score.Instrument) -> @player.NoteTemplate,
-  sampler~ : @player.SamplerVoice,
+  sounds : @player.Sounds,
 ) -> Bool {
   // The scheduler and its voice pools refuse any format they cannot run.
   let ctx = sample_context(sample_rate, block_size) catch {
@@ -31,11 +29,6 @@ pub fn init_scheduler_graph_with_sounds(
       reset_scheduler_graph()
       return false
     }
-  }
-  let sounds : @player.Sounds = {
-    drum: d => @moondsp.AnalyzedGraph::analyze(drum(d)),
-    instrument,
-    sampler,
   }
   let owner = @player.Player(ctx, sounds) catch {
     _ => {

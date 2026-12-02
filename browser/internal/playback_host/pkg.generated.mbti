@@ -2,9 +2,7 @@
 package "dowdiness/moondsp/browser/internal/playback_host"
 
 import {
-  "dowdiness/moondsp/graph",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score",
 }
 
 // Values
@@ -24,7 +22,7 @@ pub fn get_playback_error_length() -> Int32
 
 pub fn init_sample_store() -> Int32
 
-pub fn init_scheduler_graph_with_sounds(Double, Int32, drum~ : (@score.Drum) -> Array[@graph.DspNode], instrument~ : (@score.Instrument) -> @player.NoteTemplate, sampler~ : @player.SamplerVoice) -> Bool
+pub fn init_scheduler_graph_with_sounds(Double, Int32, @player.Sounds) -> Bool
 
 pub fn player_mode() -> @player.ScoreKind?
 

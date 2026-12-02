@@ -20,9 +20,7 @@ pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
   @playback_host.init_scheduler_graph_with_sounds(
     sample_rate,
     block_size,
-    drum=@demo_templates.drum_template,
-    instrument=i => @demo_templates.instrument_voice(i).template(),
-    sampler=@demo_templates.sampler_voice(),
+    @sounds.standard(),
   )
 }
 
