@@ -60,3 +60,4 @@ shipped plan or spec.
 - [ADR-0040 — Text input is a draft with no history](0040-text-input-is-a-draft-with-no-history.md) (Accepted)
 - [ADR-0041 — FLAC decoding belongs to an offline leaf, `codec/flac`, with no new dependency](0041-offline-flac-decoder-leaf.md) (Accepted)
 - [ADR-0042 — Graph nodes, parameters and controls are typed from authoring to render](0042-graph-nodes-and-controls-are-typed.md) (Proposed)
+- [ADR-0043 — A graph node has one identity, authored units are physical, and channel count is not a node kind](0043-one-node-identity-and-authored-units.md) (Proposed)
