@@ -24,10 +24,12 @@ still causes accidental complexity of its own.
     - the builder shifts every input by an offset when it merges two node
       arrays (`node_with_offset_inputs`);
     - the optimizer returns an `index_map`;
-    - topology edits return index maps;
-    - hot-swap carries state across templates by authoring position
-      (`copy_compatible_runtime_state_from`), so a node inserted before
-      another moves the other's state to the wrong node;
+    - topology edits return index maps (`correspondence`);
+    - a topology edit that deletes a node discards all runtime state, because
+      positions after it shift: `queue_topology_edits_impl` skips
+      `copy_compatible_runtime_state_from` whenever an edit is a
+      `DeleteNode` or `DeleteChain` (`graph_topology_controller.mbt`).
+      Insertions append, so they keep positions and state;
     - ADR-0042's declared bindings would need the same remapping on merges.
   - Stable ids already exist beside the positions. `GraphDocument` keeps
     `ids` and `nodes` as two parallel arrays (`GraphDocument::from_nodes(ids~,
@@ -72,11 +74,15 @@ still causes accidental complexity of its own.
      Positions are a fine serialization, and the decoder assigns ids, as it
      already assigns bindings.
    - Bindings, topology edits and hot-swap state transfer name nodes by id.
+     A delete therefore keeps every surviving node's state, instead of
+     resetting the whole graph.
      The optimizer's and edits' index maps become internal to analysis.
      Hot-swap carries a node's state to the node with the same id and kind,
      whatever its position.
    - `scripts/check-public-boundary.sh` checks the new exchange type instead
-     of `Array[DspNode]`.
+     of `Array[DspNode]`. The same step updates the standing rules that name
+     `Array[DspNode]` as the authoring exchange type: the boundary line in
+     `AGENTS.md`, and `docs/external-dsl-lowering.md`.
 
 2. **Authored values are in physical units, independent of sample rate.**
    - Times are seconds: envelope stages, delay length and delay capacity.
@@ -134,11 +140,17 @@ never built. Each row is one stacked PR.
 Evidence for orders 4–6:
 
 - **Order 4:** graph PCM fingerprint and Player PCM fingerprint against the
-  base; hot-swap and topology tests, including a new one: a node inserted
-  before a stateful node leaves that node's state on it across a swap.
-- **Order 5:** PCM fingerprints. Delay lengths that were whole samples at
-  48 kHz must give the same samples. The browser smoke and live-smoke suites
-  must pass, with the browser package's breaking change in `CHANGELOG.md`.
+  base, bit-identical; hot-swap and topology tests, including a new one: a
+  topology edit that deletes a node leaves every surviving stateful node's
+  state on it across the swap. That test fails on the base, which discards
+  all state after a delete.
+- **Order 5:** PCM fingerprints, judged in two groups. Fixtures without
+  envelopes, whose delay lengths are whole samples at 48 kHz, must stay
+  bit-identical. Envelope fixtures may differ only by rounding, since a time
+  in seconds times the sample rate is not computed with the same operations
+  as one in milliseconds. The record states the largest sample difference,
+  which must be below 1e-12. The browser smoke and live-smoke suites must
+  pass, with the browser package's breaking change in `CHANGELOG.md`.
 - **Order 6:** PCM fingerprints, including the stereo fixtures; graph
   benchmarks for stereo processing against the base; the CLAP allocation
   audit.
