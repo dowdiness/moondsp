@@ -204,27 +204,12 @@ pub extend FollowError with Show::{to_string, output}
 /// bus while it sounds, including its release tail (ADR-0019 Decisions 1 and 9).
 ///
 /// Resolved once against the pool's bindings, so attaching it with `follow`
-/// allocates nothing. It sets every target its key binds. A follower made
-/// before `set_template` no longer attaches.
+/// allocates nothing.
 pub struct VoiceFollower {
   priv key : @control.Control
   priv targets : ReadOnlyArray[@graph.BoundTarget]
   priv read : (Int64, Int64) -> @control.ControlValue
   priv template_generation : Int32
-}
-
-///|
-/// The control key this follower's bus gives.
-pub fn VoiceFollower::key(self : VoiceFollower) -> @control.Control {
-  self.key
-}
-
-///|
-/// The bus this follower reads.
-pub fn VoiceFollower::read(
-  self : VoiceFollower,
-) -> (Int64, Int64) -> @control.ControlValue {
-  self.read
 }
 
 ///|
@@ -251,11 +236,8 @@ priv struct VoiceSlot {
   mut send_gain : Double
   /// Voice-frame level, applied before pan and therefore before the send.
   mut gain : Double
-  /// Belongs to the slot's current voice; cleared when the slot is reused.
-  follows : Array[VoiceFollower]
-  /// The last score-unit value applied for each of `follows`, so unchanged
-  /// values apply nothing. Parallel arrays keep attaching allocation-free.
-  follow_last : Array[@control.ControlValue]
+  mut follows : FixedArray[Following]
+  mut follow_count : Int32
   mono_buffer : AudioBuffer
 }
 
@@ -279,9 +261,39 @@ fn VoiceSlot::VoiceSlot(
     send_gain: 0.0,
     gain: 1.0,
     follows: [],
-    follow_last: [],
+    follow_count: 0,
     mono_buffer: AudioBuffer::filled(block_size),
   }
+}
+
+///|
+/// A bus a voice follows, with the last value applied from it.
+priv struct Following {
+  mut key : @control.Control
+  mut targets : ReadOnlyArray[@graph.BoundTarget]
+  mut read : (Int64, Int64) -> @control.ControlValue
+  mut last : @control.ControlValue
+}
+
+///|
+fn nothing_to_read(_ : Int64, _ : Int64) -> @control.ControlValue {
+  @control.ControlValue::absent()
+}
+
+///|
+fn VoiceSlot::start_following(
+  self : VoiceSlot,
+  key : @control.Control,
+  targets : ReadOnlyArray[@graph.BoundTarget],
+  read : (Int64, Int64) -> @control.ControlValue,
+  last : @control.ControlValue,
+) -> Unit {
+  let following = self.follows[self.follow_count]
+  following.key = key
+  following.targets = targets
+  following.read = read
+  following.last = last
+  self.follow_count += 1
 }
 
 ///|
@@ -485,6 +497,9 @@ fn VoicePool::next_template_generation(self : VoicePool) -> Int32 {
 pub struct BoundVoicePool {
   priv pool : VoicePool
   priv mut bindings : ControlBindingMap[@control.Control]
+  /// The attack a held note's gate adds to its hold, when this pool binds all
+  /// four envelope keys; absent otherwise.
+  priv mut gate_attack : @control.ControlValue
 }
 
 ///|
@@ -500,23 +515,48 @@ pub fn BoundVoicePool::BoundVoicePool(
   match bindings.build(compiled_template) {
     Ok(bindings) => {
       reserve_follows(pool, bindings)
-      { pool, bindings, }
+      { pool, bindings, gate_attack: gate_attack(bindings), }
     }
     Err(error) => raise BoundVoicePoolError::Binding(error)
   }
 }
 
 ///|
-/// A voice follows at most one bus per key, every key it follows is bound,
-/// and there are no more keys than bindings, so reserving that many entries
-/// keeps attaching followers from allocating on the audio thread.
+fn gate_attack(
+  bindings : ControlBindingMap[@control.Control],
+) -> @control.ControlValue {
+  match bindings.default_value(Attack) {
+    Some(attack) if bindings.default_value(Decay) is Some(_) &&
+      bindings.default_value(Sustain) is Some(_) &&
+      bindings.default_value(Release) is Some(_) =>
+      @control.ControlValue::of(attack)
+    _ => @control.ControlValue::absent()
+  }
+}
+
+///|
+/// A voice follows each key at most once, and only keys this pool binds.
 fn reserve_follows(
   pool : VoicePool,
   bindings : ControlBindingMap[@control.Control],
 ) -> Unit {
+  let needed = bindings.keys().length()
   for slot in pool.slots {
-    slot.follows.reserve_capacity(bindings.length())
-    slot.follow_last.reserve_capacity(bindings.length())
+    let have = slot.follows.length()
+    if have < needed {
+      slot.follows = FixedArray::makei(needed, i => {
+        if i < have {
+          slot.follows[i]
+        } else {
+          {
+            key: Gain,
+            targets: [],
+            read: nothing_to_read,
+            last: @control.ControlValue::absent(),
+          }
+        }
+      })
+    }
   }
 }
 
@@ -538,6 +578,7 @@ pub fn BoundVoicePool::set_template(
   self.pool.adopt_template(compiled_template, prepared)
   reserve_follows(self.pool, next_bindings)
   self.bindings = next_bindings
+  self.gate_attack = gate_attack(next_bindings)
   Ok(())
 }
 
@@ -572,29 +613,58 @@ pub fn BoundVoicePool::follower(
 }
 
 ///|
-/// The `index`-th follower the voice behind `handle` follows, in the order it
-/// started following them, while it sounds, release included; `None` past the
-/// last, once the voice is idle, or for a stale handle. Allocates nothing.
-pub fn BoundVoicePool::followed(
+/// The key of the `index`-th bus the voice behind `handle` follows, in the
+/// order it started following them, while it sounds, release included;
+/// `None` past the last, once the voice is idle, or for a stale handle.
+pub fn BoundVoicePool::followed_key(
   self : BoundVoicePool,
   handle : VoiceHandle,
   index : Int32,
-) -> VoiceFollower? {
+) -> @control.Control? {
+  match self.following(handle, index) {
+    Some(following) => Some(following.key)
+    None => None
+  }
+}
+
+///|
+/// The reader of the `index`-th bus the voice behind `handle` follows, as
+/// `followed_key` orders them.
+pub fn BoundVoicePool::followed_reader(
+  self : BoundVoicePool,
+  handle : VoiceHandle,
+  index : Int32,
+) -> ((Int64, Int64) -> @control.ControlValue)? {
+  match self.following(handle, index) {
+    Some(following) => Some(following.read)
+    None => None
+  }
+}
+
+///|
+fn BoundVoicePool::following(
+  self : BoundVoicePool,
+  handle : VoiceHandle,
+  index : Int32,
+) -> Following? {
   guard handle.slot >= 0 && handle.slot < self.pool.slots.length() else {
     return None
   }
   let slot = self.pool.slots[handle.slot]
-  guard slot.is_handle_valid(handle) && !(slot.state is VoiceState::Idle) else {
+  guard slot.is_handle_valid(handle) &&
+    !(slot.state is VoiceState::Idle) &&
+    index >= 0 &&
+    index < slot.follow_count else {
     return None
   }
-  slot.follows.get(index)
+  Some(slot.follows[index])
 }
 
 ///|
 /// Make the voice behind `handle` follow `follower` from the next
 /// `update_follows`; `None` when it does, otherwise why not. A voice follows
 /// each key once: a second follower for a key it follows is refused and the
-/// first stays. Allocates nothing, so a host may call it on the audio thread.
+/// first stays.
 ///
 /// WHY an Option, not a Result: `Ok(())` is a new object on native and
 /// wasm-gc, while `None` and a field-less `FollowError` are immediates on
@@ -615,15 +685,19 @@ pub fn BoundVoicePool::follow(
     return Some(StaleFollower)
   }
   guard !slot.follows_key(follower.key) else { return Some(KeyAlreadyFollowed) }
-  slot.follows.push(follower)
-  slot.follow_last.push(@control.ControlValue::absent())
+  slot.start_following(
+    follower.key,
+    follower.targets,
+    follower.read,
+    @control.ControlValue::absent(),
+  )
   None
 }
 
 ///|
 fn VoiceSlot::follows_key(self : VoiceSlot, key : @control.Control) -> Bool {
-  for follower in self.follows {
-    if follower.key == key {
+  for index in 0..<self.follow_count {
+    if self.follows[index].key == key {
       return true
     }
   }
@@ -643,33 +717,26 @@ pub fn[C : @control.ControlSource] BoundVoicePool::note_on(
   self : BoundVoicePool,
   controls : C,
 ) -> VoiceHandle? {
-  let value_of = key => controls.value(key).get()
-  let onset_value = match self.note_gate(controls) {
-    EventEnd => value_of
-    // A held note sustains at full level until its gate ends.
-    AfterSeconds(_) =>
-      key => {
-        match key {
-          Decay => Some(0.0)
-          Sustain => Some(1.0)
-          _ => value_of(key)
-        }
-      }
-  }
+  let held = self.holds(controls)
   guard self.pool.claim(pan=0.0) is Some(slot) else { return None }
-  self.bindings.each_target(onset_value, (target, value) => {
-    slot.write(target, value)
-  })
+  let bindings = self.bindings.in_order()
+  for index in 0..<bindings.length() {
+    let (key, target) = bindings[index]
+    let value = match key {
+      Decay if held => @control.ControlValue::of(0.0)
+      Sustain if held => @control.ControlValue::of(1.0)
+      _ => controls.value(key)
+    }
+    if !value.is_absent() {
+      slot.write(target, value.unwrap_or(0.0))
+    }
+  }
   let keys = self.bindings.keys()
   for index in 0..<keys.length() {
     let key = keys[index]
-    // A control fixed at onset gets no follower, so it costs nothing per
-    // block (ADR-0026 Decision 4).
     guard key.follows() && controls.reader(key) is Some(read) else { continue }
-    guard self.follower(key, read) is Some(follower) else { continue }
-    slot.follows.push(follower)
-    // The voice already holds its onset value, so only a change applies.
-    slot.follow_last.push(controls.value(key))
+    guard self.bindings.bindings(key) is Some(targets) else { continue }
+    slot.start_following(key, targets, read, controls.value(key))
   }
   Some(self.pool.activate(slot))
 }
@@ -684,17 +751,14 @@ pub fn BoundVoicePool::update_follows(
 ) -> Unit {
   for slot in self.pool.slots {
     guard !(slot.state is VoiceState::Idle) else { continue }
-    for index, follower in slot.follows {
-      let read = (follower.read)(num, den)
-      guard !read.is_absent() && read != slot.follow_last[index] else {
-        continue
-      }
-      slot.follow_last[index] = read
-      // Present by the guard. `get` would box an `Option` per read on wasm-gc
-      // (it is not inlined there), so the audio thread reads with `unwrap_or`.
+    for index in 0..<slot.follow_count {
+      let following = slot.follows[index]
+      let read = (following.read)(num, den)
+      guard !read.is_absent() && read != following.last else { continue }
+      following.last = read
       let value = read.unwrap_or(0.0)
-      for target in 0..<follower.targets.length() {
-        slot.write(follower.targets[target], value)
+      for target in 0..<following.targets.length() {
+        slot.write(following.targets[target], value)
       }
     }
   }
@@ -1055,8 +1119,7 @@ fn VoicePool::begin(
   slot.set_frame(Pan, pan)
   slot.send_gain = 0.0
   slot.gain = 1.0
-  slot.follows.clear()
-  slot.follow_last.clear()
+  slot.follow_count = 0
 }
 
 ///|
@@ -1433,17 +1496,18 @@ pub fn[C : @control.ControlSource] BoundVoicePool::note_gate(
   self : BoundVoicePool,
   controls : C,
 ) -> NoteGate {
-  let hold = controls.value(Hold)
-  guard !hold.is_absent() else { return EventEnd }
-  let default_attack = match self.bindings.default_value(Attack) {
-    Some(attack) if self.bindings.default_value(Decay) is Some(_) &&
-      self.bindings.default_value(Sustain) is Some(_) &&
-      self.bindings.default_value(Release) is Some(_) => attack
-    _ => return EventEnd
-  }
-  let attack = controls.value(Attack).unwrap_or(default_attack)
+  guard self.holds(controls) else { return EventEnd }
+  let attack = controls.value(Attack).unwrap_or(self.gate_attack.unwrap_or(0.0))
   AfterSeconds({
     seconds: @control.Control::Attack.project(attack) +
-    @control.Control::Hold.project(hold.unwrap_or(0.0)),
+    @control.Control::Hold.project(controls.value(Hold).unwrap_or(0.0)),
   })
+}
+
+///|
+fn[C : @control.ControlSource] BoundVoicePool::holds(
+  self : BoundVoicePool,
+  controls : C,
+) -> Bool {
+  !controls.value(Hold).is_absent() && !self.gate_attack.is_absent()
 }
