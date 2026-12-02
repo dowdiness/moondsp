@@ -166,3 +166,28 @@ test "transferred stereo filter and delay histories remain independent" {
 fn positional_names(count : Int32) -> FixedArray[String] {
   FixedArray::makei(count, i => "n\{i}")
 }
+
+///|
+test "state transfers to the node of the same name, wherever it sits" {
+  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
+  let low = DspNode::oscillator(@dsp.Waveform::Saw, 220.0)
+  let high = DspNode::oscillator(@dsp.Waveform::Saw, 330.0)
+  let in_order = [low, high, DspNode::mix(0, 1), DspNode::output(2)]
+  let in_order_names : FixedArray[String] = ["low", "high", "sum", "out"]
+  // The same graph with its oscillators swapped: same kinds, other positions.
+  let swapped = [high, low, DspNode::mix(1, 0), DspNode::output(2)]
+  let swapped_names : FixedArray[String] = ["high", "low", "sum", "out"]
+  let old = Dsp::compile_raw(in_order, in_order_names, context).unwrap()
+  let reference = Dsp::compile_raw(in_order, in_order_names, context).unwrap()
+  let next = Dsp::compile_raw(swapped, swapped_names, context).unwrap()
+  let actual = AudioBuffer::filled(128)
+  let expected = AudioBuffer::filled(128)
+  for _ in 0..<5 {
+    old.process(context, actual)
+    reference.process(context, expected)
+  }
+  next.raw_graph().copy_compatible_runtime_state_from(old.raw_graph())
+  next.process(context, actual)
+  reference.process(context, expected)
+  assert_same_audio(actual, expected)
+}

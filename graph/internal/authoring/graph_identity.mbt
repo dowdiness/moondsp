@@ -202,16 +202,20 @@ pub fn GraphDocument::insert_node(
 }
 
 ///|
+/// `chain` gives each inserted node with its name, in chain order.
 pub fn GraphDocument::insert_chain(
   self : GraphDocument,
-  inserted : Array[String],
-  nodes : Array[DspNode],
+  chain : Array[(String, DspNode)],
   retarget : String,
   slot : GraphTopologyInputSlot,
 ) -> GraphDocument raise GraphDocumentError {
   self.apply(
-    GraphTopologyEdit::insert_chain(self.require(retarget), slot, nodes),
-    inserted,
+    GraphTopologyEdit::insert_chain(
+      self.require(retarget),
+      slot,
+      chain.map(entry => entry.1),
+    ),
+    chain.map(entry => entry.0),
   )
 }
 

@@ -35,7 +35,7 @@ pub fn GraphDocument::analyze(Self) -> @template.AnalyzedGraph
 pub fn GraphDocument::contains_retired_node(Self, String) -> Bool
 pub fn GraphDocument::delete_chain(Self, String, String, String, @staging.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
 pub fn GraphDocument::delete_node(Self, String, String, @staging.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
-pub fn GraphDocument::insert_chain(Self, Array[String], Array[@model.DspNode], String, @staging.GraphTopologyInputSlot) -> Self raise GraphDocumentError
+pub fn GraphDocument::insert_chain(Self, Array[(String, @model.DspNode)], String, @staging.GraphTopologyInputSlot) -> Self raise GraphDocumentError
 pub fn GraphDocument::insert_node(Self, String, @model.DspNode, String, @staging.GraphTopologyInputSlot) -> Self raise GraphDocumentError
 pub fn GraphDocument::length(Self) -> Int32
 pub fn GraphDocument::names(Self) -> FixedArray[String]

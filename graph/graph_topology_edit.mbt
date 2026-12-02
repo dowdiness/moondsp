@@ -142,8 +142,7 @@ fn GraphTopologyEdit::apply_to(
       raw.delete_node(node, retarget, slot.to_staging(), replacement)
     InsertChain(chain, retarget, slot) =>
       raw.insert_chain(
-        chain.map(entry => entry.0),
-        chain.map(entry => entry.1.shape()),
+        chain.map(entry => (entry.0, entry.1.shape())),
         retarget,
         slot.to_staging(),
       )
