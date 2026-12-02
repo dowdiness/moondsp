@@ -113,48 +113,117 @@ test "prop: channel-keeping stages act on each channel as on a mono signal" {
 }
 
 ///|
-fn channels_op(
-  gen : ChannelsGen,
-  input : String,
-) -> (@graph.DspNode, @graph.Channels?, @graph.Channels?) {
-  match gen.next(4) {
-    0 => (@graph.DspNode::gain(input, 0.5), None, None)
-    1 => (@graph.DspNode::pan(input, 0.0), Some(Mono), Some(Stereo))
-    2 => (@graph.DspNode::stereo_mixdown(input), Some(Stereo), Some(Mono))
-    _ => (@graph.DspNode::mix(input, input), Some(Mono), Some(Mono))
+priv enum ChannelsOp {
+  Keep
+  Pan
+  MixDown
+  EnvelopeGain
+  Mul
+  /// Mixed with the oscillator, or fed back from the given later node.
+  Mix(Int32?)
+}
+
+///|
+fn channels_name(index : Int32) -> String {
+  if index < 0 {
+    "osc"
+  } else {
+    "n\{index}"
   }
 }
 
 ///|
 fn channel_inference_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
-  let entries = [("osc", @graph.DspNode::oscillator(Saw, 220.0))]
-  let mut previous = "osc"
-  let mut channels : @graph.Channels = Mono
-  let mut first : (String, @graph.Channels, @graph.Channels)? = None
-  for index in 0..<(1 + gen.next(6)) {
-    let name = "n\{index}"
-    let (node, needs, gives) = channels_op(gen, previous)
-    if needs is Some(need) && need != channels && first is None {
-      first = Some((name, need, channels))
+  let count = 1 + gen.next(6)
+  let ops = Array::makei(count, index => {
+    match gen.next(6) {
+      0 => Keep
+      1 => Pan
+      2 => MixDown
+      3 => EnvelopeGain
+      4 => Mul
+      _ =>
+        Mix(
+          if index + 1 < count && gen.next(2) == 0 {
+            Some(index + 1 + gen.next(count - index - 1))
+          } else {
+            None
+          },
+        )
     }
-    if gives is Some(give) {
-      channels = give
+  })
+  // No op's output count depends on its second input, so a forward pass
+  // gives every node's count, feedback sources included.
+  let channels : Array[@graph.Channels] = []
+  for index, op in ops {
+    let input : @graph.Channels = if index == 0 {
+      Mono
+    } else {
+      channels[index - 1]
+    }
+    channels.push(
+      match op {
+        Keep => input
+        Pan => Stereo
+        _ => Mono
+      },
+    )
+  }
+  let entries = [("osc", @graph.DspNode::oscillator(Saw, 220.0))]
+  let mut first : (String, @graph.Channels, @graph.Channels)? = None
+  for index, op in ops {
+    let name = channels_name(index)
+    let input = channels_name(index - 1)
+    let got : @graph.Channels = if index == 0 {
+      Mono
+    } else {
+      channels[index - 1]
+    }
+    let (node, need, second) : (
+      @graph.DspNode,
+      @graph.Channels?,
+      @graph.Channels,
+    ) = match op {
+      Keep => (@graph.DspNode::gain(input, 0.5), None, Mono)
+      Pan => (@graph.DspNode::pan(input, 0.0), Some(Mono), Mono)
+      MixDown => (@graph.DspNode::stereo_mixdown(input), Some(Stereo), Mono)
+      EnvelopeGain =>
+        (
+          @graph.DspNode::envelope_gain(input~, envelope="osc", amount=0.5),
+          Some(Mono),
+          Mono,
+        )
+      Mul => (@graph.DspNode::mul(input, "osc"), Some(Mono), Mono)
+      Mix(None) => (@graph.DspNode::mix(input, "osc"), Some(Mono), Mono)
+      Mix(Some(source)) =>
+        (
+          @graph.DspNode::mix(input, channels_name(source)),
+          Some(Mono),
+          channels[source],
+        )
+    }
+    if first is None {
+      if need is Some(need) && need != got {
+        first = Some((name, need, got))
+      } else if second is Stereo {
+        first = Some((name, Mono, Stereo))
+      }
     }
     entries.push((name, node))
-    previous = name
   }
-  entries.push(("out", @graph.DspNode::output(previous)))
+  entries.push(("out", @graph.DspNode::output(channels_name(count - 1))))
   let template = @graph.AnalyzedGraph::analyze(
     @graph.GraphDocument::of(entries),
   )
   let ctx = channels_context()
+  let last = channels[count - 1]
   fn expected(
     wanted : @graph.Channels,
   ) -> (String, @graph.Channels, @graph.Channels)? {
     match first {
       Some(error) => Some(error)
-      None if channels != wanted => Some(("out", wanted, channels))
+      None if last != wanted => Some(("out", wanted, last))
       None => None
     }
   }
