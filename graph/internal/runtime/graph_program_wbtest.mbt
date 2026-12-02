@@ -53,7 +53,7 @@ test "transferred mono histories are independent of the old graph" {
     [DspNode::oscillator(@dsp.Waveform::Sine, 440.0), DspNode::output(0)],
     [DspNode::noise(42U), DspNode::output(0)],
     [
-      DspNode::adsr(attack_ms=20.0, decay_ms=30.0, sustain=0.5, release_ms=40.0),
+      DspNode::adsr(attack=0.02, decay=0.03, sustain=0.5, release=0.04),
       DspNode::output(0),
     ],
     [
@@ -70,8 +70,8 @@ test "transferred mono histories are independent of the old graph" {
       DspNode::noise(42U),
       DspNode::delay(
         input=0,
-        max_delay_samples=512,
-        delay_samples=200,
+        max_delay=512.0 / 48000.0,
+        delay=200.0 / 48000.0,
         feedback=0.4,
       ),
       DspNode::output(1),
@@ -123,8 +123,8 @@ test "transferred stereo filter and delay histories remain independent" {
     ),
     DspNode::stereo_delay(
       input=2,
-      max_delay_samples=512,
-      delay_samples=200,
+      max_delay=512.0 / 48000.0,
+      delay=200.0 / 48000.0,
       feedback=0.4,
     ),
     DspNode::stereo_output(3),

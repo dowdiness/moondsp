@@ -25,15 +25,7 @@ test "analyze: length matches input document length" {
 test "orphan_adsr_count: live ADSR returns 0" {
   let document = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=100.0,
-        sustain=0.7,
-        release_ms=300.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
     ("amp", DspNode::envelope_gain(input="osc", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
@@ -45,15 +37,7 @@ test "orphan_adsr_count: live ADSR returns 0" {
 test "orphan_adsr_count: dead ADSR returns 1" {
   let document = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=100.0,
-        sustain=0.7,
-        release_ms=300.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
     ("gain", DspNode::gain("osc", 0.3)),
     ("out", DspNode::output("gain")),
   ])
@@ -65,22 +49,11 @@ test "orphan_adsr_count: dead ADSR returns 1" {
 test "orphan_adsr_count: multiple dead ADSRs returns correct count" {
   let document = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env_a",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=100.0,
-        sustain=0.7,
-        release_ms=300.0,
-      ),
-    ),
-    (
-      "env_b",
-      DspNode::adsr(attack_ms=5.0, decay_ms=50.0, sustain=0.5, release_ms=100.0),
-    ),
+    ("env_a", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
+    ("env_b", DspNode::adsr(attack=0.005, decay=0.05, sustain=0.5, release=0.1)),
     (
       "env_c",
-      DspNode::adsr(attack_ms=1.0, decay_ms=10.0, sustain=0.9, release_ms=20.0),
+      DspNode::adsr(attack=0.001, decay=0.01, sustain=0.9, release=0.02),
     ),
     ("gain", DspNode::gain("osc", 0.3)),
     ("out", DspNode::output("gain")),
@@ -106,15 +79,7 @@ test "is_node_live: eliminated node returns false" {
   let ct = AnalyzedGraph::analyze(
     GraphDocument::of([
       ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-      (
-        "env",
-        DspNode::adsr(
-          attack_ms=10.0,
-          decay_ms=100.0,
-          sustain=0.7,
-          release_ms=300.0,
-        ),
-      ),
+      ("env", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
       ("gain", DspNode::gain("osc", 0.3)),
       ("out", DspNode::output("gain")),
     ]),
@@ -130,15 +95,7 @@ test "is_node_live: eliminated node returns false" {
 test "B5: adsr_nodes accounts for all authoring ADSRs" {
   let document = GraphDocument::of([
     ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=100.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("amp", DspNode::envelope_gain(input="osc", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
@@ -154,15 +111,7 @@ test "B5: adsr_nodes accounts for all authoring ADSRs" {
 test "B5: orphan ADSR is excluded from adsr_nodes" {
   let document = GraphDocument::of([
     ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=100.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("out", DspNode::output("osc")),
   ])
   let t = AnalyzedGraph::analyze(document)
@@ -174,19 +123,11 @@ test "B5: orphan ADSR is excluded from adsr_nodes" {
 /// B6: adsr_nodes preserves authoring order.
 test "B6: adsr_nodes preserves authoring order" {
   let document = GraphDocument::of([
-    (
-      "env_a",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=100.0,
-      ),
-    ),
+    ("env_a", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
     (
       "env_b",
-      DspNode::adsr(attack_ms=5.0, decay_ms=25.0, sustain=0.7, release_ms=50.0),
+      DspNode::adsr(attack=0.005, decay=0.025, sustain=0.7, release=0.05),
     ),
     ("amp_a", DspNode::envelope_gain(input="osc", envelope="env_a", amount=1.0)),
     ("amp_b", DspNode::envelope_gain(input="osc", envelope="env_b", amount=1.0)),

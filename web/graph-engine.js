@@ -112,9 +112,9 @@ export function Graph(params, build) {
     gain: (input, gain) => add({ type: 'gain', input: index(input), gain: scalar(gain) }),
     mul: (left, right) => add({ type: 'mul', input0: index(left), input1: index(right) }),
     biquad: (input, mode, cutoff, q) => add({ type: 'biquad', input: index(input), mode, cutoff: scalar(cutoff), q: scalar(q) }),
-    adsr: ({ attackMs, decayMs, sustain, releaseMs }) => add({
-      type: 'adsr', attackMs: scalar(attackMs), decayMs: scalar(decayMs),
-      sustain: scalar(sustain), releaseMs: scalar(releaseMs),
+    adsr: ({ attack, decay, sustain, release }) => add({
+      type: 'adsr', attack: scalar(attack), decay: scalar(decay),
+      sustain: scalar(sustain), release: scalar(release),
     }),
   });
   try {

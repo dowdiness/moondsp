@@ -31,8 +31,9 @@ let compiled_stereo : GraphSlot[@moondsp.StereoDsp, StereoOut] = GraphSlot(
             "delay",
             @moondsp.DspNode::stereo_delay(
               input="pan",
-              max_delay_samples=BROWSER_COMPILED_DELAY_CAPACITY,
-              delay_samples=BROWSER_COMPILED_DELAY_SAMPLES,
+              max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
+                ctx.sample_rate().hz(),
+              delay=0.0,
             ),
           ),
           (
@@ -107,8 +108,8 @@ pub fn process_compiled_stereo_block(
       ),
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelaySamples,
-        delay_samples,
+        @moondsp.GraphParamSlot::DelayTime,
+        delay_samples / sample_rate,
       ),
       @moondsp.GraphControl::set_param(
         "filter",

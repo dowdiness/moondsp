@@ -28,7 +28,7 @@ test "edit correspondence follows sequential compaction and insertion" {
 test "rewiring signal input preserves envelope gain modulation" {
   let nodes = [
     DspNode::constant(1.0),
-    DspNode::adsr(attack_ms=1.0, decay_ms=2.0, sustain=0.5, release_ms=3.0),
+    DspNode::adsr(attack=0.001, decay=0.002, sustain=0.5, release=0.003),
     DspNode::envelope_gain(input=0, envelope=1, amount=0.75),
     DspNode::constant(2.0),
     DspNode::output(2),

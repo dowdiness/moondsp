@@ -22,7 +22,7 @@ pub enum GraphCompileError {
   MultipleOutputs(DspNodeKind)
   WrongOutputKind(Int32, DspNodeKind, DspNodeKind)
   InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
-  InvalidDelaySamples(Int32, Int32, Int32)
+  InvalidDelayTime(Int32, Double, Double)
   UnreachableNode(Int32)
   InvalidFeedbackEdge(Int32, Int32, Int32)
   DuplicateFeedbackInput(Int32, GraphInputSlot)
@@ -303,11 +303,11 @@ fn remap_graph_compile_error(
         slot,
         value,
       )
-    InvalidDelaySamples(index, delay_samples, delay_max_samples) =>
-      GraphCompileError::InvalidDelaySamples(
+    InvalidDelayTime(index, delay, max_delay) =>
+      GraphCompileError::InvalidDelayTime(
         remap_compile_index(index, inverse),
-        delay_samples,
-        delay_max_samples,
+        delay,
+        max_delay,
       )
     UnreachableNode(index) =>
       GraphCompileError::UnreachableNode(remap_compile_index(index, inverse))
@@ -370,7 +370,7 @@ fn invalid_params(
     Value2,
     Value3,
     Value4,
-    DelaySamples,
+    DelayTime,
   ]
   for slot in slots {
     guard @model.param_domain(node, slot) is Some(domain) else { continue }
@@ -378,12 +378,8 @@ fn invalid_params(
     guard !domain.contains(value, sample_rate) else { continue }
     return Some(
       match domain {
-        DelaySamples(max) =>
-          GraphCompileError::InvalidDelaySamples(
-            index,
-            node.delay_samples(),
-            max,
-          )
+        DelayTime(max) =>
+          GraphCompileError::InvalidDelayTime(index, node.delay_time(), max)
         _ =>
           GraphCompileError::InvalidParamValue(index, node.kind(), slot, value)
       },

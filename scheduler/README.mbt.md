@@ -274,10 +274,10 @@ test "edit orchestration stages a replacement and reconciles active voices" {
         (
           "env",
           @moondsp.DspNode::adsr(
-            attack_ms=0.01,
-            decay_ms=0.1,
+            attack=0.00001,
+            decay=0.0001,
             sustain=0.7,
-            release_ms=0.3,
+            release=0.0003,
           ),
         ),
         (

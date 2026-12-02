@@ -146,18 +146,18 @@ fn decode_browser_graph(
       }
       { "type": String("adsr"), .. } =>
         @model.DspNode::adsr(
-          attack_ms=graph_json_param(
+          attack=graph_json_param(
             node,
-            "attackMs",
+            "attack",
             index,
             Value0,
             defaults,
             bindings,
             targets,
           ),
-          decay_ms=graph_json_param(
+          decay=graph_json_param(
             node,
-            "decayMs",
+            "decay",
             index,
             Value1,
             defaults,
@@ -173,9 +173,9 @@ fn decode_browser_graph(
             bindings,
             targets,
           ),
-          release_ms=graph_json_param(
+          release=graph_json_param(
             node,
-            "releaseMs",
+            "release",
             index,
             Value3,
             defaults,

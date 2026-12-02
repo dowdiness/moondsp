@@ -13,30 +13,31 @@ pub enum EnvStage {
 pub extend EnvStage with Eq::{not_equal, equal}
 
 ///|
-/// Stateful ADSR envelope generator.
+/// Stateful ADSR envelope generator. Stage lengths are in samples.
 pub struct Adsr {
-  priv mut attack_ms : Double
-  priv mut decay_ms : Double
+  priv mut attack : Double
+  priv mut decay : Double
   priv mut sustain : Double
-  priv mut release_ms : Double
+  priv mut release : Double
   priv mut stage : EnvStage
   priv mut level : Double
   priv mut level_at_release : Double
 }
 
 ///|
-/// Create a new ADSR envelope with normalized parameters.
+/// Create a new ADSR envelope whose stages last `attack`, `decay` and
+/// `release` samples (fractional lengths allowed).
 pub fn Adsr::Adsr(
-  attack_ms~ : Double,
-  decay_ms~ : Double,
+  attack~ : Double,
+  decay~ : Double,
   sustain~ : Double,
-  release_ms~ : Double,
+  release~ : Double,
 ) -> Adsr {
   {
-    attack_ms: normalize_time_ms(attack_ms),
-    decay_ms: normalize_time_ms(decay_ms),
+    attack: normalize_stage_length(attack),
+    decay: normalize_stage_length(decay),
     sustain: normalize_sustain(sustain),
-    release_ms: normalize_time_ms(release_ms),
+    release: normalize_stage_length(release),
     stage: EnvStage::Idle,
     level: 0.0,
     level_at_release: 0.0,
@@ -90,15 +91,15 @@ pub fn Adsr::reset(self : Adsr) -> Unit {
 }
 
 ///|
-/// Advance the envelope by one sample using the given DSP context.
-pub fn Adsr::tick(self : Adsr, context : DspContext) -> Double {
-  self.tick_step(context.sample_rate().hz())
+/// Advance the envelope by one sample.
+pub fn Adsr::tick(self : Adsr, _context : DspContext) -> Double {
+  self.tick_step()
 }
 
 ///|
-/// Step the envelope by one sample at `sample_rate` Hz, a `SampleRate`'s.
-fn Adsr::tick_step(self : Adsr, sample_rate : Double) -> Double {
-  // WHY bounded loop: zero-time stages (e.g. attack_ms=0) advance to the next
+/// Step the envelope by one sample.
+fn Adsr::tick_step(self : Adsr) -> Double {
+  // WHY bounded loop: zero-length stages (e.g. attack=0) advance to the next
   // stage without producing a sample. The loop re-evaluates until a non-zero
   // stage is reached. Bound of 4 = number of ADSR stages, guaranteeing termination.
   for transitions = 0; transitions < 4; transitions = transitions + 1 {
@@ -108,12 +109,12 @@ fn Adsr::tick_step(self : Adsr, sample_rate : Double) -> Double {
         break
       }
       Attack =>
-        if self.attack_ms <= 0.0 {
+        if self.attack <= 0.0 {
           self.level = 1.0
           self.stage = EnvStage::Decay
           continue
         } else {
-          self.level += 1000.0 / (self.attack_ms * sample_rate)
+          self.level += 1.0 / self.attack
           if self.level >= 1.0 {
             self.level = 1.0
             self.stage = EnvStage::Decay
@@ -121,14 +122,12 @@ fn Adsr::tick_step(self : Adsr, sample_rate : Double) -> Double {
           break
         }
       Decay =>
-        if self.decay_ms <= 0.0 {
+        if self.decay <= 0.0 {
           self.level = self.sustain
           self.stage = EnvStage::Sustain
           continue
         } else {
-          self.level -= (1.0 - self.sustain) *
-            1000.0 /
-            (self.decay_ms * sample_rate)
+          self.level -= (1.0 - self.sustain) / self.decay
           if self.level <= self.sustain {
             self.level = self.sustain
             self.stage = EnvStage::Sustain
@@ -140,13 +139,11 @@ fn Adsr::tick_step(self : Adsr, sample_rate : Double) -> Double {
         break
       }
       Release => {
-        if self.release_ms <= 0.0 || self.level_at_release <= 0.0 {
+        if self.release <= 0.0 || self.level_at_release <= 0.0 {
           self.level = 0.0
           self.stage = EnvStage::Idle
         } else {
-          self.level -= self.level_at_release *
-            1000.0 /
-            (self.release_ms * sample_rate)
+          self.level -= self.level_at_release / self.release
           if self.level <= 0.0 {
             self.level = 0.0
             self.stage = EnvStage::Idle
@@ -166,14 +163,13 @@ pub fn Adsr::process(
   context : DspContext,
   output : AudioBuffer,
 ) -> Unit {
-  let sample_rate = context.sample_rate().hz()
   let sample_count = effective_sample_count(context, output)
   if sample_count <= 0 {
     return
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick_step(sample_rate))
+    output.set(index, self.tick_step())
   }
 
   for index = sample_count; index < output.length(); index = index + 1 {
@@ -182,7 +178,7 @@ pub fn Adsr::process(
 }
 
 ///|
-fn normalize_time_ms(value : Double) -> Double {
+fn normalize_stage_length(value : Double) -> Double {
   if value.is_nan() || value.is_inf() || value < 0.0 {
     0.0
   } else {
@@ -203,13 +199,13 @@ fn normalize_sustain(value : Double) -> Double {
 /// Update envelope parameters without restarting its stage or level.
 pub fn Adsr::set_parameters(
   self : Adsr,
-  attack_ms~ : Double,
-  decay_ms~ : Double,
+  attack~ : Double,
+  decay~ : Double,
   sustain~ : Double,
-  release_ms~ : Double,
+  release~ : Double,
 ) -> Unit {
-  self.attack_ms = normalize_time_ms(attack_ms)
-  self.decay_ms = normalize_time_ms(decay_ms)
+  self.attack = normalize_stage_length(attack)
+  self.decay = normalize_stage_length(decay)
   self.sustain = normalize_sustain(sustain)
-  self.release_ms = normalize_time_ms(release_ms)
+  self.release = normalize_stage_length(release)
 }

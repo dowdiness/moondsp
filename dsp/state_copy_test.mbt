@@ -4,18 +4,8 @@ test "copied envelope history retains destination timing" {
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=16,
   )
-  let old = @dsp.Adsr(
-    attack_ms=100.0,
-    decay_ms=100.0,
-    sustain=0.5,
-    release_ms=100.0,
-  )
-  let next = @dsp.Adsr(
-    attack_ms=200.0,
-    decay_ms=200.0,
-    sustain=0.25,
-    release_ms=200.0,
-  )
+  let old = @dsp.Adsr(attack=100.0, decay=100.0, sustain=0.5, release=100.0)
+  let next = @dsp.Adsr(attack=200.0, decay=200.0, sustain=0.25, release=200.0)
   old.gate_on()
   for _ in 0..<10 {
     ignore(old.tick(context))

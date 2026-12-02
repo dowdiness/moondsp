@@ -64,7 +64,7 @@ pub enum GraphCompileError {
   MultipleOutputs(@model.DspNodeKind)
   WrongOutputKind(Int32, @model.DspNodeKind, @model.DspNodeKind)
   InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
-  InvalidDelaySamples(Int32, Int32, Int32)
+  InvalidDelayTime(Int32, Double, Double)
   UnreachableNode(Int32)
   InvalidFeedbackEdge(Int32, Int32, Int32)
   DuplicateFeedbackInput(Int32, GraphInputSlot)

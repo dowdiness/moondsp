@@ -38,7 +38,7 @@ pub(all) enum GraphParamSlot {
   Value2
   Value3
   Value4
-  DelaySamples
+  DelayTime
 }
 
 ///|
@@ -142,8 +142,8 @@ pub struct DspNode {
   priv mut value4 : Double
   priv waveform : Waveform
   priv filter_mode : BiquadMode
-  priv delay_max_samples : Int32
-  priv mut delay_samples : Int32
+  priv max_delay : Double
+  priv mut delay_time : Double
   priv seed : UInt32
 }
 
@@ -159,8 +159,8 @@ fn DspNode::DspNode(
   value4 : Double,
   waveform : Waveform,
   filter_mode : BiquadMode,
-  delay_max_samples : Int32,
-  delay_samples : Int32,
+  max_delay : Double,
+  delay_time : Double,
   seed : UInt32,
 ) -> DspNode {
   {
@@ -174,8 +174,8 @@ fn DspNode::DspNode(
     value4,
     waveform,
     filter_mode,
-    delay_max_samples,
-    delay_samples,
+    max_delay,
+    delay_time,
     seed,
   }
 }
@@ -209,8 +209,8 @@ pub impl Eq for DspNode with fn equal(self, other) {
   graph_authoring_double_equal(self.value4, other.value4) &&
   self.waveform == other.waveform &&
   self.filter_mode == other.filter_mode &&
-  self.delay_max_samples == other.delay_max_samples &&
-  self.delay_samples == other.delay_samples &&
+  graph_authoring_double_equal(self.max_delay, other.max_delay) &&
+  graph_authoring_double_equal(self.delay_time, other.delay_time) &&
   self.seed == other.seed
 }
 
@@ -268,13 +268,15 @@ pub fn DspNode::filter_mode(self : DspNode) -> BiquadMode {
 }
 
 ///|
-pub fn DspNode::delay_max_samples(self : DspNode) -> Int32 {
-  self.delay_max_samples
+/// The longest delay a delay node can be set to, in seconds.
+pub fn DspNode::max_delay(self : DspNode) -> Double {
+  self.max_delay
 }
 
 ///|
-pub fn DspNode::delay_samples(self : DspNode) -> Int32 {
-  self.delay_samples
+/// A delay node's delay, in seconds.
+pub fn DspNode::delay_time(self : DspNode) -> Double {
+  self.delay_time
 }
 
 ///|
@@ -296,8 +298,8 @@ pub fn clone_node(node : DspNode) -> DspNode {
     node.value4(),
     node.waveform(),
     node.filter_mode(),
-    node.delay_max_samples(),
-    node.delay_samples(),
+    node.max_delay(),
+    node.delay_time(),
     node.seed(),
   )
 }
@@ -316,8 +318,8 @@ pub fn DspNode::constant(value : Double) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -336,8 +338,8 @@ pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
     0.0,
     waveform,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -356,8 +358,8 @@ pub fn DspNode::oscillator_from(input : Int32, waveform : Waveform) -> DspNode {
     0.0,
     waveform,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -406,37 +408,37 @@ pub fn DspNode::sample_player(
     end,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
 
 ///|
-/// Create an ADSR envelope source node.
+/// Create an ADSR envelope source node; times are in seconds.
 ///
 /// Use `Dsp::apply_control(GraphControl::gate_on(...))` and
 /// `Dsp::apply_control(GraphControl::gate_off(...))` to drive the
 /// envelope after compilation.
 pub fn DspNode::adsr(
-  attack_ms~ : Double,
-  decay_ms~ : Double,
+  attack~ : Double,
+  decay~ : Double,
   sustain~ : Double,
-  release_ms~ : Double,
+  release~ : Double,
 ) -> DspNode {
   DspNode(
     DspNodeKind::Adsr,
     -1,
     -1,
-    attack_ms,
-    decay_ms,
+    attack,
+    decay,
     sustain,
-    release_ms,
+    release,
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -460,18 +462,18 @@ pub fn DspNode::biquad(
     0.0,
     Waveform::Sine,
     mode,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
 
 ///|
-/// Create a fixed-delay node from one upstream node.
+/// Create a fixed-delay node from one upstream node; times are in seconds.
 pub fn DspNode::delay(
   input~ : Int32,
-  max_delay_samples~ : Int32,
-  delay_samples~ : Int32 = graph_default_delay_samples(max_delay_samples),
+  max_delay~ : Double,
+  delay~ : Double = max_delay,
   feedback~ : Double = 0.0,
 ) -> DspNode {
   DspNode(
@@ -485,8 +487,8 @@ pub fn DspNode::delay(
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    max_delay_samples,
-    delay_samples,
+    max_delay,
+    delay,
     0U,
   )
 }
@@ -505,8 +507,8 @@ pub fn DspNode::gain(input : Int32, amount : Double) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -530,8 +532,8 @@ pub fn DspNode::envelope_gain(
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -550,8 +552,8 @@ pub fn DspNode::mul(left : Int32, right : Int32) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -570,8 +572,8 @@ pub fn DspNode::mix(left : Int32, right : Int32) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -590,8 +592,8 @@ pub fn DspNode::clip(input : Int32, threshold : Double) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -610,8 +612,8 @@ pub fn DspNode::output(input : Int32) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -630,8 +632,8 @@ pub fn DspNode::pan(input : Int32, position : Double) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -650,8 +652,8 @@ pub fn DspNode::stereo_gain(input~ : Int32, amount~ : Double) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -670,8 +672,8 @@ pub fn DspNode::stereo_clip(input~ : Int32, threshold~ : Double) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -695,18 +697,19 @@ pub fn DspNode::stereo_biquad(
     0.0,
     Waveform::Sine,
     mode,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
 
 ///|
-/// Create a stereo delay node from one stereo upstream node.
+/// Create a stereo delay node from one stereo upstream node; times are in
+/// seconds.
 pub fn DspNode::stereo_delay(
   input~ : Int32,
-  max_delay_samples~ : Int32,
-  delay_samples~ : Int32 = graph_default_delay_samples(max_delay_samples),
+  max_delay~ : Double,
+  delay~ : Double = max_delay,
   feedback~ : Double = 0.0,
 ) -> DspNode {
   DspNode(
@@ -720,8 +723,8 @@ pub fn DspNode::stereo_delay(
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    max_delay_samples,
-    delay_samples,
+    max_delay,
+    delay,
     0U,
   )
 }
@@ -740,8 +743,8 @@ pub fn DspNode::stereo_mixdown(input : Int32) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -760,8 +763,8 @@ pub fn DspNode::stereo_output(input : Int32) -> DspNode {
     0.0,
     Waveform::Sine,
     BiquadMode::LowPass,
-    0,
-    0,
+    0.0,
+    0.0,
     0U,
   )
 }
@@ -811,8 +814,8 @@ pub fn node_with_inputs(
     node.value4,
     node.waveform,
     node.filter_mode,
-    node.delay_max_samples,
-    node.delay_samples,
+    node.max_delay,
+    node.delay_time,
     node.seed,
   )
 }
@@ -832,7 +835,7 @@ pub fn node_with_offset_inputs(node : DspNode, offset : Int32) -> DspNode {
 pub(all) enum ParamDomain {
   /// Any finite value.
   Finite
-  /// Finite and at least 0: envelope times.
+  /// Finite and at least 0: envelope times in seconds.
   NonNegative
   /// From 0 to 1: envelope sustain.
   UnitInterval
@@ -842,8 +845,8 @@ pub(all) enum ParamDomain {
   Cutoff
   /// Within the delay line's stable feedback range.
   Feedback
-  /// Whole samples from 0 to the node's maximum.
-  DelaySamples(Int32)
+  /// Seconds from 0 to the node's maximum delay, which is finite and above 0.
+  DelayTime(Double)
 }
 
 ///|
@@ -866,8 +869,7 @@ pub fn param_domain(node : DspNode, slot : GraphParamSlot) -> ParamDomain? {
     (Biquad | StereoBiquad, Value1) | (Clip | StereoClip, Value0) =>
       Some(Positive)
     (Delay | StereoDelay, Value0) => Some(Feedback)
-    (Delay | StereoDelay, DelaySamples) =>
-      Some(DelaySamples(node.delay_max_samples))
+    (Delay | StereoDelay, DelayTime) => Some(DelayTime(node.max_delay))
     _ => None
   }
 }
@@ -920,8 +922,8 @@ pub fn ParamDomain::contains(
     Feedback =>
       value >= -@dsp.max_feedback_amount() &&
       value <= @dsp.max_feedback_amount()
-    DelaySamples(max) =>
-      value >= 0.0 && value <= max.to_double() && value.trunc() == value
+    DelayTime(max) =>
+      @dsp.is_finite_positive(max) && value >= 0.0 && value <= max
   }
 }
 
@@ -941,7 +943,7 @@ pub fn ParamDomain::project(
     Cutoff => between(value, MIN_POSITIVE, below(sample_rate * NYQUIST_RATIO))
     Feedback =>
       between(value, -@dsp.max_feedback_amount(), @dsp.max_feedback_amount())
-    DelaySamples(max) => between(value, 0.0, max.to_double()).round()
+    DelayTime(max) => between(value, 0.0, max)
   }
 }
 
@@ -959,7 +961,7 @@ pub fn set_node_param(
     Value2 => node.value2 = value
     Value3 => node.value3 = value
     Value4 => node.value4 = value
-    DelaySamples => node.delay_samples = value.to_int()
+    DelayTime => node.delay_time = value
   }
 }
 
@@ -972,16 +974,7 @@ pub fn node_param(node : DspNode, slot : GraphParamSlot) -> Double {
     Value2 => node.value2
     Value3 => node.value3
     Value4 => node.value4
-    DelaySamples => node.delay_samples.to_double()
-  }
-}
-
-///|
-fn graph_default_delay_samples(value : Int32) -> Int32 {
-  if value > 0 {
-    value
-  } else {
-    0
+    DelayTime => node.delay_time
   }
 }
 

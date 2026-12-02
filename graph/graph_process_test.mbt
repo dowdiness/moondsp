@@ -111,10 +111,10 @@ test "compiled dsp applies adsr envelope through multiply" {
     (
       "env",
       @graph.DspNode::adsr(
-        attack_ms=ADSR_ATTACK_MS,
-        decay_ms=ADSR_DECAY_MS,
+        attack=ADSR_ATTACK,
+        decay=ADSR_DECAY,
         sustain=ADSR_SUSTAIN_LEVEL,
-        release_ms=ADSR_RELEASE_MS,
+        release=ADSR_RELEASE,
       ),
     ),
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
@@ -190,11 +190,7 @@ test "compiled dsp applies delay line in graph across blocks" {
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
     (
       "delay",
-      @graph.DspNode::delay(
-        input="src",
-        max_delay_samples=DELAY_CAPACITY,
-        delay_samples=DELAY_SAMPLES,
-      ),
+      @graph.DspNode::delay(input="src", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
     ("out", @graph.DspNode::output("delay")),
   ])

@@ -59,12 +59,7 @@ test "start, render, and release a voice" {
       ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
       (
         "env",
-        @graph.DspNode::adsr(
-          attack_ms=0.0,
-          decay_ms=0.0,
-          sustain=1.0,
-          release_ms=5.0,
-        ),
+        @graph.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.005),
       ),
       (
         "amp",

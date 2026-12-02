@@ -322,19 +322,21 @@ Linear ADSR with four stages:
      gate ON ─────────────── gate OFF
 ```
 
-Per-sample computation (times in **milliseconds**):
+Graph `Adsr` stage times are authored in **seconds**. Compile converts each
+time to a stage length in samples (`seconds * sample_rate`); `@dsp.Adsr`
+works on those lengths, and a zero length completes its stage instantly:
 ```
 match stage:
   Attack:
-    level += 1000.0 / (attack_ms * sample_rate)
+    level += 1.0 / attack_length
     if level >= 1.0: level = 1.0, stage = Decay
   Decay:
-    level -= (1.0 - sustain) * 1000.0 / (decay_ms * sample_rate)
+    level -= (1.0 - sustain) / decay_length
     if level <= sustain: level = sustain, stage = Sustain
   Sustain:
     level = sustain  (no change)
   Release:
-    level -= level_at_release * 1000.0 / (release_ms * sample_rate)
+    level -= level_at_release / release_length
     if level <= 0.0: level = 0.0, stage = Idle
   Idle:
     level = 0.0
@@ -389,6 +391,10 @@ fn DelayLine::process(self : DelayLine, input : Double) -> Double {
 ```
 
 For fractional delay (sub-sample precision), use linear interpolation between adjacent samples.
+
+Graph `Delay` and `StereoDelay` nodes author `max_delay` and `delay` in
+seconds. Compile rounds each to whole samples at the compile-time sample rate
+for the `DelayLine` capacity and delay length.
 
 `DelayLine::reset` is a constant-time valid-range clear, not a physical
 `buffer.fill(0.0)`. After reset (and after construction), reads from samples
@@ -768,7 +774,7 @@ Current runtime control support:
   - all return `Result[Unit, GraphControlError]` with the same rejection
     reasons as `apply_control(...)`
 - `Delay` and `StereoDelay` now each expose a node-local feedback coefficient:
-  `Value0 = feedback` and `DelaySamples = delay length`
+  `Value0 = feedback` and `DelayTime = delay time in seconds`
 - integration coverage now includes successful runtime `Biquad` retunes in
   compiled mono graphs for `LowPass`, `HighPass`, and `BandPass`
 - the current graph tests also include directional runtime-retune assertions for
@@ -814,9 +820,9 @@ Current `set_param(node, slot, value)` support matrix:
 | `Oscillator` (FM mode) | none | FM mode: frequency comes from input buffer, no runtime freq param |
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Value0`–`Value4` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
-| `Adsr` | `Value0`–`Value3` | Attack ms, decay ms, sustain level, release ms. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
+| `Adsr` | `Value0`–`Value3` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
 | `Biquad` | `Value0`, `Value1` | `Value0 = cutoff`, `Value1 = q`; validated against the compile-time sample rate |
-| `Delay` | `Value0`, `DelaySamples` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelaySamples` requires exact integer values. Both are applied to the live `DelayLine` state |
+| `Delay` | `Value0`, `DelayTime` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state |
 | `Gain` | `Value0` | Finite gain only |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
@@ -825,7 +831,7 @@ Current `set_param(node, slot, value)` support matrix:
 | `StereoGain` | `Value0` | Finite gain only |
 | `StereoClip` | `Value0` | Positive finite threshold only |
 | `StereoBiquad` | `Value0`, `Value1` | `Value0 = cutoff`, `Value1 = q`; validated against the compile-time sample rate |
-| `StereoDelay` | `Value0`, `DelaySamples` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelaySamples` requires exact integer values. Both are applied to the live left/right `DelayLine` states |
+| `StereoDelay` | `Value0`, `DelayTime` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live left/right `DelayLine` states |
 | `StereoMixDown` | none | Fixed equal-weight fold-down: `0.5 * (left + right)` |
 | `Output` | none | No runtime params |
 | `StereoOutput` | none | No runtime params |
@@ -990,8 +996,8 @@ Current semantics:
   instrument pool whose selector matches it, expires old notes, queries the accepted snapshot for the current block arc, passes the
   event's `@pattern.Controls` to `note_on(...)`, then renders and sums
   every instrument pool. The pool's bindings decide what each key sets: a
-  graph parameter, converted by the binding's unit (`MidiToHz`,
-  `SecondsToMs`), or a voice-frame parameter (gain, pan, or the single
+  graph parameter, converted by the binding's unit (`Linear` or `MidiToHz`),
+  or a voice-frame parameter (gain, pan, or the single
   shared-send gain); unbound keys are ignored. Snapshot playback also hands the
   pool a reader for each time-varying control bus the event's keys follow
   (ADR-0019). The follower lives in the voice slot; at every block start the
@@ -1433,7 +1439,7 @@ Minimum set needed for a useful synthesizer:
 ### Envelopes (1 input + params)
 | Node | Params | State | Description |
 |------|--------|-------|-------------|
-| `ADSR` | a_ms, d_ms, s, r_ms | stage, level, gate | Attack-Decay-Sustain-Release (times in ms) |
+| `ADSR` | a, d, s, r | stage, level, gate | Attack-Decay-Sustain-Release (times in seconds) |
 
 ### Arithmetic (2 inputs, stateless)
 | Node | Description |
@@ -1446,7 +1452,7 @@ Minimum set needed for a useful synthesizer:
 ### Effects
 | Node | Params | State | Description |
 |------|--------|-------|-------------|
-| `Delay` | time, feedback | circular buffer | Echo/delay |
+| `Delay` | max_delay, time, feedback | circular buffer | Echo/delay (times in seconds) |
 | `Gain` | amount | — | Volume control (with optional envelope buffer via input1) |
 | `Pan` | position | — | Stereo panning |
 | `Clip` | threshold | — | Hard clipping / distortion |

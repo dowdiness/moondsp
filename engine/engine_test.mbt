@@ -165,7 +165,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
       @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.2),
       @graph.GraphControl::set_param(
         "gain",
-        @graph.GraphParamSlot::DelaySamples,
+        @graph.GraphParamSlot::DelayTime,
         1.0,
       ),
     ])
@@ -179,7 +179,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
         @graph.GraphControlError::InvalidSlotForNode(
           "gain",
           @graph.DspNodeKind::Gain,
-          @graph.GraphParamSlot::DelaySamples,
+          @graph.GraphParamSlot::DelayTime,
         ),
       ),
     ) else {
@@ -305,12 +305,7 @@ test "public controls reject orphan targets atomically without changing defaults
     ("osc2", @graph.DspNode::oscillator(@dsp.Waveform::Square, 375.0)),
     (
       "env",
-      @graph.DspNode::adsr(
-        attack_ms=0.0,
-        decay_ms=0.0,
-        sustain=1.0,
-        release_ms=0.0,
-      ),
+      @graph.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0),
     ),
     ("mix", @graph.DspNode::mul("osc2", "env")),
     ("gain", @graph.DspNode::gain("mix", 0.1)),

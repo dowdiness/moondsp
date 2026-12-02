@@ -18,7 +18,7 @@ fn CompiledGraph::reset_runtime_state(self : CompiledGraph) -> Unit {
   clear_compiled_buffers(self.left_buffers)
   clear_compiled_buffers(self.right_buffers)
   for index in 0..<self.nodes.length() {
-    self.nodes[index].reset(self.template[index])
+    self.nodes[index].reset(self.template[index], self.compile_sample_rate)
   }
   self.self_values.fill(0.0)
   self.self_left_values.fill(0.0)

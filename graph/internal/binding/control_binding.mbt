@@ -5,8 +5,6 @@ pub(all) enum ControlUnit {
   Linear
   /// MIDI note number to Hz.
   MidiToHz
-  /// Seconds to milliseconds.
-  SecondsToMs
 }
 
 ///|
@@ -21,7 +19,6 @@ pub fn ControlUnit::convert(self : ControlUnit, value : Double) -> Double {
   match self {
     Linear => value
     MidiToHz => 440.0 * @math.pow(2.0, (value - 69.0) / 12.0)
-    SecondsToMs => value * 1000.0
   }
 }
 
@@ -31,7 +28,6 @@ pub fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
   match self {
     Linear => value
     MidiToHz => 69.0 + 12.0 * @math.log2(value / 440.0)
-    SecondsToMs => value / 1000.0
   }
 }
 

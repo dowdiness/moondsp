@@ -56,10 +56,10 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.BoundVoicePool raise {
         (
           "env",
           @moondsp.DspNode::adsr(
-            attack_ms=5.0,
-            decay_ms=10.0,
+            attack=0.005,
+            decay=0.01,
             sustain=1.0,
-            release_ms=50.0,
+            release=0.05,
           ),
         ),
         (

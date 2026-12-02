@@ -60,10 +60,10 @@ fn make_test_pool() -> (
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.01,
-        decay_ms=0.1,
+        attack=0.00001,
+        decay=0.0001,
         sustain=0.7,
-        release_ms=0.3,
+        release=0.0003,
       ),
     ),
     (
@@ -370,7 +370,7 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
     rest=[
       @moondsp.GraphControl::set_param(
         "osc",
-        @moondsp.GraphParamSlot::DelaySamples,
+        @moondsp.GraphParamSlot::DelayTime,
         880.0,
       ),
     ],
@@ -514,10 +514,10 @@ test "Retune preflights later voices before mutating the first voice" {
           (
             "gate",
             @moondsp.DspNode::adsr(
-              attack_ms=0.01,
-              decay_ms=0.1,
+              attack=0.00001,
+              decay=0.0001,
               sustain=0.7,
-              release_ms=0.3,
+              release=0.0003,
             ),
           ),
           ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
@@ -927,10 +927,10 @@ test "render_block: stolen voice gate-off is harmless" {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=0.01,
-        decay_ms=0.1,
+        attack=0.00001,
+        decay=0.0001,
         sustain=0.7,
-        release_ms=0.3,
+        release=0.0003,
       ),
     ),
     (

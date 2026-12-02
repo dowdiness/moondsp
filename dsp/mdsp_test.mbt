@@ -445,12 +445,7 @@ fn make_clip_in_range_samples() -> FixedArray[Double] {
 
 ///|
 test "adsr attack reaches full scale then enters decay" {
-  let env = @dsp.Adsr(
-    attack_ms=1.0,
-    decay_ms=10.0,
-    sustain=0.5,
-    release_ms=10.0,
-  )
+  let env = @dsp.Adsr(attack=1.0, decay=10.0, sustain=0.5, release=10.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=8,
@@ -464,12 +459,7 @@ test "adsr attack reaches full scale then enters decay" {
 
 ///|
 test "adsr decay settles at sustain level" {
-  let env = @dsp.Adsr(
-    attack_ms=0.0,
-    decay_ms=2.0,
-    sustain=0.25,
-    release_ms=10.0,
-  )
+  let env = @dsp.Adsr(attack=0.0, decay=2.0, sustain=0.25, release=10.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=8,
@@ -488,7 +478,7 @@ test "adsr decay settles at sustain level" {
 
 ///|
 test "adsr release falls from the current level to idle" {
-  let env = @dsp.Adsr(attack_ms=0.0, decay_ms=0.0, sustain=0.5, release_ms=2.0)
+  let env = @dsp.Adsr(attack=0.0, decay=0.0, sustain=0.5, release=2.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=8,
@@ -505,12 +495,7 @@ test "adsr release falls from the current level to idle" {
 
 ///|
 test "adsr process fills a block of envelope values" {
-  let env = @dsp.Adsr(
-    attack_ms=0.0,
-    decay_ms=0.0,
-    sustain=0.75,
-    release_ms=10.0,
-  )
+  let env = @dsp.Adsr(attack=0.0, decay=0.0, sustain=0.75, release=10.0)
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=4,

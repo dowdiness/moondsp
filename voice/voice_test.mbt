@@ -31,10 +31,7 @@ test "is_voice_finished returns false during active envelope" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("amp", DspNode::mul("osc", "env")),
     ("out", DspNode::output("amp")),
   ])
@@ -50,10 +47,7 @@ test "is_voice_finished returns true after envelope completes release" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 100.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=1.0),
-    ),
+    ("env", DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001)),
     ("amp", DspNode::mul("osc", "env")),
     ("out", DspNode::output("amp")),
   ])
@@ -86,17 +80,14 @@ test "is_voice_finished returns false when delay tail is audible" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=0.0),
-    ),
+    ("env", DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
     ("amp", DspNode::mul("osc", "env")),
     (
       "delay",
       DspNode::delay(
         input="amp",
-        max_delay_samples=4800,
-        delay_samples=16,
+        max_delay=0.1,
+        delay=16.0 / 48000.0,
         feedback=0.9,
       ),
     ),
@@ -142,10 +133,7 @@ test "voice pool constructor rejects template with orphan ADSR" {
   // `gate_on("env")` and voices would play with a flat envelope.
   let template = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("gain", DspNode::gain("osc", 1.0)),
     ("out", DspNode::output("gain")),
   ])
@@ -160,10 +148,7 @@ test "voice pool constructor accepts wired-ADSR template via envelope_gain" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let template = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("amp", DspNode::envelope_gain(input="osc", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
@@ -178,20 +163,14 @@ test "set_template rejects template with orphan ADSR" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let wired_template = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("amp", DspNode::envelope_gain(input="osc", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(wired_template), ctx)
   let orphan_template = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("gain", DspNode::gain("osc", 1.0)),
     ("out", DspNode::output("gain")),
   ])
@@ -208,20 +187,14 @@ test "set_template rejection leaves previous template intact" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let wired_template = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("amp", DspNode::envelope_gain(input="osc", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(wired_template), ctx)
   let orphan_template = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("gain", DspNode::gain("osc", 1.0)),
     ("out", DspNode::output("gain")),
   ])
@@ -701,10 +674,7 @@ test "note_off transitions voice to Releasing" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("out", DspNode::output("env")),
   ])
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
@@ -719,10 +689,7 @@ test "note_off_result transitions voice to Releasing" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("out", DspNode::output("env")),
   ])
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
@@ -812,10 +779,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
         q=2.0,
       ),
     ),
-    (
-      "env",
-      DspNode::adsr(attack_ms=1.0, decay_ms=80.0, sustain=0.0, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.001, decay=0.08, sustain=0.0, release=0.05)),
     ("amp", DspNode::envelope_gain(input="filter", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
@@ -973,10 +937,7 @@ test "process reclaims finished releasing voices" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(0.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=0.0),
-    ),
+    ("env", DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
     ("out", DspNode::output("env")),
   ])
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=4)
@@ -997,10 +958,7 @@ test "kill immediately idles an active voice" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(1.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=100.0),
-    ),
+    ("env", DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.1)),
     ("amp", DspNode::envelope_gain(input="level", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
@@ -1023,10 +981,7 @@ test "kill_result immediately idles an active voice" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(1.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=100.0),
-    ),
+    ("env", DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.1)),
     ("amp", DspNode::envelope_gain(input="level", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
@@ -1049,10 +1004,7 @@ test "bound note_off_result transitions voice to Releasing" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=50.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
     ("out", DspNode::output("env")),
   ])
   let pool = @voice.BoundVoicePool(
@@ -1232,10 +1184,7 @@ test "stealing prefers releasing over active" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(440.0)),
-    (
-      "env",
-      DspNode::adsr(attack_ms=5.0, decay_ms=5.0, sustain=0.5, release_ms=100.0),
-    ),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.1)),
     ("out", DspNode::output("env")),
   ])
   let pool = @voice.VoicePool(AnalyzedGraph::analyze(nodes), ctx, max_voices=2)
@@ -1290,15 +1239,7 @@ test "B7: VoicePool constructor with max_voices=0 raises InvalidMaxVoices" {
 test "B7: VoicePool constructor with orphan ADSR raises OrphanAdsr" {
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    (
-      "env",
-      DspNode::adsr(
-        attack_ms=10.0,
-        decay_ms=50.0,
-        sustain=0.5,
-        release_ms=100.0,
-      ),
-    ),
+    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("out", DspNode::output("osc")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
@@ -1331,10 +1272,7 @@ test "per-note envelope controls preserve older voices and reset on reuse" {
   let template = AnalyzedGraph::analyze(
     GraphDocument::of([
       ("level", DspNode::constant(1.0)),
-      (
-        "env",
-        DspNode::adsr(attack_ms=0.0, decay_ms=0.0, sustain=1.0, release_ms=0.0),
-      ),
+      ("env", DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
       ("amp", DspNode::envelope_gain(input="level", envelope="env", amount=1.0)),
       ("out", DspNode::output("amp")),
     ]),
@@ -1352,12 +1290,12 @@ test "per-note envelope controls preserve older voices and reset on reuse" {
     right.fill(0.0)
     pool.process(ctx, left, right)
   }
-  let old = pool.note_on(fixed([(Release, 2000.0)])).unwrap()
+  let old = pool.note_on(fixed([(Release, 2.0)])).unwrap()
   render_second()
   let peak = left.get(127)
   assert_true(peak > 0.0)
   pool.note_off_result(old).unwrap()
-  let newer = pool.note_on(fixed([(Attack, 2000.0), (Sustain, 0.5)])).unwrap()
+  let newer = pool.note_on(fixed([(Attack, 2.0), (Sustain, 0.5)])).unwrap()
   render_second()
   // Old voice fades from 1 to .5 while new voice rises from 0 to .5.
   for i in 0..<128 {
@@ -1382,20 +1320,12 @@ test "per-note envelope controls preserve older voices and reset on reuse" {
 ///|
 test "instrument gate follows template changes without mutating note controls" {
   fn template(
-    attack_ms : Double,
+    attack : Double,
   ) -> AnalyzedGraph raise @graph.GraphDocumentError {
     AnalyzedGraph::analyze(
       GraphDocument::of([
         ("level", DspNode::constant(1.0)),
-        (
-          "env",
-          DspNode::adsr(
-            attack_ms~,
-            decay_ms=100.0,
-            sustain=0.5,
-            release_ms=100.0,
-          ),
-        ),
+        ("env", DspNode::adsr(attack~, decay=0.1, sustain=0.5, release=0.1)),
         (
           "amp",
           DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
@@ -1406,23 +1336,13 @@ test "instrument gate follows template changes without mutating note controls" {
   }
   fn bindings() -> ControlBindingBuilder[@control.Control] {
     ControlBindingBuilder()
-    .bind(
-      key=@control.Control::Attack,
-      node="env",
-      slot=GraphParamSlot::Value0,
-      unit=SecondsToMs,
-    )
+    .bind(key=@control.Control::Attack, node="env", slot=GraphParamSlot::Value0)
     .bind(key=Decay, node="env", slot=GraphParamSlot::Value1)
     .bind(key=Sustain, node="env", slot=GraphParamSlot::Value2)
-    .bind(
-      key=Release,
-      node="env",
-      slot=GraphParamSlot::Value3,
-      unit=SecondsToMs,
-    )
+    .bind(key=Release, node="env", slot=GraphParamSlot::Value3)
   }
   let ctx = DspContext(sample_rate=SampleRate(128.0), block_size=128)
-  let pool = @voice.BoundVoicePool(template(1000.0), ctx, bindings())
+  let pool = @voice.BoundVoicePool(template(1.0), ctx, bindings())
   let controls : Map[@control.Control, Double] = Map([(Hold, 2.0)])
   assert_eq(gate_seconds(pool.note_gate(controls)), Some(3.0))
   assert_true(pool.note_on(controls) is Some(_))
@@ -1437,7 +1357,7 @@ test "instrument gate follows template changes without mutating note controls" {
   // A hold outside its domain holds for the nearest duration it admits.
   assert_eq(gate_seconds(pool.note_gate(fixed([(Hold, -1.0)]))), Some(1.0))
   assert_true(pool.note_on(fixed([(Hold, -1.0)])) is Some(_))
-  pool.set_template(template(2000.0), bindings()).unwrap()
+  pool.set_template(template(2.0), bindings()).unwrap()
   assert_eq(gate_seconds(pool.note_gate(controls)), Some(4.0))
   let invalid = ControlBindingBuilder().bind(
     key=@control.Control::Attack,
@@ -1455,34 +1375,16 @@ test "a held note sustains at full level until its gate ends" {
   let template = AnalyzedGraph::analyze(
     GraphDocument::of([
       ("level", DspNode::constant(1.0)),
-      (
-        "env",
-        DspNode::adsr(
-          attack_ms=10.0,
-          decay_ms=10.0,
-          sustain=0.5,
-          release_ms=100.0,
-        ),
-      ),
+      ("env", DspNode::adsr(attack=0.01, decay=0.01, sustain=0.5, release=0.1)),
       ("amp", DspNode::envelope_gain(input="level", envelope="env", amount=1.0)),
       ("out", DspNode::output("amp")),
     ]),
   )
   let bindings = ControlBindingBuilder()
-    .bind(
-      key=@control.Control::Attack,
-      node="env",
-      slot=GraphParamSlot::Value0,
-      unit=SecondsToMs,
-    )
+    .bind(key=@control.Control::Attack, node="env", slot=GraphParamSlot::Value0)
     .bind(key=Decay, node="env", slot=GraphParamSlot::Value1)
     .bind(key=Sustain, node="env", slot=GraphParamSlot::Value2)
-    .bind(
-      key=Release,
-      node="env",
-      slot=GraphParamSlot::Value3,
-      unit=SecondsToMs,
-    )
+    .bind(key=Release, node="env", slot=GraphParamSlot::Value3)
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=100)
   fn level(controls : Map[@control.Control, Double]) -> Double raise {
     let pool = @voice.BoundVoicePool(template, ctx, bindings, max_voices=1)
@@ -1511,12 +1413,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
         ("level", DspNode::constant(1.0)),
         (
           "env",
-          DspNode::adsr(
-            attack_ms=0.01,
-            decay_ms=0.01,
-            sustain=1.0,
-            release_ms=1000.0,
-          ),
+          DspNode::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
         ),
         (
           "amp",
@@ -1811,12 +1708,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
         ),
         (
           "env",
-          DspNode::adsr(
-            attack_ms=0.0,
-            decay_ms=0.0,
-            sustain=1.0,
-            release_ms=1.0,
-          ),
+          DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001),
         ),
         (
           "amp",
@@ -1876,12 +1768,7 @@ test "one follower sets every target its key binds, each at its scale" {
         ("level", DspNode::constant(1.0)),
         (
           "env",
-          DspNode::adsr(
-            attack_ms=0.01,
-            decay_ms=0.01,
-            sustain=1.0,
-            release_ms=1000.0,
-          ),
+          DspNode::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
         ),
         (
           "amp",

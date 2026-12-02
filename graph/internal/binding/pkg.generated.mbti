@@ -58,7 +58,6 @@ pub fn[K : @debug.Debug] ControlBindingMap::to_repr(Self[K]) -> @debug.Repr
 pub(all) enum ControlUnit {
   Linear
   MidiToHz
-  SecondsToMs
 }
 pub fn ControlUnit::convert(Self, Double) -> Double
 pub fn ControlUnit::equal(Self, Self) -> Bool

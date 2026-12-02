@@ -133,12 +133,7 @@ test "numeric gates retain supplied order and reject atomically" {
   let engine = @lifecycle.Engine::Engine(ctx, @runtime.BoundDsp::process)
   let nodes = [
     @model.DspNode::constant(99.0),
-    @model.DspNode::adsr(
-      attack_ms=0.0,
-      decay_ms=0.0,
-      sustain=0.25,
-      release_ms=0.0,
-    ),
+    @model.DspNode::adsr(attack=0.0, decay=0.0, sustain=0.25, release=0.0),
     @model.DspNode::output(1),
   ]
   let names : FixedArray[String] = ["constant", "env", "out"]

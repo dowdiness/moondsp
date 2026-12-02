@@ -72,10 +72,10 @@ pub(all) struct NoteTemplate {
 
 pub(all) struct NoteVoice {
   waveform : @dsp.Waveform
-  attack_ms : Double
-  decay_ms : Double
+  attack : Double
+  decay : Double
   sustain : Double
-  release_ms : Double
+  release : Double
   lpf_hz : Double
   lpf_q : Double
   amount : Double
@@ -122,10 +122,10 @@ pub fn Player::state(Self) -> PlayState
 pub fn Player::update(Self, Score) -> Unit raise PlayerError
 
 pub(all) struct SamplerVoice {
-  attack_ms : Double
-  decay_ms : Double
+  attack : Double
+  decay : Double
   sustain : Double
-  release_ms : Double
+  release : Double
   lpf_hz : Double
   lpf_q : Double
   amount : Double

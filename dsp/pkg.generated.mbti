@@ -45,14 +45,14 @@ pub impl Show for DspValueError
 pub struct Adsr {
   // private fields
 }
-pub fn Adsr::Adsr(attack_ms~ : Double, decay_ms~ : Double, sustain~ : Double, release_ms~ : Double) -> Self
+pub fn Adsr::Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
 pub fn Adsr::copy_state_from(Self, Self) -> Unit
 pub fn Adsr::gate_off(Self) -> Unit
 pub fn Adsr::gate_on(Self) -> Unit
 pub fn Adsr::level(Self) -> Double
 pub fn Adsr::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Adsr::reset(Self) -> Unit
-pub fn Adsr::set_parameters(Self, attack_ms~ : Double, decay_ms~ : Double, sustain~ : Double, release_ms~ : Double) -> Unit
+pub fn Adsr::set_parameters(Self, attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
 pub fn Adsr::tick(Self, DspContext) -> Double
 
@@ -285,7 +285,7 @@ pub trait ChannelSpec {
 }
 
 pub(open) trait DelaySym : DspSym {
-  fn delay(Self, Int32, Int32, Double) -> Self
+  fn delay(Self, Double, Double, Double) -> Self
 }
 
 pub(open) trait DspSym : ArithSym {
@@ -305,7 +305,7 @@ pub(open) trait Smoothable {
 }
 
 pub(open) trait StereoDelaySym : StereoSym + DelaySym {
-  fn stereo_delay(Self, Int32, Int32, Double) -> Self
+  fn stereo_delay(Self, Double, Double, Double) -> Self
 }
 
 pub(open) trait StereoFilterSym : StereoSym + FilterSym {

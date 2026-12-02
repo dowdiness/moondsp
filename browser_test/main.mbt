@@ -228,7 +228,7 @@ fn reset_compiled_graph() -> Unit {
 }
 
 ///|
-/// Peak magnitude of one block from `[osc(Sine, 440Hz), adsr(5,5,0.5,50) ms,
+/// Peak magnitude of one block from `[osc(Sine, 440Hz), adsr(0.005, 0.005, 0.5, 0.05),
 /// mul(0,1), output(2)]` with gate_on fired. Proves that `DspNode::mul` in a
 /// wasm-gc release build produces non-trivial audio — counter-evidence to the
 /// former "Mul wasm-gc bug" memory. Returns -1.0 if compile fails.
@@ -244,10 +244,10 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
     (
       "env",
       @moondsp.DspNode::adsr(
-        attack_ms=5.0,
-        decay_ms=5.0,
+        attack=0.005,
+        decay=0.005,
         sustain=0.5,
-        release_ms=50.0,
+        release=0.05,
       ),
     ),
     ("voice", @moondsp.DspNode::mul("osc", "env")),

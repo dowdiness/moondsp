@@ -13,10 +13,10 @@ fn test_drum(drum : @score.Drum) -> @moondsp.AnalyzedGraph {
       (
         "env",
         @moondsp.DspNode::adsr(
-          attack_ms=0.5,
-          decay_ms=60.0,
+          attack=0.0005,
+          decay=0.06,
           sustain=0.0,
-          release_ms=40.0,
+          release=0.04,
         ),
       ),
       (
@@ -32,10 +32,10 @@ fn test_drum(drum : @score.Drum) -> @moondsp.AnalyzedGraph {
 fn test_voice(_ : @score.Instrument) -> NoteVoice {
   {
     waveform: Sine,
-    attack_ms: 10.0,
-    decay_ms: 100.0,
+    attack: 0.01,
+    decay: 0.1,
     sustain: 0.7,
-    release_ms: 300.0,
+    release: 0.3,
     lpf_hz: 8000.0,
     lpf_q: 0.707,
     amount: 1.0,
@@ -56,10 +56,10 @@ fn test_player(
     drum: test_drum,
     instrument: i => test_voice(i).template(),
     sampler: {
-      attack_ms: 0.0,
-      decay_ms: 0.0,
+      attack: 0.0,
+      decay: 0.0,
       sustain: 1.0,
-      release_ms: 10.0,
+      release: 0.01,
       lpf_hz: 8000.0,
       lpf_q: 0.707,
       amount: 1.0,
@@ -231,10 +231,10 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   )
   let pool = make_sample_pool(
     {
-      attack_ms: 0.0,
-      decay_ms: 0.0,
+      attack: 0.0,
+      decay: 0.0,
       sustain: 1.0,
-      release_ms: 10.0,
+      release: 0.01,
       lpf_hz: 8000.0,
       lpf_q: 0.707,
       amount: 1.0,
@@ -333,10 +333,10 @@ fn rendered_with(
     drum: test_drum,
     instrument: _ => instrument(),
     sampler: {
-      attack_ms: 0.0,
-      decay_ms: 0.0,
+      attack: 0.0,
+      decay: 0.0,
       sustain: 1.0,
-      release_ms: 10.0,
+      release: 0.01,
       lpf_hz: 8000.0,
       lpf_q: 0.707,
       amount: 1.0,
@@ -369,10 +369,10 @@ test "a custom note template plays through the player with Note on its oscillato
         (
           "env",
           @moondsp.DspNode::adsr(
-            attack_ms=1.0,
-            decay_ms=50.0,
+            attack=0.001,
+            decay=0.05,
             sustain=0.5,
-            release_ms=20.0,
+            release=0.02,
           ),
         ),
         (
@@ -426,10 +426,10 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
         (
           "env",
           @moondsp.DspNode::adsr(
-            attack_ms=10.0,
-            decay_ms=100.0,
+            attack=0.01,
+            decay=0.1,
             sustain=0.7,
-            release_ms=300.0,
+            release=0.3,
           ),
         ),
         (
@@ -465,10 +465,10 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
     pitch_node: "osc",
     pitch_slot: Value0,
     controls: [
-      control(Attack, "env", @moondsp.GraphParamSlot::Value0, SecondsToMs),
+      control(Attack, "env", @moondsp.GraphParamSlot::Value0, Linear),
       control(Decay, "env", @moondsp.GraphParamSlot::Value1, Linear),
       control(Sustain, "env", @moondsp.GraphParamSlot::Value2, Linear),
-      control(Release, "env", @moondsp.GraphParamSlot::Value3, SecondsToMs),
+      control(Release, "env", @moondsp.GraphParamSlot::Value3, Linear),
       control(Lpf, "lpf", @moondsp.GraphParamSlot::Value0, Linear),
       control(LpfResonance, "lpf", @moondsp.GraphParamSlot::Value1, Linear),
       control(Hpf, "hpf", @moondsp.GraphParamSlot::Value0, Linear),
@@ -501,10 +501,10 @@ fn setup_error(
       drum: test_drum,
       instrument,
       sampler: {
-        attack_ms: 0.0,
-        decay_ms: 0.0,
+        attack: 0.0,
+        decay: 0.0,
         sustain: 1.0,
-        release_ms: 10.0,
+        release: 0.01,
         lpf_hz: 8000.0,
         lpf_q: 0.707,
         amount: 1.0,
@@ -590,36 +590,32 @@ fn sustained_note_rms(
 }
 
 ///|
-test "a note's sustain sets its level after the decay, and its decay in ms how long it falls" {
-  let envelope = (decay_ms : Double, sustain : Double) => {
-    @pattern.ControlMap::single(Decay, decay_ms).set(Sustain, sustain)
+test "a note's sustain sets its level after the decay, and its decay how long it falls" {
+  let envelope = (decay : Double, sustain : Double) => {
+    @pattern.ControlMap::single(Decay, decay).set(Sustain, sustain)
   }
   // Past a 20 ms decay, the level follows the sustain.
   let quiet = sustained_note_rms(
-    envelope(20.0, 0.2),
+    envelope(0.02, 0.2),
     from_ms=300.0,
     to_ms=500.0,
   )
-  let loud = sustained_note_rms(envelope(20.0, 0.8), from_ms=300.0, to_ms=500.0)
+  let loud = sustained_note_rms(envelope(0.02, 0.8), from_ms=300.0, to_ms=500.0)
   assert_true(quiet > 0.0)
   assert_true(loud / quiet > 3.5 && loud / quiet < 4.5)
   // 100-200 ms in, a 400 ms decay is still falling from the peak, while a
   // 20 ms decay has reached the same sustain.
-  let fast = sustained_note_rms(envelope(20.0, 0.2), from_ms=100.0, to_ms=200.0)
-  let slow = sustained_note_rms(
-    envelope(400.0, 0.2),
-    from_ms=100.0,
-    to_ms=200.0,
-  )
+  let fast = sustained_note_rms(envelope(0.02, 0.2), from_ms=100.0, to_ms=200.0)
+  let slow = sustained_note_rms(envelope(0.4, 0.2), from_ms=100.0, to_ms=200.0)
   assert_true(slow > fast * 2.0)
   // Once both decays end, both notes sit at the sustain.
   let fast_after = sustained_note_rms(
-    envelope(20.0, 0.2),
+    envelope(0.02, 0.2),
     from_ms=600.0,
     to_ms=800.0,
   )
   let slow_after = sustained_note_rms(
-    envelope(400.0, 0.2),
+    envelope(0.4, 0.2),
     from_ms=600.0,
     to_ms=800.0,
   )
@@ -642,10 +638,10 @@ fn layered_template(
           (
             "env",
             @moondsp.DspNode::adsr(
-              attack_ms=1.0,
-              decay_ms=1.0,
+              attack=0.001,
+              decay=0.001,
               sustain=1.0,
-              release_ms=20.0,
+              release=0.02,
             ),
           ),
           (

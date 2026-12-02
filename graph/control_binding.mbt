@@ -5,8 +5,6 @@ pub(all) enum ControlUnit {
   Linear
   /// MIDI note number to Hz.
   MidiToHz
-  /// Seconds to milliseconds.
-  SecondsToMs
 }
 
 ///|
@@ -20,7 +18,6 @@ fn ControlUnit::to_model(self : ControlUnit) -> @binding.ControlUnit {
   match self {
     Linear => Linear
     MidiToHz => MidiToHz
-    SecondsToMs => SecondsToMs
   }
 }
 
@@ -29,7 +26,6 @@ fn ControlUnit::from_model(unit : @binding.ControlUnit) -> ControlUnit {
   match unit {
     Linear => Linear
     MidiToHz => MidiToHz
-    SecondsToMs => SecondsToMs
   }
 }
 
