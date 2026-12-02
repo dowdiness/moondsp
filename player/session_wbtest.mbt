@@ -422,3 +422,54 @@ test "names and content edits play on without a restart" {
   render_blocks(player, 4)
   assert_true(submit(player, "note(\"52 54\")", restart=false) is None)
 }
+
+///|
+test "a score ends where its player reaches Ended" {
+  let player = test_player()
+  let cycle_samples = 48000L * 4L * 60L / 90L
+  let song = player.compile(
+    @mini.PlaybackInput::text(
+      "song(bpm(90),section(\"a\",3/4,note(\"60\")),part(\"a1\",\"a\"))",
+    ),
+  )
+  let rate = @moondsp.SampleRate(48000.0)
+  guard song.end() is Some(end_) else { fail("expected a finite song") }
+  assert_eq(
+    song.sample_at(end_, sample_rate=rate),
+    Some(cycle_samples * 3L / 4L),
+  )
+  assert_eq(
+    song.sample_at(@pattern.Rational::from_int(1), sample_rate=rate),
+    Some(cycle_samples),
+  )
+  assert_eq(song.sample_at(@pattern.Rational(-1L, 4L), sample_rate=rate), None)
+  player.restart(song)
+  render_blocks(player, 96000 / 128 - 1)
+  assert_eq(player.state(), Playing)
+  render_blocks(player, 1)
+  assert_eq(player.state(), Ended)
+  assert_eq(player.sample_position(), (cycle_samples * 3L / 4L).to_double())
+  let repeating = player.compile(
+    @mini.PlaybackInput::text(
+      "song(section(\"a\",1,note(\"60\")),part(\"a1\",\"a\")).repeat()",
+    ),
+  )
+  assert_true(repeating.end() is None)
+  assert_true(
+    player.compile(@mini.PlaybackInput::text(HELD_NOTE)).end() is None,
+  )
+}
+
+///|
+test "a player renders blocks of its context's size" {
+  for size in [64, 128] {
+    let player = test_player(block_size=size)
+    assert_eq(player.block_size(), size)
+    assert_true(submit(player, HELD_NOTE) is None)
+    let wrong = @moondsp.AudioBuffer::filled(size + 1)
+    assert_eq(
+      player.process(wrong, wrong),
+      Some(BufferSizeMismatch(expected=size, actual=size + 1)),
+    )
+  }
+}

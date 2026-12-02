@@ -41,6 +41,11 @@ pub fn Player::Player(
 }
 
 ///|
+pub fn Player::block_size(self : Player) -> Int32 {
+  self.context.block_size()
+}
+
+///|
 /// Reclaim replaced waveforms no sounding sampler voice reads. Call before
 /// loading a waveform into this player's context store (ADR-0026). Allocates
 /// nothing; the pool stays private to the player.
