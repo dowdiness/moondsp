@@ -325,6 +325,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   indices that compile already proves. A rejected control batch is now found
   before anything is applied, so a batch no longer copies the graph to stage
   its changes.
+- **Breaking:** `BoundVoicePool::followed` and `VoiceFollower::key`/`read`
+  are replaced by `BoundVoicePool::followed_key` and `followed_reader`, and
+  `ControlBindingMap::each_target` by `ControlBindingMap::in_order`, which
+  lists each binding's key and target in binding order. A note's onset no
+  longer allocates closures or a follower per followed key.
 - The demo page `web/index.html` loses its Pattern Mode, and the demo
   worklet `web/processor.js` its scheduler mode. Pattern and song playback
   has one worklet, `web/scheduler-processor.js`, used by the live editor.

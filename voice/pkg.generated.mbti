@@ -50,7 +50,8 @@ pub fn BoundVoicePool::apply_voice_control_result(Self, VoiceHandle, @graph.Grap
 pub fn BoundVoicePool::apply_voice_controls_result(Self, VoiceHandle, Array[@graph.GraphControl]) -> Result[Unit, VoiceControlError]
 pub fn BoundVoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn BoundVoicePool::follow(Self, VoiceHandle, VoiceFollower) -> FollowError?
-pub fn BoundVoicePool::followed(Self, VoiceHandle, Int32) -> VoiceFollower?
+pub fn BoundVoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
+pub fn BoundVoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
 pub fn BoundVoicePool::follower(Self, @control.Control, (Int64, Int64) -> @control.ControlValue) -> VoiceFollower?
 pub fn BoundVoicePool::kill_all(Self) -> Unit
 pub fn BoundVoicePool::kill_result(Self, VoiceHandle) -> Result[Unit, VoiceControlError]
@@ -116,8 +117,6 @@ pub impl Show for VoiceControlError
 pub struct VoiceFollower {
   // private fields
 }
-pub fn VoiceFollower::key(Self) -> @control.Control
-pub fn VoiceFollower::read(Self) -> (Int64, Int64) -> @control.ControlValue
 
 #derive(Eq, @debug.Debug)
 pub struct VoiceHandle {

@@ -287,9 +287,7 @@ fn BoundTarget::from_internal(target : @binding.ValidTarget) -> BoundTarget {
 /// `ControlBindingBuilder::build` makes one; rebuild it for another template.
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
-  /// Each binding's key and target, in binding order.
-  priv order_keys : ReadOnlyArray[K]
-  priv order : ReadOnlyArray[BoundTarget]
+  priv order : ReadOnlyArray[(K, BoundTarget)]
   /// Each bound key once, in the order of its first binding.
   priv keys : ReadOnlyArray[K]
   /// The targets of `keys[i]`, in binding order, and the default its first
@@ -308,14 +306,12 @@ pub extend ControlBindingMap with Eq::{not_equal, equal}
 fn[K : Eq] ControlBindingMap::from_internal(
   raw : @binding.ControlBindingMap[K],
 ) -> ControlBindingMap[K] {
-  let order_keys : Array[K] = []
-  let order : Array[BoundTarget] = []
+  let order : Array[(K, BoundTarget)] = []
   let keys : Array[K] = []
   let groups : Array[Array[BoundTarget]] = []
   raw.each_binding((key, target) => {
     let target = BoundTarget::from_internal(target)
-    order_keys.push(key)
-    order.push(target)
+    order.push((key, target))
     match keys.search(key) {
       Some(index) => groups[index].push(target)
       None => {
@@ -325,7 +321,6 @@ fn[K : Eq] ControlBindingMap::from_internal(
     }
   })
   {
-    order_keys: ReadOnlyArray::from_array(order_keys),
     order: ReadOnlyArray::from_array(order),
     defaults: ReadOnlyArray::makei(keys.length(), i => {
       raw.default_value(keys[i]).unwrap()
@@ -343,6 +338,15 @@ pub fn[K] ControlBindingMap::keys(
   self : ControlBindingMap[K],
 ) -> ReadOnlyArray[K] {
   self.keys
+}
+
+///|
+/// Each binding's key and target, in binding order: the order a note's onset
+/// writes them.
+pub fn[K] ControlBindingMap::in_order(
+  self : ControlBindingMap[K],
+) -> ReadOnlyArray[(K, BoundTarget)] {
+  self.order
 }
 
 ///|
@@ -382,16 +386,18 @@ pub fn[K] ControlBindingMap::resolve_controls(
   value_of : (K) -> Double?,
 ) -> Array[GraphControl] {
   let result : Array[GraphControl] = []
-  for index in 0..<self.order.length() {
-    match (self.order[index], value_of(self.order_keys[index])) {
-      (Graph(target, unit~, scale~), Some(value)) =>
-        result.push(
-          GraphControl::set_param(
-            target.node(),
-            target.slot(),
-            unit.convert(value) * scale,
-          ),
-        )
+  for binding in self.order {
+    match binding {
+      (key, Graph(target, unit~, scale~)) =>
+        if value_of(key) is Some(value) {
+          result.push(
+            GraphControl::set_param(
+              target.node(),
+              target.slot(),
+              unit.convert(value) * scale,
+            ),
+          )
+        }
       _ => ()
     }
   }
@@ -413,21 +419,6 @@ pub fn[K : Eq] ControlBindingMap::bindings(
     }
   }
   None
-}
-
-///|
-/// Visit each binding whose key `value_of` gives a value, with that value in
-/// score units, in binding order: the order a note's onset writes them.
-pub fn[K] ControlBindingMap::each_target(
-  self : ControlBindingMap[K],
-  value_of : (K) -> Double?,
-  f : (BoundTarget, Double) -> Unit,
-) -> Unit {
-  for index in 0..<self.order.length() {
-    if value_of(self.order_keys[index]) is Some(value) {
-      f(self.order[index], value)
-    }
-  }
 }
 
 ///|

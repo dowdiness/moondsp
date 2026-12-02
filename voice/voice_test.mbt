@@ -1247,6 +1247,48 @@ test "instrument gate follows template changes without mutating note controls" {
 }
 
 ///|
+test "a held note sustains at full level until its gate ends" {
+  let template = AnalyzedGraph::analyze([
+    DspNode::constant(1.0),
+    DspNode::adsr(attack_ms=10.0, decay_ms=10.0, sustain=0.5, release_ms=100.0),
+    DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
+    DspNode::output(2),
+  ])
+  let bindings = ControlBindingBuilder()
+    .bind(
+      key=@control.Control::Attack,
+      node_index=1,
+      slot=GraphParamSlot::Value0,
+      unit=SecondsToMs,
+    )
+    .bind(key=Decay, node_index=1, slot=GraphParamSlot::Value1)
+    .bind(key=Sustain, node_index=1, slot=GraphParamSlot::Value2)
+    .bind(
+      key=Release,
+      node_index=1,
+      slot=GraphParamSlot::Value3,
+      unit=SecondsToMs,
+    )
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=100)
+  fn level(controls : Map[@control.Control, Double]) -> Double raise {
+    let pool = @voice.BoundVoicePool(template, ctx, bindings, max_voices=1)
+    ignore(pool.note_on(controls).unwrap())
+    let left = AudioBuffer::filled(100)
+    let right = AudioBuffer::filled(100)
+    for _ in 0..<3 {
+      left.fill(0.0)
+      right.fill(0.0)
+      pool.process(ctx, left, right)
+    }
+    left.get(99)
+  }
+  let event = level(fixed([(Sustain, 0.25)]))
+  let held = level(fixed([(Sustain, 0.25), (Hold, 1.0)]))
+  // After attack and decay, an event-gated note sits at its sustain level.
+  assert_true((held / event - 4.0).abs() < 0.000001)
+}
+
+///|
 test "followed values reach a releasing voice and end with the voice's slot" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.BoundVoicePool(
@@ -1320,7 +1362,7 @@ test "follow refuses a stale handle, an earlier template's follower, and a key t
     pool.follow(handle, pool.follower(Gain, quarter).unwrap()),
     Some(KeyAlreadyFollowed),
   )
-  assert_true(pool.followed(handle, 1) is None)
+  assert_true(pool.followed_key(handle, 1) is None)
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
   pool.process(ctx, left, right)
@@ -1502,8 +1544,9 @@ test "controls fixed at onset get no follower; speed and gain follow" {
   )
   let handle = pool.note_on(SliceRamp::{ }).unwrap()
   let followed = []
-  while pool.followed(handle, followed.length()) is Some(follower) {
-    followed.push(follower.key())
+  while pool.followed_key(handle, followed.length()) is Some(key) {
+    assert_true(pool.followed_reader(handle, followed.length()) is Some(_))
+    followed.push(key)
   }
   assert_eq(followed, [@control.Control::Speed, Gain])
 }
@@ -1608,7 +1651,7 @@ test "one follower sets every target its key binds, each at its scale" {
   let quarter = (_ : Int64, _ : Int64) => @control.ControlValue::of(0.25)
   assert_eq(pool.follow(handle, pool.follower(Lpf, quarter).unwrap()), None)
   // One follower for the key, however many targets it binds.
-  assert_true(pool.followed(handle, 1) is None)
+  assert_true(pool.followed_key(handle, 1) is None)
   pool.update_follows(0L, 1L)
   // 0.25 × 0.5: only the first target would give 0.25, only the second 0.5.
   assert_true((level() / full - 0.125).abs() < 0.000001)

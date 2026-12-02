@@ -74,7 +74,7 @@ fn PatternScheduler::follow_voice(
   controls : @pattern.Controls,
 ) -> Unit {
   guard self.signal_observer is Some(_) &&
-    self.pools[instrument].followed(handle, 0) is Some(_) else {
+    self.pools[instrument].followed_key(handle, 0) is Some(_) else {
     return
   }
   let following = self.following
@@ -106,12 +106,14 @@ fn PatternScheduler::observe_followed(
       let material = (cycle - controls.material_origin().to_double()) *
         controls.material_rate().to_double()
       let mut follower_index = 0
-      while pool.followed(handle, follower_index) is Some(follower) {
+      while pool.followed_key(handle, follower_index) is Some(key) {
+        let index = follower_index
         follower_index += 1
-        guard controls.signal_source(follower.key()) is Some(signal) else {
+        guard controls.signal_source(key) is Some(signal) &&
+          pool.followed_reader(handle, index) is Some(read) else {
           continue
         }
-        let value = follower.read()(at.num, at.den)
+        let value = read(at.num, at.den)
         if !value.is_absent() {
           report(sample, signal, material, value.unwrap_or(0.0))
         }

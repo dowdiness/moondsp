@@ -226,11 +226,11 @@ test "bindings convert score units and route voice-frame keys" {
   @debug.assert_eq(map.default_value("pan"), Some(0.0))
   let voice = []
   let controls = { "note": 60.0, "pan": -1.0 }
-  map.each_target(key => controls.get(key), (target, value) => {
-    if target is Voice(param) {
+  for binding in map.in_order() {
+    if binding is (key, Voice(param)) && controls.get(key) is Some(value) {
       voice.push((param, value))
     }
-  })
+  }
   @debug.assert_eq(voice, [(@moondsp.VoiceParam::Pan, -1.0)])
 }
 
@@ -269,11 +269,11 @@ test "one key drives several targets, each at its own scale" {
   assert_true((map.default_value("note").unwrap() - 57.0).abs() < 0.000000001)
   // The key's voice-frame binding is a third target.
   let voice = []
-  map.each_target(key => controls.get(key), (target, value) => {
-    if target is Voice(param) {
+  for binding in map.in_order() {
+    if binding is (key, Voice(param)) && controls.get(key) is Some(value) {
       voice.push((param, value))
     }
-  })
+  }
   @debug.assert_eq(voice, [(@moondsp.VoiceParam::Gain, 69.0)])
 }
 
