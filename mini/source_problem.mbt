@@ -23,8 +23,6 @@ pub(all) enum SourceLimit {
   Length
   /// Brackets, calls, or transform chains nested deeper than this.
   Nesting(Int32)
-  /// More than 512 syntax nodes, or syntax deeper than 32, under admission.
-  SyntaxNodes
   /// A pattern could make one player query expand too far.
   PatternExpansion
   /// Overlapping song parts could make one player query expand too far.
@@ -52,12 +50,12 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
       match limit {
         Length => "playback source exceeds 8192 characters"
         Nesting(depth) => "source exceeds nesting depth \{depth}"
-        SyntaxNodes => "playback source exceeds 512 syntax nodes or depth 32"
         PatternExpansion => "playback source exceeds the query expansion limit"
         ArrangementExpansion =>
           "playback arrangement exceeds the query expansion limit"
         Occurrences => "playback arrangement exceeds 128 occurrences"
-        EuclideanSteps => "playback Euclidean rhythm exceeds 128 steps"
+        EuclideanSteps =>
+          "Euclidean rhythm exceeds \{EUCLIDEAN_STEP_LIMIT} steps"
         NotationNodes => "notation projection exceeds 256 source nodes"
       }
   }

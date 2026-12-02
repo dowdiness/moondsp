@@ -202,7 +202,8 @@ priv struct NotationLayer[W] {
 /// the notation language holds in it, so readers turn it into a document,
 /// query work, a projection, or source facts without checking it again.
 /// Parsing refuses a rule broken as a `Mistake`, and nesting deeper than its
-/// own recursion bound as `OverLimit(Nesting)`; what playback can afford is
+/// own recursion bound as `OverLimit(Nesting)` and a Euclidean rhythm over
+/// its step limit as `OverLimit(EuclideanSteps)`; what a query may cost is
 /// left to playback admission.
 priv struct NotationSyntax[W] {
   /// Whole-source span of the quoted content.
@@ -251,6 +252,7 @@ fn[W] NotationSyntax::read(
     cursor: { input: content, offset: at, pos: 0, },
     vocabulary,
     depth: 0,
+    tallest: 0,
     degrade_draws: 0,
     complete_words: [],
   }
@@ -332,7 +334,11 @@ fn NotationCursor::ends_word(self : NotationCursor) -> Bool {
 priv struct NotationParser[W] {
   cursor : NotationCursor
   vocabulary : NotationVocabulary[W]
+  /// Brackets open around the step being read.
   mut depth : Int32
+  /// The most levels any step read so far in the innermost open group nests:
+  /// its brackets and modifiers, each of which wraps the step once more.
+  mut tallest : Int32
   /// `?` read so far.
   mut degrade_draws : Int32
   /// Spans of the complete words read so far, in source order.
@@ -452,10 +458,16 @@ fn[W] NotationParser::parse_step(
   }
   let cursor = self.cursor
   let start = cursor.pos
+  // Levels this step nests, counting from its own bracket depth.
+  let mut height = 0
   let body : NotationBody[W] = if cursor.next_is('[') {
     cursor.pos += 1
     self.depth += 1
+    let outer = self.tallest
+    self.tallest = 0
     let layers = self.parse_layers()
+    height = self.tallest + 1
+    self.tallest = outer
     self.depth -= 1
     guard cursor.next_is(']') else {
       raise cursor.mistake(cursor.pos, "expected ']'")
@@ -480,6 +492,11 @@ fn[W] NotationParser::parse_step(
     let kind : NotationModifierKind = match cursor.input[cursor.pos] {
       '(' => {
         let written = cursor.read_euclid_arguments()
+        // Every step becomes a slot of the lowered pattern, so the rhythm is
+        // refused before anything allocates one.
+        guard written.steps <= EUCLIDEAN_STEP_LIMIT else {
+          raise OverLimit(EuclideanSteps)
+        }
         Euclid(
           @pattern.EuclidRhythm::new(
             pulses=written.pulses,
@@ -513,8 +530,13 @@ fn[W] NotationParser::parse_step(
       }
       _ => break
     }
+    height += 1
+    guard self.depth + height <= NOTATION_NESTING_LIMIT else {
+      raise OverLimit(Nesting(NOTATION_NESTING_LIMIT))
+    }
     modifiers.push({ kind, span: cursor.span_from(modifier_start), })
   }
+  self.tallest = self.tallest.max(height)
   { body, modifiers, weight, }
 }
 
@@ -867,3 +889,7 @@ fn NotationCursor::read_number(
   }
   parse_double_manual(self.input, start, self.pos)
 }
+
+///|
+/// The most steps a Euclidean rhythm may have.
+const EUCLIDEAN_STEP_LIMIT : Int32 = 128

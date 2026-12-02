@@ -119,7 +119,7 @@ test "bounded play source preserves ordinary musical output" {
 ///|
 test "bounded play source rejects amplification before querying future branches" {
   let sources = [
-    "note(\"60\").fast(100000)", "note(\"60*100000\")", "note(\"60*1000 ~\")", "let dense = note(\"60\").fast(1000); dense.fast(1000)",
+    "note(\"60\").fast(100000)", "note(\"60*100000\")", "let dense = note(\"60\").fast(1000); dense.fast(1000)",
     "note(\"60\").every(1000000,fast(100000))", "note(\"60\").jux(fast(100000))",
     "song(section(\"a\",1,note(\"60\").fast(100000)),part(\"a1\",\"a\"))",
   ]
@@ -128,6 +128,11 @@ test "bounded play source rejects amplification before querying future branches"
       parse_play_source(source, query_window=calibrated_window()) is Err(_),
     )
   }
+  // A thousand notes in half a cycle cost a block query about 60 events.
+  assert_true(
+    parse_play_source("note(\"60*1000 ~\")", query_window=calibrated_window())
+    is Ok(_),
+  )
 }
 
 ///|

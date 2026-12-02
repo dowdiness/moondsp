@@ -224,8 +224,8 @@ test "workload rejection preserves the accepted song voices and all clocks" {
   assert_true(submit(player, HELD_NOTE) is None)
   render_blocks(player, 1)
   let rejected = [
-    "note(\"60\").fast(100000)", "note(\"60*1000 ~\")", "note(\"60\").every(1000000,fast(100000))",
-    "song(section(\"a\",1,s(\"bd(1,100000)\")),part(\"r\",\"a\"))", "note(\"60\").slow(1000000000).slow(1000000000)",
+    "note(\"60\").fast(100000)", "note(\"60\").every(1000000,fast(100000))", "song(section(\"a\",1,s(\"bd(1,100000)\")),part(\"r\",\"a\"))",
+    "note(\"60\").slow(1000000000).slow(1000000000)",
   ]
   for source in rejected {
     assert_rejected(submit(player, source, restart=false))

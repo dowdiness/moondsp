@@ -73,13 +73,17 @@ its own playback material, so admission must run before lowering.
    capped at the occurrence count, and doubled when the song repeats.
 
 7. **The notation projection asks for the cost of a query that starts on a
-   cycle boundary.** It needs no separate flag. A sequence's density is its
-   densest slot's, which overcounts a whole-cycle window; the projection
-   therefore stops at `[~ 60]*127` instead of `*128`, and no average-density
-   term is added for it.
+   cycle boundary, and bounds only its work, depth and growth.** The editor
+   already counts the events the projection query returns against its
+   256-occurrence limit, so the projection does not compare the event bound
+   with it a second time. A sequence's density is its densest slot's, which
+   overcounts a whole-cycle window (a layer whose weights total 256 has 17
+   events and an event bound of 257); with the count as the only event limit,
+   that overcount costs the projection nothing, and no whole-cycle or
+   average-density term is added to `pattern` for it.
 
-8. **`mini` keeps only construction limits**: source length, syntax nodes,
-   nesting, Euclid steps, weights and occurrences. `MiniQueryWork`, its
+8. **`mini` keeps only construction limits**: source length, nesting, Euclid
+   steps, weights and occurrences. `MiniQueryWork`, its
    estimate, `aligned`, the width guard and the per-expression check leave
    `mini`.
 

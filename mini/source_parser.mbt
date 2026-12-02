@@ -122,6 +122,9 @@ fn parse_tracked_source(
         doc
       }
     }
+    if admission is Some(admission) {
+      admission.pattern(doc)
+    }
     {
       body: Pattern(doc),
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),

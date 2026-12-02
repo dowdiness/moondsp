@@ -407,7 +407,7 @@ fn notation_projection_json(
   }
   let rests = if kind == "note" && has_rests {
     let rest_content = notation_projection_rest_source(content, nodes)
-    // Sounding a rest changes the admission model's event/work bound.
+    // Sounding a rest changes what the query costs.
     match @mini.project_notation_nodes("note", rest_content) {
       Err(message) => raise InvalidEdit(message)
       Ok(_) => ()

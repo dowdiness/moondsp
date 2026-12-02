@@ -343,3 +343,55 @@ work, depth and magnitude. Depth held everywhere from the start.
 The counters cost no measurable query time: `bench/exact_origin/query` and
 `bench/jux/query` (release wasm-gc) moved by 0 to 10% between runs either
 way, the same as the spread between runs without them.
+
+## ADR-0039 steps 4 and 5: after the switch, 2026-12-01
+
+Admission now reads `query_cost`, with the work limit of 3,500. The same
+scratch harness as the first table, with each source's `query_cost` against
+the counted worst block (calls plus returned events plus fold steps) over 4
+cycles from cycle 0 and from cycle 1,000,000. Every pair produced the same
+events.
+
+| Source | Events bound, 1/90 | Work bound, 1/90 | Counted worst work, 1/90 | Work bound, 2/45 | Counted worst work, 2/45 |
+|---|---:|---:|---:|---:|---:|
+| arpeggio, nested `[4 notes]*4` ×4, `.slow(4)` | 3 | 51 | 35 | 60 | 39 |
+| arpeggio, flat 64 steps, `.slow(4)` | 3 | 29 | 23 | 35 | 23 |
+| `[[60 62]*2 [64 65]*2]*4` | 3 | 55 | 39 | 78 | 52 |
+| same, flat 32 steps | 3 | 25 | 17 | 34 | 24 |
+| `s("[hh*4] [hh*4] [hh*4] [hh*4]")` | 3 | 31 | 25 | 37 | 25 |
+| `s(...)`, flat 16 steps | 3 | 23 | 17 | 28 | 17 |
+| 7-part stack, nested | 15 | 339 | 205 | 386 | 234 |
+| 7-part stack, flat | 15 | 237 | 147 | 271 | 158 |
+
+The old estimate gave the nested arpeggio 32 events against 2; both now get
+3. The nested spellings' work bounds are 1.3 to 2.3 times the flat ones',
+and their counted work is 1.4 to 2.3 times: the remaining difference is real
+query work, since each slot of a nested sequence is one more query call.
+
+The repeating 7-part song (two 4-cycle sections) is accepted at both widths.
+Still refused at 2/45: `fast(100000)`, `60*100000`, `dense.fast(1000)`,
+`every(1000000, fast(100000))`, `jux(fast(100000))`, and, at 1/90, a 40-level
+alias DAG (`stack(a, a.fast(2))` at each level). A chain of 420 `rev()`
+definitions is refused for depth without exhausting the stack.
+`note("60*1000 ~")` is accepted.
+
+The notation projection bounds only the work, depth and growth of its one
+`[0, span)` query; the editor counts the events it returns. A first version
+also compared the event bound with 256, which refused two notations the live
+editor tests edit: 85 `C` chords (255 events, bound 258) and a note layer
+whose weights total 256 (17 events, bound 257). Across every notation literal
+in the shipped sources, the projection's work bound is 1.1 to 3.7 times its
+counted work (largest bound 828). Near the limit:
+
+| Notation | Events | Work bound | Counted work | Projected |
+|---|---:|---:|---:|---|
+| `chord("C" ×85)` | 255 | 3,357 | 2,468 | yes |
+| 15 × `C4@16`, `D4@15 E4` | 17 | 2,316 | 122 | yes |
+| `[0 60]*128` (rest probe of `[~ 60]*128`) | 256 | 2,832 | 2,309 | yes, 128 + 128 |
+| `chord("Cmaj7" ×64)` | 256 | 3,318 | 2,435 | yes |
+| `[[c4 e4] [g4 b4]]*64` | 256 | 3,990 | 3,077 | no, work |
+| `[[[[[[c4 e4] g4] b4] d5] f5] a5]*36` | 252 | 66,646 | 4,073 | no, work |
+
+The last two are refused for work although they return at most 256 events:
+deeply nested notation near the event limit costs more than one block's
+work, and the slot rule overcounts it.

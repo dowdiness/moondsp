@@ -1608,24 +1608,27 @@ Parsing, lowering, and pattern queries still allocate in the audio owner.
 The ownership contract does not promise glitch-free live editing or freedom
 from underruns. Arbitrary seeks are outside this API.
 
-Player admission bounds source construction and query expansion before accepting
-a new performance. It evaluates the shared mini syntax and notation grammar,
-including referenced bindings, future conditional transforms, scalar-control
-cross-products, and the full-cycle child queries used by sequence. Arrangement
-bounds account for overlap, minimum section length, and repeat-boundary splitting,
-not the sum of every sequential section as though all played simultaneously.
+Player admission bounds source construction and query cost before accepting
+a new performance. Every finished pattern document carries an upper bound on
+what one query of its lowering costs (ADR-0039): the events it returns, the
+query calls and returned events it counts plus each control-merge fold step,
+how deep its calls nest, and how far its exact times grow. Admission reads
+that bound for the player's longest block, once for a pattern's root and once
+per song section, before lowering. Arrangement bounds account for overlap,
+minimum section length, and repeat-boundary splitting, not the sum of every
+sequential section as though all played simultaneously.
 
 | Admission resource | Limit |
 |---|---|
 | Source text | 8,192 UTF-16 code units |
-| Expression AST | 512 nodes; nesting depth 32 |
-| Lexical nesting / expanded query plan | 32 / 64 levels |
+| Lexical and notation nesting | 32 levels; each notation modifier is one level |
+| Query call depth | 64 nested calls |
 | Euclidean rhythm | 128 steps |
 | Arrangement | 128 occurrences, including fills |
 | Source and retained material entries | 256 per routed scheduler, including future occurrences and material awaiting replacement/removal |
-| Candidate events | Conservative bound of 256 per source query window |
-| Query work | 65,536 structural expansion/control-fold units |
-| Composed exact-time factors | Numerator/denominator magnitude product at most 1,000,000,000 |
+| Events | 256 per block query |
+| Query work | 3,500 counted units per block query: one third of a 2.667 ms quantum at 250 ns per unit, measured in a Chromium AudioWorklet (`docs/performance/2026-11-27-playback-admission-sequences.md`) |
+| Exact-time growth | At most 1,000,000,000 times the query's own times |
 
 `PlaybackController` rejects oversized strings before its per-character WASM
 transfer; MoonBit checks the same bound independently for direct callers.
@@ -1636,9 +1639,9 @@ bounded recursive descent also checks its own depth before descending.
 The window comes from `Tempo::span_for_samples` at the actual sample rate and
 block size, using the maximum supported tempo (1000 BPM). Demo tempo changes
 therefore cannot bypass admission. The same canonical conversion checks repeat
-periods without reconstructing millibpm in the browser host. Limits also apply
-to intermediate expressions and can reject sources whose final transform would
-reduce their cost. Direct Mini parsers remain unrestricted unless
+periods without reconstructing millibpm in the browser host. Only the finished
+document is bounded, so a transform that reduces its child's cost is credited.
+Direct Mini parsers remain unrestricted unless
 `PlaybackInput::compile(query_window=window)` is requested.
 
 The scheduler owns the window. `@scheduler.max_query_window_for(sample_rate~,

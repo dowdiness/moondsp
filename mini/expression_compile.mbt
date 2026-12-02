@@ -9,8 +9,6 @@ fn MiniCallback::operation(self : MiniCallback) -> @pattern.TimeTransform {
 
 ///|
 priv struct MiniDefinition {
-  /// The resolved body, which playback admission assesses.
-  syntax : ResolvedMiniExpr
   body : Score
   name_span : MiniSpan
 }

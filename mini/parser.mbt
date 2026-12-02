@@ -506,16 +506,9 @@ fn Parser::parse_bindings(
     // Compile unused declarations too; publish a name only after success.
     let syntax = resolve_mini_expr(self.parse_syntax_expr(), self.bindings)
     let name_span = self.last_binding_span
-    if self.admission is Some(admission) {
-      ignore(admission.definition(name_span, syntax))
-    }
     self.skip_whitespace()
     self.expect_char(';')
-    self.bindings[name] = {
-      syntax,
-      body: compile_score(syntax, builder),
-      name_span,
-    }
+    self.bindings[name] = { body: compile_score(syntax, builder), name_span, }
   }
 }
 

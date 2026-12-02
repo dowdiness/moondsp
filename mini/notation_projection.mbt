@@ -184,18 +184,10 @@ pub fn project_notation_nodes(
   }
   match kind {
     "drum" =>
-      project_notation(content, sound_names(), MiniDocBuilder::sound_name_doc, _ => {
-        Atom
-      })
-    "note" =>
-      project_notation(content, pitches(), MiniDocBuilder::pitch_doc, _ => Atom)
+      project_notation(content, sound_names(), MiniDocBuilder::sound_name_doc)
+    "note" => project_notation(content, pitches(), MiniDocBuilder::pitch_doc)
     "chord" =>
-      project_notation(
-        content,
-        chord_names(),
-        MiniDocBuilder::chord_name_doc,
-        ChordName::query_work,
-      )
+      project_notation(content, chord_names(), MiniDocBuilder::chord_name_doc)
     _ => Err("kind must be note, drum, or chord")
   }
 }
@@ -205,7 +197,6 @@ fn[W] project_notation(
   content : String,
   vocabulary : NotationVocabulary[W],
   word_doc : (MiniDocBuilder, W, MiniSpan) -> ScoreDoc raise SourceProblem,
-  word_work : (W) -> MiniQueryWork,
 ) -> Result[Json, String] {
   let syntax = NotationSyntax::parse(content, vocabulary, at=0) catch {
     problem => return Err(problem.to_string())
@@ -216,19 +207,19 @@ fn[W] project_notation(
   }
   // A reduced p/q period repeats on the integer-cycle grid after p cycles.
   // Ceil(p/q) is not a repeat span (e.g. 3/2 needs 3 cycles, not 2).
-  let pattern = MiniDocBuilder().notation_doc(syntax, word_doc).lower().pat() catch {
+  let doc = MiniDocBuilder().notation_doc(syntax, word_doc) catch {
+    _ => return Err("internal mini PatternDoc lowering failed")
+  }
+  let pattern = doc.lower().pat() catch {
       _ => return Err("internal mini PatternDoc lowering failed")
     }
   let span = pattern.entry_period().num.to_double().max(1.0)
   guard span <= 16.0 else {
     return Err("notation entry period exceeds 16 cycles")
   }
-  // Projection queries start at zero and cover whole cycles. Reuse the source
-  // admission model with that alignment, rather than an arbitrary runtime arc.
-  let work = syntax.query_work(word_work~) catch {
-    problem => return Err(problem.to_string())
-  }
-  guard work.estimate(span, aligned=true).allowed() else {
+  // Projection queries start at zero and cover whole cycles. The caller
+  // counts the events that query returns; here only its cost is bounded.
+  guard query_affordable(doc.query_cost(span, from_cycle_start=true)) else {
     return Err("notation projection exceeds the bounded query budget")
   }
   Ok({

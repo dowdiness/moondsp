@@ -636,25 +636,24 @@ fn edit_draft(
 
 ///|
 test "Draft prepares notation that is only over a playback limit and refuses it within the window" {
-  // Valid notation that no player admits: an Euclidean rhythm over 128 steps,
-  // and replication that expands one query too far. Preparing compiles each
-  // atom against its tracked source atom, so it fails if a limit cut source
-  // recognition short before `e4`.
+  // Valid notation that no player admits: replication that expands one query
+  // too far. Preparing compiles each atom against its tracked source atom, so
+  // it fails if a limit cut source recognition short before `e4`.
   let window = @pattern.QueryWindow::from_span(@pattern.Rational(1, 90)).unwrap()
-  let refused = [
-    ("note(\"c4(3,200) e4\")", @mini.SourceLimit::EuclideanSteps),
-    ("note(\"[[c4*40000]*40000] e4\")", PatternExpansion),
-  ]
-  for case_ in refused {
-    let (source, limit) = case_
-    let draft = @mini.Draft(source)
-    assert_true(draft.state().diagnostic() is None)
-    assert_true(draft.prepare_playback() is Ok(_))
-    assert_eq(
-      draft.check_playback_within(window).diagnostic().map(d => d.problem()),
-      Some(OverLimit(limit)),
-    )
-  }
+  let draft = @mini.Draft("note(\"[[c4*40000]*40000] e4\")")
+  assert_true(draft.state().diagnostic() is None)
+  assert_true(draft.prepare_playback() is Ok(_))
+  assert_eq(
+    draft.check_playback_within(window).diagnostic().map(d => d.problem()),
+    Some(OverLimit(PatternExpansion)),
+  )
+  // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
+  // refuses it before any player is known.
+  let euclid = @mini.Draft("note(\"c4(3,200) e4\")")
+  assert_eq(
+    euclid.state().diagnostic().map(d => d.problem()),
+    Some(OverLimit(EuclideanSteps)),
+  )
 }
 
 ///|

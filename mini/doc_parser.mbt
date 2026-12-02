@@ -863,10 +863,6 @@ fn Parser::parse_doc_expr(
   builder : MiniDocBuilder,
 ) -> ScoreDoc raise SourceProblem {
   let resolved = resolve_mini_expr(self.parse_syntax_expr(), self.bindings)
-  if self.admission is Some(admission) {
-    admission.roots.push(admission.expression(resolved))
-    Overlay(admission.roots).check(admission.width)
-  }
   compile_score(resolved, builder).doc()
 }
 

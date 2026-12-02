@@ -1,5 +1,5 @@
 ///|
-test "query bounds cover phase edges full-cycle slots and future callbacks" {
+test "query costs cover phase edges full-cycle slots and future callbacks" {
   let sources = [
     "note(\"60*16 ~ 64(3,8)\").slow(2)", "note(\"60 64\").every(1000000,fast(16))",
     "chord(\"C G7\").jux(rev).gain(0.5)", "stack(note(\"60 64\").fast(3),note(\"67\").slow(2)).rev()",
@@ -12,16 +12,14 @@ test "query bounds cover phase edges full-cycle slots and future callbacks" {
   ]
   let widths = [@pattern.Rational(1L, 1000L), @pattern.Rational(1L, 8L)]
   for source in sources {
-    let parser = Parser(source)
-    let syntax = resolve_mini_expr(parser.parse_syntax_expr(), parser.bindings)
-    let admission = PlaybackAdmission(0.125)
-    let work = admission.expression(syntax)
-    let pat = compile_score(syntax, MiniDocBuilder()).doc().lower().pat()
+    let doc = parse_doc(source).unwrap()
+    let pat = doc.lower().pat()
     for start in starts {
       for width in widths {
         let events = pat.query(@pattern.TimeSpan(start, start + width))
         assert_true(
-          events.length().to_double() <= work.estimate(width.to_double()).events,
+          events.length().to_double() <=
+          doc.query_cost(width.to_double()).events,
         )
       }
     }
@@ -31,14 +29,34 @@ test "query bounds cover phase edges full-cycle slots and future callbacks" {
 ///|
 test "notation modifier chains and exact time factor growth reject before lowering" {
   let window = calibrated_window()
+  // Each modifier wraps the step once more, so a long chain is too deep.
   let source = "note(\"60" + Array::make(1000, "*1").join("") + "\")"
-  assert_true(parse_play_source(source, query_window=window) is Err(_))
+  assert_true(
+    parse_play_source(source, query_window=window)
+    is Err(OverLimit(Nesting(32))),
+  )
   assert_true(
     parse_play_source("note(\"60/1000000000/1000000000\")", query_window=window)
-    is Err(_),
+    is Err(OverLimit(PatternExpansion)),
   )
+  // A rhythm without pulses silences the step, so nothing queries the
+  // replicated times it masks.
   let masked = "note(\"60" + Array::make(8, "*1000000000").join("") + "(0,1)\")"
-  assert_true(parse_play_source(masked, query_window=window) is Err(_))
+  assert_true(parse_play_source(masked, query_window=window) is Ok(_))
+}
+
+///|
+test "a chain of definitions too deep to query is refused without exhausting the stack" {
+  let chain = StringBuilder()
+  chain.write_string("let a0=note(\"60\");")
+  for i in 1..<420 {
+    chain.write_string("let a\{i}=a\{i - 1}.rev();")
+  }
+  chain.write_string("a419")
+  assert_true(
+    parse_play_source(chain.to_string(), query_window=calibrated_window())
+    is Err(OverLimit(PatternExpansion)),
+  )
 }
 
 ///|
@@ -103,7 +121,7 @@ fn admission_event_text(event : @pattern.Event[@score.ScoreEvent]) -> String {
 }
 
 ///|
-test "generated transform compositions respect estimated events and preserve output" {
+test "generated transform compositions respect their query cost and preserve output" {
   let atoms = [
     "note(\"60 64\")", "note(\"60*2 ~\")", "chord(\"C G7\").slow(2)", "stack(note(\"60\"),note(\"67\"))",
   ]
@@ -122,13 +140,6 @@ test "generated transform compositions respect estimated events and preserve out
     for first in transforms {
       for second in transforms {
         let source = atom + first + second
-        let parser = Parser(source)
-        let syntax = resolve_mini_expr(
-          parser.parse_syntax_expr(),
-          parser.bindings,
-        )
-        let admission = PlaybackAdmission(0.125)
-        let work = admission.expression(syntax)
         let ordinary = parse(source).unwrap()
         let bounded = parse_play_source(
           source,
@@ -144,7 +155,7 @@ test "generated transform compositions respect estimated events and preserve out
             let events = ordinary.query(arc)
             assert_true(
               events.length().to_double() <=
-              work.estimate(width.to_double()).events,
+              doc.query_cost(width.to_double()).events,
             )
             assert_eq(
               snapshot.pat().query(arc).map(admission_event_text),
@@ -214,4 +225,65 @@ test "sequential song sections are admitted one occurrence at a time" {
 /// The 2/45-cycle window these admission bounds are calibrated against.
 fn calibrated_window() -> @pattern.QueryWindow {
   @pattern.QueryWindow::from_span(@pattern.Rational(2L, 45L)).unwrap()
+}
+
+///|
+/// `steps` four times over, as one flat sequence.
+fn flat_spelling(steps : Array[String]) -> String {
+  steps.map(group => Array::make(4, group).join(" ")).join(" ")
+}
+
+///|
+test "nested and flat spellings of the same events get the same event bound" {
+  let groups = ["f4 ab4 c5 g5", "f4 ab4 db5 f5", "e4 g4 c5 e5", "f4 ab4 c5 f5"]
+  let nested = "note(\"" +
+    groups.map(group => "[\{group}]*4").join(" ") +
+    "\").slow(4)"
+  let flat = "note(\"" + flat_spelling(groups) + "\").slow(4)"
+  let nested_doc = parse_doc(nested).unwrap()
+  let flat_doc = parse_doc(flat).unwrap()
+  let span = @pattern.TimeSpan(
+    @pattern.Rational::from_int(0),
+    @pattern.Rational::from_int(4),
+  )
+  assert_eq(
+    nested_doc.lower().pat().query(span).map(admission_event_text),
+    flat_doc.lower().pat().query(span).map(admission_event_text),
+  )
+  for width in [1.0 / 90.0, 2.0 / 45.0] {
+    let nested_events = nested_doc.query_cost(width).events
+    let flat_events = flat_doc.query_cost(width).events
+    assert_true(nested_events <= 2.0 * flat_events)
+    assert_true(flat_events <= 2.0 * nested_events)
+  }
+}
+
+///|
+test "a repeating song of nested arpeggios plays and an alias DAG does not" {
+  let arpeggio = "note(\"[f4 ab4 c5 g5]*4 [f4 ab4 db5 f5]*4 [e4 g4 c5 e5]*4 [f4 ab4 c5 f5]*4\").slow(4)"
+  let parts = [
+    arpeggio,
+    arpeggio + ".gain(0.5)",
+    "note(\"[f2 f2]*4 [db2 db2]*4 [c2 c2]*4 [f2 f2]*4\").slow(4)",
+    "s(\"[bd ~ sd ~]*2\")",
+    "s(\"[hh hh]*8\")",
+    "note(\"[f5 ~ ab5 ~]*2 [g5 ~ f5 ~]*2\").slow(2)",
+    "note(\"[c4 eb4 g4]*2\").slow(2)",
+  ]
+  let body = "stack(" + parts.join(",") + ")"
+  let song = "song(section(\"a\",4,\{body}),section(\"b\",4,\{body})," +
+    "part(\"a1\",\"a\"),part(\"b1\",\"b\")).repeat()"
+  let window = @pattern.QueryWindow::from_span(@pattern.Rational(1L, 90L)).unwrap()
+  assert_true(parse_play_source(song, query_window=window) is Ok(_))
+  // Each definition doubles the one before: 2^40 events per cycle.
+  let dag = StringBuilder()
+  dag.write_string("let a0=note(\"60\");")
+  for i in 1..<40 {
+    dag.write_string("let a\{i}=stack(a\{i - 1},a\{i - 1}.fast(2));")
+  }
+  dag.write_string("a39")
+  assert_true(
+    parse_play_source(dag.to_string(), query_window=window)
+    is Err(OverLimit(PatternExpansion)),
+  )
 }

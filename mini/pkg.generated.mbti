@@ -241,7 +241,6 @@ pub fn SignalGraph::window(Self) -> @pattern.Rational
 pub(all) enum SourceLimit {
   Length
   Nesting(Int32)
-  SyntaxNodes
   PatternExpansion
   ArrangementExpansion
   Occurrences

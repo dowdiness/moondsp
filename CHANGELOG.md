@@ -65,6 +65,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `restartRequired` booleans. Only refusals carry `message`. The live editor
   shows a restart-required refusal as "Restart to apply changes", not as an
   error in the code (#321).
+- Playback admission reads the query cost each pattern document carries
+  (ADR-0039) instead of estimating the source syntax. Nested and flat
+  spellings of the same events now get about the same bound: a 4-bar
+  arpeggio written as `[4 notes]*4` groups was estimated at about 16 times
+  the same notes written flat, and a 7-part song was refused as too large to
+  play. The work limit is 3,500 counted units per block, measured in a
+  Chromium AudioWorklet; `note("60*1000 ~")` is now accepted. Each notation
+  modifier counts as one nesting level, a Euclidean rhythm over 128 steps is
+  a notation error before any player is known, query chains deeper than 64
+  calls are refused, and `SourceLimit::SyntaxNodes` is gone.
 - **Breaking:** values are parsed once instead of checked everywhere.
   `DspContext` takes a `SampleRate` and raises `InvalidBlockSize` for a
   negative block size, instead of turning bad values into 0;
