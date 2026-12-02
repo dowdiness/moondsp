@@ -42,7 +42,7 @@ pub fn DemoSource::tick_source(
   freq_hz~ : Double,
   sample_rate~ : Double,
 ) -> Double {
-  let sample_rate = SampleRate(sample_rate) catch { _ => return 0.0 }
+  guard is_sample_rate(sample_rate) else { return 0.0 }
   let waveform = match source_id {
     1 => Waveform::Saw
     2 => Waveform::Square
@@ -50,6 +50,10 @@ pub fn DemoSource::tick_source(
     4 => return self.noise.tick()
     _ => Waveform::Sine
   }
-  let step = PhaseStep(freq_hz, sample_rate) catch { _ => return 0.0 }
-  self.oscillator.tick_waveform(waveform~, step~)
+  guard is_finite(freq_hz) else { return 0.0 }
+  let sample_rate : SampleRate = { hz: sample_rate, }
+  self.oscillator.tick_waveform(
+    waveform~,
+    step=PhaseStep::or_zero(freq_hz, sample_rate),
+  )
 }

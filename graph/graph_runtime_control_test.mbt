@@ -515,6 +515,86 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
 }
 
 ///|
+test "prop: a fixed oscillator plays its last finite frequency through every write" {
+  let context = DspContext(
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+    block_size=SMALL_BLOCK_SIZE,
+  )
+  let oscillator = freq_hz => {
+    @graph.AnalyzedGraph::analyze([
+      @graph.DspNode::oscillator(@dsp.Waveform::Saw, freq_hz),
+      @graph.DspNode::output(0),
+    ])
+  }
+  let set = freq_hz => {
+    @graph.GraphControl::set_param(0, @graph.GraphParamSlot::Value0, freq_hz)
+  }
+  @qc.quick_check_fn(
+    fn(input : (UInt64, Array[(UInt32, UInt64, UInt64)])) {
+      let (initial_bits, writes) = input
+      let initial = any_double(initial_bits)
+      let compiled = @graph.Dsp::compile(oscillator(initial), context)
+      guard (compiled is Some(_)) == @dsp.is_finite(initial) else {
+        return false
+      }
+      guard compiled is Some(compiled) else { return true }
+      let reference = @dsp.Oscillator()
+      let mut freq_hz = initial
+      let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+      let expected = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+      for write in writes {
+        let (kind, a, b) = write
+        let (first, second) = (any_double(a), any_double(b))
+        let (accepted, valid, next) = match kind % 4U {
+          0U =>
+            (
+              compiled.apply_control(set(first)) is Ok(_),
+              @dsp.is_finite(first),
+              first,
+            )
+          1U =>
+            (
+              compiled.set_param(0, @graph.GraphParamSlot::Value0, first)
+              is Ok(_),
+              @dsp.is_finite(first),
+              first,
+            )
+          2U =>
+            (
+              compiled.apply_controls([set(first), set(second)]) is Ok(_),
+              @dsp.is_finite(first) && @dsp.is_finite(second),
+              second,
+            )
+          _ => {
+            compiled.reset_runtime_state()
+            reference.reset()
+            (true, true, initial)
+          }
+        }
+        guard accepted == valid else { return false }
+        if accepted {
+          freq_hz = next
+        }
+        compiled.process(context, output)
+        reference.process_waveform(
+          context~,
+          output=expected,
+          waveform=@dsp.Waveform::Saw,
+          step=@dsp.PhaseStep(freq_hz, context.sample_rate()) catch {
+            _ => return false
+          },
+        )
+        for index in 0..<SMALL_BLOCK_SIZE {
+          guard output.get(index) == expected.get(index) else { return false }
+        }
+      }
+      true
+    },
+    max_success=500,
+  )
+}
+
+///|
 test "compiled dsp runtime param update rejects invalid biquad values" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),

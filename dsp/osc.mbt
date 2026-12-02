@@ -68,6 +68,15 @@ pub fn PhaseStep::PhaseStep(
 }
 
 ///|
+pub fn PhaseStep::or_zero(
+  freq_hz : Double,
+  sample_rate : SampleRate,
+) -> PhaseStep {
+  guard is_finite(freq_hz) else { return { turns: 0.0, } }
+  fold_step(freq_hz / sample_rate.hz())
+}
+
+///|
 /// `turns` (finite) folded into [-0.5, 0.5).
 fn fold_step(turns : Double) -> PhaseStep {
   guard turns < -0.5 || turns >= 0.5 else { return { turns, } }

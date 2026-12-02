@@ -107,6 +107,27 @@ The probe module imports functions, so the instrumenter now inserts its
 counters after the last import (Wasm text rejects definitions before an
 import); the browser module has no imports and instruments byte-identically.
 
+## phase-step-allocation
+
+*Source: 2026-12-02 issue #354. Base: `607e08b`. Regression from #320
+(`5ade8f2`); `e75a432` is its parent.*
+
+GC constructions counted by `scripts/check-render-allocations.sh`, which
+fails when they grow with N. moonc `v0.10.21+06da1ed44`,
+`--target wasm-gc --release`, Binaryen 125, Node 26.13.1. Before is the fix's
+source files reverted to `607e08b`; the probes are the same.
+
+| Probe (`scripts/render_allocations`) | N | Before, N | Before, 2N | After, N and 2N |
+|---|---:|---:|---:|---:|
+| `render_every_node_kind` | 1,000 blocks | 134,749 | 268,749 | 749 |
+| `render_feedback` | 1,000 blocks | 256,189 | 512,189 | 189 |
+| `render_hot_swap` | 1,000 blocks | 4,283 | 8,283 | 283 |
+| `tick_demo` | 128,000 calls | 230,431 | 460,831 | 26 |
+
+The issue's own probe (oscillator → biquad → pan and `oscillator_from`) made
+322 constructions at `e75a432`, 130,324 / 260,324 at `607e08b`, and 324 / 324
+after the fix, at 1,000 / 2,000 blocks. No AudioWorklet trace was taken.
+
 ## graph-control
 
 *Source: 2026-09-20 graph single-control allocation probe. Base: `e2c3fd7`.*

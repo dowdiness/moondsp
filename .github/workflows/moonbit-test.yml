@@ -32,3 +32,11 @@ jobs:
         run: moon check --target all --deny-warn
       - name: Run full test suite
         run: moon test --target ${{ matrix.target }}
+      - name: Set up Node for the allocation check
+        if: matrix.target == 'wasm-gc'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Check that rendering does not allocate
+        if: matrix.target == 'wasm-gc'
+        run: scripts/check-render-allocations.sh

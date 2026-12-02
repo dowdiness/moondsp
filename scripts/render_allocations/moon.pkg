@@ -1,0 +1,22 @@
+// Run by scripts/check-render-allocations.sh.
+import {
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/graph",
+}
+
+supported_targets = "-all+wasm-gc"
+
+pkgtype(kind: "executable")
+
+options(
+  link: {
+    "wasm-gc": {
+      "exports": [
+        "render_every_node_kind",
+        "render_feedback",
+        "render_hot_swap",
+        "tick_demo",
+      ],
+    },
+  },
+)

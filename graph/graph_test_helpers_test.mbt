@@ -5,6 +5,17 @@
 const STANDARD_SAMPLE_RATE : Double = 48000.0
 
 ///|
+fn any_double(bits : UInt64) -> Double {
+  match bits % 8UL {
+    0UL => 1.0 / 0.0
+    1UL => -1.0 / 0.0
+    2UL => 0.0 / 0.0
+    3UL => ((bits >> 3) % 200001UL).to_double() - 100000.0
+    _ => bits.reinterpret_as_double()
+  }
+}
+
+///|
 const ADSR_TEST_SAMPLE_RATE : Double = 1000.0
 
 ///|

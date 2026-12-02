@@ -9,8 +9,11 @@ fn tick_frequency_signal(
   freq_hz : Double,
   sample_rate : @dsp.SampleRate,
 ) -> Double {
-  let step = @dsp.PhaseStep(freq_hz, sample_rate) catch { _ => return 0.0 }
-  osc.tick_waveform(waveform~, step~)
+  guard @dsp.is_finite(freq_hz) else { return 0.0 }
+  osc.tick_waveform(
+    waveform~,
+    step=@dsp.PhaseStep::or_zero(freq_hz, sample_rate),
+  )
 }
 
 ///|
@@ -40,22 +43,14 @@ fn process_node_block(
           )
         }
       } else {
-        // Node values are plain numbers too: parse the frequency once per
-        // block, and play silence for one that is not finite.
-        let osc = graph.osc_states[index].unwrap()
-        match
-          (Ok(@dsp.PhaseStep(node.value0(), context.sample_rate())) catch {
-            e => Err(e)
-          }) {
-          Ok(step) =>
-            osc.process_waveform(
-              context~,
-              output=buffer,
-              waveform=node.waveform(),
-              step~,
-            )
-          Err(_) => buffer.fill(0.0)
-        }
+        graph.osc_states[index]
+        .unwrap()
+        .process_waveform(
+          context~,
+          output=buffer,
+          waveform=node.waveform(),
+          step=@dsp.PhaseStep::or_zero(node.value0(), context.sample_rate()),
+        )
       }
     Noise => graph.noise_states[index].unwrap().process(context, buffer)
     SamplePlayer =>

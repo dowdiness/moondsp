@@ -91,6 +91,34 @@ test "a frequency that is not finite has no phase step" {
 }
 
 ///|
+fn any_double(bits : UInt64) -> Double {
+  match bits % 8UL {
+    0UL => 1.0 / 0.0
+    1UL => -1.0 / 0.0
+    2UL => 0.0 / 0.0
+    3UL => ((bits >> 3) % 200001UL).to_double() - 100000.0
+    _ => bits.reinterpret_as_double()
+  }
+}
+
+///|
+test "prop: PhaseStep::or_zero is PhaseStep, and the zero step where it raises" {
+  @qc.quick_check_fn(
+    fn(bits : (UInt64, UInt64)) {
+      let sample_rate = @dsp.SampleRate(any_double(bits.1)) catch {
+        _ => return true
+      }
+      let freq_hz = any_double(bits.0)
+      let step = @dsp.PhaseStep::or_zero(freq_hz, sample_rate)
+      (step == @dsp.PhaseStep(freq_hz, sample_rate)) catch {
+        _ => step.turns() == 0.0
+      }
+    },
+    max_success=2000,
+  )
+}
+
+///|
 test "prop: phase modulated output stays in [-1, 1]" {
   @qc.quick_check_fn(
     fn(raw : Double) {

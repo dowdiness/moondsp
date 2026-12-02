@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a ratio of another, such as a phase modulation operator, and always
   succeeds: one smoothed step can drive every operator. `FrequencyRatio(value)`
   is finite and raises `DspValueError` otherwise.
+- `PhaseStep::or_zero(freq_hz, sample_rate)` builds a phase step without
+  raising, so without allocating on wasm-gc.
 - `Oscillator::tick` and `Oscillator::tick_waveform` take an optional
   `phase_offset_turns` for phase modulation by any signal, on every waveform.
   The sample is read that many turns away from the oscillator's phase; the
@@ -300,6 +302,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Compiled graph oscillators and `DemoSource::tick_source` no longer
+  allocate on wasm-gc every sample, block, or call (#354).
+  `scripts/check-render-allocations.sh` fails when rendering allocates per
+  block: compiled graphs with every node kind, feedback, and hot-swap
+  crossfades, and `DemoSource::tick_source`.
 - `ParamSmoother` ends every glide exactly on its target and then rests.
   Rounding used to stall it a few hundred ulps short, so it kept computing
   every sample. A step that does not land strictly between the current value
