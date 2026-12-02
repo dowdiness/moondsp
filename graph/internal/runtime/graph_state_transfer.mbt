@@ -19,25 +19,9 @@ pub fn CompiledGraph::copy_compatible_runtime_state_from(
       new_compiled >= 0 &&
       old_compiled < old_graph.nodes.length() &&
       new_compiled < self.nodes.length() &&
-      old_graph.nodes[old_compiled].kind() == self.nodes[new_compiled].kind() {
-      match (old_graph.runtimes[old_compiled], self.runtimes[new_compiled]) {
-        (Oscillator(old), Oscillator(new)) => new.copy_state_from(old)
-        (Noise(old), Noise(new)) => new.copy_state_from(old)
-        (SamplePlayer(old), SamplePlayer(new)) => new.copy_state_from(old)
-        (Adsr(old), Adsr(new)) => new.state.copy_state_from(old.state)
-        (Biquad(old), Biquad(new)) => new.copy_state_from(old)
-        (Delay(old), Delay(new)) => ignore(new.copy_state_from(old))
-        (StereoBiquad(old_left, old_right), StereoBiquad(new_left, new_right)) => {
-          new_left.copy_state_from(old_left)
-          new_right.copy_state_from(old_right)
-        }
-        (StereoDelay(old_left, old_right), StereoDelay(new_left, new_right)) => {
-          ignore(new_left.copy_state_from(old_left))
-          ignore(new_right.copy_state_from(old_right))
-        }
-        // Stateless nodes; kinds already match.
-        _ => ()
-      }
+      old_graph.template[old_compiled].kind() ==
+      self.template[new_compiled].kind() {
+      self.nodes[new_compiled].continue_from(old_graph.nodes[old_compiled])
       self.self_values[new_compiled] = old_graph.self_values[old_compiled]
       self.self_left_values[new_compiled] = old_graph.self_left_values[old_compiled]
       self.self_right_values[new_compiled] = old_graph.self_right_values[old_compiled]

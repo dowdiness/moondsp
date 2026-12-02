@@ -1,16 +1,4 @@
 ///|
-/// Unified feedback graph processing for both mono and stereo graphs.
-///
-/// Both `Output` and `StereoOutput` arms are present in the match — validation
-/// at compile time guarantees a mono graph never contains `StereoOutput` and
-/// vice-versa, so the "wrong" arm is a no-op that never fires at runtime.
-///
-/// WHY `is_stereo` flag instead of inspecting the last node's kind: the flag
-/// is precomputed and branch-predictable (constant for a given graph type),
-/// avoiding an index lookup on the hot path. It controls only the final
-/// output copy (once per block, not per sample):
-/// - mono:   copies last mono buffer to `output`
-/// - stereo: copies last stereo buffers to `left_output` / `right_output`
 fn CompiledGraph::process_feedback_graph_impl(
   self : CompiledGraph,
   context : DspContext,
@@ -24,7 +12,6 @@ fn CompiledGraph::process_feedback_graph_impl(
   clear_compiled_buffers(self.left_buffers)
   clear_compiled_buffers(self.right_buffers)
   self.prepare_feedback_biquads(context)
-  // Use pre-allocated scratch arrays instead of allocating per call
   let sample_values = self.sample_values
   let left_sv = self.left_sample_values
   let right_sv = self.right_sample_values
@@ -34,43 +21,40 @@ fn CompiledGraph::process_feedback_graph_impl(
     right_sv[i] = 0.0
   }
   let sample_rate = context.sample_rate()
-  // Pre-compute pan trig gains once per block (position is constant within block)
   for i = 0; i < self.nodes.length(); i = i + 1 {
-    if self.nodes[i].kind() is Pan {
-      self.pan_left_gains[i] = @dsp.pan_left_gain(self.nodes[i].value0())
-      self.pan_right_gains[i] = @dsp.pan_right_gain(self.nodes[i].value0())
+    if self.nodes[i] is Pan(position~, ..) {
+      self.pan_left_gains[i] = @dsp.pan_left_gain(position)
+      self.pan_right_gains[i] = @dsp.pan_right_gain(position)
     }
   }
-
   for sample_index = 0
       sample_index < sample_count
       sample_index = sample_index + 1 {
     for node_index = 0
         node_index < self.nodes.length()
         node_index = node_index + 1 {
-      let node = self.nodes[node_index]
-      match self.runtimes[node_index] {
-        Constant => {
-          let value = node.value0()
+      let back0 = self.back_edge_input0_source[node_index]
+      match self.nodes[node_index] {
+        Constant(value~) => {
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Oscillator(osc) => {
-          let freq = if node.input0() >= 0 {
-            self_register_input_sample(
-              sample_values,
-              self.self_values,
-              node.input0(),
-              self.back_edge_input0_source[node_index],
-            )
-          } else {
-            node.value0()
-          }
+        OscillatorFrom(input~, waveform~, osc~) => {
+          let frequency = self_register_input_sample(
+            sample_values,
+            self.self_values,
+            input,
+            back0,
+          )
           let value = tick_frequency_signal(
-            osc,
-            node.waveform(),
-            freq,
-            sample_rate,
+            osc, waveform, frequency, sample_rate,
+          )
+          sample_values[node_index] = value
+          self.buffers[node_index].set(sample_index, value)
+        }
+        Oscillator(frequency~, waveform~, osc~) => {
+          let value = tick_frequency_signal(
+            osc, waveform, frequency, sample_rate,
           )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
@@ -80,245 +64,246 @@ fn CompiledGraph::process_feedback_graph_impl(
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        SamplePlayer(player) => {
-          let value = player.tick(
-            number=node.value0(),
-            pitch=node.value1(),
-            speed=node.value2(),
-            begin=node.value3(),
-            end=node.value4(),
+        SamplePlayer(number~, pitch~, speed~, begin~, end~, player~) => {
+          let value = player.tick(number~, pitch~, speed~, begin~, end~)
+          sample_values[node_index] = value
+          self.buffers[node_index].set(sample_index, value)
+        }
+        Adsr(env~, ..) => {
+          let value = env.tick(context)
+          sample_values[node_index] = value
+          self.buffers[node_index].set(sample_index, value)
+        }
+        Biquad(input~, filter~, ..) => {
+          let value = filter.tick(
+            self_register_input_sample(
+              sample_values,
+              self.self_values,
+              input,
+              back0,
+            ),
           )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Adsr(env) => {
-          let value = env.state.tick(context)
+        Delay(input~, line~) => {
+          let value = line.tick(
+            self_register_input_sample(
+              sample_values,
+              self.self_values,
+              input,
+              back0,
+            ),
+          )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Biquad(biquad) => {
-          let input0 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let value = biquad.tick(input0)
+        Gain(input~, amount~) | EnvelopeGain(input~, amount~, ..) => {
+          let value = self_register_input_sample(
+              sample_values,
+              self.self_values,
+              input,
+              back0,
+            ) *
+            amount
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Delay(delay) => {
-          let input0 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let value = delay.tick(input0)
+        Mul(left=a, right=b) => {
+          let value = self_register_input_sample(
+              sample_values,
+              self.self_values,
+              a,
+              back0,
+            ) *
+            self_register_input_sample(
+              sample_values,
+              self.self_values,
+              b,
+              self.back_edge_input1_source[node_index],
+            )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Gain => {
-          let input0 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let value = input0 * node.value0()
+        Mix(left=a, right=b) => {
+          let value = self_register_input_sample(
+              sample_values,
+              self.self_values,
+              a,
+              back0,
+            ) +
+            self_register_input_sample(
+              sample_values,
+              self.self_values,
+              b,
+              self.back_edge_input1_source[node_index],
+            )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Mul => {
-          let input0 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+        Clip(input~, threshold~) => {
+          let value = clip_feedback_sample(
+            self_register_input_sample(
+              sample_values,
+              self.self_values,
+              input,
+              back0,
+            ),
+            threshold,
           )
-          let input1 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input1(),
-            self.back_edge_input1_source[node_index],
-          )
-          let value = input0 * input1
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Mix => {
-          let input0 = self_register_input_sample(
+        Output(input~) => {
+          let value = self_register_input_sample(
             sample_values,
             self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+            input,
+            back0,
           )
-          let input1 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input1(),
-            self.back_edge_input1_source[node_index],
-          )
-          let value = input0 + input1
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Clip => {
-          let input0 = self_register_input_sample(
+        Pan(input~, ..) => {
+          let value = self_register_input_sample(
             sample_values,
             self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+            input,
+            back0,
           )
-          let value = clip_feedback_sample(input0, node.value0())
-          sample_values[node_index] = value
-          self.buffers[node_index].set(sample_index, value)
-        }
-        Output => {
-          // Mono terminal: reads input into mono buffer.
-          // In stereo graphs this arm never matches (no Output node present).
-          let input0 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          sample_values[node_index] = input0
-          self.buffers[node_index].set(sample_index, input0)
-        }
-        Pan => {
-          let input0 = self_register_input_sample(
-            sample_values,
-            self.self_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let pan_left = input0 * self.pan_left_gains[node_index]
-          let pan_right = input0 * self.pan_right_gains[node_index]
-          left_sv[node_index] = pan_left
-          right_sv[node_index] = pan_right
-          self.left_buffers[node_index].set(sample_index, pan_left)
-          self.right_buffers[node_index].set(sample_index, pan_right)
-        }
-        StereoGain => {
-          let input_left = self_register_stereo_input_left(
-            left_sv,
-            self.self_left_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let input_right = self_register_stereo_input_right(
-            right_sv,
-            self.self_right_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let left = input_left * node.value0()
-          let right = input_right * node.value0()
+          let left = value * self.pan_left_gains[node_index]
+          let right = value * self.pan_right_gains[node_index]
           left_sv[node_index] = left
           right_sv[node_index] = right
           self.left_buffers[node_index].set(sample_index, left)
           self.right_buffers[node_index].set(sample_index, right)
         }
-        StereoClip => {
-          let input_left = self_register_stereo_input_left(
-            left_sv,
-            self.self_left_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let input_right = self_register_stereo_input_right(
-            right_sv,
-            self.self_right_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
-          )
-          let left = clip_feedback_sample(input_left, node.value0())
-          let right = clip_feedback_sample(input_right, node.value0())
+        StereoGain(input~, amount~) => {
+          let left = self_register_stereo_input_left(
+              left_sv,
+              self.self_left_values,
+              input,
+              back0,
+            ) *
+            amount
+          let right = self_register_stereo_input_right(
+              right_sv,
+              self.self_right_values,
+              input,
+              back0,
+            ) *
+            amount
           left_sv[node_index] = left
           right_sv[node_index] = right
           self.left_buffers[node_index].set(sample_index, left)
           self.right_buffers[node_index].set(sample_index, right)
         }
-        StereoBiquad(left_biquad, right_biquad) => {
-          let input_left = self_register_stereo_input_left(
-            left_sv,
-            self.self_left_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+        StereoClip(input~, threshold~) => {
+          let left = clip_feedback_sample(
+            self_register_stereo_input_left(
+              left_sv,
+              self.self_left_values,
+              input,
+              back0,
+            ),
+            threshold,
           )
-          let input_right = self_register_stereo_input_right(
-            right_sv,
-            self.self_right_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+          let right = clip_feedback_sample(
+            self_register_stereo_input_right(
+              right_sv,
+              self.self_right_values,
+              input,
+              back0,
+            ),
+            threshold,
           )
-          let left = left_biquad.tick(input_left)
-          let right = right_biquad.tick(input_right)
           left_sv[node_index] = left
           right_sv[node_index] = right
           self.left_buffers[node_index].set(sample_index, left)
           self.right_buffers[node_index].set(sample_index, right)
         }
-        StereoDelay(left_delay, right_delay) => {
-          let input_left = self_register_stereo_input_left(
-            left_sv,
-            self.self_left_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+        StereoBiquad(input~, left=left_filter, right=right_filter, ..) => {
+          let left = left_filter.tick(
+            self_register_stereo_input_left(
+              left_sv,
+              self.self_left_values,
+              input,
+              back0,
+            ),
           )
-          let input_right = self_register_stereo_input_right(
-            right_sv,
-            self.self_right_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+          let right = right_filter.tick(
+            self_register_stereo_input_right(
+              right_sv,
+              self.self_right_values,
+              input,
+              back0,
+            ),
           )
-          let left = left_delay.tick(input_left)
-          let right = right_delay.tick(input_right)
           left_sv[node_index] = left
           right_sv[node_index] = right
           self.left_buffers[node_index].set(sample_index, left)
           self.right_buffers[node_index].set(sample_index, right)
         }
-        StereoMixDown => {
-          let input_left = self_register_stereo_input_left(
-            left_sv,
-            self.self_left_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+        StereoDelay(input~, left=left_line, right=right_line) => {
+          let left = left_line.tick(
+            self_register_stereo_input_left(
+              left_sv,
+              self.self_left_values,
+              input,
+              back0,
+            ),
           )
-          let input_right = self_register_stereo_input_right(
-            right_sv,
-            self.self_right_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+          let right = right_line.tick(
+            self_register_stereo_input_right(
+              right_sv,
+              self.self_right_values,
+              input,
+              back0,
+            ),
           )
-          let value = (input_left + input_right) * 0.5
+          left_sv[node_index] = left
+          right_sv[node_index] = right
+          self.left_buffers[node_index].set(sample_index, left)
+          self.right_buffers[node_index].set(sample_index, right)
+        }
+        StereoMixDown(input~) => {
+          let value = (
+              self_register_stereo_input_left(
+                left_sv,
+                self.self_left_values,
+                input,
+                back0,
+              ) +
+              self_register_stereo_input_right(
+                right_sv,
+                self.self_right_values,
+                input,
+                back0,
+              )
+            ) *
+            0.5
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        StereoOutput => {
-          // Stereo terminal: reads stereo input into left/right buffers.
-          // In mono graphs this arm never matches (no StereoOutput node present).
-          let input_left = self_register_stereo_input_left(
+        StereoOutput(input~) => {
+          let left = self_register_stereo_input_left(
             left_sv,
             self.self_left_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+            input,
+            back0,
           )
-          let input_right = self_register_stereo_input_right(
+          let right = self_register_stereo_input_right(
             right_sv,
             self.self_right_values,
-            node.input0(),
-            self.back_edge_input0_source[node_index],
+            input,
+            back0,
           )
-          left_sv[node_index] = input_left
-          right_sv[node_index] = input_right
-          self.left_buffers[node_index].set(sample_index, input_left)
-          self.right_buffers[node_index].set(sample_index, input_right)
+          left_sv[node_index] = left
+          right_sv[node_index] = right
+          self.left_buffers[node_index].set(sample_index, left)
+          self.right_buffers[node_index].set(sample_index, right)
         }
       }
-      // Update self-register for feedback sources
       if self.self_enabled[node_index] {
         self.self_values[node_index] = sample_values[node_index]
         self.self_left_values[node_index] = left_sv[node_index]
@@ -326,8 +311,6 @@ fn CompiledGraph::process_feedback_graph_impl(
       }
     }
   }
-
-  // Final output copy: mono copies one buffer, stereo copies two
   if is_stereo {
     copy_stereo_buffers(
       self.left_buffers[self.left_buffers.length() - 1],
@@ -348,8 +331,6 @@ fn Dsp::process_feedback_graph(
   output : AudioBuffer,
   sample_count : Int32,
 ) -> Unit {
-  // Mono wrapper: left_output/right_output are unused — pass output as a
-  // harmless placeholder (is_stereo=false means only the mono copy fires).
   self.0.process_feedback_graph_impl(
     context, output, output, output, false, sample_count,
   )
@@ -363,8 +344,6 @@ fn StereoDsp::process_feedback_graph(
   right_output : AudioBuffer,
   sample_count : Int32,
 ) -> Unit {
-  // Stereo wrapper: output is unused — pass left_output as a harmless
-  // placeholder (is_stereo=true means only the stereo copy fires).
   self.0.process_feedback_graph_impl(
     context, left_output, left_output, right_output, true, sample_count,
   )
@@ -387,55 +366,19 @@ fn process_graph_biquad(
 }
 
 ///|
-/// Re-derive biquad coefficients for all filter nodes before feedback processing.
-/// Called once per block — coefficients depend on sample rate and cutoff/Q which
-/// may have changed via runtime parameter control.
 fn CompiledGraph::prepare_feedback_biquads(
   self : CompiledGraph,
   context : DspContext,
 ) -> Unit {
-  for index = 0; index < self.nodes.length(); index = index + 1 {
-    let node = self.nodes[index]
-    match self.runtimes[index] {
-      Biquad(biquad) =>
-        ignore(
-          biquad.update(
-            context,
-            node.filter_mode(),
-            node.value0(),
-            node.value1(),
-          ),
-        )
-      StereoBiquad(left, right) => {
-        ignore(
-          left.update(context, node.filter_mode(), node.value0(), node.value1()),
-        )
-        ignore(
-          right.update(
-            context,
-            node.filter_mode(),
-            node.value0(),
-            node.value1(),
-          ),
-        )
+  for node in self.nodes {
+    match node {
+      Biquad(mode~, cutoff~, q~, filter~, ..) =>
+        ignore(filter.update(context, mode, cutoff, q))
+      StereoBiquad(mode~, cutoff~, q~, left~, right~, ..) => {
+        ignore(left.update(context, mode, cutoff, q))
+        ignore(right.update(context, mode, cutoff, q))
       }
-      Constant
-      | Oscillator(_)
-      | Noise(_)
-      | SamplePlayer(_)
-      | Adsr(_)
-      | Delay(_)
-      | Gain
-      | Mul
-      | Mix
-      | Clip
-      | Output
-      | Pan
-      | StereoGain
-      | StereoClip
-      | StereoDelay(_, _)
-      | StereoMixDown
-      | StereoOutput => ()
+      _ => ()
     }
   }
 }

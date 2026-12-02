@@ -17,9 +17,6 @@ fn tick_frequency_signal(
 }
 
 ///|
-/// Process one node for a full block. Shared dispatch for mono, stereo, and
-/// debug process loops. Both Output and StereoOutput arms are present —
-/// compile-time validation guarantees only the appropriate one fires.
 fn process_node_block(
   graph : CompiledGraph,
   index : Int32,
@@ -27,177 +24,127 @@ fn process_node_block(
   sample_count : Int32,
   pan : Pan,
 ) -> Unit {
-  let node = graph.nodes[index]
   let buffer = graph.buffers[index]
-  match graph.runtimes[index] {
-    Constant => fill_constant_buffer(buffer, sample_count, node.value0())
-    Oscillator(osc) =>
-      if node.input0() >= 0 {
-        let freq_buf = graph.buffers[node.input0()]
-        let sr = context.sample_rate()
-        for i in 0..<sample_count {
-          buffer.set(
-            i,
-            tick_frequency_signal(osc, node.waveform(), freq_buf.get(i), sr),
-          )
-        }
-      } else {
-        osc.process_waveform(
-          context~,
-          output=buffer,
-          waveform=node.waveform(),
-          step=@dsp.PhaseStep::or_zero(node.value0(), context.sample_rate()),
+  let left = graph.left_buffers[index]
+  let right = graph.right_buffers[index]
+  match graph.nodes[index] {
+    Constant(value~) => fill_constant_buffer(buffer, sample_count, value)
+    OscillatorFrom(input~, waveform~, osc~) => {
+      let frequencies = graph.buffers[input]
+      let rate = context.sample_rate()
+      for i in 0..<sample_count {
+        buffer.set(
+          i,
+          tick_frequency_signal(osc, waveform, frequencies.get(i), rate),
         )
       }
+    }
+    Oscillator(frequency~, waveform~, osc~) =>
+      osc.process_waveform(
+        context~,
+        output=buffer,
+        waveform~,
+        step=@dsp.PhaseStep::or_zero(frequency, context.sample_rate()),
+      )
     Noise(noise) => noise.process(context, buffer)
-    SamplePlayer(player) =>
-      player.process(
-        context,
-        buffer,
-        number=node.value0(),
-        pitch=node.value1(),
-        speed=node.value2(),
-        begin=node.value3(),
-        end=node.value4(),
-      )
-    Adsr(env) => env.state.process(context, buffer)
-    Biquad(biquad) => {
-      copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
-      process_graph_biquad(
-        biquad,
-        context,
-        buffer,
-        node.filter_mode(),
-        node.value0(),
-        node.value1(),
-      )
+    SamplePlayer(number~, pitch~, speed~, begin~, end~, player~) =>
+      player.process(context, buffer, number~, pitch~, speed~, begin~, end~)
+    Adsr(env~, ..) => env.process(context, buffer)
+    Biquad(input~, mode~, cutoff~, q~, filter~) => {
+      copy_buffer(graph.buffers[input], buffer, sample_count)
+      process_graph_biquad(filter, context, buffer, mode, cutoff, q)
     }
-    Delay(delay) => {
-      copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
-      delay.process(context, buffer)
+    Delay(input~, line~) => {
+      copy_buffer(graph.buffers[input], buffer, sample_count)
+      line.process(context, buffer)
     }
-    Gain => {
-      copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
-      if node.input1() >= 0 {
-        // Envelope modulation: multiply by input1 buffer (e.g. ADSR), then scale
-        apply_envelope_gain_buffer(
-          buffer,
-          graph.buffers[node.input1()],
-          sample_count,
-          node.value0(),
-        )
-      } else {
-        apply_gain_buffer(buffer, sample_count, node.value0())
-      }
+    Gain(input~, amount~) => {
+      copy_buffer(graph.buffers[input], buffer, sample_count)
+      apply_gain_buffer(buffer, sample_count, amount)
     }
-    Mul =>
-      multiply_buffers(
-        graph.buffers[node.input0()],
-        graph.buffers[node.input1()],
+    EnvelopeGain(input~, envelope~, amount~) => {
+      copy_buffer(graph.buffers[input], buffer, sample_count)
+      apply_envelope_gain_buffer(
         buffer,
+        graph.buffers[envelope],
         sample_count,
+        amount,
       )
-    Mix =>
-      mix_buffers(
-        graph.buffers[node.input0()],
-        graph.buffers[node.input1()],
-        buffer,
-        sample_count,
-      )
-    Clip => {
-      copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
-      clip_buffer(buffer, sample_count, node.value0())
     }
-    Output => copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
-    Pan =>
+    Mul(left=a, right=b) =>
+      multiply_buffers(graph.buffers[a], graph.buffers[b], buffer, sample_count)
+    Mix(left=a, right=b) =>
+      mix_buffers(graph.buffers[a], graph.buffers[b], buffer, sample_count)
+    Clip(input~, threshold~) => {
+      copy_buffer(graph.buffers[input], buffer, sample_count)
+      clip_buffer(buffer, sample_count, threshold)
+    }
+    Output(input~) => copy_buffer(graph.buffers[input], buffer, sample_count)
+    Pan(input~, position~) =>
       pan.process(
         context~,
-        input=graph.buffers[node.input0()],
-        left_output=graph.left_buffers[index],
-        right_output=graph.right_buffers[index],
-        position=node.value0(),
+        input=graph.buffers[input],
+        left_output=left,
+        right_output=right,
+        position~,
       )
-    StereoGain => {
-      copy_stereo_buffers(
-        graph.left_buffers[node.input0()],
-        graph.right_buffers[node.input0()],
-        graph.left_buffers[index],
-        graph.right_buffers[index],
-        sample_count,
-      )
-      apply_gain_buffer(graph.left_buffers[index], sample_count, node.value0())
-      apply_gain_buffer(graph.right_buffers[index], sample_count, node.value0())
+    StereoGain(input~, amount~) => {
+      copy_stereo_input(graph, input, left, right, sample_count)
+      apply_gain_buffer(left, sample_count, amount)
+      apply_gain_buffer(right, sample_count, amount)
     }
-    StereoClip => {
-      copy_stereo_buffers(
-        graph.left_buffers[node.input0()],
-        graph.right_buffers[node.input0()],
-        graph.left_buffers[index],
-        graph.right_buffers[index],
-        sample_count,
-      )
-      clip_buffer(graph.left_buffers[index], sample_count, node.value0())
-      clip_buffer(graph.right_buffers[index], sample_count, node.value0())
+    StereoClip(input~, threshold~) => {
+      copy_stereo_input(graph, input, left, right, sample_count)
+      clip_buffer(left, sample_count, threshold)
+      clip_buffer(right, sample_count, threshold)
     }
-    StereoBiquad(left, right) => {
-      copy_stereo_buffers(
-        graph.left_buffers[node.input0()],
-        graph.right_buffers[node.input0()],
-        graph.left_buffers[index],
-        graph.right_buffers[index],
-        sample_count,
-      )
-      process_graph_biquad(
-        left,
-        context,
-        graph.left_buffers[index],
-        node.filter_mode(),
-        node.value0(),
-        node.value1(),
-      )
-      process_graph_biquad(
-        right,
-        context,
-        graph.right_buffers[index],
-        node.filter_mode(),
-        node.value0(),
-        node.value1(),
-      )
+    StereoBiquad(
+      input~,
+      mode~,
+      cutoff~,
+      q~,
+      left=left_filter,
+      right=right_filter,
+    ) => {
+      copy_stereo_input(graph, input, left, right, sample_count)
+      process_graph_biquad(left_filter, context, left, mode, cutoff, q)
+      process_graph_biquad(right_filter, context, right, mode, cutoff, q)
     }
-    StereoDelay(left, right) => {
-      copy_stereo_buffers(
-        graph.left_buffers[node.input0()],
-        graph.right_buffers[node.input0()],
-        graph.left_buffers[index],
-        graph.right_buffers[index],
-        sample_count,
-      )
-      left.process(context, graph.left_buffers[index])
-      right.process(context, graph.right_buffers[index])
+    StereoDelay(input~, left=left_line, right=right_line) => {
+      copy_stereo_input(graph, input, left, right, sample_count)
+      left_line.process(context, left)
+      right_line.process(context, right)
     }
-    StereoMixDown =>
+    StereoMixDown(input~) =>
       mixdown_stereo_buffers(
-        graph.left_buffers[node.input0()],
-        graph.right_buffers[node.input0()],
+        graph.left_buffers[input],
+        graph.right_buffers[input],
         buffer,
         sample_count,
       )
-    StereoOutput =>
-      copy_stereo_buffers(
-        graph.left_buffers[node.input0()],
-        graph.right_buffers[node.input0()],
-        graph.left_buffers[index],
-        graph.right_buffers[index],
-        sample_count,
-      )
+    StereoOutput(input~) =>
+      copy_stereo_input(graph, input, left, right, sample_count)
   }
 }
 
 ///|
-/// Run every node through `process_node_block` for one block.
-///
-/// Shared by both mono and stereo process paths. Callers handle the
-/// variant-specific output copy and sanitization themselves.
+fn copy_stereo_input(
+  graph : CompiledGraph,
+  input : Int32,
+  left : AudioBuffer,
+  right : AudioBuffer,
+  sample_count : Int32,
+) -> Unit {
+  copy_stereo_buffers(
+    graph.left_buffers[input],
+    graph.right_buffers[input],
+    left,
+    right,
+    sample_count,
+  )
+}
+
+///|
 fn CompiledGraph::run_node_loop(
   self : CompiledGraph,
   context : DspContext,
@@ -210,8 +157,6 @@ fn CompiledGraph::run_node_loop(
 }
 
 ///|
-/// Run the compiled graph for one buffer and write the final output into
-/// `output`.
 pub fn Dsp::process(
   self : Dsp,
   context : DspContext,
@@ -226,10 +171,6 @@ pub fn Dsp::process(
     self.0.last_sanitized_count = 0
     return
   }
-  if self.0.debug_validate {
-    self.process_mono_debug(context, output, sample_count)
-    return
-  }
   if !self.0.feedback_edges.is_empty() {
     self.process_feedback_graph(context, output, sample_count)
     self.0.last_sanitized_count = @dsp.sanitize_buffer(output, sample_count)
@@ -241,8 +182,6 @@ pub fn Dsp::process(
 }
 
 ///|
-/// Run the compiled stereo graph for one buffer and write the final output into
-/// explicit left and right buffers.
 pub fn StereoDsp::process(
   self : StereoDsp,
   context : DspContext,
@@ -259,10 +198,6 @@ pub fn StereoDsp::process(
     left_output.fill(0.0)
     right_output.fill(0.0)
     self.0.last_sanitized_count = 0
-    return
-  }
-  if self.0.debug_validate {
-    self.process_stereo_debug(context, left_output, right_output, sample_count)
     return
   }
   if !self.0.feedback_edges.is_empty() {

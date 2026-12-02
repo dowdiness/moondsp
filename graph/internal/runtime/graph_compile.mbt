@@ -8,16 +8,14 @@
 /// uniform layout enables hot-swap state copy without knowing the variant.
 pub struct CompiledGraph {
   priv compile_sample_rate : Double
-  priv nodes : FixedArray[@model.DspNode]
-  priv default_nodes : FixedArray[@model.DspNode]
+  priv template : FixedArray[@model.DspNode]
   priv index_map : FixedArray[Int32]
-  priv controls : ControlScratch
   // Mono signal path buffers — one per node
   priv buffers : FixedArray[AudioBuffer]
   // Stereo signal path buffers — one pair per node (populated only for stereo-aware nodes)
   priv left_buffers : FixedArray[AudioBuffer]
   priv right_buffers : FixedArray[AudioBuffer]
-  priv runtimes : FixedArray[NodeRuntime]
+  priv nodes : FixedArray[CompiledNode]
   priv feedback_edges : FixedArray[(Int32, Int32, Int32)]
   // Feedback graph per-sample self-registers — one value per node, updated each sample
   priv self_values : FixedArray[Double]
@@ -34,8 +32,6 @@ pub struct CompiledGraph {
   priv pan_left_gains : FixedArray[Double]
   priv pan_right_gains : FixedArray[Double]
   priv mut last_sanitized_count : Int32
-  priv mut debug_validate : Bool
-  priv mut last_validation_errors : Array[GraphValidationError]
 }
 
 ///|
@@ -129,9 +125,6 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let node_count = self.nodes.length()
   let block_size = self.block_size
   let compile_sample_rate = self.sample_rate
-  let fixed_nodes = FixedArray::makei(node_count, i => {
-    @model.clone_node(self.nodes[i])
-  })
   let index_map = self.index_map
   let feedback_edges = self.feedback_edges
   let buffers = FixedArray::makei(node_count, _ => {
@@ -143,24 +136,20 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let right_buffers = FixedArray::makei(node_count, _ => {
     AudioBuffer::filled(block_size)
   })
-  let runtimes = FixedArray::makei(node_count, index => {
-    make_node_runtime(fixed_nodes[index], self.samples)
+  let nodes = FixedArray::makei(node_count, index => {
+    compile_node(self.nodes[index], self.samples)
   })
   let self_values = FixedArray::make(node_count, 0.0)
   let self_left_values = FixedArray::make(node_count, 0.0)
   let self_right_values = FixedArray::make(node_count, 0.0)
   {
     compile_sample_rate,
-    nodes: fixed_nodes,
-    default_nodes: FixedArray::makei(node_count, index => {
-      @model.clone_node(fixed_nodes[index])
-    }),
+    template: self.nodes,
     index_map,
-    controls: make_control_scratch(fixed_nodes),
     buffers,
     left_buffers,
     right_buffers,
-    runtimes,
+    nodes,
     feedback_edges,
     self_values,
     self_left_values,
@@ -174,8 +163,6 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     pan_left_gains: FixedArray::make(node_count, 0.0),
     pan_right_gains: FixedArray::make(node_count, 0.0),
     last_sanitized_count: 0,
-    debug_validate: false,
-    last_validation_errors: [],
   }
 }
 
@@ -214,23 +201,6 @@ pub fn CompiledGraph::compiled_buffer_capacity(self : CompiledGraph) -> Int32 {
     0
   } else {
     self.buffers[0].length()
-  }
-}
-
-///|
-fn CompiledGraph::compiled_index_for(
-  self : CompiledGraph,
-  node_index : Int32,
-) -> Int32? {
-  if node_index < 0 || node_index >= self.index_map.length() {
-    None
-  } else {
-    let compiled = self.index_map[node_index]
-    if compiled < 0 {
-      None
-    } else {
-      Some(compiled)
-    }
   }
 }
 

@@ -106,7 +106,6 @@ pub using @graph {
   type GraphTopologyEdit,
   type GraphTopologyInputSlot,
   type GraphTopologyQueueError,
-  type GraphValidationError,
   type HotSwapQueueError,
 
   // Control binding
@@ -121,7 +120,6 @@ pub using @graph {
 
   // Traits
   trait GraphControllable,
-  trait GraphDebuggable,
 
   // Functions
   node_accepts_slot,

@@ -319,6 +319,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `GraphControlError::MissingRuntimeState` and
   `GraphValidationError::InvalidStateIndex` are removed: a compiled node
   always holds its runtime state, so neither can occur.
+- **Breaking:** the graph debug validation mode is removed: `GraphDebuggable`,
+  `enable_debug_validation`, `disable_debug_validation`,
+  `last_validation_errors` and `GraphValidationError`. It re-checked input
+  indices that compile already proves. A rejected control batch is now found
+  before anything is applied, so a batch no longer copies the graph to stage
+  its changes.
 - The demo page `web/index.html` loses its Pattern Mode, and the demo
   worklet `web/processor.js` its scheduler mode. Pattern and song playback
   has one worklet, `web/scheduler-processor.js`, used by the live editor.

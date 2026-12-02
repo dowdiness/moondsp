@@ -1,9 +1,7 @@
 ///|
-/// Failure reason for runtime graph control APIs.
 #derive(Debug)
 pub enum GraphControlError {
   InvalidNodeIndex(Int32)
-  /// The authoring node existed but was eliminated by graph optimization.
   OrphanNode(Int32)
   InvalidGateNode(Int32, DspNodeKind)
   InvalidSlotForNode(Int32, DspNodeKind, GraphParamSlot)
@@ -22,7 +20,6 @@ pub impl Show for GraphControlError with fn output(self, logger) {
 pub extend GraphControlError with Show::{to_string, output}
 
 ///|
-/// Apply one runtime control message, returning a specific rejection reason.
 pub fn Dsp::apply_control(
   self : Dsp,
   control : GraphControl,
@@ -31,7 +28,6 @@ pub fn Dsp::apply_control(
 }
 
 ///|
-/// Apply a runtime control batch transactionally.
 pub fn Dsp::apply_controls(
   self : Dsp,
   controls : Array[GraphControl],
@@ -40,7 +36,6 @@ pub fn Dsp::apply_controls(
 }
 
 ///|
-/// Validate a runtime control batch without mutating the compiled graph.
 pub fn Dsp::validate_controls(
   self : Dsp,
   controls : Array[GraphControl],
@@ -49,72 +44,49 @@ pub fn Dsp::validate_controls(
 }
 
 ///|
-/// Allocation-conscious gate-on primitive for prevalidated host paths.
 pub fn Dsp::gate_on_bool(self : Dsp, node_index : Int32) -> Bool {
-  self.0.apply_gate_control_bool_impl(node_index, true)
+  self.0.gate(node_index, true)
 }
 
 ///|
-/// Allocation-conscious gate-off primitive for prevalidated host paths.
 pub fn Dsp::gate_off_bool(self : Dsp, node_index : Int32) -> Bool {
-  self.0.apply_gate_control_bool_impl(node_index, false)
+  self.0.gate(node_index, false)
 }
 
 ///|
-/// Set `target` to `value` projected into its domain. Total: `target` was
-/// resolved against the template this graph was compiled from. Allocates
-/// nothing.
 pub fn Dsp::write(
   self : Dsp,
   target : @model.ParamTarget,
   value : Double,
 ) -> Unit {
   let graph = self.0
-  let index = graph.index_map[target.node]
-  let node = graph.nodes[index]
-  @model.set_node_param(
-    node,
+  graph.nodes[graph.index_map[target.node]].set(
     target.slot,
     target.domain.project(value, graph.compile_sample_rate),
   )
-  apply_runtime_param_side_effect(graph, index, node)
 }
 
 ///|
-/// Reset this graph for a new note and apply `controls` to its defaults, or
-/// change nothing when one is rejected.
 pub fn Dsp::start_note(
   self : Dsp,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
   let graph = self.0
-  graph.begin_controls(graph.default_nodes)
-  for control in controls {
-    match graph.prepare_control(control) {
-      Ok(_) => ()
-      Err(error) => return Err(error)
+  match graph.check_controls(controls) {
+    Some(error) => Err(error)
+    None => {
+      graph.reset_runtime_state()
+      graph.apply_checked(controls)
+      Ok(())
     }
   }
-  graph.reset_runtime_state()
-  graph.commit_prepared_controls()
-  Ok(())
 }
 
 ///|
-/// Returns true when a voice using this compiled graph can be safely reclaimed.
-///
-/// Two-stage check:
-/// 1. All ADSR nodes must be in Idle stage (envelope has finished)
-/// 2. The last output buffer must be silent (all samples below threshold)
-///
-/// WHY two stages: ADSR-only detection would cut voices with downstream delay
-/// or feedback tails that are still audible. Energy-only detection would keep
-/// voices alive during sustain (where output is non-zero but expected).
 pub fn Dsp::is_voice_finished(self : Dsp) -> Bool {
-  for runtime in self.0.runtimes {
-    match runtime {
-      Adsr(env) => if !(env.state.stage() is EnvStage::Idle) { return false }
-      _ => ()
+  for node in self.0.nodes {
+    if node is Adsr(env~, ..) && !(env.stage() is EnvStage::Idle) {
+      return false
     }
   }
   let last_index = self.0.nodes.length() - 1
@@ -139,7 +111,6 @@ pub fn StereoDsp::apply_control(
 }
 
 ///|
-/// Apply a runtime control batch transactionally.
 pub fn StereoDsp::apply_controls(
   self : StereoDsp,
   controls : Array[GraphControl],
@@ -148,7 +119,6 @@ pub fn StereoDsp::apply_controls(
 }
 
 ///|
-/// Validate a runtime control batch without mutating the compiled graph.
 pub fn StereoDsp::validate_controls(
   self : StereoDsp,
   controls : Array[GraphControl],
@@ -161,11 +131,11 @@ pub fn CompiledGraph::apply_control_impl(
   self : CompiledGraph,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  self.begin_controls(self.nodes)
-  match self.prepare_control(control) {
-    Err(error) => Err(error)
-    Ok(_) => {
-      self.commit_prepared_controls()
+  match self.check_control(control) {
+    Some(error) => Err(error)
+    None => {
+      self.apply_param(control)
+      self.apply_gate(control)
       Ok(())
     }
   }
@@ -176,12 +146,12 @@ pub fn CompiledGraph::apply_controls_impl(
   self : CompiledGraph,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  match self.prepare_controls(controls) {
-    Ok(_) => {
-      self.commit_prepared_controls()
+  match self.check_controls(controls) {
+    Some(error) => Err(error)
+    None => {
+      self.apply_checked(controls)
       Ok(())
     }
-    Err(error) => Err(error)
   }
 }
 
@@ -191,130 +161,17 @@ pub fn CompiledGraph::apply_controls_to_pair(
   other : CompiledGraph,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  match self.prepare_controls(controls) {
-    Err(error) => Err(error)
-    Ok(_) =>
-      match other.prepare_controls(controls) {
-        Err(error) => Err(error)
-        Ok(_) => {
-          self.commit_prepared_controls()
-          other.commit_prepared_controls()
-          Ok(())
-        }
-      }
+  match self.check_controls(controls) {
+    Some(error) => return Err(error)
+    None => ()
   }
-}
-
-///|
-fn CompiledGraph::prepare_controls(
-  self : CompiledGraph,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  self.begin_controls(self.nodes)
-  for control in controls {
-    match self.prepare_control(control) {
-      Ok(_) => ()
-      Err(error) => return Err(error)
-    }
+  match other.check_controls(controls) {
+    Some(error) => return Err(error)
+    None => ()
   }
+  self.apply_checked(controls)
+  other.apply_checked(controls)
   Ok(())
-}
-
-///|
-fn CompiledGraph::prepare_control(
-  self : CompiledGraph,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  let compiled_index = match self.compiled_index_result(control.node_index()) {
-    Ok(index) => index
-    Err(error) => return Err(error)
-  }
-  match control.kind() {
-    GateOn | GateOff =>
-      match self.runtimes[compiled_index] {
-        Adsr(env) => {
-          env.gate = fold_gate_state(env.gate, control.kind() is GateOn)
-          Ok(())
-        }
-        _ =>
-          Err(
-            GraphControlError::InvalidGateNode(
-              control.node_index(),
-              self.nodes[compiled_index].kind(),
-            ),
-          )
-      }
-    SetParam => {
-      let slot = control.slot()
-      let value = control.value()
-      let node = self.controls.nodes[compiled_index]
-      guard @model.param_domain(node, slot) is Some(domain) else {
-        return Err(
-          GraphControlError::InvalidSlotForNode(
-            control.node_index(),
-            node.kind(),
-            slot,
-          ),
-        )
-      }
-      guard domain.contains(value, self.compile_sample_rate) else {
-        return Err(
-          GraphControlError::InvalidParamValue(
-            control.node_index(),
-            node.kind(),
-            slot,
-            value,
-          ),
-        )
-      }
-      @model.set_node_param(node, slot, value)
-      self.controls.touched[compiled_index] = true
-      Ok(())
-    }
-  }
-}
-
-///|
-fn CompiledGraph::commit_prepared_controls(self : CompiledGraph) -> Unit {
-  for i = 0; i < self.nodes.length(); i = i + 1 {
-    let source = self.controls.nodes[i]
-    if self.controls.touched[i] {
-      copy_node_parameters(source, self.nodes[i])
-      match self.runtimes[i] {
-        Adsr(env) =>
-          env.state.set_parameters(
-            attack_ms=source.value0(),
-            decay_ms=source.value1(),
-            sustain=source.value2(),
-            release_ms=source.value3(),
-          )
-        Delay(delay) => {
-          delay.set_feedback(source.value0())
-          delay.set_delay_samples(source.delay_samples())
-        }
-        StereoDelay(left, right) => {
-          left.set_feedback(source.value0())
-          left.set_delay_samples(source.delay_samples())
-          right.set_feedback(source.value0())
-          right.set_delay_samples(source.delay_samples())
-        }
-        _ => ()
-      }
-    }
-    match self.runtimes[i] {
-      Adsr(env) =>
-        match env.gate {
-          None => ()
-          On => env.state.gate_on()
-          Off => env.state.gate_off()
-          OnThenOff => {
-            env.state.gate_on()
-            env.state.gate_off()
-          }
-        }
-      _ => ()
-    }
-  }
 }
 
 ///|
@@ -327,17 +184,15 @@ pub fn[T] Dsp::apply_controls_to_all(
     match target {
       Err(error) => return Err(error)
       Ok(graph) =>
-        match graph.0.prepare_controls(controls) {
-          Ok(_) => ()
-          Err(error) => return Err(wrap_error(error))
+        match graph.0.check_controls(controls) {
+          Some(error) => return Err(wrap_error(error))
+          None => ()
         }
     }
   }
   for target in targets {
-    match target {
-      Ok(graph) => graph.0.commit_prepared_controls()
-      Err(_) =>
-        abort("prepared target list changed during synchronous adoption")
+    if target is Ok(graph) {
+      graph.0.apply_checked(controls)
     }
   }
   Ok(())
@@ -348,46 +203,121 @@ pub fn CompiledGraph::validate_controls_impl(
   self : CompiledGraph,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  self.prepare_controls(controls)
+  match self.check_controls(controls) {
+    Some(error) => Err(error)
+    None => Ok(())
+  }
 }
 
 ///|
-fn CompiledGraph::compiled_index_result(
+fn CompiledGraph::check_controls(
   self : CompiledGraph,
-  node_index : Int32,
-) -> Result[Int32, GraphControlError] {
-  match self.compiled_index_for(node_index) {
-    Some(compiled) => Ok(compiled)
-    None =>
-      if node_index < 0 || node_index >= self.index_map.length() {
-        Err(GraphControlError::InvalidNodeIndex(node_index))
+  controls : Array[GraphControl],
+) -> GraphControlError? {
+  for control in controls {
+    if self.check_control(control) is Some(error) {
+      return Some(error)
+    }
+  }
+  None
+}
+
+///|
+fn CompiledGraph::apply_checked(
+  self : CompiledGraph,
+  controls : Array[GraphControl],
+) -> Unit {
+  for control in controls {
+    self.apply_param(control)
+  }
+  for control in controls {
+    self.apply_gate(control)
+  }
+}
+
+///|
+fn CompiledGraph::check_control(
+  self : CompiledGraph,
+  control : GraphControl,
+) -> GraphControlError? {
+  let authoring = control.node_index()
+  guard authoring >= 0 && authoring < self.index_map.length() else {
+    return Some(InvalidNodeIndex(authoring))
+  }
+  let index = self.index_map[authoring]
+  guard index >= 0 else { return Some(OrphanNode(authoring)) }
+  let template = self.template[index]
+  match control.kind() {
+    GateOn | GateOff =>
+      if self.nodes[index] is Adsr(_) {
+        None
       } else {
-        Err(GraphControlError::OrphanNode(node_index))
+        Some(InvalidGateNode(authoring, template.kind()))
       }
+    SetParam => {
+      let slot = control.slot()
+      match @model.param_domain(template, slot) {
+        None => Some(InvalidSlotForNode(authoring, template.kind(), slot))
+        Some(domain) =>
+          if domain.contains(control.value(), self.compile_sample_rate) {
+            None
+          } else {
+            Some(
+              InvalidParamValue(
+                authoring,
+                template.kind(),
+                slot,
+                control.value(),
+              ),
+            )
+          }
+      }
+    }
   }
 }
 
 ///|
-fn CompiledGraph::apply_gate_control_bool_impl(
+fn CompiledGraph::apply_param(
   self : CompiledGraph,
-  node_index : Int32,
-  gate_on : Bool,
-) -> Bool {
-  match self.compiled_index_for(node_index) {
-    None => false
-    Some(compiled_index) =>
-      match self.runtimes[compiled_index] {
-        Adsr(env) => {
-          if gate_on {
-            env.state.gate_on()
-          } else {
-            env.state.gate_off()
-          }
-          true
-        }
-        _ => false
-      }
+  control : GraphControl,
+) -> Unit {
+  if control.kind() is SetParam {
+    self.nodes[self.index_map[control.node_index()]].set(
+      control.slot(),
+      control.value(),
+    )
   }
+}
+
+///|
+fn CompiledGraph::apply_gate(
+  self : CompiledGraph,
+  control : GraphControl,
+) -> Unit {
+  match control.kind() {
+    GateOn => ignore(self.gate(control.node_index(), true))
+    GateOff => ignore(self.gate(control.node_index(), false))
+    SetParam => ()
+  }
+}
+
+///|
+fn CompiledGraph::gate(
+  self : CompiledGraph,
+  authoring : Int32,
+  on : Bool,
+) -> Bool {
+  guard authoring >= 0 && authoring < self.index_map.length() else {
+    return false
+  }
+  let index = self.index_map[authoring]
+  guard index >= 0 && self.nodes[index] is Adsr(env~, ..) else { return false }
+  if on {
+    env.gate_on()
+  } else {
+    env.gate_off()
+  }
+  true
 }
 
 ///|
@@ -410,49 +340,4 @@ pub fn updated_model_node_param_result(
   let updated = @model.clone_node(node)
   @model.set_node_param(updated, slot, value)
   Ok(updated)
-}
-
-///|
-/// Carry a parameter change into the runtime state that holds it. Only an
-/// envelope's times and level and a delay's feedback and length have one.
-fn apply_runtime_param_side_effect(
-  graph : CompiledGraph,
-  compiled_index : Int32,
-  node : @model.DspNode,
-) -> Unit {
-  match graph.runtimes[compiled_index] {
-    Adsr(env) =>
-      env.state.set_parameters(
-        attack_ms=node.value0(),
-        decay_ms=node.value1(),
-        sustain=node.value2(),
-        release_ms=node.value3(),
-      )
-    Delay(delay) => {
-      delay.set_feedback(node.value0())
-      delay.set_delay_samples(node.delay_samples())
-    }
-    StereoDelay(left, right) => {
-      left.set_feedback(node.value0())
-      left.set_delay_samples(node.delay_samples())
-      right.set_feedback(node.value0())
-      right.set_delay_samples(node.delay_samples())
-    }
-    Constant
-    | Oscillator(_)
-    | Noise(_)
-    | Biquad(_)
-    | Gain
-    | Mul
-    | Mix
-    | Clip
-    | Output
-    | Pan
-    | StereoGain
-    | StereoClip
-    | StereoBiquad(_, _)
-    | StereoMixDown
-    | StereoOutput
-    | SamplePlayer(_) => ()
-  }
 }
