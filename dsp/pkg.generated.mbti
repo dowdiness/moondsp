@@ -37,6 +37,7 @@ pub suberror DspValueError {
   InvalidBlockSize(Int32)
   InvalidFrequency(Double)
   InvalidSmoothingTime(Double)
+  InvalidRatio(Double)
 }
 pub impl Show for DspValueError
 
@@ -136,6 +137,11 @@ pub enum EnvStage {
 pub fn EnvStage::equal(Self, Self) -> Bool
 pub fn EnvStage::not_equal(Self, Self) -> Bool
 
+pub struct FrequencyRatio {
+  // private fields
+}
+pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
+
 pub struct Gain {
 }
 pub fn Gain::Gain() -> Self
@@ -195,6 +201,7 @@ pub struct PhaseStep {
 }
 pub fn PhaseStep::PhaseStep(Double, SampleRate) -> Self raise DspValueError
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
+pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
 pub impl Smoothable for PhaseStep
 

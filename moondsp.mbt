@@ -12,6 +12,7 @@ pub using @dsp {
   type DspContext,
   type SampleRate,
   type PhaseStep,
+  type FrequencyRatio,
   type DspValueError,
   type Mono,
   type Stereo,

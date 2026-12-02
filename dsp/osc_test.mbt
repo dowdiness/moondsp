@@ -126,3 +126,114 @@ test "prop: all waveforms output in [-1, 1]" {
     max_success=100,
   )
 }
+
+///|
+/// At 8 Hz every step below is exact: 1 Hz is 0.125 turns.
+fn at_8hz(freq_hz : Double) -> @dsp.PhaseStep raise {
+  @dsp.PhaseStep(freq_hz, @dsp.SampleRate(8.0))
+}
+
+///|
+test "steps a whole number of turns apart are the same step" {
+  assert_eq(at_8hz(9.0), at_8hz(1.0))
+  assert_eq(at_8hz(-7.0), at_8hz(1.0))
+  assert_eq(at_8hz(8.0 * 1.0e6 + 1.0), at_8hz(1.0))
+}
+
+///|
+test "a step is in [-0.5, 0.5) turns" {
+  // The Nyquist frequency is half a turn either way, and folds to -0.5.
+  assert_eq(at_8hz(4.0).turns(), -0.5)
+  assert_eq(at_8hz(-4.0).turns(), -0.5)
+  assert_eq(at_8hz(6.0).turns(), -0.25)
+  assert_eq(at_8hz(-5.0).turns(), 0.375)
+  // An odd integer above 2^52: rounding `turns + 0.5` would land a whole
+  // turn off here.
+  assert_eq(
+    @dsp.PhaseStep(4503599627370497.0, @dsp.SampleRate(1.0)).turns(),
+    0.0,
+  )
+  // The smallest negative step is already in range and stays as it is.
+  let tiny = -1UL.reinterpret_as_double()
+  assert_eq(@dsp.PhaseStep(tiny, @dsp.SampleRate(1.0)).turns(), tiny)
+  @qc.quick_check_fn(
+    fn(freq_hz : Double) {
+      let turns = (@dsp.PhaseStep(freq_hz, @dsp.SampleRate(48000.0)) catch {
+        _ => return true
+      }).turns()
+      turns >= -0.5 && turns < 0.5
+    },
+    max_success=1000,
+  )
+}
+
+///|
+test "a step plays the frequency that is heard: above Nyquist, its alias" {
+  let rate = @dsp.SampleRate(48000.0)
+  assert_eq(@dsp.PhaseStep(30000.0, rate).freq_hz(rate), -18000.0)
+  assert_eq(@dsp.PhaseStep(440.0, rate).freq_hz(rate), 440.0)
+}
+
+///|
+test "folding does not change what an oscillator plays" {
+  let osc = @dsp.Oscillator()
+  let step = @dsp.PhaseStep(30000.0, @dsp.SampleRate(48000.0))
+  for n in 0..<256 {
+    let expected = @math.sin(2.0 * @math.PI * n.to_double() * 0.625)
+    assert_true((osc.tick(step~) - expected).abs() < 1.0e-9)
+  }
+}
+
+///|
+fn ratio(value : Double) -> @dsp.FrequencyRatio raise {
+  @dsp.FrequencyRatio(value)
+}
+
+///|
+test "scale gives the step of a frequency locked to a ratio of this one" {
+  assert_eq(at_8hz(1.0).scale(ratio(3.0)), at_8hz(3.0))
+  assert_eq(at_8hz(1.0).scale(ratio(0.5)), at_8hz(0.5))
+  assert_eq(at_8hz(1.0).scale(ratio(-2.0)), at_8hz(-2.0))
+  // Past the Nyquist frequency the scaled step folds like any other.
+  assert_eq(at_8hz(3.0).scale(ratio(2.0)), at_8hz(6.0))
+  assert_eq(at_8hz(4.0).scale(ratio(-1.0)), at_8hz(4.0))
+}
+
+///|
+test "scale multiplies the frequency that is heard, not the one asked for" {
+  // 30 kHz at 48 kHz is heard as -18 kHz, so half of it is -9 kHz, not
+  // 15 kHz.
+  let rate = @dsp.SampleRate(48000.0)
+  let half = @dsp.PhaseStep(30000.0, rate).scale(ratio(0.5))
+  assert_eq(half.freq_hz(rate), -9000.0)
+  assert_not_eq(half, @dsp.PhaseStep(15000.0, rate))
+}
+
+///|
+test "scale is total: every finite ratio gives a step in [-0.5, 0.5)" {
+  let largest = 0x7FEFFFFFFFFFFFFFUL.reinterpret_as_double()
+  for value in [largest, -largest] {
+    let turns = at_8hz(4.0).scale(ratio(value)).turns()
+    assert_true(turns >= -0.5 && turns < 0.5)
+  }
+  @qc.quick_check_fn(
+    fn(pair : (Double, Double)) {
+      let (freq_hz, value) = pair
+      let step = @dsp.PhaseStep(freq_hz, @dsp.SampleRate(48000.0)) catch {
+        _ => return true
+      }
+      let turns = step.scale(ratio(value) catch { _ => return true }).turns()
+      turns >= -0.5 && turns < 0.5
+    },
+    max_success=1000,
+  )
+}
+
+///|
+test "a ratio that is not finite is rejected" {
+  for value in [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
+    assert_true(
+      (Ok(ratio(value)) catch { e => Err(e) }) is Err(@dsp.InvalidRatio(_)),
+    )
+  }
+}

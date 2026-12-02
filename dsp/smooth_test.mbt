@@ -16,28 +16,28 @@ fn smoother(smoothing_ms : Double) -> @dsp.ParamSmoother[@dsp.PhaseStep] raise {
 ///|
 test "param smoother approaches the target monotonically" {
   let smoother = smoother(10.0)
-  smoother.set_target(step(48000.0))
+  smoother.set_target(step(12000.0))
   let mut previous = smoother.tick().turns()
   assert_true(previous > 0.0)
-  assert_true(previous < 1.0)
+  assert_true(previous < 0.25)
   for _ in 0..<255 {
     let next = smoother.tick().turns()
     assert_true(next >= previous)
-    assert_true(next <= 1.0)
+    assert_true(next <= 0.25)
     previous = next
   }
   for _ in 0..<8192 {
     previous = smoother.tick().turns()
   }
-  assert_true(1.0 - previous < 0.000001)
+  assert_true(0.25 - previous < 0.000001)
 }
 
 ///|
 test "shorter smoothing times move faster than longer ones" {
   let fast = smoother(1.0)
   let slow = smoother(20.0)
-  fast.set_target(step(48000.0))
-  slow.set_target(step(48000.0))
+  fast.set_target(step(12000.0))
+  slow.set_target(step(12000.0))
   for _ in 0..<64 {
     ignore(fast.tick())
     ignore(slow.tick())
@@ -66,7 +66,7 @@ test "a negative or non-finite smoothing time is rejected" {
 ///|
 test "reset jumps to a value and rests there" {
   let smoother = smoother(10.0)
-  smoother.set_target(step(48000.0))
+  smoother.set_target(step(12000.0))
   ignore(smoother.tick())
   smoother.reset(step(440.0))
   assert_eq(smoother.current(), step(440.0))
@@ -85,4 +85,23 @@ test "a glide ends exactly on its target" {
     ignore(smoother.tick())
   }
   assert_eq(smoother.current(), step(880.0))
+}
+
+///|
+test "a glide toward a step past the Nyquist frequency goes down through 0 Hz" {
+  // 30 kHz at 48 kHz is heard as -18 kHz, so the glide from 18 kHz takes
+  // the folded way: down through 0, not up across the Nyquist frequency.
+  let smoother = smoother(1.0)
+  smoother.reset(step(18000.0))
+  smoother.set_target(step(30000.0))
+  let mut previous = smoother.current().turns()
+  let mut crossed_zero = false
+  for _ in 0..<4800 {
+    let next = smoother.tick().turns()
+    assert_true(next <= previous)
+    crossed_zero = crossed_zero || next < 0.0
+    previous = next
+  }
+  assert_true(crossed_zero)
+  assert_eq(smoother.current(), step(-18000.0))
 }
