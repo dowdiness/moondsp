@@ -63,7 +63,7 @@ async function measureWorklet(page, scenario = null) {
       const reply = waitFor(replyType, id);
       node.port.postMessage({ type, id, ...data });
       const result = await reply;
-      if (replyType === 'player-receipt' && !result.accepted) {
+      if (replyType === 'player-receipt' && result.outcome !== 'accepted') {
         throw new Error(result.message);
       }
       return result;

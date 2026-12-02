@@ -43,6 +43,16 @@ test("a rejected edit during playback keeps the accepted code and offers restore
   });
 });
 
+test("a draft that needs Restart is not an error and offers no restore", () => {
+  expect(statusView({ ...base, draftStatus: "restart-required" })).toMatchObject({
+    tone: "neutral",
+    restoreHidden: true,
+    headline: "Restart to apply changes",
+    helpHidden: false,
+    draftState: "restart-required",
+  });
+});
+
 test("an empty player reads as ready with nothing accepted", () => {
   const view = statusView({
     ...base,

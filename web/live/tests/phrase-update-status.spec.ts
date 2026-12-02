@@ -24,6 +24,8 @@ test("older acceptance cannot settle a newer draft; rejection scope is score-wid
   expect(newer).toMatchObject({ scope: "phrase", tone: "neutral" });
   const rejected = phraseUpdateFeedback(playback({ draftStatus: "rejected", state: "Paused" }));
   expect(rejected).toMatchObject({ scope: "score", tone: "error" });
+  const restart = phraseUpdateFeedback(playback({ draftStatus: "restart-required" }));
+  expect(restart).toMatchObject({ text: "Song layout changed · Restart to apply", scope: "score", tone: "neutral" });
 });
 
 test("phrase feedback survives closing controls and clears only after pending material activates", async ({ page }) => {

@@ -63,12 +63,22 @@ for (const [reason, input] of [
     }, input);
     expect(result.before.state).toBe('Playing');
     expect(result.rejected).toMatchObject({
-      id: 2, accepted: false,
+      id: 2, outcome: 'rejected',
     });
     expect(result.after).toEqual(result.before);
     expect(result.continued.samplePosition).toBe(result.before.samplePosition + 128);
   });
 }
+
+test('a rearranged song is refused as restart-required, not as an invalid source', async ({ page }) => {
+  const rejected = await page.evaluate(() => {
+    const p = window.playback;
+    p.restart(1, 'song(section("a",8,note("60")),part("a1","a"))'); p.render(4); p.receipts();
+    p.update(2, 'song(section("a",9,note("60")),part("a1","a"))');
+    return p.receipts()[0];
+  });
+  expect(rejected).toMatchObject({ id: 2, outcome: 'restart-required', message: expect.any(String) });
+});
 
 test('Update while Paused changes tempo without advancing; Play resumes in place', async ({ page }) => {
   const result = await page.evaluate(() => {
@@ -94,12 +104,12 @@ test('Update while Paused changes tempo without advancing; Play resumes in place
     cyclePosition: result.beforePause.cyclePosition,
   });
   expect(result.update).toEqual(expect.objectContaining({
-    accepted: true, state: 'Paused', tempo: 90,
+    outcome: 'accepted', state: 'Paused', tempo: 90,
     samplePosition: result.paused.samplePosition,
   }));
   expect(result.frozen).toEqual(result.beforeRender);
   expect(result.resumed).toMatchObject({
-    accepted: true, state: 'Playing', samplePosition: result.paused.samplePosition,
+    outcome: 'accepted', state: 'Playing', samplePosition: result.paused.samplePosition,
   });
   expect(result.continued.samplePosition).toBe(result.paused.samplePosition + 128);
 });
@@ -119,9 +129,9 @@ test('Update after Ended preserves position; Play starts the latest score', asyn
   });
   expect(result.ended).toEqual(expect.objectContaining({ state: 'Ended', mode: 'song', samplePosition: 480, cyclePosition: 0.005 }));
   expect(result.update).toEqual(expect.objectContaining({
-    id: 2, accepted: true, state: 'Ended', mode: 'pattern', samplePosition: 480, cyclePosition: 0.005,
+    id: 2, outcome: 'accepted', state: 'Ended', mode: 'pattern', samplePosition: 480, cyclePosition: 0.005,
   }));
-  expect(result.replay).toEqual(expect.objectContaining({ id: 3, accepted: true, state: 'Playing', samplePosition: 0 }));
+  expect(result.replay).toEqual(expect.objectContaining({ id: 3, outcome: 'accepted', state: 'Playing', samplePosition: 0 }));
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', samplePosition: 128 }));
 });
 
@@ -138,10 +148,11 @@ test('source size boundary preserves playback for rejected Update and Restart', 
     p.render();
     return { accepted, rejected, after: p.snapshot() };
   });
-  expect(result.accepted).toMatchObject({ accepted: true, state: 'Playing', tempo: 80 });
+  expect(result.accepted).toMatchObject({ outcome: 'accepted', state: 'Playing', tempo: 80 });
+  expect(result.accepted).not.toHaveProperty('message');
   expect(result.rejected).toEqual([
-    expect.objectContaining({ id: 2, accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
-    expect.objectContaining({ id: 3, accepted: false, state: 'Playing', tempo: 80, samplePosition: 1024 }),
+    expect.objectContaining({ id: 2, outcome: 'rejected', state: 'Playing', tempo: 80, samplePosition: 1024 }),
+    expect.objectContaining({ id: 3, outcome: 'rejected', state: 'Playing', tempo: 80, samplePosition: 1024 }),
   ]);
   expect(result.after).toEqual(expect.objectContaining({ state: 'Playing', tempo: 80, samplePosition: 1152 }));
 });
@@ -162,7 +173,7 @@ test('status position follows the piecewise musical clock across tempo edits', a
   expect(result.empty).toMatchObject({ state: 'Empty', mode: 'none', cyclePosition: 0 });
   expect(result.before).toMatchObject({ state: 'Playing', mode: 'pattern', tempo: 120, samplePosition: 16000 });
   expect(result.before.cyclePosition).toBeCloseTo(1 / 6, 12);
-  expect(result.changed).toMatchObject({ accepted: true, tempo: 240, samplePosition: 16000 });
+  expect(result.changed).toMatchObject({ outcome: 'accepted', tempo: 240, samplePosition: 16000 });
   expect(result.changed.cyclePosition).toBe(result.before.cyclePosition);
   expect(result.after.cyclePosition).toBeCloseTo(1 / 2, 12);
 });
@@ -179,7 +190,7 @@ test('pending status counts musical materials through independent entry boundari
     p.render(57);
     return { accepted, firstEntry, secondEntry: p.snapshot() };
   });
-  expect(result.accepted).toMatchObject({ accepted: true, pendingCount: 2 });
+  expect(result.accepted).toMatchObject({ outcome: 'accepted', pendingCount: 2 });
   expect(result.firstEntry.pendingCount).toBe(1);
   expect(result.secondEntry.pendingCount).toBe(0);
 });

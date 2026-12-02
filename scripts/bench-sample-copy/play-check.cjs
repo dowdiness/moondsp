@@ -129,7 +129,7 @@ server.listen(0, '127.0.0.1', async () => {
         const measured = wait(d => d.type === 'energy');
         node.port.postMessage({ type: 'player-restart', id: ++id, input: wire });
         const receipt = await wait(d => d.type === 'player-receipt' && d.id === id);
-        if (!receipt.accepted) throw new Error(`${label}: ${receipt.message}`);
+        if (receipt.outcome !== 'accepted') throw new Error(`${label}: ${receipt.message}`);
         if (receipt.state !== 'Playing') throw new Error(`${label}: restart left the player ${receipt.state}`);
         const result = await measured;
         energies[label] = result.energy;

@@ -2,12 +2,10 @@ import type { AudioEngine, AudioEvent, AudioSession, AudioStatus } from "./audio
 import { Draft, PlaybackInput, playerWindow, type DraftState, type PlayerWindow, type SourceProblem } from "./authoring";
 import { sameDraftVersion, type DraftVersion } from "./draft-version";
 import { RequestId } from "./playback-protocol";
-import type { PlayerOperation, PlayerReceipt, PlayerSnapshot, SampleStatus } from "./playback-protocol";
-/** The player's answer that it would not take a draft. */
-type Refusal = Readonly<{ kind: "refused"; message: string }>;
+import type { PlayerOperation, PlayerReceipt, PlayerSnapshot, Refusal, SampleStatus } from "./playback-protocol";
 /** Why the current draft cannot play: its own problem, or the player's refusal of it. */
 export type DraftDiagnostic = SourceProblem | Refusal;
-export type DraftStatus = "unsubmitted" | "queued" | "submitting" | "accepted" | "rejected" | "invalid" | "over-limit" | "internal";
+export type DraftStatus = "unsubmitted" | "queued" | "submitting" | "accepted" | Refusal["kind"] | "invalid" | "over-limit" | "internal";
 /** The status a draft's own problem gives it, whatever the player has said. */
 const PROBLEM_STATUS: Readonly<Record<SourceProblem["kind"], DraftStatus>> = {
   mistake: "invalid", "over-limit": "over-limit", internal: "internal",
@@ -104,7 +102,8 @@ export class Player {
     const draftState = this.draftState;
     const refusal = this.refusal();
     const diagnostic = draftState.problem ?? refusal;
-    const feedback = this.notice ?? diagnostic?.message ?? null;
+    // A refusal that needs Restart is no error: the change status tells it, the log does not.
+    const feedback = this.notice ?? (diagnostic?.kind === "restart-required" ? null : diagnostic?.message) ?? null;
     const status: AudioStatus = state === "Starting" ? { kind: "starting" }
       : state === "Fault" ? { kind: "error", message: feedback ?? "Audio failed" }
       : this.connection.kind === "open" ? { kind: "running" } : { kind: "idle" };
@@ -117,7 +116,7 @@ export class Player {
     else if (sameDraftVersion(this.failedVersion, draftState.version)) draftStatus = "internal";
     else if (inFlightVersions.some(version => sameDraftVersion(version, draftState.version))) draftStatus = "submitting";
     else if (sameDraftVersion(this.queuedVersion, draftState.version)) draftStatus = "queued";
-    else if (refusal !== null) draftStatus = "rejected";
+    else if (refusal !== null) draftStatus = refusal.kind;
     else if (sameDraftVersion(this.acceptedVersion, draftState.version)) draftStatus = "accepted";
     return { ...this.snapshot, state, status, currentSource: this.currentSource,
       draftVersion: draftState.version, acceptedVersion: this.acceptedVersion, inFlightVersions, draftStatus,
@@ -380,7 +379,7 @@ export class Player {
     if (receipt.id.value > this.lastReceipt) {
       this.lastReceipt = receipt.id.value;
       this.snapshot = receipt;
-      if (receipt.kind === "rejected" && pending.input === undefined) {
+      if (receipt.kind !== "accepted" && pending.input === undefined) {
         this.notice = receipt.message;
       }
     }
@@ -393,7 +392,7 @@ export class Player {
       }
       const answered = this.verdict !== null && sameDraftVersion(this.verdict.version, version) ? this.verdict.receipt : 0;
       if (sameDraftVersion(version, this.draftState.version) && receipt.id.value > answered) {
-        this.verdict = { version, receipt: receipt.id.value, refusal: receipt.kind === "rejected" ? { kind: "refused", message: receipt.message } : null };
+        this.verdict = { version, receipt: receipt.id.value, refusal: receipt.kind === "accepted" ? null : { kind: receipt.kind, message: receipt.message } };
         this.notice = null;
       }
     }

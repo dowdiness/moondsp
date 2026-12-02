@@ -3,12 +3,22 @@ import { decodeWorkletMessage, RequestId } from "../src/playback-protocol";
 
 test("receipts carry the player's state and mode by name, not by ABI code", () => {
   const receipt = { type: "player-receipt", id: 1,
-    accepted: true, restartRequired: false, state: "Playing", mode: "song", cyclePosition: 0, samplePosition: 128, tempo: 60,
+    outcome: "accepted", state: "Playing", mode: "song", cyclePosition: 0, samplePosition: 128, tempo: 60,
     pendingCount: 2, skippedCount: 0 };
   const decoded = decodeWorkletMessage(receipt);
   expect(decoded.kind).toBe("receipt");
   if (decoded.kind === "receipt") expect(decoded.receipt).toMatchObject({ state: "Playing", mode: "song" });
   expect(decodeWorkletMessage({ ...receipt, state: 2, mode: 2 }).kind).toBe("protocol-error");
+});
+
+test("a receipt names one of three outcomes; only refusals carry a message", () => {
+  const snapshot = { type: "player-receipt", id: 1, state: "Playing", mode: "song", cyclePosition: 0,
+    samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0 };
+  const restart = decodeWorkletMessage({ ...snapshot, outcome: "restart-required", message: "song layout changed" });
+  expect(restart.kind === "receipt" && restart.receipt).toMatchObject({ kind: "restart-required", message: "song layout changed" });
+  expect(decodeWorkletMessage({ ...snapshot, outcome: "rejected" }).kind).toBe("protocol-error");
+  expect(decodeWorkletMessage({ ...snapshot, outcome: "restart", message: "" }).kind).toBe("protocol-error");
+  expect(decodeWorkletMessage({ ...snapshot, accepted: true }).kind).toBe("protocol-error");
 });
 
 test("rejects incomplete or unknown replies", () => {

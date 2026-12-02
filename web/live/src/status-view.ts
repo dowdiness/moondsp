@@ -53,6 +53,8 @@ function changeMessage(state: StatusInput): readonly [string, string] {
       ? "Make it lighter, such as fewer overlapping parts, then press Play."
       : "Your previously accepted code keeps playing. Make it lighter to update it."];
     case "rejected": return ["Changes weren't accepted", retained];
+    case "restart-required": return ["Restart to apply changes",
+      "The song's layout changed, so it can't switch in place. Restart plays your code from the beginning."];
     case "queued": return ["Waiting to send changes", "Your latest edit will be sent automatically."];
     case "submitting": return ["Sending changes…", "Waiting for the audio engine to accept this version."];
     case "unsubmitted":
@@ -74,6 +76,8 @@ function changeMessage(state: StatusInput): readonly [string, string] {
 export function statusView(state: StatusInput): StatusView {
   const draftFailed = state.draftStatus === "invalid" || state.draftStatus === "over-limit" ||
     state.draftStatus === "internal" || state.draftStatus === "rejected";
+  // A valid draft that only Restart can play: no error, nothing to restore.
+  const restartRequired = state.draftStatus === "restart-required";
   const fault = state.state === "Fault";
   const moving = state.state === "Playing" || state.state === "Starting";
   const settled = state.pendingCount === 0 && state.skippedCount === 0;
@@ -108,7 +112,7 @@ export function statusView(state: StatusInput): StatusView {
     draftVersion: versionLabel(state.draftVersion),
     headline,
     help,
-    helpHidden: !draftFailed && !fault,
+    helpHidden: !draftFailed && !fault && !restartRequired,
     versions: accepted + sending,
     materials: state.currentSource === null ? "No accepted score"
       : (state.pendingCount ? materials : "No pending transitions") + skipped,

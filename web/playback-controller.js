@@ -1,6 +1,7 @@
 // Audio-owner adapter for the unified source/player ABI. All replies are
 // immediate owner receipts; render is only used to refresh diagnostics.
-const RESTART_REQUIRED = 2;
+// Indexed by the Wasm result code of player_update_input and friends.
+const OUTCOMES = ["accepted", "rejected", "restart-required"];
 const PLAYBACK_STATES = ["Empty", "Ready", "Playing", "Paused", "Ended", "Fault"];
 const PLAYBACK_MODES = ["none", "pattern", "song"];
 
@@ -34,10 +35,12 @@ export class PlaybackController {
     };
   }
 
+  // Refusals carry a diagnostic; an unknown status leaves `outcome` undefined,
+  // which the page rejects as a protocol error.
   receipt(id, status, message) {
-    const snapshot = this.snapshot();
-    this.post({ type: "player-receipt", id, accepted: status === 0,
-      restartRequired: status === RESTART_REQUIRED, message, ...snapshot });
+    const outcome = decodeAbiValue(status, OUTCOMES);
+    const report = outcome === "accepted" ? {} : { message: message ?? this.errorMessage() };
+    this.post({ type: "player-receipt", id, outcome, ...report, ...this.snapshot() });
   }
 
   // The wire is opaque here: the Wasm validates and decodes it.
@@ -49,7 +52,7 @@ export class PlaybackController {
     this.wasm.clear_playback_input();
     for (let i = 0; i < data.input.length; i++) this.wasm.push_playback_char(data.input.charCodeAt(i));
     const status = this.wasm[restart ? "player_restart_input" : "player_update_input"]();
-    this.receipt(data.id, status, status === 0 ? "" : this.errorMessage());
+    this.receipt(data.id, status);
   }
 
   handle(data) {
@@ -65,12 +68,12 @@ export class PlaybackController {
       case "player-restart": this.update(data, true); break;
       case "player-play": {
         const status = this.wasm.player_play();
-        this.receipt(data.id, status, status === 0 ? "" : this.errorMessage());
+        this.receipt(data.id, status);
         break;
       }
       case "player-pause": {
         const status = this.wasm.player_pause();
-        this.receipt(data.id, status, status === 0 ? "" : this.errorMessage());
+        this.receipt(data.id, status);
         break;
       }
     }

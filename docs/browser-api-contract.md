@@ -907,7 +907,7 @@ transactions; the old symbols and wire aliases are not retained.
 | `restart_playback()` | Fill the input buffer with the desired source and call `player_restart_input()`. To rewind Current song rather than the draft, retain and resubmit the last accepted text |
 | `apply-score` with `policy: "continue"` / `"restart"` | `player-update` / `player-restart`, each with `{ id, input }`, where `input` is the immutable schema-2 wire string; omit the old `mode`, `policy`, and `revision` fields |
 | `restart-playback` | `player-restart` with `{ id, input }` |
-| `pattern-updated`, `song-updated`, `playback-restarted`, and their old error replies | Correlate immediate `player-receipt` messages by `id`; handle `accepted`, `restartRequired`, and `message` |
+| `pattern-updated`, `song-updated`, `playback-restarted`, and their old error replies | Correlate immediate `player-receipt` messages by `id`; handle `outcome` (`accepted`, `rejected`, `restart-required`) and the refusal `message` |
 | `playback-superseded` / render-triggered `didRender()` acknowledgement | No replacement notification. Coalesce unsent edits in the host; accepted commands receive their own immediate receipts |
 | `PlaybackController.setTempo(data)` and the `set-scheduler-bpm` worklet message | Author `bpm(...)` in source |
 
@@ -1287,7 +1287,7 @@ browser's native resume promise pending.
 `decodeWorkletMessage` is the single live-editor wire decoder. It turns
 `unknown` into complete typed events or an explicit protocol failure, which
 tears down the graph and enables Retry. `player-receipt` includes the request
-ID, acceptance, and full state projection: `state`, `mode`, `cyclePosition`,
+ID, `outcome`, and full state projection: `state`, `mode`, `cyclePosition`,
 `samplePosition`, `tempo`, `pendingCount`, and `skippedCount`. It does not
 repeat the command; the page knows what it sent under each ID. `PlaybackController`
 converts the low-level ABI codes before publishing either kind of message:
@@ -1295,9 +1295,9 @@ converts the low-level ABI codes before publishing either kind of message:
 `none`/`pattern`/`song`. The live decoder validates those strings; it does not
 interpret ABI codes. Numeric, missing, or unknown state/mode values and missing,
 negative, or non-finite cycle position are protocol errors, not fallback values.
-Rejections require a boolean
-`restartRequired` and diagnostic `message`; clients do not infer recovery from
-message wording. `player-status` refreshes the state projection between commands.
+`outcome` is `accepted`, `rejected`, or `restart-required`; any other value, or a
+refusal without a diagnostic `message`, is a protocol error. Clients identify a
+required Restart by `outcome`, not message wording. `player-status` refreshes the state projection between commands.
 
 The compiled JS/wasm-gc mode export remains numeric and the existing export
 names and state codes are unchanged. The MoonBit source return type of
