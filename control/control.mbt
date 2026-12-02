@@ -192,20 +192,77 @@ pub fn Control::follows(self : Control) -> Bool {
 }
 
 ///|
-/// The longest duration a seconds control (`attack`, `hold`, `release`) takes.
+/// The longest duration a seconds control (`attack`, `decay`, `hold`,
+/// `release`) takes.
 pub const MAX_SECONDS : Double = 86400.0
 
 ///|
-/// Whether `value` lies in this control's domain; the only place that states
-/// one. Mini checks it for the keys it parses with a range, and a voice where
-/// it reads one it relies on (`hold`, `attack`). `NaN` is in no domain.
-pub fn Control::admits(self : Control, value : Double) -> Bool {
+const MAX_FINITE : Double = 1.7976931348623157e308
+
+///|
+/// The smallest positive `Double`.
+const MIN_POSITIVE : Double = 4.9406564584124654e-324
+
+///|
+/// The least value in this control's domain. With `greatest`, the only place
+/// that states a domain; a sample number is also whole.
+fn Control::least(self : Control) -> Double {
   match self {
-    Attack | Hold | Release => value >= 0.0 && value <= MAX_SECONDS
-    Room | Begin | End => value >= 0.0 && value <= 1.0
-    Speed => !value.is_nan() && !value.is_inf()
-    LpfResonance | HpfResonance => value > 0.0 && !value.is_inf()
-    Note | Gain | Pan | Lpf | Hpf | Decay | Sustain => !value.is_nan()
-    SampleNumber => value >= 0.0 && value == value.floor() && !value.is_inf()
+    Attack
+    | Decay
+    | Hold
+    | Release
+    | Room
+    | Begin
+    | End
+    | Sustain
+    | SampleNumber => 0.0
+    Lpf | Hpf | LpfResonance | HpfResonance => MIN_POSITIVE
+    Note | Gain | Pan | Speed => -MAX_FINITE
+  }
+}
+
+///|
+/// The greatest value in this control's domain.
+fn Control::greatest(self : Control) -> Double {
+  match self {
+    Attack | Decay | Hold | Release => MAX_SECONDS
+    Room | Begin | End | Sustain => 1.0
+    Lpf
+    | Hpf
+    | LpfResonance
+    | HpfResonance
+    | SampleNumber
+    | Note
+    | Gain
+    | Pan
+    | Speed => MAX_FINITE
+  }
+}
+
+///|
+/// Whether `value` lies in this control's domain. Mini checks it for the
+/// keys it parses with a range. `NaN` is in no domain.
+pub fn Control::admits(self : Control, value : Double) -> Bool {
+  value >= self.least() &&
+  value <= self.greatest() &&
+  (!(self is SampleNumber) || value == value.floor())
+}
+
+///|
+/// The value in this control's domain nearest to `value`; `value` itself
+/// where the domain admits it, and the least value for `NaN`.
+pub fn Control::project(self : Control, value : Double) -> Double {
+  let nearest = if value >= self.greatest() {
+    self.greatest()
+  } else if value > self.least() {
+    value
+  } else {
+    self.least()
+  }
+  if self is SampleNumber {
+    nearest.round()
+  } else {
+    nearest
   }
 }

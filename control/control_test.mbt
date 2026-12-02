@@ -25,6 +25,27 @@ test "admits states each control's domain at its boundaries" {
   assert_false(@control.Control::LpfResonance.admits(inf))
   assert_true(@control.Control::Gain.admits(-3.0))
   assert_false(@control.Control::Note.admits(nan))
+  assert_false(@control.Control::Note.admits(inf))
+  assert_false(@control.Control::Lpf.admits(0.0))
+  assert_false(@control.Control::Hpf.admits(-5.0))
+  assert_false(@control.Control::Sustain.admits(1.5))
+  assert_false(@control.Control::Decay.admits(-0.1))
+}
+
+///|
+test "project takes any value into its control's domain and keeps admitted ones" {
+  let values = [0.0 / 0.0, -1.0 / 0.0, -5.0, 0.0, 0.4, 2.6, 100000.0, 1.0 / 0.0]
+  for control in @control.Control::all() {
+    for value in values {
+      let projected = control.project(value)
+      assert_true(control.admits(projected), msg="\{control.name()} \{value}")
+      if control.admits(value) {
+        assert_eq(projected, value, msg="\{control.name()} \{value}")
+      }
+    }
+  }
+  assert_eq(@control.Control::Sustain.project(1.5), 1.0)
+  assert_eq(@control.Control::SampleNumber.project(2.6), 3.0)
 }
 
 ///|

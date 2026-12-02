@@ -210,10 +210,10 @@ replaced during the most recent call.
 ## Gate timing
 
 `BoundVoicePool::note_gate` lets the scheduler derive a physical gate duration
-from named envelope controls. A valid `hold` control produces
+from named envelope controls. A `hold` control produces
 `AfterSeconds(attack + hold)` only when attack, decay, sustain, and release are
-all bound. Otherwise the event retains `EventEnd` timing. Invalid durations
-produce `InvalidDuration`.
+all bound; each duration is taken to the nearest one its control admits.
+Otherwise the event retains `EventEnd` timing.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.
@@ -224,17 +224,17 @@ that the voice is finished.
 graph before playback. With an unchanged template, an idle slot resets and
 reuses its prepared graph.
 
-Two paths need care:
+After `set_template`, a note on a slot that still plays the old template takes
+the template's prepared graph, and later ones compile the replacement lazily.
+A rejected `note_on_graph_controls` batch changes no voice, so stealing never
+compiles a spare graph.
 
-- after `set_template`, the generic note-on path may compile the replacement
-  lazily when a slot is reused;
-- stealing an active voice with a non-empty generic control batch may compile a
-  fresh graph so a rejected batch cannot damage the old voice.
-
-Hosts with a fixed, prevalidated four-parameter layout can use
-`note_on_prevalidated_params4_id`. It reuses a prepared slot and returns a
-packed primitive handle, or a negative value when the slot is not prepared.
-Keep template compilation and generic allocation paths off the audio callback.
+Hosts with a fixed four-parameter layout resolve each parameter once with
+`param_target(node, slot)` and start notes with `note_on_params4_id`. Each
+value is taken to the nearest one its parameter accepts, so the call returns
+a packed primitive handle, or a negative value only when a target belongs to
+an earlier template. Keep template compilation and generic allocation paths
+off the audio callback.
 
 ## Package boundary
 

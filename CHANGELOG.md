@@ -133,6 +133,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed), `PlaybackInput::source()` and `version()`, which nothing read,
   are removed, and text input now has the same 32-level syntax depth limit as
   a Draft's.
+- **Breaking:** a control's domain is tighter where its control cannot take
+  a value: `lpf` and `hpf` need a finite frequency above 0, `sustain` a
+  level from 0 to 1, `decay` seconds from 0 to 86400, and `note`, `gain`
+  and `pan` a finite number. Mini reports `note("60").lpf(-5)` where it is
+  written. `@control.Control::project(value)` gives the nearest value a
+  control admits. `note_gate` takes `attack` and `hold` to it instead of
+  dropping the note, so `NoteGate::InvalidDuration` is removed and the
+  scheduler no longer reports `TimeOutOfRange` for a negative hold.
+- **Breaking:** a parameter's domain is stated once (`ParamDomain`), and a
+  bound value is parsed once into the parameter it sets. A binding resolves
+  to a `ParamTarget` (a live node's settable slot) when its map is built;
+  `Dsp::write(target, value)` takes the value to the nearest one the
+  parameter accepts and cannot fail. A note whose value lies outside a
+  parameter's range now plays at the nearest value instead of being dropped
+  (`note("60").lpf(30000)` was silent), and a follower writes the nearest
+  value instead of skipping it. Compile rejects a template parameter outside
+  its domain, such as an envelope sustain above 1. `ControlBindingMap::bindings`
+  and `BoundVoicePool::bindings` return `ReadOnlyArray[BoundTarget]`, and
+  `each_target` replaces `each_voice_value`. `Dsp::set_param_bool` and
+  `can_set_param_bool` are removed. `note_on_prevalidated_params4_id`
+  becomes `param_target(node, slot)` resolved once and
+  `note_on_params4_id(...)`, which rejects only a target from an earlier
+  template; `apply_voice_param_bool` is removed. A rejected
+  `note_on_graph_controls` batch changes no voice, so stealing an active
+  voice no longer compiles a spare graph. Voice gain, pan and send take the
+  nearest value in their ranges (`VoiceParam::project`).
 - **Breaking:** a voice follows each control key once.
   `@control.ControlSource` gives a key's reader on request,
   `reader(key) -> reader?`, instead of visiting its varying keys through

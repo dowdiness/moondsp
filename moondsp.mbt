@@ -100,6 +100,7 @@ pub using @graph {
   type GraphControlKind,
   type GraphIndexMap,
   type GraphParamSlot,
+  type ParamTarget,
   type GraphDocument,
   type GraphDocumentError,
   type GraphTopologyEdit,
@@ -111,6 +112,7 @@ pub using @graph {
   // Control binding
   type ControlBinding,
   type ControlTarget,
+  type BoundTarget,
   type ControlUnit,
   type VoiceParam,
   type ControlBindingBuilder,
@@ -140,6 +142,7 @@ pub using @voice {
   type VoicePool,
   type VoicePoolError,
   type VoiceState,
+  type VoiceParamTarget,
   apply_controls_to_voices,
 }
 

@@ -56,6 +56,8 @@ pub using @dsp {type Biquad}
 
 pub using @dsp {type BiquadMode}
 
+pub using @graph {type BoundTarget}
+
 pub using @voice {type BoundVoicePool}
 
 pub using @voice {type BoundVoicePoolError}
@@ -156,6 +158,8 @@ pub using @dsp {type Pan}
 
 pub using @dsp {type ParamSmoother}
 
+pub using @graph {type ParamTarget}
+
 pub using @dsp {type PhaseStep}
 
 pub using @identity {type Revision}
@@ -187,6 +191,8 @@ pub using @voice {type VoiceFollower}
 pub using @voice {type VoiceHandle}
 
 pub using @graph {type VoiceParam}
+
+pub using @voice {type VoiceParamTarget}
 
 pub using @voice {type VoicePool}
 

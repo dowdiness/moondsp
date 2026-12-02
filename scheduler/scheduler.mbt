@@ -151,7 +151,6 @@ fn PatternScheduler::process_single_event(
               gate,
               self.ctx.sample_rate().hz(),
             )
-          InvalidDuration => Err(@transport.TransportError::TimeOutOfRange)
         }
         let end_sample = match endpoint {
           Ok(sample) => sample

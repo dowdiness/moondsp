@@ -180,25 +180,64 @@ pub fn Dsp::gate_off_bool(self : Dsp, node_index : Int32) -> Bool {
 }
 
 ///|
-/// Allocation-conscious parameter primitive for prevalidated host paths.
-pub fn Dsp::set_param_bool(
-  self : Dsp,
-  node_index : Int32,
-  slot : GraphParamSlot,
-  value : Double,
-) -> Bool {
-  self.raw().set_param_bool(node_index, slot.to_model(), value)
+/// A settable parameter of a live node, resolved once against an analyzed
+/// template. Every graph compiled from that template has it, so writing to
+/// it cannot fail.
+#derive(Debug, Eq)
+pub struct ParamTarget {
+  priv raw : @model.ParamTarget
 }
 
 ///|
-/// Allocation-conscious parameter validation for prevalidated host paths.
-pub fn Dsp::can_set_param_bool(
-  self : Dsp,
-  node_index : Int32,
+pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend ParamTarget with Eq::{not_equal, equal}
+
+///|
+/// The authoring index of the target's node.
+pub fn ParamTarget::node(self : ParamTarget) -> Int32 {
+  self.raw.node
+}
+
+///|
+pub fn ParamTarget::slot(self : ParamTarget) -> GraphParamSlot {
+  graph_param_slot_from_model(self.raw.slot)
+}
+
+///|
+/// The parameter `slot` of authoring node `node`; `None` when the node is
+/// out of range, the slot is not settable, or the optimizer eliminated the
+/// node.
+pub fn AnalyzedGraph::param_target(
+  self : AnalyzedGraph,
+  node : Int32,
   slot : GraphParamSlot,
-  value : Double,
-) -> Bool {
-  self.raw().can_set_param_bool(node_index, slot.to_model(), value)
+) -> ParamTarget? {
+  match self.raw().param_target(node, slot.to_model()) {
+    Ok(raw) => Some({ raw, })
+    Err(_) => None
+  }
+}
+
+///|
+/// Set `target`, resolved against the template this graph was compiled
+/// from, to `value` projected into its domain: the nearest value the
+/// parameter accepts. Allocates nothing.
+pub fn Dsp::write(self : Dsp, target : ParamTarget, value : Double) -> Unit {
+  self.raw().write(target.raw, value)
+}
+
+///|
+/// Reset this graph for a new note and apply `controls` to its defaults, or
+/// change nothing when one is rejected.
+pub fn Dsp::start_note(
+  self : Dsp,
+  controls : Array[GraphControl],
+) -> Result[Unit, GraphControlError] {
+  graph_control_result_from_runtime(
+    self.raw().start_note(graph_controls_to_model(controls)),
+  )
 }
 
 ///|

@@ -227,7 +227,7 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
 }
 
 ///|
-test "zero hold finishes immediately and invalid hold does not start a voice" {
+test "zero hold finishes immediately and a negative hold holds for none" {
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   sched.accept_playback_snapshot(
     single_span(
@@ -248,8 +248,10 @@ test "zero hold finishes immediately and invalid hold does not start a voice" {
     ),
   )
   sched.render_block(left, right)
-  assert_eq(sched.active_note_count(), 0)
-  assert_eq(left.get(0), 0.0)
+  // The two-second attack still sounds; the hold adds nothing to it.
+  assert_eq(sched.active_note_count(), 1)
+  assert_true(left.get(127) > 0.0)
+  assert_true(sched.last_transport_error() is None)
 }
 
 ///|

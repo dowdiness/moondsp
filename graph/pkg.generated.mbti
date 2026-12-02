@@ -35,7 +35,17 @@ pub fn AnalyzedGraph::analyze(Array[DspNode]) -> Self
 pub fn AnalyzedGraph::equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::not_equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::orphan_adsr_count(Self) -> Int32
+pub fn AnalyzedGraph::param_target(Self, Int32, GraphParamSlot) -> ParamTarget?
 pub impl Eq for AnalyzedGraph
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BoundTarget {
+  Graph(ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Voice(VoiceParam)
+}
+pub fn BoundTarget::equal(Self, Self) -> Bool
+pub fn BoundTarget::not_equal(Self, Self) -> Bool
+pub fn BoundTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ControlBinding[K] {
@@ -84,9 +94,9 @@ pub impl[K : @debug.Debug] Show for ControlBindingError[K]
 pub struct ControlBindingMap[K] {
   // private fields
 }
-pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> ReadOnlyArray[ControlBinding[K]]?
+pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> ReadOnlyArray[BoundTarget]?
 pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
-pub fn[K] ControlBindingMap::each_voice_value(Self[K], (K) -> Double?, (VoiceParam, Double) -> Unit) -> Unit
+pub fn[K] ControlBindingMap::each_target(Self[K], (K) -> Double?, (BoundTarget, Double) -> Unit) -> Unit
 pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool
 pub fn[K] ControlBindingMap::keys(Self[K]) -> ReadOnlyArray[K]
 pub fn[K] ControlBindingMap::length(Self[K]) -> Int32
@@ -121,7 +131,6 @@ type Dsp
 pub fn Dsp::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
 pub fn Dsp::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn[T] Dsp::apply_controls_to_all(Array[Result[Self, T]], Array[GraphControl], (GraphControlError) -> T) -> Result[Unit, T]
-pub fn Dsp::can_set_param_bool(Self, Int32, GraphParamSlot, Double) -> Bool
 pub fn Dsp::compile(AnalyzedGraph, @dsp.DspContext) -> Self?
 pub fn Dsp::compile_result(AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
 pub fn Dsp::disable_debug_validation(Self) -> Unit
@@ -138,8 +147,9 @@ pub fn Dsp::mark_samples(Self) -> Unit
 pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn Dsp::reset_runtime_state(Self) -> Unit
 pub fn Dsp::set_param(Self, Int32, GraphParamSlot, Double) -> Result[Unit, GraphControlError]
-pub fn Dsp::set_param_bool(Self, Int32, GraphParamSlot, Double) -> Bool
+pub fn Dsp::start_note(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 pub fn Dsp::validate_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
+pub fn Dsp::write(Self, ParamTarget, Double) -> Unit
 pub impl GraphControllable for Dsp
 pub impl GraphDebuggable for Dsp
 
@@ -464,6 +474,16 @@ pub fn HotSwapQueueError::to_repr(Self) -> @debug.Repr
 pub fn HotSwapQueueError::to_string(Self) -> String
 pub impl Show for HotSwapQueueError
 
+#derive(Eq, @debug.Debug)
+pub struct ParamTarget {
+  // private fields
+}
+pub fn ParamTarget::equal(Self, Self) -> Bool
+pub fn ParamTarget::node(Self) -> Int32
+pub fn ParamTarget::not_equal(Self, Self) -> Bool
+pub fn ParamTarget::slot(Self) -> GraphParamSlot
+pub fn ParamTarget::to_repr(Self) -> @debug.Repr
+
 type StereoDsp
 pub fn StereoDsp::apply_control(Self, GraphControl) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
@@ -513,6 +533,7 @@ pub(all) enum VoiceParam {
 }
 pub fn VoiceParam::equal(Self, Self) -> Bool
 pub fn VoiceParam::not_equal(Self, Self) -> Bool
+pub fn VoiceParam::project(Self, Double) -> Double
 pub fn VoiceParam::to_repr(Self) -> @debug.Repr
 
 // Type aliases

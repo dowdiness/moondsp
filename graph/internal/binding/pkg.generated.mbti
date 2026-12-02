@@ -48,12 +48,10 @@ pub struct ControlBindingMap[K] {
   // private fields
 }
 pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
-pub fn[K] ControlBindingMap::each_binding(Self[K], (K, BindingTarget) -> Unit) -> Unit
-pub fn[K] ControlBindingMap::each_voice_value(Self[K], (K) -> Double?, (VoiceParam, Double) -> Unit) -> Unit
+pub fn[K] ControlBindingMap::each_binding(Self[K], (K, ValidTarget) -> Unit) -> Unit
 pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool
 pub fn[K] ControlBindingMap::length(Self[K]) -> Int32
 pub fn[K : Eq] ControlBindingMap::not_equal(Self[K], Self[K]) -> Bool
-pub fn[K] ControlBindingMap::resolve_controls(Self[K], (K) -> Double?) -> Array[@model.GraphControl]
 pub fn[K : @debug.Debug] ControlBindingMap::to_repr(Self[K]) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -67,6 +65,15 @@ pub fn ControlUnit::equal(Self, Self) -> Bool
 pub fn ControlUnit::invert(Self, Double) -> Double
 pub fn ControlUnit::not_equal(Self, Self) -> Bool
 pub fn ControlUnit::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValidTarget {
+  Graph(@model.ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Voice(VoiceParam)
+}
+pub fn ValidTarget::equal(Self, Self) -> Bool
+pub fn ValidTarget::not_equal(Self, Self) -> Bool
+pub fn ValidTarget::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceParam {

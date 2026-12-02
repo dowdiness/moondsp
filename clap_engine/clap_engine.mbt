@@ -99,6 +99,12 @@ pub struct ClapSynthEngine {
   /// One follower per voice bus, resolved at activation so note-on attaches
   /// them without allocating.
   priv followers : FixedArray[@moondsp.VoiceFollower]
+  /// The parameters a note starts from: oscillator frequency, filter cutoff
+  /// and resonance, and level, resolved at activation.
+  priv note_frequency : @moondsp.VoiceParamTarget
+  priv note_cutoff : @moondsp.VoiceParamTarget
+  priv note_resonance : @moondsp.VoiceParamTarget
+  priv note_level : @moondsp.VoiceParamTarget
   /// Frames rendered since activation: the time voices read their buses at.
   priv mut rendered_frames : Int64
 }
@@ -336,6 +342,10 @@ pub fn ClapSynthEngine::ClapSynthEngine(
       .unwrap()
     }),
   )
+  // The template is fixed, so each of these parameters exists.
+  let note_param = (node : Int32, slot : @moondsp.GraphParamSlot) => {
+    pool.param_target(node, slot).unwrap()
+  }
   {
     sample_rate,
     max_block_size,
@@ -347,6 +357,10 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     last_frame_count: 0,
     params,
     followers,
+    note_frequency: note_param(NOTE_NODE_INDEX, Value0),
+    note_cutoff: note_param(FILTER_NODE_INDEX, Value0),
+    note_resonance: note_param(FILTER_NODE_INDEX, Value1),
+    note_level: note_param(GAIN_NODE_INDEX, Value0),
     rendered_frames: 0L,
   }
 }
@@ -543,18 +557,14 @@ pub fn ClapSynthEngine::note_on(
   }
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
-  let handle_id = self.pool.note_on_prevalidated_params4_id(
-    NOTE_NODE_INDEX,
-    @moondsp.GraphParamSlot::Value0,
+  let handle_id = self.pool.note_on_params4_id(
+    self.note_frequency,
     midi_to_hz(key),
-    FILTER_NODE_INDEX,
-    @moondsp.GraphParamSlot::Value0,
+    self.note_cutoff,
     self.cutoff_hz(),
-    FILTER_NODE_INDEX,
-    @moondsp.GraphParamSlot::Value1,
+    self.note_resonance,
     self.resonance(),
-    GAIN_NODE_INDEX,
-    @moondsp.GraphParamSlot::Value0,
+    self.note_level,
     sanitize_velocity(velocity),
     self.pan(),
   )

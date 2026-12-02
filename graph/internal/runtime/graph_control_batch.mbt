@@ -16,7 +16,7 @@ pub enum GraphControlBatchError {
 
 ///|
 priv enum ResolvedControlTarget {
-  Param(Int32, Int32, GraphParamSlot)
+  Param(Int32, Int32, GraphParamSlot, @model.ParamDomain)
   Gate(Int32, EnvelopeControl)
 }
 
@@ -87,29 +87,12 @@ fn Dsp::resolve_targets(
     let node = graph.nodes[index]
     match target {
       Param(_, slot) => {
-        guard @model.node_accepts_slot(node, slot) else {
+        guard @model.param_domain(node, slot) is Some(domain) else {
           return Err(InvalidSlotForNode(authoring, node.kind(), slot))
         }
-        guard runtime_param_state_available(graph, index, node, slot) else {
-          return Err(MissingRuntimeState(authoring, node.kind()))
-        }
-        let value = match slot {
-          Value0 => node.value0()
-          Value1 => node.value1()
-          Value2 => node.value2()
-          Value3 => node.value3()
-          Value4 => node.value4()
-          DelaySamples => node.delay_samples().to_double()
-        }
-        guard model_node_param_valid(
-          node,
-          slot,
-          value,
-          graph.compile_sample_rate,
-        ) else {
-          return Err(InvalidParamValue(authoring, node.kind(), slot, value))
-        }
-        bindings.push(ResolvedControlTarget::Param(authoring, index, slot))
+        bindings.push(
+          ResolvedControlTarget::Param(authoring, index, slot, domain),
+        )
       }
       Gate(_) => {
         guard graph.controls.targets[index] is Envelope(env) else {
@@ -177,16 +160,12 @@ pub fn BoundDsp::update(
     }
     let value = batch.values[i]
     match self.bindings[id] {
-      Param(authoring, index, slot) => {
+      Param(authoring, index, slot, domain) => {
         let node = graph.controls.nodes[index]
-        guard set_model_node_param_in_place(
-          node,
-          slot,
-          value,
-          graph.compile_sample_rate,
-        ) else {
+        guard domain.contains(value, graph.compile_sample_rate) else {
           return Some(InvalidParamValue(authoring, node.kind(), slot, value))
         }
+        @model.set_node_param(node, slot, value)
         graph.controls.touched[index] = true
       }
       Gate(authoring, env) => {

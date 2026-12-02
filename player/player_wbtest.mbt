@@ -103,6 +103,20 @@ test "offline rendering plays a finite song to its end and keeps its tails" {
 }
 
 ///|
+test "a bound value outside its parameter's range plays at the nearest one" {
+  // 30 kHz is above the Nyquist frequency at 48 kHz: the filter takes the
+  // highest cutoff it accepts instead of the note being dropped.
+  let player = test_player()
+  player.restart(tracked(player, "bpm(240); note(\"60\").lpf(30000)"))
+  let mut energy = 0.0
+  for _ in 0..<64 {
+    render_blocks(player, 1)
+    energy += output_energy()
+  }
+  assert_true(energy > 0.0)
+}
+
+///|
 test "source tempo commits at unchanged musical position" {
   let player = test_player()
   let song = fn(bpm : Int32) {
@@ -660,13 +674,16 @@ test "Note drives a second oscillator at its binding's scale" {
       block_size=128,
     ),
   )
-  assert_eq(
-    pool.bindings(Note).map(b => b.map(binding => binding.target)),
-    Some([
-      Graph(node=0, slot=Value0, unit=MidiToHz, scale=1.0),
-      Graph(node=1, slot=Value0, unit=MidiToHz, scale=2.0),
-    ]),
-  )
+  let targets = pool.bindings(Note).unwrap()
+  assert_eq(targets.length(), 2)
+  for index, scale in [1.0, 2.0] {
+    guard targets[index] is Graph(param, unit=MidiToHz, scale=bound) &&
+      bound == scale &&
+      param.node() == index &&
+      param.slot() is Value0 else {
+      fail("expected Note on oscillator \{index} at scale \{scale}")
+    }
+  }
   let above = rendered_with(octave(2.0), "note(\"60\")")
   let below = rendered_with(octave(0.5), "note(\"72\")")
   assert_true(close(above, below, 1.0e-6))

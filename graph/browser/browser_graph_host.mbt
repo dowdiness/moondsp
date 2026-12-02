@@ -82,6 +82,21 @@ fn graph_control_error_node_index(error : @runtime.GraphControlError) -> Int32 {
 }
 
 ///|
+/// The authoring node a compile rejection names, or -1 for the whole graph.
+fn graph_compile_error_node_index(error : @runtime.GraphCompileError) -> Int32 {
+  match error {
+    WrongOutputKind(index, _, _)
+    | InvalidInput(index, _, _, _)
+    | InvalidParamValue(index, _, _, _)
+    | InvalidDelaySamples(index, _, _)
+    | UnreachableNode(index)
+    | InvalidFeedbackEdge(index, _, _)
+    | DuplicateFeedbackInput(index, _) => index
+    MissingOutput(_) | MultipleOutputs(_) | InvalidTerminalShape(_) => -1
+  }
+}
+
+///|
 fn graph_host_batch_error(error : @runtime.GraphControlBatchError) -> Bool {
   let message = match error {
     BatchCapacityExceeded => "Update capacity exceeded"
@@ -190,7 +205,11 @@ pub fn graph_host_mount() -> Int32 {
       return 0
     }
     InvalidGraph(error) => {
-      let _ = graph_host_reject(InvalidGraph, @debug.to_string(error))
+      let _ = graph_host_reject(
+        InvalidGraph,
+        @debug.to_string(error),
+        node_index=graph_compile_error_node_index(error),
+      )
       return 0
     }
   }

@@ -73,10 +73,32 @@ pub extend BindingTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend BindingTarget with Eq::{not_equal, equal}
 
 ///|
-#derive(Debug, Eq)
+#derive(Debug)
 priv struct ControlBinding[K] {
   key : K
   target : BindingTarget
+}
+
+///|
+/// What a validated binding sets: a resolved graph parameter, or a
+/// voice-frame parameter.
+#derive(Debug, Eq)
+pub(all) enum ValidTarget {
+  Graph(@model.ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Voice(VoiceParam)
+}
+
+///|
+pub extend ValidTarget with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend ValidTarget with Eq::{not_equal, equal}
+
+///|
+#derive(Debug, Eq)
+priv struct ValidBinding[K] {
+  key : K
+  target : ValidTarget
 }
 
 ///|
@@ -145,7 +167,7 @@ pub fn[K] ControlBindingBuilder::bind(
 /// detection is tracked as a follow-up.
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
-  priv bindings : Array[ControlBinding[K]]
+  priv bindings : Array[ValidBinding[K]]
   priv defaults : Array[Double]
 }
 
@@ -175,6 +197,7 @@ pub fn[K : Eq] ControlBindingBuilder::build(
   self : ControlBindingBuilder[K],
   compiled_template : @template.AnalyzedGraph,
 ) -> Result[ControlBindingMap[K], ControlBindingError[K]] {
+  let valid : Array[ValidBinding[K]] = []
   let defaults : Array[Double] = []
   for i in 0..<self.bindings.length() {
     let binding = self.bindings[i]
@@ -193,100 +216,40 @@ pub fn[K : Eq] ControlBindingBuilder::build(
     }
     let (node_index, slot, unit, scale) = match binding.target {
       Graph(node~, slot~, unit~, scale~) => (node, slot, unit, scale)
-      // A new voice starts with unit gain, centre pan, and no send.
-      Voice(Gain) => {
-        defaults.push(1.0)
-        continue
-      }
-      Voice(Pan | Send) => {
-        defaults.push(0.0)
+      Voice(param) => {
+        valid.push({ key: binding.key, target: Voice(param), })
+        // A new voice starts with unit gain, centre pan, and no send.
+        defaults.push(if param is Gain { 1.0 } else { 0.0 })
         continue
       }
     }
     if scale == 0.0 || scale.is_nan() || scale.is_inf() {
       return Err(InvalidScale(binding.key))
     }
-    if node_index < 0 || node_index >= compiled_template.length() {
-      return Err(ControlBindingError::InvalidNodeIndex(node_index))
+    let target = match compiled_template.param_target(node_index, slot) {
+      Ok(target) => target
+      Err(NodeOutOfRange) =>
+        return Err(ControlBindingError::InvalidNodeIndex(node_index))
+      Err(SlotNotSettable) =>
+        return Err(ControlBindingError::InvalidSlotForNode(node_index, slot))
+      Err(NodeEliminated) =>
+        return Err(ControlBindingError::OrphanBinding(binding.key, node_index))
     }
-    if !@model.node_accepts_slot(compiled_template.node_at(node_index), slot) {
-      return Err(ControlBindingError::InvalidSlotForNode(node_index, slot))
-    }
-    if !compiled_template.is_node_live(node_index) {
-      return Err(ControlBindingError::OrphanBinding(binding.key, node_index))
-    }
-    let node = compiled_template.node_at(node_index)
+    valid.push({ key: binding.key, target: Graph(target, unit~, scale~), })
     defaults.push(
       unit.invert(
-        (match slot {
-          Value0 => node.value0()
-          Value1 => node.value1()
-          Value2 => node.value2()
-          Value3 => node.value3()
-          Value4 => node.value4()
-          DelaySamples => node.delay_samples().to_double()
-        }) /
-        scale,
+        @model.node_param(compiled_template.node_at(node_index), slot) / scale,
       ),
     )
   }
-  // WHY copy: self.bindings is a mutable Array shared with the builder.
-  // Without copying, post-build bind() calls would mutate the validated map,
-  // breaking the proven-valid invariant.
-  Ok({ bindings: self.bindings.copy(), defaults, })
-}
-
-///|
-/// Convert score controls to graph controls using the validated bindings.
-/// Emits GraphControl::set_param, in target units and scaled, for each
-/// graph binding whose key `value_of` gives a value, in binding insertion
-/// order. Missing keys are
-/// skipped; unrecognized keys and voice-frame keys are ignored. Values are
-/// passed through without domain validation.
-pub fn[K] ControlBindingMap::resolve_controls(
-  self : ControlBindingMap[K],
-  value_of : (K) -> Double?,
-) -> Array[@model.GraphControl] {
-  let result : Array[@model.GraphControl] = []
-  result.reserve_capacity(self.bindings.length())
-  for i in 0..<self.bindings.length() {
-    let binding = self.bindings[i]
-    match (binding.target, value_of(binding.key)) {
-      (Graph(node~, slot~, unit~, scale~), Some(value)) =>
-        result.push(
-          @model.GraphControl::set_param(
-            node,
-            slot,
-            unit.convert(value) * scale,
-          ),
-        )
-      _ => ()
-    }
-  }
-  result
-}
-
-///|
-/// Visit each voice-frame binding whose key `value_of` gives a value, in
-/// binding order.
-pub fn[K] ControlBindingMap::each_voice_value(
-  self : ControlBindingMap[K],
-  value_of : (K) -> Double?,
-  f : (VoiceParam, Double) -> Unit,
-) -> Unit {
-  for binding in self.bindings {
-    match (binding.target, value_of(binding.key)) {
-      (Voice(param), Some(value)) => f(param, value)
-      _ => ()
-    }
-  }
+  Ok({ bindings: valid, defaults, })
 }
 
 ///|
 /// Visit every binding, in binding order.
 pub fn[K] ControlBindingMap::each_binding(
   self : ControlBindingMap[K],
-  f : (K, BindingTarget) -> Unit,
+  f : (K, ValidTarget) -> Unit,
 ) -> Unit {
   for binding in self.bindings {
     f(binding.key, binding.target)

@@ -27,45 +27,21 @@ pub fn node_is_foldable(DspNode) -> Bool
 
 pub fn node_is_stateful(DspNode) -> Bool
 
-pub fn node_signal_shape(DspNode) -> Int32
+pub fn node_param(DspNode, GraphParamSlot) -> Double
 
-pub fn node_with_delay_samples(DspNode, Int32) -> DspNode
+pub fn node_signal_shape(DspNode) -> Int32
 
 pub fn node_with_inputs(DspNode, input0~ : Int32, input1~ : Int32) -> DspNode
 
 pub fn node_with_offset_inputs(DspNode, Int32) -> DspNode
 
-pub fn node_with_value0(DspNode, Double) -> DspNode
-
-pub fn node_with_value1(DspNode, Double) -> DspNode
-
-pub fn node_with_value2(DspNode, Double) -> DspNode
-
-pub fn node_with_value3(DspNode, Double) -> DspNode
-
-pub fn node_with_value4(DspNode, Double) -> DspNode
+pub fn param_domain(DspNode, GraphParamSlot) -> ParamDomain?
 
 pub fn remap_node_inputs(DspNode, FixedArray[Int32]) -> DspNode
 
 pub fn restore_node_runtime_params(DspNode, DspNode) -> Unit
 
-pub fn set_node_delay_samples(DspNode, Int32) -> Unit
-
-pub fn set_node_value0(DspNode, Double) -> Unit
-
-pub fn set_node_value1(DspNode, Double) -> Unit
-
-pub fn set_node_value2(DspNode, Double) -> Unit
-
-pub fn set_node_value3(DspNode, Double) -> Unit
-
-pub fn set_node_value4(DspNode, Double) -> Unit
-
-pub fn valid_biquad_graph_params(Double, Double, Double) -> Bool
-
-pub fn valid_delay_feedback(Double) -> Bool
-
-pub fn valid_delay_samples(Int32, Int32) -> Bool
+pub fn set_node_param(DspNode, GraphParamSlot, Double) -> Unit
 
 // Errors
 
@@ -182,6 +158,32 @@ pub fn GraphParamSlot::output(Self, &Logger) -> Unit
 pub fn GraphParamSlot::to_repr(Self) -> @debug.Repr
 pub fn GraphParamSlot::to_string(Self) -> String
 pub impl Show for GraphParamSlot
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ParamDomain {
+  Finite
+  NonNegative
+  UnitInterval
+  Positive
+  Cutoff
+  Feedback
+  DelaySamples(Int32)
+}
+pub fn ParamDomain::contains(Self, Double, Double) -> Bool
+pub fn ParamDomain::equal(Self, Self) -> Bool
+pub fn ParamDomain::not_equal(Self, Self) -> Bool
+pub fn ParamDomain::project(Self, Double, Double) -> Double
+pub fn ParamDomain::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParamTarget {
+  node : Int32
+  slot : GraphParamSlot
+  domain : ParamDomain
+}
+pub fn ParamTarget::equal(Self, Self) -> Bool
+pub fn ParamTarget::not_equal(Self, Self) -> Bool
+pub fn ParamTarget::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

@@ -56,6 +56,24 @@ pub extend VoiceParam with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend VoiceParam with Eq::{not_equal, equal}
 
 ///|
+/// The value of the parameter's range nearest `value`: gain at least 0, pan
+/// from -1 to 1, send from 0 to 1. `NaN` maps to the lowest value.
+pub fn VoiceParam::project(self : VoiceParam, value : Double) -> Double {
+  let (lower, upper) = match self {
+    Gain => (0.0, 1.7976931348623157e308)
+    Pan => (-1.0, 1.0)
+    Send => (0.0, 1.0)
+  }
+  if value > upper {
+    upper
+  } else if value >= lower {
+    value
+  } else {
+    lower
+  }
+}
+
+///|
 fn VoiceParam::to_model(self : VoiceParam) -> @binding.VoiceParam {
   match self {
     Gain => Gain
@@ -96,20 +114,6 @@ fn ControlTarget::to_model(self : ControlTarget) -> @binding.BindingTarget {
     Graph(node~, slot~, unit~, scale~) =>
       Graph(node~, slot=slot.to_model(), unit=unit.to_model(), scale~)
     Voice(param) => Voice(param.to_model())
-  }
-}
-
-///|
-fn target_from_model(target : @binding.BindingTarget) -> ControlTarget {
-  match target {
-    Graph(node~, slot~, unit~, scale~) =>
-      Graph(
-        node~,
-        slot=graph_param_slot_from_model(slot),
-        unit=ControlUnit::from_model(unit),
-        scale~,
-      )
-    Voice(param) => Voice(VoiceParam::from_model(param))
   }
 }
 
@@ -253,28 +257,45 @@ pub fn[K] ControlBindingBuilder::bind_voice(
 }
 
 ///|
-/// Proven-valid control bindings. Validated against a specific
-/// AnalyzedGraph at build time (bounds + slot compatibility +
-/// orphan detection + no key binding one parameter twice).
-///
-/// No public constructor — only reachable through ControlBindingBuilder::build().
-///
-/// WARNING: A ControlBindingMap's validity is tied to the template it was
-/// built against. After VoicePool::set_template swaps to a new template,
-/// bindings validated against the prior template remain type-level valid
-/// but may silently retarget the wrong kind of node or no-op against
-/// nodes the new template's optimize_graph eliminated. Rebuild the
-/// ControlBindingMap whenever the template changes. Structural staleness
-/// detection is tracked as a follow-up.
+/// What a validated binding sets: a graph parameter of the template the map
+/// was built against, through `unit` and times `scale`, or a voice-frame
+/// parameter.
+#derive(Debug, Eq)
+pub(all) enum BoundTarget {
+  Graph(ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Voice(VoiceParam)
+}
+
+///|
+pub extend BoundTarget with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend BoundTarget with Eq::{not_equal, equal}
+
+///|
+fn BoundTarget::from_internal(target : @binding.ValidTarget) -> BoundTarget {
+  match target {
+    Graph(raw, unit~, scale~) =>
+      Graph({ raw, }, unit=ControlUnit::from_model(unit), scale~)
+    Voice(param) => Voice(VoiceParam::from_model(param))
+  }
+}
+
+///|
+/// Proven-valid control bindings, validated against one AnalyzedGraph: each
+/// graph target is a live node's settable slot of that template. Only
+/// `ControlBindingBuilder::build` makes one; rebuild it for another template.
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
-  priv raw : @binding.ControlBindingMap[K]
+  /// Each binding's key and target, in binding order.
+  priv order_keys : ReadOnlyArray[K]
+  priv order : ReadOnlyArray[BoundTarget]
   /// Each bound key once, in the order of its first binding.
   priv keys : ReadOnlyArray[K]
-  /// The bindings of `keys[i]`, in binding order, grouped when the map is
-  /// validated so `bindings` allocates nothing. Read-only, so what was
-  /// validated stays as it was validated.
-  priv groups : ReadOnlyArray[ReadOnlyArray[ControlBinding[K]]]
+  /// The targets of `keys[i]`, in binding order, and the default its first
+  /// target captured, in score units.
+  priv groups : ReadOnlyArray[ReadOnlyArray[BoundTarget]]
+  priv defaults : ReadOnlyArray[Double]
 }
 
 ///|
@@ -287,20 +308,28 @@ pub extend ControlBindingMap with Eq::{not_equal, equal}
 fn[K : Eq] ControlBindingMap::from_internal(
   raw : @binding.ControlBindingMap[K],
 ) -> ControlBindingMap[K] {
+  let order_keys : Array[K] = []
+  let order : Array[BoundTarget] = []
   let keys : Array[K] = []
-  let groups : Array[Array[ControlBinding[K]]] = []
+  let groups : Array[Array[BoundTarget]] = []
   raw.each_binding((key, target) => {
-    let binding = { key, target: target_from_model(target), }
+    let target = BoundTarget::from_internal(target)
+    order_keys.push(key)
+    order.push(target)
     match keys.search(key) {
-      Some(index) => groups[index].push(binding)
+      Some(index) => groups[index].push(target)
       None => {
         keys.push(key)
-        groups.push([binding])
+        groups.push([target])
       }
     }
   })
   {
-    raw,
+    order_keys: ReadOnlyArray::from_array(order_keys),
+    order: ReadOnlyArray::from_array(order),
+    defaults: ReadOnlyArray::makei(keys.length(), i => {
+      raw.default_value(keys[i]).unwrap()
+    }),
     keys: ReadOnlyArray::from_array(keys),
     groups: ReadOnlyArray::from_array(
       groups.map(group => ReadOnlyArray::from_array(group)),
@@ -319,7 +348,7 @@ pub fn[K] ControlBindingMap::keys(
 ///|
 /// Number of validated bindings in this map.
 pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
-  self.raw.length()
+  self.order.length()
 }
 
 ///|
@@ -345,30 +374,37 @@ pub fn[K : Eq] ControlBindingBuilder::build(
 ///|
 /// Convert score controls to graph controls using the validated bindings.
 /// Emits GraphControl::set_param, in parameter units and scaled, for each
-/// graph binding whose key `value_of` gives a value, in binding insertion
-/// order. Missing keys are
-/// skipped; unrecognized and voice-frame keys are ignored. Values are passed
-/// through without domain validation.
+/// graph binding whose key `value_of` gives a value, in binding order.
+/// Missing keys are skipped; voice-frame bindings are ignored. The values are
+/// not projected into their domains: a graph applying the batch checks them.
 pub fn[K] ControlBindingMap::resolve_controls(
   self : ControlBindingMap[K],
   value_of : (K) -> Double?,
 ) -> Array[GraphControl] {
-  let raw_controls = self.raw.resolve_controls(value_of)
   let result : Array[GraphControl] = []
-  result.reserve_capacity(raw_controls.length())
-  for control in raw_controls {
-    result.push(GraphControl::from_model(control))
+  for index in 0..<self.order.length() {
+    match (self.order[index], value_of(self.order_keys[index])) {
+      (Graph(target, unit~, scale~), Some(value)) =>
+        result.push(
+          GraphControl::set_param(
+            target.node(),
+            target.slot(),
+            unit.convert(value) * scale,
+          ),
+        )
+      _ => ()
+    }
   }
   result
 }
 
 ///|
-/// The bindings of `key`, in binding order; `None` when `key` is unbound.
+/// The targets of `key`, in binding order; `None` when `key` is unbound.
 /// Allocates nothing.
 pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
-) -> ReadOnlyArray[ControlBinding[K]]? {
+) -> ReadOnlyArray[BoundTarget]? {
   // WHY not `keys.search`: its `Int?` is a new object on wasm-gc, and this
   // runs at every note-on.
   for index in 0..<self.keys.length() {
@@ -380,16 +416,18 @@ pub fn[K : Eq] ControlBindingMap::bindings(
 }
 
 ///|
-/// Visit each voice-frame binding whose key `value_of` gives a value, in
-/// binding order.
-pub fn[K] ControlBindingMap::each_voice_value(
+/// Visit each binding whose key `value_of` gives a value, with that value in
+/// score units, in binding order: the order a note's onset writes them.
+pub fn[K] ControlBindingMap::each_target(
   self : ControlBindingMap[K],
   value_of : (K) -> Double?,
-  f : (VoiceParam, Double) -> Unit,
+  f : (BoundTarget, Double) -> Unit,
 ) -> Unit {
-  self.raw.each_voice_value(value_of, (param, value) => {
-    f(VoiceParam::from_model(param), value)
-  })
+  for index in 0..<self.order.length() {
+    if value_of(self.order_keys[index]) is Some(value) {
+      f(self.order[index], value)
+    }
+  }
 }
 
 ///|
@@ -434,5 +472,10 @@ pub fn[K : Eq] ControlBindingMap::default_value(
   self : ControlBindingMap[K],
   key : K,
 ) -> Double? {
-  self.raw.default_value(key)
+  for index in 0..<self.keys.length() {
+    if self.keys[index] == key {
+      return Some(self.defaults[index])
+    }
+  }
+  None
 }
