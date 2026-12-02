@@ -58,13 +58,11 @@ fn init_scheduler_graph_for_test(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
 ) -> Bool {
-  init_scheduler_graph_with_sounds(
-    sample_rate,
-    block_size,
-    drum=test_drum,
-    instrument=i => test_voice(i).template(),
-    sampler=test_sampler,
-  )
+  init_scheduler_graph_with_sounds(sample_rate, block_size, {
+    drum: d => @moondsp.AnalyzedGraph::analyze(test_drum(d)),
+    instrument: i => test_voice(i).template(),
+    sampler: test_sampler,
+  })
 }
 
 ///|
@@ -237,16 +235,14 @@ test ".s plays each note on its instrument's pool" {
   // Each instrument's voice is louder by its position in `all()`.
   fn energy(text : String) -> Double raise {
     assert_true(
-      init_scheduler_graph_with_sounds(
-        48000.0,
-        128,
-        drum=test_drum,
-        instrument=i => {
+      init_scheduler_graph_with_sounds(48000.0, 128, {
+        drum: d => @moondsp.AnalyzedGraph::analyze(test_drum(d)),
+        instrument: i => {
           let rank = @score.Instrument::all().search(i).unwrap() + 1
           { ..test_voice(i), amount: rank.to_double() * 0.1, }.template()
         },
-        sampler=test_sampler,
-      ),
+        sampler: test_sampler,
+      }),
     )
     assert_eq(submit_for_test(text), 0)
     let mut energy = 0.0

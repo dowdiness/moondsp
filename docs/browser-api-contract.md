@@ -1516,7 +1516,6 @@ target-specific reason to diverge.
 The following packages and concepts are outside the public API:
 
 - `dowdiness/moondsp/browser/internal/slot`
-- `dowdiness/moondsp/browser/internal/demo_templates`
 - `dowdiness/moondsp/browser/internal/playback_host`
 - instrument selectors, instrument pools, demo template shapes, temporary
   output buffers, and scheduler-owned transport state

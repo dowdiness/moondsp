@@ -240,3 +240,12 @@ pub fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
       }
   }
 }
+
+///|
+pub fn standard() -> @player.Sounds {
+  {
+    drum: drum => @moondsp.AnalyzedGraph::analyze(drum_template(drum)),
+    instrument: instrument => instrument_voice(instrument).template(),
+    sampler: sampler_voice(),
+  }
+}
