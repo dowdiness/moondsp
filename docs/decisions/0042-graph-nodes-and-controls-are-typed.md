@@ -127,6 +127,15 @@ because of it:
    - `GraphControllable` takes resolved controls. The browser's `BoundDsp`
      and `GraphControlTarget` become this mechanism; the browser's
      id-and-value Wasm exports are unchanged.
+   - A hot-swap or topology wrapper holds graphs of different templates over
+     time, so it owns re-resolution. Its targets name authoring identity: a
+     node and a parameter, checked once against the wrapper's current
+     template. On each apply, the wrapper maps the target into every graph it
+     holds through that graph's index map, including both graphs during a
+     crossfade. If an incoming template lacks the node, that apply reports
+     `StaleTarget`. This check is essential, because the template changed
+     under a handle the host still holds. `DspHotSwap::set_param` and
+     `apply_control` are removed with the other index-addressed calls.
 
 6. **A voice gates resolved targets.**
    - A voice pool resolves its template's `GateTarget`s when it sets the
@@ -147,20 +156,26 @@ because of it:
 ## Plan
 
 Each step below is one PR, stacked after #345. Every step leaves the tree
-building and the suite passing. The steps are ordered so that later diffs are
-small:
+building and the suite passing. The order matters in two places:
+
+- Step 2 moves the render loops onto `CompiledNode` while the authoring
+  `DspNode` is still flat. This way, the process, feedback and reset code is
+  rewritten once.
+- Step 3 then retypes `DspNode`, which only compile, optimization,
+  validation, topology edits and `replay` still read.
 
 | Step | Change | Depends on | Evidence required |
 |---|---|---|---|
 | 1 | `GraphParam` replaces `GraphParamSlot` everywhere: model, facade, bindings, the browser decoder, CLAP, player instruments, tests and the documented parameter table. `DspNode` storage is unchanged. | #345 | Full suite on all three targets, all six boundary checks, browser smoke |
-| 2 | `DspNode` becomes a typed variant per kind. Optimizer, validation, compile diagnostics, topology edits, `replay` and debug are rewritten over it, and the slot accessors are removed. | 1 | Graph PCM fingerprint identical to the step's base |
-| 3 | `CompiledNode` merges `nodes`, `default_nodes` and `runtimes`. | 2 | Graph benchmarks against the base (feedback, stereo, voices), PCM fingerprint, CLAP allocation audit |
-| 4 | Batches are checked, then applied; `ControlScratch` is removed. | 3 | Batch atomicity and gate-order tests already in the suite, browser smoke, CLAP allocation audit |
-| 5 | Resolved host targets: `GraphControl` over `ParamTarget`/`GateTarget`, a smaller `GraphControlError` returned as `E?`, the template check on targets, `BoundDsp` unified with this, staging's error copy removed, and the technical reference updated. | 1, 4 | Browser ABI check, browser smoke, CLAP smoke and allocation audit |
+| 2 | `CompiledNode`, built from the flat `DspNode` at compile, merges `nodes`, `default_nodes` and `runtimes`. The runtime stops reading `DspNode`. | 1 | Graph benchmarks against the base (feedback, stereo, voices), graph PCM fingerprint, CLAP allocation audit |
+| 3 | `DspNode` becomes a typed variant per kind. Optimizer, validation, compile diagnostics, topology edits, `replay` and debug are rewritten over it, and the slot accessors are removed. | 2 | Graph PCM fingerprint; compile and topology-edit benchmarks against the base |
+| 4 | Batches are checked, then applied; `ControlScratch` is removed. | 2 | Batch atomicity and gate-order tests already in the suite, browser smoke, CLAP allocation audit |
+| 5 | Resolved host targets: `GraphControl` over `ParamTarget`/`GateTarget`; a smaller `GraphControlError` returned as `E?`; the template check on targets; hot-swap and topology wrappers re-resolving by authoring identity; `BoundDsp` unified with this; staging's error copy removed; the technical reference updated. | 1, 4 | Browser ABI check, browser smoke, hot-swap and topology tests, CLAP smoke and allocation audit |
 | 6 | Voices gate resolved targets; voice mutators return `E?`; CLAP moves to them. | 5 | CLAP allocation audit and smoke, voice tests |
 | 7 | Per-slot followers, and onset values without boxing. | #345 | Player allocation audits against the base; PCM unchanged |
 
-Step 7 is independent of the others and can land at any point.
+Step 7 is independent of the others and can land at any point. Steps 3 and
+4 both depend only on step 2, so either can go first.
 
 ## Consequences
 
@@ -171,12 +186,13 @@ Step 7 is independent of the others and can land at any point.
   - A host value against its domain.
   - A target's template.
 
-  Nothing on the render path checks anything.
+  Block processing and score writes check nothing. Applying a host control
+  checks only its value's domain and its target's template.
 - Callers name parameters. A binding reads
   `bind(key=Release, node_index=1, param=ReleaseMs, unit=SecondsToMs)`.
 - Every step is a breaking API change. No deprecated aliases or shims are
   kept: each step migrates every caller in the repository.
-- Step 3 is expected to recover #345's feedback-loop cost, because
+- Step 2 is expected to recover #345's feedback-loop cost, because
   parameters and state then share one object. This is an inference until
   that step's benchmark shows it.
 
@@ -204,5 +220,5 @@ Step 7 is independent of the others and can land at any point.
   reads nodes generically. Opaque nodes with `param` and `inputs` keep one
   definition.
 - **Kind dispatch in the feedback loop, with an abort on a mismatched
-  runtime.** Rejected in #345: it brings back the invariant step 3 removes
+  runtime.** Rejected in #345: it brings back the invariant step 2 removes
   from the types.
