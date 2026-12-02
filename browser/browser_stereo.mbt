@@ -29,7 +29,7 @@ let compiled_stereo : GraphSlot[@moondsp.StereoDsp, StereoOut] = GraphSlot(
           ),
           (
             "delay",
-            @moondsp.DspNode::stereo_delay(
+            @moondsp.DspNode::delay(
               input="pan",
               max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
                 ctx.sample_rate().hz(),
@@ -38,7 +38,7 @@ let compiled_stereo : GraphSlot[@moondsp.StereoDsp, StereoOut] = GraphSlot(
           ),
           (
             "filter",
-            @moondsp.DspNode::stereo_biquad(
+            @moondsp.DspNode::biquad(
               input="delay",
               mode=@moondsp.BiquadMode::LowPass,
               cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
@@ -47,12 +47,9 @@ let compiled_stereo : GraphSlot[@moondsp.StereoDsp, StereoOut] = GraphSlot(
           ),
           (
             "clip",
-            @moondsp.DspNode::stereo_clip(
-              input="filter",
-              threshold=BROWSER_COMPILED_CLIP_THRESHOLD,
-            ),
+            @moondsp.DspNode::clip("filter", BROWSER_COMPILED_CLIP_THRESHOLD),
           ),
-          ("out", @moondsp.DspNode::stereo_output("clip")),
+          ("out", @moondsp.DspNode::output("clip")),
         ]),
       ),
       ctx,

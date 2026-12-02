@@ -40,18 +40,6 @@ test "NodeFoldable: fold Clip clamps 5.0 at threshold 3.0 = 3.0" {
 }
 
 ///|
-test "NodeSpanning: Gain has mono shape (0)" {
-  let node = @graph.DspNode::gain("src", 0.5)
-  @debug.assert_eq(node.signal_shape(), 0)
-}
-
-///|
-test "NodeSpanning: Pan has stereo shape (1)" {
-  let node = @graph.DspNode::pan("src", 0.0)
-  @debug.assert_eq(node.signal_shape(), 1)
-}
-
-///|
 test "NodeEditable: Output cannot insert after" {
   let node = @graph.DspNode::output("src")
   assert_false(node.can_insert_after())

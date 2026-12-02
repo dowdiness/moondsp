@@ -341,7 +341,7 @@ test "compiled stereo dsp hot swap crossfades equal-power between graphs" {
       @graph.GraphDocument::of([
         ("source", @graph.DspNode::constant(0.0)),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -351,7 +351,7 @@ test "compiled stereo dsp hot swap crossfades equal-power between graphs" {
       @graph.GraphDocument::of([
         ("source", @graph.DspNode::constant(1.0)),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -434,7 +434,7 @@ test "compiled stereo dsp hot swap result queues compatible graph" {
       @graph.GraphDocument::of([
         ("source", @graph.DspNode::constant(0.0)),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -444,7 +444,7 @@ test "compiled stereo dsp hot swap result queues compatible graph" {
       @graph.GraphDocument::of([
         ("source", @graph.DspNode::constant(1.0)),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -479,7 +479,7 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
       @graph.GraphDocument::of([
         ("source", @graph.DspNode::constant(0.5)),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -489,7 +489,7 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
       @graph.GraphDocument::of([
         ("source", @graph.DspNode::constant(1.0)),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -551,7 +551,7 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
           ),
         ),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -561,7 +561,7 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
       @graph.GraphDocument::of([
         ("source", @graph.DspNode::constant(1.0)),
         ("pan", @graph.DspNode::pan("source", 0.0)),
-        ("out", @graph.DspNode::stereo_output("pan")),
+        ("out", @graph.DspNode::output("pan")),
       ]),
     ),
     context,

@@ -392,7 +392,7 @@ fn DelayLine::process(self : DelayLine, input : Double) -> Double {
 
 For fractional delay (sub-sample precision), use linear interpolation between adjacent samples.
 
-Graph `Delay` and `StereoDelay` nodes author `max_delay` and `delay` in
+Graph `Delay` nodes, mono or stereo, author `max_delay` and `delay` in
 seconds. Compile rounds each to whole samples at the compile-time sample rate
 for the `DelayLine` capacity and delay length.
 
@@ -559,11 +559,10 @@ Current status note: the implementation now uses a self-register feedback model
 in both compiled mono graphs and terminal-stereo graphs. `Dsp` and
 `StereoDsp` detect back-edges and resolve them as zero-initialized
 implicit `z^-1` reads during runtime using self-registers rather than
-linked-list infrastructure. Stereo and mixed-shape feedback are now accepted.
+linked-list infrastructure. Stereo and mixed-channel feedback are now accepted.
 Supported shapes include direct self-feedback, multiple simultaneous
 back-edges, and loops that lift through `Pan` into a terminal stereo suffix.
-Node-local recirculation on `Delay` and `StereoDelay` remains a separate
-feature.
+Node-local recirculation on `Delay` remains a separate feature.
 
 ### 3.5 Compilation Approaches
 
@@ -673,13 +672,9 @@ The current repository already implements:
   `Dsp`, including explicit `Mono -> Stereo -> Mono` subgraphs through
   `Pan` and `StereoMixDown`, plus supported mono feedback cycles through
   automatic `z^-1` back-edge insertion
-- a first stereo graph path: the same `DspNode` authoring language can compile
-  into `StereoDsp` for `Mono -> Pan -> Stereo post-processing ->
-  StereoOutput`, where the current stereo post-processing node set is
-  `StereoGain`, `StereoClip`, `StereoBiquad`, and `StereoDelay`, and where the
-  feedback uses a self-register model: stereo, mixed-shape, and mono `z^-1`
-  feedback loops are accepted through `Pan` and in the stereo post-processing
-  path
+- a stereo graph path: `StereoDsp` compiles graphs whose output is stereo.
+  Feedback uses a self-register model: stereo, mixed-channel, and mono `z^-1`
+  feedback loops are accepted
 - input nodes may be declared in authoring order; the compiler topologically
   sorts reachable nodes from a single terminal output node
 - `Dsp::compile(AnalyzedGraph, DspContext) -> Self?` remains the
@@ -698,13 +693,14 @@ The current repository already implements:
   optimized nodes without running the graph optimizer a second time
 - compile rejects:
   - unsupported feedback cycles
-  - multiple outputs
-  - missing outputs
+  - multiple outputs (`MultipleOutputs`)
+  - missing outputs (`MissingOutput`)
   - unreachable nodes
+  - a node given the wrong channel count (`WrongChannels`)
+  - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
   - a settable parameter outside its domain (the table below), such as a
     non-finite constant, an invalid fixed `Biquad` cutoff or Q, an `Adsr`
-    sustain above 1, or a `Delay` / `StereoDelay` feedback outside the live
-    supported range
+    sustain above 1, or a `Delay` feedback outside the live supported range
 - runtime processing fails closed to silence if the caller requests a block size
   larger than the graph was compiled for
 - `Dsp::reset_runtime_state(...)` restores compile-time node
@@ -726,13 +722,8 @@ Current graph node support:
 - `Mix`
 - `Clip`
 - `Pan`
-- `StereoGain`
-- `StereoClip`
-- `StereoBiquad`
-- `StereoDelay`
 - `StereoMixDown`
 - `Output`
-- `StereoOutput`
 
 Current runtime control support:
 
@@ -769,11 +760,10 @@ Current runtime control support:
 - per-kind convenience methods on every wrapper:
   - `gate_on(node)` / `gate_off(node)` for `Adsr`
   - `set_param(node, slot, value)` for selected numeric params
-    (`Gain`, `Clip`, `Biquad`, `Delay`, `Constant`, `Oscillator`, `Pan`,
-    `StereoGain`, `StereoClip`, `StereoBiquad`, `StereoDelay`)
+    (`Gain`, `Clip`, `Biquad`, `Delay`, `Constant`, `Oscillator`, `Pan`)
   - all return `Result[Unit, GraphControlError]` with the same rejection
     reasons as `apply_control(...)`
-- `Delay` and `StereoDelay` now each expose a node-local feedback coefficient:
+- `Delay` exposes a node-local feedback coefficient:
   `Value0 = feedback` and `DelayTime = delay time in seconds`
 - integration coverage now includes successful runtime `Biquad` retunes in
   compiled mono graphs for `LowPass`, `HighPass`, and `BandPass`
@@ -785,18 +775,17 @@ Current runtime control support:
   `Delay` and `Biquad` runtime-update equivalence checks against fixed feedback
   graph compiles
 - stereo graph coverage now includes:
-  - graph-unit checks for `Pan -> StereoOutput` shape enforcement
-  - stereo post-processing through `StereoGain`, `StereoClip`, and
-    `StereoBiquad`, plus `StereoDelay`
-  - direct runtime updates for `Pan`, `StereoGain`, `StereoClip`, and
-    `StereoBiquad`, plus `StereoDelay`
+  - graph-unit checks for channel-count enforcement at the output
+  - stereo post-processing through `Gain`, `Clip`, `Biquad` and `Delay`
+  - direct runtime updates for `Pan` and stereo `Gain`, `Clip`, `Biquad` and
+    `Delay`
   - accepted mono `z^-1` feedback loops before `Pan`, including graph-unit
     gain-retune coverage and bounded block-persistence plus batched
     gain/pan-retune integration checks
   - end-to-end compiled stereo voice-path and batched-control integration tests
 - mono graph coverage now includes explicit stereo fold-down through
   `StereoMixDown`, including stereo-filtered and stereo-delayed paths through
-  `StereoBiquad` and `StereoDelay`
+  stereo `Biquad` and `Delay`
 - mono graph coverage now also includes a bounded `z^-1` feedback recurrence in
   `Dsp`, direct self-feedback acceptance with zero-initialized state,
   a direct multi-back-edge fanout regression, runtime
@@ -822,19 +811,14 @@ Current `set_param(node, slot, value)` support matrix:
 | `SamplePlayer` | `Value0`–`Value4` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Value0`–`Value3` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
 | `Biquad` | `Value0`, `Value1` | `Value0 = cutoff`, `Value1 = q`; validated against the compile-time sample rate |
-| `Delay` | `Value0`, `DelayTime` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state |
+| `Delay` | `Value0`, `DelayTime` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Slots and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` | `Value0` | Finite gain only |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
 | `Clip` | `Value0` | Positive finite threshold only |
 | `Pan` | `Value0` | Finite pan position only |
-| `StereoGain` | `Value0` | Finite gain only |
-| `StereoClip` | `Value0` | Positive finite threshold only |
-| `StereoBiquad` | `Value0`, `Value1` | `Value0 = cutoff`, `Value1 = q`; validated against the compile-time sample rate |
-| `StereoDelay` | `Value0`, `DelayTime` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live left/right `DelayLine` states |
 | `StereoMixDown` | none | Fixed equal-weight fold-down: `0.5 * (left + right)` |
 | `Output` | none | No runtime params |
-| `StereoOutput` | none | No runtime params |
 
 The table is the parameter domains' only statement in code
 (`@model.param_domain`). Compile checks a template's values against it, and
@@ -847,14 +831,10 @@ frequency.
 
 Current limits:
 
-- stereo graph support is still narrow: terminal stereo remains
-  `Pan -> stereo post-processing -> StereoOutput`, while mono graphs may now
-  fold stereo back through `StereoMixDown`
-- stereo post-processing remains intentionally small: the current effect slice
-  is `StereoBiquad` plus `StereoDelay`, with no broader stereo mix/effect set
-  yet
+- stereo processing remains intentionally small: `Gain`, `Clip`, `Biquad` and
+  `Delay` apply to stereo signals, with no broader stereo mix/effect set yet
 - feedback-edge insertion now uses a self-register model: stereo and
-  mixed-shape feedback are accepted, and both `Dsp` and
+  mixed-channel feedback are accepted, and both `Dsp` and
   `StereoDsp` process feedback through a unified per-sample loop
   with self-registers rather than a separate linked-list infrastructure
 - constant folding and dead-node elimination run exactly once inside

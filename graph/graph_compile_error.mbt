@@ -2,16 +2,15 @@
 /// Typed rejection reason for graph compilation, naming the nodes involved.
 #derive(Debug)
 pub(all) enum GraphCompileError {
-  MissingOutput(DspNodeKind)
-  MultipleOutputs(DspNodeKind)
-  WrongOutputKind(String, DspNodeKind, DspNodeKind)
+  MissingOutput
+  MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
   InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   /// A feedback edge from the first node to input slot `Int32` of the second.
   InvalidFeedbackEdge(String, String, Int32)
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)
-  InvalidTerminalShape(DspNodeKind)
+  WrongChannels(String, Channels, Channels)
 }
 
 ///|
@@ -43,14 +42,8 @@ fn graph_compile_error_from_runtime(
 ) -> GraphCompileError {
   let name = position => template.name_at(position)
   match error {
-    MissingOutput(kind) => MissingOutput(dsp_node_kind_from_model(kind))
-    MultipleOutputs(kind) => MultipleOutputs(dsp_node_kind_from_model(kind))
-    WrongOutputKind(index, actual, expected) =>
-      WrongOutputKind(
-        name(index),
-        dsp_node_kind_from_model(actual),
-        dsp_node_kind_from_model(expected),
-      )
+    MissingOutput => MissingOutput
+    MultipleOutputs => MultipleOutputs
     InvalidParamValue(index, kind, slot, value) =>
       InvalidParamValue(
         name(index),
@@ -65,8 +58,12 @@ fn graph_compile_error_from_runtime(
       InvalidFeedbackEdge(name(source), name(target), slot)
     DuplicateFeedbackInput(target, slot) =>
       DuplicateFeedbackInput(name(target), graph_input_slot_from_runtime(slot))
-    InvalidTerminalShape(kind) =>
-      InvalidTerminalShape(dsp_node_kind_from_model(kind))
+    WrongChannels(index, needed, got) =>
+      WrongChannels(
+        name(index),
+        channels_from_model(needed),
+        channels_from_model(got),
+      )
   }
 }
 

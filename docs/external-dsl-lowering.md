@@ -50,8 +50,7 @@ A `GraphDocument` is the authoring graph snapshot. `GraphDocument::of` takes
 The entries do not have to be topologically sorted; MoonDsp sorts the reachable
 graph during compile. Beyond that:
 
-- Choose one terminal shape for the compile path: one `Output` for mono
-  `Dsp`, or one `StereoOutput` for terminal-stereo `StereoDsp`.
+- Emit exactly one `Output`.
 - Numeric parameters should satisfy the domains in
   `docs/technical-reference.md`. If they do not, `compile_result` returns a
   typed `GraphCompileError` naming the node.

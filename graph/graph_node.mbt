@@ -5,8 +5,6 @@
 /// These wrappers preserve source compatibility for callers that write
 /// `@graph.DspNode::constant(...)` while keeping the extracted model package
 /// hidden behind the facade.
-///
-/// Minimal Phase 2 graph node kinds for compiled mono DSP graphs.
 #derive(Eq, Debug)
 pub(all) enum DspNodeKind {
   Constant
@@ -21,12 +19,7 @@ pub(all) enum DspNodeKind {
   Clip
   Output
   Pan
-  StereoGain
-  StereoClip
-  StereoBiquad
-  StereoDelay
   StereoMixDown
-  StereoOutput
   SamplePlayer
 }
 
@@ -35,6 +28,19 @@ pub extend DspNodeKind with Eq::{not_equal, equal}
 
 ///|
 pub extend DspNodeKind with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum Channels {
+  Mono
+  Stereo
+}
+
+///|
+pub extend Channels with Eq::{not_equal, equal}
+
+///|
+pub extend Channels with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Runtime-updatable numeric graph parameter slots.
@@ -372,68 +378,22 @@ pub fn DspNode::clip(input : String, threshold : Double) -> DspNode {
 }
 
 ///|
-/// Mark the final output node.
+/// Mark the final output node, mono or stereo as its input is.
 pub fn DspNode::output(input : String) -> DspNode {
   DspNode::unary(@model.DspNode::output(-1), input)
 }
 
 ///|
-/// Create a terminal stereo pan node from one mono upstream node.
+/// Create a pan node: one mono upstream node, panned to stereo.
 pub fn DspNode::pan(input : String, position : Double) -> DspNode {
   DspNode::unary(@model.DspNode::pan(-1, position), input)
 }
 
 ///|
-/// Create a stereo gain node from one stereo upstream node.
-pub fn DspNode::stereo_gain(input~ : String, amount~ : Double) -> DspNode {
-  DspNode::unary(@model.DspNode::stereo_gain(input=-1, amount~), input)
-}
-
-///|
-/// Create a stereo clip node from one stereo upstream node.
-pub fn DspNode::stereo_clip(input~ : String, threshold~ : Double) -> DspNode {
-  DspNode::unary(@model.DspNode::stereo_clip(input=-1, threshold~), input)
-}
-
-///|
-/// Create a stereo biquad node from one stereo upstream node.
-pub fn DspNode::stereo_biquad(
-  input~ : String,
-  mode~ : BiquadMode,
-  cutoff_hz~ : Double,
-  q~ : Double,
-) -> DspNode {
-  DspNode::unary(
-    @model.DspNode::stereo_biquad(input=-1, mode~, cutoff_hz~, q~),
-    input,
-  )
-}
-
-///|
-/// Create a stereo delay node from one stereo upstream node; times are in
-/// seconds.
-pub fn DspNode::stereo_delay(
-  input~ : String,
-  max_delay~ : Double,
-  delay~ : Double = max_delay,
-  feedback~ : Double = 0.0,
-) -> DspNode {
-  DspNode::unary(
-    @model.DspNode::stereo_delay(input=-1, max_delay~, delay~, feedback~),
-    input,
-  )
-}
-
-///|
-/// Create a fixed-policy stereo-to-mono fold-down node.
+/// Create a fixed-policy stereo-to-mono fold-down node from one stereo
+/// upstream node.
 pub fn DspNode::stereo_mixdown(input : String) -> DspNode {
   DspNode::unary(@model.DspNode::stereo_mixdown(-1), input)
-}
-
-///|
-/// Mark the final stereo output node.
-pub fn DspNode::stereo_output(input : String) -> DspNode {
-  DspNode::unary(@model.DspNode::stereo_output(-1), input)
 }
 
 ///|
@@ -479,13 +439,16 @@ fn dsp_node_kind_from_model(kind : @model.DspNodeKind) -> DspNodeKind {
     @model.DspNodeKind::Clip => DspNodeKind::Clip
     @model.DspNodeKind::Output => DspNodeKind::Output
     @model.DspNodeKind::Pan => DspNodeKind::Pan
-    @model.DspNodeKind::StereoGain => DspNodeKind::StereoGain
-    @model.DspNodeKind::StereoClip => DspNodeKind::StereoClip
-    @model.DspNodeKind::StereoBiquad => DspNodeKind::StereoBiquad
-    @model.DspNodeKind::StereoDelay => DspNodeKind::StereoDelay
     @model.DspNodeKind::StereoMixDown => DspNodeKind::StereoMixDown
-    @model.DspNodeKind::StereoOutput => DspNodeKind::StereoOutput
     @model.DspNodeKind::SamplePlayer => DspNodeKind::SamplePlayer
+  }
+}
+
+///|
+fn channels_from_model(channels : @model.Channels) -> Channels {
+  match channels {
+    @model.Channels::Mono => Channels::Mono
+    @model.Channels::Stereo => Channels::Stereo
   }
 }
 

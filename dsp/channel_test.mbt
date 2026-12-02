@@ -9,13 +9,3 @@ test "ChannelSpec: stereo is 2 channels" {
   let s = @dsp.Stereo()
   @debug.assert_eq(s.channel_count(), 2)
 }
-
-///|
-test "mono_shape matches MONO_SIGNAL_SHAPE" {
-  @debug.assert_eq(@dsp.mono_shape(), 0)
-}
-
-///|
-test "stereo_shape matches STEREO_SIGNAL_SHAPE" {
-  @debug.assert_eq(@dsp.stereo_shape(), 1)
-}

@@ -19,13 +19,7 @@ fn assert_facade_node_matches_model(
     | "clip"
     | "output"
     | "pan"
-    | "stereo_gain"
-    | "stereo_clip"
-    | "stereo_biquad"
-    | "stereo_delay explicit"
-    | "stereo_delay default"
-    | "stereo_mixdown"
-    | "stereo_output" => (Some("src"), None)
+    | "stereo_mixdown" => (Some("src"), None)
     "envelope_gain" => (Some("src"), Some("env"))
     "mul" | "mix" => (Some("src"), Some("other"))
     _ => (None, None)
@@ -152,59 +146,9 @@ fn parity_node_cases() -> Array[(String, DspNode, @model.DspNode)] {
     ("output", DspNode::output("src"), @model.DspNode::output(0)),
     ("pan", DspNode::pan("src", -0.25), @model.DspNode::pan(0, -0.25)),
     (
-      "stereo_gain",
-      DspNode::stereo_gain(input="src", amount=0.5),
-      @model.DspNode::stereo_gain(input=0, amount=0.5),
-    ),
-    (
-      "stereo_clip",
-      DspNode::stereo_clip(input="src", threshold=0.9),
-      @model.DspNode::stereo_clip(input=0, threshold=0.9),
-    ),
-    (
-      "stereo_biquad",
-      DspNode::stereo_biquad(
-        input="src",
-        mode=BiquadMode::BandPass,
-        cutoff_hz=800.0,
-        q=0.6,
-      ),
-      @model.DspNode::stereo_biquad(
-        input=0,
-        mode=BiquadMode::BandPass,
-        cutoff_hz=800.0,
-        q=0.6,
-      ),
-    ),
-    (
-      "stereo_delay explicit",
-      DspNode::stereo_delay(
-        input="src",
-        max_delay=0.128,
-        delay=0.024,
-        feedback=0.2,
-      ),
-      @model.DspNode::stereo_delay(
-        input=0,
-        max_delay=0.128,
-        delay=0.024,
-        feedback=0.2,
-      ),
-    ),
-    (
-      "stereo_delay default",
-      DspNode::stereo_delay(input="src", max_delay=0.128),
-      @model.DspNode::stereo_delay(input=0, max_delay=0.128),
-    ),
-    (
       "stereo_mixdown",
       DspNode::stereo_mixdown("src"),
       @model.DspNode::stereo_mixdown(0),
-    ),
-    (
-      "stereo_output",
-      DspNode::stereo_output("src"),
-      @model.DspNode::stereo_output(0),
     ),
   ]
 }
@@ -224,12 +168,7 @@ fn parity_node_kind_cases() -> Array[(@model.DspNodeKind, DspNodeKind)] {
     (@model.DspNodeKind::Clip, DspNodeKind::Clip),
     (@model.DspNodeKind::Output, DspNodeKind::Output),
     (@model.DspNodeKind::Pan, DspNodeKind::Pan),
-    (@model.DspNodeKind::StereoGain, DspNodeKind::StereoGain),
-    (@model.DspNodeKind::StereoClip, DspNodeKind::StereoClip),
-    (@model.DspNodeKind::StereoBiquad, DspNodeKind::StereoBiquad),
-    (@model.DspNodeKind::StereoDelay, DspNodeKind::StereoDelay),
     (@model.DspNodeKind::StereoMixDown, DspNodeKind::StereoMixDown),
-    (@model.DspNodeKind::StereoOutput, DspNodeKind::StereoOutput),
   ]
 }
 
@@ -305,10 +244,6 @@ test "graph facade node slot and trait behavior delegates to internal model" {
         @model.node_accepts_slot(node.shape(), raw_slot),
       )
     }
-    @debug.assert_eq(
-      NodeSpanning::signal_shape(node),
-      @model.node_signal_shape(node.shape()),
-    )
     @debug.assert_eq(
       NodeFoldable::is_foldable(node),
       @model.node_is_foldable(node.shape()),

@@ -369,15 +369,9 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
     ),
     ("gain", @moondsp.DspNode::gain("osc", GRAPH_STEREO_GAIN)),
     ("pan", @moondsp.DspNode::pan("gain", GRAPH_STEREO_CENTER)),
-    (
-      "post",
-      @moondsp.DspNode::stereo_gain(input="pan", amount=GRAPH_STEREO_POST_GAIN),
-    ),
-    (
-      "clip",
-      @moondsp.DspNode::stereo_clip(input="post", threshold=GRAPH_STEREO_CLIP),
-    ),
-    ("out", @moondsp.DspNode::stereo_output("clip")),
+    ("post", @moondsp.DspNode::gain("pan", GRAPH_STEREO_POST_GAIN)),
+    ("clip", @moondsp.DspNode::clip("post", GRAPH_STEREO_CLIP)),
+    ("out", @moondsp.DspNode::output("clip")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
     @moondsp.AnalyzedGraph::analyze(nodes),
@@ -445,15 +439,9 @@ test "compiled stereo graph applies batched control frames" {
     ),
     ("gain", @moondsp.DspNode::gain("osc", GRAPH_STEREO_GAIN)),
     ("pan", @moondsp.DspNode::pan("gain", GRAPH_STEREO_CENTER)),
-    (
-      "post",
-      @moondsp.DspNode::stereo_gain(input="pan", amount=GRAPH_STEREO_POST_GAIN),
-    ),
-    (
-      "clip",
-      @moondsp.DspNode::stereo_clip(input="post", threshold=GRAPH_STEREO_CLIP),
-    ),
-    ("out", @moondsp.DspNode::stereo_output("clip")),
+    ("post", @moondsp.DspNode::gain("pan", GRAPH_STEREO_POST_GAIN)),
+    ("clip", @moondsp.DspNode::clip("post", GRAPH_STEREO_CLIP)),
+    ("out", @moondsp.DspNode::output("clip")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
     @moondsp.AnalyzedGraph::analyze(nodes),
@@ -544,25 +532,16 @@ test "compiled stereo graph stereo biquad retune changes output" {
     ("pan", @moondsp.DspNode::pan("osc", GRAPH_STEREO_CENTER)),
     (
       "filter",
-      @moondsp.DspNode::stereo_biquad(
+      @moondsp.DspNode::biquad(
         input="pan",
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=GRAPH_STEREO_FILTER_INITIAL_CUTOFF,
         q=GRAPH_STEREO_FILTER_Q,
       ),
     ),
-    (
-      "post",
-      @moondsp.DspNode::stereo_gain(
-        input="filter",
-        amount=GRAPH_STEREO_POST_GAIN,
-      ),
-    ),
-    (
-      "clip",
-      @moondsp.DspNode::stereo_clip(input="post", threshold=GRAPH_STEREO_CLIP),
-    ),
-    ("out", @moondsp.DspNode::stereo_output("clip")),
+    ("post", @moondsp.DspNode::gain("filter", GRAPH_STEREO_POST_GAIN)),
+    ("clip", @moondsp.DspNode::clip("post", GRAPH_STEREO_CLIP)),
+    ("out", @moondsp.DspNode::output("clip")),
   ])
   let baseline = @moondsp.StereoDsp::compile(
     @moondsp.AnalyzedGraph::analyze(baseline_nodes),
@@ -638,13 +617,13 @@ test "compiled stereo graph stereo delay retune changes output" {
     ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
     (
       "delay",
-      @moondsp.DspNode::stereo_delay(
+      @moondsp.DspNode::delay(
         input="pan",
         max_delay=graph_stereo_max_delay,
         delay=graph_stereo_delay,
       ),
     ),
-    ("out", @moondsp.DspNode::stereo_output("delay")),
+    ("out", @moondsp.DspNode::output("delay")),
   ])
   let baseline = @moondsp.StereoDsp::compile(
     @moondsp.AnalyzedGraph::analyze(nodes),
@@ -721,13 +700,13 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
     ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
     (
       "delay",
-      @moondsp.DspNode::stereo_delay(
+      @moondsp.DspNode::delay(
         input="pan",
         max_delay=graph_stereo_max_delay,
         delay=graph_stereo_delay,
       ),
     ),
-    ("out", @moondsp.DspNode::stereo_output("delay")),
+    ("out", @moondsp.DspNode::output("delay")),
   ])
   let baseline = @moondsp.StereoDsp::compile(
     @moondsp.AnalyzedGraph::analyze(nodes),
@@ -794,7 +773,7 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
     ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
     (
       "delay",
-      @moondsp.DspNode::stereo_delay(
+      @moondsp.DspNode::delay(
         input="pan",
         max_delay=graph_stereo_max_delay,
         delay=graph_stereo_delay,
@@ -865,11 +844,8 @@ test "compiled graph stereo mixdown matches equivalent mono gain path" {
     ),
     ("gain", @moondsp.DspNode::gain("osc", GRAPH_STEREO_GAIN)),
     ("pan", @moondsp.DspNode::pan("gain", GRAPH_STEREO_CENTER)),
-    (
-      "post",
-      @moondsp.DspNode::stereo_gain(input="pan", amount=GRAPH_STEREO_POST_GAIN),
-    ),
-    ("clip", @moondsp.DspNode::stereo_clip(input="post", threshold=1.0)),
+    ("post", @moondsp.DspNode::gain("pan", GRAPH_STEREO_POST_GAIN)),
+    ("clip", @moondsp.DspNode::clip("post", 1.0)),
     ("mixdown", @moondsp.DspNode::stereo_mixdown("clip")),
     ("out", @moondsp.DspNode::output("mixdown")),
   ])
@@ -1007,7 +983,7 @@ test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
     ("mix", @moondsp.DspNode::mix("constant", "feedback")),
     ("feedback", @moondsp.DspNode::gain("mix", GRAPH_FEEDBACK_GAIN)),
     ("pan", @moondsp.DspNode::pan("feedback", GRAPH_STEREO_CENTER)),
-    ("out", @moondsp.DspNode::stereo_output("pan")),
+    ("out", @moondsp.DspNode::output("pan")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
     @moondsp.AnalyzedGraph::analyze(nodes),
@@ -1069,7 +1045,7 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
     ("mix", @moondsp.DspNode::mix("constant", "feedback")),
     ("feedback", @moondsp.DspNode::gain("mix", GRAPH_FEEDBACK_GAIN)),
     ("pan", @moondsp.DspNode::pan("feedback", GRAPH_STEREO_CENTER)),
-    ("out", @moondsp.DspNode::stereo_output("pan")),
+    ("out", @moondsp.DspNode::output("pan")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
     @moondsp.AnalyzedGraph::analyze(nodes),
@@ -1428,7 +1404,7 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
       @moondsp.GraphDocument::of([
         ("constant", @moondsp.DspNode::constant(0.25)),
         ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
-        ("out", @moondsp.DspNode::stereo_output("pan")),
+        ("out", @moondsp.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -1438,7 +1414,7 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
       @moondsp.GraphDocument::of([
         ("constant", @moondsp.DspNode::constant(0.75)),
         ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
-        ("out", @moondsp.DspNode::stereo_output("pan")),
+        ("out", @moondsp.DspNode::output("pan")),
       ]),
     ),
     context,
@@ -1523,7 +1499,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
     @moondsp.GraphDocument::of([
       ("constant", @moondsp.DspNode::constant(1.0)),
       ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
-      ("out", @moondsp.DspNode::stereo_output("pan")),
+      ("out", @moondsp.DspNode::output("pan")),
     ]),
     context,
     crossfade_samples=8,

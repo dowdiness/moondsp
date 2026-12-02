@@ -1,5 +1,4 @@
 ///|
-/// Minimal Phase 2 graph node kinds for compiled mono DSP graphs.
 #derive(Eq, Debug)
 pub(all) enum DspNodeKind {
   Constant
@@ -14,12 +13,7 @@ pub(all) enum DspNodeKind {
   Clip
   Output
   Pan
-  StereoGain
-  StereoClip
-  StereoBiquad
-  StereoDelay
   StereoMixDown
-  StereoOutput
   SamplePlayer
 }
 
@@ -28,6 +22,19 @@ pub extend DspNodeKind with Eq::{not_equal, equal}
 
 ///|
 pub extend DspNodeKind with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum Channels {
+  Mono
+  Stereo
+}
+
+///|
+pub extend Channels with Eq::{not_equal, equal}
+
+///|
+pub extend Channels with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Runtime-updatable numeric graph parameter slots.
@@ -69,12 +76,6 @@ pub extend GraphControlKind with Eq::{not_equal, equal}
 
 ///|
 pub const NYQUIST_RATIO : Double = 0.5
-
-///|
-pub const MONO_SIGNAL_SHAPE : Int32 = 0
-
-///|
-pub const STEREO_SIGNAL_SHAPE : Int32 = 1
 
 ///|
 /// Runtime control message for a compiled graph.
@@ -619,7 +620,7 @@ pub fn DspNode::output(input : Int32) -> DspNode {
 }
 
 ///|
-/// Create a terminal stereo pan node from one mono upstream node.
+/// Create a pan node: one mono upstream node, panned to stereo.
 pub fn DspNode::pan(input : Int32, position : Double) -> DspNode {
   DspNode(
     DspNodeKind::Pan,
@@ -639,121 +640,11 @@ pub fn DspNode::pan(input : Int32, position : Double) -> DspNode {
 }
 
 ///|
-/// Create a stereo gain node from one stereo upstream node.
-pub fn DspNode::stereo_gain(input~ : Int32, amount~ : Double) -> DspNode {
-  DspNode(
-    DspNodeKind::StereoGain,
-    input,
-    -1,
-    amount,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
-}
-
-///|
-/// Create a stereo clip node from one stereo upstream node.
-pub fn DspNode::stereo_clip(input~ : Int32, threshold~ : Double) -> DspNode {
-  DspNode(
-    DspNodeKind::StereoClip,
-    input,
-    -1,
-    threshold,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
-}
-
-///|
-/// Create a stereo biquad node from one stereo upstream node.
-pub fn DspNode::stereo_biquad(
-  input~ : Int32,
-  mode~ : BiquadMode,
-  cutoff_hz~ : Double,
-  q~ : Double,
-) -> DspNode {
-  DspNode(
-    DspNodeKind::StereoBiquad,
-    input,
-    -1,
-    cutoff_hz,
-    q,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    mode,
-    0.0,
-    0.0,
-    0U,
-  )
-}
-
-///|
-/// Create a stereo delay node from one stereo upstream node; times are in
-/// seconds.
-pub fn DspNode::stereo_delay(
-  input~ : Int32,
-  max_delay~ : Double,
-  delay~ : Double = max_delay,
-  feedback~ : Double = 0.0,
-) -> DspNode {
-  DspNode(
-    DspNodeKind::StereoDelay,
-    input,
-    -1,
-    feedback,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    max_delay,
-    delay,
-    0U,
-  )
-}
-
-///|
-/// Create a fixed-policy stereo-to-mono fold-down node.
+/// Create a fixed-policy stereo-to-mono fold-down node from one stereo
+/// upstream node.
 pub fn DspNode::stereo_mixdown(input : Int32) -> DspNode {
   DspNode(
     DspNodeKind::StereoMixDown,
-    input,
-    -1,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
-}
-
-///|
-/// Mark the final stereo output node.
-pub fn DspNode::stereo_output(input : Int32) -> DspNode {
-  DspNode(
-    DspNodeKind::StereoOutput,
     input,
     -1,
     0.0,
@@ -859,17 +750,16 @@ pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
 /// The domain of `node`'s `slot`, or `None` when the slot is not settable.
 pub fn param_domain(node : DspNode, slot : GraphParamSlot) -> ParamDomain? {
   match (node.kind, slot) {
-    (Constant | Gain | Pan | StereoGain, Value0) => Some(Finite)
+    (Constant | Gain | Pan, Value0) => Some(Finite)
     // An oscillator driven by an input reads its frequency from that input.
     (Oscillator, Value0) if node.input0 < 0 => Some(Finite)
     (SamplePlayer, Value0 | Value1 | Value2 | Value3 | Value4) => Some(Finite)
     (Adsr, Value0 | Value1 | Value3) => Some(NonNegative)
     (Adsr, Value2) => Some(UnitInterval)
-    (Biquad | StereoBiquad, Value0) => Some(Cutoff)
-    (Biquad | StereoBiquad, Value1) | (Clip | StereoClip, Value0) =>
-      Some(Positive)
-    (Delay | StereoDelay, Value0) => Some(Feedback)
-    (Delay | StereoDelay, DelayTime) => Some(DelayTime(node.max_delay))
+    (Biquad, Value0) => Some(Cutoff)
+    (Biquad, Value1) | (Clip, Value0) => Some(Positive)
+    (Delay, Value0) => Some(Feedback)
+    (Delay, DelayTime) => Some(DelayTime(node.max_delay))
     _ => None
   }
 }

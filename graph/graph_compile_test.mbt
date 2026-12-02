@@ -17,30 +17,30 @@ test "compiled dsp rejects implicit stereo to mono output" {
 }
 
 ///|
-test "compiled dsp rejects stereo-only nodes" {
+test "compiled dsp rejects stereo gain, clip, filter and delay" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
   let stereo_gain = @graph.GraphDocument::of([
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("gain", @graph.DspNode::stereo_gain(input="src", amount=HALF_GAIN)),
+    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
+    ("gain", @graph.DspNode::gain("pan", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
   ])
   let stereo_clip = @graph.GraphDocument::of([
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
-    (
-      "clip",
-      @graph.DspNode::stereo_clip(input="src", threshold=STEREO_CLIP_THRESHOLD),
-    ),
+    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
+    ("clip", @graph.DspNode::clip("pan", STEREO_CLIP_THRESHOLD)),
     ("out", @graph.DspNode::output("clip")),
   ])
   let stereo_biquad = @graph.GraphDocument::of([
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
     (
       "filter",
-      @graph.DspNode::stereo_biquad(
-        input="src",
+      @graph.DspNode::biquad(
+        input="pan",
         mode=BiquadMode::LowPass,
         cutoff_hz=LOWPASS_CUTOFF,
         q=LOWPASS_Q,
@@ -50,13 +50,10 @@ test "compiled dsp rejects stereo-only nodes" {
   ])
   let stereo_delay = @graph.GraphDocument::of([
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
     (
       "delay",
-      @graph.DspNode::stereo_delay(
-        input="src",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-      ),
+      @graph.DspNode::delay(input="pan", max_delay=MAX_DELAY, delay=DELAY_TIME),
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
@@ -186,8 +183,7 @@ test "compile_result reports missing output" {
 
   match
     @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
-    Err(@graph.GraphCompileError::MissingOutput(kind)) =>
-      @debug.assert_eq(kind, @graph.DspNodeKind::Output)
+    Err(@graph.GraphCompileError::MissingOutput) => ()
     _ => fail("expected MissingOutput")
   }
 }
@@ -418,14 +414,14 @@ test "compiled graphs reject delay feedback outside live supported range" {
     ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
     (
       "delay",
-      @graph.DspNode::stereo_delay(
+      @graph.DspNode::delay(
         input="pan",
         max_delay=MAX_DELAY,
         delay=DELAY_TIME,
         feedback=CLAMPED_LOW_DELAY_FEEDBACK,
       ),
     ),
-    ("out", @graph.DspNode::stereo_output("delay")),
+    ("out", @graph.DspNode::output("delay")),
   ])
 
   assert_true(
@@ -445,7 +441,7 @@ test "compiled stereo dsp rejects mono direct to stereo output" {
   )
   let document = @graph.GraphDocument::of([
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("out", @graph.DspNode::stereo_output("src")),
+    ("out", @graph.DspNode::output("src")),
   ])
 
   assert_true(
@@ -455,7 +451,7 @@ test "compiled stereo dsp rejects mono direct to stereo output" {
 }
 
 ///|
-test "compiled stereo dsp rejects stereo post processing after pan" {
+test "compiled stereo dsp rejects mono-only processing after pan" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -463,8 +459,8 @@ test "compiled stereo dsp rejects stereo post processing after pan" {
   let document = @graph.GraphDocument::of([
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("src", PAN_HARD_LEFT)),
-    ("gain", @graph.DspNode::gain("pan", HALF_GAIN)),
-    ("out", @graph.DspNode::stereo_output("gain")),
+    ("mix", @graph.DspNode::mix("pan", "src")),
+    ("out", @graph.DspNode::output("mix")),
   ])
 
   assert_true(
@@ -483,7 +479,7 @@ test "compiled stereo dsp rejects stereo mixdown before stereo output" {
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
     ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
     ("mono", @graph.DspNode::stereo_mixdown("pan")),
-    ("out", @graph.DspNode::stereo_output("mono")),
+    ("out", @graph.DspNode::output("mono")),
   ])
 
   assert_true(
@@ -493,7 +489,7 @@ test "compiled stereo dsp rejects stereo mixdown before stereo output" {
 }
 
 ///|
-test "compiled stereo dsp rejects internal stereo mixdown roundtrip" {
+test "compiled stereo dsp accepts internal stereo mixdown roundtrip" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -504,11 +500,11 @@ test "compiled stereo dsp rejects internal stereo mixdown roundtrip" {
     ("mono", @graph.DspNode::stereo_mixdown("pan1")),
     ("gain", @graph.DspNode::gain("mono", HALF_GAIN)),
     ("pan2", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan2")),
+    ("out", @graph.DspNode::output("pan2")),
   ])
 
   assert_true(
     @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(document), context)
-    is None,
+    is Some(_),
   )
 }

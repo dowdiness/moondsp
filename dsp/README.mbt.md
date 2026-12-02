@@ -209,7 +209,7 @@ The open traits describe DSP programs without choosing a representation:
 - `DspSym` — oscillators, noise, envelopes, gain, and output;
 - `FilterSym` — biquad filters;
 - `DelaySym` — delay lines;
-- `StereoSym` and its combined traits — stereo operations.
+- `StereoSym` — panning to stereo and mixing down to mono.
 
 A generic patch can be interpreted by any type that implements the required
 traits:

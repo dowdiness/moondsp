@@ -232,7 +232,7 @@ test "compiled stereo dsp resolves mono feedback cycle before pan via z^-1 inser
     ("mix", @graph.DspNode::mix("constant", "gain")),
     ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -271,7 +271,7 @@ test "compiled stereo dsp runtime gain update retunes accepted mono feedback cyc
     ("mix", @graph.DspNode::mix("constant", "gain")),
     ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -395,9 +395,9 @@ test "compiled stereo dsp accepts stereo-shaped feedback edges via self-register
     ("mix", @graph.DspNode::mix("constant", "mixdown")),
     ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("stereo_gain", @graph.DspNode::stereo_gain(input="pan", amount=HALF_GAIN)),
+    ("stereo_gain", @graph.DspNode::gain("pan", HALF_GAIN)),
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_gain")),
-    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+    ("out", @graph.DspNode::output("stereo_gain")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),
@@ -484,7 +484,7 @@ test "self-register: stereo feedback via self-registers" {
     ("mix", @graph.DspNode::mix("constant", "gain")),
     ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::stereo_output("pan")),
+    ("out", @graph.DspNode::output("pan")),
   ])
   let compiled = @graph.StereoDsp::compile(
     @graph.AnalyzedGraph::analyze(document),

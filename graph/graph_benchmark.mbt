@@ -134,18 +134,16 @@ fn build_bench_stereo_chain() -> GraphBuilder {
   )
   let gained = @dsp.DspSym::gain(filtered, 0.7)
   let panned = @dsp.StereoSym::pan(gained, 0.0)
-  let stereo_filtered = @dsp.StereoFilterSym::stereo_biquad(
+  let stereo_filtered = @dsp.FilterSym::biquad(
     panned,
     BiquadMode::LowPass,
     2000.0,
     0.707,
   )
-  let stereo_delayed = @dsp.StereoDelaySym::stereo_delay(
-    stereo_filtered, 0.1, 0.05, 0.3,
-  )
-  let stereo_gained = @dsp.StereoSym::stereo_gain(stereo_delayed, 0.8)
-  let stereo_clipped = @dsp.StereoSym::stereo_clip(stereo_gained, 0.9)
-  @dsp.StereoSym::stereo_output(stereo_clipped)
+  let stereo_delayed = @dsp.DelaySym::delay(stereo_filtered, 0.1, 0.05, 0.3)
+  let stereo_gained = @dsp.DspSym::gain(stereo_delayed, 0.8)
+  let stereo_clipped = @dsp.ArithSym::clip(stereo_gained, 0.9)
+  @dsp.DspSym::output(stereo_clipped)
 }
 
 // ---- Validation tests ----
@@ -478,8 +476,8 @@ fn build_bench_stereo_chain_alt() -> GraphBuilder {
   let osc = @dsp.DspSym::oscillator(freq, Waveform::Sine)
   let gained = @dsp.DspSym::gain(osc, 0.5)
   let panned = @dsp.StereoSym::pan(gained, 0.3)
-  let stereo_gained = @dsp.StereoSym::stereo_gain(panned, 0.7)
-  @dsp.StereoSym::stereo_output(stereo_gained)
+  let stereo_gained = @dsp.DspSym::gain(panned, 0.7)
+  @dsp.DspSym::output(stereo_gained)
 }
 
 // ---- Hot-swap benchmarks ----

@@ -10,7 +10,7 @@ import {
 // Values
 pub fn node_accepts_slot(DspNode, GraphParamSlot) -> Bool
 
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym + @dsp.StereoFilterSym + @dsp.StereoDelaySym] replay(GraphDocument) -> T?
+pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(GraphDocument) -> T?
 
 // Errors
 #derive(@debug.Debug)
@@ -46,6 +46,15 @@ pub(all) enum BoundTarget {
 pub fn BoundTarget::equal(Self, Self) -> Bool
 pub fn BoundTarget::not_equal(Self, Self) -> Bool
 pub fn BoundTarget::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Channels {
+  Mono
+  Stereo
+}
+pub fn Channels::equal(Self, Self) -> Bool
+pub fn Channels::not_equal(Self, Self) -> Bool
+pub fn Channels::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ControlBinding[K] {
@@ -191,13 +200,7 @@ pub fn DspNode::output(String) -> Self
 pub fn DspNode::pan(String, Double) -> Self
 pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
 pub fn DspNode::seed(Self) -> UInt32
-pub fn DspNode::signal_shape(Self) -> Int32
-pub fn DspNode::stereo_biquad(input~ : String, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
-pub fn DspNode::stereo_clip(input~ : String, threshold~ : Double) -> Self
-pub fn DspNode::stereo_delay(input~ : String, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
-pub fn DspNode::stereo_gain(input~ : String, amount~ : Double) -> Self
 pub fn DspNode::stereo_mixdown(String) -> Self
-pub fn DspNode::stereo_output(String) -> Self
 pub fn DspNode::value0(Self) -> Double
 pub fn DspNode::value1(Self) -> Double
 pub fn DspNode::value2(Self) -> Double
@@ -206,7 +209,6 @@ pub fn DspNode::value4(Self) -> Double
 pub fn DspNode::waveform(Self) -> @dsp.Waveform
 pub impl NodeEditable for DspNode
 pub impl NodeFoldable for DspNode
-pub impl NodeSpanning for DspNode
 pub impl NodeStateful for DspNode
 pub impl Eq for DspNode
 
@@ -224,12 +226,7 @@ pub(all) enum DspNodeKind {
   Clip
   Output
   Pan
-  StereoGain
-  StereoClip
-  StereoBiquad
-  StereoDelay
   StereoMixDown
-  StereoOutput
   SamplePlayer
 }
 pub fn DspNodeKind::equal(Self, Self) -> Bool
@@ -267,31 +264,23 @@ pub fn GraphBuilder::noise(UInt32) -> Self
 pub fn GraphBuilder::oscillator(Self, @dsp.Waveform) -> Self
 pub fn GraphBuilder::output(Self) -> Self
 pub fn GraphBuilder::pan(Self, Double) -> Self
-pub fn GraphBuilder::stereo_biquad(Self, @dsp.BiquadMode, Double, Double) -> Self
-pub fn GraphBuilder::stereo_clip(Self, Double) -> Self
-pub fn GraphBuilder::stereo_delay(Self, Double, Double, Double) -> Self
-pub fn GraphBuilder::stereo_gain(Self, Double) -> Self
 pub fn GraphBuilder::stereo_mixdown(Self) -> Self
-pub fn GraphBuilder::stereo_output(Self) -> Self
 pub impl @dsp.ArithSym for GraphBuilder
 pub impl @dsp.DelaySym for GraphBuilder
 pub impl @dsp.DspSym for GraphBuilder
 pub impl @dsp.FilterSym for GraphBuilder
-pub impl @dsp.StereoDelaySym for GraphBuilder
-pub impl @dsp.StereoFilterSym for GraphBuilder
 pub impl @dsp.StereoSym for GraphBuilder
 
 #derive(@debug.Debug)
 pub(all) enum GraphCompileError {
-  MissingOutput(DspNodeKind)
-  MultipleOutputs(DspNodeKind)
-  WrongOutputKind(String, DspNodeKind, DspNodeKind)
+  MissingOutput
+  MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
   InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   InvalidFeedbackEdge(String, String, Int32)
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)
-  InvalidTerminalShape(DspNodeKind)
+  WrongChannels(String, Channels, Channels)
 }
 pub fn GraphCompileError::output(Self, &Logger) -> Unit
 pub fn GraphCompileError::to_repr(Self) -> @debug.Repr
@@ -493,20 +482,16 @@ pub trait GraphControllable {
   fn apply_controls(Self, Array[GraphControl]) -> Result[Unit, GraphControlError]
 }
 
-pub(open) trait NodeEditable : NodeSpanning + NodeFoldable {
+pub(open) trait NodeEditable : NodeFoldable {
   fn can_insert_after(Self) -> Bool
   fn can_delete(Self) -> Bool
 }
 
-pub(open) trait NodeFoldable : NodeSpanning {
+pub(open) trait NodeFoldable {
   fn is_foldable(Self) -> Bool
   fn fold_value(Self, Double, Double) -> Double
 }
 
-pub(open) trait NodeSpanning {
-  fn signal_shape(Self) -> Int32
-}
-
-pub(open) trait NodeStateful : NodeSpanning {
+pub(open) trait NodeStateful {
   fn is_stateful(Self) -> Bool
 }

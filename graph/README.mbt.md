@@ -34,7 +34,7 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `DspNode::stereo_output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
+| **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
 | **Compilation** | `AnalyzedGraph`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `Dsp::compile_result`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile_result`, `StereoDsp::process` |
 | **Runtime Control** | `GraphControl`, `GraphParamSlot`, `ControlBindingMap` | `GraphControl::set_param`, `GraphControl::gate_on`, `GraphControl::gate_off`, `Dsp::apply_control`, `Dsp::apply_controls`, `ControlBindingMap::resolve_controls` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
@@ -163,7 +163,7 @@ validation rules.
 ## Mono and stereo runtimes
 
 `Dsp` renders one output buffer. `StereoDsp` renders separate
-left and right buffers from a terminal `StereoOutput` graph.
+left and right buffers from a graph whose output is stereo.
 
 ```mbt check
 ///|
@@ -176,7 +176,7 @@ test "compile a terminal stereo graph" {
     @graph.GraphDocument::of([
       ("src", @graph.DspNode::constant(1.0)),
       ("pan", @graph.DspNode::pan("src", -1.0)),
-      ("out", @graph.DspNode::stereo_output("pan")),
+      ("out", @graph.DspNode::output("pan")),
     ]),
   )
   let compiled = @graph.StereoDsp::compile_result(template, context).unwrap()
@@ -189,10 +189,6 @@ test "compile a terminal stereo graph" {
   assert_true(right.all(sample => sample.abs() < 0.000001))
 }
 ```
-
-The stereo surface is intentionally narrower than the mono surface. It supports
-`Pan`, stereo gain, clip, biquad, delay, and `StereoOutput`; mono graphs may fold
-a stereo path down through `StereoMixDown`.
 
 ## Hot-swap
 

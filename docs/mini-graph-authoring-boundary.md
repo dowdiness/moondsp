@@ -52,10 +52,10 @@ bridge applies these rules before calling `ControlBindingMap::resolve_controls`:
 
 | Mini key | Mini meaning | Bridge behavior | Graph-control result |
 | --- | --- | --- | --- |
-| `lpf` | Low-pass cutoff in Hz from `.lpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a low-pass filter. | Usually `GraphParamSlot::Value0` on a `Biquad` / `StereoBiquad` whose mode is `LowPass`; runtime validation still checks sample-rate-dependent domains. |
-| `lpf_resonance` | Optional low-pass resonance/Q from the second `.lpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same low-pass filter as `lpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParamSlot::Value1` on the low-pass `Biquad` / `StereoBiquad`; Q must be finite and positive. |
-| `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually `GraphParamSlot::Value0` on a `Biquad` / `StereoBiquad` whose mode is `HighPass`; runtime validation still checks sample-rate-dependent domains. |
-| `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParamSlot::Value1` on the high-pass `Biquad` / `StereoBiquad`; Q must be finite and positive. |
+| `lpf` | Low-pass cutoff in Hz from `.lpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a low-pass filter. | Usually `GraphParamSlot::Value0` on a mono or stereo `Biquad` whose mode is `LowPass`; runtime validation still checks sample-rate-dependent domains. |
+| `lpf_resonance` | Optional low-pass resonance/Q from the second `.lpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same low-pass filter as `lpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParamSlot::Value1` on the low-pass `Biquad`; Q must be finite and positive. |
+| `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually `GraphParamSlot::Value0` on a mono or stereo `Biquad` whose mode is `HighPass`; runtime validation still checks sample-rate-dependent domains. |
+| `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParamSlot::Value1` on the high-pass `Biquad`; Q must be finite and positive. |
 | `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`bind_voice(param=Gain)`). | None; the voice frame scales the voice before pan. |
 | `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`bind_voice(param=Pan)`). | None. |
 | Future keys | Opaque numeric controls added by Mini or host code. | The graph document's declared-control schema decides whether the key is accepted, optional, required, defaulted, or reported as unknown. | `GraphControl::set_param` only after validated binding compatibility. |
@@ -114,7 +114,7 @@ Use graph analysis/compile/hotswap or voice-pool replacement on the control side
 for topology/template changes:
 
 - adding, removing, or rewiring DSP nodes;
-- changing node kinds or terminal output shape;
+- changing node kinds or the output channel count;
 - changing graph-authored static defaults encoded in `DspNode` values;
 - adding/removing declared controls or changing their target node/slot;
 - rebuilding a template registry entry after graph DSL lowering changes.

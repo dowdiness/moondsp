@@ -350,7 +350,7 @@ fn apply_topology_delete_chain(
     )
   }
   // Validate: each node in the chain must be unary (input1 < 0) and not
-  // Output/StereoOutput, and each must feed exactly one downstream consumer
+  // Output, and each must feed exactly one downstream consumer
   for index = start_node_index; index <= end_node_index; index = index + 1 {
     let node = nodes[index]
     if node.input1() >= 0 {
@@ -358,7 +358,7 @@ fn apply_topology_delete_chain(
         GraphTopologyEditError::DeleteChainRequiresUnary(index, node.kind()),
       )
     }
-    if node.kind() is Output || node.kind() is StereoOutput {
+    if node.kind() is Output {
       return Err(
         GraphTopologyEditError::DeleteChainRequiresUnary(index, node.kind()),
       )
@@ -517,20 +517,10 @@ fn topology_node_input(
     (DspNodeKind::Clip, GraphTopologyInputSlot::Input0) => Some(node.input0())
     (DspNodeKind::Output, GraphTopologyInputSlot::Input0) => Some(node.input0())
     (DspNodeKind::Pan, GraphTopologyInputSlot::Input0) => Some(node.input0())
-    (DspNodeKind::StereoGain, GraphTopologyInputSlot::Input0) =>
-      Some(node.input0())
-    (DspNodeKind::StereoClip, GraphTopologyInputSlot::Input0) =>
-      Some(node.input0())
     (DspNodeKind::StereoMixDown, GraphTopologyInputSlot::Input0) =>
-      Some(node.input0())
-    (DspNodeKind::StereoOutput, GraphTopologyInputSlot::Input0) =>
       Some(node.input0())
     (DspNodeKind::Biquad, GraphTopologyInputSlot::Input0) => Some(node.input0())
     (DspNodeKind::Delay, GraphTopologyInputSlot::Input0) => Some(node.input0())
-    (DspNodeKind::StereoBiquad, GraphTopologyInputSlot::Input0) =>
-      Some(node.input0())
-    (DspNodeKind::StereoDelay, GraphTopologyInputSlot::Input0) =>
-      Some(node.input0())
     _ => None
   }
 }
@@ -541,15 +531,10 @@ fn topology_inserted_node(template : DspNode, input_source : Int32) -> DspNode? 
     DspNodeKind::Gain
     | DspNodeKind::Clip
     | DspNodeKind::Pan
-    | DspNodeKind::StereoGain
-    | DspNodeKind::StereoClip
     | DspNodeKind::StereoMixDown
     | DspNodeKind::Output
-    | DspNodeKind::StereoOutput
     | DspNodeKind::Biquad
-    | DspNodeKind::Delay
-    | DspNodeKind::StereoBiquad
-    | DspNodeKind::StereoDelay =>
+    | DspNodeKind::Delay =>
       Some(
         @model.node_with_inputs(
           template,

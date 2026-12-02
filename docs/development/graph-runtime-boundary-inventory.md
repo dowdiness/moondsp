@@ -26,7 +26,7 @@ inventory does not yet show a small stable crossing contract:
   delegates to the same per-node and feedback process functions for behavioral
   parity.
 - Typed compile diagnostics reuse the same topology, feedback-edge remapping,
-  and shape validation helpers used by compile rejection.
+  and channel-inference helpers used by compile rejection.
 
 A split can still be valuable later, but only after a concrete crossing contract
 exists. The least risky future direction would be to extract cold compile and
@@ -77,15 +77,15 @@ split candidates by themselves.
 | File | Category | Notes |
 | --- | --- | --- |
 | `dsp_using.mbt` | S | Package-local import convenience for DSP runtime types used by A/C/R/D files. |
-| `model_using.mbt` | S | Package-local import convenience for model node/control types and validation constants. |
+| `model_using.mbt` | S | Package-local import convenience for model node/control types and the `Channels` type. |
 | `template_using.mbt` | S | Package-local import convenience for `CompiledTemplate`. |
 | `moon.pkg` | S | Declares the current package dependencies. |
 | `pkg.generated.mbti` | S | Generated interface; should stay stable unless an intentional API change is scoped. |
 | `graph_buffer_ops.mbt` | A | Allocation-free buffer copy/mix/gain/clip helpers used by process/debug paths. |
 | `graph_process.mbt` | A | Block process entry points and block-at-a-time node dispatch. |
-| `graph_feedback.mbt` | A | Per-sample feedback process path, feedback self-register helpers, and buffer/state clearing helpers. Contains one shape helper used by validation. |
+| `graph_feedback.mbt` | A | Per-sample feedback process path, feedback self-register helpers, and buffer/state clearing helpers. |
 | `graph_compile.mbt` | A + C | Owns runtime state/wrapper types and compile-time construction/planning. This is the main package-split knot. |
-| `graph_validate.mbt` | C | Compile-time shape and input validation for mono/stereo and feedback graphs. |
+| `graph_validate.mbt` | C | Compile-time channel-count inference for mono/stereo and feedback graphs. |
 | `graph_compile_error.mbt` | C | Typed compile-result diagnostics and diagnostic remapping to authoring indices. |
 | `graph_runtime_control.mbt` | R + A | Runtime control validation/application. Also contains `is_voice_finished` runtime-state read and delay-state constructor used during compile. |
 | `graph_debug.mbt` | D + A | Debug validation toggles/errors and debug process wrappers that reuse production process helpers. |
@@ -134,7 +134,6 @@ split candidates by themselves.
 | `clip_feedback_sample` | A | Per-sample feedback clipping helper. |
 | `reset_graph_env_states` | A | Runtime reset helper used by invalid-process guards. |
 | `clear_compiled_buffers` | A | Runtime buffer clearing helper. |
-| `is_mono_shape` | C | Shape-validation helper currently colocated in feedback file. It is not itself hot. |
 
 ### `graph_compile.mbt`
 
@@ -169,8 +168,7 @@ split candidates by themselves.
 | `visit_graph_node_with_feedback` | C | Topological traversal with back-edge detection. |
 | `visit_graph_dependencies_with_feedback` | C | Per-node dependency traversal. |
 | `visit_graph_input_with_feedback` | C | Input traversal/back-edge recording helper. |
-| `find_single_output_index` | C | Mono output lookup. |
-| `find_single_output_index_of_kind` | C | Output-kind lookup shared by compile diagnostics. |
+| `find_single_output_index` | C | Output lookup shared by compile diagnostics. |
 | `remapped_feedback_edges` | C | Remap helper shared by compile and diagnostics. |
 | `compiled_block_size` | C | Compile-time block-size guard for buffer allocation. |
 | `make_graph_osc_state` | C + A | Allocates oscillator runtime state for compile. |
@@ -188,22 +186,17 @@ split candidates by themselves.
 | `valid_node_inputs` | C | Mono output-kind validation wrapper. |
 | `valid_stereo_node_inputs` | C | Stereo output-kind validation wrapper. |
 | `valid_reference` | C | Input index bounds helper shared by diagnostics. |
-| `valid_feedback_terminal_mono_graph` | C | Mono feedback shape/terminal validation. |
-| `valid_terminal_mono_shapes` | C | Mono non-feedback shape/terminal validation. |
-| `valid_terminal_stereo_shapes` | C | Stereo non-feedback shape validation wrapper. |
-| `compiled_stereo_shapes` | C | Stereo non-feedback shape inference. |
-| `compiled_feedback_stereo_shapes` | C | Stereo feedback shape inference. |
-| `feedback_resolved_input_shape` | C | Shape lookup helper that accounts for back-edges. |
-| `valid_feedback_terminal_stereo_graph` | C | Stereo feedback shape/terminal validation. |
-| `feedback_target_shape` | C | Expected input shape for feedback targets. |
-| `input_shape` | C | Bounds-checked shape lookup helper. |
+| `infer_channels` | C | One topological pass inferring each node's channel count and reporting `WrongChannels`. |
+| `passes_channels` / `produced_channels` / `needed_channels` | C | Per-kind channel rules. |
+| `followed_channels` | C | Channel count of a feedback source, which comes later in topological order. |
+| `output_feedback_error` | C | Rejects feedback edges into or out of the output node. |
 
 ### `graph_compile_error.mbt`
 
 | Symbol | Category | Notes |
 | --- | --- | --- |
 | `GraphInputSlot` | C | Compile-diagnostic input-slot enum (`Input0`, `Input1`). |
-| `GraphCompileError` | C | Typed compile rejection enum. Variants: missing/multiple/wrong output, invalid param/delay, unreachable node, invalid/duplicate feedback, invalid terminal shape. Node operands are authoring positions; the public `graph` facade reports them as node names. |
+| `GraphCompileError` | C | Typed compile rejection enum. Variants: missing/multiple output, invalid param/delay, unreachable node, invalid/duplicate feedback, wrong channel count (`WrongChannels`). Node operands are authoring positions; the public `graph` facade reports them as node names. |
 | `Show for GraphCompileError` | C | Diagnostic formatting. |
 | `CompiledDsp::compile_result` | C | Mono typed compile entry point. |
 | `CompiledStereoDsp::compile_result` | C | Stereo typed compile entry point. |
@@ -323,7 +316,7 @@ split candidates by themselves.
   separate debug package would need access to both process helpers and private
   state.
 - **Diagnostics reuse compile planning.** Typed errors reuse output lookup,
-  topological traversal, feedback-edge remapping, and shape validation. Splitting
+  topological traversal, feedback-edge remapping, and channel inference. Splitting
   diagnostics from compile would duplicate or expose these helpers.
 
 ## Recommended guardrails
@@ -331,8 +324,9 @@ split candidates by themselves.
 - Keep the current package shape for now.
 - Treat `graph_compile.mbt` as the first future extraction target only if a
   stable `CompiledGraph` construction contract is designed first.
-- Prefer file-local cleanup before package extraction. For example, shape-only
-  helpers should live with validation if they are touched for other reasons.
+- Prefer file-local cleanup before package extraction. For example,
+  validation-only helpers should live with validation if they are touched for
+  other reasons.
 - If a future change moves hot-path code, run the relevant graph benchmarks
   before and after. This inventory did not move hot-path code, so no benchmark
   comparison is attached.

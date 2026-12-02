@@ -54,26 +54,27 @@ priv enum CompiledNode {
 }
 
 ///|
-/// Build `node`'s runtime state at `sample_rate` Hz, converting its authored
-/// seconds to samples.
+/// Build `node`'s runtime state for its inferred `channels` at `sample_rate`
+/// Hz, converting its authored seconds to samples.
 fn compile_node(
   node : DspNode,
+  channels : Channels,
   samples : @dsp.SampleStore,
   sample_rate : Double,
 ) -> CompiledNode {
   let input = node.input0()
-  match node.kind() {
-    Constant => Constant(value=node.value0())
-    Oscillator if input >= 0 =>
+  match (node.kind(), channels) {
+    (Constant, _) => Constant(value=node.value0())
+    (Oscillator, _) if input >= 0 =>
       OscillatorFrom(input~, waveform=node.waveform(), osc=Oscillator())
-    Oscillator =>
+    (Oscillator, _) =>
       Oscillator(
         frequency=node.value0(),
         waveform=node.waveform(),
         osc=Oscillator(),
       )
-    Noise => Noise(Noise(node.seed()))
-    SamplePlayer =>
+    (Noise, _) => Noise(Noise(node.seed()))
+    (SamplePlayer, _) =>
       SamplePlayer(
         number=node.value0(),
         pitch=node.value1(),
@@ -82,7 +83,7 @@ fn compile_node(
         end=node.value4(),
         player=@dsp.SamplePlayer(samples),
       )
-    Adsr =>
+    (Adsr, _) =>
       Adsr(
         attack=node.value0(),
         decay=node.value1(),
@@ -95,7 +96,7 @@ fn compile_node(
           release=node.value3() * sample_rate,
         ),
       )
-    Biquad =>
+    (Biquad, Mono) =>
       Biquad(
         input~,
         mode=node.filter_mode(),
@@ -103,18 +104,7 @@ fn compile_node(
         q=node.value1(),
         filter=Biquad(),
       )
-    Delay => Delay(input~, line=delay_line(node, sample_rate))
-    Gain if node.input1() >= 0 =>
-      EnvelopeGain(input~, envelope=node.input1(), amount=node.value0())
-    Gain => Gain(input~, amount=node.value0())
-    Mul => Mul(left=input, right=node.input1())
-    Mix => Mix(left=input, right=node.input1())
-    Clip => Clip(input~, threshold=node.value0())
-    Output => Output(input~)
-    Pan => Pan(input~, position=node.value0())
-    StereoGain => StereoGain(input~, amount=node.value0())
-    StereoClip => StereoClip(input~, threshold=node.value0())
-    StereoBiquad =>
+    (Biquad, Stereo) =>
       StereoBiquad(
         input~,
         mode=node.filter_mode(),
@@ -123,14 +113,25 @@ fn compile_node(
         left=Biquad(),
         right=Biquad(),
       )
-    StereoDelay =>
+    (Delay, Mono) => Delay(input~, line=delay_line(node, sample_rate))
+    (Delay, Stereo) =>
       StereoDelay(
         input~,
         left=delay_line(node, sample_rate),
         right=delay_line(node, sample_rate),
       )
-    StereoMixDown => StereoMixDown(input~)
-    StereoOutput => StereoOutput(input~)
+    (Gain, _) if node.input1() >= 0 =>
+      EnvelopeGain(input~, envelope=node.input1(), amount=node.value0())
+    (Gain, Mono) => Gain(input~, amount=node.value0())
+    (Gain, Stereo) => StereoGain(input~, amount=node.value0())
+    (Mul, _) => Mul(left=input, right=node.input1())
+    (Mix, _) => Mix(left=input, right=node.input1())
+    (Clip, Mono) => Clip(input~, threshold=node.value0())
+    (Clip, Stereo) => StereoClip(input~, threshold=node.value0())
+    (Output, Mono) => Output(input~)
+    (Output, Stereo) => StereoOutput(input~)
+    (Pan, _) => Pan(input~, position=node.value0())
+    (StereoMixDown, _) => StereoMixDown(input~)
   }
 }
 

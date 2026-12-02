@@ -76,9 +76,7 @@ pub fn Dsp::compile(
 /// stereo graph.
 ///
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010) and returns `None` if the template's topology is rejected
-/// — including the stereo-specific requirement of a single reachable
-/// `StereoOutput`.
+/// ADR-0010) and returns `None` if the template's topology is rejected.
 pub fn StereoDsp::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,

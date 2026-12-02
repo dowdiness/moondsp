@@ -92,7 +92,8 @@ Use topology analysis and replacement when the authoring graph snapshot changes:
 
 - adding, deleting, inserting, or rewiring DSP nodes;
 - changing a node kind;
-- changing terminal shape (`Output` vs `StereoOutput`) or graph routing shape;
+- changing the output channel count (mono `Dsp` vs stereo `StereoDsp`) or
+  graph routing shape;
 - changing graph-authored static defaults encoded in `DspNode` values;
 - adding/removing a control declaration, changing a control key, or changing a
   declaration's target node name or `GraphParamSlot`;

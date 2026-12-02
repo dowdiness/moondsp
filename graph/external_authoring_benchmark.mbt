@@ -274,7 +274,7 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
   let pan = builder.push_node(DspNode::pan(clipped, -0.2))
   builder.push_value0_control("stereo:pan", pan)
   let stereo_filter = builder.push_node(
-    DspNode::stereo_biquad(
+    DspNode::biquad(
       input=pan,
       mode=BiquadMode::LowPass,
       cutoff_hz=2600.0,
@@ -283,22 +283,13 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
   )
   builder.push_value0_control("stereo:stereo_filter", stereo_filter)
   let stereo_delay = builder.push_node(
-    DspNode::stereo_delay(
-      input=stereo_filter,
-      max_delay=0.2,
-      delay=0.05,
-      feedback=0.2,
-    ),
+    DspNode::delay(input=stereo_filter, max_delay=0.2, delay=0.05, feedback=0.2),
   )
   builder.push_value0_control("stereo:stereo_delay", stereo_delay)
-  let stereo_gain = builder.push_node(
-    DspNode::stereo_gain(input=stereo_delay, amount=0.8),
-  )
+  let stereo_gain = builder.push_node(DspNode::gain(stereo_delay, 0.8))
   builder.push_value0_control("stereo:stereo_gain", stereo_gain)
-  let stereo_clip = builder.push_node(
-    DspNode::stereo_clip(input=stereo_gain, threshold=0.92),
-  )
-  let stereo_output = builder.push_node(DspNode::stereo_output(stereo_clip))
+  let stereo_clip = builder.push_node(DspNode::clip(stereo_gain, 0.92))
+  let stereo_output = builder.push_node(DspNode::output(stereo_clip))
   builder.finish(
     "terminal_stereo_15_nodes",
     BenchExternalGraphKind::StereoExternalGraph,
