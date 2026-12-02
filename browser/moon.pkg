@@ -8,6 +8,12 @@ import {
   "moonbitlang/core/ref",
 }
 
+import {
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/render",
+} for "test"
+
 pkgtype(kind: "foreign_library")
 
 options(

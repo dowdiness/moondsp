@@ -1,6 +1,12 @@
 import {
-  "dowdiness/moondsp/codec/render",
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/codec/wav",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/render",
+  "dowdiness/moondsp/sounds",
   "moonbitlang/core/env",
+  "moonbitlang/core/string",
 }
 
 pkgtype(kind: "executable")

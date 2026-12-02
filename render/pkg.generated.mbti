@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/render"
+
+import {
+  "dowdiness/moondsp/player",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn render(@player.Player, @player.Score, Frames) -> ReadOnlyArray[Double] raise @player.PlayerError
+
+// Errors
+#derive(@debug.Debug)
+pub suberror FramesOutOfRange
+pub fn FramesOutOfRange::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub struct Frames {
+  // private fields
+}
+pub fn Frames::Frames(Int64) -> Self raise FramesOutOfRange
+
+// Type aliases
+
+// Traits

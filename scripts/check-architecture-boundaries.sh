@@ -136,7 +136,14 @@ check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(cont
 # `identity` names the source atom of each signal value it reports.
 check_manifest "player/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|scheduler|score|song))$'
 check_manifest "sounds/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(score|player))$'
-check_manifest "browser/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/(slot|playback_host)))$'
+check_manifest \
+  "render/moon.pkg" \
+  '^(dowdiness/moondsp|dowdiness/moondsp/player)$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|sounds))$'
+check_manifest \
+  "browser/moon.pkg" \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/(slot|playback_host)))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|mini|player|render|scheduler|sounds|browser/internal/(slot|playback_host)))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 check_manifest "cmd/main/moon.pkg" '^$'
 
@@ -167,15 +174,15 @@ check_manifest "browser/internal/slot/moon.pkg" '^(dowdiness/moondsp)$'
 # origins and `identity`'s source atoms (ADR-0037).
 check_manifest "browser/internal/playback_host/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score))$'
 
-# ADR-0036, ADR-0041: the codecs allocate and are offline only. No audio-path
-# package may import them in production code, even if one of the allowlists
-# above is later widened; their tests may.
+# ADR-0036, ADR-0041: the codecs, and the renderer, allocate and are
+# offline only. No audio-path package may import them in production code, even
+# if one of the allowlists above is later widened; their tests may.
 while IFS= read -r manifest; do
-  for codec in codec/wav codec/flac; do
+  for codec in codec/wav codec/flac render; do
     # grep without -q reads all its input; with -q and pipefail, the SIGPIPE it
     # sends manifest_imports would hide a match that is not the last import.
     if manifest_imports "$manifest" | grep -x "prod dowdiness/moondsp/$codec" >/dev/null; then
-      violations+=("$manifest imports dowdiness/moondsp/$codec, which is offline only (ADR-0036, ADR-0041)")
+      violations+=("$manifest imports dowdiness/moondsp/$codec, which is offline only")
     fi
   done
 done < <(find dsp graph voice scheduler engine browser clap_engine clap_host clap_plugin -name moon.pkg)
