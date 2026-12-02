@@ -2,18 +2,10 @@
 package "dowdiness/moondsp/sounds"
 
 import {
-  "dowdiness/moondsp/graph",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score",
 }
 
 // Values
-pub fn drum_template(@score.Drum) -> Array[@graph.DspNode]
-
-pub fn instrument_voice(@score.Instrument) -> @player.NoteVoice
-
-pub fn sampler_voice() -> @player.SamplerVoice
-
 pub fn standard() -> @player.Sounds
 
 // Errors
