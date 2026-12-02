@@ -33,10 +33,10 @@ pub struct GraphDocument {
 pub fn GraphDocument::GraphDocument(FixedArray[String], Array[@model.DspNode]) -> Self
 pub fn GraphDocument::analyze(Self) -> @template.AnalyzedGraph
 pub fn GraphDocument::contains_retired_node(Self, String) -> Bool
-pub fn GraphDocument::delete_chain(Self, String, String, String, @staging.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
-pub fn GraphDocument::delete_node(Self, String, String, @staging.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
-pub fn GraphDocument::insert_chain(Self, Array[(String, @model.DspNode)], String, @staging.GraphTopologyInputSlot) -> Self raise GraphDocumentError
-pub fn GraphDocument::insert_node(Self, String, @model.DspNode, String, @staging.GraphTopologyInputSlot) -> Self raise GraphDocumentError
+pub fn GraphDocument::delete_chain(Self, String, String, String, @model.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
+pub fn GraphDocument::delete_node(Self, String, String, @model.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
+pub fn GraphDocument::insert_chain(Self, Array[(String, @model.DspNode)], String, @model.GraphTopologyInputSlot) -> Self raise GraphDocumentError
+pub fn GraphDocument::insert_node(Self, String, @model.DspNode, String, @model.GraphTopologyInputSlot) -> Self raise GraphDocumentError
 pub fn GraphDocument::length(Self) -> Int32
 pub fn GraphDocument::names(Self) -> FixedArray[String]
 pub fn GraphDocument::next_revision(Self) -> Self
@@ -45,7 +45,7 @@ pub fn GraphDocument::position(Self, String) -> Int32
 pub fn GraphDocument::replace_node(Self, String, @model.DspNode) -> Self raise GraphDocumentError
 pub fn GraphDocument::require(Self, String) -> Int32 raise GraphDocumentError
 pub fn GraphDocument::revision(Self) -> @identity.Revision
-pub fn GraphDocument::rewire_input(Self, String, @staging.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
+pub fn GraphDocument::rewire_input(Self, String, @model.GraphTopologyInputSlot, String) -> Self raise GraphDocumentError
 pub fn GraphDocument::with_nodes(Self, Array[@model.DspNode]) -> Self
 
 // Type aliases

@@ -37,30 +37,79 @@ pub extend Channels with Eq::{not_equal, equal}
 pub extend Channels with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// Runtime-updatable numeric graph parameter slots.
+/// Input slot selector for fixed-length topology rewiring.
 #derive(Eq, Debug)
-pub(all) enum GraphParamSlot {
-  Value0
-  Value1
-  Value2
-  Value3
-  Value4
-  DelayTime
+pub(all) enum GraphTopologyInputSlot {
+  Input0
+  Input1
 }
 
 ///|
-pub extend GraphParamSlot with Eq::{not_equal, equal}
+pub extend GraphTopologyInputSlot with Eq::{not_equal, equal}
 
 ///|
-pub extend GraphParamSlot with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend GraphTopologyInputSlot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for GraphParamSlot with fn output(self, logger) {
+/// Runtime-updatable numeric graph parameters, named by what they set.
+#derive(Eq, Debug)
+pub(all) enum GraphParam {
+  Value
+  Frequency
+  Amount
+  Position
+  Threshold
+  Cutoff
+  Q
+  Feedback
+  DelayTime
+  Attack
+  Decay
+  Sustain
+  Release
+  Number
+  Pitch
+  Speed
+  Begin
+  End
+}
+
+///|
+pub extend GraphParam with Eq::{not_equal, equal}
+
+///|
+pub extend GraphParam with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub impl Show for GraphParam with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend GraphParamSlot with Show::{to_string, output}
+pub extend GraphParam with Show::{to_string, output}
+
+///|
+/// Every `GraphParam`, in declaration order.
+pub let all_graph_params : FixedArray[GraphParam] = [
+  Value,
+  Frequency,
+  Amount,
+  Position,
+  Threshold,
+  Cutoff,
+  Q,
+  Feedback,
+  DelayTime,
+  Attack,
+  Decay,
+  Sustain,
+  Release,
+  Number,
+  Pitch,
+  Speed,
+  Begin,
+  End,
+]
 
 ///|
 /// Unified runtime control kinds for compiled graphs.
@@ -83,7 +132,7 @@ pub const NYQUIST_RATIO : Double = 0.5
 pub struct GraphControl {
   priv kind : GraphControlKind
   priv node : String
-  priv slot : GraphParamSlot
+  priv param : GraphParam
   priv value : Double
 }
 
@@ -91,10 +140,10 @@ pub struct GraphControl {
 fn GraphControl::GraphControl(
   kind : GraphControlKind,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> GraphControl {
-  { kind, node, slot, value, }
+  { kind, node, param, value, }
 }
 
 ///|
@@ -108,8 +157,8 @@ pub fn GraphControl::node(self : GraphControl) -> String {
 }
 
 ///|
-pub fn GraphControl::slot(self : GraphControl) -> GraphParamSlot {
-  self.slot
+pub fn GraphControl::param(self : GraphControl) -> GraphParam {
+  self.param
 }
 
 ///|
@@ -125,13 +174,13 @@ pub fn GraphControl::value(self : GraphControl) -> Double {
 ///
 /// 1. **Flat memory layout** — all nodes are the same size, enabling fixed-array
 ///    storage without boxing. Critical for zero-allocation audio processing.
-/// 2. **Kind-independent updates** — `set_node_param` writes a slot without
-///    knowing the node kind, once `param_domain` has given the slot's domain.
+/// 2. **Kind-independent updates** — `set_node_param` writes the field that
+///    `param_field` names for the node's kind and parameter.
 /// 3. **Serialization** — uniform layout simplifies graph serialization for
 ///    hot-swap and topology editing.
 ///
-/// The cost is that field semantics depend on `kind` — see each constructor
-/// (e.g. `DspNode::oscillator`, `DspNode::biquad`) for the field mapping.
+/// The cost is that field semantics depend on `kind` — `param_field` gives
+/// the field mapping.
 pub struct DspNode {
   priv kind : DspNodeKind
   priv input0 : Int32
@@ -662,21 +711,21 @@ pub fn DspNode::stereo_mixdown(input : Int32) -> DspNode {
 
 ///|
 pub fn GraphControl::gate_on(node : String) -> GraphControl {
-  GraphControl(GraphControlKind::GateOn, node, GraphParamSlot::Value0, 0.0)
+  GraphControl(GraphControlKind::GateOn, node, GraphParam::Value, 0.0)
 }
 
 ///|
 pub fn GraphControl::gate_off(node : String) -> GraphControl {
-  GraphControl(GraphControlKind::GateOff, node, GraphParamSlot::Value0, 0.0)
+  GraphControl(GraphControlKind::GateOff, node, GraphParam::Value, 0.0)
 }
 
 ///|
 pub fn GraphControl::set_param(
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> GraphControl {
-  GraphControl(GraphControlKind::SetParam, node, slot, value)
+  GraphControl(GraphControlKind::SetParam, node, param, value)
 }
 
 ///|
@@ -719,7 +768,7 @@ pub fn node_with_offset_inputs(node : DspNode, offset : Int32) -> DspNode {
 }
 
 ///|
-/// What a settable parameter slot accepts: the one statement of parameter
+/// What a settable parameter accepts: the one statement of parameter
 /// domains. A host's raw value is checked against it (`contains`); a bound
 /// score value is projected into it (`project`).
 #derive(Eq, Debug)
@@ -747,27 +796,70 @@ pub extend ParamDomain with Eq::{not_equal, equal}
 pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// The domain of `node`'s `slot`, or `None` when the slot is not settable.
-pub fn param_domain(node : DspNode, slot : GraphParamSlot) -> ParamDomain? {
-  match (node.kind, slot) {
-    (Constant | Gain | Pan, Value0) => Some(Finite)
+/// The value field of a node that holds a parameter.
+priv enum ParamField {
+  Value0
+  Value1
+  Value2
+  Value3
+  Value4
+  DelayTimeField
+  NotSettable
+}
+
+///|
+/// The field holding `node`'s `param`, or `NotSettable` when the node's kind
+/// has no such parameter.
+fn param_field(node : DspNode, param : GraphParam) -> ParamField {
+  match (node.kind, param) {
+    (Constant, Value) | (Gain, Amount) | (Pan, Position) | (Clip, Threshold) =>
+      Value0
     // An oscillator driven by an input reads its frequency from that input.
-    (Oscillator, Value0) if node.input0 < 0 => Some(Finite)
-    (SamplePlayer, Value0 | Value1 | Value2 | Value3 | Value4) => Some(Finite)
-    (Adsr, Value0 | Value1 | Value3) => Some(NonNegative)
-    (Adsr, Value2) => Some(UnitInterval)
-    (Biquad, Value0) => Some(Cutoff)
-    (Biquad, Value1) | (Clip, Value0) => Some(Positive)
-    (Delay, Value0) => Some(Feedback)
-    (Delay, DelayTime) => Some(DelayTime(node.max_delay))
-    _ => None
+    (Oscillator, Frequency) if node.input0 < 0 => Value0
+    (Biquad, Cutoff)
+    | (Delay, Feedback)
+    | (Adsr, Attack)
+    | (SamplePlayer, Number) => Value0
+    (Biquad, Q) | (Adsr, Decay) | (SamplePlayer, Pitch) => Value1
+    (Adsr, Sustain) | (SamplePlayer, Speed) => Value2
+    (Adsr, Release) | (SamplePlayer, Begin) => Value3
+    (SamplePlayer, End) => Value4
+    (Delay, DelayTime) => DelayTimeField
+    _ => NotSettable
   }
 }
 
 ///|
-/// Does `node` accept SetParam on `slot`?
-pub fn node_accepts_slot(node : DspNode, slot : GraphParamSlot) -> Bool {
-  param_domain(node, slot) is Some(_)
+/// The domain of `node`'s `param`, or `None` when the param is not settable.
+pub fn param_domain(node : DspNode, param : GraphParam) -> ParamDomain? {
+  if param_field(node, param) is NotSettable {
+    return None
+  }
+  Some(
+    match param {
+      Value
+      | Frequency
+      | Amount
+      | Position
+      | Number
+      | Pitch
+      | Speed
+      | Begin
+      | End => Finite
+      Attack | Decay | Release => NonNegative
+      Sustain => UnitInterval
+      Threshold | Q => Positive
+      Cutoff => ParamDomain::Cutoff
+      Feedback => ParamDomain::Feedback
+      DelayTime => ParamDomain::DelayTime(node.max_delay)
+    },
+  )
+}
+
+///|
+/// Does `node` accept SetParam on `param`?
+pub fn node_accepts_param(node : DspNode, param : GraphParam) -> Bool {
+  !(param_field(node, param) is NotSettable)
 }
 
 ///|
@@ -838,33 +930,35 @@ pub fn ParamDomain::project(
 }
 
 ///|
-/// Set `node`'s `slot` to `value` in place. The slot is settable and `value`
-/// lies in its domain.
+/// Set `node`'s `param` to `value` in place. The param is settable and
+/// `value` lies in its domain.
 pub fn set_node_param(
   node : DspNode,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> Unit {
-  match slot {
+  match param_field(node, param) {
     Value0 => node.value0 = value
     Value1 => node.value1 = value
     Value2 => node.value2 = value
     Value3 => node.value3 = value
     Value4 => node.value4 = value
-    DelayTime => node.delay_time = value
+    DelayTimeField => node.delay_time = value
+    NotSettable => ()
   }
 }
 
 ///|
-/// `node`'s `slot` as a Double.
-pub fn node_param(node : DspNode, slot : GraphParamSlot) -> Double {
-  match slot {
+/// `node`'s `param` as a Double; `NaN` when the param is not settable.
+pub fn node_param(node : DspNode, param : GraphParam) -> Double {
+  match param_field(node, param) {
     Value0 => node.value0
     Value1 => node.value1
     Value2 => node.value2
     Value3 => node.value3
     Value4 => node.value4
-    DelayTime => node.delay_time
+    DelayTimeField => node.delay_time
+    NotSettable => @double.not_a_number
   }
 }
 
@@ -879,13 +973,13 @@ fn remapped_input(input : Int32, remap : FixedArray[Int32]) -> Int32 {
 
 ///|
 /// A settable parameter of a live node, resolved once against an analyzed
-/// template: its authoring position and name, slot and domain. Every graph
+/// template: its authoring position and name, param and domain. Every graph
 /// compiled from that template has it, so writing to one cannot fail.
 #derive(Debug, Eq)
 pub(all) struct ParamTarget {
   node : Int32
   name : String
-  slot : GraphParamSlot
+  param : GraphParam
   domain : ParamDomain
 }
 

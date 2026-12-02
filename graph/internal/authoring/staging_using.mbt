@@ -1,6 +1,2 @@
 ///|
-using @staging {
-  type GraphTopologyEdit,
-  type GraphTopologyEditError,
-  type GraphTopologyInputSlot,
-}
+using @staging {type GraphTopologyEdit, type GraphTopologyEditError}

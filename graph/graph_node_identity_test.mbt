@@ -73,13 +73,12 @@ test "a binding follows its node's name across an edit" {
       replacement="low",
     ),
   ])
-  let bindings = @graph.ControlBindingBuilder().bind(
-    key="pitch",
-    node="high",
-    slot=Value0,
-  )
   let template = @graph.AnalyzedGraph::analyze(edited)
-  let map = bindings.build(template).unwrap()
+  let map = @graph.BoundTemplate::of(template, [
+      @graph.ControlBinding::graph(key="pitch", node="high", param=Frequency),
+    ])
+    .unwrap()
+    .bindings()
   let dsp = @graph.Dsp::compile(template, identity_context()).unwrap()
   let controls = { "pitch": 440.0 }
   assert_true(

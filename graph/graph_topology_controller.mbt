@@ -62,7 +62,7 @@ fn graph_topology_edit_error_from_staging(
     UnsupportedInputSlot(index, slot, kind) =>
       UnsupportedInputSlot(
         names[index],
-        graph_topology_input_slot_from_staging(slot),
+        graph_topology_input_slot_from_model(slot),
         dsp_node_kind_from_model(kind),
       )
     UnsupportedInsertTemplate(kind) =>

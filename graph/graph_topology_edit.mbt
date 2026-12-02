@@ -95,22 +95,22 @@ pub fn GraphTopologyEdit::delete_chain(
 }
 
 ///|
-fn GraphTopologyInputSlot::to_staging(
+fn GraphTopologyInputSlot::to_model(
   self : GraphTopologyInputSlot,
-) -> @staging.GraphTopologyInputSlot {
+) -> @model.GraphTopologyInputSlot {
   match self {
-    Input0 => @staging.GraphTopologyInputSlot::Input0
-    Input1 => @staging.GraphTopologyInputSlot::Input1
+    Input0 => @model.GraphTopologyInputSlot::Input0
+    Input1 => @model.GraphTopologyInputSlot::Input1
   }
 }
 
 ///|
-fn graph_topology_input_slot_from_staging(
-  slot : @staging.GraphTopologyInputSlot,
+fn graph_topology_input_slot_from_model(
+  slot : @model.GraphTopologyInputSlot,
 ) -> GraphTopologyInputSlot {
   match slot {
-    @staging.GraphTopologyInputSlot::Input0 => GraphTopologyInputSlot::Input0
-    @staging.GraphTopologyInputSlot::Input1 => GraphTopologyInputSlot::Input1
+    @model.GraphTopologyInputSlot::Input0 => GraphTopologyInputSlot::Input0
+    @model.GraphTopologyInputSlot::Input1 => GraphTopologyInputSlot::Input1
   }
 }
 
@@ -135,18 +135,18 @@ fn GraphTopologyEdit::apply_to(
     ReplaceNode(node, replacement) =>
       raw.replace_node(node, replacement.resolve(raw.names()))
     RewireInput(node, slot, source) =>
-      raw.rewire_input(node, slot.to_staging(), source)
+      raw.rewire_input(node, slot.to_model(), source)
     InsertNode(name, node, retarget, slot) =>
-      raw.insert_node(name, node.shape(), retarget, slot.to_staging())
+      raw.insert_node(name, node.shape(), retarget, slot.to_model())
     DeleteNode(node, retarget, slot, replacement) =>
-      raw.delete_node(node, retarget, slot.to_staging(), replacement)
+      raw.delete_node(node, retarget, slot.to_model(), replacement)
     InsertChain(chain, retarget, slot) =>
       raw.insert_chain(
         chain.map(entry => (entry.0, entry.1.shape())),
         retarget,
-        slot.to_staging(),
+        slot.to_model(),
       )
     DeleteChain(start, end, retarget, slot, replacement) =>
-      raw.delete_chain(start, end, retarget, slot.to_staging(), replacement)
+      raw.delete_chain(start, end, retarget, slot.to_model(), replacement)
   }
 }

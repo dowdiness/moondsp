@@ -9,11 +9,13 @@ import {
 // Values
 pub const NYQUIST_RATIO : Double = 0.5
 
+pub let all_graph_params : FixedArray[GraphParam]
+
 pub fn clone_node(DspNode) -> DspNode
 
 pub fn name_position(FixedArray[String], String) -> Int32
 
-pub fn node_accepts_slot(DspNode, GraphParamSlot) -> Bool
+pub fn node_accepts_param(DspNode, GraphParam) -> Bool
 
 pub fn node_can_delete(DspNode) -> Bool
 
@@ -25,17 +27,17 @@ pub fn node_is_foldable(DspNode) -> Bool
 
 pub fn node_is_stateful(DspNode) -> Bool
 
-pub fn node_param(DspNode, GraphParamSlot) -> Double
+pub fn node_param(DspNode, GraphParam) -> Double
 
 pub fn node_with_inputs(DspNode, input0~ : Int32, input1~ : Int32) -> DspNode
 
 pub fn node_with_offset_inputs(DspNode, Int32) -> DspNode
 
-pub fn param_domain(DspNode, GraphParamSlot) -> ParamDomain?
+pub fn param_domain(DspNode, GraphParam) -> ParamDomain?
 
 pub fn remap_node_inputs(DspNode, FixedArray[Int32]) -> DspNode
 
-pub fn set_node_param(DspNode, GraphParamSlot, Double) -> Unit
+pub fn set_node_param(DspNode, GraphParam, Double) -> Unit
 
 // Errors
 
@@ -121,8 +123,8 @@ pub fn GraphControl::gate_off(String) -> Self
 pub fn GraphControl::gate_on(String) -> Self
 pub fn GraphControl::kind(Self) -> GraphControlKind
 pub fn GraphControl::node(Self) -> String
-pub fn GraphControl::set_param(String, GraphParamSlot, Double) -> Self
-pub fn GraphControl::slot(Self) -> GraphParamSlot
+pub fn GraphControl::param(Self) -> GraphParam
+pub fn GraphControl::set_param(String, GraphParam, Double) -> Self
 pub fn GraphControl::value(Self) -> Double
 
 #derive(Eq)
@@ -135,20 +137,41 @@ pub fn GraphControlKind::equal(Self, Self) -> Bool
 pub fn GraphControlKind::not_equal(Self, Self) -> Bool
 
 #derive(Eq, @debug.Debug)
-pub(all) enum GraphParamSlot {
-  Value0
-  Value1
-  Value2
-  Value3
-  Value4
+pub(all) enum GraphParam {
+  Value
+  Frequency
+  Amount
+  Position
+  Threshold
+  Cutoff
+  Q
+  Feedback
   DelayTime
+  Attack
+  Decay
+  Sustain
+  Release
+  Number
+  Pitch
+  Speed
+  Begin
+  End
 }
-pub fn GraphParamSlot::equal(Self, Self) -> Bool
-pub fn GraphParamSlot::not_equal(Self, Self) -> Bool
-pub fn GraphParamSlot::output(Self, &Logger) -> Unit
-pub fn GraphParamSlot::to_repr(Self) -> @debug.Repr
-pub fn GraphParamSlot::to_string(Self) -> String
-pub impl Show for GraphParamSlot
+pub fn GraphParam::equal(Self, Self) -> Bool
+pub fn GraphParam::not_equal(Self, Self) -> Bool
+pub fn GraphParam::output(Self, &Logger) -> Unit
+pub fn GraphParam::to_repr(Self) -> @debug.Repr
+pub fn GraphParam::to_string(Self) -> String
+pub impl Show for GraphParam
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphTopologyInputSlot {
+  Input0
+  Input1
+}
+pub fn GraphTopologyInputSlot::equal(Self, Self) -> Bool
+pub fn GraphTopologyInputSlot::not_equal(Self, Self) -> Bool
+pub fn GraphTopologyInputSlot::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ParamDomain {
@@ -170,7 +193,7 @@ pub fn ParamDomain::to_repr(Self) -> @debug.Repr
 pub(all) struct ParamTarget {
   node : Int32
   name : String
-  slot : GraphParamSlot
+  param : GraphParam
   domain : ParamDomain
 }
 pub fn ParamTarget::equal(Self, Self) -> Bool

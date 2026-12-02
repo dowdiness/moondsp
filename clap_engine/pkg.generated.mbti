@@ -26,7 +26,7 @@ pub(all) suberror ClapEngineError {
   InvalidSampleRate
   InvalidMaxBlockSize
   InvalidMaxVoices
-  PoolInitFailed(@voice.BoundVoicePoolError)
+  PoolInitFailed(@voice.VoicePoolError)
 }
 pub fn ClapEngineError::equal(Self, Self) -> Bool
 pub fn ClapEngineError::not_equal(Self, Self) -> Bool

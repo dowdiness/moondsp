@@ -51,12 +51,12 @@ pub fn process_compiled_block(
     graph.apply_controls([
       @moondsp.GraphControl::set_param(
         "osc",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Frequency,
         freq,
       ),
       @moondsp.GraphControl::set_param(
         "gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         gain,
       ),
     ]) {

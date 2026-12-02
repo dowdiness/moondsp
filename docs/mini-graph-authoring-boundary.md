@@ -20,7 +20,7 @@ Graph DSL document
   -> normalized topology + declared named controls
   -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
-  -> ControlBindingBuilder::build + compile/hotswap on the control side
+  -> BoundTemplate::of + compile/hotswap on the control side
 ```
 
 Mini is the pattern/control layer. A graph DSL is the topology/template layer.
@@ -52,12 +52,12 @@ bridge applies these rules before calling `ControlBindingMap::resolve_controls`:
 
 | Mini key | Mini meaning | Bridge behavior | Graph-control result |
 | --- | --- | --- | --- |
-| `lpf` | Low-pass cutoff in Hz from `.lpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a low-pass filter. | Usually `GraphParamSlot::Value0` on a mono or stereo `Biquad` whose mode is `LowPass`; runtime validation still checks sample-rate-dependent domains. |
-| `lpf_resonance` | Optional low-pass resonance/Q from the second `.lpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same low-pass filter as `lpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParamSlot::Value1` on the low-pass `Biquad`; Q must be finite and positive. |
-| `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually `GraphParamSlot::Value0` on a mono or stereo `Biquad` whose mode is `HighPass`; runtime validation still checks sample-rate-dependent domains. |
-| `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParamSlot::Value1` on the high-pass `Biquad`; Q must be finite and positive. |
-| `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`bind_voice(param=Gain)`). | None; the voice frame scales the voice before pan. |
-| `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`bind_voice(param=Pan)`). | None. |
+| `lpf` | Low-pass cutoff in Hz from `.lpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a low-pass filter. | Usually `GraphParam::Cutoff` on a mono or stereo `Biquad` whose mode is `LowPass`; runtime validation still checks sample-rate-dependent domains. |
+| `lpf_resonance` | Optional low-pass resonance/Q from the second `.lpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same low-pass filter as `lpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParam::Q` on the low-pass `Biquad`; Q must be finite and positive. |
+| `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually `GraphParam::Cutoff` on a mono or stereo `Biquad` whose mode is `HighPass`; runtime validation still checks sample-rate-dependent domains. |
+| `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParam::Q` on the high-pass `Biquad`; Q must be finite and positive. |
+| `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Gain)`). | None; the voice frame scales the voice before pan. |
+| `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Pan)`). | None. |
 | Future keys | Opaque numeric controls added by Mini or host code. | The graph document's declared-control schema decides whether the key is accepted, optional, required, defaulted, or reported as unknown. | `GraphControl::set_param` only after validated binding compatibility. |
 
 `ControlBindingMap::resolve_controls` deliberately ignores unbound keys so low
@@ -97,7 +97,7 @@ not in `ControlBindingMap`.
 - A bridge-level default may be materialized as a control value during event
   resolution. A default baked into a `DspNode` of the `GraphDocument` is part of
   the graph template and changes through the template-analysis/compile path.
-- Retargeting a declared control to a different node/slot requires rebuilding
+- Retargeting a declared control to a different node/param requires rebuilding
   the `ControlBindingMap` against the selected `AnalyzedGraph`.
 
 ## Recompile vs runtime control
@@ -116,7 +116,7 @@ for topology/template changes:
 - adding, removing, or rewiring DSP nodes;
 - changing node kinds or the output channel count;
 - changing graph-authored static defaults encoded in `DspNode` values;
-- adding/removing declared controls or changing their target node/slot;
+- adding/removing declared controls or changing their target node/param;
 - rebuilding a template registry entry after graph DSL lowering changes.
 
 `GraphControl` values are still validated by the graph runtime. Invalid runtime

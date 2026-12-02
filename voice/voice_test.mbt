@@ -5,13 +5,13 @@ using @dsp {type AudioBuffer, type DspContext, type Waveform}
 using @graph {
   type Dsp,
   type AnalyzedGraph,
-  type ControlBindingBuilder,
-  type ControlBindingError,
+  type BoundTemplate,
+  type ControlBinding,
   type DspNode,
   type GraphDocument,
   type GraphControl,
   type GraphControlError,
-  type GraphParamSlot,
+  type GraphParam,
 }
 
 ///|
@@ -243,44 +243,13 @@ test "bound voice pool constructor accepts valid empty bindings" {
   ])
   let pool = Ok(
     @voice.BoundVoicePool(
-      AnalyzedGraph::analyze(nodes),
+      BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
       ctx,
-      ControlBindingBuilder(),
     ),
   ) catch {
     e => Err(e)
   }
   assert_true(pool is Ok(_))
-}
-
-///|
-test "bound voice pool constructor reports invalid bindings" {
-  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let nodes = GraphDocument::of([
-    ("level", DspNode::constant(440.0)),
-    ("out", DspNode::output("level")),
-  ])
-  let result = Ok(
-    @voice.BoundVoicePool(
-      AnalyzedGraph::analyze(nodes),
-      ctx,
-      ControlBindingBuilder().bind(
-        key=@control.Control::Note,
-        node="missing",
-        slot=GraphParamSlot::Value0,
-      ),
-    ),
-  ) catch {
-    e => Err(e)
-  }
-  match result {
-    Err(
-      @voice.BoundVoicePoolError::Binding(
-        ControlBindingError::UnknownNode("missing"),
-      ),
-    ) => ()
-    _ => assert_true(false)
-  }
 }
 
 ///|
@@ -291,28 +260,26 @@ test "bound voice pool set_template rejection leaves prior bindings active" {
     ("out", DspNode::output("osc")),
   ])
   let nodes_b = GraphDocument::of([
-    ("noise", DspNode::noise(1U)),
-    ("out", DspNode::output("noise")),
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("env", DspNode::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05)),
+    ("gain", DspNode::gain("osc", 1.0)),
+    ("out", DspNode::output("gain")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes_a),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes_a), [
+      ControlBinding::graph(
+        key=@control.Control::Note,
+        node="osc",
+        param=GraphParam::Frequency,
+      ),
+    ]).unwrap(),
     ctx,
-    ControlBindingBuilder().bind(
-      key=@control.Control::Note,
-      node="osc",
-      slot=GraphParamSlot::Value0,
-    ),
   )
   let rejected = pool.set_template(
-    AnalyzedGraph::analyze(nodes_b),
-    ControlBindingBuilder().bind(
-      key=@control.Control::Note,
-      node="noise",
-      slot=GraphParamSlot::Value0,
-    ),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes_b), []).unwrap(),
   )
   match rejected {
-    Err(@voice.BoundVoicePoolError::Binding(_)) => ()
+    Err(@voice.VoicePoolError::OrphanAdsr) => ()
     _ => assert_true(false)
   }
   let controls : Map[@control.Control, Double] = Map([(Note, 880.0)])
@@ -328,9 +295,8 @@ test "bound voice live control updates one active voice" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=4,
   )
   let handle = pool.note_on(fixed([])).unwrap()
@@ -341,7 +307,7 @@ test "bound voice live control updates one active voice" {
   match
     pool.apply_voice_control_result(
       handle,
-      GraphControl::set_param("level", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("level", GraphParam::Value, 2.0),
     ) {
     Ok(_) => ()
     Err(_) => assert_true(false)
@@ -360,9 +326,8 @@ test "bound voice live control rejects stale handles" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=1,
   )
   let stale = pool.note_on(fixed([])).unwrap()
@@ -370,7 +335,7 @@ test "bound voice live control rejects stale handles" {
   match
     pool.apply_voice_control_result(
       stale,
-      GraphControl::set_param("level", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("level", GraphParam::Value, 2.0),
     ) {
     Err(@voice.VoiceControlError::InvalidVoiceHandle(handle)) =>
       assert_true(handle == stale)
@@ -387,9 +352,8 @@ test "bound voice live control invalid batch leaves voice unchanged" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=4,
   )
   let handle = pool.note_on(fixed([])).unwrap()
@@ -399,8 +363,8 @@ test "bound voice live control invalid batch leaves voice unchanged" {
   let before = before_left.get(0)
   match
     pool.apply_voice_controls_result(handle, [
-      GraphControl::set_param("level", GraphParamSlot::Value0, 2.0),
-      GraphControl::set_param("missing", GraphParamSlot::Value0, 3.0),
+      GraphControl::set_param("level", GraphParam::Value, 2.0),
+      GraphControl::set_param("missing", GraphParam::Value, 3.0),
     ]) {
     Err(
       @voice.VoiceControlError::Graph(GraphControlError::UnknownNode("missing")),
@@ -423,9 +387,8 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
     ]),
   )
   let pool = @voice.BoundVoicePool(
-    template,
+    BoundTemplate::of(template, []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=3,
   )
   let first = pool.note_on(fixed([])).unwrap()
@@ -437,7 +400,7 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
   let before = left.get(0)
   assert_invalid_voice_handle(
     @voice.apply_controls_to_voices([(pool, first), (pool, stale)], [
-      GraphControl::set_param("source", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("source", GraphParam::Value, 2.0),
     ]),
     stale,
   )
@@ -447,7 +410,7 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
   assert_eq(left.get(0), before)
   match
     @voice.apply_controls_to_voices([(pool, first), (pool, stale)], [
-      GraphControl::set_param("missing", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("missing", GraphParam::Value, 2.0),
     ]) {
     Err(
       @voice.VoiceControlError::Graph(GraphControlError::UnknownNode("missing")),
@@ -456,23 +419,25 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
   }
   pool
   .set_template(
-    AnalyzedGraph::analyze(
-      GraphDocument::of([
-        ("source", DspNode::noise(42U)),
-        ("out", DspNode::output("source")),
-      ]),
-    ),
-    ControlBindingBuilder(),
+    BoundTemplate::of(
+      AnalyzedGraph::analyze(
+        GraphDocument::of([
+          ("source", DspNode::noise(42U)),
+          ("out", DspNode::output("source")),
+        ]),
+      ),
+      [],
+    ).unwrap(),
   )
   .unwrap()
   let second = pool.note_on(fixed([])).unwrap()
   match
     @voice.apply_controls_to_voices([(pool, first), (pool, second)], [
-      GraphControl::set_param("source", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("source", GraphParam::Value, 2.0),
     ]) {
     Err(
       @voice.VoiceControlError::Graph(
-        GraphControlError::InvalidSlotForNode(_, _, _),
+        GraphControlError::InvalidParamForNode(_, _, _),
       ),
     ) => ()
     _ => fail("later voice must reject unsupported parameter")
@@ -492,9 +457,8 @@ test "bound voice live control leaves future voice template unchanged" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=4,
   )
   let first = pool.note_on(fixed([])).unwrap()
@@ -505,7 +469,7 @@ test "bound voice live control leaves future voice template unchanged" {
   match
     pool.apply_voice_control_result(
       first,
-      GraphControl::set_param("level", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("level", GraphParam::Value, 2.0),
     ) {
     Ok(_) => ()
     Err(_) => assert_true(false)
@@ -527,14 +491,13 @@ test "bound voice graph-control note_on reuses template defaults" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=1,
   )
   let raised = pool
     .note_on_graph_controls([
-      GraphControl::set_param("level", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("level", GraphParam::Value, 2.0),
     ])
     .unwrap()
   let raised_left = AudioBuffer::filled(4)
@@ -558,14 +521,13 @@ test "bound voice graph-control invalid steal leaves active voice unchanged" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=1,
   )
   let current = pool
     .note_on_graph_controls([
-      GraphControl::set_param("level", GraphParamSlot::Value0, 2.0),
+      GraphControl::set_param("level", GraphParam::Value, 2.0),
     ])
     .unwrap()
   let before_left = AudioBuffer::filled(4)
@@ -573,7 +535,7 @@ test "bound voice graph-control invalid steal leaves active voice unchanged" {
   pool.process(ctx, before_left, before_right)
   assert_true(
     pool.note_on_graph_controls([
-      GraphControl::set_param("missing", GraphParamSlot::Value0, 3.0),
+      GraphControl::set_param("missing", GraphParam::Value, 3.0),
     ])
     is None,
   )
@@ -592,13 +554,12 @@ test "params4 sets a voice's params; a target from an earlier template starts no
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=1,
   )
-  assert_true(pool.param_target("missing", GraphParamSlot::Value0) is None)
-  let level = pool.param_target("level", GraphParamSlot::Value0).unwrap()
+  assert_true(pool.param_target("missing", GraphParam::Value) is None)
+  let level = pool.param_target("level", GraphParam::Value).unwrap()
   let handle_id = pool.note_on_params4_id(
     level, 2.0, level, 2.0, level, 2.0, level, 2.0, 0.0,
   )
@@ -613,7 +574,7 @@ test "params4 sets a voice's params; a target from an earlier template starts no
   assert_true(pool.voice_state(current) is @voice.VoiceState::Active)
   assert_true(before_left.get(0) > 1.0)
   pool
-  .set_template(AnalyzedGraph::analyze(nodes), ControlBindingBuilder())
+  .set_template(BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap())
   .unwrap()
   let rejected = pool.note_on_params4_id(
     level, 3.0, level, 3.0, level, 3.0, level, 3.0, 0.0,
@@ -963,9 +924,8 @@ test "kill immediately idles an active voice" {
     ("out", DspNode::output("amp")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=4,
   )
   let handle = pool.note_on(fixed([])).unwrap()
@@ -986,9 +946,8 @@ test "kill_result immediately idles an active voice" {
     ("out", DspNode::output("amp")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=4,
   )
   let handle = pool.note_on(fixed([])).unwrap()
@@ -1008,9 +967,8 @@ test "bound note_off_result transitions voice to Releasing" {
     ("out", DspNode::output("env")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=4,
   )
   let handle = pool.note_on(fixed([])).unwrap()
@@ -1027,9 +985,8 @@ test "bound note_off_result reports stale handle" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=1,
   )
   let stale = pool.note_on(fixed([])).unwrap()
@@ -1047,9 +1004,8 @@ test "bound set_voice_pan_result pans hard left" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=4,
   )
   let handle = pool.note_on(fixed([])).unwrap()
@@ -1071,9 +1027,8 @@ test "bound set_voice_pan_result reports stale handle" {
     ("out", DspNode::output("level")),
   ])
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=1,
   )
   let stale = pool.note_on(fixed([])).unwrap()
@@ -1158,8 +1113,8 @@ test "rejected note after template replacement preserves old voice and prepared 
   pool.set_template(replacement).unwrap()
   assert_true(
     pool.note_on([
-      GraphControl::set_param("level", GraphParamSlot::Value0, 0.5),
-      GraphControl::set_param("missing", GraphParamSlot::Value0, 0.0),
+      GraphControl::set_param("level", GraphParam::Value, 0.5),
+      GraphControl::set_param("missing", GraphParam::Value, 0.0),
     ])
     is None,
   )
@@ -1277,12 +1232,17 @@ test "per-note envelope controls preserve older voices and reset on reuse" {
       ("out", DspNode::output("amp")),
     ]),
   )
-  let bindings = ControlBindingBuilder()
-    .bind(key=@control.Control::Attack, node="env", slot=GraphParamSlot::Value0)
-    .bind(key=Decay, node="env", slot=GraphParamSlot::Value1)
-    .bind(key=Sustain, node="env", slot=GraphParamSlot::Value2)
-    .bind(key=Release, node="env", slot=GraphParamSlot::Value3)
-  let pool = @voice.BoundVoicePool(template, ctx, bindings, max_voices=2)
+  let bindings = BoundTemplate::of(template, [
+    ControlBinding::graph(
+      key=@control.Control::Attack,
+      node="env",
+      param=GraphParam::Attack,
+    ),
+    ControlBinding::graph(key=Decay, node="env", param=GraphParam::Decay),
+    ControlBinding::graph(key=Sustain, node="env", param=GraphParam::Sustain),
+    ControlBinding::graph(key=Release, node="env", param=GraphParam::Release),
+  ]).unwrap()
+  let pool = @voice.BoundVoicePool(bindings, ctx, max_voices=2)
   let left = ctx.make_buffer()
   let right = ctx.make_buffer()
   fn render_second() -> Unit {
@@ -1334,15 +1294,20 @@ test "instrument gate follows template changes without mutating note controls" {
       ]),
     )
   }
-  fn bindings() -> ControlBindingBuilder[@control.Control] {
-    ControlBindingBuilder()
-    .bind(key=@control.Control::Attack, node="env", slot=GraphParamSlot::Value0)
-    .bind(key=Decay, node="env", slot=GraphParamSlot::Value1)
-    .bind(key=Sustain, node="env", slot=GraphParamSlot::Value2)
-    .bind(key=Release, node="env", slot=GraphParamSlot::Value3)
+  fn bound(attack : Double) -> BoundTemplate[@control.Control] raise {
+    BoundTemplate::of(template(attack), [
+      ControlBinding::graph(
+        key=@control.Control::Attack,
+        node="env",
+        param=GraphParam::Attack,
+      ),
+      ControlBinding::graph(key=Decay, node="env", param=GraphParam::Decay),
+      ControlBinding::graph(key=Sustain, node="env", param=GraphParam::Sustain),
+      ControlBinding::graph(key=Release, node="env", param=GraphParam::Release),
+    ]).unwrap()
   }
   let ctx = DspContext(sample_rate=SampleRate(128.0), block_size=128)
-  let pool = @voice.BoundVoicePool(template(1.0), ctx, bindings())
+  let pool = @voice.BoundVoicePool(bound(1.0), ctx)
   let controls : Map[@control.Control, Double] = Map([(Hold, 2.0)])
   assert_eq(gate_seconds(pool.note_gate(controls)), Some(3.0))
   assert_true(pool.note_on(controls) is Some(_))
@@ -1357,16 +1322,20 @@ test "instrument gate follows template changes without mutating note controls" {
   // A hold outside its domain holds for the nearest duration it admits.
   assert_eq(gate_seconds(pool.note_gate(fixed([(Hold, -1.0)]))), Some(1.0))
   assert_true(pool.note_on(fixed([(Hold, -1.0)])) is Some(_))
-  pool.set_template(template(2.0), bindings()).unwrap()
+  pool.set_template(bound(2.0)).unwrap()
   assert_eq(gate_seconds(pool.note_gate(controls)), Some(4.0))
-  let invalid = ControlBindingBuilder().bind(
-    key=@control.Control::Attack,
-    node="missing",
-    slot=GraphParamSlot::Value0,
+  let orphan_adsr = AnalyzedGraph::analyze(
+    GraphDocument::of([
+      ("level", DspNode::constant(1.0)),
+      ("env", DspNode::adsr(attack=0.0, decay=0.1, sustain=0.5, release=0.1)),
+      ("out", DspNode::output("level")),
+    ]),
   )
-  assert_true(pool.set_template(template(0.0), invalid) is Err(_))
+  assert_true(
+    pool.set_template(BoundTemplate::of(orphan_adsr, []).unwrap()) is Err(_),
+  )
   assert_eq(gate_seconds(pool.note_gate(controls)), Some(4.0))
-  pool.set_template(template(0.0), ControlBindingBuilder()).unwrap()
+  pool.set_template(BoundTemplate::of(template(0.0), []).unwrap()).unwrap()
   assert_eq(pool.note_gate(controls), @voice.NoteGate::EventEnd)
 }
 
@@ -1380,14 +1349,19 @@ test "a held note sustains at full level until its gate ends" {
       ("out", DspNode::output("amp")),
     ]),
   )
-  let bindings = ControlBindingBuilder()
-    .bind(key=@control.Control::Attack, node="env", slot=GraphParamSlot::Value0)
-    .bind(key=Decay, node="env", slot=GraphParamSlot::Value1)
-    .bind(key=Sustain, node="env", slot=GraphParamSlot::Value2)
-    .bind(key=Release, node="env", slot=GraphParamSlot::Value3)
+  let bindings = BoundTemplate::of(template, [
+    ControlBinding::graph(
+      key=@control.Control::Attack,
+      node="env",
+      param=GraphParam::Attack,
+    ),
+    ControlBinding::graph(key=Decay, node="env", param=GraphParam::Decay),
+    ControlBinding::graph(key=Sustain, node="env", param=GraphParam::Sustain),
+    ControlBinding::graph(key=Release, node="env", param=GraphParam::Release),
+  ]).unwrap()
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=100)
   fn level(controls : Map[@control.Control, Double]) -> Double raise {
-    let pool = @voice.BoundVoicePool(template, ctx, bindings, max_voices=1)
+    let pool = @voice.BoundVoicePool(bindings, ctx, max_voices=1)
     ignore(pool.note_on(controls).unwrap())
     let left = AudioBuffer::filled(100)
     let right = AudioBuffer::filled(100)
@@ -1408,22 +1382,29 @@ test "a held note sustains at full level until its gate ends" {
 test "followed values reach a releasing voice and end with the voice's slot" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(
-      GraphDocument::of([
-        ("level", DspNode::constant(1.0)),
-        (
-          "env",
-          DspNode::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
-        ),
-        (
-          "amp",
-          DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
-        ),
-        ("out", DspNode::output("amp")),
-      ]),
-    ),
+    BoundTemplate::of(
+      AnalyzedGraph::analyze(
+        GraphDocument::of([
+          ("level", DspNode::constant(1.0)),
+          (
+            "env",
+            DspNode::adsr(
+              attack=0.00001,
+              decay=0.00001,
+              sustain=1.0,
+              release=1.0,
+            ),
+          ),
+          (
+            "amp",
+            DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+          ),
+          ("out", DspNode::output("amp")),
+        ]),
+      ),
+      [ControlBinding::voice(key=@control.Control::Gain, param=Gain)],
+    ).unwrap(),
     ctx,
-    ControlBindingBuilder().bind_voice(key=@control.Control::Gain, param=Gain),
     max_voices=1,
   )
   let left = AudioBuffer::filled(4)
@@ -1462,21 +1443,21 @@ test "follow refuses a stale handle, an earlier template's follower, and a key t
     ("level", DspNode::constant(1.0)),
     ("out", DspNode::output("level")),
   ])
-  let bindings = ControlBindingBuilder().bind_voice(
-    key=@control.Control::Gain,
-    param=Gain,
-  )
+  let bindings = [ControlBinding::voice(key=@control.Control::Gain, param=Gain)]
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(nodes),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), bindings).unwrap(),
     ctx,
-    bindings,
     max_voices=1,
   )
   let half = (_ : Int64, _ : Int64) => @control.ControlValue::of(0.5)
   let quarter = (_ : Int64, _ : Int64) => @control.ControlValue::of(0.25)
   let stale = pool.follower(Gain, half).unwrap()
   assert_true(pool.follower(Lpf, half) is None)
-  pool.set_template(AnalyzedGraph::analyze(nodes), bindings).unwrap()
+  pool
+  .set_template(
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), bindings).unwrap(),
+  )
+  .unwrap()
   let handle = pool.note_on(fixed([])).unwrap()
   assert_eq(pool.follow(handle, stale), Some(StaleFollower))
   assert_eq(pool.follow(handle, pool.follower(Gain, half).unwrap()), None)
@@ -1564,22 +1545,22 @@ fn sample_voice_restart(
     samples=store,
   )
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(
-      GraphDocument::of([
-        (
-          "sampleplayer",
-          DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-        ),
-        ("out", DspNode::output("sampleplayer")),
-      ]),
-    ),
+    BoundTemplate::of(
+      AnalyzedGraph::analyze(
+        GraphDocument::of([
+          (
+            "sampleplayer",
+            DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
+          ),
+          ("out", DspNode::output("sampleplayer")),
+        ]),
+      ),
+      [],
+    ).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=1,
   )
-  let play = [
-    GraphControl::set_param("sampleplayer", GraphParamSlot::Value0, 0.0),
-  ]
+  let play = [GraphControl::set_param("sampleplayer", GraphParam::Number, 0.0)]
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
   // The pool mixes into its outputs, so each block starts from silence.
@@ -1651,33 +1632,36 @@ impl @control.ControlSource for SliceRamp with fn reader(_, key) {
 test "controls fixed at onset get no follower; speed and gain follow" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(
-      GraphDocument::of([
-        (
-          "sampleplayer",
-          DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
+    BoundTemplate::of(
+      AnalyzedGraph::analyze(
+        GraphDocument::of([
+          (
+            "sampleplayer",
+            DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
+          ),
+          ("out", DspNode::output("sampleplayer")),
+        ]),
+      ),
+      [
+        ControlBinding::graph(
+          key=@control.Control::Speed,
+          node="sampleplayer",
+          param=GraphParam::Speed,
         ),
-        ("out", DspNode::output("sampleplayer")),
-      ]),
-    ),
+        ControlBinding::graph(
+          key=@control.Control::Begin,
+          node="sampleplayer",
+          param=GraphParam::Begin,
+        ),
+        ControlBinding::graph(
+          key=@control.Control::End,
+          node="sampleplayer",
+          param=GraphParam::End,
+        ),
+        ControlBinding::voice(key=@control.Control::Gain, param=Gain),
+      ],
+    ).unwrap(),
     ctx,
-    ControlBindingBuilder()
-    .bind(
-      key=@control.Control::Speed,
-      node="sampleplayer",
-      slot=GraphParamSlot::Value2,
-    )
-    .bind(
-      key=@control.Control::Begin,
-      node="sampleplayer",
-      slot=GraphParamSlot::Value3,
-    )
-    .bind(
-      key=@control.Control::End,
-      node="sampleplayer",
-      slot=GraphParamSlot::Value4,
-    )
-    .bind_voice(key=@control.Control::Gain, param=Gain),
     max_voices=1,
   )
   let handle = pool.note_on(SliceRamp::{ }).unwrap()
@@ -1700,36 +1684,38 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     samples=store,
   )
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(
-      GraphDocument::of([
-        (
-          "sampleplayer",
-          DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-        ),
-        (
-          "env",
-          DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001),
-        ),
-        (
-          "amp",
-          DspNode::envelope_gain(
-            input="sampleplayer",
-            envelope="env",
-            amount=1.0,
+    BoundTemplate::of(
+      AnalyzedGraph::analyze(
+        GraphDocument::of([
+          (
+            "sampleplayer",
+            DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
           ),
-        ),
-        ("out", DspNode::output("amp")),
-      ]),
-    ),
+          (
+            "env",
+            DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001),
+          ),
+          (
+            "amp",
+            DspNode::envelope_gain(
+              input="sampleplayer",
+              envelope="env",
+              amount=1.0,
+            ),
+          ),
+          ("out", DspNode::output("amp")),
+        ]),
+      ),
+      [],
+    ).unwrap(),
     ctx,
-    ControlBindingBuilder(),
     max_voices=2,
   )
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
   let voice = pool
     .note_on_graph_controls([
-      GraphControl::set_param("sampleplayer", GraphParamSlot::Value0, 0.0),
+      GraphControl::set_param("sampleplayer", GraphParam::Number, 0.0),
     ])
     .unwrap()
   pool.process(ctx, left, right)
@@ -1763,31 +1749,43 @@ test "one follower sets every target its key binds, each at its scale" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   // Two gains in series, both following Lpf: the second at twice the value.
   let pool = @voice.BoundVoicePool(
-    AnalyzedGraph::analyze(
-      GraphDocument::of([
-        ("level", DspNode::constant(1.0)),
-        (
-          "env",
-          DspNode::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
+    BoundTemplate::of(
+      AnalyzedGraph::analyze(
+        GraphDocument::of([
+          ("level", DspNode::constant(1.0)),
+          (
+            "env",
+            DspNode::adsr(
+              attack=0.00001,
+              decay=0.00001,
+              sustain=1.0,
+              release=1.0,
+            ),
+          ),
+          (
+            "amp",
+            DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+          ),
+          ("gain", DspNode::gain("amp", 1.0)),
+          ("gain2", DspNode::gain("gain", 1.0)),
+          ("out", DspNode::output("gain2")),
+        ]),
+      ),
+      [
+        ControlBinding::graph(
+          key=@control.Control::Lpf,
+          node="gain",
+          param=GraphParam::Amount,
         ),
-        (
-          "amp",
-          DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+        ControlBinding::graph(
+          key=@control.Control::Lpf,
+          node="gain2",
+          param=GraphParam::Amount,
+          scale=2.0,
         ),
-        ("gain", DspNode::gain("amp", 1.0)),
-        ("gain2", DspNode::gain("gain", 1.0)),
-        ("out", DspNode::output("gain2")),
-      ]),
-    ),
+      ],
+    ).unwrap(),
     ctx,
-    ControlBindingBuilder()
-    .bind(key=@control.Control::Lpf, node="gain", slot=GraphParamSlot::Value0)
-    .bind(
-      key=@control.Control::Lpf,
-      node="gain2",
-      slot=GraphParamSlot::Value0,
-      scale=2.0,
-    ),
     max_voices=1,
   )
   assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(2))

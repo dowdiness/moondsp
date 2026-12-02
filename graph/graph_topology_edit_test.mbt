@@ -288,7 +288,7 @@ test "compiled dsp topology controller mirrors runtime params into queued edit" 
   )
   assert_true(
     topology.apply_control(
-      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param("gain", @graph.GraphParam::Amount, 0.5),
     )
     is Ok(_),
   )
@@ -335,17 +335,17 @@ test "compiled dsp topology controller result reports pending graph control reje
     )
     is Ok(_),
   )
-  match topology.set_param("gain", @graph.GraphParamSlot::Value0, 0.5) {
+  match topology.set_param("gain", @graph.GraphParam::Amount, 0.5) {
     Err(
-      @graph.GraphControlError::InvalidSlotForNode(
+      @graph.GraphControlError::InvalidParamForNode(
         "gain",
         @graph.DspNodeKind::Mix,
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Amount,
       ),
     ) => ()
     other =>
       fail(
-        "expected pending InvalidSlotForNode, got \{@debug.to_string(other)}",
+        "expected pending InvalidParamForNode, got \{@debug.to_string(other)}",
       )
   }
   topology.process(context, first_block)
@@ -374,12 +374,8 @@ test "compiled dsp topology controller rejected control batch does not mirror au
 
   match
     topology.apply_controls([
-      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
-      @graph.GraphControl::set_param(
-        "missing",
-        @graph.GraphParamSlot::Value0,
-        0.5,
-      ),
+      @graph.GraphControl::set_param("gain", @graph.GraphParam::Amount, 0.5),
+      @graph.GraphControl::set_param("missing", @graph.GraphParam::Amount, 0.5),
     ]) {
     Err(@graph.GraphControlError::UnknownNode("missing")) => ()
     other => fail("expected UnknownNode, got \{@debug.to_string(other)}")
@@ -421,7 +417,7 @@ test "compiled dsp topology controller preserves runtime params across later top
 
   assert_true(
     topology.apply_control(
-      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param("gain", @graph.GraphParam::Amount, 0.5),
     )
     is Ok(_),
   )
@@ -1134,7 +1130,7 @@ test "compiled stereo dsp topology controller mirrors runtime params into queued
   )
   assert_true(
     topology.apply_control(
-      @graph.GraphControl::set_param("pan", @graph.GraphParamSlot::Value0, -1.0),
+      @graph.GraphControl::set_param("pan", @graph.GraphParam::Position, -1.0),
     )
     is Ok(_),
   )
@@ -1175,12 +1171,12 @@ test "compiled stereo dsp topology controller set_param reports invalid value" {
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
-  match topology.set_param("pan", @graph.GraphParamSlot::Value0, 0.0 / 0.0) {
+  match topology.set_param("pan", @graph.GraphParam::Position, 0.0 / 0.0) {
     Err(
       @graph.GraphControlError::InvalidParamValue(
         "pan",
         @graph.DspNodeKind::Pan,
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Position,
         _,
       ),
     ) => ()
@@ -1309,7 +1305,7 @@ test "compiled stereo dsp topology controller preserves runtime params across la
 
   assert_true(
     topology.apply_controls([
-      @graph.GraphControl::set_param("pan", @graph.GraphParamSlot::Value0, -1.0),
+      @graph.GraphControl::set_param("pan", @graph.GraphParam::Position, -1.0),
     ])
     is Ok(_),
   )

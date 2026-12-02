@@ -127,7 +127,7 @@ check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/pattern)$'
 check_manifest "song/moon.pkg" '^(dowdiness/moondsp/(identity|pattern|score))$'
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|score|song|trig))$'
-check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/internal/(model|template|binding|runtime|staging|authoring)))$'
+check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/internal/(model|template|runtime|staging|authoring)))$'
 check_manifest "voice/moon.pkg" '^(dowdiness/moondsp/(control|dsp|graph))$'
 # Shared lifecycle and primitive browser adapter; see docs/engine-architecture.md.
 check_manifest "engine/moon.pkg" '^(dowdiness/moondsp/(dsp|graph|engine/lifecycle))$'
@@ -156,11 +156,10 @@ check_manifest "cmd/main/moon.pkg" '^$'
 # scheduler, browser, mini, song, pattern, identity, or the root facade.
 check_manifest "graph/internal/model/moon.pkg" '^(dowdiness/moondsp/dsp)$'
 check_manifest "graph/internal/template/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/model))$'
-check_manifest "graph/internal/binding/moon.pkg" '^(dowdiness/moondsp/graph/internal/(model|template))$'
 check_manifest "graph/internal/runtime/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/(model|template)))$'
 # The hot-swap crossfade computes its equal-power gains per sample with trig (ADR-0027).
 check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|trig|graph/internal/(model|template|runtime)))$'
-check_manifest "graph/internal/authoring/moon.pkg" '^(dowdiness/moondsp/(identity|graph/internal/(model|template|binding|runtime|staging)))$'
+check_manifest "graph/internal/authoring/moon.pkg" '^(dowdiness/moondsp/(identity|graph/internal/(model|template|runtime|staging)))$'
 
 # Scheduler and browser internals are intentionally looser for now than the
 # graph rules. They document the facade-plus-internals direction without

@@ -314,14 +314,12 @@ fn topology_control_updated_nodes_result(
       return Err(GraphControlError::UnknownNode(name))
     }
     match
-      graph_control_value_result_from_runtime(
-        @runtime.updated_model_node_param_result(
-          updated_nodes[position],
-          name,
-          control.slot(),
-          control.value(),
-          compile_sample_rate,
-        ),
+      @runtime.updated_model_node_param_result(
+        updated_nodes[position],
+        name,
+        control.param(),
+        control.value(),
+        compile_sample_rate,
       ) {
       Ok(updated) => updated_nodes[position] = updated
       Err(error) => return Err(error)

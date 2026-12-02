@@ -131,11 +131,11 @@ pub fn AnalyzedGraph::is_node_live(self : AnalyzedGraph, index : Int32) -> Bool 
 }
 
 ///|
-/// Why a node's slot is not a parameter target.
+/// Why a node's param is not a parameter target.
 #derive(Debug, Eq)
 pub(all) enum ParamTargetError {
   UnknownNode
-  SlotNotSettable
+  ParamNotSettable
   /// `optimize_graph` eliminated the node.
   NodeEliminated
 }
@@ -147,21 +147,21 @@ pub extend ParamTargetError with Eq::{not_equal, equal}
 pub extend ParamTargetError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// The parameter `slot` of the node named `name`, resolved once: the node
-/// exists, the slot is settable, and the node survives the optimizer,
+/// The parameter `param` of the node named `name`, resolved once: the node
+/// exists, the param is settable, and the node survives the optimizer,
 /// checked in that order.
 pub fn AnalyzedGraph::param_target(
   self : AnalyzedGraph,
   name : String,
-  slot : @model.GraphParamSlot,
+  param : @model.GraphParam,
 ) -> Result[@model.ParamTarget, ParamTargetError] {
   let node = self.position(name)
   guard node >= 0 else { return Err(UnknownNode) }
-  guard @model.param_domain(self.template[node], slot) is Some(domain) else {
-    return Err(SlotNotSettable)
+  guard @model.param_domain(self.template[node], param) is Some(domain) else {
+    return Err(ParamNotSettable)
   }
   guard self.index_map[node] >= 0 else { return Err(NodeEliminated) }
-  Ok({ node, name, slot, domain, })
+  Ok({ node, name, param, domain, })
 }
 
 ///|

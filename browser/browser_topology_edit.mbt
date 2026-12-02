@@ -130,7 +130,7 @@ pub fn process_compiled_topology_edit_block(
     topology.apply_control(
       @moondsp.GraphControl::set_param(
         "level",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Value,
         topo_edit_gain.val,
       ),
     ) {

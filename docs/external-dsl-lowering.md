@@ -30,7 +30,7 @@ graph:
 
 - source ranges and diagnostics for parser/projection errors;
 - the name of every node, stable across edits;
-- control keys and their target node names plus `GraphParamSlot`s;
+- control keys and their target node names plus `GraphParam`s;
 - last-good source/lowering state if the current edit is invalid.
 
 Reject syntax errors, unresolved names, type errors, ambiguous names, and other
@@ -84,11 +84,11 @@ and do not queue a hot-swap or replace a voice-pool template.
 ## Control bindings
 
 A lowering layer keeps, for every control, its external key, target node name
-and `GraphParamSlot`. After `AnalyzedGraph::analyze`, call
-`ControlBindingBuilder::build` with the same analyzed template. The builder
-checks that each named node exists, slot compatibility, post-optimization
-liveness, and duplicate keys. Rebuild the `ControlBindingMap` whenever the
-template changes; a map is proven only against the template it was built with.
+and `GraphParam`. After `AnalyzedGraph::analyze`, call `BoundTemplate::of`
+with the same analyzed template and the lowered `ControlBinding`s. It checks
+that each named node exists, param compatibility, post-optimization liveness,
+and duplicate keys. Rebind whenever the template changes; a `BoundTemplate`'s
+`ControlBindingMap` is proven only against the template it was made with.
 
 ## Public example
 
@@ -103,10 +103,10 @@ let document = GraphDocument::of([
 ])
 
 let template = AnalyzedGraph::analyze(document)
-let bindings = ControlBindingBuilder()
-  .bind(key="freq", node="osc", slot=GraphParamSlot::Value0)
-  .bind(key="gain", node="amp", slot=GraphParamSlot::Value0)
-  .build(template)
+let bindings = BoundTemplate::of(template, [
+  ControlBinding::graph(key="freq", node="osc", param=GraphParam::Frequency),
+  ControlBinding::graph(key="gain", node="amp", param=GraphParam::Amount),
+])
 
 match Dsp::compile_result(template, context) {
   Ok(next_runtime) => {

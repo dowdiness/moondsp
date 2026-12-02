@@ -47,9 +47,8 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
       delay_reset_voice_nodes(max_delay),
     )
     let pool = BoundVoicePool(
-      template,
+      @graph.BoundTemplate::of(template, []).unwrap(),
       ctx,
-      @graph.ControlBindingBuilder(),
       max_voices=1,
     )
     let values = Array::makei(64, i => {
@@ -60,9 +59,12 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
         0.3 + i.to_double() / 1000.0,
       )
     })
-    let targets = ["osc", "noise_gain", "filter", "trim"].map(node => {
-      pool.param_target(node, @graph.GraphParamSlot::Value0).unwrap()
-    })
+    let targets = [
+      ("osc", @graph.GraphParam::Frequency),
+      ("noise_gain", Amount),
+      ("filter", Cutoff),
+      ("trim", Amount),
+    ].map(target => pool.param_target(target.0, target.1).unwrap())
     let note_on = (value : (Double, Double, Double, Double)) => {
       ignore(
         pool.note_on_params4_id(

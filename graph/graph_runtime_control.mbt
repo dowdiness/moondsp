@@ -6,8 +6,8 @@ pub(all) enum GraphControlError {
   /// The authoring node existed but was eliminated by graph optimization.
   OrphanNode(String)
   InvalidGateNode(String, DspNodeKind)
-  InvalidSlotForNode(String, DspNodeKind, GraphParamSlot)
-  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
+  InvalidParamForNode(String, DspNodeKind, GraphParam)
+  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
 }
 
 ///|
@@ -32,17 +32,17 @@ fn graph_control_error_from_runtime(
       GraphControlError::OrphanNode(index)
     @runtime.GraphControlError::InvalidGateNode(index, kind) =>
       GraphControlError::InvalidGateNode(index, dsp_node_kind_from_model(kind))
-    @runtime.GraphControlError::InvalidSlotForNode(index, kind, slot) =>
-      GraphControlError::InvalidSlotForNode(
+    @runtime.GraphControlError::InvalidParamForNode(index, kind, param) =>
+      GraphControlError::InvalidParamForNode(
         index,
         dsp_node_kind_from_model(kind),
-        graph_param_slot_from_model(slot),
+        graph_param_from_model(param),
       )
-    @runtime.GraphControlError::InvalidParamValue(index, kind, slot, value) =>
+    @runtime.GraphControlError::InvalidParamValue(index, kind, param, value) =>
       GraphControlError::InvalidParamValue(
         index,
         dsp_node_kind_from_model(kind),
-        graph_param_slot_from_model(slot),
+        graph_param_from_model(param),
         value,
       )
   }
@@ -55,43 +55,6 @@ fn graph_control_result_from_runtime(
   match result {
     Ok(_) => Ok(())
     Err(error) => Err(graph_control_error_from_runtime(error))
-  }
-}
-
-///|
-fn graph_control_error_from_staging(
-  error : @staging.GraphControlError,
-) -> GraphControlError {
-  match error {
-    @staging.GraphControlError::UnknownNode(index) =>
-      GraphControlError::UnknownNode(index)
-    @staging.GraphControlError::OrphanNode(index) =>
-      GraphControlError::OrphanNode(index)
-    @staging.GraphControlError::InvalidGateNode(index, kind) =>
-      GraphControlError::InvalidGateNode(index, dsp_node_kind_from_model(kind))
-    @staging.GraphControlError::InvalidSlotForNode(index, kind, slot) =>
-      GraphControlError::InvalidSlotForNode(
-        index,
-        dsp_node_kind_from_model(kind),
-        graph_param_slot_from_model(slot),
-      )
-    @staging.GraphControlError::InvalidParamValue(index, kind, slot, value) =>
-      GraphControlError::InvalidParamValue(
-        index,
-        dsp_node_kind_from_model(kind),
-        graph_param_slot_from_model(slot),
-        value,
-      )
-  }
-}
-
-///|
-fn graph_control_result_from_staging(
-  result : Result[Unit, @staging.GraphControlError],
-) -> Result[Unit, GraphControlError] {
-  match result {
-    Ok(_) => Ok(())
-    Err(error) => Err(graph_control_error_from_staging(error))
   }
 }
 
@@ -118,10 +81,10 @@ pub fn Dsp::gate_off(
 pub fn Dsp::set_param(
   self : Dsp,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, slot, value))
+  self.apply_control(GraphControl::set_param(node, param, value))
 }
 
 ///|
@@ -189,19 +152,19 @@ pub fn ParamTarget::node(self : ParamTarget) -> String {
 }
 
 ///|
-pub fn ParamTarget::slot(self : ParamTarget) -> GraphParamSlot {
-  graph_param_slot_from_model(self.raw.slot)
+pub fn ParamTarget::param(self : ParamTarget) -> GraphParam {
+  graph_param_from_model(self.raw.param)
 }
 
 ///|
-/// The parameter `slot` of the node named `node`; `None` when there is no
-/// such node, the slot is not settable, or the optimizer eliminated the node.
+/// The parameter `param` of the node named `node`; `None` when there is no
+/// such node, the param is not settable, or the optimizer eliminated the node.
 pub fn AnalyzedGraph::param_target(
   self : AnalyzedGraph,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
 ) -> ParamTarget? {
-  match self.raw().param_target(node, slot.to_model()) {
+  match self.raw().param_target(node, param.to_model()) {
     Ok(raw) => Some({ raw, })
     Err(_) => None
   }
@@ -277,10 +240,10 @@ pub fn StereoDsp::gate_off(
 pub fn StereoDsp::set_param(
   self : StereoDsp,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, slot, value))
+  self.apply_control(GraphControl::set_param(node, param, value))
 }
 
 ///|
@@ -337,10 +300,10 @@ pub fn DspHotSwap::gate_off(
 pub fn DspHotSwap::set_param(
   self : DspHotSwap,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, slot, value))
+  self.apply_control(GraphControl::set_param(node, param, value))
 }
 
 ///|
@@ -349,7 +312,7 @@ pub fn DspHotSwap::apply_control(
   self : DspHotSwap,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(self.0.apply_control(control.raw()))
+  graph_control_result_from_runtime(self.0.apply_control(control.raw()))
 }
 
 ///|
@@ -358,7 +321,7 @@ pub fn DspHotSwap::apply_controls(
   self : DspHotSwap,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(
+  graph_control_result_from_runtime(
     self.0.apply_controls(graph_controls_to_model(controls)),
   )
 }
@@ -386,10 +349,10 @@ pub fn StereoDspHotSwap::gate_off(
 pub fn StereoDspHotSwap::set_param(
   self : StereoDspHotSwap,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, slot, value))
+  self.apply_control(GraphControl::set_param(node, param, value))
 }
 
 ///|
@@ -398,7 +361,7 @@ pub fn StereoDspHotSwap::apply_control(
   self : StereoDspHotSwap,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(self.0.apply_control(control.raw()))
+  graph_control_result_from_runtime(self.0.apply_control(control.raw()))
 }
 
 ///|
@@ -407,7 +370,7 @@ pub fn StereoDspHotSwap::apply_controls(
   self : StereoDspHotSwap,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(
+  graph_control_result_from_runtime(
     self.0.apply_controls(graph_controls_to_model(controls)),
   )
 }
@@ -435,10 +398,10 @@ pub fn DspTopologyController::gate_off(
 pub fn DspTopologyController::set_param(
   self : DspTopologyController,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, slot, value))
+  self.apply_control(GraphControl::set_param(node, param, value))
 }
 
 ///|
@@ -447,7 +410,7 @@ pub fn DspTopologyController::apply_control(
   self : DspTopologyController,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(self.raw.apply_control(control.raw()))
+  graph_control_result_from_runtime(self.raw.apply_control(control.raw()))
 }
 
 ///|
@@ -456,7 +419,7 @@ pub fn DspTopologyController::apply_controls(
   self : DspTopologyController,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(
+  graph_control_result_from_runtime(
     self.raw.apply_controls(graph_controls_to_model(controls)),
   )
 }
@@ -484,10 +447,10 @@ pub fn StereoDspTopologyController::gate_off(
 pub fn StereoDspTopologyController::set_param(
   self : StereoDspTopologyController,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, slot, value))
+  self.apply_control(GraphControl::set_param(node, param, value))
 }
 
 ///|
@@ -496,7 +459,7 @@ pub fn StereoDspTopologyController::apply_control(
   self : StereoDspTopologyController,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(self.raw.apply_control(control.raw()))
+  graph_control_result_from_runtime(self.raw.apply_control(control.raw()))
 }
 
 ///|
@@ -506,7 +469,7 @@ pub fn StereoDspTopologyController::apply_controls(
   self : StereoDspTopologyController,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_staging(
+  graph_control_result_from_runtime(
     self.raw.apply_controls(graph_controls_to_model(controls)),
   )
 }

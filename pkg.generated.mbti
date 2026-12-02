@@ -25,7 +25,7 @@ pub fn[T : @dsp.ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
 
-pub fn node_accepts_slot(@graph.DspNode, @graph.GraphParamSlot) -> Bool
+pub fn node_accepts_param(@graph.DspNode, @graph.GraphParam) -> Bool
 
 pub fn pan_left_gain(Double) -> Double
 
@@ -54,9 +54,9 @@ pub using @dsp {type BiquadMode}
 
 pub using @graph {type BoundTarget}
 
-pub using @voice {type BoundVoicePool}
+pub using @graph {type BoundTemplate}
 
-pub using @voice {type BoundVoicePoolError}
+pub using @voice {type BoundVoicePool}
 
 pub using @graph {type Channels}
 
@@ -65,8 +65,6 @@ pub using @dsp {type Clip}
 pub using @control {type Control}
 
 pub using @graph {type ControlBinding}
-
-pub using @graph {type ControlBindingBuilder}
 
 pub using @graph {type ControlBindingError}
 
@@ -126,7 +124,7 @@ pub using @engine {type GraphEngineError}
 
 pub using @identity {type GraphNodeId}
 
-pub using @graph {type GraphParamSlot}
+pub using @graph {type GraphParam}
 
 pub using @graph {type GraphTopologyEdit}
 

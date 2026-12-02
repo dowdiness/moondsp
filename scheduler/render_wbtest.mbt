@@ -5,14 +5,16 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     block_size=128,
   )
   let pool = @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(1.0)),
-        ("out", @moondsp.DspNode::output("constant")),
-      ]),
-    ),
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(1.0)),
+          ("out", @moondsp.DspNode::output("constant")),
+        ]),
+      ),
+      [],
+    ).unwrap(),
     ctx,
-    @moondsp.ControlBindingBuilder(),
     max_voices=1,
   )
   let sched = PatternScheduler(bpm=1000.0, ctx~, pools=[pool], route=_ => 0)

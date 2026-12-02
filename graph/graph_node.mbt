@@ -43,30 +43,42 @@ pub extend Channels with Eq::{not_equal, equal}
 pub extend Channels with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// Runtime-updatable numeric graph parameter slots.
+/// Runtime-updatable numeric graph parameters, named by what they set.
 #derive(Eq, Debug)
-pub(all) enum GraphParamSlot {
-  Value0
-  Value1
-  Value2
-  Value3
-  Value4
+pub(all) enum GraphParam {
+  Value
+  Frequency
+  Amount
+  Position
+  Threshold
+  Cutoff
+  Q
+  Feedback
   DelayTime
+  Attack
+  Decay
+  Sustain
+  Release
+  Number
+  Pitch
+  Speed
+  Begin
+  End
 }
 
 ///|
-pub extend GraphParamSlot with Eq::{not_equal, equal}
+pub extend GraphParam with Eq::{not_equal, equal}
 
 ///|
-pub extend GraphParamSlot with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend GraphParam with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for GraphParamSlot with fn output(self, logger) {
+pub impl Show for GraphParam with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend GraphParamSlot with Show::{to_string, output}
+pub extend GraphParam with Show::{to_string, output}
 
 ///|
 /// Unified runtime control kinds for compiled graphs.
@@ -102,8 +114,8 @@ pub fn GraphControl::node(self : GraphControl) -> String {
 }
 
 ///|
-pub fn GraphControl::slot(self : GraphControl) -> GraphParamSlot {
-  graph_param_slot_from_model(self.raw.slot())
+pub fn GraphControl::param(self : GraphControl) -> GraphParam {
+  graph_param_from_model(self.raw.param())
 }
 
 ///|
@@ -288,9 +300,8 @@ pub fn DspNode::noise(seed : UInt32) -> DspNode {
 ///|
 /// Create a node that plays sample `number` of the compile context's sample
 /// store at MIDI `pitch`, times `speed`, from `begin` to `end` as fractions
-/// of the waveform (ADR-0026). Slots: `Value0` number, `Value1` pitch,
-/// `Value2` speed, `Value3` begin, `Value4` end. A voice reads `begin` and
-/// `end` once, when it starts its waveform.
+/// of the waveform (ADR-0026). A voice reads `begin` and `end` once, when it
+/// starts its waveform.
 pub fn DspNode::sample_player(
   number~ : Double,
   pitch~ : Double,
@@ -409,19 +420,19 @@ pub fn GraphControl::gate_off(node : String) -> GraphControl {
 }
 
 ///|
-/// Set parameter `slot` of the node named `node`.
+/// Set parameter `param` of the node named `node`.
 pub fn GraphControl::set_param(
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
 ) -> GraphControl {
-  { raw: @model.GraphControl::set_param(node, slot.to_model(), value), }
+  { raw: @model.GraphControl::set_param(node, param.to_model(), value), }
 }
 
 ///|
-/// Structural check: does this node kind accept SetParam on the given slot?
-pub fn node_accepts_slot(node : DspNode, slot : GraphParamSlot) -> Bool {
-  @model.node_accepts_slot(node.shape(), slot.to_model())
+/// Structural check: does this node kind accept SetParam on `param`?
+pub fn node_accepts_param(node : DspNode, param : GraphParam) -> Bool {
+  @model.node_accepts_param(node.shape(), param.to_model())
 }
 
 ///|
@@ -453,26 +464,50 @@ fn channels_from_model(channels : @model.Channels) -> Channels {
 }
 
 ///|
-fn GraphParamSlot::to_model(self : GraphParamSlot) -> @model.GraphParamSlot {
+fn GraphParam::to_model(self : GraphParam) -> @model.GraphParam {
   match self {
-    Value0 => @model.GraphParamSlot::Value0
-    Value1 => @model.GraphParamSlot::Value1
-    Value2 => @model.GraphParamSlot::Value2
-    Value3 => @model.GraphParamSlot::Value3
-    Value4 => @model.GraphParamSlot::Value4
-    DelayTime => @model.GraphParamSlot::DelayTime
+    Value => @model.GraphParam::Value
+    Frequency => @model.GraphParam::Frequency
+    Amount => @model.GraphParam::Amount
+    Position => @model.GraphParam::Position
+    Threshold => @model.GraphParam::Threshold
+    Cutoff => @model.GraphParam::Cutoff
+    Q => @model.GraphParam::Q
+    Feedback => @model.GraphParam::Feedback
+    DelayTime => @model.GraphParam::DelayTime
+    Attack => @model.GraphParam::Attack
+    Decay => @model.GraphParam::Decay
+    Sustain => @model.GraphParam::Sustain
+    Release => @model.GraphParam::Release
+    Number => @model.GraphParam::Number
+    Pitch => @model.GraphParam::Pitch
+    Speed => @model.GraphParam::Speed
+    Begin => @model.GraphParam::Begin
+    End => @model.GraphParam::End
   }
 }
 
 ///|
-fn graph_param_slot_from_model(slot : @model.GraphParamSlot) -> GraphParamSlot {
-  match slot {
-    @model.GraphParamSlot::Value0 => GraphParamSlot::Value0
-    @model.GraphParamSlot::Value1 => GraphParamSlot::Value1
-    @model.GraphParamSlot::Value2 => GraphParamSlot::Value2
-    @model.GraphParamSlot::Value3 => GraphParamSlot::Value3
-    @model.GraphParamSlot::Value4 => GraphParamSlot::Value4
-    @model.GraphParamSlot::DelayTime => GraphParamSlot::DelayTime
+fn graph_param_from_model(param : @model.GraphParam) -> GraphParam {
+  match param {
+    Value => GraphParam::Value
+    Frequency => GraphParam::Frequency
+    Amount => GraphParam::Amount
+    Position => GraphParam::Position
+    Threshold => GraphParam::Threshold
+    Cutoff => GraphParam::Cutoff
+    Q => GraphParam::Q
+    Feedback => GraphParam::Feedback
+    DelayTime => GraphParam::DelayTime
+    Attack => GraphParam::Attack
+    Decay => GraphParam::Decay
+    Sustain => GraphParam::Sustain
+    Release => GraphParam::Release
+    Number => GraphParam::Number
+    Pitch => GraphParam::Pitch
+    Speed => GraphParam::Speed
+    Begin => GraphParam::Begin
+    End => GraphParam::End
   }
 }
 

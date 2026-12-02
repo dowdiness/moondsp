@@ -4,7 +4,7 @@
 pub(all) enum GraphCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
+  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
   InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   /// A feedback edge from the first node to input slot `Int32` of the second.
@@ -25,45 +25,28 @@ pub impl Show for GraphCompileError with fn output(self, logger) {
 pub extend GraphCompileError with Show::{to_string, output}
 
 ///|
-fn graph_input_slot_from_runtime(
-  slot : @runtime.GraphInputSlot,
-) -> GraphTopologyInputSlot {
-  match slot {
-    @runtime.GraphInputSlot::Input0 => GraphTopologyInputSlot::Input0
-    @runtime.GraphInputSlot::Input1 => GraphTopologyInputSlot::Input1
-  }
-}
-
-///|
-/// `error`, whose positions are authoring positions of `template`.
 fn graph_compile_error_from_runtime(
   error : @runtime.GraphCompileError,
-  template : AnalyzedGraph,
 ) -> GraphCompileError {
-  let name = position => template.name_at(position)
   match error {
     MissingOutput => MissingOutput
     MultipleOutputs => MultipleOutputs
-    InvalidParamValue(index, kind, slot, value) =>
+    InvalidParamValue(name, kind, param, value) =>
       InvalidParamValue(
-        name(index),
+        name,
         dsp_node_kind_from_model(kind),
-        graph_param_slot_from_model(slot),
+        graph_param_from_model(param),
         value,
       )
-    InvalidDelayTime(index, delay, max_delay) =>
-      InvalidDelayTime(name(index), delay, max_delay)
-    UnreachableNode(index) => UnreachableNode(name(index))
+    InvalidDelayTime(name, delay, max_delay) =>
+      InvalidDelayTime(name, delay, max_delay)
+    UnreachableNode(name) => UnreachableNode(name)
     InvalidFeedbackEdge(source, target, slot) =>
-      InvalidFeedbackEdge(name(source), name(target), slot)
+      InvalidFeedbackEdge(source, target, slot)
     DuplicateFeedbackInput(target, slot) =>
-      DuplicateFeedbackInput(name(target), graph_input_slot_from_runtime(slot))
-    WrongChannels(index, needed, got) =>
-      WrongChannels(
-        name(index),
-        channels_from_model(needed),
-        channels_from_model(got),
-      )
+      DuplicateFeedbackInput(target, graph_topology_input_slot_from_model(slot))
+    WrongChannels(name, needed, got) =>
+      WrongChannels(name, channels_from_model(needed), channels_from_model(got))
   }
 }
 
@@ -76,8 +59,7 @@ pub fn Dsp::compile_result(
 ) -> Result[Dsp, GraphCompileError] {
   match @runtime.Dsp::compile_result(compiled_template.raw(), context) {
     Ok(compiled) => Ok(Dsp::from_internal(compiled))
-    Err(error) =>
-      Err(graph_compile_error_from_runtime(error, compiled_template))
+    Err(error) => Err(graph_compile_error_from_runtime(error))
   }
 }
 
@@ -90,7 +72,6 @@ pub fn StereoDsp::compile_result(
 ) -> Result[StereoDsp, GraphCompileError] {
   match @runtime.StereoDsp::compile_result(compiled_template.raw(), context) {
     Ok(compiled) => Ok(StereoDsp::from_internal(compiled))
-    Err(error) =>
-      Err(graph_compile_error_from_runtime(error, compiled_template))
+    Err(error) => Err(graph_compile_error_from_runtime(error))
   }
 }

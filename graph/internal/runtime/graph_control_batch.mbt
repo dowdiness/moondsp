@@ -1,6 +1,6 @@
 ///|
 pub(all) enum GraphControlTarget {
-  Param(String, GraphParamSlot)
+  Param(String, GraphParam)
   Gate(String)
 }
 
@@ -11,12 +11,12 @@ pub enum GraphControlBatchError {
   BatchCapacityExceeded
   InvalidBindingIndex(Int32)
   InvalidGateValue(Int32, Double)
-  InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
+  InvalidParamValue(Int32, DspNodeKind, GraphParam, Double)
 }
 
 ///|
 priv enum ResolvedControlTarget {
-  Param(Int32, Int32, GraphParamSlot, @model.ParamDomain)
+  Param(Int32, Int32, GraphParam, @model.ParamDomain)
   Gate(Int32, Adsr)
 }
 
@@ -86,12 +86,12 @@ fn Dsp::resolve_targets(
     guard index >= 0 else { return Err(OrphanNode(name)) }
     let node = graph.template[index]
     match target {
-      Param(_, slot) => {
-        guard @model.param_domain(node, slot) is Some(domain) else {
-          return Err(InvalidSlotForNode(name, node.kind(), slot))
+      Param(_, param) => {
+        guard @model.param_domain(node, param) is Some(domain) else {
+          return Err(InvalidParamForNode(name, node.kind(), param))
         }
         bindings.push(
-          ResolvedControlTarget::Param(authoring, index, slot, domain),
+          ResolvedControlTarget::Param(authoring, index, param, domain),
         )
       }
       Gate(_) => {
@@ -158,13 +158,13 @@ pub fn BoundDsp::update(
     }
     let value = batch.values[i]
     match self.bindings[id] {
-      Param(authoring, index, slot, domain) => {
+      Param(authoring, index, param, domain) => {
         guard domain.contains(value, graph.compile_sample_rate) else {
           return Some(
             InvalidParamValue(
               authoring,
               graph.template[index].kind(),
-              slot,
+              param,
               value,
             ),
           )
@@ -178,8 +178,8 @@ pub fn BoundDsp::update(
     }
   }
   for i = 0; i < batch.count; i = i + 1 {
-    if self.bindings[batch.ids[i]] is Param(_, index, slot, _) {
-      graph.nodes[index].set(slot, batch.values[i], graph.compile_sample_rate)
+    if self.bindings[batch.ids[i]] is Param(_, index, param, _) {
+      graph.nodes[index].set(param, batch.values[i], graph.compile_sample_rate)
     }
   }
   for i = 0; i < batch.count; i = i + 1 {

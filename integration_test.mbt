@@ -402,7 +402,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
     compiled.apply_control(
       @moondsp.GraphControl::set_param(
         "pan",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Position,
         GRAPH_STEREO_HARD_LEFT,
       ),
     )
@@ -454,17 +454,17 @@ test "compiled stereo graph applies batched control frames" {
     compiled.apply_controls([
       @moondsp.GraphControl::set_param(
         "gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         GRAPH_STEREO_BATCH_GAIN,
       ),
       @moondsp.GraphControl::set_param(
         "pan",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Position,
         GRAPH_STEREO_HARD_LEFT,
       ),
       @moondsp.GraphControl::set_param(
         "post",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         HALF_GAIN,
       ),
     ])
@@ -484,17 +484,17 @@ test "compiled stereo graph applies batched control frames" {
     compiled.apply_controls([
       @moondsp.GraphControl::set_param(
         "pan",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Position,
         GRAPH_STEREO_CENTER,
       ),
       @moondsp.GraphControl::set_param(
         "pan",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Position,
         GRAPH_STEREO_HARD_RIGHT,
       ),
       @moondsp.GraphControl::set_param(
         "clip",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Threshold,
         GRAPH_STEREO_CLIP,
       ),
     ])
@@ -580,7 +580,7 @@ test "compiled stereo graph stereo biquad retune changes output" {
     retuned.apply_control(
       @moondsp.GraphControl::set_param(
         "filter",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Cutoff,
         GRAPH_STEREO_FILTER_RETUNED_CUTOFF,
       ),
     )
@@ -643,7 +643,7 @@ test "compiled stereo graph stereo delay retune changes output" {
     retuned.apply_control(
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelayTime,
+        @moondsp.GraphParam::DelayTime,
         0.0,
       ),
     )
@@ -727,7 +727,7 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
     retuned.apply_control(
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Feedback,
         GRAPH_STEREO_DELAY_FEEDBACK,
       ),
     )
@@ -949,12 +949,12 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
     compiled.apply_controls([
       @moondsp.GraphControl::set_param(
         "constant",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Value,
         GRAPH_FEEDBACK_RETUNED_CONSTANT,
       ),
       @moondsp.GraphControl::set_param(
         "feedback",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         GRAPH_FEEDBACK_RETUNED_GAIN,
       ),
     ])
@@ -1061,12 +1061,12 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
     compiled.apply_controls([
       @moondsp.GraphControl::set_param(
         "feedback",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         GRAPH_FEEDBACK_RETUNED_GAIN,
       ),
       @moondsp.GraphControl::set_param(
         "pan",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Position,
         GRAPH_STEREO_HARD_LEFT,
       ),
     ])
@@ -1162,7 +1162,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
     topology.apply_control(
       @moondsp.GraphControl::set_param(
         "gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         HALF_GAIN,
       ),
     )
@@ -1524,7 +1524,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
     topology.apply_control(
       @moondsp.GraphControl::set_param(
         "pan",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Position,
         GRAPH_STEREO_HARD_LEFT,
       ),
     )
@@ -1614,11 +1614,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
 
   assert_true(
     compiled.apply_control(
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParamSlot::Value0,
-        0.0,
-      ),
+      @moondsp.GraphControl::set_param("gain", @moondsp.GraphParam::Amount, 0.0),
     )
     is Ok(_),
   )
@@ -1634,7 +1630,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     compiled.apply_control(
       @moondsp.GraphControl::set_param(
         "gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         GRAPH_VOICE_GAIN,
       ),
     )
@@ -1644,7 +1640,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     compiled.apply_control(
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelayTime,
+        @moondsp.GraphParam::DelayTime,
         GRAPH_VOICE_DELAY,
       ),
     )
@@ -1729,11 +1725,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
   assert_true(
     compiled.apply_controls([
       @moondsp.GraphControl::gate_on("env"),
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParamSlot::Value0,
-        0.0,
-      ),
+      @moondsp.GraphControl::set_param("gain", @moondsp.GraphParam::Amount, 0.0),
     ])
     is Ok(_),
   )
@@ -1748,12 +1740,12 @@ test "compiled graph control frames apply batched runtime changes per block" {
     compiled.apply_controls([
       @moondsp.GraphControl::set_param(
         "gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         GRAPH_VOICE_GAIN,
       ),
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelayTime,
+        @moondsp.GraphParam::DelayTime,
         0.0,
       ),
     ])
@@ -1865,7 +1857,7 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
     retuned.apply_control(
       @moondsp.GraphControl::set_param(
         "filter",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Cutoff,
         GRAPH_MULTI_SOURCE_RETUNED_CUTOFF,
       ),
     )
@@ -1939,7 +1931,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
     retuned.apply_control(
       @moondsp.GraphControl::set_param(
         "filter",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Cutoff,
         GRAPH_HIGHPASS_RETUNED_CUTOFF,
       ),
     )
@@ -2016,7 +2008,7 @@ test "compiled graph runtime band-pass retune changes output" {
     retuned.apply_control(
       @moondsp.GraphControl::set_param(
         "filter",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Cutoff,
         GRAPH_BANDPASS_RETUNED_CUTOFF,
       ),
     )

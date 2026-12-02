@@ -195,42 +195,24 @@ split candidates by themselves.
 
 | Symbol | Category | Notes |
 | --- | --- | --- |
-| `GraphInputSlot` | C | Compile-diagnostic input-slot enum (`Input0`, `Input1`). |
-| `GraphCompileError` | C | Typed compile rejection enum. Variants: missing/multiple output, invalid param/delay, unreachable node, invalid/duplicate feedback, wrong channel count (`WrongChannels`). Node operands are authoring positions; the public `graph` facade reports them as node names. |
+| `GraphCompileError` | C | Typed compile rejection enum. Variants: missing/multiple output, invalid param/delay, unreachable node, invalid/duplicate feedback (the duplicate names its `GraphTopologyInputSlot`), wrong channel count (`WrongChannels`). Node operands are node names, which the public `graph` facade copies one-to-one. |
 | `Show for GraphCompileError` | C | Diagnostic formatting. |
-| `CompiledDsp::compile_result` | C | Mono typed compile entry point. |
-| `CompiledStereoDsp::compile_result` | C | Stereo typed compile entry point. |
-| `compile_checked_template` | C | Shared typed compile wrapper. |
-| `compile_error_for_template` | C | Template-level diagnostic orchestration and remap. |
-| `graph_compile_error` | C | Optimized-graph diagnostic pass. |
+| `Dsp::compile_result` | C | Mono typed compile entry point. |
+| `StereoDsp::compile_result` | C | Stereo typed compile entry point. |
+| `build_template_program` | C | Template-level diagnostic orchestration: authoring pass, then the optimized-graph program build with optimized positions named by their authoring origin. |
+| `optimized_node_name` | C | Name of the authoring node an optimized position comes from. |
+| `build_graph_program` | C | Optimized-graph diagnostic pass and program build; `node_name` names positions in rejections. |
 | `authoring_graph_compile_error` | C | Reachable authoring-graph diagnostic pass before optimization. |
 | `mark_reachable` | C | Diagnostic-local reachability helper. |
-| `compile_error_inverse_map` | C | Optimized-index to authoring-index map. |
-| `remap_compile_index` | C | Index remap helper. |
-| `remap_graph_compile_error` | C | Diagnostic remapping to authoring indices. |
-| `count_output_kind` | C | Output-kind count helper. |
-| `invalid_compile_node` | C | Per-node diagnostic dispatcher. |
-| `invalid_oscillator_node` | C | Oscillator diagnostic helper. |
-| `invalid_adsr_node` | C | ADSR diagnostic helper. |
-| `invalid_biquad_node` | C | Biquad diagnostic helper. |
-| `invalid_delay_node` | C | Delay diagnostic helper. |
-| `invalid_gain_node` | C | Gain diagnostic helper. |
-| `invalid_binary_input_node` | C | Binary-input diagnostic helper. |
-| `invalid_unary_positive_param_node` | C | Unary input + positive param diagnostic helper. |
-| `invalid_output_node` | C | Output-kind/input diagnostic helper. |
-| `invalid_unary_finite_param_node` | C | Unary input + finite param diagnostic helper. |
-| `invalid_unary_input_node` | C | Unary input diagnostic helper. |
-| `invalid_input` | C | Input bounds diagnostic helper. |
-| `invalid_finite_param` | C | Finite parameter diagnostic helper. |
-| `invalid_biquad_params` | C | Biquad parameter diagnostic helper. |
-| `invalid_delay_params` | C | Delay parameter diagnostic helper. |
-| `invalid_feedback_edges` | C | Feedback-edge structural diagnostic helper. |
+| `count_outputs` | C | Output-kind count helper. |
+| `invalid_params` | C | First settable parameter outside its domain, as `InvalidParamValue` or `InvalidDelayTime`. |
+| `build_feedback_inputs` | C | Feedback-edge structural diagnostic helper. |
 
 ### `graph_runtime_control.mbt`
 
 | Symbol | Category | Notes |
 | --- | --- | --- |
-| `GraphControlError` | R | Runtime control rejection enum, addressed by node name. Variants: unknown node, orphan node, invalid gate, invalid slot, invalid param value, missing runtime state. |
+| `GraphControlError` | R | Runtime control rejection enum, addressed by node name. Variants: unknown node, orphan node, invalid gate, invalid param for node, invalid param value. |
 | `Show for GraphControlError` | R | Diagnostic formatting. |
 | `CompiledDsp::apply_control` | R | Mono control application wrapper. |
 | `CompiledDsp::apply_controls` | R | Mono transactional batch application wrapper. |

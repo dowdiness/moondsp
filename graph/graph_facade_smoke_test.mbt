@@ -10,16 +10,16 @@ test "public graph facade smoke test covers source-facing graph API" {
 
   let control = @graph.GraphControl::set_param(
     "amp",
-    @graph.GraphParamSlot::Value0,
+    @graph.GraphParam::Amount,
     0.5,
   )
   assert_true(control.kind() is @graph.GraphControlKind::SetParam)
   @debug.assert_eq(control.node(), "amp")
-  assert_true(control.slot() is @graph.GraphParamSlot::Value0)
+  assert_true(control.param() is @graph.GraphParam::Amount)
   @debug.assert_eq(control.value(), 0.5)
 
   let amp = doc.node("amp").unwrap()
   assert_true(amp.kind() is @graph.DspNodeKind::Gain)
-  assert_true(@graph.node_accepts_slot(amp, @graph.GraphParamSlot::Value0))
+  assert_true(@graph.node_accepts_param(amp, @graph.GraphParam::Amount))
   assert_true(amp.can_delete())
 }

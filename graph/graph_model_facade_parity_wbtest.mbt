@@ -42,16 +42,16 @@ fn assert_facade_node_matches_model(
 }
 
 ///|
-fn assert_slot_mapping(
+fn assert_param_mapping(
   label : String,
-  slot : GraphParamSlot,
-  raw : @model.GraphParamSlot,
+  param : GraphParam,
+  raw : @model.GraphParam,
 ) -> Unit raise {
-  guard slot.to_model() == raw else {
-    fail("facade slot to_model drift: \{label}")
+  guard param.to_model() == raw else {
+    fail("facade param to_model drift: \{label}")
   }
-  guard graph_param_slot_from_model(raw) == slot else {
-    fail("facade slot from_model drift: \{label}")
+  guard graph_param_from_model(raw) == param else {
+    fail("facade param from_model drift: \{label}")
   }
 }
 
@@ -69,11 +69,11 @@ fn assert_facade_control_matches_model(
   }
   @debug.assert_eq(control.raw().node(), raw.node())
   @debug.assert_eq(control.node(), raw.node())
-  guard control.raw().slot() == raw.slot() else {
-    fail("facade control raw slot drift: \{label}")
+  guard control.raw().param() == raw.param() else {
+    fail("facade control raw param drift: \{label}")
   }
-  guard control.slot().to_model() == raw.slot() else {
-    fail("facade control slot drift: \{label}")
+  guard control.param().to_model() == raw.param() else {
+    fail("facade control param drift: \{label}")
   }
   @debug.assert_eq(control.raw().value(), raw.value())
   @debug.assert_eq(control.value(), raw.value())
@@ -173,14 +173,26 @@ fn parity_node_kind_cases() -> Array[(@model.DspNodeKind, DspNodeKind)] {
 }
 
 ///|
-fn parity_slot_cases() -> Array[(String, GraphParamSlot, @model.GraphParamSlot)] {
+fn parity_param_cases() -> Array[(String, GraphParam, @model.GraphParam)] {
   [
-    ("Value0", GraphParamSlot::Value0, @model.GraphParamSlot::Value0),
-    ("Value1", GraphParamSlot::Value1, @model.GraphParamSlot::Value1),
-    ("Value2", GraphParamSlot::Value2, @model.GraphParamSlot::Value2),
-    ("Value3", GraphParamSlot::Value3, @model.GraphParamSlot::Value3),
-    ("Value4", GraphParamSlot::Value4, @model.GraphParamSlot::Value4),
-    ("DelayTime", GraphParamSlot::DelayTime, @model.GraphParamSlot::DelayTime),
+    ("Value", GraphParam::Value, @model.GraphParam::Value),
+    ("Frequency", GraphParam::Frequency, @model.GraphParam::Frequency),
+    ("Amount", GraphParam::Amount, @model.GraphParam::Amount),
+    ("Position", GraphParam::Position, @model.GraphParam::Position),
+    ("Threshold", GraphParam::Threshold, @model.GraphParam::Threshold),
+    ("Cutoff", GraphParam::Cutoff, @model.GraphParam::Cutoff),
+    ("Q", GraphParam::Q, @model.GraphParam::Q),
+    ("Feedback", GraphParam::Feedback, @model.GraphParam::Feedback),
+    ("DelayTime", GraphParam::DelayTime, @model.GraphParam::DelayTime),
+    ("Attack", GraphParam::Attack, @model.GraphParam::Attack),
+    ("Decay", GraphParam::Decay, @model.GraphParam::Decay),
+    ("Sustain", GraphParam::Sustain, @model.GraphParam::Sustain),
+    ("Release", GraphParam::Release, @model.GraphParam::Release),
+    ("Number", GraphParam::Number, @model.GraphParam::Number),
+    ("Pitch", GraphParam::Pitch, @model.GraphParam::Pitch),
+    ("Speed", GraphParam::Speed, @model.GraphParam::Speed),
+    ("Begin", GraphParam::Begin, @model.GraphParam::Begin),
+    ("End", GraphParam::End, @model.GraphParam::End),
   ]
 }
 
@@ -199,8 +211,8 @@ fn parity_control_cases() -> Array[(String, GraphControl, @model.GraphControl)] 
     ),
     (
       "set_param",
-      GraphControl::set_param("osc", GraphParamSlot::Value1, 0.25),
-      @model.GraphControl::set_param("osc", @model.GraphParamSlot::Value1, 0.25),
+      GraphControl::set_param("osc", GraphParam::Frequency, 0.25),
+      @model.GraphControl::set_param("osc", @model.GraphParam::Frequency, 0.25),
     ),
   ]
 }
@@ -219,9 +231,9 @@ test "graph facade enum conversions mirror internal model variants" {
     let (raw, expected) = item
     assert_true(dsp_node_kind_from_model(raw) == expected)
   }
-  for item in parity_slot_cases() {
-    let (label, slot, raw) = item
-    assert_slot_mapping(label, slot, raw)
+  for item in parity_param_cases() {
+    let (label, param, raw) = item
+    assert_param_mapping(label, param, raw)
   }
 }
 
@@ -234,14 +246,14 @@ test "graph facade controls mirror internal model controls" {
 }
 
 ///|
-test "graph facade node slot and trait behavior delegates to internal model" {
+test "graph facade node param and trait behavior delegates to internal model" {
   for item in parity_node_cases() {
     let (_, node, _) = item
-    for slot_item in parity_slot_cases() {
-      let (_, slot, raw_slot) = slot_item
+    for param_item in parity_param_cases() {
+      let (_, param, raw_param) = param_item
       @debug.assert_eq(
-        node_accepts_slot(node, slot),
-        @model.node_accepts_slot(node.shape(), raw_slot),
+        node_accepts_param(node, param),
+        @model.node_accepts_param(node.shape(), raw_param),
       )
     }
     @debug.assert_eq(

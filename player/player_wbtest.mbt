@@ -192,12 +192,12 @@ fn sampler_energy(
     .note_on_graph_controls([
       @moondsp.GraphControl::set_param(
         "sample",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Number,
         0.0,
       ),
       @moondsp.GraphControl::set_param(
         "lpf",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Cutoff,
         lpf_hz,
       ),
     ])
@@ -388,7 +388,7 @@ test "a custom note template plays through the player with Note on its oscillato
       ]),
     ),
     pitch_node: "osc",
-    pitch_slot: Value0,
+    pitch_param: Frequency,
     controls: [],
     voices: 4,
   }
@@ -416,8 +416,8 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
     lpf_q: 2.0,
   }
   // The layout before templates existed, spelled out by node name.
-  let control = (key, node : String, slot, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~, scale=1.0))
+  let control = (key, node : String, param, unit) => {
+    @moondsp.ControlBinding(key~, target=Graph(node~, param~, unit~, scale=1.0))
   }
   let spelled = () => {
     graph: @moondsp.AnalyzedGraph::analyze(
@@ -463,16 +463,16 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
       ]),
     ),
     pitch_node: "osc",
-    pitch_slot: Value0,
+    pitch_param: Frequency,
     controls: [
-      control(Attack, "env", @moondsp.GraphParamSlot::Value0, Linear),
-      control(Decay, "env", @moondsp.GraphParamSlot::Value1, Linear),
-      control(Sustain, "env", @moondsp.GraphParamSlot::Value2, Linear),
-      control(Release, "env", @moondsp.GraphParamSlot::Value3, Linear),
-      control(Lpf, "lpf", @moondsp.GraphParamSlot::Value0, Linear),
-      control(LpfResonance, "lpf", @moondsp.GraphParamSlot::Value1, Linear),
-      control(Hpf, "hpf", @moondsp.GraphParamSlot::Value0, Linear),
-      control(HpfResonance, "hpf", @moondsp.GraphParamSlot::Value1, Linear),
+      control(Attack, "env", @moondsp.GraphParam::Attack, Linear),
+      control(Decay, "env", @moondsp.GraphParam::Decay, Linear),
+      control(Sustain, "env", @moondsp.GraphParam::Sustain, Linear),
+      control(Release, "env", @moondsp.GraphParam::Release, Linear),
+      control(Lpf, "lpf", @moondsp.GraphParam::Cutoff, Linear),
+      control(LpfResonance, "lpf", @moondsp.GraphParam::Q, Linear),
+      control(Hpf, "hpf", @moondsp.GraphParam::Cutoff, Linear),
+      control(HpfResonance, "hpf", @moondsp.GraphParam::Q, Linear),
     ],
     voices: 12,
   }
@@ -534,9 +534,9 @@ test "a player names the instrument whose template makes no pool, apart from the
   // The pitch's node is not in the graph.
   assert_eq(
     setup_error(only_bass(t => { ..t, pitch_node: "missing", })),
-    Some(InvalidInstrument(bass, Binding(UnknownNode("missing")))),
+    Some(InvalidInstrumentBindings(bass, UnknownNode("missing"))),
   )
-  // The player binds Note's pitch slot and the voice frame; a template
+  // The player binds Note's pitch param and the voice frame; a template
   // cannot bind the same target again.
   assert_eq(
     setup_error(
@@ -545,7 +545,7 @@ test "a player names the instrument whose template makes no pool, apart from the
         controls: [@moondsp.ControlBinding(key=Gain, target=Voice(Gain))],
       }),
     ),
-    Some(InvalidInstrument(bass, Binding(DuplicateVoiceBinding(Gain, Gain)))),
+    Some(InvalidInstrumentBindings(bass, DuplicateVoiceBinding(Gain, Gain))),
   )
   // Valid sounds in a format the scheduler cannot run.
   assert_eq(
@@ -624,12 +624,13 @@ test "a note's sustain sets its level after the decay, and its decay how long it
 
 ///|
 /// A template whose named `sources` feed an envelope at full sustain, with
-/// pitch on the first source's Value0 and `controls` bound beside it.
+/// pitch on the first source's frequency (an oscillator) or value (a
+/// constant) and `controls` bound beside it.
 fn layered_template(
   sources : Array[(String, @moondsp.DspNode)],
   controls : Array[@moondsp.ControlBinding[@moondsp.Control]],
 ) -> NoteTemplate {
-  let first = sources[0].0
+  let (first, source) = sources[0]
   {
     graph: @moondsp.AnalyzedGraph::analyze(
       try! @moondsp.GraphDocument::of(
@@ -657,7 +658,11 @@ fn layered_template(
       ),
     ),
     pitch_node: first,
-    pitch_slot: Value0,
+    pitch_param: if source.kind() is Constant {
+      Value
+    } else {
+      Frequency
+    },
     controls,
     voices: 4,
   }
@@ -671,7 +676,7 @@ fn note_on_oscillator(
 ) -> @moondsp.ControlBinding[@moondsp.Control] {
   @moondsp.ControlBinding(
     key=Note,
-    target=Graph(node~, slot=Value0, unit=MidiToHz, scale~),
+    target=Graph(node~, param=Frequency, unit=MidiToHz, scale~),
   )
 }
 
@@ -726,21 +731,14 @@ test "Note drives a second oscillator at its binding's scale" {
       )
     }
   }
-  // The pitch slot is Note's first, primary target, whatever `controls` add.
-  let pool = make_note_pool(
-    octave(2.0)(),
-    @moondsp.DspContext(
-      sample_rate=@moondsp.SampleRate(48000.0),
-      block_size=128,
-    ),
-  )
-  let targets = pool.bindings(Note).unwrap()
+  // The pitch param is Note's first, primary target, whatever `controls` add.
+  let targets = octave(2.0)().bind().unwrap().bindings().bindings(Note).unwrap()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
     guard targets[index] is Graph(param, unit=MidiToHz, scale=bound) &&
       bound == scale &&
       param.node() == (if index == 0 { "osc1" } else { "osc2" }) &&
-      param.slot() is Value0 else {
+      param.param() is Frequency else {
       fail("expected Note on oscillator \{index} at scale \{scale}")
     }
   }
@@ -811,7 +809,7 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
                 key=@moondsp.Control::Note,
                 target=Graph(
                   node="depth",
-                  slot=Value0,
+                  param=Amount,
                   unit=MidiToHz,
                   scale=2.0 * index,
                 ),

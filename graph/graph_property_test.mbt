@@ -610,7 +610,7 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       if compiled_a.apply_control(
           @graph.GraphControl::set_param(
             "gain",
-            @graph.GraphParamSlot::Value0,
+            @graph.GraphParam::Amount,
             new_gain,
           ),
         )
@@ -618,7 +618,7 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
         compiled_b.apply_control(
           @graph.GraphControl::set_param(
             "gain",
-            @graph.GraphParamSlot::Value0,
+            @graph.GraphParam::Amount,
             new_gain,
           ),
         )
@@ -775,7 +775,7 @@ test "prop: runtime param update is deterministic across compilations" {
       if compiled_a.apply_control(
           @graph.GraphControl::set_param(
             "gain",
-            @graph.GraphParamSlot::Value0,
+            @graph.GraphParam::Amount,
             new_gain,
           ),
         )
@@ -783,7 +783,7 @@ test "prop: runtime param update is deterministic across compilations" {
         compiled_b.apply_control(
           @graph.GraphControl::set_param(
             "gain",
-            @graph.GraphParamSlot::Value0,
+            @graph.GraphParam::Amount,
             new_gain,
           ),
         )
@@ -844,7 +844,7 @@ test "prop: runtime control variants are deterministic" {
           if ca.apply_control(
               @graph.GraphControl::set_param(
                 "filter",
-                @graph.GraphParamSlot::Value0,
+                @graph.GraphParam::Cutoff,
                 new_cutoff,
               ),
             )
@@ -852,7 +852,7 @@ test "prop: runtime control variants are deterministic" {
             cb.apply_control(
               @graph.GraphControl::set_param(
                 "filter",
-                @graph.GraphParamSlot::Value0,
+                @graph.GraphParam::Cutoff,
                 new_cutoff,
               ),
             )
@@ -860,7 +860,7 @@ test "prop: runtime control variants are deterministic" {
             ca.apply_control(
               @graph.GraphControl::set_param(
                 "filter",
-                @graph.GraphParamSlot::Value1,
+                @graph.GraphParam::Q,
                 new_q,
               ),
             )
@@ -868,7 +868,7 @@ test "prop: runtime control variants are deterministic" {
             cb.apply_control(
               @graph.GraphControl::set_param(
                 "filter",
-                @graph.GraphParamSlot::Value1,
+                @graph.GraphParam::Q,
                 new_q,
               ),
             )
@@ -910,7 +910,7 @@ test "prop: runtime control variants are deterministic" {
           if ca.apply_control(
               @graph.GraphControl::set_param(
                 "delay",
-                @graph.GraphParamSlot::DelayTime,
+                @graph.GraphParam::DelayTime,
                 new_delay.to_double() / PROP_SAMPLE_RATE,
               ),
             )
@@ -918,7 +918,7 @@ test "prop: runtime control variants are deterministic" {
             cb.apply_control(
               @graph.GraphControl::set_param(
                 "delay",
-                @graph.GraphParamSlot::DelayTime,
+                @graph.GraphParam::DelayTime,
                 new_delay.to_double() / PROP_SAMPLE_RATE,
               ),
             )

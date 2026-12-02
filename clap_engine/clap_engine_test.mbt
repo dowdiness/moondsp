@@ -40,27 +40,27 @@ test "default synth template has the expected CLAP binding shape" {
   let template = @clap_engine.default_synth_template()
   @debug.assert_eq(template.length(), 6)
   assert_true(
-    @moondsp.node_accepts_slot(
+    @moondsp.node_accepts_param(
       template.node("note").unwrap(),
-      @moondsp.GraphParamSlot::Value0,
+      @moondsp.GraphParam::Value,
     ),
   )
   assert_true(
-    @moondsp.node_accepts_slot(
+    @moondsp.node_accepts_param(
       template.node("filter").unwrap(),
-      @moondsp.GraphParamSlot::Value0,
+      @moondsp.GraphParam::Cutoff,
     ),
   )
   assert_true(
-    @moondsp.node_accepts_slot(
+    @moondsp.node_accepts_param(
       template.node("filter").unwrap(),
-      @moondsp.GraphParamSlot::Value1,
+      @moondsp.GraphParam::Q,
     ),
   )
   assert_true(
-    @moondsp.node_accepts_slot(
+    @moondsp.node_accepts_param(
       template.node("gain").unwrap(),
-      @moondsp.GraphParamSlot::Value0,
+      @moondsp.GraphParam::Amount,
     ),
   )
 }

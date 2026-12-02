@@ -41,44 +41,48 @@ fn bus_doc(
 ///|
 fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.BoundVoicePool raise {
   @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
-        (
-          "lpf",
-          @moondsp.DspNode::biquad(
-            input="osc",
-            mode=@moondsp.BiquadMode::LowPass,
-            cutoff_hz=8000.0,
-            q=0.707,
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
+          (
+            "lpf",
+            @moondsp.DspNode::biquad(
+              input="osc",
+              mode=@moondsp.BiquadMode::LowPass,
+              cutoff_hz=8000.0,
+              q=0.707,
+            ),
           ),
-        ),
-        (
-          "env",
-          @moondsp.DspNode::adsr(
-            attack=0.005,
-            decay=0.01,
-            sustain=1.0,
-            release=0.05,
+          (
+            "env",
+            @moondsp.DspNode::adsr(
+              attack=0.005,
+              decay=0.01,
+              sustain=1.0,
+              release=0.05,
+            ),
           ),
-        ),
-        (
-          "amp",
-          @moondsp.DspNode::envelope_gain(
-            input="lpf",
-            envelope="env",
-            amount=1.0,
+          (
+            "amp",
+            @moondsp.DspNode::envelope_gain(
+              input="lpf",
+              envelope="env",
+              amount=1.0,
+            ),
           ),
+          ("out", @moondsp.DspNode::output("amp")),
+        ]),
+      ),
+      [
+        @moondsp.ControlBinding::graph(
+          key=@moondsp.Control::Lpf,
+          node="lpf",
+          param=@moondsp.GraphParam::Cutoff,
         ),
-        ("out", @moondsp.DspNode::output("amp")),
-      ]),
-    ),
+      ],
+    ).unwrap(),
     ctx,
-    @moondsp.ControlBindingBuilder().bind(
-      key=@moondsp.Control::Lpf,
-      node="lpf",
-      slot=@moondsp.GraphParamSlot::Value0,
-    ),
     max_voices=4,
   )
 }
@@ -167,17 +171,16 @@ fn bus_first_block_rms(
     block_size=BUS_BLOCK,
   )
   let pool = @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
-        ("out", @moondsp.DspNode::output("osc")),
-      ]),
-    ),
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
+          ("out", @moondsp.DspNode::output("osc")),
+        ]),
+      ),
+      [@moondsp.ControlBinding::voice(key=@moondsp.Control::Gain, param=Gain)],
+    ).unwrap(),
     ctx,
-    @moondsp.ControlBindingBuilder().bind_voice(
-      key=@moondsp.Control::Gain,
-      param=Gain,
-    ),
     max_voices=4,
   )
   let scheduler = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => {

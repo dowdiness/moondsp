@@ -16,7 +16,7 @@ priv struct BenchExternalAuthoringFixture {
   nodes : Array[(String, DspNode)]
   control_keys : Array[String]
   control_nodes : Array[String]
-  control_slots : Array[GraphParamSlot]
+  control_params : Array[GraphParam]
   shape_rewire_target : String
   shape_rewire_slot : GraphTopologyInputSlot
   shape_rewire_source : String
@@ -28,7 +28,7 @@ priv struct BenchExternalFixtureBuilder {
   nodes : Array[(String, DspNode)]
   control_keys : Array[String]
   control_nodes : Array[String]
-  control_slots : Array[GraphParamSlot]
+  control_params : Array[GraphParam]
 }
 
 ///|
@@ -40,7 +40,7 @@ fn BenchExternalFixtureBuilder::BenchExternalFixtureBuilder(
     nodes: Array(capacity=node_capacity),
     control_keys: Array(capacity=control_capacity),
     control_nodes: Array(capacity=control_capacity),
-    control_slots: Array(capacity=control_capacity),
+    control_params: Array(capacity=control_capacity),
   }
 }
 
@@ -56,14 +56,15 @@ fn BenchExternalFixtureBuilder::push_node(
 }
 
 ///|
-fn BenchExternalFixtureBuilder::push_value0_control(
+fn BenchExternalFixtureBuilder::push_control(
   self : BenchExternalFixtureBuilder,
   key : String,
   node : String,
+  param : GraphParam,
 ) -> Unit {
   self.control_keys.push(key)
   self.control_nodes.push(node)
-  self.control_slots.push(GraphParamSlot::Value0)
+  self.control_params.push(param)
 }
 
 ///|
@@ -82,7 +83,7 @@ fn BenchExternalFixtureBuilder::finish(
     nodes: self.nodes,
     control_keys: self.control_keys,
     control_nodes: self.control_nodes,
-    control_slots: self.control_slots,
+    control_params: self.control_params,
     shape_rewire_target,
     shape_rewire_slot,
     shape_rewire_source,
@@ -103,19 +104,22 @@ fn build_bench_external_authoring_fixture(
     DspNode::oscillator(Waveform::Saw, 220.0),
   )
   for stage in 0..<stage_count {
-    let node = match stage % 3 {
-      0 => DspNode::gain(previous, 0.7)
+    let (node, param) = match stage % 3 {
+      0 => (DspNode::gain(previous, 0.7), GraphParam::Amount)
       1 =>
-        DspNode::biquad(
-          input=previous,
-          mode=BiquadMode::LowPass,
-          cutoff_hz=900.0 + stage.to_double(),
-          q=0.707,
+        (
+          DspNode::biquad(
+            input=previous,
+            mode=BiquadMode::LowPass,
+            cutoff_hz=900.0 + stage.to_double(),
+            q=0.707,
+          ),
+          GraphParam::Cutoff,
         )
-      _ => DspNode::clip(previous, 0.9)
+      _ => (DspNode::clip(previous, 0.9), GraphParam::Threshold)
     }
     let stage_node = builder.push_node(node)
-    builder.push_value0_control("p:\{stage}", stage_node)
+    builder.push_control("p:\{stage}", stage_node, param)
     previous = stage_node
   }
   let output_index = builder.push_node(DspNode::output(previous))
@@ -146,7 +150,7 @@ fn build_bench_external_branch_fanout_fixture() -> BenchExternalAuthoringFixture
   )
   let osc = builder.push_node(DspNode::oscillator(Waveform::Saw, 220.0))
   let pre_gain = builder.push_node(DspNode::gain(osc, 0.72))
-  builder.push_value0_control("branch:pre_gain", pre_gain)
+  builder.push_control("branch:pre_gain", pre_gain, Amount)
   let branch_filter = builder.push_node(
     DspNode::biquad(
       input=pre_gain,
@@ -155,18 +159,18 @@ fn build_bench_external_branch_fanout_fixture() -> BenchExternalAuthoringFixture
       q=0.707,
     ),
   )
-  builder.push_value0_control("branch:filter_cutoff", branch_filter)
+  builder.push_control("branch:filter_cutoff", branch_filter, Cutoff)
   let filter_gain = builder.push_node(DspNode::gain(branch_filter, 0.55))
-  builder.push_value0_control("branch:filter_gain", filter_gain)
+  builder.push_control("branch:filter_gain", filter_gain, Amount)
   let branch_delay = builder.push_node(
     DspNode::delay(input=pre_gain, max_delay=0.1, delay=0.01875, feedback=0.22),
   )
-  builder.push_value0_control("branch:delay_feedback", branch_delay)
+  builder.push_control("branch:delay_feedback", branch_delay, Feedback)
   let delayed_clip = builder.push_node(DspNode::clip(branch_delay, 0.85))
-  builder.push_value0_control("branch:delay_clip", delayed_clip)
+  builder.push_control("branch:delay_clip", delayed_clip, Threshold)
   let noise = builder.push_node(DspNode::noise(91U))
   let noise_gain = builder.push_node(DspNode::gain(noise, 0.16))
-  builder.push_value0_control("branch:noise_gain", noise_gain)
+  builder.push_control("branch:noise_gain", noise_gain, Amount)
   let wet_mix = builder.push_node(DspNode::mix(filter_gain, delayed_clip))
   let final_mix = builder.push_node(DspNode::mix(wet_mix, noise_gain))
   ignore(builder.push_node(DspNode::output(final_mix)))
@@ -188,10 +192,10 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
   )
   let osc_a = builder.push_node(DspNode::oscillator(Waveform::Saw, 110.0))
   let gain_a = builder.push_node(DspNode::gain(osc_a, 0.45))
-  builder.push_value0_control("mix:a_gain", gain_a)
+  builder.push_control("mix:a_gain", gain_a, Amount)
   let osc_b = builder.push_node(DspNode::oscillator(Waveform::Square, 220.0))
   let gain_b = builder.push_node(DspNode::gain(osc_b, 0.32))
-  builder.push_value0_control("mix:b_gain", gain_b)
+  builder.push_control("mix:b_gain", gain_b, Amount)
   let noise = builder.push_node(DspNode::noise(123U))
   let noise_filter = builder.push_node(
     DspNode::biquad(
@@ -201,12 +205,12 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
       q=0.8,
     ),
   )
-  builder.push_value0_control("mix:noise_filter", noise_filter)
+  builder.push_control("mix:noise_filter", noise_filter, Cutoff)
   let noise_gain = builder.push_node(DspNode::gain(noise_filter, 0.18))
-  builder.push_value0_control("mix:noise_gain", noise_gain)
+  builder.push_control("mix:noise_gain", noise_gain, Amount)
   let osc_c = builder.push_node(DspNode::oscillator(Waveform::Triangle, 330.0))
   let clipped_c = builder.push_node(DspNode::clip(osc_c, 0.7))
-  builder.push_value0_control("mix:c_clip", clipped_c)
+  builder.push_control("mix:c_clip", clipped_c, Threshold)
   let mix_ab = builder.push_node(DspNode::mix(gain_a, gain_b))
   let mix_noise_c = builder.push_node(DspNode::mix(noise_gain, clipped_c))
   let bus_mix = builder.push_node(DspNode::mix(mix_ab, mix_noise_c))
@@ -218,7 +222,7 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
       q=0.707,
     ),
   )
-  builder.push_value0_control("mix:bus_filter", bus_filter)
+  builder.push_control("mix:bus_filter", bus_filter, Cutoff)
   let bus_delay = builder.push_node(
     DspNode::delay(
       input=bus_filter,
@@ -227,10 +231,10 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
       feedback=0.18,
     ),
   )
-  builder.push_value0_control("mix:bus_delay", bus_delay)
+  builder.push_control("mix:bus_delay", bus_delay, Feedback)
   let wet_bus = builder.push_node(DspNode::mix(bus_mix, bus_delay))
   let limited = builder.push_node(DspNode::clip(wet_bus, 0.92))
-  builder.push_value0_control("mix:limiter", limited)
+  builder.push_control("mix:limiter", limited, Threshold)
   ignore(builder.push_node(DspNode::output(limited)))
   builder.finish(
     "mix_bus_17_nodes",
@@ -257,22 +261,22 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
       q=0.707,
     ),
   )
-  builder.push_value0_control("stereo:filter", filter)
+  builder.push_control("stereo:filter", filter, Cutoff)
   let voice_gain = builder.push_node(DspNode::gain(filter, 0.6))
-  builder.push_value0_control("stereo:voice_gain", voice_gain)
+  builder.push_control("stereo:voice_gain", voice_gain, Amount)
   let noise = builder.push_node(DspNode::noise(321U))
   let noise_gain = builder.push_node(DspNode::gain(noise, 0.08))
-  builder.push_value0_control("stereo:noise_gain", noise_gain)
+  builder.push_control("stereo:noise_gain", noise_gain, Amount)
   let dry_mix = builder.push_node(DspNode::mix(voice_gain, noise_gain))
   let mono_delay = builder.push_node(
     DspNode::delay(input=dry_mix, max_delay=0.1, delay=0.025, feedback=0.15),
   )
-  builder.push_value0_control("stereo:mono_delay", mono_delay)
+  builder.push_control("stereo:mono_delay", mono_delay, Feedback)
   let wet_mix = builder.push_node(DspNode::mix(dry_mix, mono_delay))
   let clipped = builder.push_node(DspNode::clip(wet_mix, 0.88))
-  builder.push_value0_control("stereo:mono_clip", clipped)
+  builder.push_control("stereo:mono_clip", clipped, Threshold)
   let pan = builder.push_node(DspNode::pan(clipped, -0.2))
-  builder.push_value0_control("stereo:pan", pan)
+  builder.push_control("stereo:pan", pan, Position)
   let stereo_filter = builder.push_node(
     DspNode::biquad(
       input=pan,
@@ -281,13 +285,13 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
       q=0.707,
     ),
   )
-  builder.push_value0_control("stereo:stereo_filter", stereo_filter)
+  builder.push_control("stereo:stereo_filter", stereo_filter, Cutoff)
   let stereo_delay = builder.push_node(
     DspNode::delay(input=stereo_filter, max_delay=0.2, delay=0.05, feedback=0.2),
   )
-  builder.push_value0_control("stereo:stereo_delay", stereo_delay)
+  builder.push_control("stereo:stereo_delay", stereo_delay, Feedback)
   let stereo_gain = builder.push_node(DspNode::gain(stereo_delay, 0.8))
-  builder.push_value0_control("stereo:stereo_gain", stereo_gain)
+  builder.push_control("stereo:stereo_gain", stereo_gain, Amount)
   let stereo_clip = builder.push_node(DspNode::clip(stereo_gain, 0.92))
   let stereo_output = builder.push_node(DspNode::output(stereo_clip))
   builder.finish(
@@ -318,14 +322,14 @@ fn build_bench_external_feedback_loop_fixture() -> BenchExternalAuthoringFixture
       q=0.707,
     ),
   )
-  builder.push_value0_control("feedback:filter", filter)
+  builder.push_control("feedback:filter", filter, Cutoff)
   let loop_mix = builder.push_node(DspNode::mix(filter, "bench:node:4"))
   let delay = builder.push_node(
     DspNode::delay(input=loop_mix, max_delay=0.1, delay=0.05, feedback=0.0),
   )
-  builder.push_value0_control("feedback:delay_feedback", delay)
+  builder.push_control("feedback:delay_feedback", delay, Feedback)
   let gain = builder.push_node(DspNode::gain(delay, 0.5))
-  builder.push_value0_control("feedback:return_gain", gain)
+  builder.push_control("feedback:return_gain", gain, Amount)
   let output = builder.push_node(DspNode::output(gain))
   builder.finish(
     "feedback_loop_6_nodes",
@@ -373,20 +377,16 @@ fn bench_external_edit(
 }
 
 ///|
-fn build_bench_external_binding_builder(
+fn bench_external_bindings(
   fixture : BenchExternalAuthoringFixture,
-) -> ControlBindingBuilder[String] {
-  let builder = ControlBindingBuilder()
-  for i in 0..<fixture.control_keys.length() {
-    ignore(
-      builder.bind(
-        key=fixture.control_keys[i],
-        node=fixture.control_nodes[i],
-        slot=fixture.control_slots[i],
-      ),
+) -> Array[ControlBinding[String]] {
+  Array::makei(fixture.control_keys.length(), i => {
+    ControlBinding::graph(
+      key=fixture.control_keys[i],
+      node=fixture.control_nodes[i],
+      param=fixture.control_params[i],
     )
-  }
-  builder
+  })
 }
 
 ///|
@@ -394,7 +394,9 @@ fn bench_external_binding_map(
   fixture : BenchExternalAuthoringFixture,
 ) -> ControlBindingMap[String] {
   let template = AnalyzedGraph::analyze(bench_external_doc(fixture))
-  build_bench_external_binding_builder(fixture).build(template).unwrap()
+  BoundTemplate::of(template, bench_external_bindings(fixture))
+  .unwrap()
+  .bindings()
 }
 
 ///|
@@ -419,7 +421,7 @@ fn bench_external_control_batch(
   Array::makei(fixture.control_nodes.length(), i => {
     GraphControl::set_param(
       fixture.control_nodes[i],
-      fixture.control_slots[i],
+      fixture.control_params[i],
       0.5 + offset,
     )
   })
@@ -603,8 +605,8 @@ fn bench_external_control_binding_generation_group(
 ) -> Unit {
   for fixture in fixtures {
     b.bench(name=fixture.name, fn() {
-      let builder = build_bench_external_binding_builder(fixture)
-      b.keep(builder)
+      let bindings = bench_external_bindings(fixture)
+      b.keep(bindings)
     })
   }
 }
@@ -616,10 +618,10 @@ fn bench_external_control_binding_validation_group(
 ) -> Unit {
   for fixture in fixtures {
     let template = AnalyzedGraph::analyze(bench_external_doc(fixture))
-    let builder = build_bench_external_binding_builder(fixture)
+    let bindings = bench_external_bindings(fixture)
     b.bench(name=fixture.name, fn() {
-      let bindings = builder.build(template)
-      b.keep(bindings)
+      let bound = BoundTemplate::of(template, bindings)
+      b.keep(bound)
     })
   }
 }
@@ -654,16 +656,16 @@ fn[T, E] bench_expect_err(result : Result[T, E], label : String) -> E {
 ///|
 fn bench_external_control_binding_rejection(
   b : @bench.T,
-  make_builder : (BenchExternalAuthoringFixture) -> ControlBindingBuilder[
-    String,
+  make_bindings : (BenchExternalAuthoringFixture) -> Array[
+    ControlBinding[String],
   ],
   label : String,
 ) -> Unit {
   for fixture in bench_external_authoring_fixtures() {
     let template = AnalyzedGraph::analyze(bench_external_doc(fixture))
-    let builder = make_builder(fixture)
+    let bindings = make_bindings(fixture)
     b.bench(name=fixture.name, fn() {
-      let error = bench_expect_err(builder.build(template), label)
+      let error = bench_expect_err(BoundTemplate::of(template, bindings), label)
       b.keep(error)
     })
   }
@@ -689,35 +691,54 @@ fn bench_external_compile_result_rejection(
 }
 
 ///|
-fn bench_external_unknown_node_binding_builder(
+fn bench_external_bindings_with(
   fixture : BenchExternalAuthoringFixture,
-) -> ControlBindingBuilder[String] {
-  build_bench_external_binding_builder(fixture).bind(
-    key="diagnostic:unknown-node",
-    node="bench:missing",
-    slot=GraphParamSlot::Value0,
+  binding : ControlBinding[String],
+) -> Array[ControlBinding[String]] {
+  let bindings = bench_external_bindings(fixture)
+  bindings.push(binding)
+  bindings
+}
+
+///|
+fn bench_external_unknown_node_bindings(
+  fixture : BenchExternalAuthoringFixture,
+) -> Array[ControlBinding[String]] {
+  bench_external_bindings_with(
+    fixture,
+    ControlBinding::graph(
+      key="diagnostic:unknown-node",
+      node="bench:missing",
+      param=GraphParam::Amount,
+    ),
   )
 }
 
 ///|
-fn bench_external_invalid_slot_binding_builder(
+fn bench_external_invalid_param_bindings(
   fixture : BenchExternalAuthoringFixture,
-) -> ControlBindingBuilder[String] {
-  build_bench_external_binding_builder(fixture).bind(
-    key="diagnostic:invalid-slot",
-    node=fixture.nodes[1].0,
-    slot=GraphParamSlot::Value1,
+) -> Array[ControlBinding[String]] {
+  bench_external_bindings_with(
+    fixture,
+    ControlBinding::graph(
+      key="diagnostic:invalid-param",
+      node=fixture.nodes[1].0,
+      param=GraphParam::Cutoff,
+    ),
   )
 }
 
 ///|
-fn bench_external_duplicate_key_binding_builder(
+fn bench_external_duplicate_key_bindings(
   fixture : BenchExternalAuthoringFixture,
-) -> ControlBindingBuilder[String] {
-  build_bench_external_binding_builder(fixture).bind(
-    key=fixture.control_keys[0],
-    node=fixture.nodes[1].0,
-    slot=GraphParamSlot::Value0,
+) -> Array[ControlBinding[String]] {
+  bench_external_bindings_with(
+    fixture,
+    ControlBinding::graph(
+      key=fixture.control_keys[0],
+      node=fixture.nodes[1].0,
+      param=GraphParam::Amount,
+    ),
   )
 }
 
@@ -729,7 +750,7 @@ fn bench_external_invalid_param_batch(
   let controls = bench_external_control_batch(fixture, offset)
   // Node 3 is the first generated Clip stage in all benchmark fixtures.
   controls.push(
-    GraphControl::set_param(fixture.nodes[3].0, GraphParamSlot::Value0, -1.0),
+    GraphControl::set_param(fixture.nodes[3].0, GraphParam::Threshold, -1.0),
   )
   controls
 }
@@ -826,9 +847,9 @@ test "bench graph: external authoring fixtures compile, bind, and edit" {
     let doc = bench_external_doc(fixture)
     assert_true(doc.length() == fixture.nodes.length())
     let template = AnalyzedGraph::analyze(doc)
-    let bindings = build_bench_external_binding_builder(fixture)
-      .build(template)
+    let bindings = BoundTemplate::of(template, bench_external_bindings(fixture))
       .unwrap()
+      .bindings()
     assert_true(bindings.length() == fixture.control_keys.length())
     let compiled = Dsp::compile(AnalyzedGraph::analyze(doc), ctx).unwrap()
     compiled
@@ -863,15 +884,21 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     let doc = bench_external_doc(fixture)
     let template = AnalyzedGraph::analyze(doc)
     assert_true(
-      bench_external_unknown_node_binding_builder(fixture).build(template)
+      BoundTemplate::of(template, bench_external_unknown_node_bindings(fixture))
       is Err(_),
     )
     assert_true(
-      bench_external_invalid_slot_binding_builder(fixture).build(template)
+      BoundTemplate::of(
+        template,
+        bench_external_invalid_param_bindings(fixture),
+      )
       is Err(_),
     )
     assert_true(
-      bench_external_duplicate_key_binding_builder(fixture).build(template)
+      BoundTemplate::of(
+        template,
+        bench_external_duplicate_key_bindings(fixture),
+      )
       is Err(_),
     )
     ignore(bench_external_invalid_doc_rewire(doc, fixture))
@@ -953,16 +980,19 @@ test "bench graph: realistic external authoring fixtures compile, bind, and edit
     let doc = bench_external_doc(fixture)
     assert_true(doc.length() == fixture.nodes.length())
     let template = AnalyzedGraph::analyze(doc)
-    let bindings = build_bench_external_binding_builder(fixture)
-      .build(template)
+    let bindings = BoundTemplate::of(template, bench_external_bindings(fixture))
       .unwrap()
+      .bindings()
     assert_true(bindings.length() == fixture.control_keys.length())
     let controls = bench_external_control_batch(fixture, 0.01)
     let edited_doc = bench_external_shape_rewire_doc(doc, fixture)
     let edited_template = AnalyzedGraph::analyze(edited_doc)
-    let edited_bindings = build_bench_external_binding_builder(fixture)
-      .build(edited_template)
+    let edited_bindings = BoundTemplate::of(
+        edited_template,
+        bench_external_bindings(fixture),
+      )
       .unwrap()
+      .bindings()
     assert_true(edited_bindings.length() == fixture.control_keys.length())
     match fixture.graph_kind {
       MonoExternalGraph => {
@@ -1162,16 +1192,16 @@ test "bench/external_authoring_diagnostics/control_binding_unknown_node" (
   b : @bench.T,
 ) {
   bench_external_control_binding_rejection(
-    b, bench_external_unknown_node_binding_builder, "invalid-index control binding",
+    b, bench_external_unknown_node_bindings, "invalid-index control binding",
   )
 }
 
 ///|
-test "bench/external_authoring_diagnostics/control_binding_invalid_slot" (
+test "bench/external_authoring_diagnostics/control_binding_invalid_param" (
   b : @bench.T,
 ) {
   bench_external_control_binding_rejection(
-    b, bench_external_invalid_slot_binding_builder, "invalid-slot control binding",
+    b, bench_external_invalid_param_bindings, "invalid-param control binding",
   )
 }
 
@@ -1180,7 +1210,7 @@ test "bench/external_authoring_diagnostics/control_binding_duplicate_key" (
   b : @bench.T,
 ) {
   bench_external_control_binding_rejection(
-    b, bench_external_duplicate_key_binding_builder, "duplicate-key control binding",
+    b, bench_external_duplicate_key_bindings, "duplicate-key control binding",
   )
 }
 

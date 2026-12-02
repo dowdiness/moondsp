@@ -3,16 +3,15 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/internal/model",
   "dowdiness/moondsp/graph/internal/template",
-  "dowdiness/moondsp/graph/internal/binding",
   "dowdiness/moondsp/graph/internal/runtime",
   "dowdiness/moondsp/graph/internal/staging",
   "dowdiness/moondsp/graph/internal/authoring",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
+  "moonbitlang/core/math",
 }
 
 import {
   "moonbitlang/core/double",
-  "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,
 } for "test"

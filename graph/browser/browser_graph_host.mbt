@@ -78,21 +78,24 @@ fn graph_control_error_node_index(
     UnknownNode(name)
     | OrphanNode(name)
     | InvalidGateNode(name, _)
-    | InvalidSlotForNode(name, _, _)
+    | InvalidParamForNode(name, _, _)
     | InvalidParamValue(name, _, _, _) => @model.name_position(names, name)
   }
 }
 
 ///|
 /// The authoring node a compile rejection names, or -1 for the whole graph.
-fn graph_compile_error_node_index(error : @runtime.GraphCompileError) -> Int32 {
+fn graph_compile_error_node_index(
+  error : @runtime.GraphCompileError,
+  names : FixedArray[String],
+) -> Int32 {
   match error {
-    WrongChannels(index, _, _)
-    | InvalidParamValue(index, _, _, _)
-    | InvalidDelayTime(index, _, _)
-    | UnreachableNode(index)
-    | InvalidFeedbackEdge(index, _, _)
-    | DuplicateFeedbackInput(index, _) => index
+    WrongChannels(name, _, _)
+    | InvalidParamValue(name, _, _, _)
+    | InvalidDelayTime(name, _, _)
+    | UnreachableNode(name)
+    | InvalidFeedbackEdge(name, _, _)
+    | DuplicateFeedbackInput(name, _) => @model.name_position(names, name)
     MissingOutput | MultipleOutputs => -1
   }
 }
@@ -209,7 +212,7 @@ pub fn graph_host_mount() -> Int32 {
       let _ = graph_host_reject(
         InvalidGraph,
         @debug.to_string(error),
-        node_index=graph_compile_error_node_index(error),
+        node_index=graph_compile_error_node_index(error, names),
       )
       return 0
     }

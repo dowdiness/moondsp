@@ -34,16 +34,16 @@ fn bench_template() -> @moondsp.GraphDocument raise {
 }
 
 ///|
-fn bench_binding_builder() -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
-  let bindings : @moondsp.ControlBindingBuilder[@moondsp.Control] = @moondsp.ControlBindingBuilder()
-  bindings
-  .bind(
-    key=Note,
-    node="osc",
-    slot=@moondsp.GraphParamSlot::Value0,
-    unit=MidiToHz,
-  )
-  .bind_voice(key=Pan, param=Pan)
+fn bench_bindings() -> Array[@moondsp.ControlBinding[@moondsp.Control]] {
+  [
+    @moondsp.ControlBinding::graph(
+      key=Note,
+      node="osc",
+      param=@moondsp.GraphParam::Frequency,
+      unit=MidiToHz,
+    ),
+    @moondsp.ControlBinding::voice(key=Pan, param=Pan),
+  ]
 }
 
 ///|
@@ -52,9 +52,11 @@ fn bench_pool(
   ctx : @moondsp.DspContext,
 ) -> @moondsp.BoundVoicePool raise {
   @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze(template),
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(template),
+      bench_bindings(),
+    ).unwrap(),
     ctx,
-    bench_binding_builder(),
     max_voices=16,
   )
 }

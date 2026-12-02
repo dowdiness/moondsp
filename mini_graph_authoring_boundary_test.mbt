@@ -41,16 +41,25 @@ fn prepared_bd_graph_template(
     ("out", @moondsp.DspNode::output("amp")),
   ])
   let template = @moondsp.AnalyzedGraph::analyze(document)
-  let bindings = @moondsp.ControlBindingBuilder()
-    .bind(
-      key=@moondsp.Control::Lpf,
-      node="lpf",
-      slot=@moondsp.GraphParamSlot::Value0,
-    )
-    .bind(key=Hpf, node="hpf", slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key=Gain, node="amp", slot=@moondsp.GraphParamSlot::Value0)
-    .build(template)
+  let bindings = @moondsp.BoundTemplate::of(template, [
+      @moondsp.ControlBinding::graph(
+        key=@moondsp.Control::Lpf,
+        node="lpf",
+        param=@moondsp.GraphParam::Cutoff,
+      ),
+      @moondsp.ControlBinding::graph(
+        key=Hpf,
+        node="hpf",
+        param=@moondsp.GraphParam::Cutoff,
+      ),
+      @moondsp.ControlBinding::graph(
+        key=Gain,
+        node="amp",
+        param=@moondsp.GraphParam::Amount,
+      ),
+    ])
     .unwrap()
+    .bindings()
   let runtime = @moondsp.Dsp::compile(template, ctx).unwrap()
   { name: "bd", bindings, runtime, }
 }
@@ -117,13 +126,13 @@ test "Mini graph boundary: sound selects template and controls resolve" {
   let resolved = resolve_mini_graph_controls(event, [bd]).unwrap()
 
   @debug.assert_eq(resolved[0].node(), "lpf")
-  @debug.assert_eq(resolved[0].slot(), @moondsp.GraphParamSlot::Value0)
+  @debug.assert_eq(resolved[0].param(), @moondsp.GraphParam::Cutoff)
   @debug.assert_eq(resolved[0].value(), 1200.0)
   @debug.assert_eq(resolved[1].node(), "hpf")
-  @debug.assert_eq(resolved[1].slot(), @moondsp.GraphParamSlot::Value0)
+  @debug.assert_eq(resolved[1].param(), @moondsp.GraphParam::Cutoff)
   @debug.assert_eq(resolved[1].value(), 80.0)
   @debug.assert_eq(resolved[2].node(), "amp")
-  @debug.assert_eq(resolved[2].slot(), @moondsp.GraphParamSlot::Value0)
+  @debug.assert_eq(resolved[2].param(), @moondsp.GraphParam::Amount)
   @debug.assert_eq(resolved[2].value(), 0.5)
 
   bd.runtime.apply_controls(resolved).unwrap()

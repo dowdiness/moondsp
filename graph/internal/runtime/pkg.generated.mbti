@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn updated_model_node_param_result(@model.DspNode, String, @model.GraphParamSlot, Double, Double) -> Result[@model.DspNode, GraphControlError]
+pub fn updated_model_node_param_result(@model.DspNode, String, @model.GraphParam, Double, Double) -> Result[@model.DspNode, GraphControlError]
 
 // Errors
 pub suberror BoundGraphError {
@@ -62,12 +62,12 @@ pub fn Dsp::write(Self, @model.ParamTarget, Double) -> Unit
 pub enum GraphCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
-  InvalidDelayTime(Int32, Double, Double)
-  UnreachableNode(Int32)
-  InvalidFeedbackEdge(Int32, Int32, Int32)
-  DuplicateFeedbackInput(Int32, GraphInputSlot)
-  WrongChannels(Int32, @model.Channels, @model.Channels)
+  InvalidParamValue(String, @model.DspNodeKind, @model.GraphParam, Double)
+  InvalidDelayTime(String, Double, Double)
+  UnreachableNode(String)
+  InvalidFeedbackEdge(String, String, Int32)
+  DuplicateFeedbackInput(String, @model.GraphTopologyInputSlot)
+  WrongChannels(String, @model.Channels, @model.Channels)
 }
 pub fn GraphCompileError::output(Self, &Logger) -> Unit
 pub fn GraphCompileError::to_repr(Self) -> @debug.Repr
@@ -86,16 +86,16 @@ pub enum GraphControlBatchError {
   BatchCapacityExceeded
   InvalidBindingIndex(Int32)
   InvalidGateValue(Int32, Double)
-  InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
+  InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParam, Double)
 }
 
 #derive(@debug.Debug)
-pub enum GraphControlError {
+pub(all) enum GraphControlError {
   UnknownNode(String)
   OrphanNode(String)
   InvalidGateNode(String, @model.DspNodeKind)
-  InvalidSlotForNode(String, @model.DspNodeKind, @model.GraphParamSlot)
-  InvalidParamValue(String, @model.DspNodeKind, @model.GraphParamSlot, Double)
+  InvalidParamForNode(String, @model.DspNodeKind, @model.GraphParam)
+  InvalidParamValue(String, @model.DspNodeKind, @model.GraphParam, Double)
 }
 pub fn GraphControlError::output(Self, &Logger) -> Unit
 pub fn GraphControlError::to_repr(Self) -> @debug.Repr
@@ -103,18 +103,9 @@ pub fn GraphControlError::to_string(Self) -> String
 pub impl Show for GraphControlError
 
 pub(all) enum GraphControlTarget {
-  Param(String, @model.GraphParamSlot)
+  Param(String, @model.GraphParam)
   Gate(String)
 }
-
-#derive(Eq, @debug.Debug)
-pub enum GraphInputSlot {
-  Input0
-  Input1
-}
-pub fn GraphInputSlot::equal(Self, Self) -> Bool
-pub fn GraphInputSlot::not_equal(Self, Self) -> Bool
-pub fn GraphInputSlot::to_repr(Self) -> @debug.Repr
 
 type StereoDsp
 pub fn StereoDsp::apply_control(Self, @model.GraphControl) -> Result[Unit, GraphControlError]
