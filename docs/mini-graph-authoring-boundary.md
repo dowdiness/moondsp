@@ -3,7 +3,7 @@
 This contract defines how MoonDsp's Mini pattern/control DSL composes with a
 separate graph/topology DSL. It complements the external DSL lowering contract
 and the editor preview handoff: external graph authoring still lowers validated
-topology to `Array[DspNode]`, crosses into MoonDsp through
+topology to a named `GraphDocument`, crosses into MoonDsp through
 `AnalyzedGraph::analyze`, and builds validated control bindings on the
 control side.
 
@@ -18,7 +18,7 @@ Mini PatternDoc / UntrackedPatternSnapshot
 
 Graph DSL document
   -> normalized topology + declared named controls
-  -> Array[DspNode]
+  -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
   -> ControlBindingBuilder::build + compile/hotswap on the control side
 ```
@@ -34,7 +34,7 @@ selected template.
 | Layer | Owns | Must not own |
 | --- | --- | --- |
 | Mini DSL | Text pattern syntax, rhythmic structure, event timing, each event's `Sound` and `ControlMap`, pattern snapshots, and block-boundary scheduler delivery. | DSP topology, graph node identity, graph source diagnostics, or graph recompilation policy. |
-| Graph DSL authoring | Template names, topology, stable graph node IDs, declared controls, defaults/requiredness, source diagnostics, and lowering to `Array[DspNode]` plus binding declarations. | Pattern syntax, event-time scheduling, Mini drum/note semantics, or sample-accurate automation. |
+| Graph DSL authoring | Template names, topology, graph node names stable across edits, declared controls, defaults/requiredness, source diagnostics, and lowering to a `GraphDocument` plus binding declarations. | Pattern syntax, event-time scheduling, Mini drum/note semantics, or sample-accurate automation. |
 | MoonDsp graph runtime | `DspNode`, `AnalyzedGraph`, compile diagnostics, validated `ControlBindingMap`, runtime `GraphControl` validation, hotswap, and audio-safe processing. | Source parsing/projection, external name resolution, or deciding which template a Mini event meant. |
 
 ## Canonical control bridge
@@ -95,8 +95,8 @@ not in `ControlBindingMap`.
 - A missing optional control emits no `GraphControl`; the compiled template's
   current/default parameter remains in effect.
 - A bridge-level default may be materialized as a control value during event
-  resolution. A default baked into the `DspNode` array is part of the graph
-  template and changes through the template-analysis/compile path.
+  resolution. A default baked into a `DspNode` of the `GraphDocument` is part of
+  the graph template and changes through the template-analysis/compile path.
 - Retargeting a declared control to a different node/slot requires rebuilding
   the `ControlBindingMap` against the selected `AnalyzedGraph`.
 

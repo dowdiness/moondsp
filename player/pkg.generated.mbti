@@ -64,7 +64,7 @@ pub fn FaultReason::to_repr(Self) -> @debug.Repr
 
 pub(all) struct NoteTemplate {
   graph : @graph.AnalyzedGraph
-  pitch_node : Int32
+  pitch_node : String
   pitch_slot : @graph.GraphParamSlot
   controls : Array[@graph.ControlBinding[@control.Control]]
   voices : Int32

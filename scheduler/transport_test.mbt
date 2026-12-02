@@ -13,17 +13,29 @@ fn transport_fixture(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size=128,
   )
-  let template = @moondsp.AnalyzedGraph::analyze([
-    @moondsp.DspNode::constant(1.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=0.0,
-      decay_ms=0.0,
-      sustain=1.0,
-      release_ms=0.0,
-    ),
-    @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=1.0),
-    @moondsp.DspNode::output(2),
-  ])
+  let template = @moondsp.AnalyzedGraph::analyze(
+    @moondsp.GraphDocument::of([
+      ("constant", @moondsp.DspNode::constant(1.0)),
+      (
+        "env",
+        @moondsp.DspNode::adsr(
+          attack_ms=0.0,
+          decay_ms=0.0,
+          sustain=1.0,
+          release_ms=0.0,
+        ),
+      ),
+      (
+        "amp",
+        @moondsp.DspNode::envelope_gain(
+          input="constant",
+          envelope="env",
+          amount=1.0,
+        ),
+      ),
+      ("out", @moondsp.DspNode::output("amp")),
+    ]),
+  )
   let pool = @moondsp.BoundVoicePool(
     template,
     ctx,
@@ -31,15 +43,15 @@ fn transport_fixture(
     .bind_voice(key=@moondsp.Control::Pan, param=Pan)
     .bind(
       key=Attack,
-      node_index=1,
+      node="env",
       slot=@moondsp.GraphParamSlot::Value0,
       unit=SecondsToMs,
     )
-    .bind(key=Decay, node_index=1, slot=@moondsp.GraphParamSlot::Value1)
-    .bind(key=Sustain, node_index=1, slot=@moondsp.GraphParamSlot::Value2)
+    .bind(key=Decay, node="env", slot=@moondsp.GraphParamSlot::Value1)
+    .bind(key=Sustain, node="env", slot=@moondsp.GraphParamSlot::Value2)
     .bind(
       key=Release,
-      node_index=1,
+      node="env",
       slot=@moondsp.GraphParamSlot::Value3,
       unit=SecondsToMs,
     ),

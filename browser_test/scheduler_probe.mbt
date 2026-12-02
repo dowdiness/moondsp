@@ -47,24 +47,33 @@ let scheduler_probe_last_error : @ref.Ref[String] = Ref("")
 ///|
 fn scheduler_probe_synth_template(
   waveform : @moondsp.Waveform,
-) -> Array[@moondsp.DspNode] {
-  [
-    @moondsp.DspNode::oscillator(waveform, 440.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=2.0,
-      decay_ms=800.0,
-      sustain=0.08,
-      release_ms=20.0,
+) -> @moondsp.GraphDocument {
+  try! @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(waveform, 440.0)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=2.0,
+        decay_ms=800.0,
+        sustain=0.08,
+        release_ms=20.0,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=0.5),
-    @moondsp.DspNode::biquad(
-      input=2,
-      mode=@moondsp.BiquadMode::LowPass,
-      cutoff_hz=8000.0,
-      q=0.707,
+    (
+      "voice",
+      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=0.5),
     ),
-    @moondsp.DspNode::output(3),
-  ]
+    (
+      "filter",
+      @moondsp.DspNode::biquad(
+        input="voice",
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=8000.0,
+        q=0.707,
+      ),
+    ),
+    ("out", @moondsp.DspNode::output("filter")),
+  ])
 }
 
 ///|
@@ -103,7 +112,7 @@ fn init_scheduler_probe_graph_with_waveform(
       ctx,
       @moondsp.ControlBindingBuilder().bind(
         key=@moondsp.Control::Note,
-        node_index=0,
+        node="osc",
         slot=@moondsp.GraphParamSlot::Value0,
       ),
       max_voices=24,

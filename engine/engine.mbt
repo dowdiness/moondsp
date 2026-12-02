@@ -56,14 +56,14 @@ pub fn GraphEngine::GraphEngine(
 /// Compile and register a paused graph. First successful play seals mounting.
 pub fn GraphEngine::mount(
   self : GraphEngine,
-  nodes : Array[@graph.DspNode],
+  document : @graph.GraphDocument,
 ) -> MountedGraph raise GraphEngineError {
   self.raw.check_mount() catch {
     error => raise lifecycle_error(error)
   }
   let compiled = match
     @graph.Dsp::compile_result(
-      @graph.AnalyzedGraph::analyze(nodes),
+      @graph.AnalyzedGraph::analyze(document),
       self.context,
     ) {
     Ok(graph) => graph
@@ -90,7 +90,7 @@ pub fn MountedGraph::pause(self : MountedGraph) -> Unit raise GraphEngineError {
 }
 
 ///|
-/// Atomically apply controls addressed by original authoring node index.
+/// Atomically apply controls addressed by original authoring node name.
 pub fn MountedGraph::apply_controls(
   self : MountedGraph,
   controls : Array[@graph.GraphControl],

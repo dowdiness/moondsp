@@ -58,86 +58,105 @@ fn prop_biquad_mode(seed : Int32) -> BiquadMode {
 }
 
 ///|
+/// Build a generated document. Generators only produce valid graphs, so an
+/// authoring error is a generator bug.
+fn prop_document(
+  entries : Array[(String, @graph.DspNode)],
+) -> @graph.GraphDocument {
+  @graph.GraphDocument::of(entries) catch {
+    error => abort("generator produced an invalid document: \{error}")
+  }
+}
+
+///|
 /// Generate a valid mono graph from a seed.
 ///
-/// Strategy: build a linear chain of random processing nodes from a source
+/// Strategy: build a linear chain of random processing document from a source
 /// (oscillator, noise, or constant) through optional processors (gain, clip,
 /// biquad, delay) to an Output node. Every generated graph compiles
 /// successfully — the test aborts on compilation failure.
-fn gen_mono_graph(seed : Int32) -> Array[@graph.DspNode] {
+fn gen_mono_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
-  let nodes : Array[@graph.DspNode] = []
+  let entries : Array[(String, @graph.DspNode)] = []
   // Source node selection
   let source_kind = s % 4
   match source_kind {
     0 => {
       // Oscillator with fixed frequency
       let freq = 110.0 + (s % 880).to_double()
-      nodes.push(@graph.DspNode::oscillator(prop_waveform(s / 4), freq))
+      entries.push(
+        ("src", @graph.DspNode::oscillator(prop_waveform(s / 4), freq)),
+      )
     }
     1 =>
       // Noise
-      nodes.push(@graph.DspNode::noise(s.reinterpret_as_uint()))
+      entries.push(("src", @graph.DspNode::noise(s.reinterpret_as_uint())))
     2 => {
       // Constant
       let val = (s % 200).to_double() / 200.0 - 0.5
-      nodes.push(@graph.DspNode::constant(val))
+      entries.push(("src", @graph.DspNode::constant(val)))
     }
     _ => {
       // FM oscillator: constant freq → oscillator
       let mod_freq = 1.0 + (s % 20).to_double()
-      nodes.push(@graph.DspNode::constant(mod_freq))
+      entries.push(("freq", @graph.DspNode::constant(mod_freq)))
       let carrier_wf = prop_waveform(s / 7)
-      nodes.push(@graph.DspNode::oscillator_from(0, carrier_wf))
+      entries.push(("src", @graph.DspNode::oscillator_from("freq", carrier_wf)))
     }
   }
   // Processing chain — add 0 to 4 processors based on seed bits
   let chain_bits = s / 5 % 16 // 4 bits → up to 4 processors
-  let mut last = nodes.length() - 1
+  let mut last = "src"
   if chain_bits % 2 >= 1 {
     // Gain
     let gain_val = 0.1 + (s % 9).to_double() * 0.1
-    nodes.push(@graph.DspNode::gain(last, gain_val))
-    last = nodes.length() - 1
+    entries.push(("gain", @graph.DspNode::gain(last, gain_val)))
+    last = "gain"
   }
   if chain_bits / 2 % 2 >= 1 {
     // Clip
     let threshold = 0.1 + (s % 9).to_double() * 0.1
-    nodes.push(@graph.DspNode::clip(last, threshold))
-    last = nodes.length() - 1
+    entries.push(("clip", @graph.DspNode::clip(last, threshold)))
+    last = "clip"
   }
   if chain_bits / 4 % 2 >= 1 {
     // Biquad
     let cutoff = 200.0 + (s % 4000).to_double()
     let q = 0.5 + (s % 10).to_double() * 0.1
-    nodes.push(
-      @graph.DspNode::biquad(
-        input=last,
-        mode=prop_biquad_mode(s / 3),
-        cutoff_hz=cutoff,
-        q~,
+    entries.push(
+      (
+        "filter",
+        @graph.DspNode::biquad(
+          input=last,
+          mode=prop_biquad_mode(s / 3),
+          cutoff_hz=cutoff,
+          q~,
+        ),
       ),
     )
-    last = nodes.length() - 1
+    last = "filter"
   }
   if chain_bits / 8 % 2 >= 1 {
     // Delay
     let max_samples = 4 + s % 60
     let delay_samples = 1 + s % max_samples
     let feedback = (s % 8).to_double() * 0.1
-    nodes.push(
-      @graph.DspNode::delay(
-        input=last,
-        max_delay_samples=max_samples,
-        delay_samples~,
-        feedback~,
+    entries.push(
+      (
+        "delay",
+        @graph.DspNode::delay(
+          input=last,
+          max_delay_samples=max_samples,
+          delay_samples~,
+          feedback~,
+        ),
       ),
     )
-    last = nodes.length() - 1
+    last = "delay"
   }
   // Terminal
-  nodes.push(@graph.DspNode::output(last))
-  nodes
+  entries.push(("out", @graph.DspNode::output(last)))
+  prop_document(entries)
 }
 
 ///|
@@ -145,139 +164,154 @@ fn gen_mono_graph(seed : Int32) -> Array[@graph.DspNode] {
 ///
 /// Builds a mono chain, then adds Pan → optional stereo processors →
 /// StereoOutput.
-fn gen_stereo_graph(seed : Int32) -> Array[@graph.DspNode] {
+fn gen_stereo_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
-  let nodes : Array[@graph.DspNode] = []
+  let entries : Array[(String, @graph.DspNode)] = []
   // Source node: oscillator or noise
   let source_kind = s % 3
   match source_kind {
     0 => {
       let freq = 110.0 + (s % 880).to_double()
-      nodes.push(@graph.DspNode::oscillator(prop_waveform(s / 4), freq))
+      entries.push(
+        ("src", @graph.DspNode::oscillator(prop_waveform(s / 4), freq)),
+      )
     }
-    1 => nodes.push(@graph.DspNode::noise(s.reinterpret_as_uint()))
+    1 => entries.push(("src", @graph.DspNode::noise(s.reinterpret_as_uint())))
     _ => {
       let val = (s % 200).to_double() / 200.0 - 0.5
-      nodes.push(@graph.DspNode::constant(val))
+      entries.push(("src", @graph.DspNode::constant(val)))
     }
   }
-  let mut last = nodes.length() - 1
+  let mut last = "src"
   // Optional mono gain before pan
   if s / 3 % 2 == 0 {
     let gain_val = 0.1 + (s % 9).to_double() * 0.1
-    nodes.push(@graph.DspNode::gain(last, gain_val))
-    last = nodes.length() - 1
+    entries.push(("gain", @graph.DspNode::gain(last, gain_val)))
+    last = "gain"
   }
   // Pan to stereo
   let pan_pos = ((s % 20).to_double() - 10.0) / 10.0 // [-1.0, 1.0]
-  nodes.push(@graph.DspNode::pan(last, pan_pos))
-  last = nodes.length() - 1
+  entries.push(("pan", @graph.DspNode::pan(last, pan_pos)))
+  last = "pan"
   // Optional stereo processors — 4 bits select gain, clip, biquad, delay
   let stereo_bits = s / 7 % 16
   if stereo_bits % 2 >= 1 {
     let gain_val = 0.1 + (s % 9).to_double() * 0.1
-    nodes.push(@graph.DspNode::stereo_gain(input=last, amount=gain_val))
-    last = nodes.length() - 1
+    entries.push(
+      ("stereo_gain", @graph.DspNode::stereo_gain(input=last, amount=gain_val)),
+    )
+    last = "stereo_gain"
   }
   if stereo_bits / 2 % 2 >= 1 {
     let threshold = 0.1 + (s % 9).to_double() * 0.1
-    nodes.push(@graph.DspNode::stereo_clip(input=last, threshold~))
-    last = nodes.length() - 1
+    entries.push(
+      ("stereo_clip", @graph.DspNode::stereo_clip(input=last, threshold~)),
+    )
+    last = "stereo_clip"
   }
   if stereo_bits / 4 % 2 >= 1 {
     let cutoff = 200.0 + (s % 4000).to_double()
     let q = 0.5 + (s % 10).to_double() * 0.1
-    nodes.push(
-      @graph.DspNode::stereo_biquad(
-        input=last,
-        mode=prop_biquad_mode(s / 3),
-        cutoff_hz=cutoff,
-        q~,
+    entries.push(
+      (
+        "stereo_filter",
+        @graph.DspNode::stereo_biquad(
+          input=last,
+          mode=prop_biquad_mode(s / 3),
+          cutoff_hz=cutoff,
+          q~,
+        ),
       ),
     )
-    last = nodes.length() - 1
+    last = "stereo_filter"
   }
   if stereo_bits / 8 % 2 >= 1 {
     let max_samples = 4 + s % 60
     let delay_samples = 1 + s % max_samples
     let feedback = (s % 8).to_double() * 0.1
-    nodes.push(
-      @graph.DspNode::stereo_delay(
-        input=last,
-        max_delay_samples=max_samples,
-        delay_samples~,
-        feedback~,
+    entries.push(
+      (
+        "stereo_delay",
+        @graph.DspNode::stereo_delay(
+          input=last,
+          max_delay_samples=max_samples,
+          delay_samples~,
+          feedback~,
+        ),
       ),
     )
-    last = nodes.length() - 1
+    last = "stereo_delay"
   }
   // StereoOutput
-  nodes.push(@graph.DspNode::stereo_output(last))
-  nodes
+  entries.push(("out", @graph.DspNode::stereo_output(last)))
+  prop_document(entries)
 }
 
 ///|
 /// Generate a valid graph with two mixed sources from a seed.
-fn gen_binary_graph(seed : Int32) -> Array[@graph.DspNode] {
+fn gen_binary_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
-  let nodes : Array[@graph.DspNode] = []
+  let entries : Array[(String, @graph.DspNode)] = []
   // Source A
   let freq_a = 110.0 + (s % 440).to_double()
-  nodes.push(@graph.DspNode::oscillator(prop_waveform(s), freq_a))
+  entries.push(("a", @graph.DspNode::oscillator(prop_waveform(s), freq_a)))
   // Source B
   let source_b = s / 3 % 3
   match source_b {
     0 => {
       let freq_b = 220.0 + (s % 660).to_double()
-      nodes.push(@graph.DspNode::oscillator(prop_waveform(s / 5), freq_b))
+      entries.push(
+        ("b", @graph.DspNode::oscillator(prop_waveform(s / 5), freq_b)),
+      )
     }
-    1 => nodes.push(@graph.DspNode::noise((s * 7).reinterpret_as_uint()))
+    1 =>
+      entries.push(("b", @graph.DspNode::noise((s * 7).reinterpret_as_uint())))
     _ => {
       let val = (s % 100).to_double() / 100.0
-      nodes.push(@graph.DspNode::constant(val))
+      entries.push(("b", @graph.DspNode::constant(val)))
     }
   }
   // Binary combinator
   if s % 2 == 0 {
-    nodes.push(@graph.DspNode::mix(0, 1))
+    entries.push(("combine", @graph.DspNode::mix("a", "b")))
   } else {
-    nodes.push(@graph.DspNode::mul(0, 1))
+    entries.push(("combine", @graph.DspNode::mul("a", "b")))
   }
   // Optional gain
-  let mut last = 2
+  let mut last = "combine"
   if s / 11 % 2 == 0 {
     let gain_val = 0.1 + (s % 9).to_double() * 0.1
-    nodes.push(@graph.DspNode::gain(last, gain_val))
-    last = nodes.length() - 1
+    entries.push(("gain", @graph.DspNode::gain(last, gain_val)))
+    last = "gain"
   }
-  nodes.push(@graph.DspNode::output(last))
-  nodes
+  entries.push(("out", @graph.DspNode::output(last)))
+  prop_document(entries)
 }
 
 ///|
 /// Generate a graph with ADSR envelope (stateful, time-varying).
-fn gen_adsr_graph(seed : Int32) -> Array[@graph.DspNode] {
+fn gen_adsr_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
   let attack_ms = 0.5 + (s % 10).to_double() * 0.5
   let decay_ms = 0.5 + (s / 3 % 10).to_double() * 0.5
   let sustain = 0.1 + (s / 7 % 9).to_double() * 0.1
   let release_ms = 0.5 + (s / 11 % 20).to_double() * 0.5
   let freq = 220.0 + (s % 440).to_double()
-  [
-    @graph.DspNode::adsr(attack_ms~, decay_ms~, sustain~, release_ms~),
-    @graph.DspNode::oscillator(prop_waveform(s), freq),
-    @graph.DspNode::mul(0, 1),
-    @graph.DspNode::output(2),
-  ]
+  prop_document([
+    ("env", @graph.DspNode::adsr(attack_ms~, decay_ms~, sustain~, release_ms~)),
+    ("osc", @graph.DspNode::oscillator(prop_waveform(s), freq)),
+    ("voice", @graph.DspNode::mul("env", "osc")),
+    ("out", @graph.DspNode::output("voice")),
+  ])
 }
 
 ///|
 /// Generate a valid mono feedback cycle graph from a seed.
 ///
-/// Pattern: Constant → Mix(const, back_edge) → Gain → Output
+/// Pattern: Constant → Mix(constant, gain) → ... → Gain → Output
 /// where Gain feeds back to Mix's input1 via a z^-1 back-edge.
 /// The gain is clamped to (0, 1) to keep the feedback stable.
-fn gen_mono_feedback_graph(seed : Int32) -> Array[@graph.DspNode] {
+fn gen_mono_feedback_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
   let constant_val = 0.1 + (s % 9).to_double() * 0.1
   // Feedback gain in (0, 0.95) — stable range
@@ -285,49 +319,52 @@ fn gen_mono_feedback_graph(seed : Int32) -> Array[@graph.DspNode] {
   let variant = s % 3
   match variant {
     0 =>
-      // Simple: Constant → Mix(0, 2) → Gain → Output
-      // Back-edge: node 2 (Gain output) → node 1 (Mix input1)
-      [
-        @graph.DspNode::constant(constant_val),
-        @graph.DspNode::mix(0, 2),
-        @graph.DspNode::gain(1, feedback_gain),
-        @graph.DspNode::output(2),
-      ]
+      // Simple: constant → mix → gain → out
+      prop_document([
+        ("constant", @graph.DspNode::constant(constant_val)),
+        ("mix", @graph.DspNode::mix("constant", "gain")),
+        ("gain", @graph.DspNode::gain("mix", feedback_gain)),
+        ("out", @graph.DspNode::output("gain")),
+      ])
     1 => {
-      // With biquad in feedback path:
-      // Constant → Mix(0, 3) → Biquad → Gain → Output
+      // With biquad in feedback path: constant → mix → filter → gain → out
       let cutoff = 500.0 + (s % 3000).to_double()
       let q = 0.5 + (s % 10).to_double() * 0.1
-      [
-        @graph.DspNode::constant(constant_val),
-        @graph.DspNode::mix(0, 3),
-        @graph.DspNode::biquad(
-          input=1,
-          mode=prop_biquad_mode(s / 3),
-          cutoff_hz=cutoff,
-          q~,
+      prop_document([
+        ("constant", @graph.DspNode::constant(constant_val)),
+        ("mix", @graph.DspNode::mix("constant", "gain")),
+        (
+          "filter",
+          @graph.DspNode::biquad(
+            input="mix",
+            mode=prop_biquad_mode(s / 3),
+            cutoff_hz=cutoff,
+            q~,
+          ),
         ),
-        @graph.DspNode::gain(2, feedback_gain),
-        @graph.DspNode::output(3),
-      ]
+        ("gain", @graph.DspNode::gain("filter", feedback_gain)),
+        ("out", @graph.DspNode::output("gain")),
+      ])
     }
     _ => {
-      // With delay in feedback path:
-      // Constant → Mix(0, 3) → Delay → Gain → Output
+      // With delay in feedback path: constant → mix → delay → gain → out
       let max_samples = 4 + s % 60
       let delay_samples = 1 + s % max_samples
-      [
-        @graph.DspNode::constant(constant_val),
-        @graph.DspNode::mix(0, 3),
-        @graph.DspNode::delay(
-          input=1,
-          max_delay_samples=max_samples,
-          delay_samples~,
-          feedback=0.0,
+      prop_document([
+        ("constant", @graph.DspNode::constant(constant_val)),
+        ("mix", @graph.DspNode::mix("constant", "gain")),
+        (
+          "delay",
+          @graph.DspNode::delay(
+            input="mix",
+            max_delay_samples=max_samples,
+            delay_samples~,
+            feedback=0.0,
+          ),
         ),
-        @graph.DspNode::gain(2, feedback_gain),
-        @graph.DspNode::output(3),
-      ]
+        ("gain", @graph.DspNode::gain("delay", feedback_gain)),
+        ("out", @graph.DspNode::output("gain")),
+      ])
     }
   }
 }
@@ -335,26 +372,27 @@ fn gen_mono_feedback_graph(seed : Int32) -> Array[@graph.DspNode] {
 ///|
 /// Generate a valid stereo feedback cycle graph from a seed.
 ///
-/// Pattern: Constant → Mix(const, stereo_mixdown) → Gain → Pan → StereoGain
-///          → StereoMixDown → Output(Gain)
-/// The StereoMixDown feeds back to Mix's input1 crossing the mono/stereo boundary.
-fn gen_stereo_feedback_graph(seed : Int32) -> Array[@graph.DspNode] {
+/// Pattern: constant → mix(constant, mixdown) → gain → pan → stereo_gain
+///          → mixdown, with out reading stereo_gain.
+/// The mixdown feeds back to mix's input1 crossing the mono/stereo boundary.
+fn gen_stereo_feedback_graph(seed : Int32) -> @graph.GraphDocument {
   let s = prop_seed(seed)
   let constant_val = 0.1 + (s % 9).to_double() * 0.1
   let feedback_gain = 0.05 + (s % 18).to_double() * 0.05
   let stereo_gain_val = 0.1 + (s / 3 % 9).to_double() * 0.1
   let pan_pos = ((s % 20).to_double() - 10.0) / 10.0
-  // Constant → Mix(0, 5) → Gain → Pan → StereoGain → StereoMixDown → StereoOutput(4)
-  // Back-edge: StereoMixDown(5) → Mix(1) input1
-  [
-    @graph.DspNode::constant(constant_val),
-    @graph.DspNode::mix(0, 5),
-    @graph.DspNode::gain(1, feedback_gain),
-    @graph.DspNode::pan(2, pan_pos),
-    @graph.DspNode::stereo_gain(input=3, amount=stereo_gain_val),
-    @graph.DspNode::stereo_mixdown(4),
-    @graph.DspNode::stereo_output(4),
-  ]
+  prop_document([
+    ("constant", @graph.DspNode::constant(constant_val)),
+    ("mix", @graph.DspNode::mix("constant", "mixdown")),
+    ("gain", @graph.DspNode::gain("mix", feedback_gain)),
+    ("pan", @graph.DspNode::pan("gain", pan_pos)),
+    (
+      "stereo_gain",
+      @graph.DspNode::stereo_gain(input="pan", amount=stereo_gain_val),
+    ),
+    ("mixdown", @graph.DspNode::stereo_mixdown("stereo_gain")),
+    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+  ])
 }
 
 ///|
@@ -385,16 +423,16 @@ fn samples_identical(a : Array[Double], b : Array[Double]) -> Bool {
 ///|
 /// Compile a mono graph, abort on failure. Generators produce valid graphs,
 /// so compilation failure indicates a generator bug, not expected rejection.
-fn compile_mono(nodes : Array[@graph.DspNode]) -> @graph.Dsp {
+fn compile_mono(document : @graph.GraphDocument) -> @graph.Dsp {
   let context = prop_context()
-  @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context).unwrap()
+  @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context).unwrap()
 }
 
 ///|
 /// Compile a stereo graph, abort on failure.
-fn compile_stereo(nodes : Array[@graph.DspNode]) -> @graph.StereoDsp {
+fn compile_stereo(document : @graph.GraphDocument) -> @graph.StereoDsp {
   let context = prop_context()
-  @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(nodes), context).unwrap()
+  @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(document), context).unwrap()
 }
 
 ///|
@@ -445,9 +483,9 @@ fn run_stereo(
 test "prop: mono linear chain — compile twice, process identically" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_mono_graph(seed)
-      let a = run_mono(compile_mono(nodes), PROP_NUM_BLOCKS)
-      let b = run_mono(compile_mono(nodes), PROP_NUM_BLOCKS)
+      let document = gen_mono_graph(seed)
+      let a = run_mono(compile_mono(document), PROP_NUM_BLOCKS)
+      let b = run_mono(compile_mono(document), PROP_NUM_BLOCKS)
       samples_identical(a, b)
     },
     max_success=200,
@@ -458,9 +496,9 @@ test "prop: mono linear chain — compile twice, process identically" {
 test "prop: mono binary combinator — compile twice, process identically" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_binary_graph(seed)
-      let a = run_mono(compile_mono(nodes), PROP_NUM_BLOCKS)
-      let b = run_mono(compile_mono(nodes), PROP_NUM_BLOCKS)
+      let document = gen_binary_graph(seed)
+      let a = run_mono(compile_mono(document), PROP_NUM_BLOCKS)
+      let b = run_mono(compile_mono(document), PROP_NUM_BLOCKS)
       samples_identical(a, b)
     },
     max_success=200,
@@ -471,17 +509,18 @@ test "prop: mono binary combinator — compile twice, process identically" {
 test "prop: mono ADSR graph — compile twice, process identically" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_adsr_graph(seed)
+      let document = gen_adsr_graph(seed)
       let context = prop_context()
       let compiled_a = @graph.Dsp::compile(
-        @graph.AnalyzedGraph::analyze(nodes),
+        @graph.AnalyzedGraph::analyze(document),
         context,
       ).unwrap()
       let compiled_b = @graph.Dsp::compile(
-        @graph.AnalyzedGraph::analyze(nodes),
+        @graph.AnalyzedGraph::analyze(document),
         context,
       ).unwrap()
-      if compiled_a.gate_on(0) is Err(_) || compiled_b.gate_on(0) is Err(_) {
+      if compiled_a.gate_on("env") is Err(_) ||
+        compiled_b.gate_on("env") is Err(_) {
         return false
       }
       let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
@@ -496,7 +535,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       } nobreak {
         same
       }
-      if compiled_a.gate_off(0) is Err(_) || compiled_b.gate_off(0) is Err(_) {
+      if compiled_a.gate_off("env") is Err(_) ||
+        compiled_b.gate_off("env") is Err(_) {
         return false
       }
       let release_identical = for
@@ -525,9 +565,9 @@ test "prop: mono ADSR graph — compile twice, process identically" {
 test "prop: stereo graph — compile twice, process identically" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_stereo_graph(seed)
-      let (la, ra) = run_stereo(compile_stereo(nodes), PROP_NUM_BLOCKS)
-      let (lb, rb) = run_stereo(compile_stereo(nodes), PROP_NUM_BLOCKS)
+      let document = gen_stereo_graph(seed)
+      let (la, ra) = run_stereo(compile_stereo(document), PROP_NUM_BLOCKS)
+      let (lb, rb) = run_stereo(compile_stereo(document), PROP_NUM_BLOCKS)
       samples_identical(la, lb) && samples_identical(ra, rb)
     },
     max_success=200,
@@ -542,9 +582,9 @@ test "prop: stereo graph — compile twice, process identically" {
 test "prop: mono feedback cycle — compile twice, process identically" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_mono_feedback_graph(seed)
-      let a = run_mono(compile_mono(nodes), PROP_NUM_BLOCKS)
-      let b = run_mono(compile_mono(nodes), PROP_NUM_BLOCKS)
+      let document = gen_mono_feedback_graph(seed)
+      let a = run_mono(compile_mono(document), PROP_NUM_BLOCKS)
+      let b = run_mono(compile_mono(document), PROP_NUM_BLOCKS)
       samples_identical(a, b)
     },
     max_success=200,
@@ -556,18 +596,16 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
       let s = prop_seed(seed)
-      let nodes = gen_mono_feedback_graph(s)
+      let document = gen_mono_feedback_graph(s)
       let context = prop_context()
       let compiled_a = @graph.Dsp::compile(
-        @graph.AnalyzedGraph::analyze(nodes),
+        @graph.AnalyzedGraph::analyze(document),
         context,
       ).unwrap()
       let compiled_b = @graph.Dsp::compile(
-        @graph.AnalyzedGraph::analyze(nodes),
+        @graph.AnalyzedGraph::analyze(document),
         context,
       ).unwrap()
-      // The gain node is always the last before Output in our feedback graphs
-      let gain_index = nodes.length() - 2
       let new_gain = 0.05 + (s / 13 % 18).to_double() * 0.05
       let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
@@ -579,7 +617,7 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       }
       if compiled_a.apply_control(
           @graph.GraphControl::set_param(
-            gain_index,
+            "gain",
             @graph.GraphParamSlot::Value0,
             new_gain,
           ),
@@ -587,7 +625,7 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
         is Err(_) ||
         compiled_b.apply_control(
           @graph.GraphControl::set_param(
-            gain_index,
+            "gain",
             @graph.GraphParamSlot::Value0,
             new_gain,
           ),
@@ -611,9 +649,9 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
 test "prop: stereo feedback cycle — compile twice, process identically" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_stereo_feedback_graph(seed)
-      let (la, ra) = run_stereo(compile_stereo(nodes), PROP_NUM_BLOCKS)
-      let (lb, rb) = run_stereo(compile_stereo(nodes), PROP_NUM_BLOCKS)
+      let document = gen_stereo_feedback_graph(seed)
+      let (la, ra) = run_stereo(compile_stereo(document), PROP_NUM_BLOCKS)
+      let (lb, rb) = run_stereo(compile_stereo(document), PROP_NUM_BLOCKS)
       samples_identical(la, lb) && samples_identical(ra, rb)
     },
     max_success=200,
@@ -629,16 +667,16 @@ test "prop: mono hot-swap — same swap sequence produces identical output" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
       let s = prop_seed(seed)
-      let nodes_initial = gen_mono_graph(s)
-      let nodes_replacement = gen_mono_graph(s + 1000)
+      let initial = gen_mono_graph(s)
+      let replacement = gen_mono_graph(s + 1000)
       let context = prop_context()
       let crossfade = 64 + s % 128
       let hs_a = @graph.DspHotSwap::from_graph(
-        compile_mono(nodes_initial),
+        compile_mono(initial),
         crossfade_samples=crossfade,
       )
       let hs_b = @graph.DspHotSwap::from_graph(
-        compile_mono(nodes_initial),
+        compile_mono(initial),
         crossfade_samples=crossfade,
       )
       let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
@@ -648,8 +686,8 @@ test "prop: mono hot-swap — same swap sequence produces identical output" {
       if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
         return false
       }
-      if hs_a.queue_swap(compile_mono(nodes_replacement)) is Err(_) ||
-        hs_b.queue_swap(compile_mono(nodes_replacement)) is Err(_) {
+      if hs_a.queue_swap(compile_mono(replacement)) is Err(_) ||
+        hs_b.queue_swap(compile_mono(replacement)) is Err(_) {
         return false
       }
       let identical = for _block in 0..<4; same = true {
@@ -673,16 +711,16 @@ test "prop: stereo hot-swap — same swap sequence produces identical output" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
       let s = prop_seed(seed)
-      let nodes_initial = gen_stereo_graph(s)
-      let nodes_replacement = gen_stereo_graph(s + 1000)
+      let initial = gen_stereo_graph(s)
+      let replacement = gen_stereo_graph(s + 1000)
       let context = prop_context()
       let crossfade = 64 + s % 128
       let hs_a = @graph.StereoDspHotSwap::from_graph(
-        compile_stereo(nodes_initial),
+        compile_stereo(initial),
         crossfade_samples=crossfade,
       )
       let hs_b = @graph.StereoDspHotSwap::from_graph(
-        compile_stereo(nodes_initial),
+        compile_stereo(initial),
         crossfade_samples=crossfade,
       )
       let la = AudioBuffer::filled(PROP_BLOCK_SIZE)
@@ -695,8 +733,8 @@ test "prop: stereo hot-swap — same swap sequence produces identical output" {
         !buffers_identical(ra, rb, PROP_BLOCK_SIZE) {
         return false
       }
-      if hs_a.queue_swap(compile_stereo(nodes_replacement)) is Err(_) ||
-        hs_b.queue_swap(compile_stereo(nodes_replacement)) is Err(_) {
+      if hs_a.queue_swap(compile_stereo(replacement)) is Err(_) ||
+        hs_b.queue_swap(compile_stereo(replacement)) is Err(_) {
         return false
       }
       let identical = for _block in 0..<4; same = true {
@@ -728,23 +766,23 @@ test "prop: runtime param update is deterministic across compilations" {
       let freq = 200.0 + (s % 600).to_double()
       let gain_val = 0.1 + (s % 9).to_double() * 0.1
       let new_gain = 0.05 + (s / 7 % 9).to_double() * 0.1
-      let nodes = [
-        @graph.DspNode::oscillator(Waveform::Sine, freq),
-        @graph.DspNode::gain(0, gain_val),
-        @graph.DspNode::output(1),
-      ]
+      let document = prop_document([
+        ("osc", @graph.DspNode::oscillator(Waveform::Sine, freq)),
+        ("gain", @graph.DspNode::gain("osc", gain_val)),
+        ("out", @graph.DspNode::output("gain")),
+      ])
       let context = prop_context()
       let compiled_a = @graph.Dsp::compile(
-        @graph.AnalyzedGraph::analyze(nodes),
+        @graph.AnalyzedGraph::analyze(document),
         context,
       ).unwrap()
       let compiled_b = @graph.Dsp::compile(
-        @graph.AnalyzedGraph::analyze(nodes),
+        @graph.AnalyzedGraph::analyze(document),
         context,
       ).unwrap()
       if compiled_a.apply_control(
           @graph.GraphControl::set_param(
-            1,
+            "gain",
             @graph.GraphParamSlot::Value0,
             new_gain,
           ),
@@ -752,7 +790,7 @@ test "prop: runtime param update is deterministic across compilations" {
         is Err(_) ||
         compiled_b.apply_control(
           @graph.GraphControl::set_param(
-            1,
+            "gain",
             @graph.GraphParamSlot::Value0,
             new_gain,
           ),
@@ -788,29 +826,32 @@ test "prop: runtime control variants are deterministic" {
           let q = 0.5 + (s % 10).to_double() * 0.1
           let new_cutoff = 200.0 + (s / 3 % 4000).to_double()
           let new_q = 0.5 + (s / 7 % 10).to_double() * 0.1
-          let nodes = [
-            @graph.DspNode::oscillator(Waveform::Saw, 440.0),
-            @graph.DspNode::biquad(
-              input=0,
-              mode=BiquadMode::LowPass,
-              cutoff_hz=cutoff,
-              q~,
+          let document = prop_document([
+            ("osc", @graph.DspNode::oscillator(Waveform::Saw, 440.0)),
+            (
+              "filter",
+              @graph.DspNode::biquad(
+                input="osc",
+                mode=BiquadMode::LowPass,
+                cutoff_hz=cutoff,
+                q~,
+              ),
             ),
-            @graph.DspNode::output(1),
-          ]
+            ("out", @graph.DspNode::output("filter")),
+          ])
           let ca = @graph.Dsp::compile(
-            @graph.AnalyzedGraph::analyze(nodes),
+            @graph.AnalyzedGraph::analyze(document),
             context,
           ).unwrap()
           let cb = @graph.Dsp::compile(
-            @graph.AnalyzedGraph::analyze(nodes),
+            @graph.AnalyzedGraph::analyze(document),
             context,
           ).unwrap()
           ca.process(context, out_a)
           cb.process(context, out_b)
           if ca.apply_control(
               @graph.GraphControl::set_param(
-                1,
+                "filter",
                 @graph.GraphParamSlot::Value0,
                 new_cutoff,
               ),
@@ -818,7 +859,7 @@ test "prop: runtime control variants are deterministic" {
             is Err(_) ||
             cb.apply_control(
               @graph.GraphControl::set_param(
-                1,
+                "filter",
                 @graph.GraphParamSlot::Value0,
                 new_cutoff,
               ),
@@ -826,7 +867,7 @@ test "prop: runtime control variants are deterministic" {
             is Err(_) ||
             ca.apply_control(
               @graph.GraphControl::set_param(
-                1,
+                "filter",
                 @graph.GraphParamSlot::Value1,
                 new_q,
               ),
@@ -834,7 +875,7 @@ test "prop: runtime control variants are deterministic" {
             is Err(_) ||
             cb.apply_control(
               @graph.GraphControl::set_param(
-                1,
+                "filter",
                 @graph.GraphParamSlot::Value1,
                 new_q,
               ),
@@ -851,29 +892,32 @@ test "prop: runtime control variants are deterministic" {
           let max_samples = 8 + s % 56
           let initial_delay = 1 + s % (max_samples / 2)
           let new_delay = 1 + s / 3 % max_samples
-          let nodes = [
-            @graph.DspNode::oscillator(Waveform::Sine, 220.0),
-            @graph.DspNode::delay(
-              input=0,
-              max_delay_samples=max_samples,
-              delay_samples=initial_delay,
-              feedback=0.3,
+          let document = prop_document([
+            ("osc", @graph.DspNode::oscillator(Waveform::Sine, 220.0)),
+            (
+              "delay",
+              @graph.DspNode::delay(
+                input="osc",
+                max_delay_samples=max_samples,
+                delay_samples=initial_delay,
+                feedback=0.3,
+              ),
             ),
-            @graph.DspNode::output(1),
-          ]
+            ("out", @graph.DspNode::output("delay")),
+          ])
           let ca = @graph.Dsp::compile(
-            @graph.AnalyzedGraph::analyze(nodes),
+            @graph.AnalyzedGraph::analyze(document),
             context,
           ).unwrap()
           let cb = @graph.Dsp::compile(
-            @graph.AnalyzedGraph::analyze(nodes),
+            @graph.AnalyzedGraph::analyze(document),
             context,
           ).unwrap()
           ca.process(context, out_a)
           cb.process(context, out_b)
           if ca.apply_control(
               @graph.GraphControl::set_param(
-                1,
+                "delay",
                 @graph.GraphParamSlot::DelaySamples,
                 new_delay.to_double(),
               ),
@@ -881,7 +925,7 @@ test "prop: runtime control variants are deterministic" {
             is Err(_) ||
             cb.apply_control(
               @graph.GraphControl::set_param(
-                1,
+                "delay",
                 @graph.GraphParamSlot::DelaySamples,
                 new_delay.to_double(),
               ),
@@ -899,21 +943,24 @@ test "prop: runtime control variants are deterministic" {
           let decay_ms = 1.0 + (s / 3 % 5).to_double()
           let sustain = 0.2 + (s / 7 % 8).to_double() * 0.1
           let release_ms = 2.0 + (s / 11 % 10).to_double()
-          let nodes = [
-            @graph.DspNode::adsr(attack_ms~, decay_ms~, sustain~, release_ms~),
-            @graph.DspNode::oscillator(Waveform::Sine, 440.0),
-            @graph.DspNode::mul(0, 1),
-            @graph.DspNode::output(2),
-          ]
+          let document = prop_document([
+            (
+              "env",
+              @graph.DspNode::adsr(attack_ms~, decay_ms~, sustain~, release_ms~),
+            ),
+            ("osc", @graph.DspNode::oscillator(Waveform::Sine, 440.0)),
+            ("mul", @graph.DspNode::mul("env", "osc")),
+            ("out", @graph.DspNode::output("mul")),
+          ])
           let ca = @graph.Dsp::compile(
-            @graph.AnalyzedGraph::analyze(nodes),
+            @graph.AnalyzedGraph::analyze(document),
             context,
           ).unwrap()
           let cb = @graph.Dsp::compile(
-            @graph.AnalyzedGraph::analyze(nodes),
+            @graph.AnalyzedGraph::analyze(document),
             context,
           ).unwrap()
-          if ca.gate_on(0) is Err(_) || cb.gate_on(0) is Err(_) {
+          if ca.gate_on("env") is Err(_) || cb.gate_on("env") is Err(_) {
             return false
           }
           ca.process(context, out_a)
@@ -921,7 +968,7 @@ test "prop: runtime control variants are deterministic" {
           if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
             return false
           }
-          if ca.gate_off(0) is Err(_) || cb.gate_off(0) is Err(_) {
+          if ca.gate_off("env") is Err(_) || cb.gate_off("env") is Err(_) {
             return false
           }
           ca.process(context, out_a)
@@ -942,8 +989,8 @@ test "prop: runtime control variants are deterministic" {
 test "prop: mono graphs produce finite output" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_mono_graph(seed)
-      let compiled = compile_mono(nodes)
+      let document = gen_mono_graph(seed)
+      let compiled = compile_mono(document)
       let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
       compiled.process(prop_context(), output)
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
@@ -963,8 +1010,8 @@ test "prop: mono graphs produce finite output" {
 test "prop: stereo graphs produce finite output" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_stereo_graph(seed)
-      let compiled = compile_stereo(nodes)
+      let document = gen_stereo_graph(seed)
+      let compiled = compile_stereo(document)
       let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let right = AudioBuffer::filled(PROP_BLOCK_SIZE)
       compiled.process(prop_context(), left, right)
@@ -985,8 +1032,8 @@ test "prop: stereo graphs produce finite output" {
 test "prop: mono feedback graphs produce finite output" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_mono_feedback_graph(seed)
-      let compiled = compile_mono(nodes)
+      let document = gen_mono_feedback_graph(seed)
+      let compiled = compile_mono(document)
       let context = prop_context()
       let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
       // Process multiple blocks — feedback can diverge over time
@@ -1016,8 +1063,8 @@ test "prop: mono feedback graphs produce finite output" {
 test "prop: stereo feedback graphs produce finite output" {
   @qc.quick_check_fn(
     fn(seed : Int32) {
-      let nodes = gen_stereo_feedback_graph(seed)
-      let compiled = compile_stereo(nodes)
+      let document = gen_stereo_feedback_graph(seed)
+      let compiled = compile_stereo(document)
       let context = prop_context()
       let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let right = AudioBuffer::filled(PROP_BLOCK_SIZE)

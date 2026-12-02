@@ -19,13 +19,16 @@ pub const CLAP_PARAM_RESONANCE : Int32 = 3
 pub const CLAP_PARAM_PAN : Int32 = 4
 
 ///|
-const NOTE_NODE_INDEX : Int32 = 0
+const NOTE_NODE_NAME : String = "note"
 
 ///|
-const FILTER_NODE_INDEX : Int32 = 3
+const FILTER_NODE_NAME : String = "filter"
 
 ///|
-const GAIN_NODE_INDEX : Int32 = 4
+const GAIN_NODE_NAME : String = "gain"
+
+///|
+const ENVELOPE_NODE_NAME : String = "env"
 
 ///|
 const DEFAULT_SAMPLE_RATE : Double = 48000.0
@@ -239,59 +242,56 @@ fn ActiveNoteTable::store_handle_id(
 }
 
 ///|
-/// Default subtractive synth template used by the CLAP MVP.
-///
-/// Authoring-node layout is intentionally fixed because the CLAP parameter
-/// bridge binds by node index:
-///
-/// - 0: constant frequency, bound as `note`
-/// - 1: oscillator reading node 0
-/// - 2: ADSR envelope gated by the voice pool
-/// - 3: low-pass biquad, bound as `cutoff` and `q`
-/// - 4: envelope gain, set to each note's velocity
-/// - 5: mono output; the voice frame applies `gain` and `pan`
-pub fn default_synth_template() -> Array[@moondsp.DspNode] {
-  [
-    @moondsp.DspNode::constant(440.0),
-    @moondsp.DspNode::oscillator_from(NOTE_NODE_INDEX, @moondsp.Waveform::Saw),
-    @moondsp.DspNode::adsr(
-      attack_ms=2.0,
-      decay_ms=80.0,
-      sustain=0.7,
-      release_ms=120.0,
+/// Default subtractive synth graph used by the CLAP MVP. Its names and wiring
+/// are literals, so building it cannot fail.
+pub fn default_synth_template() -> @moondsp.GraphDocument {
+  @moondsp.GraphDocument::of([
+    (NOTE_NODE_NAME, @moondsp.DspNode::constant(440.0)),
+    (
+      "osc",
+      @moondsp.DspNode::oscillator_from(NOTE_NODE_NAME, @moondsp.Waveform::Saw),
     ),
-    @moondsp.DspNode::biquad(
-      input=1,
-      mode=@moondsp.BiquadMode::LowPass,
-      cutoff_hz=DEFAULT_CUTOFF_HZ,
-      q=DEFAULT_RESONANCE,
+    (
+      ENVELOPE_NODE_NAME,
+      @moondsp.DspNode::adsr(
+        attack_ms=2.0,
+        decay_ms=80.0,
+        sustain=0.7,
+        release_ms=120.0,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(
-      input=FILTER_NODE_INDEX,
-      envelope=2,
-      amount=1.0,
+    (
+      FILTER_NODE_NAME,
+      @moondsp.DspNode::biquad(
+        input="osc",
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=DEFAULT_CUTOFF_HZ,
+        q=DEFAULT_RESONANCE,
+      ),
     ),
-    @moondsp.DspNode::output(GAIN_NODE_INDEX),
-  ]
+    (
+      GAIN_NODE_NAME,
+      @moondsp.DspNode::envelope_gain(
+        input=FILTER_NODE_NAME,
+        envelope=ENVELOPE_NODE_NAME,
+        amount=1.0,
+      ),
+    ),
+    ("out", @moondsp.DspNode::output(GAIN_NODE_NAME)),
+  ]) catch {
+    error => abort("the default synth template is valid: \{error}")
+  }
 }
 
 ///|
 fn synth_bindings() -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
   let bindings : @moondsp.ControlBindingBuilder[@moondsp.Control] = @moondsp.ControlBindingBuilder()
   bindings
-  .bind(
-    key=Note,
-    node_index=NOTE_NODE_INDEX,
-    slot=@moondsp.GraphParamSlot::Value0,
-  )
-  .bind(
-    key=Lpf,
-    node_index=FILTER_NODE_INDEX,
-    slot=@moondsp.GraphParamSlot::Value0,
-  )
+  .bind(key=Note, node=NOTE_NODE_NAME, slot=@moondsp.GraphParamSlot::Value0)
+  .bind(key=Lpf, node=FILTER_NODE_NAME, slot=@moondsp.GraphParamSlot::Value0)
   .bind(
     key=LpfResonance,
-    node_index=FILTER_NODE_INDEX,
+    node=FILTER_NODE_NAME,
     slot=@moondsp.GraphParamSlot::Value1,
   )
   .bind_voice(key=Gain, param=Gain)
@@ -342,8 +342,7 @@ pub fn ClapSynthEngine::ClapSynthEngine(
       .unwrap()
     }),
   )
-  // The template is fixed, so each of these parameters exists.
-  let note_param = (node : Int32, slot : @moondsp.GraphParamSlot) => {
+  let note_param = (node : String, slot : @moondsp.GraphParamSlot) => {
     pool.param_target(node, slot).unwrap()
   }
   {
@@ -357,10 +356,10 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     last_frame_count: 0,
     params,
     followers,
-    note_frequency: note_param(NOTE_NODE_INDEX, Value0),
-    note_cutoff: note_param(FILTER_NODE_INDEX, Value0),
-    note_resonance: note_param(FILTER_NODE_INDEX, Value1),
-    note_level: note_param(GAIN_NODE_INDEX, Value0),
+    note_frequency: note_param(NOTE_NODE_NAME, Value0),
+    note_cutoff: note_param(FILTER_NODE_NAME, Value0),
+    note_resonance: note_param(FILTER_NODE_NAME, Value1),
+    note_level: note_param(GAIN_NODE_NAME, Value0),
     rendered_frames: 0L,
   }
 }

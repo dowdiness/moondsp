@@ -15,6 +15,8 @@ pub const STEREO_SIGNAL_SHAPE : Int32 = 1
 
 pub fn clone_node(DspNode) -> DspNode
 
+pub fn name_position(FixedArray[String], String) -> Int32
+
 pub fn node_accepts_slot(DspNode, GraphParamSlot) -> Bool
 
 pub fn node_can_delete(DspNode) -> Bool
@@ -124,11 +126,11 @@ pub fn DspNodeKind::to_repr(Self) -> @debug.Repr
 pub struct GraphControl {
   // private fields
 }
-pub fn GraphControl::gate_off(Int32) -> Self
-pub fn GraphControl::gate_on(Int32) -> Self
+pub fn GraphControl::gate_off(String) -> Self
+pub fn GraphControl::gate_on(String) -> Self
 pub fn GraphControl::kind(Self) -> GraphControlKind
-pub fn GraphControl::node_index(Self) -> Int32
-pub fn GraphControl::set_param(Int32, GraphParamSlot, Double) -> Self
+pub fn GraphControl::node(Self) -> String
+pub fn GraphControl::set_param(String, GraphParamSlot, Double) -> Self
 pub fn GraphControl::slot(Self) -> GraphParamSlot
 pub fn GraphControl::value(Self) -> Double
 
@@ -176,6 +178,7 @@ pub fn ParamDomain::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) struct ParamTarget {
   node : Int32
+  name : String
   slot : GraphParamSlot
   domain : ParamDomain
 }

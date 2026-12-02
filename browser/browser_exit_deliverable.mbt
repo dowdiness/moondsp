@@ -1,27 +1,4 @@
 ///|
-// WHY this map: node indices are positional after GraphBuilder flattening.
-// apply_control targets nodes by index, so this map is needed to aim correctly.
-// [0] Constant(2.0)       — LFO rate
-// [1] Oscillator(Sine)    — LFO
-// [2] Constant(1.0)       — range offset
-// [3] Mix(1,2)            — lfo + 1
-// [4] Constant(100.0)     — range scale = 0.5*(hi-lo)
-// [5] Mul(3,4)            — (lfo+1)*scale
-// [6] Constant(200.0)     — range lo
-// [7] Mix(5,6)            — modulated freq
-// [8] Oscillator(Sine)    — carrier
-// [9] Biquad(LowPass)     — filter
-// [10] Gain(0.3)          — master gain
-// [11] Output
-const EXIT_LFO_RATE_NODE : Int32 = 0
-
-///|
-const EXIT_BIQUAD_NODE : Int32 = 9
-
-///|
-const EXIT_GAIN_NODE : Int32 = 10
-
-///|
 let exit_lfo_rate : @ref.Ref[Double] = Ref(2.0)
 
 ///|
@@ -34,13 +11,57 @@ let exit_gain : @ref.Ref[Double] = Ref(0.3)
 let exit_deliverable : GraphSlot[@moondsp.Dsp, MonoOut] = GraphSlot(
   output=MonoOut(),
   compile=fn(ctx) {
-    let builder : @moondsp.GraphBuilder = @moondsp.exit_deliverable()
-    @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(builder.nodes()), ctx)
+    @moondsp.Dsp::compile(
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          ("lfo_rate", @moondsp.DspNode::constant(2.0)),
+          (
+            "lfo",
+            @moondsp.DspNode::oscillator_from(
+              "lfo_rate",
+              @moondsp.Waveform::Sine,
+            ),
+          ),
+          ("range_offset", @moondsp.DspNode::constant(1.0)),
+          ("lfo_offset", @moondsp.DspNode::mix("lfo", "range_offset")),
+          ("range_scale", @moondsp.DspNode::constant(100.0)),
+          (
+            "scaled_modulation",
+            @moondsp.DspNode::mul("lfo_offset", "range_scale"),
+          ),
+          ("base_frequency", @moondsp.DspNode::constant(200.0)),
+          (
+            "modulated_frequency",
+            @moondsp.DspNode::mix("scaled_modulation", "base_frequency"),
+          ),
+          (
+            "carrier",
+            @moondsp.DspNode::oscillator_from(
+              "modulated_frequency",
+              @moondsp.Waveform::Sine,
+            ),
+          ),
+          (
+            "filter",
+            @moondsp.DspNode::biquad(
+              input="carrier",
+              mode=@moondsp.BiquadMode::LowPass,
+              cutoff_hz=800.0,
+              q=1.0,
+            ),
+          ),
+          ("master_gain", @moondsp.DspNode::gain("filter", 0.3)),
+          ("out", @moondsp.DspNode::output("master_gain")),
+        ]),
+      ),
+      ctx,
+    )
   },
 )
 
 ///|
-/// Initialize the exit deliverable graph: FM synthesis via tagless composition.
+/// Initialize the exit deliverable graph: an LFO-modulated sine carrier
+/// through a low-pass filter.
 pub fn init_exit_deliverable_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -98,7 +119,7 @@ pub fn process_exit_deliverable_block(
   match
     graph.apply_control(
       @moondsp.GraphControl::set_param(
-        EXIT_LFO_RATE_NODE,
+        "lfo_rate",
         @moondsp.GraphParamSlot::Value0,
         exit_lfo_rate.val,
       ),
@@ -110,7 +131,7 @@ pub fn process_exit_deliverable_block(
   match
     graph.apply_control(
       @moondsp.GraphControl::set_param(
-        EXIT_BIQUAD_NODE,
+        "filter",
         @moondsp.GraphParamSlot::Value0,
         exit_cutoff.val,
       ),
@@ -122,7 +143,7 @@ pub fn process_exit_deliverable_block(
   match
     graph.apply_control(
       @moondsp.GraphControl::set_param(
-        EXIT_GAIN_NODE,
+        "master_gain",
         @moondsp.GraphParamSlot::Value0,
         exit_gain.val,
       ),

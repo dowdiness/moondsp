@@ -4,12 +4,13 @@ fn mount(
   engine : @lifecycle.Engine[@runtime.BoundDsp],
   context : @dsp.DspContext,
   nodes : Array[@model.DspNode],
+  names : FixedArray[String],
   targets : Array[@runtime.GraphControlTarget],
 ) -> @lifecycle.Mount[@runtime.BoundDsp] raise {
   engine.check_mount()
   engine.register(
     @runtime.BoundDsp::BoundDsp(
-      @template.AnalyzedGraph::analyze(nodes),
+      @template.AnalyzedGraph::analyze(nodes, names),
       context,
       targets,
     ),
@@ -28,10 +29,14 @@ test "numeric batches are bounded atomic and mount-local" {
     capacity=1,
   )
   let nodes = [@model.DspNode::constant(0.25), @model.DspNode::output(0)]
+  let names : FixedArray[String] = ["constant", "out"]
   let targets = [
-    @runtime.GraphControlTarget::Param(0, @model.GraphParamSlot::Value0),
+    @runtime.GraphControlTarget::Param(
+      "constant",
+      @model.GraphParamSlot::Value0,
+    ),
   ]
-  let sound = mount(engine, ctx, nodes, targets)
+  let sound = mount(engine, ctx, nodes, names, targets)
   assert_true(sound.live_graph() is Some(_))
   let batch = @runtime.GraphControlBatch::GraphControlBatch(2)
   assert_true(batch.push(0, 0.5))
@@ -53,7 +58,7 @@ test "numeric batches are bounded atomic and mount-local" {
   }
   sound.unmount()
   assert_true(sound.live_graph() is None)
-  let replacement = mount(engine, ctx, nodes, targets)
+  let replacement = mount(engine, ctx, nodes, names, targets)
   batch.clear()
   assert_true(batch.push(0, 0.5))
   let stale = try {
@@ -136,9 +141,10 @@ test "numeric gates retain supplied order and reject atomically" {
     ),
     @model.DspNode::output(1),
   ]
-  let sound = mount(engine, ctx, nodes, [
-    @runtime.GraphControlTarget::Gate(1),
-    @runtime.GraphControlTarget::Param(1, @model.GraphParamSlot::Value2),
+  let names : FixedArray[String] = ["constant", "env", "out"]
+  let sound = mount(engine, ctx, nodes, names, [
+    @runtime.GraphControlTarget::Gate("env"),
+    @runtime.GraphControlTarget::Param("env", @model.GraphParamSlot::Value2),
   ])
   let batch = @runtime.GraphControlBatch::GraphControlBatch(3)
   assert_true(batch.push(0, 1.0))
@@ -189,9 +195,13 @@ test "targets resolve before registration and are independent of authoring array
     @model.DspNode::constant(0.25),
     @model.DspNode::output(1),
   ]
+  let names : FixedArray[String] = ["orphan", "constant", "out"]
   let error = try {
-    let _ = mount(engine, ctx, nodes, [
-      @runtime.GraphControlTarget::Param(0, @model.GraphParamSlot::Value0),
+    let _ = mount(engine, ctx, nodes, names, [
+      @runtime.GraphControlTarget::Param(
+        "orphan",
+        @model.GraphParamSlot::Value0,
+      ),
     ])
     None
   } catch {
@@ -200,16 +210,19 @@ test "targets resolve before registration and are independent of authoring array
   guard error
     is Some(
       @runtime.BoundGraphError::ControlRejected(
-        @runtime.GraphControlError::OrphanNode(0),
+        @runtime.GraphControlError::OrphanNode("orphan"),
       ),
     ) else {
     fail("orphan target rejected")
   }
   let targets = [
-    @runtime.GraphControlTarget::Param(1, @model.GraphParamSlot::Value0),
+    @runtime.GraphControlTarget::Param(
+      "constant",
+      @model.GraphParamSlot::Value0,
+    ),
   ]
-  let sound = mount(engine, ctx, nodes, targets)
-  targets[0] = @runtime.GraphControlTarget::Gate(0)
+  let sound = mount(engine, ctx, nodes, names, targets)
+  targets[0] = @runtime.GraphControlTarget::Gate("orphan")
   sound.play()
   let out = ctx.make_buffer()
   assert_true(engine.process(out) is None)

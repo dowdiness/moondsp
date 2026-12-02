@@ -3,34 +3,57 @@ let compiled_stereo : GraphSlot[@moondsp.StereoDsp, StereoOut] = GraphSlot(
   output=StereoOut(),
   compile=fn(ctx) {
     @moondsp.StereoDsp::compile(
-      @moondsp.AnalyzedGraph::analyze([
-        @moondsp.DspNode::constant(1.0),
-        @moondsp.DspNode::oscillator(
-          @moondsp.Waveform::Sine,
-          BROWSER_COMPILED_DEFAULT_FREQ,
-        ),
-        @moondsp.DspNode::gain(1, BROWSER_COMPILED_OSC_GAIN),
-        @moondsp.DspNode::mix(0, 2),
-        @moondsp.DspNode::mix(3, 5),
-        @moondsp.DspNode::gain(4, BROWSER_COMPILED_DEFAULT_GAIN),
-        @moondsp.DspNode::pan(5, BROWSER_COMPILED_DEFAULT_PAN),
-        @moondsp.DspNode::stereo_delay(
-          input=6,
-          max_delay_samples=BROWSER_COMPILED_DELAY_CAPACITY,
-          delay_samples=BROWSER_COMPILED_DELAY_SAMPLES,
-        ),
-        @moondsp.DspNode::stereo_biquad(
-          input=7,
-          mode=@moondsp.BiquadMode::LowPass,
-          cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
-          q=BROWSER_COMPILED_FILTER_Q,
-        ),
-        @moondsp.DspNode::stereo_clip(
-          input=8,
-          threshold=BROWSER_COMPILED_CLIP_THRESHOLD,
-        ),
-        @moondsp.DspNode::stereo_output(9),
-      ]),
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(1.0)),
+          (
+            "osc",
+            @moondsp.DspNode::oscillator(
+              @moondsp.Waveform::Sine,
+              BROWSER_COMPILED_DEFAULT_FREQ,
+            ),
+          ),
+          ("osc_gain", @moondsp.DspNode::gain("osc", BROWSER_COMPILED_OSC_GAIN)),
+          ("base_mix", @moondsp.DspNode::mix("constant", "osc_gain")),
+          ("feedback_mix", @moondsp.DspNode::mix("base_mix", "feedback_gain")),
+          (
+            "feedback_gain",
+            @moondsp.DspNode::gain(
+              "feedback_mix",
+              BROWSER_COMPILED_DEFAULT_GAIN,
+            ),
+          ),
+          (
+            "pan",
+            @moondsp.DspNode::pan("feedback_gain", BROWSER_COMPILED_DEFAULT_PAN),
+          ),
+          (
+            "delay",
+            @moondsp.DspNode::stereo_delay(
+              input="pan",
+              max_delay_samples=BROWSER_COMPILED_DELAY_CAPACITY,
+              delay_samples=BROWSER_COMPILED_DELAY_SAMPLES,
+            ),
+          ),
+          (
+            "filter",
+            @moondsp.DspNode::stereo_biquad(
+              input="delay",
+              mode=@moondsp.BiquadMode::LowPass,
+              cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
+              q=BROWSER_COMPILED_FILTER_Q,
+            ),
+          ),
+          (
+            "clip",
+            @moondsp.DspNode::stereo_clip(
+              input="filter",
+              threshold=BROWSER_COMPILED_CLIP_THRESHOLD,
+            ),
+          ),
+          ("out", @moondsp.DspNode::stereo_output("clip")),
+        ]),
+      ),
       ctx,
     )
   },
@@ -67,20 +90,28 @@ pub fn process_compiled_stereo_block(
   let graph = compiled_stereo.graph_val()
   match
     graph.apply_controls([
-      @moondsp.GraphControl::set_param(1, @moondsp.GraphParamSlot::Value0, freq),
       @moondsp.GraphControl::set_param(
-        5,
+        "osc",
+        @moondsp.GraphParamSlot::Value0,
+        freq,
+      ),
+      @moondsp.GraphControl::set_param(
+        "feedback_gain",
         @moondsp.GraphParamSlot::Value0,
         bounded_feedback_gain(gain),
       ),
-      @moondsp.GraphControl::set_param(6, @moondsp.GraphParamSlot::Value0, pan),
       @moondsp.GraphControl::set_param(
-        7,
+        "pan",
+        @moondsp.GraphParamSlot::Value0,
+        pan,
+      ),
+      @moondsp.GraphControl::set_param(
+        "delay",
         @moondsp.GraphParamSlot::DelaySamples,
         delay_samples,
       ),
       @moondsp.GraphControl::set_param(
-        8,
+        "filter",
         @moondsp.GraphParamSlot::Value0,
         cutoff,
       ),

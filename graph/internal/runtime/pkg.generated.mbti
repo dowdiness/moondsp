@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn updated_model_node_param_result(@model.DspNode, Int32, @model.GraphParamSlot, Double, Double) -> Result[@model.DspNode, GraphControlError]
+pub fn updated_model_node_param_result(@model.DspNode, String, @model.GraphParamSlot, Double, Double) -> Result[@model.DspNode, GraphControlError]
 
 // Errors
 pub suberror BoundGraphError {
@@ -41,12 +41,12 @@ pub fn Dsp::apply_control(Self, @model.GraphControl) -> Result[Unit, GraphContro
 pub fn Dsp::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
 pub fn[T] Dsp::apply_controls_to_all(Array[Result[Self, T]], Array[@model.GraphControl], (GraphControlError) -> T) -> Result[Unit, T]
 pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self?
-pub fn Dsp::compile_raw(Array[@model.DspNode], @dsp.DspContext) -> Self?
+pub fn Dsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self?
 pub fn Dsp::compile_result(@template.AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
 pub fn Dsp::compiled_buffer_capacity(Self) -> Int32
 pub fn Dsp::from_graph(CompiledGraph) -> Self
-pub fn Dsp::gate_off_bool(Self, Int32) -> Bool
-pub fn Dsp::gate_on_bool(Self, Int32) -> Bool
+pub fn Dsp::gate_off_bool(Self, String) -> Bool
+pub fn Dsp::gate_on_bool(Self, String) -> Bool
 pub fn Dsp::has_feedback_edges(Self) -> Bool
 pub fn Dsp::is_voice_finished(Self) -> Bool
 pub fn Dsp::last_sanitized_count(Self) -> Int32
@@ -63,7 +63,6 @@ pub enum GraphCompileError {
   MissingOutput(@model.DspNodeKind)
   MultipleOutputs(@model.DspNodeKind)
   WrongOutputKind(Int32, @model.DspNodeKind, @model.DspNodeKind)
-  InvalidInput(Int32, @model.DspNodeKind, GraphInputSlot, Int32)
   InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
   InvalidDelaySamples(Int32, Int32, Int32)
   UnreachableNode(Int32)
@@ -93,11 +92,11 @@ pub enum GraphControlBatchError {
 
 #derive(@debug.Debug)
 pub enum GraphControlError {
-  InvalidNodeIndex(Int32)
-  OrphanNode(Int32)
-  InvalidGateNode(Int32, @model.DspNodeKind)
-  InvalidSlotForNode(Int32, @model.DspNodeKind, @model.GraphParamSlot)
-  InvalidParamValue(Int32, @model.DspNodeKind, @model.GraphParamSlot, Double)
+  UnknownNode(String)
+  OrphanNode(String)
+  InvalidGateNode(String, @model.DspNodeKind)
+  InvalidSlotForNode(String, @model.DspNodeKind, @model.GraphParamSlot)
+  InvalidParamValue(String, @model.DspNodeKind, @model.GraphParamSlot, Double)
 }
 pub fn GraphControlError::output(Self, &Logger) -> Unit
 pub fn GraphControlError::to_repr(Self) -> @debug.Repr
@@ -105,8 +104,8 @@ pub fn GraphControlError::to_string(Self) -> String
 pub impl Show for GraphControlError
 
 pub(all) enum GraphControlTarget {
-  Param(Int32, @model.GraphParamSlot)
-  Gate(Int32)
+  Param(String, @model.GraphParamSlot)
+  Gate(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -122,7 +121,7 @@ type StereoDsp
 pub fn StereoDsp::apply_control(Self, @model.GraphControl) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, GraphControlError]
 pub fn StereoDsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self?
-pub fn StereoDsp::compile_raw(Array[@model.DspNode], @dsp.DspContext) -> Self?
+pub fn StereoDsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self?
 pub fn StereoDsp::compile_result(@template.AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
 pub fn StereoDsp::compiled_buffer_capacity(Self) -> Int32
 pub fn StereoDsp::from_graph(CompiledGraph) -> Self

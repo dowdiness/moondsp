@@ -9,6 +9,8 @@
 pub struct CompiledGraph {
   priv compile_sample_rate : Double
   priv template : FixedArray[@model.DspNode]
+  /// Each authoring node's name, in authoring order.
+  priv names : FixedArray[String]
   priv index_map : FixedArray[Int32]
   // Mono signal path buffers — one per node
   priv buffers : FixedArray[AudioBuffer]
@@ -111,9 +113,14 @@ pub fn Dsp::compile(
 
 ///|
 /// Compile without optimization — used by topology controllers where authoring
-/// indices must be preserved for runtime controls.
-pub fn Dsp::compile_raw(nodes : Array[DspNode], context : DspContext) -> Dsp? {
-  match build_graph_program(nodes, context, DspNodeKind::Output) {
+/// positions must be preserved for runtime controls. `names[i]` names
+/// `nodes[i]`.
+pub fn Dsp::compile_raw(
+  nodes : Array[DspNode],
+  names : FixedArray[String],
+  context : DspContext,
+) -> Dsp? {
+  match build_graph_program(nodes, names, context, DspNodeKind::Output) {
     Ok(program) => Some(DspProgram(program).instantiate())
     Err(_) => None
   }
@@ -145,6 +152,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   {
     compile_sample_rate,
     template: self.nodes,
+    names: self.names,
     index_map,
     buffers,
     left_buffers,
@@ -187,9 +195,10 @@ pub fn StereoDsp::compile(
 ///|
 pub fn StereoDsp::compile_raw(
   nodes : Array[DspNode],
+  names : FixedArray[String],
   context : DspContext,
 ) -> StereoDsp? {
-  match build_graph_program(nodes, context, DspNodeKind::StereoOutput) {
+  match build_graph_program(nodes, names, context, DspNodeKind::StereoOutput) {
     Ok(program) => Some(StereoDspProgram(program).instantiate())
     Err(_) => None
   }

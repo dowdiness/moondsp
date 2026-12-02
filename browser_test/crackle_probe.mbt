@@ -825,34 +825,42 @@ fn crackle_probe_stream_compiled_state(
   step : @moondsp.PhaseStep,
   context : @moondsp.DspContext,
 ) -> CrackleProbeStreamState? {
-  let nodes = match route_id {
+  let document = match route_id {
     2 =>
-      [
-        @moondsp.DspNode::oscillator(waveform, freq_hz),
-        @moondsp.DspNode::output(0),
-      ]
+      try! @moondsp.GraphDocument::of([
+        ("osc", @moondsp.DspNode::oscillator(waveform, freq_hz)),
+        ("out", @moondsp.DspNode::output("osc")),
+      ])
     3 =>
-      [@moondsp.DspNode::oscillator(waveform, 0.0), @moondsp.DspNode::output(0)]
+      try! @moondsp.GraphDocument::of([
+        ("osc", @moondsp.DspNode::oscillator(waveform, 0.0)),
+        ("out", @moondsp.DspNode::output("osc")),
+      ])
     4 =>
-      [
-        @moondsp.DspNode::constant(freq_hz),
-        @moondsp.DspNode::oscillator_from(0, waveform),
-        @moondsp.DspNode::output(1),
-      ]
+      try! @moondsp.GraphDocument::of([
+        ("frequency", @moondsp.DspNode::constant(freq_hz)),
+        ("osc", @moondsp.DspNode::oscillator_from("frequency", waveform)),
+        ("out", @moondsp.DspNode::output("osc")),
+      ])
     5 =>
-      [
-        @moondsp.DspNode::constant(0.0),
-        @moondsp.DspNode::oscillator_from(0, waveform),
-        @moondsp.DspNode::output(1),
-      ]
+      try! @moondsp.GraphDocument::of([
+        ("frequency", @moondsp.DspNode::constant(0.0)),
+        ("osc", @moondsp.DspNode::oscillator_from("frequency", waveform)),
+        ("out", @moondsp.DspNode::output("osc")),
+      ])
     _ => return None
   }
-  match @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(nodes), context) {
+  match
+    @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(document), context) {
     Some(graph) => {
       if route_id == 3 || route_id == 5 {
         if graph.apply_controls([
             @moondsp.GraphControl::set_param(
-              0,
+              if route_id == 3 {
+                "osc"
+              } else {
+                "frequency"
+              },
               @moondsp.GraphParamSlot::Value0,
               freq_hz,
             ),
@@ -879,17 +887,19 @@ fn crackle_probe_stream_voice_pool_state(
   context : @moondsp.DspContext,
   block_size : Int32,
 ) -> CrackleProbeStreamState? {
-  let template = @moondsp.AnalyzedGraph::analyze([
-    @moondsp.DspNode::oscillator(waveform, 0.0),
-    @moondsp.DspNode::output(0),
-  ])
+  let template = @moondsp.AnalyzedGraph::analyze(
+    try! @moondsp.GraphDocument::of([
+      ("osc", @moondsp.DspNode::oscillator(waveform, 0.0)),
+      ("out", @moondsp.DspNode::output("osc")),
+    ]),
+  )
   try
     @moondsp.BoundVoicePool(
       template,
       context,
       @moondsp.ControlBindingBuilder().bind(
         key=@moondsp.Control::Note,
-        node_index=0,
+        node="osc",
         slot=@moondsp.GraphParamSlot::Value0,
       ),
       max_voices=1,
@@ -927,30 +937,41 @@ fn crackle_probe_stream_browser_synth_shape_state(
   context : @moondsp.DspContext,
   block_size : Int32,
 ) -> CrackleProbeStreamState? {
-  let template = @moondsp.AnalyzedGraph::analyze([
-    @moondsp.DspNode::oscillator(waveform, 0.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=2.0,
-      decay_ms=800.0,
-      sustain=0.08,
-      release_ms=20.0,
-    ),
-    @moondsp.DspNode::envelope_gain(input=0, envelope=1, amount=0.5),
-    @moondsp.DspNode::biquad(
-      input=2,
-      mode=@moondsp.BiquadMode::LowPass,
-      cutoff_hz=8000.0,
-      q=0.707,
-    ),
-    @moondsp.DspNode::output(3),
-  ])
+  let template = @moondsp.AnalyzedGraph::analyze(
+    try! @moondsp.GraphDocument::of([
+      ("osc", @moondsp.DspNode::oscillator(waveform, 0.0)),
+      (
+        "env",
+        @moondsp.DspNode::adsr(
+          attack_ms=2.0,
+          decay_ms=800.0,
+          sustain=0.08,
+          release_ms=20.0,
+        ),
+      ),
+      (
+        "voice",
+        @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=0.5),
+      ),
+      (
+        "filter",
+        @moondsp.DspNode::biquad(
+          input="voice",
+          mode=@moondsp.BiquadMode::LowPass,
+          cutoff_hz=8000.0,
+          q=0.707,
+        ),
+      ),
+      ("out", @moondsp.DspNode::output("filter")),
+    ]),
+  )
   try
     @moondsp.BoundVoicePool(
       template,
       context,
       @moondsp.ControlBindingBuilder().bind(
         key=@moondsp.Control::Note,
-        node_index=0,
+        node="osc",
         slot=@moondsp.GraphParamSlot::Value0,
       ),
       max_voices=1,

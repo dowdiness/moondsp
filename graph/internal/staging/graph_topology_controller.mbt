@@ -1,10 +1,11 @@
 ///|
 /// Shared topology-edit state for both mono and stereo compiled graphs.
 ///
-/// Holds the authoring-order nodes, compile-time parameters, and the
+/// Holds the named authoring-order nodes, compile-time parameters, and the
 /// hot-swap graph used for block-boundary graph replacement.
 priv struct TopologyGraph {
   mut authoring_nodes : Array[DspNode]
+  mut names : FixedArray[String]
   compile_sample_rate : Double
   /// The context the graph was compiled with, which a recompile reuses so it
   /// keeps the sample store (ADR-0026 Decision 2).
@@ -13,7 +14,7 @@ priv struct TopologyGraph {
 }
 
 ///|
-/// Failure reason for result-typed topology queue APIs.
+/// Why an edit cannot apply, with authoring positions of the edited graph.
 #derive(Debug)
 pub(all) enum GraphTopologyEditError {
   InvalidNodeIndex(Int32)
@@ -44,11 +45,10 @@ pub impl Show for GraphTopologyEditError with fn output(self, logger) {
 pub extend GraphTopologyEditError with Show::{to_string, output}
 
 ///|
-/// Failure reason for result-typed topology queue APIs.
+/// Why a replacement graph cannot be queued.
 #derive(Debug)
 pub(all) enum GraphTopologyQueueError {
   PendingSwap
-  InvalidEdit(Int32, GraphTopologyEditError)
   RecompileRejected
   HotSwap(HotSwapQueueError)
 }
@@ -65,13 +65,9 @@ pub impl Show for GraphTopologyQueueError with fn output(self, logger) {
 pub extend GraphTopologyQueueError with Show::{to_string, output}
 
 ///|
-/// Mono topology-edit wrapper that recompiles authoring nodes and stages the
-/// replacement through `HotSwapGraph`.
-///
-/// This first slice keeps edits narrow and deterministic: only `ReplaceNode`
-/// and `RewireInput` frames are supported, plus narrow unary `InsertNode` and
-/// `DeleteNode` frames on the mono path. Only one staged topology replacement
-/// may be pending at a time.
+/// Mono topology controller: recompiles named authoring nodes and stages the
+/// replacement through `HotSwapGraph`. Only one staged replacement may be
+/// pending at a time.
 struct DspTopologyController(TopologyGraph)
 
 ///|
@@ -79,22 +75,23 @@ struct DspTopologyController(TopologyGraph)
 ///
 /// WHY a callback instead of an enum: the mono and stereo paths produce
 /// different concrete wrappers (`DspHotSwap` vs `StereoDspHotSwap`)
-/// that allocate different buffer layouts (mono: old_output/new_output at
-/// capacity; stereo: old_left/old_right/new_left/new_right). A callback lets
-/// each `from_nodes` caller supply its variant-specific compile+unwrap logic
-/// without a `GraphKind` enum and a match inside this function.
+/// that allocate different buffer layouts. A callback lets each `from_nodes`
+/// caller supply its variant-specific compile+unwrap logic.
 fn build_topology_graph(
   nodes : Array[DspNode],
+  names : FixedArray[String],
   context : DspContext,
   crossfade_samples : Int32,
-  compile_and_wrap : (Array[DspNode], DspContext, Int32) -> HotSwapGraph?,
+  compile_and_wrap : (Array[DspNode], FixedArray[String], DspContext, Int32) -> HotSwapGraph?,
 ) -> TopologyGraph? {
-  let hot_swap = match compile_and_wrap(nodes, context, crossfade_samples) {
+  let hot_swap = match
+    compile_and_wrap(nodes, names, context, crossfade_samples) {
     Some(hs) => hs
     None => return None
   }
   Some({
     authoring_nodes: nodes.copy(),
+    names,
     compile_sample_rate: context.sample_rate().hz(),
     compile_context: context,
     hot_swap,
@@ -102,14 +99,21 @@ fn build_topology_graph(
 }
 
 ///|
-/// Build a topology-edit wrapper from authoring-order mono nodes.
+/// Build a topology controller from authoring-order mono nodes; `names[i]`
+/// names `nodes[i]`.
 pub fn DspTopologyController::from_nodes(
   nodes : Array[DspNode],
+  names : FixedArray[String],
   context : DspContext,
   crossfade_samples~ : Int32 = 0,
 ) -> DspTopologyController? {
-  build_topology_graph(nodes, context, crossfade_samples, fn(ns, ctx, xf) {
-    match @runtime.Dsp::compile_raw(ns, ctx) {
+  build_topology_graph(nodes, names, context, crossfade_samples, fn(
+    ns,
+    names,
+    ctx,
+    xf,
+  ) {
+    match @runtime.Dsp::compile_raw(ns, names, ctx) {
       Some(compiled) =>
         Some(DspHotSwap::from_graph(compiled, crossfade_samples=xf).0)
       None => None
@@ -118,26 +122,20 @@ pub fn DspTopologyController::from_nodes(
 }
 
 ///|
+/// The authoring nodes as the controls applied so far left them.
+pub fn DspTopologyController::authoring_nodes(
+  self : DspTopologyController,
+) -> Array[DspNode] {
+  self.0.authoring_nodes.copy()
+}
+
+///|
 /// Apply one runtime control message to the active or in-flight graph.
 fn TopologyGraph::apply_control_impl(
   self : TopologyGraph,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  let updated_authoring_nodes = match
-    topology_control_updated_nodes_result(
-      self.authoring_nodes,
-      self.compile_sample_rate,
-      [control],
-    ) {
-    Ok(updated_authoring_nodes) => updated_authoring_nodes
-    Err(error) => return Err(error)
-  }
-  match self.hot_swap.apply_control_impl(control) {
-    Ok(_) => ()
-    Err(error) => return Err(error)
-  }
-  self.authoring_nodes = updated_authoring_nodes
-  Ok(())
+  self.apply_controls_impl([control])
 }
 
 ///|
@@ -149,6 +147,7 @@ fn TopologyGraph::apply_controls_impl(
   let updated_authoring_nodes = match
     topology_control_updated_nodes_result(
       self.authoring_nodes,
+      self.names,
       self.compile_sample_rate,
       controls,
     ) {
@@ -164,78 +163,41 @@ fn TopologyGraph::apply_controls_impl(
 }
 
 ///|
-/// Queue one topology edit for the next hot-swap recompilation.
-fn TopologyGraph::queue_topology_edit_impl(
+/// Queue the named replacement nodes for the next block boundary. Each node
+/// whose name and kind survive continues its state. On error the current
+/// graph is unchanged.
+fn TopologyGraph::queue_replacement_impl(
   self : TopologyGraph,
-  edit : GraphTopologyEdit,
-  compile_fn : (Array[DspNode], DspContext) -> @runtime.CompiledGraph?,
+  nodes : Array[DspNode],
+  names : FixedArray[String],
+  compile_fn : (Array[DspNode], FixedArray[String], DspContext) -> @runtime.CompiledGraph?,
 ) -> Result[Unit, GraphTopologyQueueError] {
-  self.queue_topology_edits_impl([edit], compile_fn)
-}
-
-///|
-/// Queue an ordered topology-edit batch.
-///
-/// The batch is transactional: invalid node indices or a recompilation failure
-/// reject the whole edit set and leave the current graph unchanged.
-fn TopologyGraph::queue_topology_edits_impl(
-  self : TopologyGraph,
-  edits : Array[GraphTopologyEdit],
-  compile_fn : (Array[DspNode], DspContext) -> @runtime.CompiledGraph?,
-) -> Result[Unit, GraphTopologyQueueError] {
-  match self.hot_swap.state {
+  let active = match self.hot_swap.state {
     Switching(_) => return Err(GraphTopologyQueueError::PendingSwap)
-    Playing(_) => ()
+    Playing(graph) => graph
   }
-  let edited_nodes = match apply_topology_edits(self.authoring_nodes, edits) {
-    Ok(result) => result.nodes()
-    Err(failure) =>
-      return Err(
-        GraphTopologyQueueError::InvalidEdit(failure.edit_index, failure.reason),
-      )
-  }
-  let replacement = match compile_fn(edited_nodes, self.compile_context) {
+  let replacement = match compile_fn(nodes, names, self.compile_context) {
     Some(replacement) => replacement
     None => return Err(GraphTopologyQueueError::RecompileRejected)
   }
-  let active = match self.hot_swap.state {
-    Playing(graph) => graph
-    Switching(_) => return Err(GraphTopologyQueueError::PendingSwap)
-  }
-  // Skip state copy after delete operations — authoring indices shift.
-  let has_delete = edits
-    .iter()
-    .any(fn(e) { e is DeleteNode(_) || e is DeleteChain(_) })
-  if !has_delete {
-    replacement.copy_compatible_runtime_state_from(active)
-  }
+  replacement.copy_compatible_runtime_state_from(active)
   match self.hot_swap.queue_swap_impl(replacement) {
     Ok(_) => ()
     Err(error) => return Err(GraphTopologyQueueError::HotSwap(error))
   }
-  self.authoring_nodes = edited_nodes
+  self.authoring_nodes = nodes.copy()
+  self.names = names
   Ok(())
 }
 
 ///|
-/// Queue one topology edit for the next hot-swap recompilation.
-pub fn DspTopologyController::queue_topology_edit(
+/// Queue the named replacement nodes for the next block boundary.
+pub fn DspTopologyController::queue_replacement(
   self : DspTopologyController,
-  edit : GraphTopologyEdit,
+  nodes : Array[DspNode],
+  names : FixedArray[String],
 ) -> Result[Unit, GraphTopologyQueueError] {
-  self.0.queue_topology_edit_impl(edit, compile_mono_graph)
-}
-
-///|
-/// Queue an ordered topology-edit batch.
-///
-/// The batch is transactional: invalid node indices or a recompilation failure
-/// reject the whole edit set and leave the current graph unchanged.
-pub fn DspTopologyController::queue_topology_edits(
-  self : DspTopologyController,
-  edits : Array[GraphTopologyEdit],
-) -> Result[Unit, GraphTopologyQueueError] {
-  self.0.queue_topology_edits_impl(edits, compile_mono_graph)
+  self.0.queue_replacement_impl(nodes, names, compile_mono_graph)
 }
 
 ///|
@@ -265,23 +227,25 @@ pub fn DspTopologyController::process(
 }
 
 ///|
-/// Terminal-stereo topology-edit wrapper that recompiles authoring nodes and
-/// stages the replacement through `HotSwapGraph`.
-///
-/// Supports the same edit kinds as the mono controller (all six variants
-/// of `GraphTopologyEdit`). Only one staged topology replacement may be
-/// pending at a time.
+/// Terminal-stereo topology controller; see `DspTopologyController`.
 struct StereoDspTopologyController(TopologyGraph)
 
 ///|
-/// Build a topology-edit wrapper from authoring-order terminal-stereo nodes.
+/// Build a topology controller from authoring-order terminal-stereo nodes;
+/// `names[i]` names `nodes[i]`.
 pub fn StereoDspTopologyController::from_nodes(
   nodes : Array[DspNode],
+  names : FixedArray[String],
   context : DspContext,
   crossfade_samples~ : Int32 = 0,
 ) -> StereoDspTopologyController? {
-  build_topology_graph(nodes, context, crossfade_samples, fn(ns, ctx, xf) {
-    match @runtime.StereoDsp::compile_raw(ns, ctx) {
+  build_topology_graph(nodes, names, context, crossfade_samples, fn(
+    ns,
+    names,
+    ctx,
+    xf,
+  ) {
+    match @runtime.StereoDsp::compile_raw(ns, names, ctx) {
       Some(compiled) =>
         Some(StereoDspHotSwap::from_graph(compiled, crossfade_samples=xf).0)
       None => None
@@ -290,24 +254,21 @@ pub fn StereoDspTopologyController::from_nodes(
 }
 
 ///|
-/// Queue one topology edit for the next stereo hot-swap recompilation.
-pub fn StereoDspTopologyController::queue_topology_edit(
+/// The authoring nodes as the controls applied so far left them.
+pub fn StereoDspTopologyController::authoring_nodes(
   self : StereoDspTopologyController,
-  edit : GraphTopologyEdit,
-) -> Result[Unit, GraphTopologyQueueError] {
-  self.0.queue_topology_edit_impl(edit, compile_stereo_graph)
+) -> Array[DspNode] {
+  self.0.authoring_nodes.copy()
 }
 
 ///|
-/// Queue an ordered stereo topology-edit batch.
-///
-/// The batch is transactional: invalid node indices or a recompilation failure
-/// reject the whole edit set and leave the current graph unchanged.
-pub fn StereoDspTopologyController::queue_topology_edits(
+/// Queue the named replacement nodes for the next block boundary.
+pub fn StereoDspTopologyController::queue_replacement(
   self : StereoDspTopologyController,
-  edits : Array[GraphTopologyEdit],
+  nodes : Array[DspNode],
+  names : FixedArray[String],
 ) -> Result[Unit, GraphTopologyQueueError] {
-  self.0.queue_topology_edits_impl(edits, compile_stereo_graph)
+  self.0.queue_replacement_impl(nodes, names, compile_stereo_graph)
 }
 
 ///|
@@ -340,16 +301,29 @@ pub fn StereoDspTopologyController::process(
 ///|
 fn topology_control_updated_nodes_result(
   authoring_nodes : Array[DspNode],
+  names : FixedArray[String],
   compile_sample_rate : Double,
   controls : Array[GraphControl],
 ) -> Result[Array[DspNode], GraphControlError] {
   let updated_nodes = authoring_nodes.copy()
   for control in controls {
+    guard control.kind() is SetParam else { continue }
+    let name = control.node()
+    let position = @model.name_position(names, name)
+    guard position >= 0 else {
+      return Err(GraphControlError::UnknownNode(name))
+    }
     match
-      apply_topology_runtime_control_result(
-        updated_nodes, compile_sample_rate, control,
+      graph_control_value_result_from_runtime(
+        @runtime.updated_model_node_param_result(
+          updated_nodes[position],
+          name,
+          control.slot(),
+          control.value(),
+          compile_sample_rate,
+        ),
       ) {
-      Ok(_) => ()
+      Ok(updated) => updated_nodes[position] = updated
       Err(error) => return Err(error)
     }
   }
@@ -357,50 +331,21 @@ fn topology_control_updated_nodes_result(
 }
 
 ///|
-fn apply_topology_runtime_control_result(
-  nodes : Array[DspNode],
-  compile_sample_rate : Double,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  match control.kind() {
-    @model.GraphControlKind::SetParam => {
-      if control.node_index() < 0 || control.node_index() >= nodes.length() {
-        return Err(GraphControlError::InvalidNodeIndex(control.node_index()))
-      }
-      let updated = match
-        graph_control_value_result_from_runtime(
-          @runtime.updated_model_node_param_result(
-            nodes[control.node_index()],
-            control.node_index(),
-            control.slot(),
-            control.value(),
-            compile_sample_rate,
-          ),
-        ) {
-        Ok(updated) => updated
-        Err(error) => return Err(error)
-      }
-      nodes[control.node_index()] = updated
-      Ok(())
-    }
-    _ => Ok(())
-  }
-}
-
-///|
-/// Compile helper for mono graphs, returning `CompiledGraph` directly.
 fn compile_mono_graph(
   nodes : Array[DspNode],
+  names : FixedArray[String],
   context : DspContext,
 ) -> @runtime.CompiledGraph? {
-  @runtime.Dsp::compile_raw(nodes, context).map(fn(c) { c.raw_graph() })
+  @runtime.Dsp::compile_raw(nodes, names, context).map(fn(c) { c.raw_graph() })
 }
 
 ///|
-/// Compile helper for stereo graphs, returning `CompiledGraph` directly.
 fn compile_stereo_graph(
   nodes : Array[DspNode],
+  names : FixedArray[String],
   context : DspContext,
 ) -> @runtime.CompiledGraph? {
-  @runtime.StereoDsp::compile_raw(nodes, context).map(fn(c) { c.raw_graph() })
+  @runtime.StereoDsp::compile_raw(nodes, names, context).map(fn(c) {
+    c.raw_graph()
+  })
 }

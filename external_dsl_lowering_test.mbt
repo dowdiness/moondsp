@@ -1,6 +1,6 @@
 ///|
 struct ExternalLoweredGraphFixture {
-  nodes : Array[@moondsp.DspNode]
+  document : @moondsp.GraphDocument
   bindings : @moondsp.ControlBindingBuilder[String]
 }
 
@@ -11,18 +11,16 @@ enum ExternalLoweringError {
 }
 
 ///|
-fn valid_external_lowering_fixture() -> ExternalLoweredGraphFixture {
+fn valid_external_lowering_fixture() -> ExternalLoweredGraphFixture raise @moondsp.GraphDocumentError {
   {
-    // Generated from stable external IDs:
-    // "osc" -> authoring index 0, "amp" -> 1, "out" -> 2.
-    nodes: [
-      @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-      @moondsp.DspNode::gain(0, 0.3),
-      @moondsp.DspNode::output(1),
-    ],
+    document: @moondsp.GraphDocument::of([
+      ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+      ("amp", @moondsp.DspNode::gain("osc", 0.3)),
+      ("out", @moondsp.DspNode::output("amp")),
+    ]),
     bindings: @moondsp.ControlBindingBuilder()
-    .bind(key="freq", node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="gain", node_index=1, slot=@moondsp.GraphParamSlot::Value0),
+    .bind(key="freq", node="osc", slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key="gain", node="amp", slot=@moondsp.GraphParamSlot::Value0),
   }
 }
 
@@ -31,9 +29,9 @@ fn unresolved_external_reference_fixture() -> Result[
   ExternalLoweredGraphFixture,
   ExternalLoweringError,
 ] {
-  // An external DSL should reject unresolved stable IDs before it creates an
-  // Array[DspNode]; MoonDsp cannot recover source spans or name-resolution
-  // context from a sentinel node.
+  // An external DSL should reject unresolved stable IDs before it creates a
+  // graph document; MoonDsp cannot recover source spans or name-resolution
+  // context from an unresolved reference.
   Err(ExternalLoweringError::UnresolvedReference("filter:missing"))
 }
 
@@ -44,9 +42,9 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
     block_size=16,
   )
   let fixture = valid_external_lowering_fixture()
-  let template = @moondsp.AnalyzedGraph::analyze(fixture.nodes)
+  let template = @moondsp.AnalyzedGraph::analyze(fixture.document)
   let bindings = fixture.bindings.build(template).unwrap()
-  let compiled = @moondsp.Dsp::compile_result(template, context).unwrap()
+  let compiled = @moondsp.Dsp::compile(template, context).unwrap()
   let controls : Map[String, Double] = { "freq": 660.0, "gain": 0.25 }
   let resolved = bindings.resolve_controls(key => controls.get(key))
   @debug.assert_eq(resolved.length(), 2)
@@ -57,7 +55,7 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
 }
 
 ///|
-test "external DSL lowering contract: unresolved references reject before analyze" {
+test "external DSL lowering contract: unresolved references reject before document creation" {
   match unresolved_external_reference_fixture() {
     Err(ExternalLoweringError::UnresolvedReference(id)) =>
       @debug.assert_eq(id, "filter:missing")
@@ -72,24 +70,29 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     block_size=16,
   )
   let last_good = @moondsp.Dsp::compile_result(
-    @moondsp.AnalyzedGraph::analyze([
-      @moondsp.DspNode::constant(0.25),
-      @moondsp.DspNode::output(0),
-    ]),
+    @moondsp.AnalyzedGraph::analyze(
+      @moondsp.GraphDocument::of([
+        ("constant", @moondsp.DspNode::constant(0.25)),
+        ("out", @moondsp.DspNode::output("constant")),
+      ]),
+    ),
     context,
   ).unwrap()
-  let current_template = @moondsp.AnalyzedGraph::analyze([
-    @moondsp.DspNode::gain(99, 0.5),
-    @moondsp.DspNode::output(0),
-  ])
+  let current_template = @moondsp.AnalyzedGraph::analyze(
+    @moondsp.GraphDocument::of([
+      ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+      ("amp", @moondsp.DspNode::gain("osc", 1.0 / 0.0)),
+      ("out", @moondsp.DspNode::output("amp")),
+    ]),
+  )
   match @moondsp.Dsp::compile_result(current_template, context) {
-    Err(@moondsp.GraphCompileError::InvalidInput(index, kind, slot, input)) => {
-      @debug.assert_eq(index, 0)
+    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, slot, value)) => {
+      @debug.assert_eq(node, "amp")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Gain)
-      @debug.assert_eq(slot, @moondsp.GraphTopologyInputSlot::Input0)
-      @debug.assert_eq(input, 99)
+      @debug.assert_eq(slot, @moondsp.GraphParamSlot::Value0)
+      @debug.assert_eq(value, 1.0 / 0.0)
     }
-    _ => fail("expected invalid generated graph to report InvalidInput")
+    _ => fail("expected invalid generated graph to report InvalidParamValue")
   }
   let output = @moondsp.AudioBuffer::filled(16)
   last_good.process(context, output)

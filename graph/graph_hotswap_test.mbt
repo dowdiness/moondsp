@@ -20,17 +20,21 @@ test "compiled dsp hot swap crossfades equal-power between graphs" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let old_graph = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     context,
   ).unwrap()
   let new_graph = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(
@@ -78,17 +82,21 @@ test "compiled dsp hot swap can replace instantly" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let old_graph = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.25),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.25)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     context,
   ).unwrap()
   let new_graph = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.75),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.75)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
@@ -111,17 +119,21 @@ test "compiled dsp hot swap rejects incompatible replacement graph" {
     block_size=8,
   )
   let active = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     active_context,
   ).unwrap()
   let incompatible = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     incompatible_context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(active)
@@ -144,17 +156,21 @@ test "compiled dsp hot swap result reports sample rate mismatch" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let active = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     active_context,
   ).unwrap()
   let incompatible = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     incompatible_context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(active)
@@ -179,17 +195,21 @@ test "compiled dsp hot swap result reports block capacity mismatch" {
     block_size=HOT_SWAP_BLOCK_SIZE * 2,
   )
   let active = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     active_context,
   ).unwrap()
   let incompatible = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     incompatible_context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(active)
@@ -216,19 +236,23 @@ test "compiled dsp hot swap mirrors runtime param changes into pending graph" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let active = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("gain", @graph.DspNode::gain("source", 0.25)),
+        ("out", @graph.DspNode::output("gain")),
+      ]),
+    ),
     context,
   ).unwrap()
   let replacement = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.75),
-      @graph.DspNode::output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("gain", @graph.DspNode::gain("source", 0.75)),
+        ("out", @graph.DspNode::output("gain")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(
@@ -242,7 +266,7 @@ test "compiled dsp hot swap mirrors runtime param changes into pending graph" {
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   assert_true(
     hot_swap.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
     )
     is Ok(_),
   )
@@ -270,18 +294,22 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let active = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("gain", @graph.DspNode::gain("source", 0.25)),
+        ("out", @graph.DspNode::output("gain")),
+      ]),
+    ),
     context,
   ).unwrap()
   let replacement = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("out", @graph.DspNode::output("source")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(
@@ -291,18 +319,11 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
-  match hot_swap.set_param(1, @graph.GraphParamSlot::Value0, 0.5) {
-    Err(
-      @graph.GraphControlError::InvalidSlotForNode(
-        1,
-        @graph.DspNodeKind::Output,
-        @graph.GraphParamSlot::Value0,
-      ),
-    ) => ()
+  match hot_swap.set_param("gain", @graph.GraphParamSlot::Value0, 0.5) {
+    Err(@graph.GraphControlError::UnknownNode(name)) =>
+      @debug.assert_eq(name, "gain")
     other =>
-      fail(
-        "expected pending InvalidSlotForNode, got \{@debug.to_string(other)}",
-      )
+      fail("expected pending UnknownNode, got \{@debug.to_string(other)}")
   }
   hot_swap.process(context, first_block)
 
@@ -316,19 +337,23 @@ test "compiled stereo dsp hot swap crossfades equal-power between graphs" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let old_graph = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.0)),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let new_graph = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.StereoDspHotSwap::from_graph(
@@ -405,19 +430,23 @@ test "compiled stereo dsp hot swap result queues compatible graph" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let old_graph = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.0)),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let new_graph = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.StereoDspHotSwap::from_graph(old_graph)
@@ -446,19 +475,23 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let active = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.5),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(0.5)),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let replacement = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.StereoDspHotSwap::from_graph(
@@ -475,7 +508,7 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   assert_true(
     hot_swap.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 1.0),
+      @graph.GraphControl::set_param("pan", @graph.GraphParamSlot::Value0, 1.0),
     )
     is Ok(_),
   )
@@ -506,24 +539,31 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   let active = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::adsr(
-        attack_ms=0.01,
-        decay_ms=0.1,
-        sustain=0.5,
-        release_ms=0.2,
-      ),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        (
+          "source",
+          @graph.DspNode::adsr(
+            attack_ms=0.01,
+            decay_ms=0.1,
+            sustain=0.5,
+            release_ms=0.2,
+          ),
+        ),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let replacement = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("source", @graph.DspNode::constant(1.0)),
+        ("pan", @graph.DspNode::pan("source", 0.0)),
+        ("out", @graph.DspNode::stereo_output("pan")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.StereoDspHotSwap::from_graph(
@@ -532,9 +572,12 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
   )
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
-  match hot_swap.gate_on(0) {
+  match hot_swap.gate_on("source") {
     Err(
-      @graph.GraphControlError::InvalidGateNode(0, @graph.DspNodeKind::Constant),
+      @graph.GraphControlError::InvalidGateNode(
+        "source",
+        @graph.DspNodeKind::Constant,
+      ),
     ) => ()
     other =>
       fail("expected pending InvalidGateNode, got \{@debug.to_string(other)}")

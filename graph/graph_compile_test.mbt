@@ -4,14 +4,15 @@ test "compiled dsp rejects implicit stereo to mono output" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
+    ("out", @graph.DspNode::output("pan")),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context) is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
+    is None,
   )
 }
 
@@ -21,62 +22,59 @@ test "compiled dsp rejects stereo-only nodes" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let stereo_gain_nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::stereo_gain(input=0, amount=HALF_GAIN),
-    @graph.DspNode::output(1),
-  ]
-  let stereo_clip_nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::stereo_clip(input=0, threshold=STEREO_CLIP_THRESHOLD),
-    @graph.DspNode::output(1),
-  ]
-  let stereo_biquad_nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::stereo_biquad(
-      input=0,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
+  let stereo_gain = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("gain", @graph.DspNode::stereo_gain(input="src", amount=HALF_GAIN)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
+  let stereo_clip = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "clip",
+      @graph.DspNode::stereo_clip(input="src", threshold=STEREO_CLIP_THRESHOLD),
     ),
-    @graph.DspNode::output(1),
-  ]
-  let stereo_delay_nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::stereo_delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
+    ("out", @graph.DspNode::output("clip")),
+  ])
+  let stereo_biquad = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "filter",
+      @graph.DspNode::stereo_biquad(
+        input="src",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("filter")),
+  ])
+  let stereo_delay = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::stereo_delay(
+        input="src",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+      ),
+    ),
+    ("out", @graph.DspNode::output("delay")),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(
-      @graph.AnalyzedGraph::analyze(stereo_gain_nodes),
-      context,
-    )
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(stereo_gain), context)
     is None,
   )
   assert_true(
-    @graph.Dsp::compile(
-      @graph.AnalyzedGraph::analyze(stereo_clip_nodes),
-      context,
-    )
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(stereo_clip), context)
     is None,
   )
   assert_true(
-    @graph.Dsp::compile(
-      @graph.AnalyzedGraph::analyze(stereo_biquad_nodes),
-      context,
-    )
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(stereo_biquad), context)
     is None,
   )
   assert_true(
-    @graph.Dsp::compile(
-      @graph.AnalyzedGraph::analyze(stereo_delay_nodes),
-      context,
-    )
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(stereo_delay), context)
     is None,
   )
 }
@@ -87,18 +85,22 @@ test "compiled dsp rejects non-finite adsr parameters" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::adsr(
-      attack_ms=0.0 / 0.0,
-      decay_ms=ADSR_DECAY_MS,
-      sustain=HALF_GAIN,
-      release_ms=10.0,
+  let document = @graph.GraphDocument::of([
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=0.0 / 0.0,
+        decay_ms=ADSR_DECAY_MS,
+        sustain=HALF_GAIN,
+        release_ms=10.0,
+      ),
     ),
-    @graph.DspNode::output(0),
-  ]
+    ("out", @graph.DspNode::output("env")),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context) is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
+    is None,
   )
 }
 
@@ -108,22 +110,20 @@ test "compiled dsp rejects non-finite constants" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nan_nodes = [
-    @graph.DspNode::constant(0.0 / 0.0),
-    @graph.DspNode::output(0),
-  ]
-  let inf_nodes = [
-    @graph.DspNode::constant(1.0 / 0.0),
-    @graph.DspNode::output(0),
-  ]
+  let nan = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(0.0 / 0.0)),
+    ("out", @graph.DspNode::output("src")),
+  ])
+  let inf = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(1.0 / 0.0)),
+    ("out", @graph.DspNode::output("src")),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nan_nodes), context)
-    is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nan), context) is None,
   )
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(inf_nodes), context)
-    is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(inf), context) is None,
   )
 }
 
@@ -133,12 +133,15 @@ test "compile_result reports non-finite constant parameter" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [@graph.DspNode::constant(0.0 / 0.0), @graph.DspNode::output(0)]
+  let document = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(0.0 / 0.0)),
+    ("out", @graph.DspNode::output("constant")),
+  ])
 
   match
-    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(nodes), context) {
-    Err(@graph.GraphCompileError::InvalidParamValue(index, kind, slot, value)) => {
-      @debug.assert_eq(index, 0)
+    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
+    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, slot, value)) => {
+      @debug.assert_eq(name, "constant")
       @debug.assert_eq(kind, @graph.DspNodeKind::Constant)
       @debug.assert_eq(slot, @graph.GraphParamSlot::Value0)
       assert_true(value.is_nan())
@@ -148,50 +151,26 @@ test "compile_result reports non-finite constant parameter" {
 }
 
 ///|
-test "compile_result maps optimized errors back to authoring indices" {
+test "compile_result maps optimized errors back to authoring names" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(QUARTER_SAMPLE), // eliminated before compile
-    @graph.DspNode::constant(0.0 / 0.0),
-    @graph.DspNode::output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("unused", @graph.DspNode::constant(QUARTER_SAMPLE)),
+    ("nan", @graph.DspNode::constant(0.0 / 0.0)),
+    ("out", @graph.DspNode::output("nan")),
+  ])
 
   match
-    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(nodes), context) {
-    Err(@graph.GraphCompileError::InvalidParamValue(index, kind, slot, value)) => {
-      @debug.assert_eq(index, 1)
+    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
+    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, slot, value)) => {
+      @debug.assert_eq(name, "nan")
       @debug.assert_eq(kind, @graph.DspNodeKind::Constant)
       @debug.assert_eq(slot, @graph.GraphParamSlot::Value0)
       assert_true(value.is_nan())
     }
-    _ => fail("expected authoring-indexed InvalidParamValue")
-  }
-}
-
-///|
-test "compile_result preserves invalid authoring input before optimization" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let nodes = [
-    @graph.DspNode::constant(QUARTER_SAMPLE), // eliminated before compile
-    @graph.DspNode::gain(99, HALF_GAIN),
-    @graph.DspNode::output(1),
-  ]
-
-  match
-    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(nodes), context) {
-    Err(@graph.GraphCompileError::InvalidInput(index, kind, slot, input)) => {
-      @debug.assert_eq(index, 1)
-      @debug.assert_eq(kind, @graph.DspNodeKind::Gain)
-      @debug.assert_eq(slot, @graph.GraphTopologyInputSlot::Input0)
-      @debug.assert_eq(input, 99)
-    }
-    _ => fail("expected authoring-indexed InvalidInput")
+    _ => fail("expected name-indexed InvalidParamValue")
   }
 }
 
@@ -201,10 +180,12 @@ test "compile_result reports missing output" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [@graph.DspNode::constant(QUARTER_SAMPLE)]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
+  ])
 
   match
-    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(nodes), context) {
+    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
     Err(@graph.GraphCompileError::MissingOutput(kind)) =>
       @debug.assert_eq(kind, @graph.DspNodeKind::Output)
     _ => fail("expected MissingOutput")
@@ -217,10 +198,13 @@ test "compiled dsp rejects graphs without a final output node" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [@graph.DspNode::constant(QUARTER_SAMPLE)]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context) is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
+    is None,
   )
 }
 
@@ -230,14 +214,15 @@ test "compiled dsp rejects multiple output nodes" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(QUARTER_SAMPLE),
-    @graph.DspNode::output(0),
-    @graph.DspNode::output(0),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
+    ("out1", @graph.DspNode::output("src")),
+    ("out2", @graph.DspNode::output("src")),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context) is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
+    is None,
   )
 }
 
@@ -247,19 +232,23 @@ test "compiled dsp rejects invalid biquad parameters" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::biquad(
-      input=0,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=INVALID_NYQUIST_CUTOFF,
-      q=LOWPASS_Q,
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="src",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=INVALID_NYQUIST_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
+    ("out", @graph.DspNode::output("filter")),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), context) is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
+    is None,
   )
 }
 
@@ -269,18 +258,21 @@ test "compiled dsp topologically sorts declarative filter graph" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::output(1),
-    @graph.DspNode::biquad(
-      input=2,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=LOWPASS_CUTOFF,
-      q=LOWPASS_Q,
+  let document = @graph.GraphDocument::of([
+    ("out", @graph.DspNode::output("filter")),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="src",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
     ),
-    @graph.DspNode::constant(UNIT_SAMPLE),
-  ]
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -298,13 +290,13 @@ test "compiled dsp topologically sorts declarative node order" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::output(1),
-    @graph.DspNode::gain(2, HALF_GAIN),
-    @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("out", @graph.DspNode::output("amp")),
+    ("amp", @graph.DspNode::gain("osc", HALF_GAIN)),
+    ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -319,17 +311,39 @@ test "compiled dsp topologically sorts declarative node order" {
 }
 
 ///|
+test "GraphDocument::of rejects a missing input reference" {
+  let mut missing = ""
+  try
+    ignore(
+      @graph.GraphDocument::of([
+        ("unused", @graph.DspNode::constant(QUARTER_SAMPLE)),
+        ("amp", @graph.DspNode::gain("missing", HALF_GAIN)),
+      ]),
+    )
+  catch {
+    @graph.GraphDocumentError::MissingNodeId(name) => missing = name
+    _ => ()
+  } noraise {
+    _ => ()
+  }
+  @debug.assert_eq(missing, "missing")
+}
+
+///|
 test "compiled dsp optimizes constant subgraph during compilation" {
   // Build: Constant(3) * Constant(4) -> Output
   // After optimization: Constant(12) -> Output (only 2 nodes to compile)
-  let nodes : Array[@graph.DspNode] = [
-    @graph.DspNode::constant(3.0),
-    @graph.DspNode::constant(4.0),
-    @graph.DspNode::mul(0, 1),
-    @graph.DspNode::output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("left", @graph.DspNode::constant(3.0)),
+    ("right", @graph.DspNode::constant(4.0)),
+    ("product", @graph.DspNode::mul("left", "right")),
+    ("out", @graph.DspNode::output("product")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let compiled = @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), ctx)
+  let compiled = @graph.Dsp::compile(
+    @graph.AnalyzedGraph::analyze(document),
+    ctx,
+  )
   assert_true(compiled is Some(_))
   // Process and verify output = 12.0 (constant)
   let compiled = compiled.unwrap()
@@ -339,19 +353,22 @@ test "compiled dsp optimizes constant subgraph during compilation" {
 }
 
 ///|
-test "compiled dsp compile preserves authoring control indices" {
-  let nodes = [
-    @graph.DspNode::output(1),
-    @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ),
-  ]
+test "compiled dsp compile preserves named authoring controls" {
+  let document = @graph.GraphDocument::of([
+    ("out", @graph.DspNode::output("osc")),
+    ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
+  ])
   let ctx = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let compiled = @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nodes), ctx).unwrap()
+  let compiled = @graph.Dsp::compile(
+    @graph.AnalyzedGraph::analyze(document),
+    ctx,
+  ).unwrap()
 
   assert_true(
-    compiled.set_param(1, @graph.GraphParamSlot::Value0, 880.0) is Ok(_),
+    compiled.set_param("osc", @graph.GraphParamSlot::Value0, 880.0) is Ok(_),
   )
 }
 
@@ -361,13 +378,13 @@ test "compiled dsp delay node keeps zero-capacity default as passthrough" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(QUARTER_SAMPLE),
-    @graph.DspNode::delay(input=0, max_delay_samples=0),
-    @graph.DspNode::output(1),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
+    ("delay", @graph.DspNode::delay(input="src", max_delay_samples=0)),
+    ("out", @graph.DspNode::output("delay")),
+  ])
   let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(nodes),
+    @graph.AnalyzedGraph::analyze(document),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -386,37 +403,39 @@ test "compiled graphs reject delay feedback outside live supported range" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let mono_nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::delay(
-      input=0,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
-      feedback=CLAMPED_HIGH_DELAY_FEEDBACK,
+  let mono = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="src",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+        feedback=CLAMPED_HIGH_DELAY_FEEDBACK,
+      ),
     ),
-    @graph.DspNode::output(1),
-  ]
-  let stereo_nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_delay(
-      input=1,
-      max_delay_samples=DELAY_CAPACITY,
-      delay_samples=DELAY_SAMPLES,
-      feedback=CLAMPED_LOW_DELAY_FEEDBACK,
+    ("out", @graph.DspNode::output("delay")),
+  ])
+  let stereo = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
+    (
+      "delay",
+      @graph.DspNode::stereo_delay(
+        input="pan",
+        max_delay_samples=DELAY_CAPACITY,
+        delay_samples=DELAY_SAMPLES,
+        feedback=CLAMPED_LOW_DELAY_FEEDBACK,
+      ),
     ),
-    @graph.DspNode::stereo_output(2),
-  ]
+    ("out", @graph.DspNode::stereo_output("delay")),
+  ])
 
   assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(mono_nodes), context)
-    is None,
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(mono), context) is None,
   )
   assert_true(
-    @graph.StereoDsp::compile(
-      @graph.AnalyzedGraph::analyze(stereo_nodes),
-      context,
-    )
+    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(stereo), context)
     is None,
   )
 }
@@ -427,13 +446,13 @@ test "compiled stereo dsp rejects mono direct to stereo output" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::stereo_output(0),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("out", @graph.DspNode::stereo_output("src")),
+  ])
 
   assert_true(
-    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(nodes), context)
+    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(document), context)
     is None,
   )
 }
@@ -444,15 +463,15 @@ test "compiled stereo dsp rejects stereo post processing after pan" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_HARD_LEFT),
-    @graph.DspNode::gain(1, HALF_GAIN),
-    @graph.DspNode::stereo_output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("src", PAN_HARD_LEFT)),
+    ("gain", @graph.DspNode::gain("pan", HALF_GAIN)),
+    ("out", @graph.DspNode::stereo_output("gain")),
+  ])
 
   assert_true(
-    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(nodes), context)
+    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(document), context)
     is None,
   )
 }
@@ -463,15 +482,15 @@ test "compiled stereo dsp rejects stereo mixdown before stereo output" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_mixdown(1),
-    @graph.DspNode::stereo_output(2),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
+    ("mono", @graph.DspNode::stereo_mixdown("pan")),
+    ("out", @graph.DspNode::stereo_output("mono")),
+  ])
 
   assert_true(
-    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(nodes), context)
+    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(document), context)
     is None,
   )
 }
@@ -482,17 +501,17 @@ test "compiled stereo dsp rejects internal stereo mixdown roundtrip" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let nodes = [
-    @graph.DspNode::constant(UNIT_SAMPLE),
-    @graph.DspNode::pan(0, PAN_CENTER),
-    @graph.DspNode::stereo_mixdown(1),
-    @graph.DspNode::gain(2, HALF_GAIN),
-    @graph.DspNode::pan(3, PAN_CENTER),
-    @graph.DspNode::stereo_output(4),
-  ]
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("pan1", @graph.DspNode::pan("src", PAN_CENTER)),
+    ("mono", @graph.DspNode::stereo_mixdown("pan1")),
+    ("gain", @graph.DspNode::gain("mono", HALF_GAIN)),
+    ("pan2", @graph.DspNode::pan("gain", PAN_CENTER)),
+    ("out", @graph.DspNode::stereo_output("pan2")),
+  ])
 
   assert_true(
-    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(nodes), context)
+    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(document), context)
     is None,
   )
 }

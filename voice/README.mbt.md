@@ -54,17 +54,25 @@ test "start, render, and release a voice" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=16,
   )
-  let template = @graph.AnalyzedGraph::analyze([
-    @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
-    @graph.DspNode::adsr(
-      attack_ms=0.0,
-      decay_ms=0.0,
-      sustain=1.0,
-      release_ms=5.0,
-    ),
-    @graph.DspNode::envelope_gain(input=0, envelope=1, amount=0.25),
-    @graph.DspNode::output(2),
-  ])
+  let template = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
+      (
+        "env",
+        @graph.DspNode::adsr(
+          attack_ms=0.0,
+          decay_ms=0.0,
+          sustain=1.0,
+          release_ms=5.0,
+        ),
+      ),
+      (
+        "amp",
+        @graph.DspNode::envelope_gain(input="osc", envelope="env", amount=0.25),
+      ),
+      ("out", @graph.DspNode::output("amp")),
+    ]),
+  )
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let handle = pool.note_on([]).unwrap()
   let left = context.make_buffer()
@@ -87,8 +95,8 @@ whole pool.
 ## Per-note graph controls
 
 `VoicePool::note_on` accepts a transactional batch of `GraphControl` values.
-Controls target authoring indices in the template and are applied before its
-ADSR gates open.
+Controls target named nodes in the template and are applied before its ADSR
+gates open.
 
 ```mbt check
 ///|
@@ -97,13 +105,15 @@ test "set oscillator frequency for one voice" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let template = @graph.AnalyzedGraph::analyze([
-    @graph.DspNode::oscillator(@dsp.Waveform::Triangle, 220.0),
-    @graph.DspNode::output(0),
-  ])
+  let template = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Triangle, 220.0)),
+      ("out", @graph.DspNode::output("osc")),
+    ]),
+  )
   let pool = @voice.VoicePool(template, context, max_voices=2)
   let handle = pool.note_on([
-    @graph.GraphControl::set_param(0, @graph.GraphParamSlot::Value0, 440.0),
+    @graph.GraphControl::set_param("osc", @graph.GraphParamSlot::Value0, 440.0),
   ])
 
   assert_true(handle is Some(_))
@@ -132,10 +142,12 @@ test "a stolen handle cannot control its replacement" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.AnalyzedGraph::analyze([
-    @graph.DspNode::constant(0.25),
-    @graph.DspNode::output(0),
-  ])
+  let template = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("level", @graph.DspNode::constant(0.25)),
+      ("out", @graph.DspNode::output("level")),
+    ]),
+  )
   let pool = @voice.VoicePool(template, context, max_voices=1)
   let stale = pool.note_on([]).unwrap()
   let current = pool.note_on([]).unwrap()
@@ -157,7 +169,7 @@ reason. The deprecated Boolean wrappers collapse invalid and stale handles into
 
 `BoundVoicePool` couples a `VoicePool` with a `ControlBindingMap` validated
 against the same `AnalyzedGraph`. It converts named pattern controls into
-graph controls without making the pattern layer know graph indices.
+graph controls without making the pattern layer know graph node names.
 
 ```mbt check
 ///|
@@ -166,13 +178,15 @@ test "resolve a named control at note-on" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let template = @graph.AnalyzedGraph::analyze([
-    @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0),
-    @graph.DspNode::output(0),
-  ])
+  let template = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
+      ("out", @graph.DspNode::output("osc")),
+    ]),
+  )
   let bindings = @graph.ControlBindingBuilder().bind(
     key=@control.Control::Note,
-    node_index=0,
+    node="osc",
     slot=@graph.GraphParamSlot::Value0,
   )
   let pool = @voice.BoundVoicePool(template, context, bindings, max_voices=4)
@@ -186,7 +200,7 @@ test "resolve a named control at note-on" {
 
 `set_template` replaces the template and bindings transactionally. If graph or
 binding validation fails, the previous pair remains active. Notes already
-sounding keep their compiled graph and envelope-index snapshot.
+sounding keep their compiled graph and ADSR-name snapshot.
 The graph built for template admission is retained for the next note. Binding
 admission and template adoption do not compile that graph a second time.
 Rejected note controls leave both sounding voices and the retained graph's

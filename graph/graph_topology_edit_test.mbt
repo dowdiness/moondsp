@@ -4,12 +4,12 @@ test "compiled dsp topology controller crossfades a replaced node" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -19,7 +19,10 @@ test "compiled dsp topology controller crossfades a replaced node" {
 
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(1, @graph.DspNode::gain(0, 0.75)),
+      @graph.GraphTopologyEdit::replace_node(
+        "gain",
+        @graph.DspNode::gain("constant", 0.75),
+      ),
     )
     is Ok(_),
   )
@@ -58,20 +61,26 @@ test "compiled dsp topology controller rejects invalid edit batches transactiona
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(
     topology.queue_topology_edits([
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(0.5)),
-      @graph.GraphTopologyEdit::replace_node(2, @graph.DspNode::gain(1, 0.5)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(0.5),
+      ),
+      @graph.GraphTopologyEdit::replace_node(
+        "out",
+        @graph.DspNode::gain("gain", 0.5),
+      ),
     ])
     is Err(_),
   )
@@ -81,36 +90,38 @@ test "compiled dsp topology controller rejects invalid edit batches transactiona
 }
 
 ///|
-test "compiled dsp topology controller result reports invalid edit index" {
+test "compiled dsp topology controller result reports missing edit node" {
   let context = DspContext(
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   match
     topology.queue_topology_edits([
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(0.5)),
-      @graph.GraphTopologyEdit::replace_node(99, @graph.DspNode::constant(0.75)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(0.5),
+      ),
+      @graph.GraphTopologyEdit::replace_node(
+        "missing",
+        @graph.DspNode::constant(0.75),
+      ),
     ]) {
     Err(
       @graph.GraphTopologyQueueError::InvalidEdit(
-        index,
-        @graph.GraphTopologyEditError::InvalidNodeIndex(node_index),
+        @graph.GraphDocumentError::MissingNodeId(name),
       ),
-    ) => {
-      @debug.assert_eq(index, 1)
-      @debug.assert_eq(node_index, 99)
-    }
-    other => fail("expected InvalidEdit, got \{@debug.to_string(other)}")
+    ) => @debug.assert_eq(name, "missing")
+    other => fail("expected MissingNodeId, got \{@debug.to_string(other)}")
   }
   topology.process(context, output)
 
@@ -123,35 +134,37 @@ test "compiled dsp topology controller result reports invalid edit reason" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
   ).unwrap()
 
   match
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::rewire_input(
-        0,
+        "constant",
         @graph.GraphTopologyInputSlot::Input0,
-        1,
+        "gain",
       ),
     ) {
     Err(
       @graph.GraphTopologyQueueError::InvalidEdit(
-        index,
-        @graph.GraphTopologyEditError::UnsupportedInputSlot(
-          node_index,
-          @graph.GraphTopologyInputSlot::Input0,
-          @graph.DspNodeKind::Constant,
+        @graph.GraphDocumentError::Topology(
+          index,
+          @graph.GraphTopologyEditError::UnsupportedInputSlot(
+            node,
+            @graph.GraphTopologyInputSlot::Input0,
+            @graph.DspNodeKind::Constant,
+          ),
         ),
       ),
     ) => {
       @debug.assert_eq(index, 0)
-      @debug.assert_eq(node_index, 0)
+      @debug.assert_eq(node, "constant")
     }
     other =>
       fail("expected UnsupportedInputSlot, got \{@debug.to_string(other)}")
@@ -159,16 +172,19 @@ test "compiled dsp topology controller result reports invalid edit reason" {
   match
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_node(
-        2,
-        @graph.GraphTopologyInputSlot::Input0,
+        "constant_b",
         @graph.DspNode::constant(0.5),
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     ) {
     Err(
       @graph.GraphTopologyQueueError::InvalidEdit(
-        index,
-        @graph.GraphTopologyEditError::UnsupportedInsertTemplate(
-          @graph.DspNodeKind::Constant,
+        @graph.GraphDocumentError::Topology(
+          index,
+          @graph.GraphTopologyEditError::UnsupportedInsertTemplate(
+            @graph.DspNodeKind::Constant,
+          ),
         ),
       ),
     ) => @debug.assert_eq(index, 0)
@@ -183,18 +199,21 @@ test "compiled dsp topology controller result reports recompile rejection" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
   ).unwrap()
 
   match
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(2, @graph.DspNode::gain(1, 0.5)),
+      @graph.GraphTopologyEdit::replace_node(
+        "out",
+        @graph.DspNode::gain("gain", 0.5),
+      ),
     ) {
     Err(@graph.GraphTopologyQueueError::RecompileRejected) => ()
     other => fail("expected RecompileRejected, got \{@debug.to_string(other)}")
@@ -207,26 +226,32 @@ test "compiled dsp topology controller result reports pending swap" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
 
   match
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(0.5)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(0.5),
+      ),
     ) {
     Ok(_) => ()
     other => fail("expected Ok, got \{@debug.to_string(other)}")
   }
   match
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(0.25)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(0.25),
+      ),
     ) {
     Err(@graph.GraphTopologyQueueError::PendingSwap) => ()
     other => fail("expected PendingSwap, got \{@debug.to_string(other)}")
@@ -239,12 +264,12 @@ test "compiled dsp topology controller mirrors runtime params into queued edit" 
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -254,13 +279,16 @@ test "compiled dsp topology controller mirrors runtime params into queued edit" 
 
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(1, @graph.DspNode::gain(0, 0.75)),
+      @graph.GraphTopologyEdit::replace_node(
+        "gain",
+        @graph.DspNode::gain("constant", 0.75),
+      ),
     )
     is Ok(_),
   )
   assert_true(
     topology.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
     )
     is Ok(_),
   )
@@ -287,12 +315,12 @@ test "compiled dsp topology controller result reports pending graph control reje
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -300,14 +328,17 @@ test "compiled dsp topology controller result reports pending graph control reje
 
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(1, @graph.DspNode::mix(0, 0)),
+      @graph.GraphTopologyEdit::replace_node(
+        "gain",
+        @graph.DspNode::mix("constant", "constant"),
+      ),
     )
     is Ok(_),
   )
-  match topology.set_param(1, @graph.GraphParamSlot::Value0, 0.5) {
+  match topology.set_param("gain", @graph.GraphParamSlot::Value0, 0.5) {
     Err(
       @graph.GraphControlError::InvalidSlotForNode(
-        1,
+        "gain",
         @graph.DspNodeKind::Mix,
         @graph.GraphParamSlot::Value0,
       ),
@@ -328,12 +359,12 @@ test "compiled dsp topology controller rejected control batch does not mirror au
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -343,15 +374,22 @@ test "compiled dsp topology controller rejected control batch does not mirror au
 
   match
     topology.apply_controls([
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 0.5),
-      @graph.GraphControl::set_param(99, @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param(
+        "missing",
+        @graph.GraphParamSlot::Value0,
+        0.5,
+      ),
     ]) {
-    Err(@graph.GraphControlError::InvalidNodeIndex(99)) => ()
-    other => fail("expected InvalidNodeIndex, got \{@debug.to_string(other)}")
+    Err(@graph.GraphControlError::UnknownNode("missing")) => ()
+    other => fail("expected UnknownNode, got \{@debug.to_string(other)}")
   }
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(2.0)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(2.0),
+      ),
     )
     is Ok(_),
   )
@@ -368,12 +406,12 @@ test "compiled dsp topology controller preserves runtime params across later top
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.25),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.25)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -383,13 +421,16 @@ test "compiled dsp topology controller preserves runtime params across later top
 
   assert_true(
     topology.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
     )
     is Ok(_),
   )
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(2.0)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(2.0),
+      ),
     )
     is Ok(_),
   )
@@ -428,16 +469,16 @@ test "compiled dsp topology controller crossfades a rewired input" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(2.0),
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.5),
-      @graph.DspNode::gain(1, 0.5),
-      @graph.DspNode::mix(2, 3),
-      @graph.DspNode::mix(4, 3),
-      @graph.DspNode::output(5),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant_a", @graph.DspNode::constant(2.0)),
+      ("constant_b", @graph.DspNode::constant(1.0)),
+      ("gain_a", @graph.DspNode::gain("constant_a", 0.5)),
+      ("gain_b", @graph.DspNode::gain("constant_b", 0.5)),
+      ("mix_a", @graph.DspNode::mix("gain_a", "gain_b")),
+      ("mix_b", @graph.DspNode::mix("mix_a", "gain_b")),
+      ("out", @graph.DspNode::output("mix_b")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -448,9 +489,9 @@ test "compiled dsp topology controller crossfades a rewired input" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::rewire_input(
-        4,
+        "mix_a",
         @graph.GraphTopologyInputSlot::Input1,
-        0,
+        "constant_a",
       ),
     )
     is Ok(_),
@@ -490,16 +531,16 @@ test "compiled dsp topology controller rejects invalid rewires transactionally" 
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(2.0),
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.5),
-      @graph.DspNode::gain(1, 0.5),
-      @graph.DspNode::mix(2, 3),
-      @graph.DspNode::mix(4, 3),
-      @graph.DspNode::output(5),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant_a", @graph.DspNode::constant(2.0)),
+      ("constant_b", @graph.DspNode::constant(1.0)),
+      ("gain_a", @graph.DspNode::gain("constant_a", 0.5)),
+      ("gain_b", @graph.DspNode::gain("constant_b", 0.5)),
+      ("mix_a", @graph.DspNode::mix("gain_a", "gain_b")),
+      ("mix_b", @graph.DspNode::mix("mix_a", "gain_b")),
+      ("out", @graph.DspNode::output("mix_b")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -507,9 +548,9 @@ test "compiled dsp topology controller rejects invalid rewires transactionally" 
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::rewire_input(
-        2,
+        "gain_a",
         @graph.GraphTopologyInputSlot::Input1,
-        1,
+        "constant_b",
       ),
     )
     is Err(_),
@@ -525,8 +566,11 @@ test "compiled dsp topology controller crossfades an inserted node" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -537,9 +581,10 @@ test "compiled dsp topology controller crossfades an inserted node" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_node(
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        @graph.DspNode::gain(0, 0.5),
+        "gain",
+        @graph.DspNode::gain("constant", 0.5),
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Ok(_),
@@ -579,8 +624,11 @@ test "compiled dsp topology controller rejects invalid insert templates transact
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -588,9 +636,10 @@ test "compiled dsp topology controller rejects invalid insert templates transact
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_node(
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        @graph.DspNode::mix(0, 0),
+        "mix",
+        @graph.DspNode::mix("constant", "constant"),
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Err(_),
@@ -606,12 +655,12 @@ test "compiled dsp topology controller crossfades a deleted node" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.5),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.5)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -622,10 +671,10 @@ test "compiled dsp topology controller crossfades a deleted node" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::delete_node(
-        1,
-        2,
-        @graph.GraphTopologyInputSlot::Input0,
-        1,
+        "gain",
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
+        replacement="constant",
       ),
     )
     is Ok(_),
@@ -665,12 +714,12 @@ test "compiled dsp topology controller rejects invalid deletes transactionally" 
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.5),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.5)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -678,10 +727,10 @@ test "compiled dsp topology controller rejects invalid deletes transactionally" 
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::delete_node(
-        0,
-        2,
-        @graph.GraphTopologyInputSlot::Input0,
-        0,
+        "constant",
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
+        replacement="constant",
       ),
     )
     is Err(_),
@@ -697,8 +746,11 @@ test "compiled dsp topology controller insert delete roundtrip restores baseline
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -712,9 +764,10 @@ test "compiled dsp topology controller insert delete roundtrip restores baseline
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_node(
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        @graph.DspNode::gain(0, 0.5),
+        "gain",
+        @graph.DspNode::gain("constant", 0.5),
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Ok(_),
@@ -727,10 +780,10 @@ test "compiled dsp topology controller insert delete roundtrip restores baseline
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::delete_node(
-        2,
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        2,
+        "gain",
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
+        replacement="constant",
       ),
     )
     is Ok(_),
@@ -771,12 +824,12 @@ test "compiled dsp topology controller rejects deletes with mismatched retarget 
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::gain(0, 0.5),
-      @graph.DspNode::output(1),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("gain", @graph.DspNode::gain("constant", 0.5)),
+      ("out", @graph.DspNode::output("gain")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -784,10 +837,10 @@ test "compiled dsp topology controller rejects deletes with mismatched retarget 
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::delete_node(
-        1,
-        0,
-        @graph.GraphTopologyInputSlot::Input0,
-        1,
+        "gain",
+        retarget="constant",
+        slot=@graph.GraphTopologyInputSlot::Input0,
+        replacement="constant",
       ),
     )
     is Err(_),
@@ -803,12 +856,12 @@ test "compiled stereo dsp topology controller crossfades a replaced pan node" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("constant", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -821,7 +874,10 @@ test "compiled stereo dsp topology controller crossfades a replaced pan node" {
 
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(1, @graph.DspNode::pan(0, 1.0)),
+      @graph.GraphTopologyEdit::replace_node(
+        "pan",
+        @graph.DspNode::pan("constant", 1.0),
+      ),
     )
     is Ok(_),
   )
@@ -873,12 +929,12 @@ test "compiled stereo dsp topology controller rejects invalid edit batches trans
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("constant", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
   ).unwrap()
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -886,8 +942,14 @@ test "compiled stereo dsp topology controller rejects invalid edit batches trans
 
   assert_true(
     topology.queue_topology_edits([
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(0.5)),
-      @graph.GraphTopologyEdit::replace_node(2, @graph.DspNode::output(1)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(0.5),
+      ),
+      @graph.GraphTopologyEdit::replace_node(
+        "out",
+        @graph.DspNode::output("pan"),
+      ),
     ])
     is Err(_),
   )
@@ -911,12 +973,12 @@ test "compiled stereo dsp topology controller result queues valid edit" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("constant", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
   ).unwrap()
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -924,7 +986,10 @@ test "compiled stereo dsp topology controller result queues valid edit" {
 
   match
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(1, @graph.DspNode::pan(0, 1.0)),
+      @graph.GraphTopologyEdit::replace_node(
+        "pan",
+        @graph.DspNode::pan("constant", 1.0),
+      ),
     ) {
     Ok(_) => ()
     other => fail("expected Ok, got \{@debug.to_string(other)}")
@@ -941,12 +1006,12 @@ test "compiled stereo dsp topology controller accepts insert nodes" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("constant", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -960,9 +1025,10 @@ test "compiled stereo dsp topology controller accepts insert nodes" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_node(
-        2,
-        @graph.GraphTopologyInputSlot::Input0,
-        @graph.DspNode::stereo_gain(input=0, amount=0.5),
+        "stereo_gain",
+        @graph.DspNode::stereo_gain(input="constant", amount=0.5),
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Ok(_),
@@ -971,8 +1037,8 @@ test "compiled stereo dsp topology controller accepts insert nodes" {
   topology.process(context, second_left, second_right)
   topology.process(context, settled_left, settled_right)
 
-  // After insert: constant(1.0) -> pan(0,0.0) -> stereo_gain(0,0.5) ->
-  // stereo_output. Center pan = ~0.707, then * 0.5 = ~0.354
+  // After insert: constant -> pan -> stereo_gain(0.5) -> out.
+  // Center pan = ~0.707, then * 0.5 = ~0.354
   let expected = HOT_SWAP_CENTER_GAIN * 0.5
   assert_true(
     settled_left.every(sample => (sample - expected).abs() < HOT_SWAP_EPSILON),
@@ -988,14 +1054,14 @@ test "compiled stereo dsp topology controller accepts delete nodes" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  // Graph: constant -> pan -> stereo_gain -> stereo_output
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_gain(input=1, amount=0.5),
-      @graph.DspNode::stereo_output(2),
-    ],
+  let topology_doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(1.0)),
+    ("pan", @graph.DspNode::pan("constant", 0.0)),
+    ("stereo_gain", @graph.DspNode::stereo_gain(input="pan", amount=0.5)),
+    ("out", @graph.DspNode::stereo_output("stereo_gain")),
+  ])
+  let topology = @graph.StereoDspTopologyController::from_document(
+    topology_doc,
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -1006,15 +1072,14 @@ test "compiled stereo dsp topology controller accepts delete nodes" {
   let settled_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
-  // Delete the stereo_gain node (index 2), retarget stereo_output (index 3)
-  // to read from pan (replacement_source = 2 means self-resolve to its input)
+  // Remove the stereo gain and route the output directly from the pan.
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::delete_node(
-        2,
-        3,
-        @graph.GraphTopologyInputSlot::Input0,
-        2,
+        "stereo_gain",
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
+        replacement="pan",
       ),
     )
     is Ok(_),
@@ -1023,8 +1088,7 @@ test "compiled stereo dsp topology controller accepts delete nodes" {
   topology.process(context, second_left, second_right)
   topology.process(context, settled_left, settled_right)
 
-  // After delete: constant(1.0) -> pan(0, 0.0) -> stereo_output
-  // Center pan with gain 1.0 = ~0.707 on each channel
+  // Center pan with gain 1.0 = ~0.707 on each channel.
   assert_true(
     settled_left.every(sample => {
       (sample - HOT_SWAP_CENTER_GAIN).abs() < HOT_SWAP_EPSILON
@@ -1043,12 +1107,12 @@ test "compiled stereo dsp topology controller mirrors runtime params into queued
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("constant", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -1061,13 +1125,16 @@ test "compiled stereo dsp topology controller mirrors runtime params into queued
 
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(1, @graph.DspNode::pan(0, 1.0)),
+      @graph.GraphTopologyEdit::replace_node(
+        "pan",
+        @graph.DspNode::pan("constant", 1.0),
+      ),
     )
     is Ok(_),
   )
   assert_true(
     topology.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, -1.0),
+      @graph.GraphControl::set_param("pan", @graph.GraphParamSlot::Value0, -1.0),
     )
     is Ok(_),
   )
@@ -1097,21 +1164,21 @@ test "compiled stereo dsp topology controller set_param reports invalid value" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("constant", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
   ).unwrap()
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
-  match topology.set_param(1, @graph.GraphParamSlot::Value0, 0.0 / 0.0) {
+  match topology.set_param("pan", @graph.GraphParamSlot::Value0, 0.0 / 0.0) {
     Err(
       @graph.GraphControlError::InvalidParamValue(
-        1,
+        "pan",
         @graph.DspNodeKind::Pan,
         @graph.GraphParamSlot::Value0,
         _,
@@ -1139,17 +1206,17 @@ test "compiled stereo dsp topology controller crossfades a rewired input" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::constant(0.5),
-      @graph.DspNode::gain(0, 0.5),
-      @graph.DspNode::gain(1, 0.5),
-      @graph.DspNode::mix(2, 3),
-      @graph.DspNode::mix(4, 3),
-      @graph.DspNode::pan(5, 0.0),
-      @graph.DspNode::stereo_output(6),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant_a", @graph.DspNode::constant(1.0)),
+      ("constant_b", @graph.DspNode::constant(0.5)),
+      ("gain_a", @graph.DspNode::gain("constant_a", 0.5)),
+      ("gain_b", @graph.DspNode::gain("constant_b", 0.5)),
+      ("mix_a", @graph.DspNode::mix("gain_a", "gain_b")),
+      ("mix_b", @graph.DspNode::mix("mix_a", "gain_b")),
+      ("pan", @graph.DspNode::pan("mix_b", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -1163,9 +1230,9 @@ test "compiled stereo dsp topology controller crossfades a rewired input" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::rewire_input(
-        4,
+        "mix_a",
         @graph.GraphTopologyInputSlot::Input1,
-        0,
+        "constant_a",
       ),
     )
     is Ok(_),
@@ -1224,12 +1291,12 @@ test "compiled stereo dsp topology controller preserves runtime params across la
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.StereoDspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::pan(0, 0.0),
-      @graph.DspNode::stereo_output(1),
-    ],
+  let topology = @graph.StereoDspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("constant", 0.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -1242,13 +1309,16 @@ test "compiled stereo dsp topology controller preserves runtime params across la
 
   assert_true(
     topology.apply_controls([
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, -1.0),
+      @graph.GraphControl::set_param("pan", @graph.GraphParamSlot::Value0, -1.0),
     ])
     is Ok(_),
   )
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(0, @graph.DspNode::constant(0.5)),
+      @graph.GraphTopologyEdit::replace_node(
+        "constant",
+        @graph.DspNode::constant(0.5),
+      ),
     )
     is Ok(_),
   )
@@ -1290,9 +1360,11 @@ test "topology edit: insert chain of two gain nodes" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  // Graph: constant(1.0) -> output(0)
-  let topology = @graph.DspTopologyController::from_nodes(
-    [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -1304,9 +1376,12 @@ test "topology edit: insert chain of two gain nodes" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_chain(
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        [@graph.DspNode::gain(0, 0.5), @graph.DspNode::gain(0, 0.8)],
+        [
+          ("half", @graph.DspNode::gain("constant", 0.5)),
+          ("four_fifths", @graph.DspNode::gain("constant", 0.8)),
+        ],
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Ok(_),
@@ -1326,9 +1401,11 @@ test "topology edit: delete chain reverses insert chain" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  // Graph: constant(1.0) -> output(0)
-  let topology = @graph.DspTopologyController::from_nodes(
-    [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()
@@ -1340,9 +1417,12 @@ test "topology edit: delete chain reverses insert chain" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_chain(
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        [@graph.DspNode::gain(0, 0.5), @graph.DspNode::gain(0, 0.8)],
+        [
+          ("half", @graph.DspNode::gain("constant", 0.5)),
+          ("four_fifths", @graph.DspNode::gain("constant", 0.8)),
+        ],
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Ok(_),
@@ -1352,9 +1432,7 @@ test "topology edit: delete chain reverses insert chain" {
   topology.process(context, inserted_block)
   assert_true(inserted_block.every(sample => sample == 0.4))
 
-  // After insert: [constant(1.0), output(3), gain(0,0.5), gain(2,0.8)]
-  // Indices: 0=constant, 1=output, 2=gain(0.5), 3=gain(0.8)
-  // Delete chain from 2 to 3, retarget output (node 1) to constant (node 0)
+  // Delete the inserted chain and route the output back to the constant.
   let delete_first = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let delete_second = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let restored_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1362,11 +1440,11 @@ test "topology edit: delete chain reverses insert chain" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::delete_chain(
-        2,
-        3,
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        0,
+        start="half",
+        end="four_fifths",
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
+        replacement="constant",
       ),
     )
     is Ok(_),
@@ -1383,8 +1461,11 @@ test "topology edit: insert_chain rejects empty chain" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1392,9 +1473,9 @@ test "topology edit: insert_chain rejects empty chain" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_chain(
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
         [],
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Err(_),
@@ -1409,8 +1490,11 @@ test "topology edit: insert_chain rejects chain with binary node" {
     sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
-  let topology = @graph.DspTopologyController::from_nodes(
-    [@graph.DspNode::constant(1.0), @graph.DspNode::output(0)],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(1.0)),
+      ("out", @graph.DspNode::output("constant")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1419,9 +1503,12 @@ test "topology edit: insert_chain rejects chain with binary node" {
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::insert_chain(
-        1,
-        @graph.GraphTopologyInputSlot::Input0,
-        [@graph.DspNode::gain(0, 0.5), @graph.DspNode::mix(0, 0)],
+        [
+          ("gain", @graph.DspNode::gain("constant", 0.5)),
+          ("mix", @graph.DspNode::mix("constant", "constant")),
+        ],
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
       ),
     )
     is Err(_),
@@ -1437,26 +1524,26 @@ test "topology edit: delete_chain rejects chain with binary node" {
     block_size=HOT_SWAP_BLOCK_SIZE,
   )
   // Build a graph with a binary node (mix) in the potential delete range
-  let topology = @graph.DspTopologyController::from_nodes(
-    [
-      @graph.DspNode::constant(1.0),
-      @graph.DspNode::constant(0.5),
-      @graph.DspNode::mix(0, 1),
-      @graph.DspNode::output(2),
-    ],
+  let topology = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("constant_a", @graph.DspNode::constant(1.0)),
+      ("constant_b", @graph.DspNode::constant(0.5)),
+      ("mix", @graph.DspNode::mix("constant_a", "constant_b")),
+      ("out", @graph.DspNode::output("mix")),
+    ]),
     context,
   ).unwrap()
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
-  // Try to delete chain containing mix node (binary, has input1 >= 0)
+  // Try to delete a chain containing the binary mix node
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::delete_chain(
-        2,
-        2,
-        3,
-        @graph.GraphTopologyInputSlot::Input0,
-        0,
+        start="mix",
+        end="mix",
+        retarget="out",
+        slot=@graph.GraphTopologyInputSlot::Input0,
+        replacement="constant_a",
       ),
     )
     is Err(_),
@@ -1467,14 +1554,14 @@ test "topology edit: delete_chain rejects chain with binary node" {
 
 ///|
 test "topology edit preserves oscillator phase across recompilation" {
-  let nodes = [
-    @graph.DspNode::constant(440.0),
-    @graph.DspNode::oscillator_from(0, Waveform::Sine),
-    @graph.DspNode::output(1),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(440.0)),
+    ("osc", @graph.DspNode::oscillator_from("constant", Waveform::Sine)),
+    ("out", @graph.DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let controller = @graph.DspTopologyController::from_nodes(
-    nodes,
+  let controller = @graph.DspTopologyController::from_document(
+    doc,
     ctx,
     crossfade_samples=0,
   ).unwrap()
@@ -1485,9 +1572,10 @@ test "topology edit preserves oscillator phase across recompilation" {
 
   // Insert a gain(1.0) identity node — should not change output
   let edit = @graph.GraphTopologyEdit::insert_node(
-    2,
-    @graph.GraphTopologyInputSlot::Input0,
-    @graph.DspNode::gain(-1, 1.0),
+    "gain",
+    @graph.DspNode::gain("osc", 1.0),
+    retarget="out",
+    slot=@graph.GraphTopologyInputSlot::Input0,
   )
   assert_true(controller.queue_topology_edit(edit) is Ok(_))
   controller.process(ctx, buf) // applies the swap
@@ -1503,15 +1591,15 @@ test "topology edit preserves oscillator phase across recompilation" {
 
 ///|
 test "topology edit preserves stereo oscillator phase across recompilation" {
-  let nodes = [
-    @graph.DspNode::constant(440.0),
-    @graph.DspNode::oscillator_from(0, Waveform::Sine),
-    @graph.DspNode::pan(1, 0.0),
-    @graph.DspNode::stereo_output(2),
-  ]
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(440.0)),
+    ("osc", @graph.DspNode::oscillator_from("constant", Waveform::Sine)),
+    ("pan", @graph.DspNode::pan("osc", 0.0)),
+    ("out", @graph.DspNode::stereo_output("pan")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let controller = @graph.StereoDspTopologyController::from_nodes(
-    nodes,
+  let controller = @graph.StereoDspTopologyController::from_document(
+    doc,
     ctx,
     crossfade_samples=0,
   ).unwrap()
@@ -1523,9 +1611,10 @@ test "topology edit preserves stereo oscillator phase across recompilation" {
 
   // Insert a stereo_gain(1.0) identity node — should not change output
   let edit = @graph.GraphTopologyEdit::insert_node(
-    3,
-    @graph.GraphTopologyInputSlot::Input0,
-    @graph.DspNode::stereo_gain(input=-1, amount=1.0),
+    "stereo_gain",
+    @graph.DspNode::stereo_gain(input="pan", amount=1.0),
+    retarget="out",
+    slot=@graph.GraphTopologyInputSlot::Input0,
   )
   assert_true(controller.queue_topology_edit(edit) is Ok(_))
   controller.process(ctx, left, right) // applies the swap

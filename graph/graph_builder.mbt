@@ -1,5 +1,5 @@
 ///|
-/// A tagless interpretation that builds an `Array[DspNode]` graph.
+/// A tagless interpretation that builds a `GraphDocument`.
 ///
 /// Each `GraphBuilder` value carries a mutable node array and the index
 /// of the "current" node within that array.  Source nodes (`constant`,
@@ -7,20 +7,24 @@
 /// existing array, and binary ops merge two arrays when they originate
 /// from different sources.
 pub struct GraphBuilder {
-  priv nodes_ : Array[DspNode]
+  priv nodes_ : Array[@model.DspNode]
   priv index : Int32
 }
 
 ///|
-/// Return the accumulated node array.
-pub fn GraphBuilder::nodes(self : GraphBuilder) -> Array[DspNode] {
-  self.nodes_
+/// The built graph, its nodes named `n0`, `n1`, ... in build order.
+pub fn GraphBuilder::document(self : GraphBuilder) -> GraphDocument {
+  let names = FixedArray::makei(self.nodes_.length(), i => "n\{i}")
+  { raw: @authoring.GraphDocument(names, self.nodes_.copy()), }
 }
 
 ///|
 /// Merge `source` nodes into `target`, remapping indices by the target
 /// length.  Returns the offset applied (0 when arrays are identical).
-fn merge_into(target : Array[DspNode], source : Array[DspNode]) -> Int32 {
+fn merge_into(
+  target : Array[@model.DspNode],
+  source : Array[@model.DspNode],
+) -> Int32 {
   if physical_equal(target, source) {
     return 0
   }
@@ -34,8 +38,11 @@ fn merge_into(target : Array[DspNode], source : Array[DspNode]) -> Int32 {
 ///|
 /// Create a copy of `node` with `input0` and `input1` shifted by `offset`.
 /// Inputs that are `-1` (meaning "no input") are left unchanged.
-fn remap_node_by_offset(node : DspNode, offset : Int32) -> DspNode {
-  node_with_offset_inputs(node, offset)
+fn remap_node_by_offset(
+  node : @model.DspNode,
+  offset : Int32,
+) -> @model.DspNode {
+  @model.node_with_offset_inputs(node, offset)
 }
 
 // ---------------------------------------------------------------------------
@@ -44,7 +51,7 @@ fn remap_node_by_offset(node : DspNode, offset : Int32) -> DspNode {
 
 ///|
 pub impl ArithSym for GraphBuilder with fn constant(v) -> GraphBuilder {
-  { nodes_: [DspNode::constant(v)], index: 0, }
+  { nodes_: [@model.DspNode::constant(v)], index: 0, }
 }
 
 ///|
@@ -60,7 +67,7 @@ pub impl ArithSym for GraphBuilder with fn mul(a, b) -> GraphBuilder {
   let b_offset = merge_into(a.nodes_, b.nodes_)
   let b_index = b.index + b_offset
   let idx = a.nodes_.length()
-  a.nodes_.push(DspNode::mul(a.index, b_index))
+  a.nodes_.push(@model.DspNode::mul(a.index, b_index))
   { nodes_: a.nodes_, index: idx, }
 }
 
@@ -69,14 +76,14 @@ pub impl ArithSym for GraphBuilder with fn mix(a, b) -> GraphBuilder {
   let b_offset = merge_into(a.nodes_, b.nodes_)
   let b_index = b.index + b_offset
   let idx = a.nodes_.length()
-  a.nodes_.push(DspNode::mix(a.index, b_index))
+  a.nodes_.push(@model.DspNode::mix(a.index, b_index))
   { nodes_: a.nodes_, index: idx, }
 }
 
 ///|
 pub impl ArithSym for GraphBuilder with fn clip(self, threshold) -> GraphBuilder {
   let idx = self.nodes_.length()
-  self.nodes_.push(DspNode::clip(self.index, threshold))
+  self.nodes_.push(@model.DspNode::clip(self.index, threshold))
   { nodes_: self.nodes_, index: idx, }
 }
 
@@ -87,7 +94,7 @@ pub impl ArithSym for GraphBuilder with fn clip(self, threshold) -> GraphBuilder
 ///|
 pub impl DspSym for GraphBuilder with fn oscillator(freq, waveform) -> GraphBuilder {
   let idx = freq.nodes_.length()
-  freq.nodes_.push(DspNode::oscillator_from(freq.index, waveform))
+  freq.nodes_.push(@model.DspNode::oscillator_from(freq.index, waveform))
   { nodes_: freq.nodes_, index: idx, }
 }
 
@@ -102,13 +109,15 @@ pub extend GraphBuilder with @dowdiness/moondsp/dsp.DspSym::{
 
 ///|
 pub impl DspSym for GraphBuilder with fn noise(seed) -> GraphBuilder {
-  { nodes_: [DspNode::noise(seed)], index: 0, }
+  { nodes_: [@model.DspNode::noise(seed)], index: 0, }
 }
 
 ///|
 pub impl DspSym for GraphBuilder with fn adsr(a, d, s, r) -> GraphBuilder {
   {
-    nodes_: [DspNode::adsr(attack_ms=a, decay_ms=d, sustain=s, release_ms=r)],
+    nodes_: [
+      @model.DspNode::adsr(attack_ms=a, decay_ms=d, sustain=s, release_ms=r),
+    ],
     index: 0,
   }
 }
@@ -116,14 +125,14 @@ pub impl DspSym for GraphBuilder with fn adsr(a, d, s, r) -> GraphBuilder {
 ///|
 pub impl DspSym for GraphBuilder with fn gain(self, amount) -> GraphBuilder {
   let idx = self.nodes_.length()
-  self.nodes_.push(DspNode::gain(self.index, amount))
+  self.nodes_.push(@model.DspNode::gain(self.index, amount))
   { nodes_: self.nodes_, index: idx, }
 }
 
 ///|
 pub impl DspSym for GraphBuilder with fn output(self) -> GraphBuilder {
   let idx = self.nodes_.length()
-  self.nodes_.push(DspNode::output(self.index))
+  self.nodes_.push(@model.DspNode::output(self.index))
   { nodes_: self.nodes_, index: idx, }
 }
 
@@ -135,7 +144,7 @@ pub impl DspSym for GraphBuilder with fn output(self) -> GraphBuilder {
 pub impl FilterSym for GraphBuilder with fn biquad(self, mode, cutoff, q) -> GraphBuilder {
   let idx = self.nodes_.length()
   self.nodes_.push(
-    DspNode::biquad(input=self.index, mode~, cutoff_hz=cutoff, q~),
+    @model.DspNode::biquad(input=self.index, mode~, cutoff_hz=cutoff, q~),
   )
   { nodes_: self.nodes_, index: idx, }
 }
@@ -156,7 +165,7 @@ pub impl DelaySym for GraphBuilder with fn delay(
 ) -> GraphBuilder {
   let idx = self.nodes_.length()
   self.nodes_.push(
-    DspNode::delay(
+    @model.DspNode::delay(
       input=self.index,
       max_delay_samples=max_samples,
       delay_samples~,
@@ -176,7 +185,7 @@ pub extend GraphBuilder with @dowdiness/moondsp/dsp.DelaySym::{delay}
 ///|
 pub impl StereoSym for GraphBuilder with fn pan(self, position) -> GraphBuilder {
   let idx = self.nodes_.length()
-  self.nodes_.push(DspNode::pan(self.index, position))
+  self.nodes_.push(@model.DspNode::pan(self.index, position))
   { nodes_: self.nodes_, index: idx, }
 }
 
@@ -192,28 +201,28 @@ pub extend GraphBuilder with @dowdiness/moondsp/dsp.StereoSym::{
 ///|
 pub impl StereoSym for GraphBuilder with fn stereo_gain(self, amount) -> GraphBuilder {
   let idx = self.nodes_.length()
-  self.nodes_.push(DspNode::stereo_gain(input=self.index, amount~))
+  self.nodes_.push(@model.DspNode::stereo_gain(input=self.index, amount~))
   { nodes_: self.nodes_, index: idx, }
 }
 
 ///|
 pub impl StereoSym for GraphBuilder with fn stereo_clip(self, threshold) -> GraphBuilder {
   let idx = self.nodes_.length()
-  self.nodes_.push(DspNode::stereo_clip(input=self.index, threshold~))
+  self.nodes_.push(@model.DspNode::stereo_clip(input=self.index, threshold~))
   { nodes_: self.nodes_, index: idx, }
 }
 
 ///|
 pub impl StereoSym for GraphBuilder with fn stereo_mixdown(a) -> GraphBuilder {
   let idx = a.nodes_.length()
-  a.nodes_.push(DspNode::stereo_mixdown(a.index))
+  a.nodes_.push(@model.DspNode::stereo_mixdown(a.index))
   { nodes_: a.nodes_, index: idx, }
 }
 
 ///|
 pub impl StereoSym for GraphBuilder with fn stereo_output(a) -> GraphBuilder {
   let idx = a.nodes_.length()
-  a.nodes_.push(DspNode::stereo_output(a.index))
+  a.nodes_.push(@model.DspNode::stereo_output(a.index))
   { nodes_: a.nodes_, index: idx, }
 }
 
@@ -230,7 +239,7 @@ pub impl StereoFilterSym for GraphBuilder with fn stereo_biquad(
 ) -> GraphBuilder {
   let idx = self.nodes_.length()
   self.nodes_.push(
-    DspNode::stereo_biquad(input=self.index, mode~, cutoff_hz=cutoff, q~),
+    @model.DspNode::stereo_biquad(input=self.index, mode~, cutoff_hz=cutoff, q~),
   )
   { nodes_: self.nodes_, index: idx, }
 }
@@ -253,7 +262,7 @@ pub impl StereoDelaySym for GraphBuilder with fn stereo_delay(
 ) -> GraphBuilder {
   let idx = self.nodes_.length()
   self.nodes_.push(
-    DspNode::stereo_delay(
+    @model.DspNode::stereo_delay(
       input=self.index,
       max_delay_samples=max_samples,
       delay_samples~,
@@ -273,15 +282,16 @@ pub extend GraphBuilder with @dowdiness/moondsp/dsp.StereoDelaySym::{
 // ---------------------------------------------------------------------------
 
 ///|
-/// Walk a `DspNode` array and reconstruct the DSP graph through the tagless
-/// API, enabling round-trip testing (GraphBuilder -> nodes -> replay -> Eval).
-/// Returns `None` for empty arrays, invalid node references, or a sample
+/// Rebuild `document` through the tagless API, enabling round-trip testing
+/// (GraphBuilder -> document -> replay -> Eval). Returns `None` for an empty
+/// document, a node that reads a later one (a feedback edge), or a sample
 /// player, which the tagless API does not express.
 pub fn[
   T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym + StereoFilterSym + StereoDelaySym,
 ] replay(
-  nodes : Array[DspNode],
+  document : GraphDocument,
 ) -> T? {
+  let nodes = document.raw.nodes()
   let len = nodes.length()
   if len == 0 {
     return None
@@ -436,12 +446,9 @@ pub fn[
 }
 
 ///|
-/// Produce a AnalyzedGraph from the builder's current node list.
-/// Sugar over `AnalyzedGraph::analyze(self.nodes())` — exists
-/// because GraphBuilder is the canonical entry point and the runtime
-/// boundary is AnalyzedGraph. See ADR-0010.
+/// `AnalyzedGraph::analyze(self.document())`.
 pub fn GraphBuilder::analyze(self : GraphBuilder) -> AnalyzedGraph {
-  AnalyzedGraph::analyze(self.nodes())
+  AnalyzedGraph::analyze(self.document())
 }
 
 ///|

@@ -41,27 +41,42 @@ fn bus_doc(
 ///|
 fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.BoundVoicePool raise {
   @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze([
-      @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0),
-      @moondsp.DspNode::biquad(
-        input=0,
-        mode=@moondsp.BiquadMode::LowPass,
-        cutoff_hz=8000.0,
-        q=0.707,
-      ),
-      @moondsp.DspNode::adsr(
-        attack_ms=5.0,
-        decay_ms=10.0,
-        sustain=1.0,
-        release_ms=50.0,
-      ),
-      @moondsp.DspNode::envelope_gain(input=1, envelope=2, amount=1.0),
-      @moondsp.DspNode::output(3),
-    ]),
+    @moondsp.AnalyzedGraph::analyze(
+      @moondsp.GraphDocument::of([
+        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
+        (
+          "lpf",
+          @moondsp.DspNode::biquad(
+            input="osc",
+            mode=@moondsp.BiquadMode::LowPass,
+            cutoff_hz=8000.0,
+            q=0.707,
+          ),
+        ),
+        (
+          "env",
+          @moondsp.DspNode::adsr(
+            attack_ms=5.0,
+            decay_ms=10.0,
+            sustain=1.0,
+            release_ms=50.0,
+          ),
+        ),
+        (
+          "amp",
+          @moondsp.DspNode::envelope_gain(
+            input="lpf",
+            envelope="env",
+            amount=1.0,
+          ),
+        ),
+        ("out", @moondsp.DspNode::output("amp")),
+      ]),
+    ),
     ctx,
     @moondsp.ControlBindingBuilder().bind(
       key=@moondsp.Control::Lpf,
-      node_index=1,
+      node="lpf",
       slot=@moondsp.GraphParamSlot::Value0,
     ),
     max_voices=4,
@@ -152,10 +167,12 @@ fn bus_first_block_rms(
     block_size=BUS_BLOCK,
   )
   let pool = @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze([
-      @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0),
-      @moondsp.DspNode::output(0),
-    ]),
+    @moondsp.AnalyzedGraph::analyze(
+      @moondsp.GraphDocument::of([
+        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
+        ("out", @moondsp.DspNode::output("osc")),
+      ]),
+    ),
     ctx,
     @moondsp.ControlBindingBuilder().bind_voice(
       key=@moondsp.Control::Gain,

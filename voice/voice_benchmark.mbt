@@ -33,18 +33,21 @@ const BENCH_BLOCK_SIZE : Int32 = 128
 ///|
 /// Minimal wired-ADSR voice (4 nodes). Exercises the orphan-ADSR guard
 /// in the well-formed path; matches the smallest real voice in production.
-fn bench_minimal_voice_nodes() -> Array[@graph.DspNode] {
-  [
-    @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
-    @graph.DspNode::adsr(
-      attack_ms=5.0,
-      decay_ms=10.0,
-      sustain=0.6,
-      release_ms=50.0,
+fn bench_minimal_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentError {
+  @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=5.0,
+        decay_ms=10.0,
+        sustain=0.6,
+        release_ms=50.0,
+      ),
     ),
-    @graph.DspNode::mul(0, 1),
-    @graph.DspNode::output(2),
-  ]
+    ("amp", @graph.DspNode::mul("osc", "env")),
+    ("out", @graph.DspNode::output("amp")),
+  ])
 }
 
 ///|
@@ -54,64 +57,82 @@ fn bench_minimal_voice_nodes() -> Array[@graph.DspNode] {
 /// `oscillator_from`. Without `oscillator_from`, the modulator nodes
 /// would be dead-code-eliminated by `analyze` and this row would only
 /// measure a carrier-plus-env chain.
-fn bench_fm_voice_nodes() -> Array[@graph.DspNode] {
-  [
-    @graph.DspNode::constant(5.0), // 0: modulator base freq (Hz)
-    @graph.DspNode::oscillator_from(0, @dsp.Waveform::Sine), // 1: modulator
-    @graph.DspNode::gain(1, 200.0), // 2: FM depth
-    @graph.DspNode::constant(220.0), // 3: carrier base freq
-    @graph.DspNode::mix(3, 2), // 4: carrier_freq + modulation
-    @graph.DspNode::oscillator_from(4, @dsp.Waveform::Saw), // 5: carrier
-    @graph.DspNode::adsr(
-      attack_ms=5.0,
-      decay_ms=10.0,
-      sustain=0.6,
-      release_ms=50.0,
-    ), // 6: env
-    @graph.DspNode::mul(5, 6), // 7: amp-modulated carrier
-    @graph.DspNode::biquad(
-      input=7,
-      mode=@dsp.BiquadMode::LowPass,
-      cutoff_hz=1200.0,
-      q=0.707,
-    ), // 8: filter
-    @graph.DspNode::gain(8, 0.7), // 9: trim
-    @graph.DspNode::output(9), // 10: output
-  ]
+fn bench_fm_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentError {
+  @graph.GraphDocument::of([
+    ("mod_base", @graph.DspNode::constant(5.0)),
+    ("mod", @graph.DspNode::oscillator_from("mod_base", @dsp.Waveform::Sine)),
+    ("fm_depth", @graph.DspNode::gain("mod", 200.0)),
+    ("carrier_base", @graph.DspNode::constant(220.0)),
+    ("carrier_freq", @graph.DspNode::mix("carrier_base", "fm_depth")),
+    (
+      "carrier",
+      @graph.DspNode::oscillator_from("carrier_freq", @dsp.Waveform::Saw),
+    ),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=5.0,
+        decay_ms=10.0,
+        sustain=0.6,
+        release_ms=50.0,
+      ),
+    ),
+    ("amp", @graph.DspNode::mul("carrier", "env")),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="amp",
+        mode=@dsp.BiquadMode::LowPass,
+        cutoff_hz=1200.0,
+        q=0.707,
+      ),
+    ),
+    ("trim", @graph.DspNode::gain("filter", 0.7)),
+    ("out", @graph.DspNode::output("trim")),
+  ])
 }
 
 ///|
 /// Full voice (10 nodes): osc + noise → ADSR → filter → gain → delay → output.
 /// Largest realistic voice topology; the longest compile is the upper bound
 /// on the cost we're worried about.
-fn bench_full_voice_nodes() -> Array[@graph.DspNode] {
-  [
-    @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0), // 0: osc
-    @graph.DspNode::noise(42U), // 1: noise
-    @graph.DspNode::gain(1, 0.2), // 2: noise gain
-    @graph.DspNode::mix(0, 2), // 3: mix
-    @graph.DspNode::adsr(
-      attack_ms=5.0,
-      decay_ms=10.0,
-      sustain=0.6,
-      release_ms=50.0,
-    ), // 4: env
-    @graph.DspNode::mul(3, 4), // 5: modulated
-    @graph.DspNode::biquad(
-      input=5,
-      mode=@dsp.BiquadMode::LowPass,
-      cutoff_hz=1200.0,
-      q=0.707,
-    ), // 6: filter
-    @graph.DspNode::gain(6, 0.7), // 7: trim
-    @graph.DspNode::delay(
-      input=7,
-      max_delay_samples=4800,
-      delay_samples=2400,
-      feedback=0.3,
-    ), // 8: delay
-    @graph.DspNode::output(8), // 9: output
-  ]
+fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentError {
+  @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
+    ("noise", @graph.DspNode::noise(42U)),
+    ("noise_gain", @graph.DspNode::gain("noise", 0.2)),
+    ("mix", @graph.DspNode::mix("osc", "noise_gain")),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=5.0,
+        decay_ms=10.0,
+        sustain=0.6,
+        release_ms=50.0,
+      ),
+    ),
+    ("amp", @graph.DspNode::mul("mix", "env")),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="amp",
+        mode=@dsp.BiquadMode::LowPass,
+        cutoff_hz=1200.0,
+        q=0.707,
+      ),
+    ),
+    ("trim", @graph.DspNode::gain("filter", 0.7)),
+    (
+      "delay",
+      @graph.DspNode::delay(
+        input="trim",
+        max_delay_samples=4800,
+        delay_samples=2400,
+        feedback=0.3,
+      ),
+    ),
+    ("out", @graph.DspNode::output("delay")),
+  ])
 }
 
 // ---- Validation tests ----
@@ -156,8 +177,8 @@ test "bench voice: full_voice template compiles + pool accepts" {
 // WHY this isolates the validator: at iteration time the pool already
 // exists, slots are allocated, so the only work is validate_voice_template
 // (which IS Dsp::compile in the well-formed case) plus one
-// template-pointer assignment and an adsr_authoring_indices() snapshot.
-// That snapshot is O(node count); a single 4-10-node array scan is far
+// template-pointer assignment and an ADSR-name snapshot.
+// That snapshot is a reference assignment; a single 4-10-node scan is far
 // below the compile cost we are measuring.
 
 ///|

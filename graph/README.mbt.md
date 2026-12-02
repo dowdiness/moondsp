@@ -1,8 +1,8 @@
 # Compiled DSP graphs
 
-`graph` turns an authoring-order `Array[DspNode]` into a reusable DSP runtime.
-It validates topology, optimizes the graph once, compiles preallocated runtime
-state, applies live controls, and supports block-boundary replacement.
+`graph` accepts a named `GraphDocument` and compiles it into a reusable DSP
+runtime. It validates topology, optimizes the graph once, compiles preallocated
+runtime state, applies live controls, and supports block-boundary replacement.
 
 ## Architecture context
 
@@ -34,10 +34,10 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `DspNode`, `DspNodeKind`, `GraphBuilder` | `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `DspNode::stereo_output`, `GraphBuilder::analyze` |
+| **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `DspNode::stereo_output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
 | **Compilation** | `AnalyzedGraph`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `Dsp::compile_result`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile_result`, `StereoDsp::process` |
 | **Runtime Control** | `GraphControl`, `GraphParamSlot`, `ControlBindingMap` | `GraphControl::set_param`, `GraphControl::gate_on`, `GraphControl::gate_off`, `Dsp::apply_control`, `Dsp::apply_controls`, `ControlBindingMap::resolve_controls` |
-| **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument`, `GraphIndexMap` | `DspHotSwap::queue_swap`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::from_nodes`, `GraphDocument::index_map`, `GraphDocument::replace_node` |
+| **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
 | **Diagnostics & Errors** | `GraphCompileError`, `GraphControlError`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid slots, input mismatches, or hot-swap capacity differences |
 
 ## Analyze, compile, process
@@ -45,21 +45,21 @@ and low-level sample processing:
 The canonical boundary is:
 
 ```text
-Array[DspNode]
+GraphDocument
   -> AnalyzedGraph::analyze
   -> AnalyzedGraph
   -> Dsp::compile_result
   -> Dsp
 ```
-
 `AnalyzedGraph` is the only exchange type between graph authoring and runtime
 compilation. Analyze once and reuse the template when creating multiple runtime
 instances, such as the slots in a voice pool.
 
-Analysis preserves an authoring snapshot, including drafts that cannot execute.
-Compilation builds a checked internal `DspProgram` or `StereoDspProgram` before
-allocating runtime state. The program retains node order, feedback routing and
-compile context; each runtime instance owns its mutable parameters and histories.
+Analysis consumes a named authoring document and preserves its ordered
+snapshot, including drafts that cannot execute. Compilation builds a checked
+internal `DspProgram` or `StereoDspProgram` before allocating runtime state.
+The program retains authoring order, feedback routing and compile context; each
+runtime instance owns its mutable parameters and histories.
 
 ```mbt check
 ///|
@@ -68,12 +68,12 @@ test "compile and process a mono graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let nodes = [
-    @graph.DspNode::constant(0.5),
-    @graph.DspNode::gain(0, 0.4),
-    @graph.DspNode::output(1),
-  ]
-  let template = @graph.AnalyzedGraph::analyze(nodes)
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(0.5)),
+    ("amp", @graph.DspNode::gain("src", 0.4)),
+    ("out", @graph.DspNode::output("amp")),
+  ])
+  let template = @graph.AnalyzedGraph::analyze(document)
   let compiled = @graph.Dsp::compile_result(template, context).unwrap()
   let output = context.make_buffer()
 
@@ -83,32 +83,34 @@ test "compile and process a mono graph" {
 }
 ```
 
-Inputs are authoring indices. In the example, node `1` reads node `0`, and the
-terminal output reads node `1`. Nodes may appear out of dependency order; the
-compiler topologically sorts reachable nodes.
+Inputs refer to node names. In the example, `amp` reads `src`, and the terminal
+output reads `amp`. Entries may appear out of dependency order; the compiler
+topologically sorts reachable nodes.
 
 ## Compilation failures
 
 Prefer `compile_result` when the caller needs a rejection reason. Compilation
-rejects missing or multiple outputs, invalid references and parameters,
-unreachable nodes, and unsupported feedback cycles.
+rejects missing or multiple outputs, invalid parameters, unreachable nodes,
+and unsupported feedback cycles. `GraphDocument::of` validates node names and
+input references during authoring.
 
 ```mbt check
 ///|
-test "compile_result reports an invalid input" {
+test "compile_result reports a non-finite parameter" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let template = @graph.AnalyzedGraph::analyze([
-    @graph.DspNode::gain(9, 0.5),
-    @graph.DspNode::output(0),
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(0.0 / 0.0)),
+    ("out", @graph.DspNode::output("src")),
   ])
+  let template = @graph.AnalyzedGraph::analyze(document)
 
   match @graph.Dsp::compile_result(template, context) {
-    Err(@graph.GraphCompileError::InvalidInput(index, _, _, source)) => {
-      assert_eq(index, 0)
-      assert_eq(source, 9)
+    Err(@graph.GraphCompileError::InvalidParamValue(name, _, _, value)) => {
+      assert_eq(name, "src")
+      assert_true(value.is_nan())
     }
     _ => assert_true(false)
   }
@@ -120,9 +122,9 @@ same failures when the reason is not needed.
 
 ## Runtime controls
 
-`GraphControl` targets authoring indices, even after optimization and
-reordering. `apply_controls` validates a whole batch before mutation, then
-applies it in order. An invalid control rejects the complete batch.
+`GraphControl` targets node names, even after optimization and reordering.
+`apply_controls` validates a whole batch before mutation, then applies it in
+order. An invalid control rejects the complete batch.
 
 ```mbt check
 ///|
@@ -131,11 +133,12 @@ test "retune a compiled graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.AnalyzedGraph::analyze([
-    @graph.DspNode::constant(1.0),
-    @graph.DspNode::gain(0, 0.25),
-    @graph.DspNode::output(1),
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(1.0)),
+    ("amp", @graph.DspNode::gain("src", 0.25)),
+    ("out", @graph.DspNode::output("amp")),
   ])
+  let template = @graph.AnalyzedGraph::analyze(document)
   let compiled = @graph.Dsp::compile_result(template, context).unwrap()
   let output = context.make_buffer()
 
@@ -144,7 +147,7 @@ test "retune a compiled graph" {
 
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 0.75),
+      @graph.GraphControl::set_param("amp", @graph.GraphParamSlot::Value0, 0.75),
     )
     is Ok(_),
   )
@@ -169,11 +172,13 @@ test "compile a terminal stereo graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.AnalyzedGraph::analyze([
-    @graph.DspNode::constant(1.0),
-    @graph.DspNode::pan(0, -1.0),
-    @graph.DspNode::stereo_output(1),
-  ])
+  let template = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("src", @graph.DspNode::constant(1.0)),
+      ("pan", @graph.DspNode::pan("src", -1.0)),
+      ("out", @graph.DspNode::stereo_output("pan")),
+    ]),
+  )
   let compiled = @graph.StereoDsp::compile_result(template, context).unwrap()
   let left = context.make_buffer()
   let right = context.make_buffer()
@@ -203,17 +208,21 @@ test "replace a graph at a block boundary" {
     block_size=4,
   )
   let old_graph = @graph.Dsp::compile_result(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.25),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("src", @graph.DspNode::constant(0.25)),
+        ("out", @graph.DspNode::output("src")),
+      ]),
+    ),
     context,
   ).unwrap()
   let replacement = @graph.Dsp::compile_result(
-    @graph.AnalyzedGraph::analyze([
-      @graph.DspNode::constant(0.75),
-      @graph.DspNode::output(0),
-    ]),
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("src", @graph.DspNode::constant(0.75)),
+        ("out", @graph.DspNode::output("src")),
+      ]),
+    ),
     context,
   ).unwrap()
   let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
@@ -237,22 +246,18 @@ and restarts the fade; topology controllers reject another edit until adoption.
 
 ## Topology editing and stable identity
 
-`DspTopologyController` applies transactional `GraphTopologyEdit`
+`DspTopologyController` applies transactional, name-based `GraphTopologyEdit`
 batches, recompiles a replacement, and stages it through an internal hot-swap.
-`GraphDocument` adds stable `GraphNodeId` values and revisions for editors.
-Its `GraphIndexMap` translates stable identities into authoring indices for
-controls, bindings, and topology edits.
+`GraphDocument` owns the ordered node entries and revisions used by editors.
 
-Topology edits return their node snapshot and old-to-new index correspondence
-together. Document ID retirement uses that correspondence. Non-deleting edits
-copy compatible DSP histories into independent destination objects, retaining
-the replacement's ADSR and delay settings. Deleting edits still start fresh;
-delay history transfers only when buffer capacities match.
+Edits identify nodes and input references by name. New node ids must be fresh;
+deleted ids remain retired and cannot be reused. Compatible DSP histories
+follow surviving nodes by name and kind.
 
 Use these layers for structural live editing:
 
-1. edit a `GraphDocument` on the control side;
-2. derive controls or topology edits through its index map;
+1. create a `GraphDocument` on the control side;
+2. derive controls and topology edits using node names;
 3. queue the validated replacement;
 4. let the next process block adopt it.
 

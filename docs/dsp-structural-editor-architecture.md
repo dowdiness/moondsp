@@ -21,7 +21,7 @@ StructuralDoc
   -> Projection(text + source map)
   -> Local text edit bridge
   -> NormalizedDslGraph
-  -> Array[DspNode]
+  -> GraphDocument (named DspNodes)
   -> Dsp / StereoDsp
 ```
 
@@ -266,7 +266,8 @@ Expected responsibilities:
 
 ### 9.2 `DspNode` Lowering
 
-The normalized graph then lowers to `Array[DspNode]`.
+The normalized graph then lowers to a `GraphDocument` built with
+`GraphDocument::of([(name, DspNode)])`.
 
 This lowering stage should be deterministic and intentionally narrower than the
 editor document model. The editor may represent states that the runtime cannot
@@ -284,15 +285,20 @@ The architecture assumes reuse of current runtime update paths:
 
 ### 10.2 Structural ID to Runtime Mapping
 
-Because the current runtime APIs target authoring-order node indices, the
-editor/runtime bridge must maintain a per-version mapping:
+The current runtime APIs address nodes by name: `GraphDocument` entries,
+node inputs, `GraphControl`, control bindings, `GraphTopologyEdit`, and compile
+diagnostics all use node names. The editor/runtime bridge must maintain a
+mapping:
 
 ```text
-NodeId -> authoring_index
+NodeId -> node name
 ```
 
 This keeps the editor model ID-based while allowing reuse of current runtime
-APIs.
+APIs. Because names are stable across topology edits, a `NodeId` can keep one
+name for its whole lifetime; the bridge does not renumber nodes after inserts
+or deletes. A name a topology edit removes is retired and cannot name a new
+node.
 
 ### 10.3 Update Classification
 
@@ -303,7 +309,7 @@ The runtime bridge should prefer:
 3. full replacement
 
 This depends on a later diff layer, but the architecture assumes that the
-editor model will not expose runtime indices to users.
+editor model will not expose compiled runtime indices to users.
 
 ## 11. Collaboration Model
 

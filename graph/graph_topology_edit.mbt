@@ -13,106 +13,85 @@ pub extend GraphTopologyInputSlot with Eq::{not_equal, equal}
 pub extend GraphTopologyInputSlot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// Declarative topology edit applied in authoring order before recompilation.
-///
-/// Each variant carries exactly the fields it needs — no sentinel values.
+/// A topology edit of a `GraphDocument`, addressing nodes by name.
 pub(all) enum GraphTopologyEdit {
-  ReplaceNode(Int32, DspNode)
-  RewireInput(Int32, GraphTopologyInputSlot, Int32)
-  InsertNode(Int32, GraphTopologyInputSlot, DspNode)
-  DeleteNode(Int32, Int32, GraphTopologyInputSlot, Int32)
-  InsertChain(Int32, GraphTopologyInputSlot, Array[DspNode])
-  DeleteChain(Int32, Int32, Int32, GraphTopologyInputSlot, Int32)
+  ReplaceNode(String, DspNode)
+  RewireInput(String, GraphTopologyInputSlot, String)
+  InsertNode(String, DspNode, String, GraphTopologyInputSlot)
+  DeleteNode(String, String, GraphTopologyInputSlot, String)
+  InsertChain(Array[(String, DspNode)], String, GraphTopologyInputSlot)
+  DeleteChain(String, String, String, GraphTopologyInputSlot, String)
 }
 
 ///|
-/// Replace one authoring-order node, including its kind and input wiring.
+/// Replace the node named `node`, including its kind and input wiring.
 pub fn GraphTopologyEdit::replace_node(
-  node_index : Int32,
+  node : String,
   replacement : DspNode,
 ) -> GraphTopologyEdit {
-  ReplaceNode(node_index, replacement)
+  ReplaceNode(node, replacement)
 }
 
 ///|
-/// Rewire one authoring-order node input to a different upstream source.
+/// Rewire one input of the node named `node` to the node named `source`.
 pub fn GraphTopologyEdit::rewire_input(
-  node_index : Int32,
-  input_slot : GraphTopologyInputSlot,
-  source_index : Int32,
+  node : String,
+  slot : GraphTopologyInputSlot,
+  source : String,
 ) -> GraphTopologyEdit {
-  RewireInput(node_index, input_slot, source_index)
+  RewireInput(node, slot, source)
 }
 
 ///|
-/// Insert one unary authoring-order node and retarget one downstream input to
-/// the inserted node.
-///
-/// This first slice appends the inserted node at the end of the authoring
-/// array so existing node indices remain stable across the staged replacement.
-/// `retarget_node_index` and `retarget_input_slot` identify the downstream
-/// input that will be rerouted to the inserted node. The inserted node itself
-/// inherits that input's previous upstream source as its own `input0`.
+/// Add the unary `node`, named `name`, into input `slot` of the node named
+/// `retarget`: the new node reads what that input read, and the input reads
+/// the new node. The names `node` itself gives its inputs are not used.
 pub fn GraphTopologyEdit::insert_node(
-  retarget_node_index : Int32,
-  retarget_input_slot : GraphTopologyInputSlot,
-  inserted_node : DspNode,
+  name : String,
+  node : DspNode,
+  retarget~ : String,
+  slot~ : GraphTopologyInputSlot,
 ) -> GraphTopologyEdit {
-  InsertNode(retarget_node_index, retarget_input_slot, inserted_node)
+  InsertNode(name, node, retarget, slot)
 }
 
 ///|
-/// Delete one unary authoring-order node and retarget one downstream input to a
-/// replacement upstream source.
-///
-/// This first slice is the inverse of append-only `InsertNode`: it only
-/// supports deleting unary nodes on the mono path, and the caller must provide
-/// the downstream target plus the replacement upstream source explicitly.
+/// Remove the unary node named `node`, whose one consumer is input `slot` of
+/// the node named `retarget`; that input reads the node named `replacement`.
 pub fn GraphTopologyEdit::delete_node(
-  delete_node_index : Int32,
-  retarget_node_index : Int32,
-  retarget_input_slot : GraphTopologyInputSlot,
-  replacement_source_index : Int32,
+  node : String,
+  retarget~ : String,
+  slot~ : GraphTopologyInputSlot,
+  replacement~ : String,
 ) -> GraphTopologyEdit {
-  DeleteNode(
-    delete_node_index, retarget_node_index, retarget_input_slot, replacement_source_index,
-  )
+  DeleteNode(node, retarget, slot, replacement)
 }
 
 ///|
-/// Insert a chain of unary authoring-order nodes and retarget one downstream
-/// input to the last node in the chain.
-///
-/// Each node in the chain is appended at the end of the authoring array. The
-/// first chain node inherits the previous upstream source of the retarget
-/// input; each subsequent chain node reads from the preceding chain node. The
-/// retarget input is then rerouted to the last chain node.
+/// Add a chain of unary nodes into input `slot` of the node named
+/// `retarget`: the first reads what that input read, each next node reads the
+/// one before, and the input reads the last. The names the nodes themselves
+/// give their inputs are not used.
 pub fn GraphTopologyEdit::insert_chain(
-  retarget_node : Int32,
-  input_slot : GraphTopologyInputSlot,
-  chain_nodes : Array[DspNode],
+  chain : Array[(String, DspNode)],
+  retarget~ : String,
+  slot~ : GraphTopologyInputSlot,
 ) -> GraphTopologyEdit {
-  InsertChain(retarget_node, input_slot, chain_nodes)
+  InsertChain(chain, retarget, slot)
 }
 
 ///|
-/// Delete a contiguous chain of unary authoring-order nodes and retarget one
-/// downstream input to a replacement upstream source.
-///
-/// All nodes from `start_node` through `end_node` (inclusive) must be unary
-/// and each must feed exactly one downstream consumer. The retarget input of
-/// `retarget_node` is rerouted to `replacement_source`, and every node in the
-/// chain is removed with index compaction.
+/// Remove the chain of unary nodes from `start` to `end`, each feeding the
+/// next, whose one consumer is input `slot` of the node named `retarget`;
+/// that input reads the node named `replacement`.
 pub fn GraphTopologyEdit::delete_chain(
-  start_node : Int32,
-  end_node : Int32,
-  retarget_node : Int32,
-  input_slot : GraphTopologyInputSlot,
-  replacement_source : Int32,
+  start~ : String,
+  end~ : String,
+  retarget~ : String,
+  slot~ : GraphTopologyInputSlot,
+  replacement~ : String,
 ) -> GraphTopologyEdit {
-  DeleteChain(
-    start_node, end_node, retarget_node, input_slot, replacement_source,
-  )
+  DeleteChain(start, end, retarget, slot, replacement)
 }
 
 ///|
@@ -136,117 +115,38 @@ fn graph_topology_input_slot_from_staging(
 }
 
 ///|
-fn GraphTopologyEdit::to_staging(
-  self : GraphTopologyEdit,
-) -> @staging.GraphTopologyEdit {
-  match self {
-    ReplaceNode(index, replacement) =>
-      @staging.GraphTopologyEdit::replace_node(index, replacement.raw())
-    RewireInput(index, input_slot, source_index) =>
-      @staging.GraphTopologyEdit::rewire_input(
-        index,
-        input_slot.to_staging(),
-        source_index,
-      )
-    InsertNode(retarget_index, input_slot, inserted_node) =>
-      @staging.GraphTopologyEdit::insert_node(
-        retarget_index,
-        input_slot.to_staging(),
-        inserted_node.raw(),
-      )
-    DeleteNode(
-      delete_index,
-      retarget_index,
-      input_slot,
-      replacement_source_index,
-    ) =>
-      @staging.GraphTopologyEdit::delete_node(
-        delete_index,
-        retarget_index,
-        input_slot.to_staging(),
-        replacement_source_index,
-      )
-    InsertChain(retarget_index, input_slot, chain_nodes) =>
-      @staging.GraphTopologyEdit::insert_chain(
-        retarget_index,
-        input_slot.to_staging(),
-        dsp_nodes_to_model(chain_nodes),
-      )
-    DeleteChain(
-      start_index,
-      end_index,
-      retarget_index,
-      input_slot,
-      replacement_source_index,
-    ) =>
-      @staging.GraphTopologyEdit::delete_chain(
-        start_index,
-        end_index,
-        retarget_index,
-        input_slot.to_staging(),
-        replacement_source_index,
-      )
-  }
+/// This node with each named input at placeholder position 0: its shape
+/// (which inputs it has), for queries and for edits that rewire it.
+fn DspNode::shape(self : DspNode) -> @model.DspNode {
+  @model.node_with_inputs(
+    self.body,
+    input0=if self.input0 is Some(_) { 0 } else { -1 },
+    input1=if self.input1 is Some(_) { 0 } else { -1 },
+  )
 }
 
 ///|
-fn graph_topology_edit_from_staging(
-  edit : @staging.GraphTopologyEdit,
-) -> GraphTopologyEdit {
-  match edit {
-    @staging.GraphTopologyEdit::ReplaceNode(index, replacement) =>
-      GraphTopologyEdit::replace_node(index, DspNode::from_model(replacement))
-    @staging.GraphTopologyEdit::RewireInput(index, input_slot, source_index) =>
-      GraphTopologyEdit::rewire_input(
-        index,
-        graph_topology_input_slot_from_staging(input_slot),
-        source_index,
+/// Apply `edit` to the internal document `raw`.
+fn GraphTopologyEdit::apply_to(
+  self : GraphTopologyEdit,
+  raw : @authoring.GraphDocument,
+) -> @authoring.GraphDocument raise @authoring.GraphDocumentError {
+  match self {
+    ReplaceNode(node, replacement) =>
+      raw.replace_node(node, replacement.resolve(raw.names()))
+    RewireInput(node, slot, source) =>
+      raw.rewire_input(node, slot.to_staging(), source)
+    InsertNode(name, node, retarget, slot) =>
+      raw.insert_node(name, node.shape(), retarget, slot.to_staging())
+    DeleteNode(node, retarget, slot, replacement) =>
+      raw.delete_node(node, retarget, slot.to_staging(), replacement)
+    InsertChain(chain, retarget, slot) =>
+      raw.insert_chain(
+        chain.map(entry => (entry.0, entry.1.shape())),
+        retarget,
+        slot.to_staging(),
       )
-    @staging.GraphTopologyEdit::InsertNode(
-      retarget_index,
-      input_slot,
-      inserted_node,
-    ) =>
-      GraphTopologyEdit::insert_node(
-        retarget_index,
-        graph_topology_input_slot_from_staging(input_slot),
-        DspNode::from_model(inserted_node),
-      )
-    @staging.GraphTopologyEdit::DeleteNode(
-      delete_index,
-      retarget_index,
-      input_slot,
-      replacement_source_index,
-    ) =>
-      GraphTopologyEdit::delete_node(
-        delete_index,
-        retarget_index,
-        graph_topology_input_slot_from_staging(input_slot),
-        replacement_source_index,
-      )
-    @staging.GraphTopologyEdit::InsertChain(
-      retarget_index,
-      input_slot,
-      chain_nodes,
-    ) =>
-      GraphTopologyEdit::insert_chain(
-        retarget_index,
-        graph_topology_input_slot_from_staging(input_slot),
-        dsp_nodes_from_model(chain_nodes),
-      )
-    @staging.GraphTopologyEdit::DeleteChain(
-      start_index,
-      end_index,
-      retarget_index,
-      input_slot,
-      replacement_source_index,
-    ) =>
-      GraphTopologyEdit::delete_chain(
-        start_index,
-        end_index,
-        retarget_index,
-        graph_topology_input_slot_from_staging(input_slot),
-        replacement_source_index,
-      )
+    DeleteChain(start, end, retarget, slot, replacement) =>
+      raw.delete_chain(start, end, retarget, slot.to_staging(), replacement)
   }
 }

@@ -1,10 +1,10 @@
 ///|
-fn patch(frequency : Double) -> Array[@graph.DspNode] {
-  [
-    @graph.DspNode::oscillator(@dsp.Waveform::Sine, frequency),
-    @graph.DspNode::gain(0, 0.1),
-    @graph.DspNode::output(1),
-  ]
+fn patch(frequency : Double) -> @graph.GraphDocument raise {
+  @graph.GraphDocument::of([
+    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, frequency)),
+    ("gain", @graph.DspNode::gain("osc", 0.1)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
 }
 
 ///|
@@ -111,7 +111,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   )
   let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
   let invalid = try {
-    let _ = engine.mount([])
+    let _ = engine.mount(@graph.GraphDocument::of([]))
     None
   } catch {
     error => Some(error)
@@ -162,9 +162,9 @@ test "mounted control batches are atomic and lifecycle-aware" {
   let sound = engine.mount(patch(440.0))
   let rejected = try {
     sound.apply_controls([
-      @graph.GraphControl::set_param(1, @graph.GraphParamSlot::Value0, 0.2),
+      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.2),
       @graph.GraphControl::set_param(
-        1,
+        "gain",
         @graph.GraphParamSlot::DelaySamples,
         1.0,
       ),
@@ -177,7 +177,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
     is Some(
       @engine.GraphEngineError::ControlRejected(
         @graph.GraphControlError::InvalidSlotForNode(
-          1,
+          "gain",
           @graph.DspNodeKind::Gain,
           @graph.GraphParamSlot::DelaySamples,
         ),
@@ -195,7 +195,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   )
   sound.unmount()
   let after_unmount = try {
-    sound.apply_controls([@graph.GraphControl::gate_on(0)])
+    sound.apply_controls([@graph.GraphControl::gate_on("osc")])
     None
   } catch {
     error => Some(error)
@@ -206,7 +206,11 @@ test "mounted control batches are atomic and lifecycle-aware" {
   engine.close()
   let after_close = try {
     other.apply_controls([
-      @graph.GraphControl::set_param(0, @graph.GraphParamSlot::Value0, 440.0),
+      @graph.GraphControl::set_param(
+        "osc",
+        @graph.GraphParamSlot::Value0,
+        440.0,
+      ),
     ])
     None
   } catch {
@@ -231,6 +235,7 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
   engine.close()
   engine.close()
   retired.unmount()
+  let late = patch(440.0)
   let errors = [
     try {
       sound.play()
@@ -251,7 +256,7 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
       error => Some(error)
     },
     try {
-      let _ = engine.mount(patch(440.0))
+      let _ = engine.mount(late)
       None
     } catch {
       error => Some(error)
@@ -295,24 +300,31 @@ test "public controls reject orphan targets atomically without changing defaults
     block_size=128,
   )
   let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
-  let nodes = [
-    @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0),
-    @graph.DspNode::oscillator(@dsp.Waveform::Square, 375.0),
-    @graph.DspNode::adsr(
-      attack_ms=0.0,
-      decay_ms=0.0,
-      sustain=1.0,
-      release_ms=0.0,
+  let document = @graph.GraphDocument::of([
+    ("osc1", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0)),
+    ("osc2", @graph.DspNode::oscillator(@dsp.Waveform::Square, 375.0)),
+    (
+      "env",
+      @graph.DspNode::adsr(
+        attack_ms=0.0,
+        decay_ms=0.0,
+        sustain=1.0,
+        release_ms=0.0,
+      ),
     ),
-    @graph.DspNode::mul(1, 2),
-    @graph.DspNode::gain(3, 0.1),
-    @graph.DspNode::output(4),
-  ]
-  let sound = engine.mount(nodes)
+    ("mix", @graph.DspNode::mul("osc2", "env")),
+    ("gain", @graph.DspNode::gain("mix", 0.1)),
+    ("out", @graph.DspNode::output("gain")),
+  ])
+  let sound = engine.mount(document)
   let rejected = try {
     sound.apply_controls([
-      @graph.GraphControl::gate_on(2),
-      @graph.GraphControl::set_param(0, @graph.GraphParamSlot::Value0, 440.0),
+      @graph.GraphControl::gate_on("env"),
+      @graph.GraphControl::set_param(
+        "osc1",
+        @graph.GraphParamSlot::Value0,
+        440.0,
+      ),
     ])
     None
   } catch {
@@ -321,7 +333,7 @@ test "public controls reject orphan targets atomically without changing defaults
   guard rejected
     is Some(
       @engine.GraphEngineError::ControlRejected(
-        @graph.GraphControlError::OrphanNode(0),
+        @graph.GraphControlError::OrphanNode("osc1"),
       ),
     ) else {
     fail("expected optimized-away target rejection")
@@ -330,7 +342,7 @@ test "public controls reject orphan targets atomically without changing defaults
   let output = ctx.make_buffer()
   engine.process(output)
   assert_true(output.all(x => x == 0.0))
-  sound.apply_controls([@graph.GraphControl::gate_on(2)])
+  sound.apply_controls([@graph.GraphControl::gate_on("env")])
   engine.process(output)
   // Validation changed neither the gate nor the compile-time gain of 0.1.
   for i in 8..<128 {

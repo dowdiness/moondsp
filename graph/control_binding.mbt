@@ -100,7 +100,7 @@ fn VoiceParam::from_model(param : @binding.VoiceParam) -> VoiceParam {
 #derive(Debug, Eq)
 pub(all) enum ControlTarget {
   Graph(
-    node~ : Int32,
+    node~ : String,
     slot~ : GraphParamSlot,
     unit~ : ControlUnit,
     scale~ : Double,
@@ -148,17 +148,17 @@ pub fn[K] ControlBinding::ControlBinding(
 ///|
 #derive(Debug, Eq)
 pub(all) enum ControlBindingError[K] {
-  InvalidNodeIndex(Int32)
-  InvalidSlotForNode(Int32, GraphParamSlot)
+  UnknownNode(String)
+  InvalidSlotForNode(String, GraphParamSlot)
   /// The key binds this graph parameter twice.
-  DuplicateGraphBinding(K, Int32, GraphParamSlot)
+  DuplicateGraphBinding(K, String, GraphParamSlot)
   /// The key binds this voice-frame parameter twice.
   DuplicateVoiceBinding(K, VoiceParam)
   /// The key's scale on a graph parameter is zero or not finite.
   InvalidScale(K)
-  /// Binding (key, node_index) targets a template node that
-  /// optimize_graph eliminated. Prevents silent set_param no-ops.
-  OrphanBinding(K, Int32)
+  /// Binding (key, node) targets a template node that optimize_graph
+  /// eliminated. Prevents silent set_param no-ops.
+  OrphanBinding(K, String)
 }
 
 ///|
@@ -172,11 +172,11 @@ fn[K] control_binding_error_from_internal(
   error : @binding.ControlBindingError[K],
 ) -> ControlBindingError[K] {
   match error {
-    @binding.ControlBindingError::InvalidNodeIndex(index) =>
-      ControlBindingError::InvalidNodeIndex(index)
-    @binding.ControlBindingError::InvalidSlotForNode(index, slot) =>
+    @binding.ControlBindingError::UnknownNode(node) =>
+      ControlBindingError::UnknownNode(node)
+    @binding.ControlBindingError::InvalidSlotForNode(node, slot) =>
       ControlBindingError::InvalidSlotForNode(
-        index,
+        node,
         graph_param_slot_from_model(slot),
       )
     @binding.ControlBindingError::DuplicateGraphBinding(key, node, slot) =>
@@ -192,8 +192,8 @@ fn[K] control_binding_error_from_internal(
       )
     @binding.ControlBindingError::InvalidScale(key) =>
       ControlBindingError::InvalidScale(key)
-    @binding.ControlBindingError::OrphanBinding(key, index) =>
-      ControlBindingError::OrphanBinding(key, index)
+    @binding.ControlBindingError::OrphanBinding(key, node) =>
+      ControlBindingError::OrphanBinding(key, node)
   }
 }
 
@@ -214,25 +214,19 @@ pub fn[K] ControlBindingBuilder::ControlBindingBuilder() -> ControlBindingBuilde
 }
 
 ///|
-fn[K] ControlBindingBuilder::from_internal(
-  raw : @binding.ControlBindingBuilder[K],
-) -> ControlBindingBuilder[K] {
-  { raw, }
-}
-
-///|
-/// Bind `key` to a graph parameter; `unit` converts score values to the
-/// parameter's unit, and `scale` multiplies the result. A key may bind
-/// several targets. Mutates internal array, returns self for chaining.
+/// Bind `key` to parameter `slot` of the node named `node`; `unit` converts
+/// score values to the parameter's unit, and `scale` multiplies the result.
+/// A key may bind several targets. Mutates internal array, returns self for
+/// chaining.
 pub fn[K] ControlBindingBuilder::bind(
   self : ControlBindingBuilder[K],
   key~ : K,
-  node_index~ : Int32,
+  node~ : String,
   slot~ : GraphParamSlot,
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
 ) -> ControlBindingBuilder[K] {
-  self.add({ key, target: Graph(node=node_index, slot~, unit~, scale~), })
+  self.add({ key, target: Graph(node~, slot~, unit~, scale~), })
 }
 
 ///|

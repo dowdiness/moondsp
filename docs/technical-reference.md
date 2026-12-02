@@ -679,13 +679,13 @@ The current repository already implements:
 - `Dsp::compile(AnalyzedGraph, DspContext) -> Self?` remains the
   compatibility compile entry point; `Dsp::compile_result(...)` returns
   `Result[Dsp, GraphCompileError]` for callers that need a typed
-  rejection reason, with node errors mapped back to original authoring indices
-  when the analyzed template retains that mapping. `StereoDsp` has the
-  same optional/result pair. `AnalyzedGraph::analyze(Array[DspNode])`
+  rejection reason, naming the nodes involved. `StereoDsp` has the
+  same optional/result pair. `AnalyzedGraph::analyze(GraphDocument)`
   produces the input. See ADR-0010 for the boundary contract and ADR-0014 for
   the equality/diagnostic policy.
-- `AnalyzedGraph::analyze(...)` captures the authoring template, the
-  optimizer's authoring-index map, and the optimized node array; both mono
+- `AnalyzedGraph::analyze(...)` captures the named authoring template, the
+  optimizer's map from authoring nodes to optimized nodes, and the optimized
+  node array; both mono
   and stereo graphs compile from the same analyzed template via
   `Dsp::compile(...)` / `compile_result(...)` or
   `StereoDsp::compile(...)` / `compile_result(...)`, reusing the
@@ -695,7 +695,6 @@ The current repository already implements:
   - multiple outputs
   - missing outputs
   - unreachable nodes
-  - invalid references
   - a settable parameter outside its domain (the table below), such as a
     non-finite constant, an invalid fixed `Biquad` cutoff or Q, an `Adsr`
     sustain above 1, or a `Delay` / `StereoDelay` feedback outside the live
@@ -751,20 +750,19 @@ Current runtime control support:
 - `apply_control(GraphControl) -> Result[Unit, GraphControlError]` is the
   runtime-control entrypoint. Direct compiled mono/stereo graphs and their
   hot-swap/topology wrappers all return `Result[Unit, GraphControlError]` and
-  report the specific rejection reason (`InvalidNodeIndex`, `OrphanNode`,
+  report the specific rejection reason (`UnknownNode`, `OrphanNode`,
   `InvalidGateNode`, `InvalidSlotForNode`, `InvalidParamValue`) when a control
   is refused.
 - hot-swap and topology wrappers participate in the same `GraphControllable`
   trait surface; the trait returns `Result[Unit, GraphControlError]` so
   consumer code can be written generically over any controllable graph
 - `apply_controls(Array[GraphControl]) -> Result[Unit, GraphControlError]`
-  applies control batches transactionally in batch order while targeting nodes
-  by authoring index. Preparation checks each intermediate value in preallocated
-  per-node scratch, retaining final parameters and folded envelope gates.
-  Adoption uses bound runtime targets without reinterpreting the raw batch.
+  applies control batches transactionally while targeting nodes by name. The
+  whole batch is checked first; then every parameter applies, then the gates
+  in the order written.
 - per-kind convenience methods on every wrapper:
-  - `gate_on(node_index)` / `gate_off(node_index)` for `Adsr`
-  - `set_param(node_index, slot, value)` for selected numeric params
+  - `gate_on(node)` / `gate_off(node)` for `Adsr`
+  - `set_param(node, slot, value)` for selected numeric params
     (`Gain`, `Clip`, `Biquad`, `Delay`, `Constant`, `Oscillator`, `Pan`,
     `StereoGain`, `StereoClip`, `StereoBiquad`, `StereoDelay`)
   - all return `Result[Unit, GraphControlError]` with the same rejection
@@ -807,7 +805,7 @@ Current runtime control support:
   mono `z^-1` loop before `Pan` plus live loop-gain retuning and directional
   pan behavior in the AudioWorklet pipeline
 
-Current `set_param(node_index, slot, value)` support matrix:
+Current `set_param(node, slot, value)` support matrix:
 
 | Node kind | Supported slots | Notes |
 |-----------|-----------------|-------|
@@ -859,7 +857,7 @@ Current limits:
   template and do not re-run the optimizer
 - constant folding preserves runtime-control identity: an authoring control
   remains the same control kind when its dependencies are constant, so
-  authoring-index controls and bindings continue to target their declared
+  named controls and bindings continue to target their declared
   parameters. Barrier eligibility follows the canonical runtime-parameter
   policy rather than a separate list of control kinds. Pure arithmetic
   dependencies may still fold beneath retained controls, and ordinary
@@ -892,22 +890,22 @@ between render blocks:
 
 ```moonbit
 compiled.apply_controls([
-  GraphControl::gate_on(env_node),
-  GraphControl::set_param(gain_node, GraphParamSlot::Value0, 0.5),
-  GraphControl::set_param(filter_node, GraphParamSlot::Value0, 1200.0),
+  GraphControl::gate_on("env"),
+  GraphControl::set_param("amp", GraphParamSlot::Value0, 0.5),
+  GraphControl::set_param("filter", GraphParamSlot::Value0, 1200.0),
 ]).unwrap()
 compiled.process(context, output)
 ```
 
 `apply_controls(...)` returns `Result[Unit, GraphControlError]`; the
 example uses `.unwrap()` for brevity, but real callers typically pattern
-match on the specific rejection reason (`InvalidNodeIndex`,
+match on the specific rejection reason (`UnknownNode`,
 `InvalidSlotForNode`, `InvalidParamValue`, etc.).
 
 Current semantics:
 
 - controls are evaluated in the array's batch order
-- controls target nodes by original authoring index, not topo-sorted index
+- controls target nodes by name
 - `apply_controls(...)` is transactional:
   - if any control in the batch is invalid, none of them are applied
   - if the batch succeeds, all controls are committed before the next
@@ -1191,18 +1189,19 @@ Current semantics:
   wrappers; reports `SampleRateMismatch` or `BlockCapacityMismatch` explicitly
 - `queue_topology_edit(...) -> Result[Unit, GraphTopologyQueueError]` /
   `queue_topology_edits(...) -> Result[Unit, GraphTopologyQueueError]` apply
-  an ordered `GraphTopologyEdit` batch to the stored authoring nodes,
-  recompile a replacement graph, and stage that replacement through the inner
-  hot-swap wrapper. The batch is transactional and reports `PendingSwap`,
-  `InvalidEdit(index, reason)`, `RecompileRejected`, or a wrapped
-  `HotSwapQueueError`
-- `InvalidEdit(index, reason)` reports the zero-based edit position in the
-  submitted batch and a stable `GraphTopologyEditError` reason such as invalid
-  node/source indices, unsupported input slots, unsupported inserted node
-  templates, invalid delete ranges, replacement sources inside a deleted chain,
-  or delete shapes that are not unary/single-consumer chains
+  an ordered, name-addressed `GraphTopologyEdit` batch to the controller's
+  `GraphDocument`, recompile a replacement graph, and stage that replacement
+  through the inner hot-swap wrapper. The batch is transactional and reports
+  `PendingSwap`, `InvalidEdit(GraphDocumentError)`, `RecompileRejected`, or a
+  wrapped `HotSwapQueueError`
+- `InvalidEdit(error)` carries the document's error: a missing, duplicate,
+  invalid or retired node name, or `Topology(index, reason)` with the
+  zero-based edit position in the submitted batch and a `GraphTopologyEditError`
+  reason such as unsupported input slots, unsupported inserted node templates,
+  invalid delete ranges, replacement sources inside a deleted chain, or delete
+  shapes that are not unary/single-consumer chains
 - topology-edit batches are transactional:
-  - if any edit has an invalid authoring index, nothing is changed
+  - if any edit names a missing node, nothing is changed
   - if the edited node array fails recompilation, nothing is staged
   - `RewireInput` also rejects unsupported input slots for the targeted node
   - `InsertNode` also rejects unsupported unary template nodes
@@ -1227,7 +1226,7 @@ Current semantics:
   - if either graph rejects the control batch, nothing is applied
   - result-typed wrapper APIs return that rejection as `GraphControlError`
 - topology controllers also mirror accepted runtime `set_param(...)` updates
-  into their stored authoring-order nodes, so later `queue_topology_edit(...)`
+  into their stored document, so later `queue_topology_edit(...)`
   recompiles preserve the current parameter baseline instead of rebuilding from
   stale pre-control node values
 
@@ -1236,9 +1235,9 @@ Current limits:
 - direct `queue_swap(...)` does not migrate history; it adopts the supplied
   replacement graph's existing state
 - in-flight control mirroring requires both graphs to accept the same
-  node-index / slot updates during the crossfade window
+  named node / slot updates during the crossfade window
 - topology edits support both single-node and multi-node operations:
-  - `GraphTopologyEdit::replace_node(...)` swaps one authoring-order node
+  - `GraphTopologyEdit::replace_node(...)` replaces one named node
   - `GraphTopologyEdit::rewire_input(...)` retargets one existing input edge
   - `GraphTopologyEdit::insert_node(...)` appends one unary node and retargets
     one existing downstream input to it
@@ -1249,12 +1248,12 @@ Current limits:
   - `GraphTopologyEdit::delete_chain(...)` removes a contiguous chain of unary
     nodes and retargets the downstream input to a replacement source
   - all edit variants work for both mono and stereo topology controllers
-  - non-deleting edit batches copy compatible state by authoring index and kind:
-    oscillator phase, noise RNG, envelope progress, filter history, delay rings,
-    and feedback registers. Old and replacement graphs own independent histories
+  - every edit batch carries each surviving node's state to the node of the
+    same name and kind: oscillator phase, noise RNG, envelope progress, filter
+    history, delay rings, and feedback registers. Old and replacement graphs
+    own independent histories
   - destination envelope timing, filter configuration, and delay settings survive
     the copy. Delay history transfers only between equal-capacity buffers.
-    Batches containing deletion retain the fresh-state policy
   - only one topology replacement may be staged at a time
 - browser/AudioWorklet hot-swap proof is now narrow but present for both paths:
   the `browser/` wrapper exports dedicated mono `DspHotSwap` and

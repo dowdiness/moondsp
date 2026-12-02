@@ -21,7 +21,6 @@ pub enum GraphCompileError {
   MissingOutput(DspNodeKind)
   MultipleOutputs(DspNodeKind)
   WrongOutputKind(Int32, DspNodeKind, DspNodeKind)
-  InvalidInput(Int32, DspNodeKind, GraphInputSlot, Int32)
   InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
   InvalidDelaySamples(Int32, Int32, Int32)
   UnreachableNode(Int32)
@@ -90,7 +89,13 @@ fn build_template_program(
     None => ()
   }
   let optimized = compiled_template.optimized_nodes()
-  match build_graph_program(optimized, context, output_kind) {
+  match
+    build_graph_program(
+      optimized,
+      compiled_template.names(),
+      context,
+      output_kind,
+    ) {
     Err(error) =>
       Err(
         remap_graph_compile_error(
@@ -121,6 +126,7 @@ fn build_template_program(
 ///|
 fn build_graph_program(
   nodes : Array[DspNode],
+  names : FixedArray[String],
   context : DspContext,
   output_kind : DspNodeKind,
 ) -> Result[GraphProgram, GraphCompileError] {
@@ -133,14 +139,7 @@ fn build_graph_program(
     return Err(GraphCompileError::MultipleOutputs(output_kind))
   }
   for index in 0..<nodes.length() {
-    match
-      invalid_compile_node(
-        index,
-        nodes[index],
-        nodes.length(),
-        sample_rate,
-        output_kind,
-      ) {
+    match invalid_compile_node(index, nodes[index], sample_rate, output_kind) {
       Some(error) => return Err(error)
       None => ()
     }
@@ -193,6 +192,7 @@ fn build_graph_program(
     block_size: compiled_block_size(context),
     samples: context.samples(),
     nodes: fixed_nodes,
+    names,
     index_map: topo_map,
     feedback_edges,
     self_enabled,
@@ -223,13 +223,7 @@ fn authoring_graph_compile_error(
   for index in 0..<nodes.length() {
     if reachable[index] {
       match
-        invalid_compile_node(
-          index,
-          nodes[index],
-          nodes.length(),
-          sample_rate,
-          output_kind,
-        ) {
+        invalid_compile_node(index, nodes[index], sample_rate, output_kind) {
         Some(error) => return Some(error)
         None => ()
       }
@@ -302,13 +296,6 @@ fn remap_graph_compile_error(
         actual,
         expected,
       )
-    InvalidInput(index, kind, slot, input) =>
-      GraphCompileError::InvalidInput(
-        remap_compile_index(index, inverse),
-        kind,
-        slot,
-        input,
-      )
     InvalidParamValue(index, kind, slot, value) =>
       GraphCompileError::InvalidParamValue(
         remap_compile_index(index, inverse),
@@ -355,39 +342,18 @@ fn count_output_kind(
 }
 
 ///|
-/// The node's first invalid input, then its first settable parameter outside
+/// The node's wrong output kind, then its first settable parameter outside
 /// its domain.
 fn invalid_compile_node(
   index : Int32,
   node : DspNode,
-  node_count : Int32,
   sample_rate : Double,
   output_kind : DspNodeKind,
 ) -> GraphCompileError? {
-  let invalid_inputs : GraphCompileError? = match node.kind() {
-    Constant | Noise | SamplePlayer | Adsr => None
-    Oscillator if node.input0() < 0 => None
+  match node.kind() {
     Output | StereoOutput if node.kind() != output_kind =>
       Some(GraphCompileError::WrongOutputKind(index, node.kind(), output_kind))
-    Gain if node.input1() < 0 =>
-      invalid_unary_input_node(index, node, node_count)
-    Gain | Mul | Mix =>
-      match invalid_unary_input_node(index, node, node_count) {
-        Some(error) => Some(error)
-        None =>
-          invalid_input(
-            index,
-            node.kind(),
-            GraphInputSlot::Input1,
-            node.input1(),
-            node_count,
-          )
-      }
-    _ => invalid_unary_input_node(index, node, node_count)
-  }
-  match invalid_inputs {
-    Some(error) => Some(error)
-    None => invalid_params(index, node, sample_rate)
+    _ => invalid_params(index, node, sample_rate)
   }
 }
 
@@ -424,36 +390,6 @@ fn invalid_params(
     )
   }
   None
-}
-
-///|
-fn invalid_unary_input_node(
-  index : Int32,
-  node : DspNode,
-  node_count : Int32,
-) -> GraphCompileError? {
-  invalid_input(
-    index,
-    node.kind(),
-    GraphInputSlot::Input0,
-    node.input0(),
-    node_count,
-  )
-}
-
-///|
-fn invalid_input(
-  index : Int32,
-  kind : DspNodeKind,
-  slot : GraphInputSlot,
-  input : Int32,
-  node_count : Int32,
-) -> GraphCompileError? {
-  if valid_reference(input, node_count) {
-    None
-  } else {
-    Some(GraphCompileError::InvalidInput(index, kind, slot, input))
-  }
 }
 
 ///|

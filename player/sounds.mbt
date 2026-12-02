@@ -51,7 +51,7 @@ fn make_drum_pool(
 /// `NoteVoice::template` makes the player's standard instrument.
 pub(all) struct NoteTemplate {
   graph : @moondsp.AnalyzedGraph
-  pitch_node : Int32
+  pitch_node : String
   pitch_slot : @moondsp.GraphParamSlot
   controls : Array[@moondsp.ControlBinding[@moondsp.Control]]
   voices : Int32
@@ -71,7 +71,7 @@ fn make_note_pool(
     with_controls(
       voice_frame_bindings().bind(
         key=Note,
-        node_index=template.pitch_node,
+        node=template.pitch_node,
         slot=template.pitch_slot,
         unit=MidiToHz,
       ),
@@ -99,56 +99,71 @@ pub(all) struct NoteVoice {
 }
 
 ///|
-/// [0] oscillator, [1] adsr, [2] low-pass, [3] high-pass: the indices
-/// `envelope_and_filter_controls` binds. The pitch binds directly to
-/// oscillator Value0: a constant -> oscillator_from path crackled on
-/// sustained browser notes.
-fn NoteVoice::graph(self : NoteVoice) -> Array[@moondsp.DspNode] {
-  [
-    @moondsp.DspNode::oscillator(self.waveform, 440.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=self.attack_ms,
-      decay_ms=self.decay_ms,
-      sustain=self.sustain,
-      release_ms=self.release_ms,
+/// The oscillator, adsr, low-pass, high-pass, envelope gain, voice gain and
+/// output nodes in order; the pitch binds directly to the oscillator's
+/// Value0: a constant -> oscillator_from path crackled on sustained notes.
+fn NoteVoice::graph(self : NoteVoice) -> @moondsp.GraphDocument {
+  // Constant, distinct names and references: the document is always valid.
+  try! @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(self.waveform, 440.0)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=self.attack_ms,
+        decay_ms=self.decay_ms,
+        sustain=self.sustain,
+        release_ms=self.release_ms,
+      ),
     ),
-    @moondsp.DspNode::biquad(
-      input=0,
-      mode=@moondsp.BiquadMode::LowPass,
-      cutoff_hz=self.lpf_hz,
-      q=self.lpf_q,
+    (
+      "lpf",
+      @moondsp.DspNode::biquad(
+        input="osc",
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=self.lpf_hz,
+        q=self.lpf_q,
+      ),
     ),
-    @moondsp.DspNode::biquad(
-      input=2,
-      mode=@moondsp.BiquadMode::HighPass,
-      cutoff_hz=20.0,
-      q=0.707,
+    (
+      "hpf",
+      @moondsp.DspNode::biquad(
+        input="lpf",
+        mode=@moondsp.BiquadMode::HighPass,
+        cutoff_hz=20.0,
+        q=0.707,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(input=3, envelope=1, amount=self.amount),
-    @moondsp.DspNode::gain(4, 1.0),
-    @moondsp.DspNode::output(5),
-  ]
+    (
+      "env_gain",
+      @moondsp.DspNode::envelope_gain(
+        input="hpf",
+        envelope="env",
+        amount=self.amount,
+      ),
+    ),
+    ("gain", @moondsp.DspNode::gain("env_gain", 1.0)),
+    ("out", @moondsp.DspNode::output("gain")),
+  ])
 }
 
 ///|
-/// The envelope and filter keys of the `NoteVoice` layout: [1] adsr, [2]
-/// low-pass, [3] high-pass. The standard instrument and the sampler both
-/// follow them.
+/// The envelope and filter keys of the `NoteVoice` layout: `env` is the
+/// ADSR, `lpf` the low-pass and `hpf` the high-pass.
 fn envelope_and_filter_controls() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
-  let graph = (node, slot, key, unit) => {
+  let graph = (node : String, slot, key, unit) => {
     @moondsp.ControlBinding(key~, target=Graph(node~, slot~, unit~, scale=1.0))
   }
   [
-    graph(1, @moondsp.GraphParamSlot::Value0, Attack, SecondsToMs),
-    graph(1, @moondsp.GraphParamSlot::Value1, Decay, Linear),
-    graph(1, @moondsp.GraphParamSlot::Value2, Sustain, Linear),
-    graph(1, @moondsp.GraphParamSlot::Value3, Release, SecondsToMs),
-    graph(2, @moondsp.GraphParamSlot::Value0, Lpf, Linear),
-    graph(2, @moondsp.GraphParamSlot::Value1, LpfResonance, Linear),
-    graph(3, @moondsp.GraphParamSlot::Value0, Hpf, Linear),
-    graph(3, @moondsp.GraphParamSlot::Value1, HpfResonance, Linear),
+    graph("env", @moondsp.GraphParamSlot::Value0, Attack, SecondsToMs),
+    graph("env", @moondsp.GraphParamSlot::Value1, Decay, Linear),
+    graph("env", @moondsp.GraphParamSlot::Value2, Sustain, Linear),
+    graph("env", @moondsp.GraphParamSlot::Value3, Release, SecondsToMs),
+    graph("lpf", @moondsp.GraphParamSlot::Value0, Lpf, Linear),
+    graph("lpf", @moondsp.GraphParamSlot::Value1, LpfResonance, Linear),
+    graph("hpf", @moondsp.GraphParamSlot::Value0, Hpf, Linear),
+    graph("hpf", @moondsp.GraphParamSlot::Value1, HpfResonance, Linear),
   ]
 }
 
@@ -158,7 +173,7 @@ fn envelope_and_filter_controls() -> Array[
 pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
   {
     graph: @moondsp.AnalyzedGraph::analyze(self.graph()),
-    pitch_node: 0,
+    pitch_node: "osc",
     pitch_slot: Value0,
     controls: envelope_and_filter_controls(),
     voices: self.voices,
@@ -182,34 +197,54 @@ pub(all) struct SamplerVoice {
 }
 
 ///|
-/// The `NoteVoice` layout with a sample player at [0]: [1] adsr, [2]
-/// low-pass, [3] high-pass, so the envelope and filter controls apply
-/// unchanged. The player starts on no sample, which is silence.
-fn SamplerVoice::graph(self : SamplerVoice) -> Array[@moondsp.DspNode] {
-  [
-    @moondsp.DspNode::sample_player(number=-1.0, pitch=60.0, speed=1.0),
-    @moondsp.DspNode::adsr(
-      attack_ms=self.attack_ms,
-      decay_ms=self.decay_ms,
-      sustain=self.sustain,
-      release_ms=self.release_ms,
+/// The `NoteVoice` layout with a sample player named `sample`: `env` is the
+/// ADSR, `lpf` the low-pass and `hpf` the high-pass. The player starts on no
+/// sample, which is silence.
+fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
+  // Constant, distinct names and references: the document is always valid.
+  try! @moondsp.GraphDocument::of([
+    (
+      "sample",
+      @moondsp.DspNode::sample_player(number=-1.0, pitch=60.0, speed=1.0),
     ),
-    @moondsp.DspNode::biquad(
-      input=0,
-      mode=@moondsp.BiquadMode::LowPass,
-      cutoff_hz=self.lpf_hz,
-      q=self.lpf_q,
+    (
+      "env",
+      @moondsp.DspNode::adsr(
+        attack_ms=self.attack_ms,
+        decay_ms=self.decay_ms,
+        sustain=self.sustain,
+        release_ms=self.release_ms,
+      ),
     ),
-    @moondsp.DspNode::biquad(
-      input=2,
-      mode=@moondsp.BiquadMode::HighPass,
-      cutoff_hz=20.0,
-      q=0.707,
+    (
+      "lpf",
+      @moondsp.DspNode::biquad(
+        input="sample",
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=self.lpf_hz,
+        q=self.lpf_q,
+      ),
     ),
-    @moondsp.DspNode::envelope_gain(input=3, envelope=1, amount=self.amount),
-    @moondsp.DspNode::gain(4, 1.0),
-    @moondsp.DspNode::output(5),
-  ]
+    (
+      "hpf",
+      @moondsp.DspNode::biquad(
+        input="lpf",
+        mode=@moondsp.BiquadMode::HighPass,
+        cutoff_hz=20.0,
+        q=0.707,
+      ),
+    ),
+    (
+      "env_gain",
+      @moondsp.DspNode::envelope_gain(
+        input="hpf",
+        envelope="env",
+        amount=self.amount,
+      ),
+    ),
+    ("gain", @moondsp.DspNode::gain("env_gain", 1.0)),
+    ("out", @moondsp.DspNode::output("gain")),
+  ])
 }
 
 ///|
@@ -224,11 +259,11 @@ fn make_sample_pool(
     @moondsp.AnalyzedGraph::analyze(voice.graph()),
     ctx,
     with_controls(voice_frame_bindings(), envelope_and_filter_controls())
-    .bind(key=SampleNumber, node_index=0, slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key=Note, node_index=0, slot=@moondsp.GraphParamSlot::Value1)
-    .bind(key=Speed, node_index=0, slot=@moondsp.GraphParamSlot::Value2)
-    .bind(key=Begin, node_index=0, slot=@moondsp.GraphParamSlot::Value3)
-    .bind(key=End, node_index=0, slot=@moondsp.GraphParamSlot::Value4),
+    .bind(key=SampleNumber, node="sample", slot=@moondsp.GraphParamSlot::Value0)
+    .bind(key=Note, node="sample", slot=@moondsp.GraphParamSlot::Value1)
+    .bind(key=Speed, node="sample", slot=@moondsp.GraphParamSlot::Value2)
+    .bind(key=Begin, node="sample", slot=@moondsp.GraphParamSlot::Value3)
+    .bind(key=End, node="sample", slot=@moondsp.GraphParamSlot::Value4),
     max_voices=voice.voices,
   )
 }

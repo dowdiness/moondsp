@@ -2,12 +2,12 @@
 /// Failure reason for staging-layer runtime control APIs.
 #derive(Debug)
 pub enum GraphControlError {
-  InvalidNodeIndex(Int32)
+  UnknownNode(String)
   /// The authoring node existed but was eliminated by graph optimization.
-  OrphanNode(Int32)
-  InvalidGateNode(Int32, DspNodeKind)
-  InvalidSlotForNode(Int32, DspNodeKind, GraphParamSlot)
-  InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
+  OrphanNode(String)
+  InvalidGateNode(String, DspNodeKind)
+  InvalidSlotForNode(String, DspNodeKind, GraphParamSlot)
+  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
 }
 
 ///|
@@ -26,16 +26,16 @@ fn graph_control_error_from_runtime(
   error : @runtime.GraphControlError,
 ) -> GraphControlError {
   match error {
-    @runtime.GraphControlError::InvalidNodeIndex(index) =>
-      GraphControlError::InvalidNodeIndex(index)
-    @runtime.GraphControlError::OrphanNode(index) =>
-      GraphControlError::OrphanNode(index)
-    @runtime.GraphControlError::InvalidGateNode(index, kind) =>
-      GraphControlError::InvalidGateNode(index, kind)
-    @runtime.GraphControlError::InvalidSlotForNode(index, kind, slot) =>
-      GraphControlError::InvalidSlotForNode(index, kind, slot)
-    @runtime.GraphControlError::InvalidParamValue(index, kind, slot, value) =>
-      GraphControlError::InvalidParamValue(index, kind, slot, value)
+    @runtime.GraphControlError::UnknownNode(name) =>
+      GraphControlError::UnknownNode(name)
+    @runtime.GraphControlError::OrphanNode(name) =>
+      GraphControlError::OrphanNode(name)
+    @runtime.GraphControlError::InvalidGateNode(name, kind) =>
+      GraphControlError::InvalidGateNode(name, kind)
+    @runtime.GraphControlError::InvalidSlotForNode(name, kind, slot) =>
+      GraphControlError::InvalidSlotForNode(name, kind, slot)
+    @runtime.GraphControlError::InvalidParamValue(name, kind, slot, value) =>
+      GraphControlError::InvalidParamValue(name, kind, slot, value)
   }
 }
 

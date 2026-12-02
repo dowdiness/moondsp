@@ -25,7 +25,7 @@ enum A3Reason {
 ///|
 /// PR-3 A2 closure: direct call to the raising VoicePool constructor, lifted to Result.
 fn pr2_a2_closure(
-  nodes : Array[DspNode],
+  nodes : GraphDocument,
   ctx : DspContext,
   max_voices : Int32,
 ) -> Result[@voice.VoicePool, A2Reason] {
@@ -44,7 +44,7 @@ fn pr2_a2_closure(
 /// PR-3 A3 closure: direct call to the new Result-returning VoicePool::set_template.
 fn pr2_a3_closure(
   pool : @voice.VoicePool,
-  nodes : Array[DspNode],
+  nodes : GraphDocument,
 ) -> Result[Unit, A3Reason] {
   match
     @voice.VoicePool::set_template(pool, @graph.AnalyzedGraph::analyze(nodes)) {
@@ -67,10 +67,10 @@ fn pr2_a3_closure(
 /// positive value — the rest of the A2 suite uses the same sentinel
 /// when max_voices isn't under test (orphan, missing Output).
 test "A2: well-formed template constructs VoicePool successfully" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a2_closure(nodes, ctx, 4)
   assert_true(result is Ok(_))
@@ -79,10 +79,10 @@ test "A2: well-formed template constructs VoicePool successfully" {
 ///|
 /// A2 InvalidMaxVoices: max_voices=0 fails with the specific reason.
 test "A2: max_voices=0 fails with InvalidMaxVoices" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a2_closure(nodes, ctx, 0)
   match result {
@@ -96,11 +96,19 @@ test "A2: max_voices=0 fails with InvalidMaxVoices" {
 /// specific reason. Note: ADSR must be in the template but unreferenced
 /// by Output, so optimize_graph eliminates it.
 test "A2: orphan ADSR fails with OrphanAdsr" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::adsr(attack_ms=10.0, decay_ms=50.0, sustain=0.5, release_ms=100.0), // orphan — not referenced by Output
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    (
+      "env",
+      DspNode::adsr(
+        attack_ms=10.0,
+        decay_ms=50.0,
+        sustain=0.5,
+        release_ms=100.0,
+      ),
+    ),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a2_closure(nodes, ctx, 4)
   match result {
@@ -113,7 +121,9 @@ test "A2: orphan ADSR fails with OrphanAdsr" {
 /// A2 CompileRejected: a template with no Output node fails with
 /// CompileRejected.
 test "A2: missing Output fails with CompileRejected" {
-  let nodes : Array[DspNode] = [DspNode::oscillator(Waveform::Sine, 440.0)]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a2_closure(nodes, ctx, 4)
   match result {
@@ -125,58 +135,68 @@ test "A2: missing Output fails with CompileRejected" {
 ///|
 /// A3: replacing with a well-formed template succeeds.
 test "A3: well-formed replacement succeeds" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let pool = @voice.VoicePool(
     @graph.AnalyzedGraph::analyze(nodes),
     ctx,
     max_voices=4,
   )
-  let new_nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Square, 880.0),
-    DspNode::output(0),
-  ]
+  let new_nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Square, 880.0)),
+    ("out", DspNode::output("osc")),
+  ])
   @debug.assert_eq(pr2_a3_closure(pool, new_nodes), Ok(()))
 }
 
 ///|
 /// A3: replacing with an orphan-ADSR template fails with OrphanAdsr.
 test "A3: orphan ADSR replacement fails with OrphanAdsr" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let pool = @voice.VoicePool(
     @graph.AnalyzedGraph::analyze(nodes),
     ctx,
     max_voices=4,
   )
-  let new_nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::adsr(attack_ms=10.0, decay_ms=50.0, sustain=0.5, release_ms=100.0),
-    DspNode::output(0),
-  ]
+  let new_nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    (
+      "env",
+      DspNode::adsr(
+        attack_ms=10.0,
+        decay_ms=50.0,
+        sustain=0.5,
+        release_ms=100.0,
+      ),
+    ),
+    ("out", DspNode::output("osc")),
+  ])
   @debug.assert_eq(pr2_a3_closure(pool, new_nodes), Err(A3Reason::OrphanAdsr))
 }
 
 ///|
 /// A3: replacing with a no-Output template fails with CompileRejected.
 test "A3: missing Output replacement fails with CompileRejected" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let pool = @voice.VoicePool(
     @graph.AnalyzedGraph::analyze(nodes),
     ctx,
     max_voices=4,
   )
-  let new_nodes : Array[DspNode] = [DspNode::oscillator(Waveform::Sine, 440.0)]
+  let new_nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+  ])
   @debug.assert_eq(
     pr2_a3_closure(pool, new_nodes),
     Err(A3Reason::CompileRejected),
@@ -188,7 +208,7 @@ test "A3: missing Output replacement fails with CompileRejected" {
 /// returns Result[..., BoundVoicePoolError]. PR 3 changes only the
 /// input type (Array → AnalyzedGraph).
 fn pr2_a4_closure(
-  nodes : Array[DspNode],
+  nodes : GraphDocument,
   ctx : DspContext,
   builder : ControlBindingBuilder[@control.Control],
   max_voices : Int32,
@@ -208,10 +228,10 @@ fn pr2_a4_closure(
 ///|
 /// A4: well-formed template + valid bindings constructs BoundVoicePool.
 test "A4: well-formed template constructs BoundVoicePool successfully" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let builder = ControlBindingBuilder()
   let result = pr2_a4_closure(nodes, ctx, builder, 4)
@@ -221,10 +241,10 @@ test "A4: well-formed template constructs BoundVoicePool successfully" {
 ///|
 /// A4 InvalidMaxVoices: max_voices=0 fails with the specific variant.
 test "A4: max_voices=0 fails with InvalidMaxVoices" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let builder = ControlBindingBuilder()
   let result = pr2_a4_closure(nodes, ctx, builder, 0)
@@ -238,11 +258,19 @@ test "A4: max_voices=0 fails with InvalidMaxVoices" {
 ///|
 /// A4 OrphanAdsr: dead-code ADSR fails with the specific variant.
 test "A4: orphan ADSR fails with OrphanAdsr" {
-  let nodes : Array[DspNode] = [
-    DspNode::oscillator(Waveform::Sine, 440.0),
-    DspNode::adsr(attack_ms=10.0, decay_ms=50.0, sustain=0.5, release_ms=100.0),
-    DspNode::output(0),
-  ]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    (
+      "env",
+      DspNode::adsr(
+        attack_ms=10.0,
+        decay_ms=50.0,
+        sustain=0.5,
+        release_ms=100.0,
+      ),
+    ),
+    ("out", DspNode::output("osc")),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let builder = ControlBindingBuilder()
   let result = pr2_a4_closure(nodes, ctx, builder, 4)
@@ -256,7 +284,9 @@ test "A4: orphan ADSR fails with OrphanAdsr" {
 ///|
 /// A4 CompileRejected: missing Output fails with the specific variant.
 test "A4: missing Output fails with CompileRejected" {
-  let nodes : Array[DspNode] = [DspNode::oscillator(Waveform::Sine, 440.0)]
+  let nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+  ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let builder = ControlBindingBuilder()
   let result = pr2_a4_closure(nodes, ctx, builder, 4)

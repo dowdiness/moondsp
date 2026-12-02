@@ -1,19 +1,16 @@
 ///|
-/// Typed rejection reason for graph compilation.
-///
-/// Node indices reported by public `compile_result` entry points are original
-/// authoring indices when they can be mapped from the analyzed template.
+/// Typed rejection reason for graph compilation, naming the nodes involved.
 #derive(Debug)
 pub(all) enum GraphCompileError {
   MissingOutput(DspNodeKind)
   MultipleOutputs(DspNodeKind)
-  WrongOutputKind(Int32, DspNodeKind, DspNodeKind)
-  InvalidInput(Int32, DspNodeKind, GraphTopologyInputSlot, Int32)
-  InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
-  InvalidDelaySamples(Int32, Int32, Int32)
-  UnreachableNode(Int32)
-  InvalidFeedbackEdge(Int32, Int32, Int32)
-  DuplicateFeedbackInput(Int32, GraphTopologyInputSlot)
+  WrongOutputKind(String, DspNodeKind, DspNodeKind)
+  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
+  InvalidDelaySamples(String, Int32, Int32)
+  UnreachableNode(String)
+  /// A feedback edge from the first node to input slot `Int32` of the second.
+  InvalidFeedbackEdge(String, String, Int32)
+  DuplicateFeedbackInput(String, GraphTopologyInputSlot)
   InvalidTerminalShape(DspNodeKind)
 }
 
@@ -39,53 +36,37 @@ fn graph_input_slot_from_runtime(
 }
 
 ///|
+/// `error`, whose positions are authoring positions of `template`.
 fn graph_compile_error_from_runtime(
   error : @runtime.GraphCompileError,
+  template : AnalyzedGraph,
 ) -> GraphCompileError {
+  let name = position => template.name_at(position)
   match error {
-    @runtime.GraphCompileError::MissingOutput(kind) =>
-      GraphCompileError::MissingOutput(dsp_node_kind_from_model(kind))
-    @runtime.GraphCompileError::MultipleOutputs(kind) =>
-      GraphCompileError::MultipleOutputs(dsp_node_kind_from_model(kind))
-    @runtime.GraphCompileError::WrongOutputKind(index, actual, expected) =>
-      GraphCompileError::WrongOutputKind(
-        index,
+    MissingOutput(kind) => MissingOutput(dsp_node_kind_from_model(kind))
+    MultipleOutputs(kind) => MultipleOutputs(dsp_node_kind_from_model(kind))
+    WrongOutputKind(index, actual, expected) =>
+      WrongOutputKind(
+        name(index),
         dsp_node_kind_from_model(actual),
         dsp_node_kind_from_model(expected),
       )
-    @runtime.GraphCompileError::InvalidInput(index, kind, slot, input) =>
-      GraphCompileError::InvalidInput(
-        index,
-        dsp_node_kind_from_model(kind),
-        graph_input_slot_from_runtime(slot),
-        input,
-      )
-    @runtime.GraphCompileError::InvalidParamValue(index, kind, slot, value) =>
-      GraphCompileError::InvalidParamValue(
-        index,
+    InvalidParamValue(index, kind, slot, value) =>
+      InvalidParamValue(
+        name(index),
         dsp_node_kind_from_model(kind),
         graph_param_slot_from_model(slot),
         value,
       )
-    @runtime.GraphCompileError::InvalidDelaySamples(
-      index,
-      delay_samples,
-      delay_max_samples,
-    ) =>
-      GraphCompileError::InvalidDelaySamples(
-        index, delay_samples, delay_max_samples,
-      )
-    @runtime.GraphCompileError::UnreachableNode(index) =>
-      GraphCompileError::UnreachableNode(index)
-    @runtime.GraphCompileError::InvalidFeedbackEdge(source, target, slot) =>
-      GraphCompileError::InvalidFeedbackEdge(source, target, slot)
-    @runtime.GraphCompileError::DuplicateFeedbackInput(target, slot) =>
-      GraphCompileError::DuplicateFeedbackInput(
-        target,
-        graph_input_slot_from_runtime(slot),
-      )
-    @runtime.GraphCompileError::InvalidTerminalShape(kind) =>
-      GraphCompileError::InvalidTerminalShape(dsp_node_kind_from_model(kind))
+    InvalidDelaySamples(index, delay_samples, delay_max_samples) =>
+      InvalidDelaySamples(name(index), delay_samples, delay_max_samples)
+    UnreachableNode(index) => UnreachableNode(name(index))
+    InvalidFeedbackEdge(source, target, slot) =>
+      InvalidFeedbackEdge(name(source), name(target), slot)
+    DuplicateFeedbackInput(target, slot) =>
+      DuplicateFeedbackInput(name(target), graph_input_slot_from_runtime(slot))
+    InvalidTerminalShape(kind) =>
+      InvalidTerminalShape(dsp_node_kind_from_model(kind))
   }
 }
 
@@ -98,7 +79,8 @@ pub fn Dsp::compile_result(
 ) -> Result[Dsp, GraphCompileError] {
   match @runtime.Dsp::compile_result(compiled_template.raw(), context) {
     Ok(compiled) => Ok(Dsp::from_internal(compiled))
-    Err(error) => Err(graph_compile_error_from_runtime(error))
+    Err(error) =>
+      Err(graph_compile_error_from_runtime(error, compiled_template))
   }
 }
 
@@ -111,6 +93,7 @@ pub fn StereoDsp::compile_result(
 ) -> Result[StereoDsp, GraphCompileError] {
   match @runtime.StereoDsp::compile_result(compiled_template.raw(), context) {
     Ok(compiled) => Ok(StereoDsp::from_internal(compiled))
-    Err(error) => Err(graph_compile_error_from_runtime(error))
+    Err(error) =>
+      Err(graph_compile_error_from_runtime(error, compiled_template))
   }
 }
