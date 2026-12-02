@@ -29,11 +29,10 @@ fn process_node_block(
 ) -> Unit {
   let node = graph.nodes[index]
   let buffer = graph.buffers[index]
-  match node.kind() {
+  match graph.runtimes[index] {
     Constant => fill_constant_buffer(buffer, sample_count, node.value0())
-    Oscillator =>
+    Oscillator(osc) =>
       if node.input0() >= 0 {
-        let osc = graph.osc_states[index].unwrap()
         let freq_buf = graph.buffers[node.input0()]
         let sr = context.sample_rate()
         for i in 0..<sample_count {
@@ -43,20 +42,16 @@ fn process_node_block(
           )
         }
       } else {
-        graph.osc_states[index]
-        .unwrap()
-        .process_waveform(
+        osc.process_waveform(
           context~,
           output=buffer,
           waveform=node.waveform(),
           step=@dsp.PhaseStep::or_zero(node.value0(), context.sample_rate()),
         )
       }
-    Noise => graph.noise_states[index].unwrap().process(context, buffer)
-    SamplePlayer =>
-      graph.sample_states[index]
-      .unwrap()
-      .process(
+    Noise(noise) => noise.process(context, buffer)
+    SamplePlayer(player) =>
+      player.process(
         context,
         buffer,
         number=node.value0(),
@@ -65,11 +60,11 @@ fn process_node_block(
         begin=node.value3(),
         end=node.value4(),
       )
-    Adsr => graph.env_states[index].unwrap().process(context, buffer)
-    Biquad => {
+    Adsr(env) => env.state.process(context, buffer)
+    Biquad(biquad) => {
       copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
       process_graph_biquad(
-        graph.biquad_states[index].unwrap(),
+        biquad,
         context,
         buffer,
         node.filter_mode(),
@@ -77,9 +72,9 @@ fn process_node_block(
         node.value1(),
       )
     }
-    Delay => {
+    Delay(delay) => {
       copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
-      graph.delay_states[index].unwrap().process(context, buffer)
+      delay.process(context, buffer)
     }
     Gain => {
       copy_buffer(graph.buffers[node.input0()], buffer, sample_count)
@@ -144,7 +139,7 @@ fn process_node_block(
       clip_buffer(graph.left_buffers[index], sample_count, node.value0())
       clip_buffer(graph.right_buffers[index], sample_count, node.value0())
     }
-    StereoBiquad => {
+    StereoBiquad(left, right) => {
       copy_stereo_buffers(
         graph.left_buffers[node.input0()],
         graph.right_buffers[node.input0()],
@@ -153,7 +148,7 @@ fn process_node_block(
         sample_count,
       )
       process_graph_biquad(
-        graph.stereo_biquad_left_states[index].unwrap(),
+        left,
         context,
         graph.left_buffers[index],
         node.filter_mode(),
@@ -161,7 +156,7 @@ fn process_node_block(
         node.value1(),
       )
       process_graph_biquad(
-        graph.stereo_biquad_right_states[index].unwrap(),
+        right,
         context,
         graph.right_buffers[index],
         node.filter_mode(),
@@ -169,7 +164,7 @@ fn process_node_block(
         node.value1(),
       )
     }
-    StereoDelay => {
+    StereoDelay(left, right) => {
       copy_stereo_buffers(
         graph.left_buffers[node.input0()],
         graph.right_buffers[node.input0()],
@@ -177,12 +172,8 @@ fn process_node_block(
         graph.right_buffers[index],
         sample_count,
       )
-      graph.stereo_delay_left_states[index]
-      .unwrap()
-      .process(context, graph.left_buffers[index])
-      graph.stereo_delay_right_states[index]
-      .unwrap()
-      .process(context, graph.right_buffers[index])
+      left.process(context, graph.left_buffers[index])
+      right.process(context, graph.right_buffers[index])
     }
     StereoMixDown =>
       mixdown_stereo_buffers(
@@ -212,7 +203,7 @@ fn CompiledGraph::run_node_loop(
   context : DspContext,
   sample_count : Int32,
 ) -> Unit {
-  let pan = Pan()
+  let pan = @dsp.Pan::Pan()
   for index in 0..<self.nodes.length() {
     process_node_block(self, index, context, sample_count, pan)
   }

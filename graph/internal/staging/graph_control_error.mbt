@@ -8,7 +8,6 @@ pub enum GraphControlError {
   InvalidGateNode(Int32, DspNodeKind)
   InvalidSlotForNode(Int32, DspNodeKind, GraphParamSlot)
   InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
-  MissingRuntimeState(Int32, DspNodeKind)
 }
 
 ///|
@@ -37,8 +36,6 @@ fn graph_control_error_from_runtime(
       GraphControlError::InvalidSlotForNode(index, kind, slot)
     @runtime.GraphControlError::InvalidParamValue(index, kind, slot, value) =>
       GraphControlError::InvalidParamValue(index, kind, slot, value)
-    @runtime.GraphControlError::MissingRuntimeState(index, kind) =>
-      GraphControlError::MissingRuntimeState(index, kind)
   }
 }
 

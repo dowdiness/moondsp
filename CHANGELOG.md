@@ -316,6 +316,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Breaking:** `GraphControlError::MissingRuntimeState` and
+  `GraphValidationError::InvalidStateIndex` are removed: a compiled node
+  always holds its runtime state, so neither can occur.
 - The demo page `web/index.html` loses its Pattern Mode, and the demo
   worklet `web/processor.js` its scheduler mode. Pattern and song playback
   has one worklet, `web/scheduler-processor.js`, used by the live editor.

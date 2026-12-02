@@ -8,7 +8,6 @@ pub(all) enum GraphControlError {
   InvalidGateNode(Int32, DspNodeKind)
   InvalidSlotForNode(Int32, DspNodeKind, GraphParamSlot)
   InvalidParamValue(Int32, DspNodeKind, GraphParamSlot, Double)
-  MissingRuntimeState(Int32, DspNodeKind)
 }
 
 ///|
@@ -46,11 +45,6 @@ fn graph_control_error_from_runtime(
         graph_param_slot_from_model(slot),
         value,
       )
-    @runtime.GraphControlError::MissingRuntimeState(index, kind) =>
-      GraphControlError::MissingRuntimeState(
-        index,
-        dsp_node_kind_from_model(kind),
-      )
   }
 }
 
@@ -87,11 +81,6 @@ fn graph_control_error_from_staging(
         dsp_node_kind_from_model(kind),
         graph_param_slot_from_model(slot),
         value,
-      )
-    @staging.GraphControlError::MissingRuntimeState(index, kind) =>
-      GraphControlError::MissingRuntimeState(
-        index,
-        dsp_node_kind_from_model(kind),
       )
   }
 }
@@ -429,7 +418,7 @@ pub fn StereoDspHotSwap::apply_controls(
 }
 
 ///|
-/// Trigger runtime gate-on through a mono topology controller.
+/// Trigger runtime gategate-on through a mono topology controller.
 pub fn DspTopologyController::gate_on(
   self : DspTopologyController,
   node_index : Int32,
