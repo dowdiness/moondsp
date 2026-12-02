@@ -69,7 +69,7 @@ let player = @player.Player(
 player.set_gain(0.3)
 let score = player.compile(@mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))"))
 // Score::end is None for a pattern or a repeating song, which never end.
-let end_sample = score.end().bind(end_ => score.sample_at(end_, sample_rate~)).unwrap()
+let end_sample = score.end().bind(end_ => player.sample_at(score, end_)).unwrap()
 let samples = @render.render(player, score, @render.Frames(end_sample + 48000L)) // one second of tail
 let bytes = @wav.encode(format=PcmI24, sample_rate=48000, channels=2, samples=samples.exact_view())
 ```
