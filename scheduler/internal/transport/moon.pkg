@@ -5,6 +5,7 @@ import {
 
 import {
   "dowdiness/moondsp/score",
+  "moonbitlang/quickcheck" @qc,
 } for "test"
 
 // Existing Result-returning APIs are deliberate; changing them to raise is an API change.

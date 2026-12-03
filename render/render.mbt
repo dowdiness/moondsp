@@ -20,23 +20,38 @@ pub fn Frames::Frames(count : Int64) -> Frames raise FramesOutOfRange {
 }
 
 ///|
+#derive(Eq, Debug)
+pub suberror RenderError {
+  Admission(@player.AdmissionError)
+  Faulted(@player.FaultReason)
+}
+
+///|
+pub fn RenderError::message(self : RenderError) -> String {
+  match self {
+    Admission(error) => error.message()
+    Faulted(reason) => reason.message()
+  }
+}
+
+///|
 pub fn render(
   player : @player.Player,
   score : @player.Score,
   frames : Frames,
-) -> ReadOnlyArray[Double] raise @player.PlayerError {
-  player.restart(score)
+) -> ReadOnlyArray[Double] raise RenderError {
+  player.restart(score) catch {
+    error => raise Admission(error)
+  }
   let block_size = player.block_size()
-  let left = @moondsp.AudioBuffer::filled(block_size)
-  let right = @moondsp.AudioBuffer::filled(block_size)
   let samples = Array::make(frames.count * 2, 0.0)
   for start = 0; start < frames.count; start = start + block_size {
-    if player.process(left, right) is Some(error) {
-      raise error
+    if player.process() is Some(reason) {
+      raise Faulted(reason)
     }
     for i in 0..<@cmp.minimum(block_size, frames.count - start) {
-      samples[(start + i) * 2] = left.get(i)
-      samples[(start + i) * 2 + 1] = right.get(i)
+      samples[(start + i) * 2] = player.left_sample(i)
+      samples[(start + i) * 2 + 1] = player.right_sample(i)
     }
   }
   ReadOnlyArray::from_array(samples)

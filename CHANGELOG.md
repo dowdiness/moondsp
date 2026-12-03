@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- Player errors are operation-specific (#352). `restart` raises
+  `AdmissionError`; `update` raises `UpdateError` (`Admission`,
+  `RestartRequired`, `TooManyRetainedMaterials`, `TransportRange`); `play` and `pause` raise
+  `PlayError` (`NoSong`, `Faulted`); `set_tempo` raises `TempoError`
+  (`Unfit(FitError)`, `TransportRange`). `AdmissionError` contains
+  `Unfit(FitError)`, `TooManyMaterials`, `CompiledForShorterBlocks`, and
+  `Faulted`. Shared `FitError` contains only `RepeatShorterThanBlock` and
+  `SongEndOutOfRange`; static admission cannot report live transport range errors.
+  `PlayerError` is removed without an alias.
+- `Player::process()` owns its pre-allocated stereo output and returns only
+  `FaultReason?`. Read its block with `left_sample` / `right_sample` and
+  `block_size`; callers no longer pass buffers, so `BufferSizeMismatch`
+  cannot occur. `render` raises `RenderError` (`Admission(AdmissionError)`
+  or `Faulted(FaultReason)`), not live-update or transport-command errors.
+- Scheduler `accept_playback` continues playback only; its `restart`
+  argument is removed. `prepare_start` parses a reusable `PlaybackStart`
+  bound to that scheduler, whose `start()` cannot fail. Accepted player
+  scores keep this value, including after tempo changes, so Play does not
+  repeat admission or carry impossible admission errors. `PlaybackFitError`
+  is replaced by `FitError`; scheduler `set_tempo` returns `TempoError`,
+  separating static `Unfit(FitError)` from live transport errors.
+- Accepted tempo belongs to `PlaybackStart`; `Score.tempo` and
+  `Player::sample_at(score, position)` retain the authored tempo. Ended tempo
+  changes fit the next accepted score, not the finished snapshot, while still
+  retiming sounding notes atomically.
+
 ### Added
 
 - `harmony` names chords without strings: `PitchClass`, `ChordQuality`,

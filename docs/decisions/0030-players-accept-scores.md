@@ -1,6 +1,6 @@
 # ADR-0030: Players accept scores, from text or from content
 
-- **Status:** Accepted; what `update` refuses is refined by [ADR-0033](0033-the-scheduler-decides-what-continues.md)
+- **Status:** Accepted; what `update` refuses is refined by [ADR-0033](0033-the-scheduler-decides-what-continues.md); output ownership and operation-specific errors are refined by [#352](https://github.com/dowdiness/moondsp/issues/352)
 - **Date:** 2026-11-27
 - **Refines:** [ADR-0029](0029-platform-free-player.md) Decision 1 (the
   `Player` interface)
@@ -34,10 +34,9 @@ range".
    check of source text; arbitrary `Pat` content has none to check. The
    caller answers for its work, as it already does when it hands the
    scheduler a snapshot.
-4. **`process(left, right)` renders into the caller's buffers** and returns
-   `PlayerError?`, as `engine/lifecycle`'s `Engine::process` does: `None`
-   constructs nothing, so the audio thread allocates no more than before.
-   Buffers that do not hold one block are refused.
+4. **`process()` renders into the player's pre-allocated buffers** and returns
+   `FaultReason?`. `left_sample` and `right_sample` read the output without
+   exposing mutable buffers. Buffer-size errors cannot be supplied (#352).
 5. **Status is read through accessors** (`state`, `mode`, `bpm`,
    `cycle_position`, `sample_position`, `pending_materials`,
    `skipped_materials`), not a constructed view. `mode` is a `ScoreKind?`;
@@ -56,13 +55,22 @@ range".
      which every constructor and `set_tempo` take; `ScoreError::Tempo` wraps it for a
      source's tempo, a genuine subset.
    - `UnsupportedFormat`, from `Player(ctx, sounds)` only.
-   - `PlayerError`, from accepting, Play, Pause, tempo changes and
-     rendering: the player's limits, layout, state, and buffers. Fault
-     carries a `FaultReason`, a plain enum: it is the state's data, and no
-     call fails with it alone.
+   - `AdmissionError`, from `restart`: static `Unfit(FitError)`, the player's score limits and Fault.
+   - `UpdateError`, from `update`: admission, layout, retained materials, or live transport range.
+   - `PlayError`, from Play and Pause: `NoSong` or `Faulted`.
+   - `TempoError`, from tempo changes: repeat span, song end, or transport range.
+   - `FaultReason?`, from `process`: transport exhaustion or an unreachable end.
+     Offline `render` wraps admission and rendering faults in `RenderError`.
+   Accepted scores keep a scheduler-bound, zero-anchored `PlaybackStart`,
+   the sole holder of their accepted tempo, refreshed on tempo changes.
+   `Score` and `sample_at(score, position)` retain the authored tempo.
+   Unlike a continuation plan it retains no live
+   clock or note deadlines, so Play can start it infallibly after later renders.
 8. **Whether a score fits a tempo is one check**, used when a score is
    accepted and when the tempo changes. Songs enter as lowered
-   `SongSnapshot`s, like patterns.
+   `SongSnapshot`s, like patterns. Static `FitError` has only repeat-span and
+   finite-end failures. Ended tempo changes fit the next accepted snapshot,
+   not the finished one; remaining note deadlines are still retimed.
 
 ## Considered options
 
@@ -74,8 +82,8 @@ range".
 
 ## Consequences
 
-- The browser ABI is unchanged. The host owns the output buffers it reads
-  samples from. Its commands compile, then accept, with the same codes and,
+- The browser ABI is unchanged. The host reads the player's owned output
+  samples. Its commands compile, then accept, with the same codes and,
   with two exceptions below, the same diagnostics.
 - Updating to a finite song whose end the transport cannot reach now reports
   "song end exceeds transport range"; it used to say "tempo change exceeds

@@ -8,6 +8,7 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/voice",
@@ -19,19 +20,20 @@ pub fn voice_frame_bindings() -> Array[@graph.ControlBinding[@control.Control]]
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub suberror PlayerError {
-  RepeatShorterThanBlock
+pub suberror AdmissionError {
+  Unfit(@scheduler.FitError)
   TooManyMaterials
-  TooManyRetainedMaterials
   CompiledForShorterBlocks
-  RestartRequired
-  NoSong
-  TransportRange
-  SongEndOutOfRange
   Faulted(FaultReason)
-  BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
 }
-pub fn PlayerError::message(Self) -> String
+pub fn AdmissionError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub suberror PlayError {
+  NoSong
+  Faulted(FaultReason)
+}
+pub fn PlayError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub suberror ScoreError {
@@ -50,8 +52,24 @@ pub suberror SetupError {
 pub fn SetupError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub suberror TempoError {
+  Unfit(@scheduler.FitError)
+  TransportRange
+}
+pub fn TempoError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub suberror TempoOutOfRange
 pub fn TempoOutOfRange::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub suberror UpdateError {
+  Admission(AdmissionError)
+  RestartRequired
+  TooManyRetainedMaterials
+  TransportRange
+}
+pub fn UpdateError::message(Self) -> String
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -60,6 +78,7 @@ pub enum FaultReason {
   SongEndUnreachable
 }
 pub fn FaultReason::equal(Self, Self) -> Bool
+pub fn FaultReason::message(Self) -> String
 pub fn FaultReason::not_equal(Self, Self) -> Bool
 pub fn FaultReason::to_repr(Self) -> @debug.Repr
 
@@ -102,23 +121,25 @@ pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::compile(Self, @mini.PlaybackInput) -> Score raise ScoreError
 pub fn Player::cycle_position(Self) -> Double
+pub fn Player::left_sample(Self, Int32) -> Double
 pub fn Player::mode(Self) -> ScoreKind?
 pub fn Player::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
-pub fn Player::pause(Self) -> Unit raise PlayerError
+pub fn Player::pause(Self) -> Unit raise PlayError
 pub fn Player::pending_materials(Self) -> Int32
-pub fn Player::play(Self) -> Unit raise PlayerError
-pub fn Player::process(Self, @dsp.AudioBuffer, @dsp.AudioBuffer) -> PlayerError?
+pub fn Player::play(Self) -> Unit raise PlayError
+pub fn Player::process(Self) -> FaultReason?
 pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
-pub fn Player::restart(Self, Score) -> Unit raise PlayerError
+pub fn Player::restart(Self, Score) -> Unit raise AdmissionError
+pub fn Player::right_sample(Self, Int32) -> Double
 pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Unit
-pub fn Player::set_tempo(Self, Tempo) -> Unit raise PlayerError
+pub fn Player::set_tempo(Self, Tempo) -> Unit raise TempoError
 pub fn Player::skipped_materials(Self) -> Int32
 pub fn Player::state(Self) -> PlayState
-pub fn Player::update(Self, Score) -> Unit raise PlayerError
+pub fn Player::update(Self, Score) -> Unit raise UpdateError
 
 pub(all) struct SamplerVoice {
   attack : Double
@@ -160,5 +181,6 @@ pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
 pub fn Tempo::bpm(Self) -> Double
 
 // Type aliases
+pub using @scheduler {type FitError}
 
 // Traits

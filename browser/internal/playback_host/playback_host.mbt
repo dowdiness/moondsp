@@ -6,8 +6,6 @@ priv enum HostState {
     samples~ : @moondsp.SampleStore,
     rate~ : @moondsp.SampleRate,
     player~ : @player.Player,
-    left~ : @moondsp.AudioBuffer,
-    right~ : @moondsp.AudioBuffer,
   )
 }
 
@@ -32,13 +30,7 @@ pub fn init_scheduler_graph_with_sounds(
   ) catch {
     _ => return false
   }
-  host.val = Playing(
-    samples~,
-    rate~,
-    player~,
-    left=@moondsp.AudioBuffer::filled(block_size),
-    right=@moondsp.AudioBuffer::filled(block_size),
-  )
+  host.val = Playing(samples~, rate~, player~)
   true
 }
 
@@ -53,34 +45,30 @@ pub fn reset_scheduler_graph() -> Unit {
 }
 
 ///|
-fn checked_sample(index : Int32, buffer : @moondsp.AudioBuffer) -> Double {
-  guard index >= 0 && index < buffer.length() else { return 0.0 }
-  buffer.get(index)
-}
-
-///|
 pub fn scheduler_left_sample(index : Int32) -> Double {
   match host.val {
-    Playing(left~, ..) => checked_sample(index, left)
-    NoStore | Ready(..) => 0.0
+    Playing(player~, ..) if index >= 0 && index < player.block_size() =>
+      player.left_sample(index)
+    _ => 0.0
   }
 }
 
 ///|
 pub fn scheduler_right_sample(index : Int32) -> Double {
   match host.val {
-    Playing(right~, ..) => checked_sample(index, right)
-    NoStore | Ready(..) => 0.0
+    Playing(player~, ..) if index >= 0 && index < player.block_size() =>
+      player.right_sample(index)
+    _ => 0.0
   }
 }
 
 ///|
 pub fn process_scheduler_block() -> Bool {
-  guard host.val is Playing(player~, left~, right~, ..) else {
+  guard host.val is Playing(player~, ..) else {
     ignore(set_scheduler_parse_error("Player is not initialized"))
     return false
   }
-  match player.process(left, right) {
+  match player.process() {
     None => true
     Some(error) => {
       ignore(set_scheduler_parse_error(error.message()))

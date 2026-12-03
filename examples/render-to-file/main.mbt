@@ -4,6 +4,8 @@ fn main {
     @player.ScoreError::InvalidSource(problem) => println(problem.to_string())
     @render.FramesOutOfRange =>
       println("the render is longer than one array of samples holds")
+    @render.RenderError::Admission(error) => println(error.message())
+    @render.RenderError::Faulted(reason) => println(reason.message())
     CannotRead(path) => println("could not read " + path)
     error => println("render-to-file: \{error}")
   }

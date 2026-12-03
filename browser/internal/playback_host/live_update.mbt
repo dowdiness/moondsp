@@ -1,8 +1,7 @@
 ///|
-/// Run `command` on the player and record its diagnostic. Returns 0 on
-/// success, 2 when the song layout changed and needs a restart, otherwise 1.
+/// Run Play or Pause and record its diagnostic: 0 on success, otherwise 1.
 fn player_command(
-  command : (@player.Player) -> Unit raise @player.PlayerError,
+  command : (@player.Player) -> Unit raise @player.PlayError,
 ) -> Int32 {
   guard host.val is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
@@ -10,7 +9,7 @@ fn player_command(
   command(owner) catch {
     error => {
       ignore(set_scheduler_parse_error(error.message()))
-      return if error is RestartRequired { 2 } else { 1 }
+      return 1
     }
   }
   set_scheduler_parse_success()
@@ -57,13 +56,19 @@ fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
   let score = owner.compile(input) catch {
     error => return set_scheduler_parse_error(error.message())
   }
-  player_command(owner => {
-    if restart {
-      owner.restart(score)
-    } else {
-      owner.update(score)
+  if restart {
+    owner.restart(score) catch {
+      error => return set_scheduler_parse_error(error.message())
     }
-  })
+  } else {
+    owner.update(score) catch {
+      error => {
+        ignore(set_scheduler_parse_error(error.message()))
+        return if error is RestartRequired { 2 } else { 1 }
+      }
+    }
+  }
+  set_scheduler_parse_success()
 }
 
 ///|

@@ -180,6 +180,26 @@ pub fn Clock::reset(self : Clock) -> Clock {
 }
 
 ///|
+pub struct BlockFrames {
+  priv count : Int32
+}
+
+///|
+pub fn BlockFrames::new(count : Int32) -> Result[BlockFrames, TransportError] {
+  guard count >= 1 && count <= 65536 else { return Err(InvalidBlockSize) }
+  Ok({ count, })
+}
+
+///|
+pub fn Clock::block_span(
+  self : Clock,
+  frames : BlockFrames,
+  tempo : Tempo,
+) -> @pattern.Rational {
+  @pattern.Rational(frames.count.to_int64() * tempo.milli, self.scale)
+}
+
+///|
 /// Convert on the current affine segment, including endpoints of existing
 /// notes. Cancel common factors before checked multiplication; never wrap.
 pub fn Clock::sample_at(
