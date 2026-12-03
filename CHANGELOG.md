@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `harmony` names chords without strings: `PitchClass`, `ChordQuality`,
+  `Chord` (a root and a quality, with no octave), `Key` with diatonic
+  `triad` and `seventh` on degrees 1 to 7, and `Voicing`, strictly ascending
+  MIDI pitches 0–127. `ChordQuality::voice(root)` and
+  `Chord::root_position(octave)` raise `InvalidVoicing` outside that range.
+  Mini chord notation uses its qualities as its only interval table (#329).
 - `Song::map` turns each section's content into another type, keeping the
   layout; a section that several occurrences share is turned once.
 - Offline rendering: `@render.render(player, score, frames)` plays a score
@@ -77,6 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
+  `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
+  was (#329).
 - **Breaking:** a worklet `player-receipt` names its result as one `outcome`,
   `accepted`, `rejected`, or `restart-required`, instead of the `accepted` and
   `restartRequired` booleans. Only refusals carry `message`. The live editor
