@@ -1,9 +1,10 @@
 ///|
 priv enum HostState {
   NoStore
-  Ready(@moondsp.SampleStore)
+  Ready(samples~ : @moondsp.SampleStore, rate~ : @moondsp.SampleRate)
   Playing(
     samples~ : @moondsp.SampleStore,
+    rate~ : @moondsp.SampleRate,
     player~ : @player.Player,
     left~ : @moondsp.AudioBuffer,
     right~ : @moondsp.AudioBuffer,
@@ -17,27 +18,23 @@ let host : @ref.Ref[HostState] = Ref(NoStore)
 /// Make the browser's player, whose drums, instruments and samples sound as
 /// `sounds` says.
 pub fn init_scheduler_graph_with_sounds(
-  sample_rate : Double,
   block_size : Int32,
   sounds : @player.Sounds,
 ) -> Bool {
-  let samples = match host.val {
+  let (samples, rate) = match host.val {
     NoStore => return false
-    Ready(samples) | Playing(samples~, ..) => samples
+    Ready(samples~, rate~) | Playing(samples~, rate~, ..) => (samples, rate)
   }
   reset_scheduler_graph()
   let player = @player.Player(
-    @moondsp.DspContext(
-      sample_rate=@moondsp.SampleRate(sample_rate),
-      block_size~,
-      samples~,
-    ),
+    @moondsp.DspContext(sample_rate=rate, block_size~, samples~),
     sounds,
   ) catch {
     _ => return false
   }
   host.val = Playing(
     samples~,
+    rate~,
     player~,
     left=@moondsp.AudioBuffer::filled(block_size),
     right=@moondsp.AudioBuffer::filled(block_size),
@@ -47,8 +44,8 @@ pub fn init_scheduler_graph_with_sounds(
 
 ///|
 pub fn reset_scheduler_graph() -> Unit {
-  if host.val is Playing(samples~, ..) {
-    host.val = Ready(samples)
+  if host.val is Playing(samples~, rate~, ..) {
+    host.val = Ready(samples~, rate~)
   }
   playback_input_chars.clear()
   onset_wire.reset()
@@ -65,7 +62,7 @@ fn checked_sample(index : Int32, buffer : @moondsp.AudioBuffer) -> Double {
 pub fn scheduler_left_sample(index : Int32) -> Double {
   match host.val {
     Playing(left~, ..) => checked_sample(index, left)
-    NoStore | Ready(_) => 0.0
+    NoStore | Ready(..) => 0.0
   }
 }
 
@@ -73,7 +70,7 @@ pub fn scheduler_left_sample(index : Int32) -> Double {
 pub fn scheduler_right_sample(index : Int32) -> Double {
   match host.val {
     Playing(right~, ..) => checked_sample(index, right)
-    NoStore | Ready(_) => 0.0
+    NoStore | Ready(..) => 0.0
   }
 }
 

@@ -127,7 +127,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       }
       return false;
     }
-    const ok = this.wasm.init_scheduler_graph(sampleRate, blockSize);
+    const ok = this.wasm.init_scheduler_graph(blockSize);
     this.graphInitialized = ok;
     this.graphBlockSize = ok ? blockSize : 0;
     if (ok) {

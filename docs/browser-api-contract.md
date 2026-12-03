@@ -839,6 +839,8 @@ Each browser graph variant owns mutable global slot state. The supported call
 sequence is:
 
 1. Call the matching `init_*_graph(sample_rate, block_size)` before audio starts.
+   The scheduler instead takes its rate once, in `init_sample_store(sample_rate)`,
+   and then `init_scheduler_graph(block_size)` builds the player at that rate.
 2. Call `process_*_block(...)` from the AudioWorklet render path.
 3. Read samples with the matching `*_sample(index)` accessor after a successful
    process call and before the next process call.

@@ -76,45 +76,46 @@ let test_sounds : @player.Sounds = {
 }
 
 ///|
-fn fresh_store_for_test(capacity~ : Int32 = 2 * SAMPLE_MAX_LENGTH) -> Unit {
+fn fresh_store_for_test(
+  capacity~ : Int32 = 2 * SAMPLE_MAX_LENGTH,
+  hz~ : Double = 48000.0,
+) -> Unit {
   host.val = Ready(
-    @moondsp.SampleStore(
+    samples=@moondsp.SampleStore(
       entries=SAMPLE_ENTRIES,
       max_length=SAMPLE_MAX_LENGTH,
       capacity~,
     ),
+    rate=@moondsp.SampleRate(hz) catch { _ => panic() },
   )
 }
 
 ///|
 fn init_scheduler_graph_for_test(
-  sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
   sounds~ : @player.Sounds = test_sounds,
 ) -> Bool {
   if host.val is NoStore {
     fresh_store_for_test()
   }
-  init_scheduler_graph_with_sounds(sample_rate, block_size, sounds)
+  init_scheduler_graph_with_sounds(block_size, sounds)
 }
 
 ///|
-test "the player refuses at init any format its scheduler cannot run" {
-  for
-    format in [
-      (0.0, 128),
-      (-48000.0, 128),
-      (44100.5, 128),
-      (768000.0, 128),
-      (48000.0, 0),
-      (48000.0, -1),
-      (48000.0, 65537),
-    ] {
-    assert_false(
-      init_scheduler_graph_for_test(sample_rate=format.0, block_size=format.1),
-    )
+test "the player refuses at init any block size its scheduler cannot run" {
+  for block_size in [0, -1, 65537] {
+    assert_false(init_scheduler_graph_for_test(block_size~))
   }
   assert_true(init_scheduler_graph_for_test())
+}
+
+///|
+test "the player refuses at init a store rate its scheduler cannot run" {
+  for hz in [44100.5, 768000.0] {
+    fresh_store_for_test(capacity=16, hz~)
+    assert_false(init_scheduler_graph_for_test())
+  }
+  fresh_store_for_test()
 }
 
 ///|
@@ -294,35 +295,63 @@ test ".s plays each note on its instrument's pool" {
 }
 
 ///|
-fn host_holds(store : @moondsp.SampleStore?, player : @player.Player?) -> Bool {
+fn host_holds(
+  store : (@moondsp.SampleStore, Double)?,
+  player : @player.Player?,
+) -> Bool {
   match (host.val, store, player) {
     (NoStore, None, None) => true
-    (Ready(a), Some(b), None) => physical_equal(a, b)
-    (Playing(samples=a, player=p, ..), Some(b), Some(q)) =>
-      physical_equal(a, b) && physical_equal(p, q)
+    (Ready(samples~, rate~), Some((store, hz)), None) =>
+      physical_equal(samples, store) && rate.hz() == hz
+    (Playing(samples~, rate~, player=p, ..), Some((store, hz)), Some(q)) =>
+      physical_equal(samples, store) &&
+      rate.hz() == hz &&
+      physical_equal(p, q) &&
+      plays_at(p, hz)
     _ => false
   }
+}
+
+///|
+fn plays_at(player : @player.Player, hz : Double) -> Bool {
+  let reference = @player.Player(
+    @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(hz),
+      block_size=player.block_size(),
+    ),
+    test_sounds,
+  ) catch {
+    _ => return false
+  }
+  let score = reference.compile(@mini.PlaybackInput::text("s(\"bd\")")) catch {
+    _ => return false
+  }
+  let cycle = @pattern.Rational::from_int(7)
+  player.sample_at(score, cycle) == reference.sample_at(score, cycle)
 }
 
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   host.val = NoStore
   let ping = @score.Sample::parse("ping").unwrap().number()
-  let mut store : @moondsp.SampleStore? = None
+  let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {
     let answered = match (op % 7 + 7) % 7 {
       0 => {
         let had_store = store is Some(_)
-        let made = init_sample_store(48000.0, (_, _) => ())
-        if made && host.val is Ready(made_store) {
-          store = Some(made_store)
+        let hz = [22050.0, 44100.0, 48000.0, 96000.0][(op / 7).abs() % 4]
+        let made = init_sample_store(hz, (_, _) => ())
+        if made && host.val is Ready(samples~, ..) {
+          store = Some((samples, hz))
         }
-        made == !had_store
+        made == !had_store && (made || get_playback_error().contains("already"))
       }
-      1 => !init_sample_store(@double.not_a_number, (_, _) => ())
+      1 =>
+        !init_sample_store(@double.not_a_number, (_, _) => ()) &&
+        get_playback_error() != ""
       2 => {
-        let made = init_scheduler_graph_with_sounds(48000.0, 128, test_sounds)
+        let made = init_scheduler_graph_with_sounds(128, test_sounds)
         if made && host.val is Playing(player=made_player, ..) {
           player = Some(made_player)
         }
@@ -330,7 +359,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
       }
       3 => {
         player = None
-        !init_scheduler_graph_with_sounds(48000.0, 0, test_sounds)
+        !init_scheduler_graph_with_sounds(0, test_sounds)
       }
       4 => {
         reset_scheduler_graph()
@@ -355,6 +384,7 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
 }
 
 ///|
-test "prop: the host makes one store, players only over it, and answers sample calls by it" {
+test "prop: the host makes one store, players only over it at its rate, and answers sample calls by it" {
   @qc.quick_check_fn(host_matches_model)
+  fresh_store_for_test()
 }

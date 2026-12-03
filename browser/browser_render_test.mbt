@@ -16,7 +16,7 @@ fn browser_plays_offline_render(
     player.compile(@mini.PlaybackInput::text(source)),
     @render.Frames((blocks * 128).to_int64()),
   )
-  assert_true(@browser.init_scheduler_graph(48000.0, 128))
+  assert_true(@browser.init_scheduler_graph(128))
   @browser.set_scheduler_gain(0.3)
   @browser.clear_playback_input()
   let wire = @mini.PlaybackInput::text(source).encode_wire()

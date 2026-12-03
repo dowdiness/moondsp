@@ -19,17 +19,19 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
     (input : (Int32, Bool)) => {
       let (raw, load_fails) = input
       let hz = rate_of(raw)
-      let valid = try {
+      let refusal = try {
         ignore(@moondsp.SampleRate(hz))
-        true
+        None
       } catch {
-        _ => false
+        error => Some("\{error}")
       }
+      let valid = refusal is None
       host.val = NoStore
+      ignore(set_scheduler_parse_error("stale"))
       let rates = []
       let made = init_sample_store(hz, (store, rate) => {
         rates.push(rate.hz())
-        guard !load_fails else { fail("refused") }
+        guard !load_fails else { fail("load refused") }
         ignore(
           store.register(
             ping,
@@ -40,15 +42,21 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
       })
       made == (valid && !load_fails) &&
       rates == (if valid { [hz] } else { [] }) &&
-      (if made { host.val is Ready(_) } else { host.val is NoStore }) &&
-      sample_loaded(ping) == made
+      (if made { host.val is Ready(..) } else { host.val is NoStore }) &&
+      sample_loaded(ping) == made &&
+      (match refusal {
+        Some(message) => get_playback_error() == message
+        None if load_fails => get_playback_error().contains("load refused")
+        None => get_playback_error() == ""
+      })
     },
     max_success=40,
   )
+  fresh_store_for_test()
 }
 
 ///|
-test "prop: once there is a store, init_sample_store is refused and keeps the store and player" {
+test "prop: once there is a store, init_sample_store is refused, says so, and keeps the store and player" {
   @qc.quick_check_fn(
     (input : (Int32, Bool)) => {
       let (raw, playing) = input
@@ -60,15 +68,19 @@ test "prop: once there is a store, init_sample_store is refused and keeps the st
       let mut loaded = false
       let made = init_sample_store(rate_of(raw), (_, _) => loaded = true)
       let kept = match (before, host.val) {
-        (Ready(a), Ready(b)) => physical_equal(a, b)
+        (Ready(samples=a, ..), Ready(samples=b, ..)) => physical_equal(a, b)
         (Playing(samples=a, player=p, ..), Playing(samples=b, player=q, ..)) =>
           physical_equal(a, b) && physical_equal(p, q)
         _ => false
       }
-      !made && !loaded && kept
+      !made &&
+      !loaded &&
+      kept &&
+      get_playback_error() == "Sample store is already initialized"
     },
     max_success=40,
   )
+  fresh_store_for_test()
 }
 
 ///|

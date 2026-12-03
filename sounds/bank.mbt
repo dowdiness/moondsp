@@ -43,6 +43,24 @@ pub(all) suberror SampleRefused {
 pub extend SampleRefused with Debug::{to_repr}
 
 ///|
+pub impl Show for SampleRefused with fn output(self, logger) {
+  match self {
+    NotMono(channels) =>
+      logger.write_string("a recording has \{channels} channels, not 1")
+    OtherRate(hz) =>
+      logger.write_string("a recording at \{hz} Hz is not at the store's rate")
+    Limit(sample, limit) => {
+      let what = match limit {
+        Entries => "sample numbers"
+        Length => "waveform length"
+        Memory => "memory"
+      }
+      logger.write_string("\{sample.name()} exceeds the store's \{what}")
+    }
+  }
+}
+
+///|
 pub struct Recording {
   priv rate : Int32
   priv waveform : FixedArray[Float]

@@ -79,7 +79,7 @@ pub fn player_pause() -> Int32 {
 ///|
 pub fn player_state() -> Int32 {
   match host.val {
-    NoStore | Ready(_) => 0
+    NoStore | Ready(..) => 0
     Playing(player=owner, ..) =>
       match owner.state() {
         Empty => 0
@@ -96,7 +96,7 @@ pub fn player_state() -> Int32 {
 pub fn player_mode() -> @player.ScoreKind? {
   match host.val {
     Playing(player=owner, ..) => owner.mode()
-    NoStore | Ready(_) => None
+    NoStore | Ready(..) => None
   }
 }
 
@@ -104,7 +104,7 @@ pub fn player_mode() -> @player.ScoreKind? {
 pub fn scheduler_cycle_position() -> Double {
   match host.val {
     Playing(player=owner, ..) => owner.cycle_position()
-    NoStore | Ready(_) => 0.0
+    NoStore | Ready(..) => 0.0
   }
 }
 
@@ -112,7 +112,7 @@ pub fn scheduler_cycle_position() -> Double {
 pub fn player_pending_count() -> Int32 {
   match host.val {
     Playing(player=owner, ..) => owner.pending_materials()
-    NoStore | Ready(_) => 0
+    NoStore | Ready(..) => 0
   }
 }
 
@@ -120,7 +120,7 @@ pub fn player_pending_count() -> Int32 {
 pub fn player_skipped_count() -> Int32 {
   match host.val {
     Playing(player=owner, ..) => owner.skipped_materials()
-    NoStore | Ready(_) => 0
+    NoStore | Ready(..) => 0
   }
 }
 
@@ -128,7 +128,7 @@ pub fn player_skipped_count() -> Int32 {
 pub fn player_rejected_count() -> Int32 {
   match host.val {
     Playing(player=owner, ..) => owner.rejected_notes()
-    NoStore | Ready(_) => 0
+    NoStore | Ready(..) => 0
   }
 }
 
@@ -136,7 +136,7 @@ pub fn player_rejected_count() -> Int32 {
 pub fn scheduler_bpm() -> Double {
   match host.val {
     Playing(player=owner, ..) => owner.bpm()
-    NoStore | Ready(_) => 0.0
+    NoStore | Ready(..) => 0.0
   }
 }
 
@@ -144,7 +144,7 @@ pub fn scheduler_bpm() -> Double {
 pub fn scheduler_sample_position() -> Double {
   match host.val {
     Playing(player=owner, ..) => owner.sample_position()
-    NoStore | Ready(_) => 0.0
+    NoStore | Ready(..) => 0.0
   }
 }
 

@@ -16,17 +16,29 @@ pub fn init_sample_store(
   sample_rate : Double,
   load : (@moondsp.SampleStore, @moondsp.SampleRate) -> Unit raise,
 ) -> Bool {
-  guard host.val is NoStore else { return false }
-  let rate = @moondsp.SampleRate(sample_rate) catch { _ => return false }
+  guard host.val is NoStore else {
+    ignore(set_scheduler_parse_error("Sample store is already initialized"))
+    return false
+  }
+  let rate = @moondsp.SampleRate(sample_rate) catch {
+    error => {
+      ignore(set_scheduler_parse_error("\{error}"))
+      return false
+    }
+  }
   let store = @moondsp.SampleStore(
     entries=SAMPLE_ENTRIES,
     max_length=SAMPLE_MAX_LENGTH,
     capacity=SAMPLE_CAPACITY,
   )
   load(store, rate) catch {
-    _ => return false
+    error => {
+      ignore(set_scheduler_parse_error("\{error}"))
+      return false
+    }
   }
-  host.val = Ready(store)
+  host.val = Ready(samples=store, rate~)
+  ignore(set_scheduler_parse_success())
   true
 }
 
@@ -60,7 +72,7 @@ pub fn sample_bank_name(entry : Int32) -> String {
 pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
   let store = match host.val {
     NoStore => return 4
-    Ready(store) => {
+    Ready(samples=store, ..) => {
       store.begin_scan()
       store.end_scan()
       store
@@ -84,7 +96,8 @@ pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
 pub fn sample_load_write(offset : Int32, value : Float) -> Unit {
   match host.val {
     NoStore => ()
-    Ready(store) | Playing(samples=store, ..) => store.write(offset, value)
+    Ready(samples=store, ..) | Playing(samples=store, ..) =>
+      store.write(offset, value)
   }
 }
 
@@ -94,7 +107,7 @@ pub fn sample_load_write(offset : Int32, value : Float) -> Unit {
 pub fn sample_load_commit() -> Bool {
   match host.val {
     NoStore => false
-    Ready(store) | Playing(samples=store, ..) => store.commit()
+    Ready(samples=store, ..) | Playing(samples=store, ..) => store.commit()
   }
 }
 
@@ -103,6 +116,6 @@ pub fn sample_load_commit() -> Bool {
 pub fn sample_loaded(entry : Int32) -> Bool {
   match host.val {
     NoStore => false
-    Ready(store) | Playing(samples=store, ..) => store.has(entry)
+    Ready(samples=store, ..) | Playing(samples=store, ..) => store.has(entry)
   }
 }
