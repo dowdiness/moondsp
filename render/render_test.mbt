@@ -57,14 +57,12 @@ test "a render is the player's own blocks, left first, cut to the frames asked f
   assert_eq(samples.length(), length * 2)
   let direct = player(gain=0.3)
   direct.restart(compile(direct, source))
-  let left = @moondsp.AudioBuffer::filled(BLOCK)
-  let right = @moondsp.AudioBuffer::filled(BLOCK)
   for block in 0..<8 {
-    guard direct.process(left, right) is None else { fail("player refused") }
+    guard direct.process() is None else { fail("player refused") }
     for i in 0..<@cmp.minimum(BLOCK, length - block * BLOCK) {
       let frame = block * BLOCK + i
-      assert_eq(samples[frame * 2], left.get(i))
-      assert_eq(samples[frame * 2 + 1], right.get(i))
+      assert_eq(samples[frame * 2], direct.left_sample(i))
+      assert_eq(samples[frame * 2 + 1], direct.right_sample(i))
     }
   }
   assert_true(energy(samples, 0, length) > 0.0)
@@ -105,11 +103,29 @@ test "frames are a count that one array of stereo samples holds" {
 }
 
 ///|
-test "a score compiled for shorter blocks does not render" {
-  let rendering = player()
-  let score = compile(player(block_size=64), "note(\"60\")")
-  assert_true(
-    raised(() => ignore(@render.render(rendering, score, @render.Frames(1L))))
-    is Some(@player.PlayerError::CompiledForShorterBlocks),
+test "render's admission rejection is exhaustive and never starts the player" {
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let size = (seed % 128U).reinterpret_as_int() + 1
+      let rendering = player(block_size=size + 1)
+      let score = compile(player(block_size=size), "note(\"60\")")
+      let frames = @render.Frames((seed % 513U).to_int64())
+      let refused = try {
+        ignore(@render.render(rendering, score, frames))
+        false
+      } catch {
+        Admission(error) =>
+          match error {
+            CompiledForShorterBlocks => true
+            TooManyMaterials | Unfit(_) | Faulted(_) => false
+          }
+        Faulted(_) => false
+      }
+      assert_true(refused)
+      assert_true(rendering.state() is Empty)
+      assert_eq(rendering.sample_position(), 0.0)
+      true
+    },
+    max_success=40,
   )
 }

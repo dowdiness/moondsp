@@ -303,7 +303,7 @@ fn host_holds(
     (NoStore, None, None) => true
     (Ready(samples~, rate~), Some((store, hz)), None) =>
       physical_equal(samples, store) && rate.hz() == hz
-    (Playing(samples~, rate~, player=p, ..), Some((store, hz)), Some(q)) =>
+    (Playing(samples~, rate~, player=p), Some((store, hz)), Some(q)) =>
       physical_equal(samples, store) &&
       rate.hz() == hz &&
       physical_equal(p, q) &&

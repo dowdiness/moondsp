@@ -26,6 +26,7 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 ///|
 pub struct PatternScheduler {
   priv mut clock : @transport.Clock
+  priv block_frames : @transport.BlockFrames
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
   priv mut last_error : @transport.TransportError?
@@ -65,12 +66,14 @@ pub fn PatternScheduler::PatternScheduler(
 ) -> PatternScheduler raise @transport.TransportError {
   let tempo = @transport.Tempo::from_bpm(bpm).unwrap_or_error()
   let clock = @transport.Clock::at_start(tempo, ctx.sample_rate().hz()).unwrap_or_error()
+  let block_frames = @transport.BlockFrames::new(ctx.block_size()).unwrap_or_error()
   let max_query_window = max_query_window_for(
     sample_rate=ctx.sample_rate().hz(),
     block_size=ctx.block_size(),
   ).unwrap_or_error()
   {
     clock,
+    block_frames,
     max_query_window,
     last_error: None,
     contexts: ctx.shorter_blocks(),

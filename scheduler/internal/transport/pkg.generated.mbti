@@ -21,12 +21,18 @@ pub fn TransportError::not_equal(Self, Self) -> Bool
 pub fn TransportError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+pub struct BlockFrames {
+  // private fields
+}
+pub fn BlockFrames::new(Int32) -> Result[Self, TransportError]
+
 #derive(Eq, @debug.Debug)
 pub struct Clock {
   // private fields
 }
 pub fn Clock::advance(Self, Int32) -> Result[Self, TransportError]
 pub fn Clock::at_start(Tempo, Double) -> Result[Self, TransportError]
+pub fn Clock::block_span(Self, BlockFrames, Tempo) -> @pattern.Rational
 pub fn Clock::cycle_position(Self) -> Double
 pub fn Clock::equal(Self, Self) -> Bool
 pub fn Clock::not_equal(Self, Self) -> Bool

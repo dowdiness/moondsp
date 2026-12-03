@@ -374,7 +374,7 @@ test "material admission rejects before retiming and restart recovers capacity" 
   second.render_block(left, right)
   assert_true(left.get(0) > 0.0)
   @debug.assert_eq(observer.onsets.length(), 1)
-  second.accept_playback(next, tempo, material_limit=1, restart=true).unwrap()
+  second.prepare_start(next, tempo, material_limit=1).unwrap().start()
   assert_eq(second.bpm(), 60.0)
   assert_eq(second.sample_counter(), 0L)
   assert_eq(second.pending_material_change_count(), 0)
@@ -441,13 +441,7 @@ test "a section's rate is content, its occurrences are arrangement" {
     is Err(ArrangementChanged),
   )
   assert_true(
-    sched.accept_playback(
-      rated_song("b", 2L),
-      tempo,
-      material_limit=8,
-      restart=true,
-    )
-    is Ok(_),
+    sched.prepare_start(rated_song("b", 2L), tempo, material_limit=8) is Ok(_),
   )
 }
 
@@ -507,10 +501,8 @@ test "fit is checked from the snapshot: repetition and finite end" {
     repeat=true,
   )
   assert_true(sched.check_fits(repeating, tempo) is Ok(_))
-  assert_true(
-    sched.check_fits(repeating, fast) is Err(RepetitionShorterThanBlock),
-  )
+  assert_true(sched.check_fits(repeating, fast) is Err(RepeatShorterThanBlock))
   sched.accept_playback_snapshot(repeating)
-  assert_true(sched.set_tempo(fast) is Err(RepetitionShorterThanBlock))
+  assert_true(sched.set_tempo(fast) is Err(Unfit(RepeatShorterThanBlock)))
   assert_eq(sched.bpm(), 120.0)
 }

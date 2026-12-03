@@ -7,12 +7,19 @@ import {
 }
 
 // Values
-pub fn render(@player.Player, @player.Score, Frames) -> ReadOnlyArray[Double] raise @player.PlayerError
+pub fn render(@player.Player, @player.Score, Frames) -> ReadOnlyArray[Double] raise RenderError
 
 // Errors
 #derive(@debug.Debug)
 pub suberror FramesOutOfRange
 pub fn FramesOutOfRange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror RenderError {
+  Admission(@player.AdmissionError)
+  Faulted(@player.FaultReason)
+}
+pub fn RenderError::message(Self) -> String
 
 // Types and methods
 pub struct Frames {
