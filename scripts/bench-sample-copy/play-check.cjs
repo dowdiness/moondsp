@@ -4,7 +4,9 @@
 // scheduler-processor.js from web/live/public in a realtime AudioContext,
 // sends the bank exactly as web/live/src/audio.ts does (web/sample-bank.js),
 // waits for the status channel to report it loaded, then plays each score
-// and measures the energy of 1.5 s of output.
+// and measures the energy of 1.5 s of output. Each score's playback wire comes
+// from the editor's authoring adapter (web/live/src/generated/authoring.js),
+// as the editor prepares it.
 //
 // npm --prefix web/live run sync:assets
 // NODE_PATH=web/live/node_modules node scripts/bench-sample-copy/play-check.cjs [chromium|firefox|webkit|safari]
@@ -75,7 +77,22 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' }).end(fs.readFileSync(file));
 });
 
+/** The playback wire of `text`, prepared as the editor prepares it. */
+async function playbackWires(texts) {
+  const authoring = await import(path.resolve(__dirname, '../../web/live/src/generated/authoring.js'));
+  const wires = {};
+  for (const text of texts) {
+    let draft;
+    authoring.create_draft(text, created => { draft = created; }, error => { throw new Error(`${text}: ${error}`); });
+    const prepared = JSON.parse(authoring.prepare_playback(draft));
+    if (!prepared.ok) throw new Error(`${text}: ${prepared.message}`);
+    wires[text] = prepared.input;
+  }
+  return wires;
+}
+
 server.listen(0, '127.0.0.1', async () => {
+  const wires = await playbackWires(SCORES.map(([, text]) => text));
   const browser = await pw[browserName].launch(browserName === 'chromium'
     ? { args: ['--autoplay-policy=no-user-gesture-required'] }
     : browserName === 'firefox'
@@ -83,7 +100,7 @@ server.listen(0, '127.0.0.1', async () => {
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    const result = await page.evaluate(async ({ subclass, scores }) => {
+    const result = await page.evaluate(async ({ subclass, scores, wires }) => {
       const base = location.origin;
       const source = (await (await fetch('/scheduler-processor.js')).text())
         .replace(/from "\.\/([a-z-]+\.js)"/g, (_, file) => `from "${base}/${file}"`);
@@ -121,7 +138,7 @@ server.listen(0, '127.0.0.1', async () => {
       const heads = {};
       let id = 0;
       for (const [label, text] of scores) {
-        const wire = JSON.stringify({ schema: 1, kind: 'text', text });
+        const wire = wires[text];
         // A restart starts playing at cycle 0 in the block that handles it.
         // Arm the window first, in message order on the audio thread, so it
         // holds the first onset however long the receipt takes to return.
@@ -139,7 +156,7 @@ server.listen(0, '127.0.0.1', async () => {
       }
       await ctx.close();
       return { energies, heads, statuses, ua: navigator.userAgent };
-    }, { subclass: SUBCLASS, scores: SCORES });
+    }, { subclass: SUBCLASS, scores: SCORES, wires });
     const e = result.energies;
     const h = result.heads;
     const checks = {
