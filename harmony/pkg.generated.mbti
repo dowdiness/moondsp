@@ -16,8 +16,10 @@ pub(all) suberror InvalidVoicing
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror VoicingRequestError {
-  NotAChordTone(PitchClass)
+  BassNotAChordTone(PitchClass)
+  OmitNotAChordTone(PitchClass)
   BassOmitted(PitchClass)
+  TooFewTonesForDrop2
 }
 
 // Types and methods

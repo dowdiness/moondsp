@@ -27,18 +27,23 @@ pub(all) enum Spacing {
   /// Every tone within the octave above the lowest one.
   Close
   /// A close voicing with its second-highest tone dropped an octave. On a
-  /// triad this is the open voicing.
+  /// triad this is the open voicing. It needs at least three sounding tones.
   Drop2
 }
 
 ///|
-/// A `bass` or `omit` that cannot describe a voicing of the chord.
+/// A `bass`, `omit` or `spacing` that cannot describe a voicing of the chord.
 #derive(Eq, Debug)
 pub(all) suberror VoicingRequestError {
-  /// The pitch class is not a tone of the chord.
-  NotAChordTone(PitchClass)
+  /// The requested bass is not a tone of the chord.
+  BassNotAChordTone(PitchClass)
+  /// The omitted pitch class is not a tone of the chord.
+  OmitNotAChordTone(PitchClass)
   /// The tone is both the requested bass and the omitted tone.
   BassOmitted(PitchClass)
+  /// `Drop2` with fewer than three sounding tones, which have no
+  /// second-highest tone above the bass to drop.
+  TooFewTonesForDrop2
 }
 
 ///|
@@ -54,15 +59,19 @@ pub fn Chord::voicings(
   spacing~ : Spacing = Close,
 ) -> Array[Voicing] raise VoicingRequestError {
   let chord_tones = self.pitch_classes()
-  for tone in [bass, omit] {
-    if tone is Some(tone) && !chord_tones.contains(tone) {
-      raise NotAChordTone(tone)
-    }
+  if bass is Some(tone) && !chord_tones.contains(tone) {
+    raise BassNotAChordTone(tone)
+  }
+  if omit is Some(tone) && !chord_tones.contains(tone) {
+    raise OmitNotAChordTone(tone)
   }
   if bass is Some(tone) && omit == bass {
     raise BassOmitted(tone)
   }
   let tones = chord_tones.filter(tone => Some(tone) != omit)
+  if spacing is Drop2 && tones.length() < 3 {
+    raise TooFewTonesForDrop2
+  }
   let found : Array[Voicing] = []
   for lowest in tones {
     let offsets = tones.map(tone => {

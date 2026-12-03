@@ -80,11 +80,11 @@ test "a bass or omission outside the chord is an error, not an empty result" {
   let midi = range(0, 127)
   @debug.assert_eq(
     request_error(() => c_major.voicings(midi, bass=d)),
-    Some(@harmony.VoicingRequestError::NotAChordTone(d)),
+    Some(@harmony.VoicingRequestError::BassNotAChordTone(d)),
   )
   @debug.assert_eq(
     request_error(() => c_major.voicings(midi, omit=d)),
-    Some(@harmony.VoicingRequestError::NotAChordTone(d)),
+    Some(@harmony.VoicingRequestError::OmitNotAChordTone(d)),
   )
   @debug.assert_eq(
     request_error(() => c_major.voicings(midi, bass=g, omit=g)),
@@ -111,6 +111,29 @@ test "drop-2 lowers the second-highest close tone an octave" {
       g7.voicings(range(48, 67), bass=@harmony.PitchClass(2), spacing=Drop2),
     ),
     [[50, 55, 59, 65]],
+  )
+}
+
+///|
+test "drop-2 needs three sounding tones" {
+  let g = @harmony.PitchClass(7)
+  let midi = range(0, 127)
+  // C and E alone have no second-highest tone above the bass to drop.
+  @debug.assert_eq(
+    request_error(() => c_major.voicings(midi, omit=g, spacing=Drop2)),
+    Some(@harmony.VoicingRequestError::TooFewTonesForDrop2),
+  )
+  // Close spacing still voices them.
+  @debug.assert_eq(all_pitches(c_major.voicings(range(60, 67), omit=g)), [
+    [60, 64],
+  ])
+  // A seventh chord without its fifth keeps three tones to drop from.
+  let g7 = @harmony.Chord(g, Dominant7)
+  @debug.assert_eq(
+    request_error(() => {
+      g7.voicings(midi, omit=@harmony.PitchClass(2), spacing=Drop2)
+    }),
+    None,
   )
 }
 

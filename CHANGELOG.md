@@ -39,8 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `harmony` voices and leads chords (#330). `Chord::voicings` lists close or
   drop-2 voicings in a `PitchRange` with an optional bass and omitted tone;
-  a bass or omission outside the chord raises `VoicingRequestError`, while a
-  range too narrow for the chord returns no voicing. `Voicing::transition_to`
+  a bass or omission outside the chord, or drop-2 on fewer than three
+  tones, raises `VoicingRequestError`, while a range too narrow for the chord
+  returns no voicing. `Voicing::transition_to`
   plans `Keep`/`Move`/`Add`/`Remove` per voice, keeping common tones and
   pairing the rest with least semitone displacement across unequal voice
   counts; `Voicing::lead_to` picks the candidate a caller-supplied cost

@@ -78,8 +78,9 @@ test "chord buttons follow the key" {
 optional bass tone (an inversion), an optional omitted tone, and spacing:
 `Close`, or `Drop2`, which drops the second-highest tone an octave and opens a
 triad. Every other chord tone sounds exactly once. A range too narrow for the
-chord has no voicing; a bass or omission that is not a chord tone, or a bass
-that is also omitted, raises `VoicingRequestError`. A `PitchRange` is checked
+chord has no voicing. A bass or omission that is not a chord tone, a bass
+that is also omitted, or `Drop2` with fewer than three sounding tones raises
+`VoicingRequestError`. A `PitchRange` is checked
 once when it is made: it lies within MIDI 0 to 127 and does not run backwards.
 
 `Voicing::transition_to` plans the move from one voicing to another as a
