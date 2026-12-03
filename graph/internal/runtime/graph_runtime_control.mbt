@@ -5,18 +5,18 @@ fn CompiledGraph::position(self : CompiledGraph, name : String) -> Int32 {
 }
 
 ///|
-pub fn Dsp::write(
-  self : Dsp,
+/// Whether `target` takes `value`.
+pub fn CompiledGraph::param_accepts(
+  self : CompiledGraph,
   target : @model.ParamTarget,
   value : Double,
-) -> Unit {
-  let graph = self.0
-  graph.assign(target, target.domain.project(value, graph.compile_sample_rate))
+) -> Bool {
+  target.domain.contains(value, self.compile_sample_rate)
 }
 
 ///|
 /// Set `target` to `value`, which lies in its domain.
-fn CompiledGraph::assign(
+pub fn CompiledGraph::assign(
   self : CompiledGraph,
   target : @model.ParamTarget,
   value : Double,
@@ -41,19 +41,6 @@ pub fn CompiledGraph::gate(
       env.gate_on()
     } else {
       env.gate_off()
-    }
-  }
-}
-
-///|
-pub fn Dsp::gate_envelopes(self : Dsp, open : Bool) -> Unit {
-  for node in self.0.nodes {
-    if node is Adsr(env~, ..) {
-      if open {
-        env.gate_on()
-      } else {
-        env.gate_off()
-      }
     }
   }
 }

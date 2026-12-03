@@ -35,10 +35,10 @@ and low-level sample processing:
 | Category | Types | Key operations |
 |---|---|---|
 | **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
-| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile_result`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile_result`, `StereoDsp::process` |
-| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::voice`, `Dsp::set`, `Dsp::set_all`, `Dsp::check_all` |
+| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile`, `StereoDsp::process` |
+| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::voice`, `BoundTemplate::slot`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::last_rejection` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
-| **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity differences |
+| **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
 
 ## Analyze, compile, process
 
@@ -50,7 +50,7 @@ GraphDocument
   -> AnalyzedGraph
   -> BoundTemplate::of (control bindings)
   -> BoundTemplate
-  -> Dsp::compile_result
+  -> Dsp::compile
   -> Dsp
 ```
 `AnalyzedGraph` is the only exchange type between graph authoring and runtime
@@ -80,8 +80,8 @@ test "compile and process a mono graph" {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(document),
     ([] : Array[@graph.ControlBinding[Unit]]),
-  ).unwrap()
-  let compiled = @graph.Dsp::compile_result(template, context).unwrap()
+  )
+  let compiled = @graph.Dsp::compile(template, context)
   let output = context.make_buffer()
 
   compiled.process(context, output)
@@ -96,7 +96,8 @@ topologically sorts reachable nodes.
 
 ## Compilation failures
 
-Prefer `compile_result` when the caller needs a rejection reason. Compilation
+`BoundTemplate::of`, `Dsp::compile` and `StereoDsp::compile` raise the reason
+they reject their input. Compilation
 rejects missing or multiple outputs, a filter cutoff at or above the Nyquist
 frequency of the compile rate, unreachable nodes, and unsupported feedback
 cycles. `GraphDocument::of` validates node names, input references, and every
@@ -104,7 +105,7 @@ other parameter domain during authoring (`GraphDocumentError::InvalidParamValue`
 
 ```mbt check
 ///|
-test "compile_result reports a cutoff above Nyquist" {
+test "compile reports a cutoff above Nyquist" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
@@ -125,20 +126,19 @@ test "compile_result reports a cutoff above Nyquist" {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(document),
     ([] : Array[@graph.ControlBinding[Unit]]),
-  ).unwrap()
+  )
 
-  match @graph.Dsp::compile_result(template, context) {
-    Err(@graph.GraphCompileError::InvalidParamValue(name, _, _, value)) => {
+  try @graph.Dsp::compile(template, context) catch {
+    InvalidParamValue(name, _, _, value) => {
       assert_eq(name, "lpf")
       assert_eq(value, 30000.0)
     }
     _ => assert_true(false)
+  } noraise {
+    _ => assert_true(false)
   }
 }
 ```
-
-`Dsp::compile` and `StereoDsp::compile` return `None` for the
-same failures when the reason is not needed.
 
 ## Runtime controls
 
@@ -146,8 +146,11 @@ Controls are addressed by key. `BoundTemplate::of` validates each
 `ControlBinding` against the analyzed graph: a graph binding names a node and
 parameter and converts the key's value through `unit` times `scale`; a gate
 binding names an `Adsr` node and opens it at 1 and closes it at 0; a voice
-binding sets a voice-frame parameter that graphs ignore. `set` writes every
-target of one key; `set_all` checks a whole batch before applying it in order.
+binding sets a voice-frame parameter that graphs ignore. Each bound key has a
+slot: resolve it once with `BoundTemplate::slot` (or the owner's `slot`) and
+`write(slot, value)` sets every target of the key. `set(key, value)` resolves
+and writes. A `ControlBatch`, made with a fixed capacity, stages slot writes
+that `set_all` checks whole before applying them in order.
 
 ```mbt check
 ///|
@@ -164,16 +167,23 @@ test "retune a compiled graph" {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(document),
     [@graph.ControlBinding::graph(key="level", node="amp", param=Amount)],
-  ).unwrap()
-  let compiled = @graph.Dsp::compile_result(template, context).unwrap()
+  )
+  let compiled = @graph.Dsp::compile(template, context)
+  let level = template.slot("level").unwrap()
   let output = context.make_buffer()
 
   compiled.process(context, output)
   assert_true(output.all(sample => sample == 0.25))
 
-  assert_true(compiled.set("level", 0.75) is None)
+  assert_true(compiled.write(level, 0.75) is None)
   compiled.process(context, output)
   assert_true(output.all(sample => sample == 0.75))
+
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(1)
+  batch.push(level, 0.5)
+  assert_true(compiled.set_all(batch) is None)
+  compiled.process(context, output)
+  assert_true(output.all(sample => sample == 0.5))
 }
 ```
 
@@ -201,8 +211,8 @@ test "compile a terminal stereo graph" {
       ]),
     ),
     ([] : Array[@graph.ControlBinding[Unit]]),
-  ).unwrap()
-  let compiled = @graph.StereoDsp::compile_result(template, context).unwrap()
+  )
+  let compiled = @graph.StereoDsp::compile(template, context)
   let left = context.make_buffer()
   let right = context.make_buffer()
 
@@ -230,9 +240,9 @@ test "replace a graph at a block boundary" {
     @graph.BoundTemplate::of(
       @graph.AnalyzedGraph::analyze(document),
       ([] : Array[@graph.ControlBinding[Unit]]),
-    ).unwrap()
+    )
   }
-  let old_graph = @graph.Dsp::compile_result(
+  let old_graph = @graph.Dsp::compile(
     unbound(
       @graph.GraphDocument::of([
         ("src", @graph.DspNode::constant(0.25)),
@@ -240,8 +250,8 @@ test "replace a graph at a block boundary" {
       ]),
     ),
     context,
-  ).unwrap()
-  let replacement = @graph.Dsp::compile_result(
+  )
+  let replacement = @graph.Dsp::compile(
     unbound(
       @graph.GraphDocument::of([
         ("src", @graph.DspNode::constant(0.75)),
@@ -249,7 +259,7 @@ test "replace a graph at a block boundary" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
   let output = context.make_buffer()
 
@@ -263,7 +273,7 @@ test "replace a graph at a block boundary" {
 Replacement graphs must match the active graph's sample rate and block
 capacity. Compile and queue replacements on the control side, not in the audio
 callback. Controls on a hot swap address the active and any pending graph by
-key.
+the slots of the graph it was made from.
 
 Internally a wrapper is either playing one graph or switching between two.
 Queueing prepares the completion state; the render callback only advances fade

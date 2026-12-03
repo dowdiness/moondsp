@@ -10,7 +10,13 @@ test "compiled dsp rejects implicit stereo to mono output" {
     ("out", @graph.DspNode::output("pan")),
   ])
 
-  assert_true(@graph.Dsp::compile(controlled(document), context) is None)
+  assert_true(
+    try @graph.Dsp::compile(controlled(document), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -55,10 +61,34 @@ test "compiled dsp rejects stereo gain, clip, filter and delay" {
     ("out", @graph.DspNode::output("delay")),
   ])
 
-  assert_true(@graph.Dsp::compile(controlled(stereo_gain), context) is None)
-  assert_true(@graph.Dsp::compile(controlled(stereo_clip), context) is None)
-  assert_true(@graph.Dsp::compile(controlled(stereo_biquad), context) is None)
-  assert_true(@graph.Dsp::compile(controlled(stereo_delay), context) is None)
+  assert_true(
+    try @graph.Dsp::compile(controlled(stereo_gain), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
+  assert_true(
+    try @graph.Dsp::compile(controlled(stereo_clip), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
+  assert_true(
+    try @graph.Dsp::compile(controlled(stereo_biquad), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
+  assert_true(
+    try @graph.Dsp::compile(controlled(stereo_delay), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -90,7 +120,7 @@ test "GraphDocument::of rejects non-finite constants" {
 }
 
 ///|
-test "compile_result maps optimized errors back to authoring names" {
+test "compile maps optimized errors back to authoring names" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -110,19 +140,22 @@ test "compile_result maps optimized errors back to authoring names" {
     ("out", @graph.DspNode::output("filter")),
   ])
 
-  match @graph.Dsp::compile_result(controlled(document), context) {
-    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, param, value)) => {
+  let template = controlled(document)
+  try @graph.Dsp::compile(template, context) catch {
+    InvalidParamValue(name, kind, param, value) => {
       @debug.assert_eq(name, "filter")
       @debug.assert_eq(kind, @graph.DspNodeKind::Biquad)
       @debug.assert_eq(param, @graph.GraphParam::Cutoff)
       @debug.assert_eq(value, 30000.0)
     }
     _ => fail("expected name-indexed InvalidParamValue")
+  } noraise {
+    _ => fail("expected name-indexed InvalidParamValue")
   }
 }
 
 ///|
-test "compile_result reports missing output" {
+test "compile reports missing output" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
@@ -131,8 +164,11 @@ test "compile_result reports missing output" {
     ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
   ])
 
-  match @graph.Dsp::compile_result(controlled(document), context) {
-    Err(@graph.GraphCompileError::MissingOutput) => ()
+  let template = controlled(document)
+  try @graph.Dsp::compile(template, context) catch {
+    MissingOutput => ()
+    _ => fail("expected MissingOutput")
+  } noraise {
     _ => fail("expected MissingOutput")
   }
 }
@@ -147,7 +183,13 @@ test "compiled dsp rejects graphs without a final output node" {
     ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
   ])
 
-  assert_true(@graph.Dsp::compile(controlled(document), context) is None)
+  assert_true(
+    try @graph.Dsp::compile(controlled(document), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -162,7 +204,13 @@ test "compiled dsp rejects multiple output nodes" {
     ("out2", @graph.DspNode::output("src")),
   ])
 
-  assert_true(@graph.Dsp::compile(controlled(document), context) is None)
+  assert_true(
+    try @graph.Dsp::compile(controlled(document), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -185,7 +233,13 @@ test "compiled dsp rejects invalid biquad parameters" {
     ("out", @graph.DspNode::output("filter")),
   ])
 
-  assert_true(@graph.Dsp::compile(controlled(document), context) is None)
+  assert_true(
+    try @graph.Dsp::compile(controlled(document), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -207,7 +261,7 @@ test "compiled dsp topologically sorts declarative filter graph" {
     ),
     ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context)
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -228,7 +282,7 @@ test "compiled dsp topologically sorts declarative node order" {
     ("amp", @graph.DspNode::gain("osc", HALF_GAIN)),
     ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -271,9 +325,7 @@ test "compiled dsp optimizes constant subgraph during compilation" {
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let compiled = @graph.Dsp::compile(controlled(document), ctx)
-  assert_true(compiled is Some(_))
   // Process and verify output = 12.0 (constant)
-  let compiled = compiled.unwrap()
   let buf = AudioBuffer::filled(128)
   compiled.process(ctx, buf)
   @debug.assert_eq(buf.get(0), 12.0)
@@ -289,7 +341,7 @@ test "compiled dsp compile preserves named authoring controls" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let compiled = @graph.Dsp::compile(controlled(document), ctx).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), ctx)
 
   assert_true(
     compiled.set(Ctl::Param("osc", @graph.GraphParam::Frequency), 880.0) is None,
@@ -340,7 +392,13 @@ test "compiled stereo dsp rejects mono direct to stereo output" {
     ("out", @graph.DspNode::output("src")),
   ])
 
-  assert_true(@graph.StereoDsp::compile(controlled(document), context) is None)
+  assert_true(
+    try @graph.StereoDsp::compile(controlled(document), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -356,7 +414,13 @@ test "compiled stereo dsp rejects mono-only processing after pan" {
     ("out", @graph.DspNode::output("mix")),
   ])
 
-  assert_true(@graph.StereoDsp::compile(controlled(document), context) is None)
+  assert_true(
+    try @graph.StereoDsp::compile(controlled(document), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -372,7 +436,13 @@ test "compiled stereo dsp rejects stereo mixdown before stereo output" {
     ("out", @graph.DspNode::output("mono")),
   ])
 
-  assert_true(@graph.StereoDsp::compile(controlled(document), context) is None)
+  assert_true(
+    try @graph.StereoDsp::compile(controlled(document), context) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
 }
 
 ///|
@@ -390,7 +460,5 @@ test "compiled stereo dsp accepts internal stereo mixdown roundtrip" {
     ("out", @graph.DspNode::output("pan2")),
   ])
 
-  assert_true(
-    @graph.StereoDsp::compile(controlled(document), context) is Some(_),
-  )
+  ignore(@graph.StereoDsp::compile(controlled(document), context))
 }

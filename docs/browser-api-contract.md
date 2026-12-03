@@ -587,7 +587,7 @@ The former JavaScript `applyControls()` method and `GraphControl` type are
 removed, without an alias. Declare parameters and gates on the graph and use
 `update` instead. The unused `graph_host_apply_controls` JSON ABI is also removed.
 The native MoonBit `MountedGraph::set_all` API remains independent and
-addresses controls by the mounted template's keys.
+takes a `ControlBatch` staged by the mounted template's slots.
 Updates take effect between render callbacks, not at sample timestamps.
 
 JS rejects unknown names before transport; MoonBit validates the whole numeric

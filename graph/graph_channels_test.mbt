@@ -75,13 +75,13 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   }
   let osc = ("osc", @graph.DspNode::oscillator(Saw, 220.0))
   let ctx = channels_context()
-  let mono = @graph.Dsp::compile(controlled(chain([osc], "osc")), ctx).unwrap()
+  let mono = @graph.Dsp::compile(controlled(chain([osc], "osc")), ctx)
   let stereo = @graph.StereoDsp::compile(
     controlled(
       chain([osc, ("pan", @graph.DspNode::pan("osc", position))], "pan"),
     ),
     ctx,
-  ).unwrap()
+  )
   let left_gain = @dsp.pan_left_gain(position)
   let right_gain = @dsp.pan_right_gain(position)
   let out = AudioBuffer::filled(64)
@@ -213,6 +213,7 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
   let template = @graph.AnalyzedGraph::analyze(
     @graph.GraphDocument::of(entries),
   )
+  let bound = unbound(template)
   let ctx = channels_context()
   let last = channels[count - 1]
   fn expected(
@@ -236,11 +237,19 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
     }
   }
   matches(
-    @graph.Dsp::compile_result(unbound(template), ctx).map(_ => ()),
+    try @graph.Dsp::compile(bound, ctx) catch {
+      error => Err(error)
+    } noraise {
+      _ => Ok(())
+    },
     expected(Mono),
   ) &&
   matches(
-    @graph.StereoDsp::compile_result(unbound(template), ctx).map(_ => ()),
+    try @graph.StereoDsp::compile(bound, ctx) catch {
+      error => Err(error)
+    } noraise {
+      _ => Ok(())
+    },
     expected(Stereo),
   )
 }

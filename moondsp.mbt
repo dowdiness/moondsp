@@ -80,8 +80,8 @@ pub using @identity {type GraphNodeId, type Revision, type StableIdError}
 
 ///|
 // Re-export control/ package — the closed set of controls voice pools bind,
-// and the value a voice follower reads.
-pub using @control {type Control, type ControlValue}
+// the value a voice reads, and the note controls a voice starts from.
+pub using @control {type Control, type ControlValue, trait ControlSource}
 
 ///|
 // Re-export graph/ package — compiled graph runtime, topology editing, etc.
@@ -99,6 +99,7 @@ pub using @graph {
   type GraphCompileError,
   type Channels,
   type GraphControlError,
+  type GraphRejection,
   type GraphParam,
   type ParamTarget,
   type GateTarget,
@@ -107,6 +108,7 @@ pub using @graph {
   type GraphTopologyEdit,
   type GraphTopologyInputSlot,
   type GraphTopologyQueueError,
+  type TopologyControllerError,
   type HotSwapQueueError,
 
   // Control binding
@@ -118,6 +120,8 @@ pub using @graph {
   type BoundTemplate,
   type ControlBindingError,
   type ControlBindingMap,
+  type ControlSlot,
+  type ControlBatch,
 
   // Functions
   replay,
@@ -129,13 +133,11 @@ pub using @voice {
   type BoundVoicePool,
   type NoteGate,
   type GateSeconds,
-  type FollowError,
   type VoiceControlError,
-  type VoiceFollower,
+  type VoiceRejection,
   type VoiceHandle,
   type VoicePoolError,
   type VoiceState,
-  type VoiceParamTarget,
   apply_controls_to_voices,
 }
 

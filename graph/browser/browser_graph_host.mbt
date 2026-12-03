@@ -8,7 +8,7 @@ const GRAPH_HOST_BLOCK_SIZE : Int32 = 128
 /// A mounted graph and its controls, keyed by binding index.
 priv struct HostGraph {
   graph : @runtime.Dsp
-  keys : @runtime.ControlKeys
+  table : @runtime.ControlTable[@runtime.KeyTarget]
 }
 
 ///|
@@ -31,9 +31,11 @@ let graph_host_handles : Map[Int32, @lifecycle.Mount[HostGraph]] = Map([])
 
 ///|
 // 64 nodes × at most four parameter fields, followed by 64 gate actions.
-let graph_host_batch : @runtime.GraphControlBatch = @runtime.GraphControlBatch::GraphControlBatch(
-  320,
-)
+let graph_host_batch : @runtime.ControlBatch = @runtime.ControlBatch(320)
+
+///|
+/// Where the last update a mount refused was.
+let graph_host_rejection : @runtime.RejectionSite = @runtime.RejectionSite()
 
 ///|
 let graph_host_bindings : @ref.Ref[String] = Ref("")
@@ -107,7 +109,7 @@ fn resolve_target(
   match target {
     Param(_, param) =>
       match template.param_target(name, param) {
-        Ok(resolved) => Ok(Param(resolved, midi_to_hz=false, scale=1.0))
+        Ok(resolved) => Ok(Param(resolved))
         Err(UnknownNode) => Err(UnknownNode(name))
         Err(NodeEliminated) => Err(OrphanNode(name))
         Err(ParamNotSettable) =>
@@ -147,17 +149,20 @@ fn graph_compile_error_node_index(
 }
 
 ///|
-fn graph_host_batch_error(error : @runtime.KeyControlError) -> Bool {
-  let message = match error {
-    BatchCapacityExceeded => "Update capacity exceeded"
-    UnknownKey(_) => "Unknown control binding"
-    InvalidGateValue(_, _, _) => "Gate value must be 0 or 1"
-    InvalidParamValue(_, _, _) => "Parameter value is outside its valid range"
-  }
-  let node_index = match error {
-    BatchCapacityExceeded | UnknownKey(_) => -1
-    InvalidGateValue(_, position, _) => position
-    InvalidParamValue(_, target, _) => target.node
+fn graph_host_batch_error(
+  table : @runtime.ControlTable[@runtime.KeyTarget],
+  error : @runtime.ControlRejection,
+) -> Bool {
+  let site = graph_host_rejection
+  let (message, node_index) = match error {
+    BatchCapacityExceeded => ("Update capacity exceeded", -1)
+    UnknownSlot => ("Unknown control binding", -1)
+    Rejected =>
+      match table.row(site.slot).unwrap()[site.target] {
+        Gate(position) => ("Gate value must be 0 or 1", position)
+        Param(target) =>
+          ("Parameter value is outside its valid range", target.node)
+      }
   }
   graph_host_reject(InvalidControl, message, node_index~)
 }
@@ -242,9 +247,8 @@ pub fn graph_host_mount() -> Int32 {
   }
   guard graph_host_context.val is Some(context) else { return 0 }
   let template = @template.AnalyzedGraph::analyze(nodes, names)
-  let graph = match @runtime.Dsp::compile_result(template, context) {
-    Ok(graph) => graph
-    Err(error) => {
+  let graph = @runtime.Dsp::compile(template, context) catch {
+    error => {
       let _ = graph_host_reject(
         InvalidGraph,
         @debug.to_string(error),
@@ -256,7 +260,7 @@ pub fn graph_host_mount() -> Int32 {
   let resolved = []
   for target in targets {
     match resolve_target(template, target) {
-      Ok(key) => resolved.push([key])
+      Ok(key) => resolved.push(Some(ReadOnlyArray::from_array([key])))
       Err(error) => {
         let _ = graph_host_reject(
           InvalidGraph,
@@ -267,7 +271,10 @@ pub fn graph_host_mount() -> Int32 {
       }
     }
   }
-  let compiled = { graph, keys: @runtime.ControlKeys(resolved), }
+  let compiled = {
+    graph,
+    table: @runtime.ControlTable(ReadOnlyArray::from_array(resolved)),
+  }
   try {
     let sound = engine.register(compiled)
     let params_json : Map[String, Json] = Map([])
@@ -324,8 +331,13 @@ pub fn graph_host_update(handle : Int32) -> Bool {
     sound.live_graph() is Some(graph) else {
     return graph_host_reject(InvalidHandle, "Invalid graph handle")
   }
-  if graph.keys.update(graph.graph.raw_graph(), graph_host_batch) is Some(error) {
-    return graph_host_batch_error(error)
+  if graph.table.update(
+      graph.graph.raw_graph(),
+      graph_host_batch,
+      graph_host_rejection,
+    )
+    is Some(error) {
+    return graph_host_batch_error(graph.table, error)
   }
   graph_host_batch.clear()
   true

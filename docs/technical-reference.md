@@ -677,21 +677,19 @@ The current repository already implements:
   feedback loops are accepted
 - input nodes may be declared in authoring order; the compiler topologically
   sorts reachable nodes from a single terminal output node
-- `Dsp::compile(BoundTemplate[K], DspContext) -> Dsp[K]?` is the optional
-  compile entry point; `Dsp::compile_result(...)` returns
-  `Result[Dsp[K], GraphCompileError]` for callers that need a typed
-  rejection reason, naming the nodes involved. `StereoDsp` has the
-  same optional/result pair. A `BoundTemplate` pairs an `AnalyzedGraph`
-  (produced by `AnalyzedGraph::analyze(GraphDocument)`) with the control
-  bindings validated against it; a graph without controls compiles from
+- `Dsp::compile(BoundTemplate[K], DspContext) -> Dsp[K] raise
+  GraphCompileError` is the compile entry point; the error names the
+  nodes involved. `StereoDsp::compile` is the stereo counterpart. A
+  `BoundTemplate` pairs an `AnalyzedGraph` (produced by
+  `AnalyzedGraph::analyze(GraphDocument)`) with the control bindings
+  validated against it; a graph without controls compiles from
   `BoundTemplate::of(graph, [])`. See ADR-0010 for the boundary contract and
   ADR-0014 for the equality/diagnostic policy.
 - `AnalyzedGraph::analyze(...)` captures the named authoring template, the
   optimizer's map from authoring nodes to optimized nodes, and the optimized
   node array; both mono and stereo graphs compile from the same analyzed
-  template via `Dsp::compile(...)` / `compile_result(...)` or
-  `StereoDsp::compile(...)` / `compile_result(...)`, reusing the
-  optimized nodes without running the graph optimizer a second time
+  template via `Dsp::compile(...)` or `StereoDsp::compile(...)`, reusing
+  the optimized nodes without running the graph optimizer a second time
 - compile rejects:
   - unsupported feedback cycles
   - multiple outputs (`MultipleOutputs`)
@@ -734,29 +732,52 @@ Current runtime control support:
   unit?, scale?)` binds a key to a node's parameter, `ControlBinding::gate(key~,
   node~)` to an `Adsr` node's gate, and `ControlBinding::voice(key~, param~)` to
   a voice-frame parameter that graphs ignore. `BoundTemplate::of(graph,
-  bindings)` validates them in binding order and rejects the first invalid one
-  with `ControlBindingError`: `UnknownNode`, `InvalidParamForNode`,
-  `OrphanBinding` (the node was optimized away), `InvalidScale`,
-  `InvalidGateNode` (a gate on a node that is not an `Adsr`), or a key bound
-  twice to the same target (`DuplicateGraphBinding`, `DuplicateGateBinding`,
-  `DuplicateVoiceBinding`).
-- `set(key, value) -> GraphControlError[K]?` writes every target
-  of `key`: a graph target takes `unit.convert(value) * scale`, which must lie
+  bindings)` validates them in binding order and raises
+  `ControlBindingError` for the first invalid one: `UnknownNode`,
+  `InvalidParamForNode`, `OrphanBinding` (the node was optimized away),
+  `InvalidScale`, `InvalidGateNode` (a gate on a node that is not an `Adsr`),
+  or a key bound twice to the same target (`DuplicateGraphBinding`,
+  `DuplicateGateBinding`, `DuplicateVoiceBinding`). A variant about one
+  binding carries that binding's index in `bindings`.
+- A bound key resolves once, off the audio thread, to a `ControlSlot`:
+  `BoundTemplate::slot(key)`, or `slot(key)` on a graph owner, returns
+  `None` when the key is unbound. `write(slot, value) ->
+  GraphControlError?` writes every target of the slot without scanning
+  keys: a graph target takes `unit.convert(value) * scale`, which must lie
   in its parameter's domain; a gate target takes `1.0` (open) or `0.0`
-  (close). The key's targets are checked first, then applied. `None` means
-  applied; a successful write allocates nothing, so it may run on the audio
-  thread.
-- `set_all(Array[(K, Double)])` checks the whole batch first, then applies it
-  in order; a rejected batch changes nothing and reports its first failing
-  control. `Dsp::check_all(...)` reports the same result without applying
-  anything, so a caller can check several graphs before changing any.
-- `GraphControlError[K]` is `UnknownKey(K)`, `InvalidParamValue(K, String,
-  GraphParam, Double)` (the key, its target's node and parameter, and the
-  converted value), or `InvalidGateValue(K, Double)`.
+  (close). The slot's targets are checked first, then applied. `None` means
+  applied. A write allocates nothing, applied or rejected, so it may run on
+  the audio thread. `set(key, value)` resolves the key and writes it.
+- `ControlBatch[K]` stages writes by slot. `ControlBatch(capacity)` is made
+  off the audio thread; `clear()` empties it and `push(slot, value)` stages a
+  write without allocating. A push past the capacity poisons the batch until
+  `clear`. `set_all(batch)` checks the whole batch first, then applies it in
+  order; a rejected batch changes nothing and reports its first failing
+  write, or `BatchCapacityExceeded` for a poisoned batch.
+  `Dsp::check_all(batch)` reports the same result without applying anything,
+  so a caller can check several graphs before changing any.
+- `GraphControlError` is a field-less code, so returning one allocates
+  nothing: `UnknownKey`, `UnknownSlot` (a slot past the template's keys),
+  `InvalidParamValue`, `InvalidGateValue`, `InvalidVoiceValue` (a
+  voice-frame target's value outside its range: gain at least 0, pan from -1
+  to 1, send from 0 to 1), or `BatchCapacityExceeded`. The owner records the
+  details in place, and `last_rejection() -> GraphRejection[K]?` reads them
+  off the audio thread: `UnknownKey(K)`, `UnknownSlot(ControlSlot)`,
+  `InvalidParamValue(K, String, GraphParam, Double)` (the key, its target's
+  node and parameter, and the converted value), `InvalidGateValue(K,
+  Double)`, `InvalidVoiceValue(K, VoiceParam, Double)`, or
+  `BatchCapacityExceeded`. It reads its key from the template by slot, and
+  stays until the next rejection; reading it allocates.
 - `Dsp`, `StereoDsp`, their hot swaps and their topology controllers share
-  `set` and `set_all`. A voice graph additionally offers allocation-free
-  `write(ParamTarget, value)` (projected into the domain),
-  `write_gate(GateTarget, open)` and `gate_envelopes(open)`.
+  `slot`, `write`, `set`, `set_all` and `last_rejection`. A hot swap and a
+  topology controller keep the slots of the graph they were made from: a
+  replacement graph that does not bind a slot's key reports `UnknownKey` for
+  it. A voice pool reads
+  its template's bindings in order (`ControlBindingMap::key_at` /
+  `target_at`) and checks and sets single targets with the allocation-free
+  `Dsp::accepts(BoundTarget, value)` and `Dsp::assign(BoundTarget, value)`;
+  `Dsp::values_by(template)` gives it a view of a graph whose slots set no
+  gate.
 - The browser adapter keys its mounted graph by binding index: JavaScript
   sends numeric binding-ID/value pairs, and MoonBit stages them in a
   preallocated batch. Batch capacity and binding-index failures, and invalid
@@ -828,12 +849,11 @@ The table is the parameter domains' only statement in code
 (`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
 `GraphDocument::of`/`edit` reject a value outside it at every sample rate
 (`GraphDocumentError::InvalidParamValue`), compile rejects a cutoff not below
-the compile rate's Nyquist frequency, and `set` / `set_all` reject a key whose
-converted value lies outside it. A bound score value instead reaches a voice
-graph's parameter through a `ParamTarget`, resolved once against the analyzed
-template, and `Dsp::write` takes it to the nearest value in the domain: a
-voice's note-on and followers cannot fail, and `note("60").lpf(30000)` plays
-at the highest cutoff below the Nyquist frequency.
+the compile rate's Nyquist frequency, and `write` / `set` / `set_all` reject
+a slot whose converted value lies outside it. A voice applies the same
+domains: a note whose onset value puts a target outside its domain is
+rejected whole, so `note("60").lpf(30000)` at 48 kHz plays nothing, and a
+follower's out-of-range read leaves its targets at their last value.
 
 Current limits:
 
@@ -844,9 +864,9 @@ Current limits:
   `StereoDsp` process feedback through a unified per-sample loop
   with self-registers rather than a separate linked-list infrastructure
 - constant folding and dead-node elimination run exactly once inside
-  `AnalyzedGraph::analyze(...)` via `optimize_graph()`; both optional and
-  result-typed mono/stereo compile entry points receive the pre-optimized
-  template and do not re-run the optimizer
+  `AnalyzedGraph::analyze(...)` via `optimize_graph()`; the mono and stereo
+  compile entry points receive the pre-optimized template and do not re-run
+  the optimizer
 - constant folding preserves runtime-control identity: an authoring control
   remains the same control kind when its dependencies are constant, so
   named controls and bindings continue to target their declared
@@ -877,7 +897,7 @@ Current limits:
 
 The current graph runtime now has an explicit control-frame model for Phase 2.
 
-A control frame is an ordered batch of keyed controls applied once between
+A control frame is an ordered batch of slot writes applied once between
 render blocks:
 
 ```moonbit
@@ -885,36 +905,44 @@ let template = BoundTemplate::of(graph, [
   ControlBinding::gate(key="gate", node="env"),
   ControlBinding::graph(key="level", node="amp", param=Amount),
   ControlBinding::graph(key="cutoff", node="filter", param=Cutoff),
-]).unwrap()
-let compiled = Dsp::compile(template, context).unwrap()
-guard compiled.set_all([("gate", 1.0), ("level", 0.5), ("cutoff", 1200.0)])
-  is None else {
-  abort("controls rejected")
-}
+])
+let compiled = Dsp::compile(template, context)
+let gate = template.slot("gate").unwrap()
+let level = template.slot("level").unwrap()
+let cutoff = template.slot("cutoff").unwrap()
+let batch = ControlBatch(3)
+// Per block:
+batch.clear()
+batch.push(gate, 1.0)
+batch.push(level, 0.5)
+batch.push(cutoff, 1200.0)
+guard compiled.set_all(batch) is None else { abort("controls rejected") }
 compiled.process(context, output)
 ```
 
-`set_all(...)` returns `GraphControlError[K]?`, `None` when the batch applied;
+`set_all(...)` returns `GraphControlError?`, `None` when the batch applied;
 the example aborts for brevity, but real callers typically pattern match on
-the specific rejection reason (`UnknownKey`, `InvalidParamValue`,
-`InvalidGateValue`). A per-block caller passes a batch it allocated once, or
-calls `set` per key.
+the rejection code (`UnknownKey`, `InvalidParamValue`, `InvalidGateValue`,
+`BatchCapacityExceeded`) and read `last_rejection()` off the audio thread
+for the key, target and value. The slots and the batch are made once;
+staging, applying and rejecting the batch allocate nothing.
 
 Current semantics:
 
-- controls are evaluated in the array's batch order
-- controls address bound keys; a key may drive several targets
+- writes are evaluated in the batch's push order
+- a slot addresses one bound key; a key may drive several targets
 - `set_all(...)` is transactional:
-  - if any control in the batch is invalid, none of them are applied
-  - if the batch succeeds, all controls are committed before the next
+  - if any write in the batch is invalid, none of them are applied
+  - if the batch succeeds, all writes are committed before the next
     `process(...)` call
-- `set(...)` is the single-control form of the same runtime API
+- `write(...)` is the single-slot form of the same runtime API
 - `check_all(...)` does not mutate audible graph state.
   Multi-voice effects use `apply_controls_to_voices`, whose voices may
   belong to different pools: every selected voice's graph checks the batch
-  first, then every voice applies its graph targets and the keys' voice-frame
-  targets. An earlier graph error takes precedence over a later stale handle,
-  and any rejection leaves all voices unchanged.
+  first, then every voice applies its graph targets and the slots'
+  voice-frame targets. An earlier graph error takes precedence over a later
+  stale handle, and any rejection leaves all voices unchanged; the pool of
+  the voice that refused records why.
 
 This is enough for the current compiled mono and terminal-stereo graph paths to
 support per-block parameter and gate updates from a host, UI, or future pattern
@@ -944,34 +972,48 @@ Current semantics:
   current `AnalyzedGraph`
 - `BoundTemplate::of(graph, bindings)` validates bindings against the analyzed
   template; `BoundVoicePool(template, ...)` validates voice-pool requirements
-  against the template's graph
+  against the template's graph: every `Adsr` the output reaches needs a gate
+  binding, else `VoicePoolError::UngatedEnvelope(node)`. It compiles every
+  slot's graph, so starting a note never compiles.
 - `BoundVoicePool::set_template(template)` is transactional:
-  - it validates the replacement template's graph first
-  - if validation fails, the previous template and bindings remain active
-- `BoundVoicePool::note_on(controls)` takes any `@control.ControlSource`
-  (a pattern event's `@pattern.Controls`, or a `Map[Control, Double]` of fixed
-  controls), writes each bound key's onset value to its targets in binding
-  order, follows each bound key the source has a reader for, and starts the
-  voice. Stable-template hosts with a fixed four-parameter note-on layout
-  resolve each parameter once with `param_target(node, param)` and call
-  `note_on_params4_id(...)`, which returns a packed primitive handle id, or a
-  negative id when a target belongs to an earlier template.
+  - it validates the replacement template and compiles every slot's graph
+    first
+  - if either fails, the previous template and bindings remain active
+- a note opens every gate target its template binds, whatever the key, and
+  `note_off` closes them; value writes (onsets, followers, live controls)
+  skip gate targets.
+- `BoundVoicePool::note_on(controls, handle)` takes any
+  `@control.ControlSource` (a pattern event's `@pattern.Controls`, or a
+  `Map[Control, Double]` of fixed controls). It checks each bound key's onset
+  value against its targets in binding order, and rejects the whole note
+  with `Graph` without claiming a slot or writing `handle`; the pool's
+  `last_rejection()` then names the first refusal
+  (`Graph(InvalidParamValue(...))` or `Graph(InvalidVoiceValue(...))`).
+  Otherwise it writes the values in binding order, follows each bound key
+  the source has a reader for, opens the gates, writes the voice's handle
+  to `handle` and returns `None`. With a source over preallocated storage it
+  allocates nothing, accepted or rejected, so a host may call it on the
+  audio thread.
 - voice-control validation and application target already-sounding voices by
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool template or bindings.
-  `apply_voice_control(handle, key, value)` and
-  `apply_voice_controls(handle, controls)` address controls by key, return
-  `None` when applied, and report a rejected graph control as
-  `VoiceControlError::Graph`
-- result-returning voice mutators are the supported path for observing stale or
-  invalid handle errors; `note_off(handle)` returns `VoiceControlError?` and
-  allocates nothing when it succeeds
-- the pool precompiles per-slot runtime graphs and reuses a prepared graph
-  when the selected slot still matches the current template generation;
-  already-sounding voices keep their prior compiled graph and ADSR snapshot
-  after `set_template(...)`. The prevalidated scalar note-on path requires a
-  matching prepared slot and fails closed with a negative packed handle id if
-  the slot is stale.
+  `apply_voice_control(handle, key, value)` addresses a control by key and
+  `apply_voice_controls(handle, batch)` takes a `ControlBatch` staged by the
+  pool's slots (`BoundVoicePool::slot`); both return `None` when applied, and
+  report a rejected graph control as `VoiceControlError::Graph`. A voice still
+  playing an earlier template reads the batch through that template's
+  targets for the pool's slots, resolved in `set_template`; a slot whose key
+  its template does not bind is refused, `Graph(UnknownKey(key))` in
+  `last_rejection()`
+- voice mutators (`note_off`, `kill`, `set_voice_pan`, `set_voice_gain`,
+  `set_voice_send`) return `VoiceControlError?` and allocate nothing; a
+  stale handle is `InvalidVoiceHandle` and a voice-frame value outside its
+  range `InvalidFrameValue`. `VoiceControlError` is field-less;
+  `BoundVoicePool::last_rejection() -> VoiceRejection?` reads the handle,
+  the graph's `GraphRejection`, or the voice-frame parameter and value
+- the pool reuses each slot's prepared graph for a new note; already-sounding
+  voices keep their prior compiled graph and ADSR snapshot after
+  `set_template(...)`.
 - `PatternScheduler` stores tempo, sample position, a `DspContext`, and active
   notes that pair each live `VoiceHandle` with a typed `VoiceOrigin`. Pattern
   origins carry a non-empty `PatternNodePath`; song origins always carry
@@ -996,7 +1038,8 @@ Current semantics:
   `.hpf(hz, resonance)` includes its optional second argument, the corresponding
   `lpf_resonance` or `hpf_resonance` control targets that filter's `Q`.
   Omitting resonance preserves the template default Q of `0.707`; drum
-  templates remain unbound and retain their authored filter shape.
+  templates bind only the voice frame and their envelopes' gates, and retain
+  their authored filter shape.
 - Quoted Mini notation lowers `~` to a silent sequence member: it emits no event
   but still occupies one equal subdivision of its containing layer. `Pat::gate`
   shortens each discrete event's `whole` and `part` spans to a rational
@@ -1050,7 +1093,8 @@ Current semantics:
   section-bounded layer.
 - `ActiveVoiceEffect` makes active-note mutation explicit: `Release` gates off
   and detaches matching notes, `Kill` stops and detaches them immediately, and
-  `Retune(VoiceControlBatch)` applies a statically non-empty control batch.
+  `Retune(VoiceControlBatch)` applies a statically non-empty control batch
+  staged by the instrument pool's slots.
   Retune selects matching handles, then asks the bound pool to prepare all
   target updates before changing any voice.
   `queue_pattern_snapshot_effect_result(...)` and
@@ -1080,17 +1124,18 @@ It depends on `graph/` and `dsp/`, not on browser APIs or global registries.
 - Construct each engine with a `DspContext` and an optional positive capacity
   (default 16). Sample rate must be finite and positive; block size must be
   positive. Context and capacity failures raise `InvalidConfiguration`.
-- `mount(BoundTemplate[K])` compiles through `Dsp::compile_result` and returns
+- `mount(BoundTemplate[K])` compiles through `Dsp::compile` and returns
   a paused, typed handle whose controls are the template's keys.
   Compilation failure retains the underlying `GraphCompileError` in
   `GraphEngineError::InvalidGraph` and does not consume a slot.
 - `MountedGraph::play` seals mount admission on its owning engine only.
   `pause` preserves DSP state; `unmount` detaches permanently and is idempotent.
   A retired handle cannot control a replacement that reuses its slot.
-- `MountedGraph::set_all(Array[(K, Double)]) -> Result[Unit,
-  GraphControlError[K]] raise GraphEngineError` applies the keyed,
-  transactional compiled-graph control contract to that handle. A rejected
-  batch leaves all controls unapplied and returns the `GraphControlError`;
+- `MountedGraph::set_all(ControlBatch[K]) -> GraphControlError? raise
+  GraphEngineError` applies the slot-staged, transactional compiled-graph
+  control contract to that handle; the slots are the mounted template's. A
+  rejected batch leaves all controls unapplied and returns the
+  `GraphControlError`, with the details in `MountedGraph::last_rejection`;
   handle lifecycle errors raise and take precedence.
   Gate-off releases an ADSR envelope while processing continues; `pause` is
   not note-off because it freezes the release along with other DSP state.
@@ -1120,8 +1165,8 @@ hot-swap:
 Mono hot-swap example:
 
 ```moonbit
-let active = Dsp::compile(old_template, context).unwrap()
-let replacement = Dsp::compile(new_template, context).unwrap()
+let active = Dsp::compile(old_template, context)
+let replacement = Dsp::compile(new_template, context)
 let hot_swap = DspHotSwap::from_graph(active, crossfade_samples=128)
 
 hot_swap.queue_swap(replacement).unwrap()
@@ -1131,8 +1176,8 @@ hot_swap.process(context, output)
 Stereo hot-swap example:
 
 ```moonbit
-let active_stereo = StereoDsp::compile(old_template, context).unwrap()
-let replacement_stereo = StereoDsp::compile(new_template, context).unwrap()
+let active_stereo = StereoDsp::compile(old_template, context)
+let replacement_stereo = StereoDsp::compile(new_template, context)
 let hot_swap_stereo = StereoDspHotSwap::from_graph(
   active_stereo,
   crossfade_samples=128,
@@ -1151,7 +1196,7 @@ let topology = DspTopologyController::from_document(
   [ControlBinding::graph(key="level", node="gain", param=Amount)],
   context,
   crossfade_samples=128,
-).unwrap()
+)
 
 topology.queue_topology_edit(GraphTopologyEdit::Replace("gain", DspNode::gain("src", 0.5))).unwrap()
 topology.process(context, output)
@@ -1163,18 +1208,19 @@ Current semantics:
 - `StereoDspHotSwap[K]` owns one active terminal-stereo `StereoDsp[K]`
 - `DspTopologyController[K]` owns one current `GraphDocument`, its control
   bindings, and an inner `DspHotSwap[K]`; `from_document(document, bindings,
-  context, crossfade_samples?)` returns `None` when the bindings do not
-  validate or the graph does not compile
+  context, crossfade_samples?)` raises `TopologyControllerError`:
+  `Bindings(ControlBindingError)` when a binding does not validate, or
+  `Compile(GraphCompileError)` when the graph does not compile
 - `queue_swap(...) -> Result[Unit, HotSwapQueueError]` stages one replacement
   graph for the next `process(...)` call on direct mono/stereo hot-swap
   wrappers; reports `SampleRateMismatch` or `BlockCapacityMismatch` explicitly
-- `queue_topology_edit(...) -> Result[Unit, GraphTopologyQueueError[K]]` /
+- `queue_topology_edit(...) -> Result[Unit, GraphTopologyQueueError]` /
   `queue_topology_edits(...)` apply an ordered, name-addressed
   `GraphTopologyEdit` batch to the controller's `GraphDocument`, validate the
   controller's bindings again against the edited document, recompile a
   replacement graph, and stage that replacement through the inner hot-swap
   wrapper. The batch is transactional and reports
-  `InvalidEdit(GraphDocumentError)`, `InvalidBindings(ControlBindingError[K])`,
+  `InvalidEdit(GraphDocumentError)`, `InvalidBindings(ControlBindingError)`,
   `PendingSwap`, `RecompileRejected`, or a wrapped `HotSwapQueueError`
 - `InvalidEdit(error)` carries the document's error: an invalid node name, or
   `Topology(index, reason)` with the zero-based edit position in the submitted
@@ -1197,11 +1243,11 @@ Current semantics:
 - the internal swap state is `Playing` or `Switching`; queueing constructs the
   completion state before rendering. Fade progress is mutable preallocated state,
   so completing either a cut or a crossfade does not allocate on the render path
-- runtime `set(...)` / `set_all(...)` target the active graph when no swap is
-  pending
+- runtime `write(...)` / `set(...)` / `set_all(...)` target the active graph
+  when no swap is pending
 - while a queued graph is taking over, a control is checked against the
-  active graph and the pending graph, each through its own bindings, and then
-  applied to both
+  active graph and the pending graph, each through its own targets for the
+  wrapper's slots, and then applied to both
   - if either graph rejects the control batch, nothing is applied
 - topology controllers also write accepted graph-target values into their
   document, so later `queue_topology_edit(...)` recompiles preserve the
@@ -1211,7 +1257,7 @@ Current limits:
 
 - direct `queue_swap(...)` does not migrate history; it adopts the supplied
   replacement graph's existing state
-- in-flight control mirroring requires both graphs to accept the same keyed
+- in-flight control mirroring requires both graphs to accept the same slot
   updates during the crossfade window
 - topology edits address entries by name:
   - `GraphTopologyEdit::Insert(name, node)` adds an entry at the end, wired by
@@ -1240,7 +1286,7 @@ Current limits:
   `get_browser_error_code()`, `get_browser_error_length()`, and
   `get_browser_error_char(i)`. The queue/process exports keep their boolean ABI
   and return `false` while the helper exports carry the specific
-  `HotSwapQueueError`, `GraphTopologyQueueError`, or `GraphControlError`
+  `HotSwapQueueError`, `GraphTopologyQueueError`, or `GraphRejection`
   summary.
 - browser/AudioWorklet topology-edit proof is now present for the mono slice:
   the `browser/` wrapper exports a dedicated `DspTopologyController`

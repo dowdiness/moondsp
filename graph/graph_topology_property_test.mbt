@@ -218,14 +218,17 @@ fn edits_match_model(seed : Int32) -> Bool raise {
     None => []
   }
   let initial = @graph.GraphDocument::of(edit_entries(start))
-  let (controller, bindings) = match
-    @graph.DspTopologyController::from_document(initial, bindings, ctx) {
-    Some(controller) => (controller, bindings)
-    None =>
-      match @graph.DspTopologyController::from_document(initial, [], ctx) {
-        Some(controller) => (controller, [])
-        None => return false
+  let (controller, bindings) = try
+    @graph.DspTopologyController::from_document(initial, bindings, ctx)
+  catch {
+    _ =>
+      try @graph.DspTopologyController::from_document(initial, [], ctx) catch {
+        _ => return false
+      } noraise {
+        controller => (controller, [])
       }
+  } noraise {
+    controller => (controller, bindings)
   }
   if amp is Some(at) && bindings.length() > 0 {
     guard start[at] is (name, Amp(input, _)) else { abort("not a gain") }
@@ -256,15 +259,21 @@ fn edits_match_model(seed : Int32) -> Bool raise {
     entries.map(entry => entry.0) else {
     return false
   }
-  let expected = @graph.Dsp::compile(
-    controlled(@graph.GraphDocument::of(edit_entries(entries))),
-    ctx,
+  let expected_template = controlled(
+    @graph.GraphDocument::of(edit_entries(entries)),
   )
-  let rebinds = @graph.BoundTemplate::of(
-      @graph.AnalyzedGraph::analyze(document),
-      bindings,
-    )
-    is Ok(_)
+  let expected = try @graph.Dsp::compile(expected_template, ctx) catch {
+    _ => None
+  } noraise {
+    rebuilt => Some(rebuilt)
+  }
+  let rebinds = try
+    @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(document), bindings)
+  catch {
+    _ => false
+  } noraise {
+    _ => true
+  }
   match (controller.queue_topology_edits(topology), expected) {
     (Ok(_), Some(rebuilt)) => {
       let out = AudioBuffer::filled(64)
@@ -299,15 +308,19 @@ fn inaudible_edits_keep_state(seed : Int32) -> Bool raise {
   let start = [("lead", EditNode::Osc(99.0))] + edit_start(gen)
   let ctx = channels_context()
   let document = @graph.GraphDocument::of(edit_entries(start))
-  guard @graph.DspTopologyController::from_document(
-      document,
-      no_bindings(),
-      ctx,
-    )
-    is Some(edited) &&
-    @graph.DspTopologyController::from_document(document, no_bindings(), ctx)
-    is Some(plain) else {
-    return false
+  let edited = @graph.DspTopologyController::from_document(
+    document,
+    no_bindings(),
+    ctx,
+  ) catch {
+    _ => return false
+  }
+  let plain = @graph.DspTopologyController::from_document(
+    document,
+    no_bindings(),
+    ctx,
+  ) catch {
+    _ => return false
   }
   let out = AudioBuffer::filled(64)
   let run = (controller : @graph.DspTopologyController[Unit], blocks : Int32) => {

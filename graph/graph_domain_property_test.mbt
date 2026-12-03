@@ -98,11 +98,19 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
         _ => return false
       }
       guard in_domain(param, value, true) else { return false }
-      let template = @graph.AnalyzedGraph::analyze(document)
+      let bound = unbound(@graph.AnalyzedGraph::analyze(document))
       let compiled = if case.stereo {
-        @graph.StereoDsp::compile_result(unbound(template), ctx).map(_ => ())
+        try @graph.StereoDsp::compile(bound, ctx) catch {
+          error => Err(error)
+        } noraise {
+          _ => Ok(())
+        }
       } else {
-        @graph.Dsp::compile_result(unbound(template), ctx).map(_ => ())
+        try @graph.Dsp::compile(bound, ctx) catch {
+          error => Err(error)
+        } noraise {
+          _ => Ok(())
+        }
       }
       let accepted = match compiled {
         Ok(_) => true
@@ -148,8 +156,10 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
       )
       match (tried.set)(param, value) {
         None => if !in_domain(param, value, false) { return false }
-        Some(InvalidParamValue(_, node, rejected, got)) => {
-          guard node == "node" &&
+        Some(InvalidParamValue) => {
+          guard (tried.last_rejection)()
+            is Some(InvalidParamValue(_, node, rejected, got)) &&
+            node == "node" &&
             rejected == param &&
             same_value(got, value) &&
             !in_domain(param, value, false) &&

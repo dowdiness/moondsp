@@ -87,9 +87,12 @@ MIDI `key` (0–127). The engine supports standard CLAP wildcard conventions:
 Voice gain, cutoff, resonance, and pan are control buses (ADR-0019): a
 parameter change only stores the host's value, and at the start of each
 rendered span every sounding voice reads the buses it follows, including
-voices in their release tail. Each note starts following them at note-on, with
-its velocity as a constant on the envelope gain. Master gain scales the
-summed output.
+voices in their release tail. The engine is an ordinary bound instrument: its
+template binds the note's MIDI key to the oscillator's pitch and the envelope's
+gate, voice gain to the envelope gain, cutoff and resonance to the filter, and
+pan to the voice frame. A note starts with `BoundVoicePool::note_on` through a
+control source over the buses, so it follows them from its onset; its velocity
+is a constant on its voice-frame gain. Master gain scales the summed output.
 
 ## Real-time allocation rule
 

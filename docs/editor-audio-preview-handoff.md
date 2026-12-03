@@ -22,8 +22,8 @@ MoonDsp owns runtime artifacts and validation at the graph boundary:
 - `AnalyzedGraph::analyze(GraphDocument)` as the single crossing from an
   authoring graph snapshot to a template artifact;
 - `BoundTemplate::of(template, bindings)` validation against that template;
-- `Dsp::compile_result` / `StereoDsp::compile_result`
-  diagnostics for MoonDsp graph rejection;
+- `Dsp::compile` / `StereoDsp::compile`, which raise
+  `GraphCompileError` for MoonDsp graph rejection;
 - keyed runtime-control validation against each template's bindings;
 - `DspHotSwap`, `StereoDspHotSwap`, topology controllers, and
   `BoundVoicePool::set_template` block-boundary staging.
@@ -108,15 +108,15 @@ normalized authoring graph revision
   -> AnalyzedGraph::analyze
   -> rebuild ControlBindings from stable declarations
   -> BoundTemplate::of(template, bindings)
-  -> Dsp::compile_result / StereoDsp::compile_result
+  -> Dsp::compile / StereoDsp::compile
   -> queue hot-swap, queue topology controller edit, or BoundVoicePool::set_template
   -> publish at the next block boundary
 ```
 
 For editor diagnostics, prefer compiling the full candidate snapshot with
-`compile_result` before staging. Topology controller queue errors are still
+`Dsp::compile` before staging. Topology controller queue errors are still
 useful for result-typed edit batches, but `GraphTopologyQueueError::RecompileRejected`
-does not carry the same source-mappable detail as `compile_result`.
+does not carry the same source-mappable detail as `GraphCompileError`.
 
 ## Which edits are control updates only
 
@@ -124,8 +124,9 @@ Use the control path when the graph topology and control declarations are
 unchanged and only runtime values change:
 
 - `GraphOperation::SetParam`-style edits for an already declared parameter;
-- `set(key, value)` / `set_all(controls)` addressing keys the current
-  `BoundTemplate` binds to live parameters or envelope gates;
+- `write(slot, value)` / `set_all(batch)` addressing slots the current
+  `BoundTemplate` resolves for keys it binds to live parameters or envelope
+  gates, or `set(key, value)` for a one-off write;
 - Mini/pattern `ControlMap` events addressed through the current
   `BoundTemplate`;
 - scheduler live voice-control edits that target already-sounding voices.
@@ -134,7 +135,8 @@ Control update flow:
 
 ```text
 stable control key
-  -> keyed control batch against the current BoundTemplate
+  -> slot resolved once against the current BoundTemplate
+  -> staged control batch
   -> runtime validation / preflight
   -> transactional block-boundary apply
 ```
@@ -162,15 +164,18 @@ Use those maps as follows:
 - `GraphDocument::of` raises `GraphDocumentError` for an invalid, duplicate, or
   missing node name. Treat it as a lowering defect and map the name to its
   source range.
-- `ControlBindingError` reports a key or node name. Map keys through the
-  control declaration table, and node names to their source ranges.
+- `ControlBindingError` reports the offending binding's index in the
+  bindings array, or a node name. Map the index to its control declaration,
+  and node names to their source ranges.
 - `GraphCompileError` names the authoring node. Map the name to the narrowest
   known source range for the reported input slot or `GraphParam`. Global
   compile errors such as missing/multiple outputs should highlight the graph or
   terminal declaration region.
-- `GraphControlError` reports the key, and for a value outside its domain the
-  target's node name and param. Map it through the active preview revision's
-  control declarations and source map and show it as a rejected parameter
+- A rejected control returns a field-less `GraphControlError`; the graph
+  owner's `last_rejection()` (`GraphRejection`) reports the key, and for a
+  value outside its domain the target's node name and param. Map it through
+  the active preview revision's control declarations and source map and show
+  it as a rejected parameter
   update, not as a topology failure. A topology controller whose bindings no
   longer fit an edited document reports
   `GraphTopologyQueueError::InvalidBindings`; map its `ControlBindingError`
@@ -180,7 +185,7 @@ Use those maps as follows:
   edit operation, then to the node names carried by that operation; a missing,
   duplicate, invalid, or retired name maps to the source range of that name. If
   the queue reports `RecompileRejected`, reproduce the candidate snapshot
-  through `compile_result` for source-mappable details when the UI needs a
+  through `Dsp::compile` for source-mappable details when the UI needs a
   precise diagnostic.
 
 `AnalyzedGraph::analyze` itself is infallible and does not validate source
@@ -197,7 +202,7 @@ A typical external UI edit should follow this shape:
 2. Canopy updates its normalized graph, node names, and source-range maps.
 3. On the control side, Canopy lowers the valid snapshot to a `GraphDocument`,
    analyzes it, rebuilds bindings from stable control declarations, and calls
-   `compile_result`.
+   `Dsp::compile`.
 4. If compile succeeds, Canopy queues a hot-swap or replaces the bound voice
    pool's prepared template. The audio callback observes the replacement only at
    the next block boundary.

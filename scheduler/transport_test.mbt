@@ -54,7 +54,8 @@ fn transport_fixture(
         node="env",
         param=@moondsp.GraphParam::Release,
       ),
-    ]).unwrap(),
+      @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+    ]),
     ctx,
     max_voices=4,
   )
@@ -240,7 +241,7 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
 }
 
 ///|
-test "zero hold finishes immediately and a negative hold holds for none" {
+test "zero hold finishes immediately and a negative hold rejects the note" {
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   sched.accept_playback_snapshot(
     single_span(
@@ -261,9 +262,9 @@ test "zero hold finishes immediately and a negative hold holds for none" {
     ),
   )
   sched.render_block(left, right)
-  // The two-second attack still sounds; the hold adds nothing to it.
-  assert_eq(sched.active_note_count(), 1)
-  assert_true(left.get(127) > 0.0)
+  // A hold outside its domain rejects the note: nothing sounds.
+  assert_eq(sched.active_note_count(), 0)
+  assert_eq(left.get(127), 0.0)
   assert_true(sched.last_transport_error() is None)
 }
 

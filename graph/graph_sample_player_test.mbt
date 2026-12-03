@@ -19,8 +19,8 @@ fn sample_graph_render(
   document : @graph.GraphDocument,
   context : DspContext,
   blocks : Int32,
-) -> Array[Double] {
-  let graph = @graph.Dsp::compile(controlled(document), context).unwrap()
+) -> Array[Double] raise {
+  let graph = @graph.Dsp::compile(controlled(document), context)
   let block = AudioBuffer::filled(context.block_size())
   let rendered = []
   for _ in 0..<blocks {
@@ -76,19 +76,26 @@ test "a sample player rejects non-finite params in a document and at runtime" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   assert_true(graph.set(Ctl::Param("player", Speed), 2.0) is None)
   assert_true(
-    graph.set(Ctl::Param("player", Pitch), nan)
-    is Some(InvalidParamValue(_, _, _, _)),
+    graph.set(Ctl::Param("player", Pitch), nan) is Some(InvalidParamValue),
   )
   assert_true(
-    graph.set(Ctl::Param("player", End), nan)
-    is Some(InvalidParamValue(_, _, _, _)),
+    graph.last_rejection()
+    is Some(InvalidParamValue(Ctl::Param("player", Pitch), _, _, _)),
   )
   assert_true(
-    graph.set(Ctl::Param("player", DelayTime), 1.0) is Some(UnknownKey(_)),
+    graph.set(Ctl::Param("player", End), nan) is Some(InvalidParamValue),
   )
+  assert_true(
+    graph.last_rejection()
+    is Some(InvalidParamValue(Ctl::Param("player", End), _, _, _)),
+  )
+  assert_true(
+    graph.set(Ctl::Param("player", DelayTime), 1.0) is Some(UnknownKey),
+  )
+  assert_true(graph.last_rejection() is Some(UnknownKey(_)))
 }
 
 ///|
@@ -111,7 +118,7 @@ test "a topology recompile keeps the context's sample store" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   topology.process(context, block)
   assert_true(block.every(sample => sample == 0.5))

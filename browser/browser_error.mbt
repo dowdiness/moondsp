@@ -72,14 +72,15 @@ fn set_browser_compile_error(context : String) -> Bool {
 }
 
 ///|
+/// Report the rejection a graph owner recorded (its `last_rejection`).
 fn[K : @debug.Debug] set_browser_control_error(
   context : String,
-  error : @moondsp.GraphControlError[K],
+  rejection : @moondsp.GraphRejection[K]?,
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_RUNTIME_CONTROL,
     context,
-    @debug.to_string(error),
+    @debug.to_string(rejection.unwrap()),
   )
 }
 
@@ -96,9 +97,9 @@ fn set_browser_hot_swap_queue_error(
 }
 
 ///|
-fn[K : @debug.Debug] set_browser_topology_queue_error(
+fn set_browser_topology_queue_error(
   context : String,
-  error : @moondsp.GraphTopologyQueueError[K],
+  error : @moondsp.GraphTopologyQueueError,
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_TOPOLOGY_QUEUE,

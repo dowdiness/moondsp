@@ -112,14 +112,16 @@ fn init_scheduler_probe_graph_with_waveform(
       node="osc",
       param=@moondsp.GraphParam::Frequency,
     ),
+    @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
   ]
-  guard @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),
-      bindings,
-    )
-    is Ok(bound) else {
-    reset_scheduler_probe_graph()
-    return false
+  let bound = @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),
+    bindings,
+  ) catch {
+    _ => {
+      reset_scheduler_probe_graph()
+      return false
+    }
   }
   try @moondsp.BoundVoicePool(bound, ctx, max_voices=24) catch {
     _ => {
@@ -242,9 +244,10 @@ fn scheduler_probe_start_notes(
   if scheduler_probe_voices_started.val {
     return true
   }
+  let handle = Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1))
   for freq in notes {
     let controls : Map[@moondsp.Control, Double] = Map([(Note, freq)])
-    if runtime.pool.note_on(controls) is None {
+    if runtime.pool.note_on(controls, handle) is Some(_) {
       scheduler_probe_last_error.val = "browser_test scheduler comparison note_on failed"
       return false
     }

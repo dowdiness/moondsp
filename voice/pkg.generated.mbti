@@ -6,16 +6,17 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(BoundVoicePool, VoiceHandle)], Array[(@control.Control, Double)]) -> VoiceControlError?
+pub fn apply_controls_to_voices(Array[(BoundVoicePool, VoiceHandle)], @graph.ControlBatch[@control.Control]) -> VoiceControlError?
 
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror VoicePoolError {
   InvalidMaxVoices
-  OrphanAdsr
+  UngatedEnvelope(String)
   CompileRejected
 }
 pub fn VoicePoolError::equal(Self, Self) -> Bool
@@ -32,44 +33,29 @@ pub struct BoundVoicePool {
 pub fn BoundVoicePool::BoundVoicePool(@graph.BoundTemplate[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
 pub fn BoundVoicePool::active_voice_count(Self) -> Int32
 pub fn BoundVoicePool::apply_voice_control(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
-pub fn BoundVoicePool::apply_voice_controls(Self, VoiceHandle, Array[(@control.Control, Double)]) -> VoiceControlError?
+pub fn BoundVoicePool::apply_voice_controls(Self, VoiceHandle, @graph.ControlBatch[@control.Control]) -> VoiceControlError?
 pub fn BoundVoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
-pub fn BoundVoicePool::follow(Self, VoiceHandle, VoiceFollower) -> FollowError?
 pub fn BoundVoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
 pub fn BoundVoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
-pub fn BoundVoicePool::follower(Self, @control.Control, (Int64, Int64) -> @control.ControlValue) -> VoiceFollower?
+pub fn BoundVoicePool::kill(Self, VoiceHandle) -> VoiceControlError?
 pub fn BoundVoicePool::kill_all(Self) -> Unit
-pub fn BoundVoicePool::kill_result(Self, VoiceHandle) -> Result[Unit, VoiceControlError]
+pub fn BoundVoicePool::last_rejection(Self) -> VoiceRejection?
 pub fn BoundVoicePool::last_sanitized_count(Self) -> Int32
 pub fn BoundVoicePool::mark_samples(Self) -> Unit
 pub fn BoundVoicePool::max_voices(Self) -> Int32
-pub fn[C : @control.ControlSource] BoundVoicePool::note_gate(Self, C) -> NoteGate
+pub fn[C : @control.ControlSource] BoundVoicePool::note_gate(Self, C) -> NoteGate?
 pub fn BoundVoicePool::note_off(Self, VoiceHandle) -> VoiceControlError?
 pub fn BoundVoicePool::note_off_all(Self) -> Unit
-pub fn[C : @control.ControlSource] BoundVoicePool::note_on(Self, C) -> VoiceHandle?
-pub fn BoundVoicePool::note_on_params4_id(Self, VoiceParamTarget, Double, VoiceParamTarget, Double, VoiceParamTarget, Double, VoiceParamTarget, Double, Double) -> Int64
-pub fn BoundVoicePool::param_target(Self, String, @graph.GraphParam) -> VoiceParamTarget?
+pub fn[C : @control.ControlSource] BoundVoicePool::note_on(Self, C, @ref.Ref[VoiceHandle]) -> VoiceControlError?
 pub fn BoundVoicePool::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn BoundVoicePool::process_with_send(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn BoundVoicePool::set_template(Self, @graph.BoundTemplate[@control.Control]) -> Result[Unit, VoicePoolError]
-pub fn BoundVoicePool::set_voice_gain_result(Self, VoiceHandle, Double) -> Result[Unit, VoiceControlError]
-pub fn BoundVoicePool::set_voice_pan_result(Self, VoiceHandle, Double) -> Result[Unit, VoiceControlError]
-pub fn BoundVoicePool::set_voice_send_result(Self, VoiceHandle, Double) -> Result[Unit, VoiceControlError]
+pub fn BoundVoicePool::set_template(Self, @graph.BoundTemplate[@control.Control]) -> Unit raise VoicePoolError
+pub fn BoundVoicePool::set_voice_gain(Self, VoiceHandle, Double) -> VoiceControlError?
+pub fn BoundVoicePool::set_voice_pan(Self, VoiceHandle, Double) -> VoiceControlError?
+pub fn BoundVoicePool::set_voice_send(Self, VoiceHandle, Double) -> VoiceControlError?
+pub fn BoundVoicePool::slot(Self, @control.Control) -> @graph.ControlSlot?
 pub fn BoundVoicePool::update_follows(Self, Int64, Int64) -> Unit
 pub fn BoundVoicePool::voice_state(Self, VoiceHandle) -> VoiceState
-
-#derive(Eq, @debug.Debug)
-pub(all) enum FollowError {
-  InvalidVoiceHandle
-  StaleFollower
-  KeyAlreadyFollowed
-}
-pub fn FollowError::equal(Self, Self) -> Bool
-pub fn FollowError::not_equal(Self, Self) -> Bool
-pub fn FollowError::output(Self, &Logger) -> Unit
-pub fn FollowError::to_repr(Self) -> @debug.Repr
-pub fn FollowError::to_string(Self) -> String
-pub impl Show for FollowError
 
 #derive(Eq, @debug.Debug)
 pub struct GateSeconds {
@@ -86,45 +72,46 @@ pub fn NoteGate::equal(Self, Self) -> Bool
 pub fn NoteGate::not_equal(Self, Self) -> Bool
 pub fn NoteGate::to_repr(Self) -> @debug.Repr
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) enum VoiceControlError {
-  InvalidVoiceHandle(VoiceHandle)
-  Graph(@graph.GraphControlError[@control.Control])
+  InvalidVoiceHandle
+  Graph
+  InvalidFrameValue
 }
+pub fn VoiceControlError::equal(Self, Self) -> Bool
+pub fn VoiceControlError::not_equal(Self, Self) -> Bool
 pub fn VoiceControlError::output(Self, &Logger) -> Unit
 pub fn VoiceControlError::to_repr(Self) -> @debug.Repr
 pub fn VoiceControlError::to_string(Self) -> String
 pub impl Show for VoiceControlError
 
-pub struct VoiceFollower {
-  // private fields
-}
-
 #derive(Eq, @debug.Debug)
-pub struct VoiceHandle {
-  slot : Int32
-  generation : Int32
-}
+type VoiceHandle
 pub fn VoiceHandle::equal(Self, Self) -> Bool
 pub fn VoiceHandle::from_parts(slot~ : Int32, generation~ : Int32) -> Self
+pub fn VoiceHandle::generation(Self) -> Int32
 pub fn VoiceHandle::not_equal(Self, Self) -> Bool
 pub fn VoiceHandle::output(Self, &Logger) -> Unit
-pub fn VoiceHandle::packed_generation(Int64) -> Int32
-pub fn VoiceHandle::packed_slot(Int64) -> Int32
+pub fn VoiceHandle::slot(Self) -> Int32
 pub fn VoiceHandle::to_repr(Self) -> @debug.Repr
 pub fn VoiceHandle::to_string(Self) -> String
 pub impl Show for VoiceHandle
 
 #derive(Eq, @debug.Debug)
-pub struct VoiceParamTarget {
-  // private fields
+pub(all) enum VoiceRejection {
+  InvalidVoiceHandle(VoiceHandle)
+  Graph(@graph.GraphRejection[@control.Control])
+  InvalidFrameValue(@graph.VoiceParam, Double)
 }
-pub fn VoiceParamTarget::equal(Self, Self) -> Bool
-pub fn VoiceParamTarget::not_equal(Self, Self) -> Bool
-pub fn VoiceParamTarget::to_repr(Self) -> @debug.Repr
+pub fn VoiceRejection::equal(Self, Self) -> Bool
+pub fn VoiceRejection::not_equal(Self, Self) -> Bool
+pub fn VoiceRejection::output(Self, &Logger) -> Unit
+pub fn VoiceRejection::to_repr(Self) -> @debug.Repr
+pub fn VoiceRejection::to_string(Self) -> String
+pub impl Show for VoiceRejection
 
 #derive(Eq, @debug.Debug)
-pub enum VoiceState {
+pub(all) enum VoiceState {
   Idle
   Active
   Releasing

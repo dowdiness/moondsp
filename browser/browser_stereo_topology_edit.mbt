@@ -2,24 +2,35 @@
 let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 
 ///|
-let compiled_stereo_topology_edit : GraphSlot[
-  @moondsp.StereoDspTopologyController[String],
-  StereoOut,
-] = GraphSlot(output=StereoOut(), compile=fn(ctx) {
-  @moondsp.StereoDspTopologyController::from_document(
-    try! @moondsp.GraphDocument::of([
-      ("level", @moondsp.DspNode::constant(1.0)),
-      (
-        "pan",
-        @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
-      ),
-      ("out", @moondsp.DspNode::output("pan")),
-    ]),
-    node_params([("level", Value)]),
-    ctx,
-    crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-  )
-})
+/// The stereo topology proof controller, its level slot resolved once.
+priv struct StereoTopologyProof {
+  topology : @moondsp.StereoDspTopologyController[String]
+  level : @moondsp.ControlSlot
+}
+
+///|
+let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof, StereoOut] = GraphSlot(
+  output=StereoOut(),
+  compile=fn(ctx) {
+    let topology = @moondsp.StereoDspTopologyController::from_document(
+      try! @moondsp.GraphDocument::of([
+        ("level", @moondsp.DspNode::constant(1.0)),
+        (
+          "pan",
+          @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
+        ),
+        ("out", @moondsp.DspNode::output("pan")),
+      ]),
+      node_params([("level", Value)]),
+      ctx,
+      crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+    ) catch {
+      _ => return None
+    }
+    guard topology.slot("level") is Some(level) else { return None }
+    Some({ topology, level, })
+  },
+)
 
 ///|
 /// Initialize the browser proof graph that runs through
@@ -42,7 +53,7 @@ pub fn init_compiled_stereo_topology_edit_graph(
 /// Replace is inherently idempotent — replacing with the same node is a no-op.
 pub fn queue_compiled_stereo_topology_edit() -> Bool {
   let topology = match compiled_stereo_topology_edit.graph.val {
-    Some(t) => t
+    Some(proof) => proof.topology
     None =>
       return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
   }
@@ -87,10 +98,12 @@ pub fn process_compiled_stereo_topology_edit_block(
   if !compiled_stereo_topology_edit.ensure(sample_rate, block_size) {
     return set_browser_init_error("compiled_stereo_topology_edit.process")
   }
-  let topology = compiled_stereo_topology_edit.graph_val()
-  if topology.set("level", stereo_topo_edit_level.val) is Some(error) {
+  let proof = compiled_stereo_topology_edit.graph_val()
+  let topology = proof.topology
+  if topology.write(proof.level, stereo_topo_edit_level.val) is Some(_) {
     return set_browser_control_error(
-      "compiled_stereo_topology_edit.process", error,
+      "compiled_stereo_topology_edit.process",
+      topology.last_rejection(),
     )
   }
   topology.process(

@@ -30,6 +30,20 @@ fn bindings_of(
 fn keyed(
   graph : @moondsp.AnalyzedGraph,
   keys : Array[TestKey],
-) -> @moondsp.BoundTemplate[TestKey] {
-  @moondsp.BoundTemplate::of(graph, bindings_of(keys)).unwrap()
+) -> @moondsp.BoundTemplate[TestKey] raise @moondsp.ControlBindingError {
+  @moondsp.BoundTemplate::of(graph, bindings_of(keys))
+}
+
+///|
+/// `controls` staged for the slots `slot` resolves; aborts on a key it does
+/// not resolve.
+fn[K] staged(
+  slot : (K) -> @moondsp.ControlSlot?,
+  controls : Array[(K, Double)],
+) -> @moondsp.ControlBatch[K] {
+  let batch = @moondsp.ControlBatch(controls.length())
+  for control in controls {
+    batch.push(slot(control.0).unwrap(), control.1)
+  }
+  batch
 }

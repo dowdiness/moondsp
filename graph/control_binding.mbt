@@ -48,20 +48,13 @@ pub extend VoiceParam with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend VoiceParam with Eq::{not_equal, equal}
 
 ///|
-/// The value of the parameter's range nearest `value`: gain at least 0, pan
-/// from -1 to 1, send from 0 to 1. `NaN` maps to the lowest value.
-pub fn VoiceParam::project(self : VoiceParam, value : Double) -> Double {
-  let (lower, upper) = match self {
-    Gain => (0.0, 1.7976931348623157e308)
-    Pan => (-1.0, 1.0)
-    Send => (0.0, 1.0)
-  }
-  if value > upper {
-    upper
-  } else if value >= lower {
-    value
-  } else {
-    lower
+/// Whether the parameter's range holds `value`: gain from 0 to the greatest
+/// finite value, pan from -1 to 1, send from 0 to 1. `NaN` is in no range.
+pub fn VoiceParam::admits(self : VoiceParam, value : Double) -> Bool {
+  match self {
+    Gain => value >= 0.0 && value <= 1.7976931348623157e308
+    Pan => value >= -1.0 && value <= 1.0
+    Send => value >= 0.0 && value <= 1.0
   }
 }
 
@@ -141,22 +134,25 @@ pub fn[K] ControlBinding::gate(key~ : K, node~ : String) -> ControlBinding[K] {
 }
 
 ///|
+/// Why `BoundTemplate::of` rejects a binding. An `Int32` is the index of the
+/// offending binding in the bindings it was given.
 #derive(Debug, Eq)
-pub(all) enum ControlBindingError[K] {
+pub(all) suberror ControlBindingError {
   UnknownNode(String)
   InvalidParamForNode(String, GraphParam)
-  /// The key binds this graph parameter twice.
-  DuplicateGraphBinding(K, String, GraphParam)
-  /// The key binds this voice-frame parameter twice.
-  DuplicateVoiceBinding(K, VoiceParam)
-  /// The key's scale on a graph parameter is zero or not finite.
-  InvalidScale(K)
-  /// The key targets a node that optimization eliminated.
-  OrphanBinding(K, String)
-  /// The key gates a node that is not an envelope.
-  InvalidGateNode(K, String)
-  /// The key binds this gate twice.
-  DuplicateGateBinding(K, String)
+  /// The binding binds a graph parameter an earlier binding of its key binds.
+  DuplicateGraphBinding(Int32, String, GraphParam)
+  /// The binding binds a voice-frame parameter an earlier binding of its key
+  /// binds.
+  DuplicateVoiceBinding(Int32, VoiceParam)
+  /// The binding's scale on a graph parameter is zero or not finite.
+  InvalidScale(Int32)
+  /// The binding targets a node that optimization eliminated.
+  OrphanBinding(Int32, String)
+  /// The binding gates a node that is not an envelope.
+  InvalidGateNode(Int32, String)
+  /// The binding gates an envelope an earlier binding of its key gates.
+  DuplicateGateBinding(Int32, String)
 }
 
 ///|
@@ -203,17 +199,36 @@ pub extend BoundTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend BoundTarget with Eq::{not_equal, equal}
 
 ///|
+/// Slots naming the targets of one template's graphs: slot `i` is the key
+/// `keys[i]`, and sets row `i` of `table`, or nothing when the template does
+/// not bind that key.
+#derive(Debug, Eq)
+priv struct SlotTable[K] {
+  keys : ReadOnlyArray[K]
+  table : @runtime.ControlTable[BoundTarget]
+}
+
+///|
+/// Where a binding's target lives in its map's table: target `target` of
+/// slot `slot`'s row.
+#derive(Debug, Eq)
+priv struct BindingRef {
+  slot : Int32
+  target : Int32
+}
+
+///|
 /// Proven-valid control bindings, validated against one AnalyzedGraph: each
 /// graph target is a live node's settable param of that template. Only
 /// `BoundTemplate::of` makes one.
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
-  priv order : ReadOnlyArray[(K, BoundTarget)]
-  /// Each bound key once, in the order of its first binding.
-  priv keys : ReadOnlyArray[K]
-  /// The targets of `keys[i]`, in binding order, and the default its first
-  /// target captured, in score units.
-  priv groups : ReadOnlyArray[ReadOnlyArray[BoundTarget]]
+  /// Each binding, in binding order, as a reference into `slots`.
+  priv order : ReadOnlyArray[BindingRef]
+  /// Each bound key once, in the order of its first binding, with its
+  /// targets in binding order: key `i` is slot `i`.
+  priv slots : SlotTable[K]
+  /// The default each slot's first target captured, in score units.
   priv defaults : ReadOnlyArray[Double]
 }
 
@@ -228,7 +243,7 @@ pub extend ControlBindingMap with Eq::{not_equal, equal}
 pub fn[K] ControlBindingMap::keys(
   self : ControlBindingMap[K],
 ) -> ReadOnlyArray[K] {
-  self.keys
+  self.slots.keys
 }
 
 ///|
@@ -237,7 +252,30 @@ pub fn[K] ControlBindingMap::keys(
 pub fn[K] ControlBindingMap::in_order(
   self : ControlBindingMap[K],
 ) -> ReadOnlyArray[(K, BoundTarget)] {
-  self.order
+  ReadOnlyArray::makei(self.order.length(), index => {
+    (self.key_at(index), self.target_at(index))
+  })
+}
+
+///|
+/// The key of the `index`-th binding, in binding order; `index` is below
+/// `length()`. Allocates nothing.
+pub fn[K] ControlBindingMap::key_at(
+  self : ControlBindingMap[K],
+  index : Int32,
+) -> K {
+  self.slots.keys[self.order[index].slot]
+}
+
+///|
+/// The target of the `index`-th binding, in binding order; `index` is below
+/// `length()`. Allocates nothing.
+pub fn[K] ControlBindingMap::target_at(
+  self : ControlBindingMap[K],
+  index : Int32,
+) -> BoundTarget {
+  let binding = self.order[index]
+  self.slots.table.row(binding.slot).unwrap()[binding.target]
 }
 
 ///|
@@ -247,23 +285,37 @@ pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
 }
 
 ///|
+/// The index of a bound key: what a staged write names instead of the key.
+/// Resolve it once with `BoundTemplate::slot`; it addresses the graphs
+/// compiled from that template. Passing it constructs nothing.
+#derive(Debug, Eq)
+#valtype
+pub struct ControlSlot {
+  priv index : Int32
+}
+
+///|
+pub extend ControlSlot with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend ControlSlot with Eq::{not_equal, equal}
+
+///|
 /// An analyzed graph and the control bindings validated against it.
 pub struct BoundTemplate[K] {
   priv graph : AnalyzedGraph
   priv bindings : ControlBindingMap[K]
-  /// The graph and gate targets of `bindings.keys[i]` as key `i`.
-  priv keys : @runtime.ControlKeys
 }
 
 ///|
-/// Validate `bindings` against `graph`, failing on the first invalid one.
+/// Validate `bindings` against `graph`, raising on the first invalid one.
 pub fn[K : Eq] BoundTemplate::of(
   graph : AnalyzedGraph,
   bindings : Array[ControlBinding[K]],
-) -> Result[BoundTemplate[K], ControlBindingError[K]] {
-  let order : Array[(K, BoundTarget)] = []
+) -> BoundTemplate[K] raise ControlBindingError {
+  let order : Array[BindingRef] = []
   let keys : Array[K] = []
-  let groups : Array[Array[BoundTarget]] = []
+  let rows : Array[Array[BoundTarget]] = []
   let defaults : Array[Double] = []
   for i, binding in bindings {
     for j in 0..<i {
@@ -272,11 +324,11 @@ pub fn[K : Eq] BoundTemplate::of(
       match (earlier.target, binding.target) {
         (Graph(node~, param~, ..), Graph(node=other_node, param=other_param, ..)
         ) if node == other_node && param == other_param =>
-          return Err(DuplicateGraphBinding(binding.key, node, param))
+          raise DuplicateGraphBinding(i, node, param)
         (Gate(node~), Gate(node=other_node)) if node == other_node =>
-          return Err(DuplicateGateBinding(binding.key, node))
+          raise DuplicateGateBinding(i, node)
         (Voice(param), Voice(other_param)) if param == other_param =>
-          return Err(DuplicateVoiceBinding(binding.key, param))
+          raise DuplicateVoiceBinding(i, param)
         _ => ()
       }
     }
@@ -286,77 +338,139 @@ pub fn[K : Eq] BoundTemplate::of(
       Gate(node~) => {
         let position = graph.raw().position(node)
         guard position >= 0 else {
-          return Err(ControlBindingError::UnknownNode(node))
+          raise ControlBindingError::UnknownNode(node)
         }
         guard graph.raw().node_at(position).kind() is Adsr else {
-          return Err(InvalidGateNode(binding.key, node))
+          raise InvalidGateNode(i, node)
         }
         guard graph.raw().is_node_live(position) else {
-          return Err(OrphanBinding(binding.key, node))
+          raise OrphanBinding(i, node)
         }
         (Gate({ position, name: node, }), 0.0)
       }
       Graph(node~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
-          return Err(InvalidScale(binding.key))
+          raise InvalidScale(i)
         }
         let raw = match graph.raw().param_target(node, param.to_model()) {
           Ok(raw) => raw
           Err(@template.ParamTargetError::UnknownNode) =>
-            return Err(ControlBindingError::UnknownNode(node))
+            raise ControlBindingError::UnknownNode(node)
           Err(@template.ParamTargetError::ParamNotSettable) =>
-            return Err(InvalidParamForNode(node, param))
+            raise InvalidParamForNode(node, param)
           Err(@template.ParamTargetError::NodeEliminated) =>
-            return Err(OrphanBinding(binding.key, node))
+            raise OrphanBinding(i, node)
         }
         let value = @model.node_param(graph.raw().node_at(raw.node), raw.param).unwrap().val
         (Graph({ raw, }, unit~, scale~), unit.invert(value / scale))
       }
     }
-    order.push((binding.key, target))
     match keys.search(binding.key) {
-      Some(index) => groups[index].push(target)
+      Some(slot) => {
+        order.push({ slot, target: rows[slot].length(), })
+        rows[slot].push(target)
+      }
       None => {
+        order.push({ slot: keys.length(), target: 0, })
         keys.push(binding.key)
-        groups.push([target])
+        rows.push([target])
         defaults.push(default)
       }
     }
   }
-  Ok({
+  {
     graph,
     bindings: {
       order: ReadOnlyArray::from_array(order),
-      keys: ReadOnlyArray::from_array(keys),
-      groups: ReadOnlyArray::from_array(
-        groups.map(group => ReadOnlyArray::from_array(group)),
-      ),
+      slots: {
+        keys: ReadOnlyArray::from_array(keys),
+        table: @runtime.ControlTable(
+          ReadOnlyArray::from_array(
+            rows.map(row => Some(ReadOnlyArray::from_array(row))),
+          ),
+        ),
+      },
       defaults: ReadOnlyArray::from_array(defaults),
     },
-    keys: @runtime.ControlKeys(groups.map(key_targets)),
-  })
+  }
 }
 
 ///|
-/// What a key's targets set in a compiled graph; voice-frame targets set
-/// nothing there.
-fn key_targets(group : Array[BoundTarget]) -> Array[@runtime.KeyTarget] {
-  let targets = []
-  for target in group {
-    match target {
-      Graph(target, unit~, scale~) =>
-        targets.push(
-          @runtime.KeyTarget::Param(
-            target.raw,
-            midi_to_hz=unit is MidiToHz,
-            scale~,
-          ),
-        )
-      Gate(gate) => targets.push(@runtime.KeyTarget::Gate(gate.position))
-      Voice(_) => ()
-    }
+impl @runtime.SlotTarget for BoundTarget with fn accepts(self, graph, value) {
+  match self {
+    Graph(target, unit~, scale~) =>
+      graph.param_accepts(target.raw, unit.convert(value) * scale)
+    Gate(_) => @runtime.gate_accepts(value)
+    // A voice-frame target sets nothing in the graph, but takes only values
+    // in its parameter's range.
+    Voice(param) => param.admits(value)
   }
-  targets
+}
+
+///|
+impl @runtime.SlotTarget for BoundTarget with fn apply(self, graph, value) {
+  match self {
+    Graph(target, unit~, scale~) =>
+      graph.assign(target.raw, unit.convert(value) * scale)
+    Gate(gate) => graph.gate(gate.position, value == 1.0)
+    Voice(_) => ()
+  }
+}
+
+///|
+/// The slot of `key`, or `None` when this template does not bind it.
+pub fn[K : Eq] BoundTemplate::slot(
+  self : BoundTemplate[K],
+  key : K,
+) -> ControlSlot? {
+  self.bindings.slots.slot(key)
+}
+
+///|
+/// The slot of `key`, or `None` when these slots set nothing for it.
+fn[K : Eq] SlotTable::slot(self : SlotTable[K], key : K) -> ControlSlot? {
+  let index = self.index_of(key)
+  if index >= 0 {
+    Some({ index, })
+  } else {
+    None
+  }
+}
+
+///|
+/// These targets under the slots of `keys`: slot `i` sets what these slots
+/// set for `keys[i]`, or nothing. Itself when the keys are the same.
+fn[K : Eq] SlotTable::rekey(
+  self : SlotTable[K],
+  keys : ReadOnlyArray[K],
+) -> SlotTable[K] {
+  if self.keys == keys {
+    return self
+  }
+  let rows = Array::makei(keys.length(), slot => {
+    self.table.row(self.index_of(keys[slot]))
+  })
+  { keys, table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)), }
+}
+
+///|
+/// These targets under the slots of `keys`, without gates: slot `i` sets
+/// what these slots set for `keys[i]` except its gates, or nothing when
+/// these slots set nothing for it.
+fn[K : Eq] SlotTable::values_by(
+  self : SlotTable[K],
+  keys : ReadOnlyArray[K],
+) -> SlotTable[K] {
+  let rows = Array::makei(keys.length(), slot => {
+    self.table
+    .row(self.index_of(keys[slot]))
+    .map(row => {
+      ReadOnlyArray::from_array(
+        row.iter().filter(target => !(target is Gate(_))).collect(),
+      )
+    })
+  })
+  { keys, table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)), }
 }
 
 ///|
@@ -372,19 +486,27 @@ pub fn[K] BoundTemplate::bindings(
 }
 
 ///|
-/// The position of `key` in `keys`, or -1. Allocates nothing.
-fn[K : Eq] ControlBindingMap::index_of(
-  self : ControlBindingMap[K],
-  key : K,
-) -> Int32 {
+/// The slot of `key`, or -1 when these slots set nothing for it. Allocates
+/// nothing.
+fn[K : Eq] SlotTable::index_of(self : SlotTable[K], key : K) -> Int32 {
   // WHY not `keys.search`: its `Int?` is a new object on wasm-gc, and this
   // runs at every note-on.
   for index in 0..<self.keys.length() {
     if self.keys[index] == key {
-      return index
+      return if self.table.row(index) is Some(_) { index } else { -1 }
     }
   }
   -1
+}
+
+///|
+/// The targets of `slot`, in binding order, or `None` when it sets nothing.
+/// Allocates nothing.
+fn[K] SlotTable::targets(
+  self : SlotTable[K],
+  slot : ControlSlot,
+) -> ReadOnlyArray[BoundTarget]? {
+  self.table.row(slot.index)
 }
 
 ///|
@@ -394,12 +516,7 @@ pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
-  let index = self.index_of(key)
-  if index >= 0 {
-    Some(self.groups[index])
-  } else {
-    None
-  }
+  self.slots.table.row(self.slots.index_of(key))
 }
 
 ///|
@@ -411,7 +528,7 @@ pub impl[K : Debug] Show for ControlBinding[K] with fn output(self, logger) {
 pub extend ControlBinding with Show::{to_string, output}
 
 ///|
-pub impl[K : Debug] Show for ControlBindingError[K] with fn output(self, logger) {
+pub impl Show for ControlBindingError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
@@ -433,7 +550,7 @@ pub fn[K : Eq] ControlBindingMap::default_value(
   self : ControlBindingMap[K],
   key : K,
 ) -> Double? {
-  let index = self.index_of(key)
+  let index = self.slots.index_of(key)
   if index >= 0 {
     Some(self.defaults[index])
   } else {

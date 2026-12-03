@@ -80,8 +80,9 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.BoundVoicePool raise {
           node="lpf",
           param=@moondsp.GraphParam::Cutoff,
         ),
+        @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
       ],
-    ).unwrap(),
+    ),
     ctx,
     max_voices=4,
   )
@@ -179,7 +180,7 @@ fn bus_first_block_rms(
         ]),
       ),
       [@moondsp.ControlBinding::voice(key=@moondsp.Control::Gain, param=Gain)],
-    ).unwrap(),
+    ),
     ctx,
     max_voices=4,
   )

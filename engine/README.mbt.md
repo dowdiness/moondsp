@@ -2,7 +2,8 @@
 
 `engine` manages the lifecycle of compiled mono graphs without browser globals,
 JSON, or a host registry. It mounts bound templates, returns typed handles that
-address controls by key, and mixes every playing graph into one caller-owned
+address controls by the slots of their template, and mixes every playing graph
+into one caller-owned
 `AudioBuffer`.
 
 ## Architecture context
@@ -51,8 +52,10 @@ instead of implementing your own Worklet bridge.
 ```mbt check
 ///|
 /// `document` with no control bindings.
-fn unbound(document : @graph.GraphDocument) -> @graph.BoundTemplate[String] {
-  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(document), []).unwrap()
+fn unbound(
+  document : @graph.GraphDocument,
+) -> @graph.BoundTemplate[String] raise {
+  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(document), [])
 }
 
 ///|
@@ -85,7 +88,7 @@ test "mount and play a graph" {
 }
 ```
 
-`mount` compiles with `Dsp::compile_result`; bind the template with
+`mount` compiles with `Dsp::compile`; bind the template with
 `BoundTemplate::of` after `AnalyzedGraph::analyze`. Invalid graphs
 raise `GraphEngineError::InvalidGraph` with the underlying compile error and do
 not consume capacity.
@@ -139,12 +142,15 @@ test "mix playing mounts" {
 `pause` preserves a graph's DSP state; resuming continues from the same phase.
 `unmount` permanently detaches the graph and is idempotent.
 
-## Set controls by key
+## Set controls by slot
 
-`MountedGraph::set_all` writes a keyed batch to the mounted graph. The graph
+`MountedGraph::set_all` writes a staged `ControlBatch` to the mounted graph;
+its slots come from the mounted template (`BoundTemplate::slot`). The graph
 checks the whole batch first and returns `None` when it applied; a rejected
-batch returns `Some` of the first failing control's `GraphControlError` and
-changes nothing. Lifecycle failures raise.
+batch returns `Some` of the first failing write's `GraphControlError` and
+changes nothing. The code allocates nothing; `MountedGraph::last_rejection`
+names the key, target and value off the audio thread. Lifecycle failures
+raise.
 
 ```mbt check
 ///|
@@ -162,14 +168,23 @@ test "set a mounted gain by key" {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(document),
     [@graph.ControlBinding::graph(key="level", node="gain", param=Amount)],
-  ).unwrap()
+  )
   let sound = engine.mount(template)
+  let level = template.slot("level").unwrap()
   let output = context.make_buffer()
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(2)
 
-  assert_true(sound.set_all([("level", 0.25)]) is None)
+  batch.push(level, 0.25)
+  assert_true(sound.set_all(batch) is None)
+  batch.clear()
+  batch.push(level, 1.0)
+  batch.push(level, 0.0 / 0.0)
   assert_true(
-    sound.set_all([("level", 1.0), ("missing", 1.0)])
-    is Some(@graph.GraphControlError::UnknownKey("missing")),
+    sound.set_all(batch) is Some(@graph.GraphControlError::InvalidParamValue),
+  )
+  assert_true(
+    sound.last_rejection()
+    is Some(@graph.GraphRejection::InvalidParamValue("level", _, _, _)),
   )
   sound.play()
   engine.process(output)

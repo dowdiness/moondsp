@@ -9,7 +9,7 @@ test "compiled dsp preserves constant-fed gain controls and reset" {
     ("gain", @graph.DspNode::gain("constant", 0.5)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -43,7 +43,7 @@ test "compiled dsp preserves constant-fed clip controls" {
     ("clip", @graph.DspNode::clip("constant", 3.0)),
     ("out", @graph.DspNode::output("clip")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -73,7 +73,7 @@ test "compiled dsp runtime param update changes delay length" {
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -110,7 +110,7 @@ test "compiled dsp reset restores runtime delay parameters" {
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
@@ -146,14 +146,16 @@ test "compiled dsp applies mixed control batches in order" {
     ),
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.set_all([
-      (Ctl::Param("constant", @graph.GraphParam::Value), HALF_GAIN),
-      (Ctl::Gate("env"), 1.0),
-    ])
+    compiled.set_all(
+      staged(key => compiled.slot(key), [
+        (Ctl::Param("constant", @graph.GraphParam::Value), HALF_GAIN),
+        (Ctl::Gate("env"), 1.0),
+      ]),
+    )
     is None,
   )
   compiled.process(context, output)
@@ -187,7 +189,7 @@ fn enveloped_unit() -> @graph.Dsp[Ctl] raise {
       sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
       block_size=SMALL_BLOCK_SIZE,
     ),
-  ).unwrap()
+  )
 }
 
 ///|
@@ -207,10 +209,12 @@ fn rendered(dsp : @graph.Dsp[Ctl]) -> Array[Double] raise {
 test "a rejected batch opens no gate" {
   let dsp = enveloped_unit()
   assert_true(
-    dsp.set_all([
-      (Ctl::Gate("env"), 1.0),
-      (Ctl::Param("constant", @graph.GraphParam::Value), 0.0 / 0.0),
-    ])
+    dsp.set_all(
+      staged(key => dsp.slot(key), [
+        (Ctl::Gate("env"), 1.0),
+        (Ctl::Param("constant", @graph.GraphParam::Value), 0.0 / 0.0),
+      ]),
+    )
     is Some(_),
   )
   assert_eq(rendered(dsp), [0.0, 0.0, 0.0, 0.0])
@@ -222,7 +226,12 @@ test "a batch's gates act in the order written" {
   assert_true(opened.set(Ctl::Gate("env"), 1.0) is None)
   let off_then_on = enveloped_unit()
   assert_true(
-    off_then_on.set_all([(Ctl::Gate("env"), 0.0), (Ctl::Gate("env"), 1.0)])
+    off_then_on.set_all(
+      staged(key => off_then_on.slot(key), [
+        (Ctl::Gate("env"), 0.0),
+        (Ctl::Gate("env"), 1.0),
+      ]),
+    )
     is None,
   )
   assert_eq(rendered(off_then_on), rendered(opened))
@@ -231,7 +240,12 @@ test "a batch's gates act in the order written" {
   assert_true(closed.set(Ctl::Gate("env"), 0.0) is None)
   let on_then_off = enveloped_unit()
   assert_true(
-    on_then_off.set_all([(Ctl::Gate("env"), 1.0), (Ctl::Gate("env"), 0.0)])
+    on_then_off.set_all(
+      staged(key => on_then_off.slot(key), [
+        (Ctl::Gate("env"), 1.0),
+        (Ctl::Gate("env"), 0.0),
+      ]),
+    )
     is None,
   )
   assert_eq(rendered(on_then_off), rendered(closed))
@@ -241,10 +255,12 @@ test "a batch's gates act in the order written" {
 test "validating a batch changes nothing" {
   let validated = enveloped_unit()
   assert_true(
-    validated.check_all([
-      (Ctl::Param("constant", @graph.GraphParam::Value), 0.5),
-      (Ctl::Gate("env"), 1.0),
-    ])
+    validated.check_all(
+      staged(key => validated.slot(key), [
+        (Ctl::Param("constant", @graph.GraphParam::Value), 0.5),
+        (Ctl::Gate("env"), 1.0),
+      ]),
+    )
     is None,
   )
   assert_eq(rendered(validated), [0.0, 0.0, 0.0, 0.0])
@@ -265,14 +281,16 @@ test "compiled dsp rejects invalid control batches without partial updates" {
     ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.set_all([
-      (Ctl::Param("gain", @graph.GraphParam::Amount), HALF_GAIN),
-      (Ctl::Param("gain", @graph.GraphParam::DelayTime), DELAY_TIME),
-    ])
+    compiled.set_all(
+      staged(key => compiled.slot(key), [
+        (Ctl::Param("gain", @graph.GraphParam::Amount), HALF_GAIN),
+        (Ctl::Param("gain", @graph.GraphParam::Amount), 0.0 / 0.0),
+      ]),
+    )
     is Some(_),
   )
 
@@ -295,10 +313,13 @@ test "compiled dsp set reports an unknown key" {
     ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
 
-  match
-    compiled.set(Ctl::Param("missing", @graph.GraphParam::Amount), HALF_GAIN) {
+  assert_true(
+    compiled.set(Ctl::Param("missing", @graph.GraphParam::Amount), HALF_GAIN)
+    is Some(UnknownKey),
+  )
+  match compiled.last_rejection() {
     Some(UnknownKey(Ctl::Param("missing", Amount))) => ()
     other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
   }
@@ -318,9 +339,13 @@ test "compiled dsp set reports an invalid value" {
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
 
-  match compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 1.5) {
+  assert_true(
+    compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 1.5)
+    is Some(InvalidParamValue),
+  )
+  match compiled.last_rejection() {
     Some(
       InvalidParamValue(
         Ctl::Param("delay", DelayTime),
@@ -344,16 +369,27 @@ test "compiled dsp apply_controls is transactional" {
     ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+  // A slot of a template binding more keys than this graph's.
+  let foreign = controlled(
+    @graph.GraphDocument::of([
+      ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+      ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
+      ("more", @graph.DspNode::gain("gain", UNIT_SAMPLE)),
+      ("out", @graph.DspNode::output("more")),
+    ]),
+  ).slot(Ctl::Param("more", @graph.GraphParam::Amount))
+  let batch = @graph.ControlBatch(2)
+  batch.push(
+    compiled.slot(Ctl::Param("gain", @graph.GraphParam::Amount)).unwrap(),
+    HALF_GAIN,
+  )
+  batch.push(foreign.unwrap(), DELAY_TIME)
 
-  match
-    compiled.set_all([
-      (Ctl::Param("gain", @graph.GraphParam::Amount), HALF_GAIN),
-      (Ctl::Param("gain", @graph.GraphParam::DelayTime), DELAY_TIME),
-    ]) {
-    Some(UnknownKey(Ctl::Param("gain", DelayTime))) => ()
-    other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
+  match compiled.set_all(batch) {
+    Some(UnknownSlot(_)) => ()
+    other => fail("expected UnknownSlot, got \{@debug.to_string(other)}")
   }
 
   compiled.process(context, output)
@@ -371,11 +407,14 @@ test "a gate bound to a node that is not an envelope is rejected" {
     ("pan", @graph.DspNode::pan("constant", 0.0)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  match
+  try
     @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(doc), [
       @graph.ControlBinding::gate(key="gate", node="pan"),
-    ]) {
-    Err(InvalidGateNode("gate", "pan")) => ()
+    ])
+  catch {
+    InvalidGateNode(0, "pan") => ()
+    _ => fail("expected InvalidGateNode")
+  } noraise {
     _ => fail("expected InvalidGateNode")
   }
 }
@@ -394,7 +433,7 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
@@ -448,7 +487,12 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
     ]) catch {
       _ => return None
     }
-    @graph.Dsp::compile(controlled(document), context)
+    let template = controlled(document) catch { _ => return None }
+    try @graph.Dsp::compile(template, context) catch {
+      _ => None
+    } noraise {
+      dsp => Some(dsp)
+    }
   }
   let set = freq_hz => {
     (Ctl::Param("osc", @graph.GraphParam::Frequency), freq_hz)
@@ -472,7 +516,8 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
         let (accepted, valid, next) = match kind % 4U {
           0U =>
             (
-              compiled.set_all([set(first)]) is None,
+              compiled.set_all(staged(key => compiled.slot(key), [set(first)]))
+              is None,
               @dsp.is_finite(first),
               first,
             )
@@ -488,7 +533,10 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
             )
           2U =>
             (
-              compiled.set_all([set(first), set(second)]) is None,
+              compiled.set_all(
+                staged(key => compiled.slot(key), [set(first), set(second)]),
+              )
+              is None,
               @dsp.is_finite(first) && @dsp.is_finite(second),
               second,
             )
@@ -540,7 +588,7 @@ test "compiled dsp runtime param update rejects invalid biquad values" {
     ),
     ("out", @graph.DspNode::output("filter")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -580,7 +628,7 @@ test "compiled dsp rejects a negative delay time via set_param" {
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
 
   // A negative delay time must be rejected
   assert_true(
@@ -614,7 +662,7 @@ test "compiled dsp rejects a delay time exceeding max delay via set_param" {
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
 
   // A delay time above MAX_DELAY must be rejected
   assert_true(
@@ -644,7 +692,7 @@ test "compiled dsp accepts a valid delay time within bounds via set_param" {
     ),
     ("out", @graph.DspNode::output("delay")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
 
   // A delay time of 0 (lower bound) is valid
   assert_true(

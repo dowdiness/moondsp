@@ -1,7 +1,7 @@
 ///|
 /// Typed rejection reason for graph compilation, naming the nodes involved.
 #derive(Debug)
-pub enum GraphCompileError {
+pub suberror GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
@@ -23,70 +23,39 @@ pub impl Show for GraphCompileError with fn output(self, logger) {
 pub extend GraphCompileError with Show::{to_string, output}
 
 ///|
-/// Compile a declarative mono graph and return a typed rejection reason when
-/// compilation fails.
-pub fn Dsp::compile_result(
-  compiled_template : AnalyzedGraph,
-  context : DspContext,
-) -> Result[Dsp, GraphCompileError] {
-  match build_template_program(compiled_template, context, Mono) {
-    Ok(program) => Ok(DspProgram(program).instantiate())
-    Err(error) => Err(error)
-  }
-}
-
-///|
-/// Compile a declarative terminal-stereo graph and return a typed rejection
-/// reason when compilation fails.
-pub fn StereoDsp::compile_result(
-  compiled_template : AnalyzedGraph,
-  context : DspContext,
-) -> Result[StereoDsp, GraphCompileError] {
-  match build_template_program(compiled_template, context, Stereo) {
-    Ok(program) => Ok(StereoDspProgram(program).instantiate())
-    Err(error) => Err(error)
-  }
-}
-
-///|
 fn build_template_program(
   compiled_template : AnalyzedGraph,
   context : DspContext,
   output : Channels,
-) -> Result[GraphProgram, GraphCompileError] {
+) -> GraphProgram raise GraphCompileError {
   let sample_rate = context.sample_rate()
   let names = compiled_template.names()
-  match
-    authoring_graph_compile_error(
+  if authoring_graph_compile_error(
       compiled_template.authoring_nodes(),
       names,
       sample_rate,
-    ) {
-    Some(error) => return Err(error)
-    None => ()
+    )
+    is Some(error) {
+    raise error
   }
   let index_map = compiled_template.index_map()
-  match
-    build_graph_program(
-      compiled_template.optimized_nodes(),
-      names,
-      context,
-      output,
-      node_name=index => optimized_node_name(index_map, names, index),
-    ) {
-    Err(error) => Err(error)
-    Ok(program) =>
-      Ok({
-        ..program,
-        index_map: FixedArray::makei(compiled_template.length(), i => {
-          let optimized_index = index_map[i]
-          if optimized_index < 0 {
-            -1
-          } else {
-            program.index_map[optimized_index]
-          }
-        }),
-      })
+  let program = build_graph_program(
+    compiled_template.optimized_nodes(),
+    names,
+    context,
+    output,
+    node_name=index => optimized_node_name(index_map, names, index),
+  )
+  {
+    ..program,
+    index_map: FixedArray::makei(compiled_template.length(), i => {
+      let optimized_index = index_map[i]
+      if optimized_index < 0 {
+        -1
+      } else {
+        program.index_map[optimized_index]
+      }
+    }),
   }
 }
 
@@ -114,24 +83,24 @@ fn build_graph_program(
   context : DspContext,
   output : Channels,
   node_name~ : (Int32) -> String = index => names[index],
-) -> Result[GraphProgram, GraphCompileError] {
+) -> GraphProgram raise GraphCompileError {
   let sample_rate = context.sample_rate()
   let output_count = count_outputs(nodes)
   if output_count == 0 {
-    return Err(GraphCompileError::MissingOutput)
+    raise GraphCompileError::MissingOutput
   }
   if output_count > 1 {
-    return Err(GraphCompileError::MultipleOutputs)
+    raise GraphCompileError::MultipleOutputs
   }
   for index in 0..<nodes.length() {
-    match invalid_params(index, nodes[index], sample_rate, node_name) {
-      Some(error) => return Err(error)
-      None => ()
+    if invalid_params(index, nodes[index], sample_rate, node_name)
+      is Some(error) {
+      raise error
     }
   }
   let output_index = match find_single_output_index(nodes) {
     Some(index) => index
-    None => return Err(GraphCompileError::MissingOutput)
+    None => raise GraphCompileError::MissingOutput
   }
   let marks = FixedArray::make(nodes.length(), 0)
   let order : Array[Int32] = []
@@ -141,7 +110,7 @@ fn build_graph_program(
   )
   for index in 0..<nodes.length() {
     if marks[index] == 0 {
-      return Err(GraphCompileError::UnreachableNode(node_name(index)))
+      raise GraphCompileError::UnreachableNode(node_name(index))
     }
   }
   let topo_map = FixedArray::make(nodes.length(), -1)
@@ -152,20 +121,15 @@ fn build_graph_program(
     @model.map_node_inputs(nodes[order[index]], input => topo_map[input])
   })
   let feedback_edges = remapped_feedback_edges(raw_feedback_edges, topo_map)
-  let (self_enabled, back_edge_input0_source, back_edge_input1_source) = match
-    build_feedback_inputs(feedback_edges, order, node_name) {
-    Err(error) => return Err(error)
-    Ok(inputs) => inputs
+  let (self_enabled, back_edge_input0_source, back_edge_input1_source) = build_feedback_inputs(
+    feedback_edges, order, node_name,
+  )
+  if output_feedback_error(fixed_nodes, order, feedback_edges, node_name)
+    is Some(error) {
+    raise error
   }
-  match output_feedback_error(fixed_nodes, order, feedback_edges, node_name) {
-    Some(error) => return Err(error)
-    None => ()
-  }
-  let channels = match infer_channels(fixed_nodes, order, output, node_name) {
-    Err(error) => return Err(error)
-    Ok(channels) => channels
-  }
-  Ok({
+  let channels = infer_channels(fixed_nodes, order, output, node_name)
+  {
     sample_rate,
     block_size: compiled_block_size(context),
     samples: context.samples(),
@@ -177,7 +141,7 @@ fn build_graph_program(
     self_enabled,
     back_edge_input0_source,
     back_edge_input1_source,
-  })
+  }
 }
 
 ///|
@@ -277,10 +241,7 @@ fn build_feedback_inputs(
   feedback_edges : FixedArray[(Int32, Int32, Int32)],
   order : Array[Int32],
   node_name : (Int32) -> String,
-) -> Result[
-  (FixedArray[Bool], FixedArray[Int32], FixedArray[Int32]),
-  GraphCompileError,
-] {
+) -> (FixedArray[Bool], FixedArray[Int32], FixedArray[Int32]) raise GraphCompileError {
   let node_count = order.length()
   let self_enabled = FixedArray::make(node_count, false)
   let input0_sources = FixedArray::make(node_count, -1)
@@ -294,28 +255,24 @@ fn build_feedback_inputs(
     } else if slot == 1 {
       input1_sources
     } else {
-      return Err(
-        GraphCompileError::InvalidFeedbackEdge(
-          node_name(order[source]),
-          node_name(order[target]),
-          slot,
-        ),
+      raise GraphCompileError::InvalidFeedbackEdge(
+        node_name(order[source]),
+        node_name(order[target]),
+        slot,
       )
     }
     if sources[target] >= 0 {
-      return Err(
-        GraphCompileError::DuplicateFeedbackInput(
-          node_name(order[target]),
-          if slot == 0 {
-            Input0
-          } else {
-            Input1
-          },
-        ),
+      raise GraphCompileError::DuplicateFeedbackInput(
+        node_name(order[target]),
+        if slot == 0 {
+          Input0
+        } else {
+          Input1
+        },
       )
     }
     sources[target] = source
     self_enabled[source] = true
   }
-  Ok((self_enabled, input0_sources, input1_sources))
+  (self_enabled, input0_sources, input1_sources)
 }

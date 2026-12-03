@@ -15,6 +15,7 @@ import {
 }
 
 // Values
+pub fn voice_frame_bindings() -> Array[@graph.ControlBinding[@control.Control]]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -44,7 +45,6 @@ pub suberror SetupError {
   UnsupportedFormat
   InvalidDrum(@score.Drum, @voice.VoicePoolError)
   InvalidInstrument(@score.Instrument, @voice.VoicePoolError)
-  InvalidInstrumentBindings(@score.Instrument, @graph.ControlBindingError[@control.Control])
   InvalidSampler(@voice.VoicePoolError)
 }
 pub fn SetupError::message(Self) -> String
@@ -64,10 +64,7 @@ pub fn FaultReason::not_equal(Self, Self) -> Bool
 pub fn FaultReason::to_repr(Self) -> @debug.Repr
 
 pub(all) struct NoteTemplate {
-  graph : @graph.AnalyzedGraph
-  pitch_node : String
-  pitch_param : @graph.GraphParam
-  controls : Array[@graph.ControlBinding[@control.Control]]
+  template : @graph.BoundTemplate[@control.Control]
   voices : Int32
 }
 
@@ -150,7 +147,7 @@ pub fn ScoreKind::not_equal(Self, Self) -> Bool
 pub fn ScoreKind::to_repr(Self) -> @debug.Repr
 
 pub(all) struct Sounds {
-  drum : (@score.Drum) -> @graph.AnalyzedGraph
+  drum : (@score.Drum) -> @graph.BoundTemplate[@control.Control]
   instrument : (@score.Instrument) -> NoteTemplate
   sampler : SamplerVoice
 }

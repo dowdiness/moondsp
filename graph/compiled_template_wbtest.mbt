@@ -22,47 +22,6 @@ test "analyze: length matches input document length" {
 }
 
 ///|
-test "orphan_adsr_count: live ADSR returns 0" {
-  let document = GraphDocument::of([
-    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    ("env", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
-    ("amp", DspNode::envelope_gain(input="osc", envelope="env", amount=1.0)),
-    ("out", DspNode::output("amp")),
-  ])
-  let ct = AnalyzedGraph::analyze(document)
-  @debug.assert_eq(ct.orphan_adsr_count(), 0)
-}
-
-///|
-test "orphan_adsr_count: dead ADSR returns 1" {
-  let document = GraphDocument::of([
-    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    ("env", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
-    ("gain", DspNode::gain("osc", 0.3)),
-    ("out", DspNode::output("gain")),
-  ])
-  let ct = AnalyzedGraph::analyze(document)
-  @debug.assert_eq(ct.orphan_adsr_count(), 1)
-}
-
-///|
-test "orphan_adsr_count: multiple dead ADSRs returns correct count" {
-  let document = GraphDocument::of([
-    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    ("env_a", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
-    ("env_b", DspNode::adsr(attack=0.005, decay=0.05, sustain=0.5, release=0.1)),
-    (
-      "env_c",
-      DspNode::adsr(attack=0.001, decay=0.01, sustain=0.9, release=0.02),
-    ),
-    ("gain", DspNode::gain("osc", 0.3)),
-    ("out", DspNode::output("gain")),
-  ])
-  let ct = AnalyzedGraph::analyze(document)
-  @debug.assert_eq(ct.orphan_adsr_count(), 3)
-}
-
-///|
 test "is_node_live: surviving node returns true" {
   let ct = AnalyzedGraph::analyze(
     GraphDocument::of([
@@ -91,7 +50,7 @@ test "is_node_live: eliminated node returns false" {
 }
 
 ///|
-/// B5: adsr_nodes count + orphan_adsr_count equals total ADSRs.
+/// B5: a live ADSR is listed.
 test "B5: adsr_nodes accounts for all authoring ADSRs" {
   let document = GraphDocument::of([
     ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
@@ -101,7 +60,7 @@ test "B5: adsr_nodes accounts for all authoring ADSRs" {
   ])
   let t = AnalyzedGraph::analyze(document)
   let live = t.adsr_nodes()
-  @debug.assert_eq(live.length() + t.orphan_adsr_count(), 1)
+  @debug.assert_eq(live.length(), 1)
   @debug.assert_eq(live[0], "env")
   assert_true(t.raw().is_node_live(t.raw().position(live[0])))
 }
@@ -116,7 +75,6 @@ test "B5: orphan ADSR is excluded from adsr_nodes" {
   ])
   let t = AnalyzedGraph::analyze(document)
   @debug.assert_eq(t.adsr_nodes().length(), 0)
-  @debug.assert_eq(t.orphan_adsr_count(), 1)
 }
 
 ///|

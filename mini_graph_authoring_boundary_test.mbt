@@ -16,7 +16,7 @@ enum MiniGraphBridgeError {
 ///|
 fn prepared_bd_graph_template(
   ctx : @moondsp.DspContext,
-) -> MiniGraphPreparedTemplate raise @moondsp.GraphDocumentError {
+) -> MiniGraphPreparedTemplate raise {
   let document = @moondsp.GraphDocument::of([
     ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 110.0)),
     (
@@ -57,8 +57,8 @@ fn prepared_bd_graph_template(
       node="amp",
       param=@moondsp.GraphParam::Amount,
     ),
-  ]).unwrap()
-  let runtime = @moondsp.Dsp::compile(template, ctx).unwrap()
+  ])
+  let runtime = @moondsp.Dsp::compile(template, ctx)
   { name: "bd", template, runtime, }
 }
 
@@ -129,7 +129,9 @@ test "Mini graph boundary: sound selects template and controls resolve" {
     (Hpf, 80.0),
     (Gain, 0.5),
   ])
-  assert_true(bd.runtime.set_all(resolved) is None)
+  assert_true(
+    bd.runtime.set_all(staged(key => bd.runtime.slot(key), resolved)) is None,
+  )
   let output = @moondsp.AudioBuffer::filled(16)
   bd.runtime.process(ctx, output)
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))

@@ -66,10 +66,12 @@ callback-path allocation counts are:
   map insertion.
 - Cutoff, voice-gain, and pan automation are allocation-free in the measured
   CLAP path. Since 2026-11-18 a parameter change only stores the host value
-  in its bus, and voices read it through followers that note-on attaches from
-  activation-resolved `VoiceFollower`s into reserved slot entries (ADR-0019).
-  Rerun under MoonBit 0.10.14 after that change: every scenario above
-  measured 0 allocations and 0 bytes.
+  in its bus, and voices read it through followers (ADR-0019). Since
+  2026-12-03 the engine starts notes with `BoundVoicePool::note_on` through a
+  control source over the parameter buses, whose readers are made once at
+  activation, and the pool keeps one reader per bound key in each prepared
+  voice. Rerun after that change: every scenario above measured 0
+  allocations and 0 bytes.
 - CLAP note-off, MIDI note-off, transport-stop, and MIDI all-notes-off are
   allocation-free in the measured path after switching ADSR gate helpers and
   note-off dispatch to allocation-conscious primitives.

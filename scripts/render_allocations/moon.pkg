@@ -1,7 +1,9 @@
 // Run by scripts/check-render-allocations.sh.
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/voice",
 }
 
 supported_targets = "-all+wasm-gc"
@@ -17,7 +19,11 @@ options(
         "render_hot_swap",
         "tick_demo",
         "keyed_set",
+        "keyed_set_rejected",
         "keyed_set_all",
+        "keyed_batch_changing",
+        "voice_onsets",
+        "voice_onsets_rejected",
       ],
     },
   },

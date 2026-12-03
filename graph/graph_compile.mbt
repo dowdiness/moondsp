@@ -3,7 +3,9 @@
 /// controls addressed by key.
 struct Dsp[K] {
   raw : @runtime.Dsp
-  template : BoundTemplate[K]
+  slots : SlotTable[K]
+  /// Why the last control it refused was refused.
+  rejection : Rejection[K]
 }
 
 ///|
@@ -11,7 +13,22 @@ struct Dsp[K] {
 /// controls addressed by key.
 struct StereoDsp[K] {
   raw : @runtime.StereoDsp
-  template : BoundTemplate[K]
+  slots : SlotTable[K]
+  rejection : Rejection[K]
+}
+
+///|
+/// `raw` with its controls addressed by `slots`, and no rejection yet.
+fn[K] Dsp::of(raw : @runtime.Dsp, slots : SlotTable[K]) -> Dsp[K] {
+  { raw, slots, rejection: Rejection(slots), }
+}
+
+///|
+fn[K] StereoDsp::of(
+  raw : @runtime.StereoDsp,
+  slots : SlotTable[K],
+) -> StereoDsp[K] {
+  { raw, slots, rejection: Rejection(slots), }
 }
 
 ///|
@@ -39,28 +56,28 @@ pub fn[K] StereoDsp::has_feedback_edges(self : StereoDsp[K]) -> Bool {
 }
 
 ///|
-/// Compile the graph of `template` into an executable mono graph; `None`
-/// when its topology is rejected (no reachable `Output`, an invalid feedback
+/// Compile the graph of `template` into an executable mono graph, or raise
+/// why its topology is rejected (no reachable `Output`, an invalid feedback
 /// cycle, a stereo signal at the output).
 pub fn[K] Dsp::compile(
   template : BoundTemplate[K],
   context : DspContext,
-) -> Dsp[K]? {
-  @runtime.Dsp::compile(template.graph.raw(), context).map(raw => {
-    raw,
-    template,
-  })
+) -> Dsp[K] raise GraphCompileError {
+  let raw = @runtime.Dsp::compile(template.graph.raw(), context) catch {
+    error => raise graph_compile_error_from_runtime(error)
+  }
+  Dsp::of(raw, template.bindings.slots)
 }
 
 ///|
-/// Compile the graph of `template` into an executable terminal-stereo graph;
-/// `None` when its topology is rejected.
+/// Compile the graph of `template` into an executable terminal-stereo graph,
+/// or raise why its topology is rejected.
 pub fn[K] StereoDsp::compile(
   template : BoundTemplate[K],
   context : DspContext,
-) -> StereoDsp[K]? {
-  @runtime.StereoDsp::compile(template.graph.raw(), context).map(raw => {
-    raw,
-    template,
-  })
+) -> StereoDsp[K] raise GraphCompileError {
+  let raw = @runtime.StereoDsp::compile(template.graph.raw(), context) catch {
+    error => raise graph_compile_error_from_runtime(error)
+  }
+  StereoDsp::of(raw, template.bindings.slots)
 }

@@ -50,31 +50,26 @@ pub fn SongVoiceScope::layer(
 }
 
 ///|
-/// Keyed controls for the voices of one instrument address that instrument's
-/// bound template.
+/// Staged controls for the voices of one instrument, addressed by the slots
+/// of that instrument's pool (`BoundVoicePool::slot`).
 pub struct VoiceControlBatch {
   priv instrument : Int32
-  priv controls : Array[(@moondsp.Control, Double)]
+  priv controls : @moondsp.ControlBatch[@moondsp.Control]
 }
 
 ///|
 /// `instrument` is an index into the scheduler's instrument list.
 pub fn VoiceControlBatch::VoiceControlBatch(
   instrument~ : Int32,
-  first : (@moondsp.Control, Double),
-  rest~ : Array[(@moondsp.Control, Double)] = [],
+  first : (@moondsp.ControlSlot, Double),
+  rest~ : Array[(@moondsp.ControlSlot, Double)] = [],
 ) -> VoiceControlBatch {
-  let controls = Array(capacity=rest.length() + 1)
-  controls.push(first)
-  controls.append(rest)
+  let controls = @moondsp.ControlBatch(rest.length() + 1)
+  controls.push(first.0, first.1)
+  for control in rest {
+    controls.push(control.0, control.1)
+  }
   { instrument, controls, }
-}
-
-///|
-fn VoiceControlBatch::borrow(
-  self : VoiceControlBatch,
-) -> Array[(@moondsp.Control, Double)] {
-  self.controls
 }
 
 ///|
@@ -115,7 +110,7 @@ fn PatternScheduler::apply_matching_voice_effect_result(
         batch.instrument,
         self.pools,
       )
-      match @moondsp.apply_controls_to_voices(voices, batch.borrow()) {
+      match @moondsp.apply_controls_to_voices(voices, batch.controls) {
         Some(error) => Err(error)
         None =>
           Ok({ retuned_voice_count: voices.length(), detached_note_count: 0, })

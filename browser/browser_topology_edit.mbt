@@ -14,20 +14,31 @@ fn topo_edit_inserted_name() -> String {
 }
 
 ///|
-let compiled_topology_edit : GraphSlot[
-  @moondsp.DspTopologyController[String],
-  MonoOut,
-] = GraphSlot(output=MonoOut(), compile=fn(ctx) {
-  @moondsp.DspTopologyController::from_document(
-    try! @moondsp.GraphDocument::of([
-      ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
-      ("out", @moondsp.DspNode::output("level")),
-    ]),
-    node_params([("level", Value)]),
-    ctx,
-    crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-  )
-})
+/// The topology proof controller, its level slot resolved once.
+priv struct TopologyProof {
+  topology : @moondsp.DspTopologyController[String]
+  level : @moondsp.ControlSlot
+}
+
+///|
+let compiled_topology_edit : GraphSlot[TopologyProof, MonoOut] = GraphSlot(
+  output=MonoOut(),
+  compile=fn(ctx) {
+    let topology = @moondsp.DspTopologyController::from_document(
+      try! @moondsp.GraphDocument::of([
+        ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
+        ("out", @moondsp.DspNode::output("level")),
+      ]),
+      node_params([("level", Value)]),
+      ctx,
+      crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+    ) catch {
+      _ => return None
+    }
+    guard topology.slot("level") is Some(level) else { return None }
+    Some({ topology, level, })
+  },
+)
 
 ///|
 /// Initialize the browser proof graph that runs through
@@ -51,7 +62,7 @@ pub fn init_compiled_topology_edit_graph(
 /// before the output.
 pub fn queue_compiled_topology_edit() -> Bool {
   let topology = match compiled_topology_edit.graph.val {
-    Some(t) => t
+    Some(proof) => proof.topology
     None => return set_browser_not_initialized("compiled_topology_edit.queue")
   }
   if topo_edit_inserted.val {
@@ -88,7 +99,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
 /// gain node and returns to the baseline graph.
 pub fn queue_compiled_topology_delete_edit() -> Bool {
   let topology = match compiled_topology_edit.graph.val {
-    Some(t) => t
+    Some(proof) => proof.topology
     None => return set_browser_not_initialized("compiled_topology_delete.queue")
   }
   if !topo_edit_inserted.val {
@@ -134,9 +145,13 @@ pub fn process_compiled_topology_edit_block(
     }) {
     return set_browser_init_error("compiled_topology_edit.process")
   }
-  let topology = compiled_topology_edit.graph_val()
-  if topology.set("level", topo_edit_gain.val) is Some(error) {
-    return set_browser_control_error("compiled_topology_edit.process", error)
+  let proof = compiled_topology_edit.graph_val()
+  let topology = proof.topology
+  if topology.write(proof.level, topo_edit_gain.val) is Some(_) {
+    return set_browser_control_error(
+      "compiled_topology_edit.process",
+      topology.last_rejection(),
+    )
   }
   topology.process(
     compiled_topology_edit.ctx_val(),

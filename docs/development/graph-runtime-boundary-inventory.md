@@ -196,10 +196,8 @@ split candidates by themselves.
 
 | Symbol | Category | Notes |
 | --- | --- | --- |
-| `GraphCompileError` | C | Typed compile rejection enum. Variants: missing/multiple output, invalid param/delay, unreachable node, invalid/duplicate feedback (the duplicate names its `GraphTopologyInputSlot`), wrong channel count (`WrongChannels`). Node operands are node names, which the public `graph` facade copies one-to-one. |
+| `GraphCompileError` | C | Typed compile rejection, raised by `Dsp::compile` / `StereoDsp::compile`. Variants: missing/multiple output, invalid param/delay, unreachable node, invalid/duplicate feedback (the duplicate names its `GraphTopologyInputSlot`), wrong channel count (`WrongChannels`). Node operands are node names, which the public `graph` facade copies one-to-one. |
 | `Show for GraphCompileError` | C | Diagnostic formatting. |
-| `Dsp::compile_result` | C | Mono typed compile entry point. |
-| `StereoDsp::compile_result` | C | Stereo typed compile entry point. |
 | `build_template_program` | C | Template-level diagnostic orchestration: authoring pass, then the optimized-graph program build with optimized positions named by their authoring origin. |
 | `optimized_node_name` | C | Name of the authoring node an optimized position comes from. |
 | `build_graph_program` | C | Optimized-graph diagnostic pass and program build; `node_name` names positions in rejections. |
@@ -214,10 +212,9 @@ split candidates by themselves.
 | Symbol | Category | Notes |
 | --- | --- | --- |
 | `CompiledGraph::position` | R | Authoring position of a node name; used by state transfer. |
-| `Dsp::write` | R + A | Projects a bound value into a `ParamTarget`'s domain and assigns it. |
+| `CompiledGraph::param_accepts` | R | Whether a value lies in a `ParamTarget`'s domain at the compile rate. |
 | `CompiledGraph::assign` | R + A | Writes a checked parameter value into its cell and refreshes the node's runtime state. |
 | `CompiledGraph::gate` | R + A | Opens or closes the envelope at an authoring position. |
-| `Dsp::gate_envelopes` | R + A | Opens or closes every envelope of a voice graph. |
 | `Dsp::is_voice_finished` | A | Runtime-state read used for voice reclamation. Not compile/control validation. |
 
 ### `graph_control_batch.mbt`
@@ -225,10 +222,13 @@ split candidates by themselves.
 | Symbol | Category | Notes |
 | --- | --- | --- |
 | `midi_to_hz` | R | The one statement of MIDI-to-Hz conversion for bound keys. |
-| `KeyTarget` | R | What a key sets: a `ParamTarget` through unit and scale, or a gate position. |
-| `ControlKeys` | R | The targets of keys `0..<n`, resolved once against a template; checks a key's value against a compiled graph, then applies it. |
-| `KeyControlError` | R | Flat index-addressed rejection, so a rejected update allocates no nested error. |
-| `GraphControlBatch` | R | Fixed-capacity staged (key, value) pairs for the browser adapter. |
+| `SlotTarget` | R | What a control slot sets: whether a compiled graph takes a value there, and setting it. The public `BoundTarget` and the browser host's `KeyTarget` implement it. |
+| `gate_accepts` | R | A gate takes 0 or 1. |
+| `KeyTarget` | R | What a browser-host binding sets: a `ParamTarget` or a gate position. |
+| `ControlRejection` | R | Field-less rejection code, so a rejected update allocates nothing. |
+| `RejectionSite` | R | Where a table last refused a control (slot, target, value), written in place by each rejection; its owner allocates it once. |
+| `ControlTable` | R | The targets of each slot, resolved once against a template, `None` for a slot without targets; the one check-then-apply loop for single writes and batches. |
+| `ControlBatch` | R | Fixed-capacity staged (slot, value) pairs; overflow poisons it until `clear`. |
 
 ### `graph_debug.mbt`
 

@@ -24,9 +24,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     ("out", @graph.DspNode::output("filter")),
   ])
   let template = @graph.AnalyzedGraph::analyze(doc)
-  let orphan_before = template.orphan_adsr_count()
-  let compiled_a = @graph.Dsp::compile(unbound(template), context).unwrap()
-  let compiled_b = @graph.Dsp::compile(unbound(template), context).unwrap()
+  let compiled_a = @graph.Dsp::compile(unbound(template), context)
+  let compiled_b = @graph.Dsp::compile(unbound(template), context)
   let out_a = AudioBuffer::filled(64)
   let out_b = AudioBuffer::filled(64)
   compiled_a.process(context, out_a)
@@ -40,7 +39,6 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     true
   }
   assert_true(all_finite)
-  @debug.assert_eq(template.orphan_adsr_count(), orphan_before)
 }
 
 ///|
@@ -66,9 +64,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     ("out", @graph.DspNode::output("pan")),
   ])
   let template = @graph.AnalyzedGraph::analyze(doc)
-  let orphan_before = template.orphan_adsr_count()
-  let compiled_a = @graph.StereoDsp::compile(unbound(template), context).unwrap()
-  let compiled_b = @graph.StereoDsp::compile(unbound(template), context).unwrap()
+  let compiled_a = @graph.StereoDsp::compile(unbound(template), context)
+  let compiled_b = @graph.StereoDsp::compile(unbound(template), context)
   let left_a = AudioBuffer::filled(64)
   let right_a = AudioBuffer::filled(64)
   let left_b = AudioBuffer::filled(64)
@@ -85,5 +82,4 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     true
   }
   assert_true(all_finite)
-  @debug.assert_eq(template.orphan_adsr_count(), orphan_before)
 }

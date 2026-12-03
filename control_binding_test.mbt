@@ -15,10 +15,8 @@ fn orphan_template() -> @moondsp.GraphDocument raise @moondsp.GraphDocumentError
 fn[K : Eq] bind(
   graph : @moondsp.AnalyzedGraph,
   bindings : Array[@moondsp.ControlBinding[K]],
-) -> Result[@moondsp.ControlBindingMap[K], @moondsp.ControlBindingError[K]] {
-  @moondsp.BoundTemplate::of(graph, bindings).map(template => {
-    template.bindings()
-  })
+) -> @moondsp.ControlBindingMap[K] raise @moondsp.ControlBindingError {
+  @moondsp.BoundTemplate::of(graph, bindings).bindings()
 }
 
 ///|
@@ -30,13 +28,17 @@ test "build: a node missing from the template returns UnknownNode" {
     ]),
   )
   @debug.assert_eq(
-    bind(template, [
-      @moondsp.ControlBinding::graph(
-        key="note",
-        node="missing",
-        param=Frequency,
-      ),
-    ]),
+    Ok(
+      bind(template, [
+        @moondsp.ControlBinding::graph(
+          key="note",
+          node="missing",
+          param=Frequency,
+        ),
+      ]),
+    ) catch {
+      e => Err(e)
+    },
     Err(@moondsp.ControlBindingError::UnknownNode("missing")),
   )
 }
@@ -48,24 +50,24 @@ test "build: a key binding one parameter twice returns DuplicateGraphBinding, wh
     ("amp", @moondsp.DspNode::gain("osc", 0.3)),
     ("out", @moondsp.DspNode::output("amp")),
   ])
-  let result = bind(@moondsp.AnalyzedGraph::analyze(template), [
-    @moondsp.ControlBinding::graph(key="freq", node="osc", param=Frequency),
-    @moondsp.ControlBinding::graph(key="freq", node="amp", param=Amount),
-    @moondsp.ControlBinding::graph(
-      key="freq",
-      node="osc",
-      param=Frequency,
-      scale=2.0,
-    ),
-  ])
+  let result = Ok(
+    bind(@moondsp.AnalyzedGraph::analyze(template), [
+      @moondsp.ControlBinding::graph(key="freq", node="osc", param=Frequency),
+      @moondsp.ControlBinding::graph(key="freq", node="amp", param=Amount),
+      @moondsp.ControlBinding::graph(
+        key="freq",
+        node="osc",
+        param=Frequency,
+        scale=2.0,
+      ),
+    ]),
+  ) catch {
+    e => Err(e)
+  }
   @debug.assert_eq(
     result,
     Err(
-      @moondsp.ControlBindingError::DuplicateGraphBinding(
-        "freq",
-        "osc",
-        Frequency,
-      ),
+      @moondsp.ControlBindingError::DuplicateGraphBinding(2, "osc", Frequency),
     ),
   )
 }
@@ -76,30 +78,39 @@ test "build: multiple keys mapping to same node and param are allowed" {
     ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
     ("out", @moondsp.DspNode::output("osc")),
   ])
-  let result = bind(@moondsp.AnalyzedGraph::analyze(template), [
-    @moondsp.ControlBinding::graph(key="freq", node="osc", param=Frequency),
-    @moondsp.ControlBinding::graph(key="note", node="osc", param=Frequency),
-  ])
+  let result = Ok(
+    bind(@moondsp.AnalyzedGraph::analyze(template), [
+      @moondsp.ControlBinding::graph(key="freq", node="osc", param=Frequency),
+      @moondsp.ControlBinding::graph(key="note", node="osc", param=Frequency),
+    ]),
+  ) catch {
+    e => Err(e)
+  }
   assert_true(result is Ok(_))
 }
 
 ///|
 test "build: a binding on a node optimize_graph eliminated returns the first one's OrphanBinding" {
-  let result = bind(@moondsp.AnalyzedGraph::analyze(orphan_template()), [
-    @moondsp.ControlBinding::graph(
-      key="orphan_a",
-      node="orphan",
-      param=Frequency,
-    ),
-    @moondsp.ControlBinding::graph(
-      key="orphan_b",
-      node="orphan",
-      param=Frequency,
-    ),
-  ])
+  let template = @moondsp.AnalyzedGraph::analyze(orphan_template())
+  let result = Ok(
+    bind(template, [
+      @moondsp.ControlBinding::graph(
+        key="orphan_a",
+        node="orphan",
+        param=Frequency,
+      ),
+      @moondsp.ControlBinding::graph(
+        key="orphan_b",
+        node="orphan",
+        param=Frequency,
+      ),
+    ]),
+  ) catch {
+    e => Err(e)
+  }
   @debug.assert_eq(
     result,
-    Err(@moondsp.ControlBindingError::OrphanBinding("orphan_a", "orphan")),
+    Err(@moondsp.ControlBindingError::OrphanBinding(0, "orphan")),
   )
 }
 
@@ -112,20 +123,24 @@ test "build: a binding with several errors reports duplicate, scale, node, param
   )
   // Each case has every error of the case after it, plus one more.
   let build = (target : @moondsp.ControlTarget) => {
-    bind(template, [
-      first,
-      @moondsp.ControlBinding::ControlBinding(key="k", target~),
-    ])
+    Ok(
+      bind(template, [
+        first,
+        @moondsp.ControlBinding::ControlBinding(key="k", target~),
+      ]),
+    ) catch {
+      e => Err(e)
+    }
   }
   @debug.assert_eq(
     build(Graph(node="osc", param=Frequency, unit=Linear, scale=0.0)),
     Err(
-      @moondsp.ControlBindingError::DuplicateGraphBinding("k", "osc", Frequency),
+      @moondsp.ControlBindingError::DuplicateGraphBinding(1, "osc", Frequency),
     ),
   )
   @debug.assert_eq(
     build(Graph(node="absent", param=Frequency, unit=Linear, scale=0.0)),
-    Err(@moondsp.ControlBindingError::InvalidScale("k")),
+    Err(@moondsp.ControlBindingError::InvalidScale(1)),
   )
   @debug.assert_eq(
     build(Graph(node="absent", param=Frequency, unit=Linear, scale=1.0)),
@@ -148,7 +163,7 @@ test "build: constant-fed source and Gain bindings remain valid" {
   let bindings = bind(@moondsp.AnalyzedGraph::analyze(template), [
     @moondsp.ControlBinding::graph(key="base", node="base", param=Value),
     @moondsp.ControlBinding::graph(key="gain", node="amp", param=Amount),
-  ]).unwrap()
+  ])
   @debug.assert_eq(bindings.length(), 2)
 }
 
@@ -161,7 +176,7 @@ test "bind: adding to the bindings afterwards does not mutate the validated map"
   let bindings = [
     @moondsp.ControlBinding::graph(key="freq", node="base", param=Value),
   ]
-  let map = bind(@moondsp.AnalyzedGraph::analyze(template), bindings).unwrap()
+  let map = bind(@moondsp.AnalyzedGraph::analyze(template), bindings)
   bindings.push(
     @moondsp.ControlBinding::graph(key="extra", node="base", param=Value),
   )
@@ -170,9 +185,10 @@ test "bind: adding to the bindings afterwards does not mutate the validated map"
 
 ///|
 test "an empty map builds on any template and binds nothing" {
-  let map = (
-    bind(@moondsp.AnalyzedGraph::analyze(orphan_template()), []) :
-    Result[@moondsp.ControlBindingMap[String], _]).unwrap()
+  let map = bind(
+    @moondsp.AnalyzedGraph::analyze(orphan_template()),
+    ([] : Array[@moondsp.ControlBinding[String]]),
+  )
   @debug.assert_eq(map.length(), 0)
 }
 
@@ -189,7 +205,7 @@ test "binding defaults belong to each validated template" {
       ]),
     ),
     bindings,
-  ).unwrap()
+  )
   let changed = bind(
     @moondsp.AnalyzedGraph::analyze(
       @moondsp.GraphDocument::of([
@@ -198,7 +214,7 @@ test "binding defaults belong to each validated template" {
       ]),
     ),
     bindings,
-  ).unwrap()
+  )
   assert_eq(original.default_value("note"), Some(440.0))
   assert_eq(changed.default_value("note"), Some(880.0))
   assert_eq(original.default_value("missing"), None)
@@ -240,7 +256,7 @@ test "bindings convert score units and route voice-frame keys" {
       @moondsp.ControlBinding::graph(key="attack", node="env", param=Attack),
       @moondsp.ControlBinding::voice(key="pan", param=Pan),
     ],
-  ).unwrap()
+  )
   // A graph target converts score units: 440 × 2^((60 − 69) / 12).
   guard map.bindings("note").unwrap()[0] is Graph(_, unit~, scale~) else {
     fail("expected the oscillator's frequency")
@@ -288,7 +304,7 @@ test "one key drives several targets, each at its own scale" {
       scale=1.5,
     ),
     @moondsp.ControlBinding::voice(key="note", param=Gain),
-  ]).unwrap()
+  ])
   let controls = { "note": 69.0 }
   let note = map.bindings("note").unwrap()
   @debug.assert_eq(note.length(), 3)
@@ -325,19 +341,23 @@ test "a scale must be finite and non-zero, and divides the default" {
     ]),
   )
   let with_scale = (scale : Double) => {
-    bind(template, [
-      @moondsp.ControlBinding::graph(
-        key="freq",
-        node="osc",
-        param=Frequency,
-        scale~,
-      ),
-    ])
+    Ok(
+      bind(template, [
+        @moondsp.ControlBinding::graph(
+          key="freq",
+          node="osc",
+          param=Frequency,
+          scale~,
+        ),
+      ]),
+    ) catch {
+      e => Err(e)
+    }
   }
   for scale in [0.0, 0.0 / 0.0, 1.0 / 0.0] {
     @debug.assert_eq(
       with_scale(scale),
-      Err(@moondsp.ControlBindingError::InvalidScale("freq")),
+      Err(@moondsp.ControlBindingError::InvalidScale(0)),
     )
   }
   // 440 Hz at scale 4 is 110 in score units; a negative scale is allowed.

@@ -39,9 +39,9 @@ fn keyed_dsp(
       ]),
     ),
     bindings,
-  ).unwrap()
+  )
   if case.stereo {
-    let dsp = @graph.StereoDsp::compile(template, ctx).unwrap()
+    let dsp = @graph.StereoDsp::compile(template, ctx)
     let left = AudioBuffer::filled(64)
     let right = AudioBuffer::filled(64)
     (
@@ -59,7 +59,7 @@ fn keyed_dsp(
       Some(dsp),
     )
   } else {
-    let dsp = @graph.Dsp::compile(template, ctx).unwrap()
+    let dsp = @graph.Dsp::compile(template, ctx)
     let out = AudioBuffer::filled(64)
     (
       () => {
@@ -73,25 +73,81 @@ fn keyed_dsp(
 }
 
 ///|
+/// The code `keyed_set_all` returns, and the graph's `last_rejection`.
 fn keyed_set_all(
   mono : @graph.Dsp[Int32]?,
   stereo : @graph.StereoDsp[Int32]?,
   controls : Array[(Int32, Double)],
-) -> @graph.GraphControlError[Int32]? {
+) -> (@graph.GraphControlError, @graph.GraphRejection[Int32]?)? {
   match (mono, stereo) {
     (Some(dsp), _) =>
       if controls.length() == 1 {
-        dsp.set(controls[0].0, controls[0].1)
+        dsp
+        .set(controls[0].0, controls[0].1)
+        .map(error => (error, dsp.last_rejection()))
       } else {
-        dsp.set_all(controls)
+        keyed_staged(
+          key => dsp.slot(key),
+          batch => dsp.check_all(batch),
+          batch => dsp.set_all(batch),
+          () => dsp.last_rejection(),
+          controls,
+        )
       }
     (_, Some(dsp)) =>
       if controls.length() == 1 {
-        dsp.set(controls[0].0, controls[0].1)
+        dsp
+        .set(controls[0].0, controls[0].1)
+        .map(error => (error, dsp.last_rejection()))
       } else {
-        dsp.set_all(controls)
+        keyed_staged(
+          key => dsp.slot(key),
+          batch => dsp.check_all(batch),
+          batch => dsp.set_all(batch),
+          () => dsp.last_rejection(),
+          controls,
+        )
       }
     _ => abort("no graph")
+  }
+}
+
+///|
+/// Stage `controls` by slot and `set_all` them. A key without a slot cannot
+/// be staged: it is reported once the writes staged before it are checked.
+fn keyed_staged(
+  slot : (Int32) -> @graph.ControlSlot?,
+  check_all : (@graph.ControlBatch[Int32]) -> @graph.GraphControlError?,
+  set_all : (@graph.ControlBatch[Int32]) -> @graph.GraphControlError?,
+  last_rejection : () -> @graph.GraphRejection[Int32]?,
+  controls : Array[(Int32, Double)],
+) -> (@graph.GraphControlError, @graph.GraphRejection[Int32]?)? {
+  let batch = @graph.ControlBatch(controls.length())
+  for control in controls {
+    match slot(control.0) {
+      Some(slot) => batch.push(slot, control.1)
+      None =>
+        return match check_all(batch) {
+          Some(error) => Some((error, last_rejection()))
+          None => Some((UnknownKey, Some(UnknownKey(control.0))))
+        }
+    }
+  }
+  set_all(batch).map(error => (error, last_rejection()))
+}
+
+///|
+/// The code a rejection reports.
+fn rejection_code(
+  rejection : @graph.GraphRejection[Int32],
+) -> @graph.GraphControlError {
+  match rejection {
+    UnknownKey(_) => UnknownKey
+    UnknownSlot(_) => UnknownSlot
+    InvalidParamValue(_, _, _, _) => InvalidParamValue
+    InvalidGateValue(_, _) => InvalidGateValue
+    InvalidVoiceValue(_, _, _) => InvalidVoiceValue
+    BatchCapacityExceeded => BatchCapacityExceeded
   }
 }
 
@@ -169,7 +225,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       (key, value)
     })
     // The model: check the whole batch, then apply it.
-    let mut expected : @graph.GraphControlError[Int32]? = None
+    let mut expected : @graph.GraphRejection[Int32]? = None
     let writes : Array[(@graph.GraphParam, Double)] = []
     for control in controls {
       let (key, value) = control
@@ -197,8 +253,9 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
         for write in writes {
           values[params.search(write.0).unwrap()] = write.1
         }
-      (Some(error), Some(wanted)) =>
-        if @debug.to_string(error) != @debug.to_string(wanted) {
+      (Some((error, Some(rejection))), Some(wanted)) =>
+        if error != rejection_code(wanted) ||
+          @debug.to_string(rejection) != @debug.to_string(wanted) {
           return false
         }
       _ => return false

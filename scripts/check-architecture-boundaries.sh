@@ -148,7 +148,9 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|scheduler|sounds|browser/internal/(slot|playback_host)))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(graph/browser|mini|player|render|scheduler|sounds|browser/internal/(slot|playback_host)))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
-check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|graph))$'
+# The allocation probes render graphs and start notes on a voice pool from a
+# control source (`voice_onsets`), so they reach control and voice as well.
+check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|graph|voice))$'
 check_manifest "cmd/main/moon.pkg" '^$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the

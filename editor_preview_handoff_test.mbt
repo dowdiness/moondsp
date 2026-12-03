@@ -17,7 +17,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   let active_runtime = @moondsp.Dsp::compile(
     keyed(@moondsp.AnalyzedGraph::analyze(active_doc), [Param("gain", Amount)]),
     ctx,
-  ).unwrap()
+  )
   let preview = @moondsp.DspHotSwap::from_graph(
     active_runtime,
     crossfade_samples=16,
@@ -36,7 +36,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   )
   @debug.assert_eq(replacement_template.bindings().length(), 1)
 
-  let replacement_runtime = @moondsp.Dsp::compile(replacement_template, ctx).unwrap()
+  let replacement_runtime = @moondsp.Dsp::compile(replacement_template, ctx)
   preview.queue_swap(replacement_runtime).unwrap()
 
   // Parameter-only UI edits address a bound key and are applied as controls,
@@ -55,7 +55,7 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let last_good = @moondsp.Dsp::compile_result(
+  let last_good = @moondsp.Dsp::compile(
     keyed(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([
@@ -66,7 +66,7 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
       [],
     ),
     ctx,
-  ).unwrap()
+  )
   let candidate = @moondsp.GraphDocument::of([
     ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
     (
@@ -81,11 +81,8 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
     ("out", @moondsp.DspNode::output("lpf")),
   ])
 
-  match
-    @moondsp.Dsp::compile_result(
-      keyed(@moondsp.AnalyzedGraph::analyze(candidate), []),
-      ctx,
-    ) {
+  let template = keyed(@moondsp.AnalyzedGraph::analyze(candidate), [])
+  match (Ok(@moondsp.Dsp::compile(template, ctx)) catch { e => Err(e) }) {
     Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
       @debug.assert_eq(node, "lpf")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Biquad)
