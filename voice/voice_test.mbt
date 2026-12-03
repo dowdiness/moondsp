@@ -663,6 +663,33 @@ test "note_on steals oldest active when pool is full" {
 }
 
 ///|
+test "a stolen voice's envelope starts from silence" {
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=4)
+  let nodes = GraphDocument::of([
+    ("env", DspNode::adsr(attack=0.01, decay=0.01, sustain=0.5, release=0.01)),
+    ("out", DspNode::output("env")),
+  ])
+  let left = AudioBuffer::filled(4)
+  let right = AudioBuffer::filled(4)
+  let fresh = unbound_pool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
+  ignore(start(fresh, fixed([])))
+  fresh.process(ctx, left, right)
+  let first_block = Array::makei(4, i => left.get(i))
+  let pool = unbound_pool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
+  ignore(start(pool, fixed([])))
+  for _ in 0..<5 {
+    pool.process(ctx, left, right)
+  }
+  assert_true(left.get(3) > 0.0)
+  // The only slot is sounding, so this note steals it.
+  ignore(start(pool, fixed([])))
+  left.fill(0.0)
+  right.fill(0.0)
+  pool.process(ctx, left, right)
+  assert_eq(Array::makei(4, i => left.get(i)), first_block)
+}
+
+///|
 test "note_off transitions voice to Releasing" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([

@@ -95,11 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still returns to silence. A graph `Adsr` gated on while it sounds now does
   the same; a new voice is reset before its gate and still starts from
   silence. `Adsr::tick()` no longer takes a `DspContext`, which it ignored.
-  `StageLength(seconds, sample_rate)` parses a stage time in seconds, finite
-  and at least 0, and holds it as samples, as `CutoffFrequency(hz,
-  sample_rate)` does; `InvalidStageTime` replaces `InvalidStageLength`, and
-  `is_stage_time` replaces `is_stage_length`. A compiled graph's filters
-  parse their cutoff and Q when they are set instead of every block (#347).
+  A compiled graph's filters parse their cutoff and Q when they are set
+  instead of every block (#347).
 - **Breaking:** the worklet export `init_sample_store` takes the context's
   sample rate and loads the bank's `ping` and `burst` itself, so
   `web/sample-bank.js` sends only the recordings.
@@ -251,8 +248,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cutoff not below the compile rate's Nyquist frequency, and
   `GraphCompileError::InvalidDelayTime` is removed. `@dsp` primitives take
   parsed parameters instead of clamping: `Adsr` and `Adsr::set_parameters`
-  take `StageLength` and `SustainLevel`, `DelayLine(DelaySamples(samples,
-  capacity~), feedback~ : FeedbackAmount)` replaces
+  take `StageLength(seconds, sample_rate)`, a stage time in seconds, finite
+  and at least 0, held as samples, and `SustainLevel`,
+  `DelayLine(DelaySamples(samples, capacity~), feedback~ : FeedbackAmount)`
+  replaces
   `DelayLine(max_delay_samples, delay_samples~, feedback~)`,
   `set_delay_samples` and `set_feedback` take `DelaySamples` and
   `FeedbackAmount`, and `Biquad::update(mode, CutoffFrequency(hz,
@@ -326,7 +325,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DelayTime`, in seconds.
   `GraphCompileError::InvalidDelaySamples` is removed, and a delay
   must have a positive maximum. `ControlUnit::SecondsToMs` is removed: score
-  times bind `Linear`. `@dsp.Adsr` takes stage lengths in samples. The
+  times bind `Linear`. `@dsp.Adsr` takes `StageLength`s, parsed from seconds at a sample rate. The
   `NoteVoice`/`SamplerVoice` fields are `attack`/`decay`/`release` in seconds.
 - **Breaking (browser):** `adsr({ attack, decay, sustain, release })` takes
   seconds instead of `attackMs`, `decayMs` and `releaseMs`.

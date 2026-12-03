@@ -269,6 +269,8 @@ fn CompiledNode::reset(
       left.reset()
       right.reset()
     }
+    (Biquad(_) | StereoBiquad(_), _) =>
+      abort("a biquad compiled from another node kind")
     (Delay(delay_time~, feedback~, line~, ..), _) =>
       reset_delay_line(line, delay_time.val, feedback.val, sample_rate)
     (StereoDelay(delay_time~, feedback~, left~, right~, ..), _) => {

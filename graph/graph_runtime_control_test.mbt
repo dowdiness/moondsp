@@ -127,6 +127,80 @@ test "compiled dsp reset restores runtime delay parameters" {
 }
 
 ///|
+test "compiled dsp reset restores runtime biquad parameters" {
+  let context = DspContext(
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+    block_size=LARGE_BLOCK_SIZE,
+  )
+  let doc = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="constant",
+        mode=BiquadMode::LowPass,
+        cutoff_hz=LOWPASS_CUTOFF,
+        q=LOWPASS_Q,
+      ),
+    ),
+    ("out", @graph.DspNode::output("filter")),
+  ])
+  let expected = AudioBuffer::filled(LARGE_BLOCK_SIZE)
+  @graph.Dsp::compile(controlled(doc), context).process(context, expected)
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
+  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
+
+  assert_true(
+    compiled.set(
+      Ctl::Param("filter", @graph.GraphParam::Cutoff),
+      HALF_GAIN * LOWPASS_CUTOFF,
+    )
+    is None,
+  )
+  assert_true(
+    compiled.set(Ctl::Param("filter", @graph.GraphParam::Q), 1.2) is None,
+  )
+  compiled.process(context, output)
+  assert_true(output.get(1) != expected.get(1))
+  compiled.reset_runtime_state()
+  compiled.process(context, output)
+
+  for index in 0..<LARGE_BLOCK_SIZE {
+    @debug.assert_eq(output.get(index), expected.get(index))
+  }
+}
+
+///|
+test "an envelope gated on while it sounds rises from its level" {
+  let context = DspContext(
+    sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
+    block_size=SMALL_BLOCK_SIZE,
+  )
+  // Attack and release of 10 samples each at 1 kHz.
+  let doc = @graph.GraphDocument::of([
+    ("out", @graph.DspNode::output("env")),
+    (
+      "env",
+      @graph.DspNode::adsr(attack=0.01, decay=0.01, sustain=0.5, release=0.01),
+    ),
+  ])
+  let compiled = @graph.Dsp::compile(controlled(doc), context)
+  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+
+  assert_true(compiled.set(Ctl::Gate("env"), 1.0) is None)
+  compiled.process(context, output)
+  assert_true(compiled.set(Ctl::Gate("env"), 0.0) is None)
+  compiled.process(context, output)
+  // Released from 0.4 by 0.04 per sample.
+  let release_level = output.get(SMALL_BLOCK_SIZE - 1)
+  assert_true((release_level - 0.24).abs() < 1.0e-12)
+  assert_true(compiled.set(Ctl::Gate("env"), 1.0) is None)
+  compiled.process(context, output)
+
+  assert_true((output.get(0) - (release_level + 0.1)).abs() < 1.0e-12)
+}
+
+///|
 test "compiled dsp applies mixed control batches in order" {
   let context = DspContext(
     sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),

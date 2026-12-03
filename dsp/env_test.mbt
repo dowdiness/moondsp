@@ -1,7 +1,7 @@
 ///|
 /// A stage length of `samples`: at 1 Hz a second is one sample.
-fn samples(samples : Double) -> @dsp.StageLength raise {
-  @dsp.StageLength(samples, @dsp.SampleRate(1.0))
+fn samples(count : Double) -> @dsp.StageLength raise {
+  @dsp.StageLength(count, @dsp.SampleRate(1.0))
 }
 
 ///|
