@@ -110,7 +110,7 @@ pub fn[K : Eq] DspHotSwap::queue_swap(
   self.settle()
   let result = hot_swap_queue_result_from_staging(self.raw.queue_swap(next.raw))
   if result is Ok(_) {
-    self.pending = Some(next.addressed_by(self.active.slots.keys))
+    self.pending = Some(next.rekeyed(self.active.slots.keys))
   }
   result
 }
@@ -154,9 +154,9 @@ pub fn[K] DspHotSwap::write(
     is Some(error) {
     return Some(error)
   }
-  active.slots.apply(active.raw.raw_graph(), slot, value)
+  active.slots.apply(active.raw.raw_graph(), active.cells, slot, value)
   if self.pending is Some(next) {
-    next.slots.apply(next.raw.raw_graph(), slot, value)
+    next.slots.apply(next.raw.raw_graph(), next.cells, slot, value)
   }
   None
 }
@@ -194,9 +194,9 @@ pub fn[K] DspHotSwap::set_all(
     is Some(error) {
     return Some(error)
   }
-  active.slots.apply_batch(active.raw.raw_graph(), batch)
+  active.slots.apply_batch(active.raw.raw_graph(), active.cells, batch)
   if self.pending is Some(next) {
-    next.slots.apply_batch(next.raw.raw_graph(), batch)
+    next.slots.apply_batch(next.raw.raw_graph(), next.cells, batch)
   }
   None
 }
@@ -253,7 +253,7 @@ pub fn[K : Eq] StereoDspHotSwap::queue_swap(
   self.settle()
   let result = hot_swap_queue_result_from_staging(self.raw.queue_swap(next.raw))
   if result is Ok(_) {
-    self.pending = Some(next.addressed_by(self.active.slots.keys))
+    self.pending = Some(next.rekeyed(self.active.slots.keys))
   }
   result
 }
@@ -299,9 +299,9 @@ pub fn[K] StereoDspHotSwap::write(
     is Some(error) {
     return Some(error)
   }
-  active.slots.apply(active.raw.raw_graph(), slot, value)
+  active.slots.apply(active.raw.raw_graph(), active.cells, slot, value)
   if self.pending is Some(next) {
-    next.slots.apply(next.raw.raw_graph(), slot, value)
+    next.slots.apply(next.raw.raw_graph(), next.cells, slot, value)
   }
   None
 }
@@ -339,9 +339,9 @@ pub fn[K] StereoDspHotSwap::set_all(
     is Some(error) {
     return Some(error)
   }
-  active.slots.apply_batch(active.raw.raw_graph(), batch)
+  active.slots.apply_batch(active.raw.raw_graph(), active.cells, batch)
   if self.pending is Some(next) {
-    next.slots.apply_batch(next.raw.raw_graph(), batch)
+    next.slots.apply_batch(next.raw.raw_graph(), next.cells, batch)
   }
   None
 }

@@ -2,8 +2,8 @@
 
 `voice` turns a compiled mono graph template into a fixed-capacity polyphonic
 instrument. Each slot owns its DSP runtime state. The pool starts notes, opens
-and closes the gates its template binds, steals voices under load, pans and
-mixes active voices to stereo, and reclaims finished releases.
+and closes their gates through the key `Gate`, steals voices under load, pans
+and mixes active voices to stereo, and reclaims finished releases.
 
 ## Architecture context
 
@@ -25,7 +25,8 @@ compiled DSP graph execution:
 ```
 
 - **Upstream consumers**: [`scheduler/`](../scheduler/) routes pattern note
-  events to voice slots and coordinates gate durations via `VoicePool::note_gate`;
+  events to voice slots and reads each note's gate duration from the
+  `NoteStart` that `VoicePool::note_on` fills;
   [`clap_engine/`](../clap_engine/) uses `VoicePool` for polyphonic native synthesis.
 - **Downstream dependencies**: [`graph/`](../graph/) provides the compiled
   synth templates and runtime controls; [`dsp/`](../dsp/) performs sample-level
@@ -36,17 +37,18 @@ compiled DSP graph execution:
 | Category | Types | Key operations |
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_template`, `VoicePool::process`, `VoicePool::process_with_send` |
-| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::kill`, `VoicePool::note_gate` |
-| **Voice Control & Pan** | `VoicePool` | `VoicePool::set_voice_pan`, `VoicePool::set_voice_gain`, `VoicePool::set_voice_send`, `VoicePool::apply_voice_control`, `VoicePool::apply_voice_controls`, `apply_controls_to_voices` |
+| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteStart`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::kill` |
+| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::apply_voice_control`, `VoicePool::apply_voice_controls`, `apply_controls_to_voices` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
-| **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, ungated envelopes, compile failures, out-of-range values, or stale `VoiceHandle` values |
+| **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
 
 ## Create a voice pool
 
-A voice template may contain any valid mono graph. A note opens every gate its
-template binds, whatever the key, and its release closes them; no value write
-moves a gate. Every `Adsr` the output reaches must have a gate binding: the
-pool rejects a template with an envelope no note would open.
+A voice template may contain any valid mono graph. Its envelopes' gates are
+bound under the key `Gate`: a note opens them by writing `Gate` = 1 after its
+values, and its release writes `Gate` = 0. Every `Adsr` the output reaches
+must be gated under `Gate`, and `Gate` binds nothing else; the pool rejects
+any other template (`UngatedEnvelope`, `GateKeyNotGate`).
 
 ```mbt check
 ///|
@@ -70,13 +72,13 @@ test "start, render, and release a voice" {
     ]),
   )
   let template = @graph.BoundTemplate::of(template, [
-    @graph.ControlBinding::gate(key=@control.Control::Note, node="env"),
+    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
   ])
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let no_controls : Map[@control.Control, Double] = Map([])
-  let started = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let started = @voice.NoteStart()
   assert_true(pool.note_on(no_controls, started) is None)
-  let handle = started.val
+  let handle = started.handle()
   let left = context.make_buffer()
   let right = context.make_buffer()
 
@@ -90,9 +92,9 @@ test "start, render, and release a voice" {
 }
 ```
 
-`note_on` writes the new voice's handle to the `Ref` it is given and returns
-`None`, or returns why it rejects the note and claims nothing. `note_off`
-starts the envelope release. `kill` immediately returns
+`note_on` writes the new voice's handle and gate to the `NoteStart` it is
+given and returns `None`, or returns why it rejects the note and claims
+nothing. `note_off` starts the envelope release. `kill` immediately returns
 a slot to `Idle`; `note_off_all` and `kill_all` apply those behaviors to the
 whole pool.
 
@@ -129,11 +131,11 @@ test "a stolen handle cannot control its replacement" {
   )
   let pool = @voice.VoicePool(template, context, max_voices=1)
   let no_controls : Map[@control.Control, Double] = Map([])
-  let started = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let started = @voice.NoteStart()
   ignore(pool.note_on(no_controls, started))
-  let stale = started.val
+  let stale = started.handle()
   ignore(pool.note_on(no_controls, started))
-  let current = started.val
+  let current = started.handle()
 
   assert_true(stale != current)
   assert_true(
@@ -175,7 +177,7 @@ test "resolve a named control at note-on" {
     ),
   ])
   let pool = @voice.VoicePool(template, context, max_voices=4)
-  let started = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let started = @voice.NoteStart()
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
   assert_true(pool.note_on(controls, started) is None)
   assert_eq(pool.active_voice_count(), 1)
@@ -183,7 +185,7 @@ test "resolve a named control at note-on" {
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
   assert_true(pool.note_on(infinite, started) is Some(Graph))
   assert_true(
-    pool.last_rejection() is Some(Graph(InvalidParamValue(Note, _, _, _))),
+    pool.last_rejection() is Some(Graph(InvalidParamValue(Note, _, _, _, ..))),
   )
   assert_eq(pool.active_voice_count(), 1)
 }
@@ -200,21 +202,24 @@ voice's graph checks the whole batch first, so a rejected batch changes no
 voice. A voice still playing an earlier template reads the slots through its
 own template's targets, and refuses a key that template does not bind
 (`UnknownKey` in `last_rejection`). A value outside a target's domain,
-voice-frame targets included, rejects the batch; the pool of the voice that
-refused records why.
+voice-frame cells included, rejects the batch; the pool of the voice that
+refused records why. No voice control writes `Gate`: the pool gives no slot
+for it, and `apply_voice_control` refuses it.
 
 Each key whose note value varies keeps following its reader
 (`ControlSource::reader`) while the voice sounds; `update_follows` applies the
 readers. A read some target of its key refuses is not applied: the targets
 keep their last value.
 
-## Pan, send, and output
+## Voice frame, send, and output
 
-The pool mixes every mono voice into left and right output buffers using cached
-equal-power pan gains. `set_voice_pan` changes one live voice, and
-`set_voice_gain` its level. `process_with_send` also writes a single post-pan
-stereo send; use `set_voice_send` to set its normalized gain. Each refuses a
-value outside its parameter's range.
+Every voice mixes its mono graph gain -> pan -> (dry, send). The frame's
+parameters are cells of the voice's graph (`VoiceParam::binding(key)` binds a
+key to one), so a note's onset value or a live keyed write sets them like any
+other target and refuses a value outside the cell's range. An unbound
+parameter is unit gain, centre pan, or no send. The pool caches the
+equal-power gains of each voice's pan and recomputes them only when the pan
+moves. `process_with_send` also writes a single post-pan stereo send.
 
 `process` clears and fills the destination buffers. After mixing, non-finite
 samples are replaced with zero; `last_sanitized_count` reports the number
@@ -222,12 +227,11 @@ replaced during the most recent call.
 
 ## Gate timing
 
-`VoicePool::note_gate` lets the scheduler derive a physical gate duration
-from named envelope controls. A `hold` control produces `AfterSeconds`, with
-`attack + hold` written to the caller's `GateSeconds`, only when attack,
-decay, sustain, and release are all bound; it is `None`, a rejected note, when
-either duration lies outside its control's domain. Otherwise the event retains
-`EventEnd` timing. It allocates nothing.
+`note_on` also resolves a note's gate. A `hold` control produces
+`AfterSeconds`, with `attack + hold` in the `NoteStart`, only when attack,
+decay, sustain, and release are all bound; when either duration lies outside
+its control's domain the note is rejected with `InvalidHeldValue`, naming the
+key and value. Otherwise the note keeps its event's `EventEnd` timing.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.

@@ -29,6 +29,8 @@ pub(all) enum Control {
   End
   Speed
   SampleNumber
+  Gate
+  Velocity
   Release
 }
 pub fn Control::admits(Self, Double) -> Bool

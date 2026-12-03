@@ -36,7 +36,7 @@ fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
     @moondsp.AnalyzedGraph::analyze(document),
     [
       ..@player.voice_frame_bindings(),
-      @moondsp.ControlBinding::gate(key=Note, node="env"),
+      @moondsp.ControlBinding::gate(key=Gate, node="env"),
     ],
   )
 }

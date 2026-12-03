@@ -56,7 +56,7 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
         @graph.ControlBinding::graph(key=Gain, node="noise_gain", param=Amount),
         @graph.ControlBinding::graph(key=Lpf, node="filter", param=Cutoff),
         @graph.ControlBinding::graph(key=Room, node="trim", param=Amount),
-        @graph.ControlBinding::gate(key=Note, node="env"),
+        @graph.ControlBinding::gate(key=Gate, node="env"),
       ]),
       ctx,
       max_voices=1,
@@ -69,11 +69,11 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
         (Room, 0.3 + i.to_double() / 1000.0),
       ])
     })
-    let handle = Ref(VoiceHandle::from_parts(slot=-1, generation=-1))
-    ignore(pool.note_on(notes[0], handle))
+    let start = NoteStart()
+    ignore(pool.note_on(notes[0], start))
     let mut fi = 0
     b.bench(name="active_steal_cap_\{max_delay}s", fn() {
-      ignore(pool.note_on(notes[fi], handle))
+      ignore(pool.note_on(notes[fi], start))
       fi = (fi + 1) % 64
     })
   }

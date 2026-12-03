@@ -4,6 +4,7 @@
 #derive(Eq, @debug.Debug)
 enum A3Reason {
   UngatedEnvelope(String)
+  GateKeyNotGate
   CompileRejected
 }
 
@@ -16,6 +17,7 @@ fn pr2_a3_closure(
   let template = unbound(AnalyzedGraph::analyze(nodes))
   pool.set_template(template) catch {
     UngatedEnvelope(node) => return Some(A3Reason::UngatedEnvelope(node))
+    GateKeyNotGate(_) => return Some(A3Reason::GateKeyNotGate)
     CompileRejected => return Some(A3Reason::CompileRejected)
     // set_template doesn't accept max_voices, so InvalidMaxVoices must
     // never appear here. abort() catches a future regression where the

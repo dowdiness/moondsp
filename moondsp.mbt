@@ -116,14 +116,12 @@ pub using @graph {
   type ControlTarget,
   type BoundTarget,
   type ControlUnit,
-  type VoiceParam,
   type BoundTemplate,
+  type CellRef,
   type ControlBindingError,
   type ControlBindingMap,
   type ControlSlot,
   type ControlBatch,
-  type NoteControls,
-  type VoiceFrame,
 
   // Functions
   replay,
@@ -134,7 +132,8 @@ pub using @graph {
 pub using @voice {
   type VoicePool,
   type NoteGate,
-  type GateSeconds,
+  type NoteStart,
+  type VoiceParam,
   type VoiceControlError,
   type VoiceRejection,
   type VoiceHandle,

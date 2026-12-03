@@ -112,7 +112,7 @@ fn init_scheduler_probe_graph_with_waveform(
       node="osc",
       param=@moondsp.GraphParam::Frequency,
     ),
-    @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+    @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
   ]
   let bound = @moondsp.BoundTemplate::of(
     @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),
@@ -244,7 +244,7 @@ fn scheduler_probe_start_notes(
   if scheduler_probe_voices_started.val {
     return true
   }
-  let handle = Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let handle = @moondsp.NoteStart()
   for freq in notes {
     let controls : Map[@moondsp.Control, Double] = Map([(Note, freq)])
     if runtime.pool.note_on(controls, handle) is Some(_) {

@@ -254,7 +254,7 @@ test "bindings convert score units and route voice-frame keys" {
         unit=MidiToHz,
       ),
       @moondsp.ControlBinding::graph(key="attack", node="env", param=Attack),
-      @moondsp.ControlBinding::voice(key="pan", param=Pan),
+      @moondsp.VoiceParam::Pan.binding("pan"),
     ],
   )
   // A graph target converts score units: 440 × 2^((60 − 69) / 12).
@@ -262,21 +262,23 @@ test "bindings convert score units and route voice-frame keys" {
     fail("expected the oscillator's frequency")
   }
   assert_true((unit.convert(60.0) * scale - 261.6255653006).abs() < 0.000001)
-  // Voice-frame keys never become graph targets.
+  // Voice-frame keys bind a cell of the graph, not a graph parameter.
   @debug.assert_eq(map.bindings("pan").unwrap().length(), 1)
-  assert_true(map.bindings("pan").unwrap()[0] is Voice(Pan))
+  assert_true(
+    map.bindings("pan").unwrap()[0] is Cell(_, least=-1.0, greatest=1.0, ..),
+  )
   // Defaults read back in score units: 440 Hz is MIDI 69.
   assert_true((map.default_value("note").unwrap() - 69.0).abs() < 0.000000001)
   @debug.assert_eq(map.default_value("attack"), Some(0.005))
   @debug.assert_eq(map.default_value("pan"), Some(0.0))
-  let voice = []
+  let cells = []
   let controls = { "note": 60.0, "pan": -1.0 }
   for binding in map.in_order() {
-    if binding is (key, Voice(param)) && controls.get(key) is Some(value) {
-      voice.push((param, value))
+    if binding is (key, Cell(_, name~, ..)) && controls.get(key) is Some(value) {
+      cells.push((name, value))
     }
   }
-  @debug.assert_eq(voice, [(@moondsp.VoiceParam::Pan, -1.0)])
+  @debug.assert_eq(cells, [("voice.pan", -1.0)])
 }
 
 ///|
@@ -303,7 +305,7 @@ test "one key drives several targets, each at its own scale" {
       unit=MidiToHz,
       scale=1.5,
     ),
-    @moondsp.ControlBinding::voice(key="note", param=Gain),
+    @moondsp.VoiceParam::Gain.binding("note"),
   ])
   let controls = { "note": 69.0 }
   let note = map.bindings("note").unwrap()
@@ -318,18 +320,18 @@ test "one key drives several targets, each at its own scale" {
     fail("expected the second oscillator's frequency at scale 1.5")
   }
   @debug.assert_eq(@moondsp.ControlUnit::MidiToHz.convert(69.0) * 1.5, 660.0)
-  @debug.assert_eq(note[2], Voice(@moondsp.VoiceParam::Gain))
+  assert_true(note[2] is Cell(_, name="voice.gain", least=0.0, ..))
   @debug.assert_eq(map.bindings("missing"), None)
   // The default reads back from the first binding: 220 Hz is MIDI 57.
   assert_true((map.default_value("note").unwrap() - 57.0).abs() < 0.000000001)
   // The key's voice-frame binding is a third target.
-  let voice = []
+  let cells = []
   for binding in map.in_order() {
-    if binding is (key, Voice(param)) && controls.get(key) is Some(value) {
-      voice.push((param, value))
+    if binding is (key, Cell(_, name~, ..)) && controls.get(key) is Some(value) {
+      cells.push((name, value))
     }
   }
-  @debug.assert_eq(voice, [(@moondsp.VoiceParam::Gain, 69.0)])
+  @debug.assert_eq(cells, [("voice.gain", 69.0)])
 }
 
 ///|

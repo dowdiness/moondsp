@@ -45,9 +45,9 @@ fn start(
   pool : VoicePool,
   controls : Map[@control.Control, Double],
 ) -> VoiceHandle? {
-  let handle = Ref(VoiceHandle::from_parts(slot=-1, generation=-1))
-  guard pool.note_on(controls, handle) is None else { return None }
-  Some(handle.val)
+  let start = NoteStart()
+  guard pool.note_on(controls, start) is None else { return None }
+  Some(start.handle())
 }
 
 ///|

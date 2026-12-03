@@ -11,8 +11,8 @@ pub(all) enum GraphControlError {
   InvalidParamValue
   /// A gate takes only 0 or 1.
   InvalidGateValue
-  /// A voice-frame parameter's range does not hold the value.
-  InvalidVoiceValue
+  /// A cell's range does not hold the value.
+  InvalidCellValue
   /// The batch took more pushes than its capacity since its last `clear`.
   BatchCapacityExceeded
 }
@@ -33,19 +33,20 @@ pub extend GraphControlError with Show::{to_string, output}
 
 ///|
 /// What a graph owner's last rejected control was: its `last_rejection`, one
-/// case for each `GraphControlError`.
+/// case for each `GraphControlError`. `entry` is the index of the refused
+/// write in the batch `set_all`, `check_all` or `restart` took, or `None`
+/// for a single write.
 #derive(Debug, Eq)
 pub(all) enum GraphRejection[K] {
-  UnknownKey(K)
-  UnknownSlot(ControlSlot)
+  UnknownKey(K, entry~ : Int32?)
+  UnknownSlot(ControlSlot, entry~ : Int32?)
   /// The key, the node and parameter of its target, and the converted value
   /// outside the parameter's domain.
-  InvalidParamValue(K, String, GraphParam, Double)
+  InvalidParamValue(K, String, GraphParam, Double, entry~ : Int32?)
   /// The key binds a gate, which takes only 0 or 1.
-  InvalidGateValue(K, Double)
-  /// The key, and the voice-frame parameter whose range does not hold the
-  /// value.
-  InvalidVoiceValue(K, VoiceParam, Double)
+  InvalidGateValue(K, Double, entry~ : Int32?)
+  /// The key, and the name of the cell whose range does not hold the value.
+  InvalidCellValue(K, String, Double, entry~ : Int32?)
   BatchCapacityExceeded
 }
 
@@ -78,6 +79,8 @@ priv struct Rejection[K] {
   mut target : Int32
   /// The refused value.
   mut value : Double
+  /// The index of the refused write in its batch; -1 for a single write.
+  mut entry : Int32
   /// The unbound key `set` took, or empty. Its capacity of one holds it
   /// without growing.
   unbound : Array[K]
@@ -91,6 +94,7 @@ fn[K] Rejection::Rejection(slots : SlotTable[K]) -> Rejection[K] {
     slot: -1,
     target: -1,
     value: 0.0,
+    entry: -1,
     unbound: Array(capacity=1),
   }
 }
@@ -116,7 +120,7 @@ fn[K] Rejection::refuse(
     match slots.rows[slot].unwrap()[target] {
       Graph(_, ..) => InvalidParamValue
       Gate(_) => InvalidGateValue
-      Voice(_) => InvalidVoiceValue
+      Cell(_, ..) => InvalidCellValue
     }
   }
   self.record(slots, slot, target, value, error)
@@ -144,6 +148,7 @@ fn[K] Rejection::record(
   self.slot = slot
   self.target = target
   self.value = value
+  self.entry = -1
   self.unbound.clear()
   self.error = Some(error)
   error
@@ -157,6 +162,7 @@ fn[K] Rejection::unbound_key(
   key : K,
 ) -> GraphControlError {
   self.slots = slots
+  self.entry = -1
   self.unbound.clear()
   self.unbound.push(key)
   self.error = Some(UnknownKey)
@@ -170,9 +176,10 @@ fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
   let keys = self.slots.keys
   let slot = self.slot
   let value = self.value
+  let entry = if self.entry >= 0 { Some(self.entry) } else { None }
   let details : GraphRejection[K] = match error {
     BatchCapacityExceeded => BatchCapacityExceeded
-    UnknownSlot => UnknownSlot({ index: slot, })
+    UnknownSlot => UnknownSlot({ index: slot, }, entry~)
     UnknownKey =>
       UnknownKey(
         if self.unbound.length() > 0 {
@@ -180,8 +187,9 @@ fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
         } else {
           keys[slot]
         },
+        entry~,
       )
-    InvalidParamValue | InvalidGateValue | InvalidVoiceValue =>
+    InvalidParamValue | InvalidGateValue | InvalidCellValue =>
       match self.slots.rows[slot].unwrap()[self.target] {
         Graph(target, unit~, scale~) =>
           InvalidParamValue(
@@ -189,9 +197,10 @@ fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
             target.node(),
             target.param(),
             unit.convert(value) * scale,
+            entry~,
           )
-        Gate(_) => InvalidGateValue(keys[slot], value)
-        Voice(param) => InvalidVoiceValue(keys[slot], param, value)
+        Gate(_) => InvalidGateValue(keys[slot], value, entry~)
+        Cell(_, name~, ..) => InvalidCellValue(keys[slot], name, value, entry~)
       }
   }
   Some(details)
@@ -252,18 +261,6 @@ pub fn[K] ControlBatch::value(self : ControlBatch[K], index : Int32) -> Double {
 }
 
 ///|
-/// The index of the last write staged for slot index `slot`, or -1.
-/// Allocates nothing.
-fn[K] ControlBatch::staged(self : ControlBatch[K], slot : Int32) -> Int32 {
-  for index = self.raw.length() - 1; index >= 0; index = index - 1 {
-    if self.raw.slot(index) == slot {
-      return index
-    }
-  }
-  -1
-}
-
-///|
 /// Why `graph` refuses `value` for `slot`, recorded in `rejection`, or
 /// `None`. Allocates nothing.
 fn[K] SlotTable::check(
@@ -285,16 +282,18 @@ fn[K] SlotTable::check(
 }
 
 ///|
-/// Set `value` on every target of `slot` in `graph`, which `check` took.
+/// Set `value` on every target of `slot` in `graph` and its `cells`, which
+/// `check` took.
 fn[K] SlotTable::apply(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
+  cells : FixedArray[Double],
   slot : ControlSlot,
   value : Double,
 ) -> Unit {
   guard self.rows[slot.index] is Some(row) else { return }
   for target in 0..<row.length() {
-    row[target].apply(graph, value)
+    row[target].apply(graph, cells, value)
   }
 }
 
@@ -303,6 +302,7 @@ fn[K] SlotTable::apply(
 fn[K] SlotTable::write(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
+  cells : FixedArray[Double],
   slot : ControlSlot,
   value : Double,
   rejection : Rejection[K],
@@ -310,12 +310,13 @@ fn[K] SlotTable::write(
   if self.check(graph, slot, value, rejection) is Some(error) {
     return Some(error)
   }
-  self.apply(graph, slot, value)
+  self.apply(graph, cells, slot, value)
   None
 }
 
 ///|
-/// Why `graph` refuses `batch`, recorded in `rejection`, or `None`.
+/// Why `graph` refuses `batch`, recorded in `rejection` with the index of
+/// the refused write, or `None`.
 fn[K] SlotTable::check_batch(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
@@ -326,6 +327,7 @@ fn[K] SlotTable::check_batch(
   for index in 0..<batch.raw.length() {
     if self.check(graph, batch.slot(index), batch.raw.value(index), rejection)
       is Some(error) {
+      rejection.entry = index
       return Some(error)
     }
   }
@@ -337,10 +339,11 @@ fn[K] SlotTable::check_batch(
 fn[K] SlotTable::apply_batch(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
+  cells : FixedArray[Double],
   batch : ControlBatch[K],
 ) -> Unit {
   for index in 0..<batch.raw.length() {
-    self.apply(graph, batch.slot(index), batch.raw.value(index))
+    self.apply(graph, cells, batch.slot(index), batch.raw.value(index))
   }
 }
 
@@ -349,13 +352,14 @@ fn[K] SlotTable::apply_batch(
 fn[K] SlotTable::update(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
+  cells : FixedArray[Double],
   batch : ControlBatch[K],
   rejection : Rejection[K],
 ) -> GraphControlError? {
   if self.check_batch(graph, batch, rejection) is Some(error) {
     return Some(error)
   }
-  self.apply_batch(graph, batch)
+  self.apply_batch(graph, cells, batch)
   None
 }
 
@@ -364,13 +368,14 @@ fn[K] SlotTable::update(
 fn[K : Eq] SlotTable::set(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
+  cells : FixedArray[Double],
   key : K,
   value : Double,
   rejection : Rejection[K],
 ) -> GraphControlError? {
   let index = self.index_of(key)
   guard index >= 0 else { return Some(rejection.unbound_key(self, key)) }
-  self.write(graph, { index, }, value, rejection)
+  self.write(graph, cells, { index, }, value, rejection)
 }
 
 ///|
@@ -389,15 +394,21 @@ pub fn[K : Eq] StereoDsp::slot(self : StereoDsp[K], key : K) -> ControlSlot? {
 
 ///|
 /// Set every target of `slot` to `value`: a parameter takes
-/// `unit.convert(value) * scale`, a gate opens at 1 and closes at 0. `None`
-/// when applied; otherwise why nothing changed, with the details in
-/// `last_rejection`. Allocates nothing.
+/// `unit.convert(value) * scale`, a gate opens at 1 and closes at 0, a cell
+/// takes the value as it is. `None` when applied; otherwise why nothing
+/// changed, with the details in `last_rejection`. Allocates nothing.
 pub fn[K] Dsp::write(
   self : Dsp[K],
   slot : ControlSlot,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.write(self.raw.raw_graph(), slot, value, self.rejection)
+  self.slots.write(
+    self.raw.raw_graph(),
+    self.cells,
+    slot,
+    value,
+    self.rejection,
+  )
 }
 
 ///|
@@ -407,7 +418,7 @@ pub fn[K : Eq] Dsp::set(
   key : K,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.set(self.raw.raw_graph(), key, value, self.rejection)
+  self.slots.set(self.raw.raw_graph(), self.cells, key, value, self.rejection)
 }
 
 ///|
@@ -417,7 +428,7 @@ pub fn[K] Dsp::set_all(
   self : Dsp[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
-  self.slots.update(self.raw.raw_graph(), batch, self.rejection)
+  self.slots.update(self.raw.raw_graph(), self.cells, batch, self.rejection)
 }
 
 ///|
@@ -431,6 +442,62 @@ pub fn[K] Dsp::check_all(
 }
 
 ///|
+/// Start the graph afresh from `batch`, or change nothing: check the whole
+/// batch, then reset the runtime state and the cells
+/// (`reset_runtime_state`), then set the batch in order. `None` when
+/// started; otherwise the first rejected write, as `check_all` reports it.
+/// Allocates nothing.
+pub fn[K] Dsp::restart(
+  self : Dsp[K],
+  batch : ControlBatch[K],
+) -> GraphControlError? {
+  let graph = self.raw.raw_graph()
+  if self.slots.check_batch(graph, batch, self.rejection) is Some(error) {
+    return Some(error)
+  }
+  self.reset_runtime_state()
+  self.slots.apply_batch(graph, self.cells, batch)
+  None
+}
+
+///|
+/// The value of `cell`, a cell of the template this graph was compiled
+/// from. Allocates nothing.
+pub fn[K] Dsp::cell(self : Dsp[K], cell : CellRef) -> Double {
+  self.cells[cell.index]
+}
+
+///|
+/// Set `cell`, a cell of the template this graph was compiled from, to
+/// `value`. `None` when set; otherwise `InvalidCellValue`, changing nothing,
+/// with `last_rejection` naming the key of the cell's first binding.
+/// Allocates nothing.
+pub fn[K] Dsp::set_cell(
+  self : Dsp[K],
+  cell : CellRef,
+  value : Double,
+) -> GraphControlError? {
+  let binding = self.bindings.cells[cell.index].binding
+  let slots = self.bindings.slots
+  guard self.bindings.target(binding).accepts(self.raw.raw_graph(), value) else {
+    return Some(
+      self.rejection.refuse(slots, binding.slot, binding.target, value),
+    )
+  }
+  self.cells[cell.index] = value
+  None
+}
+
+///|
+/// The index, in its batch, of the write the last refused `set_all`,
+/// `check_all` or `restart` refused; -1 when that refusal named no write
+/// (an overflowed batch) or was a single write. Meaningful only right after
+/// such a refusal. Allocates nothing, so an audio thread may read it.
+pub fn[K] Dsp::refused_entry(self : Dsp[K]) -> Int32 {
+  self.rejection.entry
+}
+
+///|
 /// What the last control this graph rejected was, by key, target and value;
 /// `None` before the first rejection. Later successful controls leave it.
 /// Allocates, so read it off the audio thread.
@@ -439,13 +506,33 @@ pub fn[K] Dsp::last_rejection(self : Dsp[K]) -> GraphRejection[K]? {
 }
 
 ///|
-/// This running graph, slot `i` naming `keys[i]`.
-fn[K : Eq] Dsp::addressed_by(self : Dsp[K], keys : ReadOnlyArray[K]) -> Dsp[K] {
+/// This running graph, its cells included, with keyed writes addressed by
+/// the slots of `template`: slot `i` sets what this graph's template binds
+/// to the key `template` binds at slot `i`, and a key it does not bind
+/// reports `UnknownKey`. Its rejections are its own. A voice still playing
+/// an older template takes writes staged for the newer one through it.
+/// Allocates.
+pub fn[K : Eq] Dsp::addressed_by(
+  self : Dsp[K],
+  template : BoundTemplate[K],
+) -> Dsp[K] {
+  Dsp::of(
+    self.raw,
+    self.bindings,
+    self.bindings.slots.rekey(template.bindings.slots.keys),
+    self.cells,
+  )
+}
+
+///|
+/// This running graph, slot `i` naming `keys[i]`; itself when its slots
+/// already do.
+fn[K : Eq] Dsp::rekeyed(self : Dsp[K], keys : ReadOnlyArray[K]) -> Dsp[K] {
   let slots = self.slots.rekey(keys)
   if physical_equal(slots, self.slots) {
     self
   } else {
-    Dsp::of(self.raw, self.bindings, slots)
+    Dsp::of(self.raw, self.bindings, slots, self.cells)
   }
 }
 
@@ -456,7 +543,13 @@ pub fn[K] StereoDsp::write(
   slot : ControlSlot,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.write(self.raw.raw_graph(), slot, value, self.rejection)
+  self.slots.write(
+    self.raw.raw_graph(),
+    self.cells,
+    slot,
+    value,
+    self.rejection,
+  )
 }
 
 ///|
@@ -466,7 +559,7 @@ pub fn[K : Eq] StereoDsp::set(
   key : K,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.set(self.raw.raw_graph(), key, value, self.rejection)
+  self.slots.set(self.raw.raw_graph(), self.cells, key, value, self.rejection)
 }
 
 ///|
@@ -475,7 +568,7 @@ pub fn[K] StereoDsp::set_all(
   self : StereoDsp[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
-  self.slots.update(self.raw.raw_graph(), batch, self.rejection)
+  self.slots.update(self.raw.raw_graph(), self.cells, batch, self.rejection)
 }
 
 ///|
@@ -494,8 +587,8 @@ pub fn[K] StereoDsp::last_rejection(self : StereoDsp[K]) -> GraphRejection[K]? {
 }
 
 ///|
-/// This running graph, slot `i` naming `keys[i]`; see `Dsp::addressed_by`.
-fn[K : Eq] StereoDsp::addressed_by(
+/// This running graph, slot `i` naming `keys[i]`; see `Dsp::rekeyed`.
+fn[K : Eq] StereoDsp::rekeyed(
   self : StereoDsp[K],
   keys : ReadOnlyArray[K],
 ) -> StereoDsp[K] {
@@ -503,7 +596,7 @@ fn[K : Eq] StereoDsp::addressed_by(
   if physical_equal(slots, self.slots) {
     self
   } else {
-    StereoDsp::of(self.raw, slots)
+    StereoDsp::of(self.raw, slots, self.cells)
   }
 }
 
@@ -562,9 +655,11 @@ pub fn[K] Dsp::is_voice_finished(self : Dsp[K]) -> Bool {
 }
 
 ///|
-/// Reset mutable runtime state and restore compile-time node parameters.
+/// Reset mutable runtime state and restore compile-time node parameters,
+/// and give every cell its initial value. Allocates nothing.
 pub fn[K] Dsp::reset_runtime_state(self : Dsp[K]) -> Unit {
   self.raw.reset_runtime_state()
+  self.bindings.reset_cells(self.cells)
 }
 
 ///|

@@ -300,7 +300,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
           node="osc",
           param=@moondsp.GraphParam::Frequency,
         ),
-        @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+        @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
       ],
     ),
     ctx,

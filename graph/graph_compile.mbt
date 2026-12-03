@@ -6,6 +6,8 @@ struct Dsp[K] {
   /// The bindings of the template it was compiled from.
   bindings : ControlBindingMap[K]
   slots : SlotTable[K]
+  /// The value of each cell of that template, by cell index.
+  cells : FixedArray[Double]
   /// Why the last control it refused was refused.
   rejection : Rejection[K]
 }
@@ -16,26 +18,29 @@ struct Dsp[K] {
 struct StereoDsp[K] {
   raw : @runtime.StereoDsp
   slots : SlotTable[K]
+  cells : FixedArray[Double]
   rejection : Rejection[K]
 }
 
 ///|
 /// `raw`, compiled from a template with `bindings`, with its controls
-/// addressed by `slots`, and no rejection yet.
+/// addressed by `slots`, its cells `cells`, and no rejection yet.
 fn[K] Dsp::of(
   raw : @runtime.Dsp,
   bindings : ControlBindingMap[K],
   slots : SlotTable[K],
+  cells : FixedArray[Double],
 ) -> Dsp[K] {
-  { raw, bindings, slots, rejection: Rejection(slots), }
+  { raw, bindings, slots, cells, rejection: Rejection(slots), }
 }
 
 ///|
 fn[K] StereoDsp::of(
   raw : @runtime.StereoDsp,
   slots : SlotTable[K],
+  cells : FixedArray[Double],
 ) -> StereoDsp[K] {
-  { raw, slots, rejection: Rejection(slots), }
+  { raw, slots, cells, rejection: Rejection(slots), }
 }
 
 ///|
@@ -73,7 +78,12 @@ pub fn[K] Dsp::compile(
   let raw = @runtime.Dsp::compile(template.graph.raw(), context) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
-  Dsp::of(raw, template.bindings, template.bindings.slots)
+  Dsp::of(
+    raw,
+    template.bindings,
+    template.bindings.slots,
+    template.bindings.initial_cells(),
+  )
 }
 
 ///|
@@ -86,5 +96,5 @@ pub fn[K] StereoDsp::compile(
   let raw = @runtime.StereoDsp::compile(template.graph.raw(), context) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
-  StereoDsp::of(raw, template.bindings.slots)
+  StereoDsp::of(raw, template.bindings.slots, template.bindings.initial_cells())
 }

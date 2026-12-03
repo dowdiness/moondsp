@@ -321,7 +321,7 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
     is Some(UnknownKey),
   )
   match hot_swap.last_rejection() {
-    Some(UnknownKey(Ctl::Param(name, _))) => @debug.assert_eq(name, "gain")
+    Some(UnknownKey(Ctl::Param(name, _), ..)) => @debug.assert_eq(name, "gain")
     other => fail("expected pending UnknownKey, got \{@debug.to_string(other)}")
   }
   hot_swap.process(context, first_block)
@@ -570,7 +570,7 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   assert_true(hot_swap.set(Ctl::Gate("source"), 1.0) is Some(UnknownKey))
   match hot_swap.last_rejection() {
-    Some(UnknownKey(Ctl::Gate("source"))) => ()
+    Some(UnknownKey(Ctl::Gate("source"), ..)) => ()
     other => fail("expected pending UnknownKey, got \{@debug.to_string(other)}")
   }
 }

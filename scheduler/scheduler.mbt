@@ -47,10 +47,8 @@ pub struct PatternScheduler {
   ) -> Unit)?
   priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
   priv following : FollowingVoices
-  /// The handle of the voice the last accepted note started.
-  priv started : Ref[@moondsp.VoiceHandle]
-  /// The gate length of the last held note.
-  priv gate_seconds : @moondsp.GateSeconds
+  /// What the last accepted note started: its voice's handle and its gate.
+  priv started : @moondsp.NoteStart
   priv mut rejected_notes : Int32
 }
 
@@ -90,8 +88,7 @@ pub fn PatternScheduler::PatternScheduler(
     onset_observer: None,
     signal_observer: None,
     following: FollowingVoices(pools),
-    started: Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1)),
-    gate_seconds: @moondsp.GateSeconds(),
+    started: @moondsp.NoteStart(),
     rejected_notes: 0,
   }
 }
@@ -147,53 +144,52 @@ fn PatternScheduler::process_single_event(
       if !arc.contains(whole.begin) {
         ()
       } else {
-        // The pool's bindings decide what each key sets and in which unit.
+        // The pool's bindings decide what each key sets and in which unit. A
+        // note whose hold or attack lies outside its domain is rejected.
         let controls = NoteOnControls::{ sound: event.value.sound, controls, }
-        // A note whose hold or attack lies outside its domain is rejected.
-        guard pool.note_gate(controls, self.gate_seconds) is Some(gate) else {
+        guard pool.note_on(controls, self.started) is None else {
           self.rejected_notes += 1
           return
         }
+        let started = self.started
+        let handle = started.handle()
+        let gate = started.gate()
         let endpoint = match gate {
           EventEnd => self.clock.sample_at(whole.end_)
           AfterSeconds =>
             physical_gate_end(
               self.clock,
               whole.begin,
-              self.gate_seconds,
+              started.seconds(),
               self.ctx.sample_rate().hz(),
             )
         }
         let end_sample = match endpoint {
           Ok(sample) => sample
           Err(e) => {
+            // A note with no end sample cannot be released: it never sounds.
+            ignore(pool.kill(handle))
             self.last_error = Some(e)
             return
           }
         }
-        match pool.note_on(controls, self.started) {
-          Some(_) => self.rejected_notes += 1
-          None => {
-            let handle = self.started.val
-            let musical_end = if gate is AfterSeconds {
-              None
-            } else {
-              Some(whole.end_)
-            }
-            self.active_notes.push_note(
-              instrument~,
-              handle~,
-              origin~,
-              end_sample~,
-              musical_end?,
-            )
-            self.follow_voice(instrument, handle, controls.controls)
-            if self.onset_observer is Some(report) &&
-              source is Some(source) &&
-              onset_sample >= 0L {
-              report(onset_sample, source)
-            }
-          }
+        let musical_end = if gate is AfterSeconds {
+          None
+        } else {
+          Some(whole.end_)
+        }
+        self.active_notes.push_note(
+          instrument~,
+          handle~,
+          origin~,
+          end_sample~,
+          musical_end?,
+        )
+        self.follow_voice(instrument, handle, controls.controls)
+        if self.onset_observer is Some(report) &&
+          source is Some(source) &&
+          onset_sample >= 0L {
+          report(onset_sample, source)
         }
       }
   }
@@ -425,10 +421,9 @@ fn PatternScheduler::render_snapshot_outputs(
 fn physical_gate_end(
   clock : @transport.Clock,
   onset : @pattern.Rational,
-  gate : @moondsp.GateSeconds,
+  seconds : Double,
   sample_rate : Double,
 ) -> Result[Int64, @transport.TransportError] {
-  let seconds = gate.seconds()
   let start = match clock.sample_at(onset) {
     Ok(sample) => sample
     Err(error) => return Err(error)

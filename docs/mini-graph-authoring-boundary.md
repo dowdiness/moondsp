@@ -57,8 +57,8 @@ template's graph or voice pool:
 | `lpf_resonance` | Optional low-pass resonance/Q from the second `.lpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same low-pass filter as `lpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParam::Q` on the low-pass `Biquad`; Q must be finite and positive. |
 | `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually `GraphParam::Cutoff` on a mono or stereo `Biquad` whose mode is `HighPass`; runtime validation still checks sample-rate-dependent domains. |
 | `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParam::Q` on the high-pass `Biquad`; Q must be finite and positive. |
-| `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Gain)`). | None; the voice frame scales the voice before pan. |
-| `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Pan)`). | None. |
+| `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`VoiceParam::Gain.binding(Gain)`), a cell of the voice's graph. | None; the voice frame scales the voice before pan. |
+| `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`VoiceParam::Pan.binding(Pan)`), a cell of the voice's graph. | None. |
 | Future keys | Opaque numeric controls added by Mini or host code. | The graph document's declared-control schema decides whether the key is accepted, optional, required, defaulted, or reported as unknown. | A bound graph target only after validated binding compatibility. |
 
 A voice pool's note-on ignores keys its template does not bind, so low level

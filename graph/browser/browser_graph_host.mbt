@@ -181,8 +181,9 @@ fn binding_error_node_index(
     | OrphanBinding(_, name)
     | InvalidGateNode(_, name)
     | DuplicateGateBinding(_, name) => node_index(names, name)
-    DuplicateVoiceBinding(binding, _) | InvalidScale(binding) =>
-      target_node_index(targets[binding])
+    DuplicateCellBinding(binding, _)
+    | InvalidCellRange(binding, _)
+    | InvalidScale(binding) => target_node_index(targets[binding])
   }
 }
 
@@ -204,7 +205,7 @@ fn graph_compile_error_node_index(
 
 ///|
 /// Reject an update `graph` refused for `error`, naming the node of the
-/// first pending write it refuses. Allocates nothing.
+/// pending write it refused. Allocates nothing.
 fn graph_host_batch_error(
   graph : HostGraph,
   error : @graph.GraphControlError,
@@ -213,28 +214,19 @@ fn graph_host_batch_error(
     BatchCapacityExceeded => ("Update capacity exceeded", -1)
     UnknownKey | UnknownSlot => ("Unknown control binding", -1)
     InvalidGateValue => ("Gate value must be 0 or 1", refused_node(graph))
-    InvalidParamValue | InvalidVoiceValue =>
+    InvalidParamValue | InvalidCellValue =>
       ("Parameter value is outside its valid range", refused_node(graph))
   }
   graph_host_reject(InvalidControl, message, node_index~)
 }
 
 ///|
-/// The description index of the node whose target refuses the first refused
-/// pending write, or -1. Allocates nothing.
+/// The description index of the node whose target refused the pending write
+/// `graph` last refused, by its batch entry, or -1. Allocates nothing.
 fn refused_node(graph : HostGraph) -> Int32 {
-  let pending = graph_host_pending
-  let batch = graph_host_batch
-  for index in 0..<pending.count {
-    let target = pending.targets[index]
-    guard target >= 0 && target < graph.slots.length() else { return -1 }
-    batch.clear()
-    batch.push(graph.slots[target], pending.values[index])
-    if graph.graph.check_all(batch) is Some(_) {
-      return graph.nodes[target]
-    }
-  }
-  -1
+  let entry = graph.graph.refused_entry()
+  guard entry >= 0 && entry < graph_host_pending.count else { return -1 }
+  graph.nodes[graph_host_pending.targets[entry]]
 }
 
 ///|

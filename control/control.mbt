@@ -35,6 +35,12 @@ pub(all) enum Control {
   /// scheduler sets it from the event's sound at note-on and no score method
   /// names it (ADR-0026 Decision 1).
   SampleNumber
+  /// Whether a note's envelopes are open: 1 opens them and 0 closes them.
+  /// The voice sets it at note-on and note-off; no score method names it.
+  Gate
+  /// A note's velocity, 0 to 1, which a host's note-on sets; no score method
+  /// names it.
+  Velocity
   /// Seconds.
   Release
 }
@@ -59,6 +65,8 @@ pub fn Control::name(self : Control) -> String {
     End => "end"
     Speed => "speed"
     SampleNumber => "sample_number"
+    Gate => "gate"
+    Velocity => "velocity"
     Release => "release"
   }
 }
@@ -90,7 +98,9 @@ pub impl Hash for Control with fn hash(self) {
     End => 13
     Speed => 14
     SampleNumber => 15
-    Release => 16
+    Gate => 16
+    Velocity => 17
+    Release => 18
   }
 }
 
@@ -120,6 +130,8 @@ pub fn Control::all() -> FixedArray[Control] {
     End,
     Speed,
     SampleNumber,
+    Gate,
+    Velocity,
     Release,
   ]
 }
@@ -162,6 +174,8 @@ pub fn Control::nesting(self : Control) -> Nesting {
     | End
     | Speed
     | SampleNumber
+    | Gate
+    | Velocity
     | Release => Override
   }
 }
@@ -170,10 +184,11 @@ pub fn Control::nesting(self : Control) -> Nesting {
 /// Whether a sounding voice keeps following this control when its value
 /// varies (ADR-0026 Decision 4); the only place that states it. A control
 /// that does not follow keeps its onset value: moving where a sample starts
-/// or stops, or which sample plays, would jump within or between waveforms.
+/// or stops, or which sample plays, would jump within or between waveforms;
+/// the gate and the velocity belong to the note, not to a score value.
 pub fn Control::follows(self : Control) -> Bool {
   match self {
-    Begin | End | SampleNumber => false
+    Begin | End | SampleNumber | Gate | Velocity => false
     Note
     | Gain
     | Pan
@@ -205,7 +220,7 @@ const MIN_POSITIVE : Double = 4.9406564584124654e-324
 
 ///|
 /// The least value in this control's domain. With `greatest`, the only place
-/// that states a domain; a sample number is also whole.
+/// that states a domain; a sample number and a gate are also whole.
 fn Control::least(self : Control) -> Double {
   match self {
     Attack
@@ -216,7 +231,9 @@ fn Control::least(self : Control) -> Double {
     | Begin
     | End
     | Sustain
-    | SampleNumber => 0.0
+    | SampleNumber
+    | Gate
+    | Velocity => 0.0
     Lpf | Hpf | LpfResonance | HpfResonance => MIN_POSITIVE
     Note | Gain | Pan | Speed => -MAX_FINITE
   }
@@ -227,7 +244,7 @@ fn Control::least(self : Control) -> Double {
 fn Control::greatest(self : Control) -> Double {
   match self {
     Attack | Decay | Hold | Release => MAX_SECONDS
-    Room | Begin | End | Sustain => 1.0
+    Room | Begin | End | Sustain | Gate | Velocity => 1.0
     Lpf
     | Hpf
     | LpfResonance
@@ -246,5 +263,5 @@ fn Control::greatest(self : Control) -> Double {
 pub fn Control::admits(self : Control, value : Double) -> Bool {
   value >= self.least() &&
   value <= self.greatest() &&
-  (!(self is SampleNumber) || value == value.floor())
+  (!(self is (SampleNumber | Gate)) || value == value.floor())
 }

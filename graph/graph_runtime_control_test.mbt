@@ -320,7 +320,7 @@ test "compiled dsp set reports an unknown key" {
     is Some(UnknownKey),
   )
   match compiled.last_rejection() {
-    Some(UnknownKey(Ctl::Param("missing", Amount))) => ()
+    Some(UnknownKey(Ctl::Param("missing", Amount), ..)) => ()
     other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
   }
 }
@@ -352,6 +352,7 @@ test "compiled dsp set reports an invalid value" {
         "delay",
         @graph.GraphParam::DelayTime,
         1.5,
+        ..
       ),
     ) => ()
     other => fail("expected InvalidParamValue, got \{@debug.to_string(other)}")

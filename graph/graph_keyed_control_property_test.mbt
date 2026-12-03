@@ -129,7 +129,13 @@ fn keyed_staged(
       None =>
         return match check_all(batch) {
           Some(error) => Some((error, last_rejection()))
-          None => Some((UnknownKey, Some(UnknownKey(control.0))))
+          None =>
+            Some(
+              (
+                UnknownKey,
+                Some(UnknownKey(control.0, entry=Some(batch.length()))),
+              ),
+            )
         }
     }
   }
@@ -144,9 +150,9 @@ fn rejection_code(
   match rejection {
     UnknownKey(_) => UnknownKey
     UnknownSlot(_) => UnknownSlot
-    InvalidParamValue(_, _, _, _) => InvalidParamValue
-    InvalidGateValue(_, _) => InvalidGateValue
-    InvalidVoiceValue(_, _, _) => InvalidVoiceValue
+    InvalidParamValue(_, _, _, _, ..) => InvalidParamValue
+    InvalidGateValue(_, _, ..) => InvalidGateValue
+    InvalidCellValue(_, _, _, ..) => InvalidCellValue
     BatchCapacityExceeded => BatchCapacityExceeded
   }
 }
@@ -227,18 +233,20 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
     // The model: check the whole batch, then apply it.
     let mut expected : @graph.GraphRejection[Int32]? = None
     let writes : Array[(@graph.GraphParam, Double)] = []
-    for control in controls {
+    for index, control in controls {
+      // A single control is `set`; several are staged as one batch.
+      let entry = if controls.length() == 1 { None } else { Some(index) }
       let (key, value) = control
       let of_key = targets.filter(target => target.key == key)
       if of_key.length() == 0 {
-        expected = Some(UnknownKey(key))
+        expected = Some(UnknownKey(key, entry~))
         break
       }
       for target in of_key {
         let converted = target.unit.convert(value) * target.scale
         if !in_domain(target.param, converted, false) {
           expected = Some(
-            InvalidParamValue(key, "node", target.param, converted),
+            InvalidParamValue(key, "node", target.param, converted, entry~),
           )
           break
         }

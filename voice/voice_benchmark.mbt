@@ -114,7 +114,7 @@ fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentEr
 }
 
 ///|
-/// The graph of `nodes`, every envelope it reaches gated by `Note`.
+/// The graph of `nodes`, every envelope it reaches gated by `Gate`.
 fn bench_template(
   nodes : @graph.GraphDocument,
 ) -> @graph.BoundTemplate[@control.Control] raise {
@@ -124,7 +124,7 @@ fn bench_template(
     graph
     .adsr_nodes()
     .iter()
-    .map(node => @graph.ControlBinding::gate(key=@control.Control::Note, node~))
+    .map(node => @graph.ControlBinding::gate(key=@control.Control::Gate, node~))
     .collect(),
   )
 }
@@ -217,10 +217,10 @@ test "bench/voice/note_on" (b : @bench.T) {
   let pool_fm = VoicePool(fm, ctx, max_voices=1)
   let pool_full = VoicePool(full, ctx, max_voices=1)
   let empty : Map[@control.Control, Double] = Map([])
-  let handle = Ref(VoiceHandle::from_parts(slot=-1, generation=-1))
-  b.bench(name="minimal_voice", fn() { b.keep(pool_min.note_on(empty, handle)) })
-  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty, handle)) })
-  b.bench(name="full_voice", fn() { b.keep(pool_full.note_on(empty, handle)) })
+  let start = NoteStart()
+  b.bench(name="minimal_voice", fn() { b.keep(pool_min.note_on(empty, start)) })
+  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty, start)) })
+  b.bench(name="full_voice", fn() { b.keep(pool_full.note_on(empty, start)) })
 }
 
 // ---- voicepool_new (constructor cost, post-analyze) ----

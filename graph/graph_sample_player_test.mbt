@@ -83,14 +83,14 @@ test "a sample player rejects non-finite params in a document and at runtime" {
   )
   assert_true(
     graph.last_rejection()
-    is Some(InvalidParamValue(Ctl::Param("player", Pitch), _, _, _)),
+    is Some(InvalidParamValue(Ctl::Param("player", Pitch), _, _, _, ..)),
   )
   assert_true(
     graph.set(Ctl::Param("player", End), nan) is Some(InvalidParamValue),
   )
   assert_true(
     graph.last_rejection()
-    is Some(InvalidParamValue(Ctl::Param("player", End), _, _, _)),
+    is Some(InvalidParamValue(Ctl::Param("player", End), _, _, _, ..)),
   )
   assert_true(
     graph.set(Ctl::Param("player", DelayTime), 1.0) is Some(UnknownKey),

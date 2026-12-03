@@ -192,7 +192,9 @@ test "mounted control batches are atomic and lifecycle-aware" {
   )
   guard rejected is Some(@graph.GraphControlError::InvalidParamValue) &&
     sound.last_rejection()
-    is Some(@graph.GraphRejection::InvalidParamValue("gain", _, _, _)) else {
+    is Some(
+      @graph.GraphRejection::InvalidParamValue("gain", _, _, _, entry=Some(1)),
+    ) else {
     fail("expected atomic control rejection")
   }
   let other = engine.mount(bound(patch(220.0)))
@@ -342,7 +344,7 @@ test "public controls reject orphan targets atomically without changing defaults
   )
   guard rejected is Some(@graph.GraphControlError::InvalidGateValue) &&
     sound.last_rejection()
-    is Some(@graph.GraphRejection::InvalidGateValue("gate", _)) else {
+    is Some(@graph.GraphRejection::InvalidGateValue("gate", _, entry=Some(2))) else {
     fail("expected atomic gate rejection")
   }
   sound.play()

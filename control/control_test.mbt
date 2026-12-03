@@ -30,12 +30,18 @@ test "admits states each control's domain at its boundaries" {
   assert_false(@control.Control::Hpf.admits(-5.0))
   assert_false(@control.Control::Sustain.admits(1.5))
   assert_false(@control.Control::Decay.admits(-0.1))
+  assert_true(@control.Control::Gate.admits(0.0))
+  assert_true(@control.Control::Gate.admits(1.0))
+  assert_false(@control.Control::Gate.admits(0.5))
+  assert_false(@control.Control::Gate.admits(2.0))
+  assert_true(@control.Control::Velocity.admits(0.5))
+  assert_false(@control.Control::Velocity.admits(1.001))
 }
 
 ///|
 test "begin, end and the sample number are fixed at onset; the rest follow" {
   for control in @control.Control::all() {
-    let fixed = control is (Begin | End | SampleNumber)
+    let fixed = control is (Begin | End | SampleNumber | Gate | Velocity)
     assert_eq(control.follows(), !fixed, msg=control.name())
   }
   assert_true(@control.Control::Begin.admits(0.0))

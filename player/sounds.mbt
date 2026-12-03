@@ -4,9 +4,9 @@ pub fn voice_frame_bindings() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
   [
-    @moondsp.ControlBinding::voice(key=Gain, param=Gain),
-    @moondsp.ControlBinding::voice(key=Pan, param=Pan),
-    @moondsp.ControlBinding::voice(key=Room, param=Send),
+    @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
+    @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
+    @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
   ]
 }
 
@@ -42,12 +42,12 @@ fn make_drum_pool(
 ///|
 /// A note instrument's sound: a bound template and how many notes it sounds
 /// at once. Its bindings say where the note's pitch goes (`Note`, usually
-/// MIDI to Hz), which envelopes a note gates, the voice frame's `Gain`, `Pan`
-/// and `Room` (`voice_frame_bindings`), and the instrument's own keys. A key
-/// may drive several targets, each at its binding's scale: a second
-/// oscillator, detuned at scale 2^(cents / 1200), or an FM modulator and its
-/// depth (ADR-0038). `NoteVoice::template` makes the player's standard
-/// instrument.
+/// MIDI to Hz), the envelopes a note gates under `Gate`, the voice frame's
+/// `Gain`, `Pan` and `Room` (`voice_frame_bindings`), and the instrument's
+/// own keys. A key may drive several targets, each at its binding's scale: a
+/// second oscillator, detuned at scale 2^(cents / 1200), or an FM modulator
+/// and its depth (ADR-0038). `NoteVoice::template` makes the player's
+/// standard instrument.
 pub(all) struct NoteTemplate {
   template : @moondsp.BoundTemplate[@moondsp.Control]
   voices : Int32
@@ -155,7 +155,7 @@ pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
       unit=MidiToHz,
     ),
   )
-  bindings.push(@moondsp.ControlBinding::gate(key=Note, node="env"))
+  bindings.push(@moondsp.ControlBinding::gate(key=Gate, node="env"))
   bindings.append(envelope_and_filter_controls())
   {
     template: bound(@moondsp.AnalyzedGraph::analyze(self.graph()), bindings),
@@ -266,7 +266,7 @@ fn make_sample_pool(
       node="sample",
       param=@moondsp.GraphParam::End,
     ),
-    @moondsp.ControlBinding::gate(key=Note, node="env"),
+    @moondsp.ControlBinding::gate(key=Gate, node="env"),
   ])
   @moondsp.VoicePool(
     bound(@moondsp.AnalyzedGraph::analyze(voice.graph()), bindings),

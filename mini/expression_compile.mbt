@@ -52,6 +52,8 @@ fn control_domain_message(key : @control.Control) -> String {
     HpfResonance => "hpf() expects finite resonance above 0"
     Note | Gain | Pan | Speed | SampleNumber =>
       "\{key}() expects a finite number"
+    Gate => "\{key}() expects 0 or 1"
+    Velocity => "\{key}() expects a level between 0 and 1"
   }
 }
 

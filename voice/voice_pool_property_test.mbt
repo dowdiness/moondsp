@@ -59,7 +59,7 @@ fn pool_template() -> @graph.BoundTemplate[@control.Control] raise {
       unit=MidiToHz,
     ),
     @graph.ControlBinding::graph(key=Lpf, node="filter", param=Cutoff),
-    @graph.ControlBinding::gate(key=Note, node="env"),
+    @graph.ControlBinding::gate(key=Gate, node="env"),
   ])
 }
 
@@ -97,7 +97,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let orders = Array::make(voices, 0)
   let issued : Array[@voice.VoiceHandle] = []
   let mut order = 0
-  let handle = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let start = @voice.NoteStart()
   let left = @dsp.AudioBuffer::filled(64)
   let right = @dsp.AudioBuffer::filled(64)
   let out = @dsp.AudioBuffer::filled(64)
@@ -150,20 +150,20 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         if expected < 0 {
           expected = pick(Active)
         }
-        let before = handle.val
-        let result = pool.note_on(controls, handle)
+        let before = start.handle()
+        let result = pool.note_on(controls, start)
         if with_cutoff && !(cutoff > 0.0 && cutoff < 24000.0) {
           guard result is Some(Graph) &&
             pool.last_rejection()
-            is Some(Graph(InvalidParamValue(Lpf, "filter", Cutoff, got))) &&
+            is Some(Graph(InvalidParamValue(Lpf, "filter", Cutoff, got, ..))) &&
             got == cutoff &&
-            handle.val == before else {
+            start.handle() == before else {
             return false
           }
           continue
         }
         guard result is None else { return false }
-        let slot = handle.val.slot()
+        let slot = start.handle().slot()
         guard slot == expected else { return false }
         let graph = @graph.Dsp::compile(lone, ctx)
         guard graph.set(0, note) is None &&
@@ -172,10 +172,10 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           return false
         }
         graphs[slot] = Some(graph)
-        handles[slot] = Some(handle.val)
+        handles[slot] = Some(start.handle())
         orders[slot] = order
         order += 1
-        issued.push(handle.val)
+        issued.push(start.handle())
       }
       2 => {
         guard issued.length() > 0 else { continue }

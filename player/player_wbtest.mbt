@@ -18,7 +18,7 @@ fn note_template(
     ),
   )
   for node in graph.adsr_nodes() {
-    bindings.push(@moondsp.ControlBinding::gate(key=Note, node~))
+    bindings.push(@moondsp.ControlBinding::gate(key=Gate, node~))
   }
   bindings.append(controls)
   { template: bound(graph, bindings), voices, }
@@ -55,7 +55,7 @@ fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
   |> bound(
     [
       ..voice_frame_bindings(),
-      @moondsp.ControlBinding::gate(key=Note, node="env"),
+      @moondsp.ControlBinding::gate(key=Gate, node="env"),
     ],
   )
 }
@@ -244,10 +244,9 @@ fn sampler_energy(
   let controls : Map[@moondsp.Control, Double] = Map([
     (SampleNumber, 0.0),
     (Lpf, lpf_hz),
+    (Gain, gain),
   ])
-  let handle = Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1))
-  assert_true(pool.note_on(controls, handle) is None)
-  assert_true(pool.set_voice_gain(handle.val, gain) is None)
+  assert_true(pool.note_on(controls, @moondsp.NoteStart()) is None)
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
   let mut energy = 0.0
@@ -288,8 +287,9 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     ctx,
   )
   assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(1))
-  // The sample's pitch, and the envelope's gate.
-  assert_eq(pool.bindings(Note).map(b => b.length()), Some(2))
+  // The sample's pitch; the envelope's gate is under `Gate`.
+  assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
+  assert_eq(pool.bindings(Gate).map(b => b.length()), Some(1))
   assert_true(!samples.has(0))
   assert_eq(sampler_energy(pool, ctx), 0.0)
   // A noise burst, so the low-pass has highs to remove.
@@ -773,13 +773,7 @@ test "Note drives a second oscillator at its binding's scale" {
     }
   }
   // The pitch param is Note's first, primary target, whatever `controls` add.
-  let targets = octave(2.0)().template
-    .bindings()
-    .bindings(Note)
-    .unwrap()
-    .iter()
-    .filter(target => !(target is Gate(_)))
-    .collect()
+  let targets = octave(2.0)().template.bindings().bindings(Note).unwrap()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
     guard targets[index] is Graph(param, unit=MidiToHz, scale=bound) &&

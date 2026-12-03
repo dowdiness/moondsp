@@ -730,24 +730,30 @@ Current runtime control support:
 
 - Controls are addressed by key. `ControlBinding::graph(key~, node~, param~,
   unit?, scale?)` binds a key to a node's parameter, `ControlBinding::gate(key~,
-  node~)` to an `Adsr` node's gate, and `ControlBinding::voice(key~, param~)` to
-  a voice-frame parameter that graphs ignore. `BoundTemplate::of(graph,
+  node~)` to an `Adsr` node's gate, and `ControlBinding::cell(key~, name~,
+  least~, greatest~, initial~)` to a named cell: a value the graph's owner
+  keeps beside the graph and reads itself (`Dsp::cell`), which takes the key's
+  value as it is, from `least` to `greatest`, and starts at `initial`. Every
+  binding of one name names the same cell. `BoundTemplate::of(graph,
   bindings)` validates them in binding order and raises
   `ControlBindingError` for the first invalid one: `UnknownNode`,
   `InvalidParamForNode`, `OrphanBinding` (the node was optimized away),
   `InvalidScale`, `InvalidGateNode` (a gate on a node that is not an `Adsr`),
-  or a key bound twice to the same target (`DuplicateGraphBinding`,
-  `DuplicateGateBinding`, `DuplicateVoiceBinding`). A variant about one
-  binding carries that binding's index in `bindings`.
+  `InvalidCellRange` (a cell range not ordered, missing its initial value, or
+  differing from an earlier binding of the same cell), or a key bound twice
+  to the same target (`DuplicateGraphBinding`, `DuplicateGateBinding`,
+  `DuplicateCellBinding`). A variant about one binding carries that
+  binding's index in `bindings`.
 - A bound key resolves once, off the audio thread, to a `ControlSlot`:
   `BoundTemplate::slot(key)`, or `slot(key)` on a graph owner, returns
   `None` when the key is unbound. `write(slot, value) ->
   GraphControlError?` writes every target of the slot without scanning
   keys: a graph target takes `unit.convert(value) * scale`, which must lie
   in its parameter's domain; a gate target takes `1.0` (open) or `0.0`
-  (close). The slot's targets are checked first, then applied. `None` means
-  applied. A write allocates nothing, applied or rejected, so it may run on
-  the audio thread. `set(key, value)` resolves the key and writes it.
+  (close); a cell takes a value in its range. The slot's targets are checked
+  first, then applied. `None` means applied. A write allocates nothing,
+  applied or rejected, so it may run on the audio thread. `set(key, value)`
+  resolves the key and writes it.
 - `ControlBatch[K]` stages writes by slot. `ControlBatch(capacity)` is made
   off the audio thread; `clear()` empties it and `push(slot, value)` stages a
   write without allocating. A push past the capacity poisons the batch until
@@ -758,39 +764,43 @@ Current runtime control support:
   so a caller can check several graphs before changing any.
 - `GraphControlError` is a field-less code, so returning one allocates
   nothing: `UnknownKey`, `UnknownSlot` (a slot past the template's keys),
-  `InvalidParamValue`, `InvalidGateValue`, `InvalidVoiceValue` (a
-  voice-frame target's value outside its range: gain at least 0, pan from -1
-  to 1, send from 0 to 1), or `BatchCapacityExceeded`. The owner records the
-  details in place, and `last_rejection() -> GraphRejection[K]?` reads them
-  off the audio thread: `UnknownKey(K)`, `UnknownSlot(ControlSlot)`,
-  `InvalidParamValue(K, String, GraphParam, Double)` (the key, its target's
-  node and parameter, and the converted value), `InvalidGateValue(K,
-  Double)`, `InvalidVoiceValue(K, VoiceParam, Double)`, or
-  `BatchCapacityExceeded`. It reads its key from the template by slot, and
-  stays until the next rejection; reading it allocates.
+  `InvalidParamValue`, `InvalidGateValue`, `InvalidCellValue`, or
+  `BatchCapacityExceeded`. The owner records the details in place, and
+  `last_rejection() -> GraphRejection[K]?` reads them off the audio thread:
+  `UnknownKey(K)`, `UnknownSlot(ControlSlot)`, `InvalidParamValue(K, String,
+  GraphParam, Double)` (the key, its target's node and parameter, and the
+  converted value), `InvalidGateValue(K, Double)`, `InvalidCellValue(K,
+  String, Double)` (the key, the cell's name and the value), or
+  `BatchCapacityExceeded`. Each but the last also carries `entry~ : Int32?`,
+  the index of the refused write in the batch `set_all`, `check_all` or
+  `restart` took, or `None` for a single write. It reads its key from the
+  template by slot, and stays until the next rejection; reading it
+  allocates.
 - `Dsp`, `StereoDsp`, their hot swaps and their topology controllers share
   `slot`, `write`, `set`, `set_all` and `last_rejection`. A hot swap and a
   topology controller keep the slots of the graph they were made from: a
   replacement graph that does not bind a slot's key reports `UnknownKey` for
   it.
-- A graph does not expose its targets. A voice drives it through
-  `Dsp::note_controls() -> NoteControls[K]`, made off the audio thread.
-  `NoteControls::onset(values)` starts a note from a `ControlBatch[K]` of
-  onset values staged by the template's slots: each binding whose key has a
-  staged value takes it in binding order, the graph's runtime state and the
-  voice frame start afresh first, and every gate the template binds opens. It
-  is checked whole first and changes nothing when a binding refuses its value;
-  `last_rejection` then names the first such binding in binding order.
-  `release()` closes the gates. Its keyed writes (`write`, `set`, `check_all`,
-  `set_all`) set parameters and the `VoiceFrame` (gain, pan, send), never a
-  gate. `addressed_by(template)` gives controls on the same graph and frame
-  whose writes take the slots of another template, for a voice still playing
-  an older one. All of these allocate nothing.
+- A graph does not expose its targets, and `Dsp` has one control surface.
+  Beside the writes above, `Dsp::restart(batch)` checks the whole batch, then
+  resets the runtime state and the cells and applies the batch in order; a
+  rejected batch changes nothing. `Dsp::cell(cell)` reads a cell and
+  `Dsp::set_cell(cell, value)` sets one, refusing a value outside its range
+  as `InvalidCellValue` named by the key of the cell's first binding; a
+  `CellRef` resolves once, off the audio thread, with
+  `BoundTemplate::cell(name)`. `reset_runtime_state` also gives every cell
+  its initial value. `Dsp::addressed_by(template)` is the same running graph,
+  cells included, with its writes addressed by the slots of another
+  template and its own rejections, for a voice still playing an older
+  template. `Dsp::refused_entry()` gives the batch index of the write the
+  last refused batch refused, without allocating. None of these allocate but
+  `addressed_by`.
 - The browser adapter compiles each mount from a `BoundTemplate[Int]` that
   binds each declared target by its binding index. JavaScript sends numeric
   binding-ID/value pairs, and MoonBit stages them in a preallocated batch. Batch capacity and binding-index failures, and invalid
-  values, map to `INVALID_CONTROL`; a value error carries its target node's
-  authoring index. Mounting resolves parameter and gate targets
+  values, map to `INVALID_CONTROL`; a value error carries the authoring index
+  of the node whose target refused it, read from the graph's
+  `refused_entry()` without allocating. Mounting resolves parameter and gate targets
   before registration; resolved bindings belong to that compiled graph and
   cannot be reconfigured after construction. Overflow poisons the batch
   until reset, so a failed append cannot apply a truncated prefix. See the
@@ -947,10 +957,10 @@ Current semantics:
 - `check_all(...)` does not mutate audible graph state.
   Multi-voice effects use `apply_controls_to_voices`, whose voices may
   belong to different pools: every selected voice's graph checks the batch
-  first, then every voice applies its graph targets and the slots'
-  voice-frame targets. An earlier graph error takes precedence over a later
-  stale handle, and any rejection leaves all voices unchanged; the pool of
-  the voice that refused records why.
+  first, then every voice applies its targets, voice-frame cells included.
+  An earlier graph error takes precedence over a later stale handle, and any
+  rejection leaves all voices unchanged; the pool of the voice that refused
+  records why.
 
 This is enough for the current compiled mono and terminal-stereo graph paths to
 support per-block parameter and gate updates from a host, UI, or future pattern
@@ -981,27 +991,39 @@ Current semantics:
 - `BoundTemplate::of(graph, bindings)` validates bindings against the analyzed
   template; `VoicePool(template, ...)` validates voice-pool requirements
   against the template's graph: every `Adsr` the output reaches needs a gate
-  binding, else `VoicePoolError::UngatedEnvelope(node)`. It compiles every
-  slot's graph, so starting a note never compiles.
+  binding under the key `Control::Gate`, else
+  `VoicePoolError::UngatedEnvelope(node)`, and `Gate` binds nothing but
+  envelope gates, else `GateKeyNotGate(target)`. It compiles every slot's
+  graph, so starting a note never compiles.
 - `VoicePool::set_template(template)` is transactional:
   - it validates the replacement template and compiles every slot's graph
     first
   - if either fails, the previous template and bindings remain active
-- a note opens every gate target its template binds, whatever the key, and
-  `note_off` closes them; value writes (onsets, followers, live controls)
-  skip gate targets.
-- `VoicePool::note_on(controls, handle)` takes any
+- a note opens its gates by writing `Gate` = 1 through the ordinary graph
+  write path, and `note_off` writes `Gate` = 0. No other voice control
+  writes `Gate`: `VoicePool::slot(Gate)` is `None` and
+  `apply_voice_control` refuses it as `Graph(UnknownKey(Gate))`.
+- the voice frame (gain, pan, send) lives in cells of the voice's graph:
+  `VoiceParam::binding(key)` binds a key to one, with its range (gain at
+  least 0, pan from -1 to 1, send from 0 to 1) and a new note's value (unit
+  gain, centre pan, no send). A voice mixes its graph gain -> pan -> (dry,
+  send) from those cells; an unbound one keeps the new-note value.
+- `VoicePool::note_on(controls, start)` takes any
   `@control.ControlSource` (a pattern event's `@pattern.Controls`, or a
-  `Map[Control, Double]` of fixed controls). It checks each bound key's onset
-  value against its targets in binding order, and rejects the whole note
-  with `Graph` without claiming a slot or writing `handle`; the pool's
-  `last_rejection()` then names the first refusal
-  (`Graph(InvalidParamValue(...))` or `Graph(InvalidVoiceValue(...))`).
-  Otherwise it writes the values in binding order, follows each bound key
-  the source has a reader for, opens the gates, writes the voice's handle
-  to `handle` and returns `None`. With a source over preallocated storage it
-  allocates nothing, accepted or rejected, so a host may call it on the
-  audio thread.
+  `Map[Control, Double]` of fixed controls) and a caller-made `NoteStart`. A
+  held note (with a hold, on a template binding all four envelope keys) whose
+  attack or hold lies outside its control's domain is rejected with
+  `InvalidHeldValue`, `InvalidHeldValue(key, value)` in `last_rejection()`.
+  Otherwise it stages each bound key's onset value in key order, then
+  `Gate` = 1, and restarts the voice's graph from them (`Dsp::restart`): a
+  refused value rejects the whole note with `Graph` without claiming a slot,
+  and `last_rejection()` names the first refused write
+  (`Graph(InvalidParamValue(...))` or `Graph(InvalidCellValue(...))`).
+  Otherwise it follows each bound key the source has a reader for, writes
+  the voice's handle and its gate (`EventEnd`, or `AfterSeconds` with
+  `attack + hold` seconds) to `start` and returns `None`. With a source over
+  preallocated storage it allocates nothing, accepted or rejected, so a host
+  may call it on the audio thread.
 - voice-control validation and application target already-sounding voices by
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool template or bindings.
@@ -1013,12 +1035,11 @@ Current semantics:
   targets for the pool's slots, resolved in `set_template`; a slot whose key
   its template does not bind is refused, `Graph(UnknownKey(key))` in
   `last_rejection()`
-- voice mutators (`note_off`, `kill`, `set_voice_pan`, `set_voice_gain`,
-  `set_voice_send`) return `VoiceControlError?` and allocate nothing; a
-  stale handle is `InvalidVoiceHandle` and a voice-frame value outside its
-  range `InvalidFrameValue`. `VoiceControlError` is field-less;
-  `VoicePool::last_rejection() -> VoiceRejection?` reads the handle,
-  the graph's `GraphRejection`, or the voice-frame parameter and value
+- voice mutators (`note_off`, `kill`) return `VoiceControlError?` and
+  allocate nothing; a stale handle is `InvalidVoiceHandle`.
+  `VoiceControlError` is field-less; `VoicePool::last_rejection() ->
+  VoiceRejection?` reads the handle, the graph's `GraphRejection`, or the
+  held note's key and value
 - the pool reuses each slot's prepared graph for a new note; already-sounding
   voices keep their prior compiled graph and ADSR snapshot after
   `set_template(...)`.

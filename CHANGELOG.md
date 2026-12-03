@@ -96,20 +96,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** a graph no longer exposes its targets for other packages to
-  drive (#349 step 12). `Dsp::accepts`, `Dsp::assign`, `Dsp::targets`,
-  `Dsp::values_by`, `ControlBindingMap::key_at` and
-  `ControlBindingMap::target_at` are removed. A voice drives its graph
-  through `Dsp::note_controls() -> NoteControls[K]`: `onset(values)` starts
-  a note from a `ControlBatch[K]` of onset values, all or nothing, with every
-  gate opened, `release()` closes the gates, and its keyed writes set
-  parameters and the new `VoiceFrame` (gain, pan, send) but never a gate;
-  `addressed_by(template)` addresses them by another template's slots. Each
-  returns `GraphControlError?` with the details in `last_rejection()`.
+  drive, and `Dsp` has one control surface (#349 step 12). `Dsp::accepts`,
+  `Dsp::assign`, `Dsp::targets`, `Dsp::values_by`,
+  `ControlBindingMap::key_at` and `ControlBindingMap::target_at` are removed;
+  `Dsp` keeps `slot`, `write`, `set`, `set_all`, `check_all` and
+  `last_rejection`, and gains `restart(batch)`, which checks a batch whole,
+  resets the runtime state and cells and applies it, all or nothing, and
+  `addressed_by(template)`, the same running graph addressed by another
+  template's slots. The gate is a key: `Control` gains `Gate` (0 or 1) and
+  `Velocity` (0 to 1), set by voices and hosts and named by no score method.
+  Every template binds its envelopes' gates under `Gate`, never `Note`; a
+  note writes `Gate` = 1 after its values and `note_off` writes `Gate` = 0.
+  `VoicePool` and `set_template` raise `UngatedEnvelope(node)` for an
+  envelope with no gate under `Gate`, and the new `GateKeyNotGate(target)`
+  when `Gate` binds anything else; `VoicePool::slot(Gate)` is `None`, and
+  `apply_voice_control` refuses `Gate`. The voice frame moves to cells:
+  `ControlTarget::Voice`, `ControlBinding::voice`, `BoundTarget::Voice` and
+  `DuplicateVoiceBinding` give way to `ControlTarget::Cell(name~, least~,
+  greatest~, initial~)`, `ControlBinding::cell`, `BoundTarget::Cell`,
+  `DuplicateCellBinding` and `InvalidCellRange`; `BoundTemplate::cell(name)`
+  resolves a `CellRef`, and `Dsp::cell` and `Dsp::set_cell` read and set one.
+  `GraphControlError::InvalidVoiceValue` and
+  `GraphRejection::InvalidVoiceValue` become `InvalidCellValue` (key, cell
+  name, value). `VoiceParam` moves to `voice`, where
+  `VoiceParam::binding(key)` binds a key to its cell; `voice_frame_bindings()`
+  uses it, and the CLAP engine binds its note velocity to the frame gain
+  under `Velocity`. `VoicePool::set_voice_pan`, `set_voice_gain`,
+  `set_voice_send`, `VoiceControlError::InvalidFrameValue` and
+  `VoiceRejection::InvalidFrameValue` are removed: frame writes are keyed
+  writes to cells. One call starts a note: `note_gate` and `GateSeconds` are
+  removed, and `note_on(controls, start : NoteStart)` writes the new voice's
+  handle and its `NoteGate` (with `attack + hold` seconds for
+  `AfterSeconds`) to a caller-made `NoteStart`; a held note's attack or hold
+  outside its domain rejects the note with `InvalidHeldValue`, and
+  `last_rejection` names the key and value. Every `GraphRejection` but
+  `BatchCapacityExceeded` carries `entry~ : Int32?`, the refused write's
+  index in its batch, which `Dsp::refused_entry()` also reads without
+  allocating; the browser graph host names the refused node from it.
+  These supersede the `Ref[VoiceHandle]` note start, the any-key gates,
+  `InvalidVoiceValue`, `InvalidFrameValue` and `set_voice_*` that entries
+  below describe.
 - **Breaking:** `BoundVoicePool` is renamed `VoicePool`.
-- **Breaking:** `VoicePool::note_gate(controls, seconds)` allocates nothing:
-  `NoteGate` is field-less (`EventEnd`, `AfterSeconds`), and a held note's
-  gate length is written to a caller-owned `GateSeconds`, made with
-  `GateSeconds()`.
+- **Breaking:** `NoteGate` is field-less (`EventEnd`, `AfterSeconds`).
 - **Breaking:** the scheduler's active-voice effects follow the audio-thread
   convention: `apply_pattern_voice_effect`, `apply_song_voice_effect`,
   `queue_pattern_snapshot_effect` and `queue_song_snapshot_effect` (formerly

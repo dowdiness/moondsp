@@ -32,38 +32,13 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 }
 
 ///|
-/// A parameter every voice has outside its graph (ADR-0019 Decision 8).
-/// The mix order is gain -> pan -> (dry, send).
-#derive(Debug, Eq)
-pub(all) enum VoiceParam {
-  Gain
-  Pan
-  Send
-}
-
-///|
-pub extend VoiceParam with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend VoiceParam with Eq::{not_equal, equal}
-
-///|
-/// Whether the parameter's range holds `value`: gain from 0 to the greatest
-/// finite value, pan from -1 to 1, send from 0 to 1. `NaN` is in no range.
-pub fn VoiceParam::admits(self : VoiceParam, value : Double) -> Bool {
-  match self {
-    Gain => value >= 0.0 && value <= 1.7976931348623157e308
-    Pan => value >= -1.0 && value <= 1.0
-    Send => value >= 0.0 && value <= 1.0
-  }
-}
-
-///|
 /// What a bound key sets. A graph parameter takes the score value through
 /// `unit`, times `scale`, so one key can drive several parameters at fixed
 /// ratios: a detuned oscillator takes the pitch in Hz at scale
 /// 2^(cents / 1200) (ADR-0038). A gate opens its envelope at 1 and closes it
-/// at 0. A voice-frame parameter takes the score value as it is.
+/// at 0. A cell is a named value the graph's owner keeps beside the graph
+/// and reads itself: it takes the score value as it is, from `least` to
+/// `greatest`, and holds `initial` whenever the graph starts afresh.
 #derive(Debug, Eq)
 pub(all) enum ControlTarget {
   Graph(
@@ -73,7 +48,7 @@ pub(all) enum ControlTarget {
     scale~ : Double,
   )
   Gate(node~ : String)
-  Voice(VoiceParam)
+  Cell(name~ : String, least~ : Double, greatest~ : Double, initial~ : Double)
 }
 
 ///|
@@ -118,13 +93,17 @@ pub fn[K] ControlBinding::graph(
 }
 
 ///|
-/// Bind `key` to a voice-frame parameter, which every voice has whatever its
-/// graph.
-pub fn[K] ControlBinding::voice(
+/// Bind `key` to the cell named `name`, which holds a value from `least` to
+/// `greatest` and starts at `initial`. Every binding of one name names the
+/// same cell.
+pub fn[K] ControlBinding::cell(
   key~ : K,
-  param~ : VoiceParam,
+  name~ : String,
+  least~ : Double,
+  greatest~ : Double,
+  initial~ : Double,
 ) -> ControlBinding[K] {
-  { key, target: Voice(param), }
+  { key, target: Cell(name~, least~, greatest~, initial~), }
 }
 
 ///|
@@ -142,9 +121,11 @@ pub(all) suberror ControlBindingError {
   InvalidParamForNode(String, GraphParam)
   /// The binding binds a graph parameter an earlier binding of its key binds.
   DuplicateGraphBinding(Int32, String, GraphParam)
-  /// The binding binds a voice-frame parameter an earlier binding of its key
-  /// binds.
-  DuplicateVoiceBinding(Int32, VoiceParam)
+  /// The binding binds a cell an earlier binding of its key binds.
+  DuplicateCellBinding(Int32, String)
+  /// The binding's cell range is not ordered or misses its initial value,
+  /// or differs from an earlier binding of the same cell.
+  InvalidCellRange(Int32, String)
   /// The binding's scale on a graph parameter is zero or not finite.
   InvalidScale(Int32)
   /// The binding targets a node that optimization eliminated.
@@ -182,14 +163,30 @@ pub fn GateTarget::node(self : GateTarget) -> String {
 }
 
 ///|
+/// A cell of the graphs compiled from one template: what `Dsp::cell` and
+/// `Dsp::set_cell` name. Resolve it once with `BoundTemplate::cell`; passing
+/// it constructs nothing.
+#derive(Debug, Eq)
+#valtype
+pub struct CellRef {
+  priv index : Int32
+}
+
+///|
+pub extend CellRef with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend CellRef with Eq::{not_equal, equal}
+
+///|
 /// What a validated binding sets: a graph parameter of the template the map
 /// was built against, through `unit` and times `scale`, an envelope's gate,
-/// or a voice-frame parameter.
+/// or the cell named `name`, from `least` to `greatest`.
 #derive(Debug, Eq)
 pub(all) enum BoundTarget {
   Graph(ParamTarget, unit~ : ControlUnit, scale~ : Double)
   Gate(GateTarget)
-  Voice(VoiceParam)
+  Cell(CellRef, name~ : String, least~ : Double, greatest~ : Double)
 }
 
 ///|
@@ -232,6 +229,18 @@ priv struct BindingRef {
 }
 
 ///|
+/// A cell of a template: its name, its range, the value it starts at, and
+/// its first binding, which names its key in a rejection.
+#derive(Debug, Eq)
+priv struct CellSpec {
+  name : String
+  least : Double
+  greatest : Double
+  initial : Double
+  binding : BindingRef
+}
+
+///|
 /// Proven-valid control bindings, validated against one AnalyzedGraph: each
 /// graph target is a live node's settable param of that template. Only
 /// `BoundTemplate::of` makes one.
@@ -244,6 +253,9 @@ pub struct ControlBindingMap[K] {
   priv slots : SlotTable[K]
   /// The default each slot's first target captured, in score units.
   priv defaults : ReadOnlyArray[Double]
+  /// Each cell once, in the order of its first binding: cell `i` is the
+  /// `CellRef` of index `i`.
+  priv cells : ReadOnlyArray[CellSpec]
 }
 
 ///|
@@ -261,8 +273,7 @@ pub fn[K] ControlBindingMap::keys(
 }
 
 ///|
-/// Each binding's key and target, in binding order: the order a note's onset
-/// writes them.
+/// Each binding's key and target, in binding order.
 pub fn[K] ControlBindingMap::in_order(
   self : ControlBindingMap[K],
 ) -> ReadOnlyArray[(K, BoundTarget)] {
@@ -323,6 +334,7 @@ pub fn[K : Eq] BoundTemplate::of(
   let keys : Array[K] = []
   let rows : Array[Array[BoundTarget]] = []
   let defaults : Array[Double] = []
+  let cells : Array[CellSpec] = []
   for i, binding in bindings {
     for j in 0..<i {
       let earlier = bindings[j]
@@ -333,14 +345,46 @@ pub fn[K : Eq] BoundTemplate::of(
           raise DuplicateGraphBinding(i, node, param)
         (Gate(node~), Gate(node=other_node)) if node == other_node =>
           raise DuplicateGateBinding(i, node)
-        (Voice(param), Voice(other_param)) if param == other_param =>
-          raise DuplicateVoiceBinding(i, param)
+        (Cell(name~, ..), Cell(name=other_name, ..)) if name == other_name =>
+          raise DuplicateCellBinding(i, name)
         _ => ()
       }
     }
+    let slot = match keys.search(binding.key) {
+      Some(slot) => slot
+      None => keys.length()
+    }
+    let reference : BindingRef = {
+      slot,
+      target: if slot < rows.length() {
+        rows[slot].length()
+      } else {
+        0
+      },
+    }
     let (target, default) : (BoundTarget, Double) = match binding.target {
-      // A new voice starts with unit gain, centre pan, and no send.
-      Voice(param) => (Voice(param), if param is Gain { 1.0 } else { 0.0 })
+      Cell(name~, least~, greatest~, initial~) => {
+        // `NaN` fails every comparison, so no bound or initial value is NaN.
+        guard least <= greatest && least <= initial && initial <= greatest else {
+          raise InvalidCellRange(i, name)
+        }
+        let index = match cells.search_by(cell => cell.name == name) {
+          Some(index) => {
+            let cell = cells[index]
+            guard cell.least == least &&
+              cell.greatest == greatest &&
+              cell.initial == initial else {
+              raise InvalidCellRange(i, name)
+            }
+            index
+          }
+          None => {
+            cells.push({ name, least, greatest, initial, binding: reference, })
+            cells.length() - 1
+          }
+        }
+        (Cell({ index, }, name~, least~, greatest~), initial)
+      }
       Gate(node~) => {
         let position = graph.raw().position(node)
         guard position >= 0 else {
@@ -371,17 +415,13 @@ pub fn[K : Eq] BoundTemplate::of(
         (Graph({ raw, }, unit~, scale~), unit.invert(value / scale))
       }
     }
-    match keys.search(binding.key) {
-      Some(slot) => {
-        order.push({ slot, target: rows[slot].length(), })
-        rows[slot].push(target)
-      }
-      None => {
-        order.push({ slot: keys.length(), target: 0, })
-        keys.push(binding.key)
-        rows.push([target])
-        defaults.push(default)
-      }
+    order.push(reference)
+    if slot < rows.length() {
+      rows[slot].push(target)
+    } else {
+      keys.push(binding.key)
+      rows.push([target])
+      defaults.push(default)
     }
   }
   {
@@ -395,14 +435,31 @@ pub fn[K : Eq] BoundTemplate::of(
         ),
       },
       defaults: ReadOnlyArray::from_array(defaults),
+      cells: ReadOnlyArray::from_array(cells),
     },
   }
 }
 
 ///|
+/// The cell named `name` in the graphs compiled from this template, or
+/// `None` when no binding names it.
+pub fn[K] BoundTemplate::cell(
+  self : BoundTemplate[K],
+  name : String,
+) -> CellRef? {
+  let cells = self.bindings.cells
+  for index in 0..<cells.length() {
+    if cells[index].name == name {
+      return Some({ index, })
+    }
+  }
+  None
+}
+
+///|
 /// Whether `graph` takes `value` for this target: a parameter takes
-/// `unit.convert(value) * scale` in its domain, a gate 0 or 1, a voice-frame
-/// parameter a value in its range. Allocates nothing.
+/// `unit.convert(value) * scale` in its domain, a gate 0 or 1, a cell a
+/// value in its range. Allocates nothing.
 fn BoundTarget::accepts(
   self : BoundTarget,
   graph : @runtime.CompiledGraph,
@@ -412,24 +469,43 @@ fn BoundTarget::accepts(
     Graph(target, unit~, scale~) =>
       graph.param_accepts(target.raw, unit.convert(value) * scale)
     Gate(_) => value == 0.0 || value == 1.0
-    Voice(param) => param.admits(value)
+    Cell(_, least~, greatest~, ..) => value >= least && value <= greatest
   }
 }
 
 ///|
-/// Set `value`, which `accepts` took, in `graph`: a gate opens at 1 and
-/// closes at 0, and a voice-frame target sets nothing there. Allocates
-/// nothing.
+/// Set `value`, which `accepts` took, in `graph` or its `cells`: a gate
+/// opens at 1 and closes at 0. Allocates nothing.
 fn BoundTarget::apply(
   self : BoundTarget,
   graph : @runtime.CompiledGraph,
+  cells : FixedArray[Double],
   value : Double,
 ) -> Unit {
   match self {
     Graph(target, unit~, scale~) =>
       graph.assign(target.raw, unit.convert(value) * scale)
     Gate(gate) => graph.gate(gate.position, value == 1.0)
-    Voice(_) => ()
+    Cell(cell, ..) => cells[cell.index] = value
+  }
+}
+
+///|
+/// Each cell's initial value, by cell index: a new graph's cells.
+fn[K] ControlBindingMap::initial_cells(
+  self : ControlBindingMap[K],
+) -> FixedArray[Double] {
+  FixedArray::makei(self.cells.length(), index => self.cells[index].initial)
+}
+
+///|
+/// Give `cells` their initial values. Allocates nothing.
+fn[K] ControlBindingMap::reset_cells(
+  self : ControlBindingMap[K],
+  cells : FixedArray[Double],
+) -> Unit {
+  for index in 0..<self.cells.length() {
+    cells[index] = self.cells[index].initial
   }
 }
 
@@ -465,26 +541,6 @@ fn[K : Eq] SlotTable::rekey(
   }
   let rows = Array::makei(keys.length(), slot => {
     self.row(self.index_of(keys[slot]))
-  })
-  { keys, rows: ReadOnlyArray::from_array(rows), }
-}
-
-///|
-/// These targets under the slots of `keys`, without gates: slot `i` sets
-/// what these slots set for `keys[i]` except its gates, or nothing when
-/// these slots set nothing for it.
-fn[K : Eq] SlotTable::values_by(
-  self : SlotTable[K],
-  keys : ReadOnlyArray[K],
-) -> SlotTable[K] {
-  let rows = Array::makei(keys.length(), slot => {
-    self
-    .row(self.index_of(keys[slot]))
-    .map(row => {
-      ReadOnlyArray::from_array(
-        row.iter().filter(target => !(target is Gate(_))).collect(),
-      )
-    })
   })
   { keys, rows: ReadOnlyArray::from_array(rows), }
 }

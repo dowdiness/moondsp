@@ -33,7 +33,7 @@ fn transport_fixture(
   )
   let pool = @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(template, [
-      @moondsp.ControlBinding::voice(key=@moondsp.Control::Pan, param=Pan),
+      @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
       @moondsp.ControlBinding::graph(
         key=Attack,
         node="env",
@@ -54,7 +54,7 @@ fn transport_fixture(
         node="env",
         param=@moondsp.GraphParam::Release,
       ),
-      @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+      @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
     ]),
     ctx,
     max_voices=4,

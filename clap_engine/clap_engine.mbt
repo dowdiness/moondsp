@@ -101,18 +101,20 @@ pub struct ClapSynthEngine {
   priv params : FixedArray[Double]
   /// The controls of the next note, over `params`.
   priv note : ClapNote
-  /// The handle of the voice the last note started.
-  priv started : Ref[@moondsp.VoiceHandle]
+  /// What the last note started: its voice's handle.
+  priv started : @moondsp.NoteStart
   /// Frames rendered since activation: the time voices read their buses at.
   priv mut rendered_frames : Int64
 }
 
 ///|
-/// A note's controls: its MIDI key, and the voice buses at their current
-/// host values, each with a reader made once at activation, so starting a
-/// note allocates nothing.
+/// A note's controls: its MIDI key and velocity, and the voice buses at their
+/// current host values, each with a reader made once at activation, so
+/// starting a note allocates nothing.
 priv struct ClapNote {
   mut key : Double
+  /// The note's velocity, from 0 to 1, which sets its voice-frame gain.
+  mut velocity : Double
   params : FixedArray[Double]
   gain : ((Int64, Int64) -> @moondsp.ControlValue)?
   cutoff : ((Int64, Int64) -> @moondsp.ControlValue)?
@@ -127,6 +129,7 @@ fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
   }
   {
     key: 0.0,
+    velocity: 0.0,
     params,
     gain: bus(CLAP_PARAM_VOICE_GAIN),
     cutoff: bus(CLAP_PARAM_CUTOFF_HZ),
@@ -151,6 +154,7 @@ fn bus_id(key : @moondsp.Control) -> Int32 {
 impl @moondsp.ControlSource for ClapNote with fn value(self, key) {
   match key {
     Note => @moondsp.ControlValue::of(self.key)
+    Velocity => @moondsp.ControlValue::of(self.velocity)
     _ => {
       let id = bus_id(key)
       if id >= 0 {
@@ -334,9 +338,9 @@ pub fn default_synth_template() -> @moondsp.GraphDocument {
 
 ///|
 /// The default synth bound as an instrument: a note's MIDI key sets the
-/// oscillator's pitch and gates the envelope; the voice gain, cutoff,
-/// resonance and pan buses set the envelope's level, the filter and the
-/// voice's pan. A note's velocity is its voice-frame gain.
+/// oscillator's pitch and its `Gate` opens the envelope; the voice gain,
+/// cutoff, resonance and pan buses set the envelope's level, the filter and
+/// the voice's pan. A note's `Velocity` is its voice-frame gain.
 fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
   let graph = @moondsp.AnalyzedGraph::analyze(default_synth_template())
   let bindings : Array[@moondsp.ControlBinding[@moondsp.Control]] = [
@@ -361,8 +365,9 @@ fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
       node=GAIN_NODE_NAME,
       param=@moondsp.GraphParam::Amount,
     ),
-    @moondsp.ControlBinding::voice(key=Pan, param=Pan),
-    @moondsp.ControlBinding::gate(key=Note, node=ENVELOPE_NODE_NAME),
+    @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
+    @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Velocity),
+    @moondsp.ControlBinding::gate(key=Gate, node=ENVELOPE_NODE_NAME),
   ]
   @moondsp.BoundTemplate::of(graph, bindings) catch {
     error => abort("the default synth bindings are valid: \{error}")
@@ -410,7 +415,7 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     last_frame_count: 0,
     params,
     note: ClapNote(params),
-    started: Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1)),
+    started: @moondsp.NoteStart(),
     rendered_frames: 0L,
   }
 }
@@ -603,12 +608,10 @@ pub fn ClapSynthEngine::note_on(
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
   self.note.key = key.to_double()
-  guard self.pool.note_on(self.note, self.started) is None else { return false }
-  let handle = self.started.val
   // The note's velocity scales its voice, in the voice frame.
-  guard self.pool.set_voice_gain(handle, sanitize_velocity(velocity)) is None else {
-    return false
-  }
+  self.note.velocity = sanitize_velocity(velocity)
+  guard self.pool.note_on(self.note, self.started) is None else { return false }
+  let handle = self.started.handle()
   self.active_notes.store_handle(map_key, key, handle)
   true
 }

@@ -365,8 +365,9 @@ test "compiled dsp topology controller rejected control batch leaves the documen
     is Some(InvalidParamValue),
   )
   match topology.last_rejection() {
-    Some(InvalidParamValue(Ctl::Param("constant", Value), "constant", Value, _)) =>
-      ()
+    Some(
+      InvalidParamValue(Ctl::Param("constant", Value), "constant", Value, _, ..),
+    ) => ()
     other => fail("expected InvalidParamValue, got \{@debug.to_string(other)}")
   }
   assert_true(
@@ -1109,7 +1110,7 @@ test "compiled stereo dsp topology controller set reports invalid value" {
     is Some(InvalidParamValue),
   )
   match topology.last_rejection() {
-    Some(InvalidParamValue(Ctl::Param("pan", Position), "pan", Position, _)) =>
+    Some(InvalidParamValue(Ctl::Param("pan", Position), "pan", Position, _, ..)) =>
       ()
     other => fail("expected InvalidParamValue, got \{@debug.to_string(other)}")
   }
