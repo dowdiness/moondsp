@@ -41,23 +41,27 @@ fn any_key(gen : PoolGen) -> @control.Control {
 }
 
 ///|
-/// Up to three envelopes, each reachable from the output or not, and random
-/// bindings `BoundTemplate::of` accepts: gates of reachable envelopes, the
-/// source's value and frame cells, each under a random key: mostly `Gate`
-/// for a gate and rarely for anything else.
+/// Up to three envelopes, each wired into the signal by an envelope gain or
+/// a multiplier or left out, an output or none, and random bindings
+/// `BoundTemplate::of` accepts: gates of reachable envelopes, the source's
+/// value while it reaches an output, and frame cells, each under a random
+/// key: mostly `Gate` for a gate and rarely for anything else. Also whether
+/// the graph has an output, without which no envelope is reachable.
 fn gate_case(
   gen : PoolGen,
 ) -> (
   @graph.BoundTemplate[@control.Control],
   Array[Bool],
   Array[(@control.Control, DrawnTarget)],
+  Bool,
 ) raise {
-  let reachable = Array::makei(gen.next(4), _ => gen.next(3) != 0)
+  let with_out = gen.next(5) != 0
+  let wired = Array::makei(gen.next(4), _ => gen.next(3) != 0)
   let nodes : Array[(String, @graph.DspNode)] = [
     ("src", @graph.DspNode::constant(1.0)),
   ]
   let mut last = "src"
-  for index, wired in reachable {
+  for index, on in wired {
     let env = "env\{index}"
     nodes.push(
       (
@@ -70,24 +74,31 @@ fn gate_case(
         ),
       ),
     )
-    if wired {
+    if on {
       let amp = "amp\{index}"
       nodes.push(
         (
           amp,
-          @graph.DspNode::envelope_gain(input=last, envelope=env, amount=1.0),
+          if gen.next(2) == 0 {
+            @graph.DspNode::envelope_gain(input=last, envelope=env, amount=1.0)
+          } else {
+            @graph.DspNode::mul(last, env)
+          },
         ),
       )
       last = amp
     }
   }
-  nodes.push(("out", @graph.DspNode::output(last)))
-  let wired = [ for index, on in reachable if on => index ]
+  if with_out {
+    nodes.push(("out", @graph.DspNode::output(last)))
+  }
+  let reachable = wired.map(on => on && with_out)
+  let gates = [ for index, on in reachable if on => index ]
   let drawn : Array[(@control.Control, DrawnTarget)] = []
   for _ in 0..<gen.next(7) {
     let target : DrawnTarget = match gen.next(5) {
-      0 | 1 | 2 if wired.length() > 0 => GateOf(wired[gen.next(wired.length())])
-      3 => Level
+      0 | 1 | 2 if gates.length() > 0 => GateOf(gates[gen.next(gates.length())])
+      3 if with_out => Level
       _ => Frame([@voice.VoiceParam::Gain, Pan, Send][gen.next(3)])
     }
     let key : @control.Control = match target {
@@ -104,18 +115,25 @@ fn gate_case(
     @graph.AnalyzedGraph::analyze(@graph.GraphDocument::of(nodes)),
     drawn.map(entry => entry.1.binding(entry.0)),
   )
-  (template, reachable, drawn)
+  (template, reachable, drawn, with_out)
 }
 
 ///|
-/// Whether preparing a template of `drawn` over envelopes `reachable` raises
-/// `error` as the rule says: the first target `Gate` binds that is no gate,
-/// else the first reachable envelope no `Gate` binding gates.
+/// Whether preparing `voices` voices of a template of `drawn` over
+/// envelopes `reachable` raises `error` as the rule says: a voice count
+/// below one, else the first target `Gate` binds that is no gate, else the
+/// first reachable envelope no `Gate` binding gates, else a graph that does
+/// not compile.
 fn refuses_as(
   error : @voice.VoicePoolError,
+  voices : Int32,
   reachable : Array[Bool],
   drawn : Array[(@control.Control, DrawnTarget)],
+  compiles : Bool,
 ) -> Bool {
+  if voices <= 0 {
+    return error == InvalidMaxVoices
+  }
   for entry in drawn {
     if entry is (Gate, target) && !(target is GateOf(_)) {
       return error is GateKeyNotGate(bound) &&
@@ -127,22 +145,30 @@ fn refuses_as(
       return error == UngatedEnvelope("env\{index}")
     }
   }
-  false
+  !compiles && error == CompileRejected
 }
 
 ///|
-/// Random templates, prepared by the constructor or by `set_template`:
-/// refused exactly as `refuses_as` says, a refused replacement leaving the
-/// pool's template; otherwise prepared, with no slot for `Gate`, and a
-/// note's voice refusing a `Gate` write and still sounding.
+/// Random templates, prepared by the constructor for a random voice count
+/// or by `set_template`: refused exactly as `refuses_as` says, a refused
+/// replacement leaving the pool's template; otherwise prepared, with no
+/// slot for `Gate`, and a note's voice refusing a `Gate` write and still
+/// sounding.
 fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
-  let (template, reachable, drawn) = gate_case(gen)
+  let (template, reachable, drawn, compiles) = gate_case(gen)
   let pool = if gen.next(2) == 0 {
-    @voice.VoicePool(template, ctx, max_voices=1) catch {
-      error => return refuses_as(error, reachable, drawn)
+    let voices = if gen.next(4) == 0 {
+      gen.next(2) - 1
+    } else {
+      1 + gen.next(4)
     }
+    let pool = @voice.VoicePool(template, ctx, max_voices=voices) catch {
+      error => return refuses_as(error, voices, reachable, drawn, compiles)
+    }
+    guard voices > 0 else { return false }
+    pool
   } else {
     let earlier = @graph.BoundTemplate::of(
       @graph.AnalyzedGraph::analyze(
@@ -161,14 +187,30 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     )
     let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
     pool.set_template(template) catch {
-      error =>
-        return refuses_as(error, reachable, drawn) &&
+      error => {
+        guard refuses_as(error, 1, reachable, drawn, compiles) &&
           @control.Control::all()
           .iter()
-          .all(key => pool.bindings(key) == earlier.bindings().bindings(key))
+          .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) else {
+          return false
+        }
+        // The pool still plays the earlier template: its level, set by the
+        // note, centred.
+        let start = @voice.NoteStart()
+        guard pool.note_on(fixed([(Note, 0.5)]), start) is None &&
+          pool.active_voice_count() == 1 else {
+          return false
+        }
+        let left = @dsp.AudioBuffer::filled(16)
+        let right = @dsp.AudioBuffer::filled(16)
+        pool.process(ctx, left, right)
+        return left.get(0) == 0.5 * @dsp.pan_left_gain(0.0) &&
+          right.get(0) == 0.5 * @dsp.pan_right_gain(0.0)
+      }
     }
     pool
   }
+  guard compiles else { return false }
   for entry in drawn {
     if entry is (Gate, target) && !(target is GateOf(_)) {
       return false
@@ -188,7 +230,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
 }
 
 ///|
-test "prop: a pool takes a template whose Gate gates every reachable envelope and nothing else" {
+test "prop: a pool takes a template whose Gate gates every reachable envelope and nothing else, refusing a voice count below one first and an uncompilable graph last" {
   @qc.quick_check_fn(
     seed => preparation_follows_gate_rule(seed) catch { _ => false },
     max_success=400,

@@ -30,14 +30,7 @@ fn keyed_dsp(
     bindings.push(@graph.ControlBinding::gate(key=GATE_KEY, node="node"))
   }
   let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(
-      @graph.GraphDocument::of([
-        ("src", @graph.DspNode::oscillator(Saw, 330.0)),
-        ("wide", @graph.DspNode::pan("src", 0.3)),
-        ("node", (case.make)(value)),
-        ("out", @graph.DspNode::output("node")),
-      ]),
-    ),
+    @graph.AnalyzedGraph::analyze(param_document(case, plain_place, value)),
     bindings,
   )
   if case.stereo {
@@ -244,7 +237,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       }
       for target in of_key {
         let converted = target.unit.convert(value) * target.scale
-        if !in_domain(target.param, converted, false) {
+        if !in_domain(target.param, converted, false, case_max_delay(case)) {
           expected = Some(
             InvalidParamValue(key, "node", target.param, converted, entry~),
           )

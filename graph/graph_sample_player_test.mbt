@@ -57,53 +57,11 @@ test "a compiled sample player reads the waveform from its context's store" {
 }
 
 ///|
-test "a sample player rejects non-finite params in a document and at runtime" {
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let nan = 0.0 / 0.0
-  let error = document_error([
-    ("player", @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=nan)),
-    ("out", @graph.DspNode::output("player")),
-  ])
-  assert_true(error is Some(InvalidParamValue("player", Speed, _)))
-  let graph = @graph.Dsp::compile(
-    controlled(
-      @graph.GraphDocument::of([
-        (
-          "player",
-          @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-        ),
-        ("out", @graph.DspNode::output("player")),
-      ]),
-    ),
-    context,
-  )
-  assert_true(graph.set(Ctl::Param("player", Speed), 2.0) is None)
-  assert_true(
-    graph.set(Ctl::Param("player", Pitch), nan) is Some(InvalidParamValue),
-  )
-  assert_true(
-    graph.last_rejection()
-    is Some(InvalidParamValue(Ctl::Param("player", Pitch), _, _, _, ..)),
-  )
-  assert_true(
-    graph.set(Ctl::Param("player", End), nan) is Some(InvalidParamValue),
-  )
-  assert_true(
-    graph.last_rejection()
-    is Some(InvalidParamValue(Ctl::Param("player", End), _, _, _, ..)),
-  )
-  assert_true(
-    graph.set(Ctl::Param("player", DelayTime), 1.0) is Some(UnknownKey),
-  )
-  assert_true(graph.last_rejection() is Some(UnknownKey(_)))
-}
-
-///|
 test "a topology recompile keeps the context's sample store" {
   let store = sample_graph_store(64, _ => 0.5)
   let context = DspContext(
-    sample_rate=SampleRate(HOT_SWAP_SAMPLE_RATE),
-    block_size=HOT_SWAP_BLOCK_SIZE,
+    sample_rate=SampleRate(48000.0),
+    block_size=4,
     samples=store,
   )
   let topology = @graph.DspTopologyController::from_document(
@@ -117,9 +75,9 @@ test "a topology recompile keeps the context's sample store" {
     ]),
     no_bindings(),
     context,
-    crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
+    crossfade_samples=8,
   )
-  let block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
+  let block = AudioBuffer::filled(4)
   topology.process(context, block)
   assert_true(block.every(sample => sample == 0.5))
   assert_true(

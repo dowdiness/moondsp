@@ -49,51 +49,82 @@ fn channels_stage(gen : ChannelsGen, input : String) -> @graph.DspNode {
         max_delay=0.01,
         delay=gen.next(481).to_double() / 48000.0,
       )
-    // Above any signal here, so the clip is linear.
-    _ => @graph.DspNode::clip(input, 64.0)
+    _ => @graph.DspNode::clip(input, gen.between(0.05, 1.0))
   }
 }
 
 ///|
+/// Each channel after a pan sounds as the mono chain fed the oscillator
+/// scaled by that channel's pan gain, and a mixdown of the channels as their
+/// mean.
 fn channel_keeping_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let position = gen.between(-1.0, 1.0)
-  let stages = Array::makei(1 + gen.next(6), _ => gen.next(1 << 30))
+  let stages = Array::makei(gen.next(7), _ => gen.next(1 << 30))
+  let mixed_down = gen.next(2) == 0
   fn chain(
-    head : Array[(String, @graph.DspNode)],
-    from : String,
+    head : @graph.DspNode,
+    mixdown : Bool,
   ) -> @graph.GraphDocument raise {
-    let entries = head.copy()
-    let mut previous = from
+    let entries = [
+      ("osc", @graph.DspNode::oscillator(Saw, 220.0)),
+      ("head", head),
+    ]
+    let mut previous = "head"
     for index, stage in stages {
       let name = "s\{index}"
       entries.push((name, channels_stage(ChannelsGen(stage), previous)))
       previous = name
     }
+    if mixdown {
+      entries.push(("down", @graph.DspNode::stereo_mixdown(previous)))
+      previous = "down"
+    }
     entries.push(("out", @graph.DspNode::output(previous)))
     @graph.GraphDocument::of(entries)
   }
-  let osc = ("osc", @graph.DspNode::oscillator(Saw, 220.0))
   let ctx = channels_context()
-  let mono = @graph.Dsp::compile(controlled(chain([osc], "osc")), ctx)
-  let stereo = @graph.StereoDsp::compile(
-    controlled(
-      chain([osc, ("pan", @graph.DspNode::pan("osc", position))], "pan"),
-    ),
-    ctx,
-  )
-  let left_gain = @dsp.pan_left_gain(position)
-  let right_gain = @dsp.pan_right_gain(position)
-  let out = AudioBuffer::filled(64)
-  let left = AudioBuffer::filled(64)
-  let right = AudioBuffer::filled(64)
+  let channel = gain => {
+    @graph.Dsp::compile(
+      controlled(chain(@graph.DspNode::gain("osc", gain), false)),
+      ctx,
+    )
+  }
+  let left_mono = channel(@dsp.pan_left_gain(position))
+  let right_mono = channel(@dsp.pan_right_gain(position))
+  let panned = chain(@graph.DspNode::pan("osc", position), mixed_down)
+  let block = if mixed_down {
+    let dsp = @graph.Dsp::compile(controlled(panned), ctx)
+    let out = AudioBuffer::filled(64)
+    () => {
+      dsp.process(ctx, out)
+      (out, out)
+    }
+  } else {
+    let dsp = @graph.StereoDsp::compile(controlled(panned), ctx)
+    let left = AudioBuffer::filled(64)
+    let right = AudioBuffer::filled(64)
+    () => {
+      dsp.process(ctx, left, right)
+      (left, right)
+    }
+  }
+  let left_ref = AudioBuffer::filled(64)
+  let right_ref = AudioBuffer::filled(64)
   for _ in 0..<12 {
-    mono.process(ctx, out)
-    stereo.process(ctx, left, right)
+    left_mono.process(ctx, left_ref)
+    right_mono.process(ctx, right_ref)
+    let (left, right) = block()
     for i in 0..<64 {
-      let tolerance = 0.000000001 * (1.0 + out.get(i).abs())
-      if (left.get(i) - out.get(i) * left_gain).abs() > tolerance ||
-        (right.get(i) - out.get(i) * right_gain).abs() > tolerance {
+      let (want_left, want_right) = if mixed_down {
+        let mean = (left_ref.get(i) + right_ref.get(i)) * 0.5
+        (mean, mean)
+      } else {
+        (left_ref.get(i), right_ref.get(i))
+      }
+      if (left.get(i) - want_left).abs() > 0.000000001 * (1.0 + want_left.abs()) ||
+        (right.get(i) - want_right).abs() >
+        0.000000001 * (1.0 + want_right.abs()) {
         return false
       }
     }
@@ -102,7 +133,7 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
 }
 
 ///|
-test "prop: channel-keeping stages act on each channel as on a mono signal" {
+test "prop: each channel after a pan sounds as its own mono chain, and a mixdown as their mean" {
   @qc.quick_check_fn(
     seed => channel_keeping_holds(seed) catch { _ => false },
     max_success=100,
@@ -132,7 +163,7 @@ fn channels_name(index : Int32) -> String {
 ///|
 fn channel_inference_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
-  let count = 1 + gen.next(6)
+  let count = gen.next(7)
   let ops = Array::makei(count, index => {
     match gen.next(6) {
       0 => Keep
@@ -167,7 +198,12 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
       },
     )
   }
-  let entries = [("osc", @graph.DspNode::oscillator(Saw, 220.0))]
+  let source = if gen.next(2) == 0 {
+    @graph.DspNode::oscillator(Saw, 220.0)
+  } else {
+    @graph.DspNode::constant(0.5)
+  }
+  let entries = [("osc", source)]
   let mut first : (String, @graph.Channels, @graph.Channels)? = None
   for index, op in ops {
     let name = channels_name(index)
@@ -182,7 +218,7 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
       @graph.Channels?,
       @graph.Channels,
     ) = match op {
-      Keep => (@graph.DspNode::gain(input, 0.5), None, Mono)
+      Keep => (channels_stage(gen, input), None, Mono)
       Pan => (@graph.DspNode::pan(input, 0.0), Some(Mono), Mono)
       MixDown => (@graph.DspNode::stereo_mixdown(input), Some(Stereo), Mono)
       EnvelopeGain =>
@@ -215,7 +251,11 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
   )
   let bound = unbound(template)
   let ctx = channels_context()
-  let last = channels[count - 1]
+  let last : @graph.Channels = if count == 0 {
+    Mono
+  } else {
+    channels[count - 1]
+  }
   fn expected(
     wanted : @graph.Channels,
   ) -> (String, @graph.Channels, @graph.Channels)? {
@@ -258,6 +298,6 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
 test "prop: compile infers each signal's channel count and names the first node that gets the wrong one" {
   @qc.quick_check_fn(
     seed => channel_inference_holds(seed) catch { _ => false },
-    max_success=200,
+    max_success=1000,
   )
 }

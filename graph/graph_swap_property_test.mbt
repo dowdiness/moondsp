@@ -1,0 +1,185 @@
+///|
+/// Whether `got` is `old` crossfaded equal-power over `fade` samples into
+/// `new`, each block holding `size` samples of each channel, left before
+/// right.
+fn crossfaded(
+  got : Array[Double],
+  old : Array[Double],
+  new : Array[Double],
+  fade : Int32,
+  size : Int32,
+  channels : Int32,
+) -> Bool {
+  guard got.length() == new.length() && old.length() == new.length() else {
+    return false
+  }
+  let width = size * channels
+  let fading = (fade + size - 1) / size * width
+  for k, sample in got {
+    if k >= fading {
+      guard sample == new[k] else { return false }
+      continue
+    }
+    let at = k / width * size + k % size
+    let progress = if at >= fade {
+      1.0
+    } else {
+      at.to_double() / fade.to_double()
+    }
+    let angle = progress * 0.5 * @math.PI
+    let want = old[k] * @math.cos(angle) + new[k] * @math.sin(angle)
+    let tolerance = 0.000000001 * (1.0 + old[k].abs() + new[k].abs())
+    guard (sample - want).abs() <= tolerance else { return false }
+  }
+  true
+}
+
+///|
+/// A hot swap from `old`, compiled at `ctx`, with `new`, compiled at
+/// `next_ctx`, queued; and what queueing returned.
+fn swap_rig(
+  old : @graph.GraphDocument,
+  new : @graph.GraphDocument,
+  stereo : Bool,
+  fade : Int32,
+  ctx : DspContext,
+  next_ctx : DspContext,
+) -> (GraphRig, Result[Unit, @graph.HotSwapQueueError]) raise {
+  let block = rig_block(ctx, stereo)
+  if stereo {
+    let swap = @graph.StereoDspHotSwap::from_graph(
+      @graph.StereoDsp::compile(controlled(old), ctx),
+      crossfade_samples=fade,
+    )
+    let queued = swap.queue_swap(
+      @graph.StereoDsp::compile(controlled(new), next_ctx),
+    )
+    (
+      {
+        block: block(buffers => swap.process(ctx, buffers[0], buffers[1])),
+        set: (key, value) => swap.set(key, value),
+        set_all: writes => swap.set_all(staged(key => swap.slot(key), writes)),
+        last_rejection: () => swap.last_rejection(),
+      },
+      queued,
+    )
+  } else {
+    let swap = @graph.DspHotSwap::from_graph(
+      @graph.Dsp::compile(controlled(old), ctx),
+      crossfade_samples=fade,
+    )
+    let queued = swap.queue_swap(@graph.Dsp::compile(controlled(new), next_ctx))
+    (
+      {
+        block: block(buffers => swap.process(ctx, buffers[0])),
+        set: (key, value) => swap.set(key, value),
+        set_all: writes => swap.set_all(staged(key => swap.slot(key), writes)),
+        last_rejection: () => swap.last_rejection(),
+      },
+      queued,
+    )
+  }
+}
+
+///|
+/// Every parameter key `ctl_bindings(document)` binds.
+fn param_keys(document : @graph.GraphDocument) -> Array[Ctl] {
+  let graph = @graph.AnalyzedGraph::analyze(document)
+  let keys = []
+  for entry in document.entries() {
+    for param in every_graph_param {
+      if graph.param_target(entry.0, param) is Some(_) {
+        keys.push(Ctl::Param(entry.0, param))
+      }
+    }
+  }
+  keys
+}
+
+///|
+/// A value for `param`, sometimes outside its domain or a generated graph's.
+fn swap_value(gen : ChannelsGen, param : @graph.GraphParam) -> Double {
+  guard gen.next(4) != 0 else { return 0.0 / 0.0 }
+  match param {
+    Frequency => gen.between(50.0, 2000.0)
+    Cutoff => gen.between(200.0, 6000.0)
+    Q | Threshold => gen.between(0.2, 2.0)
+    Feedback => gen.between(0.0, 0.9)
+    DelayTime => gen.between(0.0, 0.0015)
+    _ => gen.between(-1.0, 1.0)
+  }
+}
+
+///|
+fn swap_matches_model(seed : Int32, stereo : Bool) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let generate = if stereo { gen_stereo_graph } else { gen_mono_graph }
+  let old = generate(gen.next(1 << 30))
+  let new = generate(gen.next(1 << 30))
+  let fade = if gen.next(4) == 0 { 0 } else { gen.next(301) }
+  let ctx = channels_context()
+  let (swap, queued) = swap_rig(old, new, stereo, fade, ctx, ctx)
+  guard queued is Ok(_) else { return false }
+  let keys = param_keys(old)
+  for key in param_keys(new) {
+    if !keys.contains(key) {
+      keys.push(key)
+    }
+  }
+  keys.push(Ctl::Param("ghost", Amount))
+  let key = keys[gen.next(keys.length())]
+  let param = match key {
+    Param(_, param) => param
+    Gate(_) => Amount
+  }
+  let value = swap_value(gen, param)
+  let active = graph_rig(old, stereo, ctx)
+  let pending = graph_rig(new, stereo, ctx)
+  let refusal = match (active.set)(key, value) {
+    Some(error) => Some((error, (active.last_rejection)()))
+    None =>
+      match (pending.set)(key, value) {
+        Some(error) => Some((error, (pending.last_rejection)()))
+        None => None
+      }
+  }
+  let old_ref = graph_rig(old, stereo, ctx)
+  let new_ref = graph_rig(new, stereo, ctx)
+  match ((swap.set)(key, value), refusal) {
+    (None, None) => {
+      ignore((old_ref.set)(key, value))
+      ignore((new_ref.set)(key, value))
+    }
+    (Some(error), Some((wanted, rejection))) => {
+      guard error == wanted && same((swap.last_rejection)(), rejection) else {
+        return false
+      }
+    }
+    _ => return false
+  }
+  let blocks = (fade + 63) / 64 + 2
+  crossfaded(
+    blocks_of(swap.block, blocks),
+    blocks_of(old_ref.block, blocks),
+    blocks_of(new_ref.block, blocks),
+    fade,
+    64,
+    if stereo {
+      2
+    } else {
+      1
+    },
+  )
+}
+
+///|
+test "prop: a hot swap crossfades equal-power into the queued graph, which takes the writes both graphs take" {
+  @qc.quick_check_fn(
+    seed => {
+      (swap_matches_model(seed, false) && swap_matches_model(seed, true)) catch {
+        _ => false
+      }
+    },
+    max_success=200,
+  )
+}

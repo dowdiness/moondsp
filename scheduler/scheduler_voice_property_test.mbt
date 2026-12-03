@@ -1,0 +1,247 @@
+///|
+priv struct SchedulerGen {
+  mut state : UInt32
+}
+
+///|
+fn SchedulerGen::SchedulerGen(seed : Int32) -> SchedulerGen {
+  { state: seed.reinterpret_as_uint() * 2654435761U + 1U, }
+}
+
+///|
+fn SchedulerGen::next(self : SchedulerGen, bound : Int32) -> Int32 {
+  self.state = self.state * 1664525U + 1013904223U
+  ((self.state >> 8) % bound.reinterpret_as_uint()).reinterpret_as_int()
+}
+
+///|
+fn SchedulerGen::between(
+  self : SchedulerGen,
+  low : Double,
+  high : Double,
+) -> Double {
+  low + (high - low) * self.next(10001).to_double() / 10000.0
+}
+
+///|
+/// The notes `kept` keeps, as a stack under "scope-root": those of group 0
+/// directly, those of groups 1 and 2 in a nested stack each; silence when it
+/// keeps none. Note `i`, of group `groups[i]`, plays pitch 60 + `i`.
+fn scope_doc(
+  groups : Array[Int32],
+  kept : (Int32) -> Bool,
+) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
+  let note = (i : Int32) => {
+    note_doc(pid("scope-note-\{i}"), 60.0 + i.to_double())
+  }
+  let docs = [ for i, group in groups if group == 0 && kept(i) => note(i) ]
+  for group in 1..<3 {
+    let members = [
+      for i, owner in groups if owner == group && kept(i) => note(i)
+    ]
+    if members.length() > 0 {
+      docs.push(
+        @pattern.PatternDoc::stack(id=pid("scope-group-\{group}"), docs=members),
+      )
+    }
+  }
+  if docs.length() == 0 {
+    @pattern.PatternDoc::silence(id=pid("scope-root"))
+  } else {
+    @pattern.PatternDoc::stack(id=pid("scope-root"), docs~)
+  }
+}
+
+///|
+/// A scheduler over two test pools, routing note `i` to `instruments[i]`.
+fn scope_scheduler(
+  instruments : Array[Int32],
+) -> (@scheduler.PatternScheduler, Array[@moondsp.VoicePool]) raise {
+  let (first, _, ctx) = make_test_pool()
+  let (second, _, _) = make_test_pool()
+  let pools = [first, second]
+  let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools~, route=sound => {
+    if sound is Note(_, pitch~) {
+      instruments[(pitch - 60.0).to_int()]
+    } else {
+      0
+    }
+  })
+  (sched, pools)
+}
+
+///|
+/// One to four sounding notes, some grouped in nested stacks, each on one of
+/// two instruments; then Kill, or a Retune muting one instrument's gain,
+/// applied to the voices of the root, a group, or a note. Kill detaches the
+/// notes under that node and silences their voices at once; Retune changes
+/// the voices of those notes on its instrument and detaches nothing. The
+/// counts say so, and the scheduler then sounds exactly as one that never
+/// played the selected notes.
+fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
+  let gen = SchedulerGen(seed)
+  let count = 1 + gen.next(4)
+  let instruments = Array::makei(count, _ => gen.next(2))
+  let groups = Array::makei(count, _ => gen.next(3))
+  let scope = gen.next(3 + count)
+  let node = match scope {
+    0 => pid("scope-root")
+    1 | 2 => pid("scope-group-\{scope}")
+    _ => pid("scope-note-\{scope - 3}")
+  }
+  let retuned = if gen.next(2) == 0 { None } else { Some(gen.next(2)) }
+  let selected = (i : Int32) => {
+    (
+      scope == 0 ||
+      ((scope == 1 || scope == 2) && groups[i] == scope) ||
+      scope == 3 + i
+    ) &&
+    (retuned is None || retuned == Some(instruments[i]))
+  }
+  let chosen = for i in 0..<count; total = 0 {
+    continue total + (if selected(i) { 1 } else { 0 })
+  } nobreak {
+    total
+  }
+  let (sched, pools) = scope_scheduler(instruments)
+  let (reference, reference_pools) = scope_scheduler(instruments)
+  sched.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(
+      scope_doc(groups, _ => true).lower().playback(),
+    ),
+  )
+  reference.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(
+      scope_doc(groups, i => !selected(i)).lower().playback(),
+    ),
+  )
+  let left = @moondsp.AudioBuffer::filled(128)
+  let right = @moondsp.AudioBuffer::filled(128)
+  let expected_left = @moondsp.AudioBuffer::filled(128)
+  let expected_right = @moondsp.AudioBuffer::filled(128)
+  sched.render_block(left, right)
+  reference.render_block(expected_left, expected_right)
+  let effect : @scheduler.ActiveVoiceEffect = match retuned {
+    None => Kill
+    Some(instrument) =>
+      Retune(
+        @scheduler.VoiceControlBatch(
+          instrument~,
+          (pools[instrument].slot(Gain).unwrap(), 0.0),
+        ),
+      )
+  }
+  let outcome = @scheduler.ActiveVoiceEffectOutcome()
+  guard sched.apply_pattern_voice_effect(
+      @scheduler.PatternVoiceScope::node(node),
+      effect,
+      outcome,
+    )
+    is None else {
+    return false
+  }
+  let counted = match retuned {
+    None =>
+      outcome.detached_note_count == chosen &&
+      outcome.retuned_voice_count == 0 &&
+      sched.active_note_count() == count - chosen &&
+      pools[0].active_voice_count() == reference_pools[0].active_voice_count() &&
+      pools[1].active_voice_count() == reference_pools[1].active_voice_count()
+    Some(_) =>
+      outcome.retuned_voice_count == chosen &&
+      outcome.detached_note_count == 0 &&
+      sched.active_note_count() == count
+  }
+  guard counted else { return false }
+  for _ in 0..<2 {
+    sched.render_block(left, right)
+    reference.render_block(expected_left, expected_right)
+    for i in 0..<128 {
+      guard left.get(i) == expected_left.get(i) &&
+        right.get(i) == expected_right.get(i) else {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: Kill and Retune act on exactly the voices their scope selects, Retune only on its instrument" {
+  @qc.quick_check_fn(
+    seed => effect_acts_on_its_scope(seed) catch { _ => false },
+    max_success=100,
+  )
+}
+
+///|
+/// A note with a random pan, either end included, and a random room, played
+/// beside the same note with neither, while every output starts with
+/// leftover audio. Each block the note's dry channels are the centred
+/// note's at the pan's equal-power gains over the centre's, and its send
+/// channels are the dry ones times the room.
+fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
+  let gen = SchedulerGen(seed)
+  let pan = match gen.next(4) {
+    0 => -1.0
+    1 => 1.0
+    _ => gen.between(-1.0, 1.0)
+  }
+  let room = match gen.next(4) {
+    0 => 0.0
+    1 => 1.0
+    _ => gen.between(0.0, 1.0)
+  }
+  let note = @pattern.ControlMap::single(Note, gen.between(48.0, 72.0))
+  let (_, sched, left, right) = make_test_sched()
+  let (_, centred, centre_left, centre_right) = make_test_sched()
+  sched.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(
+      @pattern.PatternDoc::pure(
+        id=pid("panned"),
+        value=played(note.set(Pan, pan).set(Room, room)),
+      )
+      .lower()
+      .playback(),
+    ),
+  )
+  centred.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(
+      @pattern.PatternDoc::pure(id=pid("centred"), value=played(note))
+      .lower()
+      .playback(),
+    ),
+  )
+  let send_left = @moondsp.AudioBuffer::filled(128)
+  let send_right = @moondsp.AudioBuffer::filled(128)
+  let left_scale = @moondsp.pan_left_gain(pan) / @moondsp.pan_left_gain(0.0)
+  let right_scale = @moondsp.pan_right_gain(pan) / @moondsp.pan_right_gain(0.0)
+  let close = (got : Double, wanted : Double) => (got - wanted).abs() < 1.0e-12
+  for _ in 0..<3 {
+    for buffer in [left, right, send_left, send_right] {
+      buffer.fill(gen.between(-1.0, 1.0))
+    }
+    sched.render_block_with_send(left, right, send_left, send_right)
+    centred.render_block(centre_left, centre_right)
+    guard centre_left.any(sample => sample != 0.0) else { return false }
+    for i in 0..<128 {
+      let dry_left = centre_left.get(i) * left_scale
+      let dry_right = centre_right.get(i) * right_scale
+      guard close(left.get(i), dry_left) &&
+        close(right.get(i), dry_right) &&
+        close(send_left.get(i), dry_left * room) &&
+        close(send_right.get(i), dry_right * room) else {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: a note's pan and room reach its voice, dry at the pan's gains and sent at room times dry" {
+  @qc.quick_check_fn(
+    seed => pan_and_room_reach_the_voice(seed) catch { _ => false },
+    max_success=100,
+  )
+}

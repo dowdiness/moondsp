@@ -23,6 +23,7 @@ let all_graph_params : Array[@graph.GraphParam] = [
 ///|
 /// A node of one kind, named "node", that may read "src" (mono) or "wide"
 /// (stereo), with the parameters it can set and a range to draw each from.
+/// `stereo` is whether the node's output is stereo.
 priv struct ParamCase {
   kind : @graph.DspNodeKind
   stereo : Bool
@@ -32,8 +33,73 @@ priv struct ParamCase {
 }
 
 ///|
-fn param_cases() -> Array[ParamCase] {
+/// A delay reading `input` whose maximum delay is `max_delay`; it draws its
+/// delay time from that whole domain.
+fn delay_case(input : String, stereo : Bool, max_delay : Double) -> ParamCase {
+  {
+    kind: Delay,
+    stereo,
+    gated: false,
+    params: [(Feedback, -0.9, 0.9), (DelayTime, 0.0, max_delay)],
+    make: v => {
+      @graph.DspNode::delay(
+        input~,
+        max_delay~,
+        delay=v(DelayTime),
+        feedback=v(Feedback),
+      )
+    },
+  }
+}
+
+///|
+/// The maximum delay of `case`'s delay node: the top of its delay-time range.
+fn case_max_delay(case : ParamCase) -> Double {
+  match case.params.iter().find_first(entry => entry.0 is DelayTime) {
+    Some((_, _, high)) => high
+    None => 0.0
+  }
+}
+
+///|
+/// The channel-keeping stages reading `input`.
+fn keeping_cases(input : String, stereo : Bool) -> Array[ParamCase] {
   [
+    {
+      kind: Gain,
+      stereo,
+      gated: false,
+      params: [(Amount, -2.0, 2.0)],
+      make: v => @graph.DspNode::gain(input, v(Amount)),
+    },
+    {
+      kind: Clip,
+      stereo,
+      gated: false,
+      params: [(Threshold, 0.1, 2.0)],
+      make: v => @graph.DspNode::clip(input, v(Threshold)),
+    },
+    {
+      kind: Biquad,
+      stereo,
+      gated: false,
+      params: [(Cutoff, 50.0, 10000.0), (Q, 0.3, 5.0)],
+      make: v => {
+        @graph.DspNode::biquad(
+          input~,
+          mode=LowPass,
+          cutoff_hz=v(Cutoff),
+          q=v(Q),
+        )
+      },
+    },
+    delay_case(input, stereo, 0.01),
+  ]
+}
+
+///|
+fn param_cases() -> Array[ParamCase] {
+  let cases : Array[ParamCase] = [
     {
       kind: Constant,
       stereo: false,
@@ -67,13 +133,6 @@ fn param_cases() -> Array[ParamCase] {
       stereo: false,
       gated: false,
       params: [(Amount, -2.0, 2.0)],
-      make: v => @graph.DspNode::gain("src", v(Amount)),
-    },
-    {
-      kind: Gain,
-      stereo: false,
-      gated: false,
-      params: [(Amount, -2.0, 2.0)],
       make: v => {
         @graph.DspNode::envelope_gain(
           input="src",
@@ -88,41 +147,6 @@ fn param_cases() -> Array[ParamCase] {
       gated: false,
       params: [(Position, -1.0, 1.0)],
       make: v => @graph.DspNode::pan("src", v(Position)),
-    },
-    {
-      kind: Clip,
-      stereo: false,
-      gated: false,
-      params: [(Threshold, 0.1, 2.0)],
-      make: v => @graph.DspNode::clip("src", v(Threshold)),
-    },
-    {
-      kind: Biquad,
-      stereo: false,
-      gated: false,
-      params: [(Cutoff, 50.0, 10000.0), (Q, 0.3, 5.0)],
-      make: v => {
-        @graph.DspNode::biquad(
-          input="src",
-          mode=LowPass,
-          cutoff_hz=v(Cutoff),
-          q=v(Q),
-        )
-      },
-    },
-    {
-      kind: Delay,
-      stereo: false,
-      gated: false,
-      params: [(Feedback, -0.9, 0.9), (DelayTime, 0.0, 0.01)],
-      make: v => {
-        @graph.DspNode::delay(
-          input="src",
-          max_delay=0.01,
-          delay=v(DelayTime),
-          feedback=v(Feedback),
-        )
-      },
     },
     {
       kind: Adsr,
@@ -186,6 +210,84 @@ fn param_cases() -> Array[ParamCase] {
       make: _ => @graph.DspNode::stereo_mixdown("wide"),
     },
   ]
+  cases.push_iter(keeping_cases("src", false).iter())
+  cases.push_iter(keeping_cases("wide", true).iter())
+  cases
+}
+
+///|
+/// Where a case's node plays: fed by a constant instead of an oscillator,
+/// inside a loop that mixes its output, scaled, back into "src", and
+/// followed by a tail that flips its channel count.
+priv struct ParamPlace {
+  constant : Bool
+  looped : Bool
+  tailed : Bool
+}
+
+///|
+let plain_place : ParamPlace = {
+  constant: false,
+  looped: false,
+  tailed: false,
+}
+
+///|
+fn ParamPlace::random(gen : ChannelsGen) -> ParamPlace {
+  {
+    constant: gen.next(2) == 0,
+    looped: gen.next(2) == 0,
+    tailed: gen.next(2) == 0,
+  }
+}
+
+///|
+/// Whether the graph of `case` at `place` plays stereo.
+fn param_stereo(case : ParamCase, place : ParamPlace) -> Bool {
+  case.stereo != place.tailed
+}
+
+///|
+/// The graph around the case's node at `place`. Only a mono node can feed
+/// the mono loop.
+fn param_document(
+  case : ParamCase,
+  place : ParamPlace,
+  value : (@graph.GraphParam) -> Double,
+) -> @graph.GraphDocument raise @graph.GraphDocumentError {
+  let source = if place.constant {
+    @graph.DspNode::constant(0.75)
+  } else {
+    @graph.DspNode::oscillator(Saw, 330.0)
+  }
+  let entries = if place.looped && !case.stereo {
+    [
+      ("osc", source),
+      ("src", @graph.DspNode::mix("osc", "fb")),
+      ("fb", @graph.DspNode::gain("node", 0.25)),
+    ]
+  } else {
+    [("src", source)]
+  }
+  entries.push(("wide", @graph.DspNode::pan("src", 0.3)))
+  entries.push(("node", (case.make)(value)))
+  let last = if place.tailed {
+    entries.push(
+      (
+        "tail",
+        if case.stereo {
+          @graph.DspNode::stereo_mixdown("node")
+        } else {
+          @graph.DspNode::pan("node", -0.4)
+        },
+      ),
+    )
+    "tail"
+  } else {
+    "node"
+  }
+  entries.push(("out", @graph.DspNode::output(last)))
+  @graph.GraphDocument::of(entries)
 }
 
 ///|
@@ -203,78 +305,50 @@ fn param_context() -> DspContext raise {
 }
 
 ///|
-/// A running graph around the case's node, with a `set` that writes one of
-/// its parameters through one of the public control paths, and the graph's
-/// `last_rejection`.
+/// A running graph around the case's node, compiled or played by a topology
+/// controller, with a `set` that writes one of its parameters through one of
+/// the public control paths, the graph's `last_rejection`, and its
+/// `reset_runtime_state` when it has one.
 priv struct ParamRig {
   process : () -> Array[Double]
   set : (@graph.GraphParam, Double) -> @graph.GraphControlError?
   last_rejection : () -> @graph.GraphRejection[Ctl]?
   gate : (Bool) -> Unit
+  reset : (() -> Unit)?
 }
 
 ///|
 fn param_rig(
   case : ParamCase,
+  place : ParamPlace,
   value : (@graph.GraphParam) -> Double,
   through_control : Bool,
+  controller : Bool,
   ctx : DspContext,
 ) -> ParamRig raise {
-  let template = controlled(
-    @graph.GraphDocument::of([
-      ("src", @graph.DspNode::oscillator(Saw, 330.0)),
-      ("wide", @graph.DspNode::pan("src", 0.3)),
-      ("node", (case.make)(value)),
-      ("out", @graph.DspNode::output("node")),
-    ]),
-  )
-  if case.stereo {
-    let dsp = @graph.StereoDsp::compile(template, ctx)
-    let left = AudioBuffer::filled(64)
-    let right = AudioBuffer::filled(64)
-    {
-      process: () => {
-        dsp.process(ctx, left, right)
-        Array::makei(128, i => {
-          if i < 64 {
-            left.get(i)
-          } else {
-            right.get(i - 64)
-          }
-        })
-      },
-      set: (param, v) => {
-        if through_control {
-          dsp.set_all(
-            staged(key => dsp.slot(key), [(Ctl::Param("node", param), v)]),
-          )
-        } else {
-          dsp.set(Ctl::Param("node", param), v)
-        }
-      },
-      last_rejection: () => dsp.last_rejection(),
-      gate: _ => (),
-    }
+  let document = param_document(case, place, value)
+  let stereo = param_stereo(case, place)
+  let (rig, reset) : (GraphRig, (() -> Unit)?) = if controller {
+    (controller_rig(document, ctl_bindings(document), stereo, 0, ctx).0, None)
+  } else if stereo {
+    (graph_rig(document, true, ctx), None)
   } else {
-    let dsp = @graph.Dsp::compile(template, ctx)
-    let out = AudioBuffer::filled(64)
-    {
-      process: () => {
-        dsp.process(ctx, out)
-        Array::makei(64, i => out.get(i))
-      },
-      set: (param, v) => {
-        if through_control {
-          dsp.set_all(
-            staged(key => dsp.slot(key), [(Ctl::Param("node", param), v)]),
-          )
-        } else {
-          dsp.set(Ctl::Param("node", param), v)
-        }
-      },
-      last_rejection: () => dsp.last_rejection(),
-      gate: on => ignore(dsp.set(Ctl::Gate("node"), if on { 1.0 } else { 0.0 })),
-    }
+    let dsp = @graph.Dsp::compile(controlled(document), ctx)
+    (mono_rig(dsp, ctx), Some(() => dsp.reset_runtime_state()))
+  }
+  {
+    process: rig.block,
+    set: (param, v) => {
+      let key = Ctl::Param("node", param)
+      if through_control {
+        (rig.set_all)([(key, v)])
+      } else {
+        (rig.set)(key, v)
+      }
+    },
+    last_rejection: rig.last_rejection,
+    gate: on => ignore((rig.set)(Ctl::Gate("node"), if on { 1.0 } else { 0.0 })),
+    reset,
   }
 }
 
@@ -304,6 +378,18 @@ fn param_default(case : ParamCase, param : @graph.GraphParam) -> Double {
 }
 
 ///|
+/// The case's defaults, with `value` for `param`.
+fn authored_with(
+  case : ParamCase,
+  param : @graph.GraphParam,
+  value : Double,
+) -> (@graph.GraphParam) -> Double {
+  p => if p == param { value } else { param_default(case, p) }
+}
+
+///|
+/// Setting a parameter sounds as authoring it, wherever its node plays; a
+/// reset then sounds as the graph authored with its defaults.
 fn setting_matches_authoring(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = param_context()
@@ -311,21 +397,34 @@ fn setting_matches_authoring(seed : Int32) -> Bool raise {
     for entry in case.params {
       let (param, low, high) = entry
       let value = gen.between(low, high)
+      let place = ParamPlace::random(gen)
+      let defaults = p => param_default(case, p)
       let authored = param_rig(
         case,
-        p => if p == param { value } else { param_default(case, p) },
+        place,
+        authored_with(case, param, value),
+        false,
         false,
         ctx,
       )
       let set = param_rig(
         case,
-        p => param_default(case, p),
+        place,
+        defaults,
+        gen.next(2) == 0,
         gen.next(2) == 0,
         ctx,
       )
       guard (set.set)(param, value) is None &&
         param_runs(authored, case.gated) == param_runs(set, case.gated) else {
         return false
+      }
+      if set.reset is Some(reset) {
+        reset()
+        let fresh = param_rig(case, place, defaults, false, false, ctx)
+        guard param_runs(set, case.gated) == param_runs(fresh, case.gated) else {
+          return false
+        }
       }
     }
   }
@@ -345,12 +444,7 @@ fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   for case in param_cases() {
     let graph = @graph.AnalyzedGraph::analyze(
-      @graph.GraphDocument::of([
-        ("src", @graph.DspNode::oscillator(Saw, 330.0)),
-        ("wide", @graph.DspNode::pan("src", 0.3)),
-        ("node", (case.make)(p => param_default(case, p))),
-        ("out", @graph.DspNode::output("node")),
-      ]),
+      param_document(case, plain_place, p => param_default(case, p)),
     )
     for param in all_graph_params {
       let listed = case.params.iter().any(entry => entry.0 == param)

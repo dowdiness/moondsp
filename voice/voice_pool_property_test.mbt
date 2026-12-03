@@ -20,10 +20,13 @@ fn PoolGen::between(self : PoolGen, low : Double, high : Double) -> Double {
 }
 
 ///|
-fn pool_graph() -> @graph.AnalyzedGraph raise {
+fn pool_graph(
+  waveform : @dsp.Waveform,
+  release : Double,
+) -> @graph.AnalyzedGraph raise {
   @graph.AnalyzedGraph::analyze(
     @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(Saw, 220.0)),
+      ("osc", @graph.DspNode::oscillator(waveform, 220.0)),
       (
         "filter",
         @graph.DspNode::biquad(
@@ -35,12 +38,7 @@ fn pool_graph() -> @graph.AnalyzedGraph raise {
       ),
       (
         "env",
-        @graph.DspNode::adsr(
-          attack=0.0005,
-          decay=0.001,
-          sustain=0.6,
-          release=0.002,
-        ),
+        @graph.DspNode::adsr(attack=0.0005, decay=0.001, sustain=0.6, release~),
       ),
       ("shaped", @graph.DspNode::mul("filter", "env")),
       ("out", @graph.DspNode::output("shaped")),
@@ -49,86 +47,171 @@ fn pool_graph() -> @graph.AnalyzedGraph raise {
 }
 
 ///|
-/// A voice whose note gates its envelope and sets its pitch and cutoff.
-fn pool_template() -> @graph.BoundTemplate[@control.Control] raise {
-  @graph.BoundTemplate::of(pool_graph(), [
-    @graph.ControlBinding::graph(
-      key=Note,
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @graph.ControlBinding::graph(key=Lpf, node="filter", param=Cutoff),
-    @graph.ControlBinding::gate(key=Gate, node="env"),
-  ])
+/// Templates of one voice graph whose note gates its envelope and sets its
+/// pitch: the first also sets the cutoff, the second binds nothing more, the
+/// third sets half the cutoff and each envelope stage.
+fn pool_templates() -> Array[@graph.BoundTemplate[@control.Control]] raise {
+  let note = @graph.ControlBinding::graph(
+    key=@control.Control::Note,
+    node="osc",
+    param=Frequency,
+    unit=MidiToHz,
+  )
+  let gate = @graph.ControlBinding::gate(key=@control.Control::Gate, node="env")
+  [
+    @graph.BoundTemplate::of(pool_graph(Saw, 0.002), [
+      note,
+      @graph.ControlBinding::graph(key=Lpf, node="filter", param=Cutoff),
+      gate,
+    ]),
+    @graph.BoundTemplate::of(pool_graph(Square, 0.004), [note, gate]),
+    @graph.BoundTemplate::of(pool_graph(Saw, 0.003), [
+      note,
+      @graph.ControlBinding::graph(
+        key=Lpf,
+        node="filter",
+        param=Cutoff,
+        scale=0.5,
+      ),
+      @graph.ControlBinding::graph(key=Attack, node="env", param=Attack),
+      @graph.ControlBinding::graph(key=Decay, node="env", param=Decay),
+      @graph.ControlBinding::graph(key=Sustain, node="env", param=Sustain),
+      @graph.ControlBinding::graph(key=Release, node="env", param=Release),
+      gate,
+    ]),
+  ]
 }
 
 ///|
-/// The same graph and targets, keyed so a lone graph can be driven directly:
-/// 0 is the pitch, 1 the cutoff, 2 the gate.
-fn lone_template() -> @graph.BoundTemplate[Int32] raise {
-  @graph.BoundTemplate::of(pool_graph(), [
-    @graph.ControlBinding::graph(
-      key=0,
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @graph.ControlBinding::graph(key=1, node="filter", param=Cutoff),
-    @graph.ControlBinding::gate(key=2, node="env"),
-  ])
+/// A value for `key`: mostly one the voice graph takes, sometimes `NaN` or
+/// far outside it.
+fn drawn_value(gen : PoolGen, key : @control.Control) -> Double {
+  match gen.next(16) {
+    0 => 0.0 / 0.0
+    1 => -5.0
+    2 => 30000.0
+    _ =>
+      match key {
+        Note => gen.between(40.0, 80.0)
+        Lpf => gen.between(200.0, 8000.0)
+        Attack | Decay | Release => gen.between(0.0, 0.003)
+        _ => gen.between(0.0, 1.0)
+      }
+  }
 }
 
 ///|
-/// Random note-ons (some with an out-of-range cutoff), note-offs of current
-/// and stale handles, and blocks. Each accepted note lands on the slot the
-/// stealing rule picks; the pool sounds as the sum, in slot order, of lone
-/// graphs that got the same writes, panned to the centre; a rejected note
-/// changes nothing.
+/// Whether a voice control returned `result` as `refusal` says: nothing
+/// when it applies, else the kind of the refusal.
+fn returned_as(
+  result : @voice.VoiceControlError?,
+  refusal : @voice.VoiceRejection?,
+) -> Bool {
+  match (result, refusal) {
+    (None, None) => true
+    (Some(InvalidVoiceHandle), Some(InvalidVoiceHandle(_))) => true
+    (Some(Graph), Some(Graph(_))) => true
+    _ => false
+  }
+}
+
+///|
+/// Whether two refusals are the same, a refused `NaN` matching `NaN`.
+fn same_refusal(
+  got : @voice.VoiceRejection?,
+  wanted : @voice.VoiceRejection?,
+) -> Bool {
+  @debug.to_string(got) == @debug.to_string(wanted)
+}
+
+///|
+/// Random notes, note-offs, kills, single, batched and multi-voice writes to
+/// current and stale handles, template switches, and blocks. Each slot is
+/// modelled by a lone graph of the template current at its note: Active
+/// from its note, Releasing from its note-off, Idle once killed or once its
+/// graph finishes a block. A handle names a voice while it is its slot's
+/// newest and the slot is not Idle; any other handle is refused, naming it.
+/// A note lands on the first idle slot, else the oldest releasing, else the
+/// oldest; every write goes to the voice's graph as the lone graph takes it,
+/// a batch addressed by the current template's slots, all of it or nothing.
+/// After every step each handle's state, the count of sounding voices and
+/// the last refusal are as modelled, and the pool sounds as the sum, in slot
+/// order, of the sounding lone graphs, centred, with nothing to sanitize.
 fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
+  let templates = pool_templates()
+  let mut current = gen.next(templates.length())
   let voices = 1 + gen.next(4)
-  let pool = @voice.VoicePool(pool_template(), ctx, max_voices=voices)
-  let lone = lone_template()
-  // Per slot: its lone graph, its newest handle and when that note began.
-  let graphs : Array[@graph.Dsp[Int32]?] = Array::make(voices, None)
+  let pool = @voice.VoicePool(templates[current], ctx, max_voices=voices)
+  // Per slot: the lone graph while its voice sounds, its state, its newest
+  // handle and when that note began.
+  let graphs : Array[@graph.Dsp[@control.Control]?] = Array::make(voices, None)
+  let states = Array::make(voices, @voice.VoiceState::Idle)
   let handles : Array[@voice.VoiceHandle?] = Array::make(voices, None)
   let orders = Array::make(voices, 0)
   let issued : Array[@voice.VoiceHandle] = []
   let mut order = 0
+  let mut rejection : @voice.VoiceRejection? = None
   let start = @voice.NoteStart()
   let left = @dsp.AudioBuffer::filled(64)
   let right = @dsp.AudioBuffer::filled(64)
   let out = @dsp.AudioBuffer::filled(64)
   let centre_left = @dsp.pan_left_gain(0.0)
   let centre_right = @dsp.pan_right_gain(0.0)
-  for _ in 0..<(4 + gen.next(30)) {
-    match gen.next(5) {
-      0 | 1 => {
-        let note = gen.between(40.0, 80.0)
-        let cutoff = match gen.next(6) {
-          0 => 30000.0
-          1 => -5.0
-          _ => gen.between(200.0, 8000.0)
-        }
-        let with_cutoff = gen.next(4) != 0
-        let controls = Map::from_array(
-          if with_cutoff {
-            [(@control.Control::Note, note), (Lpf, cutoff)]
-          } else {
-            [(@control.Control::Note, note)]
-          },
-        )
-        // Every slot's state before the note: the stealing rule picks the
-        // first idle slot, else the oldest releasing voice, else the oldest.
-        let states = Array::makei(voices, slot => {
-          match handles[slot] {
-            None => @voice.VoiceState::Idle
-            Some(h) => pool.voice_state(h)
+  let sounding = (handle : @voice.VoiceHandle) => {
+    handles[handle.slot()] == Some(handle) && !(states[handle.slot()] is Idle)
+  }
+  let state_of = (handle : @voice.VoiceHandle) => {
+    if handles[handle.slot()] == Some(handle) {
+      states[handle.slot()]
+    } else {
+      @voice.VoiceState::Idle
+    }
+  }
+  let stale = (handle : @voice.VoiceHandle) => {
+    Some(@voice.VoiceRejection::InvalidVoiceHandle(handle))
+  }
+  let refused_by = (graph : @graph.Dsp[@control.Control]) => {
+    Some(@voice.VoiceRejection::Graph(graph.last_rejection().unwrap()))
+  }
+  let any_handle = () => issued[gen.next(issued.length())]
+  let staged = () => {
+    let keys = templates[current].bindings().keys()
+    let count = 1 + gen.next(3)
+    let batch = @graph.ControlBatch(count)
+    for _ in 0..<count {
+      let key = keys[gen.next(keys.length())]
+      if pool.slot(key) is Some(slot) {
+        batch.push(slot, drawn_value(gen, key))
+      }
+    }
+    batch
+  }
+  for step in 0..<=(4 + gen.next(40)) {
+    guard issued
+      .iter()
+      .all(handle => pool.voice_state(handle) == state_of(handle)) &&
+      pool.active_voice_count() ==
+      states.iter().filter(state => !(state is Idle)).count() &&
+      same_refusal(pool.last_rejection(), rejection) else {
+      return false
+    }
+    if step == 0 {
+      continue
+    }
+    let (result, refusal) : (@voice.VoiceControlError?, @voice.VoiceRejection?) = match
+      gen.next(11) {
+      0 | 1 | 2 => {
+        let controls : Map[@control.Control, Double] = Map([
+          (Note, drawn_value(gen, Note)),
+        ])
+        for key in [@control.Control::Lpf, Attack, Decay, Sustain, Release] {
+          if gen.next(2) == 0 {
+            controls[key] = drawn_value(gen, key)
           }
-        })
-        let pick = (wanted : @voice.VoiceState) => {
+        }
+        let oldest = (wanted : @voice.VoiceState) => {
           let mut best = -1
           for slot in 0..<voices {
             if states[slot] == wanted &&
@@ -140,57 +223,143 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         }
         let mut expected = -1
         for slot in 0..<voices {
-          if expected < 0 && states[slot] == Idle {
+          if expected < 0 && states[slot] is Idle {
             expected = slot
           }
         }
         if expected < 0 {
-          expected = pick(Releasing)
+          expected = oldest(Releasing)
         }
         if expected < 0 {
-          expected = pick(Active)
+          expected = oldest(Active)
         }
+        let template = templates[current]
+        let keys = template.bindings().keys()
+        let onset = @graph.ControlBatch(keys.length())
+        for key in keys {
+          if !(key is Gate) &&
+            controls.get(key) is Some(value) &&
+            !value.is_nan() {
+            onset.push(template.slot(key).unwrap(), value)
+          }
+        }
+        if template.slot(Gate) is Some(gate) {
+          onset.push(gate, 1.0)
+        }
+        let lone = @graph.Dsp::compile(template, ctx)
         let before = start.handle()
         let result = pool.note_on(controls, start)
-        if with_cutoff && !(cutoff > 0.0 && cutoff < 24000.0) {
-          guard result is Some(Graph) &&
-            pool.last_rejection()
-            is Some(Graph(InvalidParamValue(Lpf, "filter", Cutoff, got, ..))) &&
-            got == cutoff &&
-            start.handle() == before else {
+        if lone.restart(onset) is Some(_) {
+          guard start.handle() == before else { return false }
+          (result, refused_by(lone))
+        } else {
+          guard start.handle().slot() == expected else { return false }
+          graphs[expected] = Some(lone)
+          states[expected] = Active
+          handles[expected] = Some(start.handle())
+          orders[expected] = order
+          order += 1
+          issued.push(start.handle())
+          (result, None)
+        }
+      }
+      3 if issued.length() > 0 => {
+        let handle = any_handle()
+        let result = pool.note_off(handle)
+        if sounding(handle) {
+          states[handle.slot()] = Releasing
+          guard graphs[handle.slot()].unwrap().set(Gate, 0.0) is None else {
             return false
           }
-          continue
+          (result, None)
+        } else {
+          (result, stale(handle))
         }
-        guard result is None else { return false }
-        let slot = start.handle().slot()
-        guard slot == expected else { return false }
-        let graph = @graph.Dsp::compile(lone, ctx)
-        guard graph.set(0, note) is None &&
-          (!with_cutoff || graph.set(1, cutoff) is None) &&
-          graph.set(2, 1.0) is None else {
-          return false
-        }
-        graphs[slot] = Some(graph)
-        handles[slot] = Some(start.handle())
-        orders[slot] = order
-        order += 1
-        issued.push(start.handle())
       }
-      2 => {
-        guard issued.length() > 0 else { continue }
-        let target = issued[gen.next(issued.length())]
-        let sounding = !(pool.voice_state(target) is Idle)
-        match pool.note_off(target) {
-          None => {
-            guard sounding else { return false }
-            guard graphs[target.slot()].unwrap().set(2, 0.0) is None else {
-              return false
-            }
-          }
-          Some(InvalidVoiceHandle) => if sounding { return false }
-          Some(_) => return false
+      4 if issued.length() > 0 => {
+        let handle = any_handle()
+        let result = pool.kill(handle)
+        if sounding(handle) {
+          states[handle.slot()] = Idle
+          graphs[handle.slot()] = None
+          (result, None)
+        } else {
+          (result, stale(handle))
         }
+      }
+      5 if issued.length() > 0 => {
+        let handle = any_handle()
+        let key = [@control.Control::Note, Lpf, Gate, Attack, Sustain, Pan][gen.next(
+            6,
+          )]
+        let value = drawn_value(gen, key)
+        let result = pool.apply_voice_control(handle, key, value)
+        let refusal = if !sounding(handle) {
+          stale(handle)
+        } else if key is Gate {
+          Some(Graph(UnknownKey(Gate, entry=None)))
+        } else {
+          let graph = graphs[handle.slot()].unwrap()
+          if graph.set(key, value) is Some(_) {
+            refused_by(graph)
+          } else {
+            None
+          }
+        }
+        (result, refusal)
+      }
+      6 if issued.length() > 0 => {
+        let handle = any_handle()
+        let batch = staged()
+        let result = pool.apply_voice_controls(handle, batch)
+        let refusal = if !sounding(handle) {
+          stale(handle)
+        } else {
+          let graph = graphs[handle.slot()]
+            .unwrap()
+            .addressed_by(templates[current])
+          if graph.set_all(batch) is Some(_) {
+            refused_by(graph)
+          } else {
+            None
+          }
+        }
+        (result, refusal)
+      }
+      7 if issued.length() > 0 => {
+        let targets = Array::makei(1 + gen.next(3), _ => any_handle())
+        let batch = staged()
+        let result = @voice.apply_controls_to_voices(
+          targets.map(handle => (pool, handle)),
+          batch,
+        )
+        let mut refusal = None
+        let checked = []
+        for handle in targets {
+          guard sounding(handle) else {
+            refusal = stale(handle)
+            break
+          }
+          let graph = graphs[handle.slot()]
+            .unwrap()
+            .addressed_by(templates[current])
+          guard graph.check_all(batch) is None else {
+            refusal = refused_by(graph)
+            break
+          }
+          checked.push(graph)
+        }
+        if refusal is None {
+          for graph in checked {
+            ignore(graph.set_all(batch))
+          }
+        }
+        (result, refusal)
+      }
+      8 => {
+        current = gen.next(templates.length())
+        pool.set_template(templates[current])
+        (None, None)
       }
       _ => {
         left.fill(0.0)
@@ -205,21 +374,31 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
             expected_left[i] = expected_left[i] + out.get(i) * centre_left
             expected_right[i] = expected_right[i] + out.get(i) * centre_right
           }
+          if graph.is_voice_finished() {
+            states[slot] = Idle
+            graphs[slot] = None
+          }
         }
+        guard pool.last_sanitized_count() == 0 else { return false }
         for i in 0..<64 {
           guard left.get(i) == expected_left[i] &&
             right.get(i) == expected_right[i] else {
             return false
           }
         }
+        (None, None)
       }
+    }
+    guard returned_as(result, refusal) else { return false }
+    if refusal is Some(_) {
+      rejection = refusal
     }
   }
   true
 }
 
 ///|
-test "prop: a voice pool sounds as lone graphs given the same writes, on the slots the stealing rule picks" {
+test "prop: a voice pool sounds as lone graphs given the same writes, its voices' states and refusals as modelled" {
   @qc.quick_check_fn(
     seed => pool_matches_lone_graphs(seed) catch { _ => false },
     max_success=300,
