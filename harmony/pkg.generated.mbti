@@ -13,6 +13,13 @@ pub(all) suberror InvalidVoicing
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum Bass {
+  AnyTone
+  Root
+  Tone(PitchClass)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Chord {
   root : PitchClass
   quality : ChordQuality
@@ -21,6 +28,7 @@ pub fn Chord::Chord(PitchClass, ChordQuality) -> Self
 pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, Int32) -> Self
+pub fn Chord::voicings(Self, low~ : Int32, high~ : Int32, bass? : Bass, spacing? : Spacing, max_tones? : Int32) -> Array[Voicing]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ChordQuality {
@@ -58,6 +66,13 @@ pub fn Key::seventh(Self, Int32) -> Chord?
 pub fn Key::triad(Self, Int32) -> Chord?
 
 #derive(Eq, @debug.Debug)
+pub struct LeadingCost {
+  semitone : Int32
+  moved_voice : Int32
+}
+pub fn LeadingCost::LeadingCost(semitone? : Int32, moved_voice? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Mode {
   Major
   Minor
@@ -72,11 +87,35 @@ pub fn PitchClass::semitone(Self) -> Int32
 pub fn PitchClass::transpose(Self, Int32) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Spacing {
+  Close
+  Drop2
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Transition {
+  target : Voicing
+  moves : Array[VoiceMove]
+  displacement : Int32
+  cost : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceMove {
+  Keep(Int32)
+  Move(Int32, Int32)
+  Add(Int32)
+  Remove(Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Voicing {
   // private fields
 }
 pub fn Voicing::Voicing(Array[Int32]) -> Self raise InvalidVoicing
+pub fn Voicing::lead_to(Self, Array[Self], cost? : LeadingCost) -> Transition?
 pub fn Voicing::pitches(Self) -> Array[Int32]
+pub fn Voicing::transition_to(Self, Self, cost? : LeadingCost) -> Transition
 
 // Type aliases
 

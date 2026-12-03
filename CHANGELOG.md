@@ -37,6 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `harmony` voices and leads chords (#330). `Chord::voicings` lists close or
+  drop-2 voicings in a pitch range with a chosen bass, omitting only the
+  perfect fifth to fit `max_tones`. `Voicing::transition_to` plans
+  `Keep`/`Move`/`Add`/`Remove` per voice, keeping common tones and pairing
+  the rest with least semitone displacement across unequal voice counts;
+  `Voicing::lead_to` picks the cheapest candidate under an explicit
+  `LeadingCost`. `examples/voice-leading-ab.mini` compares three strategies
+  by ear.
 - `harmony` names chords without strings: `PitchClass`, `ChordQuality`,
   `Chord` (a root and a quality, with no octave), `Key` with diatonic
   `triad` and `seventh` on degrees 1 to 7, and `Voicing`, strictly ascending

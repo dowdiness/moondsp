@@ -71,3 +71,101 @@ test "chord buttons follow the key" {
   @debug.assert_eq({ ..buttons, octave: 9, }.press(0), None)
 }
 ```
+
+## Voicings and voice leading
+
+`Chord::voicings` lists the voicings of a chord that fit a pitch range, with
+an optional bass tone (an inversion) and spacing: `Close`, or `Drop2`, which
+drops the second-highest tone an octave and opens a triad. When a chord has
+more tones than `max_tones`, only its perfect fifth is left out; a chord that
+needs more omissions has no voicing. An impossible range or bass leaves the
+list empty.
+
+`Voicing::transition_to` plans the move from one voicing to another as a
+`Keep`, `Move`, `Add` or `Remove` per voice. Common tones are kept, as many
+voices as possible continue, and the rest pair up with the least semitone
+displacement. `Voicing::lead_to` picks the cheapest of several candidates
+under an explicit `LeadingCost`: semitones moved, and optionally a price per
+moved voice that prefers common tones. Neither is a measure of musical
+quality; they are policies to compare by ear. Timing, glides and note
+lifecycle belong to the player.
+
+### Comparing strategies by ear
+
+This consumer voices C, Am, F, G7 three ways and writes each as Mini
+pitch sets. [`examples/voice-leading-ab.mini`](../examples/voice-leading-ab.mini)
+plays them one after another, so the strategies can be heard back to back.
+
+```mbt check
+///|
+/// Each chord voiced by `choose` from the previous voicing.
+fn progression(
+  start : @harmony.Voicing,
+  chords : Array[@harmony.Chord],
+  choose : (@harmony.Voicing, @harmony.Chord) -> @harmony.Voicing,
+) -> Array[@harmony.Voicing] {
+  let voiced = [start]
+  for chord in chords {
+    voiced.push(choose(voiced[voiced.length() - 1], chord))
+  }
+  voiced
+}
+
+///|
+fn mini(voicings : Array[@harmony.Voicing]) -> String {
+  voicings
+  .map(v => "{" + v.pitches().map(pitch => pitch.to_string()).join(",") + "}")
+  .join(" ")
+}
+
+///|
+fn total_displacement(voicings : Array[@harmony.Voicing]) -> Int32 {
+  let mut total = 0
+  for i in 1..<voicings.length() {
+    total += voicings[i - 1].transition_to(voicings[i]).displacement
+  }
+  total
+}
+
+///|
+test "three strategies for C Am F G7" {
+  let root = @harmony.PitchClass(0)
+  let c4 = @harmony.Chord(root, Major).root_position(4)
+  let rest = [
+    @harmony.Chord(root.transpose(9), Minor),
+    @harmony.Chord(root.transpose(5), Major),
+    @harmony.Chord(root.transpose(7), Dominant7),
+  ]
+  // A: every chord in root position from the octave below C4.
+  let parallel = progression(c4, rest, (_, chord) => {
+    chord.root_position(3) catch {
+      _ => panic()
+    }
+  })
+  // B: the nearest close voicing in a two-octave window.
+  let nearest = progression(c4, rest, (from, chord) => {
+    from.lead_to(chord.voicings(low=52, high=76)).unwrap().target
+  })
+  // C: open drop-2 voicings with the bass on the root, preferring common
+  // tones; it starts from C's own drop-2 voicing.
+  let open_start = @harmony.Voicing([48, 55, 64])
+  let open = progression(open_start, rest, (from, chord) => {
+    let candidates = chord.voicings(low=36, high=76, bass=Root, spacing=Drop2)
+    from.lead_to(candidates, cost=@harmony.LeadingCost(moved_voice=2)).unwrap().target
+  })
+  @debug.assert_eq(
+    mini(parallel),
+    "{60,64,67} {57,60,64} {53,57,60} {55,59,62,65}",
+  )
+  @debug.assert_eq(
+    mini(nearest),
+    "{60,64,67} {60,64,69} {60,65,69} {59,62,65,67}",
+  )
+  @debug.assert_eq(mini(open), "{48,55,64} {45,52,60} {41,48,57} {43,50,53,59}")
+  // B moves least. A and C move as far, but C keeps a root bass under open
+  // spacing; which sounds better is for the listener.
+  @debug.assert_eq([parallel, nearest, open].map(total_displacement), [
+    27, 6, 27,
+  ])
+}
+```
