@@ -96,15 +96,18 @@ test "prop: a format is refused or not whatever the score, and an accepted one i
       let at_format = text => {
         try {
           let report = @check.check(text, sample_rate~, block_size~)
-          Some(
+          (
+            true,
             report.sample_rate == sample_rate && report.block_size == block_size,
           )
         } catch {
-          _ => None
+          UnsupportedFormat(sample_rate=rate, block_size=block) =>
+            (false, rate == sample_rate && block == block_size)
+          UnreadableSource(_) => (false, false)
         }
       }
       let (first, second) = (at_format(a), at_format(b))
-      (first is Some(_)) == (second is Some(_)) && first is (None | Some(true))
+      first.0 == second.0 && first.1 && second.1
     }),
     max_success=150,
   )

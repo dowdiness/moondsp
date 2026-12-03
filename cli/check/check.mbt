@@ -53,13 +53,21 @@ pub struct Report {
 ///|
 #derive(Eq, @debug.Debug)
 pub(all) suberror CheckError {
-  CheckError(String)
+  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+  UnreadableSource(@mini.DraftEditError)
 }
 
 ///|
 pub fn CheckError::message(self : CheckError) -> String {
-  let CheckError(message) = self
-  message
+  match self {
+    UnsupportedFormat(sample_rate~, block_size~) =>
+      "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz"
+    UnreadableSource(InvalidEdit(message)) =>
+      "cannot read the source: \{message}"
+    UnreadableSource(WrongBase) => "cannot read the source: stale draft version"
+    UnreadableSource(IdentityExhausted) =>
+      "cannot read the source: source identities exhausted"
+  }
 }
 
 ///|
@@ -69,9 +77,7 @@ pub fn check(
   block_size~ : Int32,
 ) -> Report raise CheckError {
   let report = verdict => { sample_rate, block_size, verdict, }
-  let unsupported = CheckError(
-    "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz",
-  )
+  let unsupported = UnsupportedFormat(sample_rate~, block_size~)
   guard @scheduler.max_query_window_for(
       sample_rate=sample_rate.to_double(),
       block_size~,
@@ -88,9 +94,7 @@ pub fn check(
   ) catch {
     _ => raise unsupported
   }
-  let draft = @mini.Draft(text) catch {
-    error => raise CheckError("cannot read the source: \{draft_error(error)}")
-  }
+  let draft = @mini.Draft(text) catch { error => raise UnreadableSource(error) }
   draft.check_playback_within(window) |> ignore
   let input = match draft.prepare_playback() {
     Ok(input) => input
@@ -109,15 +113,6 @@ pub fn check(
     abort("a player that admitted a score has a mode")
   }
   report(Accepted(kind~, bpm=player.bpm()))
-}
-
-///|
-fn draft_error(error : @mini.DraftEditError) -> String {
-  match error {
-    InvalidEdit(message) => message
-    WrongBase => "stale draft version"
-    IdentityExhausted => "source identities exhausted"
-  }
 }
 
 ///|

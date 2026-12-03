@@ -72,7 +72,10 @@ pub async fn run_cli() -> Unit noraise {
 fn error_message(error : Error) -> String {
   match error {
     UsageError(message) => message
-    @check.CheckError(message) => message
+    @check.CheckError::UnsupportedFormat(sample_rate~, block_size~) =>
+      @check.CheckError::UnsupportedFormat(sample_rate~, block_size~).message()
+    @check.CheckError::UnreadableSource(error) =>
+      @check.CheckError::UnreadableSource(error).message()
     error => {
       let text = "\{error}"
       match text.strip_prefix("error: ") {

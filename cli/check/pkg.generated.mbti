@@ -14,7 +14,8 @@ pub fn check(String, sample_rate~ : Int32, block_size~ : Int32) -> Report raise 
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror CheckError {
-  CheckError(String)
+  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+  UnreadableSource(@mini.DraftEditError)
 }
 pub fn CheckError::message(Self) -> String
 
