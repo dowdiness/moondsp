@@ -3,6 +3,8 @@
 /// controls addressed by key.
 struct Dsp[K] {
   raw : @runtime.Dsp
+  /// The bindings of the template it was compiled from.
+  bindings : ControlBindingMap[K]
   slots : SlotTable[K]
   /// Why the last control it refused was refused.
   rejection : Rejection[K]
@@ -18,9 +20,14 @@ struct StereoDsp[K] {
 }
 
 ///|
-/// `raw` with its controls addressed by `slots`, and no rejection yet.
-fn[K] Dsp::of(raw : @runtime.Dsp, slots : SlotTable[K]) -> Dsp[K] {
-  { raw, slots, rejection: Rejection(slots), }
+/// `raw`, compiled from a template with `bindings`, with its controls
+/// addressed by `slots`, and no rejection yet.
+fn[K] Dsp::of(
+  raw : @runtime.Dsp,
+  bindings : ControlBindingMap[K],
+  slots : SlotTable[K],
+) -> Dsp[K] {
+  { raw, bindings, slots, rejection: Rejection(slots), }
 }
 
 ///|
@@ -66,7 +73,7 @@ pub fn[K] Dsp::compile(
   let raw = @runtime.Dsp::compile(template.graph.raw(), context) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
-  Dsp::of(raw, template.bindings.slots)
+  Dsp::of(raw, template.bindings, template.bindings.slots)
 }
 
 ///|

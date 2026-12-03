@@ -9,8 +9,6 @@ import {
 }
 
 // Values
-pub fn gate_accepts(Double) -> Bool
-
 pub fn midi_to_hz(Double) -> Double
 
 // Errors
@@ -51,26 +49,6 @@ pub fn ControlBatch::push(Self, Int32, Double) -> Bool
 pub fn ControlBatch::slot(Self, Int32) -> Int32
 pub fn ControlBatch::value(Self, Int32) -> Double
 
-pub enum ControlRejection {
-  BatchCapacityExceeded
-  UnknownSlot
-  Rejected
-}
-
-#derive(Eq, @debug.Debug)
-pub struct ControlTable[T] {
-  // private fields
-}
-pub fn[T] ControlTable::ControlTable(ReadOnlyArray[ReadOnlyArray[T]?]) -> Self[T]
-pub fn[T : SlotTarget] ControlTable::apply(Self[T], CompiledGraph, Int32, Double) -> Unit
-pub fn[T : SlotTarget] ControlTable::apply_batch(Self[T], CompiledGraph, ControlBatch) -> Unit
-pub fn[T : SlotTarget] ControlTable::check(Self[T], CompiledGraph, Int32, Double, RejectionSite) -> ControlRejection?
-pub fn[T : SlotTarget] ControlTable::check_batch(Self[T], CompiledGraph, ControlBatch, RejectionSite) -> ControlRejection?
-pub fn[T] ControlTable::length(Self[T]) -> Int32
-pub fn[T] ControlTable::row(Self[T], Int32) -> ReadOnlyArray[T]?
-pub fn[T : SlotTarget] ControlTable::update(Self[T], CompiledGraph, ControlBatch, RejectionSite) -> ControlRejection?
-pub fn[T : SlotTarget] ControlTable::write(Self[T], CompiledGraph, Int32, Double, RejectionSite) -> ControlRejection?
-
 type Dsp
 pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError
 pub fn Dsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self raise GraphCompileError
@@ -83,19 +61,6 @@ pub fn Dsp::mark_samples(Self) -> Unit
 pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn Dsp::raw_graph(Self) -> CompiledGraph
 pub fn Dsp::reset_runtime_state(Self) -> Unit
-
-pub(all) enum KeyTarget {
-  Param(@model.ParamTarget)
-  Gate(Int32)
-}
-pub impl SlotTarget for KeyTarget
-
-pub struct RejectionSite {
-  mut slot : Int32
-  mut target : Int32
-  mut value : Double
-}
-pub fn RejectionSite::RejectionSite() -> Self
 
 type StereoDsp
 pub fn StereoDsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError
@@ -110,7 +75,3 @@ pub fn StereoDsp::raw_graph(Self) -> CompiledGraph
 // Type aliases
 
 // Traits
-pub(open) trait SlotTarget {
-  fn accepts(Self, CompiledGraph, Double) -> Bool
-  fn apply(Self, CompiledGraph, Double) -> Unit
-}

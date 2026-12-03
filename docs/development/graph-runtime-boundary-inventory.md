@@ -222,12 +222,6 @@ split candidates by themselves.
 | Symbol | Category | Notes |
 | --- | --- | --- |
 | `midi_to_hz` | R | The one statement of MIDI-to-Hz conversion for bound keys. |
-| `SlotTarget` | R | What a control slot sets: whether a compiled graph takes a value there, and setting it. The public `BoundTarget` and the browser host's `KeyTarget` implement it. |
-| `gate_accepts` | R | A gate takes 0 or 1. |
-| `KeyTarget` | R | What a browser-host binding sets: a `ParamTarget` or a gate position. |
-| `ControlRejection` | R | Field-less rejection code, so a rejected update allocates nothing. |
-| `RejectionSite` | R | Where a table last refused a control (slot, target, value), written in place by each rejection; its owner allocates it once. |
-| `ControlTable` | R | The targets of each slot, resolved once against a template, `None` for a slot without targets; the one check-then-apply loop for single writes and batches. |
 | `ControlBatch` | R | Fixed-capacity staged (slot, value) pairs; overflow poisons it until `clear`. |
 
 ### `graph_debug.mbt`

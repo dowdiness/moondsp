@@ -26,8 +26,8 @@ fn bound(
 fn make_drum_pool(
   template : @moondsp.BoundTemplate[@moondsp.Control],
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise @moondsp.VoicePoolError {
-  @moondsp.BoundVoicePool(
+) -> @moondsp.VoicePool raise @moondsp.VoicePoolError {
+  @moondsp.VoicePool(
     // 8 voices = defensive headroom for .jux(f) patterns where f causes
     // same-sound overlap (e.g. the demo's hh*16? layer puts left's hh at
     // slot t and right's hh at slot 1-t — frequent coincidence at fine
@@ -237,7 +237,7 @@ fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
 fn make_sample_pool(
   voice : SamplerVoice,
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise @moondsp.VoicePoolError {
+) -> @moondsp.VoicePool raise @moondsp.VoicePoolError {
   let bindings = voice_frame_bindings()
   bindings.append(envelope_and_filter_controls())
   bindings.append([
@@ -268,7 +268,7 @@ fn make_sample_pool(
     ),
     @moondsp.ControlBinding::gate(key=Note, node="env"),
   ])
-  @moondsp.BoundVoicePool(
+  @moondsp.VoicePool(
     bound(@moondsp.AnalyzedGraph::analyze(voice.graph()), bindings),
     ctx,
     max_voices=voice.voices,
@@ -297,12 +297,12 @@ pub(all) struct Sounds {
 fn scheduler_with_sounds(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
-) -> (@scheduler.PatternScheduler, @moondsp.BoundVoicePool) raise SetupError {
+) -> (@scheduler.PatternScheduler, @moondsp.VoicePool) raise SetupError {
   let drums = @score.Drum::all()
   let instruments = @score.Instrument::all()
   // `pools` holds the drums, then the instruments, each in `all()` order,
   // then the sampler, which every sample plays on.
-  let pools : Array[@moondsp.BoundVoicePool] = []
+  let pools : Array[@moondsp.VoicePool] = []
   for drum in drums {
     pools.push(
       make_drum_pool((sounds.drum)(drum), ctx) catch {
@@ -313,11 +313,7 @@ fn scheduler_with_sounds(
   for instrument in instruments {
     let template = (sounds.instrument)(instrument)
     pools.push(
-      @moondsp.BoundVoicePool(
-        template.template,
-        ctx,
-        max_voices=template.voices,
-      ) catch {
+      @moondsp.VoicePool(template.template, ctx, max_voices=template.voices) catch {
         error => raise InvalidInstrument(instrument, error)
       },
     )

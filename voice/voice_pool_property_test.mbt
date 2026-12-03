@@ -89,7 +89,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
   let voices = 1 + gen.next(4)
-  let pool = @voice.BoundVoicePool(pool_template(), ctx, max_voices=voices)
+  let pool = @voice.VoicePool(pool_template(), ctx, max_voices=voices)
   let lone = lone_template()
   // Per slot: its lone graph, its newest handle and when that note began.
   let graphs : Array[@graph.Dsp[Int32]?] = Array::make(voices, None)

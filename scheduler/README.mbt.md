@@ -47,7 +47,7 @@ sample-accurate audio voice triggers across block boundaries:
 | **Playback & Snapshots** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::queue_playback_snapshot`, `PatternScheduler::queue_pattern_snapshot`, `PatternScheduler::queue_song_snapshot`, `PatternScheduler::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
 | **Snapshot Observation** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::pending_material_change_count`, `PatternScheduler::skipped_material_change_count` |
 | **Timing & Transport** | `PatternScheduler`, `BlockFrame`, `PerformanceTime` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::current_block`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
-| **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect_result`, `PatternScheduler::apply_song_voice_effect_result` |
+| **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect`, `PatternScheduler::apply_song_voice_effect`, `PatternScheduler::queue_pattern_snapshot_effect`, `PatternScheduler::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
 | **Controls & Notes** | `VoiceControlBatch` | `PatternScheduler::expire_notes`, `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
 
 `render_block(left, right)` renders dry stereo from the current snapshot.
@@ -269,7 +269,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = @moondsp.BoundVoicePool(
+  let pool = @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([
@@ -334,13 +334,15 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     @scheduler.PlaybackSnapshot::pattern(active_snapshot.playback()),
   )
   sched.render_block(left, right)
-  let outcome = sched
-    .queue_pattern_snapshot_effect_result(
-      @scheduler.PlaybackSnapshot::pattern(replacement.playback()),
-      @scheduler.PatternVoiceScope::node(edited),
-      @scheduler.ActiveVoiceEffect::Release,
-    )
-    .unwrap()
+  let outcome = @scheduler.ActiveVoiceEffectOutcome()
+  let refused = sched.queue_pattern_snapshot_effect(
+    @scheduler.PlaybackSnapshot::pattern(replacement.playback()),
+    @scheduler.PatternVoiceScope::node(edited),
+    @scheduler.ActiveVoiceEffect::Release,
+    outcome,
+  )
+
+  assert_true(refused is None)
 
   assert_eq(outcome.retuned_voice_count, 0)
   assert_eq(outcome.detached_note_count, 1)

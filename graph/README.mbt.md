@@ -36,7 +36,7 @@ and low-level sample processing:
 |---|---|---|
 | **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
 | **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile`, `StereoDsp::process` |
-| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::voice`, `BoundTemplate::slot`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::last_rejection` |
+| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch`, `NoteControls`, `VoiceFrame` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::voice`, `BoundTemplate::slot`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::last_rejection`, `Dsp::note_controls`, `NoteControls::onset`, `NoteControls::release` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
 | **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
 
@@ -146,11 +146,17 @@ Controls are addressed by key. `BoundTemplate::of` validates each
 `ControlBinding` against the analyzed graph: a graph binding names a node and
 parameter and converts the key's value through `unit` times `scale`; a gate
 binding names an `Adsr` node and opens it at 1 and closes it at 0; a voice
-binding sets a voice-frame parameter that graphs ignore. Each bound key has a
+binding sets a voice-frame parameter, which a voice's `NoteControls` keep in
+their `VoiceFrame` and other graph owners ignore. Each bound key has a
 slot: resolve it once with `BoundTemplate::slot` (or the owner's `slot`) and
 `write(slot, value)` sets every target of the key. `set(key, value)` resolves
 and writes. A `ControlBatch`, made with a fixed capacity, stages slot writes
 that `set_all` checks whole before applying them in order.
+
+A voice drives its graph through `Dsp::note_controls()`: `onset(values)`
+starts a note from a batch of onset values, checked whole, with every gate
+opened; `release()` closes the gates; and their keyed writes never move a
+gate.
 
 ```mbt check
 ///|

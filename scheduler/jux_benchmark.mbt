@@ -51,8 +51,8 @@ fn bench_bindings() -> Array[@moondsp.ControlBinding[@moondsp.Control]] {
 fn bench_pool(
   template : @moondsp.GraphDocument,
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise {
-  @moondsp.BoundVoicePool(
+) -> @moondsp.VoicePool raise {
+  @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(template),
       bench_bindings(),
@@ -65,7 +65,7 @@ fn bench_pool(
 ///|
 fn bench_scheduler(
   ctx : @moondsp.DspContext,
-  pool : @moondsp.BoundVoicePool,
+  pool : @moondsp.VoicePool,
 ) -> PatternScheduler raise {
   PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => 0)
 }

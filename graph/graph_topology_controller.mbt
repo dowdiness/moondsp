@@ -88,7 +88,7 @@ fn[K] write_document(
   slot : Int32,
   value : Double,
 ) -> Unit {
-  guard slots.table.row(slot) is Some(targets) else { return }
+  guard slots.row(slot) is Some(targets) else { return }
   for index in 0..<targets.length() {
     if targets[index] is Graph(target, unit~, scale~) {
       document.set_param(

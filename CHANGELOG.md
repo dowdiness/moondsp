@@ -95,6 +95,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** a graph no longer exposes its targets for other packages to
+  drive (#349 step 12). `Dsp::accepts`, `Dsp::assign`, `Dsp::targets`,
+  `Dsp::values_by`, `ControlBindingMap::key_at` and
+  `ControlBindingMap::target_at` are removed. A voice drives its graph
+  through `Dsp::note_controls() -> NoteControls[K]`: `onset(values)` starts
+  a note from a `ControlBatch[K]` of onset values, all or nothing, with every
+  gate opened, `release()` closes the gates, and its keyed writes set
+  parameters and the new `VoiceFrame` (gain, pan, send) but never a gate;
+  `addressed_by(template)` addresses them by another template's slots. Each
+  returns `GraphControlError?` with the details in `last_rejection()`.
+- **Breaking:** `BoundVoicePool` is renamed `VoicePool`.
+- **Breaking:** `VoicePool::note_gate(controls, seconds)` allocates nothing:
+  `NoteGate` is field-less (`EventEnd`, `AfterSeconds`), and a held note's
+  gate length is written to a caller-owned `GateSeconds`, made with
+  `GateSeconds()`.
+- **Breaking:** the scheduler's active-voice effects follow the audio-thread
+  convention: `apply_pattern_voice_effect`, `apply_song_voice_effect`,
+  `queue_pattern_snapshot_effect` and `queue_song_snapshot_effect` (formerly
+  `*_result`) take a caller-owned `ActiveVoiceEffectOutcome()`, write its
+  counts in place, and return `VoiceControlError?`.
+- The browser graph host compiles each mount from a `BoundTemplate[Int]` and
+  controls it as a `Dsp[Int]`. Its JavaScript ABI is unchanged.
+
 - **Breaking:** the worklet export `init_sample_store` takes the context's
   sample rate and loads the bank's `ping` and `burst` itself, so
   `web/sample-bank.js` sends only the recordings.

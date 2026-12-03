@@ -37,7 +37,7 @@ pub struct PatternScheduler {
   priv mut previous_events : Array[@playback.PlaybackSourcedEvent]
   priv mut previous_clock : @transport.Clock
   priv ctx : @moondsp.DspContext
-  priv pools : Array[@moondsp.BoundVoicePool]
+  priv pools : Array[@moondsp.VoicePool]
   priv route : (@score.Sound) -> Int32
   priv active_notes : @voice_runtime.ActiveNotes
   priv playback_state : @playback.PlaybackState
@@ -49,6 +49,8 @@ pub struct PatternScheduler {
   priv following : FollowingVoices
   /// The handle of the voice the last accepted note started.
   priv started : Ref[@moondsp.VoiceHandle]
+  /// The gate length of the last held note.
+  priv gate_seconds : @moondsp.GateSeconds
   priv mut rejected_notes : Int32
 }
 
@@ -60,7 +62,7 @@ pub struct PatternScheduler {
 pub fn PatternScheduler::PatternScheduler(
   bpm~ : Double,
   ctx~ : @moondsp.DspContext,
-  pools~ : Array[@moondsp.BoundVoicePool],
+  pools~ : Array[@moondsp.VoicePool],
   route~ : (@score.Sound) -> Int32,
 ) -> PatternScheduler raise @transport.TransportError {
   let tempo = @transport.Tempo::from_bpm(bpm).unwrap_or_error()
@@ -89,6 +91,7 @@ pub fn PatternScheduler::PatternScheduler(
     signal_observer: None,
     following: FollowingVoices(pools),
     started: Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1)),
+    gate_seconds: @moondsp.GateSeconds(),
     rejected_notes: 0,
   }
 }
@@ -147,17 +150,17 @@ fn PatternScheduler::process_single_event(
         // The pool's bindings decide what each key sets and in which unit.
         let controls = NoteOnControls::{ sound: event.value.sound, controls, }
         // A note whose hold or attack lies outside its domain is rejected.
-        guard pool.note_gate(controls) is Some(gate) else {
+        guard pool.note_gate(controls, self.gate_seconds) is Some(gate) else {
           self.rejected_notes += 1
           return
         }
         let endpoint = match gate {
           EventEnd => self.clock.sample_at(whole.end_)
-          AfterSeconds(gate) =>
+          AfterSeconds =>
             physical_gate_end(
               self.clock,
               whole.begin,
-              gate,
+              self.gate_seconds,
               self.ctx.sample_rate().hz(),
             )
         }
@@ -172,7 +175,7 @@ fn PatternScheduler::process_single_event(
           Some(_) => self.rejected_notes += 1
           None => {
             let handle = self.started.val
-            let musical_end = if gate is AfterSeconds(_) {
+            let musical_end = if gate is AfterSeconds {
               None
             } else {
               Some(whole.end_)

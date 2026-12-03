@@ -122,6 +122,8 @@ pub using @graph {
   type ControlBindingMap,
   type ControlSlot,
   type ControlBatch,
+  type NoteControls,
+  type VoiceFrame,
 
   // Functions
   replay,
@@ -130,7 +132,7 @@ pub using @graph {
 ///|
 // Re-export voice/ package — polyphonic voice pool with priority stealing.
 pub using @voice {
-  type BoundVoicePool,
+  type VoicePool,
   type NoteGate,
   type GateSeconds,
   type VoiceControlError,

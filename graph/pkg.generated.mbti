@@ -139,12 +139,10 @@ pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> ReadOnlyArray[BoundTar
 pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
 pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool
 pub fn[K] ControlBindingMap::in_order(Self[K]) -> ReadOnlyArray[(K, BoundTarget)]
-pub fn[K] ControlBindingMap::key_at(Self[K], Int32) -> K
 pub fn[K] ControlBindingMap::keys(Self[K]) -> ReadOnlyArray[K]
 pub fn[K] ControlBindingMap::length(Self[K]) -> Int32
 pub fn[K : Eq] ControlBindingMap::not_equal(Self[K], Self[K]) -> Bool
 pub fn[K : @debug.Debug] ControlBindingMap::output(Self[K], &Logger) -> Unit
-pub fn[K] ControlBindingMap::target_at(Self[K], Int32) -> BoundTarget
 pub fn[K : @debug.Debug] ControlBindingMap::to_repr(Self[K]) -> @debug.Repr
 pub fn[K : @debug.Debug] ControlBindingMap::to_string(Self[K]) -> String
 pub impl[K : @debug.Debug] Show for ControlBindingMap[K]
@@ -178,8 +176,6 @@ pub fn ControlUnit::not_equal(Self, Self) -> Bool
 pub fn ControlUnit::to_repr(Self) -> @debug.Repr
 
 type Dsp[K]
-pub fn[K] Dsp::accepts(Self[K], BoundTarget, Double) -> Bool
-pub fn[K] Dsp::assign(Self[K], BoundTarget, Double) -> Unit
 pub fn[K] Dsp::check_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K] Dsp::compile(BoundTemplate[K], @dsp.DspContext) -> Self[K] raise GraphCompileError
 pub fn[K] Dsp::has_feedback_edges(Self[K]) -> Bool
@@ -187,13 +183,12 @@ pub fn[K] Dsp::is_voice_finished(Self[K]) -> Bool
 pub fn[K] Dsp::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] Dsp::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] Dsp::mark_samples(Self[K]) -> Unit
+pub fn[K : Eq] Dsp::note_controls(Self[K]) -> NoteControls[K]
 pub fn[K] Dsp::process(Self[K], @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn[K] Dsp::reset_runtime_state(Self[K]) -> Unit
 pub fn[K : Eq] Dsp::set(Self[K], K, Double) -> GraphControlError?
 pub fn[K] Dsp::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] Dsp::slot(Self[K], K) -> ControlSlot?
-pub fn[K] Dsp::targets(Self[K], ControlSlot) -> ReadOnlyArray[BoundTarget]?
-pub fn[K : Eq] Dsp::values_by(Self[K], BoundTemplate[K]) -> Self[K]
 pub fn[K] Dsp::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 type DspHotSwap[K]
@@ -429,6 +424,19 @@ pub fn HotSwapQueueError::to_repr(Self) -> @debug.Repr
 pub fn HotSwapQueueError::to_string(Self) -> String
 pub impl Show for HotSwapQueueError
 
+pub struct NoteControls[K] {
+  // private fields
+}
+pub fn[K : Eq] NoteControls::addressed_by(Self[K], BoundTemplate[K]) -> Self[K]
+pub fn[K] NoteControls::check_all(Self[K], ControlBatch[K]) -> GraphControlError?
+pub fn[K] NoteControls::frame(Self[K]) -> VoiceFrame
+pub fn[K] NoteControls::last_rejection(Self[K]) -> GraphRejection[K]?
+pub fn[K] NoteControls::onset(Self[K], ControlBatch[K]) -> GraphControlError?
+pub fn[K] NoteControls::release(Self[K]) -> Unit
+pub fn[K : Eq] NoteControls::set(Self[K], K, Double) -> GraphControlError?
+pub fn[K] NoteControls::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
+pub fn[K] NoteControls::write(Self[K], ControlSlot, Double) -> GraphControlError?
+
 #derive(Eq, @debug.Debug)
 pub struct ParamTarget {
   // private fields
@@ -473,6 +481,14 @@ pub fn[K : Eq] StereoDspTopologyController::set(Self[K], K, Double) -> GraphCont
 pub fn[K] StereoDspTopologyController::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] StereoDspTopologyController::slot(Self[K], K) -> ControlSlot?
 pub fn[K] StereoDspTopologyController::write(Self[K], ControlSlot, Double) -> GraphControlError?
+
+pub struct VoiceFrame {
+  // private fields
+}
+pub fn VoiceFrame::left_gain(Self) -> Double
+pub fn VoiceFrame::right_gain(Self) -> Double
+pub fn VoiceFrame::send(Self) -> Double
+pub fn VoiceFrame::set(Self, VoiceParam, Double) -> GraphControlError?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceParam {

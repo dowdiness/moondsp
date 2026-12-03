@@ -1,6 +1,6 @@
 ///|
 /// PR-2 local enum mirroring the subset of VoicePoolError that the
-/// BoundVoicePool::set_template path can produce (no max_voices check there).
+/// VoicePool::set_template path can produce (no max_voices check there).
 #derive(Eq, @debug.Debug)
 enum A3Reason {
   UngatedEnvelope(String)
@@ -8,9 +8,9 @@ enum A3Reason {
 }
 
 ///|
-/// PR-3 A3 closure: direct call to the raising BoundVoicePool::set_template.
+/// PR-3 A3 closure: direct call to the raising VoicePool::set_template.
 fn pr2_a3_closure(
-  pool : @voice.BoundVoicePool,
+  pool : @voice.VoicePool,
   nodes : GraphDocument,
 ) -> A3Reason? raise {
   let template = unbound(AnalyzedGraph::analyze(nodes))
@@ -22,7 +22,7 @@ fn pr2_a3_closure(
     // validation chain leaks an InvalidMaxVoices through, instead of
     // silently remapping it to CompileRejected and hiding the bug.
     InvalidMaxVoices =>
-      abort("unexpected InvalidMaxVoices from BoundVoicePool::set_template")
+      abort("unexpected InvalidMaxVoices from VoicePool::set_template")
   }
   None
 }
@@ -83,7 +83,7 @@ test "A3: missing Output replacement fails with CompileRejected" {
 }
 
 ///|
-/// PR-2 A4 closure: the BoundVoicePool constructor's error, or `None` when it
+/// PR-2 A4 closure: the VoicePool constructor's error, or `None` when it
 /// constructs the pool.
 fn pr2_a4_closure(
   nodes : GraphDocument,
@@ -91,15 +91,15 @@ fn pr2_a4_closure(
   max_voices : Int32,
 ) -> @voice.VoicePoolError? raise {
   let template = BoundTemplate::of(AnalyzedGraph::analyze(nodes), [])
-  ignore(@voice.BoundVoicePool(template, ctx, max_voices~)) catch {
+  ignore(@voice.VoicePool(template, ctx, max_voices~)) catch {
     e => return Some(e)
   }
   None
 }
 
 ///|
-/// A4: well-formed template + valid bindings constructs BoundVoicePool.
-test "A4: well-formed template constructs BoundVoicePool successfully" {
+/// A4: well-formed template + valid bindings constructs VoicePool.
+test "A4: well-formed template constructs VoicePool successfully" {
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
     ("out", DspNode::output("osc")),

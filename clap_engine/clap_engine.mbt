@@ -89,7 +89,7 @@ pub extend ClapEngineError with Show::{to_string, output}
 pub struct ClapSynthEngine {
   priv sample_rate : Double
   priv max_block_size : Int32
-  priv pool : @moondsp.BoundVoicePool
+  priv pool : @moondsp.VoicePool
   priv left : @moondsp.AudioBuffer
   priv right : @moondsp.AudioBuffer
   priv render_contexts : FixedArray[@moondsp.DspContext]
@@ -390,7 +390,7 @@ pub fn ClapSynthEngine::ClapSynthEngine(
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=max_block_size) catch {
     _ => raise ClapEngineError::InvalidMaxBlockSize
   }
-  let pool = @moondsp.BoundVoicePool(synth_template(), ctx, max_voices~) catch {
+  let pool = @moondsp.VoicePool(synth_template(), ctx, max_voices~) catch {
     error => raise ClapEngineError::PoolInitFailed(error)
   }
   let params = FixedArray::make(5, 0.0)

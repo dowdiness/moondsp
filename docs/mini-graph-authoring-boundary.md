@@ -14,7 +14,7 @@ Mini PatternDoc / UntrackedPatternSnapshot
   -> scheduler events: ScoreEvent (Sound + ControlMap)
   -> template registry
   -> BoundTemplate for the selected AnalyzedGraph (targets and units)
-  -> keyed controls / BoundVoicePool note-on at block boundary
+  -> keyed controls / VoicePool note-on at block boundary
 
 Graph DSL document
   -> normalized topology + declared named controls
@@ -76,7 +76,7 @@ A bridge maintains a prepared registry entry per playable graph template:
 - the `Drum` or `Instrument` it plays;
 - analyzed `AnalyzedGraph`;
 - `BoundTemplate` built against that exact graph;
-- compiled runtime, hot-swap target, or `BoundVoicePool` prepared from that
+- compiled runtime, hot-swap target, or `VoicePool` prepared from that
   `BoundTemplate`.
 
 For `s("bd")`, Mini emits `Hit(Bd)`, and the bridge matches it to the
@@ -136,7 +136,7 @@ prepare everything on the control side, then publish at a block boundary.
   are control-thread/editor work.
 - The scheduler commits queued pattern/song snapshots at block start before
   querying events.
-- Hot-swap wrappers and `BoundVoicePool::set_template` install already prepared
+- Hot-swap wrappers and `VoicePool::set_template` install already prepared
   templates/bindings transactionally.
 - If a UI changes both pattern and graph template selection, stage the selected
   template, its bindings, and the replacement pattern snapshot together so the

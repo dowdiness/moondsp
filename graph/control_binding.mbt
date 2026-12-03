@@ -200,12 +200,26 @@ pub extend BoundTarget with Eq::{not_equal, equal}
 
 ///|
 /// Slots naming the targets of one template's graphs: slot `i` is the key
-/// `keys[i]`, and sets row `i` of `table`, or nothing when the template does
-/// not bind that key.
+/// `keys[i]`, and sets the targets of row `i`, or nothing when the template
+/// does not bind that key.
 #derive(Debug, Eq)
 priv struct SlotTable[K] {
   keys : ReadOnlyArray[K]
-  table : @runtime.ControlTable[BoundTarget]
+  rows : ReadOnlyArray[ReadOnlyArray[BoundTarget]?]
+}
+
+///|
+/// The targets of `slot`, or `None` when it names no row or one without
+/// targets. Allocates nothing.
+fn[K] SlotTable::row(
+  self : SlotTable[K],
+  slot : Int32,
+) -> ReadOnlyArray[BoundTarget]? {
+  if slot >= 0 && slot < self.rows.length() {
+    self.rows[slot]
+  } else {
+    None
+  }
 }
 
 ///|
@@ -253,29 +267,21 @@ pub fn[K] ControlBindingMap::in_order(
   self : ControlBindingMap[K],
 ) -> ReadOnlyArray[(K, BoundTarget)] {
   ReadOnlyArray::makei(self.order.length(), index => {
-    (self.key_at(index), self.target_at(index))
+    let binding = self.order[index]
+    (
+      self.slots.keys[binding.slot],
+      self.slots.rows[binding.slot].unwrap()[binding.target],
+    )
   })
 }
 
 ///|
-/// The key of the `index`-th binding, in binding order; `index` is below
-/// `length()`. Allocates nothing.
-pub fn[K] ControlBindingMap::key_at(
+/// The target of `binding`. Allocates nothing.
+fn[K] ControlBindingMap::target(
   self : ControlBindingMap[K],
-  index : Int32,
-) -> K {
-  self.slots.keys[self.order[index].slot]
-}
-
-///|
-/// The target of the `index`-th binding, in binding order; `index` is below
-/// `length()`. Allocates nothing.
-pub fn[K] ControlBindingMap::target_at(
-  self : ControlBindingMap[K],
-  index : Int32,
+  binding : BindingRef,
 ) -> BoundTarget {
-  let binding = self.order[index]
-  self.slots.table.row(binding.slot).unwrap()[binding.target]
+  self.slots.rows[binding.slot].unwrap()[binding.target]
 }
 
 ///|
@@ -384,10 +390,8 @@ pub fn[K : Eq] BoundTemplate::of(
       order: ReadOnlyArray::from_array(order),
       slots: {
         keys: ReadOnlyArray::from_array(keys),
-        table: @runtime.ControlTable(
-          ReadOnlyArray::from_array(
-            rows.map(row => Some(ReadOnlyArray::from_array(row))),
-          ),
+        rows: ReadOnlyArray::from_array(
+          rows.map(row => Some(ReadOnlyArray::from_array(row))),
         ),
       },
       defaults: ReadOnlyArray::from_array(defaults),
@@ -396,19 +400,31 @@ pub fn[K : Eq] BoundTemplate::of(
 }
 
 ///|
-impl @runtime.SlotTarget for BoundTarget with fn accepts(self, graph, value) {
+/// Whether `graph` takes `value` for this target: a parameter takes
+/// `unit.convert(value) * scale` in its domain, a gate 0 or 1, a voice-frame
+/// parameter a value in its range. Allocates nothing.
+fn BoundTarget::accepts(
+  self : BoundTarget,
+  graph : @runtime.CompiledGraph,
+  value : Double,
+) -> Bool {
   match self {
     Graph(target, unit~, scale~) =>
       graph.param_accepts(target.raw, unit.convert(value) * scale)
-    Gate(_) => @runtime.gate_accepts(value)
-    // A voice-frame target sets nothing in the graph, but takes only values
-    // in its parameter's range.
+    Gate(_) => value == 0.0 || value == 1.0
     Voice(param) => param.admits(value)
   }
 }
 
 ///|
-impl @runtime.SlotTarget for BoundTarget with fn apply(self, graph, value) {
+/// Set `value`, which `accepts` took, in `graph`: a gate opens at 1 and
+/// closes at 0, and a voice-frame target sets nothing there. Allocates
+/// nothing.
+fn BoundTarget::apply(
+  self : BoundTarget,
+  graph : @runtime.CompiledGraph,
+  value : Double,
+) -> Unit {
   match self {
     Graph(target, unit~, scale~) =>
       graph.assign(target.raw, unit.convert(value) * scale)
@@ -448,9 +464,9 @@ fn[K : Eq] SlotTable::rekey(
     return self
   }
   let rows = Array::makei(keys.length(), slot => {
-    self.table.row(self.index_of(keys[slot]))
+    self.row(self.index_of(keys[slot]))
   })
-  { keys, table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)), }
+  { keys, rows: ReadOnlyArray::from_array(rows), }
 }
 
 ///|
@@ -462,7 +478,7 @@ fn[K : Eq] SlotTable::values_by(
   keys : ReadOnlyArray[K],
 ) -> SlotTable[K] {
   let rows = Array::makei(keys.length(), slot => {
-    self.table
+    self
     .row(self.index_of(keys[slot]))
     .map(row => {
       ReadOnlyArray::from_array(
@@ -470,7 +486,7 @@ fn[K : Eq] SlotTable::values_by(
       )
     })
   })
-  { keys, table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)), }
+  { keys, rows: ReadOnlyArray::from_array(rows), }
 }
 
 ///|
@@ -490,23 +506,13 @@ pub fn[K] BoundTemplate::bindings(
 /// nothing.
 fn[K : Eq] SlotTable::index_of(self : SlotTable[K], key : K) -> Int32 {
   // WHY not `keys.search`: its `Int?` is a new object on wasm-gc, and this
-  // runs at every note-on.
+  // runs at every keyed write.
   for index in 0..<self.keys.length() {
     if self.keys[index] == key {
-      return if self.table.row(index) is Some(_) { index } else { -1 }
+      return if self.rows[index] is Some(_) { index } else { -1 }
     }
   }
   -1
-}
-
-///|
-/// The targets of `slot`, in binding order, or `None` when it sets nothing.
-/// Allocates nothing.
-fn[K] SlotTable::targets(
-  self : SlotTable[K],
-  slot : ControlSlot,
-) -> ReadOnlyArray[BoundTarget]? {
-  self.table.row(slot.index)
 }
 
 ///|
@@ -516,7 +522,7 @@ pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
-  self.slots.table.row(self.slots.index_of(key))
+  self.slots.row(self.slots.index_of(key))
 }
 
 ///|

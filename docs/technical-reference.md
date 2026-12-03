@@ -772,15 +772,23 @@ Current runtime control support:
   `slot`, `write`, `set`, `set_all` and `last_rejection`. A hot swap and a
   topology controller keep the slots of the graph they were made from: a
   replacement graph that does not bind a slot's key reports `UnknownKey` for
-  it. A voice pool reads
-  its template's bindings in order (`ControlBindingMap::key_at` /
-  `target_at`) and checks and sets single targets with the allocation-free
-  `Dsp::accepts(BoundTarget, value)` and `Dsp::assign(BoundTarget, value)`;
-  `Dsp::values_by(template)` gives it a view of a graph whose slots set no
-  gate.
-- The browser adapter keys its mounted graph by binding index: JavaScript
-  sends numeric binding-ID/value pairs, and MoonBit stages them in a
-  preallocated batch. Batch capacity and binding-index failures, and invalid
+  it.
+- A graph does not expose its targets. A voice drives it through
+  `Dsp::note_controls() -> NoteControls[K]`, made off the audio thread.
+  `NoteControls::onset(values)` starts a note from a `ControlBatch[K]` of
+  onset values staged by the template's slots: each binding whose key has a
+  staged value takes it in binding order, the graph's runtime state and the
+  voice frame start afresh first, and every gate the template binds opens. It
+  is checked whole first and changes nothing when a binding refuses its value;
+  `last_rejection` then names the first such binding in binding order.
+  `release()` closes the gates. Its keyed writes (`write`, `set`, `check_all`,
+  `set_all`) set parameters and the `VoiceFrame` (gain, pan, send), never a
+  gate. `addressed_by(template)` gives controls on the same graph and frame
+  whose writes take the slots of another template, for a voice still playing
+  an older one. All of these allocate nothing.
+- The browser adapter compiles each mount from a `BoundTemplate[Int]` that
+  binds each declared target by its binding index. JavaScript sends numeric
+  binding-ID/value pairs, and MoonBit stages them in a preallocated batch. Batch capacity and binding-index failures, and invalid
   values, map to `INVALID_CONTROL`; a value error carries its target node's
   authoring index. Mounting resolves parameter and gate targets
   before registration; resolved bindings belong to that compiled graph and
@@ -966,23 +974,23 @@ bindings on the control side.
 
 Current semantics:
 
-- `BoundVoicePool` is the polyphonic mono-voice allocator and mixer, with
+- `VoicePool` is the polyphonic mono-voice allocator and mixer, with
   priority stealing, per-slot template snapshots, and per-voice pan gains; it
   holds its `BoundTemplate`, whose bindings are proven against that pool's
   current `AnalyzedGraph`
 - `BoundTemplate::of(graph, bindings)` validates bindings against the analyzed
-  template; `BoundVoicePool(template, ...)` validates voice-pool requirements
+  template; `VoicePool(template, ...)` validates voice-pool requirements
   against the template's graph: every `Adsr` the output reaches needs a gate
   binding, else `VoicePoolError::UngatedEnvelope(node)`. It compiles every
   slot's graph, so starting a note never compiles.
-- `BoundVoicePool::set_template(template)` is transactional:
+- `VoicePool::set_template(template)` is transactional:
   - it validates the replacement template and compiles every slot's graph
     first
   - if either fails, the previous template and bindings remain active
 - a note opens every gate target its template binds, whatever the key, and
   `note_off` closes them; value writes (onsets, followers, live controls)
   skip gate targets.
-- `BoundVoicePool::note_on(controls, handle)` takes any
+- `VoicePool::note_on(controls, handle)` takes any
   `@control.ControlSource` (a pattern event's `@pattern.Controls`, or a
   `Map[Control, Double]` of fixed controls). It checks each bound key's onset
   value against its targets in binding order, and rejects the whole note
@@ -999,7 +1007,7 @@ Current semantics:
   rejected without changing the voice-pool template or bindings.
   `apply_voice_control(handle, key, value)` addresses a control by key and
   `apply_voice_controls(handle, batch)` takes a `ControlBatch` staged by the
-  pool's slots (`BoundVoicePool::slot`); both return `None` when applied, and
+  pool's slots (`VoicePool::slot`); both return `None` when applied, and
   report a rejected graph control as `VoiceControlError::Graph`. A voice still
   playing an earlier template reads the batch through that template's
   targets for the pool's slots, resolved in `set_template`; a slot whose key
@@ -1009,7 +1017,7 @@ Current semantics:
   `set_voice_send`) return `VoiceControlError?` and allocate nothing; a
   stale handle is `InvalidVoiceHandle` and a voice-frame value outside its
   range `InvalidFrameValue`. `VoiceControlError` is field-less;
-  `BoundVoicePool::last_rejection() -> VoiceRejection?` reads the handle,
+  `VoicePool::last_rejection() -> VoiceRejection?` reads the handle,
   the graph's `GraphRejection`, or the voice-frame parameter and value
 - the pool reuses each slot's prepared graph for a new note; already-sounding
   voices keep their prior compiled graph and ADSR snapshot after
@@ -1099,12 +1107,14 @@ Current semantics:
   staged by the instrument pool's slots.
   Retune selects matching handles, then asks the bound pool to prepare all
   target updates before changing any voice.
-  `queue_pattern_snapshot_effect_result(...)` and
-  `queue_song_snapshot_effect_result(...)` stage replacement only after the
+  `queue_pattern_snapshot_effect(...)` and
+  `queue_song_snapshot_effect(...)` stage replacement only after the
   selected effect succeeds, so invalid controls leave both voices and queued
   snapshot state unchanged. See `scheduler/README.mbt.md` for a checked
   end-to-end example.
-- Effect calls return `ActiveVoiceEffectOutcome`. `retuned_voice_count` counts
+- Effect calls return `VoiceControlError?`, `None` when applied, and write
+  their counts to a caller-owned `ActiveVoiceEffectOutcome` in place.
+  `retuned_voice_count` counts
   voices successfully controlled by Retune. `detached_note_count` counts note
   records removed from scheduler tracking by Release or Kill, not voices
   destroyed in the pool: a Release tail may still sound after detachment.

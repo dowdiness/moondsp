@@ -7,8 +7,11 @@ const GRAPH_HOST_BLOCK_SIZE : Int32 = 128
 ///|
 /// A mounted graph and its controls, keyed by binding index.
 priv struct HostGraph {
-  graph : @runtime.Dsp
-  table : @runtime.ControlTable[@runtime.KeyTarget]
+  graph : @graph.Dsp[Int32]
+  /// The slot of each declared target, by binding index.
+  slots : FixedArray[@graph.ControlSlot]
+  /// The description index of each declared target's node, by binding index.
+  nodes : FixedArray[Int32]
 }
 
 ///|
@@ -31,11 +34,37 @@ let graph_host_handles : Map[Int32, @lifecycle.Mount[HostGraph]] = Map([])
 
 ///|
 // 64 nodes × at most four parameter fields, followed by 64 gate actions.
-let graph_host_batch : @runtime.ControlBatch = @runtime.ControlBatch(320)
+const GRAPH_HOST_UPDATE_CAPACITY : Int32 = 320
 
 ///|
-/// Where the last update a mount refused was.
-let graph_host_rejection : @runtime.RejectionSite = @runtime.RejectionSite()
+/// Numeric (binding index, value) writes staged for the next update.
+/// Overflow poisons them until they are cleared.
+priv struct PendingUpdate {
+  targets : FixedArray[Int32]
+  values : FixedArray[Double]
+  mut count : Int32
+  mut overflowed : Bool
+}
+
+///|
+fn PendingUpdate::clear(self : PendingUpdate) -> Unit {
+  self.count = 0
+  self.overflowed = false
+}
+
+///|
+let graph_host_pending : PendingUpdate = {
+  targets: FixedArray::make(GRAPH_HOST_UPDATE_CAPACITY, 0),
+  values: FixedArray::make(GRAPH_HOST_UPDATE_CAPACITY, 0.0),
+  count: 0,
+  overflowed: false,
+}
+
+///|
+/// The pending writes, staged by the slots of the mount they update.
+let graph_host_batch : @graph.ControlBatch[Int32] = @graph.ControlBatch(
+  GRAPH_HOST_UPDATE_CAPACITY,
+)
 
 ///|
 let graph_host_bindings : @ref.Ref[String] = Ref("")
@@ -86,45 +115,6 @@ fn graph_host_reject(
 }
 
 ///|
-/// Why a declared target cannot be resolved.
-#derive(Debug)
-priv enum TargetError {
-  UnknownNode(String)
-  OrphanNode(String)
-  InvalidGateNode(String, @model.DspNodeKind)
-  InvalidParamForNode(String, @model.DspNodeKind, @model.GraphParam)
-}
-
-///|
-/// What `target` sets in graphs compiled from `template`, or why it names
-/// nothing settable there.
-fn resolve_target(
-  template : @template.AnalyzedGraph,
-  target : BrowserTarget,
-) -> Result[@runtime.KeyTarget, TargetError] {
-  let index = target_node_index(target)
-  let name = template.names()[index]
-  guard template.is_node_live(index) else { return Err(OrphanNode(name)) }
-  let node = template.node_at(index)
-  match target {
-    Param(_, param) =>
-      match template.param_target(name, param) {
-        Ok(resolved) => Ok(Param(resolved))
-        Err(UnknownNode) => Err(UnknownNode(name))
-        Err(NodeEliminated) => Err(OrphanNode(name))
-        Err(ParamNotSettable) =>
-          Err(InvalidParamForNode(name, node.kind(), param))
-      }
-    Gate(_) =>
-      if node.kind() is Adsr {
-        Ok(Gate(index))
-      } else {
-        Err(InvalidGateNode(name, node.kind()))
-      }
-  }
-}
-
-///|
 /// The description index of the node `target` names.
 fn target_node_index(target : BrowserTarget) -> Int32 {
   match target {
@@ -133,9 +123,73 @@ fn target_node_index(target : BrowserTarget) -> Int32 {
 }
 
 ///|
+/// `document`, its node at description index `i` named `names[i]`, compiled
+/// with `targets` bound by their position in it, or why not, naming the
+/// description index of the offending node.
+fn compile_host_graph(
+  document : @graph.GraphDocument,
+  names : FixedArray[String],
+  targets : Array[BrowserTarget],
+  context : @moondsp.DspContext,
+) -> HostGraph raise GraphDecodeError {
+  let bindings = targets.mapi((key, target) => {
+    match target {
+      Param(index, param) =>
+        @graph.ControlBinding::graph(key~, node=names[index], param~)
+      Gate(index) => @graph.ControlBinding::gate(key~, node=names[index])
+    }
+  })
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document),
+    bindings,
+  ) catch {
+    error =>
+      raise InvalidDescription(
+        @debug.to_string(error),
+        binding_error_node_index(error, names, targets),
+      )
+  }
+  let graph = @graph.Dsp::compile(template, context) catch {
+    error =>
+      raise InvalidDescription(
+        @debug.to_string(error),
+        graph_compile_error_node_index(error, names),
+      )
+  }
+  {
+    graph,
+    slots: FixedArray::makei(targets.length(), key => {
+      template.slot(key).unwrap()
+    }),
+    nodes: FixedArray::makei(targets.length(), key => {
+      target_node_index(targets[key])
+    }),
+  }
+}
+
+///|
+/// The description index of the node a binding rejection names.
+fn binding_error_node_index(
+  error : @graph.ControlBindingError,
+  names : FixedArray[String],
+  targets : Array[BrowserTarget],
+) -> Int32 {
+  match error {
+    UnknownNode(name)
+    | InvalidParamForNode(name, _)
+    | DuplicateGraphBinding(_, name, _)
+    | OrphanBinding(_, name)
+    | InvalidGateNode(_, name)
+    | DuplicateGateBinding(_, name) => node_index(names, name)
+    DuplicateVoiceBinding(binding, _) | InvalidScale(binding) =>
+      target_node_index(targets[binding])
+  }
+}
+
+///|
 /// The authoring node a compile rejection names, or -1 for the whole graph.
 fn graph_compile_error_node_index(
-  error : @runtime.GraphCompileError,
+  error : @graph.GraphCompileError,
   names : FixedArray[String],
 ) -> Int32 {
   match error {
@@ -143,28 +197,44 @@ fn graph_compile_error_node_index(
     | InvalidParamValue(name, _, _, _)
     | UnreachableNode(name)
     | InvalidFeedbackEdge(name, _, _)
-    | DuplicateFeedbackInput(name, _) => @model.name_position(names, name)
+    | DuplicateFeedbackInput(name, _) => node_index(names, name)
     MissingOutput | MultipleOutputs => -1
   }
 }
 
 ///|
+/// Reject an update `graph` refused for `error`, naming the node of the
+/// first pending write it refuses. Allocates nothing.
 fn graph_host_batch_error(
-  table : @runtime.ControlTable[@runtime.KeyTarget],
-  error : @runtime.ControlRejection,
+  graph : HostGraph,
+  error : @graph.GraphControlError,
 ) -> Bool {
-  let site = graph_host_rejection
   let (message, node_index) = match error {
     BatchCapacityExceeded => ("Update capacity exceeded", -1)
-    UnknownSlot => ("Unknown control binding", -1)
-    Rejected =>
-      match table.row(site.slot).unwrap()[site.target] {
-        Gate(position) => ("Gate value must be 0 or 1", position)
-        Param(target) =>
-          ("Parameter value is outside its valid range", target.node)
-      }
+    UnknownKey | UnknownSlot => ("Unknown control binding", -1)
+    InvalidGateValue => ("Gate value must be 0 or 1", refused_node(graph))
+    InvalidParamValue | InvalidVoiceValue =>
+      ("Parameter value is outside its valid range", refused_node(graph))
   }
   graph_host_reject(InvalidControl, message, node_index~)
+}
+
+///|
+/// The description index of the node whose target refuses the first refused
+/// pending write, or -1. Allocates nothing.
+fn refused_node(graph : HostGraph) -> Int32 {
+  let pending = graph_host_pending
+  let batch = graph_host_batch
+  for index in 0..<pending.count {
+    let target = pending.targets[index]
+    guard target >= 0 && target < graph.slots.length() else { return -1 }
+    batch.clear()
+    batch.push(graph.slots[target], pending.values[index])
+    if graph.graph.check_all(batch) is Some(_) {
+      return graph.nodes[target]
+    }
+  }
+  -1
 }
 
 ///|
@@ -233,7 +303,12 @@ pub fn graph_host_mount() -> Int32 {
   let bindings : Map[String, Array[Int32]] = Map([])
   let gates : Map[String, Int32] = Map([])
   let targets : Array[BrowserTarget] = []
-  let (nodes, names) = decode_browser_graph(text, bindings~, gates~, targets~) catch {
+  let (document, names) = decode_browser_graph(
+    text,
+    bindings~,
+    gates~,
+    targets~,
+  ) catch {
     InvalidDescription(message, node_index) => {
       let _ = graph_host_reject(InvalidGraph, message, node_index~)
       return 0
@@ -246,34 +321,11 @@ pub fn graph_host_mount() -> Int32 {
     }
   }
   guard graph_host_context.val is Some(context) else { return 0 }
-  let template = @template.AnalyzedGraph::analyze(nodes, names)
-  let graph = @runtime.Dsp::compile(template, context) catch {
-    error => {
-      let _ = graph_host_reject(
-        InvalidGraph,
-        @debug.to_string(error),
-        node_index=graph_compile_error_node_index(error, names),
-      )
+  let compiled = compile_host_graph(document, names, targets, context) catch {
+    InvalidDescription(message, node_index) => {
+      let _ = graph_host_reject(InvalidGraph, message, node_index~)
       return 0
     }
-  }
-  let resolved = []
-  for target in targets {
-    match resolve_target(template, target) {
-      Ok(key) => resolved.push(Some(ReadOnlyArray::from_array([key])))
-      Err(error) => {
-        let _ = graph_host_reject(
-          InvalidGraph,
-          @debug.to_string(error),
-          node_index=target_node_index(target),
-        )
-        return 0
-      }
-    }
-  }
-  let compiled = {
-    graph,
-    table: @runtime.ControlTable(ReadOnlyArray::from_array(resolved)),
   }
   try {
     let sound = engine.register(compiled)
@@ -308,7 +360,7 @@ pub fn graph_host_mount() -> Int32 {
 ///|
 /// Reset the fixed-capacity numeric batch. Overflow poisons it until reset.
 pub fn graph_host_begin_update() -> Unit {
-  graph_host_batch.clear()
+  graph_host_pending.clear()
   graph_host_error.val = ""
   graph_host_error_kind.val = None
   graph_host_error_node.val = -1
@@ -316,9 +368,14 @@ pub fn graph_host_begin_update() -> Unit {
 
 ///|
 pub fn graph_host_push_update(target : Int32, value : Double) -> Bool {
-  if !graph_host_batch.push(target, value) {
+  let pending = graph_host_pending
+  guard pending.count < pending.targets.length() else {
+    pending.overflowed = true
     return graph_host_reject(InvalidControl, "Update capacity exceeded")
   }
+  pending.targets[pending.count] = target
+  pending.values[pending.count] = value
+  pending.count += 1
   true
 }
 
@@ -331,15 +388,32 @@ pub fn graph_host_update(handle : Int32) -> Bool {
     sound.live_graph() is Some(graph) else {
     return graph_host_reject(InvalidHandle, "Invalid graph handle")
   }
-  if graph.table.update(
-      graph.graph.raw_graph(),
-      graph_host_batch,
-      graph_host_rejection,
-    )
-    is Some(error) {
-    return graph_host_batch_error(graph.table, error)
+  apply_pending(graph)
+}
+
+///|
+/// Check the pending writes against `graph`'s bound targets, then apply them
+/// in order, or reject the update and change nothing. Allocates nothing.
+fn apply_pending(graph : HostGraph) -> Bool {
+  let pending = graph_host_pending
+  guard !pending.overflowed else {
+    return graph_host_batch_error(graph, BatchCapacityExceeded)
   }
-  graph_host_batch.clear()
+  let batch = graph_host_batch
+  batch.clear()
+  for index in 0..<pending.count {
+    let target = pending.targets[index]
+    guard target >= 0 && target < graph.slots.length() else {
+      // An earlier write's refusal comes first.
+      let error = graph.graph.check_all(batch).unwrap_or(UnknownKey)
+      return graph_host_batch_error(graph, error)
+    }
+    batch.push(graph.slots[target], pending.values[index])
+  }
+  if graph.graph.set_all(batch) is Some(error) {
+    return graph_host_batch_error(graph, error)
+  }
+  pending.clear()
   true
 }
 
@@ -372,7 +446,7 @@ pub fn graph_host_close() -> Unit {
   }
   graph_host_handles.clear()
   graph_host_input.reset()
-  graph_host_batch.clear()
+  graph_host_pending.clear()
   graph_host_bindings.val = ""
 }
 

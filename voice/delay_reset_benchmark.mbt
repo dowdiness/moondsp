@@ -46,7 +46,7 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
     let template = @graph.AnalyzedGraph::analyze(
       delay_reset_voice_nodes(max_delay),
     )
-    let pool = BoundVoicePool(
+    let pool = VoicePool(
       @graph.BoundTemplate::of(template, [
         @graph.ControlBinding::graph(
           key=@control.Control::Note,

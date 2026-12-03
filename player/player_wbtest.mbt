@@ -234,7 +234,7 @@ test "room send leaves dry playback dry and adds one wet return" {
 /// store, with its low-pass at `lpf_hz` and its voice gain at `gain`. The
 /// note's controls are set by key, so the pool is tested without a score.
 fn sampler_energy(
-  pool : @moondsp.BoundVoicePool,
+  pool : @moondsp.VoicePool,
   ctx : @moondsp.DspContext,
   lpf_hz~ : Double = 18000.0,
   gain~ : Double = 1.0,

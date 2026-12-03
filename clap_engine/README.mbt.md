@@ -1,7 +1,7 @@
 # CLAP synth engine
 
 `clap_engine` provides the core polyphonic synthesizer engine backing moondsp's
-native CLAP plugin prototype. It orchestrates a voice pool (`BoundVoicePool`),
+native CLAP plugin prototype. It orchestrates a voice pool (`VoicePool`),
 parameter management, note lifecycle tracking, voice stealing, and stereo
 sample rendering without depending on host-specific C types.
 
@@ -17,7 +17,7 @@ and the DSP graph / voice subsystem:
    ↓
 [ clap_engine ] ← (polyphonic CLAP synth engine, voice lifecycle, params)
    ↓
-[ voice ] (BoundVoicePool, voice allocation, stealing)
+[ voice ] (VoicePool, voice allocation, stealing)
    ↓
 [ graph ] (template compilation, live controls)
    ↓
@@ -90,7 +90,7 @@ rendered span every sounding voice reads the buses it follows, including
 voices in their release tail. The engine is an ordinary bound instrument: its
 template binds the note's MIDI key to the oscillator's pitch and the envelope's
 gate, voice gain to the envelope gain, cutoff and resonance to the filter, and
-pan to the voice frame. A note starts with `BoundVoicePool::note_on` through a
+pan to the voice frame. A note starts with `VoicePool::note_on` through a
 control source over the buses, so it follows them from its onset; its velocity
 is a constant on its voice-frame gain. Master gain scales the summed output.
 

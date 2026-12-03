@@ -26,7 +26,7 @@ MoonDsp owns runtime artifacts and validation at the graph boundary:
   `GraphCompileError` for MoonDsp graph rejection;
 - keyed runtime-control validation against each template's bindings;
 - `DspHotSwap`, `StereoDspHotSwap`, topology controllers, and
-  `BoundVoicePool::set_template` block-boundary staging.
+  `VoicePool::set_template` block-boundary staging.
 
 Parser work, projection, semantic lowering, `AnalyzedGraph::analyze`,
 binding validation, compile, hot-swap setup, and voice-pool template replacement
@@ -37,7 +37,7 @@ A `Ready` or last-good preview bundle should contain the authoring revision,
 source maps, the `GraphDocument` snapshot, the `AnalyzedGraph`, bindings
 proven against that template, and the compiled runtime or owning wrapper
 (`DspHotSwap`, stereo hot-swap, topology controller, or
-`BoundVoicePool`). The editor owns the metadata and source maps; MoonDsp runtime
+`VoicePool`). The editor owns the metadata and source maps; MoonDsp runtime
 objects own their compiled graph state. Replace the bundle only after every
 piece for the candidate revision validates.
 
@@ -109,7 +109,7 @@ normalized authoring graph revision
   -> rebuild ControlBindings from stable declarations
   -> BoundTemplate::of(template, bindings)
   -> Dsp::compile / StereoDsp::compile
-  -> queue hot-swap, queue topology controller edit, or BoundVoicePool::set_template
+  -> queue hot-swap, queue topology controller edit, or VoicePool::set_template
   -> publish at the next block boundary
 ```
 

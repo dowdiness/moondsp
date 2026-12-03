@@ -39,8 +39,8 @@ fn bus_doc(
 }
 
 ///|
-fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.BoundVoicePool raise {
-  @moondsp.BoundVoicePool(
+fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
+  @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([
@@ -171,7 +171,7 @@ fn bus_first_block_rms(
     sample_rate=@moondsp.SampleRate(BUS_RATE),
     block_size=BUS_BLOCK,
   )
-  let pool = @moondsp.BoundVoicePool(
+  let pool = @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([

@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(@voice.BoundVoicePool, @voice.VoiceHandle)], @graph.ControlBatch[@control.Control]) -> @voice.VoiceControlError?
+pub fn apply_controls_to_voices(Array[(@voice.VoicePool, @voice.VoiceHandle)], @graph.ControlBatch[@control.Control]) -> @voice.VoiceControlError?
 
 pub fn effective_sample_count(@dsp.DspContext, @dsp.AudioBuffer) -> Int32
 
@@ -53,8 +53,6 @@ pub using @dsp {type BiquadMode}
 pub using @graph {type BoundTarget}
 
 pub using @graph {type BoundTemplate}
-
-pub using @voice {type BoundVoicePool}
 
 pub using @graph {type Channels}
 
@@ -148,6 +146,8 @@ pub using @engine {type MountedGraph}
 
 pub using @dsp {type Noise}
 
+pub using @graph {type NoteControls}
+
 pub using @voice {type NoteGate}
 
 pub using @dsp {type Oscillator}
@@ -192,9 +192,13 @@ pub using @graph {type TopologyControllerError}
 
 pub using @voice {type VoiceControlError}
 
+pub using @graph {type VoiceFrame}
+
 pub using @voice {type VoiceHandle}
 
 pub using @graph {type VoiceParam}
+
+pub using @voice {type VoicePool}
 
 pub using @voice {type VoicePoolError}
 

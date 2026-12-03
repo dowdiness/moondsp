@@ -412,7 +412,7 @@ impl @control.ControlSource for Onset with fn reader(_, _) {
 ///|
 /// A pool of 4 voices whose notes set the oscillator's pitch and the
 /// filter's cutoff and gate the envelope.
-fn onset_pool(context : @dsp.DspContext) -> @voice.BoundVoicePool {
+fn onset_pool(context : @dsp.DspContext) -> @voice.VoicePool {
   let graph = @graph.AnalyzedGraph::analyze(
     document([
       ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
@@ -450,7 +450,7 @@ fn onset_pool(context : @dsp.DspContext) -> @voice.BoundVoicePool {
   ]) catch {
     _ => abort("bind voice")
   }
-  @voice.BoundVoicePool(template, context, max_voices=4) catch {
+  @voice.VoicePool(template, context, max_voices=4) catch {
     _ => abort("pool")
   }
 }
@@ -511,6 +511,101 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     pool.process(context, left, right)
     sum = sum + left.get(17)
     ignore(pool.note_off(handle.val))
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + right.get(33)
+  }
+  sum
+}
+
+///|
+/// A held note's pitch, attack and hold, read from preallocated storage.
+priv struct HeldOnset {
+  values : FixedArray[Double]
+}
+
+///|
+impl @control.ControlSource for HeldOnset with fn value(self, key) {
+  match key {
+    Note => @control.ControlValue::of(self.values[0])
+    Attack => @control.ControlValue::of(self.values[1])
+    Hold => @control.ControlValue::of(self.values[2])
+    _ => @control.ControlValue::absent()
+  }
+}
+
+///|
+impl @control.ControlSource for HeldOnset with fn reader(_, _) {
+  None
+}
+
+///|
+/// A pool of 4 voices whose template binds all four envelope keys, so a note
+/// that carries a hold gates for its attack and hold.
+fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool {
+  let graph = @graph.AnalyzedGraph::analyze(
+    document([
+      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
+      (
+        "env",
+        @graph.DspNode::adsr(
+          attack=0.0005,
+          decay=0.001,
+          sustain=0.6,
+          release=0.002,
+        ),
+      ),
+      ("shaped", @graph.DspNode::mul("osc", "env")),
+      ("out", @graph.DspNode::output("shaped")),
+    ]),
+  )
+  let template = @graph.BoundTemplate::of(graph, [
+    @graph.ControlBinding::graph(
+      key=@control.Control::Note,
+      node="osc",
+      param=Frequency,
+      unit=MidiToHz,
+    ),
+    @graph.ControlBinding::graph(key=Attack, node="env", param=Attack),
+    @graph.ControlBinding::graph(key=Decay, node="env", param=Decay),
+    @graph.ControlBinding::graph(key=Sustain, node="env", param=Sustain),
+    @graph.ControlBinding::graph(key=Release, node="env", param=Release),
+    @graph.ControlBinding::gate(key=Note, node="env"),
+  ]) catch {
+    _ => abort("bind held voice")
+  }
+  @voice.VoicePool(template, context, max_voices=4) catch {
+    _ => abort("held pool")
+  }
+}
+
+///|
+/// Every block a note with a new pitch, attack and hold resolves its gate as
+/// the scheduler does, starts, renders, releases and renders again.
+pub fn voice_held_onsets(notes : Int32) -> Double {
+  let context = context()
+  let pool = held_pool(context)
+  let onset = HeldOnset::{ values: FixedArray::make(3, 0.0), }
+  let handle = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let seconds = @voice.GateSeconds()
+  let left = @dsp.AudioBuffer::filled(128)
+  let right = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<notes {
+    onset.values[0] = 48.0 + (i % 12).to_double()
+    onset.values[1] = 0.0005 + (i % 5).to_double() * 0.0005
+    onset.values[2] = 0.001 + (i % 7).to_double() * 0.001
+    guard pool.note_gate(onset, seconds) is Some(AfterSeconds) else {
+      abort("note_gate")
+    }
+    sum = sum + seconds.seconds()
+    guard pool.note_on(onset, handle) is None else { abort("note_on") }
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + left.get(17)
+    guard pool.note_off(handle.val) is None else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)

@@ -15,7 +15,7 @@ using @graph {
 
 ///|
 fn assert_invalid_voice_handle(
-  pool : @voice.BoundVoicePool,
+  pool : @voice.VoicePool,
   result : @voice.VoiceControlError?,
   expected : @voice.VoiceHandle,
 ) -> Unit raise {
@@ -53,14 +53,14 @@ fn unbound_pool(
   graph : AnalyzedGraph,
   ctx : DspContext,
   max_voices~ : Int32 = 32,
-) -> @voice.BoundVoicePool raise @voice.VoicePoolError {
-  @voice.BoundVoicePool(try! gated(graph, []), ctx, max_voices~)
+) -> @voice.VoicePool raise @voice.VoicePoolError {
+  @voice.VoicePool(try! gated(graph, []), ctx, max_voices~)
 }
 
 ///|
 /// Start a note on `pool`: its handle, or `None` when the pool rejects it.
 fn[C : @control.ControlSource] start(
-  pool : @voice.BoundVoicePool,
+  pool : @voice.VoicePool,
   controls : C,
 ) -> @voice.VoiceHandle? {
   let handle = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
@@ -85,7 +85,7 @@ fn note_on_value(
 /// `controls` staged for the slots of `pool`; aborts on a key it does not
 /// bind.
 fn staged(
-  pool : @voice.BoundVoicePool,
+  pool : @voice.VoicePool,
   controls : Array[(@control.Control, Double)],
 ) -> @graph.ControlBatch[@control.Control] {
   let batch = @graph.ControlBatch(controls.length())
@@ -206,7 +206,7 @@ test "voice pool constructor rejects an envelope no gate binding names" {
     ("out", DspNode::output("amp")),
   ])
   let pool = Ok(
-    @voice.BoundVoicePool(unbound(AnalyzedGraph::analyze(template)), ctx),
+    @voice.VoicePool(unbound(AnalyzedGraph::analyze(template)), ctx),
   ) catch {
     e => Err(e)
   }
@@ -222,10 +222,7 @@ test "an envelope the output does not reach needs no gate" {
     ("gain", DspNode::gain("osc", 1.0)),
     ("out", DspNode::output("gain")),
   ])
-  let pool = @voice.BoundVoicePool(
-    unbound(AnalyzedGraph::analyze(template)),
-    ctx,
-  )
+  let pool = @voice.VoicePool(unbound(AnalyzedGraph::analyze(template)), ctx)
   assert_true(start(pool, fixed([])) is Some(_))
 }
 
@@ -339,17 +336,14 @@ test "set_template rejects invalid template" {
 }
 
 ///|
-test "bound voice pool constructor accepts valid empty bindings" {
+test "voice pool constructor accepts valid empty bindings" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes = GraphDocument::of([
     ("level", DspNode::constant(440.0)),
     ("out", DspNode::output("level")),
   ])
   let pool = Ok(
-    @voice.BoundVoicePool(
-      BoundTemplate::of(AnalyzedGraph::analyze(nodes), []),
-      ctx,
-    ),
+    @voice.VoicePool(BoundTemplate::of(AnalyzedGraph::analyze(nodes), []), ctx),
   ) catch {
     e => Err(e)
   }
@@ -357,7 +351,7 @@ test "bound voice pool constructor accepts valid empty bindings" {
 }
 
 ///|
-test "bound voice pool set_template rejection leaves prior bindings active" {
+test "voice pool set_template rejection leaves prior bindings active" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let nodes_a = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
@@ -369,7 +363,7 @@ test "bound voice pool set_template rejection leaves prior bindings active" {
     ("amp", DspNode::mul("osc", "env")),
     ("out", DspNode::output("amp")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(AnalyzedGraph::analyze(nodes_a), [
       ControlBinding::graph(
         key=@control.Control::Note,
@@ -398,7 +392,7 @@ test "bound voice live control updates one active voice" {
     ("level", DspNode::constant(1.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     note_on_value(AnalyzedGraph::analyze(nodes), "level"),
     ctx,
     max_voices=4,
@@ -425,7 +419,7 @@ test "bound voice live control rejects stale handles" {
     ("level", DspNode::constant(1.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     note_on_value(AnalyzedGraph::analyze(nodes), "level"),
     ctx,
     max_voices=1,
@@ -447,7 +441,7 @@ test "bound voice live control invalid batch leaves voice unchanged" {
     ("level", DspNode::constant(1.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     note_on_value(AnalyzedGraph::analyze(nodes), "level"),
     ctx,
     max_voices=4,
@@ -487,7 +481,7 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
       ("out", DspNode::output("source")),
     ]),
   )
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     note_on_value(template, "source"),
     ctx,
     max_voices=3,
@@ -570,7 +564,7 @@ test "bound voice live control leaves future voice template unchanged" {
     ("level", DspNode::constant(1.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     note_on_value(AnalyzedGraph::analyze(nodes), "level"),
     ctx,
     max_voices=4,
@@ -600,7 +594,7 @@ test "bound voice note_on controls leave later notes at template defaults" {
     ("level", DspNode::constant(1.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     note_on_value(AnalyzedGraph::analyze(nodes), "level"),
     ctx,
     max_voices=1,
@@ -940,7 +934,7 @@ test "kill immediately idles an active voice" {
     ("amp", DspNode::envelope_gain(input="level", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     gated(AnalyzedGraph::analyze(nodes), []),
     ctx,
     max_voices=4,
@@ -962,7 +956,7 @@ test "kill reports the handle of an idle voice" {
     ("amp", DspNode::envelope_gain(input="level", envelope="env", amount=1.0)),
     ("out", DspNode::output("amp")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     gated(AnalyzedGraph::analyze(nodes), []),
     ctx,
     max_voices=4,
@@ -982,7 +976,7 @@ test "bound note_off reports stale handle" {
     ("level", DspNode::constant(440.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(AnalyzedGraph::analyze(nodes), []),
     ctx,
     max_voices=1,
@@ -1001,7 +995,7 @@ test "bound set_voice_pan pans hard left" {
     ("level", DspNode::constant(1.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(AnalyzedGraph::analyze(nodes), []),
     ctx,
     max_voices=4,
@@ -1024,7 +1018,7 @@ test "bound set_voice_pan reports stale handle" {
     ("level", DspNode::constant(440.0)),
     ("out", DspNode::output("level")),
   ])
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(AnalyzedGraph::analyze(nodes), []),
     ctx,
     max_voices=1,
@@ -1187,7 +1181,7 @@ test "B7: VoicePool constructor with an ungated envelope raises UngatedEnvelope"
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let template = unbound(AnalyzedGraph::analyze(nodes))
-  try @voice.BoundVoicePool(template, ctx, max_voices=4) catch {
+  try @voice.VoicePool(template, ctx, max_voices=4) catch {
     e => @debug.assert_eq(e, @voice.VoicePoolError::UngatedEnvelope("env"))
   } noraise {
     _ => fail("expected Err(UngatedEnvelope), got Ok")
@@ -1231,7 +1225,7 @@ test "per-note envelope controls preserve older voices and reset on reuse" {
     ControlBinding::graph(key=Release, node="env", param=GraphParam::Release),
     ControlBinding::gate(key=Note, node="env"),
   ])
-  let pool = @voice.BoundVoicePool(bindings, ctx, max_voices=2)
+  let pool = @voice.VoicePool(bindings, ctx, max_voices=2)
   let left = ctx.make_buffer()
   let right = ctx.make_buffer()
   fn render_second() -> Unit {
@@ -1306,22 +1300,25 @@ test "instrument gate follows template changes without mutating note controls" {
     ])
   }
   let ctx = DspContext(sample_rate=SampleRate(128.0), block_size=128)
-  let pool = @voice.BoundVoicePool(bound(1.0), ctx)
+  let pool = @voice.VoicePool(bound(1.0), ctx)
   let controls : Map[@control.Control, Double] = Map([(Hold, 2.0)])
-  assert_eq(gate_seconds(pool.note_gate(controls)), Some(3.0))
+  assert_eq(gate_seconds(pool, controls), Some(3.0))
   assert_true(start(pool, controls) is Some(_))
   assert_eq(controls.length(), 1)
   assert_eq(controls.get(Hold), Some(2.0))
-  assert_eq(pool.note_gate(fixed([])), Some(@voice.NoteGate::EventEnd))
+  assert_eq(
+    pool.note_gate(fixed([]), @voice.GateSeconds()),
+    Some(@voice.NoteGate::EventEnd),
+  )
   // `NaN` is no control value: a NaN hold is no hold, and the event gate applies.
   assert_eq(
-    pool.note_gate(fixed([(Hold, 0.0 / 0.0)])),
+    pool.note_gate(fixed([(Hold, 0.0 / 0.0)]), @voice.GateSeconds()),
     Some(@voice.NoteGate::EventEnd),
   )
   // A hold outside its domain rejects the note.
-  assert_eq(pool.note_gate(fixed([(Hold, -1.0)])), None)
+  assert_eq(pool.note_gate(fixed([(Hold, -1.0)]), @voice.GateSeconds()), None)
   pool.set_template(bound(2.0))
-  assert_eq(gate_seconds(pool.note_gate(controls)), Some(4.0))
+  assert_eq(gate_seconds(pool, controls), Some(4.0))
   assert_true(
     try pool.set_template(BoundTemplate::of(template(0.0), [])) catch {
       _ => true
@@ -1329,9 +1326,12 @@ test "instrument gate follows template changes without mutating note controls" {
       _ => false
     },
   )
-  assert_eq(gate_seconds(pool.note_gate(controls)), Some(4.0))
+  assert_eq(gate_seconds(pool, controls), Some(4.0))
   pool.set_template(gated(template(0.0), []))
-  assert_eq(pool.note_gate(controls), Some(@voice.NoteGate::EventEnd))
+  assert_eq(
+    pool.note_gate(controls, @voice.GateSeconds()),
+    Some(@voice.NoteGate::EventEnd),
+  )
 }
 
 ///|
@@ -1357,7 +1357,7 @@ test "a held note sustains at full level until its gate ends" {
   ])
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=100)
   fn level(controls : Map[@control.Control, Double]) -> Double raise {
-    let pool = @voice.BoundVoicePool(bindings, ctx, max_voices=1)
+    let pool = @voice.VoicePool(bindings, ctx, max_voices=1)
     ignore(start(pool, controls).unwrap())
     let left = AudioBuffer::filled(100)
     let right = AudioBuffer::filled(100)
@@ -1377,7 +1377,7 @@ test "a held note sustains at full level until its gate ends" {
 ///|
 test "followed values reach a releasing voice and end with the voice's slot" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(
       AnalyzedGraph::analyze(
         GraphDocument::of([
@@ -1468,9 +1468,14 @@ impl @control.ControlSource for GainRamp with fn reader(_, key) {
 }
 
 ///|
-fn gate_seconds(gate : @voice.NoteGate?) -> Double? {
-  match gate {
-    Some(AfterSeconds(gate)) => Some(gate.seconds())
+/// The seconds a held note of `controls` gates for in `pool`, or `None`.
+fn gate_seconds(
+  pool : @voice.VoicePool,
+  controls : Map[@control.Control, Double],
+) -> Double? {
+  let seconds = @voice.GateSeconds()
+  match pool.note_gate(controls, seconds) {
+    Some(AfterSeconds) => Some(seconds.seconds())
     _ => None
   }
 }
@@ -1496,7 +1501,7 @@ fn sample_voice_restart(
     block_size=4,
     samples=store,
   )
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(
       AnalyzedGraph::analyze(
         GraphDocument::of([
@@ -1589,7 +1594,7 @@ impl @control.ControlSource for SliceRamp with fn reader(_, key) {
 ///|
 test "controls fixed at onset get no follower; speed and gain follow" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(
       AnalyzedGraph::analyze(
         GraphDocument::of([
@@ -1641,7 +1646,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     block_size=4,
     samples=store,
   )
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(
       AnalyzedGraph::analyze(
         GraphDocument::of([
@@ -1709,7 +1714,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
 test "one follower sets every target its key binds, each at its scale" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   // Two gains in series, both following Lpf: the second at twice the value.
-  let pool = @voice.BoundVoicePool(
+  let pool = @voice.VoicePool(
     BoundTemplate::of(
       AnalyzedGraph::analyze(
         GraphDocument::of([

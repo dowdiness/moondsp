@@ -5,7 +5,7 @@ fn transport_fixture(
   sample_rate~ : Double = 48000.0,
 ) -> (
   @scheduler.PatternScheduler,
-  @moondsp.BoundVoicePool,
+  @moondsp.VoicePool,
   @moondsp.AudioBuffer,
   @moondsp.AudioBuffer,
 ) raise {
@@ -31,7 +31,7 @@ fn transport_fixture(
       ("out", @moondsp.DspNode::output("amp")),
     ]),
   )
-  let pool = @moondsp.BoundVoicePool(
+  let pool = @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(template, [
       @moondsp.ControlBinding::voice(key=@moondsp.Control::Pan, param=Pan),
       @moondsp.ControlBinding::graph(
