@@ -7,7 +7,6 @@ using @dsp {
   type Adsr,
   type Biquad,
   type DelayLine,
-  type Pan,
   type BiquadMode,
   type EnvStage,
 }

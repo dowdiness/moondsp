@@ -5,3 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/math",
 }
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

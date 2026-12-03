@@ -11,9 +11,8 @@ priv struct GraphProgram {
   names : FixedArray[String]
   index_map : FixedArray[Int32]
   feedback_edges : FixedArray[(Int32, Int32, Int32)]
-  self_enabled : FixedArray[Bool]
-  back_edge_input0_source : FixedArray[Int32]
-  back_edge_input1_source : FixedArray[Int32]
+  /// The source of each feedback edge, ascending, once each.
+  taps : FixedArray[Int32]
 }
 
 ///|

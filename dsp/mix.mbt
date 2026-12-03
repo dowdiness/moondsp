@@ -48,3 +48,9 @@ fn mix_sample_count(
     block_size
   }
 }
+
+///|
+/// The mono sample of a stereo pair: the mean of its channels.
+pub fn mixdown_sample(left : Double, right : Double) -> Double {
+  (left + right) * 0.5
+}

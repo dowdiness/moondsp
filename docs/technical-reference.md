@@ -555,11 +555,13 @@ kabelsalat's approach: detect back-edges during topological sort. For each back-
 // 5. FeedbackWrite stores current sample's value to that register
 ```
 
-Current status note: the implementation now uses a self-register feedback model
-in both compiled mono graphs and terminal-stereo graphs. `Dsp` and
-`StereoDsp` detect back-edges and resolve them as zero-initialized
-implicit `z^-1` reads during runtime using self-registers rather than
-linked-list infrastructure. Stereo and mixed-channel feedback are now accepted.
+Current status note: in both compiled mono graphs and terminal-stereo graphs,
+`Dsp` and `StereoDsp` detect back-edges and compile them into zero-initialized
+implicit `z^-1` reads. Each back-edge source copies its samples into a tap
+lane one sample late, and the reading node reads that lane. The source's last
+sample carries over to the next block. The nodes from the first tap reader to
+the last tap source render sample by sample, and the rest render over the
+whole block. Stereo and mixed-channel feedback are accepted.
 Supported shapes include direct self-feedback, multiple simultaneous
 back-edges, and loops that lift through `Pan` into a terminal stereo suffix.
 Node-local recirculation on `Delay` remains a separate feature.

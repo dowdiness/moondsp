@@ -56,8 +56,8 @@ pub fn[K] StereoDsp::last_sanitized_count(self : StereoDsp[K]) -> Int32 {
 }
 
 ///|
-/// True when the compiled graph contains feedback (back) edges that require
-/// per-sample processing with self-registers.
+/// True when the compiled graph has a cycle, whose nodes render sample by
+/// sample.
 pub fn[K] Dsp::has_feedback_edges(self : Dsp[K]) -> Bool {
   self.raw.has_feedback_edges()
 }
