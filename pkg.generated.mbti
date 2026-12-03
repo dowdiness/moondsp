@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(@voice.BoundVoicePool, @voice.VoiceHandle)], Array[(@control.Control, Double)]) -> @voice.VoiceControlError?
+pub fn apply_controls_to_voices(Array[(@voice.BoundVoicePool, @voice.VoiceHandle)], @graph.ControlBatch[@control.Control]) -> @voice.VoiceControlError?
 
 pub fn effective_sample_count(@dsp.DspContext, @dsp.AudioBuffer) -> Int32
 
@@ -62,11 +62,15 @@ pub using @dsp {type Clip}
 
 pub using @control {type Control}
 
+pub using @graph {type ControlBatch}
+
 pub using @graph {type ControlBinding}
 
 pub using @graph {type ControlBindingError}
 
 pub using @graph {type ControlBindingMap}
+
+pub using @graph {type ControlSlot}
 
 pub using @graph {type ControlTarget}
 
@@ -183,6 +187,8 @@ pub using @graph {type StereoDspTopologyController}
 pub using @dsp {type StereoReverb}
 
 pub using @dsp {type SustainLevel}
+
+pub using @graph {type TopologyControllerError}
 
 pub using @voice {type VoiceControlError}
 

@@ -170,11 +170,9 @@ pub suberror SetupError {
   /// An instrument's template makes no voice pool.
   InvalidInstrument(@score.Instrument, @moondsp.VoicePoolError)
   /// An instrument's template binds a target its graph does not have, or one
-  /// target twice.
-  InvalidInstrumentBindings(
-    @score.Instrument,
-    @moondsp.ControlBindingError[@moondsp.Control],
-  )
+  /// target twice. A binding index counts the voice frame's three bindings
+  /// and the pitch's before the template's `controls`.
+  InvalidInstrumentBindings(@score.Instrument, @moondsp.ControlBindingError)
   /// The sampler's voice makes no voice pool.
   InvalidSampler(@moondsp.VoicePoolError)
 }

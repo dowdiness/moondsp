@@ -25,7 +25,7 @@ fn graph_topology_input_slot_from_model(
 ///|
 /// Typed rejection reason for graph compilation, naming the nodes involved.
 #derive(Debug)
-pub(all) enum GraphCompileError {
+pub(all) suberror GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
@@ -68,31 +68,5 @@ fn graph_compile_error_from_runtime(
       DuplicateFeedbackInput(target, graph_topology_input_slot_from_model(slot))
     WrongChannels(name, needed, got) =>
       WrongChannels(name, channels_from_model(needed), channels_from_model(got))
-  }
-}
-
-///|
-/// Compile the graph of `template` into an executable mono graph, or say why
-/// it is rejected.
-pub fn[K] Dsp::compile_result(
-  template : BoundTemplate[K],
-  context : DspContext,
-) -> Result[Dsp[K], GraphCompileError] {
-  match @runtime.Dsp::compile_result(template.graph.raw(), context) {
-    Ok(raw) => Ok({ raw, template, })
-    Err(error) => Err(graph_compile_error_from_runtime(error))
-  }
-}
-
-///|
-/// Compile the graph of `template` into an executable terminal-stereo graph,
-/// or say why it is rejected.
-pub fn[K] StereoDsp::compile_result(
-  template : BoundTemplate[K],
-  context : DspContext,
-) -> Result[StereoDsp[K], GraphCompileError] {
-  match @runtime.StereoDsp::compile_result(template.graph.raw(), context) {
-    Ok(raw) => Ok({ raw, template, })
-    Err(error) => Err(graph_compile_error_from_runtime(error))
   }
 }

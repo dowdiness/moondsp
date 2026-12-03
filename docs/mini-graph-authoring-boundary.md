@@ -62,8 +62,9 @@ template's graph or voice pool:
 | Future keys | Opaque numeric controls added by Mini or host code. | The graph document's declared-control schema decides whether the key is accepted, optional, required, defaulted, or reported as unknown. | A bound graph target only after validated binding compatibility. |
 
 A voice pool's note-on ignores keys its template does not bind, so low level
-callers can compose generic pattern maps; a graph's `set`/`set_all` rejects an
-unbound key with `UnknownKey`. Editor-facing bridges that have a graph DSL
+callers can compose generic pattern maps; a graph's `set` rejects an
+unbound key with `UnknownKey`, and an unbound key has no slot to stage in a
+`set_all` batch. Editor-facing bridges that have a graph DSL
 control schema should validate unknown graph-facing keys before addressing
 them and surface those diagnostics in the authoring UI.
 

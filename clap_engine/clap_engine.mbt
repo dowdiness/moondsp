@@ -305,9 +305,8 @@ fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
     @moondsp.ControlBinding::voice(key=Gain, param=Gain),
     @moondsp.ControlBinding::voice(key=Pan, param=Pan),
   ]
-  match @moondsp.BoundTemplate::of(graph, bindings) {
-    Ok(template) => template
-    Err(error) => abort("the default synth bindings are valid: \{error}")
+  @moondsp.BoundTemplate::of(graph, bindings) catch {
+    error => abort("the default synth bindings are valid: \{error}")
   }
 }
 

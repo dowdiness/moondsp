@@ -39,9 +39,9 @@ fn keyed_dsp(
       ]),
     ),
     bindings,
-  ).unwrap()
+  )
   if case.stereo {
-    let dsp = @graph.StereoDsp::compile(template, ctx).unwrap()
+    let dsp = @graph.StereoDsp::compile(template, ctx)
     let left = AudioBuffer::filled(64)
     let right = AudioBuffer::filled(64)
     (
@@ -59,7 +59,7 @@ fn keyed_dsp(
       Some(dsp),
     )
   } else {
-    let dsp = @graph.Dsp::compile(template, ctx).unwrap()
+    let dsp = @graph.Dsp::compile(template, ctx)
     let out = AudioBuffer::filled(64)
     (
       () => {
@@ -83,16 +83,49 @@ fn keyed_set_all(
       if controls.length() == 1 {
         dsp.set(controls[0].0, controls[0].1)
       } else {
-        dsp.set_all(controls)
+        keyed_staged(
+          key => dsp.slot(key),
+          batch => dsp.check_all(batch),
+          batch => dsp.set_all(batch),
+          controls,
+        )
       }
     (_, Some(dsp)) =>
       if controls.length() == 1 {
         dsp.set(controls[0].0, controls[0].1)
       } else {
-        dsp.set_all(controls)
+        keyed_staged(
+          key => dsp.slot(key),
+          batch => dsp.check_all(batch),
+          batch => dsp.set_all(batch),
+          controls,
+        )
       }
     _ => abort("no graph")
   }
+}
+
+///|
+/// Stage `controls` by slot and `set_all` them. A key without a slot cannot
+/// be staged: it is reported once the writes staged before it are checked.
+fn keyed_staged(
+  slot : (Int32) -> @graph.ControlSlot?,
+  check_all : (@graph.ControlBatch[Int32]) -> @graph.GraphControlError[Int32]?,
+  set_all : (@graph.ControlBatch[Int32]) -> @graph.GraphControlError[Int32]?,
+  controls : Array[(Int32, Double)],
+) -> @graph.GraphControlError[Int32]? {
+  let batch = @graph.ControlBatch(controls.length())
+  for control in controls {
+    match slot(control.0) {
+      Some(slot) => batch.push(slot, control.1)
+      None =>
+        return match check_all(batch) {
+          Some(error) => Some(error)
+          None => Some(UnknownKey(control.0))
+        }
+    }
+  }
+  set_all(batch)
 }
 
 ///|

@@ -82,7 +82,7 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
   let voice_params : Array[@graph.VoiceParam] = [Gain, Pan, Send]
   let scales = [1.0, 0.5, -2.0, 1.5, 0.0, 0.0 / 0.0, 1.0 / 0.0]
   let bindings : Array[@graph.ControlBinding[Int32]] = []
-  let mut expected : @graph.ControlBindingError[Int32]? = None
+  let mut expected : @graph.ControlBindingError? = None
   for _ in 0..<gen.next(7) {
     let key = gen.next(3)
     let binding = if gen.next(4) == 0 {
@@ -91,7 +91,7 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
         bindings
         .iter()
         .any(earlier => earlier.key == key && earlier.target == Voice(param)) {
-        expected = Some(DuplicateVoiceBinding(key, param))
+        expected = Some(DuplicateVoiceBinding(bindings.length(), param))
       }
       @graph.ControlBinding::voice(key~, param~)
     } else {
@@ -112,9 +112,9 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
             n == node &&
             p == param
           }) {
-          Some(DuplicateGraphBinding(key, node, param))
+          Some(DuplicateGraphBinding(bindings.length(), node, param))
         } else if scale == 0.0 || !@dsp.is_finite(scale) {
-          Some(InvalidScale(key))
+          Some(InvalidScale(bindings.length()))
         } else {
           match known {
             None => Some(UnknownNode(node))
@@ -122,7 +122,7 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
               .iter()
               .any(entry => entry.0 == param) =>
               Some(InvalidParamForNode(node, param))
-            Some((_, _, false)) => Some(OrphanBinding(key, node))
+            Some((_, _, false)) => Some(OrphanBinding(bindings.length(), node))
             Some(_) => None
           }
         }
@@ -132,7 +132,14 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
     bindings.push(binding)
   }
   let graph = @graph.AnalyzedGraph::analyze(document)
-  match (@graph.BoundTemplate::of(graph, bindings), expected) {
+  let bound : Result[@graph.BoundTemplate[Int32], @graph.ControlBindingError] = try
+    @graph.BoundTemplate::of(graph, bindings)
+  catch {
+    error => Err(error)
+  } noraise {
+    template => Ok(template)
+  }
+  match (bound, expected) {
     (Err(error), Some(wanted)) => error == wanted
     (Ok(template), None) => {
       let table = template.bindings().in_order()
@@ -178,10 +185,16 @@ fn defaults_are_authored_values(seed : Int32) -> Bool raise {
     .iter()
     .all(authored => {
       let (param, value) = authored
-      @graph.BoundTemplate::of(graph, [
-        @graph.ControlBinding::graph(key=0, node~, param~, scale~),
-      ])
-      is Ok(template) &&
+      (try
+        @graph.BoundTemplate::of(graph, [
+          @graph.ControlBinding::graph(key=0, node~, param~, scale~),
+        ])
+      catch {
+        _ => None
+      } noraise {
+        template => Some(template)
+      })
+      is Some(template) &&
       template.bindings().default_value(0) is Some(default) &&
       (default - value / scale).abs() <= 1.0e-12 * value.abs()
     })

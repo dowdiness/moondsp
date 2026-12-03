@@ -535,7 +535,7 @@ test "a player names the instrument whose template makes no pool, apart from the
         controls: [@moondsp.ControlBinding(key=Gain, target=Voice(Gain))],
       }),
     ),
-    Some(InvalidInstrumentBindings(bass, DuplicateVoiceBinding(Gain, Gain))),
+    Some(InvalidInstrumentBindings(bass, DuplicateVoiceBinding(4, Gain))),
   )
   // Valid sounds in a format the scheduler cannot run.
   assert_eq(
@@ -722,7 +722,7 @@ test "Note drives a second oscillator at its binding's scale" {
     }
   }
   // The pitch param is Note's first, primary target, whatever `controls` add.
-  let targets = octave(2.0)().bind().unwrap().bindings().bindings(Note).unwrap()
+  let targets = octave(2.0)().bind().bindings().bindings(Note).unwrap()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
     guard targets[index] is Graph(param, unit=MidiToHz, scale=bound) &&

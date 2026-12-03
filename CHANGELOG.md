@@ -95,6 +95,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
   `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
   was (#329).
+- **Breaking:** controls resolve once to slots and batches are staged
+  (#349). `BoundTemplate::slot(key)` and `slot(key)` on every graph owner
+  (graphs, hot swaps, topology controllers, `BoundVoicePool`) give a
+  `ControlSlot`, `None` for an unbound key; `write(slot, value)` writes it
+  without looking up a key, and `set(key, value)` resolves and writes.
+  `ControlBatch[K]` replaces `Array[(K, Double)]` wherever a batch is set:
+  make it once with `ControlBatch(capacity)`, then `clear()` and
+  `push(slot, value)` without allocating; a push past the capacity makes the
+  next `set_all` report `BatchCapacityExceeded`. `set_all` and `check_all` on
+  every graph owner, `MountedGraph::set_all`, `apply_voice_controls` and
+  `apply_controls_to_voices` take one, and `VoiceControlBatch` takes
+  `(ControlSlot, Double)` pairs. `GraphControlError` gains `UnknownSlot` and
+  `BatchCapacityExceeded`. A hot swap and a topology controller keep the
+  slots of the graph they were made from: a key a replacement does not bind
+  reports `UnknownKey`. A voice still playing an earlier template reads the
+  pool's slots through its own template's targets. Construction raises:
+  `Dsp::compile` and `StereoDsp::compile` raise `GraphCompileError`
+  (`compile_result` is removed), `BoundTemplate::of` raises
+  `ControlBindingError`, which is no longer generic and names the offending
+  binding by its index in the bindings, and
+  `DspTopologyController::from_document` and
+  `StereoDspTopologyController::from_document` raise
+  `TopologyControllerError` (`Bindings` or `Compile`).
+  `BoundVoicePool::set_template` raises `VoicePoolError`.
+  `GraphTopologyQueueError` is no longer generic, `queue_swap` requires
+  `K : Eq`, and the graph write that projects into a `ParamTarget`'s domain
+  is `Dsp::write_param`. The compiled and compiled-stereo browser proof
+  graphs stage one batch per block again, so a rejected value changes none of
+  the block's controls; the browser ABI is unchanged.
 - **Breaking:** graphs address controls by key (#349). Every owner of a
   running graph holds its `BoundTemplate`: `Dsp::compile(template, context)`
   and `compile_result` take a `BoundTemplate[K]` and give a `Dsp[K]`

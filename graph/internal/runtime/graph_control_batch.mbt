@@ -5,134 +5,195 @@ pub fn midi_to_hz(value : Double) -> Double {
 }
 
 ///|
-/// What a control key sets in every graph compiled from one template.
+/// What a control slot sets in a compiled graph.
+pub(open) trait SlotTarget {
+  /// Whether `graph` takes `value` here.
+  fn accepts(Self, CompiledGraph, Double) -> Bool
+  /// Set `value`, which `accepts` took.
+  fn apply(Self, CompiledGraph, Double) -> Unit
+}
+
+///|
+/// Whether a gate takes `value`: 0 closes it and 1 opens it.
+pub fn gate_accepts(value : Double) -> Bool {
+  value == 0.0 || value == 1.0
+}
+
+///|
+/// A target the browser host resolves from its numeric description.
 pub(all) enum KeyTarget {
-  /// A parameter, taking the key's value through MIDI-to-Hz when
-  /// `midi_to_hz`, times `scale`.
-  Param(@model.ParamTarget, midi_to_hz~ : Bool, scale~ : Double)
+  Param(@model.ParamTarget)
   /// The gate of the envelope at this authoring position.
   Gate(Int32)
 }
 
 ///|
-pub enum KeyControlError {
+pub impl SlotTarget for KeyTarget with fn accepts(self, graph, value) {
+  match self {
+    Param(target) => graph.param_accepts(target, value)
+    Gate(_) => gate_accepts(value)
+  }
+}
+
+///|
+pub impl SlotTarget for KeyTarget with fn apply(self, graph, value) {
+  match self {
+    Param(target) => graph.assign(target, value)
+    Gate(position) => graph.gate(position, value == 1.0)
+  }
+}
+
+///|
+/// Why a control changes nothing.
+pub enum ControlRejection {
   BatchCapacityExceeded
-  UnknownKey(Int32)
-  /// The key, the target and the converted value outside its domain.
-  InvalidParamValue(Int32, @model.ParamTarget, Double)
-  /// The key, the gate's authoring position and the value.
-  InvalidGateValue(Int32, Int32, Double)
+  /// The slot names no row, or one without targets.
+  UnknownSlot(Int32)
+  /// The slot, the index in its row of the target that refuses the value,
+  /// and the value.
+  Rejected(Int32, Int32, Double)
 }
 
 ///|
-/// The targets of keys `0..<length()`, resolved once against a template.
-pub struct ControlKeys {
-  priv targets : FixedArray[FixedArray[KeyTarget]]
+/// The targets of each control slot, resolved once against a template; a
+/// slot without targets is `None`.
+#derive(Debug, Eq)
+pub struct ControlTable[T] {
+  priv rows : ReadOnlyArray[ReadOnlyArray[T]?]
 }
 
 ///|
-pub fn ControlKeys::ControlKeys(
-  targets : Array[Array[KeyTarget]],
-) -> ControlKeys {
-  {
-    targets: FixedArray::makei(targets.length(), key => {
-      FixedArray::from_array(targets[key])
-    }),
+pub fn[T] ControlTable::ControlTable(
+  rows : ReadOnlyArray[ReadOnlyArray[T]?],
+) -> ControlTable[T] {
+  { rows, }
+}
+
+///|
+pub fn[T] ControlTable::length(self : ControlTable[T]) -> Int32 {
+  self.rows.length()
+}
+
+///|
+/// The targets of `slot`, or `None` when it names no row or one without
+/// targets. Allocates nothing.
+pub fn[T] ControlTable::row(
+  self : ControlTable[T],
+  slot : Int32,
+) -> ReadOnlyArray[T]? {
+  if slot >= 0 && slot < self.rows.length() {
+    self.rows[slot]
+  } else {
+    None
   }
 }
 
 ///|
-pub fn ControlKeys::length(self : ControlKeys) -> Int32 {
-  self.targets.length()
-}
-
-///|
-fn converted_value(midi : Bool, scale : Double, value : Double) -> Double {
-  (if midi { midi_to_hz(value) } else { value }) * scale
-}
-
-///|
-/// Why `graph` rejects `value` for `key`, or `None`. Allocates nothing when
-/// it accepts.
-pub fn ControlKeys::check(
-  self : ControlKeys,
+/// Why `graph` refuses `value` for `slot`, or `None`. Allocates nothing when
+/// it takes it.
+pub fn[T : SlotTarget] ControlTable::check(
+  self : ControlTable[T],
   graph : CompiledGraph,
-  key : Int32,
+  slot : Int32,
   value : Double,
-) -> KeyControlError? {
-  guard key >= 0 && key < self.targets.length() else {
-    return Some(UnknownKey(key))
-  }
-  for target in self.targets[key] {
-    match target {
-      Param(target, midi_to_hz~, scale~) => {
-        let converted = converted_value(midi_to_hz, scale, value)
-        guard target.domain.contains(converted, graph.compile_sample_rate) else {
-          return Some(InvalidParamValue(key, target, converted))
-        }
-      }
-      Gate(position) =>
-        if value != 0.0 && value != 1.0 {
-          return Some(InvalidGateValue(key, position, value))
-        }
+) -> ControlRejection? {
+  guard self.row(slot) is Some(row) else { return Some(UnknownSlot(slot)) }
+  for index in 0..<row.length() {
+    if !row[index].accepts(graph, value) {
+      return Some(Rejected(slot, index, value))
     }
   }
   None
 }
 
 ///|
-/// Write `value` to every target of `key`, which `check` accepted.
-pub fn ControlKeys::apply(
-  self : ControlKeys,
+/// Set `value` on every target of `slot`, which `check` took.
+pub fn[T : SlotTarget] ControlTable::apply(
+  self : ControlTable[T],
   graph : CompiledGraph,
-  key : Int32,
+  slot : Int32,
   value : Double,
 ) -> Unit {
-  for target in self.targets[key] {
-    match target {
-      Param(target, midi_to_hz~, scale~) =>
-        graph.assign(target, converted_value(midi_to_hz, scale, value))
-      Gate(position) => graph.gate(position, value == 1.0)
-    }
+  guard self.rows[slot] is Some(row) else { return }
+  for index in 0..<row.length() {
+    row[index].apply(graph, value)
   }
 }
 
 ///|
-/// Check the whole batch, then apply it in order.
-pub fn ControlKeys::update(
-  self : ControlKeys,
+/// Check `value` for `slot`, then set it. Allocates nothing when applied.
+pub fn[T : SlotTarget] ControlTable::write(
+  self : ControlTable[T],
   graph : CompiledGraph,
-  batch : GraphControlBatch,
-) -> KeyControlError? {
+  slot : Int32,
+  value : Double,
+) -> ControlRejection? {
+  if self.check(graph, slot, value) is Some(rejection) {
+    return Some(rejection)
+  }
+  self.apply(graph, slot, value)
+  None
+}
+
+///|
+/// Why `graph` refuses the batch, or `None`. Allocates nothing when it takes
+/// it.
+pub fn[T : SlotTarget] ControlTable::check_batch(
+  self : ControlTable[T],
+  graph : CompiledGraph,
+  batch : ControlBatch,
+) -> ControlRejection? {
   guard !batch.overflowed else { return Some(BatchCapacityExceeded) }
   for i in 0..<batch.count {
-    if self.check(graph, batch.ids[i], batch.values[i]) is Some(error) {
-      return Some(error)
+    if self.check(graph, batch.slots[i], batch.values[i]) is Some(rejection) {
+      return Some(rejection)
     }
-  }
-  for i in 0..<batch.count {
-    self.apply(graph, batch.ids[i], batch.values[i])
   }
   None
 }
 
 ///|
-/// Fixed-capacity staged (key, value) pairs.
-pub struct GraphControlBatch {
-  priv ids : FixedArray[Int32]
+/// Set the batch in order, which `check_batch` took.
+pub fn[T : SlotTarget] ControlTable::apply_batch(
+  self : ControlTable[T],
+  graph : CompiledGraph,
+  batch : ControlBatch,
+) -> Unit {
+  for i in 0..<batch.count {
+    self.apply(graph, batch.slots[i], batch.values[i])
+  }
+}
+
+///|
+/// Check the whole batch, then set it in order. Allocates nothing when
+/// applied.
+pub fn[T : SlotTarget] ControlTable::update(
+  self : ControlTable[T],
+  graph : CompiledGraph,
+  batch : ControlBatch,
+) -> ControlRejection? {
+  if self.check_batch(graph, batch) is Some(rejection) {
+    return Some(rejection)
+  }
+  self.apply_batch(graph, batch)
+  None
+}
+
+///|
+/// Fixed-capacity staged (slot, value) pairs.
+pub struct ControlBatch {
+  priv slots : FixedArray[Int32]
   priv values : FixedArray[Double]
   priv mut count : Int32
   priv mut overflowed : Bool
 }
 
 ///|
-pub fn GraphControlBatch::GraphControlBatch(
-  capacity : Int32,
-) -> GraphControlBatch {
+pub fn ControlBatch::ControlBatch(capacity : Int32) -> ControlBatch {
   // Zero is an empty batch: an empty update succeeds, any push poisons it.
   guard capacity >= 0 else { abort("negative control batch capacity") }
   {
-    ids: FixedArray::make(capacity, 0),
+    slots: FixedArray::make(capacity, 0),
     values: FixedArray::make(capacity, 0.0),
     count: 0,
     overflowed: false,
@@ -140,27 +201,47 @@ pub fn GraphControlBatch::GraphControlBatch(
 }
 
 ///|
-pub fn GraphControlBatch::clear(self : GraphControlBatch) -> Unit {
+pub fn ControlBatch::clear(self : ControlBatch) -> Unit {
   self.count = 0
   self.overflowed = false
 }
 
 ///|
-pub fn GraphControlBatch::length(self : GraphControlBatch) -> Int32 {
+pub fn ControlBatch::length(self : ControlBatch) -> Int32 {
   self.count
 }
 
 ///|
-pub fn GraphControlBatch::push(
-  self : GraphControlBatch,
-  key : Int32,
+/// Whether a push found the batch full since the last `clear`.
+pub fn ControlBatch::overflowed(self : ControlBatch) -> Bool {
+  self.overflowed
+}
+
+///|
+/// The slot of the `index`-th pair, which is below `length()`.
+pub fn ControlBatch::slot(self : ControlBatch, index : Int32) -> Int32 {
+  self.slots[index]
+}
+
+///|
+/// The value of the `index`-th pair, which is below `length()`.
+pub fn ControlBatch::value(self : ControlBatch, index : Int32) -> Double {
+  self.values[index]
+}
+
+///|
+/// Stage `value` for `slot`; `false` when the batch is full, which poisons
+/// it until `clear`.
+pub fn ControlBatch::push(
+  self : ControlBatch,
+  slot : Int32,
   value : Double,
 ) -> Bool {
-  guard self.count < self.ids.length() else {
+  guard self.count < self.slots.length() else {
     self.overflowed = true
     return false
   }
-  self.ids[self.count] = key
+  self.slots[self.count] = slot
   self.values[self.count] = value
   self.count += 1
   true

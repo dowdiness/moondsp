@@ -299,7 +299,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
           param=@moondsp.GraphParam::Frequency,
         ),
       ],
-    ).unwrap(),
+    ),
     ctx,
     max_voices=4,
   )

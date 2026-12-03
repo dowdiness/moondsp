@@ -99,21 +99,19 @@ pub fn StereoDsp::has_feedback_edges(self : StereoDsp) -> Bool {
 }
 
 ///|
-/// Compile a declarative mono graph into an executable buffer graph.
+/// Compile a declarative mono graph into an executable buffer graph, or
+/// raise why its topology is rejected (no reachable `Output`, an invalid
+/// feedback cycle, a stereo signal at the output).
 ///
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010) and returns `None` if the template's topology is rejected
-/// (e.g., no reachable `Output`, invalid feedback cycle, missing node
-/// inputs). Produce the input via `AnalyzedGraph::analyze(nodes)` or
+/// ADR-0010). Produce the input via `AnalyzedGraph::analyze(nodes)` or
 /// `GraphBuilder::analyze`.
 pub fn Dsp::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,
-) -> Dsp? {
-  match Dsp::compile_result(compiled_template, context) {
-    Ok(graph) => Some(graph)
-    Err(_) => None
-  }
+) -> Dsp raise GraphCompileError {
+  let program = build_template_program(compiled_template, context, Mono)
+  DspProgram(program).instantiate()
 }
 
 ///|
@@ -123,11 +121,9 @@ pub fn Dsp::compile_raw(
   nodes : Array[DspNode],
   names : FixedArray[String],
   context : DspContext,
-) -> Dsp? {
-  match build_graph_program(nodes, names, context, Mono) {
-    Ok(program) => Some(DspProgram(program).instantiate())
-    Err(_) => None
-  }
+) -> Dsp raise GraphCompileError {
+  let program = build_graph_program(nodes, names, context, Mono)
+  DspProgram(program).instantiate()
 }
 
 ///|
@@ -190,18 +186,16 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
 
 ///|
 /// Compile a declarative terminal-stereo graph into an executable
-/// stereo graph.
+/// stereo graph, or raise why its topology is rejected.
 ///
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010) and returns `None` if the template's topology is rejected.
+/// ADR-0010).
 pub fn StereoDsp::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,
-) -> StereoDsp? {
-  match StereoDsp::compile_result(compiled_template, context) {
-    Ok(graph) => Some(graph)
-    Err(_) => None
-  }
+) -> StereoDsp raise GraphCompileError {
+  let program = build_template_program(compiled_template, context, Stereo)
+  StereoDspProgram(program).instantiate()
 }
 
 ///|
@@ -209,11 +203,9 @@ pub fn StereoDsp::compile_raw(
   nodes : Array[DspNode],
   names : FixedArray[String],
   context : DspContext,
-) -> StereoDsp? {
-  match build_graph_program(nodes, names, context, Stereo) {
-    Ok(program) => Some(StereoDspProgram(program).instantiate())
-    Err(_) => None
-  }
+) -> StereoDsp raise GraphCompileError {
+  let program = build_graph_program(nodes, names, context, Stereo)
+  StereoDspProgram(program).instantiate()
 }
 
 ///|

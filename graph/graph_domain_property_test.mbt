@@ -98,11 +98,19 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
         _ => return false
       }
       guard in_domain(param, value, true) else { return false }
-      let template = @graph.AnalyzedGraph::analyze(document)
+      let bound = unbound(@graph.AnalyzedGraph::analyze(document))
       let compiled = if case.stereo {
-        @graph.StereoDsp::compile_result(unbound(template), ctx).map(_ => ())
+        try @graph.StereoDsp::compile(bound, ctx) catch {
+          error => Err(error)
+        } noraise {
+          _ => Ok(())
+        }
       } else {
-        @graph.Dsp::compile_result(unbound(template), ctx).map(_ => ())
+        try @graph.Dsp::compile(bound, ctx) catch {
+          error => Err(error)
+        } noraise {
+          _ => Ok(())
+        }
       }
       let accepted = match compiled {
         Ok(_) => true

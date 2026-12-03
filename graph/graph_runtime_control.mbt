@@ -3,11 +3,15 @@
 #derive(Debug, Eq)
 pub(all) enum GraphControlError[K] {
   UnknownKey(K)
+  /// A slot no key of the graph's template has.
+  UnknownSlot(ControlSlot)
   /// The key, the node and parameter of its target, and the converted value
   /// outside the parameter's domain.
   InvalidParamValue(K, String, GraphParam, Double)
   /// The key binds a gate, which takes only 0 or 1.
   InvalidGateValue(K, Double)
+  /// The batch took more pushes than its capacity since its last `clear`.
+  BatchCapacityExceeded
 }
 
 ///|
@@ -25,147 +29,314 @@ pub impl[K : Debug] Show for GraphControlError[K] with fn output(self, logger) {
 pub extend GraphControlError with Show::{to_string, output}
 
 ///|
-/// Why the graph compiled from `template` rejects `value` for `key`, or
-/// `None`. Allocates nothing when it accepts.
-fn[K : Eq] BoundTemplate::check(
-  self : BoundTemplate[K],
+/// Staged (slot, value) writes, checked whole and then applied in order by a
+/// graph owner's `set_all`. Its capacity is fixed when it is made, off the
+/// audio thread; staging into it allocates nothing.
+#warnings("-unused_type_variable")
+pub struct ControlBatch[K] {
+  priv raw : @runtime.ControlBatch
+}
+
+///|
+/// An empty batch taking up to `capacity` writes. Aborts on a negative
+/// capacity.
+pub fn[K] ControlBatch::ControlBatch(capacity : Int32) -> ControlBatch[K] {
+  { raw: @runtime.ControlBatch(capacity), }
+}
+
+///|
+/// Empty the batch, and lift the poison of an overflow.
+pub fn[K] ControlBatch::clear(self : ControlBatch[K]) -> Unit {
+  self.raw.clear()
+}
+
+///|
+/// Stage `value` for `slot`. A push past the capacity poisons the batch
+/// until `clear`: `set_all` then reports `BatchCapacityExceeded`.
+pub fn[K] ControlBatch::push(
+  self : ControlBatch[K],
+  slot : ControlSlot,
+  value : Double,
+) -> Unit {
+  ignore(self.raw.push(slot.index, value))
+}
+
+///|
+/// Number of staged writes.
+pub fn[K] ControlBatch::length(self : ControlBatch[K]) -> Int32 {
+  self.raw.length()
+}
+
+///|
+/// The slot of the `index`-th staged write, which is below `length()`.
+pub fn[K] ControlBatch::slot(
+  self : ControlBatch[K],
+  index : Int32,
+) -> ControlSlot {
+  { index: self.raw.slot(index), }
+}
+
+///|
+/// The value of the `index`-th staged write, which is below `length()`.
+pub fn[K] ControlBatch::value(self : ControlBatch[K], index : Int32) -> Double {
+  self.raw.value(index)
+}
+
+///|
+/// The keyed reason for `rejection`, reading the key by slot.
+fn[K] SlotTable::control_error(
+  self : SlotTable[K],
+  rejection : @runtime.ControlRejection,
+) -> GraphControlError[K] {
+  let keys = self.keys
+  match rejection {
+    BatchCapacityExceeded => BatchCapacityExceeded
+    UnknownSlot(slot) =>
+      if slot >= 0 && slot < keys.length() {
+        UnknownKey(keys[slot])
+      } else {
+        UnknownSlot({ index: slot, })
+      }
+    Rejected(slot, target, value) =>
+      match self.table.row(slot).unwrap()[target] {
+        Graph(target, unit~, scale~) =>
+          InvalidParamValue(
+            keys[slot],
+            target.node(),
+            target.param(),
+            unit.convert(value) * scale,
+          )
+        Gate(_) => InvalidGateValue(keys[slot], value)
+        Voice(_) => abort("a voice-frame target takes every value")
+      }
+  }
+}
+
+///|
+/// Why `graph` refuses `value` for `slot`, or `None`. Allocates nothing when
+/// it takes it.
+fn[K] SlotTable::check(
+  self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  key : K,
+  slot : ControlSlot,
   value : Double,
 ) -> GraphControlError[K]? {
-  let index = self.bindings.index_of(key)
-  guard index >= 0 else { return Some(UnknownKey(key)) }
-  match self.keys.check(graph, index, value) {
+  match self.table.check(graph, slot.index, value) {
     None => None
-    Some(InvalidParamValue(_, target, converted)) =>
-      Some(
-        InvalidParamValue(
-          key,
-          target.name,
-          graph_param_from_model(target.param),
-          converted,
-        ),
-      )
-    Some(InvalidGateValue(_, _, value)) => Some(InvalidGateValue(key, value))
-    Some(BatchCapacityExceeded | UnknownKey(_)) => Some(UnknownKey(key))
+    Some(rejection) => Some(self.control_error(rejection))
   }
 }
 
 ///|
-/// Why the graph compiled from `template` rejects one of `controls`, or
-/// `None`.
-fn[K : Eq] BoundTemplate::check_all(
-  self : BoundTemplate[K],
+/// Set `value` on every target of `slot`, which `check` took.
+fn[K] SlotTable::apply(
+  self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  controls : Array[(K, Double)],
-) -> GraphControlError[K]? {
-  for control in controls {
-    if self.check(graph, control.0, control.1) is Some(error) {
-      return Some(error)
-    }
-  }
-  None
+  slot : ControlSlot,
+  value : Double,
+) -> Unit {
+  self.table.apply(graph, slot.index, value)
 }
 
 ///|
-/// Write `value` to every target of `key`, which `check` accepted.
-fn[K : Eq] BoundTemplate::apply(
-  self : BoundTemplate[K],
+/// Check `value` for `slot`, then set it.
+fn[K] SlotTable::write(
+  self : SlotTable[K],
+  graph : @runtime.CompiledGraph,
+  slot : ControlSlot,
+  value : Double,
+) -> GraphControlError[K]? {
+  match self.table.write(graph, slot.index, value) {
+    None => None
+    Some(rejection) => Some(self.control_error(rejection))
+  }
+}
+
+///|
+/// Why `graph` refuses `batch`, or `None`.
+fn[K] SlotTable::check_batch(
+  self : SlotTable[K],
+  graph : @runtime.CompiledGraph,
+  batch : ControlBatch[K],
+) -> GraphControlError[K]? {
+  match self.table.check_batch(graph, batch.raw) {
+    None => None
+    Some(rejection) => Some(self.control_error(rejection))
+  }
+}
+
+///|
+/// Set `batch` in order, which `check_batch` took.
+fn[K] SlotTable::apply_batch(
+  self : SlotTable[K],
+  graph : @runtime.CompiledGraph,
+  batch : ControlBatch[K],
+) -> Unit {
+  self.table.apply_batch(graph, batch.raw)
+}
+
+///|
+/// Check the whole batch, then set it in order.
+fn[K] SlotTable::update(
+  self : SlotTable[K],
+  graph : @runtime.CompiledGraph,
+  batch : ControlBatch[K],
+) -> GraphControlError[K]? {
+  match self.table.update(graph, batch.raw) {
+    None => None
+    Some(rejection) => Some(self.control_error(rejection))
+  }
+}
+
+///|
+/// Resolve `key` and write it to `graph`.
+fn[K : Eq] SlotTable::set(
+  self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   key : K,
   value : Double,
-) -> Unit {
-  self.keys.apply(graph, self.bindings.index_of(key), value)
+) -> GraphControlError[K]? {
+  let index = self.index_of(key)
+  guard index >= 0 else { return Some(UnknownKey(key)) }
+  self.write(graph, { index, }, value)
 }
 
 ///|
-fn[K : Eq] BoundTemplate::apply_all(
-  self : BoundTemplate[K],
-  graph : @runtime.CompiledGraph,
-  controls : Array[(K, Double)],
-) -> Unit {
-  for control in controls {
-    self.apply(graph, control.0, control.1)
-  }
+/// The slot of `key` in this graph's template, or `None` when it does not
+/// bind `key`.
+pub fn[K : Eq] Dsp::slot(self : Dsp[K], key : K) -> ControlSlot? {
+  self.slots.slot(key)
 }
 
 ///|
-/// Set every target of `key` to `value`: a parameter takes
+/// The slot of `key` in this graph's template, or `None` when it does not
+/// bind `key`.
+pub fn[K : Eq] StereoDsp::slot(self : StereoDsp[K], key : K) -> ControlSlot? {
+  self.slots.slot(key)
+}
+
+///|
+/// Set every target of `slot` to `value`: a parameter takes
 /// `unit.convert(value) * scale`, a gate opens at 1 and closes at 0. `None`
 /// when applied; otherwise why nothing changed. Allocates nothing on success.
+pub fn[K] Dsp::write(
+  self : Dsp[K],
+  slot : ControlSlot,
+  value : Double,
+) -> GraphControlError[K]? {
+  self.slots.write(self.raw.raw_graph(), slot, value)
+}
+
+///|
+/// Resolve `key` and `write` it. Allocates nothing on success.
 pub fn[K : Eq] Dsp::set(
   self : Dsp[K],
   key : K,
   value : Double,
 ) -> GraphControlError[K]? {
-  let graph = self.raw.raw_graph()
-  if self.template.check(graph, key, value) is Some(error) {
-    return Some(error)
-  }
-  self.template.apply(graph, key, value)
-  None
+  self.slots.set(self.raw.raw_graph(), key, value)
 }
 
 ///|
-/// Check every control, then set them in order, or report the first rejected
-/// control. `None` when applied. Allocates nothing on success.
-pub fn[K : Eq] Dsp::set_all(
+/// Check the whole batch, then set it in order, or report the first rejected
+/// write and change nothing. `None` when applied. Allocates nothing on
+/// success.
+pub fn[K] Dsp::set_all(
   self : Dsp[K],
-  controls : Array[(K, Double)],
+  batch : ControlBatch[K],
 ) -> GraphControlError[K]? {
-  let graph = self.raw.raw_graph()
-  if self.template.check_all(graph, controls) is Some(error) {
-    return Some(error)
-  }
-  self.template.apply_all(graph, controls)
-  None
+  self.slots.update(self.raw.raw_graph(), batch)
 }
 
 ///|
-/// What `set_all(controls)` would report, changing nothing.
-pub fn[K : Eq] Dsp::check_all(
+/// What `set_all(batch)` would report, changing nothing.
+pub fn[K] Dsp::check_all(
   self : Dsp[K],
-  controls : Array[(K, Double)],
+  batch : ControlBatch[K],
 ) -> GraphControlError[K]? {
-  self.template.check_all(self.raw.raw_graph(), controls)
+  self.slots.check_batch(self.raw.raw_graph(), batch)
 }
 
 ///|
-/// Set every target of `key` to `value`; see `Dsp::set`.
+/// The targets `slot` sets in this graph, in binding order; `None` when it
+/// sets none. Allocates nothing.
+pub fn[K] Dsp::targets(
+  self : Dsp[K],
+  slot : ControlSlot,
+) -> ReadOnlyArray[BoundTarget]? {
+  self.slots.targets(slot)
+}
+
+///|
+/// This running graph, its slots those of `keys`: slot `i` sets what this
+/// graph's template binds to the key `keys` binds at slot `i`, and an unbound
+/// key's slot reports `UnknownKey`. Allocates when the templates bind
+/// different keys.
+pub fn[K : Eq] Dsp::rekey(self : Dsp[K], keys : BoundTemplate[K]) -> Dsp[K] {
+  self.addressed_by(keys.bindings.slots.keys)
+}
+
+///|
+/// This running graph, slot `i` naming `keys[i]`.
+fn[K : Eq] Dsp::addressed_by(self : Dsp[K], keys : ReadOnlyArray[K]) -> Dsp[K] {
+  let slots = self.slots.rekey(keys)
+  if physical_equal(slots, self.slots) {
+    self
+  } else {
+    { raw: self.raw, slots, }
+  }
+}
+
+///|
+/// Write `slot`; see `Dsp::write`.
+pub fn[K] StereoDsp::write(
+  self : StereoDsp[K],
+  slot : ControlSlot,
+  value : Double,
+) -> GraphControlError[K]? {
+  self.slots.write(self.raw.raw_graph(), slot, value)
+}
+
+///|
+/// Resolve `key` and `write` it; see `Dsp::set`.
 pub fn[K : Eq] StereoDsp::set(
   self : StereoDsp[K],
   key : K,
   value : Double,
 ) -> GraphControlError[K]? {
-  let graph = self.raw.raw_graph()
-  if self.template.check(graph, key, value) is Some(error) {
-    return Some(error)
-  }
-  self.template.apply(graph, key, value)
-  None
+  self.slots.set(self.raw.raw_graph(), key, value)
 }
 
 ///|
-/// Check every control, then set them in order; see `Dsp::set_all`.
-pub fn[K : Eq] StereoDsp::set_all(
+/// Check the whole batch, then set it in order; see `Dsp::set_all`.
+pub fn[K] StereoDsp::set_all(
   self : StereoDsp[K],
-  controls : Array[(K, Double)],
+  batch : ControlBatch[K],
 ) -> GraphControlError[K]? {
-  let graph = self.raw.raw_graph()
-  if self.template.check_all(graph, controls) is Some(error) {
-    return Some(error)
-  }
-  self.template.apply_all(graph, controls)
-  None
+  self.slots.update(self.raw.raw_graph(), batch)
 }
 
 ///|
-/// What `set_all(controls)` would report, changing nothing.
-pub fn[K : Eq] StereoDsp::check_all(
+/// What `set_all(batch)` would report, changing nothing.
+pub fn[K] StereoDsp::check_all(
   self : StereoDsp[K],
-  controls : Array[(K, Double)],
+  batch : ControlBatch[K],
 ) -> GraphControlError[K]? {
-  self.template.check_all(self.raw.raw_graph(), controls)
+  self.slots.check_batch(self.raw.raw_graph(), batch)
+}
+
+///|
+/// This running graph, slot `i` naming `keys[i]`; see `Dsp::addressed_by`.
+fn[K : Eq] StereoDsp::addressed_by(
+  self : StereoDsp[K],
+  keys : ReadOnlyArray[K],
+) -> StereoDsp[K] {
+  let slots = self.slots.rekey(keys)
+  if physical_equal(slots, self.slots) {
+    self
+  } else {
+    { raw: self.raw, slots, }
+  }
 }
 
 ///|
@@ -212,7 +383,7 @@ pub fn AnalyzedGraph::param_target(
 /// Set `target`, resolved against the template this graph was compiled
 /// from, to `value` projected into its domain: the nearest value the
 /// parameter accepts. Allocates nothing.
-pub fn[K] Dsp::write(
+pub fn[K] Dsp::write_param(
   self : Dsp[K],
   target : ParamTarget,
   value : Double,

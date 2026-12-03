@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(BoundVoicePool, VoiceHandle)], Array[(@control.Control, Double)]) -> VoiceControlError?
+pub fn apply_controls_to_voices(Array[(BoundVoicePool, VoiceHandle)], @graph.ControlBatch[@control.Control]) -> VoiceControlError?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -32,7 +32,7 @@ pub struct BoundVoicePool {
 pub fn BoundVoicePool::BoundVoicePool(@graph.BoundTemplate[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
 pub fn BoundVoicePool::active_voice_count(Self) -> Int32
 pub fn BoundVoicePool::apply_voice_control(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
-pub fn BoundVoicePool::apply_voice_controls(Self, VoiceHandle, Array[(@control.Control, Double)]) -> VoiceControlError?
+pub fn BoundVoicePool::apply_voice_controls(Self, VoiceHandle, @graph.ControlBatch[@control.Control]) -> VoiceControlError?
 pub fn BoundVoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn BoundVoicePool::follow(Self, VoiceHandle, VoiceFollower) -> FollowError?
 pub fn BoundVoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
@@ -51,10 +51,11 @@ pub fn BoundVoicePool::note_on_params4_id(Self, VoiceParamTarget, Double, VoiceP
 pub fn BoundVoicePool::param_target(Self, String, @graph.GraphParam) -> VoiceParamTarget?
 pub fn BoundVoicePool::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn BoundVoicePool::process_with_send(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn BoundVoicePool::set_template(Self, @graph.BoundTemplate[@control.Control]) -> Result[Unit, VoicePoolError]
+pub fn BoundVoicePool::set_template(Self, @graph.BoundTemplate[@control.Control]) -> Unit raise VoicePoolError
 pub fn BoundVoicePool::set_voice_gain_result(Self, VoiceHandle, Double) -> Result[Unit, VoiceControlError]
 pub fn BoundVoicePool::set_voice_pan_result(Self, VoiceHandle, Double) -> Result[Unit, VoiceControlError]
 pub fn BoundVoicePool::set_voice_send_result(Self, VoiceHandle, Double) -> Result[Unit, VoiceControlError]
+pub fn BoundVoicePool::slot(Self, @control.Control) -> @graph.ControlSlot?
 pub fn BoundVoicePool::update_follows(Self, Int64, Int64) -> Unit
 pub fn BoundVoicePool::voice_state(Self, VoiceHandle) -> VoiceState
 

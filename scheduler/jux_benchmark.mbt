@@ -55,7 +55,7 @@ fn bench_pool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(template),
       bench_bindings(),
-    ).unwrap(),
+    ),
     ctx,
     max_voices=16,
   )

@@ -27,7 +27,7 @@ test "compiled dsp hot swap crossfades equal-power between graphs" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let new_graph = @graph.Dsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -36,7 +36,7 @@ test "compiled dsp hot swap crossfades equal-power between graphs" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(
     old_graph,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -89,7 +89,7 @@ test "compiled dsp hot swap can replace instantly" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let new_graph = @graph.Dsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -98,7 +98,7 @@ test "compiled dsp hot swap can replace instantly" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
@@ -126,7 +126,7 @@ test "compiled dsp hot swap rejects incompatible replacement graph" {
       ]),
     ),
     active_context,
-  ).unwrap()
+  )
   let incompatible = @graph.Dsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -135,7 +135,7 @@ test "compiled dsp hot swap rejects incompatible replacement graph" {
       ]),
     ),
     incompatible_context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(active)
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
@@ -163,7 +163,7 @@ test "compiled dsp hot swap result reports sample rate mismatch" {
       ]),
     ),
     active_context,
-  ).unwrap()
+  )
   let incompatible = @graph.Dsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -172,7 +172,7 @@ test "compiled dsp hot swap result reports sample rate mismatch" {
       ]),
     ),
     incompatible_context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(active)
 
   match hot_swap.queue_swap(incompatible) {
@@ -202,7 +202,7 @@ test "compiled dsp hot swap result reports block capacity mismatch" {
       ]),
     ),
     active_context,
-  ).unwrap()
+  )
   let incompatible = @graph.Dsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -211,7 +211,7 @@ test "compiled dsp hot swap result reports block capacity mismatch" {
       ]),
     ),
     incompatible_context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(active)
 
   match hot_swap.queue_swap(incompatible) {
@@ -244,7 +244,7 @@ test "compiled dsp hot swap mirrors runtime param changes into pending graph" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let replacement = @graph.Dsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -254,7 +254,7 @@ test "compiled dsp hot swap mirrors runtime param changes into pending graph" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(
     active,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -299,7 +299,7 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let replacement = @graph.Dsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -308,7 +308,7 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.DspHotSwap::from_graph(
     active,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -340,7 +340,7 @@ test "compiled stereo dsp hot swap crossfades equal-power between graphs" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let new_graph = @graph.StereoDsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -350,7 +350,7 @@ test "compiled stereo dsp hot swap crossfades equal-power between graphs" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.StereoDspHotSwap::from_graph(
     old_graph,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -433,7 +433,7 @@ test "compiled stereo dsp hot swap result queues compatible graph" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let new_graph = @graph.StereoDsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -443,7 +443,7 @@ test "compiled stereo dsp hot swap result queues compatible graph" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.StereoDspHotSwap::from_graph(old_graph)
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -478,7 +478,7 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let replacement = @graph.StereoDsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -488,7 +488,7 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.StereoDspHotSwap::from_graph(
     active,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
@@ -547,7 +547,7 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let replacement = @graph.StereoDsp::compile(
     controlled(
       @graph.GraphDocument::of([
@@ -557,7 +557,7 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
       ]),
     ),
     context,
-  ).unwrap()
+  )
   let hot_swap = @graph.StereoDspHotSwap::from_graph(
     active,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,

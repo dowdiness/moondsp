@@ -44,7 +44,7 @@ pub suberror SetupError {
   UnsupportedFormat
   InvalidDrum(@score.Drum, @voice.VoicePoolError)
   InvalidInstrument(@score.Instrument, @voice.VoicePoolError)
-  InvalidInstrumentBindings(@score.Instrument, @graph.ControlBindingError[@control.Control])
+  InvalidInstrumentBindings(@score.Instrument, @graph.ControlBindingError)
   InvalidSampler(@voice.VoicePoolError)
 }
 pub fn SetupError::message(Self) -> String

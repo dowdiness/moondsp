@@ -14,9 +14,8 @@ fn bound(
   graph : @moondsp.AnalyzedGraph,
   bindings : Array[@moondsp.ControlBinding[@moondsp.Control]],
 ) -> @moondsp.BoundTemplate[@moondsp.Control] {
-  match @moondsp.BoundTemplate::of(graph, bindings) {
-    Ok(template) => template
-    Err(error) => abort("the player's bindings are valid: \{error}")
+  @moondsp.BoundTemplate::of(graph, bindings) catch {
+    error => abort("the player's bindings are valid: \{error}")
   }
 }
 
@@ -60,10 +59,7 @@ pub(all) struct NoteTemplate {
 /// The template's graph bound to the voice frame, its pitch and its controls.
 fn NoteTemplate::bind(
   self : NoteTemplate,
-) -> Result[
-  @moondsp.BoundTemplate[@moondsp.Control],
-  @moondsp.ControlBindingError[@moondsp.Control],
-] {
+) -> @moondsp.BoundTemplate[@moondsp.Control] raise @moondsp.ControlBindingError {
   let bindings = voice_frame_bindings()
   // The pitch param binds before `controls`, so it is `Note`'s first and
   // primary target.
@@ -328,9 +324,8 @@ fn scheduler_with_sounds(
   }
   for instrument in instruments {
     let template = (sounds.instrument)(instrument)
-    let bound = match template.bind() {
-      Ok(bound) => bound
-      Err(error) => raise InvalidInstrumentBindings(instrument, error)
+    let bound = template.bind() catch {
+      error => raise InvalidInstrumentBindings(instrument, error)
     }
     pools.push(
       @moondsp.BoundVoicePool(bound, ctx, max_voices=template.voices) catch {

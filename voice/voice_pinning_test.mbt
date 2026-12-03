@@ -8,23 +8,23 @@ enum A3Reason {
 }
 
 ///|
-/// PR-3 A3 closure: direct call to the Result-returning BoundVoicePool::set_template.
+/// PR-3 A3 closure: direct call to the raising BoundVoicePool::set_template.
 fn pr2_a3_closure(
   pool : @voice.BoundVoicePool,
   nodes : GraphDocument,
-) -> Result[Unit, A3Reason] {
-  match pool.set_template(unbound(AnalyzedGraph::analyze(nodes))) {
-    Ok(_) => Ok(())
-    Err(@voice.VoicePoolError::OrphanAdsr) => Err(A3Reason::OrphanAdsr)
-    Err(@voice.VoicePoolError::CompileRejected) =>
-      Err(A3Reason::CompileRejected)
+) -> Result[Unit, A3Reason] raise {
+  let template = unbound(AnalyzedGraph::analyze(nodes))
+  pool.set_template(template) catch {
+    OrphanAdsr => return Err(A3Reason::OrphanAdsr)
+    CompileRejected => return Err(A3Reason::CompileRejected)
     // set_template doesn't accept max_voices, so InvalidMaxVoices must
     // never appear here. abort() catches a future regression where the
     // validation chain leaks an InvalidMaxVoices through, instead of
     // silently remapping it to CompileRejected and hiding the bug.
-    Err(@voice.VoicePoolError::InvalidMaxVoices) =>
+    InvalidMaxVoices =>
       abort("unexpected InvalidMaxVoices from BoundVoicePool::set_template")
   }
+  Ok(())
 }
 
 ///|
@@ -84,14 +84,9 @@ fn pr2_a4_closure(
   nodes : GraphDocument,
   ctx : DspContext,
   max_voices : Int32,
-) -> Result[@voice.BoundVoicePool, @voice.VoicePoolError] {
-  Ok(
-    @voice.BoundVoicePool(
-      BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
-      ctx,
-      max_voices~,
-    ),
-  ) catch {
+) -> Result[@voice.BoundVoicePool, @voice.VoicePoolError] raise {
+  let template = BoundTemplate::of(AnalyzedGraph::analyze(nodes), [])
+  Ok(@voice.BoundVoicePool(template, ctx, max_voices~)) catch {
     e => Err(e)
   }
 }

@@ -28,8 +28,8 @@ fn document_error(
 
 ///|
 /// `graph` with no control bindings.
-fn unbound(graph : @graph.AnalyzedGraph) -> @graph.BoundTemplate[Unit] {
-  @graph.BoundTemplate::of(graph, no_bindings()).unwrap()
+fn unbound(graph : @graph.AnalyzedGraph) -> @graph.BoundTemplate[Unit] raise {
+  @graph.BoundTemplate::of(graph, no_bindings())
 }
 
 ///|
@@ -96,11 +96,27 @@ fn ctl_bindings(
 
 ///|
 /// The graph of `document` with `ctl_bindings(document)`.
-fn controlled(document : @graph.GraphDocument) -> @graph.BoundTemplate[Ctl] {
+fn controlled(
+  document : @graph.GraphDocument,
+) -> @graph.BoundTemplate[Ctl] raise {
   @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(document),
     ctl_bindings(document),
-  ).unwrap()
+  )
+}
+
+///|
+/// `controls` staged for the slots `slot` resolves; aborts on a key it does
+/// not resolve.
+fn[K] staged(
+  slot : (K) -> @graph.ControlSlot?,
+  controls : Array[(K, Double)],
+) -> @graph.ControlBatch[K] {
+  let batch = @graph.ControlBatch(controls.length())
+  for control in controls {
+    batch.push(slot(control.0).unwrap(), control.1)
+  }
+  batch
 }
 
 ///|
@@ -109,7 +125,7 @@ fn ctl_controller(
   document : @graph.GraphDocument,
   context : DspContext,
   crossfade_samples? : Int32,
-) -> @graph.DspTopologyController[Ctl]? {
+) -> @graph.DspTopologyController[Ctl] raise {
   @graph.DspTopologyController::from_document(
     document,
     ctl_bindings(document),
@@ -124,7 +140,7 @@ fn ctl_stereo_controller(
   document : @graph.GraphDocument,
   context : DspContext,
   crossfade_samples? : Int32,
-) -> @graph.StereoDspTopologyController[Ctl]? {
+) -> @graph.StereoDspTopologyController[Ctl] raise {
   @graph.StereoDspTopologyController::from_document(
     document,
     ctl_bindings(document),

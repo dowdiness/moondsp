@@ -54,7 +54,7 @@ fn transport_fixture(
         node="env",
         param=@moondsp.GraphParam::Release,
       ),
-    ]).unwrap(),
+    ]),
     ctx,
     max_voices=4,
   )

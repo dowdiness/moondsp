@@ -162,31 +162,28 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     ),
     ("out", @moondsp.DspNode::output("clip")),
   ])
-  let template = @moondsp.BoundTemplate::of(
-    @moondsp.AnalyzedGraph::analyze(document),
-    [
+  let graph = @moondsp.Dsp::compile(
+    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(document), [
       @moondsp.ControlBinding::graph(
         key="constant",
         node="constant",
         param=Value,
       ),
       @moondsp.ControlBinding::graph(key="gain", node="gain", param=Amount),
-    ],
-  )
-  match template.map(template => @moondsp.Dsp::compile(template, context)) {
-    Ok(Some(graph)) => {
-      compiled_graph.val = Some(graph)
-      compiled_context.val = Some(context)
-      compiled_output.val = Some(output)
-      compiled_sample_rate.val = sample_rate
-      compiled_block_size.val = block_size
-      true
-    }
+    ]),
+    context,
+  ) catch {
     _ => {
       reset_compiled_graph()
-      false
+      return false
     }
   }
+  compiled_graph.val = Some(graph)
+  compiled_context.val = Some(context)
+  compiled_output.val = Some(output)
+  compiled_sample_rate.val = sample_rate
+  compiled_block_size.val = block_size
+  true
 }
 
 ///|
@@ -253,26 +250,24 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
     ("voice", @moondsp.DspNode::mul("osc", "env")),
     ("out", @moondsp.DspNode::output("voice")),
   ])
-  let template = @moondsp.BoundTemplate::of(
-    @moondsp.AnalyzedGraph::analyze(document),
-    [@moondsp.ControlBinding::gate(key="env", node="env")],
-  )
-  match template.map(template => @moondsp.Dsp::compile(template, ctx)) {
-    Ok(Some(graph)) => {
-      ignore(graph.set("env", 1.0))
-      let buf = @moondsp.AudioBuffer::filled(block_size)
-      graph.process(ctx, buf)
-      let peak = for i in 0..<block_size; best = 0.0 {
-        let s = buf.get(i).abs()
-        if s > best {
-          continue s
-        }
-        continue best
-      } nobreak {
-        best
-      }
-      peak
+  let graph = @moondsp.Dsp::compile(
+    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(document), [
+      @moondsp.ControlBinding::gate(key="env", node="env"),
+    ]),
+    ctx,
+  ) catch {
+    _ => return -1.0
+  }
+  ignore(graph.set("env", 1.0))
+  let buf = @moondsp.AudioBuffer::filled(block_size)
+  graph.process(ctx, buf)
+  for i in 0..<block_size; best = 0.0 {
+    let s = buf.get(i).abs()
+    if s > best {
+      continue s
     }
-    _ => -1.0
+    continue best
+  } nobreak {
+    best
   }
 }

@@ -61,9 +61,8 @@ pub fn[K] GraphEngine::mount(
   self.raw.check_mount() catch {
     error => raise lifecycle_error(error)
   }
-  let compiled = match @graph.Dsp::compile_result(template, self.context) {
-    Ok(graph) => graph
-    Err(error) => raise InvalidGraph(error)
+  let compiled = @graph.Dsp::compile(template, self.context) catch {
+    error => raise InvalidGraph(error)
   }
   let raw = self.raw.register(compiled) catch {
     error => raise lifecycle_error(error)
@@ -90,15 +89,16 @@ pub fn[K] MountedGraph::pause(
 }
 
 ///|
-/// Set a keyed batch on the mounted graph, or change nothing when the graph
-/// rejects a control: `None` when applied, otherwise the graph's reason.
-/// Raises only when the mount or its engine is gone.
-pub fn[K : Eq] MountedGraph::set_all(
+/// Set a staged batch, addressed by the slots of the mounted template, on the
+/// mounted graph, or change nothing when the graph rejects a write: `None`
+/// when applied, otherwise the graph's reason. Raises only when the mount or
+/// its engine is gone.
+pub fn[K] MountedGraph::set_all(
   self : MountedGraph[K],
-  controls : Array[(K, Double)],
+  batch : @graph.ControlBatch[K],
 ) -> @graph.GraphControlError[K]? raise GraphEngineError {
   let graph = self.raw.graph() catch { error => raise lifecycle_error(error) }
-  graph.set_all(controls)
+  graph.set_all(batch)
 }
 
 ///|

@@ -47,7 +47,7 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
       delay_reset_voice_nodes(max_delay),
     )
     let pool = BoundVoicePool(
-      @graph.BoundTemplate::of(template, []).unwrap(),
+      @graph.BoundTemplate::of(template, []),
       ctx,
       max_voices=1,
     )

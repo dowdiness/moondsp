@@ -10,7 +10,7 @@ fn identity_reference(
   blocks : Int32,
 ) -> Array[Double] raise {
   let ctx = identity_context()
-  let dsp = @graph.Dsp::compile(controlled(doc), ctx).unwrap()
+  let dsp = @graph.Dsp::compile(controlled(doc), ctx)
   let out = AudioBuffer::filled(64)
   for _ in 0..<blocks {
     dsp.process(ctx, out)
@@ -35,7 +35,7 @@ test "deleting a node keeps every surviving node's state" {
     doc,
     no_bindings(),
     ctx,
-  ).unwrap()
+  )
   let out = AudioBuffer::filled(64)
   for _ in 0..<99 {
     controller.process(ctx, out)
@@ -66,8 +66,8 @@ test "a binding follows its node's name across an edit" {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(edited),
     [@graph.ControlBinding::graph(key="pitch", node="high", param=Frequency)],
-  ).unwrap()
-  let dsp = @graph.Dsp::compile(template, identity_context()).unwrap()
+  )
+  let dsp = @graph.Dsp::compile(template, identity_context())
   assert_true(dsp.set("pitch", 440.0) is None)
   let out = AudioBuffer::filled(64)
   dsp.process(identity_context(), out)

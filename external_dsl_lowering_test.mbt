@@ -54,10 +54,15 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
   let template = @moondsp.BoundTemplate::of(
     @moondsp.AnalyzedGraph::analyze(fixture.document),
     fixture.bindings,
-  ).unwrap()
+  )
   @debug.assert_eq(template.bindings().length(), 2)
-  let compiled = @moondsp.Dsp::compile(template, context).unwrap()
-  assert_true(compiled.set_all([("freq", 660.0), ("gain", 0.25)]) is None)
+  let compiled = @moondsp.Dsp::compile(template, context)
+  assert_true(
+    compiled.set_all(
+      staged(key => compiled.slot(key), [("freq", 660.0), ("gain", 0.25)]),
+    )
+    is None,
+  )
   let output = @moondsp.AudioBuffer::filled(16)
   compiled.process(context, output)
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))
@@ -78,7 +83,7 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let last_good = @moondsp.Dsp::compile_result(
+  let last_good = @moondsp.Dsp::compile(
     keyed(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([
@@ -89,7 +94,7 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
       [],
     ),
     context,
-  ).unwrap()
+  )
   let current_template = @moondsp.AnalyzedGraph::analyze(
     @moondsp.GraphDocument::of([
       ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
@@ -105,7 +110,8 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
       ("out", @moondsp.DspNode::output("lpf")),
     ]),
   )
-  match @moondsp.Dsp::compile_result(keyed(current_template, []), context) {
+  let template = keyed(current_template, [])
+  match (Ok(@moondsp.Dsp::compile(template, context)) catch { e => Err(e) }) {
     Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
       @debug.assert_eq(node, "lpf")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Biquad)

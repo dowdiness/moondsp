@@ -28,7 +28,9 @@ fn unbound(
   @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(document(nodes)),
     ([] : Array[@graph.ControlBinding[Unit]]),
-  ).unwrap()
+  ) catch {
+    _ => abort("bind")
+  }
 }
 
 ///|
@@ -36,10 +38,9 @@ fn mono(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
 ) -> @graph.Dsp[Unit] {
-  guard @graph.Dsp::compile(unbound(nodes), context) is Some(dsp) else {
-    abort("compile")
+  @graph.Dsp::compile(unbound(nodes), context) catch {
+    _ => abort("compile")
   }
-  dsp
 }
 
 ///|
@@ -47,10 +48,9 @@ fn stereo(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
 ) -> @graph.StereoDsp[Unit] {
-  guard @graph.StereoDsp::compile(unbound(nodes), context) is Some(dsp) else {
-    abort("compile stereo")
+  @graph.StereoDsp::compile(unbound(nodes), context) catch {
+    _ => abort("compile stereo")
   }
-  dsp
 }
 
 ///|
@@ -247,22 +247,31 @@ fn keyed(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
       @graph.ControlBinding::graph(key=0, node="amp", param=Amount),
       @graph.ControlBinding::graph(key=1, node="osc", param=Frequency),
     ],
-  ).unwrap()
-  guard @graph.Dsp::compile(template, context) is Some(dsp) else {
-    abort("compile keyed")
+  ) catch {
+    _ => abort("bind keyed")
   }
-  dsp
+  @graph.Dsp::compile(template, context) catch {
+    _ => abort("compile keyed")
+  }
+}
+
+///|
+/// The slot of `key` in `dsp`.
+fn slot(dsp : @graph.Dsp[Int32], key : Int32) -> @graph.ControlSlot {
+  guard dsp.slot(key) is Some(slot) else { abort("slot") }
+  slot
 }
 
 ///|
 pub fn keyed_set(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
+  let gain = slot(dsp, 0)
   let out = @dsp.AudioBuffer::filled(128)
   let mut sum = 0.0
   for i in 0..<blocks {
-    guard dsp.set(0, 0.25 + (i % 4).to_double() * 0.125) is None else {
-      abort("set")
+    guard dsp.write(gain, 0.25 + (i % 4).to_double() * 0.125) is None else {
+      abort("write")
     }
     dsp.process(context, out)
     sum = sum + out.get(17)
@@ -274,10 +283,33 @@ pub fn keyed_set(blocks : Int32) -> Double {
 pub fn keyed_set_all(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
-  let batch = [(0, 0.75), (1, 330.0)]
+  let batch = @graph.ControlBatch(2)
+  batch.push(slot(dsp, 0), 0.75)
+  batch.push(slot(dsp, 1), 330.0)
   let out = @dsp.AudioBuffer::filled(128)
   let mut sum = 0.0
   for _ in 0..<blocks {
+    guard dsp.set_all(batch) is None else { abort("set_all") }
+    dsp.process(context, out)
+    sum = sum + out.get(17)
+  }
+  sum
+}
+
+///|
+/// A batch of two slots staged again every block with changing values.
+pub fn keyed_batch_changing(blocks : Int32) -> Double {
+  let context = context()
+  let dsp = keyed(context)
+  let gain = slot(dsp, 0)
+  let frequency = slot(dsp, 1)
+  let batch = @graph.ControlBatch(2)
+  let out = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    batch.clear()
+    batch.push(gain, 0.25 + (i % 4).to_double() * 0.125)
+    batch.push(frequency, 220.0 + (i % 7).to_double() * 10.0)
     guard dsp.set_all(batch) is None else { abort("set_all") }
     dsp.process(context, out)
     sum = sum + out.get(17)

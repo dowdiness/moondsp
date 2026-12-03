@@ -14,7 +14,7 @@ validated authoring graph
   -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
   -> BoundTemplate::of (control bindings)
-  -> Dsp::compile_result / StereoDsp::compile_result
+  -> Dsp::compile / StereoDsp::compile
   -> compile, hot-swap, or voice-pool replacement on the control side
 ```
 
@@ -53,7 +53,7 @@ graph during compile. Beyond that:
 
 - Emit exactly one `Output`.
 - Numeric parameters should satisfy the domains in
-  `docs/technical-reference.md`. If they do not, `compile_result` returns a
+  `docs/technical-reference.md`. If they do not, `Dsp::compile` raises a
   typed `GraphCompileError` naming the node.
 - Dead nodes may exist in the document. They remain visible to
   `AnalyzedGraph` equality, but optimization can eliminate them. Do not bind
@@ -69,16 +69,16 @@ from authoring data to the runtime template artifact. It snapshots the
 document and runs graph optimization/liveness analysis once.
 
 `analyze` is infallible and does not take a `DspContext`. It is not a
-numeric-domain validator. Use `compile_result` for MoonDsp graph rejection
+numeric-domain validator. Use `Dsp::compile` for MoonDsp graph rejection
 after analysis.
 
 ## Compile and last-good behavior
 
-Use `Dsp::compile_result(template, context)` with a `BoundTemplate`, or
-`StereoDsp::compile_result(template, context)` when an editor or DSL
-needs diagnostics; `compile(...) -> Self?` does not explain rejections.
+Compile a `BoundTemplate` with `Dsp::compile(template, context)` or
+`StereoDsp::compile(template, context)`; both raise a `GraphCompileError`
+that explains the rejection.
 
-On `Err(GraphCompileError)`, keep the last-good runtime graph/template alive,
+On a `GraphCompileError`, keep the last-good runtime graph/template alive,
 show the diagnostic through the external DSL's source mapping by node name,
 and do not queue a hot-swap or replace a voice-pool template.
 
@@ -89,10 +89,13 @@ and `GraphParam` (or the envelope whose gate it drives). After
 `AnalyzedGraph::analyze`, call `BoundTemplate::of` with the same analyzed
 template and the lowered `ControlBinding`s. It checks that each named node
 exists, param compatibility (and that a gate names an `Adsr`),
-post-optimization liveness, and duplicate keys. Rebind whenever the template
+post-optimization liveness, and duplicate keys, and raises a
+`ControlBindingError` carrying the first failing binding's index otherwise.
+Rebind whenever the template
 changes; a `BoundTemplate` is proven only against the graph it was made with.
-The graph compiled from it addresses its controls by key: `set(key, value)` and
-`set_all(controls)`.
+The graph compiled from it resolves each key once to a slot (`slot(key)`) and
+writes slots: `write(slot, value)` and `set_all(batch)` with a staged
+`ControlBatch`; `set(key, value)` resolves and writes in one call.
 
 ## Public example
 
@@ -109,20 +112,19 @@ let document = GraphDocument::of([
 let template = BoundTemplate::of(AnalyzedGraph::analyze(document), [
   ControlBinding::graph(key="freq", node="osc", param=GraphParam::Frequency),
   ControlBinding::graph(key="gain", node="amp", param=GraphParam::Amount),
-]).unwrap()
+])
 
-match Dsp::compile_result(template, context) {
-  Ok(next_runtime) => {
-    // Control side: install `next_runtime` directly, queue it into a hot-swap,
-    // or pass the template/runtime pair into a voice-pool replacement flow.
-    ignore(next_runtime)
-  }
-  Err(error) => {
+let next_runtime = Dsp::compile(template, context) catch {
+  error => {
     // Editor side: keep the previous runtime alive and map the node names in
     // `error` to source ranges.
     ignore(error)
+    return
   }
 }
+// Control side: install `next_runtime` directly, queue it into a hot-swap,
+// or pass the template/runtime pair into a voice-pool replacement flow.
+ignore(next_runtime)
 ```
 
 For an external semantic failure, stop earlier:

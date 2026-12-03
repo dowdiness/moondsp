@@ -107,6 +107,7 @@ pub using @graph {
   type GraphTopologyEdit,
   type GraphTopologyInputSlot,
   type GraphTopologyQueueError,
+  type TopologyControllerError,
   type HotSwapQueueError,
 
   // Control binding
@@ -118,6 +119,8 @@ pub using @graph {
   type BoundTemplate,
   type ControlBindingError,
   type ControlBindingMap,
+  type ControlSlot,
+  type ControlBatch,
 
   // Functions
   replay,

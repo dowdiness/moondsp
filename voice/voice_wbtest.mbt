@@ -8,7 +8,7 @@ fn unbound_pool(
   max_voices~ : Int32,
 ) -> BoundVoicePool raise {
   BoundVoicePool(
-    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
+    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []),
     ctx,
     max_voices~,
   )

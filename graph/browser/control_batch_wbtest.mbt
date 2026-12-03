@@ -9,17 +9,22 @@ fn mount(
 ) -> @lifecycle.Mount[HostGraph] raise {
   engine.check_mount()
   let template = @template.AnalyzedGraph::analyze(nodes, names)
-  let graph = @runtime.Dsp::compile(template, context).unwrap()
-  let keys = targets.map(target => [resolve_target(template, target).unwrap()])
-  engine.register({ graph, keys: @runtime.ControlKeys(keys), })
+  let graph = @runtime.Dsp::compile(template, context)
+  let rows = targets.map(target => {
+    Some(ReadOnlyArray::from_array([resolve_target(template, target).unwrap()]))
+  })
+  engine.register({
+    graph,
+    table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)),
+  })
 }
 
 ///|
 fn update(
   graph : HostGraph,
-  batch : @runtime.GraphControlBatch,
-) -> @runtime.KeyControlError? {
-  graph.keys.update(graph.graph.raw_graph(), batch)
+  batch : @runtime.ControlBatch,
+) -> @runtime.ControlRejection? {
+  graph.table.update(graph.graph.raw_graph(), batch)
 }
 
 ///|
@@ -34,7 +39,7 @@ test "numeric batches are bounded atomic and mount-local" {
   let targets = [BrowserTarget::Param(0, @model.GraphParam::Value)]
   let sound = mount(engine, ctx, nodes, names, targets)
   assert_true(sound.live_graph() is Some(_))
-  let batch = @runtime.GraphControlBatch::GraphControlBatch(2)
+  let batch = @runtime.ControlBatch(2)
   assert_true(batch.push(0, 0.5))
   assert_true(batch.push(1, 0.75))
   assert_false(batch.push(0, 1.0))
@@ -47,7 +52,7 @@ test "numeric batches are bounded atomic and mount-local" {
   batch.clear()
   assert_true(batch.push(0, 0.5))
   assert_true(batch.push(1, 0.75))
-  guard update(sound.graph(), batch) is Some(UnknownKey(1)) else {
+  guard update(sound.graph(), batch) is Some(UnknownSlot(1)) else {
     fail("invalid binding")
   }
   sound.unmount()
@@ -69,7 +74,7 @@ test "numeric batches are bounded atomic and mount-local" {
   batch.clear()
   assert_true(batch.push(0, 0.75))
   assert_true(batch.push(1, 1.0))
-  guard update(replacement.graph(), batch) is Some(UnknownKey(1)) else {
+  guard update(replacement.graph(), batch) is Some(UnknownSlot(1)) else {
     fail("invalid binding must reject the valid prefix")
   }
   assert_true(engine.process(out) is None)
@@ -83,13 +88,14 @@ test "numeric batches are bounded atomic and mount-local" {
   batch.clear()
   assert_true(batch.push(0, 0.75))
   assert_true(batch.push(0, 0.0 / 0.0))
-  guard update(replacement.graph(), batch)
-    is Some(InvalidParamValue(0, { node: 0, .. }, _)) else {
+  guard update(replacement.graph(), batch) is Some(Rejected(0, 0, _)) &&
+    replacement.graph().table.row(0) is Some(row) &&
+    row[0] is Param({ node: 0, .. }) else {
     fail("invalid value")
   }
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.5))
-  let zero = @runtime.GraphControlBatch::GraphControlBatch(0)
+  let zero = @runtime.ControlBatch(0)
   assert_true(update(replacement.graph(), zero) is None)
   assert_false(zero.push(0, 1.0))
   guard update(replacement.graph(), zero) is Some(BatchCapacityExceeded) else {
@@ -124,11 +130,13 @@ test "numeric gates retain supplied order and reject atomically" {
     BrowserTarget::Gate(1),
     BrowserTarget::Param(1, @model.GraphParam::Sustain),
   ])
-  let batch = @runtime.GraphControlBatch::GraphControlBatch(3)
+  let batch = @runtime.ControlBatch(3)
   assert_true(batch.push(0, 1.0))
   assert_true(batch.push(1, 0.75))
   assert_true(batch.push(0, 2.0))
-  guard update(sound.graph(), batch) is Some(InvalidGateValue(0, 1, 2.0)) else {
+  guard update(sound.graph(), batch) is Some(Rejected(0, 0, 2.0)) &&
+    sound.graph().table.row(0) is Some(row) &&
+    row[0] is Gate(1) else {
     fail("gate diagnostic authoring index")
   }
   sound.play()
@@ -181,7 +189,7 @@ test "targets resolve before registration and are independent of authoring array
   let out = ctx.make_buffer()
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.25))
-  let batch = @runtime.GraphControlBatch::GraphControlBatch(1)
+  let batch = @runtime.ControlBatch(1)
   assert_true(batch.push(0, 0.75))
   assert_true(update(sound.graph(), batch) is None)
   assert_true(engine.process(out) is None)
@@ -190,5 +198,5 @@ test "targets resolve before registration and are independent of authoring array
 
 ///|
 test "panic negative numeric batch capacity is rejected" {
-  let _ = @runtime.GraphControlBatch::GraphControlBatch(-1)
+  let _ = @runtime.ControlBatch(-1)
 }

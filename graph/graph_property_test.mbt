@@ -417,14 +417,14 @@ fn samples_identical(a : Array[Double], b : Array[Double]) -> Bool {
 /// so compilation failure indicates a generator bug, not expected rejection.
 fn compile_mono(document : @graph.GraphDocument) -> @graph.Dsp[Ctl] {
   let context = prop_context()
-  @graph.Dsp::compile(controlled(document), context).unwrap()
+  try! @graph.Dsp::compile(controlled(document), context)
 }
 
 ///|
 /// Compile a stereo graph, abort on failure.
 fn compile_stereo(document : @graph.GraphDocument) -> @graph.StereoDsp[Ctl] {
   let context = prop_context()
-  @graph.StereoDsp::compile(controlled(document), context).unwrap()
+  try! @graph.StereoDsp::compile(controlled(document), context)
 }
 
 ///|
@@ -503,8 +503,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
     fn(seed : Int32) {
       let document = gen_adsr_graph(seed)
       let context = prop_context()
-      let compiled_a = @graph.Dsp::compile(controlled(document), context).unwrap()
-      let compiled_b = @graph.Dsp::compile(controlled(document), context).unwrap()
+      let compiled_a = try! @graph.Dsp::compile(controlled(document), context)
+      let compiled_b = try! @graph.Dsp::compile(controlled(document), context)
       if compiled_a.set(Ctl::Gate("env"), 1.0) is Some(_) ||
         compiled_b.set(Ctl::Gate("env"), 1.0) is Some(_) {
         return false
@@ -584,8 +584,8 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       let s = prop_seed(seed)
       let document = gen_mono_feedback_graph(s)
       let context = prop_context()
-      let compiled_a = @graph.Dsp::compile(controlled(document), context).unwrap()
-      let compiled_b = @graph.Dsp::compile(controlled(document), context).unwrap()
+      let compiled_a = try! @graph.Dsp::compile(controlled(document), context)
+      let compiled_b = try! @graph.Dsp::compile(controlled(document), context)
       let new_gain = 0.05 + (s / 13 % 18).to_double() * 0.05
       let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
       let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
@@ -740,8 +740,8 @@ test "prop: runtime param update is deterministic across compilations" {
         ("out", @graph.DspNode::output("gain")),
       ])
       let context = prop_context()
-      let compiled_a = @graph.Dsp::compile(controlled(document), context).unwrap()
-      let compiled_b = @graph.Dsp::compile(controlled(document), context).unwrap()
+      let compiled_a = try! @graph.Dsp::compile(controlled(document), context)
+      let compiled_b = try! @graph.Dsp::compile(controlled(document), context)
       if compiled_a.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
         is Some(_) ||
         compiled_b.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
@@ -789,8 +789,8 @@ test "prop: runtime control variants are deterministic" {
             ),
             ("out", @graph.DspNode::output("filter")),
           ])
-          let ca = @graph.Dsp::compile(controlled(document), context).unwrap()
-          let cb = @graph.Dsp::compile(controlled(document), context).unwrap()
+          let ca = try! @graph.Dsp::compile(controlled(document), context)
+          let cb = try! @graph.Dsp::compile(controlled(document), context)
           ca.process(context, out_a)
           cb.process(context, out_b)
           if ca.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff)
@@ -823,8 +823,8 @@ test "prop: runtime control variants are deterministic" {
             ),
             ("out", @graph.DspNode::output("delay")),
           ])
-          let ca = @graph.Dsp::compile(controlled(document), context).unwrap()
-          let cb = @graph.Dsp::compile(controlled(document), context).unwrap()
+          let ca = try! @graph.Dsp::compile(controlled(document), context)
+          let cb = try! @graph.Dsp::compile(controlled(document), context)
           ca.process(context, out_a)
           cb.process(context, out_b)
           if ca.set(
@@ -855,8 +855,8 @@ test "prop: runtime control variants are deterministic" {
             ("mul", @graph.DspNode::mul("env", "osc")),
             ("out", @graph.DspNode::output("mul")),
           ])
-          let ca = @graph.Dsp::compile(controlled(document), context).unwrap()
-          let cb = @graph.Dsp::compile(controlled(document), context).unwrap()
+          let ca = try! @graph.Dsp::compile(controlled(document), context)
+          let cb = try! @graph.Dsp::compile(controlled(document), context)
           if ca.set(Ctl::Gate("env"), 1.0) is Some(_) ||
             cb.set(Ctl::Gate("env"), 1.0) is Some(_) {
             return false
@@ -997,16 +997,13 @@ test "graph generators compile at signed seed boundaries and topology variants" 
       generate in [
         gen_mono_graph, gen_binary_graph, gen_adsr_graph, gen_mono_feedback_graph,
       ] {
-      match @graph.Dsp::compile_result(controlled(generate(seed)), context) {
-        Ok(_) => ()
-        Err(error) => fail("mono seed \{seed}: \{error}")
+      ignore(@graph.Dsp::compile(controlled(generate(seed)), context)) catch {
+        error => fail("mono seed \{seed}: \{error}")
       }
     }
     for generate in [gen_stereo_graph, gen_stereo_feedback_graph] {
-      match
-        @graph.StereoDsp::compile_result(controlled(generate(seed)), context) {
-        Ok(_) => ()
-        Err(error) => fail("stereo seed \{seed}: \{error}")
+      ignore(@graph.StereoDsp::compile(controlled(generate(seed)), context)) catch {
+        error => fail("stereo seed \{seed}: \{error}")
       }
     }
   }

@@ -13,7 +13,7 @@ test "compiled dsp topology controller crossfades a replaced node" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -70,7 +70,7 @@ test "compiled dsp topology controller rejects invalid edit batches transactiona
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(
@@ -105,7 +105,7 @@ test "compiled dsp topology controller result reports missing edit node" {
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   match
@@ -148,7 +148,7 @@ test "compiled dsp topology controller result reports invalid edit reason" {
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
 
   match
     topology.queue_topology_edit(@graph.GraphTopologyEdit::Delete("constant")) {
@@ -203,7 +203,7 @@ test "compiled dsp topology controller result reports recompile rejection" {
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
 
   match
     topology.queue_topology_edit(
@@ -232,7 +232,7 @@ test "compiled dsp topology controller result reports pending swap" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
 
   match
     topology.queue_topology_edit(
@@ -270,7 +270,7 @@ test "compiled dsp topology controller mirrors runtime params into queued edit" 
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -318,7 +318,7 @@ test "compiled dsp topology controller rejects an edit its bindings no longer fi
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   match
@@ -350,18 +350,21 @@ test "compiled dsp topology controller rejected control batch leaves the documen
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   match
-    topology.set_all([
-      (Ctl::Param("gain", @graph.GraphParam::Amount), 0.5),
-      (Ctl::Param("missing", @graph.GraphParam::Amount), 0.5),
-    ]) {
-    Some(UnknownKey(Ctl::Param("missing", Amount))) => ()
-    other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
+    topology.set_all(
+      staged(key => topology.slot(key), [
+        (Ctl::Param("gain", @graph.GraphParam::Amount), 0.5),
+        (Ctl::Param("constant", @graph.GraphParam::Value), 0.0 / 0.0),
+      ]),
+    ) {
+    Some(InvalidParamValue(Ctl::Param("constant", Value), "constant", Value, _)) =>
+      ()
+    other => fail("expected InvalidParamValue, got \{@debug.to_string(other)}")
   }
   assert_true(
     topology.queue_topology_edit(
@@ -393,7 +396,7 @@ test "compiled dsp topology controller preserves runtime params across later top
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -458,7 +461,7 @@ test "compiled dsp topology controller crossfades a rewired input" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -519,7 +522,7 @@ test "compiled dsp topology controller rejects invalid rewires transactionally" 
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(
@@ -550,7 +553,7 @@ test "compiled dsp topology controller crossfades an inserted node" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -607,7 +610,7 @@ test "compiled dsp topology controller rejects invalid inserts transactionally" 
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(
@@ -639,7 +642,7 @@ test "compiled dsp topology controller crossfades a deleted node" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -691,7 +694,7 @@ test "compiled dsp topology controller rejects invalid deletes transactionally" 
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
   let output = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(
@@ -717,7 +720,7 @@ test "compiled dsp topology controller insert delete roundtrip restores baseline
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let insert_first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let insert_second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let inserted_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -789,7 +792,7 @@ test "compiled stereo dsp topology controller crossfades a replaced pan node" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let first_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -862,7 +865,7 @@ test "compiled stereo dsp topology controller rejects invalid edit batches trans
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
@@ -907,7 +910,7 @@ test "compiled stereo dsp topology controller result queues valid edit" {
     ]),
     no_bindings(),
     context,
-  ).unwrap()
+  )
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
@@ -942,7 +945,7 @@ test "compiled stereo dsp topology controller accepts insert nodes" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let first_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -995,7 +998,7 @@ test "compiled stereo dsp topology controller accepts delete nodes" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let first_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1041,7 +1044,7 @@ test "compiled stereo dsp topology controller mirrors runtime params into queued
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let first_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1094,7 +1097,7 @@ test "compiled stereo dsp topology controller set reports invalid value" {
       ("out", @graph.DspNode::output("pan")),
     ]),
     context,
-  ).unwrap()
+  )
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
@@ -1138,7 +1141,7 @@ test "compiled stereo dsp topology controller crossfades a rewired input" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let first_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1217,7 +1220,7 @@ test "compiled stereo dsp topology controller preserves runtime params across la
     ]),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let first_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1226,7 +1229,11 @@ test "compiled stereo dsp topology controller preserves runtime params across la
   let settled_right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(
-    topology.set_all([(Ctl::Param("pan", @graph.GraphParam::Position), -1.0)])
+    topology.set_all(
+      staged(key => topology.slot(key), [
+        (Ctl::Param("pan", @graph.GraphParam::Position), -1.0),
+      ]),
+    )
     is None,
   )
   assert_true(
@@ -1284,7 +1291,7 @@ test "topology edit: insert chain of two gain nodes" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1330,7 +1337,7 @@ test "topology edit: delete chain reverses insert chain" {
     no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
-  ).unwrap()
+  )
   let insert_first = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let insert_second = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let inserted_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
@@ -1389,7 +1396,7 @@ test "topology edit preserves oscillator phase across recompilation" {
     no_bindings(),
     ctx,
     crossfade_samples=0,
-  ).unwrap()
+  )
 
   // Process one block to advance oscillator phase
   let buf = AudioBuffer::filled(128)
@@ -1426,7 +1433,7 @@ test "topology edit preserves stereo oscillator phase across recompilation" {
     no_bindings(),
     ctx,
     crossfade_samples=0,
-  ).unwrap()
+  )
 
   // Process one block to advance oscillator phase
   let left = AudioBuffer::filled(128)

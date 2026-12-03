@@ -123,8 +123,8 @@ fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentEr
 ///|
 fn bench_template(
   nodes : @graph.GraphDocument,
-) -> @graph.BoundTemplate[@control.Control] {
-  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(nodes), []).unwrap()
+) -> @graph.BoundTemplate[@control.Control] raise {
+  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(nodes), [])
 }
 
 // ---- Validation tests ----
@@ -139,7 +139,7 @@ test "bench voice: minimal_voice template compiles + pool accepts" {
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = bench_template(bench_minimal_voice_nodes())
-  assert_true(@graph.Dsp::compile(template, ctx) is Some(_))
+  ignore(@graph.Dsp::compile(template, ctx))
   ignore(BoundVoicePool(template, ctx))
 }
 
@@ -150,7 +150,7 @@ test "bench voice: fm_voice template compiles + pool accepts" {
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = bench_template(bench_fm_voice_nodes())
-  assert_true(@graph.Dsp::compile(template, ctx) is Some(_))
+  ignore(@graph.Dsp::compile(template, ctx))
   ignore(BoundVoicePool(template, ctx))
 }
 
@@ -161,7 +161,7 @@ test "bench voice: full_voice template compiles + pool accepts" {
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = bench_template(bench_full_voice_nodes())
-  assert_true(@graph.Dsp::compile(template, ctx) is Some(_))
+  ignore(@graph.Dsp::compile(template, ctx))
   ignore(BoundVoicePool(template, ctx))
 }
 
@@ -185,16 +185,16 @@ test "bench/voice/set_template" (b : @bench.T) {
   let pool_fm = BoundVoicePool(fm, ctx)
   let pool_full = BoundVoicePool(full, ctx)
   b.bench(name="minimal_voice", fn() {
-    let r = pool_min.set_template(minimal)
-    b.keep(r)
+    try! pool_min.set_template(minimal)
+    b.keep(pool_min)
   })
   b.bench(name="fm_voice", fn() {
-    let r = pool_fm.set_template(fm)
-    b.keep(r)
+    try! pool_fm.set_template(fm)
+    b.keep(pool_fm)
   })
   b.bench(name="full_voice", fn() {
-    let r = pool_full.set_template(full)
-    b.keep(r)
+    try! pool_full.set_template(full)
+    b.keep(pool_full)
   })
 }
 

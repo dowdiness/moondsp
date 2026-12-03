@@ -9,46 +9,13 @@ import {
 }
 
 // Values
+pub fn gate_accepts(Double) -> Bool
+
 pub fn midi_to_hz(Double) -> Double
 
 // Errors
-
-// Types and methods
-pub struct CompiledGraph {
-  // private fields
-}
-pub fn CompiledGraph::compile_sample_rate(Self) -> Double
-pub fn CompiledGraph::compiled_buffer_capacity(Self) -> Int32
-pub fn CompiledGraph::copy_compatible_runtime_state_from(Self, Self) -> Unit
-pub fn CompiledGraph::gate(Self, Int32, Bool) -> Unit
-
-pub struct ControlKeys {
-  // private fields
-}
-pub fn ControlKeys::ControlKeys(Array[Array[KeyTarget]]) -> Self
-pub fn ControlKeys::apply(Self, CompiledGraph, Int32, Double) -> Unit
-pub fn ControlKeys::check(Self, CompiledGraph, Int32, Double) -> KeyControlError?
-pub fn ControlKeys::length(Self) -> Int32
-pub fn ControlKeys::update(Self, CompiledGraph, GraphControlBatch) -> KeyControlError?
-
-type Dsp
-pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self?
-pub fn Dsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self?
-pub fn Dsp::compile_result(@template.AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
-pub fn Dsp::compiled_buffer_capacity(Self) -> Int32
-pub fn Dsp::from_graph(CompiledGraph) -> Self
-pub fn Dsp::gate_envelopes(Self, Bool) -> Unit
-pub fn Dsp::has_feedback_edges(Self) -> Bool
-pub fn Dsp::is_voice_finished(Self) -> Bool
-pub fn Dsp::last_sanitized_count(Self) -> Int32
-pub fn Dsp::mark_samples(Self) -> Unit
-pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
-pub fn Dsp::raw_graph(Self) -> CompiledGraph
-pub fn Dsp::reset_runtime_state(Self) -> Unit
-pub fn Dsp::write(Self, @model.ParamTarget, Double) -> Unit
-
 #derive(@debug.Debug)
-pub enum GraphCompileError {
+pub suberror GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, @model.DspNodeKind, @model.GraphParam, Double)
@@ -62,30 +29,72 @@ pub fn GraphCompileError::to_repr(Self) -> @debug.Repr
 pub fn GraphCompileError::to_string(Self) -> String
 pub impl Show for GraphCompileError
 
-pub struct GraphControlBatch {
+// Types and methods
+pub struct CompiledGraph {
   // private fields
 }
-pub fn GraphControlBatch::GraphControlBatch(Int32) -> Self
-pub fn GraphControlBatch::clear(Self) -> Unit
-pub fn GraphControlBatch::length(Self) -> Int32
-pub fn GraphControlBatch::push(Self, Int32, Double) -> Bool
+pub fn CompiledGraph::assign(Self, @model.ParamTarget, Double) -> Unit
+pub fn CompiledGraph::compile_sample_rate(Self) -> Double
+pub fn CompiledGraph::compiled_buffer_capacity(Self) -> Int32
+pub fn CompiledGraph::copy_compatible_runtime_state_from(Self, Self) -> Unit
+pub fn CompiledGraph::gate(Self, Int32, Bool) -> Unit
+pub fn CompiledGraph::param_accepts(Self, @model.ParamTarget, Double) -> Bool
 
-pub enum KeyControlError {
-  BatchCapacityExceeded
-  UnknownKey(Int32)
-  InvalidParamValue(Int32, @model.ParamTarget, Double)
-  InvalidGateValue(Int32, Int32, Double)
+pub struct ControlBatch {
+  // private fields
 }
+pub fn ControlBatch::ControlBatch(Int32) -> Self
+pub fn ControlBatch::clear(Self) -> Unit
+pub fn ControlBatch::length(Self) -> Int32
+pub fn ControlBatch::overflowed(Self) -> Bool
+pub fn ControlBatch::push(Self, Int32, Double) -> Bool
+pub fn ControlBatch::slot(Self, Int32) -> Int32
+pub fn ControlBatch::value(Self, Int32) -> Double
+
+pub enum ControlRejection {
+  BatchCapacityExceeded
+  UnknownSlot(Int32)
+  Rejected(Int32, Int32, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ControlTable[T] {
+  // private fields
+}
+pub fn[T] ControlTable::ControlTable(ReadOnlyArray[ReadOnlyArray[T]?]) -> Self[T]
+pub fn[T : SlotTarget] ControlTable::apply(Self[T], CompiledGraph, Int32, Double) -> Unit
+pub fn[T : SlotTarget] ControlTable::apply_batch(Self[T], CompiledGraph, ControlBatch) -> Unit
+pub fn[T : SlotTarget] ControlTable::check(Self[T], CompiledGraph, Int32, Double) -> ControlRejection?
+pub fn[T : SlotTarget] ControlTable::check_batch(Self[T], CompiledGraph, ControlBatch) -> ControlRejection?
+pub fn[T] ControlTable::length(Self[T]) -> Int32
+pub fn[T] ControlTable::row(Self[T], Int32) -> ReadOnlyArray[T]?
+pub fn[T : SlotTarget] ControlTable::update(Self[T], CompiledGraph, ControlBatch) -> ControlRejection?
+pub fn[T : SlotTarget] ControlTable::write(Self[T], CompiledGraph, Int32, Double) -> ControlRejection?
+
+type Dsp
+pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError
+pub fn Dsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self raise GraphCompileError
+pub fn Dsp::compiled_buffer_capacity(Self) -> Int32
+pub fn Dsp::from_graph(CompiledGraph) -> Self
+pub fn Dsp::gate_envelopes(Self, Bool) -> Unit
+pub fn Dsp::has_feedback_edges(Self) -> Bool
+pub fn Dsp::is_voice_finished(Self) -> Bool
+pub fn Dsp::last_sanitized_count(Self) -> Int32
+pub fn Dsp::mark_samples(Self) -> Unit
+pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
+pub fn Dsp::raw_graph(Self) -> CompiledGraph
+pub fn Dsp::reset_runtime_state(Self) -> Unit
+pub fn Dsp::write(Self, @model.ParamTarget, Double) -> Unit
 
 pub(all) enum KeyTarget {
-  Param(@model.ParamTarget, midi_to_hz~ : Bool, scale~ : Double)
+  Param(@model.ParamTarget)
   Gate(Int32)
 }
+pub impl SlotTarget for KeyTarget
 
 type StereoDsp
-pub fn StereoDsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self?
-pub fn StereoDsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self?
-pub fn StereoDsp::compile_result(@template.AnalyzedGraph, @dsp.DspContext) -> Result[Self, GraphCompileError]
+pub fn StereoDsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError
+pub fn StereoDsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self raise GraphCompileError
 pub fn StereoDsp::compiled_buffer_capacity(Self) -> Int32
 pub fn StereoDsp::from_graph(CompiledGraph) -> Self
 pub fn StereoDsp::has_feedback_edges(Self) -> Bool
@@ -96,3 +105,7 @@ pub fn StereoDsp::raw_graph(Self) -> CompiledGraph
 // Type aliases
 
 // Traits
+pub(open) trait SlotTarget {
+  fn accepts(Self, CompiledGraph, Double) -> Bool
+  fn apply(Self, CompiledGraph, Double) -> Unit
+}

@@ -227,7 +227,7 @@ fn param_rig(
     ]),
   )
   if case.stereo {
-    let dsp = @graph.StereoDsp::compile(template, ctx).unwrap()
+    let dsp = @graph.StereoDsp::compile(template, ctx)
     let left = AudioBuffer::filled(64)
     let right = AudioBuffer::filled(64)
     {
@@ -243,7 +243,9 @@ fn param_rig(
       },
       set: (param, v) => {
         if through_control {
-          dsp.set_all([(Ctl::Param("node", param), v)])
+          dsp.set_all(
+            staged(key => dsp.slot(key), [(Ctl::Param("node", param), v)]),
+          )
         } else {
           dsp.set(Ctl::Param("node", param), v)
         }
@@ -251,7 +253,7 @@ fn param_rig(
       gate: _ => (),
     }
   } else {
-    let dsp = @graph.Dsp::compile(template, ctx).unwrap()
+    let dsp = @graph.Dsp::compile(template, ctx)
     let out = AudioBuffer::filled(64)
     {
       process: () => {
@@ -260,7 +262,9 @@ fn param_rig(
       },
       set: (param, v) => {
         if through_control {
-          dsp.set_all([(Ctl::Param("node", param), v)])
+          dsp.set_all(
+            staged(key => dsp.slot(key), [(Ctl::Param("node", param), v)]),
+          )
         } else {
           dsp.set(Ctl::Param("node", param), v)
         }
@@ -346,9 +350,15 @@ fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
     )
     for param in all_graph_params {
       let listed = case.params.iter().any(entry => entry.0 == param)
-      let bound = @graph.BoundTemplate::of(graph, [
-        @graph.ControlBinding::graph(key=gen.next(3), node="node", param~),
-      ])
+      let bound : Result[_, @graph.ControlBindingError] = try
+        @graph.BoundTemplate::of(graph, [
+          @graph.ControlBinding::graph(key=gen.next(3), node="node", param~),
+        ])
+      catch {
+        error => Err(error)
+      } noraise {
+        template => Ok(template)
+      }
       guard (listed && bound is Ok(_)) ||
         (
           !listed &&

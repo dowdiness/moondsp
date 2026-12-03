@@ -71,7 +71,7 @@ test "start, render, and release a voice" {
   let template : @graph.BoundTemplate[@control.Control] = @graph.BoundTemplate::of(
     template,
     [],
-  ).unwrap()
+  )
   let pool = @voice.BoundVoicePool(template, context, max_voices=4)
   let no_controls : Map[@control.Control, Double] = Map([])
   let handle = pool.note_on(no_controls).unwrap()
@@ -120,7 +120,7 @@ test "a stolen handle cannot control its replacement" {
   let template : @graph.BoundTemplate[@control.Control] = @graph.BoundTemplate::of(
     template,
     [],
-  ).unwrap()
+  )
   let pool = @voice.BoundVoicePool(template, context, max_voices=1)
   let no_controls : Map[@control.Control, Double] = Map([])
   let stale = pool.note_on(no_controls).unwrap()
@@ -160,7 +160,7 @@ test "resolve a named control at note-on" {
       node="osc",
       param=@graph.GraphParam::Frequency,
     ),
-  ]).unwrap()
+  ])
   let pool = @voice.BoundVoicePool(template, context, max_voices=4)
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
   let handle = pool.note_on(controls)
@@ -176,10 +176,13 @@ already sounding keep their compiled graph and its bindings.
 The graph built for template admission is retained for the next note. Binding
 admission and template adoption do not compile that graph a second time.
 
-`apply_voice_controls` and `apply_controls_to_voices` set keyed controls
-on sounding voices: each voice's graph checks the whole batch first, so a
-rejected batch changes no voice. A key's voice-frame targets take the nearest
-value their parameter accepts.
+`apply_voice_controls` and `apply_controls_to_voices` set a `ControlBatch`
+staged by the pool's slots (`BoundVoicePool::slot`) on sounding voices: each
+voice's graph checks the whole batch first, so a rejected batch changes no
+voice. A voice still playing an earlier template reads the slots through its
+own template's targets, and reports `UnknownKey` for a key that template does
+not bind. A slot's voice-frame targets take the nearest value their parameter
+accepts.
 
 ## Pan, send, and output
 

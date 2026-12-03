@@ -15,8 +15,18 @@ pub fn Dsp::write(
 }
 
 ///|
+/// Whether `target` takes `value`.
+pub fn CompiledGraph::param_accepts(
+  self : CompiledGraph,
+  target : @model.ParamTarget,
+  value : Double,
+) -> Bool {
+  target.domain.contains(value, self.compile_sample_rate)
+}
+
+///|
 /// Set `target` to `value`, which lies in its domain.
-fn CompiledGraph::assign(
+pub fn CompiledGraph::assign(
   self : CompiledGraph,
   target : @model.ParamTarget,
   value : Double,

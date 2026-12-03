@@ -11,7 +11,7 @@ test "public graph facade smoke test covers source-facing graph API" {
   let bound = @graph.BoundTemplate::of(template, [
     @graph.ControlBinding::graph(key="level", node="amp", param=Amount),
   ])
-  assert_true(bound is Ok(_))
+  assert_true(bound.slot("level") is Some(_))
 
   let amp = doc.node("amp").unwrap()
   assert_true(amp.kind() is @graph.DspNodeKind::Gain)

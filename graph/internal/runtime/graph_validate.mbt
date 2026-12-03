@@ -61,7 +61,7 @@ fn infer_channels(
   order : Array[Int32],
   output : Channels,
   node_name : (Int32) -> String,
-) -> Result[FixedArray[Channels], GraphCompileError] {
+) -> FixedArray[Channels] raise GraphCompileError {
   let channels = FixedArray::make(nodes.length(), Channels::Mono)
   let marks = FixedArray::make(nodes.length(), 0)
   let mut error : (Channels, Channels)? = None
@@ -81,8 +81,8 @@ fn infer_channels(
   }
   match error {
     Some((needed, got)) =>
-      Err(WrongChannels(node_name(error_position), needed, got))
-    None => Ok(channels)
+      raise WrongChannels(node_name(error_position), needed, got)
+    None => channels
   }
 }
 

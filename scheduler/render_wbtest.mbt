@@ -13,7 +13,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
         ]),
       ),
       [],
-    ).unwrap(),
+    ),
     ctx,
     max_voices=1,
   )

@@ -21,7 +21,7 @@ test "program instances own parameters reset and oscillator history" {
       positional_names(3),
       context,
       Mono,
-    ).unwrap(),
+    ),
   )
   let changed = program.instantiate()
   let untouched = program.instantiate()
@@ -81,17 +81,17 @@ test "transferred mono histories are independent of the old graph" {
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
   for nodes in sources {
-    let old = Dsp::compile_raw(nodes, positional_names(nodes.length()), context).unwrap()
+    let old = Dsp::compile_raw(nodes, positional_names(nodes.length()), context)
     let next = Dsp::compile_raw(
       nodes,
       positional_names(nodes.length()),
       context,
-    ).unwrap()
+    )
     let reference = Dsp::compile_raw(
       nodes,
       positional_names(nodes.length()),
       context,
-    ).unwrap()
+    )
     if nodes[0].kind() is Adsr {
       old.raw_graph().gate(0, true)
       reference.raw_graph().gate(0, true)
@@ -134,17 +134,17 @@ test "transferred stereo filter and delay histories remain independent" {
     nodes,
     positional_names(nodes.length()),
     context,
-  ).unwrap()
+  )
   let next = StereoDsp::compile_raw(
     nodes,
     positional_names(nodes.length()),
     context,
-  ).unwrap()
+  )
   let reference = StereoDsp::compile_raw(
     nodes,
     positional_names(nodes.length()),
     context,
-  ).unwrap()
+  )
   let left = AudioBuffer::filled(128)
   let right = AudioBuffer::filled(128)
   let expected_left = AudioBuffer::filled(128)
@@ -178,9 +178,9 @@ test "state transfers to the node of the same name, wherever it sits" {
   // The same graph with its oscillators swapped: same kinds, other positions.
   let swapped = [high, low, DspNode::mix(1, 0), DspNode::output(2)]
   let swapped_names : FixedArray[String] = ["high", "low", "sum", "out"]
-  let old = Dsp::compile_raw(in_order, in_order_names, context).unwrap()
-  let reference = Dsp::compile_raw(in_order, in_order_names, context).unwrap()
-  let next = Dsp::compile_raw(swapped, swapped_names, context).unwrap()
+  let old = Dsp::compile_raw(in_order, in_order_names, context)
+  let reference = Dsp::compile_raw(in_order, in_order_names, context)
+  let next = Dsp::compile_raw(swapped, swapped_names, context)
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
   for _ in 0..<5 {

@@ -113,13 +113,14 @@ fn init_scheduler_probe_graph_with_waveform(
       param=@moondsp.GraphParam::Frequency,
     ),
   ]
-  guard @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),
-      bindings,
-    )
-    is Ok(bound) else {
-    reset_scheduler_probe_graph()
-    return false
+  let bound = @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),
+    bindings,
+  ) catch {
+    _ => {
+      reset_scheduler_probe_graph()
+      return false
+    }
   }
   try @moondsp.BoundVoicePool(bound, ctx, max_voices=24) catch {
     _ => {

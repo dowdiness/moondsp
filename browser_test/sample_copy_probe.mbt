@@ -119,7 +119,7 @@ pub fn sample_player_probe_init(
     _ => return 0
   }
   sample_player_probe_context.val = Some(context)
-  sample_player_probe_graph.val = @moondsp.Dsp::compile(
+  let graph = @moondsp.Dsp::compile(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(
         try! @moondsp.GraphDocument::of([
@@ -136,15 +136,17 @@ pub fn sample_player_probe_init(
           ("out", @moondsp.DspNode::output("player")),
         ]),
       ),
-      [],
-    ).unwrap(),
+      ([] : Array[@moondsp.ControlBinding[Unit]]),
+    ),
     context,
-  )
-  if sample_player_probe_graph.val is Some(_) {
-    1
-  } else {
-    0
+  ) catch {
+    _ => {
+      sample_player_probe_graph.val = None
+      return 0
+    }
   }
+  sample_player_probe_graph.val = Some(graph)
+  1
 }
 
 ///|

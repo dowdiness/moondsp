@@ -4,7 +4,9 @@ using @dsp {type AudioBuffer, type DspContext}
 ///|
 using @graph {
   type BoundTemplate,
+  type ControlBatch,
   type ControlBindingMap,
+  type ControlSlot,
   type Dsp,
   type GraphControlError,
 }
@@ -173,6 +175,9 @@ priv struct VoiceSlot {
   /// Its position in the pool, which handles carry.
   index : Int32
   mut compiled : Dsp[@control.Control]
+  /// `compiled` addressed by the slots of the pool's template, which a
+  /// staged batch names.
+  mut addressed : Dsp[@control.Control]
   /// The bindings of the template `compiled` was built from, even after the
   /// pool adopts a different template.
   mut bindings : ControlBindingMap[@control.Control]
@@ -204,6 +209,7 @@ fn VoiceSlot::VoiceSlot(
   {
     index,
     compiled,
+    addressed: compiled,
     bindings,
     state: VoiceState::Idle,
     generation: 0,
@@ -285,7 +291,7 @@ fn VoiceSlot::write(
   match target {
     Voice(param) => self.set_frame(param, value)
     Graph(param, unit~, scale~) =>
-      self.compiled.write(param, unit.convert(value) * scale)
+      self.compiled.write_param(param, unit.convert(value) * scale)
     Gate(gate) => self.compiled.write_gate(gate, value >= 0.5)
   }
 }
@@ -307,15 +313,22 @@ fn VoiceSlot::set_frames(
 }
 
 ///|
-/// Set a batch its graph has checked: each key's graph targets, then its
+/// Set a batch `addressed` has checked: each slot's graph targets, then its
 /// voice-frame targets at the nearest value their parameter accepts.
 fn VoiceSlot::set_all(
   self : VoiceSlot,
-  controls : Array[(@control.Control, Double)],
+  batch : ControlBatch[@control.Control],
 ) -> Unit {
-  ignore(self.compiled.set_all(controls))
-  for control in controls {
-    self.set_frames(control.0, control.1)
+  ignore(self.addressed.set_all(batch))
+  for index in 0..<batch.length() {
+    guard self.addressed.targets(batch.slot(index)) is Some(targets) else {
+      continue
+    }
+    for target in 0..<targets.length() {
+      if targets[target] is Voice(param) {
+        self.set_frame(param, batch.value(index))
+      }
+    }
   }
 }
 
@@ -352,13 +365,12 @@ priv struct VoicePool {
 fn prepare_voice_template(
   template : BoundTemplate[@control.Control],
   context : DspContext,
-) -> Result[Dsp[@control.Control], VoicePoolError] {
+) -> Dsp[@control.Control] raise VoicePoolError {
   if template.graph().orphan_adsr_count() > 0 {
-    return Err(VoicePoolError::OrphanAdsr)
+    raise VoicePoolError::OrphanAdsr
   }
-  match Dsp::compile(template, context) {
-    Some(graph) => Ok(graph)
-    None => Err(VoicePoolError::CompileRejected)
+  Dsp::compile(template, context) catch {
+    _ => raise VoicePoolError::CompileRejected
   }
 }
 
@@ -373,17 +385,14 @@ fn VoicePool::VoicePool(
   if max_voices <= 0 {
     raise VoicePoolError::InvalidMaxVoices
   }
-  let first_graph = prepare_voice_template(template, context).unwrap_or_error()
+  let first_graph = prepare_voice_template(template, context)
   let block_size = context.block_size()
   let bindings = template.bindings()
   let slots = FixedArray::makei(max_voices, i => {
     let compiled = if i == 0 {
       first_graph
     } else {
-      match Dsp::compile(template, context) {
-        Some(compiled) => compiled
-        None => raise VoicePoolError::CompileRejected
-      }
+      prepare_voice_template(template, context)
     }
     VoiceSlot(i, block_size, compiled, bindings)
   })
@@ -486,18 +495,27 @@ fn reserve_follows(
 pub fn BoundVoicePool::set_template(
   self : BoundVoicePool,
   template : BoundTemplate[@control.Control],
-) -> Result[Unit, VoicePoolError] {
-  let prepared = match
-    prepare_voice_template(template, self.pool.compile_context) {
-    Err(error) => return Err(error)
-    Ok(graph) => graph
-  }
+) -> Unit raise VoicePoolError {
+  let prepared = prepare_voice_template(template, self.pool.compile_context)
   let next_bindings = template.bindings()
   self.pool.adopt_template(template, prepared)
+  for slot in self.pool.slots {
+    slot.addressed = slot.compiled.rekey(template)
+  }
   reserve_follows(self.pool, next_bindings)
   self.bindings = next_bindings
   self.gate_attack = gate_attack(next_bindings)
-  Ok(())
+}
+
+///|
+/// The slot of `key` in this pool's template, or `None` when it does not bind
+/// `key`. A staged batch for this pool's voices names these slots;
+/// `set_template` gives the pool new ones.
+pub fn BoundVoicePool::slot(
+  self : BoundVoicePool,
+  key : @control.Control,
+) -> ControlSlot? {
+  self.pool.compiled_template.slot(key)
 }
 
 ///|
@@ -737,10 +755,10 @@ pub fn BoundVoicePool::note_on_params4_id(
     return -1L
   }
   guard self.pool.claim(pan~) is Some(slot) else { return -1L }
-  slot.compiled.write(target0.target, value0)
-  slot.compiled.write(target1.target, value1)
-  slot.compiled.write(target2.target, value2)
-  slot.compiled.write(target3.target, value3)
+  slot.compiled.write_param(target0.target, value0)
+  slot.compiled.write_param(target1.target, value1)
+  slot.compiled.write_param(target2.target, value2)
+  slot.compiled.write_param(target3.target, value3)
   self.pool.activate_id(slot)
 }
 
@@ -803,27 +821,29 @@ pub fn BoundVoicePool::set_voice_send_result(
 }
 
 ///|
-/// Set each control's key on all selected live voices, in selection order,
-/// or change nothing: each voice's graph checks the whole batch first, in
+/// Set a staged batch on all selected live voices, in selection order, or
+/// change nothing: each voice's graph checks the whole batch first, in
 /// selection order, and the first failure is the error. Voices may belong to
-/// different pools. A key's voice-frame targets take the nearest value their
-/// parameter accepts.
+/// different pools; each takes the batch's slots as its pool's
+/// (`BoundVoicePool::slot`). A voice of an earlier template takes each slot's
+/// key as its own template binds it. A slot's voice-frame targets take the
+/// nearest value their parameter accepts.
 pub fn apply_controls_to_voices(
   voices : Array[(BoundVoicePool, VoiceHandle)],
-  controls : Array[(@control.Control, Double)],
+  batch : ControlBatch[@control.Control],
 ) -> VoiceControlError? {
   for voice in voices {
     match voice.0.pool.sounding_slot(voice.1) {
       None => return Some(VoiceControlError::InvalidVoiceHandle(voice.1))
       Some(slot) =>
-        if slot.compiled.check_all(controls) is Some(error) {
+        if slot.addressed.check_all(batch) is Some(error) {
           return Some(VoiceControlError::Graph(error))
         }
     }
   }
   for voice in voices {
     if voice.0.pool.sounding_slot(voice.1) is Some(slot) {
-      slot.set_all(controls)
+      slot.set_all(batch)
     }
   }
   None
@@ -849,20 +869,21 @@ pub fn BoundVoicePool::apply_voice_control(
 }
 
 ///|
-/// Set a keyed batch on an already-sounding voice, or change nothing when its
-/// graph rejects a control. `None` when applied. Allocates nothing on success.
+/// Set a staged batch, addressed by this pool's slots, on an already-sounding
+/// voice, or change nothing when its graph rejects a write. `None` when
+/// applied. Allocates nothing on success.
 pub fn BoundVoicePool::apply_voice_controls(
   self : BoundVoicePool,
   handle : VoiceHandle,
-  controls : Array[(@control.Control, Double)],
+  batch : ControlBatch[@control.Control],
 ) -> VoiceControlError? {
   guard self.pool.sounding_slot(handle) is Some(slot) else {
     return Some(VoiceControlError::InvalidVoiceHandle(handle))
   }
-  if slot.compiled.check_all(controls) is Some(error) {
+  if slot.addressed.check_all(batch) is Some(error) {
     return Some(VoiceControlError::Graph(error))
   }
-  slot.set_all(controls)
+  slot.set_all(batch)
   None
 }
 
@@ -1015,7 +1036,10 @@ fn VoicePool::graph_for(
   } else if self.prepared_graph is Some(prepared) {
     Some(prepared)
   } else {
-    Dsp::compile(self.compiled_template, self.compile_context)
+    let compiled = Dsp::compile(self.compiled_template, self.compile_context) catch {
+      _ => return None
+    }
+    Some(compiled)
   }
 }
 
@@ -1033,6 +1057,7 @@ fn VoicePool::begin(
     self.prepared_graph = None
   }
   slot.compiled = compiled
+  slot.addressed = compiled
   slot.template_generation = self.template_generation
   slot.bindings = self.compiled_template.bindings()
   slot.set_frame(Pan, pan)

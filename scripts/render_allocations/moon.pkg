@@ -18,6 +18,7 @@ options(
         "tick_demo",
         "keyed_set",
         "keyed_set_all",
+        "keyed_batch_changing",
       ],
     },
   },

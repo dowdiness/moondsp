@@ -96,9 +96,9 @@ fn set_browser_hot_swap_queue_error(
 }
 
 ///|
-fn[K : @debug.Debug] set_browser_topology_queue_error(
+fn set_browser_topology_queue_error(
   context : String,
-  error : @moondsp.GraphTopologyQueueError[K],
+  error : @moondsp.GraphTopologyQueueError,
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_TOPOLOGY_QUEUE,

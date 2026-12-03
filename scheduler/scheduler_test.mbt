@@ -88,7 +88,7 @@ fn make_test_pool() -> (
         @moondsp.ControlBinding::voice(key=Gain, param=Gain),
         @moondsp.ControlBinding::voice(key=Pan, param=Pan),
         @moondsp.ControlBinding::voice(key=Room, param=Send),
-      ]).unwrap(),
+      ]),
       ctx,
       max_voices=4,
     ),
@@ -316,7 +316,10 @@ test "Retune changes the sounding voice without detaching its note" {
   sched.render_block(left, right)
   assert_true(buffer_abs_sum(left) > 0.0)
   // Mute the voice gain rather than asserting oscillator sample values.
-  let mute = @scheduler.VoiceControlBatch(instrument=0, (Gain, 0.0))
+  let mute = @scheduler.VoiceControlBatch(
+    instrument=0,
+    (pool.slot(Gain).unwrap(), 0.0),
+  )
   let outcome = sched
     .apply_pattern_voice_effect_result(
       @scheduler.PatternVoiceScope::node(root),
@@ -333,7 +336,7 @@ test "Retune changes the sounding voice without detaching its note" {
 
 ///|
 test "Rejected retune preserves audio and the previously queued snapshot" {
-  let (_, sched, left, right) = make_test_sched()
+  let (pool, sched, left, right) = make_test_sched()
   let (_, reference, expected_left, expected_right) = make_test_sched()
   let root = pid("rejected-retune")
   let playing = note_snapshot(root.value(), 60.0)
@@ -352,10 +355,13 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   reference.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(pending.playback()),
   )
-  // A valid mutation followed by an invalid one must not partially apply.
-  let invalid = @scheduler.VoiceControlBatch(instrument=0, (Gain, 0.0), rest=[
-    (Lpf, 880.0),
-  ])
+  // A valid mutation followed by an invalid one must not partially apply:
+  // no frequency is NaN.
+  let invalid = @scheduler.VoiceControlBatch(
+    instrument=0,
+    (pool.slot(Gain).unwrap(), 0.0),
+    rest=[(pool.slot(Note).unwrap(), 0.0 / 0.0)],
+  )
   assert_true(
     sched.queue_pattern_snapshot_effect_result(
       @scheduler.PlaybackSnapshot::pattern(
@@ -488,8 +494,9 @@ test "Retune preflights later voices before mutating the first voice" {
     )
     s.render_block(left, right)
     // Old voices have an ADSR named `env`; new voices name theirs `gate`.
-    p
-    .set_template(
+    // Old voices bind Gain to their voice frame, which takes every value;
+    // new voices bind it to their envelope depth, which takes no NaN.
+    p.set_template(
       @moondsp.BoundTemplate::of(
         @moondsp.AnalyzedGraph::analyze(
           @moondsp.GraphDocument::of([
@@ -523,10 +530,14 @@ test "Retune preflights later voices before mutating the first voice" {
             node="osc",
             param=@moondsp.GraphParam::Frequency,
           ),
+          @moondsp.ControlBinding::graph(
+            key=Gain,
+            node="amp",
+            param=@moondsp.GraphParam::Amount,
+          ),
         ],
-      ).unwrap(),
+      ),
     )
-    .unwrap()
     // A distinct entry starts while the retiring original voice is still held.
     let quick = @pattern.PatternDoc::stack(id=root, docs=[
       note_doc(pid("mixed-templates-new:note"), 60.0).fast(
@@ -540,8 +551,11 @@ test "Retune preflights later voices before mutating the first voice" {
     s.render_block(left, right)
   }
   @debug.assert_eq(sched.active_note_count(), 2)
-  // The original voice binds Gain; the new voice does not.
-  let controls = @scheduler.VoiceControlBatch(instrument=0, (Gain, 0.0))
+  // The original voice takes the NaN gain; the new voice refuses it.
+  let controls = @scheduler.VoiceControlBatch(
+    instrument=0,
+    (pool.slot(Gain).unwrap(), 0.0 / 0.0),
+  )
   assert_true(
     sched.apply_pattern_voice_effect_result(
       @scheduler.PatternVoiceScope::node(root),
@@ -926,7 +940,7 @@ test "render_block: stolen voice gate-off is harmless" {
           node="osc",
           param=@moondsp.GraphParam::Frequency,
         ),
-      ]).unwrap(),
+      ]),
       ctx,
       max_voices=1,
     ),
@@ -1242,7 +1256,7 @@ test "Retune changes only its instrument's voices" {
         ]),
       ),
       [],
-    ).unwrap(),
+    ),
     ctx,
     max_voices=4,
   )
@@ -1265,7 +1279,10 @@ test "Retune changes only its instrument's voices" {
   sched.render_block(left, right)
   @debug.assert_eq(synth.active_voice_count(), 1)
   @debug.assert_eq(other.active_voice_count(), 1)
-  let mute = @scheduler.VoiceControlBatch(instrument=1, (Gain, 0.0))
+  let mute = @scheduler.VoiceControlBatch(
+    instrument=1,
+    (synth.slot(Gain).unwrap(), 0.0),
+  )
   let outcome = sched
     .apply_pattern_voice_effect_result(
       @scheduler.PatternVoiceScope::node(root),

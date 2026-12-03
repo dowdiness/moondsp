@@ -1,6 +1,7 @@
 ///|
 /// Block-boundary mono graph hot swap: crossfades from the active graph to a
-/// queued one. Controls address the active and any pending graph by key.
+/// queued one. Controls address the active and any pending graph by the
+/// slots of the template of the graph it was made from.
 struct DspHotSwap[K] {
   raw : @staging.DspHotSwap
   mut active : Dsp[K]
@@ -92,18 +93,20 @@ fn[K] DspHotSwap::newest(self : DspHotSwap[K]) -> Dsp[K] {
 }
 
 ///|
-/// Queue a replacement graph for the next `process(...)` call.
+/// Queue a replacement graph for the next `process(...)` call. Slots keep
+/// addressing the keys of the graph the hot swap was made from: one the
+/// replacement does not bind reports `UnknownKey`.
 ///
 /// Returns an error when the replacement graph is incompatible with the active
 /// graph's compile-time sample rate or block capacity.
-pub fn[K] DspHotSwap::queue_swap(
+pub fn[K : Eq] DspHotSwap::queue_swap(
   self : DspHotSwap[K],
   next : Dsp[K],
 ) -> Result[Unit, HotSwapQueueError] {
   self.settle()
   let result = hot_swap_queue_result_from_staging(self.raw.queue_swap(next.raw))
   if result is Ok(_) {
-    self.pending = Some(next)
+    self.pending = Some(next.addressed_by(self.active.slots.keys))
   }
   result
 }
@@ -120,47 +123,67 @@ pub fn[K] DspHotSwap::process(
 }
 
 ///|
-/// Set every target of `key` in the active and any pending graph.
-pub fn[K : Eq] DspHotSwap::set(
+/// The slot of `key` in the template of the graph the hot swap was made
+/// from, or `None` when it does not bind `key`.
+pub fn[K : Eq] DspHotSwap::slot(self : DspHotSwap[K], key : K) -> ControlSlot? {
+  self.active.slots.slot(key)
+}
+
+///|
+/// Set every target of `slot` in the active and any pending graph, or change
+/// nothing when either refuses `value`. Allocates nothing on success.
+pub fn[K] DspHotSwap::write(
   self : DspHotSwap[K],
-  key : K,
+  slot : ControlSlot,
   value : Double,
 ) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
-  if active.template.check(active.raw.raw_graph(), key, value) is Some(error) {
+  if active.slots.check(active.raw.raw_graph(), slot, value) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.template.check(next.raw.raw_graph(), key, value) is Some(error) {
+    next.slots.check(next.raw.raw_graph(), slot, value) is Some(error) {
     return Some(error)
   }
-  active.template.apply(active.raw.raw_graph(), key, value)
+  active.slots.apply(active.raw.raw_graph(), slot, value)
   if self.pending is Some(next) {
-    next.template.apply(next.raw.raw_graph(), key, value)
+    next.slots.apply(next.raw.raw_graph(), slot, value)
   }
   None
 }
 
 ///|
-/// Check every control against the active and any pending graph, then set
-/// them in order in both.
-pub fn[K : Eq] DspHotSwap::set_all(
+/// Resolve `key` and `write` it.
+pub fn[K : Eq] DspHotSwap::set(
   self : DspHotSwap[K],
-  controls : Array[(K, Double)],
+  key : K,
+  value : Double,
+) -> GraphControlError[K]? {
+  let index = self.active.slots.index_of(key)
+  guard index >= 0 else { return Some(UnknownKey(key)) }
+  self.write({ index, }, value)
+}
+
+///|
+/// Check the whole batch against the active and any pending graph, then set
+/// it in order in both. Allocates nothing on success.
+pub fn[K] DspHotSwap::set_all(
+  self : DspHotSwap[K],
+  batch : ControlBatch[K],
 ) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
-  if active.template.check_all(active.raw.raw_graph(), controls) is Some(error) {
+  if active.slots.check_batch(active.raw.raw_graph(), batch) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.template.check_all(next.raw.raw_graph(), controls) is Some(error) {
+    next.slots.check_batch(next.raw.raw_graph(), batch) is Some(error) {
     return Some(error)
   }
-  active.template.apply_all(active.raw.raw_graph(), controls)
+  active.slots.apply_batch(active.raw.raw_graph(), batch)
   if self.pending is Some(next) {
-    next.template.apply_all(next.raw.raw_graph(), controls)
+    next.slots.apply_batch(next.raw.raw_graph(), batch)
   }
   None
 }
@@ -198,18 +221,16 @@ fn[K] StereoDspHotSwap::newest(self : StereoDspHotSwap[K]) -> StereoDsp[K] {
 }
 
 ///|
-/// Queue a replacement stereo graph for the next `process(...)` call.
-///
-/// Returns an error when the replacement graph is incompatible with the active
-/// graph's compile-time sample rate or block capacity.
-pub fn[K] StereoDspHotSwap::queue_swap(
+/// Queue a replacement stereo graph for the next `process(...)` call; see
+/// `DspHotSwap::queue_swap`.
+pub fn[K : Eq] StereoDspHotSwap::queue_swap(
   self : StereoDspHotSwap[K],
   next : StereoDsp[K],
 ) -> Result[Unit, HotSwapQueueError] {
   self.settle()
   let result = hot_swap_queue_result_from_staging(self.raw.queue_swap(next.raw))
   if result is Ok(_) {
-    self.pending = Some(next)
+    self.pending = Some(next.addressed_by(self.active.slots.keys))
   }
   result
 }
@@ -227,48 +248,69 @@ pub fn[K] StereoDspHotSwap::process(
 }
 
 ///|
-/// Set every target of `key` in the active and any pending graph; see
-/// `DspHotSwap::set`.
-pub fn[K : Eq] StereoDspHotSwap::set(
+/// The slot of `key`; see `DspHotSwap::slot`.
+pub fn[K : Eq] StereoDspHotSwap::slot(
   self : StereoDspHotSwap[K],
   key : K,
+) -> ControlSlot? {
+  self.active.slots.slot(key)
+}
+
+///|
+/// Set every target of `slot` in the active and any pending graph; see
+/// `DspHotSwap::write`.
+pub fn[K] StereoDspHotSwap::write(
+  self : StereoDspHotSwap[K],
+  slot : ControlSlot,
   value : Double,
 ) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
-  if active.template.check(active.raw.raw_graph(), key, value) is Some(error) {
+  if active.slots.check(active.raw.raw_graph(), slot, value) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.template.check(next.raw.raw_graph(), key, value) is Some(error) {
+    next.slots.check(next.raw.raw_graph(), slot, value) is Some(error) {
     return Some(error)
   }
-  active.template.apply(active.raw.raw_graph(), key, value)
+  active.slots.apply(active.raw.raw_graph(), slot, value)
   if self.pending is Some(next) {
-    next.template.apply(next.raw.raw_graph(), key, value)
+    next.slots.apply(next.raw.raw_graph(), slot, value)
   }
   None
 }
 
 ///|
-/// Check every control against the active and any pending graph, then set
-/// them in order in both.
-pub fn[K : Eq] StereoDspHotSwap::set_all(
+/// Resolve `key` and `write` it.
+pub fn[K : Eq] StereoDspHotSwap::set(
   self : StereoDspHotSwap[K],
-  controls : Array[(K, Double)],
+  key : K,
+  value : Double,
+) -> GraphControlError[K]? {
+  let index = self.active.slots.index_of(key)
+  guard index >= 0 else { return Some(UnknownKey(key)) }
+  self.write({ index, }, value)
+}
+
+///|
+/// Check the whole batch against the active and any pending graph, then set
+/// it in order in both.
+pub fn[K] StereoDspHotSwap::set_all(
+  self : StereoDspHotSwap[K],
+  batch : ControlBatch[K],
 ) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
-  if active.template.check_all(active.raw.raw_graph(), controls) is Some(error) {
+  if active.slots.check_batch(active.raw.raw_graph(), batch) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.template.check_all(next.raw.raw_graph(), controls) is Some(error) {
+    next.slots.check_batch(next.raw.raw_graph(), batch) is Some(error) {
     return Some(error)
   }
-  active.template.apply_all(active.raw.raw_graph(), controls)
+  active.slots.apply_batch(active.raw.raw_graph(), batch)
   if self.pending is Some(next) {
-    next.template.apply_all(next.raw.raw_graph(), controls)
+    next.slots.apply_batch(next.raw.raw_graph(), batch)
   }
   None
 }
