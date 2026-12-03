@@ -1,16 +1,20 @@
-// C Am F G7 voiced three ways by harmony's voice-leading planner; see
-// harmony/README.mbt.md. Each section plays the progression twice.
+// C Am F G7 voiced four ways by harmony's voice-leading planner; see
+// harmony/README.mbt.md, which recommends D. Each section plays the
+// progression twice.
 bpm(90);
 
 let parallel = chord("{60,64,67} {57,60,64} {53,57,60} {55,59,62,65}");
 let nearest = chord("{60,64,67} {60,64,69} {60,65,69} {59,62,65,67}");
 let open = chord("{48,55,64} {45,52,60} {41,48,57} {43,50,53,59}");
+let split = chord("{36,60,64,67} {45,60,64,69} {41,60,65,69} {43,59,62,65,67}");
 
 song(
   section("a-parallel-root-position", 8, parallel.slow(4).s("piano_c4").gain(0.3)),
   section("b-nearest-close", 8, nearest.slow(4).s("piano_c4").gain(0.3)),
   section("c-open-drop2-root-bass", 8, open.slow(4).s("piano_c4").gain(0.3)),
+  section("d-root-bass-nearest-close", 8, split.slow(4).s("piano_c4").gain(0.3)),
   part("a", "a-parallel-root-position"),
   part("b", "b-nearest-close"),
-  part("c", "c-open-drop2-root-bass")
+  part("c", "c-open-drop2-root-bass"),
+  part("d", "d-root-bass-nearest-close")
 )

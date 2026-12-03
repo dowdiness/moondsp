@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   plans `Keep`/`Move`/`Add`/`Remove` per voice, keeping common tones and
   pairing the rest with least semitone displacement across unequal voice
   counts; `Voicing::lead_to` picks the candidate a caller-supplied cost
-  function ranks lowest. `examples/voice-leading-ab.mini` compares three
+  function ranks lowest. `examples/voice-leading-ab.mini` compares four
   strategies by ear.
 - `harmony` names chords without strings: `PitchClass`, `ChordQuality`,
   `Chord` (a root and a quality, with no octave), `Key` with diatonic

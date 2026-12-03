@@ -94,9 +94,17 @@ note lifecycle belong to the player.
 
 ### Comparing strategies by ear
 
-This consumer voices C, Am, F, G7 three ways and writes each as Mini
+This consumer voices C, Am, F, G7 four ways and writes each as Mini
 pitch sets. [`examples/voice-leading-ab.mini`](../examples/voice-leading-ab.mini)
 plays them one after another, so the strategies can be heard back to back.
+
+D is the recommended starting point for a chord instrument: the root in a
+low bass register, with the voices above it closely voiced and led with the
+least movement. In a listening comparison, A sounded like blocks shifting,
+B like a floating colour over a nearly fixed bass, C like playing a song,
+and D best kept B's smooth upper voices while its bass made the progression
+clear. That is one listener's judgement, not a rule: D moves more than B, so
+displacement alone would not have chosen it.
 
 ```mbt check
 ///|
@@ -137,7 +145,7 @@ fn total_displacement(voicings : Array[@harmony.Voicing]) -> Int32 {
 }
 
 ///|
-test "three strategies for C Am F G7" {
+test "four strategies for C Am F G7" {
   let root = @harmony.PitchClass(0)
   let c4 = @harmony.Chord(root, Major).root_position(4)
   let rest = [
@@ -171,10 +179,25 @@ test "three strategies for C Am F G7" {
     "{60,64,67} {60,64,69} {60,65,69} {59,62,65,67}",
   )
   @debug.assert_eq(mini(open), "{48,55,64} {45,52,60} {41,48,57} {43,50,53,59}")
+  // D, recommended: the root in the bass register under B's nearest close
+  // voices.
+  let split_start = @harmony.Voicing([36, ..c4.pitches()])
+  let split = progression(split_start, rest, (from, chord) => {
+    let upper = @harmony.Voicing(from.pitches()[1:].to_owned())
+    let led = upper.lead_to(chord.voicings(@harmony.PitchRange(52, 76)))
+    @harmony.Voicing(
+      [chord.root.semitone() + 36, ..led.unwrap().target.pitches()],
+    )
+  })
+  @debug.assert_eq(
+    mini(split),
+    "{36,60,64,67} {45,60,64,69} {41,60,65,69} {43,59,62,65,67}",
+  )
   // B moves least. A and C move as far, but C keeps a root bass under open
-  // spacing; which sounds better is for the listener.
-  @debug.assert_eq([parallel, nearest, open].map(total_displacement), [
-    27, 6, 27,
+  // spacing, and D pays for its moving bass; which sounds better is for the
+  // listener.
+  @debug.assert_eq([parallel, nearest, open, split].map(total_displacement), [
+    27, 6, 27, 21,
   ])
 }
 ```
