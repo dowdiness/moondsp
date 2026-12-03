@@ -135,7 +135,8 @@ test "prop: a recording is refused unless it has one channel" {
       })
       match refused {
         None => channels == 1
-        Some(@sounds.SampleRefused::NotMono(n)) => n == channels && n != 1
+        Some(@sounds.SampleRefused::NotMono(n) as error) =>
+          n == channels && n != 1 && "\{error}".contains("\{n}")
         Some(_) => false
       }
     },
@@ -161,8 +162,8 @@ test "prop: a load refuses a recording at a rate other than the store's" {
       })
       match refused {
         None => recorded_at.to_double() == hz
-        Some(@sounds.SampleRefused::OtherRate(r)) =>
-          r == recorded_at && r.to_double() != hz
+        Some(@sounds.SampleRefused::OtherRate(r) as error) =>
+          r == recorded_at && r.to_double() != hz && "\{error}".contains("\{r}")
         Some(_) => false
       }
     },

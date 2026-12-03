@@ -97,7 +97,7 @@ pub fn init_exit_deliverable_graph(Double, Int32) -> Bool
 
 pub fn init_sample_store(Double) -> Bool
 
-pub fn init_scheduler_graph(Double, Int32) -> Bool
+pub fn init_scheduler_graph(Int32) -> Bool
 
 pub fn player_mode() -> PlaybackMode
 

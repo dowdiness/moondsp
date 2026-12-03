@@ -16,9 +16,8 @@ pub extend PlaybackMode with Eq::{not_equal, equal}
 pub extend PlaybackMode with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
+pub fn init_scheduler_graph(block_size : Int32) -> Bool {
   @playback_host.init_scheduler_graph_with_sounds(
-    sample_rate,
     block_size,
     @sounds.standard(),
   )

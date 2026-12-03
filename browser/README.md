@@ -208,8 +208,8 @@ The Player accepts immutable `@mini.PlaybackInput` envelopes for Pattern and
 arranged Song source. Raw source strings are no longer accepted by this ABI:
 
 1. Call `init_sample_store(sample_rate)` once, before audio starts, then
-   `init_scheduler_graph(sample_rate, block_size)`, which builds the player
-   over that store and is refused without it.
+   `init_scheduler_graph(block_size)`, which builds the player over that
+   store at its rate and is refused without it.
 2. Call `clear_playback_input`, then send the UTF-16 code units of
    `PlaybackInput::encode_wire()` with `push_playback_char`.
 3. Call `player_update_input()` to accept Current song without rewinding, or
