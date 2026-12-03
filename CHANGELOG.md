@@ -87,6 +87,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** the worklet export `init_sample_store` takes the context's
+  sample rate and loads the bank's `ping` and `burst` itself, so
+  `web/sample-bank.js` sends only the recordings.
 - **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
   `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
   was (#329).
