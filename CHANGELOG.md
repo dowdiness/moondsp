@@ -95,6 +95,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** non-finite samples are replaced with 0 only where an owner
+  hands its output to its caller (#349 step 13): a compiled graph, a hot
+  swap's crossfade, a voice pool, a pattern scheduler, a graph engine and a
+  `Player`. `AudioBuffer`, `AudioBuffer::filled`, `fill` and `set` store
+  values as given, so every processing path of a graph computes the same
+  output; a voice pool's `last_sanitized_count` includes its send.
+
 - **Breaking:** a graph no longer exposes its targets for other packages to
   drive, and `Dsp` has one control surface (#349 step 12). `Dsp::accepts`,
   `Dsp::assign`, `Dsp::targets`, `Dsp::values_by`,
@@ -624,6 +631,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set_scheduler_bpm` Wasm export remains for probes.
 
 ### Fixed
+
+- A feedback graph's `envelope_gain` multiplies by its envelope; the
+  per-sample feedback path ignored it.
 
 - Compiled graph oscillators and `DemoSource::tick_source` no longer
   allocate on wasm-gc every sample, block, or call (#354).

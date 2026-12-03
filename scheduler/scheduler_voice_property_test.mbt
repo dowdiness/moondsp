@@ -245,3 +245,122 @@ test "prop: a note's pan and room reach its voice, dry at the pan's gains and se
     max_success=100,
   )
 }
+
+///|
+/// A pool of one instrument playing a constant `level` while its gate is on.
+fn level_pool(
+  level : Double,
+  ctx : @moondsp.DspContext,
+) -> @moondsp.VoicePool raise {
+  let graph = @moondsp.GraphDocument::of([
+    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    ("level", @moondsp.DspNode::constant(level)),
+    ("tone", @moondsp.DspNode::mul("level", "osc")),
+    (
+      "env",
+      @moondsp.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
+    ),
+    (
+      "amp",
+      @moondsp.DspNode::envelope_gain(input="tone", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.DspNode::output("amp")),
+  ])
+  @moondsp.VoicePool(
+    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(graph), [
+      @moondsp.ControlBinding::graph(
+        key=@moondsp.Control::Note,
+        node="osc",
+        param=@moondsp.GraphParam::Frequency,
+        unit=MidiToHz,
+      ),
+      @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
+      @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
+      @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
+      @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+    ]),
+    ctx,
+    max_voices=1,
+  )
+}
+
+///|
+/// Two instruments at levels up to the largest double, each playing one
+/// note with the same room: each block the scheduler's dry and send are
+/// the sums of what each plays alone, 0 where a sum overflows.
+fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
+  let gen = SchedulerGen(seed)
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let levels = [0.5, -0.5, 1.0e308, -1.0e308, 1.7976931348623157e308]
+  let chosen = [
+    levels[gen.next(levels.length())],
+    levels[gen.next(levels.length())],
+  ]
+  let room = if gen.next(2) == 0 { 1.0 } else { gen.between(0.0, 1.0) }
+  let note = (pitch : Double) => {
+    @pattern.PatternDoc::pure(
+      id=pid("level-\{pitch}"),
+      value=played(@pattern.ControlMap::single(Note, pitch).set(Room, room)),
+    )
+  }
+  let both = @scheduler.PatternScheduler(
+    bpm=120.0,
+    ctx~,
+    pools=[level_pool(chosen[0], ctx), level_pool(chosen[1], ctx)],
+    route=sound => if sound is Note(_, pitch=60.0) { 0 } else { 1 },
+  )
+  both.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(
+      @pattern.PatternDoc::stack(id=pid("levels"), docs=[note(60.0), note(61.0)])
+      .lower()
+      .playback(),
+    ),
+  )
+  let alone = [60.0, 61.0].mapi((index, pitch) => {
+    let sched = @scheduler.PatternScheduler(
+      bpm=120.0,
+      ctx~,
+      pools=[level_pool(chosen[index], ctx)],
+      route=_ => 0,
+    )
+    sched.queue_playback_snapshot(
+      @scheduler.PlaybackSnapshot::pattern(note(pitch).lower().playback()),
+    )
+    sched
+  })
+  let buffers = () => Array::makei(4, _ => @moondsp.AudioBuffer::filled(128))
+  let got = buffers()
+  let parts = [buffers(), buffers()]
+  let clean = (value : Double) => {
+    if @moondsp.is_finite(value) {
+      value
+    } else {
+      0.0
+    }
+  }
+  for _ in 0..<3 {
+    both.render_block_with_send(got[0], got[1], got[2], got[3])
+    for index, sched in alone {
+      let part = parts[index]
+      sched.render_block_with_send(part[0], part[1], part[2], part[3])
+    }
+    for channel in 0..<4 {
+      for i in 0..<128 {
+        let wanted = clean(parts[0][channel].get(i) + parts[1][channel].get(i))
+        guard got[channel].get(i) == wanted else { return false }
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: a scheduler plays its instruments' sum, 0 where the sum overflows" {
+  @qc.quick_check_fn(
+    seed => scheduler_replaces_overflow(seed) catch { _ => false },
+    max_success=100,
+  )
+}

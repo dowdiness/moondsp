@@ -7,4 +7,5 @@ import {
 
 import {
   "moonbitlang/core/math",
+  "moonbitlang/quickcheck" @qc,
 } for "test"

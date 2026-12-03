@@ -404,3 +404,128 @@ test "prop: a voice pool sounds as lone graphs given the same writes, its voices
     max_success=300,
   )
 }
+
+///|
+/// A voice gain: now and then at most one, mostly so large that two
+/// voices' sum overflows.
+fn loud_gain(gen : PoolGen) -> Double {
+  if gen.next(3) == 0 {
+    gen.between(0.0, 1.0)
+  } else {
+    gen.between(0.5, 1.0) * 1.7976931348623157e308
+  }
+}
+
+///|
+/// A note on every voice at a random gain, pan and send, and blocks with
+/// and without the send, a voice's gain rewritten between them. The pool's
+/// dry is the sum, in slot order, of each voice's lone graph times its gain
+/// times its pan gain, its send that times the voice's send, the sums
+/// overflowing to infinities; each non-finite sample it hands back is 0, and
+/// its sanitized count is how many it replaced, dry and send.
+fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
+  let gen = PoolGen(seed)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
+  let template = @graph.BoundTemplate::of(pool_graph(Saw, 0.002), [
+    @graph.ControlBinding::graph(
+      key=@control.Control::Note,
+      node="osc",
+      param=Frequency,
+      unit=MidiToHz,
+    ),
+    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
+    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
+    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
+    @voice.VoiceParam::Send.binding(@control.Control::Room),
+  ])
+  let voices = 1 + gen.next(4)
+  let pool = @voice.VoicePool(template, ctx, max_voices=voices)
+  let start = @voice.NoteStart()
+  let lones : Array[@graph.Dsp[@control.Control]] = []
+  let handles : Array[@voice.VoiceHandle] = []
+  let gains : Array[Double] = []
+  let pans : Array[Double] = []
+  let sends : Array[Double] = []
+  for _ in 0..<voices {
+    let values : Array[(@control.Control, Double)] = [
+      (Note, gen.between(40.0, 80.0)),
+      (Gain, loud_gain(gen)),
+      (Pan, gen.between(-1.0, 1.0)),
+      (Room, gen.between(0.0, 1.0)),
+    ]
+    guard pool.note_on(Map::from_array(values), start) is None else {
+      return false
+    }
+    let onset = @graph.ControlBatch(values.length() + 1)
+    for entry in values {
+      onset.push(template.slot(entry.0).unwrap(), entry.1)
+    }
+    onset.push(template.slot(Gate).unwrap(), 1.0)
+    let lone = @graph.Dsp::compile(template, ctx)
+    guard lone.restart(onset) is None else { return false }
+    lones.push(lone)
+    handles.push(start.handle())
+    gains.push(values[1].1)
+    pans.push(values[2].1)
+    sends.push(values[3].1)
+  }
+  let dry = [@dsp.AudioBuffer::filled(64), @dsp.AudioBuffer::filled(64)]
+  let send = [@dsp.AudioBuffer::filled(64), @dsp.AudioBuffer::filled(64)]
+  let out = @dsp.AudioBuffer::filled(64)
+  for _ in 0..<3 {
+    if gen.next(2) == 0 {
+      let voice = gen.next(voices)
+      let gain = loud_gain(gen)
+      guard pool.apply_voice_control(handles[voice], Gain, gain) is None else {
+        return false
+      }
+      gains[voice] = gain
+    }
+    let with_send = gen.next(2) == 0
+    for buffer in [..dry, ..send] {
+      buffer.fill(0.0)
+    }
+    if with_send {
+      pool.process_with_send(ctx, dry[0], dry[1], send[0], send[1])
+    } else {
+      pool.process(ctx, dry[0], dry[1])
+    }
+    let wanted = Array::makei(4, _ => Array::make(64, 0.0))
+    for voice in 0..<voices {
+      lones[voice].process(ctx, out)
+      let left_gain = gains[voice] * @dsp.pan_left_gain(pans[voice])
+      let right_gain = gains[voice] * @dsp.pan_right_gain(pans[voice])
+      for i in 0..<64 {
+        let left = out.get(i) * left_gain
+        let right = out.get(i) * right_gain
+        wanted[0][i] = wanted[0][i] + left
+        wanted[1][i] = wanted[1][i] + right
+        wanted[2][i] = wanted[2][i] + left * sends[voice]
+        wanted[3][i] = wanted[3][i] + right * sends[voice]
+      }
+    }
+    let heard = if with_send { [..dry, ..send] } else { dry }
+    let mut replaced = 0
+    for channel, buffer in heard {
+      for i in 0..<64 {
+        let want = wanted[channel][i]
+        if @dsp.is_finite(want) {
+          guard buffer.get(i) == want else { return false }
+        } else {
+          guard buffer.get(i) == 0.0 else { return false }
+          replaced += 1
+        }
+      }
+    }
+    guard pool.last_sanitized_count() == replaced else { return false }
+  }
+  true
+}
+
+///|
+test "prop: a voice pool hands back its voices' raw mix with every non-finite sample replaced and counted" {
+  @qc.quick_check_fn(
+    seed => pool_replaces_what_its_mix_overflows(seed) catch { _ => false },
+    max_success=200,
+  )
+}

@@ -8,3 +8,7 @@ import {
   "dowdiness/moondsp/song",
   "moonbitlang/core/debug",
 }
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

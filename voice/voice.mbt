@@ -915,8 +915,8 @@ pub fn VoicePool::max_voices(self : VoicePool) -> Int32 {
 }
 
 ///|
-/// Number of non-finite samples replaced with 0.0 during the most recent
-/// process() call, across both L and R output channels after mixdown.
+/// Number of non-finite samples the most recent block replaced with 0.0,
+/// dry and send.
 pub fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
   self.last_sanitized_count
 }
@@ -1130,8 +1130,8 @@ fn VoicePool::process_outputs(
   self.last_sanitized_count = @dsp.sanitize_buffer(left_output, sample_count) +
     @dsp.sanitize_buffer(right_output, sample_count)
   if write_send {
-    ignore(@dsp.sanitize_buffer(send_left, sample_count))
-    ignore(@dsp.sanitize_buffer(send_right, sample_count))
+    self.last_sanitized_count += @dsp.sanitize_buffer(send_left, sample_count) +
+      @dsp.sanitize_buffer(send_right, sample_count)
   }
 }
 

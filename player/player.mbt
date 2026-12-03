@@ -457,6 +457,8 @@ pub fn Player::process(
     left.set(i, (left.get(i) + self.wet_left.get(i)) * self.gain)
     right.set(i, (right.get(i) + self.wet_right.get(i)) * self.gain)
   }
+  ignore(@moondsp.sanitize_buffer(left, size))
+  ignore(@moondsp.sanitize_buffer(right, size))
   if self.session is Playing(score) {
     match self.scheduler.song_end() {
       Ahead => ()

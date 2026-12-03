@@ -20,7 +20,7 @@ test "compiled dsp rejects feedback cycles through output document" {
 
 ///|
 /// A node of a feedback graph, reading other nodes by index: a constant,
-/// gain, clip, mix, mul, pan or mixdown.
+/// gain, clip, mix, mul, pan, mixdown or envelope gain.
 priv enum LoopOp {
   Level(Double)
   Scale(Int32, Double)
@@ -29,6 +29,7 @@ priv enum LoopOp {
   Product(Int32, Int32)
   Spread(Int32, Double)
   Fold(Int32)
+  Shape(Int32, Int32, Double)
 }
 
 ///|
@@ -37,7 +38,8 @@ fn LoopOp::inputs(self : LoopOp) -> Array[Int32] {
     Level(_) => []
     Scale(input, _) | Limit(input, _) | Spread(input, _) | Fold(input) =>
       [input]
-    Sum(left, right) | Product(left, right) => [left, right]
+    Sum(left, right) | Product(left, right) | Shape(left, right, _) =>
+      [left, right]
   }
 }
 
@@ -57,6 +59,35 @@ fn LoopOp::node(self : LoopOp) -> @graph.DspNode {
       @graph.DspNode::mul(loop_name(left), loop_name(right))
     Spread(input, position) => @graph.DspNode::pan(loop_name(input), position)
     Fold(input) => @graph.DspNode::stereo_mixdown(loop_name(input))
+    Shape(input, envelope, amount) =>
+      @graph.DspNode::envelope_gain(
+        input=loop_name(input),
+        envelope=loop_name(envelope),
+        amount~,
+      )
+  }
+}
+
+///|
+/// A level or gain: mostly in [-1, 1], else zero or so large that sums and
+/// products of it overflow.
+fn loop_value(gen : ChannelsGen) -> Double {
+  match gen.next(8) {
+    0 => 0.0
+    1 => gen.between(-1.0, 1.0) * 1.0e200
+    2 => gen.between(-1.0, 1.0) * 1.7976931348623157e308
+    _ => gen.between(-1.0, 1.0)
+  }
+}
+
+///|
+/// A clip threshold: mostly in [0.1, 1.5], else one an overflowing input
+/// still clips to.
+fn loop_threshold(gen : ChannelsGen) -> Double {
+  if gen.next(6) == 0 {
+    1.0e300
+  } else {
+    gen.between(0.1, 1.5)
   }
 }
 
@@ -74,7 +105,7 @@ fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
     let kind = if index == 0 {
       0
     } else {
-      [0, 1, 1, 2, 3, 4, 5, 5, 6][gen.next(9)]
+      [0, 1, 1, 2, 3, 4, 5, 5, 6, 7][gen.next(10)]
     }
     kinds.push(kind)
     stereo.push(
@@ -115,13 +146,14 @@ fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
       }
     }
     match kinds[index] {
-      1 => Scale(same(), gen.between(-1.0, 1.0))
-      2 => Limit(same(), gen.between(0.1, 1.5))
+      1 => Scale(same(), loop_value(gen))
+      2 => Limit(same(), loop_threshold(gen))
       3 => Sum(mono(), mono())
       4 => Product(mono(), mono())
       5 => Spread(mono(), gen.between(-1.0, 1.0))
       6 if stereos.length() > 0 => Fold(pick(stereos, index))
-      _ => Level(gen.between(-1.0, 1.0))
+      7 => Shape(mono(), mono(), loop_value(gen))
+      _ => Level(loop_value(gen))
     }
   })
   match (forward, gen.next(3)) {
@@ -130,7 +162,7 @@ fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
       // closes it depends on the order the walk takes the inputs.
       let (first, second) = (count, count + 1)
       ops.push(Sum(second, pick(monos, count)))
-      ops.push(Scale(first, gen.between(-1.0, 1.0)))
+      ops.push(Scale(first, loop_value(gen)))
       ops.push(
         if gen.next(2) == 0 {
           Sum(first, second)
@@ -145,7 +177,7 @@ fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
       // walked from the stereo gain, the mixdown's stereo input closes it.
       ops.push(Sum(pick(monos, count), count + 3))
       ops.push(Spread(count, gen.between(-1.0, 1.0)))
-      ops.push(Scale(count + 1, gen.between(-1.0, 1.0)))
+      ops.push(Scale(count + 1, loop_value(gen)))
       ops.push(Fold(count + 2))
       stereo.push_iter([false, true, true, false].iter())
     }
@@ -155,12 +187,14 @@ fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
 }
 
 ///|
-/// A graph of constants, gains, clips, mixes, muls, pans and mixdowns plays
-/// as a per-sample interpreter: a depth-first walk from the output, each
-/// node's inputs in order, runs every node after its inputs, and an input
-/// that closes a cycle reads its source's previous sample, zero at first.
-/// Runtime retunes take effect from the next block, and nothing is
-/// sanitized.
+/// A graph of constants, gains, clips, mixes, muls, pans, mixdowns and
+/// envelope gains plays as a per-sample interpreter: a depth-first walk from
+/// the output, each node's inputs in order, runs every node after its
+/// inputs, and an input that closes a cycle reads its source's previous
+/// sample, zero at first. Runtime retunes take effect from the next block.
+/// Each output sample is the walk's, raw arithmetic overflowing to
+/// infinities and NaN included, except that a non-finite one plays as 0;
+/// each block's sanitized count is how many it replaced.
 fn feedback_graph_interprets(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let (ops, stereo) = loop_ops(gen)
@@ -219,13 +253,16 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
   let right = Array::make(count, 0.0)
   let last_left = Array::make(count, 0.0)
   let last_right = Array::make(count, 0.0)
-  let close = (got : Double, want : Double) => {
-    (got - want).abs() <= 0.000000001 * (1.0 + want.abs())
+  let clean = (value : Double) => {
+    if @dsp.is_finite(value) {
+      value
+    } else {
+      0.0
+    }
   }
   for _ in 0..<4 {
     let wanted_left = []
     let wanted_right = []
-    let mut diverged = false
     for _ in 0..<size {
       for index in order {
         let read = slot => {
@@ -251,6 +288,7 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
           }
           Sum(_, _) => (read(0).0 + read(1).0, 0.0)
           Product(_, _) => (read(0).0 * read(1).0, 0.0)
+          Shape(_, _, amount) => (read(0).0 * read(1).0 * amount, 0.0)
           Spread(_, position) => {
             let value = read(0).0
             (
@@ -266,13 +304,6 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
         left[index] = l
         right[index] = r
       }
-      // Past a cycle that grows without bound the property says nothing.
-      if order
-        .iter()
-        .any(i => !(left[i].abs() <= 1.0e100 && right[i].abs() <= 1.0e100)) {
-        diverged = true
-        break
-      }
       for index in order {
         last_left[index] = left[index]
         last_right[index] = right[index]
@@ -281,24 +312,29 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
       wanted_right.push(right[out])
     }
     let got = play()
-    guard sanitized() == 0 else { return false }
+    let mut replaced = 0
     for i, want in wanted_left {
-      guard close(got[i], want) &&
-        (!stereo_out || close(got[size + i], wanted_right[i])) else {
+      guard got[i] == clean(want) &&
+        (!stereo_out || got[size + i] == clean(wanted_right[i])) else {
         return false
       }
+      if !@dsp.is_finite(want) {
+        replaced += 1
+      }
+      if stereo_out && !@dsp.is_finite(wanted_right[i]) {
+        replaced += 1
+      }
     }
-    if diverged {
-      return true
-    }
+    guard sanitized() == replaced else { return false }
     // Retune a live gain, clip or pan.
     let index = order[gen.next(order.length())]
     let retune : (@graph.GraphParam, Double, (Double) -> LoopOp)? = match
       ops[index] {
-      Scale(input, _) =>
-        Some((Amount, gen.between(-1.0, 1.0), v => Scale(input, v)))
+      Scale(input, _) => Some((Amount, loop_value(gen), v => Scale(input, v)))
+      Shape(input, envelope, _) =>
+        Some((Amount, loop_value(gen), v => Shape(input, envelope, v)))
       Limit(input, _) =>
-        Some((Threshold, gen.between(0.1, 1.5), v => Limit(input, v)))
+        Some((Threshold, loop_threshold(gen), v => Limit(input, v)))
       Spread(input, _) =>
         Some((Position, gen.between(-1.0, 1.0), v => Spread(input, v)))
       _ => None

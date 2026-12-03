@@ -905,3 +905,65 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
   assert_true(!close(fixed, rendered_with(fm(0.0), "note(\"69\")"), 1.0e-3))
   assert_true(close(rendered_with(fm(1.0), "note(\"69\")"), fixed, 1.0e-9))
 }
+
+///|
+/// A note on a sine scaled by a level up to the largest double,
+/// with and without room: whatever the dry and wet sum to, every sample the
+/// player hands back is finite.
+fn player_output_is_finite(seed : Int32) -> Bool raise {
+  let levels = [0.5, 1.0e307, 1.0e308, 1.7976931348623157e308]
+  let rooms = ["", ".room(0.5)", ".room(1)"]
+  let pans = ["", ".pan(-1)", ".pan(1)"]
+  let pick = (bound : Int32, shift : Int32) => {
+    ((seed.reinterpret_as_uint() >> shift) % bound.reinterpret_as_uint()).reinterpret_as_int()
+  }
+  let level = levels[pick(levels.length(), 0)]
+  let room = rooms[pick(rooms.length(), 4)]
+  let pan = pans[pick(pans.length(), 8)]
+  let instrument = () => {
+    note_template(
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+          ("level", @moondsp.DspNode::constant(level)),
+          ("tone", @moondsp.DspNode::mul("level", "osc")),
+          (
+            "env",
+            @moondsp.DspNode::adsr(
+              attack=0.0,
+              decay=0.0,
+              sustain=1.0,
+              release=0.02,
+            ),
+          ),
+          (
+            "amp",
+            @moondsp.DspNode::envelope_gain(
+              input="tone",
+              envelope="env",
+              amount=1.0,
+            ),
+          ),
+          ("out", @moondsp.DspNode::output("amp")),
+        ]),
+      ),
+      pitch_node="osc",
+      pitch_param=Frequency,
+      voices=1,
+    )
+  }
+  let samples = rendered_with(
+    instrument,
+    "note(\"60\")\{pan}\{room}",
+    blocks=20,
+  )
+  samples.iter().all(sample => @moondsp.is_finite(sample))
+}
+
+///|
+test "prop: a player hands back only finite samples" {
+  @qc.quick_check_fn(
+    seed => player_output_is_finite(seed) catch { _ => false },
+    max_success=60,
+  )
+}

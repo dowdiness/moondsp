@@ -241,6 +241,8 @@ fn HotSwapGraph::crossfade_block(
     fade.position += 1
   }
   if is_stereo {
+    ignore(@dsp.sanitize_buffer(left_output, sample_count))
+    ignore(@dsp.sanitize_buffer(right_output, sample_count))
     for index in sample_count..<left_output.length() {
       left_output.set(index, 0.0)
     }
@@ -248,6 +250,7 @@ fn HotSwapGraph::crossfade_block(
       right_output.set(index, 0.0)
     }
   } else {
+    ignore(@dsp.sanitize_buffer(output, sample_count))
     for index in sample_count..<output.length() {
       output.set(index, 0.0)
     }

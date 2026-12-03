@@ -1,7 +1,7 @@
 ///|
 /// Whether `got` is `old` crossfaded equal-power over `fade` samples into
 /// `new`, each block holding `size` samples of each channel, left before
-/// right.
+/// right, and 0 where that blend is not finite.
 fn crossfaded(
   got : Array[Double],
   old : Array[Double],
@@ -28,6 +28,10 @@ fn crossfaded(
     }
     let angle = progress * 0.5 * @math.PI
     let want = old[k] * @math.cos(angle) + new[k] * @math.sin(angle)
+    if !@dsp.is_finite(want) {
+      guard sample == 0.0 else { return false }
+      continue
+    }
     let tolerance = 0.000000001 * (1.0 + old[k].abs() + new[k].abs())
     guard (sample - want).abs() <= tolerance else { return false }
   }
@@ -177,6 +181,60 @@ test "prop: a hot swap crossfades equal-power into the queued graph, which takes
   @qc.quick_check_fn(
     seed => {
       (swap_matches_model(seed, false) && swap_matches_model(seed, true)) catch {
+        _ => false
+      }
+    },
+    max_success=200,
+  )
+}
+
+///|
+/// Constant graphs at levels up to the largest double, panned when stereo:
+/// the hot swap plays the same crossfade, 0 where the blend overflows.
+fn swap_replaces_overflow(seed : Int32, stereo : Bool) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let levels = [0.5, -0.5, 1.0e308, -1.0e308, 1.7976931348623157e308]
+  let level_graph = () => {
+    let level = @graph.DspNode::constant(levels[gen.next(levels.length())])
+    if stereo {
+      @graph.GraphDocument::of([
+        ("level", level),
+        ("pan", @graph.DspNode::pan("level", gen.between(-1.0, 1.0))),
+        ("out", @graph.DspNode::output("pan")),
+      ])
+    } else {
+      @graph.GraphDocument::of([
+        ("level", level),
+        ("out", @graph.DspNode::output("level")),
+      ])
+    }
+  }
+  let old = level_graph()
+  let new = level_graph()
+  let fade = 1 + gen.next(300)
+  let ctx = channels_context()
+  let (swap, queued) = swap_rig(old, new, stereo, fade, ctx, ctx)
+  guard queued is Ok(_) else { return false }
+  let blocks = (fade + 63) / 64 + 1
+  crossfaded(
+    blocks_of(swap.block, blocks),
+    blocks_of(graph_rig(old, stereo, ctx).block, blocks),
+    blocks_of(graph_rig(new, stereo, ctx).block, blocks),
+    fade,
+    64,
+    if stereo {
+      2
+    } else {
+      1
+    },
+  )
+}
+
+///|
+test "prop: a hot swap plays 0 where its crossfade overflows" {
+  @qc.quick_check_fn(
+    seed => {
+      (swap_replaces_overflow(seed, false) && swap_replaces_overflow(seed, true)) catch {
         _ => false
       }
     },

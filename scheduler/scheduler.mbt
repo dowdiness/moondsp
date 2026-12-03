@@ -413,6 +413,13 @@ fn PatternScheduler::render_snapshot_outputs(
   self.process_block_events(
     events, frame, left, right, send_left, send_right, write_send,
   )
+  let size = self.ctx.block_size()
+  ignore(@moondsp.sanitize_buffer(left, size))
+  ignore(@moondsp.sanitize_buffer(right, size))
+  if write_send {
+    ignore(@moondsp.sanitize_buffer(send_left, size))
+    ignore(@moondsp.sanitize_buffer(send_right, size))
+  }
 }
 
 ///|

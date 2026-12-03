@@ -168,6 +168,7 @@ pub fn[G] Engine::process(
       }
     }
   }
+  ignore(@dsp.sanitize_buffer(output, output.length()))
   None
 }
 
