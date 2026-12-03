@@ -1,0 +1,83 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/harmony"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror InvalidVoicing
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Chord {
+  root : PitchClass
+  quality : ChordQuality
+}
+pub fn Chord::Chord(PitchClass, ChordQuality) -> Self
+pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
+pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
+pub fn Chord::transpose(Self, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChordQuality {
+  Major
+  Minor
+  Diminished
+  Augmented
+  Sus2
+  Sus4
+  Major6
+  Minor6
+  Dominant7
+  Major7
+  Minor7
+  MinorMajor7
+  HalfDiminished7
+  Diminished7
+  Augmented7
+  Dominant7Sus4
+  Add9
+  Dominant9
+  Major9
+  Minor9
+}
+pub fn ChordQuality::intervals(Self) -> Array[Int32]
+pub fn ChordQuality::voice(Self, Int32) -> Voicing raise InvalidVoicing
+
+#derive(Eq, @debug.Debug)
+pub struct Key {
+  tonic : PitchClass
+  mode : Mode
+}
+pub fn Key::Key(PitchClass, Mode) -> Self
+pub fn Key::seventh(Self, Int32) -> Chord?
+pub fn Key::triad(Self, Int32) -> Chord?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Mode {
+  Major
+  Minor
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PitchClass {
+  // private fields
+}
+pub fn PitchClass::PitchClass(Int32) -> Self
+pub fn PitchClass::semitone(Self) -> Int32
+pub fn PitchClass::transpose(Self, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct Voicing {
+  // private fields
+}
+pub fn Voicing::Voicing(Array[Int32]) -> Self raise InvalidVoicing
+pub fn Voicing::pitches(Self) -> Array[Int32]
+
+// Type aliases
+
+// Traits

@@ -5,115 +5,46 @@
 ///   C, Dm, G7, F#m7, Bb, Cmaj7, Am, Esus4, Cdim, Caug, Dm7b5, etc.
 ///
 /// Each chord name is parsed into a root MIDI note + quality intervals,
-/// producing an array of MIDI note numbers for note events.
+/// producing an array of MIDI note numbers for note events. Qualities and
+/// explicit voicings come from `@harmony`; this file owns only their notation.
 
 ///|
-/// Chord quality intervals in semitones from root.
-priv struct ChordQuality {
-  intervals : Array[Int32]
-}
+using @harmony {type ChordQuality}
 
 ///|
-let major : ChordQuality = { intervals: [0, 4, 7], }
-
-///|
-let minor : ChordQuality = { intervals: [0, 3, 7], }
-
-///|
-let dim : ChordQuality = { intervals: [0, 3, 6], }
-
-///|
-let aug : ChordQuality = { intervals: [0, 4, 8], }
-
-///|
-let dom7 : ChordQuality = { intervals: [0, 4, 7, 10], }
-
-///|
-let maj7 : ChordQuality = { intervals: [0, 4, 7, 11], }
-
-///|
-let min7 : ChordQuality = { intervals: [0, 3, 7, 10], }
-
-///|
-let dim7 : ChordQuality = { intervals: [0, 3, 6, 9], }
-
-///|
-let half_dim7 : ChordQuality = { intervals: [0, 3, 6, 10], }
-
-///|
-let min_maj7 : ChordQuality = { intervals: [0, 3, 7, 11], }
-
-///|
-let sus2 : ChordQuality = { intervals: [0, 2, 7], }
-
-///|
-let sus4 : ChordQuality = { intervals: [0, 5, 7], }
-
-///|
-let sixth : ChordQuality = { intervals: [0, 4, 7, 9], }
-
-///|
-let min6 : ChordQuality = { intervals: [0, 3, 7, 9], }
-
-///|
-let nine : ChordQuality = { intervals: [0, 4, 7, 10, 14], }
-
-///|
-let maj9 : ChordQuality = { intervals: [0, 4, 7, 11, 14], }
-
-///|
-let min9 : ChordQuality = { intervals: [0, 3, 7, 10, 14], }
-
-///|
-let add9 : ChordQuality = { intervals: [0, 4, 7, 14], }
-
-///|
-let seven_sus4 : ChordQuality = { intervals: [0, 5, 7, 10], }
-
-///|
-let aug7 : ChordQuality = { intervals: [0, 4, 8, 10], }
-
-///|
-/// Quality keys sorted by length descending for longest-prefix matching.
-let quality_keys : Array[String] = [
-  "m7b5", "mMaj7", "mM7", "7sus4", "maj7", "min7", "dim7", "aug7", "sus4", "sus2",
-  "add9", "maj9", "min9", "M9", "M7", "m7", "m9", "m6", "dim", "aug", "min", "+7",
-  "ø7", "m", "7", "9", "6", "+", "ø",
+/// Notation names for each quality, longest first for longest-prefix matching.
+let quality_names : Array[(String, ChordQuality)] = [
+  ("m7b5", HalfDiminished7),
+  ("mMaj7", MinorMajor7),
+  ("mM7", MinorMajor7),
+  ("7sus4", Dominant7Sus4),
+  ("maj7", Major7),
+  ("min7", Minor7),
+  ("dim7", Diminished7),
+  ("aug7", Augmented7),
+  ("sus4", Sus4),
+  ("sus2", Sus2),
+  ("add9", Add9),
+  ("maj9", Major9),
+  ("min9", Minor9),
+  ("M9", Major9),
+  ("M7", Major7),
+  ("m7", Minor7),
+  ("m9", Minor9),
+  ("m6", Minor6),
+  ("dim", Diminished),
+  ("aug", Augmented),
+  ("min", Minor),
+  ("+7", Augmented7),
+  ("ø7", HalfDiminished7),
+  ("m", Minor),
+  ("7", Dominant7),
+  ("9", Dominant9),
+  ("6", Major6),
+  ("+", Augmented),
+  ("ø", HalfDiminished7),
+  ("", Major),
 ]
-
-///|
-/// Quality map from key string to chord interval array.
-let quality_map : Map[String, ChordQuality] = {
-  "maj7": maj7,
-  "M7": maj7,
-  "min7": min7,
-  "dim7": dim7,
-  "dim": dim,
-  "aug7": aug7,
-  "aug": aug,
-  "+7": aug7,
-  "+": aug,
-  "m7b5": half_dim7,
-  "ø7": half_dim7,
-  "ø": half_dim7,
-  "mMaj7": min_maj7,
-  "mM7": min_maj7,
-  "maj9": maj9,
-  "M9": maj9,
-  "min9": min9,
-  "m7": min7,
-  "m9": min9,
-  "7sus4": seven_sus4,
-  "sus4": sus4,
-  "sus2": sus2,
-  "add9": add9,
-  "m6": min6,
-  "6": sixth,
-  "7": dom7,
-  "9": nine,
-  "m": minor,
-  "min": minor,
-}
 
 ///|
 /// Parse root note letter (A-G, case insensitive) to semitone offset from C.
@@ -140,8 +71,12 @@ fn accidental_delta(c : UInt16) -> Int32? {
 }
 
 ///|
-/// A one-digit register, optionally zero-prefixed to distinguish C07 from C7.
-fn parse_octave_digits(s : String) -> Int32? {
+/// An omitted octave is the default; otherwise one digit, optionally
+/// zero-prefixed to distinguish C07 from C7.
+fn parse_octave(s : String, default_octave : Int32) -> Int32? {
+  if s.is_empty() {
+    return Some(default_octave)
+  }
   guard s.length() == 1 || (s.length() == 2 && s[0] == '0') else { return None }
   let c = s[s.length() - 1]
   guard c >= '0' && c <= '9' else { return None }
@@ -149,73 +84,56 @@ fn parse_octave_digits(s : String) -> Int32? {
 }
 
 ///|
-/// Try to match a quality from the beginning of string `s`.
-/// Returns (quality, remaining_suffix) or None.
-/// Only matches if the quality key is a prefix of `s`.
-fn match_quality(s : String) -> (ChordQuality, String)? {
-  for key in quality_keys {
-    let klen = key.length()
-    if klen <= s.length() && s[:klen].to_owned() == key {
-      let remaining = s[klen:].to_owned()
-      // Remaining must be empty or parseable as an octave number
-      if remaining.is_empty() || parse_octave_digits(remaining) is Some(_) {
-        match quality_map.get(key) {
-          Some(q) => return Some((q, remaining))
-          None => ()
-        }
-      }
+/// What follows the root and its accidentals: a quality name, possibly the
+/// empty name of a major chord, then an octave.
+fn parse_quality_and_octave(
+  s : String,
+  default_octave : Int32,
+) -> (ChordQuality, Int32)? {
+  for entry in quality_names {
+    let (key, quality) = entry
+    if s.has_prefix(key) &&
+      parse_octave(s[key.length():].to_owned(), default_octave) is Some(octave) {
+      return Some((quality, octave))
     }
   }
   None
 }
 
 ///|
-/// Parsed chord components.
-priv struct ChordParts {
-  accidental : Int32
-  quality : ChordQuality
-  octave : Int32
-}
-
-///|
-/// After the root, resolve quality before consuming another accidental:
-/// the s in C#sus4 starts sus4, while Css uses two sharp accidentals.
-fn parse_accidental_then_quality(
+/// A named chord's root MIDI pitch and quality.
+///
+/// Quality is tried before each accidental is consumed, so the s in Esus4
+/// and C#sus4 starts sus4, while Css uses two sharp accidentals.
+fn parse_named_chord(
   name : String,
-  start_pos : Int32,
-  len : Int32,
   default_octave : Int32,
-) -> ChordParts? {
-  guard start_pos < len else { return None }
-  guard accidental_delta(name[start_pos]) is Some(first_delta) else {
+) -> (Int32, ChordQuality)? {
+  guard name.length() >= 1 && parse_root_note(name[0]) is Some(root) else {
     return None
   }
+  let suffix = name[1:].to_owned()
   let mut accidental = 0
-  for offset in 0..<2 {
-    let pos = start_pos + offset
-    guard pos < len else { return None }
-    guard accidental_delta(name[pos]) is Some(delta) else { return None }
-    // Same-direction double accidentals remain valid; mixed #b/b# do not.
-    guard delta == first_delta else { return None }
+  for count in 0..<3 {
+    if parse_quality_and_octave(suffix[count:].to_owned(), default_octave)
+      is Some((quality, octave)) {
+      return Some(((octave + 1) * 12 + root + accidental, quality))
+    }
+    // At most two accidentals, in one direction: ## and bb, never #b.
+    guard count < 2 &&
+      count < suffix.length() &&
+      accidental_delta(suffix[count]) is Some(delta) &&
+      (count == 0 || delta == accidental) else {
+      return None
+    }
     accidental += delta
-    let rest = name[pos + 1:].to_owned()
-    if rest.is_empty() {
-      return Some({ accidental, quality: major, octave: default_octave, })
-    }
-    if match_quality(rest) is Some((quality, remaining)) {
-      let octave = parse_octave_digits(remaining).unwrap_or(default_octave)
-      return Some({ accidental, quality, octave, })
-    }
-    if parse_octave_digits(rest) is Some(octave) {
-      return Some({ accidental, quality: major, octave, })
-    }
   }
   None
 }
 
 ///|
 /// Parse a brace-delimited set of absolute MIDI pitches without normalizing it.
-fn parse_explicit_chord(name : String) -> Array[Int32]? {
+fn parse_explicit_pitches(name : String) -> Array[Int32]? {
   let len = name.length()
   guard len >= 3 && name[0] == '{' && name[len - 1] == '}' else { return None }
   let notes : Array[Int32] = []
@@ -226,16 +144,12 @@ fn parse_explicit_chord(name : String) -> Array[Int32]? {
     let digits_start = pos
     while pos < end && name[pos] >= '0' && name[pos] <= '9' {
       let digit = name[pos].to_int() - '0'.to_int()
-      if pitch > 12 || (pitch == 12 && digit > 7) {
-        return None
-      }
+      // Stop before overflow; Voicing owns the MIDI range.
+      guard pitch < 1000 else { return None }
       pitch = pitch * 10 + digit
       pos += 1
     }
     guard pos > digits_start else { return None }
-    if notes.length() > 0 {
-      guard pitch > notes[notes.length() - 1] else { return None }
-    }
     notes.push(pitch)
     if pos < end {
       guard name[pos] == ',' else { return None }
@@ -243,11 +157,7 @@ fn parse_explicit_chord(name : String) -> Array[Int32]? {
       guard pos < end else { return None }
     }
   }
-  if notes.is_empty() {
-    None
-  } else {
-    Some(notes)
-  }
+  Some(notes)
 }
 
 ///|
@@ -255,7 +165,8 @@ fn parse_explicit_chord(name : String) -> Array[Int32]? {
 ///
 /// Named chord format: `<root><accidental?><quality?><octave?>`.
 /// Explicit format: `{n,n,...}` with strictly ascending MIDI pitches 0–127.
-/// Returns `None` if either form is malformed or unsupported.
+/// Returns `None` if either form is malformed or unsupported, or if a named
+/// chord's pitches leave MIDI 0 to 127.
 ///
 /// Quality is matched with longest-prefix semantics on the suffix
 /// AFTER any accidental. Quality-only names like "Esus4" are matched
@@ -270,61 +181,20 @@ fn parse_chord_with_default_octave(
   name : String,
   default_octave : Int32,
 ) -> Array[Int32]? {
-  if !name.is_empty() && name[0] == '{' {
-    return parse_explicit_chord(name)
-  }
-  let len = name.length()
-  if len < 1 {
-    return None
-  }
-
-  // Parse root note letter
-  let root_semitone = match parse_root_note(name[0]) {
-    Some(s) => s
-    None => return None
-  }
-
-  if len == 1 {
-    // Just a root letter → major triad at default octave
-    let root_midi = (default_octave + 1) * 12 + root_semitone
-    return Some(major.intervals.map(fn(i) { root_midi + i }))
-  }
-
-  // Strategy: try quality matching on the entire suffix first.
-  // This handles "Esus4", "Am", "C7", "Gdim", "C6", etc.
-  // where there's no explicit accidental.
-  let suffix = name[1:].to_owned()
-  match match_quality(suffix) {
-    Some((quality, remaining)) => {
-      let octave = match parse_octave_digits(remaining) {
-        Some(oct) => oct
-        None => default_octave
+  let voicing = try {
+    if !name.is_empty() && name[0] == '{' {
+      guard parse_explicit_pitches(name) is Some(pitches) else { return None }
+      @harmony.Voicing(pitches)
+    } else {
+      guard parse_named_chord(name, default_octave) is Some((root, quality)) else {
+        return None
       }
-      let root_midi = (octave + 1) * 12 + root_semitone
-      return Some(quality.intervals.map(fn(i) { root_midi + i }))
+      quality.voice(root)
     }
-    None => ()
+  } catch {
+    @harmony.InvalidVoicing => return None
   }
-
-  // No quality matched on the raw suffix.
-  // Try parsing accidental then quality (for "F#m7", "Bb", "C#", etc.)
-  match parse_accidental_then_quality(name, 1, len, default_octave) {
-    Some(parts) => {
-      let root_midi = (parts.octave + 1) * 12 + root_semitone + parts.accidental
-      return Some(parts.quality.intervals.map(fn(i) { root_midi + i }))
-    }
-    None => ()
-  }
-
-  // Last resort: try to parse the whole suffix as an octave number
-  // (for names like "C5" = C major in octave 5)
-  match parse_octave_digits(suffix) {
-    Some(octave) => {
-      let root_midi = (octave + 1) * 12 + root_semitone
-      Some(major.intervals.map(fn(i) { root_midi + i }))
-    }
-    None => None
-  }
+  Some(voicing.pitches())
 }
 
 ///|

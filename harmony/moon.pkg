@@ -1,0 +1,6 @@
+// Pure musical vocabulary: pitch classes, chord qualities, chords, keys and
+// voicings. A leaf: it imports no moondsp package and knows no DSP, hardware,
+// browser or scheduler detail.
+import {
+  "moonbitlang/core/debug",
+} for "test"

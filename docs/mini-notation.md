@@ -193,7 +193,8 @@ A chord's optional octave follows its quality: `Cm3` and `Cmaj73` use a C3
 root. For a bare major chord, a zero-prefixed octave avoids confusion with a
 numeric quality: `C07` is C major rooted at C7, while `C7` remains a dominant
 seventh rooted at C4. Octaves are one digit (`0`–`9`), optionally prefixed by
-one zero; the browser still enforces its MIDI pitch range. Accidentals precede
+one zero. A chord whose pitches leave MIDI 0–127, such as `G09`, is a parse
+error, as is an explicit pitch set outside that range. Accidentals precede
 the quality: `C#sus4` and `Dbsus4` are supported, including double accidentals.
 The `s` in `sus2`/`sus4` is not consumed as another sharp.
 
