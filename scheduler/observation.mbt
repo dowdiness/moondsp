@@ -86,16 +86,17 @@ fn PatternScheduler::follow_voice(
 
 ///|
 /// Report what each followed voice reads at the block that starts at
-/// playback time `at` and sample `sample`, and forget voices that no longer
-/// follow anything.
+/// playback time `num / den` and sample `sample`, and forget voices that no
+/// longer follow anything.
 fn PatternScheduler::observe_followed(
   self : PatternScheduler,
-  at : @pattern.Rational,
+  num : Int64,
+  den : Int64,
   sample : Int64,
 ) -> Unit {
   guard self.signal_observer is Some(report) else { return }
   let following = self.following
-  let cycle = at.num.to_double() / at.den.to_double()
+  let cycle = num.to_double() / den.to_double()
   for instrument, pool in self.pools {
     let first = following.offsets[instrument]
     for index in first..<(first + pool.max_voices()) {
@@ -115,7 +116,7 @@ fn PatternScheduler::observe_followed(
           pool.followed_reader(handle, index) is Some(read) else {
           continue
         }
-        let value = read(at.num, at.den)
+        let value = read(num, den)
         if !value.is_absent() {
           report(sample, signal, material, value.unwrap_or(0.0))
         }

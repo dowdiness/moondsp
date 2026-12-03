@@ -505,48 +505,56 @@ fn settle_edit(
 }
 
 ///|
-fn settle_entries(
-  entries : Array[EntryState],
-  now : @pattern.Rational,
-) -> Array[EntryState] {
-  entries.filter_map(entry => {
-    match entry {
-      Skipped(_) => Some(entry)
-      Current(material, _) if material.clock.ended_by(now) => None
-      Current(_, _) => Some(entry)
-      Retained(material, _, edit) =>
-        if material.clock.ended_by(now) {
-          match edit {
-            Replace(spec) => Some(Skipped(spec))
-            Remove => None
-          }
-        } else {
-          Some(entry)
-        }
-      Entering(material, origin, due) =>
-        if material.clock.ended_by(now) {
-          Some(Skipped(material))
-        } else if due <= now {
-          Some(Current(material, origin))
-        } else {
-          Some(entry)
-        }
-      Switching(material, origin, edit) =>
-        settle_edit(material, origin, edit, now, entry)
-      Stopping(material, _, due) =>
-        if due <= now || material.clock.ended_by(now) {
-          None
-        } else {
-          Some(entry)
-        }
-      Finishing(_, _, due, skipped) =>
-        if due <= now {
-          Some(Skipped(skipped))
-        } else {
-          Some(entry)
-        }
+/// Settle `entries` at `now` in place, dropping those that ended.
+fn settle_entries(entries : Array[EntryState], now : @pattern.Rational) -> Unit {
+  let mut kept = 0
+  for index in 0..<entries.length() {
+    if settle_entry(entries[index], now) is Some(settled) {
+      entries[kept] = settled
+      kept += 1
     }
-  })
+  }
+  entries.truncate(kept)
+}
+
+///|
+fn settle_entry(entry : EntryState, now : @pattern.Rational) -> EntryState? {
+  match entry {
+    Skipped(_) => Some(entry)
+    Current(material, _) if material.clock.ended_by(now) => None
+    Current(_, _) => Some(entry)
+    Retained(material, _, edit) =>
+      if material.clock.ended_by(now) {
+        match edit {
+          Replace(spec) => Some(Skipped(spec))
+          Remove => None
+        }
+      } else {
+        Some(entry)
+      }
+    Entering(material, origin, due) =>
+      if material.clock.ended_by(now) {
+        Some(Skipped(material))
+      } else if due <= now {
+        Some(Current(material, origin))
+      } else {
+        Some(entry)
+      }
+    Switching(material, origin, edit) =>
+      settle_edit(material, origin, edit, now, entry)
+    Stopping(material, _, due) =>
+      if due <= now || material.clock.ended_by(now) {
+        None
+      } else {
+        Some(entry)
+      }
+    Finishing(_, _, due, skipped) =>
+      if due <= now {
+        Some(Skipped(skipped))
+      } else {
+        Some(entry)
+      }
+  }
 }
 
 ///|

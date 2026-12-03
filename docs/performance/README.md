@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Player render allocations when nothing plays](2026-12-03-player-silent-render-allocations.md) | The 31-construction floor of every Playing or Ended block on `main`, the in-place transport and idle playback that remove it (#371 step 1), the `scripts/player_allocations` zero-construction check, and the source audit before and after. |
 | [Typed nodes, named edits and parsed domains](2026-12-03-typed-nodes-and-named-edits.md) | Compile, topology-edit, authoring and process costs across #349 step 7, and the per-graph parameter cells behind the setup allocation counts. |
 | [Playback admission of nested sequences](2026-11-27-playback-admission-sequences.md) | Admission estimates against counted query work for nested and flat spellings, before and after the `TimeMap` sequence query (ADR-0024), the held per-slot fix, the prototype density bound in `pattern` and its soundness sweep, and the `.s(...)` onset requery, fixed in the query. |
 | [Tracked and untracked entry allocations](2026-11-25-tracked-untracked-entry-allocations.md) | Executed-construction counts of the Player rendering tracked and untracked patterns and songs across the entry refactor, the two rejected typed source-info variants, and the unexplained song drop (ADR-0028); the playback view's song changes and the rejected per-query closure (ADR-0031). |

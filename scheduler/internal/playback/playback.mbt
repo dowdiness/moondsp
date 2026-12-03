@@ -184,16 +184,19 @@ fn PlaybackSnapshot::offset_at(
 ) -> @pattern.Rational {
   match self.period {
     Some(period) => period * @pattern.Rational(cycle, 1L)
-    None => @pattern.Rational::from_int(0)
+    None => zero
   }
 }
+
+///|
+let zero : @pattern.Rational = @pattern.Rational::from_int(0)
 
 ///|
 /// A running entry set cannot exist without the snapshot that owns its identity.
 priv struct PlaybackRun {
   snapshot : PlaybackSnapshot
-  entries : Array[EntryState]
-  cycle : Int64
+  mut entries : Array[EntryState]
+  mut cycle : Int64
 }
 
 ///|
@@ -203,6 +206,43 @@ fn PlaybackRun::PlaybackRun(
   cycle : Int64,
 ) -> PlaybackRun {
   { snapshot, entries, cycle, }
+}
+
+///|
+/// Plays nothing from now on: it never repeats, and every entry left is
+/// skipped.
+fn PlaybackRun::is_idle(self : PlaybackRun) -> Bool {
+  guard self.snapshot.period is None else { return false }
+  for entry in self.entries {
+    guard entry is Skipped(_) else { return false }
+  }
+  true
+}
+
+///|
+/// This run's entries settled at `now`, without changing the run.
+fn PlaybackRun::settled_at(
+  self : PlaybackRun,
+  now : @pattern.Rational,
+) -> Array[EntryState] {
+  let cycle = self.snapshot.cycle_at(now)
+  let entries = if cycle != self.cycle {
+    self.snapshot.start_entries()
+  } else {
+    self.entries.copy()
+  }
+  settle_entries(entries, now - self.snapshot.offset_at(cycle))
+  entries
+}
+
+///|
+fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
+  let cycle = self.snapshot.cycle_at(now)
+  if cycle != self.cycle {
+    self.entries = self.snapshot.start_entries()
+    self.cycle = cycle
+  }
+  settle_entries(self.entries, now - self.snapshot.offset_at(cycle))
 }
 
 ///|
@@ -229,32 +269,31 @@ pub fn PlaybackState::commit_pending(
   self : PlaybackState,
   now : @pattern.Rational,
 ) -> Unit {
-  let running = self.running.map(run => {
-    let cycle = run.snapshot.cycle_at(now)
-    let entries = if cycle != run.cycle {
-      run.snapshot.start_entries()
-    } else {
-      run.entries
-    }
-    PlaybackRun(
-      run.snapshot,
-      settle_entries(entries, now - run.snapshot.offset_at(cycle)),
-      cycle,
-    )
-  })
-  self.running = match self.pending {
-    None => running
+  match self.pending {
+    None => if self.running is Some(run) { run.settle(now) }
     Some(snapshot) => {
       let cycle = snapshot.cycle_at(now)
       let local_now = now - snapshot.offset_at(cycle)
-      let entries = match running {
+      let entries = match self.running {
         None => snapshot.start_entries()
-        Some(run) => snapshot.reconcile_entries(run.entries, local_now)
+        Some(run) => snapshot.reconcile_entries(run.settled_at(now), local_now)
       }
-      Some(PlaybackRun(snapshot, settle_entries(entries, local_now), cycle))
+      settle_entries(entries, local_now)
+      self.running = Some(PlaybackRun(snapshot, entries, cycle))
+      self.pending = None
     }
   }
-  self.pending = None
+}
+
+///|
+/// Nothing is queued, and the running material, if any, plays nothing from
+/// now on: committing changes nothing and every query is empty.
+pub fn PlaybackState::is_idle(self : PlaybackState) -> Bool {
+  guard self.pending is None else { return false }
+  match self.running {
+    None => true
+    Some(run) => run.is_idle()
+  }
 }
 
 ///|

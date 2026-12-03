@@ -1,0 +1,28 @@
+// Run by scripts/check-render-allocations.sh.
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/sounds",
+}
+
+supported_targets = "-all+wasm-gc"
+
+pkgtype(kind: "executable")
+
+options(
+  link: {
+    "wasm-gc": {
+      "exports": [
+        "prepare_silent_pattern",
+        "prepare_ended_song",
+        "prepare_empty",
+        "prepare_paused",
+        "render_player",
+      ],
+    },
+  },
+)

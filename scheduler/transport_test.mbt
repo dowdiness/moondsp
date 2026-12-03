@@ -168,9 +168,9 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
   for _ in 0..<10 {
     sched.render_block(left, right)
   }
-  let before = sched.current_block().unwrap().logical_arc.begin
+  let before = sched.cycle_position()
   sched.set_tempo(@scheduler.Tempo::from_bpm(60.0).unwrap()).unwrap()
-  assert_true(sched.current_block().unwrap().logical_arc.begin == before)
+  assert_true(sched.cycle_position() == before)
   assert_eq(sched.sample_at(@pattern.Rational::from_int(6)).unwrap(), 1792L)
   for _ in 0..<2 {
     sched.render_block(left, right)
@@ -199,11 +199,11 @@ test "set_tempo rejects atomically when an endpoint is unrepresentable" {
   )
   sched.render_block(left, right)
   assert_eq(sched.active_note_count(), 1)
-  let before = sched.current_block().unwrap().logical_arc
+  let before = sched.cycle_position()
   let tempo = @scheduler.Tempo::from_bpm(1000.0).unwrap()
   assert_true(sched.set_tempo(tempo) is Err(_))
   @debug.assert_eq(sched.bpm(), 0.001)
-  assert_true(sched.current_block().unwrap().logical_arc == before)
+  assert_true(sched.cycle_position() == before)
 }
 
 ///|
@@ -355,14 +355,14 @@ test "material admission rejects before retiming and restart recovers capacity" 
   second.accept_playback_snapshot(snapshot("old", 60.0))
   second.render_block(left, right)
   @debug.assert_eq(observer.onsets.map(onset => onset.1), [Some(60.0)])
-  let before = second.current_block().unwrap().logical_arc
+  let before = second.cycle_position()
   let next = snapshot("new", 80.0)
   let tempo = @scheduler.Tempo::from_bpm(60.0).unwrap()
   assert_true(
     second.accept_playback(next, tempo, material_limit=1) is Err(MaterialLimit),
   )
   assert_eq(second.bpm(), 120.0)
-  assert_true(second.current_block().unwrap().logical_arc == before)
+  assert_true(second.cycle_position() == before)
   assert_eq(second.active_note_count(), 1)
   // The refused material is not staged: nothing waits for a boundary, and
   // the old material keeps playing with no new onset.

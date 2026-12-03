@@ -43,7 +43,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     } else {
       remaining.to_int()
     }
-    sched.clock = sched.clock.advance(count).unwrap()
+    assert_true(sched.clock.advance(count.reinterpret_as_uint()) is None)
     remaining -= count.to_int64()
   }
   let before = sched.sample_counter()

@@ -89,28 +89,6 @@ pub fn max_query_window_for(
 }
 
 ///|
-/// Audio-block frame derived from the scheduler clock.
-///
-/// `logical_arc` is the rational musical span on the current anchored clock;
-/// the sample range identifies where its output will be rendered.
-pub struct BlockFrame {
-  sample_begin : Int64
-  sample_end : Int64
-  logical_arc : @pattern.TimeSpan
-}
-
-///|
-/// Absolute performance/audio time in samples.
-pub struct PerformanceTime {
-  sample : Int64
-}
-
-///|
-pub fn PerformanceTime::PerformanceTime(sample : Int64) -> PerformanceTime {
-  { sample, }
-}
-
-///|
 pub fn PatternScheduler::sample_counter(self : PatternScheduler) -> Int64 {
   self.clock.sample()
 }
@@ -124,45 +102,7 @@ pub fn PatternScheduler::cycle_position(self : PatternScheduler) -> Double {
 ///|
 /// Current accepted tempo, rounded to the nearest 0.001 BPM.
 pub fn PatternScheduler::bpm(self : PatternScheduler) -> Double {
-  self.clock.tempo().bpm()
-}
-
-///|
-/// Current block frame without advancing the scheduler clock.
-pub fn PatternScheduler::current_block(
-  self : PatternScheduler,
-) -> Result[BlockFrame, TransportError] {
-  let next = match self.clock.advance(self.ctx.block_size()) {
-    Ok(next) => next
-    Err(e) => return Err(e)
-  }
-  Ok({
-    sample_begin: self.clock.sample(),
-    sample_end: next.sample(),
-    logical_arc: @pattern.TimeSpan(
-      self.clock.position(self.clock.sample()).unwrap(),
-      next.position(next.sample()).unwrap(),
-    ),
-  })
-}
-
-///|
-fn PatternScheduler::render_frame(
-  self : PatternScheduler,
-  left : @moondsp.AudioBuffer,
-  right : @moondsp.AudioBuffer,
-) -> BlockFrame? {
-  match self.current_block() {
-    Ok(frame) => Some(frame)
-    Err(e) => {
-      self.last_error = Some(e)
-      left.fill(0.0)
-      right.fill(0.0)
-      self.kill_all_voices()
-      self.active_notes.clear()
-      None
-    }
-  }
+  self.clock.bpm()
 }
 
 ///|
@@ -179,10 +119,12 @@ fn PatternScheduler::tempo_plan(
   tempo : Tempo,
   end_ : @pattern.Rational?,
 ) -> Result[TempoPlan, TransportError] {
-  let proposed = self.clock.with_tempo(tempo.value)
-  match proposed.advance(self.ctx.block_size()) {
-    Err(e) => return Err(e)
-    Ok(_) => ()
+  let proposed = self.clock.clock().with_tempo(tempo.value)
+  if @transport.Playhead(proposed).advance(
+      self.ctx.block_size().reinterpret_as_uint(),
+    )
+    is Some(e) {
+    return Err(e)
   }
   if end_ is Some(position) {
     match proposed.sample_at(position) {
@@ -203,7 +145,7 @@ fn PatternScheduler::apply_tempo_plan(
   self : PatternScheduler,
   plan : TempoPlan,
 ) -> Unit {
-  self.clock = plan.clock
+  self.clock.assign(plan.clock)
   self.active_notes.apply_retime(plan.deadlines)
 }
 
@@ -241,13 +183,13 @@ pub fn PatternScheduler::check_fits(
   tempo : Tempo,
 ) -> Result[Unit, FitError] {
   if snapshot.raw.period() is Some(period) {
-    let block = self.clock.block_span(self.block_frames, tempo.value)
+    let block = self.clock.clock().block_span(self.block_frames, tempo.value)
     if period < block {
       return Err(RepeatShorterThanBlock)
     }
   }
   if snapshot.raw.finite_end() is Some(end_) &&
-    self.clock.reset().with_tempo(tempo.value).sample_at(end_) is Err(_) {
+    self.clock.clock().reset().with_tempo(tempo.value).sample_at(end_) is Err(_) {
     return Err(SongEndOutOfRange)
   }
   Ok(())
@@ -323,7 +265,7 @@ pub fn PatternScheduler::prepare_start(
       Ok({
         owner: self,
         snapshot,
-        clock: self.clock.reset().with_tempo(tempo.value),
+        clock: self.clock.clock().reset().with_tempo(tempo.value),
       })
   }
 }
@@ -366,8 +308,7 @@ pub fn PlaybackStart::retime_tails(
 pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
   let owner = self.owner
   owner.reset_transport_and_kill_notes()
-  owner.clock = self.clock
-  owner.previous_clock = self.clock
+  owner.clock.assign(self.clock)
   owner.accept_playback_snapshot(self.snapshot)
 }
 
@@ -426,19 +367,10 @@ pub fn PatternScheduler::sample_at(
 }
 
 ///|
-fn PatternScheduler::advance_block(self : PatternScheduler) -> Unit {
-  match self.clock.advance(self.ctx.block_size()) {
-    Ok(clock) => self.clock = clock
-    Err(e) => self.last_error = Some(e)
-  }
-}
-
-///|
 /// Reset the transport to the beginning and forget tracked active notes.
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
-  self.clock = self.clock.reset()
-  self.previous_clock = self.clock
-  self.previous_events = []
+  self.clock.assign(self.clock.clock().reset())
+  self.carried.clear()
   self.last_error = None
   self.active_notes.clear()
   self.playback_state.reset()
