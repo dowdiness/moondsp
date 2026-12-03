@@ -99,7 +99,6 @@ test "drop-2 lowers the second-highest close tone an octave" {
 test "impossible ranges and spacings leave no voicing" {
   // A triad spans at least a fifth.
   @debug.assert_eq(c_major.voicings(low=60, high=66), [])
-  @debug.assert_eq(c_major.voicings(low=72, high=60), [])
   // At the top of MIDI only 120 124 127 fits.
   @debug.assert_eq(all_pitches(c_major.voicings(low=118, high=127)), [
     [120, 124, 127],
@@ -122,10 +121,27 @@ test "a range outside MIDI is an error, not clamped" {
     request_error(() => c_major.voicings(low=-50, high=60)),
     Some(@harmony.VoicingRequestError::PitchOutsideMidi(-50)),
   )
+  @debug.assert_eq(request_error(() => c_major.voicings(low=0, high=127)), None)
+}
+
+///|
+test "an inverted range or a tone limit below 1 is an error" {
   @debug.assert_eq(
-    request_error(() => c_major.voicings(low=0, high=127)),
+    request_error(() => c_major.voicings(low=72, high=60)),
+    Some(@harmony.VoicingRequestError::InvertedRange(low=72, high=60)),
+  )
+  // A one-pitch range is valid, just too narrow for a triad.
+  @debug.assert_eq(request_error(() => c_major.voicings(low=60, high=60)), None)
+  @debug.assert_eq(
+    request_error(() => c_major.voicings(low=0, high=127, max_tones=0)),
+    Some(@harmony.VoicingRequestError::NoTonesAllowed(0)),
+  )
+  // One tone is a valid limit that a triad cannot meet by omitting its fifth.
+  @debug.assert_eq(
+    request_error(() => c_major.voicings(low=0, high=127, max_tones=1)),
     None,
   )
+  @debug.assert_eq(c_major.voicings(low=0, high=127, max_tones=1), [])
 }
 
 ///|
@@ -151,7 +167,6 @@ test "only the perfect fifth is omitted to fit max_tones" {
     c9.voicings(low=0, high=127, bass=Tone(@harmony.PitchClass(7)), max_tones=4),
     [],
   )
-  @debug.assert_eq(c_major.voicings(low=0, high=127, max_tones=0), [])
 }
 
 ///|
@@ -231,7 +246,10 @@ test "negative cost weights are an error, not clamped" {
   @debug.assert_eq(cost_error(() => @harmony.LeadingCost(semitone=-2)), true)
   @debug.assert_eq(cost_error(() => @harmony.LeadingCost(moved_voice=-1)), true)
   @debug.assert_eq(cost_error(() => @harmony.LeadingCost(added_voice=-1)), true)
-  @debug.assert_eq(cost_error(() => @harmony.LeadingCost(removed_voice=-1)), true)
+  @debug.assert_eq(
+    cost_error(() => @harmony.LeadingCost(removed_voice=-1)),
+    true,
+  )
   @debug.assert_eq(cost_error(() => @harmony.LeadingCost(semitone=0)), false)
 }
 

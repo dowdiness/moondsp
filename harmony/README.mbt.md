@@ -79,8 +79,9 @@ an optional bass tone (an inversion) and spacing: `Close`, or `Drop2`, which
 drops the second-highest tone an octave and opens a triad. When a chord has
 more tones than `max_tones`, only its perfect fifth is left out; a chord that
 needs more omissions has no voicing, and neither has a range too narrow for
-the chord. A `low` or `high` outside MIDI raises `PitchOutsideMidi`, and a bass
-that is not a chord tone raises `BassNotInChord`.
+the chord. Requests no voicing could answer raise `VoicingRequestError`: a
+`low` or `high` outside MIDI, `low` above `high`, `max_tones` below 1, or a
+bass that is not a chord tone.
 
 `Voicing::transition_to` plans the move from one voicing to another as a
 `Keep`, `Move`, `Add` or `Remove` per voice. Common tones are kept, as many

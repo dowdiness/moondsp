@@ -17,6 +17,8 @@ pub(all) suberror NegativeCostWeight
 #derive(Eq, @debug.Debug)
 pub(all) suberror VoicingRequestError {
   PitchOutsideMidi(Int32)
+  InvertedRange(low~ : Int32, high~ : Int32)
+  NoTonesAllowed(Int32)
   BassNotInChord(PitchClass)
 }
 

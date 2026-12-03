@@ -28,6 +28,10 @@ pub(all) enum Spacing {
 pub(all) suberror VoicingRequestError {
   /// `low` or `high` lies outside MIDI 0 to 127.
   PitchOutsideMidi(Int32)
+  /// `low` is above `high`.
+  InvertedRange(low~ : Int32, high~ : Int32)
+  /// `max_tones` is below 1, so no voicing could sound.
+  NoTonesAllowed(Int32)
   /// The requested bass is not a tone of the chord.
   BassNotInChord(PitchClass)
 }
@@ -51,6 +55,10 @@ pub fn Chord::voicings(
 ) -> Array[Voicing] raise VoicingRequestError {
   for pitch in [low, high] {
     guard pitch >= 0 && pitch <= 127 else { raise PitchOutsideMidi(pitch) }
+  }
+  guard low <= high else { raise InvertedRange(low~, high~) }
+  if max_tones is Some(limit) && limit < 1 {
+    raise NoTonesAllowed(limit)
   }
   let all = self.pitch_classes()
   if bass is Tone(tone) && !all.contains(tone) {
