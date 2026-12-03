@@ -35,7 +35,7 @@ signal processing leaf layer:
 |---|---|---|
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
-| **Envelopes & Modulation** | `Adsr`, `StageLength`, `SustainLevel`, `ParamSmoother`, `Smoothable`, `EnvStage` | `StageLength(samples)`, `SustainLevel(level)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
+| **Envelopes & Modulation** | `Adsr`, `StageLength`, `SustainLevel`, `ParamSmoother`, `Smoothable`, `EnvStage` | `StageLength(samples)`, `SustainLevel(level)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick()`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `Pan`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `Pan::process`, `pan_left_gain`, `pan_right_gain`, `StereoReverb::process` |
 | **Dynamics & Routing** | `Gain`, `Mix`, `Clip`, `DelayLine`, `DelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Gain::process`, `Mix::process`, `Clip::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `max_feedback_amount` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
@@ -114,7 +114,7 @@ also respect the smaller of the context block size and the buffer length.
 |---|---|
 | `Oscillator` | Sine, saw, square, and triangle waveforms |
 | `Noise` | Seeded white-noise source |
-| `Adsr` | Gate-driven attack, decay, sustain, and release |
+| `Adsr` | Gate-driven attack, decay, sustain, and release; `gate_on` rises from the current level |
 | `Biquad` | Low-pass, high-pass, and band-pass filtering |
 | `DelayLine` | Integer-sample delay with feedback |
 | `Gain` | In-place level scaling |

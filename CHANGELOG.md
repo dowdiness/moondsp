@@ -89,6 +89,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `Adsr::gate_on` starts the attack from the envelope's current
+  level instead of from 0, so a retrigger while a note still sounds rises
+  without a click; a zero-length attack still reaches 1 at once, and `reset`
+  still returns to silence. A graph `Adsr` gated on while it sounds now does
+  the same; a new voice is reset before its gate and still starts from
+  silence. `Adsr::tick()` no longer takes a `DspContext`, which it ignored
+  (#347).
 - **Breaking:** the worklet export `init_sample_store` takes the context's
   sample rate and loads the bank's `ping` and `burst` itself, so
   `web/sample-bank.js` sends only the recordings.

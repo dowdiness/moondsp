@@ -79,7 +79,7 @@ fn CompiledGraph::process_feedback_graph_impl(
           self.buffers[node_index].set(sample_index, value)
         }
         Adsr(env~, ..) => {
-          let value = env.tick(context)
+          let value = env.tick()
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }

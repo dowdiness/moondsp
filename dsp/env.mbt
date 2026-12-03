@@ -26,7 +26,9 @@ pub struct Adsr {
 
 ///|
 /// An envelope stage length in samples, fractional lengths allowed: at least
-/// 0, and infinite for a stage that never ends.
+/// 0, and infinite for a stage that never ends. A finite time whose product
+/// with the sample rate overflows is infinite: its stage holds the level
+/// where it is, and the level never becomes NaN.
 #valtype
 pub struct StageLength {
   priv samples : Double
@@ -123,10 +125,9 @@ pub fn Adsr::copy_state_from(self : Adsr, source : Adsr) -> Unit {
 }
 
 ///|
-/// Start a new note and enter the attack stage from silence.
+/// Start a new note: enter the attack stage from the current level, so a
+/// retrigger while the envelope still sounds rises without a click.
 pub fn Adsr::gate_on(self : Adsr) -> Unit {
-  self.level = 0.0
-  self.level_at_release = 0.0
   self.stage = EnvStage::Attack
 }
 
@@ -150,13 +151,7 @@ pub fn Adsr::reset(self : Adsr) -> Unit {
 
 ///|
 /// Advance the envelope by one sample.
-pub fn Adsr::tick(self : Adsr, _context : DspContext) -> Double {
-  self.tick_step()
-}
-
-///|
-/// Step the envelope by one sample.
-fn Adsr::tick_step(self : Adsr) -> Double {
+pub fn Adsr::tick(self : Adsr) -> Double {
   // WHY bounded loop: zero-length stages (e.g. attack=0) advance to the next
   // stage without producing a sample. The loop re-evaluates until a non-zero
   // stage is reached. Bound of 4 = number of ADSR stages, guaranteeing termination.
@@ -227,7 +222,7 @@ pub fn Adsr::process(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick_step())
+    output.set(index, self.tick())
   }
 
   for index = sample_count; index < output.length(); index = index + 1 {

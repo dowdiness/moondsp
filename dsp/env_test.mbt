@@ -120,3 +120,127 @@ test "prop: adsr output in [0, 1]" {
     max_success=100,
   )
 }
+
+///|
+test "adsr retrigger during release rises from the release level" {
+  let env = adsr(100.0, 100.0, 0.5, 100.0)
+  env.gate_on()
+  for _ in 0..<300 {
+    ignore(env.tick())
+  }
+  env.gate_off()
+  for _ in 0..<20 {
+    ignore(env.tick())
+  }
+  let release_level = env.level()
+  assert_true((release_level - 0.4).abs() < 1.0e-12)
+  env.gate_on()
+  let level = env.tick()
+  assert_true(env.stage() is @dsp.EnvStage::Attack)
+  assert_true(level >= release_level)
+  assert_true((level - (release_level + 0.01)).abs() < 1.0e-12)
+}
+
+///|
+test "adsr retrigger during sustain or decay rises from the current level" {
+  let sustaining = adsr(100.0, 100.0, 0.5, 100.0)
+  sustaining.gate_on()
+  for _ in 0..<300 {
+    ignore(sustaining.tick())
+  }
+  assert_true(sustaining.stage() is @dsp.EnvStage::Sustain)
+  sustaining.gate_on()
+  assert_true((sustaining.tick() - 0.51).abs() < 1.0e-12)
+  assert_true(sustaining.stage() is @dsp.EnvStage::Attack)
+
+  let decaying = adsr(100.0, 100.0, 0.5, 100.0)
+  decaying.gate_on()
+  for _ in 0..<110 {
+    ignore(decaying.tick())
+  }
+  assert_true(decaying.stage() is @dsp.EnvStage::Decay)
+  assert_true((decaying.level() - 0.95).abs() < 1.0e-12)
+  decaying.gate_on()
+  assert_true((decaying.tick() - 0.96).abs() < 1.0e-12)
+  assert_true(decaying.stage() is @dsp.EnvStage::Attack)
+}
+
+///|
+test "adsr retrigger with a zero attack reaches full scale at once" {
+  let env = adsr(0.0, 100.0, 0.5, 100.0)
+  env.gate_on()
+  for _ in 0..<200 {
+    ignore(env.tick())
+  }
+  env.gate_off()
+  for _ in 0..<20 {
+    ignore(env.tick())
+  }
+  env.gate_on()
+  // Full scale at once, then the first decay step in the same sample.
+  assert_true((env.tick() - (1.0 - 0.5 / 100.0)).abs() < 1.0e-12)
+  assert_true(env.stage() is @dsp.EnvStage::Decay)
+}
+
+///|
+test "a negative or NaN stage length is rejected" {
+  for samples in [-1.0, -1.0 / 0.0, 0.0 / 0.0] {
+    let result : Result[@dsp.StageLength, Error] = Ok(@dsp.StageLength(samples)) catch {
+      e => Err(e)
+    }
+    assert_true(result is Err(@dsp.InvalidStageLength(_)))
+  }
+}
+
+///|
+test "a sustain level outside 0 to 1 or NaN is rejected" {
+  for level in [-0.01, 1.01, -1.0 / 0.0, 1.0 / 0.0, 0.0 / 0.0] {
+    let result : Result[@dsp.SustainLevel, Error] = Ok(@dsp.SustainLevel(level)) catch {
+      e => Err(e)
+    }
+    assert_true(result is Err(@dsp.InvalidSustainLevel(_)))
+  }
+}
+
+///|
+test "stage length and sustain level accept their bounds" {
+  let env = adsr(0.0, 0.0, 0.0, 0.0)
+  env.gate_on()
+  assert_eq(env.tick(), 0.0)
+  assert_true(env.stage() is @dsp.EnvStage::Sustain)
+  let full = adsr(0.0, 0.0, 1.0, 0.0)
+  full.gate_on()
+  assert_eq(full.tick(), 1.0)
+}
+
+///|
+test "a stage time that overflows to infinite samples holds its level" {
+  // The largest time the graph allows: finite seconds whose product with the
+  // sample rate is infinite.
+  let samples = 1.0e308 * 48000.0
+  assert_true(samples == 1.0 / 0.0)
+  let held = adsr(samples, 0.0, 0.5, samples)
+  held.gate_on()
+  for _ in 0..<4 {
+    assert_eq(held.tick(), 0.0)
+  }
+  assert_true(held.stage() is @dsp.EnvStage::Attack)
+
+  let releasing = adsr(0.0, 0.0, 0.5, samples)
+  releasing.gate_on()
+  assert_eq(releasing.tick(), 0.5)
+  releasing.gate_off()
+  for _ in 0..<4 {
+    assert_eq(releasing.tick(), 0.5)
+  }
+  assert_true(releasing.stage() is @dsp.EnvStage::Release)
+  releasing.set_parameters(
+    attack=@dsp.StageLength(samples),
+    decay=@dsp.StageLength(samples),
+    sustain=@dsp.SustainLevel(0.5),
+    release=@dsp.StageLength(samples),
+  )
+  releasing.gate_on()
+  assert_eq(releasing.tick(), 0.5)
+  assert_false(releasing.level().is_nan())
+}

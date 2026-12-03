@@ -239,14 +239,12 @@ test "adsr zero times transition immediately" {
     sustain=SustainLevel(0.25),
     release=StageLength(0.0),
   )
-  let context = DspContext(sample_rate=SampleRate(1000.0), block_size=4)
-
   env.gate_on()
-  assert_eq(env.tick(context), 0.25)
+  assert_eq(env.tick(), 0.25)
   assert_true(env.stage() is EnvStage::Sustain)
 
   env.gate_off()
-  assert_eq(env.tick(context), 0.0)
+  assert_eq(env.tick(), 0.0)
   assert_true(env.stage() is EnvStage::Idle)
 }
 
@@ -282,7 +280,7 @@ test "adsr zero-sample process preserves state" {
   let buffer = AudioBuffer::filled(4, init=1.0)
 
   env.gate_on()
-  ignore(env.tick(DspContext(sample_rate=SampleRate(1000.0), block_size=4)))
+  ignore(env.tick())
   let level_before = env.level()
 
   env.process(context, buffer)

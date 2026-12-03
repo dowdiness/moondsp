@@ -64,7 +64,7 @@ pub fn Adsr::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Adsr::reset(Self) -> Unit
 pub fn Adsr::set_parameters(Self, attack~ : StageLength, decay~ : StageLength, sustain~ : SustainLevel, release~ : StageLength) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
-pub fn Adsr::tick(Self, DspContext) -> Double
+pub fn Adsr::tick(Self) -> Double
 
 pub struct AudioBuffer {
   // private fields
