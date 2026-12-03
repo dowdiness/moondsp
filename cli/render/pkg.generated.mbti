@@ -1,0 +1,66 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/cli/render"
+
+import {
+  "dowdiness/moondsp/cli/check",
+  "dowdiness/moondsp/player",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const RATE : Int32 = 48000
+
+pub fn dbfs(Double) -> Double?
+
+pub fn render(String, Map[String, Bytes], cycles? : Int32, tail_seconds~ : Double) -> Outcome raise RenderFailure
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror RenderFailure {
+  RenderFailure(String)
+}
+pub fn RenderFailure::message(Self) -> String
+
+// Types and methods
+pub enum Outcome {
+  Refused(@check.Report)
+  Rendered(Rendering)
+}
+
+pub struct Rendering {
+  kind : @player.ScoreKind
+  bpm : Double
+  samples : ReadOnlyArray[Double]
+  stats : Stats
+  sections : Array[Section]
+  section_stats : Array[Stats]
+}
+pub fn Rendering::to_json(Self, path~ : String, out~ : String?) -> @json.Json
+pub fn Rendering::to_text(Self, path~ : String, out~ : String?) -> String
+pub fn Rendering::wav(Self) -> Bytes raise RenderFailure
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Section {
+  part : String
+  name : String
+  start : Int32
+  end : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stats {
+  frames : Int32
+  peak : Double
+  rms : Double
+  clipped : Int32
+  leading_silence : Int32
+  brightness : Double?
+  onsets : Int32
+}
+pub fn Stats::notes_per_second(Self, Int32) -> Double
+pub fn Stats::of(ArrayView[Double], onsets~ : Int32) -> Self
+
+// Type aliases
+
+// Traits

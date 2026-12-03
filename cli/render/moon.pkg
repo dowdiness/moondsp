@@ -1,0 +1,27 @@
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/cli/check",
+  "dowdiness/moondsp/codec/flac",
+  "dowdiness/moondsp/codec/wav",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/render" @offline,
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/sounds",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/math",
+}
+
+import {
+  "dowdiness/moondsp/cli/bank",
+  "dowdiness/moondsp/codec/wav",
+  "moonbitlang/core/quickcheck" @cqc,
+  "moonbitlang/quickcheck" @qc,
+} for "test"
+
+import {
+  "moonbitlang/core/quickcheck" @cqc,
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

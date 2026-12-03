@@ -10,10 +10,30 @@ priv suberror UsageError {
 }
 
 ///|
+fn format_option() -> @argparse.OptionArg {
+  @argparse.OptionArg(
+    "format",
+    long="format",
+    default_values=["text"],
+    about="Report format: text or json.",
+  )
+}
+
+///|
+fn file_argument() -> @argparse.PositionArg {
+  @argparse.PositionArg(
+    "file",
+    num_args=@argparse.ValueRange::single(),
+    allow_hyphen_values=true,
+    about="Score file, or - for standard input.",
+  )
+}
+
+///|
 fn root_command() -> @argparse.Command {
   @argparse.Command(
     "moondsp",
-    about="Check Mini scores without a browser.",
+    about="Check and render Mini scores without a browser.",
     version="moondsp \{VERSION}",
     subcommand_required=true,
     subcommands=[
@@ -21,12 +41,7 @@ fn root_command() -> @argparse.Command {
         "check",
         about="Report whether the live editor and a player accept a score.",
         options=[
-          @argparse.OptionArg(
-            "format",
-            long="format",
-            default_values=["text"],
-            about="Report format: text or json.",
-          ),
+          format_option(),
           @argparse.OptionArg(
             "sample-rate",
             long="sample-rate",
@@ -40,14 +55,37 @@ fn root_command() -> @argparse.Command {
             about="Frames the player renders per block.",
           ),
         ],
-        positionals=[
-          @argparse.PositionArg(
-            "file",
-            num_args=@argparse.ValueRange::single(),
-            allow_hyphen_values=true,
-            about="Score file, or - for standard input.",
+        positionals=[file_argument()],
+      ),
+      @argparse.Command(
+        "render",
+        about="Render a score at 48000 Hz and report its levels by section.",
+        options=[
+          format_option(),
+          @argparse.OptionArg(
+            "out",
+            long="out",
+            about="Write the render to this file as 32-bit float WAV.",
+          ),
+          @argparse.OptionArg(
+            "cycles",
+            long="cycles",
+            about="Render this many cycles; a pattern needs it, a song defaults to its end.",
+          ),
+          @argparse.OptionArg(
+            "tail",
+            long="tail",
+            default_values=["2"],
+            about="Seconds rendered after the end, for releases and the room.",
+          ),
+          @argparse.OptionArg(
+            "samples",
+            long="samples",
+            env="MOONDSP_SAMPLES",
+            about="Directory of <name>.flac recordings to use instead of the built-in bank.",
           ),
         ],
+        positionals=[file_argument()],
       ),
     ],
   )
@@ -76,6 +114,7 @@ fn error_message(error : Error) -> String {
       @check.CheckError::UnsupportedFormat(sample_rate~, block_size~).message()
     @check.CheckError::UnreadableSource(error) =>
       @check.CheckError::UnreadableSource(error).message()
+    @render.RenderFailure(message) => message
     error => {
       let text = "\{error}"
       match text.strip_prefix("error: ") {
@@ -94,13 +133,14 @@ async fn dispatch() -> Int32 {
   }
   match name {
     "check" => run_check(matches)
+    "render" => run_render(matches)
     name => fail("unhandled subcommand: \{name}")
   }
 }
 
 ///|
-async fn run_check(matches : @argparse.Matches) -> Int32 {
-  let json = match value(matches, "format") {
+fn json_format(matches : @argparse.Matches) -> Bool raise {
+  match value(matches, "format") {
     "text" => false
     "json" => true
     other =>
@@ -108,15 +148,19 @@ async fn run_check(matches : @argparse.Matches) -> Int32 {
         "invalid value '\{other}' for '--format': expected text or json",
       )
   }
-  let sample_rate = positive_int(matches, "sample-rate")
-  let block_size = positive_int(matches, "block-size")
-  let path = value(matches, "file")
-  let text = if path == "-" {
+}
+
+///|
+async fn read_score(path : String) -> String {
+  if path == "-" {
     @stdio.stdin.text.read_all()
   } else {
     @fs.read_text(path)
   }
-  let report = @check.check(text, sample_rate~, block_size~)
+}
+
+///|
+async fn refused(report : @check.Report, path : String, json : Bool) -> Int32 {
   let output = if json {
     report.to_json(path~).stringify()
   } else {
@@ -128,6 +172,63 @@ async fn run_check(matches : @argparse.Matches) -> Int32 {
   } else {
     REFUSED
   }
+}
+
+///|
+async fn run_check(matches : @argparse.Matches) -> Int32 {
+  let json = json_format(matches)
+  let sample_rate = positive_int(matches, "sample-rate")
+  let block_size = positive_int(matches, "block-size")
+  let path = value(matches, "file")
+  let report = @check.check(read_score(path), sample_rate~, block_size~)
+  refused(report, path, json)
+}
+
+///|
+async fn run_render(matches : @argparse.Matches) -> Int32 {
+  let json = json_format(matches)
+  let cycles = matches.values
+    .get("cycles")
+    .map(_ => positive_int(matches, "cycles"))
+  let tail_text = value(matches, "tail")
+  let tail_seconds = @string.parse_double(tail_text) catch { _ => -1.0 }
+  guard tail_seconds >= 0.0 && tail_seconds <= 3600.0 else {
+    raise UsageError(
+      "invalid value '\{tail_text}' for '--tail': expected seconds from 0 to 3600",
+    )
+  }
+  let out = matches.values.get("out").map(_ => value(matches, "out"))
+  let bank = match matches.values.get("samples") {
+    Some(_) => read_bank(value(matches, "samples"))
+    None => @bank.files()
+  }
+  let path = value(matches, "file")
+  let outcome = @render.render(read_score(path), bank, cycles?, tail_seconds~)
+  let rendering = match outcome {
+    Rendered(rendering) => rendering
+    Refused(report) => return refused(report, path, json)
+  }
+  if out is Some(out) {
+    @fs.write_binary(out, rendering.wav())
+  }
+  let output = if json {
+    rendering.to_json(path~, out~).stringify()
+  } else {
+    rendering.to_text(path~, out~)
+  }
+  @stdio.stdout.text.write("\{output}\n")
+  0
+}
+
+///|
+async fn read_bank(dir : String) -> Map[String, Bytes] {
+  let bank = Map([])
+  for file in @fs.readdir(dir) {
+    if file.strip_suffix(".flac") is Some(name) {
+      bank[name.to_owned()] = @fs.read_binary("\{dir}/\{file}")
+    }
+  }
+  bank
 }
 
 ///|
