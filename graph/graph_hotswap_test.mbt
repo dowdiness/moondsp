@@ -266,7 +266,7 @@ test "compiled dsp hot swap mirrors runtime param changes into pending graph" {
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   assert_true(
     hot_swap.apply_control(
-      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.5),
+      @graph.GraphControl::set_param("gain", @graph.GraphParam::Amount, 0.5),
     )
     is Ok(_),
   )
@@ -319,7 +319,7 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
-  match hot_swap.set_param("gain", @graph.GraphParamSlot::Value0, 0.5) {
+  match hot_swap.set_param("gain", @graph.GraphParam::Amount, 0.5) {
     Err(@graph.GraphControlError::UnknownNode(name)) =>
       @debug.assert_eq(name, "gain")
     other =>
@@ -508,7 +508,7 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   assert_true(
     hot_swap.apply_control(
-      @graph.GraphControl::set_param("pan", @graph.GraphParamSlot::Value0, 1.0),
+      @graph.GraphControl::set_param("pan", @graph.GraphParam::Position, 1.0),
     )
     is Ok(_),
   )

@@ -48,7 +48,7 @@ fn graph_json_param(
   node : Json,
   key : String,
   index : Int32,
-  slot : @model.GraphParamSlot,
+  param : @model.GraphParam,
   defaults : Map[String, Double],
   bindings : Map[String, Array[Int32]],
   targets : Array[@runtime.GraphControlTarget],
@@ -69,7 +69,7 @@ fn graph_json_param(
         raise InvalidDescription("Unknown parameter \{name}", index)
       }
       ids.push(targets.length())
-      targets.push(@runtime.GraphControlTarget::Param("n\{index}", slot))
+      targets.push(@runtime.GraphControlTarget::Param("n\{index}", param))
       value
     }
     _ => graph_json_number(node, key, index)
@@ -137,7 +137,7 @@ fn decode_browser_graph(
             node,
             "frequency",
             index,
-            Value0,
+            Frequency,
             defaults,
             bindings,
             targets,
@@ -150,7 +150,7 @@ fn decode_browser_graph(
             node,
             "attack",
             index,
-            Value0,
+            Attack,
             defaults,
             bindings,
             targets,
@@ -159,7 +159,7 @@ fn decode_browser_graph(
             node,
             "decay",
             index,
-            Value1,
+            Decay,
             defaults,
             bindings,
             targets,
@@ -168,7 +168,7 @@ fn decode_browser_graph(
             node,
             "sustain",
             index,
-            Value2,
+            Sustain,
             defaults,
             bindings,
             targets,
@@ -177,7 +177,7 @@ fn decode_browser_graph(
             node,
             "release",
             index,
-            Value3,
+            Release,
             defaults,
             bindings,
             targets,
@@ -201,20 +201,12 @@ fn decode_browser_graph(
             node,
             "cutoff",
             index,
-            Value0,
+            Cutoff,
             defaults,
             bindings,
             targets,
           ),
-          q=graph_json_param(
-            node,
-            "q",
-            index,
-            Value1,
-            defaults,
-            bindings,
-            targets,
-          ),
+          q=graph_json_param(node, "q", index, Q, defaults, bindings, targets),
         )
       }
       { "type": String("gain"), .. } =>
@@ -224,7 +216,7 @@ fn decode_browser_graph(
             node,
             "gain",
             index,
-            Value0,
+            Amount,
             defaults,
             bindings,
             targets,

@@ -1,7 +1,7 @@
 ///|
 struct ExternalLoweredGraphFixture {
   document : @moondsp.GraphDocument
-  bindings : @moondsp.ControlBindingBuilder[String]
+  bindings : Array[@moondsp.ControlBinding[String]]
 }
 
 ///|
@@ -18,9 +18,18 @@ fn valid_external_lowering_fixture() -> ExternalLoweredGraphFixture raise @moond
       ("amp", @moondsp.DspNode::gain("osc", 0.3)),
       ("out", @moondsp.DspNode::output("amp")),
     ]),
-    bindings: @moondsp.ControlBindingBuilder()
-    .bind(key="freq", node="osc", slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key="gain", node="amp", slot=@moondsp.GraphParamSlot::Value0),
+    bindings: [
+      @moondsp.ControlBinding::graph(
+        key="freq",
+        node="osc",
+        param=@moondsp.GraphParam::Frequency,
+      ),
+      @moondsp.ControlBinding::graph(
+        key="gain",
+        node="amp",
+        param=@moondsp.GraphParam::Amount,
+      ),
+    ],
   }
 }
 
@@ -43,7 +52,9 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
   )
   let fixture = valid_external_lowering_fixture()
   let template = @moondsp.AnalyzedGraph::analyze(fixture.document)
-  let bindings = fixture.bindings.build(template).unwrap()
+  let bindings = @moondsp.BoundTemplate::of(template, fixture.bindings)
+    .unwrap()
+    .bindings()
   let compiled = @moondsp.Dsp::compile(template, context).unwrap()
   let controls : Map[String, Double] = { "freq": 660.0, "gain": 0.25 }
   let resolved = bindings.resolve_controls(key => controls.get(key))
@@ -86,10 +97,10 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     ]),
   )
   match @moondsp.Dsp::compile_result(current_template, context) {
-    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, slot, value)) => {
+    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
       @debug.assert_eq(node, "amp")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Gain)
-      @debug.assert_eq(slot, @moondsp.GraphParamSlot::Value0)
+      @debug.assert_eq(param, @moondsp.GraphParam::Amount)
       @debug.assert_eq(value, 1.0 / 0.0)
     }
     _ => fail("expected invalid generated graph to report InvalidParamValue")

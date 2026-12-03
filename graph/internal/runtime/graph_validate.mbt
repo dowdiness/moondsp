@@ -53,17 +53,18 @@ fn followed_channels(nodes : FixedArray[DspNode], index : Int32) -> Channels {
 ///|
 /// Infer each node's channel count over `nodes` in topological order, with
 /// feedback inputs resolved from their sources. `order[i]` is the position of
-/// `nodes[i]` before topological ordering; a node whose input has the wrong
-/// channel count is reported by that position, the first such node first.
+/// `nodes[i]` before topological ordering, which `node_name` names; the node
+/// first by that position whose input has the wrong channel count is reported.
 fn infer_channels(
   nodes : FixedArray[DspNode],
   order : Array[Int32],
   back_edge_input0_source : FixedArray[Int32],
   back_edge_input1_source : FixedArray[Int32],
   output : Channels,
+  node_name : (Int32) -> String,
 ) -> Result[FixedArray[Channels], GraphCompileError] {
   let channels = FixedArray::make(nodes.length(), Channels::Mono)
-  let mut error : GraphCompileError? = None
+  let mut error : (Channels, Channels)? = None
   let mut error_position = nodes.length()
   for index in 0..<nodes.length() {
     let node = nodes[index]
@@ -87,7 +88,7 @@ fn infer_channels(
       match needed_channels(node, slot, output) {
         Some(needed) if needed != got && order[index] < error_position => {
           error_position = order[index]
-          error = Some(WrongChannels(order[index], needed, got))
+          error = Some((needed, got))
         }
         _ => ()
       }
@@ -95,22 +96,30 @@ fn infer_channels(
     channels[index] = produced_channels(node, first_input)
   }
   match error {
-    Some(error) => Err(error)
+    Some((needed, got)) =>
+      Err(WrongChannels(node_name(error_position), needed, got))
     None => Ok(channels)
   }
 }
 
 ///|
-/// The first feedback edge into or out of the output node, by positions
-/// before topological ordering. Nothing reads the output.
+/// The first feedback edge into or out of the output node, naming nodes by
+/// their positions before topological ordering. Nothing reads the output.
 fn output_feedback_error(
   nodes : FixedArray[DspNode],
   order : Array[Int32],
   feedback_edges : FixedArray[(Int32, Int32, Int32)],
+  node_name : (Int32) -> String,
 ) -> GraphCompileError? {
   for edge in feedback_edges {
     if nodes[edge.0].kind() is Output || nodes[edge.1].kind() is Output {
-      return Some(InvalidFeedbackEdge(order[edge.0], order[edge.1], edge.2))
+      return Some(
+        InvalidFeedbackEdge(
+          node_name(order[edge.0]),
+          node_name(order[edge.1]),
+          edge.2,
+        ),
+      )
     }
   }
   None

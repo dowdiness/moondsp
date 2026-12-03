@@ -172,35 +172,35 @@ fn CompiledNode::update_envelope(
 /// Times are seconds, converted at the graph's `sample_rate` Hz.
 fn CompiledNode::set(
   self : CompiledNode,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
   sample_rate : Double,
 ) -> Unit {
-  match (self, slot) {
-    (Constant(_) as node, Value0) => node.value = value
-    (Oscillator(_) as node, Value0) => node.frequency = value
-    (SamplePlayer(_) as node, Value0) => node.number = value
-    (SamplePlayer(_) as node, Value1) => node.pitch = value
-    (SamplePlayer(_) as node, Value2) => node.speed = value
-    (SamplePlayer(_) as node, Value3) => node.begin = value
-    (SamplePlayer(_) as node, Value4) => node.end = value
-    (Adsr(_) as node, Value0 | Value1 | Value2 | Value3) => {
-      match slot {
-        Value0 => node.attack = value
-        Value1 => node.decay = value
-        Value2 => node.sustain = value
+  match (self, param) {
+    (Constant(_) as node, Value) => node.value = value
+    (Oscillator(_) as node, Frequency) => node.frequency = value
+    (SamplePlayer(_) as node, Number) => node.number = value
+    (SamplePlayer(_) as node, Pitch) => node.pitch = value
+    (SamplePlayer(_) as node, Speed) => node.speed = value
+    (SamplePlayer(_) as node, Begin) => node.begin = value
+    (SamplePlayer(_) as node, End) => node.end = value
+    (Adsr(_) as node, Attack | Decay | Sustain | Release) => {
+      match param {
+        Attack => node.attack = value
+        Decay => node.decay = value
+        Sustain => node.sustain = value
         _ => node.release = value
       }
       node.update_envelope(sample_rate)
     }
-    (Biquad(_) as node, Value0) => node.cutoff = value
-    (Biquad(_) as node, Value1) => node.q = value
-    (StereoBiquad(_) as node, Value0) => node.cutoff = value
-    (StereoBiquad(_) as node, Value1) => node.q = value
-    (Delay(line~, ..), Value0) => line.set_feedback(value)
+    (Biquad(_) as node, Cutoff) => node.cutoff = value
+    (Biquad(_) as node, Q) => node.q = value
+    (StereoBiquad(_) as node, Cutoff) => node.cutoff = value
+    (StereoBiquad(_) as node, Q) => node.q = value
+    (Delay(line~, ..), Feedback) => line.set_feedback(value)
     (Delay(line~, ..), DelayTime) =>
       line.set_delay_samples(seconds_to_samples(value, sample_rate))
-    (StereoDelay(left~, right~, ..), Value0) => {
+    (StereoDelay(left~, right~, ..), Feedback) => {
       left.set_feedback(value)
       right.set_feedback(value)
     }
@@ -209,12 +209,12 @@ fn CompiledNode::set(
       left.set_delay_samples(delay)
       right.set_delay_samples(delay)
     }
-    (Gain(_) as node, Value0) => node.amount = value
-    (EnvelopeGain(_) as node, Value0) => node.amount = value
-    (StereoGain(_) as node, Value0) => node.amount = value
-    (Clip(_) as node, Value0) => node.threshold = value
-    (StereoClip(_) as node, Value0) => node.threshold = value
-    (Pan(_) as node, Value0) => node.position = value
+    (Gain(_) as node, Amount) => node.amount = value
+    (EnvelopeGain(_) as node, Amount) => node.amount = value
+    (StereoGain(_) as node, Amount) => node.amount = value
+    (Clip(_) as node, Threshold) => node.threshold = value
+    (StereoClip(_) as node, Threshold) => node.threshold = value
+    (Pan(_) as node, Position) => node.position = value
     _ => ()
   }
 }

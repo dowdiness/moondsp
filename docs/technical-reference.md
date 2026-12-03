@@ -748,7 +748,7 @@ Current runtime control support:
   runtime-control entrypoint. Direct compiled mono/stereo graphs and their
   hot-swap/topology wrappers all return `Result[Unit, GraphControlError]` and
   report the specific rejection reason (`UnknownNode`, `OrphanNode`,
-  `InvalidGateNode`, `InvalidSlotForNode`, `InvalidParamValue`) when a control
+  `InvalidGateNode`, `InvalidParamForNode`, `InvalidParamValue`) when a control
   is refused.
 - hot-swap and topology wrappers participate in the same `GraphControllable`
   trait surface; the trait returns `Result[Unit, GraphControlError]` so
@@ -759,12 +759,12 @@ Current runtime control support:
   in the order written.
 - per-kind convenience methods on every wrapper:
   - `gate_on(node)` / `gate_off(node)` for `Adsr`
-  - `set_param(node, slot, value)` for selected numeric params
+  - `set_param(node, param, value)` for selected numeric params
     (`Gain`, `Clip`, `Biquad`, `Delay`, `Constant`, `Oscillator`, `Pan`)
   - all return `Result[Unit, GraphControlError]` with the same rejection
     reasons as `apply_control(...)`
 - `Delay` exposes a node-local feedback coefficient:
-  `Value0 = feedback` and `DelayTime = delay time in seconds`
+  `Feedback` and `DelayTime = delay time in seconds`
 - integration coverage now includes successful runtime `Biquad` retunes in
   compiled mono graphs for `LowPass`, `HighPass`, and `BandPass`
 - the current graph tests also include directional runtime-retune assertions for
@@ -800,23 +800,23 @@ Current runtime control support:
   mono `z^-1` loop before `Pan` plus live loop-gain retuning and directional
   pan behavior in the AudioWorklet pipeline
 
-Current `set_param(node, slot, value)` support matrix:
+Current `set_param(node, param, value)` support matrix:
 
-| Node kind | Supported slots | Notes |
+| Node kind | Settable params | Notes |
 |-----------|-----------------|-------|
-| `Constant` | `Value0` | Finite values only |
-| `Oscillator` | `Value0` | Finite frequency values only |
+| `Constant` | `Value` | Finite values only |
+| `Oscillator` | `Frequency` | Finite frequency values only |
 | `Oscillator` (FM mode) | none | FM mode: frequency comes from input buffer, no runtime freq param |
 | `Noise` | none | No runtime seed update yet |
-| `SamplePlayer` | `Value0`–`Value4` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
-| `Adsr` | `Value0`–`Value3` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
-| `Biquad` | `Value0`, `Value1` | `Value0 = cutoff`, `Value1 = q`; validated against the compile-time sample rate |
-| `Delay` | `Value0`, `DelayTime` | `Value0 = feedback`; finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Slots and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
-| `Gain` | `Value0` | Finite gain only |
+| `SamplePlayer` | `Number`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
+| `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
+| `Biquad` | `Cutoff`, `Q` | Validated against the compile-time sample rate |
+| `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
+| `Gain` | `Amount` | Finite gain only |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
-| `Clip` | `Value0` | Positive finite threshold only |
-| `Pan` | `Value0` | Finite pan position only |
+| `Clip` | `Threshold` | Positive finite threshold only |
+| `Pan` | `Position` | Finite pan position only |
 | `StereoMixDown` | none | Fixed equal-weight fold-down: `0.5 * (left + right)` |
 | `Output` | none | No runtime params |
 
@@ -877,8 +877,8 @@ between render blocks:
 ```moonbit
 compiled.apply_controls([
   GraphControl::gate_on("env"),
-  GraphControl::set_param("amp", GraphParamSlot::Value0, 0.5),
-  GraphControl::set_param("filter", GraphParamSlot::Value0, 1200.0),
+  GraphControl::set_param("amp", GraphParam::Amount, 0.5),
+  GraphControl::set_param("filter", GraphParam::Cutoff, 1200.0),
 ]).unwrap()
 compiled.process(context, output)
 ```
@@ -886,7 +886,7 @@ compiled.process(context, output)
 `apply_controls(...)` returns `Result[Unit, GraphControlError]`; the
 example uses `.unwrap()` for brevity, but real callers typically pattern
 match on the specific rejection reason (`UnknownNode`,
-`InvalidSlotForNode`, `InvalidParamValue`, etc.).
+`InvalidParamForNode`, `InvalidParamValue`, etc.).
 
 Current semantics:
 
@@ -911,7 +911,7 @@ engine.
 Current limits of the control-frame model:
 
 - controls are still block-boundary updates, not sample-accurate events
-- runtime-updatable slots are still limited to the support matrix above
+- runtime-updatable params are still limited to the support matrix above
 - `GraphControl` still does not cover topology changes or stereo graph routing
   changes directly; hot-swap and the first topology-edit slice remain separate
   wrapper APIs in this phase
@@ -929,16 +929,14 @@ Current semantics:
 
 - `VoicePool` is the low-level polyphonic mono-voice allocator and mixer
   with priority stealing, per-slot template snapshots, and per-voice pan gains
-- `BoundVoicePool` owns both a `VoicePool` and the `ControlBindingMap` proven
-  against that pool's current `AnalyzedGraph`
-- `BoundVoicePool(...)` analyzes the template once, validates voice-pool
-  requirements, and builds bindings against the same analyzed template
-- `BoundVoicePool::set_template(...)` is transactional:
-  - it analyzes and validates the replacement template first
-  - it builds the replacement `ControlBindingMap` against that replacement
-    template before mutating the live pool
-  - if validation or binding fails, the previous template and bindings remain
-    active
+- `BoundVoicePool` owns both a `VoicePool` and the `ControlBindingMap` of a
+  `BoundTemplate`, proven against that pool's current `AnalyzedGraph`
+- `BoundTemplate::of(graph, bindings)` validates bindings against the analyzed
+  template; `BoundVoicePool(template, ...)` validates voice-pool requirements
+  against the template's graph
+- `BoundVoicePool::set_template(template)` is transactional:
+  - it validates the replacement template's graph first
+  - if validation fails, the previous template and bindings remain active
 - `BoundVoicePool::note_on(controls)` takes any `@control.ControlSource`
   (a pattern event's `@pattern.Controls`, or a `Map[Control, Double]` of fixed
   controls), writes each bound key's onset value to its targets in binding
@@ -947,7 +945,7 @@ Current semantics:
   `note_on_graph_controls(...)`, which applies the batch to the template's
   defaults or starts no voice when a control is rejected. Stable-template
   hosts with a fixed four-parameter note-on layout resolve each parameter
-  once with `param_target(node, slot)` and call `note_on_params4_id(...)`,
+  once with `param_target(node, param)` and call `note_on_params4_id(...)`,
   which returns a packed primitive handle id, or a negative id when a target
   belongs to an earlier template.
 - voice-control validation and application target already-sounding voices by
@@ -986,10 +984,10 @@ Current semantics:
   send as a normalized `0..1` value; it is not a graph control and does not
   add reverb nodes to each voice.
 - The browser note/chord template binds Mini `lpf` and `hpf` controls to each
-  biquad's `Value0` cutoff slot. When `.lpf(hz, resonance)` or
+  biquad's `Cutoff`. When `.lpf(hz, resonance)` or
   `.hpf(hz, resonance)` includes its optional second argument, the corresponding
-  `lpf_resonance` or `hpf_resonance` control targets that filter's `Value1` Q
-  slot. Omitting resonance preserves the template default Q of `0.707`; drum
+  `lpf_resonance` or `hpf_resonance` control targets that filter's `Q`.
+  Omitting resonance preserves the template default Q of `0.707`; drum
   templates remain unbound and retain their authored filter shape.
 - Quoted Mini notation lowers `~` to a silent sequence member: it emits no event
   but still occupies one equal subdivision of its containing layer. `Pat::gate`
@@ -1221,7 +1219,7 @@ Current limits:
 - direct `queue_swap(...)` does not migrate history; it adopts the supplied
   replacement graph's existing state
 - in-flight control mirroring requires both graphs to accept the same
-  named node / slot updates during the crossfade window
+  named node / param updates during the crossfade window
 - topology edits support both single-node and multi-node operations:
   - `GraphTopologyEdit::replace_node(...)` replaces one named node
   - `GraphTopologyEdit::rewire_input(...)` retargets one existing input edge

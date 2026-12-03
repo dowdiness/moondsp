@@ -25,14 +25,14 @@ pub fn AnalyzedGraph::names(Self) -> FixedArray[String]
 pub fn AnalyzedGraph::node_at(Self, Int32) -> @model.DspNode
 pub fn AnalyzedGraph::not_equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::optimized_nodes(Self) -> Array[@model.DspNode]
-pub fn AnalyzedGraph::param_target(Self, String, @model.GraphParamSlot) -> Result[@model.ParamTarget, ParamTargetError]
+pub fn AnalyzedGraph::param_target(Self, String, @model.GraphParam) -> Result[@model.ParamTarget, ParamTargetError]
 pub fn AnalyzedGraph::position(Self, String) -> Int32
 pub impl Eq for AnalyzedGraph
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ParamTargetError {
   UnknownNode
-  SlotNotSettable
+  ParamNotSettable
   NodeEliminated
 }
 pub fn ParamTargetError::equal(Self, Self) -> Bool

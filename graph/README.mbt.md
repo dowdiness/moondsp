@@ -36,9 +36,9 @@ and low-level sample processing:
 |---|---|---|
 | **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
 | **Compilation** | `AnalyzedGraph`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `Dsp::compile_result`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile_result`, `StereoDsp::process` |
-| **Runtime Control** | `GraphControl`, `GraphParamSlot`, `ControlBindingMap` | `GraphControl::set_param`, `GraphControl::gate_on`, `GraphControl::gate_off`, `Dsp::apply_control`, `Dsp::apply_controls`, `ControlBindingMap::resolve_controls` |
+| **Runtime Control** | `GraphControl`, `GraphParam`, `BoundTemplate`, `ControlBindingMap` | `GraphControl::set_param`, `GraphControl::gate_on`, `GraphControl::gate_off`, `Dsp::apply_control`, `Dsp::apply_controls`, `BoundTemplate::of`, `ControlBindingMap::resolve_controls` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
-| **Diagnostics & Errors** | `GraphCompileError`, `GraphControlError`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid slots, input mismatches, or hot-swap capacity differences |
+| **Diagnostics & Errors** | `GraphCompileError`, `GraphControlError`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, input mismatches, or hot-swap capacity differences |
 
 ## Analyze, compile, process
 
@@ -147,7 +147,7 @@ test "retune a compiled graph" {
 
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param("amp", @graph.GraphParamSlot::Value0, 0.75),
+      @graph.GraphControl::set_param("amp", @graph.GraphParam::Amount, 0.75),
     )
     is Ok(_),
   )
@@ -156,9 +156,9 @@ test "retune a compiled graph" {
 }
 ```
 
-The supported parameter slot depends on the node kind. Gate controls apply only
-to `Adsr` nodes. See the technical reference for the current slot matrix and
-validation rules.
+The settable parameters depend on the node kind. Gate controls apply only
+to `Adsr` nodes. See the technical reference for the current parameter matrix
+and validation rules.
 
 ## Mono and stereo runtimes
 

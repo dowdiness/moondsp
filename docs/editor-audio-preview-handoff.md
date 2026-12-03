@@ -13,7 +13,7 @@ An editor or external graph DSL owns the authoring model:
 - graph node names, stable across edits; MoonDsp addresses nodes by these
   names;
 - control declarations: stable control keys, target node names, target
-  `GraphParamSlot`s, and declaration source ranges;
+  `GraphParam`s, and declaration source ranges;
 - source-language diagnostics before a `GraphDocument` exists;
 - the last-good source/lowering snapshot when the current edit is invalid.
 
@@ -21,7 +21,7 @@ MoonDsp owns runtime artifacts and validation at the graph boundary:
 
 - `AnalyzedGraph::analyze(GraphDocument)` as the single crossing from an
   authoring graph snapshot to a template artifact;
-- `ControlBindingBuilder::build(template)` validation against that template;
+- `BoundTemplate::of(template, bindings)` validation against that template;
 - `Dsp::compile_result` / `StereoDsp::compile_result`
   diagnostics for MoonDsp graph rejection;
 - `GraphControl` / `ControlBindingMap` runtime-control validation;
@@ -96,7 +96,7 @@ Use topology analysis and replacement when the authoring graph snapshot changes:
   graph routing shape;
 - changing graph-authored static defaults encoded in `DspNode` values;
 - adding/removing a control declaration, changing a control key, or changing a
-  declaration's target node name or `GraphParamSlot`;
+  declaration's target node name or `GraphParam`;
 - rebuilding or replacing a prepared template selected by Mini or another
   external pattern/control layer.
 
@@ -106,8 +106,8 @@ Topology replacement flow:
 normalized authoring graph revision
   -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
-  -> rebuild ControlBindingBuilder from stable declarations
-  -> ControlBindingBuilder::build(template)
+  -> rebuild ControlBindings from stable declarations
+  -> BoundTemplate::of(template, bindings)
   -> Dsp::compile_result / StereoDsp::compile_result
   -> queue hot-swap, queue topology controller edit, or BoundVoicePool::set_template
   -> publish at the next block boundary
@@ -151,8 +151,8 @@ either graph rejects the batch, neither graph is mutated.
 Canopy should keep source mapping data alongside each authoring revision:
 
 - node name -> source ranges for the node, each input slot, and each
-  parameter slot;
-- stable control key -> declaration source range and target node name/slot;
+  parameter;
+- stable control key -> declaration source range and target node name/param;
 - edit-batch item -> source range for topology controller diagnostics.
 
 Use those maps as follows:
@@ -166,10 +166,10 @@ Use those maps as follows:
 - `ControlBindingError` reports a key or node name. Map keys through the
   control declaration table, and node names to their source ranges.
 - `GraphCompileError` names the authoring node. Map the name to the narrowest
-  known source range for the reported input slot or `GraphParamSlot`. Global
+  known source range for the reported input slot or `GraphParam`. Global
   compile errors such as missing/multiple outputs should highlight the graph or
   terminal declaration region.
-- `GraphControlError` reports the node name and slot/kind. Map it through the
+- `GraphControlError` reports the node name and param/kind. Map it through the
   active preview revision's source map and show it as a rejected parameter
   update, not as a topology failure.
 - `GraphTopologyQueueError::InvalidEdit(error)` carries a `GraphDocumentError`.

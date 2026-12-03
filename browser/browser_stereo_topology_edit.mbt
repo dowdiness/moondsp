@@ -91,7 +91,7 @@ pub fn process_compiled_stereo_topology_edit_block(
     topology.apply_control(
       @moondsp.GraphControl::set_param(
         "level",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Value,
         stereo_topo_edit_level.val,
       ),
     ) {

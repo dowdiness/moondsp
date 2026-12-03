@@ -162,12 +162,8 @@ test "mounted control batches are atomic and lifecycle-aware" {
   let sound = engine.mount(patch(440.0))
   let rejected = try {
     sound.apply_controls([
-      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 0.2),
-      @graph.GraphControl::set_param(
-        "gain",
-        @graph.GraphParamSlot::DelayTime,
-        1.0,
-      ),
+      @graph.GraphControl::set_param("gain", @graph.GraphParam::Amount, 0.2),
+      @graph.GraphControl::set_param("gain", @graph.GraphParam::DelayTime, 1.0),
     ])
     None
   } catch {
@@ -176,10 +172,10 @@ test "mounted control batches are atomic and lifecycle-aware" {
   guard rejected
     is Some(
       @engine.GraphEngineError::ControlRejected(
-        @graph.GraphControlError::InvalidSlotForNode(
+        @graph.GraphControlError::InvalidParamForNode(
           "gain",
           @graph.DspNodeKind::Gain,
-          @graph.GraphParamSlot::DelayTime,
+          @graph.GraphParam::DelayTime,
         ),
       ),
     ) else {
@@ -206,11 +202,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   engine.close()
   let after_close = try {
     other.apply_controls([
-      @graph.GraphControl::set_param(
-        "osc",
-        @graph.GraphParamSlot::Value0,
-        440.0,
-      ),
+      @graph.GraphControl::set_param("osc", @graph.GraphParam::Frequency, 440.0),
     ])
     None
   } catch {
@@ -317,7 +309,7 @@ test "public controls reject orphan targets atomically without changing defaults
       @graph.GraphControl::gate_on("env"),
       @graph.GraphControl::set_param(
         "osc1",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Frequency,
         440.0,
       ),
     ])

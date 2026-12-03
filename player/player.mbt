@@ -166,11 +166,17 @@ pub suberror SetupError {
   /// The scheduler cannot run the context's sample rate and block size.
   UnsupportedFormat
   /// A drum's graph makes no voice pool.
-  InvalidDrum(@score.Drum, @moondsp.BoundVoicePoolError)
+  InvalidDrum(@score.Drum, @moondsp.VoicePoolError)
   /// An instrument's template makes no voice pool.
-  InvalidInstrument(@score.Instrument, @moondsp.BoundVoicePoolError)
+  InvalidInstrument(@score.Instrument, @moondsp.VoicePoolError)
+  /// An instrument's template binds a target its graph does not have, or one
+  /// target twice.
+  InvalidInstrumentBindings(
+    @score.Instrument,
+    @moondsp.ControlBindingError[@moondsp.Control],
+  )
   /// The sampler's voice makes no voice pool.
-  InvalidSampler(@moondsp.BoundVoicePoolError)
+  InvalidSampler(@moondsp.VoicePoolError)
 }
 
 ///|
@@ -181,6 +187,8 @@ pub fn SetupError::message(self : SetupError) -> String {
       "the \{drum.name()} drum makes no voice pool: \{error}"
     InvalidInstrument(instrument, error) =>
       "the \{instrument.name()} instrument makes no voice pool: \{error}"
+    InvalidInstrumentBindings(instrument, error) =>
+      "the \{instrument.name()} instrument's bindings are invalid: \{error}"
     InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
   }
 }

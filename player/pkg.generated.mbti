@@ -42,9 +42,10 @@ pub fn ScoreError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
   UnsupportedFormat
-  InvalidDrum(@score.Drum, @voice.BoundVoicePoolError)
-  InvalidInstrument(@score.Instrument, @voice.BoundVoicePoolError)
-  InvalidSampler(@voice.BoundVoicePoolError)
+  InvalidDrum(@score.Drum, @voice.VoicePoolError)
+  InvalidInstrument(@score.Instrument, @voice.VoicePoolError)
+  InvalidInstrumentBindings(@score.Instrument, @graph.ControlBindingError[@control.Control])
+  InvalidSampler(@voice.VoicePoolError)
 }
 pub fn SetupError::message(Self) -> String
 
@@ -65,7 +66,7 @@ pub fn FaultReason::to_repr(Self) -> @debug.Repr
 pub(all) struct NoteTemplate {
   graph : @graph.AnalyzedGraph
   pitch_node : String
-  pitch_slot : @graph.GraphParamSlot
+  pitch_param : @graph.GraphParam
   controls : Array[@graph.ControlBinding[@control.Control]]
   voices : Int32
 }

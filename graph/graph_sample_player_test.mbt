@@ -90,16 +90,16 @@ test "a sample player rejects non-finite params at compile and at runtime" {
     ),
     context,
   ).unwrap()
-  assert_true(graph.set_param("player", Value2, 2.0) is Ok(_))
+  assert_true(graph.set_param("player", Speed, 2.0) is Ok(_))
   assert_true(
-    graph.set_param("player", Value1, nan) is Err(InvalidParamValue(_, _, _, _)),
+    graph.set_param("player", Pitch, nan) is Err(InvalidParamValue(_, _, _, _)),
   )
   assert_true(
-    graph.set_param("player", Value4, nan) is Err(InvalidParamValue(_, _, _, _)),
+    graph.set_param("player", End, nan) is Err(InvalidParamValue(_, _, _, _)),
   )
   assert_true(
     graph.set_param("player", DelayTime, 1.0)
-    is Err(InvalidSlotForNode(_, _, _)),
+    is Err(InvalidParamForNode(_, _, _)),
   )
 }
 

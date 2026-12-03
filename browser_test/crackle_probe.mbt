@@ -173,10 +173,10 @@ pub fn crackle_probe_reset() -> Unit {
 /// Run a Phase-1 crackle probe. Route ids:
 /// 0 = direct tick_waveform loop; 1 = direct process_waveform;
 /// 2 = Dsp oscillator(waveform, freq);
-/// 3 = Dsp oscillator(waveform, placeholder) + Value0 control;
+/// 3 = Dsp oscillator(waveform, placeholder) + Frequency control;
 /// 4 = Dsp oscillator_from(constant(freq), waveform);
 /// 5 = Dsp oscillator_from(controlled constant, waveform);
-/// 6 = BoundVoicePool note_on(Map([(Note, freq)])) binding to Value0;
+/// 6 = BoundVoicePool note_on(Map([(Note, freq)])) binding to Frequency;
 /// 7 = BoundVoicePool browser-synth-shape clone with selectable waveform.
 /// Waveform ids: 0=Sine, 1=Saw, 2=Square, 3=Triangle.
 /// Route 7 has no direct oscillator reference; residual metrics are disabled
@@ -861,7 +861,11 @@ fn crackle_probe_stream_compiled_state(
               } else {
                 "frequency"
               },
-              @moondsp.GraphParamSlot::Value0,
+              if route_id == 3 {
+                @moondsp.GraphParam::Frequency
+              } else {
+                @moondsp.GraphParam::Value
+              },
               freq_hz,
             ),
           ])
@@ -893,18 +897,18 @@ fn crackle_probe_stream_voice_pool_state(
       ("out", @moondsp.DspNode::output("osc")),
     ]),
   )
-  try
-    @moondsp.BoundVoicePool(
-      template,
-      context,
-      @moondsp.ControlBindingBuilder().bind(
-        key=@moondsp.Control::Note,
-        node="osc",
-        slot=@moondsp.GraphParamSlot::Value0,
-      ),
-      max_voices=1,
-    )
-  catch {
+  let bindings = [
+    @moondsp.ControlBinding::graph(
+      key=@moondsp.Control::Note,
+      node="osc",
+      param=@moondsp.GraphParam::Frequency,
+    ),
+  ]
+  guard @moondsp.BoundTemplate::of(template, bindings) is Ok(bound) else {
+    crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
+    return None
+  }
+  try @moondsp.BoundVoicePool(bound, context, max_voices=1) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None
@@ -965,18 +969,18 @@ fn crackle_probe_stream_browser_synth_shape_state(
       ("out", @moondsp.DspNode::output("filter")),
     ]),
   )
-  try
-    @moondsp.BoundVoicePool(
-      template,
-      context,
-      @moondsp.ControlBindingBuilder().bind(
-        key=@moondsp.Control::Note,
-        node="osc",
-        slot=@moondsp.GraphParamSlot::Value0,
-      ),
-      max_voices=1,
-    )
-  catch {
+  let bindings = [
+    @moondsp.ControlBinding::graph(
+      key=@moondsp.Control::Note,
+      node="osc",
+      param=@moondsp.GraphParam::Frequency,
+    ),
+  ]
+  guard @moondsp.BoundTemplate::of(template, bindings) is Ok(bound) else {
+    crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
+    return None
+  }
+  try @moondsp.BoundVoicePool(bound, context, max_voices=1) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None

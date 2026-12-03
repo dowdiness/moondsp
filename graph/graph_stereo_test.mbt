@@ -81,7 +81,7 @@ test "compiled stereo dsp preserves constant-fed mono gain controls" {
 
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param("gain", @graph.GraphParamSlot::Value0, 2.0),
+      @graph.GraphControl::set_param("gain", @graph.GraphParam::Amount, 2.0),
     )
     is Ok(_),
   )
@@ -251,7 +251,7 @@ test "compiled stereo dsp apply_control updates pan position" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "pan",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Position,
         PAN_HARD_RIGHT,
       ),
     )
@@ -289,7 +289,7 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_gain",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Amount,
         HALF_GAIN,
       ),
     )
@@ -299,7 +299,7 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_clip",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Threshold,
         STEREO_CLIP_THRESHOLD,
       ),
     )
@@ -347,7 +347,7 @@ test "compiled stereo dsp runtime params update stereo biquad" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_filter",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Cutoff,
         HALF_GAIN * LOWPASS_CUTOFF,
       ),
     )
@@ -355,11 +355,7 @@ test "compiled stereo dsp runtime params update stereo biquad" {
   )
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_filter",
-        @graph.GraphParamSlot::Value1,
-        1.2,
-      ),
+      @graph.GraphControl::set_param("stereo_filter", @graph.GraphParam::Q, 1.2),
     )
     is Ok(_),
   )
@@ -395,7 +391,7 @@ test "compiled stereo dsp runtime params update stereo delay" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelayTime,
+        @graph.GraphParam::DelayTime,
         DELAY_TIME,
       ),
     )
@@ -447,7 +443,7 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
     retuned.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Feedback,
         DELAY_FEEDBACK,
       ),
     )
@@ -486,12 +482,12 @@ test "compiled stereo dsp apply_controls updates pan and source together" {
     compiled.apply_controls([
       @graph.GraphControl::set_param(
         "constant",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Value,
         HALF_GAIN,
       ),
       @graph.GraphControl::set_param(
         "pan",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Position,
         PAN_CENTER,
       ),
     ])
@@ -535,7 +531,7 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelayTime,
+        @graph.GraphParam::DelayTime,
         -1.0 / STANDARD_SAMPLE_RATE,
       ),
     )
@@ -546,7 +542,7 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelayTime,
+        @graph.GraphParam::DelayTime,
         5.0 / STANDARD_SAMPLE_RATE,
       ),
     )
@@ -557,7 +553,7 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelayTime,
+        @graph.GraphParam::DelayTime,
         3.0 / STANDARD_SAMPLE_RATE,
       ),
     )
@@ -590,11 +586,7 @@ test "compiled dsp folds stereo graph back to mono output" {
   }
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "mixdown",
-        @graph.GraphParamSlot::Value0,
-        1.0,
-      ),
+      @graph.GraphControl::set_param("mixdown", @graph.GraphParam::Amount, 1.0),
     )
     is Err(_),
   )
@@ -624,7 +616,7 @@ test "compiled dsp runtime params update stereo document before mixdown" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_gain",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Amount,
         HALF_GAIN,
       ),
     )
@@ -634,7 +626,7 @@ test "compiled dsp runtime params update stereo document before mixdown" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_clip",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Threshold,
         STEREO_CLIP_THRESHOLD,
       ),
     )
@@ -649,12 +641,12 @@ test "compiled dsp runtime params update stereo document before mixdown" {
     compiled.apply_controls([
       @graph.GraphControl::set_param(
         "stereo_gain",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Amount,
         UNIT_SAMPLE,
       ),
       @graph.GraphControl::set_param(
         "stereo_clip",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Threshold,
         UNIT_SAMPLE,
       ),
     ])
@@ -693,7 +685,7 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_filter",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Cutoff,
         HALF_GAIN * LOWPASS_CUTOFF,
       ),
     )
@@ -701,11 +693,7 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
   )
   assert_true(
     compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_filter",
-        @graph.GraphParamSlot::Value1,
-        1.2,
-      ),
+      @graph.GraphControl::set_param("stereo_filter", @graph.GraphParam::Q, 1.2),
     )
     is Ok(_),
   )
@@ -772,7 +760,7 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::DelayTime,
+        @graph.GraphParam::DelayTime,
         DELAY_TIME,
       ),
     )
@@ -819,7 +807,7 @@ test "compiled dsp runtime params update stereo delay feedback before mixdown" {
     retuned.apply_control(
       @graph.GraphControl::set_param(
         "stereo_delay",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Feedback,
         DELAY_FEEDBACK,
       ),
     )

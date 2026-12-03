@@ -77,12 +77,12 @@ pub fn process_compiled_block(
   if graph.apply_controls([
       @moondsp.GraphControl::set_param(
         "constant",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Value,
         bounded_feedback_constant(freq),
       ),
       @moondsp.GraphControl::set_param(
         "gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         bounded_feedback_gain(gain),
       ),
     ])

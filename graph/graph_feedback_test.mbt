@@ -48,7 +48,7 @@ test "compiled dsp runtime gain update retunes accepted feedback cycle" {
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "gain",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Amount,
         QUARTER_SAMPLE,
       ),
     )
@@ -132,7 +132,7 @@ test "compiled dsp runtime delay update matches fixed feedback loop compile" {
     runtime_compiled.apply_control(
       @graph.GraphControl::set_param(
         "delay",
-        @graph.GraphParamSlot::DelayTime,
+        @graph.GraphParam::DelayTime,
         DELAY_TIME,
       ),
     )
@@ -204,7 +204,7 @@ test "compiled dsp runtime biquad update matches fixed feedback loop compile" {
     runtime_compiled.apply_control(
       @graph.GraphControl::set_param(
         "filter",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Cutoff,
         retuned_cutoff,
       ),
     )
@@ -287,7 +287,7 @@ test "compiled stereo dsp runtime gain update retunes accepted mono feedback cyc
     compiled.apply_control(
       @graph.GraphControl::set_param(
         "gain",
-        @graph.GraphParamSlot::Value0,
+        @graph.GraphParam::Amount,
         QUARTER_SAMPLE,
       ),
     )

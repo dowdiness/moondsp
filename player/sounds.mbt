@@ -1,23 +1,23 @@
 ///|
 /// Mini's voice-frame keys, which every pool binds.
-fn voice_frame_bindings() -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
-  let bindings : @moondsp.ControlBindingBuilder[@moondsp.Control] = @moondsp.ControlBindingBuilder()
-  bindings
-  .bind_voice(key=Gain, param=Gain)
-  .bind_voice(key=Pan, param=Pan)
-  .bind_voice(key=Room, param=Send)
+fn voice_frame_bindings() -> Array[@moondsp.ControlBinding[@moondsp.Control]] {
+  [
+    @moondsp.ControlBinding::voice(key=Gain, param=Gain),
+    @moondsp.ControlBinding::voice(key=Pan, param=Pan),
+    @moondsp.ControlBinding::voice(key=Room, param=Send),
+  ]
 }
 
 ///|
-/// `bindings` with each of `controls` added, in order.
-fn with_controls(
-  bindings : @moondsp.ControlBindingBuilder[@moondsp.Control],
-  controls : Array[@moondsp.ControlBinding[@moondsp.Control]],
-) -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
-  for control in controls {
-    ignore(bindings.add(control))
+/// `graph` bound to `bindings`, which the player makes valid for it.
+fn bound(
+  graph : @moondsp.AnalyzedGraph,
+  bindings : Array[@moondsp.ControlBinding[@moondsp.Control]],
+) -> @moondsp.BoundTemplate[@moondsp.Control] {
+  match @moondsp.BoundTemplate::of(graph, bindings) {
+    Ok(template) => template
+    Err(error) => abort("the player's bindings are valid: \{error}")
   }
-  bindings
 }
 
 ///|
@@ -25,16 +25,15 @@ fn with_controls(
 fn make_drum_pool(
   graph : @moondsp.AnalyzedGraph,
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise @moondsp.BoundVoicePoolError {
+) -> @moondsp.BoundVoicePool raise @moondsp.VoicePoolError {
   @moondsp.BoundVoicePool(
     // 8 voices = defensive headroom for .jux(f) patterns where f causes
     // same-sound overlap (e.g. the demo's hh*16? layer puts left's hh at
     // slot t and right's hh at slot 1-t — frequent coincidence at fine
     // subdivisions). Multi-sound patterns like s("bd sd hh sd").jux(rev)
     // do NOT need this headroom because per-pool pressure stays at 1.
-    graph,
+    bound(graph, voice_frame_bindings()),
     ctx,
-    voice_frame_bindings(),
     max_voices=8,
   )
 }
@@ -42,7 +41,7 @@ fn make_drum_pool(
 ///|
 /// A note instrument's sound: any graph, where its pitch goes, the controls
 /// it follows, and how many notes it sounds at once. The player binds the
-/// note's pitch in Hz (`Note`, MIDI to Hz) to `pitch_node`'s `pitch_slot`,
+/// note's pitch in Hz (`Note`, MIDI to Hz) to `pitch_node`'s `pitch_param`,
 /// and the voice-frame `Gain`, `Pan` and `Room` to every voice, as it does
 /// for drums; `controls` binds the instrument's own keys. A key may drive
 /// several targets, each at its binding's scale, so `controls` may bind
@@ -52,33 +51,32 @@ fn make_drum_pool(
 pub(all) struct NoteTemplate {
   graph : @moondsp.AnalyzedGraph
   pitch_node : String
-  pitch_slot : @moondsp.GraphParamSlot
+  pitch_param : @moondsp.GraphParam
   controls : Array[@moondsp.ControlBinding[@moondsp.Control]]
   voices : Int32
 }
 
 ///|
-/// Create a note instrument pool from its template.
-fn make_note_pool(
-  template : NoteTemplate,
-  ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise @moondsp.BoundVoicePoolError {
-  @moondsp.BoundVoicePool(
-    template.graph,
-    ctx,
-    // The pitch slot binds before `controls`, so it is `Note`'s first and
-    // primary target.
-    with_controls(
-      voice_frame_bindings().bind(
-        key=Note,
-        node=template.pitch_node,
-        slot=template.pitch_slot,
-        unit=MidiToHz,
-      ),
-      template.controls,
+/// The template's graph bound to the voice frame, its pitch and its controls.
+fn NoteTemplate::bind(
+  self : NoteTemplate,
+) -> Result[
+  @moondsp.BoundTemplate[@moondsp.Control],
+  @moondsp.ControlBindingError[@moondsp.Control],
+] {
+  let bindings = voice_frame_bindings()
+  // The pitch param binds before `controls`, so it is `Note`'s first and
+  // primary target.
+  bindings.push(
+    @moondsp.ControlBinding::graph(
+      key=Note,
+      node=self.pitch_node,
+      param=self.pitch_param,
+      unit=MidiToHz,
     ),
-    max_voices=template.voices,
   )
+  bindings.append(self.controls)
+  @moondsp.BoundTemplate::of(self.graph, bindings)
 }
 
 ///|
@@ -101,7 +99,7 @@ pub(all) struct NoteVoice {
 ///|
 /// The oscillator, adsr, low-pass, high-pass, envelope gain, voice gain and
 /// output nodes in order; the pitch binds directly to the oscillator's
-/// Value0: a constant -> oscillator_from path crackled on sustained notes.
+/// frequency: a constant -> oscillator_from path crackled on sustained notes.
 fn NoteVoice::graph(self : NoteVoice) -> @moondsp.GraphDocument {
   // Constant, distinct names and references: the document is always valid.
   try! @moondsp.GraphDocument::of([
@@ -152,21 +150,21 @@ fn NoteVoice::graph(self : NoteVoice) -> @moondsp.GraphDocument {
 fn envelope_and_filter_controls() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
-  let graph = (node : String, slot, key) => {
+  let graph = (node : String, param, key) => {
     @moondsp.ControlBinding(
       key~,
-      target=Graph(node~, slot~, unit=Linear, scale=1.0),
+      target=Graph(node~, param~, unit=Linear, scale=1.0),
     )
   }
   [
-    graph("env", @moondsp.GraphParamSlot::Value0, Attack),
-    graph("env", @moondsp.GraphParamSlot::Value1, Decay),
-    graph("env", @moondsp.GraphParamSlot::Value2, Sustain),
-    graph("env", @moondsp.GraphParamSlot::Value3, Release),
-    graph("lpf", @moondsp.GraphParamSlot::Value0, Lpf),
-    graph("lpf", @moondsp.GraphParamSlot::Value1, LpfResonance),
-    graph("hpf", @moondsp.GraphParamSlot::Value0, Hpf),
-    graph("hpf", @moondsp.GraphParamSlot::Value1, HpfResonance),
+    graph("env", @moondsp.GraphParam::Attack, Attack),
+    graph("env", @moondsp.GraphParam::Decay, Decay),
+    graph("env", @moondsp.GraphParam::Sustain, Sustain),
+    graph("env", @moondsp.GraphParam::Release, Release),
+    graph("lpf", @moondsp.GraphParam::Cutoff, Lpf),
+    graph("lpf", @moondsp.GraphParam::Q, LpfResonance),
+    graph("hpf", @moondsp.GraphParam::Cutoff, Hpf),
+    graph("hpf", @moondsp.GraphParam::Q, HpfResonance),
   ]
 }
 
@@ -177,7 +175,7 @@ pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
   {
     graph: @moondsp.AnalyzedGraph::analyze(self.graph()),
     pitch_node: "osc",
-    pitch_slot: Value0,
+    pitch_param: Frequency,
     controls: envelope_and_filter_controls(),
     voices: self.voices,
   }
@@ -257,16 +255,39 @@ fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
 fn make_sample_pool(
   voice : SamplerVoice,
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise @moondsp.BoundVoicePoolError {
+) -> @moondsp.BoundVoicePool raise @moondsp.VoicePoolError {
+  let bindings = voice_frame_bindings()
+  bindings.append(envelope_and_filter_controls())
+  bindings.append([
+    @moondsp.ControlBinding::graph(
+      key=SampleNumber,
+      node="sample",
+      param=@moondsp.GraphParam::Number,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=Note,
+      node="sample",
+      param=@moondsp.GraphParam::Pitch,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=Speed,
+      node="sample",
+      param=@moondsp.GraphParam::Speed,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=Begin,
+      node="sample",
+      param=@moondsp.GraphParam::Begin,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=End,
+      node="sample",
+      param=@moondsp.GraphParam::End,
+    ),
+  ])
   @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze(voice.graph()),
+    bound(@moondsp.AnalyzedGraph::analyze(voice.graph()), bindings),
     ctx,
-    with_controls(voice_frame_bindings(), envelope_and_filter_controls())
-    .bind(key=SampleNumber, node="sample", slot=@moondsp.GraphParamSlot::Value0)
-    .bind(key=Note, node="sample", slot=@moondsp.GraphParamSlot::Value1)
-    .bind(key=Speed, node="sample", slot=@moondsp.GraphParamSlot::Value2)
-    .bind(key=Begin, node="sample", slot=@moondsp.GraphParamSlot::Value3)
-    .bind(key=End, node="sample", slot=@moondsp.GraphParamSlot::Value4),
     max_voices=voice.voices,
   )
 }
@@ -306,8 +327,13 @@ fn scheduler_with_sounds(
     )
   }
   for instrument in instruments {
+    let template = (sounds.instrument)(instrument)
+    let bound = match template.bind() {
+      Ok(bound) => bound
+      Err(error) => raise InvalidInstrumentBindings(instrument, error)
+    }
     pools.push(
-      make_note_pool((sounds.instrument)(instrument), ctx) catch {
+      @moondsp.BoundVoicePool(bound, ctx, max_voices=template.voices) catch {
         error => raise InvalidInstrument(instrument, error)
       },
     )

@@ -78,18 +78,18 @@ fn make_test_pool() -> (
   )
   let pool = Ok(
     @moondsp.BoundVoicePool(
-      @moondsp.AnalyzedGraph::analyze(template),
+      @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
+        @moondsp.ControlBinding::graph(
+          key=@moondsp.Control::Note,
+          node="osc",
+          param=@moondsp.GraphParam::Frequency,
+          unit=MidiToHz,
+        ),
+        @moondsp.ControlBinding::voice(key=Gain, param=Gain),
+        @moondsp.ControlBinding::voice(key=Pan, param=Pan),
+        @moondsp.ControlBinding::voice(key=Room, param=Send),
+      ]).unwrap(),
       ctx,
-      @moondsp.ControlBindingBuilder()
-      .bind(
-        key=@moondsp.Control::Note,
-        node="osc",
-        slot=@moondsp.GraphParamSlot::Value0,
-        unit=MidiToHz,
-      )
-      .bind_voice(key=Gain, param=Gain)
-      .bind_voice(key=Pan, param=Pan)
-      .bind_voice(key=Room, param=Send),
       max_voices=4,
     ),
   ) catch {
@@ -318,11 +318,7 @@ test "Retune changes the sounding voice without detaching its note" {
   // Mute the envelope gain rather than asserting oscillator sample values.
   let mute = @scheduler.VoiceControlBatch(
     instrument=0,
-    @moondsp.GraphControl::set_param(
-      "amp",
-      @moondsp.GraphParamSlot::Value0,
-      0.0,
-    ),
+    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
   )
   let outcome = sched
     .apply_pattern_voice_effect_result(
@@ -362,15 +358,11 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   // A valid mutation followed by an invalid one must not partially apply.
   let invalid = @scheduler.VoiceControlBatch(
     instrument=0,
-    @moondsp.GraphControl::set_param(
-      "amp",
-      @moondsp.GraphParamSlot::Value0,
-      0.0,
-    ),
+    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
     rest=[
       @moondsp.GraphControl::set_param(
         "osc",
-        @moondsp.GraphParamSlot::DelayTime,
+        @moondsp.GraphParam::DelayTime,
         880.0,
       ),
     ],
@@ -509,34 +501,41 @@ test "Retune preflights later voices before mutating the first voice" {
     // Old voices have an ADSR named `env`; new voices name theirs `gate`.
     p
     .set_template(
-      @moondsp.AnalyzedGraph::analyze(
-        @moondsp.GraphDocument::of([
-          (
-            "gate",
-            @moondsp.DspNode::adsr(
-              attack=0.00001,
-              decay=0.0001,
-              sustain=0.7,
-              release=0.0003,
+      @moondsp.BoundTemplate::of(
+        @moondsp.AnalyzedGraph::analyze(
+          @moondsp.GraphDocument::of([
+            (
+              "gate",
+              @moondsp.DspNode::adsr(
+                attack=0.00001,
+                decay=0.0001,
+                sustain=0.7,
+                release=0.0003,
+              ),
             ),
-          ),
-          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-          (
-            "amp",
-            @moondsp.DspNode::envelope_gain(
-              input="osc",
-              envelope="gate",
-              amount=1.0,
+            (
+              "osc",
+              @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
             ),
+            (
+              "amp",
+              @moondsp.DspNode::envelope_gain(
+                input="osc",
+                envelope="gate",
+                amount=1.0,
+              ),
+            ),
+            ("out", @moondsp.DspNode::output("amp")),
+          ]),
+        ),
+        [
+          @moondsp.ControlBinding::graph(
+            key=@moondsp.Control::Note,
+            node="osc",
+            param=@moondsp.GraphParam::Frequency,
           ),
-          ("out", @moondsp.DspNode::output("amp")),
-        ]),
-      ),
-      @moondsp.ControlBindingBuilder().bind(
-        key=@moondsp.Control::Note,
-        node="osc",
-        slot=@moondsp.GraphParamSlot::Value0,
-      ),
+        ],
+      ).unwrap(),
     )
     .unwrap()
     // A distinct entry starts while the retiring original voice is still held.
@@ -554,17 +553,9 @@ test "Retune preflights later voices before mutating the first voice" {
   @debug.assert_eq(sched.active_note_count(), 2)
   let controls = @scheduler.VoiceControlBatch(
     instrument=0,
-    @moondsp.GraphControl::set_param(
-      "amp",
-      @moondsp.GraphParamSlot::Value0,
-      0.0,
-    ),
+    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
     rest=[
-      @moondsp.GraphControl::set_param(
-        "env",
-        @moondsp.GraphParamSlot::Value2,
-        0.0,
-      ),
+      @moondsp.GraphControl::set_param("env", @moondsp.GraphParam::Sustain, 0.0),
     ],
   )
   assert_true(
@@ -945,13 +936,14 @@ test "render_block: stolen voice gate-off is harmless" {
   )
   let pool = Ok(
     @moondsp.BoundVoicePool(
-      @moondsp.AnalyzedGraph::analyze(template),
+      @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
+        @moondsp.ControlBinding::graph(
+          key=@moondsp.Control::Note,
+          node="osc",
+          param=@moondsp.GraphParam::Frequency,
+        ),
+      ]).unwrap(),
       ctx,
-      @moondsp.ControlBindingBuilder().bind(
-        key=@moondsp.Control::Note,
-        node="osc",
-        slot=@moondsp.GraphParamSlot::Value0,
-      ),
       max_voices=1,
     ),
   ) catch {
@@ -1258,14 +1250,16 @@ test "Retune changes only its instrument's voices" {
   let (synth, _, ctx) = make_test_pool()
   // The other graph has no `amp` node.
   let other = @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 220.0)),
-        ("out", @moondsp.DspNode::output("osc")),
-      ]),
-    ),
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 220.0)),
+          ("out", @moondsp.DspNode::output("osc")),
+        ]),
+      ),
+      [],
+    ).unwrap(),
     ctx,
-    @moondsp.ControlBindingBuilder(),
     max_voices=4,
   )
   let sched = @scheduler.PatternScheduler(
@@ -1289,11 +1283,7 @@ test "Retune changes only its instrument's voices" {
   @debug.assert_eq(other.active_voice_count(), 1)
   let mute = @scheduler.VoiceControlBatch(
     instrument=1,
-    @moondsp.GraphControl::set_param(
-      "amp",
-      @moondsp.GraphParamSlot::Value0,
-      0.0,
-    ),
+    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
   )
   let outcome = sched
     .apply_pattern_voice_effect_result(

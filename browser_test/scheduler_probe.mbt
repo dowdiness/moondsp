@@ -106,18 +106,22 @@ fn init_scheduler_probe_graph_with_waveform(
       return false
     }
   }
-  try
-    @moondsp.BoundVoicePool(
+  let bindings = [
+    @moondsp.ControlBinding::graph(
+      key=@moondsp.Control::Note,
+      node="osc",
+      param=@moondsp.GraphParam::Frequency,
+    ),
+  ]
+  guard @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),
-      ctx,
-      @moondsp.ControlBindingBuilder().bind(
-        key=@moondsp.Control::Note,
-        node="osc",
-        slot=@moondsp.GraphParamSlot::Value0,
-      ),
-      max_voices=24,
+      bindings,
     )
-  catch {
+    is Ok(bound) else {
+    reset_scheduler_probe_graph()
+    return false
+  }
+  try @moondsp.BoundVoicePool(bound, ctx, max_voices=24) catch {
     _ => {
       reset_scheduler_probe_graph()
       false

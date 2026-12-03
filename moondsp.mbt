@@ -95,7 +95,7 @@ pub using @graph {
   type GraphControl,
   type GraphControlError,
   type GraphControlKind,
-  type GraphParamSlot,
+  type GraphParam,
   type ParamTarget,
   type GraphDocument,
   type GraphDocumentError,
@@ -110,7 +110,7 @@ pub using @graph {
   type BoundTarget,
   type ControlUnit,
   type VoiceParam,
-  type ControlBindingBuilder,
+  type BoundTemplate,
   type ControlBindingError,
   type ControlBindingMap,
 
@@ -118,7 +118,7 @@ pub using @graph {
   trait GraphControllable,
 
   // Functions
-  node_accepts_slot,
+  node_accepts_param,
   replay,
 }
 
@@ -126,7 +126,6 @@ pub using @graph {
 // Re-export voice/ package — polyphonic voice pool with priority stealing.
 pub using @voice {
   type BoundVoicePool,
-  type BoundVoicePoolError,
   type NoteGate,
   type GateSeconds,
   type FollowError,

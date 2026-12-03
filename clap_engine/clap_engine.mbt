@@ -63,7 +63,7 @@ pub(all) suberror ClapEngineError {
   InvalidSampleRate
   InvalidMaxBlockSize
   InvalidMaxVoices
-  PoolInitFailed(@moondsp.BoundVoicePoolError)
+  PoolInitFailed(@moondsp.VoicePoolError)
 }
 
 ///|
@@ -284,18 +284,31 @@ pub fn default_synth_template() -> @moondsp.GraphDocument {
 }
 
 ///|
-fn synth_bindings() -> @moondsp.ControlBindingBuilder[@moondsp.Control] {
-  let bindings : @moondsp.ControlBindingBuilder[@moondsp.Control] = @moondsp.ControlBindingBuilder()
-  bindings
-  .bind(key=Note, node=NOTE_NODE_NAME, slot=@moondsp.GraphParamSlot::Value0)
-  .bind(key=Lpf, node=FILTER_NODE_NAME, slot=@moondsp.GraphParamSlot::Value0)
-  .bind(
-    key=LpfResonance,
-    node=FILTER_NODE_NAME,
-    slot=@moondsp.GraphParamSlot::Value1,
-  )
-  .bind_voice(key=Gain, param=Gain)
-  .bind_voice(key=Pan, param=Pan)
+fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
+  let graph = @moondsp.AnalyzedGraph::analyze(default_synth_template())
+  let bindings : Array[@moondsp.ControlBinding[@moondsp.Control]] = [
+    @moondsp.ControlBinding::graph(
+      key=Note,
+      node=NOTE_NODE_NAME,
+      param=@moondsp.GraphParam::Value,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=Lpf,
+      node=FILTER_NODE_NAME,
+      param=@moondsp.GraphParam::Cutoff,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=LpfResonance,
+      node=FILTER_NODE_NAME,
+      param=@moondsp.GraphParam::Q,
+    ),
+    @moondsp.ControlBinding::voice(key=Gain, param=Gain),
+    @moondsp.ControlBinding::voice(key=Pan, param=Pan),
+  ]
+  match @moondsp.BoundTemplate::of(graph, bindings) {
+    Ok(template) => template
+    Err(error) => abort("the default synth bindings are valid: \{error}")
+  }
 }
 
 ///|
@@ -319,13 +332,7 @@ pub fn ClapSynthEngine::ClapSynthEngine(
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=max_block_size) catch {
     _ => raise ClapEngineError::InvalidMaxBlockSize
   }
-  let template = @moondsp.AnalyzedGraph::analyze(default_synth_template())
-  let pool = @moondsp.BoundVoicePool(
-    template,
-    ctx,
-    synth_bindings(),
-    max_voices~,
-  ) catch {
+  let pool = @moondsp.BoundVoicePool(synth_template(), ctx, max_voices~) catch {
     error => raise ClapEngineError::PoolInitFailed(error)
   }
   let params = FixedArray::make(5, 0.0)
@@ -342,8 +349,8 @@ pub fn ClapSynthEngine::ClapSynthEngine(
       .unwrap()
     }),
   )
-  let note_param = (node : String, slot : @moondsp.GraphParamSlot) => {
-    pool.param_target(node, slot).unwrap()
+  let note_param = (node : String, param : @moondsp.GraphParam) => {
+    pool.param_target(node, param).unwrap()
   }
   {
     sample_rate,
@@ -356,10 +363,10 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     last_frame_count: 0,
     params,
     followers,
-    note_frequency: note_param(NOTE_NODE_NAME, Value0),
-    note_cutoff: note_param(FILTER_NODE_NAME, Value0),
-    note_resonance: note_param(FILTER_NODE_NAME, Value1),
-    note_level: note_param(GAIN_NODE_NAME, Value0),
+    note_frequency: note_param(NOTE_NODE_NAME, Value),
+    note_cutoff: note_param(FILTER_NODE_NAME, Cutoff),
+    note_resonance: note_param(FILTER_NODE_NAME, Q),
+    note_level: note_param(GAIN_NODE_NAME, Amount),
     rendered_frames: 0L,
   }
 }

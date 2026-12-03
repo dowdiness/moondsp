@@ -90,27 +90,27 @@ pub fn process_compiled_stereo_block(
     graph.apply_controls([
       @moondsp.GraphControl::set_param(
         "osc",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Frequency,
         freq,
       ),
       @moondsp.GraphControl::set_param(
         "feedback_gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         bounded_feedback_gain(gain),
       ),
       @moondsp.GraphControl::set_param(
         "pan",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Position,
         pan,
       ),
       @moondsp.GraphControl::set_param(
         "delay",
-        @moondsp.GraphParamSlot::DelayTime,
+        @moondsp.GraphParam::DelayTime,
         delay_samples / sample_rate,
       ),
       @moondsp.GraphControl::set_param(
         "filter",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Cutoff,
         cutoff,
       ),
     ]) {

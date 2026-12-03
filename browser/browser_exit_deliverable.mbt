@@ -120,7 +120,7 @@ pub fn process_exit_deliverable_block(
     graph.apply_control(
       @moondsp.GraphControl::set_param(
         "lfo_rate",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Value,
         exit_lfo_rate.val,
       ),
     ) {
@@ -132,7 +132,7 @@ pub fn process_exit_deliverable_block(
     graph.apply_control(
       @moondsp.GraphControl::set_param(
         "filter",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Cutoff,
         exit_cutoff.val,
       ),
     ) {
@@ -144,7 +144,7 @@ pub fn process_exit_deliverable_block(
     graph.apply_control(
       @moondsp.GraphControl::set_param(
         "master_gain",
-        @moondsp.GraphParamSlot::Value0,
+        @moondsp.GraphParam::Amount,
         exit_gain.val,
       ),
     ) {

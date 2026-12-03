@@ -1,11 +1,11 @@
 ///|
 #derive(Debug)
-pub enum GraphControlError {
+pub(all) enum GraphControlError {
   UnknownNode(String)
   OrphanNode(String)
   InvalidGateNode(String, DspNodeKind)
-  InvalidSlotForNode(String, DspNodeKind, GraphParamSlot)
-  InvalidParamValue(String, DspNodeKind, GraphParamSlot, Double)
+  InvalidParamForNode(String, DspNodeKind, GraphParam)
+  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
 }
 
 ///|
@@ -67,7 +67,7 @@ pub fn Dsp::write(
 ) -> Unit {
   let graph = self.0
   graph.nodes[graph.index_map[target.node]].set(
-    target.slot,
+    target.param,
     target.domain.project(value, graph.compile_sample_rate),
     graph.compile_sample_rate,
   )
@@ -261,15 +261,15 @@ fn CompiledGraph::check_control(
         Some(InvalidGateNode(name, template.kind()))
       }
     SetParam => {
-      let slot = control.slot()
-      match @model.param_domain(template, slot) {
-        None => Some(InvalidSlotForNode(name, template.kind(), slot))
+      let param = control.param()
+      match @model.param_domain(template, param) {
+        None => Some(InvalidParamForNode(name, template.kind(), param))
         Some(domain) =>
           if domain.contains(control.value(), self.compile_sample_rate) {
             None
           } else {
             Some(
-              InvalidParamValue(name, template.kind(), slot, control.value()),
+              InvalidParamValue(name, template.kind(), param, control.value()),
             )
           }
       }
@@ -284,7 +284,7 @@ fn CompiledGraph::apply_param(
 ) -> Unit {
   if control.kind() is SetParam {
     self.nodes[self.index_map[self.position(control.node())]].set(
-      control.slot(),
+      control.param(),
       control.value(),
       self.compile_sample_rate,
     )
@@ -326,18 +326,18 @@ fn CompiledGraph::gate(
 pub fn updated_model_node_param_result(
   node : @model.DspNode,
   name : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
   value : Double,
   sample_rate : Double,
 ) -> Result[@model.DspNode, GraphControlError] {
   let kind = node.kind()
-  guard @model.param_domain(node, slot) is Some(domain) else {
-    return Err(GraphControlError::InvalidSlotForNode(name, kind, slot))
+  guard @model.param_domain(node, param) is Some(domain) else {
+    return Err(GraphControlError::InvalidParamForNode(name, kind, param))
   }
   guard domain.contains(value, sample_rate) else {
-    return Err(GraphControlError::InvalidParamValue(name, kind, slot, value))
+    return Err(GraphControlError::InvalidParamValue(name, kind, param, value))
   }
   let updated = @model.clone_node(node)
-  @model.set_node_param(updated, slot, value)
+  @model.set_node_param(updated, param, value)
   Ok(updated)
 }

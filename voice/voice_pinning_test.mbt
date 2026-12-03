@@ -188,20 +188,16 @@ test "A3: missing Output replacement fails with CompileRejected" {
 }
 
 ///|
-/// PR-2 A4 closure: passes through unchanged. BoundVoicePool already
-/// returns Result[..., BoundVoicePoolError]. PR 3 changes only the
-/// input type (Array → AnalyzedGraph).
+/// PR-2 A4 closure: passes the BoundVoicePool constructor's error through.
 fn pr2_a4_closure(
   nodes : GraphDocument,
   ctx : DspContext,
-  builder : ControlBindingBuilder[@control.Control],
   max_voices : Int32,
-) -> Result[@voice.BoundVoicePool, @voice.BoundVoicePoolError] {
+) -> Result[@voice.BoundVoicePool, @voice.VoicePoolError] {
   Ok(
     @voice.BoundVoicePool(
-      AnalyzedGraph::analyze(nodes),
+      BoundTemplate::of(AnalyzedGraph::analyze(nodes), []).unwrap(),
       ctx,
-      builder,
       max_voices~,
     ),
   ) catch {
@@ -217,8 +213,7 @@ test "A4: well-formed template constructs BoundVoicePool successfully" {
     ("out", DspNode::output("osc")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let builder = ControlBindingBuilder()
-  let result = pr2_a4_closure(nodes, ctx, builder, 4)
+  let result = pr2_a4_closure(nodes, ctx, 4)
   assert_true(result is Ok(_))
 }
 
@@ -230,11 +225,10 @@ test "A4: max_voices=0 fails with InvalidMaxVoices" {
     ("out", DspNode::output("osc")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let builder = ControlBindingBuilder()
-  let result = pr2_a4_closure(nodes, ctx, builder, 0)
+  let result = pr2_a4_closure(nodes, ctx, 0)
   match result {
     Err(reason) =>
-      @debug.assert_eq(reason, @voice.BoundVoicePoolError::InvalidMaxVoices)
+      @debug.assert_eq(reason, @voice.VoicePoolError::InvalidMaxVoices)
     Ok(_) => fail("expected Err(InvalidMaxVoices), got Ok")
   }
 }
@@ -248,11 +242,9 @@ test "A4: orphan ADSR fails with OrphanAdsr" {
     ("out", DspNode::output("osc")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let builder = ControlBindingBuilder()
-  let result = pr2_a4_closure(nodes, ctx, builder, 4)
+  let result = pr2_a4_closure(nodes, ctx, 4)
   match result {
-    Err(reason) =>
-      @debug.assert_eq(reason, @voice.BoundVoicePoolError::OrphanAdsr)
+    Err(reason) => @debug.assert_eq(reason, @voice.VoicePoolError::OrphanAdsr)
     Ok(_) => fail("expected Err(OrphanAdsr), got Ok")
   }
 }
@@ -264,11 +256,10 @@ test "A4: missing Output fails with CompileRejected" {
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let builder = ControlBindingBuilder()
-  let result = pr2_a4_closure(nodes, ctx, builder, 4)
+  let result = pr2_a4_closure(nodes, ctx, 4)
   match result {
     Err(reason) =>
-      @debug.assert_eq(reason, @voice.BoundVoicePoolError::CompileRejected)
+      @debug.assert_eq(reason, @voice.VoicePoolError::CompileRejected)
     Ok(_) => fail("expected Err(CompileRejected), got Ok")
   }
 }

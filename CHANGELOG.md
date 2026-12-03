@@ -86,6 +86,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
   `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
   was (#329).
+- **Breaking:** graph parameters are named by what they set. `GraphParam`
+  (`Value`, `Frequency`, `Amount`, `Position`, `Threshold`, `Cutoff`, `Q`,
+  `Feedback`, `DelayTime`, `Attack`, `Decay`, `Sustain`, `Release`, `Number`,
+  `Pitch`, `Speed`, `Begin`, `End`) replaces the positional `GraphParamSlot`;
+  each node kind accepts only its own parameters. Every `slot` argument,
+  label and accessor is now `param` (`GraphControl::param`,
+  `ParamTarget::param`, `ControlTarget::Graph(param~, ..)`,
+  `NoteTemplate.pitch_param`, `node_accepts_param`), and
+  `InvalidSlotForNode` is `InvalidParamForNode`.
+- **Breaking:** control bindings are values bound to a graph in one step.
+  `ControlBindingBuilder` is removed: write each binding with
+  `ControlBinding::graph(key~, node~, param~, unit?, scale?)` or
+  `ControlBinding::voice(key~, param~)`, and validate them with
+  `BoundTemplate::of(graph, bindings)`, which returns the same
+  `ControlBindingError`s `build` did. A `BoundTemplate` gives its `graph()`
+  and its `bindings()`, the only way to get a `ControlBindingMap`.
+  `BoundVoicePool(template, context, max_voices?)` and
+  `BoundVoicePool::set_template(template)` take a `BoundTemplate` instead of a
+  graph and a builder, and reject a graph with `VoicePoolError`;
+  `BoundVoicePoolError` is removed. A player's `SetupError` carries that
+  `VoicePoolError`, and reports an instrument template whose bindings are
+  invalid as `InvalidInstrumentBindings(instrument, error)`. The CLAP engine's
+  `PoolInitFailed` carries a `VoicePoolError`.
 - **Breaking:** a worklet `player-receipt` names its result as one `outcome`,
   `accepted`, `rejected`, or `restart-required`, instead of the `accepted` and
   `restartRequired` booleans. Only refusals carry `message`. The live editor

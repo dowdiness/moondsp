@@ -1,0 +1,197 @@
+///|
+/// A live chain from "src" to "out" and dead nodes nothing reads, with the
+/// parameters each node's kind can set and their authored values.
+fn bound_document(
+  gen : ChannelsGen,
+) -> (
+  @graph.GraphDocument,
+  Array[(String, Array[(@graph.GraphParam, Double)], Bool)],
+) raise {
+  let (source, source_params) : (
+    @graph.DspNode,
+    Array[(@graph.GraphParam, Double)],
+  ) = match gen.next(3) {
+    0 => (@graph.DspNode::oscillator(Saw, 220.0), [(Frequency, 220.0)])
+    1 =>
+      (
+        @graph.DspNode::adsr(attack=0.01, decay=0.02, sustain=0.6, release=0.03),
+        [(Attack, 0.01), (Decay, 0.02), (Sustain, 0.6), (Release, 0.03)],
+      )
+    _ =>
+      (
+        @graph.DspNode::sample_player(
+          number=1.0,
+          pitch=62.0,
+          speed=1.5,
+          begin=0.1,
+          end=0.8,
+        ),
+        [(Number, 1.0), (Pitch, 62.0), (Speed, 1.5), (Begin, 0.1), (End, 0.8)],
+      )
+  }
+  let entries = [("src", source)]
+  let nodes = [("src", source_params, true)]
+  let mut previous = "src"
+  for index in 0..<(1 + gen.next(4)) {
+    let name = "n\{index}"
+    let (node, params) : (@graph.DspNode, Array[(@graph.GraphParam, Double)]) = match
+      gen.next(4) {
+      0 => (@graph.DspNode::gain(previous, 0.5), [(Amount, 0.5)])
+      1 =>
+        (
+          @graph.DspNode::biquad(
+            input=previous,
+            mode=LowPass,
+            cutoff_hz=900.0,
+            q=0.7,
+          ),
+          [(Cutoff, 900.0), (Q, 0.7)],
+        )
+      2 =>
+        (
+          @graph.DspNode::delay(
+            input=previous,
+            max_delay=0.01,
+            delay=0.002,
+            feedback=0.3,
+          ),
+          [(Feedback, 0.3), (DelayTime, 0.002)],
+        )
+      _ => (@graph.DspNode::clip(previous, 0.9), [(Threshold, 0.9)])
+    }
+    entries.push((name, node))
+    nodes.push((name, params, true))
+    previous = name
+  }
+  for index in 0..<gen.next(3) {
+    let name = "dead\{index}"
+    entries.push((name, @graph.DspNode::gain("src", 0.25)))
+    nodes.push((name, [(Amount, 0.25)], false))
+  }
+  entries.push(("out", @graph.DspNode::output(previous)))
+  nodes.push(("out", [], true))
+  (@graph.GraphDocument::of(entries), nodes)
+}
+
+///|
+fn bound_template_matches_rules(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let (document, nodes) = bound_document(gen)
+  let names = nodes.map(node => node.0)
+  names.push("missing")
+  let voice_params : Array[@graph.VoiceParam] = [Gain, Pan, Send]
+  let scales = [1.0, 0.5, -2.0, 1.5, 0.0, 0.0 / 0.0, 1.0 / 0.0]
+  let bindings : Array[@graph.ControlBinding[Int32]] = []
+  let mut expected : @graph.ControlBindingError[Int32]? = None
+  for _ in 0..<gen.next(7) {
+    let key = gen.next(3)
+    let binding = if gen.next(4) == 0 {
+      let param = voice_params[gen.next(3)]
+      if expected is None &&
+        bindings
+        .iter()
+        .any(earlier => earlier.key == key && earlier.target == Voice(param)) {
+        expected = Some(DuplicateVoiceBinding(key, param))
+      }
+      @graph.ControlBinding::voice(key~, param~)
+    } else {
+      let node = names[gen.next(names.length())]
+      let known = nodes.iter().find_first(entry => entry.0 == node)
+      let param = match known {
+        Some((_, params, _)) if params.length() > 0 && gen.next(4) != 0 =>
+          params[gen.next(params.length())].0
+        _ => all_graph_params[gen.next(all_graph_params.length())]
+      }
+      let scale = scales[gen.next(scales.length())]
+      if expected is None {
+        expected = if bindings
+          .iter()
+          .any(earlier => {
+            earlier.key == key &&
+            earlier.target is Graph(node=n, param=p, ..) &&
+            n == node &&
+            p == param
+          }) {
+          Some(DuplicateGraphBinding(key, node, param))
+        } else if scale == 0.0 || !@dsp.is_finite(scale) {
+          Some(InvalidScale(key))
+        } else {
+          match known {
+            None => Some(UnknownNode(node))
+            Some((_, params, _)) if !params
+              .iter()
+              .any(entry => entry.0 == param) =>
+              Some(InvalidParamForNode(node, param))
+            Some((_, _, false)) => Some(OrphanBinding(key, node))
+            Some(_) => None
+          }
+        }
+      }
+      @graph.ControlBinding::graph(key~, node~, param~, scale~)
+    }
+    bindings.push(binding)
+  }
+  let graph = @graph.AnalyzedGraph::analyze(document)
+  match (@graph.BoundTemplate::of(graph, bindings), expected) {
+    (Err(error), Some(wanted)) => error == wanted
+    (Ok(template), None) => {
+      let table = template.bindings().in_order()
+      table.length() == bindings.length() &&
+      bindings
+      .iter()
+      .zip(table.iter())
+      .all(pair => {
+        let (binding, (key, target)) = pair
+        key == binding.key &&
+        (match (binding.target, target) {
+          (Graph(node~, param~, ..), Graph(live, ..)) =>
+            live.node() == node && live.param() == param
+          (Voice(wanted), Voice(param)) => wanted == param
+          _ => false
+        })
+      })
+    }
+    _ => false
+  }
+}
+
+///|
+test "prop: a bound template keeps every valid binding in order and rejects the first invalid one" {
+  @qc.quick_check_fn(
+    seed => bound_template_matches_rules(seed) catch { _ => false },
+    max_success=500,
+  )
+}
+
+///|
+fn defaults_are_authored_values(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let (document, nodes) = bound_document(gen)
+  let graph = @graph.AnalyzedGraph::analyze(document)
+  let scale = gen.between(0.5, 2.0)
+  nodes
+  .iter()
+  .filter(entry => entry.2)
+  .all(entry => {
+    let (node, params, _) = entry
+    params
+    .iter()
+    .all(authored => {
+      let (param, value) = authored
+      @graph.BoundTemplate::of(graph, [
+        @graph.ControlBinding::graph(key=0, node~, param~, scale~),
+      ])
+      is Ok(template) &&
+      template.bindings().default_value(0) is Some(default) &&
+      (default - value / scale).abs() <= 1.0e-12 * value.abs()
+    })
+  })
+}
+
+///|
+test "prop: a binding's default is its target's authored value in score units" {
+  @qc.quick_check_fn(
+    seed => defaults_are_authored_values(seed) catch { _ => false },
+    max_success=100,
+  )
+}

@@ -8,9 +8,10 @@
 #   internal model instead of re-exporting raw internal types. This preserves a
 #   stable public origin path for the authoring exchange type while keeping
 #   graph/internal/model hidden as implementation detail.
-# - Keep DspNodeKind, Channels, GraphParamSlot, GraphControlKind, and Node* traits as
-#   facade-visible duplicates that mirror model semantics. The conversion code
-#   and wbtests cover behavior; this script covers public surface parity.
+# - Keep DspNodeKind, Channels, GraphParam, GraphControlKind,
+#   GraphTopologyInputSlot, and Node* traits as facade-visible duplicates that
+#   mirror model semantics. The conversion code and wbtests cover behavior;
+#   this script covers public surface parity.
 # - Internal-only model helpers such as node_with_value0/remap_node_inputs are
 #   intentionally not part of the facade parity set.
 # - Facade DspNode inputs are node names (`String`); the model keeps positions
@@ -107,7 +108,7 @@ compare_blocks() {
   rm -f "$left_file" "$right_file" "$diff_file"
 }
 
-for enum_name in DspNodeKind Channels GraphParamSlot GraphControlKind; do
+for enum_name in DspNodeKind Channels GraphParam GraphControlKind GraphTopologyInputSlot; do
   compare_blocks \
     "$enum_name variants" \
     "$(extract_enum_variants "$facade" "$enum_name")" \
@@ -125,9 +126,9 @@ compare_blocks \
   "$(extract_type_methods "$model" GraphControl)"
 
 compare_blocks \
-  "node_accepts_slot facade function" \
-  "$(extract_value_fn "$facade" node_accepts_slot)" \
-  "$(extract_value_fn "$model" node_accepts_slot)"
+  "node_accepts_param facade function" \
+  "$(extract_value_fn "$facade" node_accepts_param)" \
+  "$(extract_value_fn "$model" node_accepts_param)"
 
 for trait_name in NodeFoldable NodeStateful NodeEditable; do
   compare_blocks \

@@ -124,12 +124,9 @@ fn HotSwapGraph::apply_control_impl(
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
   match self.state {
-    Playing(graph) =>
-      graph_control_result_from_runtime(graph.apply_control_impl(control))
+    Playing(graph) => graph.apply_control_impl(control)
     Switching(prepared) =>
-      graph_control_result_from_runtime(
-        prepared.old.apply_controls_to_pair(prepared.next, [control]),
-      )
+      prepared.old.apply_controls_to_pair(prepared.next, [control])
   }
 }
 
@@ -140,12 +137,9 @@ fn HotSwapGraph::apply_controls_impl(
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
   match self.state {
-    Playing(graph) =>
-      graph_control_result_from_runtime(graph.apply_controls_impl(controls))
+    Playing(graph) => graph.apply_controls_impl(controls)
     Switching(prepared) =>
-      graph_control_result_from_runtime(
-        prepared.old.apply_controls_to_pair(prepared.next, controls),
-      )
+      prepared.old.apply_controls_to_pair(prepared.next, controls)
   }
 }
 

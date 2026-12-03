@@ -1,2 +1,2 @@
 ///|
-using @model {type DspNode}
+using @model {type DspNode, type GraphTopologyInputSlot}

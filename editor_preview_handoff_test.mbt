@@ -32,10 +32,15 @@ test "editor preview handoff: stages topology replacement and parameter update" 
     ),
   ])
   let replacement_template = @moondsp.AnalyzedGraph::analyze(replacement_doc)
-  let replacement_bindings = @moondsp.ControlBindingBuilder()
-    .bind(key="gain", node="gain", slot=@moondsp.GraphParamSlot::Value0)
-    .build(replacement_template)
+  let replacement_bindings = @moondsp.BoundTemplate::of(replacement_template, [
+      @moondsp.ControlBinding::graph(
+        key="gain",
+        node="gain",
+        param=@moondsp.GraphParam::Amount,
+      ),
+    ])
     .unwrap()
+    .bindings()
   @debug.assert_eq(replacement_bindings.length(), 1)
 
   let replacement_runtime = @moondsp.Dsp::compile(replacement_template, ctx).unwrap()
@@ -46,7 +51,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   // validates and applies this batch to both graphs transactionally.
   let gain_control = @moondsp.GraphControl::set_param(
     "gain",
-    @moondsp.GraphParamSlot::Value0,
+    @moondsp.GraphParam::Amount,
     0.2,
   )
   preview.apply_control(gain_control).unwrap()
@@ -82,10 +87,10 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
       @moondsp.AnalyzedGraph::analyze(candidate),
       ctx,
     ) {
-    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, slot, value)) => {
+    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
       @debug.assert_eq(node, "gain")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Gain)
-      @debug.assert_eq(slot, @moondsp.GraphParamSlot::Value0)
+      @debug.assert_eq(param, @moondsp.GraphParam::Amount)
       @debug.assert_eq(value, 1.0 / 0.0)
     }
     _ => fail("expected invalid preview candidate to report InvalidParamValue")

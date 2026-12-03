@@ -137,10 +137,10 @@ test "compile_result reports non-finite constant parameter" {
 
   match
     @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
-    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, slot, value)) => {
+    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, param, value)) => {
       @debug.assert_eq(name, "constant")
       @debug.assert_eq(kind, @graph.DspNodeKind::Constant)
-      @debug.assert_eq(slot, @graph.GraphParamSlot::Value0)
+      @debug.assert_eq(param, @graph.GraphParam::Value)
       assert_true(value.is_nan())
     }
     _ => fail("expected InvalidParamValue for NaN constant")
@@ -161,10 +161,10 @@ test "compile_result maps optimized errors back to authoring names" {
 
   match
     @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
-    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, slot, value)) => {
+    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, param, value)) => {
       @debug.assert_eq(name, "nan")
       @debug.assert_eq(kind, @graph.DspNodeKind::Constant)
-      @debug.assert_eq(slot, @graph.GraphParamSlot::Value0)
+      @debug.assert_eq(param, @graph.GraphParam::Value)
       assert_true(value.is_nan())
     }
     _ => fail("expected name-indexed InvalidParamValue")
@@ -364,7 +364,7 @@ test "compiled dsp compile preserves named authoring controls" {
   ).unwrap()
 
   assert_true(
-    compiled.set_param("osc", @graph.GraphParamSlot::Value0, 880.0) is Ok(_),
+    compiled.set_param("osc", @graph.GraphParam::Frequency, 880.0) is Ok(_),
   )
 }
 

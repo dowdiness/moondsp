@@ -29,7 +29,7 @@ test "program instances own parameters reset and oscillator history" {
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
   changed
-  .apply_control(GraphControl::set_param("n0", GraphParamSlot::Value0, 880.0))
+  .apply_control(GraphControl::set_param("n0", GraphParam::Value, 880.0))
   .unwrap()
   changed.process(context, actual)
   changed.reset_runtime_state()

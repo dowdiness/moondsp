@@ -48,7 +48,7 @@ For a browser instrument, start with the [basic synth guide](../examples/basic-s
 ## Core Architecture & Specifications
 
 - **[`engine-architecture.md`](engine-architecture.md)** — **Engine Architecture & Technical Details**: platform targets, core DSP/pattern engine internals, package map, memory/performance guarantees, and development commands.
-- **[`technical-reference.md`](technical-reference.md)** — **Authoritative** reference for graph runtime-control behavior: node types, parameter slots, compilation, and rendering. Update it first when that contract changes; code remains the implementation source of truth.
+- **[`technical-reference.md`](technical-reference.md)** — **Authoritative** reference for graph runtime-control behavior: node types, parameters, compilation, and rendering. Update it first when that contract changes; code remains the implementation source of truth.
 - **[`blueprint.md`](blueprint.md)** — Architectural vision, design principles, and multi-target roadmap.
 - **[`decisions/`](decisions/README.md)** — Architecture Decision Records capturing why key architectural choices were made.
 - **[`external-dsl-lowering.md`](external-dsl-lowering.md)** — Contract for external editors and DSLs lowering graphs into a named `GraphDocument` and `AnalyzedGraph`.

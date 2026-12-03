@@ -39,7 +39,7 @@ compiled DSP graph execution:
 | **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteGate` | `VoicePool::note_on`, `BoundVoicePool::note_on`, `BoundVoicePool::note_on_graph_controls`, `VoicePool::note_off_result`, `BoundVoicePool::kill_result`, `BoundVoicePool::note_gate` |
 | **Voice Control & Pan** | `BoundVoicePool`, `VoicePool` | `VoicePool::set_voice_pan_result`, `BoundVoicePool::set_voice_send_result`, `BoundVoicePool::apply_voice_control_result`, `BoundVoicePool::apply_voice_controls_result` |
 | **Inspection & Safety** | `BoundVoicePool`, `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
-| **Errors** | `VoicePoolError`, `BoundVoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, orphan ADSR envelopes, compile failures, or stale `VoiceHandle` values |
+| **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, orphan ADSR envelopes, compile failures, or stale `VoiceHandle` values |
 
 ## Create a voice pool
 
@@ -108,7 +108,7 @@ test "set oscillator frequency for one voice" {
   )
   let pool = @voice.VoicePool(template, context, max_voices=2)
   let handle = pool.note_on([
-    @graph.GraphControl::set_param("osc", @graph.GraphParamSlot::Value0, 440.0),
+    @graph.GraphControl::set_param("osc", @graph.GraphParam::Frequency, 440.0),
   ])
 
   assert_true(handle is Some(_))
@@ -162,9 +162,10 @@ reason. The deprecated Boolean wrappers collapse invalid and stale handles into
 
 ## Bind pattern controls once
 
-`BoundVoicePool` couples a `VoicePool` with a `ControlBindingMap` validated
-against the same `AnalyzedGraph`. It converts named pattern controls into
-graph controls without making the pattern layer know graph node names.
+`BoundVoicePool` couples a `VoicePool` with a `BoundTemplate`: an
+`AnalyzedGraph` and the `ControlBindingMap` validated against it. It converts
+named pattern controls into graph controls without making the pattern layer
+know graph node names.
 
 ```mbt check
 ///|
@@ -179,12 +180,14 @@ test "resolve a named control at note-on" {
       ("out", @graph.DspNode::output("osc")),
     ]),
   )
-  let bindings = @graph.ControlBindingBuilder().bind(
-    key=@control.Control::Note,
-    node="osc",
-    slot=@graph.GraphParamSlot::Value0,
-  )
-  let pool = @voice.BoundVoicePool(template, context, bindings, max_voices=4)
+  let template = @graph.BoundTemplate::of(template, [
+    @graph.ControlBinding::graph(
+      key=@control.Control::Note,
+      node="osc",
+      param=@graph.GraphParam::Frequency,
+    ),
+  ]).unwrap()
+  let pool = @voice.BoundVoicePool(template, context, max_voices=4)
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
   let handle = pool.note_on(controls)
 
@@ -193,9 +196,9 @@ test "resolve a named control at note-on" {
 }
 ```
 
-`set_template` replaces the template and bindings transactionally. If graph or
-binding validation fails, the previous pair remains active. Notes already
-sounding keep their compiled graph and ADSR-name snapshot.
+`set_template` replaces the bound template transactionally. If graph
+validation fails, the previous template and bindings remain active. Notes
+already sounding keep their compiled graph and ADSR-name snapshot.
 The graph built for template admission is retained for the next note. Binding
 admission and template adoption do not compile that graph a second time.
 Rejected note controls leave both sounding voices and the retained graph's
@@ -239,7 +242,7 @@ A rejected `note_on_graph_controls` batch changes no voice, so stealing never
 compiles a spare graph.
 
 Hosts with a fixed four-parameter layout resolve each parameter once with
-`param_target(node, slot)` and start notes with `note_on_params4_id`. Each
+`param_target(node, param)` and start notes with `note_on_params4_id`. Each
 value is taken to the nearest one its parameter accepts, so the call returns
 a packed primitive handle, or a negative value only when a target belongs to
 an earlier template. Keep template compilation and generic allocation paths

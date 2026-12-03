@@ -3,14 +3,13 @@ using @dsp {type AudioBuffer, type DspContext}
 
 ///|
 using @graph {
-  type ControlBindingBuilder,
-  type ControlBindingError,
+  type BoundTemplate,
   type ControlBindingMap,
   type Dsp,
   type AnalyzedGraph,
   type GraphControl,
   type GraphControlError,
-  type GraphParamSlot,
+  type GraphParam,
 }
 
 ///|
@@ -91,32 +90,7 @@ pub fn VoiceHandle::packed_generation(handle_id : Int64) -> Int32 {
 }
 
 ///|
-#derive(Eq, Debug)
-pub(all) suberror BoundVoicePoolError {
-  InvalidMaxVoices
-  OrphanAdsr
-  CompileRejected
-  Binding(ControlBindingError[@control.Control])
-}
-
-///|
-pub extend BoundVoicePoolError with Eq::{not_equal, equal}
-
-///|
-pub extend BoundVoicePoolError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub impl Show for BoundVoicePoolError with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend BoundVoicePoolError with Show::{to_string, output}
-
-///|
 /// Failure modes for VoicePool construction and template replacement.
-/// Mirrors BoundVoicePoolError minus the Binding(...) variant
-/// (VoicePool has no bindings).
 #derive(Eq, Debug)
 pub(all) suberror VoicePoolError {
   InvalidMaxVoices
@@ -137,21 +111,6 @@ pub impl Show for VoicePoolError with fn output(self, logger) {
 
 ///|
 pub extend VoicePoolError with Show::{to_string, output}
-
-///|
-/// Lift a VoicePoolError to a BoundVoicePoolError. Used by
-/// BoundVoicePool's constructors after delegating to
-/// validate_voice_template (which now returns VoicePoolError after
-/// the boundary-type migration per ADR-0010).
-pub fn BoundVoicePoolError::from_voice_pool(
-  e : VoicePoolError,
-) -> BoundVoicePoolError {
-  match e {
-    VoicePoolError::InvalidMaxVoices => BoundVoicePoolError::InvalidMaxVoices
-    VoicePoolError::OrphanAdsr => BoundVoicePoolError::OrphanAdsr
-    VoicePoolError::CompileRejected => BoundVoicePoolError::CompileRejected
-  }
-}
 
 ///|
 #derive(Debug)
@@ -494,21 +453,14 @@ pub struct BoundVoicePool {
 
 ///|
 pub fn BoundVoicePool::BoundVoicePool(
-  compiled_template : AnalyzedGraph,
+  template : BoundTemplate[@control.Control],
   context : DspContext,
-  bindings : ControlBindingBuilder[@control.Control],
   max_voices~ : Int32 = 32,
-) -> BoundVoicePool raise BoundVoicePoolError {
-  let pool = VoicePool(compiled_template, context, max_voices~) catch {
-    error => raise BoundVoicePoolError::from_voice_pool(error)
-  }
-  match bindings.build(compiled_template) {
-    Ok(bindings) => {
-      reserve_follows(pool, bindings)
-      { pool, bindings, gate_attack: gate_attack(bindings), }
-    }
-    Err(error) => raise BoundVoicePoolError::Binding(error)
-  }
+) -> BoundVoicePool raise VoicePoolError {
+  let pool = VoicePool(template.graph(), context, max_voices~)
+  let bindings = template.bindings()
+  reserve_follows(pool, bindings)
+  { pool, bindings, gate_attack: gate_attack(bindings), }
 }
 
 ///|
@@ -553,18 +505,15 @@ fn reserve_follows(
 ///|
 pub fn BoundVoicePool::set_template(
   self : BoundVoicePool,
-  compiled_template : AnalyzedGraph,
-  bindings : ControlBindingBuilder[@control.Control],
-) -> Result[Unit, BoundVoicePoolError] {
+  template : BoundTemplate[@control.Control],
+) -> Result[Unit, VoicePoolError] {
+  let compiled_template = template.graph()
   let prepared = match
     prepare_voice_template(compiled_template, self.pool.compile_context) {
-    Err(error) => return Err(BoundVoicePoolError::from_voice_pool(error))
+    Err(error) => return Err(error)
     Ok(graph) => graph
   }
-  let next_bindings = match bindings.build(compiled_template) {
-    Ok(bindings) => bindings
-    Err(error) => return Err(BoundVoicePoolError::Binding(error))
-  }
+  let next_bindings = template.bindings()
   self.pool.adopt_template(compiled_template, prepared)
   reserve_follows(self.pool, next_bindings)
   self.bindings = next_bindings
@@ -781,15 +730,15 @@ pub extend VoiceParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend VoiceParamTarget with Eq::{not_equal, equal}
 
 ///|
-/// The `slot` parameter of named node `node` in this pool's template;
-/// `None` when the node is unknown, eliminated, or the slot is not settable.
+/// The `param` of named node `node` in this pool's template; `None` when
+/// the node is unknown, eliminated, or the param is not settable.
 pub fn BoundVoicePool::param_target(
   self : BoundVoicePool,
   node : String,
-  slot : GraphParamSlot,
+  param : GraphParam,
 ) -> VoiceParamTarget? {
   self.pool.compiled_template
-  .param_target(node, slot)
+  .param_target(node, param)
   .map(target => { target, template_generation: self.pool.template_generation, })
 }
 

@@ -268,35 +268,39 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     block_size=128,
   )
   let pool = @moondsp.BoundVoicePool(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-        (
-          "env",
-          @moondsp.DspNode::adsr(
-            attack=0.00001,
-            decay=0.0001,
-            sustain=0.7,
-            release=0.0003,
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+          (
+            "env",
+            @moondsp.DspNode::adsr(
+              attack=0.00001,
+              decay=0.0001,
+              sustain=0.7,
+              release=0.0003,
+            ),
           ),
-        ),
-        (
-          "amp",
-          @moondsp.DspNode::envelope_gain(
-            input="osc",
-            envelope="env",
-            amount=1.0,
+          (
+            "amp",
+            @moondsp.DspNode::envelope_gain(
+              input="osc",
+              envelope="env",
+              amount=1.0,
+            ),
           ),
+          ("out", @moondsp.DspNode::output("amp")),
+        ]),
+      ),
+      [
+        @moondsp.ControlBinding::graph(
+          key=@moondsp.Control::Note,
+          node="osc",
+          param=@moondsp.GraphParam::Frequency,
         ),
-        ("out", @moondsp.DspNode::output("amp")),
-      ]),
-    ),
+      ],
+    ).unwrap(),
     ctx,
-    @moondsp.ControlBindingBuilder().bind(
-      key=@moondsp.Control::Note,
-      node="osc",
-      slot=@moondsp.GraphParamSlot::Value0,
-    ),
     max_voices=4,
   )
   let sched = try! @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => {
