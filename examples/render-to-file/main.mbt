@@ -4,6 +4,7 @@ fn main {
     @player.ScoreError::InvalidSource(problem) => println(problem.to_string())
     @render.FramesOutOfRange =>
       println("the render is longer than one array of samples holds")
+    CannotRead(path) => println("could not read " + path)
     error => println("render-to-file: \{error}")
   }
 }
@@ -15,6 +16,14 @@ const RATE : Int32 = 48000
 const BROWSER_INITIAL_LOOP_GAIN : Double = 0.3
 
 ///|
+const BANK : String = "web/live/public/samples/vcsl/"
+
+///|
+suberror CannotRead {
+  CannotRead(String)
+}
+
+///|
 fn run(args : Array[String]) -> Unit raise {
   let source = if args.length() > 1 {
     args[1]
@@ -22,11 +31,26 @@ fn run(args : Array[String]) -> Unit raise {
     "song(section(\"a\",2,note(\"60 [64 67] 72 67\").release(0.2).room(0.4)),part(\"a1\",\"a\"))"
   }
   let output = if args.length() > 2 { args[2] } else { "out.wav" }
+  let rate = @moondsp.SampleRate(RATE.to_double())
+  let recordings = []
+  for sample in @sounds.recorded() {
+    let flac = @flac.decode(read_file(BANK + sample.name() + ".flac"))
+    let recording = @sounds.Recording(
+      flac.samples().exact_view(),
+      sample_rate=flac.sample_rate(),
+      channels=flac.channels(),
+    )
+    recordings.push((sample, recording))
+  }
+  // The browser's store: waveforms up to 30 s, 32 MiB in all.
+  let samples = @moondsp.SampleStore(
+    entries=@score.Sample::all().length(),
+    max_length=30 * RATE,
+    capacity=8388608,
+  )
+  @sounds.load_bank(samples, rate, recordings)
   let player = @player.Player(
-    @moondsp.DspContext(
-      sample_rate=@moondsp.SampleRate(RATE.to_double()),
-      block_size=128,
-    ),
+    @moondsp.DspContext(sample_rate=rate, block_size=128, samples~),
     @sounds.standard(),
   )
   player.set_gain(BROWSER_INITIAL_LOOP_GAIN)
@@ -73,4 +97,28 @@ extern "C" fn moondsp_write_file(
 ///|
 fn write_file(path : String, bytes : Bytes) -> Bool {
   moondsp_write_file(@utf8.encode(path + "\u{0}"), bytes, bytes.length()) == 0
+}
+
+///|
+#borrow(nul_terminated_utf8_path)
+extern "C" fn moondsp_file_size(nul_terminated_utf8_path : Bytes) -> Int32 = "moondsp_file_size"
+
+///|
+#borrow(nul_terminated_utf8_path, data)
+extern "C" fn moondsp_read_file(
+  nul_terminated_utf8_path : Bytes,
+  data : FixedArray[Byte],
+  data_len : Int32,
+) -> Int32 = "moondsp_read_file"
+
+///|
+fn read_file(path : String) -> Bytes raise CannotRead {
+  let c_path = @utf8.encode(path + "\u{0}")
+  let size = moondsp_file_size(c_path)
+  guard size >= 0 else { raise CannotRead(path) }
+  let data = FixedArray::make(size, b'\x00')
+  guard moondsp_read_file(c_path, data, size) == 0 else {
+    raise CannotRead(path)
+  }
+  Bytes::from_array(data)
 }

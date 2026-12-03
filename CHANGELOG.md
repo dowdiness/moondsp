@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@sounds.load_bank(store, rate, recordings)` loads `ping` and `burst`, now
   generated in MoonBit, and a `@sounds.Recording` for each of
   `@sounds.recorded()`.
+  `examples/render-to-file` decodes the bank's FLAC files and renders at
+  their 48 kHz.
 - `Score::end` gives the cycle a song that does not repeat ends at,
   `Player::sample_at` the sample the player reaches a score's cycle at, and
   `Player::block_size` the length of the buffers `process` takes.
