@@ -119,6 +119,14 @@ pub fn FrequencyRatio::FrequencyRatio(
 }
 
 ///|
+/// `FrequencyRatio(value)` for `value` known to be finite, without raising;
+/// aborts otherwise.
+pub fn FrequencyRatio::or_abort(value : Double) -> FrequencyRatio {
+  guard is_finite(value) else { abort("not a frequency ratio") }
+  { value, }
+}
+
+///|
 /// Generate one sample for the selected waveform and advance the oscillator
 /// state by `step`.
 ///

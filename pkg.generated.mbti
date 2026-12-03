@@ -172,6 +172,8 @@ pub using @dsp {type SampleRate}
 
 pub using @dsp {type SampleStore}
 
+pub using @dsp {type SmoothingTime}
+
 pub using @identity {type StableIdError}
 
 pub using @dsp {type StageLength}

@@ -23,22 +23,55 @@ pub struct ParamSmoother[T] {
 }
 
 ///|
-/// A smoother resting at `initial` that glides toward each new target with
-/// time constant `smoothing_ms` (0 jumps at once).
-pub fn[T] ParamSmoother::ParamSmoother(
-  initial : T,
-  smoothing_ms~ : Double,
-  sample_rate~ : SampleRate,
-) -> ParamSmoother[T] raise DspValueError {
-  guard is_finite(smoothing_ms) && smoothing_ms >= 0.0 else {
-    raise InvalidSmoothingTime(smoothing_ms)
+/// A one-pole time constant at a sample rate, held as the share of the
+/// distance to the target that each sample keeps.
+#valtype
+pub struct SmoothingTime {
+  priv keep : Double
+}
+
+///|
+pub fn SmoothingTime::SmoothingTime(
+  seconds : Double,
+  sample_rate : SampleRate,
+) -> SmoothingTime raise DspValueError {
+  guard smoothing_time(seconds, sample_rate) is Some(time) else {
+    raise InvalidSmoothingTime(seconds)
   }
-  let keep = if smoothing_ms == 0.0 {
+  time
+}
+
+///|
+/// `SmoothingTime(seconds, sample_rate)` for `seconds` known to be a
+/// smoothing time, without raising; aborts otherwise.
+pub fn SmoothingTime::or_abort(
+  seconds : Double,
+  sample_rate : SampleRate,
+) -> SmoothingTime {
+  guard smoothing_time(seconds, sample_rate) is Some(time) else {
+    abort("not a smoothing time")
+  }
+  time
+}
+
+///|
+fn smoothing_time(seconds : Double, sample_rate : SampleRate) -> SmoothingTime? {
+  let keep = if seconds == 0.0 {
     0.0
   } else {
-    @math.exp(-1000.0 / (smoothing_ms * sample_rate.hz()))
+    @math.exp(-1.0 / (seconds * sample_rate.hz()))
   }
-  { current: initial, target: initial, keep, }
+  guard keep < 1.0 else { return None }
+  Some({ keep, })
+}
+
+///|
+/// A smoother resting at `initial` that glides toward each new target.
+pub fn[T] ParamSmoother::ParamSmoother(
+  initial : T,
+  smoothing~ : SmoothingTime,
+) -> ParamSmoother[T] {
+  { current: initial, target: initial, keep: smoothing.keep, }
 }
 
 ///|

@@ -237,3 +237,26 @@ test "a ratio that is not finite is rejected" {
     )
   }
 }
+
+///|
+test "prop: FrequencyRatio::or_abort scales as FrequencyRatio for every finite value" {
+  @qc.quick_check_fn(
+    (input : (UInt64, UInt64)) => {
+      let value = any_double(input.0)
+      let step = @dsp.PhaseStep(any_double(input.1), @dsp.SampleRate(48000.0)) catch {
+        _ => return true
+      }
+      match (Ok(@dsp.FrequencyRatio(value)) catch { e => Err(e) }) {
+        Ok(ratio) =>
+          step.scale(@dsp.FrequencyRatio::or_abort(value)) == step.scale(ratio)
+        Err(_) => !@dsp.is_finite(value)
+      }
+    },
+    max_success=1000,
+  )
+}
+
+///|
+test "panic FrequencyRatio::or_abort aborts on a non-finite value" {
+  ignore(@dsp.FrequencyRatio::or_abort(1.0 / 0.0))
+}

@@ -262,8 +262,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   let noise = @moondsp.Noise(123U)
   let smoother = @moondsp.ParamSmoother(
     IntegrationGain(0.0),
-    smoothing_ms=1.0,
-    sample_rate=context.sample_rate(),
+    smoothing=@moondsp.SmoothingTime(0.001, context.sample_rate()),
   )
   let mix = @moondsp.Mix()
   let clip = @moondsp.Clip()

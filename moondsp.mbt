@@ -34,6 +34,7 @@ pub using @dsp {
   type FeedbackAmount,
   type StereoReverb,
   type ParamSmoother,
+  type SmoothingTime,
   trait Smoothable,
 
   // DSP primitives — stateless

@@ -8,7 +8,7 @@ pub suberror DspValueError {
   InvalidBlockSize(Int32)
   /// Not finite.
   InvalidFrequency(Double)
-  /// Not finite, or negative.
+  /// Not finite, negative, or too long for the sample rate.
   InvalidSmoothingTime(Double)
   /// Not finite.
   InvalidRatio(Double)
@@ -35,8 +35,10 @@ pub impl Show for DspValueError with fn output(self, logger) {
       logger.write_string("block size \{frames} is negative")
     InvalidFrequency(hz) =>
       logger.write_string("frequency \{hz} Hz is not finite")
-    InvalidSmoothingTime(ms) =>
-      logger.write_string("smoothing time \{ms} ms is not finite or negative")
+    InvalidSmoothingTime(seconds) =>
+      logger.write_string(
+        "smoothing time \{seconds} s is not finite, negative, or too long for the sample rate",
+      )
     InvalidRatio(ratio) => logger.write_string("ratio \{ratio} is not finite")
     InvalidStageTime(seconds) =>
       logger.write_string("stage time \{seconds} s is not finite or negative")

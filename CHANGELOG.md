@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `ParamSmoother(initial, smoothing~)` takes a parsed `SmoothingTime` and
+  cannot fail (#378). The `smoothing_ms~` and `sample_rate~` arguments are
+  removed; the time is now in seconds.
 - Player errors are operation-specific (#352). `restart` raises
   `AdmissionError`; `update` raises `UpdateError` (`Admission`,
   `RestartRequired`, `TooManyRetainedMaterials`, `TransportRange`); `play` and `pause` raise
@@ -37,6 +40,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `SmoothingTime(seconds, sample_rate)` is a parsed one-pole time constant,
+  in seconds like `StageLength` (#378). It raises `InvalidSmoothingTime`
+  unless `seconds` is finite, at least 0, and short enough at the sample rate
+  that the share a smoother keeps each sample, `exp(-1 / (seconds * rate))`,
+  stays below 1.
+- `FrequencyRatio::or_abort` and `SmoothingTime::or_abort` build values known
+  to be valid, such as constants, without an error path (#378).
 - `harmony` voices and leads chords (#330). `Chord::voicings` lists close or
   drop-2 voicings in a `PitchRange` with an optional bass and omitted tone;
   a bass or omission outside the chord, or drop-2 on fewer than three
