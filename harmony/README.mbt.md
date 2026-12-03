@@ -78,15 +78,18 @@ test "chord buttons follow the key" {
 an optional bass tone (an inversion) and spacing: `Close`, or `Drop2`, which
 drops the second-highest tone an octave and opens a triad. When a chord has
 more tones than `max_tones`, only its perfect fifth is left out; a chord that
-needs more omissions has no voicing. An impossible range or bass leaves the
-list empty.
+needs more omissions has no voicing, and neither has a range too narrow for
+the chord. A `low` or `high` outside MIDI raises `PitchOutsideMidi`, and a bass
+that is not a chord tone raises `BassNotInChord`.
 
 `Voicing::transition_to` plans the move from one voicing to another as a
 `Keep`, `Move`, `Add` or `Remove` per voice. Common tones are kept, as many
 voices as possible continue, and the rest pair up with the least semitone
 displacement. `Voicing::lead_to` picks the cheapest of several candidates
 under an explicit `LeadingCost`: semitones moved, and optionally a price per
-moved voice that prefers common tones. Neither is a measure of musical
+moved voice that prefers common tones and per voice added or removed, so
+candidates with different voice counts compare on stated terms. A negative
+weight raises `NegativeCostWeight`. No weight is a measure of musical
 quality; they are policies to compare by ear. Timing, glides and note
 lifecycle belong to the player.
 
@@ -102,8 +105,8 @@ plays them one after another, so the strategies can be heard back to back.
 fn progression(
   start : @harmony.Voicing,
   chords : Array[@harmony.Chord],
-  choose : (@harmony.Voicing, @harmony.Chord) -> @harmony.Voicing,
-) -> Array[@harmony.Voicing] {
+  choose : (@harmony.Voicing, @harmony.Chord) -> @harmony.Voicing raise,
+) -> Array[@harmony.Voicing] raise {
   let voiced = [start]
   for chord in chords {
     voiced.push(choose(voiced[voiced.length() - 1], chord))
@@ -137,11 +140,7 @@ test "three strategies for C Am F G7" {
     @harmony.Chord(root.transpose(7), Dominant7),
   ]
   // A: every chord in root position from the octave below C4.
-  let parallel = progression(c4, rest, (_, chord) => {
-    chord.root_position(3) catch {
-      _ => panic()
-    }
-  })
+  let parallel = progression(c4, rest, (_, chord) => chord.root_position(3))
   // B: the nearest close voicing in a two-octave window.
   let nearest = progression(c4, rest, (from, chord) => {
     from.lead_to(chord.voicings(low=52, high=76)).unwrap().target

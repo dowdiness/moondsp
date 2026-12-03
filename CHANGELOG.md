@@ -43,8 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Keep`/`Move`/`Add`/`Remove` per voice, keeping common tones and pairing
   the rest with least semitone displacement across unequal voice counts;
   `Voicing::lead_to` picks the cheapest candidate under an explicit
-  `LeadingCost`. `examples/voice-leading-ab.mini` compares three strategies
-  by ear.
+  `LeadingCost`, which prices semitones, moved voices, and added and removed
+  voices. A range outside MIDI, a bass outside the chord and a negative weight
+  raise errors instead of being clamped or read as "no voicing".
+  `examples/voice-leading-ab.mini` compares three strategies by ear.
 - `harmony` names chords without strings: `PitchClass`, `ChordQuality`,
   `Chord` (a root and a quality, with no octave), `Key` with diatonic
   `triad` and `seventh` on degrees 1 to 7, and `Voicing`, strictly ascending

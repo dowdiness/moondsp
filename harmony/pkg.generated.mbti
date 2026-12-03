@@ -11,6 +11,15 @@ import {
 #derive(@debug.Debug)
 pub(all) suberror InvalidVoicing
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror NegativeCostWeight
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror VoicingRequestError {
+  PitchOutsideMidi(Int32)
+  BassNotInChord(PitchClass)
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Bass {
@@ -28,7 +37,7 @@ pub fn Chord::Chord(PitchClass, ChordQuality) -> Self
 pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, Int32) -> Self
-pub fn Chord::voicings(Self, low~ : Int32, high~ : Int32, bass? : Bass, spacing? : Spacing, max_tones? : Int32) -> Array[Voicing]
+pub fn Chord::voicings(Self, low~ : Int32, high~ : Int32, bass? : Bass, spacing? : Spacing, max_tones? : Int32) -> Array[Voicing] raise VoicingRequestError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ChordQuality {
@@ -69,8 +78,10 @@ pub fn Key::triad(Self, Int32) -> Chord?
 pub struct LeadingCost {
   semitone : Int32
   moved_voice : Int32
+  added_voice : Int32
+  removed_voice : Int32
 }
-pub fn LeadingCost::LeadingCost(semitone? : Int32, moved_voice? : Int32) -> Self
+pub fn LeadingCost::LeadingCost(semitone? : Int32, moved_voice? : Int32, added_voice? : Int32, removed_voice? : Int32) -> Self raise NegativeCostWeight
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Mode {

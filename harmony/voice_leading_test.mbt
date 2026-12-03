@@ -9,6 +9,28 @@ fn all_pitches(voicings : Array[@harmony.Voicing]) -> Array[Array[Int32]] {
 }
 
 ///|
+fn request_error(
+  request : () -> Array[@harmony.Voicing] raise @harmony.VoicingRequestError,
+) -> @harmony.VoicingRequestError? {
+  try request() catch {
+    error => Some(error)
+  } noraise {
+    _ => None
+  }
+}
+
+///|
+fn cost_error(
+  cost : () -> @harmony.LeadingCost raise @harmony.NegativeCostWeight,
+) -> Bool {
+  try cost() catch {
+    @harmony.NegativeCostWeight => true
+  } noraise {
+    _ => false
+  }
+}
+
+///|
 let c_major : @harmony.Chord = @harmony.Chord(@harmony.PitchClass(0), Major)
 
 ///|
@@ -39,10 +61,16 @@ test "voicings choose inversions by range and bass" {
     ),
     [[55, 60, 64]],
   )
-  // D is not a tone of C major, so nothing can sit in the bass.
+}
+
+///|
+test "a bass outside the chord is an error, not an empty result" {
+  // D is not a tone of C major.
   @debug.assert_eq(
-    c_major.voicings(low=0, high=127, bass=Tone(@harmony.PitchClass(2))),
-    [],
+    request_error(() => {
+      c_major.voicings(low=0, high=127, bass=Tone(@harmony.PitchClass(2)))
+    }),
+    Some(@harmony.VoicingRequestError::BassNotInChord(@harmony.PitchClass(2))),
   )
 }
 
@@ -72,16 +100,31 @@ test "impossible ranges and spacings leave no voicing" {
   // A triad spans at least a fifth.
   @debug.assert_eq(c_major.voicings(low=60, high=66), [])
   @debug.assert_eq(c_major.voicings(low=72, high=60), [])
-  // The range is clamped to MIDI: 120 124 127 fits, nothing above it does.
-  @debug.assert_eq(all_pitches(c_major.voicings(low=118, high=500)), [
+  // At the top of MIDI only 120 124 127 fits.
+  @debug.assert_eq(all_pitches(c_major.voicings(low=118, high=127)), [
     [120, 124, 127],
   ])
-  @debug.assert_eq(c_major.voicings(low=121, high=500), [])
-  @debug.assert_eq(c_major.voicings(low=-50, high=-1), [])
+  @debug.assert_eq(c_major.voicings(low=121, high=127), [])
   // Omitting the fifth leaves two tones, too few to drop.
   @debug.assert_eq(
     c_major.voicings(low=0, high=127, spacing=Drop2, max_tones=2),
     [],
+  )
+}
+
+///|
+test "a range outside MIDI is an error, not clamped" {
+  @debug.assert_eq(
+    request_error(() => c_major.voicings(low=118, high=500)),
+    Some(@harmony.VoicingRequestError::PitchOutsideMidi(500)),
+  )
+  @debug.assert_eq(
+    request_error(() => c_major.voicings(low=-50, high=60)),
+    Some(@harmony.VoicingRequestError::PitchOutsideMidi(-50)),
+  )
+  @debug.assert_eq(
+    request_error(() => c_major.voicings(low=0, high=127)),
+    None,
   )
 }
 
@@ -181,9 +224,36 @@ test "the cost policy decides between fewer semitones and fewer moved voices" {
     .unwrap()
   @debug.assert_eq(by_common_tones.target, one_voice)
   @debug.assert_eq(by_common_tones.cost, 5)
-  // Negative weights count as 0.
+}
+
+///|
+test "negative cost weights are an error, not clamped" {
+  @debug.assert_eq(cost_error(() => @harmony.LeadingCost(semitone=-2)), true)
+  @debug.assert_eq(cost_error(() => @harmony.LeadingCost(moved_voice=-1)), true)
+  @debug.assert_eq(cost_error(() => @harmony.LeadingCost(added_voice=-1)), true)
+  @debug.assert_eq(cost_error(() => @harmony.LeadingCost(removed_voice=-1)), true)
+  @debug.assert_eq(cost_error(() => @harmony.LeadingCost(semitone=0)), false)
+}
+
+///|
+test "added and removed voices are priced by the cost policy" {
+  let c = voicing([60, 64, 67])
+  // B D G as three voices moves 3 semitones; adding F moves only 2.
+  let three = voicing([59, 62, 67])
+  let four = voicing([59, 62, 65, 67])
+  @debug.assert_eq(c.lead_to([three, four]).unwrap().target, four)
+  let priced_add = @harmony.LeadingCost(added_voice=2)
+  let chosen = c.lead_to([three, four], cost=priced_add).unwrap()
+  @debug.assert_eq(chosen.target, three)
+  @debug.assert_eq(chosen.cost, 3)
+  @debug.assert_eq(c.transition_to(four, cost=priced_add).cost, 4)
+  // Dropping to the common tone alone is free unless removals are priced.
+  let g = voicing([67])
+  @debug.assert_eq(c.lead_to([three, g]).unwrap().target, g)
+  let priced_remove = @harmony.LeadingCost(removed_voice=2)
+  @debug.assert_eq(c.transition_to(g, cost=priced_remove).cost, 4)
   @debug.assert_eq(
-    c.transition_to(shifted, cost=@harmony.LeadingCost(semitone=-2)).cost,
-    0,
+    c.lead_to([three, g], cost=priced_remove).unwrap().target,
+    three,
   )
 }

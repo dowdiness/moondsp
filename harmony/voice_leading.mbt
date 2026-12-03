@@ -6,7 +6,7 @@ pub(all) enum Bass {
   AnyTone
   Root
   /// A chord tone, such as the third for a first inversion. A pitch class
-  /// outside the chord leaves no voicing.
+  /// outside the chord raises `BassNotInChord`.
   Tone(PitchClass)
 }
 
@@ -22,9 +22,21 @@ pub(all) enum Spacing {
 }
 
 ///|
+/// A request that names something outside MIDI or the chord, as opposed to
+/// one that is valid but has no voicing.
+#derive(Eq, Debug)
+pub(all) suberror VoicingRequestError {
+  /// `low` or `high` lies outside MIDI 0 to 127.
+  PitchOutsideMidi(Int32)
+  /// The requested bass is not a tone of the chord.
+  BassNotInChord(PitchClass)
+}
+
+///|
 /// Every voicing of the chord that sounds each of its tones once, is stacked
 /// by `spacing`, fits from `low` to `high` and has the requested bass, ordered
-/// from the lowest pitches up. Impossible constraints leave it empty.
+/// from the lowest pitches up. Constraints that no voicing satisfies, such as
+/// a range narrower than the chord, leave it empty.
 ///
 /// Omission policy: with more tones than `max_tones`, only the perfect fifth
 /// above the root is left out. A chord that would need more omissions, or
@@ -36,15 +48,19 @@ pub fn Chord::voicings(
   bass~ : Bass = AnyTone,
   spacing~ : Spacing = Close,
   max_tones? : Int32,
-) -> Array[Voicing] {
+) -> Array[Voicing] raise VoicingRequestError {
+  for pitch in [low, high] {
+    guard pitch >= 0 && pitch <= 127 else { raise PitchOutsideMidi(pitch) }
+  }
   let all = self.pitch_classes()
+  if bass is Tone(tone) && !all.contains(tone) {
+    raise BassNotInChord(tone)
+  }
   let fifth = self.root.transpose(7)
   let tones = match max_tones {
     Some(limit) if all.length() > limit => all.filter(tone => tone != fifth)
     _ => all
   }
-  let low = low.max(0)
-  let high = high.min(127)
   let found : Array[Voicing] = []
   if max_tones is Some(limit) && tones.length() > limit {
     return found
@@ -106,7 +122,7 @@ pub(all) enum VoiceMove {
 }
 
 ///|
-/// How a voice-leading choice is priced. Both weights are explicit policy,
+/// How a voice-leading choice is priced. Every weight is explicit policy,
 /// not a measure of musical quality.
 #derive(Eq, Debug)
 pub struct LeadingCost {
@@ -116,15 +132,42 @@ pub struct LeadingCost {
   /// common tones wins over one that spreads the same distance over more
   /// voices.
   moved_voice : Int32
+  /// Per voice the target adds. At 0, a larger candidate is judged only by
+  /// the voices that continue.
+  added_voice : Int32
+  /// Per voice the target removes. At 0, a smaller candidate is judged only
+  /// by the voices that continue.
+  removed_voice : Int32
 }
 
 ///|
-/// Weights below 0 count as 0. The default prices semitone displacement only.
+/// A `LeadingCost` weight below 0.
+#derive(Eq, Debug)
+pub(all) suberror NegativeCostWeight
+
+///|
+/// The default prices semitone displacement only.
 pub fn LeadingCost::LeadingCost(
   semitone~ : Int32 = 1,
   moved_voice~ : Int32 = 0,
-) -> LeadingCost {
-  { semitone: semitone.max(0), moved_voice: moved_voice.max(0), }
+  added_voice~ : Int32 = 0,
+  removed_voice~ : Int32 = 0,
+) -> LeadingCost raise NegativeCostWeight {
+  guard semitone >= 0 &&
+    moved_voice >= 0 &&
+    added_voice >= 0 &&
+    removed_voice >= 0 else {
+    raise NegativeCostWeight
+  }
+  { semitone, moved_voice, added_voice, removed_voice, }
+}
+
+///|
+let semitones_only : LeadingCost = {
+  semitone: 1,
+  moved_voice: 0,
+  added_voice: 0,
+  removed_voice: 0,
 }
 
 ///|
@@ -146,11 +189,13 @@ pub struct Transition {
 /// only the larger voicing's surplus is added or removed. Common tones are
 /// kept; the other continuing voices pair in pitch order with the least total
 /// displacement. On equal displacement the higher voice is the one added or
-/// removed. This plan is the cheapest under every `LeadingCost`.
+/// removed. Every plan that continues as many voices adds and removes the
+/// same number, so this plan is the cheapest of them under every
+/// `LeadingCost`.
 pub fn Voicing::transition_to(
   self : Voicing,
   target : Voicing,
-  cost~ : LeadingCost = LeadingCost(),
+  cost~ : LeadingCost = semitones_only,
 ) -> Transition {
   let sources = self.pitches.filter(pitch => !target.pitches.contains(pitch))
   let targets = target.pitches.filter(pitch => !self.pitches.contains(pitch))
@@ -194,6 +239,7 @@ pub fn Voicing::transition_to(
   }
   let moves : Array[VoiceMove] = []
   let mut moved = 0
+  let mut removed = 0
   for pitch in self.pitches {
     if target.pitches.contains(pitch) {
       moves.push(Keep(pitch))
@@ -202,6 +248,7 @@ pub fn Voicing::transition_to(
       moved += 1
     } else {
       moves.push(Remove(pitch))
+      removed += 1
     }
   }
   added.rev_in_place()
@@ -213,7 +260,10 @@ pub fn Voicing::transition_to(
     target,
     moves,
     displacement,
-    cost: cost.semitone * displacement + cost.moved_voice * moved,
+    cost: cost.semitone * displacement +
+    cost.moved_voice * moved +
+    cost.added_voice * added.length() +
+    cost.removed_voice * removed,
   }
 }
 
@@ -224,7 +274,7 @@ pub fn Voicing::transition_to(
 pub fn Voicing::lead_to(
   self : Voicing,
   candidates : Array[Voicing],
-  cost~ : LeadingCost = LeadingCost(),
+  cost~ : LeadingCost = semitones_only,
 ) -> Transition? {
   let mut chosen : Transition? = None
   for candidate in candidates {
