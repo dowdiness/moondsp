@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/cli/check"
+
+import {
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn check(String, sample_rate~ : Int32, block_size~ : Int32) -> Report raise CheckError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CheckError {
+  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+  UnreadableSource(@mini.DraftEditError)
+}
+pub fn CheckError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Position {
+  at : Int32
+  line : Int32
+  column : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Problem {
+  Mistake(Position, String)
+  OverLimit(@mini.SourceLimit)
+  Internal(String)
+  Tempo(String)
+  Admission(String)
+}
+pub fn Problem::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct Report {
+  sample_rate : Int32
+  block_size : Int32
+  verdict : Verdict
+}
+pub fn Report::to_json(Self, path~ : String) -> @json.Json
+pub fn Report::to_text(Self, path~ : String) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Stage {
+  Draft
+  Compile
+  Admission
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Verdict {
+  Accepted(kind~ : @player.ScoreKind, bpm~ : Double)
+  Refused(Stage, Problem)
+}
+
+// Type aliases
+
+// Traits

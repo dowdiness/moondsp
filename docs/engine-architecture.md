@@ -158,7 +158,7 @@ Shared authoring identity:
 | [`clap_engine/`](../clap_engine/README.mbt.md) | Polyphonic subtractive synth engine core tailored for CLAP plugins (preallocated voices, note ID / wildcard matching) | `ClapSynthEngine`, `CLAP_PARAM_*`, `default_synth_template` |
 | [`clap_host/`](../clap_host/README.mbt.md) | Flat primitive integer-handle C-ABI bridge exposing scalar getters/setters without object leaking | `engine_create`, `engine_destroy`, `engine_note_on`, `engine_process`, `engine_set_param` |
 | [`clap_plugin/`](../clap_plugin/README.md) | Native CLAP plugin payload, C ABI shim, build scripts, and `clap-validator` automation | `moondsp_clap.c`, `moondsp_clap_moonbit.h`, `clap_payload.mbt` |
-| [`cmd/main/`](../cmd/main/) | Headless CLI entry point for testing, batch rendering, and offline experiments | `cmd/main/main.mbt` |
+| [`cmd/main/`](../cmd/main/), [`cli/`](../cli/), [`cli/check/`](../cli/check/) | The `moondsp` command line; behavior in [`tests/cram/cli.md`](../tests/cram/cli.md) | `run_cli`, `@check.check` |
 
 ---
 
@@ -188,7 +188,8 @@ Shared authoring identity:
 │   ├── clap_engine/    Native CLAP synth engine core around graph + voice pool
 │   ├── clap_host/      Primitive integer-handle bridge for C CLAP shims
 │   ├── clap_plugin/    Native CLAP prototype payload and C ABI shim (passes clap-validator)
-│   └── cmd/main/       CLI entry point and offline experiments
+│   ├── cli/            The `moondsp` command line
+│   └── cmd/main/       Its executable
 │
 └── docs/               Architecture blueprint, technical reference, ADRs, performance findings
 ```
@@ -231,8 +232,8 @@ NEW_MOON_MOD=0 moon test pattern
 # Format code and update interfaces
 NEW_MOON_MOD=0 moon info && NEW_MOON_MOD=0 moon fmt
 
-# Run CLI entry point
-NEW_MOON_MOD=0 moon run cmd/main
+# Check a score from the command line (also --target wasm)
+NEW_MOON_MOD=0 moon run cmd/main -- check examples/kalimba-garden.mini
 ```
 
 ### Live Application Development (`web/live`)

@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports
+  whether the live editor and a player accept a Mini score (#377).
 - `SmoothingTime(seconds, sample_rate)` is a parsed one-pole time constant,
   in seconds like `StageLength` (#378). It raises `InvalidSmoothingTime`
   unless `seconds` is finite, at least 0, and short enough at the sample rate

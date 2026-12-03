@@ -1,0 +1,2 @@
+bpm(100);
+$: note("G4 ~ Bb4 C5 ~ G5 F5 Eb5saw.range(500, 3200).slow(4)")
