@@ -99,8 +99,8 @@ fn build_bench_full_voice() -> GraphBuilder {
 /// Feedback voice (7 nodes): osc → filter → mix(filter, gain) → delay → gain → output.
 /// WHY the explicit document: GraphBuilder cannot express feedback cycles. The
 /// mix node references the later-named gain node, creating a z^-1 back-edge
-/// that the compiler detects and routes through the per-sample feedback path
-/// (process_feedback_graph) instead of the per-buffer path.
+/// that the compiler detects and compiles into a delayed tap lane, so mix,
+/// delay and gain render sample by sample and the rest over the block.
 /// WHY feedback=0.0 on delay: the recirculating feedback comes from the
 /// explicit back-edge in mix(filter, fb), not from the delay's internal feedback tap.
 fn build_bench_feedback_voice_nodes() -> GraphDocument raise {

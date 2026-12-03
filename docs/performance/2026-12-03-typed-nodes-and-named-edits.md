@@ -41,3 +41,45 @@ Date: 2026-12-04. Base: `refactor/graph-capabilities` at `30b0095`. Change: `13b
 
 - `AudioBuffer::set` no longer checks every written sample for finiteness; each owner checks its output once per block.
 - Graph PCM fingerprints and the Player source and signal audits (PCM hash and construction counts) match the base; render probes and the CLAP audio-thread audit stay allocation-free.
+
+## One range runner for every node kind (#349 step 15)
+
+Date: 2026-12-04. Base: `refactor/node-arithmetic-once` at `c97814b`. Change: the working tree on that branch.
+`moon bench -p dowdiness/moondsp/graph --target wasm-gc --release`, two runs each, best of two (µs).
+
+| Benchmark | Base | Change | Ratio |
+|---|---:|---:|---:|
+| process/passthrough/64 | 0.163 | 0.168 | 1.03 |
+| process/passthrough/128 | 0.298 | 0.309 | 1.04 |
+| process/passthrough/256 | 0.579 | 0.589 | 1.02 |
+| process/minimal_voice/64 | 0.513 | 0.510 | 0.99 |
+| process/minimal_voice/128 | 0.982 | 0.975 | 0.99 |
+| process/minimal_voice/256 | 1.930 | 1.880 | 0.97 |
+| process/fm_voice/64 | 2.550 | 2.570 | 1.01 |
+| process/fm_voice/128 | 5.000 | 5.010 | 1.00 |
+| process/fm_voice/256 | 9.900 | 9.850 | 0.99 |
+| process/full_voice/64 | 1.690 | 1.540 | 0.91 |
+| process/full_voice/128 | 3.150 | 2.860 | 0.91 |
+| process/full_voice/256 | 6.110 | 5.520 | 0.90 |
+| process/feedback_voice/64 | 2.810 | 2.410 | 0.86 |
+| process/feedback_voice/128 | 5.500 | 4.620 | 0.84 |
+| process/feedback_voice/256 | 10.910 | 9.170 | 0.84 |
+| process/stereo_chain/64 | 3.230 | 2.890 | 0.89 |
+| process/stereo_chain/128 | 5.910 | 5.450 | 0.92 |
+| process/stereo_chain/256 | 11.400 | 10.440 | 0.92 |
+| hotswap/minimal_voice/64 | 2.740 | 2.720 | 0.99 |
+| hotswap/minimal_voice/128 | 5.160 | 5.270 | 1.02 |
+| hotswap/minimal_voice/256 | 10.090 | 10.170 | 1.01 |
+| hotswap/fm_voice/64 | 4.180 | 4.210 | 1.01 |
+| hotswap/fm_voice/128 | 8.130 | 8.160 | 1.00 |
+| hotswap/fm_voice/256 | 15.760 | 15.930 | 1.01 |
+| hotswap/full_voice/64 | 5.440 | 5.260 | 0.97 |
+| hotswap/full_voice/128 | 10.510 | 10.090 | 0.96 |
+| hotswap/full_voice/256 | 20.120 | 19.620 | 0.98 |
+| hotswap/stereo_chain/64 | 6.000 | 5.780 | 0.96 |
+| hotswap/stereo_chain/128 | 11.790 | 10.700 | 0.91 |
+| hotswap/stereo_chain/256 | 22.230 | 20.410 | 0.92 |
+
+- Gains, filters, delays, clips and outputs now write each sample once, where they used to copy their input and then process it in place. Full voice and the stereo chain are 8–10% faster; the other block graphs are within ±5%.
+- A graph with a cycle runs sample by sample only from the first node that reads a delayed tap lane to the last tap source. The nodes before and after that span run over the whole block. The feedback voice is 14–16% faster than the per-sample interpreter it replaces. With every node running sample by sample, it was 12–29% slower than the base.
+- Graph PCM fingerprints match the base. Rendering stays allocation-free per block (`scripts/check-render-allocations.sh`: render_every_node_kind 2115, render_feedback 418 and render_hot_swap 473 fixed setup constructions, the same at 1000 and 2000 blocks). The CLAP audio-thread audit stays at zero.

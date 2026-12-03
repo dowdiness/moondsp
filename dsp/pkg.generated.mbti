@@ -6,7 +6,11 @@ import {
 }
 
 // Values
+pub fn clip_sample(Double, Double) -> Double
+
 pub fn effective_sample_count(DspContext, AudioBuffer) -> Int32
+
+pub fn envelope_gain_sample(Double, Double, Double) -> Double
 
 pub fn[T : FilterSym] exit_deliverable() -> T
 
@@ -25,6 +29,8 @@ pub fn is_sustain_level(Double) -> Bool
 pub fn[T : ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
+
+pub fn mixdown_sample(Double, Double) -> Double
 
 pub fn pan_left_gain(Double) -> Double
 

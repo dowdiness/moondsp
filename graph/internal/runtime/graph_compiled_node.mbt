@@ -70,17 +70,18 @@ priv enum CompiledNode {
 /// Build `node`'s runtime state for its inferred `channels` at
 /// `sample_rate`, converting its authored seconds to samples. The state reads
 /// `node`'s parameter cells, which hold values in their domains at
-/// `sample_rate`.
+/// `sample_rate`, and its inputs from `lanes`, in input order.
 fn compile_node(
   node : DspNode,
   channels : Channels,
+  lanes : Array[Int32],
   samples : @dsp.SampleStore,
   sample_rate : @dsp.SampleRate,
 ) -> CompiledNode {
   match (node, channels) {
     (Constant(value~), _) => Constant(value~)
-    (OscillatorFrom(input~, waveform~), _) =>
-      OscillatorFrom(input~, waveform~, osc=Oscillator())
+    (OscillatorFrom(waveform~, ..), _) =>
+      OscillatorFrom(input=lanes[0], waveform~, osc=Oscillator())
     (Oscillator(waveform~, frequency~), _) =>
       Oscillator(frequency~, waveform~, osc=Oscillator())
     (Noise(seed~), _) => Noise(Noise(seed))
@@ -102,51 +103,51 @@ fn compile_node(
       )
       Adsr(attack~, decay~, sustain~, release~, env~)
     }
-    (Biquad(input~, mode~, cutoff~, q~), Mono) =>
+    (Biquad(mode~, cutoff~, q~, ..), Mono) =>
       Biquad(
-        input~,
+        input=lanes[0],
         mode~,
         cutoff=Ref(@dsp.CutoffFrequency::or_abort(cutoff.val, sample_rate)),
         q=Ref(@dsp.QFactor::or_abort(q.val)),
         filter=Biquad(),
       )
-    (Biquad(input~, mode~, cutoff~, q~), Stereo) =>
+    (Biquad(mode~, cutoff~, q~, ..), Stereo) =>
       StereoBiquad(
-        input~,
+        input=lanes[0],
         mode~,
         cutoff=Ref(@dsp.CutoffFrequency::or_abort(cutoff.val, sample_rate)),
         q=Ref(@dsp.QFactor::or_abort(q.val)),
         left=Biquad(),
         right=Biquad(),
       )
-    (Delay(input~, max_delay~, delay_time~, feedback~), Mono) =>
+    (Delay(max_delay~, delay_time~, feedback~, ..), Mono) =>
       Delay(
-        input~,
+        input=lanes[0],
         delay_time~,
         feedback~,
         line=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
       )
-    (Delay(input~, max_delay~, delay_time~, feedback~), Stereo) =>
+    (Delay(max_delay~, delay_time~, feedback~, ..), Stereo) =>
       StereoDelay(
-        input~,
+        input=lanes[0],
         delay_time~,
         feedback~,
         left=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
         right=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
       )
-    (Gain(input~, envelope=Some(envelope), amount~), _) =>
-      EnvelopeGain(input~, envelope~, amount~)
-    (Gain(input~, envelope=None, amount~), Mono) => Gain(input~, amount~)
-    (Gain(input~, envelope=None, amount~), Stereo) =>
-      StereoGain(input~, amount~)
-    (Mul(left~, right~), _) => Mul(left~, right~)
-    (Mix(left~, right~), _) => Mix(left~, right~)
-    (Clip(input~, threshold~), Mono) => Clip(input~, threshold~)
-    (Clip(input~, threshold~), Stereo) => StereoClip(input~, threshold~)
-    (Output(input~), Mono) => Output(input~)
-    (Output(input~), Stereo) => StereoOutput(input~)
-    (Pan(input~, position~), _) => Pan(input~, position~)
-    (StereoMixDown(input~), _) => StereoMixDown(input~)
+    (Gain(envelope=Some(_), amount~, ..), _) =>
+      EnvelopeGain(input=lanes[0], envelope=lanes[1], amount~)
+    (Gain(envelope=None, amount~, ..), Mono) => Gain(input=lanes[0], amount~)
+    (Gain(envelope=None, amount~, ..), Stereo) =>
+      StereoGain(input=lanes[0], amount~)
+    (Mul(_), _) => Mul(left=lanes[0], right=lanes[1])
+    (Mix(_), _) => Mix(left=lanes[0], right=lanes[1])
+    (Clip(threshold~, ..), Mono) => Clip(input=lanes[0], threshold~)
+    (Clip(threshold~, ..), Stereo) => StereoClip(input=lanes[0], threshold~)
+    (Output(_), Mono) => Output(input=lanes[0])
+    (Output(_), Stereo) => StereoOutput(input=lanes[0])
+    (Pan(position~, ..), _) => Pan(input=lanes[0], position~)
+    (StereoMixDown(_), _) => StereoMixDown(input=lanes[0])
   }
 }
 

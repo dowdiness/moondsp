@@ -121,9 +121,7 @@ fn build_graph_program(
     @model.map_node_inputs(nodes[order[index]], input => topo_map[input])
   })
   let feedback_edges = remapped_feedback_edges(raw_feedback_edges, topo_map)
-  let (self_enabled, back_edge_input0_source, back_edge_input1_source) = build_feedback_inputs(
-    feedback_edges, order, node_name,
-  )
+  let taps = feedback_taps(feedback_edges, order, node_name)
   if output_feedback_error(fixed_nodes, order, feedback_edges, node_name)
     is Some(error) {
     raise error
@@ -138,9 +136,7 @@ fn build_graph_program(
     names,
     index_map: topo_map,
     feedback_edges,
-    self_enabled,
-    back_edge_input0_source,
-    back_edge_input1_source,
+    taps,
   }
 }
 
@@ -235,25 +231,26 @@ fn invalid_params(
 }
 
 ///|
-/// Feedback edges are between topological positions; `order[i]` is the
-/// position `node_name` names for topological position `i`.
-fn build_feedback_inputs(
+/// The source of each feedback edge, ascending, once each. Feedback edges
+/// are between topological positions; `order[i]` is the position
+/// `node_name` names for topological position `i`.
+fn feedback_taps(
   feedback_edges : FixedArray[(Int32, Int32, Int32)],
   order : Array[Int32],
   node_name : (Int32) -> String,
-) -> (FixedArray[Bool], FixedArray[Int32], FixedArray[Int32]) raise GraphCompileError {
+) -> FixedArray[Int32] raise GraphCompileError {
   let node_count = order.length()
-  let self_enabled = FixedArray::make(node_count, false)
-  let input0_sources = FixedArray::make(node_count, -1)
-  let input1_sources = FixedArray::make(node_count, -1)
+  let tapped = FixedArray::make(node_count, false)
+  let input0_closed = FixedArray::make(node_count, false)
+  let input1_closed = FixedArray::make(node_count, false)
   for edge in feedback_edges {
     let source = edge.0
     let target = edge.1
     let slot = edge.2
-    let sources = if slot == 0 {
-      input0_sources
+    let closed = if slot == 0 {
+      input0_closed
     } else if slot == 1 {
-      input1_sources
+      input1_closed
     } else {
       raise GraphCompileError::InvalidFeedbackEdge(
         node_name(order[source]),
@@ -261,7 +258,7 @@ fn build_feedback_inputs(
         slot,
       )
     }
-    if sources[target] >= 0 {
+    if closed[target] {
       raise GraphCompileError::DuplicateFeedbackInput(
         node_name(order[target]),
         if slot == 0 {
@@ -271,8 +268,14 @@ fn build_feedback_inputs(
         },
       )
     }
-    sources[target] = source
-    self_enabled[source] = true
+    closed[target] = true
+    tapped[source] = true
   }
-  (self_enabled, input0_sources, input1_sources)
+  let taps = []
+  for index in 0..<node_count {
+    if tapped[index] {
+      taps.push(index)
+    }
+  }
+  FixedArray::from_array(taps)
 }

@@ -24,9 +24,6 @@ fn CompiledGraph::reset_runtime_state(self : CompiledGraph) -> Unit {
   self.self_values.fill(0.0)
   self.self_left_values.fill(0.0)
   self.self_right_values.fill(0.0)
-  self.sample_values.fill(0.0)
-  self.left_sample_values.fill(0.0)
-  self.right_sample_values.fill(0.0)
   self.pan_left_gains.fill(0.0)
   self.pan_right_gains.fill(0.0)
   self.last_sanitized_count = 0

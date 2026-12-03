@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts; `Voicing::lead_to` picks the candidate a caller-supplied cost
   function ranks lowest. `examples/voice-leading-ab.mini` compares four
   strategies by ear.
+- `@dsp.clip_sample`, `@dsp.envelope_gain_sample` and `@dsp.mixdown_sample`
+  are the per-sample arithmetic of clip, envelope gain and stereo mixdown
+  nodes, which compiled graphs and constant folding share.
 - `harmony` names chords without strings: `PitchClass`, `ChordQuality`,
   `Chord` (a root and a quality, with no octave), `Key` with diatonic
   `triad` and `seventh` on degrees 1 to 7, and `Voicing`, strictly ascending
@@ -132,6 +135,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the live editor's status says how many notes were dropped.
 
 ### Changed
+
+- A compiled graph runs each node's arithmetic from one definition, whether
+  or not it has feedback (#349 step 15); feedback graphs run only the nodes
+  inside their cycles sample by sample. Every node advances exactly the
+  samples it processed, so an output shorter than the block no longer moves
+  oscillators, envelopes, filters and delays past what was heard.
 
 - **Breaking:** non-finite samples are replaced with 0 only where an owner
   hands its output to its caller (#349 step 13): a compiled graph, a hot
@@ -684,6 +693,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set_scheduler_bpm` Wasm export remains for probes.
 
 ### Fixed
+
+- `DspNode::fold_value` of a gain with an envelope multiplies by the
+  envelope.
 
 - A feedback graph's `envelope_gain` multiplies by its envelope; the
   per-sample feedback path ignored it.

@@ -6,6 +6,8 @@
 /// for every node regardless of mono/stereo variant. Mono nodes write only to
 /// `buffers`; stereo nodes write only to `left_buffers`/`right_buffers`. This
 /// uniform layout enables hot-swap state copy without knowing the variant.
+/// After the node lanes come the tap lanes, one sample longer: tap `t` holds
+/// `taps[t]` one sample late, and an input closing a cycle reads it.
 pub struct CompiledGraph {
   priv compile_sample_rate : @dsp.SampleRate
   priv template : FixedArray[@model.DspNode]
@@ -17,24 +19,22 @@ pub struct CompiledGraph {
   /// Each authoring node's name, in authoring order.
   priv names : FixedArray[String]
   priv index_map : FixedArray[Int32]
-  // Mono signal path buffers — one per node
+  // Mono signal path buffers — one per node, then one per tap
   priv buffers : FixedArray[AudioBuffer]
-  // Stereo signal path buffers — one pair per node (populated only for stereo-aware nodes)
+  // Stereo signal path buffers — one pair per node, then one per tap
   priv left_buffers : FixedArray[AudioBuffer]
   priv right_buffers : FixedArray[AudioBuffer]
   priv nodes : FixedArray[CompiledNode]
-  priv feedback_edges : FixedArray[(Int32, Int32, Int32)]
-  // Feedback graph per-sample self-registers — one value per node, updated each sample
+  /// The source of each cycle-closing input, ascending, once each.
+  priv taps : FixedArray[Int32]
+  /// The nodes from the first that reads a tap lane up to the last tap
+  /// source, which run sample by sample; empty without cycles.
+  priv cycle_from : Int32
+  priv cycle_until : Int32
+  // Each tap source's last sample of the previous block
   priv self_values : FixedArray[Double]
   priv self_left_values : FixedArray[Double]
   priv self_right_values : FixedArray[Double]
-  priv self_enabled : FixedArray[Bool]
-  priv back_edge_input0_source : FixedArray[Int32]
-  priv back_edge_input1_source : FixedArray[Int32]
-  // Pre-allocated scratch arrays for feedback processing (avoid hot-path alloc)
-  priv sample_values : FixedArray[Double]
-  priv left_sample_values : FixedArray[Double]
-  priv right_sample_values : FixedArray[Double]
   // Pre-computed pan gains — trig is done once per block, not per sample
   priv pan_left_gains : FixedArray[Double]
   priv pan_right_gains : FixedArray[Double]
@@ -87,15 +87,15 @@ pub fn StereoDsp::last_sanitized_count(self : StereoDsp) -> Int32 {
 }
 
 ///|
-/// True when the compiled graph contains feedback (back) edges that require
-/// per-sample processing with self-registers.
+/// True when the compiled graph has a cycle, whose nodes render sample by
+/// sample.
 pub fn Dsp::has_feedback_edges(self : Dsp) -> Bool {
-  !self.0.feedback_edges.is_empty()
+  !self.0.taps.is_empty()
 }
 
 ///|
 pub fn StereoDsp::has_feedback_edges(self : StereoDsp) -> Bool {
-  !self.0.feedback_edges.is_empty()
+  !self.0.taps.is_empty()
 }
 
 ///|
@@ -132,17 +132,19 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let node_count = self.nodes.length()
   let block_size = self.block_size
   let compile_sample_rate = self.sample_rate
-  let index_map = self.index_map
-  let feedback_edges = self.feedback_edges
-  let buffers = FixedArray::makei(node_count, _ => {
-    AudioBuffer::filled(block_size)
-  })
-  let left_buffers = FixedArray::makei(node_count, _ => {
-    AudioBuffer::filled(block_size)
-  })
-  let right_buffers = FixedArray::makei(node_count, _ => {
-    AudioBuffer::filled(block_size)
-  })
+  let lane = index => {
+    AudioBuffer::filled(
+      if index < node_count {
+        block_size
+      } else {
+        block_size + 1
+      },
+    )
+  }
+  let lane_count = node_count + self.taps.length()
+  let buffers = FixedArray::makei(lane_count, lane)
+  let left_buffers = FixedArray::makei(lane_count, lane)
+  let right_buffers = FixedArray::makei(lane_count, lane)
   let sources = FixedArray::makei(node_count, index => {
     @model.clone_node(self.nodes[index])
   })
@@ -150,38 +152,64 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     compile_node(
       sources[index],
       self.channels[index],
+      self.input_lanes(index),
       self.samples,
       compile_sample_rate,
     )
   })
-  let self_values = FixedArray::make(node_count, 0.0)
-  let self_left_values = FixedArray::make(node_count, 0.0)
-  let self_right_values = FixedArray::make(node_count, 0.0)
+  let (cycle_from, cycle_until) = self.cycle_span()
   {
     compile_sample_rate,
     template: self.nodes,
     sources,
     channels: self.channels,
     names: self.names,
-    index_map,
+    index_map: self.index_map,
     buffers,
     left_buffers,
     right_buffers,
     nodes,
-    feedback_edges,
-    self_values,
-    self_left_values,
-    self_right_values,
-    self_enabled: self.self_enabled,
-    back_edge_input0_source: self.back_edge_input0_source,
-    back_edge_input1_source: self.back_edge_input1_source,
-    sample_values: FixedArray::make(node_count, 0.0),
-    left_sample_values: FixedArray::make(node_count, 0.0),
-    right_sample_values: FixedArray::make(node_count, 0.0),
+    taps: self.taps,
+    cycle_from,
+    cycle_until,
+    self_values: FixedArray::make(node_count, 0.0),
+    self_left_values: FixedArray::make(node_count, 0.0),
+    self_right_values: FixedArray::make(node_count, 0.0),
     pan_left_gains: FixedArray::make(node_count, 0.0),
     pan_right_gains: FixedArray::make(node_count, 0.0),
     last_sanitized_count: 0,
   }
+}
+
+///|
+/// The lane node `index` reads each input from, in input order: the input's
+/// own, or for an input closing a cycle, its source's tap lane.
+fn GraphProgram::input_lanes(
+  self : GraphProgram,
+  index : Int32,
+) -> Array[Int32] {
+  let lanes = self.nodes[index].inputs()
+  for edge in self.feedback_edges {
+    if edge.1 == index {
+      for t in 0..<self.taps.length() {
+        if self.taps[t] == edge.0 {
+          lanes[edge.2] = self.nodes.length() + t
+        }
+      }
+    }
+  }
+  lanes
+}
+
+///|
+/// The nodes from the first that reads a tap lane up to the last tap
+/// source, `(0, 0)` without cycles. A tap's readers run before its source.
+fn GraphProgram::cycle_span(self : GraphProgram) -> (Int32, Int32) {
+  guard !self.taps.is_empty() else { return (0, 0) }
+  let from = self.feedback_edges.fold(init=self.nodes.length(), (from, edge) => {
+    from.min(edge.1)
+  })
+  (from, self.taps[self.taps.length() - 1] + 1)
 }
 
 ///|

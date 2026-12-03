@@ -36,8 +36,10 @@ pub impl NodeFoldable for DspNode with fn fold_value(
     Constant(value~) => value.val
     Mul(_) => input0 * input1
     Mix(_) => input0 + input1
-    Gain(amount~, ..) => input0 * amount.val
-    Clip(threshold~, ..) => input0.clamp(min=-threshold.val, max=threshold.val)
+    Gain(envelope=None, amount~, ..) => input0 * amount.val
+    Gain(envelope=Some(_), amount~, ..) =>
+      @dsp.envelope_gain_sample(input0, input1, amount.val)
+    Clip(threshold~, ..) => @dsp.clip_sample(input0, threshold.val)
     _ => 0.0
   }
 }
