@@ -175,6 +175,7 @@ pub struct FrequencyRatio {
   // private fields
 }
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
+pub fn FrequencyRatio::or_abort(Double) -> Self
 
 pub struct Gain {
 }
@@ -222,7 +223,7 @@ pub fn Pan::process(Self, context~ : DspContext, input~ : AudioBuffer, left_outp
 pub struct ParamSmoother[T] {
   // private fields
 }
-pub fn[T] ParamSmoother::ParamSmoother(T, smoothing_ms~ : Double, sample_rate~ : SampleRate) -> Self[T] raise DspValueError
+pub fn[T] ParamSmoother::ParamSmoother(T, smoothing~ : SmoothingTime) -> Self[T]
 pub fn[T] ParamSmoother::current(Self[T]) -> T
 pub fn[T] ParamSmoother::reset(Self[T], T) -> Unit
 pub fn[T] ParamSmoother::set_target(Self[T], T) -> Unit
@@ -286,6 +287,12 @@ pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, Int32) -> Bool
 pub fn SampleStore::register(Self, Int32, FixedArray[Float], root_pitch~ : Double) -> SampleLimit?
 pub fn SampleStore::write(Self, Int32, Float) -> Unit
+
+pub struct SmoothingTime {
+  // private fields
+}
+pub fn SmoothingTime::SmoothingTime(Double, SampleRate) -> Self raise DspValueError
+pub fn SmoothingTime::or_abort(Double, SampleRate) -> Self
 
 pub struct StageLength {
   // private fields

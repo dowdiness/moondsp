@@ -404,35 +404,22 @@ because its comb/allpass read model is different.
 
 ### 2.5 Parameter Smoothing (One-Pole Filter)
 
-Prevents clicks/pops when parameters change abruptly.
+Prevents clicks/pops when parameters change abruptly. `ParamSmoother[T]`
+glides any `Smoothable` value, such as a `PhaseStep`. Its time constant is a
+parsed `SmoothingTime`, so building a smoother cannot fail:
 
 ```moonbit
-struct ParamSmoother {
-  mut current : Double
-  mut target : Double
-  coeff : Double  // smoothing coefficient
-}
+let rate = context.sample_rate()
+let pitch = ParamSmoother(
+  PhaseStep::or_zero(440.0, rate),
+  smoothing=SmoothingTime::or_abort(0.02, rate), // seconds; typically 5-20 ms
+)
 
-fn ParamSmoother(initial : Double, smoothing_ms : Double, sample_rate : Double) -> ParamSmoother {
-  {
-    current: initial,
-    target: initial,
-    // coeff = e^(-1 / (smoothing_time_in_samples))
-    // Typical smoothing_ms = 5-20ms
-    coeff: @math.exp(-1000.0 / (smoothing_ms * sample_rate)),
-  }
-}
+// Main thread (via postMessage handler)
+pitch.set_target(PhaseStep::or_zero(880.0, rate))
 
-// Call once per sample in the audio loop
-fn ParamSmoother::tick(self : ParamSmoother) -> Double {
-  self.current = self.target + self.coeff * (self.current - self.target)
-  self.current
-}
-
-// Call from main thread (via postMessage handler)
-fn ParamSmoother::set(self : ParamSmoother, value : Double) -> Unit {
-  self.target = value
-}
+// Audio loop, once per sample
+let step = pitch.tick()
 ```
 
 ### 2.6 Noise
