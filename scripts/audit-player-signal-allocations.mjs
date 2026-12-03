@@ -24,7 +24,8 @@ async function run(path, wire, signals) {
     spectest: { print_char() {} },
     "moonbit:ffi": { make_closure: (fn, closure) => fn.bind(null, closure) },
   });
-  assert.equal(h.init_scheduler_graph(48000, 128), 1);
+  assert.equal(h.init_sample_store(48000), 1);
+  assert.equal(h.init_scheduler_graph(128), 1);
   h.player_onset_enable(0);
   h.player_signal_enable(signals ? 1 : 0);
   h.clear_playback_input();

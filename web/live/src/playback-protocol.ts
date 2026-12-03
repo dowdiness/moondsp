@@ -25,6 +25,8 @@ export type PlayerSnapshot = Readonly<{
   tempo: number;
   pendingCount: number;
   skippedCount: number;
+  /** Notes dropped during this Play because a value was out of range. */
+  rejectedCount: number;
 }>;
 /**
  * The player's refusal of a command: `restart-required` when only Restart can
@@ -91,9 +93,9 @@ function sampleStatus(value: Record<string, unknown>): SampleStatus | null {
 }
 function snapshot(value: Record<string, unknown>): PlayerSnapshot | null {
   if (!playState(value.state) || !mode(value.mode) || !cyclePosition(value.cyclePosition) || !count(value.samplePosition) ||
-      !tempo(value.tempo) || !count(value.pendingCount) || !count(value.skippedCount)) return null;
+      !tempo(value.tempo) || !count(value.pendingCount) || !count(value.skippedCount) || !count(value.rejectedCount)) return null;
   return { state: value.state, mode: value.mode, cyclePosition: value.cyclePosition, samplePosition: value.samplePosition,
-    tempo: value.tempo, pendingCount: value.pendingCount, skippedCount: value.skippedCount };
+    tempo: value.tempo, pendingCount: value.pendingCount, skippedCount: value.skippedCount, rejectedCount: value.rejectedCount };
 }
 
 export function decodeWorkletMessage(value: unknown): WorkletMessage {

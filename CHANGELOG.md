@@ -86,6 +86,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the caller's buffers, so offline rendering can drive the same performance
   as the browser. The browser host is its adapter; the browser ABI is
   unchanged.
+- Dropped notes are reported. `PatternScheduler::rejected_note_count()`
+  counts notes refused at dispatch because an onset value lies outside its
+  domain, since the transport last reset; `Player::rejected_notes()` gives
+  that count during this Play or Pause and 0 otherwise. The browser exports
+  `player_rejected_count`, the worklet snapshot carries `rejectedCount`, and
+  the live editor's status says how many notes were dropped.
 
 ### Changed
 
@@ -97,6 +103,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   silence. `Adsr::tick()` no longer takes a `DspContext`, which it ignored.
   A compiled graph's filters parse their cutoff and Q when they are set
   instead of every block (#347).
+- **Breaking:** the scheduler worklet makes its player only over a sample
+  store and at its rate: `init_scheduler_graph(block_size)` takes no sample
+  rate and is refused before `init_sample_store`, and `init_sample_store`
+  returns `Bool`, refuses a second store instead of ignoring it, and reports
+  why it refused through the playback error (#366).
 - **Breaking:** the worklet export `init_sample_store` takes the context's
   sample rate and loads the bank's `ping` and `burst` itself, so
   `web/sample-bank.js` sends only the recordings.

@@ -1,55 +1,52 @@
 ///|
-/// The browser's one player, made by `init_scheduler_graph_with_sounds`.
-let player : @ref.Ref[@player.Player?] = Ref(None)
+priv enum HostState {
+  NoStore
+  Ready(samples~ : @moondsp.SampleStore, rate~ : @moondsp.SampleRate)
+  Playing(
+    samples~ : @moondsp.SampleStore,
+    rate~ : @moondsp.SampleRate,
+    player~ : @player.Player,
+    left~ : @moondsp.AudioBuffer,
+    right~ : @moondsp.AudioBuffer,
+  )
+}
 
 ///|
-/// The block the player last rendered, which the Worklet reads sample by
-/// sample. Empty while there is no player.
-let output_left : @ref.Ref[@moondsp.AudioBuffer] = Ref(
-  @moondsp.AudioBuffer::filled(0),
-)
-
-///|
-let output_right : @ref.Ref[@moondsp.AudioBuffer] = Ref(
-  @moondsp.AudioBuffer::filled(0),
-)
+let host : @ref.Ref[HostState] = Ref(NoStore)
 
 ///|
 /// Make the browser's player, whose drums, instruments and samples sound as
-/// `sounds` says. Its sampler reads the store `init_sample_store` made, if it
-/// made one.
+/// `sounds` says.
 pub fn init_scheduler_graph_with_sounds(
-  sample_rate : Double,
   block_size : Int32,
   sounds : @player.Sounds,
 ) -> Bool {
-  // The scheduler and its voice pools refuse any format they cannot run.
-  let ctx = sample_context(sample_rate, block_size) catch {
-    _ => {
-      reset_scheduler_graph()
-      return false
-    }
+  let (samples, rate) = match host.val {
+    NoStore => return false
+    Ready(samples~, rate~) | Playing(samples~, rate~, ..) => (samples, rate)
   }
-  let owner = @player.Player(ctx, sounds) catch {
-    _ => {
-      reset_scheduler_graph()
-      return false
-    }
+  reset_scheduler_graph()
+  let player = @player.Player(
+    @moondsp.DspContext(sample_rate=rate, block_size~, samples~),
+    sounds,
+  ) catch {
+    _ => return false
   }
-  player.val = Some(owner)
-  output_left.val = @moondsp.AudioBuffer::filled(block_size)
-  output_right.val = @moondsp.AudioBuffer::filled(block_size)
-  playback_input_chars.clear()
-  onset_wire.reset()
-  signal_wire.reset()
+  host.val = Playing(
+    samples~,
+    rate~,
+    player~,
+    left=@moondsp.AudioBuffer::filled(block_size),
+    right=@moondsp.AudioBuffer::filled(block_size),
+  )
   true
 }
 
 ///|
 pub fn reset_scheduler_graph() -> Unit {
-  player.val = None
-  output_left.val = @moondsp.AudioBuffer::filled(0)
-  output_right.val = @moondsp.AudioBuffer::filled(0)
+  if host.val is Playing(samples~, rate~, ..) {
+    host.val = Ready(samples~, rate~)
+  }
   playback_input_chars.clear()
   onset_wire.reset()
   signal_wire.reset()
@@ -63,21 +60,27 @@ fn checked_sample(index : Int32, buffer : @moondsp.AudioBuffer) -> Double {
 
 ///|
 pub fn scheduler_left_sample(index : Int32) -> Double {
-  checked_sample(index, output_left.val)
+  match host.val {
+    Playing(left~, ..) => checked_sample(index, left)
+    NoStore | Ready(..) => 0.0
+  }
 }
 
 ///|
 pub fn scheduler_right_sample(index : Int32) -> Double {
-  checked_sample(index, output_right.val)
+  match host.val {
+    Playing(right~, ..) => checked_sample(index, right)
+    NoStore | Ready(..) => 0.0
+  }
 }
 
 ///|
 pub fn process_scheduler_block() -> Bool {
-  guard player.val is Some(owner) else {
+  guard host.val is Playing(player~, left~, right~, ..) else {
     ignore(set_scheduler_parse_error("Player is not initialized"))
     return false
   }
-  match owner.process(output_left.val, output_right.val) {
+  match player.process(left, right) {
     None => true
     Some(error) => {
       ignore(set_scheduler_parse_error(error.message()))
@@ -186,7 +189,7 @@ pub fn get_playback_error_char(i : Int32) -> Int32 {
 
 ///|
 pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
-  guard player.val is Some(owner) else {
+  guard host.val is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
   let tempo = @player.Tempo(bpm) catch {
@@ -200,7 +203,7 @@ pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
 
 ///|
 pub fn set_scheduler_gain(gain : Double) -> Unit {
-  if player.val is Some(owner) {
-    owner.set_gain(gain)
+  if host.val is Playing(player~, ..) {
+    player.set_gain(gain)
   }
 }

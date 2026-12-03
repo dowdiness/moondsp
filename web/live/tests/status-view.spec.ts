@@ -14,6 +14,7 @@ const base: StatusInput = {
   cyclePosition: 1.256,
   pendingCount: 0,
   skippedCount: 0,
+  rejectedCount: 0,
 };
 
 test("a rejected edit during playback keeps the accepted code and offers restore", () => {
@@ -107,6 +108,15 @@ test("accepted code is up to date only once every part has switched", () => {
     materials: "No pending transitions · 1 skipped",
     timing: "1 change was skipped in this pass.",
     timingHidden: false,
+  });
+  // Dropped notes are reported, counted singly or in the plural.
+  expect(statusView({ ...base, rejectedCount: 1 })).toMatchObject({
+    tone: "neutral",
+    timing: "1 note was dropped: a value was out of range.",
+    timingHidden: false,
+  });
+  expect(statusView({ ...base, skippedCount: 1, rejectedCount: 3 })).toMatchObject({
+    timing: "1 change was skipped in this pass. 3 notes were dropped: a value was out of range.",
   });
   // A fault is an error even when the latest draft was accepted, and restoring is not offered.
   expect(statusView({ ...base, state: "Fault" })).toMatchObject({

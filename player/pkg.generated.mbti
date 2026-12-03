@@ -110,6 +110,7 @@ pub fn Player::pending_materials(Self) -> Int32
 pub fn Player::play(Self) -> Unit raise PlayerError
 pub fn Player::process(Self, @dsp.AudioBuffer, @dsp.AudioBuffer) -> PlayerError?
 pub fn Player::reclaim_samples(Self) -> Unit
+pub fn Player::rejected_notes(Self) -> Int32
 pub fn Player::restart(Self, Score) -> Unit raise PlayerError
 pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double

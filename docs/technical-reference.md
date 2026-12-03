@@ -1089,7 +1089,9 @@ Current semantics:
   `pending_material_change_count()` counts accepted changes waiting for a
   reserved entry; `skipped_material_change_count()` counts accepted finite
   changes that cannot enter during this Play. These facts do not imply transport
-  activity or audio audibility.
+  activity or audio audibility. `rejected_note_count()` counts notes refused at
+  dispatch because an onset value lies outside its domain, since the transport
+  last reset.
 - Sourced snapshot queries retain native pattern and song provenance through
   voice dispatch without converting records through a second wrapper array.
   Pattern and song selectors are separate types: `PatternVoiceScope` selects a
@@ -1580,7 +1582,7 @@ positive safe integers. An immediate `player-receipt` reports the ID, the
 `outcome` (`accepted`, `rejected`, or `restart-required`, from status codes
 0/1/2), and complete owner projection: `state`, `mode`, `cyclePosition`,
 `samplePosition`,
-`tempo`, `pendingCount`, and `skippedCount`. Refusals also carry the
+`tempo`, `pendingCount`, `skippedCount`, and `rejectedCount`. Refusals also carry the
 diagnostic `message`; accepted receipts have none. The dedicated scheduler worklet refreshes
 the projection with `player-status` every 32 rendered quanta; the editor does
 not poll it per sample. That worklet reports Ready only after graph initialization.

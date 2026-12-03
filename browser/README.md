@@ -45,8 +45,8 @@ AudioWorklet transport adapter:
 | **Graph Host (Lifecycle)** | `graph_host_init`, `graph_host_mount`, `graph_host_command`, `graph_host_close` | Initialize engine (128-frame quantum), mount JSON graph description, transport play/pause/unmount, close engine |
 | **Graph Host (Input & Controls)** | `graph_host_clear_input`, `graph_host_push_char`, `graph_host_begin_update`, `graph_host_push_update`, `graph_host_update` | Push graph JSON or atomically apply a bounded numeric update batch |
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
-| **Scheduler Playback** | `init_scheduler_graph`, `clear_playback_input`, `push_playback_char`, `player_update_input`, `player_restart_input`, `player_play`, `player_pause`, `player_state`, `player_pending_count`, `player_skipped_count`, `process_scheduler_block`, `scheduler_left_sample`, `scheduler_right_sample` | Owning Player with unified source parsing, immediate acceptance, material-boundary updates, frozen Pause, and stereo rendering |
-| **Scheduler Status** | `player_state`, `player_mode`, `scheduler_bpm`, `scheduler_sample_position`, `scheduler_cycle_position`, `player_pending_count`, `player_skipped_count` | Read transport state, accepted source mode/tempo, render position, and musical-material transitions without exposing route internals |
+| **Scheduler Playback** | `init_scheduler_graph`, `clear_playback_input`, `push_playback_char`, `player_update_input`, `player_restart_input`, `player_play`, `player_pause`, `player_state`, `player_pending_count`, `player_skipped_count`, `player_rejected_count`, `process_scheduler_block`, `scheduler_left_sample`, `scheduler_right_sample` | Owning Player with unified source parsing, immediate acceptance, material-boundary updates, frozen Pause, and stereo rendering |
+| **Scheduler Status** | `player_state`, `player_mode`, `scheduler_bpm`, `scheduler_sample_position`, `scheduler_cycle_position`, `player_pending_count`, `player_skipped_count`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, musical-material transitions, and dropped notes without exposing route internals |
 | **Diagnostics & Error Inspection** | `get_browser_last_error`, `get_browser_error_code`, `get_browser_error_length`, `get_browser_error_char`, `get_playback_error` | Numeric error codes (`BROWSER_ERROR_*`) and diagnostic messages for host inspection |
 | **Compiled & Demo Probes** | `init_compiled_*`, `process_compiled_*`, `queue_compiled_*`, `init_exit_deliverable_graph`, `tick`, `tick_source`, `reset_phase` | Deterministic integration probes and fixed demo graph verification |
 
@@ -207,7 +207,9 @@ to `GraphEngineError` values.
 The Player accepts immutable `@mini.PlaybackInput` envelopes for Pattern and
 arranged Song source. Raw source strings are no longer accepted by this ABI:
 
-1. Call `init_scheduler_graph(sample_rate, block_size)`.
+1. Call `init_sample_store(sample_rate)` once, before audio starts, then
+   `init_scheduler_graph(block_size)`, which builds the player over that
+   store at its rate and is refused without it.
 2. Call `clear_playback_input`, then send the UTF-16 code units of
    `PlaybackInput::encode_wire()` with `push_playback_char`.
 3. Call `player_update_input()` to accept Current song without rewinding, or
@@ -258,6 +260,8 @@ worklet's `player-receipt` names the result as `outcome`: `accepted`,
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.
 `player_pending_count` and `player_skipped_count` distinguish waiting material
 changes from finite additions that cannot enter during the current occurrence.
+`player_rejected_count` counts notes dropped during this Play or Pause because
+an onset value lies outside its domain; it is 0 in every other state.
 
 Author `bpm(90);` in source; omission means 120 BPM, with four beats per
 cycle. Patterns repeat, arrangements are finite unless suffixed with

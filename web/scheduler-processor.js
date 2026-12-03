@@ -88,7 +88,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
         "set_scheduler_gain", "scheduler_bpm",
         "clear_playback_input", "push_playback_char",
         "player_update_input", "player_restart_input", "player_play", "player_pause",
-        "player_state", "player_pending_count", "player_skipped_count",
+        "player_state", "player_pending_count", "player_skipped_count", "player_rejected_count",
         "player_mode", "scheduler_cycle_position",
         "scheduler_sample_position", "get_playback_error_length", "get_playback_error_char",
         "player_onset_enable", "player_onset_count", "player_onset_field",
@@ -104,7 +104,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       }
 
       this.playback = new PlaybackController(this.wasm, reply => this.port.postMessage(reply));
-      if (this.wasm.init_sample_store(sampleRate) <= 0) throw new Error("Sample store initialization failed");
+      if (!this.wasm.init_sample_store(sampleRate)) throw new Error("Sample store initialization failed");
       this.samples = new SampleLoader(this.wasm, message => this.port.postMessage(message));
       this.ready = true;
     } catch (error) {
@@ -127,7 +127,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
       }
       return false;
     }
-    const ok = this.wasm.init_scheduler_graph(sampleRate, blockSize);
+    const ok = this.wasm.init_scheduler_graph(blockSize);
     this.graphInitialized = ok;
     this.graphBlockSize = ok ? blockSize : 0;
     if (ok) {

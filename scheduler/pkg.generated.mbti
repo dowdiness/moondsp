@@ -64,6 +64,7 @@ pub fn PatternScheduler::pending_material_change_count(Self) -> Int32
 pub fn PatternScheduler::queue_pattern_snapshot_effect_result(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect) -> Result[ActiveVoiceEffectOutcome, @voice.VoiceControlError]
 pub fn PatternScheduler::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::queue_song_snapshot_effect_result(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect) -> Result[ActiveVoiceEffectOutcome, @voice.VoiceControlError]
+pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::render_block(Self, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn PatternScheduler::render_block_with_send(Self, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn PatternScheduler::reset_transport(Self) -> Unit

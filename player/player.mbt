@@ -584,6 +584,16 @@ pub fn Player::skipped_materials(self : Player) -> Int32 {
 }
 
 ///|
+/// Notes dropped during this Play because an onset value lies outside its
+/// domain, while Playing or Paused.
+pub fn Player::rejected_notes(self : Player) -> Int32 {
+  match self.session {
+    Playing(_) | Paused(_) => self.scheduler.rejected_note_count()
+    _ => 0
+  }
+}
+
+///|
 /// Report each tracked onset the player dispatches to `observer`: the sample
 /// it sounds at and its event, with its source origin, frame, local start and
 /// sound. `None`, the default, reports nothing. The observer runs on the

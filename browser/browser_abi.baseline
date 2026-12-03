@@ -95,9 +95,9 @@ pub fn init_compiled_topology_edit_graph(Double, Int32) -> Bool
 
 pub fn init_exit_deliverable_graph(Double, Int32) -> Bool
 
-pub fn init_sample_store(Double) -> Int32
+pub fn init_sample_store(Double) -> Bool
 
-pub fn init_scheduler_graph(Double, Int32) -> Bool
+pub fn init_scheduler_graph(Int32) -> Bool
 
 pub fn player_mode() -> PlaybackMode
 
@@ -116,6 +116,8 @@ pub fn player_pause() -> Int32
 pub fn player_pending_count() -> Int32
 
 pub fn player_play() -> Int32
+
+pub fn player_rejected_count() -> Int32
 
 pub fn player_restart_input() -> Int32
 
@@ -314,6 +316,7 @@ player_signal_clear
 player_signal_dropped
 player_pending_count
 player_skipped_count
+player_rejected_count
 get_playback_error
 get_playback_error_length
 get_playback_error_char
@@ -414,6 +417,7 @@ player_signal_clear
 player_signal_dropped
 player_pending_count
 player_skipped_count
+player_rejected_count
 get_playback_error
 get_playback_error_length
 get_playback_error_char

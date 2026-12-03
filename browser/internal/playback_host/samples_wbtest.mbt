@@ -1,44 +1,91 @@
 ///|
-fn init_store_for_test() -> Int32 {
-  init_sample_store(48000.0, (_, _) => ())
+/// A rate `SampleRate` refuses or accepts: NaN, infinite, negative, below
+/// 1 Hz, or an audio rate.
+fn rate_of(raw : Int32) -> Double {
+  let n = raw.abs() & 0xffffff
+  match n % 5 {
+    0 => @double.not_a_number
+    1 => @double.infinity
+    2 => -n.to_double()
+    3 => (n % 1000).to_double() / 1000.0
+    _ => (8000 + n % 184000).to_double()
+  }
 }
 
 ///|
-test "the store is made once, at a sample rate, with what loading put in it" {
-  let saved = sample_store.val
-  sample_store.val = None
-  assert_eq(init_sample_store(@double.not_a_number, (_, _) => ()), 0)
-  assert_eq(init_sample_store(48000.0, (_, _) => fail("refused")), 0)
-  assert_true(sample_store.val is None)
+test "prop: with no store, init_sample_store makes one at a valid rate, with what loading put in it" {
   let ping = @score.Sample::parse("ping").unwrap().number()
-  let rates = []
-  assert_eq(
-    init_sample_store(44100.0, (store, rate) => {
-      rates.push(rate.hz())
-      ignore(
-        store.register(
-          ping,
-          FixedArray::make(4, Float::from_double(0.5)),
-          root_pitch=69.0,
-        ),
-      )
-    }),
-    SAMPLE_CAPACITY,
+  @qc.quick_check_fn(
+    (input : (Int32, Bool)) => {
+      let (raw, load_fails) = input
+      let hz = rate_of(raw)
+      let refusal = try {
+        ignore(@moondsp.SampleRate(hz))
+        None
+      } catch {
+        error => Some("\{error}")
+      }
+      let valid = refusal is None
+      host.val = NoStore
+      ignore(set_scheduler_parse_error("stale"))
+      let rates = []
+      let made = init_sample_store(hz, (store, rate) => {
+        rates.push(rate.hz())
+        guard !load_fails else { fail("load refused") }
+        ignore(
+          store.register(
+            ping,
+            FixedArray::make(4, Float::from_double(0.5)),
+            root_pitch=69.0,
+          ),
+        )
+      })
+      made == (valid && !load_fails) &&
+      rates == (if valid { [hz] } else { [] }) &&
+      (if made { host.val is Ready(..) } else { host.val is NoStore }) &&
+      sample_loaded(ping) == made &&
+      (match refusal {
+        Some(message) => get_playback_error() == message
+        None if load_fails => get_playback_error().contains("load refused")
+        None => get_playback_error() == ""
+      })
+    },
+    max_success=40,
   )
-  assert_eq(rates, [44100.0])
-  assert_true(sample_loaded(ping))
-  assert_eq(
-    init_sample_store(48000.0, (_, _) => fail("refused")),
-    SAMPLE_CAPACITY,
+  fresh_store_for_test()
+}
+
+///|
+test "prop: once there is a store, init_sample_store is refused, says so, and keeps the store and player" {
+  @qc.quick_check_fn(
+    (input : (Int32, Bool)) => {
+      let (raw, playing) = input
+      fresh_store_for_test(capacity=16)
+      if playing && !init_scheduler_graph_for_test() {
+        return false
+      }
+      let before = host.val
+      let mut loaded = false
+      let made = init_sample_store(rate_of(raw), (_, _) => loaded = true)
+      let kept = match (before, host.val) {
+        (Ready(samples=a, ..), Ready(samples=b, ..)) => physical_equal(a, b)
+        (Playing(samples=a, player=p, ..), Playing(samples=b, player=q, ..)) =>
+          physical_equal(a, b) && physical_equal(p, q)
+        _ => false
+      }
+      !made &&
+      !loaded &&
+      kept &&
+      get_playback_error() == "Sample store is already initialized"
+    },
+    max_success=40,
   )
-  sample_store.val = saved
+  fresh_store_for_test()
 }
 
 ///|
 test "the sampler is silent until its sample commits" {
-  assert_eq(init_store_for_test(), SAMPLE_CAPACITY)
-  // Making it again keeps the one store.
-  assert_eq(init_store_for_test(), SAMPLE_CAPACITY)
+  fresh_store_for_test()
   let ping = @score.Sample::parse("ping").unwrap().number()
   assert_true(!sample_loaded(ping))
   assert_eq(sample_score_energy("s(\"ping\").slow(40)"), 0.0)
@@ -62,7 +109,7 @@ test "the sampler is silent until its sample commits" {
 
 ///|
 test "sample loads report the limit they exceed" {
-  ignore(init_store_for_test())
+  fresh_store_for_test()
   // The store has room past the bank, but only bank samples load.
   assert_eq(sample_load_begin(sample_bank_count(), 4), 1)
   assert_eq(sample_load_begin(1, SAMPLE_MAX_LENGTH + 1), 2)
@@ -90,13 +137,12 @@ fn load_sine_for_test(entry : Int32) -> Unit raise {
 /// Energy of the score `text` over 48 blocks, on a player whose pools read
 /// the browser's sample store.
 fn sample_score_energy(text : String) -> Double raise {
-  ignore(init_store_for_test())
   rendered_synth_energy(text)
 }
 
 ///|
 test "scores play bank samples through s and .s, shaped by lpf and gain" {
-  ignore(init_store_for_test())
+  fresh_store_for_test()
   // Nothing has loaded `burst` yet: its notes start and play silence.
   assert_true(!sample_loaded(@score.Sample::parse("burst").unwrap().number()))
   assert_eq(sample_score_energy("s(\"burst\").slow(40)"), 0.0)
@@ -119,6 +165,7 @@ test "scores play bank samples through s and .s, shaped by lpf and gain" {
 
 ///|
 test "begin, end and speed slice and pace a sample from the score" {
+  fresh_store_for_test()
   load_sine_for_test(@score.Sample::parse("ping").unwrap().number())
   // The window is 48 blocks, 6,144 samples, of the one-second sine.
   let whole = sample_score_energy("s(\"ping\").slow(40)")
@@ -152,15 +199,8 @@ test "begin, end and speed slice and pace a sample from the score" {
 ///|
 test "loading scans the sampler pool for the waveform a sounding voice plays" {
   // A store with room for two one-second waveforms, so a third load needs a
-  // replaced waveform's memory. The real store is restored afterwards.
-  let saved = sample_store.val
-  sample_store.val = Some(
-    @moondsp.SampleStore(
-      entries=SAMPLE_ENTRIES,
-      max_length=48000,
-      capacity=96000,
-    ),
-  )
+  // replaced waveform's memory.
+  fresh_store_for_test(capacity=96000)
   let ping = @score.Sample::parse("ping").unwrap().number()
   let load = () => {
     let result = sample_load_begin(ping, 48000)
@@ -183,5 +223,4 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   // Without the scheduler graph no voice plays it, and the load fits.
   reset_scheduler_graph()
   assert_eq(load(), 0)
-  sample_store.val = saved
 }
