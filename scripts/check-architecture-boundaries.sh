@@ -5,8 +5,7 @@
 #
 # This is intentionally explicit: MoonBit package manifests and generated public
 # interfaces are the enforceable boundary. Additions to the package graph or
-# public facade should update this script together with the ADR or design note
-# that justifies the new edge.
+# public facade update this script.
 #
 # See docs/decisions/0015-graph-internal-boundaries-and-maintainability.md.
 
@@ -151,7 +150,9 @@ check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well.
 check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|graph|voice))$'
-check_manifest "cmd/main/moon.pkg" '^$'
+check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/check)$'
+check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|sounds))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the
 # migration guardrails: runtime internals must not import graph authoring,

@@ -1,0 +1,21 @@
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/sounds",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonbitlang/core/quickcheck" @cqc,
+  "moonbitlang/quickcheck" @qc,
+} for "test"
+
+import {
+  "moonbitlang/core/json",
+  "moonbitlang/core/quickcheck" @cqc,
+  "moonbitlang/core/set",
+  "moonbitlang/quickcheck" @qc,
+} for "wbtest"

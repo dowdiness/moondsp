@@ -32,6 +32,12 @@ jobs:
         run: moon check --target all --deny-warn
       - name: Run full test suite
         run: moon test --target ${{ matrix.target }}
+      - name: Run the command line's cram tests
+        if: matrix.target == 'native'
+        run: moon cram test tests/cram
+      - name: Check a score with the wasm command line
+        if: matrix.target == 'native'
+        run: moon run cmd/main --target wasm -- check examples/kalimba-garden.mini
       - name: Set up Node for the allocation check
         if: matrix.target == 'wasm-gc'
         uses: actions/setup-node@v4

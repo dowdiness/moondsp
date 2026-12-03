@@ -1,1 +1,12 @@
+import {
+  "dowdiness/moondsp/cli",
+  "moonbitlang/core/async",
+}
+
+supported_targets = "-all+native+wasm"
+
 pkgtype(kind: "executable")
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

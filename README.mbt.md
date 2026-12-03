@@ -42,6 +42,15 @@ npm --prefix web/live run dev
 # Open http://localhost:5173/
 ```
 
+### Command line
+
+```bash
+NEW_MOON_MOD=0 moon run cmd/main -- check examples/kalimba-garden.mini
+NEW_MOON_MOD=0 moon run cmd/main -- check --format json examples/kalimba-garden.mini
+```
+
+Options, output and exit status: [`tests/cram/cli.md`](tests/cram/cli.md).
+
 ---
 
 ## Technical documentation
