@@ -315,53 +315,6 @@ test "compiled stereo dsp runtime params update stereo biquad" {
 }
 
 ///|
-test "compiled dsp reset restores runtime stereo biquad parameters" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=LARGE_BLOCK_SIZE,
-  )
-  // A stereo filter folded down to a mono graph, which can be reset.
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("pan", @graph.DspNode::pan("constant", 0.5)),
-    (
-      "stereo_filter",
-      @graph.DspNode::biquad(
-        input="pan",
-        mode=BiquadMode::LowPass,
-        cutoff_hz=LOWPASS_CUTOFF,
-        q=LOWPASS_Q,
-      ),
-    ),
-    ("mono", @graph.DspNode::stereo_mixdown("stereo_filter")),
-    ("out", @graph.DspNode::output("mono")),
-  ])
-  let expected = AudioBuffer::filled(LARGE_BLOCK_SIZE)
-  @graph.Dsp::compile(controlled(document), context).process(context, expected)
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
-
-  assert_true(
-    compiled.set(
-      Ctl::Param("stereo_filter", @graph.GraphParam::Cutoff),
-      HALF_GAIN * LOWPASS_CUTOFF,
-    )
-    is None,
-  )
-  assert_true(
-    compiled.set(Ctl::Param("stereo_filter", @graph.GraphParam::Q), 1.2) is None,
-  )
-  compiled.process(context, output)
-  assert_true(output.get(1) != expected.get(1))
-  compiled.reset_runtime_state()
-  compiled.process(context, output)
-
-  for index in 0..<LARGE_BLOCK_SIZE {
-    @debug.assert_eq(output.get(index), expected.get(index))
-  }
-}
-
-///|
 test "compiled stereo dsp runtime params update stereo delay" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),

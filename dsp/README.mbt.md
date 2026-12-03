@@ -114,7 +114,7 @@ also respect the smaller of the context block size and the buffer length.
 |---|---|
 | `Oscillator` | Sine, saw, square, and triangle waveforms |
 | `Noise` | Seeded white-noise source |
-| `Adsr` | Gate-driven attack, decay, sustain, and release; `gate_on` rises from the current level |
+| `Adsr` | Gate-driven attack, decay, sustain, and release |
 | `Biquad` | Low-pass, high-pass, and band-pass filtering |
 | `DelayLine` | Integer-sample delay with feedback |
 | `Gain` | In-place level scaling |

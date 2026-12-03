@@ -25,10 +25,7 @@ pub struct Adsr {
 }
 
 ///|
-/// An envelope stage length: a stage time in seconds, finite and at least 0,
-/// at a sample rate, held as samples, fractional lengths allowed. A time
-/// whose product with the rate overflows is an infinite length: its stage
-/// holds the level where it is, and the level never becomes NaN.
+/// An envelope stage length, held as samples.
 #valtype
 pub struct StageLength {
   priv samples : Double
@@ -55,7 +52,6 @@ pub fn StageLength::or_abort(
 }
 
 ///|
-/// Whether `StageLength(seconds, sample_rate)` accepts `seconds`.
 pub fn is_stage_time(seconds : Double) -> Bool {
   is_finite(seconds) && seconds >= 0.0
 }
@@ -129,8 +125,7 @@ pub fn Adsr::copy_state_from(self : Adsr, source : Adsr) -> Unit {
 }
 
 ///|
-/// Start a new note: enter the attack stage from the current level, so a
-/// retrigger while the envelope still sounds rises without a click.
+/// Start a new note.
 pub fn Adsr::gate_on(self : Adsr) -> Unit {
   self.stage = EnvStage::Attack
 }

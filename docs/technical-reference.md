@@ -322,13 +322,9 @@ Linear ADSR with four stages:
      gate ON ─────────────── gate OFF
 ```
 
-Graph `Adsr` stage times are authored in **seconds**. Compile parses each
-time at the compile rate into a stage length in samples
-(`StageLength(seconds, sample_rate)`, `seconds * sample_rate`); `@dsp.Adsr`
-works on those lengths and a `SustainLevel(level)`, and a zero length
-completes its stage instantly. `Adsr::tick()` advances one sample
-and takes no context. `gate_on` enters Attack from the current level, so a
-retrigger rises from wherever the envelope is:
+Graph `Adsr` stage times are authored in **seconds**. Compile converts each
+time to a stage length in samples (`seconds * sample_rate`); `@dsp.Adsr`
+works on those lengths, and a zero length completes its stage instantly:
 ```
 match stage:
   Attack:
@@ -838,7 +834,7 @@ Current settable-parameter matrix:
 | `Oscillator` (FM mode) | none | FM mode: frequency comes from input buffer, no runtime freq param |
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Number`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
-| `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. A gate-on while the envelope sounds rises from its current level. |
+| `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
 | `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` | `Amount` | Finite gain only |
