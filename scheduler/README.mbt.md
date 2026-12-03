@@ -48,7 +48,7 @@ sample-accurate audio voice triggers across block boundaries:
 | **Snapshot Observation** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::pending_material_change_count`, `PatternScheduler::skipped_material_change_count` |
 | **Timing & Transport** | `PatternScheduler`, `BlockFrame`, `PerformanceTime` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::current_block`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
 | **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect_result`, `PatternScheduler::apply_song_voice_effect_result` |
-| **Controls & Notes** | `VoiceControlBatch` | `PatternScheduler::expire_notes`, `PatternScheduler::active_note_count` |
+| **Controls & Notes** | `VoiceControlBatch` | `PatternScheduler::expire_notes`, `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
 
 `render_block(left, right)` renders dry stereo from the current snapshot.
 `render_block_with_send(left, right, send_left, send_right)` also writes
@@ -133,6 +133,8 @@ Queued snapshots are adopted at the next render-block boundary. After adoption,
 pending material changes wait for their own entry boundaries. Use
 `pending_material_change_count()` and `skipped_material_change_count()` to
 observe those changes; they do not indicate whether audio is currently audible.
+`rejected_note_count()` counts notes refused at dispatch since the transport
+last reset, because an onset value lies outside its domain.
 
 ## Note envelopes
 

@@ -32,6 +32,7 @@ export class PlaybackController {
       tempo: this.wasm.scheduler_bpm(),
       pendingCount: this.wasm.player_pending_count(),
       skippedCount: this.wasm.player_skipped_count(),
+      rejectedCount: this.wasm.player_rejected_count(),
     };
   }
 

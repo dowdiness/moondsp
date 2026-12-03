@@ -86,6 +86,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the caller's buffers, so offline rendering can drive the same performance
   as the browser. The browser host is its adapter; the browser ABI is
   unchanged.
+- Dropped notes are reported. `PatternScheduler::rejected_note_count()`
+  counts notes refused at dispatch because an onset value lies outside its
+  domain, since the transport last reset; `Player::rejected_notes()` gives
+  that count during this Play or Pause and 0 otherwise. The browser exports
+  `player_rejected_count`, the worklet snapshot carries `rejectedCount`, and
+  the live editor's status says how many notes were dropped.
 
 ### Changed
 

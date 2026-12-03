@@ -25,6 +25,7 @@ export type PlaybackView = Readonly<{
   cyclePosition: number;
   pendingCount: number;
   skippedCount: number;
+  rejectedCount: number;
   /** The error the log shows, if any. */
   feedback: string | null;
   /** The engine's latest report on its sample bank: what is loading and what failed. */
@@ -38,7 +39,7 @@ type Pending = {
 };
 /** The engine's latest report, or the empty state before it reports a tempo. */
 type HeldSnapshot = Omit<PlayerSnapshot, "tempo"> & Readonly<{ tempo: number | null }>;
-const EMPTY: HeldSnapshot = { state: "Empty", mode: "none", cyclePosition: 0, tempo: null, samplePosition: 0, pendingCount: 0, skippedCount: 0 };
+const EMPTY: HeldSnapshot = { state: "Empty", mode: "none", cyclePosition: 0, tempo: null, samplePosition: 0, pendingCount: 0, skippedCount: 0, rejectedCount: 0 };
 const NO_SAMPLES: SampleStatus = { loading: [], failed: [], overLimit: [], unknown: [] };
 
 /** The player's newest answer about one draft version, by receipt order. */

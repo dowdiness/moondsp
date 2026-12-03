@@ -35,3 +35,12 @@ test("Ended accepts a different song without starting; Play begins its latest ve
   await expect(page.locator("#status")).toHaveText("Playing");
   await expect(page.locator("#status")).toHaveAttribute("data-tempo", "30");
 });
+
+test("notes dropped for an out-of-range value are reported while playing", async ({ page }) => {
+  await page.goto("/");
+  await replaceCode(page, 'note("60 64").lpf("30000 1000")');
+  await page.locator("#start").click();
+  await expect(page.locator("#status")).toHaveText("Playing");
+  await expect(page.locator("#change-timing")).toBeVisible();
+  await expect(page.locator("#change-timing")).toContainText(/notes? (was|were) dropped: a value was out of range\./);
+});

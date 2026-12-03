@@ -125,6 +125,14 @@ pub fn player_skipped_count() -> Int32 {
 }
 
 ///|
+pub fn player_rejected_count() -> Int32 {
+  match player.val {
+    Some(owner) => owner.rejected_notes()
+    None => 0
+  }
+}
+
+///|
 pub fn scheduler_bpm() -> Double {
   match player.val {
     Some(owner) => owner.bpm()

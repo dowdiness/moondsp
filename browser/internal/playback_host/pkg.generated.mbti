@@ -43,6 +43,8 @@ pub fn player_pending_count() -> Int32
 
 pub fn player_play() -> Int32
 
+pub fn player_rejected_count() -> Int32
+
 pub fn player_restart_input() -> Int32
 
 pub fn player_signal_clear() -> Unit

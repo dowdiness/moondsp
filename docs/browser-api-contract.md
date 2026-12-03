@@ -805,7 +805,7 @@ scheduler pattern/song playback:
   clear_playback_input,
   push_playback_char, player_update_input, player_restart_input,
   player_play, player_pause, player_state, player_mode, player_pending_count,
-  player_skipped_count,
+  player_skipped_count, player_rejected_count,
   get_playback_error, get_playback_error_length, get_playback_error_char,
   set_scheduler_bpm, scheduler_bpm, set_scheduler_gain
 
@@ -946,6 +946,7 @@ The browser facade and both JS/wasm-gc export lists provide:
 | `scheduler_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
 | `scheduler_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
 | `player_pending_count()` / `player_skipped_count()` | Pending/skipped musical materials, not routes, voices, or submissions |
+| `player_rejected_count()` | Notes dropped during this Play or Pause because an onset value lies outside its domain; 0 in every other state |
 
 `PlaybackMode` is a public value enum defined in `browser`. It carries
 no mutable state or runtime handles. MoonBit callers use exhaustive matching;
@@ -1294,7 +1295,7 @@ browser's native resume promise pending.
 `unknown` into complete typed events or an explicit protocol failure, which
 tears down the graph and enables Retry. `player-receipt` includes the request
 ID, `outcome`, and full state projection: `state`, `mode`, `cyclePosition`,
-`samplePosition`, `tempo`, `pendingCount`, and `skippedCount`. It does not
+`samplePosition`, `tempo`, `pendingCount`, `skippedCount`, and `rejectedCount`. It does not
 repeat the command; the page knows what it sent under each ID. `PlaybackController`
 converts the low-level ABI codes before publishing either kind of message:
 `state` is `Empty`/`Ready`/`Playing`/`Paused`/`Ended`/`Fault`, and `mode` is
