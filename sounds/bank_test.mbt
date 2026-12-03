@@ -1,0 +1,228 @@
+///|
+fn bank_store(capacity~ : Int32 = 400000) -> @moondsp.SampleStore {
+  @moondsp.SampleStore(
+    entries=@score.Sample::all().length(),
+    max_length=150000,
+    capacity~,
+  )
+}
+
+///|
+fn rate_of(raw : Int32) -> Double {
+  (8000 + (raw % 88001).abs()).to_double()
+}
+
+///|
+fn sample(name : String) -> @score.Sample {
+  @score.Sample::parse(name).unwrap()
+}
+
+///|
+fn generated() -> Array[@score.Sample] {
+  @score.Sample::all().filter(s => !@sounds.recorded().contains(s))
+}
+
+///|
+fn read(
+  store : @moondsp.SampleStore,
+  sample : @score.Sample,
+  count : Int32,
+) -> Array[Double] {
+  let reader = @moondsp.SamplePlayer(store)
+  Array::makei(count, _ => {
+    reader.tick(
+      number=sample.number().to_double(),
+      pitch=sample.root_pitch(),
+      speed=1.0,
+    )
+  })
+}
+
+///|
+fn generated_store(hz : Double) -> @moondsp.SampleStore raise {
+  let store = bank_store()
+  @sounds.load_bank(store, @moondsp.SampleRate(hz), [])
+  store
+}
+
+///|
+fn raised(f : () -> Unit raise) -> Error? {
+  try {
+    f()
+    None
+  } catch {
+    error => Some(error)
+  }
+}
+
+///|
+test "the generated samples are ping and burst" {
+  assert_eq(generated().map(s => s.name()), ["ping", "burst"])
+}
+
+///|
+test "prop: ping is a 1.5 s, 440 Hz tone fading in from silence and out at 4 per second" {
+  @qc.quick_check_fn_error(
+    (raw : Int32) => {
+      let hz = rate_of(raw)
+      let length = (hz * 1.5).round().to_int()
+      let ping = read(generated_store(hz), sample("ping"), length + 1)
+      let mut rises = 0
+      for i in 1..<hz.to_int() {
+        if ping[i - 1] < 0.0 && ping[i] >= 0.0 {
+          rises += 1
+        }
+      }
+      let mut bounded = true
+      let mut peak_at_one_second = 0.0
+      for i in 0..<length {
+        let t = i.to_double() / hz
+        let fade_in = (t * 2000.0).min(1.0)
+        bounded = bounded &&
+          ping[i].abs() <= 0.75 * fade_in * @math.exp(-4.0 * t) * (1.0 + 1.0e-6)
+        if t >= 1.0 && t < 1.0 + 1.0 / 440.0 {
+          peak_at_one_second = peak_at_one_second.max(ping[i].abs())
+        }
+      }
+      ping[0] == 0.0 &&
+      ping[length - 1] != 0.0 &&
+      ping[length] == 0.0 &&
+      rises == 439 &&
+      bounded &&
+      peak_at_one_second >= 0.6 * @math.exp(-4.0 * (1.0 + 1.0 / 440.0))
+    },
+    max_success=20,
+  )
+}
+
+///|
+test "prop: burst is 0.3 s of the same uniform white noise, decaying at 14 per second" {
+  @qc.quick_check_fn_error(
+    (raw : Int32) => {
+      let hz = rate_of(raw)
+      let length = (hz * 0.3).round().to_int()
+      let burst = read(generated_store(hz), sample("burst"), length + 1)
+      let again = read(generated_store(hz), sample("burst"), length + 1)
+      let mut bounded = true
+      let mut sum = 0.0
+      let mut squares = 0.0
+      for i in 0..<length {
+        let envelope = 0.5 * @math.exp(-14.0 * i.to_double() / hz)
+        bounded = bounded && burst[i].abs() <= envelope * (1.0 + 1.0e-6)
+        let white = burst[i] / envelope
+        sum += white
+        squares += white * white
+      }
+      let n = length.to_double()
+      burst == again &&
+      burst[length - 1] != 0.0 &&
+      burst[length] == 0.0 &&
+      bounded &&
+      (sum / n).abs() < 0.05 &&
+      (squares / n - 1.0 / 3.0).abs() < 0.03
+    },
+    max_success=20,
+  )
+}
+
+///|
+test "prop: a recording is refused unless it has one channel" {
+  @qc.quick_check_fn(
+    (raw : Int32) => {
+      let channels = raw % 4
+      let refused = raised(() => {
+        ignore(@sounds.Recording([0.5][:], sample_rate=48000, channels~))
+      })
+      match refused {
+        None => channels == 1
+        Some(@sounds.SampleRefused::NotMono(n)) => n == channels && n != 1
+        Some(_) => false
+      }
+    },
+    max_success=200,
+  )
+}
+
+///|
+test "prop: a load refuses a recording at a rate other than the store's" {
+  @qc.quick_check_fn(
+    (pair : (Int32, Int32)) => {
+      let hz = rate_of(pair.0)
+      let recorded_at = hz.to_int() + pair.1 % 3
+      let refused = raised(() => {
+        let recording = @sounds.Recording(
+          [0.5][:],
+          sample_rate=recorded_at,
+          channels=1,
+        )
+        @sounds.load_bank(bank_store(), @moondsp.SampleRate(hz), [
+          (sample("piano_c4"), recording),
+        ])
+      })
+      match refused {
+        None => recorded_at.to_double() == hz
+        Some(@sounds.SampleRefused::OtherRate(r)) =>
+          r == recorded_at && r.to_double() != hz
+        Some(_) => false
+      }
+    },
+    max_success=200,
+  )
+}
+
+///|
+test "prop: a store holds the generated samples and each recording, as given" {
+  @qc.quick_check_fn_error(
+    (input : (Int32, Int32, Array[Int32])) => {
+      let (raw, mask, values) = input
+      let hz = rate_of(raw)
+      let given : Array[(@score.Sample, Array[Double])] = []
+      for k, s in @sounds.recorded() {
+        if ((mask >> k) & 1) == 1 {
+          let waveform = values.map(v => v.to_double() / 2147483648.0)
+          waveform.push((k + 1).to_double() / 64.0)
+          given.push((s, waveform))
+        }
+      }
+      let recordings = []
+      for entry in given {
+        let (s, waveform) = entry
+        recordings.push(
+          (
+            s,
+            @sounds.Recording(waveform[:], sample_rate=hz.to_int(), channels=1),
+          ),
+        )
+      }
+      let store = bank_store()
+      @sounds.load_bank(store, @moondsp.SampleRate(hz), recordings)
+      let held = @score.Sample::all()
+        .iter()
+        .all(s => {
+          store.has(s.number()) ==
+          (generated().contains(s) || given.iter().any(g => g.0 == s))
+        })
+      let as_given = given
+        .iter()
+        .all(entry => {
+          let (s, waveform) = entry
+          let expected = waveform.map(x => Float::from_double(x).to_double())
+          expected.push(0.0)
+          read(store, s, expected.length()) == expected
+        })
+      held && as_given
+    },
+    max_success=50,
+  )
+}
+
+///|
+test "a load the store has no room for keeps the samples before it" {
+  let store = bank_store(capacity=80000)
+  assert_true(
+    raised(() => @sounds.load_bank(store, @moondsp.SampleRate(48000.0), []))
+    is Some(@sounds.SampleRefused::Limit(Burst, Memory)),
+  )
+  assert_true(store.has(sample("ping").number()))
+  assert_true(!store.has(sample("burst").number()))
+}

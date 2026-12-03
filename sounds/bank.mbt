@@ -1,0 +1,141 @@
+///|
+fn ping_length(rate : Double) -> Int32 {
+  (rate * 1.5).round().to_int()
+}
+
+///|
+fn ping_at(i : Int32, rate : Double) -> Float {
+  let t = i.to_double() / rate
+  let tone = @math.sin(2.0 * @math.PI * 440.0 * t) +
+    0.25 * @math.sin(2.0 * @math.PI * 880.0 * t)
+  let attack = if t * 2000.0 < 1.0 { t * 2000.0 } else { 1.0 }
+  Float::from_double(0.6 * tone * @math.exp(-t * 4.0) * attack)
+}
+
+///|
+fn burst_length(rate : Double) -> Int32 {
+  (rate * 0.3).round().to_int()
+}
+
+///|
+const BURST_SEED : UInt32 = 0x2545f491
+
+///|
+fn burst_next(state : UInt32) -> UInt32 {
+  state * 1664525U + 1013904223U
+}
+
+///|
+fn burst_at(i : Int32, state : UInt32, rate : Double) -> Float {
+  let white = state.to_double() / 2147483648.0 - 1.0
+  Float::from_double(0.5 * white * @math.exp(i.to_double() / rate * -14.0))
+}
+
+///|
+#derive(Debug)
+pub(all) suberror SampleRefused {
+  NotMono(Int32)
+  OtherRate(Int32)
+  Limit(@score.Sample, @moondsp.SampleLimit)
+}
+
+///|
+pub extend SampleRefused with Debug::{to_repr}
+
+///|
+pub struct Recording {
+  priv rate : Int32
+  priv waveform : FixedArray[Float]
+}
+
+///|
+pub fn Recording::Recording(
+  samples : ArrayView[Double],
+  sample_rate~ : Int32,
+  channels~ : Int32,
+) -> Recording raise SampleRefused {
+  guard channels == 1 else { raise NotMono(channels) }
+  {
+    rate: sample_rate,
+    waveform: FixedArray::makei(samples.length(), i => {
+      Float::from_double(samples[i])
+    }),
+  }
+}
+
+///|
+pub fn recorded() -> Array[@score.Sample] {
+  @score.Sample::all().filter(sample => !(sample is (Ping | Burst)))
+}
+
+///|
+fn begin(
+  store : @moondsp.SampleStore,
+  sample : @score.Sample,
+  length : Int32,
+) -> Unit raise SampleRefused {
+  if store.begin(sample.number(), length, root_pitch=sample.root_pitch())
+    is Some(limit) {
+    raise Limit(sample, limit)
+  }
+}
+
+///|
+fn load_ping(
+  store : @moondsp.SampleStore,
+  ping : @score.Sample,
+  hz : Double,
+) -> Unit raise SampleRefused {
+  let length = ping_length(hz)
+  begin(store, ping, length)
+  for i in 0..<length {
+    store.write(i, ping_at(i, hz))
+  }
+  ignore(store.commit())
+}
+
+///|
+fn load_burst(
+  store : @moondsp.SampleStore,
+  burst : @score.Sample,
+  hz : Double,
+) -> Unit raise SampleRefused {
+  let length = burst_length(hz)
+  begin(store, burst, length)
+  let mut state = BURST_SEED
+  for i in 0..<length {
+    state = burst_next(state)
+    store.write(i, burst_at(i, state, hz))
+  }
+  ignore(store.commit())
+}
+
+///|
+pub fn load_bank(
+  store : @moondsp.SampleStore,
+  rate : @moondsp.SampleRate,
+  recordings : Array[(@score.Sample, Recording)],
+) -> Unit raise SampleRefused {
+  let hz = rate.hz()
+  for sample in @score.Sample::all() {
+    match sample {
+      Ping => load_ping(store, sample, hz)
+      Burst => load_burst(store, sample, hz)
+      _ => ()
+    }
+  }
+  for entry in recordings {
+    let (sample, recording) = entry
+    guard recording.rate.to_double() == hz else {
+      raise OtherRate(recording.rate)
+    }
+    if store.register(
+        sample.number(),
+        recording.waveform,
+        root_pitch=sample.root_pitch(),
+      )
+      is Some(limit) {
+      raise Limit(sample, limit)
+    }
+  }
+}

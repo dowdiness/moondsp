@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@render.Frames(count)` is parsed once and raises `FramesOutOfRange`
   outside what one array holds. `examples/render-to-file` writes a score to a WAV file
   on the native target. Based on #287 by e780671166-netizen.
+- Offline renders play the built-in sample bank.
+  `@sounds.load_bank(store, rate, recordings)` loads `ping` and `burst`, now
+  generated in MoonBit, and a `@sounds.Recording` for each of
+  `@sounds.recorded()`.
 - `Score::end` gives the cycle a song that does not repeat ends at,
   `Player::sample_at` the sample the player reaches a score's cycle at, and
   `Player::block_size` the length of the buffers `process` takes.

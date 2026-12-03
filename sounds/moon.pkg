@@ -2,4 +2,9 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/player",
+  "moonbitlang/core/math",
 }
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "test"
