@@ -127,6 +127,151 @@ test "compiled dsp reset restores runtime delay parameters" {
 }
 
 ///|
+/// A filter on a constant, through a stereo pan and back to mono when
+/// `stereo`.
+fn filtered_unit(stereo : Bool) -> @graph.Dsp[Ctl] raise {
+  let filter = (input : String) => {
+    @graph.DspNode::biquad(
+      input~,
+      mode=BiquadMode::LowPass,
+      cutoff_hz=LOWPASS_CUTOFF,
+      q=LOWPASS_Q,
+    )
+  }
+  let nodes = if stereo {
+    [
+      ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+      ("pan", @graph.DspNode::pan("constant", 0.5)),
+      ("filter", filter("pan")),
+      ("mono", @graph.DspNode::stereo_mixdown("filter")),
+      ("out", @graph.DspNode::output("mono")),
+    ]
+  } else {
+    [
+      ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+      ("filter", filter("constant")),
+      ("out", @graph.DspNode::output("filter")),
+    ]
+  }
+  @graph.Dsp::compile(
+    controlled(@graph.GraphDocument::of(nodes)),
+    DspContext(
+      sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+      block_size=LARGE_BLOCK_SIZE,
+    ),
+  )
+}
+
+///|
+fn filtered_block(dsp : @graph.Dsp[Ctl]) -> Array[Double] raise {
+  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
+  dsp.process(
+    DspContext(
+      sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+      block_size=LARGE_BLOCK_SIZE,
+    ),
+    output,
+  )
+  Array::makei(LARGE_BLOCK_SIZE, i => output.get(i))
+}
+
+///|
+test "prop: a reset filter graph plays as a fresh compile after any writes" {
+  @qc.quick_check_fn(
+    (input : (Bool, Array[(UInt32, UInt64)])) => {
+      let (stereo, writes) = input
+      let fresh = filtered_unit(stereo) catch { _ => return false }
+      let played = filtered_unit(stereo) catch { _ => return false }
+      for write in writes {
+        let (kind, bits) = write
+        let value = any_double(bits)
+        match kind % 3U {
+          0U =>
+            ignore(
+              played.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), value),
+            )
+          1U =>
+            ignore(
+              played.set(Ctl::Param("filter", @graph.GraphParam::Q), value),
+            )
+          _ => ignore(filtered_block(played) catch { _ => return false })
+        }
+      }
+      played.reset_runtime_state()
+      try
+        filtered_block(played) == filtered_block(fresh) &&
+        filtered_block(played) == filtered_block(fresh)
+      catch {
+        _ => false
+      }
+    },
+    max_success=300,
+  )
+}
+
+///|
+test "prop: a graph envelope plays as a dsp envelope given the same gates" {
+  @qc.quick_check_fn(
+    (input : ((UInt32, UInt32), (UInt32, UInt32), Array[UInt32])) => {
+      let ((attack_bits, decay_bits), (sustain_bits, release_bits), ops) = input
+      let rate = @dsp.SampleRate(ADSR_TEST_SAMPLE_RATE) catch {
+        _ => return false
+      }
+      let context = DspContext(sample_rate=rate, block_size=SMALL_BLOCK_SIZE) catch {
+        _ => return false
+      }
+      let seconds = (bits : UInt32) => (bits % 20U).to_double() / rate.hz()
+      let (attack, decay, release) = (
+        seconds(attack_bits),
+        seconds(decay_bits),
+        seconds(release_bits),
+      )
+      let sustain = (sustain_bits % 101U).to_double() / 100.0
+      let graph = @graph.Dsp::compile(
+        controlled(
+          @graph.GraphDocument::of([
+            ("out", @graph.DspNode::output("env")),
+            ("env", @graph.DspNode::adsr(attack~, decay~, sustain~, release~)),
+          ]),
+        ),
+        context,
+      ) catch {
+        _ => return false
+      }
+      let model = @dsp.Adsr(
+        attack=@dsp.StageLength(attack, rate),
+        decay=@dsp.StageLength(decay, rate),
+        sustain=@dsp.SustainLevel(sustain),
+        release=@dsp.StageLength(release, rate),
+      ) catch {
+        _ => return false
+      }
+      let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+      for op in ops {
+        match op % 3U {
+          0U => {
+            guard graph.set(Ctl::Gate("env"), 1.0) is None else { return false }
+            model.gate_on()
+          }
+          1U => {
+            guard graph.set(Ctl::Gate("env"), 0.0) is None else { return false }
+            model.gate_off()
+          }
+          _ => {
+            graph.process(context, output)
+            for index in 0..<SMALL_BLOCK_SIZE {
+              guard output.get(index) == model.tick() else { return false }
+            }
+          }
+        }
+      }
+      true
+    },
+    max_success=300,
+  )
+}
+
+///|
 test "compiled dsp applies mixed control batches in order" {
   let context = DspContext(
     sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),

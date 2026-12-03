@@ -25,8 +25,7 @@ pub struct Adsr {
 }
 
 ///|
-/// An envelope stage length in samples, fractional lengths allowed: at least
-/// 0, and infinite for a stage that never ends.
+/// An envelope stage length, held as samples.
 #valtype
 pub struct StageLength {
   priv samples : Double
@@ -34,24 +33,27 @@ pub struct StageLength {
 
 ///|
 pub fn StageLength::StageLength(
-  samples : Double,
+  seconds : Double,
+  sample_rate : SampleRate,
 ) -> StageLength raise DspValueError {
-  guard is_stage_length(samples) else { raise InvalidStageLength(samples) }
-  { samples, }
+  guard is_stage_time(seconds) else { raise InvalidStageTime(seconds) }
+  { samples: seconds * sample_rate.hz(), }
 }
 
 ///|
-/// `StageLength(samples)` for `samples` known to be a stage length, without
-/// raising; aborts otherwise.
-pub fn StageLength::or_abort(samples : Double) -> StageLength {
-  guard is_stage_length(samples) else { abort("not a stage length") }
-  { samples, }
+/// `StageLength(seconds, sample_rate)` for `seconds` known to be a stage
+/// time, without raising; aborts otherwise.
+pub fn StageLength::or_abort(
+  seconds : Double,
+  sample_rate : SampleRate,
+) -> StageLength {
+  guard is_stage_time(seconds) else { abort("not a stage time") }
+  { samples: seconds * sample_rate.hz(), }
 }
 
 ///|
-/// Whether `StageLength(samples)` accepts `samples`.
-pub fn is_stage_length(samples : Double) -> Bool {
-  samples >= 0.0
+pub fn is_stage_time(seconds : Double) -> Bool {
+  is_finite(seconds) && seconds >= 0.0
 }
 
 ///|
@@ -123,10 +125,8 @@ pub fn Adsr::copy_state_from(self : Adsr, source : Adsr) -> Unit {
 }
 
 ///|
-/// Start a new note and enter the attack stage from silence.
+/// Start a new note.
 pub fn Adsr::gate_on(self : Adsr) -> Unit {
-  self.level = 0.0
-  self.level_at_release = 0.0
   self.stage = EnvStage::Attack
 }
 
@@ -150,13 +150,7 @@ pub fn Adsr::reset(self : Adsr) -> Unit {
 
 ///|
 /// Advance the envelope by one sample.
-pub fn Adsr::tick(self : Adsr, _context : DspContext) -> Double {
-  self.tick_step()
-}
-
-///|
-/// Step the envelope by one sample.
-fn Adsr::tick_step(self : Adsr) -> Double {
+pub fn Adsr::tick(self : Adsr) -> Double {
   // WHY bounded loop: zero-length stages (e.g. attack=0) advance to the next
   // stage without producing a sample. The loop re-evaluates until a non-zero
   // stage is reached. Bound of 4 = number of ADSR stages, guaranteeing termination.
@@ -227,7 +221,7 @@ pub fn Adsr::process(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick_step())
+    output.set(index, self.tick())
   }
 
   for index = sample_count; index < output.length(); index = index + 1 {

@@ -186,10 +186,10 @@ test "voice chain stays bounded across note on and release" {
   )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
-    attack=@moondsp.StageLength(0.0),
-    decay=@moondsp.StageLength(0.0),
+    attack=@moondsp.StageLength(0.0, context.sample_rate()),
+    decay=@moondsp.StageLength(0.0, context.sample_rate()),
     sustain=@moondsp.SustainLevel(0.5),
-    release=@moondsp.StageLength(240.0),
+    release=@moondsp.StageLength(0.005, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
   let gain = @moondsp.Gain()
@@ -314,10 +314,10 @@ test "stereo voice path with pan stays balanced and bounded" {
   )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
-    attack=@moondsp.StageLength(0.0),
-    decay=@moondsp.StageLength(0.0),
+    attack=@moondsp.StageLength(0.0, context.sample_rate()),
+    decay=@moondsp.StageLength(0.0, context.sample_rate()),
     sustain=@moondsp.SustainLevel(0.6),
-    release=@moondsp.StageLength(480.0),
+    release=@moondsp.StageLength(0.01, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
   let gain = @moondsp.Gain()

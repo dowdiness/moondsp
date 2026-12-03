@@ -95,6 +95,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `Adsr::gate_on` starts the attack from the envelope's current
+  level instead of from 0, so a retrigger while a note still sounds rises
+  without a click; a zero-length attack still reaches 1 at once, and `reset`
+  still returns to silence. A graph `Adsr` gated on while it sounds now does
+  the same; a new voice is reset before its gate and still starts from
+  silence. `Adsr::tick()` no longer takes a `DspContext`, which it ignored.
+  A compiled graph's filters parse their cutoff and Q when they are set
+  instead of every block (#347).
 - **Breaking:** the scheduler worklet makes its player only over a sample
   store and at its rate: `init_scheduler_graph(block_size)` takes no sample
   rate and is refused before `init_sample_store`, and `init_sample_store`
@@ -251,15 +259,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cutoff not below the compile rate's Nyquist frequency, and
   `GraphCompileError::InvalidDelayTime` is removed. `@dsp` primitives take
   parsed parameters instead of clamping: `Adsr` and `Adsr::set_parameters`
-  take `StageLength` and `SustainLevel`, `DelayLine(DelaySamples(samples,
-  capacity~), feedback~ : FeedbackAmount)` replaces
+  take `StageLength(seconds, sample_rate)`, a stage time in seconds, finite
+  and at least 0, held as samples, and `SustainLevel`,
+  `DelayLine(DelaySamples(samples, capacity~), feedback~ : FeedbackAmount)`
+  replaces
   `DelayLine(max_delay_samples, delay_samples~, feedback~)`,
   `set_delay_samples` and `set_feedback` take `DelaySamples` and
   `FeedbackAmount`, and `Biquad::update(mode, CutoffFrequency(hz,
   sample_rate), QFactor(q))` no longer takes a context or returns whether
   the parameters were valid. Each type raises `DspValueError` on bad input,
   `or_abort` builds one from a value known to be valid without raising, and
-  `is_stage_length`, `is_sustain_level`, `is_feedback_amount` and
+  `is_stage_time`, `is_sustain_level`, `is_feedback_amount` and
   `is_cutoff_frequency` state each domain. A compiled graph's filters use the
   compile rate. An envelope stage too long to count in samples now never ends
   instead of ending at once.
@@ -326,7 +336,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DelayTime`, in seconds.
   `GraphCompileError::InvalidDelaySamples` is removed, and a delay
   must have a positive maximum. `ControlUnit::SecondsToMs` is removed: score
-  times bind `Linear`. `@dsp.Adsr` takes stage lengths in samples. The
+  times bind `Linear`. `@dsp.Adsr` takes `StageLength`s, parsed from seconds at a sample rate. The
   `NoteVoice`/`SamplerVoice` fields are `attack`/`decay`/`release` in seconds.
 - **Breaking (browser):** `adsr({ attack, decay, sustain, release })` takes
   seconds instead of `attackMs`, `decayMs` and `releaseMs`.
