@@ -455,25 +455,6 @@ pub fn[K] Dsp::cell(self : Dsp[K], cell : CellRef) -> Double {
 }
 
 ///|
-/// Set `cell`, a cell of the template this graph was compiled from, to
-/// `value`. Allocates nothing.
-pub fn[K] Dsp::set_cell(
-  self : Dsp[K],
-  cell : CellRef,
-  value : Double,
-) -> GraphControlError? {
-  let binding = self.bindings.cells[cell.index].binding
-  let slots = self.bindings.slots
-  guard self.bindings.target(binding).accepts(self.raw.raw_graph(), value) else {
-    return Some(
-      self.rejection.refuse(slots, binding.slot, binding.target, value),
-    )
-  }
-  self.cells[cell.index] = value
-  None
-}
-
-///|
 /// The index, in its batch, of the write the last refused `set_all`,
 /// `check_all` or `restart` refused, or -1 for an overflowed batch.
 /// Meaningful only right after such a refusal. Allocates nothing, so an

@@ -108,7 +108,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `DuplicateVoiceBinding` give way to `ControlTarget::Cell(name~, least~,
   greatest~, initial~)`, `ControlBinding::cell`, `BoundTarget::Cell`,
   `DuplicateCellBinding` and `InvalidCellRange`; `BoundTemplate::cell(name)`
-  resolves a `CellRef`, and `Dsp::cell` and `Dsp::set_cell` read and set one.
+  resolves a `CellRef`, and `Dsp::cell` reads one.
   `GraphControlError::InvalidVoiceValue` and
   `GraphRejection::InvalidVoiceValue` become `InvalidCellValue`. `VoiceParam`
   moves to `voice`, where `VoiceParam::binding(key)` binds a key to its cell;

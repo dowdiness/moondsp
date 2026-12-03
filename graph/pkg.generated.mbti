@@ -201,7 +201,6 @@ pub fn[K] Dsp::reset_runtime_state(Self[K]) -> Unit
 pub fn[K] Dsp::restart(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] Dsp::set(Self[K], K, Double) -> GraphControlError?
 pub fn[K] Dsp::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
-pub fn[K] Dsp::set_cell(Self[K], CellRef, Double) -> GraphControlError?
 pub fn[K : Eq] Dsp::slot(Self[K], K) -> ControlSlot?
 pub fn[K] Dsp::write(Self[K], ControlSlot, Double) -> GraphControlError?
 

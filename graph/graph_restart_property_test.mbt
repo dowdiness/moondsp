@@ -299,15 +299,8 @@ fn cell_model_case(
 }
 
 ///|
-/// Random keyed writes, cell writes, batches set, checked or restarted
-/// from, and resets, against a model of the cells. A write is refused when
-/// a target of its key refuses it, the first in binding order naming the
-/// rejection: a cell outside its range, the Q not above 0. `set_cell` takes
-/// a value inside the cell's range and names its first binding's key
-/// otherwise. A batch is refused whole at its first refused write, which
-/// `refused_entry` and the rejection's `entry` name. Each cell holds its
-/// initial value after a reset or restart, and its last accepted value
-/// otherwise.
+/// Random keyed writes, batches set, checked or restarted from, and resets,
+/// against a model of the cells.
 fn cells_follow_model(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
@@ -357,7 +350,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
   }
   let batch = @graph.ControlBatch(4)
   for _ in 0..<(1 + gen.next(12)) {
-    match gen.next(6) {
+    match gen.next(5) {
       0 => {
         let key = gen.next(7)
         let value = draw(key)
@@ -376,28 +369,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
           }
         }
       }
-      1 => {
-        let index = gen.next(specs.length())
-        let (name, least, greatest, _) = specs[index]
-        let value = gen.between(-3.0, 3.0)
-        let result = dsp.set_cell(refs[index], value)
-        if value < least || value > greatest {
-          let key = keyed
-            .iter()
-            .find_first(target => target.1 is CellAt(cell) && cell == index)
-            .unwrap().0
-          guard result is Some(InvalidCellValue) &&
-            dsp.last_rejection() ==
-            Some(InvalidCellValue(key, name, value, entry=None)) &&
-            dsp.refused_entry() == -1 else {
-            return false
-          }
-        } else {
-          guard result is None else { return false }
-          model[index] = value
-        }
-      }
-      2 | 3 | 4 as op => {
+      1 | 2 | 3 as op => {
         batch.clear()
         let writes = Array::makei(1 + gen.next(4), _ => {
           let key = bound[gen.next(bound.length())]
@@ -412,8 +384,8 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
           }
         }
         let result = match op {
-          2 => dsp.set_all(batch)
-          3 => dsp.check_all(batch)
+          1 => dsp.set_all(batch)
+          2 => dsp.check_all(batch)
           _ => dsp.restart(batch)
         }
         match wanted {
@@ -426,12 +398,12 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
           }
           None => {
             guard result is None else { return false }
-            if op == 4 {
+            if op == 3 {
               for index, spec in specs {
                 model[index] = spec.3
               }
             }
-            if op != 3 {
+            if op != 2 {
               for write in writes {
                 apply(write.0, write.1)
               }

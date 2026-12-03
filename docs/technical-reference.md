@@ -774,8 +774,8 @@ Current runtime control support:
   replacement graph that does not bind a slot's key reports `UnknownKey` for
   it.
 - A graph does not expose its targets, and `Dsp` has one control surface.
-  Beside the writes above, it has `Dsp::restart(batch)`, `Dsp::cell(cell)`,
-  `Dsp::set_cell(cell, value)` and `Dsp::refused_entry()`; a `CellRef`
+  Beside the writes above, it has `Dsp::restart(batch)`, `Dsp::cell(cell)`
+  and `Dsp::refused_entry()`; a `CellRef`
   resolves once, off the audio thread, with `BoundTemplate::cell(name)`.
   `graph/graph_restart_property_test.mbt` states the rules of restarts and
   cells. `Dsp::addressed_by(template)` is the same running graph, cells

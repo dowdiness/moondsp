@@ -157,9 +157,8 @@ pub fn GateTarget::node(self : GateTarget) -> String {
 }
 
 ///|
-/// A cell of the graphs compiled from one template: what `Dsp::cell` and
-/// `Dsp::set_cell` name. Resolve it once with `BoundTemplate::cell`; passing
-/// it constructs nothing.
+/// A cell of the graphs compiled from one template, which `Dsp::cell` reads.
+/// Resolve it once with `BoundTemplate::cell`; passing it constructs nothing.
 #derive(Debug, Eq)
 #valtype
 pub struct CellRef {
@@ -223,15 +222,13 @@ priv struct BindingRef {
 }
 
 ///|
-/// A cell of a template: its name, its range, the value it starts at, and
-/// its first binding, which names its key in a rejection.
+/// A cell of a template: its name, its range and the value it starts at.
 #derive(Debug, Eq)
 priv struct CellSpec {
   name : String
   least : Double
   greatest : Double
   initial : Double
-  binding : BindingRef
 }
 
 ///|
@@ -277,15 +274,6 @@ pub fn[K] ControlBindingMap::in_order(
       self.slots.rows[binding.slot].unwrap()[binding.target],
     )
   })
-}
-
-///|
-/// The target of `binding`. Allocates nothing.
-fn[K] ControlBindingMap::target(
-  self : ControlBindingMap[K],
-  binding : BindingRef,
-) -> BoundTarget {
-  self.slots.rows[binding.slot].unwrap()[binding.target]
 }
 
 ///|
@@ -372,7 +360,7 @@ pub fn[K : Eq] BoundTemplate::of(
             index
           }
           None => {
-            cells.push({ name, least, greatest, initial, binding: reference, })
+            cells.push({ name, least, greatest, initial, })
             cells.length() - 1
           }
         }
