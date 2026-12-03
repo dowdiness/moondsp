@@ -8,8 +8,19 @@ import {
 // Values
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidPitchRange
+
 #derive(@debug.Debug)
 pub(all) suberror InvalidVoicing
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror VoicingRequestError {
+  BassNotAChordTone(PitchClass)
+  OmitNotAChordTone(PitchClass)
+  BassOmitted(PitchClass)
+  TooFewTonesForDrop2
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -21,6 +32,7 @@ pub fn Chord::Chord(PitchClass, ChordQuality) -> Self
 pub fn Chord::pitch_classes(Self) -> Array[PitchClass]
 pub fn Chord::root_position(Self, Int32) -> Voicing raise InvalidVoicing
 pub fn Chord::transpose(Self, Int32) -> Self
+pub fn Chord::voicings(Self, PitchRange, bass? : PitchClass, omit? : PitchClass, spacing? : Spacing) -> Array[Voicing] raise VoicingRequestError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ChordQuality {
@@ -72,11 +84,41 @@ pub fn PitchClass::semitone(Self) -> Int32
 pub fn PitchClass::transpose(Self, Int32) -> Self
 
 #derive(Eq, @debug.Debug)
+pub struct PitchRange {
+  low : Int32
+  high : Int32
+}
+pub fn PitchRange::PitchRange(Int32, Int32) -> Self raise InvalidPitchRange
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Spacing {
+  Close
+  Drop2
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Transition {
+  target : Voicing
+  moves : Array[VoiceMove]
+  displacement : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceMove {
+  Keep(Int32)
+  Move(Int32, Int32)
+  Add(Int32)
+  Remove(Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Voicing {
   // private fields
 }
 pub fn Voicing::Voicing(Array[Int32]) -> Self raise InvalidVoicing
+pub fn Voicing::lead_to(Self, Array[Self], cost? : (Transition) -> Int32) -> Transition?
 pub fn Voicing::pitches(Self) -> Array[Int32]
+pub fn Voicing::transition_to(Self, Self) -> Transition
 
 // Type aliases
 

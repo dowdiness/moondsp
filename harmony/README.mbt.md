@@ -71,3 +71,133 @@ test "chord buttons follow the key" {
   @debug.assert_eq({ ..buttons, octave: 9, }.press(0), None)
 }
 ```
+
+## Voicings and voice leading
+
+`Chord::voicings` lists the voicings of a chord in a `PitchRange`, with an
+optional bass tone (an inversion), an optional omitted tone, and spacing:
+`Close`, or `Drop2`, which drops the second-highest tone an octave and opens a
+triad. Every other chord tone sounds exactly once. A range too narrow for the
+chord has no voicing. A bass or omission that is not a chord tone, a bass
+that is also omitted, or `Drop2` with fewer than three sounding tones raises
+`VoicingRequestError`. A `PitchRange` is checked
+once when it is made: it lies within MIDI 0 to 127 and does not run backwards.
+
+`Voicing::transition_to` plans the move from one voicing to another as a
+`Keep`, `Move`, `Add` or `Remove` per voice. Common tones are kept, as many
+voices as possible continue, and the rest pair up with the least semitone
+displacement. `Voicing::lead_to` picks the candidate a caller-supplied `cost`
+ranks lowest, by default the displacement. A cost can also count moved,
+added or removed voices from the plan's moves. No cost is a measure of
+musical quality; costs are policies to compare by ear. Timing, glides and
+note lifecycle belong to the player.
+
+### Comparing strategies by ear
+
+This consumer voices C, Am, F, G7 four ways and writes each as Mini
+pitch sets. [`examples/voice-leading-ab.mini`](../examples/voice-leading-ab.mini)
+plays them one after another, so the strategies can be heard back to back.
+
+D is the recommended starting point for a chord instrument: the root in a
+low bass register, with the voices above it closely voiced and led with the
+least movement. In a listening comparison, A sounded like blocks shifting,
+B like a floating colour over a nearly fixed bass, C like playing a song,
+and D best kept B's smooth upper voices while its bass made the progression
+clear. That is one listener's judgement, not a rule: D moves more than B, so
+displacement alone would not have chosen it.
+
+```mbt check
+///|
+/// Each chord voiced by `choose` from the previous voicing.
+fn progression(
+  start : @harmony.Voicing,
+  chords : Array[@harmony.Chord],
+  choose : (@harmony.Voicing, @harmony.Chord) -> @harmony.Voicing raise,
+) -> Array[@harmony.Voicing] raise {
+  let voiced = [start]
+  for chord in chords {
+    voiced.push(choose(voiced[voiced.length() - 1], chord))
+  }
+  voiced
+}
+
+///|
+fn mini(voicings : Array[@harmony.Voicing]) -> String {
+  voicings
+  .map(v => "{" + v.pitches().map(pitch => pitch.to_string()).join(",") + "}")
+  .join(" ")
+}
+
+///|
+/// Semitones, plus two per moved voice, so common tones are worth keeping.
+fn common_tones(transition : @harmony.Transition) -> Int32 {
+  transition.displacement +
+  2 * transition.moves.filter(step => step is Move(_, _)).length()
+}
+
+///|
+fn total_displacement(voicings : Array[@harmony.Voicing]) -> Int32 {
+  let mut total = 0
+  for i in 1..<voicings.length() {
+    total += voicings[i - 1].transition_to(voicings[i]).displacement
+  }
+  total
+}
+
+///|
+test "four strategies for C Am F G7" {
+  let root = @harmony.PitchClass(0)
+  let c4 = @harmony.Chord(root, Major).root_position(4)
+  let rest = [
+    @harmony.Chord(root.transpose(9), Minor),
+    @harmony.Chord(root.transpose(5), Major),
+    @harmony.Chord(root.transpose(7), Dominant7),
+  ]
+  // A: every chord in root position from the octave below C4.
+  let parallel = progression(c4, rest, (_, chord) => chord.root_position(3))
+  // B: the nearest close voicing in a two-octave window.
+  let nearest = progression(c4, rest, (from, chord) => {
+    from.lead_to(chord.voicings(@harmony.PitchRange(52, 76))).unwrap().target
+  })
+  // C: open drop-2 voicings with the bass on the root, preferring common
+  // tones; it starts from C's own drop-2 voicing.
+  let open_start = @harmony.Voicing([48, 55, 64])
+  let open = progression(open_start, rest, (from, chord) => {
+    let candidates = chord.voicings(
+      @harmony.PitchRange(36, 76),
+      bass=chord.root,
+      spacing=Drop2,
+    )
+    from.lead_to(candidates, cost=common_tones).unwrap().target
+  })
+  @debug.assert_eq(
+    mini(parallel),
+    "{60,64,67} {57,60,64} {53,57,60} {55,59,62,65}",
+  )
+  @debug.assert_eq(
+    mini(nearest),
+    "{60,64,67} {60,64,69} {60,65,69} {59,62,65,67}",
+  )
+  @debug.assert_eq(mini(open), "{48,55,64} {45,52,60} {41,48,57} {43,50,53,59}")
+  // D, recommended: the root in the bass register under B's nearest close
+  // voices.
+  let split_start = @harmony.Voicing([36, ..c4.pitches()])
+  let split = progression(split_start, rest, (from, chord) => {
+    let upper = @harmony.Voicing(from.pitches()[1:].to_owned())
+    let led = upper.lead_to(chord.voicings(@harmony.PitchRange(52, 76)))
+    @harmony.Voicing(
+      [chord.root.semitone() + 36, ..led.unwrap().target.pitches()],
+    )
+  })
+  @debug.assert_eq(
+    mini(split),
+    "{36,60,64,67} {45,60,64,69} {41,60,65,69} {43,59,62,65,67}",
+  )
+  // B moves least. A and C move as far, but C keeps a root bass under open
+  // spacing, and D pays for its moving bass; which sounds better is for the
+  // listener.
+  @debug.assert_eq([parallel, nearest, open, split].map(total_displacement), [
+    27, 6, 27, 21,
+  ])
+}
+```
