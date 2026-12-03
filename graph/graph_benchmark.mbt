@@ -7,6 +7,17 @@ const BENCH_SAMPLE_RATE : Double = 48000.0
 let bench_block_sizes : FixedArray[Int32] = [64, 128, 256]
 
 ///|
+/// `graph` with no control bindings.
+fn bench_unbound(graph : AnalyzedGraph) -> BoundTemplate[Unit] {
+  BoundTemplate::of(graph, bench_no_bindings()).unwrap()
+}
+
+///|
+fn bench_no_bindings() -> Array[ControlBinding[Unit]] {
+  []
+}
+
+///|
 /// Passthrough: constant → output (2 nodes).
 /// WHY: establishes the absolute floor for process() overhead — any time above
 /// this is attributable to actual DSP math, not graph traversal bookkeeping.
@@ -157,7 +168,10 @@ test "bench graph: passthrough compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(build_bench_passthrough().analyze(), ctx)
+  let compiled = Dsp::compile(
+    bench_unbound(build_bench_passthrough().analyze()),
+    ctx,
+  )
   assert_true(compiled is Some(_))
 }
 
@@ -173,7 +187,10 @@ test "bench graph: runtime-control fold-barrier A/B shapes are equivalent" {
     build_bench_retained_clip_nodes(),
   ]
   for document in shapes {
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(document), ctx).unwrap()
+    let compiled = Dsp::compile(
+      bench_unbound(AnalyzedGraph::analyze(document)),
+      ctx,
+    ).unwrap()
     let output = AudioBuffer::filled(128)
     compiled.process(ctx, output)
     @debug.assert_eq(output.get(0), 5.0)
@@ -186,7 +203,10 @@ test "bench graph: minimal voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(build_bench_minimal_voice().analyze(), ctx)
+  let compiled = Dsp::compile(
+    bench_unbound(build_bench_minimal_voice().analyze()),
+    ctx,
+  )
   assert_true(compiled is Some(_))
 }
 
@@ -196,7 +216,10 @@ test "bench graph: fm voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(build_bench_fm_voice().analyze(), ctx)
+  let compiled = Dsp::compile(
+    bench_unbound(build_bench_fm_voice().analyze()),
+    ctx,
+  )
   assert_true(compiled is Some(_))
 }
 
@@ -206,7 +229,10 @@ test "bench graph: full voice compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = Dsp::compile(build_bench_full_voice().analyze(), ctx)
+  let compiled = Dsp::compile(
+    bench_unbound(build_bench_full_voice().analyze()),
+    ctx,
+  )
   assert_true(compiled is Some(_))
 }
 
@@ -217,7 +243,7 @@ test "bench graph: feedback voice compiles" {
     block_size=128,
   )
   let compiled = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_feedback_voice_nodes()),
+    bench_unbound(AnalyzedGraph::analyze(build_bench_feedback_voice_nodes())),
     ctx,
   )
   assert_true(compiled is Some(_))
@@ -229,7 +255,10 @@ test "bench graph: stereo chain compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = StereoDsp::compile(build_bench_stereo_chain().analyze(), ctx)
+  let compiled = StereoDsp::compile(
+    bench_unbound(build_bench_stereo_chain().analyze()),
+    ctx,
+  )
   assert_true(compiled is Some(_))
 }
 
@@ -239,7 +268,10 @@ test "bench graph: stereo chain hotswap compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let compiled = StereoDsp::compile(build_bench_stereo_chain().analyze(), ctx)
+  let compiled = StereoDsp::compile(
+    bench_unbound(build_bench_stereo_chain().analyze()),
+    ctx,
+  )
   assert_true(compiled is Some(_))
   let hs = StereoDspHotSwap::from_graph(
     compiled.unwrap(),
@@ -263,15 +295,17 @@ test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
     block_size=128,
   )
   let folded = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_folded_control_equivalent_nodes()),
+    bench_unbound(
+      AnalyzedGraph::analyze(build_bench_folded_control_equivalent_nodes()),
+    ),
     ctx,
   ).unwrap()
   let retained_gain = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_retained_gain_nodes()),
+    bench_unbound(AnalyzedGraph::analyze(build_bench_retained_gain_nodes())),
     ctx,
   ).unwrap()
   let retained_clip = Dsp::compile(
-    AnalyzedGraph::analyze(build_bench_retained_clip_nodes()),
+    bench_unbound(AnalyzedGraph::analyze(build_bench_retained_clip_nodes())),
     ctx,
   ).unwrap()
   let folded_output = AudioBuffer::filled(128)
@@ -296,7 +330,7 @@ test "bench/process/passthrough" (b : @bench.T) {
   let nodes = build_bench_passthrough().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(nodes, ctx).unwrap()
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="passthrough/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -310,7 +344,7 @@ test "bench/process/minimal_voice" (b : @bench.T) {
   let nodes = build_bench_minimal_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(nodes, ctx).unwrap()
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="minimal_voice/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -324,7 +358,7 @@ test "bench/process/fm_voice" (b : @bench.T) {
   let nodes = build_bench_fm_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(nodes, ctx).unwrap()
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="fm_voice/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -338,7 +372,7 @@ test "bench/process/full_voice" (b : @bench.T) {
   let nodes = build_bench_full_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(nodes, ctx).unwrap()
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="full_voice/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -352,7 +386,10 @@ test "bench/process/feedback_voice" (b : @bench.T) {
   let nodes = build_bench_feedback_voice_nodes()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx).unwrap()
+    let compiled = Dsp::compile(
+      bench_unbound(AnalyzedGraph::analyze(nodes)),
+      ctx,
+    ).unwrap()
     let output = AudioBuffer::filled(block_size)
     b.bench(name="feedback_voice/\{block_size}", fn() {
       compiled.process(ctx, output)
@@ -366,7 +403,7 @@ test "bench/process/stereo_chain" (b : @bench.T) {
   let nodes = build_bench_stereo_chain().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled = StereoDsp::compile(nodes, ctx).unwrap()
+    let compiled = StereoDsp::compile(bench_unbound(nodes), ctx).unwrap()
     let left = AudioBuffer::filled(block_size)
     let right = AudioBuffer::filled(block_size)
     b.bench(name="stereo_chain/\{block_size}", fn() {
@@ -385,7 +422,7 @@ test "bench/compile/passthrough" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="passthrough", fn() {
-    let compiled = Dsp::compile(nodes, ctx)
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.keep(compiled)
   })
 }
@@ -398,7 +435,7 @@ test "bench/compile/minimal_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="minimal_voice", fn() {
-    let compiled = Dsp::compile(nodes, ctx)
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.keep(compiled)
   })
 }
@@ -411,7 +448,7 @@ test "bench/compile/fm_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="fm_voice", fn() {
-    let compiled = Dsp::compile(nodes, ctx)
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.keep(compiled)
   })
 }
@@ -424,7 +461,7 @@ test "bench/compile/full_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="full_voice", fn() {
-    let compiled = Dsp::compile(nodes, ctx)
+    let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.keep(compiled)
   })
 }
@@ -437,7 +474,10 @@ test "bench/compile/feedback_voice" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="feedback_voice", fn() {
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(nodes), ctx)
+    let compiled = Dsp::compile(
+      bench_unbound(AnalyzedGraph::analyze(nodes)),
+      ctx,
+    )
     b.keep(compiled)
   })
 }
@@ -450,7 +490,7 @@ test "bench/compile/stereo_chain" (b : @bench.T) {
     block_size=128,
   )
   b.bench(name="stereo_chain", fn() {
-    let compiled = StereoDsp::compile(nodes, ctx)
+    let compiled = StereoDsp::compile(bench_unbound(nodes), ctx)
     b.keep(compiled)
   })
 }
@@ -493,8 +533,8 @@ test "bench/hotswap/minimal_voice" (b : @bench.T) {
   let nodes_b = build_bench_minimal_voice_alt().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = Dsp::compile(nodes_a, ctx).unwrap()
-    let compiled_b = Dsp::compile(nodes_b, ctx).unwrap()
+    let compiled_a = Dsp::compile(bench_unbound(nodes_a), ctx).unwrap()
+    let compiled_b = Dsp::compile(bench_unbound(nodes_b), ctx).unwrap()
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
     let output = AudioBuffer::filled(block_size)
     let use_b = Ref(true)
@@ -514,8 +554,8 @@ test "bench/hotswap/fm_voice" (b : @bench.T) {
   let nodes_b = build_bench_minimal_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = Dsp::compile(nodes_a, ctx).unwrap()
-    let compiled_b = Dsp::compile(nodes_b, ctx).unwrap()
+    let compiled_a = Dsp::compile(bench_unbound(nodes_a), ctx).unwrap()
+    let compiled_b = Dsp::compile(bench_unbound(nodes_b), ctx).unwrap()
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
     let output = AudioBuffer::filled(block_size)
     let use_b = Ref(true)
@@ -535,8 +575,8 @@ test "bench/hotswap/full_voice" (b : @bench.T) {
   let nodes_b = build_bench_fm_voice().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = Dsp::compile(nodes_a, ctx).unwrap()
-    let compiled_b = Dsp::compile(nodes_b, ctx).unwrap()
+    let compiled_a = Dsp::compile(bench_unbound(nodes_a), ctx).unwrap()
+    let compiled_b = Dsp::compile(bench_unbound(nodes_b), ctx).unwrap()
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
     let output = AudioBuffer::filled(block_size)
     let use_b = Ref(true)
@@ -556,8 +596,8 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
   let nodes_b = build_bench_stereo_chain_alt().analyze()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
-    let compiled_a = StereoDsp::compile(nodes_a, ctx).unwrap()
-    let compiled_b = StereoDsp::compile(nodes_b, ctx).unwrap()
+    let compiled_a = StereoDsp::compile(bench_unbound(nodes_a), ctx).unwrap()
+    let compiled_b = StereoDsp::compile(bench_unbound(nodes_b), ctx).unwrap()
     let hs = StereoDspHotSwap::from_graph(
       compiled_a,
       crossfade_samples=block_size,
@@ -592,6 +632,7 @@ test "bench/topology/replace_node" (b : @bench.T) {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let tc = DspTopologyController::from_document(
       document,
+      bench_no_bindings(),
       ctx,
       crossfade_samples=block_size,
     ).unwrap()
@@ -618,6 +659,7 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let tc = DspTopologyController::from_document(
       document,
+      bench_no_bindings(),
       ctx,
       crossfade_samples=block_size,
     ).unwrap()

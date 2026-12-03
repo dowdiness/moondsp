@@ -118,26 +118,6 @@ pub fn DspNodeKind::equal(Self, Self) -> Bool
 pub fn DspNodeKind::not_equal(Self, Self) -> Bool
 pub fn DspNodeKind::to_repr(Self) -> @debug.Repr
 
-pub struct GraphControl {
-  // private fields
-}
-pub fn GraphControl::gate_off(String) -> Self
-pub fn GraphControl::gate_on(String) -> Self
-pub fn GraphControl::kind(Self) -> GraphControlKind
-pub fn GraphControl::node(Self) -> String
-pub fn GraphControl::param(Self) -> GraphParam
-pub fn GraphControl::set_param(String, GraphParam, Double) -> Self
-pub fn GraphControl::value(Self) -> Double
-
-#derive(Eq)
-pub enum GraphControlKind {
-  GateOn
-  GateOff
-  SetParam
-}
-pub fn GraphControlKind::equal(Self, Self) -> Bool
-pub fn GraphControlKind::not_equal(Self, Self) -> Bool
-
 #derive(Eq, @debug.Debug)
 pub(all) enum GraphParam {
   Value

@@ -279,14 +279,14 @@ compile yet.
 
 The architecture assumes reuse of current runtime update paths:
 
-- `GraphControl`
+- keyed controls of a `BoundTemplate`
 - `GraphTopologyEdit`
 - full compile plus hot swap
 
 ### 10.2 Structural ID to Runtime Mapping
 
 The current runtime APIs address nodes by name: `GraphDocument` entries,
-node inputs, `GraphControl`, control bindings, `GraphTopologyEdit`, and compile
+node inputs, control bindings, `GraphTopologyEdit`, and compile
 diagnostics all use node names. The editor/runtime bridge must maintain a
 mapping:
 
@@ -304,7 +304,7 @@ node.
 
 The runtime bridge should prefer:
 
-1. `GraphControl`
+1. keyed controls
 2. `GraphTopologyEdit`
 3. full replacement
 

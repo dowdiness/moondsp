@@ -27,6 +27,113 @@ fn document_error(
 }
 
 ///|
+/// `graph` with no control bindings.
+fn unbound(graph : @graph.AnalyzedGraph) -> @graph.BoundTemplate[Unit] {
+  @graph.BoundTemplate::of(graph, no_bindings()).unwrap()
+}
+
+///|
+fn no_bindings() -> Array[@graph.ControlBinding[Unit]] {
+  []
+}
+
+///|
+/// A control of a test graph: a node's parameter or an envelope's gate.
+#derive(Eq, Debug)
+priv enum Ctl {
+  Param(String, @graph.GraphParam)
+  Gate(String)
+}
+
+///|
+let every_graph_param : Array[@graph.GraphParam] = [
+  Value,
+  Frequency,
+  Amount,
+  Position,
+  Threshold,
+  Cutoff,
+  Q,
+  Feedback,
+  DelayTime,
+  Attack,
+  Decay,
+  Sustain,
+  Release,
+  Number,
+  Pitch,
+  Speed,
+  Begin,
+  End,
+]
+
+///|
+/// A binding of every live parameter and envelope gate of `document` to its
+/// `Ctl`.
+fn ctl_bindings(
+  document : @graph.GraphDocument,
+) -> Array[@graph.ControlBinding[Ctl]] {
+  let graph = @graph.AnalyzedGraph::analyze(document)
+  let bindings = []
+  for entry in document.entries() {
+    for param in every_graph_param {
+      if graph.param_target(entry.0, param) is Some(_) {
+        bindings.push(
+          @graph.ControlBinding::graph(
+            key=Ctl::Param(entry.0, param),
+            node=entry.0,
+            param~,
+          ),
+        )
+      }
+    }
+  }
+  for name in graph.adsr_nodes() {
+    bindings.push(@graph.ControlBinding::gate(key=Ctl::Gate(name), node=name))
+  }
+  bindings
+}
+
+///|
+/// The graph of `document` with `ctl_bindings(document)`.
+fn controlled(document : @graph.GraphDocument) -> @graph.BoundTemplate[Ctl] {
+  @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document),
+    ctl_bindings(document),
+  ).unwrap()
+}
+
+///|
+/// A topology controller playing `document` with `ctl_bindings(document)`.
+fn ctl_controller(
+  document : @graph.GraphDocument,
+  context : DspContext,
+  crossfade_samples? : Int32,
+) -> @graph.DspTopologyController[Ctl]? {
+  @graph.DspTopologyController::from_document(
+    document,
+    ctl_bindings(document),
+    context,
+    crossfade_samples?,
+  )
+}
+
+///|
+/// The terminal-stereo counterpart of `ctl_controller`.
+fn ctl_stereo_controller(
+  document : @graph.GraphDocument,
+  context : DspContext,
+  crossfade_samples? : Int32,
+) -> @graph.StereoDspTopologyController[Ctl]? {
+  @graph.StereoDspTopologyController::from_document(
+    document,
+    ctl_bindings(document),
+    context,
+    crossfade_samples?,
+  )
+}
+
+///|
 const ADSR_TEST_SAMPLE_RATE : Double = 1000.0
 
 ///|

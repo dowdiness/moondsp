@@ -118,32 +118,6 @@ fn HotSwapGraph::queue_swap_impl(
 }
 
 ///|
-/// Apply one runtime control message to the active and next graphs.
-fn HotSwapGraph::apply_control_impl(
-  self : HotSwapGraph,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  match self.state {
-    Playing(graph) => graph.apply_control_impl(control)
-    Switching(prepared) =>
-      prepared.old.apply_controls_to_pair(prepared.next, [control])
-  }
-}
-
-///|
-/// Apply a batch of runtime control messages to the active and next graphs.
-fn HotSwapGraph::apply_controls_impl(
-  self : HotSwapGraph,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  match self.state {
-    Playing(graph) => graph.apply_controls_impl(controls)
-    Switching(prepared) =>
-      prepared.old.apply_controls_to_pair(prepared.next, controls)
-  }
-}
-
-///|
 /// Create a hot-swap wrapper around an active mono compiled graph.
 pub fn DspHotSwap::from_graph(
   active : @runtime.Dsp,
@@ -176,19 +150,9 @@ pub fn DspHotSwap::queue_swap(
 }
 
 ///|
-pub fn DspHotSwap::apply_control(
-  self : DspHotSwap,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  self.0.apply_control_impl(control)
-}
-
-///|
-pub fn DspHotSwap::apply_controls(
-  self : DspHotSwap,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  self.0.apply_controls_impl(controls)
+/// Whether a queued graph is still taking over.
+pub fn DspHotSwap::is_switching(self : DspHotSwap) -> Bool {
+  self.0.state is Switching(_)
 }
 
 ///|
@@ -360,19 +324,9 @@ pub fn StereoDspHotSwap::queue_swap(
 }
 
 ///|
-pub fn StereoDspHotSwap::apply_control(
-  self : StereoDspHotSwap,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  self.0.apply_control_impl(control)
-}
-
-///|
-pub fn StereoDspHotSwap::apply_controls(
-  self : StereoDspHotSwap,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  self.0.apply_controls_impl(controls)
+/// Whether a queued graph is still taking over.
+pub fn StereoDspHotSwap::is_switching(self : StereoDspHotSwap) -> Bool {
+  self.0.state is Switching(_)
 }
 
 ///|

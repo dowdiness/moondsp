@@ -8,18 +8,12 @@ test "public graph facade smoke test covers source-facing graph API" {
   let template = @graph.AnalyzedGraph::analyze(doc)
   @debug.assert_eq(template.orphan_adsr_count(), 0)
 
-  let control = @graph.GraphControl::set_param(
-    "amp",
-    @graph.GraphParam::Amount,
-    0.5,
-  )
-  assert_true(control.kind() is @graph.GraphControlKind::SetParam)
-  @debug.assert_eq(control.node(), "amp")
-  assert_true(control.param() is @graph.GraphParam::Amount)
-  @debug.assert_eq(control.value(), 0.5)
+  let bound = @graph.BoundTemplate::of(template, [
+    @graph.ControlBinding::graph(key="level", node="amp", param=Amount),
+  ])
+  assert_true(bound is Ok(_))
 
   let amp = doc.node("amp").unwrap()
   assert_true(amp.kind() is @graph.DspNodeKind::Gain)
-  assert_true(@graph.node_accepts_param(amp, @graph.GraphParam::Amount))
   assert_true(amp.can_delete())
 }

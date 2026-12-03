@@ -5,6 +5,14 @@ priv suberror GraphDecodeError {
 }
 
 ///|
+/// A declared control target: a parameter or the gate of the node at an
+/// index of the description. Its position in the target list is its binding.
+priv enum BrowserTarget {
+  Param(Int32, @model.GraphParam)
+  Gate(Int32)
+}
+
+///|
 fn graph_json_number(
   node : Json,
   key : String,
@@ -51,7 +59,7 @@ fn graph_json_param(
   param : @model.GraphParam,
   defaults : Map[String, Double],
   bindings : Map[String, Array[Int32]],
-  targets : Array[@runtime.GraphControlTarget],
+  targets : Array[BrowserTarget],
 ) -> Double raise GraphDecodeError {
   guard node is Object(fields) else {
     raise InvalidDescription("Expected node object", index)
@@ -69,7 +77,7 @@ fn graph_json_param(
         raise InvalidDescription("Unknown parameter \{name}", index)
       }
       ids.push(targets.length())
-      targets.push(@runtime.GraphControlTarget::Param("n\{index}", param))
+      targets.push(BrowserTarget::Param(index, param))
       value
     }
     _ => graph_json_number(node, key, index)
@@ -82,7 +90,7 @@ fn decode_browser_graph(
   text : String,
   bindings~ : Map[String, Array[Int32]],
   gates~ : Map[String, Int32],
-  targets~ : Array[@runtime.GraphControlTarget],
+  targets~ : Array[BrowserTarget],
 ) -> (Array[@model.DspNode], FixedArray[String]) raise GraphDecodeError {
   let json = @json.parse(text) catch {
     _ => raise InvalidDescription("Invalid graph JSON", -1)
@@ -262,7 +270,7 @@ fn decode_browser_graph(
           raise InvalidDescription("Invalid gate target for \{name}", -1)
         }
         gates[name] = targets.length()
-        targets.push(@runtime.GraphControlTarget::Gate("n\{index.to_int()}"))
+        targets.push(BrowserTarget::Gate(index.to_int()))
       }
     }
     Some(_) => raise InvalidDescription("Expected gate declarations object", -1)

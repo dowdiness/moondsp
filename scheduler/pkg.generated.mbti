@@ -2,8 +2,8 @@
 package "dowdiness/moondsp/scheduler"
 
 import {
+  "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler/internal/transport",
@@ -143,7 +143,7 @@ pub fn Tempo::span_for_samples(Self, Int32, sample_rate~ : Double) -> Result[@pa
 pub struct VoiceControlBatch {
   // private fields
 }
-pub fn VoiceControlBatch::VoiceControlBatch(instrument~ : Int32, @graph.GraphControl, rest? : Array[@graph.GraphControl]) -> Self
+pub fn VoiceControlBatch::VoiceControlBatch(instrument~ : Int32, (@control.Control, Double), rest? : Array[(@control.Control, Double)]) -> Self
 
 // Type aliases
 pub using @transport {type TransportError}

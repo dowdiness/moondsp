@@ -81,49 +81,6 @@ pub impl Show for GraphParam with fn output(self, logger) {
 pub extend GraphParam with Show::{to_string, output}
 
 ///|
-/// Unified runtime control kinds for compiled graphs.
-#derive(Eq)
-pub(all) enum GraphControlKind {
-  GateOn
-  GateOff
-  SetParam
-}
-
-///|
-pub extend GraphControlKind with Eq::{not_equal, equal}
-
-///|
-/// Runtime control message for a compiled graph, addressed by node name.
-pub struct GraphControl {
-  priv raw : @model.GraphControl
-}
-
-///|
-fn GraphControl::raw(self : GraphControl) -> @model.GraphControl {
-  self.raw
-}
-
-///|
-pub fn GraphControl::kind(self : GraphControl) -> GraphControlKind {
-  graph_control_kind_from_model(self.raw.kind())
-}
-
-///|
-pub fn GraphControl::node(self : GraphControl) -> String {
-  self.raw.node()
-}
-
-///|
-pub fn GraphControl::param(self : GraphControl) -> GraphParam {
-  graph_param_from_model(self.raw.param())
-}
-
-///|
-pub fn GraphControl::value(self : GraphControl) -> Double {
-  self.raw.value()
-}
-
-///|
 /// A graph node whose inputs name other nodes. Only `GraphDocument::of`
 /// checks the names.
 pub struct DspNode {
@@ -333,34 +290,6 @@ pub fn DspNode::stereo_mixdown(input : String) -> DspNode {
 }
 
 ///|
-/// Open the gate of the envelope named `node`.
-pub fn GraphControl::gate_on(node : String) -> GraphControl {
-  { raw: @model.GraphControl::gate_on(node), }
-}
-
-///|
-/// Close the gate of the envelope named `node`.
-pub fn GraphControl::gate_off(node : String) -> GraphControl {
-  { raw: @model.GraphControl::gate_off(node), }
-}
-
-///|
-/// Set parameter `param` of the node named `node`.
-pub fn GraphControl::set_param(
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> GraphControl {
-  { raw: @model.GraphControl::set_param(node, param.to_model(), value), }
-}
-
-///|
-/// Structural check: does this node kind accept SetParam on `param`?
-pub fn node_accepts_param(node : DspNode, param : GraphParam) -> Bool {
-  @model.node_accepts_param(node.body, param.to_model())
-}
-
-///|
 fn dsp_node_kind_from_model(kind : @model.DspNodeKind) -> DspNodeKind {
   match kind {
     @model.DspNodeKind::Constant => DspNodeKind::Constant
@@ -433,16 +362,5 @@ fn graph_param_from_model(param : @model.GraphParam) -> GraphParam {
     Speed => GraphParam::Speed
     Begin => GraphParam::Begin
     End => GraphParam::End
-  }
-}
-
-///|
-fn graph_control_kind_from_model(
-  kind : @model.GraphControlKind,
-) -> GraphControlKind {
-  match kind {
-    @model.GraphControlKind::GateOn => GraphControlKind::GateOn
-    @model.GraphControlKind::GateOff => GraphControlKind::GateOff
-    @model.GraphControlKind::SetParam => GraphControlKind::SetParam
   }
 }

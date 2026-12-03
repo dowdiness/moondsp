@@ -169,36 +169,11 @@ test "bind: adding to the bindings afterwards does not mutate the validated map"
 }
 
 ///|
-test "an empty map builds on any template and resolves nothing" {
+test "an empty map builds on any template and binds nothing" {
   let map = (
     bind(@moondsp.AnalyzedGraph::analyze(orphan_template()), []) :
     Result[@moondsp.ControlBindingMap[String], _]).unwrap()
-  @debug.assert_eq(map.resolve_controls(_ => Some(1.0)).length(), 0)
-}
-
-///|
-test "resolve: present keys convert in binding order; missing and unbound keys are skipped" {
-  let template = @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("amp", @moondsp.DspNode::gain("osc", 0.3)),
-    ("out", @moondsp.DspNode::output("amp")),
-  ])
-  let map = bind(@moondsp.AnalyzedGraph::analyze(template), [
-    @moondsp.ControlBinding::graph(key="gain", node="amp", param=Amount),
-    @moondsp.ControlBinding::graph(key="note", node="osc", param=Frequency),
-  ]).unwrap()
-  let resolve = (controls : Map[String, Double]) => {
-    map
-    .resolve_controls(key => controls.get(key))
-    .map(control => (control.node(), control.param(), control.value()))
-  }
-  @debug.assert_eq(resolve({ "note": 60.0, "gain": 0.5 }), [
-    ("amp", Amount, 0.5),
-    ("osc", Frequency, 60.0),
-  ])
-  @debug.assert_eq(resolve({ "gain": 0.8, "unknown": 99.0 }), [
-    ("amp", Amount, 0.8),
-  ])
+  @debug.assert_eq(map.length(), 0)
 }
 
 ///|
@@ -266,13 +241,14 @@ test "bindings convert score units and route voice-frame keys" {
       @moondsp.ControlBinding::voice(key="pan", param=Pan),
     ],
   ).unwrap()
-  let controls = { "note": 60.0, "attack": 0.25, "pan": -1.0 }
-  let result = map.resolve_controls(key => controls.get(key))
-  // Voice-frame keys never become graph controls.
-  @debug.assert_eq(result.length(), 2)
-  // 440 × 2^((60 − 69) / 12)
-  assert_true((result[0].value() - 261.6255653006).abs() < 0.000001)
-  @debug.assert_eq(result[1].value(), 0.25)
+  // A graph target converts score units: 440 × 2^((60 − 69) / 12).
+  guard map.bindings("note").unwrap()[0] is Graph(_, unit~, scale~) else {
+    fail("expected the oscillator's frequency")
+  }
+  assert_true((unit.convert(60.0) * scale - 261.6255653006).abs() < 0.000001)
+  // Voice-frame keys never become graph targets.
+  @debug.assert_eq(map.bindings("pan").unwrap().length(), 1)
+  assert_true(map.bindings("pan").unwrap()[0] is Voice(Pan))
   // Defaults read back in score units: 440 Hz is MIDI 69.
   assert_true((map.default_value("note").unwrap() - 69.0).abs() < 0.000000001)
   @debug.assert_eq(map.default_value("attack"), Some(0.005))
@@ -314,19 +290,18 @@ test "one key drives several targets, each at its own scale" {
     @moondsp.ControlBinding::voice(key="note", param=Gain),
   ]).unwrap()
   let controls = { "note": 69.0 }
-  let result = map.resolve_controls(key => controls.get(key))
-  @debug.assert_eq(result.length(), 2)
-  @debug.assert_eq(result[0].node(), "osc")
-  @debug.assert_eq(result[0].value(), 440.0)
-  @debug.assert_eq(result[1].node(), "osc2")
-  @debug.assert_eq(result[1].value(), 660.0)
   let note = map.bindings("note").unwrap()
   @debug.assert_eq(note.length(), 3)
+  guard note[0] is Graph(first, unit~, scale~) && first.node() == "osc" else {
+    fail("expected the first oscillator's frequency")
+  }
+  @debug.assert_eq(unit.convert(69.0) * scale, 440.0)
   guard note[1] is Graph(param, unit=MidiToHz, scale=1.5) &&
     param.node() == "osc2" &&
     param.param() is Frequency else {
     fail("expected the second oscillator's frequency at scale 1.5")
   }
+  @debug.assert_eq(@moondsp.ControlUnit::MidiToHz.convert(69.0) * 1.5, 660.0)
   @debug.assert_eq(note[2], Voice(@moondsp.VoiceParam::Gain))
   @debug.assert_eq(map.bindings("missing"), None)
   // The default reads back from the first binding: 220 Hz is MIDI 57.

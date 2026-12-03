@@ -35,10 +35,10 @@ compiled DSP graph execution:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Voice Pools** | `VoicePool`, `BoundVoicePool` | `VoicePool(...)`, `BoundVoicePool(...)`, `BoundVoicePool::set_template`, `VoicePool::process`, `BoundVoicePool::process_with_send` |
-| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteGate` | `VoicePool::note_on`, `BoundVoicePool::note_on`, `BoundVoicePool::note_on_graph_controls`, `VoicePool::note_off_result`, `BoundVoicePool::kill_result`, `BoundVoicePool::note_gate` |
-| **Voice Control & Pan** | `BoundVoicePool`, `VoicePool` | `VoicePool::set_voice_pan_result`, `BoundVoicePool::set_voice_send_result`, `BoundVoicePool::apply_voice_control_result`, `BoundVoicePool::apply_voice_controls_result` |
-| **Inspection & Safety** | `BoundVoicePool`, `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
+| **Voice Pools** | `BoundVoicePool` | `BoundVoicePool(...)`, `BoundVoicePool::set_template`, `BoundVoicePool::process`, `BoundVoicePool::process_with_send` |
+| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteGate` | `BoundVoicePool::note_on`, `BoundVoicePool::note_off`, `BoundVoicePool::kill_result`, `BoundVoicePool::note_gate` |
+| **Voice Control & Pan** | `BoundVoicePool` | `BoundVoicePool::set_voice_pan_result`, `BoundVoicePool::set_voice_send_result`, `BoundVoicePool::apply_voice_control_result`, `BoundVoicePool::apply_voice_controls_result`, `apply_controls_to_voices` |
+| **Inspection & Safety** | `BoundVoicePool` | `BoundVoicePool::active_voice_count`, `BoundVoicePool::voice_state`, `BoundVoicePool::last_sanitized_count` |
 | **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, orphan ADSR envelopes, compile failures, or stale `VoiceHandle` values |
 
 ## Create a voice pool
@@ -68,8 +68,13 @@ test "start, render, and release a voice" {
       ("out", @graph.DspNode::output("amp")),
     ]),
   )
-  let pool = @voice.VoicePool(template, context, max_voices=4)
-  let handle = pool.note_on([]).unwrap()
+  let template : @graph.BoundTemplate[@control.Control] = @graph.BoundTemplate::of(
+    template,
+    [],
+  ).unwrap()
+  let pool = @voice.BoundVoicePool(template, context, max_voices=4)
+  let no_controls : Map[@control.Control, Double] = Map([])
+  let handle = pool.note_on(no_controls).unwrap()
   let left = context.make_buffer()
   let right = context.make_buffer()
 
@@ -78,45 +83,14 @@ test "start, render, and release a voice" {
   assert_true(left.any(sample => sample != 0.0))
   assert_true(right.any(sample => sample != 0.0))
 
-  assert_true(pool.note_off_result(handle) is Ok(_))
+  assert_true(pool.note_off(handle) is None)
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Releasing)
 }
 ```
 
-`note_off_result` starts the envelope release. `kill_result` immediately returns
+`note_off` starts the envelope release. `kill_result` immediately returns
 a slot to `Idle`; `note_off_all` and `kill_all` apply those behaviors to the
 whole pool.
-
-## Per-note graph controls
-
-`VoicePool::note_on` accepts a transactional batch of `GraphControl` values.
-Controls target named nodes in the template and are applied before its ADSR
-gates open.
-
-```mbt check
-///|
-test "set oscillator frequency for one voice" {
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=8,
-  )
-  let template = @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Triangle, 220.0)),
-      ("out", @graph.DspNode::output("osc")),
-    ]),
-  )
-  let pool = @voice.VoicePool(template, context, max_voices=2)
-  let handle = pool.note_on([
-    @graph.GraphControl::set_param("osc", @graph.GraphParam::Frequency, 440.0),
-  ])
-
-  assert_true(handle is Some(_))
-  assert_eq(pool.active_voice_count(), 1)
-}
-```
-
-Invalid batches do not activate or partially configure a voice.
 
 ## Voice stealing and handles
 
@@ -143,29 +117,29 @@ test "a stolen handle cannot control its replacement" {
       ("out", @graph.DspNode::output("level")),
     ]),
   )
-  let pool = @voice.VoicePool(template, context, max_voices=1)
-  let stale = pool.note_on([]).unwrap()
-  let current = pool.note_on([]).unwrap()
+  let template : @graph.BoundTemplate[@control.Control] = @graph.BoundTemplate::of(
+    template,
+    [],
+  ).unwrap()
+  let pool = @voice.BoundVoicePool(template, context, max_voices=1)
+  let no_controls : Map[@control.Control, Double] = Map([])
+  let stale = pool.note_on(no_controls).unwrap()
+  let current = pool.note_on(no_controls).unwrap()
 
   assert_true(stale != current)
   assert_true(
-    pool.note_off_result(stale)
-    is Err(@voice.VoiceControlError::InvalidVoiceHandle(_)),
+    pool.note_off(stale)
+    is Some(@voice.VoiceControlError::InvalidVoiceHandle(_)),
   )
   assert_true(pool.voice_state(current) is @voice.VoiceState::Active)
 }
 ```
 
-Use the result-returning mutation methods when the host needs the rejection
-reason. The deprecated Boolean wrappers collapse invalid and stale handles into
-`false`.
-
 ## Bind pattern controls once
 
-`BoundVoicePool` couples a `VoicePool` with a `BoundTemplate`: an
-`AnalyzedGraph` and the `ControlBindingMap` validated against it. It converts
-named pattern controls into graph controls without making the pattern layer
-know graph node names.
+`BoundVoicePool` plays a `BoundTemplate`: an `AnalyzedGraph` and the
+`ControlBindingMap` validated against it. Notes and live voice controls address
+the template by key, so the pattern layer never knows graph node names.
 
 ```mbt check
 ///|
@@ -198,19 +172,18 @@ test "resolve a named control at note-on" {
 
 `set_template` replaces the bound template transactionally. If graph
 validation fails, the previous template and bindings remain active. Notes
-already sounding keep their compiled graph and ADSR-name snapshot.
+already sounding keep their compiled graph and its bindings.
 The graph built for template admission is retained for the next note. Binding
 admission and template adoption do not compile that graph a second time.
-Rejected note controls leave both sounding voices and the retained graph's
-defaults unchanged.
 
-Use `VoicePool` when the caller already produces `GraphControl` values. Use
-`BoundVoicePool` at the pattern-to-audio boundary, where events carry named
-control maps.
+`apply_voice_controls_result` and `apply_controls_to_voices` set keyed controls
+on sounding voices: each voice's graph checks the whole batch first, so a
+rejected batch changes no voice. A key's voice-frame targets take the nearest
+value their parameter accepts.
 
 ## Pan, send, and output
 
-Both pools mix every mono voice into left and right output buffers using cached
+The pool mixes every mono voice into left and right output buffers using cached
 equal-power pan gains. `set_voice_pan_result` changes one live voice.
 `process_with_send` also writes a single post-pan stereo send; use
 `set_voice_send_result` to set its normalized gain.
@@ -232,14 +205,14 @@ that the voice is finished.
 
 ## Real-time behavior
 
-`VoicePool(...)` allocates every slot, mono scratch buffer, and initial compiled
+`BoundVoicePool(...)` allocates every slot, mono scratch buffer, and initial compiled
 graph before playback. With an unchanged template, an idle slot resets and
 reuses its prepared graph.
 
 After `set_template`, a note on a slot that still plays the old template takes
 the template's prepared graph, and later ones compile the replacement lazily.
-A rejected `note_on_graph_controls` batch changes no voice, so stealing never
-compiles a spare graph.
+`note_off` on a sounding voice allocates nothing, so a host may release notes
+on the audio callback after checking `voice_state`.
 
 Hosts with a fixed four-parameter layout resolve each parameter once with
 `param_target(node, param)` and start notes with `note_on_params4_id`. Each

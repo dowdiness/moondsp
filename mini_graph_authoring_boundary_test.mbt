@@ -3,8 +3,8 @@
 // adding production routing behavior while pinning the expected boundary shape.
 struct MiniGraphPreparedTemplate {
   name : String
-  bindings : @moondsp.ControlBindingMap[@moondsp.Control]
-  runtime : @moondsp.Dsp
+  template : @moondsp.BoundTemplate[@moondsp.Control]
+  runtime : @moondsp.Dsp[@moondsp.Control]
 }
 
 ///|
@@ -41,27 +41,25 @@ fn prepared_bd_graph_template(
     ("out", @moondsp.DspNode::output("amp")),
   ])
   let template = @moondsp.AnalyzedGraph::analyze(document)
-  let bindings = @moondsp.BoundTemplate::of(template, [
-      @moondsp.ControlBinding::graph(
-        key=@moondsp.Control::Lpf,
-        node="lpf",
-        param=@moondsp.GraphParam::Cutoff,
-      ),
-      @moondsp.ControlBinding::graph(
-        key=Hpf,
-        node="hpf",
-        param=@moondsp.GraphParam::Cutoff,
-      ),
-      @moondsp.ControlBinding::graph(
-        key=Gain,
-        node="amp",
-        param=@moondsp.GraphParam::Amount,
-      ),
-    ])
-    .unwrap()
-    .bindings()
+  let template = @moondsp.BoundTemplate::of(template, [
+    @moondsp.ControlBinding::graph(
+      key=@moondsp.Control::Lpf,
+      node="lpf",
+      param=@moondsp.GraphParam::Cutoff,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=Hpf,
+      node="hpf",
+      param=@moondsp.GraphParam::Cutoff,
+    ),
+    @moondsp.ControlBinding::graph(
+      key=Gain,
+      node="amp",
+      param=@moondsp.GraphParam::Amount,
+    ),
+  ]).unwrap()
   let runtime = @moondsp.Dsp::compile(template, ctx).unwrap()
-  { name: "bd", bindings, runtime, }
+  { name: "bd", template, runtime, }
 }
 
 ///|
@@ -90,10 +88,12 @@ fn first_mini_event(input : String) -> @score.ScoreEvent {
 }
 
 ///|
+/// The event's controls the selected template binds, in binding order; pan
+/// stays a scheduler side-effect because the template does not bind it.
 fn resolve_mini_graph_controls(
   event : @score.ScoreEvent,
   registry : Array[MiniGraphPreparedTemplate],
-) -> Result[Array[@moondsp.GraphControl], MiniGraphBridgeError] {
+) -> Result[Array[(@moondsp.Control, Double)], MiniGraphBridgeError] {
   let template_name = match event.sound {
     Hit(drum) => drum.name()
     Note(instrument, ..) => instrument.name()
@@ -103,14 +103,13 @@ fn resolve_mini_graph_controls(
     Some(entry) => entry
     None => return Err(MiniGraphBridgeError::MissingTemplate(template_name))
   }
-  let graph_controls : Map[@moondsp.Control, Double] = Map([])
-  event.controls.each(fn(key, value) {
-    match key {
-      Pan => () // default scheduler side-effect, not a graph parameter
-      _ => graph_controls[key] = value
+  let controls = []
+  for key in prepared.template.bindings().keys() {
+    if event.controls.get(key) is Some(value) {
+      controls.push((key, value))
     }
-  })
-  Ok(prepared.bindings.resolve_controls(key => graph_controls.get(key)))
+  }
+  Ok(controls)
 }
 
 ///|
@@ -125,17 +124,12 @@ test "Mini graph boundary: sound selects template and controls resolve" {
   )
   let resolved = resolve_mini_graph_controls(event, [bd]).unwrap()
 
-  @debug.assert_eq(resolved[0].node(), "lpf")
-  @debug.assert_eq(resolved[0].param(), @moondsp.GraphParam::Cutoff)
-  @debug.assert_eq(resolved[0].value(), 1200.0)
-  @debug.assert_eq(resolved[1].node(), "hpf")
-  @debug.assert_eq(resolved[1].param(), @moondsp.GraphParam::Cutoff)
-  @debug.assert_eq(resolved[1].value(), 80.0)
-  @debug.assert_eq(resolved[2].node(), "amp")
-  @debug.assert_eq(resolved[2].param(), @moondsp.GraphParam::Amount)
-  @debug.assert_eq(resolved[2].value(), 0.5)
-
-  bd.runtime.apply_controls(resolved).unwrap()
+  @debug.assert_eq(resolved, [
+    (@moondsp.Control::Lpf, 1200.0),
+    (Hpf, 80.0),
+    (Gain, 0.5),
+  ])
+  bd.runtime.set_all(resolved).unwrap()
   let output = @moondsp.AudioBuffer::filled(16)
   bd.runtime.process(ctx, output)
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))

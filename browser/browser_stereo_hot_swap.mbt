@@ -1,32 +1,31 @@
 ///|
-let compiled_stereo_hot_swap : GraphSlot[@moondsp.StereoDspHotSwap, StereoOut] = GraphSlot(
-  output=StereoOut(),
-  compile=fn(ctx) {
-    match
-      @moondsp.StereoDsp::compile(
-        @moondsp.AnalyzedGraph::analyze(
-          try! @moondsp.GraphDocument::of([
-            (
-              "constant",
-              @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
-            ),
-            ("pan", @moondsp.DspNode::pan("constant", 0.0)),
-            ("out", @moondsp.DspNode::output("pan")),
-          ]),
+let compiled_stereo_hot_swap : GraphSlot[
+  @moondsp.StereoDspHotSwap[String],
+  StereoOut,
+] = GraphSlot(output=StereoOut(), compile=fn(ctx) {
+  match
+    compile_stereo(
+      try! @moondsp.GraphDocument::of([
+        (
+          "constant",
+          @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
         ),
-        ctx,
-      ) {
-      Some(active) =>
-        Some(
-          @moondsp.StereoDspHotSwap::from_graph(
-            active,
-            crossfade_samples=BROWSER_STEREO_HOT_SWAP_CROSSFADE_SAMPLES,
-          ),
-        )
-      None => None
-    }
-  },
-)
+        ("pan", @moondsp.DspNode::pan("constant", 0.0)),
+        ("out", @moondsp.DspNode::output("pan")),
+      ]),
+      [],
+      ctx,
+    ) {
+    Some(active) =>
+      Some(
+        @moondsp.StereoDspHotSwap::from_graph(
+          active,
+          crossfade_samples=BROWSER_STEREO_HOT_SWAP_CROSSFADE_SAMPLES,
+        ),
+      )
+    None => None
+  }
+})
 
 ///|
 /// Initialize the browser proof graph that runs through `StereoDspHotSwap`.
@@ -54,17 +53,16 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
     None => return set_browser_not_initialized("compiled_stereo_hot_swap.queue")
   }
   let replacement = match
-    @moondsp.StereoDsp::compile(
-      @moondsp.AnalyzedGraph::analyze(
-        try! @moondsp.GraphDocument::of([
-          (
-            "constant",
-            @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
-          ),
-          ("pan", @moondsp.DspNode::pan("constant", 0.0)),
-          ("out", @moondsp.DspNode::output("pan")),
-        ]),
-      ),
+    compile_stereo(
+      try! @moondsp.GraphDocument::of([
+        (
+          "constant",
+          @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
+        ),
+        ("pan", @moondsp.DspNode::pan("constant", 0.0)),
+        ("out", @moondsp.DspNode::output("pan")),
+      ]),
+      [],
       ctx,
     ) {
     Some(r) => r

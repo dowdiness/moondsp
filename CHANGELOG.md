@@ -86,6 +86,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
   `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
   was (#329).
+- **Breaking:** graphs address controls by key (#349). Every owner of a
+  running graph holds its `BoundTemplate`: `Dsp::compile(template, context)`
+  and `compile_result` take a `BoundTemplate[K]` and give a `Dsp[K]`
+  (likewise `StereoDsp[K]`); a graph without controls compiles from
+  `BoundTemplate::of(graph, [])`. `set(key, value)` writes every target of a
+  key, a graph parameter taking `unit.convert(value) * scale` and a gate
+  opening at 1 and closing at 0; `set_all(controls)` checks a whole batch
+  before applying it in order, and `Dsp::check_all` checks without applying.
+  A rejected control changes nothing and reports `GraphControlError[K]`:
+  `UnknownKey`, `InvalidParamValue(key, node, param, value)` or
+  `InvalidGateValue`. `ControlBinding::gate(key~, node~)` binds a key to an
+  envelope's gate; `BoundTemplate::of` rejects a gate on a node that is not
+  an `Adsr` (`InvalidGateNode`) and a key bound twice to one gate
+  (`DuplicateGateBinding`). Hot swaps are `DspHotSwap[K]` and
+  `StereoDspHotSwap[K]`, and their controls reach the active and any pending
+  graph. `DspTopologyController::from_document(document, bindings, context)`
+  validates its bindings again against every edited document and rejects a
+  batch they no longer fit with `GraphTopologyQueueError::InvalidBindings`.
+  A voice graph gains `write_gate(GateTarget, open)` and
+  `gate_envelopes(open)`. `GraphEngine[K]::mount` takes a `BoundTemplate[K]`
+  and `MountedGraph::set_all` replaces `apply_controls`. Voice controls are
+  keyed too: `apply_voice_control_result(handle, key, value)`,
+  `apply_voice_controls_result` and `apply_controls_to_voices` take
+  `(Control, Double)` pairs, and `BoundVoicePool::note_off(handle)` returns
+  `VoiceControlError?`. Removed, without replacement names: `GraphControl`,
+  `GraphControlKind`, the `GraphControllable` trait, node-addressed
+  `gate_on`/`gate_off`/`set_param`/`apply_control`/`apply_controls`/
+  `validate_controls` on graphs, hot swaps, controllers and mounted graphs,
+  `Dsp::start_note`, `Dsp::apply_controls_to_all`, every `_bool` twin,
+  `ControlBindingMap::resolve_controls`, `BoundVoicePool::note_on_graph_controls`,
+  `GraphEngineError::ControlRejected`, `node_accepts_param`, and the public
+  `VoicePool`. The browser ABI is unchanged.
 - **Breaking:** topology edits address entries by name only.
   `GraphTopologyEdit` is `Insert(name, node)`, `Replace(name, node)` and
   `Delete(name)`: a node is wired by its own inputs, and a deleted entry's

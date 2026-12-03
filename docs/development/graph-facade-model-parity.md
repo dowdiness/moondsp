@@ -28,12 +28,9 @@ public compatibility policy changes.
 | Conversion/wrapper | Direction | Expected status |
 | --- | --- | --- |
 | `DspNode::named` / `DspNode::resolve` | model ↔ facade | Private bridge that names a raw node's input positions from the document's node names, or resolves input names back to positions; `GraphDocument::of` reports an unknown input name as `MissingNodeId`. |
-| `GraphControl::from_model` / `GraphControl::raw` | model ↔ facade | Private bridge for control binding, identity, runtime, and staging code. |
 | `dsp_node_kind_from_model` | model → facade | Exhaustive mapping for public errors, accessors, and tests. |
-| `GraphParam::to_model` | facade → model | Exhaustive mapping for controls, bindings, and identity helpers. |
-| `graph_param_from_model` | model → facade | Exhaustive mapping for public controls, bindings, and errors. |
-| `graph_control_kind_from_model` | model → facade | Exhaustive mapping for public `GraphControl::kind`. |
-| `node_accepts_param` facade function | facade → model | Public forwarding function; parity is checked against model behavior. |
+| `GraphParam::to_model` | facade → model | Exhaustive mapping for bindings and identity helpers. |
+| `graph_param_from_model` | model → facade | Exhaustive mapping for public bindings and errors. |
 | Node trait impls for facade `DspNode` | facade → model | Public trait surface delegates to model `node_*` semantics. |
 
 ## Guardrails

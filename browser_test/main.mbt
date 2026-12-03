@@ -24,7 +24,7 @@ const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 const BROWSER_TEST_FEEDBACK_MAX_GAIN : Double = 0.95
 
 ///|
-let compiled_graph : @ref.Ref[@moondsp.Dsp?] = Ref(None)
+let compiled_graph : @ref.Ref[@moondsp.Dsp[String]?] = Ref(None)
 
 ///|
 let compiled_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
@@ -74,17 +74,9 @@ pub fn process_compiled_block(
     return false
   }
   let graph = compiled_graph.val.unwrap()
-  if graph.apply_controls([
-      @moondsp.GraphControl::set_param(
-        "constant",
-        @moondsp.GraphParam::Value,
-        bounded_feedback_constant(freq),
-      ),
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParam::Amount,
-        bounded_feedback_gain(gain),
-      ),
+  if graph.set_all([
+      ("constant", bounded_feedback_constant(freq)),
+      ("gain", bounded_feedback_gain(gain)),
     ])
     is Err(_) {
     return false
@@ -172,9 +164,19 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     ),
     ("out", @moondsp.DspNode::output("clip")),
   ])
-  match
-    @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(document), context) {
-    Some(graph) => {
+  let template = @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(document),
+    [
+      @moondsp.ControlBinding::graph(
+        key="constant",
+        node="constant",
+        param=Value,
+      ),
+      @moondsp.ControlBinding::graph(key="gain", node="gain", param=Amount),
+    ],
+  )
+  match template.map(template => @moondsp.Dsp::compile(template, context)) {
+    Ok(Some(graph)) => {
       compiled_graph.val = Some(graph)
       compiled_context.val = Some(context)
       compiled_output.val = Some(output)
@@ -182,7 +184,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       compiled_block_size.val = block_size
       true
     }
-    None => {
+    _ => {
       reset_compiled_graph()
       false
     }
@@ -253,9 +255,13 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
     ("voice", @moondsp.DspNode::mul("osc", "env")),
     ("out", @moondsp.DspNode::output("voice")),
   ])
-  match @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(document), ctx) {
-    Some(graph) => {
-      ignore(graph.gate_on("env"))
+  let template = @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(document),
+    [@moondsp.ControlBinding::gate(key="env", node="env")],
+  )
+  match template.map(template => @moondsp.Dsp::compile(template, ctx)) {
+    Ok(Some(graph)) => {
+      ignore(graph.set("env", 1.0))
       let buf = @moondsp.AudioBuffer::filled(block_size)
       graph.process(ctx, buf)
       let peak = for i in 0..<block_size; best = 0.0 {
@@ -269,6 +275,6 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
       }
       peak
     }
-    None => -1.0
+    _ => -1.0
   }
 }

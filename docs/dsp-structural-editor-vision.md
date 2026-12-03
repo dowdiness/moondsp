@@ -20,7 +20,7 @@ all details are finalized or implementation-ready.
 - declarative graph authoring through `DspNode`
 - graph construction through `GraphBuilder`
 - compiled mono and stereo graph runtimes
-- runtime control through `GraphControl`
+- runtime control through the keys of a `BoundTemplate`
 - narrow runtime topology updates through `GraphTopologyEdit`
 - hot-swap wrappers for graph replacement
 
@@ -173,7 +173,7 @@ This work should complement the existing runtime rather than disturb it.
 The editor layer should lower into the current `moondsp` graph model and then
 reuse the current runtime capabilities:
 
-- `GraphControl` for supported runtime parameter changes
+- keyed controls of a `BoundTemplate` for supported runtime parameter changes
 - `GraphTopologyEdit` for narrow structural runtime edits
 - full compile plus hot-swap when needed
 

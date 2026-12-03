@@ -22,15 +22,21 @@ fn document(nodes : Array[(String, @graph.DspNode)]) -> @graph.GraphDocument {
 }
 
 ///|
+fn unbound(
+  nodes : Array[(String, @graph.DspNode)],
+) -> @graph.BoundTemplate[Unit] {
+  @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document(nodes)),
+    ([] : Array[@graph.ControlBinding[Unit]]),
+  ).unwrap()
+}
+
+///|
 fn mono(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
-) -> @graph.Dsp {
-  guard @graph.Dsp::compile(
-      @graph.AnalyzedGraph::analyze(document(nodes)),
-      context,
-    )
-    is Some(dsp) else {
+) -> @graph.Dsp[Unit] {
+  guard @graph.Dsp::compile(unbound(nodes), context) is Some(dsp) else {
     abort("compile")
   }
   dsp
@@ -40,12 +46,8 @@ fn mono(
 fn stereo(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
-) -> @graph.StereoDsp {
-  guard @graph.StereoDsp::compile(
-      @graph.AnalyzedGraph::analyze(document(nodes)),
-      context,
-    )
-    is Some(dsp) else {
+) -> @graph.StereoDsp[Unit] {
+  guard @graph.StereoDsp::compile(unbound(nodes), context) is Some(dsp) else {
     abort("compile stereo")
   }
   dsp
@@ -149,7 +151,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     ],
     context,
   )
-  ignore(mono_dsp.gate_on("env"))
+  mono_dsp.gate_envelopes(true)
   let out = @dsp.AudioBuffer::filled(128)
   let left = @dsp.AudioBuffer::filled(128)
   let right = @dsp.AudioBuffer::filled(128)

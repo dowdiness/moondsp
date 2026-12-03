@@ -28,9 +28,10 @@ test "program instances own parameters reset and oscillator history" {
   let reference = program.instantiate()
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
-  changed
-  .apply_control(GraphControl::set_param("n0", GraphParam::Value, 880.0))
-  .unwrap()
+  changed.write(
+    { node: 0, name: "n0", param: GraphParam::Value, domain: Finite, },
+    880.0,
+  )
   changed.process(context, actual)
   changed.reset_runtime_state()
   for _ in 0..<3 {
@@ -92,8 +93,8 @@ test "transferred mono histories are independent of the old graph" {
       context,
     ).unwrap()
     if nodes[0].kind() is Adsr {
-      old.apply_control(GraphControl::gate_on("n0")).unwrap()
-      reference.apply_control(GraphControl::gate_on("n0")).unwrap()
+      old.raw_graph().gate(0, true)
+      reference.raw_graph().gate(0, true)
     }
     for _ in 0..<3 {
       old.process(context, actual)

@@ -15,7 +15,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   )
   let active_doc = editor_preview_base_doc()
   let active_runtime = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(active_doc),
+    keyed(@moondsp.AnalyzedGraph::analyze(active_doc), [Param("gain", Amount)]),
     ctx,
   ).unwrap()
   let preview = @moondsp.DspHotSwap::from_graph(
@@ -30,30 +30,19 @@ test "editor preview handoff: stages topology replacement and parameter update" 
     ),
     @moondsp.GraphTopologyEdit::Replace("out", @moondsp.DspNode::output("clip")),
   ])
-  let replacement_template = @moondsp.AnalyzedGraph::analyze(replacement_doc)
-  let replacement_bindings = @moondsp.BoundTemplate::of(replacement_template, [
-      @moondsp.ControlBinding::graph(
-        key="gain",
-        node="gain",
-        param=@moondsp.GraphParam::Amount,
-      ),
-    ])
-    .unwrap()
-    .bindings()
-  @debug.assert_eq(replacement_bindings.length(), 1)
+  let replacement_template = keyed(
+    @moondsp.AnalyzedGraph::analyze(replacement_doc),
+    [Param("gain", Amount)],
+  )
+  @debug.assert_eq(replacement_template.bindings().length(), 1)
 
   let replacement_runtime = @moondsp.Dsp::compile(replacement_template, ctx).unwrap()
   preview.queue_swap(replacement_runtime).unwrap()
 
-  // Parameter-only UI edits target the named node and are applied as controls,
+  // Parameter-only UI edits address a bound key and are applied as controls,
   // not as graph recompiles. Because a hot-swap is pending, the runtime
-  // validates and applies this batch to both graphs transactionally.
-  let gain_control = @moondsp.GraphControl::set_param(
-    "gain",
-    @moondsp.GraphParam::Amount,
-    0.2,
-  )
-  preview.apply_control(gain_control).unwrap()
+  // checks and applies this batch to both graphs transactionally.
+  preview.set(Param("gain", Amount), 0.2).unwrap()
 
   let output = @moondsp.AudioBuffer::filled(16)
   preview.process(ctx, output)
@@ -67,11 +56,14 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
     block_size=16,
   )
   let last_good = @moondsp.Dsp::compile_result(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(0.25)),
-        ("out", @moondsp.DspNode::output("constant")),
-      ]),
+    keyed(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(0.25)),
+          ("out", @moondsp.DspNode::output("constant")),
+        ]),
+      ),
+      [],
     ),
     ctx,
   ).unwrap()
@@ -91,7 +83,7 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
 
   match
     @moondsp.Dsp::compile_result(
-      @moondsp.AnalyzedGraph::analyze(candidate),
+      keyed(@moondsp.AnalyzedGraph::analyze(candidate), []),
       ctx,
     ) {
     Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {

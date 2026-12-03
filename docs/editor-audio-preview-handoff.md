@@ -24,7 +24,7 @@ MoonDsp owns runtime artifacts and validation at the graph boundary:
 - `BoundTemplate::of(template, bindings)` validation against that template;
 - `Dsp::compile_result` / `StereoDsp::compile_result`
   diagnostics for MoonDsp graph rejection;
-- `GraphControl` / `ControlBindingMap` runtime-control validation;
+- keyed runtime-control validation against each template's bindings;
 - `DspHotSwap`, `StereoDspHotSwap`, topology controllers, and
   `BoundVoicePool::set_template` block-boundary staging.
 
@@ -81,7 +81,7 @@ State meanings:
 | `Failed` | The latest edit failed and there is no last-good runtime/template for this preview session. | Show diagnostics; no preview audio is available until the next successful candidate. |
 
 Parameter-only edit rejection does not require a topology state transition. A
-bad `GraphControl` batch is reported as a control diagnostic while the existing
+bad control batch is reported as a control diagnostic while the existing
 `Ready` or `UsingLastGoodTemplate` runtime remains unchanged. If the UI models a
 combined transaction containing both a topology edit and live controls, reject
 the whole transaction and keep the last-good runtime/template.
@@ -124,18 +124,17 @@ Use the control path when the graph topology and control declarations are
 unchanged and only runtime values change:
 
 - `GraphOperation::SetParam`-style edits for an already declared parameter;
-- `GraphControl::set_param`, `gate_on`, and `gate_off` targeting live nodes by
-  name;
-- Mini/pattern `ControlMap` events resolved through the current
-  `ControlBindingMap`;
+- `set(key, value)` / `set_all(controls)` addressing keys the current
+  `BoundTemplate` binds to live parameters or envelope gates;
+- Mini/pattern `ControlMap` events addressed through the current
+  `BoundTemplate`;
 - scheduler live voice-control edits that target already-sounding voices.
 
 Control update flow:
 
 ```text
-stable control key or target node name
-  -> current ControlBindingMap (keys) or the node name itself
-  -> GraphControl batch
+stable control key
+  -> keyed control batch against the current BoundTemplate
   -> runtime validation / preflight
   -> transactional block-boundary apply
 ```
@@ -169,9 +168,13 @@ Use those maps as follows:
   known source range for the reported input slot or `GraphParam`. Global
   compile errors such as missing/multiple outputs should highlight the graph or
   terminal declaration region.
-- `GraphControlError` reports the node name and param/kind. Map it through the
-  active preview revision's source map and show it as a rejected parameter
-  update, not as a topology failure.
+- `GraphControlError` reports the key, and for a value outside its domain the
+  target's node name and param. Map it through the active preview revision's
+  control declarations and source map and show it as a rejected parameter
+  update, not as a topology failure. A topology controller whose bindings no
+  longer fit an edited document reports
+  `GraphTopologyQueueError::InvalidBindings`; map its `ControlBindingError`
+  like a binding diagnostic.
 - `GraphTopologyQueueError::InvalidEdit(error)` carries a `GraphDocumentError`.
   `Topology(edit_index, reason)` maps first to the source range of the submitted
   edit operation, then to the node names carried by that operation; a missing,
@@ -202,12 +205,12 @@ A typical external UI edit should follow this shape:
    runtime exists, or `Failed` when none exists, and maps diagnostics through
    the node-name/source-range tables.
 6. If the user then turns a knob for an already declared gain/cutoff/frequency,
-   Canopy resolves the node name or control key to a `GraphControl` and applies
-   the control batch at a block boundary without rebuilding the graph.
+   Canopy addresses the declared control key and applies the control batch at
+   a block boundary without rebuilding the graph.
 
 The checked fixture in `editor_preview_handoff_test.mbt` exercises this pattern:
 it builds a named `GraphDocument`, stages an append-only topology
-replacement through `DspHotSwap::queue_swap`, applies a parameter update by
-node name while the replacement is pending, and verifies that a failed
+replacement through `DspHotSwap::queue_swap`, applies a keyed parameter update
+while the replacement is pending, and verifies that a failed
 candidate's compile diagnostic names the authoring node while the last-good
 runtime remains usable.

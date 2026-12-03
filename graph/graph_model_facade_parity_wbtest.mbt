@@ -42,30 +42,6 @@ fn assert_param_mapping(
 }
 
 ///|
-fn assert_facade_control_matches_model(
-  label : String,
-  control : GraphControl,
-  raw : @model.GraphControl,
-) -> Unit raise {
-  guard control.raw().kind() == raw.kind() else {
-    fail("facade control raw kind drift: \{label}")
-  }
-  guard control.kind() == graph_control_kind_from_model(raw.kind()) else {
-    fail("facade control kind drift: \{label}")
-  }
-  @debug.assert_eq(control.raw().node(), raw.node())
-  @debug.assert_eq(control.node(), raw.node())
-  guard control.raw().param() == raw.param() else {
-    fail("facade control raw param drift: \{label}")
-  }
-  guard control.param().to_model() == raw.param() else {
-    fail("facade control param drift: \{label}")
-  }
-  @debug.assert_eq(control.raw().value(), raw.value())
-  @debug.assert_eq(control.value(), raw.value())
-}
-
-///|
 fn parity_node_cases() -> Array[(String, DspNode, @model.DspNode)] {
   [
     ("constant", DspNode::constant(1.25), @model.DspNode::constant(1.25)),
@@ -183,27 +159,6 @@ fn parity_param_cases() -> Array[(String, GraphParam, @model.GraphParam)] {
 }
 
 ///|
-fn parity_control_cases() -> Array[(String, GraphControl, @model.GraphControl)] {
-  [
-    (
-      "gate_on",
-      GraphControl::gate_on("env"),
-      @model.GraphControl::gate_on("env"),
-    ),
-    (
-      "gate_off",
-      GraphControl::gate_off("env"),
-      @model.GraphControl::gate_off("env"),
-    ),
-    (
-      "set_param",
-      GraphControl::set_param("osc", GraphParam::Frequency, 0.25),
-      @model.GraphControl::set_param("osc", @model.GraphParam::Frequency, 0.25),
-    ),
-  ]
-}
-
-///|
 test "graph facade constructors mirror internal model constructors" {
   for item in parity_node_cases() {
     let (label, node, raw) = item
@@ -224,24 +179,9 @@ test "graph facade enum conversions mirror internal model variants" {
 }
 
 ///|
-test "graph facade controls mirror internal model controls" {
-  for item in parity_control_cases() {
-    let (label, control, raw) = item
-    assert_facade_control_matches_model(label, control, raw)
-  }
-}
-
-///|
-test "graph facade node param and trait behavior delegates to internal model" {
+test "graph facade trait behavior delegates to internal model" {
   for item in parity_node_cases() {
     let (_, node, _) = item
-    for param_item in parity_param_cases() {
-      let (_, param, raw_param) = param_item
-      @debug.assert_eq(
-        node_accepts_param(node, param),
-        @model.node_accepts_param(node.body, raw_param),
-      )
-    }
     @debug.assert_eq(
       NodeFoldable::is_foldable(node),
       @model.node_is_foldable(node.body),

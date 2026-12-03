@@ -13,8 +13,8 @@ control side.
 Mini PatternDoc / UntrackedPatternSnapshot
   -> scheduler events: ScoreEvent (Sound + ControlMap)
   -> template registry
-  -> ControlBindingMap for the selected AnalyzedGraph (targets and units)
-  -> GraphControl batch / BoundVoicePool note-on at block boundary
+  -> BoundTemplate for the selected AnalyzedGraph (targets and units)
+  -> keyed controls / BoundVoicePool note-on at block boundary
 
 Graph DSL document
   -> normalized topology + declared named controls
@@ -26,8 +26,8 @@ Graph DSL document
 Mini is the pattern/control layer. A graph DSL is the topology/template layer.
 The bridge is metadata owned by the editor, host, or live-coding environment: it
 selects a prepared template for a Mini event, transforms Mini control keys into
-graph-facing keys, and resolves those keys through bindings proven against the
-selected template.
+graph-facing keys, and addresses those keys to a graph or voice pool that holds
+the template's bindings.
 
 ## Responsibility split
 
@@ -35,7 +35,7 @@ selected template.
 | --- | --- | --- |
 | Mini DSL | Text pattern syntax, rhythmic structure, event timing, each event's `Sound` and `ControlMap`, pattern snapshots, and block-boundary scheduler delivery. | DSP topology, graph node identity, graph source diagnostics, or graph recompilation policy. |
 | Graph DSL authoring | Template names, topology, graph node names stable across edits, declared controls, defaults/requiredness, source diagnostics, and lowering to a `GraphDocument` plus binding declarations. | Pattern syntax, event-time scheduling, Mini drum/note semantics, or sample-accurate automation. |
-| MoonDsp graph runtime | `DspNode`, `AnalyzedGraph`, compile diagnostics, validated `ControlBindingMap`, runtime `GraphControl` validation, hotswap, and audio-safe processing. | Source parsing/projection, external name resolution, or deciding which template a Mini event meant. |
+| MoonDsp graph runtime | `DspNode`, `AnalyzedGraph`, compile diagnostics, validated `BoundTemplate` bindings, keyed runtime control validation, hotswap, and audio-safe processing. | Source parsing/projection, external name resolution, or deciding which template a Mini event meant. |
 
 ## Canonical control bridge
 
@@ -48,7 +48,8 @@ number; the browser host binds it as the `note` key with `unit=MidiToHz` to
 the template's oscillator frequency.
 
 The event's `controls` are numeric `ControlMap` entries. The integration
-bridge applies these rules before calling `ControlBindingMap::resolve_controls`:
+bridge applies these rules before addressing them by key to the selected
+template's graph or voice pool:
 
 | Mini key | Mini meaning | Bridge behavior | Graph-control result |
 | --- | --- | --- | --- |
@@ -58,12 +59,13 @@ bridge applies these rules before calling `ControlBindingMap::resolve_controls`:
 | `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParam::Q` on the high-pass `Biquad`; Q must be finite and positive. |
 | `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Gain)`). | None; the voice frame scales the voice before pan. |
 | `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Pan)`). | None. |
-| Future keys | Opaque numeric controls added by Mini or host code. | The graph document's declared-control schema decides whether the key is accepted, optional, required, defaulted, or reported as unknown. | `GraphControl::set_param` only after validated binding compatibility. |
+| Future keys | Opaque numeric controls added by Mini or host code. | The graph document's declared-control schema decides whether the key is accepted, optional, required, defaulted, or reported as unknown. | A bound graph target only after validated binding compatibility. |
 
-`ControlBindingMap::resolve_controls` deliberately ignores unbound keys so low
-level callers can compose generic pattern maps. Editor-facing bridges that have
-a graph DSL control schema should validate unknown graph-facing keys before
-resolution and surface those diagnostics in the authoring UI.
+A voice pool's note-on ignores keys its template does not bind, so low level
+callers can compose generic pattern maps; a graph's `set`/`set_all` rejects an
+unbound key with `UnknownKey`. Editor-facing bridges that have a graph DSL
+control schema should validate unknown graph-facing keys before addressing
+them and surface those diagnostics in the authoring UI.
 
 ## Template selection
 
@@ -72,9 +74,9 @@ A bridge maintains a prepared registry entry per playable graph template:
 - template name or route key used by the editor;
 - the `Drum` or `Instrument` it plays;
 - analyzed `AnalyzedGraph`;
-- `ControlBindingMap` built against that exact template;
-- compiled runtime, hot-swap target, or `BoundVoicePool` prepared from the same
-  template and bindings.
+- `BoundTemplate` built against that exact graph;
+- compiled runtime, hot-swap target, or `BoundVoicePool` prepared from that
+  `BoundTemplate`.
 
 For `s("bd")`, Mini emits `Hit(Bd)`, and the bridge matches it to the
 registry entry for the `bd` graph template; `note("C4")` emits a note on the
@@ -88,17 +90,17 @@ audio callback.
 
 Graph DSL documents may declare controls as required or optional and may attach
 defaults, but that metadata lives in the graph-authoring bridge, not in Mini and
-not in `ControlBindingMap`.
+not in `BoundTemplate`.
 
 - A missing required event control with no default is an authoring/control-side
   diagnostic for that selected template.
-- A missing optional control emits no `GraphControl`; the compiled template's
+- A missing optional control sets nothing; the compiled template's
   current/default parameter remains in effect.
 - A bridge-level default may be materialized as a control value during event
   resolution. A default baked into a `DspNode` of the `GraphDocument` is part of
   the graph template and changes through the template-analysis/compile path.
-- Retargeting a declared control to a different node/param requires rebuilding
-  the `ControlBindingMap` against the selected `AnalyzedGraph`.
+- Retargeting a declared control to a different node/param requires binding a
+  new `BoundTemplate` against the selected `AnalyzedGraph`.
 
 ## Recompile vs runtime control
 
@@ -119,7 +121,7 @@ for topology/template changes:
 - adding/removing declared controls or changing their target node/param;
 - rebuilding a template registry entry after graph DSL lowering changes.
 
-`GraphControl` values are still validated by the graph runtime. Invalid runtime
+Keyed control values are still validated by the graph runtime. Invalid runtime
 values reject the control batch transactionally and should not trigger a graph
 recompile attempt.
 

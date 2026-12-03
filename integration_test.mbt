@@ -392,7 +392,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
     ("out", @moondsp.DspNode::output("clip")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("pan", Position)]),
     context,
   ).unwrap()
   let left_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -417,13 +417,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
   )
 
   assert_true(
-    compiled.apply_control(
-      @moondsp.GraphControl::set_param(
-        "pan",
-        @moondsp.GraphParam::Position,
-        GRAPH_STEREO_HARD_LEFT,
-      ),
-    )
+    compiled.set_all([(Param("pan", Position), GRAPH_STEREO_HARD_LEFT)])
     is Ok(_),
   )
   compiled.process(context, left_output, right_output)
@@ -462,29 +456,22 @@ test "compiled stereo graph applies batched control frames" {
     ("out", @moondsp.DspNode::output("clip")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [
+      Param("gain", Amount),
+      Param("pan", Position),
+      Param("post", Amount),
+      Param("clip", Threshold),
+    ]),
     context,
   ).unwrap()
   let left_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
   let right_output = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_controls([
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParam::Amount,
-        GRAPH_STEREO_BATCH_GAIN,
-      ),
-      @moondsp.GraphControl::set_param(
-        "pan",
-        @moondsp.GraphParam::Position,
-        GRAPH_STEREO_HARD_LEFT,
-      ),
-      @moondsp.GraphControl::set_param(
-        "post",
-        @moondsp.GraphParam::Amount,
-        HALF_GAIN,
-      ),
+    compiled.set_all([
+      (Param("gain", Amount), GRAPH_STEREO_BATCH_GAIN),
+      (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
+      (Param("post", Amount), HALF_GAIN),
     ])
     is Ok(_),
   )
@@ -499,22 +486,10 @@ test "compiled stereo graph applies batched control frames" {
   )
 
   assert_true(
-    compiled.apply_controls([
-      @moondsp.GraphControl::set_param(
-        "pan",
-        @moondsp.GraphParam::Position,
-        GRAPH_STEREO_CENTER,
-      ),
-      @moondsp.GraphControl::set_param(
-        "pan",
-        @moondsp.GraphParam::Position,
-        GRAPH_STEREO_HARD_RIGHT,
-      ),
-      @moondsp.GraphControl::set_param(
-        "clip",
-        @moondsp.GraphParam::Threshold,
-        GRAPH_STEREO_CLIP,
-      ),
+    compiled.set_all([
+      (Param("pan", Position), GRAPH_STEREO_CENTER),
+      (Param("pan", Position), GRAPH_STEREO_HARD_RIGHT),
+      (Param("clip", Threshold), GRAPH_STEREO_CLIP),
     ])
     is Ok(_),
   )
@@ -562,11 +537,15 @@ test "compiled stereo graph stereo biquad retune changes output" {
     ("out", @moondsp.DspNode::output("clip")),
   ])
   let baseline = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(baseline_nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(baseline_nodes), [
+      Param("filter", Cutoff),
+    ]),
     context,
   ).unwrap()
   let retuned = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(baseline_nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(baseline_nodes), [
+      Param("filter", Cutoff),
+    ]),
     context,
   ).unwrap()
   let baseline_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -595,13 +574,9 @@ test "compiled stereo graph stereo biquad retune changes output" {
   )
 
   assert_true(
-    retuned.apply_control(
-      @moondsp.GraphControl::set_param(
-        "filter",
-        @moondsp.GraphParam::Cutoff,
-        GRAPH_STEREO_FILTER_RETUNED_CUTOFF,
-      ),
-    )
+    retuned.set_all([
+      (Param("filter", Cutoff), GRAPH_STEREO_FILTER_RETUNED_CUTOFF),
+    ])
     is Ok(_),
   )
   retuned.process(context, retuned_left, retuned_right)
@@ -644,11 +619,11 @@ test "compiled stereo graph stereo delay retune changes output" {
     ("out", @moondsp.DspNode::output("delay")),
   ])
   let baseline = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("delay", DelayTime)]),
     context,
   ).unwrap()
   let retuned = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("delay", DelayTime)]),
     context,
   ).unwrap()
   let baseline_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -657,16 +632,7 @@ test "compiled stereo graph stereo delay retune changes output" {
   let retuned_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
   baseline.process(context, baseline_left, baseline_right)
-  assert_true(
-    retuned.apply_control(
-      @moondsp.GraphControl::set_param(
-        "delay",
-        @moondsp.GraphParam::DelayTime,
-        0.0,
-      ),
-    )
-    is Ok(_),
-  )
+  assert_true(retuned.set_all([(Param("delay", DelayTime), 0.0)]) is Ok(_))
   retuned.process(context, retuned_left, retuned_right)
 
   assert_true(
@@ -727,11 +693,11 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
     ("out", @moondsp.DspNode::output("delay")),
   ])
   let baseline = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("delay", Feedback)]),
     context,
   ).unwrap()
   let retuned = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("delay", Feedback)]),
     context,
   ).unwrap()
   let baseline_left = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
@@ -742,13 +708,7 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
   baseline.process(context, baseline_left, baseline_right)
   retuned.process(context, retuned_left, retuned_right)
   assert_true(
-    retuned.apply_control(
-      @moondsp.GraphControl::set_param(
-        "delay",
-        @moondsp.GraphParam::Feedback,
-        GRAPH_STEREO_DELAY_FEEDBACK,
-      ),
-    )
+    retuned.set_all([(Param("delay", Feedback), GRAPH_STEREO_DELAY_FEEDBACK)])
     is Ok(_),
   )
   baseline.process(context, baseline_left, baseline_right)
@@ -813,11 +773,11 @@ test "compiled graph stereo delay mixdown matches equivalent mono delay path" {
     ("out", @moondsp.DspNode::output("delay")),
   ])
   let stereo_mixdown = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(stereo_nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(stereo_nodes), []),
     context,
   ).unwrap()
   let mono = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(mono_nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(mono_nodes), []),
     context,
   ).unwrap()
   let stereo_mixdown_output = @moondsp.AudioBuffer::filled(
@@ -880,11 +840,11 @@ test "compiled graph stereo mixdown matches equivalent mono gain path" {
     ("out", @moondsp.DspNode::output("clip")),
   ])
   let stereo_mixdown = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(stereo_nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(stereo_nodes), []),
     context,
   ).unwrap()
   let mono = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(mono_nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(mono_nodes), []),
     context,
   ).unwrap()
   let stereo_mixdown_output = @moondsp.AudioBuffer::filled(
@@ -921,7 +881,7 @@ test "compiled graph z^-1 feedback cycle persists across blocks and stays bounde
     ("out", @moondsp.DspNode::output("feedback")),
   ])
   let compiled = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), []),
     context,
   ).unwrap()
   let first_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -956,7 +916,10 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
     ("out", @moondsp.DspNode::output("feedback")),
   ])
   let compiled = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [
+      Param("constant", Value),
+      Param("feedback", Amount),
+    ]),
     context,
   ).unwrap()
   let first_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -964,17 +927,9 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
 
   compiled.process(context, first_block)
   assert_true(
-    compiled.apply_controls([
-      @moondsp.GraphControl::set_param(
-        "constant",
-        @moondsp.GraphParam::Value,
-        GRAPH_FEEDBACK_RETUNED_CONSTANT,
-      ),
-      @moondsp.GraphControl::set_param(
-        "feedback",
-        @moondsp.GraphParam::Amount,
-        GRAPH_FEEDBACK_RETUNED_GAIN,
-      ),
+    compiled.set_all([
+      (Param("constant", Value), GRAPH_FEEDBACK_RETUNED_CONSTANT),
+      (Param("feedback", Amount), GRAPH_FEEDBACK_RETUNED_GAIN),
     ])
     is Ok(_),
   )
@@ -1004,7 +959,7 @@ test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
     ("out", @moondsp.DspNode::output("pan")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), []),
     context,
   ).unwrap()
   let first_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -1066,7 +1021,10 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
     ("out", @moondsp.DspNode::output("pan")),
   ])
   let compiled = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [
+      Param("feedback", Amount),
+      Param("pan", Position),
+    ]),
     context,
   ).unwrap()
   let first_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
@@ -1076,17 +1034,9 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
 
   compiled.process(context, first_left, first_right)
   assert_true(
-    compiled.apply_controls([
-      @moondsp.GraphControl::set_param(
-        "feedback",
-        @moondsp.GraphParam::Amount,
-        GRAPH_FEEDBACK_RETUNED_GAIN,
-      ),
-      @moondsp.GraphControl::set_param(
-        "pan",
-        @moondsp.GraphParam::Position,
-        GRAPH_STEREO_HARD_LEFT,
-      ),
+    compiled.set_all([
+      (Param("feedback", Amount), GRAPH_FEEDBACK_RETUNED_GAIN),
+      (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
     ])
     is Ok(_),
   )
@@ -1110,20 +1060,26 @@ test "compiled graph hot swap crossfades between bounded mono graphs" {
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let active = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(0.25)),
-        ("out", @moondsp.DspNode::output("constant")),
-      ]),
+    keyed(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(0.25)),
+          ("out", @moondsp.DspNode::output("constant")),
+        ]),
+      ),
+      [],
     ),
     context,
   ).unwrap()
   let replacement = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(0.75)),
-        ("out", @moondsp.DspNode::output("constant")),
-      ]),
+    keyed(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(0.75)),
+          ("out", @moondsp.DspNode::output("constant")),
+        ]),
+      ),
+      [],
     ),
     context,
   ).unwrap()
@@ -1160,6 +1116,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
       ("gain", @moondsp.DspNode::gain("constant", 0.25)),
       ("out", @moondsp.DspNode::output("gain")),
     ]),
+    bindings_of([Param("gain", Amount)]),
     context,
     crossfade_samples=8,
   ).unwrap()
@@ -1176,16 +1133,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
     )
     is Ok(_),
   )
-  assert_true(
-    topology.apply_control(
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParam::Amount,
-        HALF_GAIN,
-      ),
-    )
-    is Ok(_),
-  )
+  assert_true(topology.set_all([(Param("gain", Amount), HALF_GAIN)]) is Ok(_))
   topology.process(context, first_block)
   topology.process(context, second_block)
   topology.process(context, settled_block)
@@ -1220,6 +1168,7 @@ test "compiled graph topology edit rewires rebuilt mono graphs" {
       ("mix_b", @moondsp.DspNode::mix("mix_a", "gain_b")),
       ("out", @moondsp.DspNode::output("mix_b")),
     ]),
+    bindings_of([]),
     context,
     crossfade_samples=8,
   ).unwrap()
@@ -1259,6 +1208,7 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
       ("constant", @moondsp.DspNode::constant(1.0)),
       ("out", @moondsp.DspNode::output("constant")),
     ]),
+    bindings_of([]),
     context,
     crossfade_samples=8,
   ).unwrap()
@@ -1305,6 +1255,7 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
       ("gain", @moondsp.DspNode::gain("constant", HALF_GAIN)),
       ("out", @moondsp.DspNode::output("gain")),
     ]),
+    bindings_of([]),
     context,
     crossfade_samples=8,
   ).unwrap()
@@ -1339,6 +1290,7 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
       ("constant", @moondsp.DspNode::constant(1.0)),
       ("out", @moondsp.DspNode::output("constant")),
     ]),
+    bindings_of([]),
     context,
     crossfade_samples=8,
   ).unwrap()
@@ -1407,22 +1359,28 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
     block_size=GRAPH_FEEDBACK_BLOCK_SIZE,
   )
   let active = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(0.25)),
-        ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
-        ("out", @moondsp.DspNode::output("pan")),
-      ]),
+    keyed(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(0.25)),
+          ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
+          ("out", @moondsp.DspNode::output("pan")),
+        ]),
+      ),
+      [],
     ),
     context,
   ).unwrap()
   let replacement = @moondsp.StereoDsp::compile(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(0.75)),
-        ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
-        ("out", @moondsp.DspNode::output("pan")),
-      ]),
+    keyed(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(0.75)),
+          ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
+          ("out", @moondsp.DspNode::output("pan")),
+        ]),
+      ),
+      [],
     ),
     context,
   ).unwrap()
@@ -1508,6 +1466,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
       ("pan", @moondsp.DspNode::pan("constant", GRAPH_STEREO_CENTER)),
       ("out", @moondsp.DspNode::output("pan")),
     ]),
+    bindings_of([Param("pan", Position)]),
     context,
     crossfade_samples=8,
   ).unwrap()
@@ -1528,13 +1487,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
     is Ok(_),
   )
   assert_true(
-    topology.apply_control(
-      @moondsp.GraphControl::set_param(
-        "pan",
-        @moondsp.GraphParam::Position,
-        GRAPH_STEREO_HARD_LEFT,
-      ),
-    )
+    topology.set_all([(Param("pan", Position), GRAPH_STEREO_HARD_LEFT)])
     is Ok(_),
   )
   topology.process(context, first_left, first_right)
@@ -1604,14 +1557,16 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
     ),
   ])
   let compiled = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [
+      Gate("env"),
+      Param("gain", Amount),
+      Param("delay", DelayTime),
+    ]),
     context,
   ).unwrap()
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
-  assert_true(
-    compiled.apply_control(@moondsp.GraphControl::gate_on("env")) is Ok(_),
-  )
+  assert_true(compiled.set_all([(Gate("env"), 1.0)]) is Ok(_))
   compiled.process(context, output)
 
   assert_true(
@@ -1619,12 +1574,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   assert_true(integration_any_non_zero(output))
 
-  assert_true(
-    compiled.apply_control(
-      @moondsp.GraphControl::set_param("gain", @moondsp.GraphParam::Amount, 0.0),
-    )
-    is Ok(_),
-  )
+  assert_true(compiled.set_all([(Param("gain", Amount), 0.0)]) is Ok(_))
   compiled.process(context, output)
 
   assert_true(
@@ -1634,24 +1584,10 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   assert_true(integration_all_zero_from(output, GRAPH_VOICE_DELAY_SAMPLES))
 
   assert_true(
-    compiled.apply_control(
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParam::Amount,
-        GRAPH_VOICE_GAIN,
-      ),
-    )
-    is Ok(_),
+    compiled.set_all([(Param("gain", Amount), GRAPH_VOICE_GAIN)]) is Ok(_),
   )
   assert_true(
-    compiled.apply_control(
-      @moondsp.GraphControl::set_param(
-        "delay",
-        @moondsp.GraphParam::DelayTime,
-        GRAPH_VOICE_DELAY,
-      ),
-    )
-    is Ok(_),
+    compiled.set_all([(Param("delay", DelayTime), GRAPH_VOICE_DELAY)]) is Ok(_),
   )
   compiled.process(context, output)
 
@@ -1660,9 +1596,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   assert_true(integration_any_non_zero(output))
 
-  assert_true(
-    compiled.apply_control(@moondsp.GraphControl::gate_off("env")) is Ok(_),
-  )
+  assert_true(compiled.set_all([(Gate("env"), 0.0)]) is Ok(_))
   compiled.process(context, output)
 
   assert_true(
@@ -1724,16 +1658,17 @@ test "compiled graph control frames apply batched runtime changes per block" {
     ),
   ])
   let compiled = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [
+      Gate("env"),
+      Param("gain", Amount),
+      Param("delay", DelayTime),
+    ]),
     context,
   ).unwrap()
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_controls([
-      @moondsp.GraphControl::gate_on("env"),
-      @moondsp.GraphControl::set_param("gain", @moondsp.GraphParam::Amount, 0.0),
-    ])
+    compiled.set_all([(Gate("env"), 1.0), (Param("gain", Amount), 0.0)])
     is Ok(_),
   )
   compiled.process(context, output)
@@ -1744,17 +1679,9 @@ test "compiled graph control frames apply batched runtime changes per block" {
   assert_true(output.every(sample => sample == 0.0))
 
   assert_true(
-    compiled.apply_controls([
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParam::Amount,
-        GRAPH_VOICE_GAIN,
-      ),
-      @moondsp.GraphControl::set_param(
-        "delay",
-        @moondsp.GraphParam::DelayTime,
-        0.0,
-      ),
+    compiled.set_all([
+      (Param("gain", Amount), GRAPH_VOICE_GAIN),
+      (Param("delay", DelayTime), 0.0),
     ])
     is Ok(_),
   )
@@ -1765,9 +1692,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
   )
   assert_true(integration_any_non_zero(output))
 
-  assert_true(
-    compiled.apply_controls([@moondsp.GraphControl::gate_off("env")]) is Ok(_),
-  )
+  assert_true(compiled.set_all([(Gate("env"), 0.0)]) is Ok(_))
   compiled.process(context, output)
 
   assert_true(
@@ -1821,11 +1746,11 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
     ("out", @moondsp.DspNode::output("clip")),
   ])
   let baseline = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("filter", Cutoff)]),
     context,
   ).unwrap()
   let retuned = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("filter", Cutoff)]),
     context,
   ).unwrap()
   let baseline_output = @moondsp.AudioBuffer::filled(
@@ -1861,13 +1786,9 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
   )
 
   assert_true(
-    retuned.apply_control(
-      @moondsp.GraphControl::set_param(
-        "filter",
-        @moondsp.GraphParam::Cutoff,
-        GRAPH_MULTI_SOURCE_RETUNED_CUTOFF,
-      ),
-    )
+    retuned.set_all([
+      (Param("filter", Cutoff), GRAPH_MULTI_SOURCE_RETUNED_CUTOFF),
+    ])
     is Ok(_),
   )
 
@@ -1921,11 +1842,11 @@ test "compiled graph runtime high-pass retune changes output directionally" {
     ("out", @moondsp.DspNode::output("clip")),
   ])
   let baseline = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("filter", Cutoff)]),
     context,
   ).unwrap()
   let retuned = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("filter", Cutoff)]),
     context,
   ).unwrap()
   let baseline_output = @moondsp.AudioBuffer::filled(GRAPH_HIGHPASS_BLOCK_SIZE)
@@ -1935,13 +1856,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
   retuned.process(context, retuned_output)
 
   assert_true(
-    retuned.apply_control(
-      @moondsp.GraphControl::set_param(
-        "filter",
-        @moondsp.GraphParam::Cutoff,
-        GRAPH_HIGHPASS_RETUNED_CUTOFF,
-      ),
-    )
+    retuned.set_all([(Param("filter", Cutoff), GRAPH_HIGHPASS_RETUNED_CUTOFF)])
     is Ok(_),
   )
 
@@ -1998,11 +1913,11 @@ test "compiled graph runtime band-pass retune changes output" {
     ("out", @moondsp.DspNode::output("clip")),
   ])
   let baseline = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("filter", Cutoff)]),
     context,
   ).unwrap()
   let retuned = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(nodes),
+    keyed(@moondsp.AnalyzedGraph::analyze(nodes), [Param("filter", Cutoff)]),
     context,
   ).unwrap()
   let baseline_output = @moondsp.AudioBuffer::filled(GRAPH_BANDPASS_BLOCK_SIZE)
@@ -2012,13 +1927,7 @@ test "compiled graph runtime band-pass retune changes output" {
   retuned.process(context, retuned_output)
 
   assert_true(
-    retuned.apply_control(
-      @moondsp.GraphControl::set_param(
-        "filter",
-        @moondsp.GraphParam::Cutoff,
-        GRAPH_BANDPASS_RETUNED_CUTOFF,
-      ),
-    )
+    retuned.set_all([(Param("filter", Cutoff), GRAPH_BANDPASS_RETUNED_CUTOFF)])
     is Ok(_),
   )
 
@@ -2058,7 +1967,7 @@ test "exit deliverable compiles and produces non-zero output" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let compiled = @moondsp.Dsp::compile(graph.analyze(), ctx)
+  let compiled = @moondsp.Dsp::compile(keyed(graph.analyze(), []), ctx)
   assert_true(compiled is Some(_))
   let compiled = compiled.unwrap()
   let buf = @moondsp.AudioBuffer::filled(128)

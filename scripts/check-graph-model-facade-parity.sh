@@ -4,14 +4,14 @@
 # for the deliberately duplicated authoring model surface.
 #
 # Policy for issue #162:
-# - Keep DspNode and GraphControl as graph-owned facade wrappers over the
-#   internal model instead of re-exporting raw internal types. This preserves a
-#   stable public origin path for the authoring exchange type while keeping
+# - Keep DspNode as a graph-owned facade wrapper over the internal model
+#   instead of re-exporting the raw internal type. This preserves a stable
+#   public origin path for the authoring exchange type while keeping
 #   graph/internal/model hidden as implementation detail.
-# - Keep DspNodeKind, Channels, GraphParam, GraphControlKind,
-#   GraphTopologyInputSlot, and Node* traits as facade-visible duplicates that
-#   mirror model semantics. The conversion code and wbtests cover behavior;
-#   this script covers public surface parity.
+# - Keep DspNodeKind, Channels, GraphParam, GraphTopologyInputSlot, and Node*
+#   traits as facade-visible duplicates that mirror model semantics. The
+#   conversion code and wbtests cover behavior; this script covers public
+#   surface parity.
 # - Internal-only model helpers such as map_node_inputs/node_param are
 #   intentionally not part of the facade parity set.
 # - Facade DspNode inputs are node names (`String`); the model keeps positions
@@ -55,12 +55,6 @@ extract_type_methods() {
   local file=$1
   local type=$2
   awk -v type="$type" '$0 ~ "^pub fn " type "::" { print $0 }' "$file"
-}
-
-extract_value_fn() {
-  local file=$1
-  local name=$2
-  awk -v name="$name" '$0 ~ "^pub fn(\\[[^]]+\\])? " name "\\(" { print $0 }' "$file"
 }
 
 extract_trait_block() {
@@ -108,7 +102,7 @@ compare_blocks() {
   rm -f "$left_file" "$right_file" "$diff_file"
 }
 
-for enum_name in DspNodeKind Channels GraphParam GraphControlKind GraphTopologyInputSlot; do
+for enum_name in DspNodeKind Channels GraphParam GraphTopologyInputSlot; do
   compare_blocks \
     "$enum_name variants" \
     "$(extract_enum_variants "$facade" "$enum_name")" \
@@ -119,16 +113,6 @@ compare_blocks \
   "DspNode public methods" \
   "$(extract_type_methods "$facade" DspNode | sed -E "s/String\?/Int32/g; s/String/Int32/g")" \
   "$(extract_type_methods "$model" DspNode)"
-
-compare_blocks \
-  "GraphControl public methods" \
-  "$(extract_type_methods "$facade" GraphControl)" \
-  "$(extract_type_methods "$model" GraphControl)"
-
-compare_blocks \
-  "node_accepts_param facade function" \
-  "$(extract_value_fn "$facade" node_accepts_param)" \
-  "$(extract_value_fn "$model" node_accepts_param)"
 
 for trait_name in NodeFoldable NodeStateful NodeEditable; do
   compare_blocks \

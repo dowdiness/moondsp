@@ -20,10 +20,7 @@ fn sample_graph_render(
   context : DspContext,
   blocks : Int32,
 ) -> Array[Double] {
-  let graph = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let graph = @graph.Dsp::compile(controlled(document), context).unwrap()
   let block = AudioBuffer::filled(context.block_size())
   let rendered = []
   for _ in 0..<blocks {
@@ -69,7 +66,7 @@ test "a sample player rejects non-finite params in a document and at runtime" {
   ])
   assert_true(error is Some(InvalidParamValue("player", Speed, _)))
   let graph = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(
+    controlled(
       @graph.GraphDocument::of([
         (
           "player",
@@ -80,16 +77,17 @@ test "a sample player rejects non-finite params in a document and at runtime" {
     ),
     context,
   ).unwrap()
-  assert_true(graph.set_param("player", Speed, 2.0) is Ok(_))
+  assert_true(graph.set(Ctl::Param("player", Speed), 2.0) is Ok(_))
   assert_true(
-    graph.set_param("player", Pitch, nan) is Err(InvalidParamValue(_, _, _, _)),
+    graph.set(Ctl::Param("player", Pitch), nan)
+    is Err(InvalidParamValue(_, _, _, _)),
   )
   assert_true(
-    graph.set_param("player", End, nan) is Err(InvalidParamValue(_, _, _, _)),
+    graph.set(Ctl::Param("player", End), nan)
+    is Err(InvalidParamValue(_, _, _, _)),
   )
   assert_true(
-    graph.set_param("player", DelayTime, 1.0)
-    is Err(InvalidParamForNode(_, _, _)),
+    graph.set(Ctl::Param("player", DelayTime), 1.0) is Err(UnknownKey(_)),
   )
 }
 
@@ -110,6 +108,7 @@ test "a topology recompile keeps the context's sample store" {
       ("amp", @graph.DspNode::gain("player", 1.0)),
       ("out", @graph.DspNode::output("amp")),
     ]),
+    no_bindings(),
     context,
     crossfade_samples=HOT_SWAP_CROSSFADE_SAMPLES,
   ).unwrap()

@@ -39,7 +39,7 @@ fn ActiveNote::note_off(
   self : ActiveNote,
   pools : Array[@voice.BoundVoicePool],
 ) -> Unit {
-  ignore(pools[self.instrument].note_off_result(self.handle))
+  ignore(pools[self.instrument].note_off(self.handle))
 }
 
 ///|

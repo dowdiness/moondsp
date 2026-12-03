@@ -213,29 +213,22 @@ split candidates by themselves.
 
 | Symbol | Category | Notes |
 | --- | --- | --- |
-| `GraphControlError` | R | Runtime control rejection enum, addressed by node name. Variants: unknown node, orphan node, invalid gate, invalid param for node, invalid param value. |
-| `Show for GraphControlError` | R | Diagnostic formatting. |
-| `CompiledDsp::apply_control` | R | Mono control application wrapper. |
-| `CompiledDsp::apply_controls` | R | Mono transactional batch application wrapper. |
-| `CompiledDsp::validate_controls` | R | Mono validation-only wrapper. |
-| `CompiledDsp::is_voice_finished` | A | Runtime-state read used for voice reclamation. Not compile/control validation. |
-| `CompiledStereoDsp::apply_control` | R | Stereo control application wrapper. |
-| `CompiledStereoDsp::apply_controls` | R | Stereo transactional batch application wrapper. |
-| `CompiledStereoDsp::validate_controls` | R | Stereo validation-only wrapper. |
-| `CompiledGraph::apply_control_impl` | R | Shared control application dispatcher. |
-| `CompiledGraph::apply_controls_impl` | R | Shared transactional batch application. |
-| `CompiledGraph::validate_controls_impl` | R | Shared validation-only batch pass. |
-| `CompiledGraph::compiled_index_result` | R | Control-facing index lookup with typed errors. |
-| `apply_graph_gate_control_result` | R | Gate control application. |
-| `apply_graph_param_control_result` | R | Parameter control application plus runtime side effects. |
-| `valid_graph_control_result` | R | Control validation dispatcher. |
-| `valid_graph_gate_control_result` | R | Gate validation. |
-| `valid_graph_param_control_result` | R | Parameter validation using simulated nodes for batches. |
-| `updated_model_node_param` | R | Per-node parameter update rules. |
-| `apply_runtime_param_side_effect` | R + A | Applies runtime state side effects after accepted parameter control. |
-| `exact_int_value` | R | `Double` to exact `Int` helper for delay samples. |
-| `apply_stereo_delay_param_side_effect` | R + A | Updates stereo delay runtime state after accepted parameter control. |
-| `make_graph_delay_state` | C + A | Allocates mono delay runtime state for compile. It lives here because delay side effects are also controlled here. |
+| `CompiledGraph::position` | R | Authoring position of a node name; used by state transfer. |
+| `Dsp::write` | R + A | Projects a bound value into a `ParamTarget`'s domain and assigns it. |
+| `CompiledGraph::assign` | R + A | Writes a checked parameter value into its cell and refreshes the node's runtime state. |
+| `CompiledGraph::gate` | R + A | Opens or closes the envelope at an authoring position. |
+| `Dsp::gate_envelopes` | R + A | Opens or closes every envelope of a voice graph. |
+| `Dsp::is_voice_finished` | A | Runtime-state read used for voice reclamation. Not compile/control validation. |
+
+### `graph_control_batch.mbt`
+
+| Symbol | Category | Notes |
+| --- | --- | --- |
+| `midi_to_hz` | R | The one statement of MIDI-to-Hz conversion for bound keys. |
+| `KeyTarget` | R | What a key sets: a `ParamTarget` through unit and scale, or a gate position. |
+| `ControlKeys` | R | The targets of keys `0..<n`, resolved once against a template; checks a key's value against a compiled graph, then applies it. |
+| `KeyControlError` | R | Flat index-addressed rejection, so a rejected update allocates no nested error. |
+| `GraphControlBatch` | R | Fixed-capacity staged (key, value) pairs for the browser adapter. |
 
 ### `graph_debug.mbt`
 
@@ -290,7 +283,7 @@ split candidates by themselves.
   the runtime types, but a separate compile package would still have to allocate
   every buffer/state field and initialize feedback scratch arrays. That crossing
   API would be large and easy to drift from the private field layout.
-- **Control mutates process-visible state.** Accepted `GraphControl` messages
+- **Control mutates process-visible state.** Accepted keyed controls
   update model nodes and delay runtime state in place. Moving control out of the
   core would require dedicated mutation hooks or exposed state arrays.
 - **Debug intentionally shares processing.** Debug mode is not an independent

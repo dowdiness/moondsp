@@ -207,7 +207,10 @@ fn param_context() -> DspContext raise {
 /// its parameters through one of the public control paths.
 priv struct ParamRig {
   process : () -> Array[Double]
-  set : (@graph.GraphParam, Double) -> Result[Unit, @graph.GraphControlError]
+  set : (@graph.GraphParam, Double) -> Result[
+    Unit,
+    @graph.GraphControlError[Ctl],
+  ]
   gate : (Bool) -> Unit
 }
 
@@ -218,7 +221,7 @@ fn param_rig(
   through_control : Bool,
   ctx : DspContext,
 ) -> ParamRig raise {
-  let template = @graph.AnalyzedGraph::analyze(
+  let template = controlled(
     @graph.GraphDocument::of([
       ("src", @graph.DspNode::oscillator(Saw, 330.0)),
       ("wide", @graph.DspNode::pan("src", 0.3)),
@@ -243,9 +246,9 @@ fn param_rig(
       },
       set: (param, v) => {
         if through_control {
-          dsp.apply_control(@graph.GraphControl::set_param("node", param, v))
+          dsp.set_all([(Ctl::Param("node", param), v)])
         } else {
-          dsp.set_param("node", param, v)
+          dsp.set(Ctl::Param("node", param), v)
         }
       },
       gate: _ => (),
@@ -260,22 +263,12 @@ fn param_rig(
       },
       set: (param, v) => {
         if through_control {
-          dsp.apply_control(@graph.GraphControl::set_param("node", param, v))
+          dsp.set_all([(Ctl::Param("node", param), v)])
         } else {
-          dsp.set_param("node", param, v)
+          dsp.set(Ctl::Param("node", param), v)
         }
       },
-      gate: on => {
-        ignore(
-          dsp.apply_control(
-            if on {
-              @graph.GraphControl::gate_on("node")
-            } else {
-              @graph.GraphControl::gate_off("node")
-            },
-          ),
-        )
-      },
+      gate: on => ignore(dsp.set(Ctl::Gate("node"), if on { 1.0 } else { 0.0 })),
     }
   }
 }
@@ -345,21 +338,27 @@ test "prop: setting a parameter at runtime sounds the same as authoring it" {
 ///|
 fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
-  let ctx = param_context()
   for case in param_cases() {
-    let rig = param_rig(
-      case,
-      p => param_default(case, p),
-      gen.next(2) == 0,
-      ctx,
+    let graph = @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("src", @graph.DspNode::oscillator(Saw, 330.0)),
+        ("wide", @graph.DspNode::pan("src", 0.3)),
+        ("node", (case.make)(p => param_default(case, p))),
+        ("out", @graph.DspNode::output("node")),
+      ]),
     )
     for param in all_graph_params {
-      guard !case.params.iter().any(entry => entry.0 == param) else { continue }
-      guard (rig.set)(param, gen.between(-2.0, 2.0))
-        is Err(InvalidParamForNode(node, kind, rejected)) &&
-        node == "node" &&
-        kind == case.kind &&
-        rejected == param else {
+      let listed = case.params.iter().any(entry => entry.0 == param)
+      let bound = @graph.BoundTemplate::of(graph, [
+        @graph.ControlBinding::graph(key=gen.next(3), node="node", param~),
+      ])
+      guard (listed && bound is Ok(_)) ||
+        (
+          !listed &&
+          bound is Err(InvalidParamForNode(node, rejected)) &&
+          node == "node" &&
+          rejected == param
+        ) else {
         return false
       }
     }

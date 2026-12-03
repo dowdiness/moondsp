@@ -151,7 +151,7 @@ transaction. Invalid names or values reject the whole update with `INVALID_CONTR
 Mounting returns binding IDs to the adapter; updates send numeric pairs into
 fixed-capacity storage, without JSON decoding or name lookup in the Worklet.
 There is no raw-control JSON ABI or JavaScript `applyControls` method.
-Native MoonBit callers retain `MountedGraph::apply_controls`.
+Native MoonBit callers set controls by key with `MountedGraph::set_all`.
 
 See the [browser API contract](../docs/browser-api-contract.md) for lifecycle,
 error precedence, cancellation, TypeScript declarations, and deployment.
