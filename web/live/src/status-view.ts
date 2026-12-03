@@ -8,7 +8,7 @@ import type { SampleStatus } from "./playback-protocol";
 
 export type StatusInput = Pick<PlaybackView,
   | "state" | "currentSource" | "acceptedVersion" | "draftVersion" | "inFlightVersions" | "draftStatus"
-  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "pendingCount" | "skippedCount">;
+  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "pendingCount" | "skippedCount" | "rejectedCount">;
 
 export type StatusTone = "error" | "ok" | "neutral";
 
@@ -80,7 +80,7 @@ export function statusView(state: StatusInput): StatusView {
   const restartRequired = state.draftStatus === "restart-required";
   const fault = state.state === "Fault";
   const moving = state.state === "Playing" || state.state === "Starting";
-  const settled = state.pendingCount === 0 && state.skippedCount === 0;
+  const nothingToReport = state.pendingCount === 0 && state.skippedCount === 0 && state.rejectedCount === 0;
   const [headline, help] = changeMessage(state);
 
   const accepted = state.acceptedVersion !== null
@@ -96,6 +96,8 @@ export function statusView(state: StatusInput): StatusView {
     : state.pendingCount > 1 ? `${state.pendingCount} parts are waiting to switch.` : "";
   const skippedChanges = state.skippedCount === 1 ? "1 change was skipped in this pass."
     : state.skippedCount > 1 ? `${state.skippedCount} changes were skipped in this pass.` : "";
+  const droppedNotes = state.rejectedCount === 1 ? "1 note was dropped: a value was out of range."
+    : state.rejectedCount > 1 ? `${state.rejectedCount} notes were dropped: a value was out of range.` : "";
 
   return {
     label: state.state === "Empty" ? "Ready" : state.state,
@@ -107,7 +109,7 @@ export function statusView(state: StatusInput): StatusView {
     action: moving ? "pause" : "play",
     actionLabel: moving ? "Pause" : "Play",
     restoreHidden: state.currentSource === null || !draftFailed,
-    tone: fault || draftFailed ? "error" : state.draftStatus === "accepted" && settled ? "ok" : "neutral",
+    tone: fault || draftFailed ? "error" : state.draftStatus === "accepted" && nothingToReport ? "ok" : "neutral",
     draftState: state.draftStatus,
     draftVersion: versionLabel(state.draftVersion),
     headline,
@@ -116,8 +118,8 @@ export function statusView(state: StatusInput): StatusView {
     versions: accepted + sending,
     materials: state.currentSource === null ? "No accepted score"
       : (state.pendingCount ? materials : "No pending transitions") + skipped,
-    timing: [waiting, skippedChanges].filter(Boolean).join(" "),
-    timingHidden: state.currentSource === null || settled,
+    timing: [waiting, skippedChanges, droppedNotes].filter(Boolean).join(" "),
+    timingHidden: state.currentSource === null || nothingToReport,
   };
 }
 

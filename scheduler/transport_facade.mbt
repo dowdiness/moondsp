@@ -219,6 +219,7 @@ fn PatternScheduler::apply_tempo_plan(
     self.last_error = None
     self.active_notes.clear()
     self.playback_state.reset()
+    self.rejected_notes = 0
   } else {
     self.active_notes.apply_retime(plan.deadlines)
   }
@@ -372,6 +373,7 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
   self.last_error = None
   self.active_notes.clear()
   self.playback_state.reset()
+  self.rejected_notes = 0
 }
 
 ///|

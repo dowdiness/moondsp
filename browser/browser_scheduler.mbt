@@ -114,6 +114,11 @@ pub fn player_skipped_count() -> Int32 {
 }
 
 ///|
+pub fn player_rejected_count() -> Int32 {
+  @playback_host.player_rejected_count()
+}
+
+///|
 pub fn get_playback_error() -> String {
   @playback_host.get_playback_error()
 }

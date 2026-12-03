@@ -158,6 +158,27 @@ test "a bound value outside its parameter's range drops the note" {
 }
 
 ///|
+test "notes dropped for an out-of-range value are counted during this Play" {
+  // At 48 kHz the first half-cycle's 30 kHz cutoff is above the Nyquist
+  // frequency, so its two notes are dropped; the other two play.
+  let player = test_player()
+  let score = tracked(
+    player, "bpm(240); note(\"60 64 67 72\").lpf(\"30000 1000\")",
+  )
+  player.restart(score)
+  assert_eq(player.rejected_notes(), 0)
+  // One cycle at 240 BPM is 375 blocks of 128 frames at 48 kHz.
+  render_blocks(player, 375)
+  assert_eq(player.rejected_notes(), 2)
+  render_blocks(player, 375)
+  assert_eq(player.rejected_notes(), 4)
+  player.pause()
+  assert_eq(player.rejected_notes(), 4)
+  player.restart(score)
+  assert_eq(player.rejected_notes(), 0)
+}
+
+///|
 test "source tempo commits at unchanged musical position" {
   let player = test_player()
   let song = fn(bpm : Int32) {

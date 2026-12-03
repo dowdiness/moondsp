@@ -64,7 +64,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const player = new Player(engine, { draft }, () => {});
   const reply = (command: Command, outcome: PlayerReceipt["kind"] = "accepted", state: PlayState = "Playing") => {
     const snapshot = { id: RequestId.decode(command.id)!, state,
-      mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0 };
+      mode: "pattern" as const, cyclePosition: 0, samplePosition: 128, tempo: 60, pendingCount: 0, skippedCount: 0, rejectedCount: 0 };
     deliver({ kind: "receipt", receipt: outcome === "accepted" ? { ...snapshot, kind: outcome }
       : { ...snapshot, kind: outcome, message: outcome === "rejected" ? "invalid source" : "song layout changed" } });
   };
