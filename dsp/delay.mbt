@@ -15,19 +15,86 @@ pub struct DelayLine {
 }
 
 ///|
-/// Create a delay line with preallocated storage and a normalized delay length.
+/// A delay length in whole samples within a delay line's capacity: from 0
+/// to the capacity, which is at least 1.
+#valtype
+pub struct DelaySamples {
+  priv samples : Int32
+  priv capacity : Int32
+}
+
+///|
+pub fn DelaySamples::DelaySamples(
+  samples : Int32,
+  capacity~ : Int32,
+) -> DelaySamples raise DspValueError {
+  guard is_delay_samples(samples, capacity) else {
+    raise InvalidDelaySamples(samples, capacity)
+  }
+  { samples, capacity, }
+}
+
+///|
+/// `DelaySamples(samples, capacity~)` for values known to fit, without
+/// raising; aborts otherwise.
+pub fn DelaySamples::or_abort(
+  samples : Int32,
+  capacity~ : Int32,
+) -> DelaySamples {
+  guard is_delay_samples(samples, capacity) else {
+    abort("delay samples do not fit the capacity")
+  }
+  { samples, capacity, }
+}
+
+///|
+fn is_delay_samples(samples : Int32, capacity : Int32) -> Bool {
+  capacity >= 1 && samples >= 0 && samples <= capacity
+}
+
+///|
+/// A delay line's feedback amount, within the stable range of
+/// `max_feedback_amount()` either side of 0.
+#valtype
+pub struct FeedbackAmount {
+  priv amount : Double
+}
+
+///|
+pub fn FeedbackAmount::FeedbackAmount(
+  amount : Double,
+) -> FeedbackAmount raise DspValueError {
+  guard is_feedback_amount(amount) else { raise InvalidFeedbackAmount(amount) }
+  { amount, }
+}
+
+///|
+/// `FeedbackAmount(amount)` for `amount` known to be in range, without
+/// raising; aborts otherwise.
+pub fn FeedbackAmount::or_abort(amount : Double) -> FeedbackAmount {
+  guard is_feedback_amount(amount) else { abort("not a feedback amount") }
+  { amount, }
+}
+
+///|
+/// Whether `FeedbackAmount(amount)` accepts `amount`.
+pub fn is_feedback_amount(amount : Double) -> Bool {
+  amount >= -max_feedback_amount() && amount <= max_feedback_amount()
+}
+
+///|
+/// Create a delay line holding `delay`'s capacity of samples, delaying by
+/// `delay`.
 pub fn DelayLine::DelayLine(
-  max_delay_samples : Int32,
-  delay_samples~ : Int32 = default_delay_samples(max_delay_samples),
-  feedback~ : Double = 0.0,
+  delay : DelaySamples,
+  feedback~ : FeedbackAmount = { amount: 0.0, },
 ) -> DelayLine {
-  let capacity = max_delay_capacity(max_delay_samples)
   {
-    buffer: FixedArray::make(capacity, 0.0),
+    buffer: FixedArray::make(delay.capacity, 0.0),
     write_pos: 0,
     has_wrapped: false,
-    delay_samples: normalize_delay_samples(delay_samples, capacity),
-    feedback: normalize_feedback(feedback),
+    delay_samples: delay.samples,
+    feedback: feedback.amount,
   }
 }
 
@@ -50,21 +117,25 @@ pub fn DelayLine::feedback(self : DelayLine) -> Double {
 }
 
 ///|
-/// Update the active delay length, clamping to the allocated storage range.
+/// Update the active delay length; `delay` is for this line's capacity, and
+/// one for another capacity aborts.
 pub fn DelayLine::set_delay_samples(
   self : DelayLine,
-  delay_samples : Int32,
+  delay : DelaySamples,
 ) -> Unit {
-  self.delay_samples = normalize_delay_samples(
-    delay_samples,
-    self.buffer.length(),
-  )
+  guard delay.capacity == self.buffer.length() else {
+    abort("delay samples for another capacity")
+  }
+  self.delay_samples = delay.samples
 }
 
 ///|
-/// Update the feedback amount, clamping to the stable supported range.
-pub fn DelayLine::set_feedback(self : DelayLine, feedback : Double) -> Unit {
-  self.feedback = normalize_feedback(feedback)
+/// Update the feedback amount.
+pub fn DelayLine::set_feedback(
+  self : DelayLine,
+  feedback : FeedbackAmount,
+) -> Unit {
+  self.feedback = feedback.amount
 }
 
 ///|
@@ -162,48 +233,6 @@ fn delayed_read_pos(
     read_pos + capacity
   } else {
     read_pos
-  }
-}
-
-///|
-fn max_delay_capacity(value : Int32) -> Int32 {
-  if value > 0 {
-    value
-  } else {
-    1
-  }
-}
-
-///|
-fn default_delay_samples(value : Int32) -> Int32 {
-  if value > 0 {
-    value
-  } else {
-    0
-  }
-}
-
-///|
-fn normalize_delay_samples(value : Int32, capacity : Int32) -> Int32 {
-  if value < 0 {
-    0
-  } else if value > capacity {
-    capacity
-  } else {
-    value
-  }
-}
-
-///|
-fn normalize_feedback(value : Double) -> Double {
-  if !is_finite(value) {
-    0.0
-  } else if value < -max_feedback_amount() {
-    -max_feedback_amount()
-  } else if value > max_feedback_amount() {
-    max_feedback_amount()
-  } else {
-    value
   }
 }
 

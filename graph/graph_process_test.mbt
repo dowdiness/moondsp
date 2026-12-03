@@ -308,23 +308,6 @@ test "process: clean graph has zero sanitized count" {
 }
 
 ///|
-test "process: NaN constant is rejected at compile time" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(@double.not_a_number)),
-    ("out", @graph.DspNode::output("src")),
-  ])
-  // NaN constants are caught by validation — compile returns None
-  assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
-    is None,
-  )
-}
-
-///|
 test "process: last_sanitized_count resets each call" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),

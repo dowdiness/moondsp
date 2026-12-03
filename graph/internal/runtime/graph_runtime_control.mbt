@@ -66,11 +66,26 @@ pub fn Dsp::write(
   value : Double,
 ) -> Unit {
   let graph = self.0
-  graph.nodes[graph.index_map[target.node]].set(
+  graph.set(
+    graph.index_map[target.node],
     target.param,
     target.domain.project(value, graph.compile_sample_rate),
-    graph.compile_sample_rate,
   )
+}
+
+///|
+/// Set compiled node `index`'s `param`, which it has, to `value` in its
+/// domain.
+fn CompiledGraph::set(
+  self : CompiledGraph,
+  index : Int32,
+  param : GraphParam,
+  value : Double,
+) -> Unit {
+  if @model.node_param(self.sources[index], param) is Some(cell) {
+    cell.val = value
+    self.nodes[index].refresh(param, self.compile_sample_rate)
+  }
 }
 
 ///|
@@ -283,10 +298,10 @@ fn CompiledGraph::apply_param(
   control : GraphControl,
 ) -> Unit {
   if control.kind() is SetParam {
-    self.nodes[self.index_map[self.position(control.node())]].set(
+    self.set(
+      self.index_map[self.position(control.node())],
       control.param(),
       control.value(),
-      self.compile_sample_rate,
     )
   }
 }
@@ -320,24 +335,4 @@ fn CompiledGraph::gate(
     env.gate_off()
   }
   true
-}
-
-///|
-pub fn updated_model_node_param_result(
-  node : @model.DspNode,
-  name : String,
-  param : GraphParam,
-  value : Double,
-  sample_rate : Double,
-) -> Result[@model.DspNode, GraphControlError] {
-  let kind = node.kind()
-  guard @model.param_domain(node, param) is Some(domain) else {
-    return Err(GraphControlError::InvalidParamForNode(name, kind, param))
-  }
-  guard domain.contains(value, sample_rate) else {
-    return Err(GraphControlError::InvalidParamValue(name, kind, param, value))
-  }
-  let updated = @model.clone_node(node)
-  @model.set_node_param(updated, param, value)
-  Ok(updated)
 }

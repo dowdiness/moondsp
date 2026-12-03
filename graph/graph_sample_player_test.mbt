@@ -60,24 +60,14 @@ test "a compiled sample player reads the waveform from its context's store" {
 }
 
 ///|
-test "a sample player rejects non-finite params at compile and at runtime" {
+test "a sample player rejects non-finite params in a document and at runtime" {
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let nan = 0.0 / 0.0
-  assert_true(
-    @graph.Dsp::compile(
-      @graph.AnalyzedGraph::analyze(
-        @graph.GraphDocument::of([
-          (
-            "player",
-            @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=nan),
-          ),
-          ("out", @graph.DspNode::output("player")),
-        ]),
-      ),
-      context,
-    )
-    is None,
-  )
+  let error = document_error([
+    ("player", @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=nan)),
+    ("out", @graph.DspNode::output("player")),
+  ])
+  assert_true(error is Some(InvalidParamValue("player", Speed, _)))
   let graph = @graph.Dsp::compile(
     @graph.AnalyzedGraph::analyze(
       @graph.GraphDocument::of([
@@ -128,7 +118,7 @@ test "a topology recompile keeps the context's sample store" {
   assert_true(block.every(sample => sample == 0.5))
   assert_true(
     topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::replace_node(
+      @graph.GraphTopologyEdit::Replace(
         "amp",
         @graph.DspNode::gain("player", 2.0),
       ),

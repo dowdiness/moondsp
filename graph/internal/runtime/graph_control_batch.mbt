@@ -179,7 +179,7 @@ pub fn BoundDsp::update(
   }
   for i = 0; i < batch.count; i = i + 1 {
     if self.bindings[batch.ids[i]] is Param(_, index, param, _) {
-      graph.nodes[index].set(param, batch.values[i], graph.compile_sample_rate)
+      graph.set(index, param, batch.values[i])
     }
   }
   for i = 0; i < batch.count; i = i + 1 {

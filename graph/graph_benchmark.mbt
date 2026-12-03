@@ -578,13 +578,13 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
 
 // ---- Topology edit benchmarks ----
 // WHY topology edits trigger full recompilation internally: the topology
-// controller maintains authoring_nodes (the user's view) and a compiled graph.
-// Each edit mutates authoring_nodes, recompiles, and crossfades to the new graph.
-// This makes topology edits much more expensive than hot-swap (which only
-// swaps pre-compiled graphs) or replace_node (which substitutes in-place).
+// controller holds the document and a compiled graph. Each edit batch edits
+// the document, recompiles, and crossfades to the new graph. This makes
+// topology edits much more expensive than hot-swap (which only swaps
+// pre-compiled graphs).
 
 ///|
-/// WHY replace_node is stable across iterations: replacing a node preserves
+/// WHY Replace is stable across iterations: replacing a node preserves
 /// node count and topology, so each iteration measures the same graph shape.
 test "bench/topology/replace_node" (b : @bench.T) {
   let document = build_bench_fm_voice().document()
@@ -596,7 +596,7 @@ test "bench/topology/replace_node" (b : @bench.T) {
       crossfade_samples=block_size,
     ).unwrap()
     let output = AudioBuffer::filled(block_size)
-    let edit = GraphTopologyEdit::replace_node("n0", DspNode::constant(3.0))
+    let edit = GraphTopologyEdit::Replace("n0", DspNode::constant(3.0))
     b.bench(name="replace_node/\{block_size}", fn() {
       tc.queue_topology_edit(edit).unwrap()
       tc.process(ctx, output)
@@ -606,12 +606,12 @@ test "bench/topology/replace_node" (b : @bench.T) {
 }
 
 ///|
-/// WHY insert+delete roundtrip: a bare insert_node benchmark would grow the
-/// authoring_nodes array by one node per iteration, causing unbounded O(N)
-/// growth and making later iterations measure a larger graph than earlier ones.
-/// By following each insert with a delete (and vice versa), the graph returns
-/// to its original size every two process() calls, keeping measurements stable.
-/// The cost measured is one insert recompile + one delete recompile per iteration.
+/// WHY insert+delete roundtrip: a bare insert benchmark would grow the
+/// document by one node per iteration, making later iterations measure a
+/// larger graph than earlier ones. Following each insert with a delete returns
+/// the graph to its original size every two process() calls. A deleted name
+/// is retired, so each round inserts under a new name. The cost measured is
+/// one insert recompile + one delete recompile per iteration.
 test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
   let document = build_bench_fm_voice().document()
   for block_size in bench_block_sizes {
@@ -622,22 +622,18 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
       crossfade_samples=block_size,
     ).unwrap()
     let output = AudioBuffer::filled(block_size)
-    let insert_edit = GraphTopologyEdit::insert_node(
-      "bench_gain",
-      DspNode::gain("n10", 0.9),
-      retarget="n11",
-      slot=GraphTopologyInputSlot::Input0,
-    )
-    let delete_edit = GraphTopologyEdit::delete_node(
-      "bench_gain",
-      retarget="n11",
-      slot=GraphTopologyInputSlot::Input0,
-      replacement="n10",
-    )
+    let mut round = 0
     b.bench(name="insert_delete_roundtrip/\{block_size}", fn() {
-      tc.queue_topology_edit(insert_edit).unwrap()
+      round += 1
+      let name = "bench_gain_\{round}"
+      tc
+      .queue_topology_edits([
+        Insert(name, DspNode::gain("n10", 0.9)),
+        Replace("n11", DspNode::output(name)),
+      ])
+      .unwrap()
       tc.process(ctx, output)
-      tc.queue_topology_edit(delete_edit).unwrap()
+      tc.queue_topology_edit(Delete(name)).unwrap()
       tc.process(ctx, output)
       b.keep(output)
     })

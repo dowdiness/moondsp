@@ -7,8 +7,11 @@
 /// `buffers`; stereo nodes write only to `left_buffers`/`right_buffers`. This
 /// uniform layout enables hot-swap state copy without knowing the variant.
 pub struct CompiledGraph {
-  priv compile_sample_rate : Double
+  priv compile_sample_rate : @dsp.SampleRate
   priv template : FixedArray[@model.DspNode]
+  /// Each compiled node's model node, a copy of its template node: the
+  /// parameter cells the compiled node reads and `set` writes.
+  priv sources : FixedArray[@model.DspNode]
   /// Each compiled node's channel count.
   priv channels : FixedArray[Channels]
   /// Each authoring node's name, in authoring order.
@@ -40,7 +43,7 @@ pub struct CompiledGraph {
 
 ///|
 pub fn CompiledGraph::compile_sample_rate(self : CompiledGraph) -> Double {
-  self.compile_sample_rate
+  self.compile_sample_rate.hz()
 }
 
 ///|
@@ -114,9 +117,8 @@ pub fn Dsp::compile(
 }
 
 ///|
-/// Compile without optimization — used by topology controllers where authoring
-/// positions must be preserved for runtime controls. `names[i]` names
-/// `nodes[i]`.
+/// Compile without optimization, keeping every authoring position. `names[i]`
+/// names `nodes[i]`.
 pub fn Dsp::compile_raw(
   nodes : Array[DspNode],
   names : FixedArray[String],
@@ -145,9 +147,12 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let right_buffers = FixedArray::makei(node_count, _ => {
     AudioBuffer::filled(block_size)
   })
+  let sources = FixedArray::makei(node_count, index => {
+    @model.clone_node(self.nodes[index])
+  })
   let nodes = FixedArray::makei(node_count, index => {
     compile_node(
-      self.nodes[index],
+      sources[index],
       self.channels[index],
       self.samples,
       compile_sample_rate,
@@ -159,6 +164,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   {
     compile_sample_rate,
     template: self.nodes,
+    sources,
     channels: self.channels,
     names: self.names,
     index_map,
@@ -256,145 +262,10 @@ fn visit_graph_dependencies_with_feedback(
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, Int32)],
 ) -> Unit {
-  let node = nodes[index]
-  match node.kind() {
-    Constant => ()
-    Oscillator =>
-      if node.input0() >= 0 {
-        visit_graph_input_with_feedback(
-          node.input0(),
-          index,
-          0,
-          nodes,
-          marks,
-          order,
-          feedback_edges,
-        )
-      }
-    Noise | SamplePlayer => ()
-    Adsr => ()
-    Biquad =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    Delay =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    Gain => {
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-      if node.input1() >= 0 {
-        visit_graph_input_with_feedback(
-          node.input1(),
-          index,
-          1,
-          nodes,
-          marks,
-          order,
-          feedback_edges,
-        )
-      }
-    }
-    Mul => {
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-      visit_graph_input_with_feedback(
-        node.input1(),
-        index,
-        1,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    }
-    Mix => {
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-      visit_graph_input_with_feedback(
-        node.input1(),
-        index,
-        1,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    }
-    Clip =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    Output =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    Pan =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
-    StereoMixDown =>
-      visit_graph_input_with_feedback(
-        node.input0(),
-        index,
-        0,
-        nodes,
-        marks,
-        order,
-        feedback_edges,
-      )
+  for slot, input in nodes[index].inputs() {
+    visit_graph_input_with_feedback(
+      input, index, slot, nodes, marks, order, feedback_edges,
+    )
   }
 }
 

@@ -698,9 +698,11 @@ The current repository already implements:
   - unreachable nodes
   - a node given the wrong channel count (`WrongChannels`)
   - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
-  - a settable parameter outside its domain (the table below), such as a
-    non-finite constant, an invalid fixed `Biquad` cutoff or Q, an `Adsr`
-    sustain above 1, or a `Delay` feedback outside the live supported range
+  - a `Biquad` cutoff at or above the Nyquist frequency of the compile rate
+    (`InvalidParamValue`); `GraphDocument::of` and `GraphDocument::edit`
+    already reject every other value outside its domain (the table below),
+    such as a non-finite constant, an `Adsr` sustain above 1, or a `Delay`
+    feedback outside the live supported range
 - runtime processing fails closed to silence if the caller requests a block size
   larger than the graph was compiled for
 - `Dsp::reset_runtime_state(...)` restores compile-time node
@@ -810,7 +812,7 @@ Current `set_param(node, param, value)` support matrix:
 | `Noise` | none | No runtime seed update yet |
 | `SamplePlayer` | `Number`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
-| `Biquad` | `Cutoff`, `Q` | Validated against the compile-time sample rate |
+| `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` | `Amount` | Finite gain only |
 | `Mul` | none | No runtime params |
@@ -821,8 +823,11 @@ Current `set_param(node, param, value)` support matrix:
 | `Output` | none | No runtime params |
 
 The table is the parameter domains' only statement in code
-(`@model.param_domain`). Compile checks a template's values against it, and
-`set_param` / `apply_controls` reject a host's value outside it. A bound
+(`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
+`GraphDocument::of`/`edit` reject a value outside it at every sample rate
+(`GraphDocumentError::InvalidParamValue`), compile rejects a cutoff not below
+the compile rate's Nyquist frequency, and `set_param` / `apply_controls`
+reject a host's value outside it. A bound
 score value instead reaches a parameter through a `ParamTarget`, resolved
 once against the analyzed template, and `Dsp::write` takes it to the nearest
 value in the domain: a voice's note-on and followers cannot fail, and
@@ -857,8 +862,8 @@ Current limits:
   to `-0.0`, and finite values otherwise compare structurally. This keeps
   invalid-but-unchanged authoring templates stable for future incr-backed
   last-good-template flows.
-- `InsertChain` / `DeleteChain` topology edit variants support multi-node
-  subgraph operations with stereo parity
+- one topology edit batch may insert, replace and delete several named
+  entries, with stereo parity
 - state preservation across topology edit recompilation is supported
 - graph hot-swap is now narrow but no longer mono-only:
   `DspHotSwap` supports mono `Dsp` replacement and
@@ -1143,22 +1148,13 @@ hot_swap_stereo.process(context, left_output, right_output)
 ```
 
 ```moonbit
-let topology = DspTopologyController::from_nodes(
-  old_nodes,
+let topology = DspTopologyController::from_document(
+  document,
   context,
   crossfade_samples=128,
 ).unwrap()
 
-topology
-  .queue_topology_edit(
-    GraphTopologyEdit::delete_node(
-      gain_node,
-      output_node,
-      GraphTopologyInputSlot::Input0,
-      gain_node,
-    ),
-  )
-  .unwrap()
+topology.queue_topology_edit(GraphTopologyEdit::Delete("gain")).unwrap()
 topology.process(context, output)
 ```
 
@@ -1166,8 +1162,8 @@ Current semantics:
 
 - `DspHotSwap` owns one active mono `Dsp`
 - `StereoDspHotSwap` owns one active terminal-stereo `StereoDsp`
-- `DspTopologyController` owns authoring-order mono nodes plus an inner
-  `DspHotSwap`
+- `DspTopologyController` owns one current `GraphDocument` plus an inner
+  `DspHotSwap`; it compiles that document through `AnalyzedGraph::analyze`
 - `queue_swap(...) -> Result[Unit, HotSwapQueueError]` stages one replacement
   graph for the next `process(...)` call on direct mono/stereo hot-swap
   wrappers; reports `SampleRateMismatch` or `BlockCapacityMismatch` explicitly
@@ -1178,19 +1174,13 @@ Current semantics:
   through the inner hot-swap wrapper. The batch is transactional and reports
   `PendingSwap`, `InvalidEdit(GraphDocumentError)`, `RecompileRejected`, or a
   wrapped `HotSwapQueueError`
-- `InvalidEdit(error)` carries the document's error: a missing, duplicate,
-  invalid or retired node name, or `Topology(index, reason)` with the
-  zero-based edit position in the submitted batch and a `GraphTopologyEditError`
-  reason such as unsupported input slots, unsupported inserted node templates,
-  invalid delete ranges, replacement sources inside a deleted chain, or delete
-  shapes that are not unary/single-consumer chains
+- `InvalidEdit(error)` carries the document's error: an invalid node name, or
+  `Topology(index, reason)` with the zero-based edit position in the submitted
+  batch and a `GraphTopologyEditError` reason: `UnknownNode`, `DuplicateNode`,
+  `RetiredNode`, `UnknownInput`, or `DeletedNodeHasNoInput`
 - topology-edit batches are transactional:
-  - if any edit names a missing node, nothing is changed
-  - if the edited node array fails recompilation, nothing is staged
-  - `RewireInput` also rejects unsupported input slots for the targeted node
-  - `InsertNode` also rejects unsupported unary template nodes
-  - `DeleteNode` also rejects non-unary targets or delete shapes without a
-    single deterministic downstream consumer
+  - if any edit cannot apply, nothing is changed
+  - if the edited document fails recompilation, nothing is staged
 - replacement graphs must match the active graph's compile-time sample rate and
   block capacity
 - `process(...)` runs only the active graph when no swap is pending
@@ -1209,10 +1199,10 @@ Current semantics:
   then the complete pending batch; adoption updates both graphs transactionally
   - if either graph rejects the control batch, nothing is applied
   - result-typed wrapper APIs return that rejection as `GraphControlError`
-- topology controllers also mirror accepted runtime `set_param(...)` updates
-  into their stored document, so later `queue_topology_edit(...)`
-  recompiles preserve the current parameter baseline instead of rebuilding from
-  stale pre-control node values
+- topology controllers also write accepted runtime `set_param(...)` values
+  into their document, so later `queue_topology_edit(...)` recompiles
+  preserve the current parameter baseline; a control naming a node the
+  compiled graph optimized away reports `OrphanNode`, as on `Dsp`
 
 Current limits:
 
@@ -1220,17 +1210,15 @@ Current limits:
   replacement graph's existing state
 - in-flight control mirroring requires both graphs to accept the same
   named node / param updates during the crossfade window
-- topology edits support both single-node and multi-node operations:
-  - `GraphTopologyEdit::replace_node(...)` replaces one named node
-  - `GraphTopologyEdit::rewire_input(...)` retargets one existing input edge
-  - `GraphTopologyEdit::insert_node(...)` appends one unary node and retargets
-    one existing downstream input to it
-  - `GraphTopologyEdit::delete_node(...)` removes one unary node and retargets
-    one downstream input to a replacement upstream source
-  - `GraphTopologyEdit::insert_chain(...)` inserts a chain of unary nodes
-    between a source and a downstream input
-  - `GraphTopologyEdit::delete_chain(...)` removes a contiguous chain of unary
-    nodes and retargets the downstream input to a replacement source
+- topology edits address entries by name:
+  - `GraphTopologyEdit::Insert(name, node)` adds an entry at the end, wired by
+    the node's own inputs
+  - `GraphTopologyEdit::Replace(name, node)` makes the named entry this node,
+    wired by its own inputs; rewiring an input is a `Replace`
+  - `GraphTopologyEdit::Delete(name)` removes the entry; every input that read
+    it reads its first input instead
+  - splicing a node into an edge is an `Insert` plus a `Replace` of the
+    consumer
   - all edit variants work for both mono and stereo topology controllers
   - every edit batch carries each surviving node's state to the node of the
     same name and kind: oscillator phase, noise RNG, envelope progress, filter
@@ -1253,11 +1241,12 @@ Current limits:
   summary.
 - browser/AudioWorklet topology-edit proof is now present for the mono slice:
   the `browser/` wrapper exports a dedicated `DspTopologyController`
-  proof path, and Playwright checks an `InsertNode` / `DeleteNode` round-trip:
-  - `queue_compiled_topology_edit()` explicitly queues the fixed unary insert
+  proof path, and Playwright checks an insert / delete round-trip:
+  - `queue_compiled_topology_edit()` explicitly queues the fixed gain insert
+    (`Insert` plus a `Replace` of the output)
   - `queue_compiled_topology_delete_edit()` explicitly queues the matching
-    unary delete back to the baseline graph
-  - the first queued edit inserts one unary node with the expected mixed and
+    `Delete` back to the baseline graph
+  - the first queued edit inserts one gain node with the expected mixed and
     settled rebuilt blocks, and the second queued edit deletes that node and
     returns the browser output to the original baseline shape
   - the browser proof also applies a live runtime gain control while the insert

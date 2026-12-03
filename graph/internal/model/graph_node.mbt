@@ -167,77 +167,51 @@ pub fn GraphControl::value(self : GraphControl) -> Double {
 }
 
 ///|
-/// Flat graph node representation for compiled DSP graphs.
-///
-/// Design decision: DspNode uses a flat struct with generic fields (value0-value4)
-/// rather than per-kind structs or a tagged union with payloads. This is deliberate:
-///
-/// 1. **Flat memory layout** — all nodes are the same size, enabling fixed-array
-///    storage without boxing. Critical for zero-allocation audio processing.
-/// 2. **Kind-independent updates** — `set_node_param` writes the field that
-///    `param_field` names for the node's kind and parameter.
-/// 3. **Serialization** — uniform layout simplifies graph serialization for
-///    hot-swap and topology editing.
-///
-/// The cost is that field semantics depend on `kind` — `param_field` gives
-/// the field mapping.
-pub struct DspNode {
-  priv kind : DspNodeKind
-  priv input0 : Int32
-  priv input1 : Int32
-  priv mut value0 : Double
-  priv mut value1 : Double
-  priv mut value2 : Double
-  priv mut value3 : Double
-  priv mut value4 : Double
-  priv waveform : Waveform
-  priv filter_mode : BiquadMode
-  priv max_delay : Double
-  priv mut delay_time : Double
-  priv seed : UInt32
+/// A graph node: its kind's inputs, as authoring positions, and parameters.
+/// Each parameter lives in a cell that `node_param` gives, so a document or a
+/// running graph writes it in place.
+pub(all) enum DspNode {
+  Constant(value~ : Ref[Double])
+  Oscillator(waveform~ : Waveform, frequency~ : Ref[Double])
+  OscillatorFrom(input~ : Int32, waveform~ : Waveform)
+  Noise(seed~ : UInt32)
+  Adsr(
+    attack~ : Ref[Double],
+    decay~ : Ref[Double],
+    sustain~ : Ref[Double],
+    release~ : Ref[Double],
+  )
+  Biquad(
+    input~ : Int32,
+    mode~ : BiquadMode,
+    cutoff~ : Ref[Double],
+    q~ : Ref[Double],
+  )
+  Delay(
+    input~ : Int32,
+    max_delay~ : Double,
+    delay_time~ : Ref[Double],
+    feedback~ : Ref[Double],
+  )
+  Gain(input~ : Int32, envelope~ : Int32?, amount~ : Ref[Double])
+  Mul(left~ : Int32, right~ : Int32)
+  Mix(left~ : Int32, right~ : Int32)
+  Clip(input~ : Int32, threshold~ : Ref[Double])
+  Output(input~ : Int32)
+  Pan(input~ : Int32, position~ : Ref[Double])
+  StereoMixDown(input~ : Int32)
+  SamplePlayer(
+    number~ : Ref[Double],
+    pitch~ : Ref[Double],
+    speed~ : Ref[Double],
+    begin~ : Ref[Double],
+    end~ : Ref[Double],
+  )
 }
 
 ///|
-fn DspNode::DspNode(
-  kind : DspNodeKind,
-  input0 : Int32,
-  input1 : Int32,
-  value0 : Double,
-  value1 : Double,
-  value2 : Double,
-  value3 : Double,
-  value4 : Double,
-  waveform : Waveform,
-  filter_mode : BiquadMode,
-  max_delay : Double,
-  delay_time : Double,
-  seed : UInt32,
-) -> DspNode {
-  {
-    kind,
-    input0,
-    input1,
-    value0,
-    value1,
-    value2,
-    value3,
-    value4,
-    waveform,
-    filter_mode,
-    max_delay,
-    delay_time,
-    seed,
-  }
-}
-
-///|
-/// Authoring-structural Double equality for graph nodes.
-///
-/// This is intentionally not IEEE sample equality: invalid authoring graphs may
-/// contain NaN while an editor keeps the last-good compiled template alive. Treat
-/// NaN as a stable sentinel so unchanged invalid templates can still compare
-/// equal in incr-backed pipelines. Normal Double equality already treats +0.0
-/// and -0.0 as equal, which is the authoring policy we want.
+/// Authoring-structural Double equality for graph nodes: NaN equals NaN, so
+/// every node equals itself, and +0.0 equals -0.0.
 fn graph_authoring_double_equal(left : Double, right : Double) -> Bool {
   if left.is_nan() && right.is_nan() {
     true
@@ -247,21 +221,95 @@ fn graph_authoring_double_equal(left : Double, right : Double) -> Bool {
 }
 
 ///|
+fn same_cell(left : Ref[Double], right : Ref[Double]) -> Bool {
+  graph_authoring_double_equal(left.val, right.val)
+}
+
+///|
 /// Structural equality for authoring graph nodes.
 pub impl Eq for DspNode with fn equal(self, other) {
-  self.kind == other.kind &&
-  self.input0 == other.input0 &&
-  self.input1 == other.input1 &&
-  graph_authoring_double_equal(self.value0, other.value0) &&
-  graph_authoring_double_equal(self.value1, other.value1) &&
-  graph_authoring_double_equal(self.value2, other.value2) &&
-  graph_authoring_double_equal(self.value3, other.value3) &&
-  graph_authoring_double_equal(self.value4, other.value4) &&
-  self.waveform == other.waveform &&
-  self.filter_mode == other.filter_mode &&
-  graph_authoring_double_equal(self.max_delay, other.max_delay) &&
-  graph_authoring_double_equal(self.delay_time, other.delay_time) &&
-  self.seed == other.seed
+  match (self, other) {
+    (Constant(value~), Constant(value=other_value)) =>
+      same_cell(value, other_value)
+    (
+      Oscillator(waveform~, frequency~),
+      Oscillator(waveform=other_waveform, frequency=other_frequency),
+    ) => waveform == other_waveform && same_cell(frequency, other_frequency)
+    (
+      OscillatorFrom(input~, waveform~),
+      OscillatorFrom(input=other_input, waveform=other_waveform),
+    ) => input == other_input && waveform == other_waveform
+    (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
+    (
+      Adsr(attack~, decay~, sustain~, release~),
+      Adsr(
+        attack=other_attack,
+        decay=other_decay,
+        sustain=other_sustain,
+        release=other_release,
+      ),
+    ) =>
+      same_cell(attack, other_attack) &&
+      same_cell(decay, other_decay) &&
+      same_cell(sustain, other_sustain) &&
+      same_cell(release, other_release)
+    (
+      Biquad(input~, mode~, cutoff~, q~),
+      Biquad(input=other_input, mode=other_mode, cutoff=other_cutoff, q=other_q),
+    ) =>
+      input == other_input &&
+      mode == other_mode &&
+      same_cell(cutoff, other_cutoff) &&
+      same_cell(q, other_q)
+    (
+      Delay(input~, max_delay~, delay_time~, feedback~),
+      Delay(
+        input=other_input,
+        max_delay=other_max_delay,
+        delay_time=other_delay_time,
+        feedback=other_feedback,
+      ),
+    ) =>
+      input == other_input &&
+      graph_authoring_double_equal(max_delay, other_max_delay) &&
+      same_cell(delay_time, other_delay_time) &&
+      same_cell(feedback, other_feedback)
+    (
+      Gain(input~, envelope~, amount~),
+      Gain(input=other_input, envelope=other_envelope, amount=other_amount),
+    ) =>
+      input == other_input &&
+      envelope == other_envelope &&
+      same_cell(amount, other_amount)
+    (Mul(left~, right~), Mul(left=other_left, right=other_right))
+    | (Mix(left~, right~), Mix(left=other_left, right=other_right)) =>
+      left == other_left && right == other_right
+    (
+      Clip(input~, threshold~),
+      Clip(input=other_input, threshold=other_threshold),
+    ) => input == other_input && same_cell(threshold, other_threshold)
+    (Output(input~), Output(input=other_input))
+    | (StereoMixDown(input~), StereoMixDown(input=other_input)) =>
+      input == other_input
+    (Pan(input~, position~), Pan(input=other_input, position=other_position)) =>
+      input == other_input && same_cell(position, other_position)
+    (
+      SamplePlayer(number~, pitch~, speed~, begin~, end~),
+      SamplePlayer(
+        number=other_number,
+        pitch=other_pitch,
+        speed=other_speed,
+        begin=other_begin,
+        end=other_end,
+      ),
+    ) =>
+      same_cell(number, other_number) &&
+      same_cell(pitch, other_pitch) &&
+      same_cell(speed, other_speed) &&
+      same_cell(begin, other_begin) &&
+      same_cell(end, other_end)
+    _ => false
+  }
 }
 
 ///|
@@ -269,177 +317,141 @@ pub extend DspNode with Eq::{not_equal, equal}
 
 ///|
 pub fn DspNode::kind(self : DspNode) -> DspNodeKind {
-  self.kind
+  match self {
+    Constant(_) => Constant
+    Oscillator(_) | OscillatorFrom(_) => Oscillator
+    Noise(_) => Noise
+    Adsr(_) => Adsr
+    Biquad(_) => Biquad
+    Delay(_) => Delay
+    Gain(_) => Gain
+    Mul(_) => Mul
+    Mix(_) => Mix
+    Clip(_) => Clip
+    Output(_) => Output
+    Pan(_) => Pan
+    StereoMixDown(_) => StereoMixDown
+    SamplePlayer(_) => SamplePlayer
+  }
 }
 
 ///|
-pub fn DspNode::input0(self : DspNode) -> Int32 {
-  self.input0
+/// The node's inputs, in input order.
+pub fn DspNode::inputs(self : DspNode) -> Array[Int32] {
+  match self {
+    Constant(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => []
+    Oscillator(_) => []
+    OscillatorFrom(input~, ..) => [input]
+    Gain(input~, envelope~, ..) =>
+      match envelope {
+        Some(envelope) => [input, envelope]
+        None => [input]
+      }
+    Mul(left~, right~) | Mix(left~, right~) => [left, right]
+    Biquad(input~, ..)
+    | Delay(input~, ..)
+    | Clip(input~, ..)
+    | Output(input~)
+    | Pan(input~, ..)
+    | StereoMixDown(input~) => [input]
+  }
 }
 
 ///|
-pub fn DspNode::input1(self : DspNode) -> Int32 {
-  self.input1
+fn fresh(cell : Ref[Double]) -> Ref[Double] {
+  Ref(cell.val)
 }
 
 ///|
-pub fn DspNode::value0(self : DspNode) -> Double {
-  self.value0
+/// `node` reading input `f(input)` for each input, `f` applied in input
+/// order, with parameter cells of its own.
+pub fn map_node_inputs(node : DspNode, f : (Int32) -> Int32) -> DspNode {
+  match node {
+    Constant(value~) => Constant(value=fresh(value))
+    Oscillator(waveform~, frequency~) =>
+      Oscillator(waveform~, frequency=fresh(frequency))
+    OscillatorFrom(input~, waveform~) =>
+      OscillatorFrom(input=f(input), waveform~)
+    Noise(seed~) => Noise(seed~)
+    Adsr(attack~, decay~, sustain~, release~) =>
+      Adsr(
+        attack=fresh(attack),
+        decay=fresh(decay),
+        sustain=fresh(sustain),
+        release=fresh(release),
+      )
+    Biquad(input~, mode~, cutoff~, q~) =>
+      Biquad(input=f(input), mode~, cutoff=fresh(cutoff), q=fresh(q))
+    Delay(input~, max_delay~, delay_time~, feedback~) =>
+      Delay(
+        input=f(input),
+        max_delay~,
+        delay_time=fresh(delay_time),
+        feedback=fresh(feedback),
+      )
+    Gain(input~, envelope~, amount~) => {
+      let input = f(input)
+      Gain(input~, envelope=envelope.map(f), amount=fresh(amount))
+    }
+    Mul(left~, right~) => {
+      let left = f(left)
+      Mul(left~, right=f(right))
+    }
+    Mix(left~, right~) => {
+      let left = f(left)
+      Mix(left~, right=f(right))
+    }
+    Clip(input~, threshold~) => Clip(input=f(input), threshold=fresh(threshold))
+    Output(input~) => Output(input=f(input))
+    Pan(input~, position~) => Pan(input=f(input), position=fresh(position))
+    StereoMixDown(input~) => StereoMixDown(input=f(input))
+    SamplePlayer(number~, pitch~, speed~, begin~, end~) =>
+      SamplePlayer(
+        number=fresh(number),
+        pitch=fresh(pitch),
+        speed=fresh(speed),
+        begin=fresh(begin),
+        end=fresh(end),
+      )
+  }
 }
 
 ///|
-pub fn DspNode::value1(self : DspNode) -> Double {
-  self.value1
-}
-
-///|
-pub fn DspNode::value2(self : DspNode) -> Double {
-  self.value2
-}
-
-///|
-pub fn DspNode::value3(self : DspNode) -> Double {
-  self.value3
-}
-
-///|
-pub fn DspNode::value4(self : DspNode) -> Double {
-  self.value4
-}
-
-///|
-pub fn DspNode::waveform(self : DspNode) -> Waveform {
-  self.waveform
-}
-
-///|
-pub fn DspNode::filter_mode(self : DspNode) -> BiquadMode {
-  self.filter_mode
-}
-
-///|
-/// The longest delay a delay node can be set to, in seconds.
-pub fn DspNode::max_delay(self : DspNode) -> Double {
-  self.max_delay
-}
-
-///|
-/// A delay node's delay, in seconds.
-pub fn DspNode::delay_time(self : DspNode) -> Double {
-  self.delay_time
-}
-
-///|
-pub fn DspNode::seed(self : DspNode) -> UInt32 {
-  self.seed
-}
-
-///|
-/// Return an independent node object with the same structural fields.
+/// An independent copy of `node`, with parameter cells of its own.
 pub fn clone_node(node : DspNode) -> DspNode {
-  DspNode(
-    node.kind(),
-    node.input0(),
-    node.input1(),
-    node.value0(),
-    node.value1(),
-    node.value2(),
-    node.value3(),
-    node.value4(),
-    node.waveform(),
-    node.filter_mode(),
-    node.max_delay(),
-    node.delay_time(),
-    node.seed(),
-  )
+  map_node_inputs(node, input => input)
 }
 
 ///|
 /// Create a constant-value node.
 pub fn DspNode::constant(value : Double) -> DspNode {
-  DspNode(
-    DspNodeKind::Constant,
-    -1,
-    -1,
-    value,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Constant(value=Ref(value))
 }
 
 ///|
 /// Create an oscillator node with a fixed frequency.
 pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
-  DspNode(
-    DspNodeKind::Oscillator,
-    -1,
-    -1,
-    freq,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    waveform,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Oscillator(waveform~, frequency=Ref(freq))
 }
 
 ///|
 /// Create an oscillator node that reads frequency from another node (FM mode).
 pub fn DspNode::oscillator_from(input : Int32, waveform : Waveform) -> DspNode {
-  DspNode(
-    DspNodeKind::Oscillator,
-    input,
-    -1,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    waveform,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  OscillatorFrom(input~, waveform~)
 }
 
 ///|
 /// Create a white-noise source node.
 pub fn DspNode::noise(seed : UInt32) -> DspNode {
-  DspNode(
-    DspNodeKind::Noise,
-    -1,
-    -1,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0,
-    0,
-    seed,
-  )
+  Noise(seed~)
 }
 
 ///|
 /// Create a node that plays a recorded waveform from the compile context's
-/// sample store (ADR-0026): sample `number` (value0) at MIDI `pitch` (value1),
-/// times `speed` (value2), from `begin` (value3) to `end` (value4) as
-/// fractions of the waveform. At the waveform's root pitch and speed 1 it
-/// plays the waveform as recorded; a number with no waveform plays silence.
+/// sample store (ADR-0026): sample `number` at MIDI `pitch`, times `speed`,
+/// from `begin` to `end` as fractions of the waveform. At the waveform's root
+/// pitch and speed 1 it plays the waveform as recorded; a number with no
+/// waveform plays silence.
 pub fn DspNode::sample_player(
   number~ : Double,
   pitch~ : Double,
@@ -447,20 +459,12 @@ pub fn DspNode::sample_player(
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
 ) -> DspNode {
-  DspNode(
-    DspNodeKind::SamplePlayer,
-    -1,
-    -1,
-    number,
-    pitch,
-    speed,
-    begin,
-    end,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
+  SamplePlayer(
+    number=Ref(number),
+    pitch=Ref(pitch),
+    speed=Ref(speed),
+    begin=Ref(begin),
+    end=Ref(end),
   )
 }
 
@@ -476,20 +480,11 @@ pub fn DspNode::adsr(
   sustain~ : Double,
   release~ : Double,
 ) -> DspNode {
-  DspNode(
-    DspNodeKind::Adsr,
-    -1,
-    -1,
-    attack,
-    decay,
-    sustain,
-    release,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
+  Adsr(
+    attack=Ref(attack),
+    decay=Ref(decay),
+    sustain=Ref(sustain),
+    release=Ref(release),
   )
 }
 
@@ -501,21 +496,7 @@ pub fn DspNode::biquad(
   cutoff_hz~ : Double,
   q~ : Double,
 ) -> DspNode {
-  DspNode(
-    DspNodeKind::Biquad,
-    input,
-    -1,
-    cutoff_hz,
-    q,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    mode,
-    0.0,
-    0.0,
-    0U,
-  )
+  Biquad(input~, mode~, cutoff=Ref(cutoff_hz), q=Ref(q))
 }
 
 ///|
@@ -526,41 +507,13 @@ pub fn DspNode::delay(
   delay~ : Double = max_delay,
   feedback~ : Double = 0.0,
 ) -> DspNode {
-  DspNode(
-    DspNodeKind::Delay,
-    input,
-    -1,
-    feedback,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    max_delay,
-    delay,
-    0U,
-  )
+  Delay(input~, max_delay~, delay_time=Ref(delay), feedback=Ref(feedback))
 }
 
 ///|
 /// Create an in-place gain node from one upstream node.
 pub fn DspNode::gain(input : Int32, amount : Double) -> DspNode {
-  DspNode(
-    DspNodeKind::Gain,
-    input,
-    -1,
-    amount,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Gain(input~, envelope=None, amount=Ref(amount))
 }
 
 ///|
@@ -571,142 +524,44 @@ pub fn DspNode::envelope_gain(
   envelope~ : Int32,
   amount~ : Double,
 ) -> DspNode {
-  DspNode(
-    DspNodeKind::Gain,
-    input,
-    envelope,
-    amount,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Gain(input~, envelope=Some(envelope), amount=Ref(amount))
 }
 
 ///|
 /// Create a sample-wise multiply node from two upstream nodes.
 pub fn DspNode::mul(left : Int32, right : Int32) -> DspNode {
-  DspNode(
-    DspNodeKind::Mul,
-    left,
-    right,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Mul(left~, right~)
 }
 
 ///|
 /// Create a mix node from two upstream nodes.
 pub fn DspNode::mix(left : Int32, right : Int32) -> DspNode {
-  DspNode(
-    DspNodeKind::Mix,
-    left,
-    right,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Mix(left~, right~)
 }
 
 ///|
 /// Create a clip node from one upstream node.
 pub fn DspNode::clip(input : Int32, threshold : Double) -> DspNode {
-  DspNode(
-    DspNodeKind::Clip,
-    input,
-    -1,
-    threshold,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Clip(input~, threshold=Ref(threshold))
 }
 
 ///|
 /// Mark the final output node.
 pub fn DspNode::output(input : Int32) -> DspNode {
-  DspNode(
-    DspNodeKind::Output,
-    input,
-    -1,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Output(input~)
 }
 
 ///|
 /// Create a pan node: one mono upstream node, panned to stereo.
 pub fn DspNode::pan(input : Int32, position : Double) -> DspNode {
-  DspNode(
-    DspNodeKind::Pan,
-    input,
-    -1,
-    position,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  Pan(input~, position=Ref(position))
 }
 
 ///|
 /// Create a fixed-policy stereo-to-mono fold-down node from one stereo
 /// upstream node.
 pub fn DspNode::stereo_mixdown(input : Int32) -> DspNode {
-  DspNode(
-    DspNodeKind::StereoMixDown,
-    input,
-    -1,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    0.0,
-    Waveform::Sine,
-    BiquadMode::LowPass,
-    0.0,
-    0.0,
-    0U,
-  )
+  StereoMixDown(input~)
 }
 
 ///|
@@ -729,63 +584,23 @@ pub fn GraphControl::set_param(
 }
 
 ///|
-pub fn remap_node_inputs(node : DspNode, remap : FixedArray[Int32]) -> DspNode {
-  node_with_inputs(
-    node,
-    input0=remapped_input(node.input0, remap),
-    input1=remapped_input(node.input1, remap),
-  )
-}
-
-///|
-pub fn node_with_inputs(
-  node : DspNode,
-  input0~ : Int32,
-  input1~ : Int32,
-) -> DspNode {
-  DspNode(
-    node.kind,
-    input0,
-    input1,
-    node.value0,
-    node.value1,
-    node.value2,
-    node.value3,
-    node.value4,
-    node.waveform,
-    node.filter_mode,
-    node.max_delay,
-    node.delay_time,
-    node.seed,
-  )
-}
-
-///|
-pub fn node_with_offset_inputs(node : DspNode, offset : Int32) -> DspNode {
-  let input0 = if node.input0 >= 0 { node.input0 + offset } else { node.input0 }
-  let input1 = if node.input1 >= 0 { node.input1 + offset } else { node.input1 }
-  node_with_inputs(node, input0~, input1~)
-}
-
-///|
 /// What a settable parameter accepts: the one statement of parameter
-/// domains. A host's raw value is checked against it (`contains`); a bound
-/// score value is projected into it (`project`).
+/// domains, in the parse rules of the `@dsp` types the graph compiles to. A
+/// document admits a value in its domain at some sample rate
+/// (`contains_at_some_rate`); a host's raw value is checked at the graph's
+/// rate (`contains`); a bound score value is projected into it (`project`).
 #derive(Eq, Debug)
 pub(all) enum ParamDomain {
-  /// Any finite value.
   Finite
-  /// Finite and at least 0: envelope times in seconds.
+  /// Envelope stage times in seconds.
   NonNegative
-  /// From 0 to 1: envelope sustain.
+  /// Envelope sustain.
   UnitInterval
-  /// Finite and above 0: clip threshold, filter Q.
+  /// Clip threshold, filter Q.
   Positive
-  /// Above 0 and below the Nyquist frequency of the graph's sample rate.
   Cutoff
-  /// Within the delay line's stable feedback range.
   Feedback
-  /// Seconds from 0 to the node's maximum delay, which is finite and above 0.
+  /// Delay time in seconds, up to the node's maximum delay.
   DelayTime(Double)
 }
 
@@ -796,45 +611,36 @@ pub extend ParamDomain with Eq::{not_equal, equal}
 pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// The value field of a node that holds a parameter.
-priv enum ParamField {
-  Value0
-  Value1
-  Value2
-  Value3
-  Value4
-  DelayTimeField
-  NotSettable
-}
-
-///|
-/// The field holding `node`'s `param`, or `NotSettable` when the node's kind
-/// has no such parameter.
-fn param_field(node : DspNode, param : GraphParam) -> ParamField {
-  match (node.kind, param) {
-    (Constant, Value) | (Gain, Amount) | (Pan, Position) | (Clip, Threshold) =>
-      Value0
-    // An oscillator driven by an input reads its frequency from that input.
-    (Oscillator, Frequency) if node.input0 < 0 => Value0
-    (Biquad, Cutoff)
-    | (Delay, Feedback)
-    | (Adsr, Attack)
-    | (SamplePlayer, Number) => Value0
-    (Biquad, Q) | (Adsr, Decay) | (SamplePlayer, Pitch) => Value1
-    (Adsr, Sustain) | (SamplePlayer, Speed) => Value2
-    (Adsr, Release) | (SamplePlayer, Begin) => Value3
-    (SamplePlayer, End) => Value4
-    (Delay, DelayTime) => DelayTimeField
-    _ => NotSettable
+/// The cell holding `node`'s `param`, or `None` when the node has no such
+/// parameter.
+pub fn node_param(node : DspNode, param : GraphParam) -> Ref[Double]? {
+  match (node, param) {
+    (Constant(value~), Value) => Some(value)
+    (Oscillator(frequency~, ..), Frequency) => Some(frequency)
+    (Adsr(attack~, ..), Attack) => Some(attack)
+    (Adsr(decay~, ..), Decay) => Some(decay)
+    (Adsr(sustain~, ..), Sustain) => Some(sustain)
+    (Adsr(release~, ..), Release) => Some(release)
+    (Biquad(cutoff~, ..), Cutoff) => Some(cutoff)
+    (Biquad(q~, ..), Q) => Some(q)
+    (Delay(delay_time~, ..), DelayTime) => Some(delay_time)
+    (Delay(feedback~, ..), Feedback) => Some(feedback)
+    (Gain(amount~, ..), Amount) => Some(amount)
+    (Clip(threshold~, ..), Threshold) => Some(threshold)
+    (Pan(position~, ..), Position) => Some(position)
+    (SamplePlayer(number~, ..), Number) => Some(number)
+    (SamplePlayer(pitch~, ..), Pitch) => Some(pitch)
+    (SamplePlayer(speed~, ..), Speed) => Some(speed)
+    (SamplePlayer(begin~, ..), Begin) => Some(begin)
+    (SamplePlayer(end~, ..), End) => Some(end)
+    _ => None
   }
 }
 
 ///|
 /// The domain of `node`'s `param`, or `None` when the param is not settable.
 pub fn param_domain(node : DspNode, param : GraphParam) -> ParamDomain? {
-  if param_field(node, param) is NotSettable {
-    return None
-  }
+  guard node_param(node, param) is Some(_) else { return None }
   Some(
     match param {
       Value
@@ -851,15 +657,45 @@ pub fn param_domain(node : DspNode, param : GraphParam) -> ParamDomain? {
       Threshold | Q => Positive
       Cutoff => ParamDomain::Cutoff
       Feedback => ParamDomain::Feedback
-      DelayTime => ParamDomain::DelayTime(node.max_delay)
+      DelayTime => {
+        guard node is Delay(max_delay~, ..) else { return None }
+        ParamDomain::DelayTime(max_delay)
+      }
     },
   )
 }
 
 ///|
+/// The first of `node`'s settable parameters outside its domain at every
+/// sample rate, with its value.
+pub fn invalid_param(node : DspNode) -> (GraphParam, Double)? {
+  for param in all_graph_params {
+    guard param_domain(node, param) is Some(domain) &&
+      node_param(node, param) is Some(cell) else {
+      continue
+    }
+    guard domain.contains_at_some_rate(cell.val) else {
+      return Some((param, cell.val))
+    }
+  }
+  None
+}
+
+///|
 /// Does `node` accept SetParam on `param`?
 pub fn node_accepts_param(node : DspNode, param : GraphParam) -> Bool {
-  !(param_field(node, param) is NotSettable)
+  node_param(node, param) is Some(_)
+}
+
+///|
+/// Write `source`'s parameters into the cells of `node`, a copy of `source`.
+pub fn restore_node_params(node : DspNode, source : DspNode) -> Unit {
+  for param in all_graph_params {
+    if node_param(node, param) is Some(cell) &&
+      node_param(source, param) is Some(value) {
+      cell.val = value.val
+    }
+  }
 }
 
 ///|
@@ -889,24 +725,44 @@ fn below(value : Double) -> Double {
 }
 
 ///|
-/// Whether `value` lies in the domain, at `sample_rate`.
-pub fn ParamDomain::contains(
+/// Whether `value` lies in the domain at some sample rate.
+pub fn ParamDomain::contains_at_some_rate(
   self : ParamDomain,
   value : Double,
-  sample_rate : Double,
 ) -> Bool {
   match self {
     Finite => @dsp.is_finite(value)
-    NonNegative => @dsp.is_finite(value) && value >= 0.0
-    UnitInterval => value >= 0.0 && value <= 1.0
-    Positive => @dsp.is_finite(value) && value > 0.0
-    Cutoff => value > 0.0 && value < sample_rate * NYQUIST_RATIO
-    Feedback =>
-      value >= -@dsp.max_feedback_amount() &&
-      value <= @dsp.max_feedback_amount()
+    NonNegative => @dsp.is_finite(value) && @dsp.is_stage_length(value)
+    UnitInterval => @dsp.is_sustain_level(value)
+    Positive | Cutoff => @dsp.is_finite_positive(value)
+    Feedback => @dsp.is_feedback_amount(value)
     DelayTime(max) =>
       @dsp.is_finite_positive(max) && value >= 0.0 && value <= max
   }
+}
+
+///|
+/// Whether `value`, in the domain at some sample rate, lies in it at
+/// `sample_rate`.
+pub fn ParamDomain::admits_at(
+  self : ParamDomain,
+  value : Double,
+  sample_rate : @dsp.SampleRate,
+) -> Bool {
+  match self {
+    Cutoff => @dsp.is_cutoff_frequency(value, sample_rate)
+    _ => true
+  }
+}
+
+///|
+/// Whether `value` lies in the domain at `sample_rate`.
+pub fn ParamDomain::contains(
+  self : ParamDomain,
+  value : Double,
+  sample_rate : @dsp.SampleRate,
+) -> Bool {
+  self.contains_at_some_rate(value) && self.admits_at(value, sample_rate)
 }
 
 ///|
@@ -915,59 +771,18 @@ pub fn ParamDomain::contains(
 pub fn ParamDomain::project(
   self : ParamDomain,
   value : Double,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> Double {
   match self {
     Finite => between(value, -MAX_FINITE, MAX_FINITE)
     NonNegative => between(value, 0.0, MAX_FINITE)
     UnitInterval => between(value, 0.0, 1.0)
     Positive => between(value, MIN_POSITIVE, MAX_FINITE)
-    Cutoff => between(value, MIN_POSITIVE, below(sample_rate * NYQUIST_RATIO))
+    Cutoff =>
+      between(value, MIN_POSITIVE, below(sample_rate.hz() * NYQUIST_RATIO))
     Feedback =>
       between(value, -@dsp.max_feedback_amount(), @dsp.max_feedback_amount())
     DelayTime(max) => between(value, 0.0, max)
-  }
-}
-
-///|
-/// Set `node`'s `param` to `value` in place. The param is settable and
-/// `value` lies in its domain.
-pub fn set_node_param(
-  node : DspNode,
-  param : GraphParam,
-  value : Double,
-) -> Unit {
-  match param_field(node, param) {
-    Value0 => node.value0 = value
-    Value1 => node.value1 = value
-    Value2 => node.value2 = value
-    Value3 => node.value3 = value
-    Value4 => node.value4 = value
-    DelayTimeField => node.delay_time = value
-    NotSettable => ()
-  }
-}
-
-///|
-/// `node`'s `param` as a Double; `NaN` when the param is not settable.
-pub fn node_param(node : DspNode, param : GraphParam) -> Double {
-  match param_field(node, param) {
-    Value0 => node.value0
-    Value1 => node.value1
-    Value2 => node.value2
-    Value3 => node.value3
-    Value4 => node.value4
-    DelayTimeField => node.delay_time
-    NotSettable => @double.not_a_number
-  }
-}
-
-///|
-fn remapped_input(input : Int32, remap : FixedArray[Int32]) -> Int32 {
-  if input >= 0 {
-    remap[input]
-  } else {
-    -1
   }
 }
 

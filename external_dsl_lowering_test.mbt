@@ -92,16 +92,24 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
   let current_template = @moondsp.AnalyzedGraph::analyze(
     @moondsp.GraphDocument::of([
       ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-      ("amp", @moondsp.DspNode::gain("osc", 1.0 / 0.0)),
-      ("out", @moondsp.DspNode::output("amp")),
+      (
+        "lpf",
+        @moondsp.DspNode::biquad(
+          input="osc",
+          mode=LowPass,
+          cutoff_hz=30000.0,
+          q=0.707,
+        ),
+      ),
+      ("out", @moondsp.DspNode::output("lpf")),
     ]),
   )
   match @moondsp.Dsp::compile_result(current_template, context) {
     Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
-      @debug.assert_eq(node, "amp")
-      @debug.assert_eq(kind, @moondsp.DspNodeKind::Gain)
-      @debug.assert_eq(param, @moondsp.GraphParam::Amount)
-      @debug.assert_eq(value, 1.0 / 0.0)
+      @debug.assert_eq(node, "lpf")
+      @debug.assert_eq(kind, @moondsp.DspNodeKind::Biquad)
+      @debug.assert_eq(param, @moondsp.GraphParam::Cutoff)
+      @debug.assert_eq(value, 30000.0)
     }
     _ => fail("expected invalid generated graph to report InvalidParamValue")
   }

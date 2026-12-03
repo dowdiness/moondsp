@@ -4,8 +4,8 @@ test "copied envelope history retains destination timing" {
     sample_rate=@dsp.SampleRate(1000.0),
     block_size=16,
   )
-  let old = @dsp.Adsr(attack=100.0, decay=100.0, sustain=0.5, release=100.0)
-  let next = @dsp.Adsr(attack=200.0, decay=200.0, sustain=0.25, release=200.0)
+  let old = adsr(100.0, 100.0, 0.5, 100.0)
+  let next = adsr(200.0, 200.0, 0.25, 200.0)
   old.gate_on()
   for _ in 0..<10 {
     ignore(old.tick(context))
@@ -20,8 +20,8 @@ test "copied envelope history retains destination timing" {
 
 ///|
 test "copied delay history retains destination settings and storage ownership" {
-  let old = @dsp.DelayLine(8, delay_samples=1, feedback=0.0)
-  let next = @dsp.DelayLine(8, delay_samples=3, feedback=0.5)
+  let old = delay_line(8, 1)
+  let next = delay_line(8, 3, feedback=0.5)
   for sample in [1.0, 2.0, 3.0, 4.0] {
     ignore(old.tick(sample))
   }
@@ -34,7 +34,7 @@ test "copied delay history retains destination settings and storage ownership" {
   assert_eq(next.tick(0.0), 3.0)
   assert_eq(next.tick(0.0), 4.0)
   assert_eq(next.tick(0.0), 1.0)
-  let incompatible = @dsp.DelayLine(4, delay_samples=1)
+  let incompatible = delay_line(4, 1)
   assert_false(incompatible.copy_state_from(next))
   assert_eq(incompatible.tick(0.0), 0.0)
 }

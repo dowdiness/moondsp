@@ -615,14 +615,13 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
     block_size=SMALL_BLOCK_SIZE,
   )
   let oscillator = freq_hz => {
-    @graph.AnalyzedGraph::analyze(
-      @graph.GraphDocument::of([
-        ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, freq_hz)),
-        ("out", @graph.DspNode::output("osc")),
-      ]) catch {
-        _ => abort("document")
-      },
-    )
+    let document = @graph.GraphDocument::of([
+      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, freq_hz)),
+      ("out", @graph.DspNode::output("osc")),
+    ]) catch {
+      _ => return None
+    }
+    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
   }
   let set = freq_hz => {
     @graph.GraphControl::set_param("osc", @graph.GraphParam::Frequency, freq_hz)
@@ -631,7 +630,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
     fn(input : (UInt64, Array[(UInt32, UInt64, UInt64)])) {
       let (initial_bits, writes) = input
       let initial = any_double(initial_bits)
-      let compiled = @graph.Dsp::compile(oscillator(initial), context)
+      let compiled = oscillator(initial)
       guard (compiled is Some(_)) == @dsp.is_finite(initial) else {
         return false
       }

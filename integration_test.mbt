@@ -185,16 +185,23 @@ test "voice chain stays bounded across note on and release" {
     block_size=16,
   )
   let osc = @moondsp.Oscillator()
-  let env = @moondsp.Adsr(attack=0.0, decay=0.0, sustain=0.5, release=240.0)
+  let env = @moondsp.Adsr(
+    attack=@moondsp.StageLength(0.0),
+    decay=@moondsp.StageLength(0.0),
+    sustain=@moondsp.SustainLevel(0.5),
+    release=@moondsp.StageLength(240.0),
+  )
   let filter = @moondsp.Biquad()
   let gain = @moondsp.Gain()
-  let delay = @moondsp.DelayLine(4, delay_samples=2)
+  let delay = @moondsp.DelayLine(@moondsp.DelaySamples(2, capacity=4))
   let clip = @moondsp.Clip()
   let signal = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
 
-  assert_true(
-    filter.update(context, @moondsp.BiquadMode::LowPass, 1200.0, 0.707),
+  filter.update(
+    @moondsp.BiquadMode::LowPass,
+    @moondsp.CutoffFrequency(1200.0, context.sample_rate()),
+    @moondsp.QFactor(0.707),
   )
 
   env.gate_on()
@@ -264,8 +271,10 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   let tone = @moondsp.AudioBuffer::filled(16)
   let noise_bus = @moondsp.AudioBuffer::filled(16)
 
-  assert_true(
-    filter.update(context, @moondsp.BiquadMode::HighPass, 800.0, 0.707),
+  filter.update(
+    @moondsp.BiquadMode::HighPass,
+    @moondsp.CutoffFrequency(800.0, context.sample_rate()),
+    @moondsp.QFactor(0.707),
   )
 
   osc.process_waveform(
@@ -304,7 +313,12 @@ test "stereo voice path with pan stays balanced and bounded" {
     block_size=16,
   )
   let osc = @moondsp.Oscillator()
-  let env = @moondsp.Adsr(attack=0.0, decay=0.0, sustain=0.6, release=480.0)
+  let env = @moondsp.Adsr(
+    attack=@moondsp.StageLength(0.0),
+    decay=@moondsp.StageLength(0.0),
+    sustain=@moondsp.SustainLevel(0.6),
+    release=@moondsp.StageLength(480.0),
+  )
   let filter = @moondsp.Biquad()
   let gain = @moondsp.Gain()
   let pan = @moondsp.Pan()
@@ -315,7 +329,11 @@ test "stereo voice path with pan stays balanced and bounded" {
   let left = @moondsp.AudioBuffer::filled(16)
   let right = @moondsp.AudioBuffer::filled(16)
 
-  assert_true(filter.update(context, @moondsp.BiquadMode::BandPass, 900.0, 0.9))
+  filter.update(
+    @moondsp.BiquadMode::BandPass,
+    @moondsp.CutoffFrequency(900.0, context.sample_rate()),
+    @moondsp.QFactor(0.9),
+  )
 
   env.gate_on()
   osc.process_waveform(
@@ -1151,7 +1169,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
 
   assert_true(
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::replace_node(
+      @moondsp.GraphTopologyEdit::Replace(
         "gain",
         @moondsp.DspNode::gain("constant", 0.75),
       ),
@@ -1211,10 +1229,9 @@ test "compiled graph topology edit rewires rebuilt mono graphs" {
 
   assert_true(
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::rewire_input(
+      @moondsp.GraphTopologyEdit::Replace(
         "mix_a",
-        @moondsp.GraphTopologyInputSlot::Input1,
-        "constant_a",
+        @moondsp.DspNode::mix("gain_a", "constant_a"),
       ),
     )
     is Ok(_),
@@ -1250,14 +1267,16 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::insert_node(
+    topology.queue_topology_edits([
+      @moondsp.GraphTopologyEdit::Insert(
         "gain",
         @moondsp.DspNode::gain("constant", HALF_GAIN),
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
       ),
-    )
+      @moondsp.GraphTopologyEdit::Replace(
+        "out",
+        @moondsp.DspNode::output("gain"),
+      ),
+    ])
     is Ok(_),
   )
   topology.process(context, first_block)
@@ -1294,14 +1313,7 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::delete_node(
-        "gain",
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
-        replacement="constant",
-      ),
-    )
+    topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
     is Ok(_),
   )
   topology.process(context, first_block)
@@ -1346,14 +1358,16 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   let restored_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::insert_node(
+    topology.queue_topology_edits([
+      @moondsp.GraphTopologyEdit::Insert(
         "gain",
         @moondsp.DspNode::gain("constant", HALF_GAIN),
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
       ),
-    )
+      @moondsp.GraphTopologyEdit::Replace(
+        "out",
+        @moondsp.DspNode::output("gain"),
+      ),
+    ])
     is Ok(_),
   )
   topology.process(context, insert_first_block)
@@ -1361,14 +1375,7 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   topology.process(context, inserted_block)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::delete_node(
-        "gain",
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
-        replacement="constant",
-      ),
-    )
+    topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
     is Ok(_),
   )
   topology.process(context, delete_first_block)
@@ -1513,7 +1520,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
 
   assert_true(
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::replace_node(
+      @moondsp.GraphTopologyEdit::Replace(
         "pan",
         @moondsp.DspNode::pan("constant", GRAPH_STEREO_HARD_RIGHT),
       ),

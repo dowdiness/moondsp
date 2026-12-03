@@ -53,33 +53,78 @@ pub fn Biquad::copy_state_from(self : Biquad, source : Biquad) -> Unit {
 }
 
 ///|
+/// A biquad cutoff frequency at a sample rate: above 0 and below the
+/// Nyquist frequency, held as cycles per sample.
+#valtype
+pub struct CutoffFrequency {
+  priv turns : Double
+}
+
+///|
+pub fn CutoffFrequency::CutoffFrequency(
+  hz : Double,
+  sample_rate : SampleRate,
+) -> CutoffFrequency raise DspValueError {
+  guard is_cutoff_frequency(hz, sample_rate) else {
+    raise InvalidCutoffFrequency(hz)
+  }
+  { turns: hz / sample_rate.hz(), }
+}
+
+///|
+/// `CutoffFrequency(hz, sample_rate)` for `hz` known to be in range, without
+/// raising; aborts otherwise.
+pub fn CutoffFrequency::or_abort(
+  hz : Double,
+  sample_rate : SampleRate,
+) -> CutoffFrequency {
+  guard is_cutoff_frequency(hz, sample_rate) else {
+    abort("not a cutoff frequency")
+  }
+  { turns: hz / sample_rate.hz(), }
+}
+
+///|
+/// Whether `CutoffFrequency(hz, sample_rate)` accepts `hz`.
+pub fn is_cutoff_frequency(hz : Double, sample_rate : SampleRate) -> Bool {
+  hz > 0.0 && hz < sample_rate.hz() * 0.5
+}
+
+///|
+/// A biquad resonance: finite and above 0.
+#valtype
+pub struct QFactor {
+  priv q : Double
+}
+
+///|
+pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
+  guard is_finite_positive(q) else { raise InvalidQFactor(q) }
+  { q, }
+}
+
+///|
+/// `QFactor(q)` for `q` known to be finite and above 0, without raising;
+/// aborts otherwise.
+pub fn QFactor::or_abort(q : Double) -> QFactor {
+  guard is_finite_positive(q) else { abort("not a Q factor") }
+  { q, }
+}
+
+///|
 /// Recalculate filter coefficients for the given mode, cutoff, and resonance.
-///
-/// Returns `false` and disables processing when the cutoff is not below
-/// Nyquist or the resonance is not positive.
+/// Coefficients too large for a `Double` disable processing.
 pub fn Biquad::update(
   self : Biquad,
-  context : DspContext,
   mode : BiquadMode,
-  cutoff : Double,
-  q : Double,
-) -> Bool {
-  let sample_rate = context.sample_rate().hz()
-  if !valid_biquad_params(sample_rate, cutoff, q) {
-    self.invalidate()
-    return false
-  }
-
-  // cutoff < Nyquist, so cutoff / sample_rate < 0.5 and w0 < π. Dividing
-  // first keeps a huge sample rate from overflowing the product.
-  let w0 = 2.0 * @math.PI * (cutoff / sample_rate)
+  cutoff : CutoffFrequency,
+  q : QFactor,
+) -> Unit {
+  // The cutoff is below Nyquist, so w0 < π.
+  let w0 = 2.0 * @math.PI * cutoff.turns
   let cos_w0 = @trig.cos(w0)
-  let alpha = @trig.sin(w0) / (2.0 * q)
+  let alpha = @trig.sin(w0) / (2.0 * q.q)
   let a0 = 1.0 + alpha
-  if !is_finite(a0) || a0 <= 0.0 {
-    self.invalidate()
-    return false
-  }
 
   let b0 = match mode {
     LowPass => (1.0 - cos_w0) * 0.5
@@ -109,7 +154,6 @@ pub fn Biquad::update(
   if !self.configured {
     self.invalidate()
   }
-  self.configured
 }
 
 ///|
@@ -152,20 +196,6 @@ pub fn Biquad::process(
   for index = sample_count; index < buffer.length(); index = index + 1 {
     buffer.set(index, 0.0)
   }
-}
-
-///|
-fn valid_biquad_params(
-  sample_rate : Double,
-  cutoff : Double,
-  q : Double,
-) -> Bool {
-  let nyquist = sample_rate * 0.5
-  cutoff > 0.0 &&
-  cutoff < nyquist &&
-  is_finite(cutoff) &&
-  q > 0.0 &&
-  is_finite(q)
 }
 
 ///|

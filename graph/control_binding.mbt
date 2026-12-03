@@ -261,7 +261,7 @@ pub fn[K : Eq] BoundTemplate::of(
           Err(@template.ParamTargetError::NodeEliminated) =>
             return Err(OrphanBinding(binding.key, node))
         }
-        let value = @model.node_param(graph.raw().node_at(raw.node), raw.param)
+        let value = @model.node_param(graph.raw().node_at(raw.node), raw.param).unwrap().val
         (Graph({ raw, }, unit~, scale~), unit.invert(value / scale))
       }
     }

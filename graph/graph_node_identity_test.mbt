@@ -37,14 +37,7 @@ test "deleting a node keeps every surviving node's state" {
     controller.process(ctx, out)
   }
   assert_true(
-    controller.queue_topology_edit(
-      @graph.GraphTopologyEdit::delete_node(
-        "trim",
-        retarget="out",
-        slot=Input0,
-        replacement="osc",
-      ),
-    )
+    controller.queue_topology_edit(@graph.GraphTopologyEdit::Delete("trim"))
     is Ok(_),
   )
   controller.process(ctx, out)
@@ -65,14 +58,7 @@ test "a binding follows its node's name across an edit" {
     ("sum", @graph.DspNode::mix("trim", "high")),
     ("out", @graph.DspNode::output("sum")),
   ])
-  let edited = doc.edit([
-    @graph.GraphTopologyEdit::delete_node(
-      "trim",
-      retarget="sum",
-      slot=Input0,
-      replacement="low",
-    ),
-  ])
+  let edited = doc.edit([@graph.GraphTopologyEdit::Delete("trim")])
   let template = @graph.AnalyzedGraph::analyze(edited)
   let map = @graph.BoundTemplate::of(template, [
       @graph.ControlBinding::graph(key="pitch", node="high", param=Frequency),

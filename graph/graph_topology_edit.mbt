@@ -1,152 +1,82 @@
 ///|
-/// Input slot selector for fixed-length topology rewiring.
-#derive(Eq, Debug)
-pub(all) enum GraphTopologyInputSlot {
-  Input0
-  Input1
-}
-
-///|
-pub extend GraphTopologyInputSlot with Eq::{not_equal, equal}
-
-///|
-pub extend GraphTopologyInputSlot with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-/// A topology edit of a `GraphDocument`, addressing nodes by name.
+/// A topology edit of a `GraphDocument`, addressing entries by name.
 pub(all) enum GraphTopologyEdit {
-  ReplaceNode(String, DspNode)
-  RewireInput(String, GraphTopologyInputSlot, String)
-  InsertNode(String, DspNode, String, GraphTopologyInputSlot)
-  DeleteNode(String, String, GraphTopologyInputSlot, String)
-  InsertChain(Array[(String, DspNode)], String, GraphTopologyInputSlot)
-  DeleteChain(String, String, String, GraphTopologyInputSlot, String)
+  /// Add an entry at the end, wired by the node's own inputs.
+  Insert(String, DspNode)
+  /// The named entry becomes this node, wired by its own inputs.
+  Replace(String, DspNode)
+  /// Remove the entry; every input that read it reads its first input instead.
+  Delete(String)
 }
 
 ///|
-/// Replace the node named `node`, including its kind and input wiring.
-pub fn GraphTopologyEdit::replace_node(
-  node : String,
-  replacement : DspNode,
-) -> GraphTopologyEdit {
-  ReplaceNode(node, replacement)
+/// Why a topology edit cannot apply to a document.
+#derive(Debug)
+pub(all) enum GraphTopologyEditError {
+  UnknownNode(String)
+  DuplicateNode(String)
+  RetiredNode(String)
+  UnknownInput(String, String)
+  DeletedNodeHasNoInput(String)
 }
 
 ///|
-/// Rewire one input of the node named `node` to the node named `source`.
-pub fn GraphTopologyEdit::rewire_input(
-  node : String,
-  slot : GraphTopologyInputSlot,
-  source : String,
-) -> GraphTopologyEdit {
-  RewireInput(node, slot, source)
+pub extend GraphTopologyEditError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub impl Show for GraphTopologyEditError with fn output(self, logger) {
+  logger.write_string(@debug.to_string(self))
 }
 
 ///|
-/// Add the unary `node`, named `name`, into input `slot` of the node named
-/// `retarget`: the new node reads what that input read, and the input reads
-/// the new node. The names `node` itself gives its inputs are not used.
-pub fn GraphTopologyEdit::insert_node(
-  name : String,
-  node : DspNode,
-  retarget~ : String,
-  slot~ : GraphTopologyInputSlot,
-) -> GraphTopologyEdit {
-  InsertNode(name, node, retarget, slot)
-}
+pub extend GraphTopologyEditError with Show::{to_string, output}
 
 ///|
-/// Remove the unary node named `node`, whose one consumer is input `slot` of
-/// the node named `retarget`; that input reads the node named `replacement`.
-pub fn GraphTopologyEdit::delete_node(
-  node : String,
-  retarget~ : String,
-  slot~ : GraphTopologyInputSlot,
-  replacement~ : String,
-) -> GraphTopologyEdit {
-  DeleteNode(node, retarget, slot, replacement)
-}
-
-///|
-/// Add a chain of unary nodes into input `slot` of the node named
-/// `retarget`: the first reads what that input read, each next node reads the
-/// one before, and the input reads the last. The names the nodes themselves
-/// give their inputs are not used.
-pub fn GraphTopologyEdit::insert_chain(
-  chain : Array[(String, DspNode)],
-  retarget~ : String,
-  slot~ : GraphTopologyInputSlot,
-) -> GraphTopologyEdit {
-  InsertChain(chain, retarget, slot)
-}
-
-///|
-/// Remove the chain of unary nodes from `start` to `end`, each feeding the
-/// next, whose one consumer is input `slot` of the node named `retarget`;
-/// that input reads the node named `replacement`.
-pub fn GraphTopologyEdit::delete_chain(
-  start~ : String,
-  end~ : String,
-  retarget~ : String,
-  slot~ : GraphTopologyInputSlot,
-  replacement~ : String,
-) -> GraphTopologyEdit {
-  DeleteChain(start, end, retarget, slot, replacement)
-}
-
-///|
-fn GraphTopologyInputSlot::to_model(
-  self : GraphTopologyInputSlot,
-) -> @model.GraphTopologyInputSlot {
-  match self {
-    Input0 => @model.GraphTopologyInputSlot::Input0
-    Input1 => @model.GraphTopologyInputSlot::Input1
-  }
-}
-
-///|
-fn graph_topology_input_slot_from_model(
-  slot : @model.GraphTopologyInputSlot,
-) -> GraphTopologyInputSlot {
-  match slot {
-    @model.GraphTopologyInputSlot::Input0 => GraphTopologyInputSlot::Input0
-    @model.GraphTopologyInputSlot::Input1 => GraphTopologyInputSlot::Input1
-  }
-}
-
-///|
-/// This node with each named input at placeholder position 0: its shape
-/// (which inputs it has), for queries and for edits that rewire it.
-fn DspNode::shape(self : DspNode) -> @model.DspNode {
-  @model.node_with_inputs(
-    self.body,
-    input0=if self.input0 is Some(_) { 0 } else { -1 },
-    input1=if self.input1 is Some(_) { 0 } else { -1 },
-  )
-}
-
-///|
-/// Apply `edit` to the internal document `raw`.
+/// Apply this edit, edit `index` of its batch, to the internal document `raw`.
 fn GraphTopologyEdit::apply_to(
   self : GraphTopologyEdit,
   raw : @authoring.GraphDocument,
-) -> @authoring.GraphDocument raise @authoring.GraphDocumentError {
+  index : Int32,
+) -> @authoring.GraphDocument raise GraphDocumentError {
   match self {
-    ReplaceNode(node, replacement) =>
-      raw.replace_node(node, replacement.resolve(raw.names()))
-    RewireInput(node, slot, source) =>
-      raw.rewire_input(node, slot.to_model(), source)
-    InsertNode(name, node, retarget, slot) =>
-      raw.insert_node(name, node.shape(), retarget, slot.to_model())
-    DeleteNode(node, retarget, slot, replacement) =>
-      raw.delete_node(node, retarget, slot.to_model(), replacement)
-    InsertChain(chain, retarget, slot) =>
-      raw.insert_chain(
-        chain.map(entry => (entry.0, entry.1.shape())),
-        retarget,
-        slot.to_model(),
-      )
-    DeleteChain(start, end, retarget, slot, replacement) =>
-      raw.delete_chain(start, end, retarget, slot.to_model(), replacement)
+    Insert(name, node) => {
+      guard @authoring.is_node_name(name) else { raise InvalidNodeId(name) }
+      guard raw.position(name) < 0 else {
+        raise Topology(index, DuplicateNode(name))
+      }
+      guard !raw.contains_retired_node(name) else {
+        raise Topology(index, RetiredNode(name))
+      }
+      node.check_params(name)
+      let end = raw.length()
+      match
+        node.resolve(input => {
+          if input == name {
+            end
+          } else {
+            raw.position(input)
+          }
+        }) {
+        Ok(resolved) => raw.insert(name, resolved)
+        Err(input) => raise Topology(index, UnknownInput(name, input))
+      }
+    }
+    Replace(name, node) => {
+      let position = raw.position(name)
+      guard position >= 0 else { raise Topology(index, UnknownNode(name)) }
+      node.check_params(name)
+      match node.resolve(input => raw.position(input)) {
+        Ok(resolved) => raw.replace(position, resolved)
+        Err(input) => raise Topology(index, UnknownInput(name, input))
+      }
+    }
+    Delete(name) => {
+      let position = raw.position(name)
+      guard position >= 0 else { raise Topology(index, UnknownNode(name)) }
+      guard raw.delete(position) is Some(deleted) else {
+        raise Topology(index, DeletedNodeHasNoInput(name))
+      }
+      deleted
+    }
   }
 }

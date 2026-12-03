@@ -12,7 +12,7 @@
 #   GraphTopologyInputSlot, and Node* traits as facade-visible duplicates that
 #   mirror model semantics. The conversion code and wbtests cover behavior;
 #   this script covers public surface parity.
-# - Internal-only model helpers such as node_with_value0/remap_node_inputs are
+# - Internal-only model helpers such as map_node_inputs/node_param are
 #   intentionally not part of the facade parity set.
 # - Facade DspNode inputs are node names (`String`); the model keeps positions
 #   (`Int32`). DspNode signatures are compared with that one substitution.

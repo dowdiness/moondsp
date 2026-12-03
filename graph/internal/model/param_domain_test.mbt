@@ -1,6 +1,6 @@
 ///|
 test "projecting any value lands in the domain" {
-  let sample_rate = 48000.0
+  let sample_rate = @dsp.SampleRate(48000.0)
   let domains : Array[@model.ParamDomain] = [
     Finite,
     NonNegative,

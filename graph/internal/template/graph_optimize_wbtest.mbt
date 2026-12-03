@@ -28,8 +28,7 @@ test "fold constants: Mul(Constant, Constant) -> Constant" {
   ]
   let (optimized, _) = analyzed_optimized_graph(nodes)
   @debug.assert_eq(optimized.length(), 2) // Constant(12) + Output
-  assert_true(optimized[0].kind() is @model.DspNodeKind::Constant)
-  @debug.assert_eq(optimized[0].value0(), 12.0)
+  assert_true(optimized[0] == @model.DspNode::constant(12.0))
 }
 
 ///|
@@ -77,8 +76,7 @@ test "fold constants: pure arithmetic folds beneath retained Gain" {
   ]
   let (optimized, index_map) = analyzed_optimized_graph(nodes)
   @debug.assert_eq(optimized.length(), 3)
-  assert_true(optimized[0].kind() is @model.DspNodeKind::Constant)
-  @debug.assert_eq(optimized[0].value0(), 12.0)
+  assert_true(optimized[0] == @model.DspNode::constant(12.0))
   assert_true(optimized[1].kind() is @model.DspNodeKind::Gain)
   assert_true(optimized[2].kind() is @model.DspNodeKind::Output)
   @debug.assert_eq(index_map[0], -1)

@@ -18,8 +18,8 @@ pub(all) suberror GraphDocumentError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
   MissingNodeId(String)
-  RetiredNodeId(String)
   Topology(Int32, GraphTopologyEditError)
+  InvalidParamValue(String, GraphParam, Double)
 }
 pub fn GraphDocumentError::output(Self, &Logger) -> Unit
 pub fn GraphDocumentError::to_repr(Self) -> @debug.Repr
@@ -173,18 +173,14 @@ pub fn DspNode::can_insert_after(Self) -> Bool
 pub fn DspNode::clip(String, Double) -> Self
 pub fn DspNode::constant(Double) -> Self
 pub fn DspNode::delay(input~ : String, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
-pub fn DspNode::delay_time(Self) -> Double
 pub fn DspNode::envelope_gain(input~ : String, envelope~ : String, amount~ : Double) -> Self
 pub fn DspNode::equal(Self, Self) -> Bool
-pub fn DspNode::filter_mode(Self) -> @dsp.BiquadMode
 pub fn DspNode::fold_value(Self, Double, Double) -> Double
 pub fn DspNode::gain(String, Double) -> Self
-pub fn DspNode::input0(Self) -> String?
-pub fn DspNode::input1(Self) -> String?
+pub fn DspNode::inputs(Self) -> Array[String]
 pub fn DspNode::is_foldable(Self) -> Bool
 pub fn DspNode::is_stateful(Self) -> Bool
 pub fn DspNode::kind(Self) -> DspNodeKind
-pub fn DspNode::max_delay(Self) -> Double
 pub fn DspNode::mix(String, String) -> Self
 pub fn DspNode::mul(String, String) -> Self
 pub fn DspNode::noise(UInt32) -> Self
@@ -194,14 +190,7 @@ pub fn DspNode::oscillator_from(String, @dsp.Waveform) -> Self
 pub fn DspNode::output(String) -> Self
 pub fn DspNode::pan(String, Double) -> Self
 pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
-pub fn DspNode::seed(Self) -> UInt32
 pub fn DspNode::stereo_mixdown(String) -> Self
-pub fn DspNode::value0(Self) -> Double
-pub fn DspNode::value1(Self) -> Double
-pub fn DspNode::value2(Self) -> Double
-pub fn DspNode::value3(Self) -> Double
-pub fn DspNode::value4(Self) -> Double
-pub fn DspNode::waveform(Self) -> @dsp.Waveform
 pub impl NodeEditable for DspNode
 pub impl NodeFoldable for DspNode
 pub impl NodeStateful for DspNode
@@ -246,12 +235,12 @@ pub struct GraphBuilder {
   // private fields
 }
 pub fn GraphBuilder::adsr(Double, Double, Double, Double) -> Self
-pub fn GraphBuilder::analyze(Self) -> AnalyzedGraph
+pub fn GraphBuilder::analyze(Self) -> AnalyzedGraph raise GraphDocumentError
 pub fn GraphBuilder::biquad(Self, @dsp.BiquadMode, Double, Double) -> Self
 pub fn GraphBuilder::clip(Self, Double) -> Self
 pub fn GraphBuilder::constant(Double) -> Self
 pub fn GraphBuilder::delay(Self, Double, Double, Double) -> Self
-pub fn GraphBuilder::document(Self) -> GraphDocument
+pub fn GraphBuilder::document(Self) -> GraphDocument raise GraphDocumentError
 pub fn GraphBuilder::gain(Self, Double) -> Self
 pub fn GraphBuilder::mix(Self, Self) -> Self
 pub fn GraphBuilder::mul(Self, Self) -> Self
@@ -271,7 +260,6 @@ pub(all) enum GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
-  InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   InvalidFeedbackEdge(String, String, Int32)
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)
@@ -356,34 +344,18 @@ pub fn GraphParam::to_string(Self) -> String
 pub impl Show for GraphParam
 
 pub(all) enum GraphTopologyEdit {
-  ReplaceNode(String, DspNode)
-  RewireInput(String, GraphTopologyInputSlot, String)
-  InsertNode(String, DspNode, String, GraphTopologyInputSlot)
-  DeleteNode(String, String, GraphTopologyInputSlot, String)
-  InsertChain(Array[(String, DspNode)], String, GraphTopologyInputSlot)
-  DeleteChain(String, String, String, GraphTopologyInputSlot, String)
+  Insert(String, DspNode)
+  Replace(String, DspNode)
+  Delete(String)
 }
-pub fn GraphTopologyEdit::delete_chain(start~ : String, end~ : String, retarget~ : String, slot~ : GraphTopologyInputSlot, replacement~ : String) -> Self
-pub fn GraphTopologyEdit::delete_node(String, retarget~ : String, slot~ : GraphTopologyInputSlot, replacement~ : String) -> Self
-pub fn GraphTopologyEdit::insert_chain(Array[(String, DspNode)], retarget~ : String, slot~ : GraphTopologyInputSlot) -> Self
-pub fn GraphTopologyEdit::insert_node(String, DspNode, retarget~ : String, slot~ : GraphTopologyInputSlot) -> Self
-pub fn GraphTopologyEdit::replace_node(String, DspNode) -> Self
-pub fn GraphTopologyEdit::rewire_input(String, GraphTopologyInputSlot, String) -> Self
 
 #derive(@debug.Debug)
 pub(all) enum GraphTopologyEditError {
-  UnsupportedInputSlot(String, GraphTopologyInputSlot, DspNodeKind)
-  UnsupportedInsertTemplate(DspNodeKind)
-  EmptyInsertChain
-  UnsupportedChainNode(Int32, DspNodeKind)
-  InvalidDeleteRange(String, String)
-  ReplacementSourceInDeletedRange(String)
-  DeleteNodeRequiresUnary(String, DspNodeKind)
-  DeleteNodeRequiresSingleConsumer(String)
-  DeleteNodeConsumerMismatch(String, String)
-  DeleteChainRequiresUnary(String, DspNodeKind)
-  DeleteChainRequiresSingleConsumer(String)
-  DeleteChainConsumerMismatch(String, String, String)
+  UnknownNode(String)
+  DuplicateNode(String)
+  RetiredNode(String)
+  UnknownInput(String, String)
+  DeletedNodeHasNoInput(String)
 }
 pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
 pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr

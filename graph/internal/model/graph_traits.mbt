@@ -20,10 +20,7 @@ pub trait NodeEditable: NodeFoldable {
 
 ///|
 pub impl NodeFoldable for DspNode with fn is_foldable(self) -> Bool {
-  match self.kind {
-    Constant | Mul | Mix | Gain | Clip => true
-    _ => false
-  }
+  self is (Constant(_) | Mul(_) | Mix(_) | Gain(_) | Clip(_))
 }
 
 ///|
@@ -35,22 +32,26 @@ pub impl NodeFoldable for DspNode with fn fold_value(
   input0 : Double,
   input1 : Double,
 ) -> Double {
-  match self.kind {
-    Constant => self.value0
-    Mul => input0 * input1
-    Mix => input0 + input1
-    Gain => input0 * self.value0
-    Clip => input0.clamp(min=-self.value0, max=self.value0)
+  match self {
+    Constant(value~) => value.val
+    Mul(_) => input0 * input1
+    Mix(_) => input0 + input1
+    Gain(amount~, ..) => input0 * amount.val
+    Clip(threshold~, ..) => input0.clamp(min=-threshold.val, max=threshold.val)
     _ => 0.0
   }
 }
 
 ///|
 pub impl NodeStateful for DspNode with fn is_stateful(self) -> Bool {
-  match self.kind {
-    Oscillator | Noise | SamplePlayer | Adsr | Biquad | Delay => true
-    _ => false
-  }
+  self
+  is (Oscillator(_)
+  | OscillatorFrom(_)
+  | Noise(_)
+  | SamplePlayer(_)
+  | Adsr(_)
+  | Biquad(_)
+  | Delay(_))
 }
 
 ///|
@@ -58,10 +59,7 @@ pub extend DspNode with NodeStateful::{is_stateful}
 
 ///|
 pub impl NodeEditable for DspNode with fn can_insert_after(self) -> Bool {
-  match self.kind {
-    Output => false
-    _ => true
-  }
+  !(self is Output(_))
 }
 
 ///|
@@ -69,10 +67,7 @@ pub extend DspNode with NodeEditable::{can_insert_after, can_delete}
 
 ///|
 pub impl NodeEditable for DspNode with fn can_delete(self) -> Bool {
-  match self.kind {
-    Output => false
-    _ => self.input1 < 0
-  }
+  !(self is (Output(_) | Mul(_) | Mix(_) | Gain(envelope=Some(_), ..)))
 }
 
 ///|

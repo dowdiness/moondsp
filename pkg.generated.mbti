@@ -76,7 +76,11 @@ pub using @graph {type ControlUnit}
 
 pub using @control {type ControlValue}
 
+pub using @dsp {type CutoffFrequency}
+
 pub using @dsp {type DelayLine}
+
+pub using @dsp {type DelaySamples}
 
 pub using @dsp {type DemoSource}
 
@@ -95,6 +99,8 @@ pub using @graph {type DspTopologyController}
 pub using @dsp {type DspValueError}
 
 pub using @dsp {type EnvStage}
+
+pub using @dsp {type FeedbackAmount}
 
 pub using @voice {type FollowError}
 
@@ -154,6 +160,8 @@ pub using @graph {type ParamTarget}
 
 pub using @dsp {type PhaseStep}
 
+pub using @dsp {type QFactor}
+
 pub using @identity {type Revision}
 
 pub using @dsp {type SampleLimit}
@@ -166,6 +174,8 @@ pub using @dsp {type SampleStore}
 
 pub using @identity {type StableIdError}
 
+pub using @dsp {type StageLength}
+
 pub using @dsp {type Stereo}
 
 pub using @graph {type StereoDsp}
@@ -175,6 +185,8 @@ pub using @graph {type StereoDspHotSwap}
 pub using @graph {type StereoDspTopologyController}
 
 pub using @dsp {type StereoReverb}
+
+pub using @dsp {type SustainLevel}
 
 pub using @voice {type VoiceControlError}
 

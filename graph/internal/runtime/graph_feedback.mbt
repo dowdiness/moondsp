@@ -11,7 +11,7 @@ fn CompiledGraph::process_feedback_graph_impl(
   clear_compiled_buffers(self.buffers)
   clear_compiled_buffers(self.left_buffers)
   clear_compiled_buffers(self.right_buffers)
-  self.prepare_feedback_biquads(context)
+  self.prepare_feedback_biquads()
   let sample_values = self.sample_values
   let left_sv = self.left_sample_values
   let right_sv = self.right_sample_values
@@ -23,8 +23,8 @@ fn CompiledGraph::process_feedback_graph_impl(
   let sample_rate = context.sample_rate()
   for i = 0; i < self.nodes.length(); i = i + 1 {
     if self.nodes[i] is Pan(position~, ..) {
-      self.pan_left_gains[i] = @dsp.pan_left_gain(position)
-      self.pan_right_gains[i] = @dsp.pan_right_gain(position)
+      self.pan_left_gains[i] = @dsp.pan_left_gain(position.val)
+      self.pan_right_gains[i] = @dsp.pan_right_gain(position.val)
     }
   }
   for sample_index = 0
@@ -36,8 +36,8 @@ fn CompiledGraph::process_feedback_graph_impl(
       let back0 = self.back_edge_input0_source[node_index]
       match self.nodes[node_index] {
         Constant(value~) => {
-          sample_values[node_index] = value
-          self.buffers[node_index].set(sample_index, value)
+          sample_values[node_index] = value.val
+          self.buffers[node_index].set(sample_index, value.val)
         }
         OscillatorFrom(input~, waveform~, osc~) => {
           let frequency = self_register_input_sample(
@@ -54,7 +54,10 @@ fn CompiledGraph::process_feedback_graph_impl(
         }
         Oscillator(frequency~, waveform~, osc~) => {
           let value = tick_frequency_signal(
-            osc, waveform, frequency, sample_rate,
+            osc,
+            waveform,
+            frequency.val,
+            sample_rate,
           )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
@@ -65,7 +68,13 @@ fn CompiledGraph::process_feedback_graph_impl(
           self.buffers[node_index].set(sample_index, value)
         }
         SamplePlayer(number~, pitch~, speed~, begin~, end~, player~) => {
-          let value = player.tick(number~, pitch~, speed~, begin~, end~)
+          let value = player.tick(
+            number=number.val,
+            pitch=pitch.val,
+            speed=speed.val,
+            begin=begin.val,
+            end=end.val,
+          )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
@@ -86,7 +95,7 @@ fn CompiledGraph::process_feedback_graph_impl(
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Delay(input~, line~) => {
+        Delay(input~, line~, ..) => {
           let value = line.tick(
             self_register_input_sample(
               sample_values,
@@ -105,7 +114,7 @@ fn CompiledGraph::process_feedback_graph_impl(
               input,
               back0,
             ) *
-            amount
+            amount.val
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
@@ -149,7 +158,7 @@ fn CompiledGraph::process_feedback_graph_impl(
               input,
               back0,
             ),
-            threshold,
+            threshold.val,
           )
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
@@ -185,14 +194,14 @@ fn CompiledGraph::process_feedback_graph_impl(
               input,
               back0,
             ) *
-            amount
+            amount.val
           let right = self_register_stereo_input_right(
               right_sv,
               self.self_right_values,
               input,
               back0,
             ) *
-            amount
+            amount.val
           left_sv[node_index] = left
           right_sv[node_index] = right
           self.left_buffers[node_index].set(sample_index, left)
@@ -206,7 +215,7 @@ fn CompiledGraph::process_feedback_graph_impl(
               input,
               back0,
             ),
-            threshold,
+            threshold.val,
           )
           let right = clip_feedback_sample(
             self_register_stereo_input_right(
@@ -215,7 +224,7 @@ fn CompiledGraph::process_feedback_graph_impl(
               input,
               back0,
             ),
-            threshold,
+            threshold.val,
           )
           left_sv[node_index] = left
           right_sv[node_index] = right
@@ -244,7 +253,7 @@ fn CompiledGraph::process_feedback_graph_impl(
           self.left_buffers[node_index].set(sample_index, left)
           self.right_buffers[node_index].set(sample_index, right)
         }
-        StereoDelay(input~, left=left_line, right=right_line) => {
+        StereoDelay(input~, left=left_line, right=right_line, ..) => {
           let left = left_line.tick(
             self_register_stereo_input_left(
               left_sv,
@@ -355,28 +364,38 @@ fn process_graph_biquad(
   context : DspContext,
   buffer : AudioBuffer,
   mode : BiquadMode,
-  cutoff : Double,
-  q : Double,
+  cutoff : @dsp.CutoffFrequency,
+  q : @dsp.QFactor,
 ) -> Unit {
-  if !biquad.update(context, mode, cutoff, q) {
-    buffer.fill(0.0)
-    return
-  }
+  biquad.update(mode, cutoff, q)
   biquad.process(context, buffer)
 }
 
 ///|
-fn CompiledGraph::prepare_feedback_biquads(
-  self : CompiledGraph,
-  context : DspContext,
-) -> Unit {
+/// The cutoff in `cell`, in its domain at `sample_rate`.
+fn cutoff_frequency(
+  cell : Ref[Double],
+  sample_rate : @dsp.SampleRate,
+) -> @dsp.CutoffFrequency {
+  @dsp.CutoffFrequency::or_abort(cell.val, sample_rate)
+}
+
+///|
+fn CompiledGraph::prepare_feedback_biquads(self : CompiledGraph) -> Unit {
+  let sample_rate = self.compile_sample_rate
   for node in self.nodes {
     match node {
       Biquad(mode~, cutoff~, q~, filter~, ..) =>
-        ignore(filter.update(context, mode, cutoff, q))
+        filter.update(
+          mode,
+          cutoff_frequency(cutoff, sample_rate),
+          @dsp.QFactor::or_abort(q.val),
+        )
       StereoBiquad(mode~, cutoff~, q~, left~, right~, ..) => {
-        ignore(left.update(context, mode, cutoff, q))
-        ignore(right.update(context, mode, cutoff, q))
+        let cutoff = cutoff_frequency(cutoff, sample_rate)
+        let q = @dsp.QFactor::or_abort(q.val)
+        left.update(mode, cutoff, q)
+        right.update(mode, cutoff, q)
       }
       _ => ()
     }

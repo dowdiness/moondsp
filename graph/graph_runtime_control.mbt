@@ -410,7 +410,12 @@ pub fn DspTopologyController::apply_control(
   self : DspTopologyController,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(self.raw.apply_control(control.raw()))
+  let raw = control.raw()
+  let result = graph_control_result_from_runtime(self.raw.apply_control(raw))
+  if result is Ok(_) {
+    self.document.apply_control(raw)
+  }
+  result
 }
 
 ///|
@@ -419,9 +424,14 @@ pub fn DspTopologyController::apply_controls(
   self : DspTopologyController,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.raw.apply_controls(graph_controls_to_model(controls)),
-  )
+  let raw = graph_controls_to_model(controls)
+  let result = graph_control_result_from_runtime(self.raw.apply_controls(raw))
+  if result is Ok(_) {
+    for control in raw {
+      self.document.apply_control(control)
+    }
+  }
+  result
 }
 
 ///|
@@ -459,7 +469,12 @@ pub fn StereoDspTopologyController::apply_control(
   self : StereoDspTopologyController,
   control : GraphControl,
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(self.raw.apply_control(control.raw()))
+  let raw = control.raw()
+  let result = graph_control_result_from_runtime(self.raw.apply_control(raw))
+  if result is Ok(_) {
+    self.document.apply_control(raw)
+  }
+  result
 }
 
 ///|
@@ -469,9 +484,14 @@ pub fn StereoDspTopologyController::apply_controls(
   self : StereoDspTopologyController,
   controls : Array[GraphControl],
 ) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.raw.apply_controls(graph_controls_to_model(controls)),
-  )
+  let raw = graph_controls_to_model(controls)
+  let result = graph_control_result_from_runtime(self.raw.apply_controls(raw))
+  if result is Ok(_) {
+    for control in raw {
+      self.document.apply_control(control)
+    }
+  }
+  result
 }
 
 ///|

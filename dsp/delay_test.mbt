@@ -1,6 +1,18 @@
 ///|
+fn delay_line(
+  capacity : Int32,
+  delay_samples : Int32,
+  feedback~ : Double = 0.0,
+) -> @dsp.DelayLine raise {
+  @dsp.DelayLine(
+    @dsp.DelaySamples(delay_samples, capacity~),
+    feedback=@dsp.FeedbackAmount(feedback),
+  )
+}
+
+///|
 test "delay line delays impulse by delay_samples" {
-  let delay = @dsp.DelayLine(8, delay_samples=3)
+  let delay = delay_line(8, 3)
   assert_true(delay.tick(1.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
@@ -10,14 +22,14 @@ test "delay line delays impulse by delay_samples" {
 
 ///|
 test "delay with zero delay_samples is passthrough" {
-  let delay = @dsp.DelayLine(8, delay_samples=0)
+  let delay = delay_line(8, 0)
   assert_true(delay.tick(0.5) == 0.5)
   assert_true(delay.tick(0.7) == 0.7)
 }
 
 ///|
 test "delay with max delay_samples uses full buffer" {
-  let delay = @dsp.DelayLine(4, delay_samples=4)
+  let delay = delay_line(4, 4)
   assert_true(delay.tick(1.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
@@ -27,7 +39,7 @@ test "delay with max delay_samples uses full buffer" {
 
 ///|
 test "delay feedback accumulates energy" {
-  let delay = @dsp.DelayLine(2, delay_samples=1, feedback=0.5)
+  let delay = delay_line(2, 1, feedback=0.5)
   let first = delay.tick(1.0)
   assert_true(first == 0.0)
   let second = delay.tick(0.0)
@@ -38,18 +50,18 @@ test "delay feedback accumulates energy" {
 
 ///|
 test "delay set_delay_samples changes delay mid-stream" {
-  let delay = @dsp.DelayLine(8, delay_samples=2)
+  let delay = delay_line(8, 2)
   ignore(delay.tick(1.0))
   ignore(delay.tick(0.0))
   assert_true(delay.tick(0.0) == 1.0)
-  delay.set_delay_samples(1)
+  delay.set_delay_samples(@dsp.DelaySamples(1, capacity=8))
   ignore(delay.tick(0.5))
   assert_true(delay.tick(0.0) == 0.5)
 }
 
 ///|
 test "delay reset returns silence for unwritten samples" {
-  let delay = @dsp.DelayLine(4, delay_samples=1, feedback=0.5)
+  let delay = delay_line(4, 1, feedback=0.5)
   ignore(delay.tick(1.0))
   ignore(delay.tick(0.0))
   delay.reset()
@@ -59,7 +71,7 @@ test "delay reset returns silence for unwritten samples" {
 
 ///|
 test "delay reset keeps configured delay and feedback" {
-  let delay = @dsp.DelayLine(8, delay_samples=3, feedback=0.25)
+  let delay = delay_line(8, 3, feedback=0.25)
   ignore(delay.tick(1.0))
   delay.reset()
   assert_eq(delay.delay_samples(), 3)
@@ -72,7 +84,7 @@ test "delay reset keeps configured delay and feedback" {
 
 ///|
 test "delay reset silences stale wrap-around content" {
-  let delay = @dsp.DelayLine(4, delay_samples=2, feedback=0.0)
+  let delay = delay_line(4, 2)
   // Fill and wrap so every physical slot holds a non-zero value.
   ignore(delay.tick(1.0))
   ignore(delay.tick(2.0))
@@ -88,11 +100,11 @@ test "delay reset silences stale wrap-around content" {
 
 ///|
 test "delay reset then length change still reads silence until written" {
-  let delay = @dsp.DelayLine(8, delay_samples=1, feedback=0.9)
+  let delay = delay_line(8, 1, feedback=0.9)
   ignore(delay.tick(1.0))
   ignore(delay.tick(1.0))
   delay.reset()
-  delay.set_delay_samples(4)
+  delay.set_delay_samples(@dsp.DelaySamples(4, capacity=8))
   assert_true(delay.tick(0.5) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
   assert_true(delay.tick(0.0) == 0.0)
@@ -102,7 +114,7 @@ test "delay reset then length change still reads silence until written" {
 
 ///|
 test "delay reset blocks feedback from stale samples" {
-  let delay = @dsp.DelayLine(4, delay_samples=1, feedback=0.9)
+  let delay = delay_line(4, 1, feedback=0.9)
   ignore(delay.tick(1.0))
   ignore(delay.tick(0.0))
   delay.reset()
@@ -176,7 +188,9 @@ fn assert_delay_operations(
         physical_reference_reset(reference)
       }
       SetDelay(delay_samples) => {
-        actual.set_delay_samples(delay_samples)
+        actual.set_delay_samples(
+          @dsp.DelaySamples(delay_samples, capacity=actual.max_delay_samples()),
+        )
         reference.delay_samples = delay_samples
       }
     }
@@ -185,7 +199,7 @@ fn assert_delay_operations(
 
 ///|
 test "delay reset matches physical reference across state transitions" {
-  let actual = @dsp.DelayLine(5, delay_samples=2, feedback=0.5)
+  let actual = delay_line(5, 2, feedback=0.5)
   let reference = new_physical_delay_reference(2, 0.5)
   let operations : Array[DelayOperation] = [
     Tick(1.0),
@@ -214,7 +228,7 @@ test "delay reset matches physical reference across state transitions" {
 
 ///|
 test "delay reset matches physical reference at capacity one" {
-  let actual = @dsp.DelayLine(1, delay_samples=1, feedback=0.25)
+  let actual = delay_line(1, 1, feedback=0.25)
   let reference = new_physical_delay_reference(1, 0.25)
   let operations : Array[DelayOperation] = [
     Tick(1.0),

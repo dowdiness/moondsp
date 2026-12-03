@@ -16,6 +16,17 @@ fn any_double(bits : UInt64) -> Double {
 }
 
 ///|
+/// The error `GraphDocument::of(entries)` raises, or `None` if it accepts them.
+fn document_error(
+  entries : Array[(String, @graph.DspNode)],
+) -> @graph.GraphDocumentError? {
+  ignore(@graph.GraphDocument::of(entries)) catch {
+    error => return Some(error)
+  }
+  None
+}
+
+///|
 const ADSR_TEST_SAMPLE_RATE : Double = 1000.0
 
 ///|

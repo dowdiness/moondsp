@@ -141,23 +141,6 @@ test "B6: adsr_nodes preserves authoring order" {
 }
 
 ///|
-test "AnalyzedGraph equality treats unchanged NaN templates as equal" {
-  let left = AnalyzedGraph::analyze(
-    GraphDocument::of([
-      ("constant", DspNode::constant(0.0 / 0.0)),
-      ("out", DspNode::output("constant")),
-    ]),
-  )
-  let right = AnalyzedGraph::analyze(
-    GraphDocument::of([
-      ("constant", DspNode::constant(0.0 / 0.0)),
-      ("out", DspNode::output("constant")),
-    ]),
-  )
-  assert_true(left == right)
-}
-
-///|
 test "AnalyzedGraph equality keeps authoring-only dead nodes visible" {
   let left = AnalyzedGraph::analyze(
     GraphDocument::of([

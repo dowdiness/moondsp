@@ -5,6 +5,15 @@ let topo_edit_gain : @ref.Ref[Double] = Ref(BROWSER_COMPILED_DEFAULT_GAIN)
 let topo_edit_inserted : @ref.Ref[Bool] = Ref(false)
 
 ///|
+/// Inserts so far, naming each inserted node: a deleted name cannot return.
+let topo_edit_insertions : @ref.Ref[Int32] = Ref(0)
+
+///|
+fn topo_edit_inserted_name() -> String {
+  "inserted_gain_\{topo_edit_insertions.val}"
+}
+
+///|
 let compiled_topology_edit : GraphSlot[@moondsp.DspTopologyController, MonoOut] = GraphSlot(
   output=MonoOut(),
   compile=fn(ctx) {
@@ -50,15 +59,19 @@ pub fn queue_compiled_topology_edit() -> Bool {
       "compiled_topology_edit.queue: insert already queued",
     )
   }
+  topo_edit_insertions.val += 1
+  let inserted = topo_edit_inserted_name()
   match
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::insert_node(
-        "inserted_gain",
+    topology.queue_topology_edits([
+      @moondsp.GraphTopologyEdit::Insert(
+        inserted,
         @moondsp.DspNode::gain("level", BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN),
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
       ),
-    ) {
+      @moondsp.GraphTopologyEdit::Replace(
+        "out",
+        @moondsp.DspNode::output(inserted),
+      ),
+    ]) {
     Ok(_) => {
       topo_edit_inserted.val = true
       clear_browser_error()
@@ -85,12 +98,7 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
   }
   match
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::delete_node(
-        "inserted_gain",
-        retarget="out",
-        slot=@moondsp.GraphTopologyInputSlot::Input0,
-        replacement="level",
-      ),
+      @moondsp.GraphTopologyEdit::Delete(topo_edit_inserted_name()),
     ) {
     Ok(_) => {
       topo_edit_inserted.val = false

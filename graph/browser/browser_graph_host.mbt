@@ -92,7 +92,6 @@ fn graph_compile_error_node_index(
   match error {
     WrongChannels(name, _, _)
     | InvalidParamValue(name, _, _, _)
-    | InvalidDelayTime(name, _, _)
     | UnreachableNode(name)
     | InvalidFeedbackEdge(name, _, _)
     | DuplicateFeedbackInput(name, _) => @model.name_position(names, name)

@@ -28,10 +28,10 @@ fn fold_constants(
   let n = nodes.length()
   // Bail out if nodes are not in topological order (forward references present)
   for i = 0; i < n; i = i + 1 {
-    let node = nodes[i]
-    if (node.input0() >= 0 && node.input0() >= i) ||
-      (node.input1() >= 0 && node.input1() >= i) {
-      return (nodes, FixedArray::makei(n, fn(i) { i }), false)
+    for input in nodes[i].inputs() {
+      if input >= i {
+        return (nodes, FixedArray::makei(n, fn(i) { i }), false)
+      }
     }
   }
   let folded : Array[@model.DspNode] = []
@@ -40,61 +40,31 @@ fn fold_constants(
   for i = 0; i < n; i = i + 1 {
     let node = nodes[i]
     if is_optimizer_fold_candidate(node) {
-      // Check if all inputs are Constant in the folded array
-      let has_input0 = node.input0() >= 0
-      let has_input1 = node.input1() >= 0
-      let input0_is_const = if has_input0 {
-        let mapped = index_map[node.input0()]
-        mapped >= 0 && folded[mapped].kind() is @model.DspNodeKind::Constant
-      } else {
-        true
-      }
-      let input1_is_const = if has_input1 {
-        let mapped = index_map[node.input1()]
-        mapped >= 0 && folded[mapped].kind() is @model.DspNodeKind::Constant
-      } else {
-        true
-      }
-      if input0_is_const && input1_is_const {
-        // Get input values
-        let v0 = if has_input0 {
-          folded[index_map[node.input0()]].value0()
+      let inputs = node.inputs()
+      let values = inputs.filter_map(input => {
+        if folded[index_map[input]] is Constant(value~) {
+          Some(value.val)
         } else {
-          0.0
+          None
         }
-        let v1 = if has_input1 {
-          folded[index_map[node.input1()]].value0()
-        } else {
-          0.0
-        }
-        let result = @model.node_fold_value(node, v0, v1)
-        // Skip folding if result is non-finite
-        if !@dsp.is_finite(result) {
-          // Fall through to keep node as-is
-        } else {
-          let new_index = folded.length()
-          folded.push(@model.DspNode::constant(result))
-          index_map[i] = new_index
-          changed = true
-          continue
-        }
+      })
+      let result = @model.node_fold_value(
+        node,
+        values.get(0).unwrap_or(0.0),
+        values.get(1).unwrap_or(0.0),
+      )
+      // Keep the node when an input is not constant or the folded value is
+      // non-finite
+      if values.length() == inputs.length() && @dsp.is_finite(result) {
+        let new_index = folded.length()
+        folded.push(@model.DspNode::constant(result))
+        index_map[i] = new_index
+        changed = true
+        continue
       }
-    }
-    // Keep node as-is, remapping inputs
-    let new_input0 = if node.input0() >= 0 {
-      index_map[node.input0()]
-    } else {
-      -1
-    }
-    let new_input1 = if node.input1() >= 0 {
-      index_map[node.input1()]
-    } else {
-      -1
     }
     let new_index = folded.length()
-    folded.push(
-      @model.node_with_inputs(node, input0=new_input0, input1=new_input1),
-    )
+    folded.push(@model.map_node_inputs(node, input => index_map[input]))
     index_map[i] = new_index
   }
   (folded, index_map, changed)
@@ -139,19 +109,8 @@ fn eliminate_dead(
     }
   }
   // Remap inputs in live nodes
-  let remap = index_map
   let result = live.map(node => {
-    let new_input0 = if node.input0() >= 0 && node.input0() < remap.length() {
-      remap[node.input0()]
-    } else {
-      -1
-    }
-    let new_input1 = if node.input1() >= 0 && node.input1() < remap.length() {
-      remap[node.input1()]
-    } else {
-      -1
-    }
-    @model.node_with_inputs(node, input0=new_input0, input1=new_input1)
+    @model.map_node_inputs(node, input => index_map[input])
   })
   (result, index_map, true)
 }
@@ -166,16 +125,12 @@ fn mark_reachable(
   let stack : Array[Int32] = [start]
   while !stack.is_empty() {
     let index = stack.pop().unwrap()
-    if index < 0 || index >= nodes.length() || reachable[index] {
+    if reachable[index] {
       continue
     }
     reachable[index] = true
-    let node = nodes[index]
-    if node.input0() >= 0 {
-      stack.push(node.input0())
-    }
-    if node.input1() >= 0 {
-      stack.push(node.input1())
+    for input in nodes[index].inputs() {
+      stack.push(input)
     }
   }
 }

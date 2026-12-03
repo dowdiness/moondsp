@@ -77,12 +77,8 @@ test "compiled dsp rejects stereo gain, clip, filter and delay" {
 }
 
 ///|
-test "compiled dsp rejects non-finite adsr parameters" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
+test "GraphDocument::of rejects non-finite adsr parameters" {
+  let error = document_error([
     (
       "env",
       @graph.DspNode::adsr(
@@ -94,56 +90,17 @@ test "compiled dsp rejects non-finite adsr parameters" {
     ),
     ("out", @graph.DspNode::output("env")),
   ])
-
-  assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
-    is None,
-  )
+  assert_true(error is Some(InvalidParamValue("env", Attack, _)))
 }
 
 ///|
-test "compiled dsp rejects non-finite constants" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let nan = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(0.0 / 0.0)),
-    ("out", @graph.DspNode::output("src")),
-  ])
-  let inf = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(1.0 / 0.0)),
-    ("out", @graph.DspNode::output("src")),
-  ])
-
-  assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(nan), context) is None,
-  )
-  assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(inf), context) is None,
-  )
-}
-
-///|
-test "compile_result reports non-finite constant parameter" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(0.0 / 0.0)),
-    ("out", @graph.DspNode::output("constant")),
-  ])
-
-  match
-    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
-    Err(@graph.GraphCompileError::InvalidParamValue(name, kind, param, value)) => {
-      @debug.assert_eq(name, "constant")
-      @debug.assert_eq(kind, @graph.DspNodeKind::Constant)
-      @debug.assert_eq(param, @graph.GraphParam::Value)
-      assert_true(value.is_nan())
-    }
-    _ => fail("expected InvalidParamValue for NaN constant")
+test "GraphDocument::of rejects non-finite constants" {
+  for value in [0.0 / 0.0, 1.0 / 0.0] {
+    let error = document_error([
+      ("src", @graph.DspNode::constant(value)),
+      ("out", @graph.DspNode::output("src")),
+    ])
+    assert_true(error is Some(InvalidParamValue("src", Value, _)))
   }
 }
 
@@ -155,17 +112,26 @@ test "compile_result maps optimized errors back to authoring names" {
   )
   let document = @graph.GraphDocument::of([
     ("unused", @graph.DspNode::constant(QUARTER_SAMPLE)),
-    ("nan", @graph.DspNode::constant(0.0 / 0.0)),
-    ("out", @graph.DspNode::output("nan")),
+    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
+    (
+      "filter",
+      @graph.DspNode::biquad(
+        input="src",
+        mode=LowPass,
+        cutoff_hz=30000.0,
+        q=0.707,
+      ),
+    ),
+    ("out", @graph.DspNode::output("filter")),
   ])
 
   match
     @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
     Err(@graph.GraphCompileError::InvalidParamValue(name, kind, param, value)) => {
-      @debug.assert_eq(name, "nan")
-      @debug.assert_eq(kind, @graph.DspNodeKind::Constant)
-      @debug.assert_eq(param, @graph.GraphParam::Value)
-      assert_true(value.is_nan())
+      @debug.assert_eq(name, "filter")
+      @debug.assert_eq(kind, @graph.DspNodeKind::Biquad)
+      @debug.assert_eq(param, @graph.GraphParam::Cutoff)
+      @debug.assert_eq(value, 30000.0)
     }
     _ => fail("expected name-indexed InvalidParamValue")
   }
@@ -369,68 +335,36 @@ test "compiled dsp compile preserves named authoring controls" {
 }
 
 ///|
-test "compile_result rejects a delay node with zero max delay" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
+test "GraphDocument::of rejects a delay node with zero max delay" {
+  let error = document_error([
     ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
     ("delay", @graph.DspNode::delay(input="src", max_delay=0.0)),
     ("out", @graph.DspNode::output("delay")),
   ])
-  match
-    @graph.Dsp::compile_result(@graph.AnalyzedGraph::analyze(document), context) {
-    Err(@graph.GraphCompileError::InvalidDelayTime(name, delay, max_delay)) => {
-      @debug.assert_eq(name, "delay")
-      @debug.assert_eq(delay, 0.0)
-      @debug.assert_eq(max_delay, 0.0)
-    }
-    _ => fail("expected InvalidDelayTime")
-  }
+  assert_true(error is Some(InvalidParamValue("delay", DelayTime, 0.0)))
 }
 
 ///|
-test "compiled graphs reject delay feedback outside live supported range" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let mono = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
-    (
-      "delay",
-      @graph.DspNode::delay(
-        input="src",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-        feedback=CLAMPED_HIGH_DELAY_FEEDBACK,
+test "GraphDocument::of rejects delay feedback outside the supported range" {
+  for feedback in [CLAMPED_HIGH_DELAY_FEEDBACK, CLAMPED_LOW_DELAY_FEEDBACK] {
+    let error = document_error([
+      ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+      (
+        "delay",
+        @graph.DspNode::delay(
+          input="src",
+          max_delay=MAX_DELAY,
+          delay=DELAY_TIME,
+          feedback~,
+        ),
       ),
-    ),
-    ("out", @graph.DspNode::output("delay")),
-  ])
-  let stereo = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("pan", @graph.DspNode::pan("src", PAN_CENTER)),
-    (
-      "delay",
-      @graph.DspNode::delay(
-        input="pan",
-        max_delay=MAX_DELAY,
-        delay=DELAY_TIME,
-        feedback=CLAMPED_LOW_DELAY_FEEDBACK,
-      ),
-    ),
-    ("out", @graph.DspNode::output("delay")),
-  ])
-
-  assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(mono), context) is None,
-  )
-  assert_true(
-    @graph.StereoDsp::compile(@graph.AnalyzedGraph::analyze(stereo), context)
-    is None,
-  )
+      ("out", @graph.DspNode::output("delay")),
+    ])
+    assert_true(
+      error is Some(InvalidParamValue("delay", Feedback, value)) &&
+      value == feedback,
+    )
+  }
 }
 
 ///|

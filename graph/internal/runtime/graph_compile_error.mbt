@@ -5,7 +5,6 @@ pub enum GraphCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
-  InvalidDelayTime(String, Double, Double)
   UnreachableNode(String)
   InvalidFeedbackEdge(String, String, Int32)
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)
@@ -55,7 +54,7 @@ fn build_template_program(
   context : DspContext,
   output : Channels,
 ) -> Result[GraphProgram, GraphCompileError] {
-  let sample_rate = context.sample_rate().hz()
+  let sample_rate = context.sample_rate()
   let names = compiled_template.names()
   match
     authoring_graph_compile_error(
@@ -116,7 +115,7 @@ fn build_graph_program(
   output : Channels,
   node_name~ : (Int32) -> String = index => names[index],
 ) -> Result[GraphProgram, GraphCompileError] {
-  let sample_rate = context.sample_rate().hz()
+  let sample_rate = context.sample_rate()
   let output_count = count_outputs(nodes)
   if output_count == 0 {
     return Err(GraphCompileError::MissingOutput)
@@ -150,7 +149,7 @@ fn build_graph_program(
     topo_map[order[new_index]] = new_index
   }
   let fixed_nodes = FixedArray::makei(nodes.length(), index => {
-    @model.remap_node_inputs(nodes[order[index]], topo_map)
+    @model.map_node_inputs(nodes[order[index]], input => topo_map[input])
   })
   let feedback_edges = remapped_feedback_edges(raw_feedback_edges, topo_map)
   let (self_enabled, back_edge_input0_source, back_edge_input1_source) = match
@@ -162,11 +161,7 @@ fn build_graph_program(
     Some(error) => return Err(error)
     None => ()
   }
-  let channels = match
-    infer_channels(
-      fixed_nodes, order, back_edge_input0_source, back_edge_input1_source, output,
-      node_name,
-    ) {
+  let channels = match infer_channels(fixed_nodes, order, output, node_name) {
     Err(error) => return Err(error)
     Ok(channels) => channels
   }
@@ -186,13 +181,14 @@ fn build_graph_program(
 }
 
 ///|
-/// Validate the reachable authoring graph before optimization can rewrite bad
-/// references into sentinel `-1` inputs. Dead authoring nodes are ignored here
-/// so diagnostics preserve compile compatibility with optimizer elimination.
+/// The first parameter of the reachable authoring graph outside its domain
+/// at `sample_rate`, naming nodes by authoring name. Dead authoring nodes are
+/// ignored here so diagnostics preserve compile compatibility with optimizer
+/// elimination.
 fn authoring_graph_compile_error(
   nodes : Array[DspNode],
   names : FixedArray[String],
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
 ) -> GraphCompileError? {
   let output_index = match find_single_output_index(nodes) {
     Some(index) => index
@@ -224,16 +220,12 @@ fn mark_reachable(
   let stack : Array[Int32] = [start]
   while !stack.is_empty() {
     let index = stack.pop().unwrap()
-    if index < 0 || index >= nodes.length() || reachable[index] {
+    if reachable[index] {
       continue
     }
     reachable[index] = true
-    let node = nodes[index]
-    if node.input0() >= 0 {
-      stack.push(node.input0())
-    }
-    if node.input1() >= 0 {
-      stack.push(node.input1())
+    for input in nodes[index].inputs() {
+      stack.push(input)
     }
   }
 }
@@ -251,34 +243,28 @@ fn count_outputs(nodes : Array[DspNode]) -> Int32 {
 }
 
 ///|
-/// The first of the node's settable parameters outside its domain;
-/// `node_name(index)` names the node.
+/// The first of the node's settable parameters outside its domain at
+/// `sample_rate`; `node_name(index)` names the node.
 fn invalid_params(
   index : Int32,
   node : DspNode,
-  sample_rate : Double,
+  sample_rate : @dsp.SampleRate,
   node_name : (Int32) -> String,
 ) -> GraphCompileError? {
   for param in @model.all_graph_params {
-    guard @model.param_domain(node, param) is Some(domain) else { continue }
-    let value = @model.node_param(node, param)
-    guard !domain.contains(value, sample_rate) else { continue }
+    guard @model.param_domain(node, param) is Some(domain) &&
+      @model.node_param(node, param) is Some(cell) else {
+      continue
+    }
+    let value = cell.val
+    guard !domain.admits_at(value, sample_rate) else { continue }
     return Some(
-      match domain {
-        DelayTime(max) =>
-          GraphCompileError::InvalidDelayTime(
-            node_name(index),
-            node.delay_time(),
-            max,
-          )
-        _ =>
-          GraphCompileError::InvalidParamValue(
-            node_name(index),
-            node.kind(),
-            param,
-            value,
-          )
-      },
+      GraphCompileError::InvalidParamValue(
+        node_name(index),
+        node.kind(),
+        param,
+        value,
+      ),
     )
   }
   None

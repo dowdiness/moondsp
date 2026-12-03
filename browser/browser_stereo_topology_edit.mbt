@@ -38,7 +38,7 @@ pub fn init_compiled_stereo_topology_edit_graph(
 ///|
 /// Queue the fixed browser stereo topology edit that replaces the pan node.
 /// WHY no idempotency guard (unlike mono topology_edit's `inserted` bool):
-/// replace_node is inherently idempotent — replacing with the same node is a no-op.
+/// Replace is inherently idempotent — replacing with the same node is a no-op.
 pub fn queue_compiled_stereo_topology_edit() -> Bool {
   let topology = match compiled_stereo_topology_edit.graph.val {
     Some(t) => t
@@ -47,7 +47,7 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
   }
   match
     topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::replace_node(
+      @moondsp.GraphTopologyEdit::Replace(
         "pan",
         @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN),
       ),

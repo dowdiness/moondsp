@@ -16,7 +16,7 @@ supported downstream import path and generated interface stay anchored at
 | `GraphControl` | Keep wrapped by the public facade. | Runtime control messages cross into model/runtime internals, but callers should construct and inspect them through `graph/`. |
 | `GraphControlKind` | Keep a facade enum mirrored from the model enum. | The public facade exposes stable read-only control classification without exposing internal control storage. |
 | `NodeSpanning`, `NodeFoldable`, `NodeStateful`, `NodeEditable` | Keep facade traits mirrored from model traits. | Public capability traits remain graph-owned and delegate to model semantics for `DspNode`. |
-| Internal model helpers (`node_with_*`, `remap_node_inputs`, validation helpers) | Do not re-export unless a concrete public use case appears. | They are implementation hooks for template/runtime/staging internals, not downstream authoring API. |
+| Internal model helpers (`map_node_inputs`, `clone_node`, `node_param`, validation helpers) | Do not re-export unless a concrete public use case appears. | They are implementation hooks for template/runtime/staging internals, not downstream authoring API. |
 
 This is a deliberate wrapper policy, not accidental duplication. If a future
 change re-exports any of these model types, review `graph/pkg.generated.mbti`
