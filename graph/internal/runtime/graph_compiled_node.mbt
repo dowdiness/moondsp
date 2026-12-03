@@ -1,76 +1,65 @@
 ///|
-/// A node's runtime state. Its parameters are the cells of the model node it
-/// was compiled from, which `CompiledGraph::set` writes.
+/// A node's runtime state. Its parameters are fields of its own, which
+/// `assign` writes and `reset` restores from the node it was compiled from.
 priv enum CompiledNode {
-  Constant(value~ : Ref[Double])
+  Constant(mut value~ : Double)
   Oscillator(
-    frequency~ : Ref[Double],
+    mut frequency~ : Double,
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
   OscillatorFrom(input~ : Int32, waveform~ : @dsp.Waveform, osc~ : Oscillator)
   Noise(Noise)
   SamplePlayer(
-    number~ : Ref[Double],
-    pitch~ : Ref[Double],
-    speed~ : Ref[Double],
-    begin~ : Ref[Double],
-    end~ : Ref[Double],
+    mut number~ : Double,
+    mut pitch~ : Double,
+    mut speed~ : Double,
+    mut begin~ : Double,
+    mut end~ : Double,
     player~ : @dsp.SamplePlayer,
   )
   Adsr(
-    attack~ : Ref[Double],
-    decay~ : Ref[Double],
-    sustain~ : Ref[Double],
-    release~ : Ref[Double],
+    mut attack~ : @dsp.StageLength,
+    mut decay~ : @dsp.StageLength,
+    mut sustain~ : @dsp.SustainLevel,
+    mut release~ : @dsp.StageLength,
     env~ : Adsr,
   )
   Biquad(
     input~ : Int32,
     mode~ : BiquadMode,
-    cutoff~ : Ref[@dsp.CutoffFrequency],
-    q~ : Ref[@dsp.QFactor],
+    mut cutoff~ : @dsp.CutoffFrequency,
+    mut q~ : @dsp.QFactor,
     filter~ : Biquad,
   )
-  Delay(
-    input~ : Int32,
-    delay_time~ : Ref[Double],
-    feedback~ : Ref[Double],
-    line~ : DelayLine,
-  )
-  Gain(input~ : Int32, amount~ : Ref[Double])
-  EnvelopeGain(input~ : Int32, envelope~ : Int32, amount~ : Ref[Double])
+  Delay(input~ : Int32, line~ : DelayLine)
+  Gain(input~ : Int32, mut amount~ : Double)
+  EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Double)
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32)
-  Clip(input~ : Int32, threshold~ : Ref[Double])
+  Clip(input~ : Int32, mut threshold~ : Double)
   Output(input~ : Int32)
-  Pan(input~ : Int32, position~ : Ref[Double])
-  StereoGain(input~ : Int32, amount~ : Ref[Double])
-  StereoClip(input~ : Int32, threshold~ : Ref[Double])
+  Pan(input~ : Int32, mut position~ : Double)
+  StereoGain(input~ : Int32, mut amount~ : Double)
+  StereoClip(input~ : Int32, mut threshold~ : Double)
   StereoBiquad(
     input~ : Int32,
     mode~ : BiquadMode,
-    cutoff~ : Ref[@dsp.CutoffFrequency],
-    q~ : Ref[@dsp.QFactor],
+    mut cutoff~ : @dsp.CutoffFrequency,
+    mut q~ : @dsp.QFactor,
     left~ : Biquad,
     right~ : Biquad,
   )
-  StereoDelay(
-    input~ : Int32,
-    delay_time~ : Ref[Double],
-    feedback~ : Ref[Double],
-    left~ : DelayLine,
-    right~ : DelayLine,
-  )
+  StereoDelay(input~ : Int32, left~ : DelayLine, right~ : DelayLine)
   StereoMixDown(input~ : Int32)
   StereoOutput(input~ : Int32)
 }
 
 ///|
 /// Build `node`'s runtime state for its inferred `channels` at
-/// `sample_rate`, converting its authored seconds to samples. The state reads
-/// `node`'s parameter cells, which hold values in their domains at
-/// `sample_rate`, and its inputs from `lanes`, in input order.
+/// `sample_rate`, converting its authored seconds to samples. `node`'s
+/// parameters are in their domains at `sample_rate`; the state reads its
+/// inputs from `lanes`, in input order.
 fn compile_node(
   node : DspNode,
   channels : Channels,
@@ -95,45 +84,45 @@ fn compile_node(
         player=@dsp.SamplePlayer(samples),
       )
     (Adsr(attack~, decay~, sustain~, release~), _) => {
-      let env = @dsp.Adsr::Adsr(
-        attack=@dsp.StageLength::or_abort(attack.val, sample_rate),
-        decay=@dsp.StageLength::or_abort(decay.val, sample_rate),
-        sustain=@dsp.SustainLevel::or_abort(sustain.val),
-        release=@dsp.StageLength::or_abort(release.val, sample_rate),
+      let attack = @dsp.StageLength::or_abort(attack, sample_rate)
+      let decay = @dsp.StageLength::or_abort(decay, sample_rate)
+      let sustain = @dsp.SustainLevel::or_abort(sustain)
+      let release = @dsp.StageLength::or_abort(release, sample_rate)
+      Adsr(
+        attack~,
+        decay~,
+        sustain~,
+        release~,
+        env=@dsp.Adsr::Adsr(attack~, decay~, sustain~, release~),
       )
-      Adsr(attack~, decay~, sustain~, release~, env~)
     }
     (Biquad(mode~, cutoff~, q~, ..), Mono) =>
       Biquad(
         input=lanes[0],
         mode~,
-        cutoff=Ref(@dsp.CutoffFrequency::or_abort(cutoff.val, sample_rate)),
-        q=Ref(@dsp.QFactor::or_abort(q.val)),
+        cutoff=@dsp.CutoffFrequency::or_abort(cutoff, sample_rate),
+        q=@dsp.QFactor::or_abort(q),
         filter=Biquad(),
       )
     (Biquad(mode~, cutoff~, q~, ..), Stereo) =>
       StereoBiquad(
         input=lanes[0],
         mode~,
-        cutoff=Ref(@dsp.CutoffFrequency::or_abort(cutoff.val, sample_rate)),
-        q=Ref(@dsp.QFactor::or_abort(q.val)),
+        cutoff=@dsp.CutoffFrequency::or_abort(cutoff, sample_rate),
+        q=@dsp.QFactor::or_abort(q),
         left=Biquad(),
         right=Biquad(),
       )
     (Delay(max_delay~, delay_time~, feedback~, ..), Mono) =>
       Delay(
         input=lanes[0],
-        delay_time~,
-        feedback~,
-        line=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
+        line=delay_line(max_delay, delay_time, feedback, sample_rate),
       )
     (Delay(max_delay~, delay_time~, feedback~, ..), Stereo) =>
       StereoDelay(
         input=lanes[0],
-        delay_time~,
-        feedback~,
-        left=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
-        right=delay_line(max_delay, delay_time.val, feedback.val, sample_rate),
+        left=delay_line(max_delay, delay_time, feedback, sample_rate),
+        right=delay_line(max_delay, delay_time, feedback, sample_rate),
       )
     (Gain(envelope=Some(_), amount~, ..), _) =>
       EnvelopeGain(input=lanes[0], envelope=lanes[1], amount~)
@@ -190,95 +179,131 @@ fn delay_line(
 }
 
 ///|
-/// Give an `Adsr` node's envelope its authored seconds as samples at
-/// `sample_rate`.
-fn CompiledNode::update_envelope(
-  self : CompiledNode,
-  sample_rate : @dsp.SampleRate,
-) -> Unit {
-  if self is Adsr(attack~, decay~, sustain~, release~, env~) {
-    env.set_parameters(
-      attack=@dsp.StageLength::or_abort(attack.val, sample_rate),
-      decay=@dsp.StageLength::or_abort(decay.val, sample_rate),
-      sustain=@dsp.SustainLevel::or_abort(sustain.val),
-      release=@dsp.StageLength::or_abort(release.val, sample_rate),
-    )
-  }
-}
-
-///|
-/// Update the state derived from `param` after its cell changed to `value`,
-/// at the graph's `sample_rate`.
-fn CompiledNode::refresh(
+/// Set `param` to `value`, which lies in its domain at the graph's
+/// `sample_rate`, with the state derived from it. Allocates nothing.
+fn CompiledNode::assign(
   self : CompiledNode,
   param : GraphParam,
   value : Double,
   sample_rate : @dsp.SampleRate,
 ) -> Unit {
   match (self, param) {
-    (Adsr(_), Attack | Decay | Sustain | Release) =>
-      self.update_envelope(sample_rate)
-    (Biquad(cutoff~, ..) | StereoBiquad(cutoff~, ..), Cutoff) =>
-      cutoff.val = @dsp.CutoffFrequency::or_abort(value, sample_rate)
-    (Biquad(q~, ..) | StereoBiquad(q~, ..), Q) =>
-      q.val = @dsp.QFactor::or_abort(value)
-    (Delay(feedback~, line~, ..), Feedback) =>
-      line.set_feedback(@dsp.FeedbackAmount::or_abort(feedback.val))
-    (Delay(delay_time~, line~, ..), DelayTime) =>
-      line.set_delay_samples(delay_samples(line, delay_time.val, sample_rate))
-    (StereoDelay(feedback~, left~, right~, ..), Feedback) => {
-      let feedback = @dsp.FeedbackAmount::or_abort(feedback.val)
+    (Constant(_) as node, Value) => node.value = value
+    (Oscillator(_) as node, Frequency) => node.frequency = value
+    (SamplePlayer(_) as node, Number) => node.number = value
+    (SamplePlayer(_) as node, Pitch) => node.pitch = value
+    (SamplePlayer(_) as node, Speed) => node.speed = value
+    (SamplePlayer(_) as node, Begin) => node.begin = value
+    (SamplePlayer(_) as node, End) => node.end = value
+    (Adsr(env~, ..) as node, Attack | Decay | Sustain | Release) => {
+      match param {
+        Attack => node.attack = @dsp.StageLength::or_abort(value, sample_rate)
+        Decay => node.decay = @dsp.StageLength::or_abort(value, sample_rate)
+        Sustain => node.sustain = @dsp.SustainLevel::or_abort(value)
+        _ => node.release = @dsp.StageLength::or_abort(value, sample_rate)
+      }
+      env.set_parameters(
+        attack=node.attack,
+        decay=node.decay,
+        sustain=node.sustain,
+        release=node.release,
+      )
+    }
+    (Biquad(_) as node, Cutoff) =>
+      node.cutoff = @dsp.CutoffFrequency::or_abort(value, sample_rate)
+    (Biquad(_) as node, Q) => node.q = @dsp.QFactor::or_abort(value)
+    (StereoBiquad(_) as node, Cutoff) =>
+      node.cutoff = @dsp.CutoffFrequency::or_abort(value, sample_rate)
+    (StereoBiquad(_) as node, Q) => node.q = @dsp.QFactor::or_abort(value)
+    (Delay(line~, ..), Feedback) =>
+      line.set_feedback(@dsp.FeedbackAmount::or_abort(value))
+    (Delay(line~, ..), DelayTime) =>
+      line.set_delay_samples(delay_samples(line, value, sample_rate))
+    (StereoDelay(left~, right~, ..), Feedback) => {
+      let feedback = @dsp.FeedbackAmount::or_abort(value)
       left.set_feedback(feedback)
       right.set_feedback(feedback)
     }
-    (StereoDelay(delay_time~, left~, right~, ..), DelayTime) => {
-      let delay = delay_samples(left, delay_time.val, sample_rate)
+    (StereoDelay(left~, right~, ..), DelayTime) => {
+      let delay = delay_samples(left, value, sample_rate)
       left.set_delay_samples(delay)
       right.set_delay_samples(delay)
     }
-    _ => ()
+    (Gain(_) as node, Amount) => node.amount = value
+    (EnvelopeGain(_) as node, Amount) => node.amount = value
+    (StereoGain(_) as node, Amount) => node.amount = value
+    (Clip(_) as node, Threshold) => node.threshold = value
+    (StereoClip(_) as node, Threshold) => node.threshold = value
+    (Pan(_) as node, Position) => node.position = value
+    _ => abort("a parameter its node does not have")
   }
 }
 
 ///|
-/// Clear the running state and derive it again from the parameter cells, at
-/// the graph's `sample_rate`. `source` is the node this was compiled from.
+/// Clear the running state and restore the parameters of `source`, the node
+/// this was compiled from, at the graph's `sample_rate`. Allocates nothing.
 fn CompiledNode::reset(
   self : CompiledNode,
   source : DspNode,
   sample_rate : @dsp.SampleRate,
 ) -> Unit {
   match (self, source) {
-    (Oscillator(osc~, ..) | OscillatorFrom(osc~, ..), _) => osc.reset()
+    (Constant(_) as node, Constant(value~)) => node.value = value
+    (Oscillator(osc~, ..) as node, Oscillator(frequency~, ..)) => {
+      node.frequency = frequency
+      osc.reset()
+    }
+    (OscillatorFrom(osc~, ..), _) => osc.reset()
     (Noise(noise), Noise(seed~)) => noise.reset(seed)
-    (SamplePlayer(player~, ..), _) => player.reset()
-    (Adsr(env~, ..), _) => {
-      self.update_envelope(sample_rate)
+    (
+      SamplePlayer(player~, ..) as node,
+      SamplePlayer(number~, pitch~, speed~, begin~, end~),
+    ) => {
+      node.number = number
+      node.pitch = pitch
+      node.speed = speed
+      node.begin = begin
+      node.end = end
+      player.reset()
+    }
+    (Adsr(env~, ..) as node, Adsr(attack~, decay~, sustain~, release~)) => {
+      node.attack = @dsp.StageLength::or_abort(attack, sample_rate)
+      node.decay = @dsp.StageLength::or_abort(decay, sample_rate)
+      node.sustain = @dsp.SustainLevel::or_abort(sustain)
+      node.release = @dsp.StageLength::or_abort(release, sample_rate)
+      env.set_parameters(
+        attack=node.attack,
+        decay=node.decay,
+        sustain=node.sustain,
+        release=node.release,
+      )
       env.reset()
     }
-    (Biquad(cutoff~, q~, filter~, ..), Biquad(cutoff=hz, q=source_q, ..)) => {
-      cutoff.val = @dsp.CutoffFrequency::or_abort(hz.val, sample_rate)
-      q.val = @dsp.QFactor::or_abort(source_q.val)
+    (Biquad(filter~, ..) as node, Biquad(cutoff~, q~, ..)) => {
+      node.cutoff = @dsp.CutoffFrequency::or_abort(cutoff, sample_rate)
+      node.q = @dsp.QFactor::or_abort(q)
       filter.reset()
     }
-    (
-      StereoBiquad(cutoff~, q~, left~, right~, ..),
-      Biquad(cutoff=hz, q=source_q, ..),
-    ) => {
-      cutoff.val = @dsp.CutoffFrequency::or_abort(hz.val, sample_rate)
-      q.val = @dsp.QFactor::or_abort(source_q.val)
+    (StereoBiquad(left~, right~, ..) as node, Biquad(cutoff~, q~, ..)) => {
+      node.cutoff = @dsp.CutoffFrequency::or_abort(cutoff, sample_rate)
+      node.q = @dsp.QFactor::or_abort(q)
       left.reset()
       right.reset()
     }
-    (Biquad(_) | StereoBiquad(_), _) =>
-      abort("a biquad compiled from another node kind")
-    (Delay(delay_time~, feedback~, line~, ..), _) =>
-      reset_delay_line(line, delay_time.val, feedback.val, sample_rate)
-    (StereoDelay(delay_time~, feedback~, left~, right~, ..), _) => {
-      reset_delay_line(left, delay_time.val, feedback.val, sample_rate)
-      reset_delay_line(right, delay_time.val, feedback.val, sample_rate)
+    (Delay(line~, ..), Delay(delay_time~, feedback~, ..)) =>
+      reset_delay_line(line, delay_time, feedback, sample_rate)
+    (StereoDelay(left~, right~, ..), Delay(delay_time~, feedback~, ..)) => {
+      reset_delay_line(left, delay_time, feedback, sample_rate)
+      reset_delay_line(right, delay_time, feedback, sample_rate)
     }
-    _ => ()
+    (Gain(_) as node, Gain(amount~, ..)) => node.amount = amount
+    (EnvelopeGain(_) as node, Gain(amount~, ..)) => node.amount = amount
+    (StereoGain(_) as node, Gain(amount~, ..)) => node.amount = amount
+    (Clip(_) as node, Clip(threshold~, ..)) => node.threshold = threshold
+    (StereoClip(_) as node, Clip(threshold~, ..)) => node.threshold = threshold
+    (Pan(_) as node, Pan(position~, ..)) => node.position = position
+    (Mul(_) | Mix(_) | Output(_) | StereoMixDown(_) | StereoOutput(_), _) => ()
+    _ => abort("a node reset from another node kind")
   }
 }
 

@@ -19,7 +19,6 @@ pub struct GraphDocument {
 pub fn GraphDocument::GraphDocument(FixedArray[String], Array[@model.DspNode]) -> Self
 pub fn GraphDocument::analyze(Self) -> @template.AnalyzedGraph
 pub fn GraphDocument::contains_retired_node(Self, String) -> Bool
-pub fn GraphDocument::copy(Self) -> Self
 pub fn GraphDocument::delete(Self, Int32) -> Self?
 pub fn GraphDocument::insert(Self, String, @model.DspNode) -> Self
 pub fn GraphDocument::length(Self) -> Int32
@@ -29,7 +28,7 @@ pub fn GraphDocument::nodes(Self) -> Array[@model.DspNode]
 pub fn GraphDocument::position(Self, String) -> Int32
 pub fn GraphDocument::replace(Self, Int32, @model.DspNode) -> Self
 pub fn GraphDocument::revision(Self) -> @identity.Revision
-pub fn GraphDocument::set_param(Self, Int32, @model.GraphParam, Double) -> Unit
+pub fn GraphDocument::with_params(Self, Array[(Int32, @model.GraphParam, Double)]) -> Self
 
 // Type aliases
 

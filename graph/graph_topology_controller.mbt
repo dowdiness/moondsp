@@ -80,41 +80,96 @@ fn[K : Eq] edited_template(
 }
 
 ///|
-/// Write the values `slot` sets into the parameters of `document`, the
-/// document the graph `slots` address was analyzed from.
-fn[K] write_document(
-  document : @authoring.GraphDocument,
-  slots : SlotTable[K],
-  slot : Int32,
-  value : Double,
-) -> Unit {
-  guard slots.row(slot) is Some(targets) else { return }
-  for index in 0..<targets.length() {
-    if targets[index] is Graph(target, unit~, scale~) {
-      document.set_param(
-        target.raw.node,
-        target.raw.param,
-        unit.convert(value) * scale,
-      )
-    }
+/// The value each slot last set since the document was last edited, and
+/// the order the slots were last set in. Its arrays are sized by the slot
+/// count when it is made; recording allocates nothing.
+priv struct WrittenControls {
+  values : FixedArray[Double]
+  written : FixedArray[Bool]
+  /// The written slots, the least recently set first.
+  order : FixedArray[Int32]
+  mut count : Int32
+}
+
+///|
+fn WrittenControls::WrittenControls(slot_count : Int32) -> WrittenControls {
+  {
+    values: FixedArray::make(slot_count, 0.0),
+    written: FixedArray::make(slot_count, false),
+    order: FixedArray::make(slot_count, 0),
+    count: 0,
   }
 }
 
 ///|
-/// Write the values `batch` sets into the parameters of `document`.
-fn[K] write_document_batch(
-  document : @authoring.GraphDocument,
-  slots : SlotTable[K],
+/// Record that `slot` set `value`. Allocates nothing.
+fn WrittenControls::record(
+  self : WrittenControls,
+  slot : Int32,
+  value : Double,
+) -> Unit {
+  if self.written[slot] {
+    let mut at = 0
+    while self.order[at] != slot {
+      at += 1
+    }
+    for index in at..<(self.count - 1) {
+      self.order[index] = self.order[index + 1]
+    }
+    self.order[self.count - 1] = slot
+  } else {
+    self.written[slot] = true
+    self.order[self.count] = slot
+    self.count += 1
+  }
+  self.values[slot] = value
+}
+
+///|
+/// Record each write of `batch`, in order. Allocates nothing.
+fn[K] WrittenControls::record_batch(
+  self : WrittenControls,
   batch : ControlBatch[K],
 ) -> Unit {
   for index in 0..<batch.raw.length() {
-    write_document(
-      document,
-      slots,
-      batch.raw.slot(index),
-      batch.raw.value(index),
-    )
+    self.record(batch.raw.slot(index), batch.raw.value(index))
   }
+}
+
+///|
+/// `document` with the recorded values set on the parameters `slots`
+/// targets, `slots` addressing a graph compiled from `document`.
+fn[K] WrittenControls::fold(
+  self : WrittenControls,
+  document : @authoring.GraphDocument,
+  slots : SlotTable[K],
+) -> @authoring.GraphDocument {
+  guard self.count > 0 else { return document }
+  let params : Array[(Int32, @model.GraphParam, Double)] = []
+  for index in 0..<self.count {
+    let slot = self.order[index]
+    guard slots.row(slot) is Some(targets) else { continue }
+    for target in 0..<targets.length() {
+      if targets[target] is Graph(target, unit~, scale~) {
+        params.push(
+          (
+            target.raw.node,
+            target.raw.param,
+            unit.convert(self.values[slot]) * scale,
+          ),
+        )
+      }
+    }
+  }
+  document.with_params(params)
+}
+
+///|
+fn WrittenControls::clear(self : WrittenControls) -> Unit {
+  for index in 0..<self.count {
+    self.written[self.order[index]] = false
+  }
+  self.count = 0
 }
 
 ///|
@@ -128,8 +183,11 @@ pub struct DspTopologyController[K] {
   /// The context the graph was compiled with, which a recompile reuses so it
   /// keeps the sample store (ADR-0026 Decision 2).
   priv context : DspContext
-  /// The document the newest graph plays, with the values controls have set.
+  /// The document the newest graph was compiled from.
   priv mut document : @authoring.GraphDocument
+  /// What controls have set since `document`, which the next edit starts
+  /// from.
+  priv written : WrittenControls
 }
 
 ///|
@@ -140,11 +198,12 @@ pub fn[K : Eq] DspTopologyController::from_document(
   context : DspContext,
   crossfade_samples~ : Int32 = 0,
 ) -> DspTopologyController[K] raise TopologyControllerError {
-  let document = document.raw.copy()
+  let document = document.raw
   let graph = controlled_graph(document, bindings, template => {
     Dsp::compile(template, context)
   })
   {
+    written: WrittenControls(graph.slots.keys.length()),
     swap: DspHotSwap::from_graph(graph, crossfade_samples~),
     bindings: bindings.copy(),
     context,
@@ -179,8 +238,9 @@ pub fn[K : Eq] DspTopologyController::queue_topology_edits(
   self : DspTopologyController[K],
   edits : Array[GraphTopologyEdit],
 ) -> Result[Unit, GraphTopologyQueueError] {
+  let current = self.written.fold(self.document, self.swap.newest().slots)
   let (edited, template) = match
-    edited_template(self.document, edits, self.bindings) {
+    edited_template(current, edits, self.bindings) {
     Ok(edited) => edited
     Err(error) => return Err(error)
   }
@@ -195,6 +255,7 @@ pub fn[K : Eq] DspTopologyController::queue_topology_edits(
   match self.swap.queue_swap(next) {
     Ok(_) => {
       self.document = edited
+      self.written.clear()
       Ok(())
     }
     Err(error) => Err(HotSwap(error))
@@ -212,8 +273,8 @@ pub fn[K] DspTopologyController::process(
 }
 
 ///|
-/// Set every target of `slot` in the active and any pending graph, and in
-/// the document later edits start from.
+/// Set every target of `slot` in the active and any pending graph, and
+/// record it for the document later edits start from. Allocates nothing.
 pub fn[K] DspTopologyController::write(
   self : DspTopologyController[K],
   slot : ControlSlot,
@@ -221,7 +282,7 @@ pub fn[K] DspTopologyController::write(
 ) -> GraphControlError? {
   let error = self.swap.write(slot, value)
   if error is None {
-    write_document(self.document, self.swap.newest().slots, slot.index, value)
+    self.written.record(slot.index, value)
   }
   error
 }
@@ -242,14 +303,14 @@ pub fn[K : Eq] DspTopologyController::set(
 
 ///|
 /// Check the whole batch against the active and any pending graph, then set
-/// it in order in both and in the document.
+/// it in order in both and record it. Allocates nothing.
 pub fn[K] DspTopologyController::set_all(
   self : DspTopologyController[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
   let error = self.swap.set_all(batch)
   if error is None {
-    write_document_batch(self.document, self.swap.newest().slots, batch)
+    self.written.record_batch(batch)
   }
   error
 }
@@ -270,6 +331,7 @@ pub struct StereoDspTopologyController[K] {
   priv bindings : Array[ControlBinding[K]]
   priv context : DspContext
   priv mut document : @authoring.GraphDocument
+  priv written : WrittenControls
 }
 
 ///|
@@ -281,11 +343,12 @@ pub fn[K : Eq] StereoDspTopologyController::from_document(
   context : DspContext,
   crossfade_samples~ : Int32 = 0,
 ) -> StereoDspTopologyController[K] raise TopologyControllerError {
-  let document = document.raw.copy()
+  let document = document.raw
   let graph = controlled_graph(document, bindings, template => {
     StereoDsp::compile(template, context)
   })
   {
+    written: WrittenControls(graph.slots.keys.length()),
     swap: StereoDspHotSwap::from_graph(graph, crossfade_samples~),
     bindings: bindings.copy(),
     context,
@@ -318,8 +381,9 @@ pub fn[K : Eq] StereoDspTopologyController::queue_topology_edits(
   self : StereoDspTopologyController[K],
   edits : Array[GraphTopologyEdit],
 ) -> Result[Unit, GraphTopologyQueueError] {
+  let current = self.written.fold(self.document, self.swap.newest().slots)
   let (edited, template) = match
-    edited_template(self.document, edits, self.bindings) {
+    edited_template(current, edits, self.bindings) {
     Ok(edited) => edited
     Err(error) => return Err(error)
   }
@@ -334,6 +398,7 @@ pub fn[K : Eq] StereoDspTopologyController::queue_topology_edits(
   match self.swap.queue_swap(next) {
     Ok(_) => {
       self.document = edited
+      self.written.clear()
       Ok(())
     }
     Err(error) => Err(HotSwap(error))
@@ -360,7 +425,7 @@ pub fn[K] StereoDspTopologyController::write(
 ) -> GraphControlError? {
   let error = self.swap.write(slot, value)
   if error is None {
-    write_document(self.document, self.swap.newest().slots, slot.index, value)
+    self.written.record(slot.index, value)
   }
   error
 }
@@ -387,7 +452,7 @@ pub fn[K] StereoDspTopologyController::set_all(
 ) -> GraphControlError? {
   let error = self.swap.set_all(batch)
   if error is None {
-    write_document_batch(self.document, self.swap.newest().slots, batch)
+    self.written.record_batch(batch)
   }
   error
 }

@@ -1243,9 +1243,9 @@ Current semantics:
   active graph and the pending graph, each through its own targets for the
   wrapper's slots, and then applied to both
   - if either graph rejects the control batch, nothing is applied
-- topology controllers also write accepted graph-target values into their
-  document, so later `queue_topology_edit(...)` recompiles preserve the
-  current parameter baseline
+- topology controllers also record accepted graph-target values, and the
+  next `queue_topology_edit(...)` sets them in the document it edits, so
+  recompiles preserve the current parameter baseline
 
 Current limits:
 

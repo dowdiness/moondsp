@@ -12,7 +12,7 @@
 #   traits as facade-visible duplicates that mirror model semantics. The
 #   conversion code and wbtests cover behavior; this script covers public
 #   surface parity.
-# - Internal-only model helpers such as map_node_inputs/node_param are
+# - Internal-only model helpers such as map_node_inputs/param_value are
 #   intentionally not part of the facade parity set.
 # - Facade DspNode inputs are node names (`String`); the model keeps positions
 #   (`Int32`). DspNode signatures are compared with that one substitution.

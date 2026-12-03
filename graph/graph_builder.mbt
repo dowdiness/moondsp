@@ -218,30 +218,25 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
   let results : FixedArray[T?] = FixedArray::make(len, None)
   for i = 0; i < len; i = i + 1 {
     let value : T? = match nodes[i] {
-      Constant(value~) => Some(@dsp.ArithSym::constant(value.val))
+      Constant(value~) => Some(@dsp.ArithSym::constant(value))
       OscillatorFrom(input~, waveform~) =>
         results[input].map(v => @dsp.DspSym::oscillator(v, waveform))
       Oscillator(waveform~, frequency~) =>
         Some(
-          @dsp.DspSym::oscillator(
-            @dsp.ArithSym::constant(frequency.val),
-            waveform,
-          ),
+          @dsp.DspSym::oscillator(@dsp.ArithSym::constant(frequency), waveform),
         )
       Noise(seed~) => Some(@dsp.DspSym::noise(seed))
       SamplePlayer(_) => None
       Adsr(attack~, decay~, sustain~, release~) =>
-        Some(@dsp.DspSym::adsr(attack.val, decay.val, sustain.val, release.val))
+        Some(@dsp.DspSym::adsr(attack, decay, sustain, release))
       Biquad(input~, mode~, cutoff~, q~) =>
-        results[input].map(v => {
-          @dsp.FilterSym::biquad(v, mode, cutoff.val, q.val)
-        })
+        results[input].map(v => @dsp.FilterSym::biquad(v, mode, cutoff, q))
       Delay(input~, max_delay~, delay_time~, feedback~) =>
         results[input].map(v => {
-          @dsp.DelaySym::delay(v, max_delay, delay_time.val, feedback.val)
+          @dsp.DelaySym::delay(v, max_delay, delay_time, feedback)
         })
       Gain(input~, amount~, ..) =>
-        results[input].map(v => @dsp.DspSym::gain(v, amount.val))
+        results[input].map(v => @dsp.DspSym::gain(v, amount))
       Mul(left~, right~) =>
         match (results[left], results[right]) {
           (Some(a), Some(b)) => Some(@dsp.ArithSym::mul(a, b))
@@ -253,10 +248,10 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
           _ => None
         }
       Clip(input~, threshold~) =>
-        results[input].map(v => @dsp.ArithSym::clip(v, threshold.val))
+        results[input].map(v => @dsp.ArithSym::clip(v, threshold))
       Output(input~) => results[input].map(v => @dsp.DspSym::output(v))
       Pan(input~, position~) =>
-        results[input].map(v => @dsp.StereoSym::pan(v, position.val))
+        results[input].map(v => @dsp.StereoSym::pan(v, position))
       StereoMixDown(input~) =>
         results[input].map(v => @dsp.StereoSym::stereo_mixdown(v))
     }

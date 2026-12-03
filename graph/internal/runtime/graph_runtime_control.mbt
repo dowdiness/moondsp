@@ -21,11 +21,11 @@ pub fn CompiledGraph::assign(
   target : @model.ParamTarget,
   value : Double,
 ) -> Unit {
-  let index = self.index_map[target.node]
-  if @model.node_param(self.sources[index], target.param) is Some(cell) {
-    cell.val = value
-    self.nodes[index].refresh(target.param, value, self.compile_sample_rate)
-  }
+  self.nodes[self.index_map[target.node]].assign(
+    target.param,
+    value,
+    self.compile_sample_rate,
+  )
 }
 
 ///|

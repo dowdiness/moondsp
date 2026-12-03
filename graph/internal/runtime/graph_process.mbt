@@ -26,15 +26,14 @@ fn CompiledNode::prepare_block(
   index : Int32,
 ) -> Unit {
   match self {
-    Biquad(mode~, cutoff~, q~, filter~, ..) =>
-      filter.update(mode, cutoff.val, q.val)
+    Biquad(mode~, cutoff~, q~, filter~, ..) => filter.update(mode, cutoff, q)
     StereoBiquad(mode~, cutoff~, q~, left~, right~, ..) => {
-      left.update(mode, cutoff.val, q.val)
-      right.update(mode, cutoff.val, q.val)
+      left.update(mode, cutoff, q)
+      right.update(mode, cutoff, q)
     }
     Pan(position~, ..) => {
-      graph.pan_left_gains[index] = @dsp.pan_left_gain(position.val)
-      graph.pan_right_gains[index] = @dsp.pan_right_gain(position.val)
+      graph.pan_left_gains[index] = @dsp.pan_left_gain(position)
+      graph.pan_right_gains[index] = @dsp.pan_right_gain(position)
     }
     _ => ()
   }
@@ -56,12 +55,12 @@ fn CompiledNode::run(
   let lefts = graph.left_buffers
   let rights = graph.right_buffers
   match self {
-    Constant(value~) => constant_run(lanes[index], from, until, value.val)
+    Constant(value~) => constant_run(lanes[index], from, until, value)
     Oscillator(frequency~, waveform~, osc~) =>
       oscillator_run(
         osc,
         waveform,
-        @dsp.PhaseStep::or_zero(frequency.val, rate),
+        @dsp.PhaseStep::or_zero(frequency, rate),
         lanes[index],
         from,
         until,
@@ -83,19 +82,19 @@ fn CompiledNode::run(
         lanes[index],
         from,
         until,
-        number.val,
-        pitch.val,
-        speed.val,
-        begin.val,
-        end.val,
+        number,
+        pitch,
+        speed,
+        begin,
+        end,
       )
     Adsr(env~, ..) => adsr_run(env, lanes[index], from, until)
     Biquad(input~, filter~, ..) =>
       biquad_run(filter, lanes[input], lanes[index], from, until)
-    Delay(input~, line~, ..) =>
+    Delay(input~, line~) =>
       delay_run(line, lanes[input], lanes[index], from, until)
     Gain(input~, amount~) =>
-      gain_run(lanes[input], lanes[index], from, until, amount.val)
+      gain_run(lanes[input], lanes[index], from, until, amount)
     EnvelopeGain(input~, envelope~, amount~) =>
       envelope_gain_run(
         lanes[input],
@@ -103,14 +102,14 @@ fn CompiledNode::run(
         lanes[index],
         from,
         until,
-        amount.val,
+        amount,
       )
     Mul(left~, right~) =>
       mul_run(lanes[left], lanes[right], lanes[index], from, until)
     Mix(left~, right~) =>
       mix_run(lanes[left], lanes[right], lanes[index], from, until)
     Clip(input~, threshold~) =>
-      clip_run(lanes[input], lanes[index], from, until, threshold.val)
+      clip_run(lanes[input], lanes[index], from, until, threshold)
     Output(input~) => copy_run(lanes[input], lanes[index], from, until)
     Pan(input~, ..) => {
       gain_run(
@@ -129,18 +128,18 @@ fn CompiledNode::run(
       )
     }
     StereoGain(input~, amount~) => {
-      gain_run(lefts[input], lefts[index], from, until, amount.val)
-      gain_run(rights[input], rights[index], from, until, amount.val)
+      gain_run(lefts[input], lefts[index], from, until, amount)
+      gain_run(rights[input], rights[index], from, until, amount)
     }
     StereoClip(input~, threshold~) => {
-      clip_run(lefts[input], lefts[index], from, until, threshold.val)
-      clip_run(rights[input], rights[index], from, until, threshold.val)
+      clip_run(lefts[input], lefts[index], from, until, threshold)
+      clip_run(rights[input], rights[index], from, until, threshold)
     }
     StereoBiquad(input~, left~, right~, ..) => {
       biquad_run(left, lefts[input], lefts[index], from, until)
       biquad_run(right, rights[input], rights[index], from, until)
     }
-    StereoDelay(input~, left~, right~, ..) => {
+    StereoDelay(input~, left~, right~) => {
       delay_run(left, lefts[input], lefts[index], from, until)
       delay_run(right, rights[input], rights[index], from, until)
     }

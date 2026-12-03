@@ -10,10 +10,8 @@
 /// `taps[t]` one sample late, and an input closing a cycle reads it.
 pub struct CompiledGraph {
   priv compile_sample_rate : @dsp.SampleRate
+  /// Each compiled node's model node, whose parameters `reset` restores.
   priv template : FixedArray[@model.DspNode]
-  /// Each compiled node's model node, a copy of its template node: the
-  /// parameter cells the compiled node reads and `set` writes.
-  priv sources : FixedArray[@model.DspNode]
   /// Each compiled node's channel count.
   priv channels : FixedArray[Channels]
   /// Each authoring node's name, in authoring order.
@@ -145,12 +143,9 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let buffers = FixedArray::makei(lane_count, lane)
   let left_buffers = FixedArray::makei(lane_count, lane)
   let right_buffers = FixedArray::makei(lane_count, lane)
-  let sources = FixedArray::makei(node_count, index => {
-    @model.clone_node(self.nodes[index])
-  })
   let nodes = FixedArray::makei(node_count, index => {
     compile_node(
-      sources[index],
+      self.nodes[index],
       self.channels[index],
       self.input_lanes(index),
       self.samples,
@@ -161,7 +156,6 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   {
     compile_sample_rate,
     template: self.nodes,
-    sources,
     channels: self.channels,
     names: self.names,
     index_map: self.index_map,

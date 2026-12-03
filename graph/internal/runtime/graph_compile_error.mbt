@@ -213,10 +213,9 @@ fn invalid_params(
 ) -> GraphCompileError? {
   for param in @model.all_graph_params {
     guard @model.param_domain(node, param) is Some(domain) &&
-      @model.node_param(node, param) is Some(cell) else {
+      @model.param_value(node, param) is Some(value) else {
       continue
     }
-    let value = cell.val
     guard !domain.admits_at(value, sample_rate) else { continue }
     return Some(
       GraphCompileError::InvalidParamValue(
