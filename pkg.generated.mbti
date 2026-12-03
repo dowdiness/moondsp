@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(@voice.BoundVoicePool, @voice.VoiceHandle)], Array[@graph.GraphControl]) -> Result[Unit, @voice.VoiceControlError]
+pub fn apply_controls_to_voices(Array[(@voice.BoundVoicePool, @voice.VoiceHandle)], Array[(@control.Control, Double)]) -> @voice.VoiceControlError?
 
 pub fn effective_sample_count(@dsp.DspContext, @dsp.AudioBuffer) -> Int32
 
@@ -24,8 +24,6 @@ pub fn is_finite_positive(Double) -> Bool
 pub fn[T : @dsp.ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
-
-pub fn node_accepts_param(@graph.DspNode, @graph.GraphParam) -> Bool
 
 pub fn pan_left_gain(Double) -> Double
 
@@ -110,15 +108,13 @@ pub using @dsp {type Gain}
 
 pub using @voice {type GateSeconds}
 
+pub using @graph {type GateTarget}
+
 pub using @graph {type GraphBuilder}
 
 pub using @graph {type GraphCompileError}
 
-pub using @graph {type GraphControl}
-
 pub using @graph {type GraphControlError}
-
-pub using @graph {type GraphControlKind}
 
 pub using @graph {type GraphDocument}
 
@@ -198,8 +194,6 @@ pub using @graph {type VoiceParam}
 
 pub using @voice {type VoiceParamTarget}
 
-pub using @voice {type VoicePool}
-
 pub using @voice {type VoicePoolError}
 
 pub using @voice {type VoiceState}
@@ -215,8 +209,6 @@ pub using @dsp {trait DelaySym}
 pub using @dsp {trait DspSym}
 
 pub using @dsp {trait FilterSym}
-
-pub using @graph {trait GraphControllable}
 
 pub using @dsp {trait Smoothable}
 

@@ -9,7 +9,6 @@ pub suberror GraphEngineError {
   InvalidHandle
   InvalidGraph(@graph.GraphCompileError)
   BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
-  ControlRejected(@graph.GraphControlError)
 }
 
 ///|
@@ -29,23 +28,24 @@ fn lifecycle_error(error : @lifecycle.LifecycleError) -> GraphEngineError {
 }
 
 ///|
-/// An independent mono runtime. Mounting allocates; processing reuses buffers.
-pub struct GraphEngine {
+/// An independent mono runtime whose mounts address controls by key `K`.
+/// Mounting allocates; processing reuses buffers.
+pub struct GraphEngine[K] {
   priv context : @dsp.DspContext
-  priv raw : @lifecycle.Engine[@graph.Dsp]
+  priv raw : @lifecycle.Engine[@graph.Dsp[K]]
 }
 
 ///|
 /// A typed, engine-owned capability, with no browser binding surface.
-pub struct MountedGraph {
-  priv raw : @lifecycle.Mount[@graph.Dsp]
+pub struct MountedGraph[K] {
+  priv raw : @lifecycle.Mount[@graph.Dsp[K]]
 }
 
 ///|
-pub fn GraphEngine::GraphEngine(
+pub fn[K] GraphEngine::GraphEngine(
   context : @dsp.DspContext,
   capacity~ : Int32 = 16,
-) -> GraphEngine raise GraphEngineError {
+) -> GraphEngine[K] raise GraphEngineError {
   let raw = @lifecycle.Engine::Engine(context, @graph.Dsp::process, capacity~) catch {
     error => raise lifecycle_error(error)
   }
@@ -54,18 +54,14 @@ pub fn GraphEngine::GraphEngine(
 
 ///|
 /// Compile and register a paused graph. First successful play seals mounting.
-pub fn GraphEngine::mount(
-  self : GraphEngine,
-  document : @graph.GraphDocument,
-) -> MountedGraph raise GraphEngineError {
+pub fn[K] GraphEngine::mount(
+  self : GraphEngine[K],
+  template : @graph.BoundTemplate[K],
+) -> MountedGraph[K] raise GraphEngineError {
   self.raw.check_mount() catch {
     error => raise lifecycle_error(error)
   }
-  let compiled = match
-    @graph.Dsp::compile_result(
-      @graph.AnalyzedGraph::analyze(document),
-      self.context,
-    ) {
+  let compiled = match @graph.Dsp::compile_result(template, self.context) {
     Ok(graph) => graph
     Err(error) => raise InvalidGraph(error)
   }
@@ -76,35 +72,38 @@ pub fn GraphEngine::mount(
 }
 
 ///|
-pub fn MountedGraph::play(self : MountedGraph) -> Unit raise GraphEngineError {
+pub fn[K] MountedGraph::play(
+  self : MountedGraph[K],
+) -> Unit raise GraphEngineError {
   self.raw.play() catch {
     error => raise lifecycle_error(error)
   }
 }
 
 ///|
-pub fn MountedGraph::pause(self : MountedGraph) -> Unit raise GraphEngineError {
+pub fn[K] MountedGraph::pause(
+  self : MountedGraph[K],
+) -> Unit raise GraphEngineError {
   self.raw.pause() catch {
     error => raise lifecycle_error(error)
   }
 }
 
 ///|
-/// Atomically apply controls addressed by original authoring node name.
-pub fn MountedGraph::apply_controls(
-  self : MountedGraph,
-  controls : Array[@graph.GraphControl],
-) -> Unit raise GraphEngineError {
+/// Set a keyed batch on the mounted graph, or change nothing when the graph
+/// rejects a control: `None` when applied, otherwise the graph's reason.
+/// Raises only when the mount or its engine is gone.
+pub fn[K : Eq] MountedGraph::set_all(
+  self : MountedGraph[K],
+  controls : Array[(K, Double)],
+) -> @graph.GraphControlError[K]? raise GraphEngineError {
   let graph = self.raw.graph() catch { error => raise lifecycle_error(error) }
-  match graph.apply_controls(controls) {
-    Ok(_) => ()
-    Err(error) => raise ControlRejected(error)
-  }
+  graph.set_all(controls)
 }
 
 ///|
-pub fn MountedGraph::unmount(
-  self : MountedGraph,
+pub fn[K] MountedGraph::unmount(
+  self : MountedGraph[K],
 ) -> Unit raise GraphEngineError {
   self.raw.unmount() catch {
     error => raise lifecycle_error(error)
@@ -112,8 +111,8 @@ pub fn MountedGraph::unmount(
 }
 
 ///|
-pub fn GraphEngine::process(
-  self : GraphEngine,
+pub fn[K] GraphEngine::process(
+  self : GraphEngine[K],
   output : @dsp.AudioBuffer,
 ) -> Unit raise GraphEngineError {
   if self.raw.process(output) is Some(error) {
@@ -122,6 +121,6 @@ pub fn GraphEngine::process(
 }
 
 ///|
-pub fn GraphEngine::close(self : GraphEngine) -> Unit {
+pub fn[K] GraphEngine::close(self : GraphEngine[K]) -> Unit {
   self.raw.close()
 }

@@ -385,41 +385,23 @@ fn bench_external_bindings(
 }
 
 ///|
-fn bench_external_binding_map(
+/// The graph of `doc` with the fixture's controls bound to it.
+fn bench_external_template(
+  doc : GraphDocument,
   fixture : BenchExternalAuthoringFixture,
-) -> ControlBindingMap[String] {
-  let template = AnalyzedGraph::analyze(bench_external_doc(fixture))
-  BoundTemplate::of(template, bench_external_bindings(fixture))
-  .unwrap()
-  .bindings()
-}
-
-///|
-fn bench_external_control_values(
-  fixture : BenchExternalAuthoringFixture,
-  offset : Double,
-) -> Map[String, Double] {
-  let controls : Map[String, Double] = Map([])
-  for i in 0..<fixture.control_keys.length() {
-    controls[fixture.control_keys[i]] = 0.5 +
-      offset +
-      (i % 5).to_double() * 0.01
-  }
-  controls
+) -> BoundTemplate[String] {
+  BoundTemplate::of(
+    AnalyzedGraph::analyze(doc),
+    bench_external_bindings(fixture),
+  ).unwrap()
 }
 
 ///|
 fn bench_external_control_batch(
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
-) -> Array[GraphControl] {
-  Array::makei(fixture.control_nodes.length(), i => {
-    GraphControl::set_param(
-      fixture.control_nodes[i],
-      fixture.control_params[i],
-      0.5 + offset,
-    )
-  })
+) -> Array[(String, Double)] {
+  fixture.control_keys.map(key => (key, 0.5 + offset))
 }
 
 ///|
@@ -550,29 +532,25 @@ fn bench_external_control_binding_validation_group(
 }
 
 ///|
-fn bench_external_string_control_resolution_group(
-  b : @bench.T,
-  fixtures : Array[BenchExternalAuthoringFixture],
-) -> Unit {
-  for fixture in fixtures {
-    let bindings = bench_external_binding_map(fixture)
-    let controls_a = bench_external_control_values(fixture, 0.01)
-    let controls_b = bench_external_control_values(fixture, 0.02)
-    let use_b = Ref(false)
-    b.bench(name=fixture.name, fn() {
-      let controls = if use_b.val { controls_b } else { controls_a }
-      use_b.val = !use_b.val
-      let batch = bindings.resolve_controls(key => controls.get(key))
-      b.keep(batch)
-    })
-  }
-}
-
-///|
 fn[T, E] bench_expect_err(result : Result[T, E], label : String) -> E {
   match result {
     Err(error) => error
     Ok(_) => abort("expected \{label} to reject")
+  }
+}
+
+///|
+fn[E] bench_expect_rejected(error : E?, label : String) -> E {
+  match error {
+    Some(error) => error
+    None => abort("expected \{label} to reject")
+  }
+}
+
+///|
+fn[E : Show] bench_expect_applied(error : E?) -> Unit {
+  if error is Some(error) {
+    abort("expected controls to apply, got \{error}")
   }
 }
 
@@ -605,7 +583,7 @@ fn bench_external_compile_result_rejection(
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let template = make_template(fixture)
+    let template = bench_unbound(make_template(fixture))
     b.bench(name=fixture.name, fn() {
       let error = bench_expect_err(Dsp::compile_result(template, ctx), label)
       b.keep(error)
@@ -669,12 +647,11 @@ fn bench_external_duplicate_key_bindings(
 fn bench_external_invalid_param_batch(
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
-) -> Array[GraphControl] {
+) -> Array[(String, Double)] {
   let controls = bench_external_control_batch(fixture, offset)
   // Node 3 is the first generated Clip stage in all benchmark fixtures.
-  controls.push(
-    GraphControl::set_param(fixture.nodes[3].0, GraphParam::Threshold, -1.0),
-  )
+  let clip = fixture.control_nodes.search(fixture.nodes[3].0).unwrap()
+  controls.push((fixture.control_keys[clip], -1.0))
   controls
 }
 
@@ -769,10 +746,10 @@ test "bench graph: external authoring fixtures compile, bind, and edit" {
       .unwrap()
       .bindings()
     assert_true(bindings.length() == fixture.control_keys.length())
-    let compiled = Dsp::compile(AnalyzedGraph::analyze(doc), ctx).unwrap()
-    compiled
-    .apply_controls(bench_external_control_batch(fixture, 0.01))
-    .unwrap()
+    let compiled = Dsp::compile(bench_external_template(doc, fixture), ctx).unwrap()
+    bench_expect_applied(
+      compiled.set_all(bench_external_control_batch(fixture, 0.01)),
+    )
     assert_true(
       bench_external_replace_roundtrip(doc, fixture).length() ==
       fixture.nodes.length(),
@@ -822,43 +799,46 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     ignore(bench_external_invalid_doc_edit(doc))
     assert_true(doc.length() == fixture.nodes.length())
     assert_true(
-      Dsp::compile_result(bench_external_missing_output_template(fixture), ctx)
-      is Err(_),
-    )
-    assert_true(
       Dsp::compile_result(
-        bench_external_multiple_outputs_template(fixture),
+        bench_unbound(bench_external_missing_output_template(fixture)),
         ctx,
       )
       is Err(_),
     )
     assert_true(
-      Dsp::compile_result(bench_external_invalid_param_template(fixture), ctx)
-      is Err(_),
-    )
-    let compiled = Dsp::compile(template, ctx).unwrap()
-    assert_true(
-      compiled.apply_controls(bench_external_invalid_param_batch(fixture, 0.01))
-      is Err(_),
-    )
-    assert_true(
-      compiled.apply_controls(bench_external_control_batch(fixture, 0.02))
-      is Ok(_),
-    )
-    let controller = DspTopologyController::from_document(
-      bench_external_doc(fixture),
-      ctx,
-      crossfade_samples=128,
-    ).unwrap()
-    assert_true(
-      controller.apply_controls(
-        bench_external_invalid_param_batch(fixture, 0.03),
+      Dsp::compile_result(
+        bench_unbound(bench_external_multiple_outputs_template(fixture)),
+        ctx,
       )
       is Err(_),
     )
     assert_true(
-      controller.apply_controls(bench_external_control_batch(fixture, 0.04))
-      is Ok(_),
+      Dsp::compile_result(
+        bench_unbound(bench_external_invalid_param_template(fixture)),
+        ctx,
+      )
+      is Err(_),
+    )
+    let compiled = Dsp::compile(bench_external_template(doc, fixture), ctx).unwrap()
+    assert_true(
+      compiled.set_all(bench_external_invalid_param_batch(fixture, 0.01))
+      is Some(_),
+    )
+    assert_true(
+      compiled.set_all(bench_external_control_batch(fixture, 0.02)) is None,
+    )
+    let controller = DspTopologyController::from_document(
+      bench_external_doc(fixture),
+      bench_external_bindings(fixture),
+      ctx,
+      crossfade_samples=128,
+    ).unwrap()
+    assert_true(
+      controller.set_all(bench_external_invalid_param_batch(fixture, 0.03))
+      is Some(_),
+    )
+    assert_true(
+      controller.set_all(bench_external_control_batch(fixture, 0.04)) is None,
     )
     assert_true(
       controller.queue_topology_edit(bench_external_invalid_topology_edit())
@@ -870,6 +850,7 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     )
     let recompile_controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
+      ([] : Array[ControlBinding[String]]),
       ctx,
       crossfade_samples=128,
     ).unwrap()
@@ -914,22 +895,25 @@ test "bench graph: realistic external authoring fixtures compile, bind, and edit
     assert_true(edited_bindings.length() == fixture.control_keys.length())
     match fixture.graph_kind {
       MonoExternalGraph => {
-        let compiled = Dsp::compile(AnalyzedGraph::analyze(doc), ctx).unwrap()
-        compiled.apply_controls(controls).unwrap()
+        let compiled = Dsp::compile(bench_external_template(doc, fixture), ctx).unwrap()
+        bench_expect_applied(compiled.set_all(controls))
         let edited_compiled = Dsp::compile(
-          AnalyzedGraph::analyze(edited_doc),
+          bench_external_template(edited_doc, fixture),
           ctx,
         ).unwrap()
-        edited_compiled.apply_controls(controls).unwrap()
+        bench_expect_applied(edited_compiled.set_all(controls))
       }
       StereoExternalGraph => {
-        let compiled = StereoDsp::compile(AnalyzedGraph::analyze(doc), ctx).unwrap()
-        compiled.apply_controls(controls).unwrap()
-        let edited_compiled = StereoDsp::compile(
-          AnalyzedGraph::analyze(edited_doc),
+        let compiled = StereoDsp::compile(
+          bench_external_template(doc, fixture),
           ctx,
         ).unwrap()
-        edited_compiled.apply_controls(controls).unwrap()
+        bench_expect_applied(compiled.set_all(controls))
+        let edited_compiled = StereoDsp::compile(
+          bench_external_template(edited_doc, fixture),
+          ctx,
+        ).unwrap()
+        bench_expect_applied(edited_compiled.set_all(controls))
       }
     }
     assert_true(
@@ -968,14 +952,6 @@ test "bench/external_authoring/control_binding_validation" (b : @bench.T) {
 }
 
 ///|
-test "bench/external_authoring/string_control_resolution" (b : @bench.T) {
-  bench_external_string_control_resolution_group(
-    b,
-    bench_external_authoring_fixtures(),
-  )
-}
-
-///|
 test "bench/external_control/apply_param_batch_compiled" (b : @bench.T) {
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
@@ -983,7 +959,7 @@ test "bench/external_control/apply_param_batch_compiled" (b : @bench.T) {
   )
   for fixture in bench_external_authoring_fixtures() {
     let compiled = Dsp::compile(
-      AnalyzedGraph::analyze(bench_external_doc(fixture)),
+      bench_external_template(bench_external_doc(fixture), fixture),
       ctx,
     ).unwrap()
     let controls_a = bench_external_control_batch(fixture, 0.01)
@@ -992,7 +968,7 @@ test "bench/external_control/apply_param_batch_compiled" (b : @bench.T) {
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      compiled.apply_controls(controls).unwrap()
+      bench_expect_applied(compiled.set_all(controls))
       b.keep(compiled)
     })
   }
@@ -1009,6 +985,7 @@ test "bench/external_control/apply_param_batch_topology_controller" (
   for fixture in bench_external_authoring_fixtures() {
     let controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
+      bench_external_bindings(fixture),
       ctx,
       crossfade_samples=128,
     ).unwrap()
@@ -1018,7 +995,7 @@ test "bench/external_control/apply_param_batch_topology_controller" (
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      controller.apply_controls(controls).unwrap()
+      bench_expect_applied(controller.set_all(controls))
       b.keep(controller)
     })
   }
@@ -1061,8 +1038,8 @@ test "bench/external_authoring/compile_prepared_template_change" (b : @bench.T) 
       [bench_external_valid_replace_edit(0.55)],
       "prepared template edit",
     )
-    let template_a = AnalyzedGraph::analyze(doc)
-    let template_b = AnalyzedGraph::analyze(edited_doc)
+    let template_a = bench_external_template(doc, fixture)
+    let template_b = bench_external_template(edited_doc, fixture)
     let use_b = Ref(false)
     b.bench(name=fixture.name, fn() {
       let template = if use_b.val { template_b } else { template_a }
@@ -1086,8 +1063,11 @@ test "bench/external_authoring/queue_prepared_hotswap_setup" (b : @bench.T) {
       [bench_external_valid_replace_edit(0.55)],
       "prepared hotswap edit",
     )
-    let compiled_a = Dsp::compile(AnalyzedGraph::analyze(doc), ctx).unwrap()
-    let compiled_b = Dsp::compile(AnalyzedGraph::analyze(edited_doc), ctx).unwrap()
+    let compiled_a = Dsp::compile(bench_external_template(doc, fixture), ctx).unwrap()
+    let compiled_b = Dsp::compile(
+      bench_external_template(edited_doc, fixture),
+      ctx,
+    ).unwrap()
     let use_b = Ref(false)
     b.bench(name=fixture.name, fn() {
       let active = if use_b.val { compiled_b } else { compiled_a }
@@ -1142,7 +1122,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_compiled" (
   )
   for fixture in bench_external_authoring_fixtures() {
     let compiled = Dsp::compile(
-      AnalyzedGraph::analyze(bench_external_doc(fixture)),
+      bench_external_template(bench_external_doc(fixture), fixture),
       ctx,
     ).unwrap()
     let controls_a = bench_external_invalid_param_batch(fixture, 0.01)
@@ -1151,8 +1131,8 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_compiled" (
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      let error = bench_expect_err(
-        compiled.apply_controls(controls),
+      let error = bench_expect_rejected(
+        compiled.set_all(controls),
         "compiled invalid param batch",
       )
       b.keep(error)
@@ -1171,6 +1151,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
   for fixture in bench_external_authoring_fixtures() {
     let controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
+      bench_external_bindings(fixture),
       ctx,
       crossfade_samples=128,
     ).unwrap()
@@ -1180,8 +1161,8 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      let error = bench_expect_err(
-        controller.apply_controls(controls),
+      let error = bench_expect_rejected(
+        controller.set_all(controls),
         "topology-controller invalid param batch",
       )
       b.keep(error)
@@ -1213,6 +1194,7 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit" (
   for fixture in bench_external_authoring_fixtures() {
     let controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
+      bench_external_bindings(fixture),
       ctx,
       crossfade_samples=128,
     ).unwrap()
@@ -1238,6 +1220,7 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit_batch" (
   for fixture in bench_external_authoring_fixtures() {
     let controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
+      bench_external_bindings(fixture),
       ctx,
       crossfade_samples=128,
     ).unwrap()
@@ -1263,6 +1246,7 @@ test "bench/external_authoring_diagnostics/queue_topology_recompile_rejected" (
   for fixture in bench_external_authoring_fixtures() {
     let controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
+      ([] : Array[ControlBinding[String]]),
       ctx,
       crossfade_samples=128,
     ).unwrap()
@@ -1288,6 +1272,7 @@ test "bench/external_authoring_diagnostics/queue_topology_pending_rejection" (
   for fixture in bench_external_authoring_fixtures() {
     let controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
+      bench_external_bindings(fixture),
       ctx,
       crossfade_samples=128,
     ).unwrap()
@@ -1365,16 +1350,6 @@ test "bench/external_authoring/realistic_control_binding_validation" (
 }
 
 ///|
-test "bench/external_authoring/realistic_string_control_resolution" (
-  b : @bench.T,
-) {
-  bench_external_string_control_resolution_group(
-    b,
-    bench_external_realistic_authoring_fixtures(),
-  )
-}
-
-///|
 test "bench/external_control/realistic_apply_param_batch_compiled" (
   b : @bench.T,
 ) {
@@ -1389,25 +1364,25 @@ test "bench/external_control/realistic_apply_param_batch_compiled" (
     match fixture.graph_kind {
       MonoExternalGraph => {
         let compiled = Dsp::compile(
-          AnalyzedGraph::analyze(bench_external_doc(fixture)),
+          bench_external_template(bench_external_doc(fixture), fixture),
           ctx,
         ).unwrap()
         b.bench(name=fixture.name, fn() {
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
-          compiled.apply_controls(controls).unwrap()
+          bench_expect_applied(compiled.set_all(controls))
           b.keep(compiled)
         })
       }
       StereoExternalGraph => {
         let compiled = StereoDsp::compile(
-          AnalyzedGraph::analyze(bench_external_doc(fixture)),
+          bench_external_template(bench_external_doc(fixture), fixture),
           ctx,
         ).unwrap()
         b.bench(name=fixture.name, fn() {
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
-          compiled.apply_controls(controls).unwrap()
+          bench_expect_applied(compiled.set_all(controls))
           b.keep(compiled)
         })
       }
@@ -1432,6 +1407,7 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
         let controller = match
           DspTopologyController::from_document(
             bench_external_doc(fixture),
+            bench_external_bindings(fixture),
             ctx,
             crossfade_samples=128,
           ) {
@@ -1441,9 +1417,9 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
         b.bench(name=fixture.name, fn() {
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
-          match controller.apply_controls(controls) {
-            Ok(_) => ()
-            Err(error) =>
+          match controller.set_all(controls) {
+            None => ()
+            Some(error) =>
               abort(
                 "expected mono topology controls for \{fixture.name}, got \{error}",
               )
@@ -1455,6 +1431,7 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
         let controller = match
           StereoDspTopologyController::from_document(
             bench_external_doc(fixture),
+            bench_external_bindings(fixture),
             ctx,
             crossfade_samples=128,
           ) {
@@ -1465,9 +1442,9 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
         b.bench(name=fixture.name, fn() {
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
-          match controller.apply_controls(controls) {
-            Ok(_) => ()
-            Err(error) =>
+          match controller.set_all(controls) {
+            None => ()
+            Some(error) =>
               abort(
                 "expected stereo topology controls for \{fixture.name}, got \{error}",
               )
@@ -1501,8 +1478,8 @@ test "bench/external_authoring/realistic_compile_prepared_shape_change" (
   for fixture in bench_external_realistic_authoring_fixtures() {
     let doc = bench_external_doc(fixture)
     let edited_doc = bench_external_shape_rewire_doc(doc, fixture)
-    let template_a = AnalyzedGraph::analyze(doc)
-    let template_b = AnalyzedGraph::analyze(edited_doc)
+    let template_a = bench_external_template(doc, fixture)
+    let template_b = bench_external_template(edited_doc, fixture)
     let use_b = Ref(false)
     match fixture.graph_kind {
       MonoExternalGraph =>
@@ -1537,8 +1514,14 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
     let use_b = Ref(false)
     match fixture.graph_kind {
       MonoExternalGraph => {
-        let compiled_a = Dsp::compile(AnalyzedGraph::analyze(doc), ctx).unwrap()
-        let compiled_b = Dsp::compile(AnalyzedGraph::analyze(edited_doc), ctx).unwrap()
+        let compiled_a = Dsp::compile(
+          bench_external_template(doc, fixture),
+          ctx,
+        ).unwrap()
+        let compiled_b = Dsp::compile(
+          bench_external_template(edited_doc, fixture),
+          ctx,
+        ).unwrap()
         b.bench(name=fixture.name, fn() {
           let active = if use_b.val { compiled_b } else { compiled_a }
           let next = if use_b.val { compiled_a } else { compiled_b }
@@ -1549,9 +1532,12 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
         })
       }
       StereoExternalGraph => {
-        let compiled_a = StereoDsp::compile(AnalyzedGraph::analyze(doc), ctx).unwrap()
+        let compiled_a = StereoDsp::compile(
+          bench_external_template(doc, fixture),
+          ctx,
+        ).unwrap()
         let compiled_b = StereoDsp::compile(
-          AnalyzedGraph::analyze(edited_doc),
+          bench_external_template(edited_doc, fixture),
           ctx,
         ).unwrap()
         b.bench(name=fixture.name, fn() {

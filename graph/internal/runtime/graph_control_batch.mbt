@@ -1,26 +1,123 @@
 ///|
-pub(all) enum GraphControlTarget {
-  Param(String, GraphParam)
-  Gate(String)
+/// A score value in MIDI note numbers, in Hz.
+pub fn midi_to_hz(value : Double) -> Double {
+  440.0 * @math.pow(2.0, (value - 69.0) / 12.0)
 }
 
 ///|
-// Only the bound numeric update path can produce these failures.
-// Keep a flat payload so rejected updates need no nested error allocation.
-pub enum GraphControlBatchError {
+/// What a control key sets in every graph compiled from one template.
+pub(all) enum KeyTarget {
+  /// A parameter, taking the key's value through MIDI-to-Hz when
+  /// `midi_to_hz`, times `scale`.
+  Param(@model.ParamTarget, midi_to_hz~ : Bool, scale~ : Double)
+  /// The gate of the envelope at this authoring position.
+  Gate(Int32)
+}
+
+///|
+pub enum KeyControlError {
   BatchCapacityExceeded
-  InvalidBindingIndex(Int32)
-  InvalidGateValue(Int32, Double)
-  InvalidParamValue(Int32, DspNodeKind, GraphParam, Double)
+  UnknownKey(Int32)
+  /// The key, the target and the converted value outside its domain.
+  InvalidParamValue(Int32, @model.ParamTarget, Double)
+  /// The key, the gate's authoring position and the value.
+  InvalidGateValue(Int32, Int32, Double)
 }
 
 ///|
-priv enum ResolvedControlTarget {
-  Param(Int32, Int32, GraphParam, @model.ParamDomain)
-  Gate(Int32, Adsr)
+/// The targets of keys `0..<length()`, resolved once against a template.
+pub struct ControlKeys {
+  priv targets : FixedArray[FixedArray[KeyTarget]]
 }
 
 ///|
+pub fn ControlKeys::ControlKeys(
+  targets : Array[Array[KeyTarget]],
+) -> ControlKeys {
+  {
+    targets: FixedArray::makei(targets.length(), key => {
+      FixedArray::from_array(targets[key])
+    }),
+  }
+}
+
+///|
+pub fn ControlKeys::length(self : ControlKeys) -> Int32 {
+  self.targets.length()
+}
+
+///|
+fn converted_value(midi : Bool, scale : Double, value : Double) -> Double {
+  (if midi { midi_to_hz(value) } else { value }) * scale
+}
+
+///|
+/// Why `graph` rejects `value` for `key`, or `None`. Allocates nothing when
+/// it accepts.
+pub fn ControlKeys::check(
+  self : ControlKeys,
+  graph : CompiledGraph,
+  key : Int32,
+  value : Double,
+) -> KeyControlError? {
+  guard key >= 0 && key < self.targets.length() else {
+    return Some(UnknownKey(key))
+  }
+  for target in self.targets[key] {
+    match target {
+      Param(target, midi_to_hz~, scale~) => {
+        let converted = converted_value(midi_to_hz, scale, value)
+        guard target.domain.contains(converted, graph.compile_sample_rate) else {
+          return Some(InvalidParamValue(key, target, converted))
+        }
+      }
+      Gate(position) =>
+        if value != 0.0 && value != 1.0 {
+          return Some(InvalidGateValue(key, position, value))
+        }
+    }
+  }
+  None
+}
+
+///|
+/// Write `value` to every target of `key`, which `check` accepted.
+pub fn ControlKeys::apply(
+  self : ControlKeys,
+  graph : CompiledGraph,
+  key : Int32,
+  value : Double,
+) -> Unit {
+  for target in self.targets[key] {
+    match target {
+      Param(target, midi_to_hz~, scale~) =>
+        graph.assign(target, converted_value(midi_to_hz, scale, value))
+      Gate(position) => graph.gate(position, value == 1.0)
+    }
+  }
+}
+
+///|
+/// Check the whole batch, then apply it in order.
+pub fn ControlKeys::update(
+  self : ControlKeys,
+  graph : CompiledGraph,
+  batch : GraphControlBatch,
+) -> KeyControlError? {
+  guard !batch.overflowed else { return Some(BatchCapacityExceeded) }
+  for i in 0..<batch.count {
+    if self.check(graph, batch.ids[i], batch.values[i]) is Some(error) {
+      return Some(error)
+    }
+  }
+  for i in 0..<batch.count {
+    self.apply(graph, batch.ids[i], batch.values[i])
+  }
+  None
+}
+
+///|
+/// Fixed-capacity staged (key, value) pairs.
 pub struct GraphControlBatch {
   priv ids : FixedArray[Int32]
   priv values : FixedArray[Double]
@@ -56,140 +153,15 @@ pub fn GraphControlBatch::length(self : GraphControlBatch) -> Int32 {
 ///|
 pub fn GraphControlBatch::push(
   self : GraphControlBatch,
-  target : Int32,
+  key : Int32,
   value : Double,
 ) -> Bool {
   guard self.count < self.ids.length() else {
     self.overflowed = true
     return false
   }
-  self.ids[self.count] = target
+  self.ids[self.count] = key
   self.values[self.count] = value
   self.count += 1
   true
-}
-
-///|
-fn Dsp::resolve_targets(
-  self : Dsp,
-  targets : Array[GraphControlTarget],
-) -> Result[FixedArray[ResolvedControlTarget], GraphControlError] {
-  let graph = self.0
-  let bindings = []
-  for target in targets {
-    let name = match target {
-      Param(name, _) | Gate(name) => name
-    }
-    let authoring = graph.position(name)
-    guard authoring >= 0 else { return Err(UnknownNode(name)) }
-    let index = graph.index_map[authoring]
-    guard index >= 0 else { return Err(OrphanNode(name)) }
-    let node = graph.template[index]
-    match target {
-      Param(_, param) => {
-        guard @model.param_domain(node, param) is Some(domain) else {
-          return Err(InvalidParamForNode(name, node.kind(), param))
-        }
-        bindings.push(
-          ResolvedControlTarget::Param(authoring, index, param, domain),
-        )
-      }
-      Gate(_) => {
-        guard graph.nodes[index] is Adsr(env~, ..) else {
-          return Err(InvalidGateNode(name, node.kind()))
-        }
-        bindings.push(ResolvedControlTarget::Gate(authoring, env))
-      }
-    }
-  }
-  Ok(FixedArray::makei(bindings.length(), i => bindings[i]))
-}
-
-///|
-// Internal adapter runtime: bindings are constructed once, never replaced.
-pub struct BoundDsp {
-  priv graph : Dsp
-  priv bindings : FixedArray[ResolvedControlTarget]
-}
-
-///|
-pub suberror BoundGraphError {
-  InvalidGraph(GraphCompileError)
-  ControlRejected(GraphControlError)
-}
-
-///|
-pub fn BoundDsp::BoundDsp(
-  template : AnalyzedGraph,
-  context : DspContext,
-  targets : Array[GraphControlTarget],
-) -> BoundDsp raise BoundGraphError {
-  let graph = match Dsp::compile_result(template, context) {
-    Ok(graph) => graph
-    Err(error) => raise InvalidGraph(error)
-  }
-  let bindings = match graph.resolve_targets(targets) {
-    Ok(bindings) => bindings
-    Err(error) => raise ControlRejected(error)
-  }
-  { graph, bindings, }
-}
-
-///|
-pub fn BoundDsp::process(
-  self : BoundDsp,
-  context : DspContext,
-  output : AudioBuffer,
-) -> Unit {
-  self.graph.process(context, output)
-}
-
-///|
-pub fn BoundDsp::update(
-  self : BoundDsp,
-  batch : GraphControlBatch,
-) -> GraphControlBatchError? {
-  guard !batch.overflowed else { return Some(BatchCapacityExceeded) }
-  let graph = self.graph.0
-  for i = 0; i < batch.count; i = i + 1 {
-    let id = batch.ids[i]
-    guard id >= 0 && id < self.bindings.length() else {
-      return Some(InvalidBindingIndex(id))
-    }
-    let value = batch.values[i]
-    match self.bindings[id] {
-      Param(authoring, index, param, domain) => {
-        guard domain.contains(value, graph.compile_sample_rate) else {
-          return Some(
-            InvalidParamValue(
-              authoring,
-              graph.template[index].kind(),
-              param,
-              value,
-            ),
-          )
-        }
-      }
-      Gate(authoring, _) => {
-        guard value == 0.0 || value == 1.0 else {
-          return Some(InvalidGateValue(authoring, value))
-        }
-      }
-    }
-  }
-  for i = 0; i < batch.count; i = i + 1 {
-    if self.bindings[batch.ids[i]] is Param(_, index, param, _) {
-      graph.set(index, param, batch.values[i])
-    }
-  }
-  for i = 0; i < batch.count; i = i + 1 {
-    if self.bindings[batch.ids[i]] is Gate(_, env) {
-      if batch.values[i] == 1.0 {
-        env.gate_on()
-      } else {
-        env.gate_off()
-      }
-    }
-  }
-  None
 }

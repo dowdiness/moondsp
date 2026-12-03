@@ -101,7 +101,7 @@ priv enum CrackleProbeStreamState {
   StreamCompiled(
     @moondsp.Waveform,
     @moondsp.PhaseStep,
-    @moondsp.Dsp,
+    @moondsp.Dsp[Unit],
     @moondsp.Oscillator,
   )
   StreamVoicePool(
@@ -850,29 +850,28 @@ fn crackle_probe_stream_compiled_state(
       ])
     _ => return None
   }
-  match
-    @moondsp.Dsp::compile(@moondsp.AnalyzedGraph::analyze(document), context) {
+  // Routes 3 and 5 set the frequency through the one control they bind.
+  let bindings : Array[@moondsp.ControlBinding[Unit]] = match route_id {
+    3 => [@moondsp.ControlBinding::graph(key=(), node="osc", param=Frequency)]
+    5 => [@moondsp.ControlBinding::graph(key=(), node="frequency", param=Value)]
+    _ => []
+  }
+  let template = match
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(document),
+      bindings,
+    ) {
+    Ok(template) => template
+    Err(_) => {
+      crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
+      return None
+    }
+  }
+  match @moondsp.Dsp::compile(template, context) {
     Some(graph) => {
-      if route_id == 3 || route_id == 5 {
-        if graph.apply_controls([
-            @moondsp.GraphControl::set_param(
-              if route_id == 3 {
-                "osc"
-              } else {
-                "frequency"
-              },
-              if route_id == 3 {
-                @moondsp.GraphParam::Frequency
-              } else {
-                @moondsp.GraphParam::Value
-              },
-              freq_hz,
-            ),
-          ])
-          is Err(_) {
-          crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
-          return None
-        }
+      if !bindings.is_empty() && graph.set((), freq_hz) is Some(_) {
+        crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
+        return None
       }
       Some(StreamCompiled(waveform, step, graph, @moondsp.Oscillator()))
     }

@@ -9,10 +9,7 @@ test "compiled stereo dsp pans mono input to stereo output" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
@@ -36,10 +33,7 @@ test "compiled stereo dsp applies stereo gain after pan" {
     ("stereo_gain", @graph.DspNode::gain("pan", HALF_GAIN)),
     ("out", @graph.DspNode::output("stereo_gain")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
@@ -68,10 +62,7 @@ test "compiled stereo dsp preserves constant-fed mono gain controls" {
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
@@ -80,10 +71,7 @@ test "compiled stereo dsp preserves constant-fed mono gain controls" {
   assert_true((right_output.get(0) - 1.5 * PAN_CENTER_GAIN).abs() < 0.000000001)
 
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param("gain", @graph.GraphParam::Amount, 2.0),
-    )
-    is Ok(_),
+    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), 2.0) is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -109,10 +97,7 @@ test "compiled stereo dsp applies stereo clip after pan" {
     ("stereo_clip", @graph.DspNode::clip("pan", STEREO_CLIP_THRESHOLD)),
     ("out", @graph.DspNode::output("stereo_clip")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
@@ -144,10 +129,7 @@ test "compiled stereo dsp applies stereo biquad after pan" {
     ),
     ("out", @graph.DspNode::output("stereo_filter")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
@@ -173,12 +155,9 @@ test "compiled stereo dsp compile matches compile output" {
     ("stereo_gain", @graph.DspNode::gain("pan", HALF_GAIN)),
     ("out", @graph.DspNode::output("stereo_gain")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let compiled_template = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
+    controlled(document),
     context,
   ).unwrap()
   let left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -210,10 +189,7 @@ test "compiled stereo dsp applies stereo delay after pan" {
     ),
     ("out", @graph.DspNode::output("stereo_delay")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
@@ -240,22 +216,13 @@ test "compiled stereo dsp apply_control updates pan position" {
     ("pan", @graph.DspNode::pan("constant", PAN_CENTER)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "pan",
-        @graph.GraphParam::Position,
-        PAN_HARD_RIGHT,
-      ),
-    )
-    is Ok(_),
+    compiled.set(Ctl::Param("pan", @graph.GraphParam::Position), PAN_HARD_RIGHT)
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -278,32 +245,23 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
     ("stereo_clip", @graph.DspNode::clip("stereo_gain", UNIT_SAMPLE)),
     ("out", @graph.DspNode::output("stereo_clip")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_gain",
-        @graph.GraphParam::Amount,
-        HALF_GAIN,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_gain", @graph.GraphParam::Amount),
+      HALF_GAIN,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_clip",
-        @graph.GraphParam::Threshold,
-        STEREO_CLIP_THRESHOLD,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_clip", @graph.GraphParam::Threshold),
+      STEREO_CLIP_THRESHOLD,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -333,10 +291,7 @@ test "compiled stereo dsp runtime params update stereo biquad" {
     ),
     ("out", @graph.DspNode::output("stereo_filter")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let baseline_left = AudioBuffer::filled(LARGE_BLOCK_SIZE)
   let baseline_right = AudioBuffer::filled(LARGE_BLOCK_SIZE)
   let retuned_left = AudioBuffer::filled(LARGE_BLOCK_SIZE)
@@ -344,20 +299,14 @@ test "compiled stereo dsp runtime params update stereo biquad" {
 
   compiled.process(context, baseline_left, baseline_right)
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_filter",
-        @graph.GraphParam::Cutoff,
-        HALF_GAIN * LOWPASS_CUTOFF,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_filter", @graph.GraphParam::Cutoff),
+      HALF_GAIN * LOWPASS_CUTOFF,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param("stereo_filter", @graph.GraphParam::Q, 1.2),
-    )
-    is Ok(_),
+    compiled.set(Ctl::Param("stereo_filter", @graph.GraphParam::Q), 1.2) is None,
   )
   compiled.process(context, retuned_left, retuned_right)
 
@@ -380,22 +329,16 @@ test "compiled stereo dsp runtime params update stereo delay" {
     ),
     ("out", @graph.DspNode::output("stereo_delay")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_delay",
-        @graph.GraphParam::DelayTime,
-        DELAY_TIME,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
+      DELAY_TIME,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -424,14 +367,8 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
     ),
     ("out", @graph.DspNode::output("stereo_delay")),
   ])
-  let baseline = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
-  let retuned = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let baseline = @graph.StereoDsp::compile(controlled(document), context).unwrap()
+  let retuned = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let baseline_left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let baseline_right = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let retuned_left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -440,14 +377,11 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
   baseline.process(context, baseline_left, baseline_right)
   retuned.process(context, retuned_left, retuned_right)
   assert_true(
-    retuned.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_delay",
-        @graph.GraphParam::Feedback,
-        DELAY_FEEDBACK,
-      ),
+    retuned.set(
+      Ctl::Param("stereo_delay", @graph.GraphParam::Feedback),
+      DELAY_FEEDBACK,
     )
-    is Ok(_),
+    is None,
   )
   baseline.process(context, baseline_left, baseline_right)
   retuned.process(context, retuned_left, retuned_right)
@@ -471,27 +405,16 @@ test "compiled stereo dsp apply_controls updates pan and source together" {
     ("pan", @graph.DspNode::pan("constant", PAN_HARD_LEFT)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_controls([
-      @graph.GraphControl::set_param(
-        "constant",
-        @graph.GraphParam::Value,
-        HALF_GAIN,
-      ),
-      @graph.GraphControl::set_param(
-        "pan",
-        @graph.GraphParam::Position,
-        PAN_CENTER,
-      ),
+    compiled.set_all([
+      (Ctl::Param("constant", @graph.GraphParam::Value), HALF_GAIN),
+      (Ctl::Param("pan", @graph.GraphParam::Position), PAN_CENTER),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -521,43 +444,31 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
     ),
     ("out", @graph.DspNode::output("stereo_delay")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
 
   // A negative delay time must be rejected
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_delay",
-        @graph.GraphParam::DelayTime,
-        -1.0 / STANDARD_SAMPLE_RATE,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
+      -1.0 / STANDARD_SAMPLE_RATE,
     )
-    is Err(_),
+    is Some(_),
   )
   // Exceeding max must be rejected
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_delay",
-        @graph.GraphParam::DelayTime,
-        5.0 / STANDARD_SAMPLE_RATE,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
+      5.0 / STANDARD_SAMPLE_RATE,
     )
-    is Err(_),
+    is Some(_),
   )
   // Valid value must be accepted
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_delay",
-        @graph.GraphParam::DelayTime,
-        3.0 / STANDARD_SAMPLE_RATE,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
+      3.0 / STANDARD_SAMPLE_RATE,
     )
-    is Ok(_),
+    is None,
   )
 }
 
@@ -573,10 +484,7 @@ test "compiled dsp folds stereo graph back to mono output" {
     ("mixdown", @graph.DspNode::stereo_mixdown("pan")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -585,10 +493,8 @@ test "compiled dsp folds stereo graph back to mono output" {
     assert_true((output.get(index) - PAN_CENTER_GAIN).abs() < 0.000000001)
   }
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param("mixdown", @graph.GraphParam::Amount, 1.0),
-    )
-    is Err(_),
+    compiled.set(Ctl::Param("mixdown", @graph.GraphParam::Amount), 1.0)
+    is Some(_),
   )
 }
 
@@ -606,31 +512,22 @@ test "compiled dsp runtime params update stereo document before mixdown" {
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_clip")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_gain",
-        @graph.GraphParam::Amount,
-        HALF_GAIN,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_gain", @graph.GraphParam::Amount),
+      HALF_GAIN,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_clip",
-        @graph.GraphParam::Threshold,
-        STEREO_CLIP_THRESHOLD,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_clip", @graph.GraphParam::Threshold),
+      STEREO_CLIP_THRESHOLD,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, output)
 
@@ -638,19 +535,11 @@ test "compiled dsp runtime params update stereo document before mixdown" {
     @debug.assert_eq(output.get(index), STEREO_CLIP_THRESHOLD)
   }
   assert_true(
-    compiled.apply_controls([
-      @graph.GraphControl::set_param(
-        "stereo_gain",
-        @graph.GraphParam::Amount,
-        UNIT_SAMPLE,
-      ),
-      @graph.GraphControl::set_param(
-        "stereo_clip",
-        @graph.GraphParam::Threshold,
-        UNIT_SAMPLE,
-      ),
+    compiled.set_all([
+      (Ctl::Param("stereo_gain", @graph.GraphParam::Amount), UNIT_SAMPLE),
+      (Ctl::Param("stereo_clip", @graph.GraphParam::Threshold), UNIT_SAMPLE),
     ])
-    is Ok(_),
+    is None,
   )
 }
 
@@ -675,27 +564,18 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_filter")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_filter",
-        @graph.GraphParam::Cutoff,
-        HALF_GAIN * LOWPASS_CUTOFF,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_filter", @graph.GraphParam::Cutoff),
+      HALF_GAIN * LOWPASS_CUTOFF,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param("stereo_filter", @graph.GraphParam::Q, 1.2),
-    )
-    is Ok(_),
+    compiled.set(Ctl::Param("stereo_filter", @graph.GraphParam::Q), 1.2) is None,
   )
   compiled.process(context, output)
 
@@ -720,10 +600,7 @@ test "compiled dsp applies stereo delay before mixdown" {
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -750,21 +627,15 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_delay",
-        @graph.GraphParam::DelayTime,
-        DELAY_TIME,
-      ),
+    compiled.set(
+      Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
+      DELAY_TIME,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, output)
 
@@ -790,28 +661,19 @@ test "compiled dsp runtime params update stereo delay feedback before mixdown" {
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_delay")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
-  let baseline = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
-  let retuned = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let baseline = @graph.Dsp::compile(controlled(document), context).unwrap()
+  let retuned = @graph.Dsp::compile(controlled(document), context).unwrap()
   let baseline_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let retuned_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   baseline.process(context, baseline_output)
   retuned.process(context, retuned_output)
   assert_true(
-    retuned.apply_control(
-      @graph.GraphControl::set_param(
-        "stereo_delay",
-        @graph.GraphParam::Feedback,
-        DELAY_FEEDBACK,
-      ),
+    retuned.set(
+      Ctl::Param("stereo_delay", @graph.GraphParam::Feedback),
+      DELAY_FEEDBACK,
     )
-    is Ok(_),
+    is None,
   )
   baseline.process(context, baseline_output)
   retuned.process(context, retuned_output)
@@ -839,10 +701,7 @@ test "stereo process: clean graph has zero sanitized count" {
     ("pan", @graph.DspNode::pan("constant", 0.0)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   compiled.process(context, left, right)

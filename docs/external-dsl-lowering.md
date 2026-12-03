@@ -13,6 +13,7 @@ compile diagnostics), the Mini/graph bridge contract in
 validated authoring graph
   -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
+  -> BoundTemplate::of (control bindings)
   -> Dsp::compile_result / StereoDsp::compile_result
   -> compile, hot-swap, or voice-pool replacement on the control side
 ```
@@ -73,7 +74,7 @@ after analysis.
 
 ## Compile and last-good behavior
 
-Use `Dsp::compile_result(template, context)` or
+Use `Dsp::compile_result(template, context)` with a `BoundTemplate`, or
 `StereoDsp::compile_result(template, context)` when an editor or DSL
 needs diagnostics; `compile(...) -> Self?` does not explain rejections.
 
@@ -84,11 +85,14 @@ and do not queue a hot-swap or replace a voice-pool template.
 ## Control bindings
 
 A lowering layer keeps, for every control, its external key, target node name
-and `GraphParam`. After `AnalyzedGraph::analyze`, call `BoundTemplate::of`
-with the same analyzed template and the lowered `ControlBinding`s. It checks
-that each named node exists, param compatibility, post-optimization liveness,
-and duplicate keys. Rebind whenever the template changes; a `BoundTemplate`'s
-`ControlBindingMap` is proven only against the template it was made with.
+and `GraphParam` (or the envelope whose gate it drives). After
+`AnalyzedGraph::analyze`, call `BoundTemplate::of` with the same analyzed
+template and the lowered `ControlBinding`s. It checks that each named node
+exists, param compatibility (and that a gate names an `Adsr`),
+post-optimization liveness, and duplicate keys. Rebind whenever the template
+changes; a `BoundTemplate` is proven only against the graph it was made with.
+The graph compiled from it addresses its controls by key: `set(key, value)` and
+`set_all(controls)`.
 
 ## Public example
 
@@ -102,11 +106,10 @@ let document = GraphDocument::of([
   ("out", DspNode::output("amp")),
 ])
 
-let template = AnalyzedGraph::analyze(document)
-let bindings = BoundTemplate::of(template, [
+let template = BoundTemplate::of(AnalyzedGraph::analyze(document), [
   ControlBinding::graph(key="freq", node="osc", param=GraphParam::Frequency),
   ControlBinding::graph(key="gain", node="amp", param=GraphParam::Amount),
-])
+]).unwrap()
 
 match Dsp::compile_result(template, context) {
   Ok(next_runtime) => {

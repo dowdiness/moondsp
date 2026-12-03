@@ -120,6 +120,13 @@ fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentEr
   ])
 }
 
+///|
+fn bench_template(
+  nodes : @graph.GraphDocument,
+) -> @graph.BoundTemplate[@control.Control] {
+  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(nodes), []).unwrap()
+}
+
 // ---- Validation tests ----
 // WHY: a failed .unwrap() inside a bench closure aborts with no diagnostic.
 // These guard the fixtures so a broken topology is caught with a clear
@@ -131,9 +138,9 @@ test "bench voice: minimal_voice template compiles + pool accepts" {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let template = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())
+  let template = bench_template(bench_minimal_voice_nodes())
   assert_true(@graph.Dsp::compile(template, ctx) is Some(_))
-  ignore(VoicePool(template, ctx))
+  ignore(BoundVoicePool(template, ctx))
 }
 
 ///|
@@ -142,9 +149,9 @@ test "bench voice: fm_voice template compiles + pool accepts" {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let template = @graph.AnalyzedGraph::analyze(bench_fm_voice_nodes())
+  let template = bench_template(bench_fm_voice_nodes())
   assert_true(@graph.Dsp::compile(template, ctx) is Some(_))
-  ignore(VoicePool(template, ctx))
+  ignore(BoundVoicePool(template, ctx))
 }
 
 ///|
@@ -153,18 +160,17 @@ test "bench voice: full_voice template compiles + pool accepts" {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let template = @graph.AnalyzedGraph::analyze(bench_full_voice_nodes())
+  let template = bench_template(bench_full_voice_nodes())
   assert_true(@graph.Dsp::compile(template, ctx) is Some(_))
-  ignore(VoicePool(template, ctx))
+  ignore(BoundVoicePool(template, ctx))
 }
 
 // ---- set_template (isolates the discarded compile) ----
 // WHY this isolates the validator: at iteration time the pool already
 // exists, slots are allocated, so the only work is validate_voice_template
 // (which IS Dsp::compile in the well-formed case) plus one
-// template-pointer assignment and an ADSR-name snapshot.
-// That snapshot is a reference assignment; a single 4-10-node scan is far
-// below the compile cost we are measuring.
+// template-pointer assignment and a follower-slot reservation that
+// allocates nothing once the slots hold enough followers.
 
 ///|
 test "bench/voice/set_template" (b : @bench.T) {
@@ -172,12 +178,12 @@ test "bench/voice/set_template" (b : @bench.T) {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let minimal = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())
-  let fm = @graph.AnalyzedGraph::analyze(bench_fm_voice_nodes())
-  let full = @graph.AnalyzedGraph::analyze(bench_full_voice_nodes())
-  let pool_min = VoicePool(minimal, ctx)
-  let pool_fm = VoicePool(fm, ctx)
-  let pool_full = VoicePool(full, ctx)
+  let minimal = bench_template(bench_minimal_voice_nodes())
+  let fm = bench_template(bench_fm_voice_nodes())
+  let full = bench_template(bench_full_voice_nodes())
+  let pool_min = BoundVoicePool(minimal, ctx)
+  let pool_fm = BoundVoicePool(fm, ctx)
+  let pool_full = BoundVoicePool(full, ctx)
   b.bench(name="minimal_voice", fn() {
     let r = pool_min.set_template(minimal)
     b.keep(r)
@@ -197,8 +203,8 @@ test "bench/voice/set_template" (b : @bench.T) {
 // `find_slot` cost constant and bounded, isolating compile cost as the
 // dominant per-call work. The slot's pre-existing Dsp from the
 // previous iter is replaced; no leak.
-// WHY params=[]: skips the apply_controls branch so we measure pure compile
-// overhead, not control validation.
+// WHY no controls: no binding is written, so we measure pure compile
+// overhead.
 
 ///|
 test "bench/voice/note_on" (b : @bench.T) {
@@ -206,13 +212,13 @@ test "bench/voice/note_on" (b : @bench.T) {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let minimal = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())
-  let fm = @graph.AnalyzedGraph::analyze(bench_fm_voice_nodes())
-  let full = @graph.AnalyzedGraph::analyze(bench_full_voice_nodes())
-  let pool_min = VoicePool(minimal, ctx, max_voices=1)
-  let pool_fm = VoicePool(fm, ctx, max_voices=1)
-  let pool_full = VoicePool(full, ctx, max_voices=1)
-  let empty : Array[@graph.GraphControl] = []
+  let minimal = bench_template(bench_minimal_voice_nodes())
+  let fm = bench_template(bench_fm_voice_nodes())
+  let full = bench_template(bench_full_voice_nodes())
+  let pool_min = BoundVoicePool(minimal, ctx, max_voices=1)
+  let pool_fm = BoundVoicePool(fm, ctx, max_voices=1)
+  let pool_full = BoundVoicePool(full, ctx, max_voices=1)
+  let empty : Map[@control.Control, Double] = Map([])
   b.bench(name="minimal_voice", fn() {
     let h = pool_min.note_on(empty)
     b.keep(h)
@@ -243,19 +249,19 @@ test "bench/voice/voicepool_new" (b : @bench.T) {
     sample_rate=@dsp.SampleRate(BENCH_SAMPLE_RATE),
     block_size=BENCH_BLOCK_SIZE,
   )
-  let minimal = @graph.AnalyzedGraph::analyze(bench_minimal_voice_nodes())
-  let fm = @graph.AnalyzedGraph::analyze(bench_fm_voice_nodes())
-  let full = @graph.AnalyzedGraph::analyze(bench_full_voice_nodes())
+  let minimal = bench_template(bench_minimal_voice_nodes())
+  let fm = bench_template(bench_fm_voice_nodes())
+  let full = bench_template(bench_full_voice_nodes())
   b.bench(name="minimal_voice", fn() {
-    let pool = try! VoicePool(minimal, ctx)
+    let pool = try! BoundVoicePool(minimal, ctx)
     b.keep(pool)
   })
   b.bench(name="fm_voice", fn() {
-    let pool = try! VoicePool(fm, ctx)
+    let pool = try! BoundVoicePool(fm, ctx)
     b.keep(pool)
   })
   b.bench(name="full_voice", fn() {
-    let pool = try! VoicePool(full, ctx)
+    let pool = try! BoundVoicePool(full, ctx)
     b.keep(pool)
   })
 }

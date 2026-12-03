@@ -3,7 +3,7 @@ let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 
 ///|
 let compiled_stereo_topology_edit : GraphSlot[
-  @moondsp.StereoDspTopologyController,
+  @moondsp.StereoDspTopologyController[String],
   StereoOut,
 ] = GraphSlot(output=StereoOut(), compile=fn(ctx) {
   @moondsp.StereoDspTopologyController::from_document(
@@ -15,6 +15,7 @@ let compiled_stereo_topology_edit : GraphSlot[
       ),
       ("out", @moondsp.DspNode::output("pan")),
     ]),
+    node_params([("level", Value)]),
     ctx,
     crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
   )
@@ -87,19 +88,10 @@ pub fn process_compiled_stereo_topology_edit_block(
     return set_browser_init_error("compiled_stereo_topology_edit.process")
   }
   let topology = compiled_stereo_topology_edit.graph_val()
-  match
-    topology.apply_control(
-      @moondsp.GraphControl::set_param(
-        "level",
-        @moondsp.GraphParam::Value,
-        stereo_topo_edit_level.val,
-      ),
-    ) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error(
-        "compiled_stereo_topology_edit.process", error,
-      )
+  if topology.set("level", stereo_topo_edit_level.val) is Some(error) {
+    return set_browser_control_error(
+      "compiled_stereo_topology_edit.process", error,
+    )
   }
   topology.process(
     compiled_stereo_topology_edit.ctx_val(),

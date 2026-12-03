@@ -586,8 +586,8 @@ wire-message, or ABI alias remains. Ship the JS, Worklet, and Wasm together.
 The former JavaScript `applyControls()` method and `GraphControl` type are
 removed, without an alias. Declare parameters and gates on the graph and use
 `update` instead. The unused `graph_host_apply_controls` JSON ABI is also removed.
-The native MoonBit `MountedGraph::apply_controls` API remains independent and
-addresses nodes by name.
+The native MoonBit `MountedGraph::set_all` API remains independent and
+addresses controls by the mounted template's keys.
 Updates take effect between render callbacks, not at sample timestamps.
 
 JS rejects unknown names before transport; MoonBit validates the whole numeric

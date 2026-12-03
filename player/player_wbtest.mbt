@@ -178,8 +178,7 @@ test "room send leaves dry playback dry and adds one wet return" {
 ///|
 /// Energy of `blocks` blocks of a sampler note on sample 0 of the context's
 /// store, with its low-pass at `lpf_hz` and its voice gain at `gain`. The
-/// note's controls are set as graph params, so the pool is tested without a
-/// score.
+/// note's controls are set by key, so the pool is tested without a score.
 fn sampler_energy(
   pool : @moondsp.BoundVoicePool,
   ctx : @moondsp.DspContext,
@@ -188,20 +187,11 @@ fn sampler_energy(
   blocks~ : Int32 = 8,
 ) -> Double raise {
   pool.kill_all()
-  let handle = pool
-    .note_on_graph_controls([
-      @moondsp.GraphControl::set_param(
-        "sample",
-        @moondsp.GraphParam::Number,
-        0.0,
-      ),
-      @moondsp.GraphControl::set_param(
-        "lpf",
-        @moondsp.GraphParam::Cutoff,
-        lpf_hz,
-      ),
-    ])
-    .unwrap()
+  let controls : Map[@moondsp.Control, Double] = Map([
+    (SampleNumber, 0.0),
+    (Lpf, lpf_hz),
+  ])
+  let handle = pool.note_on(controls).unwrap()
   assert_true(pool.set_voice_gain_result(handle, gain) is Ok(_))
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)

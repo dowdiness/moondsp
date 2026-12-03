@@ -5,15 +5,29 @@
 const GRAPH_HOST_BLOCK_SIZE : Int32 = 128
 
 ///|
-let graph_host_engine : @ref.Ref[@lifecycle.Engine[@runtime.BoundDsp]?] = Ref(
-  None,
-)
+/// A mounted graph and its controls, keyed by binding index.
+priv struct HostGraph {
+  graph : @runtime.Dsp
+  keys : @runtime.ControlKeys
+}
+
+///|
+fn HostGraph::process(
+  self : HostGraph,
+  context : @moondsp.DspContext,
+  output : @moondsp.AudioBuffer,
+) -> Unit {
+  self.graph.process(context, output)
+}
+
+///|
+let graph_host_engine : @ref.Ref[@lifecycle.Engine[HostGraph]?] = Ref(None)
 
 ///|
 let graph_host_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
 
 ///|
-let graph_host_handles : Map[Int32, @lifecycle.Mount[@runtime.BoundDsp]] = Map([])
+let graph_host_handles : Map[Int32, @lifecycle.Mount[HostGraph]] = Map([])
 
 ///|
 // 64 nodes × at most four parameter fields, followed by 64 gate actions.
@@ -70,16 +84,49 @@ fn graph_host_reject(
 }
 
 ///|
-fn graph_control_error_node_index(
-  error : @runtime.GraphControlError,
-  names : FixedArray[String],
-) -> Int32 {
-  match error {
-    UnknownNode(name)
-    | OrphanNode(name)
-    | InvalidGateNode(name, _)
-    | InvalidParamForNode(name, _, _)
-    | InvalidParamValue(name, _, _, _) => @model.name_position(names, name)
+/// Why a declared target cannot be resolved.
+#derive(Debug)
+priv enum TargetError {
+  UnknownNode(String)
+  OrphanNode(String)
+  InvalidGateNode(String, @model.DspNodeKind)
+  InvalidParamForNode(String, @model.DspNodeKind, @model.GraphParam)
+}
+
+///|
+/// What `target` sets in graphs compiled from `template`, or why it names
+/// nothing settable there.
+fn resolve_target(
+  template : @template.AnalyzedGraph,
+  target : BrowserTarget,
+) -> Result[@runtime.KeyTarget, TargetError] {
+  let index = target_node_index(target)
+  let name = template.names()[index]
+  guard template.is_node_live(index) else { return Err(OrphanNode(name)) }
+  let node = template.node_at(index)
+  match target {
+    Param(_, param) =>
+      match template.param_target(name, param) {
+        Ok(resolved) => Ok(Param(resolved, midi_to_hz=false, scale=1.0))
+        Err(UnknownNode) => Err(UnknownNode(name))
+        Err(NodeEliminated) => Err(OrphanNode(name))
+        Err(ParamNotSettable) =>
+          Err(InvalidParamForNode(name, node.kind(), param))
+      }
+    Gate(_) =>
+      if node.kind() is Adsr {
+        Ok(Gate(index))
+      } else {
+        Err(InvalidGateNode(name, node.kind()))
+      }
+  }
+}
+
+///|
+/// The description index of the node `target` names.
+fn target_node_index(target : BrowserTarget) -> Int32 {
+  match target {
+    Param(index, _) | Gate(index) => index
   }
 }
 
@@ -100,17 +147,17 @@ fn graph_compile_error_node_index(
 }
 
 ///|
-fn graph_host_batch_error(error : @runtime.GraphControlBatchError) -> Bool {
+fn graph_host_batch_error(error : @runtime.KeyControlError) -> Bool {
   let message = match error {
     BatchCapacityExceeded => "Update capacity exceeded"
-    InvalidBindingIndex(_) => "Unknown control binding"
-    InvalidGateValue(_, _) => "Gate value must be 0 or 1"
-    InvalidParamValue(_, _, _, _) =>
-      "Parameter value is outside its valid range"
+    UnknownKey(_) => "Unknown control binding"
+    InvalidGateValue(_, _, _) => "Gate value must be 0 or 1"
+    InvalidParamValue(_, _, _) => "Parameter value is outside its valid range"
   }
   let node_index = match error {
-    BatchCapacityExceeded | InvalidBindingIndex(_) => -1
-    InvalidGateValue(index, _) | InvalidParamValue(index, _, _, _) => index
+    BatchCapacityExceeded | UnknownKey(_) => -1
+    InvalidGateValue(_, position, _) => position
+    InvalidParamValue(_, target, _) => target.node
   }
   graph_host_reject(InvalidControl, message, node_index~)
 }
@@ -141,7 +188,7 @@ pub fn graph_host_init(sample_rate : Double) -> Bool {
   }
   try {
     graph_host_engine.val = Some(
-      @lifecycle.Engine::Engine(context, @runtime.BoundDsp::process),
+      @lifecycle.Engine::Engine(context, HostGraph::process),
     )
     graph_host_context.val = Some(context)
     true
@@ -180,7 +227,7 @@ pub fn graph_host_mount() -> Int32 {
   graph_host_input.reset()
   let bindings : Map[String, Array[Int32]] = Map([])
   let gates : Map[String, Int32] = Map([])
-  let targets : Array[@runtime.GraphControlTarget] = []
+  let targets : Array[BrowserTarget] = []
   let (nodes, names) = decode_browser_graph(text, bindings~, gates~, targets~) catch {
     InvalidDescription(message, node_index) => {
       let _ = graph_host_reject(InvalidGraph, message, node_index~)
@@ -194,20 +241,10 @@ pub fn graph_host_mount() -> Int32 {
     }
   }
   guard graph_host_context.val is Some(context) else { return 0 }
-  let compiled = @runtime.BoundDsp::BoundDsp(
-    @template.AnalyzedGraph::analyze(nodes, names),
-    context,
-    targets,
-  ) catch {
-    ControlRejected(error) => {
-      let _ = graph_host_reject(
-        InvalidGraph,
-        @debug.to_string(error),
-        node_index=graph_control_error_node_index(error, names),
-      )
-      return 0
-    }
-    InvalidGraph(error) => {
+  let template = @template.AnalyzedGraph::analyze(nodes, names)
+  let graph = match @runtime.Dsp::compile_result(template, context) {
+    Ok(graph) => graph
+    Err(error) => {
       let _ = graph_host_reject(
         InvalidGraph,
         @debug.to_string(error),
@@ -216,6 +253,21 @@ pub fn graph_host_mount() -> Int32 {
       return 0
     }
   }
+  let resolved = []
+  for target in targets {
+    match resolve_target(template, target) {
+      Ok(key) => resolved.push([key])
+      Err(error) => {
+        let _ = graph_host_reject(
+          InvalidGraph,
+          @debug.to_string(error),
+          node_index=target_node_index(target),
+        )
+        return 0
+      }
+    }
+  }
+  let compiled = { graph, keys: @runtime.ControlKeys(resolved), }
   try {
     let sound = engine.register(compiled)
     let params_json : Map[String, Json] = Map([])
@@ -272,7 +324,7 @@ pub fn graph_host_update(handle : Int32) -> Bool {
     sound.live_graph() is Some(graph) else {
     return graph_host_reject(InvalidHandle, "Invalid graph handle")
   }
-  if graph.update(graph_host_batch) is Some(error) {
+  if graph.keys.update(graph.graph.raw_graph(), graph_host_batch) is Some(error) {
     return graph_host_batch_error(error)
   }
   graph_host_batch.clear()

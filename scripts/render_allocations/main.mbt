@@ -22,15 +22,21 @@ fn document(nodes : Array[(String, @graph.DspNode)]) -> @graph.GraphDocument {
 }
 
 ///|
+fn unbound(
+  nodes : Array[(String, @graph.DspNode)],
+) -> @graph.BoundTemplate[Unit] {
+  @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document(nodes)),
+    ([] : Array[@graph.ControlBinding[Unit]]),
+  ).unwrap()
+}
+
+///|
 fn mono(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
-) -> @graph.Dsp {
-  guard @graph.Dsp::compile(
-      @graph.AnalyzedGraph::analyze(document(nodes)),
-      context,
-    )
-    is Some(dsp) else {
+) -> @graph.Dsp[Unit] {
+  guard @graph.Dsp::compile(unbound(nodes), context) is Some(dsp) else {
     abort("compile")
   }
   dsp
@@ -40,12 +46,8 @@ fn mono(
 fn stereo(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
-) -> @graph.StereoDsp {
-  guard @graph.StereoDsp::compile(
-      @graph.AnalyzedGraph::analyze(document(nodes)),
-      context,
-    )
-    is Some(dsp) else {
+) -> @graph.StereoDsp[Unit] {
+  guard @graph.StereoDsp::compile(unbound(nodes), context) is Some(dsp) else {
     abort("compile stereo")
   }
   dsp
@@ -149,7 +151,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     ],
     context,
   )
-  ignore(mono_dsp.gate_on("env"))
+  mono_dsp.gate_envelopes(true)
   let out = @dsp.AudioBuffer::filled(128)
   let left = @dsp.AudioBuffer::filled(128)
   let right = @dsp.AudioBuffer::filled(128)
@@ -228,4 +230,57 @@ pub fn tick_demo(calls : Int32) -> Double {
   sum +
   source.tick_source(source_id=0, freq_hz=0.0 / 0.0, sample_rate=48000.0) +
   source.tick_source(source_id=4, freq_hz=440.0, sample_rate=0.0)
+}
+
+///|
+/// A sine through a gain: key 0 sets the gain, key 1 the frequency.
+fn keyed(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(
+      document([
+        ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0)),
+        ("amp", @graph.DspNode::gain("osc", 0.5)),
+        ("out", @graph.DspNode::output("amp")),
+      ]),
+    ),
+    [
+      @graph.ControlBinding::graph(key=0, node="amp", param=Amount),
+      @graph.ControlBinding::graph(key=1, node="osc", param=Frequency),
+    ],
+  ).unwrap()
+  guard @graph.Dsp::compile(template, context) is Some(dsp) else {
+    abort("compile keyed")
+  }
+  dsp
+}
+
+///|
+pub fn keyed_set(blocks : Int32) -> Double {
+  let context = context()
+  let dsp = keyed(context)
+  let out = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    guard dsp.set(0, 0.25 + (i % 4).to_double() * 0.125) is None else {
+      abort("set")
+    }
+    dsp.process(context, out)
+    sum = sum + out.get(17)
+  }
+  sum
+}
+
+///|
+pub fn keyed_set_all(blocks : Int32) -> Double {
+  let context = context()
+  let dsp = keyed(context)
+  let batch = [(0, 0.75), (1, 330.0)]
+  let out = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for _ in 0..<blocks {
+    guard dsp.set_all(batch) is None else { abort("set_all") }
+    dsp.process(context, out)
+    sum = sum + out.get(17)
+  }
+  sum
 }

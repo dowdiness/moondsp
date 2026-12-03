@@ -315,11 +315,8 @@ test "Retune changes the sounding voice without detaching its note" {
   )
   sched.render_block(left, right)
   assert_true(buffer_abs_sum(left) > 0.0)
-  // Mute the envelope gain rather than asserting oscillator sample values.
-  let mute = @scheduler.VoiceControlBatch(
-    instrument=0,
-    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
-  )
+  // Mute the voice gain rather than asserting oscillator sample values.
+  let mute = @scheduler.VoiceControlBatch(instrument=0, (Gain, 0.0))
   let outcome = sched
     .apply_pattern_voice_effect_result(
       @scheduler.PatternVoiceScope::node(root),
@@ -356,17 +353,9 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
     @scheduler.PlaybackSnapshot::pattern(pending.playback()),
   )
   // A valid mutation followed by an invalid one must not partially apply.
-  let invalid = @scheduler.VoiceControlBatch(
-    instrument=0,
-    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
-    rest=[
-      @moondsp.GraphControl::set_param(
-        "osc",
-        @moondsp.GraphParam::DelayTime,
-        880.0,
-      ),
-    ],
-  )
+  let invalid = @scheduler.VoiceControlBatch(instrument=0, (Gain, 0.0), rest=[
+    (Lpf, 880.0),
+  ])
   assert_true(
     sched.queue_pattern_snapshot_effect_result(
       @scheduler.PlaybackSnapshot::pattern(
@@ -551,13 +540,8 @@ test "Retune preflights later voices before mutating the first voice" {
     s.render_block(left, right)
   }
   @debug.assert_eq(sched.active_note_count(), 2)
-  let controls = @scheduler.VoiceControlBatch(
-    instrument=0,
-    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
-    rest=[
-      @moondsp.GraphControl::set_param("env", @moondsp.GraphParam::Sustain, 0.0),
-    ],
-  )
+  // The original voice binds Gain; the new voice does not.
+  let controls = @scheduler.VoiceControlBatch(instrument=0, (Gain, 0.0))
   assert_true(
     sched.apply_pattern_voice_effect_result(
       @scheduler.PatternVoiceScope::node(root),
@@ -1248,7 +1232,7 @@ test "deferred song replacement preserves selected layer provenance" {
 ///|
 test "Retune changes only its instrument's voices" {
   let (synth, _, ctx) = make_test_pool()
-  // The other graph has no `amp` node.
+  // The other graph binds no keys.
   let other = @moondsp.BoundVoicePool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(
@@ -1281,10 +1265,7 @@ test "Retune changes only its instrument's voices" {
   sched.render_block(left, right)
   @debug.assert_eq(synth.active_voice_count(), 1)
   @debug.assert_eq(other.active_voice_count(), 1)
-  let mute = @scheduler.VoiceControlBatch(
-    instrument=1,
-    @moondsp.GraphControl::set_param("amp", @moondsp.GraphParam::Amount, 0.0),
-  )
+  let mute = @scheduler.VoiceControlBatch(instrument=1, (Gain, 0.0))
   let outcome = sched
     .apply_pattern_voice_effect_result(
       @scheduler.PatternVoiceScope::node(root),

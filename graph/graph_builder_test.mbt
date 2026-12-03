@@ -282,8 +282,8 @@ test "B8: GraphBuilder::analyze ≡ AnalyzedGraph::analyze(builder.document())" 
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let compiled_a = @graph.Dsp::compile(template_a, ctx).unwrap()
-  let compiled_b = @graph.Dsp::compile(template_b, ctx).unwrap()
+  let compiled_a = @graph.Dsp::compile(unbound(template_a), ctx).unwrap()
+  let compiled_b = @graph.Dsp::compile(unbound(template_b), ctx).unwrap()
   let buf_a = @dsp.AudioBuffer::filled(128)
   let buf_b = @dsp.AudioBuffer::filled(128)
   compiled_a.process(ctx, buf_a)

@@ -18,7 +18,7 @@ pub extend ControlUnit with Eq::{not_equal, equal}
 pub fn ControlUnit::convert(self : ControlUnit, value : Double) -> Double {
   match self {
     Linear => value
-    MidiToHz => 440.0 * @math.pow(2.0, (value - 69.0) / 12.0)
+    MidiToHz => @runtime.midi_to_hz(value)
   }
 }
 
@@ -69,8 +69,8 @@ pub fn VoiceParam::project(self : VoiceParam, value : Double) -> Double {
 /// What a bound key sets. A graph parameter takes the score value through
 /// `unit`, times `scale`, so one key can drive several parameters at fixed
 /// ratios: a detuned oscillator takes the pitch in Hz at scale
-/// 2^(cents / 1200) (ADR-0038). A voice-frame parameter takes the score value
-/// as it is.
+/// 2^(cents / 1200) (ADR-0038). A gate opens its envelope at 1 and closes it
+/// at 0. A voice-frame parameter takes the score value as it is.
 #derive(Debug, Eq)
 pub(all) enum ControlTarget {
   Graph(
@@ -79,6 +79,7 @@ pub(all) enum ControlTarget {
     unit~ : ControlUnit,
     scale~ : Double,
   )
+  Gate(node~ : String)
   Voice(VoiceParam)
 }
 
@@ -134,6 +135,12 @@ pub fn[K] ControlBinding::voice(
 }
 
 ///|
+/// Bind `key` to the gate of the envelope named `node`.
+pub fn[K] ControlBinding::gate(key~ : K, node~ : String) -> ControlBinding[K] {
+  { key, target: Gate(node~), }
+}
+
+///|
 #derive(Debug, Eq)
 pub(all) enum ControlBindingError[K] {
   UnknownNode(String)
@@ -144,9 +151,12 @@ pub(all) enum ControlBindingError[K] {
   DuplicateVoiceBinding(K, VoiceParam)
   /// The key's scale on a graph parameter is zero or not finite.
   InvalidScale(K)
-  /// Binding (key, node) targets a template node that optimize_graph
-  /// eliminated. Prevents silent set_param no-ops.
+  /// The key targets a node that optimization eliminated.
   OrphanBinding(K, String)
+  /// The key gates a node that is not an envelope.
+  InvalidGateNode(K, String)
+  /// The key binds this gate twice.
+  DuplicateGateBinding(K, String)
 }
 
 ///|
@@ -156,12 +166,33 @@ pub extend ControlBindingError with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend ControlBindingError with Eq::{not_equal, equal}
 
 ///|
+/// The gate of a live envelope, resolved once against an analyzed template.
+#derive(Debug, Eq)
+pub struct GateTarget {
+  priv position : Int32
+  priv name : String
+}
+
+///|
+pub extend GateTarget with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend GateTarget with Eq::{not_equal, equal}
+
+///|
+/// The name of the target's envelope.
+pub fn GateTarget::node(self : GateTarget) -> String {
+  self.name
+}
+
+///|
 /// What a validated binding sets: a graph parameter of the template the map
-/// was built against, through `unit` and times `scale`, or a voice-frame
-/// parameter.
+/// was built against, through `unit` and times `scale`, an envelope's gate,
+/// or a voice-frame parameter.
 #derive(Debug, Eq)
 pub(all) enum BoundTarget {
   Graph(ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Gate(GateTarget)
   Voice(VoiceParam)
 }
 
@@ -220,6 +251,8 @@ pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
 pub struct BoundTemplate[K] {
   priv graph : AnalyzedGraph
   priv bindings : ControlBindingMap[K]
+  /// The graph and gate targets of `bindings.keys[i]` as key `i`.
+  priv keys : @runtime.ControlKeys
 }
 
 ///|
@@ -240,6 +273,8 @@ pub fn[K : Eq] BoundTemplate::of(
         (Graph(node~, param~, ..), Graph(node=other_node, param=other_param, ..)
         ) if node == other_node && param == other_param =>
           return Err(DuplicateGraphBinding(binding.key, node, param))
+        (Gate(node~), Gate(node=other_node)) if node == other_node =>
+          return Err(DuplicateGateBinding(binding.key, node))
         (Voice(param), Voice(other_param)) if param == other_param =>
           return Err(DuplicateVoiceBinding(binding.key, param))
         _ => ()
@@ -248,6 +283,19 @@ pub fn[K : Eq] BoundTemplate::of(
     let (target, default) : (BoundTarget, Double) = match binding.target {
       // A new voice starts with unit gain, centre pan, and no send.
       Voice(param) => (Voice(param), if param is Gain { 1.0 } else { 0.0 })
+      Gate(node~) => {
+        let position = graph.raw().position(node)
+        guard position >= 0 else {
+          return Err(ControlBindingError::UnknownNode(node))
+        }
+        guard graph.raw().node_at(position).kind() is Adsr else {
+          return Err(InvalidGateNode(binding.key, node))
+        }
+        guard graph.raw().is_node_live(position) else {
+          return Err(OrphanBinding(binding.key, node))
+        }
+        (Gate({ position, name: node, }), 0.0)
+      }
       Graph(node~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
           return Err(InvalidScale(binding.key))
@@ -285,7 +333,30 @@ pub fn[K : Eq] BoundTemplate::of(
       ),
       defaults: ReadOnlyArray::from_array(defaults),
     },
+    keys: @runtime.ControlKeys(groups.map(key_targets)),
   })
+}
+
+///|
+/// What a key's targets set in a compiled graph; voice-frame targets set
+/// nothing there.
+fn key_targets(group : Array[BoundTarget]) -> Array[@runtime.KeyTarget] {
+  let targets = []
+  for target in group {
+    match target {
+      Graph(target, unit~, scale~) =>
+        targets.push(
+          @runtime.KeyTarget::Param(
+            target.raw,
+            midi_to_hz=unit is MidiToHz,
+            scale~,
+          ),
+        )
+      Gate(gate) => targets.push(@runtime.KeyTarget::Gate(gate.position))
+      Voice(_) => ()
+    }
+  }
+  targets
 }
 
 ///|
@@ -301,32 +372,19 @@ pub fn[K] BoundTemplate::bindings(
 }
 
 ///|
-/// Convert score controls to graph controls using the validated bindings.
-/// Emits GraphControl::set_param, in parameter units and scaled, for each
-/// graph binding whose key `value_of` gives a value, in binding order.
-/// Missing keys are skipped; voice-frame bindings are ignored. The values are
-/// not projected into their domains: a graph applying the batch checks them.
-pub fn[K] ControlBindingMap::resolve_controls(
+/// The position of `key` in `keys`, or -1. Allocates nothing.
+fn[K : Eq] ControlBindingMap::index_of(
   self : ControlBindingMap[K],
-  value_of : (K) -> Double?,
-) -> Array[GraphControl] {
-  let result : Array[GraphControl] = []
-  for binding in self.order {
-    match binding {
-      (key, Graph(target, unit~, scale~)) =>
-        if value_of(key) is Some(value) {
-          result.push(
-            GraphControl::set_param(
-              target.node(),
-              target.param(),
-              unit.convert(value) * scale,
-            ),
-          )
-        }
-      _ => ()
+  key : K,
+) -> Int32 {
+  // WHY not `keys.search`: its `Int?` is a new object on wasm-gc, and this
+  // runs at every note-on.
+  for index in 0..<self.keys.length() {
+    if self.keys[index] == key {
+      return index
     }
   }
-  result
+  -1
 }
 
 ///|
@@ -336,14 +394,12 @@ pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
-  // WHY not `keys.search`: its `Int?` is a new object on wasm-gc, and this
-  // runs at every note-on.
-  for index in 0..<self.keys.length() {
-    if self.keys[index] == key {
-      return Some(self.groups[index])
-    }
+  let index = self.index_of(key)
+  if index >= 0 {
+    Some(self.groups[index])
+  } else {
+    None
   }
-  None
 }
 
 ///|
@@ -377,10 +433,10 @@ pub fn[K : Eq] ControlBindingMap::default_value(
   self : ControlBindingMap[K],
   key : K,
 ) -> Double? {
-  for index in 0..<self.keys.length() {
-    if self.keys[index] == key {
-      return Some(self.defaults[index])
-    }
+  let index = self.index_of(key)
+  if index >= 0 {
+    Some(self.defaults[index])
+  } else {
+    None
   }
-  None
 }

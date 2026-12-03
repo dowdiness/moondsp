@@ -74,23 +74,23 @@ pub fn GraphDocument::next_revision(self : GraphDocument) -> GraphDocument {
 }
 
 ///|
-/// The same document with nodes of its own, so `apply_control` writes no
-/// other document.
+/// The same document with nodes of its own, so `set_param` writes no other
+/// document.
 pub fn GraphDocument::copy(self : GraphDocument) -> GraphDocument {
   { ..self, nodes: self.nodes.map(@model.clone_node), }
 }
 
 ///|
-/// Write the value `control` sets into its node, in place. The caller has
-/// checked `control` against a graph compiled from this document.
-pub fn GraphDocument::apply_control(
+/// Write `value` into `param` of the node at authoring position `position`,
+/// in place.
+pub fn GraphDocument::set_param(
   self : GraphDocument,
-  control : GraphControl,
+  position : Int32,
+  param : GraphParam,
+  value : Double,
 ) -> Unit {
-  guard control.kind() is SetParam else { return }
-  let node = self.nodes[self.position(control.node())]
-  if @model.node_param(node, control.param()) is Some(cell) {
-    cell.val = control.value()
+  if @model.node_param(self.nodes[position], param) is Some(cell) {
+    cell.val = value
   }
 }
 

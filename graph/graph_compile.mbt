@@ -1,87 +1,66 @@
 ///|
-/// Executable buffer-based DSP graph compiled from `DspNode`s.
-///
-/// Public facade wrapper; implementation lives in `graph/internal/runtime`.
-struct Dsp(@runtime.Dsp)
-
-///|
-/// Executable terminal-stereo graph compiled from `DspNode`s.
-///
-/// Public facade wrapper; implementation lives in `graph/internal/runtime`.
-struct StereoDsp(@runtime.StereoDsp)
-
-///|
-fn Dsp::from_internal(raw : @runtime.Dsp) -> Dsp {
-  Dsp(raw)
+/// Executable buffer-based DSP graph compiled from a `BoundTemplate`, its
+/// controls addressed by key.
+struct Dsp[K] {
+  raw : @runtime.Dsp
+  template : BoundTemplate[K]
 }
 
 ///|
-fn Dsp::raw(self : Dsp) -> @runtime.Dsp {
-  self.0
-}
-
-///|
-fn StereoDsp::from_internal(raw : @runtime.StereoDsp) -> StereoDsp {
-  StereoDsp(raw)
-}
-
-///|
-fn StereoDsp::raw(self : StereoDsp) -> @runtime.StereoDsp {
-  self.0
+/// Executable terminal-stereo graph compiled from a `BoundTemplate`, its
+/// controls addressed by key.
+struct StereoDsp[K] {
+  raw : @runtime.StereoDsp
+  template : BoundTemplate[K]
 }
 
 ///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
 /// process() call. Returns 0 if output was clean.
-pub fn Dsp::last_sanitized_count(self : Dsp) -> Int32 {
-  self.0.last_sanitized_count()
+pub fn[K] Dsp::last_sanitized_count(self : Dsp[K]) -> Int32 {
+  self.raw.last_sanitized_count()
 }
 
 ///|
-pub fn StereoDsp::last_sanitized_count(self : StereoDsp) -> Int32 {
-  self.0.last_sanitized_count()
+pub fn[K] StereoDsp::last_sanitized_count(self : StereoDsp[K]) -> Int32 {
+  self.raw.last_sanitized_count()
 }
 
 ///|
 /// True when the compiled graph contains feedback (back) edges that require
 /// per-sample processing with self-registers.
-pub fn Dsp::has_feedback_edges(self : Dsp) -> Bool {
-  self.0.has_feedback_edges()
+pub fn[K] Dsp::has_feedback_edges(self : Dsp[K]) -> Bool {
+  self.raw.has_feedback_edges()
 }
 
 ///|
-pub fn StereoDsp::has_feedback_edges(self : StereoDsp) -> Bool {
-  self.0.has_feedback_edges()
+pub fn[K] StereoDsp::has_feedback_edges(self : StereoDsp[K]) -> Bool {
+  self.raw.has_feedback_edges()
 }
 
 ///|
-/// Compile a declarative mono graph into an executable buffer graph.
-///
-/// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010) and returns `None` if the template's topology is rejected
-/// (e.g., no reachable `Output`, invalid feedback cycle, missing node
-/// inputs). Produce the input via `AnalyzedGraph::analyze(nodes)` or
-/// `GraphBuilder::analyze`.
-pub fn Dsp::compile(
-  compiled_template : AnalyzedGraph,
+/// Compile the graph of `template` into an executable mono graph; `None`
+/// when its topology is rejected (no reachable `Output`, an invalid feedback
+/// cycle, a stereo signal at the output).
+pub fn[K] Dsp::compile(
+  template : BoundTemplate[K],
   context : DspContext,
-) -> Dsp? {
-  @runtime.Dsp::compile(compiled_template.raw(), context).map(
-    Dsp::from_internal,
-  )
+) -> Dsp[K]? {
+  @runtime.Dsp::compile(template.graph.raw(), context).map(raw => {
+    raw,
+    template,
+  })
 }
 
 ///|
-/// Compile a declarative terminal-stereo graph into an executable
-/// stereo graph.
-///
-/// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010) and returns `None` if the template's topology is rejected.
-pub fn StereoDsp::compile(
-  compiled_template : AnalyzedGraph,
+/// Compile the graph of `template` into an executable terminal-stereo graph;
+/// `None` when its topology is rejected.
+pub fn[K] StereoDsp::compile(
+  template : BoundTemplate[K],
   context : DspContext,
-) -> StereoDsp? {
-  @runtime.StereoDsp::compile(compiled_template.raw(), context).map(
-    StereoDsp::from_internal,
-  )
+) -> StereoDsp[K]? {
+  @runtime.StereoDsp::compile(template.graph.raw(), context).map(raw => {
+    raw,
+    template,
+  })
 }

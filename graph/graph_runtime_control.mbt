@@ -1,20 +1,23 @@
 ///|
-/// Failure reason for runtime graph control APIs.
-#derive(Debug)
-pub(all) enum GraphControlError {
-  UnknownNode(String)
-  /// The authoring node existed but was eliminated by graph optimization.
-  OrphanNode(String)
-  InvalidGateNode(String, DspNodeKind)
-  InvalidParamForNode(String, DspNodeKind, GraphParam)
-  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
+/// Why a keyed control changes nothing.
+#derive(Debug, Eq)
+pub(all) enum GraphControlError[K] {
+  UnknownKey(K)
+  /// The key, the node and parameter of its target, and the converted value
+  /// outside the parameter's domain.
+  InvalidParamValue(K, String, GraphParam, Double)
+  /// The key binds a gate, which takes only 0 or 1.
+  InvalidGateValue(K, Double)
 }
 
 ///|
 pub extend GraphControlError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for GraphControlError with fn output(self, logger) {
+pub extend GraphControlError with Eq::{not_equal, equal}
+
+///|
+pub impl[K : Debug] Show for GraphControlError[K] with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
@@ -22,112 +25,147 @@ pub impl Show for GraphControlError with fn output(self, logger) {
 pub extend GraphControlError with Show::{to_string, output}
 
 ///|
-fn graph_control_error_from_runtime(
-  error : @runtime.GraphControlError,
-) -> GraphControlError {
-  match error {
-    @runtime.GraphControlError::UnknownNode(index) =>
-      GraphControlError::UnknownNode(index)
-    @runtime.GraphControlError::OrphanNode(index) =>
-      GraphControlError::OrphanNode(index)
-    @runtime.GraphControlError::InvalidGateNode(index, kind) =>
-      GraphControlError::InvalidGateNode(index, dsp_node_kind_from_model(kind))
-    @runtime.GraphControlError::InvalidParamForNode(index, kind, param) =>
-      GraphControlError::InvalidParamForNode(
-        index,
-        dsp_node_kind_from_model(kind),
-        graph_param_from_model(param),
-      )
-    @runtime.GraphControlError::InvalidParamValue(index, kind, param, value) =>
-      GraphControlError::InvalidParamValue(
-        index,
-        dsp_node_kind_from_model(kind),
-        graph_param_from_model(param),
-        value,
-      )
-  }
-}
-
-///|
-fn graph_control_result_from_runtime(
-  result : Result[Unit, @runtime.GraphControlError],
-) -> Result[Unit, GraphControlError] {
-  match result {
-    Ok(_) => Ok(())
-    Err(error) => Err(graph_control_error_from_runtime(error))
-  }
-}
-
-///|
-/// Trigger `gate_on()` on an ADSR node by name.
-pub fn Dsp::gate_on(
-  self : Dsp,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_on(node))
-}
-
-///|
-/// Trigger `gate_off()` on an ADSR node by name.
-pub fn Dsp::gate_off(
-  self : Dsp,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_off(node))
-}
-
-///|
-/// Update a runtime parameter on a compiled node by name.
-pub fn Dsp::set_param(
-  self : Dsp,
-  node : String,
-  param : GraphParam,
+/// Why the graph compiled from `template` rejects `value` for `key`, or
+/// `None`. Allocates nothing when it accepts.
+fn[K : Eq] BoundTemplate::check(
+  self : BoundTemplate[K],
+  graph : @runtime.CompiledGraph,
+  key : K,
   value : Double,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, param, value))
+) -> GraphControlError[K]? {
+  let index = self.bindings.index_of(key)
+  guard index >= 0 else { return Some(UnknownKey(key)) }
+  match self.keys.check(graph, index, value) {
+    None => None
+    Some(InvalidParamValue(_, target, converted)) =>
+      Some(
+        InvalidParamValue(
+          key,
+          target.name,
+          graph_param_from_model(target.param),
+          converted,
+        ),
+      )
+    Some(InvalidGateValue(_, _, value)) => Some(InvalidGateValue(key, value))
+    Some(BatchCapacityExceeded | UnknownKey(_)) => Some(UnknownKey(key))
+  }
 }
 
 ///|
-/// Apply one runtime control message, returning a specific rejection reason.
-pub fn Dsp::apply_control(
-  self : Dsp,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(self.raw().apply_control(control.raw()))
+/// Why the graph compiled from `template` rejects one of `controls`, or
+/// `None`.
+fn[K : Eq] BoundTemplate::check_all(
+  self : BoundTemplate[K],
+  graph : @runtime.CompiledGraph,
+  controls : Array[(K, Double)],
+) -> GraphControlError[K]? {
+  for control in controls {
+    if self.check(graph, control.0, control.1) is Some(error) {
+      return Some(error)
+    }
+  }
+  None
 }
 
 ///|
-/// Apply a runtime control batch transactionally.
-pub fn Dsp::apply_controls(
-  self : Dsp,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.raw().apply_controls(graph_controls_to_model(controls)),
-  )
+/// Write `value` to every target of `key`, which `check` accepted.
+fn[K : Eq] BoundTemplate::apply(
+  self : BoundTemplate[K],
+  graph : @runtime.CompiledGraph,
+  key : K,
+  value : Double,
+) -> Unit {
+  self.keys.apply(graph, self.bindings.index_of(key), value)
 }
 
 ///|
-/// Validate a runtime control batch without mutating the compiled graph.
-pub fn Dsp::validate_controls(
-  self : Dsp,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.raw().validate_controls(graph_controls_to_model(controls)),
-  )
+fn[K : Eq] BoundTemplate::apply_all(
+  self : BoundTemplate[K],
+  graph : @runtime.CompiledGraph,
+  controls : Array[(K, Double)],
+) -> Unit {
+  for control in controls {
+    self.apply(graph, control.0, control.1)
+  }
 }
 
 ///|
-/// Allocation-conscious gate-on primitive for prevalidated host paths.
-pub fn Dsp::gate_on_bool(self : Dsp, node : String) -> Bool {
-  self.raw().gate_on_bool(node)
+/// Set every target of `key` to `value`: a parameter takes
+/// `unit.convert(value) * scale`, a gate opens at 1 and closes at 0. `None`
+/// when applied; otherwise why nothing changed. Allocates nothing on success.
+pub fn[K : Eq] Dsp::set(
+  self : Dsp[K],
+  key : K,
+  value : Double,
+) -> GraphControlError[K]? {
+  let graph = self.raw.raw_graph()
+  if self.template.check(graph, key, value) is Some(error) {
+    return Some(error)
+  }
+  self.template.apply(graph, key, value)
+  None
 }
 
 ///|
-/// Allocation-conscious gate-off primitive for prevalidated host paths.
-pub fn Dsp::gate_off_bool(self : Dsp, node : String) -> Bool {
-  self.raw().gate_off_bool(node)
+/// Check every control, then set them in order, or report the first rejected
+/// control. `None` when applied. Allocates nothing on success.
+pub fn[K : Eq] Dsp::set_all(
+  self : Dsp[K],
+  controls : Array[(K, Double)],
+) -> GraphControlError[K]? {
+  let graph = self.raw.raw_graph()
+  if self.template.check_all(graph, controls) is Some(error) {
+    return Some(error)
+  }
+  self.template.apply_all(graph, controls)
+  None
+}
+
+///|
+/// What `set_all(controls)` would report, changing nothing.
+pub fn[K : Eq] Dsp::check_all(
+  self : Dsp[K],
+  controls : Array[(K, Double)],
+) -> GraphControlError[K]? {
+  self.template.check_all(self.raw.raw_graph(), controls)
+}
+
+///|
+/// Set every target of `key` to `value`; see `Dsp::set`.
+pub fn[K : Eq] StereoDsp::set(
+  self : StereoDsp[K],
+  key : K,
+  value : Double,
+) -> GraphControlError[K]? {
+  let graph = self.raw.raw_graph()
+  if self.template.check(graph, key, value) is Some(error) {
+    return Some(error)
+  }
+  self.template.apply(graph, key, value)
+  None
+}
+
+///|
+/// Check every control, then set them in order; see `Dsp::set_all`.
+pub fn[K : Eq] StereoDsp::set_all(
+  self : StereoDsp[K],
+  controls : Array[(K, Double)],
+) -> GraphControlError[K]? {
+  let graph = self.raw.raw_graph()
+  if self.template.check_all(graph, controls) is Some(error) {
+    return Some(error)
+  }
+  self.template.apply_all(graph, controls)
+  None
+}
+
+///|
+/// What `set_all(controls)` would report, changing nothing.
+pub fn[K : Eq] StereoDsp::check_all(
+  self : StereoDsp[K],
+  controls : Array[(K, Double)],
+) -> GraphControlError[K]? {
+  self.template.check_all(self.raw.raw_graph(), controls)
 }
 
 ///|
@@ -174,20 +212,29 @@ pub fn AnalyzedGraph::param_target(
 /// Set `target`, resolved against the template this graph was compiled
 /// from, to `value` projected into its domain: the nearest value the
 /// parameter accepts. Allocates nothing.
-pub fn Dsp::write(self : Dsp, target : ParamTarget, value : Double) -> Unit {
-  self.raw().write(target.raw, value)
+pub fn[K] Dsp::write(
+  self : Dsp[K],
+  target : ParamTarget,
+  value : Double,
+) -> Unit {
+  self.raw.write(target.raw, value)
 }
 
 ///|
-/// Reset this graph for a new note and apply `controls` to its defaults, or
-/// change nothing when one is rejected.
-pub fn Dsp::start_note(
-  self : Dsp,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.raw().start_note(graph_controls_to_model(controls)),
-  )
+/// Open or close `target`, resolved against the template this graph was
+/// compiled from. Allocates nothing.
+pub fn[K] Dsp::write_gate(
+  self : Dsp[K],
+  target : GateTarget,
+  open : Bool,
+) -> Unit {
+  self.raw.raw_graph().gate(target.position, open)
+}
+
+///|
+/// Open or close every envelope of this graph. Allocates nothing.
+pub fn[K] Dsp::gate_envelopes(self : Dsp[K], open : Bool) -> Unit {
+  self.raw.gate_envelopes(open)
 }
 
 ///|
@@ -200,307 +247,19 @@ pub fn Dsp::start_note(
 /// WHY two stages: ADSR-only detection would cut voices with downstream delay
 /// or feedback tails that are still audible. Energy-only detection would keep
 /// voices alive during sustain (where output is non-zero but expected).
-pub fn Dsp::is_voice_finished(self : Dsp) -> Bool {
-  self.raw().is_voice_finished()
+pub fn[K] Dsp::is_voice_finished(self : Dsp[K]) -> Bool {
+  self.raw.is_voice_finished()
 }
 
 ///|
 /// Reset mutable runtime state and restore compile-time node parameters.
-pub fn Dsp::reset_runtime_state(self : Dsp) -> Unit {
-  self.raw().reset_runtime_state()
+pub fn[K] Dsp::reset_runtime_state(self : Dsp[K]) -> Unit {
+  self.raw.reset_runtime_state()
 }
 
 ///|
 /// Mark the waveforms this graph's sample players still play in a scan of
 /// their store (`SampleStore::begin_scan`, ADR-0026). Allocates nothing.
-pub fn Dsp::mark_samples(self : Dsp) -> Unit {
-  self.raw().mark_samples()
-}
-
-///|
-/// Trigger `gate_on()` on a stereo-graph ADSR node by name.
-pub fn StereoDsp::gate_on(
-  self : StereoDsp,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_on(node))
-}
-
-///|
-/// Trigger `gate_off()` on a stereo-graph ADSR node by name.
-pub fn StereoDsp::gate_off(
-  self : StereoDsp,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_off(node))
-}
-
-///|
-/// Update a runtime parameter on a compiled stereo node by name.
-pub fn StereoDsp::set_param(
-  self : StereoDsp,
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, param, value))
-}
-
-///|
-/// Apply one runtime control message, returning a specific rejection reason.
-pub fn StereoDsp::apply_control(
-  self : StereoDsp,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(self.raw().apply_control(control.raw()))
-}
-
-///|
-/// Apply a runtime control batch transactionally.
-pub fn StereoDsp::apply_controls(
-  self : StereoDsp,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.raw().apply_controls(graph_controls_to_model(controls)),
-  )
-}
-
-///|
-/// Validate a runtime control batch without mutating the compiled graph.
-pub fn StereoDsp::validate_controls(
-  self : StereoDsp,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.raw().validate_controls(graph_controls_to_model(controls)),
-  )
-}
-
-///|
-/// Trigger runtime gate-on through a mono hot-swap wrapper.
-pub fn DspHotSwap::gate_on(
-  self : DspHotSwap,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_on(node))
-}
-
-///|
-/// Trigger runtime gate-off through a mono hot-swap wrapper.
-pub fn DspHotSwap::gate_off(
-  self : DspHotSwap,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_off(node))
-}
-
-///|
-/// Update a runtime parameter through a mono hot-swap wrapper.
-pub fn DspHotSwap::set_param(
-  self : DspHotSwap,
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, param, value))
-}
-
-///|
-/// Apply one runtime control message through a mono hot-swap wrapper.
-pub fn DspHotSwap::apply_control(
-  self : DspHotSwap,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(self.0.apply_control(control.raw()))
-}
-
-///|
-/// Apply a runtime control batch transactionally through a mono hot-swap wrapper.
-pub fn DspHotSwap::apply_controls(
-  self : DspHotSwap,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.0.apply_controls(graph_controls_to_model(controls)),
-  )
-}
-
-///|
-/// Trigger runtime gate-on through a stereo hot-swap wrapper.
-pub fn StereoDspHotSwap::gate_on(
-  self : StereoDspHotSwap,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_on(node))
-}
-
-///|
-/// Trigger runtime gate-off through a stereo hot-swap wrapper.
-pub fn StereoDspHotSwap::gate_off(
-  self : StereoDspHotSwap,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_off(node))
-}
-
-///|
-/// Update a runtime parameter through a stereo hot-swap wrapper.
-pub fn StereoDspHotSwap::set_param(
-  self : StereoDspHotSwap,
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, param, value))
-}
-
-///|
-/// Apply one runtime control message through a stereo hot-swap wrapper.
-pub fn StereoDspHotSwap::apply_control(
-  self : StereoDspHotSwap,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(self.0.apply_control(control.raw()))
-}
-
-///|
-/// Apply a runtime control batch transactionally through a stereo hot-swap wrapper.
-pub fn StereoDspHotSwap::apply_controls(
-  self : StereoDspHotSwap,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  graph_control_result_from_runtime(
-    self.0.apply_controls(graph_controls_to_model(controls)),
-  )
-}
-
-///|
-/// Trigger runtime gategate-on through a mono topology controller.
-pub fn DspTopologyController::gate_on(
-  self : DspTopologyController,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_on(node))
-}
-
-///|
-/// Trigger runtime gate-off through a mono topology controller.
-pub fn DspTopologyController::gate_off(
-  self : DspTopologyController,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_off(node))
-}
-
-///|
-/// Update a runtime parameter through a mono topology controller.
-pub fn DspTopologyController::set_param(
-  self : DspTopologyController,
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, param, value))
-}
-
-///|
-/// Apply one runtime control message through a mono topology controller.
-pub fn DspTopologyController::apply_control(
-  self : DspTopologyController,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  let raw = control.raw()
-  let result = graph_control_result_from_runtime(self.raw.apply_control(raw))
-  if result is Ok(_) {
-    self.document.apply_control(raw)
-  }
-  result
-}
-
-///|
-/// Apply a runtime control batch transactionally through a mono topology controller.
-pub fn DspTopologyController::apply_controls(
-  self : DspTopologyController,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  let raw = graph_controls_to_model(controls)
-  let result = graph_control_result_from_runtime(self.raw.apply_controls(raw))
-  if result is Ok(_) {
-    for control in raw {
-      self.document.apply_control(control)
-    }
-  }
-  result
-}
-
-///|
-/// Trigger runtime gate-on through a stereo topology controller.
-pub fn StereoDspTopologyController::gate_on(
-  self : StereoDspTopologyController,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_on(node))
-}
-
-///|
-/// Trigger runtime gate-off through a stereo topology controller.
-pub fn StereoDspTopologyController::gate_off(
-  self : StereoDspTopologyController,
-  node : String,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::gate_off(node))
-}
-
-///|
-/// Update a runtime parameter through a stereo topology controller.
-pub fn StereoDspTopologyController::set_param(
-  self : StereoDspTopologyController,
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> Result[Unit, GraphControlError] {
-  self.apply_control(GraphControl::set_param(node, param, value))
-}
-
-///|
-/// Apply one runtime control message through a stereo topology controller.
-pub fn StereoDspTopologyController::apply_control(
-  self : StereoDspTopologyController,
-  control : GraphControl,
-) -> Result[Unit, GraphControlError] {
-  let raw = control.raw()
-  let result = graph_control_result_from_runtime(self.raw.apply_control(raw))
-  if result is Ok(_) {
-    self.document.apply_control(raw)
-  }
-  result
-}
-
-///|
-/// Apply a runtime control batch transactionally through a stereo topology
-/// controller.
-pub fn StereoDspTopologyController::apply_controls(
-  self : StereoDspTopologyController,
-  controls : Array[GraphControl],
-) -> Result[Unit, GraphControlError] {
-  let raw = graph_controls_to_model(controls)
-  let result = graph_control_result_from_runtime(self.raw.apply_controls(raw))
-  if result is Ok(_) {
-    for control in raw {
-      self.document.apply_control(control)
-    }
-  }
-  result
-}
-
-///|
-fn graph_controls_to_model(
-  controls : Array[GraphControl],
-) -> Array[@model.GraphControl] {
-  let raw_controls = Array(capacity=controls.length())
-  for control in controls {
-    raw_controls.push(control.raw())
-  }
-  raw_controls
+pub fn[K] Dsp::mark_samples(self : Dsp[K]) -> Unit {
+  self.raw.mark_samples()
 }

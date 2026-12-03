@@ -16,6 +16,8 @@ options(
         "render_feedback",
         "render_hot_swap",
         "tick_demo",
+        "keyed_set",
+        "keyed_set_all",
       ],
     },
   },

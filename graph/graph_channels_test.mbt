@@ -75,12 +75,9 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   }
   let osc = ("osc", @graph.DspNode::oscillator(Saw, 220.0))
   let ctx = channels_context()
-  let mono = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(chain([osc], "osc")),
-    ctx,
-  ).unwrap()
+  let mono = @graph.Dsp::compile(controlled(chain([osc], "osc")), ctx).unwrap()
   let stereo = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(
+    controlled(
       chain([osc, ("pan", @graph.DspNode::pan("osc", position))], "pan"),
     ),
     ctx,
@@ -239,11 +236,11 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
     }
   }
   matches(
-    @graph.Dsp::compile_result(template, ctx).map(_ => ()),
+    @graph.Dsp::compile_result(unbound(template), ctx).map(_ => ()),
     expected(Mono),
   ) &&
   matches(
-    @graph.StereoDsp::compile_result(template, ctx).map(_ => ()),
+    @graph.StereoDsp::compile_result(unbound(template), ctx).map(_ => ()),
     expected(Stereo),
   )
 }

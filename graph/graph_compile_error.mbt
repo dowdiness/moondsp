@@ -72,27 +72,27 @@ fn graph_compile_error_from_runtime(
 }
 
 ///|
-/// Compile a declarative mono graph and return a typed rejection reason when
-/// compilation fails.
-pub fn Dsp::compile_result(
-  compiled_template : AnalyzedGraph,
+/// Compile the graph of `template` into an executable mono graph, or say why
+/// it is rejected.
+pub fn[K] Dsp::compile_result(
+  template : BoundTemplate[K],
   context : DspContext,
-) -> Result[Dsp, GraphCompileError] {
-  match @runtime.Dsp::compile_result(compiled_template.raw(), context) {
-    Ok(compiled) => Ok(Dsp::from_internal(compiled))
+) -> Result[Dsp[K], GraphCompileError] {
+  match @runtime.Dsp::compile_result(template.graph.raw(), context) {
+    Ok(raw) => Ok({ raw, template, })
     Err(error) => Err(graph_compile_error_from_runtime(error))
   }
 }
 
 ///|
-/// Compile a declarative terminal-stereo graph and return a typed rejection
-/// reason when compilation fails.
-pub fn StereoDsp::compile_result(
-  compiled_template : AnalyzedGraph,
+/// Compile the graph of `template` into an executable terminal-stereo graph,
+/// or say why it is rejected.
+pub fn[K] StereoDsp::compile_result(
+  template : BoundTemplate[K],
   context : DspContext,
-) -> Result[StereoDsp, GraphCompileError] {
-  match @runtime.StereoDsp::compile_result(compiled_template.raw(), context) {
-    Ok(compiled) => Ok(StereoDsp::from_internal(compiled))
+) -> Result[StereoDsp[K], GraphCompileError] {
+  match @runtime.StereoDsp::compile_result(template.graph.raw(), context) {
+    Ok(raw) => Ok({ raw, template, })
     Err(error) => Err(graph_compile_error_from_runtime(error))
   }
 }

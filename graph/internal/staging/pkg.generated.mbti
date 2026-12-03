@@ -3,9 +3,7 @@ package "dowdiness/moondsp/graph/internal/staging"
 
 import {
   "dowdiness/moondsp/dsp",
-  "dowdiness/moondsp/graph/internal/model",
   "dowdiness/moondsp/graph/internal/runtime",
-  "dowdiness/moondsp/graph/internal/template",
   "moonbitlang/core/debug",
 }
 
@@ -15,29 +13,10 @@ import {
 
 // Types and methods
 type DspHotSwap
-pub fn DspHotSwap::apply_control(Self, @model.GraphControl) -> Result[Unit, @runtime.GraphControlError]
-pub fn DspHotSwap::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, @runtime.GraphControlError]
 pub fn DspHotSwap::from_graph(@runtime.Dsp, crossfade_samples? : Int32) -> Self
+pub fn DspHotSwap::is_switching(Self) -> Bool
 pub fn DspHotSwap::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn DspHotSwap::queue_swap(Self, @runtime.Dsp) -> Result[Unit, HotSwapQueueError]
-
-type DspTopologyController
-pub fn DspTopologyController::apply_control(Self, @model.GraphControl) -> Result[Unit, @runtime.GraphControlError]
-pub fn DspTopologyController::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, @runtime.GraphControlError]
-pub fn DspTopologyController::compile(@template.AnalyzedGraph, @dsp.DspContext, crossfade_samples? : Int32) -> Self?
-pub fn DspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
-pub fn DspTopologyController::queue_replacement(Self, @template.AnalyzedGraph) -> Result[Unit, GraphTopologyQueueError]
-
-#derive(@debug.Debug)
-pub(all) enum GraphTopologyQueueError {
-  PendingSwap
-  RecompileRejected
-  HotSwap(HotSwapQueueError)
-}
-pub fn GraphTopologyQueueError::output(Self, &Logger) -> Unit
-pub fn GraphTopologyQueueError::to_repr(Self) -> @debug.Repr
-pub fn GraphTopologyQueueError::to_string(Self) -> String
-pub impl Show for GraphTopologyQueueError
 
 #derive(@debug.Debug)
 pub(all) enum HotSwapQueueError {
@@ -50,18 +29,10 @@ pub fn HotSwapQueueError::to_string(Self) -> String
 pub impl Show for HotSwapQueueError
 
 type StereoDspHotSwap
-pub fn StereoDspHotSwap::apply_control(Self, @model.GraphControl) -> Result[Unit, @runtime.GraphControlError]
-pub fn StereoDspHotSwap::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, @runtime.GraphControlError]
 pub fn StereoDspHotSwap::from_graph(@runtime.StereoDsp, crossfade_samples? : Int32) -> Self
+pub fn StereoDspHotSwap::is_switching(Self) -> Bool
 pub fn StereoDspHotSwap::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn StereoDspHotSwap::queue_swap(Self, @runtime.StereoDsp) -> Result[Unit, HotSwapQueueError]
-
-type StereoDspTopologyController
-pub fn StereoDspTopologyController::apply_control(Self, @model.GraphControl) -> Result[Unit, @runtime.GraphControlError]
-pub fn StereoDspTopologyController::apply_controls(Self, Array[@model.GraphControl]) -> Result[Unit, @runtime.GraphControlError]
-pub fn StereoDspTopologyController::compile(@template.AnalyzedGraph, @dsp.DspContext, crossfade_samples? : Int32) -> Self?
-pub fn StereoDspTopologyController::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn StereoDspTopologyController::queue_replacement(Self, @template.AnalyzedGraph) -> Result[Unit, GraphTopologyQueueError]
 
 // Type aliases
 

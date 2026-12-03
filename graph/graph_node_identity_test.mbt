@@ -10,7 +10,7 @@ fn identity_reference(
   blocks : Int32,
 ) -> Array[Double] raise {
   let ctx = identity_context()
-  let dsp = @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(doc), ctx).unwrap()
+  let dsp = @graph.Dsp::compile(controlled(doc), ctx).unwrap()
   let out = AudioBuffer::filled(64)
   for _ in 0..<blocks {
     dsp.process(ctx, out)
@@ -31,7 +31,11 @@ test "deleting a node keeps every surviving node's state" {
     ("out", @graph.DspNode::output("trim")),
   ])
   let ctx = identity_context()
-  let controller = @graph.DspTopologyController::from_document(doc, ctx).unwrap()
+  let controller = @graph.DspTopologyController::from_document(
+    doc,
+    no_bindings(),
+    ctx,
+  ).unwrap()
   let out = AudioBuffer::filled(64)
   for _ in 0..<99 {
     controller.process(ctx, out)
@@ -59,17 +63,12 @@ test "a binding follows its node's name across an edit" {
     ("out", @graph.DspNode::output("sum")),
   ])
   let edited = doc.edit([@graph.GraphTopologyEdit::Delete("trim")])
-  let template = @graph.AnalyzedGraph::analyze(edited)
-  let map = @graph.BoundTemplate::of(template, [
-      @graph.ControlBinding::graph(key="pitch", node="high", param=Frequency),
-    ])
-    .unwrap()
-    .bindings()
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(edited),
+    [@graph.ControlBinding::graph(key="pitch", node="high", param=Frequency)],
+  ).unwrap()
   let dsp = @graph.Dsp::compile(template, identity_context()).unwrap()
-  let controls = { "pitch": 440.0 }
-  assert_true(
-    dsp.apply_controls(map.resolve_controls(key => controls.get(key))) is Ok(_),
-  )
+  assert_true(dsp.set("pitch", 440.0) is None)
   let out = AudioBuffer::filled(64)
   dsp.process(identity_context(), out)
   let expected = @graph.GraphDocument::of([

@@ -19,26 +19,25 @@ pub suberror GraphEngineError {
   InvalidHandle
   InvalidGraph(@graph.GraphCompileError)
   BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
-  ControlRejected(@graph.GraphControlError)
 }
 pub fn GraphEngineError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-pub struct GraphEngine {
+pub struct GraphEngine[K] {
   // private fields
 }
-pub fn GraphEngine::GraphEngine(@dsp.DspContext, capacity? : Int32) -> Self raise GraphEngineError
-pub fn GraphEngine::close(Self) -> Unit
-pub fn GraphEngine::mount(Self, @graph.GraphDocument) -> MountedGraph raise GraphEngineError
-pub fn GraphEngine::process(Self, @dsp.AudioBuffer) -> Unit raise GraphEngineError
+pub fn[K] GraphEngine::GraphEngine(@dsp.DspContext, capacity? : Int32) -> Self[K] raise GraphEngineError
+pub fn[K] GraphEngine::close(Self[K]) -> Unit
+pub fn[K] GraphEngine::mount(Self[K], @graph.BoundTemplate[K]) -> MountedGraph[K] raise GraphEngineError
+pub fn[K] GraphEngine::process(Self[K], @dsp.AudioBuffer) -> Unit raise GraphEngineError
 
-pub struct MountedGraph {
+pub struct MountedGraph[K] {
   // private fields
 }
-pub fn MountedGraph::apply_controls(Self, Array[@graph.GraphControl]) -> Unit raise GraphEngineError
-pub fn MountedGraph::pause(Self) -> Unit raise GraphEngineError
-pub fn MountedGraph::play(Self) -> Unit raise GraphEngineError
-pub fn MountedGraph::unmount(Self) -> Unit raise GraphEngineError
+pub fn[K] MountedGraph::pause(Self[K]) -> Unit raise GraphEngineError
+pub fn[K] MountedGraph::play(Self[K]) -> Unit raise GraphEngineError
+pub fn[K : Eq] MountedGraph::set_all(Self[K], Array[(K, Double)]) -> @graph.GraphControlError[K]? raise GraphEngineError
+pub fn[K] MountedGraph::unmount(Self[K]) -> Unit raise GraphEngineError
 
 // Type aliases
 

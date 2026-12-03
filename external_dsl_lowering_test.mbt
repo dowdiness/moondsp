@@ -51,15 +51,13 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
     block_size=16,
   )
   let fixture = valid_external_lowering_fixture()
-  let template = @moondsp.AnalyzedGraph::analyze(fixture.document)
-  let bindings = @moondsp.BoundTemplate::of(template, fixture.bindings)
-    .unwrap()
-    .bindings()
+  let template = @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(fixture.document),
+    fixture.bindings,
+  ).unwrap()
+  @debug.assert_eq(template.bindings().length(), 2)
   let compiled = @moondsp.Dsp::compile(template, context).unwrap()
-  let controls : Map[String, Double] = { "freq": 660.0, "gain": 0.25 }
-  let resolved = bindings.resolve_controls(key => controls.get(key))
-  @debug.assert_eq(resolved.length(), 2)
-  compiled.apply_controls(resolved).unwrap()
+  assert_true(compiled.set_all([("freq", 660.0), ("gain", 0.25)]) is None)
   let output = @moondsp.AudioBuffer::filled(16)
   compiled.process(context, output)
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))
@@ -81,11 +79,14 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     block_size=16,
   )
   let last_good = @moondsp.Dsp::compile_result(
-    @moondsp.AnalyzedGraph::analyze(
-      @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(0.25)),
-        ("out", @moondsp.DspNode::output("constant")),
-      ]),
+    keyed(
+      @moondsp.AnalyzedGraph::analyze(
+        @moondsp.GraphDocument::of([
+          ("constant", @moondsp.DspNode::constant(0.25)),
+          ("out", @moondsp.DspNode::output("constant")),
+        ]),
+      ),
+      [],
     ),
     context,
   ).unwrap()
@@ -104,7 +105,7 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
       ("out", @moondsp.DspNode::output("lpf")),
     ]),
   )
-  match @moondsp.Dsp::compile_result(current_template, context) {
+  match @moondsp.Dsp::compile_result(keyed(current_template, []), context) {
     Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
       @debug.assert_eq(node, "lpf")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Biquad)

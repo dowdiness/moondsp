@@ -10,10 +10,7 @@ test "compiled dsp resolves simple mono feedback cycle via z^-1 insertion" {
     ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -36,23 +33,14 @@ test "compiled dsp runtime gain update retunes accepted feedback cycle" {
     ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let baseline_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let retuned_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, baseline_output)
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "gain",
-        @graph.GraphParam::Amount,
-        QUARTER_SAMPLE,
-      ),
-    )
-    is Ok(_),
+    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), QUARTER_SAMPLE)
+    is None,
   )
   compiled.process(context, retuned_output)
 
@@ -77,10 +65,7 @@ test "compiled dsp resolves multiple mono feedback edges from one source" {
     ("mix2", @graph.DspNode::mix("mix1", "gain2")),
     ("out", @graph.DspNode::output("mix2")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -118,25 +103,19 @@ test "compiled dsp runtime delay update matches fixed feedback loop compile" {
     ("out", @graph.DspNode::output("gain")),
   ])
   let runtime_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(runtime_document),
+    controlled(runtime_document),
     context,
   ).unwrap()
-  let fixed_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(fixed_document),
-    context,
-  ).unwrap()
+  let fixed_compiled = @graph.Dsp::compile(controlled(fixed_document), context).unwrap()
   let runtime_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let fixed_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    runtime_compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "delay",
-        @graph.GraphParam::DelayTime,
-        DELAY_TIME,
-      ),
+    runtime_compiled.set(
+      Ctl::Param("delay", @graph.GraphParam::DelayTime),
+      DELAY_TIME,
     )
-    is Ok(_),
+    is None,
   )
   runtime_compiled.process(context, runtime_output)
   fixed_compiled.process(context, fixed_output)
@@ -190,25 +169,19 @@ test "compiled dsp runtime biquad update matches fixed feedback loop compile" {
     ("out", @graph.DspNode::output("gain")),
   ])
   let runtime_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(runtime_document),
+    controlled(runtime_document),
     context,
   ).unwrap()
-  let fixed_compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(fixed_document),
-    context,
-  ).unwrap()
+  let fixed_compiled = @graph.Dsp::compile(controlled(fixed_document), context).unwrap()
   let runtime_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let fixed_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(
-    runtime_compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "filter",
-        @graph.GraphParam::Cutoff,
-        retuned_cutoff,
-      ),
+    runtime_compiled.set(
+      Ctl::Param("filter", @graph.GraphParam::Cutoff),
+      retuned_cutoff,
     )
-    is Ok(_),
+    is None,
   )
   runtime_compiled.process(context, runtime_output)
   fixed_compiled.process(context, fixed_output)
@@ -234,10 +207,7 @@ test "compiled stereo dsp resolves mono feedback cycle before pan via z^-1 inser
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
@@ -273,10 +243,7 @@ test "compiled stereo dsp runtime gain update retunes accepted mono feedback cyc
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let baseline_left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let baseline_right = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let retuned_left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -284,14 +251,8 @@ test "compiled stereo dsp runtime gain update retunes accepted mono feedback cyc
 
   compiled.process(context, baseline_left, baseline_right)
   assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param(
-        "gain",
-        @graph.GraphParam::Amount,
-        QUARTER_SAMPLE,
-      ),
-    )
-    is Ok(_),
+    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), QUARTER_SAMPLE)
+    is None,
   )
   compiled.process(context, retuned_left, retuned_right)
 
@@ -325,10 +286,7 @@ test "compiled dsp accepts direct self-feedback with zero-initialized z^-1 state
     ("gain", @graph.DspNode::gain("gain", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -350,10 +308,7 @@ test "compiled dsp rejects feedback cycles through output document" {
     ("gain", @graph.DspNode::gain("out", HALF_GAIN)),
   ])
 
-  assert_true(
-    @graph.Dsp::compile(@graph.AnalyzedGraph::analyze(document), context)
-    is None,
-  )
+  assert_true(@graph.Dsp::compile(controlled(document), context) is None)
 }
 
 ///|
@@ -368,10 +323,7 @@ test "compiled dsp accepts stereo-involved feedback cycles via self-registers" {
     ("mixdown", @graph.DspNode::stereo_mixdown("pan")),
     ("out", @graph.DspNode::output("mixdown")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  )
+  let compiled = @graph.Dsp::compile(controlled(document), context)
   assert_true(compiled is Some(_))
   let compiled = compiled.unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -399,10 +351,7 @@ test "compiled stereo dsp accepts stereo-shaped feedback edges via self-register
     ("mixdown", @graph.DspNode::stereo_mixdown("stereo_gain")),
     ("out", @graph.DspNode::output("stereo_gain")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  )
+  let compiled = @graph.StereoDsp::compile(controlled(document), context)
   assert_true(compiled is Some(_))
   let compiled = compiled.unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -425,10 +374,7 @@ test "self-register fields initialized for acyclic graph" {
     ("out", @graph.DspNode::output("osc")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    ctx,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), ctx).unwrap()
   let buf = AudioBuffer::filled(128)
   compiled.process(ctx, buf)
   // Acyclic graph should process normally — oscillator produces non-zero output
@@ -449,10 +395,7 @@ test "self-register: mono self-feedback produces bounded recurrence" {
     ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)
@@ -486,10 +429,7 @@ test "self-register: stereo feedback via self-registers" {
     ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
     ("out", @graph.DspNode::output("pan")),
   ])
-  let compiled = @graph.StereoDsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.StereoDsp::compile(controlled(document), context).unwrap()
   let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
   let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
@@ -533,10 +473,7 @@ test "self-register: mixed-shape feedback across mono/stereo boundary" {
     ("gain", @graph.DspNode::gain("mixdown", HALF_GAIN)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  )
+  let compiled = @graph.Dsp::compile(controlled(document), context)
   assert_true(compiled is Some(_))
   let compiled = compiled.unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -583,10 +520,7 @@ test "feedback clip and mul exercise inline feedback computations" {
     ("clip", @graph.DspNode::clip("mul", 0.8)),
     ("out", @graph.DspNode::output("clip")),
   ])
-  let compiled = @graph.Dsp::compile(
-    @graph.AnalyzedGraph::analyze(document),
-    context,
-  ).unwrap()
+  let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   compiled.process(context, output)

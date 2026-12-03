@@ -70,7 +70,7 @@ pub fn sample_store_create(
 }
 
 ///|
-let sample_player_probe_graph : @ref.Ref[@moondsp.Dsp?] = Ref(None)
+let sample_player_probe_graph : @ref.Ref[@moondsp.Dsp[Unit]?] = Ref(None)
 
 ///|
 /// The audit's store and the waveform it registers as sample 0.
@@ -120,21 +120,24 @@ pub fn sample_player_probe_init(
   }
   sample_player_probe_context.val = Some(context)
   sample_player_probe_graph.val = @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(
-      try! @moondsp.GraphDocument::of([
-        (
-          "player",
-          @moondsp.DspNode::sample_player(
-            number=0.0,
-            pitch~,
-            speed~,
-            begin~,
-            end~,
+    @moondsp.BoundTemplate::of(
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          (
+            "player",
+            @moondsp.DspNode::sample_player(
+              number=0.0,
+              pitch~,
+              speed~,
+              begin~,
+              end~,
+            ),
           ),
-        ),
-        ("out", @moondsp.DspNode::output("player")),
-      ]),
-    ),
+          ("out", @moondsp.DspNode::output("player")),
+        ]),
+      ),
+      [],
+    ).unwrap(),
     context,
   )
   if sample_player_probe_graph.val is Some(_) {

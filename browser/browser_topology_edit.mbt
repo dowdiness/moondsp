@@ -14,19 +14,20 @@ fn topo_edit_inserted_name() -> String {
 }
 
 ///|
-let compiled_topology_edit : GraphSlot[@moondsp.DspTopologyController, MonoOut] = GraphSlot(
-  output=MonoOut(),
-  compile=fn(ctx) {
-    @moondsp.DspTopologyController::from_document(
-      try! @moondsp.GraphDocument::of([
-        ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
-        ("out", @moondsp.DspNode::output("level")),
-      ]),
-      ctx,
-      crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-    )
-  },
-)
+let compiled_topology_edit : GraphSlot[
+  @moondsp.DspTopologyController[String],
+  MonoOut,
+] = GraphSlot(output=MonoOut(), compile=fn(ctx) {
+  @moondsp.DspTopologyController::from_document(
+    try! @moondsp.GraphDocument::of([
+      ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
+      ("out", @moondsp.DspNode::output("level")),
+    ]),
+    node_params([("level", Value)]),
+    ctx,
+    crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+  )
+})
 
 ///|
 /// Initialize the browser proof graph that runs through
@@ -134,17 +135,8 @@ pub fn process_compiled_topology_edit_block(
     return set_browser_init_error("compiled_topology_edit.process")
   }
   let topology = compiled_topology_edit.graph_val()
-  match
-    topology.apply_control(
-      @moondsp.GraphControl::set_param(
-        "level",
-        @moondsp.GraphParam::Value,
-        topo_edit_gain.val,
-      ),
-    ) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("compiled_topology_edit.process", error)
+  if topology.set("level", topo_edit_gain.val) is Some(error) {
+    return set_browser_control_error("compiled_topology_edit.process", error)
   }
   topology.process(
     compiled_topology_edit.ctx_val(),

@@ -419,7 +419,7 @@ fn ClapSynthEngine::release_active_note_index(
   }
   let handle = self.active_notes.handle_at(index)
   self.active_notes.clear_index(index)
-  self.pool.note_off_bool(handle)
+  !(self.pool.voice_state(handle) is Idle) && self.pool.note_off(handle) is None
 }
 
 ///|

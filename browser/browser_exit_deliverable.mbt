@@ -8,52 +8,48 @@ let exit_cutoff : @ref.Ref[Double] = Ref(800.0)
 let exit_gain : @ref.Ref[Double] = Ref(0.3)
 
 ///|
-let exit_deliverable : GraphSlot[@moondsp.Dsp, MonoOut] = GraphSlot(
+let exit_deliverable : GraphSlot[@moondsp.Dsp[String], MonoOut] = GraphSlot(
   output=MonoOut(),
   compile=fn(ctx) {
-    @moondsp.Dsp::compile(
-      @moondsp.AnalyzedGraph::analyze(
-        try! @moondsp.GraphDocument::of([
-          ("lfo_rate", @moondsp.DspNode::constant(2.0)),
-          (
-            "lfo",
-            @moondsp.DspNode::oscillator_from(
-              "lfo_rate",
-              @moondsp.Waveform::Sine,
-            ),
-          ),
-          ("range_offset", @moondsp.DspNode::constant(1.0)),
-          ("lfo_offset", @moondsp.DspNode::mix("lfo", "range_offset")),
-          ("range_scale", @moondsp.DspNode::constant(100.0)),
-          (
-            "scaled_modulation",
-            @moondsp.DspNode::mul("lfo_offset", "range_scale"),
-          ),
-          ("base_frequency", @moondsp.DspNode::constant(200.0)),
-          (
+    compile_mono(
+      try! @moondsp.GraphDocument::of([
+        ("lfo_rate", @moondsp.DspNode::constant(2.0)),
+        (
+          "lfo",
+          @moondsp.DspNode::oscillator_from("lfo_rate", @moondsp.Waveform::Sine),
+        ),
+        ("range_offset", @moondsp.DspNode::constant(1.0)),
+        ("lfo_offset", @moondsp.DspNode::mix("lfo", "range_offset")),
+        ("range_scale", @moondsp.DspNode::constant(100.0)),
+        (
+          "scaled_modulation",
+          @moondsp.DspNode::mul("lfo_offset", "range_scale"),
+        ),
+        ("base_frequency", @moondsp.DspNode::constant(200.0)),
+        (
+          "modulated_frequency",
+          @moondsp.DspNode::mix("scaled_modulation", "base_frequency"),
+        ),
+        (
+          "carrier",
+          @moondsp.DspNode::oscillator_from(
             "modulated_frequency",
-            @moondsp.DspNode::mix("scaled_modulation", "base_frequency"),
+            @moondsp.Waveform::Sine,
           ),
-          (
-            "carrier",
-            @moondsp.DspNode::oscillator_from(
-              "modulated_frequency",
-              @moondsp.Waveform::Sine,
-            ),
+        ),
+        (
+          "filter",
+          @moondsp.DspNode::biquad(
+            input="carrier",
+            mode=@moondsp.BiquadMode::LowPass,
+            cutoff_hz=800.0,
+            q=1.0,
           ),
-          (
-            "filter",
-            @moondsp.DspNode::biquad(
-              input="carrier",
-              mode=@moondsp.BiquadMode::LowPass,
-              cutoff_hz=800.0,
-              q=1.0,
-            ),
-          ),
-          ("master_gain", @moondsp.DspNode::gain("filter", 0.3)),
-          ("out", @moondsp.DspNode::output("master_gain")),
-        ]),
-      ),
+        ),
+        ("master_gain", @moondsp.DspNode::gain("filter", 0.3)),
+        ("out", @moondsp.DspNode::output("master_gain")),
+      ]),
+      [("lfo_rate", Value), ("filter", Cutoff), ("master_gain", Amount)],
       ctx,
     )
   },
@@ -116,41 +112,14 @@ pub fn process_exit_deliverable_block(
   let graph = exit_deliverable.graph_val()
   // Apply controls individually — batch is transactional and one failure
   // rejects all. Individual controls are independent.
-  match
-    graph.apply_control(
-      @moondsp.GraphControl::set_param(
-        "lfo_rate",
-        @moondsp.GraphParam::Value,
-        exit_lfo_rate.val,
-      ),
-    ) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("exit_deliverable.lfo", error)
+  if graph.set("lfo_rate", exit_lfo_rate.val) is Some(error) {
+    return set_browser_control_error("exit_deliverable.lfo", error)
   }
-  match
-    graph.apply_control(
-      @moondsp.GraphControl::set_param(
-        "filter",
-        @moondsp.GraphParam::Cutoff,
-        exit_cutoff.val,
-      ),
-    ) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("exit_deliverable.cutoff", error)
+  if graph.set("filter", exit_cutoff.val) is Some(error) {
+    return set_browser_control_error("exit_deliverable.cutoff", error)
   }
-  match
-    graph.apply_control(
-      @moondsp.GraphControl::set_param(
-        "master_gain",
-        @moondsp.GraphParam::Amount,
-        exit_gain.val,
-      ),
-    ) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("exit_deliverable.gain", error)
+  if graph.set("master_gain", exit_gain.val) is Some(error) {
+    return set_browser_control_error("exit_deliverable.gain", error)
   }
   graph.process(exit_deliverable.ctx_val(), exit_deliverable.output.get())
   clear_browser_error()

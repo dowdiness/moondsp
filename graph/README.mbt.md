@@ -35,10 +35,10 @@ and low-level sample processing:
 | Category | Types | Key operations |
 |---|---|---|
 | **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
-| **Compilation** | `AnalyzedGraph`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `Dsp::compile_result`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile_result`, `StereoDsp::process` |
-| **Runtime Control** | `GraphControl`, `GraphParam`, `BoundTemplate`, `ControlBindingMap` | `GraphControl::set_param`, `GraphControl::gate_on`, `GraphControl::gate_off`, `Dsp::apply_control`, `Dsp::apply_controls`, `BoundTemplate::of`, `ControlBindingMap::resolve_controls` |
+| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile_result`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile_result`, `StereoDsp::process` |
+| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::voice`, `Dsp::set`, `Dsp::set_all`, `Dsp::check_all` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
-| **Diagnostics & Errors** | `GraphCompileError`, `GraphControlError`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, input mismatches, or hot-swap capacity differences |
+| **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity differences |
 
 ## Analyze, compile, process
 
@@ -48,12 +48,16 @@ The canonical boundary is:
 GraphDocument
   -> AnalyzedGraph::analyze
   -> AnalyzedGraph
+  -> BoundTemplate::of (control bindings)
+  -> BoundTemplate
   -> Dsp::compile_result
   -> Dsp
 ```
 `AnalyzedGraph` is the only exchange type between graph authoring and runtime
-compilation. Analyze once and reuse the template when creating multiple runtime
-instances, such as the slots in a voice pool.
+compilation. A `BoundTemplate` pairs it with the control bindings validated
+against it; a graph without controls is compiled from
+`BoundTemplate::of(graph, [])`. Bind once and reuse the template when creating
+multiple runtime instances, such as the slots in a voice pool.
 
 Analysis consumes a named authoring document and preserves its ordered
 snapshot, including drafts that cannot execute. Compilation builds a checked
@@ -73,7 +77,10 @@ test "compile and process a mono graph" {
     ("amp", @graph.DspNode::gain("src", 0.4)),
     ("out", @graph.DspNode::output("amp")),
   ])
-  let template = @graph.AnalyzedGraph::analyze(document)
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document),
+    ([] : Array[@graph.ControlBinding[Unit]]),
+  ).unwrap()
   let compiled = @graph.Dsp::compile_result(template, context).unwrap()
   let output = context.make_buffer()
 
@@ -115,7 +122,10 @@ test "compile_result reports a cutoff above Nyquist" {
     ),
     ("out", @graph.DspNode::output("lpf")),
   ])
-  let template = @graph.AnalyzedGraph::analyze(document)
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document),
+    ([] : Array[@graph.ControlBinding[Unit]]),
+  ).unwrap()
 
   match @graph.Dsp::compile_result(template, context) {
     Err(@graph.GraphCompileError::InvalidParamValue(name, _, _, value)) => {
@@ -132,9 +142,12 @@ same failures when the reason is not needed.
 
 ## Runtime controls
 
-`GraphControl` targets node names, even after optimization and reordering.
-`apply_controls` validates a whole batch before mutation, then applies it in
-order. An invalid control rejects the complete batch.
+Controls are addressed by key. `BoundTemplate::of` validates each
+`ControlBinding` against the analyzed graph: a graph binding names a node and
+parameter and converts the key's value through `unit` times `scale`; a gate
+binding names an `Adsr` node and opens it at 1 and closes it at 0; a voice
+binding sets a voice-frame parameter that graphs ignore. `set` writes every
+target of one key; `set_all` checks a whole batch before applying it in order.
 
 ```mbt check
 ///|
@@ -148,27 +161,24 @@ test "retune a compiled graph" {
     ("amp", @graph.DspNode::gain("src", 0.25)),
     ("out", @graph.DspNode::output("amp")),
   ])
-  let template = @graph.AnalyzedGraph::analyze(document)
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document),
+    [@graph.ControlBinding::graph(key="level", node="amp", param=Amount)],
+  ).unwrap()
   let compiled = @graph.Dsp::compile_result(template, context).unwrap()
   let output = context.make_buffer()
 
   compiled.process(context, output)
   assert_true(output.all(sample => sample == 0.25))
 
-  assert_true(
-    compiled.apply_control(
-      @graph.GraphControl::set_param("amp", @graph.GraphParam::Amount, 0.75),
-    )
-    is Ok(_),
-  )
+  assert_true(compiled.set("level", 0.75) is None)
   compiled.process(context, output)
   assert_true(output.all(sample => sample == 0.75))
 }
 ```
 
-The settable parameters depend on the node kind. Gate controls apply only
-to `Adsr` nodes. See the technical reference for the current parameter matrix
-and validation rules.
+The settable parameters depend on the node kind. See the technical reference
+for the current parameter matrix and validation rules.
 
 ## Mono and stereo runtimes
 
@@ -182,13 +192,16 @@ test "compile a terminal stereo graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("src", @graph.DspNode::constant(1.0)),
-      ("pan", @graph.DspNode::pan("src", -1.0)),
-      ("out", @graph.DspNode::output("pan")),
-    ]),
-  )
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(
+      @graph.GraphDocument::of([
+        ("src", @graph.DspNode::constant(1.0)),
+        ("pan", @graph.DspNode::pan("src", -1.0)),
+        ("out", @graph.DspNode::output("pan")),
+      ]),
+    ),
+    ([] : Array[@graph.ControlBinding[Unit]]),
+  ).unwrap()
   let compiled = @graph.StereoDsp::compile_result(template, context).unwrap()
   let left = context.make_buffer()
   let right = context.make_buffer()
@@ -213,8 +226,14 @@ test "replace a graph at a block boundary" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
+  let unbound = (document : @graph.GraphDocument) => {
+    @graph.BoundTemplate::of(
+      @graph.AnalyzedGraph::analyze(document),
+      ([] : Array[@graph.ControlBinding[Unit]]),
+    ).unwrap()
+  }
   let old_graph = @graph.Dsp::compile_result(
-    @graph.AnalyzedGraph::analyze(
+    unbound(
       @graph.GraphDocument::of([
         ("src", @graph.DspNode::constant(0.25)),
         ("out", @graph.DspNode::output("src")),
@@ -223,7 +242,7 @@ test "replace a graph at a block boundary" {
     context,
   ).unwrap()
   let replacement = @graph.Dsp::compile_result(
-    @graph.AnalyzedGraph::analyze(
+    unbound(
       @graph.GraphDocument::of([
         ("src", @graph.DspNode::constant(0.75)),
         ("out", @graph.DspNode::output("src")),
@@ -243,7 +262,8 @@ test "replace a graph at a block boundary" {
 
 Replacement graphs must match the active graph's sample rate and block
 capacity. Compile and queue replacements on the control side, not in the audio
-callback.
+callback. Controls on a hot swap address the active and any pending graph by
+key.
 
 Internally a wrapper is either playing one graph or switching between two.
 Queueing prepares the completion state; the render callback only advances fade
@@ -254,7 +274,10 @@ and restarts the fade; topology controllers reject another edit until adoption.
 
 `DspTopologyController` applies transactional, name-based `GraphTopologyEdit`
 batches, recompiles a replacement, and stages it through an internal hot-swap.
-`GraphDocument` owns the ordered node entries and revisions used by editors.
+It holds its control bindings and validates them again against each edited
+document; a batch they no longer fit is rejected with
+`GraphTopologyQueueError::InvalidBindings`. `GraphDocument` owns the ordered
+node entries and revisions used by editors.
 
 Edits identify nodes and input references by name. New node ids must be fresh;
 deleted ids remain retired and cannot be reused. Compatible DSP histories
@@ -262,8 +285,8 @@ follow surviving nodes by name and kind.
 
 Use these layers for structural live editing:
 
-1. create a `GraphDocument` on the control side;
-2. derive controls and topology edits using node names;
+1. create a `GraphDocument` and its control bindings on the control side;
+2. derive topology edits using node names, and controls by key;
 3. queue the validated replacement;
 4. let the next process block adopt it.
 

@@ -112,59 +112,7 @@ pub let all_graph_params : FixedArray[GraphParam] = [
 ]
 
 ///|
-/// Unified runtime control kinds for compiled graphs.
-#derive(Eq)
-pub enum GraphControlKind {
-  GateOn
-  GateOff
-  SetParam
-}
-
-///|
-pub extend GraphControlKind with Eq::{not_equal, equal}
-
-///|
 pub const NYQUIST_RATIO : Double = 0.5
-
-///|
-/// Runtime control message for a compiled graph.
-#valtype
-pub struct GraphControl {
-  priv kind : GraphControlKind
-  priv node : String
-  priv param : GraphParam
-  priv value : Double
-}
-
-///|
-fn GraphControl::GraphControl(
-  kind : GraphControlKind,
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> GraphControl {
-  { kind, node, param, value, }
-}
-
-///|
-pub fn GraphControl::kind(self : GraphControl) -> GraphControlKind {
-  self.kind
-}
-
-///|
-pub fn GraphControl::node(self : GraphControl) -> String {
-  self.node
-}
-
-///|
-pub fn GraphControl::param(self : GraphControl) -> GraphParam {
-  self.param
-}
-
-///|
-pub fn GraphControl::value(self : GraphControl) -> Double {
-  self.value
-}
 
 ///|
 /// A graph node: its kind's inputs, as authoring positions, and parameters.
@@ -470,10 +418,6 @@ pub fn DspNode::sample_player(
 
 ///|
 /// Create an ADSR envelope source node; times are in seconds.
-///
-/// Use `Dsp::apply_control(GraphControl::gate_on(...))` and
-/// `Dsp::apply_control(GraphControl::gate_off(...))` to drive the
-/// envelope after compilation.
 pub fn DspNode::adsr(
   attack~ : Double,
   decay~ : Double,
@@ -562,25 +506,6 @@ pub fn DspNode::pan(input : Int32, position : Double) -> DspNode {
 /// upstream node.
 pub fn DspNode::stereo_mixdown(input : Int32) -> DspNode {
   StereoMixDown(input~)
-}
-
-///|
-pub fn GraphControl::gate_on(node : String) -> GraphControl {
-  GraphControl(GraphControlKind::GateOn, node, GraphParam::Value, 0.0)
-}
-
-///|
-pub fn GraphControl::gate_off(node : String) -> GraphControl {
-  GraphControl(GraphControlKind::GateOff, node, GraphParam::Value, 0.0)
-}
-
-///|
-pub fn GraphControl::set_param(
-  node : String,
-  param : GraphParam,
-  value : Double,
-) -> GraphControl {
-  GraphControl(GraphControlKind::SetParam, node, param, value)
 }
 
 ///|

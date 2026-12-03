@@ -1,9 +1,51 @@
 ///|
-let compiled : GraphSlot[@moondsp.Dsp, MonoOut] = GraphSlot(output=MonoOut(), compile=fn(
-  ctx,
-) {
-  @moondsp.Dsp::compile(
-    @moondsp.AnalyzedGraph::analyze(
+/// Each node's parameter, keyed by the node's name.
+fn node_params(
+  params : Array[(String, @moondsp.GraphParam)],
+) -> Array[@moondsp.ControlBinding[String]] {
+  params.map(param => {
+    @moondsp.ControlBinding::graph(key=param.0, node=param.0, param=param.1)
+  })
+}
+
+///|
+fn bind_params(
+  document : @moondsp.GraphDocument,
+  params : Array[(String, @moondsp.GraphParam)],
+) -> @moondsp.BoundTemplate[String]? {
+  @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(document),
+    node_params(params),
+  ).to_option()
+}
+
+///|
+fn compile_mono(
+  document : @moondsp.GraphDocument,
+  params : Array[(String, @moondsp.GraphParam)],
+  ctx : @moondsp.DspContext,
+) -> @moondsp.Dsp[String]? {
+  bind_params(document, params).bind(template => {
+    @moondsp.Dsp::compile(template, ctx)
+  })
+}
+
+///|
+fn compile_stereo(
+  document : @moondsp.GraphDocument,
+  params : Array[(String, @moondsp.GraphParam)],
+  ctx : @moondsp.DspContext,
+) -> @moondsp.StereoDsp[String]? {
+  bind_params(document, params).bind(template => {
+    @moondsp.StereoDsp::compile(template, ctx)
+  })
+}
+
+///|
+let compiled : GraphSlot[@moondsp.Dsp[String], MonoOut] = GraphSlot(
+  output=MonoOut(),
+  compile=fn(ctx) {
+    compile_mono(
       try! @moondsp.GraphDocument::of([
         (
           "osc",
@@ -19,10 +61,11 @@ let compiled : GraphSlot[@moondsp.Dsp, MonoOut] = GraphSlot(output=MonoOut(), co
         ),
         ("out", @moondsp.DspNode::output("clip")),
       ]),
-    ),
-    ctx,
-  )
-})
+      [("osc", Frequency), ("gain", Amount)],
+      ctx,
+    )
+  },
+)
 
 ///|
 /// Initialize the browser proof graph that runs through `Dsp`.
@@ -47,21 +90,12 @@ pub fn process_compiled_block(
     return set_browser_init_error("compiled.process")
   }
   let graph = compiled.graph_val()
-  match
-    graph.apply_controls([
-      @moondsp.GraphControl::set_param(
-        "osc",
-        @moondsp.GraphParam::Frequency,
-        freq,
-      ),
-      @moondsp.GraphControl::set_param(
-        "gain",
-        @moondsp.GraphParam::Amount,
-        gain,
-      ),
-    ]) {
-    Ok(_) => ()
-    Err(error) => return set_browser_control_error("compiled.process", error)
+  // Set each key on its own: a batch literal would allocate every block.
+  if graph.set("osc", freq) is Some(error) {
+    return set_browser_control_error("compiled.process", error)
+  }
+  if graph.set("gain", gain) is Some(error) {
+    return set_browser_control_error("compiled.process", error)
   }
   graph.process(compiled.ctx_val(), compiled.output.get())
   clear_browser_error()

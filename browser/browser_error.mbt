@@ -72,9 +72,9 @@ fn set_browser_compile_error(context : String) -> Bool {
 }
 
 ///|
-fn set_browser_control_error(
+fn[K : @debug.Debug] set_browser_control_error(
   context : String,
-  error : @moondsp.GraphControlError,
+  error : @moondsp.GraphControlError[K],
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_RUNTIME_CONTROL,
@@ -96,9 +96,9 @@ fn set_browser_hot_swap_queue_error(
 }
 
 ///|
-fn set_browser_topology_queue_error(
+fn[K : @debug.Debug] set_browser_topology_queue_error(
   context : String,
-  error : @moondsp.GraphTopologyQueueError,
+  error : @moondsp.GraphTopologyQueueError[K],
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_TOPOLOGY_QUEUE,

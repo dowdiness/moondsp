@@ -50,19 +50,19 @@ pub fn SongVoiceScope::layer(
 }
 
 ///|
-/// Graph controls for the voices of one instrument address that instrument's
-/// graph by node name.
+/// Keyed controls for the voices of one instrument address that instrument's
+/// bound template.
 pub struct VoiceControlBatch {
   priv instrument : Int32
-  priv controls : Array[@moondsp.GraphControl]
+  priv controls : Array[(@moondsp.Control, Double)]
 }
 
 ///|
 /// `instrument` is an index into the scheduler's instrument list.
 pub fn VoiceControlBatch::VoiceControlBatch(
   instrument~ : Int32,
-  first : @moondsp.GraphControl,
-  rest~ : Array[@moondsp.GraphControl] = [],
+  first : (@moondsp.Control, Double),
+  rest~ : Array[(@moondsp.Control, Double)] = [],
 ) -> VoiceControlBatch {
   let controls = Array(capacity=rest.length() + 1)
   controls.push(first)
@@ -73,7 +73,7 @@ pub fn VoiceControlBatch::VoiceControlBatch(
 ///|
 fn VoiceControlBatch::borrow(
   self : VoiceControlBatch,
-) -> Array[@moondsp.GraphControl] {
+) -> Array[(@moondsp.Control, Double)] {
   self.controls
 }
 
@@ -116,8 +116,8 @@ fn PatternScheduler::apply_matching_voice_effect_result(
         self.pools,
       )
       match @moondsp.apply_controls_to_voices(voices, batch.borrow()) {
-        Err(error) => Err(error)
-        Ok(_) =>
+        Some(error) => Err(error)
+        None =>
           Ok({ retuned_voice_count: voices.length(), detached_note_count: 0, })
       }
     }

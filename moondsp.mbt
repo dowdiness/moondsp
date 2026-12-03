@@ -98,11 +98,10 @@ pub using @graph {
   type GraphBuilder,
   type GraphCompileError,
   type Channels,
-  type GraphControl,
   type GraphControlError,
-  type GraphControlKind,
   type GraphParam,
   type ParamTarget,
+  type GateTarget,
   type GraphDocument,
   type GraphDocumentError,
   type GraphTopologyEdit,
@@ -120,11 +119,7 @@ pub using @graph {
   type ControlBindingError,
   type ControlBindingMap,
 
-  // Traits
-  trait GraphControllable,
-
   // Functions
-  node_accepts_param,
   replay,
 }
 
@@ -138,7 +133,6 @@ pub using @voice {
   type VoiceControlError,
   type VoiceFollower,
   type VoiceHandle,
-  type VoicePool,
   type VoicePoolError,
   type VoiceState,
   type VoiceParamTarget,
