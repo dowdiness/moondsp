@@ -1,13 +1,23 @@
 ///|
-/// Which chord tone sounds lowest.
+/// An inclusive span of MIDI pitches, from 0 to 127.
 #derive(Eq, Debug)
-pub(all) enum Bass {
-  /// Any chord tone, so every inversion qualifies.
-  AnyTone
-  Root
-  /// A chord tone, such as the third for a first inversion. A pitch class
-  /// outside the chord raises `BassNotInChord`.
-  Tone(PitchClass)
+pub struct PitchRange {
+  low : Int32
+  high : Int32
+}
+
+///|
+/// A `low` or `high` outside 0 to 127, or `low` above `high`.
+#derive(Eq, Debug)
+pub(all) suberror InvalidPitchRange
+
+///|
+pub fn PitchRange::PitchRange(
+  low : Int32,
+  high : Int32,
+) -> PitchRange raise InvalidPitchRange {
+  guard 0 <= low && low <= high && high <= 127 else { raise InvalidPitchRange }
+  { low, high, }
 }
 
 ///|
@@ -17,65 +27,43 @@ pub(all) enum Spacing {
   /// Every tone within the octave above the lowest one.
   Close
   /// A close voicing with its second-highest tone dropped an octave. On a
-  /// triad this is the open voicing. It needs at least three tones.
+  /// triad this is the open voicing.
   Drop2
 }
 
 ///|
-/// A request that names something outside MIDI or the chord, as opposed to
-/// one that is valid but has no voicing.
+/// A `bass` or `omit` that cannot describe a voicing of the chord.
 #derive(Eq, Debug)
 pub(all) suberror VoicingRequestError {
-  /// `low` or `high` lies outside MIDI 0 to 127.
-  PitchOutsideMidi(Int32)
-  /// `low` is above `high`.
-  InvertedRange(low~ : Int32, high~ : Int32)
-  /// `max_tones` is below 1, so no voicing could sound.
-  NoTonesAllowed(Int32)
-  /// The requested bass is not a tone of the chord.
-  BassNotInChord(PitchClass)
+  /// The pitch class is not a tone of the chord.
+  NotAChordTone(PitchClass)
+  /// The tone is both the requested bass and the omitted tone.
+  BassOmitted(PitchClass)
 }
 
 ///|
-/// Every voicing of the chord that sounds each of its tones once, is stacked
-/// by `spacing`, fits from `low` to `high` and has the requested bass, ordered
-/// from the lowest pitches up. Constraints that no voicing satisfies, such as
-/// a range narrower than the chord, leave it empty.
-///
-/// Omission policy: with more tones than `max_tones`, only the perfect fifth
-/// above the root is left out. A chord that would need more omissions, or
-/// whose fifth is the requested bass, has no voicing.
+/// Every voicing of the chord that sounds each of its tones once, except
+/// `omit`, is stacked by `spacing`, lies in `range` and has `bass` lowest
+/// when given, ordered from the lowest pitches up. A range too narrow for
+/// the chord leaves it empty.
 pub fn Chord::voicings(
   self : Chord,
-  low~ : Int32,
-  high~ : Int32,
-  bass~ : Bass = AnyTone,
+  range : PitchRange,
+  bass? : PitchClass,
+  omit? : PitchClass,
   spacing~ : Spacing = Close,
-  max_tones? : Int32,
 ) -> Array[Voicing] raise VoicingRequestError {
-  for pitch in [low, high] {
-    guard pitch >= 0 && pitch <= 127 else { raise PitchOutsideMidi(pitch) }
+  let chord_tones = self.pitch_classes()
+  for tone in [bass, omit] {
+    if tone is Some(tone) && !chord_tones.contains(tone) {
+      raise NotAChordTone(tone)
+    }
   }
-  guard low <= high else { raise InvertedRange(low~, high~) }
-  if max_tones is Some(limit) && limit < 1 {
-    raise NoTonesAllowed(limit)
+  if bass is Some(tone) && omit == bass {
+    raise BassOmitted(tone)
   }
-  let all = self.pitch_classes()
-  if bass is Tone(tone) && !all.contains(tone) {
-    raise BassNotInChord(tone)
-  }
-  let fifth = self.root.transpose(7)
-  let tones = match max_tones {
-    Some(limit) if all.length() > limit => all.filter(tone => tone != fifth)
-    _ => all
-  }
+  let tones = chord_tones.filter(tone => Some(tone) != omit)
   let found : Array[Voicing] = []
-  if max_tones is Some(limit) && tones.length() > limit {
-    return found
-  }
-  if spacing is Drop2 && tones.length() < 3 {
-    return found
-  }
   for lowest in tones {
     let offsets = tones.map(tone => {
       (tone.semitone() - lowest.semitone() + 12) % 12
@@ -87,32 +75,19 @@ pub fn Chord::voicings(
         pitches[pitches.length() - 2] -= 12
         pitches.sort()
       }
-      guard pitches[0] >= low && pitches[pitches.length() - 1] <= high else {
+      guard pitches[0] >= range.low &&
+        pitches[pitches.length() - 1] <= range.high else {
         continue
       }
-      let sounding_bass = PitchClass(pitches[0])
-      let bass_ok = match bass {
-        AnyTone => true
-        Root => sounding_bass == self.root
-        Tone(tone) => sounding_bass == tone
+      guard bass is None || bass == Some(PitchClass(pitches[0])) else {
+        continue
       }
-      if bass_ok {
-        found.push({ pitches, })
-      }
+      found.push({ pitches, })
     }
   }
-  found.sort_by((a, b) => compare_pitches(a.pitches, b.pitches))
+  // Every voicing has as many pitches, so this is lowest pitches first.
+  found.sort_by((a, b) => a.pitches.compare(b.pitches))
   found
-}
-
-///|
-fn compare_pitches(a : Array[Int32], b : Array[Int32]) -> Int32 {
-  for i in 0..<a.length().min(b.length()) {
-    if a[i] != b[i] {
-      return a[i].compare(b[i])
-    }
-  }
-  a.length().compare(b.length())
 }
 
 ///|
@@ -130,55 +105,6 @@ pub(all) enum VoiceMove {
 }
 
 ///|
-/// How a voice-leading choice is priced. Every weight is explicit policy,
-/// not a measure of musical quality.
-#derive(Eq, Debug)
-pub struct LeadingCost {
-  /// Per semitone a moved voice travels.
-  semitone : Int32
-  /// Per voice that changes pitch: above 0, a voicing that keeps more
-  /// common tones wins over one that spreads the same distance over more
-  /// voices.
-  moved_voice : Int32
-  /// Per voice the target adds. At 0, a larger candidate is judged only by
-  /// the voices that continue.
-  added_voice : Int32
-  /// Per voice the target removes. At 0, a smaller candidate is judged only
-  /// by the voices that continue.
-  removed_voice : Int32
-}
-
-///|
-/// A `LeadingCost` weight below 0.
-#derive(Eq, Debug)
-pub(all) suberror NegativeCostWeight
-
-///|
-/// The default prices semitone displacement only.
-pub fn LeadingCost::LeadingCost(
-  semitone~ : Int32 = 1,
-  moved_voice~ : Int32 = 0,
-  added_voice~ : Int32 = 0,
-  removed_voice~ : Int32 = 0,
-) -> LeadingCost raise NegativeCostWeight {
-  guard semitone >= 0 &&
-    moved_voice >= 0 &&
-    added_voice >= 0 &&
-    removed_voice >= 0 else {
-    raise NegativeCostWeight
-  }
-  { semitone, moved_voice, added_voice, removed_voice, }
-}
-
-///|
-let semitones_only : LeadingCost = {
-  semitone: 1,
-  moved_voice: 0,
-  added_voice: 0,
-  removed_voice: 0,
-}
-
-///|
 /// A plan from one voicing to `target`. Timing, glides and note lifecycle
 /// are the player's concern.
 #derive(Eq, Debug)
@@ -189,7 +115,6 @@ pub struct Transition {
   moves : Array[VoiceMove]
   /// Total semitones the moved voices travel.
   displacement : Int32
-  cost : Int32
 }
 
 ///|
@@ -197,14 +122,8 @@ pub struct Transition {
 /// only the larger voicing's surplus is added or removed. Common tones are
 /// kept; the other continuing voices pair in pitch order with the least total
 /// displacement. On equal displacement the higher voice is the one added or
-/// removed. Every plan that continues as many voices adds and removes the
-/// same number, so this plan is the cheapest of them under every
-/// `LeadingCost`.
-pub fn Voicing::transition_to(
-  self : Voicing,
-  target : Voicing,
-  cost~ : LeadingCost = semitones_only,
-) -> Transition {
+/// removed.
+pub fn Voicing::transition_to(self : Voicing, target : Voicing) -> Transition {
   let sources = self.pitches.filter(pitch => !target.pitches.contains(pitch))
   let targets = target.pitches.filter(pitch => !self.pitches.contains(pitch))
   let m = sources.length()
@@ -246,55 +165,42 @@ pub fn Voicing::transition_to(
     }
   }
   let moves : Array[VoiceMove] = []
-  let mut moved = 0
-  let mut removed = 0
   for pitch in self.pitches {
     if target.pitches.contains(pitch) {
       moves.push(Keep(pitch))
     } else if paired.get(pitch) is Some(to) {
       moves.push(Move(pitch, to))
-      moved += 1
     } else {
       moves.push(Remove(pitch))
-      removed += 1
     }
   }
   added.rev_in_place()
   for pitch in added {
     moves.push(Add(pitch))
   }
-  let displacement = best[m][n]
-  {
-    target,
-    moves,
-    displacement,
-    cost: cost.semitone * displacement +
-    cost.moved_voice * moved +
-    cost.added_voice * added.length() +
-    cost.removed_voice * removed,
-  }
+  { target, moves, displacement: best[m][n], }
 }
 
 ///|
-/// The cheapest transition to one of `candidates`, or `None` when there are
-/// none. Equal costs go to the smaller displacement, then to the earlier
-/// candidate.
+/// The transition to the candidate `cost` ranks lowest, or `None` when there
+/// are none. `cost` is the caller's policy, not a measure of musical quality;
+/// by default it is the displacement. Equal costs go to the smaller
+/// displacement, then to the earlier candidate.
 pub fn Voicing::lead_to(
   self : Voicing,
   candidates : Array[Voicing],
-  cost~ : LeadingCost = semitones_only,
+  cost~ : (Transition) -> Int32 = transition => transition.displacement,
 ) -> Transition? {
-  let mut chosen : Transition? = None
+  let mut chosen : (Transition, Int32)? = None
   for candidate in candidates {
-    let transition = self.transition_to(candidate, cost~)
+    let transition = self.transition_to(candidate)
+    let price = cost(transition)
     match chosen {
-      Some(best) if best.cost < transition.cost ||
-        (
-          best.cost == transition.cost &&
-          best.displacement <= transition.displacement
-        ) => ()
-      _ => chosen = Some(transition)
+      Some((best, best_price)) if best_price < price ||
+        (best_price == price && best.displacement <= transition.displacement) =>
+        ()
+      _ => chosen = Some((transition, price))
     }
   }
-  chosen
+  chosen.map(pair => pair.0)
 }

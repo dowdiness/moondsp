@@ -74,25 +74,22 @@ test "chord buttons follow the key" {
 
 ## Voicings and voice leading
 
-`Chord::voicings` lists the voicings of a chord that fit a pitch range, with
-an optional bass tone (an inversion) and spacing: `Close`, or `Drop2`, which
-drops the second-highest tone an octave and opens a triad. When a chord has
-more tones than `max_tones`, only its perfect fifth is left out; a chord that
-needs more omissions has no voicing, and neither has a range too narrow for
-the chord. Requests no voicing could answer raise `VoicingRequestError`: a
-`low` or `high` outside MIDI, `low` above `high`, `max_tones` below 1, or a
-bass that is not a chord tone.
+`Chord::voicings` lists the voicings of a chord in a `PitchRange`, with an
+optional bass tone (an inversion), an optional omitted tone, and spacing:
+`Close`, or `Drop2`, which drops the second-highest tone an octave and opens a
+triad. Every other chord tone sounds exactly once. A range too narrow for the
+chord has no voicing; a bass or omission that is not a chord tone, or a bass
+that is also omitted, raises `VoicingRequestError`. A `PitchRange` is checked
+once when it is made: it lies within MIDI 0 to 127 and does not run backwards.
 
 `Voicing::transition_to` plans the move from one voicing to another as a
 `Keep`, `Move`, `Add` or `Remove` per voice. Common tones are kept, as many
 voices as possible continue, and the rest pair up with the least semitone
-displacement. `Voicing::lead_to` picks the cheapest of several candidates
-under an explicit `LeadingCost`: semitones moved, and optionally a price per
-moved voice that prefers common tones and per voice added or removed, so
-candidates with different voice counts compare on stated terms. A negative
-weight raises `NegativeCostWeight`. No weight is a measure of musical
-quality; they are policies to compare by ear. Timing, glides and note
-lifecycle belong to the player.
+displacement. `Voicing::lead_to` picks the candidate a caller-supplied `cost`
+ranks lowest, by default the displacement. A cost can also count moved,
+added or removed voices from the plan's moves. No cost is a measure of
+musical quality; costs are policies to compare by ear. Timing, glides and
+note lifecycle belong to the player.
 
 ### Comparing strategies by ear
 
@@ -123,6 +120,13 @@ fn mini(voicings : Array[@harmony.Voicing]) -> String {
 }
 
 ///|
+/// Semitones, plus two per moved voice, so common tones are worth keeping.
+fn common_tones(transition : @harmony.Transition) -> Int32 {
+  transition.displacement +
+  2 * transition.moves.filter(step => step is Move(_, _)).length()
+}
+
+///|
 fn total_displacement(voicings : Array[@harmony.Voicing]) -> Int32 {
   let mut total = 0
   for i in 1..<voicings.length() {
@@ -144,14 +148,18 @@ test "three strategies for C Am F G7" {
   let parallel = progression(c4, rest, (_, chord) => chord.root_position(3))
   // B: the nearest close voicing in a two-octave window.
   let nearest = progression(c4, rest, (from, chord) => {
-    from.lead_to(chord.voicings(low=52, high=76)).unwrap().target
+    from.lead_to(chord.voicings(@harmony.PitchRange(52, 76))).unwrap().target
   })
   // C: open drop-2 voicings with the bass on the root, preferring common
   // tones; it starts from C's own drop-2 voicing.
   let open_start = @harmony.Voicing([48, 55, 64])
   let open = progression(open_start, rest, (from, chord) => {
-    let candidates = chord.voicings(low=36, high=76, bass=Root, spacing=Drop2)
-    from.lead_to(candidates, cost=@harmony.LeadingCost(moved_voice=2)).unwrap().target
+    let candidates = chord.voicings(
+      @harmony.PitchRange(36, 76),
+      bass=chord.root,
+      spacing=Drop2,
+    )
+    from.lead_to(candidates, cost=common_tones).unwrap().target
   })
   @debug.assert_eq(
     mini(parallel),
