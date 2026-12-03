@@ -44,11 +44,9 @@ compiled DSP graph execution:
 
 ## Create a voice pool
 
-A voice template may contain any valid mono graph. Its envelopes' gates are
-bound under the key `Gate`: a note opens them by writing `Gate` = 1 after its
-values, and its release writes `Gate` = 0. Every `Adsr` the output reaches
-must be gated under `Gate`, and `Gate` binds nothing else; the pool rejects
-any other template (`UngatedEnvelope`, `GateKeyNotGate`).
+A voice template may contain any valid mono graph, with its envelopes' gates
+bound under the key `Gate`; `voice_template_property_test.mbt` states which
+templates a pool takes.
 
 ```mbt check
 ///|
@@ -203,8 +201,7 @@ voice. A voice still playing an earlier template reads the slots through its
 own template's targets, and refuses a key that template does not bind
 (`UnknownKey` in `last_rejection`). A value outside a target's domain,
 voice-frame cells included, rejects the batch; the pool of the voice that
-refused records why. No voice control writes `Gate`: the pool gives no slot
-for it, and `apply_voice_control` refuses it.
+refused records why.
 
 Each key whose note value varies keeps following its reader
 (`ControlSource::reader`) while the voice sounds; `update_follows` applies the
@@ -213,11 +210,9 @@ keep their last value.
 
 ## Voice frame, send, and output
 
-Every voice mixes its mono graph gain -> pan -> (dry, send). The frame's
-parameters are cells of the voice's graph (`VoiceParam::binding(key)` binds a
-key to one), so a note's onset value or a live keyed write sets them like any
-other target and refuses a value outside the cell's range. An unbound
-parameter is unit gain, centre pan, or no send. The pool caches the
+The frame's parameters, gain, pan and send, are cells of the voice's graph
+(`VoiceParam::binding(key)` binds a key to one), so a note's onset value or a
+live keyed write sets them like any other target. The pool caches the
 equal-power gains of each voice's pan and recomputes them only when the pan
 moves. `process_with_send` also writes a single post-pan stereo send.
 
@@ -227,11 +222,7 @@ replaced during the most recent call.
 
 ## Gate timing
 
-`note_on` also resolves a note's gate. A `hold` control produces
-`AfterSeconds`, with `attack + hold` in the `NoteStart`, only when attack,
-decay, sustain, and release are all bound; when either duration lies outside
-its control's domain the note is rejected with `InvalidHeldValue`, naming the
-key and value. Otherwise the note keeps its event's `EventEnd` timing.
+`note_on` also resolves a note's gate into its `NoteStart`.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.

@@ -37,8 +37,7 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 /// ratios: a detuned oscillator takes the pitch in Hz at scale
 /// 2^(cents / 1200) (ADR-0038). A gate opens its envelope at 1 and closes it
 /// at 0. A cell is a named value the graph's owner keeps beside the graph
-/// and reads itself: it takes the score value as it is, from `least` to
-/// `greatest`, and holds `initial` whenever the graph starts afresh.
+/// and reads itself.
 #derive(Debug, Eq)
 pub(all) enum ControlTarget {
   Graph(
@@ -93,9 +92,7 @@ pub fn[K] ControlBinding::graph(
 }
 
 ///|
-/// Bind `key` to the cell named `name`, which holds a value from `least` to
-/// `greatest` and starts at `initial`. Every binding of one name names the
-/// same cell.
+/// Bind `key` to the cell named `name`.
 pub fn[K] ControlBinding::cell(
   key~ : K,
   name~ : String,
@@ -121,10 +118,7 @@ pub(all) suberror ControlBindingError {
   InvalidParamForNode(String, GraphParam)
   /// The binding binds a graph parameter an earlier binding of its key binds.
   DuplicateGraphBinding(Int32, String, GraphParam)
-  /// The binding binds a cell an earlier binding of its key binds.
   DuplicateCellBinding(Int32, String)
-  /// The binding's cell range is not ordered or misses its initial value,
-  /// or differs from an earlier binding of the same cell.
   InvalidCellRange(Int32, String)
   /// The binding's scale on a graph parameter is zero or not finite.
   InvalidScale(Int32)
@@ -207,7 +201,7 @@ priv struct SlotTable[K] {
 
 ///|
 /// The targets of `slot`, or `None` when it names no row or one without
-/// targets. Allocates nothing.
+/// targets.
 fn[K] SlotTable::row(
   self : SlotTable[K],
   slot : Int32,
@@ -273,7 +267,6 @@ pub fn[K] ControlBindingMap::keys(
 }
 
 ///|
-/// Each binding's key and target, in binding order.
 pub fn[K] ControlBindingMap::in_order(
   self : ControlBindingMap[K],
 ) -> ReadOnlyArray[(K, BoundTarget)] {
@@ -441,8 +434,6 @@ pub fn[K : Eq] BoundTemplate::of(
 }
 
 ///|
-/// The cell named `name` in the graphs compiled from this template, or
-/// `None` when no binding names it.
 pub fn[K] BoundTemplate::cell(
   self : BoundTemplate[K],
   name : String,
@@ -457,9 +448,7 @@ pub fn[K] BoundTemplate::cell(
 }
 
 ///|
-/// Whether `graph` takes `value` for this target: a parameter takes
-/// `unit.convert(value) * scale` in its domain, a gate 0 or 1, a cell a
-/// value in its range. Allocates nothing.
+/// Whether `graph` takes `value` for this target.
 fn BoundTarget::accepts(
   self : BoundTarget,
   graph : @runtime.CompiledGraph,
@@ -475,7 +464,7 @@ fn BoundTarget::accepts(
 
 ///|
 /// Set `value`, which `accepts` took, in `graph` or its `cells`: a gate
-/// opens at 1 and closes at 0. Allocates nothing.
+/// opens at 1 and closes at 0.
 fn BoundTarget::apply(
   self : BoundTarget,
   graph : @runtime.CompiledGraph,
@@ -499,7 +488,7 @@ fn[K] ControlBindingMap::initial_cells(
 }
 
 ///|
-/// Give `cells` their initial values. Allocates nothing.
+/// Give `cells` their initial values.
 fn[K] ControlBindingMap::reset_cells(
   self : ControlBindingMap[K],
   cells : FixedArray[Double],

@@ -146,19 +146,18 @@ Controls are addressed by key. `BoundTemplate::of` validates each
 `ControlBinding` against the analyzed graph: a graph binding names a node and
 parameter and converts the key's value through `unit` times `scale`; a gate
 binding names an `Adsr` node and opens it at 1 and closes it at 0; a cell
-binding names a value the graph's owner keeps beside the graph, with its
-range and initial value. Each bound key has a slot: resolve it once with
-`BoundTemplate::slot` (or the owner's `slot`) and `write(slot, value)` sets
-every target of the key. `set(key, value)` resolves and writes. A
-`ControlBatch`, made with a fixed capacity, stages slot writes that `set_all`
-checks whole before applying them in order; a refusal names the refused
-write's batch entry in `last_rejection`.
+binding names a value the graph's owner keeps beside the graph. Each bound
+key has a slot: resolve it once with `BoundTemplate::slot` (or the owner's
+`slot`) and `write(slot, value)` sets every target of the key. `set(key,
+value)` resolves and writes. A `ControlBatch`, made with a fixed capacity,
+stages slot writes that `set_all` checks whole before applying them in
+order.
 
 `Dsp` has this one control surface. `restart(batch)` starts the graph afresh
-from a batch, checked whole, resetting its runtime state and cells first; a
-voice starts each note with it. `cell` and `set_cell` read and set a cell by
-the `CellRef` that `BoundTemplate::cell` resolves, and `addressed_by` views a
-running graph through another template's slots.
+from a batch; a voice starts each note with it. `cell` and `set_cell` read
+and set a cell by the `CellRef` that `BoundTemplate::cell` resolves, and
+`addressed_by` views a running graph through another template's slots.
+`graph_restart_property_test.mbt` states the rules of restarts and cells.
 
 ```mbt check
 ///|

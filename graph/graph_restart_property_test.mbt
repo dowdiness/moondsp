@@ -141,73 +141,322 @@ test "prop: restart changes nothing or equals reset then apply" {
 }
 
 ///|
-test "restart and reset give cells their initial values; set_cell checks the range" {
-  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
-  let template = restart_template()
-  let graph = @graph.Dsp::compile(template, ctx)
-  let level = template.cell("level").unwrap()
-  assert_eq(template.cell("missing"), None)
-  assert_eq(graph.cell(level), 0.5)
-  assert_true(graph.set_cell(level, 0.25) is None)
-  assert_eq(graph.cell(level), 0.25)
-  assert_true(graph.set_cell(level, 1.5) is Some(InvalidCellValue))
-  assert_eq(
-    graph.last_rejection(),
-    Some(InvalidCellValue(3, "level", 1.5, entry=None)),
-  )
-  assert_eq(graph.cell(level), 0.25)
-  let batch = @graph.ControlBatch(2)
-  batch.push(template.slot(0).unwrap(), 60.0)
-  batch.push(template.slot(3).unwrap(), 2.0)
-  // A refused batch names its entry, and changes no cell.
-  assert_true(graph.restart(batch) is Some(InvalidCellValue))
-  assert_eq(
-    graph.last_rejection(),
-    Some(InvalidCellValue(3, "level", 2.0, entry=Some(1))),
-  )
-  assert_eq(graph.refused_entry(), 1)
-  assert_eq(graph.cell(level), 0.25)
-  batch.clear()
-  batch.push(template.slot(0).unwrap(), 60.0)
-  assert_true(graph.restart(batch) is None)
-  assert_eq(graph.cell(level), 0.5)
-  assert_true(graph.set(3, 0.75) is None)
-  graph.reset_runtime_state()
-  assert_eq(graph.cell(level), 0.5)
+/// A cell bound or initial value, on a grid so drawn ranges collide, and
+/// now and then `NaN`.
+fn cell_value(gen : ChannelsGen) -> Double {
+  match gen.next(9) {
+    0 => 0.0 / 0.0
+    n => [-1.0, 0.0, 0.5, 1.0][n % 4]
+  }
 }
 
 ///|
-test "a template rejects a cell bound twice by one key and an invalid range" {
+/// Random cell bindings: names "a" and "b" under keys 0 to 2, ranges ordered
+/// or not, initial values inside or not. `BoundTemplate::of` refuses the
+/// first binding naming a cell an earlier binding of its key names, then the
+/// first whose initial value lies outside its range or whose range and
+/// initial value differ from its cell's first binding, by index; otherwise
+/// each name is its own cell, holding its initial value in a compiled graph.
+fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let graph = @graph.AnalyzedGraph::analyze(
     @graph.GraphDocument::of([
       ("src", @graph.DspNode::constant(1.0)),
       ("out", @graph.DspNode::output("src")),
     ]),
   )
-  let cell = (key : Int32, least : Double, greatest : Double, initial : Double) => {
-    @graph.ControlBinding::cell(key~, name="c", least~, greatest~, initial~)
+  let drawn = Array::makei(1 + gen.next(5), _ => {
+    let (least, greatest, initial) = match gen.next(4) {
+      0 | 1 => (-1.0, 1.0, 0.0)
+      2 => [(-1.0, 1.0, 0.5), (0.0, 1.0, 0.0)][gen.next(2)]
+      _ => (cell_value(gen), cell_value(gen), cell_value(gen))
+    }
+    (gen.next(3), ["a", "b"][gen.next(2)], least, greatest, initial)
+  })
+  let mut wanted : @graph.ControlBindingError? = None
+  let firsts : Map[String, (Double, Double, Double)] = Map([])
+  for index, entry in drawn {
+    let (key, name, least, greatest, initial) = entry
+    for earlier in 0..<index {
+      if drawn[earlier].0 == key && drawn[earlier].1 == name {
+        wanted = Some(DuplicateCellBinding(index, name))
+        break
+      }
+    }
+    if wanted is Some(_) {
+      break
+    }
+    let range = (least, greatest, initial)
+    if !(least <= initial && initial <= greatest) ||
+      firsts.get(name).unwrap_or(range) != range {
+      wanted = Some(InvalidCellRange(index, name))
+      break
+    }
+    firsts[name] = range
   }
-  let rejection = (bindings : Array[@graph.ControlBinding[Int32]]) => {
-    try @graph.BoundTemplate::of(graph, bindings) catch {
-      error => Some(error)
-    } noraise {
-      _ => None
+  let bindings = drawn.map(entry => {
+    @graph.ControlBinding::cell(
+      key=entry.0,
+      name=entry.1,
+      least=entry.2,
+      greatest=entry.3,
+      initial=entry.4,
+    )
+  })
+  let template = @graph.BoundTemplate::of(graph, bindings) catch {
+    error => return wanted == Some(error)
+  }
+  guard wanted is None && template.cell("c") is None else { return false }
+  let dsp = @graph.Dsp::compile(template, ctx)
+  let cells = []
+  for name, range in firsts {
+    guard template.cell(name) is Some(cell) &&
+      !cells.contains(cell) &&
+      dsp.cell(cell) == range.2 else {
+      return false
+    }
+    cells.push(cell)
+  }
+  true
+}
+
+///|
+test "prop: a template takes cell bindings with one range per cell holding its initial value" {
+  @qc.quick_check_fn(
+    seed => cell_bindings_validate_as_modelled(seed) catch { _ => false },
+    max_success=400,
+  )
+}
+
+///|
+/// A target of a key in the cell model: cell `index`, or the filter's Q.
+priv enum CellModelTarget {
+  CellAt(Int32)
+  FilterQ
+}
+
+///|
+/// The restart template's graph with keys 0 to 2 its pitch, cutoff and gate,
+/// and one to three cells "c0".. with random ranges, bound under keys 3 to
+/// 5, some under two, with key 5 maybe also binding the filter's Q, in a
+/// random order: the template, each cell's range and initial value, and
+/// each binding of keys 3 to 5 in binding order.
+fn cell_model_case(
+  gen : ChannelsGen,
+) -> (
+  @graph.BoundTemplate[Int32],
+  Array[(String, Double, Double, Double)],
+  Array[(Int32, CellModelTarget)],
+) raise {
+  let specs = Array::makei(1 + gen.next(3), index => {
+    let least = gen.between(-2.0, 0.0)
+    let greatest = gen.between(0.0, 2.0)
+    ("c\{index}", least, greatest, gen.between(least, greatest))
+  })
+  let keyed : Array[(Int32, CellModelTarget)] = []
+  let place = (entry : (Int32, CellModelTarget)) => {
+    keyed.insert(gen.next(keyed.length() + 1), entry)
+  }
+  for index in 0..<specs.length() {
+    let first = 3 + gen.next(3)
+    place((first, CellAt(index)))
+    if gen.next(2) == 0 {
+      place((3 + (first - 3 + 1 + gen.next(2)) % 3, CellAt(index)))
     }
   }
-  assert_eq(
-    rejection([cell(0, 0.0, 1.0, 0.0), cell(0, 0.0, 1.0, 0.0)]),
-    Some(DuplicateCellBinding(1, "c")),
-  )
-  // Two keys may bind one cell, with the one range.
-  assert_eq(rejection([cell(0, 0.0, 1.0, 0.0), cell(1, 0.0, 1.0, 0.0)]), None)
-  assert_eq(
-    rejection([cell(0, 0.0, 1.0, 0.0), cell(1, 0.0, 2.0, 0.0)]),
-    Some(InvalidCellRange(1, "c")),
-  )
-  assert_eq(rejection([cell(0, 1.0, 0.0, 0.5)]), Some(InvalidCellRange(0, "c")))
-  assert_eq(rejection([cell(0, 0.0, 1.0, 2.0)]), Some(InvalidCellRange(0, "c")))
-  assert_eq(
-    rejection([cell(0, 0.0 / 0.0, 1.0, 0.5)]),
-    Some(InvalidCellRange(0, "c")),
+  if gen.next(2) == 0 {
+    place((5, FilterQ))
+  }
+  let bindings = [
+    @graph.ControlBinding::graph(
+      key=0,
+      node="osc",
+      param=Frequency,
+      unit=MidiToHz,
+    ),
+    @graph.ControlBinding::graph(key=1, node="filter", param=Cutoff),
+    @graph.ControlBinding::gate(key=2, node="env"),
+  ]
+  for entry in keyed {
+    bindings.push(
+      match entry.1 {
+        CellAt(index) => {
+          let (name, least, greatest, initial) = specs[index]
+          @graph.ControlBinding::cell(
+            key=entry.0,
+            name~,
+            least~,
+            greatest~,
+            initial~,
+          )
+        }
+        FilterQ => @graph.ControlBinding::graph(key=5, node="filter", param=Q)
+      },
+    )
+  }
+  (@graph.BoundTemplate::of(restart_template().graph(), bindings), specs, keyed)
+}
+
+///|
+/// Random keyed writes, cell writes, batches set, checked or restarted
+/// from, and resets, against a model of the cells. A write is refused when
+/// a target of its key refuses it, the first in binding order naming the
+/// rejection: a cell outside its range, the Q not above 0. `set_cell` takes
+/// a value inside the cell's range and names its first binding's key
+/// otherwise. A batch is refused whole at its first refused write, which
+/// `refused_entry` and the rejection's `entry` name. Each cell holds its
+/// initial value after a reset or restart, and its last accepted value
+/// otherwise.
+fn cells_follow_model(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
+  let (template, specs, keyed) = cell_model_case(gen)
+  let dsp = @graph.Dsp::compile(template, ctx)
+  let refs = specs.map(spec => template.cell(spec.0).unwrap())
+  let model = specs.map(spec => spec.3)
+  let refusal = (key : Int32, value : Double, entry : Int32?) => {
+    let mut found : @graph.GraphRejection[Int32]? = None
+    for target in keyed {
+      guard target.0 == key && found is None else { continue }
+      match target.1 {
+        CellAt(index) => {
+          let (name, least, greatest, _) = specs[index]
+          if value < least || value > greatest {
+            found = Some(InvalidCellValue(key, name, value, entry~))
+          }
+        }
+        FilterQ =>
+          if !(value > 0.0) {
+            found = Some(InvalidParamValue(key, "filter", Q, value, entry~))
+          }
+      }
+    }
+    found
+  }
+  let apply = (key : Int32, value : Double) => {
+    for target in keyed {
+      if target is (bound, CellAt(index)) && bound == key {
+        model[index] = value
+      }
+    }
+  }
+  let draw = (key : Int32) => {
+    match key {
+      0 => gen.between(30.0, 90.0)
+      1 => gen.between(100.0, 8000.0)
+      2 => gen.next(2).to_double()
+      _ => gen.between(-3.0, 3.0)
+    }
+  }
+  let bound = [0, 1, 2]
+  for target in keyed {
+    if !bound.contains(target.0) {
+      bound.push(target.0)
+    }
+  }
+  let batch = @graph.ControlBatch(4)
+  for _ in 0..<(1 + gen.next(12)) {
+    match gen.next(6) {
+      0 => {
+        let key = gen.next(7)
+        let value = draw(key)
+        let wanted = if bound.contains(key) {
+          refusal(key, value, None)
+        } else {
+          Some(@graph.GraphRejection::UnknownKey(key, entry=None))
+        }
+        let result = dsp.set(key, value)
+        guard (result is None) == (wanted is None) else { return false }
+        if wanted is None {
+          apply(key, value)
+        } else {
+          guard dsp.last_rejection() == wanted && dsp.refused_entry() == -1 else {
+            return false
+          }
+        }
+      }
+      1 => {
+        let index = gen.next(specs.length())
+        let (name, least, greatest, _) = specs[index]
+        let value = gen.between(-3.0, 3.0)
+        let result = dsp.set_cell(refs[index], value)
+        if value < least || value > greatest {
+          let key = keyed
+            .iter()
+            .find_first(target => target.1 is CellAt(cell) && cell == index)
+            .unwrap().0
+          guard result is Some(InvalidCellValue) &&
+            dsp.last_rejection() ==
+            Some(InvalidCellValue(key, name, value, entry=None)) &&
+            dsp.refused_entry() == -1 else {
+            return false
+          }
+        } else {
+          guard result is None else { return false }
+          model[index] = value
+        }
+      }
+      2 | 3 | 4 as op => {
+        batch.clear()
+        let writes = Array::makei(1 + gen.next(4), _ => {
+          let key = bound[gen.next(bound.length())]
+          (key, draw(key))
+        })
+        let mut wanted : (Int32, @graph.GraphRejection[Int32])? = None
+        for index, write in writes {
+          batch.push(template.slot(write.0).unwrap(), write.1)
+          if wanted is None &&
+            refusal(write.0, write.1, Some(index)) is Some(rejection) {
+            wanted = Some((index, rejection))
+          }
+        }
+        let result = match op {
+          2 => dsp.set_all(batch)
+          3 => dsp.check_all(batch)
+          _ => dsp.restart(batch)
+        }
+        match wanted {
+          Some((index, rejection)) => {
+            guard result is Some(_) &&
+              dsp.last_rejection() == Some(rejection) &&
+              dsp.refused_entry() == index else {
+              return false
+            }
+          }
+          None => {
+            guard result is None else { return false }
+            if op == 4 {
+              for index, spec in specs {
+                model[index] = spec.3
+              }
+            }
+            if op != 3 {
+              for write in writes {
+                apply(write.0, write.1)
+              }
+            }
+          }
+        }
+      }
+      _ => {
+        dsp.reset_runtime_state()
+        for index, spec in specs {
+          model[index] = spec.3
+        }
+      }
+    }
+    for index, cell in refs {
+      guard dsp.cell(cell) == model[index] else { return false }
+    }
+  }
+  true
+}
+
+///|
+test "prop: cells hold their initial value after a reset or restart, else their last accepted value" {
+  @qc.quick_check_fn(
+    seed => cells_follow_model(seed) catch { _ => false },
+    max_success=400,
   )
 }

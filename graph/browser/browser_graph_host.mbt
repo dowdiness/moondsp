@@ -205,7 +205,7 @@ fn graph_compile_error_node_index(
 
 ///|
 /// Reject an update `graph` refused for `error`, naming the node of the
-/// pending write it refused. Allocates nothing.
+/// pending write it refused.
 fn graph_host_batch_error(
   graph : HostGraph,
   error : @graph.GraphControlError,
@@ -222,7 +222,7 @@ fn graph_host_batch_error(
 
 ///|
 /// The description index of the node whose target refused the pending write
-/// `graph` last refused, by its batch entry, or -1. Allocates nothing.
+/// `graph` last refused, by its batch entry, or -1.
 fn refused_node(graph : HostGraph) -> Int32 {
   let entry = graph.graph.refused_entry()
   guard entry >= 0 && entry < graph_host_pending.count else { return -1 }
@@ -385,7 +385,7 @@ pub fn graph_host_update(handle : Int32) -> Bool {
 
 ///|
 /// Check the pending writes against `graph`'s bound targets, then apply them
-/// in order, or reject the update and change nothing. Allocates nothing.
+/// in order, or reject the update and change nothing.
 fn apply_pending(graph : HostGraph) -> Bool {
   let pending = graph_host_pending
   guard !pending.overflowed else {

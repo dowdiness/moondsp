@@ -38,8 +38,8 @@ pub(all) enum Control {
   /// Whether a note's envelopes are open: 1 opens them and 0 closes them.
   /// The voice sets it at note-on and note-off; no score method names it.
   Gate
-  /// A note's velocity, 0 to 1, which a host's note-on sets; no score method
-  /// names it.
+  /// A note's velocity, which a host's note-on sets; no score method names
+  /// it.
   Velocity
   /// Seconds.
   Release
@@ -220,7 +220,7 @@ const MIN_POSITIVE : Double = 4.9406564584124654e-324
 
 ///|
 /// The least value in this control's domain. With `greatest`, the only place
-/// that states a domain; a sample number and a gate are also whole.
+/// that states a domain.
 fn Control::least(self : Control) -> Double {
   match self {
     Attack

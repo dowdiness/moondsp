@@ -92,11 +92,9 @@ pub fn VoiceHandle::generation(self : VoiceHandle) -> Int32 {
 #derive(Eq, Debug)
 pub(all) suberror VoicePoolError {
   InvalidMaxVoices
-  /// An envelope the template's output reaches whose gate no binding of key
-  /// `Gate` names, so no note would open or close it.
+  /// No note would open or close this envelope.
   UngatedEnvelope(String)
-  /// A target key `Gate` binds that is not an envelope's gate, which closing
-  /// a note's gates would set.
+  /// Closing a note's gates would set this target.
   GateKeyNotGate(BoundTarget)
   CompileRejected
 }
@@ -124,8 +122,7 @@ pub(all) enum VoiceControlError {
   InvalidVoiceHandle
   /// The voice's graph refused a control.
   Graph
-  /// A held note's attack or hold lies outside its control's domain, so the
-  /// note has no gate length.
+  /// The note would have no gate length.
   InvalidHeldValue
 }
 
@@ -150,7 +147,6 @@ pub extend VoiceControlError with Show::{to_string, output}
 pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
   Graph(GraphRejection[@control.Control])
-  /// The key, `Attack` or `Hold`, and its value outside the key's domain.
   InvalidHeldValue(@control.Control, Double)
 }
 
@@ -178,7 +174,7 @@ priv struct Refusal {
   /// For a control a voice's graph refused, that graph, which records why
   /// (`Dsp::last_rejection`).
   mut graph : Dsp[@control.Control]
-  /// Whether the refused control wrote `Gate`, which no voice control sets.
+  /// Whether the refused control wrote `Gate`.
   mut gate : Bool
   /// The refused key and value, for `InvalidHeldValue`.
   mut key : @control.Control
@@ -231,8 +227,7 @@ fn Refusal::refused_by(
 }
 
 ///|
-/// Record that a voice control wrote `Gate`, which a voice's graph takes
-/// only from its note's start and release.
+/// Record that a voice control wrote `Gate`.
 fn Refusal::gate_write(self : Refusal) -> VoiceControlError {
   self.gate = true
   self.error = Some(Graph)
@@ -254,9 +249,7 @@ fn Refusal::details(self : Refusal) -> VoiceRejection? {
 
 ///|
 /// A parameter every voice may have outside its graph (ADR-0019 Decision 8),
-/// kept in a cell of its graph: gain from 0 up, pan from -1 (left) to 1
-/// (right), send from 0 to 1. A voice mixes gain -> pan -> (dry, send); an
-/// unbound one is unit gain, centre pan, no send.
+/// kept in a cell of its graph.
 #derive(Debug, Eq)
 pub(all) enum VoiceParam {
   Gain
@@ -281,8 +274,7 @@ fn VoiceParam::cell_name(self : VoiceParam) -> String {
 }
 
 ///|
-/// Bind `key` to this parameter's cell, with its range and a new note's
-/// value: unit gain, centre pan, no send.
+/// Bind `key` to this parameter's cell.
 pub fn[K] VoiceParam::binding(self : VoiceParam, key : K) -> ControlBinding[K] {
   let name = self.cell_name()
   match self {
@@ -470,9 +462,7 @@ fn VoiceSlot::is_handle_valid(self : VoiceSlot, handle : VoiceHandle) -> Bool {
 }
 
 ///|
-/// A polyphonic pool of voices playing one bound template: a note sets each
-/// bound key's targets from its onset value and then opens its gates by
-/// writing key `Gate` = 1; its release writes `Gate` = 0.
+/// A polyphonic pool of voices playing one bound template.
 pub struct VoicePool {
   priv slots : FixedArray[VoiceSlot]
   priv mut template : BoundTemplate[@control.Control]
@@ -487,8 +477,7 @@ pub struct VoicePool {
 }
 
 ///|
-/// Graphs for `count` voices of `template`, whose key `Gate` must bind only
-/// envelope gates and gate every envelope its output reaches.
+/// Graphs for `count` voices of `template`.
 fn prepare_voicings(
   template : BoundTemplate[@control.Control],
   context : DspContext,
@@ -520,10 +509,7 @@ fn prepare_voicings(
 
 ///|
 /// A pool of `max_voices` voices of `template`, each with its graph
-/// compiled, so starting a note never compiles. Raises when `max_voices` is
-/// not positive, an envelope the output reaches has no binding under key
-/// `Gate`, key `Gate` binds anything but envelope gates, or the template
-/// does not compile.
+/// compiled, so starting a note never compiles.
 pub fn VoicePool::VoicePool(
   template : BoundTemplate[@control.Control],
   context : DspContext,
@@ -573,9 +559,8 @@ pub fn VoicePool::set_template(
 
 ///|
 /// The slot of `key` in this pool's template, or `None` when it does not bind
-/// `key`, and for `Gate`, which only a note's start and release write. A
-/// staged batch for this pool's voices names these slots; `set_template`
-/// gives the pool new ones.
+/// `key`. A staged batch for this pool's voices names these slots;
+/// `set_template` gives the pool new ones.
 pub fn VoicePool::slot(
   self : VoicePool,
   key : @control.Control,
@@ -664,21 +649,13 @@ fn[C : @control.ControlSource] onset_value(
 }
 
 ///|
-/// Start a voice from a note's controls, or change nothing.
+/// Start a voice from a note's controls.
 ///
-/// A held note (one with a hold, on a template binding all four envelope
-/// keys) gates for its attack and hold, both in their control's domain:
-/// otherwise `InvalidHeldValue`, with `last_rejection` naming the key and
-/// value. Its decay is 0 and its sustain 1. Each bound key's onset value is
-/// then staged in key order, the order of the keys' first bindings, and
+/// A held note's decay is 0 and its sustain 1. Each bound key's onset value
+/// is staged in key order, the order of the keys' first bindings, and
 /// `Gate` = 1 last; keys this pool does not bind are ignored, and no onset
 /// value writes `Gate`. The voice's graph restarts from them
-/// (`Dsp::restart`): `Graph`, with `last_rejection` naming the first staged
-/// write a target refuses, when it refuses one.
-///
-/// `None` when the voice starts: `start` then holds its handle and its gate,
-/// `AfterSeconds` with the held note's attack and hold or `EventEnd`.
-/// Otherwise no voice is claimed and `start` is left as it was.
+/// (`Dsp::restart`).
 ///
 /// Each key whose value varies keeps following it while the voice sounds,
 /// unless the key is fixed at onset (`Control::follows`); `update_follows`
@@ -765,9 +742,7 @@ pub fn VoicePool::update_follows(
 }
 
 ///|
-/// Release the voice behind `handle` by writing its `Gate` = 0; `None` when
-/// it releases, otherwise why not, with the details in `last_rejection`.
-/// Allocates nothing, so a host may call it on the audio thread.
+/// Release the voice behind `handle`.
 pub fn VoicePool::note_off(
   self : VoicePool,
   handle : VoiceHandle,
@@ -781,8 +756,7 @@ pub fn VoicePool::note_off(
 }
 
 ///|
-/// Write `Gate` = 0, which key `Gate`'s targets, all envelope gates, take.
-/// Allocates nothing.
+/// Write `Gate` = 0.
 fn Voicing::close_gates(self : Voicing) -> Unit {
   if self.gate is Some(gate) {
     ignore(self.graph.write(gate, 0.0))
@@ -831,8 +805,7 @@ pub fn VoicePool::kill_all(self : VoicePool) -> Unit {
 /// of the voice that refused (`VoicePool::last_rejection`). Voices may
 /// belong to different pools; each takes the batch's slots as its pool's
 /// (`VoicePool::slot`). A voice of an earlier template takes each slot's
-/// key as its own template binds it. No write moves a gate: no pool gives a
-/// slot for `Gate`.
+/// key as its own template binds it.
 pub fn apply_controls_to_voices(
   voices : Array[(VoicePool, VoiceHandle)],
   batch : ControlBatch[@control.Control],
@@ -857,8 +830,7 @@ pub fn apply_controls_to_voices(
 
 ///|
 /// Set `key` on an already-sounding voice, or change nothing when its graph
-/// rejects the value. `None` when applied. No write moves a gate: `Gate` is
-/// refused as `UnknownKey`. Allocates nothing.
+/// rejects the value. Allocates nothing.
 pub fn VoicePool::apply_voice_control(
   self : VoicePool,
   handle : VoiceHandle,
@@ -1062,8 +1034,7 @@ fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
 
 ///|
 /// Give `slot` the prepared graph, which its note's onset started, with no
-/// followers. Nothing carries over from the slot's previous note. Allocates
-/// nothing.
+/// followers. Nothing carries over from the slot's previous note.
 fn VoiceSlot::begin(self : VoiceSlot) -> Unit {
   let voicing = self.prepared
   self.playing = voicing
@@ -1126,7 +1097,6 @@ fn VoicePool::process_outputs(
     }
     let graph = slot.playing.graph
     graph.process(context, slot.mono_buffer)
-    // Gain, then pan, then dry and send: left gain is gain × pan-left gain.
     let frame = slot.playing.frame
     frame.follow_pan(graph)
     let gain = frame.gain(graph)
@@ -1183,9 +1153,8 @@ pub extend NoteGate with Eq::{not_equal, equal}
 
 ///|
 /// What `VoicePool::note_on` writes when a note starts: the new voice's
-/// handle, and its gate, with a held note's gate length, `attack + hold`,
-/// both in their control's domain, so at most `2 × MAX_SECONDS`. Make it off
-/// the audio thread and reuse it: writing it allocates nothing.
+/// handle, its gate and a held note's gate length. Make it off the audio
+/// thread and reuse it.
 pub struct NoteStart {
   priv mut handle : VoiceHandle
   priv mut gate : NoteGate
@@ -1193,7 +1162,7 @@ pub struct NoteStart {
 }
 
 ///|
-/// A start no note has written yet: slot and generation -1, `EventEnd`.
+/// A start no note has written yet.
 pub fn NoteStart::NoteStart() -> NoteStart {
   {
     handle: VoiceHandle::from_parts(slot=-1, generation=-1),

@@ -11,7 +11,6 @@ pub(all) enum GraphControlError {
   InvalidParamValue
   /// A gate takes only 0 or 1.
   InvalidGateValue
-  /// A cell's range does not hold the value.
   InvalidCellValue
   /// The batch took more pushes than its capacity since its last `clear`.
   BatchCapacityExceeded
@@ -33,9 +32,7 @@ pub extend GraphControlError with Show::{to_string, output}
 
 ///|
 /// What a graph owner's last rejected control was: its `last_rejection`, one
-/// case for each `GraphControlError`. `entry` is the index of the refused
-/// write in the batch `set_all`, `check_all` or `restart` took, or `None`
-/// for a single write.
+/// case for each `GraphControlError`.
 #derive(Debug, Eq)
 pub(all) enum GraphRejection[K] {
   UnknownKey(K, entry~ : Int32?)
@@ -45,7 +42,6 @@ pub(all) enum GraphRejection[K] {
   InvalidParamValue(K, String, GraphParam, Double, entry~ : Int32?)
   /// The key binds a gate, which takes only 0 or 1.
   InvalidGateValue(K, Double, entry~ : Int32?)
-  /// The key, and the name of the cell whose range does not hold the value.
   InvalidCellValue(K, String, Double, entry~ : Int32?)
   BatchCapacityExceeded
 }
@@ -102,7 +98,6 @@ fn[K] Rejection::Rejection(slots : SlotTable[K]) -> Rejection[K] {
 ///|
 /// Record that `slots` refused `value` at target `target` of slot `slot`, a
 /// target of -1 meaning the slot names no row, and return the code.
-/// Allocates nothing.
 fn[K] Rejection::refuse(
   self : Rejection[K],
   slots : SlotTable[K],
@@ -393,10 +388,7 @@ pub fn[K : Eq] StereoDsp::slot(self : StereoDsp[K], key : K) -> ControlSlot? {
 }
 
 ///|
-/// Set every target of `slot` to `value`: a parameter takes
-/// `unit.convert(value) * scale`, a gate opens at 1 and closes at 0, a cell
-/// takes the value as it is. `None` when applied; otherwise why nothing
-/// changed, with the details in `last_rejection`. Allocates nothing.
+/// Set every target of `slot` to `value`.
 pub fn[K] Dsp::write(
   self : Dsp[K],
   slot : ControlSlot,
@@ -442,11 +434,6 @@ pub fn[K] Dsp::check_all(
 }
 
 ///|
-/// Start the graph afresh from `batch`, or change nothing: check the whole
-/// batch, then reset the runtime state and the cells
-/// (`reset_runtime_state`), then set the batch in order. `None` when
-/// started; otherwise the first rejected write, as `check_all` reports it.
-/// Allocates nothing.
 pub fn[K] Dsp::restart(
   self : Dsp[K],
   batch : ControlBatch[K],
@@ -469,9 +456,7 @@ pub fn[K] Dsp::cell(self : Dsp[K], cell : CellRef) -> Double {
 
 ///|
 /// Set `cell`, a cell of the template this graph was compiled from, to
-/// `value`. `None` when set; otherwise `InvalidCellValue`, changing nothing,
-/// with `last_rejection` naming the key of the cell's first binding.
-/// Allocates nothing.
+/// `value`. Allocates nothing.
 pub fn[K] Dsp::set_cell(
   self : Dsp[K],
   cell : CellRef,
@@ -490,9 +475,9 @@ pub fn[K] Dsp::set_cell(
 
 ///|
 /// The index, in its batch, of the write the last refused `set_all`,
-/// `check_all` or `restart` refused; -1 when that refusal named no write
-/// (an overflowed batch) or was a single write. Meaningful only right after
-/// such a refusal. Allocates nothing, so an audio thread may read it.
+/// `check_all` or `restart` refused, or -1 for an overflowed batch.
+/// Meaningful only right after such a refusal. Allocates nothing, so an
+/// audio thread may read it.
 pub fn[K] Dsp::refused_entry(self : Dsp[K]) -> Int32 {
   self.rejection.entry
 }
@@ -655,8 +640,7 @@ pub fn[K] Dsp::is_voice_finished(self : Dsp[K]) -> Bool {
 }
 
 ///|
-/// Reset mutable runtime state and restore compile-time node parameters,
-/// and give every cell its initial value. Allocates nothing.
+/// Reset mutable runtime state and restore compile-time node parameters.
 pub fn[K] Dsp::reset_runtime_state(self : Dsp[K]) -> Unit {
   self.raw.reset_runtime_state()
   self.bindings.reset_cells(self.cells)

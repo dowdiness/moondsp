@@ -144,8 +144,7 @@ fn PatternScheduler::process_single_event(
       if !arc.contains(whole.begin) {
         ()
       } else {
-        // The pool's bindings decide what each key sets and in which unit. A
-        // note whose hold or attack lies outside its domain is rejected.
+        // The pool's bindings decide what each key sets and in which unit.
         let controls = NoteOnControls::{ sound: event.value.sound, controls, }
         guard pool.note_on(controls, self.started) is None else {
           self.rejected_notes += 1

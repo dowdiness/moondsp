@@ -1,0 +1,470 @@
+///|
+/// What a drawn binding sets: the gate of envelope `env<index>`, the value of
+/// "src", or a voice frame cell.
+#derive(Eq)
+priv enum DrawnTarget {
+  GateOf(Int32)
+  Level
+  Frame(@voice.VoiceParam)
+}
+
+///|
+fn DrawnTarget::binding(
+  self : DrawnTarget,
+  key : @control.Control,
+) -> @graph.ControlBinding[@control.Control] {
+  match self {
+    GateOf(index) => @graph.ControlBinding::gate(key~, node="env\{index}")
+    Level => @graph.ControlBinding::graph(key~, node="src", param=Value)
+    Frame(param) => param.binding(key)
+  }
+}
+
+///|
+/// Whether `bound` is what `target` binds.
+fn binds(bound : @graph.BoundTarget, target : @graph.ControlTarget) -> Bool {
+  match (bound, target) {
+    (Graph(param, unit~, scale~), Graph(node~, param=wanted, unit=u, scale=s)) =>
+      param.node() == node && param.param() == wanted && unit == u && scale == s
+    (Gate(gate), Gate(node~)) => gate.node() == node
+    (Cell(_, name~, least~, greatest~), Cell(name=n, least=l, greatest=g, ..)) =>
+      name == n && least == l && greatest == g
+    _ => false
+  }
+}
+
+///|
+/// Any key, `Gate` included.
+fn any_key(gen : PoolGen) -> @control.Control {
+  let all = @control.Control::all()
+  all[gen.next(all.length())]
+}
+
+///|
+/// Up to three envelopes, each reachable from the output or not, and random
+/// bindings `BoundTemplate::of` accepts: gates of reachable envelopes, the
+/// source's value and frame cells, each under a random key: mostly `Gate`
+/// for a gate and rarely for anything else.
+fn gate_case(
+  gen : PoolGen,
+) -> (
+  @graph.BoundTemplate[@control.Control],
+  Array[Bool],
+  Array[(@control.Control, DrawnTarget)],
+) raise {
+  let reachable = Array::makei(gen.next(4), _ => gen.next(3) != 0)
+  let nodes : Array[(String, @graph.DspNode)] = [
+    ("src", @graph.DspNode::constant(1.0)),
+  ]
+  let mut last = "src"
+  for index, wired in reachable {
+    let env = "env\{index}"
+    nodes.push(
+      (
+        env,
+        @graph.DspNode::adsr(
+          attack=0.001,
+          decay=0.001,
+          sustain=0.5,
+          release=0.001,
+        ),
+      ),
+    )
+    if wired {
+      let amp = "amp\{index}"
+      nodes.push(
+        (
+          amp,
+          @graph.DspNode::envelope_gain(input=last, envelope=env, amount=1.0),
+        ),
+      )
+      last = amp
+    }
+  }
+  nodes.push(("out", @graph.DspNode::output(last)))
+  let wired = [ for index, on in reachable if on => index ]
+  let drawn : Array[(@control.Control, DrawnTarget)] = []
+  for _ in 0..<gen.next(7) {
+    let target : DrawnTarget = match gen.next(5) {
+      0 | 1 | 2 if wired.length() > 0 => GateOf(wired[gen.next(wired.length())])
+      3 => Level
+      _ => Frame([@voice.VoiceParam::Gain, Pan, Send][gen.next(3)])
+    }
+    let key : @control.Control = match target {
+      GateOf(_) if gen.next(4) != 0 => Gate
+      GateOf(_) => any_key(gen)
+      _ if gen.next(10) == 0 => Gate
+      _ => any_key(gen)
+    }
+    if !drawn.contains((key, target)) {
+      drawn.push((key, target))
+    }
+  }
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(@graph.GraphDocument::of(nodes)),
+    drawn.map(entry => entry.1.binding(entry.0)),
+  )
+  (template, reachable, drawn)
+}
+
+///|
+/// Whether preparing a template of `drawn` over envelopes `reachable` raises
+/// `error` as the rule says: the first target `Gate` binds that is no gate,
+/// else the first reachable envelope no `Gate` binding gates.
+fn refuses_as(
+  error : @voice.VoicePoolError,
+  reachable : Array[Bool],
+  drawn : Array[(@control.Control, DrawnTarget)],
+) -> Bool {
+  for entry in drawn {
+    if entry is (Gate, target) && !(target is GateOf(_)) {
+      return error is GateKeyNotGate(bound) &&
+        binds(bound, target.binding(Gate).target)
+    }
+  }
+  for index, on in reachable {
+    if on && !drawn.contains((Gate, GateOf(index))) {
+      return error == UngatedEnvelope("env\{index}")
+    }
+  }
+  false
+}
+
+///|
+/// Random templates, prepared by the constructor or by `set_template`:
+/// refused exactly as `refuses_as` says, a refused replacement leaving the
+/// pool's template; otherwise prepared, with no slot for `Gate`, and a
+/// note's voice refusing a `Gate` write and still sounding.
+fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
+  let gen = PoolGen(seed)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let (template, reachable, drawn) = gate_case(gen)
+  let pool = if gen.next(2) == 0 {
+    @voice.VoicePool(template, ctx, max_voices=1) catch {
+      error => return refuses_as(error, reachable, drawn)
+    }
+  } else {
+    let earlier = @graph.BoundTemplate::of(
+      @graph.AnalyzedGraph::analyze(
+        @graph.GraphDocument::of([
+          ("level", @graph.DspNode::constant(1.0)),
+          ("out", @graph.DspNode::output("level")),
+        ]),
+      ),
+      [
+        @graph.ControlBinding::graph(
+          key=@control.Control::Note,
+          node="level",
+          param=Value,
+        ),
+      ],
+    )
+    let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
+    pool.set_template(template) catch {
+      error =>
+        return refuses_as(error, reachable, drawn) &&
+          @control.Control::all()
+          .iter()
+          .all(key => pool.bindings(key) == earlier.bindings().bindings(key))
+    }
+    pool
+  }
+  for entry in drawn {
+    if entry is (Gate, target) && !(target is GateOf(_)) {
+      return false
+    }
+  }
+  for index, on in reachable {
+    guard !on || drawn.contains((Gate, GateOf(index))) else { return false }
+  }
+  let start = @voice.NoteStart()
+  guard pool.slot(Gate) is None && pool.note_on(fixed([]), start) is None else {
+    return false
+  }
+  let handle = start.handle()
+  pool.apply_voice_control(handle, Gate, gen.next(2).to_double()) is Some(Graph) &&
+  pool.last_rejection() is Some(Graph(UnknownKey(Gate, entry=None))) &&
+  pool.voice_state(handle) is Active
+}
+
+///|
+test "prop: a pool takes a template whose Gate gates every reachable envelope and nothing else" {
+  @qc.quick_check_fn(
+    seed => preparation_follows_gate_rule(seed) catch { _ => false },
+    max_success=400,
+  )
+}
+
+///|
+/// An envelope with random defaults, each of `Attack`, `Decay`, `Sustain`
+/// and `Release` bound to it or not, and its gate bound to `Gate`: the
+/// template, the default attack, and whether all four are bound.
+fn held_case(
+  gen : PoolGen,
+) -> (@graph.BoundTemplate[@control.Control], Double, Bool) raise {
+  let attack = gen.between(0.0, 2.0)
+  let graph = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("level", @graph.DspNode::constant(1.0)),
+      (
+        "env",
+        @graph.DspNode::adsr(
+          attack~,
+          decay=gen.between(0.0, 1.0),
+          sustain=gen.between(0.0, 1.0),
+          release=gen.between(0.0, 1.0),
+        ),
+      ),
+      (
+        "amp",
+        @graph.DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+      ),
+      ("out", @graph.DspNode::output("amp")),
+    ]),
+  )
+  let bindings = [
+    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
+  ]
+  let keys : Array[(@control.Control, @graph.GraphParam)] = [
+    (Attack, Attack),
+    (Decay, Decay),
+    (Sustain, Sustain),
+    (Release, Release),
+  ]
+  let mut full = true
+  for entry in keys {
+    if gen.next(6) == 0 {
+      full = false
+    } else {
+      bindings.push(
+        @graph.ControlBinding::graph(key=entry.0, node="env", param=entry.1),
+      )
+    }
+  }
+  (@graph.BoundTemplate::of(graph, bindings), attack, full)
+}
+
+///|
+/// A held value: absent, `NaN`, outside the seconds domain, at its edge, or
+/// inside it.
+fn held_value(gen : PoolGen) -> Double? {
+  match gen.next(7) {
+    0 => None
+    1 => Some(0.0 / 0.0)
+    2 =>
+      Some([-1.0, -1.0e-9, @control.MAX_SECONDS * 1.5, 1.0 / 0.0][gen.next(4)])
+    3 => Some([0.0, @control.MAX_SECONDS][gen.next(2)])
+    _ => Some(gen.between(0.0, 5.0))
+  }
+}
+
+///|
+/// Random notes with random attacks and holds, on a pool whose template is
+/// random and maybe replaced. On a template binding all four envelope keys,
+/// a note with a hold takes the given attack, else the envelope's, and is
+/// refused with `InvalidHeldValue`, naming the attack first, when either
+/// lies outside 0 to `MAX_SECONDS`; otherwise it gates for `attack + hold`.
+/// Any other note gates for its event, unless the envelope refuses its
+/// attack.
+fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
+  let gen = PoolGen(seed)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let (first, first_attack, first_full) = held_case(gen)
+  let pool = @voice.VoicePool(first, ctx, max_voices=2)
+  let (default_attack, full) = if gen.next(2) == 0 {
+    (first_attack, first_full)
+  } else {
+    let (next, attack, full) = held_case(gen)
+    pool.set_template(next)
+    (attack, full)
+  }
+  let in_seconds = (value : Double) => {
+    value >= 0.0 && value <= @control.MAX_SECONDS
+  }
+  for _ in 0..<(1 + gen.next(6)) {
+    let given_attack = held_value(gen)
+    let given_hold = held_value(gen)
+    let controls : Map[@control.Control, Double] = Map([])
+    if given_attack is Some(value) {
+      controls[Attack] = value
+    }
+    if given_hold is Some(value) {
+      controls[Hold] = value
+    }
+    let attack = match given_attack {
+      Some(value) if !value.is_nan() => Some(value)
+      _ => None
+    }
+    let hold = match given_hold {
+      Some(value) if !value.is_nan() => Some(value)
+      _ => None
+    }
+    let start = @voice.NoteStart()
+    let result = pool.note_on(controls, start)
+    let as_modelled = match hold {
+      Some(hold) if full => {
+        let attack = attack.unwrap_or(default_attack)
+        if !in_seconds(attack) || !in_seconds(hold) {
+          let wanted : @voice.VoiceRejection = if in_seconds(attack) {
+            InvalidHeldValue(Hold, hold)
+          } else {
+            InvalidHeldValue(Attack, attack)
+          }
+          result is Some(InvalidHeldValue) &&
+          pool.last_rejection() == Some(wanted) &&
+          start.handle().slot() == -1
+        } else {
+          result is None &&
+          start.gate() is AfterSeconds &&
+          start.seconds() == attack + hold
+        }
+      }
+      _ =>
+        match attack {
+          Some(value) if pool.bindings(Attack) is Some(_) &&
+            !(@dsp.is_finite(value) && value >= 0.0) =>
+            if pool.last_rejection()
+              is Some(Graph(InvalidParamValue(Attack, "env", Attack, got, ..))) {
+              result is Some(Graph) && got == value
+            } else {
+              false
+            }
+          _ => result is None && start.gate() is EventEnd
+        }
+    }
+    guard as_modelled else { return false }
+  }
+  true
+}
+
+///|
+test "prop: a held note gates for its attack and hold, both in their domain" {
+  @qc.quick_check_fn(
+    seed => held_notes_gate_for_attack_and_hold(seed) catch { _ => false },
+    max_success=400,
+  )
+}
+
+///|
+/// Random frame bindings, notes, frame writes to current and stolen
+/// handles, and blocks on a one-voice pool. A write to a stolen handle, to
+/// an unbound key or outside its cell's range changes nothing and names
+/// why; a new note resets the frame. The voice mixes its graph's output at
+/// gain × the equal-power gains of its pan, and sends that times its send;
+/// an unbound parameter is unit gain, centre pan, no send.
+fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
+  let gen = PoolGen(seed)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
+  let graph = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("level", @graph.DspNode::constant(gen.between(0.1, 1.0))),
+      ("out", @graph.DspNode::output("level")),
+    ]),
+  )
+  let params : Array[(@voice.VoiceParam, @control.Control, Double, Double)] = [
+    (Gain, Gain, 0.0, 1.7976931348623157e308),
+    (Pan, Pan, -1.0, 1.0),
+    (Send, Room, 0.0, 1.0),
+  ]
+  let initial = [1.0, 0.0, 0.0]
+  let bound = params.map(_ => gen.next(2) == 0)
+  let bindings = [
+    for index, param in params if bound[index] => param.0.binding(param.1)
+  ]
+  let pool = @voice.VoicePool(
+    @graph.BoundTemplate::of(graph, bindings),
+    ctx,
+    max_voices=1,
+  )
+  let mono = @dsp.AudioBuffer::filled(4)
+  @graph.Dsp::compile(
+    @graph.BoundTemplate::of(graph, ([] : Array[@graph.ControlBinding[Int32]])),
+    ctx,
+  ).process(ctx, mono)
+  let values = initial.copy()
+  let issued : Array[@voice.VoiceHandle] = []
+  let start = @voice.NoteStart()
+  let left = @dsp.AudioBuffer::filled(4)
+  let right = @dsp.AudioBuffer::filled(4)
+  let send_left = @dsp.AudioBuffer::filled(4)
+  let send_right = @dsp.AudioBuffer::filled(4)
+  for step in 0..<(2 + gen.next(16)) {
+    let op = if step == 0 { 0 } else { gen.next(5) }
+    match op {
+      0 => {
+        guard pool.note_on(fixed([]), start) is None else { return false }
+        issued.push(start.handle())
+        for index in 0..<3 {
+          values[index] = initial[index]
+        }
+      }
+      1 | 2 => {
+        let handle = issued[gen.next(issued.length())]
+        let index = gen.next(3)
+        let (_, key, least, greatest) = params[index]
+        let value = gen.between(-1.5, 2.0)
+        let result = pool.apply_voice_control(handle, key, value)
+        if handle != issued[issued.length() - 1] {
+          guard result is Some(InvalidVoiceHandle) &&
+            pool.last_rejection() == Some(InvalidVoiceHandle(handle)) else {
+            return false
+          }
+        } else if !bound[index] {
+          guard result is Some(Graph) &&
+            pool.last_rejection() == Some(Graph(UnknownKey(key, entry=None))) else {
+            return false
+          }
+        } else if value < least || value > greatest {
+          guard result is Some(Graph) &&
+            pool.last_rejection()
+            is Some(Graph(InvalidCellValue(got_key, name, got, entry=None))) &&
+            got_key == key &&
+            got == value &&
+            params[index].0.binding(key).target is Cell(name=wanted, ..) &&
+            name == wanted else {
+            return false
+          }
+        } else {
+          guard result is None else { return false }
+          values[index] = value
+        }
+      }
+      _ => {
+        let with_send = gen.next(2) == 0
+        for buffer in [left, right, send_left, send_right] {
+          buffer.fill(0.0)
+        }
+        if with_send {
+          pool.process_with_send(ctx, left, right, send_left, send_right)
+        } else {
+          pool.process(ctx, left, right)
+        }
+        let left_gain = values[0] * @dsp.pan_left_gain(values[1])
+        let right_gain = values[0] * @dsp.pan_right_gain(values[1])
+        for i in 0..<4 {
+          let dry_left = mono.get(i) * left_gain
+          let dry_right = mono.get(i) * right_gain
+          guard left.get(i) == dry_left && right.get(i) == dry_right else {
+            return false
+          }
+          guard !with_send ||
+            (
+              send_left.get(i) == dry_left * values[2] &&
+              send_right.get(i) == dry_right * values[2]
+            ) else {
+            return false
+          }
+        }
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: a voice mixes by its frame cells, unbound ones at unit gain, centre pan, no send" {
+  @qc.quick_check_fn(
+    seed => frame_mixes_as_modelled(seed) catch { _ => false },
+    max_success=300,
+  )
+}
