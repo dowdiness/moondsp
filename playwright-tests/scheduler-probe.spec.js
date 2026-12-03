@@ -224,7 +224,7 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
       return summary;
     };
 
-    const renderCase = async (probeCase, wasmModule) => {
+    const renderCase = async (probeCase, wasmModule, initSampleStore) => {
       const context = new OfflineAudioContext(2, blockSize * probeCase.maxBlocks, sampleRate);
       await context.audioWorklet.addModule('scheduler-probe-processor.js');
       const messages = [];
@@ -243,6 +243,7 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
           initialBpm,
           initialGain,
           initExportName: probeCase.initExportName || 'init_scheduler_graph',
+          initSampleStore,
         },
       });
       node.port.onmessage = (event) => {
@@ -282,12 +283,12 @@ test('scheduler probe: AudioWorklet pattern playback telemetry', async ({ page }
 
     const summaries = [];
     for (const probeCase of cases) {
-      summaries.push(await renderCase(probeCase, browserWasm.wasmModule));
+      summaries.push(await renderCase(probeCase, browserWasm.wasmModule, true));
     }
     const sineComparisonSummaries = [];
     for (const probeCase of sineComparisonCases) {
       sineComparisonSummaries.push(
-        await renderCase(probeCase, browserTestWasm.wasmModule),
+        await renderCase(probeCase, browserTestWasm.wasmModule, false),
       );
     }
     return { summaries, sineComparisonSummaries };

@@ -41,6 +41,7 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
     this.previousSamples = { left: 0, right: 0 };
     this.playbackInput = String(processorOptions.playbackInput ?? '');
     this.initExportName = String(processorOptions.initExportName ?? 'init_scheduler_graph');
+    this.initSampleStore = processorOptions.initSampleStore === true;
     this.initialBpm = this.numberOption(processorOptions.initialBpm, SCHEDULER_PROBE_DEFAULT_BPM);
     this.initialGain = this.numberOption(processorOptions.initialGain, SCHEDULER_PROBE_DEFAULT_GAIN);
     this.maxBlocks = Math.min(
@@ -74,9 +75,14 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
       const requiredExports = SCHEDULER_PROBE_REQUIRED_EXPORTS.includes(this.initExportName)
         ? SCHEDULER_PROBE_REQUIRED_EXPORTS
         : [...SCHEDULER_PROBE_REQUIRED_EXPORTS, this.initExportName];
-      const missingExports = this.missingExports(requiredExports);
+      const missingExports = this.missingExports(
+        this.initSampleStore ? [...requiredExports, 'init_sample_store'] : requiredExports,
+      );
       if (missingExports.length > 0) {
         throw new Error(`Scheduler probe exports not found: ${missingExports.join(', ')}`);
+      }
+      if (this.initSampleStore && !this.wasm.init_sample_store(sampleRate)) {
+        throw new Error('Sample store initialization failed');
       }
       this.ready = true;
       this.port.postMessage({ type: 'ready' });

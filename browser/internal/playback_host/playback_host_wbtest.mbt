@@ -69,15 +69,33 @@ let test_sampler : @player.SamplerVoice = {
 }
 
 ///|
+let test_sounds : @player.Sounds = {
+  drum: test_drum,
+  instrument: i => test_voice(i).template(),
+  sampler: test_sampler,
+}
+
+///|
+fn fresh_store_for_test(capacity~ : Int32 = 2 * SAMPLE_MAX_LENGTH) -> Unit {
+  host.val = Ready(
+    @moondsp.SampleStore(
+      entries=SAMPLE_ENTRIES,
+      max_length=SAMPLE_MAX_LENGTH,
+      capacity~,
+    ),
+  )
+}
+
+///|
 fn init_scheduler_graph_for_test(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
+  sounds~ : @player.Sounds = test_sounds,
 ) -> Bool {
-  init_scheduler_graph_with_sounds(sample_rate, block_size, {
-    drum: test_drum,
-    instrument: i => test_voice(i).template(),
-    sampler: test_sampler,
-  })
+  if host.val is NoStore {
+    fresh_store_for_test()
+  }
+  init_scheduler_graph_with_sounds(sample_rate, block_size, sounds)
 }
 
 ///|
@@ -250,13 +268,12 @@ test ".s plays each note on its instrument's pool" {
   // Each instrument's voice is louder by its position in `all()`.
   fn energy(text : String) -> Double raise {
     assert_true(
-      init_scheduler_graph_with_sounds(48000.0, 128, {
-        drum: test_drum,
+      init_scheduler_graph_for_test(sounds={
+        ..test_sounds,
         instrument: i => {
           let rank = @score.Instrument::all().search(i).unwrap() + 1
           { ..test_voice(i), amount: rank.to_double() * 0.1, }.template()
         },
-        sampler: test_sampler,
       }),
     )
     assert_eq(submit_for_test(text), 0)
@@ -274,4 +291,70 @@ test ".s plays each note on its instrument's pool" {
   let pad = energy("note(\"48\").slow(40).s(\"pad\")")
   assert_true((bass / default - 2.0).abs() < 1.0e-9)
   assert_true((pad / default - 3.0).abs() < 1.0e-9)
+}
+
+///|
+fn host_holds(store : @moondsp.SampleStore?, player : @player.Player?) -> Bool {
+  match (host.val, store, player) {
+    (NoStore, None, None) => true
+    (Ready(a), Some(b), None) => physical_equal(a, b)
+    (Playing(samples=a, player=p, ..), Some(b), Some(q)) =>
+      physical_equal(a, b) && physical_equal(p, q)
+    _ => false
+  }
+}
+
+///|
+fn host_matches_model(ops : Array[Int32]) -> Bool {
+  host.val = NoStore
+  let ping = @score.Sample::parse("ping").unwrap().number()
+  let mut store : @moondsp.SampleStore? = None
+  let mut player : @player.Player? = None
+  for op in ops[:ops.length().min(16)] {
+    let answered = match (op % 7 + 7) % 7 {
+      0 => {
+        let had_store = store is Some(_)
+        let made = init_sample_store(48000.0, (_, _) => ())
+        if made && host.val is Ready(made_store) {
+          store = Some(made_store)
+        }
+        made == !had_store
+      }
+      1 => !init_sample_store(@double.not_a_number, (_, _) => ())
+      2 => {
+        let made = init_scheduler_graph_with_sounds(48000.0, 128, test_sounds)
+        if made && host.val is Playing(player=made_player, ..) {
+          player = Some(made_player)
+        }
+        made == (store is Some(_))
+      }
+      3 => {
+        player = None
+        !init_scheduler_graph_with_sounds(48000.0, 0, test_sounds)
+      }
+      4 => {
+        reset_scheduler_graph()
+        player = None
+        true
+      }
+      5 => {
+        let begun = sample_load_begin(ping, 4)
+        for offset in 0..<4 {
+          sample_load_write(offset, Float::from_double(0.5))
+        }
+        let committed = sample_load_commit()
+        begun == (if store is Some(_) { 0 } else { 4 }) &&
+        committed == (store is Some(_)) &&
+        sample_loaded(ping) == (store is Some(_))
+      }
+      _ => process_scheduler_block() == (player is Some(_))
+    }
+    guard answered && host_holds(store, player) else { return false }
+  }
+  true
+}
+
+///|
+test "prop: the host makes one store, players only over it, and answers sample calls by it" {
+  @qc.quick_check_fn(host_matches_model)
 }
