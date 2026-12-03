@@ -88,12 +88,10 @@ pub fn process_compiled_stereo_topology_edit_block(
     return set_browser_init_error("compiled_stereo_topology_edit.process")
   }
   let topology = compiled_stereo_topology_edit.graph_val()
-  match topology.set("level", stereo_topo_edit_level.val) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error(
-        "compiled_stereo_topology_edit.process", error,
-      )
+  if topology.set("level", stereo_topo_edit_level.val) is Some(error) {
+    return set_browser_control_error(
+      "compiled_stereo_topology_edit.process", error,
+    )
   }
   topology.process(
     compiled_stereo_topology_edit.ctx_val(),

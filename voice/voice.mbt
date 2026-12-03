@@ -291,6 +291,22 @@ fn VoiceSlot::write(
 }
 
 ///|
+/// Set `key`'s voice-frame targets at the nearest value their parameter
+/// accepts. Allocates nothing.
+fn VoiceSlot::set_frames(
+  self : VoiceSlot,
+  key : @control.Control,
+  value : Double,
+) -> Unit {
+  guard self.bindings.bindings(key) is Some(targets) else { return }
+  for index in 0..<targets.length() {
+    if targets[index] is Voice(param) {
+      self.set_frame(param, value)
+    }
+  }
+}
+
+///|
 /// Set a batch its graph has checked: each key's graph targets, then its
 /// voice-frame targets at the nearest value their parameter accepts.
 fn VoiceSlot::set_all(
@@ -299,13 +315,7 @@ fn VoiceSlot::set_all(
 ) -> Unit {
   ignore(self.compiled.set_all(controls))
   for control in controls {
-    let (key, value) = control
-    guard self.bindings.bindings(key) is Some(targets) else { continue }
-    for index in 0..<targets.length() {
-      if targets[index] is Voice(param) {
-        self.set_frame(param, value)
-      }
-    }
+    self.set_frames(control.0, control.1)
   }
 }
 
@@ -801,13 +811,13 @@ pub fn BoundVoicePool::set_voice_send_result(
 pub fn apply_controls_to_voices(
   voices : Array[(BoundVoicePool, VoiceHandle)],
   controls : Array[(@control.Control, Double)],
-) -> Result[Unit, VoiceControlError] {
+) -> VoiceControlError? {
   for voice in voices {
     match voice.0.pool.sounding_slot(voice.1) {
-      None => return Err(VoiceControlError::InvalidVoiceHandle(voice.1))
+      None => return Some(VoiceControlError::InvalidVoiceHandle(voice.1))
       Some(slot) =>
-        if slot.compiled.check_all(controls) is Err(error) {
-          return Err(VoiceControlError::Graph(error))
+        if slot.compiled.check_all(controls) is Some(error) {
+          return Some(VoiceControlError::Graph(error))
         }
     }
   }
@@ -816,37 +826,44 @@ pub fn apply_controls_to_voices(
       slot.set_all(controls)
     }
   }
-  Ok(())
+  None
 }
 
 ///|
 /// Set `key` on an already-sounding voice, or change nothing when its graph
-/// rejects the value.
-pub fn BoundVoicePool::apply_voice_control_result(
+/// rejects the value. `None` when applied. Allocates nothing on success.
+pub fn BoundVoicePool::apply_voice_control(
   self : BoundVoicePool,
   handle : VoiceHandle,
   key : @control.Control,
   value : Double,
-) -> Result[Unit, VoiceControlError] {
-  self.apply_voice_controls_result(handle, [(key, value)])
+) -> VoiceControlError? {
+  guard self.pool.sounding_slot(handle) is Some(slot) else {
+    return Some(VoiceControlError::InvalidVoiceHandle(handle))
+  }
+  if slot.compiled.set(key, value) is Some(error) {
+    return Some(VoiceControlError::Graph(error))
+  }
+  slot.set_frames(key, value)
+  None
 }
 
 ///|
 /// Set a keyed batch on an already-sounding voice, or change nothing when its
-/// graph rejects a control.
-pub fn BoundVoicePool::apply_voice_controls_result(
+/// graph rejects a control. `None` when applied. Allocates nothing on success.
+pub fn BoundVoicePool::apply_voice_controls(
   self : BoundVoicePool,
   handle : VoiceHandle,
   controls : Array[(@control.Control, Double)],
-) -> Result[Unit, VoiceControlError] {
+) -> VoiceControlError? {
   guard self.pool.sounding_slot(handle) is Some(slot) else {
-    return Err(VoiceControlError::InvalidVoiceHandle(handle))
+    return Some(VoiceControlError::InvalidVoiceHandle(handle))
   }
-  if slot.compiled.check_all(controls) is Err(error) {
-    return Err(VoiceControlError::Graph(error))
+  if slot.compiled.check_all(controls) is Some(error) {
+    return Some(VoiceControlError::Graph(error))
   }
   slot.set_all(controls)
-  Ok(())
+  None
 }
 
 ///|

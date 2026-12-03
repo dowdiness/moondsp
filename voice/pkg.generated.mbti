@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(BoundVoicePool, VoiceHandle)], Array[(@control.Control, Double)]) -> Result[Unit, VoiceControlError]
+pub fn apply_controls_to_voices(Array[(BoundVoicePool, VoiceHandle)], Array[(@control.Control, Double)]) -> VoiceControlError?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -31,8 +31,8 @@ pub struct BoundVoicePool {
 }
 pub fn BoundVoicePool::BoundVoicePool(@graph.BoundTemplate[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
 pub fn BoundVoicePool::active_voice_count(Self) -> Int32
-pub fn BoundVoicePool::apply_voice_control_result(Self, VoiceHandle, @control.Control, Double) -> Result[Unit, VoiceControlError]
-pub fn BoundVoicePool::apply_voice_controls_result(Self, VoiceHandle, Array[(@control.Control, Double)]) -> Result[Unit, VoiceControlError]
+pub fn BoundVoicePool::apply_voice_control(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
+pub fn BoundVoicePool::apply_voice_controls(Self, VoiceHandle, Array[(@control.Control, Double)]) -> VoiceControlError?
 pub fn BoundVoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn BoundVoicePool::follow(Self, VoiceHandle, VoiceFollower) -> FollowError?
 pub fn BoundVoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?

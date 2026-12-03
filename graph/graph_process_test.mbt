@@ -110,7 +110,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   let compiled = @graph.Dsp::compile(controlled(document), context).unwrap()
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
-  assert_true(compiled.set(Ctl::Gate("env"), 1.0) is Ok(_))
+  assert_true(compiled.set(Ctl::Gate("env"), 1.0) is None)
   compiled.process(context, output)
 
   @debug.assert_eq(output.get(0), UNIT_SAMPLE)
@@ -118,7 +118,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   @debug.assert_eq(output.get(2), ADSR_SUSTAIN_LEVEL)
   @debug.assert_eq(output.get(3), ADSR_SUSTAIN_LEVEL)
 
-  assert_true(compiled.set(Ctl::Gate("env"), 0.0) is Ok(_))
+  assert_true(compiled.set(Ctl::Gate("env"), 0.0) is None)
   compiled.process(context, output)
 
   @debug.assert_eq(output.get(0), 0.125)

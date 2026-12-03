@@ -88,17 +88,21 @@ pub fn process_compiled_stereo_block(
     return set_browser_init_error("compiled_stereo.process")
   }
   let graph = compiled_stereo.graph_val()
-  match
-    graph.set_all([
-      ("osc", freq),
-      ("feedback_gain", bounded_feedback_gain(gain)),
-      ("pan", pan),
-      ("delay", delay_samples / sample_rate),
-      ("filter", cutoff),
-    ]) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("compiled_stereo.process", error)
+  // Set each key on its own: a batch literal would allocate every block.
+  if graph.set("osc", freq) is Some(error) {
+    return set_browser_control_error("compiled_stereo.process", error)
+  }
+  if graph.set("feedback_gain", bounded_feedback_gain(gain)) is Some(error) {
+    return set_browser_control_error("compiled_stereo.process", error)
+  }
+  if graph.set("pan", pan) is Some(error) {
+    return set_browser_control_error("compiled_stereo.process", error)
+  }
+  if graph.set("delay", delay_samples / sample_rate) is Some(error) {
+    return set_browser_control_error("compiled_stereo.process", error)
+  }
+  if graph.set("filter", cutoff) is Some(error) {
+    return set_browser_control_error("compiled_stereo.process", error)
   }
   graph.process(
     compiled_stereo.ctx_val(),

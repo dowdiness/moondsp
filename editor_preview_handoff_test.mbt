@@ -42,7 +42,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   // Parameter-only UI edits address a bound key and are applied as controls,
   // not as graph recompiles. Because a hot-swap is pending, the runtime
   // checks and applies this batch to both graphs transactionally.
-  preview.set(Param("gain", Amount), 0.2).unwrap()
+  assert_true(preview.set(Param("gain", Amount), 0.2) is None)
 
   let output = @moondsp.AudioBuffer::filled(16)
   preview.process(ctx, output)

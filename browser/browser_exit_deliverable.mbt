@@ -112,20 +112,14 @@ pub fn process_exit_deliverable_block(
   let graph = exit_deliverable.graph_val()
   // Apply controls individually — batch is transactional and one failure
   // rejects all. Individual controls are independent.
-  match graph.set("lfo_rate", exit_lfo_rate.val) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("exit_deliverable.lfo", error)
+  if graph.set("lfo_rate", exit_lfo_rate.val) is Some(error) {
+    return set_browser_control_error("exit_deliverable.lfo", error)
   }
-  match graph.set("filter", exit_cutoff.val) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("exit_deliverable.cutoff", error)
+  if graph.set("filter", exit_cutoff.val) is Some(error) {
+    return set_browser_control_error("exit_deliverable.cutoff", error)
   }
-  match graph.set("master_gain", exit_gain.val) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("exit_deliverable.gain", error)
+  if graph.set("master_gain", exit_gain.val) is Some(error) {
+    return set_browser_control_error("exit_deliverable.gain", error)
   }
   graph.process(exit_deliverable.ctx_val(), exit_deliverable.output.get())
   clear_browser_error()

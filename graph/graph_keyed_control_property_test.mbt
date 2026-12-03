@@ -77,7 +77,7 @@ fn keyed_set_all(
   mono : @graph.Dsp[Int32]?,
   stereo : @graph.StereoDsp[Int32]?,
   controls : Array[(Int32, Double)],
-) -> Result[Unit, @graph.GraphControlError[Int32]] {
+) -> @graph.GraphControlError[Int32]? {
   match (mono, stereo) {
     (Some(dsp), _) =>
       if controls.length() == 1 {
@@ -193,11 +193,11 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       }
     }
     match (keyed_set_all(mono, stereo, controls), expected) {
-      (Ok(_), None) =>
+      (None, None) =>
         for write in writes {
           values[params.search(write.0).unwrap()] = write.1
         }
-      (Err(error), Some(wanted)) =>
+      (Some(error), Some(wanted)) =>
         if @debug.to_string(error) != @debug.to_string(wanted) {
           return false
         }

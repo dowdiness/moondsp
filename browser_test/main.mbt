@@ -74,11 +74,9 @@ pub fn process_compiled_block(
     return false
   }
   let graph = compiled_graph.val.unwrap()
-  if graph.set_all([
-      ("constant", bounded_feedback_constant(freq)),
-      ("gain", bounded_feedback_gain(gain)),
-    ])
-    is Err(_) {
+  // Set each key on its own: a batch literal would allocate every block.
+  if graph.set("constant", bounded_feedback_constant(freq)) is Some(_) ||
+    graph.set("gain", bounded_feedback_gain(gain)) is Some(_) {
     return false
   }
   graph.process(compiled_context.val.unwrap(), compiled_output.val.unwrap())

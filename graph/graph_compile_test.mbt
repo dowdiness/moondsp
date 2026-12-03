@@ -292,8 +292,7 @@ test "compiled dsp compile preserves named authoring controls" {
   let compiled = @graph.Dsp::compile(controlled(document), ctx).unwrap()
 
   assert_true(
-    compiled.set(Ctl::Param("osc", @graph.GraphParam::Frequency), 880.0)
-    is Ok(_),
+    compiled.set(Ctl::Param("osc", @graph.GraphParam::Frequency), 880.0) is None,
   )
 }
 

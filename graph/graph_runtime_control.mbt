@@ -90,44 +90,35 @@ fn[K : Eq] BoundTemplate::apply_all(
 }
 
 ///|
-fn[K] result_of(
-  error : GraphControlError[K]?,
-) -> Result[Unit, GraphControlError[K]] {
-  match error {
-    None => Ok(())
-    Some(error) => Err(error)
-  }
-}
-
-///|
 /// Set every target of `key` to `value`: a parameter takes
-/// `unit.convert(value) * scale`, a gate opens at 1 and closes at 0.
+/// `unit.convert(value) * scale`, a gate opens at 1 and closes at 0. `None`
+/// when applied; otherwise why nothing changed. Allocates nothing on success.
 pub fn[K : Eq] Dsp::set(
   self : Dsp[K],
   key : K,
   value : Double,
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   let graph = self.raw.raw_graph()
   if self.template.check(graph, key, value) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   self.template.apply(graph, key, value)
-  Ok(())
+  None
 }
 
 ///|
 /// Check every control, then set them in order, or report the first rejected
-/// control.
+/// control. `None` when applied. Allocates nothing on success.
 pub fn[K : Eq] Dsp::set_all(
   self : Dsp[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   let graph = self.raw.raw_graph()
   if self.template.check_all(graph, controls) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   self.template.apply_all(graph, controls)
-  Ok(())
+  None
 }
 
 ///|
@@ -135,8 +126,8 @@ pub fn[K : Eq] Dsp::set_all(
 pub fn[K : Eq] Dsp::check_all(
   self : Dsp[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
-  result_of(self.template.check_all(self.raw.raw_graph(), controls))
+) -> GraphControlError[K]? {
+  self.template.check_all(self.raw.raw_graph(), controls)
 }
 
 ///|
@@ -145,13 +136,13 @@ pub fn[K : Eq] StereoDsp::set(
   self : StereoDsp[K],
   key : K,
   value : Double,
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   let graph = self.raw.raw_graph()
   if self.template.check(graph, key, value) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   self.template.apply(graph, key, value)
-  Ok(())
+  None
 }
 
 ///|
@@ -159,13 +150,13 @@ pub fn[K : Eq] StereoDsp::set(
 pub fn[K : Eq] StereoDsp::set_all(
   self : StereoDsp[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   let graph = self.raw.raw_graph()
   if self.template.check_all(graph, controls) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   self.template.apply_all(graph, controls)
-  Ok(())
+  None
 }
 
 ///|
@@ -173,8 +164,8 @@ pub fn[K : Eq] StereoDsp::set_all(
 pub fn[K : Eq] StereoDsp::check_all(
   self : StereoDsp[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
-  result_of(self.template.check_all(self.raw.raw_graph(), controls))
+) -> GraphControlError[K]? {
+  self.template.check_all(self.raw.raw_graph(), controls)
 }
 
 ///|

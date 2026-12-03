@@ -125,21 +125,21 @@ pub fn[K : Eq] DspHotSwap::set(
   self : DspHotSwap[K],
   key : K,
   value : Double,
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
   if active.template.check(active.raw.raw_graph(), key, value) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   if self.pending is Some(next) &&
     next.template.check(next.raw.raw_graph(), key, value) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   active.template.apply(active.raw.raw_graph(), key, value)
   if self.pending is Some(next) {
     next.template.apply(next.raw.raw_graph(), key, value)
   }
-  Ok(())
+  None
 }
 
 ///|
@@ -148,21 +148,21 @@ pub fn[K : Eq] DspHotSwap::set(
 pub fn[K : Eq] DspHotSwap::set_all(
   self : DspHotSwap[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
   if active.template.check_all(active.raw.raw_graph(), controls) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   if self.pending is Some(next) &&
     next.template.check_all(next.raw.raw_graph(), controls) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   active.template.apply_all(active.raw.raw_graph(), controls)
   if self.pending is Some(next) {
     next.template.apply_all(next.raw.raw_graph(), controls)
   }
-  Ok(())
+  None
 }
 
 ///|
@@ -233,21 +233,21 @@ pub fn[K : Eq] StereoDspHotSwap::set(
   self : StereoDspHotSwap[K],
   key : K,
   value : Double,
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
   if active.template.check(active.raw.raw_graph(), key, value) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   if self.pending is Some(next) &&
     next.template.check(next.raw.raw_graph(), key, value) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   active.template.apply(active.raw.raw_graph(), key, value)
   if self.pending is Some(next) {
     next.template.apply(next.raw.raw_graph(), key, value)
   }
-  Ok(())
+  None
 }
 
 ///|
@@ -256,19 +256,19 @@ pub fn[K : Eq] StereoDspHotSwap::set(
 pub fn[K : Eq] StereoDspHotSwap::set_all(
   self : StereoDspHotSwap[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
+) -> GraphControlError[K]? {
   self.settle()
   let active = self.active
   if active.template.check_all(active.raw.raw_graph(), controls) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   if self.pending is Some(next) &&
     next.template.check_all(next.raw.raw_graph(), controls) is Some(error) {
-    return Err(error)
+    return Some(error)
   }
   active.template.apply_all(active.raw.raw_graph(), controls)
   if self.pending is Some(next) {
     next.template.apply_all(next.raw.raw_graph(), controls)
   }
-  Ok(())
+  None
 }

@@ -740,10 +740,12 @@ Current runtime control support:
   `InvalidGateNode` (a gate on a node that is not an `Adsr`), or a key bound
   twice to the same target (`DuplicateGraphBinding`, `DuplicateGateBinding`,
   `DuplicateVoiceBinding`).
-- `set(key, value) -> Result[Unit, GraphControlError[K]]` writes every target
+- `set(key, value) -> GraphControlError[K]?` writes every target
   of `key`: a graph target takes `unit.convert(value) * scale`, which must lie
   in its parameter's domain; a gate target takes `1.0` (open) or `0.0`
-  (close). The key's targets are checked first, then applied.
+  (close). The key's targets are checked first, then applied. `None` means
+  applied; a successful write allocates nothing, so it may run on the audio
+  thread.
 - `set_all(Array[(K, Double)])` checks the whole batch first, then applies it
   in order; a rejected batch changes nothing and reports its first failing
   control. `Dsp::check_all(...)` reports the same result without applying
@@ -885,14 +887,18 @@ let template = BoundTemplate::of(graph, [
   ControlBinding::graph(key="cutoff", node="filter", param=Cutoff),
 ]).unwrap()
 let compiled = Dsp::compile(template, context).unwrap()
-compiled.set_all([("gate", 1.0), ("level", 0.5), ("cutoff", 1200.0)]).unwrap()
+guard compiled.set_all([("gate", 1.0), ("level", 0.5), ("cutoff", 1200.0)])
+  is None else {
+  abort("controls rejected")
+}
 compiled.process(context, output)
 ```
 
-`set_all(...)` returns `Result[Unit, GraphControlError[K]]`; the example uses
-`.unwrap()` for brevity, but real callers typically pattern match on the
-specific rejection reason (`UnknownKey`, `InvalidParamValue`,
-`InvalidGateValue`).
+`set_all(...)` returns `GraphControlError[K]?`, `None` when the batch applied;
+the example aborts for brevity, but real callers typically pattern match on
+the specific rejection reason (`UnknownKey`, `InvalidParamValue`,
+`InvalidGateValue`). A per-block caller passes a batch it allocated once, or
+calls `set` per key.
 
 Current semantics:
 
@@ -953,9 +959,10 @@ Current semantics:
 - voice-control validation and application target already-sounding voices by
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool template or bindings.
-  `apply_voice_control_result(handle, key, value)` and
-  `apply_voice_controls_result(handle, controls)` address controls by key and
-  report a rejected graph control as `VoiceControlError::Graph`
+  `apply_voice_control(handle, key, value)` and
+  `apply_voice_controls(handle, controls)` address controls by key, return
+  `None` when applied, and report a rejected graph control as
+  `VoiceControlError::Graph`
 - result-returning voice mutators are the supported path for observing stale or
   invalid handle errors; `note_off(handle)` returns `VoiceControlError?` and
   allocates nothing when it succeeds

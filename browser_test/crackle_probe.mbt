@@ -869,7 +869,7 @@ fn crackle_probe_stream_compiled_state(
   }
   match @moondsp.Dsp::compile(template, context) {
     Some(graph) => {
-      if !bindings.is_empty() && graph.set((), freq_hz) is Err(_) {
+      if !bindings.is_empty() && graph.set((), freq_hz) is Some(_) {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
         return None
       }

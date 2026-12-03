@@ -174,7 +174,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   let engine = @engine.GraphEngine::GraphEngine(ctx)
   let sound = engine.mount(bound(patch(440.0), bindings=gain_binding()))
   let rejected = sound.set_all([("gain", 0.2), ("delay", 1.0)])
-  guard rejected is Err(@graph.GraphControlError::UnknownKey("delay")) else {
+  guard rejected is Some(@graph.GraphControlError::UnknownKey("delay")) else {
     fail("expected atomic control rejection")
   }
   let other = engine.mount(bound(patch(220.0)))
@@ -317,14 +317,14 @@ test "public controls reject orphan targets atomically without changing defaults
     ),
   )
   let rejected = sound.set_all([("gate", 1.0), ("gain", 0.0), ("gate", 0.5)])
-  guard rejected is Err(@graph.GraphControlError::InvalidGateValue("gate", _)) else {
+  guard rejected is Some(@graph.GraphControlError::InvalidGateValue("gate", _)) else {
     fail("expected atomic gate rejection")
   }
   sound.play()
   let output = ctx.make_buffer()
   engine.process(output)
   assert_true(output.all(x => x == 0.0))
-  assert_true(sound.set_all([("gate", 1.0)]) is Ok(_))
+  assert_true(sound.set_all([("gate", 1.0)]) is None)
   engine.process(output)
   // Validation changed neither the gate nor the compile-time gain of 0.1.
   for i in 8..<128 {

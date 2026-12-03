@@ -505,8 +505,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       let context = prop_context()
       let compiled_a = @graph.Dsp::compile(controlled(document), context).unwrap()
       let compiled_b = @graph.Dsp::compile(controlled(document), context).unwrap()
-      if compiled_a.set(Ctl::Gate("env"), 1.0) is Err(_) ||
-        compiled_b.set(Ctl::Gate("env"), 1.0) is Err(_) {
+      if compiled_a.set(Ctl::Gate("env"), 1.0) is Some(_) ||
+        compiled_b.set(Ctl::Gate("env"), 1.0) is Some(_) {
         return false
       }
       let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
@@ -521,8 +521,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       } nobreak {
         same
       }
-      if compiled_a.set(Ctl::Gate("env"), 0.0) is Err(_) ||
-        compiled_b.set(Ctl::Gate("env"), 0.0) is Err(_) {
+      if compiled_a.set(Ctl::Gate("env"), 0.0) is Some(_) ||
+        compiled_b.set(Ctl::Gate("env"), 0.0) is Some(_) {
         return false
       }
       let release_identical = for
@@ -596,9 +596,9 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
         return false
       }
       if compiled_a.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Err(_) ||
+        is Some(_) ||
         compiled_b.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Err(_) {
+        is Some(_) {
         return false
       }
       compiled_a.process(context, out_a)
@@ -743,9 +743,9 @@ test "prop: runtime param update is deterministic across compilations" {
       let compiled_a = @graph.Dsp::compile(controlled(document), context).unwrap()
       let compiled_b = @graph.Dsp::compile(controlled(document), context).unwrap()
       if compiled_a.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Err(_) ||
+        is Some(_) ||
         compiled_b.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Err(_) {
+        is Some(_) {
         return false
       }
       let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
@@ -794,11 +794,11 @@ test "prop: runtime control variants are deterministic" {
           ca.process(context, out_a)
           cb.process(context, out_b)
           if ca.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff)
-            is Err(_) ||
+            is Some(_) ||
             cb.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff)
-            is Err(_) ||
-            ca.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) is Err(_) ||
-            cb.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) is Err(_) {
+            is Some(_) ||
+            ca.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) is Some(_) ||
+            cb.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) is Some(_) {
             return false
           }
           ca.process(context, out_a)
@@ -831,12 +831,12 @@ test "prop: runtime control variants are deterministic" {
               Ctl::Param("delay", @graph.GraphParam::DelayTime),
               new_delay.to_double() / PROP_SAMPLE_RATE,
             )
-            is Err(_) ||
+            is Some(_) ||
             cb.set(
               Ctl::Param("delay", @graph.GraphParam::DelayTime),
               new_delay.to_double() / PROP_SAMPLE_RATE,
             )
-            is Err(_) {
+            is Some(_) {
             return false
           }
           ca.process(context, out_a)
@@ -857,8 +857,8 @@ test "prop: runtime control variants are deterministic" {
           ])
           let ca = @graph.Dsp::compile(controlled(document), context).unwrap()
           let cb = @graph.Dsp::compile(controlled(document), context).unwrap()
-          if ca.set(Ctl::Gate("env"), 1.0) is Err(_) ||
-            cb.set(Ctl::Gate("env"), 1.0) is Err(_) {
+          if ca.set(Ctl::Gate("env"), 1.0) is Some(_) ||
+            cb.set(Ctl::Gate("env"), 1.0) is Some(_) {
             return false
           }
           ca.process(context, out_a)
@@ -866,8 +866,8 @@ test "prop: runtime control variants are deterministic" {
           if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
             return false
           }
-          if ca.set(Ctl::Gate("env"), 0.0) is Err(_) ||
-            cb.set(Ctl::Gate("env"), 0.0) is Err(_) {
+          if ca.set(Ctl::Gate("env"), 0.0) is Some(_) ||
+            cb.set(Ctl::Gate("env"), 0.0) is Some(_) {
             return false
           }
           ca.process(context, out_a)

@@ -171,7 +171,7 @@ test "retune a compiled graph" {
   compiled.process(context, output)
   assert_true(output.all(sample => sample == 0.25))
 
-  assert_true(compiled.set("level", 0.75) is Ok(_))
+  assert_true(compiled.set("level", 0.75) is None)
   compiled.process(context, output)
   assert_true(output.all(sample => sample == 0.75))
 }

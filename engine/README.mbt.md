@@ -142,8 +142,9 @@ test "mix playing mounts" {
 ## Set controls by key
 
 `MountedGraph::set_all` writes a keyed batch to the mounted graph. The graph
-checks the whole batch first; a rejected batch returns the first failing
-control's `GraphControlError` and changes nothing. Lifecycle failures raise.
+checks the whole batch first and returns `None` when it applied; a rejected
+batch returns `Some` of the first failing control's `GraphControlError` and
+changes nothing. Lifecycle failures raise.
 
 ```mbt check
 ///|
@@ -165,10 +166,10 @@ test "set a mounted gain by key" {
   let sound = engine.mount(template)
   let output = context.make_buffer()
 
-  assert_true(sound.set_all([("level", 0.25)]) is Ok(_))
+  assert_true(sound.set_all([("level", 0.25)]) is None)
   assert_true(
     sound.set_all([("level", 1.0), ("missing", 1.0)])
-    is Err(@graph.GraphControlError::UnknownKey("missing")),
+    is Some(@graph.GraphControlError::UnknownKey("missing")),
   )
   sound.play()
   engine.process(output)

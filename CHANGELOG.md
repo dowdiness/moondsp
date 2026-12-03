@@ -94,7 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   key, a graph parameter taking `unit.convert(value) * scale` and a gate
   opening at 1 and closing at 0; `set_all(controls)` checks a whole batch
   before applying it in order, and `Dsp::check_all` checks without applying.
-  A rejected control changes nothing and reports `GraphControlError[K]`:
+  A rejected control changes nothing; each of them returns
+  `GraphControlError[K]?`, `None` when applied, so a successful write
+  allocates nothing. The error is
   `UnknownKey`, `InvalidParamValue(key, node, param, value)` or
   `InvalidGateValue`. `ControlBinding::gate(key~, node~)` binds a key to an
   envelope's gate; `BoundTemplate::of` rejects a gate on a node that is not
@@ -107,10 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A voice graph gains `write_gate(GateTarget, open)` and
   `gate_envelopes(open)`. `GraphEngine[K]::mount` takes a `BoundTemplate[K]`
   and `MountedGraph::set_all` replaces `apply_controls`. Voice controls are
-  keyed too: `apply_voice_control_result(handle, key, value)`,
-  `apply_voice_controls_result` and `apply_controls_to_voices` take
-  `(Control, Double)` pairs, and `BoundVoicePool::note_off(handle)` returns
-  `VoiceControlError?`. Removed, without replacement names: `GraphControl`,
+  keyed too: `apply_voice_control(handle, key, value)`,
+  `apply_voice_controls` and `apply_controls_to_voices` take
+  `(Control, Double)` pairs and return `VoiceControlError?`, as does
+  `BoundVoicePool::note_off(handle)`. Removed, without replacement names: `GraphControl`,
   `GraphControlKind`, the `GraphControllable` trait, node-addressed
   `gate_on`/`gate_off`/`set_param`/`apply_control`/`apply_controls`/
   `validate_controls` on graphs, hot swaps, controllers and mounted graphs,

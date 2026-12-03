@@ -135,10 +135,8 @@ pub fn process_compiled_topology_edit_block(
     return set_browser_init_error("compiled_topology_edit.process")
   }
   let topology = compiled_topology_edit.graph_val()
-  match topology.set("level", topo_edit_gain.val) {
-    Ok(_) => ()
-    Err(error) =>
-      return set_browser_control_error("compiled_topology_edit.process", error)
+  if topology.set("level", topo_edit_gain.val) is Some(error) {
+    return set_browser_control_error("compiled_topology_edit.process", error)
   }
   topology.process(
     compiled_topology_edit.ctx_val(),

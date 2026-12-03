@@ -68,7 +68,7 @@ test "a binding follows its node's name across an edit" {
     [@graph.ControlBinding::graph(key="pitch", node="high", param=Frequency)],
   ).unwrap()
   let dsp = @graph.Dsp::compile(template, identity_context()).unwrap()
-  assert_true(dsp.set("pitch", 440.0) is Ok(_))
+  assert_true(dsp.set("pitch", 440.0) is None)
   let out = AudioBuffer::filled(64)
   dsp.process(identity_context(), out)
   let expected = @graph.GraphDocument::of([

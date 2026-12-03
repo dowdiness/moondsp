@@ -540,6 +540,21 @@ fn[T, E] bench_expect_err(result : Result[T, E], label : String) -> E {
 }
 
 ///|
+fn[E] bench_expect_rejected(error : E?, label : String) -> E {
+  match error {
+    Some(error) => error
+    None => abort("expected \{label} to reject")
+  }
+}
+
+///|
+fn[E : Show] bench_expect_applied(error : E?) -> Unit {
+  if error is Some(error) {
+    abort("expected controls to apply, got \{error}")
+  }
+}
+
+///|
 fn bench_external_control_binding_rejection(
   b : @bench.T,
   make_bindings : (BenchExternalAuthoringFixture) -> Array[
@@ -732,7 +747,9 @@ test "bench graph: external authoring fixtures compile, bind, and edit" {
       .bindings()
     assert_true(bindings.length() == fixture.control_keys.length())
     let compiled = Dsp::compile(bench_external_template(doc, fixture), ctx).unwrap()
-    compiled.set_all(bench_external_control_batch(fixture, 0.01)).unwrap()
+    bench_expect_applied(
+      compiled.set_all(bench_external_control_batch(fixture, 0.01)),
+    )
     assert_true(
       bench_external_replace_roundtrip(doc, fixture).length() ==
       fixture.nodes.length(),
@@ -805,10 +822,10 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     let compiled = Dsp::compile(bench_external_template(doc, fixture), ctx).unwrap()
     assert_true(
       compiled.set_all(bench_external_invalid_param_batch(fixture, 0.01))
-      is Err(_),
+      is Some(_),
     )
     assert_true(
-      compiled.set_all(bench_external_control_batch(fixture, 0.02)) is Ok(_),
+      compiled.set_all(bench_external_control_batch(fixture, 0.02)) is None,
     )
     let controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
@@ -818,10 +835,10 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     ).unwrap()
     assert_true(
       controller.set_all(bench_external_invalid_param_batch(fixture, 0.03))
-      is Err(_),
+      is Some(_),
     )
     assert_true(
-      controller.set_all(bench_external_control_batch(fixture, 0.04)) is Ok(_),
+      controller.set_all(bench_external_control_batch(fixture, 0.04)) is None,
     )
     assert_true(
       controller.queue_topology_edit(bench_external_invalid_topology_edit())
@@ -879,24 +896,24 @@ test "bench graph: realistic external authoring fixtures compile, bind, and edit
     match fixture.graph_kind {
       MonoExternalGraph => {
         let compiled = Dsp::compile(bench_external_template(doc, fixture), ctx).unwrap()
-        compiled.set_all(controls).unwrap()
+        bench_expect_applied(compiled.set_all(controls))
         let edited_compiled = Dsp::compile(
           bench_external_template(edited_doc, fixture),
           ctx,
         ).unwrap()
-        edited_compiled.set_all(controls).unwrap()
+        bench_expect_applied(edited_compiled.set_all(controls))
       }
       StereoExternalGraph => {
         let compiled = StereoDsp::compile(
           bench_external_template(doc, fixture),
           ctx,
         ).unwrap()
-        compiled.set_all(controls).unwrap()
+        bench_expect_applied(compiled.set_all(controls))
         let edited_compiled = StereoDsp::compile(
           bench_external_template(edited_doc, fixture),
           ctx,
         ).unwrap()
-        edited_compiled.set_all(controls).unwrap()
+        bench_expect_applied(edited_compiled.set_all(controls))
       }
     }
     assert_true(
@@ -951,7 +968,7 @@ test "bench/external_control/apply_param_batch_compiled" (b : @bench.T) {
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      compiled.set_all(controls).unwrap()
+      bench_expect_applied(compiled.set_all(controls))
       b.keep(compiled)
     })
   }
@@ -978,7 +995,7 @@ test "bench/external_control/apply_param_batch_topology_controller" (
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      controller.set_all(controls).unwrap()
+      bench_expect_applied(controller.set_all(controls))
       b.keep(controller)
     })
   }
@@ -1114,7 +1131,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_compiled" (
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      let error = bench_expect_err(
+      let error = bench_expect_rejected(
         compiled.set_all(controls),
         "compiled invalid param batch",
       )
@@ -1144,7 +1161,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      let error = bench_expect_err(
+      let error = bench_expect_rejected(
         controller.set_all(controls),
         "topology-controller invalid param batch",
       )
@@ -1353,7 +1370,7 @@ test "bench/external_control/realistic_apply_param_batch_compiled" (
         b.bench(name=fixture.name, fn() {
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
-          compiled.set_all(controls).unwrap()
+          bench_expect_applied(compiled.set_all(controls))
           b.keep(compiled)
         })
       }
@@ -1365,7 +1382,7 @@ test "bench/external_control/realistic_apply_param_batch_compiled" (
         b.bench(name=fixture.name, fn() {
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
-          compiled.set_all(controls).unwrap()
+          bench_expect_applied(compiled.set_all(controls))
           b.keep(compiled)
         })
       }
@@ -1401,8 +1418,8 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
           match controller.set_all(controls) {
-            Ok(_) => ()
-            Err(error) =>
+            None => ()
+            Some(error) =>
               abort(
                 "expected mono topology controls for \{fixture.name}, got \{error}",
               )
@@ -1426,8 +1443,8 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
           let controls = if use_b.val { controls_b } else { controls_a }
           use_b.val = !use_b.val
           match controller.set_all(controls) {
-            Ok(_) => ()
-            Err(error) =>
+            None => ()
+            Some(error) =>
               abort(
                 "expected stereo topology controls for \{fixture.name}, got \{error}",
               )

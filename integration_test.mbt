@@ -417,8 +417,7 @@ test "compiled stereo graph voice path responds to runtime pan updates" {
   )
 
   assert_true(
-    compiled.set_all([(Param("pan", Position), GRAPH_STEREO_HARD_LEFT)])
-    is Ok(_),
+    compiled.set_all([(Param("pan", Position), GRAPH_STEREO_HARD_LEFT)]) is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -473,7 +472,7 @@ test "compiled stereo graph applies batched control frames" {
       (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
       (Param("post", Amount), HALF_GAIN),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -491,7 +490,7 @@ test "compiled stereo graph applies batched control frames" {
       (Param("pan", Position), GRAPH_STEREO_HARD_RIGHT),
       (Param("clip", Threshold), GRAPH_STEREO_CLIP),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -577,7 +576,7 @@ test "compiled stereo graph stereo biquad retune changes output" {
     retuned.set_all([
       (Param("filter", Cutoff), GRAPH_STEREO_FILTER_RETUNED_CUTOFF),
     ])
-    is Ok(_),
+    is None,
   )
   retuned.process(context, retuned_left, retuned_right)
 
@@ -632,7 +631,7 @@ test "compiled stereo graph stereo delay retune changes output" {
   let retuned_right = @moondsp.AudioBuffer::filled(GRAPH_STEREO_BLOCK_SIZE)
 
   baseline.process(context, baseline_left, baseline_right)
-  assert_true(retuned.set_all([(Param("delay", DelayTime), 0.0)]) is Ok(_))
+  assert_true(retuned.set_all([(Param("delay", DelayTime), 0.0)]) is None)
   retuned.process(context, retuned_left, retuned_right)
 
   assert_true(
@@ -709,7 +708,7 @@ test "compiled stereo graph stereo delay feedback increases tail energy" {
   retuned.process(context, retuned_left, retuned_right)
   assert_true(
     retuned.set_all([(Param("delay", Feedback), GRAPH_STEREO_DELAY_FEEDBACK)])
-    is Ok(_),
+    is None,
   )
   baseline.process(context, baseline_left, baseline_right)
   retuned.process(context, retuned_left, retuned_right)
@@ -931,7 +930,7 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
       (Param("constant", Value), GRAPH_FEEDBACK_RETUNED_CONSTANT),
       (Param("feedback", Amount), GRAPH_FEEDBACK_RETUNED_GAIN),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, second_block)
 
@@ -1038,7 +1037,7 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
       (Param("feedback", Amount), GRAPH_FEEDBACK_RETUNED_GAIN),
       (Param("pan", Position), GRAPH_STEREO_HARD_LEFT),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, second_left, second_right)
 
@@ -1133,7 +1132,7 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
     )
     is Ok(_),
   )
-  assert_true(topology.set_all([(Param("gain", Amount), HALF_GAIN)]) is Ok(_))
+  assert_true(topology.set_all([(Param("gain", Amount), HALF_GAIN)]) is None)
   topology.process(context, first_block)
   topology.process(context, second_block)
   topology.process(context, settled_block)
@@ -1487,8 +1486,7 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
     is Ok(_),
   )
   assert_true(
-    topology.set_all([(Param("pan", Position), GRAPH_STEREO_HARD_LEFT)])
-    is Ok(_),
+    topology.set_all([(Param("pan", Position), GRAPH_STEREO_HARD_LEFT)]) is None,
   )
   topology.process(context, first_left, first_right)
   topology.process(context, second_left, second_right)
@@ -1566,7 +1564,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   ).unwrap()
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
-  assert_true(compiled.set_all([(Gate("env"), 1.0)]) is Ok(_))
+  assert_true(compiled.set_all([(Gate("env"), 1.0)]) is None)
   compiled.process(context, output)
 
   assert_true(
@@ -1574,7 +1572,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   assert_true(integration_any_non_zero(output))
 
-  assert_true(compiled.set_all([(Param("gain", Amount), 0.0)]) is Ok(_))
+  assert_true(compiled.set_all([(Param("gain", Amount), 0.0)]) is None)
   compiled.process(context, output)
 
   assert_true(
@@ -1584,10 +1582,10 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   assert_true(integration_all_zero_from(output, GRAPH_VOICE_DELAY_SAMPLES))
 
   assert_true(
-    compiled.set_all([(Param("gain", Amount), GRAPH_VOICE_GAIN)]) is Ok(_),
+    compiled.set_all([(Param("gain", Amount), GRAPH_VOICE_GAIN)]) is None,
   )
   assert_true(
-    compiled.set_all([(Param("delay", DelayTime), GRAPH_VOICE_DELAY)]) is Ok(_),
+    compiled.set_all([(Param("delay", DelayTime), GRAPH_VOICE_DELAY)]) is None,
   )
   compiled.process(context, output)
 
@@ -1596,7 +1594,7 @@ test "compiled graph voice path stays coherent across gates and runtime updates"
   )
   assert_true(integration_any_non_zero(output))
 
-  assert_true(compiled.set_all([(Gate("env"), 0.0)]) is Ok(_))
+  assert_true(compiled.set_all([(Gate("env"), 0.0)]) is None)
   compiled.process(context, output)
 
   assert_true(
@@ -1668,8 +1666,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
   let output = @moondsp.AudioBuffer::filled(GRAPH_VOICE_BLOCK_SIZE)
 
   assert_true(
-    compiled.set_all([(Gate("env"), 1.0), (Param("gain", Amount), 0.0)])
-    is Ok(_),
+    compiled.set_all([(Gate("env"), 1.0), (Param("gain", Amount), 0.0)]) is None,
   )
   compiled.process(context, output)
 
@@ -1683,7 +1680,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
       (Param("gain", Amount), GRAPH_VOICE_GAIN),
       (Param("delay", DelayTime), 0.0),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, output)
 
@@ -1692,7 +1689,7 @@ test "compiled graph control frames apply batched runtime changes per block" {
   )
   assert_true(integration_any_non_zero(output))
 
-  assert_true(compiled.set_all([(Gate("env"), 0.0)]) is Ok(_))
+  assert_true(compiled.set_all([(Gate("env"), 0.0)]) is None)
   compiled.process(context, output)
 
   assert_true(
@@ -1789,7 +1786,7 @@ test "compiled graph multi-source path responds to runtime biquad retune" {
     retuned.set_all([
       (Param("filter", Cutoff), GRAPH_MULTI_SOURCE_RETUNED_CUTOFF),
     ])
-    is Ok(_),
+    is None,
   )
 
   baseline.process(context, baseline_output)
@@ -1857,7 +1854,7 @@ test "compiled graph runtime high-pass retune changes output directionally" {
 
   assert_true(
     retuned.set_all([(Param("filter", Cutoff), GRAPH_HIGHPASS_RETUNED_CUTOFF)])
-    is Ok(_),
+    is None,
   )
 
   baseline.process(context, baseline_output)
@@ -1928,7 +1925,7 @@ test "compiled graph runtime band-pass retune changes output" {
 
   assert_true(
     retuned.set_all([(Param("filter", Cutoff), GRAPH_BANDPASS_RETUNED_CUTOFF)])
-    is Ok(_),
+    is None,
   )
 
   baseline.process(context, baseline_output)

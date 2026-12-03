@@ -159,12 +159,12 @@ pub fn[K : Eq] DspTopologyController::set(
   self : DspTopologyController[K],
   key : K,
   value : Double,
-) -> Result[Unit, GraphControlError[K]] {
-  let result = self.swap.set(key, value)
-  if result is Ok(_) {
+) -> GraphControlError[K]? {
+  let error = self.swap.set(key, value)
+  if error is None {
     write_document(self.document, self.swap.newest().template, key, value)
   }
-  result
+  error
 }
 
 ///|
@@ -173,15 +173,15 @@ pub fn[K : Eq] DspTopologyController::set(
 pub fn[K : Eq] DspTopologyController::set_all(
   self : DspTopologyController[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
-  let result = self.swap.set_all(controls)
-  if result is Ok(_) {
+) -> GraphControlError[K]? {
+  let error = self.swap.set_all(controls)
+  if error is None {
     let template = self.swap.newest().template
     for control in controls {
       write_document(self.document, template, control.0, control.1)
     }
   }
-  result
+  error
 }
 
 ///|
@@ -270,12 +270,12 @@ pub fn[K : Eq] StereoDspTopologyController::set(
   self : StereoDspTopologyController[K],
   key : K,
   value : Double,
-) -> Result[Unit, GraphControlError[K]] {
-  let result = self.swap.set(key, value)
-  if result is Ok(_) {
+) -> GraphControlError[K]? {
+  let error = self.swap.set(key, value)
+  if error is None {
     write_document(self.document, self.swap.newest().template, key, value)
   }
-  result
+  error
 }
 
 ///|
@@ -283,13 +283,13 @@ pub fn[K : Eq] StereoDspTopologyController::set(
 pub fn[K : Eq] StereoDspTopologyController::set_all(
   self : StereoDspTopologyController[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, GraphControlError[K]] {
-  let result = self.swap.set_all(controls)
-  if result is Ok(_) {
+) -> GraphControlError[K]? {
+  let error = self.swap.set_all(controls)
+  if error is None {
     let template = self.swap.newest().template
     for control in controls {
       write_document(self.document, template, control.0, control.1)
     }
   }
-  result
+  error
 }

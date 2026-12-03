@@ -265,7 +265,7 @@ test "compiled dsp hot swap mirrors runtime param changes into pending graph" {
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   assert_true(
-    hot_swap.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) is Ok(_),
+    hot_swap.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) is None,
   )
   hot_swap.process(context, first_block)
   hot_swap.process(context, second_block)
@@ -317,7 +317,7 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   match hot_swap.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) {
-    Err(UnknownKey(Ctl::Param(name, _))) => @debug.assert_eq(name, "gain")
+    Some(UnknownKey(Ctl::Param(name, _))) => @debug.assert_eq(name, "gain")
     other => fail("expected pending UnknownKey, got \{@debug.to_string(other)}")
   }
   hot_swap.process(context, first_block)
@@ -502,7 +502,7 @@ test "compiled stereo dsp hot swap mirrors pan changes into pending graph" {
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   assert_true(
-    hot_swap.set(Ctl::Param("pan", @graph.GraphParam::Position), 1.0) is Ok(_),
+    hot_swap.set(Ctl::Param("pan", @graph.GraphParam::Position), 1.0) is None,
   )
   hot_swap.process(context, first_left, first_right)
   hot_swap.process(context, second_left, second_right)
@@ -565,7 +565,7 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
   match hot_swap.set(Ctl::Gate("source"), 1.0) {
-    Err(UnknownKey(Ctl::Gate("source"))) => ()
+    Some(UnknownKey(Ctl::Gate("source"))) => ()
     other => fail("expected pending UnknownKey, got \{@debug.to_string(other)}")
   }
 }

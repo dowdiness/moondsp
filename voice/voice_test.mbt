@@ -334,9 +334,9 @@ test "bound voice live control updates one active voice" {
   let before_right = AudioBuffer::filled(4)
   pool.process(ctx, before_left, before_right)
   let before = before_left.get(0)
-  match pool.apply_voice_control_result(handle, Note, 2.0) {
-    Ok(_) => ()
-    Err(_) => assert_true(false)
+  match pool.apply_voice_control(handle, Note, 2.0) {
+    None => ()
+    Some(_) => assert_true(false)
   }
   let after_left = AudioBuffer::filled(4)
   let after_right = AudioBuffer::filled(4)
@@ -358,8 +358,8 @@ test "bound voice live control rejects stale handles" {
   )
   let stale = pool.note_on(fixed([])).unwrap()
   let current = pool.note_on(fixed([])).unwrap()
-  match pool.apply_voice_control_result(stale, Note, 2.0) {
-    Err(@voice.VoiceControlError::InvalidVoiceHandle(handle)) =>
+  match pool.apply_voice_control(stale, Note, 2.0) {
+    Some(@voice.VoiceControlError::InvalidVoiceHandle(handle)) =>
       assert_true(handle == stale)
     _ => assert_true(false)
   }
@@ -383,8 +383,8 @@ test "bound voice live control invalid batch leaves voice unchanged" {
   let before_right = AudioBuffer::filled(4)
   pool.process(ctx, before_left, before_right)
   let before = before_left.get(0)
-  match pool.apply_voice_controls_result(handle, [(Note, 2.0), (Lpf, 3.0)]) {
-    Err(@voice.VoiceControlError::Graph(GraphControlError::UnknownKey(Lpf))) =>
+  match pool.apply_voice_controls(handle, [(Note, 2.0), (Lpf, 3.0)]) {
+    Some(@voice.VoiceControlError::Graph(GraphControlError::UnknownKey(Lpf))) =>
       ()
     _ => assert_true(false)
   }
@@ -415,19 +415,21 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
   let right = AudioBuffer::filled(4)
   pool.process(ctx, left, right)
   let before = left.get(0)
-  assert_invalid_voice_handle(
+  match
     @voice.apply_controls_to_voices([(pool, first), (pool, stale)], [
       (Note, 2.0),
-    ]),
-    stale,
-  )
+    ]) {
+    Some(@voice.VoiceControlError::InvalidVoiceHandle(handle)) =>
+      assert_true(handle == stale)
+    _ => assert_true(false)
+  }
   left.fill(0.0)
   right.fill(0.0)
   pool.process(ctx, left, right)
   assert_eq(left.get(0), before)
   match
     @voice.apply_controls_to_voices([(pool, first), (pool, stale)], [(Lpf, 2.0)]) {
-    Err(@voice.VoiceControlError::Graph(GraphControlError::UnknownKey(Lpf))) =>
+    Some(@voice.VoiceControlError::Graph(GraphControlError::UnknownKey(Lpf))) =>
       ()
     _ => fail("earlier graph rejection must precede later stale handle")
   }
@@ -449,7 +451,7 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
     @voice.apply_controls_to_voices([(pool, first), (pool, second)], [
       (Note, 2.0),
     ]) {
-    Err(@voice.VoiceControlError::Graph(GraphControlError::UnknownKey(Note))) =>
+    Some(@voice.VoiceControlError::Graph(GraphControlError::UnknownKey(Note))) =>
       ()
     _ => fail("later voice must reject unsupported parameter")
   }
@@ -477,9 +479,9 @@ test "bound voice live control leaves future voice template unchanged" {
   let before_right = AudioBuffer::filled(4)
   pool.process(ctx, before_left, before_right)
   let template_output = before_left.get(0)
-  match pool.apply_voice_control_result(first, Note, 2.0) {
-    Ok(_) => ()
-    Err(_) => assert_true(false)
+  match pool.apply_voice_control(first, Note, 2.0) {
+    None => ()
+    Some(_) => assert_true(false)
   }
   assert_true(pool.kill_result(first) is Ok(_))
   let future = pool.note_on(fixed([])).unwrap()

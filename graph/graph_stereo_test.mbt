@@ -71,7 +71,7 @@ test "compiled stereo dsp preserves constant-fed mono gain controls" {
   assert_true((right_output.get(0) - 1.5 * PAN_CENTER_GAIN).abs() < 0.000000001)
 
   assert_true(
-    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), 2.0) is Ok(_),
+    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), 2.0) is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -222,7 +222,7 @@ test "compiled stereo dsp apply_control updates pan position" {
 
   assert_true(
     compiled.set(Ctl::Param("pan", @graph.GraphParam::Position), PAN_HARD_RIGHT)
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -254,14 +254,14 @@ test "compiled stereo dsp runtime params update stereo gain and clip" {
       Ctl::Param("stereo_gain", @graph.GraphParam::Amount),
       HALF_GAIN,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
     compiled.set(
       Ctl::Param("stereo_clip", @graph.GraphParam::Threshold),
       STEREO_CLIP_THRESHOLD,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -303,11 +303,10 @@ test "compiled stereo dsp runtime params update stereo biquad" {
       Ctl::Param("stereo_filter", @graph.GraphParam::Cutoff),
       HALF_GAIN * LOWPASS_CUTOFF,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
-    compiled.set(Ctl::Param("stereo_filter", @graph.GraphParam::Q), 1.2)
-    is Ok(_),
+    compiled.set(Ctl::Param("stereo_filter", @graph.GraphParam::Q), 1.2) is None,
   )
   compiled.process(context, retuned_left, retuned_right)
 
@@ -339,7 +338,7 @@ test "compiled stereo dsp runtime params update stereo delay" {
       Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
       DELAY_TIME,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -382,7 +381,7 @@ test "compiled stereo dsp runtime params update stereo delay feedback" {
       Ctl::Param("stereo_delay", @graph.GraphParam::Feedback),
       DELAY_FEEDBACK,
     )
-    is Ok(_),
+    is None,
   )
   baseline.process(context, baseline_left, baseline_right)
   retuned.process(context, retuned_left, retuned_right)
@@ -415,7 +414,7 @@ test "compiled stereo dsp apply_controls updates pan and source together" {
       (Ctl::Param("constant", @graph.GraphParam::Value), HALF_GAIN),
       (Ctl::Param("pan", @graph.GraphParam::Position), PAN_CENTER),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, left_output, right_output)
 
@@ -453,7 +452,7 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
       Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
       -1.0 / STANDARD_SAMPLE_RATE,
     )
-    is Err(_),
+    is Some(_),
   )
   // Exceeding max must be rejected
   assert_true(
@@ -461,7 +460,7 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
       Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
       5.0 / STANDARD_SAMPLE_RATE,
     )
-    is Err(_),
+    is Some(_),
   )
   // Valid value must be accepted
   assert_true(
@@ -469,7 +468,7 @@ test "compiled stereo dsp rejects out-of-bounds delay time via set_param" {
       Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
       3.0 / STANDARD_SAMPLE_RATE,
     )
-    is Ok(_),
+    is None,
   )
 }
 
@@ -495,7 +494,7 @@ test "compiled dsp folds stereo graph back to mono output" {
   }
   assert_true(
     compiled.set(Ctl::Param("mixdown", @graph.GraphParam::Amount), 1.0)
-    is Err(_),
+    is Some(_),
   )
 }
 
@@ -521,14 +520,14 @@ test "compiled dsp runtime params update stereo document before mixdown" {
       Ctl::Param("stereo_gain", @graph.GraphParam::Amount),
       HALF_GAIN,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
     compiled.set(
       Ctl::Param("stereo_clip", @graph.GraphParam::Threshold),
       STEREO_CLIP_THRESHOLD,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, output)
 
@@ -540,7 +539,7 @@ test "compiled dsp runtime params update stereo document before mixdown" {
       (Ctl::Param("stereo_gain", @graph.GraphParam::Amount), UNIT_SAMPLE),
       (Ctl::Param("stereo_clip", @graph.GraphParam::Threshold), UNIT_SAMPLE),
     ])
-    is Ok(_),
+    is None,
   )
 }
 
@@ -573,11 +572,10 @@ test "compiled dsp runtime params update stereo biquad before mixdown" {
       Ctl::Param("stereo_filter", @graph.GraphParam::Cutoff),
       HALF_GAIN * LOWPASS_CUTOFF,
     )
-    is Ok(_),
+    is None,
   )
   assert_true(
-    compiled.set(Ctl::Param("stereo_filter", @graph.GraphParam::Q), 1.2)
-    is Ok(_),
+    compiled.set(Ctl::Param("stereo_filter", @graph.GraphParam::Q), 1.2) is None,
   )
   compiled.process(context, output)
 
@@ -637,7 +635,7 @@ test "compiled dsp runtime params update stereo delay before mixdown" {
       Ctl::Param("stereo_delay", @graph.GraphParam::DelayTime),
       DELAY_TIME,
     )
-    is Ok(_),
+    is None,
   )
   compiled.process(context, output)
 
@@ -675,7 +673,7 @@ test "compiled dsp runtime params update stereo delay feedback before mixdown" {
       Ctl::Param("stereo_delay", @graph.GraphParam::Feedback),
       DELAY_FEEDBACK,
     )
-    is Ok(_),
+    is None,
   )
   baseline.process(context, baseline_output)
   retuned.process(context, retuned_output)

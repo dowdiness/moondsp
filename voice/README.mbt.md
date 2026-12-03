@@ -37,7 +37,7 @@ compiled DSP graph execution:
 |---|---|---|
 | **Voice Pools** | `BoundVoicePool` | `BoundVoicePool(...)`, `BoundVoicePool::set_template`, `BoundVoicePool::process`, `BoundVoicePool::process_with_send` |
 | **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteGate` | `BoundVoicePool::note_on`, `BoundVoicePool::note_off`, `BoundVoicePool::kill_result`, `BoundVoicePool::note_gate` |
-| **Voice Control & Pan** | `BoundVoicePool` | `BoundVoicePool::set_voice_pan_result`, `BoundVoicePool::set_voice_send_result`, `BoundVoicePool::apply_voice_control_result`, `BoundVoicePool::apply_voice_controls_result`, `apply_controls_to_voices` |
+| **Voice Control & Pan** | `BoundVoicePool` | `BoundVoicePool::set_voice_pan_result`, `BoundVoicePool::set_voice_send_result`, `BoundVoicePool::apply_voice_control`, `BoundVoicePool::apply_voice_controls`, `apply_controls_to_voices` |
 | **Inspection & Safety** | `BoundVoicePool` | `BoundVoicePool::active_voice_count`, `BoundVoicePool::voice_state`, `BoundVoicePool::last_sanitized_count` |
 | **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, orphan ADSR envelopes, compile failures, or stale `VoiceHandle` values |
 
@@ -176,7 +176,7 @@ already sounding keep their compiled graph and its bindings.
 The graph built for template admission is retained for the next note. Binding
 admission and template adoption do not compile that graph a second time.
 
-`apply_voice_controls_result` and `apply_controls_to_voices` set keyed controls
+`apply_voice_controls` and `apply_controls_to_voices` set keyed controls
 on sounding voices: each voice's graph checks the whole batch first, so a
 rejected batch changes no voice. A key's voice-frame targets take the nearest
 value their parameter accepts.

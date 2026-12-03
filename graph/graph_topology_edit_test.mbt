@@ -285,7 +285,7 @@ test "compiled dsp topology controller mirrors runtime params into queued edit" 
     is Ok(_),
   )
   assert_true(
-    topology.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) is Ok(_),
+    topology.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) is None,
   )
   topology.process(context, first_block)
   topology.process(context, second_block)
@@ -360,7 +360,7 @@ test "compiled dsp topology controller rejected control batch leaves the documen
       (Ctl::Param("gain", @graph.GraphParam::Amount), 0.5),
       (Ctl::Param("missing", @graph.GraphParam::Amount), 0.5),
     ]) {
-    Err(UnknownKey(Ctl::Param("missing", Amount))) => ()
+    Some(UnknownKey(Ctl::Param("missing", Amount))) => ()
     other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
   }
   assert_true(
@@ -399,7 +399,7 @@ test "compiled dsp topology controller preserves runtime params across later top
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(
-    topology.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) is Ok(_),
+    topology.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) is None,
   )
   assert_true(
     topology.queue_topology_edit(
@@ -1059,7 +1059,7 @@ test "compiled stereo dsp topology controller mirrors runtime params into queued
     is Ok(_),
   )
   assert_true(
-    topology.set(Ctl::Param("pan", @graph.GraphParam::Position), -1.0) is Ok(_),
+    topology.set(Ctl::Param("pan", @graph.GraphParam::Position), -1.0) is None,
   )
   topology.process(context, first_left, first_right)
   topology.process(context, second_left, second_right)
@@ -1100,7 +1100,7 @@ test "compiled stereo dsp topology controller set reports invalid value" {
 
   match
     topology.set(Ctl::Param("pan", @graph.GraphParam::Position), 0.0 / 0.0) {
-    Err(InvalidParamValue(Ctl::Param("pan", Position), "pan", Position, _)) =>
+    Some(InvalidParamValue(Ctl::Param("pan", Position), "pan", Position, _)) =>
       ()
     other => fail("expected InvalidParamValue, got \{@debug.to_string(other)}")
   }
@@ -1227,7 +1227,7 @@ test "compiled stereo dsp topology controller preserves runtime params across la
 
   assert_true(
     topology.set_all([(Ctl::Param("pan", @graph.GraphParam::Position), -1.0)])
-    is Ok(_),
+    is None,
   )
   assert_true(
     topology.queue_topology_edit(

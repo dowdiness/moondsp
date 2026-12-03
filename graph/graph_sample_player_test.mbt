@@ -77,17 +77,17 @@ test "a sample player rejects non-finite params in a document and at runtime" {
     ),
     context,
   ).unwrap()
-  assert_true(graph.set(Ctl::Param("player", Speed), 2.0) is Ok(_))
+  assert_true(graph.set(Ctl::Param("player", Speed), 2.0) is None)
   assert_true(
     graph.set(Ctl::Param("player", Pitch), nan)
-    is Err(InvalidParamValue(_, _, _, _)),
+    is Some(InvalidParamValue(_, _, _, _)),
   )
   assert_true(
     graph.set(Ctl::Param("player", End), nan)
-    is Err(InvalidParamValue(_, _, _, _)),
+    is Some(InvalidParamValue(_, _, _, _)),
   )
   assert_true(
-    graph.set(Ctl::Param("player", DelayTime), 1.0) is Err(UnknownKey(_)),
+    graph.set(Ctl::Param("player", DelayTime), 1.0) is Some(UnknownKey(_)),
   )
 }
 

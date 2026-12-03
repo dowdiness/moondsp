@@ -10,7 +10,7 @@ fn units_render(
   let dsp = @graph.Dsp::compile(controlled(doc), ctx).unwrap()
   for entry in doc.entries() {
     if entry.1.kind() is Adsr {
-      dsp.set(Ctl::Gate(entry.0), 1.0).unwrap()
+      assert_true(dsp.set(Ctl::Gate(entry.0), 1.0) is None)
     }
   }
   let out = AudioBuffer::filled(64)
@@ -76,7 +76,7 @@ test "a delay time set at run time is in seconds" {
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let dsp = @graph.Dsp::compile(controlled(doc), ctx).unwrap()
-  dsp.set(Ctl::Param("late", DelayTime), 0.002).unwrap()
+  assert_true(dsp.set(Ctl::Param("late", DelayTime), 0.002) is None)
   let out = AudioBuffer::filled(64)
   let samples = []
   for _ in 0..<4 {

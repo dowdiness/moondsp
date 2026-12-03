@@ -129,7 +129,7 @@ test "Mini graph boundary: sound selects template and controls resolve" {
     (Hpf, 80.0),
     (Gain, 0.5),
   ])
-  bd.runtime.set_all(resolved).unwrap()
+  assert_true(bd.runtime.set_all(resolved) is None)
   let output = @moondsp.AudioBuffer::filled(16)
   bd.runtime.process(ctx, output)
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))

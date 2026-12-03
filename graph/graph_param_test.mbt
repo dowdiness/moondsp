@@ -207,10 +207,7 @@ fn param_context() -> DspContext raise {
 /// its parameters through one of the public control paths.
 priv struct ParamRig {
   process : () -> Array[Double]
-  set : (@graph.GraphParam, Double) -> Result[
-    Unit,
-    @graph.GraphControlError[Ctl],
-  ]
+  set : (@graph.GraphParam, Double) -> @graph.GraphControlError[Ctl]?
   gate : (Bool) -> Unit
 }
 
@@ -318,7 +315,7 @@ fn setting_matches_authoring(seed : Int32) -> Bool raise {
         gen.next(2) == 0,
         ctx,
       )
-      guard (set.set)(param, value) is Ok(_) &&
+      guard (set.set)(param, value) is None &&
         param_runs(authored, case.gated) == param_runs(set, case.gated) else {
         return false
       }

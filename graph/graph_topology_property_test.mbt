@@ -231,8 +231,8 @@ fn edits_match_model(seed : Int32) -> Bool raise {
     guard start[at] is (name, Amp(input, _)) else { abort("not a gain") }
     let amount = gen.between(0.1, 1.5)
     match controller.set(Ctl::Param(name, Amount), amount) {
-      Ok(_) => start[at] = (name, Amp(input, amount))
-      Err(_) => return false
+      None => start[at] = (name, Amp(input, amount))
+      Some(_) => return false
     }
   }
   let topology = edits.map(edit => {

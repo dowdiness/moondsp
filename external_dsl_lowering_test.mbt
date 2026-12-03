@@ -57,7 +57,7 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
   ).unwrap()
   @debug.assert_eq(template.bindings().length(), 2)
   let compiled = @moondsp.Dsp::compile(template, context).unwrap()
-  compiled.set_all([("freq", 660.0), ("gain", 0.25)]).unwrap()
+  assert_true(compiled.set_all([("freq", 660.0), ("gain", 0.25)]) is None)
   let output = @moondsp.AudioBuffer::filled(16)
   compiled.process(context, output)
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))

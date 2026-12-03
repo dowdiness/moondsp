@@ -91,11 +91,12 @@ pub fn[K] MountedGraph::pause(
 
 ///|
 /// Set a keyed batch on the mounted graph, or change nothing when the graph
-/// rejects a control. Raises only when the mount or its engine is gone.
+/// rejects a control: `None` when applied, otherwise the graph's reason.
+/// Raises only when the mount or its engine is gone.
 pub fn[K : Eq] MountedGraph::set_all(
   self : MountedGraph[K],
   controls : Array[(K, Double)],
-) -> Result[Unit, @graph.GraphControlError[K]] raise GraphEngineError {
+) -> @graph.GraphControlError[K]? raise GraphEngineError {
   let graph = self.raw.graph() catch { error => raise lifecycle_error(error) }
   graph.set_all(controls)
 }

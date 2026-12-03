@@ -90,9 +90,12 @@ pub fn process_compiled_block(
     return set_browser_init_error("compiled.process")
   }
   let graph = compiled.graph_val()
-  match graph.set_all([("osc", freq), ("gain", gain)]) {
-    Ok(_) => ()
-    Err(error) => return set_browser_control_error("compiled.process", error)
+  // Set each key on its own: a batch literal would allocate every block.
+  if graph.set("osc", freq) is Some(error) {
+    return set_browser_control_error("compiled.process", error)
+  }
+  if graph.set("gain", gain) is Some(error) {
+    return set_browser_control_error("compiled.process", error)
   }
   graph.process(compiled.ctx_val(), compiled.output.get())
   clear_browser_error()

@@ -40,7 +40,7 @@ test "compiled dsp runtime gain update retunes accepted feedback cycle" {
   compiled.process(context, baseline_output)
   assert_true(
     compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), QUARTER_SAMPLE)
-    is Ok(_),
+    is None,
   )
   compiled.process(context, retuned_output)
 
@@ -115,7 +115,7 @@ test "compiled dsp runtime delay update matches fixed feedback loop compile" {
       Ctl::Param("delay", @graph.GraphParam::DelayTime),
       DELAY_TIME,
     )
-    is Ok(_),
+    is None,
   )
   runtime_compiled.process(context, runtime_output)
   fixed_compiled.process(context, fixed_output)
@@ -181,7 +181,7 @@ test "compiled dsp runtime biquad update matches fixed feedback loop compile" {
       Ctl::Param("filter", @graph.GraphParam::Cutoff),
       retuned_cutoff,
     )
-    is Ok(_),
+    is None,
   )
   runtime_compiled.process(context, runtime_output)
   fixed_compiled.process(context, fixed_output)
@@ -252,7 +252,7 @@ test "compiled stereo dsp runtime gain update retunes accepted mono feedback cyc
   compiled.process(context, baseline_left, baseline_right)
   assert_true(
     compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), QUARTER_SAMPLE)
-    is Ok(_),
+    is None,
   )
   compiled.process(context, retuned_left, retuned_right)
 

@@ -116,8 +116,8 @@ fn PatternScheduler::apply_matching_voice_effect_result(
         self.pools,
       )
       match @moondsp.apply_controls_to_voices(voices, batch.borrow()) {
-        Err(error) => Err(error)
-        Ok(_) =>
+        Some(error) => Err(error)
+        None =>
           Ok({ retuned_voice_count: voices.length(), detached_note_count: 0, })
       }
     }

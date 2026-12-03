@@ -16,7 +16,7 @@ test "compiled dsp preserves constant-fed gain controls and reset" {
   @debug.assert_eq(output.get(0), 1.5)
 
   assert_true(
-    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), 2.0) is Ok(_),
+    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), 2.0) is None,
   )
   compiled.process(context, output)
 
@@ -50,7 +50,7 @@ test "compiled dsp preserves constant-fed clip controls" {
   @debug.assert_eq(output.get(0), 3.0)
 
   assert_true(
-    compiled.set(Ctl::Param("clip", @graph.GraphParam::Threshold), 7.0) is Ok(_),
+    compiled.set(Ctl::Param("clip", @graph.GraphParam::Threshold), 7.0) is None,
   )
   compiled.process(context, output)
 
@@ -82,11 +82,11 @@ test "compiled dsp runtime param update changes delay length" {
 
   assert_true(
     compiled.set(Ctl::Param("constant", @graph.GraphParam::Value), UNIT_SAMPLE)
-    is Ok(_),
+    is None,
   )
   assert_true(
     compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), DELAY_TIME)
-    is Ok(_),
+    is None,
   )
   compiled.process(context, output)
 
@@ -115,7 +115,7 @@ test "compiled dsp reset restores runtime delay parameters" {
 
   assert_true(
     compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), DELAY_TIME)
-    is Ok(_),
+    is None,
   )
   compiled.reset_runtime_state()
   compiled.process(context, output)
@@ -154,7 +154,7 @@ test "compiled dsp applies mixed control batches in order" {
       (Ctl::Param("constant", @graph.GraphParam::Value), HALF_GAIN),
       (Ctl::Gate("env"), 1.0),
     ])
-    is Ok(_),
+    is None,
   )
   compiled.process(context, output)
 
@@ -211,7 +211,7 @@ test "a rejected batch opens no gate" {
       (Ctl::Gate("env"), 1.0),
       (Ctl::Param("constant", @graph.GraphParam::Value), 0.0 / 0.0),
     ])
-    is Err(_),
+    is Some(_),
   )
   assert_eq(rendered(dsp), [0.0, 0.0, 0.0, 0.0])
 }
@@ -219,20 +219,20 @@ test "a rejected batch opens no gate" {
 ///|
 test "a batch's gates act in the order written" {
   let opened = enveloped_unit()
-  assert_true(opened.set(Ctl::Gate("env"), 1.0) is Ok(_))
+  assert_true(opened.set(Ctl::Gate("env"), 1.0) is None)
   let off_then_on = enveloped_unit()
   assert_true(
     off_then_on.set_all([(Ctl::Gate("env"), 0.0), (Ctl::Gate("env"), 1.0)])
-    is Ok(_),
+    is None,
   )
   assert_eq(rendered(off_then_on), rendered(opened))
   let closed = enveloped_unit()
-  assert_true(closed.set(Ctl::Gate("env"), 1.0) is Ok(_))
-  assert_true(closed.set(Ctl::Gate("env"), 0.0) is Ok(_))
+  assert_true(closed.set(Ctl::Gate("env"), 1.0) is None)
+  assert_true(closed.set(Ctl::Gate("env"), 0.0) is None)
   let on_then_off = enveloped_unit()
   assert_true(
     on_then_off.set_all([(Ctl::Gate("env"), 1.0), (Ctl::Gate("env"), 0.0)])
-    is Ok(_),
+    is None,
   )
   assert_eq(rendered(on_then_off), rendered(closed))
 }
@@ -245,12 +245,12 @@ test "validating a batch changes nothing" {
       (Ctl::Param("constant", @graph.GraphParam::Value), 0.5),
       (Ctl::Gate("env"), 1.0),
     ])
-    is Ok(_),
+    is None,
   )
   assert_eq(rendered(validated), [0.0, 0.0, 0.0, 0.0])
   let opened = enveloped_unit()
-  assert_true(validated.set(Ctl::Gate("env"), 1.0) is Ok(_))
-  assert_true(opened.set(Ctl::Gate("env"), 1.0) is Ok(_))
+  assert_true(validated.set(Ctl::Gate("env"), 1.0) is None)
+  assert_true(opened.set(Ctl::Gate("env"), 1.0) is None)
   assert_eq(rendered(validated), rendered(opened))
 }
 
@@ -273,7 +273,7 @@ test "compiled dsp rejects invalid control batches without partial updates" {
       (Ctl::Param("gain", @graph.GraphParam::Amount), HALF_GAIN),
       (Ctl::Param("gain", @graph.GraphParam::DelayTime), DELAY_TIME),
     ])
-    is Err(_),
+    is Some(_),
   )
 
   compiled.process(context, output)
@@ -299,7 +299,7 @@ test "compiled dsp set reports an unknown key" {
 
   match
     compiled.set(Ctl::Param("missing", @graph.GraphParam::Amount), HALF_GAIN) {
-    Err(UnknownKey(Ctl::Param("missing", Amount))) => ()
+    Some(UnknownKey(Ctl::Param("missing", Amount))) => ()
     other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
   }
 }
@@ -321,7 +321,7 @@ test "compiled dsp set reports an invalid value" {
   let compiled = @graph.Dsp::compile(controlled(doc), context).unwrap()
 
   match compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 1.5) {
-    Err(
+    Some(
       InvalidParamValue(
         Ctl::Param("delay", DelayTime),
         "delay",
@@ -352,7 +352,7 @@ test "compiled dsp apply_controls is transactional" {
       (Ctl::Param("gain", @graph.GraphParam::Amount), HALF_GAIN),
       (Ctl::Param("gain", @graph.GraphParam::DelayTime), DELAY_TIME),
     ]) {
-    Err(UnknownKey(Ctl::Param("gain", DelayTime))) => ()
+    Some(UnknownKey(Ctl::Param("gain", DelayTime))) => ()
     other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
   }
 
@@ -402,29 +402,29 @@ test "compiled dsp runtime param update rejects unsupported or invalid values" {
       Ctl::Param("constant", @graph.GraphParam::DelayTime),
       DELAY_TIME,
     )
-    is Err(_),
+    is Some(_),
   )
   assert_true(
     compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 1.5)
-    is Err(_),
+    is Some(_),
   )
   assert_true(
     compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 0.0 / 0.0)
-    is Err(_),
+    is Some(_),
   )
   assert_true(
     compiled.set(
       Ctl::Param("delay", @graph.GraphParam::Feedback),
       INVALID_DELAY_FEEDBACK,
     )
-    is Err(_),
+    is Some(_),
   )
   assert_true(
     compiled.set(
       Ctl::Param("delay", @graph.GraphParam::Feedback),
       CLAMPED_HIGH_DELAY_FEEDBACK,
     )
-    is Err(_),
+    is Some(_),
   )
 
   compiled.process(context, output)
@@ -472,7 +472,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
         let (accepted, valid, next) = match kind % 4U {
           0U =>
             (
-              compiled.set_all([set(first)]) is Ok(_),
+              compiled.set_all([set(first)]) is None,
               @dsp.is_finite(first),
               first,
             )
@@ -482,13 +482,13 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
                 Ctl::Param("osc", @graph.GraphParam::Frequency),
                 first,
               )
-              is Ok(_),
+              is None,
               @dsp.is_finite(first),
               first,
             )
           2U =>
             (
-              compiled.set_all([set(first), set(second)]) is Ok(_),
+              compiled.set_all([set(first), set(second)]) is None,
               @dsp.is_finite(first) && @dsp.is_finite(second),
               second,
             )
@@ -549,11 +549,11 @@ test "compiled dsp runtime param update rejects invalid biquad values" {
       Ctl::Param("filter", @graph.GraphParam::Cutoff),
       INVALID_NYQUIST_CUTOFF,
     )
-    is Err(_),
+    is Some(_),
   )
   assert_true(
     compiled.set(Ctl::Param("filter", @graph.GraphParam::Q), ZERO_SAMPLE)
-    is Err(_),
+    is Some(_),
   )
   compiled.process(context, output)
 
@@ -588,7 +588,7 @@ test "compiled dsp rejects a negative delay time via set_param" {
       Ctl::Param("delay", @graph.GraphParam::DelayTime),
       -1.0 / STANDARD_SAMPLE_RATE,
     )
-    is Err(_),
+    is Some(_),
   )
   // Verify the node still works with the original valid delay time
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -622,7 +622,7 @@ test "compiled dsp rejects a delay time exceeding max delay via set_param" {
       Ctl::Param("delay", @graph.GraphParam::DelayTime),
       5.0 / STANDARD_SAMPLE_RATE,
     )
-    is Err(_),
+    is Some(_),
   )
 }
 
@@ -648,13 +648,12 @@ test "compiled dsp accepts a valid delay time within bounds via set_param" {
 
   // A delay time of 0 (lower bound) is valid
   assert_true(
-    compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 0.0)
-    is Ok(_),
+    compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 0.0) is None,
   )
   // A delay time equal to the max delay (upper bound) is valid
   assert_true(
     compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), MAX_DELAY)
-    is Ok(_),
+    is None,
   )
   // A mid-range delay time is valid
   assert_true(
@@ -662,6 +661,6 @@ test "compiled dsp accepts a valid delay time within bounds via set_param" {
       Ctl::Param("delay", @graph.GraphParam::DelayTime),
       3.0 / STANDARD_SAMPLE_RATE,
     )
-    is Ok(_),
+    is None,
   )
 }
