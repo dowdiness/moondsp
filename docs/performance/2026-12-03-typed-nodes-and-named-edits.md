@@ -24,3 +24,20 @@ Date: 2026-12-03. Base: `refactor/bound-template` (#359). Change: `refactor/type
 - Authoring diagnostics are slower because `GraphDocument::of` now checks every parameter's domain, which compile no longer repeats.
 - Block processing is within ±10%, mixed by voice.
 - Rendering stays allocation-free per block (`scripts/check-render-allocations.sh`). Its fixed setup counts rose (render_feedback 173 → 364, render_hot_swap 245 → 413) from the per-graph parameter cells. The CLAP audio-thread audit stays at zero, and the Player source and signal audits match the base.
+
+## Non-finite samples replaced only at owner outputs (#349 step 13)
+
+Date: 2026-12-04. Base: `refactor/graph-capabilities` at `30b0095`. Change: `13b8280`.
+`moon bench -p dowdiness/moondsp/graph --target wasm-gc --release`, **one run each** (µs, mean ± σ of 10 batches). A single run per side: treat the ratios as indicative, not settled.
+
+| Benchmark | Base | Change | Ratio |
+|---|---:|---:|---:|
+| process/fm_voice/64 | 3.58 ± 0.13 | 2.61 ± 0.02 | 0.73 |
+| process/fm_voice/128 | 6.89 ± 0.03 | 5.28 ± 0.36 | 0.77 |
+| process/fm_voice/256 | 13.68 ± 0.21 | 10.09 ± 0.07 | 0.74 |
+| process/full_voice/64 | 2.63 ± 0.01 | 1.71 ± 0.01 | 0.65 |
+| process/full_voice/128 | 5.08 ± 0.04 | 3.23 ± 0.01 | 0.64 |
+| process/full_voice/256 | 9.87 ± 0.04 | 6.29 ± 0.03 | 0.64 |
+
+- `AudioBuffer::set` no longer checks every written sample for finiteness; each owner checks its output once per block.
+- Graph PCM fingerprints and the Player source and signal audits (PCM hash and construction counts) match the base; render probes and the CLAP audio-thread audit stay allocation-free.
