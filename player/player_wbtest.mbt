@@ -193,8 +193,8 @@ test "source tempo commits at unchanged musical position" {
   assert_eq(player.scheduler.bpm(), 90.0)
   render_blocks(player, 1)
   assert_eq(
-    player.scheduler.current_block().unwrap().logical_arc.begin,
-    @pattern.Rational(512L * 120L + 128L * 90L, 11520000L),
+    player.scheduler.cycle_position(),
+    @pattern.Rational(512L * 120L + 128L * 90L, 11520000L).to_double(),
   )
 }
 

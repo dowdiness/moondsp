@@ -697,3 +697,32 @@ test "a layer added while playing starts its fade where it enters" {
 fn scale(n : Int32) -> @pattern.TimeScale {
   @pattern.TimeScale::new(@pattern.Rational::from_int(n)).unwrap()
 }
+
+///|
+test "playback is idle exactly when nothing can sound from now on" {
+  let silent = PlaybackState()
+  assert_true(silent.is_idle())
+  accept(silent, [], 0)
+  assert_true(silent.is_idle())
+  assert_eq(notes(silent, 0, 100), [])
+
+  let ending = PlaybackState()
+  ending.queue(finite_occurrence_score(None))
+  assert_false(ending.is_idle())
+  ending.commit_pending(@pattern.Rational::from_int(0))
+  // A skipped occurrence never sounds, so it does not keep a song playing.
+  ending.queue(finite_occurrence_score(Some(2)))
+  ending.commit_pending(@pattern.Rational::from_int(3))
+  assert_false(ending.is_idle())
+  assert_eq(notes(ending, 7, 8), [40, 41])
+  ending.commit_pending(@pattern.Rational::from_int(8))
+  assert_true(ending.is_idle())
+  assert_eq(notes(ending, 8, 100), [])
+  assert_eq(ending.skipped_entry_count(), 1)
+
+  let repeating = PlaybackState()
+  repeating.queue(finite_occurrence_score(None, repeat=true))
+  repeating.commit_pending(@pattern.Rational::from_int(8))
+  assert_false(repeating.is_idle())
+  assert_eq(notes(repeating, 8, 9), [40, 41])
+}

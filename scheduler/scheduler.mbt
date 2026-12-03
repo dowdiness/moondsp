@@ -25,7 +25,7 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 
 ///|
 pub struct PatternScheduler {
-  priv mut clock : @transport.Clock
+  priv clock : @transport.Playhead
   priv block_frames : @transport.BlockFrames
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
@@ -35,8 +35,8 @@ pub struct PatternScheduler {
   priv scratch_right : @moondsp.AudioBuffer
   priv scratch_send_left : @moondsp.AudioBuffer
   priv scratch_send_right : @moondsp.AudioBuffer
-  priv mut previous_events : Array[@playback.PlaybackSourcedEvent]
-  priv mut previous_clock : @transport.Clock
+  /// Events whose onset ceil puts at the first sample of the next block.
+  priv carried : Array[@playback.PlaybackSourcedEvent]
   priv ctx : @moondsp.DspContext
   priv owner : VoicePools
   priv pools : Array[@moondsp.VoicePool]
@@ -75,7 +75,7 @@ pub fn PatternScheduler::PatternScheduler(
     block_size=ctx.block_size(),
   ).unwrap_or_error()
   {
-    clock,
+    clock: @transport.Playhead(clock),
     block_frames,
     max_query_window,
     last_error: None,
@@ -84,8 +84,7 @@ pub fn PatternScheduler::PatternScheduler(
     scratch_right: ctx.make_buffer(),
     scratch_send_left: ctx.make_buffer(),
     scratch_send_right: ctx.make_buffer(),
-    previous_events: [],
-    previous_clock: clock,
+    carried: [],
     ctx,
     owner,
     pools,
@@ -110,100 +109,64 @@ pub fn PatternScheduler::max_query_window(
 }
 
 ///|
-/// Gate-off all notes whose end sample has been reached, then remove them.
-/// Block rendering calls this at each event boundary, including note endings.
-pub fn PatternScheduler::expire_notes_at(
-  self : PatternScheduler,
-  time : PerformanceTime,
-) -> Unit {
-  self.active_notes.expire_at_sample(self.pools, time.sample)
-}
-
-///|
-/// Expire at a musical position on the current clock.
-pub fn PatternScheduler::expire_notes(
-  self : PatternScheduler,
-  arc : @pattern.TimeSpan,
-) -> Result[Unit, TransportError] {
-  let sample = match self.clock.sample_at(arc.begin) {
-    Ok(sample) => sample
-    Err(e) => return Err(e)
-  }
-  self.expire_notes_at(PerformanceTime(sample))
-  Ok(())
-}
-
-///|
 fn PatternScheduler::process_single_event(
   self : PatternScheduler,
-  event : @pattern.Event[@score.ScoreEvent],
-  origin : @model.VoiceOrigin,
-  source : @pattern.EventWithOrigin[@score.ScoreEvent]?,
-  controls : @pattern.Controls,
+  sourced : @playback.PlaybackSourcedEvent,
+  whole : @pattern.TimeSpan,
   onset_sample : Int64,
-  arc : @pattern.TimeSpan,
 ) -> Unit {
-  match event.whole {
-    None => ()
-    Some(whole) =>
-      if !arc.contains(whole.begin) {
-        ()
-      } else {
-        // The pool's bindings decide what each key sets and in which unit.
-        let controls = NoteOnControls::{ sound: event.value.sound, controls, }
-        let id = (self.route)(event.value.sound)
-        guard physical_equal(id.owner, self.owner) &&
-          id.index < self.pools.length() else {
-          self.rejected_notes += 1
-          return
-        }
-        let instrument = id.index
-        let pool = self.pools[instrument]
-        guard pool.note_on(controls, self.started) is None else {
-          self.rejected_notes += 1
-          return
-        }
-        let started = self.started
-        let handle = started.handle()
-        let gate = started.gate()
-        let endpoint = match gate {
-          EventEnd => self.clock.sample_at(whole.end_)
-          AfterSeconds =>
-            physical_gate_end(
-              self.clock,
-              whole.begin,
-              started.seconds(),
-              self.ctx.sample_rate().hz(),
-            )
-        }
-        let end_sample = match endpoint {
-          Ok(sample) => sample
-          Err(e) => {
-            // A note with no end sample cannot be released: it never sounds.
-            ignore(pool.kill(handle))
-            self.last_error = Some(e)
-            return
-          }
-        }
-        let musical_end = if gate is AfterSeconds {
-          None
-        } else {
-          Some(whole.end_)
-        }
-        self.active_notes.push_note(
-          instrument~,
-          handle~,
-          origin~,
-          end_sample~,
-          musical_end?,
-        )
-        self.follow_voice(instrument, handle, controls.controls)
-        if self.onset_observer is Some(report) &&
-          source is Some(source) &&
-          onset_sample >= 0L {
-          report(onset_sample, source)
-        }
-      }
+  let event = sourced.event()
+  // The pool's bindings decide what each key sets and in which unit.
+  let controls = NoteOnControls::{
+    sound: event.value.sound,
+    controls: sourced.controls(),
+  }
+  let id = (self.route)(event.value.sound)
+  guard physical_equal(id.owner, self.owner) && id.index < self.pools.length() else {
+    self.rejected_notes += 1
+    return
+  }
+  let instrument = id.index
+  let pool = self.pools[instrument]
+  guard pool.note_on(controls, self.started) is None else {
+    self.rejected_notes += 1
+    return
+  }
+  let started = self.started
+  let handle = started.handle()
+  let gate = started.gate()
+  let endpoint = match gate {
+    EventEnd => self.clock.sample_at(whole.end_)
+    AfterSeconds =>
+      physical_gate_end(
+        self.clock,
+        whole.begin,
+        started.seconds(),
+        self.ctx.sample_rate().hz(),
+      )
+  }
+  let end_sample = match endpoint {
+    Ok(sample) => sample
+    Err(e) => {
+      // A note with no end sample cannot be released: it never sounds.
+      ignore(pool.kill(handle))
+      self.last_error = Some(e)
+      return
+    }
+  }
+  let musical_end = if gate is AfterSeconds { None } else { Some(whole.end_) }
+  self.active_notes.push_note(
+    instrument~,
+    handle~,
+    origin=sourced.origin(),
+    end_sample~,
+    musical_end?,
+  )
+  self.follow_voice(instrument, handle, controls.controls)
+  if self.onset_observer is Some(report) &&
+    sourced.source() is Some(source) &&
+    onset_sample >= 0L {
+    report(onset_sample, source)
   }
 }
 
@@ -213,7 +176,7 @@ fn PatternScheduler::render_until(
   self : PatternScheduler,
   cursor : Int64,
   stop : Int64,
-  frame : BlockFrame,
+  sample_begin : Int64,
   left : @moondsp.AudioBuffer,
   right : @moondsp.AudioBuffer,
   send_left : @moondsp.AudioBuffer,
@@ -225,7 +188,7 @@ fn PatternScheduler::render_until(
     self.active_notes.expire_at_sample(self.pools, cursor)
     let next = self.active_notes.next_end_sample(stop)
     let count = (next - cursor).to_int()
-    let offset = (cursor - frame.sample_begin).to_int()
+    let offset = (cursor - sample_begin).to_int()
     // WHY per-instrument scratch: each pool sanitizes its own output, so one
     // instrument's non-finite sample cannot erase another's contribution.
     for pool in self.pools {
@@ -274,16 +237,21 @@ fn PatternScheduler::render_until(
 }
 
 ///|
-fn PatternScheduler::process_block_events(
+/// Render the block that ends at the clock and starts at `sample_begin`,
+/// musical position `num / den`: the events carried into it and, unless
+/// playback is idle, its own.
+fn PatternScheduler::process_block(
   self : PatternScheduler,
-  events : Array[@playback.PlaybackSourcedEvent],
-  frame : BlockFrame,
+  sample_begin : Int64,
+  num : Int64,
+  den : Int64,
   left : @moondsp.AudioBuffer,
   right : @moondsp.AudioBuffer,
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
 ) -> Unit {
+  let sample_end = self.clock.sample()
   left.fill(0.0)
   right.fill(0.0)
   if write_send {
@@ -292,80 +260,88 @@ fn PatternScheduler::process_block_events(
   }
   // Voices started earlier follow their buses from this block's start; a
   // voice starting inside the block begins from its own onset value.
-  let at = frame.logical_arc.begin
   for pool in self.pools {
-    pool.update_follows(at.num, at.den)
+    pool.update_follows(num, den)
   }
-  self.observe_followed(at, frame.sample_begin)
-  // Ceil may put a preceding block's final fractional onset at this block's
-  // first sample. Retain that query result for one block; never query history.
-  for sourced in self.previous_events {
-    let event = sourced.event()
-    if event.whole is Some(whole) {
-      match self.previous_clock.sample_at(whole.begin) {
-        Ok(sample) if sample == frame.sample_begin =>
-          self.process_single_event(
-            event,
-            sourced.origin(),
-            sourced.source(),
-            sourced.controls(),
-            frame.sample_begin,
-            @pattern.TimeSpan(whole.begin, whole.end_),
-          )
-        _ => ()
-      }
+  self.observe_followed(num, den, sample_begin)
+  for sourced in self.carried {
+    if sourced.event().whole is Some(whole) {
+      self.process_single_event(sourced, whole, sample_begin)
     }
   }
-  if events.length() > 1 {
-    events.sort_by(fn(a, b) {
-      @voice_runtime.compare_event_onset(a.event(), b.event())
-    })
-  }
-  let mut cursor = frame.sample_begin
-  for sourced in events {
-    let event = sourced.event()
-    if event.whole is Some(whole) {
-      if !frame.logical_arc.contains(whole.begin) {
-        continue
-      }
-      let start = match self.clock.sample_at(whole.begin) {
-        Ok(sample) => sample
-        Err(e) => {
-          self.last_error = Some(e)
-          continue
-        }
-      }
-      if start < cursor || start >= frame.sample_end {
-        continue
-      }
-      cursor = self.render_until(
-        cursor, start, frame, left, right, send_left, send_right, write_send,
-      )
-      self.process_single_event(
-        event,
-        sourced.origin(),
-        sourced.source(),
-        sourced.controls(),
-        start,
-        frame.logical_arc,
-      )
-    }
-  }
-  ignore(
-    self.render_until(
-      cursor,
-      frame.sample_end,
-      frame,
+  self.carried.clear()
+  let cursor = if self.playback_state.is_idle() {
+    sample_begin
+  } else {
+    let arc = @pattern.TimeSpan(
+      @pattern.Rational(num, den),
+      self.clock.position(sample_end).unwrap(),
+    )
+    self.dispatch_events(
+      self.playback_state.query_active_sourced_events(arc),
+      arc,
+      sample_begin,
+      sample_end,
       left,
       right,
       send_left,
       send_right,
       write_send,
+    )
+  }
+  ignore(
+    self.render_until(
+      cursor, sample_end, sample_begin, left, right, send_left, send_right, write_send,
     ),
   )
-  self.previous_events = events
-  self.previous_clock = self.clock
-  self.advance_block()
+}
+
+///|
+/// Start `events` whose onsets lie in `arc`, rendering up to each, and
+/// return the sample rendered to. An onset that ceil puts at `sample_end`
+/// is carried into the next block.
+fn PatternScheduler::dispatch_events(
+  self : PatternScheduler,
+  events : Array[@playback.PlaybackSourcedEvent],
+  arc : @pattern.TimeSpan,
+  sample_begin : Int64,
+  sample_end : Int64,
+  left : @moondsp.AudioBuffer,
+  right : @moondsp.AudioBuffer,
+  send_left : @moondsp.AudioBuffer,
+  send_right : @moondsp.AudioBuffer,
+  write_send : Bool,
+) -> Int64 {
+  if events.length() > 1 {
+    events.sort_by(fn(a, b) {
+      @voice_runtime.compare_event_onset(a.event(), b.event())
+    })
+  }
+  let mut cursor = sample_begin
+  for sourced in events {
+    guard sourced.event().whole is Some(whole) && arc.contains(whole.begin) else {
+      continue
+    }
+    let start = match self.clock.sample_at(whole.begin) {
+      Ok(sample) => sample
+      Err(e) => {
+        self.last_error = Some(e)
+        continue
+      }
+    }
+    if start >= sample_end {
+      self.carried.push(sourced)
+      continue
+    }
+    if start < cursor {
+      continue
+    }
+    cursor = self.render_until(
+      cursor, start, sample_begin, left, right, send_left, send_right, write_send,
+    )
+    self.process_single_event(sourced, whole, start)
+  }
+  cursor
 }
 
 ///|
@@ -414,17 +390,21 @@ fn PatternScheduler::render_snapshot_outputs(
     send_left.fill(0.0)
     send_right.fill(0.0)
   }
-  let frame = match self.render_frame(left, right) {
-    Some(frame) => frame
-    None => return
+  let sample_begin = self.clock.sample()
+  let num = self.clock.position_num()
+  let den = self.clock.position_den()
+  if self.clock.advance(self.ctx.block_size().reinterpret_as_uint()) is Some(e) {
+    self.last_error = Some(e)
+    left.fill(0.0)
+    right.fill(0.0)
+    self.kill_all_voices()
+    self.active_notes.clear()
+    return
   }
-  self.commit_pending_playback_snapshot()
-  self.expire_notes_at(PerformanceTime(frame.sample_begin))
-  let events = self.playback_state.query_active_sourced_events(
-    frame.logical_arc,
-  )
-  self.process_block_events(
-    events, frame, left, right, send_left, send_right, write_send,
+  self.commit_pending_at(num, den)
+  self.active_notes.expire_at_sample(self.pools, sample_begin)
+  self.process_block(
+    sample_begin, num, den, left, right, send_left, send_right, write_send,
   )
   let size = self.ctx.block_size()
   ignore(@moondsp.sanitize_buffer(left, size))
@@ -438,7 +418,7 @@ fn PatternScheduler::render_snapshot_outputs(
 ///|
 /// Convert a note-local physical duration without attaching it to musical tempo.
 fn physical_gate_end(
-  clock : @transport.Clock,
+  clock : @transport.Playhead,
   onset : @pattern.Rational,
   seconds : Double,
   sample_rate : Double,

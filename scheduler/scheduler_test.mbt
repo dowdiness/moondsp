@@ -24,20 +24,6 @@ test "PatternScheduler::bpm round-trips construction and set_tempo" {
 }
 
 ///|
-test "current_block exposes sample range and logical arc" {
-  let ctx = @moondsp.DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=128,
-  )
-  let sched = poolless_scheduler(ctx)
-  let frame = sched.current_block().unwrap()
-  @debug.assert_eq(frame.sample_begin, 0L)
-  @debug.assert_eq(frame.sample_end, 128L)
-  assert_true(frame.logical_arc.begin == @pattern.Rational::from_int(0))
-  assert_true(frame.logical_arc.end_ == @pattern.Rational(128L, 96000L))
-}
-
-///|
 /// Helper: build a VoicePool with a minimal osc→adsr→envelope_gain→output
 /// template. `amp` wires the ADSR named `env` into the signal path so the
 /// constructor's orphan-ADSR gate accepts it.

@@ -46,9 +46,9 @@ sample-accurate audio voice triggers across block boundaries:
 | **Scheduler Engine** | `PatternScheduler`, `VoicePools`, `PoolId` | `PatternScheduler(...)`, `VoicePools::add`, `PatternScheduler::render_block`, `PatternScheduler::render_block_with_send` |
 | **Playback & Snapshots** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::queue_playback_snapshot`, `PatternScheduler::queue_pattern_snapshot`, `PatternScheduler::queue_song_snapshot`, `PatternScheduler::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
 | **Snapshot Observation** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::pending_material_change_count`, `PatternScheduler::skipped_material_change_count` |
-| **Timing & Transport** | `PatternScheduler`, `BlockFrame`, `PerformanceTime` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::current_block`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
+| **Timing & Transport** | `PatternScheduler` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::cycle_position`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
 | **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect`, `PatternScheduler::apply_song_voice_effect`, `PatternScheduler::queue_pattern_snapshot_effect`, `PatternScheduler::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
-| **Controls & Notes** | `VoiceControlBatch` | `PatternScheduler::expire_notes`, `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
+| **Controls & Notes** | `VoiceControlBatch` | `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
 
 `render_block(left, right)` renders dry stereo from the current snapshot.
 `render_block_with_send(left, right, send_left, send_right)` also writes
@@ -75,9 +75,8 @@ returns the `PoolId` that `VoicePools::add` gave the pool that plays a sound;
 an onset routed to a pool the scheduler does not play starts no voice and
 counts in `rejected_note_count()`. At note-on the voice reads the event's
 controls, and a note's pitch as `Note`. It validates the DSP context and
-raises `TransportError` on rejection. Use `current_block()` to read the next block's sample range and
-rational musical span. Use `sample_at(position)` for conversion against the
-current clock; an absolute sample count and a BPM alone cannot describe an
+raises `TransportError` on rejection. Use `sample_at(position)` for conversion
+against the current clock; an absolute sample count and a BPM alone cannot describe an
 edited transport.
 
 A tempo edit takes effect at the next unrendered sample. It preserves the

@@ -17,7 +17,7 @@ pub fn PatternScheduler::accept_playback_snapshot(
   snapshot : PlaybackSnapshot,
 ) -> Unit {
   self.queue_playback_snapshot(snapshot)
-  self.commit_pending_playback_snapshot()
+  self.commit_pending_at(self.clock.position_num(), self.clock.position_den())
 }
 
 ///|
@@ -37,10 +37,14 @@ pub fn PatternScheduler::skipped_material_change_count(
 }
 
 ///|
-fn PatternScheduler::commit_pending_playback_snapshot(
+/// Commit queued playback at musical position `num / den`. Idle playback has
+/// nothing to commit, so it constructs nothing.
+fn PatternScheduler::commit_pending_at(
   self : PatternScheduler,
+  num : Int64,
+  den : Int64,
 ) -> Unit {
-  self.playback_state.commit_pending(
-    self.clock.position(self.clock.sample()).unwrap(),
-  )
+  if !self.playback_state.is_idle() {
+    self.playback_state.commit_pending(@pattern.Rational(num, den))
+  }
 }

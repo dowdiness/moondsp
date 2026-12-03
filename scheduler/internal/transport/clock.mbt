@@ -48,8 +48,8 @@ pub fn Tempo::bpm(self : Tempo) -> Double {
 const BEATS_PER_CYCLE : Int64 = 4L
 
 ///|
-/// One affine segment anchored at the next unrendered sample. Position ticks
-/// use sample_rate * 60000 * BEATS_PER_CYCLE per cycle, so edits do not
+/// One affine segment anchored at a sample. Position ticks use
+/// sample_rate * 60000 * BEATS_PER_CYCLE per cycle, so edits do not
 /// accumulate denominators.
 #derive(Eq, Debug)
 pub struct Clock {
@@ -86,26 +86,25 @@ pub fn Clock::at_start(
 }
 
 ///|
-fn checked_add(a : Int64, b : Int64) -> Int64 raise TransportError {
-  if (b > 0L && a > 9223372036854775807L - b) ||
-    (b < 0L && a < -9223372036854775807L - b) {
-    raise TimeOutOfRange
-  }
-  a + b
+const MAX_TIME : Int64 = 9223372036854775807L
+
+///|
+/// Whether `a + b` falls outside `-MAX_TIME..=MAX_TIME`.
+fn add_overflows(a : Int64, b : Int64) -> Bool {
+  (b > 0L && a > MAX_TIME - b) || (b < 0L && a < -MAX_TIME - b)
 }
 
 ///|
-fn checked_mul(a : Int64, b : Int64) -> Int64 raise TransportError {
-  // Exclude Int64::min so abs and negation are representable.
-  if a == -9223372036854775807L - 1L || b == -9223372036854775807L - 1L {
-    raise TimeOutOfRange
+/// Whether `a * b` falls outside `-MAX_TIME..=MAX_TIME`. Excluding
+/// Int64::min keeps abs and negation representable.
+fn mul_overflows(a : Int64, b : Int64) -> Bool {
+  let min = -MAX_TIME - 1L
+  if a == min || b == min {
+    return true
   }
   let aa = if a < 0L { -a } else { a }
   let bb = if b < 0L { -b } else { b }
-  if bb != 0L && aa > 9223372036854775807L / bb {
-    raise TimeOutOfRange
-  }
-  a * b
+  bb != 0L && aa > MAX_TIME / bb
 }
 
 ///|
@@ -128,45 +127,11 @@ pub fn Clock::sample(self : Clock) -> Int64 {
 }
 
 ///|
-/// Current zero-based musical cycle position without constructing a
-/// `Rational` or allocating a transport result.
-pub fn Clock::cycle_position(self : Clock) -> Double {
-  self.ticks.to_double() / self.scale.to_double()
-}
-
-///|
-fn Clock::ticks_at(self : Clock, sample : Int64) -> Int64 raise TransportError {
-  if sample < 0L {
-    raise TimeOutOfRange
-  }
-  checked_add(self.ticks, checked_mul(sample - self.sample, self.tempo.milli))
-}
-
-///|
 pub fn Clock::position(
   self : Clock,
   sample : Int64,
 ) -> Result[@pattern.Rational, TransportError] {
-  Ok(@pattern.Rational(self.ticks_at(sample), self.scale)) catch {
-    e => Err(e)
-  }
-}
-
-///|
-pub fn Clock::advance(
-  self : Clock,
-  count : Int32,
-) -> Result[Clock, TransportError] {
-  try {
-    if count < 0 {
-      raise TimeOutOfRange
-    }
-    let sample = checked_add(self.sample, count.to_int64())
-    let ticks = self.ticks_at(sample)
-    Ok({ ..self, sample, ticks, })
-  } catch {
-    e => Err(e)
-  }
+  position_at(self.sample, self.ticks, self.scale, self.tempo.milli, sample)
 }
 
 ///|
@@ -177,6 +142,139 @@ pub fn Clock::with_tempo(self : Clock, tempo : Tempo) -> Clock {
 ///|
 pub fn Clock::reset(self : Clock) -> Clock {
   { ..self, sample: 0L, ticks: 0L, }
+}
+
+///|
+/// The moving end of a clock: the scheduler's own position, which it advances
+/// block by block without constructing anything. Read it through scalars, or
+/// take a `Clock` of where it stands.
+pub struct Playhead {
+  priv mut sample : Int64
+  priv mut ticks : Int64
+  priv mut scale : Int64
+  priv mut milli : Int64
+}
+
+///|
+pub fn Playhead::Playhead(clock : Clock) -> Playhead {
+  {
+    sample: clock.sample,
+    ticks: clock.ticks,
+    scale: clock.scale,
+    milli: clock.tempo.milli,
+  }
+}
+
+///|
+/// Stand where `from` stands, at its tempo and sample rate.
+pub fn Playhead::assign(self : Playhead, from : Clock) -> Unit {
+  self.sample = from.sample
+  self.ticks = from.ticks
+  self.scale = from.scale
+  self.milli = from.tempo.milli
+}
+
+///|
+/// Move `count` samples forward. When the new position is unrepresentable,
+/// return why and stay where it is.
+pub fn Playhead::advance(self : Playhead, count : UInt32) -> TransportError? {
+  let count = count.to_uint64().reinterpret_as_int64()
+  guard !add_overflows(self.sample, count) &&
+    reaches(self.sample, self.ticks, self.milli, self.sample + count) else {
+    return Some(TimeOutOfRange)
+  }
+  self.ticks = ticks_at(
+    self.sample,
+    self.ticks,
+    self.milli,
+    self.sample + count,
+  )
+  self.sample += count
+  None
+}
+
+///|
+/// A clock standing where this playhead stands.
+pub fn Playhead::clock(self : Playhead) -> Clock {
+  {
+    sample: self.sample,
+    ticks: self.ticks,
+    scale: self.scale,
+    tempo: { milli: self.milli, },
+  }
+}
+
+///|
+pub fn Playhead::sample(self : Playhead) -> Int64 {
+  self.sample
+}
+
+///|
+pub fn Playhead::bpm(self : Playhead) -> Double {
+  self.milli.to_double() / 1000.0
+}
+
+///|
+/// Current zero-based musical cycle position.
+pub fn Playhead::cycle_position(self : Playhead) -> Double {
+  self.ticks.to_double() / self.scale.to_double()
+}
+
+///|
+/// The exact current position is `position_num() / position_den()`, in
+/// lowest terms with a positive denominator.
+pub fn Playhead::position_num(self : Playhead) -> Int64 {
+  self.ticks / gcd(self.ticks, self.scale)
+}
+
+///|
+/// See `position_num`.
+pub fn Playhead::position_den(self : Playhead) -> Int64 {
+  self.scale / gcd(self.ticks, self.scale)
+}
+
+///|
+pub fn Playhead::position(
+  self : Playhead,
+  sample : Int64,
+) -> Result[@pattern.Rational, TransportError] {
+  position_at(self.sample, self.ticks, self.scale, self.milli, sample)
+}
+
+///|
+pub fn Playhead::sample_at(
+  self : Playhead,
+  position : @pattern.Rational,
+) -> Result[Int64, TransportError] {
+  sample_of(self.sample, self.ticks, self.scale, self.milli, position)
+}
+
+///|
+/// Whether the position at `to`, which is not before `sample`, is
+/// representable on the segment through `(sample, ticks)` at `milli`.
+fn reaches(sample : Int64, ticks : Int64, milli : Int64, to : Int64) -> Bool {
+  let elapsed = to - sample
+  !mul_overflows(elapsed, milli) && !add_overflows(ticks, elapsed * milli)
+}
+
+///|
+/// The position at `to` in ticks; `reaches` must hold.
+fn ticks_at(sample : Int64, ticks : Int64, milli : Int64, to : Int64) -> Int64 {
+  ticks + (to - sample) * milli
+}
+
+///|
+fn position_at(
+  sample : Int64,
+  ticks : Int64,
+  scale : Int64,
+  milli : Int64,
+  at : Int64,
+) -> Result[@pattern.Rational, TransportError] {
+  guard at >= 0L && reaches(sample, ticks, milli, at) else {
+    return Err(TimeOutOfRange)
+  }
+  Ok(@pattern.Rational(ticks_at(sample, ticks, milli, at), scale))
 }
 
 ///|
@@ -201,33 +299,38 @@ pub fn Clock::block_span(
 
 ///|
 /// Convert on the current affine segment, including endpoints of existing
-/// notes. Cancel common factors before checked multiplication; never wrap.
+/// notes. Cancel common factors before multiplying; never wrap.
 pub fn Clock::sample_at(
   self : Clock,
   position : @pattern.Rational,
 ) -> Result[Int64, TransportError] {
-  try {
-    if position.den <= 0L || position.num == -9223372036854775807L - 1L {
-      raise TimeOutOfRange
-    }
-    let g = gcd(self.scale, position.den)
-    let den = position.den / g
-    let num = checked_add(
-      checked_mul(position.num, self.scale / g),
-      -checked_mul(self.ticks, den),
-    )
-    let abs_num = if num < 0L { -num } else { num }
-    let cancel = gcd(abs_num, self.tempo.milli)
-    let numerator = num / cancel
-    let denominator = checked_mul(den, self.tempo.milli / cancel)
-    let quotient = numerator / denominator
-    let ceil = if numerator % denominator > 0L {
-      quotient + 1L
-    } else {
-      quotient
-    }
-    Ok(checked_add(self.sample, ceil))
-  } catch {
-    e => Err(e)
+  sample_of(self.sample, self.ticks, self.scale, self.tempo.milli, position)
+}
+
+///|
+fn sample_of(
+  sample : Int64,
+  ticks : Int64,
+  scale : Int64,
+  milli : Int64,
+  position : @pattern.Rational,
+) -> Result[Int64, TransportError] {
+  let g = gcd(scale, position.den)
+  let den = position.den / g
+  let per_den = scale / g
+  guard !mul_overflows(position.num, per_den) &&
+    !mul_overflows(ticks, den) &&
+    !add_overflows(position.num * per_den, -(ticks * den)) else {
+    return Err(TimeOutOfRange)
   }
+  let num = position.num * per_den - ticks * den
+  let cancel = gcd(if num < 0L { -num } else { num }, milli)
+  let per_sample = milli / cancel
+  guard !mul_overflows(den, per_sample) else { return Err(TimeOutOfRange) }
+  let numerator = num / cancel
+  let denominator = den * per_sample
+  let quotient = numerator / denominator
+  let ceil = if numerator % denominator > 0L { quotient + 1L } else { quotient }
+  guard !add_overflows(sample, ceil) else { return Err(TimeOutOfRange) }
+  Ok(sample + ceil)
 }

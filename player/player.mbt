@@ -450,8 +450,7 @@ pub fn Player::pause(self : Player) -> Unit raise PlayError {
 /// finite song becomes Ended at its end; Ended keeps rendering its tails. A
 /// scheduler transport error silences the block, kills every voice and
 /// leaves the player in Fault; a song end the transport cannot reach leaves
-/// it in Fault after the block rendered. `None` is the rendered block, which
-/// constructs nothing on the audio thread.
+/// it in Fault after the block rendered. `None` is the rendered block.
 pub fn Player::process(self : Player) -> FaultReason? {
   let size = self.context.block_size()
   let left = self.left

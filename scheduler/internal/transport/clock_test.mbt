@@ -1,12 +1,10 @@
 ///|
 test "tempo edits preserve the anchor and retime only remaining distance" {
   let clock = @transport.Clock::at_start(
-      @transport.Tempo::from_bpm(120.0).unwrap(),
-      48000.0,
-    )
-    .unwrap()
-    .advance(480000)
-    .unwrap()
+    @transport.Tempo::from_bpm(120.0).unwrap(),
+    48000.0,
+  ).unwrap()
+  let clock = advanced(clock, 480000U)
   assert_true(
     clock.position(clock.sample()).unwrap() == @pattern.Rational::from_int(5),
   )
@@ -16,10 +14,8 @@ test "tempo edits preserve the anchor and retime only remaining distance" {
     clock.position(clock.sample()).unwrap(),
   )
   assert_eq(slower.sample_at(@pattern.Rational::from_int(6)).unwrap(), 672000L)
-  assert_true(
-    slower.advance(96000).unwrap().position(576000L).unwrap() ==
-    @pattern.Rational(11L, 2L),
-  )
+  let slower = advanced(slower, 96000U)
+  assert_true(slower.position(576000L).unwrap() == @pattern.Rational(11L, 2L))
 }
 
 ///|
@@ -48,20 +44,23 @@ test "conversion rounds onsets upward and retains millibpm precision" {
 
 ///|
 test "many tempo edits keep exact position without denominator growth" {
-  let mut clock = @transport.Clock::at_start(
-    @transport.Tempo::from_bpm(120.0).unwrap(),
-    48000.0,
-  ).unwrap()
+  let head = @transport.Playhead(
+    @transport.Clock::at_start(
+      @transport.Tempo::from_bpm(120.0).unwrap(),
+      48000.0,
+    ).unwrap(),
+  )
   for _ in 0..<10000 {
-    clock = clock
-      .with_tempo(@transport.Tempo::from_bpm(120.123).unwrap())
-      .advance(128)
-      .unwrap()
-    clock = clock
-      .with_tempo(@transport.Tempo::from_bpm(89.987).unwrap())
-      .advance(128)
-      .unwrap()
+    head.assign(
+      head.clock().with_tempo(@transport.Tempo::from_bpm(120.123).unwrap()),
+    )
+    assert_true(head.advance(128U) is None)
+    head.assign(
+      head.clock().with_tempo(@transport.Tempo::from_bpm(89.987).unwrap()),
+    )
+    assert_true(head.advance(128U) is None)
   }
+  let clock = head.clock()
   let expected = @pattern.Rational(
     10000L * 128L * (120123L + 89987L),
     11520000000L,
@@ -84,18 +83,15 @@ test "invalid input and integer overflow return errors" {
   assert_true(
     clock.sample_at(@pattern.Rational(9223372036854775807L, 1L)) is Err(_),
   )
-  assert_true(clock.advance(-1) is Err(_))
 }
 
 ///|
 test "fractional tempo remains queryable after eight hours" {
   let clock = @transport.Clock::at_start(
-      @transport.Tempo::from_bpm(120.123).unwrap(),
-      48000.0,
-    )
-    .unwrap()
-    .advance(1382400000)
-    .unwrap()
+    @transport.Tempo::from_bpm(120.123).unwrap(),
+    48000.0,
+  ).unwrap()
+  let clock = advanced(clock, 1382400000U)
   let arc = @pattern.TimeSpan(
     clock.position(clock.sample()).unwrap(),
     clock.position(clock.sample() + 128L).unwrap(),
@@ -145,8 +141,7 @@ test "parsed block spans are total across transport bounds and ignore live ancho
     assert_true(
       clock.with_tempo(tempo).position(size.to_int64()).unwrap() == expected,
     )
-    let moved = clock.advance(1234567).unwrap()
-    assert_true(moved.block_span(frames, tempo) == expected)
+    assert_true(advanced(clock, 1234567U).block_span(frames, tempo) == expected)
   }
   for rate in [1, 384000] {
     for size in [1, 65536] {
@@ -167,4 +162,123 @@ test "parsed block spans are total across transport bounds and ignore live ancho
   for size in [-1, 0, 65537] {
     assert_true(@transport.BlockFrames::new(size) is Err(InvalidBlockSize))
   }
+}
+
+///|
+const RATE_SCALE : Int64 = 11520000000L
+
+///|
+/// The playhead's exact position is `ticks / RATE_SCALE`, in lowest terms,
+/// as its scalars and its clock both read it.
+fn at_position(head : @transport.Playhead, ticks : BigInt) -> Bool {
+  let num = head.position_num()
+  let den = head.position_den()
+  let clock = head.clock()
+  // `Rational` reduces, so an unchanged numerator means lowest terms.
+  den > 0L &&
+  @pattern.Rational(num, den).num == num &&
+  BigInt::from_int64(num) * BigInt::from_int64(RATE_SCALE) ==
+  ticks * BigInt::from_int64(den) &&
+  clock.position(clock.sample()).unwrap() == @pattern.Rational(num, den)
+}
+
+///|
+test "a playhead advanced in place reaches the closed-form position across tempo edits" {
+  @qc.quick_check_fn_error((steps : Array[(UInt32, UInt32)]) => {
+    let head = @transport.Playhead(
+      @transport.Clock::at_start(
+        @transport.Tempo::from_bpm(120.0).unwrap(),
+        48000.0,
+      ).unwrap(),
+    )
+    let mut sample = 0L
+    let mut ticks = BigInt::from_int(0)
+    for step in steps {
+      let (count, milli) = step
+      let count = count % 10000000U
+      let milli = (milli % 1000000U).reinterpret_as_int() + 1
+      head.assign(
+        head
+        .clock()
+        .with_tempo(
+          @transport.Tempo::from_bpm(milli.to_double() / 1000.0).unwrap(),
+        ),
+      )
+      assert_true(head.advance(count) is None)
+      sample += count.to_uint64().reinterpret_as_int64()
+      ticks = ticks + BigInt::from_uint(count) * BigInt::from_int(milli)
+      assert_eq(head.sample(), sample)
+      assert_true(at_position(head, ticks))
+    }
+    true
+  })
+}
+
+///|
+test "an advance past the representable range reports it and moves nothing" {
+  let limit = BigInt::from_int64(9223372036854775807L)
+  @qc.quick_check_fn_error((values : (UInt32, Array[UInt32])) => {
+    let (milli, counts) = values
+    // Fast tempos reach the end of the range in a few thousand large steps.
+    let milli = 500000 + (milli % 500001U).reinterpret_as_int()
+    let tempo = @transport.Tempo::from_bpm(milli.to_double() / 1000.0).unwrap()
+    let head = @transport.Playhead(
+      @transport.Clock::at_start(tempo, 48000.0).unwrap(),
+    )
+    let step = 4294967295U
+    let near = 9223372036854775807L / milli.to_int64() / 4294967295L - 1L
+    for _ in 0L..<near {
+      assert_true(head.advance(step) is None)
+    }
+    let mut ticks = BigInt::from_int64(near) *
+      BigInt::from_uint(step) *
+      BigInt::from_int(milli)
+    for count in counts {
+      let count = if count % 2U == 0U { count % 1000000U } else { count }
+      let before = head.clock()
+      let reached = ticks + BigInt::from_uint(count) * BigInt::from_int(milli)
+      match head.advance(count) {
+        None => {
+          assert_true(reached <= limit)
+          ticks = reached
+          assert_true(at_position(head, ticks))
+        }
+        Some(error) => {
+          assert_eq(error, TimeOutOfRange)
+          assert_true(reached > limit)
+          assert_true(head.clock() == before)
+        }
+      }
+    }
+    true
+  })
+}
+
+///|
+fn advanced(clock : @transport.Clock, count : UInt32) -> @transport.Clock {
+  let head = @transport.Playhead(clock)
+  guard head.advance(count) is None else { abort("advance out of range") }
+  head.clock()
+}
+
+///|
+test "an assigned playhead stands exactly where its clock stands" {
+  let head = @transport.Playhead(
+    @transport.Clock::at_start(
+      @transport.Tempo::from_bpm(120.0).unwrap(),
+      48000.0,
+    ).unwrap(),
+  )
+  let other = advanced(
+    @transport.Clock::at_start(
+      @transport.Tempo::from_bpm(90.0).unwrap(),
+      44100.0,
+    ).unwrap(),
+    44100U,
+  )
+  head.assign(other)
+  assert_true(head.clock() == other)
+  assert_true(
+    head.position(head.sample()).unwrap() == @pattern.Rational(3L, 8L),
+  )
 }

@@ -30,10 +30,8 @@ pub fn BlockFrames::new(Int32) -> Result[Self, TransportError]
 pub struct Clock {
   // private fields
 }
-pub fn Clock::advance(Self, Int32) -> Result[Self, TransportError]
 pub fn Clock::at_start(Tempo, Double) -> Result[Self, TransportError]
 pub fn Clock::block_span(Self, BlockFrames, Tempo) -> @pattern.Rational
-pub fn Clock::cycle_position(Self) -> Double
 pub fn Clock::equal(Self, Self) -> Bool
 pub fn Clock::not_equal(Self, Self) -> Bool
 pub fn Clock::position(Self, Int64) -> Result[@pattern.Rational, TransportError]
@@ -43,6 +41,21 @@ pub fn Clock::sample_at(Self, @pattern.Rational) -> Result[Int64, TransportError
 pub fn Clock::tempo(Self) -> Tempo
 pub fn Clock::to_repr(Self) -> @debug.Repr
 pub fn Clock::with_tempo(Self, Tempo) -> Self
+
+pub struct Playhead {
+  // private fields
+}
+pub fn Playhead::Playhead(Clock) -> Self
+pub fn Playhead::advance(Self, UInt32) -> TransportError?
+pub fn Playhead::assign(Self, Clock) -> Unit
+pub fn Playhead::bpm(Self) -> Double
+pub fn Playhead::clock(Self) -> Clock
+pub fn Playhead::cycle_position(Self) -> Double
+pub fn Playhead::position(Self, Int64) -> Result[@pattern.Rational, TransportError]
+pub fn Playhead::position_den(Self) -> Int64
+pub fn Playhead::position_num(Self) -> Int64
+pub fn Playhead::sample(Self) -> Int64
+pub fn Playhead::sample_at(Self, @pattern.Rational) -> Result[Int64, TransportError]
 
 #derive(Eq, @debug.Debug)
 pub struct Tempo {
