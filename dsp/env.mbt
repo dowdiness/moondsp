@@ -25,10 +25,10 @@ pub struct Adsr {
 }
 
 ///|
-/// An envelope stage length in samples, fractional lengths allowed: at least
-/// 0, and infinite for a stage that never ends. A finite time whose product
-/// with the sample rate overflows is infinite: its stage holds the level
-/// where it is, and the level never becomes NaN.
+/// An envelope stage length: a stage time in seconds, finite and at least 0,
+/// at a sample rate, held as samples, fractional lengths allowed. A time
+/// whose product with the rate overflows is an infinite length: its stage
+/// holds the level where it is, and the level never becomes NaN.
 #valtype
 pub struct StageLength {
   priv samples : Double
@@ -36,24 +36,28 @@ pub struct StageLength {
 
 ///|
 pub fn StageLength::StageLength(
-  samples : Double,
+  seconds : Double,
+  sample_rate : SampleRate,
 ) -> StageLength raise DspValueError {
-  guard is_stage_length(samples) else { raise InvalidStageLength(samples) }
-  { samples, }
+  guard is_stage_time(seconds) else { raise InvalidStageTime(seconds) }
+  { samples: seconds * sample_rate.hz(), }
 }
 
 ///|
-/// `StageLength(samples)` for `samples` known to be a stage length, without
-/// raising; aborts otherwise.
-pub fn StageLength::or_abort(samples : Double) -> StageLength {
-  guard is_stage_length(samples) else { abort("not a stage length") }
-  { samples, }
+/// `StageLength(seconds, sample_rate)` for `seconds` known to be a stage
+/// time, without raising; aborts otherwise.
+pub fn StageLength::or_abort(
+  seconds : Double,
+  sample_rate : SampleRate,
+) -> StageLength {
+  guard is_stage_time(seconds) else { abort("not a stage time") }
+  { samples: seconds * sample_rate.hz(), }
 }
 
 ///|
-/// Whether `StageLength(samples)` accepts `samples`.
-pub fn is_stage_length(samples : Double) -> Bool {
-  samples >= 0.0
+/// Whether `StageLength(seconds, sample_rate)` accepts `seconds`.
+pub fn is_stage_time(seconds : Double) -> Bool {
+  is_finite(seconds) && seconds >= 0.0
 }
 
 ///|

@@ -372,30 +372,14 @@ fn process_graph_biquad(
 }
 
 ///|
-/// The cutoff in `cell`, in its domain at `sample_rate`.
-fn cutoff_frequency(
-  cell : Ref[Double],
-  sample_rate : @dsp.SampleRate,
-) -> @dsp.CutoffFrequency {
-  @dsp.CutoffFrequency::or_abort(cell.val, sample_rate)
-}
-
-///|
 fn CompiledGraph::prepare_feedback_biquads(self : CompiledGraph) -> Unit {
-  let sample_rate = self.compile_sample_rate
   for node in self.nodes {
     match node {
       Biquad(mode~, cutoff~, q~, filter~, ..) =>
-        filter.update(
-          mode,
-          cutoff_frequency(cutoff, sample_rate),
-          @dsp.QFactor::or_abort(q.val),
-        )
+        filter.update(mode, cutoff.val, q.val)
       StereoBiquad(mode~, cutoff~, q~, left~, right~, ..) => {
-        let cutoff = cutoff_frequency(cutoff, sample_rate)
-        let q = @dsp.QFactor::or_abort(q.val)
-        left.update(mode, cutoff, q)
-        right.update(mode, cutoff, q)
+        left.update(mode, cutoff.val, q.val)
+        right.update(mode, cutoff.val, q.val)
       }
       _ => ()
     }

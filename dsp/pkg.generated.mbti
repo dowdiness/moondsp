@@ -18,7 +18,7 @@ pub fn is_finite(Double) -> Bool
 
 pub fn is_finite_positive(Double) -> Bool
 
-pub fn is_stage_length(Double) -> Bool
+pub fn is_stage_time(Double) -> Bool
 
 pub fn is_sustain_level(Double) -> Bool
 
@@ -42,7 +42,7 @@ pub suberror DspValueError {
   InvalidFrequency(Double)
   InvalidSmoothingTime(Double)
   InvalidRatio(Double)
-  InvalidStageLength(Double)
+  InvalidStageTime(Double)
   InvalidSustainLevel(Double)
   InvalidFeedbackAmount(Double)
   InvalidDelaySamples(Int32, Int32)
@@ -284,8 +284,8 @@ pub fn SampleStore::write(Self, Int32, Float) -> Unit
 pub struct StageLength {
   // private fields
 }
-pub fn StageLength::StageLength(Double) -> Self raise DspValueError
-pub fn StageLength::or_abort(Double) -> Self
+pub fn StageLength::StageLength(Double, SampleRate) -> Self raise DspValueError
+pub fn StageLength::or_abort(Double, SampleRate) -> Self
 
 pub struct Stereo {
 }

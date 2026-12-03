@@ -322,10 +322,11 @@ Linear ADSR with four stages:
      gate ON ─────────────── gate OFF
 ```
 
-Graph `Adsr` stage times are authored in **seconds**. Compile converts each
-time to a stage length in samples (`seconds * sample_rate`); `@dsp.Adsr`
-works on those lengths (`StageLength(samples)`, `SustainLevel(level)`), and a
-zero length completes its stage instantly. `Adsr::tick()` advances one sample
+Graph `Adsr` stage times are authored in **seconds**. Compile parses each
+time at the compile rate into a stage length in samples
+(`StageLength(seconds, sample_rate)`, `seconds * sample_rate`); `@dsp.Adsr`
+works on those lengths and a `SustainLevel(level)`, and a zero length
+completes its stage instantly. `Adsr::tick()` advances one sample
 and takes no context. `gate_on` enters Attack from the current level, so a
 retrigger rises from wherever the envelope is:
 ```

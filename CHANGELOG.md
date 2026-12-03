@@ -94,8 +94,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without a click; a zero-length attack still reaches 1 at once, and `reset`
   still returns to silence. A graph `Adsr` gated on while it sounds now does
   the same; a new voice is reset before its gate and still starts from
-  silence. `Adsr::tick()` no longer takes a `DspContext`, which it ignored
-  (#347).
+  silence. `Adsr::tick()` no longer takes a `DspContext`, which it ignored.
+  `StageLength(seconds, sample_rate)` parses a stage time in seconds, finite
+  and at least 0, and holds it as samples, as `CutoffFrequency(hz,
+  sample_rate)` does; `InvalidStageTime` replaces `InvalidStageLength`, and
+  `is_stage_time` replaces `is_stage_length`. A compiled graph's filters
+  parse their cutoff and Q when they are set instead of every block (#347).
 - **Breaking:** the worklet export `init_sample_store` takes the context's
   sample rate and loads the bank's `ping` and `burst` itself, so
   `web/sample-bank.js` sends only the recordings.
@@ -255,7 +259,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sample_rate), QFactor(q))` no longer takes a context or returns whether
   the parameters were valid. Each type raises `DspValueError` on bad input,
   `or_abort` builds one from a value known to be valid without raising, and
-  `is_stage_length`, `is_sustain_level`, `is_feedback_amount` and
+  `is_stage_time`, `is_sustain_level`, `is_feedback_amount` and
   `is_cutoff_frequency` state each domain. A compiled graph's filters use the
   compile rate. An envelope stage too long to count in samples now never ends
   instead of ending at once.

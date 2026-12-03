@@ -1,4 +1,11 @@
 ///|
+/// A stage length of `samples`: at 1 Hz a second is one sample.
+fn samples(samples : Double) -> @dsp.StageLength raise {
+  @dsp.StageLength(samples, @dsp.SampleRate(1.0))
+}
+
+///|
+/// An envelope with stage lengths in samples.
 fn adsr(
   attack : Double,
   decay : Double,
@@ -6,10 +13,10 @@ fn adsr(
   release : Double,
 ) -> @dsp.Adsr raise {
   @dsp.Adsr(
-    attack=@dsp.StageLength(attack),
-    decay=@dsp.StageLength(decay),
+    attack=samples(attack),
+    decay=samples(decay),
     sustain=@dsp.SustainLevel(sustain),
-    release=@dsp.StageLength(release),
+    release=samples(release),
   )
 }
 
@@ -183,12 +190,15 @@ test "adsr retrigger with a zero attack reaches full scale at once" {
 }
 
 ///|
-test "a negative or NaN stage length is rejected" {
-  for samples in [-1.0, -1.0 / 0.0, 0.0 / 0.0] {
-    let result : Result[@dsp.StageLength, Error] = Ok(@dsp.StageLength(samples)) catch {
+test "a negative or non-finite stage time is rejected" {
+  let rate = @dsp.SampleRate(48000.0)
+  for seconds in [-1.0, -1.0 / 0.0, 1.0 / 0.0, 0.0 / 0.0] {
+    let result : Result[@dsp.StageLength, Error] = Ok(
+      @dsp.StageLength(seconds, rate),
+    ) catch {
       e => Err(e)
     }
-    assert_true(result is Err(@dsp.InvalidStageLength(_)))
+    assert_true(result is Err(@dsp.InvalidStageTime(_)))
   }
 }
 
@@ -217,16 +227,26 @@ test "stage length and sustain level accept their bounds" {
 test "a stage time that overflows to infinite samples holds its level" {
   // The largest time the graph allows: finite seconds whose product with the
   // sample rate is infinite.
-  let samples = 1.0e308 * 48000.0
-  assert_true(samples == 1.0 / 0.0)
-  let held = adsr(samples, 0.0, 0.5, samples)
+  let rate = @dsp.SampleRate(48000.0)
+  let longest = @dsp.StageLength(1.0e308, rate)
+  let held = @dsp.Adsr(
+    attack=longest,
+    decay=samples(0.0),
+    sustain=@dsp.SustainLevel(0.5),
+    release=longest,
+  )
   held.gate_on()
   for _ in 0..<4 {
     assert_eq(held.tick(), 0.0)
   }
   assert_true(held.stage() is @dsp.EnvStage::Attack)
 
-  let releasing = adsr(0.0, 0.0, 0.5, samples)
+  let releasing = @dsp.Adsr(
+    attack=samples(0.0),
+    decay=samples(0.0),
+    sustain=@dsp.SustainLevel(0.5),
+    release=longest,
+  )
   releasing.gate_on()
   assert_eq(releasing.tick(), 0.5)
   releasing.gate_off()
@@ -235,10 +255,10 @@ test "a stage time that overflows to infinite samples holds its level" {
   }
   assert_true(releasing.stage() is @dsp.EnvStage::Release)
   releasing.set_parameters(
-    attack=@dsp.StageLength(samples),
-    decay=@dsp.StageLength(samples),
+    attack=longest,
+    decay=longest,
     sustain=@dsp.SustainLevel(0.5),
-    release=@dsp.StageLength(samples),
+    release=longest,
   )
   releasing.gate_on()
   assert_eq(releasing.tick(), 0.5)

@@ -234,10 +234,10 @@ fn make_clip_test_samples_wb() -> FixedArray[Double] {
 ///|
 test "adsr zero times transition immediately" {
   let env = Adsr(
-    attack=StageLength(0.0),
-    decay=StageLength(0.0),
+    attack=StageLength(0.0, SampleRate(1.0)),
+    decay=StageLength(0.0, SampleRate(1.0)),
     sustain=SustainLevel(0.25),
-    release=StageLength(0.0),
+    release=StageLength(0.0, SampleRate(1.0)),
   )
   env.gate_on()
   assert_eq(env.tick(), 0.25)
@@ -251,10 +251,10 @@ test "adsr zero times transition immediately" {
 ///|
 test "adsr process respects context block size" {
   let env = Adsr(
-    attack=StageLength(0.0),
-    decay=StageLength(0.0),
+    attack=StageLength(0.0, SampleRate(1.0)),
+    decay=StageLength(0.0, SampleRate(1.0)),
     sustain=SustainLevel(0.5),
-    release=StageLength(10.0),
+    release=StageLength(10.0, SampleRate(1.0)),
   )
   let context = DspContext(sample_rate=SampleRate(1000.0), block_size=2)
   let buffer = AudioBuffer::filled(4, init=1.0)
@@ -271,10 +271,10 @@ test "adsr process respects context block size" {
 ///|
 test "adsr zero-sample process preserves state" {
   let env = Adsr(
-    attack=StageLength(10.0),
-    decay=StageLength(10.0),
+    attack=StageLength(10.0, SampleRate(1.0)),
+    decay=StageLength(10.0, SampleRate(1.0)),
     sustain=SustainLevel(0.5),
-    release=StageLength(10.0),
+    release=StageLength(10.0, SampleRate(1.0)),
   )
   let context = DspContext(sample_rate=SampleRate(1000.0), block_size=0)
   let buffer = AudioBuffer::filled(4, init=1.0)
