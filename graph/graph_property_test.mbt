@@ -7,7 +7,7 @@
 /// from the current dispatch, these tests catch it.
 ///
 /// Coverage: acyclic mono, acyclic stereo, binary combinators, ADSR envelope,
-/// mono feedback cycles, stereo feedback cycles, hot-swap, runtime controls,
+/// mono feedback cycles, stereo feedback cycles, runtime controls,
 /// debug-vs-normal equivalence (both acyclic and feedback).
 
 ///|
@@ -627,102 +627,6 @@ test "prop: stereo feedback cycle — compile twice, process identically" {
 }
 
 // ---------------------------------------------------------------------------
-// Property: hot-swap preserves determinism
-// ---------------------------------------------------------------------------
-
-///|
-test "prop: mono hot-swap — same swap sequence produces identical output" {
-  @qc.quick_check_fn(
-    fn(seed : Int32) {
-      let s = prop_seed(seed)
-      let initial = gen_mono_graph(s)
-      let replacement = gen_mono_graph(s + 1000)
-      let context = prop_context()
-      let crossfade = 64 + s % 128
-      let hs_a = @graph.DspHotSwap::from_graph(
-        compile_mono(initial),
-        crossfade_samples=crossfade,
-      )
-      let hs_b = @graph.DspHotSwap::from_graph(
-        compile_mono(initial),
-        crossfade_samples=crossfade,
-      )
-      let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      hs_a.process(context, out_a)
-      hs_b.process(context, out_b)
-      if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
-        return false
-      }
-      if hs_a.queue_swap(compile_mono(replacement)) is Err(_) ||
-        hs_b.queue_swap(compile_mono(replacement)) is Err(_) {
-        return false
-      }
-      let identical = for _block in 0..<4; same = true {
-        hs_a.process(context, out_a)
-        hs_b.process(context, out_b)
-        if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
-          continue false
-        }
-        continue same
-      } nobreak {
-        same
-      }
-      identical
-    },
-    max_success=100,
-  )
-}
-
-///|
-test "prop: stereo hot-swap — same swap sequence produces identical output" {
-  @qc.quick_check_fn(
-    fn(seed : Int32) {
-      let s = prop_seed(seed)
-      let initial = gen_stereo_graph(s)
-      let replacement = gen_stereo_graph(s + 1000)
-      let context = prop_context()
-      let crossfade = 64 + s % 128
-      let hs_a = @graph.StereoDspHotSwap::from_graph(
-        compile_stereo(initial),
-        crossfade_samples=crossfade,
-      )
-      let hs_b = @graph.StereoDspHotSwap::from_graph(
-        compile_stereo(initial),
-        crossfade_samples=crossfade,
-      )
-      let la = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let ra = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let lb = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let rb = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      hs_a.process(context, la, ra)
-      hs_b.process(context, lb, rb)
-      if !buffers_identical(la, lb, PROP_BLOCK_SIZE) ||
-        !buffers_identical(ra, rb, PROP_BLOCK_SIZE) {
-        return false
-      }
-      if hs_a.queue_swap(compile_stereo(replacement)) is Err(_) ||
-        hs_b.queue_swap(compile_stereo(replacement)) is Err(_) {
-        return false
-      }
-      let identical = for _block in 0..<4; same = true {
-        hs_a.process(context, la, ra)
-        hs_b.process(context, lb, rb)
-        if !buffers_identical(la, lb, PROP_BLOCK_SIZE) ||
-          !buffers_identical(ra, rb, PROP_BLOCK_SIZE) {
-          continue false
-        }
-        continue same
-      } nobreak {
-        same
-      }
-      identical
-    },
-    max_success=100,
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Property: runtime controls produce deterministic results
 // ---------------------------------------------------------------------------
 
@@ -899,7 +803,7 @@ test "prop: mono graphs produce finite output" {
       } nobreak {
         true
       }
-      all_finite
+      all_finite && compiled.last_sanitized_count() == 0
     },
     max_success=200,
   )
@@ -921,7 +825,7 @@ test "prop: stereo graphs produce finite output" {
       } nobreak {
         true
       }
-      all_finite
+      all_finite && compiled.last_sanitized_count() == 0
     },
     max_success=200,
   )
@@ -945,7 +849,7 @@ test "prop: mono feedback graphs produce finite output" {
         } nobreak {
           true
         }
-        if !block_finite {
+        if !block_finite || compiled.last_sanitized_count() != 0 {
           continue false
         }
         continue finite
@@ -976,7 +880,7 @@ test "prop: stereo feedback graphs produce finite output" {
         } nobreak {
           true
         }
-        if !block_finite {
+        if !block_finite || compiled.last_sanitized_count() != 0 {
           continue false
         }
         continue finite
@@ -984,6 +888,52 @@ test "prop: stereo feedback graphs produce finite output" {
         finite
       }
       all_finite
+    },
+    max_success=200,
+  )
+}
+
+///|
+/// `document`'s entries in an order drawn from `gen`.
+fn shuffled(
+  document : @graph.GraphDocument,
+  gen : ChannelsGen,
+) -> @graph.GraphDocument {
+  let entries = document.entries()
+  for index = entries.length() - 1; index > 0; index = index - 1 {
+    let other = gen.next(index + 1)
+    let entry = entries[index]
+    entries[index] = entries[other]
+    entries[other] = entry
+  }
+  prop_document(entries)
+}
+
+///|
+test "prop: declaration order does not change what a graph plays" {
+  @qc.quick_check_fn(
+    fn(input : (Int32, Int32)) {
+      let (seed, order) = input
+      let gen = ChannelsGen(order)
+      [gen_mono_graph(seed), gen_binary_graph(seed)].all(document => {
+        samples_identical(
+          run_mono(compile_mono(document), PROP_NUM_BLOCKS),
+          run_mono(compile_mono(shuffled(document, gen)), PROP_NUM_BLOCKS),
+        )
+      }) &&
+      ({
+        let document = gen_stereo_graph(seed)
+        let (left, right) = run_stereo(
+          compile_stereo(document),
+          PROP_NUM_BLOCKS,
+        )
+        let (shuffled_left, shuffled_right) = run_stereo(
+          compile_stereo(shuffled(document, gen)),
+          PROP_NUM_BLOCKS,
+        )
+        samples_identical(left, shuffled_left) &&
+        samples_identical(right, shuffled_right)
+      })
     },
     max_success=200,
   )

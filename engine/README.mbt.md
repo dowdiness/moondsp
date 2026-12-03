@@ -184,7 +184,9 @@ test "set a mounted gain by key" {
   )
   assert_true(
     sound.last_rejection()
-    is Some(@graph.GraphRejection::InvalidParamValue("level", _, _, _)),
+    is Some(
+      @graph.GraphRejection::InvalidParamValue("level", _, _, _, entry=Some(1)),
+    ),
   )
   sound.play()
   engine.process(output)

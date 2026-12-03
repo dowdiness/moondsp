@@ -114,7 +114,7 @@ fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentEr
 }
 
 ///|
-/// The graph of `nodes`, every envelope it reaches gated by `Note`.
+/// The graph of `nodes`, every envelope it reaches gated by `Gate`.
 fn bench_template(
   nodes : @graph.GraphDocument,
 ) -> @graph.BoundTemplate[@control.Control] raise {
@@ -124,7 +124,7 @@ fn bench_template(
     graph
     .adsr_nodes()
     .iter()
-    .map(node => @graph.ControlBinding::gate(key=@control.Control::Note, node~))
+    .map(node => @graph.ControlBinding::gate(key=@control.Control::Gate, node~))
     .collect(),
   )
 }
@@ -142,7 +142,7 @@ test "bench voice: minimal_voice template compiles + pool accepts" {
   )
   let template = bench_template(bench_minimal_voice_nodes())
   ignore(@graph.Dsp::compile(template, ctx))
-  ignore(BoundVoicePool(template, ctx))
+  ignore(VoicePool(template, ctx))
 }
 
 ///|
@@ -153,7 +153,7 @@ test "bench voice: fm_voice template compiles + pool accepts" {
   )
   let template = bench_template(bench_fm_voice_nodes())
   ignore(@graph.Dsp::compile(template, ctx))
-  ignore(BoundVoicePool(template, ctx))
+  ignore(VoicePool(template, ctx))
 }
 
 ///|
@@ -164,7 +164,7 @@ test "bench voice: full_voice template compiles + pool accepts" {
   )
   let template = bench_template(bench_full_voice_nodes())
   ignore(@graph.Dsp::compile(template, ctx))
-  ignore(BoundVoicePool(template, ctx))
+  ignore(VoicePool(template, ctx))
 }
 
 // ---- set_template (compiles every voice's graph) ----
@@ -181,9 +181,9 @@ test "bench/voice/set_template" (b : @bench.T) {
   let minimal = bench_template(bench_minimal_voice_nodes())
   let fm = bench_template(bench_fm_voice_nodes())
   let full = bench_template(bench_full_voice_nodes())
-  let pool_min = BoundVoicePool(minimal, ctx)
-  let pool_fm = BoundVoicePool(fm, ctx)
-  let pool_full = BoundVoicePool(full, ctx)
+  let pool_min = VoicePool(minimal, ctx)
+  let pool_fm = VoicePool(fm, ctx)
+  let pool_full = VoicePool(full, ctx)
   b.bench(name="minimal_voice", fn() {
     try! pool_min.set_template(minimal)
     b.keep(pool_min)
@@ -213,14 +213,14 @@ test "bench/voice/note_on" (b : @bench.T) {
   let minimal = bench_template(bench_minimal_voice_nodes())
   let fm = bench_template(bench_fm_voice_nodes())
   let full = bench_template(bench_full_voice_nodes())
-  let pool_min = BoundVoicePool(minimal, ctx, max_voices=1)
-  let pool_fm = BoundVoicePool(fm, ctx, max_voices=1)
-  let pool_full = BoundVoicePool(full, ctx, max_voices=1)
+  let pool_min = VoicePool(minimal, ctx, max_voices=1)
+  let pool_fm = VoicePool(fm, ctx, max_voices=1)
+  let pool_full = VoicePool(full, ctx, max_voices=1)
   let empty : Map[@control.Control, Double] = Map([])
-  let handle = Ref(VoiceHandle::from_parts(slot=-1, generation=-1))
-  b.bench(name="minimal_voice", fn() { b.keep(pool_min.note_on(empty, handle)) })
-  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty, handle)) })
-  b.bench(name="full_voice", fn() { b.keep(pool_full.note_on(empty, handle)) })
+  let start = NoteStart()
+  b.bench(name="minimal_voice", fn() { b.keep(pool_min.note_on(empty, start)) })
+  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty, start)) })
+  b.bench(name="full_voice", fn() { b.keep(pool_full.note_on(empty, start)) })
 }
 
 // ---- voicepool_new (constructor cost, post-analyze) ----
@@ -243,15 +243,15 @@ test "bench/voice/voicepool_new" (b : @bench.T) {
   let fm = bench_template(bench_fm_voice_nodes())
   let full = bench_template(bench_full_voice_nodes())
   b.bench(name="minimal_voice", fn() {
-    let pool = try! BoundVoicePool(minimal, ctx)
+    let pool = try! VoicePool(minimal, ctx)
     b.keep(pool)
   })
   b.bench(name="fm_voice", fn() {
-    let pool = try! BoundVoicePool(fm, ctx)
+    let pool = try! VoicePool(fm, ctx)
     b.keep(pool)
   })
   b.bench(name="full_voice", fn() {
-    let pool = try! BoundVoicePool(full, ctx)
+    let pool = try! VoicePool(full, ctx)
     b.keep(pool)
   })
 }

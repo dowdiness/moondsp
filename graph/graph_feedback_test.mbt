@@ -1,303 +1,4 @@
 ///|
-test "compiled dsp resolves simple mono feedback cycle via z^-1 insertion" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, output)
-
-  assert_true((output.get(0) - HALF_GAIN).abs() < 0.000000001)
-  assert_true((output.get(1) - 0.75).abs() < 0.000000001)
-  assert_true((output.get(2) - 0.875).abs() < 0.000000001)
-  assert_true((output.get(3) - 0.9375).abs() < 0.000000001)
-}
-
-///|
-test "compiled dsp runtime gain update retunes accepted feedback cycle" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let baseline_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let retuned_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, baseline_output)
-  assert_true(
-    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), QUARTER_SAMPLE)
-    is None,
-  )
-  compiled.process(context, retuned_output)
-
-  assert_true((baseline_output.get(3) - 0.9375).abs() < 0.000000001)
-  assert_true((retuned_output.get(0) - 0.484375).abs() < 0.000000001)
-  assert_true((retuned_output.get(1) - 0.37109375).abs() < 0.000000001)
-  assert_true((retuned_output.get(2) - 0.3427734375).abs() < 0.000000001)
-  assert_true((retuned_output.get(3) - 0.335693359375).abs() < 0.000000001)
-}
-
-///|
-test "compiled dsp resolves multiple mono feedback edges from one source" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("gain1", @graph.DspNode::gain("mix2", HALF_GAIN)),
-    ("gain2", @graph.DspNode::gain("mix2", QUARTER_SAMPLE)),
-    ("mix1", @graph.DspNode::mix("constant", "gain1")),
-    ("mix2", @graph.DspNode::mix("mix1", "gain2")),
-    ("out", @graph.DspNode::output("mix2")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, output)
-
-  assert_true((output.get(0) - UNIT_SAMPLE).abs() < 0.000000001)
-  assert_true((output.get(1) - 1.75).abs() < 0.000000001)
-  assert_true((output.get(2) - 2.3125).abs() < 0.000000001)
-  assert_true((output.get(3) - 2.734375).abs() < 0.000000001)
-}
-
-///|
-test "compiled dsp runtime delay update matches fixed feedback loop compile" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let runtime_document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    (
-      "delay",
-      @graph.DspNode::delay(input="mix", max_delay=MAX_DELAY, delay=0.0),
-    ),
-    ("gain", @graph.DspNode::gain("delay", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let fixed_document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    (
-      "delay",
-      @graph.DspNode::delay(input="mix", max_delay=MAX_DELAY, delay=DELAY_TIME),
-    ),
-    ("gain", @graph.DspNode::gain("delay", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let runtime_compiled = @graph.Dsp::compile(
-    controlled(runtime_document),
-    context,
-  )
-  let fixed_compiled = @graph.Dsp::compile(controlled(fixed_document), context)
-  let runtime_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let fixed_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  assert_true(
-    runtime_compiled.set(
-      Ctl::Param("delay", @graph.GraphParam::DelayTime),
-      DELAY_TIME,
-    )
-    is None,
-  )
-  runtime_compiled.process(context, runtime_output)
-  fixed_compiled.process(context, fixed_output)
-
-  @debug.assert_eq(runtime_output.get(0), ZERO_SAMPLE)
-  @debug.assert_eq(runtime_output.get(1), ZERO_SAMPLE)
-  @debug.assert_eq(runtime_output.get(2), HALF_GAIN)
-  @debug.assert_eq(runtime_output.get(3), HALF_GAIN)
-  for index = 0; index < runtime_output.length(); index = index + 1 {
-    assert_true(
-      (runtime_output.get(index) - fixed_output.get(index)).abs() < 0.000000001,
-    )
-  }
-}
-
-///|
-test "compiled dsp runtime biquad update matches fixed feedback loop compile" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let retuned_cutoff = 4000.0
-  let runtime_document = @graph.GraphDocument::of([
-    ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
-    ("mix", @graph.DspNode::mix("osc", "gain")),
-    (
-      "filter",
-      @graph.DspNode::biquad(
-        input="mix",
-        mode=BiquadMode::LowPass,
-        cutoff_hz=LOWPASS_CUTOFF,
-        q=LOWPASS_Q,
-      ),
-    ),
-    ("gain", @graph.DspNode::gain("filter", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let fixed_document = @graph.GraphDocument::of([
-    ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
-    ("mix", @graph.DspNode::mix("osc", "gain")),
-    (
-      "filter",
-      @graph.DspNode::biquad(
-        input="mix",
-        mode=BiquadMode::LowPass,
-        cutoff_hz=retuned_cutoff,
-        q=LOWPASS_Q,
-      ),
-    ),
-    ("gain", @graph.DspNode::gain("filter", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let runtime_compiled = @graph.Dsp::compile(
-    controlled(runtime_document),
-    context,
-  )
-  let fixed_compiled = @graph.Dsp::compile(controlled(fixed_document), context)
-  let runtime_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let fixed_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  assert_true(
-    runtime_compiled.set(
-      Ctl::Param("filter", @graph.GraphParam::Cutoff),
-      retuned_cutoff,
-    )
-    is None,
-  )
-  runtime_compiled.process(context, runtime_output)
-  fixed_compiled.process(context, fixed_output)
-
-  assert_true(runtime_output.any(sample => sample != ZERO_SAMPLE))
-  for index = 0; index < runtime_output.length(); index = index + 1 {
-    assert_true(
-      (runtime_output.get(index) - fixed_output.get(index)).abs() < 0.000000001,
-    )
-  }
-}
-
-///|
-test "compiled stereo dsp resolves mono feedback cycle before pan via z^-1 insertion" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
-    ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::output("pan")),
-  ])
-  let compiled = @graph.StereoDsp::compile(controlled(document), context)
-  let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, left_output, right_output)
-
-  assert_true(
-    (left_output.get(0) - HALF_GAIN * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true((left_output.get(1) - 0.75 * PAN_CENTER_GAIN).abs() < 0.000000001)
-  assert_true(
-    (left_output.get(2) - 0.875 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true(
-    (left_output.get(3) - 0.9375 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  for index = 0; index < SMALL_BLOCK_SIZE; index = index + 1 {
-    assert_true(
-      (left_output.get(index) - right_output.get(index)).abs() < 0.000000001,
-    )
-  }
-}
-
-///|
-test "compiled stereo dsp runtime gain update retunes accepted mono feedback cycle" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
-    ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::output("pan")),
-  ])
-  let compiled = @graph.StereoDsp::compile(controlled(document), context)
-  let baseline_left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let baseline_right = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let retuned_left = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let retuned_right = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, baseline_left, baseline_right)
-  assert_true(
-    compiled.set(Ctl::Param("gain", @graph.GraphParam::Amount), QUARTER_SAMPLE)
-    is None,
-  )
-  compiled.process(context, retuned_left, retuned_right)
-
-  assert_true(
-    (retuned_left.get(0) - 0.484375 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true(
-    (retuned_left.get(1) - 0.37109375 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true(
-    (retuned_left.get(2) - 0.3427734375 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true(
-    (retuned_left.get(3) - 0.335693359375 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true(retuned_left.get(0) < baseline_left.get(3))
-  for index = 0; index < SMALL_BLOCK_SIZE; index = index + 1 {
-    assert_true(
-      (retuned_left.get(index) - retuned_right.get(index)).abs() < 0.000000001,
-    )
-  }
-}
-
-///|
-test "compiled dsp accepts direct self-feedback with zero-initialized z^-1 state" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("gain", @graph.DspNode::gain("gain", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, output)
-
-  @debug.assert_eq(output.get(0), ZERO_SAMPLE)
-  @debug.assert_eq(output.get(1), ZERO_SAMPLE)
-  @debug.assert_eq(output.get(2), ZERO_SAMPLE)
-  @debug.assert_eq(output.get(3), ZERO_SAMPLE)
-}
-
-///|
 test "compiled dsp rejects feedback cycles through output document" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
@@ -318,215 +19,340 @@ test "compiled dsp rejects feedback cycles through output document" {
 }
 
 ///|
-test "compiled dsp accepts stereo-involved feedback cycles via self-registers" {
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("pan", @graph.DspNode::pan("mixdown", PAN_CENTER)),
-    ("mixdown", @graph.DspNode::stereo_mixdown("pan")),
-    ("out", @graph.DspNode::output("mixdown")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  compiled.process(context, output)
-  // Output should be finite and bounded
-  assert_true(output.every(sample => !sample.is_nan() && !sample.is_inf()))
+/// A node of a feedback graph, reading other nodes by index: a constant,
+/// gain, clip, mix, mul, pan, mixdown or envelope gain.
+priv enum LoopOp {
+  Level(Double)
+  Scale(Int32, Double)
+  Limit(Int32, Double)
+  Sum(Int32, Int32)
+  Product(Int32, Int32)
+  Spread(Int32, Double)
+  Fold(Int32)
+  Shape(Int32, Int32, Double)
 }
 
 ///|
-test "compiled stereo dsp accepts stereo-shaped feedback edges via self-registers" {
-  // Stereo feedback cycle: constant -> mix -> gain -> pan -> stereo_gain ->
-  // mixdown, with mixdown feeding back to mix (slot 1). The cycle crosses the
-  // mono/stereo boundary. The output reads stereo_gain; mixdown exists only
-  // for the mono feedback path, so the back-edge is mono to mono.
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "mixdown")),
-    ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
-    ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("stereo_gain", @graph.DspNode::gain("pan", HALF_GAIN)),
-    ("mixdown", @graph.DspNode::stereo_mixdown("stereo_gain")),
-    ("out", @graph.DspNode::output("stereo_gain")),
-  ])
-  let compiled = @graph.StereoDsp::compile(controlled(document), context)
-  let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  compiled.process(context, left_output, right_output)
-  // Output should be finite and bounded
-  assert_true(left_output.every(sample => !sample.is_nan() && !sample.is_inf()))
-  assert_true(
-    right_output.every(sample => !sample.is_nan() && !sample.is_inf()),
-  )
-  // Output should have non-zero values (the constant propagates through)
-  assert_true(left_output.any(sample => sample != ZERO_SAMPLE))
-}
-
-///|
-test "self-register fields initialized for acyclic graph" {
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(440.0)),
-    ("osc", @graph.DspNode::oscillator(Waveform::Sine, 440.0)),
-    ("out", @graph.DspNode::output("osc")),
-  ])
-  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let compiled = @graph.Dsp::compile(controlled(document), ctx)
-  let buf = AudioBuffer::filled(128)
-  compiled.process(ctx, buf)
-  // Acyclic graph should process normally — oscillator produces non-zero output
-  assert_true(buf.any(sample => sample != 0.0))
-}
-
-///|
-test "self-register: mono self-feedback produces bounded recurrence" {
-  // A Gain node feeding back to itself with gain < 1 should decay to zero.
-  // Graph: constant -> mix -> gain -> out, back-edge gain -> mix (slot 1).
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, output)
-
-  // First sample: Mix(1.0, self_values[gain]=0.0) = 1.0, then Gain(1.0*0.5) = 0.5
-  assert_true((output.get(0) - HALF_GAIN).abs() < 0.000000001)
-  // Recurrence converges: 0.5, 0.75, 0.875, 0.9375
-  assert_true((output.get(1) - 0.75).abs() < 0.000000001)
-  assert_true((output.get(2) - 0.875).abs() < 0.000000001)
-  assert_true((output.get(3) - 0.9375).abs() < 0.000000001)
-  // All samples are finite and bounded
-  assert_true(
-    output.every(sample => {
-      !sample.is_nan() && !sample.is_inf() && sample.abs() <= 2.0
-    }),
-  )
-}
-
-///|
-test "self-register: stereo feedback via self-registers" {
-  // Mono Gain -> Mix feedback followed by stereo panning.
-  // The back-edge reads the previous sample's Gain output.
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    ("gain", @graph.DspNode::gain("mix", HALF_GAIN)),
-    ("pan", @graph.DspNode::pan("gain", PAN_CENTER)),
-    ("out", @graph.DspNode::output("pan")),
-  ])
-  let compiled = @graph.StereoDsp::compile(controlled(document), context)
-  let left_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  let right_output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, left_output, right_output)
-
-  // Same recurrence as mono: gain output = 0.5, 0.75, 0.875, 0.9375
-  // After pan at center, both channels get value * PAN_CENTER_GAIN
-  assert_true(
-    (left_output.get(0) - HALF_GAIN * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true((left_output.get(1) - 0.75 * PAN_CENTER_GAIN).abs() < 0.000000001)
-  assert_true(
-    (left_output.get(2) - 0.875 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  assert_true(
-    (left_output.get(3) - 0.9375 * PAN_CENTER_GAIN).abs() < 0.000000001,
-  )
-  // Left and right should be equal at center pan
-  for index = 0; index < SMALL_BLOCK_SIZE; index = index + 1 {
-    assert_true(
-      (left_output.get(index) - right_output.get(index)).abs() < 0.000000001,
-    )
+fn LoopOp::inputs(self : LoopOp) -> Array[Int32] {
+  match self {
+    Level(_) => []
+    Scale(input, _) | Limit(input, _) | Spread(input, _) | Fold(input) =>
+      [input]
+    Sum(left, right) | Product(left, right) | Shape(left, right, _) =>
+      [left, right]
   }
 }
 
 ///|
-test "self-register: mixed-shape feedback across mono/stereo boundary" {
-  // mono -> Pan -> stereo -> StereoMixDown -> Gain -> mono, with Gain feeding
-  // back to Mix. The cycle crosses the mono/stereo boundary via Pan and
-  // StereoMixDown.
-  // Back-edge: gain -> mix on slot 1.
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
-  )
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant", "gain")),
-    ("pan", @graph.DspNode::pan("mix", PAN_CENTER)),
-    ("mixdown", @graph.DspNode::stereo_mixdown("pan")),
-    ("gain", @graph.DspNode::gain("mixdown", HALF_GAIN)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-  compiled.process(context, output)
-
-  // All output should be finite and bounded
-  assert_true(
-    output.every(sample => {
-      !sample.is_nan() && !sample.is_inf() && sample.abs() <= 2.0
-    }),
-  )
-  // The recurrence converges because gain < 1.
-  // Sample 0: Mix(1.0, 0.0)=1.0 -> Pan -> MixDown(0.707) -> Gain(0.3535)
-  // Sample 1: Mix(1.0, 0.3535)=1.3535 -> Pan -> MixDown(0.957) -> Gain(0.4785)
-  // ...converging toward a stable value
-  assert_true(output.get(0) > 0.0)
-  assert_true(output.get(1) > output.get(0))
+fn loop_name(index : Int32) -> String {
+  "f\{index}"
 }
 
 ///|
-test "feedback clip and mul exercise inline feedback computations" {
-  // Exercises Clip and Mul within a feedback loop — both use inline
-  // computation in the feedback dispatch (clip_feedback_sample, input0*input1)
-  // rather than delegating to .tick(). This test catches semantic drift
-  // between the block and feedback dispatch for these node kinds.
-  //
-  // Graph: constant1 -> mix -> mul(mix, constant2) -> clip -> out, with the
-  // back-edge clip -> mix on slot 1; mul by 0.5 stands in for a gain.
-  //
-  // Analytical per-sample recurrence:
-  //   s[0]: Mix(1.0, 0.0) = 1.0, Mul(1.0*0.5) = 0.5, Clip(0.5, 0.8) = 0.5
-  //   s[1]: Mix(1.0, 0.5) = 1.5, Mul(1.5*0.5) = 0.75, Clip(0.75, 0.8) = 0.75
-  //   s[2]: Mix(1.0, 0.75)= 1.75, Mul(1.75*0.5)= 0.875, Clip(0.875, 0.8) = 0.8
-  //   s[3]: Mix(1.0, 0.8) = 1.8, Mul(1.8*0.5) = 0.9, Clip(0.9, 0.8) = 0.8
-  let context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
+fn LoopOp::node(self : LoopOp) -> @graph.DspNode {
+  match self {
+    Level(value) => @graph.DspNode::constant(value)
+    Scale(input, amount) => @graph.DspNode::gain(loop_name(input), amount)
+    Limit(input, threshold) => @graph.DspNode::clip(loop_name(input), threshold)
+    Sum(left, right) => @graph.DspNode::mix(loop_name(left), loop_name(right))
+    Product(left, right) =>
+      @graph.DspNode::mul(loop_name(left), loop_name(right))
+    Spread(input, position) => @graph.DspNode::pan(loop_name(input), position)
+    Fold(input) => @graph.DspNode::stereo_mixdown(loop_name(input))
+    Shape(input, envelope, amount) =>
+      @graph.DspNode::envelope_gain(
+        input=loop_name(input),
+        envelope=loop_name(envelope),
+        amount~,
+      )
+  }
+}
+
+///|
+/// A level or gain: mostly in [-1, 1], else zero or so large that sums and
+/// products of it overflow.
+fn loop_value(gen : ChannelsGen) -> Double {
+  match gen.next(8) {
+    0 => 0.0
+    1 => gen.between(-1.0, 1.0) * 1.0e200
+    2 => gen.between(-1.0, 1.0) * 1.7976931348623157e308
+    _ => gen.between(-1.0, 1.0)
+  }
+}
+
+///|
+/// A clip threshold: mostly in [0.1, 1.5], else one an overflowing input
+/// still clips to.
+fn loop_threshold(gen : ChannelsGen) -> Double {
+  if gen.next(6) == 0 {
+    1.0e300
+  } else {
+    gen.between(0.1, 1.5)
+  }
+}
+
+///|
+/// A constant, then random nodes reading any node of the right channel
+/// count, later ones and themselves included, and whether each is stereo. A
+/// stereo gain or clip reads an earlier stereo node, so every stereo chain
+/// starts at a pan.
+fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
+  let count = 2 + gen.next(6)
+  let kinds : Array[Int32] = []
+  let stereo : Array[Bool] = []
+  for index in 0..<count {
+    // Pans and gains weigh double, so stereo chains are common.
+    let kind = if index == 0 {
+      0
+    } else {
+      [0, 1, 1, 2, 3, 4, 5, 5, 6, 7][gen.next(10)]
+    }
+    kinds.push(kind)
+    stereo.push(
+      kind == 5 ||
+      ((kind == 1 || kind == 2) && stereo.contains(true) && gen.next(3) != 0),
+    )
+  }
+  let monos = Array::makei(count, i => i).filter(i => !stereo[i])
+  let stereos = Array::makei(count, i => i).filter(i => stereo[i])
+  // Half the graphs read only earlier nodes where they can: acyclic and
+  // declared in order, so constant subgraphs fold. The rest favour later
+  // nodes, so cycles are common.
+  let forward = gen.next(2) == 0
+  let pick = (pool : Array[Int32], index : Int32) => {
+    let earlier = pool.filter(i => i < index)
+    let later = pool.filter(i => i >= index)
+    let from = if forward {
+      if earlier.length() > 0 {
+        earlier
+      } else {
+        pool
+      }
+    } else if later.length() > 0 && gen.next(2) == 0 {
+      later
+    } else {
+      pool
+    }
+    from[gen.next(from.length())]
+  }
+  let ops = Array::makei(count, index => {
+    let mono = () => pick(monos, index)
+    let same = () => {
+      if stereo[index] {
+        let earlier = stereos.filter(i => i < index)
+        earlier[gen.next(earlier.length())]
+      } else {
+        mono()
+      }
+    }
+    match kinds[index] {
+      1 => Scale(same(), loop_value(gen))
+      2 => Limit(same(), loop_threshold(gen))
+      3 => Sum(mono(), mono())
+      4 => Product(mono(), mono())
+      5 => Spread(mono(), gen.between(-1.0, 1.0))
+      6 if stereos.length() > 0 => Fold(pick(stereos, index))
+      7 => Shape(mono(), mono(), loop_value(gen))
+      _ => Level(loop_value(gen))
+    }
+  })
+  match (forward, gen.next(3)) {
+    (false, 0) => {
+      // A two-node cycle read through both inputs of one node: which edge
+      // closes it depends on the order the walk takes the inputs.
+      let (first, second) = (count, count + 1)
+      ops.push(Sum(second, pick(monos, count)))
+      ops.push(Scale(first, loop_value(gen)))
+      ops.push(
+        if gen.next(2) == 0 {
+          Sum(first, second)
+        } else {
+          Product(second, first)
+        },
+      )
+      stereo.push_iter([false, false, false].iter())
+    }
+    (false, 1) => {
+      // A loop through a pan, a stereo gain and a mixdown back into a mix:
+      // walked from the stereo gain, the mixdown's stereo input closes it.
+      ops.push(Sum(pick(monos, count), count + 3))
+      ops.push(Spread(count, gen.between(-1.0, 1.0)))
+      ops.push(Scale(count + 1, loop_value(gen)))
+      ops.push(Fold(count + 2))
+      stereo.push_iter([false, true, true, false].iter())
+    }
+    _ => ()
+  }
+  (ops, stereo)
+}
+
+///|
+/// A graph of constants, gains, clips, mixes, muls, pans, mixdowns and
+/// envelope gains plays as a per-sample interpreter: a depth-first walk from
+/// the output, each node's inputs in order, runs every node after its
+/// inputs, and an input that closes a cycle reads its source's previous
+/// sample, zero at first. Runtime retunes take effect from the next block.
+/// Each output sample is the walk's, raw arithmetic overflowing to
+/// infinities and NaN included, except that a non-finite one plays as 0;
+/// each block's sanitized count is how many it replaced.
+fn feedback_graph_interprets(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let (ops, stereo) = loop_ops(gen)
+  let count = ops.length()
+  let stereo_out = stereo.contains(true) && gen.next(2) == 0
+  let heard = Array::makei(count, i => i).filter(i => stereo[i] == stereo_out)
+  // The last node of its channel count reads the most of the graph.
+  let out = if gen.next(2) == 0 {
+    heard[heard.length() - 1]
+  } else {
+    heard[gen.next(heard.length())]
+  }
+  let entries = Array::makei(count, i => (loop_name(i), ops[i].node()))
+  entries.push(("out", @graph.DspNode::output(loop_name(out))))
+  let document = @graph.GraphDocument::of(entries)
+  // The walk: the order nodes run in, and which input slots close a cycle.
+  let marks = Array::make(count, 0)
+  let order : Array[Int32] = []
+  let closing = Array::makei(count, _ => [false, false])
+  fn visit(index : Int32) -> Unit {
+    marks[index] = 1
+    for slot, input in ops[index].inputs() {
+      match marks[input] {
+        0 => visit(input)
+        1 => closing[index][slot] = true
+        _ => ()
+      }
+    }
+    marks[index] = 2
+    order.push(index)
+  }
+  visit(out)
+  let size = 1 + gen.next(16)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=size)
+  let template = controlled(document)
+  let (play, set, sanitized) : (
+    () -> Array[Double],
+    (Ctl, Double) -> @graph.GraphControlError?,
+    () -> Int32,
+  ) = if stereo_out {
+    let dsp = @graph.StereoDsp::compile(template, ctx)
+    (
+      stereo_rig(dsp, ctx).block,
+      (key, value) => dsp.set(key, value),
+      () => dsp.last_sanitized_count(),
+    )
+  } else {
+    let dsp = @graph.Dsp::compile(template, ctx)
+    (
+      mono_rig(dsp, ctx).block,
+      (key, value) => dsp.set(key, value),
+      () => dsp.last_sanitized_count(),
+    )
+  }
+  let left = Array::make(count, 0.0)
+  let right = Array::make(count, 0.0)
+  let last_left = Array::make(count, 0.0)
+  let last_right = Array::make(count, 0.0)
+  let clean = (value : Double) => {
+    if @dsp.is_finite(value) {
+      value
+    } else {
+      0.0
+    }
+  }
+  for _ in 0..<4 {
+    let wanted_left = []
+    let wanted_right = []
+    for _ in 0..<size {
+      for index in order {
+        let read = slot => {
+          let input = ops[index].inputs()[slot]
+          if closing[index][slot] {
+            (last_left[input], last_right[input])
+          } else {
+            (left[input], right[input])
+          }
+        }
+        let (l, r) = match ops[index] {
+          Level(value) => (value, 0.0)
+          Scale(_, amount) => {
+            let (l, r) = read(0)
+            (l * amount, r * amount)
+          }
+          Limit(_, threshold) => {
+            let (l, r) = read(0)
+            (
+              l.clamp(min=-threshold, max=threshold),
+              r.clamp(min=-threshold, max=threshold),
+            )
+          }
+          Sum(_, _) => (read(0).0 + read(1).0, 0.0)
+          Product(_, _) => (read(0).0 * read(1).0, 0.0)
+          Shape(_, _, amount) => (read(0).0 * read(1).0 * amount, 0.0)
+          Spread(_, position) => {
+            let value = read(0).0
+            (
+              value * @dsp.pan_left_gain(position),
+              value * @dsp.pan_right_gain(position),
+            )
+          }
+          Fold(_) => {
+            let (l, r) = read(0)
+            ((l + r) * 0.5, 0.0)
+          }
+        }
+        left[index] = l
+        right[index] = r
+      }
+      for index in order {
+        last_left[index] = left[index]
+        last_right[index] = right[index]
+      }
+      wanted_left.push(left[out])
+      wanted_right.push(right[out])
+    }
+    let got = play()
+    let mut replaced = 0
+    for i, want in wanted_left {
+      guard got[i] == clean(want) &&
+        (!stereo_out || got[size + i] == clean(wanted_right[i])) else {
+        return false
+      }
+      if !@dsp.is_finite(want) {
+        replaced += 1
+      }
+      if stereo_out && !@dsp.is_finite(wanted_right[i]) {
+        replaced += 1
+      }
+    }
+    guard sanitized() == replaced else { return false }
+    // Retune a live gain, clip or pan.
+    let index = order[gen.next(order.length())]
+    let retune : (@graph.GraphParam, Double, (Double) -> LoopOp)? = match
+      ops[index] {
+      Scale(input, _) => Some((Amount, loop_value(gen), v => Scale(input, v)))
+      Shape(input, envelope, _) =>
+        Some((Amount, loop_value(gen), v => Shape(input, envelope, v)))
+      Limit(input, _) =>
+        Some((Threshold, loop_threshold(gen), v => Limit(input, v)))
+      Spread(input, _) =>
+        Some((Position, gen.between(-1.0, 1.0), v => Spread(input, v)))
+      _ => None
+    }
+    if retune is Some((param, value, op)) {
+      guard set(Param(loop_name(index), param), value) is None else {
+        return false
+      }
+      ops[index] = op(value)
+    }
+  }
+  true
+}
+
+///|
+test "prop: a feedback graph plays as a per-sample interpreter whose cycles read the previous sample" {
+  @qc.quick_check_fn(
+    seed => feedback_graph_interprets(seed) catch { _ => false },
+    max_success=500,
   )
-  let document = @graph.GraphDocument::of([
-    ("constant1", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("mix", @graph.DspNode::mix("constant1", "clip")),
-    ("constant2", @graph.DspNode::constant(HALF_GAIN)),
-    ("mul", @graph.DspNode::mul("mix", "constant2")),
-    ("clip", @graph.DspNode::clip("mul", 0.8)),
-    ("out", @graph.DspNode::output("clip")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
-
-  compiled.process(context, output)
-
-  assert_true((output.get(0) - 0.5).abs() < 0.000000001)
-  assert_true((output.get(1) - 0.75).abs() < 0.000000001)
-  assert_true((output.get(2) - 0.8).abs() < 0.000000001)
-  assert_true((output.get(3) - 0.8).abs() < 0.000000001)
 }

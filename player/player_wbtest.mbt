@@ -18,7 +18,7 @@ fn note_template(
     ),
   )
   for node in graph.adsr_nodes() {
-    bindings.push(@moondsp.ControlBinding::gate(key=Note, node~))
+    bindings.push(@moondsp.ControlBinding::gate(key=Gate, node~))
   }
   bindings.append(controls)
   { template: bound(graph, bindings), voices, }
@@ -55,7 +55,7 @@ fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
   |> bound(
     [
       ..voice_frame_bindings(),
-      @moondsp.ControlBinding::gate(key=Note, node="env"),
+      @moondsp.ControlBinding::gate(key=Gate, node="env"),
     ],
   )
 }
@@ -234,7 +234,7 @@ test "room send leaves dry playback dry and adds one wet return" {
 /// store, with its low-pass at `lpf_hz` and its voice gain at `gain`. The
 /// note's controls are set by key, so the pool is tested without a score.
 fn sampler_energy(
-  pool : @moondsp.BoundVoicePool,
+  pool : @moondsp.VoicePool,
   ctx : @moondsp.DspContext,
   lpf_hz~ : Double = 18000.0,
   gain~ : Double = 1.0,
@@ -244,10 +244,9 @@ fn sampler_energy(
   let controls : Map[@moondsp.Control, Double] = Map([
     (SampleNumber, 0.0),
     (Lpf, lpf_hz),
+    (Gain, gain),
   ])
-  let handle = Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1))
-  assert_true(pool.note_on(controls, handle) is None)
-  assert_true(pool.set_voice_gain(handle.val, gain) is None)
+  assert_true(pool.note_on(controls, @moondsp.NoteStart()) is None)
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
   let mut energy = 0.0
@@ -288,8 +287,9 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     ctx,
   )
   assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(1))
-  // The sample's pitch, and the envelope's gate.
-  assert_eq(pool.bindings(Note).map(b => b.length()), Some(2))
+  // The sample's pitch; the envelope's gate is under `Gate`.
+  assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
+  assert_eq(pool.bindings(Gate).map(b => b.length()), Some(1))
   assert_true(!samples.has(0))
   assert_eq(sampler_energy(pool, ctx), 0.0)
   // A noise burst, so the low-pass has highs to remove.
@@ -761,13 +761,7 @@ test "Note drives a second oscillator at its binding's scale" {
     }
   }
   // The pitch param is Note's first, primary target, whatever `controls` add.
-  let targets = octave(2.0)().template
-    .bindings()
-    .bindings(Note)
-    .unwrap()
-    .iter()
-    .filter(target => !(target is Gate(_)))
-    .collect()
+  let targets = octave(2.0)().template.bindings().bindings(Note).unwrap()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
     guard targets[index] is Graph(param, unit=MidiToHz, scale=bound) &&
@@ -898,4 +892,66 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
   )
   assert_true(!close(fixed, rendered_with(fm(0.0), "note(\"69\")"), 1.0e-3))
   assert_true(close(rendered_with(fm(1.0), "note(\"69\")"), fixed, 1.0e-9))
+}
+
+///|
+/// A note on a sine scaled by a level up to the largest double,
+/// with and without room: whatever the dry and wet sum to, every sample the
+/// player hands back is finite.
+fn player_output_is_finite(seed : Int32) -> Bool raise {
+  let levels = [0.5, 1.0e307, 1.0e308, 1.7976931348623157e308]
+  let rooms = ["", ".room(0.5)", ".room(1)"]
+  let pans = ["", ".pan(-1)", ".pan(1)"]
+  let pick = (bound : Int32, shift : Int32) => {
+    ((seed.reinterpret_as_uint() >> shift) % bound.reinterpret_as_uint()).reinterpret_as_int()
+  }
+  let level = levels[pick(levels.length(), 0)]
+  let room = rooms[pick(rooms.length(), 4)]
+  let pan = pans[pick(pans.length(), 8)]
+  let instrument = () => {
+    note_template(
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+          ("level", @moondsp.DspNode::constant(level)),
+          ("tone", @moondsp.DspNode::mul("level", "osc")),
+          (
+            "env",
+            @moondsp.DspNode::adsr(
+              attack=0.0,
+              decay=0.0,
+              sustain=1.0,
+              release=0.02,
+            ),
+          ),
+          (
+            "amp",
+            @moondsp.DspNode::envelope_gain(
+              input="tone",
+              envelope="env",
+              amount=1.0,
+            ),
+          ),
+          ("out", @moondsp.DspNode::output("amp")),
+        ]),
+      ),
+      pitch_node="osc",
+      pitch_param=Frequency,
+      voices=1,
+    )
+  }
+  let samples = rendered_with(
+    instrument,
+    "note(\"60\")\{pan}\{room}",
+    blocks=20,
+  )
+  samples.iter().all(sample => @moondsp.is_finite(sample))
+}
+
+///|
+test "prop: a player hands back only finite samples" {
+  @qc.quick_check_fn(
+    seed => player_output_is_finite(seed) catch { _ => false },
+    max_success=60,
+  )
 }

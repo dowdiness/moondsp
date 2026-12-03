@@ -24,7 +24,7 @@ Each quantum posts per-block metrics back to Playwright. The local run covered:
 
 | Waveform | Routes |
 | --- | --- |
-| Sine | 0 direct tick loop, 1 direct process, 2 compiled static oscillator, 3 compiled `Value0` oscillator, 4 compiled static `oscillator_from`, 5 compiled controlled `oscillator_from`, 6 `BoundVoicePool` note binding, 7 browser synth shape |
+| Sine | 0 direct tick loop, 1 direct process, 2 compiled static oscillator, 3 compiled `Value0` oscillator, 4 compiled static `oscillator_from`, 5 compiled controlled `oscillator_from`, 6 `VoicePool` note binding, 7 browser synth shape |
 | Triangle | 7 browser synth shape |
 
 The retained batch page-thread probe still covers Sine routes 0..7 and Triangle

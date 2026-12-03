@@ -24,6 +24,7 @@ options(
         "keyed_batch_changing",
         "voice_onsets",
         "voice_onsets_rejected",
+        "voice_held_onsets",
       ],
     },
   },

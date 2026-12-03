@@ -67,7 +67,7 @@ callback-path allocation counts are:
 - Cutoff, voice-gain, and pan automation are allocation-free in the measured
   CLAP path. Since 2026-11-18 a parameter change only stores the host value
   in its bus, and voices read it through followers (ADR-0019). Since
-  2026-12-03 the engine starts notes with `BoundVoicePool::note_on` through a
+  2026-12-03 the engine starts notes with `VoicePool::note_on` through a
   control source over the parameter buses, whose readers are made once at
   activation, and the pool keeps one reader per bound key in each prepared
   voice. Rerun after that change: every scenario above measured 0

@@ -6,8 +6,8 @@ fn unbound_pool(
   nodes : GraphDocument,
   ctx : DspContext,
   max_voices~ : Int32,
-) -> BoundVoicePool raise {
-  BoundVoicePool(
+) -> VoicePool raise {
+  VoicePool(
     BoundTemplate::of(AnalyzedGraph::analyze(nodes), []),
     ctx,
     max_voices~,
@@ -18,7 +18,7 @@ fn unbound_pool(
 /// Force a slot's generation to a specific value.
 /// Whitebox test helper — needs access to private `slots` field.
 fn set_slot_generation(
-  pool : BoundVoicePool,
+  pool : VoicePool,
   slot_index : Int32,
   generation : Int32,
 ) -> Unit {
@@ -30,7 +30,7 @@ fn set_slot_generation(
 ///|
 /// Force the pool's next_allocation_order to a specific value.
 /// Whitebox test helper — needs access to private field.
-fn set_next_allocation_order(pool : BoundVoicePool, value : Int32) -> Unit {
+fn set_next_allocation_order(pool : VoicePool, value : Int32) -> Unit {
   pool.next_allocation_order = value
 }
 
@@ -42,12 +42,12 @@ fn no_controls() -> Map[@control.Control, Double] {
 ///|
 /// Start a note on `pool`, which takes it.
 fn start(
-  pool : BoundVoicePool,
+  pool : VoicePool,
   controls : Map[@control.Control, Double],
 ) -> VoiceHandle? {
-  let handle = Ref(VoiceHandle::from_parts(slot=-1, generation=-1))
-  guard pool.note_on(controls, handle) is None else { return None }
-  Some(handle.val)
+  let start = NoteStart()
+  guard pool.note_on(controls, start) is None else { return None }
+  Some(start.handle())
 }
 
 ///|

@@ -198,7 +198,7 @@ fn drum_template(
   let (document, envelopes) = drum_graph(drum)
   let bindings = @player.voice_frame_bindings()
   for node in envelopes {
-    bindings.push(@moondsp.ControlBinding::gate(key=Note, node~))
+    bindings.push(@moondsp.ControlBinding::gate(key=Gate, node~))
   }
   @moondsp.BoundTemplate::of(
     @moondsp.AnalyzedGraph::analyze(document),

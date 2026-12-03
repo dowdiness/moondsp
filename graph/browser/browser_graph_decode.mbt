@@ -1,5 +1,6 @@
 ///|
-// The browser wire format lowers directly to the internal graph model.
+// The browser wire format lowers to a graph document named by description
+// index.
 priv suberror GraphDecodeError {
   InvalidDescription(String, Int32)
 }
@@ -8,7 +9,7 @@ priv suberror GraphDecodeError {
 /// A declared control target: a parameter or the gate of the node at an
 /// index of the description. Its position in the target list is its binding.
 priv enum BrowserTarget {
-  Param(Int32, @model.GraphParam)
+  Param(Int32, @graph.GraphParam)
   Gate(Int32)
 }
 
@@ -43,10 +44,10 @@ fn graph_json_input_field(
 ///|
 fn graph_json_input(
   node : Json,
-  count : Int32,
+  names : FixedArray[String],
   index : Int32,
-) -> Int32 raise GraphDecodeError {
-  graph_json_input_field(node, "input", count, index)
+) -> String raise GraphDecodeError {
+  names[graph_json_input_field(node, "input", names.length(), index)]
 }
 
 ///|
@@ -56,7 +57,7 @@ fn graph_json_param(
   node : Json,
   key : String,
   index : Int32,
-  param : @model.GraphParam,
+  param : @graph.GraphParam,
   defaults : Map[String, Double],
   bindings : Map[String, Array[Int32]],
   targets : Array[BrowserTarget],
@@ -85,13 +86,14 @@ fn graph_json_param(
 }
 
 ///|
-/// Browser representation only: canonical authoring remains Array[DspNode].
+/// The graph a description describes, its node at description index `i`
+/// named `names[i]`.
 fn decode_browser_graph(
   text : String,
   bindings~ : Map[String, Array[Int32]],
   gates~ : Map[String, Int32],
   targets~ : Array[BrowserTarget],
-) -> (Array[@model.DspNode], FixedArray[String]) raise GraphDecodeError {
+) -> (@graph.GraphDocument, FixedArray[String]) raise GraphDecodeError {
   let json = @json.parse(text) catch {
     _ => raise InvalidDescription("Invalid graph JSON", -1)
   }
@@ -128,7 +130,7 @@ fn decode_browser_graph(
   for index in 0..<nodes.length() {
     names[index] = "n\{index}"
   }
-  let decoded = []
+  let decoded : Array[(String, @graph.DspNode)] = []
   for index, node in nodes {
     let graph_node = match node {
       { "type": String("oscillator"), "waveform": String(wave), .. } => {
@@ -139,7 +141,7 @@ fn decode_browser_graph(
           "triangle" => @moondsp.Waveform::Triangle
           _ => raise InvalidDescription("Unknown oscillator waveform", index)
         }
-        @model.DspNode::oscillator(
+        @graph.DspNode::oscillator(
           waveform,
           graph_json_param(
             node,
@@ -153,7 +155,7 @@ fn decode_browser_graph(
         )
       }
       { "type": String("adsr"), .. } =>
-        @model.DspNode::adsr(
+        @graph.DspNode::adsr(
           attack=graph_json_param(
             node,
             "attack",
@@ -202,8 +204,8 @@ fn decode_browser_graph(
             }
           _ => raise InvalidDescription("Expected biquad mode", index)
         }
-        @model.DspNode::biquad(
-          input=graph_json_input(node, nodes.length(), index),
+        @graph.DspNode::biquad(
+          input=graph_json_input(node, names, index),
           mode~,
           cutoff_hz=graph_json_param(
             node,
@@ -218,8 +220,8 @@ fn decode_browser_graph(
         )
       }
       { "type": String("gain"), .. } =>
-        @model.DspNode::gain(
-          graph_json_input(node, nodes.length(), index),
+        @graph.DspNode::gain(
+          graph_json_input(node, names, index),
           graph_json_param(
             node,
             "gain",
@@ -231,24 +233,26 @@ fn decode_browser_graph(
           ),
         )
       { "type": String("mul"), .. } =>
-        @model.DspNode::mul(
-          graph_json_input_field(node, "input0", nodes.length(), index),
-          graph_json_input_field(node, "input1", nodes.length(), index),
+        @graph.DspNode::mul(
+          names[graph_json_input_field(node, "input0", names.length(), index)],
+          names[graph_json_input_field(node, "input1", names.length(), index)],
         )
       { "type": String("output"), .. } =>
-        @model.DspNode::output(graph_json_input(node, nodes.length(), index))
+        @graph.DspNode::output(graph_json_input(node, names, index))
       _ =>
         raise InvalidDescription(
           "Unknown or incomplete node description", index,
         )
     }
-    if @model.invalid_param(graph_node) is Some((param, value)) {
+    decoded.push((names[index], graph_node))
+  }
+  let document = @graph.GraphDocument::of(decoded) catch {
+    InvalidParamValue(name, param, value) =>
       raise InvalidDescription(
         "Parameter \{param} value \{value} is outside its valid range",
-        index,
+        node_index(names, name),
       )
-    }
-    decoded.push(graph_node)
+    error => raise InvalidDescription(@debug.to_string(error), -1)
   }
   for name, targets in bindings {
     guard !targets.is_empty() else {
@@ -275,5 +279,16 @@ fn decode_browser_graph(
     }
     Some(_) => raise InvalidDescription("Expected gate declarations object", -1)
   }
-  (decoded, names)
+  (document, names)
+}
+
+///|
+/// The description index of the node named `name`, or -1.
+fn node_index(names : FixedArray[String], name : String) -> Int32 {
+  for index, candidate in names {
+    if candidate == name {
+      return index
+    }
+  }
+  -1
 }

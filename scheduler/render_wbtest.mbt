@@ -4,7 +4,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let pool = @moondsp.BoundVoicePool(
+  let pool = @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([

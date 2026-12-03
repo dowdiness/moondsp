@@ -4,9 +4,9 @@ pub fn voice_frame_bindings() -> Array[
   @moondsp.ControlBinding[@moondsp.Control],
 ] {
   [
-    @moondsp.ControlBinding::voice(key=Gain, param=Gain),
-    @moondsp.ControlBinding::voice(key=Pan, param=Pan),
-    @moondsp.ControlBinding::voice(key=Room, param=Send),
+    @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
+    @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
+    @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
   ]
 }
 
@@ -26,8 +26,8 @@ fn bound(
 fn make_drum_pool(
   template : @moondsp.BoundTemplate[@moondsp.Control],
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise @moondsp.VoicePoolError {
-  @moondsp.BoundVoicePool(
+) -> @moondsp.VoicePool raise @moondsp.VoicePoolError {
+  @moondsp.VoicePool(
     // 8 voices = defensive headroom for .jux(f) patterns where f causes
     // same-sound overlap (e.g. the demo's hh*16? layer puts left's hh at
     // slot t and right's hh at slot 1-t — frequent coincidence at fine
@@ -42,12 +42,12 @@ fn make_drum_pool(
 ///|
 /// A note instrument's sound: a bound template and how many notes it sounds
 /// at once. Its bindings say where the note's pitch goes (`Note`, usually
-/// MIDI to Hz), which envelopes a note gates, the voice frame's `Gain`, `Pan`
-/// and `Room` (`voice_frame_bindings`), and the instrument's own keys. A key
-/// may drive several targets, each at its binding's scale: a second
-/// oscillator, detuned at scale 2^(cents / 1200), or an FM modulator and its
-/// depth (ADR-0038). `NoteVoice::template` makes the player's standard
-/// instrument.
+/// MIDI to Hz), the envelopes a note gates under `Gate`, the voice frame's
+/// `Gain`, `Pan` and `Room` (`voice_frame_bindings`), and the instrument's
+/// own keys. A key may drive several targets, each at its binding's scale: a
+/// second oscillator, detuned at scale 2^(cents / 1200), or an FM modulator
+/// and its depth (ADR-0038). `NoteVoice::template` makes the player's
+/// standard instrument.
 pub(all) struct NoteTemplate {
   template : @moondsp.BoundTemplate[@moondsp.Control]
   voices : Int32
@@ -155,7 +155,7 @@ pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
       unit=MidiToHz,
     ),
   )
-  bindings.push(@moondsp.ControlBinding::gate(key=Note, node="env"))
+  bindings.push(@moondsp.ControlBinding::gate(key=Gate, node="env"))
   bindings.append(envelope_and_filter_controls())
   {
     template: bound(@moondsp.AnalyzedGraph::analyze(self.graph()), bindings),
@@ -237,7 +237,7 @@ fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
 fn make_sample_pool(
   voice : SamplerVoice,
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise @moondsp.VoicePoolError {
+) -> @moondsp.VoicePool raise @moondsp.VoicePoolError {
   let bindings = voice_frame_bindings()
   bindings.append(envelope_and_filter_controls())
   bindings.append([
@@ -266,9 +266,9 @@ fn make_sample_pool(
       node="sample",
       param=@moondsp.GraphParam::End,
     ),
-    @moondsp.ControlBinding::gate(key=Note, node="env"),
+    @moondsp.ControlBinding::gate(key=Gate, node="env"),
   ])
-  @moondsp.BoundVoicePool(
+  @moondsp.VoicePool(
     bound(@moondsp.AnalyzedGraph::analyze(voice.graph()), bindings),
     ctx,
     max_voices=voice.voices,
@@ -297,12 +297,12 @@ pub(all) struct Sounds {
 fn scheduler_with_sounds(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
-) -> (@scheduler.PatternScheduler, @moondsp.BoundVoicePool) raise SetupError {
+) -> (@scheduler.PatternScheduler, @moondsp.VoicePool) raise SetupError {
   let drums = @score.Drum::all()
   let instruments = @score.Instrument::all()
   // `pools` holds the drums, then the instruments, each in `all()` order,
   // then the sampler, which every sample plays on.
-  let pools : Array[@moondsp.BoundVoicePool] = []
+  let pools : Array[@moondsp.VoicePool] = []
   for drum in drums {
     pools.push(
       make_drum_pool((sounds.drum)(drum), ctx) catch {
@@ -313,11 +313,7 @@ fn scheduler_with_sounds(
   for instrument in instruments {
     let template = (sounds.instrument)(instrument)
     pools.push(
-      @moondsp.BoundVoicePool(
-        template.template,
-        ctx,
-        max_voices=template.voices,
-      ) catch {
+      @moondsp.VoicePool(template.template, ctx, max_voices=template.voices) catch {
         error => raise InvalidInstrument(instrument, error)
       },
     )

@@ -192,7 +192,9 @@ test "mounted control batches are atomic and lifecycle-aware" {
   )
   guard rejected is Some(@graph.GraphControlError::InvalidParamValue) &&
     sound.last_rejection()
-    is Some(@graph.GraphRejection::InvalidParamValue("gain", _, _, _)) else {
+    is Some(
+      @graph.GraphRejection::InvalidParamValue("gain", _, _, _, entry=Some(1)),
+    ) else {
     fail("expected atomic control rejection")
   }
   let other = engine.mount(bound(patch(220.0)))
@@ -342,7 +344,7 @@ test "public controls reject orphan targets atomically without changing defaults
   )
   guard rejected is Some(@graph.GraphControlError::InvalidGateValue) &&
     sound.last_rejection()
-    is Some(@graph.GraphRejection::InvalidGateValue("gate", _)) else {
+    is Some(@graph.GraphRejection::InvalidGateValue("gate", _, entry=Some(2))) else {
     fail("expected atomic gate rejection")
   }
   sound.play()
@@ -357,4 +359,56 @@ test "public controls reject orphan targets atomically without changing defaults
     assert_true((output.get(i) - expected).abs() < 0.000001)
   }
   engine.close()
+}
+
+///|
+/// Mounted constant graphs at levels whose sums overflow: each output sample
+/// is the mounts' sum in mount order, or 0 where that sum is not finite.
+fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
+  let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=4)
+  let mut state = seed.reinterpret_as_uint() * 2654435761U + 1U
+  let next = (bound : Int32) => {
+    state = state * 1664525U + 1013904223U
+    ((state >> 8) % bound.reinterpret_as_uint()).reinterpret_as_int()
+  }
+  let levels = [0.5, -0.5, 1.0e308, -1.0e308, 1.7976931348623157e308]
+  let mut sum = 0.0
+  let mounts = []
+  for _ in 0..<(1 + next(4)) {
+    let level = levels[next(levels.length())]
+    let mount = engine.mount(
+      bound(
+        @graph.GraphDocument::of([
+          ("level", @graph.DspNode::constant(level)),
+          ("out", @graph.DspNode::output("level")),
+        ]),
+      ),
+    )
+    mounts.push(mount)
+    sum = sum + level
+  }
+  for mount in mounts {
+    mount.play()
+  }
+  let wanted = if @dsp.is_finite(sum) { sum } else { 0.0 }
+  let out = ctx.make_buffer()
+  engine.process(out)
+  let mut same = true
+  for i in 0..<out.length() {
+    same = same && out.get(i) == wanted
+  }
+  engine.close()
+  same
+}
+
+///|
+test "prop: an engine plays its mounts' sum, 0 where the sum overflows" {
+  @qc.quick_check_fn(
+    seed => engine_mix_replaces_overflow(seed) catch { _ => false },
+    max_success=200,
+  )
 }

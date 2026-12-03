@@ -26,7 +26,7 @@ Pattern Engine (Human Time)           DSP Engine (Audio Time)
   Pat.query(arc)                        Dsp.process(ctx, buf)
        |                                      |
        v                                      v
-  Array[Event[ControlMap]]             BoundVoicePool.process(ctx, L, R)
+  Array[Event[ControlMap]]             VoicePool.process(ctx, L, R)
        |                                      ^
        +-- { note: 60, lpf: 1800, hpf: 80 } --+
            PatternScheduler.render_block (48 kHz / 128 samples per block)
@@ -140,7 +140,7 @@ Shared authoring identity:
 | [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, biquad filters, delay lines, gain, clip, pan, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Biquad`, `DelayLine`, `Pan`, `ArithSym`, `DspSym` |
 | [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `DspNode`, `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp`, `DspHotSwap`, `GraphDocument` |
 | [`engine/`](../engine/README.mbt.md) | Host-independent graph lifecycle management, typed mount handles, and multi-graph mono buffer mixing | `GraphEngine`, `MountedGraph`, `GraphEngineError` |
-| [`voice/`](../voice/README.mbt.md) | Polyphonic voice pool with priority voice stealing, generation handles, ADSR lifecycle, and equal-power stereo panning | `BoundVoicePool`, `VoiceHandle`, `VoiceState`, `NoteGate` |
+| [`voice/`](../voice/README.mbt.md) | Polyphonic voice pool with priority voice stealing, generation handles, ADSR lifecycle, and equal-power stereo panning | `VoicePool`, `VoiceHandle`, `VoiceState`, `NoteGate` |
 | [`identity/`](../identity/README.mbt.md) | Type-safe stable node identifiers and monotonic revision tokens for structural live-editing trees | `GraphNodeId`, `PatternNodeId`, `SectionId`, `SectionLayerId`, `OccurrenceId`, `Revision` |
 | [`pattern/`](../pattern/README.mbt.md) | Queryable musical pattern algebra with exact `Rational` time, polyrhythmic combinators, and `ControlMap` events | `Pat[A]`, `Rational`, `TimeSpan`, `Event[A]`, `ControlMap`, `sequence`, `stack`, `controls`, `PatternDoc` |
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `parse_snapshot`, `Draft`, `PlaybackInput` |

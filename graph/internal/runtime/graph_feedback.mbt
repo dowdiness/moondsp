@@ -107,12 +107,29 @@ fn CompiledGraph::process_feedback_graph_impl(
           sample_values[node_index] = value
           self.buffers[node_index].set(sample_index, value)
         }
-        Gain(input~, amount~) | EnvelopeGain(input~, amount~, ..) => {
+        Gain(input~, amount~) => {
           let value = self_register_input_sample(
               sample_values,
               self.self_values,
               input,
               back0,
+            ) *
+            amount.val
+          sample_values[node_index] = value
+          self.buffers[node_index].set(sample_index, value)
+        }
+        EnvelopeGain(input~, envelope~, amount~) => {
+          let value = self_register_input_sample(
+              sample_values,
+              self.self_values,
+              input,
+              back0,
+            ) *
+            self_register_input_sample(
+              sample_values,
+              self.self_values,
+              envelope,
+              self.back_edge_input1_source[node_index],
             ) *
             amount.val
           sample_values[node_index] = value

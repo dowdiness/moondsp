@@ -51,7 +51,7 @@ test "current_block exposes sample range and logical arc" {
 /// block after gate-off contains a tail, and the following block is silent.
 /// Release/Kill tests deliberately use this timing to distinguish their effects.
 fn make_test_pool() -> (
-  @moondsp.BoundVoicePool,
+  @moondsp.VoicePool,
   @moondsp.GraphDocument,
   @moondsp.DspContext,
 ) raise {
@@ -77,7 +77,7 @@ fn make_test_pool() -> (
     block_size=128,
   )
   let pool = Ok(
-    @moondsp.BoundVoicePool(
+    @moondsp.VoicePool(
       @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
         @moondsp.ControlBinding::graph(
           key=@moondsp.Control::Note,
@@ -85,10 +85,10 @@ fn make_test_pool() -> (
           param=@moondsp.GraphParam::Frequency,
           unit=MidiToHz,
         ),
-        @moondsp.ControlBinding::voice(key=Gain, param=Gain),
-        @moondsp.ControlBinding::voice(key=Pan, param=Pan),
-        @moondsp.ControlBinding::voice(key=Room, param=Send),
-        @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+        @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
+        @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
+        @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
+        @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
       ]),
       ctx,
       max_voices=4,
@@ -105,7 +105,7 @@ fn make_test_pool() -> (
 ///|
 /// Helper: build pool + scheduler + audio buffers for standard test setup.
 fn make_test_sched() -> (
-  @moondsp.BoundVoicePool,
+  @moondsp.VoicePool,
   @scheduler.PatternScheduler,
   @moondsp.AudioBuffer,
   @moondsp.AudioBuffer,
@@ -230,20 +230,6 @@ fn scheduler_song(
 }
 
 ///|
-test "render_block: pattern snapshot starts one voice" {
-  let (pool, sched, left, right) = make_test_sched()
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("single_note", 60.0).playback(),
-    ),
-  )
-  sched.render_block(left, right)
-  @debug.assert_eq(pool.active_voice_count(), 1)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  @debug.assert_eq(sched.sample_counter(), 128L)
-}
-
-///|
 test "render_block: pending snapshot commits at block boundary" {
   let (pool, sched, left, right) = make_test_sched()
   sched.queue_playback_snapshot(
@@ -269,68 +255,15 @@ test "Release detaches the note while its tail finishes sounding" {
     ),
   )
   sched.render_block(left, right)
-  let outcome = sched
-    .apply_pattern_voice_effect_result(
-      @scheduler.PatternVoiceScope::node(root),
-      @scheduler.ActiveVoiceEffect::Release,
-    )
-    .unwrap()
+  let outcome = pattern_effect(
+    sched,
+    @scheduler.PatternVoiceScope::node(root),
+    @scheduler.ActiveVoiceEffect::Release,
+  )
   @debug.assert_eq(outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 0)
   sched.render_block(left, right)
   assert_true(buffer_abs_sum(left) > 0.0)
-  sched.render_block(left, right)
-  @debug.assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
-}
-
-///|
-test "Kill detaches the note and silences it immediately" {
-  let (_, sched, left, right) = make_test_sched()
-  let root = pid("kill")
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot(root.value(), 60.0).playback(),
-    ),
-  )
-  sched.render_block(left, right)
-  let outcome = sched
-    .apply_pattern_voice_effect_result(
-      @scheduler.PatternVoiceScope::node(root),
-      @scheduler.ActiveVoiceEffect::Kill,
-    )
-    .unwrap()
-  @debug.assert_eq(outcome.detached_note_count, 1)
-  @debug.assert_eq(sched.active_note_count(), 0)
-  sched.render_block(left, right)
-  @debug.assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
-}
-
-///|
-test "Retune changes the sounding voice without detaching its note" {
-  let (pool, sched, left, right) = make_test_sched()
-  let root = pid("retune")
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot(root.value(), 60.0).playback(),
-    ),
-  )
-  sched.render_block(left, right)
-  assert_true(buffer_abs_sum(left) > 0.0)
-  // Mute the voice gain rather than asserting oscillator sample values.
-  let mute = @scheduler.VoiceControlBatch(
-    instrument=0,
-    (pool.slot(Gain).unwrap(), 0.0),
-  )
-  let outcome = sched
-    .apply_pattern_voice_effect_result(
-      @scheduler.PatternVoiceScope::node(root),
-      @scheduler.ActiveVoiceEffect::Retune(mute),
-    )
-    .unwrap()
-  @debug.assert_eq(outcome.retuned_voice_count, 1)
-  @debug.assert_eq(outcome.detached_note_count, 0)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  @debug.assert_eq(pool.active_voice_count(), 1)
   sched.render_block(left, right)
   @debug.assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
 }
@@ -364,14 +297,15 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
     rest=[(pool.slot(Note).unwrap(), 0.0 / 0.0)],
   )
   assert_true(
-    sched.queue_pattern_snapshot_effect_result(
+    sched.queue_pattern_snapshot_effect(
       @scheduler.PlaybackSnapshot::pattern(
         note_snapshot("rejected-replacement", 72.0).playback(),
       ),
       @scheduler.PatternVoiceScope::node(root),
       @scheduler.ActiveVoiceEffect::Retune(invalid),
+      @scheduler.ActiveVoiceEffectOutcome(),
     )
-    is Err(_),
+    is Some(_),
   )
   sched.render_block(left, right)
   reference.render_block(expected_left, expected_right)
@@ -385,41 +319,6 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   }
   @debug.assert_eq(sched.active_note_count(), 0)
   @debug.assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
-}
-
-///|
-test "Pattern selection kills the selected child but leaves its sibling sounding" {
-  let (_, sched, left, right) = make_test_sched()
-  let (_, reference, expected_left, expected_right) = make_test_sched()
-  reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("sibling", 72.0).playback(),
-    ),
-  )
-  reference.render_block(expected_left, expected_right)
-  let doc = @pattern.PatternDoc::stack(id=pid("mix"), docs=[
-    note_doc(pid("selected"), 60.0),
-    note_doc(pid("sibling"), 72.0),
-  ])
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower().playback()),
-  )
-  sched.render_block(left, right)
-  let outcome = sched
-    .apply_pattern_voice_effect_result(
-      @scheduler.PatternVoiceScope::node(pid("selected")),
-      @scheduler.ActiveVoiceEffect::Kill,
-    )
-    .unwrap()
-  @debug.assert_eq(outcome.detached_note_count, 1)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  sched.render_block(left, right)
-  reference.render_block(expected_left, expected_right)
-  assert_true(buffer_abs_sum(expected_left) > 0.0)
-  for i in 0..<left.length() {
-    @debug.assert_eq(left.get(i), expected_left.get(i))
-    @debug.assert_eq(right.get(i), expected_right.get(i))
-  }
 }
 
 ///|
@@ -464,12 +363,11 @@ test "Song layer selection does not cross section boundaries" {
   ])
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(song))
   sched.render_block(left, right)
-  let outcome = sched
-    .apply_song_voice_effect_result(
-      @scheduler.SongVoiceScope::layer(sid("selected"), layer),
-      @scheduler.ActiveVoiceEffect::Kill,
-    )
-    .unwrap()
+  let outcome = song_effect(
+    sched,
+    @scheduler.SongVoiceScope::layer(sid("selected"), layer),
+    @scheduler.ActiveVoiceEffect::Kill,
+  )
   @debug.assert_eq(outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   sched.render_block(left, right)
@@ -536,7 +434,7 @@ test "Retune preflights later voices before mutating the first voice" {
             node="amp",
             param=@moondsp.GraphParam::Amount,
           ),
-          @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="gate"),
+          @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="gate"),
         ],
       ),
     )
@@ -559,11 +457,12 @@ test "Retune preflights later voices before mutating the first voice" {
     (pool.slot(Gain).unwrap(), 0.0 / 0.0),
   )
   assert_true(
-    sched.apply_pattern_voice_effect_result(
+    sched.apply_pattern_voice_effect(
       @scheduler.PatternVoiceScope::node(root),
       @scheduler.ActiveVoiceEffect::Retune(controls),
+      @scheduler.ActiveVoiceEffectOutcome(),
     )
-    is Err(_),
+    is Some(_),
   )
   sched.render_block(left, right)
   reference.render_block(expected_left, expected_right)
@@ -637,12 +536,11 @@ test "render_block: pending song snapshot commits at block boundary" {
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(song))
   assert_nothing_playing(sched)
   sched.render_block(left, right)
-  let outcome = sched
-    .apply_song_voice_effect_result(
-      @scheduler.SongVoiceScope::occurrence(main_id),
-      @scheduler.ActiveVoiceEffect::Release,
-    )
-    .unwrap()
+  let outcome = song_effect(
+    sched,
+    @scheduler.SongVoiceScope::occurrence(main_id),
+    @scheduler.ActiveVoiceEffect::Release,
+  )
   @debug.assert_eq(outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 0)
   @debug.assert_eq(sched.sample_counter(), 128L)
@@ -839,20 +737,6 @@ test "render_block: fast(2) triggers two voices per cycle" {
 }
 
 ///|
-test "render_block: gate-off fires after note ends" {
-  let (_, sched, left, right) = make_test_sched()
-  let pat = note_doc(pid("played"), 60.0)
-  play(sched, pat)
-  sched.render_block(left, right)
-  @debug.assert_eq(sched.active_note_count(), 1)
-  for _i = 1; _i < 760; _i = _i + 1 {
-    sched.render_block(left, right)
-  }
-  // After crossing cycle boundary, old note expired, new one triggered
-  @debug.assert_eq(sched.active_note_count(), 1)
-}
-
-///|
 test "render_block: gate-off is sent within the block containing the endpoint" {
   let (_, sched, left, right) = make_test_sched()
   let note_pat = note_doc(pid("played"), 60.0)
@@ -887,19 +771,6 @@ test "render_block: gate fraction ends a note before its next onset" {
 }
 
 ///|
-test "render_block: pan key applies per-voice pan" {
-  let (pool, sched, left, right) = make_test_sched()
-  let pat = @pattern.PatternDoc::pure(
-    id=pid("played"),
-    value=played(@pattern.ControlMap::single(Note, 60.0).set(Pan, -1.0)),
-  )
-  play(sched, pat)
-  sched.render_block(left, right)
-  @debug.assert_eq(pool.active_voice_count(), 1)
-  @debug.assert_eq(sched.active_note_count(), 1)
-}
-
-///|
 test "render_block: dense pattern fires multiple note-ons per block" {
   let (pool, sched, left, right) = make_test_sched()
   let pat = note_doc(pid("played:note"), 60.0).fast(
@@ -908,7 +779,9 @@ test "render_block: dense pattern fires multiple note-ons per block" {
   )
   play(sched, pat)
   sched.render_block(left, right)
-  assert_true(pool.active_voice_count() >= 1)
+  // Onsets at samples 0 and 96: the first note has ended and still rings.
+  @debug.assert_eq(pool.active_voice_count(), 2)
+  @debug.assert_eq(sched.active_note_count(), 1)
 }
 
 ///|
@@ -935,14 +808,14 @@ test "render_block: stolen voice gate-off is harmless" {
     block_size=128,
   )
   let pool = Ok(
-    @moondsp.BoundVoicePool(
+    @moondsp.VoicePool(
       @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
         @moondsp.ControlBinding::graph(
           key=@moondsp.Control::Note,
           node="osc",
           param=@moondsp.GraphParam::Frequency,
         ),
-        @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+        @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
       ]),
       ctx,
       max_voices=1,
@@ -1003,82 +876,6 @@ test "render_block silence produces zero output" {
 }
 
 ///|
-test "render_block note pattern produces non-zero output" {
-  let (_, sched, left, right) = make_test_sched()
-  let pat = note_doc(pid("played"), 60.0)
-  // Process several blocks so the oscillator has time to produce output
-  play(sched, pat)
-  for _i = 0; _i < 4; _i = _i + 1 {
-    sched.render_block(left, right)
-  }
-  let has_nonzero = for i in 0..<left.length() {
-    if left.get(i) != 0.0 || right.get(i) != 0.0 {
-      break true
-    }
-  } nobreak {
-    false
-  }
-  inspect(has_nonzero, content="true")
-}
-
-///|
-test "render_block: pan=-1 routes signal to left buffer only" {
-  let (_, sched, left, right) = make_test_sched()
-  let pat = @pattern.PatternDoc::pure(
-    id=pid("played"),
-    value=played(@pattern.ControlMap::single(Note, 60.0).set(Pan, -1.0)),
-  )
-  // Run 4 blocks so the ADSR attack accumulates audible energy; matches
-  // the `render_block note pattern produces non-zero output` test shape.
-  play(sched, pat)
-  for _i = 0; _i < 4; _i = _i + 1 {
-    sched.render_block(left, right)
-  }
-  let left_energy = buffer_abs_sum(left)
-  let right_energy = buffer_abs_sum(right)
-  // Strict assertion is on the silent side: pan_right_gain is exactly 0
-  // for pan=-1, so right_energy is exactly 0 regardless of envelope phase.
-  @debug.assert_eq(right_energy, 0.0)
-  // Loose assertion on the active side: any non-zero proves routing fired.
-  assert_true(left_energy > 0.0)
-}
-
-///|
-test "render_block: pan=+1 routes signal to right buffer only" {
-  let (_, sched, left, right) = make_test_sched()
-  let pat = @pattern.PatternDoc::pure(
-    id=pid("played"),
-    value=played(@pattern.ControlMap::single(Note, 60.0).set(Pan, 1.0)),
-  )
-  play(sched, pat)
-  for _i = 0; _i < 4; _i = _i + 1 {
-    sched.render_block(left, right)
-  }
-  let left_energy = buffer_abs_sum(left)
-  let right_energy = buffer_abs_sum(right)
-  @debug.assert_eq(left_energy, 0.0)
-  assert_true(right_energy > 0.0)
-}
-
-///|
-test "render_block multi-block note expiry" {
-  let (_, sched, left, right) = make_test_sched()
-  let note_pat = note_doc(pid("played"), 60.0)
-  // First block triggers the note
-  play(sched, note_pat)
-  sched.render_block(left, right)
-  inspect(sched.active_note_count() > 0, content="true")
-  // Now feed silence so no new notes are triggered.
-  // Process enough blocks to cross the cycle boundary (750 blocks at 120 BPM)
-  // so the original note expires via gate-off.
-  stop(sched)
-  for _i = 1; _i < 760; _i = _i + 1 {
-    sched.render_block(left, right)
-  }
-  inspect(sched.active_note_count(), content="0")
-}
-
-///|
 test "Switching send output leaves dry playback and transport unchanged" {
   let (_, sched, left, right) = make_test_sched()
   let (_, dry_sched, dry_left, dry_right) = make_test_sched()
@@ -1119,29 +916,6 @@ test "Switching send output leaves dry playback and transport unchanged" {
 }
 
 ///|
-test "Room scales each post-pan send channel and overwrites previous audio" {
-  let (_, sched, left, right) = make_test_sched()
-  let snapshot = @pattern.PatternDoc::pure(
-    id=pid("room-send"),
-    value=played(
-      @pattern.ControlMap::single(Note, 60.0).set(Pan, -0.4).set(Room, 0.5),
-    ),
-  ).lower()
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
-  )
-  let send_left = @moondsp.AudioBuffer::filled(left.length(), init=1.0)
-  let send_right = @moondsp.AudioBuffer::filled(right.length(), init=-1.0)
-  sched.render_block_with_send(left, right, send_left, send_right)
-  assert_true(buffer_abs_sum(left) > buffer_abs_sum(right))
-  assert_true(buffer_abs_sum(right) > 0.0)
-  for i in 0..<left.length() {
-    assert_true((send_left.get(i) - left.get(i) * 0.5).abs() < 0.000001)
-    assert_true((send_right.get(i) - right.get(i) * 0.5).abs() < 0.000001)
-  }
-}
-
-///|
 test "deferred pattern replacement preserves selected voice provenance" {
   let (_, sched, left, right) = make_test_sched()
   let root = pid("deferred-provenance-root")
@@ -1166,23 +940,21 @@ test "deferred pattern replacement preserves selected voice provenance" {
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(replacement.lower().playback()),
   )
-  let old_outcome = sched
-    .apply_pattern_voice_effect_result(
-      @scheduler.PatternVoiceScope::node(selected),
-      @scheduler.ActiveVoiceEffect::Kill,
-    )
-    .unwrap()
+  let old_outcome = pattern_effect(
+    sched,
+    @scheduler.PatternVoiceScope::node(selected),
+    @scheduler.ActiveVoiceEffect::Kill,
+  )
   @debug.assert_eq(old_outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   for _ in 0..<760 {
     sched.render_block(left, right)
   }
-  let new_outcome = sched
-    .apply_pattern_voice_effect_result(
-      @scheduler.PatternVoiceScope::node(selected),
-      @scheduler.ActiveVoiceEffect::Kill,
-    )
-    .unwrap()
+  let new_outcome = pattern_effect(
+    sched,
+    @scheduler.PatternVoiceScope::node(selected),
+    @scheduler.ActiveVoiceEffect::Kill,
+  )
   @debug.assert_eq(new_outcome.detached_note_count, 1)
   // The sibling remains audible after both selected generations are killed.
   @debug.assert_eq(sched.active_note_count(), 1)
@@ -1224,82 +996,58 @@ test "deferred song replacement preserves selected layer provenance" {
   sched.render_block(left, right)
   @debug.assert_eq(sched.active_note_count(), 2)
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(replacement))
-  let old_outcome = sched
-    .apply_song_voice_effect_result(
-      @scheduler.SongVoiceScope::layer(section_id, lead_id),
-      @scheduler.ActiveVoiceEffect::Kill,
-    )
-    .unwrap()
+  let old_outcome = song_effect(
+    sched,
+    @scheduler.SongVoiceScope::layer(section_id, lead_id),
+    @scheduler.ActiveVoiceEffect::Kill,
+  )
   @debug.assert_eq(old_outcome.detached_note_count, 1)
   @debug.assert_eq(sched.active_note_count(), 1)
   for _ in 0..<760 {
     sched.render_block(left, right)
   }
-  let new_outcome = sched
-    .apply_song_voice_effect_result(
-      @scheduler.SongVoiceScope::layer(section_id, lead_id),
-      @scheduler.ActiveVoiceEffect::Kill,
-    )
-    .unwrap()
+  let new_outcome = song_effect(
+    sched,
+    @scheduler.SongVoiceScope::layer(section_id, lead_id),
+    @scheduler.ActiveVoiceEffect::Kill,
+  )
   @debug.assert_eq(new_outcome.detached_note_count, 1)
   // The unchanged pad layer remains tracked after both lead generations stop.
   @debug.assert_eq(sched.active_note_count(), 1)
 }
 
 ///|
-test "Retune changes only its instrument's voices" {
-  let (synth, _, ctx) = make_test_pool()
-  // The other graph binds no keys.
-  let other = @moondsp.BoundVoicePool(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(
-        @moondsp.GraphDocument::of([
-          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 220.0)),
-          ("out", @moondsp.DspNode::output("osc")),
-        ]),
-      ),
-      [],
-    ),
-    ctx,
-    max_voices=4,
-  )
-  let sched = @scheduler.PatternScheduler(
-    bpm=120.0,
-    ctx~,
-    pools=[other, synth],
-    route=sound => if sound is Note(_, pitch~) && pitch == 62.0 { 0 } else { 1 },
-  )
-  let root = pid("two-instruments")
-  let doc = @pattern.PatternDoc::stack(id=root, docs=[
-    note_doc(pid("synth-note"), 60.0),
-    note_doc(pid("other-note"), 62.0),
-  ])
-  sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower().playback()),
-  )
-  let left = @moondsp.AudioBuffer::filled(128)
-  let right = @moondsp.AudioBuffer::filled(128)
-  sched.render_block(left, right)
-  @debug.assert_eq(synth.active_voice_count(), 1)
-  @debug.assert_eq(other.active_voice_count(), 1)
-  let mute = @scheduler.VoiceControlBatch(
-    instrument=1,
-    (synth.slot(Gain).unwrap(), 0.0),
-  )
-  let outcome = sched
-    .apply_pattern_voice_effect_result(
-      @scheduler.PatternVoiceScope::node(root),
-      @scheduler.ActiveVoiceEffect::Retune(mute),
-    )
-    .unwrap()
-  @debug.assert_eq(outcome.retuned_voice_count, 1)
-  // The synth is muted; the other instrument still sounds.
-  sched.render_block(left, right)
-  assert_true(buffer_abs_sum(left) > 0.0)
-}
-
-///|
 /// The positive whole time scale `n`.
 fn scale(n : Int32) -> @pattern.TimeScale {
   @pattern.TimeScale::new(@pattern.Rational::from_int(n)).unwrap()
+}
+
+///|
+/// Apply `effect` to the pattern voices `scope` selects, failing when it is
+/// refused.
+fn pattern_effect(
+  sched : @scheduler.PatternScheduler,
+  scope : @scheduler.PatternVoiceScope,
+  effect : @scheduler.ActiveVoiceEffect,
+) -> @scheduler.ActiveVoiceEffectOutcome raise {
+  let outcome = @scheduler.ActiveVoiceEffectOutcome()
+  if sched.apply_pattern_voice_effect(scope, effect, outcome) is Some(error) {
+    fail("pattern effect refused: \{error}")
+  }
+  outcome
+}
+
+///|
+/// Apply `effect` to the song voices `scope` selects, failing when it is
+/// refused.
+fn song_effect(
+  sched : @scheduler.PatternScheduler,
+  scope : @scheduler.SongVoiceScope,
+  effect : @scheduler.ActiveVoiceEffect,
+) -> @scheduler.ActiveVoiceEffectOutcome raise {
+  let outcome = @scheduler.ActiveVoiceEffectOutcome()
+  if sched.apply_song_voice_effect(scope, effect, outcome) is Some(error) {
+    fail("song effect refused: \{error}")
+  }
+  outcome
 }

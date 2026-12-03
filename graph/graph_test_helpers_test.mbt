@@ -16,17 +16,6 @@ fn any_double(bits : UInt64) -> Double {
 }
 
 ///|
-/// The error `GraphDocument::of(entries)` raises, or `None` if it accepts them.
-fn document_error(
-  entries : Array[(String, @graph.DspNode)],
-) -> @graph.GraphDocumentError? {
-  ignore(@graph.GraphDocument::of(entries)) catch {
-    error => return Some(error)
-  }
-  None
-}
-
-///|
 /// `graph` with no control bindings.
 fn unbound(graph : @graph.AnalyzedGraph) -> @graph.BoundTemplate[Unit] raise {
   @graph.BoundTemplate::of(graph, no_bindings())
@@ -120,33 +109,136 @@ fn[K] staged(
 }
 
 ///|
-/// A topology controller playing `document` with `ctl_bindings(document)`.
-fn ctl_controller(
-  document : @graph.GraphDocument,
-  context : DspContext,
-  crossfade_samples? : Int32,
-) -> @graph.DspTopologyController[Ctl] raise {
-  @graph.DspTopologyController::from_document(
-    document,
-    ctl_bindings(document),
-    context,
-    crossfade_samples?,
-  )
+/// A graph owner, mono or terminal-stereo, behind one surface: `block` plays
+/// one block and returns it, the left channel before the right.
+priv struct GraphRig {
+  block : () -> Array[Double]
+  set : (Ctl, Double) -> @graph.GraphControlError?
+  set_all : (Array[(Ctl, Double)]) -> @graph.GraphControlError?
+  last_rejection : () -> @graph.GraphRejection[Ctl]?
 }
 
 ///|
-/// The terminal-stereo counterpart of `ctl_controller`.
-fn ctl_stereo_controller(
+/// One block of `ctx`'s size from `play`, which fills a buffer per channel.
+fn rig_block(
+  ctx : DspContext,
+  stereo : Bool,
+) -> ((Array[AudioBuffer]) -> Unit) -> () -> Array[Double] {
+  let size = ctx.block_size()
+  let buffers = Array::makei(if stereo { 2 } else { 1 }, _ => {
+    AudioBuffer::filled(size)
+  })
+  play => {
+    () => {
+      play(buffers)
+      Array::makei(buffers.length() * size, i => buffers[i / size].get(i % size))
+    }
+  }
+}
+
+///|
+/// A rig playing `dsp`.
+fn mono_rig(dsp : @graph.Dsp[Ctl], ctx : DspContext) -> GraphRig {
+  {
+    block: rig_block(ctx, false)(buffers => dsp.process(ctx, buffers[0])),
+    set: (key, value) => dsp.set(key, value),
+    set_all: writes => dsp.set_all(staged(key => dsp.slot(key), writes)),
+    last_rejection: () => dsp.last_rejection(),
+  }
+}
+
+///|
+/// A rig playing `dsp`.
+fn stereo_rig(dsp : @graph.StereoDsp[Ctl], ctx : DspContext) -> GraphRig {
+  {
+    block: rig_block(ctx, true)(buffers => {
+      dsp.process(ctx, buffers[0], buffers[1])
+    }),
+    set: (key, value) => dsp.set(key, value),
+    set_all: writes => dsp.set_all(staged(key => dsp.slot(key), writes)),
+    last_rejection: () => dsp.last_rejection(),
+  }
+}
+
+///|
+/// `document` compiled with `ctl_bindings(document)`.
+fn graph_rig(
   document : @graph.GraphDocument,
-  context : DspContext,
-  crossfade_samples? : Int32,
-) -> @graph.StereoDspTopologyController[Ctl] raise {
-  @graph.StereoDspTopologyController::from_document(
-    document,
-    ctl_bindings(document),
-    context,
-    crossfade_samples?,
-  )
+  stereo : Bool,
+  ctx : DspContext,
+) -> GraphRig raise {
+  let template = controlled(document)
+  if stereo {
+    stereo_rig(@graph.StereoDsp::compile(template, ctx), ctx)
+  } else {
+    mono_rig(@graph.Dsp::compile(template, ctx), ctx)
+  }
+}
+
+///|
+/// A topology controller playing `document` with `bindings`, and its
+/// `queue_topology_edits`.
+fn controller_rig(
+  document : @graph.GraphDocument,
+  bindings : Array[@graph.ControlBinding[Ctl]],
+  stereo : Bool,
+  crossfade : Int32,
+  ctx : DspContext,
+) -> (
+  GraphRig,
+  (Array[@graph.GraphTopologyEdit]) -> Result[
+    Unit,
+    @graph.GraphTopologyQueueError,
+  ],
+) raise {
+  let block = rig_block(ctx, stereo)
+  if stereo {
+    let controller = @graph.StereoDspTopologyController::from_document(
+      document,
+      bindings,
+      ctx,
+      crossfade_samples=crossfade,
+    )
+    (
+      {
+        block: block(buffers => controller.process(ctx, buffers[0], buffers[1])),
+        set: (key, value) => controller.set(key, value),
+        set_all: writes => {
+          controller.set_all(staged(key => controller.slot(key), writes))
+        },
+        last_rejection: () => controller.last_rejection(),
+      },
+      edits => controller.queue_topology_edits(edits),
+    )
+  } else {
+    let controller = @graph.DspTopologyController::from_document(
+      document,
+      bindings,
+      ctx,
+      crossfade_samples=crossfade,
+    )
+    (
+      {
+        block: block(buffers => controller.process(ctx, buffers[0])),
+        set: (key, value) => controller.set(key, value),
+        set_all: writes => {
+          controller.set_all(staged(key => controller.slot(key), writes))
+        },
+        last_rejection: () => controller.last_rejection(),
+      },
+      edits => controller.queue_topology_edits(edits),
+    )
+  }
+}
+
+///|
+/// `count` blocks of `block`, one after another.
+fn blocks_of(block : () -> Array[Double], count : Int32) -> Array[Double] {
+  let samples = []
+  for _ in 0..<count {
+    samples.push_iter(block().iter())
+  }
+  samples
 }
 
 ///|
@@ -174,12 +266,6 @@ const ZERO_SAMPLE : Double = 0.0
 const QUARTER_SAMPLE : Double = 0.25
 
 ///|
-const NEGATIVE_MIX_SAMPLE : Double = -0.1
-
-///|
-const MIXED_SAMPLE : Double = 0.15
-
-///|
 const HALF_GAIN : Double = 0.5
 
 ///|
@@ -190,9 +276,6 @@ const LOWPASS_CUTOFF : Double = 1000.0
 
 ///|
 const LOWPASS_Q : Double = 0.707
-
-///|
-const INVALID_NYQUIST_CUTOFF : Double = 24000.0
 
 ///|
 const ADSR_ATTACK : Double = 0.001
@@ -207,34 +290,7 @@ const ADSR_SUSTAIN_LEVEL : Double = 0.25
 const ADSR_RELEASE : Double = 0.002
 
 ///|
-const MAX_DELAY : Double = 4.0 / STANDARD_SAMPLE_RATE
-
-///|
 const DELAY_TIME : Double = 2.0 / STANDARD_SAMPLE_RATE
 
 ///|
-const DELAY_FEEDBACK : Double = 0.5
-
-///|
-const CLAMPED_HIGH_DELAY_FEEDBACK : Double = 0.995
-
-///|
-const CLAMPED_LOW_DELAY_FEEDBACK : Double = -0.995
-
-///|
-const INVALID_DELAY_FEEDBACK : Double = 1.0
-
-///|
-const PAN_HARD_LEFT : Double = -1.0
-
-///|
 const PAN_CENTER : Double = 0.0
-
-///|
-const PAN_HARD_RIGHT : Double = 1.0
-
-///|
-const PAN_CENTER_GAIN : Double = 0.7071067811865476
-
-///|
-const STEREO_CLIP_THRESHOLD : Double = 0.25

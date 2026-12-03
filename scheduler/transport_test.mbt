@@ -5,7 +5,7 @@ fn transport_fixture(
   sample_rate~ : Double = 48000.0,
 ) -> (
   @scheduler.PatternScheduler,
-  @moondsp.BoundVoicePool,
+  @moondsp.VoicePool,
   @moondsp.AudioBuffer,
   @moondsp.AudioBuffer,
 ) raise {
@@ -31,9 +31,9 @@ fn transport_fixture(
       ("out", @moondsp.DspNode::output("amp")),
     ]),
   )
-  let pool = @moondsp.BoundVoicePool(
+  let pool = @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(template, [
-      @moondsp.ControlBinding::voice(key=@moondsp.Control::Pan, param=Pan),
+      @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
       @moondsp.ControlBinding::graph(
         key=Attack,
         node="env",
@@ -54,7 +54,7 @@ fn transport_fixture(
         node="env",
         param=@moondsp.GraphParam::Release,
       ),
-      @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+      @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
     ]),
     ctx,
     max_voices=4,

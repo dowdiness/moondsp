@@ -51,7 +51,7 @@ pub fn SongVoiceScope::layer(
 
 ///|
 /// Staged controls for the voices of one instrument, addressed by the slots
-/// of that instrument's pool (`BoundVoicePool::slot`).
+/// of that instrument's pool (`VoicePool::slot`).
 pub struct VoiceControlBatch {
   priv instrument : Int32
   priv controls : @moondsp.ControlBatch[@moondsp.Control]
@@ -80,65 +80,67 @@ pub(all) enum ActiveVoiceEffect {
 }
 
 ///|
-fn PatternScheduler::apply_matching_voice_effect_result(
+fn PatternScheduler::apply_matching_voice_effect(
   self : PatternScheduler,
   matches : (@model.VoiceOrigin) -> Bool,
   effect : ActiveVoiceEffect,
-) -> Result[ActiveVoiceEffectOutcome, @moondsp.VoiceControlError] {
+  outcome : ActiveVoiceEffectOutcome,
+) -> @moondsp.VoiceControlError? {
   match effect {
-    Release =>
-      Ok({
-        retuned_voice_count: 0,
-        detached_note_count: self.active_notes.remove_matching(
-          matches,
-          self.pools,
-          kill=false,
-        ),
-      })
-    Kill =>
-      Ok({
-        retuned_voice_count: 0,
-        detached_note_count: self.active_notes.remove_matching(
-          matches,
-          self.pools,
-          kill=true,
-        ),
-      })
+    Release | Kill => {
+      let detached = self.active_notes.remove_matching(
+        matches,
+        self.pools,
+        kill=effect is Kill,
+      )
+      outcome.record(retuned=0, detached~)
+    }
     Retune(batch) => {
       let voices = self.active_notes.matching_voices(
         matches,
         batch.instrument,
         self.pools,
       )
-      match @moondsp.apply_controls_to_voices(voices, batch.controls) {
-        Some(error) => Err(error)
-        None =>
-          Ok({ retuned_voice_count: voices.length(), detached_note_count: 0, })
+      if @moondsp.apply_controls_to_voices(voices, batch.controls)
+        is Some(error) {
+        return Some(error)
       }
+      outcome.record(retuned=voices.length(), detached=0)
     }
   }
+  None
 }
 
 ///|
-pub fn PatternScheduler::apply_pattern_voice_effect_result(
+/// Apply `effect` to the voices `scope` selects, or change nothing. `None`
+/// when applied, with the counts written to `outcome`; otherwise why a
+/// retune was refused, with the details in the refusing pool's
+/// `last_rejection`.
+pub fn PatternScheduler::apply_pattern_voice_effect(
   self : PatternScheduler,
   scope : PatternVoiceScope,
   effect : ActiveVoiceEffect,
-) -> Result[ActiveVoiceEffectOutcome, @moondsp.VoiceControlError] {
-  self.apply_matching_voice_effect_result(
+  outcome : ActiveVoiceEffectOutcome,
+) -> @moondsp.VoiceControlError? {
+  self.apply_matching_voice_effect(
     source => source.matches_pattern_scope(scope.raw),
     effect,
+    outcome,
   )
 }
 
 ///|
-pub fn PatternScheduler::apply_song_voice_effect_result(
+/// Apply `effect` to the voices `scope` selects; see
+/// `apply_pattern_voice_effect`.
+pub fn PatternScheduler::apply_song_voice_effect(
   self : PatternScheduler,
   scope : SongVoiceScope,
   effect : ActiveVoiceEffect,
-) -> Result[ActiveVoiceEffectOutcome, @moondsp.VoiceControlError] {
-  self.apply_matching_voice_effect_result(
+  outcome : ActiveVoiceEffectOutcome,
+) -> @moondsp.VoiceControlError? {
+  self.apply_matching_voice_effect(
     source => source.matches_song_scope(scope.raw),
     effect,
+    outcome,
   )
 }

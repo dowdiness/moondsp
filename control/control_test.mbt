@@ -9,40 +9,65 @@ test "all lists every control once, in declaration order" {
 }
 
 ///|
-test "admits states each control's domain at its boundaries" {
-  let nan = 0.0 / 0.0
-  let inf = 1.0 / 0.0
-  assert_true(@control.Control::Hold.admits(0.0))
-  assert_true(@control.Control::Hold.admits(@control.MAX_SECONDS))
-  assert_false(@control.Control::Hold.admits(@control.MAX_SECONDS + 0.001))
-  assert_false(@control.Control::Attack.admits(-0.001))
-  assert_false(@control.Control::Release.admits(inf))
-  assert_false(@control.Control::Hold.admits(nan))
-  assert_true(@control.Control::Room.admits(1.0))
-  assert_false(@control.Control::Room.admits(1.001))
-  assert_false(@control.Control::LpfResonance.admits(0.0))
-  assert_true(@control.Control::HpfResonance.admits(0.001))
-  assert_false(@control.Control::LpfResonance.admits(inf))
-  assert_true(@control.Control::Gain.admits(-3.0))
-  assert_false(@control.Control::Note.admits(nan))
-  assert_false(@control.Control::Note.admits(inf))
-  assert_false(@control.Control::Lpf.admits(0.0))
-  assert_false(@control.Control::Hpf.admits(-5.0))
-  assert_false(@control.Control::Sustain.admits(1.5))
-  assert_false(@control.Control::Decay.admits(-0.1))
+/// Whether `value` lies in `control`'s domain: seconds from 0 to
+/// `MAX_SECONDS`, a unit range from 0 to 1, a gate 0 or 1, a sample number a
+/// whole number from 0, a frequency or resonance above 0, anything else any
+/// finite value. `NaN` lies in none.
+fn modelled_domain(control : @control.Control, value : Double) -> Bool {
+  let finite = value == value && value != 1.0 / 0.0 && value != -1.0 / 0.0
+  match control {
+    Attack | Decay | Hold | Release =>
+      value >= 0.0 && value <= @control.MAX_SECONDS
+    Room | Begin | End | Sustain | Velocity => value >= 0.0 && value <= 1.0
+    Gate => value == 0.0 || value == 1.0
+    SampleNumber => finite && value >= 0.0 && value == value.floor()
+    Lpf | Hpf | LpfResonance | HpfResonance => finite && value > 0.0
+    Note | Gain | Pan | Speed => finite
+  }
 }
 
 ///|
-test "begin, end and the sample number are fixed at onset; the rest follow" {
+test "prop: admits holds exactly each control's domain" {
+  let max_finite = 1.7976931348623157e308
+  let edges = [
+    0.0,
+    -0.001,
+    0.001,
+    0.5,
+    1.0,
+    1.001,
+    2.0,
+    -3.0,
+    4.9406564584124654e-324,
+    @control.MAX_SECONDS,
+    @control.MAX_SECONDS + 0.001,
+    max_finite,
+    -max_finite,
+    1.0 / 0.0,
+    -1.0 / 0.0,
+    0.0 / 0.0,
+  ]
+  @qc.quick_check_fn(
+    (seed : Int32) => {
+      let values = edges.copy()
+      values.push(seed.to_double())
+      values.push(seed.to_double() / 1000.0)
+      @control.Control::all()
+      .iter()
+      .all(control => {
+        values
+        .iter()
+        .all(value => control.admits(value) == modelled_domain(control, value))
+      })
+    },
+    max_success=200,
+  )
+}
+
+///|
+test "begin, end, the sample number, the gate and the velocity are fixed at onset; the rest follow" {
   for control in @control.Control::all() {
-    let fixed = control is (Begin | End | SampleNumber)
+    let fixed = control is (Begin | End | SampleNumber | Gate | Velocity)
     assert_eq(control.follows(), !fixed, msg=control.name())
   }
-  assert_true(@control.Control::Begin.admits(0.0))
-  assert_true(@control.Control::End.admits(1.0))
-  assert_false(@control.Control::Begin.admits(-0.001))
-  assert_false(@control.Control::End.admits(1.001))
-  assert_true(@control.Control::Speed.admits(-2.0))
-  assert_false(@control.Control::Speed.admits(1.0 / 0.0))
-  assert_false(@control.Control::Speed.admits(0.0 / 0.0))
 }

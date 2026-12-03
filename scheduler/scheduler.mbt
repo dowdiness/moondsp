@@ -38,7 +38,7 @@ pub struct PatternScheduler {
   priv mut previous_events : Array[@playback.PlaybackSourcedEvent]
   priv mut previous_clock : @transport.Clock
   priv ctx : @moondsp.DspContext
-  priv pools : Array[@moondsp.BoundVoicePool]
+  priv pools : Array[@moondsp.VoicePool]
   priv route : (@score.Sound) -> Int32
   priv active_notes : @voice_runtime.ActiveNotes
   priv playback_state : @playback.PlaybackState
@@ -48,8 +48,8 @@ pub struct PatternScheduler {
   ) -> Unit)?
   priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
   priv following : FollowingVoices
-  /// The handle of the voice the last accepted note started.
-  priv started : Ref[@moondsp.VoiceHandle]
+  /// What the last accepted note started: its voice's handle and its gate.
+  priv started : @moondsp.NoteStart
   priv mut rejected_notes : Int32
 }
 
@@ -61,7 +61,7 @@ pub struct PatternScheduler {
 pub fn PatternScheduler::PatternScheduler(
   bpm~ : Double,
   ctx~ : @moondsp.DspContext,
-  pools~ : Array[@moondsp.BoundVoicePool],
+  pools~ : Array[@moondsp.VoicePool],
   route~ : (@score.Sound) -> Int32,
 ) -> PatternScheduler raise @transport.TransportError {
   let tempo = @transport.Tempo::from_bpm(bpm).unwrap_or_error()
@@ -91,7 +91,7 @@ pub fn PatternScheduler::PatternScheduler(
     onset_observer: None,
     signal_observer: None,
     following: FollowingVoices(pools),
-    started: Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1)),
+    started: @moondsp.NoteStart(),
     rejected_notes: 0,
   }
 }
@@ -149,51 +149,49 @@ fn PatternScheduler::process_single_event(
       } else {
         // The pool's bindings decide what each key sets and in which unit.
         let controls = NoteOnControls::{ sound: event.value.sound, controls, }
-        // A note whose hold or attack lies outside its domain is rejected.
-        guard pool.note_gate(controls) is Some(gate) else {
+        guard pool.note_on(controls, self.started) is None else {
           self.rejected_notes += 1
           return
         }
+        let started = self.started
+        let handle = started.handle()
+        let gate = started.gate()
         let endpoint = match gate {
           EventEnd => self.clock.sample_at(whole.end_)
-          AfterSeconds(gate) =>
+          AfterSeconds =>
             physical_gate_end(
               self.clock,
               whole.begin,
-              gate,
+              started.seconds(),
               self.ctx.sample_rate().hz(),
             )
         }
         let end_sample = match endpoint {
           Ok(sample) => sample
           Err(e) => {
+            // A note with no end sample cannot be released: it never sounds.
+            ignore(pool.kill(handle))
             self.last_error = Some(e)
             return
           }
         }
-        match pool.note_on(controls, self.started) {
-          Some(_) => self.rejected_notes += 1
-          None => {
-            let handle = self.started.val
-            let musical_end = if gate is AfterSeconds(_) {
-              None
-            } else {
-              Some(whole.end_)
-            }
-            self.active_notes.push_note(
-              instrument~,
-              handle~,
-              origin~,
-              end_sample~,
-              musical_end?,
-            )
-            self.follow_voice(instrument, handle, controls.controls)
-            if self.onset_observer is Some(report) &&
-              source is Some(source) &&
-              onset_sample >= 0L {
-              report(onset_sample, source)
-            }
-          }
+        let musical_end = if gate is AfterSeconds {
+          None
+        } else {
+          Some(whole.end_)
+        }
+        self.active_notes.push_note(
+          instrument~,
+          handle~,
+          origin~,
+          end_sample~,
+          musical_end?,
+        )
+        self.follow_voice(instrument, handle, controls.controls)
+        if self.onset_observer is Some(report) &&
+          source is Some(source) &&
+          onset_sample >= 0L {
+          report(onset_sample, source)
         }
       }
   }
@@ -418,6 +416,13 @@ fn PatternScheduler::render_snapshot_outputs(
   self.process_block_events(
     events, frame, left, right, send_left, send_right, write_send,
   )
+  let size = self.ctx.block_size()
+  ignore(@moondsp.sanitize_buffer(left, size))
+  ignore(@moondsp.sanitize_buffer(right, size))
+  if write_send {
+    ignore(@moondsp.sanitize_buffer(send_left, size))
+    ignore(@moondsp.sanitize_buffer(send_right, size))
+  }
 }
 
 ///|
@@ -425,10 +430,9 @@ fn PatternScheduler::render_snapshot_outputs(
 fn physical_gate_end(
   clock : @transport.Clock,
   onset : @pattern.Rational,
-  gate : @moondsp.GateSeconds,
+  seconds : Double,
   sample_rate : Double,
 ) -> Result[Int64, @transport.TransportError] {
-  let seconds = gate.seconds()
   let start = match clock.sample_at(onset) {
     Ok(sample) => sample
     Err(error) => return Err(error)

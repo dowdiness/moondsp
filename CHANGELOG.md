@@ -123,6 +123,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** non-finite samples are replaced with 0 only where an owner
+  hands its output to its caller (#349 step 13): a compiled graph, a hot
+  swap's crossfade, a voice pool, a pattern scheduler, a graph engine and a
+  `Player`. `AudioBuffer`, `AudioBuffer::filled`, `fill` and `set` store
+  values as given, so every processing path of a graph computes the same
+  output; a voice pool's `last_sanitized_count` includes its send.
+
+- **Breaking:** a graph no longer exposes its targets for other packages to
+  drive, and `Dsp` has one control surface (#349 step 12). `Dsp::accepts`,
+  `Dsp::assign`, `Dsp::targets`, `Dsp::values_by`,
+  `ControlBindingMap::key_at` and `ControlBindingMap::target_at` are removed;
+  `Dsp` keeps `slot`, `write`, `set`, `set_all`, `check_all` and
+  `last_rejection`, and gains `restart(batch)` and `addressed_by(template)`.
+  The gate is a key: `Control` gains `Gate` and `Velocity`, and templates
+  bind their envelopes' gates under `Gate` instead of `Note`.
+  `VoicePoolError` gains `GateKeyNotGate(target)`. The voice frame moves to
+  cells: `ControlTarget::Voice`, `ControlBinding::voice`, `BoundTarget::Voice`
+  and `DuplicateVoiceBinding` give way to `ControlTarget::Cell(name~, least~,
+  greatest~, initial~)`, `ControlBinding::cell`, `BoundTarget::Cell`,
+  `DuplicateCellBinding` and `InvalidCellRange`; `BoundTemplate::cell(name)`
+  resolves a `CellRef`, and `Dsp::cell` reads one.
+  `GraphControlError::InvalidVoiceValue` and
+  `GraphRejection::InvalidVoiceValue` become `InvalidCellValue`. `VoiceParam`
+  moves to `voice`, where `VoiceParam::binding(key)` binds a key to its cell;
+  `voice_frame_bindings()` uses it, and the CLAP engine binds its note
+  velocity to the frame gain under `Velocity`. `VoicePool::set_voice_pan`,
+  `set_voice_gain`, `set_voice_send`, `VoiceControlError::InvalidFrameValue`
+  and `VoiceRejection::InvalidFrameValue` are removed: frame writes are keyed
+  writes to cells. `note_gate` and `GateSeconds` are removed, and
+  `note_on(controls, start : NoteStart)` writes the new voice's handle and
+  its `NoteGate` to a caller-made `NoteStart`; `VoiceControlError` and
+  `VoiceRejection` gain `InvalidHeldValue`. Every `GraphRejection` but
+  `BatchCapacityExceeded` carries `entry~ : Int32?`, which
+  `Dsp::refused_entry()` also reads; the browser graph host names the
+  refused node from it.
+  These supersede the `Ref[VoiceHandle]` note start, the any-key gates,
+  `InvalidVoiceValue`, `InvalidFrameValue` and `set_voice_*` that entries
+  below describe.
+- **Breaking:** `BoundVoicePool` is renamed `VoicePool`.
+- **Breaking:** `NoteGate` is field-less (`EventEnd`, `AfterSeconds`).
+- **Breaking:** the scheduler's active-voice effects follow the audio-thread
+  convention: `apply_pattern_voice_effect`, `apply_song_voice_effect`,
+  `queue_pattern_snapshot_effect` and `queue_song_snapshot_effect` (formerly
+  `*_result`) take a caller-owned `ActiveVoiceEffectOutcome()`, write its
+  counts in place, and return `VoiceControlError?`.
+- The browser graph host compiles each mount from a `BoundTemplate[Int]` and
+  controls it as a `Dsp[Int]`. Its JavaScript ABI is unchanged.
+
 - **Breaking:** `Adsr::gate_on` starts the attack from the envelope's current
   level instead of from 0, so a retrigger while a note still sounds rises
   without a click; a zero-length attack still reaches 1 at once, and `reset`
@@ -626,6 +674,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set_scheduler_bpm` Wasm export remains for probes.
 
 ### Fixed
+
+- A feedback graph's `envelope_gain` multiplies by its envelope; the
+  per-sample feedback path ignored it.
 
 - Compiled graph oscillators and `DemoSource::tick_source` no longer
   allocate on wasm-gc every sample, block, or call (#354).

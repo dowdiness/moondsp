@@ -42,8 +42,8 @@ fn bench_bindings() -> Array[@moondsp.ControlBinding[@moondsp.Control]] {
       param=@moondsp.GraphParam::Frequency,
       unit=MidiToHz,
     ),
-    @moondsp.ControlBinding::voice(key=Pan, param=Pan),
-    @moondsp.ControlBinding::gate(key=Note, node="env"),
+    @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
+    @moondsp.ControlBinding::gate(key=Gate, node="env"),
   ]
 }
 
@@ -51,8 +51,8 @@ fn bench_bindings() -> Array[@moondsp.ControlBinding[@moondsp.Control]] {
 fn bench_pool(
   template : @moondsp.GraphDocument,
   ctx : @moondsp.DspContext,
-) -> @moondsp.BoundVoicePool raise {
-  @moondsp.BoundVoicePool(
+) -> @moondsp.VoicePool raise {
+  @moondsp.VoicePool(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(template),
       bench_bindings(),
@@ -65,7 +65,7 @@ fn bench_pool(
 ///|
 fn bench_scheduler(
   ctx : @moondsp.DspContext,
-  pool : @moondsp.BoundVoicePool,
+  pool : @moondsp.VoicePool,
 ) -> PatternScheduler raise {
   PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => 0)
 }

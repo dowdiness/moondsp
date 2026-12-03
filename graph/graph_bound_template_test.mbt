@@ -65,8 +65,29 @@ fn bound_document(
   }
   for index in 0..<gen.next(3) {
     let name = "dead\{index}"
-    entries.push((name, @graph.DspNode::gain("src", 0.25)))
-    nodes.push((name, [(Amount, 0.25)], false))
+    if gen.next(2) == 0 {
+      entries.push((name, @graph.DspNode::gain("src", 0.25)))
+      nodes.push((name, [(Amount, 0.25)], false))
+    } else {
+      entries.push(
+        (
+          name,
+          @graph.DspNode::adsr(
+            attack=0.01,
+            decay=0.02,
+            sustain=0.6,
+            release=0.03,
+          ),
+        ),
+      )
+      nodes.push(
+        (
+          name,
+          [(Attack, 0.01), (Decay, 0.02), (Sustain, 0.6), (Release, 0.03)],
+          false,
+        ),
+      )
+    }
   }
   entries.push(("out", @graph.DspNode::output(previous)))
   nodes.push(("out", [], true))
@@ -79,21 +100,49 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
   let (document, nodes) = bound_document(gen)
   let names = nodes.map(node => node.0)
   names.push("missing")
-  let voice_params : Array[@graph.VoiceParam] = [Gain, Pan, Send]
+  // Each cell name, with the one range and initial value its bindings give.
+  let cells : Array[(String, Double, Double, Double)] = [
+    ("gain", 0.0, 1.0e300, 1.0),
+    ("pan", -1.0, 1.0, 0.0),
+    ("send", 0.0, 1.0, 0.0),
+  ]
   let scales = [1.0, 0.5, -2.0, 1.5, 0.0, 0.0 / 0.0, 1.0 / 0.0]
   let bindings : Array[@graph.ControlBinding[Int32]] = []
   let mut expected : @graph.ControlBindingError? = None
   for _ in 0..<gen.next(7) {
     let key = gen.next(3)
-    let binding = if gen.next(4) == 0 {
-      let param = voice_params[gen.next(3)]
+    let kind = gen.next(5)
+    let binding = if kind == 0 {
+      let (name, least, greatest, initial) = cells[gen.next(3)]
       if expected is None &&
         bindings
         .iter()
-        .any(earlier => earlier.key == key && earlier.target == Voice(param)) {
-        expected = Some(DuplicateVoiceBinding(bindings.length(), param))
+        .any(earlier => {
+          earlier.key == key && earlier.target is Cell(name=n, ..) && n == name
+        }) {
+        expected = Some(DuplicateCellBinding(bindings.length(), name))
       }
-      @graph.ControlBinding::voice(key~, param~)
+      @graph.ControlBinding::cell(key~, name~, least~, greatest~, initial~)
+    } else if kind == 1 {
+      let node = names[gen.next(names.length())]
+      if expected is None {
+        expected = if bindings
+          .iter()
+          .any(earlier => {
+            earlier.key == key && earlier.target is Gate(node=n) && n == node
+          }) {
+          Some(DuplicateGateBinding(bindings.length(), node))
+        } else {
+          match nodes.iter().find_first(entry => entry.0 == node) {
+            None => Some(UnknownNode(node))
+            Some((_, params, _)) if !params.iter().any(p => p.0 is Attack) =>
+              Some(InvalidGateNode(bindings.length(), node))
+            Some((_, _, false)) => Some(OrphanBinding(bindings.length(), node))
+            Some(_) => None
+          }
+        }
+      }
+      @graph.ControlBinding::gate(key~, node~)
     } else {
       let node = names[gen.next(names.length())]
       let known = nodes.iter().find_first(entry => entry.0 == node)
@@ -153,7 +202,8 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
         (match (binding.target, target) {
           (Graph(node~, param~, ..), Graph(live, ..)) =>
             live.node() == node && live.param() == param
-          (Voice(wanted), Voice(param)) => wanted == param
+          (Cell(name=wanted, ..), Cell(_, name~, ..)) => wanted == name
+          (Gate(node~), Gate(live)) => live.node() == node
           _ => false
         })
       })

@@ -37,16 +37,13 @@ fn ActiveNote::expires_at(self : ActiveNote, sample : Int64) -> Bool {
 ///|
 fn ActiveNote::note_off(
   self : ActiveNote,
-  pools : Array[@voice.BoundVoicePool],
+  pools : Array[@voice.VoicePool],
 ) -> Unit {
   ignore(pools[self.instrument].note_off(self.handle))
 }
 
 ///|
-fn ActiveNote::kill(
-  self : ActiveNote,
-  pools : Array[@voice.BoundVoicePool],
-) -> Unit {
+fn ActiveNote::kill(self : ActiveNote, pools : Array[@voice.VoicePool]) -> Unit {
   ignore(pools[self.instrument].kill(self.handle))
 }
 
@@ -102,7 +99,7 @@ pub fn ActiveNotes::clear(self : ActiveNotes) -> Unit {
 ///|
 pub fn ActiveNotes::kill_all(
   self : ActiveNotes,
-  pools : Array[@voice.BoundVoicePool],
+  pools : Array[@voice.VoicePool],
 ) -> Unit {
   for note in self.notes {
     note.kill(pools)
@@ -112,7 +109,7 @@ pub fn ActiveNotes::kill_all(
 ///|
 pub fn ActiveNotes::expire_at_sample(
   self : ActiveNotes,
-  pools : Array[@voice.BoundVoicePool],
+  pools : Array[@voice.VoicePool],
   sample : Int64,
 ) -> Unit {
   let mut i = 0
@@ -149,7 +146,7 @@ pub fn ActiveNotes::matching_count(
 pub fn ActiveNotes::remove_matching(
   self : ActiveNotes,
   matches : (@model.VoiceOrigin) -> Bool,
-  pools : Array[@voice.BoundVoicePool],
+  pools : Array[@voice.VoicePool],
   kill~ : Bool,
 ) -> Int32 {
   let mut count = 0
@@ -180,8 +177,8 @@ pub fn ActiveNotes::matching_voices(
   self : ActiveNotes,
   matches : (@model.VoiceOrigin) -> Bool,
   instrument : Int32,
-  pools : Array[@voice.BoundVoicePool],
-) -> Array[(@voice.BoundVoicePool, @voice.VoiceHandle)] {
+  pools : Array[@voice.VoicePool],
+) -> Array[(@voice.VoicePool, @voice.VoiceHandle)] {
   [
     for note in self.notes if note.instrument == instrument &&
     matches(note.origin()) => (pools[note.instrument], note.handle())

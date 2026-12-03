@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
-async function run(path, waveform, mode, scenario) {
+async function run(path, waveform, mode, scenario, blocks = 1000) {
   const bytes = fs.readFileSync(path);
   const { instance: { exports: h } } = await WebAssembly.instantiate(bytes, {
     spectest: { print_char() {} },
@@ -37,8 +37,8 @@ async function run(path, waveform, mode, scenario) {
   const counters = Object.entries(h).filter(([name]) => name.startsWith('alloc:'));
   if (counters.length) assert.ok(counters.some(([, v]) => v.value > 0n), 'mounting is an allocation-positive control');
   for (const [, value] of counters) value.value = 0n;
-  const pcm = new Float64Array(1000 * 128);
-  for (let block = 0; block < 1000; block++) {
+  const pcm = new Float64Array(blocks * 128);
+  for (let block = 0; block < blocks; block++) {
     if (scenario === 'params') assert.equal(update([
       [bindings.params.pitch[0], 220 + block % 12 * 20],
       [bindings.params.cutoff[0], 600 + block % 7 * 100],
@@ -48,6 +48,18 @@ async function run(path, waveform, mode, scenario) {
     if (scenario === 'rejected') assert.equal(update([
       [bindings.params.volume[0], 0.2], [bindings.params.sustain[0], 1.5],
     ]), 0);
+    // Every other update is refused, naming the sustain's adsr (node 2).
+    if (scenario === 'alternating') {
+      const refused = block % 2 === 1;
+      assert.equal(update([
+        [bindings.params.cutoff[0], 600 + block % 7 * 100],
+        [bindings.params.sustain[0], refused ? 1.5 : 0.6],
+      ]), refused ? 0 : 1);
+      if (refused) {
+        assert.equal(h.graph_host_error_code(), 7);
+        assert.equal(h.graph_host_error_node_index(), 2);
+      }
+    }
     assert.equal(h.graph_host_process(128), 1);
     for (let i = 0; i < 128; i++) {
       const sample = h.graph_host_sample(i);
@@ -65,14 +77,16 @@ async function run(path, waveform, mode, scenario) {
   for (const waveform of ['sine', 'square', 'saw', 'triangle']) {
     for (const mode of ['lowpass', 'highpass', 'bandpass']) {
       let continuous;
-      for (const scenario of ['continuous', 'params', 'gates', 'rejected']) {
+      for (const scenario of ['continuous', 'params', 'gates', 'rejected', 'alternating']) {
         const measured = await run(process.argv[2], waveform, mode, scenario);
+        const doubled = await run(process.argv[2], waveform, mode, scenario, 2000);
         const reference = await run(process.argv[3], waveform, mode, scenario);
         assert.ok(measured.counterCount > 0, 'first input must be instrumented');
         assert.equal(measured.pcmHash, reference.pcmHash, 'instrumentation must preserve every sample');
         if (scenario === 'continuous') continuous = measured.pcmHash;
         if (scenario === 'rejected') assert.equal(measured.pcmHash, continuous, 'rejection must preserve audio');
-        console.log(JSON.stringify({ waveform, mode, scenario, ...measured }));
+        console.log(JSON.stringify({ waveform, mode, scenario, ...measured, totalAt2000: doubled.total }));
+        assert.equal(doubled.total, measured.total, `${scenario}: constructions must not grow with blocks`);
       }
     }
   }

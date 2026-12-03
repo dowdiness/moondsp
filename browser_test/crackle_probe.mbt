@@ -107,12 +107,12 @@ priv enum CrackleProbeStreamState {
   StreamVoicePool(
     @moondsp.Waveform,
     @moondsp.PhaseStep,
-    @moondsp.BoundVoicePool,
+    @moondsp.VoicePool,
     @moondsp.AudioBuffer,
     @moondsp.Oscillator,
     Double,
   )
-  StreamBrowserSynthShape(@moondsp.BoundVoicePool, @moondsp.AudioBuffer)
+  StreamBrowserSynthShape(@moondsp.VoicePool, @moondsp.AudioBuffer)
 }
 
 ///|
@@ -176,8 +176,8 @@ pub fn crackle_probe_reset() -> Unit {
 /// 3 = Dsp oscillator(waveform, placeholder) + Frequency control;
 /// 4 = Dsp oscillator_from(constant(freq), waveform);
 /// 5 = Dsp oscillator_from(controlled constant, waveform);
-/// 6 = BoundVoicePool note_on(Map([(Note, freq)])) binding to Frequency;
-/// 7 = BoundVoicePool browser-synth-shape clone with selectable waveform.
+/// 6 = VoicePool note_on(Map([(Note, freq)])) binding to Frequency;
+/// 7 = VoicePool browser-synth-shape clone with selectable waveform.
 /// Waveform ids: 0=Sine, 1=Saw, 2=Square, 3=Triangle.
 /// Route 7 has no direct oscillator reference; residual metrics are disabled
 /// by copying its output into the reference buffer before metric collection.
@@ -905,7 +905,7 @@ fn crackle_probe_stream_voice_pool_state(
       return None
     }
   }
-  try @moondsp.BoundVoicePool(bound, context, max_voices=1) catch {
+  try @moondsp.VoicePool(bound, context, max_voices=1) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None
@@ -913,7 +913,7 @@ fn crackle_probe_stream_voice_pool_state(
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
-      let handle = Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1))
+      let handle = @moondsp.NoteStart()
       if pool.note_on(controls, handle) is Some(_) {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
@@ -973,7 +973,7 @@ fn crackle_probe_stream_browser_synth_shape_state(
       node="osc",
       param=@moondsp.GraphParam::Frequency,
     ),
-    @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
+    @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
   ]
   let bound = @moondsp.BoundTemplate::of(template, bindings) catch {
     _ => {
@@ -981,7 +981,7 @@ fn crackle_probe_stream_browser_synth_shape_state(
       return None
     }
   }
-  try @moondsp.BoundVoicePool(bound, context, max_voices=1) catch {
+  try @moondsp.VoicePool(bound, context, max_voices=1) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       None
@@ -989,7 +989,7 @@ fn crackle_probe_stream_browser_synth_shape_state(
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
-      let handle = Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1))
+      let handle = @moondsp.NoteStart()
       if pool.note_on(controls, handle) is Some(_) {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None

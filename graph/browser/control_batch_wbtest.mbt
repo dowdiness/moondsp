@@ -3,69 +3,64 @@
 fn mount(
   engine : @lifecycle.Engine[HostGraph],
   context : @moondsp.DspContext,
-  nodes : Array[@model.DspNode],
-  names : FixedArray[String],
+  entries : Array[(String, @graph.DspNode)],
   targets : Array[BrowserTarget],
 ) -> @lifecycle.Mount[HostGraph] raise {
   engine.check_mount()
-  let template = @template.AnalyzedGraph::analyze(nodes, names)
-  let graph = @runtime.Dsp::compile(template, context)
-  let rows = targets.map(target => {
-    Some(ReadOnlyArray::from_array([resolve_target(template, target).unwrap()]))
-  })
-  engine.register({
-    graph,
-    table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)),
-  })
+  let names = FixedArray::makei(entries.length(), index => entries[index].0)
+  engine.register(
+    compile_host_graph(
+      @graph.GraphDocument::of(entries),
+      names,
+      targets,
+      context,
+    ),
+  )
 }
 
 ///|
-fn update(
-  graph : HostGraph,
-  batch : @runtime.ControlBatch,
-) -> @runtime.ControlRejection? {
-  graph.table.update(graph.graph.raw_graph(), batch, graph_host_rejection)
+/// Stage `writes` as the JS adapter does and apply them to `graph`.
+fn update(graph : HostGraph, writes : Array[(Int32, Double)]) -> Bool {
+  graph_host_begin_update()
+  for write in writes {
+    ignore(graph_host_push_update(write.0, write.1))
+  }
+  apply_pending(graph)
 }
 
 ///|
-/// Whether the last refused update was at `slot`, target `target`.
-fn refused_at(slot : Int32, target : Int32) -> Bool {
-  graph_host_rejection.slot == slot && graph_host_rejection.target == target
+/// Whether the last update was refused with `message`, naming description
+/// node `node`.
+fn refused(message : String, node : Int32) -> Bool {
+  graph_host_error_code() == 7 &&
+  graph_host_error.val == message &&
+  graph_host_error_node_index() == node
+}
+
+///|
+fn context() -> @moondsp.DspContext raise {
+  @moondsp.DspContext::DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
 }
 
 ///|
 test "numeric batches are bounded atomic and mount-local" {
-  let ctx = @moondsp.DspContext::DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=16,
-  )
+  let ctx = context()
   let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process, capacity=1)
-  let nodes = [@model.DspNode::constant(0.25), @model.DspNode::output(0)]
-  let names : FixedArray[String] = ["constant", "out"]
-  let targets = [BrowserTarget::Param(0, @model.GraphParam::Value)]
-  let sound = mount(engine, ctx, nodes, names, targets)
+  let entries = [
+    ("n0", @graph.DspNode::constant(0.25)),
+    ("n1", @graph.DspNode::output("n0")),
+  ]
+  let targets = [BrowserTarget::Param(0, @graph.GraphParam::Value)]
+  let sound = mount(engine, ctx, entries, targets)
   assert_true(sound.live_graph() is Some(_))
-  let batch = @runtime.ControlBatch(2)
-  assert_true(batch.push(0, 0.5))
-  assert_true(batch.push(1, 0.75))
-  assert_false(batch.push(0, 1.0))
-  assert_eq(batch.length(), 2)
-  for _ in 0..<2 {
-    guard update(sound.graph(), batch) is Some(BatchCapacityExceeded) else {
-      fail("overflow must poison batch until clear")
-    }
-  }
-  batch.clear()
-  assert_true(batch.push(0, 0.5))
-  assert_true(batch.push(1, 0.75))
-  guard update(sound.graph(), batch) is Some(UnknownSlot) && refused_at(1, -1) else {
-    fail("invalid binding")
-  }
+  assert_false(update(sound.graph(), [(0, 0.5), (1, 0.75)]))
+  assert_true(refused("Unknown control binding", -1))
   sound.unmount()
   assert_true(sound.live_graph() is None)
-  let replacement = mount(engine, ctx, nodes, names, targets)
-  batch.clear()
-  assert_true(batch.push(0, 0.5))
+  let replacement = mount(engine, ctx, entries, targets)
   let stale : Result[HostGraph, @lifecycle.LifecycleError] = Ok(sound.graph()) catch {
     e => Err(e)
   }
@@ -74,43 +69,32 @@ test "numeric batches are bounded atomic and mount-local" {
   let out = ctx.make_buffer()
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.25))
-  assert_true(update(replacement.graph(), batch) is None)
+  assert_true(update(replacement.graph(), [(0, 0.5)]))
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.5))
-  batch.clear()
-  assert_true(batch.push(0, 0.75))
-  assert_true(batch.push(1, 1.0))
-  guard update(replacement.graph(), batch) is Some(UnknownSlot) &&
-    refused_at(1, -1) else {
-    fail("invalid binding must reject the valid prefix")
+  assert_false(update(replacement.graph(), [(0, 0.75), (1, 1.0)]))
+  assert_true(refused("Unknown control binding", -1))
+  assert_true(engine.process(out) is None)
+  assert_true(out.all(x => x == 0.5))
+  // A refused value before an unknown binding is the reason.
+  assert_false(update(replacement.graph(), [(0, 0.0 / 0.0), (1, 1.0)]))
+  assert_true(refused("Parameter value is outside its valid range", 0))
+  graph_host_begin_update()
+  for _ in 0..<GRAPH_HOST_UPDATE_CAPACITY {
+    assert_true(graph_host_push_update(0, 0.75))
+  }
+  assert_false(graph_host_push_update(0, 1.0))
+  for _ in 0..<2 {
+    assert_false(apply_pending(replacement.graph()))
+    assert_true(refused("Update capacity exceeded", -1))
   }
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.5))
-  assert_false(batch.push(0, 1.0))
-  guard update(replacement.graph(), batch) is Some(BatchCapacityExceeded) else {
-    fail("overflow must reject the valid prefix")
-  }
+  assert_false(update(replacement.graph(), [(0, 0.75), (0, 0.0 / 0.0)]))
+  assert_true(refused("Parameter value is outside its valid range", 0))
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.5))
-  batch.clear()
-  assert_true(batch.push(0, 0.75))
-  assert_true(batch.push(0, 0.0 / 0.0))
-  guard update(replacement.graph(), batch) is Some(Rejected) &&
-    refused_at(0, 0) &&
-    replacement.graph().table.row(0) is Some(row) &&
-    row[0] is Param({ node: 0, .. }) else {
-    fail("invalid value")
-  }
-  assert_true(engine.process(out) is None)
-  assert_true(out.all(x => x == 0.5))
-  let zero = @runtime.ControlBatch(0)
-  assert_true(update(replacement.graph(), zero) is None)
-  assert_false(zero.push(0, 1.0))
-  guard update(replacement.graph(), zero) is Some(BatchCapacityExceeded) else {
-    fail("zero capacity overflow")
-  }
-  zero.clear()
-  assert_true(update(replacement.graph(), zero) is None)
+  assert_true(update(replacement.graph(), []))
   engine.close()
   let closed : Result[HostGraph, @lifecycle.LifecycleError] = Ok(
     replacement.graph(),
@@ -123,52 +107,37 @@ test "numeric batches are bounded atomic and mount-local" {
 
 ///|
 test "numeric gates retain supplied order and reject atomically" {
-  let ctx = @moondsp.DspContext::DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=16,
-  )
+  let ctx = context()
   let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process)
-  let nodes = [
-    @model.DspNode::constant(99.0),
-    @model.DspNode::adsr(attack=0.0, decay=0.0, sustain=0.25, release=0.0),
-    @model.DspNode::output(1),
-  ]
-  let names : FixedArray[String] = ["constant", "env", "out"]
-  let sound = mount(engine, ctx, nodes, names, [
-    BrowserTarget::Gate(1),
-    BrowserTarget::Param(1, @model.GraphParam::Sustain),
-  ])
-  let batch = @runtime.ControlBatch(3)
-  assert_true(batch.push(0, 1.0))
-  assert_true(batch.push(1, 0.75))
-  assert_true(batch.push(0, 2.0))
-  guard update(sound.graph(), batch) is Some(Rejected) &&
-    refused_at(0, 0) &&
-    graph_host_rejection.value == 2.0 &&
-    sound.graph().table.row(0) is Some(row) &&
-    row[0] is Gate(1) else {
-    fail("gate diagnostic authoring index")
-  }
+  let sound = mount(
+    engine,
+    ctx,
+    [
+      ("n0", @graph.DspNode::constant(99.0)),
+      (
+        "n1",
+        @graph.DspNode::adsr(attack=0.0, decay=0.0, sustain=0.25, release=0.0),
+      ),
+      ("n2", @graph.DspNode::output("n1")),
+    ],
+    [
+      BrowserTarget::Gate(1),
+      BrowserTarget::Param(1, @graph.GraphParam::Sustain),
+    ],
+  )
+  assert_false(update(sound.graph(), [(0, 1.0), (1, 0.75), (0, 2.0)]))
+  assert_true(refused("Gate value must be 0 or 1", 1))
   sound.play()
   let out = ctx.make_buffer()
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.0))
-  batch.clear()
-  assert_true(batch.push(0, 0.0))
-  assert_true(batch.push(0, 1.0))
-  assert_true(update(sound.graph(), batch) is None)
+  assert_true(update(sound.graph(), [(0, 0.0), (0, 1.0)]))
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.25))
-  batch.clear()
-  assert_true(batch.push(0, 1.0))
-  assert_true(batch.push(0, 0.0))
-  assert_true(update(sound.graph(), batch) is None)
+  assert_true(update(sound.graph(), [(0, 1.0), (0, 0.0)]))
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.0))
-  batch.clear()
-  assert_true(batch.push(0, 1.0))
-  assert_true(batch.push(1, 0.75))
-  assert_true(update(sound.graph(), batch) is None)
+  assert_true(update(sound.graph(), [(0, 1.0), (1, 0.75)]))
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.75))
   engine.close()
@@ -176,37 +145,31 @@ test "numeric gates retain supplied order and reject atomically" {
 
 ///|
 test "targets resolve before registration and are independent of authoring arrays" {
-  let ctx = @moondsp.DspContext::DspContext(
-    sample_rate=@moondsp.SampleRate(48000.0),
-    block_size=16,
-  )
+  let ctx = context()
   let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process, capacity=1)
-  let nodes = [
-    @model.DspNode::constant(99.0),
-    @model.DspNode::constant(0.25),
-    @model.DspNode::output(1),
+  let entries = [
+    ("n0", @graph.DspNode::constant(99.0)),
+    ("n1", @graph.DspNode::constant(0.25)),
+    ("n2", @graph.DspNode::output("n1")),
   ]
-  let names : FixedArray[String] = ["orphan", "constant", "out"]
-  let template = @template.AnalyzedGraph::analyze(nodes, names)
-  guard resolve_target(template, BrowserTarget::Param(0, Value))
-    is Err(OrphanNode("orphan")) else {
+  let names = FixedArray::makei(entries.length(), index => entries[index].0)
+  let document = @graph.GraphDocument::of(entries)
+  let orphan : Result[HostGraph, GraphDecodeError] = Ok(
+    compile_host_graph(document, names, [BrowserTarget::Param(0, Value)], ctx),
+  ) catch {
+    error => Err(error)
+  }
+  guard orphan is Err(InvalidDescription(_, 0)) else {
     fail("orphan target rejected")
   }
-  let targets = [BrowserTarget::Param(1, @model.GraphParam::Value)]
-  let sound = mount(engine, ctx, nodes, names, targets)
+  let targets = [BrowserTarget::Param(1, @graph.GraphParam::Value)]
+  let sound = mount(engine, ctx, entries, targets)
   targets[0] = BrowserTarget::Gate(0)
   sound.play()
   let out = ctx.make_buffer()
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.25))
-  let batch = @runtime.ControlBatch(1)
-  assert_true(batch.push(0, 0.75))
-  assert_true(update(sound.graph(), batch) is None)
+  assert_true(update(sound.graph(), [(0, 0.75)]))
   assert_true(engine.process(out) is None)
   assert_true(out.all(x => x == 0.75))
-}
-
-///|
-test "panic negative numeric batch capacity is rejected" {
-  let _ = @runtime.ControlBatch(-1)
 }

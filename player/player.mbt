@@ -4,7 +4,7 @@
 /// browser's AudioWorklet and an offline renderer drive it the same way.
 pub struct Player {
   priv scheduler : @scheduler.PatternScheduler
-  priv sampler_pool : @moondsp.BoundVoicePool
+  priv sampler_pool : @moondsp.VoicePool
   priv context : @moondsp.DspContext
   priv reverb : @moondsp.StereoReverb
   priv send_left : @moondsp.AudioBuffer
@@ -479,6 +479,8 @@ pub fn Player::process(self : Player) -> FaultReason? {
     left.set(i, (left.get(i) + self.wet_left.get(i)) * self.gain)
     right.set(i, (right.get(i) + self.wet_right.get(i)) * self.gain)
   }
+  ignore(@moondsp.sanitize_buffer(left, size))
+  ignore(@moondsp.sanitize_buffer(right, size))
   if self.session is Playing(score) {
     match self.scheduler.song_end() {
       Ahead => ()

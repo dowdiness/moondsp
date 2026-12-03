@@ -14,7 +14,7 @@ Mini PatternDoc / UntrackedPatternSnapshot
   -> scheduler events: ScoreEvent (Sound + ControlMap)
   -> template registry
   -> BoundTemplate for the selected AnalyzedGraph (targets and units)
-  -> keyed controls / BoundVoicePool note-on at block boundary
+  -> keyed controls / VoicePool note-on at block boundary
 
 Graph DSL document
   -> normalized topology + declared named controls
@@ -57,8 +57,8 @@ template's graph or voice pool:
 | `lpf_resonance` | Optional low-pass resonance/Q from the second `.lpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same low-pass filter as `lpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParam::Q` on the low-pass `Biquad`; Q must be finite and positive. |
 | `hpf` | High-pass cutoff in Hz from `.hpf(hz, resonance?)`. | Pass through only if the selected graph template declares/binds it to a high-pass filter. | Usually `GraphParam::Cutoff` on a mono or stereo `Biquad` whose mode is `HighPass`; runtime validation still checks sample-rate-dependent domains. |
 | `hpf_resonance` | Optional high-pass resonance/Q from the second `.hpf(...)` argument. | Pass through only if the selected graph template declares/binds it to the same high-pass filter as `hpf`. Omitted arguments emit no key, preserving the template default. | Usually `GraphParam::Q` on the high-pass `Biquad`; Q must be finite and positive. |
-| `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Gain)`). | None; the voice frame scales the voice before pan. |
-| `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`ControlBinding::voice(param=Pan)`). | None. |
+| `gain` | Linear gain from `.gain(g)`. | The browser host binds it to the voice frame on every instrument (`VoiceParam::Gain.binding(Gain)`), a cell of the voice's graph. | None; the voice frame scales the voice before pan. |
+| `pan` | Voice pan from `.pan(p)` or `.jux(...)`. | The browser host binds it to the voice frame on every instrument (`VoiceParam::Pan.binding(Pan)`), a cell of the voice's graph. | None. |
 | Future keys | Opaque numeric controls added by Mini or host code. | The graph document's declared-control schema decides whether the key is accepted, optional, required, defaulted, or reported as unknown. | A bound graph target only after validated binding compatibility. |
 
 A voice pool's note-on ignores keys its template does not bind, so low level
@@ -76,7 +76,7 @@ A bridge maintains a prepared registry entry per playable graph template:
 - the `Drum` or `Instrument` it plays;
 - analyzed `AnalyzedGraph`;
 - `BoundTemplate` built against that exact graph;
-- compiled runtime, hot-swap target, or `BoundVoicePool` prepared from that
+- compiled runtime, hot-swap target, or `VoicePool` prepared from that
   `BoundTemplate`.
 
 For `s("bd")`, Mini emits `Hit(Bd)`, and the bridge matches it to the
@@ -136,7 +136,7 @@ prepare everything on the control side, then publish at a block boundary.
   are control-thread/editor work.
 - The scheduler commits queued pattern/song snapshots at block start before
   querying events.
-- Hot-swap wrappers and `BoundVoicePool::set_template` install already prepared
+- Hot-swap wrappers and `VoicePool::set_template` install already prepared
   templates/bindings transactionally.
 - If a UI changes both pattern and graph template selection, stage the selected
   template, its bindings, and the replacement pattern snapshot together so the

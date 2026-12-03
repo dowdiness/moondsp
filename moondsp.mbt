@@ -116,8 +116,8 @@ pub using @graph {
   type ControlTarget,
   type BoundTarget,
   type ControlUnit,
-  type VoiceParam,
   type BoundTemplate,
+  type CellRef,
   type ControlBindingError,
   type ControlBindingMap,
   type ControlSlot,
@@ -130,9 +130,10 @@ pub using @graph {
 ///|
 // Re-export voice/ package — polyphonic voice pool with priority stealing.
 pub using @voice {
-  type BoundVoicePool,
+  type VoicePool,
   type NoteGate,
-  type GateSeconds,
+  type NoteStart,
+  type VoiceParam,
   type VoiceControlError,
   type VoiceRejection,
   type VoiceHandle,

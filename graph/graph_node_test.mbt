@@ -1,20 +1,20 @@
 ///|
-test "DspNode equality treats NaN as a stable authoring sentinel" {
-  let left = @graph.DspNode::constant(0.0 / 0.0)
-  let right = @graph.DspNode::constant(0.0 / 0.0)
-  assert_true(left == right)
-}
-
-///|
-test "DspNode equality normalizes signed zero" {
-  let left = @graph.DspNode::gain("src", -0.0)
-  let right = @graph.DspNode::gain("src", 0.0)
-  assert_true(left == right)
-}
-
-///|
-test "DspNode equality still distinguishes finite authoring values" {
-  let left = @graph.DspNode::gain("src", 0.5)
-  let right = @graph.DspNode::gain("src", 0.75)
-  assert_false(left == right)
+test "prop: nodes are equal exactly when their authored values are, NaN equal to NaN" {
+  @qc.quick_check_fn(
+    fn(input : (UInt64, UInt64, UInt32)) {
+      let (first, other, pick) = input
+      let value = any_double(first)
+      let (a, b) = match pick % 5U {
+        0U => (value, value)
+        1U => (value, -value)
+        2U => (value, 0.0 / 0.0)
+        3U => (0.0, -0.0)
+        _ => (value, any_double(other))
+      }
+      let same = same_value(a, b)
+      (@graph.DspNode::constant(a) == @graph.DspNode::constant(b)) == same &&
+      (@graph.DspNode::gain("src", a) == @graph.DspNode::gain("src", b)) == same
+    },
+    max_success=500,
+  )
 }
