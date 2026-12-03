@@ -28,8 +28,8 @@ priv enum CompiledNode {
   Biquad(
     input~ : Int32,
     mode~ : BiquadMode,
-    cutoff~ : Ref[Double],
-    q~ : Ref[Double],
+    cutoff~ : Ref[@dsp.CutoffFrequency],
+    q~ : Ref[@dsp.QFactor],
     filter~ : Biquad,
   )
   Delay(
@@ -50,8 +50,8 @@ priv enum CompiledNode {
   StereoBiquad(
     input~ : Int32,
     mode~ : BiquadMode,
-    cutoff~ : Ref[Double],
-    q~ : Ref[Double],
+    cutoff~ : Ref[@dsp.CutoffFrequency],
+    q~ : Ref[@dsp.QFactor],
     left~ : Biquad,
     right~ : Biquad,
   )
@@ -95,17 +95,30 @@ fn compile_node(
       )
     (Adsr(attack~, decay~, sustain~, release~), _) => {
       let env = @dsp.Adsr::Adsr(
-        attack=stage_length(attack.val, sample_rate),
-        decay=stage_length(decay.val, sample_rate),
+        attack=@dsp.StageLength::or_abort(attack.val, sample_rate),
+        decay=@dsp.StageLength::or_abort(decay.val, sample_rate),
         sustain=@dsp.SustainLevel::or_abort(sustain.val),
-        release=stage_length(release.val, sample_rate),
+        release=@dsp.StageLength::or_abort(release.val, sample_rate),
       )
       Adsr(attack~, decay~, sustain~, release~, env~)
     }
     (Biquad(input~, mode~, cutoff~, q~), Mono) =>
-      Biquad(input~, mode~, cutoff~, q~, filter=Biquad())
+      Biquad(
+        input~,
+        mode~,
+        cutoff=Ref(@dsp.CutoffFrequency::or_abort(cutoff.val, sample_rate)),
+        q=Ref(@dsp.QFactor::or_abort(q.val)),
+        filter=Biquad(),
+      )
     (Biquad(input~, mode~, cutoff~, q~), Stereo) =>
-      StereoBiquad(input~, mode~, cutoff~, q~, left=Biquad(), right=Biquad())
+      StereoBiquad(
+        input~,
+        mode~,
+        cutoff=Ref(@dsp.CutoffFrequency::or_abort(cutoff.val, sample_rate)),
+        q=Ref(@dsp.QFactor::or_abort(q.val)),
+        left=Biquad(),
+        right=Biquad(),
+      )
     (Delay(input~, max_delay~, delay_time~, feedback~), Mono) =>
       Delay(
         input~,
@@ -141,15 +154,6 @@ fn compile_node(
 /// The whole number of samples nearest `seconds` at `sample_rate`.
 fn seconds_to_samples(seconds : Double, sample_rate : @dsp.SampleRate) -> Int32 {
   (seconds * sample_rate.hz()).round().to_int()
-}
-
-///|
-/// The stage length of `seconds`, in its domain, at `sample_rate`.
-fn stage_length(
-  seconds : Double,
-  sample_rate : @dsp.SampleRate,
-) -> @dsp.StageLength {
-  @dsp.StageLength::or_abort(seconds * sample_rate.hz())
 }
 
 ///|
@@ -193,25 +197,30 @@ fn CompiledNode::update_envelope(
 ) -> Unit {
   if self is Adsr(attack~, decay~, sustain~, release~, env~) {
     env.set_parameters(
-      attack=stage_length(attack.val, sample_rate),
-      decay=stage_length(decay.val, sample_rate),
+      attack=@dsp.StageLength::or_abort(attack.val, sample_rate),
+      decay=@dsp.StageLength::or_abort(decay.val, sample_rate),
       sustain=@dsp.SustainLevel::or_abort(sustain.val),
-      release=stage_length(release.val, sample_rate),
+      release=@dsp.StageLength::or_abort(release.val, sample_rate),
     )
   }
 }
 
 ///|
-/// Update the state derived from `param` after its cell changed, at the
-/// graph's `sample_rate`.
+/// Update the state derived from `param` after its cell changed to `value`,
+/// at the graph's `sample_rate`.
 fn CompiledNode::refresh(
   self : CompiledNode,
   param : GraphParam,
+  value : Double,
   sample_rate : @dsp.SampleRate,
 ) -> Unit {
   match (self, param) {
     (Adsr(_), Attack | Decay | Sustain | Release) =>
       self.update_envelope(sample_rate)
+    (Biquad(cutoff~, ..) | StereoBiquad(cutoff~, ..), Cutoff) =>
+      cutoff.val = @dsp.CutoffFrequency::or_abort(value, sample_rate)
+    (Biquad(q~, ..) | StereoBiquad(q~, ..), Q) =>
+      q.val = @dsp.QFactor::or_abort(value)
     (Delay(feedback~, line~, ..), Feedback) =>
       line.set_feedback(@dsp.FeedbackAmount::or_abort(feedback.val))
     (Delay(delay_time~, line~, ..), DelayTime) =>
@@ -246,11 +255,22 @@ fn CompiledNode::reset(
       self.update_envelope(sample_rate)
       env.reset()
     }
-    (Biquad(filter~, ..), _) => filter.reset()
-    (StereoBiquad(left~, right~, ..), _) => {
+    (Biquad(cutoff~, q~, filter~, ..), Biquad(cutoff=hz, q=source_q, ..)) => {
+      cutoff.val = @dsp.CutoffFrequency::or_abort(hz.val, sample_rate)
+      q.val = @dsp.QFactor::or_abort(source_q.val)
+      filter.reset()
+    }
+    (
+      StereoBiquad(cutoff~, q~, left~, right~, ..),
+      Biquad(cutoff=hz, q=source_q, ..),
+    ) => {
+      cutoff.val = @dsp.CutoffFrequency::or_abort(hz.val, sample_rate)
+      q.val = @dsp.QFactor::or_abort(source_q.val)
       left.reset()
       right.reset()
     }
+    (Biquad(_) | StereoBiquad(_), _) =>
+      abort("a biquad compiled from another node kind")
     (Delay(delay_time~, feedback~, line~, ..), _) =>
       reset_delay_line(line, delay_time.val, feedback.val, sample_rate)
     (StereoDelay(delay_time~, feedback~, left~, right~, ..), _) => {

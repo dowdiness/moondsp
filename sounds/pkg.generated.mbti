@@ -23,6 +23,7 @@ pub(all) suberror SampleRefused {
   Limit(@score.Sample, @dsp.SampleLimit)
 }
 pub fn SampleRefused::to_repr(Self) -> @debug.Repr
+pub impl Show for SampleRefused
 
 // Types and methods
 pub struct Recording {

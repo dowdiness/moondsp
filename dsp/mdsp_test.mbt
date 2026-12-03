@@ -359,30 +359,20 @@ fn make_clip_in_range_samples() -> FixedArray[Double] {
 ///|
 test "adsr attack reaches full scale then enters decay" {
   let env = adsr(1.0, 10.0, 0.5, 10.0)
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(1000.0),
-    block_size=8,
-  )
-
   env.gate_on()
 
-  @debug.assert_eq(env.tick(context), 1.0)
+  @debug.assert_eq(env.tick(), 1.0)
   assert_true(env.stage() is @dsp.EnvStage::Decay)
 }
 
 ///|
 test "adsr decay settles at sustain level" {
   let env = adsr(0.0, 2.0, 0.25, 10.0)
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(1000.0),
-    block_size=8,
-  )
-
   env.gate_on()
-  ignore(env.tick(context))
+  ignore(env.tick())
 
-  let first_decay = env.tick(context)
-  let second_decay = env.tick(context)
+  let first_decay = env.tick()
+  let second_decay = env.tick()
 
   assert_true(first_decay < 1.0)
   @debug.assert_eq(second_decay, 0.25)
@@ -392,17 +382,12 @@ test "adsr decay settles at sustain level" {
 ///|
 test "adsr release falls from the current level to idle" {
   let env = adsr(0.0, 0.0, 0.5, 2.0)
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(1000.0),
-    block_size=8,
-  )
-
   env.gate_on()
-  @debug.assert_eq(env.tick(context), 0.5)
+  @debug.assert_eq(env.tick(), 0.5)
   env.gate_off()
 
-  @debug.assert_eq(env.tick(context), 0.25)
-  @debug.assert_eq(env.tick(context), 0.0)
+  @debug.assert_eq(env.tick(), 0.25)
+  @debug.assert_eq(env.tick(), 0.0)
   assert_true(env.stage() is @dsp.EnvStage::Idle)
 }
 

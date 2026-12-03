@@ -337,18 +337,6 @@ test "a score with no source text plays and reports no source" {
 }
 
 ///|
-test "process refuses buffers that do not hold one block" {
-  let player = test_player()
-  player.restart(tracked(player, "note(\"60\")"))
-  let short = @moondsp.AudioBuffer::filled(64)
-  guard player.process(short, out_right)
-    is Some(BufferSizeMismatch(expected=128, actual=64)) else {
-    fail("expected a buffer size mismatch")
-  }
-  assert_eq(player.scheduler.sample_counter(), 0L)
-}
-
-///|
 test "a score compiled for shorter blocks is refused, and for the same blocks accepted" {
   let short_blocks = test_player(block_size=64)
   let score = short_blocks.compile(@mini.PlaybackInput::text("note(\"60\")"))

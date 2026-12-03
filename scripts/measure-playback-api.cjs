@@ -243,7 +243,7 @@ async function measureExactWorklet(page, order, onsetObservation = false) {
         'moonbit:ffi': { make_closure(fn, closure) { return fn.bind(null, closure); } },
       });
       const w = instance.exports;
-      if (!w.init_scheduler_graph(48000, 128)) throw new Error('graph init failed');
+      if (!w.init_sample_store(48000) || !w.init_scheduler_graph(128)) throw new Error('graph init failed');
       const input = JSON.stringify({ schema: 1, kind: 'text', text });
       function fill() {
         w.clear_playback_input();

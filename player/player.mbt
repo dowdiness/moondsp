@@ -11,6 +11,8 @@ pub struct Player {
   priv send_right : @moondsp.AudioBuffer
   priv wet_left : @moondsp.AudioBuffer
   priv wet_right : @moondsp.AudioBuffer
+  priv left : @moondsp.AudioBuffer
+  priv right : @moondsp.AudioBuffer
   priv mut gain : Double
   priv mut session : Session
 }
@@ -35,6 +37,8 @@ pub fn Player::Player(
     send_right: @moondsp.AudioBuffer::filled(size),
     wet_left: @moondsp.AudioBuffer::filled(size),
     wet_right: @moondsp.AudioBuffer::filled(size),
+    left: @moondsp.AudioBuffer::filled(size),
+    right: @moondsp.AudioBuffer::filled(size),
     gain: 0.5,
     session: Empty,
   }
@@ -75,11 +79,17 @@ pub fn Player::reclaim_samples(self : Player) -> Unit {
 ///|
 priv enum Session {
   Empty
-  Ready(Score)
-  Playing(Score)
-  Paused(Score)
-  Ended(Score, Int64, Double)
+  Ready(AcceptedScore)
+  Playing(AcceptedScore)
+  Paused(AcceptedScore)
+  Ended(AcceptedScore, Int64, Double)
   Fault(FaultReason)
+}
+
+///|
+priv struct AcceptedScore {
+  score : Score
+  start : @scheduler.PlaybackStart
 }
 
 ///|
@@ -186,50 +196,86 @@ pub fn SetupError::message(self : SetupError) -> String {
 }
 
 ///|
-/// Why a player refuses a score, a command or a block.
+pub using @scheduler {type FitError}
+
+///|
 #derive(Eq, Debug)
-pub suberror PlayerError {
-  /// A repeated song lasts less than one block.
-  RepeatShorterThanBlock
+pub suberror AdmissionError {
+  Unfit(FitError)
   /// The score has more materials than a player plays.
   TooManyMaterials
-  /// Accepting would retain more materials than a player plays.
-  TooManyRetainedMaterials
   /// The score was compiled for a player with shorter blocks.
   CompiledForShorterBlocks
-  /// The song is arranged differently from the playing one; accept it with
-  /// `restart`.
-  RestartRequired
-  /// There is no score to play or pause.
-  NoSong
-  /// The tempo change would leave the transport's range.
-  TransportRange
-  /// The song's end would leave the transport's range.
-  SongEndOutOfRange
   /// The player is in Fault and accepts nothing.
   Faulted(FaultReason)
-  /// `process` was given buffers of the wrong length.
-  BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
 }
 
 ///|
-/// The diagnostic the browser shows for `self`.
-pub fn PlayerError::message(self : PlayerError) -> String {
+pub fn AdmissionError::message(self : AdmissionError) -> String {
   match self {
-    RepeatShorterThanBlock => "repeated song must span at least one audio block"
+    Unfit(error) => error.message()
     TooManyMaterials => "playback source exceeds 256 material entries"
-    TooManyRetainedMaterials =>
-      "playback would retain more than 256 material entries; wait for their boundaries or Restart"
     CompiledForShorterBlocks =>
       "score was compiled for a player with shorter blocks; compile it for this player"
+    Faulted(reason) => reason.message()
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub suberror UpdateError {
+  Admission(AdmissionError)
+  RestartRequired
+  TooManyRetainedMaterials
+  TransportRange
+}
+
+///|
+pub fn UpdateError::message(self : UpdateError) -> String {
+  match self {
+    Admission(error) => error.message()
     RestartRequired => "song layout changed; restart required"
-    NoSong => "no Current song; update source before Play"
+    TooManyRetainedMaterials =>
+      "playback would retain more than 256 material entries; wait for their boundaries or Restart"
     TransportRange => "tempo change exceeds transport range"
-    SongEndOutOfRange | Faulted(SongEndUnreachable) =>
-      "song end exceeds transport range"
-    Faulted(TransportExhausted) => "transport range exhausted"
-    BufferSizeMismatch(expected~, actual~) =>
-      "output buffers hold \{actual} samples, not the block's \{expected}"
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub suberror PlayError {
+  NoSong
+  Faulted(FaultReason)
+}
+
+///|
+pub fn PlayError::message(self : PlayError) -> String {
+  match self {
+    NoSong => "no Current song; update source before Play"
+    Faulted(reason) => reason.message()
+  }
+}
+
+///|
+#derive(Eq, Debug)
+pub suberror TempoError {
+  Unfit(FitError)
+  TransportRange
+}
+
+///|
+pub fn TempoError::message(self : TempoError) -> String {
+  match self {
+    Unfit(error) => error.message()
+    TransportRange => "tempo change exceeds transport range"
+  }
+}
+
+///|
+pub fn FaultReason::message(self : FaultReason) -> String {
+  match self {
+    SongEndUnreachable => "song end exceeds transport range"
+    TransportExhausted => "transport range exhausted"
   }
 }
 
@@ -238,7 +284,7 @@ fn Session::score(self : Session) -> Score? {
   match self {
     Empty | Fault(_) => None
     Ready(score) | Playing(score) | Paused(score) | Ended(score, _, _) =>
-      Some(score)
+      Some(score.score)
   }
 }
 
@@ -275,35 +321,13 @@ fn score_tempo(bpm : Double) -> Tempo raise ScoreError {
 }
 
 ///|
-/// Whether `score` can play at `tempo` on this player; the scheduler decides.
-fn Player::check_fits(
-  self : Player,
-  score : Score,
-  tempo : @scheduler.Tempo,
-) -> Unit raise PlayerError {
-  match self.scheduler.check_fits(score.snapshot, tempo) {
-    Ok(_) => ()
-    Err(error) => raise fit_error(error)
-  }
-}
-
-///|
-fn fit_error(error : @scheduler.PlaybackFitError) -> PlayerError {
-  match error {
-    RepetitionShorterThanBlock => RepeatShorterThanBlock
-    EndOutOfRange => SongEndOutOfRange
-    Transport(_) => TransportRange
-  }
-}
-
-///|
 /// What this player requires of any score it accepts. A compiled score must
 /// have been admitted for a window at least as long as this player's, so a
 /// score compiled by a player with shorter blocks cannot overrun this one.
-fn Player::admit(self : Player, score : Score) -> Unit raise PlayerError {
-  if self.session is Fault(reason) {
-    raise Faulted(reason)
-  }
+fn Player::admit(
+  self : Player,
+  score : Score,
+) -> AcceptedScore raise AdmissionError {
   match score.work {
     Admitted(window) =>
       if window.span() < self.scheduler.max_query_window().span() {
@@ -311,36 +335,34 @@ fn Player::admit(self : Player, score : Score) -> Unit raise PlayerError {
       }
     CallerAnswers => ()
   }
-  self.check_fits(score, score.tempo)
-  guard score.snapshot.material_count() <= PLAYBACK_MATERIAL_LIMIT else {
-    raise TooManyMaterials
+  match
+    self.scheduler.prepare_start(
+      score.snapshot,
+      score.tempo,
+      material_limit=PLAYBACK_MATERIAL_LIMIT,
+    ) {
+    Err(Unfit(error)) => raise Unfit(error)
+    Err(MaterialLimit) => raise TooManyMaterials
+    Ok(start) => { score, start, }
   }
 }
 
 ///|
-/// All state-dependent planning and installation happen in this owner turn.
-/// No prepared handle or execution plan can survive an intervening render.
-fn Player::install(
+fn Player::continue_score(
   self : Player,
   score : Score,
-  restart : Bool,
-) -> Unit raise PlayerError {
+) -> Unit raise UpdateError {
   match
     self.scheduler.accept_playback(
       score.snapshot,
       score.tempo,
       material_limit=PLAYBACK_MATERIAL_LIMIT,
-      restart~,
     ) {
     Err(ArrangementChanged) => raise RestartRequired
-    Err(Unfit(error)) => raise fit_error(error)
+    Err(Unfit(error)) => raise Admission(Unfit(error))
     Err(MaterialLimit) => raise TooManyRetainedMaterials
     Err(Transport(_)) => raise TransportRange
     Ok(_) => ()
-  }
-  if restart {
-    self.reverb.reset()
-    self.scheduler.kill_all_voices()
   }
 }
 
@@ -350,48 +372,62 @@ fn Player::install(
 /// occurrences, starts, lengths or repetition, or a switch between pattern
 /// and song) raises `RestartRequired`. Empty and Ready become Ready; Ended keeps its position,
 /// and the next `play` starts `score`.
-pub fn Player::update(self : Player, score : Score) -> Unit raise PlayerError {
-  self.admit(score)
+pub fn Player::update(self : Player, score : Score) -> Unit raise UpdateError {
   match self.session {
     Playing(_) | Paused(_) => {
-      self.install(score, false)
+      let accepted = self.admit(score) catch { error => raise Admission(error) }
+      self.continue_score(score)
       self.session = match self.session {
-        Paused(_) => Paused(score)
-        _ => Playing(score)
+        Paused(_) => Paused(accepted)
+        _ => Playing(accepted)
       }
     }
-    Ended(_, position, cycle) => self.session = Ended(score, position, cycle)
-    Empty | Ready(_) => self.session = Ready(score)
-    Fault(reason) => raise Faulted(reason)
+    Ended(_, position, cycle) => {
+      let accepted = self.admit(score) catch { error => raise Admission(error) }
+      self.session = Ended(accepted, position, cycle)
+    }
+    Empty | Ready(_) => {
+      let accepted = self.admit(score) catch { error => raise Admission(error) }
+      self.session = Ready(accepted)
+    }
+    Fault(reason) => raise Admission(Faulted(reason))
   }
 }
 
 ///|
 /// Accept `score` and play it from its beginning. A score the player refuses
 /// resets no voice or clock.
-pub fn Player::restart(self : Player, score : Score) -> Unit raise PlayerError {
-  self.admit(score)
-  self.install(score, true)
-  self.session = Playing(score)
+pub fn Player::restart(
+  self : Player,
+  score : Score,
+) -> Unit raise AdmissionError {
+  if self.session is Fault(reason) {
+    raise Faulted(reason)
+  }
+  let accepted = self.admit(score)
+  accepted.start.start()
+  self.reverb.reset()
+  self.session = Playing(accepted)
 }
 
 ///|
 /// Resume Paused, or play Ready and Ended from the beginning.
-pub fn Player::play(self : Player) -> Unit raise PlayerError {
+pub fn Player::play(self : Player) -> Unit raise PlayError {
   match self.session {
     Empty => raise NoSong
     Fault(reason) => raise Faulted(reason)
     Playing(_) => ()
     Paused(score) => self.session = Playing(score)
     Ready(score) | Ended(score, _, _) => {
-      self.install(score, true)
+      score.start.start()
+      self.reverb.reset()
       self.session = Playing(score)
     }
   }
 }
 
 ///|
-pub fn Player::pause(self : Player) -> Unit raise PlayerError {
+pub fn Player::pause(self : Player) -> Unit raise PlayError {
   match self.session {
     Empty => raise NoSong
     Fault(reason) => raise Faulted(reason)
@@ -401,36 +437,22 @@ pub fn Player::pause(self : Player) -> Unit raise PlayerError {
 }
 
 ///|
-/// Render the next block into `left` and `right`, which must hold one block
-/// each. Empty, Ready and Paused render silence without advancing. A Playing
+/// Render the next block into the player's output. Empty, Ready and Paused
+/// render silence without advancing. A Playing
 /// finite song becomes Ended at its end; Ended keeps rendering its tails. A
 /// scheduler transport error silences the block, kills every voice and
 /// leaves the player in Fault; a song end the transport cannot reach leaves
 /// it in Fault after the block rendered. `None` is the rendered block, which
 /// constructs nothing on the audio thread.
-pub fn Player::process(
-  self : Player,
-  left : @moondsp.AudioBuffer,
-  right : @moondsp.AudioBuffer,
-) -> PlayerError? {
+pub fn Player::process(self : Player) -> FaultReason? {
   let size = self.context.block_size()
-  guard left.length() == size && right.length() == size else {
-    return Some(
-      BufferSizeMismatch(
-        expected=size,
-        actual=if left.length() != size {
-          left.length()
-        } else {
-          right.length()
-        },
-      ),
-    )
-  }
+  let left = self.left
+  let right = self.right
   left.fill(0.0)
   right.fill(0.0)
   match self.session {
     Empty | Ready(_) | Paused(_) => return None
-    Fault(reason) => return Some(Faulted(reason))
+    Fault(reason) => return Some(reason)
     Playing(_) | Ended(_, _, _) => ()
   }
   self.scheduler.render_block_with_send(
@@ -444,7 +466,7 @@ pub fn Player::process(
     left.fill(0.0)
     right.fill(0.0)
     self.scheduler.kill_all_voices()
-    return Some(Faulted(TransportExhausted))
+    return Some(TransportExhausted)
   }
   self.reverb.process(
     self.context,
@@ -466,7 +488,7 @@ pub fn Player::process(
         self.session = Ended(score, sample, position.to_double())
       Unreachable => {
         self.session = Fault(SongEndUnreachable)
-        return Some(Faulted(SongEndUnreachable))
+        return Some(SongEndUnreachable)
       }
     }
   }
@@ -474,32 +496,58 @@ pub fn Player::process(
 }
 
 ///|
+pub fn Player::left_sample(self : Player, index : Int32) -> Double {
+  self.left.get(index)
+}
+
+///|
+pub fn Player::right_sample(self : Player, index : Int32) -> Double {
+  self.right.get(index)
+}
+
+///|
 /// Change the tempo at the next unrendered sample, keeping the musical
 /// position. A change the accepted song cannot take changes nothing.
-pub fn Player::set_tempo(
-  self : Player,
-  tempo : Tempo,
-) -> Unit raise PlayerError {
+pub fn Player::set_tempo(self : Player, tempo : Tempo) -> Unit raise TempoError {
   let tempo = tempo.value
-  // A Ready or Ended score is not installed yet; it must fit as well.
-  if self.session.score() is Some(score) {
-    self.check_fits(score, tempo)
-  }
-  match self.scheduler.set_tempo(tempo) {
-    Ok(_) => ()
-    Err(Transport(_)) => raise TransportRange
-    Err(error) => raise fit_error(error)
-  }
-  if self.session.score() is Some(score) {
-    let next = { ..score, tempo, }
-    self.session = match self.session {
-      Ready(_) => Ready(next)
-      Playing(_) => Playing(next)
-      Paused(_) => Paused(next)
-      Ended(_, position, cycle) => Ended(next, position, cycle)
-      other => other
+  self.session = match self.session {
+    Empty | Fault(_) as session => {
+      match self.scheduler.set_tempo(tempo) {
+        Ok(_) => ()
+        Err(Unfit(error)) => raise Unfit(error)
+        Err(Transport(_)) => raise TransportRange
+      }
+      session
     }
+    Playing(score) =>
+      Playing(score.at_tempo(tempo, @scheduler.PlaybackStart::continue_tempo))
+    Paused(score) =>
+      Paused(score.at_tempo(tempo, @scheduler.PlaybackStart::continue_tempo))
+    Ready(score) =>
+      Ready(score.at_tempo(tempo, @scheduler.PlaybackStart::retime_tails))
+    Ended(score, position, cycle) =>
+      Ended(
+        score.at_tempo(tempo, @scheduler.PlaybackStart::retime_tails),
+        position,
+        cycle,
+      )
   }
+}
+
+///|
+fn[E] AcceptedScore::at_tempo(
+  self : AcceptedScore,
+  tempo : @scheduler.Tempo,
+  retime : (@scheduler.PlaybackStart) -> Result[Unit, E],
+) -> AcceptedScore raise TempoError {
+  let start = match self.start.with_tempo(tempo) {
+    Ok(start) => start
+    Err(error) => raise Unfit(error)
+  }
+  if retime(start) is Err(_) {
+    raise TransportRange
+  }
+  { ..self, start, }
 }
 
 ///|
@@ -535,9 +583,10 @@ pub fn Player::mode(self : Player) -> ScoreKind? {
 ///|
 /// The accepted score's tempo, or the scheduler's when there is none.
 pub fn Player::bpm(self : Player) -> Double {
-  match self.session.score() {
-    Some(score) => score.tempo.bpm()
-    None => self.scheduler.bpm()
+  match self.session {
+    Ready(score) | Playing(score) | Paused(score) | Ended(score, _, _) =>
+      score.start.bpm()
+    Empty | Fault(_) => self.scheduler.bpm()
   }
 }
 

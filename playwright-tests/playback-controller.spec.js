@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
         'moonbit:ffi': { make_closure(fn, closure) { return fn.bind(null, closure); } } },
     );
     const wasm = instance.exports;
-    if (!wasm.init_scheduler_graph(48000, 128)) throw new Error('init failed');
+    if (!wasm.init_sample_store(48000) || !wasm.init_scheduler_graph(128)) throw new Error('init failed');
     const replies = [];
     const controller = new PlaybackController(wasm, reply => replies.push(reply));
     function send(data) { controller.handle(data); }

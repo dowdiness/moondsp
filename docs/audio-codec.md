@@ -75,7 +75,8 @@ let bytes = @wav.encode(format=PcmI24, sample_rate=48000, channels=2, samples=sa
 ```
 
 `Frames(count)` raises `FramesOutOfRange` unless 0 ≤ count ≤ 1073741823, so rendering itself only
-raises the player's own `PlayerError`. [`examples/render-to-file`](../examples/render-to-file/README.md)
+raises `RenderError`: `Admission(AdmissionError)` when the player refuses the score,
+or `Faulted(FaultReason)` if rendering faults. [`examples/render-to-file`](../examples/render-to-file/README.md)
 writes the result to disk on the native target.
 
 ## Support matrix

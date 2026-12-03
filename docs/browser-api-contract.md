@@ -800,8 +800,8 @@ exit-deliverable graph:
   set_exit_deliverable_cutoff, set_exit_deliverable_gain
 
 scheduler pattern/song playback:
-  init_scheduler_graph, process_scheduler_block, scheduler_left_sample,
-  scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
+  init_sample_store, init_scheduler_graph, process_scheduler_block,
+  scheduler_left_sample, scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
   clear_playback_input,
   push_playback_char, player_update_input, player_restart_input,
   player_play, player_pause, player_state, player_mode, player_pending_count,
@@ -839,6 +839,8 @@ Each browser graph variant owns mutable global slot state. The supported call
 sequence is:
 
 1. Call the matching `init_*_graph(sample_rate, block_size)` before audio starts.
+   The scheduler instead takes its rate once, in `init_sample_store(sample_rate)`,
+   and then `init_scheduler_graph(block_size)` builds the player at that rate.
 2. Call `process_*_block(...)` from the AudioWorklet render path.
 3. Read samples with the matching `*_sample(index)` accessor after a successful
    process call and before the next process call.

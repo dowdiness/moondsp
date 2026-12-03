@@ -16,9 +16,8 @@ pub extend PlaybackMode with Eq::{not_equal, equal}
 pub extend PlaybackMode with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
+pub fn init_scheduler_graph(block_size : Int32) -> Bool {
   @playback_host.init_scheduler_graph_with_sounds(
-    sample_rate,
     block_size,
     @sounds.standard(),
   )
@@ -182,10 +181,9 @@ pub fn player_onset_dropped() -> Double {
 }
 
 ///|
-/// Make the sample store, 32 MiB, if there is none yet, and return its
-/// capacity in samples. Call it before the first `process()`: it takes
-/// 15–20 ms (ADR-0026 Decision 6).
-pub fn init_sample_store(sample_rate : Double) -> Int32 {
+/// Make the sample store, 32 MiB, with the bank's generated samples. Call it
+/// before the first `process()`: it takes 15–20 ms (ADR-0026 Decision 6).
+pub fn init_sample_store(sample_rate : Double) -> Bool {
   @playback_host.init_sample_store(sample_rate, (store, rate) => {
     @sounds.load_bank(store, rate, [])
   })

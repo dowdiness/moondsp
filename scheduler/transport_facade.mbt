@@ -171,21 +171,15 @@ fn PatternScheduler::render_frame(
 priv struct TempoPlan {
   clock : @transport.Clock
   deadlines : Array[Int64?]
-  restart : Bool
 }
 
 ///|
 fn PatternScheduler::tempo_plan(
   self : PatternScheduler,
   tempo : Tempo,
-  restart : Bool,
   end_ : @pattern.Rational?,
 ) -> Result[TempoPlan, TransportError] {
-  let proposed = if restart {
-    self.clock.reset().with_tempo(tempo.value)
-  } else {
-    self.clock.with_tempo(tempo.value)
-  }
+  let proposed = self.clock.with_tempo(tempo.value)
   match proposed.advance(self.ctx.block_size()) {
     Err(e) => return Err(e)
     Ok(_) => ()
@@ -196,15 +190,12 @@ fn PatternScheduler::tempo_plan(
       Ok(_) => ()
     }
   }
-  let deadlines = if restart {
-    []
-  } else {
-    match self.active_notes.compute_retime(end_ => proposed.sample_at(end_)) {
-      Err(e) => return Err(e)
-      Ok(deadlines) => deadlines
-    }
+  let deadlines = match
+    self.active_notes.compute_retime(end_ => proposed.sample_at(end_)) {
+    Err(e) => return Err(e)
+    Ok(deadlines) => deadlines
   }
-  Ok({ clock: proposed, deadlines, restart, })
+  Ok({ clock: proposed, deadlines, })
 }
 
 ///|
@@ -213,34 +204,32 @@ fn PatternScheduler::apply_tempo_plan(
   plan : TempoPlan,
 ) -> Unit {
   self.clock = plan.clock
-  if plan.restart {
-    self.previous_clock = self.clock
-    self.previous_events = []
-    self.last_error = None
-    self.active_notes.clear()
-    self.playback_state.reset()
-    self.rejected_notes = 0
-  } else {
-    self.active_notes.apply_retime(plan.deadlines)
-  }
+  self.active_notes.apply_retime(plan.deadlines)
 }
 
 ///|
 /// Why a snapshot cannot play at a tempo on this scheduler.
 #derive(Eq, Debug)
-pub(all) enum PlaybackFitError {
+pub(all) enum FitError {
   /// A repeating song's repetition is shorter than one audio block.
-  RepetitionShorterThanBlock
+  RepeatShorterThanBlock
   /// A finite song's end lies beyond the transport's range.
-  EndOutOfRange
-  Transport(TransportError)
+  SongEndOutOfRange
 }
 
 ///|
-pub extend PlaybackFitError with Eq::{not_equal, equal}
+pub extend FitError with Eq::{not_equal, equal}
 
 ///|
-pub extend PlaybackFitError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend FitError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub fn FitError::message(self : FitError) -> String {
+  match self {
+    RepeatShorterThanBlock => "repeated song must span at least one audio block"
+    SongEndOutOfRange => "song end exceeds transport range"
+  }
+}
 
 ///|
 /// Whether `snapshot` can play at `tempo` from the start: a repeating song's
@@ -250,38 +239,41 @@ pub fn PatternScheduler::check_fits(
   self : PatternScheduler,
   snapshot : PlaybackSnapshot,
   tempo : Tempo,
-) -> Result[Unit, PlaybackFitError] {
-  let sample_rate = self.ctx.sample_rate().hz()
+) -> Result[Unit, FitError] {
   if snapshot.raw.period() is Some(period) {
-    match tempo.span_for_samples(self.ctx.block_size(), sample_rate~) {
-      Err(error) => return Err(Transport(error))
-      Ok(block) => if period < block { return Err(RepetitionShorterThanBlock) }
+    let block = self.clock.block_span(self.block_frames, tempo.value)
+    if period < block {
+      return Err(RepeatShorterThanBlock)
     }
   }
   if snapshot.raw.finite_end() is Some(end_) &&
-    tempo.sample_at_start(end_, sample_rate~) is Err(_) {
-    return Err(EndOutOfRange)
+    self.clock.reset().with_tempo(tempo.value).sample_at(end_) is Err(_) {
+    return Err(SongEndOutOfRange)
   }
   Ok(())
 }
 
 ///|
+pub(all) enum TempoError {
+  Unfit(FitError)
+  Transport(TransportError)
+}
+
+///|
 /// Change tempo at the next unrendered sample, retaining musical position.
-/// The latest accepted snapshot must fit the tempo, and its existing note
-/// deadlines and finite end are checked on the proposed clock before
-/// anything is mutated.
+/// The latest snapshot must fit, and live deadlines must remain representable.
 pub fn PatternScheduler::set_tempo(
   self : PatternScheduler,
   tempo : Tempo,
-) -> Result[Unit, PlaybackFitError] {
+) -> Result[Unit, TempoError] {
   let latest = self.playback_state.latest()
   if latest is Some(raw) {
     match self.check_fits({ raw, }, tempo) {
-      Err(error) => return Err(error)
+      Err(error) => return Err(Unfit(error))
       Ok(_) => ()
     }
   }
-  match self.tempo_plan(tempo, false, latest.bind(raw => raw.finite_end())) {
+  match self.tempo_plan(tempo, latest.bind(raw => raw.finite_end())) {
     Err(e) => Err(Transport(e))
     Ok(plan) => {
       self.apply_tempo_plan(plan)
@@ -296,9 +288,87 @@ pub(all) enum PlaybackAdmissionError {
   /// restart: its started occurrences would stay silent.
   ArrangementChanged
   /// The snapshot cannot play at the tempo; see `check_fits`.
-  Unfit(PlaybackFitError)
+  Unfit(FitError)
   MaterialLimit
   Transport(TransportError)
+}
+
+///|
+/// A reusable zero-anchored start, bound to the scheduler that admitted it.
+pub struct PlaybackStart {
+  priv owner : PatternScheduler
+  priv snapshot : PlaybackSnapshot
+  priv clock : @transport.Clock
+}
+
+///|
+pub(all) enum PlaybackStartError {
+  Unfit(FitError)
+  MaterialLimit
+}
+
+///|
+pub fn PatternScheduler::prepare_start(
+  self : PatternScheduler,
+  snapshot : PlaybackSnapshot,
+  tempo : Tempo,
+  material_limit~ : Int32,
+) -> Result[PlaybackStart, PlaybackStartError] {
+  guard snapshot.material_count() <= material_limit else {
+    return Err(MaterialLimit)
+  }
+  match self.check_fits(snapshot, tempo) {
+    Err(error) => Err(Unfit(error))
+    Ok(_) =>
+      Ok({
+        owner: self,
+        snapshot,
+        clock: self.clock.reset().with_tempo(tempo.value),
+      })
+  }
+}
+
+///|
+pub fn PlaybackStart::with_tempo(
+  self : PlaybackStart,
+  tempo : Tempo,
+) -> Result[PlaybackStart, FitError] {
+  match self.owner.check_fits(self.snapshot, tempo) {
+    Err(error) => Err(error)
+    Ok(_) => Ok({ ..self, clock: self.clock.with_tempo(tempo.value), })
+  }
+}
+
+///|
+pub fn PlaybackStart::bpm(self : PlaybackStart) -> Double {
+  self.clock.tempo().bpm()
+}
+
+///|
+pub fn PlaybackStart::continue_tempo(
+  self : PlaybackStart,
+) -> Result[Unit, TransportError] {
+  self.owner
+  .tempo_plan(Tempo(self.clock.tempo()), self.snapshot.finite_end())
+  .map(plan => self.owner.apply_tempo_plan(plan))
+}
+
+///|
+pub fn PlaybackStart::retime_tails(
+  self : PlaybackStart,
+) -> Result[Unit, TransportError] {
+  self.owner
+  .tempo_plan(Tempo(self.clock.tempo()), None)
+  .map(plan => self.owner.apply_tempo_plan(plan))
+}
+
+///|
+pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
+  let owner = self.owner
+  owner.reset_transport_and_kill_notes()
+  owner.clock = self.clock
+  owner.previous_clock = self.clock
+  owner.accept_playback_snapshot(self.snapshot)
 }
 
 ///|
@@ -310,16 +380,15 @@ pub fn PatternScheduler::accept_playback(
   snapshot : PlaybackSnapshot,
   tempo : Tempo,
   material_limit~ : Int32,
-  restart~ : Bool = false,
 ) -> Result[Unit, PlaybackAdmissionError] {
-  guard restart || self.playback_state.continues_as(snapshot.raw) else {
+  guard self.playback_state.continues_as(snapshot.raw) else {
     return Err(ArrangementChanged)
   }
   match self.check_fits(snapshot, tempo) {
     Err(error) => return Err(Unfit(error))
     Ok(_) => ()
   }
-  let plan = match self.tempo_plan(tempo, restart, snapshot.raw.finite_end()) {
+  let plan = match self.tempo_plan(tempo, snapshot.raw.finite_end()) {
     Err(error) => return Err(Transport(error))
     Ok(plan) => plan
   }
@@ -331,7 +400,7 @@ pub fn PatternScheduler::accept_playback(
       snapshot.raw,
       now,
       material_limit~,
-      restart~,
+      restart=false,
     )
     is Some(playback) else {
     return Err(MaterialLimit)

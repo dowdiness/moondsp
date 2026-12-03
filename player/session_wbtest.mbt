@@ -63,7 +63,8 @@ test "update rejection preserves mode and cycle status" {
 ///|
 test "update accepts before rendering but does not start Ready" {
   let player = test_player()
-  assert_rejected(play(player))
+  assert_true(play(player) is Some(PlayError::NoSong))
+  assert_true(pause(player) is Some(PlayError::NoSong))
   assert_true(submit(player, HELD_NOTE, restart=false) is None)
   assert_eq(player.state(), Ready)
   assert_accepted(player, HELD_NOTE)
@@ -242,11 +243,16 @@ test "workload rejection preserves the accepted song voices and all clocks" {
 test "unrepresentable finite endpoints reject before publication or restart" {
   let player = test_player(sample_rate=192000.0)
   let invalid = "bpm(0.001); song(section(\"a\",2000000000,silence()),part(\"p\",\"a\"))"
-  assert_true(submit(player, invalid, restart=false) is Some(SongEndOutOfRange))
+  assert_true(
+    submit(player, invalid, restart=false)
+    is Some(UpdateError::Admission(Unfit(SongEndOutOfRange))),
+  )
   assert_eq(player.state(), Empty)
   assert_true(submit(player, HELD_NOTE) is None)
   render_blocks(player, 8)
-  assert_true(submit(player, invalid) is Some(SongEndOutOfRange))
+  assert_true(
+    submit(player, invalid) is Some(AdmissionError::Unfit(SongEndOutOfRange)),
+  )
   assert_position(player, 1024)
   assert_tempo(player, 120.0)
   assert_accepted(player, HELD_NOTE)
@@ -267,7 +273,10 @@ test "repeat admission rejects sub-block cycles without replacing music" {
   assert_true(submit(player, HELD_NOTE) is None)
   render_blocks(player, 8)
   let too_short = "bpm(1000); song(section(\"a\",1/100000,silence()),part(\"p\",\"a\")).repeat()"
-  assert_true(submit(player, too_short) is Some(RepeatShorterThanBlock))
+  assert_true(
+    submit(player, too_short)
+    is Some(AdmissionError::Unfit(RepeatShorterThanBlock)),
+  )
   assert_position(player, 1024)
   assert_tempo(player, 120.0)
   assert_accepted(player, HELD_NOTE)
@@ -285,9 +294,12 @@ test "one-block repeat is valid but faster source and demo tempos reject" {
   assert_position(player, 512)
   assert_true(
     submit(player, "bpm(120.001); " + body, restart=false)
-    is Some(RepeatShorterThanBlock),
+    is Some(UpdateError::Admission(Unfit(RepeatShorterThanBlock))),
   )
-  assert_true(set_tempo(player, 120.001) is Some(RepeatShorterThanBlock))
+  assert_true(
+    set_tempo(player, 120.001)
+    is Some(TempoError::Unfit(RepeatShorterThanBlock)),
+  )
   assert_tempo(player, 120.0)
   assert_accepted(player, body)
   render_blocks(player, 4)
@@ -463,14 +475,195 @@ test "a score ends where its player reaches Ended" {
 
 ///|
 test "a player renders blocks of its context's size" {
-  for size in [64, 128] {
-    let player = test_player(block_size=size)
-    assert_eq(player.block_size(), size)
-    assert_true(submit(player, HELD_NOTE) is None)
-    let wrong = @moondsp.AudioBuffer::filled(size + 1)
-    assert_eq(
-      player.process(wrong, wrong),
-      Some(BufferSizeMismatch(expected=size, actual=size + 1)),
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let size = (seed % 256U).reinterpret_as_int() + 1
+      let player = test_player(block_size=size)
+      assert_eq(player.block_size(), size)
+      let score = tracked(player, "note(\"60\").pan(-1)")
+      player.restart(score)
+      assert_eq(player.process(), None)
+      assert_eq(player.sample_position(), size.to_double())
+      assert_eq(player.process(), None)
+      assert_true(player.left_sample(size - 1).abs() > 0.0)
+      assert_true(
+        player.left_sample(size - 1).abs() > player.right_sample(size - 1).abs(),
+      )
+      player.pause()
+      assert_eq(player.process(), None)
+      assert_eq(player.sample_position(), (size * 2).to_double())
+      for i in 0..<size {
+        assert_eq(player.left_sample(i), 0.0)
+        assert_eq(player.right_sample(i), 0.0)
+      }
+      true
+    },
+    max_success=40,
+  )
+}
+
+///|
+test "Ready and Ended replay the accepted tempo from zero after intervening renders" {
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let size = (seed % 128U).reinterpret_as_int() + 16
+      let bpm = (seed % 181U).reinterpret_as_int() + 60
+      let player = test_player(block_size=size)
+      let score = tracked(
+        player, "song(section(\"a\",1/200,note(\"60\")),part(\"a1\",\"a\"))",
+      )
+      player.update(score)
+      for _ in 0..<3 {
+        assert_eq(player.process(), None)
+      }
+      for run in 0..<2 {
+        let bpm = bpm + run * 31
+        player.set_tempo(Tempo(bpm.to_double()))
+        assert_true(physical_equal(player.session.score().unwrap(), score))
+        assert_eq(
+          player.sample_at(score, @pattern.Rational::from_int(1)),
+          Some(96000L),
+        )
+        let end_sample = (57600 + bpm - 1) / bpm
+        player.play()
+        assert_eq(player.sample_position(), 0.0)
+        assert_eq(player.bpm(), bpm.to_double())
+        for _ in 0..<((end_sample + size - 1) / size) {
+          assert_eq(player.process(), None)
+        }
+        assert_eq(player.state(), Ended)
+        assert_eq(player.sample_position(), end_sample.to_double())
+        for _ in 0..<3 {
+          assert_eq(player.process(), None)
+        }
+      }
+      true
+    },
+    max_success=40,
+  )
+}
+
+///|
+test "Playing and Paused tempo edits preserve position and the authored score" {
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let player = test_player()
+      let score = tracked(player, "bpm(90); note(\"60\").slow(8)")
+      player.restart(score)
+      assert_eq(player.process(), None)
+      for paused in [false, true] {
+        if paused {
+          player.pause()
+        }
+        let sample = player.sample_position()
+        let cycle = player.cycle_position()
+        let bpm = (seed % 181U).reinterpret_as_int().to_double() +
+          (if paused { 71.0 } else { 183.0 })
+        player.set_tempo(Tempo(bpm))
+        assert_eq(player.bpm(), bpm)
+        assert_eq(player.sample_position(), sample)
+        assert_eq(player.cycle_position(), cycle)
+        assert_true(physical_equal(player.session.score().unwrap(), score))
+        assert_eq(
+          player.sample_at(score, @pattern.Rational::from_int(1)),
+          Some(128000L),
+        )
+        assert_eq(player.process(), None)
+        assert_eq(
+          player.sample_position(),
+          sample + (if paused { 0.0 } else { 128.0 }),
+        )
+        let expected_cycle = cycle +
+          (if paused { 0.0 } else { 128.0 * bpm / 11520000.0 })
+        assert_true(
+          (player.cycle_position() - expected_cycle).abs() < 0.000000000001,
+        )
+      }
+      player.restart(score)
+      assert_eq(player.bpm(), 90.0)
+      assert_eq(player.sample_position(), 0.0)
+      true
+    },
+    max_success=40,
+  )
+}
+
+///|
+test "Ended tempo fits the next score not the finished tail snapshot" {
+  let player = test_player()
+  let section : @song.Section[
+    @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
+  ] = @song.Section(
+    id=@identity.SectionId::from_string("tail"),
+    length_cycles=@pattern.Rational(100000000L, 1000001930000057L),
+    layers=[
+      @song.SectionLayer(
+        id=@identity.SectionLayerId::from_string("main"),
+        content=@pattern.PatternDoc::silence(
+          id=@identity.PatternNodeId::from_string("silence"),
+        ).lower(),
+      ),
+    ],
+  )
+  let old = Score::song(
+    @song.Song(parts=[
+      @song.SongPart(id=@identity.OccurrenceId::from_string("tail"), section~),
+    ]),
+    tempo=Tempo(0.001),
+  )
+  assert_eq(player.sample_at(old, old.end().unwrap()), Some(1152L))
+  player.restart(old)
+  for _ in 0..<9 {
+    assert_eq(player.process(), None)
+  }
+  assert_eq(player.state(), Ended)
+  let fast = Tempo::Tempo(999.983)
+  assert_true(
+    player.scheduler.check_fits(old.snapshot, fast.value)
+    is Err(SongEndOutOfRange),
+  )
+  let next = tracked(player, "silence()")
+  player.update(next)
+  player.set_tempo(fast)
+  assert_eq(player.state(), Ended)
+  assert_eq(player.bpm(), 999.983)
+  assert_eq(player.process(), None)
+  player.play()
+  assert_eq(player.sample_position(), 0.0)
+  assert_eq(player.bpm(), 999.983)
+  assert_eq(player.process(), None)
+}
+
+///|
+test "each operation reports a sticky fault in its own error type and silences output" {
+  let player = test_player()
+  let score = tracked(player, HELD_NOTE)
+  for reason in [TransportExhausted, SongEndUnreachable] {
+    player.session = Empty
+    player.restart(score)
+    assert_eq(player.process(), None)
+    player.session = Fault(reason)
+    assert_eq(player.process(), Some(reason))
+    assert_eq(player.process(), Some(reason))
+    for i in 0..<player.block_size() {
+      assert_eq(player.left_sample(i), 0.0)
+      assert_eq(player.right_sample(i), 0.0)
+    }
+    assert_true(
+      raised(() => player.play()) is Some(PlayError::Faulted(r)) && r == reason,
     )
+    assert_true(
+      raised(() => player.pause()) is Some(PlayError::Faulted(r)) && r == reason,
+    )
+    assert_true(
+      raised(() => player.restart(score)) is Some(AdmissionError::Faulted(r)) &&
+      r == reason,
+    )
+    assert_true(
+      raised(() => player.update(score))
+      is Some(UpdateError::Admission(Faulted(r))) &&
+      r == reason,
+    )
+    assert_eq(player.state(), Fault)
   }
 }

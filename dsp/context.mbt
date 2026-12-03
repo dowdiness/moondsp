@@ -12,8 +12,8 @@ pub suberror DspValueError {
   InvalidSmoothingTime(Double)
   /// Not finite.
   InvalidRatio(Double)
-  /// Negative or NaN.
-  InvalidStageLength(Double)
+  /// Not finite, or negative.
+  InvalidStageTime(Double)
   /// Outside 0 to 1.
   InvalidSustainLevel(Double)
   /// Outside the stable feedback range.
@@ -38,8 +38,8 @@ pub impl Show for DspValueError with fn output(self, logger) {
     InvalidSmoothingTime(ms) =>
       logger.write_string("smoothing time \{ms} ms is not finite or negative")
     InvalidRatio(ratio) => logger.write_string("ratio \{ratio} is not finite")
-    InvalidStageLength(samples) =>
-      logger.write_string("stage length \{samples} samples is negative or NaN")
+    InvalidStageTime(seconds) =>
+      logger.write_string("stage time \{seconds} s is not finite or negative")
     InvalidSustainLevel(level) =>
       logger.write_string("sustain level \{level} is outside 0 to 1")
     InvalidFeedbackAmount(amount) =>

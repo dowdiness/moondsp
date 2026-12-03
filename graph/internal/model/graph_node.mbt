@@ -631,7 +631,7 @@ pub fn ParamDomain::contains_at_some_rate(
 ) -> Bool {
   match self {
     Finite => @dsp.is_finite(value)
-    NonNegative => @dsp.is_finite(value) && @dsp.is_stage_length(value)
+    NonNegative => @dsp.is_stage_time(value)
     UnitInterval => @dsp.is_sustain_level(value)
     Positive | Cutoff => @dsp.is_finite_positive(value)
     Feedback => @dsp.is_feedback_amount(value)

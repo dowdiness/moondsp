@@ -127,3 +127,44 @@ fn pitch_of(event : @score.ScoreEvent) -> Double? {
     Hit(_) => None
   }
 }
+
+///|
+test "parsed block spans are total across transport bounds and ignore live anchors" {
+  fn check(rate : Int32, size : Int32, milli : Int32) -> Unit raise {
+    let tempo = @transport.Tempo::from_bpm(milli.to_double() / 1000.0).unwrap()
+    let frames = @transport.BlockFrames::new(size).unwrap()
+    let clock = @transport.Clock::at_start(
+      @transport.Tempo::from_bpm(73.123).unwrap(),
+      rate.to_double(),
+    ).unwrap()
+    let expected = @pattern.Rational(
+      size.to_int64() * milli.to_int64(),
+      rate.to_int64() * 240000L,
+    )
+    assert_true(clock.block_span(frames, tempo) == expected)
+    assert_true(
+      clock.with_tempo(tempo).position(size.to_int64()).unwrap() == expected,
+    )
+    let moved = clock.advance(1234567).unwrap()
+    assert_true(moved.block_span(frames, tempo) == expected)
+  }
+  for rate in [1, 384000] {
+    for size in [1, 65536] {
+      for milli in [1, 1000000] {
+        check(rate, size, milli)
+      }
+    }
+  }
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
+    let (rate, size, milli) = values
+    check(
+      (rate % 384000U).reinterpret_as_int() + 1,
+      (size % 65536U).reinterpret_as_int() + 1,
+      (milli % 1000000U).reinterpret_as_int() + 1,
+    )
+    true
+  })
+  for size in [-1, 0, 65537] {
+    assert_true(@transport.BlockFrames::new(size) is Err(InvalidBlockSize))
+  }
+}
