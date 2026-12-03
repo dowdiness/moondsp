@@ -4,7 +4,7 @@
 fn player_command(
   command : (@player.Player) -> Unit raise @player.PlayerError,
 ) -> Int32 {
-  guard player.val is Some(owner) else {
+  guard host.val is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
   command(owner) catch {
@@ -51,7 +51,7 @@ pub fn player_restart_input() -> Int32 {
 /// Compile `input` for the player, then accept it by update or restart. A
 /// score the player cannot compile changes nothing and returns 1.
 fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
-  guard player.val is Some(owner) else {
+  guard host.val is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
   let score = owner.compile(input) catch {
@@ -78,9 +78,9 @@ pub fn player_pause() -> Int32 {
 
 ///|
 pub fn player_state() -> Int32 {
-  match player.val {
-    None => 0
-    Some(owner) =>
+  match host.val {
+    NoStore | Ready(_) => 0
+    Playing(player=owner, ..) =>
       match owner.state() {
         Empty => 0
         Ready => 1
@@ -94,64 +94,64 @@ pub fn player_state() -> Int32 {
 
 ///|
 pub fn player_mode() -> @player.ScoreKind? {
-  match player.val {
-    Some(owner) => owner.mode()
-    None => None
+  match host.val {
+    Playing(player=owner, ..) => owner.mode()
+    NoStore | Ready(_) => None
   }
 }
 
 ///|
 pub fn scheduler_cycle_position() -> Double {
-  match player.val {
-    Some(owner) => owner.cycle_position()
-    None => 0.0
+  match host.val {
+    Playing(player=owner, ..) => owner.cycle_position()
+    NoStore | Ready(_) => 0.0
   }
 }
 
 ///|
 pub fn player_pending_count() -> Int32 {
-  match player.val {
-    Some(owner) => owner.pending_materials()
-    None => 0
+  match host.val {
+    Playing(player=owner, ..) => owner.pending_materials()
+    NoStore | Ready(_) => 0
   }
 }
 
 ///|
 pub fn player_skipped_count() -> Int32 {
-  match player.val {
-    Some(owner) => owner.skipped_materials()
-    None => 0
+  match host.val {
+    Playing(player=owner, ..) => owner.skipped_materials()
+    NoStore | Ready(_) => 0
   }
 }
 
 ///|
 pub fn player_rejected_count() -> Int32 {
-  match player.val {
-    Some(owner) => owner.rejected_notes()
-    None => 0
+  match host.val {
+    Playing(player=owner, ..) => owner.rejected_notes()
+    NoStore | Ready(_) => 0
   }
 }
 
 ///|
 pub fn scheduler_bpm() -> Double {
-  match player.val {
-    Some(owner) => owner.bpm()
-    None => 0.0
+  match host.val {
+    Playing(player=owner, ..) => owner.bpm()
+    NoStore | Ready(_) => 0.0
   }
 }
 
 ///|
 pub fn scheduler_sample_position() -> Double {
-  match player.val {
-    Some(owner) => owner.sample_position()
-    None => 0.0
+  match host.val {
+    Playing(player=owner, ..) => owner.sample_position()
+    NoStore | Ready(_) => 0.0
   }
 }
 
 ///|
 /// Record tracked onsets into the onset rows while `enabled` is 1.
 pub fn player_onset_enable(enabled : Int32) -> Unit {
-  if player.val is Some(owner) {
+  if host.val is Playing(player=owner, ..) {
     owner.observe_onsets(if enabled == 1 { Some(record_onset) } else { None })
   }
 }
@@ -182,7 +182,7 @@ pub fn player_onset_dropped() -> Double {
 ///|
 /// Record followed signal values into the signal rows while `enabled` is 1.
 pub fn player_signal_enable(enabled : Int32) -> Unit {
-  if player.val is Some(owner) {
+  if host.val is Playing(player=owner, ..) {
     owner.observe_signals(if enabled == 1 { Some(record_signal) } else { None })
   }
 }

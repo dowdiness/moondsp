@@ -800,8 +800,8 @@ exit-deliverable graph:
   set_exit_deliverable_cutoff, set_exit_deliverable_gain
 
 scheduler pattern/song playback:
-  init_scheduler_graph, process_scheduler_block, scheduler_left_sample,
-  scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
+  init_sample_store, init_scheduler_graph, process_scheduler_block,
+  scheduler_left_sample, scheduler_right_sample, scheduler_sample_position, scheduler_cycle_position,
   clear_playback_input,
   push_playback_char, player_update_input, player_restart_input,
   player_play, player_pause, player_state, player_mode, player_pending_count,

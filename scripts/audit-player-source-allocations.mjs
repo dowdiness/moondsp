@@ -23,6 +23,7 @@ const text = t => JSON.stringify({ schema: 2, text: t });
 async function run(path, wire, onsets) {
   const { instance: { exports: h } } = await WebAssembly.instantiate(fs.readFileSync(path), {
     spectest: { print_char() {} }, "moonbit:ffi": { make_closure: (fn, c) => fn.bind(null, c) } });
+  assert.equal(h.init_sample_store(48000), 1);
   assert.equal(h.init_scheduler_graph(48000, 128), 1);
   h.player_onset_enable(onsets ? 1 : 0);
   h.clear_playback_input();

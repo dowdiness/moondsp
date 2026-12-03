@@ -95,6 +95,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** the scheduler worklet makes its player only over a sample
+  store: `init_scheduler_graph` is refused before `init_sample_store`, and
+  `init_sample_store` returns `Bool` and refuses a second store instead of
+  ignoring it (#366).
 - **Breaking:** the worklet export `init_sample_store` takes the context's
   sample rate and loads the bank's `ping` and `burst` itself, so
   `web/sample-bank.js` sends only the recordings.

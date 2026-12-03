@@ -21,7 +21,7 @@ pub fn get_playback_error_char(Int32) -> Int32
 
 pub fn get_playback_error_length() -> Int32
 
-pub fn init_sample_store(Double, (@dsp.SampleStore, @dsp.SampleRate) -> Unit raise) -> Int32
+pub fn init_sample_store(Double, (@dsp.SampleStore, @dsp.SampleRate) -> Unit raise) -> Bool
 
 pub fn init_scheduler_graph_with_sounds(Double, Int32, @player.Sounds) -> Bool
 
