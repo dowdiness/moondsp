@@ -759,15 +759,19 @@ Current runtime control support:
 - `GraphControlError[K]` is `UnknownKey(K)`, `UnknownSlot(ControlSlot)` (a
   slot past the template's keys), `InvalidParamValue(K, String, GraphParam,
   Double)` (the key, its target's node and parameter, and the converted
-  value), `InvalidGateValue(K, Double)`, or `BatchCapacityExceeded`. An error
+  value), `InvalidGateValue(K, Double)`, `InvalidVoiceValue(K, VoiceParam,
+  Double)` (a voice-frame target's value outside its range: gain at least 0,
+  pan from -1 to 1, send from 0 to 1), or `BatchCapacityExceeded`. An error
   reads its key from the template by slot.
 - `Dsp`, `StereoDsp`, their hot swaps and their topology controllers share
   `slot`, `write`, `set` and `set_all`. A hot swap and a topology controller
   keep the slots of the graph they were made from: a replacement graph that
-  does not bind a slot's key reports `UnknownKey` for it. A voice graph
-  additionally offers allocation-free `write_param(ParamTarget, value)`
-  (projected into the domain), `write_gate(GateTarget, open)` and
-  `gate_envelopes(open)`.
+  does not bind a slot's key reports `UnknownKey` for it. A voice pool reads
+  its template's bindings in order (`ControlBindingMap::key_at` /
+  `target_at`) and checks and sets single targets with the allocation-free
+  `Dsp::accepts(BoundTarget, value)` and `Dsp::assign(BoundTarget, value)`;
+  `Dsp::values_by(template)` gives it a view of a graph whose slots set no
+  gate.
 - The browser adapter keys its mounted graph by binding index: JavaScript
   sends numeric binding-ID/value pairs, and MoonBit stages them in a
   preallocated batch. Batch capacity and binding-index failures, and invalid
@@ -840,12 +844,10 @@ The table is the parameter domains' only statement in code
 `GraphDocument::of`/`edit` reject a value outside it at every sample rate
 (`GraphDocumentError::InvalidParamValue`), compile rejects a cutoff not below
 the compile rate's Nyquist frequency, and `write` / `set` / `set_all` reject
-a slot whose converted value lies outside it. A bound score value instead
-reaches a voice graph's parameter through a `ParamTarget`, resolved once
-against the analyzed template, and `Dsp::write_param` takes it to the nearest
-value in the domain: a
-voice's note-on and followers cannot fail, and `note("60").lpf(30000)` plays
-at the highest cutoff below the Nyquist frequency.
+a slot whose converted value lies outside it. A voice applies the same
+domains: a note whose onset value puts a target outside its domain is
+rejected whole, so `note("60").lpf(30000)` at 48 kHz plays nothing, and a
+follower's out-of-range read leaves its targets at their last value.
 
 Current limits:
 
@@ -962,18 +964,26 @@ Current semantics:
   current `AnalyzedGraph`
 - `BoundTemplate::of(graph, bindings)` validates bindings against the analyzed
   template; `BoundVoicePool(template, ...)` validates voice-pool requirements
-  against the template's graph
+  against the template's graph: every `Adsr` the output reaches needs a gate
+  binding, else `VoicePoolError::UngatedEnvelope(node)`. It compiles every
+  slot's graph, so starting a note never compiles.
 - `BoundVoicePool::set_template(template)` is transactional:
-  - it validates the replacement template's graph first
-  - if validation fails, the previous template and bindings remain active
-- `BoundVoicePool::note_on(controls)` takes any `@control.ControlSource`
-  (a pattern event's `@pattern.Controls`, or a `Map[Control, Double]` of fixed
-  controls), writes each bound key's onset value to its targets in binding
-  order, follows each bound key the source has a reader for, and starts the
-  voice. Stable-template hosts with a fixed four-parameter note-on layout
-  resolve each parameter once with `param_target(node, param)` and call
-  `note_on_params4_id(...)`, which returns a packed primitive handle id, or a
-  negative id when a target belongs to an earlier template.
+  - it validates the replacement template and compiles every slot's graph
+    first
+  - if either fails, the previous template and bindings remain active
+- a note opens every gate target its template binds, whatever the key, and
+  `note_off` closes them; value writes (onsets, followers, live controls)
+  skip gate targets.
+- `BoundVoicePool::note_on(controls, handle)` takes any
+  `@control.ControlSource` (a pattern event's `@pattern.Controls`, or a
+  `Map[Control, Double]` of fixed controls). It checks each bound key's onset
+  value against its targets in binding order, and rejects the whole note with
+  the first refusal (`Graph(InvalidParamValue(...))` or
+  `Graph(InvalidVoiceValue(...))`) without claiming a slot or writing
+  `handle`. Otherwise it writes the values in binding order, follows each
+  bound key the source has a reader for, opens the gates, writes the voice's
+  handle to `handle` and returns `None`. With a source over preallocated
+  storage it allocates nothing, so a host may call it on the audio thread.
 - voice-control validation and application target already-sounding voices by
   active voice identifier; stale identifiers and invalid control changes are
   rejected without changing the voice-pool template or bindings.
@@ -984,15 +994,12 @@ Current semantics:
   playing an earlier template reads the batch through that template's
   targets for the pool's slots, resolved in `set_template`; a slot whose key
   its template does not bind reports `UnknownKey`
-- result-returning voice mutators are the supported path for observing stale or
-  invalid handle errors; `note_off(handle)` returns `VoiceControlError?` and
-  allocates nothing when it succeeds
-- the pool precompiles per-slot runtime graphs and reuses a prepared graph
-  when the selected slot still matches the current template generation;
-  already-sounding voices keep their prior compiled graph and ADSR snapshot
-  after `set_template(...)`. The prevalidated scalar note-on path requires a
-  matching prepared slot and fails closed with a negative packed handle id if
-  the slot is stale.
+- voice mutators (`note_off`, `kill`, `set_voice_pan`, `set_voice_gain`,
+  `set_voice_send`) return `VoiceControlError?` and allocate nothing when they
+  succeed; a voice-frame value outside its range is `InvalidFrameValue`
+- the pool reuses each slot's prepared graph for a new note; already-sounding
+  voices keep their prior compiled graph and ADSR snapshot after
+  `set_template(...)`.
 - `PatternScheduler` stores tempo, sample position, a `DspContext`, and active
   notes that pair each live `VoiceHandle` with a typed `VoiceOrigin`. Pattern
   origins carry a non-empty `PatternNodePath`; song origins always carry
@@ -1017,7 +1024,8 @@ Current semantics:
   `.hpf(hz, resonance)` includes its optional second argument, the corresponding
   `lpf_resonance` or `hpf_resonance` control targets that filter's `Q`.
   Omitting resonance preserves the template default Q of `0.707`; drum
-  templates remain unbound and retain their authored filter shape.
+  templates bind only the voice frame and their envelopes' gates, and retain
+  their authored filter shape.
 - Quoted Mini notation lowers `~` to a silent sequence member: it emits no event
   but still occupies one equal subdivision of its containing layer. `Pat::gate`
   shortens each discrete event's `whole` and `part` spans to a rational

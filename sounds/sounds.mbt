@@ -179,14 +179,32 @@ fn cp_template() -> @moondsp.GraphDocument {
 }
 
 ///|
-/// The sound of each drum.
-fn drum_template(drum : @score.Drum) -> @moondsp.GraphDocument {
+/// The sound of each drum: its graph and envelopes.
+fn drum_graph(drum : @score.Drum) -> (@moondsp.GraphDocument, Array[String]) {
   match drum {
-    Bd => bd_template()
-    Sd => sd_template()
-    Cp => cp_template()
-    Hh => hh_template()
-    Oh => oh_template()
+    Bd => (bd_template(), ["pitch_env", "amp_env"])
+    Sd => (sd_template(), ["env"])
+    Cp => (cp_template(), ["env"])
+    Hh => (hh_template(), ["env"])
+    Oh => (oh_template(), ["env"])
+  }
+}
+
+///|
+/// Each drum's graph bound to the voice frame, a hit gating its envelopes.
+fn drum_template(
+  drum : @score.Drum,
+) -> @moondsp.BoundTemplate[@moondsp.Control] {
+  let (document, envelopes) = drum_graph(drum)
+  let bindings = @player.voice_frame_bindings()
+  for node in envelopes {
+    bindings.push(@moondsp.ControlBinding::gate(key=Note, node~))
+  }
+  @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(document),
+    bindings,
+  ) catch {
+    error => abort("the drum bindings are valid: \{error}")
   }
 }
 
@@ -284,7 +302,7 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
 ///|
 pub fn standard() -> @player.Sounds {
   {
-    drum: drum => @moondsp.AnalyzedGraph::analyze(drum_template(drum)),
+    drum: drum_template,
     instrument: instrument => instrument_voice(instrument).template(),
     sampler: sampler_voice(),
   }

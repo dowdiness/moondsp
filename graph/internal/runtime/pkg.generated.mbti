@@ -76,7 +76,6 @@ pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise Grap
 pub fn Dsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self raise GraphCompileError
 pub fn Dsp::compiled_buffer_capacity(Self) -> Int32
 pub fn Dsp::from_graph(CompiledGraph) -> Self
-pub fn Dsp::gate_envelopes(Self, Bool) -> Unit
 pub fn Dsp::has_feedback_edges(Self) -> Bool
 pub fn Dsp::is_voice_finished(Self) -> Bool
 pub fn Dsp::last_sanitized_count(Self) -> Int32
@@ -84,7 +83,6 @@ pub fn Dsp::mark_samples(Self) -> Unit
 pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn Dsp::raw_graph(Self) -> CompiledGraph
 pub fn Dsp::reset_runtime_state(Self) -> Unit
-pub fn Dsp::write(Self, @model.ParamTarget, Double) -> Unit
 
 pub(all) enum KeyTarget {
   Param(@model.ParamTarget)

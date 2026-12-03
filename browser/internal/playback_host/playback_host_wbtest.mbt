@@ -20,8 +20,10 @@ fn test_drum_template(freq : Double) -> @moondsp.GraphDocument {
 }
 
 ///|
-fn test_drum(drum : @score.Drum) -> @moondsp.GraphDocument {
-  test_drum_template(
+/// Each drum's test graph bound to the voice frame, a hit gating its
+/// envelope.
+fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
+  let document = test_drum_template(
     match drum {
       Bd => 60.0
       Sd => 180.0
@@ -29,6 +31,13 @@ fn test_drum(drum : @score.Drum) -> @moondsp.GraphDocument {
       Cp => 1200.0
       Oh => 6000.0
     },
+  )
+  try! @moondsp.BoundTemplate::of(
+    @moondsp.AnalyzedGraph::analyze(document),
+    [
+      ..@player.voice_frame_bindings(),
+      @moondsp.ControlBinding::gate(key=Note, node="env"),
+    ],
   )
 }
 
@@ -65,7 +74,7 @@ fn init_scheduler_graph_for_test(
   block_size~ : Int32 = 128,
 ) -> Bool {
   init_scheduler_graph_with_sounds(sample_rate, block_size, {
-    drum: d => @moondsp.AnalyzedGraph::analyze(test_drum(d)),
+    drum: test_drum,
     instrument: i => test_voice(i).template(),
     sampler: test_sampler,
   })
@@ -242,7 +251,7 @@ test ".s plays each note on its instrument's pool" {
   fn energy(text : String) -> Double raise {
     assert_true(
       init_scheduler_graph_with_sounds(48000.0, 128, {
-        drum: d => @moondsp.AnalyzedGraph::analyze(test_drum(d)),
+        drum: test_drum,
         instrument: i => {
           let rank = @score.Instrument::all().search(i).unwrap() + 1
           { ..test_voice(i), amount: rank.to_double() * 0.1, }.template()

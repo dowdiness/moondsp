@@ -41,6 +41,7 @@ for (const [probe, n] of [
   ["keyed_set", 1000],
   ["keyed_set_all", 1000],
   ["keyed_batch_changing", 1000],
+  ["voice_onsets", 1000],
 ]) {
   const once = await run(counted, probe, n);
   const twice = await run(counted, probe, 2 * n);

@@ -212,11 +212,9 @@ split candidates by themselves.
 | Symbol | Category | Notes |
 | --- | --- | --- |
 | `CompiledGraph::position` | R | Authoring position of a node name; used by state transfer. |
-| `Dsp::write` | R + A | Projects a bound value into a `ParamTarget`'s domain and assigns it. |
 | `CompiledGraph::param_accepts` | R | Whether a value lies in a `ParamTarget`'s domain at the compile rate. |
 | `CompiledGraph::assign` | R + A | Writes a checked parameter value into its cell and refreshes the node's runtime state. |
 | `CompiledGraph::gate` | R + A | Opens or closes the envelope at an authoring position. |
-| `Dsp::gate_envelopes` | R + A | Opens or closes every envelope of a voice graph. |
 | `Dsp::is_voice_finished` | A | Runtime-state read used for voice reclamation. Not compile/control validation. |
 
 ### `graph_control_batch.mbt`

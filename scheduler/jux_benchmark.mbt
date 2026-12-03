@@ -43,6 +43,7 @@ fn bench_bindings() -> Array[@moondsp.ControlBinding[@moondsp.Control]] {
       unit=MidiToHz,
     ),
     @moondsp.ControlBinding::voice(key=Pan, param=Pan),
+    @moondsp.ControlBinding::gate(key=Note, node="env"),
   ]
 }
 

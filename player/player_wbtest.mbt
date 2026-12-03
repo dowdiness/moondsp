@@ -1,5 +1,31 @@
 ///|
-fn test_drum(drum : @score.Drum) -> @moondsp.AnalyzedGraph {
+/// `graph` bound to the voice frame, `Note` on `pitch_node`'s `pitch_param`
+/// (MIDI to Hz), the gate of every envelope it reaches, and `controls`.
+fn note_template(
+  graph : @moondsp.AnalyzedGraph,
+  pitch_node~ : String,
+  pitch_param~ : @moondsp.GraphParam,
+  controls~ : Array[@moondsp.ControlBinding[@moondsp.Control]] = [],
+  voices~ : Int32,
+) -> NoteTemplate {
+  let bindings = voice_frame_bindings()
+  bindings.push(
+    @moondsp.ControlBinding::graph(
+      key=Note,
+      node=pitch_node,
+      param=pitch_param,
+      unit=MidiToHz,
+    ),
+  )
+  for node in graph.adsr_nodes() {
+    bindings.push(@moondsp.ControlBinding::gate(key=Note, node~))
+  }
+  bindings.append(controls)
+  { template: bound(graph, bindings), voices, }
+}
+
+///|
+fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -25,6 +51,12 @@ fn test_drum(drum : @score.Drum) -> @moondsp.AnalyzedGraph {
       ),
       ("out", @moondsp.DspNode::output("amp")),
     ]),
+  )
+  |> bound(
+    [
+      ..voice_frame_bindings(),
+      @moondsp.ControlBinding::gate(key=Note, node="env"),
+    ],
   )
 }
 
@@ -111,9 +143,9 @@ test "offline rendering plays a finite song to its end and keeps its tails" {
 }
 
 ///|
-test "a bound value outside its parameter's range plays at the nearest one" {
-  // 30 kHz is above the Nyquist frequency at 48 kHz: the filter takes the
-  // highest cutoff it accepts instead of the note being dropped.
+test "a bound value outside its parameter's range drops the note" {
+  // 30 kHz is above the Nyquist frequency at 48 kHz: the filter refuses
+  // the cutoff, so the note does not start.
   let player = test_player()
   player.restart(tracked(player, "bpm(240); note(\"60\").lpf(30000)"))
   let mut energy = 0.0
@@ -121,7 +153,8 @@ test "a bound value outside its parameter's range plays at the nearest one" {
     render_blocks(player, 1)
     energy += output_energy()
   }
-  assert_true(energy > 0.0)
+  assert_eq(energy, 0.0)
+  assert_eq(player.scheduler.active_note_count(), 0)
 }
 
 ///|
@@ -191,8 +224,9 @@ fn sampler_energy(
     (SampleNumber, 0.0),
     (Lpf, lpf_hz),
   ])
-  let handle = pool.note_on(controls).unwrap()
-  assert_true(pool.set_voice_gain_result(handle, gain) is Ok(_))
+  let handle = Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1))
+  assert_true(pool.note_on(controls, handle) is None)
+  assert_true(pool.set_voice_gain(handle.val, gain) is None)
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
   let mut energy = 0.0
@@ -233,7 +267,8 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
     ctx,
   )
   assert_eq(pool.bindings(Lpf).map(b => b.length()), Some(1))
-  assert_eq(pool.bindings(Note).map(b => b.length()), Some(1))
+  // The sample's pitch, and the envelope's gate.
+  assert_eq(pool.bindings(Note).map(b => b.length()), Some(2))
   assert_true(!samples.has(0))
   assert_eq(sampler_energy(pool, ctx), 0.0)
   // A noise burst, so the low-pass has highs to remove.
@@ -348,39 +383,43 @@ fn rendered_with(
 ///|
 test "a custom note template plays through the player with Note on its oscillator" {
   // A square layered with noise, enveloped and clipped: not the NoteVoice
-  // layout. The player binds Note to its pitch and the voice frame.
+  // layout, with Note on its pitch and the voice frame bound.
   let layered = (seed : UInt32) => {
-    graph: @moondsp.AnalyzedGraph::analyze(
-      try! @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Square, 440.0)),
-        ("noise", @moondsp.DspNode::noise(seed)),
-        ("noise_gain", @moondsp.DspNode::gain("noise", 0.2)),
-        ("mix", @moondsp.DspNode::mix("osc", "noise_gain")),
-        (
-          "env",
-          @moondsp.DspNode::adsr(
-            attack=0.001,
-            decay=0.05,
-            sustain=0.5,
-            release=0.02,
+    note_template(
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          (
+            "osc",
+            @moondsp.DspNode::oscillator(@moondsp.Waveform::Square, 440.0),
           ),
-        ),
-        (
-          "amp",
-          @moondsp.DspNode::envelope_gain(
-            input="mix",
-            envelope="env",
-            amount=1.0,
+          ("noise", @moondsp.DspNode::noise(seed)),
+          ("noise_gain", @moondsp.DspNode::gain("noise", 0.2)),
+          ("mix", @moondsp.DspNode::mix("osc", "noise_gain")),
+          (
+            "env",
+            @moondsp.DspNode::adsr(
+              attack=0.001,
+              decay=0.05,
+              sustain=0.5,
+              release=0.02,
+            ),
           ),
-        ),
-        ("clip", @moondsp.DspNode::clip("amp", 0.5)),
-        ("out", @moondsp.DspNode::output("clip")),
-      ]),
-    ),
-    pitch_node: "osc",
-    pitch_param: Frequency,
-    controls: [],
-    voices: 4,
+          (
+            "amp",
+            @moondsp.DspNode::envelope_gain(
+              input="mix",
+              envelope="env",
+              amount=1.0,
+            ),
+          ),
+          ("clip", @moondsp.DspNode::clip("amp", 0.5)),
+          ("out", @moondsp.DspNode::output("clip")),
+        ]),
+      ),
+      pitch_node="osc",
+      pitch_param=Frequency,
+      voices=4,
+    )
   }
   let low = rendered_with(() => layered(7), "note(\"60\")")
   let high = rendered_with(() => layered(7), "note(\"72\")")
@@ -410,61 +449,63 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
     @moondsp.ControlBinding(key~, target=Graph(node~, param~, unit~, scale=1.0))
   }
   let spelled = () => {
-    graph: @moondsp.AnalyzedGraph::analyze(
-      try! @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 440.0)),
-        (
-          "env",
-          @moondsp.DspNode::adsr(
-            attack=0.01,
-            decay=0.1,
-            sustain=0.7,
-            release=0.3,
+    note_template(
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 440.0)),
+          (
+            "env",
+            @moondsp.DspNode::adsr(
+              attack=0.01,
+              decay=0.1,
+              sustain=0.7,
+              release=0.3,
+            ),
           ),
-        ),
-        (
-          "lpf",
-          @moondsp.DspNode::biquad(
-            input="osc",
-            mode=@moondsp.BiquadMode::LowPass,
-            cutoff_hz=8000.0,
-            q=2.0,
+          (
+            "lpf",
+            @moondsp.DspNode::biquad(
+              input="osc",
+              mode=@moondsp.BiquadMode::LowPass,
+              cutoff_hz=8000.0,
+              q=2.0,
+            ),
           ),
-        ),
-        (
-          "hpf",
-          @moondsp.DspNode::biquad(
-            input="lpf",
-            mode=@moondsp.BiquadMode::HighPass,
-            cutoff_hz=20.0,
-            q=0.707,
+          (
+            "hpf",
+            @moondsp.DspNode::biquad(
+              input="lpf",
+              mode=@moondsp.BiquadMode::HighPass,
+              cutoff_hz=20.0,
+              q=0.707,
+            ),
           ),
-        ),
-        (
-          "amp",
-          @moondsp.DspNode::envelope_gain(
-            input="hpf",
-            envelope="env",
-            amount=1.0,
+          (
+            "amp",
+            @moondsp.DspNode::envelope_gain(
+              input="hpf",
+              envelope="env",
+              amount=1.0,
+            ),
           ),
-        ),
-        ("gain", @moondsp.DspNode::gain("amp", 1.0)),
-        ("out", @moondsp.DspNode::output("gain")),
-      ]),
-    ),
-    pitch_node: "osc",
-    pitch_param: Frequency,
-    controls: [
-      control(Attack, "env", @moondsp.GraphParam::Attack, Linear),
-      control(Decay, "env", @moondsp.GraphParam::Decay, Linear),
-      control(Sustain, "env", @moondsp.GraphParam::Sustain, Linear),
-      control(Release, "env", @moondsp.GraphParam::Release, Linear),
-      control(Lpf, "lpf", @moondsp.GraphParam::Cutoff, Linear),
-      control(LpfResonance, "lpf", @moondsp.GraphParam::Q, Linear),
-      control(Hpf, "hpf", @moondsp.GraphParam::Cutoff, Linear),
-      control(HpfResonance, "hpf", @moondsp.GraphParam::Q, Linear),
-    ],
-    voices: 12,
+          ("gain", @moondsp.DspNode::gain("amp", 1.0)),
+          ("out", @moondsp.DspNode::output("gain")),
+        ]),
+      ),
+      pitch_node="osc",
+      pitch_param=Frequency,
+      controls=[
+        control(Attack, "env", @moondsp.GraphParam::Attack, Linear),
+        control(Decay, "env", @moondsp.GraphParam::Decay, Linear),
+        control(Sustain, "env", @moondsp.GraphParam::Sustain, Linear),
+        control(Release, "env", @moondsp.GraphParam::Release, Linear),
+        control(Lpf, "lpf", @moondsp.GraphParam::Cutoff, Linear),
+        control(LpfResonance, "lpf", @moondsp.GraphParam::Q, Linear),
+        control(Hpf, "hpf", @moondsp.GraphParam::Cutoff, Linear),
+        control(HpfResonance, "hpf", @moondsp.GraphParam::Q, Linear),
+      ],
+      voices=12,
+    )
   }
   // Mini's envelope, filter and voice-frame controls all move.
   let text = "note(\"[48,55,60] 62 ~ 67\").attack(0.01).release(0.2).lpf(\"900 3000\", 4).hpf(200, 2).gain(0.7).pan(0.3).room(0.4)"
@@ -521,21 +562,14 @@ test "a player names the instrument whose template makes no pool, apart from the
     }
   }
   assert_eq(setup_error(i => test_voice(i).template()), None)
-  // The pitch's node is not in the graph.
-  assert_eq(
-    setup_error(only_bass(t => { ..t, pitch_node: "missing", })),
-    Some(InvalidInstrumentBindings(bass, UnknownNode("missing"))),
+  // No note would open or close the envelope.
+  let ungated = bound(
+    @moondsp.AnalyzedGraph::analyze(test_voice(bass).graph()),
+    [..voice_frame_bindings()],
   )
-  // The player binds Note's pitch param and the voice frame; a template
-  // cannot bind the same target again.
   assert_eq(
-    setup_error(
-      only_bass(t => {
-        ..t,
-        controls: [@moondsp.ControlBinding(key=Gain, target=Voice(Gain))],
-      }),
-    ),
-    Some(InvalidInstrumentBindings(bass, DuplicateVoiceBinding(4, Gain))),
+    setup_error(only_bass(t => { ..t, template: ungated, })),
+    Some(InvalidInstrument(bass, UngatedEnvelope("env"))),
   )
   // Valid sounds in a format the scheduler cannot run.
   assert_eq(
@@ -621,8 +655,8 @@ fn layered_template(
   controls : Array[@moondsp.ControlBinding[@moondsp.Control]],
 ) -> NoteTemplate {
   let (first, source) = sources[0]
-  {
-    graph: @moondsp.AnalyzedGraph::analyze(
+  note_template(
+    @moondsp.AnalyzedGraph::analyze(
       try! @moondsp.GraphDocument::of(
         [
           ..sources,
@@ -647,15 +681,11 @@ fn layered_template(
         ],
       ),
     ),
-    pitch_node: first,
-    pitch_param: if source.kind() is Constant {
-      Value
-    } else {
-      Frequency
-    },
-    controls,
-    voices: 4,
-  }
+    pitch_node=first,
+    pitch_param=if source.kind() is Constant { Value } else { Frequency },
+    controls~,
+    voices=4,
+  )
 }
 
 ///|
@@ -722,7 +752,13 @@ test "Note drives a second oscillator at its binding's scale" {
     }
   }
   // The pitch param is Note's first, primary target, whatever `controls` add.
-  let targets = octave(2.0)().bind().bindings().bindings(Note).unwrap()
+  let targets = octave(2.0)().template
+    .bindings()
+    .bindings(Note)
+    .unwrap()
+    .iter()
+    .filter(target => !(target is Gate(_)))
+    .collect()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
     guard targets[index] is Graph(param, unit=MidiToHz, scale=bound) &&

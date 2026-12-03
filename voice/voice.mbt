@@ -3,6 +3,7 @@ using @dsp {type AudioBuffer, type DspContext}
 
 ///|
 using @graph {
+  type BoundTarget,
   type BoundTemplate,
   type ControlBatch,
   type ControlBindingMap,
@@ -13,7 +14,7 @@ using @graph {
 
 ///|
 #derive(Eq, Debug)
-pub enum VoiceState {
+pub(all) enum VoiceState {
   Idle
   Active
   Releasing
@@ -34,21 +35,15 @@ pub impl Show for VoiceState with fn output(self, logger) {
 pub extend VoiceState with Show::{to_string, output}
 
 ///|
-const VOICE_HANDLE_PACK_FACTOR : Int64 = 2147483648L
-
-///|
-/// Generation-tagged voice handle.
+/// Generation-tagged voice handle: a slot index and the slot's generation,
+/// packed in one value, so writing one allocates nothing.
 /// WHY generation counter: slot indices are reused after voice stealing.
 /// Without a generation tag, a stale handle from a stolen note could
 /// accidentally gate_off or pan the wrong voice occupying that slot.
 /// Every note_on increments the slot's generation; all operations compare
 /// the handle's generation against the slot's current generation.
 #derive(Eq, Debug)
-#valtype
-pub struct VoiceHandle {
-  slot : Int32
-  generation : Int32
-}
+struct VoiceHandle(Int64)
 
 ///|
 pub extend VoiceHandle with Eq::{not_equal, equal}
@@ -58,34 +53,36 @@ pub extend VoiceHandle with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub impl Show for VoiceHandle with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
+  logger.write_string(
+    "VoiceHandle(slot=\{self.slot()}, generation=\{self.generation()})",
+  )
 }
 
 ///|
 pub extend VoiceHandle with Show::{to_string, output}
 
 ///|
-/// Construct a handle from primitive parts for host-side fixed storage.
+/// The handle of `generation` of slot `slot`.
 pub fn VoiceHandle::from_parts(
   slot~ : Int32,
   generation~ : Int32,
 ) -> VoiceHandle {
-  { slot, generation, }
+  VoiceHandle(
+    (slot.to_int64() << 32) |
+    generation.reinterpret_as_uint().to_uint64().reinterpret_as_int64(),
+  )
 }
 
 ///|
-fn VoiceHandle::pack_parts(slot~ : Int32, generation~ : Int32) -> Int64 {
-  slot.to_int64() * VOICE_HANDLE_PACK_FACTOR + generation.to_int64()
+/// The slot of the pool the handle's voice plays on.
+pub fn VoiceHandle::slot(self : VoiceHandle) -> Int32 {
+  (self.0 >> 32).to_int()
 }
 
 ///|
-pub fn VoiceHandle::packed_slot(handle_id : Int64) -> Int32 {
-  (handle_id / VOICE_HANDLE_PACK_FACTOR).to_int()
-}
-
-///|
-pub fn VoiceHandle::packed_generation(handle_id : Int64) -> Int32 {
-  (handle_id % VOICE_HANDLE_PACK_FACTOR).to_int()
+/// The slot's generation when the handle's note started.
+pub fn VoiceHandle::generation(self : VoiceHandle) -> Int32 {
+  self.0.to_int()
 }
 
 ///|
@@ -93,7 +90,9 @@ pub fn VoiceHandle::packed_generation(handle_id : Int64) -> Int32 {
 #derive(Eq, Debug)
 pub(all) suberror VoicePoolError {
   InvalidMaxVoices
-  OrphanAdsr
+  /// An envelope the template's output reaches that no gate binding names,
+  /// so no note would open or close it.
+  UngatedEnvelope(String)
   CompileRejected
 }
 
@@ -116,6 +115,8 @@ pub extend VoicePoolError with Show::{to_string, output}
 pub(all) enum VoiceControlError {
   InvalidVoiceHandle(VoiceHandle)
   Graph(GraphControlError[@control.Control])
+  /// A voice-frame parameter set directly to a value outside its range.
+  InvalidFrameValue(@graph.VoiceParam, Double)
 }
 
 ///|
@@ -130,61 +131,73 @@ pub impl Show for VoiceControlError with fn output(self, logger) {
 pub extend VoiceControlError with Show::{to_string, output}
 
 ///|
-/// Why `follow` did not attach a follower.
-#derive(Debug, Eq)
-pub(all) enum FollowError {
-  /// The handle is out of range or stale, or its voice is idle.
-  InvalidVoiceHandle
-  /// The follower was made for another template than the one the voice
-  /// plays.
-  StaleFollower
-  /// The voice already follows the follower's key; its first follower stays.
-  KeyAlreadyFollowed
+/// A graph prepared for one template, and what the voice playing it follows.
+priv struct Voicing {
+  template : BoundTemplate[@control.Control]
+  /// The graph, its parameter and voice-frame targets addressed by the slots
+  /// of `template`: no value write moves a gate.
+  graph : Dsp[@control.Control]
+  /// By slot of `template`: the bus the voice follows for that key, if any,
+  /// a function of exact time `num / den` in the caller's clock (ADR-0019
+  /// Decisions 1 and 9).
+  readers : FixedArray[((Int64, Int64) -> @control.ControlValue)?]
+  /// By slot: the value last applied from that slot's bus, absent until its
+  /// note starts.
+  lasts : FixedArray[@control.ControlValue]
 }
 
 ///|
-pub extend FollowError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend FollowError with Eq::{not_equal, equal}
-
-///|
-pub impl Show for FollowError with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
+fn Voicing::Voicing(
+  template : BoundTemplate[@control.Control],
+  context : DspContext,
+) -> Voicing raise VoicePoolError {
+  let compiled = Dsp::compile(template, context) catch {
+    _ => raise VoicePoolError::CompileRejected
+  }
+  let keys = template.bindings().keys().length()
+  {
+    template,
+    graph: compiled.values_by(template),
+    readers: FixedArray::make(keys, None),
+    lasts: FixedArray::make(keys, @control.ControlValue::absent()),
+  }
 }
 
 ///|
-pub extend FollowError with Show::{to_string, output}
+/// Whether a template binds all four envelope keys, so a held note's gate
+/// lasts its attack and hold.
+priv enum Envelope {
+  /// Some envelope key is unbound: a note's gate is its event's.
+  Partial
+  /// All four are bound; the attack a held note takes when it gives none.
+  Full(Double)
+}
 
 ///|
-/// A bound voice parameter paired with the bus it reads: a function of exact
-/// time `num / den` in the caller's clock. A voice that follows it reads the
-/// bus while it sounds, including its release tail (ADR-0019 Decisions 1 and 9).
-///
-/// Resolved once against the pool's bindings, so attaching it with `follow`
-/// allocates nothing.
-pub struct VoiceFollower {
-  priv key : @control.Control
-  priv targets : ReadOnlyArray[@graph.BoundTarget]
-  priv read : (Int64, Int64) -> @control.ControlValue
-  priv template_generation : Int32
+fn Envelope::of(bindings : ControlBindingMap[@control.Control]) -> Envelope {
+  match bindings.default_value(Attack) {
+    Some(attack) if bindings.default_value(Decay) is Some(_) &&
+      bindings.default_value(Sustain) is Some(_) &&
+      bindings.default_value(Release) is Some(_) => Full(attack)
+    _ => Partial
+  }
 }
 
 ///|
 priv struct VoiceSlot {
   /// Its position in the pool, which handles carry.
   index : Int32
-  mut compiled : Dsp[@control.Control]
-  /// `compiled` addressed by the slots of the pool's template, which a
+  /// What the slot's current or last note plays.
+  mut playing : Voicing
+  /// What its next note plays, prepared for the pool's template; `playing`
+  /// once a note claims the slot.
+  mut prepared : Voicing
+  /// `playing.graph` addressed by the slots of the pool's template, which a
   /// staged batch names.
   mut addressed : Dsp[@control.Control]
-  /// The bindings of the template `compiled` was built from, even after the
-  /// pool adopts a different template.
-  mut bindings : ControlBindingMap[@control.Control]
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
-  mut template_generation : Int32
   /// WHY cached gains instead of a pan field: avoids 2 trig calls (cos + sin)
   /// per voice per block in process(). Updated only when pan changes
   /// (control-rate), not per block. The pan position is fully encoded by the
@@ -194,8 +207,6 @@ priv struct VoiceSlot {
   mut send_gain : Double
   /// Voice-frame level, applied before pan and therefore before the send.
   mut gain : Double
-  mut follows : FixedArray[Following]
-  mut follow_count : Int32
   mono_buffer : AudioBuffer
 }
 
@@ -203,72 +214,37 @@ priv struct VoiceSlot {
 fn VoiceSlot::VoiceSlot(
   index : Int32,
   block_size : Int32,
-  compiled : Dsp[@control.Control],
-  bindings : ControlBindingMap[@control.Control],
+  voicing : Voicing,
 ) -> VoiceSlot {
   {
     index,
-    compiled,
-    addressed: compiled,
-    bindings,
+    playing: voicing,
+    prepared: voicing,
+    addressed: voicing.graph,
     state: VoiceState::Idle,
     generation: 0,
     allocation_order: 0,
-    template_generation: 0,
     // Center pan: cos(π/4) = sin(π/4) ≈ 0.7071
     pan_left_gain: @dsp.pan_left_gain(0.0),
     pan_right_gain: @dsp.pan_right_gain(0.0),
     send_gain: 0.0,
     gain: 1.0,
-    follows: [],
-    follow_count: 0,
     mono_buffer: AudioBuffer::filled(block_size),
   }
 }
 
 ///|
-/// A bus a voice follows, with the last value applied from it.
-priv struct Following {
-  mut key : @control.Control
-  mut targets : ReadOnlyArray[@graph.BoundTarget]
-  mut read : (Int64, Int64) -> @control.ControlValue
-  mut last : @control.ControlValue
-}
-
-///|
-fn nothing_to_read(_ : Int64, _ : Int64) -> @control.ControlValue {
-  @control.ControlValue::absent()
-}
-
-///|
-fn VoiceSlot::start_following(
-  self : VoiceSlot,
-  key : @control.Control,
-  targets : ReadOnlyArray[@graph.BoundTarget],
-  read : (Int64, Int64) -> @control.ControlValue,
-  last : @control.ControlValue,
-) -> Unit {
-  let following = self.follows[self.follow_count]
-  following.key = key
-  following.targets = targets
-  following.read = read
-  following.last = last
-  self.follow_count += 1
-}
-
-///|
 fn VoiceSlot::is_handle_valid(self : VoiceSlot, handle : VoiceHandle) -> Bool {
-  handle.generation == self.generation
+  handle.generation() == self.generation
 }
 
 ///|
-/// Set a voice-frame parameter to the value of its range nearest `value`.
+/// Set a voice-frame parameter to `value`, which its range holds.
 fn VoiceSlot::set_frame(
   self : VoiceSlot,
   param : @graph.VoiceParam,
   value : Double,
 ) -> Unit {
-  let value = param.project(value)
   match param {
     Gain => self.gain = value
     Pan => {
@@ -280,31 +256,44 @@ fn VoiceSlot::set_frame(
 }
 
 ///|
-/// Set `target` from a score value. Total: the target belongs to the
-/// template this voice plays. A gate opens at values nearer `1.0` than `0.0`.
-/// Allocates nothing.
-fn VoiceSlot::write(
+/// Set `target` of the playing template to `value`, which its graph took;
+/// a gate is left as it is. Allocates nothing.
+fn VoiceSlot::apply(
   self : VoiceSlot,
-  target : @graph.BoundTarget,
+  target : BoundTarget,
   value : Double,
 ) -> Unit {
   match target {
     Voice(param) => self.set_frame(param, value)
-    Graph(param, unit~, scale~) =>
-      self.compiled.write_param(param, unit.convert(value) * scale)
-    Gate(gate) => self.compiled.write_gate(gate, value >= 0.5)
+    Gate(_) => ()
+    Graph(_, ..) => self.playing.graph.assign(target, value)
   }
 }
 
 ///|
-/// Set `key`'s voice-frame targets at the nearest value their parameter
-/// accepts. Allocates nothing.
+/// Open or close every gate of the playing template. Allocates nothing.
+fn VoiceSlot::set_gates(self : VoiceSlot, open : Bool) -> Unit {
+  let bindings = self.playing.template.bindings()
+  let value = if open { 1.0 } else { 0.0 }
+  for index in 0..<bindings.length() {
+    let target = bindings.target_at(index)
+    if target is Gate(_) {
+      self.playing.graph.assign(target, value)
+    }
+  }
+}
+
+///|
+/// Set `key`'s voice-frame targets in the playing template to `value`, which
+/// its graph took. Allocates nothing.
 fn VoiceSlot::set_frames(
   self : VoiceSlot,
   key : @control.Control,
   value : Double,
 ) -> Unit {
-  guard self.bindings.bindings(key) is Some(targets) else { return }
+  guard self.playing.template.bindings().bindings(key) is Some(targets) else {
+    return
+  }
   for index in 0..<targets.length() {
     if targets[index] is Voice(param) {
       self.set_frame(param, value)
@@ -314,7 +303,7 @@ fn VoiceSlot::set_frames(
 
 ///|
 /// Set a batch `addressed` has checked: each slot's graph targets, then its
-/// voice-frame targets at the nearest value their parameter accepts.
+/// voice-frame targets.
 fn VoiceSlot::set_all(
   self : VoiceSlot,
   batch : ControlBatch[@control.Control],
@@ -333,178 +322,110 @@ fn VoiceSlot::set_all(
 }
 
 ///|
-/// Resolve a VoiceHandle to the slot it references, returning None if the
-/// handle is out of bounds or stale (slot was stolen and reused).
-fn VoicePool::resolve_slot(
-  self : VoicePool,
-  handle : VoiceHandle,
-) -> VoiceSlot? {
-  if handle.slot < 0 || handle.slot >= self.max_voices {
-    return None
-  }
-  let slot = self.slots[handle.slot]
-  if !slot.is_handle_valid(handle) {
-    return None
-  }
-  Some(slot)
-}
-
-///|
-priv struct VoicePool {
-  slots : FixedArray[VoiceSlot]
-  mut compiled_template : BoundTemplate[@control.Control]
-  mut prepared_graph : Dsp[@control.Control]?
-  compile_context : DspContext
-  mut next_allocation_order : Int32
-  mut template_generation : Int32
-  max_voices : Int32
-  mut last_sanitized_count : Int32
-}
-
-///|
-fn prepare_voice_template(
-  template : BoundTemplate[@control.Control],
-  context : DspContext,
-) -> Dsp[@control.Control] raise VoicePoolError {
-  if template.graph().orphan_adsr_count() > 0 {
-    raise VoicePoolError::OrphanAdsr
-  }
-  Dsp::compile(template, context) catch {
-    _ => raise VoicePoolError::CompileRejected
-  }
-}
-
-///|
-/// Reject orphan envelopes before preparing independent runtime slots.
-/// The first compiled graph becomes slot zero rather than a discarded check.
-fn VoicePool::VoicePool(
-  template : BoundTemplate[@control.Control],
-  context : DspContext,
-  max_voices~ : Int32,
-) -> VoicePool raise VoicePoolError {
-  if max_voices <= 0 {
-    raise VoicePoolError::InvalidMaxVoices
-  }
-  let first_graph = prepare_voice_template(template, context)
-  let block_size = context.block_size()
-  let bindings = template.bindings()
-  let slots = FixedArray::makei(max_voices, i => {
-    let compiled = if i == 0 {
-      first_graph
-    } else {
-      prepare_voice_template(template, context)
-    }
-    VoiceSlot(i, block_size, compiled, bindings)
-  })
-  {
-    slots,
-    compiled_template: template,
-    prepared_graph: None,
-    compile_context: context,
-    next_allocation_order: 0,
-    template_generation: 0,
-    max_voices,
-    last_sanitized_count: 0,
-  }
-}
-
-///|
-fn VoicePool::adopt_template(
-  self : VoicePool,
-  template : BoundTemplate[@control.Control],
-  prepared : Dsp[@control.Control],
+/// Apply a bus value to `targets` of the playing template, or none of them
+/// when one refuses it. Allocates nothing.
+fn VoiceSlot::follow_value(
+  self : VoiceSlot,
+  targets : ReadOnlyArray[BoundTarget],
+  value : Double,
 ) -> Unit {
-  self.compiled_template = template
-  self.prepared_graph = Some(prepared)
-  self.template_generation = self.next_template_generation()
-}
-
-///|
-fn VoicePool::next_template_generation(self : VoicePool) -> Int32 {
-  if self.template_generation >= @int.MAX_VALUE - 1 {
-    for i in 0..<self.max_voices {
-      self.slots[i].template_generation = -1
+  for index in 0..<targets.length() {
+    let target = targets[index]
+    if !(target is Gate(_)) && !self.playing.graph.accepts(target, value) {
+      return
     }
-    0
-  } else {
-    self.template_generation + 1
+  }
+  for index in 0..<targets.length() {
+    self.apply(targets[index], value)
   }
 }
 
 ///|
+/// A polyphonic pool of voices playing one bound template: a note opens
+/// every gate the template binds and sets each bound key's targets from its
+/// onset value; its release closes them.
 pub struct BoundVoicePool {
-  priv pool : VoicePool
-  priv mut bindings : ControlBindingMap[@control.Control]
-  /// The attack a held note's gate adds to its hold, when this pool binds all
-  /// four envelope keys; absent otherwise.
-  priv mut gate_attack : @control.ControlValue
+  priv slots : FixedArray[VoiceSlot]
+  priv mut template : BoundTemplate[@control.Control]
+  priv mut envelope : Envelope
+  priv context : DspContext
+  priv mut next_allocation_order : Int32
+  priv mut last_sanitized_count : Int32
 }
 
 ///|
+/// Graphs for `count` voices of `template`, which must gate every envelope
+/// its output reaches.
+fn prepare_voicings(
+  template : BoundTemplate[@control.Control],
+  context : DspContext,
+  count : Int32,
+) -> Array[Voicing] raise VoicePoolError {
+  let bindings = template.bindings()
+  for node in template.graph().adsr_nodes() {
+    let gated = for index in 0..<bindings.length() {
+      if bindings.target_at(index) is Gate(gate) && gate.node() == node {
+        break true
+      }
+    } nobreak {
+      false
+    }
+    guard gated else { raise UngatedEnvelope(node) }
+  }
+  let voicings = []
+  for _ in 0..<count {
+    voicings.push(Voicing(template, context))
+  }
+  voicings
+}
+
+///|
+/// A pool of `max_voices` voices of `template`, each with its graph
+/// compiled, so starting a note never compiles. Raises when `max_voices` is
+/// not positive, an envelope the output reaches has no gate binding, or the
+/// template does not compile.
 pub fn BoundVoicePool::BoundVoicePool(
   template : BoundTemplate[@control.Control],
   context : DspContext,
   max_voices~ : Int32 = 32,
 ) -> BoundVoicePool raise VoicePoolError {
-  let pool = VoicePool(template, context, max_voices~)
-  let bindings = template.bindings()
-  reserve_follows(pool, bindings)
-  { pool, bindings, gate_attack: gate_attack(bindings), }
-}
-
-///|
-fn gate_attack(
-  bindings : ControlBindingMap[@control.Control],
-) -> @control.ControlValue {
-  match bindings.default_value(Attack) {
-    Some(attack) if bindings.default_value(Decay) is Some(_) &&
-      bindings.default_value(Sustain) is Some(_) &&
-      bindings.default_value(Release) is Some(_) =>
-      @control.ControlValue::of(attack)
-    _ => @control.ControlValue::absent()
+  if max_voices <= 0 {
+    raise VoicePoolError::InvalidMaxVoices
+  }
+  let voicings = prepare_voicings(template, context, max_voices)
+  let block_size = context.block_size()
+  {
+    slots: FixedArray::makei(max_voices, i => {
+      VoiceSlot(i, block_size, voicings[i])
+    }),
+    template,
+    envelope: Envelope::of(template.bindings()),
+    context,
+    next_allocation_order: 0,
+    last_sanitized_count: 0,
   }
 }
 
 ///|
-/// A voice follows each key at most once, and only keys this pool binds.
-fn reserve_follows(
-  pool : VoicePool,
-  bindings : ControlBindingMap[@control.Control],
-) -> Unit {
-  let needed = bindings.keys().length()
-  for slot in pool.slots {
-    let have = slot.follows.length()
-    if have < needed {
-      slot.follows = FixedArray::makei(needed, i => {
-        if i < have {
-          slot.follows[i]
-        } else {
-          {
-            key: Gain,
-            targets: [],
-            read: nothing_to_read,
-            last: @control.ControlValue::absent(),
-          }
-        }
-      })
-    }
-  }
-}
-
-///|
+/// Play `template` from the next note on, with every voice's graph compiled
+/// now; sounding voices finish on the template they play. Raises as the
+/// constructor does, changing nothing.
 pub fn BoundVoicePool::set_template(
   self : BoundVoicePool,
   template : BoundTemplate[@control.Control],
 ) -> Unit raise VoicePoolError {
-  let prepared = prepare_voice_template(template, self.pool.compile_context)
-  let next_bindings = template.bindings()
-  self.pool.adopt_template(template, prepared)
-  for slot in self.pool.slots {
-    slot.addressed = slot.compiled.rekey(template)
+  let voicings = prepare_voicings(template, self.context, self.slots.length())
+  for index, slot in self.slots {
+    slot.prepared = voicings[index]
+    if slot.state is VoiceState::Idle {
+      slot.playing = voicings[index]
+      slot.addressed = voicings[index].graph
+    } else {
+      slot.addressed = slot.playing.graph.values_by(template)
+    }
   }
-  reserve_follows(self.pool, next_bindings)
-  self.bindings = next_bindings
-  self.gate_attack = gate_attack(next_bindings)
+  self.template = template
+  self.envelope = Envelope::of(template.bindings())
 }
 
 ///|
@@ -515,7 +436,7 @@ pub fn BoundVoicePool::slot(
   self : BoundVoicePool,
   key : @control.Control,
 ) -> ControlSlot? {
-  self.pool.compiled_template.slot(key)
+  self.template.slot(key)
 }
 
 ///|
@@ -524,43 +445,50 @@ pub fn BoundVoicePool::slot(
 /// nothing until it is reset for its next note, so it marks nothing.
 /// Allocates nothing.
 pub fn BoundVoicePool::mark_samples(self : BoundVoicePool) -> Unit {
-  for slot in self.pool.slots {
+  for slot in self.slots {
     if !(slot.state is VoiceState::Idle) {
-      slot.compiled.mark_samples()
+      slot.playing.graph.mark_samples()
     }
   }
 }
 
 ///|
-/// Pair the parameter bound to `key` with the bus `read`, or `None` when this
-/// pool does not bind `key`.
-pub fn BoundVoicePool::follower(
+/// The slot of the `index`-th bus the voice behind `handle` follows, among
+/// the slots of the template it plays, or -1.
+fn BoundVoicePool::followed(
   self : BoundVoicePool,
-  key : @control.Control,
-  read : (Int64, Int64) -> @control.ControlValue,
-) -> VoiceFollower? {
-  guard self.bindings.bindings(key) is Some(targets) else { return None }
-  Some({
-    key,
-    targets,
-    read,
-    template_generation: self.pool.template_generation,
-  })
+  handle : VoiceHandle,
+  index : Int32,
+) -> Int32 {
+  guard self.sounding_slot(handle) is Some(slot) && index >= 0 else {
+    return -1
+  }
+  let readers = slot.playing.readers
+  let mut seen = 0
+  for followed in 0..<readers.length() {
+    if readers[followed] is Some(_) {
+      if seen == index {
+        return followed
+      }
+      seen += 1
+    }
+  }
+  -1
 }
 
 ///|
 /// The key of the `index`-th bus the voice behind `handle` follows, in the
-/// order it started following them, while it sounds, release included;
-/// `None` past the last, once the voice is idle, or for a stale handle.
+/// order the template it plays binds their keys, while it sounds, release
+/// included; `None` past the last, once the voice is idle, or for a stale
+/// handle.
 pub fn BoundVoicePool::followed_key(
   self : BoundVoicePool,
   handle : VoiceHandle,
   index : Int32,
 ) -> @control.Control? {
-  match self.following(handle, index) {
-    Some(following) => Some(following.key)
-    None => None
-  }
+  let followed = self.followed(handle, index)
+  guard followed >= 0 else { return None }
+  Some(self.slots[handle.slot()].playing.template.bindings().keys()[followed])
 }
 
 ///|
@@ -571,253 +499,233 @@ pub fn BoundVoicePool::followed_reader(
   handle : VoiceHandle,
   index : Int32,
 ) -> ((Int64, Int64) -> @control.ControlValue)? {
-  match self.following(handle, index) {
-    Some(following) => Some(following.read)
-    None => None
+  let followed = self.followed(handle, index)
+  guard followed >= 0 else { return None }
+  self.slots[handle.slot()].playing.readers[followed]
+}
+
+///|
+/// `key`'s onset value: a held note's decay is 0 and its sustain 1.
+fn[C : @control.ControlSource] onset_value(
+  controls : C,
+  key : @control.Control,
+  held : Bool,
+) -> @control.ControlValue {
+  match key {
+    Decay if held => @control.ControlValue::of(0.0)
+    Sustain if held => @control.ControlValue::of(1.0)
+    _ => controls.value(key)
   }
 }
 
 ///|
-fn BoundVoicePool::following(
-  self : BoundVoicePool,
-  handle : VoiceHandle,
-  index : Int32,
-) -> Following? {
-  guard handle.slot >= 0 && handle.slot < self.pool.slots.length() else {
-    return None
+/// Why `target` refuses `value` for `key`.
+fn rejection(
+  key : @control.Control,
+  target : BoundTarget,
+  value : Double,
+) -> GraphControlError[@control.Control] {
+  match target {
+    Graph(param, unit~, scale~) =>
+      InvalidParamValue(
+        key,
+        param.node(),
+        param.param(),
+        unit.convert(value) * scale,
+      )
+    Voice(param) => InvalidVoiceValue(key, param, value)
+    Gate(_) => InvalidGateValue(key, value)
   }
-  let slot = self.pool.slots[handle.slot]
-  guard slot.is_handle_valid(handle) &&
-    !(slot.state is VoiceState::Idle) &&
-    index >= 0 &&
-    index < slot.follow_count else {
-    return None
-  }
-  Some(slot.follows[index])
 }
 
 ///|
-/// Make the voice behind `handle` follow `follower` from the next
-/// `update_follows`; `None` when it does, otherwise why not. A voice follows
-/// each key once: a second follower for a key it follows is refused and the
-/// first stays.
+/// Start a voice from a note's controls, or change nothing. Each bound key's
+/// onset value sets its targets in binding order, converted through their
+/// units; keys this pool does not bind are ignored. Every gate the template
+/// binds then opens, whatever its key, and no onset value moves a gate.
 ///
-/// WHY an Option, not a Result: `Ok(())` is a new object on native and
-/// wasm-gc, while `None` and a field-less `FollowError` are immediates on
-/// both.
-pub fn BoundVoicePool::follow(
+/// `None` when the voice starts: its handle is written to `handle`.
+/// Otherwise the first target, in binding order, whose domain does not hold
+/// its onset value, and no voice is claimed nor `handle` written.
+///
+/// Each key whose value varies keeps following it while the voice sounds,
+/// unless the key is fixed at onset (`Control::follows`); `update_follows`
+/// applies it. Allocates nothing when the note starts and `controls` reads
+/// without allocating.
+pub fn[C : @control.ControlSource] BoundVoicePool::note_on(
   self : BoundVoicePool,
-  handle : VoiceHandle,
-  follower : VoiceFollower,
-) -> FollowError? {
-  guard handle.slot >= 0 && handle.slot < self.pool.slots.length() else {
-    return Some(InvalidVoiceHandle)
+  controls : C,
+  handle : Ref[VoiceHandle],
+) -> VoiceControlError? {
+  let held = self.holds(controls)
+  let slot = self.slots[self.find_slot()]
+  let graph = slot.prepared.graph
+  let bindings = self.template.bindings()
+  for index in 0..<bindings.length() {
+    let target = bindings.target_at(index)
+    guard !(target is Gate(_)) else { continue }
+    let key = bindings.key_at(index)
+    let value = onset_value(controls, key, held)
+    guard !value.is_absent() else { continue }
+    let value = value.unwrap_or(0.0)
+    guard graph.accepts(target, value) else {
+      return Some(Graph(rejection(key, target, value)))
+    }
   }
-  let slot = self.pool.slots[handle.slot]
-  guard slot.is_handle_valid(handle) && !(slot.state is VoiceState::Idle) else {
-    return Some(InvalidVoiceHandle)
+  slot.begin()
+  for index in 0..<bindings.length() {
+    let value = onset_value(controls, bindings.key_at(index), held)
+    if !value.is_absent() {
+      slot.apply(bindings.target_at(index), value.unwrap_or(0.0))
+    }
   }
-  guard slot.template_generation == follower.template_generation else {
-    return Some(StaleFollower)
+  let voicing = slot.playing
+  let keys = bindings.keys()
+  for index in 0..<keys.length() {
+    let key = keys[index]
+    if key.follows() {
+      voicing.readers[index] = controls.reader(key)
+      voicing.lasts[index] = controls.value(key)
+    }
   }
-  guard !slot.follows_key(follower.key) else { return Some(KeyAlreadyFollowed) }
-  slot.start_following(
-    follower.key,
-    follower.targets,
-    follower.read,
-    @control.ControlValue::absent(),
+  slot.set_gates(true)
+  self.activate(slot)
+  handle.val = VoiceHandle::from_parts(
+    slot=slot.index,
+    generation=slot.generation,
   )
   None
 }
 
 ///|
-fn VoiceSlot::follows_key(self : VoiceSlot, key : @control.Control) -> Bool {
-  for index in 0..<self.follow_count {
-    if self.follows[index].key == key {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// Start a voice from a note's controls: each bound key's onset value sets
-/// its targets, in binding order, converted through their units and taken to
-/// the nearest value each parameter accepts. Keys this pool does not bind are
-/// ignored.
-///
-/// Each key whose value varies keeps following it while the voice sounds,
-/// unless the key is fixed at onset (`Control::follows`); `update_follows`
-/// applies it.
-pub fn[C : @control.ControlSource] BoundVoicePool::note_on(
-  self : BoundVoicePool,
-  controls : C,
-) -> VoiceHandle? {
-  let held = self.holds(controls)
-  guard self.pool.claim(pan=0.0) is Some(slot) else { return None }
-  let bindings = self.bindings.in_order()
-  for index in 0..<bindings.length() {
-    let (key, target) = bindings[index]
-    let value = match key {
-      Decay if held => @control.ControlValue::of(0.0)
-      Sustain if held => @control.ControlValue::of(1.0)
-      _ => controls.value(key)
-    }
-    if !value.is_absent() {
-      slot.write(target, value.unwrap_or(0.0))
-    }
-  }
-  let keys = self.bindings.keys()
-  for index in 0..<keys.length() {
-    let key = keys[index]
-    guard key.follows() && controls.reader(key) is Some(read) else { continue }
-    guard self.bindings.bindings(key) is Some(targets) else { continue }
-    slot.start_following(key, targets, read, controls.value(key))
-  }
-  Some(self.pool.activate(slot))
-}
-
-///|
 /// Apply each sounding voice's followed values at exact time `num / den`
-/// (`den > 0`), only where they changed. Allocates nothing.
+/// (`den > 0`), only where they changed. A value some target of its key
+/// refuses is not applied: the targets keep their last value. Allocates
+/// nothing.
 pub fn BoundVoicePool::update_follows(
   self : BoundVoicePool,
   num : Int64,
   den : Int64,
 ) -> Unit {
-  for slot in self.pool.slots {
+  for slot in self.slots {
     guard !(slot.state is VoiceState::Idle) else { continue }
-    for index in 0..<slot.follow_count {
-      let following = slot.follows[index]
-      let read = (following.read)(num, den)
-      guard !read.is_absent() && read != following.last else { continue }
-      following.last = read
-      let value = read.unwrap_or(0.0)
-      for target in 0..<following.targets.length() {
-        slot.write(following.targets[target], value)
+    let voicing = slot.playing
+    let bindings = voicing.template.bindings()
+    for index in 0..<voicing.readers.length() {
+      guard voicing.readers[index] is Some(read) else { continue }
+      let value = read(num, den)
+      guard !value.is_absent() && value != voicing.lasts[index] else {
+        continue
+      }
+      voicing.lasts[index] = value
+      if bindings.bindings(bindings.keys()[index]) is Some(targets) {
+        slot.follow_value(targets, value.unwrap_or(0.0))
       }
     }
   }
 }
 
 ///|
-/// A parameter of the template this pool plays, resolved once for a host that
-/// starts notes from fixed parameters. `set_template` makes it stale.
-#derive(Debug, Eq)
-pub struct VoiceParamTarget {
-  priv target : @graph.ParamTarget
-  priv template_generation : Int32
-}
-
-///|
-pub extend VoiceParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend VoiceParamTarget with Eq::{not_equal, equal}
-
-///|
-/// The `param` of named node `node` in this pool's template; `None` when
-/// the node is unknown, eliminated, or the param is not settable.
-pub fn BoundVoicePool::param_target(
-  self : BoundVoicePool,
-  node : String,
-  param : @graph.GraphParam,
-) -> VoiceParamTarget? {
-  self.pool.compiled_template
-  .graph()
-  .param_target(node, param)
-  .map(target => { target, template_generation: self.pool.template_generation, })
-}
-
-///|
-/// Start a voice from four parameter values, each taken to the nearest value
-/// its parameter accepts, and a pan, before the voice becomes visible to
-/// callers. Returns the packed handle id, or a negative id when a target is
-/// stale or no graph can be prepared. Allocates nothing once the pool's
-/// voices are prepared, so a host may call it on the audio thread.
-pub fn BoundVoicePool::note_on_params4_id(
-  self : BoundVoicePool,
-  target0 : VoiceParamTarget,
-  value0 : Double,
-  target1 : VoiceParamTarget,
-  value1 : Double,
-  target2 : VoiceParamTarget,
-  value2 : Double,
-  target3 : VoiceParamTarget,
-  value3 : Double,
-  pan : Double,
-) -> Int64 {
-  let generation = self.pool.template_generation
-  guard target0.template_generation == generation &&
-    target1.template_generation == generation &&
-    target2.template_generation == generation &&
-    target3.template_generation == generation else {
-    return -1L
-  }
-  guard self.pool.claim(pan~) is Some(slot) else { return -1L }
-  slot.compiled.write_param(target0.target, value0)
-  slot.compiled.write_param(target1.target, value1)
-  slot.compiled.write_param(target2.target, value2)
-  slot.compiled.write_param(target3.target, value3)
-  self.pool.activate_id(slot)
-}
-
-///|
-/// Release the voice behind `handle`; `None` when it releases, otherwise why
-/// not. Allocates nothing when the voice sounds, so a host may call it on the
-/// audio thread after checking `voice_state`.
+/// Release the voice behind `handle`, closing every gate its template binds;
+/// `None` when it releases, otherwise why not. Allocates nothing when the
+/// voice sounds, so a host may call it on the audio thread after checking
+/// `voice_state`.
 pub fn BoundVoicePool::note_off(
   self : BoundVoicePool,
   handle : VoiceHandle,
 ) -> VoiceControlError? {
-  self.pool.note_off(handle)
+  guard self.sounding_slot(handle) is Some(slot) else {
+    return Some(InvalidVoiceHandle(handle))
+  }
+  slot.set_gates(false)
+  slot.state = VoiceState::Releasing
+  None
 }
 
 ///|
-pub fn BoundVoicePool::kill_result(
+/// Silence the voice behind `handle` at once; `None` when it stops,
+/// otherwise why not.
+pub fn BoundVoicePool::kill(
   self : BoundVoicePool,
   handle : VoiceHandle,
-) -> Result[Unit, VoiceControlError] {
-  self.pool.kill_result(handle)
+) -> VoiceControlError? {
+  guard self.sounding_slot(handle) is Some(slot) else {
+    return Some(InvalidVoiceHandle(handle))
+  }
+  slot.playing.graph.reset_runtime_state()
+  slot.state = VoiceState::Idle
+  None
 }
 
 ///|
 pub fn BoundVoicePool::note_off_all(self : BoundVoicePool) -> Unit {
-  self.pool.note_off_all()
+  for slot in self.slots {
+    if slot.state is VoiceState::Active {
+      slot.set_gates(false)
+      slot.state = VoiceState::Releasing
+    }
+  }
 }
 
 ///|
 pub fn BoundVoicePool::kill_all(self : BoundVoicePool) -> Unit {
-  self.pool.kill_all()
+  for slot in self.slots {
+    if !(slot.state is VoiceState::Idle) {
+      slot.playing.graph.reset_runtime_state()
+      slot.state = VoiceState::Idle
+    }
+  }
 }
 
 ///|
-pub fn BoundVoicePool::set_voice_pan_result(
+/// Set voice-frame parameter `param` of the voice behind `handle` to
+/// `value`, or change nothing when its range does not hold `value`.
+fn BoundVoicePool::set_voice_frame(
+  self : BoundVoicePool,
+  handle : VoiceHandle,
+  param : @graph.VoiceParam,
+  value : Double,
+) -> VoiceControlError? {
+  guard self.resolve_slot(handle) is Some(slot) else {
+    return Some(InvalidVoiceHandle(handle))
+  }
+  guard param.admits(value) else {
+    return Some(InvalidFrameValue(param, value))
+  }
+  slot.set_frame(param, value)
+  None
+}
+
+///|
+/// Set this voice's pan, from -1 (left) to 1 (right); `None` when set.
+pub fn BoundVoicePool::set_voice_pan(
   self : BoundVoicePool,
   handle : VoiceHandle,
   pan : Double,
-) -> Result[Unit, VoiceControlError] {
-  self.pool.set_voice_pan_result(handle, pan)
+) -> VoiceControlError? {
+  self.set_voice_frame(handle, Pan, pan)
 }
 
 ///|
-/// Set this voice's level. It scales the voice before pan, so the send follows.
-pub fn BoundVoicePool::set_voice_gain_result(
+/// Set this voice's level, at least 0. It scales the voice before pan, so
+/// the send follows. `None` when set.
+pub fn BoundVoicePool::set_voice_gain(
   self : BoundVoicePool,
   handle : VoiceHandle,
   gain : Double,
-) -> Result[Unit, VoiceControlError] {
-  self.pool.set_voice_gain_result(handle, gain)
+) -> VoiceControlError? {
+  self.set_voice_frame(handle, Gain, gain)
 }
 
 ///|
-/// Set this voice's gain into the pool's single stereo send output.
-pub fn BoundVoicePool::set_voice_send_result(
+/// Set this voice's gain, from 0 to 1, into the pool's single stereo send
+/// output. `None` when set.
+pub fn BoundVoicePool::set_voice_send(
   self : BoundVoicePool,
   handle : VoiceHandle,
   gain : Double,
-) -> Result[Unit, VoiceControlError] {
-  self.pool.set_voice_send_result(handle, gain)
+) -> VoiceControlError? {
+  self.set_voice_frame(handle, Send, gain)
 }
 
 ///|
@@ -826,14 +734,13 @@ pub fn BoundVoicePool::set_voice_send_result(
 /// selection order, and the first failure is the error. Voices may belong to
 /// different pools; each takes the batch's slots as its pool's
 /// (`BoundVoicePool::slot`). A voice of an earlier template takes each slot's
-/// key as its own template binds it. A slot's voice-frame targets take the
-/// nearest value their parameter accepts.
+/// key as its own template binds it. No write moves a gate.
 pub fn apply_controls_to_voices(
   voices : Array[(BoundVoicePool, VoiceHandle)],
   batch : ControlBatch[@control.Control],
 ) -> VoiceControlError? {
   for voice in voices {
-    match voice.0.pool.sounding_slot(voice.1) {
+    match voice.0.sounding_slot(voice.1) {
       None => return Some(VoiceControlError::InvalidVoiceHandle(voice.1))
       Some(slot) =>
         if slot.addressed.check_all(batch) is Some(error) {
@@ -842,7 +749,7 @@ pub fn apply_controls_to_voices(
     }
   }
   for voice in voices {
-    if voice.0.pool.sounding_slot(voice.1) is Some(slot) {
+    if voice.0.sounding_slot(voice.1) is Some(slot) {
       slot.set_all(batch)
     }
   }
@@ -851,17 +758,18 @@ pub fn apply_controls_to_voices(
 
 ///|
 /// Set `key` on an already-sounding voice, or change nothing when its graph
-/// rejects the value. `None` when applied. Allocates nothing on success.
+/// rejects the value. `None` when applied. No write moves a gate. Allocates
+/// nothing on success.
 pub fn BoundVoicePool::apply_voice_control(
   self : BoundVoicePool,
   handle : VoiceHandle,
   key : @control.Control,
   value : Double,
 ) -> VoiceControlError? {
-  guard self.pool.sounding_slot(handle) is Some(slot) else {
+  guard self.sounding_slot(handle) is Some(slot) else {
     return Some(VoiceControlError::InvalidVoiceHandle(handle))
   }
-  if slot.compiled.set(key, value) is Some(error) {
+  if slot.playing.graph.set(key, value) is Some(error) {
     return Some(VoiceControlError::Graph(error))
   }
   slot.set_frames(key, value)
@@ -871,13 +779,13 @@ pub fn BoundVoicePool::apply_voice_control(
 ///|
 /// Set a staged batch, addressed by this pool's slots, on an already-sounding
 /// voice, or change nothing when its graph rejects a write. `None` when
-/// applied. Allocates nothing on success.
+/// applied. No write moves a gate. Allocates nothing on success.
 pub fn BoundVoicePool::apply_voice_controls(
   self : BoundVoicePool,
   handle : VoiceHandle,
   batch : ControlBatch[@control.Control],
 ) -> VoiceControlError? {
-  guard self.pool.sounding_slot(handle) is Some(slot) else {
+  guard self.sounding_slot(handle) is Some(slot) else {
     return Some(VoiceControlError::InvalidVoiceHandle(handle))
   }
   if slot.addressed.check_all(batch) is Some(error) {
@@ -893,8 +801,8 @@ pub fn BoundVoicePool::apply_voice_controls(
 pub fn BoundVoicePool::bindings(
   self : BoundVoicePool,
   key : @control.Control,
-) -> ReadOnlyArray[@graph.BoundTarget]? {
-  self.bindings.bindings(key)
+) -> ReadOnlyArray[BoundTarget]? {
+  self.template.bindings().bindings(key)
 }
 
 ///|
@@ -902,23 +810,36 @@ pub fn BoundVoicePool::voice_state(
   self : BoundVoicePool,
   handle : VoiceHandle,
 ) -> VoiceState {
-  self.pool.voice_state(handle)
+  match self.resolve_slot(handle) {
+    None => VoiceState::Idle
+    Some(slot) => slot.state
+  }
 }
 
 ///|
 pub fn BoundVoicePool::active_voice_count(self : BoundVoicePool) -> Int32 {
-  self.pool.active_voice_count()
+  let count = for i in 0..<self.slots.length(); total = 0 {
+    if !(self.slots[i].state is VoiceState::Idle) {
+      continue total + 1
+    }
+    continue total
+  } nobreak {
+    total
+  }
+  count
 }
 
 ///|
 /// How many voices the pool plays at once: every handle's `slot` is below it.
 pub fn BoundVoicePool::max_voices(self : BoundVoicePool) -> Int32 {
-  self.pool.max_voices
+  self.slots.length()
 }
 
 ///|
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call, across both L and R output channels after mixdown.
 pub fn BoundVoicePool::last_sanitized_count(self : BoundVoicePool) -> Int32 {
-  self.pool.last_sanitized_count()
+  self.last_sanitized_count
 }
 
 ///|
@@ -928,7 +849,7 @@ pub fn BoundVoicePool::process(
   left : AudioBuffer,
   right : AudioBuffer,
 ) -> Unit {
-  self.pool.process(context, left, right)
+  self.process_outputs(context, left, right, left, right, false)
 }
 
 ///|
@@ -941,27 +862,36 @@ pub fn BoundVoicePool::process_with_send(
   send_left : AudioBuffer,
   send_right : AudioBuffer,
 ) -> Unit {
-  self.pool.process_with_send(context, left, right, send_left, send_right)
+  self.process_outputs(context, left, right, send_left, send_right, true)
 }
 
 ///|
-fn VoicePool::active_voice_count(self : VoicePool) -> Int32 {
-  let count = for i in 0..<self.max_voices; total = 0 {
-    if !(self.slots[i].state is VoiceState::Idle) {
-      continue total + 1
-    }
-    continue total
-  } nobreak {
-    total
+/// Resolve a VoiceHandle to the slot it references, returning None if the
+/// handle is out of bounds or stale (slot was stolen and reused).
+fn BoundVoicePool::resolve_slot(
+  self : BoundVoicePool,
+  handle : VoiceHandle,
+) -> VoiceSlot? {
+  if handle.slot() < 0 || handle.slot() >= self.slots.length() {
+    return None
   }
-  count
+  let slot = self.slots[handle.slot()]
+  if !slot.is_handle_valid(handle) {
+    return None
+  }
+  Some(slot)
 }
 
 ///|
-/// Number of non-finite samples replaced with 0.0 during the most recent
-/// process() call, across both L and R output channels after mixdown.
-fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
-  self.last_sanitized_count
+/// The slot behind `handle` while its voice sounds, release included.
+fn BoundVoicePool::sounding_slot(
+  self : BoundVoicePool,
+  handle : VoiceHandle,
+) -> VoiceSlot? {
+  match self.resolve_slot(handle) {
+    Some(slot) if !(slot.state is VoiceState::Idle) => Some(slot)
+    _ => None
+  }
 }
 
 ///|
@@ -970,9 +900,10 @@ fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
 /// pop. Active voices are a last resort — cutting them is audible but
 /// unavoidable at full polyphony. Within each tier, oldest-first ensures
 /// the most recently played notes survive longest.
-fn VoicePool::find_slot(self : VoicePool) -> Int32 {
+fn BoundVoicePool::find_slot(self : BoundVoicePool) -> Int32 {
+  let max_voices = self.slots.length()
   // Priority 1: any idle slot (free)
-  for i = 0; i < self.max_voices; i = i + 1 {
+  for i = 0; i < max_voices; i = i + 1 {
     if self.slots[i].state is VoiceState::Idle {
       return i
     }
@@ -980,7 +911,7 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
   // Priority 2: oldest releasing voice (least audible pop)
   let mut best_releasing = -1
   let mut best_releasing_order = @int.MAX_VALUE
-  for i = 0; i < self.max_voices; i = i + 1 {
+  for i = 0; i < max_voices; i = i + 1 {
     if self.slots[i].state is VoiceState::Releasing &&
       self.slots[i].allocation_order < best_releasing_order {
       best_releasing = i
@@ -993,7 +924,7 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
   // Priority 3: oldest active voice (audible cut, last resort)
   let mut best_active = 0
   let mut best_active_order = @int.MAX_VALUE
-  for i = 0; i < self.max_voices; i = i + 1 {
+  for i = 0; i < max_voices; i = i + 1 {
     if self.slots[i].allocation_order < best_active_order {
       best_active = i
       best_active_order = self.slots[i].allocation_order
@@ -1006,12 +937,11 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
 /// Reassign allocation_order values to a dense sequential range (0, 1, 2, ...)
 /// preserving relative ordering. Called when next_allocation_order is about to
 /// overflow. This keeps the oldest-first voice-stealing heuristic correct.
-fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
+fn BoundVoicePool::compact_allocation_orders(self : BoundVoicePool) -> Unit {
   // Collect (slot_index, allocation_order) pairs for non-idle slots
   let pairs = [
-    for i in 0..<self.max_voices if !(self.slots[i].state is VoiceState::Idle) => {
-      (i, self.slots[i].allocation_order)
-    }
+    for i in 0..<self.slots.length() if !(self.slots[i].state
+    is VoiceState::Idle) => (i, self.slots[i].allocation_order)
   ]
   // Sort by allocation_order ascending to preserve relative age
   pairs.sort_by(fn(a, b) { a.1.compare(b.1) })
@@ -1024,64 +954,24 @@ fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
 }
 
 ///|
-/// The graph a new note on `slot` plays: its own when it plays the current
-/// template, else the template's prepared graph, else a fresh compile. `None`
-/// only when compiling fails. Changes nothing.
-fn VoicePool::graph_for(
-  self : VoicePool,
-  slot : VoiceSlot,
-) -> Dsp[@control.Control]? {
-  if slot.template_generation == self.template_generation {
-    Some(slot.compiled)
-  } else if self.prepared_graph is Some(prepared) {
-    Some(prepared)
-  } else {
-    let compiled = Dsp::compile(self.compiled_template, self.compile_context) catch {
-      _ => return None
-    }
-    Some(compiled)
-  }
+/// Give `slot` the prepared graph and the fresh voice frame of a new note:
+/// centre pan, no send, unit gain, no followers. Nothing carries over from
+/// the slot's previous note. Allocates nothing.
+fn VoiceSlot::begin(self : VoiceSlot) -> Unit {
+  let voicing = self.prepared
+  self.playing = voicing
+  self.addressed = voicing.graph
+  voicing.graph.reset_runtime_state()
+  voicing.readers.fill(None)
+  voicing.lasts.fill(@control.ControlValue::absent())
+  self.set_frame(Pan, 0.0)
+  self.send_gain = 0.0
+  self.gain = 1.0
 }
 
 ///|
-/// Give `slot` the graph and the fresh voice frame of a new note: pan from
-/// the caller, no send, unit gain, no followers. Nothing carries over from
-/// the slot's previous note.
-fn VoicePool::begin(
-  self : VoicePool,
-  slot : VoiceSlot,
-  compiled : Dsp[@control.Control],
-  pan : Double,
-) -> Unit {
-  if self.prepared_graph is Some(prepared) && physical_equal(prepared, compiled) {
-    self.prepared_graph = None
-  }
-  slot.compiled = compiled
-  slot.addressed = compiled
-  slot.template_generation = self.template_generation
-  slot.bindings = self.compiled_template.bindings()
-  slot.set_frame(Pan, pan)
-  slot.send_gain = 0.0
-  slot.gain = 1.0
-  slot.follow_count = 0
-}
-
-///|
-/// Choose the slot for a new note and reset its graph; the caller sets the
-/// note's parameters, then `activate`s it. `None` only when compiling fails.
-fn VoicePool::claim(self : VoicePool, pan~ : Double) -> VoiceSlot? {
-  let slot = self.slots[self.find_slot()]
-  guard self.graph_for(slot) is Some(compiled) else { return None }
-  compiled.reset_runtime_state()
-  self.begin(slot, compiled, pan)
-  Some(slot)
-}
-
-///|
-/// Gate the claimed `slot`'s envelopes on and make it the newest sounding
-/// voice; returns its packed handle id.
-fn VoicePool::activate_id(self : VoicePool, slot : VoiceSlot) -> Int64 {
-  slot.compiled.gate_envelopes(true)
+/// Make the begun `slot` the newest sounding voice, under a new generation.
+fn BoundVoicePool::activate(self : BoundVoicePool, slot : VoiceSlot) -> Unit {
   slot.state = VoiceState::Active
   // WHY overflow guard on generation: after 2^31 increments the counter
   // wraps negative, which could revalidate stale VoiceHandles. Resetting
@@ -1100,138 +990,11 @@ fn VoicePool::activate_id(self : VoicePool, slot : VoiceSlot) -> Int64 {
   } else {
     self.next_allocation_order = self.next_allocation_order + 1
   }
-  VoiceHandle::pack_parts(slot=slot.index, generation=slot.generation)
 }
 
 ///|
-fn VoicePool::activate(self : VoicePool, slot : VoiceSlot) -> VoiceHandle {
-  ignore(self.activate_id(slot))
-  VoiceHandle::from_parts(slot=slot.index, generation=slot.generation)
-}
-
-///|
-fn VoicePool::note_off(
-  self : VoicePool,
-  handle : VoiceHandle,
-) -> VoiceControlError? {
-  guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(VoiceControlError::InvalidVoiceHandle(handle))
-  }
-  slot.compiled.gate_envelopes(false)
-  slot.state = VoiceState::Releasing
-  None
-}
-
-///|
-fn VoicePool::kill_result(
-  self : VoicePool,
-  handle : VoiceHandle,
-) -> Result[Unit, VoiceControlError] {
-  match self.resolve_slot(handle) {
-    None => Err(VoiceControlError::InvalidVoiceHandle(handle))
-    Some(slot) => {
-      if slot.state is VoiceState::Idle {
-        return Err(VoiceControlError::InvalidVoiceHandle(handle))
-      }
-      slot.compiled.reset_runtime_state()
-      slot.state = VoiceState::Idle
-      Ok(())
-    }
-  }
-}
-
-///|
-fn VoicePool::note_off_all(self : VoicePool) -> Unit {
-  for i = 0; i < self.max_voices; i = i + 1 {
-    let slot = self.slots[i]
-    if slot.state is VoiceState::Active {
-      slot.compiled.gate_envelopes(false)
-      slot.state = VoiceState::Releasing
-    }
-  }
-}
-
-///|
-fn VoicePool::kill_all(self : VoicePool) -> Unit {
-  for i = 0; i < self.max_voices; i = i + 1 {
-    let slot = self.slots[i]
-    if slot.state is VoiceState::Idle {
-      continue i + 1
-    }
-    slot.compiled.reset_runtime_state()
-    slot.state = VoiceState::Idle
-  }
-}
-
-///|
-fn VoicePool::set_voice_pan_result(
-  self : VoicePool,
-  handle : VoiceHandle,
-  pan : Double,
-) -> Result[Unit, VoiceControlError] {
-  match self.resolve_slot(handle) {
-    None => Err(VoiceControlError::InvalidVoiceHandle(handle))
-    Some(slot) => {
-      slot.set_frame(Pan, pan)
-      Ok(())
-    }
-  }
-}
-
-///|
-/// Set this voice's level. It scales the voice before pan, so the send follows.
-fn VoicePool::set_voice_gain_result(
-  self : VoicePool,
-  handle : VoiceHandle,
-  gain : Double,
-) -> Result[Unit, VoiceControlError] {
-  match self.resolve_slot(handle) {
-    None => Err(VoiceControlError::InvalidVoiceHandle(handle))
-    Some(slot) => {
-      slot.set_frame(Gain, gain)
-      Ok(())
-    }
-  }
-}
-
-///|
-fn VoicePool::set_voice_send_result(
-  self : VoicePool,
-  handle : VoiceHandle,
-  gain : Double,
-) -> Result[Unit, VoiceControlError] {
-  match self.resolve_slot(handle) {
-    None => Err(VoiceControlError::InvalidVoiceHandle(handle))
-    Some(slot) => {
-      slot.set_frame(Send, gain)
-      Ok(())
-    }
-  }
-}
-
-///|
-/// The slot behind `handle` while its voice sounds, release included.
-fn VoicePool::sounding_slot(
-  self : VoicePool,
-  handle : VoiceHandle,
-) -> VoiceSlot? {
-  match self.resolve_slot(handle) {
-    Some(slot) if !(slot.state is VoiceState::Idle) => Some(slot)
-    _ => None
-  }
-}
-
-///|
-fn VoicePool::voice_state(self : VoicePool, handle : VoiceHandle) -> VoiceState {
-  match self.resolve_slot(handle) {
-    None => VoiceState::Idle
-    Some(slot) => slot.state
-  }
-}
-
-///|
-fn VoicePool::process_outputs(
-  self : VoicePool,
+fn BoundVoicePool::process_outputs(
+  self : BoundVoicePool,
   context : DspContext,
   left_output : AudioBuffer,
   right_output : AudioBuffer,
@@ -1254,13 +1017,12 @@ fn VoicePool::process_outputs(
       sample_count = send_right.length()
     }
   }
-  for i = 0; i < self.max_voices; i = i + 1 {
-    let slot = self.slots[i]
+  for slot in self.slots {
     if slot.state is VoiceState::Idle {
-      continue i + 1
+      continue
     }
-    let compiled = slot.compiled
-    compiled.process(context, slot.mono_buffer)
+    let graph = slot.playing.graph
+    graph.process(context, slot.mono_buffer)
     // WHY cached gains: pan_left_gain/pan_right_gain are updated only
     // when set_voice_pan is called (control-rate), not here (audio-rate).
     // This avoids 2 trig calls per voice per block.
@@ -1288,7 +1050,7 @@ fn VoicePool::process_outputs(
     // Reclaim voices whose envelope has finished, whether in Release
     // or Active (e.g. sustain=0 decay completed). Without this check,
     // silent voices accumulate as zombies and force audible steals.
-    if compiled.is_voice_finished() {
+    if graph.is_voice_finished() {
       slot.state = VoiceState::Idle
     }
   }
@@ -1298,33 +1060,6 @@ fn VoicePool::process_outputs(
     ignore(@dsp.sanitize_buffer(send_left, sample_count))
     ignore(@dsp.sanitize_buffer(send_right, sample_count))
   }
-}
-
-///|
-fn VoicePool::process(
-  self : VoicePool,
-  context : DspContext,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
-) -> Unit {
-  self.process_outputs(
-    context, left_output, right_output, left_output, right_output, false,
-  )
-}
-
-///|
-/// Render dry stereo and the pool's single post-pan stereo send in one pass.
-fn VoicePool::process_with_send(
-  self : VoicePool,
-  context : DspContext,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
-  send_left : AudioBuffer,
-  send_right : AudioBuffer,
-) -> Unit {
-  self.process_outputs(
-    context, left_output, right_output, send_left, send_right, true,
-  )
 }
 
 ///|
@@ -1356,19 +1091,25 @@ pub extend NoteGate with Eq::{not_equal, equal}
 
 ///|
 /// Resolve gate timing without starting a voice or changing the input controls.
-/// Controls are in score units: attack and hold in seconds, each taken to the
-/// nearest value its control's domain admits. Instruments without all four
-/// envelope bindings retain their event gate.
+/// Controls are in score units: attack and hold in seconds. Instruments
+/// without all four envelope bindings retain their event gate. `None` when a
+/// held note's attack or hold lies outside its control's domain: the note is
+/// rejected.
 pub fn[C : @control.ControlSource] BoundVoicePool::note_gate(
   self : BoundVoicePool,
   controls : C,
-) -> NoteGate {
-  guard self.holds(controls) else { return EventEnd }
-  let attack = controls.value(Attack).unwrap_or(self.gate_attack.unwrap_or(0.0))
-  AfterSeconds({
-    seconds: @control.Control::Attack.project(attack) +
-    @control.Control::Hold.project(controls.value(Hold).unwrap_or(0.0)),
-  })
+) -> NoteGate? {
+  guard self.envelope is Full(default_attack) &&
+    !controls.value(Hold).is_absent() else {
+    return Some(EventEnd)
+  }
+  let attack = controls.value(Attack).unwrap_or(default_attack)
+  let hold = controls.value(Hold).unwrap_or(0.0)
+  guard @control.Control::Attack.admits(attack) &&
+    @control.Control::Hold.admits(hold) else {
+    return None
+  }
+  Some(AfterSeconds({ seconds: attack + hold, }))
 }
 
 ///|
@@ -1376,5 +1117,5 @@ fn[C : @control.ControlSource] BoundVoicePool::holds(
   self : BoundVoicePool,
   controls : C,
 ) -> Bool {
-  !controls.value(Hold).is_absent() && !self.gate_attack.is_absent()
+  self.envelope is Full(_) && !controls.value(Hold).is_absent()
 }

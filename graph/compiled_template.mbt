@@ -1,11 +1,11 @@
 ///|
 /// Topology artifact: template snapshot paired with its optimize_graph
 /// result. Holds the minimum needed to answer post-optimization topology
-/// questions ("is this node live?", "how many ADSRs were eliminated?")
-/// without allocating runtime buffers or per-voice state.
+/// questions ("is this node live?", "which envelopes survived?") without
+/// allocating runtime buffers or per-voice state.
 ///
 /// WHY a separate artifact from Dsp: Dsp conflates topology
-/// with runtime state. Binding validation and pool-level orphan gates only
+/// with runtime state. Binding validation and pool-level envelope checks only
 /// need topology — making that a lightweight standalone type avoids
 /// paying for buffers we never use, and keeps the API mono/stereo-agnostic
 /// (the same AnalyzedGraph shape applies to any graph variant).
@@ -42,22 +42,6 @@ pub fn AnalyzedGraph::analyze(document : GraphDocument) -> AnalyzedGraph {
 /// The name of authoring position `position`.
 fn AnalyzedGraph::name_at(self : AnalyzedGraph, position : Int32) -> String {
   self.raw.names()[position]
-}
-
-///|
-/// Count Adsr nodes that optimize_graph eliminated as dead code. VoicePool
-/// rejects templates where this count is > 0, so every envelope it gates
-/// exists.
-pub fn AnalyzedGraph::orphan_adsr_count(self : AnalyzedGraph) -> Int32 {
-  let count = for i in 0..<self.raw.length(); total = 0 {
-    if self.raw.node_at(i).kind() is Adsr && !self.raw.is_node_live(i) {
-      continue total + 1
-    }
-    continue total
-  } nobreak {
-    total
-  }
-  count
 }
 
 ///|

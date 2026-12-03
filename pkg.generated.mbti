@@ -104,8 +104,6 @@ pub using @dsp {type EnvStage}
 
 pub using @dsp {type FeedbackAmount}
 
-pub using @voice {type FollowError}
-
 pub using @dsp {type FrequencyRatio}
 
 pub using @dsp {type Gain}
@@ -192,13 +190,9 @@ pub using @graph {type TopologyControllerError}
 
 pub using @voice {type VoiceControlError}
 
-pub using @voice {type VoiceFollower}
-
 pub using @voice {type VoiceHandle}
 
 pub using @graph {type VoiceParam}
-
-pub using @voice {type VoiceParamTarget}
 
 pub using @voice {type VoicePoolError}
 
@@ -209,6 +203,8 @@ pub using @dsp {type Waveform}
 pub using @dsp {trait ArithSym}
 
 pub using @dsp {trait ChannelSpec}
+
+pub using @control {trait ControlSource}
 
 pub using @dsp {trait DelaySym}
 

@@ -248,21 +248,3 @@ pub fn Control::admits(self : Control, value : Double) -> Bool {
   value <= self.greatest() &&
   (!(self is SampleNumber) || value == value.floor())
 }
-
-///|
-/// The value in this control's domain nearest to `value`; `value` itself
-/// where the domain admits it, and the least value for `NaN`.
-pub fn Control::project(self : Control, value : Double) -> Double {
-  let nearest = if value >= self.greatest() {
-    self.greatest()
-  } else if value > self.least() {
-    value
-  } else {
-    self.least()
-  }
-  if self is SampleNumber {
-    nearest.round()
-  } else {
-    nearest
-  }
-}

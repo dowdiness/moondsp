@@ -44,6 +44,23 @@ fn mono(
 }
 
 ///|
+/// `nodes` compiled with the envelope "env" gated by the unit key.
+fn gated_mono(
+  nodes : Array[(String, @graph.DspNode)],
+  context : @dsp.DspContext,
+) -> @graph.Dsp[Unit] {
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document(nodes)),
+    [@graph.ControlBinding::gate(key=(), node="env")],
+  ) catch {
+    _ => abort("bind gated")
+  }
+  @graph.Dsp::compile(template, context) catch {
+    _ => abort("compile gated")
+  }
+}
+
+///|
 fn stereo(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
@@ -63,7 +80,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     abort("register")
   }
   let context = context(samples=store)
-  let mono_dsp = mono(
+  let mono_dsp = gated_mono(
     [
       ("saw", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 110.0)),
       ("noise", @graph.DspNode::noise(7U)),
@@ -151,7 +168,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     ],
     context,
   )
-  mono_dsp.gate_envelopes(true)
+  guard mono_dsp.set((), 1.0) is None else { abort("gate") }
   let out = @dsp.AudioBuffer::filled(128)
   let left = @dsp.AudioBuffer::filled(128)
   let right = @dsp.AudioBuffer::filled(128)
@@ -313,6 +330,93 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
     guard dsp.set_all(batch) is None else { abort("set_all") }
     dsp.process(context, out)
     sum = sum + out.get(17)
+  }
+  sum
+}
+
+///|
+/// A note's pitch and cutoff, read from preallocated storage.
+priv struct Onset {
+  values : FixedArray[Double]
+}
+
+///|
+impl @control.ControlSource for Onset with fn value(self, key) {
+  match key {
+    Note => @control.ControlValue::of(self.values[0])
+    Lpf => @control.ControlValue::of(self.values[1])
+    _ => @control.ControlValue::absent()
+  }
+}
+
+///|
+impl @control.ControlSource for Onset with fn reader(_, _) {
+  None
+}
+
+///|
+/// A pool whose notes gate their envelope: every block starts a note with a
+/// new pitch and cutoff, renders, releases it and renders again.
+pub fn voice_onsets(notes : Int32) -> Double {
+  let context = context()
+  let graph = @graph.AnalyzedGraph::analyze(
+    document([
+      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
+      (
+        "filter",
+        @graph.DspNode::biquad(
+          input="osc",
+          mode=LowPass,
+          cutoff_hz=3000.0,
+          q=0.9,
+        ),
+      ),
+      (
+        "env",
+        @graph.DspNode::adsr(
+          attack=0.0005,
+          decay=0.001,
+          sustain=0.6,
+          release=0.002,
+        ),
+      ),
+      ("shaped", @graph.DspNode::mul("filter", "env")),
+      ("out", @graph.DspNode::output("shaped")),
+    ]),
+  )
+  let template = @graph.BoundTemplate::of(graph, [
+    @graph.ControlBinding::graph(
+      key=@control.Control::Note,
+      node="osc",
+      param=Frequency,
+      unit=MidiToHz,
+    ),
+    @graph.ControlBinding::graph(key=Lpf, node="filter", param=Cutoff),
+    @graph.ControlBinding::gate(key=Note, node="env"),
+  ]) catch {
+    _ => abort("bind voice")
+  }
+  let pool = @voice.BoundVoicePool(template, context, max_voices=4) catch {
+    _ => abort("pool")
+  }
+  let onset = Onset::{ values: FixedArray::make(2, 0.0), }
+  let handle = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let left = @dsp.AudioBuffer::filled(128)
+  let right = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<notes {
+    onset.values[0] = 48.0 + (i % 12).to_double()
+    onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
+    guard pool.note_on(onset, handle) is None else { abort("note_on") }
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + left.get(17)
+    guard pool.note_off(handle.val) is None else { abort("note_off") }
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + right.get(33)
   }
   sum
 }

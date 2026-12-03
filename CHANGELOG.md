@@ -95,6 +95,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
   `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
   was (#329).
+- **Breaking:** voices take their gates from their template, and reject
+  out-of-range values (#349). A note opens every gate target its
+  `BoundTemplate` binds, whatever the key, and its release closes them; value
+  writes skip gate targets, and `Dsp::gate_envelopes` is removed. A pool or
+  `set_template` rejects a template with an envelope the output reaches that
+  no gate binding names (`VoicePoolError::UngatedEnvelope(node)`, replacing
+  `OrphanAdsr`); an envelope optimization removed needs no gate. Both compile
+  every slot's graph, so starting a note never compiles.
+  `note_on(controls, handle : Ref[VoiceHandle])` returns
+  `VoiceControlError?`: `None` writes the new voice's handle to `handle`, and a
+  note whose onset value puts a target outside its domain is rejected whole,
+  claiming nothing, with the first refusal in binding order
+  (`Graph(InvalidParamValue(...))`, or the new
+  `GraphControlError::InvalidVoiceValue(key, VoiceParam, value)` for a
+  voice-frame target). Out-of-range values are rejected everywhere instead of
+  taken to the nearest one: `note("60").lpf(30000)` at 48 kHz now plays
+  nothing, `note_gate` returns `None` for a hold or attack outside its domain,
+  a batch with an out-of-range voice-frame value is rejected, and a follower
+  read some target refuses leaves its targets at their last value.
+  `ParamDomain::project`, `VoiceParam::project` (now `VoiceParam::admits`) and
+  `Control::project` are removed. `VoiceHandle` is one packed value read with
+  `slot()` and `generation()`, so writing one allocates nothing;
+  `packed_slot` and `packed_generation` are removed. `kill_result` and the
+  `set_voice_*_result` mutators become `kill`, `set_voice_pan`,
+  `set_voice_gain` and `set_voice_send` returning `VoiceControlError?`, which
+  refuse a voice-frame value outside its range (`InvalidFrameValue`).
+  `param_target`, `note_on_params4_id`, `VoiceParamTarget`, `follower`,
+  `follow`, `VoiceFollower` and `FollowError` are removed: a note follows the
+  readers its `ControlSource` gives, and `followed_key` orders followed keys
+  as the template binds them. `Dsp::rekey` becomes `Dsp::values_by`, a view
+  whose slots set no gate; `Dsp::write_param` and `Dsp::write_gate` give way
+  to `Dsp::accepts(BoundTarget, value)` and `Dsp::assign(BoundTarget, value)`,
+  and `ControlBindingMap::key_at`/`target_at` read bindings in order without
+  allocating; the binding order is stored as references into the one table.
+  `AnalyzedGraph::orphan_adsr_count` is removed. `NoteTemplate` is
+  `{ template, voices }` with the pitch and gate bindings in the template,
+  `Sounds.drum` gives a `BoundTemplate[Control]` with its gate bindings, and
+  `voice_frame_bindings()` is public; `SetupError::InvalidInstrumentBindings`
+  is removed. The CLAP engine is a bound instrument started with `note_on`
+  through a control source over its parameter buses; a note's velocity is now
+  its voice-frame gain and the voice-gain bus sets the envelope gain, which
+  changes its output only by floating-point rounding. `ControlSource` is
+  re-exported from the root package.
 - **Breaking:** controls resolve once to slots and batches are staged
   (#349). `BoundTemplate::slot(key)` and `slot(key)` on every graph owner
   (graphs, hot swaps, topology controllers, `BoundVoicePool`) give a
@@ -119,9 +162,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `StereoDspTopologyController::from_document` raise
   `TopologyControllerError` (`Bindings` or `Compile`).
   `BoundVoicePool::set_template` raises `VoicePoolError`.
-  `GraphTopologyQueueError` is no longer generic, `queue_swap` requires
-  `K : Eq`, and the graph write that projects into a `ParamTarget`'s domain
-  is `Dsp::write_param`. The compiled and compiled-stereo browser proof
+  `GraphTopologyQueueError` is no longer generic, and `queue_swap` requires
+  `K : Eq`. The compiled and compiled-stereo browser proof
   graphs stage one batch per block again, so a rejected value changes none of
   the block's controls; the browser ABI is unchanged.
 - **Breaking:** graphs address controls by key (#349). Every owner of a

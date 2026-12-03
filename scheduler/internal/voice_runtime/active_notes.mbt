@@ -47,7 +47,7 @@ fn ActiveNote::kill(
   self : ActiveNote,
   pools : Array[@voice.BoundVoicePool],
 ) -> Unit {
-  ignore(pools[self.instrument].kill_result(self.handle))
+  ignore(pools[self.instrument].kill(self.handle))
 }
 
 ///|
@@ -78,7 +78,7 @@ pub fn ActiveNotes::push_note(
   // A stolen voice's old endpoint must not retain another record for its slot.
   for i in 0..<self.notes.length() {
     if self.notes[i].instrument == instrument &&
-      self.notes[i].handle.slot == handle.slot {
+      self.notes[i].handle.slot() == handle.slot() {
       self.notes[i] = ActiveNote(
         instrument~,
         handle~,

@@ -48,20 +48,13 @@ pub extend VoiceParam with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend VoiceParam with Eq::{not_equal, equal}
 
 ///|
-/// The value of the parameter's range nearest `value`: gain at least 0, pan
-/// from -1 to 1, send from 0 to 1. `NaN` maps to the lowest value.
-pub fn VoiceParam::project(self : VoiceParam, value : Double) -> Double {
-  let (lower, upper) = match self {
-    Gain => (0.0, 1.7976931348623157e308)
-    Pan => (-1.0, 1.0)
-    Send => (0.0, 1.0)
-  }
-  if value > upper {
-    upper
-  } else if value >= lower {
-    value
-  } else {
-    lower
+/// Whether the parameter's range holds `value`: gain from 0 to the greatest
+/// finite value, pan from -1 to 1, send from 0 to 1. `NaN` is in no range.
+pub fn VoiceParam::admits(self : VoiceParam, value : Double) -> Bool {
+  match self {
+    Gain => value >= 0.0 && value <= 1.7976931348623157e308
+    Pan => value >= -1.0 && value <= 1.0
+    Send => value >= 0.0 && value <= 1.0
   }
 }
 
@@ -216,12 +209,22 @@ priv struct SlotTable[K] {
 }
 
 ///|
+/// Where a binding's target lives in its map's table: target `target` of
+/// slot `slot`'s row.
+#derive(Debug, Eq)
+priv struct BindingRef {
+  slot : Int32
+  target : Int32
+}
+
+///|
 /// Proven-valid control bindings, validated against one AnalyzedGraph: each
 /// graph target is a live node's settable param of that template. Only
 /// `BoundTemplate::of` makes one.
 #derive(Debug, Eq)
 pub struct ControlBindingMap[K] {
-  priv order : ReadOnlyArray[(K, BoundTarget)]
+  /// Each binding, in binding order, as a reference into `slots`.
+  priv order : ReadOnlyArray[BindingRef]
   /// Each bound key once, in the order of its first binding, with its
   /// targets in binding order: key `i` is slot `i`.
   priv slots : SlotTable[K]
@@ -249,7 +252,30 @@ pub fn[K] ControlBindingMap::keys(
 pub fn[K] ControlBindingMap::in_order(
   self : ControlBindingMap[K],
 ) -> ReadOnlyArray[(K, BoundTarget)] {
-  self.order
+  ReadOnlyArray::makei(self.order.length(), index => {
+    (self.key_at(index), self.target_at(index))
+  })
+}
+
+///|
+/// The key of the `index`-th binding, in binding order; `index` is below
+/// `length()`. Allocates nothing.
+pub fn[K] ControlBindingMap::key_at(
+  self : ControlBindingMap[K],
+  index : Int32,
+) -> K {
+  self.slots.keys[self.order[index].slot]
+}
+
+///|
+/// The target of the `index`-th binding, in binding order; `index` is below
+/// `length()`. Allocates nothing.
+pub fn[K] ControlBindingMap::target_at(
+  self : ControlBindingMap[K],
+  index : Int32,
+) -> BoundTarget {
+  let binding = self.order[index]
+  self.slots.table.row(binding.slot).unwrap()[binding.target]
 }
 
 ///|
@@ -287,7 +313,7 @@ pub fn[K : Eq] BoundTemplate::of(
   graph : AnalyzedGraph,
   bindings : Array[ControlBinding[K]],
 ) -> BoundTemplate[K] raise ControlBindingError {
-  let order : Array[(K, BoundTarget)] = []
+  let order : Array[BindingRef] = []
   let keys : Array[K] = []
   let rows : Array[Array[BoundTarget]] = []
   let defaults : Array[Double] = []
@@ -339,10 +365,13 @@ pub fn[K : Eq] BoundTemplate::of(
         (Graph({ raw, }, unit~, scale~), unit.invert(value / scale))
       }
     }
-    order.push((binding.key, target))
     match keys.search(binding.key) {
-      Some(index) => rows[index].push(target)
+      Some(slot) => {
+        order.push({ slot, target: rows[slot].length(), })
+        rows[slot].push(target)
+      }
       None => {
+        order.push({ slot: keys.length(), target: 0, })
         keys.push(binding.key)
         rows.push([target])
         defaults.push(default)
@@ -372,8 +401,9 @@ impl @runtime.SlotTarget for BoundTarget with fn accepts(self, graph, value) {
     Graph(target, unit~, scale~) =>
       graph.param_accepts(target.raw, unit.convert(value) * scale)
     Gate(_) => @runtime.gate_accepts(value)
-    // A voice-frame target sets nothing in the graph.
-    Voice(_) => true
+    // A voice-frame target sets nothing in the graph, but takes only values
+    // in its parameter's range.
+    Voice(param) => param.admits(value)
   }
 }
 
@@ -419,6 +449,26 @@ fn[K : Eq] SlotTable::rekey(
   }
   let rows = Array::makei(keys.length(), slot => {
     self.table.row(self.index_of(keys[slot]))
+  })
+  { keys, table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)), }
+}
+
+///|
+/// These targets under the slots of `keys`, without gates: slot `i` sets
+/// what these slots set for `keys[i]` except its gates, or nothing when
+/// these slots set nothing for it.
+fn[K : Eq] SlotTable::values_by(
+  self : SlotTable[K],
+  keys : ReadOnlyArray[K],
+) -> SlotTable[K] {
+  let rows = Array::makei(keys.length(), slot => {
+    self.table
+    .row(self.index_of(keys[slot]))
+    .map(row => {
+      ReadOnlyArray::from_array(
+        row.iter().filter(target => !(target is Gate(_))).collect(),
+      )
+    })
   })
   { keys, table: @runtime.ControlTable(ReadOnlyArray::from_array(rows)), }
 }

@@ -10,6 +10,9 @@ pub(all) enum GraphControlError[K] {
   InvalidParamValue(K, String, GraphParam, Double)
   /// The key binds a gate, which takes only 0 or 1.
   InvalidGateValue(K, Double)
+  /// The key, and the voice-frame parameter whose range does not hold the
+  /// value.
+  InvalidVoiceValue(K, VoiceParam, Double)
   /// The batch took more pushes than its capacity since its last `clear`.
   BatchCapacityExceeded
 }
@@ -107,7 +110,7 @@ fn[K] SlotTable::control_error(
             unit.convert(value) * scale,
           )
         Gate(_) => InvalidGateValue(keys[slot], value)
-        Voice(_) => abort("a voice-frame target takes every value")
+        Voice(param) => InvalidVoiceValue(keys[slot], param, value)
       }
   }
 }
@@ -268,12 +271,12 @@ pub fn[K] Dsp::targets(
 }
 
 ///|
-/// This running graph, its slots those of `keys`: slot `i` sets what this
-/// graph's template binds to the key `keys` binds at slot `i`, and an unbound
-/// key's slot reports `UnknownKey`. Allocates when the templates bind
-/// different keys.
-pub fn[K : Eq] Dsp::rekey(self : Dsp[K], keys : BoundTemplate[K]) -> Dsp[K] {
-  self.addressed_by(keys.bindings.slots.keys)
+/// This running graph, its slots those of `keys`, for value writes: slot `i`
+/// sets the parameter and voice-frame targets this graph's template binds to
+/// the key `keys` binds at slot `i`, never a gate, and an unbound key's slot
+/// reports `UnknownKey`. Allocates.
+pub fn[K : Eq] Dsp::values_by(self : Dsp[K], keys : BoundTemplate[K]) -> Dsp[K] {
+  { raw: self.raw, slots: self.slots.values_by(keys.bindings.slots.keys), }
 }
 
 ///|
@@ -380,32 +383,28 @@ pub fn AnalyzedGraph::param_target(
 }
 
 ///|
-/// Set `target`, resolved against the template this graph was compiled
-/// from, to `value` projected into its domain: the nearest value the
-/// parameter accepts. Allocates nothing.
-pub fn[K] Dsp::write_param(
+/// Whether this graph takes `value` for `target`, a target of the template
+/// it was compiled from: a parameter takes `unit.convert(value) * scale` in
+/// its domain, a gate 0 or 1, a voice-frame parameter a value in its range.
+/// Allocates nothing.
+pub fn[K] Dsp::accepts(
   self : Dsp[K],
-  target : ParamTarget,
+  target : BoundTarget,
+  value : Double,
+) -> Bool {
+  @runtime.SlotTarget::accepts(target, self.raw.raw_graph(), value)
+}
+
+///|
+/// Set `target`, a target of the template this graph was compiled from, to
+/// `value`, which `accepts` took: a gate opens at 1 and closes at 0, and a
+/// voice-frame target sets nothing. Allocates nothing.
+pub fn[K] Dsp::assign(
+  self : Dsp[K],
+  target : BoundTarget,
   value : Double,
 ) -> Unit {
-  self.raw.write(target.raw, value)
-}
-
-///|
-/// Open or close `target`, resolved against the template this graph was
-/// compiled from. Allocates nothing.
-pub fn[K] Dsp::write_gate(
-  self : Dsp[K],
-  target : GateTarget,
-  open : Bool,
-) -> Unit {
-  self.raw.raw_graph().gate(target.position, open)
-}
-
-///|
-/// Open or close every envelope of this graph. Allocates nothing.
-pub fn[K] Dsp::gate_envelopes(self : Dsp[K], open : Bool) -> Unit {
-  self.raw.gate_envelopes(open)
+  @runtime.SlotTarget::apply(target, self.raw.raw_graph(), value)
 }
 
 ///|

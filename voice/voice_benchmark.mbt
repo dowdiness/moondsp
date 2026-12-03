@@ -1,19 +1,12 @@
-// Microbenchmarks for the `validate_voice_template` double-compile claim
-// (project_backlog.md: "validate_voice_template double-compile").
+// Microbenchmarks for voice-pool template preparation and note starts.
 //
 // What we measure
 // ---------------
-// 1. `set_template`  — exercises `validate_voice_template` in isolation:
-//    pool exists, slots already allocated, so the call cost is dominated
-//    by `Dsp::compile(...)` whose result is discarded plus a
-//    template-reference swap.
-// 2. `note_on`       — the per-voice compile we already pay (max_voices=1
-//    keeps slot stealing stable across iterations so each call recompiles).
-// 3. `voicepool_new` — full constructor (validate + max_voices=32 slot
-//    allocations), the user-perceptible cost of first authoring.
-//
-// The decision number is the per-fixture ratio `set_template / note_on`.
-// Near 1.0 = double-compile waste is real; near 0 = it is noise.
+// 1. `set_template`  — compiles every slot's graph for the new template.
+// 2. `note_on`       — a steal of a prepared voice (max_voices=1 keeps slot
+//    stealing stable across iterations), which resets the slot's graph.
+// 3. `voicepool_new` — full constructor (validation plus max_voices=32
+//    compiled slots), the user-perceptible cost of first authoring.
 //
 // Default `moon bench` runs wasm-gc (browser AudioWorklet deployment
 // path). The compile path is allocation-heavy (`graph/graph_compile.mbt`
@@ -31,7 +24,7 @@ const BENCH_SAMPLE_RATE : Double = 48000.0
 const BENCH_BLOCK_SIZE : Int32 = 128
 
 ///|
-/// Minimal wired-ADSR voice (4 nodes). Exercises the orphan-ADSR guard
+/// Minimal wired-ADSR voice (4 nodes). Exercises the ungated-envelope check
 /// in the well-formed path; matches the smallest real voice in production.
 fn bench_minimal_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentError {
   @graph.GraphDocument::of([
@@ -121,10 +114,19 @@ fn bench_full_voice_nodes() -> @graph.GraphDocument raise @graph.GraphDocumentEr
 }
 
 ///|
+/// The graph of `nodes`, every envelope it reaches gated by `Note`.
 fn bench_template(
   nodes : @graph.GraphDocument,
 ) -> @graph.BoundTemplate[@control.Control] raise {
-  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(nodes), [])
+  let graph = @graph.AnalyzedGraph::analyze(nodes)
+  @graph.BoundTemplate::of(
+    graph,
+    graph
+    .adsr_nodes()
+    .iter()
+    .map(node => @graph.ControlBinding::gate(key=@control.Control::Note, node~))
+    .collect(),
+  )
 }
 
 // ---- Validation tests ----
@@ -165,12 +167,10 @@ test "bench voice: full_voice template compiles + pool accepts" {
   ignore(BoundVoicePool(template, ctx))
 }
 
-// ---- set_template (isolates the discarded compile) ----
-// WHY this isolates the validator: at iteration time the pool already
-// exists, slots are allocated, so the only work is validate_voice_template
-// (which IS Dsp::compile in the well-formed case) plus one
-// template-pointer assignment and a follower-slot reservation that
-// allocates nothing once the slots hold enough followers.
+// ---- set_template (compiles every voice's graph) ----
+// WHY: at iteration time the pool already exists and its slots are
+// allocated, so the work is one `Dsp::compile` per voice (32 by default)
+// plus the slots' adoption of the new graphs.
 
 ///|
 test "bench/voice/set_template" (b : @bench.T) {
@@ -198,13 +198,11 @@ test "bench/voice/set_template" (b : @bench.T) {
   })
 }
 
-// ---- note_on (the productive per-voice compile) ----
-// WHY max_voices=1: every iter steals slot 0 and recompiles. This keeps
-// `find_slot` cost constant and bounded, isolating compile cost as the
-// dominant per-call work. The slot's pre-existing Dsp from the
-// previous iter is replaced; no leak.
-// WHY no controls: no binding is written, so we measure pure compile
-// overhead.
+// ---- note_on (a steal of a prepared voice) ----
+// WHY max_voices=1: every iter steals slot 0 and resets its prepared graph.
+// This keeps `find_slot` cost constant and bounded, isolating the reset as
+// the dominant per-call work.
+// WHY no controls: no binding is written, so we measure the reset alone.
 
 ///|
 test "bench/voice/note_on" (b : @bench.T) {
@@ -219,18 +217,10 @@ test "bench/voice/note_on" (b : @bench.T) {
   let pool_fm = BoundVoicePool(fm, ctx, max_voices=1)
   let pool_full = BoundVoicePool(full, ctx, max_voices=1)
   let empty : Map[@control.Control, Double] = Map([])
-  b.bench(name="minimal_voice", fn() {
-    let h = pool_min.note_on(empty)
-    b.keep(h)
-  })
-  b.bench(name="fm_voice", fn() {
-    let h = pool_fm.note_on(empty)
-    b.keep(h)
-  })
-  b.bench(name="full_voice", fn() {
-    let h = pool_full.note_on(empty)
-    b.keep(h)
-  })
+  let handle = Ref(VoiceHandle::from_parts(slot=-1, generation=-1))
+  b.bench(name="minimal_voice", fn() { b.keep(pool_min.note_on(empty, handle)) })
+  b.bench(name="fm_voice", fn() { b.keep(pool_fm.note_on(empty, handle)) })
+  b.bench(name="full_voice", fn() { b.keep(pool_full.note_on(empty, handle)) })
 }
 
 // ---- voicepool_new (constructor cost, post-analyze) ----

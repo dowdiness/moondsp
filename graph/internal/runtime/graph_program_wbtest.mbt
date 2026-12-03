@@ -28,7 +28,9 @@ test "program instances own parameters reset and oscillator history" {
   let reference = program.instantiate()
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
-  changed.write(
+  changed
+  .raw_graph()
+  .assign(
     { node: 0, name: "n0", param: GraphParam::Value, domain: Finite, },
     880.0,
   )

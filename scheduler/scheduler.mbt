@@ -47,6 +47,8 @@ pub struct PatternScheduler {
   ) -> Unit)?
   priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
   priv following : FollowingVoices
+  /// The handle of the voice the last accepted note started.
+  priv started : Ref[@moondsp.VoiceHandle]
 }
 
 ///|
@@ -85,6 +87,7 @@ pub fn PatternScheduler::PatternScheduler(
     onset_observer: None,
     signal_observer: None,
     following: FollowingVoices(pools),
+    started: Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1)),
   }
 }
 
@@ -141,7 +144,8 @@ fn PatternScheduler::process_single_event(
       } else {
         // The pool's bindings decide what each key sets and in which unit.
         let controls = NoteOnControls::{ sound: event.value.sound, controls, }
-        let gate = pool.note_gate(controls)
+        // A note whose hold or attack lies outside its domain is rejected.
+        guard pool.note_gate(controls) is Some(gate) else { return }
         let endpoint = match gate {
           EventEnd => self.clock.sample_at(whole.end_)
           AfterSeconds(gate) =>
@@ -159,9 +163,10 @@ fn PatternScheduler::process_single_event(
             return
           }
         }
-        match pool.note_on(controls) {
-          None => ()
-          Some(handle) => {
+        match pool.note_on(controls, self.started) {
+          Some(_) => ()
+          None => {
+            let handle = self.started.val
             let musical_end = if gate is AfterSeconds(_) {
               None
             } else {

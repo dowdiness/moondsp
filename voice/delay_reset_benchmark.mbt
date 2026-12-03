@@ -1,7 +1,7 @@
 ///|
 /// Prepared-slot steal cost across Delay capacities.
 ///
-/// `note_on_params4_id` reuses the compiled voice and calls
+/// `note_on` reuses the slot's prepared voice and calls
 /// `reset_runtime_state`, which resets every DelayLine. These rows exist to
 /// show that active-slot steal no longer scales with delay capacity.
 fn delay_reset_voice_nodes(
@@ -47,43 +47,33 @@ test "bench/voice/prepared_steal_delay_reset" (b : @bench.T) {
       delay_reset_voice_nodes(max_delay),
     )
     let pool = BoundVoicePool(
-      @graph.BoundTemplate::of(template, []),
+      @graph.BoundTemplate::of(template, [
+        @graph.ControlBinding::graph(
+          key=@control.Control::Note,
+          node="osc",
+          param=Frequency,
+        ),
+        @graph.ControlBinding::graph(key=Gain, node="noise_gain", param=Amount),
+        @graph.ControlBinding::graph(key=Lpf, node="filter", param=Cutoff),
+        @graph.ControlBinding::graph(key=Room, node="trim", param=Amount),
+        @graph.ControlBinding::gate(key=Note, node="env"),
+      ]),
       ctx,
       max_voices=1,
     )
-    let values = Array::makei(64, i => {
-      (
-        220.0 + i.to_double(),
-        0.1 + i.to_double() / 1000.0,
-        900.0 + i.to_double() * 10.0,
-        0.3 + i.to_double() / 1000.0,
-      )
+    let notes : Array[Map[@control.Control, Double]] = Array::makei(64, i => {
+      Map::from_array([
+        (Note, 220.0 + i.to_double()),
+        (Gain, 0.1 + i.to_double() / 1000.0),
+        (Lpf, 900.0 + i.to_double() * 10.0),
+        (Room, 0.3 + i.to_double() / 1000.0),
+      ])
     })
-    let targets = [
-      ("osc", @graph.GraphParam::Frequency),
-      ("noise_gain", Amount),
-      ("filter", Cutoff),
-      ("trim", Amount),
-    ].map(target => pool.param_target(target.0, target.1).unwrap())
-    let note_on = (value : (Double, Double, Double, Double)) => {
-      ignore(
-        pool.note_on_params4_id(
-          targets[0],
-          value.0,
-          targets[1],
-          value.1,
-          targets[2],
-          value.2,
-          targets[3],
-          value.3,
-          0.0,
-        ),
-      )
-    }
-    note_on(values[0])
+    let handle = Ref(VoiceHandle::from_parts(slot=-1, generation=-1))
+    ignore(pool.note_on(notes[0], handle))
     let mut fi = 0
-    b.bench(name="params4_active_steal_cap_\{max_delay}s", fn() {
-      note_on(values[fi])
+    b.bench(name="active_steal_cap_\{max_delay}s", fn() {
+      ignore(pool.note_on(notes[fi], handle))
       fi = (fi + 1) % 64
     })
   }

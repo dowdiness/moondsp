@@ -88,6 +88,7 @@ fn make_test_pool() -> (
         @moondsp.ControlBinding::voice(key=Gain, param=Gain),
         @moondsp.ControlBinding::voice(key=Pan, param=Pan),
         @moondsp.ControlBinding::voice(key=Room, param=Send),
+        @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
       ]),
       ctx,
       max_voices=4,
@@ -535,6 +536,7 @@ test "Retune preflights later voices before mutating the first voice" {
             node="amp",
             param=@moondsp.GraphParam::Amount,
           ),
+          @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="gate"),
         ],
       ),
     )
@@ -940,6 +942,7 @@ test "render_block: stolen voice gate-off is harmless" {
           node="osc",
           param=@moondsp.GraphParam::Frequency,
         ),
+        @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
       ]),
       ctx,
       max_voices=1,

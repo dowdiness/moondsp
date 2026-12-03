@@ -36,7 +36,6 @@ pub fn Control::all() -> FixedArray[Self]
 pub fn Control::follows(Self) -> Bool
 pub fn Control::name(Self) -> String
 pub fn Control::nesting(Self) -> Nesting
-pub fn Control::project(Self, Double) -> Double
 pub impl Hash for Control
 pub impl Show for Control
 

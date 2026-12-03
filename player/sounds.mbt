@@ -1,6 +1,8 @@
 ///|
-/// Mini's voice-frame keys, which every pool binds.
-fn voice_frame_bindings() -> Array[@moondsp.ControlBinding[@moondsp.Control]] {
+/// Mini's voice-frame keys, which every sound a player plays binds.
+pub fn voice_frame_bindings() -> Array[
+  @moondsp.ControlBinding[@moondsp.Control],
+] {
   [
     @moondsp.ControlBinding::voice(key=Gain, param=Gain),
     @moondsp.ControlBinding::voice(key=Pan, param=Pan),
@@ -20,9 +22,9 @@ fn bound(
 }
 
 ///|
-/// Create a drum instrument pool (voice-frame bindings only).
+/// Create a drum instrument pool.
 fn make_drum_pool(
-  graph : @moondsp.AnalyzedGraph,
+  template : @moondsp.BoundTemplate[@moondsp.Control],
   ctx : @moondsp.DspContext,
 ) -> @moondsp.BoundVoicePool raise @moondsp.VoicePoolError {
   @moondsp.BoundVoicePool(
@@ -31,48 +33,24 @@ fn make_drum_pool(
     // slot t and right's hh at slot 1-t — frequent coincidence at fine
     // subdivisions). Multi-sound patterns like s("bd sd hh sd").jux(rev)
     // do NOT need this headroom because per-pool pressure stays at 1.
-    bound(graph, voice_frame_bindings()),
+    template,
     ctx,
     max_voices=8,
   )
 }
 
 ///|
-/// A note instrument's sound: any graph, where its pitch goes, the controls
-/// it follows, and how many notes it sounds at once. The player binds the
-/// note's pitch in Hz (`Note`, MIDI to Hz) to `pitch_node`'s `pitch_param`,
-/// and the voice-frame `Gain`, `Pan` and `Room` to every voice, as it does
-/// for drums; `controls` binds the instrument's own keys. A key may drive
-/// several targets, each at its binding's scale, so `controls` may bind
-/// `Note` again: a second oscillator, detuned at scale 2^(cents / 1200), or
-/// an FM modulator and its depth (ADR-0038). No key binds one target twice.
-/// `NoteVoice::template` makes the player's standard instrument.
+/// A note instrument's sound: a bound template and how many notes it sounds
+/// at once. Its bindings say where the note's pitch goes (`Note`, usually
+/// MIDI to Hz), which envelopes a note gates, the voice frame's `Gain`, `Pan`
+/// and `Room` (`voice_frame_bindings`), and the instrument's own keys. A key
+/// may drive several targets, each at its binding's scale: a second
+/// oscillator, detuned at scale 2^(cents / 1200), or an FM modulator and its
+/// depth (ADR-0038). `NoteVoice::template` makes the player's standard
+/// instrument.
 pub(all) struct NoteTemplate {
-  graph : @moondsp.AnalyzedGraph
-  pitch_node : String
-  pitch_param : @moondsp.GraphParam
-  controls : Array[@moondsp.ControlBinding[@moondsp.Control]]
+  template : @moondsp.BoundTemplate[@moondsp.Control]
   voices : Int32
-}
-
-///|
-/// The template's graph bound to the voice frame, its pitch and its controls.
-fn NoteTemplate::bind(
-  self : NoteTemplate,
-) -> @moondsp.BoundTemplate[@moondsp.Control] raise @moondsp.ControlBindingError {
-  let bindings = voice_frame_bindings()
-  // The pitch param binds before `controls`, so it is `Note`'s first and
-  // primary target.
-  bindings.push(
-    @moondsp.ControlBinding::graph(
-      key=Note,
-      node=self.pitch_node,
-      param=self.pitch_param,
-      unit=MidiToHz,
-    ),
-  )
-  bindings.append(self.controls)
-  @moondsp.BoundTemplate::of(self.graph, bindings)
 }
 
 ///|
@@ -165,14 +143,22 @@ fn envelope_and_filter_controls() -> Array[
 }
 
 ///|
-/// The voice's graph, its envelope and filter controls, and its pitch on the
-/// oscillator's frequency.
+/// The voice's graph, bound to the voice frame, its pitch on the oscillator's
+/// frequency, the gate of its envelope, and its envelope and filter controls.
 pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
+  let bindings = voice_frame_bindings()
+  bindings.push(
+    @moondsp.ControlBinding::graph(
+      key=Note,
+      node="osc",
+      param=Frequency,
+      unit=MidiToHz,
+    ),
+  )
+  bindings.push(@moondsp.ControlBinding::gate(key=Note, node="env"))
+  bindings.append(envelope_and_filter_controls())
   {
-    graph: @moondsp.AnalyzedGraph::analyze(self.graph()),
-    pitch_node: "osc",
-    pitch_param: Frequency,
-    controls: envelope_and_filter_controls(),
+    template: bound(@moondsp.AnalyzedGraph::analyze(self.graph()), bindings),
     voices: self.voices,
   }
 }
@@ -280,6 +266,7 @@ fn make_sample_pool(
       node="sample",
       param=@moondsp.GraphParam::End,
     ),
+    @moondsp.ControlBinding::gate(key=Note, node="env"),
   ])
   @moondsp.BoundVoicePool(
     bound(@moondsp.AnalyzedGraph::analyze(voice.graph()), bindings),
@@ -292,8 +279,9 @@ fn make_sample_pool(
 /// How a player's drums, instruments and samples sound. The browser host and
 /// an offline renderer that must sound alike share one.
 pub(all) struct Sounds {
-  /// The graph each drum plays.
-  drum : (@score.Drum) -> @moondsp.AnalyzedGraph
+  /// The template each drum plays, which gates every envelope its output
+  /// reaches.
+  drum : (@score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control]
   /// The template each instrument plays notes on; `NoteVoice::template`
   /// makes the standard one.
   instrument : (@score.Instrument) -> NoteTemplate
@@ -324,11 +312,12 @@ fn scheduler_with_sounds(
   }
   for instrument in instruments {
     let template = (sounds.instrument)(instrument)
-    let bound = template.bind() catch {
-      error => raise InvalidInstrumentBindings(instrument, error)
-    }
     pools.push(
-      @moondsp.BoundVoicePool(bound, ctx, max_voices=template.voices) catch {
+      @moondsp.BoundVoicePool(
+        template.template,
+        ctx,
+        max_voices=template.voices,
+      ) catch {
         error => raise InvalidInstrument(instrument, error)
       },
     )

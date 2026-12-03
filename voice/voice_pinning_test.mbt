@@ -3,7 +3,7 @@
 /// BoundVoicePool::set_template path can produce (no max_voices check there).
 #derive(Eq, @debug.Debug)
 enum A3Reason {
-  OrphanAdsr
+  UngatedEnvelope(String)
   CompileRejected
 }
 
@@ -12,11 +12,11 @@ enum A3Reason {
 fn pr2_a3_closure(
   pool : @voice.BoundVoicePool,
   nodes : GraphDocument,
-) -> Result[Unit, A3Reason] raise {
+) -> A3Reason? raise {
   let template = unbound(AnalyzedGraph::analyze(nodes))
   pool.set_template(template) catch {
-    OrphanAdsr => return Err(A3Reason::OrphanAdsr)
-    CompileRejected => return Err(A3Reason::CompileRejected)
+    UngatedEnvelope(node) => return Some(A3Reason::UngatedEnvelope(node))
+    CompileRejected => return Some(A3Reason::CompileRejected)
     // set_template doesn't accept max_voices, so InvalidMaxVoices must
     // never appear here. abort() catches a future regression where the
     // validation chain leaks an InvalidMaxVoices through, instead of
@@ -24,7 +24,7 @@ fn pr2_a3_closure(
     InvalidMaxVoices =>
       abort("unexpected InvalidMaxVoices from BoundVoicePool::set_template")
   }
-  Ok(())
+  None
 }
 
 ///|
@@ -40,12 +40,12 @@ test "A3: well-formed replacement succeeds" {
     ("osc", DspNode::oscillator(Waveform::Square, 880.0)),
     ("out", DspNode::output("osc")),
   ])
-  @debug.assert_eq(pr2_a3_closure(pool, new_nodes), Ok(()))
+  @debug.assert_eq(pr2_a3_closure(pool, new_nodes), None)
 }
 
 ///|
-/// A3: replacing with an orphan-ADSR template fails with OrphanAdsr.
-test "A3: orphan ADSR replacement fails with OrphanAdsr" {
+/// A3: replacing with an ungated envelope fails with UngatedEnvelope.
+test "A3: ungated envelope replacement fails with UngatedEnvelope" {
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
     ("out", DspNode::output("osc")),
@@ -55,9 +55,13 @@ test "A3: orphan ADSR replacement fails with OrphanAdsr" {
   let new_nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
     ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
-    ("out", DspNode::output("osc")),
+    ("amp", DspNode::mul("osc", "env")),
+    ("out", DspNode::output("amp")),
   ])
-  @debug.assert_eq(pr2_a3_closure(pool, new_nodes), Err(A3Reason::OrphanAdsr))
+  @debug.assert_eq(
+    pr2_a3_closure(pool, new_nodes),
+    Some(A3Reason::UngatedEnvelope("env")),
+  )
 }
 
 ///|
@@ -74,21 +78,23 @@ test "A3: missing Output replacement fails with CompileRejected" {
   ])
   @debug.assert_eq(
     pr2_a3_closure(pool, new_nodes),
-    Err(A3Reason::CompileRejected),
+    Some(A3Reason::CompileRejected),
   )
 }
 
 ///|
-/// PR-2 A4 closure: passes the BoundVoicePool constructor's error through.
+/// PR-2 A4 closure: the BoundVoicePool constructor's error, or `None` when it
+/// constructs the pool.
 fn pr2_a4_closure(
   nodes : GraphDocument,
   ctx : DspContext,
   max_voices : Int32,
-) -> Result[@voice.BoundVoicePool, @voice.VoicePoolError] raise {
+) -> @voice.VoicePoolError? raise {
   let template = BoundTemplate::of(AnalyzedGraph::analyze(nodes), [])
-  Ok(@voice.BoundVoicePool(template, ctx, max_voices~)) catch {
-    e => Err(e)
+  ignore(@voice.BoundVoicePool(template, ctx, max_voices~)) catch {
+    e => return Some(e)
   }
+  None
 }
 
 ///|
@@ -100,7 +106,7 @@ test "A4: well-formed template constructs BoundVoicePool successfully" {
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a4_closure(nodes, ctx, 4)
-  assert_true(result is Ok(_))
+  assert_true(result is None)
 }
 
 ///|
@@ -113,25 +119,28 @@ test "A4: max_voices=0 fails with InvalidMaxVoices" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a4_closure(nodes, ctx, 0)
   match result {
-    Err(reason) =>
+    Some(reason) =>
       @debug.assert_eq(reason, @voice.VoicePoolError::InvalidMaxVoices)
-    Ok(_) => fail("expected Err(InvalidMaxVoices), got Ok")
+    None => fail("expected Err(InvalidMaxVoices), got Ok")
   }
 }
 
 ///|
-/// A4 OrphanAdsr: dead-code ADSR fails with the specific variant.
-test "A4: orphan ADSR fails with OrphanAdsr" {
+/// A4 UngatedEnvelope: an envelope no gate binds fails with the specific
+/// variant.
+test "A4: ungated envelope fails with UngatedEnvelope" {
   let nodes = GraphDocument::of([
     ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
     ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
-    ("out", DspNode::output("osc")),
+    ("amp", DspNode::mul("osc", "env")),
+    ("out", DspNode::output("amp")),
   ])
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a4_closure(nodes, ctx, 4)
   match result {
-    Err(reason) => @debug.assert_eq(reason, @voice.VoicePoolError::OrphanAdsr)
-    Ok(_) => fail("expected Err(OrphanAdsr), got Ok")
+    Some(reason) =>
+      @debug.assert_eq(reason, @voice.VoicePoolError::UngatedEnvelope("env"))
+    None => fail("expected Err(UngatedEnvelope), got Ok")
   }
 }
 
@@ -144,8 +153,8 @@ test "A4: missing Output fails with CompileRejected" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let result = pr2_a4_closure(nodes, ctx, 4)
   match result {
-    Err(reason) =>
+    Some(reason) =>
       @debug.assert_eq(reason, @voice.VoicePoolError::CompileRejected)
-    Ok(_) => fail("expected Err(CompileRejected), got Ok")
+    None => fail("expected Err(CompileRejected), got Ok")
   }
 }

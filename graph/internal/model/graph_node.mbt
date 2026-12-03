@@ -624,32 +624,6 @@ pub fn restore_node_params(node : DspNode, source : DspNode) -> Unit {
 }
 
 ///|
-/// The largest finite Double.
-const MAX_FINITE : Double = 1.7976931348623157e308
-
-///|
-/// The smallest positive Double, so every value above 0 is in range.
-const MIN_POSITIVE : Double = 4.9406564584124654e-324
-
-///|
-/// The value of `[lower, upper]` nearest `value`; `NaN` maps to `lower`.
-fn between(value : Double, lower : Double, upper : Double) -> Double {
-  if value > upper {
-    upper
-  } else if value >= lower {
-    value
-  } else {
-    lower
-  }
-}
-
-///|
-/// The largest Double below `value`, for a positive finite `value`.
-fn below(value : Double) -> Double {
-  (value.reinterpret_as_uint64() - 1UL).reinterpret_as_double()
-}
-
-///|
 /// Whether `value` lies in the domain at some sample rate.
 pub fn ParamDomain::contains_at_some_rate(
   self : ParamDomain,
@@ -688,27 +662,6 @@ pub fn ParamDomain::contains(
   sample_rate : @dsp.SampleRate,
 ) -> Bool {
   self.contains_at_some_rate(value) && self.admits_at(value, sample_rate)
-}
-
-///|
-/// The value of the domain nearest `value`, at `sample_rate`. Total, so a
-/// bound score value always takes effect; `NaN` maps to the lower bound.
-pub fn ParamDomain::project(
-  self : ParamDomain,
-  value : Double,
-  sample_rate : @dsp.SampleRate,
-) -> Double {
-  match self {
-    Finite => between(value, -MAX_FINITE, MAX_FINITE)
-    NonNegative => between(value, 0.0, MAX_FINITE)
-    UnitInterval => between(value, 0.0, 1.0)
-    Positive => between(value, MIN_POSITIVE, MAX_FINITE)
-    Cutoff =>
-      between(value, MIN_POSITIVE, below(sample_rate.hz() * NYQUIST_RATIO))
-    Feedback =>
-      between(value, -@dsp.max_feedback_amount(), @dsp.max_feedback_amount())
-    DelayTime(max) => between(value, 0.0, max)
-  }
 }
 
 ///|

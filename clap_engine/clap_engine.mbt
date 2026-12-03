@@ -99,27 +99,79 @@ pub struct ClapSynthEngine {
   /// parameters are buses: every sounding voice follows them, including its
   /// release tail (ADR-0019 Decision 1). Master gain scales the output.
   priv params : FixedArray[Double]
-  /// One follower per voice bus, resolved at activation so note-on attaches
-  /// them without allocating.
-  priv followers : FixedArray[@moondsp.VoiceFollower]
-  /// The parameters a note starts from: oscillator frequency, filter cutoff
-  /// and resonance, and level, resolved at activation.
-  priv note_frequency : @moondsp.VoiceParamTarget
-  priv note_cutoff : @moondsp.VoiceParamTarget
-  priv note_resonance : @moondsp.VoiceParamTarget
-  priv note_level : @moondsp.VoiceParamTarget
+  /// The controls of the next note, over `params`.
+  priv note : ClapNote
+  /// The handle of the voice the last note started.
+  priv started : Ref[@moondsp.VoiceHandle]
   /// Frames rendered since activation: the time voices read their buses at.
   priv mut rendered_frames : Int64
 }
 
 ///|
-/// The voice parameters host automation drives, by binding key.
-let voice_buses : Array[(@moondsp.Control, Int32)] = [
-  (Gain, CLAP_PARAM_VOICE_GAIN),
-  (Lpf, CLAP_PARAM_CUTOFF_HZ),
-  (LpfResonance, CLAP_PARAM_RESONANCE),
-  (Pan, CLAP_PARAM_PAN),
-]
+/// A note's controls: its MIDI key, and the voice buses at their current
+/// host values, each with a reader made once at activation, so starting a
+/// note allocates nothing.
+priv struct ClapNote {
+  mut key : Double
+  params : FixedArray[Double]
+  gain : ((Int64, Int64) -> @moondsp.ControlValue)?
+  cutoff : ((Int64, Int64) -> @moondsp.ControlValue)?
+  resonance : ((Int64, Int64) -> @moondsp.ControlValue)?
+  pan : ((Int64, Int64) -> @moondsp.ControlValue)?
+}
+
+///|
+fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
+  let bus = (id : Int32) => {
+    Some((_ : Int64, _ : Int64) => @moondsp.ControlValue::of(params[id]))
+  }
+  {
+    key: 0.0,
+    params,
+    gain: bus(CLAP_PARAM_VOICE_GAIN),
+    cutoff: bus(CLAP_PARAM_CUTOFF_HZ),
+    resonance: bus(CLAP_PARAM_RESONANCE),
+    pan: bus(CLAP_PARAM_PAN),
+  }
+}
+
+///|
+/// The parameter id of the bus `key` reads, or -1.
+fn bus_id(key : @moondsp.Control) -> Int32 {
+  match key {
+    Gain => CLAP_PARAM_VOICE_GAIN
+    Lpf => CLAP_PARAM_CUTOFF_HZ
+    LpfResonance => CLAP_PARAM_RESONANCE
+    Pan => CLAP_PARAM_PAN
+    _ => -1
+  }
+}
+
+///|
+impl @moondsp.ControlSource for ClapNote with fn value(self, key) {
+  match key {
+    Note => @moondsp.ControlValue::of(self.key)
+    _ => {
+      let id = bus_id(key)
+      if id >= 0 {
+        @moondsp.ControlValue::of(self.params[id])
+      } else {
+        @moondsp.ControlValue::absent()
+      }
+    }
+  }
+}
+
+///|
+impl @moondsp.ControlSource for ClapNote with fn reader(self, key) {
+  match key {
+    Gain => self.gain
+    Lpf => self.cutoff
+    LpfResonance => self.resonance
+    Pan => self.pan
+    _ => None
+  }
+}
 
 ///|
 /// Fixed-capacity active-note index for the CLAP callback path.
@@ -130,8 +182,7 @@ priv struct ActiveNoteTable {
   used : FixedArray[Bool]
   map_keys : FixedArray[Int32]
   keys : FixedArray[Int32]
-  slots : FixedArray[Int32]
-  generations : FixedArray[Int32]
+  handles : FixedArray[@moondsp.VoiceHandle]
   mut count : Int32
 }
 
@@ -141,8 +192,10 @@ fn ActiveNoteTable::ActiveNoteTable(capacity : Int32) -> ActiveNoteTable {
     used: FixedArray::make(capacity, false),
     map_keys: FixedArray::make(capacity, 0),
     keys: FixedArray::make(capacity, -1),
-    slots: FixedArray::make(capacity, -1),
-    generations: FixedArray::make(capacity, -1),
+    handles: FixedArray::make(
+      capacity,
+      @moondsp.VoiceHandle::from_parts(slot=-1, generation=-1),
+    ),
     count: 0,
   }
 }
@@ -162,10 +215,7 @@ fn ActiveNoteTable::handle_at(
   self : ActiveNoteTable,
   index : Int32,
 ) -> @moondsp.VoiceHandle {
-  @moondsp.VoiceHandle::from_parts(
-    slot=self.slots[index],
-    generation=self.generations[index],
-  )
+  self.handles[index]
 }
 
 ///|
@@ -211,30 +261,27 @@ fn ActiveNoteTable::remove_for_slot(
   slot : Int32,
 ) -> Unit {
   for index in 0..<self.used.length() {
-    if self.used[index] && self.slots[index] == slot {
+    if self.used[index] && self.handles[index].slot() == slot {
       self.clear_index(index)
     }
   }
 }
 
 ///|
-fn ActiveNoteTable::store_handle_id(
+fn ActiveNoteTable::store_handle(
   self : ActiveNoteTable,
   map_key : Int32,
   key : Int32,
-  handle_id : Int64,
+  handle : @moondsp.VoiceHandle,
 ) -> Unit {
-  let slot = @moondsp.VoiceHandle::packed_slot(handle_id)
+  let slot = handle.slot()
   self.remove_for_slot(slot)
   for index in 0..<self.used.length() {
     if !self.used[index] {
       self.used[index] = true
       self.map_keys[index] = map_key
       self.keys[index] = key
-      self.slots[index] = slot
-      self.generations[index] = @moondsp.VoiceHandle::packed_generation(
-        handle_id,
-      )
+      self.handles[index] = handle
       self.count = self.count + 1
       return
     }
@@ -284,6 +331,12 @@ pub fn default_synth_template() -> @moondsp.GraphDocument {
 }
 
 ///|
+
+///|
+/// The default synth bound as an instrument: a note's MIDI key sets the
+/// oscillator's pitch and gates the envelope; the voice gain, cutoff,
+/// resonance and pan buses set the envelope's level, the filter and the
+/// voice's pan. A note's velocity is its voice-frame gain.
 fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
   let graph = @moondsp.AnalyzedGraph::analyze(default_synth_template())
   let bindings : Array[@moondsp.ControlBinding[@moondsp.Control]] = [
@@ -291,6 +344,7 @@ fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
       key=Note,
       node=NOTE_NODE_NAME,
       param=@moondsp.GraphParam::Value,
+      unit=MidiToHz,
     ),
     @moondsp.ControlBinding::graph(
       key=Lpf,
@@ -302,8 +356,13 @@ fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
       node=FILTER_NODE_NAME,
       param=@moondsp.GraphParam::Q,
     ),
-    @moondsp.ControlBinding::voice(key=Gain, param=Gain),
+    @moondsp.ControlBinding::graph(
+      key=Gain,
+      node=GAIN_NODE_NAME,
+      param=@moondsp.GraphParam::Amount,
+    ),
     @moondsp.ControlBinding::voice(key=Pan, param=Pan),
+    @moondsp.ControlBinding::gate(key=Note, node=ENVELOPE_NODE_NAME),
   ]
   @moondsp.BoundTemplate::of(graph, bindings) catch {
     error => abort("the default synth bindings are valid: \{error}")
@@ -340,17 +399,6 @@ pub fn ClapSynthEngine::ClapSynthEngine(
   params[CLAP_PARAM_CUTOFF_HZ] = DEFAULT_CUTOFF_HZ
   params[CLAP_PARAM_RESONANCE] = DEFAULT_RESONANCE
   params[CLAP_PARAM_PAN] = DEFAULT_PAN
-  let followers = FixedArray::from_array(
-    voice_buses.map(bus => {
-      let id = bus.1
-      pool
-      .follower(bus.0, (_, _) => @moondsp.ControlValue::of(params[id]))
-      .unwrap()
-    }),
-  )
-  let note_param = (node : String, param : @moondsp.GraphParam) => {
-    pool.param_target(node, param).unwrap()
-  }
   {
     sample_rate,
     max_block_size,
@@ -361,11 +409,8 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     active_notes: ActiveNoteTable(max_voices),
     last_frame_count: 0,
     params,
-    followers,
-    note_frequency: note_param(NOTE_NODE_NAME, Value),
-    note_cutoff: note_param(FILTER_NODE_NAME, Cutoff),
-    note_resonance: note_param(FILTER_NODE_NAME, Q),
-    note_level: note_param(GAIN_NODE_NAME, Amount),
+    note: ClapNote(params),
+    started: Ref(@moondsp.VoiceHandle::from_parts(slot=-1, generation=-1)),
     rendered_frames: 0L,
   }
 }
@@ -546,11 +591,6 @@ fn sanitize_frame_count(frame_count : Int32, max_block_size : Int32) -> Int32 {
 }
 
 ///|
-fn midi_to_hz(key : Int32) -> Double {
-  440.0 * @math.pow(2.0, (key.to_double() - 69.0) / 12.0)
-}
-
-///|
 pub fn ClapSynthEngine::note_on(
   self : ClapSynthEngine,
   note_id~ : Int32,
@@ -562,29 +602,14 @@ pub fn ClapSynthEngine::note_on(
   }
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
-  let handle_id = self.pool.note_on_params4_id(
-    self.note_frequency,
-    midi_to_hz(key),
-    self.note_cutoff,
-    self.cutoff_hz(),
-    self.note_resonance,
-    self.resonance(),
-    self.note_level,
-    sanitize_velocity(velocity),
-    self.pan(),
-  )
-  if handle_id < 0L {
+  self.note.key = key.to_double()
+  guard self.pool.note_on(self.note, self.started) is None else { return false }
+  let handle = self.started.val
+  // The note's velocity scales its voice, in the voice frame.
+  guard self.pool.set_voice_gain(handle, sanitize_velocity(velocity)) is None else {
     return false
   }
-  let handle = @moondsp.VoiceHandle::from_parts(
-    slot=@moondsp.VoiceHandle::packed_slot(handle_id),
-    generation=@moondsp.VoiceHandle::packed_generation(handle_id),
-  )
-  // The voice frame's gain comes from its bus at the next block.
-  for follower in self.followers {
-    ignore(self.pool.follow(handle, follower))
-  }
-  self.active_notes.store_handle_id(map_key, key, handle_id)
+  self.active_notes.store_handle(map_key, key, handle)
   true
 }
 

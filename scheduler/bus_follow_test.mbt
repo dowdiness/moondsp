@@ -80,6 +80,7 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.BoundVoicePool raise {
           node="lpf",
           param=@moondsp.GraphParam::Cutoff,
         ),
+        @moondsp.ControlBinding::gate(key=@moondsp.Control::Note, node="env"),
       ],
     ),
     ctx,

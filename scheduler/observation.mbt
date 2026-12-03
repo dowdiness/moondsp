@@ -7,7 +7,9 @@
 priv struct FollowingVoices {
   /// Where each pool's slots start.
   offsets : FixedArray[Int32]
-  handles : FixedArray[@moondsp.VoiceHandle?]
+  /// The generation of the note followed on each slot, read only where
+  /// `controls` holds that note's controls.
+  generations : FixedArray[Int32]
   controls : FixedArray[@pattern.Controls?]
 }
 
@@ -23,15 +25,14 @@ fn FollowingVoices::FollowingVoices(
   }
   {
     offsets,
-    handles: FixedArray::make(total, None),
+    generations: FixedArray::make(total, 0),
     controls: FixedArray::make(total, None),
   }
 }
 
 ///|
 fn FollowingVoices::forget_all(self : FollowingVoices) -> Unit {
-  for index in 0..<self.handles.length() {
-    self.handles[index] = None
+  for index in 0..<self.controls.length() {
     self.controls[index] = None
   }
 }
@@ -78,8 +79,8 @@ fn PatternScheduler::follow_voice(
     return
   }
   let following = self.following
-  let index = following.offsets[instrument] + handle.slot
-  following.handles[index] = Some(handle)
+  let index = following.offsets[instrument] + handle.slot()
+  following.generations[index] = handle.generation()
   following.controls[index] = Some(controls)
 }
 
@@ -98,10 +99,11 @@ fn PatternScheduler::observe_followed(
   for instrument, pool in self.pools {
     let first = following.offsets[instrument]
     for index in first..<(first + pool.max_voices()) {
-      guard following.handles[index] is Some(handle) &&
-        following.controls[index] is Some(controls) else {
-        continue
-      }
+      guard following.controls[index] is Some(controls) else { continue }
+      let handle = @moondsp.VoiceHandle::from_parts(
+        slot=index - first,
+        generation=following.generations[index],
+      )
       // Playback cycle `t` is material time `(t - origin) * rate`.
       let material = (cycle - controls.material_origin().to_double()) *
         controls.material_rate().to_double()
@@ -120,7 +122,6 @@ fn PatternScheduler::observe_followed(
       }
       // An idle voice, or one whose slot a newer note took, follows nothing.
       if follower_index == 0 {
-        following.handles[index] = None
         following.controls[index] = None
       }
     }

@@ -170,7 +170,6 @@ pub fn ParamDomain::contains(Self, Double, @dsp.SampleRate) -> Bool
 pub fn ParamDomain::contains_at_some_rate(Self, Double) -> Bool
 pub fn ParamDomain::equal(Self, Self) -> Bool
 pub fn ParamDomain::not_equal(Self, Self) -> Bool
-pub fn ParamDomain::project(Self, Double, @dsp.SampleRate) -> Double
 pub fn ParamDomain::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)

@@ -6,8 +6,6 @@ test "public graph facade smoke test covers source-facing graph API" {
     ("out", @graph.DspNode::output("amp")),
   ])
   let template = @graph.AnalyzedGraph::analyze(doc)
-  @debug.assert_eq(template.orphan_adsr_count(), 0)
-
   let bound = @graph.BoundTemplate::of(template, [
     @graph.ControlBinding::graph(key="level", node="amp", param=Amount),
   ])
