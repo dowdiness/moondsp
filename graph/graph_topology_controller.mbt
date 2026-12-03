@@ -218,7 +218,7 @@ pub fn[K] DspTopologyController::write(
   self : DspTopologyController[K],
   slot : ControlSlot,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let error = self.swap.write(slot, value)
   if error is None {
     write_document(self.document, self.swap.newest().slots, slot.index, value)
@@ -232,9 +232,11 @@ pub fn[K : Eq] DspTopologyController::set(
   self : DspTopologyController[K],
   key : K,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let index = self.swap.active.slots.index_of(key)
-  guard index >= 0 else { return Some(UnknownKey(key)) }
+  guard index >= 0 else {
+    return Some(self.swap.rejection.unbound_key(self.swap.active.slots, key))
+  }
   self.write({ index, }, value)
 }
 
@@ -244,12 +246,21 @@ pub fn[K : Eq] DspTopologyController::set(
 pub fn[K] DspTopologyController::set_all(
   self : DspTopologyController[K],
   batch : ControlBatch[K],
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let error = self.swap.set_all(batch)
   if error is None {
     write_document_batch(self.document, self.swap.newest().slots, batch)
   }
   error
+}
+
+///|
+/// What the last control this controller rejected was; see
+/// `Dsp::last_rejection`.
+pub fn[K] DspTopologyController::last_rejection(
+  self : DspTopologyController[K],
+) -> GraphRejection[K]? {
+  self.swap.last_rejection()
 }
 
 ///|
@@ -346,7 +357,7 @@ pub fn[K] StereoDspTopologyController::write(
   self : StereoDspTopologyController[K],
   slot : ControlSlot,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let error = self.swap.write(slot, value)
   if error is None {
     write_document(self.document, self.swap.newest().slots, slot.index, value)
@@ -360,9 +371,11 @@ pub fn[K : Eq] StereoDspTopologyController::set(
   self : StereoDspTopologyController[K],
   key : K,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let index = self.swap.active.slots.index_of(key)
-  guard index >= 0 else { return Some(UnknownKey(key)) }
+  guard index >= 0 else {
+    return Some(self.swap.rejection.unbound_key(self.swap.active.slots, key))
+  }
   self.write({ index, }, value)
 }
 
@@ -371,10 +384,19 @@ pub fn[K : Eq] StereoDspTopologyController::set(
 pub fn[K] StereoDspTopologyController::set_all(
   self : StereoDspTopologyController[K],
   batch : ControlBatch[K],
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let error = self.swap.set_all(batch)
   if error is None {
     write_document_batch(self.document, self.swap.newest().slots, batch)
   }
   error
+}
+
+///|
+/// The last control this controller rejected; see
+/// `DspTopologyController::last_rejection`.
+pub fn[K] StereoDspTopologyController::last_rejection(
+  self : StereoDspTopologyController[K],
+) -> GraphRejection[K]? {
+  self.swap.last_rejection()
 }

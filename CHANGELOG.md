@@ -95,6 +95,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a chord name whose pitches leave MIDI 0–127, such as `G09` or
   `Cm7b59`, is now a parse error, as an explicit set such as `{128}` already
   was (#329).
+- **Breaking:** a rejected control allocates nothing (#365). The audio-thread
+  controls return field-less codes: `write`, `set`, `set_all` and
+  `check_all` on graphs, hot swaps and topology controllers, and
+  `MountedGraph::set_all`, return `GraphControlError?` (`UnknownKey`,
+  `UnknownSlot`, `InvalidParamValue`, `InvalidGateValue`,
+  `InvalidVoiceValue`, `BatchCapacityExceeded`), no longer generic; voice
+  `note_on`, `note_off`, `kill`, `set_voice_*`, `apply_voice_control(s)` and
+  `apply_controls_to_voices` return `VoiceControlError?`
+  (`InvalidVoiceHandle`, `Graph`, `InvalidFrameValue`). The owner records
+  the details in place, and `last_rejection()` reads them off the audio
+  thread: `GraphRejection[K]` carries the key, node, param and value
+  `GraphControlError` used to, and `BoundVoicePool::last_rejection` gives a
+  `VoiceRejection` (`InvalidVoiceHandle(handle)`, `Graph(GraphRejection)` or
+  `InvalidFrameValue(param, value)`); `apply_controls_to_voices` records in
+  the pool of the voice that refused. `MountedGraph::last_rejection` reads
+  the mounted graph's. Browser control errors still carry the details.
+
 - **Breaking:** voices take their gates from their template, and reject
   out-of-range values (#349). A note opens every gate target its
   `BoundTemplate` binds, whatever the key, and its release closes them; value

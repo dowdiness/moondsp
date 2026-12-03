@@ -316,7 +316,11 @@ test "compiled dsp hot swap result reports pending graph control rejection" {
   let first_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
-  match hot_swap.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5) {
+  assert_true(
+    hot_swap.set(Ctl::Param("gain", @graph.GraphParam::Amount), 0.5)
+    is Some(UnknownKey),
+  )
+  match hot_swap.last_rejection() {
     Some(UnknownKey(Ctl::Param(name, _))) => @debug.assert_eq(name, "gain")
     other => fail("expected pending UnknownKey, got \{@debug.to_string(other)}")
   }
@@ -564,7 +568,8 @@ test "compiled stereo dsp hot swap result reports pending graph control rejectio
   )
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
-  match hot_swap.set(Ctl::Gate("source"), 1.0) {
+  assert_true(hot_swap.set(Ctl::Gate("source"), 1.0) is Some(UnknownKey))
+  match hot_swap.last_rejection() {
     Some(UnknownKey(Ctl::Gate("source"))) => ()
     other => fail("expected pending UnknownKey, got \{@debug.to_string(other)}")
   }

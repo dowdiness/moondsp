@@ -148,7 +148,9 @@ test "mix playing mounts" {
 its slots come from the mounted template (`BoundTemplate::slot`). The graph
 checks the whole batch first and returns `None` when it applied; a rejected
 batch returns `Some` of the first failing write's `GraphControlError` and
-changes nothing. Lifecycle failures raise.
+changes nothing. The code allocates nothing; `MountedGraph::last_rejection`
+names the key, target and value off the audio thread. Lifecycle failures
+raise.
 
 ```mbt check
 ///|
@@ -178,8 +180,11 @@ test "set a mounted gain by key" {
   batch.push(level, 1.0)
   batch.push(level, 0.0 / 0.0)
   assert_true(
-    sound.set_all(batch)
-    is Some(@graph.GraphControlError::InvalidParamValue("level", _, _, _)),
+    sound.set_all(batch) is Some(@graph.GraphControlError::InvalidParamValue),
+  )
+  assert_true(
+    sound.last_rejection()
+    is Some(@graph.GraphRejection::InvalidParamValue("level", _, _, _)),
   )
   sound.play()
   engine.process(output)

@@ -156,8 +156,10 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
       )
       match (tried.set)(param, value) {
         None => if !in_domain(param, value, false) { return false }
-        Some(InvalidParamValue(_, node, rejected, got)) => {
-          guard node == "node" &&
+        Some(InvalidParamValue) => {
+          guard (tried.last_rejection)()
+            is Some(InvalidParamValue(_, node, rejected, got)) &&
+            node == "node" &&
             rejected == param &&
             same_value(got, value) &&
             !in_domain(param, value, false) &&

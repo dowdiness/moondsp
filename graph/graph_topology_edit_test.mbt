@@ -355,13 +355,16 @@ test "compiled dsp topology controller rejected control batch leaves the documen
   let second_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let settled_block = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
-  match
+  assert_true(
     topology.set_all(
       staged(key => topology.slot(key), [
         (Ctl::Param("gain", @graph.GraphParam::Amount), 0.5),
         (Ctl::Param("constant", @graph.GraphParam::Value), 0.0 / 0.0),
       ]),
-    ) {
+    )
+    is Some(InvalidParamValue),
+  )
+  match topology.last_rejection() {
     Some(InvalidParamValue(Ctl::Param("constant", Value), "constant", Value, _)) =>
       ()
     other => fail("expected InvalidParamValue, got \{@debug.to_string(other)}")
@@ -1101,8 +1104,11 @@ test "compiled stereo dsp topology controller set reports invalid value" {
   let left = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
   let right = AudioBuffer::filled(HOT_SWAP_BLOCK_SIZE)
 
-  match
-    topology.set(Ctl::Param("pan", @graph.GraphParam::Position), 0.0 / 0.0) {
+  assert_true(
+    topology.set(Ctl::Param("pan", @graph.GraphParam::Position), 0.0 / 0.0)
+    is Some(InvalidParamValue),
+  )
+  match topology.last_rejection() {
     Some(InvalidParamValue(Ctl::Param("pan", Position), "pan", Position, _)) =>
       ()
     other => fail("expected InvalidParamValue, got \{@debug.to_string(other)}")

@@ -39,6 +39,7 @@ pub fn BoundVoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Contro
 pub fn BoundVoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
 pub fn BoundVoicePool::kill(Self, VoiceHandle) -> VoiceControlError?
 pub fn BoundVoicePool::kill_all(Self) -> Unit
+pub fn BoundVoicePool::last_rejection(Self) -> VoiceRejection?
 pub fn BoundVoicePool::last_sanitized_count(Self) -> Int32
 pub fn BoundVoicePool::mark_samples(Self) -> Unit
 pub fn BoundVoicePool::max_voices(Self) -> Int32
@@ -71,12 +72,14 @@ pub fn NoteGate::equal(Self, Self) -> Bool
 pub fn NoteGate::not_equal(Self, Self) -> Bool
 pub fn NoteGate::to_repr(Self) -> @debug.Repr
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) enum VoiceControlError {
-  InvalidVoiceHandle(VoiceHandle)
-  Graph(@graph.GraphControlError[@control.Control])
-  InvalidFrameValue(@graph.VoiceParam, Double)
+  InvalidVoiceHandle
+  Graph
+  InvalidFrameValue
 }
+pub fn VoiceControlError::equal(Self, Self) -> Bool
+pub fn VoiceControlError::not_equal(Self, Self) -> Bool
 pub fn VoiceControlError::output(Self, &Logger) -> Unit
 pub fn VoiceControlError::to_repr(Self) -> @debug.Repr
 pub fn VoiceControlError::to_string(Self) -> String
@@ -93,6 +96,19 @@ pub fn VoiceHandle::slot(Self) -> Int32
 pub fn VoiceHandle::to_repr(Self) -> @debug.Repr
 pub fn VoiceHandle::to_string(Self) -> String
 pub impl Show for VoiceHandle
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceRejection {
+  InvalidVoiceHandle(VoiceHandle)
+  Graph(@graph.GraphRejection[@control.Control])
+  InvalidFrameValue(@graph.VoiceParam, Double)
+}
+pub fn VoiceRejection::equal(Self, Self) -> Bool
+pub fn VoiceRejection::not_equal(Self, Self) -> Bool
+pub fn VoiceRejection::output(Self, &Logger) -> Unit
+pub fn VoiceRejection::to_repr(Self) -> @debug.Repr
+pub fn VoiceRejection::to_string(Self) -> String
+pub impl Show for VoiceRejection
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceState {

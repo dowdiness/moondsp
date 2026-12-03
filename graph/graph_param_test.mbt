@@ -204,10 +204,12 @@ fn param_context() -> DspContext raise {
 
 ///|
 /// A running graph around the case's node, with a `set` that writes one of
-/// its parameters through one of the public control paths.
+/// its parameters through one of the public control paths, and the graph's
+/// `last_rejection`.
 priv struct ParamRig {
   process : () -> Array[Double]
-  set : (@graph.GraphParam, Double) -> @graph.GraphControlError[Ctl]?
+  set : (@graph.GraphParam, Double) -> @graph.GraphControlError?
+  last_rejection : () -> @graph.GraphRejection[Ctl]?
   gate : (Bool) -> Unit
 }
 
@@ -250,6 +252,7 @@ fn param_rig(
           dsp.set(Ctl::Param("node", param), v)
         }
       },
+      last_rejection: () => dsp.last_rejection(),
       gate: _ => (),
     }
   } else {
@@ -269,6 +272,7 @@ fn param_rig(
           dsp.set(Ctl::Param("node", param), v)
         }
       },
+      last_rejection: () => dsp.last_rejection(),
       gate: on => ignore(dsp.set(Ctl::Gate("node"), if on { 1.0 } else { 0.0 })),
     }
   }

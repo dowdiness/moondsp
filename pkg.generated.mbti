@@ -130,6 +130,8 @@ pub using @identity {type GraphNodeId}
 
 pub using @graph {type GraphParam}
 
+pub using @graph {type GraphRejection}
+
 pub using @graph {type GraphTopologyEdit}
 
 pub using @graph {type GraphTopologyInputSlot}
@@ -195,6 +197,8 @@ pub using @voice {type VoiceHandle}
 pub using @graph {type VoiceParam}
 
 pub using @voice {type VoicePoolError}
+
+pub using @voice {type VoiceRejection}
 
 pub using @voice {type VoiceState}
 

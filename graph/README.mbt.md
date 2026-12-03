@@ -36,9 +36,9 @@ and low-level sample processing:
 |---|---|---|
 | **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
 | **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile`, `Dsp::process`, `StereoDsp::compile`, `StereoDsp::process` |
-| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::voice`, `BoundTemplate::slot`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all` |
+| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::voice`, `BoundTemplate::slot`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::last_rejection` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
-| **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity differences |
+| **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
 
 ## Analyze, compile, process
 

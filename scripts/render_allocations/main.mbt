@@ -297,6 +297,61 @@ pub fn keyed_set(blocks : Int32) -> Double {
 }
 
 ///|
+/// A saw through a low-pass filter: key 0 sets the cutoff.
+fn filtered(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(
+      document([
+        ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
+        (
+          "filter",
+          @graph.DspNode::biquad(
+            input="osc",
+            mode=LowPass,
+            cutoff_hz=3000.0,
+            q=0.9,
+          ),
+        ),
+        ("out", @graph.DspNode::output("filter")),
+      ]),
+    ),
+    [@graph.ControlBinding::graph(key=0, node="filter", param=Cutoff)],
+  ) catch {
+    _ => abort("bind filtered")
+  }
+  @graph.Dsp::compile(template, context) catch {
+    _ => abort("compile filtered")
+  }
+}
+
+///|
+/// Every other block writes a cutoff above Nyquist, which the graph rejects,
+/// and sets a key it does not bind.
+pub fn keyed_set_rejected(blocks : Int32) -> Double {
+  let context = context()
+  let dsp = filtered(context)
+  let cutoff = slot(dsp, 0)
+  let out = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    if i % 2 == 0 {
+      guard dsp.write(cutoff, 500.0 + (i % 9).to_double() * 100.0) is None else {
+        abort("write")
+      }
+    } else {
+      guard dsp.write(cutoff, 30000.0)
+        is Some(@graph.GraphControlError::InvalidParamValue) &&
+        dsp.set(9, 1.0) is Some(@graph.GraphControlError::UnknownKey) else {
+        abort("rejected write")
+      }
+    }
+    dsp.process(context, out)
+    sum = sum + out.get(17)
+  }
+  sum
+}
+
+///|
 pub fn keyed_set_all(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
@@ -355,10 +410,9 @@ impl @control.ControlSource for Onset with fn reader(_, _) {
 }
 
 ///|
-/// A pool whose notes gate their envelope: every block starts a note with a
-/// new pitch and cutoff, renders, releases it and renders again.
-pub fn voice_onsets(notes : Int32) -> Double {
-  let context = context()
+/// A pool of 4 voices whose notes set the oscillator's pitch and the
+/// filter's cutoff and gate the envelope.
+fn onset_pool(context : @dsp.DspContext) -> @voice.BoundVoicePool {
   let graph = @graph.AnalyzedGraph::analyze(
     document([
       ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
@@ -396,9 +450,17 @@ pub fn voice_onsets(notes : Int32) -> Double {
   ]) catch {
     _ => abort("bind voice")
   }
-  let pool = @voice.BoundVoicePool(template, context, max_voices=4) catch {
+  @voice.BoundVoicePool(template, context, max_voices=4) catch {
     _ => abort("pool")
   }
+}
+
+///|
+/// A pool whose notes gate their envelope: every block starts a note with a
+/// new pitch and cutoff, renders, releases it and renders again.
+pub fn voice_onsets(notes : Int32) -> Double {
+  let context = context()
+  let pool = onset_pool(context)
   let onset = Onset::{ values: FixedArray::make(2, 0.0), }
   let handle = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
   let left = @dsp.AudioBuffer::filled(128)
@@ -413,6 +475,42 @@ pub fn voice_onsets(notes : Int32) -> Double {
     pool.process(context, left, right)
     sum = sum + left.get(17)
     guard pool.note_off(handle.val) is None else { abort("note_off") }
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + right.get(33)
+  }
+  sum
+}
+
+///|
+/// `voice_onsets`, but every other note's cutoff lies above Nyquist: the
+/// pool rejects it, starts nothing, and is asked to release the last note's
+/// handle again.
+pub fn voice_onsets_rejected(notes : Int32) -> Double {
+  let context = context()
+  let pool = onset_pool(context)
+  let onset = Onset::{ values: FixedArray::make(2, 0.0), }
+  let handle = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
+  let left = @dsp.AudioBuffer::filled(128)
+  let right = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<notes {
+    onset.values[0] = 48.0 + (i % 12).to_double()
+    if i % 2 == 0 {
+      onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
+      guard pool.note_on(onset, handle) is None else { abort("note_on") }
+    } else {
+      onset.values[1] = 30000.0
+      guard pool.note_on(onset, handle) is Some(@voice.VoiceControlError::Graph) else {
+        abort("rejected note_on")
+      }
+    }
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + left.get(17)
+    ignore(pool.note_off(handle.val))
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)

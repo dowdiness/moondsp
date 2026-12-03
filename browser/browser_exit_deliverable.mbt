@@ -132,14 +132,23 @@ pub fn process_exit_deliverable_block(
   let graph = exit.graph
   // Apply controls individually — batch is transactional and one failure
   // rejects all. Individual controls are independent.
-  if graph.write(exit.lfo_rate, exit_lfo_rate.val) is Some(error) {
-    return set_browser_control_error("exit_deliverable.lfo", error)
+  if graph.write(exit.lfo_rate, exit_lfo_rate.val) is Some(_) {
+    return set_browser_control_error(
+      "exit_deliverable.lfo",
+      graph.last_rejection(),
+    )
   }
-  if graph.write(exit.cutoff, exit_cutoff.val) is Some(error) {
-    return set_browser_control_error("exit_deliverable.cutoff", error)
+  if graph.write(exit.cutoff, exit_cutoff.val) is Some(_) {
+    return set_browser_control_error(
+      "exit_deliverable.cutoff",
+      graph.last_rejection(),
+    )
   }
-  if graph.write(exit.gain, exit_gain.val) is Some(error) {
-    return set_browser_control_error("exit_deliverable.gain", error)
+  if graph.write(exit.gain, exit_gain.val) is Some(_) {
+    return set_browser_control_error(
+      "exit_deliverable.gain",
+      graph.last_rejection(),
+    )
   }
   graph.process(exit_deliverable.ctx_val(), exit_deliverable.output.get())
   clear_browser_error()

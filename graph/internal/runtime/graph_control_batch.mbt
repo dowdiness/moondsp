@@ -44,14 +44,43 @@ pub impl SlotTarget for KeyTarget with fn apply(self, graph, value) {
 }
 
 ///|
-/// Why a control changes nothing.
+/// Why a control changes nothing; its `RejectionSite` says where.
 pub enum ControlRejection {
   BatchCapacityExceeded
   /// The slot names no row, or one without targets.
-  UnknownSlot(Int32)
-  /// The slot, the index in its row of the target that refuses the value,
-  /// and the value.
-  Rejected(Int32, Int32, Double)
+  UnknownSlot
+  /// A target of the slot refuses the value.
+  Rejected
+}
+
+///|
+/// Where a table last refused a control. Each rejection writes it in place,
+/// so recording one allocates nothing.
+pub struct RejectionSite {
+  /// The refused write's slot; -1 for an overflowed batch.
+  mut slot : Int32
+  /// The index, in the slot's row, of the target that refused the value; -1
+  /// when no target did.
+  mut target : Int32
+  /// The refused value.
+  mut value : Double
+}
+
+///|
+pub fn RejectionSite::RejectionSite() -> RejectionSite {
+  { slot: -1, target: -1, value: 0.0, }
+}
+
+///|
+fn RejectionSite::record(
+  self : RejectionSite,
+  slot : Int32,
+  target : Int32,
+  value : Double,
+) -> Unit {
+  self.slot = slot
+  self.target = target
+  self.value = value
 }
 
 ///|
@@ -89,18 +118,23 @@ pub fn[T] ControlTable::row(
 }
 
 ///|
-/// Why `graph` refuses `value` for `slot`, or `None`. Allocates nothing when
-/// it takes it.
+/// Why `graph` refuses `value` for `slot`, written to `site`, or `None`.
+/// Allocates nothing.
 pub fn[T : SlotTarget] ControlTable::check(
   self : ControlTable[T],
   graph : CompiledGraph,
   slot : Int32,
   value : Double,
+  site : RejectionSite,
 ) -> ControlRejection? {
-  guard self.row(slot) is Some(row) else { return Some(UnknownSlot(slot)) }
+  guard self.row(slot) is Some(row) else {
+    site.record(slot, -1, value)
+    return Some(UnknownSlot)
+  }
   for index in 0..<row.length() {
     if !row[index].accepts(graph, value) {
-      return Some(Rejected(slot, index, value))
+      site.record(slot, index, value)
+      return Some(Rejected)
     }
   }
   None
@@ -121,14 +155,15 @@ pub fn[T : SlotTarget] ControlTable::apply(
 }
 
 ///|
-/// Check `value` for `slot`, then set it. Allocates nothing when applied.
+/// Check `value` for `slot`, then set it. Allocates nothing.
 pub fn[T : SlotTarget] ControlTable::write(
   self : ControlTable[T],
   graph : CompiledGraph,
   slot : Int32,
   value : Double,
+  site : RejectionSite,
 ) -> ControlRejection? {
-  if self.check(graph, slot, value) is Some(rejection) {
+  if self.check(graph, slot, value, site) is Some(rejection) {
     return Some(rejection)
   }
   self.apply(graph, slot, value)
@@ -136,16 +171,21 @@ pub fn[T : SlotTarget] ControlTable::write(
 }
 
 ///|
-/// Why `graph` refuses the batch, or `None`. Allocates nothing when it takes
-/// it.
+/// Why `graph` refuses the batch, written to `site`, or `None`. Allocates
+/// nothing.
 pub fn[T : SlotTarget] ControlTable::check_batch(
   self : ControlTable[T],
   graph : CompiledGraph,
   batch : ControlBatch,
+  site : RejectionSite,
 ) -> ControlRejection? {
-  guard !batch.overflowed else { return Some(BatchCapacityExceeded) }
+  guard !batch.overflowed else {
+    site.record(-1, -1, 0.0)
+    return Some(BatchCapacityExceeded)
+  }
   for i in 0..<batch.count {
-    if self.check(graph, batch.slots[i], batch.values[i]) is Some(rejection) {
+    if self.check(graph, batch.slots[i], batch.values[i], site)
+      is Some(rejection) {
       return Some(rejection)
     }
   }
@@ -165,14 +205,14 @@ pub fn[T : SlotTarget] ControlTable::apply_batch(
 }
 
 ///|
-/// Check the whole batch, then set it in order. Allocates nothing when
-/// applied.
+/// Check the whole batch, then set it in order. Allocates nothing.
 pub fn[T : SlotTarget] ControlTable::update(
   self : ControlTable[T],
   graph : CompiledGraph,
   batch : ControlBatch,
+  site : RejectionSite,
 ) -> ControlRejection? {
-  if self.check_batch(graph, batch) is Some(rejection) {
+  if self.check_batch(graph, batch, site) is Some(rejection) {
     return Some(rejection)
   }
   self.apply_batch(graph, batch)

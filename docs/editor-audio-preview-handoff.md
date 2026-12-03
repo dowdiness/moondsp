@@ -171,9 +171,11 @@ Use those maps as follows:
   known source range for the reported input slot or `GraphParam`. Global
   compile errors such as missing/multiple outputs should highlight the graph or
   terminal declaration region.
-- `GraphControlError` reports the key, and for a value outside its domain the
-  target's node name and param. Map it through the active preview revision's
-  control declarations and source map and show it as a rejected parameter
+- A rejected control returns a field-less `GraphControlError`; the graph
+  owner's `last_rejection()` (`GraphRejection`) reports the key, and for a
+  value outside its domain the target's node name and param. Map it through
+  the active preview revision's control declarations and source map and show
+  it as a rejected parameter
   update, not as a topology failure. A topology controller whose bindings no
   longer fit an edited document reports
   `GraphTopologyQueueError::InvalidBindings`; map its `ControlBindingError`

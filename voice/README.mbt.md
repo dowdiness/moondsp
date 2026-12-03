@@ -106,7 +106,9 @@ Allocation follows three priorities:
 
 `VoiceHandle` combines a slot index with a generation. Reusing a stolen slot
 increments its generation, so an old handle cannot release or modify the new
-occupant.
+occupant. A refused voice control returns a field-less `VoiceControlError`,
+so refusing allocates nothing; `BoundVoicePool::last_rejection` reads the
+handle, key, target and value off the audio thread.
 
 ```mbt check
 ///|
@@ -135,8 +137,12 @@ test "a stolen handle cannot control its replacement" {
 
   assert_true(stale != current)
   assert_true(
-    pool.note_off(stale)
-    is Some(@voice.VoiceControlError::InvalidVoiceHandle(_)),
+    pool.note_off(stale) is Some(@voice.VoiceControlError::InvalidVoiceHandle),
+  )
+  assert_true(
+    pool.last_rejection()
+    is Some(@voice.VoiceRejection::InvalidVoiceHandle(handle)) &&
+    handle == stale,
   )
   assert_true(pool.voice_state(current) is @voice.VoiceState::Active)
 }
@@ -175,7 +181,10 @@ test "resolve a named control at note-on" {
   assert_eq(pool.active_voice_count(), 1)
   // A value outside its target's domain rejects the whole note.
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
-  assert_true(pool.note_on(infinite, started) is Some(Graph(_)))
+  assert_true(pool.note_on(infinite, started) is Some(Graph))
+  assert_true(
+    pool.last_rejection() is Some(Graph(InvalidParamValue(Note, _, _, _))),
+  )
   assert_eq(pool.active_voice_count(), 1)
 }
 ```
@@ -189,9 +198,10 @@ active. Notes already sounding keep their compiled graph and its bindings.
 staged by the pool's slots (`BoundVoicePool::slot`) on sounding voices: each
 voice's graph checks the whole batch first, so a rejected batch changes no
 voice. A voice still playing an earlier template reads the slots through its
-own template's targets, and reports `UnknownKey` for a key that template does
-not bind. A value outside a target's domain, voice-frame targets included,
-rejects the batch.
+own template's targets, and refuses a key that template does not bind
+(`UnknownKey` in `last_rejection`). A value outside a target's domain,
+voice-frame targets included, rejects the batch; the pool of the voice that
+refused records why.
 
 Each key whose note value varies keeps following its reader
 (`ControlSource::reader`) while the voice sounds; `update_follows` applies the

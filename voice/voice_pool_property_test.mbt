@@ -153,7 +153,8 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let before = handle.val
         let result = pool.note_on(controls, handle)
         if with_cutoff && !(cutoff > 0.0 && cutoff < 24000.0) {
-          guard result
+          guard result is Some(Graph) &&
+            pool.last_rejection()
             is Some(Graph(InvalidParamValue(Lpf, "filter", Cutoff, got))) &&
             got == cutoff &&
             handle.val == before else {
@@ -187,7 +188,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
               return false
             }
           }
-          Some(InvalidVoiceHandle(_)) => if sounding { return false }
+          Some(InvalidVoiceHandle) => if sounding { return false }
           Some(_) => return false
         }
       }

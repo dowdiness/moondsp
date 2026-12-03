@@ -100,9 +100,10 @@ pub fn process_compiled_stereo_topology_edit_block(
   }
   let proof = compiled_stereo_topology_edit.graph_val()
   let topology = proof.topology
-  if topology.write(proof.level, stereo_topo_edit_level.val) is Some(error) {
+  if topology.write(proof.level, stereo_topo_edit_level.val) is Some(_) {
     return set_browser_control_error(
-      "compiled_stereo_topology_edit.process", error,
+      "compiled_stereo_topology_edit.process",
+      topology.last_rejection(),
     )
   }
   topology.process(

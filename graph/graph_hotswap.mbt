@@ -6,6 +6,8 @@ struct DspHotSwap[K] {
   raw : @staging.DspHotSwap
   mut active : Dsp[K]
   mut pending : Dsp[K]?
+  /// Why the last control it refused was refused.
+  rejection : Rejection[K]
 }
 
 ///|
@@ -14,6 +16,7 @@ struct StereoDspHotSwap[K] {
   raw : @staging.StereoDspHotSwap
   mut active : StereoDsp[K]
   mut pending : StereoDsp[K]?
+  rejection : Rejection[K]
 }
 
 ///|
@@ -70,6 +73,7 @@ pub fn[K] DspHotSwap::from_graph(
     raw: @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~),
     active,
     pending: None,
+    rejection: Rejection(active.slots),
   }
 }
 
@@ -131,19 +135,23 @@ pub fn[K : Eq] DspHotSwap::slot(self : DspHotSwap[K], key : K) -> ControlSlot? {
 
 ///|
 /// Set every target of `slot` in the active and any pending graph, or change
-/// nothing when either refuses `value`. Allocates nothing on success.
+/// nothing when either refuses `value`, with the details in
+/// `last_rejection`. Allocates nothing.
 pub fn[K] DspHotSwap::write(
   self : DspHotSwap[K],
   slot : ControlSlot,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   self.settle()
   let active = self.active
-  if active.slots.check(active.raw.raw_graph(), slot, value) is Some(error) {
+  let rejection = self.rejection
+  if active.slots.check(active.raw.raw_graph(), slot, value, rejection)
+    is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check(next.raw.raw_graph(), slot, value) is Some(error) {
+    next.slots.check(next.raw.raw_graph(), slot, value, rejection)
+    is Some(error) {
     return Some(error)
   }
   active.slots.apply(active.raw.raw_graph(), slot, value)
@@ -159,26 +167,31 @@ pub fn[K : Eq] DspHotSwap::set(
   self : DspHotSwap[K],
   key : K,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let index = self.active.slots.index_of(key)
-  guard index >= 0 else { return Some(UnknownKey(key)) }
+  guard index >= 0 else {
+    return Some(self.rejection.unbound_key(self.active.slots, key))
+  }
   self.write({ index, }, value)
 }
 
 ///|
 /// Check the whole batch against the active and any pending graph, then set
-/// it in order in both. Allocates nothing on success.
+/// it in order in both. Allocates nothing.
 pub fn[K] DspHotSwap::set_all(
   self : DspHotSwap[K],
   batch : ControlBatch[K],
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   self.settle()
   let active = self.active
-  if active.slots.check_batch(active.raw.raw_graph(), batch) is Some(error) {
+  let rejection = self.rejection
+  if active.slots.check_batch(active.raw.raw_graph(), batch, rejection)
+    is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check_batch(next.raw.raw_graph(), batch) is Some(error) {
+    next.slots.check_batch(next.raw.raw_graph(), batch, rejection)
+    is Some(error) {
     return Some(error)
   }
   active.slots.apply_batch(active.raw.raw_graph(), batch)
@@ -186,6 +199,15 @@ pub fn[K] DspHotSwap::set_all(
     next.slots.apply_batch(next.raw.raw_graph(), batch)
   }
   None
+}
+
+///|
+/// What the last control this hot swap rejected was, from whichever graph
+/// refused it; see `Dsp::last_rejection`.
+pub fn[K] DspHotSwap::last_rejection(
+  self : DspHotSwap[K],
+) -> GraphRejection[K]? {
+  self.rejection.details()
 }
 
 ///|
@@ -198,6 +220,7 @@ pub fn[K] StereoDspHotSwap::from_graph(
     raw: @staging.StereoDspHotSwap::from_graph(active.raw, crossfade_samples~),
     active,
     pending: None,
+    rejection: Rejection(active.slots),
   }
 }
 
@@ -263,14 +286,17 @@ pub fn[K] StereoDspHotSwap::write(
   self : StereoDspHotSwap[K],
   slot : ControlSlot,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   self.settle()
   let active = self.active
-  if active.slots.check(active.raw.raw_graph(), slot, value) is Some(error) {
+  let rejection = self.rejection
+  if active.slots.check(active.raw.raw_graph(), slot, value, rejection)
+    is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check(next.raw.raw_graph(), slot, value) is Some(error) {
+    next.slots.check(next.raw.raw_graph(), slot, value, rejection)
+    is Some(error) {
     return Some(error)
   }
   active.slots.apply(active.raw.raw_graph(), slot, value)
@@ -286,9 +312,11 @@ pub fn[K : Eq] StereoDspHotSwap::set(
   self : StereoDspHotSwap[K],
   key : K,
   value : Double,
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   let index = self.active.slots.index_of(key)
-  guard index >= 0 else { return Some(UnknownKey(key)) }
+  guard index >= 0 else {
+    return Some(self.rejection.unbound_key(self.active.slots, key))
+  }
   self.write({ index, }, value)
 }
 
@@ -298,14 +326,17 @@ pub fn[K : Eq] StereoDspHotSwap::set(
 pub fn[K] StereoDspHotSwap::set_all(
   self : StereoDspHotSwap[K],
   batch : ControlBatch[K],
-) -> GraphControlError[K]? {
+) -> GraphControlError? {
   self.settle()
   let active = self.active
-  if active.slots.check_batch(active.raw.raw_graph(), batch) is Some(error) {
+  let rejection = self.rejection
+  if active.slots.check_batch(active.raw.raw_graph(), batch, rejection)
+    is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check_batch(next.raw.raw_graph(), batch) is Some(error) {
+    next.slots.check_batch(next.raw.raw_graph(), batch, rejection)
+    is Some(error) {
     return Some(error)
   }
   active.slots.apply_batch(active.raw.raw_graph(), batch)
@@ -313,4 +344,12 @@ pub fn[K] StereoDspHotSwap::set_all(
     next.slots.apply_batch(next.raw.raw_graph(), batch)
   }
   None
+}
+
+///|
+/// The last control this hot swap rejected; see `DspHotSwap::last_rejection`.
+pub fn[K] StereoDspHotSwap::last_rejection(
+  self : StereoDspHotSwap[K],
+) -> GraphRejection[K]? {
+  self.rejection.details()
 }

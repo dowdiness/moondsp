@@ -53,8 +53,8 @@ pub fn ControlBatch::value(Self, Int32) -> Double
 
 pub enum ControlRejection {
   BatchCapacityExceeded
-  UnknownSlot(Int32)
-  Rejected(Int32, Int32, Double)
+  UnknownSlot
+  Rejected
 }
 
 #derive(Eq, @debug.Debug)
@@ -64,12 +64,12 @@ pub struct ControlTable[T] {
 pub fn[T] ControlTable::ControlTable(ReadOnlyArray[ReadOnlyArray[T]?]) -> Self[T]
 pub fn[T : SlotTarget] ControlTable::apply(Self[T], CompiledGraph, Int32, Double) -> Unit
 pub fn[T : SlotTarget] ControlTable::apply_batch(Self[T], CompiledGraph, ControlBatch) -> Unit
-pub fn[T : SlotTarget] ControlTable::check(Self[T], CompiledGraph, Int32, Double) -> ControlRejection?
-pub fn[T : SlotTarget] ControlTable::check_batch(Self[T], CompiledGraph, ControlBatch) -> ControlRejection?
+pub fn[T : SlotTarget] ControlTable::check(Self[T], CompiledGraph, Int32, Double, RejectionSite) -> ControlRejection?
+pub fn[T : SlotTarget] ControlTable::check_batch(Self[T], CompiledGraph, ControlBatch, RejectionSite) -> ControlRejection?
 pub fn[T] ControlTable::length(Self[T]) -> Int32
 pub fn[T] ControlTable::row(Self[T], Int32) -> ReadOnlyArray[T]?
-pub fn[T : SlotTarget] ControlTable::update(Self[T], CompiledGraph, ControlBatch) -> ControlRejection?
-pub fn[T : SlotTarget] ControlTable::write(Self[T], CompiledGraph, Int32, Double) -> ControlRejection?
+pub fn[T : SlotTarget] ControlTable::update(Self[T], CompiledGraph, ControlBatch, RejectionSite) -> ControlRejection?
+pub fn[T : SlotTarget] ControlTable::write(Self[T], CompiledGraph, Int32, Double, RejectionSite) -> ControlRejection?
 
 type Dsp
 pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError
@@ -89,6 +89,13 @@ pub(all) enum KeyTarget {
   Gate(Int32)
 }
 pub impl SlotTarget for KeyTarget
+
+pub struct RejectionSite {
+  mut slot : Int32
+  mut target : Int32
+  mut value : Double
+}
+pub fn RejectionSite::RejectionSite() -> Self
 
 type StereoDsp
 pub fn StereoDsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError

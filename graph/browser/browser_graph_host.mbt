@@ -34,6 +34,10 @@ let graph_host_handles : Map[Int32, @lifecycle.Mount[HostGraph]] = Map([])
 let graph_host_batch : @runtime.ControlBatch = @runtime.ControlBatch(320)
 
 ///|
+/// Where the last update a mount refused was.
+let graph_host_rejection : @runtime.RejectionSite = @runtime.RejectionSite()
+
+///|
 let graph_host_bindings : @ref.Ref[String] = Ref("")
 
 ///|
@@ -149,11 +153,12 @@ fn graph_host_batch_error(
   table : @runtime.ControlTable[@runtime.KeyTarget],
   error : @runtime.ControlRejection,
 ) -> Bool {
+  let site = graph_host_rejection
   let (message, node_index) = match error {
     BatchCapacityExceeded => ("Update capacity exceeded", -1)
-    UnknownSlot(_) => ("Unknown control binding", -1)
-    Rejected(slot, target, _) =>
-      match table.row(slot).unwrap()[target] {
+    UnknownSlot => ("Unknown control binding", -1)
+    Rejected =>
+      match table.row(site.slot).unwrap()[site.target] {
         Gate(position) => ("Gate value must be 0 or 1", position)
         Param(target) =>
           ("Parameter value is outside its valid range", target.node)
@@ -326,7 +331,11 @@ pub fn graph_host_update(handle : Int32) -> Bool {
     sound.live_graph() is Some(graph) else {
     return graph_host_reject(InvalidHandle, "Invalid graph handle")
   }
-  if graph.table.update(graph.graph.raw_graph(), graph_host_batch)
+  if graph.table.update(
+      graph.graph.raw_graph(),
+      graph_host_batch,
+      graph_host_rejection,
+    )
     is Some(error) {
     return graph_host_batch_error(graph.table, error)
   }

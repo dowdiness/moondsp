@@ -4,6 +4,8 @@
 struct Dsp[K] {
   raw : @runtime.Dsp
   slots : SlotTable[K]
+  /// Why the last control it refused was refused.
+  rejection : Rejection[K]
 }
 
 ///|
@@ -12,6 +14,21 @@ struct Dsp[K] {
 struct StereoDsp[K] {
   raw : @runtime.StereoDsp
   slots : SlotTable[K]
+  rejection : Rejection[K]
+}
+
+///|
+/// `raw` with its controls addressed by `slots`, and no rejection yet.
+fn[K] Dsp::of(raw : @runtime.Dsp, slots : SlotTable[K]) -> Dsp[K] {
+  { raw, slots, rejection: Rejection(slots), }
+}
+
+///|
+fn[K] StereoDsp::of(
+  raw : @runtime.StereoDsp,
+  slots : SlotTable[K],
+) -> StereoDsp[K] {
+  { raw, slots, rejection: Rejection(slots), }
 }
 
 ///|
@@ -49,7 +66,7 @@ pub fn[K] Dsp::compile(
   let raw = @runtime.Dsp::compile(template.graph.raw(), context) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
-  { raw, slots: template.bindings.slots, }
+  Dsp::of(raw, template.bindings.slots)
 }
 
 ///|
@@ -62,5 +79,5 @@ pub fn[K] StereoDsp::compile(
   let raw = @runtime.StereoDsp::compile(template.graph.raw(), context) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
-  { raw, slots: template.bindings.slots, }
+  StereoDsp::of(raw, template.bindings.slots)
 }

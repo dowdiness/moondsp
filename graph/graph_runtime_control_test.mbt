@@ -315,8 +315,11 @@ test "compiled dsp set reports an unknown key" {
   ])
   let compiled = @graph.Dsp::compile(controlled(doc), context)
 
-  match
-    compiled.set(Ctl::Param("missing", @graph.GraphParam::Amount), HALF_GAIN) {
+  assert_true(
+    compiled.set(Ctl::Param("missing", @graph.GraphParam::Amount), HALF_GAIN)
+    is Some(UnknownKey),
+  )
+  match compiled.last_rejection() {
     Some(UnknownKey(Ctl::Param("missing", Amount))) => ()
     other => fail("expected UnknownKey, got \{@debug.to_string(other)}")
   }
@@ -338,7 +341,11 @@ test "compiled dsp set reports an invalid value" {
   ])
   let compiled = @graph.Dsp::compile(controlled(doc), context)
 
-  match compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 1.5) {
+  assert_true(
+    compiled.set(Ctl::Param("delay", @graph.GraphParam::DelayTime), 1.5)
+    is Some(InvalidParamValue),
+  )
+  match compiled.last_rejection() {
     Some(
       InvalidParamValue(
         Ctl::Param("delay", DelayTime),

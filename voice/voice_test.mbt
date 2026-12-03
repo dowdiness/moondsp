@@ -9,17 +9,19 @@ using @graph {
   type ControlBinding,
   type DspNode,
   type GraphDocument,
-  type GraphControlError,
+  type GraphRejection,
   type GraphParam,
 }
 
 ///|
 fn assert_invalid_voice_handle(
+  pool : @voice.BoundVoicePool,
   result : @voice.VoiceControlError?,
   expected : @voice.VoiceHandle,
 ) -> Unit raise {
-  match result {
-    Some(@voice.VoiceControlError::InvalidVoiceHandle(handle)) =>
+  assert_true(result is Some(@voice.VoiceControlError::InvalidVoiceHandle))
+  match pool.last_rejection() {
+    Some(@voice.VoiceRejection::InvalidVoiceHandle(handle)) =>
       assert_true(handle == expected)
     _ => assert_true(false)
   }
@@ -430,11 +432,11 @@ test "bound voice live control rejects stale handles" {
   )
   let stale = start(pool, fixed([])).unwrap()
   let current = start(pool, fixed([])).unwrap()
-  match pool.apply_voice_control(stale, Note, 2.0) {
-    Some(@voice.VoiceControlError::InvalidVoiceHandle(handle)) =>
-      assert_true(handle == stale)
-    _ => assert_true(false)
-  }
+  assert_invalid_voice_handle(
+    pool,
+    pool.apply_voice_control(stale, Note, 2.0),
+    stale,
+  )
   assert_true(pool.voice_state(current) is @voice.VoiceState::Active)
 }
 
@@ -455,14 +457,17 @@ test "bound voice live control invalid batch leaves voice unchanged" {
   let before_right = AudioBuffer::filled(4)
   pool.process(ctx, before_left, before_right)
   let before = before_left.get(0)
-  match
+  assert_true(
     pool.apply_voice_controls(
       handle,
       staged(pool, [(Note, 2.0), (Note, 0.0 / 0.0)]),
-    ) {
+    )
+    is Some(@voice.VoiceControlError::Graph),
+  )
+  match pool.last_rejection() {
     Some(
-      @voice.VoiceControlError::Graph(
-        GraphControlError::InvalidParamValue(Note, _, _, _),
+      @voice.VoiceRejection::Graph(
+        GraphRejection::InvalidParamValue(Note, _, _, _),
       ),
     ) => ()
     _ => assert_true(false)
@@ -494,27 +499,29 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
   let right = AudioBuffer::filled(4)
   pool.process(ctx, left, right)
   let before = left.get(0)
-  match
+  assert_invalid_voice_handle(
+    pool,
     @voice.apply_controls_to_voices(
       [(pool, first), (pool, stale)],
       staged(pool, [(Note, 2.0)]),
-    ) {
-    Some(@voice.VoiceControlError::InvalidVoiceHandle(handle)) =>
-      assert_true(handle == stale)
-    _ => assert_true(false)
-  }
+    ),
+    stale,
+  )
   left.fill(0.0)
   right.fill(0.0)
   pool.process(ctx, left, right)
   assert_eq(left.get(0), before)
-  match
+  assert_true(
     @voice.apply_controls_to_voices(
       [(pool, first), (pool, stale)],
       staged(pool, [(Note, 0.0 / 0.0)]),
-    ) {
+    )
+    is Some(@voice.VoiceControlError::Graph),
+  )
+  match pool.last_rejection() {
     Some(
-      @voice.VoiceControlError::Graph(
-        GraphControlError::InvalidParamValue(Note, _, _, _),
+      @voice.VoiceRejection::Graph(
+        GraphRejection::InvalidParamValue(Note, _, _, _),
       ),
     ) => ()
     _ => fail("earlier graph rejection must precede later stale handle")
@@ -538,13 +545,15 @@ test "multi voice rejection preserves earlier targets and diagnostic order" {
     ),
   )
   let second = start(pool, fixed([])).unwrap()
-  match
+  assert_true(
     @voice.apply_controls_to_voices(
       [(pool, second), (pool, first)],
       staged(pool, [(Lpf, 2.0)]),
-    ) {
-    Some(@voice.VoiceControlError::Graph(GraphControlError::UnknownKey(Lpf))) =>
-      ()
+    )
+    is Some(@voice.VoiceControlError::Graph),
+  )
+  match pool.last_rejection() {
+    Some(@voice.VoiceRejection::Graph(GraphRejection::UnknownKey(Lpf))) => ()
     _ => fail("later voice must reject unsupported parameter")
   }
   assert_true(pool.kill(second) is None)
@@ -691,11 +700,7 @@ test "stale handle note_off reports invalid handle" {
   let pool = unbound_pool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let h1 = start(pool, fixed([])).unwrap()
   ignore(start(pool, fixed([])))
-  assert_true(
-    pool.note_off(h1)
-    is Some(@voice.VoiceControlError::InvalidVoiceHandle(handle)) &&
-    handle == h1,
-  )
+  assert_invalid_voice_handle(pool, pool.note_off(h1), h1)
 }
 
 ///|
@@ -734,7 +739,7 @@ test "stale handle set_voice_pan reports invalid handle" {
   let pool = unbound_pool(AnalyzedGraph::analyze(nodes), ctx, max_voices=1)
   let h1 = start(pool, fixed([])).unwrap()
   ignore(start(pool, fixed([])))
-  assert_invalid_voice_handle(pool.set_voice_pan(h1, 0.5), h1)
+  assert_invalid_voice_handle(pool, pool.set_voice_pan(h1, 0.5), h1)
 }
 
 ///|
@@ -967,7 +972,7 @@ test "kill reports the handle of an idle voice" {
   assert_true(pool.kill(handle) is None)
   assert_true(pool.active_voice_count() == 0)
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Idle)
-  assert_invalid_voice_handle(pool.kill(handle), handle)
+  assert_invalid_voice_handle(pool, pool.kill(handle), handle)
 }
 
 ///|
@@ -984,11 +989,7 @@ test "bound note_off reports stale handle" {
   )
   let stale = start(pool, fixed([])).unwrap()
   let current = start(pool, fixed([])).unwrap()
-  assert_true(
-    pool.note_off(stale)
-    is Some(@voice.VoiceControlError::InvalidVoiceHandle(handle)) &&
-    handle == stale,
-  )
+  assert_invalid_voice_handle(pool, pool.note_off(stale), stale)
   assert_true(pool.voice_state(current) is @voice.VoiceState::Active)
   assert_true(pool.note_off(stale) is Some(_))
 }
@@ -1030,7 +1031,7 @@ test "bound set_voice_pan reports stale handle" {
   )
   let stale = start(pool, fixed([])).unwrap()
   ignore(start(pool, fixed([])))
-  assert_invalid_voice_handle(pool.set_voice_pan(stale, 0.5), stale)
+  assert_invalid_voice_handle(pool, pool.set_voice_pan(stale, 0.5), stale)
   assert_true(pool.set_voice_pan(stale, 0.5) is Some(_))
 }
 
@@ -1263,6 +1264,10 @@ test "per-note envelope controls preserve older voices and reset on reuse" {
   let handle = Ref(@voice.VoiceHandle::from_parts(slot=-1, generation=-1))
   assert_true(
     pool.note_on(fixed([(Sustain, 2.0)]), handle)
+    is Some(@voice.VoiceControlError::Graph),
+  )
+  assert_true(
+    pool.last_rejection()
     is Some(Graph(InvalidParamValue(Sustain, "env", Sustain, 2.0))),
   )
   assert_eq(handle.val.slot(), -1)

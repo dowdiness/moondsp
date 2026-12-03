@@ -180,29 +180,31 @@ pub fn ControlUnit::to_repr(Self) -> @debug.Repr
 type Dsp[K]
 pub fn[K] Dsp::accepts(Self[K], BoundTarget, Double) -> Bool
 pub fn[K] Dsp::assign(Self[K], BoundTarget, Double) -> Unit
-pub fn[K] Dsp::check_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K] Dsp::check_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K] Dsp::compile(BoundTemplate[K], @dsp.DspContext) -> Self[K] raise GraphCompileError
 pub fn[K] Dsp::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] Dsp::is_voice_finished(Self[K]) -> Bool
+pub fn[K] Dsp::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] Dsp::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] Dsp::mark_samples(Self[K]) -> Unit
 pub fn[K] Dsp::process(Self[K], @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn[K] Dsp::reset_runtime_state(Self[K]) -> Unit
-pub fn[K : Eq] Dsp::set(Self[K], K, Double) -> GraphControlError[K]?
-pub fn[K] Dsp::set_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K : Eq] Dsp::set(Self[K], K, Double) -> GraphControlError?
+pub fn[K] Dsp::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] Dsp::slot(Self[K], K) -> ControlSlot?
 pub fn[K] Dsp::targets(Self[K], ControlSlot) -> ReadOnlyArray[BoundTarget]?
 pub fn[K : Eq] Dsp::values_by(Self[K], BoundTemplate[K]) -> Self[K]
-pub fn[K] Dsp::write(Self[K], ControlSlot, Double) -> GraphControlError[K]?
+pub fn[K] Dsp::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 type DspHotSwap[K]
 pub fn[K] DspHotSwap::from_graph(Dsp[K], crossfade_samples? : Int32) -> Self[K]
+pub fn[K] DspHotSwap::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] DspHotSwap::process(Self[K], @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn[K : Eq] DspHotSwap::queue_swap(Self[K], Dsp[K]) -> Result[Unit, HotSwapQueueError]
-pub fn[K : Eq] DspHotSwap::set(Self[K], K, Double) -> GraphControlError[K]?
-pub fn[K] DspHotSwap::set_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K : Eq] DspHotSwap::set(Self[K], K, Double) -> GraphControlError?
+pub fn[K] DspHotSwap::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] DspHotSwap::slot(Self[K], K) -> ControlSlot?
-pub fn[K] DspHotSwap::write(Self[K], ControlSlot, Double) -> GraphControlError[K]?
+pub fn[K] DspHotSwap::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 pub struct DspNode {
   // private fields
@@ -262,13 +264,14 @@ pub struct DspTopologyController[K] {
   // private fields
 }
 pub fn[K : Eq] DspTopologyController::from_document(GraphDocument, Array[ControlBinding[K]], @dsp.DspContext, crossfade_samples? : Int32) -> Self[K] raise TopologyControllerError
+pub fn[K] DspTopologyController::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] DspTopologyController::process(Self[K], @dsp.DspContext, @dsp.AudioBuffer) -> Unit
 pub fn[K : Eq] DspTopologyController::queue_topology_edit(Self[K], GraphTopologyEdit) -> Result[Unit, GraphTopologyQueueError]
 pub fn[K : Eq] DspTopologyController::queue_topology_edits(Self[K], Array[GraphTopologyEdit]) -> Result[Unit, GraphTopologyQueueError]
-pub fn[K : Eq] DspTopologyController::set(Self[K], K, Double) -> GraphControlError[K]?
-pub fn[K] DspTopologyController::set_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K : Eq] DspTopologyController::set(Self[K], K, Double) -> GraphControlError?
+pub fn[K] DspTopologyController::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] DspTopologyController::slot(Self[K], K) -> ControlSlot?
-pub fn[K] DspTopologyController::write(Self[K], ControlSlot, Double) -> GraphControlError[K]?
+pub fn[K] DspTopologyController::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 #derive(Eq, @debug.Debug)
 pub struct GateTarget {
@@ -304,20 +307,20 @@ pub impl @dsp.FilterSym for GraphBuilder
 pub impl @dsp.StereoSym for GraphBuilder
 
 #derive(Eq, @debug.Debug)
-pub(all) enum GraphControlError[K] {
-  UnknownKey(K)
-  UnknownSlot(ControlSlot)
-  InvalidParamValue(K, String, GraphParam, Double)
-  InvalidGateValue(K, Double)
-  InvalidVoiceValue(K, VoiceParam, Double)
+pub(all) enum GraphControlError {
+  UnknownKey
+  UnknownSlot
+  InvalidParamValue
+  InvalidGateValue
+  InvalidVoiceValue
   BatchCapacityExceeded
 }
-pub fn[K : Eq] GraphControlError::equal(Self[K], Self[K]) -> Bool
-pub fn[K : Eq] GraphControlError::not_equal(Self[K], Self[K]) -> Bool
-pub fn[K : @debug.Debug] GraphControlError::output(Self[K], &Logger) -> Unit
-pub fn[K : @debug.Debug] GraphControlError::to_repr(Self[K]) -> @debug.Repr
-pub fn[K : @debug.Debug] GraphControlError::to_string(Self[K]) -> String
-pub impl[K : @debug.Debug] Show for GraphControlError[K]
+pub fn GraphControlError::equal(Self, Self) -> Bool
+pub fn GraphControlError::not_equal(Self, Self) -> Bool
+pub fn GraphControlError::output(Self, &Logger) -> Unit
+pub fn GraphControlError::to_repr(Self) -> @debug.Repr
+pub fn GraphControlError::to_string(Self) -> String
+pub impl Show for GraphControlError
 
 pub struct GraphDocument {
   // private fields
@@ -358,6 +361,22 @@ pub fn GraphParam::output(Self, &Logger) -> Unit
 pub fn GraphParam::to_repr(Self) -> @debug.Repr
 pub fn GraphParam::to_string(Self) -> String
 pub impl Show for GraphParam
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphRejection[K] {
+  UnknownKey(K)
+  UnknownSlot(ControlSlot)
+  InvalidParamValue(K, String, GraphParam, Double)
+  InvalidGateValue(K, Double)
+  InvalidVoiceValue(K, VoiceParam, Double)
+  BatchCapacityExceeded
+}
+pub fn[K : Eq] GraphRejection::equal(Self[K], Self[K]) -> Bool
+pub fn[K : Eq] GraphRejection::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] GraphRejection::output(Self[K], &Logger) -> Unit
+pub fn[K : @debug.Debug] GraphRejection::to_repr(Self[K]) -> @debug.Repr
+pub fn[K : @debug.Debug] GraphRejection::to_string(Self[K]) -> String
+pub impl[K : @debug.Debug] Show for GraphRejection[K]
 
 pub(all) enum GraphTopologyEdit {
   Insert(String, DspNode)
@@ -421,36 +440,39 @@ pub fn ParamTarget::param(Self) -> GraphParam
 pub fn ParamTarget::to_repr(Self) -> @debug.Repr
 
 type StereoDsp[K]
-pub fn[K] StereoDsp::check_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K] StereoDsp::check_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K] StereoDsp::compile(BoundTemplate[K], @dsp.DspContext) -> Self[K] raise GraphCompileError
 pub fn[K] StereoDsp::has_feedback_edges(Self[K]) -> Bool
+pub fn[K] StereoDsp::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] StereoDsp::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] StereoDsp::process(Self[K], @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn[K : Eq] StereoDsp::set(Self[K], K, Double) -> GraphControlError[K]?
-pub fn[K] StereoDsp::set_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K : Eq] StereoDsp::set(Self[K], K, Double) -> GraphControlError?
+pub fn[K] StereoDsp::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] StereoDsp::slot(Self[K], K) -> ControlSlot?
-pub fn[K] StereoDsp::write(Self[K], ControlSlot, Double) -> GraphControlError[K]?
+pub fn[K] StereoDsp::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 type StereoDspHotSwap[K]
 pub fn[K] StereoDspHotSwap::from_graph(StereoDsp[K], crossfade_samples? : Int32) -> Self[K]
+pub fn[K] StereoDspHotSwap::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] StereoDspHotSwap::process(Self[K], @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn[K : Eq] StereoDspHotSwap::queue_swap(Self[K], StereoDsp[K]) -> Result[Unit, HotSwapQueueError]
-pub fn[K : Eq] StereoDspHotSwap::set(Self[K], K, Double) -> GraphControlError[K]?
-pub fn[K] StereoDspHotSwap::set_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K : Eq] StereoDspHotSwap::set(Self[K], K, Double) -> GraphControlError?
+pub fn[K] StereoDspHotSwap::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] StereoDspHotSwap::slot(Self[K], K) -> ControlSlot?
-pub fn[K] StereoDspHotSwap::write(Self[K], ControlSlot, Double) -> GraphControlError[K]?
+pub fn[K] StereoDspHotSwap::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 pub struct StereoDspTopologyController[K] {
   // private fields
 }
 pub fn[K : Eq] StereoDspTopologyController::from_document(GraphDocument, Array[ControlBinding[K]], @dsp.DspContext, crossfade_samples? : Int32) -> Self[K] raise TopologyControllerError
+pub fn[K] StereoDspTopologyController::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] StereoDspTopologyController::process(Self[K], @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
 pub fn[K : Eq] StereoDspTopologyController::queue_topology_edit(Self[K], GraphTopologyEdit) -> Result[Unit, GraphTopologyQueueError]
 pub fn[K : Eq] StereoDspTopologyController::queue_topology_edits(Self[K], Array[GraphTopologyEdit]) -> Result[Unit, GraphTopologyQueueError]
-pub fn[K : Eq] StereoDspTopologyController::set(Self[K], K, Double) -> GraphControlError[K]?
-pub fn[K] StereoDspTopologyController::set_all(Self[K], ControlBatch[K]) -> GraphControlError[K]?
+pub fn[K : Eq] StereoDspTopologyController::set(Self[K], K, Double) -> GraphControlError?
+pub fn[K] StereoDspTopologyController::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K : Eq] StereoDspTopologyController::slot(Self[K], K) -> ControlSlot?
-pub fn[K] StereoDspTopologyController::write(Self[K], ControlSlot, Double) -> GraphControlError[K]?
+pub fn[K] StereoDspTopologyController::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceParam {

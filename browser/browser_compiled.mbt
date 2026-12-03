@@ -107,8 +107,11 @@ pub fn process_compiled_block(
   proof.batch.clear()
   proof.batch.push(proof.freq, freq)
   proof.batch.push(proof.gain, gain)
-  if proof.graph.set_all(proof.batch) is Some(error) {
-    return set_browser_control_error("compiled.process", error)
+  if proof.graph.set_all(proof.batch) is Some(_) {
+    return set_browser_control_error(
+      "compiled.process",
+      proof.graph.last_rejection(),
+    )
   }
   proof.graph.process(compiled.ctx_val(), compiled.output.get())
   clear_browser_error()

@@ -9,7 +9,7 @@ using @graph {
   type ControlBindingMap,
   type ControlSlot,
   type Dsp,
-  type GraphControlError,
+  type GraphRejection,
 }
 
 ///|
@@ -111,16 +111,23 @@ pub impl Show for VoicePoolError with fn output(self, logger) {
 pub extend VoicePoolError with Show::{to_string, output}
 
 ///|
-#derive(Debug)
+/// Why a voice control changes nothing. Returning one allocates nothing; the
+/// pool's `last_rejection` names the handle, key, target and value.
+#derive(Debug, Eq)
 pub(all) enum VoiceControlError {
-  InvalidVoiceHandle(VoiceHandle)
-  Graph(GraphControlError[@control.Control])
+  /// The handle's voice was stolen, or no longer sounds.
+  InvalidVoiceHandle
+  /// The voice's graph refused a control.
+  Graph
   /// A voice-frame parameter set directly to a value outside its range.
-  InvalidFrameValue(@graph.VoiceParam, Double)
+  InvalidFrameValue
 }
 
 ///|
 pub extend VoiceControlError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend VoiceControlError with Eq::{not_equal, equal}
 
 ///|
 pub impl Show for VoiceControlError with fn output(self, logger) {
@@ -129,6 +136,135 @@ pub impl Show for VoiceControlError with fn output(self, logger) {
 
 ///|
 pub extend VoiceControlError with Show::{to_string, output}
+
+///|
+/// What a pool's last refused voice control was: its `last_rejection`, one
+/// case for each `VoiceControlError`.
+#derive(Debug, Eq)
+pub(all) enum VoiceRejection {
+  InvalidVoiceHandle(VoiceHandle)
+  Graph(GraphRejection[@control.Control])
+  InvalidFrameValue(@graph.VoiceParam, Double)
+}
+
+///|
+pub extend VoiceRejection with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend VoiceRejection with Eq::{not_equal, equal}
+
+///|
+pub impl Show for VoiceRejection with fn output(self, logger) {
+  logger.write_string(@debug.to_string(self))
+}
+
+///|
+pub extend VoiceRejection with Show::{to_string, output}
+
+///|
+/// Where a pool records its last refused voice control. It is made with the
+/// pool, and a refusal overwrites it in place, allocating nothing: the
+/// template and graph it keeps are references to existing values.
+priv struct Refusal {
+  mut error : VoiceControlError?
+  mut handle : VoiceHandle
+  /// For a refused onset, the template whose binding `binding` refused
+  /// `value`; `binding` is -1 otherwise.
+  mut template : BoundTemplate[@control.Control]
+  mut binding : Int32
+  /// For a control a sounding voice's graph refused, that graph, which
+  /// records why (`Dsp::last_rejection`).
+  mut graph : Dsp[@control.Control]
+  mut param : @graph.VoiceParam
+  mut value : Double
+}
+
+///|
+fn Refusal::Refusal(
+  template : BoundTemplate[@control.Control],
+  graph : Dsp[@control.Control],
+) -> Refusal {
+  {
+    error: None,
+    handle: VoiceHandle(0L),
+    template,
+    binding: -1,
+    graph,
+    param: Gain,
+    value: 0.0,
+  }
+}
+
+///|
+/// Record that `handle` names no sounding voice.
+fn Refusal::stale(self : Refusal, handle : VoiceHandle) -> VoiceControlError {
+  self.handle = handle
+  self.error = Some(InvalidVoiceHandle)
+  InvalidVoiceHandle
+}
+
+///|
+/// Record that `param`'s range does not hold `value`.
+fn Refusal::frame(
+  self : Refusal,
+  param : @graph.VoiceParam,
+  value : Double,
+) -> VoiceControlError {
+  self.param = param
+  self.value = value
+  self.error = Some(InvalidFrameValue)
+  InvalidFrameValue
+}
+
+///|
+/// Record that the target of binding `binding` of `template` refused the
+/// onset value `value`.
+fn Refusal::onset(
+  self : Refusal,
+  template : BoundTemplate[@control.Control],
+  binding : Int32,
+  value : Double,
+) -> VoiceControlError {
+  self.template = template
+  self.binding = binding
+  self.value = value
+  self.error = Some(Graph)
+  Graph
+}
+
+///|
+/// Record that `graph` refused a control, and recorded why.
+fn Refusal::refused_by(
+  self : Refusal,
+  graph : Dsp[@control.Control],
+) -> VoiceControlError {
+  self.graph = graph
+  self.binding = -1
+  self.error = Some(Graph)
+  Graph
+}
+
+///|
+/// The last recorded refusal, or `None` before the first. Allocates.
+fn Refusal::details(self : Refusal) -> VoiceRejection? {
+  guard self.error is Some(error) else { return None }
+  let details : VoiceRejection = match error {
+    InvalidVoiceHandle => InvalidVoiceHandle(self.handle)
+    InvalidFrameValue => InvalidFrameValue(self.param, self.value)
+    Graph if self.binding >= 0 => {
+      let bindings = self.template.bindings()
+      Graph(
+        onset_rejection(
+          bindings.key_at(self.binding),
+          bindings.target_at(self.binding),
+          self.value,
+        ),
+      )
+    }
+    Graph => Graph(self.graph.last_rejection().unwrap())
+  }
+  Some(details)
+}
 
 ///|
 /// A graph prepared for one template, and what the voice playing it follows.
@@ -351,6 +487,8 @@ pub struct BoundVoicePool {
   priv context : DspContext
   priv mut next_allocation_order : Int32
   priv mut last_sanitized_count : Int32
+  /// Why the last voice control it refused was refused.
+  priv refusal : Refusal
 }
 
 ///|
@@ -403,6 +541,7 @@ pub fn BoundVoicePool::BoundVoicePool(
     context,
     next_allocation_order: 0,
     last_sanitized_count: 0,
+    refusal: Refusal(template, voicings[0].graph),
   }
 }
 
@@ -520,11 +659,11 @@ fn[C : @control.ControlSource] onset_value(
 
 ///|
 /// Why `target` refuses `value` for `key`.
-fn rejection(
+fn onset_rejection(
   key : @control.Control,
   target : BoundTarget,
   value : Double,
-) -> GraphControlError[@control.Control] {
+) -> GraphRejection[@control.Control] {
   match target {
     Graph(param, unit~, scale~) =>
       InvalidParamValue(
@@ -545,13 +684,13 @@ fn rejection(
 /// binds then opens, whatever its key, and no onset value moves a gate.
 ///
 /// `None` when the voice starts: its handle is written to `handle`.
-/// Otherwise the first target, in binding order, whose domain does not hold
-/// its onset value, and no voice is claimed nor `handle` written.
+/// Otherwise `Graph`, with `last_rejection` naming the first target, in
+/// binding order, whose domain does not hold its onset value; no voice is
+/// claimed nor `handle` written.
 ///
 /// Each key whose value varies keeps following it while the voice sounds,
 /// unless the key is fixed at onset (`Control::follows`); `update_follows`
-/// applies it. Allocates nothing when the note starts and `controls` reads
-/// without allocating.
+/// applies it. Allocates nothing when `controls` reads without allocating.
 pub fn[C : @control.ControlSource] BoundVoicePool::note_on(
   self : BoundVoicePool,
   controls : C,
@@ -569,7 +708,7 @@ pub fn[C : @control.ControlSource] BoundVoicePool::note_on(
     guard !value.is_absent() else { continue }
     let value = value.unwrap_or(0.0)
     guard graph.accepts(target, value) else {
-      return Some(Graph(rejection(key, target, value)))
+      return Some(self.refusal.onset(self.template, index, value))
     }
   }
   slot.begin()
@@ -627,15 +766,15 @@ pub fn BoundVoicePool::update_follows(
 
 ///|
 /// Release the voice behind `handle`, closing every gate its template binds;
-/// `None` when it releases, otherwise why not. Allocates nothing when the
-/// voice sounds, so a host may call it on the audio thread after checking
-/// `voice_state`.
+/// `None` when it releases, otherwise why not, with the details in
+/// `last_rejection`. Allocates nothing, so a host may call it on the audio
+/// thread.
 pub fn BoundVoicePool::note_off(
   self : BoundVoicePool,
   handle : VoiceHandle,
 ) -> VoiceControlError? {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(InvalidVoiceHandle(handle))
+    return Some(self.refusal.stale(handle))
   }
   slot.set_gates(false)
   slot.state = VoiceState::Releasing
@@ -644,13 +783,13 @@ pub fn BoundVoicePool::note_off(
 
 ///|
 /// Silence the voice behind `handle` at once; `None` when it stops,
-/// otherwise why not.
+/// otherwise why not. Allocates nothing.
 pub fn BoundVoicePool::kill(
   self : BoundVoicePool,
   handle : VoiceHandle,
 ) -> VoiceControlError? {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(InvalidVoiceHandle(handle))
+    return Some(self.refusal.stale(handle))
   }
   slot.playing.graph.reset_runtime_state()
   slot.state = VoiceState::Idle
@@ -687,10 +826,10 @@ fn BoundVoicePool::set_voice_frame(
   value : Double,
 ) -> VoiceControlError? {
   guard self.resolve_slot(handle) is Some(slot) else {
-    return Some(InvalidVoiceHandle(handle))
+    return Some(self.refusal.stale(handle))
   }
   guard param.admits(value) else {
-    return Some(InvalidFrameValue(param, value))
+    return Some(self.refusal.frame(param, value))
   }
   slot.set_frame(param, value)
   None
@@ -731,8 +870,9 @@ pub fn BoundVoicePool::set_voice_send(
 ///|
 /// Set a staged batch on all selected live voices, in selection order, or
 /// change nothing: each voice's graph checks the whole batch first, in
-/// selection order, and the first failure is the error. Voices may belong to
-/// different pools; each takes the batch's slots as its pool's
+/// selection order, and the first failure is the error, recorded by the pool
+/// of the voice that refused (`BoundVoicePool::last_rejection`). Voices may
+/// belong to different pools; each takes the batch's slots as its pool's
 /// (`BoundVoicePool::slot`). A voice of an earlier template takes each slot's
 /// key as its own template binds it. No write moves a gate.
 pub fn apply_controls_to_voices(
@@ -740,11 +880,12 @@ pub fn apply_controls_to_voices(
   batch : ControlBatch[@control.Control],
 ) -> VoiceControlError? {
   for voice in voices {
-    match voice.0.sounding_slot(voice.1) {
-      None => return Some(VoiceControlError::InvalidVoiceHandle(voice.1))
+    let (pool, handle) = voice
+    match pool.sounding_slot(handle) {
+      None => return Some(pool.refusal.stale(handle))
       Some(slot) =>
-        if slot.addressed.check_all(batch) is Some(error) {
-          return Some(VoiceControlError::Graph(error))
+        if slot.addressed.check_all(batch) is Some(_) {
+          return Some(pool.refusal.refused_by(slot.addressed))
         }
     }
   }
@@ -759,7 +900,7 @@ pub fn apply_controls_to_voices(
 ///|
 /// Set `key` on an already-sounding voice, or change nothing when its graph
 /// rejects the value. `None` when applied. No write moves a gate. Allocates
-/// nothing on success.
+/// nothing.
 pub fn BoundVoicePool::apply_voice_control(
   self : BoundVoicePool,
   handle : VoiceHandle,
@@ -767,10 +908,10 @@ pub fn BoundVoicePool::apply_voice_control(
   value : Double,
 ) -> VoiceControlError? {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(VoiceControlError::InvalidVoiceHandle(handle))
+    return Some(self.refusal.stale(handle))
   }
-  if slot.playing.graph.set(key, value) is Some(error) {
-    return Some(VoiceControlError::Graph(error))
+  if slot.playing.graph.set(key, value) is Some(_) {
+    return Some(self.refusal.refused_by(slot.playing.graph))
   }
   slot.set_frames(key, value)
   None
@@ -779,20 +920,29 @@ pub fn BoundVoicePool::apply_voice_control(
 ///|
 /// Set a staged batch, addressed by this pool's slots, on an already-sounding
 /// voice, or change nothing when its graph rejects a write. `None` when
-/// applied. No write moves a gate. Allocates nothing on success.
+/// applied. No write moves a gate. Allocates nothing.
 pub fn BoundVoicePool::apply_voice_controls(
   self : BoundVoicePool,
   handle : VoiceHandle,
   batch : ControlBatch[@control.Control],
 ) -> VoiceControlError? {
   guard self.sounding_slot(handle) is Some(slot) else {
-    return Some(VoiceControlError::InvalidVoiceHandle(handle))
+    return Some(self.refusal.stale(handle))
   }
-  if slot.addressed.check_all(batch) is Some(error) {
-    return Some(VoiceControlError::Graph(error))
+  if slot.addressed.check_all(batch) is Some(_) {
+    return Some(self.refusal.refused_by(slot.addressed))
   }
   slot.set_all(batch)
   None
+}
+
+///|
+/// What the last voice control this pool refused was: the stale handle, the
+/// graph's reason (`Dsp::last_rejection`), or the voice-frame value; `None`
+/// before the first refusal. Later successful controls leave it. Allocates,
+/// so read it off the audio thread.
+pub fn BoundVoicePool::last_rejection(self : BoundVoicePool) -> VoiceRejection? {
+  self.refusal.details()
 }
 
 ///|

@@ -128,8 +128,11 @@ pub fn process_compiled_stereo_block(
   batch.push(proof.pan, pan)
   batch.push(proof.delay, delay_samples / sample_rate)
   batch.push(proof.cutoff, cutoff)
-  if proof.graph.set_all(batch) is Some(error) {
-    return set_browser_control_error("compiled_stereo.process", error)
+  if proof.graph.set_all(batch) is Some(_) {
+    return set_browser_control_error(
+      "compiled_stereo.process",
+      proof.graph.last_rejection(),
+    )
   }
   proof.graph.process(
     compiled_stereo.ctx_val(),

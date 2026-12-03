@@ -147,8 +147,11 @@ pub fn process_compiled_topology_edit_block(
   }
   let proof = compiled_topology_edit.graph_val()
   let topology = proof.topology
-  if topology.write(proof.level, topo_edit_gain.val) is Some(error) {
-    return set_browser_control_error("compiled_topology_edit.process", error)
+  if topology.write(proof.level, topo_edit_gain.val) is Some(_) {
+    return set_browser_control_error(
+      "compiled_topology_edit.process",
+      topology.last_rejection(),
+    )
   }
   topology.process(
     compiled_topology_edit.ctx_val(),

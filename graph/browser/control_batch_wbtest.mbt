@@ -24,7 +24,13 @@ fn update(
   graph : HostGraph,
   batch : @runtime.ControlBatch,
 ) -> @runtime.ControlRejection? {
-  graph.table.update(graph.graph.raw_graph(), batch)
+  graph.table.update(graph.graph.raw_graph(), batch, graph_host_rejection)
+}
+
+///|
+/// Whether the last refused update was at `slot`, target `target`.
+fn refused_at(slot : Int32, target : Int32) -> Bool {
+  graph_host_rejection.slot == slot && graph_host_rejection.target == target
 }
 
 ///|
@@ -52,7 +58,7 @@ test "numeric batches are bounded atomic and mount-local" {
   batch.clear()
   assert_true(batch.push(0, 0.5))
   assert_true(batch.push(1, 0.75))
-  guard update(sound.graph(), batch) is Some(UnknownSlot(1)) else {
+  guard update(sound.graph(), batch) is Some(UnknownSlot) && refused_at(1, -1) else {
     fail("invalid binding")
   }
   sound.unmount()
@@ -74,7 +80,8 @@ test "numeric batches are bounded atomic and mount-local" {
   batch.clear()
   assert_true(batch.push(0, 0.75))
   assert_true(batch.push(1, 1.0))
-  guard update(replacement.graph(), batch) is Some(UnknownSlot(1)) else {
+  guard update(replacement.graph(), batch) is Some(UnknownSlot) &&
+    refused_at(1, -1) else {
     fail("invalid binding must reject the valid prefix")
   }
   assert_true(engine.process(out) is None)
@@ -88,7 +95,8 @@ test "numeric batches are bounded atomic and mount-local" {
   batch.clear()
   assert_true(batch.push(0, 0.75))
   assert_true(batch.push(0, 0.0 / 0.0))
-  guard update(replacement.graph(), batch) is Some(Rejected(0, 0, _)) &&
+  guard update(replacement.graph(), batch) is Some(Rejected) &&
+    refused_at(0, 0) &&
     replacement.graph().table.row(0) is Some(row) &&
     row[0] is Param({ node: 0, .. }) else {
     fail("invalid value")
@@ -134,7 +142,9 @@ test "numeric gates retain supplied order and reject atomically" {
   assert_true(batch.push(0, 1.0))
   assert_true(batch.push(1, 0.75))
   assert_true(batch.push(0, 2.0))
-  guard update(sound.graph(), batch) is Some(Rejected(0, 0, 2.0)) &&
+  guard update(sound.graph(), batch) is Some(Rejected) &&
+    refused_at(0, 0) &&
+    graph_host_rejection.value == 2.0 &&
     sound.graph().table.row(0) is Some(row) &&
     row[0] is Gate(1) else {
     fail("gate diagnostic authoring index")
