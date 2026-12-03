@@ -180,8 +180,10 @@ pub fn player_onset_dropped() -> Double {
 /// Make the sample store, 32 MiB, if there is none yet, and return its
 /// capacity in samples. Call it before the first `process()`: it takes
 /// 15–20 ms (ADR-0026 Decision 6).
-pub fn init_sample_store() -> Int32 {
-  @playback_host.init_sample_store()
+pub fn init_sample_store(sample_rate : Double) -> Int32 {
+  @playback_host.init_sample_store(sample_rate, (store, rate) => {
+    @sounds.load_bank(store, rate, [])
+  })
 }
 
 ///|

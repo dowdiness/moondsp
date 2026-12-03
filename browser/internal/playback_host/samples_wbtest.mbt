@@ -1,8 +1,44 @@
 ///|
+fn init_store_for_test() -> Int32 {
+  init_sample_store(48000.0, (_, _) => ())
+}
+
+///|
+test "the store is made once, at a sample rate, with what loading put in it" {
+  let saved = sample_store.val
+  sample_store.val = None
+  assert_eq(init_sample_store(@double.not_a_number, (_, _) => ()), 0)
+  assert_eq(init_sample_store(48000.0, (_, _) => fail("refused")), 0)
+  assert_true(sample_store.val is None)
+  let ping = @score.Sample::parse("ping").unwrap().number()
+  let rates = []
+  assert_eq(
+    init_sample_store(44100.0, (store, rate) => {
+      rates.push(rate.hz())
+      ignore(
+        store.register(
+          ping,
+          FixedArray::make(4, Float::from_double(0.5)),
+          root_pitch=69.0,
+        ),
+      )
+    }),
+    SAMPLE_CAPACITY,
+  )
+  assert_eq(rates, [44100.0])
+  assert_true(sample_loaded(ping))
+  assert_eq(
+    init_sample_store(48000.0, (_, _) => fail("refused")),
+    SAMPLE_CAPACITY,
+  )
+  sample_store.val = saved
+}
+
+///|
 test "the sampler is silent until its sample commits" {
-  assert_eq(init_sample_store(), SAMPLE_CAPACITY)
+  assert_eq(init_store_for_test(), SAMPLE_CAPACITY)
   // Making it again keeps the one store.
-  assert_eq(init_sample_store(), SAMPLE_CAPACITY)
+  assert_eq(init_store_for_test(), SAMPLE_CAPACITY)
   let ping = @score.Sample::parse("ping").unwrap().number()
   assert_true(!sample_loaded(ping))
   assert_eq(sample_score_energy("s(\"ping\").slow(40)"), 0.0)
@@ -26,7 +62,7 @@ test "the sampler is silent until its sample commits" {
 
 ///|
 test "sample loads report the limit they exceed" {
-  ignore(init_sample_store())
+  ignore(init_store_for_test())
   // The store has room past the bank, but only bank samples load.
   assert_eq(sample_load_begin(sample_bank_count(), 4), 1)
   assert_eq(sample_load_begin(1, SAMPLE_MAX_LENGTH + 1), 2)
@@ -54,13 +90,13 @@ fn load_sine_for_test(entry : Int32) -> Unit raise {
 /// Energy of the score `text` over 48 blocks, on a player whose pools read
 /// the browser's sample store.
 fn sample_score_energy(text : String) -> Double raise {
-  ignore(init_sample_store())
+  ignore(init_store_for_test())
   rendered_synth_energy(text)
 }
 
 ///|
 test "scores play bank samples through s and .s, shaped by lpf and gain" {
-  ignore(init_sample_store())
+  ignore(init_store_for_test())
   // Nothing has loaded `burst` yet: its notes start and play silence.
   assert_true(!sample_loaded(@score.Sample::parse("burst").unwrap().number()))
   assert_eq(sample_score_energy("s(\"burst\").slow(40)"), 0.0)

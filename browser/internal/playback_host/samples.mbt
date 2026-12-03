@@ -17,15 +17,22 @@ let sample_store : @ref.Ref[@moondsp.SampleStore?] = Ref(None)
 ///|
 /// Make the browser's sample store if there is none yet. Players built after
 /// it read their samples from it. Returns its capacity.
-pub fn init_sample_store() -> Int32 {
+pub fn init_sample_store(
+  sample_rate : Double,
+  load : (@moondsp.SampleStore, @moondsp.SampleRate) -> Unit raise,
+) -> Int32 {
   match sample_store.val {
     Some(store) => store.capacity()
     None => {
+      let rate = @moondsp.SampleRate(sample_rate) catch { _ => return 0 }
       let store = @moondsp.SampleStore(
         entries=SAMPLE_ENTRIES,
         max_length=SAMPLE_MAX_LENGTH,
         capacity=SAMPLE_CAPACITY,
       )
+      load(store, rate) catch {
+        _ => return 0
+      }
       sample_store.val = Some(store)
       store.capacity()
     }

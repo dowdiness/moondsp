@@ -95,7 +95,7 @@ pub fn init_compiled_topology_edit_graph(Double, Int32) -> Bool
 
 pub fn init_exit_deliverable_graph(Double, Int32) -> Bool
 
-pub fn init_sample_store() -> Int32
+pub fn init_sample_store(Double) -> Int32
 
 pub fn init_scheduler_graph(Double, Int32) -> Bool
 
