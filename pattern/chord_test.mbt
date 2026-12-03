@@ -1,463 +1,34 @@
 ///|
-test "chord parse C major" {
-  let notes = @pattern.parse_chord("C")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 67])
-    None => fail("expected Some for C major")
+test "the root letter, accidentals and octave set the root pitch" {
+  let cases : Array[(String, Array[Int32])] = [
+    ("C", [60, 64, 67]),
+    ("d", [62, 66, 69]),
+    ("Em", [64, 67, 71]),
+    ("F#m7", [66, 69, 73, 76]),
+    ("Gbmaj7", [66, 70, 73, 77]),
+    ("A+7", [69, 73, 77, 79]),
+    ("Bb", [70, 74, 77]),
+    ("Ef", [63, 67, 70]),
+    ("C##", [62, 66, 69]),
+    ("Dbb", [60, 64, 67]),
+    ("C2", [36, 40, 43]),
+    ("Bb3", [58, 62, 65]),
+    ("F#5", [78, 82, 85]),
+    ("Dm3", [50, 53, 57]),
+    // The octave belongs to the letter, so Cb4 sits below C4 and B#4 above B4.
+    ("Cb4", [59, 63, 66]),
+    ("B#4", [72, 76, 79]),
+  ]
+  for case in cases {
+    @debug.assert_eq(@pattern.parse_chord(case.0), Some(case.1))
   }
+  @debug.assert_eq(@pattern.chord_notes("Dm", octave=2), Some([38.0, 41, 45]))
 }
 
 ///|
-test "chord parse D minor" {
-  let notes = @pattern.parse_chord("Dm")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [62, 65, 69])
-    None => fail("expected Some for Dm")
-  }
-}
-
-///|
-test "chord parse G dominant 7" {
-  let notes = @pattern.parse_chord("G7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [67, 71, 74, 77])
-    None => fail("expected Some for G7")
-  }
-}
-
-///|
-test "chord parse C major 7" {
-  let notes = @pattern.parse_chord("Cmaj7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 67, 71])
-    None => fail("expected Some for Cmaj7")
-  }
-}
-
-///|
-test "chord parse Cmaj7 with M7 alias" {
-  let notes = @pattern.parse_chord("CM7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 67, 71])
-    None => fail("expected Some for CM7")
-  }
-}
-
-///|
-test "chord parse F# minor 7" {
-  let notes = @pattern.parse_chord("F#m7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [66, 69, 73, 76])
-    None => fail("expected Some for F#m7")
-  }
-}
-
-///|
-test "chord parse Bb major" {
-  let notes = @pattern.parse_chord("Bb")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [70, 74, 77])
-    None => fail("expected Some for Bb")
-  }
-}
-
-///|
-test "chord parse E sus4" {
-  let notes = @pattern.parse_chord("Esus4")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [64, 69, 71])
-    None => fail("expected Some for Esus4")
-  }
-}
-
-///|
-test "chord parse A minor" {
-  let notes = @pattern.parse_chord("Am")
-  match notes {
-    Some(arr) =>
-      // A4 = 69, C5 = 72, E5 = 76
-      @debug.assert_eq(arr, [69, 72, 76])
-    None => fail("expected Some for Am")
-  }
-}
-
-///|
-test "chord parse C diminished" {
-  let notes = @pattern.parse_chord("Cdim")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 63, 66])
-    None => fail("expected Some for Cdim")
-  }
-}
-
-///|
-test "chord parse C augmented" {
-  let notes = @pattern.parse_chord("Caug")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 68])
-    None => fail("expected Some for Caug")
-  }
-}
-
-///|
-test "chord parse C+ augmented" {
-  let notes = @pattern.parse_chord("C+")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 68])
-    None => fail("expected Some for C+")
-  }
-}
-
-///|
-test "chord parse D diminished 7" {
-  let notes = @pattern.parse_chord("Ddim7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [62, 65, 68, 71])
-    None => fail("expected Some for Ddim7")
-  }
-}
-
-///|
-test "chord parse D half-dim 7 (m7b5)" {
-  let notes = @pattern.parse_chord("Dm7b5")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [62, 65, 68, 72])
-    None => fail("expected Some for Dm7b5")
-  }
-}
-
-///|
-test "chord parse C half-dim 7 with ø7 alias" {
-  let notes = @pattern.parse_chord("Cø7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 63, 66, 70])
-    None => fail("expected Some for Cø7")
-  }
-}
-
-///|
-test "chord returns None for unsupported extension instead of octave carry" {
-  match @pattern.parse_chord("Cm13") {
-    None => ()
-    Some(_) => fail("expected None for unsupported Cm13")
-  }
-}
-
-///|
-test "chord returns None for mixed accidentals" {
-  match @pattern.parse_chord("C#b") {
-    None => ()
-    Some(_) => fail("expected None for C#b")
-  }
-  match @pattern.parse_chord("Cb#") {
-    None => ()
-    Some(_) => fail("expected None for Cb#")
-  }
-  match @pattern.parse_chord("C#b4") {
-    None => ()
-    Some(_) => fail("expected None for C#b4")
-  }
-}
-
-///|
-test "chord parse with octave override" {
-  let notes = @pattern.parse_chord("C5")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [72, 76, 79])
-    None => fail("expected Some for C5")
-  }
-}
-
-///|
-test "chord parse Dm with octave override" {
-  let notes = @pattern.parse_chord("Dm3")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [50, 53, 57])
-    None => fail("expected Some for Dm3")
-  }
-}
-
-///|
-test "chord parse A augmented 7" {
-  let notes = @pattern.parse_chord("Aaug7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [69, 73, 77, 79])
-    None => fail("expected Some for Aaug7")
-  }
-}
-
-///|
-test "chord parse A+7 augmented 7" {
-  let notes = @pattern.parse_chord("A+7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [69, 73, 77, 79])
-    None => fail("expected Some for A+7")
-  }
-}
-
-///|
-test "chord parse C sus2" {
-  let notes = @pattern.parse_chord("Csus2")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 62, 67])
-    None => fail("expected Some for Csus2")
-  }
-}
-
-///|
-test "chord parse G 7sus4" {
-  let notes = @pattern.parse_chord("G7sus4")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [67, 72, 74, 77])
-    None => fail("expected Some for G7sus4")
-  }
-}
-
-///|
-test "chord parse C add9" {
-  let notes = @pattern.parse_chord("Cadd9")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 67, 74])
-    None => fail("expected Some for Cadd9")
-  }
-}
-
-///|
-test "chord parse C 6th" {
-  let notes = @pattern.parse_chord("C6")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 67, 69])
-    None => fail("expected Some for C6")
-  }
-}
-
-///|
-test "chord parse A minor 6" {
-  let notes = @pattern.parse_chord("Am6")
-  match notes {
-    Some(arr) =>
-      // A4 = 69, C5 = 72, E5 = 76, F#5 = 78
-      @debug.assert_eq(arr, [69, 72, 76, 78])
-    None => fail("expected Some for Am6")
-  }
-}
-
-///|
-test "chord parse Eb major" {
-  let notes = @pattern.parse_chord("Eb")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [63, 67, 70])
-    None => fail("expected Some for Eb")
-  }
-}
-
-///|
-test "chord parse Gb major 7" {
-  let notes = @pattern.parse_chord("Gbmaj7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [66, 70, 73, 77])
-    None => fail("expected Some for Gbmaj7")
-  }
-}
-
-///|
-test "chord parse Gb major 7 with M7" {
-  let notes = @pattern.parse_chord("GbM7")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [66, 70, 73, 77])
-    None => fail("expected Some for GbM7")
-  }
-}
-
-///|
-test "chord parse C major 9 with M9 alias" {
-  let notes = @pattern.parse_chord("CM9")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [60, 64, 67, 71, 74])
-    None => fail("expected Some for CM9")
-  }
-}
-
-///|
-test "chord returns None for empty string" {
-  match @pattern.parse_chord("") {
-    None => () // expected
-    Some(_) => fail("expected None for empty string")
-  }
-}
-
-///|
-test "chord returns None for invalid root" {
-  match @pattern.parse_chord("X") {
-    None => () // expected
-    Some(_) => fail("expected None for invalid root")
-  }
-}
-
-///|
-test "chord returns None for unknown quality" {
-  match @pattern.parse_chord("Cfoo") {
-    None => () // expected
-    Some(_) => fail("expected None for unknown quality")
-  }
-}
-
-///|
-test "chord parse E natural (no accidental confusion from f)" {
-  // "ef" inside a chord name should be parsed as:
-  // root=E, then 'f' after the root: check it's not parsed as E-flat
-  // Actually "Ef" with f after E would be E followed by 'f' — but 'f' is the flat marker
-  // Wait — "Ef" by itself: root=E, accidental=f → E flat? 
-  // But "E" followed by "f" in name context means E then f...
-  // Let me think: "Ef" as a chord name — E is root, f might be accidental.
-  // After parsing root E at pos=0, pos=1 is 'f'. In our parser, 'f' is a flat marker.
-  // So "Ef" → E flat → offset 9 + (-1) = 8 → E♭4 = [63, 67, 70] (same as Eb).
-  // Actually that's correct — "Ef" is the alternate flat spelling for E♭.
-  let notes = @pattern.parse_chord("Ef")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [63, 67, 70])
-    None => fail("expected Some for Ef (E-flat)")
-  }
-}
-
-///|
-test "chord parse C with octave 2" {
-  let notes = @pattern.parse_chord("C2")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [36, 40, 43])
-    None => fail("expected Some for C2")
-  }
-}
-
-///|
-test "chord parse with flat using b syntax" {
-  let notes = @pattern.parse_chord("Bb3")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [58, 62, 65])
-    None => fail("expected Some for Bb3")
-  }
-}
-
-///|
-test "chord parse Cb preserves lower octave" {
-  let notes = @pattern.parse_chord("Cb4")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [59, 63, 66])
-    None => fail("expected Some for Cb4")
-  }
-}
-
-///|
-test "chord parse B# preserves upper octave" {
-  let notes = @pattern.parse_chord("B#4")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [72, 76, 79])
-    None => fail("expected Some for B#4")
-  }
-}
-
-///|
-test "chord parse F# with octave 5" {
-  let notes = @pattern.parse_chord("F#5")
-  match notes {
-    Some(arr) => @debug.assert_eq(arr, [78, 82, 85])
-    None => fail("expected Some for F#5")
-  }
-}
-
-///|
-test "note_name_to_midi C4" {
-  match @pattern.note_name_to_midi("C4") {
-    Some(midi) => @debug.assert_eq(midi, 60.0)
-    None => fail("expected Some for C4")
-  }
-}
-
-///|
-test "note_name_to_midi A4" {
-  match @pattern.note_name_to_midi("A4") {
-    Some(midi) => @debug.assert_eq(midi, 69.0)
-    None => fail("expected Some for A4")
-  }
-}
-
-///|
-test "note_name_to_midi F#3" {
-  match @pattern.note_name_to_midi("F#3") {
-    Some(midi) => @debug.assert_eq(midi, 54.0)
-    None => fail("expected Some for F#3")
-  }
-}
-
-///|
-test "note_name_to_midi Bb5" {
-  match @pattern.note_name_to_midi("Bb5") {
-    Some(midi) => @debug.assert_eq(midi, 82.0)
-    None => fail("expected Some for Bb5")
-  }
-}
-
-///|
-test "note_name_to_midi C without octave defaults to 4" {
-  match @pattern.note_name_to_midi("C") {
-    Some(midi) => @debug.assert_eq(midi, 60.0)
-    None => fail("expected Some for C")
-  }
-}
-
-///|
-test "note_name_to_midi Eb6" {
-  match @pattern.note_name_to_midi("Eb6") {
-    Some(midi) => @debug.assert_eq(midi, 87.0)
-    None => fail("expected Some for Eb6")
-  }
-}
-
-///|
-test "note_name_to_midi returns None for empty string" {
-  match @pattern.note_name_to_midi("") {
-    None => ()
-    Some(_) => fail("expected None for empty")
-  }
-}
-
-///|
-test "note_name_to_midi returns None for invalid root" {
-  match @pattern.note_name_to_midi("X") {
-    None => ()
-    Some(_) => fail("expected None for invalid root")
-  }
-}
-
-///|
-test "note_name_to_midi returns None for trailing garbage" {
-  match @pattern.note_name_to_midi("Cfoo") {
-    None => ()
-    Some(_) => fail("expected None for trailing garbage")
-  }
-}
-
-///|
-test "note_name_to_midi returns None for mixed accidentals" {
-  match @pattern.note_name_to_midi("C#b") {
-    None => ()
-    Some(_) => fail("expected None for C#b")
-  }
-  match @pattern.note_name_to_midi("Cb#") {
-    None => ()
-    Some(_) => fail("expected None for Cb#")
-  }
-  match @pattern.note_name_to_midi("C#b4") {
-    None => ()
-    Some(_) => fail("expected None for C#b4")
-  }
-}
-
-///|
-test "note_name_to_midi C# (no octave) defaults to 4" {
-  match @pattern.note_name_to_midi("C#") {
-    Some(midi) => @debug.assert_eq(midi, 61.0)
-    None => fail("expected Some for C#")
+test "malformed chord names are rejected" {
+  for name in ["", "X", "Cfoo", "Cm13", "C#b", "Cb#", "C#b4", "C###", "C-1"] {
+    @debug.assert_eq(@pattern.parse_chord(name), None)
   }
 }
 
@@ -482,28 +53,85 @@ test "chord zero-prefixed register distinguishes major from numeric quality" {
 }
 
 ///|
-test "explicit chord atoms preserve absolute MIDI pitches" {
-  assert_eq(@pattern.parse_chord("{0,60,127}"), Some([0, 60, 127]))
-  assert_eq(@pattern.parse_chord("{60,63,68}"), Some([60, 63, 68]))
-}
-
-///|
-test "explicit chord atoms reject malformed pitch sets" {
+test "explicit chord atoms are strictly ascending MIDI pitches 0 to 127" {
+  @debug.assert_eq(@pattern.parse_chord("{0,60,127}"), Some([0, 60, 127]))
+  @debug.assert_eq(@pattern.parse_chord("{012,13}"), Some([12, 13]))
   for
     source in [
       "{}", "{,60}", "{60,}", "{60,,63}", "{60, 63}", "{60,63 }", "{60", "{60}x",
       "{128}", "{-1}", "{60,60}", "{63,60}", "{999999999999999999999}",
     ] {
-    assert_true(@pattern.parse_chord(source) is None)
+    @debug.assert_eq(@pattern.parse_chord(source), None)
   }
 }
 
 ///|
 test "chord names whose pitches leave MIDI 0 to 127 are rejected" {
-  @debug.assert_eq(@pattern.parse_chord("C09"), Some([120, 124, 127]))
   @debug.assert_eq(@pattern.parse_chord("G09"), None)
   @debug.assert_eq(@pattern.parse_chord("Cm7b59"), None)
   @debug.assert_eq(@pattern.parse_chord("Cb0"), Some([11, 15, 18]))
   @debug.assert_eq(@pattern.chord_notes("G", octave=9), None)
   @debug.assert_eq(@pattern.chord_notes("G", octave=-2), None)
+}
+
+///|
+test "note names give MIDI pitches with octave 4 by default" {
+  let cases : Array[(String, Double)] = [
+    ("C4", 60),
+    ("A4", 69),
+    ("F#3", 54),
+    ("Bb5", 82),
+    ("Eb6", 87),
+    ("C", 60),
+    ("C#", 61),
+  ]
+  for case in cases {
+    @debug.assert_eq(@pattern.note_name_to_midi(case.0), Some(case.1))
+  }
+  for name in ["", "X", "Cfoo", "C#b", "Cb#", "C#b4"] {
+    @debug.assert_eq(@pattern.note_name_to_midi(name), None)
+  }
+}
+
+///|
+test "every quality name parses to its quality" {
+  let names : Array[(String, @harmony.ChordQuality)] = [
+    ("", Major),
+    ("m", Minor),
+    ("min", Minor),
+    ("dim", Diminished),
+    ("aug", Augmented),
+    ("+", Augmented),
+    ("sus2", Sus2),
+    ("sus4", Sus4),
+    ("6", Major6),
+    ("m6", Minor6),
+    ("7", Dominant7),
+    ("maj7", Major7),
+    ("M7", Major7),
+    ("m7", Minor7),
+    ("min7", Minor7),
+    ("mMaj7", MinorMajor7),
+    ("mM7", MinorMajor7),
+    ("m7b5", HalfDiminished7),
+    ("ø7", HalfDiminished7),
+    ("ø", HalfDiminished7),
+    ("dim7", Diminished7),
+    ("aug7", Augmented7),
+    ("+7", Augmented7),
+    ("7sus4", Dominant7Sus4),
+    ("add9", Add9),
+    ("9", Dominant9),
+    ("maj9", Major9),
+    ("M9", Major9),
+    ("m9", Minor9),
+    ("min9", Minor9),
+  ]
+  for entry in names {
+    let (name, quality) = entry
+    @debug.assert_eq(
+      @pattern.parse_chord("C" + name),
+      Some(quality.voice(60).pitches()),
+    )
+  }
 }

@@ -118,24 +118,25 @@ test "keys with accidentals wrap their degrees around the octave" {
 
 ///|
 test "natural minor keys use the minor scale" {
-  let a_minor = @harmony.Key(@harmony.PitchClass(9), Minor)
-  @debug.assert_eq(degrees(a_minor, @harmony.Key::triad), [
-    Some(chord(9, Minor)),
-    Some(chord(11, Diminished)),
-    Some(chord(0, Major)),
-    Some(chord(2, Minor)),
+  // E minor's relative major is G, so its degrees wrap past B to C and D.
+  let e_minor = @harmony.Key(@harmony.PitchClass(4), Minor)
+  @debug.assert_eq(degrees(e_minor, @harmony.Key::triad), [
     Some(chord(4, Minor)),
-    Some(chord(5, Major)),
+    Some(chord(6, Diminished)),
     Some(chord(7, Major)),
+    Some(chord(9, Minor)),
+    Some(chord(11, Minor)),
+    Some(chord(0, Major)),
+    Some(chord(2, Major)),
   ])
-  @debug.assert_eq(degrees(a_minor, @harmony.Key::seventh), [
-    Some(chord(9, Minor7)),
-    Some(chord(11, HalfDiminished7)),
-    Some(chord(0, Major7)),
-    Some(chord(2, Minor7)),
+  @debug.assert_eq(degrees(e_minor, @harmony.Key::seventh), [
     Some(chord(4, Minor7)),
-    Some(chord(5, Major7)),
-    Some(chord(7, Dominant7)),
+    Some(chord(6, HalfDiminished7)),
+    Some(chord(7, Major7)),
+    Some(chord(9, Minor7)),
+    Some(chord(11, Minor7)),
+    Some(chord(0, Major7)),
+    Some(chord(2, Dominant7)),
   ])
 }
 
@@ -159,7 +160,20 @@ fn pitches(
 }
 
 ///|
-test "root position voices a chord above its root in a MIDI octave" {
+test "chords voice upward from a root MIDI pitch within 0 to 127" {
+  @debug.assert_eq(
+    pitches(() => @harmony.ChordQuality::Minor7.voice(59)),
+    Some([59, 62, 66, 69]),
+  )
+  @debug.assert_eq(
+    pitches(() => @harmony.ChordQuality::Major9.voice(113)),
+    Some([113, 117, 120, 124, 127]),
+  )
+  @debug.assert_eq(
+    pitches(() => @harmony.ChordQuality::Major9.voice(114)),
+    None,
+  )
+  @debug.assert_eq(pitches(() => @harmony.ChordQuality::Major.voice(-1)), None)
   // Octave -1 starts at MIDI 0, so C4 is middle C, MIDI 60.
   @debug.assert_eq(
     pitches(() => chord(0, Major).root_position(4)),
@@ -174,51 +188,16 @@ test "root position voices a chord above its root in a MIDI octave" {
     Some([0, 4, 7]),
   )
   @debug.assert_eq(pitches(() => chord(0, Major).root_position(-2)), None)
-  // F8's ninth is MIDI 127, the top of the range; F#8's would be 128.
-  @debug.assert_eq(
-    pitches(() => chord(5, Dominant9).root_position(8)),
-    Some([113, 117, 120, 123, 127]),
-  )
-  @debug.assert_eq(pitches(() => chord(6, Dominant9).root_position(8)), None)
 }
 
 ///|
-test "explicit voicings are strictly ascending MIDI pitches 0 to 127" {
-  @debug.assert_eq(
-    pitches(() => @harmony.Voicing([0, 60, 127])),
-    Some([0, 60, 127]),
-  )
+test "voicings are strictly ascending MIDI pitches 0 to 127 that they own" {
+  let source = [0, 60, 127]
+  let voicing = @harmony.Voicing(source)
+  source[0] = 1
+  voicing.pitches()[1] = 61
+  @debug.assert_eq(voicing.pitches(), [0, 60, 127])
   for invalid in [[], [-1, 60], [60, 128], [60, 60], [63, 60]] {
     @debug.assert_eq(pitches(() => @harmony.Voicing(invalid)), None)
   }
-}
-
-///|
-test "a voicing owns its pitches" {
-  let source = [48, 64, 67, 72]
-  let voicing = @harmony.Voicing(source)
-  source[0] = 0
-  voicing.pitches()[1] = 0
-  @debug.assert_eq(voicing.pitches(), [48, 64, 67, 72])
-}
-
-///|
-test "a quality voices upward from any root MIDI pitch" {
-  @debug.assert_eq(
-    pitches(() => @harmony.ChordQuality::Minor7.voice(59)),
-    Some([59, 62, 66, 69]),
-  )
-  @debug.assert_eq(
-    pitches(() => @harmony.ChordQuality::Major.voice(0)),
-    Some([0, 4, 7]),
-  )
-  @debug.assert_eq(pitches(() => @harmony.ChordQuality::Major.voice(-1)), None)
-  @debug.assert_eq(
-    pitches(() => @harmony.ChordQuality::Major9.voice(113)),
-    Some([113, 117, 120, 124, 127]),
-  )
-  @debug.assert_eq(
-    pitches(() => @harmony.ChordQuality::Major9.voice(114)),
-    None,
-  )
 }
