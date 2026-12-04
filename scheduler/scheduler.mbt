@@ -25,7 +25,7 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 
 ///|
 pub struct PatternScheduler {
-  priv clock : @transport.Playhead
+  priv clock : @transport.Clock
   priv block_frames : @transport.BlockFrames
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
@@ -73,7 +73,7 @@ pub fn PatternScheduler::PatternScheduler(
     block_size=ctx.block_size(),
   ).unwrap_or_error()
   {
-    clock: @transport.Playhead(clock),
+    clock,
     block_frames,
     max_query_window,
     contexts: ctx.shorter_blocks(),
@@ -372,7 +372,7 @@ fn PatternScheduler::render_snapshot_outputs(
 ///|
 /// Convert a note-local physical duration without attaching it to musical tempo.
 fn physical_gate_end(
-  clock : @transport.Playhead,
+  clock : @transport.Clock,
   onset : @pattern.Rational,
   seconds : Double,
   sample_rate : Double,

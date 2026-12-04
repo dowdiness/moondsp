@@ -15,10 +15,10 @@ results and immutable `Clock` copies, `BlockFrame`, `PerformanceTime`, the
 block's `Rational` positions and `TimeSpan`, a rebuilt `PlaybackRun`, the
 settled entry array and an empty query result. None was needed to render.
 
-The transport `Clock` stays an immutable value; the scheduler's own position
-is a separate mutable `Playhead`, which advances in place, reports overflow as
-a typed `TransportError?` without moving, and reads its position through
-scalars. The scheduler advances its one playhead before rendering a block and
+The transport `Clock` advances in place, reports overflow as a typed
+`TransportError?` without moving, and reads its position through scalars.
+Tempo plans and starts hold copies, which `assign` writes back field by field.
+The scheduler advances its one clock before rendering a block and
 renders the block behind it on the same affine segment. An onset that ceil
 rounds to the next block's first sample is carried there as the event itself,
 instead of keeping the whole previous query and a second clock. Playback
@@ -51,13 +51,14 @@ change the counts.
 | Case | `main` | This change | Change |
 |---|---:|---:|---:|
 | tracked and text pattern | 989,232 | 869,520 | −119,712 (−39.9 per block) |
-| tracked and text song | 357,982 | 251,103 | −106,879 (−35.6 per block) |
+| tracked and text song | 357,982 | 249,255 | −108,727 (−36.2 per block) |
 
 The song ends near block 2,250 of this window, so about 1,125 of its blocks
 were the 31-construction floor and now construct nothing. Playing blocks drop
 by more than the floor because checked transport arithmetic no longer
-constructs a result for each onset's sample, and carried onsets are no longer
-converted again on a second clock.
+constructs a result for each onset's sample, carried onsets are no longer
+converted again on a second clock, and each block compares the clock with
+the song's end instead of converting the end to a sample.
 
 ## Limits
 

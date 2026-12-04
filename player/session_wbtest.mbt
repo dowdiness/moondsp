@@ -594,7 +594,7 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
 }
 
 ///|
-test "Ended tempo fits the next score not the finished tail snapshot" {
+test "Ended takes a tempo change and plays the next score at it" {
   let player = test_player()
   let section : @song.Section[
     @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
@@ -623,10 +623,6 @@ test "Ended tempo fits the next score not the finished tail snapshot" {
   }
   assert_eq(player.state(), Ended)
   let fast = Tempo::Tempo(999.983)
-  assert_true(
-    player.scheduler.check_fits(old.snapshot, fast.value)
-    is Err(SongEndOutOfRange),
-  )
   let next = tracked(player, "silence()")
   player.update(next)
   player.set_tempo(fast)
@@ -643,32 +639,30 @@ test "Ended tempo fits the next score not the finished tail snapshot" {
 test "each operation reports a sticky fault in its own error type and silences output" {
   let player = test_player()
   let score = tracked(player, HELD_NOTE)
-  for reason in [TransportExhausted, SongEndUnreachable] {
-    player.session = Empty
-    ignore(player.cue(score).start())
-    assert_eq(player.process(), None)
-    player.session = Fault(reason)
-    assert_eq(player.process(), Some(reason))
-    assert_eq(player.process(), Some(reason))
-    for i in 0..<player.block_size() {
-      assert_eq(player.left_sample(i), 0.0)
-      assert_eq(player.right_sample(i), 0.0)
-    }
-    assert_true(
-      raised(() => player.play()) is Some(PlayError::Faulted(r)) && r == reason,
-    )
-    assert_true(
-      raised(() => player.pause()) is Some(PlayError::Faulted(r)) && r == reason,
-    )
-    assert_true(
-      raised(() => ignore(player.cue(score).start()))
-      is Some(StartError::StartFaulted(r)) &&
-      r == reason,
-    )
-    assert_true(
-      raised(() => player.update(score)) is Some(UpdateError::Faulted(r)) &&
-      r == reason,
-    )
-    assert_eq(player.state(), Fault)
+  let reason = TransportExhausted
+  ignore(player.cue(score).start())
+  assert_eq(player.process(), None)
+  player.session = Fault(reason)
+  assert_eq(player.process(), Some(reason))
+  assert_eq(player.process(), Some(reason))
+  for i in 0..<player.block_size() {
+    assert_eq(player.left_sample(i), 0.0)
+    assert_eq(player.right_sample(i), 0.0)
   }
+  assert_true(
+    raised(() => player.play()) is Some(PlayError::Faulted(r)) && r == reason,
+  )
+  assert_true(
+    raised(() => player.pause()) is Some(PlayError::Faulted(r)) && r == reason,
+  )
+  assert_true(
+    raised(() => ignore(player.cue(score).start()))
+    is Some(StartError::StartFaulted(r)) &&
+    r == reason,
+  )
+  assert_true(
+    raised(() => player.update(score)) is Some(UpdateError::Faulted(r)) &&
+    r == reason,
+  )
+  assert_eq(player.state(), Fault)
 }

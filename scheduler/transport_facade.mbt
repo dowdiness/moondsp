@@ -102,7 +102,7 @@ pub fn PatternScheduler::cycle_position(self : PatternScheduler) -> Double {
 ///|
 /// Current accepted tempo, rounded to the nearest 0.001 BPM.
 pub fn PatternScheduler::bpm(self : PatternScheduler) -> Double {
-  self.clock.bpm()
+  self.clock.tempo().bpm()
 }
 
 ///|
@@ -117,21 +117,8 @@ priv struct TempoPlan {
 fn PatternScheduler::tempo_plan(
   self : PatternScheduler,
   tempo : Tempo,
-  end_ : @pattern.Rational?,
 ) -> Result[TempoPlan, TransportError] {
-  let proposed = self.clock.clock().with_tempo(tempo.value)
-  if @transport.Playhead(proposed).advance(
-      self.ctx.block_size().reinterpret_as_uint(),
-    )
-    is Some(e) {
-    return Err(e)
-  }
-  if end_ is Some(position) {
-    match proposed.sample_at(position) {
-      Err(e) => return Err(e)
-      Ok(_) => ()
-    }
-  }
+  let proposed = self.clock.with_tempo(tempo.value)
   let deadlines = match
     self.active_notes.compute_retime(end_ => proposed.sample_at(end_)) {
     Err(e) => return Err(e)
@@ -183,13 +170,12 @@ pub fn PatternScheduler::check_fits(
   tempo : Tempo,
 ) -> Result[Unit, FitError] {
   if snapshot.raw.period() is Some(period) {
-    let block = self.clock.clock().block_span(self.block_frames, tempo.value)
+    let block = self.clock.block_span(self.block_frames, tempo.value)
     if period < block {
       return Err(RepeatShorterThanBlock)
     }
   }
-  if snapshot.raw.finite_end() is Some(end_) &&
-    self.clock.clock().reset().with_tempo(tempo.value).sample_at(end_) is Err(_) {
+  if snapshot.raw.finite_end() is Some(end_) && !self.clock.can_reach(end_) {
     return Err(SongEndOutOfRange)
   }
   Ok(())
@@ -215,7 +201,7 @@ pub fn PatternScheduler::set_tempo(
       Ok(_) => ()
     }
   }
-  match self.tempo_plan(tempo, latest.bind(raw => raw.finite_end())) {
+  match self.tempo_plan(tempo) {
     Err(e) => Err(Transport(e))
     Ok(plan) => {
       self.apply_tempo_plan(plan)
@@ -265,7 +251,7 @@ pub fn PatternScheduler::prepare_start(
       Ok({
         owner: self,
         snapshot,
-        clock: self.clock.clock().reset().with_tempo(tempo.value),
+        clock: self.clock.reset().with_tempo(tempo.value),
       })
   }
 }
@@ -287,20 +273,11 @@ pub fn PlaybackStart::bpm(self : PlaybackStart) -> Double {
 }
 
 ///|
-pub fn PlaybackStart::continue_tempo(
+pub fn PlaybackStart::retime(
   self : PlaybackStart,
 ) -> Result[Unit, TransportError] {
   self.owner
-  .tempo_plan(Tempo(self.clock.tempo()), self.snapshot.finite_end())
-  .map(plan => self.owner.apply_tempo_plan(plan))
-}
-
-///|
-pub fn PlaybackStart::retime_tails(
-  self : PlaybackStart,
-) -> Result[Unit, TransportError] {
-  self.owner
-  .tempo_plan(Tempo(self.clock.tempo()), None)
+  .tempo_plan(Tempo(self.clock.tempo()))
   .map(plan => self.owner.apply_tempo_plan(plan))
 }
 
@@ -329,7 +306,7 @@ pub fn PatternScheduler::accept_playback(
     Err(error) => return Err(Unfit(error))
     Ok(_) => ()
   }
-  let plan = match self.tempo_plan(tempo, snapshot.raw.finite_end()) {
+  let plan = match self.tempo_plan(tempo) {
     Err(error) => return Err(Transport(error))
     Ok(plan) => plan
   }
@@ -358,7 +335,7 @@ pub fn PatternScheduler::sample_at(
 ///|
 /// Reset the transport to the beginning and forget tracked active notes.
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
-  self.clock.assign(self.clock.clock().reset())
+  self.clock.assign(self.clock.reset())
   self.carried.clear()
   self.active_notes.clear()
   self.playback_state.reset()
@@ -394,18 +371,15 @@ pub(all) enum SongEnd {
   Ahead
   /// The transport reached the end, at this sample and musical position.
   Reached(Int64, @pattern.Rational)
-  /// The end lies beyond the transport's range.
-  Unreachable
 }
 
 ///|
 /// Whether the transport has reached the latest accepted snapshot's finite
 /// end. Allocates nothing until it is reached.
 pub fn PatternScheduler::song_end(self : PatternScheduler) -> SongEnd {
-  guard self.playback_state.finite_end() is Some(end_) else { return Ahead }
-  match self.clock.sample_at(end_) {
-    Ok(sample) if self.clock.sample() >= sample => Reached(sample, end_)
-    Ok(_) => Ahead
-    Err(_) => Unreachable
+  guard self.playback_state.finite_end() is Some(end_) &&
+    self.clock.reached(end_) is Some(sample) else {
+    return Ahead
   }
+  Reached(sample, end_)
 }
