@@ -57,10 +57,6 @@ pub suberror TempoError {
 pub fn TempoError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub suberror TempoOutOfRange
-pub fn TempoOutOfRange::message(Self) -> String
-
-#derive(Eq, @debug.Debug)
 pub suberror UpdateError {
   Admission(AdmissionError)
   RestartRequired
@@ -148,7 +144,7 @@ pub fn Player::right_sample(Self, Int32) -> Double
 pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Bool
-pub fn Player::set_tempo(Self, Tempo) -> Unit raise TempoError
+pub fn Player::set_tempo(Self, @scheduler.Tempo) -> Unit raise TempoError
 pub fn Player::skipped_materials(Self) -> Int32
 pub fn Player::state(Self) -> PlayState
 pub fn Player::update(Self, Score) -> Unit raise UpdateError
@@ -169,10 +165,10 @@ pub struct Score {
 }
 pub fn Score::bpm(Self) -> Double
 pub fn Score::end(Self) -> @pattern.Rational?
-pub fn Score::from_mini(@mini.Playable) -> Self raise TempoOutOfRange
+pub fn Score::from_mini(@mini.Playable) -> Self raise @scheduler.TempoOutOfRange
 pub fn Score::kind(Self) -> ScoreKind
-pub fn[S] Score::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent], tempo~ : Tempo) -> Self
-pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : Tempo, repeat? : Bool) -> Self
+pub fn[S] Score::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent], tempo~ : @scheduler.Tempo) -> Self
+pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : @scheduler.Tempo, repeat? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub enum ScoreKind {
@@ -189,13 +185,11 @@ pub(all) struct Sounds {
   sampler : SamplerVoice
 }
 
-pub struct Tempo {
-  // private fields
-}
-pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
-pub fn Tempo::bpm(Self) -> Double
-
 // Type aliases
 pub using @scheduler {type FitError}
+
+pub using @scheduler {type Tempo}
+
+pub using @scheduler {type TempoOutOfRange}
 
 // Traits

@@ -57,13 +57,16 @@ pub fn Player::sample_at(
   score : Score,
   position : @pattern.Rational,
 ) -> Int64? {
-  match
-    score.tempo.sample_at_start(
-      position,
-      sample_rate=self.context.sample_rate().hz(),
-    ) {
-    Ok(sample) if sample >= 0L => Some(sample)
-    _ => None
+  let sample = score.tempo.sample_at_start(
+    position,
+    sample_rate=self.context.sample_rate().hz(),
+  ) catch {
+    _ => return None
+  }
+  if sample >= 0L {
+    Some(sample)
+  } else {
+    None
   }
 }
 
@@ -140,17 +143,6 @@ pub extend PlayState with Eq::{not_equal, equal}
 pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// A tempo outside 0.001..1000 BPM.
-#derive(Eq, Debug)
-pub suberror TempoOutOfRange
-
-///|
-pub fn TempoOutOfRange::message(self : TempoOutOfRange) -> String {
-  ignore(self)
-  "tempo must be 0.001..1000 BPM"
-}
-
-///|
 /// Why `Player(ctx, sounds)` refuses.
 #derive(Eq, Debug)
 pub suberror SetupError {
@@ -177,7 +169,7 @@ pub fn SetupError::message(self : SetupError) -> String {
 }
 
 ///|
-pub using @scheduler {type FitError}
+pub using @scheduler {type FitError, type Tempo, type TempoOutOfRange}
 
 ///|
 #derive(Eq, Debug)
@@ -356,16 +348,15 @@ fn Player::admit(
       }
     CallerAnswers => ()
   }
-  match
-    self.scheduler.prepare_start(
-      score.snapshot,
-      score.tempo,
-      material_limit=PLAYBACK_MATERIAL_LIMIT,
-    ) {
-    Err(Unfit(error)) => raise Unfit(error)
-    Err(MaterialLimit) => raise TooManyMaterials
-    Ok(start) => { score, start, }
+  let start = self.scheduler.prepare_start(
+    score.snapshot,
+    score.tempo,
+    material_limit=PLAYBACK_MATERIAL_LIMIT,
+  ) catch {
+    Unfit(error) => raise AdmissionError::Unfit(error)
+    MaterialLimit => raise TooManyMaterials
   }
+  { score, start, }
 }
 
 ///|
@@ -373,17 +364,15 @@ fn Player::continue_score(
   self : Player,
   score : Score,
 ) -> Unit raise UpdateError {
-  match
-    self.scheduler.accept_playback(
-      score.snapshot,
-      score.tempo,
-      material_limit=PLAYBACK_MATERIAL_LIMIT,
-    ) {
-    Err(ArrangementChanged) => raise RestartRequired
-    Err(Unfit(error)) => raise Admission(Unfit(error))
-    Err(MaterialLimit) => raise TooManyRetainedMaterials
-    Err(Transport(_)) => raise TransportRange
-    Ok(_) => ()
+  self.scheduler.accept_playback(
+    score.snapshot,
+    score.tempo,
+    material_limit=PLAYBACK_MATERIAL_LIMIT,
+  ) catch {
+    ArrangementChanged => raise RestartRequired
+    Unfit(error) => raise Admission(AdmissionError::Unfit(error))
+    MaterialLimit => raise TooManyRetainedMaterials
+    Transport(_) => raise TransportRange
   }
 }
 
@@ -505,13 +494,11 @@ pub fn Player::right_sample(self : Player, index : Int32) -> Double {
 /// Change the tempo at the next unrendered sample, keeping the musical
 /// position. A change the accepted song cannot take changes nothing.
 pub fn Player::set_tempo(self : Player, tempo : Tempo) -> Unit raise TempoError {
-  let tempo = tempo.value
   self.session = match self.session {
     Empty | Fault(_) as session => {
-      match self.scheduler.set_tempo(tempo) {
-        Ok(_) => ()
-        Err(Unfit(error)) => raise Unfit(error)
-        Err(Transport(_)) => raise TransportRange
+      self.scheduler.set_tempo(tempo) catch {
+        Unfit(error) => raise TempoError::Unfit(error)
+        Transport(_) => raise TransportRange
       }
       session
     }
@@ -526,14 +513,13 @@ pub fn Player::set_tempo(self : Player, tempo : Tempo) -> Unit raise TempoError 
 ///|
 fn AcceptedScore::at_tempo(
   self : AcceptedScore,
-  tempo : @scheduler.Tempo,
+  tempo : Tempo,
 ) -> AcceptedScore raise TempoError {
-  let start = match self.start.with_tempo(tempo) {
-    Ok(start) => start
-    Err(error) => raise Unfit(error)
+  let start = self.start.with_tempo(tempo) catch {
+    error => raise TempoError::Unfit(error)
   }
-  if start.retime() is Err(_) {
-    raise TransportRange
+  start.retime() catch {
+    _ => raise TransportRange
   }
   { ..self, start, }
 }

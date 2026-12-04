@@ -51,7 +51,7 @@ test "prop: the draft stage refuses exactly what the editor's draft refuses, wit
   let window = @scheduler.max_query_window_for(
     sample_rate=48000.0,
     block_size=128,
-  ).unwrap()
+  )
   @qc.quick_check(
     @qc.forall(gen_source(), text => {
       let draft = Some(

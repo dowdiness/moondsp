@@ -90,13 +90,14 @@ at scheduler construction. Pattern queries and voice dispatch still allocate;
 this change does not establish an allocation-free audio callback.
 
 The clock accepts 0.001–1000 BPM and rounds to the nearest 0.001 BPM (ties
-upward). Sample rates must be integral, from 1 through 384000 Hz; block sizes
-must be 1–65536, or construction returns `InvalidSampleRate` or
-`InvalidBlockSize`. These are numeric implementation bounds, not musical units.
+upward); `Tempo(bpm)` raises `TempoOutOfRange` outside that range. Sample
+rates must be integral, from 1 through 384000 Hz; block sizes must be
+1–65536, or construction raises `InvalidSampleRate` or `InvalidBlockSize`.
+These are numeric implementation bounds, not musical units.
 BPM counts beats, and one source cycle is four beats (a 4/4 bar): 120 BPM
 advances 0.5 cycles per second, so a four-step pattern plays quarter notes.
 
-Conversions use checked Int64 arithmetic and can return `TimeOutOfRange`,
+Conversions use checked Int64 arithmetic and can raise `TimeOutOfRange`,
 including when an intermediate rational conversion cannot be represented.
 An invalid tempo edit leaves the clock and active deadlines unchanged.
 
@@ -112,18 +113,18 @@ The Player-owner cutover removes the following APIs without compatibility aliase
 
 | Removed API | Replacement |
 |---|---|
-| `normalize_bpm(value)` | `Tempo::from_bpm(value)` returns `Result[Tempo, TransportError]`; read the normalized value with `Tempo::bpm()` |
-| `PatternScheduler::validate_bpm(value)` | Call `set_tempo(tempo)` with a `Tempo::from_bpm(value)` and handle its transactional `Result` |
+| `normalize_bpm(value)` | `Tempo(value)` raises `TempoOutOfRange` outside 0.001–1000 BPM; read the normalized value with `Tempo::bpm()` |
+| `PatternScheduler::validate_bpm(value)` | Call `set_tempo(tempo)` with a `Tempo(value)`; it raises `TempoError` and changes nothing on refusal |
 
 
-`Tempo::from_bpm` validates and normalizes a number, not a running clock's
+`Tempo(bpm)` validates and normalizes a number, not a running clock's
 representability. Do not replace `validate_bpm` with a pure scalar check followed
 by separate mutations. The mutating operations preflight clocks and active
 deadlines before changing anything. `accept_playback(snapshot, tempo,
 material_limit=limit)` additionally admits the snapshot against a material
-budget in the same transaction. It returns
+budget in the same transaction. It raises
 `PlaybackAdmissionError::MaterialLimit` or `Transport(error)` without changing
-anything; `restart=true` prepares against empty retained state.
+anything; `prepare_start` prepares a start against empty retained state.
 
 Queued snapshots are adopted at the next render-block boundary. After adoption,
 pending material changes wait for their own entry boundaries. Use
@@ -305,7 +306,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let pools = @scheduler.VoicePools::VoicePools()
   let lead_pool = pools.add(pool)
   let sched = try! @scheduler.PatternScheduler::PatternScheduler(
-    tempo=@scheduler.Tempo::from_bpm(120.0).unwrap(),
+    tempo=@scheduler.Tempo(120.0),
     ctx~,
     pools~,
     route=_ => lead_pool,

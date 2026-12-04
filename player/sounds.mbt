@@ -328,8 +328,8 @@ fn scheduler_with_sounds(
       Play(_, ..) => sampler_pool
     }
   }
-  guard @scheduler.Tempo::from_bpm(@mini.DEFAULT_BPM) is Ok(tempo) else {
-    abort("the default tempo is in range")
+  let tempo = @scheduler.Tempo(@mini.DEFAULT_BPM) catch {
+    _ => abort("the default tempo is in range")
   }
   let scheduler = @scheduler.PatternScheduler::PatternScheduler(
     tempo~,

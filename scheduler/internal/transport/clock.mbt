@@ -1,7 +1,6 @@
 ///|
 #derive(Eq, Debug)
 pub(all) suberror TransportError {
-  InvalidTempo
   InvalidSampleRate
   InvalidBlockSize
   TimeOutOfRange
@@ -14,9 +13,8 @@ pub extend TransportError with Eq::{not_equal, equal}
 pub extend TransportError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// Exact millibeats per minute, rounded to nearest (ties upward) on input.
-/// One cycle is `BEATS_PER_CYCLE` beats (a 4/4 bar), so 120 BPM plays
-/// 0.5 cycles per second. Supported range: 0.001 through 1000 BPM.
+/// Exact millibeats per minute. One cycle is `BEATS_PER_CYCLE` beats (a 4/4
+/// bar), so 120 BPM plays 0.5 cycles per second.
 #derive(Eq, Debug)
 pub struct Tempo {
   priv milli : Int64
@@ -29,12 +27,10 @@ pub extend Tempo with Eq::{not_equal, equal}
 pub extend Tempo with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub fn Tempo::from_bpm(bpm : Double) -> Result[Tempo, TransportError] {
-  if bpm.is_nan() || bpm.is_inf() || bpm < 0.001 || bpm > 1000.0 {
-    Err(InvalidTempo)
-  } else {
-    Ok({ milli: (bpm * 1000.0 + 0.5).to_int64(), })
-  }
+/// `milli` thousandths of a beat per minute, from 1 through 1000000: the
+/// range in which every conversion's intermediate products are checked.
+pub fn Tempo::Tempo(milli : Int64) -> Tempo {
+  { milli, }
 }
 
 ///|
@@ -66,20 +62,20 @@ pub extend Clock with @moonbitlang/core/debug.Debug::{to_repr}
 pub fn Clock::at_start(
   tempo : Tempo,
   sample_rate : Double,
-) -> Result[Clock, TransportError] {
+) -> Clock raise TransportError {
   if sample_rate.is_nan() ||
     sample_rate.is_inf() ||
     sample_rate < 1.0 ||
     sample_rate > 384000.0 ||
     sample_rate.to_int64().to_double() != sample_rate {
-    return Err(InvalidSampleRate)
+    raise InvalidSampleRate
   }
-  Ok({
+  {
     sample: 0L,
     ticks: 0L,
     scale: sample_rate.to_int64() * 60000L * BEATS_PER_CYCLE,
     tempo,
-  })
+  }
 }
 
 ///|
@@ -186,9 +182,9 @@ pub fn Clock::advance(self : Clock, count : UInt32) -> TransportError? {
 pub fn Clock::position(
   self : Clock,
   at : Int64,
-) -> Result[@pattern.Rational, TransportError] {
-  guard at >= 0L && self.reaches(at) else { return Err(TimeOutOfRange) }
-  Ok(@pattern.Rational(self.ticks_at(at), self.scale))
+) -> @pattern.Rational raise TransportError {
+  guard at >= 0L && self.reaches(at) else { raise TimeOutOfRange }
+  @pattern.Rational(self.ticks_at(at), self.scale)
 }
 
 ///|
@@ -250,9 +246,11 @@ pub struct BlockFrames {
 }
 
 ///|
-pub fn BlockFrames::new(count : Int32) -> Result[BlockFrames, TransportError] {
-  guard count >= 1 && count <= 65536 else { return Err(InvalidBlockSize) }
-  Ok({ count, })
+pub fn BlockFrames::BlockFrames(
+  count : Int32,
+) -> BlockFrames raise TransportError {
+  guard count >= 1 && count <= 65536 else { raise InvalidBlockSize }
+  { count, }
 }
 
 ///|
@@ -267,6 +265,7 @@ pub fn Clock::block_span(
 ///|
 /// Convert on the current affine segment, including endpoints of existing
 /// notes. Cancel common factors before multiplying; never wrap.
+#warnings("-result_error_return")
 pub fn Clock::sample_at(
   self : Clock,
   position : @pattern.Rational,
