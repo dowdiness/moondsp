@@ -226,12 +226,34 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
     crossfade_samples=blocks * 128,
   )
   guard swap.queue_swap(mono(saw, context)) is Ok(_) else { abort("swap") }
+  let panned = (nodes : Array[(String, @graph.DspNode)], position : Double) => {
+    stereo(
+      [
+        nodes[0],
+        ("pan", @graph.DspNode::pan("osc", position)),
+        ("out", @graph.DspNode::output("pan")),
+      ],
+      context,
+    )
+  }
+  let stereo_swap = @graph.DspHotSwap::from_graph(
+    panned(sine, -0.5),
+    crossfade_samples=blocks * 128,
+  )
+  guard stereo_swap.queue_swap(panned(saw, 0.5)) is Ok(_) else {
+    abort("stereo swap")
+  }
   let out = @dsp.AudioBuffer::filled(128)
+  let left = @dsp.AudioBuffer::filled(128)
+  let right = @dsp.AudioBuffer::filled(128)
   let outs : FixedArray[@dsp.AudioBuffer] = [out]
+  let sides : FixedArray[@dsp.AudioBuffer] = [left, right]
   let mut sum = 0.0
   for _ in 0..<blocks {
     swap.process(context, outs)
     sum = sum + out.get(64)
+    stereo_swap.process(context, sides)
+    sum = sum + left.get(32) + right.get(96)
   }
   sum
 }
