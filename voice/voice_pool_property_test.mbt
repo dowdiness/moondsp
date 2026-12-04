@@ -193,7 +193,9 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
     let gate = templates[current].slot(Gate).unwrap()
     for entry in 0..<batch.length() {
       if batch.slot(entry) == gate {
-        return Some(@voice.VoiceRejection::Graph(UnknownKey(Gate, entry=Some(entry))))
+        return Some(
+          @voice.VoiceRejection::Graph(UnknownKey(Gate, entry=Some(entry))),
+        )
       }
     }
     None
@@ -548,6 +550,46 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
 test "prop: a voice pool hands back its voices' raw mix with every non-finite sample replaced and counted" {
   @qc.quick_check_fn(
     seed => pool_replaces_what_its_mix_overflows(seed) catch { _ => false },
+    max_success=200,
+  )
+}
+
+///|
+/// Notes reuse a `NoteStart`, so a fresh one holds a handle rather than
+/// `None`: writing `Some` on every accepted note would allocate.
+fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
+  let gen = PoolGen(seed)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
+  let template = @graph.BoundTemplate::of(pool_graph(Saw, 0.002), [
+    @graph.ControlBinding::graph(
+      key=@control.Control::Note,
+      node="osc",
+      param=Frequency,
+      unit=MidiToHz,
+    ),
+    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
+  ])
+  let pool = @voice.VoicePool(template, ctx, max_voices=1 + gen.next(4))
+  let start = @voice.NoteStart()
+  let unwritten = @voice.NoteStart().handle()
+  for _ in 0..<gen.next(12) {
+    guard pool.note_on(
+        Map::from_array([(@control.Control::Note, gen.between(40.0, 80.0))]),
+        start,
+      )
+      is None else {
+      return false
+    }
+  }
+  pool.voice_state(unwritten) is Idle &&
+  pool.note_off(unwritten) is Some(_) &&
+  pool.kill(unwritten) is Some(_)
+}
+
+///|
+test "prop: a note start no note has written names no voice of any pool" {
+  @qc.quick_check_fn(
+    seed => unwritten_start_names_no_voice(seed) catch { _ => false },
     max_success=200,
   )
 }

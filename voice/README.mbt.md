@@ -38,7 +38,7 @@ compiled DSP graph execution:
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_template`, `VoicePool::process`, `VoicePool::process_with_send` |
 | **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteStart`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::kill` |
-| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::apply_voice_control`, `VoicePool::apply_voice_controls`, `apply_controls_to_voices` |
+| **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::apply_voice_control`, `VoicePool::apply_voice_controls`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
 
@@ -194,10 +194,12 @@ voice's graph for the new template, so starting a note never compiles; if
 validation or compilation fails, the previous template and bindings remain
 active. Notes already sounding keep their compiled graph and its bindings.
 
-`apply_voice_controls` and `apply_controls_to_voices` set a `ControlBatch`
+`apply_voice_controls` and `VoiceSelection::apply` set a `ControlBatch`
 staged by the pool's slots (`VoicePool::slot`) on sounding voices: each
 voice's graph checks the whole batch first, so a rejected batch changes no
-voice. A voice still playing an earlier template reads the slots through its
+voice. A batch that writes the template's `Gate` slot is refused as
+`UnknownKey(Gate, entry=Some(index))` in `last_rejection`: notes open and
+close gates. A voice still playing an earlier template reads the slots through its
 own template's targets, and refuses a key that template does not bind
 (`UnknownKey` in `last_rejection`). A value outside a target's domain,
 voice-frame cells included, rejects the batch; the pool of the voice that

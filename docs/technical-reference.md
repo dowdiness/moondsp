@@ -940,12 +940,13 @@ Current semantics:
     `process(...)` call
 - `write(...)` is the single-slot form of the same runtime API
 - `check_all(...)` does not mutate audible graph state.
-  Multi-voice effects use `apply_controls_to_voices`, whose voices may
-  belong to different pools: every selected voice's graph checks the batch
-  first, then every voice applies its targets, voice-frame cells included.
-  An earlier graph error takes precedence over a later stale handle, and any
-  rejection leaves all voices unchanged; the pool of the voice that refused
-  records why.
+  Multi-voice effects fill a `VoiceSelection`, preallocated for one pool's
+  voices, and `apply` a batch to it: every selected voice's graph checks the
+  batch first, then every voice applies its targets, voice-frame cells
+  included. An earlier graph error takes precedence over a later stale
+  handle, and any rejection leaves all voices unchanged; the pool records
+  why. A batch that writes the template's `Gate` slot is refused: notes open
+  and close gates.
 
 This is enough for the current compiled mono and terminal-stereo graph paths to
 support per-block parameter and gate updates from a host, UI, or future pattern
@@ -1172,7 +1173,7 @@ let active = Dsp::compile(old_template, context)
 let replacement = Dsp::compile(new_template, context)
 let hot_swap = DspHotSwap::from_graph(active, crossfade_samples=128)
 
-hot_swap.queue_swap(replacement).unwrap()
+hot_swap.queue_swap(replacement)
 hot_swap.process(context)
 ```
 
@@ -1191,7 +1192,7 @@ let topology = DspTopologyController::from_document(
   crossfade_samples=128,
 )
 
-topology.queue_topology_edit(GraphTopologyEdit::Replace("gain", DspNode::gain("src", 0.5))).unwrap()
+topology.queue_topology_edit(GraphTopologyEdit::Replace("gain", DspNode::gain("src", 0.5)))
 topology.process(context)
 ```
 
@@ -1203,19 +1204,19 @@ Current semantics:
   context, crossfade_samples?, channels?)` raises `TopologyControllerError`:
   `Bindings(ControlBindingError)` when a binding does not validate, or
   `Compile(GraphCompileError)` when the graph does not compile
-- `queue_swap(...) -> Result[Unit, HotSwapQueueError]` stages one replacement
-  graph for the next `process(...)` call; reports `SampleRateMismatch`,
+- `queue_swap(...)` stages one replacement graph for the next `process(...)`
+  call, or raises `HotSwapQueueError`: `SampleRateMismatch`,
   `BlockCapacityMismatch` or `ChannelMismatch(active, replacement)`
 - a topology controller recompiles every edit with its own channel count, so
   an edit that changes the output's count is `RecompileRejected`
-- `queue_topology_edit(...) -> Result[Unit, GraphTopologyQueueError]` /
-  `queue_topology_edits(...)` apply an ordered, name-addressed
+- `queue_topology_edit(...)` / `queue_topology_edits(...)` apply an ordered, name-addressed
   `GraphTopologyEdit` batch to the controller's `GraphDocument`, validate the
   controller's bindings again against the edited document, recompile a
   replacement graph, and stage that replacement through the inner hot-swap
-  wrapper. The batch is transactional and reports
+  wrapper. The batch is transactional and raises `GraphTopologyQueueError`:
   `InvalidEdit(GraphDocumentError)`, `InvalidBindings(ControlBindingError)`,
-  `PendingSwap`, `RecompileRejected`, or a wrapped `HotSwapQueueError`
+  `PendingSwap`, `RecompileRejected(GraphCompileError)`, or a wrapped
+  `HotSwapQueueError`
 - `InvalidEdit(error)` carries the document's error: an invalid node name, or
   `Topology(index, reason)` with the zero-based edit position in the submitted
   batch and a `GraphTopologyEditError` reason: `UnknownNode`, `DuplicateNode`,
@@ -1676,7 +1677,7 @@ admit either; every parser bounds nesting the same way.
 
 The scheduler owns the window. `@scheduler.max_query_window_for(sample_rate~,
 block_size~)` returns a `@pattern.QueryWindow`, which is always positive, or
-fails when the scheduler cannot run that format. A `PatternScheduler` computes
+raises when the scheduler cannot run that format. A `PatternScheduler` computes
 its own window once, when it is created, and the player reads it with
 `max_query_window()`. The live editor gets the same window for the player's
 format through `Draft::check_playback_within`. With a configured sample rate

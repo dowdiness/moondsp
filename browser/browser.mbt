@@ -136,15 +136,7 @@ pub fn tick_source(
 // ---------------------------------------------------------------------------
 
 ///|
-/// Clamp gain to safe feedback range, replacing NaN/Inf with default.
-fn bounded_feedback_gain(gain : Double) -> Double {
-  if gain.is_nan() || gain.is_inf() {
-    BROWSER_COMPILED_DEFAULT_GAIN
-  } else if gain < 0.0 {
-    0.0
-  } else if gain > BROWSER_COMPILED_MAX_FEEDBACK_GAIN {
-    BROWSER_COMPILED_MAX_FEEDBACK_GAIN
-  } else {
-    gain
-  }
+/// Whether the stereo feedback loop stays stable at loop gain `gain`.
+fn is_feedback_gain(gain : Double) -> Bool {
+  gain >= 0.0 && gain <= BROWSER_COMPILED_MAX_FEEDBACK_GAIN
 }

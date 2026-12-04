@@ -21,9 +21,6 @@ const BROWSER_TEST_FEEDBACK_DEFAULT_GAIN : Double = 0.3
 const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 
 ///|
-const BROWSER_TEST_FEEDBACK_MAX_GAIN : Double = 0.95
-
-///|
 let compiled_graph : @ref.Ref[@moondsp.Dsp[String]?] = Ref(None)
 
 ///|
@@ -72,8 +69,8 @@ pub fn process_compiled_block(
   }
   let graph = compiled_graph.val.unwrap()
   // Set each key on its own: a batch literal would allocate every block.
-  if graph.set("constant", bounded_feedback_constant(freq)) is Some(_) ||
-    graph.set("gain", bounded_feedback_gain(gain)) is Some(_) {
+  if graph.set("constant", freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE) is Some(_) ||
+    graph.set("gain", gain) is Some(_) {
     return false
   }
   graph.process(compiled_context.val.unwrap())
@@ -182,35 +179,6 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   compiled_sample_rate.val = sample_rate
   compiled_block_size.val = block_size
   true
-}
-
-///|
-fn bounded_feedback_constant(freq : Double) -> Double {
-  if freq.is_nan() || freq.is_inf() {
-    BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT
-  } else {
-    let normalized = freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE
-    if normalized < 0.0 {
-      0.0
-    } else if normalized > 1.0 {
-      1.0
-    } else {
-      normalized
-    }
-  }
-}
-
-///|
-fn bounded_feedback_gain(gain : Double) -> Double {
-  if gain.is_nan() || gain.is_inf() {
-    BROWSER_TEST_FEEDBACK_DEFAULT_GAIN
-  } else if gain < 0.0 {
-    0.0
-  } else if gain > BROWSER_TEST_FEEDBACK_MAX_GAIN {
-    BROWSER_TEST_FEEDBACK_MAX_GAIN
-  } else {
-    gain
-  }
 }
 
 ///|

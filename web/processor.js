@@ -70,7 +70,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
               telemetrySequence: this.telemetrySequence,
             });
           } else {
-            this.postBrowserError("StereoDspHotSwap queue_swap failed");
+            this.postBrowserError("stereo DspHotSwap queue_swap failed");
           }
         }
       } else if (data.type === "queue-stereo-topology-edit") {
@@ -83,7 +83,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
               telemetrySequence: this.telemetrySequence,
             });
           } else {
-            this.postBrowserError("StereoDspTopologyController queue_topology_edit failed");
+            this.postBrowserError("stereo DspTopologyController queue_topology_edit failed");
           }
         }
       } else if (data.type === "queue-topology-edit") {
@@ -415,7 +415,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         const updated = this.wasm.set_compiled_stereo_topology_edit_level(this.gain);
         if (!updated) {
           this.fillSilence(left, right);
-          this.reportRuntimeFailure("StereoDspTopologyController browser control update failed");
+          this.reportRuntimeFailure("stereo DspTopologyController browser control update failed");
           return true;
         }
       }
@@ -425,7 +425,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
       );
       if (!processed) {
         this.fillSilence(left, right);
-        this.reportRuntimeFailure("StereoDspTopologyController browser block processing failed");
+        this.reportRuntimeFailure("stereo DspTopologyController browser block processing failed");
         return true;
       }
 
@@ -479,7 +479,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
       );
       if (!processed) {
         this.fillSilence(left, right);
-        this.reportRuntimeFailure("StereoDspHotSwap browser block processing failed");
+        this.reportRuntimeFailure("stereo DspHotSwap browser block processing failed");
         return true;
       }
 
@@ -506,7 +506,7 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
       );
       if (!processed) {
         this.fillSilence(left, right);
-        this.reportRuntimeFailure("StereoDsp browser block processing failed");
+        this.reportRuntimeFailure("stereo Dsp browser block processing failed");
         return true;
       }
 

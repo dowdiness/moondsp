@@ -169,7 +169,7 @@ async function startAudio(page, path) {
     .toBeGreaterThan(0);
 }
 
-test('browser demo first render proves StereoDsp feedback recurrence', async ({ page }) => {
+test('browser demo first render proves stereo Dsp feedback recurrence', async ({ page }) => {
   await startAudio(page, '/?freq=0&delaySamples=0');
   // The first block must already render at freq=0. A block at the processor's
   // 440 Hz default advances the oscillator phase, and freq=0 then freezes it
@@ -644,7 +644,7 @@ test('browser demo proves DspTopologyController insert delete roundtrip in the w
   expect(settledTelemetry.overallPeak).toBeCloseTo(0.5, 6);
 });
 
-test('browser demo proves StereoDspTopologyController crossfade in the worklet', async ({ page }) => {
+test('browser demo proves stereo DspTopologyController crossfade in the worklet', async ({ page }) => {
   await startAudio(page, '/?topologyEditStereo=1');
   await setRangeValue(page, '#gainSlider', 100);
   await expect(page.locator('#gainValue')).toHaveText('100');
@@ -808,7 +808,7 @@ test('browser demo proves exit deliverable FM synthesis in the worklet', async (
     .toBeGreaterThan(0.0001);
 });
 
-test('browser demo proves StereoDspHotSwap crossfade in the worklet', async ({ page }) => {
+test('browser demo proves stereo DspHotSwap crossfade in the worklet', async ({ page }) => {
   await startAudio(page, '/?hotSwapStereo=1');
   await expect
     .poll(async () => (await firstTelemetry(page))?.sequence || 0, { timeout: 10_000 })

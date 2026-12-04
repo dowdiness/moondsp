@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Preparation and queueing raise instead of returning `Result` (#349 step
+  17): `DspHotSwap::queue_swap`, `DspTopologyController::queue_topology_edit(s)`,
+  `@scheduler.max_query_window_for`, `PatternScheduler::set_tempo`,
+  `prepare_start`, `accept_playback`, `check_fits` and `sample_at`,
+  `PlaybackStart::with_tempo` and `retime`, and `Tempo::sample_at_start` and
+  `span_for_samples`. `HotSwapQueueError`, `GraphTopologyQueueError`,
+  `FitError`, `TempoError`, `PlaybackAdmissionError` and `PlaybackStartError`
+  are `suberror`s. `GraphTopologyQueueError::RecompileRejected` and
+  `VoicePoolError::CompileRejected` carry their `GraphCompileError`.
+- One `Tempo`: `@scheduler.Tempo(bpm)` raises `TempoOutOfRange` outside
+  0.001..1000 BPM and replaces `Tempo::from_bpm`; `@player` re-exports it and
+  its own `Tempo` and `TempoOutOfRange` are removed.
+- A sample player's number is a whole number from 0 (`@dsp.SampleNumber`) and
+  its slice `begin` and `end` lie in 0..1 (`@dsp.SliceFraction`). Graphs and
+  bound values outside those domains are refused; slices are no longer
+  clamped. `SamplePlayer::tick` and `process` take the parsed types.
+- `QFactor` refuses a q whose reciprocal is not finite, so biquad coefficients
+  are always finite; a biquad no longer disables itself.
+- `ControlBindingError::UnknownNode` and `InvalidParamForNode` carry the
+  index of the binding.
+- `VoiceSelection` replaces `apply_controls_to_voices`: preallocated for one
+  pool, filled with `push(handle)` and applied with `apply(batch)`, it
+  allocates nothing. `VoiceControlBatch(pool~, capacity)` is staged with
+  `clear` and `push`. `apply_voice_controls` and `VoiceSelection::apply`
+  refuse a batch that writes the template's `Gate` slot.
+- The unused `@dsp` `ChannelSpec`, `Mono` and `Stereo` types are removed;
+  `Channels` is the channel count.
+- The browser's stereo feedback proof refuses a loop gain outside 0..0.95
+  instead of clamping it; the page's loop gain slider stops at 95.
 - Pattern periods are exact and never wrap, and a pattern plays as a loop
   only when it repeats within `MAX_PERIOD` (1024) cycles, the same bound as
   control buses (#380). Previously `Rational::lcm` overflowed silently and gave

@@ -14,79 +14,68 @@ priv struct CompiledStereoProof {
 ///|
 let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
   ctx,
-) {
-  guard compile_graph(
-      try! @moondsp.GraphDocument::of([
-        ("constant", @moondsp.DspNode::constant(1.0)),
-        (
-          "osc",
-          @moondsp.DspNode::oscillator(
-            @moondsp.Waveform::Sine,
-            BROWSER_COMPILED_DEFAULT_FREQ,
-          ),
+) raise {
+  let graph = compile_graph(
+    try! @moondsp.GraphDocument::of([
+      ("constant", @moondsp.DspNode::constant(1.0)),
+      (
+        "osc",
+        @moondsp.DspNode::oscillator(
+          @moondsp.Waveform::Sine,
+          BROWSER_COMPILED_DEFAULT_FREQ,
         ),
-        ("osc_gain", @moondsp.DspNode::gain("osc", BROWSER_COMPILED_OSC_GAIN)),
-        ("base_mix", @moondsp.DspNode::mix("constant", "osc_gain")),
-        ("feedback_mix", @moondsp.DspNode::mix("base_mix", "feedback_gain")),
-        (
-          "feedback_gain",
-          @moondsp.DspNode::gain("feedback_mix", BROWSER_COMPILED_DEFAULT_GAIN),
+      ),
+      ("osc_gain", @moondsp.DspNode::gain("osc", BROWSER_COMPILED_OSC_GAIN)),
+      ("base_mix", @moondsp.DspNode::mix("constant", "osc_gain")),
+      ("feedback_mix", @moondsp.DspNode::mix("base_mix", "feedback_gain")),
+      (
+        "feedback_gain",
+        @moondsp.DspNode::gain("feedback_mix", BROWSER_COMPILED_DEFAULT_GAIN),
+      ),
+      (
+        "pan",
+        @moondsp.DspNode::pan("feedback_gain", BROWSER_COMPILED_DEFAULT_PAN),
+      ),
+      (
+        "delay",
+        @moondsp.DspNode::delay(
+          input="pan",
+          max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
+            ctx.sample_rate().hz(),
+          delay=0.0,
         ),
-        (
-          "pan",
-          @moondsp.DspNode::pan("feedback_gain", BROWSER_COMPILED_DEFAULT_PAN),
+      ),
+      (
+        "filter",
+        @moondsp.DspNode::biquad(
+          input="delay",
+          mode=@moondsp.BiquadMode::LowPass,
+          cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
+          q=BROWSER_COMPILED_FILTER_Q,
         ),
-        (
-          "delay",
-          @moondsp.DspNode::delay(
-            input="pan",
-            max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
-              ctx.sample_rate().hz(),
-            delay=0.0,
-          ),
-        ),
-        (
-          "filter",
-          @moondsp.DspNode::biquad(
-            input="delay",
-            mode=@moondsp.BiquadMode::LowPass,
-            cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
-            q=BROWSER_COMPILED_FILTER_Q,
-          ),
-        ),
-        (
-          "clip",
-          @moondsp.DspNode::clip("filter", BROWSER_COMPILED_CLIP_THRESHOLD),
-        ),
-        ("out", @moondsp.DspNode::output("clip")),
-      ]),
-      [
-        ("osc", Frequency),
-        ("feedback_gain", Amount),
-        ("pan", Position),
-        ("delay", DelayTime),
-        ("filter", Cutoff),
-      ],
-      ctx,
-      Stereo,
-    )
-    is Some(graph) &&
-    graph.slot("osc") is Some(freq) &&
-    graph.slot("feedback_gain") is Some(gain) &&
-    graph.slot("pan") is Some(pan) &&
-    graph.slot("delay") is Some(delay) &&
-    graph.slot("filter") is Some(cutoff) else {
-    return None
-  }
-  Some({
-    graph,
-    batch: @moondsp.ControlBatch(5),
-    freq,
-    gain,
-    pan,
-    delay,
-    cutoff,
-  })
+      ),
+      (
+        "clip",
+        @moondsp.DspNode::clip("filter", BROWSER_COMPILED_CLIP_THRESHOLD),
+      ),
+      ("out", @moondsp.DspNode::output("clip")),
+    ]),
+    [
+      ("osc", Frequency),
+      ("feedback_gain", Amount),
+      ("pan", Position),
+      ("delay", DelayTime),
+      ("filter", Cutoff),
+    ],
+    ctx,
+    Stereo,
+  )
+  let freq = graph.slot("osc").unwrap()
+  let gain = graph.slot("feedback_gain").unwrap()
+  let pan = graph.slot("pan").unwrap()
+  let delay = graph.slot("delay").unwrap()
+  let cutoff = graph.slot("filter").unwrap()
+  { graph, batch: @moondsp.ControlBatch(5), freq, gain, pan, delay, cutoff, }
 })
 
 ///|
@@ -99,7 +88,7 @@ pub fn init_compiled_stereo_graph(
     clear_browser_error()
     true
   } else {
-    set_browser_init_error("compiled_stereo.init")
+    set_browser_init_error("compiled_stereo.init", compiled_stereo.failure())
   }
 }
 
@@ -115,13 +104,23 @@ pub fn process_compiled_stereo_block(
   block_size : Int32,
 ) -> Bool {
   if !compiled_stereo.ensure(sample_rate, block_size) {
-    return set_browser_init_error("compiled_stereo.process")
+    return set_browser_init_error(
+      "compiled_stereo.process",
+      compiled_stereo.failure(),
+    )
+  }
+  guard is_feedback_gain(gain) else {
+    return set_browser_error_detail(
+      BROWSER_ERROR_RUNTIME_CONTROL,
+      "compiled_stereo.process",
+      "loop gain \{gain} outside 0..\{BROWSER_COMPILED_MAX_FEEDBACK_GAIN}",
+    )
   }
   let proof = compiled_stereo.graph_val()
   let batch = proof.batch
   batch.clear()
   batch.push(proof.freq, freq)
-  batch.push(proof.gain, bounded_feedback_gain(gain))
+  batch.push(proof.gain, gain)
   batch.push(proof.pan, pan)
   batch.push(proof.delay, delay_samples / sample_rate)
   batch.push(proof.cutoff, cutoff)
