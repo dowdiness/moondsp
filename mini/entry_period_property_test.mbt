@@ -39,10 +39,10 @@ test "the editor refuses what cannot loop, as compiling it does, and inspecting 
   @qc.quick_check_fn_error(
     fn(ops : Array[Int32]) raise {
       let (source, loops) = entry_period_score(ops)
-      let edited = @mini.Draft(source)
-        .check_playback_within(window)
-        .diagnostic()
-        .map(diagnostic => diagnostic.problem())
+      let edited = match @mini.Draft(source).check_playback_within(window) {
+        Ok(_) => None
+        Err(diagnostic) => Some(diagnostic.problem())
+      }
       let input = @mini.PlaybackInput::text(source)
       let compiled : @mini.SourceProblem? = try
         input.playable_within(window)

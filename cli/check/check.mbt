@@ -105,7 +105,7 @@ pub fn check(
   player : @player.Player,
 ) -> Verdict raise UnreadableSource {
   let draft = @mini.Draft(text) catch { error => raise UnreadableSource(error) }
-  let playable = match draft.playable_within(player.query_window()) {
+  let playable = match draft.check_playback_within(player.query_window()) {
     Ok(playable) => playable
     Err(diagnostic) =>
       return Refused(Unready(source_problem(text, diagnostic.problem())))

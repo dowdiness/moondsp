@@ -199,7 +199,8 @@ pub fn check_draft_within(
   draft : @mini.Draft,
   window : @pattern.QueryWindow,
 ) -> String {
-  state_json(draft.check_playback_within(window)).stringify()
+  ignore(draft.check_playback_within(window))
+  state_json(draft.state()).stringify()
 }
 
 ///|

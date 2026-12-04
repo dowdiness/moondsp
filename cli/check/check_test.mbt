@@ -55,7 +55,10 @@ test "prop: the draft stage refuses exactly what the editor's draft refuses, wit
   @qc.quick_check(
     @qc.forall(gen_source(), text => {
       let draft = Some(
-        @mini.Draft(text).check_playback_within(window).diagnostic(),
+        match @mini.Draft(text).check_playback_within(window) {
+          Ok(_) => None
+          Err(diagnostic) => Some(diagnostic)
+        },
       ) catch {
         _ => None
       }

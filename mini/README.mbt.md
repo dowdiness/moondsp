@@ -137,7 +137,7 @@ does not revive it.
 `prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
 `DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
 its captured text/version/source witnesses; subsequent edits or disposal do not
-change it. `Draft::playable_within(window)` and `PlaybackInput::playable_within(window)`
+change it. `Draft::check_playback_within(window)` and `PlaybackInput::playable_within(window)`
 return a `Playable`: lowered material a player querying at most `window` can
 afford, its `bpm()`, its `window()`, its song parts' `outline()`, and its
 `material()`, a `CompiledMaterial` that is a tracked pattern snapshot or a
@@ -180,8 +180,9 @@ revisions never wrap. `Draft(...)` raises `DraftEditError` on epoch exhaustion;
 A Draft checks every problem the author can cause while the text is edited:
 syntax and, after `check_playback_within(window)`, the player's admission
 limits over that `@pattern.QueryWindow`. `prepare_playback` never finds a new
-problem. Exact lowering runs only in `playable_within`, which admits the
-source for the player's window first and parses it once on each path, and in `PlaybackInput::lower`, which
+problem. Exact lowering runs only when a source is admitted for a window
+(`check_playback_within`, `PlaybackInput::playable_within`), once on each path,
+and in `PlaybackInput::lower`, which
 does not and is for inspecting material; the parser rejects every source it
 cannot lower, so a failure there is a compiler bug.
 
