@@ -10,17 +10,17 @@
 /// paying for buffers we never use, and keeps the API mono/stereo-agnostic
 /// (the same AnalyzedGraph shape applies to any graph variant).
 pub struct AnalyzedGraph {
-  priv template : Array[@model.DspNode]
+  priv template : Array[@model.DspNode[Int32]]
   /// Each authoring node's name, in authoring order.
   priv names : FixedArray[String]
-  priv optimized : Array[@model.DspNode]
+  priv optimized : Array[@model.DspNode[Int32]]
   priv index_map : FixedArray[Int32]
 }
 
 ///|
 fn dsp_node_array_equal(
-  left : Array[@model.DspNode],
-  right : Array[@model.DspNode],
+  left : Array[@model.DspNode[Int32]],
+  right : Array[@model.DspNode[Int32]],
 ) -> Bool {
   if left.length() != right.length() {
     return false
@@ -65,7 +65,7 @@ pub extend AnalyzedGraph with Eq::{not_equal, equal}
 /// Pair `template` with its optimize_graph result. `names[i]` names
 /// `template[i]`; the names are distinct.
 pub fn AnalyzedGraph::analyze(
-  template : Array[@model.DspNode],
+  template : Array[@model.DspNode[Int32]],
   names : FixedArray[String],
 ) -> AnalyzedGraph {
   let (optimized, index_map) = optimize_graph(template)
@@ -96,7 +96,7 @@ pub fn AnalyzedGraph::length(self : AnalyzedGraph) -> Int32 {
 pub fn AnalyzedGraph::node_at(
   self : AnalyzedGraph,
   index : Int32,
-) -> @model.DspNode {
+) -> @model.DspNode[Int32] {
   self.template[index]
 }
 
@@ -104,7 +104,7 @@ pub fn AnalyzedGraph::node_at(
 /// Return the authoring template snapshot.
 pub fn AnalyzedGraph::authoring_nodes(
   self : AnalyzedGraph,
-) -> Array[@model.DspNode] {
+) -> Array[@model.DspNode[Int32]] {
   self.template
 }
 
@@ -112,7 +112,7 @@ pub fn AnalyzedGraph::authoring_nodes(
 /// Return the optimized template snapshot.
 pub fn AnalyzedGraph::optimized_nodes(
   self : AnalyzedGraph,
-) -> Array[@model.DspNode] {
+) -> Array[@model.DspNode[Int32]] {
   self.optimized
 }
 

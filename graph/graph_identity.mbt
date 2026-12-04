@@ -45,12 +45,39 @@ pub fn GraphDocument::of(
   }
   let nodes = entries.map(entry => {
     entry.1.check_params(entry.0)
-    match entry.1.resolve(input => @model.name_position(names, input)) {
+    match by_position(entry.1, input => @model.name_position(names, input)) {
       Ok(node) => node
       Err(input) => raise MissingNodeId(input)
     }
   })
   { raw: @authoring.GraphDocument(names, nodes), }
+}
+
+///|
+/// `node` reading input `position(name)` for each input name, or the first
+/// input name whose position is -1.
+fn by_position(
+  node : DspNode,
+  position : (String) -> Int32,
+) -> Result[@model.DspNode[Int32], String] {
+  let mut missing = None
+  let positioned = @model.map_node_inputs(node.node, input => {
+    let at = position(input)
+    if at < 0 && missing is None {
+      missing = Some(input)
+    }
+    at
+  })
+  match missing {
+    Some(input) => Err(input)
+    None => Ok(positioned)
+  }
+}
+
+///|
+/// `raw` reading, for each input position, the node `names` names there.
+fn by_name(raw : @model.DspNode[Int32], names : FixedArray[String]) -> DspNode {
+  { node: @model.map_node_inputs(raw, input => names[input]), }
 }
 
 ///|
@@ -67,7 +94,7 @@ pub fn GraphDocument::length(self : GraphDocument) -> Int32 {
 /// Each node with its name, in authoring order.
 pub fn GraphDocument::entries(self : GraphDocument) -> Array[(String, DspNode)] {
   let names = self.raw.names()
-  self.raw.nodes().mapi((i, node) => (names[i], DspNode::named(node, names)))
+  self.raw.nodes().mapi((i, node) => (names[i], by_name(node, names)))
 }
 
 ///|
@@ -75,7 +102,7 @@ pub fn GraphDocument::entries(self : GraphDocument) -> Array[(String, DspNode)] 
 pub fn GraphDocument::node(self : GraphDocument, name : String) -> DspNode? {
   let position = self.raw.position(name)
   guard position >= 0 else { return None }
-  Some(DspNode::named(self.raw.nodes()[position], self.raw.names()))
+  Some(by_name(self.raw.nodes()[position], self.raw.names()))
 }
 
 ///|

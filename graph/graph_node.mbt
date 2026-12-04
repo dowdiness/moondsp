@@ -2,37 +2,7 @@
 /// A graph node whose inputs name other nodes. Only `GraphDocument::of`
 /// checks the names.
 pub struct DspNode {
-  /// The node reading its input `i` at position `i`.
-  priv body : @model.DspNode
-  /// Each input's name, in input order.
-  priv inputs : Array[String]
-}
-
-///|
-/// The node `raw` with its input positions named by `names`.
-fn DspNode::named(raw : @model.DspNode, names : FixedArray[String]) -> DspNode {
-  let mut slot = 0
-  {
-    body: @model.map_node_inputs(raw, _ => {
-      slot += 1
-      slot - 1
-    }),
-    inputs: raw.inputs().map(input => names[input]),
-  }
-}
-
-///|
-/// This node with each input name replaced by `position(name)`, or the first
-/// input name whose position is -1.
-fn DspNode::resolve(
-  self : DspNode,
-  position : (String) -> Int32,
-) -> Result[@model.DspNode, String] {
-  let positions = self.inputs.map(position)
-  for slot, at in positions {
-    guard at >= 0 else { return Err(self.inputs[slot]) }
-  }
-  Ok(@model.map_node_inputs(self.body, slot => positions[slot]))
+  priv node : @model.DspNode[String]
 }
 
 ///|
@@ -42,7 +12,7 @@ fn DspNode::check_params(
   self : DspNode,
   name : String,
 ) -> Unit raise GraphDocumentError {
-  if @model.invalid_param(self.body) is Some((param, value)) {
+  if @model.invalid_param(self.node) is Some((param, value)) {
     raise InvalidParamValue(name, param, value)
   }
 }
@@ -50,7 +20,7 @@ fn DspNode::check_params(
 ///|
 /// Structural equality for authoring graph nodes.
 pub impl Eq for DspNode with fn equal(self, other) {
-  self.body == other.body && self.inputs == other.inputs
+  self.node == other.node
 }
 
 ///|
@@ -58,25 +28,25 @@ pub extend DspNode with Eq::{not_equal, equal}
 
 ///|
 pub fn DspNode::kind(self : DspNode) -> DspNodeKind {
-  self.body.kind()
+  self.node.kind()
 }
 
 ///|
 /// The names of the node's inputs, in input order.
 pub fn DspNode::inputs(self : DspNode) -> Array[String] {
-  self.inputs.copy()
+  self.node.inputs()
 }
 
 ///|
 /// Create a constant-value node.
 pub fn DspNode::constant(value : Double) -> DspNode {
-  { body: @model.DspNode::constant(value), inputs: [], }
+  { node: @model.DspNode::constant(value), }
 }
 
 ///|
 /// Create an oscillator node with a fixed frequency.
 pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
-  { body: @model.DspNode::oscillator(waveform, freq), inputs: [], }
+  { node: @model.DspNode::oscillator(waveform, freq), }
 }
 
 ///|
@@ -87,16 +57,13 @@ pub fn DspNode::oscillator_from(
   waveform : Waveform,
   phase? : String,
 ) -> DspNode {
-  {
-    body: @model.DspNode::oscillator_from(0, waveform, phase?=phase.map(_ => 1)),
-    inputs: [input, ..phase],
-  }
+  { node: @model.DspNode::oscillator_from(input, waveform, phase?), }
 }
 
 ///|
 /// Create a white-noise source node.
 pub fn DspNode::noise(seed : UInt32) -> DspNode {
-  { body: @model.DspNode::noise(seed), inputs: [], }
+  { node: @model.DspNode::noise(seed), }
 }
 
 ///|
@@ -112,8 +79,7 @@ pub fn DspNode::sample_player(
   end? : Double,
 ) -> DspNode {
   {
-    body: @model.DspNode::sample_player(number~, pitch~, speed~, begin?, end?),
-    inputs: [],
+    node: @model.DspNode::sample_player(number~, pitch~, speed~, begin?, end?),
   }
 }
 
@@ -125,10 +91,7 @@ pub fn DspNode::adsr(
   sustain~ : Double,
   release~ : Double,
 ) -> DspNode {
-  {
-    body: @model.DspNode::adsr(attack~, decay~, sustain~, release~),
-    inputs: [],
-  }
+  { node: @model.DspNode::adsr(attack~, decay~, sustain~, release~), }
 }
 
 ///|
@@ -139,10 +102,7 @@ pub fn DspNode::biquad(
   cutoff_hz~ : Double,
   q~ : Double,
 ) -> DspNode {
-  {
-    body: @model.DspNode::biquad(input=0, mode~, cutoff_hz~, q~),
-    inputs: [input],
-  }
+  { node: @model.DspNode::biquad(input~, mode~, cutoff_hz~, q~), }
 }
 
 ///|
@@ -153,16 +113,13 @@ pub fn DspNode::delay(
   delay? : Double,
   feedback? : Double,
 ) -> DspNode {
-  {
-    body: @model.DspNode::delay(input=0, max_delay~, delay?, feedback?),
-    inputs: [input],
-  }
+  { node: @model.DspNode::delay(input~, max_delay~, delay?, feedback?), }
 }
 
 ///|
 /// Create an in-place gain node from one upstream node.
 pub fn DspNode::gain(input : String, amount : Double) -> DspNode {
-  { body: @model.DspNode::gain(0, amount), inputs: [input], }
+  { node: @model.DspNode::gain(input, amount), }
 }
 
 ///|
@@ -172,45 +129,42 @@ pub fn DspNode::envelope_gain(
   envelope~ : String,
   amount~ : Double,
 ) -> DspNode {
-  {
-    body: @model.DspNode::envelope_gain(input=0, envelope=1, amount~),
-    inputs: [input, envelope],
-  }
+  { node: @model.DspNode::envelope_gain(input~, envelope~, amount~), }
 }
 
 ///|
 /// Create a sample-wise multiply node from two upstream nodes.
 pub fn DspNode::mul(left : String, right : String) -> DspNode {
-  { body: @model.DspNode::mul(0, 1), inputs: [left, right], }
+  { node: @model.DspNode::mul(left, right), }
 }
 
 ///|
 /// Create a mix node from two upstream nodes.
 pub fn DspNode::mix(left : String, right : String) -> DspNode {
-  { body: @model.DspNode::mix(0, 1), inputs: [left, right], }
+  { node: @model.DspNode::mix(left, right), }
 }
 
 ///|
 /// Create a clip node from one upstream node.
 pub fn DspNode::clip(input : String, threshold : Double) -> DspNode {
-  { body: @model.DspNode::clip(0, threshold), inputs: [input], }
+  { node: @model.DspNode::clip(input, threshold), }
 }
 
 ///|
 /// Mark the final output node, mono or stereo as its input is.
 pub fn DspNode::output(input : String) -> DspNode {
-  { body: @model.DspNode::output(0), inputs: [input], }
+  { node: @model.DspNode::output(input), }
 }
 
 ///|
 /// Create a pan node: one mono upstream node, panned to stereo.
 pub fn DspNode::pan(input : String, position : Double) -> DspNode {
-  { body: @model.DspNode::pan(0, position), inputs: [input], }
+  { node: @model.DspNode::pan(input, position), }
 }
 
 ///|
 /// Create a fixed-policy stereo-to-mono fold-down node from one stereo
 /// upstream node.
 pub fn DspNode::stereo_mixdown(input : String) -> DspNode {
-  { body: @model.DspNode::stereo_mixdown(0), inputs: [input], }
+  { node: @model.DspNode::stereo_mixdown(input), }
 }

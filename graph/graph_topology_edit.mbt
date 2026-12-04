@@ -50,7 +50,7 @@ fn GraphTopologyEdit::apply_to(
       node.check_params(name)
       let end = raw.length()
       match
-        node.resolve(input => {
+        by_position(node, input => {
           if input == name {
             end
           } else {
@@ -65,7 +65,7 @@ fn GraphTopologyEdit::apply_to(
       let position = raw.position(name)
       guard position >= 0 else { raise Topology(index, UnknownNode(name)) }
       node.check_params(name)
-      match node.resolve(input => raw.position(input)) {
+      match by_position(node, input => raw.position(input)) {
         Ok(resolved) => raw.replace(position, resolved)
         Err(input) => raise Topology(index, UnknownInput(name, input))
       }

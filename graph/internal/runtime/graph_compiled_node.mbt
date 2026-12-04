@@ -65,7 +65,7 @@ priv enum CompiledNode {
 /// parameters are in their domains at `sample_rate`; the state reads its
 /// inputs from the first lanes `lanes`, in input order.
 fn compile_node(
-  node : DspNode,
+  node : DspNode[Int32],
   channels : Channels,
   lanes : Array[Int32],
   samples : @dsp.SampleStore,
@@ -246,7 +246,7 @@ fn CompiledNode::assign(
 /// this was compiled from, at the graph's `sample_rate`. Allocates nothing.
 fn CompiledNode::reset(
   self : CompiledNode,
-  source : DspNode,
+  source : DspNode[Int32],
   sample_rate : @dsp.SampleRate,
 ) -> Unit {
   match (self, source) {

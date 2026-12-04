@@ -6,7 +6,7 @@
 pub struct CompiledGraph {
   priv compile_sample_rate : @dsp.SampleRate
   /// Each compiled node's model node, whose parameters `reset` restores.
-  priv template : FixedArray[@model.DspNode]
+  priv template : FixedArray[@model.DspNode[Int32]]
   /// Each compiled node's channel count.
   priv channels : FixedArray[Channels]
   /// Each authoring node's name, in authoring order.
@@ -183,7 +183,7 @@ pub fn CompiledGraph::compiled_buffer_capacity(self : CompiledGraph) -> Int32 {
 ///|
 fn visit_graph_node_with_feedback(
   index : Int32,
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   marks : FixedArray[Int32],
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, Int32)],
@@ -202,7 +202,7 @@ fn visit_graph_node_with_feedback(
 ///|
 fn visit_graph_dependencies_with_feedback(
   index : Int32,
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   marks : FixedArray[Int32],
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, Int32)],
@@ -219,7 +219,7 @@ fn visit_graph_input_with_feedback(
   input : Int32,
   target_index : Int32,
   target_slot : Int32,
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   marks : FixedArray[Int32],
   order : Array[Int32],
   feedback_edges : Array[(Int32, Int32, Int32)],
@@ -233,7 +233,7 @@ fn visit_graph_input_with_feedback(
 }
 
 ///|
-fn find_single_output_index(nodes : Array[DspNode]) -> Int32? {
+fn find_single_output_index(nodes : Array[DspNode[Int32]]) -> Int32? {
   let mut output_index = -1
   for index = 0; index < nodes.length(); index = index + 1 {
     if nodes[index].kind() is Output {

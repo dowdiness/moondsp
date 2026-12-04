@@ -7,7 +7,7 @@
 /// existing array, and binary ops merge two arrays when they originate
 /// from different sources.
 pub struct GraphBuilder {
-  priv nodes_ : Array[@model.DspNode]
+  priv nodes_ : Array[@model.DspNode[Int32]]
   priv index : Int32
 }
 
@@ -31,8 +31,8 @@ pub fn GraphBuilder::document(
 /// Merge `source` nodes into `target`, remapping indices by the target
 /// length.  Returns the offset applied (0 when arrays are identical).
 fn merge_into(
-  target : Array[@model.DspNode],
-  source : Array[@model.DspNode],
+  target : Array[@model.DspNode[Int32]],
+  source : Array[@model.DspNode[Int32]],
 ) -> Int32 {
   if physical_equal(target, source) {
     return 0

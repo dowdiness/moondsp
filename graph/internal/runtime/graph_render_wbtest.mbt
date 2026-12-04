@@ -86,7 +86,7 @@ fn RenderGen::waveform(self : RenderGen) -> @dsp.Waveform {
 
 ///|
 /// A node reading no input.
-fn RenderGen::source(self : RenderGen) -> DspNode {
+fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
   match self.next(5) {
     0 => DspNode::constant(self.level())
     1 =>
@@ -121,8 +121,8 @@ fn RenderGen::source(self : RenderGen) -> DspNode {
 /// A random acyclic graph of every node kind and channel count whose nodes
 /// all reach its output, and whether the output is stereo. Each node reads
 /// only earlier nodes, half the time the latest, so long chains are common.
-fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode], Bool) {
-  let nodes : Array[DspNode] = [self.source()]
+fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
+  let nodes : Array[DspNode[Int32]] = [self.source()]
   let stereo = [false]
   for _ in 0..<self.next(12) {
     let monos = Array::makei(nodes.length(), i => i).filter(i => !stereo[i])
@@ -227,7 +227,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode], Bool) {
     }
   }
   let position = Array::make(nodes.length(), -1)
-  let kept : Array[DspNode] = []
+  let kept : Array[DspNode[Int32]] = []
   for index, node in nodes {
     if reached[index] {
       position[index] = kept.length()
@@ -276,7 +276,7 @@ fn render_store(gen : RenderGen) -> @dsp.SampleStore {
 /// The same retunes and gates on each of `graphs`, instances of `nodes`.
 fn RenderGen::retune_and_gate(
   self : RenderGen,
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   names : FixedArray[String],
   graphs : Array[CompiledGraph],
 ) -> Unit {
@@ -428,7 +428,7 @@ test "prop: fold_constant folds exactly a Mul or Mix of two constants" {
 ///|
 /// A random acyclic graph, or a `Mul` or `Mix` of a constant and a constant
 /// or an oscillator read by a gain.
-fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode], Bool) {
+fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
   guard self.next(2) == 0 else { return self.acyclic_graph() }
   let other = if self.next(2) == 0 {
     DspNode::constant(self.level())

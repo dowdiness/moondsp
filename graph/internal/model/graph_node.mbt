@@ -25,28 +25,28 @@ pub let all_graph_params : FixedArray[GraphParam] = [
 pub const NYQUIST_RATIO : Double = 0.5
 
 ///|
-/// A graph node: its kind's inputs, as authoring positions, and parameters.
-/// A node is a value: `with_param` gives a node with one parameter changed.
-pub(all) enum DspNode {
+/// A graph node: its kind's inputs, each an `I`, and parameters. A node is a
+/// value: `with_param` gives a node with one parameter changed.
+pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Oscillator(waveform~ : Waveform, frequency~ : Double)
-  OscillatorFrom(input~ : Int32, waveform~ : Waveform, phase~ : Int32?)
+  OscillatorFrom(input~ : I, waveform~ : Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
-  Biquad(input~ : Int32, mode~ : BiquadMode, cutoff~ : Double, q~ : Double)
+  Biquad(input~ : I, mode~ : BiquadMode, cutoff~ : Double, q~ : Double)
   Delay(
-    input~ : Int32,
+    input~ : I,
     max_delay~ : Double,
     delay_time~ : Double,
     feedback~ : Double,
   )
-  Gain(input~ : Int32, envelope~ : Int32?, amount~ : Double)
-  Mul(left~ : Int32, right~ : Int32)
-  Mix(left~ : Int32, right~ : Int32)
-  Clip(input~ : Int32, threshold~ : Double)
-  Output(input~ : Int32)
-  Pan(input~ : Int32, position~ : Double)
-  StereoMixDown(input~ : Int32)
+  Gain(input~ : I, envelope~ : I?, amount~ : Double)
+  Mul(left~ : I, right~ : I)
+  Mix(left~ : I, right~ : I)
+  Clip(input~ : I, threshold~ : Double)
+  Output(input~ : I)
+  Pan(input~ : I, position~ : Double)
+  StereoMixDown(input~ : I)
   SamplePlayer(
     number~ : Double,
     pitch~ : Double,
@@ -69,7 +69,7 @@ fn same_value(left : Double, right : Double) -> Bool {
 
 ///|
 /// Structural equality for authoring graph nodes.
-pub impl Eq for DspNode with fn equal(self, other) {
+pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
   match (self, other) {
     (Constant(value~), Constant(value=other_value)) =>
       same_value(value, other_value)
@@ -163,7 +163,7 @@ pub impl Eq for DspNode with fn equal(self, other) {
 pub extend DspNode with Eq::{not_equal, equal}
 
 ///|
-pub fn DspNode::kind(self : DspNode) -> DspNodeKind {
+pub fn[I] DspNode::kind(self : DspNode[I]) -> DspNodeKind {
   match self {
     Constant(_) => Constant
     Oscillator(_) | OscillatorFrom(_) => Oscillator
@@ -184,7 +184,7 @@ pub fn DspNode::kind(self : DspNode) -> DspNodeKind {
 
 ///|
 /// The node's inputs, in input order.
-pub fn DspNode::inputs(self : DspNode) -> Array[Int32] {
+pub fn[I] DspNode::inputs(self : DspNode[I]) -> Array[I] {
   match self {
     Constant(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => []
     Oscillator(_) => []
@@ -211,9 +211,15 @@ pub fn DspNode::inputs(self : DspNode) -> Array[Int32] {
 ///|
 /// `node` reading input `f(input)` for each input, `f` applied in input
 /// order.
-pub fn map_node_inputs(node : DspNode, f : (Int32) -> Int32) -> DspNode {
+pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
   match node {
-    Constant(_) | Oscillator(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => node
+    Constant(value~) => Constant(value~)
+    Oscillator(waveform~, frequency~) => Oscillator(waveform~, frequency~)
+    Noise(seed~) => Noise(seed~)
+    Adsr(attack~, decay~, sustain~, release~) =>
+      Adsr(attack~, decay~, sustain~, release~)
+    SamplePlayer(number~, pitch~, speed~, begin~, end~) =>
+      SamplePlayer(number~, pitch~, speed~, begin~, end~)
     OscillatorFrom(input~, waveform~, phase~) => {
       let input = f(input)
       OscillatorFrom(input~, waveform~, phase=phase.map(f))
@@ -243,30 +249,30 @@ pub fn map_node_inputs(node : DspNode, f : (Int32) -> Int32) -> DspNode {
 
 ///|
 /// Create a constant-value node.
-pub fn DspNode::constant(value : Double) -> DspNode {
+pub fn[I] DspNode::constant(value : Double) -> DspNode[I] {
   Constant(value~)
 }
 
 ///|
 /// Create an oscillator node with a fixed frequency.
-pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
+pub fn[I] DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode[I] {
   Oscillator(waveform~, frequency=freq)
 }
 
 ///|
 /// Create an oscillator node that reads its frequency from node `input` and,
 /// when given, its phase offset from node `phase`.
-pub fn DspNode::oscillator_from(
-  input : Int32,
+pub fn[I] DspNode::oscillator_from(
+  input : I,
   waveform : Waveform,
-  phase? : Int32,
-) -> DspNode {
+  phase? : I,
+) -> DspNode[I] {
   OscillatorFrom(input~, waveform~, phase~)
 }
 
 ///|
 /// Create a white-noise source node.
-pub fn DspNode::noise(seed : UInt32) -> DspNode {
+pub fn[I] DspNode::noise(seed : UInt32) -> DspNode[I] {
   Noise(seed~)
 }
 
@@ -276,100 +282,100 @@ pub fn DspNode::noise(seed : UInt32) -> DspNode {
 /// from `begin` to `end` as fractions of the waveform. At the waveform's root
 /// pitch and speed 1 it plays the waveform as recorded; a number with no
 /// waveform plays silence.
-pub fn DspNode::sample_player(
+pub fn[I] DspNode::sample_player(
   number~ : Double,
   pitch~ : Double,
   speed~ : Double,
   begin~ : Double = 0.0,
   end~ : Double = 1.0,
-) -> DspNode {
+) -> DspNode[I] {
   SamplePlayer(number~, pitch~, speed~, begin~, end~)
 }
 
 ///|
 /// Create an ADSR envelope source node; times are in seconds.
-pub fn DspNode::adsr(
+pub fn[I] DspNode::adsr(
   attack~ : Double,
   decay~ : Double,
   sustain~ : Double,
   release~ : Double,
-) -> DspNode {
+) -> DspNode[I] {
   Adsr(attack~, decay~, sustain~, release~)
 }
 
 ///|
 /// Create a fixed-parameter biquad node from one upstream node.
-pub fn DspNode::biquad(
-  input~ : Int32,
+pub fn[I] DspNode::biquad(
+  input~ : I,
   mode~ : BiquadMode,
   cutoff_hz~ : Double,
   q~ : Double,
-) -> DspNode {
+) -> DspNode[I] {
   Biquad(input~, mode~, cutoff=cutoff_hz, q~)
 }
 
 ///|
 /// Create a fixed-delay node from one upstream node; times are in seconds.
-pub fn DspNode::delay(
-  input~ : Int32,
+pub fn[I] DspNode::delay(
+  input~ : I,
   max_delay~ : Double,
   delay~ : Double = max_delay,
   feedback~ : Double = 0.0,
-) -> DspNode {
+) -> DspNode[I] {
   Delay(input~, max_delay~, delay_time=delay, feedback~)
 }
 
 ///|
 /// Create an in-place gain node from one upstream node.
-pub fn DspNode::gain(input : Int32, amount : Double) -> DspNode {
+pub fn[I] DspNode::gain(input : I, amount : Double) -> DspNode[I] {
   Gain(input~, envelope=None, amount~)
 }
 
 ///|
 /// Create a gain node with envelope modulation from two upstream nodes.
 /// The output is: input_signal * envelope_buffer * amount.
-pub fn DspNode::envelope_gain(
-  input~ : Int32,
-  envelope~ : Int32,
+pub fn[I] DspNode::envelope_gain(
+  input~ : I,
+  envelope~ : I,
   amount~ : Double,
-) -> DspNode {
+) -> DspNode[I] {
   Gain(input~, envelope=Some(envelope), amount~)
 }
 
 ///|
 /// Create a sample-wise multiply node from two upstream nodes.
-pub fn DspNode::mul(left : Int32, right : Int32) -> DspNode {
+pub fn[I] DspNode::mul(left : I, right : I) -> DspNode[I] {
   Mul(left~, right~)
 }
 
 ///|
 /// Create a mix node from two upstream nodes.
-pub fn DspNode::mix(left : Int32, right : Int32) -> DspNode {
+pub fn[I] DspNode::mix(left : I, right : I) -> DspNode[I] {
   Mix(left~, right~)
 }
 
 ///|
 /// Create a clip node from one upstream node.
-pub fn DspNode::clip(input : Int32, threshold : Double) -> DspNode {
+pub fn[I] DspNode::clip(input : I, threshold : Double) -> DspNode[I] {
   Clip(input~, threshold~)
 }
 
 ///|
 /// Mark the final output node.
-pub fn DspNode::output(input : Int32) -> DspNode {
+pub fn[I] DspNode::output(input : I) -> DspNode[I] {
   Output(input~)
 }
 
 ///|
 /// Create a pan node: one mono upstream node, panned to stereo.
-pub fn DspNode::pan(input : Int32, position : Double) -> DspNode {
+pub fn[I] DspNode::pan(input : I, position : Double) -> DspNode[I] {
   Pan(input~, position~)
 }
 
 ///|
 /// Create a fixed-policy stereo-to-mono fold-down node from one stereo
 /// upstream node.
-pub fn DspNode::stereo_mixdown(input : Int32) -> DspNode {
+pub fn[I] DspNode::stereo_mixdown(input : I) -> DspNode[I] {
   StereoMixDown(input~)
 }
 
@@ -405,7 +411,7 @@ pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 /// The value of `node`'s `param`, or `None` when the node has no such
 /// parameter.
-pub fn param_value(node : DspNode, param : GraphParam) -> Double? {
+pub fn[I] param_value(node : DspNode[I], param : GraphParam) -> Double? {
   match (node, param) {
     (Constant(value~), Value) => Some(value)
     (Oscillator(frequency~, ..), Frequency) => Some(frequency)
@@ -432,11 +438,11 @@ pub fn param_value(node : DspNode, param : GraphParam) -> Double? {
 ///|
 /// `node` with `param` set to `value`, or `node` when it has no such
 /// parameter.
-pub fn with_param(
-  node : DspNode,
+pub fn[I] with_param(
+  node : DspNode[I],
   param : GraphParam,
   value : Double,
-) -> DspNode {
+) -> DspNode[I] {
   match (node, param) {
     (Constant(_), Value) => Constant(value~)
     (Oscillator(waveform~, ..), Frequency) =>
@@ -477,7 +483,7 @@ pub fn with_param(
 
 ///|
 /// The domain of `node`'s `param`, or `None` when the param is not settable.
-pub fn param_domain(node : DspNode, param : GraphParam) -> ParamDomain? {
+pub fn[I] param_domain(node : DspNode[I], param : GraphParam) -> ParamDomain? {
   guard param_value(node, param) is Some(_) else { return None }
   Some(
     match param {
@@ -500,7 +506,7 @@ pub fn param_domain(node : DspNode, param : GraphParam) -> ParamDomain? {
 ///|
 /// The first of `node`'s settable parameters outside its domain at every
 /// sample rate, with its value.
-pub fn invalid_param(node : DspNode) -> (GraphParam, Double)? {
+pub fn[I] invalid_param(node : DspNode[I]) -> (GraphParam, Double)? {
   for param in all_graph_params {
     guard param_domain(node, param) is Some(domain) &&
       param_value(node, param) is Some(value) else {
@@ -515,7 +521,7 @@ pub fn invalid_param(node : DspNode) -> (GraphParam, Double)? {
 
 ///|
 /// Does `node` accept SetParam on `param`?
-pub fn node_accepts_param(node : DspNode, param : GraphParam) -> Bool {
+pub fn[I] node_accepts_param(node : DspNode[I], param : GraphParam) -> Bool {
   param_value(node, param) is Some(_)
 }
 

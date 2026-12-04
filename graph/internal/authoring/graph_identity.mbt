@@ -5,7 +5,7 @@
 pub struct GraphDocument {
   priv revision : @identity.Revision
   priv names : FixedArray[String]
-  priv nodes : Array[DspNode]
+  priv nodes : Array[DspNode[Int32]]
   priv retired : Map[String, Bool]
 }
 
@@ -13,7 +13,7 @@ pub struct GraphDocument {
 /// The caller has checked the names: valid ids, distinct.
 pub fn GraphDocument::GraphDocument(
   names : FixedArray[String],
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
 ) -> GraphDocument {
   { revision: @identity.Revision::zero(), names, nodes, retired: {}, }
 }
@@ -44,7 +44,7 @@ pub fn GraphDocument::names(self : GraphDocument) -> FixedArray[String] {
 }
 
 ///|
-pub fn GraphDocument::nodes(self : GraphDocument) -> Array[DspNode] {
+pub fn GraphDocument::nodes(self : GraphDocument) -> Array[DspNode[Int32]] {
   self.nodes.copy()
 }
 
@@ -95,7 +95,7 @@ pub fn GraphDocument::with_params(
 pub fn GraphDocument::insert(
   self : GraphDocument,
   name : String,
-  node : DspNode,
+  node : DspNode[Int32],
 ) -> GraphDocument {
   let count = self.names.length()
   let nodes = self.nodes.copy()
@@ -119,7 +119,7 @@ pub fn GraphDocument::insert(
 pub fn GraphDocument::replace(
   self : GraphDocument,
   position : Int32,
-  node : DspNode,
+  node : DspNode[Int32],
 ) -> GraphDocument {
   let nodes = self.nodes.copy()
   nodes[position] = node
@@ -144,7 +144,7 @@ pub fn GraphDocument::delete(
     remap[position] = remap[input]
   }
   let names : Array[String] = Array(capacity=count - 1)
-  let nodes : Array[DspNode] = Array(capacity=count - 1)
+  let nodes : Array[DspNode[Int32]] = Array(capacity=count - 1)
   for index, node in self.nodes {
     guard index != position else { continue }
     if first_input is None && node.inputs().contains(position) {

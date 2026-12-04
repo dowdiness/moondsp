@@ -54,7 +54,7 @@ fn optimized_node_name(
 ///|
 /// `node_name(i)` names `nodes[i]` in rejections.
 fn build_graph_program(
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   names : FixedArray[String],
   context : DspContext,
   channels? : Channels,
@@ -123,7 +123,7 @@ fn build_graph_program(
 /// ignored here so diagnostics preserve compile compatibility with optimizer
 /// elimination.
 fn authoring_graph_compile_error(
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   names : FixedArray[String],
   sample_rate : @dsp.SampleRate,
 ) -> GraphCompileError? {
@@ -150,7 +150,7 @@ fn authoring_graph_compile_error(
 /// worklist. This is intentionally compile-diagnostic-local: the optimizer's
 /// equivalent raw-model helper lives in `graph/internal/template`.
 fn mark_reachable(
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   reachable : FixedArray[Bool],
   start : Int32,
 ) -> Unit {
@@ -168,7 +168,7 @@ fn mark_reachable(
 }
 
 ///|
-fn count_outputs(nodes : Array[DspNode]) -> Int32 {
+fn count_outputs(nodes : Array[DspNode[Int32]]) -> Int32 {
   for node in nodes; count = 0 {
     if node.kind() is Output {
       continue count + 1
@@ -184,7 +184,7 @@ fn count_outputs(nodes : Array[DspNode]) -> Int32 {
 /// `sample_rate`; `node_name(index)` names the node.
 fn invalid_params(
   index : Int32,
-  node : DspNode,
+  node : DspNode[Int32],
   sample_rate : @dsp.SampleRate,
   node_name : (Int32) -> String,
 ) -> GraphCompileError? {

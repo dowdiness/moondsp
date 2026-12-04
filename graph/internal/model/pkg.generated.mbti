@@ -12,63 +12,63 @@ pub const NYQUIST_RATIO : Double = 0.5
 
 pub let all_graph_params : FixedArray[@vocab.GraphParam]
 
-pub fn fold_constant(DspNode, (Int32) -> Double?) -> Double?
+pub fn fold_constant(DspNode[Int32], (Int32) -> Double?) -> Double?
 
-pub fn invalid_param(DspNode) -> (@vocab.GraphParam, Double)?
+pub fn[I] invalid_param(DspNode[I]) -> (@vocab.GraphParam, Double)?
 
-pub fn map_node_inputs(DspNode, (Int32) -> Int32) -> DspNode
+pub fn[A, B] map_node_inputs(DspNode[A], (A) -> B) -> DspNode[B]
 
 pub fn name_position(FixedArray[String], String) -> Int32
 
-pub fn node_accepts_param(DspNode, @vocab.GraphParam) -> Bool
+pub fn[I] node_accepts_param(DspNode[I], @vocab.GraphParam) -> Bool
 
-pub fn param_domain(DspNode, @vocab.GraphParam) -> ParamDomain?
+pub fn[I] param_domain(DspNode[I], @vocab.GraphParam) -> ParamDomain?
 
-pub fn param_value(DspNode, @vocab.GraphParam) -> Double?
+pub fn[I] param_value(DspNode[I], @vocab.GraphParam) -> Double?
 
-pub fn with_param(DspNode, @vocab.GraphParam, Double) -> DspNode
+pub fn[I] with_param(DspNode[I], @vocab.GraphParam, Double) -> DspNode[I]
 
 // Errors
 
 // Types and methods
-pub(all) enum DspNode {
+pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Oscillator(waveform~ : @dsp.Waveform, frequency~ : Double)
-  OscillatorFrom(input~ : Int32, waveform~ : @dsp.Waveform, phase~ : Int32?)
+  OscillatorFrom(input~ : I, waveform~ : @dsp.Waveform, phase~ : I?)
   Noise(seed~ : UInt32)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
-  Biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff~ : Double, q~ : Double)
-  Delay(input~ : Int32, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
-  Gain(input~ : Int32, envelope~ : Int32?, amount~ : Double)
-  Mul(left~ : Int32, right~ : Int32)
-  Mix(left~ : Int32, right~ : Int32)
-  Clip(input~ : Int32, threshold~ : Double)
-  Output(input~ : Int32)
-  Pan(input~ : Int32, position~ : Double)
-  StereoMixDown(input~ : Int32)
+  Biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff~ : Double, q~ : Double)
+  Delay(input~ : I, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
+  Gain(input~ : I, envelope~ : I?, amount~ : Double)
+  Mul(left~ : I, right~ : I)
+  Mix(left~ : I, right~ : I)
+  Clip(input~ : I, threshold~ : Double)
+  Output(input~ : I)
+  Pan(input~ : I, position~ : Double)
+  StereoMixDown(input~ : I)
   SamplePlayer(number~ : Double, pitch~ : Double, speed~ : Double, begin~ : Double, end~ : Double)
 }
-pub fn DspNode::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
-pub fn DspNode::biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
-pub fn DspNode::clip(Int32, Double) -> Self
-pub fn DspNode::constant(Double) -> Self
-pub fn DspNode::delay(input~ : Int32, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
-pub fn DspNode::envelope_gain(input~ : Int32, envelope~ : Int32, amount~ : Double) -> Self
-pub fn DspNode::equal(Self, Self) -> Bool
-pub fn DspNode::gain(Int32, Double) -> Self
-pub fn DspNode::inputs(Self) -> Array[Int32]
-pub fn DspNode::kind(Self) -> @vocab.DspNodeKind
-pub fn DspNode::mix(Int32, Int32) -> Self
-pub fn DspNode::mul(Int32, Int32) -> Self
-pub fn DspNode::noise(UInt32) -> Self
-pub fn DspNode::not_equal(Self, Self) -> Bool
-pub fn DspNode::oscillator(@dsp.Waveform, Double) -> Self
-pub fn DspNode::oscillator_from(Int32, @dsp.Waveform, phase? : Int32) -> Self
-pub fn DspNode::output(Int32) -> Self
-pub fn DspNode::pan(Int32, Double) -> Self
-pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
-pub fn DspNode::stereo_mixdown(Int32) -> Self
-pub impl Eq for DspNode
+pub fn[I] DspNode::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self[I]
+pub fn[I] DspNode::biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[I]
+pub fn[I] DspNode::clip(I, Double) -> Self[I]
+pub fn[I] DspNode::constant(Double) -> Self[I]
+pub fn[I] DspNode::delay(input~ : I, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[I]
+pub fn[I] DspNode::envelope_gain(input~ : I, envelope~ : I, amount~ : Double) -> Self[I]
+pub fn[I : Eq] DspNode::equal(Self[I], Self[I]) -> Bool
+pub fn[I] DspNode::gain(I, Double) -> Self[I]
+pub fn[I] DspNode::inputs(Self[I]) -> Array[I]
+pub fn[I] DspNode::kind(Self[I]) -> @vocab.DspNodeKind
+pub fn[I] DspNode::mix(I, I) -> Self[I]
+pub fn[I] DspNode::mul(I, I) -> Self[I]
+pub fn[I] DspNode::noise(UInt32) -> Self[I]
+pub fn[I : Eq] DspNode::not_equal(Self[I], Self[I]) -> Bool
+pub fn[I] DspNode::oscillator(@dsp.Waveform, Double) -> Self[I]
+pub fn[I] DspNode::oscillator_from(I, @dsp.Waveform, phase? : I) -> Self[I]
+pub fn[I] DspNode::output(I) -> Self[I]
+pub fn[I] DspNode::pan(I, Double) -> Self[I]
+pub fn[I] DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self[I]
+pub fn[I] DspNode::stereo_mixdown(I) -> Self[I]
+pub impl[I : Eq] Eq for DspNode[I]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ParamDomain {

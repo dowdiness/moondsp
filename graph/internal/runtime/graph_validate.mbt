@@ -1,6 +1,6 @@
 ///|
 /// The input whose channel count `node` passes on, if it passes one on.
-fn passed_input(node : DspNode) -> Int32? {
+fn passed_input(node : DspNode[Int32]) -> Int32? {
   match node {
     Biquad(input~, ..)
     | Delay(input~, ..)
@@ -15,7 +15,7 @@ fn passed_input(node : DspNode) -> Int32? {
 /// The channel count input `slot` of `node` needs, if any; `output` is the
 /// output's required count, if any.
 fn needed_channels(
-  node : DspNode,
+  node : DspNode[Int32],
   slot : Int32,
   output : Channels?,
 ) -> Channels? {
@@ -32,7 +32,7 @@ fn needed_channels(
 /// is 2; `marks[index]` is 1 while it is being found. A cycle of nodes that
 /// pass their input's channel count on carries no source signal and is mono.
 fn node_channels(
-  nodes : FixedArray[DspNode],
+  nodes : FixedArray[DspNode[Int32]],
   channels : FixedArray[Channels],
   marks : FixedArray[Int32],
   index : Int32,
@@ -59,7 +59,7 @@ fn node_channels(
 /// which `node_name` names; the node first by that position whose input has
 /// the wrong channel count is reported.
 fn infer_channels(
-  nodes : FixedArray[DspNode],
+  nodes : FixedArray[DspNode[Int32]],
   order : Array[Int32],
   output : Channels?,
   node_name : (Int32) -> String,
@@ -92,7 +92,7 @@ fn infer_channels(
 /// The first feedback edge into or out of the output node, naming nodes by
 /// their positions before topological ordering. Nothing reads the output.
 fn output_feedback_error(
-  nodes : FixedArray[DspNode],
+  nodes : FixedArray[DspNode[Int32]],
   order : Array[Int32],
   feedback_edges : FixedArray[(Int32, Int32, Int32)],
   node_name : (Int32) -> String,
