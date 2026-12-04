@@ -102,7 +102,7 @@ fn bench_seed_jux_voices(scheduler : PatternScheduler) -> Unit {
   )
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
-  scheduler.render_block(left, right)
+  ignore(scheduler.render_block(left, right))
 }
 
 ///|
@@ -117,7 +117,7 @@ test "bench/jux/scheduler_render" (b : @bench.T) {
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="render_block_8_jux_events", fn() {
-    scheduler.render_block(left, right)
+    ignore(scheduler.render_block(left, right))
     b.keep(pool.active_voice_count())
     b.keep(left)
     b.keep(right)
@@ -154,7 +154,7 @@ test "bench/jux/render_block" (b : @bench.T) {
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="render_block_jux_rev", fn() {
-    scheduler.render_block(left, right)
+    ignore(scheduler.render_block(left, right))
     b.keep(left)
     b.keep(right)
   })
@@ -183,22 +183,22 @@ test "bench/entries/prepared_playback" (b : @bench.T) {
   scheduler.queue_playback_snapshot(
     PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
-  scheduler.render_block(left, right)
+  ignore(scheduler.render_block(left, right))
   b.bench(name="prepared_two_materials_render", fn() {
-    scheduler.render_block(left, right)
+    ignore(scheduler.render_block(left, right))
     b.keep(left)
   })
   b.bench(name="prepared_two_materials_accept_and_render", fn() {
     scheduler.queue_playback_snapshot(
       PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
     )
-    scheduler.render_block(left, right)
+    ignore(scheduler.render_block(left, right))
     b.keep(left)
   })
   let send_left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let send_right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="prepared_two_materials_render_with_send", fn() {
-    scheduler.render_block_with_send(left, right, send_left, send_right)
+    ignore(scheduler.render_block_with_send(left, right, send_left, send_right))
     b.keep(left)
     b.keep(send_left)
   })

@@ -13,6 +13,11 @@ import {
 // Errors
 
 // Types and methods
+pub struct PlaybackRun {
+  // private fields
+}
+pub fn PlaybackRun::query(Self, @pattern.TimeSpan) -> Array[PlaybackSourcedEvent]
+
 pub struct PlaybackSnapshot {
   // private fields
 }
@@ -41,14 +46,13 @@ pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @pattern.Rational?
 pub fn PlaybackState::has_pending(Self) -> Bool
 pub fn PlaybackState::install_acceptance(Self, Self) -> Unit
-pub fn PlaybackState::is_idle(Self) -> Bool
 pub fn PlaybackState::latest(Self) -> PlaybackSnapshot?
 pub fn PlaybackState::pending_entry_count(Self) -> Int32
 pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @pattern.Rational, material_limit~ : Int32, restart~ : Bool) -> Self?
-pub fn PlaybackState::query_active_sourced_events(Self, @pattern.TimeSpan) -> Array[PlaybackSourcedEvent]
 pub fn PlaybackState::queue(Self, PlaybackSnapshot) -> Unit
 pub fn PlaybackState::reset(Self) -> Unit
 pub fn PlaybackState::skipped_entry_count(Self) -> Int32
+pub fn PlaybackState::sounding_at(Self, Int64, Int64) -> PlaybackRun?
 
 // Type aliases
 

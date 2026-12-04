@@ -699,7 +699,18 @@ fn scale(n : Int32) -> @pattern.TimeScale {
 }
 
 ///|
-test "idle playback sounds nothing from now on and stays idle" {
+fn PlaybackState::query_active_sourced_events(
+  self : PlaybackState,
+  arc : @pattern.TimeSpan,
+) -> Array[PlaybackSourcedEvent] {
+  match self.progress.run() {
+    Some(run) => run.query(arc)
+    None => []
+  }
+}
+
+///|
+test "playback sounds until a finite song ends, and nothing after" {
   @qc.quick_check_fn_error((values : (Int32?, Bool, UInt32, UInt32, UInt32)) => {
     let (lead, repeat, edit, later, span) = values
     let lead = lead.map(start => start.abs() % 8)
@@ -710,20 +721,26 @@ test "idle playback sounds nothing from now on and stays idle" {
     state.commit_pending(@pattern.Rational::from_int(0))
     state.queue(finite_occurrence_score(lead, repeat~))
     state.commit_pending(@pattern.Rational::from_int(edit))
-    state.commit_pending(@pattern.Rational::from_int(now))
-    assert_eq(state.is_idle(), !repeat && now >= 8)
-    if state.is_idle() {
-      let end_ = now + 1 + (span % 20U).reinterpret_as_int()
-      assert_eq(notes(state, now, end_), [])
-      state.commit_pending(@pattern.Rational::from_int(end_))
-      assert_true(state.is_idle())
-    } else {
-      assert_true(notes(state, now, now + 1).length() > 0)
+    match state.sounding_at(now.to_int64(), 1L) {
+      Some(run) => {
+        assert_false(!repeat && now >= 8)
+        let arc = @pattern.TimeSpan(
+          @pattern.Rational::from_int(now),
+          @pattern.Rational::from_int(now + 1),
+        )
+        assert_true(run.query(arc).length() > 0)
+      }
+      None => {
+        assert_true(!repeat && now >= 8)
+        let end_ = now + 1 + (span % 20U).reinterpret_as_int()
+        assert_eq(notes(state, now, end_), [])
+        assert_true(state.sounding_at(end_.to_int64(), 1L) is None)
+      }
     }
     true
   })
   let empty = PlaybackState()
-  assert_true(empty.is_idle())
+  assert_true(empty.sounding_at(0L, 1L) is None)
   accept(empty, [], 0)
-  assert_true(empty.is_idle())
+  assert_true(empty.sounding_at(0L, 1L) is None)
 }

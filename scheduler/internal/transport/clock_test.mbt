@@ -279,10 +279,7 @@ test "an assigned playhead stands exactly where its clock stands" {
     )
     head.assign(clock)
     assert_true(head.clock() == clock)
-    assert_true(
-      head.position(head.sample()).unwrap() ==
-      clock.position(clock.sample()).unwrap(),
-    )
+    assert_true(head.now() == clock.now())
     assert_true(
       @pattern.Rational(head.position_num(), head.position_den()) ==
       clock.position(clock.sample()).unwrap(),

@@ -58,9 +58,7 @@ block on success. Switching between them does not change dry playback.
 
 The caller owns the buffers. Each must hold at least the configured block size,
 and their backing storage must not overlap. Neither entry requires pre-cleared
-buffers. If the next transport frame cannot be represented, all supplied
-outputs are silenced, the queued snapshot remains staged, and
-`last_transport_error()` reports the failure.
+buffers. Both return the `TransportError` that silenced the block, if any.
 
 Migrate `process_snapshot_block`, `process_song_snapshot_block`, and
 `process_playback_snapshot_block` calls to `render_block`.
@@ -100,10 +98,7 @@ advances 0.5 cycles per second, so a four-step pattern plays quarter notes.
 
 Conversions use checked Int64 arithmetic and can return `TimeOutOfRange`,
 including when an intermediate rational conversion cannot be represented.
-An invalid tempo edit leaves the clock and active deadlines unchanged. Render
-conversion errors are available from `last_transport_error()` until transport
-reset. An unrepresentable event is skipped; exhaustion of the clock range
-silences the block and kills its voices without advancing the clock.
+An invalid tempo edit leaves the clock and active deadlines unchanged.
 
 Song tempo edits can continue on the browser's existing playback path. `accept_playback`
 refuses, with `ArrangementChanged`, a Playing/Paused update arranged
@@ -339,7 +334,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(active_snapshot.looping().unwrap()),
   )
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
   let refused = sched.queue_pattern_snapshot_effect(
     @scheduler.PlaybackSnapshot::pattern(replacement.looping().unwrap()),

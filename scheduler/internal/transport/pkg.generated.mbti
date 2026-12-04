@@ -34,6 +34,7 @@ pub fn Clock::at_start(Tempo, Double) -> Result[Self, TransportError]
 pub fn Clock::block_span(Self, BlockFrames, Tempo) -> @pattern.Rational
 pub fn Clock::equal(Self, Self) -> Bool
 pub fn Clock::not_equal(Self, Self) -> Bool
+pub fn Clock::now(Self) -> @pattern.Rational
 pub fn Clock::position(Self, Int64) -> Result[@pattern.Rational, TransportError]
 pub fn Clock::reset(Self) -> Self
 pub fn Clock::sample(Self) -> Int64
@@ -51,7 +52,7 @@ pub fn Playhead::assign(Self, Clock) -> Unit
 pub fn Playhead::bpm(Self) -> Double
 pub fn Playhead::clock(Self) -> Clock
 pub fn Playhead::cycle_position(Self) -> Double
-pub fn Playhead::position(Self, Int64) -> Result[@pattern.Rational, TransportError]
+pub fn Playhead::now(Self) -> @pattern.Rational
 pub fn Playhead::position_den(Self) -> Int64
 pub fn Playhead::position_num(Self) -> Int64
 pub fn Playhead::sample(Self) -> Int64

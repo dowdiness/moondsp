@@ -193,10 +193,10 @@ let zero : @pattern.Rational = @pattern.Rational::from_int(0)
 
 ///|
 /// A running entry set cannot exist without the snapshot that owns its identity.
-priv struct PlaybackRun {
-  snapshot : PlaybackSnapshot
-  mut entries : Array[EntryState]
-  mut cycle : Int64
+pub struct PlaybackRun {
+  priv snapshot : PlaybackSnapshot
+  priv mut entries : Array[EntryState]
+  priv mut cycle : Int64
 }
 
 ///|
@@ -209,12 +209,36 @@ fn PlaybackRun::PlaybackRun(
 }
 
 ///|
-fn PlaybackRun::is_idle(self : PlaybackRun) -> Bool {
+fn PlaybackRun::ended(self : PlaybackRun) -> Bool {
   guard self.snapshot.period is None else { return false }
   for entry in self.entries {
     guard entry is Skipped(_) else { return false }
   }
   true
+}
+
+///|
+priv enum Progress {
+  Unstarted
+  Sounding(PlaybackRun)
+  Ended(PlaybackRun)
+}
+
+///|
+fn PlaybackRun::progress(self : PlaybackRun) -> Progress {
+  if self.ended() {
+    Ended(self)
+  } else {
+    Sounding(self)
+  }
+}
+
+///|
+fn Progress::run(self : Progress) -> PlaybackRun? {
+  match self {
+    Unstarted => None
+    Sounding(run) | Ended(run) => Some(run)
+  }
 }
 
 ///|
@@ -244,13 +268,13 @@ fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
 
 ///|
 pub struct PlaybackState {
-  priv mut running : PlaybackRun?
+  priv mut progress : Progress
   priv mut pending : PlaybackSnapshot?
 }
 
 ///|
 pub fn PlaybackState::PlaybackState() -> PlaybackState {
-  { running: None, pending: None, }
+  { progress: Unstarted, pending: None, }
 }
 
 ///|
@@ -267,27 +291,42 @@ pub fn PlaybackState::commit_pending(
   now : @pattern.Rational,
 ) -> Unit {
   match self.pending {
-    None => if self.running is Some(run) { run.settle(now) }
+    None =>
+      if self.progress is Sounding(run) {
+        run.settle(now)
+        if run.ended() {
+          self.progress = Ended(run)
+        }
+      }
     Some(snapshot) => {
       let cycle = snapshot.cycle_at(now)
       let local_now = now - snapshot.offset_at(cycle)
-      let entries = match self.running {
+      let entries = match self.progress.run() {
         None => snapshot.start_entries()
         Some(run) => snapshot.reconcile_entries(run.settled_at(now), local_now)
       }
       settle_entries(entries, local_now)
-      self.running = Some(PlaybackRun(snapshot, entries, cycle))
+      self.progress = PlaybackRun(snapshot, entries, cycle).progress()
       self.pending = None
     }
   }
 }
 
 ///|
-pub fn PlaybackState::is_idle(self : PlaybackState) -> Bool {
-  guard self.pending is None else { return false }
-  match self.running {
-    None => true
-    Some(run) => run.is_idle()
+/// The run that sounds from musical position `num / den` on, after committing
+/// what is queued.
+pub fn PlaybackState::sounding_at(
+  self : PlaybackState,
+  num : Int64,
+  den : Int64,
+) -> PlaybackRun? {
+  if self.pending is None && !(self.progress is Sounding(_)) {
+    return None
+  }
+  self.commit_pending(@pattern.Rational(num, den))
+  match self.progress {
+    Sounding(run) => Some(run)
+    Unstarted | Ended(_) => None
   }
 }
 
@@ -303,10 +342,11 @@ pub fn PlaybackState::prepare_acceptance(
 ) -> PlaybackState? {
   guard snapshot.material_count() <= material_limit else { return None }
   let proposed = PlaybackState()
-  proposed.running = if restart { None } else { self.running }
+  proposed.progress = if restart { Unstarted } else { self.progress }
   proposed.pending = Some(snapshot)
   proposed.commit_pending(now)
-  guard proposed.running is Some(run) && run.entries.length() <= material_limit else {
+  guard proposed.progress.run() is Some(run) &&
+    run.entries.length() <= material_limit else {
     return None
   }
   Some(proposed)
@@ -333,9 +373,9 @@ pub fn PlaybackState::finite_end(self : PlaybackState) -> @pattern.Rational? {
   match self.pending {
     Some(pending) => pending.finite_end
     None =>
-      match self.running {
-        Some(run) => run.snapshot.finite_end
-        None => None
+      match self.progress {
+        Sounding(run) | Ended(run) => run.snapshot.finite_end
+        Unstarted => None
       }
   }
 }
@@ -345,7 +385,7 @@ pub fn PlaybackState::finite_end(self : PlaybackState) -> @pattern.Rational? {
 pub fn PlaybackState::latest(self : PlaybackState) -> PlaybackSnapshot? {
   match self.pending {
     Some(pending) => Some(pending)
-    None => self.running.map(run => run.snapshot)
+    None => self.progress.run().map(run => run.snapshot)
   }
 }
 
@@ -355,20 +395,20 @@ pub fn PlaybackState::install_acceptance(
   self : PlaybackState,
   proposed : PlaybackState,
 ) -> Unit {
-  self.running = proposed.running
+  self.progress = proposed.progress
   self.pending = proposed.pending
 }
 
 ///|
 pub fn PlaybackState::reset(self : PlaybackState) -> Unit {
-  self.running = None
+  self.progress = Unstarted
   self.pending = None
 }
 
 ///|
 pub fn PlaybackState::has_pending(self : PlaybackState) -> Bool {
   guard self.pending is None else { return true }
-  match self.running {
+  match self.progress.run() {
     Some(run) => run.entries.any(entry => entry.has_pending())
     None => false
   }
@@ -376,7 +416,7 @@ pub fn PlaybackState::has_pending(self : PlaybackState) -> Bool {
 
 ///|
 pub fn PlaybackState::skipped_entry_count(self : PlaybackState) -> Int32 {
-  match self.running {
+  match self.progress.run() {
     None => 0
     Some(run) => run.entries.iter().filter(entry => entry.is_skipped()).count()
   }
@@ -385,7 +425,7 @@ pub fn PlaybackState::skipped_entry_count(self : PlaybackState) -> Int32 {
 ///|
 /// Accepted material changes still waiting for a reserved entry boundary.
 pub fn PlaybackState::pending_entry_count(self : PlaybackState) -> Int32 {
-  match self.running {
+  match self.progress.run() {
     None => 0
     Some(run) => run.entries.iter().filter(entry => entry.has_pending()).count()
   }
@@ -395,7 +435,7 @@ pub fn PlaybackState::pending_entry_count(self : PlaybackState) -> Int32 {
 /// Split at repetition boundaries, rebuilding the next repetition from the
 /// latest accepted snapshot even if the boundary falls inside an audio block.
 /// Queries never mutate the owner; a subsequent query of the same span agrees.
-fn PlaybackRun::query(
+pub fn PlaybackRun::query(
   self : PlaybackRun,
   arc : @pattern.TimeSpan,
 ) -> Array[PlaybackSourcedEvent] {
@@ -430,17 +470,6 @@ fn PlaybackRun::query(
     cursor = end_
   }
   result
-}
-
-///|
-pub fn PlaybackState::query_active_sourced_events(
-  self : PlaybackState,
-  arc : @pattern.TimeSpan,
-) -> Array[PlaybackSourcedEvent] {
-  match self.running {
-    None => []
-    Some(run) => run.query(arc)
-  }
 }
 
 ///|

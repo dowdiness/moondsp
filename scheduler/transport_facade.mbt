@@ -333,13 +333,9 @@ pub fn PatternScheduler::accept_playback(
     Err(error) => return Err(Transport(error))
     Ok(plan) => plan
   }
-  let now = match plan.clock.position(plan.clock.sample()) {
-    Err(error) => return Err(Transport(error))
-    Ok(now) => now
-  }
   guard self.playback_state.prepare_acceptance(
       snapshot.raw,
-      now,
+      plan.clock.now(),
       material_limit~,
       restart=false,
     )
@@ -349,13 +345,6 @@ pub fn PatternScheduler::accept_playback(
   self.apply_tempo_plan(plan)
   self.playback_state.install_acceptance(playback)
   Ok(())
-}
-
-///|
-pub fn PatternScheduler::last_transport_error(
-  self : PatternScheduler,
-) -> TransportError? {
-  self.last_error
 }
 
 ///|
@@ -371,7 +360,6 @@ pub fn PatternScheduler::sample_at(
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
   self.clock.assign(self.clock.clock().reset())
   self.carried.clear()
-  self.last_error = None
   self.active_notes.clear()
   self.playback_state.reset()
   self.rejected_notes = 0

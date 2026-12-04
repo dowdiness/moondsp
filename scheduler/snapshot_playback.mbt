@@ -17,7 +17,7 @@ pub fn PatternScheduler::accept_playback_snapshot(
   snapshot : PlaybackSnapshot,
 ) -> Unit {
   self.queue_playback_snapshot(snapshot)
-  self.commit_pending_at(self.clock.position_num(), self.clock.position_den())
+  self.playback_state.commit_pending(self.clock.now())
 }
 
 ///|
@@ -34,15 +34,4 @@ pub fn PatternScheduler::skipped_material_change_count(
   self : PatternScheduler,
 ) -> Int32 {
   self.playback_state.skipped_entry_count()
-}
-
-///|
-fn PatternScheduler::commit_pending_at(
-  self : PatternScheduler,
-  num : Int64,
-  den : Int64,
-) -> Unit {
-  if !self.playback_state.is_idle() {
-    self.playback_state.commit_pending(@pattern.Rational(num, den))
-  }
 }
