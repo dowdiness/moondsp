@@ -24,6 +24,16 @@ priv struct SongFillSpec {
 pub struct ParsedSong[C] {
   song : @song.Song[C]
   bpm : Double?
+  priv outline : Array[PartOutline]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct PartOutline {
+  id : @identity.OccurrenceId
+  name : String
+  section : String
+  span : @pattern.TimeSpan
 }
 
 ///|
@@ -80,7 +90,7 @@ pub fn parse_song(
   let song = parsed.song.map(doc => doc.lower()) catch {
     error => return Err(lowering(error).to_string())
   }
-  Ok({ song, bpm: parsed.bpm, })
+  Ok({ song, bpm: parsed.bpm, outline: parsed.outline, })
 }
 
 ///|
@@ -113,8 +123,10 @@ fn Parser::parse_song_body(
   let mut song = song_of(parts, at=song_start)
   // Names by identity, so a fill that repeats a part says which.
   let taken : Map[String, String] = Map([])
+  let sections_of : Map[String, String] = Map([])
   for spec in part_specs {
     taken[spec.identity()] = spec.name
+    sections_of[spec.identity()] = spec.section_name
   }
   for fill in fill_specs {
     let section = resolve_song_section(
@@ -137,6 +149,7 @@ fn Parser::parse_song_body(
         )
       }
       taken[identity] = name
+      sections_of[identity] = fill.section_name
       let section = resized_section(section, gap.duration())
       // A gap lies inside the song, so it starts at or after 0.
       let part = @song.SongPart::at(
@@ -150,7 +163,19 @@ fn Parser::parse_song_body(
     }
     song = song_of(parts, at=fill.at)
   }
-  { song, bpm: bpm_values.get(0), }
+  let outline = song
+    .occurrences()
+    .iter()
+    .map(occurrence => {
+      let identity = occurrence.id().value()
+      guard taken.get(identity) is Some(name) &&
+        sections_of.get(identity) is Some(section) else {
+        abort("every part of a Mini song is named")
+      }
+      { id: occurrence.id(), name, section, span: occurrence.span(), }
+    })
+    .collect()
+  { song, bpm: bpm_values.get(0), outline, }
 }
 
 ///|

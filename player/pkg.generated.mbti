@@ -24,7 +24,6 @@ pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
   TooManyMaterials
   CompiledForShorterBlocks
-  Faulted(FaultReason)
 }
 pub fn AdmissionError::message(Self) -> String
 
@@ -52,6 +51,12 @@ pub suberror SetupError {
 pub fn SetupError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub suberror StartError {
+  StartFaulted(FaultReason)
+}
+pub fn StartError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub suberror TempoError {
   Unfit(@scheduler.FitError)
   TransportRange
@@ -68,10 +73,17 @@ pub suberror UpdateError {
   RestartRequired
   TooManyRetainedMaterials
   TransportRange
+  Faulted(FaultReason)
 }
 pub fn UpdateError::message(Self) -> String
 
 // Types and methods
+pub struct Cue {
+  // private fields
+}
+pub fn Cue::score(Self) -> Score
+pub fn Cue::start(Self) -> Performance raise StartError
+
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
   TransportExhausted
@@ -100,6 +112,14 @@ pub(all) struct NoteVoice {
 }
 pub fn NoteVoice::template(Self) -> NoteTemplate
 
+pub struct Performance {
+  // private fields
+}
+pub fn Performance::block_size(Self) -> Int32
+pub fn Performance::left_sample(Self, Int32) -> Double
+pub fn Performance::process(Self) -> FaultReason?
+pub fn Performance::right_sample(Self, Int32) -> Double
+
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
   Empty
@@ -120,6 +140,7 @@ pub fn Player::Player(@dsp.DspContext, Sounds) -> Self raise SetupError
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::compile(Self, @mini.PlaybackInput) -> Score raise ScoreError
+pub fn Player::cue(Self, Score) -> Cue raise AdmissionError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::left_sample(Self, Int32) -> Double
 pub fn Player::mode(Self) -> ScoreKind?
@@ -129,9 +150,9 @@ pub fn Player::pause(Self) -> Unit raise PlayError
 pub fn Player::pending_materials(Self) -> Int32
 pub fn Player::play(Self) -> Unit raise PlayError
 pub fn Player::process(Self) -> FaultReason?
+pub fn Player::query_window(Self) -> @pattern.QueryWindow
 pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
-pub fn Player::restart(Self, Score) -> Unit raise AdmissionError
 pub fn Player::right_sample(Self, Int32) -> Double
 pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
@@ -155,7 +176,9 @@ pub(all) struct SamplerVoice {
 pub struct Score {
   // private fields
 }
+pub fn Score::bpm(Self) -> Double
 pub fn Score::end(Self) -> @pattern.Rational?
+pub fn Score::kind(Self) -> ScoreKind
 pub fn Score::pattern(@pattern.PlaybackPattern[@score.ScoreEvent], tempo~ : Tempo) -> Self
 pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : Tempo, repeat? : Bool) -> Self
 

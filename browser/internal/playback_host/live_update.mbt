@@ -57,9 +57,14 @@ fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
     error => return set_scheduler_parse_error(error.message())
   }
   if restart {
-    owner.restart(score) catch {
+    let cue = owner.cue(score) catch {
       error => return set_scheduler_parse_error(error.message())
     }
+    ignore(
+      cue.start() catch {
+        error => return set_scheduler_parse_error(error.message())
+      },
+    )
   } else {
     owner.update(score) catch {
       error => {
