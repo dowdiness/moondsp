@@ -76,7 +76,7 @@ test "bench/playback/sourced-query" (b : @bench.T) {
   for dense in [false, true] {
     let state = PlaybackState()
     state.queue(allocation_bench_snapshot(dense))
-    state.commit_pending(@pattern.Rational::from_int(0))
+    state.commit_pending(0L, 1L)
     b.bench(name=if dense { "dense_600_arcs" } else { "sparse_600_arcs" }, fn() {
       // Querying does not mutate the owner; no admission or arc creation here.
       for arc in arcs {

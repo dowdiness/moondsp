@@ -17,7 +17,10 @@ pub fn PatternScheduler::accept_playback_snapshot(
   snapshot : PlaybackSnapshot,
 ) -> Unit {
   self.queue_playback_snapshot(snapshot)
-  self.playback_state.commit_pending(self.clock.now())
+  self.playback_state.commit_pending(
+    self.clock.position_num(),
+    self.clock.position_den(),
+  )
 }
 
 ///|

@@ -48,7 +48,7 @@ test "authored Euclid preserves stacked notes timing and child provenance" {
     .lower()
   let state = PlaybackState()
   state.queue(PlaybackSnapshot::pattern(snapshot.looping().unwrap()))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   let whole = @pattern.TimeSpan(
     @pattern.Rational::from_int(0),
     @pattern.Rational(1L, 2L),
