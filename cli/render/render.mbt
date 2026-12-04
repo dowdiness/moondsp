@@ -190,7 +190,12 @@ fn player(bank : Map[String, Bytes]) -> @player.Player raise RenderFailure {
   )
   let (rate, player) = try {
     let rate = @moondsp.SampleRate(RATE.to_double())
-    (rate, @check.player(sample_rate=RATE, block_size=BLOCK, samples=store))
+    let context = @moondsp.DspContext(
+      sample_rate=rate,
+      block_size=BLOCK,
+      samples=store,
+    )
+    (rate, @player.Player(context, @sounds.standard()))
   } catch {
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }

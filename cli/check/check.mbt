@@ -85,13 +85,11 @@ pub fn UnreadableSource::message(self : UnreadableSource) -> String {
 pub fn player(
   sample_rate~ : Int32,
   block_size~ : Int32,
-  samples? : @moondsp.SampleStore,
 ) -> @player.Player raise UnsupportedFormat {
   try {
     let context = @moondsp.DspContext(
       sample_rate=@moondsp.SampleRate(sample_rate.to_double()),
       block_size~,
-      samples?,
     )
     @player.Player(context, @sounds.standard())
   } catch {
