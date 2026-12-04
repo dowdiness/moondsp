@@ -91,6 +91,7 @@ pub fn AudioBuffer::filled(Int32, init? : Double) -> Self
 pub fn AudioBuffer::get(Self, Int32) -> Double
 pub fn AudioBuffer::length(Self) -> Int32
 pub fn AudioBuffer::set(Self, Int32, Double) -> Unit
+pub fn AudioBuffer::view(Self) -> BufferView
 
 pub struct Biquad {
   // private fields
@@ -110,6 +111,14 @@ pub(all) enum BiquadMode {
 }
 pub fn BiquadMode::equal(Self, Self) -> Bool
 pub fn BiquadMode::not_equal(Self, Self) -> Bool
+
+pub struct BufferView {
+  // private fields
+}
+pub fn BufferView::all(Self, (Double) -> Bool raise?) -> Bool raise?
+pub fn BufferView::any(Self, (Double) -> Bool raise?) -> Bool raise?
+pub fn BufferView::get(Self, Int32) -> Double
+pub fn BufferView::length(Self) -> Int32
 
 pub struct CutoffFrequency {
   // private fields

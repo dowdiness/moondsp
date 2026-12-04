@@ -1,17 +1,24 @@
 ///|
 fn analyzed_optimized_graph(
-  nodes : Array[@model.DspNode],
-) -> (Array[@model.DspNode], FixedArray[Int32]) {
+  nodes : Array[@model.DspNode[Int32]],
+) -> (Array[@model.DspNode[Int32]], FixedArray[Int32]) {
   let analyzed = AnalyzedGraph::analyze(
-    nodes,
-    FixedArray::makei(nodes.length(), i => "n\{i}"),
+    Map(
+      nodes.mapi((i, node) => {
+        ("n\{i}", @model.map_node_inputs(node, input => "n\{input}"))
+      }),
+    ),
   )
-  (analyzed.optimized_nodes(), analyzed.index_map())
+  let index_map = analyzed.index_map()
+  (
+    analyzed.optimized_nodes(),
+    FixedArray::makei(nodes.length(), i => index_map[analyzed.position("n\{i}")]),
+  )
 }
 
 ///|
 test "fold constants: Mul(Constant, Constant) -> Constant" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0),
     @model.DspNode::constant(4.0),
     @model.DspNode::mul(0, 1),
@@ -24,7 +31,7 @@ test "fold constants: Mul(Constant, Constant) -> Constant" {
 
 ///|
 test "fold constants: Gain preserves runtime-control identity" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(10.0),
     @model.DspNode::gain(0, 0.5),
     @model.DspNode::output(1),
@@ -41,7 +48,7 @@ test "fold constants: Gain preserves runtime-control identity" {
 
 ///|
 test "fold constants: Clip preserves runtime-control identity" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(10.0),
     @model.DspNode::clip(0, 3.0),
     @model.DspNode::output(1),
@@ -58,7 +65,7 @@ test "fold constants: Clip preserves runtime-control identity" {
 
 ///|
 test "fold constants: pure arithmetic folds beneath retained Gain" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0),
     @model.DspNode::constant(4.0),
     @model.DspNode::mul(0, 1),
@@ -79,7 +86,7 @@ test "fold constants: pure arithmetic folds beneath retained Gain" {
 
 ///|
 test "fold constants: stateful nodes not folded" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
     @model.DspNode::output(0),
   ]
@@ -89,7 +96,7 @@ test "fold constants: stateful nodes not folded" {
 
 ///|
 test "dead-node elimination: removes unreachable nodes" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(1.0), // 0: reachable
     @model.DspNode::constant(999.0), // 1: dead (not referenced)
     @model.DspNode::output(0), // 2: reachable
@@ -100,7 +107,7 @@ test "dead-node elimination: removes unreachable nodes" {
 
 ///|
 test "optimize: multi-node constant subgraph collapses" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(-1.0),
     @model.DspNode::constant(200.0),
     @model.DspNode::constant(300.0),
@@ -114,7 +121,7 @@ test "optimize: multi-node constant subgraph collapses" {
 
 ///|
 test "optimize: index_map tracks original to optimized indices" {
-  let nodes : Array[@model.DspNode] = [
+  let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0), // 0 -> folds away
     @model.DspNode::constant(4.0), // 1 -> folds away
     @model.DspNode::mul(0, 1), // 2 -> becomes Constant(12.0) at index 0

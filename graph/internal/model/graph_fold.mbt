@@ -3,7 +3,7 @@
 /// `constant_of(input)`: the product of a `Mul` or the sum of a `Mix` whose
 /// inputs are both constant. Every other node keeps its runtime identity.
 pub fn fold_constant(
-  node : DspNode,
+  node : DspNode[Int32],
   constant_of : (Int32) -> Double?,
 ) -> Double? {
   match node {

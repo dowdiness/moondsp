@@ -3,8 +3,8 @@
 /// `fold_constant` folds to a finite value with a new Constant node.
 /// Returns (folded_nodes, index_map, changed).
 fn fold_constants(
-  nodes : Array[@model.DspNode],
-) -> (Array[@model.DspNode], FixedArray[Int32], Bool) {
+  nodes : Array[@model.DspNode[Int32]],
+) -> (Array[@model.DspNode[Int32]], FixedArray[Int32], Bool) {
   let n = nodes.length()
   // Bail out if nodes are not in topological order (forward references present)
   for i = 0; i < n; i = i + 1 {
@@ -14,7 +14,7 @@ fn fold_constants(
       }
     }
   }
-  let folded : Array[@model.DspNode] = []
+  let folded : Array[@model.DspNode[Int32]] = []
   let index_map = FixedArray::make(n, -1)
   let mut changed = false
   let constant_of = (input : Int32) => {
@@ -45,8 +45,8 @@ fn fold_constants(
 /// Dead-node elimination pass: removes nodes not reachable from the output.
 /// Returns (live_nodes, index_map, changed).
 fn eliminate_dead(
-  nodes : Array[@model.DspNode],
-) -> (Array[@model.DspNode], FixedArray[Int32], Bool) {
+  nodes : Array[@model.DspNode[Int32]],
+) -> (Array[@model.DspNode[Int32]], FixedArray[Int32], Bool) {
   let n = nodes.length()
   if n == 0 {
     return ([], FixedArray::make(0, -1), false)
@@ -72,7 +72,7 @@ fn eliminate_dead(
   }
   // Build compacted array
   let index_map = FixedArray::make(n, -1)
-  let live : Array[@model.DspNode] = []
+  let live : Array[@model.DspNode[Int32]] = []
   for i = 0; i < n; i = i + 1 {
     if reachable[i] {
       index_map[i] = live.length()
@@ -89,7 +89,7 @@ fn eliminate_dead(
 ///|
 /// Iteratively mark a node and its inputs as reachable using a worklist.
 fn mark_reachable(
-  nodes : Array[@model.DspNode],
+  nodes : Array[@model.DspNode[Int32]],
   reachable : FixedArray[Bool],
   start : Int32,
 ) -> Unit {
@@ -131,8 +131,8 @@ fn compose_index_maps(
 /// Returns (optimized_nodes, index_map) where index_map maps each
 /// original node index to its final optimized index (-1 if eliminated).
 fn optimize_graph(
-  nodes : Array[@model.DspNode],
-) -> (Array[@model.DspNode], FixedArray[Int32]) {
+  nodes : Array[@model.DspNode[Int32]],
+) -> (Array[@model.DspNode[Int32]], FixedArray[Int32]) {
   let n = nodes.length()
   let mut current = nodes
   let mut total_map = FixedArray::makei(n, fn(i) { i })

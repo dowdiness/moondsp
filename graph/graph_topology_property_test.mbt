@@ -161,10 +161,12 @@ fn model_edits(
             let read = entries
               .iter()
               .any(entry => entry.0 != name && entry.1.inputs().contains(name))
-            match entries[at].1.inputs() {
-              [] if read => Some(DeletedNodeHasNoInput(name))
-              inputs => {
-                let source = if inputs.length() > 0 { inputs[0] } else { name }
+            let inputs = entries[at].1.inputs()
+            let has_source = inputs.length() > 0 && inputs[0] != name
+            match (has_source, read) {
+              (false, true) => Some(DeletedNodeHasNoInput(name))
+              _ => {
+                let source = if has_source { inputs[0] } else { name }
                 entries.remove(at) |> ignore
                 for i in 0..<entries.length() {
                   entries[i] = (
@@ -239,6 +241,9 @@ fn edit_batch(
     }
     let candidates = known.filter(other => other != name)
     candidates.push("ghost")
+    if gen.next(4) == 0 {
+      candidates.push(name)
+    }
     let node = edit_node(gen, candidates, outputs=true, stereo~)
     if op == 0 && !known.contains(name) {
       known.push(name)
@@ -672,6 +677,41 @@ test "prop: edits a surviving node cannot hear leave its state and sound unchang
         _ => false
       }
     },
+    max_success=300,
+  )
+}
+
+///|
+/// A node of an acyclic document replaced by one whose first input is
+/// itself, then deleted in the same batch: the batch is refused with
+/// `DeletedNodeHasNoInput` exactly when another entry reads the node, and
+/// otherwise leaves every other entry as it was.
+fn self_reading_delete(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let start = edit_start(gen, stereo=false)
+  let at = gen.next(start.length() - 1)
+  let name = start[at].0
+  let read = start.iter().any(entry => entry.1.inputs().contains(name))
+  let document = edit_document(start)
+  let edits : Array[@graph.GraphTopologyEdit] = [
+    Replace(name, Amp(name, 0.5).build()),
+    Delete(name),
+  ]
+  let edited = document.edit(edits) catch {
+    Topology(1, DeletedNodeHasNoInput(refused)) =>
+      return read && refused == name
+    _ => return false
+  }
+  let kept = start.filter(entry => entry.0 != name)
+  !read &&
+  edited.entries().length() == kept.length() &&
+  kept.iter().all(entry => edited.node(entry.0) == Some(entry.1.build()))
+}
+
+///|
+test "prop: deleting a node that reads itself rewires nothing to it" {
+  @qc.quick_check_fn(
+    seed => self_reading_delete(seed) catch { _ => false },
     max_success=300,
   )
 }

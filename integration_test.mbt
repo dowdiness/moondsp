@@ -2296,7 +2296,7 @@ fn integration_abs_sum(buffer : @moondsp.AudioBuffer) -> Double {
 /// Copy the block `rendered` holds into `block`, which outlives the next
 /// `process`.
 fn keep_block(
-  rendered : @moondsp.AudioBuffer,
+  rendered : @moondsp.BufferView,
   block : @moondsp.AudioBuffer,
 ) -> Unit {
   for i in 0..<block.length() {

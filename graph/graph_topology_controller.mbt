@@ -43,21 +43,18 @@ pub impl Show for TopologyControllerError with fn output(self, logger) {
 pub extend TopologyControllerError with Show::{to_string, output}
 
 ///|
-/// The template `edits` make of `document` with `bindings` validated against
-/// it, or why there is none.
+/// The template `document` makes with `params` set and `edits` applied,
+/// with `bindings` validated against it, or why there is none.
 fn[K : Eq] edited_template(
-  document : @authoring.GraphDocument,
+  document : GraphDocument,
+  params : Array[(String, GraphParam, Double)],
   edits : Array[GraphTopologyEdit],
   bindings : Array[ControlBinding[K]],
-) -> Result[
-  (@authoring.GraphDocument, BoundTemplate[K]),
-  GraphTopologyQueueError,
-] {
-  let current : GraphDocument = { raw: document, }
-  let edited = current.edit(edits).raw catch {
-      error => return Err(InvalidEdit(error))
-    }
-  let template = BoundTemplate::of({ raw: edited.analyze(), }, bindings) catch {
+) -> Result[(GraphDocument, BoundTemplate[K]), GraphTopologyQueueError] {
+  let edited = document.apply(params, edits) catch {
+    error => return Err(InvalidEdit(error))
+  }
+  let template = BoundTemplate::of(AnalyzedGraph::analyze(edited), bindings) catch {
     error => return Err(InvalidBindings(error))
   }
   Ok((edited, template))
@@ -121,15 +118,13 @@ fn[K] WrittenControls::record_batch(
 }
 
 ///|
-/// `document` with the recorded values set on the parameters `slots`
-/// targets, `slots` addressing a graph compiled from `document`.
+/// Each recorded value as a `(name, param, value)` of the parameters
+/// `slots` targets, the least recently set first.
 fn[K] WrittenControls::fold(
   self : WrittenControls,
-  document : @authoring.GraphDocument,
   slots : SlotTable[K],
-) -> @authoring.GraphDocument {
-  guard self.count > 0 else { return document }
-  let params : Array[(Int32, GraphParam, Double)] = []
+) -> Array[(String, GraphParam, Double)] {
+  let params : Array[(String, GraphParam, Double)] = []
   for index in 0..<self.count {
     let slot = self.order[index]
     guard slots.row(slot) is Some(targets) else { continue }
@@ -137,7 +132,7 @@ fn[K] WrittenControls::fold(
       if targets[target] is Graph(target, unit~, scale~) {
         params.push(
           (
-            target.raw.node,
+            target.raw.name,
             target.raw.param,
             unit.convert(self.values[slot]) * scale,
           ),
@@ -145,7 +140,7 @@ fn[K] WrittenControls::fold(
       }
     }
   }
-  document.with_params(params)
+  params
 }
 
 ///|
@@ -168,7 +163,7 @@ pub struct DspTopologyController[K] {
   /// keeps the sample store (ADR-0026 Decision 2).
   priv context : DspContext
   /// The document the newest graph was compiled from.
-  priv mut document : @authoring.GraphDocument
+  priv mut document : GraphDocument
   /// What controls have set since `document`, which the next edit starts
   /// from.
   priv written : WrittenControls
@@ -185,8 +180,7 @@ pub fn[K : Eq] DspTopologyController::from_document(
   crossfade_samples~ : Int32 = 0,
   channels? : Channels,
 ) -> DspTopologyController[K] raise TopologyControllerError {
-  let document = document.raw
-  let template = BoundTemplate::of({ raw: document.analyze(), }, bindings) catch {
+  let template = BoundTemplate::of(AnalyzedGraph::analyze(document), bindings) catch {
     error => raise Bindings(error)
   }
   let graph = Dsp::compile(template, context, channels?) catch {
@@ -236,9 +230,9 @@ pub fn[K : Eq] DspTopologyController::queue_topology_edits(
   self : DspTopologyController[K],
   edits : Array[GraphTopologyEdit],
 ) -> Result[Unit, GraphTopologyQueueError] {
-  let current = self.written.fold(self.document, self.swap.newest().slots)
+  let params = self.written.fold(self.swap.newest().slots)
   let (edited, template) = match
-    edited_template(current, edits, self.bindings) {
+    edited_template(self.document, params, edits, self.bindings) {
     Ok(edited) => edited
     Err(error) => return Err(error)
   }
@@ -275,7 +269,7 @@ pub fn[K] DspTopologyController::process(
 /// overwrites it.
 pub fn[K] DspTopologyController::left(
   self : DspTopologyController[K],
-) -> AudioBuffer {
+) -> BufferView {
   self.swap.left()
 }
 
@@ -285,7 +279,7 @@ pub fn[K] DspTopologyController::left(
 /// one overwrites it.
 pub fn[K] DspTopologyController::right(
   self : DspTopologyController[K],
-) -> AudioBuffer {
+) -> BufferView {
   self.swap.right()
 }
 

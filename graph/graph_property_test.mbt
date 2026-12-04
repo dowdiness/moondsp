@@ -388,9 +388,9 @@ fn gen_stereo_feedback_graph(seed : Int32) -> @graph.GraphDocument {
 }
 
 ///|
-/// Compare two AudioBuffers sample-by-sample up to `count` samples.
+/// Compare two output views sample-by-sample up to `count` samples.
 /// Returns true if all samples are identical (bitwise equal).
-fn buffers_identical(a : AudioBuffer, b : AudioBuffer, count : Int32) -> Bool {
+fn buffers_identical(a : BufferView, b : BufferView, count : Int32) -> Bool {
   for i = 0; i < count; i = i + 1 {
     if a.get(i) != b.get(i) {
       return false

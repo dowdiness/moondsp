@@ -35,19 +35,13 @@ pub extend AnalyzedGraph with Eq::{not_equal, equal}
 /// document's names and references are already checked, and the optimizer
 /// does not depend on the sample rate or block size.
 pub fn AnalyzedGraph::analyze(document : GraphDocument) -> AnalyzedGraph {
-  { raw: document.raw.analyze(), }
+  { raw: @template.AnalyzedGraph::analyze(document.entries), }
 }
 
 ///|
-/// The name of authoring position `position`.
-fn AnalyzedGraph::name_at(self : AnalyzedGraph, position : Int32) -> String {
-  self.raw.names()[position]
-}
-
-///|
-/// The names of the ADSR nodes that survived optimize_graph, in authoring
-/// order.
+/// The names of the ADSR nodes that survived optimize_graph, each once.
 pub fn AnalyzedGraph::adsr_nodes(self : AnalyzedGraph) -> ReadOnlyArray[String] {
-  let positions = self.raw.adsr_authoring_indices()
-  ReadOnlyArray::makei(positions.length(), i => self.name_at(positions[i]))
+  let positions = self.raw.adsr_positions()
+  let names = self.raw.names()
+  ReadOnlyArray::makei(positions.length(), i => names[positions[i]])
 }

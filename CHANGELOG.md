@@ -187,6 +187,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** documents hold named nodes, and positions exist only inside
+  analysis and compile (#349 step 16).
+  - Edits insert, replace and delete by name; a delete rewires only the
+    readers of the deleted node. An input that names no entry is
+    `GraphDocumentError::UnknownInput(node, input)`, naming the reading node
+    (was `MissingNodeId(input)`).
+  - The same named nodes fold, bind and compile alike whatever order they
+    were declared or edited in. Before, a constant feeding a `mul` or `mix`
+    of constants was folded away only when declared before its reader, so a
+    binding on it was accepted or refused depending on declaration order.
+    When a graph has several compile errors, the one reported no longer
+    depends on declaration order.
+  - A topology controller sets written control values on the right nodes
+    after an edit that changes declaration order; they could land on
+    another node.
+  - `GraphBuilder`s are values: combining builders never changes them, so a
+    builder's document no longer gains the nodes of later expressions.
+    `replay(document, root~)` evaluates the entry named `root`.
+  - `Dsp`, `DspHotSwap` and `DspTopologyController` give their output as
+    read-only `BufferView`s from `left()` and `right()`.
+
 - **Breaking:** values outside their range are refused, never clamped
   (#349 step 14).
   - `PatternScheduler(tempo~ : Tempo, ctx~, pools~ : VoicePools,

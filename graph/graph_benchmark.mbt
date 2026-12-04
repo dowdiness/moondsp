@@ -323,7 +323,7 @@ test "bench/process/passthrough" (b : @bench.T) {
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.bench(name="passthrough/\{block_size}", fn() {
       compiled.process(ctx)
-      b.keep(compiled.left())
+      b.keep(compiled)
     })
   }
 }
@@ -336,7 +336,7 @@ test "bench/process/minimal_voice" (b : @bench.T) {
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.bench(name="minimal_voice/\{block_size}", fn() {
       compiled.process(ctx)
-      b.keep(compiled.left())
+      b.keep(compiled)
     })
   }
 }
@@ -349,7 +349,7 @@ test "bench/process/fm_voice" (b : @bench.T) {
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.bench(name="fm_voice/\{block_size}", fn() {
       compiled.process(ctx)
-      b.keep(compiled.left())
+      b.keep(compiled)
     })
   }
 }
@@ -362,7 +362,7 @@ test "bench/process/full_voice" (b : @bench.T) {
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.bench(name="full_voice/\{block_size}", fn() {
       compiled.process(ctx)
-      b.keep(compiled.left())
+      b.keep(compiled)
     })
   }
 }
@@ -378,7 +378,7 @@ test "bench/process/feedback_voice" (b : @bench.T) {
     )
     b.bench(name="feedback_voice/\{block_size}", fn() {
       compiled.process(ctx)
-      b.keep(compiled.left())
+      b.keep(compiled)
     })
   }
 }
@@ -391,7 +391,7 @@ test "bench/process/stereo_chain" (b : @bench.T) {
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
     b.bench(name="stereo_chain/\{block_size}", fn() {
       compiled.process(ctx)
-      b.keep(compiled.left())
+      b.keep(compiled)
       b.keep(compiled.right())
     })
   }
@@ -710,7 +710,7 @@ test "bench/process/phase_modulation" (b : @bench.T) {
       )
       b.bench(name="\{name}/\{block_size}", fn() {
         compiled.process(ctx)
-        b.keep(compiled.left())
+        b.keep(compiled)
       })
     }
   }

@@ -2,7 +2,7 @@
 /// Compile without optimization, keeping every authoring position. `names[i]`
 /// names `nodes[i]`.
 fn compile_raw(
-  nodes : Array[DspNode],
+  nodes : Array[DspNode[Int32]],
   names : FixedArray[String],
   context : DspContext,
   channels : Channels,

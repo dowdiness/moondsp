@@ -79,7 +79,7 @@ test "a topology recompile keeps the context's sample store" {
   )
   let block = topology.left()
   topology.process(context)
-  assert_true(block.every(sample => sample == 0.5))
+  assert_true(block.all(sample => sample == 0.5))
   assert_true(
     topology.queue_topology_edit(
       @graph.GraphTopologyEdit::Replace(
@@ -93,5 +93,5 @@ test "a topology recompile keeps the context's sample store" {
   for _ in 0..<3 {
     topology.process(context)
   }
-  assert_true(block.every(sample => sample == 1.0))
+  assert_true(block.all(sample => sample == 1.0))
 }

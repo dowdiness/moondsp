@@ -5,7 +5,7 @@ priv struct GraphProgram {
   sample_rate : @dsp.SampleRate
   block_size : Int32
   samples : @dsp.SampleStore
-  nodes : FixedArray[@model.DspNode]
+  nodes : FixedArray[@model.DspNode[Int32]]
   /// Each node's inferred channel count.
   channels : FixedArray[Channels]
   names : FixedArray[String]

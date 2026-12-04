@@ -15,19 +15,19 @@ import {
 pub struct AnalyzedGraph {
   // private fields
 }
-pub fn AnalyzedGraph::adsr_authoring_indices(Self) -> FixedArray[Int32]
-pub fn AnalyzedGraph::analyze(Array[@model.DspNode], FixedArray[String]) -> Self
-pub fn AnalyzedGraph::authoring_nodes(Self) -> Array[@model.DspNode]
+pub fn AnalyzedGraph::adsr_positions(Self) -> FixedArray[Int32]
+pub fn AnalyzedGraph::analyze(Map[String, @model.DspNode[String]]) -> Self
 pub fn AnalyzedGraph::equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::index_map(Self) -> FixedArray[Int32]
 pub fn AnalyzedGraph::is_node_live(Self, Int32) -> Bool
 pub fn AnalyzedGraph::length(Self) -> Int32
 pub fn AnalyzedGraph::names(Self) -> FixedArray[String]
-pub fn AnalyzedGraph::node_at(Self, Int32) -> @model.DspNode
+pub fn AnalyzedGraph::node_at(Self, Int32) -> @model.DspNode[Int32]
 pub fn AnalyzedGraph::not_equal(Self, Self) -> Bool
-pub fn AnalyzedGraph::optimized_nodes(Self) -> Array[@model.DspNode]
+pub fn AnalyzedGraph::optimized_nodes(Self) -> Array[@model.DspNode[Int32]]
 pub fn AnalyzedGraph::param_target(Self, String, @vocab.GraphParam) -> Result[@model.ParamTarget, ParamTargetError]
 pub fn AnalyzedGraph::position(Self, String) -> Int32
+pub fn AnalyzedGraph::template_nodes(Self) -> Array[@model.DspNode[Int32]]
 pub impl Eq for AnalyzedGraph
 
 #derive(Eq, @debug.Debug)

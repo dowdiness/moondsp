@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn checked_sample(Int32, @dsp.AudioBuffer) -> Double
+pub fn checked_sample(Int32, @dsp.BufferView) -> Double
 
 // Errors
 

@@ -32,7 +32,7 @@ pub fn pan_right_gain(@dsp.PanPosition) -> Double
 
 pub fn[T : @dsp.ArithSym] range(T, Double, Double) -> T
 
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(@graph.GraphDocument) -> T?
+pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(@graph.GraphDocument, root~ : String) -> T?
 
 pub fn sanitize_buffer(@dsp.AudioBuffer, Int32) -> Int32
 
@@ -54,6 +54,8 @@ pub using @dsp {type BiquadMode}
 pub using @graph {type BoundTarget}
 
 pub using @graph {type BoundTemplate}
+
+pub using @dsp {type BufferView}
 
 pub using @graph {type CellRef}
 

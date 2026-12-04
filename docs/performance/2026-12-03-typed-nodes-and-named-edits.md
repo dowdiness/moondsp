@@ -129,3 +129,23 @@ Date: 2026-12-04. Base: `refactor/prepared-renderer` at `76395fd` (step 11 vocab
 - A crossfade renders each side into its own lanes and mixes them into the hot swap's buffers, where it used to copy both into scratch buffers first. The stereo hot swap is within 2.5%, the mono ones up to 10% faster.
 - Voices read the graph's lane, so a pool allocates one buffer fewer per slot; `voicepool_new` is 2–6% faster. The voice `set_template` and `note_on` benchmarks are within ±6% (noise).
 - Setup constructions fall, each the same at 1000 and 2000 blocks (`scripts/check-render-allocations.sh`, base → change): render_every_node_kind 1881 → 1873, render_feedback 370 → 367, render_hot_swap 921 → 899, tick_demo 26 → 26, keyed_set 317 → 314, keyed_set_rejected 299 → 296, keyed_set_all 321 → 318, keyed_batch_changing 321 → 318, voice_onsets 1095 → 1083, voice_onsets_rejected 1095 → 1083, voice_held_onsets 984 → 972. Every probe returns the same bits as the base, and the CLAP audio-thread audit stays at zero.
+
+## Named documents and read-only outputs (#349 step 16)
+
+Date: 2026-12-05. Base: `main` (`ddc28b8`). Change: `refactor/named-documents`.
+`moon bench -p dowdiness/moondsp/graph --target wasm-gc --release`, base and change run alternately, best of two (ns unless noted).
+
+| Benchmark | Base | Change | Ratio |
+|---|---:|---:|---:|
+| process/passthrough/128 | 288 | 268 | 0.93 |
+| process/minimal_voice/128 | 1010 | 956 | 0.95 |
+| process/full_voice/128 | 3040 | 3000 | 0.99 |
+| compile/minimal_voice | 1440 | 1480 | 1.03 |
+| compile/full_voice | 8080 | 8230 | 1.02 |
+| external_authoring/replace_node/medium_34_nodes | 417 | 932 | 2.23 |
+| external_authoring/replace_node/large_130_nodes | 491 | 2510 | 5.11 |
+| external_authoring/reconnect_edge/large_130_nodes | 1720 | 2560 | 1.49 |
+
+- The process benchmarks keep the graph, not its output, after each block: passing a `#valtype` `BufferView` to a generic function such as `@bench.T::keep` cost every block 2–7%, which a read through `get` does not (`read_outputs` stays equal at 1000 and 2000 blocks; removing `#valtype` makes it fail, 4944 → 8944 constructions).
+- An edit batch copies the document's name map once, where it copied a node array before; a one-node replace in a 130-node document takes 2.5 µs instead of 0.5 µs. Edits run off the audio thread.
+- Analysis sorts the names and builds a name map, so setup constructions rise: render_every_node_kind 1972 → 2330, voice_onsets 1090 → 1171 (`scripts/check-render-allocations.sh`), each the same at 1000 and 2000 blocks. The Player source and signal audits match the base, and the CLAP audio-thread audit stays at zero.

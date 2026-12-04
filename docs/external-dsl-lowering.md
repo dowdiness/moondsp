@@ -45,8 +45,9 @@ A `GraphDocument` is the authoring graph snapshot. `GraphDocument::of` takes
 
 - every name is a valid id (`[A-Za-z0-9_.:-]`, non-empty) and names one entry
   (`InvalidNodeId`, `DuplicateNodeId`);
-- every input a node names is an entry of the document (`MissingNodeId`).
-  An input may name a later entry; that is a feedback edge.
+- every input a node names is an entry of the document
+  (`UnknownInput(node, input)`). Entries may come in any order; a cycle of
+  inputs is a feedback loop, and declaration order changes nothing.
 
 The entries do not have to be topologically sorted; MoonDsp sorts the reachable
 graph during compile. Beyond that:
