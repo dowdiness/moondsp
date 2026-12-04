@@ -47,6 +47,7 @@ npm --prefix web/live run dev
 ```bash
 NEW_MOON_MOD=0 moon run cmd/main -- check examples/kalimba-garden.mini
 NEW_MOON_MOD=0 moon run cmd/main -- check --format json examples/kalimba-garden.mini
+NEW_MOON_MOD=0 moon run cmd/main --target native --release -- render examples/kalimba-garden.mini --out song.wav
 ```
 
 Options, output and exit status: [`tests/cram/cli.md`](tests/cram/cli.md).

@@ -1,0 +1,5 @@
+import {
+  "moonbitlang/core/encoding/base64",
+}
+
+formatter(ignore: [ "bank.mbt" ])

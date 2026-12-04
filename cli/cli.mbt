@@ -10,10 +10,30 @@ priv suberror UsageError {
 }
 
 ///|
+fn format_option() -> @argparse.OptionArg {
+  @argparse.OptionArg(
+    "format",
+    long="format",
+    default_values=["text"],
+    about="Report format: text or json.",
+  )
+}
+
+///|
+fn file_argument() -> @argparse.PositionArg {
+  @argparse.PositionArg(
+    "file",
+    num_args=@argparse.ValueRange::single(),
+    allow_hyphen_values=true,
+    about="Score file, or - for standard input.",
+  )
+}
+
+///|
 fn root_command() -> @argparse.Command {
   @argparse.Command(
     "moondsp",
-    about="Check Mini scores without a browser.",
+    about="Check and render Mini scores without a browser.",
     version="moondsp \{VERSION}",
     subcommand_required=true,
     subcommands=[
@@ -21,12 +41,7 @@ fn root_command() -> @argparse.Command {
         "check",
         about="Report whether the live editor and a player accept a score.",
         options=[
-          @argparse.OptionArg(
-            "format",
-            long="format",
-            default_values=["text"],
-            about="Report format: text or json.",
-          ),
+          format_option(),
           @argparse.OptionArg(
             "sample-rate",
             long="sample-rate",
@@ -40,28 +55,85 @@ fn root_command() -> @argparse.Command {
             about="Frames the player renders per block.",
           ),
         ],
-        positionals=[
-          @argparse.PositionArg(
-            "file",
-            num_args=@argparse.ValueRange::single(),
-            allow_hyphen_values=true,
-            about="Score file, or - for standard input.",
+        positionals=[file_argument()],
+      ),
+      @argparse.Command(
+        "render",
+        about="Render a score at 48000 Hz and report its levels by section.",
+        options=[
+          format_option(),
+          @argparse.OptionArg(
+            "out",
+            long="out",
+            about="Write the render to this file as 32-bit float WAV.",
+          ),
+          @argparse.OptionArg(
+            "cycles",
+            long="cycles",
+            about="Render this many cycles; a pattern needs it, a song defaults to its end.",
+          ),
+          @argparse.OptionArg(
+            "tail",
+            long="tail",
+            default_values=["2"],
+            about="Seconds rendered after the end, for releases and the room.",
+          ),
+          @argparse.OptionArg(
+            "samples",
+            long="samples",
+            env="MOONDSP_SAMPLES",
+            about="Directory of <name>.flac recordings to use instead of the built-in bank.",
           ),
         ],
+        positionals=[file_argument()],
       ),
     ],
   )
 }
 
 ///|
+priv enum Exit {
+  Printed(String)
+  Refused(String)
+  Failed(String)
+}
+
+///|
+fn failure(message : String) -> Exit {
+  Failed("error: \{message}")
+}
+
+///|
+priv enum Format {
+  Text
+  Json
+}
+
+///|
+fn reported(report : @check.Report, path : String, format : Format) -> Exit {
+  let text = match format {
+    Text => report.to_text(path~)
+    Json => report.to_json(path~).stringify()
+  }
+  match report.verdict {
+    Accepted(_, ..) => Printed(text)
+    Refused(_) => Refused(text)
+  }
+}
+
+///|
 pub async fn run_cli() -> Unit noraise {
-  let status = dispatch() catch {
-    error => {
-      @stdio.stderr.text.write("error: \{error_message(error)}\n") catch {
-        _ => ()
-      }
-      @env.exit(1)
-    }
+  let exit = dispatch() catch {
+    UsageError(message) => failure(message)
+    error => failure("\{error}")
+  }
+  let (stream, text, status) = match exit {
+    Printed(text) => (@stdio.stdout, text, 0)
+    Refused(text) => (@stdio.stdout, text, REFUSED)
+    Failed(text) => (@stdio.stderr, text, 1)
+  }
+  stream.text.write("\{text}\n") catch {
+    _ => ()
   }
   if status != 0 {
     @env.exit(status)
@@ -69,65 +141,115 @@ pub async fn run_cli() -> Unit noraise {
 }
 
 ///|
-fn error_message(error : Error) -> String {
-  match error {
-    UsageError(message) => message
-    @check.CheckError::UnsupportedFormat(sample_rate~, block_size~) =>
-      @check.CheckError::UnsupportedFormat(sample_rate~, block_size~).message()
-    @check.CheckError::UnreadableSource(error) =>
-      @check.CheckError::UnreadableSource(error).message()
-    error => {
-      let text = "\{error}"
-      match text.strip_prefix("error: ") {
-        Some(rest) => rest.to_owned()
-        None => text
-      }
+async fn dispatch() -> Exit {
+  let matches = match
+    root_command().parse_outcome(argv=@env.args()[1:], env=@env.get_env_vars()) {
+    Parsed(matches) => matches
+    Help(text) | Version(text) => return Printed(text.trim_end().to_owned())
+    Failed(error) => return Failed("\{error}".trim_end().to_owned())
+  }
+  match matches.subcommand {
+    Some(("check", matches)) => run_check(matches)
+    Some(("render", matches)) => run_render(matches)
+    _ => abort("argparse requires one of the subcommands")
+  }
+}
+
+///|
+fn format(matches : @argparse.Matches) -> Format raise UsageError {
+  parsed(matches, "format", "expected text or json", text => {
+    match text {
+      "text" => Text
+      "json" => Json
+      _ => fail("")
     }
-  }
+  })
 }
 
 ///|
-async fn dispatch() -> Int32 {
-  let matches = @argparse.parse(root_command(), env=@env.get_env_vars())
-  guard matches.subcommand is Some((name, matches)) else {
-    fail("missing subcommand (argparse should have rejected this)")
-  }
-  match name {
-    "check" => run_check(matches)
-    name => fail("unhandled subcommand: \{name}")
-  }
-}
-
-///|
-async fn run_check(matches : @argparse.Matches) -> Int32 {
-  let json = match value(matches, "format") {
-    "text" => false
-    "json" => true
-    other =>
-      raise UsageError(
-        "invalid value '\{other}' for '--format': expected text or json",
-      )
-  }
-  let sample_rate = positive_int(matches, "sample-rate")
-  let block_size = positive_int(matches, "block-size")
-  let path = value(matches, "file")
-  let text = if path == "-" {
+async fn read_score(path : String) -> String {
+  if path == "-" {
     @stdio.stdin.text.read_all()
   } else {
     @fs.read_text(path)
   }
-  let report = @check.check(text, sample_rate~, block_size~)
-  let output = if json {
-    report.to_json(path~).stringify()
-  } else {
-    report.to_text(path~)
+}
+
+///|
+async fn run_check(matches : @argparse.Matches) -> Exit {
+  let format = format(matches)
+  let sample_rate = integer(matches, "sample-rate")
+  let block_size = integer(matches, "block-size")
+  let player = @check.player(sample_rate~, block_size~) catch {
+    error => return failure(error.message())
   }
-  @stdio.stdout.text.write("\{output}\n")
-  if report.verdict is Accepted(..) {
-    0
-  } else {
-    REFUSED
+  let path = value(matches, "file")
+  let text = read_score(path)
+  let verdict = @check.check(text, player) catch {
+    error => return failure(error.message())
   }
+  reported({ sample_rate, block_size, verdict, }, path, format)
+}
+
+///|
+async fn run_render(matches : @argparse.Matches) -> Exit {
+  let format = format(matches)
+  let cycles = match matches.values.get("cycles") {
+    Some(_) =>
+      Some(
+        parsed(matches, "cycles", @render.NotPositive.message(), text => {
+          @render.Cycles(@string.parse_int(text))
+        }),
+      )
+    None => None
+  }
+  let tail = parsed(matches, "tail", @render.TailOutOfRange.message(), text => {
+    @render.Tail(@string.parse_double(text))
+  })
+  let out = matches.values.get("out").map(_ => value(matches, "out"))
+  let bank = match matches.values.get("samples") {
+    Some(_) => read_bank(value(matches, "samples"))
+    None => @bank.files()
+  }
+  let path = value(matches, "file")
+  let text = read_score(path)
+  let outcome = @render.render(text, bank, cycles?, tail~) catch {
+    error => return failure(error.message())
+  }
+  let rendering = match outcome {
+    Rendered(rendering) => rendering
+    Refused(refusal) =>
+      return reported(
+        {
+          sample_rate: @render.RATE,
+          block_size: @render.BLOCK,
+          verdict: Refused(refusal),
+        },
+        path,
+        format,
+      )
+  }
+  if out is Some(out) {
+    let wav = rendering.wav() catch { error => return failure(error.message()) }
+    @fs.write_binary(out, wav)
+  }
+  Printed(
+    match format {
+      Text => rendering.to_text(path~, out~)
+      Json => rendering.to_json(path~, out~).stringify()
+    },
+  )
+}
+
+///|
+async fn read_bank(dir : String) -> Map[String, Bytes] {
+  let bank = Map([])
+  for file in @fs.readdir(dir) {
+    if file.strip_suffix(".flac") is Some(name) {
+      bank[name.to_owned()] = @fs.read_binary("\{dir}/\{file}")
+    }
+  }
+  bank
 }
 
 ///|
@@ -139,13 +261,20 @@ fn value(matches : @argparse.Matches, name : String) -> String {
 }
 
 ///|
-fn positive_int(matches : @argparse.Matches, name : String) -> Int32 raise {
+fn[T] parsed(
+  matches : @argparse.Matches,
+  name : String,
+  expected : String,
+  parse : (String) -> T raise,
+) -> T raise UsageError {
   let text = value(matches, name)
-  let parsed = @string.parse_int(text) catch { _ => 0 }
-  guard parsed > 0 else {
-    raise UsageError(
-      "invalid value '\{text}' for '--\{name}': expected a positive integer",
-    )
+  parse(text) catch {
+    _ =>
+      raise UsageError("invalid value '\{text}' for '--\{name}': \{expected}")
   }
-  parsed
+}
+
+///|
+fn integer(matches : @argparse.Matches, name : String) -> Int32 raise {
+  parsed(matches, name, "expected an integer", text => @string.parse_int(text))
 }

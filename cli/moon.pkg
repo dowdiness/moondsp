@@ -1,5 +1,7 @@
 import {
+  "dowdiness/moondsp/cli/bank",
   "dowdiness/moondsp/cli/check",
+  "dowdiness/moondsp/cli/render",
   "moonbitlang/core/argparse",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/stdio",

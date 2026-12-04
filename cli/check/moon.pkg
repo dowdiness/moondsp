@@ -2,13 +2,13 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/sounds",
   "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
 }
 
 import {
+  "dowdiness/moondsp/scheduler",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "test"

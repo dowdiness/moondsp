@@ -27,17 +27,37 @@ test "prop: a position's line and UTF-16 column are those of the line it falls i
 }
 
 ///|
-fn gen_report() -> @cqc.Generator[Report] raise {
-  guard check("s(\"bd\")", sample_rate=48000, block_size=128).verdict
-    is Accepted(kind=pattern, ..) &&
-    check(
-      "song(section(\"a\",1,s(\"bd\")),part(\"p\",\"a\"))",
-      sample_rate=48000,
-      block_size=128,
-    ).verdict
-    is Accepted(kind=song, ..) else {
-    fail("expected a pattern and a song")
-  }
+impl @debug.Debug for Report with fn to_repr(self) {
+  @debug.Repr(self.to_json(path="report").stringify())
+}
+
+///|
+fn score_refusals() -> Array[Refusal] {
+  [
+    "bpm(5000);\ns(\"bd\")", "bpm(1000); song(section(\"a\",1/100000,silence()),part(\"p\",\"a\")).repeat()",
+  ].map(text => {
+    let player = player(sample_rate=48000, block_size=128) catch {
+      _ => abort("48000 Hz in 128-frame blocks")
+    }
+    guard (Some(check(text, player)) catch { _ => None })
+      is Some(Refused(refusal)) else {
+      abort("refused")
+    }
+    refusal
+  })
+}
+
+///|
+test "the score stages refuse an off-tempo score and an inadmissible one" {
+  let refusals = score_refusals()
+  assert_true(
+    refusals is [OffTempo(_), Uncued(_)],
+    msg=@debug.to_string(refusals),
+  )
+}
+
+///|
+fn gen_report() -> @cqc.Generator[Report] {
   let gen_text = @cqc.elements(["", "a", "\"", "\\", "😀", ":", " "])
     .array_with_size(4)
     .map(parts => parts.join(""))
@@ -61,18 +81,28 @@ fn gen_report() -> @cqc.Generator[Report] raise {
       ]).map(limit => Problem::OverLimit(limit))
     }),
     gen_text.map(message => Problem::Internal(message)),
-    gen_text.map(message => Problem::Tempo(message)),
-    gen_text.map(message => Problem::Admission(message)),
+  ])
+  let gen_refusal = @cqc.one_of([
+    gen_problem.map(problem => Refusal::Unready(problem)),
+    gen_problem.map(problem => Refusal::Invalid(problem)),
+    @cqc.elements(score_refusals()),
   ])
   let gen_verdict = @cqc.one_of([
-    @cqc.elements([pattern, song]).zip_with(@cqc.int_range(1, 1000000), (
-      kind,
+    @cqc.elements([false, true]).zip_with(@cqc.int_range(1, 1000000), (
+      as_song,
       n,
-    ) => Verdict::Accepted(kind~, bpm=n.to_double() / 1000.0)),
-    @cqc.elements([Stage::Draft, Compile, Admission]).zip_with(gen_problem, (
-      stage,
-      problem,
-    ) => Verdict::Refused(stage, problem)),
+    ) => {
+      let body = if as_song {
+        "song(section(\"a\",1,s(\"bd\")),part(\"p\",\"a\"))"
+      } else {
+        "s(\"bd\")"
+      }
+      let bpm = "\{n / 1000}.\{(n % 1000 + 1000).to_string()[1:]}"
+      check("bpm(\{bpm});\n\{body}", player(sample_rate=48000, block_size=128)) catch {
+        _ => abort("a valid score")
+      }
+    }),
+    gen_refusal.map(refusal => Verdict::Refused(refusal)),
   ])
   @cqc.int_range(1, 200000).zip_with3(@cqc.int_range(1, 65536), gen_verdict, (
     sample_rate,
@@ -111,48 +141,57 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
           ..
         } &&
         p == path &&
-        (accepted is True) == (report.verdict is Accepted(..)) &&
+        (accepted is True) == (report.verdict is Accepted(_, ..)) &&
         rate == report.sample_rate.to_double() &&
         block == report.block_size.to_double() &&
         keys(format) == ["sample_rate", "block_size"]
       common &&
       (match report.verdict {
-        Accepted(kind~, bpm~) =>
+        Accepted(cue, ..) =>
           keys(json) == [..head, "kind", "bpm"] &&
           json is { "kind": String(name), "bpm": Number(b, ..), .. } &&
-          name == kind_name(kind) &&
-          b == bpm
-        Refused(stage, problem) =>
+          name == kind_name(cue.score().kind()) &&
+          b == cue.score().bpm()
+        Refused(refusal) =>
           keys(json) == [..head, "stage", "problem"] &&
-          json is { "stage": String(s), "problem": p, .. } &&
-          s == stage.name() &&
+          json is { "stage": String(stage), "problem": p, .. } &&
           p is { "kind": String(kind), "message": String(message), .. } &&
-          message == problem.message() &&
-          (match problem {
-            Mistake(position, _) =>
-              keys(p) == ["kind", "at", "line", "column", "message"] &&
-              kind == "mistake" &&
-              p
-              is {
-                "at": Number(at, ..),
-                "line": Number(line, ..),
-                "column": Number(column, ..),
-                ..
-              } &&
-              at == position.at.to_double() &&
-              line == position.line.to_double() &&
-              column == position.column.to_double()
-            OverLimit(Nesting(depth)) =>
-              keys(p) == ["kind", "limit", "depth", "message"] &&
-              kind == "over-limit" &&
-              p is { "limit": String("nesting"), "depth": Number(d, ..), .. } &&
-              d == depth.to_double()
-            OverLimit(_) =>
-              keys(p) == ["kind", "limit", "message"] && kind == "over-limit"
-            Internal(_) => keys(p) == ["kind", "message"] && kind == "internal"
-            Tempo(_) => keys(p) == ["kind", "message"] && kind == "tempo"
-            Admission(_) =>
-              keys(p) == ["kind", "message"] && kind == "admission"
+          message == refusal.message() &&
+          (match refusal {
+            Unready(_) => stage == "draft"
+            Invalid(_) | OffTempo(_) => stage == "compile"
+            Uncued(_) => stage == "admission"
+          }) &&
+          (match refusal {
+            OffTempo(_) => keys(p) == ["kind", "message"] && kind == "tempo"
+            Uncued(_) => keys(p) == ["kind", "message"] && kind == "admission"
+            Unready(problem) | Invalid(problem) =>
+              match problem {
+                Mistake(position, _) =>
+                  keys(p) == ["kind", "at", "line", "column", "message"] &&
+                  kind == "mistake" &&
+                  p
+                  is {
+                    "at": Number(at, ..),
+                    "line": Number(line, ..),
+                    "column": Number(column, ..),
+                    ..
+                  } &&
+                  at == position.at.to_double() &&
+                  line == position.line.to_double() &&
+                  column == position.column.to_double()
+                OverLimit(Nesting(depth)) =>
+                  keys(p) == ["kind", "limit", "depth", "message"] &&
+                  kind == "over-limit" &&
+                  p
+                  is { "limit": String("nesting"), "depth": Number(d, ..), .. } &&
+                  d == depth.to_double()
+                OverLimit(_) =>
+                  keys(p) == ["kind", "limit", "message"] &&
+                  kind == "over-limit"
+                Internal(_) =>
+                  keys(p) == ["kind", "message"] && kind == "internal"
+              }
           })
       })
     }),
@@ -181,11 +220,13 @@ test "prop: the text report is one line naming the path, and the position of a m
     @qc.forall(gen_report(), report => {
       let text = report.to_text(path="p")
       match report.verdict {
-        Accepted(kind~, bpm~) =>
-          text == "p: ok (\{kind_name(kind)}, \{bpm} bpm)"
-        Refused(_, Mistake(position, message)) =>
+        Accepted(cue, ..) =>
+          text ==
+          "p: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)"
+        Refused(Unready(Mistake(position, message)))
+        | Refused(Invalid(Mistake(position, message))) =>
           text == "p:\{position.line}:\{position.column}: \{message}"
-        Refused(_, problem) => text == "p: \{problem.message()}"
+        Refused(refusal) => text == "p: \{refusal.message()}"
       }
     }),
     max_success=300,

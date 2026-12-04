@@ -2,11 +2,11 @@
 const SCHEMA : Int32 = 1
 
 ///|
-fn Stage::name(self : Stage) -> String {
+fn Refusal::stage(self : Refusal) -> String {
   match self {
-    Draft => "draft"
-    Compile => "compile"
-    Admission => "admission"
+    Unready(_) => "draft"
+    Invalid(_) | OffTempo(_) => "compile"
+    Uncued(_) => "admission"
   }
 }
 
@@ -57,8 +57,16 @@ fn Problem::to_json(self : Problem) -> Json {
         "message": message,
       }
     Internal(_) => { "kind": "internal", "message": message }
-    Tempo(_) => { "kind": "tempo", "message": message }
-    Admission(_) => { "kind": "admission", "message": message }
+  }
+}
+
+///|
+fn Refusal::to_json(self : Refusal) -> Json {
+  let message = Json::string(self.message())
+  match self {
+    Unready(problem) | Invalid(problem) => problem.to_json()
+    OffTempo(_) => { "kind": "tempo", "message": message }
+    Uncued(_) => { "kind": "admission", "message": message }
   }
 }
 
@@ -68,20 +76,20 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
     "schema": Json::number(SCHEMA.to_double()),
     "command": "check",
     "path": Json::string(path),
-    "accepted": Json::boolean(self.verdict is Accepted(..)),
+    "accepted": Json::boolean(self.verdict is Accepted(_, ..)),
     "format": {
       "sample_rate": Json::number(self.sample_rate.to_double()),
       "block_size": Json::number(self.block_size.to_double()),
     },
   }
   match self.verdict {
-    Accepted(kind~, bpm~) => {
-      json["kind"] = Json::string(kind_name(kind))
-      json["bpm"] = Json::number(bpm)
+    Accepted(cue, ..) => {
+      json["kind"] = Json::string(kind_name(cue.score().kind()))
+      json["bpm"] = Json::number(cue.score().bpm())
     }
-    Refused(stage, problem) => {
-      json["stage"] = Json::string(stage.name())
-      json["problem"] = problem.to_json()
+    Refused(refusal) => {
+      json["stage"] = Json::string(refusal.stage())
+      json["problem"] = refusal.to_json()
     }
   }
   Json::object(json)
@@ -90,9 +98,11 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
 ///|
 pub fn Report::to_text(self : Report, path~ : String) -> String {
   match self.verdict {
-    Accepted(kind~, bpm~) => "\{path}: ok (\{kind_name(kind)}, \{bpm} bpm)"
-    Refused(_, Mistake(position, message)) =>
+    Accepted(cue, ..) =>
+      "\{path}: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)"
+    Refused(Unready(Mistake(position, message)))
+    | Refused(Invalid(Mistake(position, message))) =>
       "\{path}:\{position.line}:\{position.column}: \{message}"
-    Refused(_, problem) => "\{path}: \{problem.message()}"
+    Refused(refusal) => "\{path}: \{refusal.message()}"
   }
 }

@@ -1,6 +1,6 @@
 ///|
-fn live(text : String) -> @check.Report raise @check.CheckError {
-  @check.check(text, sample_rate=48000, block_size=128)
+fn live(text : String) -> @check.Verdict raise {
+  @check.check(text, @check.player(sample_rate=48000, block_size=128))
 }
 
 ///|
@@ -59,11 +59,11 @@ test "prop: the draft stage refuses exactly what the editor's draft refuses, wit
       ) catch {
         _ => None
       }
-      let report = Some(live(text)) catch { _ => None }
-      match (draft, report.map(r => r.verdict)) {
+      let verdict = Some(live(text)) catch { _ => None }
+      match (draft, verdict) {
         (None, None) => true
-        (Some(None), Some(verdict)) => !(verdict is Refused(Draft, _))
-        (Some(Some(diagnostic)), Some(Refused(Draft, problem))) =>
+        (Some(None), Some(verdict)) => !(verdict is Refused(Unready(_)))
+        (Some(Some(diagnostic)), Some(Refused(Unready(problem)))) =>
           match (diagnostic.problem(), problem) {
             (Mistake(at, message), Mistake(position, refused)) =>
               position.at == at && refused == message
@@ -79,8 +79,8 @@ test "prop: the draft stage refuses exactly what the editor's draft refuses, wit
 }
 
 ///|
-test "prop: a format is refused or not whatever the score, and an accepted one is echoed" {
-  let gen_format = @cqc.frequency([
+test "prop: a format is refused naming its rate and block size, or plays blocks of that size" {
+  let gen = @cqc.frequency([
     (3, @cqc.elements([44100, 48000, 96000, 8000, 22050])),
     (1, @cqc.int_range(-10, 200000)),
   ]).zip(
@@ -89,25 +89,15 @@ test "prop: a format is refused or not whatever the score, and an accepted one i
       (1, @cqc.int_range(-10, 70000)),
     ]),
   )
-  let gen = gen_format.zip(@cqc.elements(seeds()).zip(@cqc.elements(seeds())))
   @qc.quick_check(
     @qc.forall(gen, t => {
-      let ((sample_rate, block_size), (a, b)) = t
-      let at_format = text => {
-        try {
-          let report = @check.check(text, sample_rate~, block_size~)
-          (
-            true,
-            report.sample_rate == sample_rate && report.block_size == block_size,
-          )
-        } catch {
-          UnsupportedFormat(sample_rate=rate, block_size=block) =>
-            (false, rate == sample_rate && block == block_size)
-          UnreadableSource(_) => (false, false)
-        }
+      let (sample_rate, block_size) = t
+      try
+        @check.player(sample_rate~, block_size~).block_size() == block_size
+      catch {
+        UnsupportedFormat(sample_rate=rate, block_size=block) =>
+          rate == sample_rate && block == block_size
       }
-      let (first, second) = (at_format(a), at_format(b))
-      first.0 == second.0 && first.1 && second.1
     }),
     max_success=150,
   )
@@ -136,17 +126,17 @@ test "prop: a tempo is accepted exactly within 0.001..1000 BPM, as a song or a p
       } else {
         body
       }
-      let verdict = live("bpm(\{thousandths(n)});\n\{content}").verdict catch {
-          _ => return false
-        }
+      let verdict = live("bpm(\{thousandths(n)});\n\{content}") catch {
+        _ => return false
+      }
       match verdict {
-        Accepted(kind~, bpm~) =>
+        Accepted(cue, ..) =>
           n >= 1 &&
           n <= 1000000 &&
-          bpm == n.to_double() / 1000.0 &&
-          (kind is Song) == as_song
-        Refused(Compile, Tempo(_)) => n > 1000000
-        Refused(Draft, Mistake(_)) => n <= 0
+          cue.score().bpm() == n.to_double() / 1000.0 &&
+          (cue.score().kind() is Song) == as_song
+        Refused(OffTempo(_)) => n > 1000000
+        Refused(Unready(Mistake(_))) => n <= 0
         _ => false
       }
     }),

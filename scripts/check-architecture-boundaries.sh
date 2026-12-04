@@ -153,7 +153,12 @@ check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # control source (`voice_onsets`), so they reach control and voice as well.
 check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|graph|voice))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/check)$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render))$'
+check_manifest "cli/bank/moon.pkg" '^$'
+check_manifest \
+  "cli/render/moon.pkg" \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/check|codec/(flac|wav)|mini|pattern|player|render|score|sounds))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(bank|check)|codec/(flac|wav)|mini|pattern|player|render|score|sounds))$'
 check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|sounds))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the

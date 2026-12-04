@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an empty outline and unparsable text has none.
 - `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports
   whether the live editor and a player accept a Mini score (#377).
+- `moondsp render <file>` renders a score to 32-bit float WAV with the
+  built-in sample bank, and reports peak, RMS, clipped samples, leading
+  silence, brightness (spectral centroid) and notes per second for the whole
+  render and each song section (#377).
 - `SmoothingTime(seconds, sample_rate)` is a parsed one-pole time constant,
   in seconds like `StageLength` (#378). It raises `InvalidSmoothingTime`
   unless `seconds` is finite, at least 0, and short enough at the sample rate

@@ -14,11 +14,12 @@ $ cd "$TESTDIR/../.."
 $ moondsp --help
 Usage: moondsp <command>
 
-Check Mini scores without a browser.
+Check and render Mini scores without a browser.
 
 Commands:
-  check  Report whether the live editor and a player accept a score.
-  help   Print help for the subcommand(s).
+  check   Report whether the live editor and a player accept a score.
+  render  Render a score at 48000 Hz and report its levels by section.
+  help    Print help for the subcommand(s).
 
 Options:
   -h, --help     Show help information.
@@ -114,7 +115,7 @@ error: invalid value 'xml' for '--format': expected text or json
 
 ```mooncram
 $ moondsp check --block-size 0 examples/kalimba-garden.mini 2>&1
-error: invalid value '0' for '--block-size': expected a positive integer
+error: the player cannot run 0-frame blocks at 48000 Hz
 [1]
 ```
 
@@ -126,4 +127,56 @@ error: unexpected value 'chek' found; no more were expected
 ```mooncram
 $ moondsp chek examples/kalimba-garden.mini 2>/dev/null
 [1]
+```
+
+## Render
+
+```mooncram
+$ echo 's("bd sd")' | moondsp render --cycles 1 --tail 0 -
+-: pattern, 120 bpm, 2.00 s
+        from       to    peak     RMS  clipped  silence  bright  notes/s
+all     0.00     2.00   -12.4   -31.6        0     0.00    1862      1.0
+```
+
+```mooncram
+$ moondsp render --tail 0.5 tests/cram/fixtures/two-layers.mini
+tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
+         from       to    peak     RMS  clipped  silence  bright  notes/s
+all      0.00     4.50   -15.2   -35.9        0     0.00    1304      1.3
+p1 a     0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
+p2 b     2.00     4.00   -15.2   -33.9        0     0.00    1154      2.0
+```
+
+```mooncram
+$ moondsp render --cycles 1 --format json --out "$TMPDIR/bd.wav" tests/cram/fixtures/two-layers.mini > /dev/null && head -c 4 "$TMPDIR/bd.wav" && echo
+RIFF
+```
+
+```mooncram
+$ echo 's("bd sd")' | moondsp render - 2>&1
+error: the score does not end: pass --cycles
+[1]
+```
+
+```mooncram
+$ moondsp render tests/cram/fixtures/mistake.mini
+tests/cram/fixtures/mistake.mini:2:33: expected separator between elements
+[2]
+```
+
+```mooncram
+$ moondsp render --tail=-1 tests/cram/fixtures/two-layers.mini 2>&1
+error: invalid value '-1' for '--tail': expected seconds from 0 to 3600
+[1]
+```
+
+```mooncram
+$ moondsp render --samples "$TMPDIR" tests/cram/fixtures/two-layers.mini 2>&1
+error: missing sample 'piano_c2'
+[1]
+```
+
+```mooncram
+$ cp -r web/live/public/samples/vcsl "$TMPDIR/bank" && moondsp render --samples "$TMPDIR/bank" --cycles 1 tests/cram/fixtures/two-layers.mini | head -n 1
+tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.00 s
 ```
