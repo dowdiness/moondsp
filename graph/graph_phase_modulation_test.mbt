@@ -215,7 +215,10 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
     Some(wanted[:count].to_owned()) else {
     return false
   }
-  let replayed : @graph.GraphBuilder? = @graph.replay(document)
+  let replayed : @graph.GraphBuilder? = @graph.replay(
+    document,
+    root="n\{4 * ops.length()}",
+  )
   (replayed is Some(_)) == ops.all(op => op.source is None)
 }
 

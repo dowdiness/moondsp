@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(GraphDocument) -> T?
+pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(GraphDocument, root~ : String) -> T?
 
 // Errors
 #derive(Eq, @debug.Debug)
