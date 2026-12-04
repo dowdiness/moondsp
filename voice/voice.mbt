@@ -435,16 +435,10 @@ priv struct VoiceSlot {
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
-  /// The graph's one output buffer, allocated once.
-  outputs : FixedArray[AudioBuffer]
 }
 
 ///|
-fn VoiceSlot::VoiceSlot(
-  index : Int32,
-  block_size : Int32,
-  voicing : Voicing,
-) -> VoiceSlot {
+fn VoiceSlot::VoiceSlot(index : Int32, voicing : Voicing) -> VoiceSlot {
   {
     index,
     playing: voicing,
@@ -453,7 +447,6 @@ fn VoiceSlot::VoiceSlot(
     state: VoiceState::Idle,
     generation: 0,
     allocation_order: 0,
-    outputs: [AudioBuffer::filled(block_size)],
   }
 }
 
@@ -520,11 +513,8 @@ pub fn VoicePool::VoicePool(
     raise VoicePoolError::InvalidMaxVoices
   }
   let voicings = prepare_voicings(template, context, max_voices)
-  let block_size = context.block_size()
   {
-    slots: FixedArray::makei(max_voices, i => {
-      VoiceSlot(i, block_size, voicings[i])
-    }),
+    slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     template,
     envelope: Envelope::of(template.bindings()),
     onset: ControlBatch(template.bindings().keys().length()),
@@ -1097,8 +1087,8 @@ fn VoicePool::process_outputs(
       continue
     }
     let graph = slot.playing.graph
-    graph.process(context, slot.outputs)
-    let mono_buffer = slot.outputs[0]
+    graph.process(context)
+    let mono_buffer = graph.left()
     let frame = slot.playing.frame
     frame.follow_pan(graph)
     let gain = frame.gain(graph)

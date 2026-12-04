@@ -60,9 +60,13 @@ fn swap_rig(
   )
   (
     {
-      block: rig_block(ctx, swap.channels())(buffers => {
-        swap.process(ctx, buffers)
-      }),
+      block: rig_block(
+        ctx,
+        swap.channels(),
+        () => swap.process(ctx),
+        swap.left(),
+        swap.right(),
+      ),
       set: (key, value) => swap.set(key, value),
       set_all: writes => swap.set_all(staged(key => swap.slot(key), writes)),
       last_rejection: () => swap.last_rejection(),
@@ -248,9 +252,13 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
     @graph.Dsp::compile(controlled(old), ctx),
     crossfade_samples=gen.next(301),
   )
-  let played = rig_block(ctx, swap.channels())(buffers => {
-    swap.process(ctx, buffers)
-  })
+  let played = rig_block(
+    ctx,
+    swap.channels(),
+    () => swap.process(ctx),
+    swap.left(),
+    swap.right(),
+  )
   let reference = graph_rig(old, stereo, ctx)
   let before = gen.next(4)
   guard blocks_of(played, before) == blocks_of(reference.block, before) else {

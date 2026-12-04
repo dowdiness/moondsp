@@ -27,10 +27,12 @@ pub fn CompiledGraph::gate(Self, Int32, Bool) -> Unit
 pub fn CompiledGraph::has_feedback_edges(Self) -> Bool
 pub fn CompiledGraph::is_voice_finished(Self) -> Bool
 pub fn CompiledGraph::last_sanitized_count(Self) -> Int32
+pub fn CompiledGraph::left(Self) -> @dsp.AudioBuffer
 pub fn CompiledGraph::mark_samples(Self) -> Unit
 pub fn CompiledGraph::param_accepts(Self, @model.ParamTarget, Double) -> Bool
-pub fn CompiledGraph::process(Self, @dsp.DspContext, FixedArray[@dsp.AudioBuffer]) -> Unit
+pub fn CompiledGraph::process(Self, @dsp.DspContext) -> Unit
 pub fn CompiledGraph::reset_runtime_state(Self) -> Unit
+pub fn CompiledGraph::right(Self) -> @dsp.AudioBuffer
 
 pub struct ControlBatch {
   // private fields

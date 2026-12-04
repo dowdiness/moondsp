@@ -36,27 +36,24 @@ test "program instances own parameters reset and oscillator history" {
   let changed = program.instantiate()
   let untouched = program.instantiate()
   let reference = program.instantiate()
-  let actual = AudioBuffer::filled(128)
-  let expected = AudioBuffer::filled(128)
-  let actuals : FixedArray[AudioBuffer] = [actual]
-  let expecteds : FixedArray[AudioBuffer] = [expected]
   changed.assign(
     { node: 0, name: "n0", param: GraphParam::Value, domain: Finite, },
     880.0,
   )
-  changed.process(context, actuals)
+  changed.process(context)
   changed.reset_runtime_state()
   for _ in 0..<3 {
-    changed.process(context, actuals)
-    untouched.process(context, actuals)
-    reference.process(context, expecteds)
-    assert_same_audio(actual, expected)
+    changed.process(context)
+    untouched.process(context)
+    reference.process(context)
+    assert_same_audio(changed.left(), reference.left())
+    assert_same_audio(untouched.left(), reference.left())
   }
   let fresh = program.instantiate()
   changed.reset_runtime_state()
-  changed.process(context, actuals)
-  fresh.process(context, expecteds)
-  assert_same_audio(actual, expected)
+  changed.process(context)
+  fresh.process(context)
+  assert_same_audio(changed.left(), fresh.left())
 }
 
 ///|
@@ -90,10 +87,6 @@ test "transferred mono histories are independent of the old graph" {
       DspNode::output(1),
     ],
   ]
-  let actual = AudioBuffer::filled(128)
-  let expected = AudioBuffer::filled(128)
-  let actuals : FixedArray[AudioBuffer] = [actual]
-  let expecteds : FixedArray[AudioBuffer] = [expected]
   for nodes in sources {
     let names = positional_names(nodes.length())
     let old = compile_raw(nodes, names, context, Mono)
@@ -104,15 +97,15 @@ test "transferred mono histories are independent of the old graph" {
       reference.gate(0, true)
     }
     for _ in 0..<3 {
-      old.process(context, actuals)
-      reference.process(context, expecteds)
+      old.process(context)
+      reference.process(context)
     }
     next.copy_compatible_runtime_state_from(old)
     for _ in 0..<4 {
-      old.process(context, actuals)
-      next.process(context, actuals)
-      reference.process(context, expecteds)
-      assert_same_audio(actual, expected)
+      old.process(context)
+      next.process(context)
+      reference.process(context)
+      assert_same_audio(next.left(), reference.left())
     }
   }
 }
@@ -141,23 +134,17 @@ test "transferred stereo filter and delay histories remain independent" {
   let old = compile_raw(nodes, names, context, Stereo)
   let next = compile_raw(nodes, names, context, Stereo)
   let reference = compile_raw(nodes, names, context, Stereo)
-  let left = AudioBuffer::filled(128)
-  let right = AudioBuffer::filled(128)
-  let expected_left = AudioBuffer::filled(128)
-  let expected_right = AudioBuffer::filled(128)
-  let actuals : FixedArray[AudioBuffer] = [left, right]
-  let expecteds : FixedArray[AudioBuffer] = [expected_left, expected_right]
   for _ in 0..<3 {
-    old.process(context, actuals)
-    reference.process(context, expecteds)
+    old.process(context)
+    reference.process(context)
   }
   next.copy_compatible_runtime_state_from(old)
   for _ in 0..<4 {
-    old.process(context, actuals)
-    next.process(context, actuals)
-    reference.process(context, expecteds)
-    assert_same_audio(left, expected_left)
-    assert_same_audio(right, expected_right)
+    old.process(context)
+    next.process(context)
+    reference.process(context)
+    assert_same_audio(next.left(), reference.left())
+    assert_same_audio(next.right(), reference.right())
   }
 }
 
@@ -179,16 +166,12 @@ test "state transfers to the node of the same name, wherever it sits" {
   let old = compile_raw(in_order, in_order_names, context, Mono)
   let reference = compile_raw(in_order, in_order_names, context, Mono)
   let next = compile_raw(swapped, swapped_names, context, Mono)
-  let actual = AudioBuffer::filled(128)
-  let expected = AudioBuffer::filled(128)
-  let actuals : FixedArray[AudioBuffer] = [actual]
-  let expecteds : FixedArray[AudioBuffer] = [expected]
   for _ in 0..<5 {
-    old.process(context, actuals)
-    reference.process(context, expecteds)
+    old.process(context)
+    reference.process(context)
   }
   next.copy_compatible_runtime_state_from(old)
-  next.process(context, actuals)
-  reference.process(context, expecteds)
-  assert_same_audio(actual, expected)
+  next.process(context)
+  reference.process(context)
+  assert_same_audio(next.left(), reference.left())
 }

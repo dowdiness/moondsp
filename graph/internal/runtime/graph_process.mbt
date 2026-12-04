@@ -405,17 +405,16 @@ fn CompiledGraph::render(
 }
 
 ///|
-/// Render one block into `outputs`, one buffer per output channel: the
-/// samples up to the block size or the shortest buffer, then zeros, with
-/// non-finite samples replaced by 0.0.
+/// Render one block of the context's block size into the output lanes
+/// `left` and `right` give: those samples, then zeros, with non-finite
+/// samples replaced by 0.0. A block of no samples or more than the compiled
+/// capacity renders silence.
 pub fn CompiledGraph::process(
   self : CompiledGraph,
   context : DspContext,
-  outputs : FixedArray[AudioBuffer],
 ) -> Unit {
-  self.render_into(
+  self.render_output(
     context,
-    outputs,
     per_sample_from=self.cycle_from,
     per_sample_until=self.cycle_until,
   )
@@ -424,40 +423,35 @@ pub fn CompiledGraph::process(
 ///|
 /// `process`, the nodes from `per_sample_from` up to `per_sample_until`
 /// sample by sample, as for `render`.
-fn CompiledGraph::render_into(
+fn CompiledGraph::render_output(
   self : CompiledGraph,
   context : DspContext,
-  outputs : FixedArray[AudioBuffer],
   per_sample_from~ : Int32,
   per_sample_until~ : Int32,
 ) -> Unit {
-  let count = self.nodes.length()
-  let output = self.lane_of[count - 1]
-  let channels = self.channels[count - 1]
-  guard outputs.length() == channels.width() else {
-    abort("one output buffer per output channel")
-  }
-  let mut n = context.block_size().min(outputs[0].length())
-  if channels is Stereo {
-    n = n.min(outputs[1].length())
-  }
+  let n = context.block_size()
   if n <= 0 || n > self.compiled_buffer_capacity() {
     clear_compiled_buffers(self.lanes)
-    outputs[0].fill(0.0)
-    if channels is Stereo {
-      outputs[1].fill(0.0)
-    }
     self.rendered = 0
     self.last_sanitized_count = 0
     return
   }
   self.render(context, n, per_sample_from~, per_sample_until~)
-  copy_buffer(self.lanes[output], outputs[0], n)
-  let mut sanitized = @dsp.sanitize_buffer(outputs[0], n)
-  if channels is Stereo {
-    copy_buffer(self.lanes[output + 1], outputs[1], n)
-    sanitized += @dsp.sanitize_buffer(outputs[1], n)
+  let mut sanitized = sanitize_output(self.left, n)
+  if !physical_equal(self.left, self.right) {
+    sanitized += sanitize_output(self.right, n)
   }
   self.rendered = n
   self.last_sanitized_count = sanitized
+}
+
+///|
+/// Replace the non-finite samples of `lane` over `[0, n)` with 0.0 and zero
+/// the rest; the count replaced.
+fn sanitize_output(lane : AudioBuffer, n : Int32) -> Int32 {
+  let sanitized = @dsp.sanitize_buffer(lane, n)
+  for i in n..<lane.length() {
+    lane.set(i, 0.0)
+  }
+  sanitized
 }

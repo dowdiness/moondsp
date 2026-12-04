@@ -35,7 +35,7 @@ and low-level sample processing:
 | Category | Types | Key operations |
 |---|---|---|
 | **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
-| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `Channels` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile`, `Dsp::channels`, `Dsp::process` |
+| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `Channels` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile`, `Dsp::channels`, `Dsp::process`, `Dsp::left`, `Dsp::right` |
 | **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch`, `CellRef` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::cell`, `BoundTemplate::slot`, `BoundTemplate::cell`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::restart`, `Dsp::cell`, `Dsp::addressed_by`, `Dsp::last_rejection` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::from_graph`, `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
 | **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity and channel differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
@@ -82,12 +82,10 @@ test "compile and process a mono graph" {
     ([] : Array[@graph.ControlBinding[Unit]]),
   )
   let compiled = @graph.Dsp::compile(template, context)
-  let output = context.make_buffer()
-  let outputs : FixedArray[@dsp.AudioBuffer] = [output]
 
-  compiled.process(context, outputs)
+  compiled.process(context)
 
-  assert_true(output.all(sample => (sample - 0.2).abs() < 0.000001))
+  assert_true(compiled.left().all(sample => (sample - 0.2).abs() < 0.000001))
 }
 ```
 
@@ -178,20 +176,19 @@ test "retune a compiled graph" {
   )
   let compiled = @graph.Dsp::compile(template, context)
   let level = template.slot("level").unwrap()
-  let output = context.make_buffer()
-  let outputs : FixedArray[@dsp.AudioBuffer] = [output]
+  let output = compiled.left()
 
-  compiled.process(context, outputs)
+  compiled.process(context)
   assert_true(output.all(sample => sample == 0.25))
 
   assert_true(compiled.write(level, 0.75) is None)
-  compiled.process(context, outputs)
+  compiled.process(context)
   assert_true(output.all(sample => sample == 0.75))
 
   let batch : @graph.ControlBatch[String] = @graph.ControlBatch(1)
   batch.push(level, 0.5)
   assert_true(compiled.set_all(batch) is None)
-  compiled.process(context, outputs)
+  compiled.process(context)
   assert_true(output.all(sample => sample == 0.5))
 }
 ```
@@ -201,12 +198,13 @@ for the current parameter matrix and validation rules.
 
 ## Channels
 
-A compiled graph renders one buffer per channel of its output: `channels()`
-is `Mono` or `Stereo`, inferred at compile. `process` takes that many buffers,
-left before right, and aborts on another count; allocate the array once
-during setup. An owner that needs a channel count states it with
-`channels=`, and compile then rejects a graph whose output has another one
-with `WrongChannels`.
+A compiled graph owns its output: `process` renders one block into it, and
+`left()` and `right()` give channel 0 and channel 1, the same buffer for a
+mono output. `channels()` is `Mono` or `Stereo`, inferred at compile. Read the
+buffers after each `process`; the next one overwrites them, so do not keep
+their samples across blocks. An owner that needs a channel count states it
+with `channels=`, and compile then rejects a graph whose output has another
+one with `WrongChannels`.
 
 ```mbt check
 ///|
@@ -227,14 +225,12 @@ test "compile a terminal stereo graph" {
   )
   let compiled = @graph.Dsp::compile(template, context)
   assert_true(compiled.channels() is Stereo)
-  let left = context.make_buffer()
-  let right = context.make_buffer()
-  let outputs : FixedArray[@dsp.AudioBuffer] = [left, right]
 
-  compiled.process(context, outputs)
+  compiled.process(context)
 
-  assert_true(left.all(sample => sample > 0.99))
-  assert_true(right.all(sample => sample.abs() < 0.000001))
+  assert_true(compiled.left().all(sample => sample > 0.99))
+  assert_true(compiled.right().all(sample => sample.abs() < 0.000001))
+
   try @graph.Dsp::compile(template, context, channels=Mono) catch {
     WrongChannels(name, needed, got) => {
       assert_eq(name, "out")
@@ -285,13 +281,11 @@ test "replace a graph at a block boundary" {
     context,
   )
   let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
-  let output = context.make_buffer()
-  let outputs : FixedArray[@dsp.AudioBuffer] = [output]
 
   assert_true(hot_swap.queue_swap(replacement) is Ok(_))
-  hot_swap.process(context, outputs)
+  hot_swap.process(context)
 
-  assert_true(output.all(sample => sample == 0.75))
+  assert_true(hot_swap.left().all(sample => sample == 0.75))
 }
 ```
 
@@ -299,7 +293,8 @@ Replacement graphs must match the active graph's sample rate, block capacity
 and channel count; `queue_swap` reports the first mismatch and changes
 nothing. Compile and queue replacements on the control side, not in the audio
 callback. Controls on a hot swap address the active and any pending graph by
-the slots of the graph it was made from.
+the slots of the graph it was made from. A hot swap's `left()` and `right()`
+are its own buffers, the same ones before, during and after a swap.
 
 Internally a wrapper is either playing one graph or switching between two.
 Queueing prepares the completion state; the render callback only advances fade
@@ -332,9 +327,9 @@ Use these layers for structural live editing:
 
 Compilation, analysis, topology editing, and graph replacement may allocate.
 `process` on a graph, hot swap or topology controller operates on
-preallocated runtime state and the caller's preallocated output array. If a
-requested block is larger than the compiled capacity, processing fails closed
-to silence.
+preallocated runtime state and renders into the buffers it owns. A block of
+the context's block size is rendered, then zeros up to the compiled capacity;
+a block larger than the compiled capacity renders silence.
 
 The graph package owns topology and runtime control. DSP algorithms remain in
 [`dsp/`](../dsp/); polyphonic allocation and mixing remain in

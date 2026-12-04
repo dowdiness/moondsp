@@ -21,25 +21,24 @@ priv struct TopologyProof {
 }
 
 ///|
-let compiled_topology_edit : GraphSlot[TopologyProof, MonoOut] = GraphSlot(
-  output=MonoOut(),
-  compile=fn(ctx) {
-    let topology = @moondsp.DspTopologyController::from_document(
-      try! @moondsp.GraphDocument::of([
-        ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
-        ("out", @moondsp.DspNode::output("level")),
-      ]),
-      node_params([("level", Value)]),
-      ctx,
-      crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-      channels=Mono,
-    ) catch {
-      _ => return None
-    }
-    guard topology.slot("level") is Some(level) else { return None }
-    Some({ topology, level, })
-  },
-)
+let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
+  ctx,
+) {
+  let topology = @moondsp.DspTopologyController::from_document(
+    try! @moondsp.GraphDocument::of([
+      ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
+      ("out", @moondsp.DspNode::output("level")),
+    ]),
+    node_params([("level", Value)]),
+    ctx,
+    crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+    channels=Mono,
+  ) catch {
+    _ => return None
+  }
+  guard topology.slot("level") is Some(level) else { return None }
+  Some({ topology, level, })
+})
 
 ///|
 /// Initialize the browser proof graph that runs through
@@ -154,10 +153,7 @@ pub fn process_compiled_topology_edit_block(
       topology.last_rejection(),
     )
   }
-  topology.process(
-    compiled_topology_edit.ctx_val(),
-    compiled_topology_edit.output.outputs(),
-  )
+  topology.process(compiled_topology_edit.ctx_val())
   clear_browser_error()
   true
 }
@@ -165,7 +161,10 @@ pub fn process_compiled_topology_edit_block(
 ///|
 /// Read one sample from the most recent topology-edit browser output block.
 pub fn compiled_topology_edit_output_sample(index : Int32) -> Double {
-  compiled_topology_edit.output.sample(index)
+  match compiled_topology_edit.graph.val {
+    Some(proof) => @slot.checked_sample(index, proof.topology.left())
+    None => 0.0
+  }
 }
 
 ///|

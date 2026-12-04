@@ -1,31 +1,27 @@
 ///|
-let compiled_hot_swap : GraphSlot[@moondsp.DspHotSwap[String], MonoOut] = GraphSlot(
-  output=MonoOut(),
-  compile=fn(ctx) {
-    match
-      compile_graph(
-        try! @moondsp.GraphDocument::of([
-          (
-            "constant",
-            @moondsp.DspNode::constant(BROWSER_HOT_SWAP_OLD_CONSTANT),
-          ),
-          ("out", @moondsp.DspNode::output("constant")),
-        ]),
-        [],
-        ctx,
-        Mono,
-      ) {
-      Some(active) =>
-        Some(
-          @moondsp.DspHotSwap::from_graph(
-            active,
-            crossfade_samples=BROWSER_HOT_SWAP_CROSSFADE_SAMPLES,
-          ),
-        )
-      None => None
-    }
-  },
-)
+let compiled_hot_swap : GraphSlot[@moondsp.DspHotSwap[String]] = GraphSlot(compile=fn(
+  ctx,
+) {
+  match
+    compile_graph(
+      try! @moondsp.GraphDocument::of([
+        ("constant", @moondsp.DspNode::constant(BROWSER_HOT_SWAP_OLD_CONSTANT)),
+        ("out", @moondsp.DspNode::output("constant")),
+      ]),
+      [],
+      ctx,
+      Mono,
+    ) {
+    Some(active) =>
+      Some(
+        @moondsp.DspHotSwap::from_graph(
+          active,
+          crossfade_samples=BROWSER_HOT_SWAP_CROSSFADE_SAMPLES,
+        ),
+      )
+    None => None
+  }
+})
 
 ///|
 /// Initialize the browser proof graph that runs through `DspHotSwap`.
@@ -85,10 +81,7 @@ pub fn process_compiled_hot_swap_block(
     return set_browser_init_error("compiled_hot_swap.process")
   }
   let hot_swap = compiled_hot_swap.graph_val()
-  hot_swap.process(
-    compiled_hot_swap.ctx_val(),
-    compiled_hot_swap.output.outputs(),
-  )
+  hot_swap.process(compiled_hot_swap.ctx_val())
   clear_browser_error()
   true
 }
@@ -96,7 +89,10 @@ pub fn process_compiled_hot_swap_block(
 ///|
 /// Read one sample from the most recent hot-swap browser output block.
 pub fn compiled_hot_swap_output_sample(index : Int32) -> Double {
-  compiled_hot_swap.output.sample(index)
+  match compiled_hot_swap.graph.val {
+    Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())
+    None => 0.0
+  }
 }
 
 ///|

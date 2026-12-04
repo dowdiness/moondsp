@@ -23,7 +23,7 @@ The engine bridges high-level musical structure to low-level audio signals throu
 
 ```text
 Pattern Engine (Human Time)           DSP Engine (Audio Time)
-  Pat.query(arc)                        Dsp.process(ctx, buf)
+  Pat.query(arc)                        Dsp.process(ctx), Dsp.left()
        |                                      |
        v                                      v
   Array[Event[ControlMap]]             VoicePool.process(ctx, L, R)

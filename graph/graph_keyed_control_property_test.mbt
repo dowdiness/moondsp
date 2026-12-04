@@ -38,14 +38,14 @@ fn keyed_dsp(
     ctx,
     channels=rig_channels(case.stereo),
   )
-  let outputs = FixedArray::makei(if case.stereo { 2 } else { 1 }, _ => {
-    AudioBuffer::filled(64)
-  })
   (
-    () => {
-      dsp.process(ctx, outputs)
-      Array::makei(outputs.length() * 64, i => outputs[i / 64].get(i % 64))
-    },
+    rig_block(
+      ctx,
+      dsp.channels(),
+      () => dsp.process(ctx),
+      dsp.left(),
+      dsp.right(),
+    ),
     dsp,
   )
 }

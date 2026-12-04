@@ -44,9 +44,8 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   // checks and applies this batch to both graphs transactionally.
   assert_true(preview.set(Param("gain", Amount), 0.2) is None)
 
-  let output = @moondsp.AudioBuffer::filled(16)
-  preview.process(ctx, [output])
-  assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))
+  preview.process(ctx)
+  assert_true(preview.left().all(fn(sample) { @moondsp.is_finite(sample) }))
 }
 
 ///|
@@ -93,7 +92,6 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
   }
 
   // The failed candidate must not replace the previous preview runtime.
-  let output = @moondsp.AudioBuffer::filled(16)
-  last_good.process(ctx, [output])
-  @debug.assert_eq(output.get(0), 0.25)
+  last_good.process(ctx)
+  @debug.assert_eq(last_good.left().get(0), 0.25)
 }

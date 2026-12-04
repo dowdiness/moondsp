@@ -91,16 +91,16 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   let restarted = @graph.Dsp::compile(template, ctx)
   let model = @graph.Dsp::compile(template, ctx)
   let cells = [template.cell("level").unwrap(), template.cell("pan").unwrap()]
-  let out = AudioBuffer::filled(64)
-  let expected = AudioBuffer::filled(64)
+  let out = restarted.left()
+  let expected = model.left()
   // Both graphs get the same history, so they hold the same state.
   for _ in 0..<gen.next(6) {
     let key = gen.next(5)
     let value = restart_value(gen, key)
     ignore(restarted.set(key, value))
     ignore(model.set(key, value))
-    restarted.process(ctx, [out])
-    model.process(ctx, [expected])
+    restarted.process(ctx)
+    model.process(ctx)
   }
   let batch = @graph.ControlBatch(4)
   for _ in 0..<(1 + gen.next(4)) {
@@ -123,8 +123,8 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     guard restarted.cell(cell) == model.cell(cell) else { return false }
   }
   for _ in 0..<4 {
-    restarted.process(ctx, [out])
-    model.process(ctx, [expected])
+    restarted.process(ctx)
+    model.process(ctx)
     for i in 0..<64 {
       guard out.get(i) == expected.get(i) else { return false }
     }

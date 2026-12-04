@@ -185,6 +185,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   traits and `DspNode::is_foldable`, `fold_value`, `is_stateful`,
   `can_insert_after` and `can_delete` are removed.
 
+- **Breaking:** a graph owns its output (#349 step 11). `Dsp`, `DspHotSwap`
+  and `DspTopologyController` take `process(context)` and give the block
+  through `left()` and `right()`, channel 0 and channel 1; a mono output's
+  `right()` is its `left()`. A block renders the context's block size, then
+  zeros up to the compiled capacity; the shortest caller buffer no longer
+  bounds it, and the abort on a wrong buffer count is gone. A hot swap's
+  buffers stay the same across swaps. Read the buffers after `process`; the
+  next one overwrites them. `is_voice_finished` judges the output after
+  non-finite samples are replaced, so an idle voice whose output was only
+  non-finite is finished. Voices, graph engines and the browser graph slots
+  read the graph's buffers instead of allocating their own.
+
 - A compiled graph runs each node's arithmetic from one definition, whether
   or not it has feedback (#349 step 15); feedback graphs run only the nodes
   inside their cycles sample by sample. Every node advances exactly the

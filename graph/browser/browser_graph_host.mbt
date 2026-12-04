@@ -18,9 +18,9 @@ priv struct HostGraph {
 fn HostGraph::process(
   self : HostGraph,
   context : @moondsp.DspContext,
-  outputs : FixedArray[@moondsp.AudioBuffer],
-) -> Unit {
-  self.graph.process(context, outputs)
+) -> @moondsp.AudioBuffer {
+  self.graph.process(context)
+  self.graph.left()
 }
 
 ///|

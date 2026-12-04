@@ -39,7 +39,7 @@ pub fn[K] Dsp::has_feedback_edges(self : Dsp[K]) -> Bool {
 }
 
 ///|
-/// The output's channel count: how many buffers `process` takes.
+/// The output's channel count.
 pub fn[K] Dsp::channels(self : Dsp[K]) -> Channels {
   self.raw.channels()
 }
