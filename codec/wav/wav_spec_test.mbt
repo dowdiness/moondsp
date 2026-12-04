@@ -229,7 +229,7 @@ test "spec 1: encode accepts exactly the inputs a WAV file can describe" {
   let gen_params = gen_format().flat_map(format => {
     gen_rate.flat_map(sample_rate => {
       gen_channels.flat_map(channels => {
-        @cqc.int_range(0, 1).flat_map(frames => {
+        @cqc.int_range(0, 2).flat_map(frames => {
           @cqc.int_range(0, 3).flat_map(extra => {
             gen_sample().map(x => {
               // Huge channel counts only with no frames, to stay small
