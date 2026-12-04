@@ -24,10 +24,10 @@ test "regrouping overlay keeps material clocks and publishes current provenance"
   let edited = PlaybackState()
   for state in [control, edited] {
     state.queue(PlaybackSnapshot::pattern(before.looping().unwrap()))
-    state.commit_pending(@pattern.Rational::from_int(0))
+    state.commit_pending(0L, 1L)
   }
   edited.queue(PlaybackSnapshot::pattern(after.looping().unwrap()))
-  edited.commit_pending(@pattern.Rational::from_int(1))
+  edited.commit_pending(1L, 1L)
   assert_false(edited.has_pending())
   assert_eq(notes(edited, 1, 8), notes(control, 1, 8))
   let arc = @pattern.TimeSpan(

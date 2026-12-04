@@ -72,7 +72,7 @@ fn accept(
   at : Int32,
 ) -> Unit raise {
   state.queue(score(parts))
-  state.commit_pending(@pattern.Rational::from_int(at))
+  state.commit_pending(at.to_int64(), 1L)
 }
 
 ///|
@@ -98,7 +98,7 @@ test "independent entries preserve the rest of each playing phrase" {
   accept(state, [material("three", 70, 3), material("four", 90, 4)], 1)
   assert_eq(notes(state, 1, 5), [61, 81, 70, 90, 71])
   assert_true(state.has_pending())
-  state.commit_pending(@pattern.Rational::from_int(5))
+  state.commit_pending(5L, 1L)
   assert_false(state.has_pending())
 }
 
@@ -120,7 +120,7 @@ test "period edits start the new cycle at the reserved old entry" {
   accept(state, [material("a", 60, 3)], 0)
   accept(state, [material("a", 70, 4)], 1)
   assert_eq(notes(state, 1, 8), [61, 70, 71, 70])
-  state.commit_pending(@pattern.Rational::from_int(4))
+  state.commit_pending(4L, 1L)
   assert_eq(notes(state, 4, 8), [71, 70])
 }
 
@@ -131,7 +131,7 @@ test "reordering named entries preserves pending targets and deletion finishes t
   accept(state, [material("b", 80, 4), material("a", 70, 3)], 1)
   accept(state, [material("b", 80, 4)], 2)
   assert_eq(notes(state, 2, 5), [81, 80])
-  state.commit_pending(@pattern.Rational::from_int(4))
+  state.commit_pending(4L, 1L)
   assert_eq(notes(state, 4, 5), [80])
   assert_false(state.has_pending())
 }
@@ -157,13 +157,13 @@ test "finite phrase keeps its current content until a new playback" {
   }
   let state = PlaybackState()
   state.queue(finite(60))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(finite(70))
-  state.commit_pending(@pattern.Rational::from_int(1))
+  state.commit_pending(1L, 1L)
   assert_eq(notes(state, 1, 3), [61])
   state.reset()
   state.queue(finite(70))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   assert_eq(notes(state, 0, 2), [70, 71])
 }
 
@@ -188,11 +188,11 @@ test "settling after an old finite end retains its already entered replacement" 
   }
   let state = PlaybackState()
   state.queue(finite(60, 5))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(finite(70, 10))
-  state.commit_pending(@pattern.Rational::from_int(1))
+  state.commit_pending(1L, 1L)
   assert_eq(notes(state, 1, 6), [61, 70, 71])
-  state.commit_pending(@pattern.Rational::from_int(6))
+  state.commit_pending(6L, 1L)
   assert_eq(notes(state, 6, 8), [70, 71])
 }
 
@@ -205,7 +205,7 @@ test "reverting cancels a reservation while a new material waits for its entry" 
   assert_eq(state.skipped_entry_count(), 0)
   assert_true(state.has_pending())
   assert_eq(notes(state, 2, 5), [60, 80, 61])
-  state.commit_pending(@pattern.Rational::from_int(5))
+  state.commit_pending(5L, 1L)
   assert_false(state.has_pending())
 }
 
@@ -259,7 +259,7 @@ test "pending additions retain valid boundaries and cancel immediately" {
   accept(replaced, [material("a", 60, 3)], 1)
   accept(replaced, [material("a", 70, 4)], 2)
   assert_eq(notes(replaced, 2, 8), [70, 71, 70])
-  replaced.commit_pending(@pattern.Rational::from_int(3))
+  replaced.commit_pending(3L, 1L)
   assert_eq(notes(replaced, 3, 8), [70, 71, 70])
   assert_false(replaced.has_pending())
   let cancelled = PlaybackState()
@@ -268,7 +268,7 @@ test "pending additions retain valid boundaries and cancel immediately" {
   accept(cancelled, [], 2)
   assert_eq(notes(cancelled, 2, 5), [])
   assert_false(cancelled.has_pending())
-  cancelled.commit_pending(@pattern.Rational::from_int(3))
+  cancelled.commit_pending(3L, 1L)
   assert_eq(notes(cancelled, 3, 5), [])
   assert_false(cancelled.has_pending())
 }
@@ -327,20 +327,20 @@ fn finite_occurrence_score(
 test "finite occurrence added midway is skipped until a new Play" {
   let state = PlaybackState()
   state.queue(finite_occurrence_score(None))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(finite_occurrence_score(Some(2)))
-  state.commit_pending(@pattern.Rational::from_int(3))
+  state.commit_pending(3L, 1L)
 
   assert_eq(state.skipped_entry_count(), 1)
   assert_false(state.has_pending())
   assert_false(notes(state, 3, 6).any(note => note == 80 || note == 81))
-  state.commit_pending(@pattern.Rational::from_int(5))
+  state.commit_pending(5L, 1L)
   assert_eq(state.skipped_entry_count(), 1)
   assert_false(notes(state, 5, 6).any(note => note == 80 || note == 81))
 
   state.reset()
   state.queue(finite_occurrence_score(Some(2)))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   assert_eq(state.skipped_entry_count(), 0)
   assert_true(notes(state, 2, 3).any(note => note == 80 || note == 81))
 }
@@ -349,13 +349,13 @@ test "finite occurrence added midway is skipped until a new Play" {
 test "moving a waiting finite occurrence invalidates its reserved entry" {
   let state = PlaybackState()
   state.queue(finite_occurrence_score(None))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(finite_occurrence_score(Some(6)))
-  state.commit_pending(@pattern.Rational::from_int(3))
+  state.commit_pending(3L, 1L)
   assert_true(state.has_pending())
 
   state.queue(finite_occurrence_score(Some(2)))
-  state.commit_pending(@pattern.Rational::from_int(4))
+  state.commit_pending(4L, 1L)
   assert_false(state.has_pending())
   assert_eq(state.skipped_entry_count(), 1)
   assert_false(notes(state, 6, 8).any(note => note == 80 || note == 81))
@@ -389,15 +389,15 @@ fn finite_single_score(
 test "moving current material finishes old content and skips incoming occurrence" {
   let state = PlaybackState()
   state.queue(finite_single_score(0, 60))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(finite_single_score(2, 80))
-  state.commit_pending(@pattern.Rational::from_int(4))
+  state.commit_pending(4L, 1L)
 
   assert_true(state.has_pending())
   assert_eq(state.skipped_entry_count(), 1)
   assert_false(notes(state, 4, 6).any(note => note == 80 || note == 81))
 
-  state.commit_pending(@pattern.Rational::from_int(6))
+  state.commit_pending(6L, 1L)
   assert_false(state.has_pending())
   assert_eq(state.skipped_entry_count(), 1)
   assert_false(notes(state, 6, 8).any(note => note == 80 || note == 81))
@@ -407,11 +407,11 @@ test "moving current material finishes old content and skips incoming occurrence
 test "repeating updates preserve old phrase and rebuild within a queried block" {
   let state = PlaybackState()
   state.queue(finite_single_score(0, 60, repeat=true))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(finite_single_score(0, 70, repeat=true))
-  state.commit_pending(@pattern.Rational::from_int(1))
+  state.commit_pending(1L, 1L)
   assert_eq(notes(state, 1, 10), [61, 70, 71, 70, 71, 70, 71])
-  state.commit_pending(@pattern.Rational::from_int(9))
+  state.commit_pending(9L, 1L)
   assert_eq(notes(state, 9, 12), [71, 70])
   assert_false(state.has_pending())
 }
@@ -420,13 +420,13 @@ test "repeating updates preserve old phrase and rebuild within a queried block" 
 test "skipped occurrence enters next repetition including a boundary-crossing query" {
   let state = PlaybackState()
   state.queue(finite_occurrence_score(None, repeat=true))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(finite_occurrence_score(Some(2), repeat=true))
-  state.commit_pending(@pattern.Rational::from_int(3))
+  state.commit_pending(3L, 1L)
   assert_eq(state.skipped_entry_count(), 1)
   assert_false(notes(state, 3, 8).any(note => note == 80 || note == 81))
   assert_true(notes(state, 7, 11).any(note => note == 80))
-  state.commit_pending(@pattern.Rational::from_int(9))
+  state.commit_pending(9L, 1L)
   assert_eq(state.skipped_entry_count(), 0)
   assert_true(notes(state, 10, 11).any(note => note == 80))
 }
@@ -496,7 +496,7 @@ test "exact pattern origins survive admission and active queries" {
   )
   let state = PlaybackState()
   state.queue(snapshot)
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   let events = state.query_active_sourced_events(
     @pattern.TimeSpan(
       @pattern.Rational::from_int(0),
@@ -524,9 +524,9 @@ test "origin-only edits update retained material provenance" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let state = PlaybackState()
   state.queue(exact(1L))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(exact(2L))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   let events = state.query_active_sourced_events(
     @pattern.TimeSpan(
       @pattern.Rational::from_int(0),
@@ -553,9 +553,9 @@ test "pending material retains old exact origins until its musical boundary" {
   }
   let state = PlaybackState()
   state.queue(exact(1L, 60.0))
-  state.commit_pending(@pattern.Rational::from_int(0))
+  state.commit_pending(0L, 1L)
   state.queue(exact(2L, 72.0))
-  state.commit_pending(@pattern.Rational::from_int(1))
+  state.commit_pending(1L, 1L)
   assert_true(state.has_pending())
   let events = state.query_active_sourced_events(
     @pattern.TimeSpan(
@@ -628,7 +628,7 @@ fn accept_layers(
     )
   }
   state.queue(PlaybackSnapshot::pattern(doc.lower().looping().unwrap()))
-  state.commit_pending(at)
+  state.commit_pending(at.num, at.den)
 }
 
 ///|
@@ -718,9 +718,9 @@ test "playback sounds until a finite song ends, and nothing after" {
     let now = edit + (later % 12U).reinterpret_as_int()
     let state = PlaybackState()
     state.queue(finite_occurrence_score(None, repeat~))
-    state.commit_pending(@pattern.Rational::from_int(0))
+    state.commit_pending(0L, 1L)
     state.queue(finite_occurrence_score(lead, repeat~))
-    state.commit_pending(@pattern.Rational::from_int(edit))
+    state.commit_pending(edit.to_int64(), 1L)
     match state.sounding_at(now.to_int64(), 1L) {
       Some(run) => {
         assert_false(!repeat && now >= 8)

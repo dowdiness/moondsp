@@ -286,19 +286,25 @@ pub fn PlaybackState::queue(
 }
 
 ///|
+/// Commit what is queued at musical position `num / den`, and settle what sounds.
 pub fn PlaybackState::commit_pending(
   self : PlaybackState,
-  now : @pattern.Rational,
+  num : Int64,
+  den : Int64,
 ) -> Unit {
   match self.pending {
     None =>
-      if self.progress is Sounding(run) {
-        run.settle(now)
-        if run.ended() {
-          self.progress = Ended(run)
+      match self.progress {
+        Sounding(run) => {
+          run.settle(@pattern.Rational(num, den))
+          if run.ended() {
+            self.progress = Ended(run)
+          }
         }
+        Unstarted | Ended(_) => ()
       }
     Some(snapshot) => {
+      let now = @pattern.Rational(num, den)
       let cycle = snapshot.cycle_at(now)
       let local_now = now - snapshot.offset_at(cycle)
       let entries = match self.progress.run() {
@@ -320,10 +326,7 @@ pub fn PlaybackState::sounding_at(
   num : Int64,
   den : Int64,
 ) -> PlaybackRun? {
-  if self.pending is None && !(self.progress is Sounding(_)) {
-    return None
-  }
-  self.commit_pending(@pattern.Rational(num, den))
+  self.commit_pending(num, den)
   match self.progress {
     Sounding(run) => Some(run)
     Unstarted | Ended(_) => None
@@ -344,7 +347,7 @@ pub fn PlaybackState::prepare_acceptance(
   let proposed = PlaybackState()
   proposed.progress = if restart { Unstarted } else { self.progress }
   proposed.pending = Some(snapshot)
-  proposed.commit_pending(now)
+  proposed.commit_pending(now.num, now.den)
   guard proposed.progress.run() is Some(run) &&
     run.entries.length() <= material_limit else {
     return None

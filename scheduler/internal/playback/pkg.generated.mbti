@@ -41,7 +41,7 @@ pub struct PlaybackState {
   // private fields
 }
 pub fn PlaybackState::PlaybackState() -> Self
-pub fn PlaybackState::commit_pending(Self, @pattern.Rational) -> Unit
+pub fn PlaybackState::commit_pending(Self, Int64, Int64) -> Unit
 pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @pattern.Rational?
 pub fn PlaybackState::has_pending(Self) -> Bool
