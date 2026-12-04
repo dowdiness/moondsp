@@ -55,10 +55,11 @@ pub fn CompiledGraph::has_feedback_edges(self : CompiledGraph) -> Bool {
 }
 
 ///|
-/// Compile a declarative graph whose output has `channels` into an
-/// executable buffer graph, or raise why its topology is rejected (no
-/// reachable `Output`, an invalid feedback cycle, another channel count at
-/// the output).
+/// Compile a declarative graph into an executable buffer graph, or raise
+/// why its topology is rejected (no reachable `Output`, an invalid feedback
+/// cycle, an input with the wrong channel count). Given `channels`, an
+/// output with another channel count is rejected; omitted, the output's
+/// channel count is inferred.
 ///
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
 /// ADR-0010). Produce the input via `AnalyzedGraph::analyze(nodes)` or
@@ -66,9 +67,9 @@ pub fn CompiledGraph::has_feedback_edges(self : CompiledGraph) -> Bool {
 pub fn CompiledGraph::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,
-  channels : Channels,
+  channels? : Channels,
 ) -> CompiledGraph raise GraphCompileError {
-  build_template_program(compiled_template, context, channels).instantiate()
+  build_template_program(compiled_template, context, channels?).instantiate()
 }
 
 ///|

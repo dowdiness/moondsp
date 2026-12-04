@@ -230,25 +230,14 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
   let size = 1 + gen.next(16)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=size)
   let template = controlled(document)
-  let (play, set, sanitized) : (
-    () -> Array[Double],
-    (Ctl, Double) -> @graph.GraphControlError?,
-    () -> Int32,
-  ) = if stereo_out {
-    let dsp = @graph.StereoDsp::compile(template, ctx)
-    (
-      stereo_rig(dsp, ctx).block,
-      (key, value) => dsp.set(key, value),
-      () => dsp.last_sanitized_count(),
-    )
-  } else {
-    let dsp = @graph.Dsp::compile(template, ctx)
-    (
-      mono_rig(dsp, ctx).block,
-      (key, value) => dsp.set(key, value),
-      () => dsp.last_sanitized_count(),
-    )
-  }
+  let dsp = @graph.Dsp::compile(
+    template,
+    ctx,
+    channels=rig_channels(stereo_out),
+  )
+  let play = dsp_rig(dsp, ctx).block
+  let set = (key, value) => dsp.set(key, value)
+  let sanitized = () => dsp.last_sanitized_count()
   let left = Array::make(count, 0.0)
   let right = Array::make(count, 0.0)
   let last_left = Array::make(count, 0.0)

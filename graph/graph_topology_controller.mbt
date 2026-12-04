@@ -43,22 +43,6 @@ pub impl Show for TopologyControllerError with fn output(self, logger) {
 pub extend TopologyControllerError with Show::{to_string, output}
 
 ///|
-/// The template `document` makes with `bindings` validated against it, and
-/// its compiled graph, or why there is none.
-fn[K : Eq, G] controlled_graph(
-  document : @authoring.GraphDocument,
-  bindings : Array[ControlBinding[K]],
-  compile : (BoundTemplate[K]) -> G raise GraphCompileError,
-) -> G raise TopologyControllerError {
-  let template = BoundTemplate::of({ raw: document.analyze(), }, bindings) catch {
-    error => raise Bindings(error)
-  }
-  compile(template) catch {
-    error => raise Compile(error)
-  }
-}
-
-///|
 /// The template `edits` make of `document` with `bindings` validated against
 /// it, or why there is none.
 fn[K : Eq] edited_template(
@@ -173,10 +157,10 @@ fn WrittenControls::clear(self : WrittenControls) -> Unit {
 }
 
 ///|
-/// Mono graph whose topology edits recompile it and cross over through a
-/// hot swap, continuing each surviving node's state. Its bindings are
-/// validated again against each edited document, so its slots stay those of
-/// its first template.
+/// Graph whose topology edits recompile it with its channel count and cross
+/// over through a hot swap, continuing each surviving node's state. Its
+/// bindings are validated again against each edited document, so its slots
+/// stay those of its first template.
 pub struct DspTopologyController[K] {
   priv swap : DspHotSwap[K]
   priv bindings : Array[ControlBinding[K]]
@@ -192,16 +176,22 @@ pub struct DspTopologyController[K] {
 
 ///|
 /// A controller playing `document` with `bindings`, or why there is none.
+/// Given `channels`, a document whose output has another channel count is
+/// rejected; omitted, the output's channel count is inferred.
 pub fn[K : Eq] DspTopologyController::from_document(
   document : GraphDocument,
   bindings : Array[ControlBinding[K]],
   context : DspContext,
   crossfade_samples~ : Int32 = 0,
+  channels? : Channels,
 ) -> DspTopologyController[K] raise TopologyControllerError {
   let document = document.raw
-  let graph = controlled_graph(document, bindings, template => {
-    Dsp::compile(template, context)
-  })
+  let template = BoundTemplate::of({ raw: document.analyze(), }, bindings) catch {
+    error => raise Bindings(error)
+  }
+  let graph = Dsp::compile(template, context, channels?) catch {
+    error => raise Compile(error)
+  }
   {
     written: WrittenControls(graph.slots.keys.length()),
     swap: DspHotSwap::from_graph(graph, crossfade_samples~),
@@ -209,6 +199,15 @@ pub fn[K : Eq] DspTopologyController::from_document(
     context,
     document,
   }
+}
+
+///|
+/// The channel count of every graph it plays: how many buffers `process`
+/// takes.
+pub fn[K] DspTopologyController::channels(
+  self : DspTopologyController[K],
+) -> Channels {
+  self.swap.channels()
 }
 
 ///|
@@ -246,7 +245,7 @@ pub fn[K : Eq] DspTopologyController::queue_topology_edits(
   }
   self.swap.settle()
   guard self.swap.pending is None else { return Err(PendingSwap) }
-  let next = Dsp::compile(template, self.context) catch {
+  let next = Dsp::compile(template, self.context, channels=self.channels()) catch {
     _ => return Err(RecompileRejected)
   }
   next.raw.copy_compatible_runtime_state_from(self.swap.active.raw)
@@ -261,13 +260,15 @@ pub fn[K : Eq] DspTopologyController::queue_topology_edits(
 }
 
 ///|
-/// Process one block through the active or crossfading mono graph.
+/// Process one block into `outputs`, one buffer per channel, through the
+/// active or crossfading graph. Aborts unless `outputs` has `channels()`
+/// buffers. Allocates nothing.
 pub fn[K] DspTopologyController::process(
   self : DspTopologyController[K],
   context : DspContext,
-  output : AudioBuffer,
+  outputs : FixedArray[AudioBuffer],
 ) -> Unit {
-  self.swap.process(context, output)
+  self.swap.process(context, outputs)
 }
 
 ///|
@@ -318,146 +319,6 @@ pub fn[K] DspTopologyController::set_all(
 /// `Dsp::last_rejection`.
 pub fn[K] DspTopologyController::last_rejection(
   self : DspTopologyController[K],
-) -> GraphRejection[K]? {
-  self.swap.last_rejection()
-}
-
-///|
-/// Terminal-stereo counterpart of `DspTopologyController`.
-pub struct StereoDspTopologyController[K] {
-  priv swap : StereoDspHotSwap[K]
-  priv bindings : Array[ControlBinding[K]]
-  priv context : DspContext
-  priv mut document : @authoring.GraphDocument
-  priv written : WrittenControls
-}
-
-///|
-/// A controller playing `document` with `bindings`; see
-/// `DspTopologyController::from_document`.
-pub fn[K : Eq] StereoDspTopologyController::from_document(
-  document : GraphDocument,
-  bindings : Array[ControlBinding[K]],
-  context : DspContext,
-  crossfade_samples~ : Int32 = 0,
-) -> StereoDspTopologyController[K] raise TopologyControllerError {
-  let document = document.raw
-  let graph = controlled_graph(document, bindings, template => {
-    StereoDsp::compile(template, context)
-  })
-  {
-    written: WrittenControls(graph.slots.keys.length()),
-    swap: StereoDspHotSwap::from_graph(graph, crossfade_samples~),
-    bindings: bindings.copy(),
-    context,
-    document,
-  }
-}
-
-///|
-/// The slot of `key`, or `None` when the bindings do not bind it.
-pub fn[K : Eq] StereoDspTopologyController::slot(
-  self : StereoDspTopologyController[K],
-  key : K,
-) -> ControlSlot? {
-  self.swap.active.slots.slot(key)
-}
-
-///|
-/// Queue one topology edit for the next block boundary.
-pub fn[K : Eq] StereoDspTopologyController::queue_topology_edit(
-  self : StereoDspTopologyController[K],
-  edit : GraphTopologyEdit,
-) -> Result[Unit, GraphTopologyQueueError] {
-  self.queue_topology_edits([edit])
-}
-
-///|
-/// Queue an ordered topology-edit batch; see
-/// `DspTopologyController::queue_topology_edits`.
-pub fn[K : Eq] StereoDspTopologyController::queue_topology_edits(
-  self : StereoDspTopologyController[K],
-  edits : Array[GraphTopologyEdit],
-) -> Result[Unit, GraphTopologyQueueError] {
-  let current = self.written.fold(self.document, self.swap.newest().slots)
-  let (edited, template) = match
-    edited_template(current, edits, self.bindings) {
-    Ok(edited) => edited
-    Err(error) => return Err(error)
-  }
-  self.swap.settle()
-  guard self.swap.pending is None else { return Err(PendingSwap) }
-  let next = StereoDsp::compile(template, self.context) catch {
-    _ => return Err(RecompileRejected)
-  }
-  next.raw.copy_compatible_runtime_state_from(self.swap.active.raw)
-  match self.swap.queue_swap(next) {
-    Ok(_) => {
-      self.document = edited
-      self.written.clear()
-      Ok(())
-    }
-    Err(error) => Err(HotSwap(error))
-  }
-}
-
-///|
-/// Process one block through the active or crossfading stereo graph.
-pub fn[K] StereoDspTopologyController::process(
-  self : StereoDspTopologyController[K],
-  context : DspContext,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
-) -> Unit {
-  self.swap.process(context, left_output, right_output)
-}
-
-///|
-/// Set every target of `slot`; see `DspTopologyController::write`.
-pub fn[K] StereoDspTopologyController::write(
-  self : StereoDspTopologyController[K],
-  slot : ControlSlot,
-  value : Double,
-) -> GraphControlError? {
-  let error = self.swap.write(slot, value)
-  if error is None {
-    self.written.record(slot.index, value)
-  }
-  error
-}
-
-///|
-/// Resolve `key` and `write` it.
-pub fn[K : Eq] StereoDspTopologyController::set(
-  self : StereoDspTopologyController[K],
-  key : K,
-  value : Double,
-) -> GraphControlError? {
-  let index = self.swap.active.slots.index_of(key)
-  guard index >= 0 else {
-    return Some(self.swap.rejection.unbound_key(self.swap.active.slots, key))
-  }
-  self.write({ index, }, value)
-}
-
-///|
-/// Set a control batch; see `DspTopologyController::set_all`.
-pub fn[K] StereoDspTopologyController::set_all(
-  self : StereoDspTopologyController[K],
-  batch : ControlBatch[K],
-) -> GraphControlError? {
-  let error = self.swap.set_all(batch)
-  if error is None {
-    self.written.record_batch(batch)
-  }
-  error
-}
-
-///|
-/// The last control this controller rejected; see
-/// `DspTopologyController::last_rejection`.
-pub fn[K] StereoDspTopologyController::last_rejection(
-  self : StereoDspTopologyController[K],
 ) -> GraphRejection[K]? {
   self.swap.last_rejection()
 }

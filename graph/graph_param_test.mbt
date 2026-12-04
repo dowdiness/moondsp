@@ -330,11 +330,13 @@ fn param_rig(
   let stereo = param_stereo(case, place)
   let (rig, reset) : (GraphRig, (() -> Unit)?) = if controller {
     (controller_rig(document, ctl_bindings(document), stereo, 0, ctx).0, None)
-  } else if stereo {
-    (graph_rig(document, true, ctx), None)
   } else {
-    let dsp = @graph.Dsp::compile(controlled(document), ctx)
-    (mono_rig(dsp, ctx), Some(() => dsp.reset_runtime_state()))
+    let dsp = @graph.Dsp::compile(
+      controlled(document),
+      ctx,
+      channels=rig_channels(stereo),
+    )
+    (dsp_rig(dsp, ctx), Some(() => dsp.reset_runtime_state()))
   }
   {
     process: rig.block,

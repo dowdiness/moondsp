@@ -13,7 +13,7 @@ test "compiled dsp renders an oscillator gain clip chain" {
   let compiled = @graph.Dsp::compile(controlled(document), context)
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   @debug.assert_eq(output.get(0), ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
@@ -35,7 +35,7 @@ test "compiled dsp noise graph stays bounded and non-zero" {
   let compiled = @graph.Dsp::compile(controlled(document), context)
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
   assert_true(
@@ -67,7 +67,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
   assert_true(compiled.set(Ctl::Gate("env"), 1.0) is None)
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   @debug.assert_eq(output.get(0), UNIT_SAMPLE)
   @debug.assert_eq(output.get(1), ADSR_SUSTAIN_LEVEL)
@@ -75,7 +75,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   @debug.assert_eq(output.get(3), ADSR_SUSTAIN_LEVEL)
 
   assert_true(compiled.set(Ctl::Gate("env"), 0.0) is None)
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   @debug.assert_eq(output.get(0), 0.125)
   @debug.assert_eq(output.get(1), ZERO_SAMPLE)
@@ -105,7 +105,7 @@ test "compiled dsp applies low-pass biquad in graph" {
   let compiled = @graph.Dsp::compile(controlled(document), context)
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   assert_true(output.get(0) > ZERO_SAMPLE)
   assert_true(output.get(0) < UNIT_SAMPLE)
@@ -131,7 +131,7 @@ test "compiled dsp silences when runtime block exceeds compiled capacity" {
   let compiled = @graph.Dsp::compile(controlled(document), compile_context)
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE, init=UNIT_SAMPLE)
 
-  compiled.process(runtime_context, output)
+  compiled.process(runtime_context, [output])
 
   assert_true(output.every(sample => sample == ZERO_SAMPLE))
 }
@@ -150,7 +150,7 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
   let compiled = @graph.Dsp::compile(controlled(document), context)
   let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
 
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   @debug.assert_eq(output.get(0), ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
@@ -173,7 +173,7 @@ test "compiled dsp: FM oscillator with modulated frequency" {
   let compiled = @graph.Dsp::compile(controlled(document), context)
   let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
 
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
 }

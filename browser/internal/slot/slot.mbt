@@ -3,8 +3,8 @@
 ///
 /// `Output` is a two-method capability trait — the only methods whose
 /// signatures are uniform across mono and stereo. Structurally-different
-/// sample accessors and buffer getters live on concrete `MonoOut` /
-/// `StereoOut` types, preserving compile-time shape safety.
+/// sample accessors live on concrete `MonoOut` / `StereoOut` types,
+/// preserving compile-time shape safety.
 
 ///|
 pub trait Output {
@@ -13,19 +13,21 @@ pub trait Output {
 }
 
 ///|
-/// Single-buffer output used by mono graph variants.
+/// Single-buffer output used by mono graph variants. `outputs` is built once
+/// and handed to `process` every block; `allocate` and `reset` only replace
+/// its buffer.
 pub struct MonoOut {
-  priv buffer : @ref.Ref[@moondsp.AudioBuffer?]
+  priv outputs : FixedArray[@moondsp.AudioBuffer]
 }
 
 ///|
 pub fn MonoOut::MonoOut() -> MonoOut {
-  { buffer: Ref(None), }
+  { outputs: [@moondsp.AudioBuffer::filled(0)], }
 }
 
 ///|
 pub impl Output for MonoOut with fn reset(self) {
-  self.buffer.val = None
+  self.outputs[0] = @moondsp.AudioBuffer::filled(0)
 }
 
 ///|
@@ -33,36 +35,38 @@ pub extend MonoOut with Output::{reset, allocate}
 
 ///|
 pub impl Output for MonoOut with fn allocate(self, n) {
-  self.buffer.val = Some(@moondsp.AudioBuffer::filled(n))
+  self.outputs[0] = @moondsp.AudioBuffer::filled(n)
 }
 
 ///|
-/// Concrete mono API — NOT on the trait.
-pub fn MonoOut::get(self : MonoOut) -> @moondsp.AudioBuffer {
-  self.buffer.val.unwrap()
+/// The one-buffer array a mono graph renders into.
+pub fn MonoOut::outputs(self : MonoOut) -> FixedArray[@moondsp.AudioBuffer] {
+  self.outputs
 }
 
 ///|
 pub fn MonoOut::sample(self : MonoOut, index : Int32) -> Double {
-  checked_sample(index, self.buffer.val)
+  checked_sample(index, self.outputs[0])
 }
 
 ///|
-/// Paired-buffer output used by stereo graph variants.
+/// Paired-buffer output used by stereo graph variants: `outputs` holds the
+/// left then the right buffer, built once like `MonoOut`'s.
 pub struct StereoOut {
-  priv left : @ref.Ref[@moondsp.AudioBuffer?]
-  priv right : @ref.Ref[@moondsp.AudioBuffer?]
+  priv outputs : FixedArray[@moondsp.AudioBuffer]
 }
 
 ///|
 pub fn StereoOut::StereoOut() -> StereoOut {
-  { left: Ref(None), right: Ref(None), }
+  {
+    outputs: [@moondsp.AudioBuffer::filled(0), @moondsp.AudioBuffer::filled(0)],
+  }
 }
 
 ///|
 pub impl Output for StereoOut with fn reset(self) {
-  self.left.val = None
-  self.right.val = None
+  self.outputs[0] = @moondsp.AudioBuffer::filled(0)
+  self.outputs[1] = @moondsp.AudioBuffer::filled(0)
 }
 
 ///|
@@ -70,32 +74,26 @@ pub extend StereoOut with Output::{reset, allocate}
 
 ///|
 pub impl Output for StereoOut with fn allocate(self, n) {
-  let left = @moondsp.AudioBuffer::filled(n)
-  let right = @moondsp.AudioBuffer::filled(n)
-  self.left.val = Some(left)
-  self.right.val = Some(right)
+  self.outputs[0] = @moondsp.AudioBuffer::filled(n)
+  self.outputs[1] = @moondsp.AudioBuffer::filled(n)
+}
+
+///|
+/// The left-then-right array a stereo graph renders into.
+pub fn StereoOut::outputs(self : StereoOut) -> FixedArray[@moondsp.AudioBuffer] {
+  self.outputs
 }
 
 ///|
 /// Concrete stereo API — NOT on the trait. Type-safe: calling
 /// `mono.left_sample(i)` would fail to compile.
-pub fn StereoOut::left_buf(self : StereoOut) -> @moondsp.AudioBuffer {
-  self.left.val.unwrap()
-}
-
-///|
-pub fn StereoOut::right_buf(self : StereoOut) -> @moondsp.AudioBuffer {
-  self.right.val.unwrap()
-}
-
-///|
 pub fn StereoOut::left_sample(self : StereoOut, index : Int32) -> Double {
-  checked_sample(index, self.left.val)
+  checked_sample(index, self.outputs[0])
 }
 
 ///|
 pub fn StereoOut::right_sample(self : StereoOut, index : Int32) -> Double {
-  checked_sample(index, self.right.val)
+  checked_sample(index, self.outputs[1])
 }
 
 ///|
@@ -199,17 +197,13 @@ pub fn[T, O] GraphSlot::ctx_val(self : GraphSlot[T, O]) -> @moondsp.DspContext {
 }
 
 ///|
-/// Bounds-checked sample read from an optional buffer. Returns 0.0
-/// for out-of-bounds indices or uninitialized buffers. Shared by
-/// `MonoOut::sample` / `StereoOut::*_sample` and the scheduler file.
-fn checked_sample(index : Int32, output : @moondsp.AudioBuffer?) -> Double {
-  match output {
-    Some(buffer) =>
-      if index >= 0 && index < buffer.length() {
-        buffer.get(index)
-      } else {
-        0.0
-      }
-    None => 0.0
+/// Bounds-checked sample read. Returns 0.0 for out-of-bounds indices, which
+/// covers a reset or never-allocated (empty) buffer. Shared by
+/// `MonoOut::sample` / `StereoOut::*_sample`.
+fn checked_sample(index : Int32, buffer : @moondsp.AudioBuffer) -> Double {
+  if index >= 0 && index < buffer.length() {
+    buffer.get(index)
+  } else {
+    0.0
   }
 }

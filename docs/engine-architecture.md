@@ -138,7 +138,7 @@ Shared authoring identity:
 | Package | Role & Responsibility | Key Types / Entry Points |
 |---|---|---|
 | [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, biquad filters, delay lines, gain, clip, pan, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Biquad`, `DelayLine`, `Pan`, `ArithSym`, `DspSym` |
-| [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `DspNode`, `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp`, `DspHotSwap`, `GraphDocument` |
+| [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `DspNode`, `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `DspHotSwap`, `GraphDocument` |
 | [`engine/`](../engine/README.mbt.md) | Host-independent graph lifecycle management, typed mount handles, and multi-graph mono buffer mixing | `GraphEngine`, `MountedGraph`, `GraphEngineError` |
 | [`voice/`](../voice/README.mbt.md) | Polyphonic voice pool with priority voice stealing, generation handles, ADSR lifecycle, and equal-power stereo panning | `VoicePool`, `VoiceHandle`, `VoiceState`, `NoteGate` |
 | [`identity/`](../identity/README.mbt.md) | Type-safe stable node identifiers and monotonic revision tokens for structural live-editing trees | `GraphNodeId`, `PatternNodeId`, `SectionId`, `SectionLayerId`, `OccurrenceId`, `Revision` |

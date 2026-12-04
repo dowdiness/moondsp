@@ -31,14 +31,15 @@ priv enum GraphState[G] {
 priv struct Instance[G] {
   mut state : GraphState[G]
   mut playing : Bool
-  output : @dsp.AudioBuffer
+  /// The graph's one output buffer, allocated once at registration.
+  outputs : FixedArray[@dsp.AudioBuffer]
 }
 
 ///|
 pub struct Engine[G] {
   priv context : @dsp.DspContext
   priv slots : FixedArray[Instance[G]?]
-  priv render : (G, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
+  priv render : (G, @dsp.DspContext, FixedArray[@dsp.AudioBuffer]) -> Unit
   priv mut state : EngineState
 }
 
@@ -52,7 +53,7 @@ pub struct Mount[G] {
 ///|
 pub fn[G] Engine::Engine(
   context : @dsp.DspContext,
-  render : (G, @dsp.DspContext, @dsp.AudioBuffer) -> Unit,
+  render : (G, @dsp.DspContext, FixedArray[@dsp.AudioBuffer]) -> Unit,
   capacity~ : Int32 = 16,
 ) -> Engine[G] raise LifecycleError {
   guard capacity > 0 && context.block_size() > 0 else {
@@ -93,7 +94,7 @@ pub fn[G] Engine::register(
   let instance = {
     state: Live(graph),
     playing: false,
-    output: self.context.make_buffer(),
+    outputs: [self.context.make_buffer()],
   }
   self.slots[slot] = Some(instance)
   { engine: self, instance, slot, }
@@ -162,9 +163,10 @@ pub fn[G] Engine::process(
     if slot is Some(instance) &&
       instance.playing &&
       instance.state is Live(graph) {
-      (self.render)(graph, self.context, instance.output)
+      (self.render)(graph, self.context, instance.outputs)
+      let rendered = instance.outputs[0]
       for i in 0..<output.length() {
-        output.set(i, output.get(i) + instance.output.get(i))
+        output.set(i, output.get(i) + rendered.get(i))
       }
     }
   }

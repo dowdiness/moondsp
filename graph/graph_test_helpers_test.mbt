@@ -109,8 +109,8 @@ fn[K] staged(
 }
 
 ///|
-/// A graph owner, mono or terminal-stereo, behind one surface: `block` plays
-/// one block and returns it, the left channel before the right.
+/// A graph owner behind one surface: `block` plays one block and returns
+/// it, the left channel before the right.
 priv struct GraphRig {
   block : () -> Array[Double]
   set : (Ctl, Double) -> @graph.GraphControlError?
@@ -119,15 +119,28 @@ priv struct GraphRig {
 }
 
 ///|
+fn rig_channels(stereo : Bool) -> @graph.Channels {
+  if stereo {
+    Stereo
+  } else {
+    Mono
+  }
+}
+
+///|
 /// One block of `ctx`'s size from `play`, which fills a buffer per channel.
 fn rig_block(
   ctx : DspContext,
-  stereo : Bool,
-) -> ((Array[AudioBuffer]) -> Unit) -> () -> Array[Double] {
+  channels : @graph.Channels,
+) -> ((FixedArray[AudioBuffer]) -> Unit) -> () -> Array[Double] {
   let size = ctx.block_size()
-  let buffers = Array::makei(if stereo { 2 } else { 1 }, _ => {
-    AudioBuffer::filled(size)
-  })
+  let buffers = FixedArray::makei(
+    match channels {
+      Mono => 1
+      Stereo => 2
+    },
+    _ => AudioBuffer::filled(size),
+  )
   play => {
     () => {
       play(buffers)
@@ -138,9 +151,9 @@ fn rig_block(
 
 ///|
 /// A rig playing `dsp`.
-fn mono_rig(dsp : @graph.Dsp[Ctl], ctx : DspContext) -> GraphRig {
+fn dsp_rig(dsp : @graph.Dsp[Ctl], ctx : DspContext) -> GraphRig {
   {
-    block: rig_block(ctx, false)(buffers => dsp.process(ctx, buffers[0])),
+    block: rig_block(ctx, dsp.channels())(buffers => dsp.process(ctx, buffers)),
     set: (key, value) => dsp.set(key, value),
     set_all: writes => dsp.set_all(staged(key => dsp.slot(key), writes)),
     last_rejection: () => dsp.last_rejection(),
@@ -148,36 +161,26 @@ fn mono_rig(dsp : @graph.Dsp[Ctl], ctx : DspContext) -> GraphRig {
 }
 
 ///|
-/// A rig playing `dsp`.
-fn stereo_rig(dsp : @graph.StereoDsp[Ctl], ctx : DspContext) -> GraphRig {
-  {
-    block: rig_block(ctx, true)(buffers => {
-      dsp.process(ctx, buffers[0], buffers[1])
-    }),
-    set: (key, value) => dsp.set(key, value),
-    set_all: writes => dsp.set_all(staged(key => dsp.slot(key), writes)),
-    last_rejection: () => dsp.last_rejection(),
-  }
-}
-
-///|
-/// `document` compiled with `ctl_bindings(document)`.
+/// `document` compiled with `ctl_bindings(document)` to a stereo output
+/// when `stereo`, else a mono one.
 fn graph_rig(
   document : @graph.GraphDocument,
   stereo : Bool,
   ctx : DspContext,
 ) -> GraphRig raise {
-  let template = controlled(document)
-  if stereo {
-    stereo_rig(@graph.StereoDsp::compile(template, ctx), ctx)
-  } else {
-    mono_rig(@graph.Dsp::compile(template, ctx), ctx)
-  }
+  dsp_rig(
+    @graph.Dsp::compile(
+      controlled(document),
+      ctx,
+      channels=rig_channels(stereo),
+    ),
+    ctx,
+  )
 }
 
 ///|
-/// A topology controller playing `document` with `bindings`, and its
-/// `queue_topology_edits`.
+/// A topology controller playing `document` with `bindings` to a stereo
+/// output when `stereo`, else a mono one, and its `queue_topology_edits`.
 fn controller_rig(
   document : @graph.GraphDocument,
   bindings : Array[@graph.ControlBinding[Ctl]],
@@ -191,44 +194,26 @@ fn controller_rig(
     @graph.GraphTopologyQueueError,
   ],
 ) raise {
-  let block = rig_block(ctx, stereo)
-  if stereo {
-    let controller = @graph.StereoDspTopologyController::from_document(
-      document,
-      bindings,
-      ctx,
-      crossfade_samples=crossfade,
-    )
-    (
-      {
-        block: block(buffers => controller.process(ctx, buffers[0], buffers[1])),
-        set: (key, value) => controller.set(key, value),
-        set_all: writes => {
-          controller.set_all(staged(key => controller.slot(key), writes))
-        },
-        last_rejection: () => controller.last_rejection(),
+  let controller = @graph.DspTopologyController::from_document(
+    document,
+    bindings,
+    ctx,
+    crossfade_samples=crossfade,
+    channels=rig_channels(stereo),
+  )
+  (
+    {
+      block: rig_block(ctx, controller.channels())(buffers => {
+        controller.process(ctx, buffers)
+      }),
+      set: (key, value) => controller.set(key, value),
+      set_all: writes => {
+        controller.set_all(staged(key => controller.slot(key), writes))
       },
-      edits => controller.queue_topology_edits(edits),
-    )
-  } else {
-    let controller = @graph.DspTopologyController::from_document(
-      document,
-      bindings,
-      ctx,
-      crossfade_samples=crossfade,
-    )
-    (
-      {
-        block: block(buffers => controller.process(ctx, buffers[0])),
-        set: (key, value) => controller.set(key, value),
-        set_all: writes => {
-          controller.set_all(staged(key => controller.slot(key), writes))
-        },
-        last_rejection: () => controller.last_rejection(),
-      },
-      edits => controller.queue_topology_edits(edits),
-    )
-  }
+      last_rejection: () => controller.last_rejection(),
+    },
+    edits => controller.queue_topology_edits(edits),
+  )
 }
 
 ///|

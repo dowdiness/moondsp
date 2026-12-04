@@ -32,6 +32,7 @@ let compiled_topology_edit : GraphSlot[TopologyProof, MonoOut] = GraphSlot(
       node_params([("level", Value)]),
       ctx,
       crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+      channels=Mono,
     ) catch {
       _ => return None
     }
@@ -155,7 +156,7 @@ pub fn process_compiled_topology_edit_block(
   }
   topology.process(
     compiled_topology_edit.ctx_val(),
-    compiled_topology_edit.output.get(),
+    compiled_topology_edit.output.outputs(),
   )
   clear_browser_error()
   true

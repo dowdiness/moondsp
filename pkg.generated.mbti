@@ -180,12 +180,6 @@ pub using @dsp {type StageLength}
 
 pub using @dsp {type Stereo}
 
-pub using @graph {type StereoDsp}
-
-pub using @graph {type StereoDspHotSwap}
-
-pub using @graph {type StereoDspTopologyController}
-
 pub using @dsp {type StereoReverb}
 
 pub using @dsp {type SustainLevel}

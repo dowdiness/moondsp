@@ -7,7 +7,7 @@ fn compile_raw(
   context : DspContext,
   channels : Channels,
 ) -> CompiledGraph raise GraphCompileError {
-  build_graph_program(nodes, names, context, channels).instantiate()
+  build_graph_program(nodes, names, context, channels~).instantiate()
 }
 
 ///|
@@ -31,7 +31,7 @@ test "program instances own parameters reset and oscillator history" {
     ],
     positional_names(3),
     context,
-    Mono,
+    channels=Mono,
   )
   let changed = program.instantiate()
   let untouched = program.instantiate()

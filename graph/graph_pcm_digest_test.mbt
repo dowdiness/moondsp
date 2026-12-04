@@ -46,30 +46,23 @@ fn pcm_dsp(
   ctx : DspContext,
   stereo : Bool,
 ) -> PcmRig raise {
-  if stereo {
-    let g = @graph.StereoDsp::compile(template, ctx)
-    {
-      play: (c, o) => g.process(c, o[0], o[1]),
-      set: (k, v) => g.set(k, v),
-      slot: k => g.slot(k),
-      set_all: b => g.set_all(b),
-      sanitized: Some(() => g.last_sanitized_count()),
-      voice: None,
-    }
-  } else {
-    let g = @graph.Dsp::compile(template, ctx)
-    {
-      play: (c, o) => g.process(c, o[0]),
-      set: (k, v) => g.set(k, v),
-      slot: k => g.slot(k),
-      set_all: b => g.set_all(b),
-      sanitized: Some(() => g.last_sanitized_count()),
-      voice: Some({
+  let g = @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo))
+  {
+    play: (c, o) => g.process(c, FixedArray::from_array(o)),
+    set: (k, v) => g.set(k, v),
+    slot: k => g.slot(k),
+    set_all: b => g.set_all(b),
+    sanitized: Some(() => g.last_sanitized_count()),
+    // The digest was captured when only mono graphs had voice methods.
+    voice: if stereo {
+      None
+    } else {
+      Some({
         restart: b => g.restart(b),
         reset: () => g.reset_runtime_state(),
         finished: () => g.is_voice_finished(),
-      }),
-    }
+      })
+    },
   }
 }
 
@@ -80,39 +73,22 @@ fn pcm_swap(
   stereo : Bool,
   crossfade : Int32,
 ) -> (PcmRig, (@graph.BoundTemplate[PcmKey]) -> Bool raise) raise {
-  if stereo {
-    let s = @graph.StereoDspHotSwap::from_graph(
-      @graph.StereoDsp::compile(template, ctx),
-      crossfade_samples=crossfade,
-    )
-    (
-      {
-        play: (c, o) => s.process(c, o[0], o[1]),
-        set: (k, v) => s.set(k, v),
-        slot: k => s.slot(k),
-        set_all: b => s.set_all(b),
-        sanitized: None,
-        voice: None,
-      },
-      t => s.queue_swap(@graph.StereoDsp::compile(t, ctx)) is Ok(_),
-    )
-  } else {
-    let s = @graph.DspHotSwap::from_graph(
-      @graph.Dsp::compile(template, ctx),
-      crossfade_samples=crossfade,
-    )
-    (
-      {
-        play: (c, o) => s.process(c, o[0]),
-        set: (k, v) => s.set(k, v),
-        slot: k => s.slot(k),
-        set_all: b => s.set_all(b),
-        sanitized: None,
-        voice: None,
-      },
-      t => s.queue_swap(@graph.Dsp::compile(t, ctx)) is Ok(_),
-    )
-  }
+  let channels = rig_channels(stereo)
+  let s = @graph.DspHotSwap::from_graph(
+    @graph.Dsp::compile(template, ctx, channels~),
+    crossfade_samples=crossfade,
+  )
+  (
+    {
+      play: (c, o) => s.process(c, FixedArray::from_array(o)),
+      set: (k, v) => s.set(k, v),
+      slot: k => s.slot(k),
+      set_all: b => s.set_all(b),
+      sanitized: None,
+      voice: None,
+    },
+    t => s.queue_swap(@graph.Dsp::compile(t, ctx, channels~)) is Ok(_),
+  )
 }
 
 ///|
@@ -123,43 +99,24 @@ fn pcm_controller(
   stereo : Bool,
   crossfade : Int32,
 ) -> (PcmRig, (Array[@graph.GraphTopologyEdit]) -> Bool) raise {
-  if stereo {
-    let c = @graph.StereoDspTopologyController::from_document(
-      document,
-      bindings,
-      ctx,
-      crossfade_samples=crossfade,
-    )
-    (
-      {
-        play: (x, o) => c.process(x, o[0], o[1]),
-        set: (k, v) => c.set(k, v),
-        slot: k => c.slot(k),
-        set_all: b => c.set_all(b),
-        sanitized: None,
-        voice: None,
-      },
-      edits => c.queue_topology_edits(edits) is Ok(_),
-    )
-  } else {
-    let c = @graph.DspTopologyController::from_document(
-      document,
-      bindings,
-      ctx,
-      crossfade_samples=crossfade,
-    )
-    (
-      {
-        play: (x, o) => c.process(x, o[0]),
-        set: (k, v) => c.set(k, v),
-        slot: k => c.slot(k),
-        set_all: b => c.set_all(b),
-        sanitized: None,
-        voice: None,
-      },
-      edits => c.queue_topology_edits(edits) is Ok(_),
-    )
-  }
+  let c = @graph.DspTopologyController::from_document(
+    document,
+    bindings,
+    ctx,
+    crossfade_samples=crossfade,
+    channels=rig_channels(stereo),
+  )
+  (
+    {
+      play: (x, o) => c.process(x, FixedArray::from_array(o)),
+      set: (k, v) => c.set(k, v),
+      slot: k => c.slot(k),
+      set_all: b => c.set_all(b),
+      sanitized: None,
+      voice: None,
+    },
+    edits => c.queue_topology_edits(edits) is Ok(_),
+  )
 }
 
 // End of adapter.

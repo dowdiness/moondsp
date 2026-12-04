@@ -279,11 +279,7 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
     nodes,
     names,
     context,
-    if out_stereo {
-      Stereo
-    } else {
-      Mono
-    },
+    channels=if out_stereo { Stereo } else { Mono },
   )
   let by_node = program.instantiate()
   let by_sample = program.instantiate()
@@ -402,7 +398,7 @@ fn fold_matches_render(seed : Int32) -> Bool raise {
       nodes,
       FixedArray::makei(nodes.length(), i => "n\{i}"),
       context,
-      Mono,
+      channels=Mono,
     )
     let graph = program.instantiate()
     graph.process(context, [AudioBuffer::filled(size)])

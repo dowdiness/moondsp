@@ -157,6 +157,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let left = @dsp.AudioBuffer::filled(64)
   let right = @dsp.AudioBuffer::filled(64)
   let out = @dsp.AudioBuffer::filled(64)
+  let outs : FixedArray[@dsp.AudioBuffer] = [out]
   let centre_left = @dsp.pan_left_gain(0.0)
   let centre_right = @dsp.pan_right_gain(0.0)
   let sounding = (handle : @voice.VoiceHandle) => {
@@ -369,7 +370,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let expected_right = Array::make(64, 0.0)
         for slot in 0..<voices {
           guard graphs[slot] is Some(graph) else { continue }
-          graph.process(ctx, out)
+          graph.process(ctx, outs)
           for i in 0..<64 {
             expected_left[i] = expected_left[i] + out.get(i) * centre_left
             expected_right[i] = expected_right[i] + out.get(i) * centre_right
@@ -472,6 +473,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
   let dry = [@dsp.AudioBuffer::filled(64), @dsp.AudioBuffer::filled(64)]
   let send = [@dsp.AudioBuffer::filled(64), @dsp.AudioBuffer::filled(64)]
   let out = @dsp.AudioBuffer::filled(64)
+  let outs : FixedArray[@dsp.AudioBuffer] = [out]
   for _ in 0..<3 {
     if gen.next(2) == 0 {
       let voice = gen.next(voices)
@@ -492,7 +494,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     }
     let wanted = Array::makei(4, _ => Array::make(64, 0.0))
     for voice in 0..<voices {
-      lones[voice].process(ctx, out)
+      lones[voice].process(ctx, outs)
       let left_gain = gains[voice] * @dsp.pan_left_gain(pans[voice])
       let right_gain = gains[voice] * @dsp.pan_right_gain(pans[voice])
       for i in 0..<64 {

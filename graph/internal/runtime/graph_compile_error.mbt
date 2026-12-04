@@ -26,7 +26,7 @@ pub extend GraphCompileError with Show::{to_string, output}
 fn build_template_program(
   compiled_template : AnalyzedGraph,
   context : DspContext,
-  output : Channels,
+  channels? : Channels,
 ) -> GraphProgram raise GraphCompileError {
   let sample_rate = context.sample_rate()
   let names = compiled_template.names()
@@ -43,7 +43,7 @@ fn build_template_program(
     compiled_template.optimized_nodes(),
     names,
     context,
-    output,
+    channels?,
     node_name=index => optimized_node_name(index_map, names, index),
   )
   {
@@ -81,7 +81,7 @@ fn build_graph_program(
   nodes : Array[DspNode],
   names : FixedArray[String],
   context : DspContext,
-  output : Channels,
+  channels? : Channels,
   node_name~ : (Int32) -> String = index => names[index],
 ) -> GraphProgram raise GraphCompileError {
   let sample_rate = context.sample_rate()
@@ -126,7 +126,7 @@ fn build_graph_program(
     is Some(error) {
     raise error
   }
-  let channels = infer_channels(fixed_nodes, order, output, node_name)
+  let channels = infer_channels(fixed_nodes, order, channels, node_name)
   {
     sample_rate,
     block_size: compiled_block_size(context),

@@ -30,7 +30,8 @@ let compiled_graph : @ref.Ref[@moondsp.Dsp[String]?] = Ref(None)
 let compiled_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
 
 ///|
-let compiled_output : @ref.Ref[@moondsp.AudioBuffer?] = Ref(None)
+/// The one-buffer array the compiled graph renders into, built at init.
+let compiled_outputs : @ref.Ref[FixedArray[@moondsp.AudioBuffer]?] = Ref(None)
 
 ///|
 let compiled_sample_rate : @ref.Ref[Double] = Ref(0.0)
@@ -79,19 +80,21 @@ pub fn process_compiled_block(
     graph.set("gain", bounded_feedback_gain(gain)) is Some(_) {
     return false
   }
-  graph.process(compiled_context.val.unwrap(), compiled_output.val.unwrap())
+  graph.process(compiled_context.val.unwrap(), compiled_outputs.val.unwrap())
   true
 }
 
 ///|
 pub fn compiled_output_sample(index : Int32) -> Double {
-  match compiled_output.val {
-    Some(output) =>
+  match compiled_outputs.val {
+    Some(outputs) => {
+      let output = outputs[0]
       if index >= 0 && index < output.length() {
         output.get(index)
       } else {
         0.0
       }
+    }
     None => 0.0
   }
 }
@@ -148,7 +151,9 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       return false
     }
   }
-  let output = @moondsp.AudioBuffer::filled(block_size)
+  let outputs : FixedArray[@moondsp.AudioBuffer] = [
+    @moondsp.AudioBuffer::filled(block_size),
+  ]
   let document = try! @moondsp.GraphDocument::of([
     (
       "constant",
@@ -172,6 +177,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       @moondsp.ControlBinding::graph(key="gain", node="gain", param=Amount),
     ]),
     context,
+    channels=Mono,
   ) catch {
     _ => {
       reset_compiled_graph()
@@ -180,7 +186,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   }
   compiled_graph.val = Some(graph)
   compiled_context.val = Some(context)
-  compiled_output.val = Some(output)
+  compiled_outputs.val = Some(outputs)
   compiled_sample_rate.val = sample_rate
   compiled_block_size.val = block_size
   true
@@ -219,7 +225,7 @@ fn bounded_feedback_gain(gain : Double) -> Double {
 fn reset_compiled_graph() -> Unit {
   compiled_graph.val = None
   compiled_context.val = None
-  compiled_output.val = None
+  compiled_outputs.val = None
   compiled_sample_rate.val = 0.0
   compiled_block_size.val = 0
 }
@@ -255,12 +261,16 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
       @moondsp.ControlBinding::gate(key="env", node="env"),
     ]),
     ctx,
+    channels=Mono,
   ) catch {
     _ => return -1.0
   }
   ignore(graph.set("env", 1.0))
-  let buf = @moondsp.AudioBuffer::filled(block_size)
-  graph.process(ctx, buf)
+  let outputs : FixedArray[@moondsp.AudioBuffer] = [
+    @moondsp.AudioBuffer::filled(block_size),
+  ]
+  graph.process(ctx, outputs)
+  let buf = outputs[0]
   for i in 0..<block_size; best = 0.0 {
     let s = buf.get(i).abs()
     if s > best {

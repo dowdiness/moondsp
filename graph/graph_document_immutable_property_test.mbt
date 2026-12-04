@@ -178,23 +178,18 @@ fn use_document(
   let bindings = ctl_bindings(view.document)
   let keys = bindings.map(binding => binding.key)
   let template = @graph.BoundTemplate::of(view.used, bindings)
-  if stereo {
-    let rig = stereo_rig(@graph.StereoDsp::compile(template, ctx), ctx)
-    drive_rig(gen, case, rig, keys, () => ignore((rig.block)()))
-  } else {
-    let dsp = @graph.Dsp::compile(template, ctx)
-    drive_rig(gen, case, mono_rig(dsp, ctx), keys, () => {
-      if gen.next(2) == 0 {
-        ignore(
-          dsp.restart(
-            staged(key => dsp.slot(key), random_controls(gen, case, keys)),
-          ),
-        )
-      } else {
-        dsp.reset_runtime_state()
-      }
-    })
-  }
+  let dsp = @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo))
+  drive_rig(gen, case, dsp_rig(dsp, ctx), keys, () => {
+    if gen.next(2) == 0 {
+      ignore(
+        dsp.restart(
+          staged(key => dsp.slot(key), random_controls(gen, case, keys)),
+        ),
+      )
+    } else {
+      dsp.reset_runtime_state()
+    }
+  })
   let fade = if gen.next(2) == 0 { 0 } else { gen.next(129) }
   let (controller, queue) = controller_rig(
     view.document,

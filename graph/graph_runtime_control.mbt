@@ -381,13 +381,6 @@ pub fn[K : Eq] Dsp::slot(self : Dsp[K], key : K) -> ControlSlot? {
 }
 
 ///|
-/// The slot of `key` in this graph's template, or `None` when it does not
-/// bind `key`.
-pub fn[K : Eq] StereoDsp::slot(self : StereoDsp[K], key : K) -> ControlSlot? {
-  self.slots.slot(key)
-}
-
-///|
 /// Set every target of `slot` to `value`.
 pub fn[K] Dsp::write(
   self : Dsp[K],
@@ -478,7 +471,6 @@ pub fn[K : Eq] Dsp::addressed_by(
 ) -> Dsp[K] {
   Dsp::of(
     self.raw,
-    self.outputs,
     self.bindings,
     self.bindings.slots.rekey(template.bindings.slots.keys),
     self.cells,
@@ -493,65 +485,7 @@ fn[K : Eq] Dsp::rekeyed(self : Dsp[K], keys : ReadOnlyArray[K]) -> Dsp[K] {
   if physical_equal(slots, self.slots) {
     self
   } else {
-    Dsp::of(self.raw, self.outputs, self.bindings, slots, self.cells)
-  }
-}
-
-///|
-/// Write `slot`; see `Dsp::write`.
-pub fn[K] StereoDsp::write(
-  self : StereoDsp[K],
-  slot : ControlSlot,
-  value : Double,
-) -> GraphControlError? {
-  self.slots.write(self.raw, self.cells, slot, value, self.rejection)
-}
-
-///|
-/// Resolve `key` and `write` it; see `Dsp::set`.
-pub fn[K : Eq] StereoDsp::set(
-  self : StereoDsp[K],
-  key : K,
-  value : Double,
-) -> GraphControlError? {
-  self.slots.set(self.raw, self.cells, key, value, self.rejection)
-}
-
-///|
-/// Check the whole batch, then set it in order; see `Dsp::set_all`.
-pub fn[K] StereoDsp::set_all(
-  self : StereoDsp[K],
-  batch : ControlBatch[K],
-) -> GraphControlError? {
-  self.slots.update(self.raw, self.cells, batch, self.rejection)
-}
-
-///|
-/// What `set_all(batch)` would report; see `Dsp::check_all`.
-pub fn[K] StereoDsp::check_all(
-  self : StereoDsp[K],
-  batch : ControlBatch[K],
-) -> GraphControlError? {
-  self.slots.check_batch(self.raw, batch, self.rejection)
-}
-
-///|
-/// The last control this graph rejected; see `Dsp::last_rejection`.
-pub fn[K] StereoDsp::last_rejection(self : StereoDsp[K]) -> GraphRejection[K]? {
-  self.rejection.details()
-}
-
-///|
-/// This running graph, slot `i` naming `keys[i]`; see `Dsp::rekeyed`.
-fn[K : Eq] StereoDsp::rekeyed(
-  self : StereoDsp[K],
-  keys : ReadOnlyArray[K],
-) -> StereoDsp[K] {
-  let slots = self.slots.rekey(keys)
-  if physical_equal(slots, self.slots) {
-    self
-  } else {
-    StereoDsp::of(self.raw, self.outputs, slots, self.cells)
+    Dsp::of(self.raw, self.bindings, slots, self.cells)
   }
 }
 

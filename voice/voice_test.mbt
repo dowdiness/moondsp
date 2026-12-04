@@ -77,7 +77,7 @@ test "is_voice_finished returns false during active envelope" {
   ])
   let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  let buf = AudioBuffer::filled(16)
+  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(16)]
   compiled.process(ctx, buf)
   assert_true(!compiled.is_voice_finished())
 }
@@ -93,7 +93,7 @@ test "is_voice_finished returns true after envelope completes release" {
   ])
   let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  let buf = AudioBuffer::filled(8)
+  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(8)]
   compiled.process(ctx, buf)
   ignore(compiled.set(Gate, 0.0))
   for i = 0; i < 10; i = i + 1 {
@@ -110,9 +110,50 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
     ("out", DspNode::output("level")),
   ])
   let compiled = Dsp::compile(unbound(AnalyzedGraph::analyze(nodes)), ctx)
-  let buf = AudioBuffer::filled(4)
+  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(4)]
   compiled.process(ctx, buf)
   assert_true(compiled.is_voice_finished())
+}
+
+///|
+test "voice pools refuse stereo templates and keep their own" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
+  let stereo = unbound(
+    AnalyzedGraph::analyze(
+      GraphDocument::of([
+        ("level", DspNode::constant(0.25)),
+        ("pan", DspNode::pan("level", 0.0)),
+        ("out", DspNode::output("pan")),
+      ]),
+    ),
+  )
+  let refused : Result[@voice.VoicePool, @voice.VoicePoolError] = Ok(
+    @voice.VoicePool(stereo, ctx, max_voices=1),
+  ) catch {
+    error => Err(error)
+  }
+  guard refused is Err(CompileRejected) else { fail("expected refusal") }
+  let mono = unbound(
+    AnalyzedGraph::analyze(
+      GraphDocument::of([
+        ("level", DspNode::constant(0.25)),
+        ("out", DspNode::output("level")),
+      ]),
+    ),
+  )
+  let pool = @voice.VoicePool(mono, ctx, max_voices=1)
+  let replaced : Result[Unit, @voice.VoicePoolError] = Ok(
+    pool.set_template(stereo),
+  ) catch {
+    error => Err(error)
+  }
+  guard replaced is Err(CompileRejected) else { fail("expected refusal") }
+  assert_true(start(pool, fixed([])) is Some(_))
+  let left = AudioBuffer::filled(4)
+  let right = AudioBuffer::filled(4)
+  pool.process(ctx, left, right)
+  let centre = 0.25 * @dsp.pan_left_gain(0.0)
+  assert_true(left.all(x => (x - centre).abs() < 0.000001))
 }
 
 ///|
@@ -135,7 +176,7 @@ test "is_voice_finished returns false when delay tail is audible" {
   ])
   let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  let buf = AudioBuffer::filled(16)
+  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(16)]
   compiled.process(ctx, buf)
   ignore(compiled.set(Gate, 0.0))
   compiled.process(ctx, buf)

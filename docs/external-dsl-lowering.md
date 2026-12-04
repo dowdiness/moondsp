@@ -14,7 +14,7 @@ validated authoring graph
   -> GraphDocument::of (named nodes)
   -> AnalyzedGraph::analyze
   -> BoundTemplate::of (control bindings)
-  -> Dsp::compile / StereoDsp::compile
+  -> Dsp::compile
   -> compile, hot-swap, or voice-pool replacement on the control side
 ```
 
@@ -74,9 +74,8 @@ after analysis.
 
 ## Compile and last-good behavior
 
-Compile a `BoundTemplate` with `Dsp::compile(template, context)` or
-`StereoDsp::compile(template, context)`; both raise a `GraphCompileError`
-that explains the rejection.
+Compile a `BoundTemplate` with `Dsp::compile(template, context)`; it raises a
+`GraphCompileError` that explains the rejection.
 
 On a `GraphCompileError`, keep the last-good runtime graph/template alive,
 show the diagnostic through the external DSL's source mapping by node name,

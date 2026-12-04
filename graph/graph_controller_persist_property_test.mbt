@@ -226,37 +226,22 @@ fn persist_rig(
   stereo : Bool,
   ctx : DspContext,
 ) -> PersistRig raise {
-  let block = rig_block(ctx, stereo)
-  if stereo {
-    let controller = @graph.StereoDspTopologyController::from_document(
-      document,
-      bindings,
-      ctx,
-      crossfade_samples=0,
-    )
-    {
-      block: block(buffers => controller.process(ctx, buffers[0], buffers[1])),
-      set: (key, value) => controller.set(key, value),
-      set_all: writes => {
-        controller.set_all(staged(key => controller.slot(key), writes))
-      },
-      queue: edits => controller.queue_topology_edits(edits),
-    }
-  } else {
-    let controller = @graph.DspTopologyController::from_document(
-      document,
-      bindings,
-      ctx,
-      crossfade_samples=0,
-    )
-    {
-      block: block(buffers => controller.process(ctx, buffers[0])),
-      set: (key, value) => controller.set(key, value),
-      set_all: writes => {
-        controller.set_all(staged(key => controller.slot(key), writes))
-      },
-      queue: edits => controller.queue_topology_edits(edits),
-    }
+  let controller = @graph.DspTopologyController::from_document(
+    document,
+    bindings,
+    ctx,
+    crossfade_samples=0,
+    channels=rig_channels(stereo),
+  )
+  {
+    block: rig_block(ctx, controller.channels())(buffers => {
+      controller.process(ctx, buffers)
+    }),
+    set: (key, value) => controller.set(key, value),
+    set_all: writes => {
+      controller.set_all(staged(key => controller.slot(key), writes))
+    },
+    queue: edits => controller.queue_topology_edits(edits),
   }
 }
 
@@ -270,14 +255,8 @@ fn persist_fresh(
   let template = unbound(
     @graph.AnalyzedGraph::analyze(persist_document(entries)),
   )
-  let block = rig_block(ctx, stereo)
-  if stereo {
-    let dsp = @graph.StereoDsp::compile(template, ctx)
-    block(buffers => dsp.process(ctx, buffers[0], buffers[1]))()
-  } else {
-    let dsp = @graph.Dsp::compile(template, ctx)
-    block(buffers => dsp.process(ctx, buffers[0]))()
-  }
+  let dsp = @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo))
+  rig_block(ctx, dsp.channels())(buffers => dsp.process(ctx, buffers))()
 }
 
 ///|
