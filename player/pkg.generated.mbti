@@ -81,9 +81,8 @@ pub fn UpdateError::message(Self) -> String
 pub struct Cue {
   // private fields
 }
-pub fn Cue::player(Self) -> Player
 pub fn Cue::score(Self) -> Score
-pub fn Cue::start(Self) -> Unit raise StartError
+pub fn Cue::start(Self) -> Performance raise StartError
 
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
@@ -113,12 +112,13 @@ pub(all) struct NoteVoice {
 }
 pub fn NoteVoice::template(Self) -> NoteTemplate
 
-#derive(Eq, @debug.Debug)
-pub(all) struct Occurrence {
-  id : @identity.OccurrenceId
-  section : @identity.SectionId
-  span : @pattern.TimeSpan
+pub struct Performance {
+  // private fields
 }
+pub fn Performance::block_size(Self) -> Int32
+pub fn Performance::left_sample(Self, Int32) -> Double
+pub fn Performance::process(Self) -> FaultReason?
+pub fn Performance::right_sample(Self, Int32) -> Double
 
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
@@ -153,7 +153,6 @@ pub fn Player::process(Self) -> FaultReason?
 pub fn Player::query_window(Self) -> @pattern.QueryWindow
 pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
-pub fn Player::restart(Self, Score) -> Unit raise AdmissionError
 pub fn Player::right_sample(Self, Int32) -> Double
 pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
@@ -180,7 +179,6 @@ pub struct Score {
 pub fn Score::bpm(Self) -> Double
 pub fn Score::end(Self) -> @pattern.Rational?
 pub fn Score::kind(Self) -> ScoreKind
-pub fn Score::occurrences(Self) -> ArrayView[Occurrence]
 pub fn Score::pattern(@pattern.PlaybackPattern[@score.ScoreEvent], tempo~ : Tempo) -> Self
 pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : Tempo, repeat? : Bool) -> Self
 

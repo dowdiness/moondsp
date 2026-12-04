@@ -305,17 +305,15 @@ pub fn Player::compile(
   let compiled = input.compile(query_window=window) catch {
     problem => raise InvalidSource(problem)
   }
-  let (snapshot, occurrences) = match compiled.material() {
+  let snapshot = match compiled.material() {
     Pattern(snapshot) =>
-      (@scheduler.PlaybackSnapshot::pattern(snapshot.playback()), [])
-    Song(song, repeat) =>
-      (@scheduler.PlaybackSnapshot::song(song, repeat~), occurrences_of(song))
+      @scheduler.PlaybackSnapshot::pattern(snapshot.playback())
+    Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
   }
   {
     tempo: score_tempo(compiled.bpm()).value,
     snapshot,
     work: Admitted(window),
-    occurrences,
   }
 }
 
@@ -331,11 +329,6 @@ fn score_tempo(bpm : Double) -> Tempo raise ScoreError {
 pub struct Cue {
   priv player : Player
   priv accepted : AcceptedScore
-}
-
-///|
-pub fn Cue::player(self : Cue) -> Player {
-  self.player
 }
 
 ///|
@@ -356,11 +349,37 @@ pub fn StartError::message(self : StartError) -> String {
 }
 
 ///|
-pub fn Cue::start(self : Cue) -> Unit raise StartError {
+pub struct Performance {
+  priv player : Player
+}
+
+///|
+pub fn Cue::start(self : Cue) -> Performance raise StartError {
   if self.player.session is Fault(reason) {
     raise StartFaulted(reason)
   }
   self.player.begin(self.accepted)
+  { player: self.player, }
+}
+
+///|
+pub fn Performance::block_size(self : Performance) -> Int32 {
+  self.player.block_size()
+}
+
+///|
+pub fn Performance::process(self : Performance) -> FaultReason? {
+  self.player.process()
+}
+
+///|
+pub fn Performance::left_sample(self : Performance, index : Int32) -> Double {
+  self.player.left_sample(index)
+}
+
+///|
+pub fn Performance::right_sample(self : Performance, index : Int32) -> Double {
+  self.player.right_sample(index)
 }
 
 ///|
@@ -447,19 +466,6 @@ pub fn Player::update(self : Player, score : Score) -> Unit raise UpdateError {
     }
     Fault(reason) => raise Admission(Faulted(reason))
   }
-}
-
-///|
-/// Accept `score` and play it from its beginning. A score the player refuses
-/// resets no voice or clock.
-pub fn Player::restart(
-  self : Player,
-  score : Score,
-) -> Unit raise AdmissionError {
-  if self.session is Fault(reason) {
-    raise Faulted(reason)
-  }
-  self.begin(self.admit(score))
 }
 
 ///|

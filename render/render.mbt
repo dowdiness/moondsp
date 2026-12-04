@@ -36,10 +36,9 @@ pub fn render(
   cue : @player.Cue,
   frames : Frames,
 ) -> ReadOnlyArray[Double] raise RenderError {
-  cue.start() catch {
+  let player = cue.start() catch {
     StartFaulted(reason) => raise Faulted(reason)
   }
-  let player = cue.player()
   let block_size = player.block_size()
   let samples = Array::make(frames.count * 2, 0.0)
   for start = 0; start < frames.count; start = start + block_size {

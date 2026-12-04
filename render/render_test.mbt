@@ -55,7 +55,7 @@ test "a render is the player's own blocks, left first, cut to the frames asked f
   )
   assert_eq(samples.length(), length * 2)
   let direct = player(gain=0.3)
-  direct.restart(compile(direct, source))
+  ignore(direct.cue(compile(direct, source)).start())
   for block in 0..<8 {
     guard direct.process() is None else { fail("player refused") }
     for i in 0..<@cmp.minimum(BLOCK, length - block * BLOCK) {
@@ -139,9 +139,9 @@ test "prop: a cue leaves its player untouched until started, then plays as resta
       let cue = cued.cue(compile(cued, source))
       assert_true(cued.state() is Empty)
       assert_eq(cued.sample_position(), 0.0)
-      cue.start()
+      ignore(cue.start())
       let restarted = player()
-      restarted.restart(compile(restarted, source))
+      ignore(restarted.cue(compile(restarted, source)).start())
       for _ in 0..<blocks {
         assert_eq(cued.process(), restarted.process())
         for i in 0..<BLOCK {

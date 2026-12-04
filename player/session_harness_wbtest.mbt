@@ -48,7 +48,7 @@ fn submit(player : Player, text : String, restart~ : Bool = true) -> Error? {
     let score = player.compile(@mini.PlaybackInput::text(text))
     compiled[text] = score
     if restart {
-      player.restart(score)
+      ignore(player.cue(score).start())
     } else {
       player.update(score)
     }

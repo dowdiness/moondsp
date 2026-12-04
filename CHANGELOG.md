@@ -12,12 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@render.render(cue, frames)` plays a `@player.Cue` instead of a player and
   a score. `Player::cue(score)` judges whether the player can play the score
   without changing it, raising `AdmissionError`; `Cue::start()` plays it from
-  its beginning, raising `StartError` only when the player has faulted.
-  `RenderError::Admission` is removed.
+  its beginning and returns the `Performance` (block size, `process` and the
+  samples of each block), raising `StartError` only when the player has
+  faulted. `Player::restart` and `RenderError::Admission` are removed; start
+  a score with `player.cue(score).start()`.
 - `ParamSmoother(initial, smoothing~)` takes a parsed `SmoothingTime` and
   cannot fail (#378). The `smoothing_ms~` and `sample_rate~` arguments are
   removed; the time is now in seconds.
-- Player errors are operation-specific (#352). `restart` raises
+- Player errors are operation-specific (#352). `cue` raises
   `AdmissionError`; `update` raises `UpdateError` (`Admission`,
   `RestartRequired`, `TooManyRetainedMaterials`, `TransportRange`); `play` and `pause` raise
   `PlayError` (`NoSong`, `Faulted`); `set_tempo` raises `TempoError`
@@ -45,11 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `@player.Score::kind`, `Score::bpm` and `Score::occurrences` read a score's
-  kind, tempo and song occurrences (each part's id, section id and span);
+- `@player.Score::kind` and `Score::bpm` read a score's kind and tempo;
   `Player::query_window` is the window a score must be admitted for.
-- `@mini.part_name` and `@mini.section_name` give back the name a Mini song
-  gave a part or section, from its identity.
+- `@mini.Draft::song_outline` lists a Mini song's parts in time order as
+  `PartOutline`s (identity, part name, section name and span); a pattern has
+  an empty outline and unparsable text has none.
 - `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports
   whether the live editor and a player accept a Mini score (#377).
 - `SmoothingTime(seconds, sample_rate)` is a parsed one-pole time constant,

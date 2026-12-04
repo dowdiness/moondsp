@@ -24,6 +24,16 @@ priv struct SongFillSpec {
 pub struct ParsedSong[C] {
   song : @song.Song[C]
   bpm : Double?
+  priv outline : Array[PartOutline]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct PartOutline {
+  id : @identity.OccurrenceId
+  name : String
+  section : String
+  span : @pattern.TimeSpan
 }
 
 ///|
@@ -80,7 +90,7 @@ pub fn parse_song(
   let song = parsed.song.map(doc => doc.lower()) catch {
     error => return Err(lowering(error).to_string())
   }
-  Ok({ song, bpm: parsed.bpm, })
+  Ok({ song, bpm: parsed.bpm, outline: parsed.outline, })
 }
 
 ///|
@@ -113,8 +123,10 @@ fn Parser::parse_song_body(
   let mut song = song_of(parts, at=song_start)
   // Names by identity, so a fill that repeats a part says which.
   let taken : Map[String, String] = Map([])
+  let sections_of : Map[String, String] = Map([])
   for spec in part_specs {
     taken[spec.identity()] = spec.name
+    sections_of[spec.identity()] = spec.section_name
   }
   for fill in fill_specs {
     let section = resolve_song_section(
@@ -137,6 +149,7 @@ fn Parser::parse_song_body(
         )
       }
       taken[identity] = name
+      sections_of[identity] = fill.section_name
       let section = resized_section(section, gap.duration())
       // A gap lies inside the song, so it starts at or after 0.
       let part = @song.SongPart::at(
@@ -150,7 +163,19 @@ fn Parser::parse_song_body(
     }
     song = song_of(parts, at=fill.at)
   }
-  { song, bpm: bpm_values.get(0), }
+  let outline = song
+    .occurrences()
+    .iter()
+    .map(occurrence => {
+      let identity = occurrence.id().value()
+      guard taken.get(identity) is Some(name) &&
+        sections_of.get(identity) is Some(section) else {
+        abort("every part of a Mini song is named")
+      }
+      { id: occurrence.id(), name, section, span: occurrence.span(), }
+    })
+    .collect()
+  { song, bpm: bpm_values.get(0), outline, }
 }
 
 ///|
@@ -488,54 +513,6 @@ fn song_section_id(name : String) -> @identity.SectionId {
   @identity.SectionId::from_string("section:" + identity_text(name)) catch {
     _ => abort("encoded section names are valid identities")
   }
-}
-
-///|
-pub fn section_name(id : @identity.SectionId) -> String? {
-  id
-  .value()
-  .strip_prefix("section:")
-  .bind(text => identity_name(text.to_owned()))
-}
-
-///|
-pub fn part_name(id : @identity.OccurrenceId) -> String? {
-  identity_name(id.value())
-}
-
-///|
-fn identity_name(text : String) -> String? {
-  let name = StringBuilder()
-  let mut at = 0
-  while at < text.length() {
-    if text[at] == '.' {
-      let mut end_ = at + 1
-      let mut code = 0
-      while end_ < text.length() && text[end_] != '.' && code <= 0xFFFF {
-        let digit = text[end_].to_int()
-        code = code * 16 +
-          (if digit >= '0'.to_int() && digit <= '9'.to_int() {
-            digit - '0'.to_int()
-          } else if digit >= 'a'.to_int() && digit <= 'f'.to_int() {
-            digit - 'a'.to_int() + 10
-          } else {
-            return None
-          })
-        end_ += 1
-      }
-      guard end_ < text.length() && text[end_] == '.' && code <= 0xFFFF else {
-        return None
-      }
-      name.write_char(code.unsafe_to_char())
-      at = end_ + 1
-    } else {
-      name.write_char(text[at].unsafe_to_char())
-      at += 1
-    }
-  }
-  let name = name.to_string()
-  guard identity_text(name) == text else { return None }
-  Some(name)
 }
 
 ///|
