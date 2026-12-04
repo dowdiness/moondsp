@@ -17,10 +17,10 @@ test "PatternScheduler::bpm round-trips construction and set_tempo" {
   )
   let sched = poolless_scheduler(ctx)
   @debug.assert_eq(sched.bpm(), 120.0)
-  sched.set_tempo(@scheduler.Tempo::from_bpm(174.0).unwrap()).unwrap()
+  sched.set_tempo(@scheduler.Tempo(174.0))
   @debug.assert_eq(sched.bpm(), 174.0)
   // An out-of-range tempo cannot be made, so it cannot reach the scheduler.
-  assert_true(@scheduler.Tempo::from_bpm(0.0) is Err(_))
+  assert_true((Ok(@scheduler.Tempo(0.0)) catch { e => Err(e) }) is Err(_))
 }
 
 ///|
@@ -118,8 +118,8 @@ fn routed_test_sched() -> (
 }
 
 ///|
-fn tempo(bpm : Double) -> @scheduler.Tempo {
-  @scheduler.Tempo::from_bpm(bpm).unwrap()
+fn tempo(bpm : Double) -> @scheduler.Tempo raise {
+  @scheduler.Tempo(bpm)
 }
 
 ///|

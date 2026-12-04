@@ -4,6 +4,7 @@ package "dowdiness/moondsp/cli/check"
 import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
+  "dowdiness/moondsp/scheduler",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -45,7 +46,7 @@ pub fn Problem::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
   Unready(Problem)
-  OffTempo(@player.TempoOutOfRange)
+  OffTempo(@scheduler.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
 pub fn Refusal::message(Self) -> String

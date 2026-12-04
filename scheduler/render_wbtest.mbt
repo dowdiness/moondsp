@@ -19,12 +19,9 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   )
   let pools = VoicePools()
   let only = pools.add(pool)
-  let sched = PatternScheduler(
-    tempo=Tempo::from_bpm(1000.0).unwrap(),
-    ctx~,
-    pools~,
-    route=_ => only,
-  )
+  let tempo = Tempo(1000.0)
+  let route = (_ : @score.Sound) => only
+  let sched = PatternScheduler(tempo~, ctx~, pools~, route~)
   let sound = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
   let snapshot = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("unaccepted"),

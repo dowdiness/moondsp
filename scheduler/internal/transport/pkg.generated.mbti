@@ -11,7 +11,6 @@ import {
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror TransportError {
-  InvalidTempo
   InvalidSampleRate
   InvalidBlockSize
   TimeOutOfRange
@@ -24,7 +23,7 @@ pub fn TransportError::to_repr(Self) -> @debug.Repr
 pub struct BlockFrames {
   // private fields
 }
-pub fn BlockFrames::new(Int32) -> Result[Self, TransportError]
+pub fn BlockFrames::BlockFrames(Int32) -> Self raise TransportError
 
 #derive(Eq, @debug.Debug)
 pub struct Clock {
@@ -32,14 +31,14 @@ pub struct Clock {
 }
 pub fn Clock::advance(Self, UInt32) -> TransportError?
 pub fn Clock::assign(Self, Self) -> Unit
-pub fn Clock::at_start(Tempo, Double) -> Result[Self, TransportError]
+pub fn Clock::at_start(Tempo, Double) -> Self raise TransportError
 pub fn Clock::block_span(Self, BlockFrames, Tempo) -> @pattern.Rational
 pub fn Clock::can_reach(Self, @pattern.Rational) -> Bool
 pub fn Clock::cycle_position(Self) -> Double
 pub fn Clock::equal(Self, Self) -> Bool
 pub fn Clock::not_equal(Self, Self) -> Bool
 pub fn Clock::now(Self) -> @pattern.Rational
-pub fn Clock::position(Self, Int64) -> Result[@pattern.Rational, TransportError]
+pub fn Clock::position(Self, Int64) -> @pattern.Rational raise TransportError
 pub fn Clock::position_den(Self) -> Int64
 pub fn Clock::position_num(Self) -> Int64
 pub fn Clock::reached(Self, @pattern.Rational) -> Int64?
@@ -54,9 +53,9 @@ pub fn Clock::with_tempo(Self, Tempo) -> Self
 pub struct Tempo {
   // private fields
 }
+pub fn Tempo::Tempo(Int64) -> Self
 pub fn Tempo::bpm(Self) -> Double
 pub fn Tempo::equal(Self, Self) -> Bool
-pub fn Tempo::from_bpm(Double) -> Result[Self, TransportError]
 pub fn Tempo::not_equal(Self, Self) -> Bool
 pub fn Tempo::to_repr(Self) -> @debug.Repr
 
