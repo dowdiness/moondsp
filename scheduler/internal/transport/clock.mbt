@@ -50,10 +50,10 @@ const BEATS_PER_CYCLE : Int64 = 4L
 ///|
 #derive(Eq, Debug)
 pub struct Clock {
-  priv sample : Int64
-  priv ticks : Int64
-  priv scale : Int64
-  priv tempo : Tempo
+  priv mut sample : Int64
+  priv mut ticks : Int64
+  priv mut scale : Int64
+  priv mut tempo : Tempo
 }
 
 ///|
@@ -121,16 +121,23 @@ pub fn Clock::sample(self : Clock) -> Int64 {
 }
 
 ///|
-pub fn Clock::position(
-  self : Clock,
-  sample : Int64,
-) -> Result[@pattern.Rational, TransportError] {
-  position_at(self.sample, self.ticks, self.scale, self.tempo.milli, sample)
+pub fn Clock::now(self : Clock) -> @pattern.Rational {
+  @pattern.Rational(self.ticks, self.scale)
 }
 
 ///|
-pub fn Clock::now(self : Clock) -> @pattern.Rational {
-  @pattern.Rational(self.ticks, self.scale)
+pub fn Clock::cycle_position(self : Clock) -> Double {
+  self.ticks.to_double() / self.scale.to_double()
+}
+
+///|
+pub fn Clock::position_num(self : Clock) -> Int64 {
+  self.ticks / gcd(self.ticks, self.scale)
+}
+
+///|
+pub fn Clock::position_den(self : Clock) -> Int64 {
+  self.scale / gcd(self.ticks, self.scale)
 }
 
 ///|
@@ -144,119 +151,97 @@ pub fn Clock::reset(self : Clock) -> Clock {
 }
 
 ///|
-pub struct Playhead {
-  priv mut sample : Int64
-  priv mut ticks : Int64
-  priv mut scale : Int64
-  priv mut milli : Int64
-}
-
-///|
-pub fn Playhead::Playhead(clock : Clock) -> Playhead {
-  {
-    sample: clock.sample,
-    ticks: clock.ticks,
-    scale: clock.scale,
-    milli: clock.tempo.milli,
-  }
-}
-
-///|
-pub fn Playhead::assign(self : Playhead, from : Clock) -> Unit {
+pub fn Clock::assign(self : Clock, from : Clock) -> Unit {
   self.sample = from.sample
   self.ticks = from.ticks
   self.scale = from.scale
-  self.milli = from.tempo.milli
+  self.tempo = from.tempo
 }
 
 ///|
-pub fn Playhead::advance(self : Playhead, count : UInt32) -> TransportError? {
+fn Clock::reaches(self : Clock, to : Int64) -> Bool {
+  let elapsed = to - self.sample
+  !mul_overflows(elapsed, self.tempo.milli) &&
+  !add_overflows(self.ticks, elapsed * self.tempo.milli)
+}
+
+///|
+fn Clock::ticks_at(self : Clock, to : Int64) -> Int64 {
+  self.ticks + (to - self.sample) * self.tempo.milli
+}
+
+///|
+pub fn Clock::advance(self : Clock, count : UInt32) -> TransportError? {
   let count = count.to_uint64().reinterpret_as_int64()
-  guard !add_overflows(self.sample, count) &&
-    reaches(self.sample, self.ticks, self.milli, self.sample + count) else {
+  guard !add_overflows(self.sample, count) && self.reaches(self.sample + count) else {
     return Some(TimeOutOfRange)
   }
-  self.ticks = ticks_at(
-    self.sample,
-    self.ticks,
-    self.milli,
-    self.sample + count,
-  )
-  self.sample += count
+  let to = self.sample + count
+  self.ticks = self.ticks_at(to)
+  self.sample = to
   None
 }
 
 ///|
-pub fn Playhead::clock(self : Playhead) -> Clock {
-  {
-    sample: self.sample,
-    ticks: self.ticks,
-    scale: self.scale,
-    tempo: { milli: self.milli, },
-  }
-}
-
-///|
-pub fn Playhead::sample(self : Playhead) -> Int64 {
-  self.sample
-}
-
-///|
-pub fn Playhead::bpm(self : Playhead) -> Double {
-  self.milli.to_double() / 1000.0
-}
-
-///|
-pub fn Playhead::cycle_position(self : Playhead) -> Double {
-  self.ticks.to_double() / self.scale.to_double()
-}
-
-///|
-pub fn Playhead::position_num(self : Playhead) -> Int64 {
-  self.ticks / gcd(self.ticks, self.scale)
-}
-
-///|
-pub fn Playhead::position_den(self : Playhead) -> Int64 {
-  self.scale / gcd(self.ticks, self.scale)
-}
-
-///|
-pub fn Playhead::now(self : Playhead) -> @pattern.Rational {
-  @pattern.Rational(self.ticks, self.scale)
-}
-
-///|
-pub fn Playhead::sample_at(
-  self : Playhead,
-  position : @pattern.Rational,
-) -> Result[Int64, TransportError] {
-  sample_of(self.sample, self.ticks, self.scale, self.milli, position)
-}
-
-///|
-fn reaches(sample : Int64, ticks : Int64, milli : Int64, to : Int64) -> Bool {
-  let elapsed = to - sample
-  !mul_overflows(elapsed, milli) && !add_overflows(ticks, elapsed * milli)
-}
-
-///|
-fn ticks_at(sample : Int64, ticks : Int64, milli : Int64, to : Int64) -> Int64 {
-  ticks + (to - sample) * milli
-}
-
-///|
-fn position_at(
-  sample : Int64,
-  ticks : Int64,
-  scale : Int64,
-  milli : Int64,
+pub fn Clock::position(
+  self : Clock,
   at : Int64,
 ) -> Result[@pattern.Rational, TransportError] {
-  guard at >= 0L && reaches(sample, ticks, milli, at) else {
-    return Err(TimeOutOfRange)
+  guard at >= 0L && self.reaches(at) else { return Err(TimeOutOfRange) }
+  Ok(@pattern.Rational(self.ticks_at(at), self.scale))
+}
+
+///|
+fn wide_high(a : Int64, b : Int64) -> UInt64 {
+  let a = a.reinterpret_as_uint64()
+  let b = b.reinterpret_as_uint64()
+  let mask = 0xFFFFFFFFUL
+  let low = (a & mask) * (b & mask)
+  let cross_a = (a >> 32) * (b & mask)
+  let cross_b = (a & mask) * (b >> 32)
+  let carry = ((low >> 32) + (cross_a & mask) + (cross_b & mask)) >> 32
+  (a >> 32) * (b >> 32) + (cross_a >> 32) + (cross_b >> 32) + carry
+}
+
+///|
+/// `a * b >= c * d` for non-negative operands, without overflow.
+fn product_at_least(a : Int64, b : Int64, c : Int64, d : Int64) -> Bool {
+  let high = wide_high(a, b)
+  let other = wide_high(c, d)
+  high > other ||
+  (
+    high == other &&
+    (a * b).reinterpret_as_uint64() >= (c * d).reinterpret_as_uint64()
+  )
+}
+
+///|
+fn ticks_of(position : @pattern.Rational, scale : Int64) -> BigInt {
+  let scaled = BigInt::from_int64(position.num) * BigInt::from_int64(scale)
+  let den = BigInt::from_int64(position.den)
+  if scaled % den > 0N {
+    scaled / den + 1N
+  } else {
+    scaled / den
   }
-  Ok(@pattern.Rational(ticks_at(sample, ticks, milli, at), scale))
+}
+
+///|
+pub fn Clock::can_reach(self : Clock, position : @pattern.Rational) -> Bool {
+  ticks_of(position, self.scale) <= BigInt::from_int64(MAX_TIME)
+}
+
+///|
+/// The first sample of the current tempo at `position`, once the clock has
+/// reached it.
+pub fn Clock::reached(self : Clock, position : @pattern.Rational) -> Int64? {
+  guard position.num < 0L ||
+    product_at_least(self.ticks, position.den, position.num, self.scale) else {
+    return None
+  }
+  let behind = (BigInt::from_int64(self.ticks) - ticks_of(position, self.scale)) /
+    BigInt::from_int64(self.tempo.milli)
+  Some(self.sample - behind.to_int64())
 }
 
 ///|
@@ -286,17 +271,10 @@ pub fn Clock::sample_at(
   self : Clock,
   position : @pattern.Rational,
 ) -> Result[Int64, TransportError] {
-  sample_of(self.sample, self.ticks, self.scale, self.tempo.milli, position)
-}
-
-///|
-fn sample_of(
-  sample : Int64,
-  ticks : Int64,
-  scale : Int64,
-  milli : Int64,
-  position : @pattern.Rational,
-) -> Result[Int64, TransportError] {
+  let sample = self.sample
+  let ticks = self.ticks
+  let scale = self.scale
+  let milli = self.tempo.milli
   let g = gcd(scale, position.den)
   let den = position.den / g
   let per_den = scale / g

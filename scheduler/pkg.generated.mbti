@@ -107,8 +107,7 @@ pub struct PlaybackStart {
   // private fields
 }
 pub fn PlaybackStart::bpm(Self) -> Double
-pub fn PlaybackStart::continue_tempo(Self) -> Result[Unit, @transport.TransportError]
-pub fn PlaybackStart::retime_tails(Self) -> Result[Unit, @transport.TransportError]
+pub fn PlaybackStart::retime(Self) -> Result[Unit, @transport.TransportError]
 pub fn PlaybackStart::start(Self) -> Unit
 pub fn PlaybackStart::with_tempo(Self, Tempo) -> Result[Self, FitError]
 
@@ -124,7 +123,6 @@ pub struct PoolId {
 pub(all) enum SongEnd {
   Ahead
   Reached(Int64, @pattern.Rational)
-  Unreachable
 }
 
 #derive(Eq, @debug.Debug)

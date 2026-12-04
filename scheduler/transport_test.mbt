@@ -481,6 +481,9 @@ test "the scheduler reports reaching the accepted song's finite end" {
   }
   assert_eq(sample, 128L)
   assert_eq(position, @pattern.Rational(1L, 2L))
+  sched.reset_transport()
+  assert_true(sched.render_block(left, right) is None)
+  assert_true(sched.song_end() is Ahead)
   // A pattern has no finite end.
   sched.accept_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
@@ -562,4 +565,41 @@ test "a block that fails to render is silent and leaves no note sounding" {
     true
   })
   assert_eq(reached, [true, true])
+}
+
+///|
+test "a song reaches its end at the sample its end converts to, across tempo changes" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, Array[UInt32])) => {
+    let (num, den, tempos) = values
+    let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
+    let end_ = @pattern.Rational(
+      (num % 64U).to_uint64().reinterpret_as_int64() + 1L,
+      (den % 4U).to_uint64().reinterpret_as_int64() + 1L,
+    )
+    sched.accept_playback_snapshot(
+      single_span(@pattern.Rational::from_int(0), end_),
+    )
+    let mut reached = false
+    for step = 0; !reached; step = step + 1 {
+      let bpm = if tempos.is_empty() {
+        120.0
+      } else {
+        (60U + tempos[step % tempos.length()] % 941U)
+        .reinterpret_as_int()
+        .to_double()
+      }
+      assert_true(
+        sched.set_tempo(@scheduler.Tempo::from_bpm(bpm).unwrap()) is Ok(_),
+      )
+      let expected = sched.sample_at(end_).unwrap()
+      assert_true(sched.render_block(left, right) is None)
+      reached = sched.sample_counter() >= expected
+      match sched.song_end() {
+        Reached(sample, position) =>
+          assert_true(reached && sample == expected && position == end_)
+        Ahead => assert_true(!reached)
+      }
+    }
+    true
+  })
 }

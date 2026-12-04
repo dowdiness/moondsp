@@ -114,8 +114,6 @@ pub extend ScoreKind with @moonbitlang/core/debug.Debug::{to_repr}
 pub enum FaultReason {
   /// The transport's range ran out while rendering.
   TransportExhausted
-  /// The playing song's end lies past the transport's range.
-  SongEndUnreachable
 }
 
 ///|
@@ -256,7 +254,6 @@ pub fn TempoError::message(self : TempoError) -> String {
 ///|
 pub fn FaultReason::message(self : FaultReason) -> String {
   match self {
-    SongEndUnreachable => "song end exceeds transport range"
     TransportExhausted => "transport range exhausted"
   }
 }
@@ -449,8 +446,7 @@ pub fn Player::pause(self : Player) -> Unit raise PlayError {
 /// render silence without advancing. A Playing
 /// finite song becomes Ended at its end; Ended keeps rendering its tails. A
 /// scheduler transport error silences the block, kills every voice and
-/// leaves the player in Fault; a song end the transport cannot reach leaves
-/// it in Fault after the block rendered. `None` is the rendered block.
+/// leaves the player in Fault. `None` is the rendered block.
 pub fn Player::process(self : Player) -> FaultReason? {
   let size = self.context.block_size()
   let left = self.left
@@ -490,10 +486,6 @@ pub fn Player::process(self : Player) -> FaultReason? {
       Ahead => ()
       Reached(sample, position) =>
         self.session = Ended(score, sample, position.to_double())
-      Unreachable => {
-        self.session = Fault(SongEndUnreachable)
-        return Some(SongEndUnreachable)
-      }
     }
   }
   None
@@ -523,32 +515,24 @@ pub fn Player::set_tempo(self : Player, tempo : Tempo) -> Unit raise TempoError 
       }
       session
     }
-    Playing(score) =>
-      Playing(score.at_tempo(tempo, @scheduler.PlaybackStart::continue_tempo))
-    Paused(score) =>
-      Paused(score.at_tempo(tempo, @scheduler.PlaybackStart::continue_tempo))
-    Ready(score) =>
-      Ready(score.at_tempo(tempo, @scheduler.PlaybackStart::retime_tails))
+    Playing(score) => Playing(score.at_tempo(tempo))
+    Paused(score) => Paused(score.at_tempo(tempo))
+    Ready(score) => Ready(score.at_tempo(tempo))
     Ended(score, position, cycle) =>
-      Ended(
-        score.at_tempo(tempo, @scheduler.PlaybackStart::retime_tails),
-        position,
-        cycle,
-      )
+      Ended(score.at_tempo(tempo), position, cycle)
   }
 }
 
 ///|
-fn[E] AcceptedScore::at_tempo(
+fn AcceptedScore::at_tempo(
   self : AcceptedScore,
   tempo : @scheduler.Tempo,
-  retime : (@scheduler.PlaybackStart) -> Result[Unit, E],
 ) -> AcceptedScore raise TempoError {
   let start = match self.start.with_tempo(tempo) {
     Ok(start) => start
     Err(error) => raise Unfit(error)
   }
-  if retime(start) is Err(_) {
+  if start.retime() is Err(_) {
     raise TransportRange
   }
   { ..self, start, }
