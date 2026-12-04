@@ -29,13 +29,12 @@ pub struct PatternScheduler {
   priv block_frames : @transport.BlockFrames
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
-  priv mut last_error : @transport.TransportError?
   priv contexts : FixedArray[@moondsp.DspContext]
   priv scratch_left : @moondsp.AudioBuffer
   priv scratch_right : @moondsp.AudioBuffer
   priv scratch_send_left : @moondsp.AudioBuffer
   priv scratch_send_right : @moondsp.AudioBuffer
-  priv carried : Array[@playback.PlaybackSourcedEvent]
+  priv carried : Array[Onset]
   priv ctx : @moondsp.DspContext
   priv owner : VoicePools
   priv pools : Array[@moondsp.VoicePool]
@@ -77,7 +76,6 @@ pub fn PatternScheduler::PatternScheduler(
     clock: @transport.Playhead(clock),
     block_frames,
     max_query_window,
-    last_error: None,
     contexts: ctx.shorter_blocks(),
     scratch_left: ctx.make_buffer(),
     scratch_right: ctx.make_buffer(),
@@ -108,12 +106,18 @@ pub fn PatternScheduler::max_query_window(
 }
 
 ///|
-fn PatternScheduler::process_single_event(
+priv struct Onset {
+  sourced : @playback.PlaybackSourcedEvent
+  whole : @pattern.TimeSpan
+}
+
+///|
+fn PatternScheduler::start_note(
   self : PatternScheduler,
-  sourced : @playback.PlaybackSourcedEvent,
-  whole : @pattern.TimeSpan,
-  onset_sample : Int64,
-) -> Unit {
+  onset : Onset,
+  sample : Int64,
+) -> @transport.TransportError? {
+  let { sourced, whole, } = onset
   let event = sourced.event()
   // The pool's bindings decide what each key sets and in which unit.
   let controls = NoteOnControls::{
@@ -123,13 +127,13 @@ fn PatternScheduler::process_single_event(
   let id = (self.route)(event.value.sound)
   guard physical_equal(id.owner, self.owner) && id.index < self.pools.length() else {
     self.rejected_notes += 1
-    return
+    return None
   }
   let instrument = id.index
   let pool = self.pools[instrument]
   guard pool.note_on(controls, self.started) is None else {
     self.rejected_notes += 1
-    return
+    return None
   }
   let started = self.started
   let handle = started.handle()
@@ -146,12 +150,7 @@ fn PatternScheduler::process_single_event(
   }
   let end_sample = match endpoint {
     Ok(sample) => sample
-    Err(e) => {
-      // A note with no end sample cannot be released: it never sounds.
-      ignore(pool.kill(handle))
-      self.last_error = Some(e)
-      return
-    }
+    Err(e) => return Some(e)
   }
   let musical_end = if gate is AfterSeconds { None } else { Some(whole.end_) }
   self.active_notes.push_note(
@@ -162,11 +161,10 @@ fn PatternScheduler::process_single_event(
     musical_end?,
   )
   self.follow_voice(instrument, handle, controls.controls)
-  if self.onset_observer is Some(report) &&
-    sourced.source() is Some(source) &&
-    onset_sample >= 0L {
-    report(onset_sample, source)
+  if self.onset_observer is Some(report) && sourced.source() is Some(source) {
+    report(sample, source)
   }
+  None
 }
 
 ///|
@@ -246,7 +244,9 @@ fn PatternScheduler::process_block(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
-) -> Unit {
+) -> @transport.TransportError? {
+  let sounding = self.playback_state.sounding_at(num, den)
+  self.active_notes.expire_at_sample(self.pools, sample_begin)
   let sample_end = self.clock.sample()
   left.fill(0.0)
   right.fill(0.0)
@@ -260,112 +260,70 @@ fn PatternScheduler::process_block(
     pool.update_follows(num, den)
   }
   self.observe_followed(num, den, sample_begin)
-  for sourced in self.carried {
-    if sourced.event().whole is Some(whole) {
-      self.process_single_event(sourced, whole, sample_begin)
+  for onset in self.carried {
+    if self.start_note(onset, sample_begin) is Some(e) {
+      return Some(e)
     }
   }
   self.carried.clear()
-  let cursor = if self.playback_state.is_idle() {
-    sample_begin
-  } else {
-    let arc = @pattern.TimeSpan(
-      @pattern.Rational(num, den),
-      self.clock.position(sample_end).unwrap(),
-    )
-    self.dispatch_events(
-      self.playback_state.query_active_sourced_events(arc),
-      arc,
-      sample_begin,
-      sample_end,
-      left,
-      right,
-      send_left,
-      send_right,
-      write_send,
-    )
+  let mut cursor = sample_begin
+  if sounding is Some(run) {
+    let arc = @pattern.TimeSpan(@pattern.Rational(num, den), self.clock.now())
+    let events = run.query(arc)
+    if events.length() > 1 {
+      events.sort_by(fn(a, b) {
+        @voice_runtime.compare_event_onset(a.event(), b.event())
+      })
+    }
+    for sourced in events {
+      guard sourced.event().whole is Some(whole) && arc.contains(whole.begin) else {
+        continue
+      }
+      let onset = { sourced, whole, }
+      let start = match self.clock.sample_at(whole.begin) {
+        Ok(sample) => sample
+        Err(e) => return Some(e)
+      }
+      if start == sample_end {
+        self.carried.push(onset)
+        continue
+      }
+      cursor = self.render_until(
+        cursor, start, sample_begin, left, right, send_left, send_right, write_send,
+      )
+      if self.start_note(onset, start) is Some(e) {
+        return Some(e)
+      }
+    }
   }
   ignore(
     self.render_until(
       cursor, sample_end, sample_begin, left, right, send_left, send_right, write_send,
     ),
   )
+  None
 }
 
 ///|
-fn PatternScheduler::dispatch_events(
-  self : PatternScheduler,
-  events : Array[@playback.PlaybackSourcedEvent],
-  arc : @pattern.TimeSpan,
-  sample_begin : Int64,
-  sample_end : Int64,
-  left : @moondsp.AudioBuffer,
-  right : @moondsp.AudioBuffer,
-  send_left : @moondsp.AudioBuffer,
-  send_right : @moondsp.AudioBuffer,
-  write_send : Bool,
-) -> Int64 {
-  if events.length() > 1 {
-    events.sort_by(fn(a, b) {
-      @voice_runtime.compare_event_onset(a.event(), b.event())
-    })
-  }
-  let mut cursor = sample_begin
-  for sourced in events {
-    guard sourced.event().whole is Some(whole) && arc.contains(whole.begin) else {
-      continue
-    }
-    let start = match self.clock.sample_at(whole.begin) {
-      Ok(sample) => sample
-      Err(e) => {
-        self.last_error = Some(e)
-        continue
-      }
-    }
-    if start >= sample_end {
-      self.carried.push(sourced)
-      continue
-    }
-    if start < cursor {
-      continue
-    }
-    cursor = self.render_until(
-      cursor, start, sample_begin, left, right, send_left, send_right, write_send,
-    )
-    self.process_single_event(sourced, whole, start)
-  }
-  cursor
-}
-
-///|
-/// Render one dry stereo block from the current playback snapshot.
-/// A queued replacement is accepted at block start before note expiry and
-/// event query. Each successful call advances the transport by one block.
-/// Buffers must have at least the configured block size and non-overlapping
-/// storage; no caller-side clearing is required. If the next transport frame
-/// is unrepresentable, both outputs are silenced, the queued snapshot stays
-/// staged, and `last_transport_error()` is set.
+/// Render one dry stereo block from the current playback snapshot into
+/// buffers of at least the block size with non-overlapping storage.
 pub fn PatternScheduler::render_block(
   self : PatternScheduler,
   left : @moondsp.AudioBuffer,
   right : @moondsp.AudioBuffer,
-) -> Unit {
+) -> TransportError? {
   self.render_snapshot_outputs(left, right, left, right, false)
 }
 
 ///|
-/// Render one snapshot block into dry stereo and a post-pan, pre-master-gain
-/// stereo send. Output buffers must have at least the configured block size
-/// and non-overlapping storage. No caller-side clearing is required.
-/// If the next transport frame is unrepresentable, all outputs are silenced,
-/// the queued snapshot stays staged, and `last_transport_error()` is set.
+/// `render_block`, also writing the post-pan, pre-master-gain stereo send.
 pub fn PatternScheduler::render_block_with_send(
   self : PatternScheduler,
   left : @moondsp.AudioBuffer,
   right : @moondsp.AudioBuffer,
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
-) -> Unit {
+) -> TransportError? {
   self.render_snapshot_outputs(left, right, send_left, send_right, true)
 }
 
@@ -377,35 +335,38 @@ fn PatternScheduler::render_snapshot_outputs(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
-) -> Unit {
-  // Clear sends before frame validation so early failure cannot leak old audio.
-  if write_send {
-    send_left.fill(0.0)
-    send_right.fill(0.0)
-  }
+) -> TransportError? {
   let sample_begin = self.clock.sample()
   let num = self.clock.position_num()
   let den = self.clock.position_den()
-  if self.clock.advance(self.ctx.block_size().reinterpret_as_uint()) is Some(e) {
-    self.last_error = Some(e)
+  let failed = match
+    self.clock.advance(self.ctx.block_size().reinterpret_as_uint()) {
+    Some(e) => Some(e)
+    None =>
+      self.process_block(
+        sample_begin, num, den, left, right, send_left, send_right, write_send,
+      )
+  }
+  let size = self.ctx.block_size()
+  if failed is Some(_) {
     left.fill(0.0)
     right.fill(0.0)
+    if write_send {
+      send_left.fill(0.0)
+      send_right.fill(0.0)
+    }
     self.kill_all_voices()
     self.active_notes.clear()
-    return
+    self.carried.clear()
+  } else {
+    ignore(@moondsp.sanitize_buffer(left, size))
+    ignore(@moondsp.sanitize_buffer(right, size))
+    if write_send {
+      ignore(@moondsp.sanitize_buffer(send_left, size))
+      ignore(@moondsp.sanitize_buffer(send_right, size))
+    }
   }
-  self.commit_pending_at(num, den)
-  self.active_notes.expire_at_sample(self.pools, sample_begin)
-  self.process_block(
-    sample_begin, num, den, left, right, send_left, send_right, write_send,
-  )
-  let size = self.ctx.block_size()
-  ignore(@moondsp.sanitize_buffer(left, size))
-  ignore(@moondsp.sanitize_buffer(right, size))
-  if write_send {
-    ignore(@moondsp.sanitize_buffer(send_left, size))
-    ignore(@moondsp.sanitize_buffer(send_right, size))
-  }
+  failed
 }
 
 ///|

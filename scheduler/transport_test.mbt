@@ -126,7 +126,7 @@ test "audio starts and releases at exact samples within a block" {
     @pattern.Rational(73L, 96000L),
   )
   sched.accept_playback_snapshot(pat)
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   for i in 0..<128 {
     assert_eq(left.get(i) > 0.0, i >= 17 && i < 73)
   }
@@ -159,7 +159,7 @@ test "a note sounds once, from the first sample at or after its onset, across bl
     )
     let mut sounded = None
     for block in 0..<10 {
-      sched.render_block(left, right)
+      assert_true(sched.render_block(left, right) is None)
       if block == 0 {
         sched
         .set_tempo(
@@ -191,23 +191,23 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
   )
   sched.accept_playback_snapshot(pat)
   for _ in 0..<10 {
-    sched.render_block(left, right)
+    assert_true(sched.render_block(left, right) is None)
   }
   let before = sched.cycle_position()
   sched.set_tempo(@scheduler.Tempo::from_bpm(60.0).unwrap()).unwrap()
   assert_true(sched.cycle_position() == before)
   assert_eq(sched.sample_at(@pattern.Rational::from_int(6)).unwrap(), 1792L)
   for _ in 0..<2 {
-    sched.render_block(left, right)
+    assert_true(sched.render_block(left, right) is None)
   }
   assert_eq(sched.active_note_count(), 1)
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   assert_eq(sched.active_note_count(), 1)
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   assert_eq(sched.active_note_count(), 0)
   // Released notes cannot be resurrected by slowing again.
   sched.set_tempo(@scheduler.Tempo::from_bpm(30.0).unwrap()).unwrap()
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   assert_eq(sched.active_note_count(), 0)
   for i in 0..<128 {
     assert_eq(left.get(i), 0.0)
@@ -222,7 +222,7 @@ test "set_tempo rejects atomically when an endpoint is unrepresentable" {
   sched.accept_playback_snapshot(
     single_span(@pattern.Rational::from_int(0), endpoint),
   )
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   assert_eq(sched.active_note_count(), 1)
   let before = sched.cycle_position()
   let tempo = @scheduler.Tempo::from_bpm(1000.0).unwrap()
@@ -254,7 +254,7 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
     if second == 3 {
       sched.set_tempo(@scheduler.Tempo::from_bpm(240.0).unwrap()).unwrap()
     }
-    sched.render_block(left, right)
+    assert_true(sched.render_block(left, right) is None)
     assert_eq(sched.active_note_count(), if second < 4 { 1 } else { 0 })
     assert_true((left.get(127) - levels[second]).abs() < 0.000001)
   }
@@ -270,7 +270,7 @@ test "zero hold finishes immediately and a negative hold rejects the note" {
       control=@pattern.ControlMap::empty().set(Hold, 0.0),
     ),
   )
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   assert_eq(left.get(0), 0.0)
   assert_eq(sched.active_note_count(), 0)
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
@@ -281,11 +281,10 @@ test "zero hold finishes immediately and a negative hold rejects the note" {
       control=@pattern.ControlMap::empty().set(Attack, 2.0).set(Hold, -1.0),
     ),
   )
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   // A hold outside its domain rejects the note: nothing sounds.
   assert_eq(sched.active_note_count(), 0)
   assert_eq(left.get(127), 0.0)
-  assert_true(sched.last_transport_error() is None)
 }
 
 ///|
@@ -299,7 +298,7 @@ test "without hold the event end releases an unfinished attack" {
   // A quarter cycle at 120 BPM: the gate closes after half a second, during
   // the attack.
   sched.accept_playback_snapshot(song)
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   assert_true(left.get(63) > 0.0)
   assert_true(left.get(127) < left.get(63))
 }
@@ -378,7 +377,7 @@ test "material admission rejects before retiming and restart recovers capacity" 
   let (second, _, left, right) = transport_fixture(sample_rate=128.0)
   let observer = RecordingObserver::attached(second)
   second.accept_playback_snapshot(snapshot("old", 60.0))
-  second.render_block(left, right)
+  assert_true(second.render_block(left, right) is None)
   @debug.assert_eq(observer.onsets.map(onset => onset.1), [Some(60.0)])
   let before = second.cycle_position()
   let next = snapshot("new", 80.0)
@@ -392,14 +391,14 @@ test "material admission rejects before retiming and restart recovers capacity" 
   // The refused material is not staged: nothing waits for a boundary, and
   // the old material keeps playing with no new onset.
   assert_eq(second.pending_material_change_count(), 0)
-  second.render_block(left, right)
+  assert_true(second.render_block(left, right) is None)
   assert_true(left.get(0) > 0.0)
   @debug.assert_eq(observer.onsets.length(), 1)
   second.prepare_start(next, tempo, material_limit=1).unwrap().start()
   assert_eq(second.bpm(), 60.0)
   assert_eq(second.sample_counter(), 0L)
   assert_eq(second.pending_material_change_count(), 0)
-  second.render_block(left, right)
+  assert_true(second.render_block(left, right) is None)
   @debug.assert_eq(observer.onsets.map(onset => onset.1), [
     Some(60.0),
     Some(80.0),
@@ -443,7 +442,7 @@ test "a section's rate is content, its occurrences are arrangement" {
   let (sched, _, left, right) = transport_fixture()
   let tempo = @scheduler.Tempo::from_bpm(120.0).unwrap()
   sched.accept_playback(rated_song("a", 1L), tempo, material_limit=8).unwrap()
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   // Playing the section twice as fast continues.
   assert_true(
     sched.accept_playback(rated_song("a", 2L), tempo, material_limit=8) is Ok(_),
@@ -476,7 +475,7 @@ test "the scheduler reports reaching the accepted song's finite end" {
   )
   sched.accept_playback_snapshot(song)
   assert_true(sched.song_end() is Ahead)
-  sched.render_block(left, right)
+  assert_true(sched.render_block(left, right) is None)
   guard sched.song_end() is Reached(sample, position) else {
     fail("expected the end to be reached")
   }
@@ -527,4 +526,40 @@ test "fit is checked from the snapshot: repetition and finite end" {
   sched.accept_playback_snapshot(repeating)
   assert_true(sched.set_tempo(fast) is Err(Unfit(RepeatShorterThanBlock)))
   assert_eq(sched.bpm(), 120.0)
+}
+
+///|
+test "a block that fails to render is silent and leaves no note sounding" {
+  let reached = [false, false]
+  @qc.quick_check_fn_error((cycles : UInt32) => {
+    let (sched, _, left, right) = transport_fixture()
+    let send_left = @moondsp.AudioBuffer::filled(128, init=1.0)
+    let send_right = @moondsp.AudioBuffer::filled(128, init=1.0)
+    let end_ = (cycles % 2000000000U).to_uint64().reinterpret_as_int64() + 1L
+    sched.accept_playback_snapshot(
+      single_span(@pattern.Rational::from_int(0), @pattern.Rational(end_, 1L)),
+    )
+    match sched.render_block_with_send(left, right, send_left, send_right) {
+      Some(_) => {
+        reached[0] = true
+        for buffer in [left, right, send_left, send_right] {
+          for i in 0..<128 {
+            assert_eq(buffer.get(i), 0.0)
+          }
+        }
+        assert_eq(sched.active_note_count(), 0)
+        ignore(sched.render_block(left, right))
+        for i in 0..<128 {
+          assert_eq(left.get(i), 0.0)
+        }
+      }
+      None => {
+        reached[1] = true
+        assert_true(left.get(0) > 0.0)
+        assert_eq(sched.active_note_count(), 1)
+      }
+    }
+    true
+  })
+  assert_eq(reached, [true, true])
 }

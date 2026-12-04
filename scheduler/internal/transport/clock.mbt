@@ -129,6 +129,11 @@ pub fn Clock::position(
 }
 
 ///|
+pub fn Clock::now(self : Clock) -> @pattern.Rational {
+  @pattern.Rational(self.ticks, self.scale)
+}
+
+///|
 pub fn Clock::with_tempo(self : Clock, tempo : Tempo) -> Clock {
   { ..self, tempo, }
 }
@@ -217,11 +222,8 @@ pub fn Playhead::position_den(self : Playhead) -> Int64 {
 }
 
 ///|
-pub fn Playhead::position(
-  self : Playhead,
-  sample : Int64,
-) -> Result[@pattern.Rational, TransportError] {
-  position_at(self.sample, self.ticks, self.scale, self.milli, sample)
+pub fn Playhead::now(self : Playhead) -> @pattern.Rational {
+  @pattern.Rational(self.ticks, self.scale)
 }
 
 ///|

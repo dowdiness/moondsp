@@ -51,13 +51,15 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   let right = @moondsp.AudioBuffer::filled(128, init=-1.0)
   let send_left = @moondsp.AudioBuffer::filled(128, init=2.0)
   let send_right = @moondsp.AudioBuffer::filled(128, init=-2.0)
-  sched.render_block_with_send(left, right, send_left, send_right)
+  assert_true(
+    sched.render_block_with_send(left, right, send_left, send_right)
+    is Some(TimeOutOfRange),
+  )
   for buffer in [left, right, send_left, send_right] {
     for i in 0..<buffer.length() {
       assert_eq(buffer.get(i), 0.0)
     }
   }
-  assert_true(sched.last_transport_error() is Some(TimeOutOfRange))
   assert_eq(sched.sample_counter(), before)
   assert_eq(sched.active_note_count(), 0)
 }

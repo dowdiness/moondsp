@@ -92,7 +92,7 @@ fn notes_play_on_their_pools(seed : Int32) -> Bool raise {
   fixture.sched.queue_playback_snapshot(route_doc(routes.length()))
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
-  fixture.sched.render_block(left, right)
+  assert_true(fixture.sched.render_block(left, right) is None)
   for index in 0..<pool_count {
     let expected = for route in routes; total = 0 {
       continue total + (if route == index { 1 } else { 0 })
@@ -131,8 +131,10 @@ fn misrouted_note_is_rejected(seed : Int32) -> Bool raise {
   let expected_left = @moondsp.AudioBuffer::filled(128)
   let expected_right = @moondsp.AudioBuffer::filled(128)
   for _ in 0..<2 {
-    fixture.sched.render_block(left, right)
-    reference.sched.render_block(expected_left, expected_right)
+    assert_true(fixture.sched.render_block(left, right) is None)
+    assert_true(
+      reference.sched.render_block(expected_left, expected_right) is None,
+    )
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
         right.get(i) == expected_right.get(i) else {

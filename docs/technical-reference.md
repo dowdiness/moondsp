@@ -1055,9 +1055,8 @@ Current semantics:
   stereo; the latter also writes a post-pan, pre-master-gain stereo send using
   separate buffer arguments. Both advance the same transport once per successful
   block. Output buffers are overwritten without caller-side clearing and must
-  have at least the configured block size and non-overlapping storage. If the
-  next transport frame is unrepresentable, outputs are silenced and the queued
-  snapshot remains staged; `last_transport_error()` reports the failure.
+  have at least the configured block size and non-overlapping storage. Both
+  return the `TransportError` that silenced the block, if any.
   Each changed material finishes its current source cycle before replacement;
   sounding voices retain deadlines. See [scheduler guide](../scheduler/README.mbt.md)
   for entry and identity rules. Multiple staged snapshots coalesce so the

@@ -462,17 +462,14 @@ pub fn Player::process(self : Player) -> FaultReason? {
     Fault(reason) => return Some(reason)
     Playing(_) | Ended(_, _, _) => ()
   }
-  self.scheduler.render_block_with_send(
-    left,
-    right,
-    self.send_left,
-    self.send_right,
-  )
-  if self.scheduler.last_transport_error() is Some(_) {
+  if self.scheduler.render_block_with_send(
+      left,
+      right,
+      self.send_left,
+      self.send_right,
+    )
+    is Some(_) {
     self.session = Fault(TransportExhausted)
-    left.fill(0.0)
-    right.fill(0.0)
-    self.scheduler.kill_all_voices()
     return Some(TransportExhausted)
   }
   self.reverb.process(

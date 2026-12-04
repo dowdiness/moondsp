@@ -5,7 +5,7 @@ Measured 2026-12-03 in the Linux x64 orb with Node v24 and Moon 0.1.20261117
 [`3b91878`](https://github.com/dowdiness/moondsp/commit/3b9187873e0055b4548dcbe667b690b331e2795a);
 remeasured 2026-12-04 after rebasing onto
 [`9745871`](https://github.com/dowdiness/moondsp/commit/9745871), where every
-count and PCM hash below is unchanged.
+PCM hash below is unchanged.
 
 ## Finding
 
@@ -50,8 +50,8 @@ change the counts.
 
 | Case | `main` | This change | Change |
 |---|---:|---:|---:|
-| tracked and text pattern | 989,232 | 872,320 | −116,912 (−39.0 per block) |
-| tracked and text song | 357,982 | 252,925 | −105,057 (−35.0 per block) |
+| tracked and text pattern | 989,232 | 869,520 | −119,712 (−39.9 per block) |
+| tracked and text song | 357,982 | 251,103 | −106,879 (−35.6 per block) |
 
 The song ends near block 2,250 of this window, so about 1,125 of its blocks
 were the 31-construction floor and now construct nothing. Playing blocks drop
@@ -61,7 +61,7 @@ converted again on a second clock.
 
 ## Limits
 
-- Playing blocks that query events still construct about 291 (pattern) and
+- Playing blocks that query events still construct about 290 (pattern) and
   roughly 140 (song) objects each: pattern queries return fresh arrays and
   `Rational` structs. #371 step 2 replaces them with writes into a
   pre-allocated buffer.
