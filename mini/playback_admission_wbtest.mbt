@@ -184,9 +184,7 @@ test "sequential song sections are admitted one occurrence at a time" {
   let song = "song(" + sections.join(",") + "," + parts.join(",") + ")"
   assert_true(parse_play_source(song, query_window=window) is Ok(_))
   let draft = Draft(song)
-  assert_true(draft.check_playback_within(window).diagnostic() is None)
-  guard draft.prepare_playback() is Ok({ input, .. }) else { fail("prepare") }
-  ignore(input.compile(query_window=window))
+  assert_true(draft.playable_within(window) is Ok(_))
   // Occurrences that sound together are still bounded together.
   let layered = "song(" +
     sections.join(",") +
@@ -286,4 +284,57 @@ test "a repeating song of nested arpeggios plays and an alias DAG does not" {
     parse_play_source(dag.to_string(), query_window=window)
     is Err(OverLimit(PatternExpansion)),
   )
+}
+
+///|
+test "prop: a Draft and the wire input of its text play the same, or refuse with the same problem" {
+  let layers = ["bd", "sd", "hh", "cp", "oh"]
+  let costly = "song(" +
+    layers.map(name => "section(\"\{name}\",4,s(\"\{name}*64\"))").join(",") +
+    "," +
+    layers.map(name => "part(\"p\{name}\",\"\{name}\",0)").join(",") +
+    ")"
+  let texts = [
+    "note(\"60 [64 67]\")", "bpm(90);\ns(\"bd sd\")", "song(section(\"a\",2,note(\"60\")),part(\"x\",\"a\"),part_id(\"i\",\"y\",\"a\"))",
+    "song(section(\"a\",1,s(\"bd\")),part(\"p\",\"a\")).repeat()", "s(\"bd\"", "song(",
+    costly,
+  ]
+  let windows = [
+    calibrated_window(),
+    @pattern.QueryWindow::from_span(@pattern.Rational::from_int(1)).unwrap(),
+  ]
+  @qc.quick_check(
+    @qc.forall(@cqc.elements(texts).zip(@cqc.int_range(0, windows.length())), t => {
+      let (text, w) = t
+      let window = windows[w]
+      let input = PlaybackInput::text(text) catch { _ => return false }
+      let wire : Result[Playable, SourceProblem] = try
+        input.playable_within(window)
+      catch {
+        problem => Err(problem)
+      } noraise {
+        playable => Ok(playable)
+      }
+      let draft = Draft(text) catch { _ => return false }
+      match (draft.playable_within(window), wire) {
+        (Ok(a), Ok(b)) =>
+          a.outline() == b.outline() &&
+          a.bpm() == b.bpm() &&
+          a.window().span() == window.span() &&
+          b.window().span() == window.span() &&
+          repeats(a) == repeats(b)
+        (Err(diagnostic), Err(problem)) => diagnostic.problem() == problem
+        _ => false
+      }
+    }),
+    max_success=40,
+  )
+}
+
+///|
+fn repeats(playable : Playable) -> Bool? {
+  match playable.material() {
+    Loop(_) => None
+    Song(_, repeat) => Some(repeat)
+  }
 }

@@ -1667,8 +1667,7 @@ block size, using the maximum supported tempo (1000 BPM). Demo tempo changes
 therefore cannot bypass admission. The same canonical conversion checks repeat
 periods without reconstructing millibpm in the browser host. Only the finished
 document is bounded, so a transform that reduces its child's cost is credited.
-`PlaybackInput::compile(query_window~)` always admits for the window it is
-given; `PlaybackInput::lower()` lowers without admission, for callers that
+`playable_within(window)` always admits for the window it is given; `PlaybackInput::lower()` lowers without admission, for callers that
 inspect material instead of playing it, and the direct Mini parsers do not
 admit either; every parser bounds nesting the same way.
 

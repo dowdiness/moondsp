@@ -1,7 +1,10 @@
 ///|
 fn main {
   run(@env.args()) catch {
-    @player.ScoreError::InvalidSource(problem) => println(problem.to_string())
+    @mini.SourceProblem::Mistake(_) as problem => println(problem.to_string())
+    @mini.SourceProblem::OverLimit(_) as problem => println(problem.to_string())
+    @mini.SourceProblem::Internal(_) as problem => println(problem.to_string())
+    @player.TempoOutOfRange as error => println(error.message())
     @render.FramesOutOfRange =>
       println("the render is longer than one array of samples holds")
     @render.RenderError::Faulted(reason) => println(reason.message())
@@ -55,7 +58,10 @@ fn run(args : Array[String]) -> Unit raise {
     @sounds.standard(),
   )
   player.set_gain(BROWSER_INITIAL_LOOP_GAIN)
-  let score = player.compile(@mini.PlaybackInput::text(source))
+  let playable = @mini.PlaybackInput::text(source).playable_within(
+    player.query_window(),
+  )
+  let score = @player.Score::from_mini(playable)
   let frames = if args.length() > 3 {
     let millis = args[3]
     guard (Some(@string.parse_int(millis)) catch { _ => None })

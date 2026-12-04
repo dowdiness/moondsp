@@ -167,7 +167,7 @@ pub fn edit_draft(draft : @mini.Draft, transaction : String) -> String {
 ///|
 pub fn prepare_playback(draft : @mini.Draft) -> String {
   let result : Json = match draft.prepare_playback() {
-    Ok({ input, .. }) => { "ok": true, "input": Json(input.encode_wire()) }
+    Ok(input) => { "ok": true, "input": Json(input.encode_wire()) }
     Err(diagnostic) =>
       { "ok": false, "message": Json(diagnostic.problem().to_string()) }
   }
@@ -337,7 +337,7 @@ fn notation_projection_compile_events(
   rests_only : Bool,
 ) -> Array[Json] raise EditWireError {
   let input = match draft.prepare_playback() {
-    Ok({ input, .. }) => input
+    Ok(input) => input
     Err(diagnostic) => raise InvalidEdit(diagnostic.problem().to_string())
   }
   let compiled = input.lower() catch {

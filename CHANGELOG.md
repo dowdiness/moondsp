@@ -18,12 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes `period? : Period?`. `Score::pattern` and `PlaybackSnapshot::pattern`
   take a `LoopingPattern`, made by `TrackedPatternSnapshot::looping()` or
   `UntrackedPatternSnapshot::looping()`, which return `None` for a pattern
-  that does not repeat within the bound. `PlaybackInput::compile` returns an
-  `AdmittedPlayback` whose `material()` is `Loop(LoopingPattern)` or
-  `Song(...)`, and refuses a score that cannot loop with
-  `OverLimit(EntryPeriod)` (`entry-period` in `moondsp check`).
-- `@mini.Draft::prepare_playback` returns `PreparedPlayback` instead of
-  `PlaybackInput`; read the input as `.input` (#408).
+  that does not repeat within the bound. Admission refuses a score that
+  cannot loop with `OverLimit(EntryPeriod)` (`entry-period` in `moondsp
+  check`).
+- A Mini score is parsed and admitted once (#413). `Draft::playable_within(window)`
+  and `PlaybackInput::playable_within(window)` return a `@mini.Playable`:
+  material admitted for `window` (`AdmittedMaterial`: `Loop(LoopingPattern)`
+  or `Song(...)`), its tempo and its song outline.
+  `@player.Score::from_mini(playable)` builds a score and raises only
+  `TempoOutOfRange`. Removed: `Player::compile`, `ScoreError`,
+  `PlaybackInput::compile`, and the CLI refusal `Refusal::Invalid`.
 - `@render.render(cue, frames)` plays a `@player.Cue` instead of a player and
   a score. `Player::cue(score)` judges whether the player can play the score
   without changing it, raising `AdmissionError`; `Cue::start()` plays it from
@@ -64,10 +68,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `@player.Score::kind` and `Score::bpm` read a score's kind and tempo;
   `Player::query_window` is the window a score must be admitted for.
-- `@mini.Draft::prepare_playback` returns a `PreparedPlayback`: the
-  `PlaybackInput` and the song's `outline`, its parts in time order as
-  `PartOutline`s (identity, part name, section name and span), from the same
-  parse; a pattern has an empty outline (#408).
+- `@mini.Playable::outline` lists a Mini song's parts in time order as
+  `PartOutline`s (identity, part name, section name and span); a pattern has
+  an empty outline (#408).
 - `DspNode::oscillator_from(frequency, waveform, phase="node")` modulates
   an oscillator's phase with another node's signal (#328).
 - `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports

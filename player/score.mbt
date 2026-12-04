@@ -13,13 +13,29 @@ pub struct Score {
 ///|
 /// Who answers for a score's query work (ADR-0030).
 priv enum ScoreWork {
-  /// `Player::compile` built it from Mini input, which admitted its work for
-  /// blocks spanning at most this window.
+  /// `from_mini` built it from Mini material whose work fits blocks spanning
+  /// at most this window.
   Admitted(@pattern.QueryWindow)
   /// `pattern` or `song` built it from content that has no source text,
   /// whose work nothing bounds: the caller answers for it, as it does when it
   /// hands the scheduler a snapshot.
   CallerAnswers
+}
+
+///|
+/// What a Mini source plays, at the tempo it declares.
+pub fn Score::from_mini(
+  playable : @mini.Playable,
+) -> Score raise TempoOutOfRange {
+  let snapshot = match playable.material() {
+    Loop(looping) => @scheduler.PlaybackSnapshot::pattern(looping)
+    Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
+  }
+  {
+    tempo: Tempo(playable.bpm()).value,
+    snapshot,
+    work: Admitted(playable.window()),
+  }
 }
 
 ///|

@@ -26,7 +26,6 @@ pub fn Problem::message(self : Problem) -> String {
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
   Unready(Problem)
-  Invalid(Problem)
   OffTempo(@player.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
@@ -34,7 +33,7 @@ pub(all) enum Refusal {
 ///|
 pub fn Refusal::message(self : Refusal) -> String {
   match self {
-    Unready(problem) | Invalid(problem) => problem.message()
+    Unready(problem) => problem.message()
     OffTempo(error) => error.message()
     Uncued(error) => error.message()
   }
@@ -106,18 +105,15 @@ pub fn check(
   player : @player.Player,
 ) -> Verdict raise UnreadableSource {
   let draft = @mini.Draft(text) catch { error => raise UnreadableSource(error) }
-  draft.check_playback_within(player.query_window()) |> ignore
-  let { input, outline, } = match draft.prepare_playback() {
-    Ok(prepared) => prepared
+  let playable = match draft.playable_within(player.query_window()) {
+    Ok(playable) => playable
     Err(diagnostic) =>
       return Refused(Unready(source_problem(text, diagnostic.problem())))
   }
-  let score = player.compile(input) catch {
-    InvalidSource(problem) =>
-      return Refused(Invalid(source_problem(text, problem)))
-    Tempo(error) => return Refused(OffTempo(error))
+  let score = @player.Score::from_mini(playable) catch {
+    error => return Refused(OffTempo(error))
   }
-  Accepted(player.cue(score), outline~) catch {
+  Accepted(player.cue(score), outline=playable.outline()) catch {
     error => Refused(Uncued(error))
   }
 }

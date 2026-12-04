@@ -84,7 +84,6 @@ fn gen_report() -> @cqc.Generator[Report] {
   ])
   let gen_refusal = @cqc.one_of([
     gen_problem.map(problem => Refusal::Unready(problem)),
-    gen_problem.map(problem => Refusal::Invalid(problem)),
     @cqc.elements(score_refusals()),
   ])
   let gen_verdict = @cqc.one_of([
@@ -159,13 +158,13 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
           message == refusal.message() &&
           (match refusal {
             Unready(_) => stage == "draft"
-            Invalid(_) | OffTempo(_) => stage == "compile"
+            OffTempo(_) => stage == "compile"
             Uncued(_) => stage == "admission"
           }) &&
           (match refusal {
             OffTempo(_) => keys(p) == ["kind", "message"] && kind == "tempo"
             Uncued(_) => keys(p) == ["kind", "message"] && kind == "admission"
-            Unready(problem) | Invalid(problem) =>
+            Unready(problem) =>
               match problem {
                 Mistake(position, _) =>
                   keys(p) == ["kind", "at", "line", "column", "message"] &&
@@ -223,8 +222,7 @@ test "prop: the text report is one line naming the path, and the position of a m
         Accepted(cue, ..) =>
           text ==
           "p: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)"
-        Refused(Unready(Mistake(position, message)))
-        | Refused(Invalid(Mistake(position, message))) =>
+        Refused(Unready(Mistake(position, message))) =>
           text == "p:\{position.line}:\{position.column}: \{message}"
         Refused(refusal) => text == "p: \{refusal.message()}"
       }

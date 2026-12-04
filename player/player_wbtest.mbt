@@ -104,10 +104,10 @@ fn test_player(
 /// The score `player` compiles from the tracked input a draft of `text`
 /// prepares, as the editor sends it.
 fn tracked(player : Player, text : String) -> Score raise {
-  guard @mini.Draft(text).prepare_playback() is Ok({ input, .. }) else {
+  guard @mini.Draft(text).prepare_playback() is Ok(input) else {
     fail("expected \{text} to prepare")
   }
-  player.compile(input)
+  Score::from_mini(input.playable_within(player.query_window()))
 }
 
 ///|
@@ -345,7 +345,11 @@ test "a score with no source text plays and reports no source" {
 ///|
 test "a score compiled for shorter blocks is refused, and for the same blocks accepted" {
   let short_blocks = test_player(block_size=64)
-  let score = short_blocks.compile(@mini.PlaybackInput::text("note(\"60\")"))
+  let score = Score::from_mini(
+    @mini.PlaybackInput::text("note(\"60\")").playable_within(
+      short_blocks.query_window(),
+    ),
+  )
   let long_blocks = test_player(block_size=128)
   guard raised(() => ignore(long_blocks.cue(score).start()))
     is Some(CompiledForShorterBlocks) else {
@@ -978,8 +982,10 @@ test "prop: a compiled score reads back its kind and the tempo its source declar
       } else {
         "note(\"60\")"
       }
-      let score = player.compile(
-        @mini.PlaybackInput::text("bpm(\{bpm});\n\{body}"),
+      let score = Score::from_mini(
+        @mini.PlaybackInput::text("bpm(\{bpm});\n\{body}").playable_within(
+          player.query_window(),
+        ),
       )
       assert_eq(score.bpm(), bpm.to_double())
       assert_eq(score.kind(), if as_song { Song } else { Pattern })

@@ -40,7 +40,7 @@ test "exact wire rejects broken witnesses atomically and accepts UTF16 source sp
   assert_true(init_scheduler_graph_for_test())
   let original = "/* \u{10400} */ " + HELD_NOTE
   let draft = @mini.Draft(original)
-  guard draft.prepare_playback() is Ok({ input, .. }) else {
+  guard draft.prepare_playback() is Ok(input) else {
     fail("expected tracked input")
   }
   stage(input.encode_wire())
@@ -48,7 +48,7 @@ test "exact wire rejects broken witnesses atomically and accepts UTF16 source sp
   render_for_test(8)
   let next = "note(\"72\").slow(8)"
   let next_draft = @mini.Draft(next)
-  guard next_draft.prepare_playback() is Ok({ input: candidate, .. }) else {
+  guard next_draft.prepare_playback() is Ok(candidate) else {
     fail("expected candidate")
   }
   stage(candidate.encode_wire())

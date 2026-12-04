@@ -5,7 +5,7 @@ const SCHEMA : Int32 = 1
 fn Refusal::stage(self : Refusal) -> String {
   match self {
     Unready(_) => "draft"
-    Invalid(_) | OffTempo(_) => "compile"
+    OffTempo(_) => "compile"
     Uncued(_) => "admission"
   }
 }
@@ -65,7 +65,7 @@ fn Problem::to_json(self : Problem) -> Json {
 fn Refusal::to_json(self : Refusal) -> Json {
   let message = Json::string(self.message())
   match self {
-    Unready(problem) | Invalid(problem) => problem.to_json()
+    Unready(problem) => problem.to_json()
     OffTempo(_) => { "kind": "tempo", "message": message }
     Uncued(_) => { "kind": "admission", "message": message }
   }
@@ -101,8 +101,7 @@ pub fn Report::to_text(self : Report, path~ : String) -> String {
   match self.verdict {
     Accepted(cue, ..) =>
       "\{path}: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)"
-    Refused(Unready(Mistake(position, message)))
-    | Refused(Invalid(Mistake(position, message))) =>
+    Refused(Unready(Mistake(position, message))) =>
       "\{path}:\{position.line}:\{position.column}: \{message}"
     Refused(refusal) => "\{path}: \{refusal.message()}"
   }

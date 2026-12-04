@@ -439,10 +439,10 @@ test "names and content edits play on without a restart" {
 test "a score ends where its player reaches Ended" {
   let player = test_player()
   let cycle_samples = 48000L * 4L * 60L / 90L
-  let song = player.compile(
+  let song = Score::from_mini(
     @mini.PlaybackInput::text(
       "song(bpm(90),section(\"a\",3/4,note(\"60\")),part(\"a1\",\"a\"))",
-    ),
+    ).playable_within(player.query_window()),
   )
   guard song.end() is Some(end_) else { fail("expected a finite song") }
   assert_eq(player.sample_at(song, end_), Some(cycle_samples * 3L / 4L))
@@ -462,14 +462,19 @@ test "a score ends where its player reaches Ended" {
   render_blocks(player, 1)
   assert_eq(player.state(), Ended)
   assert_eq(player.sample_position(), (cycle_samples * 3L / 4L).to_double())
-  let repeating = player.compile(
+  let repeating = Score::from_mini(
     @mini.PlaybackInput::text(
       "song(section(\"a\",1,note(\"60\")),part(\"a1\",\"a\")).repeat()",
-    ),
+    ).playable_within(player.query_window()),
   )
   assert_true(repeating.end() is None)
   assert_true(
-    player.compile(@mini.PlaybackInput::text(HELD_NOTE)).end() is None,
+    Score::from_mini(
+      @mini.PlaybackInput::text(HELD_NOTE).playable_within(
+        player.query_window(),
+      ),
+    ).end()
+    is None,
   )
 }
 

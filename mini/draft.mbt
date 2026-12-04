@@ -659,15 +659,14 @@ pub fn CompiledPlayback::bpm(self : CompiledPlayback) -> Double {
 }
 
 ///|
-/// Compile this frozen input for a player querying at most `query_window` per
+/// What this frozen input plays for a player querying at most `window` per
 /// block, independently of any subsequent Draft edits: it is refused when
-/// that player cannot afford it. The parse decides whether it is a pattern or
-/// a song.
-pub fn PlaybackInput::compile(
+/// that player cannot afford it.
+pub fn PlaybackInput::playable_within(
   self : PlaybackInput,
-  query_window~ : @pattern.QueryWindow,
-) -> AdmittedPlayback raise SourceProblem {
-  parse_tracked_source(self.input, self.sources).admit(query_window).admitted
+  window : @pattern.QueryWindow,
+) -> Playable raise SourceProblem {
+  parse_tracked_source(self.input, self.sources).admit(window).playable
 }
 
 ///|
@@ -684,36 +683,34 @@ pub enum AdmittedMaterial {
 }
 
 ///|
-/// An admitted input: its material and the tempo its source declares.
-pub struct AdmittedPlayback {
+/// Material a player querying at most `window` per block can afford, the
+/// tempo its source declares, and the outline of its song parts.
+pub struct Playable {
   priv material : AdmittedMaterial
   priv bpm : Double
+  priv window : @pattern.QueryWindow
+  priv outline : Array[PartOutline]
 }
 
 ///|
-pub fn AdmittedPlayback::material(self : AdmittedPlayback) -> AdmittedMaterial {
+pub fn Playable::material(self : Playable) -> AdmittedMaterial {
   self.material
 }
 
 ///|
-pub fn AdmittedPlayback::bpm(self : AdmittedPlayback) -> Double {
+pub fn Playable::bpm(self : Playable) -> Double {
   self.bpm
 }
 
 ///|
-fn CompiledPlayback::admitted(
-  self : CompiledPlayback,
-) -> AdmittedPlayback raise SourceProblem {
-  let material : AdmittedMaterial = match self.material {
-    Pattern(snapshot) => {
-      guard snapshot.looping() is Some(looping) else {
-        raise OverLimit(EntryPeriod)
-      }
-      Loop(looping)
-    }
-    Song(song, repeat) => Song(song, repeat)
-  }
-  { material, bpm: self.bpm, }
+pub fn Playable::window(self : Playable) -> @pattern.QueryWindow {
+  self.window
+}
+
+///|
+/// A song's parts in time order; a pattern has none.
+pub fn Playable::outline(self : Playable) -> Array[PartOutline] {
+  self.outline
 }
 
 ///|
@@ -794,7 +791,7 @@ priv enum DraftVerdict {
   /// It parses, but the player cannot afford it.
   TooCostly(PlaySource, DraftDiagnostic)
   /// It parses and the player can afford it.
-  Playable(AdmittedSource)
+  Affordable(AdmittedSource)
 }
 
 ///|
@@ -803,7 +800,7 @@ fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
     Unchecked(Unparsable(diagnostic))
     | Checked(_, Unparsable(diagnostic))
     | Checked(_, TooCostly(_, diagnostic)) => Some(diagnostic)
-    Unchecked(Parsed(_)) | Checked(_, Playable(_)) => None
+    Unchecked(Parsed(_)) | Checked(_, Affordable(_)) => None
   }
 }
 
@@ -821,7 +818,7 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
   match self {
     Unchecked(parse) => parse
     Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
-    Checked(_, TooCostly(source, _)) | Checked(_, Playable({ source, .. })) =>
+    Checked(_, TooCostly(source, _)) | Checked(_, Affordable({ source, .. })) =>
       Parsed(source)
   }
 }
@@ -867,23 +864,33 @@ fn draft_parse(
 /// every problem the author can cause, decided while editing so that preparing
 /// playback never finds a new one. Exact lowering is not repeated here: the
 /// parser already rejects every source it cannot lower, so a failure there is
-/// a compiler bug that `PlaybackInput::compile` still reports.
+/// a compiler bug that `playable_within` still reports.
 fn draft_analysis(
   parse : DraftParse,
   at : DraftVersion,
   query_window : @pattern.QueryWindow?,
 ) -> DraftAnalysis {
-  guard query_window is Some(window) else { return Unchecked(parse) }
-  let verdict : DraftVerdict = match parse {
+  match query_window {
+    None => Unchecked(parse)
+    Some(window) => Checked(window, draft_verdict(parse, at, window))
+  }
+}
+
+///|
+fn draft_verdict(
+  parse : DraftParse,
+  at : DraftVersion,
+  window : @pattern.QueryWindow,
+) -> DraftVerdict {
+  match parse {
     Unparsable(diagnostic) => Unparsable(diagnostic)
     Parsed(source) =>
       try source.admit(window) catch {
         problem => TooCostly(source, DraftDiagnostic(at, problem))
       } noraise {
-        admitted => Playable(admitted)
+        admitted => Affordable(admitted)
       }
   }
-  Checked(window, verdict)
 }
 
 ///|
@@ -1064,24 +1071,27 @@ pub fn Draft::reset(
 }
 
 ///|
-pub struct PreparedPlayback {
-  input : PlaybackInput
-  outline : Array[PartOutline]
+pub fn Draft::prepare_playback(
+  self : Draft,
+) -> Result[PlaybackInput, DraftDiagnostic] {
+  match self.analysis.diagnostic() {
+    Some(diagnostic) => Err(diagnostic)
+    None => Ok(PlaybackInput(self.input, self.at, self.sources))
+  }
 }
 
 ///|
-pub fn Draft::prepare_playback(
+/// From now on, reject what a player querying at most `window` would refuse,
+/// and give what this text plays for that player.
+pub fn Draft::playable_within(
   self : Draft,
-) -> Result[PreparedPlayback, DraftDiagnostic] {
-  match self.analysis {
-    Unchecked(Unparsable(diagnostic))
-    | Checked(_, Unparsable(diagnostic))
-    | Checked(_, TooCostly(_, diagnostic)) => Err(diagnostic)
-    Unchecked(Parsed(source)) | Checked(_, Playable({ source, .. })) =>
-      Ok({
-        input: PlaybackInput(self.input, self.at, self.sources),
-        outline: source.outline,
-      })
+  window : @pattern.QueryWindow,
+) -> Result[Playable, DraftDiagnostic] {
+  let verdict = draft_verdict(self.analysis.parse(), self.at, window)
+  self.analysis = Checked(window, verdict)
+  match verdict {
+    Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
+    Affordable({ playable, .. }) => Ok(playable)
   }
 }
 

@@ -58,12 +58,6 @@ pub enum AdmittedMaterial {
   Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
 }
 
-pub struct AdmittedPlayback {
-  // private fields
-}
-pub fn AdmittedPlayback::bpm(Self) -> Double
-pub fn AdmittedPlayback::material(Self) -> AdmittedMaterial
-
 pub struct Argument {
   name : String
   kind : ArgumentKind
@@ -113,7 +107,8 @@ pub fn Draft::locate_frame_fields(Self, Int64, Int64) -> SourceRange?
 pub fn Draft::locate_origin(Self, @pattern.EventOrigin) -> OriginLocation
 pub fn Draft::locate_origin_fields(Self, Int64, Int64, Array[Int64]) -> OriginLocation
 pub fn Draft::locate_signal_fields(Self, Int64, Int64) -> SourceRange?
-pub fn Draft::prepare_playback(Self) -> Result[PreparedPlayback, DraftDiagnostic]
+pub fn Draft::playable_within(Self, @pattern.QueryWindow) -> Result[Playable, DraftDiagnostic]
+pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]
 pub fn Draft::reset(Self, String) -> Result[DraftState, DraftEditError]
 pub fn Draft::signal_graphs(Self, buckets~ : Int32) -> Array[SignalGraph]
 pub fn Draft::state(Self) -> DraftState
@@ -220,13 +215,21 @@ pub(all) struct PartOutline {
   span : @pattern.TimeSpan
 }
 
+pub struct Playable {
+  // private fields
+}
+pub fn Playable::bpm(Self) -> Double
+pub fn Playable::material(Self) -> AdmittedMaterial
+pub fn Playable::outline(Self) -> Array[PartOutline]
+pub fn Playable::window(Self) -> @pattern.QueryWindow
+
 pub struct PlaybackInput {
   // private fields
 }
-pub fn PlaybackInput::compile(Self, query_window~ : @pattern.QueryWindow) -> AdmittedPlayback raise SourceProblem
 pub fn PlaybackInput::decode_wire(String) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
 pub fn PlaybackInput::lower(Self) -> CompiledPlayback raise SourceProblem
+pub fn PlaybackInput::playable_within(Self, @pattern.QueryWindow) -> Playable raise SourceProblem
 pub fn PlaybackInput::text(String) -> Self raise DraftEditError
 
 pub enum Position {
@@ -240,11 +243,6 @@ pub enum Position {
   AfterSignal
 }
 pub impl @json.ToJson for Position
-
-pub struct PreparedPlayback {
-  input : PlaybackInput
-  outline : Array[PartOutline]
-}
 
 pub struct SignalCurve {
   // private fields

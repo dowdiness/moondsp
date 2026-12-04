@@ -1,7 +1,7 @@
 ///|
 /// Restart the player on the tracked draft `text`.
 fn restart_tracked_for_test(text : String) -> Unit raise {
-  guard @mini.Draft(text).prepare_playback() is Ok({ input, .. }) else {
+  guard @mini.Draft(text).prepare_playback() is Ok(input) else {
     fail("expected tracked input")
   }
   clear_playback_input()
