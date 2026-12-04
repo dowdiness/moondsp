@@ -17,6 +17,14 @@ pub(all) struct Section {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
+pub(all) struct Layer {
+  name : String
+  stats : Stats
+  sections : Array[Stats]
+}
+
+///|
 pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
@@ -24,6 +32,7 @@ pub struct Rendering {
   stats : Stats
   sections : Array[Section]
   section_stats : Array[Stats]
+  layers : Array[Layer]
 }
 
 ///|
@@ -50,6 +59,7 @@ pub fn render(
   bank : Map[String, Bytes],
   cycles? : Int32,
   tail_seconds~ : Double,
+  layers~ : Bool,
 ) -> Outcome raise RenderFailure {
   let report = @check.check(text, sample_rate=RATE, block_size=BLOCK) catch {
     error => raise RenderFailure(error.message())
@@ -72,15 +82,32 @@ pub fn render(
   let frames = end_frame + (tail_seconds * RATE.to_double()).round().to_int64()
   let (samples, onsets) = play(player, score, frames)
   let sections = sections_of(text, player, score, frames.to_int())
+  let measure = (samples : ReadOnlyArray[Double], onsets : Array[Int32]) => {
+    sections.map(s => stats_between(samples, onsets, s.start, s.end))
+  }
+  let whole = (samples : ReadOnlyArray[Double], onsets : Array[Int32]) => {
+    stats_between(samples, onsets, 0, samples.length() / 2)
+  }
+  let layers = if layers {
+    solo_layers(text, store, frames).map(layer => {
+      let (name, samples, onsets) = layer
+      {
+        name,
+        stats: whole(samples, onsets),
+        sections: measure(samples, onsets),
+      }
+    })
+  } else {
+    []
+  }
   Rendered({
     kind,
     bpm,
     samples,
-    stats: stats_between(samples, onsets, 0, samples.length() / 2),
+    stats: whole(samples, onsets),
     sections,
-    section_stats: sections.map(s => {
-      stats_between(samples, onsets, s.start, s.end)
-    }),
+    section_stats: measure(samples, onsets),
+    layers,
   })
 }
 
@@ -217,4 +244,40 @@ fn sections_of(
     end: at(occurrence.end_()),
   })
   .collect()
+}
+
+///|
+fn accepted(text : String) -> Bool {
+  try (
+    @check.check(text, sample_rate=RATE, block_size=BLOCK).verdict
+    is Accepted(..)
+  ) catch {
+    _ => false
+  }
+}
+
+///|
+fn solo_layers(
+  text : String,
+  store : @moondsp.SampleStore,
+  frames : Int64,
+) -> Array[(String, ReadOnlyArray[Double], Array[Int32])] raise RenderFailure {
+  let all = bindings(text)
+  let sounding = all.filter(b => {
+    b.references.is_empty() && accepted(silence(text, [b]))
+  })
+  let render_text = (source : String) => {
+    let (player, score) = prepare(source, store)
+    play(player, score, frames)
+  }
+  let layers = sounding.map(layer => {
+    let others = sounding.filter(b => b.name != layer.name)
+    let (samples, onsets) = render_text(silence(text, others))
+    (layer.name, samples, onsets)
+  })
+  let (rest, rest_onsets) = render_text(silence(text, sounding))
+  if Stats::of(rest[:], onsets=rest_onsets.length()).peak > 0.0 {
+    layers.push(("(rest)", rest, rest_onsets))
+  }
+  layers
 }

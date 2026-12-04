@@ -4,8 +4,9 @@ fn rendered(
   bank : Map[String, Bytes],
   cycles? : Int32,
   tail_seconds~ : Double = 0.0,
+  layers~ : Bool = false,
 ) -> @render.Rendering raise {
-  match @render.render(text, bank, cycles?, tail_seconds~) {
+  match @render.render(text, bank, cycles?, tail_seconds~, layers~) {
     Rendered(rendering) => rendering
     Refused(report) => fail(report.to_text(path="-"))
   }
@@ -159,7 +160,13 @@ test "prop: a refused score is not rendered, and carries the check report" {
   let sources = ["note(\"c4 ?? e4\")", "bpm(5000);\ns(\"bd\")", "s(\"bd\""]
   @qc.quick_check(
     @qc.forall(@cqc.elements(sources), text => {
-      let outcome = @render.render(text, bank, cycles=1, tail_seconds=0.0) catch {
+      let outcome = @render.render(
+        text,
+        bank,
+        cycles=1,
+        tail_seconds=0.0,
+        layers=true,
+      ) catch {
         _ => return false
       }
       let report = @check.check(text, sample_rate=@render.RATE, block_size=128) catch {

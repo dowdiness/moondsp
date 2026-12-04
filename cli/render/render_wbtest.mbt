@@ -55,6 +55,138 @@ test "prop: a level has a dBFS value exactly when it is audible, rising with the
 }
 
 ///|
+fn gen_declarations() -> @cqc.Generator[
+  (String, Array[(String, Array[String])]),
+] {
+  let decoys = ["// let fake = s(\"bd\");\n", "/* let fake2 = ; */", " ", "\n"]
+  @cqc.int_range(1, 5).flat_map(count => {
+    @cqc.int_range(0, 3)
+    .array_with_size(count)
+    .flat_map(noise => {
+      @cqc.int_range(0, 1)
+      .array_with_size(count)
+      .map(refer => {
+        let names = [ for i in 0..<count => "l\{i}" ]
+        let text = StringBuilder()
+        let expected = []
+        for i, name in names {
+          let references = if i > 0 && refer[i] == 1 {
+            [names[i - 1]]
+          } else {
+            []
+          }
+          let body = match references {
+            [earlier] => "stack(\{earlier}, s(\"let x = ; hh\"))"
+            _ => "s(\"bd(3,8)\").gain(0.5)"
+          }
+          text.write_string("\{decoys[noise[i]]}let \{name} = \{body};\n")
+          expected.push((name, references))
+        }
+        let all = names.join(", ")
+        text.write_string("stack(\{all})")
+        (text.to_string(), expected)
+      })
+    })
+  })
+}
+
+///|
+test "prop: declarations are found with the declarations they refer to, outside quotes and comments" {
+  @qc.quick_check(
+    @qc.forall(gen_declarations(), t => {
+      let (text, expected) = t
+      bindings(text).map(b => (b.name, b.references)) == expected
+    }),
+    max_success=300,
+  )
+}
+
+///|
+test "prop: silencing declarations keeps the score valid and drops their sound" {
+  @qc.quick_check(
+    @qc.forall(gen_declarations(), t => {
+      let (text, _) = t
+      let all = bindings(text)
+      let silenced = silence(text, all)
+      accepted(text) &&
+      accepted(silenced) &&
+      bindings(silenced).map(b => silenced[b.start:b.end].to_owned()) ==
+      all.map(_ => " s(\"~\")")
+    }),
+    max_success=300,
+  )
+}
+
+///|
+fn gen_layered_song() -> @cqc.Generator[String] {
+  let sounds = [
+    "s(\"bd sd\").gain(0.5)", "note(\"60 64\").s(\"pluck\").room(0.4)", "chord(\"C Am\").s(\"pad\").pan(-0.5)",
+  ]
+  @cqc.int_range(1, 3).flat_map(count => {
+    @cqc.int_range(1, (1 << count) - 1)
+    .array_with_size(2)
+    .flat_map(masks => {
+      @cqc.int_range(0, 1)
+      .array_with_size(2)
+      .map(inline => {
+        let lets = [
+          for i in 0..<count => "let v\{i} = \{sounds[i]};\n"
+        ].join("")
+        let sections = masks.mapi((i, mask) => {
+          let used = [ for j in 0..<count if ((mask >> j) & 1) == 1 => "v\{j}" ]
+          if inline[i] == 1 {
+            used.push("s(\"hh*4\").gain(0.2)")
+          }
+          let layers = used.join(",")
+          "section(\"s\{i}\",1,stack(\{layers}))"
+        })
+        let defs = sections.join(",")
+        "\{lets}song(bpm(120),\{defs},part(\"p0\",\"s0\"),part(\"p1\",\"s1\"))"
+      })
+    })
+  })
+}
+
+///|
+test "prop: the solo layers and what is left add up to the whole render" {
+  let store = sample_store(@bank.files())
+  @qc.quick_check(
+    @qc.forall(gen_layered_song(), text => {
+      let (player, score) = prepare(text, store) catch { _ => return false }
+      let frames = 4L * RATE.to_int64()
+      let (whole, whole_onsets) = play(player, score, frames) catch {
+        _ => return false
+      }
+      let solos = solo_layers(text, store, frames) catch { _ => return false }
+      let declared = bindings(text).filter(b => b.references.is_empty())
+      let (rest, rest_onsets, rest_heard) = try {
+        let (p, s) = prepare(silence(text, declared), store)
+        let (samples, onsets) = play(p, s, frames)
+        (samples, onsets, solos.iter().any(l => l.0 == "(rest)"))
+      } catch {
+        _ => return false
+      }
+      let layer_solos = solos.filter(l => l.0 != "(rest)")
+      layer_solos.map(l => l.0) == declared.map(b => b.name) &&
+      rest_heard == (Stats::of(rest[:], onsets=0).peak > 0.0) &&
+      layer_solos.fold(init=rest_onsets.length(), (n, l) => {
+        n + l.2.length() - rest_onsets.length()
+      }) ==
+      whole_onsets.length() &&
+      whole
+      .iter()
+      .mapi((i, x) => (i, x))
+      .all(p => {
+        let (i, x) = p
+        let sum = layer_solos.fold(init=rest[i], (a, l) => a + l.1[i] - rest[i])
+        (sum - x).abs() < 1.0e-9
+      })
+    }),
+    max_success=6,
+  )
+}
+
+///|
 fn sine(hz : Double, frames : Int32, amplitude : Double) -> Array[Double] {
   let samples = []
   for i in 0..<frames {

@@ -69,6 +69,13 @@ pub fn Rendering::to_json(
         "stats": self.section_stats[i].to_json(),
       }),
     ),
+    "layers": Json::array(
+      self.layers.map(layer => {
+        "name": Json::string(layer.name),
+        "stats": layer.stats.to_json(),
+        "sections": Json::array(layer.sections.map(s => s.to_json())),
+      }),
+    ),
   }
 }
 
@@ -122,7 +129,12 @@ pub fn Rendering::to_text(
     None => ""
   }
   let names = self.sections.map(s => "\{s.part} \{s.name}")
-  let width = names.fold(init=3, (w, n) => @cmp.maximum(w, n.length()))
+  let width = names
+    .iter()
+    .concat(self.layers.iter().map(l => l.name))
+    .fold(init=if self.layers.is_empty() { 3 } else { 12 }, (w, n) => {
+      @cmp.maximum(w, n.length())
+    })
   let lines = [
     "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.frames), 2)} s\{target}",
   ]
@@ -154,6 +166,33 @@ pub fn Rendering::to_text(
   lines.push(stats_row("all", 0, self.stats.frames, self.stats))
   for i, s in self.sections {
     lines.push(stats_row(names[i], s.start, s.end, self.section_stats[i]))
+  }
+  if !self.layers.is_empty() {
+    let columns = ["all", ..self.sections.map(s => s.part)]
+    let layer_widths = [
+      width,
+      6,
+      7,
+      ..columns.map(c => @cmp.maximum(6, c.length())),
+    ]
+    lines.push("")
+    lines.push(
+      row(["RMS by layer", "bright", "notes/s", ..columns], layer_widths),
+    )
+    for layer in self.layers {
+      lines.push(
+        row(
+          [
+            layer.name,
+            brightness_text(layer.stats),
+            fixed(layer.stats.notes_per_second(RATE), 1),
+            level_text(layer.stats.rms),
+            ..layer.sections.map(s => level_text(s.rms)),
+          ],
+          layer_widths,
+        ),
+      )
+    }
   }
   lines.join("\n")
 }
