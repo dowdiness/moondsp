@@ -3,6 +3,7 @@
 /// readable without making `dowdiness/moondsp/graph` a public DSP facade.
 using @dsp {
   type AudioBuffer,
+  type BufferView,
   type DspContext,
   type Waveform,
   type BiquadMode,

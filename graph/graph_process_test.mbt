@@ -18,7 +18,7 @@ test "compiled dsp renders an oscillator gain clip chain" {
   @debug.assert_eq(output.get(0), ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
   assert_true(
-    output.every(sample => sample >= -CLIP_THRESHOLD && sample <= CLIP_THRESHOLD),
+    output.all(sample => sample >= -CLIP_THRESHOLD && sample <= CLIP_THRESHOLD),
   )
 }
 
@@ -39,7 +39,7 @@ test "compiled dsp noise graph stays bounded and non-zero" {
 
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
   assert_true(
-    output.every(sample => sample >= -UNIT_SAMPLE && sample <= UNIT_SAMPLE),
+    output.all(sample => sample >= -UNIT_SAMPLE && sample <= UNIT_SAMPLE),
   )
 }
 

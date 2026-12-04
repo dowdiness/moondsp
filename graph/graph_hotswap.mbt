@@ -85,16 +85,16 @@ pub fn[K] DspHotSwap::process(
 /// The output's channel 0 as the last `process` rendered it: the same
 /// buffer across swaps. Read it after each `process`; the next one
 /// overwrites it.
-pub fn[K] DspHotSwap::left(self : DspHotSwap[K]) -> AudioBuffer {
-  self.raw.left()
+pub fn[K] DspHotSwap::left(self : DspHotSwap[K]) -> BufferView {
+  self.raw.left().view()
 }
 
 ///|
 /// The output's channel 1 as the last `process` rendered it; for a mono
 /// output, the buffer `left` gives. Read it after each `process`; the next
 /// one overwrites it.
-pub fn[K] DspHotSwap::right(self : DspHotSwap[K]) -> AudioBuffer {
-  self.raw.right()
+pub fn[K] DspHotSwap::right(self : DspHotSwap[K]) -> BufferView {
+  self.raw.right().view()
 }
 
 ///|

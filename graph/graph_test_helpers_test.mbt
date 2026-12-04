@@ -134,8 +134,8 @@ fn rig_block(
   ctx : DspContext,
   channels : @graph.Channels,
   play : () -> Unit,
-  left : AudioBuffer,
-  right : AudioBuffer,
+  left : BufferView,
+  right : BufferView,
 ) -> () -> Array[Double] {
   let size = ctx.block_size()
   let buffers = [left, right]

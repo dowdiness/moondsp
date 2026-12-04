@@ -37,6 +37,7 @@ for (const [probe, n] of [
   ["render_every_node_kind", 1000],
   ["render_feedback", 1000],
   ["render_hot_swap", 1000],
+  ["read_outputs", 1000],
   ["tick_demo", 128000],
   ["keyed_set", 1000],
   ["keyed_set_rejected", 1000],

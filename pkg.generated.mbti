@@ -55,6 +55,8 @@ pub using @graph {type BoundTarget}
 
 pub using @graph {type BoundTemplate}
 
+pub using @dsp {type BufferView}
+
 pub using @graph {type CellRef}
 
 pub using @vocab {type Channels}
