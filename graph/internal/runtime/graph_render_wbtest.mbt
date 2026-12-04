@@ -468,7 +468,13 @@ fn optimized_renders_like_unoptimized(seed : Int32) -> Bool raise {
   let names = FixedArray::makei(nodes.length(), i => "n\{i}")
   let channels : Channels = if out_stereo { Stereo } else { Mono }
   let unoptimized = build_graph_program(nodes, names, context, channels~).instantiate()
-  let analyzed = AnalyzedGraph::analyze(nodes, names)
+  let analyzed = AnalyzedGraph::analyze(
+    Map(
+      nodes.mapi((i, node) => {
+        (names[i], @model.map_node_inputs(node, input => names[input]))
+      }),
+    ),
+  )
   guard analyzed
     .optimized_nodes()
     .iter()

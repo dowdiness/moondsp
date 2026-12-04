@@ -137,7 +137,7 @@ fn[K] WrittenControls::fold(
       if targets[target] is Graph(target, unit~, scale~) {
         params.push(
           (
-            target.raw.node,
+            document.position(target.raw.name),
             target.raw.param,
             unit.convert(self.values[slot]) * scale,
           ),

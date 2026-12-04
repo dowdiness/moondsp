@@ -78,8 +78,8 @@ test "B5: orphan ADSR is excluded from adsr_nodes" {
 }
 
 ///|
-/// B6: adsr_nodes preserves authoring order.
-test "B6: adsr_nodes preserves authoring order" {
+/// B6: adsr_nodes lists each live ADSR once.
+test "B6: adsr_nodes lists each live ADSR once" {
   let document = GraphDocument::of([
     ("env_a", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
@@ -93,9 +93,9 @@ test "B6: adsr_nodes preserves authoring order" {
     ("out", DspNode::output("mix")),
   ])
   let live = AnalyzedGraph::analyze(document).adsr_nodes()
-  @debug.assert_eq(live.length(), 2)
-  @debug.assert_eq(live[0], "env_a")
-  @debug.assert_eq(live[1], "env_b")
+  let names = Array::makei(live.length(), i => live[i])
+  names.sort()
+  @debug.assert_eq(names, ["env_a", "env_b"])
 }
 
 ///|

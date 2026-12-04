@@ -11,7 +11,7 @@
 /// (the same AnalyzedGraph shape applies to any graph variant).
 pub struct AnalyzedGraph {
   priv template : Array[@model.DspNode[Int32]]
-  /// Each authoring node's name, in authoring order.
+  /// Each node's name, in analysis order.
   priv names : FixedArray[String]
   priv optimized : Array[@model.DspNode[Int32]]
   priv index_map : FixedArray[Int32]
@@ -62,18 +62,59 @@ pub impl Eq for AnalyzedGraph with fn equal(self, other) {
 pub extend AnalyzedGraph with Eq::{not_equal, equal}
 
 ///|
-/// Pair `template` with its optimize_graph result. `names[i]` names
-/// `template[i]`; the names are distinct.
+/// Position the named nodes of `entries` and pair them with their
+/// optimize_graph result. Every input names an entry. Positions follow an
+/// order the nodes alone fix: from each name in sorted order, depth first
+/// through inputs in input order, a node takes the next position once its
+/// inputs have theirs; an input still being visited closes a cycle and is not
+/// followed.
 pub fn AnalyzedGraph::analyze(
-  template : Array[@model.DspNode[Int32]],
-  names : FixedArray[String],
+  entries : Map[String, @model.DspNode[String]],
 ) -> AnalyzedGraph {
+  let sorted = entries.keys().to_array()
+  sorted.sort()
+  let count = sorted.length()
+  let rank : Map[String, Int32] = Map([], capacity=count)
+  for index, name in sorted {
+    rank[name] = index
+  }
+  let nodes = sorted.map(name => entries.at(name))
+  let inputs = nodes.map(node => node.inputs().map(input => rank.at(input)))
+  let position = FixedArray::make(count, -1)
+  let visited = FixedArray::make(count, false)
+  let next_input = FixedArray::make(count, 0)
+  let order : Array[Int32] = Array(capacity=count)
+  let stack : Array[Int32] = Array(capacity=count)
+  for root in 0..<count {
+    guard !visited[root] else { continue }
+    visited[root] = true
+    stack.push(root)
+    while stack.last() is Some(node) {
+      let at = next_input[node]
+      if at < inputs[node].length() {
+        next_input[node] = at + 1
+        let input = inputs[node][at]
+        if !visited[input] {
+          visited[input] = true
+          stack.push(input)
+        }
+      } else {
+        position[node] = order.length()
+        order.push(node)
+        ignore(stack.pop())
+      }
+    }
+  }
+  let template = order.map(node => {
+    @model.map_node_inputs(nodes[node], input => position[rank.at(input)])
+  })
+  let names = FixedArray::makei(count, at => sorted[order[at]])
   let (optimized, index_map) = optimize_graph(template)
   { template, names, optimized, index_map, }
 }
 
 ///|
-/// Each authoring node's name, in authoring order.
+/// Each node's name, in analysis order.
 pub fn AnalyzedGraph::names(self : AnalyzedGraph) -> FixedArray[String] {
   self.names
 }
@@ -164,8 +205,7 @@ pub fn AnalyzedGraph::param_target(
 }
 
 ///|
-/// Authoring indices of ADSR nodes that survived optimize_graph, in
-/// authoring order.
+/// Authoring indices of ADSR nodes that survived optimize_graph, ascending.
 pub fn AnalyzedGraph::adsr_authoring_indices(
   self : AnalyzedGraph,
 ) -> FixedArray[Int32] {

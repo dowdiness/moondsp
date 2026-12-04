@@ -64,7 +64,13 @@ pub fn GraphDocument::contains_retired_node(
 
 ///|
 pub fn GraphDocument::analyze(self : GraphDocument) -> @template.AnalyzedGraph {
-  @template.AnalyzedGraph::analyze(self.nodes, self.names)
+  let entries = Map([], capacity=self.nodes.length())
+  for index, node in self.nodes {
+    entries[self.names[index]] = @model.map_node_inputs(node, input => {
+      self.names[input]
+    })
+  }
+  @template.AnalyzedGraph::analyze(entries)
 }
 
 ///|

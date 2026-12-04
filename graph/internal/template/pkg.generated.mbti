@@ -16,7 +16,7 @@ pub struct AnalyzedGraph {
   // private fields
 }
 pub fn AnalyzedGraph::adsr_authoring_indices(Self) -> FixedArray[Int32]
-pub fn AnalyzedGraph::analyze(Array[@model.DspNode[Int32]], FixedArray[String]) -> Self
+pub fn AnalyzedGraph::analyze(Map[String, @model.DspNode[String]]) -> Self
 pub fn AnalyzedGraph::authoring_nodes(Self) -> Array[@model.DspNode[Int32]]
 pub fn AnalyzedGraph::equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::index_map(Self) -> FixedArray[Int32]

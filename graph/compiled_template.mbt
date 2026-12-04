@@ -45,8 +45,7 @@ fn AnalyzedGraph::name_at(self : AnalyzedGraph, position : Int32) -> String {
 }
 
 ///|
-/// The names of the ADSR nodes that survived optimize_graph, in authoring
-/// order.
+/// The names of the ADSR nodes that survived optimize_graph, each once.
 pub fn AnalyzedGraph::adsr_nodes(self : AnalyzedGraph) -> ReadOnlyArray[String] {
   let positions = self.raw.adsr_authoring_indices()
   ReadOnlyArray::makei(positions.length(), i => self.name_at(positions[i]))

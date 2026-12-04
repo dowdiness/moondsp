@@ -195,7 +195,7 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
     @graph.DspNode::constant(0.5)
   }
   let entries = [("osc", source)]
-  let mut first : (String, @graph.Channels, @graph.Channels)? = None
+  let wrong : Array[(String, @graph.Channels, @graph.Channels)] = []
   for index, op in ops {
     let name = channels_name(index)
     let input = channels_name(index - 1)
@@ -233,12 +233,10 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
           channels[source],
         )
     }
-    if first is None {
-      if need is Some(need) && need != got {
-        first = Some((name, need, got))
-      } else if second is Stereo {
-        first = Some((name, Mono, Stereo))
-      }
+    if need is Some(need) && need != got {
+      wrong.push((name, need, got))
+    } else if second is Stereo {
+      wrong.push((name, Mono, Stereo))
     }
     entries.push((name, node))
   }
@@ -255,11 +253,11 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
   }
   fn expected(
     wanted : @graph.Channels?,
-  ) -> (String, @graph.Channels, @graph.Channels)? {
-    match (first, wanted) {
-      (Some(error), _) => Some(error)
-      (None, Some(wanted)) if last != wanted => Some(("out", wanted, last))
-      (None, _) => None
+  ) -> Array[(String, @graph.Channels, @graph.Channels)] {
+    match wanted {
+      _ if wrong.length() > 0 => wrong
+      Some(wanted) if last != wanted => [("out", wanted, last)]
+      _ => []
     }
   }
   let compiled = (channels : @graph.Channels?) => {
@@ -271,12 +269,11 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
   }
   fn matches(
     result : Result[@graph.Channels, @graph.GraphCompileError],
-    error : (String, @graph.Channels, @graph.Channels)?,
+    errors : Array[(String, @graph.Channels, @graph.Channels)],
   ) -> Bool {
-    match (result, error) {
-      (Ok(got), None) => got == last
-      (Err(WrongChannels(node, need, got)), Some((name, wanted, actual))) =>
-        node == name && need == wanted && got == actual
+    match result {
+      Ok(got) => errors.is_empty() && got == last
+      Err(WrongChannels(node, need, got)) => errors.contains((node, need, got))
       _ => false
     }
   }
@@ -285,7 +282,7 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
 }
 
 ///|
-test "prop: compile infers each signal's channel count and names the first node that gets the wrong one" {
+test "prop: compile infers each signal's channel count and names a node that gets the wrong one" {
   @qc.quick_check_fn(
     seed => channel_inference_holds(seed) catch { _ => false },
     max_success=1000,
