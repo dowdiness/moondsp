@@ -221,7 +221,7 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
   let draft = @mini.Draft("let motif = note(\"60\"); motif") catch {
     _ => fail("expected draft")
   }
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.prepare_playback() is Ok({ input, .. }) else {
     fail("expected prepared exact pattern")
   }
   guard input.lower().material() is Pattern(snapshot) else {
@@ -310,7 +310,7 @@ test "negative pitch is distinct from an unpitched drum onset" {
       ("s(\"hh\")", Json::null(), 3.0),
     ] {
     let draft = @mini.Draft(text)
-    guard draft.prepare_playback() is Ok(input) &&
+    guard draft.prepare_playback() is Ok({ input, .. }) &&
       input.lower().material() is Pattern(snapshot) else {
       fail("expected tracked playback: \{draft_state(draft)}")
     }

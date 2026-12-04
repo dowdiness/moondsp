@@ -104,7 +104,7 @@ fn test_player(
 /// The score `player` compiles from the tracked input a draft of `text`
 /// prepares, as the editor sends it.
 fn tracked(player : Player, text : String) -> Score raise {
-  guard @mini.Draft(text).prepare_playback() is Ok(input) else {
+  guard @mini.Draft(text).prepare_playback() is Ok({ input, .. }) else {
     fail("expected \{text} to prepare")
   }
   player.compile(input)
