@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that does not repeat within the bound. Admission refuses a score that
   cannot loop with `OverLimit(EntryPeriod)` (`entry-period` in `moondsp
   check`).
-- A Mini score is parsed and admitted once (#413). `Draft::playable_within(window)`
+- A Mini score is parsed and admitted once (#413). `Draft::check_playback_within(window)`
   and `PlaybackInput::playable_within(window)` return a `@mini.Playable`:
   material admitted for `window` (`AdmittedMaterial`: `Loop(LoopingPattern)`
   or `Song(...)`), its tempo and its song outline.

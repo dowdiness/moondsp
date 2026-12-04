@@ -647,7 +647,10 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(draft.state().diagnostic() is None)
   assert_true(draft.prepare_playback() is Ok(_))
   assert_eq(
-    draft.check_playback_within(window).diagnostic().map(d => d.problem()),
+    match draft.check_playback_within(window) {
+      Ok(_) => None
+      Err(diagnostic) => Some(diagnostic.problem())
+    },
     Some(OverLimit(PatternExpansion)),
   )
   // The player stays known while an edit leaves the text unparsable, so

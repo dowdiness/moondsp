@@ -937,13 +937,18 @@ pub fn Draft::state(self : Draft) -> DraftState {
 
 ///|
 /// From now on, also reject what a player querying at most `window` would
-/// refuse. The text is checked again but keeps its version, as it is unchanged.
+/// refuse, and give what this text plays for that player. The text is checked
+/// again but keeps its version, as it is unchanged.
 pub fn Draft::check_playback_within(
   self : Draft,
   window : @pattern.QueryWindow,
-) -> DraftState {
-  self.analysis = draft_analysis(self.analysis.parse(), self.at, Some(window))
-  self.state()
+) -> Result[Playable, DraftDiagnostic] {
+  let verdict = draft_verdict(self.analysis.parse(), self.at, window)
+  self.analysis = Checked(window, verdict)
+  match verdict {
+    Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
+    Affordable({ playable, .. }) => Ok(playable)
+  }
 }
 
 ///|
@@ -1077,21 +1082,6 @@ pub fn Draft::prepare_playback(
   match self.analysis.diagnostic() {
     Some(diagnostic) => Err(diagnostic)
     None => Ok(PlaybackInput(self.input, self.at, self.sources))
-  }
-}
-
-///|
-/// From now on, reject what a player querying at most `window` would refuse,
-/// and give what this text plays for that player.
-pub fn Draft::playable_within(
-  self : Draft,
-  window : @pattern.QueryWindow,
-) -> Result[Playable, DraftDiagnostic] {
-  let verdict = draft_verdict(self.analysis.parse(), self.at, window)
-  self.analysis = Checked(window, verdict)
-  match verdict {
-    Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Affordable({ playable, .. }) => Ok(playable)
   }
 }
 

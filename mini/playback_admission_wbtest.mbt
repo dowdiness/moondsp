@@ -184,7 +184,7 @@ test "sequential song sections are admitted one occurrence at a time" {
   let song = "song(" + sections.join(",") + "," + parts.join(",") + ")"
   assert_true(parse_play_source(song, query_window=window) is Ok(_))
   let draft = Draft(song)
-  assert_true(draft.playable_within(window) is Ok(_))
+  assert_true(draft.check_playback_within(window) is Ok(_))
   // Occurrences that sound together are still bounded together.
   let layered = "song(" +
     sections.join(",") +
@@ -213,7 +213,8 @@ test "sequential song sections are admitted one occurrence at a time" {
   let late = Draft(layered)
   let unchecked = late.state()
   assert_true(unchecked.diagnostic() is None)
-  let checked = late.check_playback_within(window)
+  assert_true(late.check_playback_within(window) is Err(_))
+  let checked = late.state()
   assert_eq(checked.version(), unchecked.version())
   assert_true(checked.diagnostic() is Some(_))
   assert_true(late.prepare_playback() is Err(_))
@@ -316,7 +317,7 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
         playable => Ok(playable)
       }
       let draft = Draft(text) catch { _ => return false }
-      match (draft.playable_within(window), wire) {
+      match (draft.check_playback_within(window), wire) {
         (Ok(a), Ok(b)) =>
           a.outline() == b.outline() &&
           a.bpm() == b.bpm() &&
