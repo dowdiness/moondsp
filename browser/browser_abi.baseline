@@ -203,7 +203,7 @@ pub fn set_exit_deliverable_lfo_rate(Double) -> Bool
 
 pub fn set_scheduler_bpm(Double) -> Int32
 
-pub fn set_scheduler_gain(Double) -> Unit
+pub fn set_scheduler_gain(Double) -> Bool
 
 pub fn tick(freq_hz~ : Double, sample_rate~ : Double) -> Double
 

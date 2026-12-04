@@ -43,7 +43,7 @@ sample-accurate audio voice triggers across block boundaries:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Scheduler Engine** | `PatternScheduler` | `PatternScheduler(...)`, `PatternScheduler::render_block`, `PatternScheduler::render_block_with_send` |
+| **Scheduler Engine** | `PatternScheduler`, `VoicePools`, `PoolId` | `PatternScheduler(...)`, `VoicePools::add`, `PatternScheduler::render_block`, `PatternScheduler::render_block_with_send` |
 | **Playback & Snapshots** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::queue_playback_snapshot`, `PatternScheduler::queue_pattern_snapshot`, `PatternScheduler::queue_song_snapshot`, `PatternScheduler::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
 | **Snapshot Observation** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::pending_material_change_count`, `PatternScheduler::skipped_material_change_count` |
 | **Timing & Transport** | `PatternScheduler`, `BlockFrame`, `PerformanceTime` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::current_block`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
@@ -69,11 +69,13 @@ Migrate `process_playback_snapshot_block_with_send` calls to
 
 ## Transport
 
-The `PatternScheduler(bpm~, ctx~, pools~, route~)` constructor takes every voice
-pool and `route`, which gives the index in `pools` of the pool that plays a
-sound. At note-on the voice reads the event's controls, and a note's pitch as
-`Note`. It validates the tempo and DSP context and raises
-`TransportError` on rejection. Use `current_block()` to read the next block's sample range and
+The `PatternScheduler(tempo~, ctx~, pools~, route~)` constructor plays the
+voice pools in `pools`, a `VoicePools`, as they are when it is made. `route`
+returns the `PoolId` that `VoicePools::add` gave the pool that plays a sound;
+an onset routed to a pool the scheduler does not play starts no voice and
+counts in `rejected_note_count()`. At note-on the voice reads the event's
+controls, and a note's pitch as `Note`. It validates the DSP context and
+raises `TransportError` on rejection. Use `current_block()` to read the next block's sample range and
 rational musical span. Use `sample_at(position)` for conversion against the
 current clock; an absolute sample count and a BPM alone cannot describe an
 edited transport.
@@ -306,9 +308,14 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     ctx,
     max_voices=4,
   )
-  let sched = try! @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => {
-    0
-  })
+  let pools = @scheduler.VoicePools::VoicePools()
+  let lead_pool = pools.add(pool)
+  let sched = try! @scheduler.PatternScheduler::PatternScheduler(
+    tempo=@scheduler.Tempo::from_bpm(120.0).unwrap(),
+    ctx~,
+    pools~,
+    route=_ => lead_pool,
+  )
   let edited = try! @identity.PatternNodeId::from_string("docs:lead")
   let replacement_root = try! @identity.PatternNodeId::from_string(
     "docs:replacement",

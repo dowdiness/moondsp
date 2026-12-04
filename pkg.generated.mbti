@@ -26,9 +26,9 @@ pub fn[T : @dsp.ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
 
-pub fn pan_left_gain(Double) -> Double
+pub fn pan_left_gain(@dsp.PanPosition) -> Double
 
-pub fn pan_right_gain(Double) -> Double
+pub fn pan_right_gain(@dsp.PanPosition) -> Double
 
 pub fn[T : @dsp.ArithSym] range(T, Double, Double) -> T
 
@@ -58,8 +58,6 @@ pub using @graph {type BoundTemplate}
 pub using @graph {type CellRef}
 
 pub using @vocab {type Channels}
-
-pub using @dsp {type Clip}
 
 pub using @control {type Control}
 
@@ -107,8 +105,6 @@ pub using @dsp {type FeedbackAmount}
 
 pub using @dsp {type FrequencyRatio}
 
-pub using @dsp {type Gain}
-
 pub using @graph {type GateTarget}
 
 pub using @graph {type GraphBuilder}
@@ -153,7 +149,7 @@ pub using @voice {type NoteStart}
 
 pub using @dsp {type Oscillator}
 
-pub using @dsp {type Pan}
+pub using @dsp {type PanPosition}
 
 pub using @dsp {type ParamSmoother}
 

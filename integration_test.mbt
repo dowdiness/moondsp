@@ -192,9 +192,7 @@ test "voice chain stays bounded across note on and release" {
     release=@moondsp.StageLength(0.005, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
-  let gain = @moondsp.Gain()
   let delay = @moondsp.DelayLine(@moondsp.DelaySamples(2, capacity=4))
-  let clip = @moondsp.Clip()
   let signal = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
 
@@ -214,7 +212,7 @@ test "voice chain stays bounded across note on and release" {
   env.process(context, envelope)
   integration_apply_modulation(signal, envelope)
   filter.process(context, signal)
-  gain.process(context~, buffer=signal, amount=0.8)
+  integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
@@ -222,9 +220,6 @@ test "voice chain stays bounded across note on and release" {
   delay.process(context, signal)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
-  clip.process(context~, buffer=signal, threshold=0.35)
-
-  assert_true(integration_buffer_is_finite_and_bounded(signal, 0.35))
   assert_true(integration_any_non_zero(signal))
   assert_true(env.stage() is @moondsp.EnvStage::Sustain)
 
@@ -238,7 +233,7 @@ test "voice chain stays bounded across note on and release" {
   env.process(context, envelope)
   integration_apply_modulation(signal, envelope)
   filter.process(context, signal)
-  gain.process(context~, buffer=signal, amount=0.8)
+  integration_scale(signal, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
   assert_true(integration_any_non_zero(signal))
@@ -246,9 +241,6 @@ test "voice chain stays bounded across note on and release" {
   delay.process(context, signal)
 
   assert_true(integration_buffer_is_finite_and_bounded(signal, 1.0))
-  clip.process(context~, buffer=signal, threshold=0.35)
-
-  assert_true(integration_buffer_is_finite_and_bounded(signal, 0.35))
   assert_true(env.stage() is @moondsp.EnvStage::Release)
 }
 
@@ -265,7 +257,6 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     smoothing=@moondsp.SmoothingTime(0.001, context.sample_rate()),
   )
   let mix = @moondsp.Mix()
-  let clip = @moondsp.Clip()
   let filter = @moondsp.Biquad()
   let tone = @moondsp.AudioBuffer::filled(16)
   let noise_bus = @moondsp.AudioBuffer::filled(16)
@@ -297,9 +288,6 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   assert_true(
     integration_buffer_differs_from_fixed_array(tone, tone_before_mix),
   )
-  clip.process(context~, buffer=tone, threshold=0.75)
-
-  assert_true(integration_buffer_is_finite_and_bounded(tone, 0.75))
   assert_true(integration_any_non_zero(tone))
   assert_true(smoother.current().0 > 0.0)
   assert_true(smoother.current().0 < 0.5)
@@ -319,10 +307,7 @@ test "stereo voice path with pan stays balanced and bounded" {
     release=@moondsp.StageLength(0.01, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
-  let gain = @moondsp.Gain()
-  let pan = @moondsp.Pan()
-  let left_clip = @moondsp.Clip()
-  let right_clip = @moondsp.Clip()
+  let centre = @moondsp.PanPosition(0.0)
   let mono = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
   let left = @moondsp.AudioBuffer::filled(16)
@@ -344,30 +329,23 @@ test "stereo voice path with pan stays balanced and bounded" {
   env.process(context, envelope)
   integration_apply_modulation(mono, envelope)
   filter.process(context, mono)
-  gain.process(context~, buffer=mono, amount=0.8)
+  integration_scale(mono, 0.8)
 
   assert_true(integration_buffer_is_finite_and_bounded(mono, 1.0))
   assert_true(integration_any_non_zero(mono))
 
-  pan.process(
-    context~,
-    input=mono,
-    left_output=left,
-    right_output=right,
-    position=0.0,
-  )
+  let left_gain = @moondsp.pan_left_gain(centre)
+  let right_gain = @moondsp.pan_right_gain(centre)
+  for index in 0..<mono.length() {
+    left.set(index, mono.get(index) * left_gain)
+    right.set(index, mono.get(index) * right_gain)
+  }
 
   assert_true(integration_buffer_is_finite_and_bounded(left, 1.0))
   assert_true(integration_buffer_is_finite_and_bounded(right, 1.0))
   assert_true(integration_any_non_zero(left))
   assert_true(integration_any_non_zero(right))
   assert_true(integration_buffers_close(left, right, 0.000000001))
-
-  left_clip.process(context~, buffer=left, threshold=0.4)
-  right_clip.process(context~, buffer=right, threshold=0.4)
-
-  assert_true(integration_buffer_is_finite_and_bounded(left, 0.4))
-  assert_true(integration_buffer_is_finite_and_bounded(right, 0.4))
 }
 
 ///|
@@ -2196,6 +2174,13 @@ impl @moondsp.Smoothable for IntegrationGain with fn toward(
   keep,
 ) {
   IntegrationGain(keep * current.0 + (1.0 - keep) * target.0)
+}
+
+///|
+fn integration_scale(signal : @moondsp.AudioBuffer, amount : Double) -> Unit {
+  for index in 0..<signal.length() {
+    signal.set(index, signal.get(index) * amount)
+  }
 }
 
 ///|

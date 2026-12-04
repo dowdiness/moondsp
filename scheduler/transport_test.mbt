@@ -59,12 +59,7 @@ fn transport_fixture(
     ctx,
     max_voices=4,
   )
-  (
-    @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => 0),
-    pool,
-    ctx.make_buffer(),
-    ctx.make_buffer(),
-  )
+  (scheduler_on(pool, ctx), pool, ctx.make_buffer(), ctx.make_buffer())
 }
 
 ///|

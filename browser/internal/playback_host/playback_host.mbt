@@ -190,8 +190,6 @@ pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
 }
 
 ///|
-pub fn set_scheduler_gain(gain : Double) -> Unit {
-  if host.val is Playing(player~, ..) {
-    player.set_gain(gain)
-  }
+pub fn set_scheduler_gain(gain : Double) -> Bool {
+  host.val is Playing(player~, ..) && player.set_gain(gain)
 }

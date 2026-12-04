@@ -197,7 +197,7 @@ fn player(bank : Map[String, Bytes]) -> @player.Player raise RenderFailure {
   @sounds.load_bank(store, rate, recordings) catch {
     error => raise UnloadableBank(error)
   }
-  player.set_gain(LOOP_GAIN)
+  guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
   player
 }
 

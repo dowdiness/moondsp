@@ -185,6 +185,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** values outside their range are refused, never clamped
+  (#349 step 14).
+  - `PatternScheduler(tempo~ : Tempo, ctx~, pools~ : VoicePools,
+    route~ : (Sound) -> PoolId)`: `VoicePools::add` names each pool with a
+    `PoolId`, and `VoiceControlBatch(pool~ : PoolId, ...)` addresses one. A
+    note routed to a pool the scheduler does not play is dropped and counted
+    in `rejected_note_count()`; a retune naming one selects no voice.
+  - `Player::set_gain` returns `Bool`: a gain outside 0..1 or not finite is
+    refused and the gain kept. The browser's `set_scheduler_gain` returns it,
+    and the scheduler worklet reports a refused gain instead of clamping.
+  - The CLAP engine's setters return `Bool` and keep their value when the
+    host sends one outside its declared range (cutoff also at or above
+    Nyquist); a note-on velocity outside 0..1 starts nothing and leaves the
+    held note on that key; `process` with a frame count outside
+    1..max block renders nothing and returns 0.
+  - Pan positions lie in -1..1: `PanPosition` parses one, the pan gain
+    functions take it, a graph pan outside the range fails analysis or a
+    write, and a voice pool refuses a template whose `voice.pan` cell range
+    leaves it (`VoicePoolError::InvalidVoiceCellRange`).
+  - `StereoReverb` raises for a decay outside 0.2–20 s or damping outside
+    0–0.95. `PhaseStep::or_zero` is `PhaseStep::or_abort`.
+  - The stateless `Gain`, `Clip` and `Pan` processors are removed; graphs
+    compute those nodes themselves.
+  - A sample player whose rate stops being finite falls silent instead of
+    holding its last sample.
+
 - **Breaking:** one graph type per role for every output channel count
   (#349 step 10). `StereoDsp`, `StereoDspHotSwap` and
   `StereoDspTopologyController` are removed; `Dsp`, `DspHotSwap` and

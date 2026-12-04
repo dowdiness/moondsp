@@ -129,3 +129,80 @@ test "reverb rejects non-finite excitation and reset clears its tail" {
   )
   assert_true(energy == 0.0)
 }
+
+///|
+/// `x` (positive) one ulp up.
+fn ulp_above(x : Double) -> Double {
+  (x.reinterpret_as_uint64() + 1UL).reinterpret_as_double()
+}
+
+///|
+/// `x` (positive) one ulp down.
+fn ulp_below(x : Double) -> Double {
+  (x.reinterpret_as_uint64() - 1UL).reinterpret_as_double()
+}
+
+///|
+/// A reverb parameter candidate for the accepted range `low` to `high`
+/// (positive): mostly its ends and their neighbours one ulp away, signed
+/// zeros and non-finite values, then values around the range, then any
+/// double.
+fn reverb_candidate(bits : UInt64, low : Double, high : Double) -> Double {
+  let edges : FixedArray[Double] = [
+    low,
+    high,
+    ulp_above(low),
+    ulp_below(high),
+    ulp_above(high),
+    if low > 0.0 {
+      ulp_below(low)
+    } else {
+      -5.0e-324
+    },
+    0.0,
+    -0.0,
+    @double.not_a_number,
+    @double.infinity,
+    @double.neg_infinity,
+  ]
+  match bits % 3UL {
+    0UL => edges[((bits >> 2) % edges.length().to_uint64()).to_int()]
+    1UL =>
+      low -
+      1.0 +
+      ((bits >> 2) % 1000001UL).to_double() / 1000000.0 * (high - low + 2.0)
+    _ => bits.reinterpret_as_double()
+  }
+}
+
+///|
+test "prop: StereoReverb raises exactly outside decay 0.2 to 20 s and damping 0 to 0.95" {
+  let rate = @dsp.SampleRate(8000.0)
+  @qc.quick_check_fn(
+    (bits : (UInt64, UInt64)) => {
+      let decay_seconds = reverb_candidate(bits.0, 0.2, 20.0)
+      let damping = reverb_candidate(bits.1, 0.0, 0.95)
+      let decay_valid = @dsp.is_finite(decay_seconds) &&
+        0.2 <= decay_seconds &&
+        decay_seconds <= 20.0
+      let damping_valid = @dsp.is_finite(damping) &&
+        0.0 <= damping &&
+        damping <= 0.95
+      match
+        (Ok(@dsp.StereoReverb(rate, decay_seconds~, damping~)) catch {
+          e => Err(e)
+        }) {
+        Ok(_) => decay_valid && damping_valid
+        Err(@dsp.InvalidDecayTime(given)) =>
+          !decay_valid &&
+          given.reinterpret_as_uint64() == decay_seconds.reinterpret_as_uint64()
+        Err(@dsp.InvalidDamping(given)) =>
+          decay_valid &&
+          !damping_valid &&
+          given.reinterpret_as_uint64() == damping.reinterpret_as_uint64()
+        Err(_) => false
+      }
+    },
+    max_success=2000,
+  )
+}

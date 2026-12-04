@@ -90,8 +90,9 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
       ctx,
     )
   }
-  let left_mono = channel(@dsp.pan_left_gain(position))
-  let right_mono = channel(@dsp.pan_right_gain(position))
+  let pan = @dsp.PanPosition(position)
+  let left_mono = channel(@dsp.pan_left_gain(pan))
+  let right_mono = channel(@dsp.pan_right_gain(pan))
   let panned = chain(@graph.DspNode::pan("osc", position), mixed_down)
   let dsp = @graph.Dsp::compile(controlled(panned), ctx)
   let left = dsp.left()

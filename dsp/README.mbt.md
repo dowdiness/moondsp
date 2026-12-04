@@ -36,8 +36,8 @@ signal processing leaf layer:
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
 | **Envelopes & Modulation** | `Adsr`, `StageLength`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `Smoothable`, `EnvStage` | `StageLength(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
-| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `Pan`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `Pan::process`, `pan_left_gain`, `pan_right_gain`, `StereoReverb::process` |
-| **Dynamics & Routing** | `Gain`, `Mix`, `Clip`, `DelayLine`, `DelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Gain::process`, `Mix::process`, `Clip::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `max_feedback_amount` |
+| **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
+| **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `max_feedback_amount` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
 
 ## Process one block
@@ -47,13 +47,14 @@ signal processing leaf layer:
 
 Values are parsed once, where they enter, into types that cannot hold a bad
 value: `SampleRate(hz)` is finite and at least 1 Hz, and `PhaseStep(freq_hz,
-sample_rate)` is a finite phase step. Envelope, filter and delay parameters
+sample_rate)` is a finite phase step. Envelope, filter, delay and pan parameters
 are parsed the same way (`StageLength`, `SustainLevel`, `CutoffFrequency`,
-`QFactor`, `DelaySamples`, `FeedbackAmount`). Each raises `DspValueError` on
-bad input. Code that holds them needs no checks, so processors do not re-check
+`QFactor`, `DelaySamples`, `FeedbackAmount`, `PanPosition`), and so are a
+reverb's decay and damping when `StereoReverb` is built. Each raises
+`DspValueError` on bad input. Code that holds them needs no checks, so processors do not re-check
 the sample rate, and an oscillator's phase cannot become NaN. For a value
 already known to be valid, `or_abort` builds one without raising, so without
-allocating on wasm-gc (`PhaseStep::or_zero` maps a non-finite frequency to 0).
+allocating on wasm-gc.
 
 ```mbt check
 ///|
@@ -91,17 +92,17 @@ wraps it without copying.
 
 ```mbt check
 ///|
-test "gain processes a buffer in place" {
+test "mix adds one buffer into another in place" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
   let buffer = @dsp.AudioBuffer::filled(4, init=0.5)
-  let gain = @dsp.Gain()
+  let other = @dsp.AudioBuffer::filled(4, init=0.25)
 
-  gain.process(context~, buffer~, amount=0.4)
+  @dsp.Mix().process(context, buffer, other)
 
-  assert_true(buffer.all(sample => (sample - 0.2).abs() < 0.000001))
+  assert_true(buffer.all(sample => sample == 0.75))
 }
 ```
 
@@ -117,10 +118,8 @@ also respect the smaller of the context block size and the buffer length.
 | `Adsr` | Gate-driven attack, decay, sustain, and release |
 | `Biquad` | Low-pass, high-pass, and band-pass filtering |
 | `DelayLine` | Integer-sample delay with feedback |
-| `Gain` | In-place level scaling |
 | `Mix` | Add one buffer into another |
-| `Clip` | Hard-limit samples to a threshold |
-| `Pan` | Equal-power mono-to-stereo pan |
+| `PanPosition` | Equal-power pan gains (`pan_left_gain`, `pan_right_gain`) |
 | `ParamSmoother` | Smooth control changes across samples |
 | `StereoReverb` | Shared stereo reverb processing |
 
@@ -143,7 +142,7 @@ test "process a mono source into stereo" {
   let right = context.make_buffer()
   let oscillator = @dsp.Oscillator()
   let filter = @dsp.Biquad()
-  let pan = @dsp.Pan()
+  let position = @dsp.PanPosition(-0.5)
 
   oscillator.process_waveform(
     context~,
@@ -157,13 +156,12 @@ test "process a mono source into stereo" {
     @dsp.QFactor(0.707),
   )
   filter.process(context, mono)
-  pan.process(
-    context~,
-    input=mono,
-    left_output=left,
-    right_output=right,
-    position=-0.5,
-  )
+  let left_gain = @dsp.pan_left_gain(position)
+  let right_gain = @dsp.pan_right_gain(position)
+  for index in 0..<context.block_size() {
+    left.set(index, mono.get(index) * left_gain)
+    right.set(index, mono.get(index) * right_gain)
+  }
 
   assert_true(left.any(sample => sample != 0.0))
   assert_true(right.any(sample => sample != 0.0))

@@ -26,15 +26,11 @@ These documents provide concrete empirical evidence that `moondsp` satisfies its
 - **[`2026-09-08-clap-runtime-layout.md`](2026-09-08-clap-runtime-layout.md)**  
   Analysis of memory layout, handle allocations, and threading boundaries in the native CLAP runtime.
 
-### 4. Architecture Boundary Inventories
-- **[`graph-runtime-boundary-inventory.md`](graph-runtime-boundary-inventory.md)**  
-  Comprehensive inventory of types, methods, and private state across `graph/internal/runtime`, formalizing boundary decisions for zero-allocation performance.
-
-### 5. DSP & Feature Research
+### 4. DSP & Feature Research
 - **[`2026-09-11-shared-reverb-research.md`](2026-09-11-shared-reverb-research.md)**  
   Research and evaluation for the shared stereo room-reverb bus integrated in release `v0.6.0`.
 
-### 6. Browser Workspace & Interaction Evidence
+### 5. Browser Workspace & Interaction Evidence
 - **[`2026-10-14-live-workspace-redesign.md`](2026-10-14-live-workspace-redesign.md)**  
   The quiet icon-only surface, measured output horizon, and Share links; how
   audio starts inside a click; the core/shell split of the note grid; the

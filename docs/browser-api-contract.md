@@ -948,7 +948,7 @@ The browser facade and both JS/wasm-gc export lists provide:
 | `scheduler_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
 | `scheduler_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
 | `player_pending_count()` / `player_skipped_count()` | Pending/skipped musical materials, not routes, voices, or submissions |
-| `player_rejected_count()` | Notes dropped during this Play or Pause because an onset value lies outside its domain; 0 in every other state |
+| `player_rejected_count()` | Notes dropped during this Play or Pause because an onset value lies outside its domain or the sound routes to a pool the scheduler does not play; 0 in every other state |
 
 `PlaybackMode` is a public value enum defined in `browser`. It carries
 no mutable state or runtime handles. MoonBit callers use exhaustive matching;
@@ -1382,6 +1382,9 @@ Message responsibilities:
   player for; the page checks drafts against that format. It refreshes Player
   status every 32 rendered quanta.
 - `set-scheduler-gain` is handled by the dedicated scheduler, not the shared controller.
+  It passes `gain` to `set_scheduler_gain`, which returns true and takes it when
+  it lies in 0..1; any other value, non-finite included, is refused with false
+  and the previous gain stays. The Player's gain is 0.5 until one is taken.
 - `processor.js` handles demo controls such as `set-freq`,
   `set-gain`, `set-pan`, `set-delay-samples`, `set-cutoff`, and graph queue
   messages. These are not the dedicated live scheduler's protocol.

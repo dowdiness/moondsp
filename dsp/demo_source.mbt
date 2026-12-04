@@ -54,6 +54,6 @@ pub fn DemoSource::tick_source(
   let sample_rate : SampleRate = { hz: sample_rate, }
   self.oscillator.tick_waveform(
     waveform~,
-    step=PhaseStep::or_zero(freq_hz, sample_rate),
+    step=PhaseStep::or_abort(freq_hz, sample_rate),
   )
 }

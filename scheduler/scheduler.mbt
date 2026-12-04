@@ -38,8 +38,9 @@ pub struct PatternScheduler {
   priv mut previous_events : Array[@playback.PlaybackSourcedEvent]
   priv mut previous_clock : @transport.Clock
   priv ctx : @moondsp.DspContext
+  priv owner : VoicePools
   priv pools : Array[@moondsp.VoicePool]
-  priv route : (@score.Sound) -> Int32
+  priv route : (@score.Sound) -> PoolId
   priv active_notes : @voice_runtime.ActiveNotes
   priv playback_state : @playback.PlaybackState
   priv mut onset_observer : ((
@@ -55,16 +56,18 @@ pub struct PatternScheduler {
 
 ///|
 ///
-/// `pools` lists every voice pool this scheduler plays, and `route` gives the
-/// index in `pools` of the pool that plays a sound. All pools share one clock,
-/// one accepted score, and one mix.
+/// `pools` holds every voice pool this scheduler plays, as they are now, and
+/// `route` names the pool that plays a sound. All pools share one clock, one
+/// accepted score, and one mix.
 pub fn PatternScheduler::PatternScheduler(
-  bpm~ : Double,
+  tempo~ : Tempo,
   ctx~ : @moondsp.DspContext,
-  pools~ : Array[@moondsp.VoicePool],
-  route~ : (@score.Sound) -> Int32,
+  pools~ : VoicePools,
+  route~ : (@score.Sound) -> PoolId,
 ) -> PatternScheduler raise @transport.TransportError {
-  let tempo = @transport.Tempo::from_bpm(bpm).unwrap_or_error()
+  let owner = pools
+  let pools = owner.pools.copy()
+  let tempo = tempo.value
   let clock = @transport.Clock::at_start(tempo, ctx.sample_rate().hz()).unwrap_or_error()
   let block_frames = @transport.BlockFrames::new(ctx.block_size()).unwrap_or_error()
   let max_query_window = max_query_window_for(
@@ -84,6 +87,7 @@ pub fn PatternScheduler::PatternScheduler(
     previous_events: [],
     previous_clock: clock,
     ctx,
+    owner,
     pools,
     route,
     active_notes: @voice_runtime.ActiveNotes(),
@@ -139,8 +143,6 @@ fn PatternScheduler::process_single_event(
   onset_sample : Int64,
   arc : @pattern.TimeSpan,
 ) -> Unit {
-  let instrument = (self.route)(event.value.sound)
-  let pool = self.pools[instrument]
   match event.whole {
     None => ()
     Some(whole) =>
@@ -149,6 +151,14 @@ fn PatternScheduler::process_single_event(
       } else {
         // The pool's bindings decide what each key sets and in which unit.
         let controls = NoteOnControls::{ sound: event.value.sound, controls, }
+        let id = (self.route)(event.value.sound)
+        guard physical_equal(id.owner, self.owner) &&
+          id.index < self.pools.length() else {
+          self.rejected_notes += 1
+          return
+        }
+        let instrument = id.index
+        let pool = self.pools[instrument]
         guard pool.note_on(controls, self.started) is None else {
           self.rejected_notes += 1
           return

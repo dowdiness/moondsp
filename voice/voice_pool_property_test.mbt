@@ -156,8 +156,9 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let start = @voice.NoteStart()
   let left = @dsp.AudioBuffer::filled(64)
   let right = @dsp.AudioBuffer::filled(64)
-  let centre_left = @dsp.pan_left_gain(0.0)
-  let centre_right = @dsp.pan_right_gain(0.0)
+  let centre = @dsp.PanPosition(0.0)
+  let centre_left = @dsp.pan_left_gain(centre)
+  let centre_right = @dsp.pan_right_gain(centre)
   let sounding = (handle : @voice.VoiceHandle) => {
     handles[handle.slot()] == Some(handle) && !(states[handle.slot()] is Idle)
   }
@@ -493,8 +494,9 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     for voice in 0..<voices {
       lones[voice].process(ctx)
       let out = lones[voice].left()
-      let left_gain = gains[voice] * @dsp.pan_left_gain(pans[voice])
-      let right_gain = gains[voice] * @dsp.pan_right_gain(pans[voice])
+      let pan = @dsp.PanPosition(pans[voice])
+      let left_gain = gains[voice] * @dsp.pan_left_gain(pan)
+      let right_gain = gains[voice] * @dsp.pan_right_gain(pan)
       for i in 0..<64 {
         let left = out.get(i) * left_gain
         let right = out.get(i) * right_gain

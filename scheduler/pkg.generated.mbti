@@ -54,7 +54,7 @@ pub fn FitError::to_repr(Self) -> @debug.Repr
 pub struct PatternScheduler {
   // private fields
 }
-pub fn PatternScheduler::PatternScheduler(bpm~ : Double, ctx~ : @dsp.DspContext, pools~ : Array[@voice.VoicePool], route~ : (@score.Sound) -> Int32) -> Self raise @transport.TransportError
+pub fn PatternScheduler::PatternScheduler(tempo~ : Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@score.Sound) -> PoolId) -> Self raise @transport.TransportError
 pub fn PatternScheduler::accept_playback(Self, PlaybackSnapshot, Tempo, material_limit~ : Int32) -> Result[Unit, PlaybackAdmissionError]
 pub fn PatternScheduler::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::active_note_count(Self) -> Int32
@@ -132,6 +132,10 @@ pub(all) enum PlaybackStartError {
   MaterialLimit
 }
 
+pub struct PoolId {
+  // private fields
+}
+
 pub(all) enum SongEnd {
   Ahead
   Reached(Int64, @pattern.Rational)
@@ -165,7 +169,13 @@ pub(all) enum TempoError {
 pub struct VoiceControlBatch {
   // private fields
 }
-pub fn VoiceControlBatch::VoiceControlBatch(instrument~ : Int32, (@graph.ControlSlot, Double), rest? : Array[(@graph.ControlSlot, Double)]) -> Self
+pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, (@graph.ControlSlot, Double), rest? : Array[(@graph.ControlSlot, Double)]) -> Self
+
+pub struct VoicePools {
+  // private fields
+}
+pub fn VoicePools::VoicePools() -> Self
+pub fn VoicePools::add(Self, @voice.VoicePool) -> PoolId
 
 // Type aliases
 pub using @transport {type TransportError}

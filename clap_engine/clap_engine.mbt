@@ -58,6 +58,21 @@ const DEFAULT_RESONANCE : Double = 0.707
 const DEFAULT_PAN : Double = 0.0
 
 ///|
+const MAX_GAIN : Double = 4.0
+
+///|
+const MIN_CUTOFF_HZ : Double = 20.0
+
+///|
+const MAX_CUTOFF_HZ : Double = 20000.0
+
+///|
+const MIN_RESONANCE : Double = 0.05
+
+///|
+const MAX_RESONANCE : Double = 32.0
+
+///|
 #derive(Eq, Debug)
 pub(all) suberror ClapEngineError {
   InvalidSampleRate
@@ -95,7 +110,7 @@ pub struct ClapSynthEngine {
   priv render_contexts : FixedArray[@moondsp.DspContext]
   priv active_notes : ActiveNoteTable
   priv mut last_frame_count : Int32
-  /// Each host parameter's sanitized value, indexed by parameter id. The voice
+  /// Each host parameter's value, indexed by parameter id. The voice
   /// parameters are buses: every sounding voice follows them, including its
   /// release tail (ADR-0019 Decision 1). Master gain scales the output.
   priv params : FixedArray[Double]
@@ -513,89 +528,6 @@ fn ClapSynthEngine::release_active_notes_by_key(
 }
 
 ///|
-fn sanitize_velocity(value : Double) -> Double {
-  if !@moondsp.is_finite(value) || value < 0.0 {
-    0.0
-  } else if value > 1.0 {
-    1.0
-  } else {
-    value
-  }
-}
-
-///|
-fn sanitize_gain(value : Double) -> Double {
-  if !@moondsp.is_finite(value) || value < 0.0 {
-    0.0
-  } else if value > 4.0 {
-    4.0
-  } else {
-    value
-  }
-}
-
-///|
-fn sanitize_pan(value : Double) -> Double {
-  if !@moondsp.is_finite(value) {
-    0.0
-  } else if value < -1.0 {
-    -1.0
-  } else if value > 1.0 {
-    1.0
-  } else {
-    value
-  }
-}
-
-///|
-fn sanitize_resonance(value : Double) -> Double {
-  if !@moondsp.is_finite_positive(value) {
-    DEFAULT_RESONANCE
-  } else if value > 32.0 {
-    32.0
-  } else {
-    value
-  }
-}
-
-///|
-fn is_valid_sample_rate(sample_rate : Double) -> Bool {
-  @moondsp.is_finite_positive(sample_rate) &&
-  sample_rate >= MIN_SAFE_SAMPLE_RATE
-}
-
-///|
-fn sanitize_cutoff(value : Double, sample_rate : Double) -> Double {
-  let safe_sample_rate = if is_valid_sample_rate(sample_rate) {
-    sample_rate
-  } else {
-    MIN_SAFE_SAMPLE_RATE
-  }
-  let nyquist = safe_sample_rate * 0.5
-  let candidate = if @moondsp.is_finite_positive(value) {
-    value
-  } else {
-    DEFAULT_CUTOFF_HZ
-  }
-  if candidate >= nyquist {
-    nyquist - 1.0
-  } else {
-    candidate
-  }
-}
-
-///|
-fn sanitize_frame_count(frame_count : Int32, max_block_size : Int32) -> Int32 {
-  if frame_count <= 0 {
-    0
-  } else if frame_count > max_block_size {
-    max_block_size
-  } else {
-    frame_count
-  }
-}
-
-///|
 pub fn ClapSynthEngine::note_on(
   self : ClapSynthEngine,
   note_id~ : Int32,
@@ -605,11 +537,12 @@ pub fn ClapSynthEngine::note_on(
   if key < 0 || key > 127 {
     return false
   }
+  guard velocity >= 0.0 && velocity <= 1.0 else { return false }
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
   self.note.key = key.to_double()
   // The note's velocity scales its voice, in the voice frame.
-  self.note.velocity = sanitize_velocity(velocity)
+  self.note.velocity = velocity
   guard self.pool.note_on(self.note, self.started) is None else { return false }
   let handle = self.started.handle()
   self.active_notes.store_handle(map_key, key, handle)
@@ -645,53 +578,54 @@ pub fn ClapSynthEngine::all_notes_off(self : ClapSynthEngine) -> Unit {
 }
 
 ///|
+fn ClapSynthEngine::store_param(
+  self : ClapSynthEngine,
+  id : Int32,
+  value : Double,
+  min : Double,
+  max : Double,
+) -> Bool {
+  guard value >= min && value <= max else { return false }
+  self.params[id] = value
+  true
+}
+
+///|
 pub fn ClapSynthEngine::set_master_gain(
   self : ClapSynthEngine,
   value : Double,
-) -> Double {
-  let sanitized = sanitize_gain(value)
-  self.params[CLAP_PARAM_MASTER_GAIN] = sanitized
-  sanitized
+) -> Bool {
+  self.store_param(CLAP_PARAM_MASTER_GAIN, value, 0.0, MAX_GAIN)
 }
 
 ///|
 pub fn ClapSynthEngine::set_voice_gain(
   self : ClapSynthEngine,
   value : Double,
-) -> Double {
-  let sanitized = sanitize_gain(value)
-  self.params[CLAP_PARAM_VOICE_GAIN] = sanitized
-  sanitized
+) -> Bool {
+  self.store_param(CLAP_PARAM_VOICE_GAIN, value, 0.0, MAX_GAIN)
 }
 
 ///|
 pub fn ClapSynthEngine::set_cutoff_hz(
   self : ClapSynthEngine,
   value : Double,
-) -> Double {
-  let sanitized = sanitize_cutoff(value, self.sample_rate)
-  self.params[CLAP_PARAM_CUTOFF_HZ] = sanitized
-  sanitized
+) -> Bool {
+  value < self.sample_rate * 0.5 &&
+  self.store_param(CLAP_PARAM_CUTOFF_HZ, value, MIN_CUTOFF_HZ, MAX_CUTOFF_HZ)
 }
 
 ///|
 pub fn ClapSynthEngine::set_resonance(
   self : ClapSynthEngine,
   value : Double,
-) -> Double {
-  let sanitized = sanitize_resonance(value)
-  self.params[CLAP_PARAM_RESONANCE] = sanitized
-  sanitized
+) -> Bool {
+  self.store_param(CLAP_PARAM_RESONANCE, value, MIN_RESONANCE, MAX_RESONANCE)
 }
 
 ///|
-pub fn ClapSynthEngine::set_pan(
-  self : ClapSynthEngine,
-  value : Double,
-) -> Double {
-  let sanitized = sanitize_pan(value)
-  self.params[CLAP_PARAM_PAN] = sanitized
-  sanitized
+pub fn ClapSynthEngine::set_pan(self : ClapSynthEngine, value : Double) -> Bool {
+  self.store_param(CLAP_PARAM_PAN, value, -1.0, 1.0)
 }
 
 ///|
@@ -702,53 +636,39 @@ pub fn ClapSynthEngine::set_param(
   value : Double,
 ) -> Bool {
   match param_id {
-    CLAP_PARAM_MASTER_GAIN => {
-      ignore(self.set_master_gain(value))
-      true
-    }
-    CLAP_PARAM_VOICE_GAIN => {
-      ignore(self.set_voice_gain(value))
-      true
-    }
-    CLAP_PARAM_CUTOFF_HZ => {
-      ignore(self.set_cutoff_hz(value))
-      true
-    }
-    CLAP_PARAM_RESONANCE => {
-      ignore(self.set_resonance(value))
-      true
-    }
-    CLAP_PARAM_PAN => {
-      ignore(self.set_pan(value))
-      true
-    }
+    CLAP_PARAM_MASTER_GAIN => self.set_master_gain(value)
+    CLAP_PARAM_VOICE_GAIN => self.set_voice_gain(value)
+    CLAP_PARAM_CUTOFF_HZ => self.set_cutoff_hz(value)
+    CLAP_PARAM_RESONANCE => self.set_resonance(value)
+    CLAP_PARAM_PAN => self.set_pan(value)
     _ => false
   }
 }
 
 ///|
-/// Render up to `max_block_size` frames and return the actual processed count.
+/// Render `frame_count` frames, from 1 to `max_block_size`, and return the
+/// count; any other count renders nothing and returns 0.
 pub fn ClapSynthEngine::process(
   self : ClapSynthEngine,
   frame_count : Int32,
 ) -> Int32 {
-  let frames = sanitize_frame_count(frame_count, self.max_block_size)
-  self.last_frame_count = frames
-  self.left.fill(0.0)
-  self.right.fill(0.0)
-  if frames <= 0 {
+  guard frame_count >= 1 && frame_count <= self.max_block_size else {
+    self.last_frame_count = 0
     return 0
   }
-  let ctx = self.render_contexts[frames]
+  self.last_frame_count = frame_count
+  self.left.fill(0.0)
+  self.right.fill(0.0)
+  let ctx = self.render_contexts[frame_count]
   self.pool.update_follows(self.rendered_frames, 1L)
   self.pool.process(ctx, self.left, self.right)
-  self.rendered_frames = self.rendered_frames + frames.to_int64()
+  self.rendered_frames = self.rendered_frames + frame_count.to_int64()
   let gain = self.master_gain()
-  for i = 0; i < frames; i = i + 1 {
+  for i = 0; i < frame_count; i = i + 1 {
     self.left.set(i, self.left.get(i) * gain)
     self.right.set(i, self.right.get(i) * gain)
   }
-  frames
+  frame_count
 }
 
 ///|

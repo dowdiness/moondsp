@@ -78,7 +78,7 @@ pub fn scheduler_right_sample(Int32) -> Double
 
 pub fn set_scheduler_bpm(Double) -> Unit
 
-pub fn set_scheduler_gain(Double) -> Unit
+pub fn set_scheduler_gain(Double) -> Bool
 
 pub fn tick(freq_hz~ : Double, sample_rate~ : Double) -> Double
 

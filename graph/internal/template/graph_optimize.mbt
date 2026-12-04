@@ -1,26 +1,6 @@
 ///|
-/// Does this node expose an authored parameter through the canonical runtime
-/// control policy?
-fn has_runtime_control_identity(node : @model.DspNode) -> Bool {
-  for param in @model.all_graph_params {
-    if @model.node_accepts_param(node, param) {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// Apply optimizer-specific folding policy on top of `node_is_foldable`.
-/// Nodes with authored runtime parameters preserve their control identity
-/// instead of folding to Constant.
-fn is_optimizer_fold_candidate(node : @model.DspNode) -> Bool {
-  @model.node_is_foldable(node) && !has_runtime_control_identity(node)
-}
-
-///|
-/// Constant folding pass: walks nodes in order, replacing foldable nodes
-/// whose inputs are all constants with new Constant nodes.
+/// Constant folding pass: walks nodes in order, replacing each node that
+/// `fold_constant` folds to a finite value with a new Constant node.
 /// Returns (folded_nodes, index_map, changed).
 fn fold_constants(
   nodes : Array[@model.DspNode],
@@ -37,31 +17,22 @@ fn fold_constants(
   let folded : Array[@model.DspNode] = []
   let index_map = FixedArray::make(n, -1)
   let mut changed = false
+  let constant_of = (input : Int32) => {
+    if folded[index_map[input]] is Constant(value~) {
+      Some(value)
+    } else {
+      None
+    }
+  }
   for i = 0; i < n; i = i + 1 {
     let node = nodes[i]
-    if is_optimizer_fold_candidate(node) {
-      let inputs = node.inputs()
-      let values = inputs.filter_map(input => {
-        if folded[index_map[input]] is Constant(value~) {
-          Some(value)
-        } else {
-          None
-        }
-      })
-      let result = @model.node_fold_value(
-        node,
-        values.get(0).unwrap_or(0.0),
-        values.get(1).unwrap_or(0.0),
-      )
-      // Keep the node when an input is not constant or the folded value is
-      // non-finite
-      if values.length() == inputs.length() && @dsp.is_finite(result) {
-        let new_index = folded.length()
-        folded.push(@model.DspNode::constant(result))
-        index_map[i] = new_index
-        changed = true
-        continue
-      }
+    if @model.fold_constant(node, constant_of) is Some(result) &&
+      @dsp.is_finite(result) {
+      let new_index = folded.length()
+      folded.push(@model.DspNode::constant(result))
+      index_map[i] = new_index
+      changed = true
+      continue
     }
     let new_index = folded.length()
     folded.push(@model.map_node_inputs(node, input => index_map[input]))

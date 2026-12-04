@@ -7,7 +7,6 @@ const SCHEDULER_PROBE_MAX_BLOCK_COUNT = 4096;
 const SCHEDULER_PROBE_TOP_DISCONTINUITY_COUNT = 8;
 const SCHEDULER_PROBE_EPSILON = 1e-12;
 const SCHEDULER_PROBE_DEFAULT_BPM = 120;
-const SCHEDULER_PROBE_DEFAULT_GAIN = 0.5;
 // Keep in sync with REQUIRED_EXPORTS in playwright-tests/scheduler-probe.spec.js.
 const SCHEDULER_PROBE_REQUIRED_EXPORTS = [
   'init_scheduler_graph',
@@ -43,7 +42,7 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
     this.initExportName = String(processorOptions.initExportName ?? 'init_scheduler_graph');
     this.initSampleStore = processorOptions.initSampleStore === true;
     this.initialBpm = this.numberOption(processorOptions.initialBpm, SCHEDULER_PROBE_DEFAULT_BPM);
-    this.initialGain = this.numberOption(processorOptions.initialGain, SCHEDULER_PROBE_DEFAULT_GAIN);
+    this.initialGain = processorOptions.initialGain;
     this.maxBlocks = Math.min(
       SCHEDULER_PROBE_MAX_BLOCK_COUNT,
       Math.max(1, this.integerOption(processorOptions.maxBlocks, 512)),
@@ -166,7 +165,10 @@ class MoonDspSchedulerProbeProcessor extends AudioWorkletProcessor {
     }
     this.graphInitialized = true;
     this.wasm.set_scheduler_bpm(this.initialBpm);
-    this.wasm.set_scheduler_gain(this.initialGain);
+    if (!this.wasm.set_scheduler_gain(Number(this.initialGain))) {
+      this.postError(`Scheduler gain ${this.initialGain} is outside 0..1`);
+      return false;
+    }
     this.port.postMessage({
       type: 'initialized',
       sampleRate,

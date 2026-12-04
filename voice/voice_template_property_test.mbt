@@ -204,8 +204,9 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         let left = @dsp.AudioBuffer::filled(16)
         let right = @dsp.AudioBuffer::filled(16)
         pool.process(ctx, left, right)
-        return left.get(0) == 0.5 * @dsp.pan_left_gain(0.0) &&
-          right.get(0) == 0.5 * @dsp.pan_right_gain(0.0)
+        let centre = @dsp.PanPosition(0.0)
+        return left.get(0) == 0.5 * @dsp.pan_left_gain(centre) &&
+          right.get(0) == 0.5 * @dsp.pan_right_gain(centre)
       }
     }
     pool
@@ -388,6 +389,166 @@ test "prop: a held note gates for its attack and hold, both in their domain" {
 }
 
 ///|
+/// A value for a cell from `least` to `greatest`: often an end, just past
+/// one, a signed zero or not finite.
+fn frame_value(gen : PoolGen, least : Double, greatest : Double) -> Double {
+  match gen.next(10) {
+    0 => least
+    1 => greatest
+    2 => least - (least.abs() * 0.000001 + 1.0e-9)
+    3 => greatest + (greatest.abs() * 0.000001 + 1.0e-9)
+    4 => -0.0
+    5 => 0.0 / 0.0
+    6 => if gen.next(2) == 0 { 1.0 / 0.0 } else { -1.0 / 0.0 }
+    _ => gen.between(-1.5, 2.0)
+  }
+}
+
+///|
+/// A lower end for a voice cell's range: at or past the pan domain's lower
+/// end, a signed zero or drawn.
+fn low_end(gen : PoolGen) -> Double {
+  match gen.next(7) {
+    0 => -1.0
+    1 => -1.0000000000000002
+    2 => -0.0
+    3 => 0.0
+    4 => -1.0 / 0.0
+    _ => gen.between(-3.0, 1.0)
+  }
+}
+
+///|
+/// An upper end for a voice cell's range: at or past the pan domain's upper
+/// end, a signed zero or drawn.
+fn high_end(gen : PoolGen) -> Double {
+  match gen.next(7) {
+    0 => 1.0
+    1 => 1.0000000000000002
+    2 => -0.0
+    3 => 0.0
+    4 => 1.0 / 0.0
+    _ => gen.between(-1.0, 3.0)
+  }
+}
+
+///|
+/// A template binding "voice.pan" over a random range, and "voice.gain" and
+/// "voice.send" over random wide ones, each or not: refused, by the
+/// constructor or by `set_template`, exactly when the pan cell's range leaves
+/// [-1, 1], naming the cell, a refused replacement leaving the pool as it
+/// was; otherwise taken, its voice mixing at the pan the cell holds.
+fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
+  let gen = PoolGen(seed)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
+  let level = gen.between(0.1, 1.0)
+  let graph = @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("level", @graph.DspNode::constant(level)),
+      ("out", @graph.DspNode::output("level")),
+    ]),
+  )
+  let (low, high) = (low_end(gen), high_end(gen))
+  let (least, greatest) = if low <= high { (low, high) } else { (high, low) }
+  let initial = if @dsp.is_finite(least) {
+    least
+  } else if @dsp.is_finite(greatest) {
+    greatest
+  } else {
+    0.0
+  }
+  let with_pan = gen.next(4) != 0
+  let bindings : Array[@graph.ControlBinding[@control.Control]] = []
+  if with_pan {
+    bindings.push(
+      @graph.ControlBinding::cell(
+        key=Pan,
+        name="voice.pan",
+        least~,
+        greatest~,
+        initial~,
+      ),
+    )
+  }
+  if gen.next(2) == 0 {
+    bindings.push(
+      @graph.ControlBinding::cell(
+        key=Gain,
+        name="voice.gain",
+        least=-gen.between(0.0, 1.0e300),
+        greatest=1.0 / 0.0,
+        initial=1.0,
+      ),
+    )
+  }
+  if gen.next(2) == 0 {
+    bindings.push(
+      @graph.ControlBinding::cell(
+        key=Room,
+        name="voice.send",
+        least=-1.0 / 0.0,
+        greatest=gen.between(0.0, 1.0e300),
+        initial=0.0,
+      ),
+    )
+  }
+  let template = @graph.BoundTemplate::of(graph, bindings)
+  let refused = with_pan && !(least >= -1.0 && greatest <= 1.0)
+  let refusal = (error : @voice.VoicePoolError) => {
+    refused && error == InvalidVoiceCellRange("voice.pan")
+  }
+  let left = @dsp.AudioBuffer::filled(4)
+  let right = @dsp.AudioBuffer::filled(4)
+  let mixes_at = (pool : @voice.VoicePool, pan : Double) => {
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(ctx, left, right)
+    let pan = @dsp.PanPosition::or_abort(pan)
+    left.get(0) == level * @dsp.pan_left_gain(pan) &&
+    right.get(0) == level * @dsp.pan_right_gain(pan)
+  }
+  let start = @voice.NoteStart()
+  let pool = if gen.next(2) == 0 {
+    @voice.VoicePool(template, ctx, max_voices=1) catch {
+      error => return refusal(error)
+    }
+  } else {
+    let earlier = @graph.BoundTemplate::of(
+      graph,
+      ([] : Array[@graph.ControlBinding[@control.Control]]),
+    )
+    let pool = @voice.VoicePool(earlier, ctx, max_voices=1)
+    pool.set_template(template) catch {
+      error =>
+        return refusal(error) &&
+          @control.Control::all()
+          .iter()
+          .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
+          pool.note_on(fixed([]), start) is None &&
+          mixes_at(pool, 0.0)
+    }
+    pool
+  }
+  guard !refused &&
+    pool.note_on(fixed([]), start) is None &&
+    mixes_at(pool, if with_pan { initial } else { 0.0 }) else {
+    return false
+  }
+  guard with_pan else { return true }
+  let moved = if @dsp.is_finite(greatest) { greatest } else { least }
+  pool.apply_voice_control(start.handle(), Pan, moved) is None &&
+  mixes_at(pool, moved)
+}
+
+///|
+test "prop: a pool refuses a template whose voice pan cell may leave [-1, 1] and takes any other" {
+  @qc.quick_check_fn(
+    seed => voice_cells_stay_in_domain(seed) catch { _ => false },
+    max_success=600,
+  )
+}
+
+///|
 /// Random frame bindings, notes, frame writes to current and stolen
 /// handles, and blocks on a one-voice pool. A write to a stolen handle, to
 /// an unbound key or outside its cell's range changes nothing and names
@@ -445,7 +606,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
         let handle = issued[gen.next(issued.length())]
         let index = gen.next(3)
         let (_, key, least, greatest) = params[index]
-        let value = gen.between(-1.5, 2.0)
+        let value = frame_value(gen, least, greatest)
         let result = pool.apply_voice_control(handle, key, value)
         if handle != issued[issued.length() - 1] {
           guard result is Some(InvalidVoiceHandle) &&
@@ -457,12 +618,12 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
             pool.last_rejection() == Some(Graph(UnknownKey(key, entry=None))) else {
             return false
           }
-        } else if value < least || value > greatest {
+        } else if !(value >= least && value <= greatest) {
           guard result is Some(Graph) &&
             pool.last_rejection()
             is Some(Graph(InvalidCellValue(got_key, name, got, entry=None))) &&
             got_key == key &&
-            got == value &&
+            got.reinterpret_as_uint64() == value.reinterpret_as_uint64() &&
             params[index].0.binding(key).target is Cell(name=wanted, ..) &&
             name == wanted else {
             return false
@@ -482,8 +643,9 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
         } else {
           pool.process(ctx, left, right)
         }
-        let left_gain = values[0] * @dsp.pan_left_gain(values[1])
-        let right_gain = values[0] * @dsp.pan_right_gain(values[1])
+        let pan = @dsp.PanPosition(values[1])
+        let left_gain = values[0] * @dsp.pan_left_gain(pan)
+        let right_gain = values[0] * @dsp.pan_right_gain(pan)
         for i in 0..<4 {
           let dry_left = mono.get(i) * left_gain
           let dry_right = mono.get(i) * right_gain

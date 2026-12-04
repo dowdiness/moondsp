@@ -19,7 +19,7 @@ fn smoother(seconds : Double) -> @dsp.ParamSmoother[@dsp.PhaseStep] raise {
 /// A whole frequency from -24000 to 24000 Hz, so its step at 48 kHz is 0 or
 /// at least 1/48000 turns from 0.
 fn audible_step(bits : UInt64, rate : @dsp.SampleRate) -> @dsp.PhaseStep {
-  @dsp.PhaseStep::or_zero((bits % 48001UL).to_double() - 24000.0, rate)
+  @dsp.PhaseStep::or_abort((bits % 48001UL).to_double() - 24000.0, rate)
 }
 
 ///|
@@ -27,10 +27,10 @@ fn audible_step(bits : UInt64, rate : @dsp.SampleRate) -> @dsp.PhaseStep {
 /// toward a quarter turn.
 fn first_tick(smoothing : @dsp.SmoothingTime, rate : @dsp.SampleRate) -> Double {
   let smoother = @dsp.ParamSmoother(
-    @dsp.PhaseStep::or_zero(0.0, rate),
+    @dsp.PhaseStep::or_abort(0.0, rate),
     smoothing~,
   )
-  smoother.set_target(@dsp.PhaseStep::or_zero(rate.hz() / 4.0, rate))
+  smoother.set_target(@dsp.PhaseStep::or_abort(rate.hz() / 4.0, rate))
   smoother.tick().turns()
 }
 

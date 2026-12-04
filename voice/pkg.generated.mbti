@@ -17,6 +17,7 @@ pub(all) suberror VoicePoolError {
   InvalidMaxVoices
   UngatedEnvelope(String)
   GateKeyNotGate(@graph.BoundTarget)
+  InvalidVoiceCellRange(String)
   CompileRejected
 }
 pub fn VoicePoolError::equal(Self, Self) -> Bool

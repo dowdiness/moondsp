@@ -41,12 +41,25 @@ fn RenderGen::stage_time(self : RenderGen) -> Double {
 }
 
 ///|
+/// A pan position, often an end or a signed zero.
+fn RenderGen::pan_position(self : RenderGen) -> Double {
+  match self.next(6) {
+    0 => -1.0
+    1 => 1.0
+    2 => 0.0
+    3 => -0.0
+    _ => self.between(-1.0, 1.0)
+  }
+}
+
+///|
 fn RenderGen::param_value(
   self : RenderGen,
   domain : @model.ParamDomain,
 ) -> Double {
   match domain {
     Finite => self.level()
+    PanPosition => self.pan_position()
     NonNegative => self.stage_time()
     UnitInterval => self.between(0.0, 1.0)
     Positive => if self.next(6) == 0 { 1.0e300 } else { self.between(0.1, 4.0) }
@@ -187,7 +200,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode], Bool) {
         )
       8 => (DspNode::mul(mono(), mono()), false)
       9 => (DspNode::mix(mono(), mono()), false)
-      10 => (DspNode::pan(mono(), self.between(-1.5, 1.5)), true)
+      10 => (DspNode::pan(mono(), self.pan_position()), true)
       11 if !stereos.is_empty() =>
         (DspNode::stereo_mixdown(stereos[self.next(stereos.length())]), false)
       _ => (self.source(), false)
@@ -361,61 +374,187 @@ test "prop: an acyclic graph renders the same bits node by node and sample by sa
 }
 
 ///|
-/// Folding a foldable node over constant inputs gives the bits the compiled
-/// node computes from those constants, on every sample.
-fn fold_matches_render(seed : Int32) -> Bool raise {
+fn same_fold(x : Double?, y : Double?) -> Bool {
+  match (x, y) {
+    (Some(x), Some(y)) => same_sample(x, y)
+    (None, None) => true
+    _ => false
+  }
+}
+
+///|
+/// `fold_constant` folds a `Mul` or `Mix` whose inputs are both constant to
+/// the product or sum, and nothing else.
+fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
   let gen = RenderGen(seed)
-  let a = gen.level()
-  let b = gen.level()
-  let threshold = if gen.next(6) == 0 { 1.0e300 } else { gen.between(0.1, 1.5) }
-  let graphs : Array[Array[DspNode]] = [
-    [DspNode::constant(a), DspNode::output(0)],
-    [DspNode::constant(a), DspNode::gain(0, gen.level()), DspNode::output(1)],
-    [
-      DspNode::constant(a),
-      DspNode::constant(b),
-      DspNode::envelope_gain(input=0, envelope=1, amount=gen.level()),
-      DspNode::output(2),
-    ],
-    [
-      DspNode::constant(a),
-      DspNode::constant(b),
-      DspNode::mul(0, 1),
-      DspNode::output(2),
-    ],
-    [
-      DspNode::constant(a),
-      DspNode::constant(b),
-      DspNode::mix(0, 1),
-      DspNode::output(2),
-    ],
-    [DspNode::constant(a), DspNode::clip(0, threshold), DspNode::output(1)],
-  ]
-  let size = 1 + gen.next(16)
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=size)
-  for nodes in graphs {
-    let folded = nodes.length() - 2
-    let program = build_graph_program(
-      nodes,
-      FixedArray::makei(nodes.length(), i => "n\{i}"),
-      context,
-      channels=Mono,
-    )
-    let graph = program.instantiate()
-    graph.process(context)
-    let want = @model.node_fold_value(nodes[folded], a, b)
-    let lane = graph.lanes[graph.lane_of[program.index_map[folded]]]
-    for i in 0..<size {
-      guard same_sample(lane.get(i), want) else { return false }
+  let (nodes, _) = gen.acyclic_graph()
+  let count = nodes.length()
+  nodes.push(DspNode::mul(gen.next(count), gen.next(count)))
+  nodes.push(DspNode::mix(gen.next(count), gen.next(count)))
+  let constants = Array::makei(nodes.length(), _ => {
+    if gen.next(3) == 0 {
+      None
+    } else {
+      Some(gen.level())
+    }
+  })
+  let constant_of = (input : Int32) => constants[input]
+  for node in nodes {
+    let want = match node {
+      Mul(left~, right~) =>
+        match (constants[left], constants[right]) {
+          (Some(a), Some(b)) => Some(a * b)
+          _ => None
+        }
+      Mix(left~, right~) =>
+        match (constants[left], constants[right]) {
+          (Some(a), Some(b)) => Some(a + b)
+          _ => None
+        }
+      _ => None
+    }
+    guard same_fold(@model.fold_constant(node, constant_of), want) else {
+      return false
     }
   }
   true
 }
 
 ///|
-test "prop: a folded node gives the bits its compiled node computes" {
+test "prop: fold_constant folds exactly a Mul or Mix of two constants" {
+  @qc.quick_check_fn(fold_constant_folds_constant_pairs, max_success=2000)
+}
+
+///|
+/// A random acyclic graph, or a `Mul` or `Mix` of a constant and a constant
+/// or an oscillator read by a gain.
+fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode], Bool) {
+  guard self.next(2) == 0 else { return self.acyclic_graph() }
+  let other = if self.next(2) == 0 {
+    DspNode::constant(self.level())
+  } else {
+    DspNode::oscillator(self.waveform(), self.between(20.0, 4000.0))
+  }
+  let combined = if self.next(2) == 0 {
+    DspNode::mul(0, 1)
+  } else {
+    DspNode::mix(0, 1)
+  }
+  (
+    [
+      DspNode::constant(self.level()),
+      other,
+      combined,
+      DspNode::gain(2, self.level()),
+      DspNode::output(3),
+    ],
+    false,
+  )
+}
+
+///|
+/// The optimized compile of a graph renders the bits its unoptimized
+/// compile renders, block after block, and folds only to constants in
+/// their domain.
+fn optimized_renders_like_unoptimized(seed : Int32) -> Bool raise {
+  let gen = RenderGen(seed)
+  let (nodes, out_stereo) = gen.folding_graph()
+  let size = 1 + gen.next(16)
+  let context = DspContext(
+    sample_rate=SampleRate(48000.0),
+    block_size=size,
+    samples=render_store(gen),
+  )
+  let names = FixedArray::makei(nodes.length(), i => "n\{i}")
+  let channels : Channels = if out_stereo { Stereo } else { Mono }
+  let unoptimized = build_graph_program(nodes, names, context, channels~).instantiate()
+  let analyzed = AnalyzedGraph::analyze(nodes, names)
+  guard analyzed
+    .optimized_nodes()
+    .iter()
+    .all(node => @model.invalid_param(node) is None) else {
+    return false
+  }
+  let optimized = build_template_program(analyzed, context, channels~).instantiate()
+  for _ in 0..<3 {
+    unoptimized.process(context)
+    optimized.process(context)
+    for i in 0..<size {
+      guard same_sample(unoptimized.left.get(i), optimized.left.get(i)) &&
+        same_sample(unoptimized.right.get(i), optimized.right.get(i)) else {
+        return false
+      }
+    }
+    guard unoptimized.last_sanitized_count == optimized.last_sanitized_count else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+test "prop: an optimized graph renders the bits of its unoptimized compile" {
   @qc.quick_check_fn(
-    seed => fold_matches_render(seed) catch { _ => false },
-    max_success=500,
+    seed => optimized_renders_like_unoptimized(seed) catch { _ => false },
+    max_success=2000,
+  )
+}
+
+///|
+/// A finite frequency, often zero, negative or far above Nyquist.
+fn RenderGen::frequency(self : RenderGen) -> Double {
+  match self.next(4) {
+    0 => self.level()
+    _ => self.between(-24000.0, 24000.0)
+  }
+}
+
+///|
+/// A compiled oscillator renders as a lone oscillator stepping at its
+/// frequency: after compile, after its frequency is set, and after a reset
+/// restores the frequency it was compiled with.
+fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
+  let gen = RenderGen(seed)
+  let waveform = gen.waveform()
+  let compiled_at = gen.frequency()
+  let set_to = gen.frequency()
+  let size = 1 + gen.next(16)
+  let rate = @dsp.SampleRate(48000.0)
+  let context = DspContext(sample_rate=rate, block_size=size)
+  let graph = build_graph_program(
+    [DspNode::oscillator(waveform, compiled_at), DspNode::output(0)],
+    ["osc", "out"],
+    context,
+  ).instantiate()
+  let target : @model.ParamTarget = {
+    node: 0,
+    name: "osc",
+    param: Frequency,
+    domain: Finite,
+  }
+  let lone = @dsp.Oscillator()
+  let renders = (freq_hz : Double) => {
+    graph.process(context)
+    let step = @dsp.PhaseStep::or_abort(freq_hz, rate)
+    for i in 0..<size {
+      guard same_sample(graph.left.get(i), lone.tick_waveform(waveform~, step~)) else {
+        return false
+      }
+    }
+    true
+  }
+  guard renders(compiled_at) else { return false }
+  graph.assign(target, set_to)
+  guard renders(set_to) else { return false }
+  graph.reset_runtime_state()
+  lone.reset()
+  renders(compiled_at)
+}
+
+///|
+test "prop: an oscillator steps at its frequency after compile, a set and a reset" {
+  @qc.quick_check_fn(
+    seed => oscillator_steps_at_its_frequency(seed) catch { _ => false },
+    max_success=1000,
   )
 }

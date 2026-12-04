@@ -1,25 +1,22 @@
 ///|
-/// Whether compile-time constant folding can replace `node` by its value.
-pub fn node_is_foldable(node : DspNode) -> Bool {
-  node is (Constant(_) | Mul(_) | Mix(_) | Gain(_) | Clip(_))
-}
-
-///|
-/// The value a foldable `node` takes from constant inputs `input0` and
-/// `input1`.
-pub fn node_fold_value(
+/// The constant `node` folds to when its inputs' constant values are
+/// `constant_of(input)`: the product of a `Mul` or the sum of a `Mix` whose
+/// inputs are both constant. Every other node keeps its runtime identity.
+pub fn fold_constant(
   node : DspNode,
-  input0 : Double,
-  input1 : Double,
-) -> Double {
+  constant_of : (Int32) -> Double?,
+) -> Double? {
   match node {
-    Constant(value~) => value
-    Mul(_) => input0 * input1
-    Mix(_) => input0 + input1
-    Gain(envelope=None, amount~, ..) => input0 * amount
-    Gain(envelope=Some(_), amount~, ..) =>
-      @dsp.envelope_gain_sample(input0, input1, amount)
-    Clip(threshold~, ..) => @dsp.clip_sample(input0, threshold)
-    _ => 0.0
+    Mul(left~, right~) =>
+      match (constant_of(left), constant_of(right)) {
+        (Some(a), Some(b)) => Some(a * b)
+        _ => None
+      }
+    Mix(left~, right~) =>
+      match (constant_of(left), constant_of(right)) {
+        (Some(a), Some(b)) => Some(a + b)
+        _ => None
+      }
+    _ => None
   }
 }

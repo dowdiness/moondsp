@@ -1,118 +1,57 @@
 ///|
-/// Stateless equal-power pan processor for mono-to-stereo routing.
-pub struct Pan {}
-
-///|
-/// Create a pan processor.
-pub fn Pan::Pan() -> Pan {
-  Pan::{ }
+/// A stereo pan position: from -1.0, hard left, through 0.0, centre, to 1.0,
+/// hard right.
+#valtype
+pub struct PanPosition {
+  priv position : Double
 }
 
 ///|
-/// Pan a mono input buffer into explicit left and right output buffers.
-///
-/// Finite positions are clamped to `[-1.0, 1.0]`, where `-1.0` is hard left,
-/// `0.0` is center, and `1.0` is hard right. Invalid positions or contexts
-/// write silence to both outputs.
-pub fn Pan::process(
-  self : Pan,
-  context~ : DspContext,
-  input~ : AudioBuffer,
-  left_output~ : AudioBuffer,
-  right_output~ : AudioBuffer,
-  position~ : Double,
-) -> Unit {
-  ignore(self)
-  let sample_count = pan_sample_count(context, input, left_output, right_output)
-  if !is_finite(position) || sample_count <= 0 {
-    left_output.fill(0.0)
-    right_output.fill(0.0)
-    return
-  }
-
-  let left_gain = pan_left_gain(position)
-  let right_gain = pan_right_gain(position)
-
-  for index = 0; index < sample_count; index = index + 1 {
-    let sample = input.get(index)
-    left_output.set(index, sample * left_gain)
-    right_output.set(index, sample * right_gain)
-  }
-
-  for index = sample_count; index < left_output.length(); index = index + 1 {
-    left_output.set(index, 0.0)
-  }
-
-  for index = sample_count; index < right_output.length(); index = index + 1 {
-    right_output.set(index, 0.0)
-  }
+pub fn PanPosition::PanPosition(
+  position : Double,
+) -> PanPosition raise DspValueError {
+  guard is_pan_position(position) else { raise InvalidPanPosition(position) }
+  { position, }
 }
 
 ///|
-/// Equal-power left-channel gain for a pan position in [-1.0, 1.0].
-/// -1.0 = hard left (gain 1.0), 0.0 = center (~0.707), 1.0 = hard right (gain 0.0).
-/// Non-finite positions return 0.0.
-pub fn pan_left_gain(position : Double) -> Double {
-  if !is_finite(position) {
+/// `PanPosition(position)` for `position` known to be in range, without
+/// raising; aborts otherwise.
+pub fn PanPosition::or_abort(position : Double) -> PanPosition {
+  guard is_pan_position(position) else { abort("not a pan position") }
+  { position, }
+}
+
+///|
+/// Whether `PanPosition(position)` accepts `position`.
+pub fn is_pan_position(position : Double) -> Bool {
+  position >= -1.0 && position <= 1.0
+}
+
+///|
+/// Equal-power left-channel gain: 1.0 hard left, about 0.707 at centre, 0.0
+/// hard right.
+pub fn pan_left_gain(position : PanPosition) -> Double {
+  let position = position.position
+  if position == -1.0 {
+    1.0
+  } else if position == 1.0 {
     0.0
   } else {
-    let clamped = position.clamp(min=-1.0, max=1.0)
-    if clamped <= -1.0 {
-      1.0
-    } else if clamped >= 1.0 {
-      0.0
-    } else {
-      let angle = (clamped + 1.0) * @math.PI * 0.25
-      @trig.cos(angle)
-    }
+    @trig.cos((position + 1.0) * @math.PI * 0.25)
   }
 }
 
 ///|
-/// Equal-power right-channel gain for a pan position in [-1.0, 1.0].
-/// -1.0 = hard left (gain 0.0), 0.0 = center (~0.707), 1.0 = hard right (gain 1.0).
-/// Non-finite positions return 0.0.
-pub fn pan_right_gain(position : Double) -> Double {
-  if !is_finite(position) {
+/// Equal-power right-channel gain: 0.0 hard left, about 0.707 at centre, 1.0
+/// hard right.
+pub fn pan_right_gain(position : PanPosition) -> Double {
+  let position = position.position
+  if position == -1.0 {
     0.0
+  } else if position == 1.0 {
+    1.0
   } else {
-    let clamped = position.clamp(min=-1.0, max=1.0)
-    if clamped <= -1.0 {
-      0.0
-    } else if clamped >= 1.0 {
-      1.0
-    } else {
-      let angle = (clamped + 1.0) * @math.PI * 0.25
-      @trig.sin(angle)
-    }
-  }
-}
-
-///|
-fn pan_sample_count(
-  context : DspContext,
-  input : AudioBuffer,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
-) -> Int32 {
-  let block_size = context.block_size()
-  let input_len = input.length()
-  let left_len = left_output.length()
-  let right_len = right_output.length()
-  let bounded = if input_len < left_len {
-    if input_len < right_len {
-      input_len
-    } else {
-      right_len
-    }
-  } else if left_len < right_len {
-    left_len
-  } else {
-    right_len
-  }
-  if bounded < block_size {
-    bounded
-  } else {
-    block_size
+    @trig.sin((position + 1.0) * @math.PI * 0.25)
   }
 }

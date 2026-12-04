@@ -57,7 +57,9 @@ fn run(args : Array[String]) -> Unit raise {
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples~),
     @sounds.standard(),
   )
-  player.set_gain(BROWSER_INITIAL_LOOP_GAIN)
+  guard player.set_gain(BROWSER_INITIAL_LOOP_GAIN) else {
+    abort("the browser's initial loop gain is in 0..1")
+  }
   let playable = @mini.PlaybackInput::text(source).playable_within(
     player.query_window(),
   )

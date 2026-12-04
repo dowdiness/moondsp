@@ -96,6 +96,9 @@ pub(all) suberror VoicePoolError {
   UngatedEnvelope(String)
   /// Closing a note's gates would set this target.
   GateKeyNotGate(BoundTarget)
+  /// The template's cell of this name lets its voice parameter leave the
+  /// parameter's domain.
+  InvalidVoiceCellRange(String)
   CompileRejected
 }
 
@@ -316,8 +319,8 @@ fn VoiceFrame::of(template : BoundTemplate[@control.Control]) -> VoiceFrame {
     pan: template.cell(VoiceParam::Pan.cell_name()),
     send: template.cell(VoiceParam::Send.cell_name()),
     panned: 0.0,
-    pan_left_gain: @dsp.pan_left_gain(0.0),
-    pan_right_gain: @dsp.pan_right_gain(0.0),
+    pan_left_gain: @dsp.pan_left_gain(@dsp.PanPosition::or_abort(0.0)),
+    pan_right_gain: @dsp.pan_right_gain(@dsp.PanPosition::or_abort(0.0)),
   }
 }
 
@@ -332,8 +335,9 @@ fn VoiceFrame::follow_pan(
   let pan = graph.cell(cell)
   if pan != self.panned {
     self.panned = pan
-    self.pan_left_gain = @dsp.pan_left_gain(pan)
-    self.pan_right_gain = @dsp.pan_right_gain(pan)
+    let position = @dsp.PanPosition::or_abort(pan)
+    self.pan_left_gain = @dsp.pan_left_gain(position)
+    self.pan_right_gain = @dsp.pan_right_gain(position)
   }
 }
 
@@ -487,6 +491,14 @@ fn prepare_voicings(
     guard gates is Some(targets) &&
       targets.iter().any(target => target is Gate(gate) && gate.node() == node) else {
       raise UngatedEnvelope(node)
+    }
+  }
+  let pan = VoiceParam::Pan.cell_name()
+  for binding in template.bindings().in_order() {
+    if binding.1 is Cell(_, name~, least~, greatest~) &&
+      name == pan &&
+      !(@dsp.is_pan_position(least) && @dsp.is_pan_position(greatest)) {
+      raise InvalidVoiceCellRange(name)
     }
   }
   let keys = template.bindings().keys()

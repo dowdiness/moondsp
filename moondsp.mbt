@@ -38,10 +38,8 @@ pub using @dsp {
   trait Smoothable,
 
   // DSP primitives — stateless
-  type Gain,
-  type Clip,
   type Mix,
-  type Pan,
+  type PanPosition,
 
   // Enums
   type Waveform,

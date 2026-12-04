@@ -36,7 +36,7 @@ and the DSP graph / voice subsystem:
 |---|---|---|
 | **Lifecycle** | `ClapSynthEngine`, `ClapEngineError` | `ClapSynthEngine(...)`, error variants for sample rate, block size, voices |
 | **Note Events** | `ClapSynthEngine` | `ClapSynthEngine::note_on`, `ClapSynthEngine::note_off`, `ClapSynthEngine::all_notes_off` |
-| **Parameters** | `CLAP_PARAM_*`, `ClapSynthEngine` | `ClapSynthEngine::set_param`, `ClapSynthEngine::set_master_gain`, `ClapSynthEngine::set_cutoff_hz`, `ClapSynthEngine::set_resonance`, `ClapSynthEngine::set_pan` |
+| **Parameters** | `CLAP_PARAM_*`, `ClapSynthEngine` | `ClapSynthEngine::set_param`, `ClapSynthEngine::set_master_gain`, `ClapSynthEngine::set_voice_gain`, `ClapSynthEngine::set_cutoff_hz`, `ClapSynthEngine::set_resonance`, `ClapSynthEngine::set_pan` |
 | **Audio Rendering** | `ClapSynthEngine` | `ClapSynthEngine::process`, `ClapSynthEngine::left_sample`, `ClapSynthEngine::right_sample` |
 | **Template** | `default_synth_template` | Named six-node subtractive synth graph compiled for each voice |
 
@@ -93,6 +93,38 @@ gate, voice gain to the envelope gain, cutoff and resonance to the filter, and
 pan to the voice frame. A note starts with `VoicePool::note_on` through a
 control source over the buses, so it follows them from its onset; its velocity
 is a constant on its voice-frame gain. Master gain scales the summed output.
+
+## Out-of-range host values are rejected
+
+The engine never clamps or substitutes a host value. Each parameter accepts
+the range the plugin declares to the host:
+
+| Parameter | Range |
+|---|---|
+| Master gain, voice gain | 0 to 4 |
+| Cutoff | 20 to 20000 Hz, and below the Nyquist frequency |
+| Resonance | 0.05 to 32 |
+| Pan | -1 to 1 |
+
+A value outside its range, or a non-finite one, leaves the parameter
+unchanged and the setter returns `false`. A note-on whose velocity is
+outside 0 to 1 returns `false` and leaves any note on that key sounding.
+`process(n)` renders nothing for `n` outside 1 to `max_block_size`: it
+returns 0 and every sample reads 0.
+
+```mbt check
+///|
+test "out-of-range host values leave the engine unchanged" {
+  let engine = @clap_engine.ClapSynthEngine(max_block_size=128) catch {
+    _ => fail("failed to initialize clap engine")
+  }
+  assert_true(engine.set_param(@clap_engine.CLAP_PARAM_PAN, 0.5))
+  assert_true(!engine.set_param(@clap_engine.CLAP_PARAM_PAN, 2.0))
+  assert_eq(engine.pan(), 0.5)
+  assert_true(!engine.note_on(note_id=1, key=60, velocity=1.5))
+  assert_eq(engine.process(256), 0)
+}
+```
 
 ## Real-time allocation rule
 

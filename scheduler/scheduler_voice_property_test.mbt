@@ -53,21 +53,36 @@ fn scope_doc(
 }
 
 ///|
-/// A scheduler over two test pools, routing note `i` to `instruments[i]`.
-fn scope_scheduler(
-  instruments : Array[Int32],
-) -> (@scheduler.PatternScheduler, Array[@moondsp.VoicePool]) raise {
+/// A scheduler over two test pools, the pools, their ids, and the
+/// `VoicePools` it was made from.
+priv struct ScopeFixture {
+  sched : @scheduler.PatternScheduler
+  pools : Array[@moondsp.VoicePool]
+  ids : Array[@scheduler.PoolId]
+  voice_pools : @scheduler.VoicePools
+}
+
+///|
+/// A scope fixture routing note `i` to pool `instruments[i]`.
+fn scope_scheduler(instruments : Array[Int32]) -> ScopeFixture raise {
   let (first, _, ctx) = make_test_pool()
   let (second, _, _) = make_test_pool()
   let pools = [first, second]
-  let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools~, route=sound => {
-    if sound is Note(_, pitch~) {
-      instruments[(pitch - 60.0).to_int()]
-    } else {
-      0
-    }
-  })
-  (sched, pools)
+  let voice_pools = @scheduler.VoicePools::VoicePools()
+  let ids = pools.map(pool => voice_pools.add(pool))
+  let sched = @scheduler.PatternScheduler::PatternScheduler(
+    tempo=tempo(120.0),
+    ctx~,
+    pools=voice_pools,
+    route=sound => {
+      if sound is Note(_, pitch~) {
+        ids[instruments[(pitch - 60.0).to_int()]]
+      } else {
+        ids[0]
+      }
+    },
+  )
+  { sched, pools, ids, voice_pools, }
 }
 
 ///|
@@ -103,8 +118,10 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   } nobreak {
     total
   }
-  let (sched, pools) = scope_scheduler(instruments)
-  let (reference, reference_pools) = scope_scheduler(instruments)
+  let { sched, pools, ids, .. } = scope_scheduler(instruments)
+  let { sched: reference, pools: reference_pools, .. } = scope_scheduler(
+    instruments,
+  )
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
       scope_doc(groups, _ => true).lower().looping().unwrap(),
@@ -126,7 +143,7 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
     Some(instrument) =>
       Retune(
         @scheduler.VoiceControlBatch(
-          instrument~,
+          pool=ids[instrument],
           (pools[instrument].slot(Gain).unwrap(), 0.0),
         ),
       )
@@ -175,6 +192,79 @@ test "prop: Kill and Retune act on exactly the voices their scope selects, Retun
 }
 
 ///|
+/// One to four notes sounding on two pools, then a Retune muting the gain of
+/// every voice under the root on a pool of another `VoicePools`, or on one
+/// added after construction: it applies with both counts at zero, and the
+/// scheduler sounds exactly as one that never received it.
+fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
+  let gen = SchedulerGen(seed)
+  let count = 1 + gen.next(4)
+  let instruments = Array::makei(count, _ => gen.next(2))
+  let { sched, voice_pools, .. } = scope_scheduler(instruments)
+  let { sched: reference, .. } = scope_scheduler(instruments)
+  let doc = scope_doc(Array::make(count, 0), _ => true).lower()
+  sched.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(doc.looping().unwrap()),
+  )
+  reference.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(doc.looping().unwrap()),
+  )
+  let left = @moondsp.AudioBuffer::filled(128)
+  let right = @moondsp.AudioBuffer::filled(128)
+  let expected_left = @moondsp.AudioBuffer::filled(128)
+  let expected_right = @moondsp.AudioBuffer::filled(128)
+  sched.render_block(left, right)
+  reference.render_block(expected_left, expected_right)
+  let (pool, _, _) = make_test_pool()
+  let target = if gen.next(2) == 0 {
+    let foreign = @scheduler.VoicePools::VoicePools()
+    for _ in 0..<gen.next(2) {
+      let (filler, _, _) = make_test_pool()
+      ignore(foreign.add(filler))
+    }
+    foreign.add(pool)
+  } else {
+    voice_pools.add(pool)
+  }
+  let outcome = @scheduler.ActiveVoiceEffectOutcome()
+  guard sched.apply_pattern_voice_effect(
+      @scheduler.PatternVoiceScope::node(pid("scope-root")),
+      Retune(
+        @scheduler.VoiceControlBatch(
+          pool=target,
+          (pool.slot(Gain).unwrap(), 0.0),
+        ),
+      ),
+      outcome,
+    )
+    is None &&
+    outcome.retuned_voice_count == 0 &&
+    outcome.detached_note_count == 0 &&
+    sched.active_note_count() == count else {
+    return false
+  }
+  for _ in 0..<2 {
+    sched.render_block(left, right)
+    reference.render_block(expected_left, expected_right)
+    for i in 0..<128 {
+      guard left.get(i) == expected_left.get(i) &&
+        right.get(i) == expected_right.get(i) else {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: a Retune naming a pool the scheduler does not play changes no voice" {
+  @qc.quick_check_fn(
+    seed => foreign_retune_changes_no_voice(seed) catch { _ => false },
+    max_success=100,
+  )
+}
+
+///|
 /// A note with a random pan, either end included, and a random room, played
 /// beside the same note with neither, while every output starts with
 /// leftover audio. Each block the note's dry channels are the centred
@@ -216,8 +306,12 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
   )
   let send_left = @moondsp.AudioBuffer::filled(128)
   let send_right = @moondsp.AudioBuffer::filled(128)
-  let left_scale = @moondsp.pan_left_gain(pan) / @moondsp.pan_left_gain(0.0)
-  let right_scale = @moondsp.pan_right_gain(pan) / @moondsp.pan_right_gain(0.0)
+  let position = @moondsp.PanPosition::PanPosition(pan)
+  let centre = @moondsp.PanPosition::PanPosition(0.0)
+  let left_scale = @moondsp.pan_left_gain(position) /
+    @moondsp.pan_left_gain(centre)
+  let right_scale = @moondsp.pan_right_gain(position) /
+    @moondsp.pan_right_gain(centre)
   let close = (got : Double, wanted : Double) => (got - wanted).abs() < 1.0e-12
   for _ in 0..<3 {
     for buffer in [left, right, send_left, send_right] {
@@ -308,11 +402,14 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
       value=played(@pattern.ControlMap::single(Note, pitch).set(Room, room)),
     )
   }
-  let both = @scheduler.PatternScheduler(
-    bpm=120.0,
+  let pools = @scheduler.VoicePools::VoicePools()
+  let low = pools.add(level_pool(chosen[0], ctx))
+  let high = pools.add(level_pool(chosen[1], ctx))
+  let both = @scheduler.PatternScheduler::PatternScheduler(
+    tempo=tempo(120.0),
     ctx~,
-    pools=[level_pool(chosen[0], ctx), level_pool(chosen[1], ctx)],
-    route=sound => if sound is Note(_, pitch=60.0) { 0 } else { 1 },
+    pools~,
+    route=sound => if sound is Note(_, pitch=60.0) { low } else { high },
   )
   both.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
@@ -323,12 +420,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
     ),
   )
   let alone = [60.0, 61.0].mapi((index, pitch) => {
-    let sched = @scheduler.PatternScheduler(
-      bpm=120.0,
-      ctx~,
-      pools=[level_pool(chosen[index], ctx)],
-      route=_ => 0,
-    )
+    let sched = scheduler_on(level_pool(chosen[index], ctx), ctx)
     sched.queue_playback_snapshot(
       @scheduler.PlaybackSnapshot::pattern(
         note(pitch).lower().looping().unwrap(),

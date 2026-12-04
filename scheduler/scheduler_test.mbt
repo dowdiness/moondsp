@@ -4,9 +4,7 @@ test "PatternScheduler constructor initializes with zero position" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[], route=_ => {
-    0
-  })
+  let sched = poolless_scheduler(ctx)
   @debug.assert_eq(sched.sample_counter(), 0L)
   @debug.assert_eq(sched.active_note_count(), 0)
 }
@@ -17,9 +15,7 @@ test "PatternScheduler::bpm round-trips construction and set_tempo" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[], route=_ => {
-    0
-  })
+  let sched = poolless_scheduler(ctx)
   @debug.assert_eq(sched.bpm(), 120.0)
   sched.set_tempo(@scheduler.Tempo::from_bpm(174.0).unwrap()).unwrap()
   @debug.assert_eq(sched.bpm(), 174.0)
@@ -33,9 +29,7 @@ test "current_block exposes sample range and logical arc" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[], route=_ => {
-    0
-  })
+  let sched = poolless_scheduler(ctx)
   let frame = sched.current_block().unwrap()
   @debug.assert_eq(frame.sample_begin, 0L)
   @debug.assert_eq(frame.sample_end, 128L)
@@ -110,24 +104,80 @@ fn make_test_sched() -> (
   @moondsp.AudioBuffer,
   @moondsp.AudioBuffer,
 ) raise {
+  let (pool, _, sched, left, right) = routed_test_sched()
+  (pool, sched, left, right)
+}
+
+///|
+/// `make_test_sched`, with the id its scheduler plays the pool by.
+fn routed_test_sched() -> (
+  @moondsp.VoicePool,
+  @scheduler.PoolId,
+  @scheduler.PatternScheduler,
+  @moondsp.AudioBuffer,
+  @moondsp.AudioBuffer,
+) raise {
   let (pool, _, ctx) = make_test_pool()
-  let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => {
-    0
-  })
+  let pools = @scheduler.VoicePools::VoicePools()
+  let id = pools.add(pool)
+  let sched = @scheduler.PatternScheduler::PatternScheduler(
+    tempo=tempo(120.0),
+    ctx~,
+    pools~,
+    route=_ => id,
+  )
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
-  (pool, sched, left, right)
+  (pool, id, sched, left, right)
+}
+
+///|
+fn tempo(bpm : Double) -> @scheduler.Tempo {
+  @scheduler.Tempo::from_bpm(bpm).unwrap()
+}
+
+///|
+/// A scheduler at `bpm` whose only pool, `pool`, plays every sound.
+fn scheduler_on(
+  pool : @moondsp.VoicePool,
+  ctx : @moondsp.DspContext,
+  bpm~ : Double = 120.0,
+) -> @scheduler.PatternScheduler raise {
+  let pools = @scheduler.VoicePools::VoicePools()
+  let id = pools.add(pool)
+  @scheduler.PatternScheduler::PatternScheduler(
+    tempo=tempo(bpm),
+    ctx~,
+    pools~,
+    route=_ => id,
+  )
+}
+
+///|
+/// A scheduler at 120 BPM with no pools, given no sound to play.
+fn poolless_scheduler(
+  ctx : @moondsp.DspContext,
+) -> @scheduler.PatternScheduler raise {
+  @scheduler.PatternScheduler::PatternScheduler(
+    tempo=tempo(120.0),
+    ctx~,
+    pools=@scheduler.VoicePools::VoicePools(),
+    route=_ => abort("no sound plays"),
+  )
 }
 
 ///|
 test "each event plays on the pool its sound routes to" {
   let (drum, _, ctx) = make_test_pool()
   let (synth, _, _) = make_test_pool()
-  let sched = @scheduler.PatternScheduler(
-    bpm=120.0,
+  let pools = @scheduler.VoicePools::VoicePools()
+  let drums = pools.add(drum)
+  let synths = pools.add(synth)
+  let sched = @scheduler.PatternScheduler::PatternScheduler(
+    tempo=tempo(120.0),
     ctx~,
-    pools=[drum, synth],
-    route=sound => if sound is Hit(_) { 0 } else { 1 },
+    pools~,
+    route=sound => if sound is Hit(_) { drums } else { synths },
   )
   let doc = @pattern.PatternDoc::stack(id=pid("routed-events"), docs=[
     hit_doc(pid("routed-drum"), drum_named("bd")),
@@ -270,7 +320,7 @@ test "Release detaches the note while its tail finishes sounding" {
 
 ///|
 test "Rejected retune preserves audio and the previously queued snapshot" {
-  let (pool, sched, left, right) = make_test_sched()
+  let (pool, id, sched, left, right) = routed_test_sched()
   let (_, reference, expected_left, expected_right) = make_test_sched()
   let root = pid("rejected-retune")
   let playing = note_snapshot(root.value(), 60.0)
@@ -292,7 +342,7 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   // A valid mutation followed by an invalid one must not partially apply:
   // no frequency is NaN.
   let invalid = @scheduler.VoiceControlBatch(
-    instrument=0,
+    pool=id,
     (pool.slot(Gain).unwrap(), 0.0),
     rest=[(pool.slot(Note).unwrap(), 0.0 / 0.0)],
   )
@@ -381,7 +431,7 @@ test "Song layer selection does not cross section boundaries" {
 
 ///|
 test "Retune preflights later voices before mutating the first voice" {
-  let (pool, sched, left, right) = make_test_sched()
+  let (pool, id, sched, left, right) = routed_test_sched()
   let (reference_pool, reference, expected_left, expected_right) = make_test_sched()
   let root = pid("mixed-templates")
   for pair in [(pool, sched), (reference_pool, reference)] {
@@ -453,7 +503,7 @@ test "Retune preflights later voices before mutating the first voice" {
   @debug.assert_eq(sched.active_note_count(), 2)
   // The original voice takes the NaN gain; the new voice refuses it.
   let controls = @scheduler.VoiceControlBatch(
-    instrument=0,
+    pool=id,
     (pool.slot(Gain).unwrap(), 0.0 / 0.0),
   )
   assert_true(
@@ -828,9 +878,7 @@ test "render_block: stolen voice gate-off is harmless" {
   match pool {
     Err(_) => assert_true(false)
     Ok(pool) => {
-      let sched = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => {
-        0
-      })
+      let sched = scheduler_on(pool, ctx)
       let pat = note_doc(pid("played:note"), 60.0).fast(
         id=pid("played"),
         factor=scale(2),

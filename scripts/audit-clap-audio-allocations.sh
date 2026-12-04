@@ -372,6 +372,23 @@ int main(int argc, char **argv) {
   param.value = -0.25;
   measured_process("param pan active @0", plugin, &process);
 
+  param.param_id = 0;
+  param.value = 9.0;
+  measured_process("rejected param master gain @0", plugin, &process);
+
+  param.param_id = 2;
+  param.value = NAN;
+  measured_process("rejected param cutoff NaN @0", plugin, &process);
+
+  note.header.time = 0;
+  note.header.type = CLAP_EVENT_NOTE_ON;
+  note.note_id = 101;
+  note.key = 69;
+  note.velocity = 2.0;
+  event_ctx.event = &note.header;
+  measured_process("rejected note-on velocity 2 @0", plugin, &process);
+  printf("  peak after rejected note-on block: %g\n", peak(left, right, 128));
+
   note.header.time = 0;
   note.header.type = CLAP_EVENT_NOTE_OFF;
   note.note_id = 101;

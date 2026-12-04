@@ -16,7 +16,7 @@ fn player(
     ),
     @sounds.standard(),
   )
-  player.set_gain(gain)
+  assert_true(player.set_gain(gain))
   player
 }
 

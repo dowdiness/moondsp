@@ -12,7 +12,6 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
     this.wasm = null;
     this.reportedRuntimeError = false;
     this.reportedInitError = false;
-    this.gain = this.sanitizeGain(options?.processorOptions?.initialGain ?? 0.3);
     this.pendingCommands = [];
     this.playback = null;
     this.graphInitialized = false;
@@ -62,8 +61,9 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
         data.type === "player-play" || data.type === "player-pause") {
       this.playback.handle(data);
     } else if (data.type === "set-scheduler-gain") {
-      this.gain = this.sanitizeGain(data.gain);
-      this.applyGain();
+      if (!this.wasm.set_scheduler_gain(Number(data.gain))) {
+        this.postError(`Scheduler gain ${data.gain} is outside 0..1`);
+      }
     }
   }
 
@@ -144,22 +144,9 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
   }
 
   applySchedulerState() {
-    this.applyGain();
     const pending = this.pendingCommands;
     this.pendingCommands = [];
     for (const command of pending) this.dispatchCommand(command);
-  }
-
-
-  applyGain() {
-    if (this.graphInitialized && typeof this.wasm.set_scheduler_gain === "function") {
-      this.wasm.set_scheduler_gain(this.gain);
-    }
-  }
-
-  sanitizeGain(value) {
-    const gain = Number(value);
-    return Number.isFinite(gain) ? Math.max(0, Math.min(1, gain)) : 0.3;
   }
 
   process(_inputs, outputs) {
