@@ -29,7 +29,7 @@ fn gen_pattern() -> @cqc.Generator[String] {
 test "prop: a pattern renders exactly its cycles at its tempo, then the tail" {
   let bank = @bank.files()
   let gen = gen_bpm().zip(
-    gen_pattern().zip(@cqc.int_range(1, 2).zip(@cqc.int_range(0, 3))),
+    gen_pattern().zip(@cqc.int_range(1, 3).zip(@cqc.int_range(0, 4))),
   )
   @qc.quick_check(
     @qc.forall(gen, t => {
@@ -96,8 +96,8 @@ fn gen_song() -> @cqc.Generator[(String, Array[(String, Int32)])] {
   gen_pattern()
   .array_with_size(3)
   .flat_map(bodies => {
-    @cqc.int_range(1, 3).flat_map(count => {
-      @cqc.int_range(1, 2)
+    @cqc.int_range(1, 4).flat_map(count => {
+      @cqc.int_range(1, 3)
       .array_with_size(count)
       .map(lengths => {
         let sections = lengths.mapi((i, n) => ("s\{i}", n))
@@ -117,7 +117,7 @@ fn gen_song() -> @cqc.Generator[(String, Array[(String, Int32)])] {
 test "prop: a song's sections are its parts in order, tiling the song up to the tail" {
   let bank = @bank.files()
   @qc.quick_check(
-    @qc.forall(gen_song().zip(@cqc.int_range(0, 2)), t => {
+    @qc.forall(gen_song().zip(@cqc.int_range(0, 3)), t => {
       let ((text, expected), tenths) = t
       let r = rendered(text, bank, tail_seconds=tenths.to_double() / 10.0) catch {
         _ => return false
@@ -184,7 +184,7 @@ test "prop: a refused score is not rendered, and carries check's refusal" {
 test "prop: onsets count every note played, each chord tone once" {
   let bank = @bank.files()
   let gen = @cqc.int_range(1, 8).zip(
-    @cqc.int_range(1, 2).zip(@cqc.elements([false, true])),
+    @cqc.int_range(1, 3).zip(@cqc.elements([false, true])),
   )
   @qc.quick_check(
     @qc.forall(gen, t => {
@@ -207,7 +207,7 @@ test "prop: onsets count every note played, each chord tone once" {
 ///|
 test "prop: a render stops at a missing sample or an endless score, and names it" {
   let recorded = @sounds.recorded()
-  let gen = gen_pattern().zip(@cqc.int_range(-1, recorded.length() - 1))
+  let gen = gen_pattern().zip(@cqc.int_range(-1, recorded.length()))
   @qc.quick_check(
     @qc.forall(gen, t => {
       let (pattern, missing) = t
@@ -258,7 +258,7 @@ test "prop: cycles are positive and a tail lasts its seconds up to an hour, roun
 test "prop: cycles that cut a song short keep only the parts begun, cut at the end" {
   let bank = @bank.files()
   @qc.quick_check(
-    @qc.forall(gen_song().zip(@cqc.int_range(1, 3)), t => {
+    @qc.forall(gen_song().zip(@cqc.int_range(1, 4)), t => {
       let ((text, expected), cycles) = t
       let r = rendered(text, bank, cycles~) catch { _ => return false }
       let cycle = 2 * @render.RATE

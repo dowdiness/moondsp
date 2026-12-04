@@ -6,8 +6,8 @@ test "prop: a position's line and UTF-16 column are those of the line it falls i
   let gen = @cqc.int_range(1, 5)
     .flat_map(count => gen_line.array_with_size(count))
     .flat_map(lines => {
-      @cqc.int_range(0, lines.length() - 1).flat_map(line => {
-        @cqc.int_range(0, lines[line].length()).map(column => {
+      @cqc.int_range(0, lines.length()).flat_map(line => {
+        @cqc.int_range(0, lines[line].length() + 1).map(column => {
           (lines, line, column)
         })
       })
