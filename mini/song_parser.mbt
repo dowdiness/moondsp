@@ -491,6 +491,54 @@ fn song_section_id(name : String) -> @identity.SectionId {
 }
 
 ///|
+pub fn section_name(id : @identity.SectionId) -> String? {
+  id
+  .value()
+  .strip_prefix("section:")
+  .bind(text => identity_name(text.to_owned()))
+}
+
+///|
+pub fn part_name(id : @identity.OccurrenceId) -> String? {
+  identity_name(id.value())
+}
+
+///|
+fn identity_name(text : String) -> String? {
+  let name = StringBuilder()
+  let mut at = 0
+  while at < text.length() {
+    if text[at] == '.' {
+      let mut end_ = at + 1
+      let mut code = 0
+      while end_ < text.length() && text[end_] != '.' && code <= 0xFFFF {
+        let digit = text[end_].to_int()
+        code = code * 16 +
+          (if digit >= '0'.to_int() && digit <= '9'.to_int() {
+            digit - '0'.to_int()
+          } else if digit >= 'a'.to_int() && digit <= 'f'.to_int() {
+            digit - 'a'.to_int() + 10
+          } else {
+            return None
+          })
+        end_ += 1
+      }
+      guard end_ < text.length() && text[end_] == '.' && code <= 0xFFFF else {
+        return None
+      }
+      name.write_char(code.unsafe_to_char())
+      at = end_ + 1
+    } else {
+      name.write_char(text[at].unsafe_to_char())
+      at += 1
+    }
+  }
+  let name = name.to_string()
+  guard identity_text(name) == text else { return None }
+  Some(name)
+}
+
+///|
 /// `name` in the identity alphabet: code units outside it, and `.` itself,
 /// are written as unpadded lowercase hex between dots (`.e9.`), so distinct names stay distinct and a name
 /// already in the alphabet without `.` is unchanged.

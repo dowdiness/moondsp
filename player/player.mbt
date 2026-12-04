@@ -289,6 +289,11 @@ fn Session::score(self : Session) -> Score? {
 }
 
 ///|
+pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
+  self.scheduler.max_query_window()
+}
+
+///|
 /// Compile frozen Mini input into a score this player can accept: the input
 /// must fit the work this player admits at every tempo it supports.
 pub fn Player::compile(
@@ -300,15 +305,17 @@ pub fn Player::compile(
   let compiled = input.compile(query_window=window) catch {
     problem => raise InvalidSource(problem)
   }
-  let snapshot = match compiled.material() {
+  let (snapshot, occurrences) = match compiled.material() {
     Pattern(snapshot) =>
-      @scheduler.PlaybackSnapshot::pattern(snapshot.playback())
-    Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
+      (@scheduler.PlaybackSnapshot::pattern(snapshot.playback()), [])
+    Song(song, repeat) =>
+      (@scheduler.PlaybackSnapshot::song(song, repeat~), occurrences_of(song))
   }
   {
     tempo: score_tempo(compiled.bpm()).value,
     snapshot,
     work: Admitted(window),
+    occurrences,
   }
 }
 
@@ -321,9 +328,57 @@ fn score_tempo(bpm : Double) -> Tempo raise ScoreError {
 }
 
 ///|
-/// What this player requires of any score it accepts. A compiled score must
-/// have been admitted for a window at least as long as this player's, so a
-/// score compiled by a player with shorter blocks cannot overrun this one.
+pub struct Cue {
+  priv player : Player
+  priv accepted : AcceptedScore
+}
+
+///|
+pub fn Cue::player(self : Cue) -> Player {
+  self.player
+}
+
+///|
+pub fn Cue::score(self : Cue) -> Score {
+  self.accepted.score
+}
+
+///|
+#derive(Eq, Debug)
+pub suberror StartError {
+  StartFaulted(FaultReason)
+}
+
+///|
+pub fn StartError::message(self : StartError) -> String {
+  let StartFaulted(reason) = self
+  reason.message()
+}
+
+///|
+pub fn Cue::start(self : Cue) -> Unit raise StartError {
+  if self.player.session is Fault(reason) {
+    raise StartFaulted(reason)
+  }
+  self.player.begin(self.accepted)
+}
+
+///|
+fn Player::begin(self : Player, accepted : AcceptedScore) -> Unit {
+  accepted.start.start()
+  self.reverb.reset()
+  self.session = Playing(accepted)
+}
+
+///|
+/// A compiled score must have been admitted for a window at least as long as
+/// this player's, so a score compiled by a player with shorter blocks cannot
+/// overrun this one.
+pub fn Player::cue(self : Player, score : Score) -> Cue raise AdmissionError {
+  { player: self, accepted: self.admit(score), }
+}
+
+///|
 fn Player::admit(
   self : Player,
   score : Score,
@@ -404,10 +459,7 @@ pub fn Player::restart(
   if self.session is Fault(reason) {
     raise Faulted(reason)
   }
-  let accepted = self.admit(score)
-  accepted.start.start()
-  self.reverb.reset()
-  self.session = Playing(accepted)
+  self.begin(self.admit(score))
 }
 
 ///|
@@ -575,9 +627,7 @@ pub fn Player::state(self : Player) -> PlayState {
 ///|
 /// Kind of the accepted score; `None` when there is none.
 pub fn Player::mode(self : Player) -> ScoreKind? {
-  self.session
-  .score()
-  .map(score => if score.snapshot.is_song() { Song } else { Pattern })
+  self.session.score().map(score => score.kind())
 }
 
 ///|

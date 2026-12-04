@@ -12,8 +12,7 @@ fn browser_plays_offline_render(
   )
   player.set_gain(0.3)
   let samples = @render.render(
-    player,
-    player.compile(@mini.PlaybackInput::text(source)),
+    player.cue(player.compile(@mini.PlaybackInput::text(source))),
     @render.Frames((blocks * 128).to_int64()),
   )
   assert_true(@browser.init_scheduler_graph(128))

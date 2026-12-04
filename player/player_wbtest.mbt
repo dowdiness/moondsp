@@ -955,3 +955,46 @@ test "prop: a player hands back only finite samples" {
     max_success=60,
   )
 }
+
+///|
+test "prop: a compiled score reads back its kind, tempo and occurrences in part order" {
+  let player = test_player()
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let seed = (seed >> 1).reinterpret_as_int()
+      let bpm = seed % 200 + 30
+      let count = seed / 200 % 4
+      let lengths = [ for i in 0..<count => (seed >> (i + 10)) % 2 + 1 ]
+      let order = [ for i in 0..<count => (i + seed / 800) % count ]
+      let text = if count == 0 {
+        "bpm(\{bpm});\nnote(\"60\")"
+      } else {
+        let sections = lengths
+          .mapi((i, n) => "section(\"s\{i}\",\{n},note(\"60\"))")
+          .join(",")
+        let parts = order.mapi((i, j) => "part(\"p\{i}\",\"s\{j}\")").join(",")
+        "song(bpm(\{bpm}),\{sections},\{parts})"
+      }
+      let score = player.compile(@mini.PlaybackInput::text(text))
+      let mut start = @pattern.Rational::from_int(0)
+      let expected = order.mapi((i, j) => {
+        let end_ = start + @pattern.Rational::from_int(lengths[j])
+        let span = @pattern.TimeSpan(start, end_)
+        start = end_
+        (("p\{i}", "section:s\{j}"), span)
+      })
+      assert_eq(score.bpm(), bpm.to_double())
+      assert_eq(score.kind(), if count == 0 { Pattern } else { Song })
+      assert_eq(
+        score
+        .occurrences()
+        .iter()
+        .map(o => ((o.id.value(), o.section.value()), o.span))
+        .collect(),
+        expected,
+      )
+      true
+    },
+    max_success=100,
+  )
+}

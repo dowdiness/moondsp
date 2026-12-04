@@ -24,7 +24,11 @@ pub fn parse_snapshot(String) -> Result[@pattern.UntrackedPatternSnapshot[@score
 
 pub fn parse_song(String) -> Result[ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]], String]
 
+pub fn part_name(@identity.OccurrenceId) -> String?
+
 pub fn project_notation_nodes(String, String) -> Result[@json.Json, String]
+
+pub fn section_name(@identity.SectionId) -> String?
 
 pub fn vocabulary() -> Vocabulary
 

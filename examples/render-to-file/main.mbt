@@ -4,7 +4,6 @@ fn main {
     @player.ScoreError::InvalidSource(problem) => println(problem.to_string())
     @render.FramesOutOfRange =>
       println("the render is longer than one array of samples holds")
-    @render.RenderError::Admission(error) => println(error.message())
     @render.RenderError::Faulted(reason) => println(reason.message())
     CannotRead(path) => println("could not read " + path)
     error => println("render-to-file: \{error}")
@@ -74,7 +73,7 @@ fn run(args : Array[String]) -> Unit raise {
     }
     @render.Frames(end_sample + RATE.to_int64())
   }
-  let samples = @render.render(player, score, frames)
+  let samples = @render.render(player.cue(score), frames)
   let bytes = @wav.encode(
     format=PcmI16,
     sample_rate=RATE,

@@ -50,8 +50,7 @@ test "a render is the player's own blocks, left first, cut to the frames asked f
   let length = BLOCK * 7 + 104
   let rendering = player(gain=0.3)
   let samples = @render.render(
-    rendering,
-    compile(rendering, source),
+    rendering.cue(compile(rendering, source)),
     @render.Frames(length.to_int64()),
   )
   assert_eq(samples.length(), length * 2)
@@ -79,8 +78,7 @@ test "a song's end sample, plus a tail, renders its releases and reverb" {
   }
   let tail = RATE / 2
   let samples = @render.render(
-    rendering,
-    score,
+    rendering.cue(score),
     @render.Frames(end_sample + tail.to_int64()),
   )
   assert_true(rendering.state() is Ended)
@@ -99,27 +97,25 @@ test "frames are a count that one array of stereo samples holds" {
   }
   let rendering = player()
   let score = compile(rendering, "note(\"60\")")
-  assert_eq(@render.render(rendering, score, @render.Frames(0L)).length(), 0)
+  assert_eq(
+    @render.render(rendering.cue(score), @render.Frames(0L)).length(),
+    0,
+  )
 }
 
 ///|
-test "render's admission rejection is exhaustive and never starts the player" {
+test "cueing a score compiled for shorter blocks refuses it and leaves the player alone" {
   @qc.quick_check_fn_error(
     (seed : UInt32) => {
       let size = (seed % 128U).reinterpret_as_int() + 1
       let rendering = player(block_size=size + 1)
       let score = compile(player(block_size=size), "note(\"60\")")
-      let frames = @render.Frames((seed % 513U).to_int64())
       let refused = try {
-        ignore(@render.render(rendering, score, frames))
+        ignore(rendering.cue(score))
         false
       } catch {
-        Admission(error) =>
-          match error {
-            CompiledForShorterBlocks => true
-            TooManyMaterials | Unfit(_) | Faulted(_) => false
-          }
-        Faulted(_) => false
+        CompiledForShorterBlocks => true
+        TooManyMaterials | Unfit(_) | Faulted(_) => false
       }
       assert_true(refused)
       assert_true(rendering.state() is Empty)
@@ -127,5 +123,35 @@ test "render's admission rejection is exhaustive and never starts the player" {
       true
     },
     max_success=40,
+  )
+}
+
+///|
+test "prop: a cue leaves its player untouched until started, then plays as restart does" {
+  let sources = [
+    "note(\"60 [64 67]\").pan(\"0 1\").room(0.5)", "s(\"bd hh sd hh\")", "song(bpm(90),section(\"a\",1,chord(\"C Am\")),part(\"p\",\"a\"))",
+  ]
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let source = sources[(seed % 3U).reinterpret_as_int()]
+      let blocks = (seed / 3U % 6U).reinterpret_as_int() + 1
+      let cued = player()
+      let cue = cued.cue(compile(cued, source))
+      assert_true(cued.state() is Empty)
+      assert_eq(cued.sample_position(), 0.0)
+      cue.start()
+      let restarted = player()
+      restarted.restart(compile(restarted, source))
+      for _ in 0..<blocks {
+        assert_eq(cued.process(), restarted.process())
+        for i in 0..<BLOCK {
+          assert_eq(cued.left_sample(i), restarted.left_sample(i))
+          assert_eq(cued.right_sample(i), restarted.right_sample(i))
+        }
+      }
+      assert_eq(cued.state(), restarted.state())
+      true
+    },
+    max_success=20,
   )
 }

@@ -8,6 +8,24 @@ pub struct Score {
   priv tempo : @scheduler.Tempo
   priv snapshot : @scheduler.PlaybackSnapshot
   priv work : ScoreWork
+  priv occurrences : Array[Occurrence]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct Occurrence {
+  id : @identity.OccurrenceId
+  section : @identity.SectionId
+  span : @pattern.TimeSpan
+}
+
+///|
+fn[C] occurrences_of(song : @song.Song[C]) -> Array[Occurrence] {
+  song
+  .occurrences()
+  .iter()
+  .map(o => { id: o.id(), section: o.section().id(), span: o.span(), })
+  .collect()
 }
 
 ///|
@@ -33,6 +51,7 @@ pub fn Score::pattern(
     work: CallerAnswers,
     tempo: tempo.value,
     snapshot: @scheduler.PlaybackSnapshot::pattern(pattern),
+    occurrences: [],
   }
 }
 
@@ -50,6 +69,7 @@ pub fn[C : @song.SongContent] Score::song(
     work: CallerAnswers,
     tempo: tempo.value,
     snapshot: @scheduler.PlaybackSnapshot::song(song, repeat~),
+    occurrences: occurrences_of(song),
   }
 }
 
@@ -71,6 +91,25 @@ pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
 ///|
 pub fn Tempo::bpm(self : Tempo) -> Double {
   self.value.bpm()
+}
+
+///|
+pub fn Score::kind(self : Score) -> ScoreKind {
+  if self.snapshot.is_song() {
+    Song
+  } else {
+    Pattern
+  }
+}
+
+///|
+pub fn Score::bpm(self : Score) -> Double {
+  self.tempo.bpm()
+}
+
+///|
+pub fn Score::occurrences(self : Score) -> ArrayView[Occurrence] {
+  self.occurrences[:]
 }
 
 ///|
