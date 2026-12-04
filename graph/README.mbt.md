@@ -59,11 +59,11 @@ against it; a graph without controls is compiled from
 `BoundTemplate::of(graph, [])`. Bind once and reuse the template when creating
 multiple runtime instances, such as the slots in a voice pool.
 
-Analysis consumes a named authoring document and preserves its ordered
-snapshot, including drafts that cannot execute. Compilation builds a checked
-internal program before allocating runtime state.
-The program retains authoring order, feedback routing and compile context; each
-runtime instance owns its mutable parameters and histories.
+Analysis consumes a named authoring document, including drafts that cannot
+execute, and positions its nodes the same way whatever order they were
+declared or edited in. Compilation builds a checked internal program before
+allocating runtime state. The program retains feedback routing and compile
+context; each runtime instance owns its mutable parameters and histories.
 
 ```mbt check
 ///|
@@ -199,7 +199,8 @@ for the current parameter matrix and validation rules.
 ## Channels
 
 A compiled graph owns its output: `process` renders one block into it, and
-`left()` and `right()` give channel 0 and channel 1, the same buffer for a
+`left()` and `right()` give channel 0 and channel 1 as read-only
+`BufferView`s, the same buffer for a
 mono output. `channels()` is `Mono` or `Stereo`, inferred at compile. Read the
 buffers after each `process`; the next one overwrites them, so do not keep
 their samples across blocks. An owner that needs a channel count states it

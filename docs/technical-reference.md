@@ -664,15 +664,18 @@ The current repository already implements:
 - one graph type for every output channel count: `Dsp::channels()` is the
   count compile inferred. The graph owns its output: `process(context)`
   renders one block of the context's block size into it, and `left()` and
-  `right()` give channel 0 and channel 1 (one buffer, the same for both, on a
-  mono output). The block's samples are followed by zeros up to the compiled
+  `right()` give channel 0 and channel 1 as read-only `BufferView`s (the same
+  buffer for both on a mono output). The block's samples are followed by
+  zeros up to the compiled
   capacity, with non-finite samples replaced by 0.0; a block of no samples or
   more than the compiled capacity renders silence. Owners read the buffers
   after `process` and do not keep their samples across blocks: the next
   `process` overwrites them. Stereo, mixed-channel, and mono `z^-1` feedback
   loops are accepted
-- input nodes may be declared in authoring order; the compiler topologically
-  sorts reachable nodes from a single terminal output node
+- a document's entries may come in any order: analysis positions the named
+  nodes the same way whatever order they were declared or edited in, so they
+  fold, bind and compile alike; compile sorts reachable nodes from a single
+  terminal output node
 - `Dsp::compile(BoundTemplate[K], DspContext, channels? : Channels) -> Dsp[K]
   raise GraphCompileError` is the compile entry point; the error names the
   nodes involved. Given `channels`, compile raises `WrongChannels` when the
@@ -1174,7 +1177,7 @@ hot_swap.queue_swap(replacement).unwrap()
 hot_swap.process(context)
 ```
 
-`hot_swap.left()` and `hot_swap.right()` give its output: buffers the hot
+`hot_swap.left()` and `hot_swap.right()` give its output as read-only views of buffers the hot
 swap owns, sized by the graph's channel count, the same ones before, during
 and after a swap.
 
