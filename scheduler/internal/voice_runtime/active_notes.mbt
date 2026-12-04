@@ -172,17 +172,23 @@ pub fn ActiveNotes::remove_matching(
 }
 
 ///|
-/// The matching voices of `instrument`.
-pub fn ActiveNotes::matching_voices(
+/// Choose the matching voices of `instrument` in `selection`, a selection of
+/// that instrument's pool; `None` when each sounds, otherwise why not.
+/// Allocates nothing.
+pub fn ActiveNotes::select_voices(
   self : ActiveNotes,
   matches : (@model.VoiceOrigin) -> Bool,
   instrument : Int32,
-  pools : Array[@voice.VoicePool],
-) -> Array[(@voice.VoicePool, @voice.VoiceHandle)] {
-  [
-    for note in self.notes if note.instrument == instrument &&
-    matches(note.origin()) => (pools[note.instrument], note.handle())
-  ]
+  selection : @voice.VoiceSelection,
+) -> @voice.VoiceControlError? {
+  for note in self.notes {
+    if note.instrument == instrument &&
+      matches(note.origin()) &&
+      selection.push(note.handle()) is Some(error) {
+      return Some(error)
+    }
+  }
+  None
 }
 
 ///|

@@ -8,7 +8,7 @@ import {
 // Values
 
 // Errors
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) suberror GraphCompileError {
   MissingOutput
   MultipleOutputs
@@ -18,6 +18,8 @@ pub(all) suberror GraphCompileError {
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)
   WrongChannels(String, Channels, Channels)
 }
+pub fn GraphCompileError::equal(Self, Self) -> Bool
+pub fn GraphCompileError::not_equal(Self, Self) -> Bool
 pub fn GraphCompileError::output(Self, &Logger) -> Unit
 pub fn GraphCompileError::to_repr(Self) -> @debug.Repr
 pub fn GraphCompileError::to_string(Self) -> String

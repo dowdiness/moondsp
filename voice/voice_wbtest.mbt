@@ -97,3 +97,33 @@ test "compact_allocation_orders preserves relative voice age" {
   // After compaction, next_allocation_order should be small (4 active voices -> 4)
   assert_true(pool.next_allocation_order <= 5)
 }
+
+///|
+test "compacted allocation orders keep the sounding voices' age order and steal the oldest" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
+  let nodes = GraphDocument::of([
+    ("level", DspNode::constant(440.0)),
+    ("out", DspNode::output("level")),
+  ])
+  let pool = unbound_pool(nodes, ctx, max_voices=4)
+  let handles = Array::makei(3, _ => start(pool, no_controls()).unwrap())
+  pool.slots[handles[0].slot()].allocation_order = 900
+  pool.slots[handles[1].slot()].allocation_order = 40
+  pool.slots[handles[2].slot()].allocation_order = 7000
+  ignore(pool.kill(handles[1]))
+  set_next_allocation_order(pool, @int.MAX_VALUE - 1)
+  let newest = start(pool, no_controls()).unwrap()
+  @debug.assert_eq(newest.slot(), handles[1].slot())
+  @debug.assert_eq(
+    [handles[0], handles[2], newest].map(handle => {
+      pool.slots[handle.slot()].allocation_order
+    }),
+    [0, 1, 2],
+  )
+  @debug.assert_eq(pool.next_allocation_order, 3)
+  let fourth = start(pool, no_controls()).unwrap()
+  @debug.assert_eq(pool.slots[fourth.slot()].allocation_order, 3)
+  let stealing = start(pool, no_controls()).unwrap()
+  @debug.assert_eq(stealing.slot(), handles[0].slot())
+  assert_true(pool.voice_state(handles[0]) is VoiceState::Idle)
+}

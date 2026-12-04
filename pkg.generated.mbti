@@ -12,8 +12,6 @@ import {
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(@voice.VoicePool, @voice.VoiceHandle)], @graph.ControlBatch[@control.Control]) -> @voice.VoiceControlError?
-
 pub fn effective_sample_count(@dsp.DspContext, @dsp.AudioBuffer) -> Int32
 
 pub fn[T : @dsp.FilterSym] exit_deliverable() -> T
@@ -196,6 +194,8 @@ pub using @voice {type VoicePool}
 pub using @voice {type VoicePoolError}
 
 pub using @voice {type VoiceRejection}
+
+pub using @voice {type VoiceSelection}
 
 pub using @voice {type VoiceState}
 

@@ -129,7 +129,13 @@ test "voice pools refuse stereo templates and keep their own" {
   ) catch {
     error => Err(error)
   }
-  guard refused is Err(CompileRejected) else { fail("expected refusal") }
+  guard refused is Err(error) else { fail("expected refusal") }
+  @debug.assert_eq(
+    error,
+    @voice.VoicePoolError::CompileRejected(
+      WrongChannels("out", Mono, Stereo),
+    ),
+  )
   let mono = unbound(
     AnalyzedGraph::analyze(
       GraphDocument::of([
@@ -144,7 +150,12 @@ test "voice pools refuse stereo templates and keep their own" {
   ) catch {
     error => Err(error)
   }
-  guard replaced is Err(CompileRejected) else { fail("expected refusal") }
+  @debug.assert_eq(
+    replaced,
+    Err(@voice.VoicePoolError::CompileRejected(
+      WrongChannels("out", Mono, Stereo),
+    )),
+  )
   assert_true(start(pool, fixed([])) is Some(_))
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
@@ -668,4 +679,124 @@ impl @control.ControlSource for LpfBus with fn reader(_, key) {
     Lpf => Some((_, _) => @control.ControlValue::of(0.25))
     _ => None
   }
+}
+
+///|
+/// A pool of one voice whose note holds a level of 1 until its gate closes,
+/// then falls silent within one block.
+fn held_level_pool(
+  ctx : DspContext,
+) -> (@voice.VoicePool, BoundTemplate[@control.Control]) raise {
+  let template = gated(
+    AnalyzedGraph::analyze(
+      GraphDocument::of([
+        ("level", DspNode::constant(1.0)),
+        (
+          "env",
+          DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001),
+        ),
+        ("amp", DspNode::mul("level", "env")),
+        ("out", DspNode::output("amp")),
+      ]),
+    ),
+    [ControlBinding::graph(key=@control.Control::Gain, node="level", param=Value)],
+  )
+  (@voice.VoicePool(template, ctx, max_voices=1), template)
+}
+
+///|
+test "staged voice controls that write the template's gate slot are refused and the voice holds" {
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
+  let left = AudioBuffer::filled(8)
+  let right = AudioBuffer::filled(8)
+  for closing in [0.0, 1.0] {
+    let (pool, template) = held_level_pool(ctx)
+    let handle = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
+    pool.process(ctx, left, right)
+    let batch = @graph.ControlBatch(2)
+    batch.push(template.slot(Gain).unwrap(), 0.5)
+    batch.push(template.slot(Gate).unwrap(), closing)
+    assert_true(pool.apply_voice_controls(handle, batch) is Some(Graph))
+    @debug.assert_eq(
+      pool.last_rejection(),
+      Some(Graph(UnknownKey(@control.Control::Gate, entry=Some(1)))),
+    )
+    ignore(pool.note_off(@voice.NoteStart().handle()))
+    let selection = @voice.VoiceSelection(pool)
+    assert_true(selection.push(handle) is None)
+    assert_true(selection.apply(batch) is Some(Graph))
+    @debug.assert_eq(
+      pool.last_rejection(),
+      Some(Graph(UnknownKey(@control.Control::Gate, entry=Some(1)))),
+    )
+    for _ in 0..<4 {
+      left.fill(0.0)
+      right.fill(0.0)
+      pool.process(ctx, left, right)
+    }
+    assert_true(pool.voice_state(handle) is Active)
+    let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
+    assert_true(left.all(x => (x - centre).abs() < 0.000001))
+  }
+}
+
+///|
+test "a chosen voice that stops sounding before its selection applies is refused, and no chosen voice changes" {
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
+  let template = gated(
+    AnalyzedGraph::analyze(
+      GraphDocument::of([
+        ("level", DspNode::constant(1.0)),
+        (
+          "env",
+          DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001),
+        ),
+        ("amp", DspNode::mul("level", "env")),
+        ("out", DspNode::output("amp")),
+      ]),
+    ),
+    [ControlBinding::graph(key=@control.Control::Gain, node="level", param=Value)],
+  )
+  let pool = @voice.VoicePool(template, ctx, max_voices=2)
+  let kept = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
+  let killed = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
+  let selection = @voice.VoiceSelection(pool)
+  assert_true(selection.push(kept) is None)
+  assert_true(selection.push(killed) is None)
+  assert_true(selection.push(kept) is None)
+  @debug.assert_eq(selection.length(), 2)
+  assert_true(pool.kill(killed) is None)
+  let batch = @graph.ControlBatch(1)
+  batch.push(pool.slot(Gain).unwrap(), 0.5)
+  assert_true(selection.apply(batch) is Some(InvalidVoiceHandle))
+  @debug.assert_eq(pool.last_rejection(), Some(InvalidVoiceHandle(killed)))
+  let left = AudioBuffer::filled(8)
+  let right = AudioBuffer::filled(8)
+  pool.process(ctx, left, right)
+  let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
+  assert_true(left.all(x => (x - centre).abs() < 0.000001))
+  selection.clear()
+  @debug.assert_eq(selection.length(), 0)
+  assert_true(selection.push(killed) is Some(InvalidVoiceHandle))
+  assert_true(selection.push(kept) is None)
+  assert_true(selection.apply(batch) is None)
+  left.fill(0.0)
+  pool.process(ctx, left, right)
+  assert_true(left.all(x => (x - 0.5 * centre).abs() < 0.000001))
+}
+
+///|
+test "a note start no note has written names no voice of any pool" {
+  let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
+  let pool = held_level_pool(ctx).0
+  let unstarted = @voice.NoteStart().handle()
+  assert_true(start(pool, Map::from_array([(@control.Control::Gain, 1.0)])) is Some(_))
+  assert_true(pool.voice_state(unstarted) is Idle)
+  assert_true(pool.note_off(unstarted) is Some(InvalidVoiceHandle))
+  assert_true(pool.kill(unstarted) is Some(InvalidVoiceHandle))
+  assert_true(
+    @voice.VoiceSelection(pool).push(unstarted) is Some(InvalidVoiceHandle),
+  )
+  assert_true(pool.followed_key(unstarted, 0) is None)
+  @debug.assert_eq(pool.active_voice_count(), 1)
 }

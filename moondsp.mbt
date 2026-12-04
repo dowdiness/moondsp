@@ -136,7 +136,7 @@ pub using @voice {
   type VoiceHandle,
   type VoicePoolError,
   type VoiceState,
-  apply_controls_to_voices,
+  type VoiceSelection,
 }
 
 ///|

@@ -504,9 +504,9 @@ impl @control.ControlSource for Onset with fn reader(_, _) {
 }
 
 ///|
-/// A pool of 4 voices whose notes set the oscillator's pitch and the
-/// filter's cutoff and gate the envelope.
-fn onset_pool(context : @dsp.DspContext) -> @voice.VoicePool {
+/// A voice whose notes set the oscillator's pitch and the filter's cutoff
+/// and gate the envelope.
+fn onset_template() -> @graph.BoundTemplate[@control.Control] {
   let graph = @graph.AnalyzedGraph::analyze(
     document([
       ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
@@ -544,7 +544,13 @@ fn onset_pool(context : @dsp.DspContext) -> @voice.VoicePool {
   ]) catch {
     _ => abort("bind voice")
   }
-  @voice.VoicePool(template, context, max_voices=4) catch {
+  template
+}
+
+///|
+/// A pool of 4 voices of `onset_template`.
+fn onset_pool(context : @dsp.DspContext) -> @voice.VoicePool {
+  @voice.VoicePool(onset_template(), context, max_voices=4) catch {
     _ => abort("pool")
   }
 }
@@ -703,6 +709,103 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     right.fill(0.0)
     pool.process(context, left, right)
     sum = sum + right.get(33)
+  }
+  sum
+}
+
+///|
+/// Three sounding voices of `onset_template`, the onset values of the last
+/// note staying in `onset`.
+fn sounding_voices(
+  pool : @voice.VoicePool,
+  onset : Onset,
+) -> FixedArray[@voice.VoiceHandle] {
+  let start = @voice.NoteStart()
+  FixedArray::makei(3, i => {
+    onset.values[0] = 48.0 + i.to_double()
+    onset.values[1] = 800.0
+    guard pool.note_on(onset, start) is None else { abort("note_on") }
+    start.handle()
+  })
+}
+
+///|
+/// Three sounding voices take a batch of pitch and cutoff staged again every
+/// block with changing values: one voice alone, then all three through a
+/// selection chosen again every block.
+pub fn voice_controls(blocks : Int32) -> Double {
+  let context = context()
+  let pool = onset_pool(context)
+  let handles = sounding_voices(pool, Onset::{ values: FixedArray::make(2, 0.0) })
+  let note = pool.slot(Note).unwrap()
+  let cutoff = pool.slot(Lpf).unwrap()
+  let batch = @graph.ControlBatch(2)
+  let selection = @voice.VoiceSelection(pool)
+  let left = @dsp.AudioBuffer::filled(128)
+  let right = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    batch.clear()
+    batch.push(note, 50.0 + (i % 12).to_double())
+    batch.push(cutoff, 600.0 + (i % 9).to_double() * 100.0)
+    guard pool.apply_voice_controls(handles[i % 3], batch) is None else {
+      abort("apply_voice_controls")
+    }
+    selection.clear()
+    for handle in handles {
+      guard selection.push(handle) is None else { abort("push") }
+    }
+    guard selection.apply(batch) is None else { abort("apply") }
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + left.get(17)
+  }
+  sum
+}
+
+///|
+/// `voice_controls`, but every batch is refused: every other one writes the
+/// gate, the rest a cutoff above Nyquist, and a stale handle is chosen.
+pub fn voice_controls_rejected(blocks : Int32) -> Double {
+  let context = context()
+  let template = onset_template()
+  let pool = @voice.VoicePool(template, context, max_voices=4) catch {
+    _ => abort("pool")
+  }
+  let handles = sounding_voices(pool, Onset::{ values: FixedArray::make(2, 0.0) })
+  let note = pool.slot(Note).unwrap()
+  let cutoff = pool.slot(Lpf).unwrap()
+  let gate = template.slot(Gate).unwrap()
+  let unstarted = @voice.NoteStart().handle()
+  let batch = @graph.ControlBatch(2)
+  let selection = @voice.VoiceSelection(pool)
+  let left = @dsp.AudioBuffer::filled(128)
+  let right = @dsp.AudioBuffer::filled(128)
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    batch.clear()
+    batch.push(note, 50.0 + (i % 12).to_double())
+    if i % 2 == 0 {
+      batch.push(gate, (i % 4 / 2).to_double())
+    } else {
+      batch.push(cutoff, 30000.0)
+    }
+    guard pool.apply_voice_controls(handles[i % 3], batch) is Some(Graph) else {
+      abort("rejected apply_voice_controls")
+    }
+    selection.clear()
+    for handle in handles {
+      guard selection.push(handle) is None else { abort("push") }
+    }
+    guard selection.apply(batch) is Some(Graph) &&
+      selection.push(unstarted) is Some(InvalidVoiceHandle) else {
+      abort("rejected apply")
+    }
+    left.fill(0.0)
+    right.fill(0.0)
+    pool.process(context, left, right)
+    sum = sum + left.get(17)
   }
   sum
 }
