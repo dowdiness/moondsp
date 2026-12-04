@@ -17,6 +17,7 @@ options(
         "render_every_node_kind",
         "render_feedback",
         "render_hot_swap",
+        "read_outputs",
         "tick_demo",
         "keyed_set",
         "keyed_set_rejected",
