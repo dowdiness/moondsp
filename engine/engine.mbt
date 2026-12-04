@@ -46,7 +46,14 @@ pub fn[K] GraphEngine::GraphEngine(
   context : @dsp.DspContext,
   capacity~ : Int32 = 16,
 ) -> GraphEngine[K] raise GraphEngineError {
-  let raw = @lifecycle.Engine::Engine(context, @graph.Dsp::process, capacity~) catch {
+  let raw = @lifecycle.Engine::Engine(
+    context,
+    (graph : @graph.Dsp[K], context) => {
+      graph.process(context)
+      graph.left()
+    },
+    capacity~,
+  ) catch {
     error => raise lifecycle_error(error)
   }
   { context, raw, }

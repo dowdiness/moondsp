@@ -102,7 +102,6 @@ priv enum CrackleProbeStreamState {
     @moondsp.Waveform,
     @moondsp.PhaseStep,
     @moondsp.Dsp[Unit],
-    FixedArray[@moondsp.AudioBuffer],
     @moondsp.Oscillator,
   )
   StreamVoicePool(
@@ -314,7 +313,6 @@ pub fn crackle_probe_stream_init(
       input.freq_hz,
       input.step,
       context,
-      output,
     )
   } else if input.route_id == 6 {
     crackle_probe_stream_voice_pool_state(
@@ -405,8 +403,9 @@ pub fn crackle_probe_stream_process() -> Bool {
               )
               0
             }
-            StreamCompiled(waveform, step, graph, outputs, reference_osc) => {
-              graph.process(context, outputs)
+            StreamCompiled(waveform, step, graph, reference_osc) => {
+              graph.process(context)
+              crackle_probe_copy_buffer(graph.left(), output, block_size)
               reference_osc.process_waveform(
                 context~,
                 output=reference,
@@ -672,22 +671,15 @@ fn crackle_probe_run_compiled(
 ) -> Bool {
   match
     crackle_probe_stream_compiled_state(
-      route_id, waveform, freq_hz, step, context, output,
+      route_id, waveform, freq_hz, step, context,
     ) {
-    Some(
-      StreamCompiled(
-        stream_waveform,
-        stream_step,
-        graph,
-        outputs,
-        reference_osc,
-      ),
-    ) => {
+    Some(StreamCompiled(stream_waveform, stream_step, graph, reference_osc)) => {
       let mut has_previous = false
       let mut previous_output = 0.0
       let mut previous_reference = 0.0
       for block in 0..<block_count {
-        graph.process(context, outputs)
+        graph.process(context)
+        crackle_probe_copy_buffer(graph.left(), output, block_size)
         reference_osc.process_waveform(
           context~,
           output=reference,
@@ -833,7 +825,6 @@ fn crackle_probe_stream_compiled_state(
   freq_hz : Double,
   step : @moondsp.PhaseStep,
   context : @moondsp.DspContext,
-  output : @moondsp.AudioBuffer,
 ) -> CrackleProbeStreamState? {
   let document = match route_id {
     2 =>
@@ -885,7 +876,7 @@ fn crackle_probe_stream_compiled_state(
     crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
     return None
   }
-  Some(StreamCompiled(waveform, step, graph, [output], @moondsp.Oscillator()))
+  Some(StreamCompiled(waveform, step, graph, @moondsp.Oscillator()))
 }
 
 ///|

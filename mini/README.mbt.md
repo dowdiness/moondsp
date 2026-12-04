@@ -134,8 +134,8 @@ binding survives only while its declaration stays uniquely provable. Ambiguity,
 undefined names, opaque preceding scope, and deletion retire the binding; undo
 does not revive it.
 
-`prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
-`DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
+`prepare_playback()` returns a `PreparedPlayback` (a frozen `PlaybackInput` and,
+for a song, its parts' `outline`) or a version-tagged `DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
 its captured text/version/source witnesses; subsequent edits or disposal do not
 change it. `compile()` returns a `CompiledPlayback`: its `bpm()` and its
 `material()`, a `CompiledMaterial` that is a tracked pattern snapshot or a

@@ -1,2 +1,2 @@
 ///|
-using @slot {type GraphSlot, type MonoOut, type StereoOut}
+using @slot {type GraphSlot}

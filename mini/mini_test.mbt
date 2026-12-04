@@ -594,7 +594,7 @@ fn draft_snapshot(
   draft : @mini.Draft,
 ) -> @pattern.TrackedPatternSnapshot[@score.ScoreEvent] raise {
   let input = match draft.prepare_playback() {
-    Ok(input) => input
+    Ok({ input, .. }) => input
     Err(diagnostic) => fail(diagnostic.problem().to_string())
   }
   guard input.lower().material() is Pattern(snapshot) else {
@@ -673,7 +673,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
 test "Draft same-text replacement is causal and frozen input is immutable" {
   let draft = @mini.Draft("note(\"60 60\")")
   let version = draft.state().version()
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.prepare_playback() is Ok({ input, .. }) else {
     fail("expected prepared input")
   }
   let old = draft_snapshot(draft).query(draft_arc())
@@ -1130,7 +1130,9 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
 ///|
 test "resetting a Draft does not invalidate a separately frozen playback input" {
   let draft = @mini.Draft("note(\"60\")")
-  guard draft.prepare_playback() is Ok(input) else { fail("expected input") }
+  guard draft.prepare_playback() is Ok({ input, .. }) else {
+    fail("expected input")
+  }
   let origin = draft_snapshot(draft).query(draft_arc())[0].origin()
   assert_true(draft.reset("note(\"62\")") is Ok(_))
   assert_true(draft.locate_origin(origin) is Unavailable(SourceReset))
@@ -1147,7 +1149,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   let text = "bpm(72); song(section(\"intro\",1,s(\"bd\")),part(\"intro1\",\"intro\")).repeat()"
   edit_draft(draft, 0, draft.state().text().length(), text)
   assert_true(draft.state().tracking() is Song)
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.prepare_playback() is Ok({ input, .. }) else {
     fail("valid song preparation failed")
   }
   let compiled = input.lower()

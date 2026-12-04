@@ -431,10 +431,10 @@ fn compile_stereo(document : @graph.GraphDocument) -> @graph.Dsp[Ctl] {
 /// Process a mono compiled graph for N blocks, return all samples.
 fn run_mono(compiled : @graph.Dsp[Ctl], num_blocks : Int32) -> Array[Double] {
   let context = prop_context()
-  let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
+  let output = compiled.left()
   let samples : Array[Double] = Array(capacity=num_blocks * PROP_BLOCK_SIZE)
   for _block = 0; _block < num_blocks; _block = _block + 1 {
-    compiled.process(context, [output])
+    compiled.process(context)
     for s = 0; s < PROP_BLOCK_SIZE; s = s + 1 {
       samples.push(output.get(s))
     }
@@ -449,8 +449,8 @@ fn run_stereo(
   num_blocks : Int32,
 ) -> (Array[Double], Array[Double]) {
   let context = prop_context()
-  let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
-  let right = AudioBuffer::filled(PROP_BLOCK_SIZE)
+  let left = compiled.left()
+  let right = compiled.right()
   let left_samples : Array[Double] = Array(
     capacity=num_blocks * PROP_BLOCK_SIZE,
   )
@@ -458,7 +458,7 @@ fn run_stereo(
     capacity=num_blocks * PROP_BLOCK_SIZE,
   )
   for _block = 0; _block < num_blocks; _block = _block + 1 {
-    compiled.process(context, [left, right])
+    compiled.process(context)
     for s = 0; s < PROP_BLOCK_SIZE; s = s + 1 {
       left_samples.push(left.get(s))
       right_samples.push(right.get(s))
@@ -509,11 +509,11 @@ test "prop: mono ADSR graph — compile twice, process identically" {
         compiled_b.set(Ctl::Gate("env"), 1.0) is Some(_) {
         return false
       }
-      let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
+      let out_a = compiled_a.left()
+      let out_b = compiled_b.left()
       let attack_identical = for _block in 0..<PROP_NUM_BLOCKS; same = true {
-        compiled_a.process(context, [out_a])
-        compiled_b.process(context, [out_b])
+        compiled_a.process(context)
+        compiled_b.process(context)
         if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
           continue false
         }
@@ -528,8 +528,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       let release_identical = for
         _block in 0..<PROP_NUM_BLOCKS
         same = attack_identical {
-        compiled_a.process(context, [out_a])
-        compiled_b.process(context, [out_b])
+        compiled_a.process(context)
+        compiled_b.process(context)
         if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
           continue false
         }
@@ -587,11 +587,11 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       let compiled_a = try! @graph.Dsp::compile(controlled(document), context)
       let compiled_b = try! @graph.Dsp::compile(controlled(document), context)
       let new_gain = 0.05 + (s / 13 % 18).to_double() * 0.05
-      let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
+      let out_a = compiled_a.left()
+      let out_b = compiled_b.left()
       // Process one block, then retune, then process again
-      compiled_a.process(context, [out_a])
-      compiled_b.process(context, [out_b])
+      compiled_a.process(context)
+      compiled_b.process(context)
       if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
         return false
       }
@@ -601,8 +601,8 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
         is Some(_) {
         return false
       }
-      compiled_a.process(context, [out_a])
-      compiled_b.process(context, [out_b])
+      compiled_a.process(context)
+      compiled_b.process(context)
       buffers_identical(out_a, out_b, PROP_BLOCK_SIZE)
     },
     max_success=200,
@@ -652,11 +652,9 @@ test "prop: runtime param update is deterministic across compilations" {
         is Some(_) {
         return false
       }
-      let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      compiled_a.process(context, [out_a])
-      compiled_b.process(context, [out_b])
-      buffers_identical(out_a, out_b, PROP_BLOCK_SIZE)
+      compiled_a.process(context)
+      compiled_b.process(context)
+      buffers_identical(compiled_a.left(), compiled_b.left(), PROP_BLOCK_SIZE)
     },
     max_success=200,
   )
@@ -671,8 +669,6 @@ test "prop: runtime control variants are deterministic" {
       let s = prop_seed(seed)
       let variant = s % 3
       let context = prop_context()
-      let out_a = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let out_b = AudioBuffer::filled(PROP_BLOCK_SIZE)
       match variant {
         0 => {
           // Biquad cutoff + Q update
@@ -695,8 +691,8 @@ test "prop: runtime control variants are deterministic" {
           ])
           let ca = try! @graph.Dsp::compile(controlled(document), context)
           let cb = try! @graph.Dsp::compile(controlled(document), context)
-          ca.process(context, [out_a])
-          cb.process(context, [out_b])
+          ca.process(context)
+          cb.process(context)
           if ca.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff)
             is Some(_) ||
             cb.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff)
@@ -705,9 +701,9 @@ test "prop: runtime control variants are deterministic" {
             cb.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) is Some(_) {
             return false
           }
-          ca.process(context, [out_a])
-          cb.process(context, [out_b])
-          buffers_identical(out_a, out_b, PROP_BLOCK_SIZE)
+          ca.process(context)
+          cb.process(context)
+          buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE)
         }
         1 => {
           // Delay time update
@@ -729,8 +725,8 @@ test "prop: runtime control variants are deterministic" {
           ])
           let ca = try! @graph.Dsp::compile(controlled(document), context)
           let cb = try! @graph.Dsp::compile(controlled(document), context)
-          ca.process(context, [out_a])
-          cb.process(context, [out_b])
+          ca.process(context)
+          cb.process(context)
           if ca.set(
               Ctl::Param("delay", @graph.GraphParam::DelayTime),
               new_delay.to_double() / PROP_SAMPLE_RATE,
@@ -743,9 +739,9 @@ test "prop: runtime control variants are deterministic" {
             is Some(_) {
             return false
           }
-          ca.process(context, [out_a])
-          cb.process(context, [out_b])
-          buffers_identical(out_a, out_b, PROP_BLOCK_SIZE)
+          ca.process(context)
+          cb.process(context)
+          buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE)
         }
         _ => {
           // Gate on/off transitions
@@ -765,18 +761,18 @@ test "prop: runtime control variants are deterministic" {
             cb.set(Ctl::Gate("env"), 1.0) is Some(_) {
             return false
           }
-          ca.process(context, [out_a])
-          cb.process(context, [out_b])
-          if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
+          ca.process(context)
+          cb.process(context)
+          if !buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE) {
             return false
           }
           if ca.set(Ctl::Gate("env"), 0.0) is Some(_) ||
             cb.set(Ctl::Gate("env"), 0.0) is Some(_) {
             return false
           }
-          ca.process(context, [out_a])
-          cb.process(context, [out_b])
-          buffers_identical(out_a, out_b, PROP_BLOCK_SIZE)
+          ca.process(context)
+          cb.process(context)
+          buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE)
         }
       }
     },
@@ -794,8 +790,8 @@ test "prop: mono graphs produce finite output" {
     fn(seed : Int32) {
       let document = gen_mono_graph(seed)
       let compiled = compile_mono(document)
-      let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      compiled.process(prop_context(), [output])
+      let output = compiled.left()
+      compiled.process(prop_context())
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
         if !is_finite(output.get(s)) {
           break false
@@ -815,9 +811,9 @@ test "prop: stereo graphs produce finite output" {
     fn(seed : Int32) {
       let document = gen_stereo_graph(seed)
       let compiled = compile_stereo(document)
-      let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let right = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      compiled.process(prop_context(), [left, right])
+      let left = compiled.left()
+      let right = compiled.right()
+      compiled.process(prop_context())
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
         if !is_finite(left.get(s)) || !is_finite(right.get(s)) {
           break false
@@ -838,10 +834,10 @@ test "prop: mono feedback graphs produce finite output" {
       let document = gen_mono_feedback_graph(seed)
       let compiled = compile_mono(document)
       let context = prop_context()
-      let output = AudioBuffer::filled(PROP_BLOCK_SIZE)
+      let output = compiled.left()
       // Process multiple blocks — feedback can diverge over time
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
-        compiled.process(context, [output])
+        compiled.process(context)
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {
           if !is_finite(output.get(s)) {
             break false
@@ -869,10 +865,10 @@ test "prop: stereo feedback graphs produce finite output" {
       let document = gen_stereo_feedback_graph(seed)
       let compiled = compile_stereo(document)
       let context = prop_context()
-      let left = AudioBuffer::filled(PROP_BLOCK_SIZE)
-      let right = AudioBuffer::filled(PROP_BLOCK_SIZE)
+      let left = compiled.left()
+      let right = compiled.right()
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
-        compiled.process(context, [left, right])
+        compiled.process(context)
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {
           if !is_finite(left.get(s)) || !is_finite(right.get(s)) {
             break false

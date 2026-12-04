@@ -11,9 +11,9 @@ test "compiled dsp renders an oscillator gain clip chain" {
     ("out", @graph.DspNode::output("clip")),
   ])
   let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
+  let output = compiled.left()
 
-  compiled.process(context, [output])
+  compiled.process(context)
 
   @debug.assert_eq(output.get(0), ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
@@ -33,9 +33,9 @@ test "compiled dsp noise graph stays bounded and non-zero" {
     ("out", @graph.DspNode::output("noise")),
   ])
   let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
+  let output = compiled.left()
 
-  compiled.process(context, [output])
+  compiled.process(context)
 
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
   assert_true(
@@ -64,10 +64,10 @@ test "compiled dsp applies adsr envelope through multiply" {
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
   ])
   let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+  let output = compiled.left()
 
   assert_true(compiled.set(Ctl::Gate("env"), 1.0) is None)
-  compiled.process(context, [output])
+  compiled.process(context)
 
   @debug.assert_eq(output.get(0), UNIT_SAMPLE)
   @debug.assert_eq(output.get(1), ADSR_SUSTAIN_LEVEL)
@@ -75,7 +75,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   @debug.assert_eq(output.get(3), ADSR_SUSTAIN_LEVEL)
 
   assert_true(compiled.set(Ctl::Gate("env"), 0.0) is None)
-  compiled.process(context, [output])
+  compiled.process(context)
 
   @debug.assert_eq(output.get(0), 0.125)
   @debug.assert_eq(output.get(1), ZERO_SAMPLE)
@@ -103,9 +103,9 @@ test "compiled dsp applies low-pass biquad in graph" {
     ("out", @graph.DspNode::output("filter")),
   ])
   let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
+  let output = compiled.left()
 
-  compiled.process(context, [output])
+  compiled.process(context)
 
   assert_true(output.get(0) > ZERO_SAMPLE)
   assert_true(output.get(0) < UNIT_SAMPLE)
@@ -115,25 +115,63 @@ test "compiled dsp applies low-pass biquad in graph" {
 }
 
 ///|
-test "compiled dsp silences when runtime block exceeds compiled capacity" {
-  let compile_context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=SMALL_BLOCK_SIZE,
+/// After a block of any size, whatever block came before, `left` and
+/// `right` hold the samples a twin rendering one sample at a time gives,
+/// then zeros; a block longer than the compiled block size is all zeros and
+/// advances nothing.
+fn block_then_zeros_holds(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let stereo = gen.next(2) == 0
+  let graph_seed = gen.next(1 << 30)
+  let document = match (stereo, gen.next(2) == 0) {
+    (false, false) => gen_mono_graph(graph_seed)
+    (false, true) => gen_mono_feedback_graph(graph_seed)
+    (true, false) => gen_stereo_graph(graph_seed)
+    (true, true) => gen_stereo_feedback_graph(graph_seed)
+  }
+  let ctx = channels_context()
+  let capacity = ctx.block_size()
+  let blocks = ctx.shorter_blocks()
+  let longer = DspContext(
+    sample_rate=ctx.sample_rate(),
+    block_size=capacity + 1 + gen.next(capacity),
   )
-  let runtime_context = DspContext(
-    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
-    block_size=LARGE_BLOCK_SIZE,
+  let template = unbound(@graph.AnalyzedGraph::analyze(document))
+  let dsp = @graph.Dsp::compile(template, ctx)
+  let twin = @graph.Dsp::compile(template, ctx)
+  let left = dsp.left()
+  let right = dsp.right()
+  for index in 0..<6 {
+    let size = match gen.next(4) {
+      _ if index == 0 => capacity
+      0 => longer.block_size()
+      _ => gen.next(capacity + 1)
+    }
+    dsp.process(if size > capacity { longer } else { blocks[size] })
+    for i in 0..<capacity {
+      let (want_left, want_right) = if i < size && size <= capacity {
+        twin.process(blocks[1])
+        (twin.left().get(0), twin.right().get(0))
+      } else {
+        (0.0, 0.0)
+      }
+      guard (left.get(i) - want_left).abs() <=
+        0.000000001 * (1.0 + want_left.abs()) &&
+        (right.get(i) - want_right).abs() <=
+        0.000000001 * (1.0 + want_right.abs()) else {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: a block renders its samples then zeros, and a block past the compiled size renders silence" {
+  @qc.quick_check_fn(
+    seed => block_then_zeros_holds(seed) catch { _ => false },
+    max_success=200,
   )
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(QUARTER_SAMPLE)),
-    ("out", @graph.DspNode::output("src")),
-  ])
-  let compiled = @graph.Dsp::compile(controlled(document), compile_context)
-  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE, init=UNIT_SAMPLE)
-
-  compiled.process(runtime_context, [output])
-
-  assert_true(output.every(sample => sample == ZERO_SAMPLE))
 }
 
 ///|
@@ -148,9 +186,9 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
     ("out", @graph.DspNode::output("osc")),
   ])
   let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+  let output = compiled.left()
 
-  compiled.process(context, [output])
+  compiled.process(context)
 
   @debug.assert_eq(output.get(0), ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
@@ -171,9 +209,9 @@ test "compiled dsp: FM oscillator with modulated frequency" {
     ("out", @graph.DspNode::output("carrier")),
   ])
   let compiled = @graph.Dsp::compile(controlled(document), context)
-  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
+  let output = compiled.left()
 
-  compiled.process(context, [output])
+  compiled.process(context)
 
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
 }

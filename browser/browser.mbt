@@ -7,8 +7,8 @@
 /// ## Expected call pattern
 ///
 /// 1. **`init_*_graph(sample_rate, block_size)`** -- call once from the main
-///    thread before audio starts. This allocates the graph, context, and
-///    output buffers.
+///    thread before audio starts. This allocates the graph and context; the
+///    graph owns its output buffers.
 /// 2. **`process_*_block(...)`** -- call from the AudioWorklet `process()`
 ///    callback (audio thread). Must not overlap with any other call on the
 ///    same graph variant.

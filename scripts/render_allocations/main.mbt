@@ -169,19 +169,18 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     context,
   )
   guard mono_dsp.set((), 1.0) is None else { abort("gate") }
-  let out = @dsp.AudioBuffer::filled(128)
-  let left = @dsp.AudioBuffer::filled(128)
-  let right = @dsp.AudioBuffer::filled(128)
-  let outs : FixedArray[@dsp.AudioBuffer] = [out]
-  let sides : FixedArray[@dsp.AudioBuffer] = [left, right]
+  let out = mono_dsp.left()
+  let left = stereo_dsp.left()
+  let right = stereo_dsp.right()
+  let mixed = mixdown_dsp.left()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    mono_dsp.process(context, outs)
+    mono_dsp.process(context)
     sum = sum + out.get(5)
-    stereo_dsp.process(context, sides)
+    stereo_dsp.process(context)
     sum = sum + left.get(9) + right.get(99)
-    mixdown_dsp.process(context, outs)
-    sum = sum + out.get(77)
+    mixdown_dsp.process(context)
+    sum = sum + mixed.get(77)
   }
   sum
 }
@@ -200,11 +199,10 @@ pub fn render_feedback(blocks : Int32) -> Double {
     context,
   )
   guard dsp.has_feedback_edges() else { abort("no feedback edge") }
-  let out = @dsp.AudioBuffer::filled(128)
-  let outs : FixedArray[@dsp.AudioBuffer] = [out]
+  let out = dsp.left()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    dsp.process(context, outs)
+    dsp.process(context)
     sum = sum + out.get(31)
   }
   sum
@@ -243,16 +241,14 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   guard stereo_swap.queue_swap(panned(saw, 0.5)) is Ok(_) else {
     abort("stereo swap")
   }
-  let out = @dsp.AudioBuffer::filled(128)
-  let left = @dsp.AudioBuffer::filled(128)
-  let right = @dsp.AudioBuffer::filled(128)
-  let outs : FixedArray[@dsp.AudioBuffer] = [out]
-  let sides : FixedArray[@dsp.AudioBuffer] = [left, right]
+  let out = swap.left()
+  let left = stereo_swap.left()
+  let right = stereo_swap.right()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    swap.process(context, outs)
+    swap.process(context)
     sum = sum + out.get(64)
-    stereo_swap.process(context, sides)
+    stereo_swap.process(context)
     sum = sum + left.get(32) + right.get(96)
   }
   sum
@@ -310,14 +306,13 @@ pub fn keyed_set(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
   let gain = slot(dsp, 0)
-  let out = @dsp.AudioBuffer::filled(128)
-  let outs : FixedArray[@dsp.AudioBuffer] = [out]
+  let out = dsp.left()
   let mut sum = 0.0
   for i in 0..<blocks {
     guard dsp.write(gain, 0.25 + (i % 4).to_double() * 0.125) is None else {
       abort("write")
     }
-    dsp.process(context, outs)
+    dsp.process(context)
     sum = sum + out.get(17)
   }
   sum
@@ -358,8 +353,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
   let context = context()
   let dsp = filtered(context)
   let cutoff = slot(dsp, 0)
-  let out = @dsp.AudioBuffer::filled(128)
-  let outs : FixedArray[@dsp.AudioBuffer] = [out]
+  let out = dsp.left()
   let mut sum = 0.0
   for i in 0..<blocks {
     if i % 2 == 0 {
@@ -373,7 +367,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
         abort("rejected write")
       }
     }
-    dsp.process(context, outs)
+    dsp.process(context)
     sum = sum + out.get(17)
   }
   sum
@@ -386,12 +380,11 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   let batch = @graph.ControlBatch(2)
   batch.push(slot(dsp, 0), 0.75)
   batch.push(slot(dsp, 1), 330.0)
-  let out = @dsp.AudioBuffer::filled(128)
-  let outs : FixedArray[@dsp.AudioBuffer] = [out]
+  let out = dsp.left()
   let mut sum = 0.0
   for _ in 0..<blocks {
     guard dsp.set_all(batch) is None else { abort("set_all") }
-    dsp.process(context, outs)
+    dsp.process(context)
     sum = sum + out.get(17)
   }
   sum
@@ -405,15 +398,14 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let gain = slot(dsp, 0)
   let frequency = slot(dsp, 1)
   let batch = @graph.ControlBatch(2)
-  let out = @dsp.AudioBuffer::filled(128)
-  let outs : FixedArray[@dsp.AudioBuffer] = [out]
+  let out = dsp.left()
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
     batch.push(gain, 0.25 + (i % 4).to_double() * 0.125)
     batch.push(frequency, 220.0 + (i % 7).to_double() * 10.0)
     guard dsp.set_all(batch) is None else { abort("set_all") }
-    dsp.process(context, outs)
+    dsp.process(context)
     sum = sum + out.get(17)
   }
   sum

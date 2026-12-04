@@ -1064,20 +1064,24 @@ pub fn Draft::reset(
 }
 
 ///|
-pub fn Draft::prepare_playback(
-  self : Draft,
-) -> Result[PlaybackInput, DraftDiagnostic] {
-  match self.analysis.diagnostic() {
-    Some(diagnostic) => Err(diagnostic)
-    None => Ok(PlaybackInput(self.input, self.at, self.sources))
-  }
+pub struct PreparedPlayback {
+  input : PlaybackInput
+  outline : Array[PartOutline]
 }
 
 ///|
-pub fn Draft::song_outline(self : Draft) -> Array[PartOutline]? {
-  match self.analysis.parse() {
-    Parsed(source) => Some(source.outline)
-    Unparsable(_) => None
+pub fn Draft::prepare_playback(
+  self : Draft,
+) -> Result[PreparedPlayback, DraftDiagnostic] {
+  match self.analysis {
+    Unchecked(Unparsable(diagnostic))
+    | Checked(_, Unparsable(diagnostic))
+    | Checked(_, TooCostly(_, diagnostic)) => Err(diagnostic)
+    Unchecked(Parsed(source)) | Checked(_, Playable({ source, .. })) =>
+      Ok({
+        input: PlaybackInput(self.input, self.at, self.sources),
+        outline: source.outline,
+      })
   }
 }
 

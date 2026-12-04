@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AdmittedPlayback` whose `material()` is `Loop(LoopingPattern)` or
   `Song(...)`, and refuses a score that cannot loop with
   `OverLimit(EntryPeriod)` (`entry-period` in `moondsp check`).
+- `@mini.Draft::prepare_playback` returns `PreparedPlayback` instead of
+  `PlaybackInput`; read the input as `.input` (#408).
 - `@render.render(cue, frames)` plays a `@player.Cue` instead of a player and
   a score. `Player::cue(score)` judges whether the player can play the score
   without changing it, raising `AdmissionError`; `Cue::start()` plays it from
@@ -62,9 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `@player.Score::kind` and `Score::bpm` read a score's kind and tempo;
   `Player::query_window` is the window a score must be admitted for.
-- `@mini.Draft::song_outline` lists a Mini song's parts in time order as
-  `PartOutline`s (identity, part name, section name and span); a pattern has
-  an empty outline and unparsable text has none.
+- `@mini.Draft::prepare_playback` returns a `PreparedPlayback`: the
+  `PlaybackInput` and the song's `outline`, its parts in time order as
+  `PartOutline`s (identity, part name, section name and span), from the same
+  parse; a pattern has an empty outline (#408).
 - `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports
   whether the live editor and a player accept a Mini score (#377).
 - `moondsp render <file>` renders a score to 32-bit float WAV with the
@@ -201,6 +204,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it outside `graph/`. The `NodeFoldable`, `NodeStateful` and `NodeEditable`
   traits and `DspNode::is_foldable`, `fold_value`, `is_stateful`,
   `can_insert_after` and `can_delete` are removed.
+
+- **Breaking:** a graph owns its output (#349 step 11). `Dsp`, `DspHotSwap`
+  and `DspTopologyController` take `process(context)` and give the block
+  through `left()` and `right()`, channel 0 and channel 1; a mono output's
+  `right()` is its `left()`. A block renders the context's block size, then
+  zeros up to the compiled capacity; the shortest caller buffer no longer
+  bounds it, and the abort on a wrong buffer count is gone. A hot swap's
+  buffers stay the same across swaps. Read the buffers after `process`; the
+  next one overwrites them. `is_voice_finished` judges the output after
+  non-finite samples are replaced, so an idle voice whose output was only
+  non-finite is finished. Voices, graph engines and the browser graph slots
+  read the graph's buffers instead of allocating their own.
 
 - A compiled graph runs each node's arithmetic from one definition, whether
   or not it has feedback (#349 step 15); feedback graphs run only the nodes

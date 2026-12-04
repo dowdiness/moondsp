@@ -284,11 +284,9 @@ test "B8: GraphBuilder::analyze ≡ AnalyzedGraph::analyze(builder.document())" 
   )
   let compiled_a = @graph.Dsp::compile(unbound(template_a), ctx)
   let compiled_b = @graph.Dsp::compile(unbound(template_b), ctx)
-  let buf_a = @dsp.AudioBuffer::filled(128)
-  let buf_b = @dsp.AudioBuffer::filled(128)
-  compiled_a.process(ctx, [buf_a])
-  compiled_b.process(ctx, [buf_b])
+  compiled_a.process(ctx)
+  compiled_b.process(ctx)
   for i in 0..<128 {
-    @debug.assert_eq(buf_a.get(i), buf_b.get(i))
+    @debug.assert_eq(compiled_a.left().get(i), compiled_b.left().get(i))
   }
 }

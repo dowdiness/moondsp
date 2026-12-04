@@ -24,6 +24,9 @@ pub struct CompiledGraph {
   priv cycle_until : Int32
   /// Each tap lane's last sample of the previous block.
   priv held : FixedArray[Double]
+  /// The output's first and last channel lanes, one lane for a mono output.
+  priv left : AudioBuffer
+  priv right : AudioBuffer
   /// The samples the last block rendered; 0 after a clear.
   priv mut rendered : Int32
   priv mut last_sanitized_count : Int32
@@ -38,6 +41,19 @@ pub fn CompiledGraph::compile_sample_rate(self : CompiledGraph) -> Double {
 /// The output's channel count.
 pub fn CompiledGraph::channels(self : CompiledGraph) -> Channels {
   self.channels[self.nodes.length() - 1]
+}
+
+///|
+/// The output's channel 0 as the last block rendered it.
+pub fn CompiledGraph::left(self : CompiledGraph) -> AudioBuffer {
+  self.left
+}
+
+///|
+/// The output's channel 1 as the last block rendered it; for a mono output,
+/// the buffer `left` gives.
+pub fn CompiledGraph::right(self : CompiledGraph) -> AudioBuffer {
+  self.right
 }
 
 ///|
@@ -100,6 +116,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     )
   })
   let (cycle_from, cycle_until) = self.cycle_span()
+  let output = lane_of[node_count - 1]
   {
     compile_sample_rate,
     template: self.nodes,
@@ -113,6 +130,8 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     cycle_from,
     cycle_until,
     held: FixedArray::make(lane_count - tap_lanes, 0.0),
+    left: lanes[output],
+    right: lanes[output + self.channels[node_count - 1].width() - 1],
     rendered: 0,
     last_sanitized_count: 0,
   }

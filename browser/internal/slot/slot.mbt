@@ -1,122 +1,25 @@
 ///|
-/// Shared lifecycle scaffolding for browser graph variants.
-///
-/// `Output` is a two-method capability trait — the only methods whose
-/// signatures are uniform across mono and stereo. Structurally-different
-/// sample accessors live on concrete `MonoOut` / `StereoOut` types,
-/// preserving compile-time shape safety.
+/// Shared lifecycle scaffolding for browser graph variants. Each variant
+/// reads its samples from the buffers its graph owns.
 
 ///|
-pub trait Output {
-  fn reset(Self) -> Unit
-  fn allocate(Self, block_size : Int32) -> Unit
-}
-
-///|
-/// Single-buffer output used by mono graph variants. `outputs` is built once
-/// and handed to `process` every block; `allocate` and `reset` only replace
-/// its buffer.
-pub struct MonoOut {
-  priv outputs : FixedArray[@moondsp.AudioBuffer]
-}
-
-///|
-pub fn MonoOut::MonoOut() -> MonoOut {
-  { outputs: [@moondsp.AudioBuffer::filled(0)], }
-}
-
-///|
-pub impl Output for MonoOut with fn reset(self) {
-  self.outputs[0] = @moondsp.AudioBuffer::filled(0)
-}
-
-///|
-pub extend MonoOut with Output::{reset, allocate}
-
-///|
-pub impl Output for MonoOut with fn allocate(self, n) {
-  self.outputs[0] = @moondsp.AudioBuffer::filled(n)
-}
-
-///|
-/// The one-buffer array a mono graph renders into.
-pub fn MonoOut::outputs(self : MonoOut) -> FixedArray[@moondsp.AudioBuffer] {
-  self.outputs
-}
-
-///|
-pub fn MonoOut::sample(self : MonoOut, index : Int32) -> Double {
-  checked_sample(index, self.outputs[0])
-}
-
-///|
-/// Paired-buffer output used by stereo graph variants: `outputs` holds the
-/// left then the right buffer, built once like `MonoOut`'s.
-pub struct StereoOut {
-  priv outputs : FixedArray[@moondsp.AudioBuffer]
-}
-
-///|
-pub fn StereoOut::StereoOut() -> StereoOut {
-  {
-    outputs: [@moondsp.AudioBuffer::filled(0), @moondsp.AudioBuffer::filled(0)],
-  }
-}
-
-///|
-pub impl Output for StereoOut with fn reset(self) {
-  self.outputs[0] = @moondsp.AudioBuffer::filled(0)
-  self.outputs[1] = @moondsp.AudioBuffer::filled(0)
-}
-
-///|
-pub extend StereoOut with Output::{reset, allocate}
-
-///|
-pub impl Output for StereoOut with fn allocate(self, n) {
-  self.outputs[0] = @moondsp.AudioBuffer::filled(n)
-  self.outputs[1] = @moondsp.AudioBuffer::filled(n)
-}
-
-///|
-/// The left-then-right array a stereo graph renders into.
-pub fn StereoOut::outputs(self : StereoOut) -> FixedArray[@moondsp.AudioBuffer] {
-  self.outputs
-}
-
-///|
-/// Concrete stereo API — NOT on the trait. Type-safe: calling
-/// `mono.left_sample(i)` would fail to compile.
-pub fn StereoOut::left_sample(self : StereoOut, index : Int32) -> Double {
-  checked_sample(index, self.outputs[0])
-}
-
-///|
-pub fn StereoOut::right_sample(self : StereoOut, index : Int32) -> Double {
-  checked_sample(index, self.outputs[1])
-}
-
-///|
-/// Generic slot parameterised by graph type `T` and output shape `O`.
-/// Holds the uniform 5-Ref scaffolding and drives rate/block caching.
-pub struct GraphSlot[T, O] {
+/// Generic slot parameterised by graph type `T`.
+/// Holds the uniform 4-Ref scaffolding and drives rate/block caching.
+pub struct GraphSlot[T] {
   graph : @ref.Ref[T?]
   context : @ref.Ref[@moondsp.DspContext?]
-  output : O
   priv sample_rate : @ref.Ref[Double]
   priv block_size : @ref.Ref[Int32]
   priv compile : (@moondsp.DspContext) -> T?
 }
 
 ///|
-pub fn[T, O] GraphSlot::GraphSlot(
-  output~ : O,
+pub fn[T] GraphSlot::GraphSlot(
   compile~ : (@moondsp.DspContext) -> T?,
-) -> GraphSlot[T, O] {
+) -> GraphSlot[T] {
   {
     graph: Ref(None),
     context: Ref(None),
-    output,
     sample_rate: Ref(0.0),
     block_size: Ref(0),
     compile,
@@ -127,17 +30,15 @@ pub fn[T, O] GraphSlot::GraphSlot(
 /// Ensure the slot is initialized for the given rate/block.
 /// Returns true iff the slot is now ready to `process`.
 ///
-/// Invariant: after `ensure` returns true, graph/context/output/rate/block
-/// are all consistent. After it returns false, the slot is reset.
-/// Allocation happens BEFORE publishing graph/context so that a failing
-/// allocator leaves the slot cleared rather than half-initialized.
+/// Invariant: after `ensure` returns true, graph/context/rate/block are all
+/// consistent. After it returns false, the slot is reset.
 ///
 /// `on_rebuild` fires when the graph is actually rebuilt (not on cache
 /// hit or reset). Use it to reset variant-owned structural state
 /// (e.g. a `topo_edit_inserted` flag) whose validity is tied to the
 /// specific compiled graph instance.
-pub fn[T, O : Output] GraphSlot::ensure(
-  self : GraphSlot[T, O],
+pub fn[T] GraphSlot::ensure(
+  self : GraphSlot[T],
   rate : Double,
   block : Int32,
   on_rebuild~ : () -> Unit = fn() {  },
@@ -162,7 +63,6 @@ pub fn[T, O : Output] GraphSlot::ensure(
   }
   match (self.compile)(ctx) {
     Some(g) => {
-      self.output.allocate(block)
       self.graph.val = Some(g)
       self.context.val = Some(ctx)
       self.sample_rate.val = rate
@@ -178,29 +78,26 @@ pub fn[T, O : Output] GraphSlot::ensure(
 }
 
 ///|
-pub fn[T, O : Output] GraphSlot::reset(self : GraphSlot[T, O]) -> Unit {
+pub fn[T] GraphSlot::reset(self : GraphSlot[T]) -> Unit {
   self.graph.val = None
   self.context.val = None
-  self.output.reset()
   self.sample_rate.val = 0.0
   self.block_size.val = 0
 }
 
 ///|
-pub fn[T, O] GraphSlot::graph_val(self : GraphSlot[T, O]) -> T {
+pub fn[T] GraphSlot::graph_val(self : GraphSlot[T]) -> T {
   self.graph.val.unwrap()
 }
 
 ///|
-pub fn[T, O] GraphSlot::ctx_val(self : GraphSlot[T, O]) -> @moondsp.DspContext {
+pub fn[T] GraphSlot::ctx_val(self : GraphSlot[T]) -> @moondsp.DspContext {
   self.context.val.unwrap()
 }
 
 ///|
-/// Bounds-checked sample read. Returns 0.0 for out-of-bounds indices, which
-/// covers a reset or never-allocated (empty) buffer. Shared by
-/// `MonoOut::sample` / `StereoOut::*_sample`.
-fn checked_sample(index : Int32, buffer : @moondsp.AudioBuffer) -> Double {
+/// Bounds-checked sample read. Returns 0.0 for out-of-bounds indices.
+pub fn checked_sample(index : Int32, buffer : @moondsp.AudioBuffer) -> Double {
   if index >= 0 && index < buffer.length() {
     buffer.get(index)
   } else {

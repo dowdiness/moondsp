@@ -17,63 +17,57 @@ priv struct ExitDeliverable {
 }
 
 ///|
-let exit_deliverable : GraphSlot[ExitDeliverable, MonoOut] = GraphSlot(
-  output=MonoOut(),
-  compile=fn(ctx) {
-    guard compile_graph(
-        try! @moondsp.GraphDocument::of([
-          ("lfo_rate", @moondsp.DspNode::constant(2.0)),
-          (
-            "lfo",
-            @moondsp.DspNode::oscillator_from(
-              "lfo_rate",
-              @moondsp.Waveform::Sine,
-            ),
-          ),
-          ("range_offset", @moondsp.DspNode::constant(1.0)),
-          ("lfo_offset", @moondsp.DspNode::mix("lfo", "range_offset")),
-          ("range_scale", @moondsp.DspNode::constant(100.0)),
-          (
-            "scaled_modulation",
-            @moondsp.DspNode::mul("lfo_offset", "range_scale"),
-          ),
-          ("base_frequency", @moondsp.DspNode::constant(200.0)),
-          (
+let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(ctx) {
+  guard compile_graph(
+      try! @moondsp.GraphDocument::of([
+        ("lfo_rate", @moondsp.DspNode::constant(2.0)),
+        (
+          "lfo",
+          @moondsp.DspNode::oscillator_from("lfo_rate", @moondsp.Waveform::Sine),
+        ),
+        ("range_offset", @moondsp.DspNode::constant(1.0)),
+        ("lfo_offset", @moondsp.DspNode::mix("lfo", "range_offset")),
+        ("range_scale", @moondsp.DspNode::constant(100.0)),
+        (
+          "scaled_modulation",
+          @moondsp.DspNode::mul("lfo_offset", "range_scale"),
+        ),
+        ("base_frequency", @moondsp.DspNode::constant(200.0)),
+        (
+          "modulated_frequency",
+          @moondsp.DspNode::mix("scaled_modulation", "base_frequency"),
+        ),
+        (
+          "carrier",
+          @moondsp.DspNode::oscillator_from(
             "modulated_frequency",
-            @moondsp.DspNode::mix("scaled_modulation", "base_frequency"),
+            @moondsp.Waveform::Sine,
           ),
-          (
-            "carrier",
-            @moondsp.DspNode::oscillator_from(
-              "modulated_frequency",
-              @moondsp.Waveform::Sine,
-            ),
+        ),
+        (
+          "filter",
+          @moondsp.DspNode::biquad(
+            input="carrier",
+            mode=@moondsp.BiquadMode::LowPass,
+            cutoff_hz=800.0,
+            q=1.0,
           ),
-          (
-            "filter",
-            @moondsp.DspNode::biquad(
-              input="carrier",
-              mode=@moondsp.BiquadMode::LowPass,
-              cutoff_hz=800.0,
-              q=1.0,
-            ),
-          ),
-          ("master_gain", @moondsp.DspNode::gain("filter", 0.3)),
-          ("out", @moondsp.DspNode::output("master_gain")),
-        ]),
-        [("lfo_rate", Value), ("filter", Cutoff), ("master_gain", Amount)],
-        ctx,
-        Mono,
-      )
-      is Some(graph) &&
-      graph.slot("lfo_rate") is Some(lfo_rate) &&
-      graph.slot("filter") is Some(cutoff) &&
-      graph.slot("master_gain") is Some(gain) else {
-      return None
-    }
-    Some({ graph, lfo_rate, cutoff, gain, })
-  },
-)
+        ),
+        ("master_gain", @moondsp.DspNode::gain("filter", 0.3)),
+        ("out", @moondsp.DspNode::output("master_gain")),
+      ]),
+      [("lfo_rate", Value), ("filter", Cutoff), ("master_gain", Amount)],
+      ctx,
+      Mono,
+    )
+    is Some(graph) &&
+    graph.slot("lfo_rate") is Some(lfo_rate) &&
+    graph.slot("filter") is Some(cutoff) &&
+    graph.slot("master_gain") is Some(gain) else {
+    return None
+  }
+  Some({ graph, lfo_rate, cutoff, gain, })
+})
 
 ///|
 /// Initialize the exit deliverable graph: an LFO-modulated sine carrier
@@ -151,7 +145,7 @@ pub fn process_exit_deliverable_block(
       graph.last_rejection(),
     )
   }
-  graph.process(exit_deliverable.ctx_val(), exit_deliverable.output.outputs())
+  graph.process(exit_deliverable.ctx_val())
   clear_browser_error()
   true
 }
@@ -159,7 +153,10 @@ pub fn process_exit_deliverable_block(
 ///|
 /// Read one sample from the most recent exit deliverable output block.
 pub fn exit_deliverable_output_sample(index : Int32) -> Double {
-  exit_deliverable.output.sample(index)
+  match exit_deliverable.graph.val {
+    Some(exit) => @slot.checked_sample(index, exit.graph.left())
+    None => 0.0
+  }
 }
 
 ///|

@@ -1,12 +1,23 @@
 ///|
-/// Run the compiled graph for one block into `outputs`, one buffer per
-/// output channel: the samples up to the block size or the shortest buffer,
-/// then zeros. Aborts unless `outputs` has `channels()` buffers. Allocates
-/// nothing.
-pub fn[K] Dsp::process(
-  self : Dsp[K],
-  context : DspContext,
-  outputs : FixedArray[AudioBuffer],
-) -> Unit {
-  self.raw.process(context, outputs)
+/// Run the compiled graph for one block of the context's block size into
+/// the buffers `left` and `right` give: those samples, then zeros. A block
+/// of no samples or more than the compiled block size renders silence.
+/// Allocates nothing.
+pub fn[K] Dsp::process(self : Dsp[K], context : DspContext) -> Unit {
+  self.raw.process(context)
+}
+
+///|
+/// The output's channel 0 as the last `process` rendered it. Read it after
+/// each `process`; the next one overwrites it.
+pub fn[K] Dsp::left(self : Dsp[K]) -> AudioBuffer {
+  self.raw.left()
+}
+
+///|
+/// The output's channel 1 as the last `process` rendered it; for a mono
+/// output, the buffer `left` gives. Read it after each `process`; the next
+/// one overwrites it.
+pub fn[K] Dsp::right(self : Dsp[K]) -> AudioBuffer {
+  self.raw.right()
 }
