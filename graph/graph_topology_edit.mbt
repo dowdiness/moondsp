@@ -32,51 +32,69 @@ pub impl Show for GraphTopologyEditError with fn output(self, logger) {
 pub extend GraphTopologyEditError with Show::{to_string, output}
 
 ///|
-/// Apply this edit, edit `index` of its batch, to the internal document `raw`.
+/// Apply this edit, edit `index` of its batch, to the entries and retired
+/// names of a document's copy.
 fn GraphTopologyEdit::apply_to(
   self : GraphTopologyEdit,
-  raw : @authoring.GraphDocument,
+  entries : Map[String, @model.DspNode[String]],
+  retired : Map[String, Bool],
   index : Int32,
-) -> @authoring.GraphDocument raise GraphDocumentError {
+) -> Unit raise GraphDocumentError {
   match self {
     Insert(name, node) => {
-      guard @authoring.is_node_name(name) else { raise InvalidNodeId(name) }
-      guard raw.position(name) < 0 else {
+      guard is_node_name(name) else { raise InvalidNodeId(name) }
+      guard !entries.contains(name) else {
         raise Topology(index, DuplicateNode(name))
       }
-      guard !raw.contains_retired_node(name) else {
+      guard !retired.contains(name) else {
         raise Topology(index, RetiredNode(name))
       }
       node.check_params(name)
-      let end = raw.length()
-      match
-        by_position(node, input => {
-          if input == name {
-            end
-          } else {
-            raw.position(input)
-          }
-        }) {
-        Ok(resolved) => raw.insert(name, resolved)
-        Err(input) => raise Topology(index, UnknownInput(name, input))
+      entries[name] = node.node
+      if unknown_input(node.node, entries) is Some(input) {
+        raise Topology(index, UnknownInput(name, input))
       }
     }
     Replace(name, node) => {
-      let position = raw.position(name)
-      guard position >= 0 else { raise Topology(index, UnknownNode(name)) }
-      node.check_params(name)
-      match by_position(node, input => raw.position(input)) {
-        Ok(resolved) => raw.replace(position, resolved)
-        Err(input) => raise Topology(index, UnknownInput(name, input))
+      guard entries.contains(name) else {
+        raise Topology(index, UnknownNode(name))
       }
+      node.check_params(name)
+      if unknown_input(node.node, entries) is Some(input) {
+        raise Topology(index, UnknownInput(name, input))
+      }
+      entries[name] = node.node
     }
     Delete(name) => {
-      let position = raw.position(name)
-      guard position >= 0 else { raise Topology(index, UnknownNode(name)) }
-      guard raw.delete(position) is Some(deleted) else {
-        raise Topology(index, DeletedNodeHasNoInput(name))
+      guard entries.get(name) is Some(deleted) else {
+        raise Topology(index, UnknownNode(name))
       }
-      deleted
+      let first = match deleted.inputs() {
+        [input, ..] if input != name => Some(input)
+        _ => None
+      }
+      entries.remove(name)
+      let readers = entries
+        .iter()
+        .filter(entry => entry.1.inputs().contains(name))
+        .to_array()
+      match first {
+        Some(source) =>
+          for reader in readers {
+            entries[reader.0] = @model.map_node_inputs(reader.1, input => {
+              if input == name {
+                source
+              } else {
+                input
+              }
+            })
+          }
+        None =>
+          if !readers.is_empty() {
+            raise Topology(index, DeletedNodeHasNoInput(name))
+          }
+      }
+      retired[name] = true
     }
   }
 }

@@ -35,7 +35,7 @@ pub impl Show for ControlBindingError
 pub(all) suberror GraphDocumentError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
-  MissingNodeId(String)
+  UnknownInput(String, String)
   Topology(Int32, GraphTopologyEditError)
   InvalidParamValue(String, @vocab.GraphParam, Double)
 }

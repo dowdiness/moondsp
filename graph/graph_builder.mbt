@@ -196,9 +196,8 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
 ) -> T? {
   let results : Map[String, T?] = Map([])
   let read = (input : String) => results.get(input).bind(value => value)
-  for entry in document.entries() {
-    let (name, node) = entry
-    let value : T? = match node.node {
+  for name, node in document.entries {
+    let value : T? = match node {
       Constant(value~) => Some(@dsp.ArithSym::constant(value))
       OscillatorFrom(input~, waveform~, phase=None) =>
         read(input).map(v => @dsp.DspSym::oscillator(v, waveform))

@@ -1,20 +1,34 @@
 ///|
-test "GraphDocument::of rejects a missing input reference" {
-  let mut missing = ""
-  try
-    ignore(
-      @graph.GraphDocument::of([
-        ("unused", @graph.DspNode::constant(QUARTER_SAMPLE)),
-        ("amp", @graph.DspNode::gain("missing", HALF_GAIN)),
-      ]),
-    )
-  catch {
-    @graph.GraphDocumentError::MissingNodeId(name) => missing = name
-    _ => ()
-  } noraise {
-    _ => ()
+/// A document whose nodes read names drawn from its own and one absent
+/// name: `of` accepts it exactly when every input names an entry, and
+/// otherwise names the first entry reading an absent name, and that name.
+fn unknown_input_names_reader(seed : Int32) -> Bool {
+  let gen = ChannelsGen(seed)
+  let names = Array::makei(1 + gen.next(6), i => "n\{i}")
+  let candidates = names.copy()
+  candidates.push("ghost")
+  let entries = names.map(name => {
+    (name, edit_node(gen, candidates, outputs=true, stereo=true))
+  })
+  let mut wanted = None
+  for entry in entries {
+    if entry.1.inputs().iter().find_first(input => !names.contains(input))
+      is Some(input) {
+      wanted = Some((entry.0, input))
+      break
+    }
   }
-  @debug.assert_eq(missing, "missing")
+  try @graph.GraphDocument::of(edit_entries(entries)) catch {
+    UnknownInput(reader, input) => wanted == Some((reader, input))
+    _ => false
+  } noraise {
+    _ => wanted is None
+  }
+}
+
+///|
+test "prop: an input naming no entry is rejected naming the node reading it" {
+  @qc.quick_check_fn(unknown_input_names_reader, max_success=500)
 }
 
 ///|

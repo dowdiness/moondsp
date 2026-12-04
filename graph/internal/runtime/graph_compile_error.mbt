@@ -7,7 +7,7 @@ fn build_template_program(
   let sample_rate = context.sample_rate()
   let names = compiled_template.names()
   if authoring_graph_compile_error(
-      compiled_template.authoring_nodes(),
+      compiled_template.template_nodes(),
       names,
       sample_rate,
     )

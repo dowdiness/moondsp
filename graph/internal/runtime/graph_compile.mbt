@@ -9,7 +9,7 @@ pub struct CompiledGraph {
   priv template : FixedArray[@model.DspNode[Int32]]
   /// Each compiled node's channel count.
   priv channels : FixedArray[Channels]
-  /// Each authoring node's name, in authoring order.
+  /// Each analyzed node's name, in analysis order.
   priv names : FixedArray[String]
   priv index_map : FixedArray[Int32]
   priv lanes : FixedArray[AudioBuffer]
@@ -78,8 +78,8 @@ pub fn CompiledGraph::has_feedback_edges(self : CompiledGraph) -> Bool {
 /// channel count is inferred.
 ///
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010). Produce the input via `AnalyzedGraph::analyze(nodes)` or
-/// `GraphBuilder::analyze`.
+/// ADR-0010). Produce the input via `AnalyzedGraph::analyze(entries)`,
+/// which positions a document's named nodes.
 pub fn CompiledGraph::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,

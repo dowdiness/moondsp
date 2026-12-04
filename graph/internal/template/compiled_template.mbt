@@ -1,5 +1,5 @@
 ///|
-/// Topology artifact: an authoring template paired with its optimize_graph
+/// Topology artifact: a positioned template paired with its optimize_graph
 /// result. Holds the minimum needed to answer post-optimization topology
 /// questions ("is this node live?", "how many ADSRs were eliminated?")
 /// without allocating runtime buffers or per-voice state.
@@ -79,7 +79,7 @@ pub fn AnalyzedGraph::analyze(
     rank[name] = index
   }
   let nodes = sorted.map(name => entries.at(name))
-  let inputs = nodes.map(node => node.inputs().map(input => rank.at(input)))
+  let inputs = nodes.map(node => node.inputs())
   let position = FixedArray::make(count, -1)
   let visited = FixedArray::make(count, false)
   let next_input = FixedArray::make(count, 0)
@@ -89,11 +89,12 @@ pub fn AnalyzedGraph::analyze(
     guard !visited[root] else { continue }
     visited[root] = true
     stack.push(root)
-    while stack.last() is Some(node) {
+    while !stack.is_empty() {
+      let node = stack[stack.length() - 1]
       let at = next_input[node]
       if at < inputs[node].length() {
         next_input[node] = at + 1
-        let input = inputs[node][at]
+        let input = rank.at(inputs[node][at])
         if !visited[input] {
           visited[input] = true
           stack.push(input)
@@ -120,19 +121,19 @@ pub fn AnalyzedGraph::names(self : AnalyzedGraph) -> FixedArray[String] {
 }
 
 ///|
-/// The authoring position of the node named `name`, or -1. Allocates nothing.
+/// The position of the node named `name`, or -1. Allocates nothing.
 pub fn AnalyzedGraph::position(self : AnalyzedGraph, name : String) -> Int32 {
   @model.name_position(self.names, name)
 }
 
 ///|
-/// Length of the authoring template snapshot.
+/// The number of positioned nodes.
 pub fn AnalyzedGraph::length(self : AnalyzedGraph) -> Int32 {
   self.template.length()
 }
 
 ///|
-/// Return the authoring node at `index` (panics if out of range; callers
+/// The node at position `index` (panics if out of range; callers
 /// are expected to bounds-check first).
 pub fn AnalyzedGraph::node_at(
   self : AnalyzedGraph,
@@ -142,8 +143,8 @@ pub fn AnalyzedGraph::node_at(
 }
 
 ///|
-/// Return the authoring template snapshot.
-pub fn AnalyzedGraph::authoring_nodes(
+/// Each node, in analysis order.
+pub fn AnalyzedGraph::template_nodes(
   self : AnalyzedGraph,
 ) -> Array[@model.DspNode[Int32]] {
   self.template
@@ -158,13 +159,13 @@ pub fn AnalyzedGraph::optimized_nodes(
 }
 
 ///|
-/// Return the authoring-to-optimized index map.
+/// Each position's optimized position, or -1 for an eliminated node.
 pub fn AnalyzedGraph::index_map(self : AnalyzedGraph) -> FixedArray[Int32] {
   self.index_map
 }
 
 ///|
-/// Does authoring index `i` survive the optimizer? Returns false for
+/// Does position `index` survive the optimizer? Returns false for
 /// out-of-range indices (no abort).
 pub fn AnalyzedGraph::is_node_live(self : AnalyzedGraph, index : Int32) -> Bool {
   index >= 0 && index < self.index_map.length() && self.index_map[index] >= 0
@@ -205,10 +206,8 @@ pub fn AnalyzedGraph::param_target(
 }
 
 ///|
-/// Authoring indices of ADSR nodes that survived optimize_graph, ascending.
-pub fn AnalyzedGraph::adsr_authoring_indices(
-  self : AnalyzedGraph,
-) -> FixedArray[Int32] {
+/// Positions of ADSR nodes that survived optimize_graph, ascending.
+pub fn AnalyzedGraph::adsr_positions(self : AnalyzedGraph) -> FixedArray[Int32] {
   let result = FixedArray::make(self.template.length(), -1)
   let n = for i in 0..<self.template.length(); count = 0 {
     if self.template[i].kind() is @vocab.DspNodeKind::Adsr &&

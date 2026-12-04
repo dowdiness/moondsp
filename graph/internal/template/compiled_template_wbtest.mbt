@@ -59,7 +59,7 @@ fn analysis_places_inputs_first(seed : Int32) -> Bool {
   let analyzed = AnalyzedGraph::analyze(Map(entries))
   let names = analyzed.names()
   guard names.length() == entries.length() else { return false }
-  for position, node in analyzed.authoring_nodes() {
+  for position, node in analyzed.template_nodes() {
     guard entries.search_by(entry => entry.0 == names[position]) is Some(index) else {
       return false
     }
