@@ -87,14 +87,9 @@ pub fn DspNode::oscillator_from(
   waveform : Waveform,
   phase? : String,
 ) -> DspNode {
-  match phase {
-    Some(phase) =>
-      {
-        body: @model.DspNode::oscillator_from(0, waveform, phase=1),
-        inputs: [input, phase],
-      }
-    None =>
-      { body: @model.DspNode::oscillator_from(0, waveform), inputs: [input], }
+  {
+    body: @model.DspNode::oscillator_from(0, waveform, phase?=phase.map(_ => 1)),
+    inputs: [input, ..phase],
   }
 }
 
