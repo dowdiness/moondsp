@@ -1,6 +1,7 @@
 # ADR-0015: Graph, scheduler, and browser internal boundaries
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded for graph by #349 step 11: the graph
+  vocabulary types live once in `graph/vocab`, re-exported by the facade.
 - **Date:** 2026-06-03
 - **Implemented:** 2026-06-05
 - **Source:** Architecture redesign pass after external-authoring,

@@ -12,56 +12,6 @@ struct DspHotSwap[K] {
 }
 
 ///|
-/// Failure reason for result-typed hot-swap queue APIs.
-#derive(Debug)
-pub(all) enum HotSwapQueueError {
-  SampleRateMismatch(Double, Double)
-  BlockCapacityMismatch(Int32, Int32)
-  ChannelMismatch(Channels, Channels)
-}
-
-///|
-pub extend HotSwapQueueError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub impl Show for HotSwapQueueError with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend HotSwapQueueError with Show::{to_string, output}
-
-///|
-fn hot_swap_queue_error_from_staging(
-  error : @staging.HotSwapQueueError,
-) -> HotSwapQueueError {
-  match error {
-    @staging.HotSwapQueueError::SampleRateMismatch(active_rate, next_rate) =>
-      HotSwapQueueError::SampleRateMismatch(active_rate, next_rate)
-    @staging.HotSwapQueueError::BlockCapacityMismatch(
-      active_capacity,
-      next_capacity,
-    ) =>
-      HotSwapQueueError::BlockCapacityMismatch(active_capacity, next_capacity)
-    @staging.HotSwapQueueError::ChannelMismatch(active, next) =>
-      HotSwapQueueError::ChannelMismatch(
-        channels_from_model(active),
-        channels_from_model(next),
-      )
-  }
-}
-
-///|
-fn hot_swap_queue_result_from_staging(
-  result : Result[Unit, @staging.HotSwapQueueError],
-) -> Result[Unit, HotSwapQueueError] {
-  match result {
-    Ok(_) => Ok(())
-    Err(error) => Err(hot_swap_queue_error_from_staging(error))
-  }
-}
-
-///|
 /// Create a hot-swap wrapper around an active compiled graph. Its crossfade
 /// buffers are sized by the graph's channel count.
 pub fn[K] DspHotSwap::from_graph(
@@ -114,7 +64,7 @@ pub fn[K : Eq] DspHotSwap::queue_swap(
   next : Dsp[K],
 ) -> Result[Unit, HotSwapQueueError] {
   self.settle()
-  let result = hot_swap_queue_result_from_staging(self.raw.queue_swap(next.raw))
+  let result = self.raw.queue_swap(next.raw)
   if result is Ok(_) {
     self.pending = Some(next.rekeyed(self.active.slots.keys))
   }

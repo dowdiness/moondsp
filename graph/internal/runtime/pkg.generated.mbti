@@ -5,35 +5,21 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/internal/model",
   "dowdiness/moondsp/graph/internal/template",
-  "moonbitlang/core/debug",
+  "dowdiness/moondsp/graph/vocab",
 }
 
 // Values
 pub fn midi_to_hz(Double) -> Double
 
 // Errors
-#derive(@debug.Debug)
-pub suberror GraphCompileError {
-  MissingOutput
-  MultipleOutputs
-  InvalidParamValue(String, @model.DspNodeKind, @model.GraphParam, Double)
-  UnreachableNode(String)
-  InvalidFeedbackEdge(String, String, Int32)
-  DuplicateFeedbackInput(String, @model.GraphTopologyInputSlot)
-  WrongChannels(String, @model.Channels, @model.Channels)
-}
-pub fn GraphCompileError::output(Self, &Logger) -> Unit
-pub fn GraphCompileError::to_repr(Self) -> @debug.Repr
-pub fn GraphCompileError::to_string(Self) -> String
-pub impl Show for GraphCompileError
 
 // Types and methods
 pub struct CompiledGraph {
   // private fields
 }
 pub fn CompiledGraph::assign(Self, @model.ParamTarget, Double) -> Unit
-pub fn CompiledGraph::channels(Self) -> @model.Channels
-pub fn CompiledGraph::compile(@template.AnalyzedGraph, @dsp.DspContext, channels? : @model.Channels) -> Self raise GraphCompileError
+pub fn CompiledGraph::channels(Self) -> @vocab.Channels
+pub fn CompiledGraph::compile(@template.AnalyzedGraph, @dsp.DspContext, channels? : @vocab.Channels) -> Self raise @vocab.GraphCompileError
 pub fn CompiledGraph::compile_sample_rate(Self) -> Double
 pub fn CompiledGraph::compiled_buffer_capacity(Self) -> Int32
 pub fn CompiledGraph::copy_compatible_runtime_state_from(Self, Self) -> Unit

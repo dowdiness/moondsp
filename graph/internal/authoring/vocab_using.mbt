@@ -1,0 +1,2 @@
+///|
+using @vocab {type GraphParam}

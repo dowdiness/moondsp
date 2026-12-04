@@ -383,7 +383,7 @@ pub fn[K : Eq] BoundTemplate::of(
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
           raise InvalidScale(i)
         }
-        let raw = match graph.raw().param_target(node, param.to_model()) {
+        let raw = match graph.raw().param_target(node, param) {
           Ok(raw) => raw
           Err(@template.ParamTargetError::UnknownNode) =>
             raise ControlBindingError::UnknownNode(node)

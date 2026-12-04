@@ -126,7 +126,9 @@ check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity
 check_manifest "score/moon.pkg" '^(dowdiness/moondsp/pattern)$'
 check_manifest "song/moon.pkg" '^(dowdiness/moondsp/(identity|pattern|score))$'
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|score|song|trig))$'
-check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/internal/(model|template|runtime|staging|authoring)))$'
+check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging|authoring)))$'
+# The graph vocabulary types, defined once and re-exported by the graph facade.
+check_manifest "graph/vocab/moon.pkg" '^$'
 check_manifest "voice/moon.pkg" '^(dowdiness/moondsp/(control|dsp|graph))$'
 # Shared lifecycle and primitive browser adapter; see docs/engine-architecture.md.
 check_manifest "engine/moon.pkg" '^(dowdiness/moondsp/(dsp|graph|engine/lifecycle))$'
@@ -157,12 +159,12 @@ check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini
 # Future graph internals. Absent manifests are skipped. These rules are the
 # migration guardrails: runtime internals must not import graph authoring,
 # scheduler, browser, mini, song, pattern, identity, or the root facade.
-check_manifest "graph/internal/model/moon.pkg" '^(dowdiness/moondsp/dsp)$'
-check_manifest "graph/internal/template/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/model))$'
-check_manifest "graph/internal/runtime/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/internal/(model|template)))$'
+check_manifest "graph/internal/model/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/vocab))$'
+check_manifest "graph/internal/template/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/vocab|graph/internal/model))$'
+check_manifest "graph/internal/runtime/moon.pkg" '^(dowdiness/moondsp/(dsp|graph/vocab|graph/internal/(model|template)))$'
 # The hot-swap crossfade computes its equal-power gains per sample with trig (ADR-0027).
-check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|trig|graph/internal/(model|template|runtime)))$'
-check_manifest "graph/internal/authoring/moon.pkg" '^(dowdiness/moondsp/(identity|graph/internal/(model|template|runtime|staging)))$'
+check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|trig|graph/vocab|graph/internal/(model|template|runtime)))$'
+check_manifest "graph/internal/authoring/moon.pkg" '^(dowdiness/moondsp/(identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 
 # Scheduler and browser internals are intentionally looser for now than the
 # graph rules. They document the facade-plus-internals direction without
@@ -179,6 +181,14 @@ check_manifest "browser/internal/slot/moon.pkg" '^(dowdiness/moondsp)$'
 # samples, and the wire rows of what it observes, read from `pattern`'s event
 # origins and `identity`'s source atoms (ADR-0037).
 check_manifest "browser/internal/playback_host/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score))$'
+
+# Outside graph/, the vocabulary is reached only through the graph facade,
+# which re-exports it, so no package outside graph/ may import graph/vocab.
+while IFS= read -r manifest; do
+  if manifest_imports "$manifest" | grep -E '^[a-z]+ dowdiness/moondsp/graph/vocab$' >/dev/null; then
+    violations+=("$manifest imports dowdiness/moondsp/graph/vocab; import the graph facade instead")
+  fi
+done < <(find . \( -path './.*' -o -path ./graph -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
 # ADR-0036, ADR-0041: the codecs, and the renderer, allocate and are
 # offline only. No audio-path package may import them in production code, even
@@ -239,7 +249,5 @@ if [[ ${#violations[@]} -gt 0 ]]; then
   echo "together with the ADR/design rationale that makes the edge intentional."
   exit 1
 fi
-
-scripts/check-graph-model-facade-parity.sh
 
 echo "OK: architecture boundaries match rules."

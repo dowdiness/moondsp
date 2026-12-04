@@ -1,2 +1,0 @@
-///|
-using @model {type Channels}
