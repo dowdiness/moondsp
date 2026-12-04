@@ -91,12 +91,6 @@ pub(all) enum CompiledMaterial {
   Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
 }
 
-pub struct CompiledPlayback {
-  // private fields
-}
-pub fn CompiledPlayback::bpm(Self) -> Double
-pub fn CompiledPlayback::material(Self) -> CompiledMaterial
-
 pub struct Draft {
   // private fields
 }
@@ -227,7 +221,7 @@ pub struct PlaybackInput {
 }
 pub fn PlaybackInput::decode_wire(String) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
-pub fn PlaybackInput::lower(Self) -> CompiledPlayback raise SourceProblem
+pub fn PlaybackInput::lower(Self) -> CompiledMaterial raise SourceProblem
 pub fn PlaybackInput::playable_within(Self, @pattern.QueryWindow) -> Playable raise SourceProblem
 pub fn PlaybackInput::text(String) -> Self raise DraftEditError
 

@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@player.Score::from_mini(playable)` builds a score and raises only
   `TempoOutOfRange`. Removed: `Player::compile`, `ScoreError`,
   `PlaybackInput::compile`, and the CLI refusal `Refusal::Invalid`.
+  `PlaybackInput::lower()` returns `CompiledMaterial` directly;
+  `CompiledPlayback` is removed (#421).
 - `@render.render(cue, frames)` plays a `@player.Cue` instead of a player and
   a score. `Player::cue(score)` judges whether the player can play the score
   without changing it, raising `AdmissionError`; `Cue::start()` plays it from

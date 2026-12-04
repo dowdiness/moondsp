@@ -3,7 +3,7 @@ fn wb_draft_origin(draft : Draft) -> @pattern.EventOrigin raise {
   guard draft.prepare_playback() is Ok(input) else {
     fail("expected valid draft")
   }
-  guard input.lower().material() is Pattern(snapshot) else {
+  guard input.lower() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }
   let span = @pattern.TimeSpan(

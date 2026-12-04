@@ -12,7 +12,7 @@ fn cycle_span(begin : Int32, end : Int32) -> @pattern.TimeSpan {
 fn compiled_song(
   source : String,
 ) -> @song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]] raise {
-  guard @mini.PlaybackInput::text(source).lower().material() is Song(song, _) else {
+  guard @mini.PlaybackInput::text(source).lower() is Song(song, _) else {
     fail("expected a song")
   }
   song
