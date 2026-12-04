@@ -128,6 +128,29 @@ The issue's own probe (oscillator → biquad → pan and `oscillator_from`) made
 322 constructions at `e75a432`, 130,324 / 260,324 at `607e08b`, and 324 / 324
 after the fix, at 1,000 / 2,000 blocks. No AudioWorklet trace was taken.
 
+## phase-modulation
+
+*Source: 2026-12-04 issue #328. Base: `9116413`.*
+
+`moon bench -p dowdiness/moondsp/graph --target wasm-gc --release`, moonc
+`v0.10.21+06da1ed44`, shared orb, base and change run alternately, two runs
+each (µs, mean of 10 batches). `bench/process/phase_modulation` compares two
+seven-node two-operator graphs that differ only in whether the carrier reads
+the scaled modulator as its phase offset.
+
+| Shape | 64 | 128 | 256 |
+|---|---:|---:|---:|
+| two operators, unmodulated | 2.65–2.67 | 5.18–5.22 | 10.19–10.35 |
+| two operators, modulated | 3.01–3.10 | 5.83 | 11.39–11.49 |
+| one operator modulating itself (feedback, per sample) | 3.74–4.04 | 7.47–7.74 | 15.18–15.23 |
+
+The phase input costs about 0.6 µs per 128-sample block, about 5 ns a
+sample: the offset read, the wrap and the finiteness check. A first version
+checked finiteness on every frequency-signal oscillator and slowed
+`minimal_voice` from 2.46–2.48 to 2.76 µs at 256; with the check only on the
+phase path, `minimal_voice` (2.49–2.51 against base 2.47–2.52 µs) and
+`fm_voice` match base.
+
 ## graph-control
 
 *Source: 2026-09-20 graph single-control allocation probe. Base: `e2c3fd7`.*

@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PlaybackInput` and the song's `outline`, its parts in time order as
   `PartOutline`s (identity, part name, section name and span), from the same
   parse; a pattern has an empty outline (#408).
+- `DspNode::oscillator_from(frequency, waveform, phase="node")` modulates
+  an oscillator's phase with another node's signal (#328).
 - `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports
   whether the live editor and a player accept a Mini score (#377).
 - `moondsp render <file>` renders a score to 32-bit float WAV with the

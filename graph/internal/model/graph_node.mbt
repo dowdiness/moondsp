@@ -30,7 +30,7 @@ pub const NYQUIST_RATIO : Double = 0.5
 pub(all) enum DspNode {
   Constant(value~ : Double)
   Oscillator(waveform~ : Waveform, frequency~ : Double)
-  OscillatorFrom(input~ : Int32, waveform~ : Waveform)
+  OscillatorFrom(input~ : Int32, waveform~ : Waveform, phase~ : Int32?)
   Noise(seed~ : UInt32)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
   Biquad(input~ : Int32, mode~ : BiquadMode, cutoff~ : Double, q~ : Double)
@@ -78,9 +78,14 @@ pub impl Eq for DspNode with fn equal(self, other) {
       Oscillator(waveform=other_waveform, frequency=other_frequency),
     ) => waveform == other_waveform && same_value(frequency, other_frequency)
     (
-      OscillatorFrom(input~, waveform~),
-      OscillatorFrom(input=other_input, waveform=other_waveform),
-    ) => input == other_input && waveform == other_waveform
+      OscillatorFrom(input~, waveform~, phase~),
+      OscillatorFrom(
+        input=other_input,
+        waveform=other_waveform,
+        phase=other_phase,
+      ),
+    ) =>
+      input == other_input && waveform == other_waveform && phase == other_phase
     (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
     (
       Adsr(attack~, decay~, sustain~, release~),
@@ -183,7 +188,11 @@ pub fn DspNode::inputs(self : DspNode) -> Array[Int32] {
   match self {
     Constant(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => []
     Oscillator(_) => []
-    OscillatorFrom(input~, ..) => [input]
+    OscillatorFrom(input~, phase~, ..) =>
+      match phase {
+        Some(phase) => [input, phase]
+        None => [input]
+      }
     Gain(input~, envelope~, ..) =>
       match envelope {
         Some(envelope) => [input, envelope]
@@ -205,8 +214,10 @@ pub fn DspNode::inputs(self : DspNode) -> Array[Int32] {
 pub fn map_node_inputs(node : DspNode, f : (Int32) -> Int32) -> DspNode {
   match node {
     Constant(_) | Oscillator(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => node
-    OscillatorFrom(input~, waveform~) =>
-      OscillatorFrom(input=f(input), waveform~)
+    OscillatorFrom(input~, waveform~, phase~) => {
+      let input = f(input)
+      OscillatorFrom(input~, waveform~, phase=phase.map(f))
+    }
     Biquad(input~, mode~, cutoff~, q~) =>
       Biquad(input=f(input), mode~, cutoff~, q~)
     Delay(input~, max_delay~, delay_time~, feedback~) =>
@@ -243,9 +254,14 @@ pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
 }
 
 ///|
-/// Create an oscillator node that reads frequency from another node (FM mode).
-pub fn DspNode::oscillator_from(input : Int32, waveform : Waveform) -> DspNode {
-  OscillatorFrom(input~, waveform~)
+/// Create an oscillator node that reads its frequency from node `input` and,
+/// when given, its phase offset from node `phase`.
+pub fn DspNode::oscillator_from(
+  input : Int32,
+  waveform : Waveform,
+  phase? : Int32,
+) -> DspNode {
+  OscillatorFrom(input~, waveform~, phase~)
 }
 
 ///|

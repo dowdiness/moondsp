@@ -8,12 +8,36 @@ fn tick_frequency_signal(
   waveform : @dsp.Waveform,
   freq_hz : Double,
   sample_rate : @dsp.SampleRate,
+  phase_offset_turns~ : Double = 0.0,
 ) -> Double {
   guard @dsp.is_finite(freq_hz) else { return 0.0 }
   osc.tick_waveform(
     waveform~,
     step=@dsp.PhaseStep::or_zero(freq_hz, sample_rate),
+    phase_offset_turns~,
   )
+}
+
+///|
+fn tick_phase_signal(
+  osc : @dsp.Oscillator,
+  waveform : @dsp.Waveform,
+  freq_hz : Double,
+  phase_offset_turns : Double,
+  sample_rate : @dsp.SampleRate,
+) -> Double {
+  let sample = tick_frequency_signal(
+    osc,
+    waveform,
+    freq_hz,
+    sample_rate,
+    phase_offset_turns~,
+  )
+  if @dsp.is_finite(phase_offset_turns) {
+    sample
+  } else {
+    0.0
+  }
 }
 
 ///|
@@ -59,11 +83,22 @@ fn CompiledNode::run(
         from,
         until,
       )
-    OscillatorFrom(input~, waveform~, osc~) =>
+    OscillatorFrom(input~, phase=None, waveform~, osc~) =>
       frequency_signal_run(
         osc,
         waveform,
         lanes[input],
+        lanes[out],
+        from,
+        until,
+        rate,
+      )
+    OscillatorFrom(input~, phase=Some(phase), waveform~, osc~) =>
+      phase_signal_run(
+        osc,
+        waveform,
+        lanes[input],
+        lanes[phase],
         lanes[out],
         from,
         until,
@@ -175,6 +210,25 @@ fn frequency_signal_run(
     output.set(
       i,
       tick_frequency_signal(osc, waveform, frequencies.get(i), rate),
+    )
+  }
+}
+
+///|
+fn phase_signal_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  frequencies : AudioBuffer,
+  offsets : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  rate : @dsp.SampleRate,
+) -> Unit {
+  for i in from..<until {
+    output.set(
+      i,
+      tick_phase_signal(osc, waveform, frequencies.get(i), offsets.get(i), rate),
     )
   }
 }

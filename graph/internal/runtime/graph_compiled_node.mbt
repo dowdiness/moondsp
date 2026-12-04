@@ -10,7 +10,12 @@ priv enum CompiledNode {
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
-  OscillatorFrom(input~ : Int32, waveform~ : @dsp.Waveform, osc~ : Oscillator)
+  OscillatorFrom(
+    input~ : Int32,
+    phase~ : Int32?,
+    waveform~ : @dsp.Waveform,
+    osc~ : Oscillator,
+  )
   Noise(Noise)
   SamplePlayer(
     mut number~ : Double,
@@ -69,8 +74,13 @@ fn compile_node(
   let width = channels.width()
   match node {
     Constant(value~) => Constant(value~)
-    OscillatorFrom(waveform~, ..) =>
-      OscillatorFrom(input=lanes[0], waveform~, osc=Oscillator())
+    OscillatorFrom(waveform~, phase~, ..) =>
+      OscillatorFrom(
+        input=lanes[0],
+        phase=phase.map(_ => lanes[1]),
+        waveform~,
+        osc=Oscillator(),
+      )
     Oscillator(waveform~, frequency~) =>
       Oscillator(frequency~, waveform~, osc=Oscillator())
     Noise(seed~) => Noise(Noise(seed))

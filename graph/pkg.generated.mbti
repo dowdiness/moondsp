@@ -215,7 +215,7 @@ pub fn DspNode::mul(String, String) -> Self
 pub fn DspNode::noise(UInt32) -> Self
 pub fn DspNode::not_equal(Self, Self) -> Bool
 pub fn DspNode::oscillator(@dsp.Waveform, Double) -> Self
-pub fn DspNode::oscillator_from(String, @dsp.Waveform) -> Self
+pub fn DspNode::oscillator_from(String, @dsp.Waveform, phase? : String) -> Self
 pub fn DspNode::output(String) -> Self
 pub fn DspNode::pan(String, Double) -> Self
 pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self

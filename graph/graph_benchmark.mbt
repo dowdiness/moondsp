@@ -654,3 +654,64 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
     })
   }
 }
+
+///|
+/// Two operators whose carrier reads the modulator's scaled output as its
+/// phase offset when `modulated`, and ignores it otherwise; the graphs are
+/// the same size, so the difference is the phase input's cost.
+fn build_bench_two_operator_nodes(modulated : Bool) -> GraphDocument raise {
+  GraphDocument::of([
+    ("mod_hz", DspNode::constant(660.0)),
+    ("mod", DspNode::oscillator_from("mod_hz", Waveform::Sine)),
+    ("index", DspNode::gain("mod", 0.3)),
+    ("car_hz", DspNode::constant(220.0)),
+    (
+      "car",
+      if modulated {
+        DspNode::oscillator_from("car_hz", Waveform::Sine, phase="index")
+      } else {
+        DspNode::oscillator_from("car_hz", Waveform::Sine)
+      },
+    ),
+    ("sum", DspNode::mix("car", "index")),
+    ("out", DspNode::output("sum")),
+  ])
+}
+
+///|
+/// One operator modulating its own phase through a feedback edge, so it
+/// renders sample by sample.
+fn build_bench_self_modulated_nodes() -> GraphDocument raise {
+  GraphDocument::of([
+    ("hz", DspNode::constant(220.0)),
+    ("op", DspNode::oscillator_from("hz", Waveform::Sine, phase="feedback")),
+    ("feedback", DspNode::gain("op", 0.7)),
+    ("out", DspNode::output("op")),
+  ])
+}
+
+///|
+test "bench/process/phase_modulation" (b : @bench.T) {
+  let shapes = [
+    ("two_operators_unmodulated", build_bench_two_operator_nodes(false)),
+    ("two_operators_modulated", build_bench_two_operator_nodes(true)),
+    ("self_modulated", build_bench_self_modulated_nodes()),
+  ]
+  for shape in shapes {
+    let (name, nodes) = shape
+    for block_size in bench_block_sizes {
+      let ctx = DspContext(
+        sample_rate=SampleRate(BENCH_SAMPLE_RATE),
+        block_size~,
+      )
+      let compiled = Dsp::compile(
+        bench_unbound(AnalyzedGraph::analyze(nodes)),
+        ctx,
+      )
+      b.bench(name="\{name}/\{block_size}", fn() {
+        compiled.process(ctx)
+        b.keep(compiled.left())
+      })
+    }
+  }
+}
