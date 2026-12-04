@@ -6,7 +6,8 @@ pub fn[K] Dsp::process(
   context : DspContext,
   output : AudioBuffer,
 ) -> Unit {
-  self.raw.process(context, output)
+  self.outputs[0] = output
+  self.raw.process(context, self.outputs)
 }
 
 ///|
@@ -18,5 +19,7 @@ pub fn[K] StereoDsp::process(
   left_output : AudioBuffer,
   right_output : AudioBuffer,
 ) -> Unit {
-  self.raw.process(context, left_output, right_output)
+  self.outputs[0] = left_output
+  self.outputs[1] = right_output
+  self.raw.process(context, self.outputs)
 }

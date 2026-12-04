@@ -233,49 +233,17 @@ fn same_sample(x : Double, y : Double) -> Bool {
 }
 
 ///|
-fn same_lanes(
-  x : FixedArray[AudioBuffer],
-  y : FixedArray[AudioBuffer],
-  lanes : Int32,
-  n : Int32,
-) -> Bool {
-  for lane in 0..<lanes {
+/// Whether `x` and `y` hold the same bits in every node lane over samples
+/// `[0, n)`.
+fn same_lanes(x : CompiledGraph, y : CompiledGraph, n : Int32) -> Bool {
+  for lane in 0..<x.lane_of[x.nodes.length()] {
     for i in 0..<n {
-      guard same_sample(x[lane].get(i), y[lane].get(i)) else { return false }
+      guard same_sample(x.lanes[lane].get(i), y.lanes[lane].get(i)) else {
+        return false
+      }
     }
   }
   true
-}
-
-///|
-/// Render one block of `graph` into `left` (and `right` when `stereo`), the
-/// nodes from `from` up to `until` sample by sample, the others each over
-/// the whole block in turn.
-fn render_block(
-  graph : CompiledGraph,
-  context : DspContext,
-  stereo : Bool,
-  left : AudioBuffer,
-  right : AudioBuffer,
-  from : Int32,
-  until : Int32,
-) -> Unit {
-  if stereo {
-    graph.process_stereo(
-      context,
-      left,
-      right,
-      per_sample_from=from,
-      per_sample_until=until,
-    )
-  } else {
-    graph.process_mono(
-      context,
-      left,
-      per_sample_from=from,
-      per_sample_until=until,
-    )
-  }
 }
 
 ///|
@@ -348,10 +316,11 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
       }
     }
     let length = if gen.next(3) == 0 { 1 + gen.next(size) } else { size }
-    let node_left = AudioBuffer::filled(length)
-    let node_right = AudioBuffer::filled(length)
-    let sample_left = AudioBuffer::filled(length)
-    let sample_right = AudioBuffer::filled(length)
+    let width = if out_stereo { 2 } else { 1 }
+    let node_outputs = FixedArray::makei(width, _ => AudioBuffer::filled(length))
+    let sample_outputs = FixedArray::makei(width, _ => {
+      AudioBuffer::filled(length)
+    })
     let count = by_node.nodes.length()
     let (from, until) = if gen.next(2) == 0 {
       (0, count)
@@ -359,19 +328,26 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
       let from = gen.next(count + 1)
       (from, from + gen.next(count - from + 1))
     }
-    render_block(by_node, context, out_stereo, node_left, node_right, 0, 0)
-    render_block(
-      by_sample, context, out_stereo, sample_left, sample_right, from, until,
+    by_node.render_into(
+      context,
+      node_outputs,
+      per_sample_from=0,
+      per_sample_until=0,
     )
-    guard same_lanes(by_node.buffers, by_sample.buffers, count, length) &&
-      same_lanes(by_node.left_buffers, by_sample.left_buffers, count, length) &&
-      same_lanes(by_node.right_buffers, by_sample.right_buffers, count, length) &&
-      same_lanes(
-        [node_left, node_right],
-        [sample_left, sample_right],
-        2,
-        length,
-      ) &&
+    by_sample.render_into(
+      context,
+      sample_outputs,
+      per_sample_from=from,
+      per_sample_until=until,
+    )
+    for c in 0..<width {
+      for i in 0..<length {
+        guard same_sample(node_outputs[c].get(i), sample_outputs[c].get(i)) else {
+          return false
+        }
+      }
+    }
+    guard same_lanes(by_node, by_sample, length) &&
       by_node.last_sanitized_count == by_sample.last_sanitized_count else {
       return false
     }
@@ -429,9 +405,9 @@ fn fold_matches_render(seed : Int32) -> Bool raise {
       Mono,
     )
     let graph = program.instantiate()
-    Dsp(graph).process(context, AudioBuffer::filled(size))
+    graph.process(context, [AudioBuffer::filled(size)])
     let want = @model.node_fold_value(nodes[folded], a, b)
-    let lane = graph.buffers[program.index_map[folded]]
+    let lane = graph.lanes[graph.lane_of[program.index_map[folded]]]
     for i in 0..<size {
       guard same_sample(lane.get(i), want) else { return false }
     }

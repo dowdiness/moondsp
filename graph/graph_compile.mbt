@@ -2,7 +2,9 @@
 /// Executable buffer-based DSP graph compiled from a `BoundTemplate`, its
 /// controls addressed by key.
 struct Dsp[K] {
-  raw : @runtime.Dsp
+  raw : @runtime.CompiledGraph
+  /// Holds the caller's output buffer for each `process`.
+  outputs : FixedArray[AudioBuffer]
   /// The bindings of the template it was compiled from.
   bindings : ControlBindingMap[K]
   slots : SlotTable[K]
@@ -16,7 +18,9 @@ struct Dsp[K] {
 /// Executable terminal-stereo graph compiled from a `BoundTemplate`, its
 /// controls addressed by key.
 struct StereoDsp[K] {
-  raw : @runtime.StereoDsp
+  raw : @runtime.CompiledGraph
+  /// Holds the caller's left and right buffers for each `process`.
+  outputs : FixedArray[AudioBuffer]
   slots : SlotTable[K]
   cells : FixedArray[Double]
   rejection : Rejection[K]
@@ -26,21 +30,23 @@ struct StereoDsp[K] {
 /// `raw`, compiled from a template with `bindings`, with its controls
 /// addressed by `slots`, its cells `cells`, and no rejection yet.
 fn[K] Dsp::of(
-  raw : @runtime.Dsp,
+  raw : @runtime.CompiledGraph,
+  outputs : FixedArray[AudioBuffer],
   bindings : ControlBindingMap[K],
   slots : SlotTable[K],
   cells : FixedArray[Double],
 ) -> Dsp[K] {
-  { raw, bindings, slots, cells, rejection: Rejection(slots), }
+  { raw, outputs, bindings, slots, cells, rejection: Rejection(slots), }
 }
 
 ///|
 fn[K] StereoDsp::of(
-  raw : @runtime.StereoDsp,
+  raw : @runtime.CompiledGraph,
+  outputs : FixedArray[AudioBuffer],
   slots : SlotTable[K],
   cells : FixedArray[Double],
 ) -> StereoDsp[K] {
-  { raw, slots, cells, rejection: Rejection(slots), }
+  { raw, outputs, slots, cells, rejection: Rejection(slots), }
 }
 
 ///|
@@ -75,11 +81,12 @@ pub fn[K] Dsp::compile(
   template : BoundTemplate[K],
   context : DspContext,
 ) -> Dsp[K] raise GraphCompileError {
-  let raw = @runtime.Dsp::compile(template.graph.raw(), context) catch {
+  let raw = @runtime.CompiledGraph::compile(template.graph.raw(), context, Mono) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
   Dsp::of(
     raw,
+    FixedArray::make(1, AudioBuffer::filled(0)),
     template.bindings,
     template.bindings.slots,
     template.bindings.initial_cells(),
@@ -93,8 +100,17 @@ pub fn[K] StereoDsp::compile(
   template : BoundTemplate[K],
   context : DspContext,
 ) -> StereoDsp[K] raise GraphCompileError {
-  let raw = @runtime.StereoDsp::compile(template.graph.raw(), context) catch {
+  let raw = @runtime.CompiledGraph::compile(
+    template.graph.raw(),
+    context,
+    Stereo,
+  ) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
-  StereoDsp::of(raw, template.bindings.slots, template.bindings.initial_cells())
+  StereoDsp::of(
+    raw,
+    FixedArray::make(2, AudioBuffer::filled(0)),
+    template.bindings.slots,
+    template.bindings.initial_cells(),
+  )
 }

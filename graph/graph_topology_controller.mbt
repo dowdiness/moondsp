@@ -249,9 +249,7 @@ pub fn[K : Eq] DspTopologyController::queue_topology_edits(
   let next = Dsp::compile(template, self.context) catch {
     _ => return Err(RecompileRejected)
   }
-  next.raw
-  .raw_graph()
-  .copy_compatible_runtime_state_from(self.swap.active.raw.raw_graph())
+  next.raw.copy_compatible_runtime_state_from(self.swap.active.raw)
   match self.swap.queue_swap(next) {
     Ok(_) => {
       self.document = edited
@@ -392,9 +390,7 @@ pub fn[K : Eq] StereoDspTopologyController::queue_topology_edits(
   let next = StereoDsp::compile(template, self.context) catch {
     _ => return Err(RecompileRejected)
   }
-  next.raw
-  .raw_graph()
-  .copy_compatible_runtime_state_from(self.swap.active.raw.raw_graph())
+  next.raw.copy_compatible_runtime_state_from(self.swap.active.raw)
   match self.swap.queue_swap(next) {
     Ok(_) => {
       self.document = edited

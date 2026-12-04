@@ -37,6 +37,15 @@ pub extend Channels with Eq::{not_equal, equal}
 pub extend Channels with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+/// The number of lanes a signal of this channel count fills.
+pub fn Channels::width(self : Channels) -> Int32 {
+  match self {
+    Mono => 1
+    Stereo => 2
+  }
+}
+
+///|
 /// Input slot selector for fixed-length topology rewiring.
 #derive(Eq, Debug)
 pub(all) enum GraphTopologyInputSlot {

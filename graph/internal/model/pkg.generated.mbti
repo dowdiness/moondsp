@@ -46,6 +46,7 @@ pub(all) enum Channels {
 pub fn Channels::equal(Self, Self) -> Bool
 pub fn Channels::not_equal(Self, Self) -> Bool
 pub fn Channels::to_repr(Self) -> @debug.Repr
+pub fn Channels::width(Self) -> Int32
 
 pub(all) enum DspNode {
   Constant(value~ : Double)

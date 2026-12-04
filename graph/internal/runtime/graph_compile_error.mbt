@@ -137,6 +137,7 @@ fn build_graph_program(
     index_map: topo_map,
     feedback_edges,
     taps,
+    lane_of: lane_offsets(channels, taps),
   }
 }
 

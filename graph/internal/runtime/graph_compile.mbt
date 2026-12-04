@@ -1,13 +1,8 @@
 ///|
-/// Shared internal graph state for both mono and stereo compiled DSP graphs.
-/// Both Dsp and StereoDsp wrap this struct as newtypes.
-///
-/// All three buffer families (buffers, left_buffers, right_buffers) are allocated
-/// for every node regardless of mono/stereo variant. Mono nodes write only to
-/// `buffers`; stereo nodes write only to `left_buffers`/`right_buffers`. This
-/// uniform layout enables hot-swap state copy without knowing the variant.
-/// After the node lanes come the tap lanes, one sample longer: tap `t` holds
-/// `taps[t]` one sample late, and an input closing a cycle reads it.
+/// An executable DSP graph: its nodes' runtime state and one lane per
+/// channel of each node, then of each tap. A tap's lanes are one sample
+/// longer: tap `t` holds `taps[t]` one sample late, and an input closing a
+/// cycle reads it.
 pub struct CompiledGraph {
   priv compile_sample_rate : @dsp.SampleRate
   /// Each compiled node's model node, whose parameters `reset` restores.
@@ -17,11 +12,9 @@ pub struct CompiledGraph {
   /// Each authoring node's name, in authoring order.
   priv names : FixedArray[String]
   priv index_map : FixedArray[Int32]
-  // Mono signal path buffers — one per node, then one per tap
-  priv buffers : FixedArray[AudioBuffer]
-  // Stereo signal path buffers — one pair per node, then one per tap
-  priv left_buffers : FixedArray[AudioBuffer]
-  priv right_buffers : FixedArray[AudioBuffer]
+  priv lanes : FixedArray[AudioBuffer]
+  /// The first lane of each node, then of each tap, then the lane count.
+  priv lane_of : FixedArray[Int32]
   priv nodes : FixedArray[CompiledNode]
   /// The source of each cycle-closing input, ascending, once each.
   priv taps : FixedArray[Int32]
@@ -29,13 +22,10 @@ pub struct CompiledGraph {
   /// source, which run sample by sample; empty without cycles.
   priv cycle_from : Int32
   priv cycle_until : Int32
-  // Each tap source's last sample of the previous block
-  priv self_values : FixedArray[Double]
-  priv self_left_values : FixedArray[Double]
-  priv self_right_values : FixedArray[Double]
-  // Pre-computed pan gains — trig is done once per block, not per sample
-  priv pan_left_gains : FixedArray[Double]
-  priv pan_right_gains : FixedArray[Double]
+  /// Each tap lane's last sample of the previous block.
+  priv held : FixedArray[Double]
+  /// The samples the last block rendered; 0 after a clear.
+  priv mut rendered : Int32
   priv mut last_sanitized_count : Int32
 }
 
@@ -45,83 +35,40 @@ pub fn CompiledGraph::compile_sample_rate(self : CompiledGraph) -> Double {
 }
 
 ///|
-/// Executable buffer-based DSP graph compiled from `DspNode`s.
-struct Dsp(CompiledGraph)
-
-///|
-/// Executable terminal-stereo graph compiled from `DspNode`s.
-struct StereoDsp(CompiledGraph)
-
-///|
-pub fn Dsp::from_graph(graph : CompiledGraph) -> Dsp {
-  Dsp(graph)
-}
-
-///|
-pub fn Dsp::raw_graph(self : Dsp) -> CompiledGraph {
-  self.0
-}
-
-///|
-pub fn StereoDsp::from_graph(graph : CompiledGraph) -> StereoDsp {
-  StereoDsp(graph)
-}
-
-///|
-pub fn StereoDsp::raw_graph(self : StereoDsp) -> CompiledGraph {
-  self.0
+/// The output's channel count.
+pub fn CompiledGraph::channels(self : CompiledGraph) -> Channels {
+  self.channels[self.nodes.length() - 1]
 }
 
 ///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
 /// process() call. Returns 0 if output was clean.
-pub fn Dsp::last_sanitized_count(self : Dsp) -> Int32 {
-  self.0.last_sanitized_count
-}
-
-///|
-pub fn StereoDsp::last_sanitized_count(self : StereoDsp) -> Int32 {
-  self.0.last_sanitized_count
+pub fn CompiledGraph::last_sanitized_count(self : CompiledGraph) -> Int32 {
+  self.last_sanitized_count
 }
 
 ///|
 /// True when the compiled graph has a cycle, whose nodes render sample by
 /// sample.
-pub fn Dsp::has_feedback_edges(self : Dsp) -> Bool {
-  !self.0.taps.is_empty()
+pub fn CompiledGraph::has_feedback_edges(self : CompiledGraph) -> Bool {
+  !self.taps.is_empty()
 }
 
 ///|
-pub fn StereoDsp::has_feedback_edges(self : StereoDsp) -> Bool {
-  !self.0.taps.is_empty()
-}
-
-///|
-/// Compile a declarative mono graph into an executable buffer graph, or
-/// raise why its topology is rejected (no reachable `Output`, an invalid
-/// feedback cycle, a stereo signal at the output).
+/// Compile a declarative graph whose output has `channels` into an
+/// executable buffer graph, or raise why its topology is rejected (no
+/// reachable `Output`, an invalid feedback cycle, another channel count at
+/// the output).
 ///
 /// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
 /// ADR-0010). Produce the input via `AnalyzedGraph::analyze(nodes)` or
 /// `GraphBuilder::analyze`.
-pub fn Dsp::compile(
+pub fn CompiledGraph::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,
-) -> Dsp raise GraphCompileError {
-  let program = build_template_program(compiled_template, context, Mono)
-  DspProgram(program).instantiate()
-}
-
-///|
-/// Compile without optimization, keeping every authoring position. `names[i]`
-/// names `nodes[i]`.
-pub fn Dsp::compile_raw(
-  nodes : Array[DspNode],
-  names : FixedArray[String],
-  context : DspContext,
-) -> Dsp raise GraphCompileError {
-  let program = build_graph_program(nodes, names, context, Mono)
-  DspProgram(program).instantiate()
+  channels : Channels,
+) -> CompiledGraph raise GraphCompileError {
+  build_template_program(compiled_template, context, channels).instantiate()
 }
 
 ///|
@@ -130,19 +77,18 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   let node_count = self.nodes.length()
   let block_size = self.block_size
   let compile_sample_rate = self.sample_rate
-  let lane = index => {
+  let lane_of = self.lane_of
+  let tap_lanes = lane_of[node_count]
+  let lane_count = lane_of[lane_of.length() - 1]
+  let lanes = FixedArray::makei(lane_count, lane => {
     AudioBuffer::filled(
-      if index < node_count {
+      if lane < tap_lanes {
         block_size
       } else {
         block_size + 1
       },
     )
-  }
-  let lane_count = node_count + self.taps.length()
-  let buffers = FixedArray::makei(lane_count, lane)
-  let left_buffers = FixedArray::makei(lane_count, lane)
-  let right_buffers = FixedArray::makei(lane_count, lane)
+  })
   let nodes = FixedArray::makei(node_count, index => {
     compile_node(
       self.nodes[index],
@@ -159,25 +105,21 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     channels: self.channels,
     names: self.names,
     index_map: self.index_map,
-    buffers,
-    left_buffers,
-    right_buffers,
+    lanes,
+    lane_of,
     nodes,
     taps: self.taps,
     cycle_from,
     cycle_until,
-    self_values: FixedArray::make(node_count, 0.0),
-    self_left_values: FixedArray::make(node_count, 0.0),
-    self_right_values: FixedArray::make(node_count, 0.0),
-    pan_left_gains: FixedArray::make(node_count, 0.0),
-    pan_right_gains: FixedArray::make(node_count, 0.0),
+    held: FixedArray::make(lane_count - tap_lanes, 0.0),
+    rendered: 0,
     last_sanitized_count: 0,
   }
 }
 
 ///|
-/// The lane node `index` reads each input from, in input order: the input's
-/// own, or for an input closing a cycle, its source's tap lane.
+/// The first lane node `index` reads each input from, in input order: the
+/// input's own, or for an input closing a cycle, its source's tap's.
 fn GraphProgram::input_lanes(
   self : GraphProgram,
   index : Int32,
@@ -191,6 +133,9 @@ fn GraphProgram::input_lanes(
         }
       }
     }
+  }
+  for slot in 0..<lanes.length() {
+    lanes[slot] = self.lane_of[lanes[slot]]
   }
   lanes
 }
@@ -207,46 +152,12 @@ fn GraphProgram::cycle_span(self : GraphProgram) -> (Int32, Int32) {
 }
 
 ///|
-/// Compile a declarative terminal-stereo graph into an executable
-/// stereo graph, or raise why its topology is rejected.
-///
-/// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010).
-pub fn StereoDsp::compile(
-  compiled_template : AnalyzedGraph,
-  context : DspContext,
-) -> StereoDsp raise GraphCompileError {
-  let program = build_template_program(compiled_template, context, Stereo)
-  StereoDspProgram(program).instantiate()
-}
-
-///|
-pub fn StereoDsp::compile_raw(
-  nodes : Array[DspNode],
-  names : FixedArray[String],
-  context : DspContext,
-) -> StereoDsp raise GraphCompileError {
-  let program = build_graph_program(nodes, names, context, Stereo)
-  StereoDspProgram(program).instantiate()
-}
-
-///|
 pub fn CompiledGraph::compiled_buffer_capacity(self : CompiledGraph) -> Int32 {
-  if self.buffers.is_empty() {
+  if self.lanes.is_empty() {
     0
   } else {
-    self.buffers[0].length()
+    self.lanes[0].length()
   }
-}
-
-///|
-pub fn Dsp::compiled_buffer_capacity(self : Dsp) -> Int32 {
-  self.0.compiled_buffer_capacity()
-}
-
-///|
-pub fn StereoDsp::compiled_buffer_capacity(self : StereoDsp) -> Int32 {
-  self.0.compiled_buffer_capacity()
 }
 
 ///|

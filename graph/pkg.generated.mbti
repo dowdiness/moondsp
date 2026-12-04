@@ -431,6 +431,7 @@ pub impl Show for GraphTopologyQueueError
 pub(all) enum HotSwapQueueError {
   SampleRateMismatch(Double, Double)
   BlockCapacityMismatch(Int32, Int32)
+  ChannelMismatch(Channels, Channels)
 }
 pub fn HotSwapQueueError::output(Self, &Logger) -> Unit
 pub fn HotSwapQueueError::to_repr(Self) -> @debug.Repr

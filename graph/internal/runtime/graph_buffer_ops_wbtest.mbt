@@ -27,14 +27,3 @@ test "copy_buffer: sample_count less than source length" {
   inspect(tgt.get(2), content="0")
   inspect(tgt.get(3), content="0")
 }
-
-///|
-test "copy_stereo_buffers: copies both channels" {
-  let sl = AudioBuffer::filled(4, init=0.4)
-  let sr = AudioBuffer::filled(4, init=0.6)
-  let tl = AudioBuffer::filled(4)
-  let tr = AudioBuffer::filled(4)
-  copy_stereo_buffers(sl, sr, tl, tr, 4)
-  assert_true(tl.every(sample => sample == 0.4))
-  assert_true(tr.every(sample => sample == 0.6))
-}

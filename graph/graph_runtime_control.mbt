@@ -394,13 +394,7 @@ pub fn[K] Dsp::write(
   slot : ControlSlot,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.write(
-    self.raw.raw_graph(),
-    self.cells,
-    slot,
-    value,
-    self.rejection,
-  )
+  self.slots.write(self.raw, self.cells, slot, value, self.rejection)
 }
 
 ///|
@@ -410,7 +404,7 @@ pub fn[K : Eq] Dsp::set(
   key : K,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.set(self.raw.raw_graph(), self.cells, key, value, self.rejection)
+  self.slots.set(self.raw, self.cells, key, value, self.rejection)
 }
 
 ///|
@@ -420,7 +414,7 @@ pub fn[K] Dsp::set_all(
   self : Dsp[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
-  self.slots.update(self.raw.raw_graph(), self.cells, batch, self.rejection)
+  self.slots.update(self.raw, self.cells, batch, self.rejection)
 }
 
 ///|
@@ -430,7 +424,7 @@ pub fn[K] Dsp::check_all(
   self : Dsp[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
-  self.slots.check_batch(self.raw.raw_graph(), batch, self.rejection)
+  self.slots.check_batch(self.raw, batch, self.rejection)
 }
 
 ///|
@@ -438,7 +432,7 @@ pub fn[K] Dsp::restart(
   self : Dsp[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
-  let graph = self.raw.raw_graph()
+  let graph = self.raw
   if self.slots.check_batch(graph, batch, self.rejection) is Some(error) {
     return Some(error)
   }
@@ -484,6 +478,7 @@ pub fn[K : Eq] Dsp::addressed_by(
 ) -> Dsp[K] {
   Dsp::of(
     self.raw,
+    self.outputs,
     self.bindings,
     self.bindings.slots.rekey(template.bindings.slots.keys),
     self.cells,
@@ -498,7 +493,7 @@ fn[K : Eq] Dsp::rekeyed(self : Dsp[K], keys : ReadOnlyArray[K]) -> Dsp[K] {
   if physical_equal(slots, self.slots) {
     self
   } else {
-    Dsp::of(self.raw, self.bindings, slots, self.cells)
+    Dsp::of(self.raw, self.outputs, self.bindings, slots, self.cells)
   }
 }
 
@@ -509,13 +504,7 @@ pub fn[K] StereoDsp::write(
   slot : ControlSlot,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.write(
-    self.raw.raw_graph(),
-    self.cells,
-    slot,
-    value,
-    self.rejection,
-  )
+  self.slots.write(self.raw, self.cells, slot, value, self.rejection)
 }
 
 ///|
@@ -525,7 +514,7 @@ pub fn[K : Eq] StereoDsp::set(
   key : K,
   value : Double,
 ) -> GraphControlError? {
-  self.slots.set(self.raw.raw_graph(), self.cells, key, value, self.rejection)
+  self.slots.set(self.raw, self.cells, key, value, self.rejection)
 }
 
 ///|
@@ -534,7 +523,7 @@ pub fn[K] StereoDsp::set_all(
   self : StereoDsp[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
-  self.slots.update(self.raw.raw_graph(), self.cells, batch, self.rejection)
+  self.slots.update(self.raw, self.cells, batch, self.rejection)
 }
 
 ///|
@@ -543,7 +532,7 @@ pub fn[K] StereoDsp::check_all(
   self : StereoDsp[K],
   batch : ControlBatch[K],
 ) -> GraphControlError? {
-  self.slots.check_batch(self.raw.raw_graph(), batch, self.rejection)
+  self.slots.check_batch(self.raw, batch, self.rejection)
 }
 
 ///|
@@ -562,7 +551,7 @@ fn[K : Eq] StereoDsp::rekeyed(
   if physical_equal(slots, self.slots) {
     self
   } else {
-    StereoDsp::of(self.raw, slots, self.cells)
+    StereoDsp::of(self.raw, self.outputs, slots, self.cells)
   }
 }
 

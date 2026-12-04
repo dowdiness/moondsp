@@ -4,6 +4,8 @@
 /// slots of the template of the graph it was made from.
 struct DspHotSwap[K] {
   raw : @staging.DspHotSwap
+  /// Holds the caller's output buffer for each `process`.
+  outputs : FixedArray[AudioBuffer]
   mut active : Dsp[K]
   mut pending : Dsp[K]?
   /// Why the last control it refused was refused.
@@ -13,7 +15,9 @@ struct DspHotSwap[K] {
 ///|
 /// Terminal-stereo counterpart of `DspHotSwap`.
 struct StereoDspHotSwap[K] {
-  raw : @staging.StereoDspHotSwap
+  raw : @staging.DspHotSwap
+  /// Holds the caller's left and right buffers for each `process`.
+  outputs : FixedArray[AudioBuffer]
   mut active : StereoDsp[K]
   mut pending : StereoDsp[K]?
   rejection : Rejection[K]
@@ -25,6 +29,7 @@ struct StereoDspHotSwap[K] {
 pub(all) enum HotSwapQueueError {
   SampleRateMismatch(Double, Double)
   BlockCapacityMismatch(Int32, Int32)
+  ChannelMismatch(Channels, Channels)
 }
 
 ///|
@@ -50,6 +55,11 @@ fn hot_swap_queue_error_from_staging(
       next_capacity,
     ) =>
       HotSwapQueueError::BlockCapacityMismatch(active_capacity, next_capacity)
+    @staging.HotSwapQueueError::ChannelMismatch(active, next) =>
+      HotSwapQueueError::ChannelMismatch(
+        channels_from_model(active),
+        channels_from_model(next),
+      )
   }
 }
 
@@ -71,6 +81,7 @@ pub fn[K] DspHotSwap::from_graph(
 ) -> DspHotSwap[K] {
   {
     raw: @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~),
+    outputs: FixedArray::make(1, AudioBuffer::filled(0)),
     active,
     pending: None,
     rejection: Rejection(active.slots),
@@ -102,7 +113,7 @@ fn[K] DspHotSwap::newest(self : DspHotSwap[K]) -> Dsp[K] {
 /// replacement does not bind reports `UnknownKey`.
 ///
 /// Returns an error when the replacement graph is incompatible with the active
-/// graph's compile-time sample rate or block capacity.
+/// graph's compile-time sample rate, block capacity or channel count.
 pub fn[K : Eq] DspHotSwap::queue_swap(
   self : DspHotSwap[K],
   next : Dsp[K],
@@ -123,7 +134,8 @@ pub fn[K] DspHotSwap::process(
   context : DspContext,
   output : AudioBuffer,
 ) -> Unit {
-  self.raw.process(context, output)
+  self.outputs[0] = output
+  self.raw.process(context, self.outputs)
 }
 
 ///|
@@ -145,18 +157,16 @@ pub fn[K] DspHotSwap::write(
   self.settle()
   let active = self.active
   let rejection = self.rejection
-  if active.slots.check(active.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
+  if active.slots.check(active.raw, slot, value, rejection) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check(next.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
+    next.slots.check(next.raw, slot, value, rejection) is Some(error) {
     return Some(error)
   }
-  active.slots.apply(active.raw.raw_graph(), active.cells, slot, value)
+  active.slots.apply(active.raw, active.cells, slot, value)
   if self.pending is Some(next) {
-    next.slots.apply(next.raw.raw_graph(), next.cells, slot, value)
+    next.slots.apply(next.raw, next.cells, slot, value)
   }
   None
 }
@@ -185,18 +195,16 @@ pub fn[K] DspHotSwap::set_all(
   self.settle()
   let active = self.active
   let rejection = self.rejection
-  if active.slots.check_batch(active.raw.raw_graph(), batch, rejection)
-    is Some(error) {
+  if active.slots.check_batch(active.raw, batch, rejection) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check_batch(next.raw.raw_graph(), batch, rejection)
-    is Some(error) {
+    next.slots.check_batch(next.raw, batch, rejection) is Some(error) {
     return Some(error)
   }
-  active.slots.apply_batch(active.raw.raw_graph(), active.cells, batch)
+  active.slots.apply_batch(active.raw, active.cells, batch)
   if self.pending is Some(next) {
-    next.slots.apply_batch(next.raw.raw_graph(), next.cells, batch)
+    next.slots.apply_batch(next.raw, next.cells, batch)
   }
   None
 }
@@ -217,7 +225,8 @@ pub fn[K] StereoDspHotSwap::from_graph(
   crossfade_samples~ : Int32 = 0,
 ) -> StereoDspHotSwap[K] {
   {
-    raw: @staging.StereoDspHotSwap::from_graph(active.raw, crossfade_samples~),
+    raw: @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~),
+    outputs: FixedArray::make(2, AudioBuffer::filled(0)),
     active,
     pending: None,
     rejection: Rejection(active.slots),
@@ -267,7 +276,9 @@ pub fn[K] StereoDspHotSwap::process(
   left_output : AudioBuffer,
   right_output : AudioBuffer,
 ) -> Unit {
-  self.raw.process(context, left_output, right_output)
+  self.outputs[0] = left_output
+  self.outputs[1] = right_output
+  self.raw.process(context, self.outputs)
 }
 
 ///|
@@ -290,18 +301,16 @@ pub fn[K] StereoDspHotSwap::write(
   self.settle()
   let active = self.active
   let rejection = self.rejection
-  if active.slots.check(active.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
+  if active.slots.check(active.raw, slot, value, rejection) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check(next.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
+    next.slots.check(next.raw, slot, value, rejection) is Some(error) {
     return Some(error)
   }
-  active.slots.apply(active.raw.raw_graph(), active.cells, slot, value)
+  active.slots.apply(active.raw, active.cells, slot, value)
   if self.pending is Some(next) {
-    next.slots.apply(next.raw.raw_graph(), next.cells, slot, value)
+    next.slots.apply(next.raw, next.cells, slot, value)
   }
   None
 }
@@ -330,18 +339,16 @@ pub fn[K] StereoDspHotSwap::set_all(
   self.settle()
   let active = self.active
   let rejection = self.rejection
-  if active.slots.check_batch(active.raw.raw_graph(), batch, rejection)
-    is Some(error) {
+  if active.slots.check_batch(active.raw, batch, rejection) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check_batch(next.raw.raw_graph(), batch, rejection)
-    is Some(error) {
+    next.slots.check_batch(next.raw, batch, rejection) is Some(error) {
     return Some(error)
   }
-  active.slots.apply_batch(active.raw.raw_graph(), active.cells, batch)
+  active.slots.apply_batch(active.raw, active.cells, batch)
   if self.pending is Some(next) {
-    next.slots.apply_batch(next.raw.raw_graph(), next.cells, batch)
+    next.slots.apply_batch(next.raw, next.cells, batch)
   }
   None
 }
