@@ -271,6 +271,79 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
 }
 
 ///|
+/// A read-only view of an output buffer, made fresh every block.
+#valtype
+priv struct ProbeView {
+  buffer : @dsp.AudioBuffer
+}
+
+///|
+fn ProbeView::get(self : ProbeView, index : Int32) -> Double {
+  self.buffer.get(index)
+}
+
+///|
+fn ProbeView::length(self : ProbeView) -> Int32 {
+  self.buffer.length()
+}
+
+///|
+/// A stereo graph played directly, through a hot swap, and through a
+/// topology controller.
+priv struct Outputs {
+  dsp : @graph.Dsp[Unit]
+  swap : @graph.DspHotSwap[Unit]
+  controller : @graph.DspTopologyController[Unit]
+}
+
+///|
+fn outputs(context : @dsp.DspContext) -> Outputs {
+  let nodes = [
+    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
+    ("pan", @graph.DspNode::pan("osc", -0.3)),
+    ("out", @graph.DspNode::output("pan")),
+  ]
+  let controller = @graph.DspTopologyController::from_document(
+    document(nodes),
+    ([] : Array[@graph.ControlBinding[Unit]]),
+    context,
+  ) catch {
+    _ => abort("controller")
+  }
+  {
+    dsp: stereo(nodes, context),
+    swap: @graph.DspHotSwap::from_graph(stereo(nodes, context)),
+    controller,
+  }
+}
+
+///|
+/// Every block reads each output through a view made by a stored reader.
+pub fn read_outputs(blocks : Int32) -> Double {
+  let context = context()
+  let outputs = outputs(context)
+  let readers : Array[(@graph.Dsp[Unit]) -> ProbeView] = [
+    dsp => { buffer: dsp.left(), },
+    dsp => { buffer: dsp.right(), },
+  ]
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    outputs.dsp.process(context)
+    outputs.swap.process(context)
+    outputs.controller.process(context)
+    let read = readers[i % 2]
+    let swap : ProbeView = { buffer: outputs.swap.left(), }
+    let controller : ProbeView = { buffer: outputs.controller.right(), }
+    sum = sum +
+      read(outputs.dsp).get(i % 128) +
+      read(outputs.dsp).length().to_double() +
+      swap.get(i % 64) +
+      controller.get(127 - i % 128)
+  }
+  sum
+}
+
+///|
 pub fn tick_demo(calls : Int32) -> Double {
   let source = @dsp.DemoSource()
   let mut sum = 0.0
