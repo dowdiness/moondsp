@@ -134,6 +134,8 @@ priv enum ChannelsOp {
   MixDown
   EnvelopeGain
   Mul
+  /// The phase of an oscillator.
+  Modulate
   /// Mixed with the oscillator, or fed back from the given later node.
   Mix(Int32?)
 }
@@ -152,12 +154,13 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let count = gen.next(7)
   let ops = Array::makei(count, index => {
-    match gen.next(6) {
+    match gen.next(7) {
       0 => Keep
       1 => Pan
       2 => MixDown
       3 => EnvelopeGain
       4 => Mul
+      5 => Modulate
       _ =>
         Mix(
           if index + 1 < count && gen.next(2) == 0 {
@@ -215,6 +218,12 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
           Mono,
         )
       Mul => (@graph.DspNode::mul(input, "osc"), Some(Mono), Mono)
+      Modulate =>
+        (
+          @graph.DspNode::oscillator_from("osc", Sine, phase=input),
+          Some(Mono),
+          Mono,
+        )
       Mix(None) => (@graph.DspNode::mix(input, "osc"), Some(Mono), Mono)
       Mix(Some(source)) =>
         (

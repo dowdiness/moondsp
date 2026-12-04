@@ -80,9 +80,17 @@ pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
 }
 
 ///|
-/// Create an oscillator node that reads frequency from another node (FM mode).
-pub fn DspNode::oscillator_from(input : String, waveform : Waveform) -> DspNode {
-  { body: @model.DspNode::oscillator_from(0, waveform), inputs: [input], }
+/// Create an oscillator node that reads its frequency from node `input` and,
+/// when given, its phase offset from node `phase`.
+pub fn DspNode::oscillator_from(
+  input : String,
+  waveform : Waveform,
+  phase? : String,
+) -> DspNode {
+  {
+    body: @model.DspNode::oscillator_from(0, waveform, phase?=phase.map(_ => 1)),
+    inputs: [input, ..phase],
+  }
 }
 
 ///|

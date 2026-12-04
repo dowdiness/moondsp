@@ -34,7 +34,7 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
+| **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::oscillator_from`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
 | **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `Channels` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile`, `Dsp::channels`, `Dsp::process`, `Dsp::left`, `Dsp::right` |
 | **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch`, `CellRef` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::cell`, `BoundTemplate::slot`, `BoundTemplate::cell`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::restart`, `Dsp::cell`, `Dsp::addressed_by`, `Dsp::last_rejection` |
 | **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::from_graph`, `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
@@ -239,6 +239,45 @@ test "compile a terminal stereo graph" {
     _ => assert_true(false)
   } noraise {
     _ => assert_true(false)
+  }
+}
+```
+
+## Phase modulation
+
+```mbt check
+///|
+test "modulate a carrier's phase" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=64,
+  )
+  let document = @graph.GraphDocument::of([
+    ("mod_hz", @graph.DspNode::constant(440.0)),
+    ("mod", @graph.DspNode::oscillator_from("mod_hz", Sine)),
+    ("index", @graph.DspNode::gain("mod", 0.25)),
+    ("car_hz", @graph.DspNode::constant(220.0)),
+    ("car", @graph.DspNode::oscillator_from("car_hz", Sine, phase="index")),
+    ("out", @graph.DspNode::output("car")),
+  ])
+  let template = @graph.BoundTemplate::of(
+    @graph.AnalyzedGraph::analyze(document),
+    [@graph.ControlBinding::graph(key="index", node="index", param=Amount)],
+  )
+  let compiled = @graph.Dsp::compile(template, context)
+  assert_true(compiled.set("index", 0.5) is None)
+  compiled.process(context)
+
+  // The same operators, ticked directly.
+  let modulator = @dsp.Oscillator()
+  let carrier = @dsp.Oscillator()
+  let step = (hz : Double) => @dsp.PhaseStep(hz, context.sample_rate())
+  for i in 0..<64 {
+    let offset = modulator.tick(step=step(440.0)) * 0.5
+    assert_eq(
+      compiled.left().get(i),
+      carrier.tick(step=step(220.0), phase_offset_turns=offset),
+    )
   }
 }
 ```

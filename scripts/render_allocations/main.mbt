@@ -119,9 +119,18 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
       ("both", @graph.DspNode::mix("limit", "voiced")),
       ("all", @graph.DspNode::mix("both", "sample")),
       (
+        "pm",
+        @graph.DspNode::oscillator_from(
+          "pitch",
+          @dsp.Waveform::Sine,
+          phase="tri",
+        ),
+      ),
+      ("all_pm", @graph.DspNode::mix("all", "pm")),
+      (
         "filter",
         @graph.DspNode::biquad(
-          input="all",
+          input="all_pm",
           mode=LowPass,
           cutoff_hz=1200.0,
           q=0.7,
@@ -192,7 +201,14 @@ pub fn render_feedback(blocks : Int32) -> Double {
     [
       ("carrier", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0)),
       ("pitch", @graph.DspNode::mix("carrier", "amp")),
-      ("fm", @graph.DspNode::oscillator_from("pitch", @dsp.Waveform::Sine)),
+      (
+        "fm",
+        @graph.DspNode::oscillator_from(
+          "pitch",
+          @dsp.Waveform::Sine,
+          phase="amp",
+        ),
+      ),
       ("amp", @graph.DspNode::gain("fm", 0.5)),
       ("out", @graph.DspNode::output("amp")),
     ],

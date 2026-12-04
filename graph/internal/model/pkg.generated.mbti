@@ -36,7 +36,7 @@ pub fn with_param(DspNode, @vocab.GraphParam, Double) -> DspNode
 pub(all) enum DspNode {
   Constant(value~ : Double)
   Oscillator(waveform~ : @dsp.Waveform, frequency~ : Double)
-  OscillatorFrom(input~ : Int32, waveform~ : @dsp.Waveform)
+  OscillatorFrom(input~ : Int32, waveform~ : @dsp.Waveform, phase~ : Int32?)
   Noise(seed~ : UInt32)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
   Biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff~ : Double, q~ : Double)
@@ -65,7 +65,7 @@ pub fn DspNode::mul(Int32, Int32) -> Self
 pub fn DspNode::noise(UInt32) -> Self
 pub fn DspNode::not_equal(Self, Self) -> Bool
 pub fn DspNode::oscillator(@dsp.Waveform, Double) -> Self
-pub fn DspNode::oscillator_from(Int32, @dsp.Waveform) -> Self
+pub fn DspNode::oscillator_from(Int32, @dsp.Waveform, phase? : Int32) -> Self
 pub fn DspNode::output(Int32) -> Self
 pub fn DspNode::pan(Int32, Double) -> Self
 pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self

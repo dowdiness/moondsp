@@ -215,8 +215,9 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
   for i = 0; i < len; i = i + 1 {
     let value : T? = match nodes[i] {
       Constant(value~) => Some(@dsp.ArithSym::constant(value))
-      OscillatorFrom(input~, waveform~) =>
+      OscillatorFrom(input~, waveform~, phase=None) =>
         results[input].map(v => @dsp.DspSym::oscillator(v, waveform))
+      OscillatorFrom(phase=Some(_), ..) => None
       Oscillator(waveform~, frequency~) =>
         Some(
           @dsp.DspSym::oscillator(@dsp.ArithSym::constant(frequency), waveform),
