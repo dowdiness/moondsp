@@ -15,8 +15,10 @@ import {
 type DspHotSwap
 pub fn DspHotSwap::from_graph(@runtime.CompiledGraph, crossfade_samples? : Int32) -> Self
 pub fn DspHotSwap::is_switching(Self) -> Bool
-pub fn DspHotSwap::process(Self, @dsp.DspContext, FixedArray[@dsp.AudioBuffer]) -> Unit
+pub fn DspHotSwap::left(Self) -> @dsp.AudioBuffer
+pub fn DspHotSwap::process(Self, @dsp.DspContext) -> Unit
 pub fn DspHotSwap::queue_swap(Self, @runtime.CompiledGraph) -> Result[Unit, @vocab.HotSwapQueueError]
+pub fn DspHotSwap::right(Self) -> @dsp.AudioBuffer
 
 // Type aliases
 

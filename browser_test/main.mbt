@@ -30,10 +30,6 @@ let compiled_graph : @ref.Ref[@moondsp.Dsp[String]?] = Ref(None)
 let compiled_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
 
 ///|
-/// The one-buffer array the compiled graph renders into, built at init.
-let compiled_outputs : @ref.Ref[FixedArray[@moondsp.AudioBuffer]?] = Ref(None)
-
-///|
 let compiled_sample_rate : @ref.Ref[Double] = Ref(0.0)
 
 ///|
@@ -80,15 +76,15 @@ pub fn process_compiled_block(
     graph.set("gain", bounded_feedback_gain(gain)) is Some(_) {
     return false
   }
-  graph.process(compiled_context.val.unwrap(), compiled_outputs.val.unwrap())
+  graph.process(compiled_context.val.unwrap())
   true
 }
 
 ///|
 pub fn compiled_output_sample(index : Int32) -> Double {
-  match compiled_outputs.val {
-    Some(outputs) => {
-      let output = outputs[0]
+  match compiled_graph.val {
+    Some(graph) => {
+      let output = graph.left()
       if index >= 0 && index < output.length() {
         output.get(index)
       } else {
@@ -151,9 +147,6 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       return false
     }
   }
-  let outputs : FixedArray[@moondsp.AudioBuffer] = [
-    @moondsp.AudioBuffer::filled(block_size),
-  ]
   let document = try! @moondsp.GraphDocument::of([
     (
       "constant",
@@ -186,7 +179,6 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   }
   compiled_graph.val = Some(graph)
   compiled_context.val = Some(context)
-  compiled_outputs.val = Some(outputs)
   compiled_sample_rate.val = sample_rate
   compiled_block_size.val = block_size
   true
@@ -225,7 +217,6 @@ fn bounded_feedback_gain(gain : Double) -> Double {
 fn reset_compiled_graph() -> Unit {
   compiled_graph.val = None
   compiled_context.val = None
-  compiled_outputs.val = None
   compiled_sample_rate.val = 0.0
   compiled_block_size.val = 0
 }
@@ -266,11 +257,8 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
     _ => return -1.0
   }
   ignore(graph.set("env", 1.0))
-  let outputs : FixedArray[@moondsp.AudioBuffer] = [
-    @moondsp.AudioBuffer::filled(block_size),
-  ]
-  graph.process(ctx, outputs)
-  let buf = outputs[0]
+  graph.process(ctx)
+  let buf = graph.left()
   for i in 0..<block_size; best = 0.0 {
     let s = buf.get(i).abs()
     if s > best {

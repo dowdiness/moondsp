@@ -260,10 +260,48 @@ fn render_store(gen : RenderGen) -> @dsp.SampleStore {
 }
 
 ///|
+/// The same retunes and gates on each of `graphs`, instances of `nodes`.
+fn RenderGen::retune_and_gate(
+  self : RenderGen,
+  nodes : Array[DspNode],
+  names : FixedArray[String],
+  graphs : Array[CompiledGraph],
+) -> Unit {
+  for _ in 0..<self.next(3) {
+    let position = self.next(nodes.length())
+    let params = Array::from_fixed_array(@model.all_graph_params).filter(param => {
+      @model.param_domain(nodes[position], param) is Some(_)
+    })
+    if !params.is_empty() {
+      let param = params[self.next(params.length())]
+      let domain = @model.param_domain(nodes[position], param).unwrap()
+      let target : @model.ParamTarget = {
+        node: position,
+        name: names[position],
+        param,
+        domain,
+      }
+      let value = self.param_value(domain)
+      for graph in graphs {
+        graph.assign(target, value)
+      }
+    }
+  }
+  for position, node in nodes {
+    if node is Adsr(_) && self.next(2) == 0 {
+      let open = self.next(2) == 0
+      for graph in graphs {
+        graph.gate(position, open)
+      }
+    }
+  }
+}
+
+///|
 /// Rendering an acyclic graph node by node over the block, and with any
 /// span of its nodes (often all of them) sample by sample, gives the same
 /// bits in every node's lanes over the samples heard, in the output and in
-/// the replaced-sample count, whatever the output length, the retunes and
+/// the replaced-sample count, whatever the block size, the retunes and
 /// the gates between blocks: each node advances exactly the samples heard.
 fn render_orders_agree(seed : Int32) -> Bool raise {
   let gen = RenderGen(seed)
@@ -274,6 +312,7 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
     block_size=size,
     samples=render_store(gen),
   )
+  let blocks = context.shorter_blocks()
   let names = FixedArray::makei(nodes.length(), i => "n\{i}")
   let program = build_graph_program(
     nodes,
@@ -284,39 +323,8 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
   let by_node = program.instantiate()
   let by_sample = program.instantiate()
   for _ in 0..<4 {
-    // Retunes and gates, the same for both.
-    for _ in 0..<gen.next(3) {
-      let position = gen.next(nodes.length())
-      let params = Array::from_fixed_array(@model.all_graph_params).filter(param => {
-        @model.param_domain(nodes[position], param) is Some(_)
-      })
-      if !params.is_empty() {
-        let param = params[gen.next(params.length())]
-        let domain = @model.param_domain(nodes[position], param).unwrap()
-        let target : @model.ParamTarget = {
-          node: position,
-          name: names[position],
-          param,
-          domain,
-        }
-        let value = gen.param_value(domain)
-        by_node.assign(target, value)
-        by_sample.assign(target, value)
-      }
-    }
-    for position, node in nodes {
-      if node is Adsr(_) && gen.next(2) == 0 {
-        let open = gen.next(2) == 0
-        by_node.gate(position, open)
-        by_sample.gate(position, open)
-      }
-    }
+    gen.retune_and_gate(nodes, names, [by_node, by_sample])
     let length = if gen.next(3) == 0 { 1 + gen.next(size) } else { size }
-    let width = if out_stereo { 2 } else { 1 }
-    let node_outputs = FixedArray::makei(width, _ => AudioBuffer::filled(length))
-    let sample_outputs = FixedArray::makei(width, _ => {
-      AudioBuffer::filled(length)
-    })
     let count = by_node.nodes.length()
     let (from, until) = if gen.next(2) == 0 {
       (0, count)
@@ -324,23 +332,16 @@ fn render_orders_agree(seed : Int32) -> Bool raise {
       let from = gen.next(count + 1)
       (from, from + gen.next(count - from + 1))
     }
-    by_node.render_into(
-      context,
-      node_outputs,
-      per_sample_from=0,
-      per_sample_until=0,
-    )
-    by_sample.render_into(
-      context,
-      sample_outputs,
+    by_node.render_output(blocks[length], per_sample_from=0, per_sample_until=0)
+    by_sample.render_output(
+      blocks[length],
       per_sample_from=from,
       per_sample_until=until,
     )
-    for c in 0..<width {
-      for i in 0..<length {
-        guard same_sample(node_outputs[c].get(i), sample_outputs[c].get(i)) else {
-          return false
-        }
+    for i in 0..<size {
+      guard same_sample(by_node.left.get(i), by_sample.left.get(i)) &&
+        same_sample(by_node.right.get(i), by_sample.right.get(i)) else {
+        return false
       }
     }
     guard same_lanes(by_node, by_sample, length) &&
@@ -401,7 +402,7 @@ fn fold_matches_render(seed : Int32) -> Bool raise {
       channels=Mono,
     )
     let graph = program.instantiate()
-    graph.process(context, [AudioBuffer::filled(size)])
+    graph.process(context)
     let want = @model.node_fold_value(nodes[folded], a, b)
     let lane = graph.lanes[graph.lane_of[program.index_map[folded]]]
     for i in 0..<size {

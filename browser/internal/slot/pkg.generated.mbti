@@ -7,47 +7,22 @@ import {
 }
 
 // Values
+pub fn checked_sample(Int32, @dsp.AudioBuffer) -> Double
 
 // Errors
 
 // Types and methods
-pub struct GraphSlot[T, O] {
+pub struct GraphSlot[T] {
   graph : @ref.Ref[T?]
   context : @ref.Ref[@dsp.DspContext?]
-  output : O
   // private fields
 }
-pub fn[T, O] GraphSlot::GraphSlot(output~ : O, compile~ : (@dsp.DspContext) -> T?) -> Self[T, O]
-pub fn[T, O] GraphSlot::ctx_val(Self[T, O]) -> @dsp.DspContext
-pub fn[T, O : Output] GraphSlot::ensure(Self[T, O], Double, Int32, on_rebuild? : () -> Unit) -> Bool
-pub fn[T, O] GraphSlot::graph_val(Self[T, O]) -> T
-pub fn[T, O : Output] GraphSlot::reset(Self[T, O]) -> Unit
-
-pub struct MonoOut {
-  // private fields
-}
-pub fn MonoOut::MonoOut() -> Self
-pub fn MonoOut::allocate(Self, Int32) -> Unit
-pub fn MonoOut::outputs(Self) -> FixedArray[@dsp.AudioBuffer]
-pub fn MonoOut::reset(Self) -> Unit
-pub fn MonoOut::sample(Self, Int32) -> Double
-pub impl Output for MonoOut
-
-pub struct StereoOut {
-  // private fields
-}
-pub fn StereoOut::StereoOut() -> Self
-pub fn StereoOut::allocate(Self, Int32) -> Unit
-pub fn StereoOut::left_sample(Self, Int32) -> Double
-pub fn StereoOut::outputs(Self) -> FixedArray[@dsp.AudioBuffer]
-pub fn StereoOut::reset(Self) -> Unit
-pub fn StereoOut::right_sample(Self, Int32) -> Double
-pub impl Output for StereoOut
+pub fn[T] GraphSlot::GraphSlot(compile~ : (@dsp.DspContext) -> T?) -> Self[T]
+pub fn[T] GraphSlot::ctx_val(Self[T]) -> @dsp.DspContext
+pub fn[T] GraphSlot::ensure(Self[T], Double, Int32, on_rebuild? : () -> Unit) -> Bool
+pub fn[T] GraphSlot::graph_val(Self[T]) -> T
+pub fn[T] GraphSlot::reset(Self[T]) -> Unit
 
 // Type aliases
 
 // Traits
-pub trait Output {
-  fn reset(Self) -> Unit
-  fn allocate(Self, Int32) -> Unit
-}

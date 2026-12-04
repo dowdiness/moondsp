@@ -191,9 +191,8 @@ test "bench graph: runtime-control fold-barrier A/B shapes are equivalent" {
       bench_unbound(AnalyzedGraph::analyze(document)),
       ctx,
     )
-    let output = AudioBuffer::filled(128)
-    compiled.process(ctx, [output])
-    @debug.assert_eq(output.get(0), 5.0)
+    compiled.process(ctx)
+    @debug.assert_eq(compiled.left().get(0), 5.0)
   }
 }
 
@@ -273,7 +272,7 @@ test "bench graph: stereo chain hotswap compiles" {
     ctx,
   )
   let hs = DspHotSwap::from_graph(compiled, crossfade_samples=128)
-  hs.process(ctx, [AudioBuffer::filled(128), AudioBuffer::filled(128)])
+  hs.process(ctx)
 }
 
 // ---- Process benchmarks ----
@@ -302,23 +301,17 @@ test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
     bench_unbound(AnalyzedGraph::analyze(build_bench_retained_clip_nodes())),
     ctx,
   )
-  let folded_output = AudioBuffer::filled(128)
-  let gain_output = AudioBuffer::filled(128)
-  let clip_output = AudioBuffer::filled(128)
-  let folded_outputs : FixedArray[AudioBuffer] = [folded_output]
-  let gain_outputs : FixedArray[AudioBuffer] = [gain_output]
-  let clip_outputs : FixedArray[AudioBuffer] = [clip_output]
   b.bench(name="folded_equivalent/128", fn() {
-    folded.process(ctx, folded_outputs)
-    b.keep(folded_output)
+    folded.process(ctx)
+    b.keep(folded.left())
   })
   b.bench(name="retained_gain/128", fn() {
-    retained_gain.process(ctx, gain_outputs)
-    b.keep(gain_output)
+    retained_gain.process(ctx)
+    b.keep(retained_gain.left())
   })
   b.bench(name="retained_clip/128", fn() {
-    retained_clip.process(ctx, clip_outputs)
-    b.keep(clip_output)
+    retained_clip.process(ctx)
+    b.keep(retained_clip.left())
   })
 }
 
@@ -328,11 +321,9 @@ test "bench/process/passthrough" (b : @bench.T) {
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     b.bench(name="passthrough/\{block_size}", fn() {
-      compiled.process(ctx, outputs)
-      b.keep(output)
+      compiled.process(ctx)
+      b.keep(compiled.left())
     })
   }
 }
@@ -343,11 +334,9 @@ test "bench/process/minimal_voice" (b : @bench.T) {
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     b.bench(name="minimal_voice/\{block_size}", fn() {
-      compiled.process(ctx, outputs)
-      b.keep(output)
+      compiled.process(ctx)
+      b.keep(compiled.left())
     })
   }
 }
@@ -358,11 +347,9 @@ test "bench/process/fm_voice" (b : @bench.T) {
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     b.bench(name="fm_voice/\{block_size}", fn() {
-      compiled.process(ctx, outputs)
-      b.keep(output)
+      compiled.process(ctx)
+      b.keep(compiled.left())
     })
   }
 }
@@ -373,11 +360,9 @@ test "bench/process/full_voice" (b : @bench.T) {
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     b.bench(name="full_voice/\{block_size}", fn() {
-      compiled.process(ctx, outputs)
-      b.keep(output)
+      compiled.process(ctx)
+      b.keep(compiled.left())
     })
   }
 }
@@ -391,11 +376,9 @@ test "bench/process/feedback_voice" (b : @bench.T) {
       bench_unbound(AnalyzedGraph::analyze(nodes)),
       ctx,
     )
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     b.bench(name="feedback_voice/\{block_size}", fn() {
-      compiled.process(ctx, outputs)
-      b.keep(output)
+      compiled.process(ctx)
+      b.keep(compiled.left())
     })
   }
 }
@@ -406,13 +389,10 @@ test "bench/process/stereo_chain" (b : @bench.T) {
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = Dsp::compile(bench_unbound(nodes), ctx)
-    let left = AudioBuffer::filled(block_size)
-    let right = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [left, right]
     b.bench(name="stereo_chain/\{block_size}", fn() {
-      compiled.process(ctx, outputs)
-      b.keep(left)
-      b.keep(right)
+      compiled.process(ctx)
+      b.keep(compiled.left())
+      b.keep(compiled.right())
     })
   }
 }
@@ -539,15 +519,13 @@ test "bench/hotswap/minimal_voice" (b : @bench.T) {
     let compiled_a = Dsp::compile(bench_unbound(nodes_a), ctx)
     let compiled_b = Dsp::compile(bench_unbound(nodes_b), ctx)
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     let use_b = Ref(true)
     b.bench(name="minimal_voice/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
       hs.queue_swap(next).unwrap()
-      hs.process(ctx, outputs)
-      b.keep(output)
+      hs.process(ctx)
+      b.keep(hs.left())
     })
   }
 }
@@ -561,15 +539,13 @@ test "bench/hotswap/fm_voice" (b : @bench.T) {
     let compiled_a = Dsp::compile(bench_unbound(nodes_a), ctx)
     let compiled_b = Dsp::compile(bench_unbound(nodes_b), ctx)
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     let use_b = Ref(true)
     b.bench(name="fm_voice/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
       hs.queue_swap(next).unwrap()
-      hs.process(ctx, outputs)
-      b.keep(output)
+      hs.process(ctx)
+      b.keep(hs.left())
     })
   }
 }
@@ -583,15 +559,13 @@ test "bench/hotswap/full_voice" (b : @bench.T) {
     let compiled_a = Dsp::compile(bench_unbound(nodes_a), ctx)
     let compiled_b = Dsp::compile(bench_unbound(nodes_b), ctx)
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     let use_b = Ref(true)
     b.bench(name="full_voice/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
       hs.queue_swap(next).unwrap()
-      hs.process(ctx, outputs)
-      b.keep(output)
+      hs.process(ctx)
+      b.keep(hs.left())
     })
   }
 }
@@ -605,17 +579,14 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
     let compiled_a = Dsp::compile(bench_unbound(nodes_a), ctx)
     let compiled_b = Dsp::compile(bench_unbound(nodes_b), ctx)
     let hs = DspHotSwap::from_graph(compiled_a, crossfade_samples=block_size)
-    let left = AudioBuffer::filled(block_size)
-    let right = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [left, right]
     let use_b = Ref(true)
     b.bench(name="stereo_chain/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
       hs.queue_swap(next).unwrap()
-      hs.process(ctx, outputs)
-      b.keep(left)
-      b.keep(right)
+      hs.process(ctx)
+      b.keep(hs.left())
+      b.keep(hs.right())
     })
   }
 }
@@ -640,13 +611,11 @@ test "bench/topology/replace_node" (b : @bench.T) {
       ctx,
       crossfade_samples=block_size,
     )
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     let edit = GraphTopologyEdit::Replace("n0", DspNode::constant(3.0))
     b.bench(name="replace_node/\{block_size}", fn() {
       tc.queue_topology_edit(edit).unwrap()
-      tc.process(ctx, outputs)
-      b.keep(output)
+      tc.process(ctx)
+      b.keep(tc.left())
     })
   }
 }
@@ -668,8 +637,6 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
       ctx,
       crossfade_samples=block_size,
     )
-    let output = AudioBuffer::filled(block_size)
-    let outputs : FixedArray[AudioBuffer] = [output]
     let mut round = 0
     b.bench(name="insert_delete_roundtrip/\{block_size}", fn() {
       round += 1
@@ -680,10 +647,10 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
         Replace("n11", DspNode::output(name)),
       ])
       .unwrap()
-      tc.process(ctx, outputs)
+      tc.process(ctx)
       tc.queue_topology_edit(Delete(name)).unwrap()
-      tc.process(ctx, outputs)
-      b.keep(output)
+      tc.process(ctx)
+      b.keep(tc.left())
     })
   }
 }

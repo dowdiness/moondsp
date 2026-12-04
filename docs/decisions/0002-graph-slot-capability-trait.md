@@ -1,6 +1,8 @@
 # ADR-0002: Generic GraphSlot for browser variants
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by #349 step 11: a graph owns its
+  output, so `GraphSlot[T]` has no output shape and `Output`, `MonoOut` and
+  `StereoOut` are removed
 - **Date:** 2026-04-22 (decision shipped 2026-04-17)
 - **Source:** [`docs/superpowers/specs/archive/2026-04-17-browser-slot-refactor-design.md`](../superpowers/specs/archive/2026-04-17-browser-slot-refactor-design.md)
 - **Audit reference:** `docs/archive/audit-2026-04-02.md` §S2 ("Browser package is monolithic")

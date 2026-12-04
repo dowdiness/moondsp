@@ -418,12 +418,12 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     ctx,
     max_voices=1,
   )
-  let mono = @dsp.AudioBuffer::filled(4)
-  let outs : FixedArray[@dsp.AudioBuffer] = [mono]
-  @graph.Dsp::compile(
+  let reference = @graph.Dsp::compile(
     @graph.BoundTemplate::of(graph, ([] : Array[@graph.ControlBinding[Int32]])),
     ctx,
-  ).process(ctx, outs)
+  )
+  reference.process(ctx)
+  let mono = reference.left()
   let values = initial.copy()
   let issued : Array[@voice.VoiceHandle] = []
   let start = @voice.NoteStart()

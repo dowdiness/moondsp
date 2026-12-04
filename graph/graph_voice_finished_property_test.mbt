@@ -82,6 +82,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
   let gates = Array::makei(2, _ => finished_gate(gen, lengths.length()))
   let document = finished_document(gen, gates)
   let dsp = @graph.Dsp::compile(controlled(document), ctx)
+  let blocks = ctx.shorter_blocks()
   let quiet = [0.0, 0.00005, -0.00005, 0.0001, -0.0001, 0.0002, -0.0002, 0.8]
   for block, length in lengths {
     let level = if block == 1 { 0.8 } else { quiet[gen.next(quiet.length())] }
@@ -102,8 +103,8 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
         }
       }
     }
-    let out = AudioBuffer::filled(length)
-    dsp.process(ctx, [out])
+    dsp.process(blocks[length])
+    let out = dsp.left()
     let silent = Array::makei(length, i => out.get(i))
       .iter()
       .all(sample => sample.abs() <= 0.0001)

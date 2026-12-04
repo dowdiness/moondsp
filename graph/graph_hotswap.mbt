@@ -12,8 +12,8 @@ struct DspHotSwap[K] {
 }
 
 ///|
-/// Create a hot-swap wrapper around an active compiled graph. Its crossfade
-/// buffers are sized by the graph's channel count.
+/// Create a hot-swap wrapper around an active compiled graph. Its output
+/// and crossfade buffers are sized by the graph's channel count.
 pub fn[K] DspHotSwap::from_graph(
   active : Dsp[K],
   crossfade_samples~ : Int32 = 0,
@@ -27,8 +27,7 @@ pub fn[K] DspHotSwap::from_graph(
 }
 
 ///|
-/// The channel count of every graph it plays: how many buffers `process`
-/// takes.
+/// The channel count of every graph it plays.
 pub fn[K] DspHotSwap::channels(self : DspHotSwap[K]) -> Channels {
   self.active.channels()
 }
@@ -72,15 +71,30 @@ pub fn[K : Eq] DspHotSwap::queue_swap(
 }
 
 ///|
-/// Process one block into `outputs`, one buffer per channel, crossfading
-/// between the active and pending graphs when a swap is in flight. Aborts
-/// unless `outputs` has `channels()` buffers. Allocates nothing.
+/// Process one block of the context's block size into the buffers `left`
+/// and `right` give, crossfading between the active and pending graphs when
+/// a swap is in flight. Allocates nothing.
 pub fn[K] DspHotSwap::process(
   self : DspHotSwap[K],
   context : DspContext,
-  outputs : FixedArray[AudioBuffer],
 ) -> Unit {
-  self.raw.process(context, outputs)
+  self.raw.process(context)
+}
+
+///|
+/// The output's channel 0 as the last `process` rendered it: the same
+/// buffer across swaps. Read it after each `process`; the next one
+/// overwrites it.
+pub fn[K] DspHotSwap::left(self : DspHotSwap[K]) -> AudioBuffer {
+  self.raw.left()
+}
+
+///|
+/// The output's channel 1 as the last `process` rendered it; for a mono
+/// output, the buffer `left` gives. Read it after each `process`; the next
+/// one overwrites it.
+pub fn[K] DspHotSwap::right(self : DspHotSwap[K]) -> AudioBuffer {
+  self.raw.right()
 }
 
 ///|

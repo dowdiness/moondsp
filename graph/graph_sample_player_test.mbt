@@ -21,10 +21,10 @@ fn sample_graph_render(
   blocks : Int32,
 ) -> Array[Double] raise {
   let graph = @graph.Dsp::compile(controlled(document), context)
-  let block = AudioBuffer::filled(context.block_size())
+  let block = graph.left()
   let rendered = []
   for _ in 0..<blocks {
-    graph.process(context, [block])
+    graph.process(context)
     for index in 0..<block.length() {
       rendered.push(block.get(index))
     }
@@ -77,8 +77,8 @@ test "a topology recompile keeps the context's sample store" {
     context,
     crossfade_samples=8,
   )
-  let block = AudioBuffer::filled(4)
-  topology.process(context, [block])
+  let block = topology.left()
+  topology.process(context)
   assert_true(block.every(sample => sample == 0.5))
   assert_true(
     topology.queue_topology_edit(
@@ -91,7 +91,7 @@ test "a topology recompile keeps the context's sample store" {
   )
   // Two blocks cross-fade; the third is the recompiled graph alone.
   for _ in 0..<3 {
-    topology.process(context, [block])
+    topology.process(context)
   }
   assert_true(block.every(sample => sample == 1.0))
 }

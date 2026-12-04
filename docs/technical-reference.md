@@ -662,9 +662,15 @@ The current repository already implements:
   `Pan` and `StereoMixDown`, plus supported mono feedback cycles through
   automatic `z^-1` back-edge insertion
 - one graph type for every output channel count: `Dsp::channels()` is the
-  count compile inferred, and `process(context, outputs)` takes one buffer per
-  channel, built once by the caller. Stereo, mixed-channel, and mono `z^-1`
-  feedback loops are accepted
+  count compile inferred. The graph owns its output: `process(context)`
+  renders one block of the context's block size into it, and `left()` and
+  `right()` give channel 0 and channel 1 (one buffer, the same for both, on a
+  mono output). The block's samples are followed by zeros up to the compiled
+  capacity, with non-finite samples replaced by 0.0; a block of no samples or
+  more than the compiled capacity renders silence. Owners read the buffers
+  after `process` and do not keep their samples across blocks: the next
+  `process` overwrites them. Stereo, mixed-channel, and mono `z^-1` feedback
+  loops are accepted
 - input nodes may be declared in authoring order; the compiler topologically
   sorts reachable nodes from a single terminal output node
 - `Dsp::compile(BoundTemplate[K], DspContext, channels? : Channels) -> Dsp[K]
@@ -910,7 +916,8 @@ batch.push(gate, 1.0)
 batch.push(level, 0.5)
 batch.push(cutoff, 1200.0)
 guard compiled.set_all(batch) is None else { abort("controls rejected") }
-compiled.process(context, output)
+compiled.process(context)
+let output = compiled.left()
 ```
 
 `set_all(...)` returns `GraphControlError?`, `None` when the batch applied;
@@ -1163,11 +1170,12 @@ let replacement = Dsp::compile(new_template, context)
 let hot_swap = DspHotSwap::from_graph(active, crossfade_samples=128)
 
 hot_swap.queue_swap(replacement).unwrap()
-hot_swap.process(context, outputs)
+hot_swap.process(context)
 ```
 
-Here `outputs` holds one buffer per channel of the graph, built once:
-`[output]` for a mono graph, `[left, right]` for a stereo one.
+`hot_swap.left()` and `hot_swap.right()` give its output: buffers the hot
+swap owns, sized by the graph's channel count, the same ones before, during
+and after a swap.
 
 Here `old_template` and `new_template` are `BoundTemplate`s with the same key
 type.
@@ -1181,7 +1189,7 @@ let topology = DspTopologyController::from_document(
 )
 
 topology.queue_topology_edit(GraphTopologyEdit::Replace("gain", DspNode::gain("src", 0.5))).unwrap()
-topology.process(context, outputs)
+topology.process(context)
 ```
 
 Current semantics:
