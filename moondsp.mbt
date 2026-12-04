@@ -9,6 +9,7 @@
 // Re-export dsp/ package — DSP primitives, tagless algebra, utilities.
 pub using @dsp {
   type AudioBuffer,
+  type BufferView,
   type DspContext,
   type SampleRate,
   type PhaseStep,

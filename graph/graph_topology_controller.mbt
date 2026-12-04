@@ -275,7 +275,7 @@ pub fn[K] DspTopologyController::process(
 /// overwrites it.
 pub fn[K] DspTopologyController::left(
   self : DspTopologyController[K],
-) -> AudioBuffer {
+) -> BufferView {
   self.swap.left()
 }
 
@@ -285,7 +285,7 @@ pub fn[K] DspTopologyController::left(
 /// one overwrites it.
 pub fn[K] DspTopologyController::right(
   self : DspTopologyController[K],
-) -> AudioBuffer {
+) -> BufferView {
   self.swap.right()
 }
 

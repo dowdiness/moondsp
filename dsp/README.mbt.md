@@ -33,7 +33,7 @@ signal processing leaf layer:
 
 | Category | Types / Primitives | Key operations |
 |---|---|---|
-| **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `sanitize_buffer` |
+| **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `BufferView` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::view`, `BufferView::get`, `BufferView::length`, `BufferView::all`, `BufferView::any`, `sanitize_buffer` |
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
 | **Envelopes & Modulation** | `Adsr`, `StageLength`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `Smoothable`, `EnvStage` | `StageLength(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
@@ -88,7 +88,8 @@ the audio callback, then reuse them for every block.
 
 Use `AudioBuffer::filled(size)` or `DspContext::make_buffer()` to allocate a new
 buffer. `AudioBuffer(samples)` copies a `FixedArray`; `AudioBuffer::adopt`
-wraps it without copying.
+wraps it without copying. `AudioBuffer::view()` gives a read-only
+`BufferView` of the same samples; graphs hand out their output this way.
 
 ```mbt check
 ///|

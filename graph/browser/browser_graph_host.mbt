@@ -18,7 +18,7 @@ priv struct HostGraph {
 fn HostGraph::process(
   self : HostGraph,
   context : @moondsp.DspContext,
-) -> @moondsp.AudioBuffer {
+) -> @moondsp.BufferView {
   self.graph.process(context)
   self.graph.left()
 }

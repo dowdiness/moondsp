@@ -271,23 +271,6 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
 }
 
 ///|
-/// A read-only view of an output buffer, made fresh every block.
-#valtype
-priv struct ProbeView {
-  buffer : @dsp.AudioBuffer
-}
-
-///|
-fn ProbeView::get(self : ProbeView, index : Int32) -> Double {
-  self.buffer.get(index)
-}
-
-///|
-fn ProbeView::length(self : ProbeView) -> Int32 {
-  self.buffer.length()
-}
-
-///|
 /// A stereo graph played directly, through a hot swap, and through a
 /// topology controller.
 priv struct Outputs {
@@ -318,13 +301,13 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
 }
 
 ///|
-/// Every block reads each output through a view made by a stored reader.
+/// Every block reads each output through a view a stored reader gives.
 pub fn read_outputs(blocks : Int32) -> Double {
   let context = context()
   let outputs = outputs(context)
-  let readers : Array[(@graph.Dsp[Unit]) -> ProbeView] = [
-    dsp => { buffer: dsp.left(), },
-    dsp => { buffer: dsp.right(), },
+  let readers : Array[(@graph.Dsp[Unit]) -> @dsp.BufferView] = [
+    dsp => dsp.left(),
+    dsp => dsp.right(),
   ]
   let mut sum = 0.0
   for i in 0..<blocks {
@@ -332,8 +315,8 @@ pub fn read_outputs(blocks : Int32) -> Double {
     outputs.swap.process(context)
     outputs.controller.process(context)
     let read = readers[i % 2]
-    let swap : ProbeView = { buffer: outputs.swap.left(), }
-    let controller : ProbeView = { buffer: outputs.controller.right(), }
+    let swap = outputs.swap.left()
+    let controller = outputs.controller.right()
     sum = sum +
       read(outputs.dsp).get(i % 128) +
       read(outputs.dsp).length().to_double() +

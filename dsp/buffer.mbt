@@ -89,3 +89,48 @@ pub fn AudioBuffer::any(
 ) -> Bool raise? {
   self.data.any(predicate)
 }
+
+///|
+/// A read-only view of an `AudioBuffer`: reads see the buffer's current
+/// samples, and nothing can write through the view.
+#valtype
+pub struct BufferView {
+  priv buffer : AudioBuffer
+}
+
+///|
+/// A read-only view of this buffer.
+pub fn AudioBuffer::view(self : AudioBuffer) -> BufferView {
+  { buffer: self, }
+}
+
+///|
+/// Get the number of samples the viewed buffer stores.
+pub fn BufferView::length(self : BufferView) -> Int32 {
+  self.buffer.length()
+}
+
+///|
+/// Read one sample from the viewed buffer.
+pub fn BufferView::get(self : BufferView, index : Int32) -> Double {
+  self.buffer.get(index)
+}
+
+///|
+/// Test whether `predicate` holds for every sample in the viewed buffer.
+pub fn BufferView::all(
+  self : BufferView,
+  predicate : (Double) -> Bool raise?,
+) -> Bool raise? {
+  self.buffer.all(predicate)
+}
+
+///|
+/// Test whether `predicate` holds for at least one sample in the viewed
+/// buffer.
+pub fn BufferView::any(
+  self : BufferView,
+  predicate : (Double) -> Bool raise?,
+) -> Bool raise? {
+  self.buffer.any(predicate)
+}

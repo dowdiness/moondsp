@@ -438,7 +438,7 @@ pub fn crackle_probe_stream_process() -> Bool {
               output.fill(0.0)
               right.fill(0.0)
               pool.process(context, output, right)
-              crackle_probe_copy_buffer(output, reference, block_size)
+              crackle_probe_copy_buffer(output.view(), reference, block_size)
               pool.last_sanitized_count()
             }
           }
@@ -795,7 +795,7 @@ fn crackle_probe_run_browser_synth_shape(
         output.fill(0.0)
         right.fill(0.0)
         pool.process(context, output, right)
-        crackle_probe_copy_buffer(output, reference, block_size)
+        crackle_probe_copy_buffer(output.view(), reference, block_size)
         crackle_probe_write_metrics(
           metrics,
           block,
@@ -1004,7 +1004,7 @@ fn crackle_probe_stream_browser_synth_shape_state(
 
 ///|
 fn crackle_probe_copy_buffer(
-  source : @moondsp.AudioBuffer,
+  source : @moondsp.BufferView,
   target : @moondsp.AudioBuffer,
   block_size : Int32,
 ) -> Unit {
