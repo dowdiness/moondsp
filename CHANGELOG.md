@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Pattern periods are exact and never wrap, and a pattern plays as a loop
+  only when it repeats within `MAX_PERIOD` (1024) cycles, the same bound as
+  control buses (#380). Previously `Rational::lcm` overflowed silently and gave
+  a wrong entry period. A positive period is now a `@pattern.Period`;
+  `Rational::lcm` returns `Rational?`, `Pat::entry_period()` and
+  `ControlTrace::period()` return `Period?`, and `PatternDoc::continuous`
+  takes `period? : Period?`. `Score::pattern` and `PlaybackSnapshot::pattern`
+  take a `LoopingPattern`, made by `TrackedPatternSnapshot::looping()` or
+  `UntrackedPatternSnapshot::looping()`, which return `None` for a pattern
+  that does not repeat within the bound. `PlaybackInput::compile` returns an
+  `AdmittedPlayback` whose `material()` is `Loop(LoopingPattern)` or
+  `Song(...)`, and refuses a score that cannot loop with
+  `OverLimit(EntryPeriod)` (`entry-period` in `moondsp check`).
 - `@render.render(cue, frames)` plays a `@player.Cue` instead of a player and
   a score. `Player::cue(score)` judges whether the player can play the score
   without changing it, raising `AdmissionError`; `Cue::start()` plays it from
