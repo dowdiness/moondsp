@@ -1,28 +1,4 @@
 ///|
-/// Typed rejection reason for graph compilation, naming the nodes involved.
-#derive(Debug)
-pub suberror GraphCompileError {
-  MissingOutput
-  MultipleOutputs
-  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
-  UnreachableNode(String)
-  InvalidFeedbackEdge(String, String, Int32)
-  DuplicateFeedbackInput(String, GraphTopologyInputSlot)
-  WrongChannels(String, Channels, Channels)
-}
-
-///|
-pub extend GraphCompileError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub impl Show for GraphCompileError with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend GraphCompileError with Show::{to_string, output}
-
-///|
 fn build_template_program(
   compiled_template : AnalyzedGraph,
   context : DspContext,

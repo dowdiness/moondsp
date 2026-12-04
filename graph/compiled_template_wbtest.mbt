@@ -7,7 +7,7 @@ test "analyze: returns AnalyzedGraph with snapshot that survives caller mutation
   let entries = document.entries()
   let ct = AnalyzedGraph::analyze(document)
   entries[0] = ("osc", DspNode::constant(1.0))
-  assert_true(ct.raw().node_at(0).kind() is @model.DspNodeKind::Oscillator)
+  assert_true(ct.raw().node_at(0).kind() is DspNodeKind::Oscillator)
 }
 
 ///|

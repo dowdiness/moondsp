@@ -41,7 +41,7 @@ pub fn[K] Dsp::has_feedback_edges(self : Dsp[K]) -> Bool {
 ///|
 /// The output's channel count: how many buffers `process` takes.
 pub fn[K] Dsp::channels(self : Dsp[K]) -> Channels {
-  channels_from_model(self.raw.channels())
+  self.raw.channels()
 }
 
 ///|
@@ -58,10 +58,8 @@ pub fn[K] Dsp::compile(
   let raw = @runtime.CompiledGraph::compile(
     template.graph.raw(),
     context,
-    channels?=channels.map(Channels::to_model),
-  ) catch {
-    error => raise graph_compile_error_from_runtime(error)
-  }
+    channels?,
+  )
   Dsp::of(
     raw,
     template.bindings,

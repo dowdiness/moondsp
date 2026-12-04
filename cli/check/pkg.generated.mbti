@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/cli/check"
 
 import {
+  "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "moonbitlang/core/debug",
@@ -9,15 +10,22 @@ import {
 }
 
 // Values
-pub fn check(String, sample_rate~ : Int32, block_size~ : Int32) -> Report raise CheckError
+pub fn check(String, @player.Player) -> Verdict raise UnreadableSource
+
+pub fn player(sample_rate~ : Int32, block_size~ : Int32, samples? : @dsp.SampleStore) -> @player.Player raise UnsupportedFormat
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub(all) suberror CheckError {
-  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+pub(all) suberror UnreadableSource {
   UnreadableSource(@mini.DraftEditError)
 }
-pub fn CheckError::message(Self) -> String
+pub fn UnreadableSource::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror UnsupportedFormat {
+  UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+}
+pub fn UnsupportedFormat::message(Self) -> String
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -32,13 +40,19 @@ pub(all) enum Problem {
   Mistake(Position, String)
   OverLimit(@mini.SourceLimit)
   Internal(String)
-  Tempo(String)
-  Admission(String)
 }
 pub fn Problem::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct Report {
+pub(all) enum Refusal {
+  Unready(Problem)
+  Invalid(Problem)
+  OffTempo(@player.TempoOutOfRange)
+  Uncued(@player.AdmissionError)
+}
+pub fn Refusal::message(Self) -> String
+
+pub(all) struct Report {
   sample_rate : Int32
   block_size : Int32
   verdict : Verdict
@@ -46,17 +60,9 @@ pub struct Report {
 pub fn Report::to_json(Self, path~ : String) -> @json.Json
 pub fn Report::to_text(Self, path~ : String) -> String
 
-#derive(Eq, @debug.Debug)
-pub(all) enum Stage {
-  Draft
-  Compile
-  Admission
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) enum Verdict {
-  Accepted(kind~ : @player.ScoreKind, bpm~ : Double)
-  Refused(Stage, Problem)
+  Accepted(@player.Cue, outline~ : Array[@mini.PartOutline])
+  Refused(Refusal)
 }
 
 // Type aliases

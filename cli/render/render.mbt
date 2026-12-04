@@ -1,0 +1,261 @@
+///|
+pub const RATE : Int32 = 48000
+
+///|
+pub const BLOCK : Int32 = 128
+
+///|
+const LOOP_GAIN : Double = 0.3
+
+///|
+const MAX_TAIL_SECONDS : Double = 3600.0
+
+///|
+pub struct Cycles {
+  priv count : Int32
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub(all) suberror NotPositive {
+  NotPositive
+}
+
+///|
+pub fn NotPositive::message(_ : NotPositive) -> String {
+  "expected a positive integer"
+}
+
+///|
+pub fn Cycles::Cycles(count : Int32) -> Cycles raise NotPositive {
+  guard count > 0 else { raise NotPositive }
+  { count, }
+}
+
+///|
+pub struct Tail {
+  priv frames : Int64
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub(all) suberror TailOutOfRange {
+  TailOutOfRange
+}
+
+///|
+pub fn TailOutOfRange::message(_ : TailOutOfRange) -> String {
+  "expected seconds from 0 to \{MAX_TAIL_SECONDS.to_int()}"
+}
+
+///|
+pub fn Tail::Tail(seconds : Double) -> Tail raise TailOutOfRange {
+  guard seconds >= 0.0 && seconds <= MAX_TAIL_SECONDS else {
+    raise TailOutOfRange
+  }
+  { frames: (seconds * RATE.to_double()).round().to_int64(), }
+}
+
+///|
+pub fn Tail::frames(self : Tail) -> Int64 {
+  self.frames
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub(all) struct Section {
+  part : String
+  name : String
+  start : Int32
+  end : Int32
+  stats : Stats
+}
+
+///|
+pub struct Rendering {
+  kind : @player.ScoreKind
+  bpm : Double
+  samples : ReadOnlyArray[Double]
+  stats : Stats
+  sections : Array[Section]
+}
+
+///|
+pub enum Outcome {
+  Refused(@check.Refusal)
+  Rendered(Rendering)
+}
+
+///|
+#derive(@debug.Debug)
+pub(all) suberror RenderFailure {
+  Unreadable(@check.UnreadableSource)
+  Endless
+  PastTransport(@pattern.Rational)
+  MissingSample(@score.Sample)
+  UndecodableSample(@score.Sample, @flac.FlacError)
+  UnusableSample(@score.Sample, @sounds.SampleRefused)
+  UnloadableBank(@sounds.SampleRefused)
+  Unplayable(@offline.RenderError)
+  TooLong
+  Unencodable(@wav.WavError)
+}
+
+///|
+pub fn RenderFailure::message(self : RenderFailure) -> String {
+  match self {
+    Unreadable(error) => error.message()
+    Endless => "the score does not end: pass --cycles"
+    PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
+    MissingSample(sample) => "missing sample '\{sample.name()}'"
+    UndecodableSample(sample, error) =>
+      "cannot decode sample '\{sample.name()}': \{@debug.to_string(error)}"
+    UnusableSample(sample, error) =>
+      "cannot use sample '\{sample.name()}': \{error}"
+    UnloadableBank(error) => "cannot load the samples: \{error}"
+    Unplayable(error) => error.message()
+    TooLong => "the render is longer than one array of samples holds"
+    Unencodable(error) => "cannot encode WAV: \{@debug.to_string(error)}"
+  }
+}
+
+///|
+pub fn render(
+  text : String,
+  bank : Map[String, Bytes],
+  cycles? : Cycles,
+  tail~ : Tail,
+) -> Outcome raise RenderFailure {
+  let player = player(bank)
+  let verdict = @check.check(text, player) catch {
+    error => raise Unreadable(error)
+  }
+  let (cue, outline) = match verdict {
+    Accepted(cue, outline~) => (cue, outline)
+    Refused(refusal) => return Refused(refusal)
+  }
+  let score = cue.score()
+  let end_cycle = match cycles {
+    Some(cycles) => @pattern.Rational::from_int(cycles.count)
+    None => score.end().unwrap_or_else(() => raise Endless)
+  }
+  guard player.sample_at(score, end_cycle) is Some(end_frame) else {
+    raise PastTransport(end_cycle)
+  }
+  let frames = end_frame + tail.frames
+  let (samples, onsets) = play(player, cue, frames)
+  Rendered({
+    kind: score.kind(),
+    bpm: score.bpm(),
+    samples,
+    stats: stats_between(samples, onsets, 0, samples.length() / 2),
+    sections: sections_of(player, score, outline, samples, onsets),
+  })
+}
+
+///|
+pub fn Rendering::wav(self : Rendering) -> Bytes raise RenderFailure {
+  @wav.encode(
+    format=IeeeF32,
+    sample_rate=RATE,
+    channels=2,
+    samples=self.samples[:],
+  ) catch {
+    error => raise Unencodable(error)
+  }
+}
+
+///|
+fn player(bank : Map[String, Bytes]) -> @player.Player raise RenderFailure {
+  let recordings = @sounds.recorded().map(sample => {
+    guard bank.get(sample.name()) is Some(bytes) else {
+      raise MissingSample(sample)
+    }
+    let flac = @flac.decode(bytes) catch {
+      error => raise UndecodableSample(sample, error)
+    }
+    let recording = @sounds.Recording(
+      flac.samples()[:],
+      sample_rate=flac.sample_rate(),
+      channels=flac.channels(),
+    ) catch {
+      error => raise UnusableSample(sample, error)
+    }
+    (sample, recording)
+  })
+  let store = @moondsp.SampleStore(
+    entries=@score.Sample::all().length(),
+    max_length=30 * RATE,
+    capacity=8388608,
+  )
+  let (rate, player) = try {
+    let rate = @moondsp.SampleRate(RATE.to_double())
+    (rate, @check.player(sample_rate=RATE, block_size=BLOCK, samples=store))
+  } catch {
+    error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
+  }
+  @sounds.load_bank(store, rate, recordings) catch {
+    error => raise UnloadableBank(error)
+  }
+  player.set_gain(LOOP_GAIN)
+  player
+}
+
+///|
+fn stats_between(
+  samples : ReadOnlyArray[Double],
+  onsets : Array[Int32],
+  start : Int32,
+  end : Int32,
+) -> Stats {
+  Stats::of(
+    samples[start * 2:end * 2],
+    onsets=onsets.filter(at => at >= start && at < end).length(),
+  )
+}
+
+///|
+fn play(
+  player : @player.Player,
+  cue : @player.Cue,
+  frames : Int64,
+) -> (ReadOnlyArray[Double], Array[Int32]) raise RenderFailure {
+  let onsets = []
+  player.observe_onsets(Some((at, _) => onsets.push(at.to_int())))
+  let frames = @offline.Frames(frames) catch { _ => raise TooLong }
+  let samples = @offline.render(cue, frames) catch {
+    error => raise Unplayable(error)
+  }
+  (samples, onsets)
+}
+
+///|
+fn sections_of(
+  player : @player.Player,
+  score : @player.Score,
+  outline : Array[@mini.PartOutline],
+  samples : ReadOnlyArray[Double],
+  onsets : Array[Int32],
+) -> Array[Section] {
+  let frames = samples.length() / 2
+  let at = (cycle : @pattern.Rational) => {
+    guard player.sample_at(score, cycle) is Some(frame) else {
+      abort("a cued song ends within the transport")
+    }
+    @cmp.minimum(frame.to_int(), frames)
+  }
+  let sections = []
+  for part in outline {
+    let start = at(part.span.begin)
+    guard start < frames else { break }
+    let end = at(part.span.end_)
+    sections.push({
+      part: part.name,
+      name: part.section,
+      start,
+      end,
+      stats: stats_between(samples, onsets, start, end),
+    })
+  }
+  sections
+}

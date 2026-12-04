@@ -1,13 +1,5 @@
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) enum Stage {
-  Draft
-  Compile
-  Admission
-}
-
-///|
-#derive(Eq, @debug.Debug)
 pub(all) struct Position {
   at : Int32
   line : Int32
@@ -20,31 +12,42 @@ pub(all) enum Problem {
   Mistake(Position, String)
   OverLimit(@mini.SourceLimit)
   Internal(String)
-  Tempo(String)
-  Admission(String)
 }
 
 ///|
 pub fn Problem::message(self : Problem) -> String {
   match self {
-    Mistake(_, message)
-    | Internal(message)
-    | Tempo(message)
-    | Admission(message) => message
+    Mistake(_, message) | Internal(message) => message
     OverLimit(limit) => @mini.SourceProblem::OverLimit(limit).message()
   }
 }
 
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) enum Verdict {
-  Accepted(kind~ : @player.ScoreKind, bpm~ : Double)
-  Refused(Stage, Problem)
+pub(all) enum Refusal {
+  Unready(Problem)
+  Invalid(Problem)
+  OffTempo(@player.TempoOutOfRange)
+  Uncued(@player.AdmissionError)
 }
 
 ///|
-#derive(Eq, @debug.Debug)
-pub struct Report {
+pub fn Refusal::message(self : Refusal) -> String {
+  match self {
+    Unready(problem) | Invalid(problem) => problem.message()
+    OffTempo(error) => error.message()
+    Uncued(error) => error.message()
+  }
+}
+
+///|
+pub(all) enum Verdict {
+  Accepted(@player.Cue, outline~ : Array[@mini.PartOutline])
+  Refused(Refusal)
+}
+
+///|
+pub(all) struct Report {
   sample_rate : Int32
   block_size : Int32
   verdict : Verdict
@@ -52,64 +55,74 @@ pub struct Report {
 
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) suberror CheckError {
+pub(all) suberror UnsupportedFormat {
   UnsupportedFormat(sample_rate~ : Int32, block_size~ : Int32)
+}
+
+///|
+pub fn UnsupportedFormat::message(self : UnsupportedFormat) -> String {
+  let UnsupportedFormat(sample_rate~, block_size~) = self
+  "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz"
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub(all) suberror UnreadableSource {
   UnreadableSource(@mini.DraftEditError)
 }
 
 ///|
-pub fn CheckError::message(self : CheckError) -> String {
-  match self {
-    UnsupportedFormat(sample_rate~, block_size~) =>
-      "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz"
-    UnreadableSource(InvalidEdit(message)) =>
-      "cannot read the source: \{message}"
-    UnreadableSource(WrongBase) => "cannot read the source: stale draft version"
-    UnreadableSource(IdentityExhausted) =>
-      "cannot read the source: source identities exhausted"
+pub fn UnreadableSource::message(self : UnreadableSource) -> String {
+  let UnreadableSource(error) = self
+  let reason = match error {
+    InvalidEdit(message) => message
+    WrongBase => "stale draft version"
+    IdentityExhausted => "source identities exhausted"
+  }
+  "cannot read the source: \{reason}"
+}
+
+///|
+pub fn player(
+  sample_rate~ : Int32,
+  block_size~ : Int32,
+  samples? : @moondsp.SampleStore,
+) -> @player.Player raise UnsupportedFormat {
+  try {
+    let context = @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(sample_rate.to_double()),
+      block_size~,
+      samples?,
+    )
+    @player.Player(context, @sounds.standard())
+  } catch {
+    _ => raise UnsupportedFormat(sample_rate~, block_size~)
   }
 }
 
 ///|
 pub fn check(
   text : String,
-  sample_rate~ : Int32,
-  block_size~ : Int32,
-) -> Report raise CheckError {
-  let report = verdict => { sample_rate, block_size, verdict, }
-  let unsupported = UnsupportedFormat(sample_rate~, block_size~)
-  guard @scheduler.max_query_window_for(
-      sample_rate=sample_rate.to_double(),
-      block_size~,
-    )
-    is Ok(window) else {
-    raise unsupported
-  }
-  let player = @player.Player(
-    @moondsp.DspContext(
-      sample_rate=@moondsp.SampleRate(sample_rate.to_double()),
-      block_size~,
-    ),
-    @sounds.standard(),
-  ) catch {
-    _ => raise unsupported
-  }
+  player : @player.Player,
+) -> Verdict raise UnreadableSource {
   let draft = @mini.Draft(text) catch { error => raise UnreadableSource(error) }
-  draft.check_playback_within(window) |> ignore
+  draft.check_playback_within(player.query_window()) |> ignore
   let input = match draft.prepare_playback() {
     Ok(input) => input
     Err(diagnostic) =>
-      return report(Refused(Draft, source_problem(text, diagnostic.problem())))
+      return Refused(Unready(source_problem(text, diagnostic.problem())))
   }
   let score = player.compile(input) catch {
     InvalidSource(problem) =>
-      return report(Refused(Compile, source_problem(text, problem)))
-    Tempo(error) => return report(Refused(Compile, Tempo(error.message())))
+      return Refused(Invalid(source_problem(text, problem)))
+    Tempo(error) => return Refused(OffTempo(error))
   }
-  let cue = player.cue(score) catch {
-    error => return report(Refused(Admission, Admission(error.message())))
+  guard draft.song_outline() is Some(outline) else {
+    abort("a draft ready to play is parsed")
   }
-  report(Accepted(kind=cue.score().kind(), bpm=cue.score().bpm()))
+  Accepted(player.cue(score), outline~) catch {
+    error => Refused(Uncued(error))
+  }
 }
 
 ///|

@@ -512,7 +512,7 @@ pub fn ParamTarget::node(self : ParamTarget) -> String {
 
 ///|
 pub fn ParamTarget::param(self : ParamTarget) -> GraphParam {
-  graph_param_from_model(self.raw.param)
+  self.raw.param
 }
 
 ///|
@@ -523,7 +523,7 @@ pub fn AnalyzedGraph::param_target(
   node : String,
   param : GraphParam,
 ) -> ParamTarget? {
-  match self.raw().param_target(node, param.to_model()) {
+  match self.raw().param_target(node, param) {
     Ok(raw) => Some({ raw, })
     Err(_) => None
   }

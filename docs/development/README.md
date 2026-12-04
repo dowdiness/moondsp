@@ -29,8 +29,6 @@ These documents provide concrete empirical evidence that `moondsp` satisfies its
 ### 4. Architecture Boundary Inventories
 - **[`graph-runtime-boundary-inventory.md`](graph-runtime-boundary-inventory.md)**  
   Comprehensive inventory of types, methods, and private state across `graph/internal/runtime`, formalizing boundary decisions for zero-allocation performance.
-- **[`graph-facade-model-parity.md`](graph-facade-model-parity.md)**  
-  Contributor guardrails for maintaining parity between the public graph facade and `graph/internal/model`.
 
 ### 5. DSP & Feature Research
 - **[`2026-09-11-shared-reverb-research.md`](2026-09-11-shared-reverb-research.md)**  

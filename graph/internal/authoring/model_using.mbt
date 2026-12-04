@@ -1,2 +1,2 @@
 ///|
-using @model {type DspNode, type GraphParam}
+using @model {type DspNode}

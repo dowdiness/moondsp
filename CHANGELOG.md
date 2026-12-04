@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an empty outline and unparsable text has none.
 - `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports
   whether the live editor and a player accept a Mini score (#377).
+- `moondsp render <file>` renders a score to 32-bit float WAV with the
+  built-in sample bank, and reports peak, RMS, clipped samples, leading
+  silence, brightness (spectral centroid) and notes per second for the whole
+  render and each song section (#377).
 - `SmoothingTime(seconds, sample_rate)` is a parsed one-pole time constant,
   in seconds like `StageLength` (#378). It raises `InvalidSmoothingTime`
   unless `seconds` is finite, at least 0, and short enough at the sample rate
@@ -173,6 +177,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `is_voice_finished` included, works for stereo graphs. A topology
   controller no longer writes its document: accepted control values carry
   into the document its next edit starts from, as before.
+
+- **Breaking:** the graph vocabulary types are defined once (#349 step 11).
+  `DspNodeKind`, `Channels`, `GraphParam`, `GraphTopologyInputSlot`,
+  `GraphCompileError` and `HotSwapQueueError` live in `graph/vocab` and are
+  re-exported by `dowdiness/moondsp/graph` and `dowdiness/moondsp`; names,
+  constructors and patterns are unchanged, and generated interfaces now show
+  them as `@vocab.*`. `Channels::width()` is public. `graph/vocab` is an
+  implementation package: the architecture boundary check rejects importing
+  it outside `graph/`. The `NodeFoldable`, `NodeStateful` and `NodeEditable`
+  traits and `DspNode::is_foldable`, `fold_value`, `is_stateful`,
+  `can_insert_after` and `can_delete` are removed.
 
 - A compiled graph runs each node's arithmetic from one definition, whether
   or not it has feedback (#349 step 15); feedback graphs run only the nodes

@@ -13,5 +13,4 @@ test "public graph facade smoke test covers source-facing graph API" {
 
   let amp = doc.node("amp").unwrap()
   assert_true(amp.kind() is @graph.DspNodeKind::Gain)
-  assert_true(amp.can_delete())
 }
