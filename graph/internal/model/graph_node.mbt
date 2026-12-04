@@ -382,6 +382,8 @@ pub fn DspNode::stereo_mixdown(input : Int32) -> DspNode {
 #derive(Eq, Debug)
 pub(all) enum ParamDomain {
   Finite
+  /// Pan position, from -1.0 to 1.0.
+  PanPosition
   /// Envelope stage times in seconds.
   NonNegative
   /// Envelope sustain.
@@ -479,15 +481,9 @@ pub fn param_domain(node : DspNode, param : GraphParam) -> ParamDomain? {
   guard param_value(node, param) is Some(_) else { return None }
   Some(
     match param {
-      Value
-      | Frequency
-      | Amount
-      | Position
-      | Number
-      | Pitch
-      | Speed
-      | Begin
-      | End => Finite
+      Value | Frequency | Amount | Number | Pitch | Speed | Begin | End =>
+        Finite
+      Position => PanPosition
       Attack | Decay | Release => NonNegative
       Sustain => UnitInterval
       Threshold | Q => Positive
@@ -531,6 +527,7 @@ pub fn ParamDomain::contains_at_some_rate(
 ) -> Bool {
   match self {
     Finite => @dsp.is_finite(value)
+    PanPosition => @dsp.is_pan_position(value)
     NonNegative => @dsp.is_stage_time(value)
     UnitInterval => @dsp.is_sustain_level(value)
     Positive | Cutoff => @dsp.is_finite_positive(value)

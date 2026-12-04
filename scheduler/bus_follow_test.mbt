@@ -98,12 +98,7 @@ fn bus_brightness(
     sample_rate=@moondsp.SampleRate(BUS_RATE),
     block_size=BUS_BLOCK,
   )
-  let scheduler = @scheduler.PatternScheduler(
-    bpm=120.0,
-    ctx~,
-    pools=[bus_pool(ctx)],
-    route=_ => 0,
-  )
+  let scheduler = scheduler_on(bus_pool(ctx), ctx)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
@@ -184,9 +179,7 @@ fn bus_first_block_rms(
     ctx,
     max_voices=4,
   )
-  let scheduler = @scheduler.PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => {
-    0
-  })
+  let scheduler = scheduler_on(pool, ctx)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
   )
@@ -280,12 +273,7 @@ test "the scheduler reports the value each held voice follows, at every block st
     sample_rate=@moondsp.SampleRate(BUS_RATE),
     block_size=BUS_BLOCK,
   )
-  let scheduler = @scheduler.PatternScheduler(
-    bpm=240.0,
-    ctx~,
-    pools=[bus_pool(ctx)],
-    route=_ => 0,
-  )
+  let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
@@ -339,12 +327,7 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
     sample_rate=@moondsp.SampleRate(BUS_RATE),
     block_size=BUS_BLOCK,
   )
-  let scheduler = @scheduler.PatternScheduler(
-    bpm=240.0,
-    ctx~,
-    pools=[bus_pool(ctx)],
-    route=_ => 0,
-  )
+  let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
@@ -396,12 +379,7 @@ test "the scheduler keeps signals of different epochs apart even when their seri
     sample_rate=@moondsp.SampleRate(BUS_RATE),
     block_size=BUS_BLOCK,
   )
-  let scheduler = @scheduler.PatternScheduler(
-    bpm=240.0,
-    ctx~,
-    pools=[bus_pool(ctx)],
-    route=_ => 0,
-  )
+  let scheduler = scheduler_on(bus_pool(ctx), ctx, bpm=240.0)
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),

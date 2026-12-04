@@ -24,6 +24,12 @@ pub suberror DspValueError {
   InvalidCutoffFrequency(Double)
   /// Not finite, or not above 0.
   InvalidQFactor(Double)
+  /// Outside -1 to 1.
+  InvalidPanPosition(Double)
+  /// Outside 0.2 to 20 seconds.
+  InvalidDecayTime(Double)
+  /// Outside 0 to 0.95.
+  InvalidDamping(Double)
 }
 
 ///|
@@ -58,6 +64,12 @@ pub impl Show for DspValueError with fn output(self, logger) {
       )
     InvalidQFactor(q) =>
       logger.write_string("Q factor \{q} is not finite or not above 0")
+    InvalidPanPosition(position) =>
+      logger.write_string("pan position \{position} is outside -1 to 1")
+    InvalidDecayTime(seconds) =>
+      logger.write_string("decay time \{seconds} s is outside 0.2 to 20 s")
+    InvalidDamping(damping) =>
+      logger.write_string("damping \{damping} is outside 0 to 0.95")
   }
 }
 

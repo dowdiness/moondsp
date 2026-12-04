@@ -14,6 +14,7 @@ fn in_domain(
     Threshold | Q => finite && value > 0.0
     Cutoff => finite && value > 0.0 && (rate_free || value < 24000.0)
     Feedback => value >= -0.99 && value <= 0.99
+    Position => value >= -1.0 && value <= 1.0
     DelayTime =>
       @dsp.is_finite(max_delay) &&
       max_delay > 0.0 &&
@@ -24,7 +25,7 @@ fn in_domain(
 }
 
 ///|
-/// Every edge value, the ends of the case's range and just past its top,
+/// Every edge value, the ends of the case's range and just past each end,
 /// and one drawn from inside it.
 fn domain_values(
   gen : ChannelsGen,
@@ -33,6 +34,7 @@ fn domain_values(
 ) -> Array[Double] {
   [
     0.0,
+    -0.0,
     -1.0e-9,
     -0.5,
     1.0,
@@ -51,6 +53,7 @@ fn domain_values(
     -1.0 / 0.0,
     low,
     high,
+    low - (low.abs() * 0.000001 + 1.0e-9),
     high * 1.000001 + 1.0e-9,
     gen.between(low, high),
   ]

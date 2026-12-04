@@ -12,6 +12,8 @@ pub const NYQUIST_RATIO : Double = 0.5
 
 pub let all_graph_params : FixedArray[@vocab.GraphParam]
 
+pub fn fold_constant(DspNode, (Int32) -> Double?) -> Double?
+
 pub fn invalid_param(DspNode) -> (@vocab.GraphParam, Double)?
 
 pub fn map_node_inputs(DspNode, (Int32) -> Int32) -> DspNode
@@ -19,10 +21,6 @@ pub fn map_node_inputs(DspNode, (Int32) -> Int32) -> DspNode
 pub fn name_position(FixedArray[String], String) -> Int32
 
 pub fn node_accepts_param(DspNode, @vocab.GraphParam) -> Bool
-
-pub fn node_fold_value(DspNode, Double, Double) -> Double
-
-pub fn node_is_foldable(DspNode) -> Bool
 
 pub fn param_domain(DspNode, @vocab.GraphParam) -> ParamDomain?
 
@@ -75,6 +73,7 @@ pub impl Eq for DspNode
 #derive(Eq, @debug.Debug)
 pub(all) enum ParamDomain {
   Finite
+  PanPosition
   NonNegative
   UnitInterval
   Positive

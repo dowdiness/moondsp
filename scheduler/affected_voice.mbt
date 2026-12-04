@@ -50,17 +50,16 @@ pub fn SongVoiceScope::layer(
 }
 
 ///|
-/// Staged controls for the voices of one instrument, addressed by the slots
-/// of that instrument's pool (`VoicePool::slot`).
+/// Staged controls for the voices of one pool, addressed by the slots of that
+/// pool (`VoicePool::slot`).
 pub struct VoiceControlBatch {
-  priv instrument : Int32
+  priv pool : PoolId
   priv controls : @moondsp.ControlBatch[@moondsp.Control]
 }
 
 ///|
-/// `instrument` is an index into the scheduler's instrument list.
 pub fn VoiceControlBatch::VoiceControlBatch(
-  instrument~ : Int32,
+  pool~ : PoolId,
   first : (@moondsp.ControlSlot, Double),
   rest~ : Array[(@moondsp.ControlSlot, Double)] = [],
 ) -> VoiceControlBatch {
@@ -69,7 +68,7 @@ pub fn VoiceControlBatch::VoiceControlBatch(
   for control in rest {
     controls.push(control.0, control.1)
   }
-  { instrument, controls, }
+  { pool, controls, }
 }
 
 ///|
@@ -96,9 +95,13 @@ fn PatternScheduler::apply_matching_voice_effect(
       outcome.record(retuned=0, detached~)
     }
     Retune(batch) => {
+      guard physical_equal(batch.pool.owner, self.owner) else {
+        outcome.record(retuned=0, detached=0)
+        return None
+      }
       let voices = self.active_notes.matching_voices(
         matches,
-        batch.instrument,
+        batch.pool.index,
         self.pools,
       )
       if @moondsp.apply_controls_to_voices(voices, batch.controls)
@@ -115,7 +118,8 @@ fn PatternScheduler::apply_matching_voice_effect(
 /// Apply `effect` to the voices `scope` selects, or change nothing. `None`
 /// when applied, with the counts written to `outcome`; otherwise why a
 /// retune was refused, with the details in the refusing pool's
-/// `last_rejection`.
+/// `last_rejection`. A retune of a pool this scheduler does not play selects
+/// no voice.
 pub fn PatternScheduler::apply_pattern_voice_effect(
   self : PatternScheduler,
   scope : PatternVoiceScope,

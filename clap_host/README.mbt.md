@@ -33,7 +33,7 @@ In moondsp's native CLAP bridge, `clap_host` serves as the immediate boundary:
 | **Lifecycle** | `engine_create`, `engine_destroy` | Create engine returning a positive handle (`0` on failure); destroy instance |
 | **Note Events** | `engine_note_on`, `engine_note_off`, `engine_all_notes_off` | Dispatch CLAP note on/off with note id and MIDI key (supports `-1` wildcards) |
 | **Parameters** | `engine_set_param`, `engine_master_gain`, `engine_cutoff_hz`, `engine_resonance`, `engine_pan`, `engine_voice_gain` | Flat parameter dispatcher and inspection getters |
-| **Audio Rendering** | `engine_process`, `engine_left_sample`, `engine_right_sample` | Render audio frames (clamped to max block size) and read interleaved or channel samples |
+| **Audio Rendering** | `engine_process`, `engine_left_sample`, `engine_right_sample` | Render audio frames (1 to the max block size; any other count renders nothing) and read interleaved or channel samples |
 
 ## Handle lifecycle and processing
 
@@ -75,5 +75,6 @@ test "create, run, and destroy engine handle" {
    no heap allocation, returning raw scalars directly from internal buffers.
 2. **Fail closed**: Any call with an invalid or already-destroyed handle returns
    `0`, `0.0`, or `false` without crashing or panicking.
-3. **Bounded processing**: `engine_process(handle, frames)` clamps requested
-   frames to the engine's preallocated maximum block size.
+3. **Bounded processing**: `engine_process(handle, frames)` renders only a
+   count from 1 to the engine's preallocated maximum block size; any other
+   count renders nothing and returns `0`.

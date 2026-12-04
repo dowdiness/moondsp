@@ -66,7 +66,7 @@ let player = @player.Player(
   @moondsp.DspContext(sample_rate~, block_size=128),
   @sounds.standard(), // the sounds the browser plays
 )
-player.set_gain(0.3)
+guard player.set_gain(0.3) else { abort("0.3 is in 0..1") } // a gain outside 0..1 is refused
 let playable = @mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))")
   .playable_within(player.query_window())
 let score = @player.Score::from_mini(playable)

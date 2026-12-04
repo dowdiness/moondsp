@@ -112,9 +112,9 @@ pub fn engine_set_param(
 }
 
 ///|
-/// Render up to the engine's preallocated max block size.
-///
-/// Returns the actual processed frame count, or `0` for an invalid handle.
+/// Render `frame_count` frames, from 1 to the engine's preallocated max block
+/// size, and return the count; any other count, or an invalid handle, renders
+/// nothing and returns `0`.
 pub fn engine_process(handle : Int32, frame_count : Int32) -> Int32 {
   match get_engine(handle) {
     Some(engine) => engine.process(frame_count)

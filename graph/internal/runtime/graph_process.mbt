@@ -13,7 +13,7 @@ fn tick_frequency_signal(
   guard @dsp.is_finite(freq_hz) else { return 0.0 }
   osc.tick_waveform(
     waveform~,
-    step=@dsp.PhaseStep::or_zero(freq_hz, sample_rate),
+    step=@dsp.PhaseStep::or_abort(freq_hz, sample_rate),
     phase_offset_turns~,
   )
 }
@@ -74,15 +74,8 @@ fn CompiledNode::run(
 ) -> Unit {
   match self {
     Constant(value~) => constant_run(lanes[out], from, until, value)
-    Oscillator(frequency~, waveform~, osc~) =>
-      oscillator_run(
-        osc,
-        waveform,
-        @dsp.PhaseStep::or_zero(frequency, rate),
-        lanes[out],
-        from,
-        until,
-      )
+    Oscillator(step~, waveform~, osc~) =>
+      oscillator_run(osc, waveform, step, lanes[out], from, until)
     OscillatorFrom(input~, phase=None, waveform~, osc~) =>
       frequency_signal_run(
         osc,

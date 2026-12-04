@@ -926,7 +926,7 @@ fn crackle_probe_stream_voice_pool_state(
           pool,
           @moondsp.AudioBuffer::filled(block_size),
           @moondsp.Oscillator(),
-          @moondsp.pan_left_gain(0.0),
+          @moondsp.pan_left_gain(@moondsp.PanPosition::or_abort(0.0)),
         ),
       )
     }

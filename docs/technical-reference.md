@@ -411,12 +411,12 @@ parsed `SmoothingTime`, so building a smoother cannot fail:
 ```moonbit
 let rate = context.sample_rate()
 let pitch = ParamSmoother(
-  PhaseStep::or_zero(440.0, rate),
+  PhaseStep::or_abort(440.0, rate),
   smoothing=SmoothingTime::or_abort(0.02, rate), // seconds; typically 5-20 ms
 )
 
 // Main thread (via postMessage handler)
-pitch.set_target(PhaseStep::or_zero(880.0, rate))
+pitch.set_target(PhaseStep::or_abort(880.0, rate))
 
 // Audio loop, once per sample
 let step = pitch.tick()
@@ -844,7 +844,7 @@ Current settable-parameter matrix:
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
 | `Clip` | `Threshold` | Positive finite threshold only |
-| `Pan` | `Position` | Finite pan position only |
+| `Pan` | `Position` | Pan position in `[-1, 1]` only: a document with a pan outside it fails analysis naming the node |
 | `StereoMixDown` | none | Fixed equal-weight fold-down: `0.5 * (left + right)` |
 | `Output` | none | No runtime params |
 
@@ -972,9 +972,10 @@ Current semantics:
   current `AnalyzedGraph`
 - `BoundTemplate::of(graph, bindings)` validates bindings against the analyzed
   template; `VoicePool(template, ...)` validates voice-pool requirements
-  against the template's graph (`UngatedEnvelope`, `GateKeyNotGate`;
-  `voice/voice_template_property_test.mbt` states them). It compiles every
-  slot's graph, so starting a note never compiles.
+  against the template's graph (`UngatedEnvelope`, `GateKeyNotGate`) and
+  refuses a `"voice.pan"` cell whose range leaves `[-1, 1]`
+  (`InvalidVoiceCellRange`); `voice/voice_template_property_test.mbt` states
+  them. It compiles every slot's graph, so starting a note never compiles.
 - `VoicePool::set_template(template)` is transactional:
   - it validates the replacement template and compiles every slot's graph
     first

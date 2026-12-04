@@ -8,7 +8,8 @@
 /// `end` as they arrive; a voice keeps them fixed from its onset because
 /// those controls do not follow (`Control::follows`).
 ///
-/// Playback ends when the read position leaves the slice: the player lets go
+/// Playback ends when the read position leaves the slice, or when the pitch
+/// and speed give a rate that is not finite: the player lets go
 /// of its waveform and stays silent until it takes one again. Until then,
 /// `mark_samples` marks its waveform in a store scan, so the store keeps a
 /// replaced waveform's memory while the player reads it.
@@ -189,7 +190,8 @@ fn slice_bound(fraction : Double, length : Int32) -> Int32 {
 /// its recorded rate at its root pitch and speed 1; a negative speed plays
 /// backwards. Only the slice from `begin` to `end`, as fractions of the
 /// waveform, plays. Outside the slice, or for a number with no waveform, it
-/// is 0, and once the read position leaves the slice it stays 0.
+/// is 0, and once the read position leaves the slice, or `pitch` and `speed`
+/// give a rate that is not finite, it stays 0.
 pub fn SamplePlayer::tick(
   self : SamplePlayer,
   number~ : Double,
@@ -208,7 +210,11 @@ pub fn SamplePlayer::tick(
     let rate = @math.pow(2.0, (pitch - self.root) / 12.0) * speed
     self.pitch = pitch
     self.speed = speed
-    self.rate = if is_finite(rate) { rate } else { 0.0 }
+    if is_finite(rate) {
+      self.rate = rate
+    } else {
+      self.finish()
+    }
   }
   let position = self.position
   guard position >= self.first.to_double() && position <= self.last.to_double() else {

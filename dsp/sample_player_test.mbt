@@ -400,3 +400,56 @@ test "replaced waveforms still playing beyond the block table fail as Memory" {
   sample_test_scan(store, players)
   assert_eq(store.register(0, waveform, root_pitch=60.0), None)
 }
+
+///|
+/// A pitch and speed for a waveform rooted at pitch 60: half the time a slow
+/// finite rate, at most 0.5 samples per sample; otherwise one whose rate,
+/// `2^((pitch - 60) / 12) × speed`, is not finite.
+fn rate_candidate(bits : UInt64) -> (Double, Double) {
+  let slow : FixedArray[Double] = [0.0, 0.125, 0.25]
+  let not_finite : FixedArray[(Double, Double)] = [
+    (13000.0, 0.25),
+    (13000.0, 0.0),
+    (60.0, @double.infinity),
+    (60.0, @double.neg_infinity),
+    (60.0, @double.not_a_number),
+    (@double.not_a_number, 1.0),
+    (1.0e308, 0.125),
+  ]
+  match bits % 2UL {
+    0UL =>
+      (
+        48.0 + ((bits >> 1) % 25UL).to_double(),
+        slow[((bits >> 6) % 3UL).to_int()],
+      )
+    _ => not_finite[((bits >> 1) % not_finite.length().to_uint64()).to_int()]
+  }
+}
+
+///|
+test "prop: once pitch and speed give a rate that is not finite, the player is silent" {
+  let waveform = sample_test_waveform(16, index => {
+    0.25 + index.to_double() / 64.0
+  })
+  @qc.quick_check_fn(
+    (ticks : Array[UInt64]) => {
+      let store = sample_test_store()
+      guard store.register(0, waveform, root_pitch=60.0) is None else {
+        return false
+      }
+      let player = @dsp.SamplePlayer(store)
+      let mut silent = false
+      for bits in ticks.iter().take(24) {
+        let (pitch, speed) = rate_candidate(bits)
+        let rate = @math.pow(2.0, (pitch - 60.0) / 12.0) * speed
+        silent = silent || !@dsp.is_finite(rate)
+        let sample = player.tick(number=0.0, pitch~, speed~)
+        if silent && sample != 0.0 {
+          return false
+        }
+      }
+      true
+    },
+    max_success=1000,
+  )
+}

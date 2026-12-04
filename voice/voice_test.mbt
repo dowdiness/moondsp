@@ -149,7 +149,7 @@ test "voice pools refuse stereo templates and keep their own" {
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
   pool.process(ctx, left, right)
-  let centre = 0.25 * @dsp.pan_left_gain(0.0)
+  let centre = 0.25 * @dsp.pan_left_gain(@dsp.PanPosition(0.0))
   assert_true(left.all(x => (x - centre).abs() < 0.000001))
 }
 

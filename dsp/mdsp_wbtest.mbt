@@ -72,51 +72,6 @@ test "process respects context block size" {
 }
 
 ///|
-test "gain with invalid amount writes silence" {
-  let gain = Gain()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let buffer = AudioBuffer(make_gain_test_samples_wb())
-
-  gain.process(context~, buffer~, amount=0.0 / 0.0)
-
-  assert_true(buffer.every(sample => sample == 0.0))
-}
-
-///|
-test "gain respects context block size" {
-  let gain = Gain()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
-  let buffer = AudioBuffer(make_gain_block_samples_wb())
-
-  gain.process(context~, buffer~, amount=0.5)
-
-  assert_eq(buffer.get(0), 0.5)
-  assert_eq(buffer.get(1), -0.5)
-  assert_eq(buffer.get(2), 0.0)
-  assert_eq(buffer.get(3), 0.0)
-}
-
-///|
-fn make_gain_test_samples_wb() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
-  samples[0] = 0.25
-  samples[1] = -0.5
-  samples[2] = 1.0
-  samples[3] = -1.0
-  samples
-}
-
-///|
-fn make_gain_block_samples_wb() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
-  samples[0] = 1.0
-  samples[1] = -1.0
-  samples[2] = 1.0
-  samples[3] = -1.0
-  samples
-}
-
-///|
 test "mix respects context block size" {
   let mix = Mix()
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
@@ -194,41 +149,6 @@ test "noise respects context block size and zeros the tail" {
   assert_true(buffer.get(1) != 0.0)
   assert_eq(buffer.get(2), 0.0)
   assert_eq(buffer.get(3), 0.0)
-}
-
-///|
-test "clip with invalid threshold writes silence" {
-  let clip = Clip()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let buffer = AudioBuffer(make_clip_test_samples_wb())
-
-  clip.process(context~, buffer~, threshold=0.0)
-
-  assert_true(buffer.every(sample => sample == 0.0))
-}
-
-///|
-test "clip respects context block size" {
-  let clip = Clip()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
-  let buffer = AudioBuffer(make_clip_test_samples_wb())
-
-  clip.process(context~, buffer~, threshold=0.5)
-
-  assert_eq(buffer.get(0), -0.5)
-  assert_eq(buffer.get(1), -0.25)
-  assert_eq(buffer.get(2), 0.0)
-  assert_eq(buffer.get(3), 0.0)
-}
-
-///|
-fn make_clip_test_samples_wb() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
-  samples[0] = -0.75
-  samples[1] = -0.25
-  samples[2] = 0.25
-  samples[3] = 0.75
-  samples
 }
 
 ///|
@@ -325,58 +245,5 @@ fn make_delay_process_samples() -> FixedArray[Double] {
   samples[1] = 2.0
   samples[2] = 3.0
   samples[3] = 4.0
-  samples
-}
-
-///|
-test "pan invalid position writes silence to both outputs" {
-  let pan = Pan()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let input = AudioBuffer(make_pan_test_samples_wb())
-  let left = AudioBuffer::filled(4, init=1.0)
-  let right = AudioBuffer::filled(4, init=1.0)
-
-  pan.process(
-    context~,
-    input~,
-    left_output=left,
-    right_output=right,
-    position=0.0 / 0.0,
-  )
-
-  assert_true(left.every(sample => sample == 0.0))
-  assert_true(right.every(sample => sample == 0.0))
-}
-
-///|
-test "pan respects context block size and zeros both tails" {
-  let pan = Pan()
-  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
-  let input = AudioBuffer(make_pan_test_samples_wb())
-  let left = AudioBuffer::filled(4, init=1.0)
-  let right = AudioBuffer::filled(4, init=1.0)
-
-  pan.process(
-    context~,
-    input~,
-    left_output=left,
-    right_output=right,
-    position=-1.0,
-  )
-
-  assert_eq(left.get(0), 1.0)
-  assert_eq(left.get(1), 0.5)
-  assert_eq(left.get(2), 0.0)
-  assert_eq(left.get(3), 0.0)
-  assert_true(right.every(sample => sample == 0.0))
-}
-
-///|
-fn make_pan_test_samples_wb() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
-  samples[0] = 1.0
-  samples[1] = 0.5
-  samples[2] = -0.5
-  samples[3] = -1.0
   samples
 }

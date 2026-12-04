@@ -1,108 +1,69 @@
 ///|
-test "pan center splits signal equally" {
-  let pan = @dsp.Pan()
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
-  let input = @dsp.AudioBuffer::filled(4, init=1.0)
-  let left = @dsp.AudioBuffer::filled(4)
-  let right = @dsp.AudioBuffer::filled(4)
-  pan.process(
-    context=ctx,
-    input~,
-    left_output=left,
-    right_output=right,
-    position=0.0,
-  )
-  for i = 0; i < 4; i = i + 1 {
-    assert_true((left.get(i) - 0.7071067811865476).abs() < 0.0001)
-    assert_true((right.get(i) - 0.7071067811865476).abs() < 0.0001)
+/// A pan position candidate: mostly the ends, their neighbours one ulp away,
+/// signed zeros and non-finite values, then values around [-1, 1], then any
+/// double.
+fn pan_candidate(bits : UInt64) -> Double {
+  let edges : FixedArray[Double] = [
+    -1.0, 1.0, 0.0, -0.0, -1.0000000000000002, 1.0000000000000002, -0.9999999999999999,
+    0.9999999999999999, @double.not_a_number, @double.infinity, @double.neg_infinity,
+  ]
+  match bits % 3UL {
+    0UL => edges[((bits >> 2) % edges.length().to_uint64()).to_int()]
+    1UL => ((bits >> 2) % 3000001UL).to_double() / 1000000.0 - 1.5
+    _ => bits.reinterpret_as_double()
   }
 }
 
 ///|
-test "pan hard left sends signal only to left" {
-  let pan = @dsp.Pan()
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
-  let input = @dsp.AudioBuffer::filled(4, init=1.0)
-  let left = @dsp.AudioBuffer::filled(4)
-  let right = @dsp.AudioBuffer::filled(4)
-  pan.process(
-    context=ctx,
-    input~,
-    left_output=left,
-    right_output=right,
-    position=-1.0,
-  )
-  for i = 0; i < 4; i = i + 1 {
-    assert_true(left.get(i) > 0.99)
-    assert_true(right.get(i).abs() < 0.0001)
-  }
-}
-
-///|
-test "pan hard right sends signal only to right" {
-  let pan = @dsp.Pan()
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
-  let input = @dsp.AudioBuffer::filled(4, init=1.0)
-  let left = @dsp.AudioBuffer::filled(4)
-  let right = @dsp.AudioBuffer::filled(4)
-  pan.process(
-    context=ctx,
-    input~,
-    left_output=left,
-    right_output=right,
-    position=1.0,
-  )
-  for i = 0; i < 4; i = i + 1 {
-    assert_true(left.get(i).abs() < 0.0001)
-    assert_true(right.get(i) > 0.99)
-  }
-}
-
-///|
-test "pan zero input produces zero output regardless of position" {
-  let pan = @dsp.Pan()
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
-  let input = @dsp.AudioBuffer::filled(4)
-  let left = @dsp.AudioBuffer::filled(4)
-  let right = @dsp.AudioBuffer::filled(4)
-  pan.process(
-    context=ctx,
-    input~,
-    left_output=left,
-    right_output=right,
-    position=0.5,
-  )
-  for i = 0; i < 4; i = i + 1 {
-    assert_true(left.get(i) == 0.0)
-    assert_true(right.get(i) == 0.0)
-  }
-}
-
-///|
-test "prop: pan preserves energy (equal-power law)" {
-  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
+test "prop: PanPosition accepts exactly the finite positions from -1 to 1" {
   @qc.quick_check_fn(
-    fn(raw_pan : Double) {
-      let pan_pos = raw_pan * 2.0 - 1.0
-      if pan_pos.is_nan() || pan_pos.is_inf() {
-        return true
+    (bits : UInt64) => {
+      let position = pan_candidate(bits)
+      let valid = @dsp.is_finite(position) &&
+        -1.0 <= position &&
+        position <= 1.0
+      let parsed = match
+        (Ok(@dsp.PanPosition(position)) catch { e => Err(e) }) {
+        Ok(_) => valid
+        Err(@dsp.InvalidPanPosition(given)) =>
+          !valid &&
+          given.reinterpret_as_uint64() == position.reinterpret_as_uint64()
+        Err(_) => false
       }
-      let pan = @dsp.Pan()
-      let input = @dsp.AudioBuffer::filled(1, init=1.0)
-      let left = @dsp.AudioBuffer::filled(1)
-      let right = @dsp.AudioBuffer::filled(1)
-      pan.process(
-        context=ctx,
-        input~,
-        left_output=left,
-        right_output=right,
-        position=pan_pos,
-      )
-      let l = left.get(0)
-      let r = right.get(0)
-      let energy = l * l + r * r
-      (energy - 1.0).abs() < 0.01
+      parsed && @dsp.is_pan_position(position) == valid
     },
-    max_success=200,
+    max_success=2000,
   )
+}
+
+///|
+test "prop: pan gains are equal-power, exactly 1 and 0 at the ends" {
+  @qc.quick_check_fn(
+    (bits : UInt64) => {
+      let raw = pan_candidate(bits)
+      let position = @dsp.PanPosition(raw) catch { _ => return true }
+      let left = @dsp.pan_left_gain(position)
+      let right = @dsp.pan_right_gain(position)
+      let same = @dsp.PanPosition::or_abort(raw)
+      let ends = if raw == -1.0 {
+        left == 1.0 && right == 0.0
+      } else if raw == 1.0 {
+        left == 0.0 && right == 1.0
+      } else {
+        true
+      }
+      left >= 0.0 &&
+      right >= 0.0 &&
+      (left * left + right * right - 1.0).abs() < 1.0e-12 &&
+      ends &&
+      @dsp.pan_left_gain(same) == left &&
+      @dsp.pan_right_gain(same) == right
+    },
+    max_success=2000,
+  )
+}
+
+///|
+test "panic PanPosition::or_abort aborts past hard right" {
+  ignore(@dsp.PanPosition::or_abort(1.0000000000000002))
 }

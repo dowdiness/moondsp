@@ -30,10 +30,7 @@ fn ReverbComb::ReverbComb(
   damping : Double,
 ) -> ReverbComb {
   let delay_seconds = size.to_double() / sample_rate
-  let feedback = @math.pow(0.001, delay_seconds / decay_seconds).clamp(
-    min=0.0,
-    max=0.999,
-  )
+  let feedback = @math.pow(0.001, delay_seconds / decay_seconds)
   {
     buffer: FixedArray::make(size, 0.0),
     position: 0,
@@ -111,7 +108,8 @@ fn ReverbAllpass::tick(self : ReverbAllpass, input : Double) -> Double {
 /// The network is eight parallel damped feedback combs followed by four serial
 /// allpasses per channel. Delay lengths use the published Freeverb tunings,
 /// scaled once for the requested sample rate. `decay_seconds` is the low-
-/// frequency T60; `damping` is a normalized high-frequency loss coefficient.
+/// frequency T60, from 0.2 to 20 seconds; `damping` is a normalized
+/// high-frequency loss coefficient, from 0 to 0.95.
 pub struct StereoReverb {
   priv left_combs : Array[ReverbComb]
   priv right_combs : Array[ReverbComb]
@@ -136,31 +134,25 @@ pub fn StereoReverb::StereoReverb(
   sample_rate : SampleRate,
   decay_seconds~ : Double = REVERB_DEFAULT_DECAY_SECONDS,
   damping~ : Double = REVERB_DEFAULT_DAMPING,
-) -> StereoReverb {
+) -> StereoReverb raise DspValueError {
+  guard decay_seconds >= 0.2 && decay_seconds <= 20.0 else {
+    raise InvalidDecayTime(decay_seconds)
+  }
+  guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }
   let rate = sample_rate.hz()
-  let safe_decay = if !is_finite(decay_seconds) {
-    REVERB_DEFAULT_DECAY_SECONDS
-  } else {
-    decay_seconds.clamp(min=0.2, max=20.0)
-  }
-  let safe_damping = if !is_finite(damping) {
-    REVERB_DEFAULT_DAMPING
-  } else {
-    damping.clamp(min=0.0, max=0.95)
-  }
   let comb_tunings = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
   let allpass_tunings = [556, 441, 341, 225]
   let stereo_spread = reverb_scaled_delay(23, rate)
   {
     left_combs: comb_tunings.map(n => {
-      ReverbComb(reverb_scaled_delay(n, rate), rate, safe_decay, safe_damping)
+      ReverbComb(reverb_scaled_delay(n, rate), rate, decay_seconds, damping)
     }),
     right_combs: comb_tunings.map(n => {
       ReverbComb(
         reverb_scaled_delay(n, rate) + stereo_spread,
         rate,
-        safe_decay,
-        safe_damping,
+        decay_seconds,
+        damping,
       )
     }),
     left_allpasses: allpass_tunings.map(n => {

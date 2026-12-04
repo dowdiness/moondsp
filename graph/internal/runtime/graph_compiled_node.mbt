@@ -6,7 +6,7 @@
 priv enum CompiledNode {
   Constant(mut value~ : Double)
   Oscillator(
-    mut frequency~ : Double,
+    mut step~ : @dsp.PhaseStep,
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
@@ -52,7 +52,7 @@ priv enum CompiledNode {
   /// The gains derive from `position` once per block.
   Pan(
     input~ : Int32,
-    mut position~ : Double,
+    mut position~ : @dsp.PanPosition,
     mut left_gain~ : Double,
     mut right_gain~ : Double,
   )
@@ -82,7 +82,11 @@ fn compile_node(
         osc=Oscillator(),
       )
     Oscillator(waveform~, frequency~) =>
-      Oscillator(frequency~, waveform~, osc=Oscillator())
+      Oscillator(
+        step=@dsp.PhaseStep::or_abort(frequency, sample_rate),
+        waveform~,
+        osc=Oscillator(),
+      )
     Noise(seed~) => Noise(Noise(seed))
     SamplePlayer(number~, pitch~, speed~, begin~, end~) =>
       SamplePlayer(
@@ -131,7 +135,12 @@ fn compile_node(
     Clip(threshold~, ..) => Clip(input=lanes[0], channels~, threshold~)
     Output(_) => Output(input=lanes[0], channels~)
     Pan(position~, ..) =>
-      Pan(input=lanes[0], position~, left_gain=0.0, right_gain=0.0)
+      Pan(
+        input=lanes[0],
+        position=@dsp.PanPosition::or_abort(position),
+        left_gain=0.0,
+        right_gain=0.0,
+      )
     StereoMixDown(_) => StereoMixDown(input=lanes[0])
   }
 }
@@ -185,7 +194,8 @@ fn CompiledNode::assign(
 ) -> Unit {
   match (self, param) {
     (Constant(_) as node, Value) => node.value = value
-    (Oscillator(_) as node, Frequency) => node.frequency = value
+    (Oscillator(_) as node, Frequency) =>
+      node.step = @dsp.PhaseStep::or_abort(value, sample_rate)
     (SamplePlayer(_) as node, Number) => node.number = value
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
     (SamplePlayer(_) as node, Speed) => node.speed = value
@@ -225,7 +235,8 @@ fn CompiledNode::assign(
     (Gain(_) as node, Amount) => node.amount = value
     (EnvelopeGain(_) as node, Amount) => node.amount = value
     (Clip(_) as node, Threshold) => node.threshold = value
-    (Pan(_) as node, Position) => node.position = value
+    (Pan(_) as node, Position) =>
+      node.position = @dsp.PanPosition::or_abort(value)
     _ => abort("a parameter its node does not have")
   }
 }
@@ -241,7 +252,7 @@ fn CompiledNode::reset(
   match (self, source) {
     (Constant(_) as node, Constant(value~)) => node.value = value
     (Oscillator(osc~, ..) as node, Oscillator(frequency~, ..)) => {
-      node.frequency = frequency
+      node.step = @dsp.PhaseStep::or_abort(frequency, sample_rate)
       osc.reset()
     }
     (OscillatorFrom(osc~, ..), _) => osc.reset()
@@ -287,7 +298,8 @@ fn CompiledNode::reset(
     (Gain(_) as node, Gain(amount~, ..)) => node.amount = amount
     (EnvelopeGain(_) as node, Gain(amount~, ..)) => node.amount = amount
     (Clip(_) as node, Clip(threshold~, ..)) => node.threshold = threshold
-    (Pan(_) as node, Pan(position~, ..)) => node.position = position
+    (Pan(_) as node, Pan(position~, ..)) =>
+      node.position = @dsp.PanPosition::or_abort(position)
     (Mul(_) | Mix(_) | Output(_) | StereoMixDown(_), _) => ()
     _ => abort("a node reset from another node kind")
   }

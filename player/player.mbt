@@ -32,7 +32,9 @@ pub fn Player::Player(
     scheduler,
     sampler_pool,
     context: ctx,
-    reverb: @moondsp.StereoReverb::StereoReverb(ctx.sample_rate()),
+    reverb: @moondsp.StereoReverb::StereoReverb(ctx.sample_rate()) catch {
+      _ => abort("the default reverb, decay 2.4 s and damping 0.35, is valid")
+    },
     send_left: @moondsp.AudioBuffer::filled(size),
     send_right: @moondsp.AudioBuffer::filled(size),
     wet_left: @moondsp.AudioBuffer::filled(size),
@@ -557,13 +559,12 @@ fn[E] AcceptedScore::at_tempo(
 }
 
 ///|
-/// Set the output gain, clamped to 0..1; a non-finite gain resets it to 0.5.
-pub fn Player::set_gain(self : Player, gain : Double) -> Unit {
-  self.gain = if gain.is_nan() || gain.is_inf() {
-    0.5
-  } else {
-    Double::min(1.0, Double::max(0.0, gain))
-  }
+/// Set the output gain to `gain` and return true when it lies in 0..1;
+/// otherwise keep the gain and return false.
+pub fn Player::set_gain(self : Player, gain : Double) -> Bool {
+  guard gain >= 0.0 && gain <= 1.0 else { return false }
+  self.gain = gain
+  true
 }
 
 ///|
@@ -640,7 +641,8 @@ pub fn Player::skipped_materials(self : Player) -> Int32 {
 
 ///|
 /// Notes dropped during this Play because an onset value lies outside its
-/// domain, while Playing or Paused.
+/// domain or the sound routes to a pool the scheduler does not play, while
+/// Playing or Paused.
 pub fn Player::rejected_notes(self : Player) -> Int32 {
   match self.session {
     Playing(_) | Paused(_) => self.scheduler.rejected_note_count()

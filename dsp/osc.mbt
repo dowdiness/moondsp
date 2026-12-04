@@ -68,11 +68,13 @@ pub fn PhaseStep::PhaseStep(
 }
 
 ///|
-pub fn PhaseStep::or_zero(
+/// `PhaseStep(freq_hz, sample_rate)` for `freq_hz` known to be finite,
+/// without raising; aborts otherwise.
+pub fn PhaseStep::or_abort(
   freq_hz : Double,
   sample_rate : SampleRate,
 ) -> PhaseStep {
-  guard is_finite(freq_hz) else { return { turns: 0.0, } }
+  guard is_finite(freq_hz) else { abort("not a finite frequency") }
   fold_step(freq_hz / sample_rate.hz())
 }
 

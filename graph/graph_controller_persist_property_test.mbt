@@ -175,7 +175,8 @@ fn persist_admits(
     let target = value * binding.scale
     !target.is_nan() &&
     !target.is_inf() &&
-    (!(binding.param is Threshold) || target > 0.0)
+    (!(binding.param is Threshold) || target > 0.0) &&
+    (!(binding.param is Position) || (target >= -1.0 && target <= 1.0))
   })
 }
 

@@ -10,7 +10,7 @@ fn browser_plays_offline_render(
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store),
     @sounds.standard(),
   )
-  player.set_gain(0.3)
+  assert_true(player.set_gain(0.3))
   let samples = @render.render(
     player.cue(
       @player.Score::from_mini(
@@ -20,7 +20,7 @@ fn browser_plays_offline_render(
     @render.Frames((blocks * 128).to_int64()),
   )
   assert_true(@browser.init_scheduler_graph(128))
-  @browser.set_scheduler_gain(0.3)
+  assert_true(@browser.set_scheduler_gain(0.3))
   @browser.clear_playback_input()
   let wire = @mini.PlaybackInput::text(source).encode_wire()
   for i in 0..<wire.length() {

@@ -300,44 +300,44 @@ fn scheduler_with_sounds(
 ) -> (@scheduler.PatternScheduler, @moondsp.VoicePool) raise SetupError {
   let drums = @score.Drum::all()
   let instruments = @score.Instrument::all()
-  // `pools` holds the drums, then the instruments, each in `all()` order,
-  // then the sampler, which every sample plays on.
-  let pools : Array[@moondsp.VoicePool] = []
-  for drum in drums {
-    pools.push(
+  let pools = @scheduler.VoicePools::VoicePools()
+  let drum_pools = drums.map(drum => {
+    pools.add(
       make_drum_pool((sounds.drum)(drum), ctx) catch {
         error => raise InvalidDrum(drum, error)
       },
     )
-  }
-  for instrument in instruments {
+  })
+  let instrument_pools = instruments.map(instrument => {
     let template = (sounds.instrument)(instrument)
-    pools.push(
+    pools.add(
       @moondsp.VoicePool(template.template, ctx, max_voices=template.voices) catch {
         error => raise InvalidInstrument(instrument, error)
       },
     )
+  })
+  let sampler = make_sample_pool(sounds.sampler, ctx) catch {
+    error => raise InvalidSampler(error)
   }
-  pools.push(
-    make_sample_pool(sounds.sampler, ctx) catch {
-      error => raise InvalidSampler(error)
-    },
-  )
+  let sampler_pool = pools.add(sampler)
   // `all()` lists every constructor, so each search finds its sound.
   let route = (sound : @score.Sound) => {
     match sound {
-      Hit(d) => drums.search(d).unwrap()
-      Note(i, ..) => drums.length() + instruments.search(i).unwrap()
-      Play(_, ..) => drums.length() + instruments.length()
+      Hit(d) => drum_pools[drums.search(d).unwrap()]
+      Note(i, ..) => instrument_pools[instruments.search(i).unwrap()]
+      Play(_, ..) => sampler_pool
     }
   }
-  let scheduler = @scheduler.PatternScheduler(
-    bpm=@mini.DEFAULT_BPM,
+  guard @scheduler.Tempo::from_bpm(@mini.DEFAULT_BPM) is Ok(tempo) else {
+    abort("the default tempo is in range")
+  }
+  let scheduler = @scheduler.PatternScheduler::PatternScheduler(
+    tempo~,
     ctx~,
     pools~,
     route~,
   ) catch {
     _ => raise UnsupportedFormat
   }
-  (scheduler, pools.last().unwrap())
+  (scheduler, sampler)
 }

@@ -102,20 +102,26 @@ fn any_double(bits : UInt64) -> Double {
 }
 
 ///|
-test "prop: PhaseStep::or_zero is PhaseStep, and the zero step where it raises" {
+test "prop: PhaseStep::or_abort is PhaseStep for every finite frequency" {
   @qc.quick_check_fn(
     fn(bits : (UInt64, UInt64)) {
       let sample_rate = @dsp.SampleRate(any_double(bits.1)) catch {
         _ => return true
       }
       let freq_hz = any_double(bits.0)
-      let step = @dsp.PhaseStep::or_zero(freq_hz, sample_rate)
-      (step == @dsp.PhaseStep(freq_hz, sample_rate)) catch {
-        _ => step.turns() == 0.0
+      guard @dsp.is_finite(freq_hz) else { return true }
+      (@dsp.PhaseStep::or_abort(freq_hz, sample_rate) ==
+      @dsp.PhaseStep(freq_hz, sample_rate)) catch {
+        _ => false
       }
     },
     max_success=2000,
   )
+}
+
+///|
+test "panic PhaseStep::or_abort aborts on a frequency that is not finite" {
+  ignore(@dsp.PhaseStep::or_abort(0.0 / 0.0, @dsp.SampleRate(48000.0)))
 }
 
 ///|

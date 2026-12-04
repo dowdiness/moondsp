@@ -994,3 +994,81 @@ test "prop: a compiled score reads back its kind and the tempo its source declar
     max_success=100,
   )
 }
+
+///|
+fn neighbour(x : Double, up : Bool) -> Double {
+  if x == 0.0 {
+    let tiny = 1L.reinterpret_as_double()
+    return if up { tiny } else { -tiny }
+  }
+  let bits = x.reinterpret_as_int64()
+  if (x > 0.0) == up {
+    (bits + 1L).reinterpret_as_double()
+  } else {
+    (bits - 1L).reinterpret_as_double()
+  }
+}
+
+///|
+/// Gains at and beside 0 and 1, both zeros, non-finite values, and values
+/// spread from -1 to 2.
+fn gen_gain() -> @cqc.Generator[Double] {
+  let edges = [-0.0, 0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0]
+  for point in [0.0, 1.0] {
+    edges.push(point)
+    edges.push(neighbour(point, false))
+    edges.push(neighbour(point, true))
+  }
+  @cqc.frequency([
+    (3, @cqc.elements(edges)),
+    (2, @cqc.int_range(-1000, 2001).map(n => n.to_double() / 1000.0)),
+  ])
+}
+
+///|
+/// Each of `gains` set before a block: an accepted gain scales the block a
+/// unity-gain player renders by exactly that gain, and a refused one leaves
+/// the block bit-identical to one at the gain the player had.
+fn gain_steps_hold(gains : Array[Double]) -> Bool raise {
+  let text = "note(\"60 64\")"
+  let unity = test_player()
+  let player = test_player()
+  guard unity.set_gain(1.0) && player.set_gain(0.25) else { return false }
+  ignore(unity.cue(tracked(unity, text)).start())
+  ignore(player.cue(tracked(player, text)).start())
+  let mut kept = 0.25
+  let mut energy = 0.0
+  for gain in gains {
+    let accepted = gain >= 0.0 && gain <= 1.0
+    if player.set_gain(gain) != accepted {
+      return false
+    }
+    if accepted {
+      kept = gain
+    }
+    guard unity.process() is None && player.process() is None else {
+      return false
+    }
+    for i in 0..<player.block_size() {
+      let left = unity.left_sample(i) * kept
+      let right = unity.right_sample(i) * kept
+      if player.left_sample(i).reinterpret_as_int64() !=
+        left.reinterpret_as_int64() ||
+        player.right_sample(i).reinterpret_as_int64() !=
+        right.reinterpret_as_int64() {
+        return false
+      }
+      energy += unity.left_sample(i).abs()
+    }
+  }
+  energy > 0.0
+}
+
+///|
+test "prop: set_gain takes exactly the gains in 0..1 and otherwise keeps the gain it had" {
+  let gen = @cqc.int_range(1, 9).flat_map(n => gen_gain().array_with_size(n))
+  @qc.quick_check(
+    @qc.forall(gen, gains => gain_steps_hold(gains) catch { _ => false }),
+    max_success=100,
+  )
+}

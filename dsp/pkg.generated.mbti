@@ -22,6 +22,8 @@ pub fn is_finite(Double) -> Bool
 
 pub fn is_finite_positive(Double) -> Bool
 
+pub fn is_pan_position(Double) -> Bool
+
 pub fn is_stage_time(Double) -> Bool
 
 pub fn is_sustain_level(Double) -> Bool
@@ -32,9 +34,9 @@ pub fn max_feedback_amount() -> Double
 
 pub fn mixdown_sample(Double, Double) -> Double
 
-pub fn pan_left_gain(Double) -> Double
+pub fn pan_left_gain(PanPosition) -> Double
 
-pub fn pan_right_gain(Double) -> Double
+pub fn pan_right_gain(PanPosition) -> Double
 
 pub fn[T : ArithSym] range(T, Double, Double) -> T
 
@@ -54,6 +56,9 @@ pub suberror DspValueError {
   InvalidDelaySamples(Int32, Int32)
   InvalidCutoffFrequency(Double)
   InvalidQFactor(Double)
+  InvalidPanPosition(Double)
+  InvalidDecayTime(Double)
+  InvalidDamping(Double)
 }
 pub impl Show for DspValueError
 
@@ -105,11 +110,6 @@ pub(all) enum BiquadMode {
 }
 pub fn BiquadMode::equal(Self, Self) -> Bool
 pub fn BiquadMode::not_equal(Self, Self) -> Bool
-
-pub struct Clip {
-}
-pub fn Clip::Clip() -> Self
-pub fn Clip::process(Self, context~ : DspContext, buffer~ : AudioBuffer, threshold~ : Double) -> Unit
 
 pub struct CutoffFrequency {
   // private fields
@@ -177,11 +177,6 @@ pub struct FrequencyRatio {
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
 pub fn FrequencyRatio::or_abort(Double) -> Self
 
-pub struct Gain {
-}
-pub fn Gain::Gain() -> Self
-pub fn Gain::process(Self, context~ : DspContext, buffer~ : AudioBuffer, amount~ : Double) -> Unit
-
 pub struct Mix {
 }
 pub fn Mix::Mix() -> Self
@@ -215,10 +210,11 @@ pub fn Oscillator::reset(Self) -> Unit
 pub fn Oscillator::tick(Self, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
 pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
 
-pub struct Pan {
+pub struct PanPosition {
+  // private fields
 }
-pub fn Pan::Pan() -> Self
-pub fn Pan::process(Self, context~ : DspContext, input~ : AudioBuffer, left_output~ : AudioBuffer, right_output~ : AudioBuffer, position~ : Double) -> Unit
+pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
+pub fn PanPosition::or_abort(Double) -> Self
 
 pub struct ParamSmoother[T] {
   // private fields
@@ -236,7 +232,7 @@ pub struct PhaseStep {
 }
 pub fn PhaseStep::PhaseStep(Double, SampleRate) -> Self raise DspValueError
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
-pub fn PhaseStep::or_zero(Double, SampleRate) -> Self
+pub fn PhaseStep::or_abort(Double, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
 pub impl Smoothable for PhaseStep
@@ -309,7 +305,7 @@ pub impl ChannelSpec for Stereo
 pub struct StereoReverb {
   // private fields
 }
-pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self
+pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
 pub fn StereoReverb::process(Self, DspContext, AudioBuffer, AudioBuffer, AudioBuffer, AudioBuffer) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
 

@@ -113,24 +113,28 @@ test "flat host API releases fully wildcard note off" {
 }
 
 ///|
-test "flat host API clamps process size and rejects invalid handles" {
+test "flat host API rejects an oversized process and invalid handles" {
   let handle = create_test_handle()
-  @debug.assert_eq(@clap_host.engine_process(handle, 1024), 128)
-  @debug.assert_eq(@clap_host.engine_left_sample(handle, 128), 0.0)
+  @debug.assert_eq(@clap_host.engine_process(handle, 1024), 0)
+  @debug.assert_eq(@clap_host.engine_left_sample(handle, 0), 0.0)
   destroy_test_handle(handle)
   @debug.assert_eq(@clap_host.engine_process(handle, 128), 0)
   @debug.assert_eq(@clap_host.engine_left_sample(handle, 0), 0.0)
 }
 
 ///|
-test "flat host API dispatches parameters" {
+test "flat host API dispatches parameters and rejects values out of range" {
   let handle = create_test_handle()
   assert_true(
-    @clap_host.engine_set_param(handle, @engine.CLAP_PARAM_MASTER_GAIN, 9.0),
+    !@clap_host.engine_set_param(handle, @engine.CLAP_PARAM_MASTER_GAIN, 9.0),
   )
-  @debug.assert_eq(@clap_host.engine_master_gain(handle), 4.0)
-  assert_true(@clap_host.engine_set_param(handle, @engine.CLAP_PARAM_PAN, 2.0))
-  @debug.assert_eq(@clap_host.engine_pan(handle), 1.0)
+  @debug.assert_eq(@clap_host.engine_master_gain(handle), 0.8)
+  assert_true(
+    @clap_host.engine_set_param(handle, @engine.CLAP_PARAM_MASTER_GAIN, 0.5),
+  )
+  @debug.assert_eq(@clap_host.engine_master_gain(handle), 0.5)
+  assert_true(!@clap_host.engine_set_param(handle, @engine.CLAP_PARAM_PAN, 2.0))
+  @debug.assert_eq(@clap_host.engine_pan(handle), 0.0)
   assert_true(!@clap_host.engine_set_param(handle, 999, 0.0))
   destroy_test_handle(handle)
 }

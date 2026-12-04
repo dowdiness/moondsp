@@ -139,7 +139,9 @@ pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
 }
 
 ///|
-pub fn set_scheduler_gain(gain : Double) -> Unit {
+/// Set the player's output gain and return true when it lies in 0..1 and the
+/// player is initialized; otherwise keep the gain and return false.
+pub fn set_scheduler_gain(gain : Double) -> Bool {
   @playback_host.set_scheduler_gain(gain)
 }
 

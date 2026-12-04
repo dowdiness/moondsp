@@ -67,7 +67,10 @@ fn bench_scheduler(
   ctx : @moondsp.DspContext,
   pool : @moondsp.VoicePool,
 ) -> PatternScheduler raise {
-  PatternScheduler(bpm=120.0, ctx~, pools=[pool], route=_ => 0)
+  let pools = VoicePools()
+  let only = pools.add(pool)
+  let tempo = Tempo::from_bpm(120.0).unwrap()
+  PatternScheduler(tempo~, ctx~, pools~, route=_ => only)
 }
 
 ///|

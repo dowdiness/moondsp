@@ -357,14 +357,8 @@ pub fn set_scheduler_bpm(_bpm : Double) -> Unit {
 }
 
 ///|
-pub fn set_scheduler_gain(gain : Double) -> Unit {
-  scheduler_probe_gain.val = if gain.is_nan() || gain.is_inf() {
-    SCHEDULER_PROBE_DEFAULT_GAIN
-  } else if gain < 0.0 {
-    0.0
-  } else if gain > 1.0 {
-    1.0
-  } else {
-    gain
-  }
+pub fn set_scheduler_gain(gain : Double) -> Bool {
+  guard gain >= 0.0 && gain <= 1.0 else { return false }
+  scheduler_probe_gain.val = gain
+  true
 }
