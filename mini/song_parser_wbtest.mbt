@@ -1,8 +1,7 @@
 ///|
 fn outline_of(text : String) -> Array[PartOutline]? {
-  Draft(text).song_outline() catch {
-    _ => None
-  }
+  let draft = Draft(text) catch { _ => return None }
+  draft.prepare_playback().map(prepared => prepared.outline).to_option()
 }
 
 ///|
@@ -54,7 +53,7 @@ test "prop: a song's outline names each part and its section as the source wrote
 }
 
 ///|
-test "prop: a pattern has an empty outline, and an unparsable source none" {
+test "prop: a pattern prepares with an empty outline, and an unparsable source does not prepare" {
   @qc.quick_check(
     @qc.forall(
       @cqc.elements(["note(\"60\")", "s(\"bd\"", "song(", "s(\"bd sd\")"]),

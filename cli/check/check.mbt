@@ -107,8 +107,8 @@ pub fn check(
 ) -> Verdict raise UnreadableSource {
   let draft = @mini.Draft(text) catch { error => raise UnreadableSource(error) }
   draft.check_playback_within(player.query_window()) |> ignore
-  let input = match draft.prepare_playback() {
-    Ok(input) => input
+  let { input, outline, } = match draft.prepare_playback() {
+    Ok(prepared) => prepared
     Err(diagnostic) =>
       return Refused(Unready(source_problem(text, diagnostic.problem())))
   }
@@ -116,9 +116,6 @@ pub fn check(
     InvalidSource(problem) =>
       return Refused(Invalid(source_problem(text, problem)))
     Tempo(error) => return Refused(OffTempo(error))
-  }
-  guard draft.song_outline() is Some(outline) else {
-    abort("a draft ready to play is parsed")
   }
   Accepted(player.cue(score), outline~) catch {
     error => Refused(Uncued(error))
