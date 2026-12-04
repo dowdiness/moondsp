@@ -15,9 +15,12 @@ fn[T] random_order(gen : ChannelsGen, items : Array[T]) -> Array[T] {
 /// read a later entry: constants feeding products and sums, envelopes,
 /// oscillators, and nodes no output reads. Names are ranked at random against
 /// that order.
-fn order_entries(gen : ChannelsGen) -> Array[(String, @graph.DspNode)] {
+fn order_entries(
+  gen : ChannelsGen,
+  label~ : (Int32) -> String = i => "n\{i}",
+) -> Array[(String, @graph.DspNode)] {
   let count = 3 + gen.next(9)
-  let names = random_order(gen, Array::makei(count + 1, i => "n\{i}"))
+  let names = random_order(gen, Array::makei(count + 1, label))
   let envelopes : Array[String] = []
   let entries : Array[(String, @graph.DspNode)] = []
   for i in 0..<count {
@@ -174,6 +177,37 @@ fn same_nodes_analyze_alike(seed : Int32) -> Bool raise {
 test "prop: the same named nodes analyze alike in any declaration order or edit history" {
   @qc.quick_check_fn(
     seed => same_nodes_analyze_alike(seed) catch { _ => false },
+    max_success=500,
+  )
+}
+
+///|
+/// The same random graph, feedback included, built twice under names that
+/// rank differently: both compile or neither does, the compiled ones render
+/// the same bits, and corresponding constants bind alike.
+fn renamed_nodes_play_alike(seed : Int32) -> Bool raise {
+  let ranks = random_order(ChannelsGen(seed + 1), Array::makei(13, i => i))
+  let first = order_entries(ChannelsGen(seed))
+  let second = order_entries(ChannelsGen(seed), label=i => "r\{ranks[i]}")
+  let view = (entries : Array[(String, @graph.DspNode)]) => {
+    let document = @graph.GraphDocument::of(entries)
+    let analysis = @graph.AnalyzedGraph::analyze(document)
+    let binds = entries.map(entry => {
+      entry.1.kind() is Constant && binds_constant(analysis, entry.0) is Ok(_)
+    })
+    let rendered = match order_render(analysis) {
+      Ok(bits) => Some(bits)
+      Err(_) => None
+    }
+    (binds, analysis.adsr_nodes().length(), rendered)
+  }
+  view(first) == view(second)
+}
+
+///|
+test "prop: renaming every node consistently changes nothing it plays" {
+  @qc.quick_check_fn(
+    seed => renamed_nodes_play_alike(seed) catch { _ => false },
     max_success=500,
   )
 }
