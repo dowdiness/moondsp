@@ -642,23 +642,6 @@ pub(all) enum CompiledMaterial {
 }
 
 ///|
-/// A compiled input: its material and the tempo its source declares.
-pub struct CompiledPlayback {
-  priv material : CompiledMaterial
-  priv bpm : Double
-}
-
-///|
-pub fn CompiledPlayback::material(self : CompiledPlayback) -> CompiledMaterial {
-  self.material
-}
-
-///|
-pub fn CompiledPlayback::bpm(self : CompiledPlayback) -> Double {
-  self.bpm
-}
-
-///|
 /// What this frozen input plays for a player querying at most `window` per
 /// block, independently of any subsequent Draft edits: it is refused when
 /// that player cannot afford it.
@@ -718,15 +701,14 @@ pub fn Playable::outline(self : Playable) -> Array[PartOutline] {
 /// callers that inspect its material instead of playing it.
 pub fn PlaybackInput::lower(
   self : PlaybackInput,
-) -> CompiledPlayback raise SourceProblem {
+) -> CompiledMaterial raise SourceProblem {
   parse_tracked_source(self.input, self.sources).lower()
 }
 
 ///|
 /// The tracked material this source plays.
-fn PlaySource::lower(self : PlaySource) -> CompiledPlayback raise SourceProblem {
-  let source = self
-  let material : CompiledMaterial = match source.body() {
+fn PlaySource::lower(self : PlaySource) -> CompiledMaterial raise SourceProblem {
+  match self.body() {
     Pattern(doc) =>
       Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
     Arrangement(song, repeat) =>
@@ -737,7 +719,6 @@ fn PlaySource::lower(self : PlaySource) -> CompiledPlayback raise SourceProblem 
         repeat,
       )
   }
-  { material, bpm: source.bpm(), }
 }
 
 ///|

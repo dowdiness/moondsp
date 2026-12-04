@@ -597,7 +597,7 @@ fn draft_snapshot(
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem().to_string())
   }
-  guard input.lower().material() is Pattern(snapshot) else {
+  guard input.lower() is Pattern(snapshot) else {
     fail("expected tracked pattern")
   }
   snapshot
@@ -686,7 +686,7 @@ test "Draft same-text replacement is causal and frozen input is immutable" {
   assert_true(old[0].origin().atom() != fresh[0].origin().atom())
   assert_eq(old[1].origin(), fresh[1].origin())
   assert_true(draft.locate_origin(old[0].origin()) is Unavailable(AtomRetired))
-  guard input.lower().material() is Pattern(retained) else {
+  guard input.lower() is Pattern(retained) else {
     fail("frozen compilation failed")
   }
   assert_eq(retained.query(draft_arc())[0].origin(), old[0].origin())
@@ -1031,9 +1031,7 @@ test "Draft and text input lower to the same material, and only the Draft locate
     guard compile_text(text) is Ok(compiled) else {
       fail("text input did not compile")
     }
-    guard compiled.material() is Pattern(general) else {
-      fail("expected pattern")
-    }
+    guard compiled is Pattern(general) else { fail("expected pattern") }
     let span = song_span(0L, 1L, 4L, 1L)
     let actual = exact.query(span)
     let expected = general.query(span)
@@ -1137,7 +1135,7 @@ test "resetting a Draft does not invalidate a separately frozen playback input" 
   let origin = draft_snapshot(draft).query(draft_arc())[0].origin()
   assert_true(draft.reset("note(\"62\")") is Ok(_))
   assert_true(draft.locate_origin(origin) is Unavailable(SourceReset))
-  guard input.lower().material() is Pattern(snapshot) else {
+  guard input.lower() is Pattern(snapshot) else {
     fail("frozen input was invalidated")
   }
   assert_eq(snapshot.query(draft_arc())[0].origin(), origin)
@@ -1153,9 +1151,9 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   guard draft.prepare_playback() is Ok(input) else {
     fail("valid song preparation failed")
   }
-  let compiled = input.lower()
-  assert_eq(compiled.bpm(), 72.0)
-  guard compiled.material() is Song(song, repeating) else {
+  let window = @pattern.QueryWindow::from_span(@pattern.Rational::from_int(1)).unwrap()
+  assert_eq(input.playable_within(window).bpm(), 72.0)
+  guard input.lower() is Song(song, repeating) else {
     fail("expected tracked song")
   }
   assert_true(repeating)
@@ -1173,7 +1171,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     old.atom().epoch(),
   )
   let text = @mini.PlaybackInput::text("note(\"62\")")
-  guard text.lower().material() is Pattern(snapshot) else {
+  guard text.lower() is Pattern(snapshot) else {
     fail("text input must compile to a pattern")
   }
   let event = snapshot.query(draft_arc())[0]
@@ -2585,7 +2583,7 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
 /// `source` compiled as text input.
 fn compile_text(
   source : String,
-) -> Result[@mini.CompiledPlayback, @mini.SourceProblem] {
+) -> Result[@mini.CompiledMaterial, @mini.SourceProblem] {
   let input = @mini.PlaybackInput::text(source) catch {
     _ => abort("draft identities exhausted")
   }

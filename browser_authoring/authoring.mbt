@@ -261,14 +261,14 @@ fn notation_projection_rest_source(
 ///|
 fn notation_projection_events(
   draft : @mini.Draft,
-  compiled : @mini.CompiledPlayback,
+  compiled : @mini.CompiledMaterial,
   span : Int32,
   content_start : Int32,
   content_length : Int32,
   nodes : Array[Json],
   rests_only : Bool,
 ) -> Array[Json] raise EditWireError {
-  match compiled.material() {
+  match compiled {
     Pattern(snapshot) => {
       let arc = @pattern.TimeSpan(
         @pattern.Rational::from_int(0),

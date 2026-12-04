@@ -61,8 +61,7 @@ fn PlaySource::admit(
       }
     Arrangement(song, repeating) => admit_arrangement(song, repeating, width)
   }
-  let { material, bpm, } = self.lower()
-  let material : AdmittedMaterial = match material {
+  let material : AdmittedMaterial = match self.lower() {
     Pattern(snapshot) => {
       guard snapshot.looping() is Some(looping) else {
         raise OverLimit(EntryPeriod)
@@ -71,7 +70,10 @@ fn PlaySource::admit(
     }
     Song(song, repeat) => Song(song, repeat)
   }
-  { source: self, playable: { material, bpm, window, outline: self.outline, }, }
+  {
+    source: self,
+    playable: { material, bpm: self.bpm(), window, outline: self.outline, },
+  }
 }
 
 ///|
