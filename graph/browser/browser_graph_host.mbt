@@ -18,9 +18,9 @@ priv struct HostGraph {
 fn HostGraph::process(
   self : HostGraph,
   context : @moondsp.DspContext,
-  output : @moondsp.AudioBuffer,
+  outputs : FixedArray[@moondsp.AudioBuffer],
 ) -> Unit {
-  self.graph.process(context, output)
+  self.graph.process(context, outputs)
 }
 
 ///|
@@ -149,7 +149,7 @@ fn compile_host_graph(
         binding_error_node_index(error, names, targets),
       )
   }
-  let graph = @graph.Dsp::compile(template, context) catch {
+  let graph = @graph.Dsp::compile(template, context, channels=Mono) catch {
     error =>
       raise InvalidDescription(
         @debug.to_string(error),

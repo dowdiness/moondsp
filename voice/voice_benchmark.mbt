@@ -224,8 +224,8 @@ test "bench/voice/note_on" (b : @bench.T) {
 }
 
 // ---- voicepool_new (constructor cost, post-analyze) ----
-// WHY: measures validate + 32 × VoiceSlot (each allocates a
-// mono_buffer of block_size doubles). `AnalyzedGraph::analyze` is
+// WHY: measures validate + 32 × VoiceSlot (each allocates a one-buffer
+// outputs array of block_size doubles). `AnalyzedGraph::analyze` is
 // hoisted OUT of the bench closure because real authoring re-uses one
 // analyzed template across many pool constructions; the bench therefore
 // reports the steady-state per-call cost, not first-edit cost from raw

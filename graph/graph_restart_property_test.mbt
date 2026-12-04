@@ -99,8 +99,8 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     let value = restart_value(gen, key)
     ignore(restarted.set(key, value))
     ignore(model.set(key, value))
-    restarted.process(ctx, out)
-    model.process(ctx, expected)
+    restarted.process(ctx, [out])
+    model.process(ctx, [expected])
   }
   let batch = @graph.ControlBatch(4)
   for _ in 0..<(1 + gen.next(4)) {
@@ -123,8 +123,8 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     guard restarted.cell(cell) == model.cell(cell) else { return false }
   }
   for _ in 0..<4 {
-    restarted.process(ctx, out)
-    model.process(ctx, expected)
+    restarted.process(ctx, [out])
+    model.process(ctx, [expected])
     for i in 0..<64 {
       guard out.get(i) == expected.get(i) else { return false }
     }

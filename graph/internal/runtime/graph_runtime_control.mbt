@@ -21,11 +21,11 @@ pub fn CompiledGraph::assign(
   target : @model.ParamTarget,
   value : Double,
 ) -> Unit {
-  let index = self.index_map[target.node]
-  if @model.node_param(self.sources[index], target.param) is Some(cell) {
-    cell.val = value
-    self.nodes[index].refresh(target.param, value, self.compile_sample_rate)
-  }
+  self.nodes[self.index_map[target.node]].assign(
+    target.param,
+    value,
+    self.compile_sample_rate,
+  )
 }
 
 ///|
@@ -46,19 +46,28 @@ pub fn CompiledGraph::gate(
 }
 
 ///|
-pub fn Dsp::is_voice_finished(self : Dsp) -> Bool {
-  for node in self.0.nodes {
+/// Whether every envelope is idle and the last block's output samples are
+/// all within 0.0001 of silence.
+pub fn CompiledGraph::is_voice_finished(self : CompiledGraph) -> Bool {
+  for node in self.nodes {
     if node is Adsr(env~, ..) && !(env.stage() is EnvStage::Idle) {
       return false
     }
   }
-  let last_index = self.0.nodes.length() - 1
-  if last_index < 0 {
-    return true
-  }
-  let output_buf = self.0.buffers[last_index]
-  for i = 0; i < output_buf.length(); i = i + 1 {
-    if output_buf.get(i).abs() > 0.0001 {
+  let count = self.nodes.length()
+  let output = self.lane_of[count - 1]
+  is_silent(self.lanes[output], self.rendered) &&
+  (
+    self.channels[count - 1] is Mono ||
+    is_silent(self.lanes[output + 1], self.rendered)
+  )
+}
+
+///|
+/// Whether samples `[0, n)` of `lane` are all within 0.0001 of silence.
+fn is_silent(lane : AudioBuffer, n : Int32) -> Bool {
+  for i in 0..<n {
+    if lane.get(i).abs() > 0.0001 {
       return false
     }
   }

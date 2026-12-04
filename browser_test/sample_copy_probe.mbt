@@ -79,9 +79,10 @@ let sample_player_probe_store : @ref.Ref[
 ] = Ref(None)
 
 ///|
-let sample_player_probe_output : @ref.Ref[@moondsp.AudioBuffer] = Ref(
+/// The one-buffer array the probe graph renders into, built once.
+let sample_player_probe_outputs : FixedArray[@moondsp.AudioBuffer] = [
   @moondsp.AudioBuffer::filled(128),
-)
+]
 
 ///|
 let sample_player_probe_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
@@ -139,6 +140,7 @@ pub fn sample_player_probe_init(
       ([] : Array[@moondsp.ControlBinding[Unit]]),
     ),
     context,
+    channels=Mono,
   ) catch {
     _ => {
       sample_player_probe_graph.val = None
@@ -180,13 +182,13 @@ pub fn sample_player_probe_process(
     sample_player_probe_context.val is Some(context) else {
     return 0.0
   }
-  let output = sample_player_probe_output.val
+  let output = sample_player_probe_outputs[0]
   let mut sum = 0.0
   for block in 0..<blocks {
     if reset_every > 0 && block % reset_every == 0 {
       graph.reset_runtime_state()
     }
-    graph.process(context, output)
+    graph.process(context, sample_player_probe_outputs)
     for index in 0..<output.length() {
       sum = sum + output.get(index) * output.get(index)
     }

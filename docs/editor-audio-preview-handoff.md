@@ -22,10 +22,10 @@ MoonDsp owns runtime artifacts and validation at the graph boundary:
 - `AnalyzedGraph::analyze(GraphDocument)` as the single crossing from an
   authoring graph snapshot to a template artifact;
 - `BoundTemplate::of(template, bindings)` validation against that template;
-- `Dsp::compile` / `StereoDsp::compile`, which raise
-  `GraphCompileError` for MoonDsp graph rejection;
+- `Dsp::compile`, which raises `GraphCompileError` for MoonDsp graph
+  rejection;
 - keyed runtime-control validation against each template's bindings;
-- `DspHotSwap`, `StereoDspHotSwap`, topology controllers, and
+- `DspHotSwap`, topology controllers, and
   `VoicePool::set_template` block-boundary staging.
 
 Parser work, projection, semantic lowering, `AnalyzedGraph::analyze`,
@@ -92,7 +92,8 @@ Use topology analysis and replacement when the authoring graph snapshot changes:
 
 - adding, deleting, inserting, or rewiring DSP nodes;
 - changing a node kind;
-- changing the output channel count (mono `Dsp` vs stereo `StereoDsp`) or
+- changing the output channel count (a hot swap refuses a graph with another
+  count, and a topology controller keeps its own) or
   graph routing shape;
 - changing graph-authored static defaults encoded in `DspNode` values;
 - adding/removing a control declaration, changing a control key, or changing a
@@ -108,7 +109,7 @@ normalized authoring graph revision
   -> AnalyzedGraph::analyze
   -> rebuild ControlBindings from stable declarations
   -> BoundTemplate::of(template, bindings)
-  -> Dsp::compile / StereoDsp::compile
+  -> Dsp::compile
   -> queue hot-swap, queue topology controller edit, or VoicePool::set_template
   -> publish at the next block boundary
 ```

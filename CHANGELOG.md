@@ -148,6 +148,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** one graph type per role for every output channel count
+  (#349 step 10). `StereoDsp`, `StereoDspHotSwap` and
+  `StereoDspTopologyController` are removed; `Dsp`, `DspHotSwap` and
+  `DspTopologyController` carry `channels()`, and their `process(context,
+  outputs)` takes one buffer per channel, built once by the caller.
+  `Dsp::compile` and `DspTopologyController::from_document` take
+  `channels?`, and raise `WrongChannels` when the output has another count;
+  voices and graph engines compile with `channels=Mono`. `queue_swap`
+  refuses a graph with another count with `ChannelMismatch(active,
+  replacement)`. Every `Dsp` method, `restart`, `cell`, `addressed_by` and
+  `is_voice_finished` included, works for stereo graphs. A topology
+  controller no longer writes its document: accepted control values carry
+  into the document its next edit starts from, as before.
+
 - A compiled graph runs each node's arithmetic from one definition, whether
   or not it has feedback (#349 step 15); feedback graphs run only the nodes
   inside their cycles sample by sample. Every node advances exactly the

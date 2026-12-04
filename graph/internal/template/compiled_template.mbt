@@ -1,5 +1,5 @@
 ///|
-/// Topology artifact: template snapshot paired with its optimize_graph
+/// Topology artifact: an authoring template paired with its optimize_graph
 /// result. Holds the minimum needed to answer post-optimization topology
 /// questions ("is this node live?", "how many ADSRs were eliminated?")
 /// without allocating runtime buffers or per-voice state.
@@ -62,15 +62,14 @@ pub impl Eq for AnalyzedGraph with fn equal(self, other) {
 pub extend AnalyzedGraph with Eq::{not_equal, equal}
 
 ///|
-/// Snapshot the template and run optimize_graph once. `names[i]` names
+/// Pair `template` with its optimize_graph result. `names[i]` names
 /// `template[i]`; the names are distinct.
 pub fn AnalyzedGraph::analyze(
   template : Array[@model.DspNode],
   names : FixedArray[String],
 ) -> AnalyzedGraph {
-  let snapshot = template.map(node => @model.clone_node(node))
-  let (optimized, index_map) = optimize_graph(snapshot)
-  { template: snapshot, names, optimized, index_map, }
+  let (optimized, index_map) = optimize_graph(template)
+  { template, names, optimized, index_map, }
 }
 
 ///|

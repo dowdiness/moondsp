@@ -318,6 +318,14 @@ fn channels_from_model(channels : @model.Channels) -> Channels {
 }
 
 ///|
+fn Channels::to_model(self : Channels) -> @model.Channels {
+  match self {
+    Mono => @model.Channels::Mono
+    Stereo => @model.Channels::Stereo
+  }
+}
+
+///|
 fn GraphParam::to_model(self : GraphParam) -> @model.GraphParam {
   match self {
     Value => @model.GraphParam::Value

@@ -39,8 +39,9 @@ fn crossfaded(
 }
 
 ///|
-/// A hot swap from `old`, compiled at `ctx`, with `new`, compiled at
-/// `next_ctx`, queued; and what queueing returned.
+/// A hot swap from `old`, compiled at `ctx` to a stereo output when
+/// `stereo`, else a mono one, with `new`, compiled at `next_ctx`, queued;
+/// and what queueing returned.
 fn swap_rig(
   old : @graph.GraphDocument,
   new : @graph.GraphDocument,
@@ -49,40 +50,25 @@ fn swap_rig(
   ctx : DspContext,
   next_ctx : DspContext,
 ) -> (GraphRig, Result[Unit, @graph.HotSwapQueueError]) raise {
-  let block = rig_block(ctx, stereo)
-  if stereo {
-    let swap = @graph.StereoDspHotSwap::from_graph(
-      @graph.StereoDsp::compile(controlled(old), ctx),
-      crossfade_samples=fade,
-    )
-    let queued = swap.queue_swap(
-      @graph.StereoDsp::compile(controlled(new), next_ctx),
-    )
-    (
-      {
-        block: block(buffers => swap.process(ctx, buffers[0], buffers[1])),
-        set: (key, value) => swap.set(key, value),
-        set_all: writes => swap.set_all(staged(key => swap.slot(key), writes)),
-        last_rejection: () => swap.last_rejection(),
-      },
-      queued,
-    )
-  } else {
-    let swap = @graph.DspHotSwap::from_graph(
-      @graph.Dsp::compile(controlled(old), ctx),
-      crossfade_samples=fade,
-    )
-    let queued = swap.queue_swap(@graph.Dsp::compile(controlled(new), next_ctx))
-    (
-      {
-        block: block(buffers => swap.process(ctx, buffers[0])),
-        set: (key, value) => swap.set(key, value),
-        set_all: writes => swap.set_all(staged(key => swap.slot(key), writes)),
-        last_rejection: () => swap.last_rejection(),
-      },
-      queued,
-    )
-  }
+  let channels = rig_channels(stereo)
+  let swap = @graph.DspHotSwap::from_graph(
+    @graph.Dsp::compile(controlled(old), ctx, channels~),
+    crossfade_samples=fade,
+  )
+  let queued = swap.queue_swap(
+    @graph.Dsp::compile(controlled(new), next_ctx, channels~),
+  )
+  (
+    {
+      block: rig_block(ctx, swap.channels())(buffers => {
+        swap.process(ctx, buffers)
+      }),
+      set: (key, value) => swap.set(key, value),
+      set_all: writes => swap.set_all(staged(key => swap.slot(key), writes)),
+      last_rejection: () => swap.last_rejection(),
+    },
+    queued,
+  )
 }
 
 ///|
@@ -238,6 +224,66 @@ test "prop: a hot swap plays 0 where its crossfade overflows" {
         _ => false
       }
     },
+    max_success=200,
+  )
+}
+
+///|
+/// A hot swap refuses a replacement with the other channel count, naming
+/// both counts, and plays on as if nothing had been queued.
+fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let stereo = gen.next(2) == 0
+  let generate = (stereo : Bool) => {
+    if stereo {
+      gen_stereo_graph(gen.next(1 << 30))
+    } else {
+      gen_mono_graph(gen.next(1 << 30))
+    }
+  }
+  let old = generate(stereo)
+  let other = generate(!stereo)
+  let ctx = channels_context()
+  let swap = @graph.DspHotSwap::from_graph(
+    @graph.Dsp::compile(controlled(old), ctx),
+    crossfade_samples=gen.next(301),
+  )
+  let played = rig_block(ctx, swap.channels())(buffers => {
+    swap.process(ctx, buffers)
+  })
+  let reference = graph_rig(old, stereo, ctx)
+  let before = gen.next(4)
+  guard blocks_of(played, before) == blocks_of(reference.block, before) else {
+    return false
+  }
+  let queued = swap.queue_swap(@graph.Dsp::compile(controlled(other), ctx))
+  guard queued is Err(ChannelMismatch(active, next)) &&
+    active == rig_channels(stereo) &&
+    next == rig_channels(!stereo) &&
+    swap.channels() == rig_channels(stereo) else {
+    return false
+  }
+  let keys = param_keys(old)
+  keys.push_iter(param_keys(other).iter())
+  keys.push(Ctl::Param("ghost", Amount))
+  let key = keys[gen.next(keys.length())]
+  let value = swap_value(
+    gen,
+    match key {
+      Param(_, param) => param
+      Gate(_) => Amount
+    },
+  )
+  guard swap.set(key, value) == (reference.set)(key, value) else {
+    return false
+  }
+  blocks_of(played, 3) == blocks_of(reference.block, 3)
+}
+
+///|
+test "prop: a hot swap refuses a graph with another channel count and plays on unchanged" {
+  @qc.quick_check_fn(
+    seed => refused_channel_swap_holds(seed) catch { _ => false },
     max_success=200,
   )
 }

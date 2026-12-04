@@ -24,7 +24,7 @@ fn sample_graph_render(
   let block = AudioBuffer::filled(context.block_size())
   let rendered = []
   for _ in 0..<blocks {
-    graph.process(context, block)
+    graph.process(context, [block])
     for index in 0..<block.length() {
       rendered.push(block.get(index))
     }
@@ -78,7 +78,7 @@ test "a topology recompile keeps the context's sample store" {
     crossfade_samples=8,
   )
   let block = AudioBuffer::filled(4)
-  topology.process(context, block)
+  topology.process(context, [block])
   assert_true(block.every(sample => sample == 0.5))
   assert_true(
     topology.queue_topology_edit(
@@ -91,7 +91,7 @@ test "a topology recompile keeps the context's sample store" {
   )
   // Two blocks cross-fade; the third is the recompiled graph alone.
   for _ in 0..<3 {
-    topology.process(context, block)
+    topology.process(context, [block])
   }
   assert_true(block.every(sample => sample == 1.0))
 }

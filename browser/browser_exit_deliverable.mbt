@@ -20,7 +20,7 @@ priv struct ExitDeliverable {
 let exit_deliverable : GraphSlot[ExitDeliverable, MonoOut] = GraphSlot(
   output=MonoOut(),
   compile=fn(ctx) {
-    guard compile_mono(
+    guard compile_graph(
         try! @moondsp.GraphDocument::of([
           ("lfo_rate", @moondsp.DspNode::constant(2.0)),
           (
@@ -63,6 +63,7 @@ let exit_deliverable : GraphSlot[ExitDeliverable, MonoOut] = GraphSlot(
         ]),
         [("lfo_rate", Value), ("filter", Cutoff), ("master_gain", Amount)],
         ctx,
+        Mono,
       )
       is Some(graph) &&
       graph.slot("lfo_rate") is Some(lfo_rate) &&
@@ -150,7 +151,7 @@ pub fn process_exit_deliverable_block(
       graph.last_rejection(),
     )
   }
-  graph.process(exit_deliverable.ctx_val(), exit_deliverable.output.get())
+  graph.process(exit_deliverable.ctx_val(), exit_deliverable.output.outputs())
   clear_browser_error()
   true
 }

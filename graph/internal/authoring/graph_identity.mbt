@@ -74,24 +74,18 @@ pub fn GraphDocument::next_revision(self : GraphDocument) -> GraphDocument {
 }
 
 ///|
-/// The same document with nodes of its own, so `set_param` writes no other
-/// document.
-pub fn GraphDocument::copy(self : GraphDocument) -> GraphDocument {
-  { ..self, nodes: self.nodes.map(@model.clone_node), }
-}
-
-///|
-/// Write `value` into `param` of the node at authoring position `position`,
-/// in place.
-pub fn GraphDocument::set_param(
+/// The document with each `(position, param, value)` of `params` set in
+/// order, a later one over an earlier.
+pub fn GraphDocument::with_params(
   self : GraphDocument,
-  position : Int32,
-  param : GraphParam,
-  value : Double,
-) -> Unit {
-  if @model.node_param(self.nodes[position], param) is Some(cell) {
-    cell.val = value
+  params : Array[(Int32, GraphParam, Double)],
+) -> GraphDocument {
+  let nodes = self.nodes.copy()
+  for entry in params {
+    let (position, param, value) = entry
+    nodes[position] = @model.with_param(nodes[position], param, value)
   }
+  { ..self, nodes, }
 }
 
 ///|

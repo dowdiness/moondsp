@@ -3,6 +3,7 @@ package "dowdiness/moondsp/graph/internal/staging"
 
 import {
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/graph/internal/model",
   "dowdiness/moondsp/graph/internal/runtime",
   "moonbitlang/core/debug",
 }
@@ -13,26 +14,21 @@ import {
 
 // Types and methods
 type DspHotSwap
-pub fn DspHotSwap::from_graph(@runtime.Dsp, crossfade_samples? : Int32) -> Self
+pub fn DspHotSwap::from_graph(@runtime.CompiledGraph, crossfade_samples? : Int32) -> Self
 pub fn DspHotSwap::is_switching(Self) -> Bool
-pub fn DspHotSwap::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
-pub fn DspHotSwap::queue_swap(Self, @runtime.Dsp) -> Result[Unit, HotSwapQueueError]
+pub fn DspHotSwap::process(Self, @dsp.DspContext, FixedArray[@dsp.AudioBuffer]) -> Unit
+pub fn DspHotSwap::queue_swap(Self, @runtime.CompiledGraph) -> Result[Unit, HotSwapQueueError]
 
 #derive(@debug.Debug)
 pub(all) enum HotSwapQueueError {
   SampleRateMismatch(Double, Double)
   BlockCapacityMismatch(Int32, Int32)
+  ChannelMismatch(@model.Channels, @model.Channels)
 }
 pub fn HotSwapQueueError::output(Self, &Logger) -> Unit
 pub fn HotSwapQueueError::to_repr(Self) -> @debug.Repr
 pub fn HotSwapQueueError::to_string(Self) -> String
 pub impl Show for HotSwapQueueError
-
-type StereoDspHotSwap
-pub fn StereoDspHotSwap::from_graph(@runtime.StereoDsp, crossfade_samples? : Int32) -> Self
-pub fn StereoDspHotSwap::is_switching(Self) -> Bool
-pub fn StereoDspHotSwap::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn StereoDspHotSwap::queue_swap(Self, @runtime.StereoDsp) -> Result[Unit, HotSwapQueueError]
 
 // Type aliases
 

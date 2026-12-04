@@ -22,7 +22,7 @@ StructuralDoc
   -> Local text edit bridge
   -> NormalizedDslGraph
   -> GraphDocument (named DspNodes)
-  -> Dsp / StereoDsp
+  -> Dsp
 ```
 
 The important constraint is that `StructuralDoc`, not raw text, is canonical.

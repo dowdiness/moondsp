@@ -1,4 +1,16 @@
 ///|
+/// Compile without optimization, keeping every authoring position. `names[i]`
+/// names `nodes[i]`.
+fn compile_raw(
+  nodes : Array[DspNode],
+  names : FixedArray[String],
+  context : DspContext,
+  channels : Channels,
+) -> CompiledGraph raise GraphCompileError {
+  build_graph_program(nodes, names, context, channels~).instantiate()
+}
+
+///|
 fn assert_same_audio(
   actual : AudioBuffer,
   expected : AudioBuffer,
@@ -11,41 +23,39 @@ fn assert_same_audio(
 ///|
 test "program instances own parameters reset and oscillator history" {
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
-  let program = DspProgram(
-    build_graph_program(
-      [
-        DspNode::constant(440.0),
-        DspNode::oscillator_from(0, @dsp.Waveform::Sine),
-        DspNode::output(1),
-      ],
-      positional_names(3),
-      context,
-      Mono,
-    ),
+  let program = build_graph_program(
+    [
+      DspNode::constant(440.0),
+      DspNode::oscillator_from(0, @dsp.Waveform::Sine),
+      DspNode::output(1),
+    ],
+    positional_names(3),
+    context,
+    channels=Mono,
   )
   let changed = program.instantiate()
   let untouched = program.instantiate()
   let reference = program.instantiate()
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
-  changed
-  .raw_graph()
-  .assign(
+  let actuals : FixedArray[AudioBuffer] = [actual]
+  let expecteds : FixedArray[AudioBuffer] = [expected]
+  changed.assign(
     { node: 0, name: "n0", param: GraphParam::Value, domain: Finite, },
     880.0,
   )
-  changed.process(context, actual)
+  changed.process(context, actuals)
   changed.reset_runtime_state()
   for _ in 0..<3 {
-    changed.process(context, actual)
-    untouched.process(context, actual)
-    reference.process(context, expected)
+    changed.process(context, actuals)
+    untouched.process(context, actuals)
+    reference.process(context, expecteds)
     assert_same_audio(actual, expected)
   }
   let fresh = program.instantiate()
   changed.reset_runtime_state()
-  changed.process(context, actual)
-  fresh.process(context, expected)
+  changed.process(context, actuals)
+  fresh.process(context, expecteds)
   assert_same_audio(actual, expected)
 }
 
@@ -82,31 +92,26 @@ test "transferred mono histories are independent of the old graph" {
   ]
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
+  let actuals : FixedArray[AudioBuffer] = [actual]
+  let expecteds : FixedArray[AudioBuffer] = [expected]
   for nodes in sources {
-    let old = Dsp::compile_raw(nodes, positional_names(nodes.length()), context)
-    let next = Dsp::compile_raw(
-      nodes,
-      positional_names(nodes.length()),
-      context,
-    )
-    let reference = Dsp::compile_raw(
-      nodes,
-      positional_names(nodes.length()),
-      context,
-    )
+    let names = positional_names(nodes.length())
+    let old = compile_raw(nodes, names, context, Mono)
+    let next = compile_raw(nodes, names, context, Mono)
+    let reference = compile_raw(nodes, names, context, Mono)
     if nodes[0].kind() is Adsr {
-      old.raw_graph().gate(0, true)
-      reference.raw_graph().gate(0, true)
+      old.gate(0, true)
+      reference.gate(0, true)
     }
     for _ in 0..<3 {
-      old.process(context, actual)
-      reference.process(context, expected)
+      old.process(context, actuals)
+      reference.process(context, expecteds)
     }
-    next.raw_graph().copy_compatible_runtime_state_from(old.raw_graph())
+    next.copy_compatible_runtime_state_from(old)
     for _ in 0..<4 {
-      old.process(context, actual)
-      next.process(context, actual)
-      reference.process(context, expected)
+      old.process(context, actuals)
+      next.process(context, actuals)
+      reference.process(context, expecteds)
       assert_same_audio(actual, expected)
     }
   }
@@ -132,34 +137,25 @@ test "transferred stereo filter and delay histories remain independent" {
     ),
     DspNode::output(3),
   ]
-  let old = StereoDsp::compile_raw(
-    nodes,
-    positional_names(nodes.length()),
-    context,
-  )
-  let next = StereoDsp::compile_raw(
-    nodes,
-    positional_names(nodes.length()),
-    context,
-  )
-  let reference = StereoDsp::compile_raw(
-    nodes,
-    positional_names(nodes.length()),
-    context,
-  )
+  let names = positional_names(nodes.length())
+  let old = compile_raw(nodes, names, context, Stereo)
+  let next = compile_raw(nodes, names, context, Stereo)
+  let reference = compile_raw(nodes, names, context, Stereo)
   let left = AudioBuffer::filled(128)
   let right = AudioBuffer::filled(128)
   let expected_left = AudioBuffer::filled(128)
   let expected_right = AudioBuffer::filled(128)
+  let actuals : FixedArray[AudioBuffer] = [left, right]
+  let expecteds : FixedArray[AudioBuffer] = [expected_left, expected_right]
   for _ in 0..<3 {
-    old.process(context, left, right)
-    reference.process(context, expected_left, expected_right)
+    old.process(context, actuals)
+    reference.process(context, expecteds)
   }
-  next.raw_graph().copy_compatible_runtime_state_from(old.raw_graph())
+  next.copy_compatible_runtime_state_from(old)
   for _ in 0..<4 {
-    old.process(context, left, right)
-    next.process(context, left, right)
-    reference.process(context, expected_left, expected_right)
+    old.process(context, actuals)
+    next.process(context, actuals)
+    reference.process(context, expecteds)
     assert_same_audio(left, expected_left)
     assert_same_audio(right, expected_right)
   }
@@ -180,17 +176,19 @@ test "state transfers to the node of the same name, wherever it sits" {
   // The same graph with its oscillators swapped: same kinds, other positions.
   let swapped = [high, low, DspNode::mix(1, 0), DspNode::output(2)]
   let swapped_names : FixedArray[String] = ["high", "low", "sum", "out"]
-  let old = Dsp::compile_raw(in_order, in_order_names, context)
-  let reference = Dsp::compile_raw(in_order, in_order_names, context)
-  let next = Dsp::compile_raw(swapped, swapped_names, context)
+  let old = compile_raw(in_order, in_order_names, context, Mono)
+  let reference = compile_raw(in_order, in_order_names, context, Mono)
+  let next = compile_raw(swapped, swapped_names, context, Mono)
   let actual = AudioBuffer::filled(128)
   let expected = AudioBuffer::filled(128)
+  let actuals : FixedArray[AudioBuffer] = [actual]
+  let expecteds : FixedArray[AudioBuffer] = [expected]
   for _ in 0..<5 {
-    old.process(context, actual)
-    reference.process(context, expected)
+    old.process(context, actuals)
+    reference.process(context, expecteds)
   }
-  next.raw_graph().copy_compatible_runtime_state_from(old.raw_graph())
-  next.process(context, actual)
-  reference.process(context, expected)
+  next.copy_compatible_runtime_state_from(old)
+  next.process(context, actuals)
+  reference.process(context, expecteds)
   assert_same_audio(actual, expected)
 }

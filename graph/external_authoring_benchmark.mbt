@@ -1,10 +1,4 @@
 ///|
-priv enum BenchExternalGraphKind {
-  MonoExternalGraph
-  StereoExternalGraph
-}
-
-///|
 /// Generated fixture for external-authoring benchmarks.
 ///
 /// Fields keep the named nodes and declared control keys together so each
@@ -12,7 +6,8 @@ priv enum BenchExternalGraphKind {
 /// authoring metadata in the timed closure.
 priv struct BenchExternalAuthoringFixture {
   name : String
-  graph_kind : BenchExternalGraphKind
+  /// The output's channel count, which every compile requires.
+  channels : Channels
   nodes : Array[(String, DspNode)]
   control_keys : Array[String]
   control_nodes : Array[String]
@@ -70,13 +65,13 @@ fn BenchExternalFixtureBuilder::push_control(
 fn BenchExternalFixtureBuilder::finish(
   self : BenchExternalFixtureBuilder,
   name : String,
-  graph_kind : BenchExternalGraphKind,
+  channels : Channels,
   shape_rewire_target : String,
   shape_rewired : DspNode,
 ) -> BenchExternalAuthoringFixture {
   {
     name,
-    graph_kind,
+    channels,
     nodes: self.nodes,
     control_keys: self.control_keys,
     control_nodes: self.control_nodes,
@@ -122,12 +117,7 @@ fn build_bench_external_authoring_fixture(
     previous = stage_name
   }
   ignore(builder.push_node(DspNode::output(previous)))
-  builder.finish(
-    name,
-    BenchExternalGraphKind::MonoExternalGraph,
-    previous,
-    rewired,
-  )
+  builder.finish(name, Channels::Mono, previous, rewired)
 }
 
 ///|
@@ -173,7 +163,7 @@ fn build_bench_external_branch_fanout_fixture() -> BenchExternalAuthoringFixture
   ignore(builder.push_node(DspNode::output(final_mix)))
   builder.finish(
     "branch_fanout_11_nodes",
-    BenchExternalGraphKind::MonoExternalGraph,
+    Channels::Mono,
     branch_filter,
     DspNode::biquad(
       input=osc,
@@ -238,7 +228,7 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
   ignore(builder.push_node(DspNode::output(limited)))
   builder.finish(
     "mix_bus_17_nodes",
-    BenchExternalGraphKind::MonoExternalGraph,
+    Channels::Mono,
     bus_filter,
     DspNode::biquad(
       input=mix_ab,
@@ -299,7 +289,7 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
   let stereo_output = builder.push_node(DspNode::output(stereo_clip))
   builder.finish(
     "terminal_stereo_15_nodes",
-    BenchExternalGraphKind::StereoExternalGraph,
+    Channels::Stereo,
     stereo_output,
     DspNode::output(stereo_gain),
   )
@@ -330,7 +320,7 @@ fn build_bench_external_feedback_loop_fixture() -> BenchExternalAuthoringFixture
   let output = builder.push_node(DspNode::output(gain))
   builder.finish(
     "feedback_loop_6_nodes",
-    BenchExternalGraphKind::MonoExternalGraph,
+    Channels::Mono,
     output,
     DspNode::output(delay),
   )
@@ -912,26 +902,14 @@ test "bench graph: realistic external authoring fixtures compile, bind, and edit
     assert_true(edited_bindings.length() == fixture.control_keys.length())
     // Both templates bind the fixture's keys in the same order, so they share
     // slots.
-    match fixture.graph_kind {
-      MonoExternalGraph => {
-        let compiled = Dsp::compile(bound, ctx)
-        bench_expect_applied(compiled.set_all(controls))
-        let edited_compiled = Dsp::compile(
-          bench_external_template(edited_doc, fixture),
-          ctx,
-        )
-        bench_expect_applied(edited_compiled.set_all(controls))
-      }
-      StereoExternalGraph => {
-        let compiled = StereoDsp::compile(bound, ctx)
-        bench_expect_applied(compiled.set_all(controls))
-        let edited_compiled = StereoDsp::compile(
-          bench_external_template(edited_doc, fixture),
-          ctx,
-        )
-        bench_expect_applied(edited_compiled.set_all(controls))
-      }
-    }
+    let compiled = Dsp::compile(bound, ctx, channels=fixture.channels)
+    bench_expect_applied(compiled.set_all(controls))
+    let edited_compiled = Dsp::compile(
+      bench_external_template(edited_doc, fixture),
+      ctx,
+      channels=fixture.channels,
+    )
+    bench_expect_applied(edited_compiled.set_all(controls))
     assert_true(
       bench_external_shape_rewire_roundtrip(doc, fixture).length() ==
       fixture.nodes.length(),
@@ -1414,26 +1392,13 @@ test "bench/external_control/realistic_apply_param_batch_compiled" (
       0.02,
     )
     let use_b = Ref(false)
-    match fixture.graph_kind {
-      MonoExternalGraph => {
-        let compiled = Dsp::compile(bound, ctx)
-        b.bench(name=fixture.name, fn() {
-          let controls = if use_b.val { controls_b } else { controls_a }
-          use_b.val = !use_b.val
-          bench_expect_applied(compiled.set_all(controls))
-          b.keep(compiled)
-        })
-      }
-      StereoExternalGraph => {
-        let compiled = StereoDsp::compile(bound, ctx)
-        b.bench(name=fixture.name, fn() {
-          let controls = if use_b.val { controls_b } else { controls_a }
-          use_b.val = !use_b.val
-          bench_expect_applied(compiled.set_all(controls))
-          b.keep(compiled)
-        })
-      }
-    }
+    let compiled = Dsp::compile(bound, ctx, channels=fixture.channels)
+    b.bench(name=fixture.name, fn() {
+      let controls = if use_b.val { controls_b } else { controls_a }
+      use_b.val = !use_b.val
+      bench_expect_applied(compiled.set_all(controls))
+      b.keep(compiled)
+    })
   }
 }
 
@@ -1460,48 +1425,23 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
       0.02,
     )
     let use_b = Ref(false)
-    match fixture.graph_kind {
-      MonoExternalGraph => {
-        let controller = DspTopologyController::from_document(
-          bench_external_doc(fixture),
-          bench_external_bindings(fixture),
-          ctx,
-          crossfade_samples=128,
-        )
-        b.bench(name=fixture.name, fn() {
-          let controls = if use_b.val { controls_b } else { controls_a }
-          use_b.val = !use_b.val
-          match controller.set_all(controls) {
-            None => ()
-            Some(error) =>
-              abort(
-                "expected mono topology controls for \{fixture.name}, got \{error}",
-              )
-          }
-          b.keep(controller)
-        })
+    let controller = DspTopologyController::from_document(
+      bench_external_doc(fixture),
+      bench_external_bindings(fixture),
+      ctx,
+      crossfade_samples=128,
+      channels=fixture.channels,
+    )
+    b.bench(name=fixture.name, fn() {
+      let controls = if use_b.val { controls_b } else { controls_a }
+      use_b.val = !use_b.val
+      match controller.set_all(controls) {
+        None => ()
+        Some(error) =>
+          abort("expected topology controls for \{fixture.name}, got \{error}")
       }
-      StereoExternalGraph => {
-        let controller = StereoDspTopologyController::from_document(
-          bench_external_doc(fixture),
-          bench_external_bindings(fixture),
-          ctx,
-          crossfade_samples=128,
-        )
-        b.bench(name=fixture.name, fn() {
-          let controls = if use_b.val { controls_b } else { controls_a }
-          use_b.val = !use_b.val
-          match controller.set_all(controls) {
-            None => ()
-            Some(error) =>
-              abort(
-                "expected stereo topology controls for \{fixture.name}, got \{error}",
-              )
-          }
-          b.keep(controller)
-        })
-      }
-    }
+      b.keep(controller)
+    })
   }
 }
 
@@ -1530,22 +1470,12 @@ test "bench/external_authoring/realistic_compile_prepared_shape_change" (
     let template_a = bench_external_template(doc, fixture)
     let template_b = bench_external_template(edited_doc, fixture)
     let use_b = Ref(false)
-    match fixture.graph_kind {
-      MonoExternalGraph =>
-        b.bench(name=fixture.name, fn() {
-          let template = if use_b.val { template_b } else { template_a }
-          use_b.val = !use_b.val
-          let compiled = try! Dsp::compile(template, ctx)
-          b.keep(compiled)
-        })
-      StereoExternalGraph =>
-        b.bench(name=fixture.name, fn() {
-          let template = if use_b.val { template_b } else { template_a }
-          use_b.val = !use_b.val
-          let compiled = try! StereoDsp::compile(template, ctx)
-          b.keep(compiled)
-        })
-    }
+    b.bench(name=fixture.name, fn() {
+      let template = if use_b.val { template_b } else { template_a }
+      use_b.val = !use_b.val
+      let compiled = try! Dsp::compile(template, ctx, channels=fixture.channels)
+      b.keep(compiled)
+    })
   }
 }
 
@@ -1561,43 +1491,23 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
     let doc = bench_external_doc(fixture)
     let edited_doc = bench_external_shape_rewire_doc(doc, fixture)
     let use_b = Ref(false)
-    match fixture.graph_kind {
-      MonoExternalGraph => {
-        let compiled_a = Dsp::compile(
-          bench_external_template(doc, fixture),
-          ctx,
-        )
-        let compiled_b = Dsp::compile(
-          bench_external_template(edited_doc, fixture),
-          ctx,
-        )
-        b.bench(name=fixture.name, fn() {
-          let active = if use_b.val { compiled_b } else { compiled_a }
-          let next = if use_b.val { compiled_a } else { compiled_b }
-          use_b.val = !use_b.val
-          let hs = DspHotSwap::from_graph(active, crossfade_samples=128)
-          hs.queue_swap(next).unwrap()
-          b.keep(hs)
-        })
-      }
-      StereoExternalGraph => {
-        let compiled_a = StereoDsp::compile(
-          bench_external_template(doc, fixture),
-          ctx,
-        )
-        let compiled_b = StereoDsp::compile(
-          bench_external_template(edited_doc, fixture),
-          ctx,
-        )
-        b.bench(name=fixture.name, fn() {
-          let active = if use_b.val { compiled_b } else { compiled_a }
-          let next = if use_b.val { compiled_a } else { compiled_b }
-          use_b.val = !use_b.val
-          let hs = StereoDspHotSwap::from_graph(active, crossfade_samples=128)
-          hs.queue_swap(next).unwrap()
-          b.keep(hs)
-        })
-      }
-    }
+    let compiled_a = Dsp::compile(
+      bench_external_template(doc, fixture),
+      ctx,
+      channels=fixture.channels,
+    )
+    let compiled_b = Dsp::compile(
+      bench_external_template(edited_doc, fixture),
+      ctx,
+      channels=fixture.channels,
+    )
+    b.bench(name=fixture.name, fn() {
+      let active = if use_b.val { compiled_b } else { compiled_a }
+      let next = if use_b.val { compiled_a } else { compiled_b }
+      use_b.val = !use_b.val
+      let hs = DspHotSwap::from_graph(active, crossfade_samples=128)
+      hs.queue_swap(next).unwrap()
+      b.keep(hs)
+    })
   }
 }

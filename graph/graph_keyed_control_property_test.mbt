@@ -16,7 +16,7 @@ fn keyed_dsp(
   value : (@graph.GraphParam) -> Double,
   targets : Array[KeyedTarget],
   ctx : DspContext,
-) -> (() -> Array[Double], @graph.Dsp[Int32]?, @graph.StereoDsp[Int32]?) raise {
+) -> (() -> Array[Double], @graph.Dsp[Int32]) raise {
   let bindings : Array[@graph.ControlBinding[Int32]] = targets.map(target => {
     @graph.ControlBinding::graph(
       key=target.key,
@@ -33,75 +33,41 @@ fn keyed_dsp(
     @graph.AnalyzedGraph::analyze(param_document(case, plain_place, value)),
     bindings,
   )
-  if case.stereo {
-    let dsp = @graph.StereoDsp::compile(template, ctx)
-    let left = AudioBuffer::filled(64)
-    let right = AudioBuffer::filled(64)
-    (
-      () => {
-        dsp.process(ctx, left, right)
-        Array::makei(128, i => {
-          if i < 64 {
-            left.get(i)
-          } else {
-            right.get(i - 64)
-          }
-        })
-      },
-      None,
-      Some(dsp),
-    )
-  } else {
-    let dsp = @graph.Dsp::compile(template, ctx)
-    let out = AudioBuffer::filled(64)
-    (
-      () => {
-        dsp.process(ctx, out)
-        Array::makei(64, i => out.get(i))
-      },
-      Some(dsp),
-      None,
-    )
-  }
+  let dsp = @graph.Dsp::compile(
+    template,
+    ctx,
+    channels=rig_channels(case.stereo),
+  )
+  let outputs = FixedArray::makei(if case.stereo { 2 } else { 1 }, _ => {
+    AudioBuffer::filled(64)
+  })
+  (
+    () => {
+      dsp.process(ctx, outputs)
+      Array::makei(outputs.length() * 64, i => outputs[i / 64].get(i % 64))
+    },
+    dsp,
+  )
 }
 
 ///|
 /// The code `keyed_set_all` returns, and the graph's `last_rejection`.
 fn keyed_set_all(
-  mono : @graph.Dsp[Int32]?,
-  stereo : @graph.StereoDsp[Int32]?,
+  dsp : @graph.Dsp[Int32],
   controls : Array[(Int32, Double)],
 ) -> (@graph.GraphControlError, @graph.GraphRejection[Int32]?)? {
-  match (mono, stereo) {
-    (Some(dsp), _) =>
-      if controls.length() == 1 {
-        dsp
-        .set(controls[0].0, controls[0].1)
-        .map(error => (error, dsp.last_rejection()))
-      } else {
-        keyed_staged(
-          key => dsp.slot(key),
-          batch => dsp.check_all(batch),
-          batch => dsp.set_all(batch),
-          () => dsp.last_rejection(),
-          controls,
-        )
-      }
-    (_, Some(dsp)) =>
-      if controls.length() == 1 {
-        dsp
-        .set(controls[0].0, controls[0].1)
-        .map(error => (error, dsp.last_rejection()))
-      } else {
-        keyed_staged(
-          key => dsp.slot(key),
-          batch => dsp.check_all(batch),
-          batch => dsp.set_all(batch),
-          () => dsp.last_rejection(),
-          controls,
-        )
-      }
-    _ => abort("no graph")
+  if controls.length() == 1 {
+    dsp
+    .set(controls[0].0, controls[0].1)
+    .map(error => (error, dsp.last_rejection()))
+  } else {
+    keyed_staged(
+      key => dsp.slot(key),
+      batch => dsp.check_all(batch),
+      batch => dsp.set_all(batch),
+      () => dsp.last_rejection(),
+      controls,
+    )
   }
 }
 
@@ -153,16 +119,16 @@ fn rejection_code(
 ///|
 fn keyed_runs(
   process : () -> Array[Double],
-  mono : @graph.Dsp[Int32]?,
+  dsp : @graph.Dsp[Int32],
   gated : Bool,
 ) -> Array[Double] {
   let samples = []
   if gated {
-    ignore(mono.unwrap().set(GATE_KEY, 1.0))
+    ignore(dsp.set(GATE_KEY, 1.0))
   }
   for block in 0..<6 {
     if gated && block == 3 {
-      ignore(mono.unwrap().set(GATE_KEY, 0.0))
+      ignore(dsp.set(GATE_KEY, 0.0))
     }
     samples.push_iter(process().iter())
   }
@@ -202,7 +168,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
   let value_of = (param : @graph.GraphParam) => {
     values[params.search(param).unwrap()]
   }
-  let (process, mono, stereo) = keyed_dsp(case, value_of, targets, ctx)
+  let (process, dsp) = keyed_dsp(case, value_of, targets, ctx)
   for _ in 0..<(1 + gen.next(5)) {
     let controls = Array::makei(1 + gen.next(3), _ => {
       let key = gen.next(4)
@@ -249,7 +215,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
         break
       }
     }
-    match (keyed_set_all(mono, stereo, controls), expected) {
+    match (keyed_set_all(dsp, controls), expected) {
       (None, None) =>
         for write in writes {
           values[params.search(write.0).unwrap()] = write.1
@@ -262,9 +228,9 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       _ => return false
     }
   }
-  let (authored, authored_mono, _) = keyed_dsp(case, value_of, [], ctx)
-  keyed_runs(process, mono, case.gated) ==
-  keyed_runs(authored, authored_mono, case.gated)
+  let (authored, authored_dsp) = keyed_dsp(case, value_of, [], ctx)
+  keyed_runs(process, dsp, case.gated) ==
+  keyed_runs(authored, authored_dsp, case.gated)
 }
 
 ///|

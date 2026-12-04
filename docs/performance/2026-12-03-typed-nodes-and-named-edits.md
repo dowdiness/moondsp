@@ -83,3 +83,25 @@ Date: 2026-12-04. Base: `refactor/node-arithmetic-once` at `c97814b`. Change: th
 - Gains, filters, delays, clips and outputs now write each sample once, where they used to copy their input and then process it in place. Full voice and the stereo chain are 8–10% faster; the other block graphs are within ±5%.
 - A graph with a cycle runs sample by sample only from the first node that reads a delayed tap lane to the last tap source. The nodes before and after that span run over the whole block. The feedback voice is 14–16% faster than the per-sample interpreter it replaces. With every node running sample by sample, it was 12–29% slower than the base.
 - Graph PCM fingerprints match the base. Rendering stays allocation-free per block (`scripts/check-render-allocations.sh`: render_every_node_kind 2115, render_feedback 418 and render_hot_swap 473 fixed setup constructions, the same at 1000 and 2000 blocks). The CLAP audio-thread audit stays at zero.
+
+## One graph type per role (#349 step 10)
+
+Date: 2026-12-04. Base: `main` after step 15 (`12c08fe`). Change: `refactor/one-graph-type`.
+`moon bench -p dowdiness/moondsp/graph --target wasm-gc --release`, base and change run alternately, best of two each (ns).
+
+| Benchmark | Base 64/128/256 | Change 64/128/256 | Ratio |
+|---|---|---|---|
+| process/passthrough | 166/306/587 | 172/312/592 | 1.04/1.02/1.01 |
+| process/minimal_voice | 505/964/1880 | 511/965/1870 | 1.01/1.00/0.99 |
+| process/fm_voice | 2520/5020/9980 | 2580/5000/9810 | 1.02/1.00/0.98 |
+| process/full_voice | 1550/2880/5560 | 1540/2910/5650 | 0.99/1.01/1.02 |
+| process/feedback_voice | 2410/4740/9290 | 2650/5090/10300 | 1.10/1.07/1.11 |
+| process/stereo_chain | 2920/5470/10500 | 2920/5490/10590 | 1.00/1.00/1.01 |
+| hotswap/minimal_voice | 2710/5220/10300 | 2780/5290/10370 | 1.03/1.01/1.01 |
+| hotswap/fm_voice | 4130/8050/15590 | 4250/8040/15790 | 1.03/1.00/1.01 |
+| hotswap/full_voice | 5180/10000/19440 | 5330/10030/19620 | 1.03/1.00/1.01 |
+| hotswap/stereo_chain | 5610/10860/21090 | 5550/10370/20130 | 0.99/0.95/0.95 |
+
+- Inside a cycle every node runs one sample at a time, and each now checks whether it has a second channel. That check costs the feedback voice about 10%, whether written as a loop or as one branch; with no second-channel handling at all it was about 3%. The alternative, a separate mono and stereo dispatch for the per-sample path, would restore the twin node kinds this step removes. The feedback voice stays faster than before step 15 (2.65 against 2.81 µs at 64).
+- The crossfade computes its two gains once per sample into preallocated arrays, then mixes each channel in one loop; the stereo hot swap is 5% faster.
+- Setup constructions fall with one lane per channel and no cloned parameter cells: render_every_node_kind 2115 → 1878, render_feedback 418 → 367, render_hot_swap 473 → 417, voice_onsets 1213 → 1092 (Stage 0 to final, `scripts/check-render-allocations.sh`), each the same at 1000 and 2000 blocks. The Player source and signal audits match main, and the CLAP audio-thread audit stays at zero.

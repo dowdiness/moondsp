@@ -43,7 +43,7 @@ fn fold_constants(
       let inputs = node.inputs()
       let values = inputs.filter_map(input => {
         if folded[index_map[input]] is Constant(value~) {
-          Some(value.val)
+          Some(value)
         } else {
           None
         }

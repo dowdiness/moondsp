@@ -64,7 +64,7 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
     is None,
   )
   let output = @moondsp.AudioBuffer::filled(16)
-  compiled.process(context, output)
+  compiled.process(context, [output])
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))
 }
 
@@ -121,6 +121,6 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     _ => fail("expected invalid generated graph to report InvalidParamValue")
   }
   let output = @moondsp.AudioBuffer::filled(16)
-  last_good.process(context, output)
+  last_good.process(context, [output])
   @debug.assert_eq(output.get(0), 0.25)
 }

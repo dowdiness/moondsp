@@ -4,7 +4,7 @@ let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 ///|
 /// The stereo topology proof controller, its level slot resolved once.
 priv struct StereoTopologyProof {
-  topology : @moondsp.StereoDspTopologyController[String]
+  topology : @moondsp.DspTopologyController[String]
   level : @moondsp.ControlSlot
 }
 
@@ -12,7 +12,7 @@ priv struct StereoTopologyProof {
 let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof, StereoOut] = GraphSlot(
   output=StereoOut(),
   compile=fn(ctx) {
-    let topology = @moondsp.StereoDspTopologyController::from_document(
+    let topology = @moondsp.DspTopologyController::from_document(
       try! @moondsp.GraphDocument::of([
         ("level", @moondsp.DspNode::constant(1.0)),
         (
@@ -24,6 +24,7 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof, StereoOut] = 
       node_params([("level", Value)]),
       ctx,
       crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+      channels=Stereo,
     ) catch {
       _ => return None
     }
@@ -33,8 +34,8 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof, StereoOut] = 
 )
 
 ///|
-/// Initialize the browser proof graph that runs through
-/// `StereoDspTopologyController`.
+/// Initialize the browser proof graph that runs through a stereo
+/// `DspTopologyController`.
 pub fn init_compiled_stereo_topology_edit_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -89,8 +90,8 @@ pub fn set_compiled_stereo_topology_edit_level(level : Double) -> Bool {
 }
 
 ///|
-/// Run one render quantum through the browser proof
-/// `StereoDspTopologyController` graph.
+/// Run one render quantum through the browser proof stereo
+/// `DspTopologyController` graph.
 pub fn process_compiled_stereo_topology_edit_block(
   sample_rate : Double,
   block_size : Int32,
@@ -108,8 +109,7 @@ pub fn process_compiled_stereo_topology_edit_block(
   }
   topology.process(
     compiled_stereo_topology_edit.ctx_val(),
-    compiled_stereo_topology_edit.output.left_buf(),
-    compiled_stereo_topology_edit.output.right_buf(),
+    compiled_stereo_topology_edit.output.outputs(),
   )
   clear_browser_error()
   true
