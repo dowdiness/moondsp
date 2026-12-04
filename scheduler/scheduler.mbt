@@ -35,7 +35,6 @@ pub struct PatternScheduler {
   priv scratch_right : @moondsp.AudioBuffer
   priv scratch_send_left : @moondsp.AudioBuffer
   priv scratch_send_right : @moondsp.AudioBuffer
-  /// Events whose onset ceil puts at the first sample of the next block.
   priv carried : Array[@playback.PlaybackSourcedEvent]
   priv ctx : @moondsp.DspContext
   priv owner : VoicePools
@@ -237,9 +236,6 @@ fn PatternScheduler::render_until(
 }
 
 ///|
-/// Render the block that ends at the clock and starts at `sample_begin`,
-/// musical position `num / den`: the events carried into it and, unless
-/// playback is idle, its own.
 fn PatternScheduler::process_block(
   self : PatternScheduler,
   sample_begin : Int64,
@@ -297,9 +293,6 @@ fn PatternScheduler::process_block(
 }
 
 ///|
-/// Start `events` whose onsets lie in `arc`, rendering up to each, and
-/// return the sample rendered to. An onset that ceil puts at `sample_end`
-/// is carried into the next block.
 fn PatternScheduler::dispatch_events(
   self : PatternScheduler,
   events : Array[@playback.PlaybackSourcedEvent],

@@ -209,8 +209,6 @@ fn PlaybackRun::PlaybackRun(
 }
 
 ///|
-/// Plays nothing from now on: it never repeats, and every entry left is
-/// skipped.
 fn PlaybackRun::is_idle(self : PlaybackRun) -> Bool {
   guard self.snapshot.period is None else { return false }
   for entry in self.entries {
@@ -220,7 +218,6 @@ fn PlaybackRun::is_idle(self : PlaybackRun) -> Bool {
 }
 
 ///|
-/// This run's entries settled at `now`, without changing the run.
 fn PlaybackRun::settled_at(
   self : PlaybackRun,
   now : @pattern.Rational,
@@ -286,8 +283,6 @@ pub fn PlaybackState::commit_pending(
 }
 
 ///|
-/// Nothing is queued, and the running material, if any, plays nothing from
-/// now on: committing changes nothing and every query is empty.
 pub fn PlaybackState::is_idle(self : PlaybackState) -> Bool {
   guard self.pending is None else { return false }
   match self.running {

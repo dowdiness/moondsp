@@ -699,30 +699,31 @@ fn scale(n : Int32) -> @pattern.TimeScale {
 }
 
 ///|
-test "playback is idle exactly when nothing can sound from now on" {
-  let silent = PlaybackState()
-  assert_true(silent.is_idle())
-  accept(silent, [], 0)
-  assert_true(silent.is_idle())
-  assert_eq(notes(silent, 0, 100), [])
-
-  let ending = PlaybackState()
-  ending.queue(finite_occurrence_score(None))
-  assert_false(ending.is_idle())
-  ending.commit_pending(@pattern.Rational::from_int(0))
-  // A skipped occurrence never sounds, so it does not keep a song playing.
-  ending.queue(finite_occurrence_score(Some(2)))
-  ending.commit_pending(@pattern.Rational::from_int(3))
-  assert_false(ending.is_idle())
-  assert_eq(notes(ending, 7, 8), [40, 41])
-  ending.commit_pending(@pattern.Rational::from_int(8))
-  assert_true(ending.is_idle())
-  assert_eq(notes(ending, 8, 100), [])
-  assert_eq(ending.skipped_entry_count(), 1)
-
-  let repeating = PlaybackState()
-  repeating.queue(finite_occurrence_score(None, repeat=true))
-  repeating.commit_pending(@pattern.Rational::from_int(8))
-  assert_false(repeating.is_idle())
-  assert_eq(notes(repeating, 8, 9), [40, 41])
+test "idle playback sounds nothing from now on and stays idle" {
+  @qc.quick_check_fn_error((values : (Int32?, Bool, UInt32, UInt32, UInt32)) => {
+    let (lead, repeat, edit, later, span) = values
+    let lead = lead.map(start => start.abs() % 8)
+    let edit = (edit % 12U).reinterpret_as_int()
+    let now = edit + (later % 12U).reinterpret_as_int()
+    let state = PlaybackState()
+    state.queue(finite_occurrence_score(None, repeat~))
+    state.commit_pending(@pattern.Rational::from_int(0))
+    state.queue(finite_occurrence_score(lead, repeat~))
+    state.commit_pending(@pattern.Rational::from_int(edit))
+    state.commit_pending(@pattern.Rational::from_int(now))
+    assert_eq(state.is_idle(), !repeat && now >= 8)
+    if state.is_idle() {
+      let end_ = now + 1 + (span % 20U).reinterpret_as_int()
+      assert_eq(notes(state, now, end_), [])
+      state.commit_pending(@pattern.Rational::from_int(end_))
+      assert_true(state.is_idle())
+    } else {
+      assert_true(notes(state, now, now + 1).length() > 0)
+    }
+    true
+  })
+  let empty = PlaybackState()
+  assert_true(empty.is_idle())
+  accept(empty, [], 0)
+  assert_true(empty.is_idle())
 }

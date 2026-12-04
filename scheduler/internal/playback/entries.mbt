@@ -505,7 +505,6 @@ fn settle_edit(
 }
 
 ///|
-/// Settle `entries` at `now` in place, dropping those that ended.
 fn settle_entries(entries : Array[EntryState], now : @pattern.Rational) -> Unit {
   let mut kept = 0
   for index in 0..<entries.length() {
