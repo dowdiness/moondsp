@@ -1,7 +1,10 @@
 ///|
 fn outline_of(text : String) -> Array[PartOutline]? {
   let draft = Draft(text) catch { _ => return None }
-  draft.prepare_playback().map(prepared => prepared.outline).to_option()
+  draft
+  .playable_within(calibrated_window())
+  .map(playable => playable.outline())
+  .to_option()
 }
 
 ///|
@@ -15,7 +18,7 @@ fn gen_name() -> @cqc.Generator[String] {
 test "prop: a song's outline names each part and its section as the source wrote them, in time order" {
   let gen = gen_name()
     .array_with_size(2)
-    .zip(@cqc.int_range(1, 2).array_with_size(2))
+    .zip(@cqc.int_range(1, 4).array_with_size(2))
     .zip(@cqc.elements([false, true]))
   @qc.quick_check(
     @qc.forall(gen, t => {
@@ -53,7 +56,7 @@ test "prop: a song's outline names each part and its section as the source wrote
 }
 
 ///|
-test "prop: a pattern prepares with an empty outline, and an unparsable source does not prepare" {
+test "prop: a pattern plays with an empty outline, and an unparsable source does not play" {
   @qc.quick_check(
     @qc.forall(
       @cqc.elements(["note(\"60\")", "s(\"bd\"", "song(", "s(\"bd sd\")"]),

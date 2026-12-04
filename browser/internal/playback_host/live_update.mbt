@@ -53,7 +53,10 @@ fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
   guard host.val is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
-  let score = owner.compile(input) catch {
+  let playable = input.playable_within(owner.query_window()) catch {
+    problem => return set_scheduler_parse_error(problem.to_string())
+  }
+  let score = @player.Score::from_mini(playable) catch {
     error => return set_scheduler_parse_error(error.message())
   }
   if restart {

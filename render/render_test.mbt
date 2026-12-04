@@ -22,7 +22,9 @@ fn player(
 
 ///|
 fn compile(player : @player.Player, source : String) -> @player.Score raise {
-  player.compile(@mini.PlaybackInput::text(source))
+  @player.Score::from_mini(
+    @mini.PlaybackInput::text(source).playable_within(player.query_window()),
+  )
 }
 
 ///|

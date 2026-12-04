@@ -45,7 +45,7 @@ test "the editor refuses what cannot loop, as compiling it does, and inspecting 
         .map(diagnostic => diagnostic.problem())
       let input = @mini.PlaybackInput::text(source)
       let compiled : @mini.SourceProblem? = try
-        input.compile(query_window=window)
+        input.playable_within(window)
       catch {
         problem => Some(problem)
       } noraise {

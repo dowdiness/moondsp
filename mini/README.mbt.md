@@ -134,15 +134,17 @@ binding survives only while its declaration stays uniquely provable. Ambiguity,
 undefined names, opaque preceding scope, and deletion retire the binding; undo
 does not revive it.
 
-`prepare_playback()` returns a `PreparedPlayback` (a frozen `PlaybackInput` and,
-for a song, its parts' `outline`) or a version-tagged `DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
+`prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
+`DraftDiagnostic`. Preparing input is **not playback acceptance**. The input owns
 its captured text/version/source witnesses; subsequent edits or disposal do not
-change it. `compile()` returns a `CompiledPlayback`: its `bpm()` and its
+change it. `Draft::playable_within(window)` and `PlaybackInput::playable_within(window)`
+return a `Playable`: lowered material a player querying at most `window` can
+afford, its `bpm()`, its `window()`, its song parts' `outline()`, and its
 `material()`, a `CompiledMaterial` that is a tracked pattern snapshot or a
 `Song` of them. A song
 contains the identities its source declares: each part's id (or its name) and
 its section's name, encoded into the identity alphabet (ADR-0032); the song
-parser builds a `Song` directly. `compile()` raises a `SourceProblem`.
+parser builds a `Song` directly. `PlaybackInput::playable_within` raises a `SourceProblem`.
 `PlaybackInput::text(text)` is the input a Draft with no history would
 prepare, for a caller that keeps no Draft: its events carry origins local to
 that text, which no other Draft can locate (ADR-0040). A wire without a
@@ -154,8 +156,7 @@ that text, which no other Draft can locate (ADR-0040). A wire without a
 safe integer identities, and complete source witnesses without inferring
 identity continuity. The text decides whether the input is a pattern or a
 song; the source map must cover exactly what the text declares. It does not
-replace `compile()` or host workload admission. `compile` accepts an optional
-`query_window`.
+replace `playable_within` or host workload admission.
 
 `locate_origin(origin)` returns `Located(atom_range, reference_ranges)` with
 outer-to-inner reference ranges, or `Unavailable(SourceReset | AtomRetired |
@@ -179,8 +180,8 @@ revisions never wrap. `Draft(...)` raises `DraftEditError` on epoch exhaustion;
 A Draft checks every problem the author can cause while the text is edited:
 syntax and, after `check_playback_within(window)`, the player's admission
 limits over that `@pattern.QueryWindow`. `prepare_playback` never finds a new
-problem. Exact lowering runs only in `PlaybackInput::compile`, which admits
-the source for the player's window first, and in `PlaybackInput::lower`, which
+problem. Exact lowering runs only in `playable_within`, which admits the
+source for the player's window first and parses it once on each path, and in `PlaybackInput::lower`, which
 does not and is for inspecting material; the parser rejects every source it
 cannot lower, so a failure there is a compiler bug.
 

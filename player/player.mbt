@@ -151,25 +151,6 @@ pub fn TempoOutOfRange::message(self : TempoOutOfRange) -> String {
 }
 
 ///|
-/// Why a score cannot be built.
-#derive(Eq, Debug)
-pub suberror ScoreError {
-  /// Mini refused the input.
-  InvalidSource(@mini.SourceProblem)
-  /// The score's tempo is out of range.
-  Tempo(TempoOutOfRange)
-}
-
-///|
-/// The diagnostic the browser shows for `self`.
-pub fn ScoreError::message(self : ScoreError) -> String {
-  match self {
-    InvalidSource(problem) => problem.to_string()
-    Tempo(error) => error.message()
-  }
-}
-
-///|
 /// Why `Player(ctx, sounds)` refuses.
 #derive(Eq, Debug)
 pub suberror SetupError {
@@ -290,37 +271,6 @@ fn Session::score(self : Session) -> Score? {
 ///|
 pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
   self.scheduler.max_query_window()
-}
-
-///|
-/// Compile frozen Mini input into a score this player can accept: the input
-/// must fit the work this player admits at every tempo it supports.
-pub fn Player::compile(
-  self : Player,
-  input : @mini.PlaybackInput,
-) -> Score raise ScoreError {
-  // Admission covers every supported future tempo, including the demo control.
-  let window = self.scheduler.max_query_window()
-  let compiled = input.compile(query_window=window) catch {
-    problem => raise InvalidSource(problem)
-  }
-  let snapshot = match compiled.material() {
-    Loop(looping) => @scheduler.PlaybackSnapshot::pattern(looping)
-    Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
-  }
-  {
-    tempo: score_tempo(compiled.bpm()).value,
-    snapshot,
-    work: Admitted(window),
-  }
-}
-
-///|
-/// A score's tempo from the BPM its source declares.
-fn score_tempo(bpm : Double) -> Tempo raise ScoreError {
-  Tempo(bpm) catch {
-    error => raise Tempo(error)
-  }
 }
 
 ///|

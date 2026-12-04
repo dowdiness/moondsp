@@ -45,7 +45,9 @@ fn raised(f : () -> Unit raise) -> Error? {
 /// restart or update.
 fn submit(player : Player, text : String, restart~ : Bool = true) -> Error? {
   raised(() => {
-    let score = player.compile(@mini.PlaybackInput::text(text))
+    let score = Score::from_mini(
+      @mini.PlaybackInput::text(text).playable_within(player.query_window()),
+    )
     compiled[text] = score
     if restart {
       ignore(player.cue(score).start())

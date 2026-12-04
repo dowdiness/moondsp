@@ -46,7 +46,6 @@ pub fn Problem::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
   Unready(Problem)
-  Invalid(Problem)
   OffTempo(@player.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }

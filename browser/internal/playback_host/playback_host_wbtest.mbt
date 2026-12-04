@@ -323,7 +323,11 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
   ) catch {
     _ => return false
   }
-  let score = reference.compile(@mini.PlaybackInput::text("s(\"bd\")")) catch {
+  let score = @player.Score::from_mini(
+    @mini.PlaybackInput::text("s(\"bd\")").playable_within(
+      reference.query_window(),
+    ),
+  ) catch {
     _ => return false
   }
   let cycle = @pattern.Rational::from_int(7)

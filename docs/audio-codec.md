@@ -67,7 +67,9 @@ let player = @player.Player(
   @sounds.standard(), // the sounds the browser plays
 )
 player.set_gain(0.3)
-let score = player.compile(@mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))"))
+let playable = @mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))")
+  .playable_within(player.query_window())
+let score = @player.Score::from_mini(playable)
 // Score::end is None for a pattern or a repeating song, which never end.
 let end_sample = score.end().bind(end_ => player.sample_at(score, end_)).unwrap()
 let samples = @render.render(player.cue(score), @render.Frames(end_sample + 48000L)) // one second of tail
