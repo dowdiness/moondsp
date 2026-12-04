@@ -77,8 +77,7 @@ test "is_voice_finished returns false during active envelope" {
   ])
   let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(16)]
-  compiled.process(ctx, buf)
+  compiled.process(ctx)
   assert_true(!compiled.is_voice_finished())
 }
 
@@ -93,11 +92,10 @@ test "is_voice_finished returns true after envelope completes release" {
   ])
   let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(8)]
-  compiled.process(ctx, buf)
+  compiled.process(ctx)
   ignore(compiled.set(Gate, 0.0))
   for i = 0; i < 10; i = i + 1 {
-    compiled.process(ctx, buf)
+    compiled.process(ctx)
   }
   assert_true(compiled.is_voice_finished())
 }
@@ -110,8 +108,7 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
     ("out", DspNode::output("level")),
   ])
   let compiled = Dsp::compile(unbound(AnalyzedGraph::analyze(nodes)), ctx)
-  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(4)]
-  compiled.process(ctx, buf)
+  compiled.process(ctx)
   assert_true(compiled.is_voice_finished())
 }
 
@@ -176,10 +173,9 @@ test "is_voice_finished returns false when delay tail is audible" {
   ])
   let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
   ignore(compiled.set(Gate, 1.0))
-  let buf : FixedArray[AudioBuffer] = [AudioBuffer::filled(16)]
-  compiled.process(ctx, buf)
+  compiled.process(ctx)
   ignore(compiled.set(Gate, 0.0))
-  compiled.process(ctx, buf)
+  compiled.process(ctx)
   assert_true(!compiled.is_voice_finished())
 }
 

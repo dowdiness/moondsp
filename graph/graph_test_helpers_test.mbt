@@ -128,24 +128,24 @@ fn rig_channels(stereo : Bool) -> @graph.Channels {
 }
 
 ///|
-/// One block of `ctx`'s size from `play`, which fills a buffer per channel.
+/// One block of `ctx`'s size from `play`, which renders into `left` and
+/// `right`: the left channel, then the right for a stereo output.
 fn rig_block(
   ctx : DspContext,
   channels : @graph.Channels,
-) -> ((FixedArray[AudioBuffer]) -> Unit) -> () -> Array[Double] {
+  play : () -> Unit,
+  left : AudioBuffer,
+  right : AudioBuffer,
+) -> () -> Array[Double] {
   let size = ctx.block_size()
-  let buffers = FixedArray::makei(
-    match channels {
-      Mono => 1
-      Stereo => 2
-    },
-    _ => AudioBuffer::filled(size),
-  )
-  play => {
-    () => {
-      play(buffers)
-      Array::makei(buffers.length() * size, i => buffers[i / size].get(i % size))
-    }
+  let buffers = [left, right]
+  let width = match channels {
+    Mono => 1
+    Stereo => 2
+  }
+  () => {
+    play()
+    Array::makei(width * size, i => buffers[i / size].get(i % size))
   }
 }
 
@@ -153,7 +153,13 @@ fn rig_block(
 /// A rig playing `dsp`.
 fn dsp_rig(dsp : @graph.Dsp[Ctl], ctx : DspContext) -> GraphRig {
   {
-    block: rig_block(ctx, dsp.channels())(buffers => dsp.process(ctx, buffers)),
+    block: rig_block(
+      ctx,
+      dsp.channels(),
+      () => dsp.process(ctx),
+      dsp.left(),
+      dsp.right(),
+    ),
     set: (key, value) => dsp.set(key, value),
     set_all: writes => dsp.set_all(staged(key => dsp.slot(key), writes)),
     last_rejection: () => dsp.last_rejection(),
@@ -203,9 +209,13 @@ fn controller_rig(
   )
   (
     {
-      block: rig_block(ctx, controller.channels())(buffers => {
-        controller.process(ctx, buffers)
-      }),
+      block: rig_block(
+        ctx,
+        controller.channels(),
+        () => controller.process(ctx),
+        controller.left(),
+        controller.right(),
+      ),
       set: (key, value) => controller.set(key, value),
       set_all: writes => {
         controller.set_all(staged(key => controller.slot(key), writes))

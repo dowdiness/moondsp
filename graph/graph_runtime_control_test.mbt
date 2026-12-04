@@ -10,7 +10,7 @@ test "compiled dsp apply_controls is transactional" {
     ("out", @graph.DspNode::output("gain")),
   ])
   let compiled = @graph.Dsp::compile(controlled(doc), context)
-  let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+  let output = compiled.left()
   // A slot of a template binding more keys than this graph's.
   let foreign = controlled(
     @graph.GraphDocument::of([
@@ -32,7 +32,7 @@ test "compiled dsp apply_controls is transactional" {
     other => fail("expected UnknownSlot, got \{@debug.to_string(other)}")
   }
 
-  compiled.process(context, [output])
+  compiled.process(context)
 
   @debug.assert_eq(output.get(0), QUARTER_SAMPLE)
   @debug.assert_eq(output.get(1), QUARTER_SAMPLE)
@@ -74,7 +74,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
       guard compiled is Some(compiled) else { return true }
       let reference = @dsp.Oscillator()
       let mut freq_hz = initial
-      let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+      let output = compiled.left()
       let expected = AudioBuffer::filled(SMALL_BLOCK_SIZE)
       for write in writes {
         let (kind, a, b) = write
@@ -116,7 +116,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
         if accepted {
           freq_hz = next
         }
-        compiled.process(context, [output])
+        compiled.process(context)
         reference.process_waveform(
           context~,
           output=expected,
@@ -265,15 +265,13 @@ fn filtered_unit(stereo : Bool) -> @graph.Dsp[Ctl] raise {
 
 ///|
 fn filtered_block(dsp : @graph.Dsp[Ctl]) -> Array[Double] raise {
-  let output = AudioBuffer::filled(LARGE_BLOCK_SIZE)
   dsp.process(
     DspContext(
       sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
       block_size=LARGE_BLOCK_SIZE,
     ),
-    [output],
   )
-  Array::makei(LARGE_BLOCK_SIZE, i => output.get(i))
+  Array::makei(LARGE_BLOCK_SIZE, i => dsp.left().get(i))
 }
 
 ///|
@@ -347,7 +345,7 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
       ) catch {
         _ => return false
       }
-      let output = AudioBuffer::filled(SMALL_BLOCK_SIZE)
+      let output = graph.left()
       for op in ops {
         match op % 3U {
           0U => {
@@ -359,7 +357,7 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
             model.gate_off()
           }
           _ => {
-            graph.process(context, [output])
+            graph.process(context)
             for index in 0..<SMALL_BLOCK_SIZE {
               guard output.get(index) == model.tick() else { return false }
             }

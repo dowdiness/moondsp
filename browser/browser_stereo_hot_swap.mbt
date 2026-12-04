@@ -1,7 +1,7 @@
 ///|
-let compiled_stereo_hot_swap : GraphSlot[@moondsp.DspHotSwap[String], StereoOut] = GraphSlot(
-  output=StereoOut(),
-  compile=fn(ctx) {
+let compiled_stereo_hot_swap : GraphSlot[@moondsp.DspHotSwap[String]] = GraphSlot(compile=fn(
+    ctx,
+  ) {
     match
       compile_graph(
         try! @moondsp.GraphDocument::of([
@@ -90,10 +90,7 @@ pub fn process_compiled_stereo_hot_swap_block(
     return set_browser_init_error("compiled_stereo_hot_swap.process")
   }
   let hot_swap = compiled_stereo_hot_swap.graph_val()
-  hot_swap.process(
-    compiled_stereo_hot_swap.ctx_val(),
-    compiled_stereo_hot_swap.output.outputs(),
-  )
+  hot_swap.process(compiled_stereo_hot_swap.ctx_val())
   clear_browser_error()
   true
 }
@@ -101,13 +98,19 @@ pub fn process_compiled_stereo_hot_swap_block(
 ///|
 /// Read one sample from the most recent stereo hot-swap browser left block.
 pub fn compiled_stereo_hot_swap_left_sample(index : Int32) -> Double {
-  compiled_stereo_hot_swap.output.left_sample(index)
+  match compiled_stereo_hot_swap.graph.val {
+    Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())
+    None => 0.0
+  }
 }
 
 ///|
 /// Read one sample from the most recent stereo hot-swap browser right block.
 pub fn compiled_stereo_hot_swap_right_sample(index : Int32) -> Double {
-  compiled_stereo_hot_swap.output.right_sample(index)
+  match compiled_stereo_hot_swap.graph.val {
+    Some(hot_swap) => @slot.checked_sample(index, hot_swap.right())
+    None => 0.0
+  }
 }
 
 ///|

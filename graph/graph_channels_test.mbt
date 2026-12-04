@@ -56,7 +56,7 @@ fn channels_stage(gen : ChannelsGen, input : String) -> @graph.DspNode {
 ///|
 /// Each channel after a pan sounds as the mono chain fed the oscillator
 /// scaled by that channel's pan gain, and a mixdown of the channels as their
-/// mean.
+/// mean on both `left` and `right`.
 fn channel_keeping_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let position = gen.between(-1.0, 1.0)
@@ -94,21 +94,14 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   let right_mono = channel(@dsp.pan_right_gain(position))
   let panned = chain(@graph.DspNode::pan("osc", position), mixed_down)
   let dsp = @graph.Dsp::compile(controlled(panned), ctx)
-  let left = AudioBuffer::filled(64)
-  let right = if mixed_down { left } else { AudioBuffer::filled(64) }
-  let outputs : FixedArray[AudioBuffer] = if mixed_down {
-    [left]
-  } else {
-    [left, right]
-  }
-  let left_ref = AudioBuffer::filled(64)
-  let right_ref = AudioBuffer::filled(64)
-  let left_refs : FixedArray[AudioBuffer] = [left_ref]
-  let right_refs : FixedArray[AudioBuffer] = [right_ref]
+  let left = dsp.left()
+  let right = dsp.right()
+  let left_ref = left_mono.left()
+  let right_ref = right_mono.left()
   for _ in 0..<12 {
-    left_mono.process(ctx, left_refs)
-    right_mono.process(ctx, right_refs)
-    dsp.process(ctx, outputs)
+    left_mono.process(ctx)
+    right_mono.process(ctx)
+    dsp.process(ctx)
     for i in 0..<64 {
       let (want_left, want_right) = if mixed_down {
         let mean = (left_ref.get(i) + right_ref.get(i)) * 0.5

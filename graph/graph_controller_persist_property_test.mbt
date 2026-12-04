@@ -234,9 +234,13 @@ fn persist_rig(
     channels=rig_channels(stereo),
   )
   {
-    block: rig_block(ctx, controller.channels())(buffers => {
-      controller.process(ctx, buffers)
-    }),
+    block: rig_block(
+      ctx,
+      controller.channels(),
+      () => controller.process(ctx),
+      controller.left(),
+      controller.right(),
+    ),
     set: (key, value) => controller.set(key, value),
     set_all: writes => {
       controller.set_all(staged(key => controller.slot(key), writes))
@@ -256,7 +260,13 @@ fn persist_fresh(
     @graph.AnalyzedGraph::analyze(persist_document(entries)),
   )
   let dsp = @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo))
-  rig_block(ctx, dsp.channels())(buffers => dsp.process(ctx, buffers))()
+  rig_block(
+    ctx,
+    dsp.channels(),
+    () => dsp.process(ctx),
+    dsp.left(),
+    dsp.right(),
+  )()
 }
 
 ///|

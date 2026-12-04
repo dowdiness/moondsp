@@ -9,29 +9,28 @@ priv struct StereoTopologyProof {
 }
 
 ///|
-let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof, StereoOut] = GraphSlot(
-  output=StereoOut(),
-  compile=fn(ctx) {
-    let topology = @moondsp.DspTopologyController::from_document(
-      try! @moondsp.GraphDocument::of([
-        ("level", @moondsp.DspNode::constant(1.0)),
-        (
-          "pan",
-          @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
-        ),
-        ("out", @moondsp.DspNode::output("pan")),
-      ]),
-      node_params([("level", Value)]),
-      ctx,
-      crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
-      channels=Stereo,
-    ) catch {
-      _ => return None
-    }
-    guard topology.slot("level") is Some(level) else { return None }
-    Some({ topology, level, })
-  },
-)
+let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(compile=fn(
+  ctx,
+) {
+  let topology = @moondsp.DspTopologyController::from_document(
+    try! @moondsp.GraphDocument::of([
+      ("level", @moondsp.DspNode::constant(1.0)),
+      (
+        "pan",
+        @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
+      ),
+      ("out", @moondsp.DspNode::output("pan")),
+    ]),
+    node_params([("level", Value)]),
+    ctx,
+    crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
+    channels=Stereo,
+  ) catch {
+    _ => return None
+  }
+  guard topology.slot("level") is Some(level) else { return None }
+  Some({ topology, level, })
+})
 
 ///|
 /// Initialize the browser proof graph that runs through a stereo
@@ -107,10 +106,7 @@ pub fn process_compiled_stereo_topology_edit_block(
       topology.last_rejection(),
     )
   }
-  topology.process(
-    compiled_stereo_topology_edit.ctx_val(),
-    compiled_stereo_topology_edit.output.outputs(),
-  )
+  topology.process(compiled_stereo_topology_edit.ctx_val())
   clear_browser_error()
   true
 }
@@ -118,13 +114,19 @@ pub fn process_compiled_stereo_topology_edit_block(
 ///|
 /// Read one sample from the most recent stereo topology-edit browser left block.
 pub fn compiled_stereo_topology_edit_left_sample(index : Int32) -> Double {
-  compiled_stereo_topology_edit.output.left_sample(index)
+  match compiled_stereo_topology_edit.graph.val {
+    Some(proof) => @slot.checked_sample(index, proof.topology.left())
+    None => 0.0
+  }
 }
 
 ///|
 /// Read one sample from the most recent stereo topology-edit browser right block.
 pub fn compiled_stereo_topology_edit_right_sample(index : Int32) -> Double {
-  compiled_stereo_topology_edit.output.right_sample(index)
+  match compiled_stereo_topology_edit.graph.val {
+    Some(proof) => @slot.checked_sample(index, proof.topology.right())
+    None => 0.0
+  }
 }
 
 ///|

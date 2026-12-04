@@ -42,9 +42,7 @@ priv struct CompiledProof {
 }
 
 ///|
-let compiled : GraphSlot[CompiledProof, MonoOut] = GraphSlot(output=MonoOut(), compile=fn(
-  ctx,
-) {
+let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) {
   guard compile_graph(
       try! @moondsp.GraphDocument::of([
         (
@@ -105,7 +103,7 @@ pub fn process_compiled_block(
       proof.graph.last_rejection(),
     )
   }
-  proof.graph.process(compiled.ctx_val(), compiled.output.outputs())
+  proof.graph.process(compiled.ctx_val())
   clear_browser_error()
   true
 }
@@ -113,7 +111,10 @@ pub fn process_compiled_block(
 ///|
 /// Read one sample from the most recent compiled browser output block.
 pub fn compiled_output_sample(index : Int32) -> Double {
-  compiled.output.sample(index)
+  match compiled.graph.val {
+    Some(proof) => @slot.checked_sample(index, proof.graph.left())
+    None => 0.0
+  }
 }
 
 ///|

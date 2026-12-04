@@ -202,8 +202,7 @@ pub fn[K : Eq] DspTopologyController::from_document(
 }
 
 ///|
-/// The channel count of every graph it plays: how many buffers `process`
-/// takes.
+/// The channel count of every graph it plays.
 pub fn[K] DspTopologyController::channels(
   self : DspTopologyController[K],
 ) -> Channels {
@@ -260,15 +259,34 @@ pub fn[K : Eq] DspTopologyController::queue_topology_edits(
 }
 
 ///|
-/// Process one block into `outputs`, one buffer per channel, through the
-/// active or crossfading graph. Aborts unless `outputs` has `channels()`
-/// buffers. Allocates nothing.
+/// Process one block of the context's block size into the buffers `left`
+/// and `right` give, through the active or crossfading graph. Allocates
+/// nothing.
 pub fn[K] DspTopologyController::process(
   self : DspTopologyController[K],
   context : DspContext,
-  outputs : FixedArray[AudioBuffer],
 ) -> Unit {
-  self.swap.process(context, outputs)
+  self.swap.process(context)
+}
+
+///|
+/// The output's channel 0 as the last `process` rendered it: the same
+/// buffer across edits. Read it after each `process`; the next one
+/// overwrites it.
+pub fn[K] DspTopologyController::left(
+  self : DspTopologyController[K],
+) -> AudioBuffer {
+  self.swap.left()
+}
+
+///|
+/// The output's channel 1 as the last `process` rendered it; for a mono
+/// output, the buffer `left` gives. Read it after each `process`; the next
+/// one overwrites it.
+pub fn[K] DspTopologyController::right(
+  self : DspTopologyController[K],
+) -> AudioBuffer {
+  self.swap.right()
 }
 
 ///|
