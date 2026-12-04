@@ -21,11 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed; the time is now in seconds.
 - Player errors are operation-specific (#352). `cue` raises
   `AdmissionError`; `update` raises `UpdateError` (`Admission`,
-  `RestartRequired`, `TooManyRetainedMaterials`, `TransportRange`); `play` and `pause` raise
+  `RestartRequired`, `TooManyRetainedMaterials`, `TransportRange`, `Faulted`); `play` and `pause` raise
   `PlayError` (`NoSong`, `Faulted`); `set_tempo` raises `TempoError`
   (`Unfit(FitError)`, `TransportRange`). `AdmissionError` contains
-  `Unfit(FitError)`, `TooManyMaterials`, `CompiledForShorterBlocks`, and
-  `Faulted`. Shared `FitError` contains only `RepeatShorterThanBlock` and
+  `Unfit(FitError)`, `TooManyMaterials` and `CompiledForShorterBlocks`; a
+  faulted player is reported by the operation that needs it to run. Shared `FitError` contains only `RepeatShorterThanBlock` and
   `SongEndOutOfRange`; static admission cannot report live transport range errors.
   `PlayerError` is removed without an alias.
 - `Player::process()` owns its pre-allocated stereo output and returns only

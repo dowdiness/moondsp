@@ -24,7 +24,6 @@ pub suberror AdmissionError {
   Unfit(@scheduler.FitError)
   TooManyMaterials
   CompiledForShorterBlocks
-  Faulted(FaultReason)
 }
 pub fn AdmissionError::message(Self) -> String
 
@@ -74,6 +73,7 @@ pub suberror UpdateError {
   RestartRequired
   TooManyRetainedMaterials
   TransportRange
+  Faulted(FaultReason)
 }
 pub fn UpdateError::message(Self) -> String
 

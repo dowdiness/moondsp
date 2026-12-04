@@ -206,8 +206,6 @@ pub suberror AdmissionError {
   TooManyMaterials
   /// The score was compiled for a player with shorter blocks.
   CompiledForShorterBlocks
-  /// The player is in Fault and accepts nothing.
-  Faulted(FaultReason)
 }
 
 ///|
@@ -217,7 +215,6 @@ pub fn AdmissionError::message(self : AdmissionError) -> String {
     TooManyMaterials => "playback source exceeds 256 material entries"
     CompiledForShorterBlocks =>
       "score was compiled for a player with shorter blocks; compile it for this player"
-    Faulted(reason) => reason.message()
   }
 }
 
@@ -228,6 +225,7 @@ pub suberror UpdateError {
   RestartRequired
   TooManyRetainedMaterials
   TransportRange
+  Faulted(FaultReason)
 }
 
 ///|
@@ -238,6 +236,7 @@ pub fn UpdateError::message(self : UpdateError) -> String {
     TooManyRetainedMaterials =>
       "playback would retain more than 256 material entries; wait for their boundaries or Restart"
     TransportRange => "tempo change exceeds transport range"
+    Faulted(reason) => reason.message()
   }
 }
 
@@ -464,7 +463,7 @@ pub fn Player::update(self : Player, score : Score) -> Unit raise UpdateError {
       let accepted = self.admit(score) catch { error => raise Admission(error) }
       self.session = Ready(accepted)
     }
-    Fault(reason) => raise Admission(Faulted(reason))
+    Fault(reason) => raise Faulted(reason)
   }
 }
 

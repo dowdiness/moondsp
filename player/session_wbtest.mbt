@@ -661,8 +661,7 @@ test "each operation reports a sticky fault in its own error type and silences o
       r == reason,
     )
     assert_true(
-      raised(() => player.update(score))
-      is Some(UpdateError::Admission(Faulted(r))) &&
+      raised(() => player.update(score)) is Some(UpdateError::Faulted(r)) &&
       r == reason,
     )
     assert_eq(player.state(), Fault)
