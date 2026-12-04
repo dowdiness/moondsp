@@ -21,11 +21,11 @@ test "a prepared entry switch is audible at its rounded sample inside the block"
     )
     .lower()
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(old.playback()),
+    @scheduler.PlaybackSnapshot::pattern(old.looping().unwrap()),
   )
   sched.render_block(left, right)
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(next.playback()),
+    @scheduler.PlaybackSnapshot::pattern(next.looping().unwrap()),
   )
   sched.render_block(left, right)
   assert_eq(left.get(0), 0.0)

@@ -351,7 +351,8 @@ test "material admission rejects before retiming and restart recovers capacity" 
           )[0].value,
       )
       .lower_tracked()
-      .playback(),
+      .looping()
+      .unwrap(),
     )
   }
   let (second, _, left, right) = transport_fixture(sample_rate=128.0)
@@ -469,7 +470,8 @@ test "the scheduler reports reaching the accepted song's finite end" {
         value=played(@pattern.ControlMap::empty()),
       )
       .lower()
-      .playback(),
+      .looping()
+      .unwrap(),
     ),
   )
   assert_true(sched.song_end() is Ahead)

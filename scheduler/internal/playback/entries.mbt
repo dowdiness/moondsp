@@ -87,7 +87,7 @@ priv struct EntrySpec {
   id : String
   body : @pattern.Pat[@score.ScoreEvent]
   start : @pattern.Rational
-  end_ : @pattern.Rational?
+  clock : EntryClock
   source : EntryContent
   /// How long after its origin the material entered; its one-shot signals
   /// start there (ADR-0025).
@@ -99,10 +99,39 @@ fn EntrySpec::EntrySpec(
   id~ : String,
   body~ : @pattern.Pat[@score.ScoreEvent],
   start~ : @pattern.Rational,
-  end_~ : @pattern.Rational?,
+  clock~ : EntryClock,
   source~ : EntryContent,
 ) -> EntrySpec {
-  { id, body, start, end_, source, delay: @pattern.Rational::from_int(0), }
+  { id, body, start, clock, source, delay: @pattern.Rational::from_int(0), }
+}
+
+///|
+#derive(Eq)
+priv enum EntryClock {
+  Loops(@pattern.Period)
+  RepeatsUntil(@pattern.Period, @pattern.Rational)
+  Once(@pattern.Rational)
+}
+
+///|
+fn EntryClock::end_(self : EntryClock) -> @pattern.Rational? {
+  match self {
+    Loops(_) => None
+    RepeatsUntil(_, end_) | Once(end_) => Some(end_)
+  }
+}
+
+///|
+fn EntryClock::ended_by(self : EntryClock, now : @pattern.Rational) -> Bool {
+  match self {
+    Loops(_) => false
+    RepeatsUntil(_, end_) | Once(end_) => end_ <= now
+  }
+}
+
+///|
+fn EntrySpec::same_span(self : EntrySpec, other : EntrySpec) -> Bool {
+  self.start == other.start && self.clock.end_() == other.clock.end_()
 }
 
 ///|
@@ -186,18 +215,20 @@ fn EntryState::material(self : EntryState) -> EntrySpec {
 
 ///|
 /// One spec per canonical entry of a pattern, in `Pat::entries` order.
-fn pattern_entry_specs(
-  pattern : @pattern.PlaybackPattern[@score.ScoreEvent],
+fn[S] pattern_entry_specs(
+  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
 ) -> Array[EntrySpec] {
+  let playback = pattern.playback()
   let result : Array[EntrySpec] = []
-  for index, body in pattern.entries() {
+  for index, entry in pattern.entries() {
+    let (body, period) = entry
     result.push(
       EntrySpec(
         id=body.entry_key(),
         body~,
         start=@pattern.Rational::from_int(0),
-        end_=None,
-        source=pattern_content(pattern, index),
+        clock=Loops(period),
+        source=pattern_content(playback, index),
       ),
     )
   }
@@ -221,20 +252,24 @@ fn[C : @song.SongContent] song_entry_specs(
         entry.body().entry_key(),
       body=entry.body(),
       start=entry.start(),
-      end_=Some(entry.end_()),
+      clock=match entry.body().entry_period() {
+        Some(period) => RepeatsUntil(period, entry.end_())
+        None => Once(entry.end_())
+      },
       source=song_content(entry, entry.content().playback()),
     )
   })
 }
 
 ///|
-fn next_unbounded_entry(
-  material : EntrySpec,
+fn EntrySpec::next_boundary(
+  self : EntrySpec,
   origin : @pattern.Rational,
+  period : @pattern.Period,
   now : @pattern.Rational,
 ) -> @pattern.Rational {
-  guard now > material.start else { return material.start }
-  let period = material.body.entry_period()
+  guard now > self.start else { return self.start }
+  let period = period.cycles()
   let relative = (now - origin) / period
   let floor = relative.floor()
   let cycle = if relative == @pattern.Rational(floor, 1L) {
@@ -251,31 +286,38 @@ fn next_entry(
   origin : @pattern.Rational,
   now : @pattern.Rational,
 ) -> @pattern.Rational? {
-  let due = next_unbounded_entry(material, origin, now)
-  match material.end_ {
-    Some(end_) if due >= end_ => None
-    _ => Some(due)
+  match material.clock {
+    Loops(period) => Some(material.next_boundary(origin, period, now))
+    RepeatsUntil(period, end_) => {
+      let due = material.next_boundary(origin, period, now)
+      if due < end_ {
+        Some(due)
+      } else {
+        None
+      }
+    }
+    Once(_) if now > material.start => None
+    Once(_) => Some(material.start)
   }
 }
 
 ///|
 fn same_entry(left : EntrySpec, right : EntrySpec) -> Bool {
   left.start == right.start &&
-  left.end_ == right.end_ &&
+  left.clock == right.clock &&
   left.body.same_content(right.body)
 }
 
 ///|
 fn idle_entry(material : EntrySpec, spec : EntrySpec) -> Bool {
-  guard material.start == spec.start && material.end_ == spec.end_ else {
+  guard material.start == spec.start && material.clock == spec.clock else {
     return false
   }
-  // A pattern's period is always positive.
-  let period = @pattern.TimeScale::new(material.body.entry_period()).unwrap()
-  let idle : @pattern.Pat[@score.ScoreEvent] = @pattern.Pat::silence().slow(
-    period,
-  )
-  idle.same_content(spec.body)
+  match spec.clock {
+    Loops(period) | RepeatsUntil(period, _) =>
+      @pattern.Pat::silence().slow(period.scale()).same_content(spec.body)
+    Once(_) => false
+  }
 }
 
 ///|
@@ -296,7 +338,7 @@ fn EntryState::retain_if_same(
     Entering(material, origin, due) =>
       if idle_entry(material, spec) {
         None
-      } else if material.start == spec.start && material.end_ == spec.end_ {
+      } else if material.same_span(spec) {
         let (spec, origin) = entering(material, origin, spec, due)
         Some(Entering(spec, origin, due))
       } else {
@@ -331,7 +373,9 @@ fn plan_change(
   match replacement {
     None => Stopping(current, origin, due)
     Some(spec) =>
-      if spec.end_ is Some(_) && spec.start != current.start && spec.start < due {
+      if !(spec.clock is Loops(_)) &&
+        spec.start != current.start &&
+        spec.start < due {
         Finishing(current, origin, due, spec)
       } else {
         Switching(
@@ -348,14 +392,13 @@ fn plan_change(
 /// eligible runtime state. A finite occurrence already in progress cannot be
 /// represented as Entering and therefore cannot later join midway.
 fn entry_for_update(spec : EntrySpec, now : @pattern.Rational) -> EntryState {
-  match spec.end_ {
-    Some(end_) if now >= end_ => Skipped(spec)
-    Some(_) if now > spec.start => Skipped(spec)
-    Some(_) => Entering(spec, spec.start, spec.start)
-    None => {
-      let due = next_unbounded_entry(spec, spec.start, now)
+  match spec.clock {
+    Loops(period) => {
+      let due = spec.next_boundary(spec.start, period, now)
       Entering(spec.entered(due - spec.start), spec.start, due)
     }
+    _ if spec.clock.ended_by(now) || now > spec.start => Skipped(spec)
+    _ => Entering(spec, spec.start, spec.start)
   }
 }
 
@@ -403,8 +446,7 @@ fn PlaybackSnapshot::reconcile_entries(
       Entering(material, origin, due) =>
         match replacement {
           Some(spec) if idle_entry(material, spec) => ()
-          Some(spec) if spec.start != material.start ||
-            spec.end_ != material.end_ =>
+          Some(spec) if !spec.same_span(material) =>
             result.push(entry_for_update(spec, now))
           Some(spec) => {
             let (spec, origin) = entering(material, origin, spec, due)
@@ -454,7 +496,7 @@ fn settle_edit(
   guard edit.due() <= now else { return Some(otherwise) }
   match edit {
     Replace(spec, due) =>
-      if spec.end_ is Some(end_) && end_ <= now {
+      if spec.clock.ended_by(now) {
         None
       } else {
         Some(Current(spec, replacement_origin(current, origin, spec, due)))
@@ -470,10 +512,10 @@ fn settle_entries(
   entries.filter_map(entry => {
     match entry {
       Skipped(_) => Some(entry)
-      Current(material, _) if material.end_ is Some(end_) && end_ <= now => None
+      Current(material, _) if material.clock.ended_by(now) => None
       Current(_, _) => Some(entry)
       Retained(material, _, edit) =>
-        if material.end_ is Some(end_) && end_ <= now {
+        if material.clock.ended_by(now) {
           match edit {
             Replace(spec) => Some(Skipped(spec))
             Remove => None
@@ -482,7 +524,7 @@ fn settle_entries(
           Some(entry)
         }
       Entering(material, origin, due) =>
-        if material.end_ is Some(end_) && end_ <= now {
+        if material.clock.ended_by(now) {
           Some(Skipped(material))
         } else if due <= now {
           Some(Current(material, origin))
@@ -492,7 +534,7 @@ fn settle_entries(
       Switching(material, origin, edit) =>
         settle_edit(material, origin, edit, now, entry)
       Stopping(material, _, due) =>
-        if due <= now || (material.end_ is Some(end_) && end_ <= now) {
+        if due <= now || material.clock.ended_by(now) {
           None
         } else {
           Some(entry)
@@ -542,7 +584,7 @@ fn append_entry_segment(
   arc : @pattern.TimeSpan,
 ) -> Unit {
   let begin = if arc.begin < spec.start { spec.start } else { arc.begin }
-  let end_ = match spec.end_ {
+  let end_ = match spec.clock.end_() {
     Some(end_) if end_ < arc.end_ => end_
     _ => arc.end_
   }

@@ -25,8 +25,8 @@ priv enum ScoreWork {
 ///|
 /// A pattern that plays forever at `tempo`. Its events carry event origins
 /// when it was built from a tracked snapshot.
-pub fn Score::pattern(
-  pattern : @pattern.PlaybackPattern[@score.ScoreEvent],
+pub fn[S] Score::pattern(
+  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
   tempo~ : Tempo,
 ) -> Score {
   {

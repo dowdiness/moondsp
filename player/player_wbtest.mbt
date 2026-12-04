@@ -330,7 +330,9 @@ test "a score with no source text plays and reports no source" {
     id=@identity.PatternNodeId::from_string("generated"),
     docs=[note("generated:60", 60.0), note("generated:67", 67.0)],
   )
-  player.restart(Score::pattern(doc.lower().playback(), tempo=Tempo(120.0)))
+  player.restart(
+    Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(120.0)),
+  )
   assert_eq(player.mode(), Some(Pattern))
   render_blocks(player, 1)
   assert_true(output_energy() > 0.01)
@@ -605,7 +607,9 @@ fn sustained_note_rms(
     content=sound.content(),
   )
   // At 30 BPM the note lasts the whole 8 s cycle.
-  player.restart(Score::pattern(doc.lower().playback(), tempo=Tempo(30.0)))
+  player.restart(
+    Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(30.0)),
+  )
   let from = (from_ms * 48.0).to_int()
   let to = (to_ms * 48.0).to_int()
   let mut sum = 0.0

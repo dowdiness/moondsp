@@ -91,8 +91,8 @@ pub fn Draft::signal_graphs(
   buckets~ : Int32,
 ) -> Array[SignalGraph] {
   let source = match self.analysis {
-    Unchecked(Parsed(source)) | Checked(_, Playable({ source, })) if buckets > 0 =>
-      source
+    Unchecked(Parsed(source)) | Checked(_, Playable({ source, .. })) if buckets >
+      0 => source
     _ => return []
   }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
@@ -159,8 +159,10 @@ fn signal_pattern_window(
   let mut window = @pattern.Rational::from_int(1)
   for trace in traces {
     guard trace.period() is Some(period) else { return max }
-    window = window.lcm(period)
-    guard window <= max else { return max }
+    guard window.lcm(period.cycles()) is Some(next) && next <= max else {
+      return max
+    }
+    window = next
   }
   window
 }

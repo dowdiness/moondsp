@@ -62,7 +62,7 @@ fn score(
   } else {
     @pattern.PatternDoc::stack(id~, docs=parts)
   }
-  PlaybackSnapshot::pattern(doc.lower().playback())
+  PlaybackSnapshot::pattern(doc.lower().looping().unwrap())
 }
 
 ///|
@@ -491,7 +491,9 @@ test "exact pattern origins survive admission and active queries" {
     source_atom=@identity.SourceAtomId::SourceAtomId(epoch, 1L),
     value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=60.0)),
   )
-  let snapshot = PlaybackSnapshot::pattern(doc.lower_tracked().playback())
+  let snapshot = PlaybackSnapshot::pattern(
+    doc.lower_tracked().looping().unwrap(),
+  )
   let state = PlaybackState()
   state.queue(snapshot)
   state.commit_pending(@pattern.Rational::from_int(0))
@@ -517,7 +519,7 @@ test "origin-only edits update retained material provenance" {
       source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
       value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=60.0)),
     )
-    PlaybackSnapshot::pattern(doc.lower_tracked().playback())
+    PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
   }
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let state = PlaybackState()
@@ -547,7 +549,7 @@ test "pending material retains old exact origins until its musical boundary" {
       source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
       value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=note)),
     ).slow(id=@identity.PatternNodeId::from_string("phrase"), factor=scale(3))
-    PlaybackSnapshot::pattern(doc.lower_tracked().playback())
+    PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
   }
   let state = PlaybackState()
   state.queue(exact(1L, 60.0))
@@ -625,7 +627,7 @@ fn accept_layers(
       docs=layers,
     )
   }
-  state.queue(PlaybackSnapshot::pattern(doc.lower().playback()))
+  state.queue(PlaybackSnapshot::pattern(doc.lower().looping().unwrap()))
   state.commit_pending(at)
 }
 

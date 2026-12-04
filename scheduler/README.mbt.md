@@ -331,12 +331,12 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(active_snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(active_snapshot.looping().unwrap()),
   )
   sched.render_block(left, right)
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
   let refused = sched.queue_pattern_snapshot_effect(
-    @scheduler.PlaybackSnapshot::pattern(replacement.playback()),
+    @scheduler.PlaybackSnapshot::pattern(replacement.looping().unwrap()),
     @scheduler.PatternVoiceScope::node(edited),
     @scheduler.ActiveVoiceEffect::Release,
     outcome,

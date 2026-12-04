@@ -14,7 +14,10 @@ test "gate shortens notes without moving onsets or pattern period" {
   assert_eq(events[0].whole.unwrap().end_, @pattern.Rational(1L, 5L))
   assert_eq(events[1].whole.unwrap().begin, @pattern.Rational(1L, 2L))
   assert_eq(events[1].whole.unwrap().end_, @pattern.Rational(7L, 10L))
-  assert_eq(pat.entry_period(), @pattern.Rational::from_int(1))
+  assert_eq(
+    pat.entry_period().map(p => p.cycles()),
+    Some(@pattern.Rational::from_int(1)),
+  )
 }
 
 ///|

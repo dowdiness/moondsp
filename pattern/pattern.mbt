@@ -25,7 +25,7 @@ priv enum EntryScope {
 
 ///|
 priv struct PatMetadata {
-  period : Rational
+  period : Period?
   scope : EntryScope
   content : String
 }
@@ -42,7 +42,7 @@ pub struct Pat[A] {
 ///|
 fn[A] make_pat(
   query : (TimeSpan) -> Array[Event[A]],
-  period : Rational,
+  period : Period?,
   body : PatBody[A],
   scope : EntryScope,
   content : String,
@@ -88,18 +88,12 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
 /// Construct a custom musical-time source with one-cycle entries. The query
 /// must be deterministic for a given span. Use slow/fast to scale source time.
 pub fn[A] Pat::from_query(query : (TimeSpan) -> Array[Event[A]]) -> Pat[A] {
-  make_pat(query, Rational::from_int(1), Opaque([]), Anonymous, "")
+  make_pat(query, Some(Period::one()), Opaque([]), Anonymous, "")
 }
 
 ///|
 pub fn[A] Pat::silence() -> Pat[A] {
-  make_pat(
-    fn(_arc) { [] },
-    Rational::from_int(1),
-    Silence,
-    Anonymous,
-    "silence",
-  )
+  make_pat(fn(_arc) { [] }, Some(Period::one()), Silence, Anonymous, "silence")
 }
 
 ///|
@@ -121,7 +115,7 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
         whole.intersect(arc).map(part => { whole: Some(whole), part, value, })
       })
     },
-    Rational::from_int(1),
+    Some(Period::one()),
     Opaque([]),
     Anonymous,
     content,

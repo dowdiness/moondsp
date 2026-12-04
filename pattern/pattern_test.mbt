@@ -212,17 +212,23 @@ test "rev and sequences repeat after a whole number of cycles" {
   let p = @pattern.Pat::pure(1).slow(scale(3, 2))
   @debug.assert_eq(
     [
-      p.rev().entry_period(),
-      @pattern.sequence([p, @pattern.Pat::pure(2)]).entry_period(),
-      @pattern.sequence_weighted(weighted([(p, 2)])).entry_period(),
-      p.fast(scale(3, 1)).entry_period(),
+      p.rev().entry_period().map(p => p.cycles()),
+      @pattern.sequence([p, @pattern.Pat::pure(2)])
+      .entry_period()
+      .map(p => p.cycles()),
+      @pattern.sequence_weighted(weighted([(p, 2)]))
+      .entry_period()
+      .map(p => p.cycles()),
+      p.fast(scale(3, 1)).entry_period().map(p => p.cycles()),
     ],
-    [r(3, 1), r(3, 1), r(3, 1), r(1, 2)],
+    [Some(r(3, 1)), Some(r(3, 1)), Some(r(3, 1)), Some(r(1, 2))],
   )
   // A stack repeats with its members, which need not fill whole cycles.
   @debug.assert_eq(
-    @pattern.stack([p, @pattern.Pat::pure(2).slow(scale(3, 4))]).entry_period(),
-    r(3, 2),
+    @pattern.stack([p, @pattern.Pat::pure(2).slow(scale(3, 4))])
+    .entry_period()
+    .map(p => p.cycles()),
+    Some(r(3, 2)),
   )
 }
 

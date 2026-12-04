@@ -38,6 +38,61 @@ pub fn[A] PlaybackPattern::entries(self : PlaybackPattern[A]) -> Array[Pat[A]] {
 }
 
 ///|
+pub struct LoopingPattern[S, A] {
+  priv source : S
+  priv playback : PlaybackPattern[A]
+  priv entries : Array[(Pat[A], Period)]
+}
+
+///|
+fn[S, A] looping(
+  source : S,
+  playback : PlaybackPattern[A],
+) -> LoopingPattern[S, A]? {
+  let entries = []
+  for entry in playback.entries() {
+    guard entry.metadata.period.bind(bounded_period) is Some(period) else {
+      return None
+    }
+    entries.push((entry, period))
+  }
+  Some({ source, playback, entries, })
+}
+
+///|
+pub fn[A] TrackedPatternSnapshot::looping(
+  self : TrackedPatternSnapshot[A],
+) -> LoopingPattern[TrackedPatternSnapshot[A], A]? {
+  looping(self, self.playback())
+}
+
+///|
+pub fn[A] UntrackedPatternSnapshot::looping(
+  self : UntrackedPatternSnapshot[A],
+) -> LoopingPattern[UntrackedPatternSnapshot[A], A]? {
+  looping(self, self.playback())
+}
+
+///|
+pub fn[S, A] LoopingPattern::source(self : LoopingPattern[S, A]) -> S {
+  self.source
+}
+
+///|
+pub fn[S, A] LoopingPattern::playback(
+  self : LoopingPattern[S, A],
+) -> PlaybackPattern[A] {
+  self.playback
+}
+
+///|
+pub fn[S, A] LoopingPattern::entries(
+  self : LoopingPattern[S, A],
+) -> Array[(Pat[A], Period)] {
+  self.entries.copy()
+}
+
+///|
 /// This pattern for material that entered `delay` after its origin: its
 /// one-shot signals start there (ADR-0025).
 pub fn[A : WithControls] PlaybackPattern::entered(

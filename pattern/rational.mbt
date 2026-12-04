@@ -149,14 +149,33 @@ pub impl Compare for Rational with fn compare(self : Rational, other : Rational)
 }
 
 ///|
+fn checked_mul(a : Int64, b : Int64) -> Int64? {
+  if a != 0L && b > 9223372036854775807L / a {
+    None
+  } else {
+    Some(a * b)
+  }
+}
+
+///|
 /// The least common multiple of two positive fractions: the shortest span that
 /// whole multiples of both fill.
-pub fn Rational::lcm(self : Rational, other : Rational) -> Rational {
+pub fn Rational::lcm(self : Rational, other : Rational) -> Rational? {
   // For reduced fractions, lcm(p/q, r/s) = lcm(p, r) / gcd(q, s).
-  Rational(
-    self.num / gcd(self.num, other.num) * other.num,
-    gcd(self.den, other.den),
-  )
+  checked_mul(self.num / gcd(self.num, other.num), other.num).map(num => {
+    Rational(num, gcd(self.den, other.den))
+  })
+}
+
+///|
+fn Rational::checked_div(self : Rational, other : Rational) -> Rational? {
+  let left = gcd(self.num, other.num)
+  let right = gcd(self.den, other.den)
+  guard checked_mul(self.num / left, other.den / right) is Some(num) &&
+    checked_mul(self.den / right, other.num / left) is Some(den) else {
+    return None
+  }
+  Some(Rational(num, den))
 }
 
 ///|

@@ -189,21 +189,14 @@ fn TimeMap::coefficients(
 /// The length after which the mapped pattern repeats, given the common
 /// period of its children (`Rational::lcm`). Cycle maps repeat every cycle, so
 /// they also need a whole number of cycles.
-fn TimeMap::period(self : TimeMap, children : Rational) -> Rational {
-  match self {
-    Affine(scale, _) => children / scale
-    MirrorCycles | Slots(_) => children.lcm(Rational::from_int(1))
-  }
-}
-
-///|
-/// `Rational::lcm` of every pattern's period; `pats` is not empty.
-fn[A] periods_lcm(pats : Array[Pat[A]]) -> Rational {
-  let mut period = pats[0].metadata.period
-  for pat in pats[1:] {
-    period = period.lcm(pat.metadata.period)
-  }
-  period
+fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
+  children.bind(children => {
+    match self {
+      Affine(scale, _) =>
+        children.cycles.checked_div(scale).map(cycles => Period::{ cycles, })
+      MirrorCycles | Slots(_) => children.lcm(Period::one())
+    }
+  })
 }
 
 ///|

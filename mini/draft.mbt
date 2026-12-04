@@ -666,8 +666,54 @@ pub fn CompiledPlayback::bpm(self : CompiledPlayback) -> Double {
 pub fn PlaybackInput::compile(
   self : PlaybackInput,
   query_window~ : @pattern.QueryWindow,
-) -> CompiledPlayback raise SourceProblem {
-  parse_tracked_source(self.input, self.sources).admit(query_window).source.lower()
+) -> AdmittedPlayback raise SourceProblem {
+  parse_tracked_source(self.input, self.sources).admit(query_window).admitted
+}
+
+///|
+/// What an admitted input plays: a pattern looping forever, or a song of
+/// tracked sections and whether it repeats.
+pub enum AdmittedMaterial {
+  Loop(
+    @pattern.LoopingPattern[
+      @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+      @score.ScoreEvent,
+    ],
+  )
+  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
+}
+
+///|
+/// An admitted input: its material and the tempo its source declares.
+pub struct AdmittedPlayback {
+  priv material : AdmittedMaterial
+  priv bpm : Double
+}
+
+///|
+pub fn AdmittedPlayback::material(self : AdmittedPlayback) -> AdmittedMaterial {
+  self.material
+}
+
+///|
+pub fn AdmittedPlayback::bpm(self : AdmittedPlayback) -> Double {
+  self.bpm
+}
+
+///|
+fn CompiledPlayback::admitted(
+  self : CompiledPlayback,
+) -> AdmittedPlayback raise SourceProblem {
+  let material : AdmittedMaterial = match self.material {
+    Pattern(snapshot) => {
+      guard snapshot.looping() is Some(looping) else {
+        raise OverLimit(EntryPeriod)
+      }
+      Loop(looping)
+    }
+    Song(song, repeat) => Song(song, repeat)
+  }
+  { material, bpm: self.bpm, }
 }
 
 ///|
@@ -775,7 +821,7 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
   match self {
     Unchecked(parse) => parse
     Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
-    Checked(_, TooCostly(source, _)) | Checked(_, Playable({ source, })) =>
+    Checked(_, TooCostly(source, _)) | Checked(_, Playable({ source, .. })) =>
       Parsed(source)
   }
 }

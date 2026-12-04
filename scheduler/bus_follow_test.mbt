@@ -105,7 +105,7 @@ fn bus_brightness(
     route=_ => 0,
   )
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BUS_BLOCK)
   let right = @moondsp.AudioBuffer::filled(BUS_BLOCK)
@@ -188,7 +188,7 @@ fn bus_first_block_rms(
     0
   })
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower().playback()),
+    @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BUS_BLOCK)
   let right = @moondsp.AudioBuffer::filled(BUS_BLOCK)
@@ -288,7 +288,7 @@ test "the scheduler reports the value each held voice follows, at every block st
   )
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BUS_BLOCK)
   let right = @moondsp.AudioBuffer::filled(BUS_BLOCK)
@@ -347,7 +347,7 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
   )
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BUS_BLOCK)
   let right = @moondsp.AudioBuffer::filled(BUS_BLOCK)
@@ -404,7 +404,7 @@ test "the scheduler keeps signals of different epochs apart even when their seri
   )
   let observer = RecordingObserver::attached(scheduler)
   scheduler.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BUS_BLOCK)
   let right = @moondsp.AudioBuffer::filled(BUS_BLOCK)

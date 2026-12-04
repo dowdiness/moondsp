@@ -25,6 +25,7 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
     Nesting(_) => "nesting"
     PatternExpansion => "pattern-expansion"
     ArrangementExpansion => "arrangement-expansion"
+    EntryPeriod => "entry-period"
     Occurrences => "occurrences"
     EuclideanSteps => "euclidean-steps"
     NotationNodes => "notation-nodes"

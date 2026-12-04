@@ -301,8 +301,7 @@ pub fn Player::compile(
     problem => raise InvalidSource(problem)
   }
   let snapshot = match compiled.material() {
-    Pattern(snapshot) =>
-      @scheduler.PlaybackSnapshot::pattern(snapshot.playback())
+    Loop(looping) => @scheduler.PlaybackSnapshot::pattern(looping)
     Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
   }
   {
