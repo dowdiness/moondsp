@@ -38,6 +38,9 @@ jobs:
       - name: Check a score with the wasm command line
         if: matrix.target == 'native'
         run: moon run cmd/main --target wasm -- check examples/kalimba-garden.mini
+      - name: Render a score with the wasm command line
+        if: matrix.target == 'native'
+        run: moon run cmd/main --target wasm --release -- render --out song.wav tests/cram/fixtures/two-layers.mini
       - name: Set up Node for the allocation check
         if: matrix.target == 'wasm-gc'
         uses: actions/setup-node@v4

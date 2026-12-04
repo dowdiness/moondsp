@@ -1,0 +1,8 @@
+let kick = s("bd ~ sd ~").gain(0.5);
+let keys = note("C4 E4").s("piano_c4").room(0.3);
+song(
+  section("a", 1, kick),
+  section("b", 1, stack(kick, keys)),
+  part("p1", "a"),
+  part("p2", "b")
+)
