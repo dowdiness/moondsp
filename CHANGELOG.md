@@ -162,6 +162,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   controller no longer writes its document: accepted control values carry
   into the document its next edit starts from, as before.
 
+- **Breaking:** the graph vocabulary types are defined once (#349 step 11).
+  `DspNodeKind`, `Channels`, `GraphParam`, `GraphTopologyInputSlot`,
+  `GraphCompileError` and `HotSwapQueueError` live in `graph/vocab` and are
+  re-exported by `dowdiness/moondsp/graph` and `dowdiness/moondsp`; names,
+  constructors and patterns are unchanged, and generated interfaces now show
+  them as `@vocab.*`. `Channels::width()` is public. `graph/vocab` is an
+  implementation package: the architecture boundary check rejects importing
+  it outside `graph/`. The `NodeFoldable`, `NodeStateful` and `NodeEditable`
+  traits and `DspNode::is_foldable`, `fold_value`, `is_stateful`,
+  `can_insert_after` and `can_delete` are removed.
+
 - A compiled graph runs each node's arithmetic from one definition, whether
   or not it has feedback (#349 step 15); feedback graphs run only the nodes
   inside their cycles sample by sample. Every node advances exactly the

@@ -1,86 +1,4 @@
 ///|
-/// Public graph facade wrappers for the raw graph model in
-/// `graph/internal/model`.
-///
-/// These wrappers preserve source compatibility for callers that write
-/// `@graph.DspNode::constant(...)` while keeping the extracted model package
-/// hidden behind the facade.
-#derive(Eq, Debug)
-pub(all) enum DspNodeKind {
-  Constant
-  Oscillator
-  Noise
-  Adsr
-  Biquad
-  Delay
-  Gain
-  Mul
-  Mix
-  Clip
-  Output
-  Pan
-  StereoMixDown
-  SamplePlayer
-}
-
-///|
-pub extend DspNodeKind with Eq::{not_equal, equal}
-
-///|
-pub extend DspNodeKind with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-#derive(Eq, Debug)
-pub(all) enum Channels {
-  Mono
-  Stereo
-}
-
-///|
-pub extend Channels with Eq::{not_equal, equal}
-
-///|
-pub extend Channels with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-/// Runtime-updatable numeric graph parameters, named by what they set.
-#derive(Eq, Debug)
-pub(all) enum GraphParam {
-  Value
-  Frequency
-  Amount
-  Position
-  Threshold
-  Cutoff
-  Q
-  Feedback
-  DelayTime
-  Attack
-  Decay
-  Sustain
-  Release
-  Number
-  Pitch
-  Speed
-  Begin
-  End
-}
-
-///|
-pub extend GraphParam with Eq::{not_equal, equal}
-
-///|
-pub extend GraphParam with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub impl Show for GraphParam with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend GraphParam with Show::{to_string, output}
-
-///|
 /// A graph node whose inputs name other nodes. Only `GraphDocument::of`
 /// checks the names.
 pub struct DspNode {
@@ -125,7 +43,7 @@ fn DspNode::check_params(
   name : String,
 ) -> Unit raise GraphDocumentError {
   if @model.invalid_param(self.body) is Some((param, value)) {
-    raise InvalidParamValue(name, graph_param_from_model(param), value)
+    raise InvalidParamValue(name, param, value)
   }
 }
 
@@ -140,7 +58,7 @@ pub extend DspNode with Eq::{not_equal, equal}
 
 ///|
 pub fn DspNode::kind(self : DspNode) -> DspNodeKind {
-  dsp_node_kind_from_model(self.body.kind())
+  self.body.kind()
 }
 
 ///|
@@ -182,11 +100,11 @@ pub fn DspNode::sample_player(
   number~ : Double,
   pitch~ : Double,
   speed~ : Double,
-  begin~ : Double = 0.0,
-  end~ : Double = 1.0,
+  begin? : Double,
+  end? : Double,
 ) -> DspNode {
   {
-    body: @model.DspNode::sample_player(number~, pitch~, speed~, begin~, end~),
+    body: @model.DspNode::sample_player(number~, pitch~, speed~, begin?, end?),
     inputs: [],
   }
 }
@@ -224,11 +142,11 @@ pub fn DspNode::biquad(
 pub fn DspNode::delay(
   input~ : String,
   max_delay~ : Double,
-  delay~ : Double = max_delay,
-  feedback~ : Double = 0.0,
+  delay? : Double,
+  feedback? : Double,
 ) -> DspNode {
   {
-    body: @model.DspNode::delay(input=0, max_delay~, delay~, feedback~),
+    body: @model.DspNode::delay(input=0, max_delay~, delay?, feedback?),
     inputs: [input],
   }
 }
@@ -287,88 +205,4 @@ pub fn DspNode::pan(input : String, position : Double) -> DspNode {
 /// upstream node.
 pub fn DspNode::stereo_mixdown(input : String) -> DspNode {
   { body: @model.DspNode::stereo_mixdown(0), inputs: [input], }
-}
-
-///|
-fn dsp_node_kind_from_model(kind : @model.DspNodeKind) -> DspNodeKind {
-  match kind {
-    @model.DspNodeKind::Constant => DspNodeKind::Constant
-    @model.DspNodeKind::Oscillator => DspNodeKind::Oscillator
-    @model.DspNodeKind::Noise => DspNodeKind::Noise
-    @model.DspNodeKind::Adsr => DspNodeKind::Adsr
-    @model.DspNodeKind::Biquad => DspNodeKind::Biquad
-    @model.DspNodeKind::Delay => DspNodeKind::Delay
-    @model.DspNodeKind::Gain => DspNodeKind::Gain
-    @model.DspNodeKind::Mul => DspNodeKind::Mul
-    @model.DspNodeKind::Mix => DspNodeKind::Mix
-    @model.DspNodeKind::Clip => DspNodeKind::Clip
-    @model.DspNodeKind::Output => DspNodeKind::Output
-    @model.DspNodeKind::Pan => DspNodeKind::Pan
-    @model.DspNodeKind::StereoMixDown => DspNodeKind::StereoMixDown
-    @model.DspNodeKind::SamplePlayer => DspNodeKind::SamplePlayer
-  }
-}
-
-///|
-fn channels_from_model(channels : @model.Channels) -> Channels {
-  match channels {
-    @model.Channels::Mono => Channels::Mono
-    @model.Channels::Stereo => Channels::Stereo
-  }
-}
-
-///|
-fn Channels::to_model(self : Channels) -> @model.Channels {
-  match self {
-    Mono => @model.Channels::Mono
-    Stereo => @model.Channels::Stereo
-  }
-}
-
-///|
-fn GraphParam::to_model(self : GraphParam) -> @model.GraphParam {
-  match self {
-    Value => @model.GraphParam::Value
-    Frequency => @model.GraphParam::Frequency
-    Amount => @model.GraphParam::Amount
-    Position => @model.GraphParam::Position
-    Threshold => @model.GraphParam::Threshold
-    Cutoff => @model.GraphParam::Cutoff
-    Q => @model.GraphParam::Q
-    Feedback => @model.GraphParam::Feedback
-    DelayTime => @model.GraphParam::DelayTime
-    Attack => @model.GraphParam::Attack
-    Decay => @model.GraphParam::Decay
-    Sustain => @model.GraphParam::Sustain
-    Release => @model.GraphParam::Release
-    Number => @model.GraphParam::Number
-    Pitch => @model.GraphParam::Pitch
-    Speed => @model.GraphParam::Speed
-    Begin => @model.GraphParam::Begin
-    End => @model.GraphParam::End
-  }
-}
-
-///|
-fn graph_param_from_model(param : @model.GraphParam) -> GraphParam {
-  match param {
-    Value => GraphParam::Value
-    Frequency => GraphParam::Frequency
-    Amount => GraphParam::Amount
-    Position => GraphParam::Position
-    Threshold => GraphParam::Threshold
-    Cutoff => GraphParam::Cutoff
-    Q => GraphParam::Q
-    Feedback => GraphParam::Feedback
-    DelayTime => GraphParam::DelayTime
-    Attack => GraphParam::Attack
-    Decay => GraphParam::Decay
-    Sustain => GraphParam::Sustain
-    Release => GraphParam::Release
-    Number => GraphParam::Number
-    Pitch => GraphParam::Pitch
-    Speed => GraphParam::Speed
-    Begin => GraphParam::Begin
-    End => GraphParam::End
-  }
 }

@@ -21,11 +21,7 @@ pub fn GraphBuilder::document(
   let names = FixedArray::makei(self.nodes_.length(), i => "n\{i}")
   for index, node in self.nodes_ {
     if @model.invalid_param(node) is Some((param, value)) {
-      raise InvalidParamValue(
-        names[index],
-        graph_param_from_model(param),
-        value,
-      )
+      raise InvalidParamValue(names[index], param, value)
     }
   }
   { raw: @authoring.GraphDocument(names, self.nodes_.copy()), }

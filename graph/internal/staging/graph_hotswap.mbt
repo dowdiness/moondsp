@@ -41,26 +41,6 @@ struct DspHotSwap {
 }
 
 ///|
-/// Failure reason for result-typed hot-swap queue APIs.
-#derive(Debug)
-pub(all) enum HotSwapQueueError {
-  SampleRateMismatch(Double, Double)
-  BlockCapacityMismatch(Int32, Int32)
-  ChannelMismatch(Channels, Channels)
-}
-
-///|
-pub extend HotSwapQueueError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub impl Show for HotSwapQueueError with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend HotSwapQueueError with Show::{to_string, output}
-
-///|
 /// Create a hot-swap wrapper around an active compiled graph.
 pub fn DspHotSwap::from_graph(
   active : @runtime.CompiledGraph,

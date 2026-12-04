@@ -1,0 +1,108 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/graph/vocab"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror GraphCompileError {
+  MissingOutput
+  MultipleOutputs
+  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
+  UnreachableNode(String)
+  InvalidFeedbackEdge(String, String, Int32)
+  DuplicateFeedbackInput(String, GraphTopologyInputSlot)
+  WrongChannels(String, Channels, Channels)
+}
+pub fn GraphCompileError::output(Self, &Logger) -> Unit
+pub fn GraphCompileError::to_repr(Self) -> @debug.Repr
+pub fn GraphCompileError::to_string(Self) -> String
+pub impl Show for GraphCompileError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Channels {
+  Mono
+  Stereo
+}
+pub fn Channels::equal(Self, Self) -> Bool
+pub fn Channels::not_equal(Self, Self) -> Bool
+pub fn Channels::to_repr(Self) -> @debug.Repr
+pub fn Channels::width(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DspNodeKind {
+  Constant
+  Oscillator
+  Noise
+  Adsr
+  Biquad
+  Delay
+  Gain
+  Mul
+  Mix
+  Clip
+  Output
+  Pan
+  StereoMixDown
+  SamplePlayer
+}
+pub fn DspNodeKind::equal(Self, Self) -> Bool
+pub fn DspNodeKind::not_equal(Self, Self) -> Bool
+pub fn DspNodeKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphParam {
+  Value
+  Frequency
+  Amount
+  Position
+  Threshold
+  Cutoff
+  Q
+  Feedback
+  DelayTime
+  Attack
+  Decay
+  Sustain
+  Release
+  Number
+  Pitch
+  Speed
+  Begin
+  End
+}
+pub fn GraphParam::equal(Self, Self) -> Bool
+pub fn GraphParam::not_equal(Self, Self) -> Bool
+pub fn GraphParam::output(Self, &Logger) -> Unit
+pub fn GraphParam::to_repr(Self) -> @debug.Repr
+pub fn GraphParam::to_string(Self) -> String
+pub impl Show for GraphParam
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphTopologyInputSlot {
+  Input0
+  Input1
+}
+pub fn GraphTopologyInputSlot::equal(Self, Self) -> Bool
+pub fn GraphTopologyInputSlot::not_equal(Self, Self) -> Bool
+pub fn GraphTopologyInputSlot::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug)
+pub(all) enum HotSwapQueueError {
+  SampleRateMismatch(Double, Double)
+  BlockCapacityMismatch(Int32, Int32)
+  ChannelMismatch(Channels, Channels)
+}
+pub fn HotSwapQueueError::output(Self, &Logger) -> Unit
+pub fn HotSwapQueueError::to_repr(Self) -> @debug.Repr
+pub fn HotSwapQueueError::to_string(Self) -> String
+pub impl Show for HotSwapQueueError
+
+// Type aliases
+
+// Traits

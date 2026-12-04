@@ -152,7 +152,7 @@ pub extend ParamTargetError with @moonbitlang/core/debug.Debug::{to_repr}
 pub fn AnalyzedGraph::param_target(
   self : AnalyzedGraph,
   name : String,
-  param : @model.GraphParam,
+  param : @vocab.GraphParam,
 ) -> Result[@model.ParamTarget, ParamTargetError] {
   let node = self.position(name)
   guard node >= 0 else { return Err(UnknownNode) }
@@ -171,7 +171,7 @@ pub fn AnalyzedGraph::adsr_authoring_indices(
 ) -> FixedArray[Int32] {
   let result = FixedArray::make(self.template.length(), -1)
   let n = for i in 0..<self.template.length(); count = 0 {
-    if self.template[i].kind() is @model.DspNodeKind::Adsr &&
+    if self.template[i].kind() is @vocab.DspNodeKind::Adsr &&
       self.index_map[i] >= 0 {
       result[count] = i
       continue count + 1

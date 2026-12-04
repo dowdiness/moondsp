@@ -4,6 +4,7 @@ package "dowdiness/moondsp/graph/internal/authoring"
 import {
   "dowdiness/moondsp/graph/internal/model",
   "dowdiness/moondsp/graph/internal/template",
+  "dowdiness/moondsp/graph/vocab",
   "dowdiness/moondsp/identity",
 }
 
@@ -28,7 +29,7 @@ pub fn GraphDocument::nodes(Self) -> Array[@model.DspNode]
 pub fn GraphDocument::position(Self, String) -> Int32
 pub fn GraphDocument::replace(Self, Int32, @model.DspNode) -> Self
 pub fn GraphDocument::revision(Self) -> @identity.Revision
-pub fn GraphDocument::with_params(Self, Array[(Int32, @model.GraphParam, Double)]) -> Self
+pub fn GraphDocument::with_params(Self, Array[(Int32, @vocab.GraphParam, Double)]) -> Self
 
 // Type aliases
 

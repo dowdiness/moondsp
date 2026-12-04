@@ -129,7 +129,7 @@ fn[K] WrittenControls::fold(
   slots : SlotTable[K],
 ) -> @authoring.GraphDocument {
   guard self.count > 0 else { return document }
-  let params : Array[(Int32, @model.GraphParam, Double)] = []
+  let params : Array[(Int32, GraphParam, Double)] = []
   for index in 0..<self.count {
     let slot = self.order[index]
     guard slots.row(slot) is Some(targets) else { continue }

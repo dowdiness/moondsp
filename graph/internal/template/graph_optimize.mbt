@@ -11,9 +11,9 @@ fn has_runtime_control_identity(node : @model.DspNode) -> Bool {
 }
 
 ///|
-/// Apply optimizer-specific folding policy without changing the public
-/// NodeFoldable contract. Nodes with authored runtime parameters preserve
-/// their control identity instead of folding to Constant.
+/// Apply optimizer-specific folding policy on top of `node_is_foldable`.
+/// Nodes with authored runtime parameters preserve their control identity
+/// instead of folding to Constant.
 fn is_optimizer_fold_candidate(node : @model.DspNode) -> Bool {
   @model.node_is_foldable(node) && !has_runtime_control_identity(node)
 }
@@ -84,7 +84,7 @@ fn eliminate_dead(
   let reachable = FixedArray::make(n, false)
   // Walk backward from all output nodes
   for i = n - 1; i >= 0; i = i - 1 {
-    if nodes[i].kind() is @model.DspNodeKind::Output {
+    if nodes[i].kind() is @vocab.DspNodeKind::Output {
       mark_reachable(nodes, reachable, i)
     }
   }
