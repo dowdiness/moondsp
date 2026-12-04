@@ -31,8 +31,6 @@ fn count_signal(
 }
 
 ///|
-/// A player with both observers on, rendered `warm_up` blocks after `setup`,
-/// which must leave it in a state `expected` accepts and that rendering keeps.
 fn prepare(
   setup : (@player.Player) -> Unit raise,
   expected : (@player.PlayState) -> Bool,
@@ -73,7 +71,6 @@ pub fn prepare_silent_pattern() -> Unit {
 }
 
 ///|
-/// A song rendered past its end, through its release and reverb tails.
 pub fn prepare_ended_song() -> Unit {
   prepare(
     player => {
@@ -115,8 +112,6 @@ pub fn prepare_paused() -> Unit {
 }
 
 ///|
-/// Render `blocks` blocks of the prepared player in its prepared state and
-/// return their total magnitude plus the sample position reached.
 pub fn render_player(blocks : Int32) -> Double {
   guard prepared.val is Some(player) && expected_state.val is Some(state) else {
     abort("nothing prepared")

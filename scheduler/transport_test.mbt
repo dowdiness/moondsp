@@ -134,24 +134,49 @@ test "audio starts and releases at exact samples within a block" {
 }
 
 ///|
-test "fractional onset rounded across a block survives a tempo edit exactly once" {
-  let (sched, _, left, right) = transport_fixture()
-  let pat = single_span(
-    @pattern.Rational(255L, 192000L),
-    @pattern.Rational::from_int(1),
-  )
-  sched.accept_playback_snapshot(pat)
-  sched.render_block(left, right)
-  assert_eq(sched.active_note_count(), 0)
-  for i in 0..<128 {
-    assert_eq(left.get(i), 0.0)
-  }
-  sched.set_tempo(@scheduler.Tempo::from_bpm(60.0).unwrap()).unwrap()
-  sched.render_block(left, right)
-  assert_true(left.get(0) > 0.0)
-  assert_eq(sched.active_note_count(), 1)
-  sched.render_block(left, right)
-  assert_eq(sched.active_note_count(), 1)
+fn ceil_div(a : Int64, b : Int64) -> Int64 {
+  (a + b - 1L) / b
+}
+
+///|
+test "a note sounds once, from the first sample at or after its onset, across blocks and a tempo edit" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
+    let (den, num, milli) = values
+    let den = (den % 749251U).to_uint64().reinterpret_as_int64() + 750L
+    let num = num.to_uint64().reinterpret_as_int64() % (den / 750L)
+    let milli = (milli % 180001U).to_uint64().reinterpret_as_int64() + 60000L
+    let scale = 11520000000L
+    let first = 128L * 120000L
+    let expected = if num * scale < first * den {
+      ceil_div(num * scale, den * 120000L)
+    } else {
+      128L + ceil_div(num * scale - first * den, den * milli)
+    }
+    let (sched, _, left, right) = transport_fixture()
+    let onset = @pattern.Rational(num, den)
+    sched.accept_playback_snapshot(
+      single_span(onset, onset + @pattern.Rational::from_int(1)),
+    )
+    let mut sounded = None
+    for block in 0..<10 {
+      sched.render_block(left, right)
+      if block == 0 {
+        sched
+        .set_tempo(
+          @scheduler.Tempo::from_bpm(milli.to_double() / 1000.0).unwrap(),
+        )
+        .unwrap()
+      }
+      for i in 0..<128 {
+        if sounded is None && left.get(i) > 0.0 {
+          sounded = Some(block.to_int64() * 128L + i.to_int64())
+        }
+      }
+    }
+    assert_eq(sounded, Some(expected))
+    assert_eq(sched.active_note_count(), 1)
+    true
+  })
 }
 
 ///|

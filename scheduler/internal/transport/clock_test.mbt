@@ -168,8 +168,6 @@ test "parsed block spans are total across transport bounds and ignore live ancho
 const RATE_SCALE : Int64 = 11520000000L
 
 ///|
-/// The playhead's exact position is `ticks / RATE_SCALE`, in lowest terms,
-/// as its scalars and its clock both read it.
 fn at_position(head : @transport.Playhead, ticks : BigInt) -> Bool {
   let num = head.position_num()
   let den = head.position_den()
@@ -219,7 +217,6 @@ test "an advance past the representable range reports it and moves nothing" {
   let limit = BigInt::from_int64(9223372036854775807L)
   @qc.quick_check_fn_error((values : (UInt32, Array[UInt32])) => {
     let (milli, counts) = values
-    // Fast tempos reach the end of the range in a few thousand large steps.
     let milli = 500000 + (milli % 500001U).reinterpret_as_int()
     let tempo = @transport.Tempo::from_bpm(milli.to_double() / 1000.0).unwrap()
     let head = @transport.Playhead(
@@ -263,22 +260,33 @@ fn advanced(clock : @transport.Clock, count : UInt32) -> @transport.Clock {
 
 ///|
 test "an assigned playhead stands exactly where its clock stands" {
-  let head = @transport.Playhead(
-    @transport.Clock::at_start(
-      @transport.Tempo::from_bpm(120.0).unwrap(),
-      48000.0,
-    ).unwrap(),
-  )
-  let other = advanced(
-    @transport.Clock::at_start(
-      @transport.Tempo::from_bpm(90.0).unwrap(),
-      44100.0,
-    ).unwrap(),
-    44100U,
-  )
-  head.assign(other)
-  assert_true(head.clock() == other)
-  assert_true(
-    head.position(head.sample()).unwrap() == @pattern.Rational(3L, 8L),
-  )
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt32)) => {
+    let (rate, milli, count, other) = values
+    let clock = advanced(
+      @transport.Clock::at_start(
+        @transport.Tempo::from_bpm(
+          ((milli % 1000000U).reinterpret_as_int() + 1).to_double() / 1000.0,
+        ).unwrap(),
+        ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
+      ).unwrap(),
+      count % 100000000U,
+    )
+    let head = @transport.Playhead(
+      @transport.Clock::at_start(
+        @transport.Tempo::from_bpm(120.0).unwrap(),
+        ((other % 384000U).reinterpret_as_int() + 1).to_double(),
+      ).unwrap(),
+    )
+    head.assign(clock)
+    assert_true(head.clock() == clock)
+    assert_true(
+      head.position(head.sample()).unwrap() ==
+      clock.position(clock.sample()).unwrap(),
+    )
+    assert_true(
+      @pattern.Rational(head.position_num(), head.position_den()) ==
+      clock.position(clock.sample()).unwrap(),
+    )
+    true
+  })
 }

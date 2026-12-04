@@ -152,8 +152,6 @@ check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well.
 check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|graph|voice))$'
-# The player probes drive the platform-free player with standard sounds and
-# observers, so they reach what its public API takes.
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render))$'

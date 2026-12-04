@@ -37,8 +37,6 @@ pub fn PatternScheduler::skipped_material_change_count(
 }
 
 ///|
-/// Commit queued playback at musical position `num / den`. Idle playback has
-/// nothing to commit, so it constructs nothing.
 fn PatternScheduler::commit_pending_at(
   self : PatternScheduler,
   num : Int64,

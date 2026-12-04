@@ -48,9 +48,6 @@ pub fn Tempo::bpm(self : Tempo) -> Double {
 const BEATS_PER_CYCLE : Int64 = 4L
 
 ///|
-/// One affine segment anchored at a sample. Position ticks use
-/// sample_rate * 60000 * BEATS_PER_CYCLE per cycle, so edits do not
-/// accumulate denominators.
 #derive(Eq, Debug)
 pub struct Clock {
   priv sample : Int64
@@ -89,14 +86,11 @@ pub fn Clock::at_start(
 const MAX_TIME : Int64 = 9223372036854775807L
 
 ///|
-/// Whether `a + b` falls outside `-MAX_TIME..=MAX_TIME`.
 fn add_overflows(a : Int64, b : Int64) -> Bool {
   (b > 0L && a > MAX_TIME - b) || (b < 0L && a < -MAX_TIME - b)
 }
 
 ///|
-/// Whether `a * b` falls outside `-MAX_TIME..=MAX_TIME`. Excluding
-/// Int64::min keeps abs and negation representable.
 fn mul_overflows(a : Int64, b : Int64) -> Bool {
   let min = -MAX_TIME - 1L
   if a == min || b == min {
@@ -145,9 +139,6 @@ pub fn Clock::reset(self : Clock) -> Clock {
 }
 
 ///|
-/// The moving end of a clock: the scheduler's own position, which it advances
-/// block by block without constructing anything. Read it through scalars, or
-/// take a `Clock` of where it stands.
 pub struct Playhead {
   priv mut sample : Int64
   priv mut ticks : Int64
@@ -166,7 +157,6 @@ pub fn Playhead::Playhead(clock : Clock) -> Playhead {
 }
 
 ///|
-/// Stand where `from` stands, at its tempo and sample rate.
 pub fn Playhead::assign(self : Playhead, from : Clock) -> Unit {
   self.sample = from.sample
   self.ticks = from.ticks
@@ -175,8 +165,6 @@ pub fn Playhead::assign(self : Playhead, from : Clock) -> Unit {
 }
 
 ///|
-/// Move `count` samples forward. When the new position is unrepresentable,
-/// return why and stay where it is.
 pub fn Playhead::advance(self : Playhead, count : UInt32) -> TransportError? {
   let count = count.to_uint64().reinterpret_as_int64()
   guard !add_overflows(self.sample, count) &&
@@ -194,7 +182,6 @@ pub fn Playhead::advance(self : Playhead, count : UInt32) -> TransportError? {
 }
 
 ///|
-/// A clock standing where this playhead stands.
 pub fn Playhead::clock(self : Playhead) -> Clock {
   {
     sample: self.sample,
@@ -215,20 +202,16 @@ pub fn Playhead::bpm(self : Playhead) -> Double {
 }
 
 ///|
-/// Current zero-based musical cycle position.
 pub fn Playhead::cycle_position(self : Playhead) -> Double {
   self.ticks.to_double() / self.scale.to_double()
 }
 
 ///|
-/// The exact current position is `position_num() / position_den()`, in
-/// lowest terms with a positive denominator.
 pub fn Playhead::position_num(self : Playhead) -> Int64 {
   self.ticks / gcd(self.ticks, self.scale)
 }
 
 ///|
-/// See `position_num`.
 pub fn Playhead::position_den(self : Playhead) -> Int64 {
   self.scale / gcd(self.ticks, self.scale)
 }
@@ -250,15 +233,12 @@ pub fn Playhead::sample_at(
 }
 
 ///|
-/// Whether the position at `to`, which is not before `sample`, is
-/// representable on the segment through `(sample, ticks)` at `milli`.
 fn reaches(sample : Int64, ticks : Int64, milli : Int64, to : Int64) -> Bool {
   let elapsed = to - sample
   !mul_overflows(elapsed, milli) && !add_overflows(ticks, elapsed * milli)
 }
 
 ///|
-/// The position at `to` in ticks; `reaches` must hold.
 fn ticks_at(sample : Int64, ticks : Int64, milli : Int64, to : Int64) -> Int64 {
   ticks + (to - sample) * milli
 }
