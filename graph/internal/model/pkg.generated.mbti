@@ -77,9 +77,12 @@ pub(all) enum ParamDomain {
   NonNegative
   UnitInterval
   Positive
+  QFactor
   Cutoff
   Feedback
   DelayTime(Double)
+  SampleNumber
+  SliceFraction
 }
 pub fn ParamDomain::admits_at(Self, Double, @dsp.SampleRate) -> Bool
 pub fn ParamDomain::contains(Self, Double, @dsp.SampleRate) -> Bool

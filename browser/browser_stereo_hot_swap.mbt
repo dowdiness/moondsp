@@ -70,13 +70,14 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
     Some(r) => r
     None => return set_browser_compile_error("compiled_stereo_hot_swap.queue")
   }
-  match hot_swap.queue_swap(replacement) {
-    Ok(_) => {
+  try hot_swap.queue_swap(replacement) catch {
+    error =>
+      set_browser_hot_swap_queue_error("compiled_stereo_hot_swap.queue", error)
+  } noraise {
+    _ => {
       clear_browser_error()
       true
     }
-    Err(error) =>
-      set_browser_hot_swap_queue_error("compiled_stereo_hot_swap.queue", error)
   }
 }
 

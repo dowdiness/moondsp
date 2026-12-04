@@ -18,11 +18,11 @@ priv enum CompiledNode {
   )
   Noise(Noise)
   SamplePlayer(
-    mut number~ : Double,
+    mut number~ : @dsp.SampleNumber,
     mut pitch~ : Double,
     mut speed~ : Double,
-    mut begin~ : Double,
-    mut end~ : Double,
+    mut begin~ : @dsp.SliceFraction,
+    mut end~ : @dsp.SliceFraction,
     player~ : @dsp.SamplePlayer,
   )
   Adsr(
@@ -90,11 +90,11 @@ fn compile_node(
     Noise(seed~) => Noise(Noise(seed))
     SamplePlayer(number~, pitch~, speed~, begin~, end~) =>
       SamplePlayer(
-        number~,
+        number=@dsp.SampleNumber::or_abort(number),
         pitch~,
         speed~,
-        begin~,
-        end~,
+        begin=@dsp.SliceFraction::or_abort(begin),
+        end=@dsp.SliceFraction::or_abort(end),
         player=@dsp.SamplePlayer(samples),
       )
     Adsr(attack~, decay~, sustain~, release~) => {
@@ -196,11 +196,14 @@ fn CompiledNode::assign(
     (Constant(_) as node, Value) => node.value = value
     (Oscillator(_) as node, Frequency) =>
       node.step = @dsp.PhaseStep::or_abort(value, sample_rate)
-    (SamplePlayer(_) as node, Number) => node.number = value
+    (SamplePlayer(_) as node, Number) =>
+      node.number = @dsp.SampleNumber::or_abort(value)
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
     (SamplePlayer(_) as node, Speed) => node.speed = value
-    (SamplePlayer(_) as node, Begin) => node.begin = value
-    (SamplePlayer(_) as node, End) => node.end = value
+    (SamplePlayer(_) as node, Begin) =>
+      node.begin = @dsp.SliceFraction::or_abort(value)
+    (SamplePlayer(_) as node, End) =>
+      node.end = @dsp.SliceFraction::or_abort(value)
     (Adsr(env~, ..) as node, Attack | Decay | Sustain | Release) => {
       match param {
         Attack => node.attack = @dsp.StageLength::or_abort(value, sample_rate)
@@ -261,11 +264,11 @@ fn CompiledNode::reset(
       SamplePlayer(player~, ..) as node,
       SamplePlayer(number~, pitch~, speed~, begin~, end~),
     ) => {
-      node.number = number
+      node.number = @dsp.SampleNumber::or_abort(number)
       node.pitch = pitch
       node.speed = speed
-      node.begin = begin
-      node.end = end
+      node.begin = @dsp.SliceFraction::or_abort(begin)
+      node.end = @dsp.SliceFraction::or_abort(end)
       player.reset()
     }
     (Adsr(env~, ..) as node, Adsr(attack~, decay~, sustain~, release~)) => {

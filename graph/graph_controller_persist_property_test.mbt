@@ -246,7 +246,11 @@ fn persist_rig(
     set_all: writes => {
       controller.set_all(staged(key => controller.slot(key), writes))
     },
-    queue: edits => controller.queue_topology_edits(edits),
+    queue: edits => {
+      Ok(controller.queue_topology_edits(edits)) catch {
+        error => Err(error)
+      }
+    },
   }
 }
 

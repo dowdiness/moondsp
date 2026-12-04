@@ -370,10 +370,27 @@ fn param_runs(rig : ParamRig, gated : Bool) -> Array[Double] {
 }
 
 ///|
+/// A value of `param` from `low` to `high`; a whole one for `Number`.
+fn ChannelsGen::param_between(
+  self : ChannelsGen,
+  param : @graph.GraphParam,
+  low : Double,
+  high : Double,
+) -> Double {
+  if param is Number {
+    let least = low.to_int()
+    (least + self.next(high.to_int() - least + 1)).to_double()
+  } else {
+    self.between(low, high)
+  }
+}
+
+///|
 fn param_default(case : ParamCase, param : @graph.GraphParam) -> Double {
   for entry in case.params {
     if entry.0 == param {
-      return (entry.1 + entry.2) / 2.0
+      let middle = (entry.1 + entry.2) / 2.0
+      return if param is Number { middle.floor() } else { middle }
     }
   }
   abort("no default")
@@ -398,7 +415,7 @@ fn setting_matches_authoring(seed : Int32) -> Bool raise {
   for case in param_cases() {
     for entry in case.params {
       let (param, low, high) = entry
-      let value = gen.between(low, high)
+      let value = gen.param_between(param, low, high)
       let place = ParamPlace::random(gen)
       let defaults = p => param_default(case, p)
       let authored = param_rig(
@@ -462,7 +479,7 @@ fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
       guard (listed && bound is Ok(_)) ||
         (
           !listed &&
-          bound is Err(InvalidParamForNode(node, rejected)) &&
+          bound is Err(InvalidParamForNode(0, node, rejected)) &&
           node == "node" &&
           rejected == param
         ) else {

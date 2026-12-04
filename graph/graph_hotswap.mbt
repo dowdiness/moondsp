@@ -56,18 +56,16 @@ fn[K] DspHotSwap::newest(self : DspHotSwap[K]) -> Dsp[K] {
 /// addressing the keys of the graph the hot swap was made from: one the
 /// replacement does not bind reports `UnknownKey`.
 ///
-/// Returns an error when the replacement graph is incompatible with the active
-/// graph's compile-time sample rate, block capacity or channel count.
+/// Raises when the replacement graph's compile-time sample rate, block
+/// capacity or channel count differs from the active graph's, changing
+/// nothing.
 pub fn[K : Eq] DspHotSwap::queue_swap(
   self : DspHotSwap[K],
   next : Dsp[K],
-) -> Result[Unit, HotSwapQueueError] {
+) -> Unit raise HotSwapQueueError {
   self.settle()
-  let result = self.raw.queue_swap(next.raw)
-  if result is Ok(_) {
-    self.pending = Some(next.rekeyed(self.active.slots.keys))
-  }
-  result
+  self.raw.queue_swap(next.raw)
+  self.pending = Some(next.rekeyed(self.active.slots.keys))
 }
 
 ///|

@@ -239,7 +239,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
     mono(sine, context),
     crossfade_samples=blocks * 128,
   )
-  guard swap.queue_swap(mono(saw, context)) is Ok(_) else { abort("swap") }
+  swap.queue_swap(mono(saw, context)) catch {
+    _ => abort("swap")
+  }
   let panned = (nodes : Array[(String, @graph.DspNode)], position : Double) => {
     stereo(
       [
@@ -254,8 +256,8 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
     panned(sine, -0.5),
     crossfade_samples=blocks * 128,
   )
-  guard stereo_swap.queue_swap(panned(saw, 0.5)) is Ok(_) else {
-    abort("stereo swap")
+  stereo_swap.queue_swap(panned(saw, 0.5)) catch {
+    _ => abort("stereo swap")
   }
   let out = swap.left()
   let left = stereo_swap.left()

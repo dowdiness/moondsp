@@ -244,11 +244,11 @@ fn sample_player_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  number : Double,
+  number : @dsp.SampleNumber,
   pitch : Double,
   speed : Double,
-  begin : Double,
-  end : Double,
+  begin : @dsp.SliceFraction,
+  end : @dsp.SliceFraction,
 ) -> Unit {
   for i in from..<until {
     output.set(i, player.tick(number~, pitch~, speed~, begin~, end~))

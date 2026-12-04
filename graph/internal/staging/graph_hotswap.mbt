@@ -82,28 +82,29 @@ pub fn DspHotSwap::right(self : DspHotSwap) -> AudioBuffer {
 /// during a fade replaces the next graph while retaining the currently
 /// playing graph as the old side.
 ///
-/// Returns an error when the replacement graph is incompatible with the active
-/// graph's compile-time sample rate, block capacity or channel count.
+/// Raises when the replacement graph's compile-time sample rate, block
+/// capacity or channel count differs from the active graph's.
 pub fn DspHotSwap::queue_swap(
   self : DspHotSwap,
   next : @runtime.CompiledGraph,
-) -> Result[Unit, HotSwapQueueError] {
+) -> Unit raise HotSwapQueueError {
   let old = match self.state {
     Playing(active) => active
     Switching(prepared) => prepared.old
   }
   if old.compile_sample_rate() != next.compile_sample_rate() {
-    return Err(
-      SampleRateMismatch(old.compile_sample_rate(), next.compile_sample_rate()),
+    raise SampleRateMismatch(
+      old.compile_sample_rate(),
+      next.compile_sample_rate(),
     )
   }
   let old_capacity = old.compiled_buffer_capacity()
   let next_capacity = next.compiled_buffer_capacity()
   if old_capacity != next_capacity {
-    return Err(BlockCapacityMismatch(old_capacity, next_capacity))
+    raise BlockCapacityMismatch(old_capacity, next_capacity)
   }
   if old.channels() != next.channels() {
-    return Err(ChannelMismatch(old.channels(), next.channels()))
+    raise ChannelMismatch(old.channels(), next.channels())
   }
   let mode = if self.crossfade_samples > 0 {
     GraphSwapMode::Crossfade({ length: self.crossfade_samples, position: 0, })
@@ -111,7 +112,6 @@ pub fn DspHotSwap::queue_swap(
     GraphSwapMode::Cut
   }
   self.state = Switching({ old, next, mode, completion: Playing(next), })
-  Ok(())
 }
 
 ///|

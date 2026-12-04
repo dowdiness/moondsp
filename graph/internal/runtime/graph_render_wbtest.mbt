@@ -63,6 +63,19 @@ fn RenderGen::param_value(
     NonNegative => self.stage_time()
     UnitInterval => self.between(0.0, 1.0)
     Positive => if self.next(6) == 0 { 1.0e300 } else { self.between(0.1, 4.0) }
+    QFactor =>
+      match self.next(6) {
+        0 => 1.0e300
+        1 => 1.0e-308
+        _ => self.between(0.1, 4.0)
+      }
+    SampleNumber => self.next(3).to_double()
+    SliceFraction =>
+      match self.next(4) {
+        0 => 0.0
+        1 => 1.0
+        _ => self.between(0.0, 1.0)
+      }
     Cutoff => self.between(20.0, 20000.0)
     Feedback => self.between(-0.99, 0.99)
     DelayTime(max) =>
@@ -563,4 +576,102 @@ test "prop: an oscillator steps at its frequency after compile, a set and a rese
     seed => oscillator_steps_at_its_frequency(seed) catch { _ => false },
     max_success=1000,
   )
+}
+
+///|
+/// Whether `x` and `y`, with every envelope opened, render the same bits
+/// and replace as many samples over three blocks.
+fn renders_alike(
+  x : CompiledGraph,
+  y : CompiledGraph,
+  nodes : Array[DspNode[Int32]],
+  context : DspContext,
+) -> Bool {
+  for position, node in nodes {
+    if node is Adsr(_) {
+      x.gate(position, true)
+      y.gate(position, true)
+    }
+  }
+  for _ in 0..<3 {
+    x.process(context)
+    y.process(context)
+    for i in 0..<context.block_size() {
+      guard same_sample(x.left.get(i), y.left.get(i)) &&
+        same_sample(x.right.get(i), y.right.get(i)) else {
+        return false
+      }
+    }
+    guard x.last_sanitized_count == y.last_sanitized_count else { return false }
+  }
+  true
+}
+
+///|
+/// For every parameter of a node, `with_param` sets exactly that parameter,
+/// as `param_value` reads it; setting it in a compiled graph renders as
+/// compiling the graph with it set; and a reset then renders as compiling
+/// the graph afresh.
+fn params_agree_with_compile(seed : Int32) -> Bool raise {
+  let gen = RenderGen(seed)
+  let (nodes, out_stereo) = gen.acyclic_graph()
+  let context = DspContext(
+    sample_rate=SampleRate(48000.0),
+    block_size=1 + gen.next(16),
+    samples=render_store(gen),
+  )
+  let names = FixedArray::makei(nodes.length(), i => "n\{i}")
+  let channels : Channels = if out_stereo { Stereo } else { Mono }
+  let compile = (nodes : Array[DspNode[Int32]]) => {
+    build_graph_program(nodes, names, context, channels~).instantiate()
+  }
+  let position = gen.next(nodes.length())
+  let node = nodes[position]
+  for param in @model.all_graph_params {
+    guard @model.param_domain(node, param) is Some(domain) else { continue }
+    let value = gen.param_value(domain)
+    let changed = @model.with_param(node, param, value)
+    guard changed.kind() == node.kind() &&
+      changed.inputs() == node.inputs() &&
+      @model.all_graph_params
+      .iter()
+      .all(other => {
+        @model.param_value(changed, other) ==
+        (if other == param {
+          Some(value)
+        } else {
+          @model.param_value(node, other)
+        })
+      }) &&
+      @model.param_value(node, param) is Some(before) &&
+      @model.with_param(changed, param, before) == node else {
+      return false
+    }
+    let set = compile(nodes)
+    set.assign({ node: position, name: names[position], param, domain, }, value)
+    let edited = nodes.copy()
+    edited[position] = changed
+    guard renders_alike(set, compile(edited), nodes, context) else {
+      return false
+    }
+    set.reset_runtime_state()
+    guard renders_alike(set, compile(nodes), nodes, context) else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+test "prop: with_param, assign and reset agree with param_value and compile" {
+  @qc.quick_check_fn(
+    seed => params_agree_with_compile(seed) catch { _ => false },
+    max_success=2000,
+  )
+}
+
+///|
+test "panic with_param aborts on a parameter its node does not have" {
+  let node : DspNode[Int32] = DspNode::constant(1.0)
+  ignore(@model.with_param(node, Q, 1.0))
 }

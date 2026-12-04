@@ -1,12 +1,13 @@
 ///|
 /// Why a topology edit batch cannot be queued.
 #derive(Debug)
-pub(all) enum GraphTopologyQueueError {
+pub(all) suberror GraphTopologyQueueError {
   PendingSwap
   InvalidEdit(GraphDocumentError)
   /// A binding no longer validates against the edited document.
   InvalidBindings(ControlBindingError)
-  RecompileRejected
+  /// The edited document's graph does not compile.
+  RecompileRejected(GraphCompileError)
   HotSwap(HotSwapQueueError)
 }
 
@@ -44,20 +45,20 @@ pub extend TopologyControllerError with Show::{to_string, output}
 
 ///|
 /// The template `document` makes with `params` set and `edits` applied,
-/// with `bindings` validated against it, or why there is none.
+/// with `bindings` validated against it.
 fn[K : Eq] edited_template(
   document : GraphDocument,
   params : Array[(String, GraphParam, Double)],
   edits : Array[GraphTopologyEdit],
   bindings : Array[ControlBinding[K]],
-) -> Result[(GraphDocument, BoundTemplate[K]), GraphTopologyQueueError] {
+) -> (GraphDocument, BoundTemplate[K]) raise GraphTopologyQueueError {
   let edited = document.apply(params, edits) catch {
-    error => return Err(InvalidEdit(error))
+    error => raise InvalidEdit(error)
   }
   let template = BoundTemplate::of(AnalyzedGraph::analyze(edited), bindings) catch {
-    error => return Err(InvalidBindings(error))
+    error => raise InvalidBindings(error)
   }
-  Ok((edited, template))
+  (edited, template)
 }
 
 ///|
@@ -217,39 +218,37 @@ pub fn[K : Eq] DspTopologyController::slot(
 pub fn[K : Eq] DspTopologyController::queue_topology_edit(
   self : DspTopologyController[K],
   edit : GraphTopologyEdit,
-) -> Result[Unit, GraphTopologyQueueError] {
+) -> Unit raise GraphTopologyQueueError {
   self.queue_topology_edits([edit])
 }
 
 ///|
 /// Queue an ordered topology-edit batch for the next block boundary. The
 /// batch is transactional: an edit that cannot apply, a binding that no
-/// longer validates, or a recompilation failure rejects the whole batch and
-/// leaves the current graph unchanged.
+/// longer validates, or a recompilation failure raises and leaves the
+/// current graph unchanged.
 pub fn[K : Eq] DspTopologyController::queue_topology_edits(
   self : DspTopologyController[K],
   edits : Array[GraphTopologyEdit],
-) -> Result[Unit, GraphTopologyQueueError] {
+) -> Unit raise GraphTopologyQueueError {
   let params = self.written.fold(self.swap.newest().slots)
-  let (edited, template) = match
-    edited_template(self.document, params, edits, self.bindings) {
-    Ok(edited) => edited
-    Err(error) => return Err(error)
-  }
+  let (edited, template) = edited_template(
+    self.document,
+    params,
+    edits,
+    self.bindings,
+  )
   self.swap.settle()
-  guard self.swap.pending is None else { return Err(PendingSwap) }
+  guard self.swap.pending is None else { raise PendingSwap }
   let next = Dsp::compile(template, self.context, channels=self.channels()) catch {
-    _ => return Err(RecompileRejected)
+    error => raise RecompileRejected(error)
   }
   next.raw.copy_compatible_runtime_state_from(self.swap.active.raw)
-  match self.swap.queue_swap(next) {
-    Ok(_) => {
-      self.document = edited
-      self.written.clear()
-      Ok(())
-    }
-    Err(error) => Err(HotSwap(error))
+  self.swap.queue_swap(next) catch {
+    error => raise HotSwap(error)
   }
+  self.document = edited
+  self.written.clear()
 }
 
 ///|

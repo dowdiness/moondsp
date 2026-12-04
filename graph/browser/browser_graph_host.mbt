@@ -175,8 +175,8 @@ fn binding_error_node_index(
   targets : Array[BrowserTarget],
 ) -> Int32 {
   match error {
-    UnknownNode(name)
-    | InvalidParamForNode(name, _)
+    UnknownNode(_, name)
+    | InvalidParamForNode(_, name, _)
     | DuplicateGraphBinding(_, name, _)
     | OrphanBinding(_, name)
     | InvalidGateNode(_, name)

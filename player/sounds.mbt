@@ -181,14 +181,14 @@ pub(all) struct SamplerVoice {
 
 ///|
 /// The `NoteVoice` layout with a sample player named `sample`: `env` is the
-/// ADSR, `lpf` the low-pass and `hpf` the high-pass. The player starts on no
-/// sample, which is silence.
+/// ADSR, `lpf` the low-pass and `hpf` the high-pass. Each note sets the
+/// player's sample and pitch.
 fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
   // Constant, distinct names and references: the document is always valid.
   try! @moondsp.GraphDocument::of([
     (
       "sample",
-      @moondsp.DspNode::sample_player(number=-1.0, pitch=60.0, speed=1.0),
+      @moondsp.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
     ),
     (
       "env",

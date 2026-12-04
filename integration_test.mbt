@@ -1146,7 +1146,13 @@ test "compiled graph hot swap crossfades between bounded mono graphs" {
   let second_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
-  assert_true(hot_swap.queue_swap(replacement) is Ok(_))
+  assert_true(
+    try hot_swap.queue_swap(replacement) catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
+  )
   hot_swap.process(context)
   keep_block(hot_swap.left(), first_block)
   hot_swap.process(context)
@@ -1186,13 +1192,18 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::Replace(
-        "gain",
-        @moondsp.DspNode::gain("constant", 0.75),
-      ),
-    )
-    is Ok(_),
+    try
+      topology.queue_topology_edit(
+        @moondsp.GraphTopologyEdit::Replace(
+          "gain",
+          @moondsp.DspNode::gain("constant", 0.75),
+        ),
+      )
+    catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
   )
   assert_true(
     topology.set_all(
@@ -1246,13 +1257,18 @@ test "compiled graph topology edit rewires rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::Replace(
-        "mix_a",
-        @moondsp.DspNode::mix("gain_a", "constant_a"),
-      ),
-    )
-    is Ok(_),
+    try
+      topology.queue_topology_edit(
+        @moondsp.GraphTopologyEdit::Replace(
+          "mix_a",
+          @moondsp.DspNode::mix("gain_a", "constant_a"),
+        ),
+      )
+    catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
   )
   topology.process(context)
   keep_block(topology.left(), first_block)
@@ -1289,17 +1305,22 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edits([
-      @moondsp.GraphTopologyEdit::Insert(
-        "gain",
-        @moondsp.DspNode::gain("constant", HALF_GAIN),
-      ),
-      @moondsp.GraphTopologyEdit::Replace(
-        "out",
-        @moondsp.DspNode::output("gain"),
-      ),
-    ])
-    is Ok(_),
+    try
+      topology.queue_topology_edits([
+        @moondsp.GraphTopologyEdit::Insert(
+          "gain",
+          @moondsp.DspNode::gain("constant", HALF_GAIN),
+        ),
+        @moondsp.GraphTopologyEdit::Replace(
+          "out",
+          @moondsp.DspNode::output("gain"),
+        ),
+      ])
+    catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
   )
   topology.process(context)
   keep_block(topology.left(), first_block)
@@ -1339,8 +1360,13 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
   let settled_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
-    is Ok(_),
+    try
+      topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
+    catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
   )
   topology.process(context)
   keep_block(topology.left(), first_block)
@@ -1388,17 +1414,22 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   let restored_block = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edits([
-      @moondsp.GraphTopologyEdit::Insert(
-        "gain",
-        @moondsp.DspNode::gain("constant", HALF_GAIN),
-      ),
-      @moondsp.GraphTopologyEdit::Replace(
-        "out",
-        @moondsp.DspNode::output("gain"),
-      ),
-    ])
-    is Ok(_),
+    try
+      topology.queue_topology_edits([
+        @moondsp.GraphTopologyEdit::Insert(
+          "gain",
+          @moondsp.DspNode::gain("constant", HALF_GAIN),
+        ),
+        @moondsp.GraphTopologyEdit::Replace(
+          "out",
+          @moondsp.DspNode::output("gain"),
+        ),
+      ])
+    catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
   )
   topology.process(context)
   keep_block(topology.left(), insert_first_block)
@@ -1408,8 +1439,13 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   keep_block(topology.left(), inserted_block)
 
   assert_true(
-    topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
-    is Ok(_),
+    try
+      topology.queue_topology_edit(@moondsp.GraphTopologyEdit::Delete("gain"))
+    catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
   )
   topology.process(context)
   keep_block(topology.left(), delete_first_block)
@@ -1476,7 +1512,13 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
   let settled_left = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
   let settled_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
-  assert_true(hot_swap.queue_swap(replacement) is Ok(_))
+  assert_true(
+    try hot_swap.queue_swap(replacement) catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
+  )
   hot_swap.process(context)
   keep_block(hot_swap.left(), first_left)
   keep_block(hot_swap.right(), first_right)
@@ -1565,13 +1607,18 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
   let settled_right = @moondsp.AudioBuffer::filled(GRAPH_FEEDBACK_BLOCK_SIZE)
 
   assert_true(
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::Replace(
-        "pan",
-        @moondsp.DspNode::pan("constant", GRAPH_STEREO_HARD_RIGHT),
-      ),
-    )
-    is Ok(_),
+    try
+      topology.queue_topology_edit(
+        @moondsp.GraphTopologyEdit::Replace(
+          "pan",
+          @moondsp.DspNode::pan("constant", GRAPH_STEREO_HARD_RIGHT),
+        ),
+      )
+    catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
   )
   assert_true(
     topology.set_all(

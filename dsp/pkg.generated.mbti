@@ -24,6 +24,12 @@ pub fn is_finite_positive(Double) -> Bool
 
 pub fn is_pan_position(Double) -> Bool
 
+pub fn is_q_factor(Double) -> Bool
+
+pub fn is_sample_number(Double) -> Bool
+
+pub fn is_slice_fraction(Double) -> Bool
+
 pub fn is_stage_time(Double) -> Bool
 
 pub fn is_sustain_level(Double) -> Bool
@@ -59,6 +65,8 @@ pub suberror DspValueError {
   InvalidPanPosition(Double)
   InvalidDecayTime(Double)
   InvalidDamping(Double)
+  InvalidSliceFraction(Double)
+  InvalidSampleNumber(Double)
 }
 pub impl Show for DspValueError
 
@@ -191,12 +199,6 @@ pub struct Mix {
 pub fn Mix::Mix() -> Self
 pub fn Mix::process(Self, DspContext, AudioBuffer, AudioBuffer) -> Unit
 
-pub struct Mono {
-}
-pub fn Mono::Mono() -> Self
-pub fn Mono::channel_count(Self) -> Int32
-pub impl ChannelSpec for Mono
-
 pub struct Noise {
   // private fields
 }
@@ -262,15 +264,21 @@ pub fn SampleLimit::equal(Self, Self) -> Bool
 pub fn SampleLimit::not_equal(Self, Self) -> Bool
 pub fn SampleLimit::to_repr(Self) -> @debug.Repr
 
+pub struct SampleNumber {
+  // private fields
+}
+pub fn SampleNumber::SampleNumber(Double) -> Self raise DspValueError
+pub fn SampleNumber::or_abort(Double) -> Self
+
 pub struct SamplePlayer {
   // private fields
 }
 pub fn SamplePlayer::SamplePlayer(SampleStore) -> Self
 pub fn SamplePlayer::copy_state_from(Self, Self) -> Unit
 pub fn SamplePlayer::mark_samples(Self) -> Unit
-pub fn SamplePlayer::process(Self, DspContext, AudioBuffer, number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Unit
+pub fn SamplePlayer::process(Self, DspContext, AudioBuffer, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction) -> Unit
 pub fn SamplePlayer::reset(Self) -> Unit
-pub fn SamplePlayer::tick(Self, number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Double
+pub fn SamplePlayer::tick(Self, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction) -> Double
 
 #derive(Eq, @debug.Debug)
 pub struct SampleRate {
@@ -293,6 +301,12 @@ pub fn SampleStore::has(Self, Int32) -> Bool
 pub fn SampleStore::register(Self, Int32, FixedArray[Float], root_pitch~ : Double) -> SampleLimit?
 pub fn SampleStore::write(Self, Int32, Float) -> Unit
 
+pub struct SliceFraction {
+  // private fields
+}
+pub fn SliceFraction::SliceFraction(Double) -> Self raise DspValueError
+pub fn SliceFraction::or_abort(Double) -> Self
+
 pub struct SmoothingTime {
   // private fields
 }
@@ -304,12 +318,6 @@ pub struct StageLength {
 }
 pub fn StageLength::StageLength(Double, SampleRate) -> Self raise DspValueError
 pub fn StageLength::or_abort(Double, SampleRate) -> Self
-
-pub struct Stereo {
-}
-pub fn Stereo::Stereo() -> Self
-pub fn Stereo::channel_count(Self) -> Int32
-pub impl ChannelSpec for Stereo
 
 pub struct StereoReverb {
   // private fields
@@ -342,10 +350,6 @@ pub(open) trait ArithSym {
   fn mul(Self, Self) -> Self
   fn mix(Self, Self) -> Self
   fn clip(Self, Double) -> Self
-}
-
-pub trait ChannelSpec {
-  fn channel_count(Self) -> Int32
 }
 
 pub(open) trait DelaySym : DspSym {

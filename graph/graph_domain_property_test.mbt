@@ -11,7 +11,10 @@ fn in_domain(
   match param {
     Attack | Decay | Release => finite && value >= 0.0
     Sustain => value >= 0.0 && value <= 1.0
-    Threshold | Q => finite && value > 0.0
+    Threshold => finite && value > 0.0
+    Q => finite && value > 0.0 && @dsp.is_finite(1.0 / value)
+    Number => value >= 0.0 && value <= 2147483647.0 && value == value.floor()
+    Begin | End => value >= 0.0 && value <= 1.0
     Cutoff => finite && value > 0.0 && (rate_free || value < 24000.0)
     Feedback => value >= -0.99 && value <= 0.99
     Position => value >= -1.0 && value <= 1.0
@@ -51,6 +54,10 @@ fn domain_values(
     0.0 / 0.0,
     1.0 / 0.0,
     -1.0 / 0.0,
+    5.0e-324,
+    1.0e-308,
+    2147483647.0,
+    2147483648.0,
     low,
     high,
     low - (low.abs() * 0.000001 + 1.0e-9),

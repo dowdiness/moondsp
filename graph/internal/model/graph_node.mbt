@@ -278,10 +278,11 @@ pub fn[I] DspNode::noise(seed : UInt32) -> DspNode[I] {
 
 ///|
 /// Create a node that plays a recorded waveform from the compile context's
-/// sample store (ADR-0026): sample `number` at MIDI `pitch`, times `speed`,
-/// from `begin` to `end` as fractions of the waveform. At the waveform's root
-/// pitch and speed 1 it plays the waveform as recorded; a number with no
-/// waveform plays silence.
+/// sample store (ADR-0026): sample `number`, a whole number from 0, at MIDI
+/// `pitch`, times `speed`, from `begin` to `end` as fractions of the
+/// waveform, each from 0 to 1. At the waveform's root pitch and speed 1 it
+/// plays the waveform as recorded; a number the store has no waveform for
+/// yet plays silence (ADR-0026 Decision 5).
 pub fn[I] DspNode::sample_player(
   number~ : Double,
   pitch~ : Double,
@@ -384,7 +385,7 @@ pub fn[I] DspNode::stereo_mixdown(input : I) -> DspNode[I] {
 /// domains, in the parse rules of the `@dsp` types the graph compiles to. A
 /// document admits a value in its domain at some sample rate
 /// (`contains_at_some_rate`); a host's raw value is checked at the graph's
-/// rate (`contains`); a bound score value is projected into it (`project`).
+/// rate (`contains`).
 #derive(Eq, Debug)
 pub(all) enum ParamDomain {
   Finite
@@ -394,12 +395,18 @@ pub(all) enum ParamDomain {
   NonNegative
   /// Envelope sustain.
   UnitInterval
-  /// Clip threshold, filter Q.
+  /// Clip threshold.
   Positive
+  /// Filter Q.
+  QFactor
   Cutoff
   Feedback
   /// Delay time in seconds, up to the node's maximum delay.
   DelayTime(Double)
+  /// A sample player's sample number.
+  SampleNumber
+  /// Where a sample player's slice begins or ends.
+  SliceFraction
 }
 
 ///|
@@ -436,8 +443,7 @@ pub fn[I] param_value(node : DspNode[I], param : GraphParam) -> Double? {
 }
 
 ///|
-/// `node` with `param` set to `value`, or `node` when it has no such
-/// parameter.
+/// `node` with `param`, a parameter it has, set to `value`.
 pub fn[I] with_param(
   node : DspNode[I],
   param : GraphParam,
@@ -477,7 +483,7 @@ pub fn[I] with_param(
       SamplePlayer(number~, pitch~, speed~, begin=value, end~)
     (SamplePlayer(number~, pitch~, speed~, begin~, ..), End) =>
       SamplePlayer(number~, pitch~, speed~, begin~, end=value)
-    _ => node
+    _ => abort("a parameter its node does not have")
   }
 }
 
@@ -487,12 +493,14 @@ pub fn[I] param_domain(node : DspNode[I], param : GraphParam) -> ParamDomain? {
   guard param_value(node, param) is Some(_) else { return None }
   Some(
     match param {
-      Value | Frequency | Amount | Number | Pitch | Speed | Begin | End =>
-        Finite
+      Value | Frequency | Amount | Pitch | Speed => Finite
+      Number => ParamDomain::SampleNumber
+      Begin | End => ParamDomain::SliceFraction
       Position => PanPosition
       Attack | Decay | Release => NonNegative
       Sustain => UnitInterval
-      Threshold | Q => Positive
+      Threshold => Positive
+      Q => ParamDomain::QFactor
       Cutoff => ParamDomain::Cutoff
       Feedback => ParamDomain::Feedback
       DelayTime => {
@@ -537,6 +545,9 @@ pub fn ParamDomain::contains_at_some_rate(
     NonNegative => @dsp.is_stage_time(value)
     UnitInterval => @dsp.is_sustain_level(value)
     Positive | Cutoff => @dsp.is_finite_positive(value)
+    QFactor => @dsp.is_q_factor(value)
+    SampleNumber => @dsp.is_sample_number(value)
+    SliceFraction => @dsp.is_slice_fraction(value)
     Feedback => @dsp.is_feedback_amount(value)
     DelayTime(max) =>
       @dsp.is_finite_positive(max) && value >= 0.0 && value <= max

@@ -57,21 +57,23 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
     None =>
       return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
   }
-  match
+  try
     topology.queue_topology_edit(
       @moondsp.GraphTopologyEdit::Replace(
         "pan",
         @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN),
       ),
-    ) {
-    Ok(_) => {
-      clear_browser_error()
-      true
-    }
-    Err(error) =>
+    )
+  catch {
+    error =>
       set_browser_topology_queue_error(
         "compiled_stereo_topology_edit.queue", error,
       )
+  } noraise {
+    _ => {
+      clear_browser_error()
+      true
+    }
   }
 }
 

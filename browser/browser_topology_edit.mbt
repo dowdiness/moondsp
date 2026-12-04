@@ -73,7 +73,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
   }
   topo_edit_insertions.val += 1
   let inserted = topo_edit_inserted_name()
-  match
+  try
     topology.queue_topology_edits([
       @moondsp.GraphTopologyEdit::Insert(
         inserted,
@@ -83,14 +83,16 @@ pub fn queue_compiled_topology_edit() -> Bool {
         "out",
         @moondsp.DspNode::output(inserted),
       ),
-    ]) {
-    Ok(_) => {
+    ])
+  catch {
+    error =>
+      set_browser_topology_queue_error("compiled_topology_edit.queue", error)
+  } noraise {
+    _ => {
       topo_edit_inserted.val = true
       clear_browser_error()
       true
     }
-    Err(error) =>
-      set_browser_topology_queue_error("compiled_topology_edit.queue", error)
   }
 }
 
@@ -108,17 +110,19 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
       "compiled_topology_delete.queue: no inserted node to delete",
     )
   }
-  match
+  try
     topology.queue_topology_edit(
       @moondsp.GraphTopologyEdit::Delete(topo_edit_inserted_name()),
-    ) {
-    Ok(_) => {
+    )
+  catch {
+    error =>
+      set_browser_topology_queue_error("compiled_topology_delete.queue", error)
+  } noraise {
+    _ => {
       topo_edit_inserted.val = false
       clear_browser_error()
       true
     }
-    Err(error) =>
-      set_browser_topology_queue_error("compiled_topology_delete.queue", error)
   }
 }
 

@@ -24,9 +24,9 @@ pub impl Show for GraphCompileError with fn output(self, logger) {
 pub extend GraphCompileError with Show::{to_string, output}
 
 ///|
-/// Failure reason for result-typed hot-swap queue APIs.
+/// Why a hot swap cannot queue a replacement graph.
 #derive(Debug)
-pub(all) enum HotSwapQueueError {
+pub(all) suberror HotSwapQueueError {
   SampleRateMismatch(Double, Double)
   BlockCapacityMismatch(Int32, Int32)
   ChannelMismatch(Channels, Channels)

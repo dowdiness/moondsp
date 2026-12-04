@@ -15,13 +15,13 @@ pub using @dsp {
   type PhaseStep,
   type FrequencyRatio,
   type DspValueError,
-  type Mono,
-  type Stereo,
 
   // DSP primitives — stateful
   type Oscillator,
   type Noise,
   type SamplePlayer,
+  type SampleNumber,
+  type SliceFraction,
   type SampleStore,
   type SampleLimit,
   type Adsr,
@@ -53,7 +53,6 @@ pub using @dsp {
   trait FilterSym,
   trait DelaySym,
   trait StereoSym,
-  trait ChannelSpec,
 
   // Utility functions
   is_finite,
