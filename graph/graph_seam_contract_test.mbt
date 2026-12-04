@@ -28,8 +28,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
   let compiled_b = @graph.Dsp::compile(unbound(template), context)
   let out_a = AudioBuffer::filled(64)
   let out_b = AudioBuffer::filled(64)
-  compiled_a.process(context, out_a)
-  compiled_b.process(context, out_b)
+  compiled_a.process(context, [out_a])
+  compiled_b.process(context, [out_b])
   assert_true(buffers_identical(out_a, out_b, 64))
   let all_finite = for s in 0..<64 {
     if !is_finite(out_a.get(s)) {
@@ -64,14 +64,14 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     ("out", @graph.DspNode::output("pan")),
   ])
   let template = @graph.AnalyzedGraph::analyze(doc)
-  let compiled_a = @graph.StereoDsp::compile(unbound(template), context)
-  let compiled_b = @graph.StereoDsp::compile(unbound(template), context)
+  let compiled_a = @graph.Dsp::compile(unbound(template), context)
+  let compiled_b = @graph.Dsp::compile(unbound(template), context)
   let left_a = AudioBuffer::filled(64)
   let right_a = AudioBuffer::filled(64)
   let left_b = AudioBuffer::filled(64)
   let right_b = AudioBuffer::filled(64)
-  compiled_a.process(context, left_a, right_a)
-  compiled_b.process(context, left_b, right_b)
+  compiled_a.process(context, [left_a, right_a])
+  compiled_b.process(context, [left_b, right_b])
   assert_true(buffers_identical(left_a, left_b, 64))
   assert_true(buffers_identical(right_a, right_b, 64))
   let all_finite = for s in 0..<64 {

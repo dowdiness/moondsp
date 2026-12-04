@@ -12,13 +12,15 @@ fn passed_input(node : DspNode) -> Int32? {
 }
 
 ///|
+/// The channel count input `slot` of `node` needs, if any; `output` is the
+/// output's required count, if any.
 fn needed_channels(
   node : DspNode,
   slot : Int32,
-  output : Channels,
+  output : Channels?,
 ) -> Channels? {
   match node {
-    Output(_) => Some(output)
+    Output(_) => output
     StereoMixDown(_) => Some(Stereo)
     _ if slot == 0 && passed_input(node) is Some(_) => None
     _ => Some(Mono)
@@ -59,7 +61,7 @@ fn node_channels(
 fn infer_channels(
   nodes : FixedArray[DspNode],
   order : Array[Int32],
-  output : Channels,
+  output : Channels?,
   node_name : (Int32) -> String,
 ) -> FixedArray[Channels] raise GraphCompileError {
   let channels = FixedArray::make(nodes.length(), Channels::Mono)

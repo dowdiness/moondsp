@@ -138,7 +138,7 @@ Shared authoring identity:
 | Package | Role & Responsibility | Key Types / Entry Points |
 |---|---|---|
 | [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, biquad filters, delay lines, gain, clip, pan, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Biquad`, `DelayLine`, `Pan`, `ArithSym`, `DspSym` |
-| [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `DspNode`, `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `StereoDsp`, `DspHotSwap`, `GraphDocument` |
+| [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `DspNode`, `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `DspHotSwap`, `GraphDocument` |
 | [`engine/`](../engine/README.mbt.md) | Host-independent graph lifecycle management, typed mount handles, and multi-graph mono buffer mixing | `GraphEngine`, `MountedGraph`, `GraphEngineError` |
 | [`voice/`](../voice/README.mbt.md) | Polyphonic voice pool with priority voice stealing, generation handles, ADSR lifecycle, and equal-power stereo panning | `VoicePool`, `VoiceHandle`, `VoiceState`, `NoteGate` |
 | [`identity/`](../identity/README.mbt.md) | Type-safe stable node identifiers and monotonic revision tokens for structural live-editing trees | `GraphNodeId`, `PatternNodeId`, `SectionId`, `SectionLayerId`, `OccurrenceId`, `Revision` |
@@ -146,7 +146,7 @@ Shared authoring identity:
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `parse_snapshot`, `Draft`, `PlaybackInput` |
 | [`song/`](../song/README.mbt.md) | Macro-level musical structure placing length-bounded, layered sections on a timeline and listing their playback entries | `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[C]`, `SongContent` |
 | [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization, tempo clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PlaybackSnapshot`, `BlockFrame`, `PatternVoiceScope`, `SongVoiceScope` |
-| `player/` | The performance of one score: compiling and accepting scores, Play/Pause/Ended, tempo, gain, reverb, and block rendering into owned buffers, shared by the browser host and offline renderers (ADR-0029, ADR-0030); each note instrument is a `NoteTemplate`, a bound template of any graph with its pitch, gate and control bindings, and `NoteVoice::template` makes the standard one (ADR-0035) | `Player`, `Score`, `Sounds`, `SetupError`, `ScoreError`, `AdmissionError`, `UpdateError`, `PlayError`, `TempoError`, `FaultReason`, `PlayState`, `ScoreKind`, `NoteTemplate`, `NoteVoice`, `SamplerVoice` |
+| `player/` | The performance of one score: compiling and accepting scores, Play/Pause/Ended, tempo, gain, reverb, and block rendering into owned buffers, shared by the browser host and offline renderers (ADR-0029, ADR-0030); each note instrument is a `NoteTemplate`, a bound template of any graph with its pitch, gate and control bindings, and `NoteVoice::template` makes the standard one (ADR-0035) | `Player`, `Score`, `Cue`, `Performance`, `Sounds`, `SetupError`, `ScoreError`, `AdmissionError`, `StartError`, `UpdateError`, `PlayError`, `TempoError`, `FaultReason`, `PlayState`, `ScoreKind`, `NoteTemplate`, `NoteVoice`, `SamplerVoice` |
 
 ### Platform Adapters & Native Scaffolding
 

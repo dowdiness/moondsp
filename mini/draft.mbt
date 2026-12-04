@@ -1074,6 +1074,14 @@ pub fn Draft::prepare_playback(
 }
 
 ///|
+pub fn Draft::song_outline(self : Draft) -> Array[PartOutline]? {
+  match self.analysis.parse() {
+    Parsed(source) => Some(source.outline)
+    Unparsable(_) => None
+  }
+}
+
+///|
 /// Locate every immutable binding in an origin's path, never a partial path.
 pub fn Draft::locate_origin(
   self : Draft,

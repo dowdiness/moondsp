@@ -179,6 +179,45 @@ test "invalid compilation and capacity rejection leave the engine usable" {
 }
 
 ///|
+test "stereo graphs are rejected at mount without consuming capacity" {
+  let ctx = @dsp.DspContext::DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=16,
+  )
+  let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
+  let stereo = @graph.GraphDocument::of([
+    ("constant", @graph.DspNode::constant(0.25)),
+    ("pan", @graph.DspNode::pan("constant", 0.0)),
+    ("out", @graph.DspNode::output("pan")),
+  ])
+  let rejected = try {
+    let _ = engine.mount(bound(stereo))
+    None
+  } catch {
+    error => Some(error)
+  }
+  guard rejected
+    is Some(
+      @engine.GraphEngineError::InvalidGraph(WrongChannels("out", Mono, Stereo)),
+    ) else {
+    fail("expected stereo rejection")
+  }
+  let sound = engine.mount(
+    bound(
+      @graph.GraphDocument::of([
+        ("constant", @graph.DspNode::constant(0.25)),
+        ("out", @graph.DspNode::output("constant")),
+      ]),
+    ),
+  )
+  sound.play()
+  let out = ctx.make_buffer()
+  engine.process(out)
+  assert_true(out.all(x => x == 0.25))
+  engine.close()
+}
+
+///|
 test "mounted control batches are atomic and lifecycle-aware" {
   let ctx = @dsp.DspContext::DspContext(
     sample_rate=@dsp.SampleRate(48000.0),

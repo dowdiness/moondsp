@@ -32,11 +32,19 @@ pub struct CompiledGraph {
   // private fields
 }
 pub fn CompiledGraph::assign(Self, @model.ParamTarget, Double) -> Unit
+pub fn CompiledGraph::channels(Self) -> @model.Channels
+pub fn CompiledGraph::compile(@template.AnalyzedGraph, @dsp.DspContext, channels? : @model.Channels) -> Self raise GraphCompileError
 pub fn CompiledGraph::compile_sample_rate(Self) -> Double
 pub fn CompiledGraph::compiled_buffer_capacity(Self) -> Int32
 pub fn CompiledGraph::copy_compatible_runtime_state_from(Self, Self) -> Unit
 pub fn CompiledGraph::gate(Self, Int32, Bool) -> Unit
+pub fn CompiledGraph::has_feedback_edges(Self) -> Bool
+pub fn CompiledGraph::is_voice_finished(Self) -> Bool
+pub fn CompiledGraph::last_sanitized_count(Self) -> Int32
+pub fn CompiledGraph::mark_samples(Self) -> Unit
 pub fn CompiledGraph::param_accepts(Self, @model.ParamTarget, Double) -> Bool
+pub fn CompiledGraph::process(Self, @dsp.DspContext, FixedArray[@dsp.AudioBuffer]) -> Unit
+pub fn CompiledGraph::reset_runtime_state(Self) -> Unit
 
 pub struct ControlBatch {
   // private fields
@@ -48,29 +56,6 @@ pub fn ControlBatch::overflowed(Self) -> Bool
 pub fn ControlBatch::push(Self, Int32, Double) -> Bool
 pub fn ControlBatch::slot(Self, Int32) -> Int32
 pub fn ControlBatch::value(Self, Int32) -> Double
-
-type Dsp
-pub fn Dsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError
-pub fn Dsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self raise GraphCompileError
-pub fn Dsp::compiled_buffer_capacity(Self) -> Int32
-pub fn Dsp::from_graph(CompiledGraph) -> Self
-pub fn Dsp::has_feedback_edges(Self) -> Bool
-pub fn Dsp::is_voice_finished(Self) -> Bool
-pub fn Dsp::last_sanitized_count(Self) -> Int32
-pub fn Dsp::mark_samples(Self) -> Unit
-pub fn Dsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer) -> Unit
-pub fn Dsp::raw_graph(Self) -> CompiledGraph
-pub fn Dsp::reset_runtime_state(Self) -> Unit
-
-type StereoDsp
-pub fn StereoDsp::compile(@template.AnalyzedGraph, @dsp.DspContext) -> Self raise GraphCompileError
-pub fn StereoDsp::compile_raw(Array[@model.DspNode], FixedArray[String], @dsp.DspContext) -> Self raise GraphCompileError
-pub fn StereoDsp::compiled_buffer_capacity(Self) -> Int32
-pub fn StereoDsp::from_graph(CompiledGraph) -> Self
-pub fn StereoDsp::has_feedback_edges(Self) -> Bool
-pub fn StereoDsp::last_sanitized_count(Self) -> Int32
-pub fn StereoDsp::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn StereoDsp::raw_graph(Self) -> CompiledGraph
 
 // Type aliases
 

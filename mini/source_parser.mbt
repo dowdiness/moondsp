@@ -16,6 +16,7 @@ pub const DEFAULT_BPM : Double = 120.0
 priv struct PlaySource {
   body : PlayBody
   bpm : Double
+  outline : Array[PartOutline]
 }
 
 ///|
@@ -89,10 +90,10 @@ fn parse_tracked_source(
   }
   let body_at = parser.pos
   if song_at is Some(song_at) {
-    let (song, repeating, bpm) = parser.parse_play_song(
+    let (parsed, repeating, bpm) = parser.parse_play_song(
       song_at, builder, authored_bpm,
     )
-    { body: Arrangement(song, repeating), bpm, }
+    { body: Arrangement(parsed.song, repeating), bpm, outline: parsed.outline, }
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
     let doc = match mini_collect_dollar_blocks(input, start=parser.pos) {
@@ -113,6 +114,7 @@ fn parse_tracked_source(
     {
       body: Pattern(doc),
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
+      outline: [],
     }
   }
 }
@@ -125,7 +127,7 @@ fn Parser::parse_play_song(
   song_at : Int32,
   builder : MiniDocBuilder,
   authored_bpm : (Int32, Double)?,
-) -> (@song.Song[ScoreDoc], Bool, Double) raise SourceProblem {
+) -> (ParsedSong[ScoreDoc], Bool, Double) raise SourceProblem {
   let parsed = self.parse_song_body(song_at, builder)
   self.skip_whitespace()
   let before_method = self.pos
@@ -158,5 +160,5 @@ fn Parser::parse_play_song(
     Some((_, value)) => value
     None => parsed.bpm().unwrap_or(DEFAULT_BPM)
   }
-  (parsed.song(), repeating, bpm)
+  (parsed, repeating, bpm)
 }

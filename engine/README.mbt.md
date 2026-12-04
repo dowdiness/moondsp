@@ -88,10 +88,11 @@ test "mount and play a graph" {
 }
 ```
 
-`mount` compiles with `Dsp::compile`; bind the template with
-`BoundTemplate::of` after `AnalyzedGraph::analyze`. Invalid graphs
-raise `GraphEngineError::InvalidGraph` with the underlying compile error and do
-not consume capacity.
+`mount` compiles with `Dsp::compile(template, context, channels=Mono)`; bind
+the template with `BoundTemplate::of` after `AnalyzedGraph::analyze`. Invalid
+graphs, including stereo ones (`WrongChannels`), raise
+`GraphEngineError::InvalidGraph` with the underlying compile error and do not
+consume capacity.
 
 ## Mix independent mounts
 

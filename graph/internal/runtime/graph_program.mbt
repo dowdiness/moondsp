@@ -13,20 +13,25 @@ priv struct GraphProgram {
   feedback_edges : FixedArray[(Int32, Int32, Int32)]
   /// The source of each feedback edge, ascending, once each.
   taps : FixedArray[Int32]
+  /// The first lane of each node, then of each tap, then the lane count:
+  /// node `k`'s channel `c` is lane `lane_of[k] + c`.
+  lane_of : FixedArray[Int32]
 }
 
 ///|
-priv struct DspProgram(GraphProgram)
-
-///|
-priv struct StereoDspProgram(GraphProgram)
-
-///|
-fn DspProgram::instantiate(self : DspProgram) -> Dsp {
-  Dsp(self.0.instantiate())
-}
-
-///|
-fn StereoDspProgram::instantiate(self : StereoDspProgram) -> StereoDsp {
-  StereoDsp(self.0.instantiate())
+/// The first lane of each node, one lane per channel, then of each tap,
+/// which has its source's channels, then the lane count.
+fn lane_offsets(
+  channels : FixedArray[Channels],
+  taps : FixedArray[Int32],
+) -> FixedArray[Int32] {
+  let count = channels.length()
+  let lane_of = FixedArray::make(count + taps.length() + 1, 0)
+  for k in 0..<count {
+    lane_of[k + 1] = lane_of[k] + channels[k].width()
+  }
+  for t in 0..<taps.length() {
+    lane_of[count + t + 1] = lane_of[count + t] + channels[taps[t]].width()
+  }
+  lane_of
 }

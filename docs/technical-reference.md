@@ -542,8 +542,8 @@ kabelsalat's approach: detect back-edges during topological sort. For each back-
 // 5. FeedbackWrite stores current sample's value to that register
 ```
 
-Current status note: in both compiled mono graphs and terminal-stereo graphs,
-`Dsp` and `StereoDsp` detect back-edges and compile them into zero-initialized
+Current status note: compiled graphs of either output channel count detect
+back-edges and compile them into zero-initialized
 implicit `z^-1` reads. Each back-edge source copies its samples into a tap
 lane one sample late, and the reading node reads that lane. The source's last
 sample carries over to the next block. The nodes from the first tap reader to
@@ -657,18 +657,21 @@ for historical context).
 
 The current repository already implements:
 
-- a compiled mono graph path: `DspNode` authoring graphs compile into an opaque
+- a compiled graph path: `DspNode` authoring graphs compile into an opaque
   `Dsp`, including explicit `Mono -> Stereo -> Mono` subgraphs through
   `Pan` and `StereoMixDown`, plus supported mono feedback cycles through
   automatic `z^-1` back-edge insertion
-- a stereo graph path: `StereoDsp` compiles graphs whose output is stereo.
-  Feedback uses a self-register model: stereo, mixed-channel, and mono `z^-1`
+- one graph type for every output channel count: `Dsp::channels()` is the
+  count compile inferred, and `process(context, outputs)` takes one buffer per
+  channel, built once by the caller. Stereo, mixed-channel, and mono `z^-1`
   feedback loops are accepted
 - input nodes may be declared in authoring order; the compiler topologically
   sorts reachable nodes from a single terminal output node
-- `Dsp::compile(BoundTemplate[K], DspContext) -> Dsp[K] raise
-  GraphCompileError` is the compile entry point; the error names the
-  nodes involved. `StereoDsp::compile` is the stereo counterpart. A
+- `Dsp::compile(BoundTemplate[K], DspContext, channels? : Channels) -> Dsp[K]
+  raise GraphCompileError` is the compile entry point; the error names the
+  nodes involved. Given `channels`, compile raises `WrongChannels` when the
+  output has another count; a mono owner such as a voice states it this way
+  once, when it prepares the template. A
   `BoundTemplate` pairs an `AnalyzedGraph` (produced by
   `AnalyzedGraph::analyze(GraphDocument)`) with the control bindings
   validated against it; a graph without controls compiles from
@@ -676,8 +679,8 @@ The current repository already implements:
   ADR-0014 for the equality/diagnostic policy.
 - `AnalyzedGraph::analyze(...)` captures the named authoring template, the
   optimizer's map from authoring nodes to optimized nodes, and the optimized
-  node array; both mono and stereo graphs compile from the same analyzed
-  template via `Dsp::compile(...)` or `StereoDsp::compile(...)`, reusing
+  node array; graphs of any channel count compile from the same analyzed
+  template via `Dsp::compile(...)`, reusing
   the optimized nodes without running the graph optimizer a second time
 - compile rejects:
   - unsupported feedback cycles
@@ -757,7 +760,7 @@ Current runtime control support:
   String, Double)`, or `BatchCapacityExceeded`. Each but the last also
   carries `entry~ : Int32?`. It reads its key from the template by slot, and
   stays until the next rejection; reading it allocates.
-- `Dsp`, `StereoDsp`, their hot swaps and their topology controllers share
+- `Dsp`, its hot swap and its topology controller share
   `slot`, `write`, `set`, `set_all` and `last_rejection`. A hot swap and a
   topology controller keep the slots of the graph they were made from: a
   replacement graph that does not bind a slot's key reports `UnknownKey` for
@@ -814,7 +817,7 @@ Current runtime control support:
   through the wasm-side stereo-init-failure fallback route, checking both the
   first-block `z^-1` recurrence preview and a live loop-gain retune in the
   AudioWorklet pipeline
-- browser automation now also exercises the `StereoDsp` feedback path
+- browser automation now also exercises the stereo-output feedback path
   on the main browser wasm, checking the first-block center-pan recurrence of a
   mono `z^-1` loop before `Pan` plus live loop-gain retuning and directional
   pan behavior in the AudioWorklet pipeline
@@ -853,14 +856,12 @@ Current limits:
 
 - stereo processing remains intentionally small: `Gain`, `Clip`, `Biquad` and
   `Delay` apply to stereo signals, with no broader stereo mix/effect set yet
-- feedback-edge insertion now uses a self-register model: stereo and
-  mixed-channel feedback are accepted, and both `Dsp` and
-  `StereoDsp` process feedback through a unified per-sample loop
-  with self-registers rather than a separate linked-list infrastructure
+- stereo and mixed-channel feedback are accepted; every graph runs each node's
+  arithmetic from one definition, and only the nodes inside a cycle run sample
+  by sample
 - constant folding and dead-node elimination run exactly once inside
-  `AnalyzedGraph::analyze(...)` via `optimize_graph()`; the mono and stereo
-  compile entry points receive the pre-optimized template and do not re-run
-  the optimizer
+  `AnalyzedGraph::analyze(...)` via `optimize_graph()`; compile receives the
+  pre-optimized template and does not re-run the optimizer
 - constant folding preserves runtime-control identity: an authoring control
   remains the same control kind when its dependencies are constant, so
   named controls and bindings continue to target their declared
@@ -880,10 +881,8 @@ Current limits:
 - one topology edit batch may insert, replace and delete several named
   entries, with stereo parity
 - state preservation across topology edit recompilation is supported
-- graph hot-swap is now narrow but no longer mono-only:
-  `DspHotSwap` supports mono `Dsp` replacement and
-  `StereoDspHotSwap` supports terminal-stereo `StereoDsp`
-  replacement, both with block-boundary `queue_swap(...)` and optional
+- graph hot-swap: `DspHotSwap` replaces a graph with another of the same
+  output channel count, with block-boundary `queue_swap(...)` and optional
   equal-power crossfade
 - runtime parameter updates are partial, not universal across node kinds
 
@@ -1164,22 +1163,11 @@ let replacement = Dsp::compile(new_template, context)
 let hot_swap = DspHotSwap::from_graph(active, crossfade_samples=128)
 
 hot_swap.queue_swap(replacement).unwrap()
-hot_swap.process(context, output)
+hot_swap.process(context, outputs)
 ```
 
-Stereo hot-swap example:
-
-```moonbit
-let active_stereo = StereoDsp::compile(old_template, context)
-let replacement_stereo = StereoDsp::compile(new_template, context)
-let hot_swap_stereo = StereoDspHotSwap::from_graph(
-  active_stereo,
-  crossfade_samples=128,
-)
-
-hot_swap_stereo.queue_swap(replacement_stereo).unwrap()
-hot_swap_stereo.process(context, left_output, right_output)
-```
+Here `outputs` holds one buffer per channel of the graph, built once:
+`[output]` for a mono graph, `[left, right]` for a stereo one.
 
 Here `old_template` and `new_template` are `BoundTemplate`s with the same key
 type.
@@ -1193,21 +1181,22 @@ let topology = DspTopologyController::from_document(
 )
 
 topology.queue_topology_edit(GraphTopologyEdit::Replace("gain", DspNode::gain("src", 0.5))).unwrap()
-topology.process(context, output)
+topology.process(context, outputs)
 ```
 
 Current semantics:
 
-- `DspHotSwap[K]` owns one active mono `Dsp[K]`
-- `StereoDspHotSwap[K]` owns one active terminal-stereo `StereoDsp[K]`
+- `DspHotSwap[K]` owns one active `Dsp[K]`; `channels()` is that graph's count
 - `DspTopologyController[K]` owns one current `GraphDocument`, its control
   bindings, and an inner `DspHotSwap[K]`; `from_document(document, bindings,
-  context, crossfade_samples?)` raises `TopologyControllerError`:
+  context, crossfade_samples?, channels?)` raises `TopologyControllerError`:
   `Bindings(ControlBindingError)` when a binding does not validate, or
   `Compile(GraphCompileError)` when the graph does not compile
 - `queue_swap(...) -> Result[Unit, HotSwapQueueError]` stages one replacement
-  graph for the next `process(...)` call on direct mono/stereo hot-swap
-  wrappers; reports `SampleRateMismatch` or `BlockCapacityMismatch` explicitly
+  graph for the next `process(...)` call; reports `SampleRateMismatch`,
+  `BlockCapacityMismatch` or `ChannelMismatch(active, replacement)`
+- a topology controller recompiles every edit with its own channel count, so
+  an edit that changes the output's count is `RecompileRejected`
 - `queue_topology_edit(...) -> Result[Unit, GraphTopologyQueueError]` /
   `queue_topology_edits(...)` apply an ordered, name-addressed
   `GraphTopologyEdit` batch to the controller's `GraphDocument`, validate the
@@ -1225,8 +1214,8 @@ Current semantics:
   - if a binding no longer validates against the edited document, nothing is
     staged
   - if the edited document fails recompilation, nothing is staged
-- replacement graphs must match the active graph's compile-time sample rate and
-  block capacity
+- replacement graphs must match the active graph's compile-time sample rate,
+  block capacity and output channel count
 - `process(...)` runs only the active graph when no swap is pending
 - when a swap is pending and `crossfade_samples > 0`, `process(...)` runs both
   graphs and mixes them with equal-power gains:
@@ -1243,9 +1232,9 @@ Current semantics:
   active graph and the pending graph, each through its own targets for the
   wrapper's slots, and then applied to both
   - if either graph rejects the control batch, nothing is applied
-- topology controllers also write accepted graph-target values into their
-  document, so later `queue_topology_edit(...)` recompiles preserve the
-  current parameter baseline
+- topology controllers also record accepted graph-target values, and the
+  next `queue_topology_edit(...)` sets them in the document it edits, so
+  recompiles preserve the current parameter baseline
 
 Current limits:
 
@@ -1270,9 +1259,9 @@ Current limits:
   - destination envelope timing, filter configuration, and delay settings survive
     the copy. Delay history transfers only between equal-capacity buffers.
   - only one topology replacement may be staged at a time
-- browser/AudioWorklet hot-swap proof is now narrow but present for both paths:
-  the `browser/` wrapper exports dedicated mono `DspHotSwap` and
-  terminal-stereo `StereoDspHotSwap` proof paths, and Playwright checks
+- browser/AudioWorklet hot-swap proof is now narrow but present for both
+  output channel counts: the `browser/` wrapper exports dedicated mono and
+  stereo `DspHotSwap` proof paths, and Playwright checks
   both the mixed crossfade block and the settled replacement block in the
   AudioWorklet pipeline
 - browser queue/control paths route through the result-typed APIs and retain a
@@ -1295,8 +1284,8 @@ Current limits:
   - the browser proof also applies a live runtime gain control while the insert
     crossfade is already in flight, and Playwright checks that the mixed block
     reflects the mirrored control on both the active and pending rebuilt graphs
-  - terminal-stereo parity now exists through a dedicated
-    `StereoDspTopologyController` browser proof path, with Playwright
+  - stereo parity exists through a dedicated stereo `DspTopologyController`
+    browser proof path, with Playwright
     checking the mixed and settled channel-shape transition from a queued
     stereo topology edit
   - the stereo browser proof also applies a live runtime level control while

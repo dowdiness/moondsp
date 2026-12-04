@@ -32,7 +32,7 @@ test "compiled dsp apply_controls is transactional" {
     other => fail("expected UnknownSlot, got \{@debug.to_string(other)}")
   }
 
-  compiled.process(context, output)
+  compiled.process(context, [output])
 
   @debug.assert_eq(output.get(0), QUARTER_SAMPLE)
   @debug.assert_eq(output.get(1), QUARTER_SAMPLE)
@@ -116,7 +116,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
         if accepted {
           freq_hz = next
         }
-        compiled.process(context, output)
+        compiled.process(context, [output])
         reference.process_waveform(
           context~,
           output=expected,
@@ -189,22 +189,14 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
   )
   let document = @graph.GraphDocument::of(entries)
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
-  let template = controlled(document)
-  let (batched, check_all) : (
-    GraphRig,
-    (Array[(Ctl, Double)]) -> @graph.GraphControlError?,
-  ) = if stereo {
-    let dsp = @graph.StereoDsp::compile(template, ctx)
-    (
-      stereo_rig(dsp, ctx),
-      writes => dsp.check_all(staged(key => dsp.slot(key), writes)),
-    )
-  } else {
-    let dsp = @graph.Dsp::compile(template, ctx)
-    (
-      mono_rig(dsp, ctx),
-      writes => dsp.check_all(staged(key => dsp.slot(key), writes)),
-    )
+  let dsp = @graph.Dsp::compile(
+    controlled(document),
+    ctx,
+    channels=rig_channels(stereo),
+  )
+  let batched = dsp_rig(dsp, ctx)
+  let check_all = (writes : Array[(Ctl, Double)]) => {
+    dsp.check_all(staged(key => dsp.slot(key), writes))
   }
   let sequential = graph_rig(document, stereo, ctx)
   for _ in 0..<(1 + gen.next(6)) {
@@ -279,7 +271,7 @@ fn filtered_block(dsp : @graph.Dsp[Ctl]) -> Array[Double] raise {
       sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
       block_size=LARGE_BLOCK_SIZE,
     ),
-    output,
+    [output],
   )
   Array::makei(LARGE_BLOCK_SIZE, i => output.get(i))
 }
@@ -367,7 +359,7 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
             model.gate_off()
           }
           _ => {
-            graph.process(context, output)
+            graph.process(context, [output])
             for index in 0..<SMALL_BLOCK_SIZE {
               guard output.get(index) == model.tick() else { return false }
             }

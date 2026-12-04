@@ -45,7 +45,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   assert_true(preview.set(Param("gain", Amount), 0.2) is None)
 
   let output = @moondsp.AudioBuffer::filled(16)
-  preview.process(ctx, output)
+  preview.process(ctx, [output])
   assert_true(output.all(fn(sample) { @moondsp.is_finite(sample) }))
 }
 
@@ -94,6 +94,6 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
 
   // The failed candidate must not replace the previous preview runtime.
   let output = @moondsp.AudioBuffer::filled(16)
-  last_good.process(ctx, output)
+  last_good.process(ctx, [output])
   @debug.assert_eq(output.get(0), 0.25)
 }

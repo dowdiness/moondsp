@@ -1,0 +1,122 @@
+///|
+/// When an envelope's gate opens and closes, as block indices, and how long
+/// its release lasts.
+priv struct FinishedGate {
+  open : Int32?
+  close : Int32?
+  release : Double
+}
+
+///|
+fn FinishedGate::idle_after(self : FinishedGate, block : Int32) -> Bool {
+  match (self.open, self.close) {
+    (None, _) => true
+    (Some(open), _) if open > block => true
+    (Some(_), Some(close)) => close <= block && self.release == 0.0
+    (Some(_), None) => false
+  }
+}
+
+///|
+fn finished_gate(gen : ChannelsGen, blocks : Int32) -> FinishedGate {
+  let open = match gen.next(blocks + 1) {
+    0 => None
+    n => Some(n - 1)
+  }
+  let close = match open {
+    Some(at) if at + 1 < blocks && gen.next(3) != 0 =>
+      Some(at + 1 + gen.next(blocks - at - 1))
+    _ => None
+  }
+  { open, close, release: if gen.next(2) == 0 { 0.0 } else { 10.0 }, }
+}
+
+///|
+/// Two enveloped unit signals at random amounts, some inaudible, mixed with
+/// a bound constant "level", each envelope gated by `Gate(name)`.
+fn finished_document(
+  gen : ChannelsGen,
+  gates : Array[FinishedGate],
+) -> @graph.GraphDocument raise {
+  let entries = [
+    ("one", @graph.DspNode::constant(1.0)),
+    ("level", @graph.DspNode::constant(0.0)),
+  ]
+  for index, gate in gates {
+    entries.push(
+      (
+        "env\{index}",
+        @graph.DspNode::adsr(
+          attack=[0.0, 0.001][gen.next(2)],
+          decay=[0.0, 0.001][gen.next(2)],
+          sustain=if gate.release > 0.0 { 0.5 } else { [0.0, 0.5][gen.next(2)] },
+          release=gate.release,
+        ),
+      ),
+    )
+    entries.push(
+      (
+        "shaped\{index}",
+        @graph.DspNode::envelope_gain(
+          input="one",
+          envelope="env\{index}",
+          amount=[0.0, 0.00005, 1.0][gen.next(3)],
+        ),
+      ),
+    )
+  }
+  entries.push(("voices", @graph.DspNode::mix("shaped0", "shaped1")))
+  entries.push(("sum", @graph.DspNode::mix("level", "voices")))
+  entries.push(("out", @graph.DspNode::output("sum")))
+  @graph.GraphDocument::of(entries)
+}
+
+///|
+/// Blocks of 64 samples, the second at level 0.8, then a block of 1 to 63
+/// samples: after each, `is_voice_finished` holds iff every envelope is idle
+/// and every sample the block rendered is within 1e-4 of zero.
+fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
+  let gen = ChannelsGen(seed)
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
+  let lengths = [64, 64, 1 + gen.next(63)]
+  let gates = Array::makei(2, _ => finished_gate(gen, lengths.length()))
+  let document = finished_document(gen, gates)
+  let dsp = @graph.Dsp::compile(controlled(document), ctx)
+  let quiet = [0.0, 0.00005, -0.00005, 0.0001, -0.0001, 0.0002, -0.0002, 0.8]
+  for block, length in lengths {
+    let level = if block == 1 { 0.8 } else { quiet[gen.next(quiet.length())] }
+    guard dsp.set(Ctl::Param("level", Value), level) is None else {
+      return false
+    }
+    for index, gate in gates {
+      let open = if gate.open == Some(block) {
+        Some(1.0)
+      } else if gate.close == Some(block) {
+        Some(0.0)
+      } else {
+        None
+      }
+      if open is Some(value) {
+        guard dsp.set(Ctl::Gate("env\{index}"), value) is None else {
+          return false
+        }
+      }
+    }
+    let out = AudioBuffer::filled(length)
+    dsp.process(ctx, [out])
+    let silent = Array::makei(length, i => out.get(i))
+      .iter()
+      .all(sample => sample.abs() <= 0.0001)
+    let idle = gates.iter().all(gate => gate.idle_after(block))
+    guard dsp.is_voice_finished() == (idle && silent) else { return false }
+  }
+  true
+}
+
+///|
+test "prop: a voice is finished iff its envelopes are idle and its last block is silent" {
+  @qc.quick_check_fn(
+    seed => voice_finishes_when_idle_and_quiet(seed) catch { _ => false },
+    max_success=500,
+  )
+}

@@ -2,7 +2,7 @@
 /// Executable buffer-based DSP graph compiled from a `BoundTemplate`, its
 /// controls addressed by key.
 struct Dsp[K] {
-  raw : @runtime.Dsp
+  raw : @runtime.CompiledGraph
   /// The bindings of the template it was compiled from.
   bindings : ControlBindingMap[K]
   slots : SlotTable[K]
@@ -13,20 +13,10 @@ struct Dsp[K] {
 }
 
 ///|
-/// Executable terminal-stereo graph compiled from a `BoundTemplate`, its
-/// controls addressed by key.
-struct StereoDsp[K] {
-  raw : @runtime.StereoDsp
-  slots : SlotTable[K]
-  cells : FixedArray[Double]
-  rejection : Rejection[K]
-}
-
-///|
 /// `raw`, compiled from a template with `bindings`, with its controls
 /// addressed by `slots`, its cells `cells`, and no rejection yet.
 fn[K] Dsp::of(
-  raw : @runtime.Dsp,
+  raw : @runtime.CompiledGraph,
   bindings : ControlBindingMap[K],
   slots : SlotTable[K],
   cells : FixedArray[Double],
@@ -35,23 +25,9 @@ fn[K] Dsp::of(
 }
 
 ///|
-fn[K] StereoDsp::of(
-  raw : @runtime.StereoDsp,
-  slots : SlotTable[K],
-  cells : FixedArray[Double],
-) -> StereoDsp[K] {
-  { raw, slots, cells, rejection: Rejection(slots), }
-}
-
-///|
 /// Number of non-finite samples replaced with 0.0 during the most recent
 /// process() call. Returns 0 if output was clean.
 pub fn[K] Dsp::last_sanitized_count(self : Dsp[K]) -> Int32 {
-  self.raw.last_sanitized_count()
-}
-
-///|
-pub fn[K] StereoDsp::last_sanitized_count(self : StereoDsp[K]) -> Int32 {
   self.raw.last_sanitized_count()
 }
 
@@ -63,19 +39,27 @@ pub fn[K] Dsp::has_feedback_edges(self : Dsp[K]) -> Bool {
 }
 
 ///|
-pub fn[K] StereoDsp::has_feedback_edges(self : StereoDsp[K]) -> Bool {
-  self.raw.has_feedback_edges()
+/// The output's channel count: how many buffers `process` takes.
+pub fn[K] Dsp::channels(self : Dsp[K]) -> Channels {
+  channels_from_model(self.raw.channels())
 }
 
 ///|
-/// Compile the graph of `template` into an executable mono graph, or raise
-/// why its topology is rejected (no reachable `Output`, an invalid feedback
-/// cycle, a stereo signal at the output).
+/// Compile the graph of `template` into an executable graph, or raise why
+/// its topology is rejected (no reachable `Output`, an invalid feedback
+/// cycle, an input with the wrong channel count). Given `channels`, an
+/// output with another channel count is rejected; omitted, the output's
+/// channel count is inferred.
 pub fn[K] Dsp::compile(
   template : BoundTemplate[K],
   context : DspContext,
+  channels? : Channels,
 ) -> Dsp[K] raise GraphCompileError {
-  let raw = @runtime.Dsp::compile(template.graph.raw(), context) catch {
+  let raw = @runtime.CompiledGraph::compile(
+    template.graph.raw(),
+    context,
+    channels?=channels.map(Channels::to_model),
+  ) catch {
     error => raise graph_compile_error_from_runtime(error)
   }
   Dsp::of(
@@ -84,17 +68,4 @@ pub fn[K] Dsp::compile(
     template.bindings.slots,
     template.bindings.initial_cells(),
   )
-}
-
-///|
-/// Compile the graph of `template` into an executable terminal-stereo graph,
-/// or raise why its topology is rejected.
-pub fn[K] StereoDsp::compile(
-  template : BoundTemplate[K],
-  context : DspContext,
-) -> StereoDsp[K] raise GraphCompileError {
-  let raw = @runtime.StereoDsp::compile(template.graph.raw(), context) catch {
-    error => raise graph_compile_error_from_runtime(error)
-  }
-  StereoDsp::of(raw, template.bindings.slots, template.bindings.initial_cells())
 }

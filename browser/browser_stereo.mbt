@@ -2,7 +2,7 @@
 /// The stereo proof graph and the batch each block stages, its slots
 /// resolved once.
 priv struct CompiledStereoProof {
-  graph : @moondsp.StereoDsp[String]
+  graph : @moondsp.Dsp[String]
   batch : @moondsp.ControlBatch[String]
   freq : @moondsp.ControlSlot
   gain : @moondsp.ControlSlot
@@ -15,7 +15,7 @@ priv struct CompiledStereoProof {
 let compiled_stereo : GraphSlot[CompiledStereoProof, StereoOut] = GraphSlot(
   output=StereoOut(),
   compile=fn(ctx) {
-    guard compile_stereo(
+    guard compile_graph(
         try! @moondsp.GraphDocument::of([
           ("constant", @moondsp.DspNode::constant(1.0)),
           (
@@ -71,6 +71,7 @@ let compiled_stereo : GraphSlot[CompiledStereoProof, StereoOut] = GraphSlot(
           ("filter", Cutoff),
         ],
         ctx,
+        Stereo,
       )
       is Some(graph) &&
       graph.slot("osc") is Some(freq) &&
@@ -93,7 +94,7 @@ let compiled_stereo : GraphSlot[CompiledStereoProof, StereoOut] = GraphSlot(
 )
 
 ///|
-/// Initialize the browser proof graph that runs through `StereoDsp`.
+/// Initialize the browser proof graph that runs through a stereo `Dsp`.
 pub fn init_compiled_stereo_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -107,7 +108,7 @@ pub fn init_compiled_stereo_graph(
 }
 
 ///|
-/// Run one render quantum through the browser proof `StereoDsp` graph.
+/// Run one render quantum through the browser proof stereo `Dsp` graph.
 pub fn process_compiled_stereo_block(
   freq : Double,
   gain : Double,
@@ -136,8 +137,7 @@ pub fn process_compiled_stereo_block(
   }
   proof.graph.process(
     compiled_stereo.ctx_val(),
-    compiled_stereo.output.left_buf(),
-    compiled_stereo.output.right_buf(),
+    compiled_stereo.output.outputs(),
   )
   clear_browser_error()
   true

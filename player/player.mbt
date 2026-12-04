@@ -206,8 +206,6 @@ pub suberror AdmissionError {
   TooManyMaterials
   /// The score was compiled for a player with shorter blocks.
   CompiledForShorterBlocks
-  /// The player is in Fault and accepts nothing.
-  Faulted(FaultReason)
 }
 
 ///|
@@ -217,7 +215,6 @@ pub fn AdmissionError::message(self : AdmissionError) -> String {
     TooManyMaterials => "playback source exceeds 256 material entries"
     CompiledForShorterBlocks =>
       "score was compiled for a player with shorter blocks; compile it for this player"
-    Faulted(reason) => reason.message()
   }
 }
 
@@ -228,6 +225,7 @@ pub suberror UpdateError {
   RestartRequired
   TooManyRetainedMaterials
   TransportRange
+  Faulted(FaultReason)
 }
 
 ///|
@@ -238,6 +236,7 @@ pub fn UpdateError::message(self : UpdateError) -> String {
     TooManyRetainedMaterials =>
       "playback would retain more than 256 material entries; wait for their boundaries or Restart"
     TransportRange => "tempo change exceeds transport range"
+    Faulted(reason) => reason.message()
   }
 }
 
@@ -289,6 +288,11 @@ fn Session::score(self : Session) -> Score? {
 }
 
 ///|
+pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
+  self.scheduler.max_query_window()
+}
+
+///|
 /// Compile frozen Mini input into a score this player can accept: the input
 /// must fit the work this player admits at every tempo it supports.
 pub fn Player::compile(
@@ -320,9 +324,78 @@ fn score_tempo(bpm : Double) -> Tempo raise ScoreError {
 }
 
 ///|
-/// What this player requires of any score it accepts. A compiled score must
-/// have been admitted for a window at least as long as this player's, so a
-/// score compiled by a player with shorter blocks cannot overrun this one.
+pub struct Cue {
+  priv player : Player
+  priv accepted : AcceptedScore
+}
+
+///|
+pub fn Cue::score(self : Cue) -> Score {
+  self.accepted.score
+}
+
+///|
+#derive(Eq, Debug)
+pub suberror StartError {
+  StartFaulted(FaultReason)
+}
+
+///|
+pub fn StartError::message(self : StartError) -> String {
+  let StartFaulted(reason) = self
+  reason.message()
+}
+
+///|
+pub struct Performance {
+  priv player : Player
+}
+
+///|
+pub fn Cue::start(self : Cue) -> Performance raise StartError {
+  if self.player.session is Fault(reason) {
+    raise StartFaulted(reason)
+  }
+  self.player.begin(self.accepted)
+  { player: self.player, }
+}
+
+///|
+pub fn Performance::block_size(self : Performance) -> Int32 {
+  self.player.block_size()
+}
+
+///|
+pub fn Performance::process(self : Performance) -> FaultReason? {
+  self.player.process()
+}
+
+///|
+pub fn Performance::left_sample(self : Performance, index : Int32) -> Double {
+  self.player.left_sample(index)
+}
+
+///|
+pub fn Performance::right_sample(self : Performance, index : Int32) -> Double {
+  self.player.right_sample(index)
+}
+
+///|
+fn Player::begin(self : Player, accepted : AcceptedScore) -> Unit {
+  accepted.start.start()
+  self.reverb.reset()
+  self.session = Playing(accepted)
+}
+
+///|
+/// A compiled score must have been admitted for a window at least as long as
+/// this player's, so a score compiled by a player with shorter blocks cannot
+/// overrun this one.
+pub fn Player::cue(self : Player, score : Score) -> Cue raise AdmissionError {
+  { player: self, accepted: self.admit(score), }
+}
+
+///|
 fn Player::admit(
   self : Player,
   score : Score,
@@ -389,24 +462,8 @@ pub fn Player::update(self : Player, score : Score) -> Unit raise UpdateError {
       let accepted = self.admit(score) catch { error => raise Admission(error) }
       self.session = Ready(accepted)
     }
-    Fault(reason) => raise Admission(Faulted(reason))
+    Fault(reason) => raise Faulted(reason)
   }
-}
-
-///|
-/// Accept `score` and play it from its beginning. A score the player refuses
-/// resets no voice or clock.
-pub fn Player::restart(
-  self : Player,
-  score : Score,
-) -> Unit raise AdmissionError {
-  if self.session is Fault(reason) {
-    raise Faulted(reason)
-  }
-  let accepted = self.admit(score)
-  accepted.start.start()
-  self.reverb.reset()
-  self.session = Playing(accepted)
 }
 
 ///|
@@ -574,9 +631,7 @@ pub fn Player::state(self : Player) -> PlayState {
 ///|
 /// Kind of the accepted score; `None` when there is none.
 pub fn Player::mode(self : Player) -> ScoreKind? {
-  self.session
-  .score()
-  .map(score => if score.snapshot.is_song() { Song } else { Pattern })
+  self.session.score().map(score => score.kind())
 }
 
 ///|

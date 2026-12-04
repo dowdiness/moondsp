@@ -93,28 +93,22 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   let left_mono = channel(@dsp.pan_left_gain(position))
   let right_mono = channel(@dsp.pan_right_gain(position))
   let panned = chain(@graph.DspNode::pan("osc", position), mixed_down)
-  let block = if mixed_down {
-    let dsp = @graph.Dsp::compile(controlled(panned), ctx)
-    let out = AudioBuffer::filled(64)
-    () => {
-      dsp.process(ctx, out)
-      (out, out)
-    }
+  let dsp = @graph.Dsp::compile(controlled(panned), ctx)
+  let left = AudioBuffer::filled(64)
+  let right = if mixed_down { left } else { AudioBuffer::filled(64) }
+  let outputs : FixedArray[AudioBuffer] = if mixed_down {
+    [left]
   } else {
-    let dsp = @graph.StereoDsp::compile(controlled(panned), ctx)
-    let left = AudioBuffer::filled(64)
-    let right = AudioBuffer::filled(64)
-    () => {
-      dsp.process(ctx, left, right)
-      (left, right)
-    }
+    [left, right]
   }
   let left_ref = AudioBuffer::filled(64)
   let right_ref = AudioBuffer::filled(64)
+  let left_refs : FixedArray[AudioBuffer] = [left_ref]
+  let right_refs : FixedArray[AudioBuffer] = [right_ref]
   for _ in 0..<12 {
-    left_mono.process(ctx, left_ref)
-    right_mono.process(ctx, right_ref)
-    let (left, right) = block()
+    left_mono.process(ctx, left_refs)
+    right_mono.process(ctx, right_refs)
+    dsp.process(ctx, outputs)
     for i in 0..<64 {
       let (want_left, want_right) = if mixed_down {
         let mean = (left_ref.get(i) + right_ref.get(i)) * 0.5
@@ -257,41 +251,34 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
     channels[count - 1]
   }
   fn expected(
-    wanted : @graph.Channels,
+    wanted : @graph.Channels?,
   ) -> (String, @graph.Channels, @graph.Channels)? {
-    match first {
-      Some(error) => Some(error)
-      None if last != wanted => Some(("out", wanted, last))
-      None => None
+    match (first, wanted) {
+      (Some(error), _) => Some(error)
+      (None, Some(wanted)) if last != wanted => Some(("out", wanted, last))
+      (None, _) => None
+    }
+  }
+  let compiled = (channels : @graph.Channels?) => {
+    try @graph.Dsp::compile(bound, ctx, channels?) catch {
+      error => Err(error)
+    } noraise {
+      dsp => Ok(dsp.channels())
     }
   }
   fn matches(
-    result : Result[Unit, @graph.GraphCompileError],
+    result : Result[@graph.Channels, @graph.GraphCompileError],
     error : (String, @graph.Channels, @graph.Channels)?,
   ) -> Bool {
     match (result, error) {
-      (Ok(_), None) => true
+      (Ok(got), None) => got == last
       (Err(WrongChannels(node, need, got)), Some((name, wanted, actual))) =>
         node == name && need == wanted && got == actual
       _ => false
     }
   }
-  matches(
-    try @graph.Dsp::compile(bound, ctx) catch {
-      error => Err(error)
-    } noraise {
-      _ => Ok(())
-    },
-    expected(Mono),
-  ) &&
-  matches(
-    try @graph.StereoDsp::compile(bound, ctx) catch {
-      error => Err(error)
-    } noraise {
-      _ => Ok(())
-    },
-    expected(Stereo),
-  )
+  let requirements : Array[@graph.Channels?] = [Some(Mono), Some(Stereo), None]
+  requirements.all(wanted => matches(compiled(wanted), expected(wanted)))
 }
 
 ///|

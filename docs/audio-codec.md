@@ -70,13 +70,13 @@ player.set_gain(0.3)
 let score = player.compile(@mini.PlaybackInput::text("song(section(\"a\",2,note(\"60 [64 67]\")),part(\"a1\",\"a\"))"))
 // Score::end is None for a pattern or a repeating song, which never end.
 let end_sample = score.end().bind(end_ => player.sample_at(score, end_)).unwrap()
-let samples = @render.render(player, score, @render.Frames(end_sample + 48000L)) // one second of tail
+let samples = @render.render(player.cue(score), @render.Frames(end_sample + 48000L)) // one second of tail
 let bytes = @wav.encode(format=PcmI24, sample_rate=48000, channels=2, samples=samples.exact_view())
 ```
 
 `Frames(count)` raises `FramesOutOfRange` unless 0 ≤ count ≤ 1073741823, so rendering itself only
-raises `RenderError`: `Admission(AdmissionError)` when the player refuses the score,
-or `Faulted(FaultReason)` if rendering faults. [`examples/render-to-file`](../examples/render-to-file/README.md)
+raises `RenderError`: `Faulted(FaultReason)` if the player has faulted or faults while rendering.
+`Player::cue` raises `AdmissionError` when the player cannot play the score, without touching it. [`examples/render-to-file`](../examples/render-to-file/README.md)
 writes the result to disk on the native target.
 
 ## Support matrix

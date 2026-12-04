@@ -1,7 +1,8 @@
 ///|
-/// Block-boundary mono graph hot swap: crossfades from the active graph to a
-/// queued one. Controls address the active and any pending graph by the
-/// slots of the template of the graph it was made from.
+/// Block-boundary graph hot swap: crossfades from the active graph to a
+/// queued one with the same channel count. Controls address the active and
+/// any pending graph by the slots of the template of the graph it was made
+/// from.
 struct DspHotSwap[K] {
   raw : @staging.DspHotSwap
   mut active : Dsp[K]
@@ -11,20 +12,12 @@ struct DspHotSwap[K] {
 }
 
 ///|
-/// Terminal-stereo counterpart of `DspHotSwap`.
-struct StereoDspHotSwap[K] {
-  raw : @staging.StereoDspHotSwap
-  mut active : StereoDsp[K]
-  mut pending : StereoDsp[K]?
-  rejection : Rejection[K]
-}
-
-///|
 /// Failure reason for result-typed hot-swap queue APIs.
 #derive(Debug)
 pub(all) enum HotSwapQueueError {
   SampleRateMismatch(Double, Double)
   BlockCapacityMismatch(Int32, Int32)
+  ChannelMismatch(Channels, Channels)
 }
 
 ///|
@@ -50,6 +43,11 @@ fn hot_swap_queue_error_from_staging(
       next_capacity,
     ) =>
       HotSwapQueueError::BlockCapacityMismatch(active_capacity, next_capacity)
+    @staging.HotSwapQueueError::ChannelMismatch(active, next) =>
+      HotSwapQueueError::ChannelMismatch(
+        channels_from_model(active),
+        channels_from_model(next),
+      )
   }
 }
 
@@ -64,7 +62,8 @@ fn hot_swap_queue_result_from_staging(
 }
 
 ///|
-/// Create a hot-swap wrapper around an active mono compiled graph.
+/// Create a hot-swap wrapper around an active compiled graph. Its crossfade
+/// buffers are sized by the graph's channel count.
 pub fn[K] DspHotSwap::from_graph(
   active : Dsp[K],
   crossfade_samples~ : Int32 = 0,
@@ -75,6 +74,13 @@ pub fn[K] DspHotSwap::from_graph(
     pending: None,
     rejection: Rejection(active.slots),
   }
+}
+
+///|
+/// The channel count of every graph it plays: how many buffers `process`
+/// takes.
+pub fn[K] DspHotSwap::channels(self : DspHotSwap[K]) -> Channels {
+  self.active.channels()
 }
 
 ///|
@@ -102,7 +108,7 @@ fn[K] DspHotSwap::newest(self : DspHotSwap[K]) -> Dsp[K] {
 /// replacement does not bind reports `UnknownKey`.
 ///
 /// Returns an error when the replacement graph is incompatible with the active
-/// graph's compile-time sample rate or block capacity.
+/// graph's compile-time sample rate, block capacity or channel count.
 pub fn[K : Eq] DspHotSwap::queue_swap(
   self : DspHotSwap[K],
   next : Dsp[K],
@@ -116,14 +122,15 @@ pub fn[K : Eq] DspHotSwap::queue_swap(
 }
 
 ///|
-/// Process one block, crossfading between the active and pending graphs when a
-/// swap is in flight.
+/// Process one block into `outputs`, one buffer per channel, crossfading
+/// between the active and pending graphs when a swap is in flight. Aborts
+/// unless `outputs` has `channels()` buffers. Allocates nothing.
 pub fn[K] DspHotSwap::process(
   self : DspHotSwap[K],
   context : DspContext,
-  output : AudioBuffer,
+  outputs : FixedArray[AudioBuffer],
 ) -> Unit {
-  self.raw.process(context, output)
+  self.raw.process(context, outputs)
 }
 
 ///|
@@ -145,18 +152,16 @@ pub fn[K] DspHotSwap::write(
   self.settle()
   let active = self.active
   let rejection = self.rejection
-  if active.slots.check(active.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
+  if active.slots.check(active.raw, slot, value, rejection) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check(next.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
+    next.slots.check(next.raw, slot, value, rejection) is Some(error) {
     return Some(error)
   }
-  active.slots.apply(active.raw.raw_graph(), active.cells, slot, value)
+  active.slots.apply(active.raw, active.cells, slot, value)
   if self.pending is Some(next) {
-    next.slots.apply(next.raw.raw_graph(), next.cells, slot, value)
+    next.slots.apply(next.raw, next.cells, slot, value)
   }
   None
 }
@@ -185,18 +190,16 @@ pub fn[K] DspHotSwap::set_all(
   self.settle()
   let active = self.active
   let rejection = self.rejection
-  if active.slots.check_batch(active.raw.raw_graph(), batch, rejection)
-    is Some(error) {
+  if active.slots.check_batch(active.raw, batch, rejection) is Some(error) {
     return Some(error)
   }
   if self.pending is Some(next) &&
-    next.slots.check_batch(next.raw.raw_graph(), batch, rejection)
-    is Some(error) {
+    next.slots.check_batch(next.raw, batch, rejection) is Some(error) {
     return Some(error)
   }
-  active.slots.apply_batch(active.raw.raw_graph(), active.cells, batch)
+  active.slots.apply_batch(active.raw, active.cells, batch)
   if self.pending is Some(next) {
-    next.slots.apply_batch(next.raw.raw_graph(), next.cells, batch)
+    next.slots.apply_batch(next.raw, next.cells, batch)
   }
   None
 }
@@ -206,150 +209,6 @@ pub fn[K] DspHotSwap::set_all(
 /// refused it; see `Dsp::last_rejection`.
 pub fn[K] DspHotSwap::last_rejection(
   self : DspHotSwap[K],
-) -> GraphRejection[K]? {
-  self.rejection.details()
-}
-
-///|
-/// Create a hot-swap wrapper around an active stereo compiled graph.
-pub fn[K] StereoDspHotSwap::from_graph(
-  active : StereoDsp[K],
-  crossfade_samples~ : Int32 = 0,
-) -> StereoDspHotSwap[K] {
-  {
-    raw: @staging.StereoDspHotSwap::from_graph(active.raw, crossfade_samples~),
-    active,
-    pending: None,
-    rejection: Rejection(active.slots),
-  }
-}
-
-///|
-/// Promote the pending graph once the swap to it has finished.
-fn[K] StereoDspHotSwap::settle(self : StereoDspHotSwap[K]) -> Unit {
-  if self.pending is Some(next) && !self.raw.is_switching() {
-    self.active = next
-    self.pending = None
-  }
-}
-
-///|
-/// The graph playing once any swap in flight finishes.
-fn[K] StereoDspHotSwap::newest(self : StereoDspHotSwap[K]) -> StereoDsp[K] {
-  self.settle()
-  match self.pending {
-    Some(next) => next
-    None => self.active
-  }
-}
-
-///|
-/// Queue a replacement stereo graph for the next `process(...)` call; see
-/// `DspHotSwap::queue_swap`.
-pub fn[K : Eq] StereoDspHotSwap::queue_swap(
-  self : StereoDspHotSwap[K],
-  next : StereoDsp[K],
-) -> Result[Unit, HotSwapQueueError] {
-  self.settle()
-  let result = hot_swap_queue_result_from_staging(self.raw.queue_swap(next.raw))
-  if result is Ok(_) {
-    self.pending = Some(next.rekeyed(self.active.slots.keys))
-  }
-  result
-}
-
-///|
-/// Process one block, crossfading between the active and pending stereo graphs
-/// when a swap is in flight.
-pub fn[K] StereoDspHotSwap::process(
-  self : StereoDspHotSwap[K],
-  context : DspContext,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
-) -> Unit {
-  self.raw.process(context, left_output, right_output)
-}
-
-///|
-/// The slot of `key`; see `DspHotSwap::slot`.
-pub fn[K : Eq] StereoDspHotSwap::slot(
-  self : StereoDspHotSwap[K],
-  key : K,
-) -> ControlSlot? {
-  self.active.slots.slot(key)
-}
-
-///|
-/// Set every target of `slot` in the active and any pending graph; see
-/// `DspHotSwap::write`.
-pub fn[K] StereoDspHotSwap::write(
-  self : StereoDspHotSwap[K],
-  slot : ControlSlot,
-  value : Double,
-) -> GraphControlError? {
-  self.settle()
-  let active = self.active
-  let rejection = self.rejection
-  if active.slots.check(active.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
-    return Some(error)
-  }
-  if self.pending is Some(next) &&
-    next.slots.check(next.raw.raw_graph(), slot, value, rejection)
-    is Some(error) {
-    return Some(error)
-  }
-  active.slots.apply(active.raw.raw_graph(), active.cells, slot, value)
-  if self.pending is Some(next) {
-    next.slots.apply(next.raw.raw_graph(), next.cells, slot, value)
-  }
-  None
-}
-
-///|
-/// Resolve `key` and `write` it.
-pub fn[K : Eq] StereoDspHotSwap::set(
-  self : StereoDspHotSwap[K],
-  key : K,
-  value : Double,
-) -> GraphControlError? {
-  let index = self.active.slots.index_of(key)
-  guard index >= 0 else {
-    return Some(self.rejection.unbound_key(self.active.slots, key))
-  }
-  self.write({ index, }, value)
-}
-
-///|
-/// Check the whole batch against the active and any pending graph, then set
-/// it in order in both.
-pub fn[K] StereoDspHotSwap::set_all(
-  self : StereoDspHotSwap[K],
-  batch : ControlBatch[K],
-) -> GraphControlError? {
-  self.settle()
-  let active = self.active
-  let rejection = self.rejection
-  if active.slots.check_batch(active.raw.raw_graph(), batch, rejection)
-    is Some(error) {
-    return Some(error)
-  }
-  if self.pending is Some(next) &&
-    next.slots.check_batch(next.raw.raw_graph(), batch, rejection)
-    is Some(error) {
-    return Some(error)
-  }
-  active.slots.apply_batch(active.raw.raw_graph(), active.cells, batch)
-  if self.pending is Some(next) {
-    next.slots.apply_batch(next.raw.raw_graph(), next.cells, batch)
-  }
-  None
-}
-
-///|
-/// The last control this hot swap rejected; see `DspHotSwap::last_rejection`.
-pub fn[K] StereoDspHotSwap::last_rejection(
-  self : StereoDspHotSwap[K],
 ) -> GraphRejection[K]? {
   self.rejection.details()
 }

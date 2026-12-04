@@ -385,7 +385,7 @@ fn Voicing::Voicing(
   gate : ControlSlot?,
   context : DspContext,
 ) -> Voicing raise VoicePoolError {
-  let graph = Dsp::compile(template, context) catch {
+  let graph = Dsp::compile(template, context, channels=Mono) catch {
     _ => raise VoicePoolError::CompileRejected
   }
   {
@@ -435,7 +435,8 @@ priv struct VoiceSlot {
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
-  mono_buffer : AudioBuffer
+  /// The graph's one output buffer, allocated once.
+  outputs : FixedArray[AudioBuffer]
 }
 
 ///|
@@ -452,7 +453,7 @@ fn VoiceSlot::VoiceSlot(
     state: VoiceState::Idle,
     generation: 0,
     allocation_order: 0,
-    mono_buffer: AudioBuffer::filled(block_size),
+    outputs: [AudioBuffer::filled(block_size)],
   }
 }
 
@@ -1096,7 +1097,8 @@ fn VoicePool::process_outputs(
       continue
     }
     let graph = slot.playing.graph
-    graph.process(context, slot.mono_buffer)
+    graph.process(context, slot.outputs)
+    let mono_buffer = slot.outputs[0]
     let frame = slot.playing.frame
     frame.follow_pan(graph)
     let gain = frame.gain(graph)
@@ -1105,7 +1107,7 @@ fn VoicePool::process_outputs(
     if write_send {
       let send_gain = frame.send(graph)
       for s = 0; s < sample_count; s = s + 1 {
-        let mono = slot.mono_buffer.get(s)
+        let mono = mono_buffer.get(s)
         let left = mono * left_gain
         let right = mono * right_gain
         left_output.set(s, left_output.get(s) + left)
@@ -1115,7 +1117,7 @@ fn VoicePool::process_outputs(
       }
     } else {
       for s = 0; s < sample_count; s = s + 1 {
-        let mono = slot.mono_buffer.get(s)
+        let mono = mono_buffer.get(s)
         left_output.set(s, left_output.get(s) + mono * left_gain)
         right_output.set(s, right_output.get(s) + mono * right_gain)
       }

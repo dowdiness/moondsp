@@ -20,23 +20,14 @@ fn bind_params(
 }
 
 ///|
-fn compile_mono(
+/// Compile `document` with `params` bound, requiring `channels` outputs.
+fn compile_graph(
   document : @moondsp.GraphDocument,
   params : Array[(String, @moondsp.GraphParam)],
   ctx : @moondsp.DspContext,
+  channels : @moondsp.Channels,
 ) -> @moondsp.Dsp[String]? {
-  Some(@moondsp.Dsp::compile(bind_params(document, params), ctx)) catch {
-    _ => None
-  }
-}
-
-///|
-fn compile_stereo(
-  document : @moondsp.GraphDocument,
-  params : Array[(String, @moondsp.GraphParam)],
-  ctx : @moondsp.DspContext,
-) -> @moondsp.StereoDsp[String]? {
-  Some(@moondsp.StereoDsp::compile(bind_params(document, params), ctx)) catch {
+  Some(@moondsp.Dsp::compile(bind_params(document, params), ctx, channels~)) catch {
     _ => None
   }
 }
@@ -54,7 +45,7 @@ priv struct CompiledProof {
 let compiled : GraphSlot[CompiledProof, MonoOut] = GraphSlot(output=MonoOut(), compile=fn(
   ctx,
 ) {
-  guard compile_mono(
+  guard compile_graph(
       try! @moondsp.GraphDocument::of([
         (
           "osc",
@@ -72,6 +63,7 @@ let compiled : GraphSlot[CompiledProof, MonoOut] = GraphSlot(output=MonoOut(), c
       ]),
       [("osc", Frequency), ("gain", Amount)],
       ctx,
+      Mono,
     )
     is Some(graph) &&
     graph.slot("osc") is Some(freq) &&
@@ -113,7 +105,7 @@ pub fn process_compiled_block(
       proof.graph.last_rejection(),
     )
   }
-  proof.graph.process(compiled.ctx_val(), compiled.output.get())
+  proof.graph.process(compiled.ctx_val(), compiled.output.outputs())
   clear_browser_error()
   true
 }

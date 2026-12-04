@@ -210,32 +210,18 @@ Current implemented surface:
 - Declarative mono `DspNode` graph compiled into opaque `Dsp`
 - Explicit `Mono -> Stereo -> Mono` graph segments via `Pan` and
   `StereoMixDown` inside `Dsp`
-- Stereo graphs via `StereoDsp` for graphs whose output is stereo; a signal's
-  channel count is inferred, and `Gain`, `Clip`, `Biquad`, `Delay` and
-  `Output` take mono or stereo input
-- `Delay` now supports internal recirculating feedback coefficients
-- `Dsp` now supports a first narrow automatic graph-feedback slice for
-  mono-only back-edges via implicit `z^-1`, including direct self-feedback and
-  runtime retunes on accepted loops
-- `StereoDsp` now carries that same mono-valued `z^-1` slice into
-  terminal-stereo graphs before `Pan`, while stereo-valued back-edges remain
-  out of scope
-- `DspHotSwap` now provides a first mono-only graph replacement layer
-  for already-compiled graphs, with queued swap plus optional equal-power
-  crossfade
-- The browser prototype now also proves that mono hot-swap path in the
-  AudioWorklet via a dedicated wrapper mode
-- `StereoDspHotSwap` now brings the same whole-graph swap model to the
-  current terminal-stereo slice, including browser proof in the AudioWorklet
-- `DspTopologyController` now adds a first narrow mono topology-edit
-  layer above hot-swap with transactional node replacement, input rewiring, and
-  append-only unary node insertion plus mono-only unary deletion
-- The browser prototype now also proves that mono topology-edit path in the
-  AudioWorklet via a dedicated wrapper mode with explicit insert and delete
-  queue operations
-- `StereoDspTopologyController` now brings the same narrow
-  topology-edit model to terminal-stereo graphs, including browser proof in the
-  AudioWorklet
+- One `Dsp` for every output channel count; a signal's channel count is
+  inferred, and `Gain`, `Clip`, `Biquad`, `Delay` and `Output` take mono or
+  stereo input
+- `Delay` supports internal recirculating feedback coefficients
+- Graph feedback via implicit `z^-1` back-edges, mono, stereo and
+  mixed-channel, with runtime retunes on accepted loops
+- `DspHotSwap` replaces a compiled graph with another of the same channel
+  count, with queued swap plus optional equal-power crossfade, proven in the
+  browser AudioWorklet for mono and stereo graphs
+- `DspTopologyController` adds transactional topology edits above hot-swap:
+  node replacement, input rewiring, insertion and deletion, proven in the
+  browser AudioWorklet for mono and stereo graphs
 - Topological sorting, graph validation, and runtime control for the current
   graph paths
 - Integration coverage for compiled mono voice paths, runtime retuning, and the

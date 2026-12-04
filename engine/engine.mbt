@@ -61,7 +61,7 @@ pub fn[K] GraphEngine::mount(
   self.raw.check_mount() catch {
     error => raise lifecycle_error(error)
   }
-  let compiled = @graph.Dsp::compile(template, self.context) catch {
+  let compiled = @graph.Dsp::compile(template, self.context, channels=Mono) catch {
     error => raise InvalidGraph(error)
   }
   let raw = self.raw.register(compiled) catch {

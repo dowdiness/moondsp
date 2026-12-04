@@ -116,6 +116,7 @@ pub fn Draft::locate_signal_fields(Self, Int64, Int64) -> SourceRange?
 pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]
 pub fn Draft::reset(Self, String) -> Result[DraftState, DraftEditError]
 pub fn Draft::signal_graphs(Self, buckets~ : Int32) -> Array[SignalGraph]
+pub fn Draft::song_outline(Self) -> Array[PartOutline]?
 pub fn Draft::state(Self) -> DraftState
 
 #derive(Eq, @debug.Debug)
@@ -207,9 +208,18 @@ pub fn OriginUnavailable::to_repr(Self) -> @debug.Repr
 pub struct ParsedSong[C] {
   song : @song.Song[C]
   bpm : Double?
+  // private fields
 }
 pub fn[C] ParsedSong::bpm(Self[C]) -> Double?
 pub fn[C] ParsedSong::song(Self[C]) -> @song.Song[C]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PartOutline {
+  id : @identity.OccurrenceId
+  name : String
+  section : String
+  span : @pattern.TimeSpan
+}
 
 pub struct PlaybackInput {
   // private fields

@@ -4,15 +4,12 @@ package "dowdiness/moondsp/graph/internal/model"
 import {
   "dowdiness/moondsp/dsp",
   "moonbitlang/core/debug",
-  "moonbitlang/core/ref",
 }
 
 // Values
 pub const NYQUIST_RATIO : Double = 0.5
 
 pub let all_graph_params : FixedArray[GraphParam]
-
-pub fn clone_node(DspNode) -> DspNode
 
 pub fn invalid_param(DspNode) -> (GraphParam, Double)?
 
@@ -32,11 +29,11 @@ pub fn node_is_foldable(DspNode) -> Bool
 
 pub fn node_is_stateful(DspNode) -> Bool
 
-pub fn node_param(DspNode, GraphParam) -> @ref.Ref[Double]?
-
 pub fn param_domain(DspNode, GraphParam) -> ParamDomain?
 
-pub fn restore_node_params(DspNode, DspNode) -> Unit
+pub fn param_value(DspNode, GraphParam) -> Double?
+
+pub fn with_param(DspNode, GraphParam, Double) -> DspNode
 
 // Errors
 
@@ -49,23 +46,24 @@ pub(all) enum Channels {
 pub fn Channels::equal(Self, Self) -> Bool
 pub fn Channels::not_equal(Self, Self) -> Bool
 pub fn Channels::to_repr(Self) -> @debug.Repr
+pub fn Channels::width(Self) -> Int32
 
 pub(all) enum DspNode {
-  Constant(value~ : @ref.Ref[Double])
-  Oscillator(waveform~ : @dsp.Waveform, frequency~ : @ref.Ref[Double])
+  Constant(value~ : Double)
+  Oscillator(waveform~ : @dsp.Waveform, frequency~ : Double)
   OscillatorFrom(input~ : Int32, waveform~ : @dsp.Waveform)
   Noise(seed~ : UInt32)
-  Adsr(attack~ : @ref.Ref[Double], decay~ : @ref.Ref[Double], sustain~ : @ref.Ref[Double], release~ : @ref.Ref[Double])
-  Biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff~ : @ref.Ref[Double], q~ : @ref.Ref[Double])
-  Delay(input~ : Int32, max_delay~ : Double, delay_time~ : @ref.Ref[Double], feedback~ : @ref.Ref[Double])
-  Gain(input~ : Int32, envelope~ : Int32?, amount~ : @ref.Ref[Double])
+  Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
+  Biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff~ : Double, q~ : Double)
+  Delay(input~ : Int32, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
+  Gain(input~ : Int32, envelope~ : Int32?, amount~ : Double)
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32)
-  Clip(input~ : Int32, threshold~ : @ref.Ref[Double])
+  Clip(input~ : Int32, threshold~ : Double)
   Output(input~ : Int32)
-  Pan(input~ : Int32, position~ : @ref.Ref[Double])
+  Pan(input~ : Int32, position~ : Double)
   StereoMixDown(input~ : Int32)
-  SamplePlayer(number~ : @ref.Ref[Double], pitch~ : @ref.Ref[Double], speed~ : @ref.Ref[Double], begin~ : @ref.Ref[Double], end~ : @ref.Ref[Double])
+  SamplePlayer(number~ : Double, pitch~ : Double, speed~ : Double, begin~ : Double, end~ : Double)
 }
 pub fn DspNode::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
 pub fn DspNode::biquad(input~ : Int32, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self

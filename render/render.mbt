@@ -22,26 +22,22 @@ pub fn Frames::Frames(count : Int64) -> Frames raise FramesOutOfRange {
 ///|
 #derive(Eq, Debug)
 pub suberror RenderError {
-  Admission(@player.AdmissionError)
   Faulted(@player.FaultReason)
 }
 
 ///|
 pub fn RenderError::message(self : RenderError) -> String {
-  match self {
-    Admission(error) => error.message()
-    Faulted(reason) => reason.message()
-  }
+  let Faulted(reason) = self
+  reason.message()
 }
 
 ///|
 pub fn render(
-  player : @player.Player,
-  score : @player.Score,
+  cue : @player.Cue,
   frames : Frames,
 ) -> ReadOnlyArray[Double] raise RenderError {
-  player.restart(score) catch {
-    error => raise Admission(error)
+  let player = cue.start() catch {
+    StartFaulted(reason) => raise Faulted(reason)
   }
   let block_size = player.block_size()
   let samples = Array::make(frames.count * 2, 0.0)

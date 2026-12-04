@@ -106,13 +106,10 @@ pub fn check(
       return report(Refused(Compile, source_problem(text, problem)))
     Tempo(error) => return report(Refused(Compile, Tempo(error.message())))
   }
-  player.restart(score) catch {
+  let cue = player.cue(score) catch {
     error => return report(Refused(Admission, Admission(error.message())))
   }
-  guard player.mode() is Some(kind) else {
-    abort("a player that admitted a score has a mode")
-  }
-  report(Accepted(kind~, bpm=player.bpm()))
+  report(Accepted(kind=cue.score().kind(), bpm=cue.score().bpm()))
 }
 
 ///|

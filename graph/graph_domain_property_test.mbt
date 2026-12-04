@@ -127,18 +127,16 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
       }
       guard first_outside(case, authored, true) is None else { return false }
       let bound = unbound(@graph.AnalyzedGraph::analyze(document))
-      let compiled = if param_stereo(case, place) {
-        try @graph.StereoDsp::compile(bound, ctx) catch {
-          error => Err(error)
-        } noraise {
-          _ => Ok(())
-        }
-      } else {
-        try @graph.Dsp::compile(bound, ctx) catch {
-          error => Err(error)
-        } noraise {
-          _ => Ok(())
-        }
+      let compiled = try
+        @graph.Dsp::compile(
+          bound,
+          ctx,
+          channels=rig_channels(param_stereo(case, place)),
+        )
+      catch {
+        error => Err(error)
+      } noraise {
+        _ => Ok(())
       }
       let wanted = first_outside(case, authored, false)
       guard (match (compiled, wanted) {

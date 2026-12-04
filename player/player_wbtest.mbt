@@ -123,7 +123,7 @@ fn wet_energy(player : Player) -> Double {
 test "offline rendering plays a finite song to its end and keeps its tails" {
   let player = test_player()
   let song = "bpm(240); song(section(\"a\",1,note(\"60 64\")),part(\"a1\",\"a\"))"
-  player.restart(tracked(player, song))
+  ignore(player.cue(tracked(player, song)).start())
   // One cycle at 240 BPM is one second: 375 blocks of 128 frames at 48 kHz.
   let mut blocks = 0
   let mut energy = 0.0
@@ -147,7 +147,9 @@ test "a bound value outside its parameter's range drops the note" {
   // 30 kHz is above the Nyquist frequency at 48 kHz: the filter refuses
   // the cutoff, so the note does not start.
   let player = test_player()
-  player.restart(tracked(player, "bpm(240); note(\"60\").lpf(30000)"))
+  ignore(
+    player.cue(tracked(player, "bpm(240); note(\"60\").lpf(30000)")).start(),
+  )
   let mut energy = 0.0
   for _ in 0..<64 {
     render_blocks(player, 1)
@@ -165,7 +167,7 @@ test "notes dropped for an out-of-range value are counted during this Play" {
   let score = tracked(
     player, "bpm(240); note(\"60 64 67 72\").lpf(\"30000 1000\")",
   )
-  player.restart(score)
+  ignore(player.cue(score).start())
   assert_eq(player.rejected_notes(), 0)
   // One cycle at 240 BPM is 375 blocks of 128 frames at 48 kHz.
   render_blocks(player, 375)
@@ -174,7 +176,7 @@ test "notes dropped for an out-of-range value are counted during this Play" {
   assert_eq(player.rejected_notes(), 4)
   player.pause()
   assert_eq(player.rejected_notes(), 4)
-  player.restart(score)
+  ignore(player.cue(score).start())
   assert_eq(player.rejected_notes(), 0)
 }
 
@@ -184,7 +186,7 @@ test "source tempo commits at unchanged musical position" {
   let song = fn(bpm : Int32) {
     "song(bpm(\{bpm}),section(\"a\",8,note(\"60\")),part(\"a1\",\"a\"))"
   }
-  player.restart(tracked(player, song(120)))
+  ignore(player.cue(tracked(player, song(120))).start())
   render_blocks(player, 4)
   player.update(tracked(player, song(90)))
   assert_eq(player.scheduler.sample_counter(), 512L)
@@ -201,7 +203,7 @@ test "shared room tail survives a two-part continue edit and restart clears it" 
   let before = "song(section(\"a\",4,s(\"bd\").slow(8).room(1)),section(\"b\",4,s(\"sd\").slow(8)),part(\"a1\",\"a\",0),part(\"b1\",\"b\",0))"
   let after = "song(section(\"a\",4,s(\"bd\").slow(8).gain(0)),section(\"b\",4,s(\"sd\").slow(8)),part(\"a1\",\"a\",0),part(\"b1\",\"b\",0))"
   let player = test_player()
-  player.restart(tracked(player, before))
+  ignore(player.cue(tracked(player, before)).start())
   render_blocks(player, 30)
   assert_true(wet_energy(player) > 0.0)
   player.update(tracked(player, after))
@@ -209,7 +211,7 @@ test "shared room tail survives a two-part continue edit and restart clears it" 
   assert_true(wet_energy(player) > 0.0)
   assert_true(player.scheduler.active_note_count() > 0)
   assert_true(output_energy() > 0.0)
-  player.restart(tracked(player, after))
+  ignore(player.cue(tracked(player, after)).start())
   render_blocks(player, 1)
   assert_eq(wet_energy(player), 0.0)
   assert_true(player.scheduler.active_note_count() > 0)
@@ -218,12 +220,12 @@ test "shared room tail survives a two-part continue edit and restart clears it" 
 ///|
 test "room send leaves dry playback dry and adds one wet return" {
   let dry = test_player()
-  dry.restart(tracked(dry, "s(\"bd\").slow(8)"))
+  ignore(dry.cue(tracked(dry, "s(\"bd\").slow(8)")).start())
   render_blocks(dry, 30)
   assert_eq(wet_energy(dry), 0.0)
   let dry_output = output_energy()
   let wet = test_player()
-  wet.restart(tracked(wet, "s(\"bd\").slow(8).room(1)"))
+  ignore(wet.cue(tracked(wet, "s(\"bd\").slow(8).room(1)")).start())
   render_blocks(wet, 30)
   assert_true(wet_energy(wet) > 0.0)
   assert_true((output_energy() - dry_output).abs() > 0.000001)
@@ -330,8 +332,10 @@ test "a score with no source text plays and reports no source" {
     id=@identity.PatternNodeId::from_string("generated"),
     docs=[note("generated:60", 60.0), note("generated:67", 67.0)],
   )
-  player.restart(
-    Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(120.0)),
+  ignore(
+    player
+    .cue(Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(120.0)))
+    .start(),
   )
   assert_eq(player.mode(), Some(Pattern))
   render_blocks(player, 1)
@@ -343,13 +347,13 @@ test "a score compiled for shorter blocks is refused, and for the same blocks ac
   let short_blocks = test_player(block_size=64)
   let score = short_blocks.compile(@mini.PlaybackInput::text("note(\"60\")"))
   let long_blocks = test_player(block_size=128)
-  guard raised(() => long_blocks.restart(score))
+  guard raised(() => ignore(long_blocks.cue(score).start()))
     is Some(CompiledForShorterBlocks) else {
     fail("expected a score compiled for 64-frame blocks to be refused")
   }
   assert_eq(long_blocks.state(), Empty)
   let same_blocks = test_player(block_size=64)
-  same_blocks.restart(score)
+  ignore(same_blocks.cue(score).start())
   assert_eq(same_blocks.state(), Playing)
 }
 
@@ -379,7 +383,7 @@ fn rendered_with(
       voices: 4,
     },
   })
-  player.restart(tracked(player, text))
+  ignore(player.cue(tracked(player, text)).start())
   let samples = []
   for _ in 0..<blocks {
     render_blocks(player, 1)
@@ -607,8 +611,10 @@ fn sustained_note_rms(
     content=sound.content(),
   )
   // At 30 BPM the note lasts the whole 8 s cycle.
-  player.restart(
-    Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(30.0)),
+  ignore(
+    player
+    .cue(Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(30.0)))
+    .start(),
   )
   let from = (from_ms * 48.0).to_int()
   let to = (to_ms * 48.0).to_int()
@@ -957,5 +963,28 @@ test "prop: a player hands back only finite samples" {
   @qc.quick_check_fn(
     seed => player_output_is_finite(seed) catch { _ => false },
     max_success=60,
+  )
+}
+
+///|
+test "prop: a compiled score reads back its kind and the tempo its source declares" {
+  let player = test_player()
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let bpm = (seed % 200U).reinterpret_as_int() + 30
+      let as_song = seed / 200U % 2U == 1U
+      let body = if as_song {
+        "song(section(\"a\",1,note(\"60\")),part(\"p\",\"a\"))"
+      } else {
+        "note(\"60\")"
+      }
+      let score = player.compile(
+        @mini.PlaybackInput::text("bpm(\{bpm});\n\{body}"),
+      )
+      assert_eq(score.bpm(), bpm.to_double())
+      assert_eq(score.kind(), if as_song { Song } else { Pattern })
+      true
+    },
+    max_success=100,
   )
 }

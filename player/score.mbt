@@ -74,6 +74,20 @@ pub fn Tempo::bpm(self : Tempo) -> Double {
 }
 
 ///|
+pub fn Score::kind(self : Score) -> ScoreKind {
+  if self.snapshot.is_song() {
+    Song
+  } else {
+    Pattern
+  }
+}
+
+///|
+pub fn Score::bpm(self : Score) -> Double {
+  self.tempo.bpm()
+}
+
+///|
 pub fn Score::end(self : Score) -> @pattern.Rational? {
   self.snapshot.finite_end()
 }
