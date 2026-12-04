@@ -24,7 +24,9 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     value=@score.ScoreEvent(sound),
     content=sound.content(),
   ).lower()
-  sched.queue_playback_snapshot(PlaybackSnapshot::pattern(snapshot.playback()))
+  sched.queue_playback_snapshot(
+    PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
+  )
   // Move directly to the last representable sample at 1000 BPM without
   // rendering billions of blocks. The next 128-sample frame overflows ticks.
   let mut remaining = 9223372036854L

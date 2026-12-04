@@ -95,7 +95,7 @@ fn bench_jux_doc(
 fn bench_seed_jux_voices(scheduler : PatternScheduler) -> Unit {
   let snapshot = try! bench_jux_doc("bench:seed").lower()
   scheduler.queue_playback_snapshot(
-    PlaybackSnapshot::pattern(snapshot.playback()),
+    PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
@@ -109,7 +109,7 @@ test "bench/jux/scheduler_render" (b : @bench.T) {
   let scheduler = bench_scheduler(ctx, pool)
   let snapshot = try! bench_jux_doc("bench:scheduler").lower()
   scheduler.queue_playback_snapshot(
-    PlaybackSnapshot::pattern(snapshot.playback()),
+    PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
@@ -146,7 +146,7 @@ test "bench/jux/render_block" (b : @bench.T) {
   let scheduler = bench_scheduler(ctx, pool)
   let snapshot = try! bench_jux_doc("bench:jux").lower()
   scheduler.queue_playback_snapshot(
-    PlaybackSnapshot::pattern(snapshot.playback()),
+    PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
@@ -178,7 +178,7 @@ test "bench/entries/prepared_playback" (b : @bench.T) {
   let left = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   let right = @moondsp.AudioBuffer::filled(BENCH_BLOCK_SIZE)
   scheduler.queue_playback_snapshot(
-    PlaybackSnapshot::pattern(snapshot.playback()),
+    PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   scheduler.render_block(left, right)
   b.bench(name="prepared_two_materials_render", fn() {
@@ -187,7 +187,7 @@ test "bench/entries/prepared_playback" (b : @bench.T) {
   })
   b.bench(name="prepared_two_materials_accept_and_render", fn() {
     scheduler.queue_playback_snapshot(
-      PlaybackSnapshot::pattern(snapshot.playback()),
+      PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
     )
     scheduler.render_block(left, right)
     b.keep(left)

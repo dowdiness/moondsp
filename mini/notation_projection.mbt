@@ -213,8 +213,9 @@ fn[W] project_notation(
   let pattern = doc.lower().pat() catch {
       _ => return Err("internal mini PatternDoc lowering failed")
     }
-  let span = pattern.entry_period().num.to_double().max(1.0)
-  guard span <= 16.0 else {
+  guard pattern.entry_period() is Some(period) &&
+    period.cycles().num.to_double().max(1.0) is span &&
+    span <= 16.0 else {
     return Err("notation entry period exceeds 16 cycles")
   }
   // Projection queries start at zero and cover whole cycles. The caller

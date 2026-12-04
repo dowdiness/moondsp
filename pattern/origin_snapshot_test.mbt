@@ -128,8 +128,8 @@ test "exact compiler shares musical kernels without changing material metadata" 
     @debug.assert_eq(entries.length(), raw_entries.length())
     for slot in 0..<entries.length() {
       @debug.assert_eq(
-        entries[slot].entry_period(),
-        raw_entries[slot].entry_period(),
+        entries[slot].entry_period().map(p => p.cycles()),
+        raw_entries[slot].entry_period().map(p => p.cycles()),
       )
       @debug.assert_eq(
         entries[slot].same_content(raw_entries[slot]),

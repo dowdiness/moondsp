@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub const MAX_PERIOD : Int64 = 1024
+
 pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 
 pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
@@ -76,7 +78,7 @@ pub impl Show for ControlMap
 pub struct ControlTrace {
   // private fields
 }
-pub fn ControlTrace::period(Self) -> Rational?
+pub fn ControlTrace::period(Self) -> Period?
 pub fn ControlTrace::placed(Self, Placement) -> Self
 pub fn ControlTrace::value_at(Self, Rational) -> @control.ControlValue
 pub fn ControlTrace::value_before(Self, Rational) -> @control.ControlValue
@@ -151,6 +153,13 @@ pub struct GateFraction {
 pub fn GateFraction::fraction(Self) -> Rational
 pub fn GateFraction::new(Rational) -> Self?
 
+pub struct LoopingPattern[S, A] {
+  // private fields
+}
+pub fn[S, A] LoopingPattern::entries(Self[S, A]) -> Array[(Pat[A], Period)]
+pub fn[S, A] LoopingPattern::playback(Self[S, A]) -> PlaybackPattern[A]
+pub fn[S, A] LoopingPattern::source(Self[S, A]) -> S
+
 pub struct Pat[A] {
   query : (TimeSpan) -> Array[Event[A]]
   // private fields
@@ -159,7 +168,7 @@ pub fn[A] Pat::add(Self[A], Self[A]) -> Self[A]
 pub fn[A] Pat::degrade_by(Self[A], Probability, seed? : Int32) -> Self[A]
 pub fn[A] Pat::entries(Self[A]) -> Array[Self[A]]
 pub fn[A] Pat::entry_key(Self[A]) -> String
-pub fn[A] Pat::entry_period(Self[A]) -> Rational
+pub fn[A] Pat::entry_period(Self[A]) -> Period?
 pub fn[A] Pat::euclid(Self[A], EuclidRhythm) -> Self[A]
 pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
@@ -183,7 +192,7 @@ pub fn[A] PatternDoc::atom(id~ : @identity.PatternNodeId, source_atom? : @identi
 pub fn[A] PatternDoc::backdate_equal(Self[A], Self[A]) -> Bool
 pub fn[A] PatternDoc::changed_at(Self[A]) -> @types.Revision
 pub fn[A] PatternDoc::contains_node(Self[A], @identity.PatternNodeId) -> Bool
-pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (Double, Bool) -> Double, signature~ : String, period? : Rational?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
+pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (Double, Bool) -> Double, signature~ : String, period? : Period?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
 pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, key~ : @control.Control, value~ : Double) -> Self[ControlMap]
 pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : EuclidRhythm) -> Self[A] raise PatternDocError
@@ -249,6 +258,16 @@ pub fn[A] PatternSnapshotEvent::event(Self[A]) -> Event[A]
 pub fn[A] PatternSnapshotEvent::pattern_node_path(Self[A]) -> PatternNodePath
 pub fn[A] PatternSnapshotEvent::pattern_nodes(Self[A]) -> Array[@identity.PatternNodeId]
 
+#derive(Eq, @debug.Debug)
+pub struct Period {
+  // private fields
+}
+pub fn Period::cycles(Self) -> Rational
+pub fn Period::new(Rational) -> Self?
+pub fn Period::one() -> Self
+pub fn Period::scale(Self) -> TimeScale
+pub fn Period::whole(CycleCount) -> Self
+
 pub struct Placement {
   // private fields
 }
@@ -295,7 +314,7 @@ pub fn Rational::div(Self, Self) -> Self
 pub fn Rational::equal(Self, Self) -> Bool
 pub fn Rational::floor(Self) -> Int64
 pub fn Rational::from_int(Int32) -> Self
-pub fn Rational::lcm(Self, Self) -> Self
+pub fn Rational::lcm(Self, Self) -> Self?
 pub fn Rational::mul(Self, Self) -> Self
 pub fn Rational::not_equal(Self, Self) -> Bool
 pub fn Rational::op_ge(Self, Self) -> Bool
@@ -382,6 +401,7 @@ pub struct TrackedPatternSnapshot[A] {
 pub fn[A] TrackedPatternSnapshot::as_snapshot(Self[A]) -> UntrackedPatternSnapshot[A]
 pub fn[A] TrackedPatternSnapshot::control_traces(Self[A], @identity.SourceAtomId) -> Array[ControlTrace]
 pub fn[A : WithControls] TrackedPatternSnapshot::entered(Self[A], Rational) -> Self[A]
+pub fn[A] TrackedPatternSnapshot::looping(Self[A]) -> LoopingPattern[Self[A], A]?
 pub fn[A] TrackedPatternSnapshot::pat(Self[A]) -> Pat[A]
 pub fn[A] TrackedPatternSnapshot::playback(Self[A]) -> PlaybackPattern[A]
 pub fn[A : WithControls] TrackedPatternSnapshot::query(Self[A], TimeSpan) -> Array[EventWithOrigin[A]]
@@ -393,6 +413,7 @@ pub struct UntrackedPatternSnapshot[A] {
   // private fields
 }
 pub fn[A : WithControls] UntrackedPatternSnapshot::entered(Self[A], Rational) -> Self[A]
+pub fn[A] UntrackedPatternSnapshot::looping(Self[A]) -> LoopingPattern[Self[A], A]?
 pub fn[A] UntrackedPatternSnapshot::pat(Self[A]) -> Pat[A]
 pub fn[A] UntrackedPatternSnapshot::playback(Self[A]) -> PlaybackPattern[A]
 pub fn[A] UntrackedPatternSnapshot::query(Self[A], TimeSpan) -> Array[Event[A]]

@@ -53,6 +53,17 @@ pub fn SourceProblem::to_string(Self) -> String
 pub impl Show for SourceProblem
 
 // Types and methods
+pub enum AdmittedMaterial {
+  Loop(@pattern.LoopingPattern[@pattern.TrackedPatternSnapshot[@score.ScoreEvent], @score.ScoreEvent])
+  Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
+}
+
+pub struct AdmittedPlayback {
+  // private fields
+}
+pub fn AdmittedPlayback::bpm(Self) -> Double
+pub fn AdmittedPlayback::material(Self) -> AdmittedMaterial
+
 pub struct Argument {
   name : String
   kind : ArgumentKind
@@ -212,7 +223,7 @@ pub(all) struct PartOutline {
 pub struct PlaybackInput {
   // private fields
 }
-pub fn PlaybackInput::compile(Self, query_window~ : @pattern.QueryWindow) -> CompiledPlayback raise SourceProblem
+pub fn PlaybackInput::compile(Self, query_window~ : @pattern.QueryWindow) -> AdmittedPlayback raise SourceProblem
 pub fn PlaybackInput::decode_wire(String) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
 pub fn PlaybackInput::lower(Self) -> CompiledPlayback raise SourceProblem
@@ -258,6 +269,7 @@ pub(all) enum SourceLimit {
   Nesting(Int32)
   PatternExpansion
   ArrangementExpansion
+  EntryPeriod
   Occurrences
   EuclideanSteps
   NotationNodes

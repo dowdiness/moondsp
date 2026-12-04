@@ -16,15 +16,27 @@ test "named entry identities survive reordering and unchanged material stays unc
   assert_true(a[0].same_content(b[1]))
   assert_eq(a[1].entry_key(), b[0].entry_key())
   assert_false(a[1].same_content(b[0]))
-  assert_true(a[0].entry_period() == @pattern.Rational::from_int(3))
-  assert_true(a[1].entry_period() == @pattern.Rational::from_int(4))
+  assert_true(
+    a[0].entry_period().map(p => p.cycles()) ==
+    Some(@pattern.Rational::from_int(3)),
+  )
+  assert_true(
+    a[1].entry_period().map(p => p.cycles()) ==
+    Some(@pattern.Rational::from_int(4)),
+  )
 }
 
 ///|
 test "silent, filtered and transformed materials retain their entry period" {
   let pat = @mini.parse("note(\"60\").slow(8).degradeBy(1).gain(0.2)").unwrap()
-  assert_true(pat.entry_period() == @pattern.Rational::from_int(8))
-  assert_true(pat.filter_map(_ => None).entry_period() == pat.entry_period())
+  assert_true(
+    pat.entry_period().map(p => p.cycles()) ==
+    Some(@pattern.Rational::from_int(8)),
+  )
+  assert_true(
+    pat.filter_map(_ => None).entry_period().map(p => p.cycles()) ==
+    pat.entry_period().map(p => p.cycles()),
+  )
   let a = @mini.parse("stack(note(\"60\"),note(\"72\")).jux(rev)").unwrap()
   let b = @mini.parse("stack(note(\"61\"),note(\"72\")).jux(rev)").unwrap()
   assert_eq(a.entries().length(), 1)
@@ -56,7 +68,10 @@ test "envelope seconds change content without stretching the source period" {
   let text = "note(\"60 64\").slow(3)"
   let base = @mini.parse(text).unwrap()
   let shaped = @mini.parse(text + ".attack(2).hold(3).release(8)").unwrap()
-  assert_true(base.entry_period() == shaped.entry_period())
+  assert_true(
+    base.entry_period().map(p => p.cycles()) ==
+    shaped.entry_period().map(p => p.cycles()),
+  )
   assert_false(base.same_content(shaped))
   let arc = @pattern.TimeSpan(
     @pattern.Rational::from_int(0),

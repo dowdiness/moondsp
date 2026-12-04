@@ -90,7 +90,7 @@ fn[A] overlay_signature(pats : Array[Pat[A]]) -> String {
 }
 
 ///|
-pub fn[A] Pat::entry_period(self : Pat[A]) -> Rational {
+pub fn[A] Pat::entry_period(self : Pat[A]) -> Period? {
   self.metadata.period
 }
 

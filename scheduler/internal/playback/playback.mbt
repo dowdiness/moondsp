@@ -68,8 +68,8 @@ priv struct OccurrenceSpan {
 
 ///|
 /// A pattern that plays forever.
-pub fn PlaybackSnapshot::pattern(
-  pattern : @pattern.PlaybackPattern[@score.ScoreEvent],
+pub fn[S] PlaybackSnapshot::pattern(
+  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
 ) -> PlaybackSnapshot {
   {
     arrangement: None,

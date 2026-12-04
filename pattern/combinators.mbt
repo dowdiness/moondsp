@@ -8,7 +8,7 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
   let map = TimeMap::sequence(n)
   make_pat(
     arc => map.query(pats, arc),
-    map.period(periods_lcm(pats)),
+    map.period(periods_lcm(pats.iter().map(pat => pat.metadata.period))),
     Opaque([]),
     Anonymous,
     combine_signature("sequence", pats),
@@ -36,7 +36,7 @@ fn[A] sequence_weighted_known(
   )
   make_pat(
     arc => map.query(pats, arc),
-    map.period(periods_lcm(pats)),
+    map.period(periods_lcm(pats.iter().map(pat => pat.metadata.period))),
     Opaque([]),
     Anonymous,
     signature,
@@ -79,7 +79,7 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
     fn(arc) {
       normalized.iter().flat_map(pat => pat.query(arc).iter()).collect()
     },
-    periods_lcm(normalized),
+    periods_lcm(normalized.iter().map(pat => pat.metadata.period)),
     Overlay(normalized),
     Anonymous,
     overlay_signature(normalized),

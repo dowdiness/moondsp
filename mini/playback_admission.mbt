@@ -42,6 +42,7 @@ const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
 /// `PlaySource::admit` makes one.
 priv struct AdmittedSource {
   source : PlaySource
+  admitted : AdmittedPlayback
 }
 
 ///|
@@ -60,7 +61,7 @@ fn PlaySource::admit(
       }
     Arrangement(song, repeating) => admit_arrangement(song, repeating, width)
   }
-  { source: self, }
+  { source: self, admitted: self.lower().admitted(), }
 }
 
 ///|

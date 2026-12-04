@@ -261,8 +261,12 @@ test "a player source lowers to the same material tracked and untracked" {
     let exact_entries = tracked.pat().entries()
     let general_entries = untracked.pat().entries()
     assert_eq(
-      exact_entries.map(e => (e.entry_key(), e.entry_period())),
-      general_entries.map(e => (e.entry_key(), e.entry_period())),
+      exact_entries.map(e => {
+        (e.entry_key(), e.entry_period().map(p => p.cycles()))
+      }),
+      general_entries.map(e => {
+        (e.entry_key(), e.entry_period().map(p => p.cycles()))
+      }),
     )
     for index, entry in exact_entries {
       assert_true(entry.same_content(general_entries[index]))

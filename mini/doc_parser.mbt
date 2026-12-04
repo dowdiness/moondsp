@@ -746,7 +746,7 @@ fn[A] MiniDocBuilder::control_value_doc(
             key~,
             f=signal.function(),
             signature~,
-            period=Some(@pattern.Rational::from_int(1)),
+            period=Some(@pattern.Period::one()),
             source~,
           )
       }

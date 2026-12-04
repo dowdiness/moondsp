@@ -27,6 +27,7 @@ pub(all) enum SourceLimit {
   PatternExpansion
   /// Overlapping song parts could make one player query expand too far.
   ArrangementExpansion
+  EntryPeriod
   /// More than 128 song occurrences and gaps.
   Occurrences
   /// A Euclidean rhythm over 128 steps.
@@ -53,6 +54,8 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
         PatternExpansion => "playback source exceeds the query expansion limit"
         ArrangementExpansion =>
           "playback arrangement exceeds the query expansion limit"
+        EntryPeriod =>
+          "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         Occurrences => "playback arrangement exceeds 128 occurrences"
         EuclideanSteps =>
           "Euclidean rhythm exceeds \{EUCLIDEAN_STEP_LIMIT} steps"

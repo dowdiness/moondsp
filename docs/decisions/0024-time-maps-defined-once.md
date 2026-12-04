@@ -111,7 +111,7 @@ cycle `c`.
 
 ### 3. A pattern's entry period follows its map
 
-Live edits switch at a material's entry period (`next_unbounded_entry`,
+Live edits switch at a material's entry period (`next_entry`,
 `replacement_origin`), so the period must be a length after which the
 material repeats. `TimeMap::period(child_periods)` states it once:
 

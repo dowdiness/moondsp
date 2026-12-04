@@ -112,7 +112,10 @@ test "parse_snapshot preserves rest timing and source identity" {
   let snapshot = unwrap_mini_snapshot(
     @mini.parse_snapshot("note(\"C4 ~ E4 ~\")"),
   )
-  assert_true(snapshot.pat().entry_period() == @pattern.Rational::from_int(1))
+  assert_true(
+    snapshot.pat().entry_period().map(p => p.cycles()) ==
+    Some(@pattern.Rational::from_int(1)),
+  )
   let events = snapshot.query(
     @pattern.TimeSpan(
       @pattern.Rational::from_int(0),
@@ -1055,8 +1058,8 @@ test "Draft and text input lower to the same material, and only the Draft locate
         general.pat().entries()[index].entry_key(),
       )
       assert_eq(
-        actual_entries[index].entry_period(),
-        expected_entries[index].entry_period(),
+        actual_entries[index].entry_period().map(p => p.cycles()),
+        expected_entries[index].entry_period().map(p => p.cycles()),
       )
       assert_eq(
         actual_entries[index].same_content(expected_entries[index]),
@@ -1498,7 +1501,10 @@ test "a slowed step inside a sequence keeps playing its later cycles" {
     [Some(60.0), Some(64.0)],
   ])
   // Live edits switch at the period, which now covers both cycles.
-  @debug.assert_eq(pat.entry_period(), @pattern.Rational::from_int(2))
+  @debug.assert_eq(
+    pat.entry_period().map(p => p.cycles()),
+    Some(@pattern.Rational::from_int(2)),
+  )
 }
 
 ///|

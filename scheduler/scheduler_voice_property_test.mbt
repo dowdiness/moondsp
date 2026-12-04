@@ -107,12 +107,12 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   let (reference, reference_pools) = scope_scheduler(instruments)
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      scope_doc(groups, _ => true).lower().playback(),
+      scope_doc(groups, _ => true).lower().looping().unwrap(),
     ),
   )
   reference.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      scope_doc(groups, i => !selected(i)).lower().playback(),
+      scope_doc(groups, i => !selected(i)).lower().looping().unwrap(),
     ),
   )
   let left = @moondsp.AudioBuffer::filled(128)
@@ -202,14 +202,16 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
         value=played(note.set(Pan, pan).set(Room, room)),
       )
       .lower()
-      .playback(),
+      .looping()
+      .unwrap(),
     ),
   )
   centred.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
       @pattern.PatternDoc::pure(id=pid("centred"), value=played(note))
       .lower()
-      .playback(),
+      .looping()
+      .unwrap(),
     ),
   )
   let send_left = @moondsp.AudioBuffer::filled(128)
@@ -316,7 +318,8 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
     @scheduler.PlaybackSnapshot::pattern(
       @pattern.PatternDoc::stack(id=pid("levels"), docs=[note(60.0), note(61.0)])
       .lower()
-      .playback(),
+      .looping()
+      .unwrap(),
     ),
   )
   let alone = [60.0, 61.0].mapi((index, pitch) => {
@@ -327,7 +330,9 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
       route=_ => 0,
     )
     sched.queue_playback_snapshot(
-      @scheduler.PlaybackSnapshot::pattern(note(pitch).lower().playback()),
+      @scheduler.PlaybackSnapshot::pattern(
+        note(pitch).lower().looping().unwrap(),
+      ),
     )
     sched
   })

@@ -880,7 +880,7 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, Rational) -> B) -> Pat[B] {
 fn[A, O] Pat::capture_source_frame(
   self : Pat[ScopedValue[A, O]],
   frame : @identity.SourceFrameId?,
-  span : Double,
+  span : Double?,
 ) -> Pat[ScopedValue[A, O]] {
   let body : PatBody[ScopedValue[A, O]] = match self.body {
     Silence => Silence
@@ -897,7 +897,10 @@ fn[A, O] Pat::capture_source_frame(
         event.value.source_start = match event.whole {
           Some(whole) => {
             let start = whole.begin.to_double()
-            start - (start / span).floor() * span
+            match span {
+              Some(span) => start - (start / span).floor() * span
+              None => start
+            }
           }
           None => -1.0
         }
@@ -1381,11 +1384,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       } else {
         child.buses.map(bus => {
           bus.map_signal(signal => {
-            Every(
-              n.count.to_int64(),
-              signal,
-              signal.through(transform.time_map()),
-            )
+            Every(n, signal, signal.through(transform.time_map()))
           })
         })
       }
@@ -1563,7 +1562,9 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     }
   }
   if O::carries_origins() && entry.source_frame is Some(_) {
-    let span = compiled.pat.entry_period().num.to_double().max(1.0)
+    let span = compiled.pat.metadata.period.map(period => {
+      period.cycles.num.to_double().max(1.0)
+    })
     compiled.transform(pat => pat.capture_source_frame(entry.source_frame, span))
   } else {
     compiled
@@ -2228,7 +2229,7 @@ pub fn PatternDoc::continuous(
   key~ : @control.Control,
   f~ : (Double, Bool) -> Double,
   signature~ : String,
-  period~ : Rational? = None,
+  period~ : Period? = None,
   source~ : @identity.SourceAtomId? = None,
 ) -> PatternDoc[ControlMap] {
   PatternDoc(

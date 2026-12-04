@@ -9,9 +9,9 @@ pub struct PlaybackSnapshot {
 
 ///|
 /// A pattern that plays forever: an untracked or tracked snapshot's
-/// `playback()`.
-pub fn PlaybackSnapshot::pattern(
-  pattern : @pattern.PlaybackPattern[@score.ScoreEvent],
+/// `looping()`.
+pub fn[S] PlaybackSnapshot::pattern(
+  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
 ) -> PlaybackSnapshot {
   { raw: @playback.PlaybackSnapshot::pattern(pattern), }
 }

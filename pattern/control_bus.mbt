@@ -382,7 +382,7 @@ priv enum BusSignal {
   /// A time function `(cycles, before)`, as `PatternDoc::continuous` takes
   /// it, and the cycles after which it repeats, when it does. A `NaN` result
   /// counts as absent.
-  Continuous((Double, Bool) -> Double, Rational?)
+  Continuous((Double, Bool) -> Double, Period?)
   /// `(f, delay)`: a one-shot time function of the time since its material
   /// entered, `f(t − delay, before)` (ADR-0025).
   Once((Double, Bool) -> Double, Double)
@@ -390,7 +390,7 @@ priv enum BusSignal {
   /// time; a silent slot's child is `Absent`.
   Mapped(TimeMap, Array[BusSignal])
   /// `(n, plain, transformed)`: cycles ≡ 0 mod n read `transformed`.
-  Every(Int64, BusSignal, BusSignal)
+  Every(CycleCount, BusSignal, BusSignal)
   /// The last child with a value wins, like the merge fold.
   Stack(Array[BusSignal])
   /// The product where both have a value, else whichever has one: nested
@@ -446,6 +446,7 @@ fn BusSignal::eval(
       children[slot].eval(n / g, d / g, if an < 0L { !left } else { left })
     }
     Every(n, plain, transformed) => {
+      let n = n.count.to_int64()
       let cycle = time_floor(num, den, left)
       if (cycle % n + n) % n == 0L {
         transformed.eval(num, den, left)
@@ -474,43 +475,25 @@ fn BusSignal::eval(
 }
 
 ///|
-/// The longest period `BusSignal::period` reports, in cycles.
-const MAX_BUS_PERIOD : Int64 = 1024L
-
-///|
 /// Cycles after which the signal repeats: the least common multiple of its
 /// parts' periods, which a time map turns into its own as it does a
 /// pattern's (`TimeMap::period`). `None` when a time function declares no
-/// period, for a one-shot signal, or when the period exceeds
-/// `MAX_BUS_PERIOD` cycles.
-fn BusSignal::period(self : BusSignal) -> Rational? {
-  fn bounded(period : Rational) -> Rational? {
-    if period > Rational(MAX_BUS_PERIOD, 1L) {
-      None
-    } else {
-      Some(period)
-    }
-  }
-  fn lcm(periods : Array[Rational?]) -> Rational? {
-    let mut result = Rational::from_int(1)
-    for period in periods {
-      guard period is Some(p) && bounded(result.lcm(p)) is Some(next) else {
-        return None
-      }
-      result = next
-    }
-    Some(result)
+/// period, for a one-shot signal, or when the period exceeds `MAX_PERIOD`
+/// cycles.
+fn BusSignal::period(self : BusSignal) -> Period? {
+  fn lcm(periods : Array[Period?]) -> Period? {
+    periods_lcm([Some(Period::one()), ..periods].iter()).bind(bounded_period)
   }
   match self {
-    Absent | Const(_) => Some(Rational::from_int(1))
+    Absent | Const(_) => Some(Period::one())
     Continuous(_, period) => period
     Once(_, _) => None
     Mapped(map, children) =>
-      lcm(children.map(child => child.period())).bind(period => {
-        bounded(map.period(period))
-      })
+      map
+      .period(lcm(children.map(child => child.period())))
+      .bind(bounded_period)
     Every(n, plain, transformed) =>
-      lcm([Some(Rational(n, 1L)), plain.period(), transformed.period()])
+      lcm([Some(Period::whole(n)), plain.period(), transformed.period()])
     Stack(children) => lcm(children.map(child => child.period()))
     Product(inner, outer) => lcm([inner.period(), outer.period()])
     Merge(presence, left, right) =>
@@ -562,7 +545,7 @@ pub fn ControlTrace::value_before(
 /// The cycles after which the trace repeats, not necessarily whole. `None`
 /// when a time function declares no period, or the period is longer than 1024
 /// cycles.
-pub fn ControlTrace::period(self : ControlTrace) -> Rational? {
+pub fn ControlTrace::period(self : ControlTrace) -> Period? {
   self.signal.period()
 }
 
@@ -734,7 +717,7 @@ fn[A : WithControls] compile_signal(
     Euclid(child, rhythm) => euclid_slots(rhythm, sub(child))
     Every(child, n, transform) => {
       let plain = sub(child)
-      Every(n.count.to_int64(), plain, plain.through(transform.time_map()))
+      Every(n, plain, plain.through(transform.time_map()))
     }
     Sequence(children) =>
       Mapped(TimeMap::sequence(children.length()), children.map(sub))

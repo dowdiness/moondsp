@@ -9,6 +9,7 @@ import {
 }
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/quickcheck" @qc,
 } for "test"
 

@@ -134,7 +134,7 @@ test "each event plays on the pool its sound routes to" {
     note_doc(pid("routed-synth"), 60.0),
   ])
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(doc.lower().playback()),
+    @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
   )
   let left = @moondsp.AudioBuffer::filled(128)
   let right = @moondsp.AudioBuffer::filled(128)
@@ -234,7 +234,7 @@ test "render_block: pending snapshot commits at block boundary" {
   let (pool, sched, left, right) = make_test_sched()
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("snapshot_note", 60.0).playback(),
+      note_snapshot("snapshot_note", 60.0).looping().unwrap(),
     ),
   )
   assert_nothing_playing(sched)
@@ -251,7 +251,7 @@ test "Release detaches the note while its tail finishes sounding" {
   let root = pid("release")
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot(root.value(), 60.0).playback(),
+      note_snapshot(root.value(), 60.0).looping().unwrap(),
     ),
   )
   sched.render_block(left, right)
@@ -275,19 +275,19 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   let root = pid("rejected-retune")
   let playing = note_snapshot(root.value(), 60.0)
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(playing.playback()),
+    @scheduler.PlaybackSnapshot::pattern(playing.looping().unwrap()),
   )
   reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(playing.playback()),
+    @scheduler.PlaybackSnapshot::pattern(playing.looping().unwrap()),
   )
   sched.render_block(left, right)
   reference.render_block(expected_left, expected_right)
   let pending = silence_snapshot("already-queued")
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pending.playback()),
+    @scheduler.PlaybackSnapshot::pattern(pending.looping().unwrap()),
   )
   reference.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pending.playback()),
+    @scheduler.PlaybackSnapshot::pattern(pending.looping().unwrap()),
   )
   // A valid mutation followed by an invalid one must not partially apply:
   // no frequency is NaN.
@@ -299,7 +299,7 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   assert_true(
     sched.queue_pattern_snapshot_effect(
       @scheduler.PlaybackSnapshot::pattern(
-        note_snapshot("rejected-replacement", 72.0).playback(),
+        note_snapshot("rejected-replacement", 72.0).looping().unwrap(),
       ),
       @scheduler.PatternVoiceScope::node(root),
       @scheduler.ActiveVoiceEffect::Retune(invalid),
@@ -327,7 +327,7 @@ test "Song layer selection does not cross section boundaries" {
   let (_, reference, expected_left, expected_right) = make_test_sched()
   reference.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("unrelated", 72.0).playback(),
+      note_snapshot("unrelated", 72.0).looping().unwrap(),
     ),
   )
   reference.render_block(expected_left, expected_right)
@@ -388,7 +388,7 @@ test "Retune preflights later voices before mutating the first voice" {
     let (p, s) = pair
     s.queue_playback_snapshot(
       @scheduler.PlaybackSnapshot::pattern(
-        note_snapshot(root.value(), 60.0).playback(),
+        note_snapshot(root.value(), 60.0).looping().unwrap(),
       ),
     )
     s.render_block(left, right)
@@ -446,7 +446,7 @@ test "Retune preflights later voices before mutating the first voice" {
       ),
     ])
     s.queue_playback_snapshot(
-      @scheduler.PlaybackSnapshot::pattern(quick.lower().playback()),
+      @scheduler.PlaybackSnapshot::pattern(quick.lower().looping().unwrap()),
     )
     s.render_block(left, right)
   }
@@ -479,7 +479,7 @@ test "render_block: queued snapshot does not backfill past onsets" {
   @debug.assert_eq(sched.sample_counter(), 128L)
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("late_snapshot_note", 60.0).playback(),
+      note_snapshot("late_snapshot_note", 60.0).looping().unwrap(),
     ),
   )
   sched.render_block(left, right)
@@ -493,7 +493,7 @@ test "render_block: silent edit lets active note ring" {
   let (pool, sched, left, right) = make_test_sched()
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("ring_note", 60.0).playback(),
+      note_snapshot("ring_note", 60.0).looping().unwrap(),
     ),
   )
   sched.render_block(left, right)
@@ -501,7 +501,7 @@ test "render_block: silent edit lets active note ring" {
   @debug.assert_eq(sched.active_note_count(), 1)
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      silence_snapshot("ring_silence").playback(),
+      silence_snapshot("ring_silence").looping().unwrap(),
     ),
   )
   sched.render_block(left, right)
@@ -514,12 +514,12 @@ test "render_block: multiple pending snapshots keep the latest" {
   let (pool, sched, left, right) = make_test_sched()
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      note_snapshot("coalesced_note", 60.0).playback(),
+      note_snapshot("coalesced_note", 60.0).looping().unwrap(),
     ),
   )
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(
-      silence_snapshot("coalesced_silence").playback(),
+      silence_snapshot("coalesced_silence").looping().unwrap(),
     ),
   )
   sched.render_block(left, right)
@@ -655,7 +655,7 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
     ),
   ])
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pattern.playback()),
+    @scheduler.PlaybackSnapshot::pattern(pattern.looping().unwrap()),
   )
   sched.queue_playback_snapshot(@scheduler.PlaybackSnapshot::song(song))
   assert_eq(sched.active_note_count(), 0)
@@ -666,7 +666,7 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
   // The pattern queued next replaces the song: it enters at cycle 1, and the
   // song's occurrence stops at its own start, cycle 2, before it sounds.
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(pattern.playback()),
+    @scheduler.PlaybackSnapshot::pattern(pattern.looping().unwrap()),
   )
   sched.render_block(left, right)
   @debug.assert_eq(sched.pending_material_change_count(), 2)
@@ -692,7 +692,7 @@ fn play(
 ) -> Unit {
   let snapshot = doc.lower() catch { _ => abort("expected pattern snapshot") }
   sched.accept_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
 }
 
@@ -700,7 +700,9 @@ fn play(
 /// Replace the playing material with silence at its next entry boundary.
 fn stop(sched : @scheduler.PatternScheduler) -> Unit {
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(silence_snapshot("played").playback()),
+    @scheduler.PlaybackSnapshot::pattern(
+      silence_snapshot("played").looping().unwrap(),
+    ),
   )
 }
 
@@ -884,10 +886,10 @@ test "Switching send output leaves dry playback and transport unchanged" {
     value=played(@pattern.ControlMap::single(Note, 60.0).set(Room, 0.5)),
   ).lower()
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   dry_sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(snapshot.playback()),
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
   )
   let send_left = @moondsp.AudioBuffer::filled(left.length())
   let send_right = @moondsp.AudioBuffer::filled(right.length())
@@ -933,12 +935,12 @@ test "deferred pattern replacement preserves selected voice provenance" {
     note_doc(sibling, 72.0),
   ])
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(initial.lower().playback()),
+    @scheduler.PlaybackSnapshot::pattern(initial.lower().looping().unwrap()),
   )
   sched.render_block(left, right)
   @debug.assert_eq(sched.active_note_count(), 2)
   sched.queue_playback_snapshot(
-    @scheduler.PlaybackSnapshot::pattern(replacement.lower().playback()),
+    @scheduler.PlaybackSnapshot::pattern(replacement.lower().looping().unwrap()),
   )
   let old_outcome = pattern_effect(
     sched,
