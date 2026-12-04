@@ -1,6 +1,6 @@
 ///|
 /// Typed rejection reason for graph compilation, naming the nodes involved.
-#derive(Debug)
+#derive(Eq, Debug)
 pub(all) suberror GraphCompileError {
   MissingOutput
   MultipleOutputs
@@ -11,6 +11,9 @@ pub(all) suberror GraphCompileError {
   DuplicateFeedbackInput(String, GraphTopologyInputSlot)
   WrongChannels(String, Channels, Channels)
 }
+
+///|
+pub extend GraphCompileError with Eq::{not_equal, equal}
 
 ///|
 pub extend GraphCompileError with @moonbitlang/core/debug.Debug::{to_repr}

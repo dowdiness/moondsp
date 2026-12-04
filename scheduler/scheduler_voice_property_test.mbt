@@ -140,13 +140,11 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   assert_true(reference.render_block(expected_left, expected_right) is None)
   let effect : @scheduler.ActiveVoiceEffect = match retuned {
     None => Kill
-    Some(instrument) =>
-      Retune(
-        @scheduler.VoiceControlBatch(
-          pool=ids[instrument],
-          (pools[instrument].slot(Gain).unwrap(), 0.0),
-        ),
-      )
+    Some(instrument) => {
+      let batch = @scheduler.VoiceControlBatch(pool=ids[instrument], 1)
+      batch.push(pools[instrument].slot(Gain).unwrap(), 0.0)
+      Retune(batch)
+    }
   }
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
   guard sched.apply_pattern_voice_effect(
@@ -227,14 +225,11 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
     voice_pools.add(pool)
   }
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
+  let batch = @scheduler.VoiceControlBatch(pool=target, 1)
+  batch.push(pool.slot(Gain).unwrap(), 0.0)
   guard sched.apply_pattern_voice_effect(
       @scheduler.PatternVoiceScope::node(pid("scope-root")),
-      Retune(
-        @scheduler.VoiceControlBatch(
-          pool=target,
-          (pool.slot(Gain).unwrap(), 0.0),
-        ),
-      ),
+      Retune(batch),
       outcome,
     )
     is None &&

@@ -145,7 +145,7 @@ fn refuses_as(
       return error == UngatedEnvelope("env\{index}")
     }
   }
-  !compiles && error == CompileRejected
+  !compiles && error == CompileRejected(MissingOutput)
 }
 
 ///|
