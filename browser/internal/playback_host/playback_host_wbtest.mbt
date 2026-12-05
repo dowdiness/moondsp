@@ -372,11 +372,16 @@ fn host_matches_model(ops : Array[Int32]) -> Bool {
       }
       5 => {
         let begun = sample_load_begin(ping, 4)
+        let expected = if store is Some(_) { 0 } else { 4 }
+        let mut written = true
         for offset in 0..<4 {
-          sample_load_write(offset, Float::from_double(0.5))
+          written = sample_load_write(offset, Float::from_double(0.5)) ==
+            expected &&
+            written
         }
         let committed = sample_load_commit()
-        begun == (if store is Some(_) { 0 } else { 4 }) &&
+        begun == expected &&
+        written &&
         committed == (store is Some(_)) &&
         sample_loaded(ping) == (store is Some(_))
       }

@@ -14,8 +14,7 @@ pub(all) suberror GraphCompileError {
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
   UnreachableNode(String)
-  InvalidFeedbackEdge(String, String, Int32)
-  DuplicateFeedbackInput(String, GraphTopologyInputSlot)
+  InvalidFeedbackEdge(String, String, GraphTopologyInputSlot)
   WrongChannels(String, Channels, Channels)
 }
 pub fn GraphCompileError::equal(Self, Self) -> Bool

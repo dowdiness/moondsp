@@ -404,3 +404,18 @@ test "refused_entry is the refused write's batch index, and None for a single wr
   assert_true(dsp.restart(overflowed) is Some(BatchCapacityExceeded))
   @debug.assert_eq(dsp.refused_entry(), None)
 }
+
+///|
+test "a control batch of negative capacity is refused" {
+  let refused = try @graph.ControlBatch::ControlBatch(-1) catch {
+    error => Some(error)
+  } noraise {
+    (_ : @graph.ControlBatch[Ctl]) => None
+  }
+  @debug.assert_eq(
+    refused,
+    Some(@graph.ControlBatchError::NegativeCapacity(-1)),
+  )
+  let empty : @graph.ControlBatch[Ctl] = @graph.ControlBatch::ControlBatch(0)
+  @debug.assert_eq(empty.length(), 0)
+}

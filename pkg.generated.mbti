@@ -63,6 +63,8 @@ pub using @control {type Control}
 
 pub using @graph {type ControlBatch}
 
+pub using @graph {type ControlBatchError}
+
 pub using @graph {type ControlBinding}
 
 pub using @graph {type ControlBindingError}
@@ -129,6 +131,8 @@ pub using @graph {type GraphRejection}
 
 pub using @graph {type GraphTopologyEdit}
 
+pub using @graph {type GraphTopologyEditError}
+
 pub using @vocab {type GraphTopologyInputSlot}
 
 pub using @graph {type GraphTopologyQueueError}
@@ -169,7 +173,11 @@ pub using @dsp {type SamplePlayer}
 
 pub using @dsp {type SampleRate}
 
+pub using @dsp {type SampleRegistrationError}
+
 pub using @dsp {type SampleStore}
+
+pub using @dsp {type SampleWriteError}
 
 pub using @dsp {type SliceFraction}
 

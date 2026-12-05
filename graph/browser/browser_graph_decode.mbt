@@ -1,8 +1,9 @@
 ///|
 // The browser wire format lowers to a graph document named by description
-// index.
+// index. An error names the description index of the offending node, or
+// `None` for the whole graph.
 priv suberror GraphDecodeError {
-  InvalidDescription(String, Int32)
+  InvalidDescription(String, Int32?)
 }
 
 ///|
@@ -22,7 +23,7 @@ fn graph_json_number(
   guard node is Object(fields) &&
     fields.get(key) is Some(Number(value, ..)) &&
     @moondsp.is_finite(value) else {
-    raise InvalidDescription("Expected finite numeric \{key}", index)
+    raise InvalidDescription("Expected finite numeric \{key}", Some(index))
   }
   value
 }
@@ -36,7 +37,7 @@ fn graph_json_input_field(
 ) -> Int32 raise GraphDecodeError {
   let value = graph_json_number(node, key, index)
   guard value >= 0.0 && value < count.to_double() && @math.floor(value) == value else {
-    raise InvalidDescription("Input index is outside the graph", index)
+    raise InvalidDescription("Input index is outside the graph", Some(index))
   }
   value.to_int()
 }
@@ -63,7 +64,7 @@ fn graph_json_param(
   targets : Array[BrowserTarget],
 ) -> Double raise GraphDecodeError {
   guard node is Object(fields) else {
-    raise InvalidDescription("Expected node object", index)
+    raise InvalidDescription("Expected node object", Some(index))
   }
   match fields.get(key) {
     Some(Object(reference)) => {
@@ -71,11 +72,11 @@ fn graph_json_param(
         reference.get("param") is Some(String(name)) else {
         raise InvalidDescription(
           "Expected a parameter reference for \{key}",
-          index,
+          Some(index),
         )
       }
       guard defaults.get(name) is Some(value) && bindings.get(name) is Some(ids) else {
-        raise InvalidDescription("Unknown parameter \{name}", index)
+        raise InvalidDescription("Unknown parameter \{name}", Some(index))
       }
       ids.push(targets.length())
       targets.push(BrowserTarget::Param(index, param))
@@ -95,13 +96,13 @@ fn decode_browser_graph(
   targets~ : Array[BrowserTarget],
 ) -> (@graph.GraphDocument, FixedArray[String]) raise GraphDecodeError {
   let json = @json.parse(text) catch {
-    _ => raise InvalidDescription("Invalid graph JSON", -1)
+    _ => raise InvalidDescription("Invalid graph JSON", None)
   }
   guard json is Object(fields) &&
     fields.get("nodes") is Some(Array(nodes)) &&
     nodes.length() > 0 &&
     nodes.length() <= 64 else {
-    raise InvalidDescription("A graph must contain 1 to 64 nodes", -1)
+    raise InvalidDescription("A graph must contain 1 to 64 nodes", None)
   }
   let defaults : Map[String, Double] = Map([])
   match fields.get("params") {
@@ -109,14 +110,15 @@ fn decode_browser_graph(
     Some(Object(params)) => {
       guard params.length() <= 256 else {
         raise InvalidDescription(
-          "A graph may declare at most 256 parameters", -1,
+          "A graph may declare at most 256 parameters",
+          None,
         )
       }
       for name, initial in params {
         guard initial is Number(value, ..) && @moondsp.is_finite(value) else {
           raise InvalidDescription(
             "Expected finite initial value for \{name}",
-            -1,
+            None,
           )
         }
         defaults[name] = value
@@ -124,7 +126,7 @@ fn decode_browser_graph(
       }
     }
     Some(_) =>
-      raise InvalidDescription("Expected parameter declarations object", -1)
+      raise InvalidDescription("Expected parameter declarations object", None)
   }
   let names = FixedArray::make(nodes.length(), "")
   for index in 0..<nodes.length() {
@@ -139,7 +141,8 @@ fn decode_browser_graph(
           "saw" => @moondsp.Waveform::Saw
           "square" => @moondsp.Waveform::Square
           "triangle" => @moondsp.Waveform::Triangle
-          _ => raise InvalidDescription("Unknown oscillator waveform", index)
+          _ =>
+            raise InvalidDescription("Unknown oscillator waveform", Some(index))
         }
         @graph.DspNode::oscillator(
           waveform,
@@ -200,9 +203,9 @@ fn decode_browser_graph(
               "lowpass" => @moondsp.BiquadMode::LowPass
               "highpass" => @moondsp.BiquadMode::HighPass
               "bandpass" => @moondsp.BiquadMode::BandPass
-              _ => raise InvalidDescription("Unknown biquad mode", index)
+              _ => raise InvalidDescription("Unknown biquad mode", Some(index))
             }
-          _ => raise InvalidDescription("Expected biquad mode", index)
+          _ => raise InvalidDescription("Expected biquad mode", Some(index))
         }
         @graph.DspNode::biquad(
           input=graph_json_input(node, names, index),
@@ -241,7 +244,8 @@ fn decode_browser_graph(
         @graph.DspNode::output(graph_json_input(node, names, index))
       _ =>
         raise InvalidDescription(
-          "Unknown or incomplete node description", index,
+          "Unknown or incomplete node description",
+          Some(index),
         )
     }
     decoded.push((names[index], graph_node))
@@ -252,18 +256,18 @@ fn decode_browser_graph(
         "Parameter \{param} value \{value} is outside its valid range",
         node_index(names, name),
       )
-    error => raise InvalidDescription(@debug.to_string(error), -1)
+    error => raise InvalidDescription(@debug.to_string(error), None)
   }
   for name, targets in bindings {
     guard !targets.is_empty() else {
-      raise InvalidDescription("Unused parameter \{name}", -1)
+      raise InvalidDescription("Unused parameter \{name}", None)
     }
   }
   match fields.get("gates") {
     None => ()
     Some(Object(names)) => {
       guard names.length() <= 64 else {
-        raise InvalidDescription("A graph may declare at most 64 gates", -1)
+        raise InvalidDescription("A graph may declare at most 64 gates", None)
       }
       for name, target in names {
         guard target is Number(index, ..) &&
@@ -271,24 +275,25 @@ fn decode_browser_graph(
           index >= 0.0 &&
           index < nodes.length().to_double() &&
           @math.floor(index) == index else {
-          raise InvalidDescription("Invalid gate target for \{name}", -1)
+          raise InvalidDescription("Invalid gate target for \{name}", None)
         }
         gates[name] = targets.length()
         targets.push(BrowserTarget::Gate(index.to_int()))
       }
     }
-    Some(_) => raise InvalidDescription("Expected gate declarations object", -1)
+    Some(_) =>
+      raise InvalidDescription("Expected gate declarations object", None)
   }
   (document, names)
 }
 
 ///|
-/// The description index of the node named `name`, or -1.
-fn node_index(names : FixedArray[String], name : String) -> Int32 {
+/// The description index of the node named `name`, or `None`.
+fn node_index(names : FixedArray[String], name : String) -> Int32? {
   for index, candidate in names {
     if candidate == name {
-      return index
+      return Some(index)
     }
   }
-  -1
+  None
 }

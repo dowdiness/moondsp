@@ -13,7 +13,10 @@ pub struct CompiledGraph {
   priv channels : FixedArray[Channels]
   /// Each analyzed node's name, in analysis order.
   priv names : FixedArray[String]
-  priv index_map : FixedArray[Int32]
+  /// Each analyzed node's compiled position, `None` for an eliminated one.
+  priv index_map : FixedArray[Int32?]
+  /// Each optimized node's compiled position.
+  priv compiled_of : FixedArray[Int32]
   priv lanes : FixedArray[AudioBuffer]
   /// The first lane of each node, then of each tap, then the lane count.
   priv lane_of : FixedArray[Int32]
@@ -126,6 +129,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
     channels: self.channels,
     names: self.names,
     index_map: self.index_map,
+    compiled_of: self.compiled_of,
     lanes,
     lane_of,
     nodes,
@@ -147,19 +151,20 @@ fn GraphProgram::input_lanes(
   self : GraphProgram,
   index : Int32,
 ) -> Array[Int32] {
-  let lanes = self.nodes[index].inputs()
-  for edge in self.feedback_edges {
-    if edge.1 == index {
-      for t in 0..<self.taps.length() {
-        if self.taps[t] == edge.0 {
-          lanes[edge.2] = self.nodes.length() + t
+  let lanes = []
+  self.nodes[index].each_input((slot, input) => {
+    let mut source = input
+    for edge in self.feedback_edges {
+      if edge.1 == index && edge.2 == slot {
+        for t in 0..<self.taps.length() {
+          if self.taps[t] == edge.0 {
+            source = self.nodes.length() + t
+          }
         }
       }
     }
-  }
-  for slot in 0..<lanes.length() {
-    lanes[slot] = self.lane_of[lanes[slot]]
-  }
+    lanes.push(self.lane_of[source])
+  })
   lanes
 }
 
@@ -176,11 +181,7 @@ fn GraphProgram::cycle_span(self : GraphProgram) -> (Int32, Int32) {
 
 ///|
 pub fn CompiledGraph::compiled_buffer_capacity(self : CompiledGraph) -> Int32 {
-  if self.lanes.is_empty() {
-    0
-  } else {
-    self.lanes[0].length()
-  }
+  self.lanes[0].length()
 }
 
 ///|
@@ -189,7 +190,7 @@ fn visit_graph_node_with_feedback(
   nodes : Array[DspNode[Int32]],
   marks : FixedArray[Int32],
   order : Array[Int32],
-  feedback_edges : Array[(Int32, Int32, Int32)],
+  feedback_edges : Array[(Int32, Int32, GraphTopologyInputSlot)],
 ) -> Unit {
   if marks[index] != 0 {
     return
@@ -208,24 +209,24 @@ fn visit_graph_dependencies_with_feedback(
   nodes : Array[DspNode[Int32]],
   marks : FixedArray[Int32],
   order : Array[Int32],
-  feedback_edges : Array[(Int32, Int32, Int32)],
+  feedback_edges : Array[(Int32, Int32, GraphTopologyInputSlot)],
 ) -> Unit {
-  for slot, input in nodes[index].inputs() {
+  nodes[index].each_input((slot, input) => {
     visit_graph_input_with_feedback(
       input, index, slot, nodes, marks, order, feedback_edges,
     )
-  }
+  })
 }
 
 ///|
 fn visit_graph_input_with_feedback(
   input : Int32,
   target_index : Int32,
-  target_slot : Int32,
+  target_slot : GraphTopologyInputSlot,
   nodes : Array[DspNode[Int32]],
   marks : FixedArray[Int32],
   order : Array[Int32],
-  feedback_edges : Array[(Int32, Int32, Int32)],
+  feedback_edges : Array[(Int32, Int32, GraphTopologyInputSlot)],
 ) -> Unit {
   match marks[input] {
     0 =>
@@ -255,22 +256,13 @@ fn find_single_output_index(nodes : Array[DspNode[Int32]]) -> Int32? {
 
 ///|
 fn remapped_feedback_edges(
-  edges : Array[(Int32, Int32, Int32)],
+  edges : Array[(Int32, Int32, GraphTopologyInputSlot)],
   remap : FixedArray[Int32],
-) -> FixedArray[(Int32, Int32, Int32)] {
+) -> FixedArray[(Int32, Int32, GraphTopologyInputSlot)] {
   FixedArray::makei(edges.length(), index => {
     let edge = edges[index]
     (remap[edge.0], remap[edge.1], edge.2)
   })
-}
-
-///|
-fn compiled_block_size(context : DspContext) -> Int32 {
-  if context.block_size() > 0 {
-    context.block_size()
-  } else {
-    1
-  }
 }
 
 ///|

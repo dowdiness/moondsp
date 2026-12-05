@@ -64,7 +64,9 @@ let graph_host_pending : PendingUpdate = {
 /// The pending writes, staged by the slots of the mount they update.
 let graph_host_batch : @graph.ControlBatch[Int32] = @graph.ControlBatch(
   GRAPH_HOST_UPDATE_CAPACITY,
-)
+) catch {
+  NegativeCapacity(_) => abort("the update capacity is not negative")
+}
 
 ///|
 let graph_host_bindings : @ref.Ref[String] = Ref("")
@@ -100,13 +102,14 @@ priv enum HostErrorCode {
 let graph_host_error_kind : @ref.Ref[HostErrorCode] = Ref(None)
 
 ///|
-let graph_host_error_node : @ref.Ref[Int32] = Ref(-1)
+/// The description index of the node the last rejection names, or `None`.
+let graph_host_error_node : @ref.Ref[Int32?] = Ref(None)
 
 ///|
 fn graph_host_reject(
   code : HostErrorCode,
   message : String,
-  node_index~ : Int32 = -1,
+  node_index~ : Int32? = None,
 ) -> Bool {
   graph_host_error_kind.val = code
   graph_host_error_node.val = node_index
@@ -173,7 +176,7 @@ fn binding_error_node_index(
   error : @graph.ControlBindingError,
   names : FixedArray[String],
   targets : Array[BrowserTarget],
-) -> Int32 {
+) -> Int32? {
   match error {
     UnknownNode(_, name)
     | InvalidParamForNode(_, name, _)
@@ -183,23 +186,23 @@ fn binding_error_node_index(
     | DuplicateGateBinding(_, name) => node_index(names, name)
     DuplicateCellBinding(binding, _)
     | InvalidCellRange(binding, _)
-    | InvalidScale(binding) => target_node_index(targets[binding])
+    | InvalidScale(binding) => Some(target_node_index(targets[binding]))
   }
 }
 
 ///|
-/// The authoring node a compile rejection names, or -1 for the whole graph.
+/// The authoring node a compile rejection names, or `None` for the whole
+/// graph.
 fn graph_compile_error_node_index(
   error : @graph.GraphCompileError,
   names : FixedArray[String],
-) -> Int32 {
+) -> Int32? {
   match error {
     WrongChannels(name, _, _)
     | InvalidParamValue(name, _, _, _)
     | UnreachableNode(name)
-    | InvalidFeedbackEdge(name, _, _)
-    | DuplicateFeedbackInput(name, _) => node_index(names, name)
-    MissingOutput | MultipleOutputs => -1
+    | InvalidFeedbackEdge(name, _, _) => node_index(names, name)
+    MissingOutput | MultipleOutputs => None
   }
 }
 
@@ -210,9 +213,9 @@ fn graph_host_batch_error(
   graph : HostGraph,
   error : @graph.GraphControlError,
 ) -> Bool {
-  let (message, node_index) = match error {
-    BatchCapacityExceeded => ("Update capacity exceeded", -1)
-    UnknownKey | UnknownSlot => ("Unknown control binding", -1)
+  let (message, node_index) : (String, Int32?) = match error {
+    BatchCapacityExceeded => ("Update capacity exceeded", None)
+    UnknownKey | UnknownSlot => ("Unknown control binding", None)
     InvalidGateValue => ("Gate value must be 0 or 1", refused_node(graph))
     InvalidParamValue | InvalidCellValue =>
       ("Parameter value is outside its valid range", refused_node(graph))
@@ -222,13 +225,13 @@ fn graph_host_batch_error(
 
 ///|
 /// The description index of the node whose target refused the pending write
-/// `graph` last refused, by its batch entry, or -1.
-fn refused_node(graph : HostGraph) -> Int32 {
+/// `graph` last refused, by its batch entry.
+fn refused_node(graph : HostGraph) -> Int32? {
   guard graph.graph.refused_entry() is Some(entry) &&
     entry < graph_host_pending.count else {
-    return -1
+    return None
   }
-  graph.nodes[graph_host_pending.targets[entry]]
+  Some(graph.nodes[graph_host_pending.targets[entry]])
 }
 
 ///|
@@ -271,7 +274,7 @@ pub fn graph_host_clear_input() -> Unit {
   graph_host_input.reset()
   graph_host_error.val = ""
   graph_host_error_kind.val = None
-  graph_host_error_node.val = -1
+  graph_host_error_node.val = None
 }
 
 ///|
@@ -357,7 +360,7 @@ pub fn graph_host_begin_update() -> Unit {
   graph_host_pending.clear()
   graph_host_error.val = ""
   graph_host_error_kind.val = None
-  graph_host_error_node.val = -1
+  graph_host_error_node.val = None
 }
 
 ///|
@@ -492,8 +495,13 @@ pub fn graph_host_error_code() -> Int32 {
 }
 
 ///|
+/// The description index of the node the last rejection names; -1 when it
+/// names none.
 pub fn graph_host_error_node_index() -> Int32 {
-  graph_host_error_node.val
+  match graph_host_error_node.val {
+    Some(index) => index
+    None => -1
+  }
 }
 
 ///|

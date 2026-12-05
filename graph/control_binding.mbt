@@ -140,7 +140,7 @@ pub extend ControlBindingError with Eq::{not_equal, equal}
 /// The gate of a live envelope, resolved once against an analyzed template.
 #derive(Debug, Eq)
 pub struct GateTarget {
-  priv position : Int32
+  priv live : Int32
   priv name : String
 }
 
@@ -373,10 +373,10 @@ pub fn[K : Eq] BoundTemplate::of(
         guard graph.raw().node_at(position).kind() is Adsr else {
           raise InvalidGateNode(i, node)
         }
-        guard graph.raw().is_node_live(position) else {
+        guard graph.raw().live_position(position) is Some(live) else {
           raise OrphanBinding(i, node)
         }
-        (Gate({ position, name: node, }), 0.0)
+        (Gate({ live, name: node, }), 0.0)
       }
       Graph(node~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
@@ -389,16 +389,12 @@ pub fn[K : Eq] BoundTemplate::of(
         guard @model.param_domain(template_node, param) is Some(domain) else {
           raise InvalidParamForNode(i, node, param)
         }
-        guard graph.raw().is_node_live(position) else {
+        guard graph.raw().live_position(position) is Some(live) else {
           raise OrphanBinding(i, node)
         }
         let value = @model.param_value(template_node, param).unwrap()
         (
-          Graph(
-            { raw: { node: position, name: node, param, domain, }, },
-            unit~,
-            scale~,
-          ),
+          Graph({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
           unit.invert(value / scale),
         )
       }
@@ -469,7 +465,7 @@ fn BoundTarget::apply(
   match self {
     Graph(target, unit~, scale~) =>
       graph.assign(target.raw, unit.convert(value) * scale)
-    Gate(gate) => graph.gate(gate.position, value == 1.0)
+    Gate(gate) => graph.gate(gate.live, value == 1.0)
     Cell(cell, ..) => cells[cell.index] = value
   }
 }

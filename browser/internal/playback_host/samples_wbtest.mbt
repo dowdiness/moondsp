@@ -95,9 +95,12 @@ test "the sampler is silent until its sample commits" {
   assert_eq(sample_load_begin(ping, length), 0)
   for offset in 0..<length {
     state = (state * 1103515245 + 12345) & 0x7fffffff
-    sample_load_write(
-      offset,
-      Float::from_double(state.to_double() / 1073741824.0 - 1.0),
+    assert_eq(
+      sample_load_write(
+        offset,
+        Float::from_double(state.to_double() / 1073741824.0 - 1.0),
+      ),
+      0,
     )
   }
   // Pending, not yet committed: still silence.
@@ -118,16 +121,35 @@ test "sample loads report the limit they exceed" {
 }
 
 ///|
+test "sample writes report what refused them" {
+  host.val = NoStore
+  assert_eq(sample_load_write(0, Float::from_double(0.5)), 4)
+  fresh_store_for_test()
+  let ping = @score.Sample::parse("ping").unwrap().number()
+  assert_eq(sample_load_write(0, Float::from_double(0.5)), 1)
+  assert_eq(sample_load_begin(ping, 4), 0)
+  assert_eq(sample_load_write(4, Float::from_double(0.5)), 2)
+  assert_eq(sample_load_write(-1, Float::from_double(0.5)), 2)
+  assert_eq(sample_load_write(0, Float::from_double(@double.not_a_number)), 3)
+  assert_eq(sample_load_write(0, Float::from_double(@double.infinity)), 3)
+  assert_eq(sample_load_write(0, Float::from_double(0.5)), 0)
+  fresh_store_for_test()
+}
+
+///|
 /// Load a one-second 440 Hz sine, the bank's `ping` at its root of A4, into
 /// sample number `entry`.
 fn load_sine_for_test(entry : Int32) -> Unit raise {
   assert_eq(sample_load_begin(entry, 48000), 0)
   for i in 0..<48000 {
-    sample_load_write(
-      i,
-      Float::from_double(
-        @math.sin(2.0 * @math.PI * 440.0 * i.to_double() / 48000.0),
+    assert_eq(
+      sample_load_write(
+        i,
+        Float::from_double(
+          @math.sin(2.0 * @math.PI * 440.0 * i.to_double() / 48000.0),
+        ),
       ),
+      0,
     )
   }
   assert_true(sample_load_commit())
@@ -206,7 +228,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
     let result = sample_load_begin(ping, 48000)
     if result == 0 {
       for i in 0..<48000 {
-        sample_load_write(i, Float::from_double(0.5))
+        ignore(sample_load_write(i, Float::from_double(0.5)))
       }
       ignore(sample_load_commit())
     }

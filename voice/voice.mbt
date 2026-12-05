@@ -541,6 +541,16 @@ fn prepare_voicings(
 }
 
 ///|
+/// A batch taking one write for each key `template` binds.
+fn onset_batch(
+  template : BoundTemplate[@control.Control],
+) -> ControlBatch[@control.Control] {
+  ControlBatch(template.bindings().keys().length()) catch {
+    NegativeCapacity(_) => abort("a key count is not negative")
+  }
+}
+
+///|
 /// A pool of `max_voices` voices of `template`, each with its graph
 /// compiled, so starting a note never compiles.
 pub fn VoicePool::VoicePool(
@@ -557,7 +567,7 @@ pub fn VoicePool::VoicePool(
     template,
     gate: template.slot(@control.Control::Gate),
     envelope: Envelope::of(template.bindings()),
-    onset: ControlBatch(template.bindings().keys().length()),
+    onset: onset_batch(template),
     context,
     next_allocation_order: 0,
     last_sanitized_count: 0,
@@ -586,7 +596,7 @@ pub fn VoicePool::set_template(
   self.template = template
   self.gate = template.slot(@control.Control::Gate)
   self.envelope = Envelope::of(template.bindings())
-  self.onset = ControlBatch(template.bindings().keys().length())
+  self.onset = onset_batch(template)
 }
 
 ///|
@@ -677,7 +687,53 @@ fn[C : @control.ControlSource] onset_value(
 }
 
 ///|
-/// Start a voice from a note's controls.
+/// What `note_on(controls, _)` would refuse, claiming no voice and changing
+/// none: a held note's attack or hold outside its domain, then an onset
+/// value the template's graph refuses. A refusal is recorded for
+/// `last_rejection`. Stages the onset `note_on` restarts a voice from.
+/// Allocates nothing when `controls` reads without allocating.
+pub fn[C : @control.ControlSource] VoicePool::check_note_on(
+  self : VoicePool,
+  controls : C,
+) -> VoiceControlError? {
+  let mut held = false
+  if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
+    let attack = controls.value(Attack).unwrap_or(default_attack)
+    let hold = controls.value(Hold).unwrap_or(0.0)
+    guard @control.Control::Attack.admits(attack) else {
+      return Some(self.refusal.held(Attack, attack))
+    }
+    guard @control.Control::Hold.admits(hold) else {
+      return Some(self.refusal.held(Hold, hold))
+    }
+    held = true
+  }
+  // Every prepared voicing compiles the pool's template and shares its
+  // slots, so one checks the onset for all.
+  let voicing = self.slots[0].prepared
+  let keys = voicing.template.bindings().keys()
+  let onset = self.onset
+  onset.clear()
+  for index in 0..<keys.length() {
+    let key = keys[index]
+    guard !(key is Gate) else { continue }
+    let value = onset_value(controls, key, held)
+    if !value.is_absent() {
+      onset.push(voicing.slots[index], value.unwrap_or(0.0))
+    }
+  }
+  if voicing.gate is Some(gate) {
+    onset.push(gate, 1.0)
+  }
+  if voicing.graph.check_all(onset) is Some(_) {
+    return Some(self.refusal.refused_by(voicing.graph))
+  }
+  None
+}
+
+///|
+/// Start a voice from a note's controls, refused as `check_note_on`
+/// refuses.
 ///
 /// A held note's decay is 0 and its sustain 1. Each bound key's onset value
 /// is staged in key order, the order of the keys' first bindings, and
@@ -693,37 +749,20 @@ pub fn[C : @control.ControlSource] VoicePool::note_on(
   controls : C,
   start : NoteStart,
 ) -> VoiceControlError? {
+  if self.check_note_on(controls) is Some(error) {
+    return Some(error)
+  }
   let mut held = false
   let mut seconds = 0.0
   if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
-    let attack = controls.value(Attack).unwrap_or(default_attack)
-    let hold = controls.value(Hold).unwrap_or(0.0)
-    guard @control.Control::Attack.admits(attack) else {
-      return Some(self.refusal.held(Attack, attack))
-    }
-    guard @control.Control::Hold.admits(hold) else {
-      return Some(self.refusal.held(Hold, hold))
-    }
     held = true
-    seconds = attack + hold
+    seconds = controls.value(Attack).unwrap_or(default_attack) +
+      controls.value(Hold).unwrap_or(0.0)
   }
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
   let keys = voicing.template.bindings().keys()
-  let onset = self.onset
-  onset.clear()
-  for index in 0..<keys.length() {
-    let key = keys[index]
-    guard !(key is Gate) else { continue }
-    let value = onset_value(controls, key, held)
-    if !value.is_absent() {
-      onset.push(voicing.slots[index], value.unwrap_or(0.0))
-    }
-  }
-  if voicing.gate is Some(gate) {
-    onset.push(gate, 1.0)
-  }
-  if voicing.graph.restart(onset) is Some(_) {
+  if voicing.graph.restart(self.onset) is Some(_) {
     return Some(self.refusal.refused_by(voicing.graph))
   }
   slot.begin()
@@ -1023,8 +1062,9 @@ pub fn VoicePool::max_voices(self : VoicePool) -> Int32 {
 }
 
 ///|
-/// Number of non-finite samples the most recent block replaced with 0.0,
-/// dry and send.
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call anywhere in the output it hands out: by itself and by
+/// what it rendered. Returns 0 if output was clean.
 pub fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
   self.last_sanitized_count
 }
@@ -1096,17 +1136,17 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
     }
   }
   // Priority 2: oldest releasing voice (least audible pop)
-  let mut best_releasing = -1
+  let mut best_releasing : Int32? = None
   let mut best_releasing_order = @int.MAX_VALUE
   for i = 0; i < max_voices; i = i + 1 {
     if self.slots[i].state is VoiceState::Releasing &&
       self.slots[i].allocation_order < best_releasing_order {
-      best_releasing = i
+      best_releasing = Some(i)
       best_releasing_order = self.slots[i].allocation_order
     }
   }
-  if best_releasing >= 0 {
-    return best_releasing
+  if best_releasing is Some(slot) {
+    return slot
   }
   // Priority 3: oldest active voice (audible cut, last resort)
   let mut best_active = 0
@@ -1128,22 +1168,20 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
 fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
   let slots = self.slots
   let mut rank = 0
-  let mut floor = -1
+  let mut floor : Int32? = None
   while true {
-    let mut next = -1
+    let mut next : Int32? = None
     for index in 0..<slots.length() {
       let order = slots[index].allocation_order
       if !(slots[index].state is VoiceState::Idle) &&
-        order > floor &&
-        (next < 0 || order < slots[next].allocation_order) {
-        next = index
+        !(floor is Some(lowest) && order <= lowest) &&
+        !(next is Some(chosen) && order >= slots[chosen].allocation_order) {
+        next = Some(index)
       }
     }
-    if next < 0 {
-      break
-    }
-    floor = slots[next].allocation_order
-    slots[next].allocation_order = rank
+    guard next is Some(oldest) else { break }
+    floor = Some(slots[oldest].allocation_order)
+    slots[oldest].allocation_order = rank
     rank += 1
   }
   self.next_allocation_order = rank
@@ -1208,12 +1246,14 @@ fn VoicePool::process_outputs(
       sample_count = send_right.length()
     }
   }
+  let mut sanitized = 0
   for slot in self.slots {
     if slot.state is VoiceState::Idle {
       continue
     }
     let graph = slot.playing.graph
     graph.process(context)
+    sanitized += graph.last_sanitized_count()
     let mono_buffer = graph.left()
     let frame = slot.playing.frame
     frame.follow_pan(graph)
@@ -1245,12 +1285,13 @@ fn VoicePool::process_outputs(
       slot.state = VoiceState::Idle
     }
   }
-  self.last_sanitized_count = @dsp.sanitize_buffer(left_output, sample_count) +
+  sanitized += @dsp.sanitize_buffer(left_output, sample_count) +
     @dsp.sanitize_buffer(right_output, sample_count)
   if write_send {
-    self.last_sanitized_count += @dsp.sanitize_buffer(send_left, sample_count) +
+    sanitized += @dsp.sanitize_buffer(send_left, sample_count) +
       @dsp.sanitize_buffer(send_right, sample_count)
   }
+  self.last_sanitized_count = sanitized
 }
 
 ///|

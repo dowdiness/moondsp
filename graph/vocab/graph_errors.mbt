@@ -6,9 +6,9 @@ pub(all) suberror GraphCompileError {
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
   UnreachableNode(String)
-  /// A feedback edge from the first node to input slot `Int32` of the second.
-  InvalidFeedbackEdge(String, String, Int32)
-  DuplicateFeedbackInput(String, GraphTopologyInputSlot)
+  /// A feedback edge from the first node into input slot
+  /// `GraphTopologyInputSlot` of the second.
+  InvalidFeedbackEdge(String, String, GraphTopologyInputSlot)
   WrongChannels(String, Channels, Channels)
 }
 

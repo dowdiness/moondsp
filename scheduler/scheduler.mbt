@@ -50,6 +50,7 @@ pub struct PatternScheduler {
   /// What the last accepted note started: its voice's handle and its gate.
   priv started : @moondsp.NoteStart
   priv mut rejected_notes : Int32
+  priv mut last_sanitized_count : Int32
 }
 
 ///|
@@ -92,6 +93,7 @@ pub fn PatternScheduler::PatternScheduler(
     following: FollowingVoices(pools),
     started: @moondsp.NoteStart(),
     rejected_notes: 0,
+    last_sanitized_count: 0,
   }
 }
 
@@ -211,6 +213,7 @@ fn PatternScheduler::render_until(
           self.scratch_right,
         )
       }
+      self.last_sanitized_count += pool.last_sanitized_count()
       for i in 0..<count {
         left.set(offset + i, left.get(offset + i) + self.scratch_left.get(i))
         right.set(offset + i, right.get(offset + i) + self.scratch_right.get(i))
@@ -327,6 +330,14 @@ pub fn PatternScheduler::render_block_with_send(
 }
 
 ///|
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// render_block() call anywhere in the output it hands out: by itself and by
+/// what it rendered. Returns 0 if output was clean.
+pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 {
+  self.last_sanitized_count
+}
+
+///|
 fn PatternScheduler::render_snapshot_outputs(
   self : PatternScheduler,
   left : @moondsp.AudioBuffer,
@@ -336,6 +347,7 @@ fn PatternScheduler::render_snapshot_outputs(
   write_send : Bool,
 ) -> TransportError? {
   let sample_begin = self.clock.sample()
+  self.last_sanitized_count = 0
   let num = self.clock.position_num()
   let den = self.clock.position_den()
   let failed = match
@@ -357,12 +369,13 @@ fn PatternScheduler::render_snapshot_outputs(
     self.kill_all_voices()
     self.active_notes.clear()
     self.carried.clear()
+    self.last_sanitized_count = 0
   } else {
-    ignore(@moondsp.sanitize_buffer(left, size))
-    ignore(@moondsp.sanitize_buffer(right, size))
+    self.last_sanitized_count += @moondsp.sanitize_buffer(left, size) +
+      @moondsp.sanitize_buffer(right, size)
     if write_send {
-      ignore(@moondsp.sanitize_buffer(send_left, size))
-      ignore(@moondsp.sanitize_buffer(send_right, size))
+      self.last_sanitized_count += @moondsp.sanitize_buffer(send_left, size) +
+        @moondsp.sanitize_buffer(send_right, size)
     }
   }
   failed

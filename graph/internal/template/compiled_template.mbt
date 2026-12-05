@@ -14,7 +14,8 @@ pub struct AnalyzedGraph {
   /// Each node's name, in analysis order.
   priv names : FixedArray[String]
   priv optimized : Array[@model.DspNode[Int32]]
-  priv index_map : FixedArray[Int32]
+  /// Each position's optimized position, `None` for an eliminated node.
+  priv index_map : FixedArray[Int32?]
 }
 
 ///|
@@ -34,28 +35,12 @@ fn dsp_node_array_equal(
 }
 
 ///|
-fn int_fixed_array_equal(
-  left : FixedArray[Int32],
-  right : FixedArray[Int32],
-) -> Bool {
-  if left.length() != right.length() {
-    return false
-  }
-  for index in 0..<left.length() {
-    if left[index] != right[index] {
-      return false
-    }
-  }
-  true
-}
-
-///|
 /// Structural equality for analyzed template artifacts.
 pub impl Eq for AnalyzedGraph with fn equal(self, other) {
   dsp_node_array_equal(self.template, other.template) &&
   self.names == other.names &&
   dsp_node_array_equal(self.optimized, other.optimized) &&
-  int_fixed_array_equal(self.index_map, other.index_map)
+  self.index_map == other.index_map
 }
 
 ///|
@@ -159,52 +144,23 @@ pub fn AnalyzedGraph::optimized_nodes(
 }
 
 ///|
-/// Each position's optimized position, or -1 for an eliminated node.
-pub fn AnalyzedGraph::index_map(self : AnalyzedGraph) -> FixedArray[Int32] {
-  self.index_map
-}
-
-///|
-/// Does position `index` survive the optimizer? Returns false for
-/// out-of-range indices (no abort).
-pub fn AnalyzedGraph::is_node_live(self : AnalyzedGraph, index : Int32) -> Bool {
-  index >= 0 && index < self.index_map.length() && self.index_map[index] >= 0
-}
-
-///|
-/// The parameter `param` of the node named `name`; `None` when there is no
-/// such node, the param is not settable, or `optimize_graph` eliminated the
-/// node.
-pub fn AnalyzedGraph::param_target(
+/// The optimized position of the node at `position`, below `length()`;
+/// `None` when `optimize_graph` eliminated it.
+pub fn AnalyzedGraph::live_position(
   self : AnalyzedGraph,
-  name : String,
-  param : @vocab.GraphParam,
-) -> @model.ParamTarget? {
-  guard self.position(name) is Some(node) &&
-    @model.param_domain(self.template[node], param) is Some(domain) &&
-    self.index_map[node] >= 0 else {
-    return None
-  }
-  Some({ node, name, param, domain, })
+  position : Int32,
+) -> Int32? {
+  self.index_map[position]
 }
 
 ///|
 /// Positions of ADSR nodes that survived optimize_graph, ascending.
 pub fn AnalyzedGraph::adsr_positions(self : AnalyzedGraph) -> FixedArray[Int32] {
-  let result = FixedArray::make(self.template.length(), -1)
-  let n = for i in 0..<self.template.length(); count = 0 {
-    if self.template[i].kind() is @vocab.DspNodeKind::Adsr &&
-      self.index_map[i] >= 0 {
-      result[count] = i
-      continue count + 1
+  let positions : Array[Int32] = []
+  for i, node in self.template {
+    if node.kind() is @vocab.DspNodeKind::Adsr && self.index_map[i] is Some(_) {
+      positions.push(i)
     }
-    continue count
-  } nobreak {
-    count
   }
-  let snapshot = FixedArray::make(n, 0)
-  for i in 0..<n {
-    snapshot[i] = result[i]
-  }
-  snapshot
+  FixedArray::from_array(positions)
 }

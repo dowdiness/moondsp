@@ -92,12 +92,19 @@ pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
 }
 
 ///|
-/// Write sample `offset` of the waveform being loaded.
-pub fn sample_load_write(offset : Int32, value : Float) -> Unit {
+/// Write sample `offset` of the waveform being loaded. Returns 0, or what
+/// refused it: 1 nothing being loaded, 2 an offset outside the waveform, 3
+/// a non-finite value, 4 no store yet. Allocates nothing.
+pub fn sample_load_write(offset : Int32, value : Float) -> Int32 {
   match host.val {
-    NoStore => ()
+    NoStore => 4
     Ready(samples=store, ..) | Playing(samples=store, ..) =>
-      store.write(offset, value)
+      match store.write(offset, value) {
+        None => 0
+        Some(NoRegistration) => 1
+        Some(Offset) => 2
+        Some(NotFinite) => 3
+      }
   }
 }
 

@@ -17,6 +17,6 @@ test "position and held_of find a name and a tap, and None for neither" {
   let graph = compile_raw(nodes, names, context, Mono)
   assert_true(graph.position("echo") is Some(2))
   assert_true(graph.position("missing") is None)
-  assert_true(graph.held_of(graph.index_map[2]) is Some(0))
-  assert_true(graph.held_of(graph.index_map[0]) is None)
+  assert_true(graph.held_of(graph.index_map[2].unwrap()) is Some(0))
+  assert_true(graph.held_of(graph.index_map[0].unwrap()) is None)
 }

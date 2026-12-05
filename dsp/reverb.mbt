@@ -41,8 +41,10 @@ fn ReverbComb::ReverbComb(
 }
 
 ///|
-fn reverb_finite_state(value : Double) -> Double {
-  if !is_finite(value) || value.abs() < 1.0e-30 {
+/// `value`, or 0 for a value too small to hear, so the state holds no
+/// denormals.
+fn reverb_flush(value : Double) -> Double {
+  if value.abs() < 1.0e-30 {
     0.0
   } else {
     value
@@ -57,20 +59,24 @@ fn ReverbComb::reset(self : ReverbComb) -> Unit {
 }
 
 ///|
+/// The delayed sample, or the non-finite value written in its place.
 fn ReverbComb::tick(self : ReverbComb, input : Double) -> Double {
-  let delayed = reverb_finite_state(self.buffer[self.position])
-  let filtered = reverb_finite_state(
+  let delayed = self.buffer[self.position]
+  let filtered = reverb_flush(
     delayed * (1.0 - self.damping) + self.filter_state * self.damping,
   )
+  let written = reverb_flush(input + filtered * self.feedback)
   self.filter_state = filtered
-  self.buffer[self.position] = reverb_finite_state(
-    input + filtered * self.feedback,
-  )
+  self.buffer[self.position] = written
   self.position += 1
   if self.position == self.buffer.length() {
     self.position = 0
   }
-  delayed
+  if is_finite(written) {
+    delayed
+  } else {
+    written
+  }
 }
 
 ///|
@@ -91,15 +97,21 @@ fn ReverbAllpass::reset(self : ReverbAllpass) -> Unit {
 }
 
 ///|
+/// The allpass output, or the non-finite value written in its place.
 fn ReverbAllpass::tick(self : ReverbAllpass, input : Double) -> Double {
-  let delayed = reverb_finite_state(self.buffer[self.position])
-  let output = reverb_finite_state(delayed - input)
-  self.buffer[self.position] = reverb_finite_state(input + delayed * 0.5)
+  let delayed = self.buffer[self.position]
+  let output = reverb_flush(delayed - input)
+  let written = reverb_flush(input + delayed * 0.5)
+  self.buffer[self.position] = written
   self.position += 1
   if self.position == self.buffer.length() {
     self.position = 0
   }
-  output
+  if is_finite(written) {
+    output
+  } else {
+    written
+  }
 }
 
 ///|
@@ -195,12 +207,13 @@ fn reverb_channel_tick(
   for allpass in allpasses {
     output = allpass.tick(output)
   }
-  reverb_finite_state(output * REVERB_OUTPUT_GAIN)
+  reverb_flush(output * REVERB_OUTPUT_GAIN)
 }
 
 ///|
 /// Render wet stereo only. Inputs and outputs may be reused across calls; no
-/// allocation occurs in this audio-rate path.
+/// allocation occurs in this audio-rate path. A sample that makes an output
+/// or the state non-finite comes out as computed and clears the state.
 pub fn StereoReverb::process(
   self : StereoReverb,
   context : DspContext,
@@ -220,17 +233,20 @@ pub fn StereoReverb::process(
     count = right_output.length()
   }
   for i in 0..<count {
-    let input = reverb_finite_state(
+    let input = reverb_flush(
       (left_input.get(i) + right_input.get(i)) * REVERB_INPUT_GAIN,
     )
-    left_output.set(
-      i,
-      reverb_channel_tick(self.left_combs, self.left_allpasses, input),
+    let left = reverb_channel_tick(self.left_combs, self.left_allpasses, input)
+    let right = reverb_channel_tick(
+      self.right_combs,
+      self.right_allpasses,
+      input,
     )
-    right_output.set(
-      i,
-      reverb_channel_tick(self.right_combs, self.right_allpasses, input),
-    )
+    if !is_finite(left) || !is_finite(right) {
+      self.reset()
+    }
+    left_output.set(i, left)
+    right_output.set(i, right)
   }
   for i in count..<left_output.length() {
     left_output.set(i, 0.0)

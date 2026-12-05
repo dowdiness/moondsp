@@ -22,6 +22,13 @@ fn document(nodes : Array[(String, @graph.DspNode)]) -> @graph.GraphDocument {
 }
 
 ///|
+fn[K] batch(capacity : Int32) -> @graph.ControlBatch[K] {
+  @graph.ControlBatch(capacity) catch {
+    _ => abort("batch")
+  }
+}
+
+///|
 fn unbound(
   nodes : Array[(String, @graph.DspNode)],
 ) -> @graph.BoundTemplate[Unit] {
@@ -454,7 +461,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
 pub fn keyed_set_all(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
-  let batch = @graph.ControlBatch(2)
+  let batch = batch(2)
   batch.push(slot(dsp, 0), 0.75)
   batch.push(slot(dsp, 1), 330.0)
   let out = dsp.left()
@@ -474,7 +481,7 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let dsp = keyed(context)
   let gain = slot(dsp, 0)
   let frequency = slot(dsp, 1)
-  let batch = @graph.ControlBatch(2)
+  let batch = batch(2)
   let out = dsp.left()
   let mut sum = 0.0
   for i in 0..<blocks {
@@ -746,7 +753,7 @@ pub fn voice_controls(blocks : Int32) -> Double {
   })
   let note = pool.slot(Note).unwrap()
   let cutoff = pool.slot(Lpf).unwrap()
-  let batch = @graph.ControlBatch(2)
+  let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
   let left = @dsp.AudioBuffer::filled(128)
   let right = @dsp.AudioBuffer::filled(128)
@@ -787,7 +794,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let cutoff = pool.slot(Lpf).unwrap()
   let gate = template.slot(Gate).unwrap()
   let unstarted = @voice.NoteStart().handle()
-  let batch = @graph.ControlBatch(2)
+  let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
   let left = @dsp.AudioBuffer::filled(128)
   let right = @dsp.AudioBuffer::filled(128)

@@ -13,6 +13,17 @@ pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.S
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror ControlBatchError {
+  NegativeCapacity(Int32)
+}
+pub fn ControlBatchError::equal(Self, Self) -> Bool
+pub fn ControlBatchError::not_equal(Self, Self) -> Bool
+pub fn ControlBatchError::output(Self, &Logger) -> Unit
+pub fn ControlBatchError::to_repr(Self) -> @debug.Repr
+pub fn ControlBatchError::to_string(Self) -> String
+pub impl Show for ControlBatchError
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ControlBindingError {
   UnknownNode(Int32, String)
   InvalidParamForNode(Int32, String, @vocab.GraphParam)
@@ -78,7 +89,6 @@ pub fn AnalyzedGraph::adsr_nodes(Self) -> ReadOnlyArray[String]
 pub fn AnalyzedGraph::analyze(GraphDocument) -> Self
 pub fn AnalyzedGraph::equal(Self, Self) -> Bool
 pub fn AnalyzedGraph::not_equal(Self, Self) -> Bool
-pub fn AnalyzedGraph::param_target(Self, String, @vocab.GraphParam) -> ParamTarget?
 pub impl Eq for AnalyzedGraph
 
 #derive(Eq, @debug.Debug)
@@ -111,7 +121,7 @@ pub fn CellRef::to_repr(Self) -> @debug.Repr
 pub struct ControlBatch[K] {
   // private fields
 }
-pub fn[K] ControlBatch::ControlBatch(Int32) -> Self[K]
+pub fn[K] ControlBatch::ControlBatch(Int32) -> Self[K] raise ControlBatchError
 pub fn[K] ControlBatch::clear(Self[K]) -> Unit
 pub fn[K] ControlBatch::length(Self[K]) -> Int32
 pub fn[K] ControlBatch::push(Self[K], ControlSlot, Double) -> Unit
@@ -341,11 +351,13 @@ pub(all) enum GraphTopologyEdit {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum GraphTopologyEditError {
+  InvalidNodeId(String)
   UnknownNode(String)
   DuplicateNode(String)
   RetiredNode(String)
   UnknownInput(String, String)
   DeletedNodeHasNoInput(String)
+  InvalidParamValue(String, @vocab.GraphParam, Double)
 }
 pub fn GraphTopologyEditError::equal(Self, Self) -> Bool
 pub fn GraphTopologyEditError::not_equal(Self, Self) -> Bool

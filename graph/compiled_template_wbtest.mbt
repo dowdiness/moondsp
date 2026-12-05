@@ -22,19 +22,23 @@ test "analyze: length matches input document length" {
 }
 
 ///|
-test "is_node_live: surviving node returns true" {
+test "live_position: a surviving node has one" {
   let ct = AnalyzedGraph::analyze(
     GraphDocument::of([
       ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
       ("out", DspNode::output("osc")),
     ]),
   )
-  assert_true(ct.raw().is_node_live(ct.raw().position("osc").unwrap()))
-  assert_true(ct.raw().is_node_live(ct.raw().position("out").unwrap()))
+  assert_true(
+    ct.raw().live_position(ct.raw().position("osc").unwrap()) is Some(_),
+  )
+  assert_true(
+    ct.raw().live_position(ct.raw().position("out").unwrap()) is Some(_),
+  )
 }
 
 ///|
-test "is_node_live: eliminated node returns false" {
+test "live_position: an eliminated node has none" {
   let ct = AnalyzedGraph::analyze(
     GraphDocument::of([
       ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
@@ -43,10 +47,16 @@ test "is_node_live: eliminated node returns false" {
       ("out", DspNode::output("gain")),
     ]),
   )
-  assert_false(ct.raw().is_node_live(ct.raw().position("env").unwrap()))
-  assert_true(ct.raw().is_node_live(ct.raw().position("osc").unwrap()))
-  assert_true(ct.raw().is_node_live(ct.raw().position("gain").unwrap()))
-  assert_true(ct.raw().is_node_live(ct.raw().position("out").unwrap()))
+  assert_true(ct.raw().live_position(ct.raw().position("env").unwrap()) is None)
+  assert_true(
+    ct.raw().live_position(ct.raw().position("osc").unwrap()) is Some(_),
+  )
+  assert_true(
+    ct.raw().live_position(ct.raw().position("gain").unwrap()) is Some(_),
+  )
+  assert_true(
+    ct.raw().live_position(ct.raw().position("out").unwrap()) is Some(_),
+  )
 }
 
 ///|
@@ -62,7 +72,9 @@ test "B5: adsr_nodes accounts for all authoring ADSRs" {
   let live = t.adsr_nodes()
   @debug.assert_eq(live.length(), 1)
   @debug.assert_eq(live[0], "env")
-  assert_true(t.raw().is_node_live(t.raw().position(live[0]).unwrap()))
+  assert_true(
+    t.raw().live_position(t.raw().position(live[0]).unwrap()) is Some(_),
+  )
 }
 
 ///|

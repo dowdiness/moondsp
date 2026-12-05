@@ -9,6 +9,14 @@ export const SAMPLE_CHUNK = 16384;
 // `sample_load_begin`'s refusals, as the status channel names them.
 const REFUSALS = { 1: "entries", 2: "length", 3: "memory", 4: "no-store" };
 
+// `sample_load_write`'s refusals, as a failed load's reason.
+const WRITE_REFUSALS = {
+  1: "no load in progress",
+  2: "sample offset outside the waveform",
+  3: "non-finite sample",
+  4: "no sample store",
+};
+
 export class SampleLoader {
   constructor(wasm, post) {
     this.wasm = wasm;
@@ -27,7 +35,7 @@ export class SampleLoader {
     this.unknown = new Set();
     /** Names the page is still fetching or decoding. */
     this.pending = new Set();
-    /** Name -> why the page could not fetch or decode it. */
+    /** Name -> why its load failed: the page could not fetch or decode it, or the engine refused a sample. */
     this.failed = new Map();
   }
 
@@ -102,9 +110,21 @@ export class SampleLoader {
       }
       const { data } = load;
       const end = Math.min(data.length, load.offset + budget);
-      for (let i = load.offset; i < end; i++) this.wasm.sample_load_write(i, data[i]);
-      budget -= end - load.offset;
-      load.offset = end;
+      let refusal = 0;
+      let i = load.offset;
+      for (; i < end; i++) {
+        refusal = this.wasm.sample_load_write(i, data[i]);
+        if (refusal !== 0) break;
+      }
+      budget -= i - load.offset;
+      load.offset = i;
+      if (refusal !== 0) {
+        // The pending waveform is never committed; the next begin reuses it.
+        this.failed.set(load.name, WRITE_REFUSALS[refusal] ?? "unknown");
+        this.queue.shift();
+        changed = true;
+        continue;
+      }
       if (end === data.length) {
         this.wasm.sample_load_commit();
         this.queue.shift();

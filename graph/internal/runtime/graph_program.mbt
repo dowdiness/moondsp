@@ -9,8 +9,11 @@ priv struct GraphProgram {
   /// Each node's inferred channel count.
   channels : FixedArray[Channels]
   names : FixedArray[String]
-  index_map : FixedArray[Int32]
-  feedback_edges : FixedArray[(Int32, Int32, Int32)]
+  /// Each analyzed node's compiled position, `None` for an eliminated one.
+  index_map : FixedArray[Int32?]
+  /// Each optimized node's compiled position.
+  compiled_of : FixedArray[Int32]
+  feedback_edges : FixedArray[(Int32, Int32, GraphTopologyInputSlot)]
   /// The source of each feedback edge, ascending, once each.
   taps : FixedArray[Int32]
   /// The first lane of each node, then of each tap, then the lane count:

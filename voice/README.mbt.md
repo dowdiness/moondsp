@@ -218,9 +218,10 @@ live keyed write sets them like any other target. The pool caches the
 equal-power gains of each voice's pan and recomputes them only when the pan
 moves. `process_with_send` also writes a single post-pan stereo send.
 
-`process` clears and fills the destination buffers. After mixing, non-finite
-samples are replaced with zero; `last_sanitized_count` reports the number
-replaced during the most recent call.
+`process` clears and fills the destination buffers. Each voice's graph
+replaces its own non-finite samples, and after mixing the pool replaces the
+mix's; `last_sanitized_count` reports how many both replaced during the most
+recent call.
 
 ## Gate timing
 

@@ -57,6 +57,25 @@ let every_graph_param : Array[@graph.GraphParam] = [
 ]
 
 ///|
+/// The target `BoundTemplate::of` resolves for parameter `param` of the node
+/// named `node`, or `None` when it refuses the binding.
+fn resolved_param(
+  graph : @graph.AnalyzedGraph,
+  node : String,
+  param : @graph.GraphParam,
+) -> @graph.ParamTarget? {
+  let template = @graph.BoundTemplate::of(graph, [
+    @graph.ControlBinding::graph(key=(), node~, param~),
+  ]) catch {
+    _ => return None
+  }
+  guard template.bindings().in_order()[0].1 is Graph(target, ..) else {
+    return None
+  }
+  Some(target)
+}
+
+///|
 /// A binding of every live parameter and envelope gate of `document` to its
 /// `Ctl`.
 fn ctl_bindings(
@@ -66,7 +85,7 @@ fn ctl_bindings(
   let bindings = []
   for entry in document.entries() {
     for param in every_graph_param {
-      if graph.param_target(entry.0, param) is Some(_) {
+      if resolved_param(graph, entry.0, param) is Some(_) {
         bindings.push(
           @graph.ControlBinding::graph(
             key=Ctl::Param(entry.0, param),
@@ -101,7 +120,9 @@ fn[K] staged(
   slot : (K) -> @graph.ControlSlot?,
   controls : Array[(K, Double)],
 ) -> @graph.ControlBatch[K] {
-  let batch = @graph.ControlBatch(controls.length())
+  let batch = @graph.ControlBatch(controls.length()) catch {
+    NegativeCapacity(_) => abort("a length is not negative")
+  }
   for control in controls {
     batch.push(slot(control.0).unwrap(), control.1)
   }

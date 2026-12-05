@@ -24,6 +24,8 @@ pub using @dsp {
   type SliceFraction,
   type SampleStore,
   type SampleLimit,
+  type SampleWriteError,
+  type SampleRegistrationError,
   type Adsr,
   type StageLength,
   type SustainLevel,
@@ -101,6 +103,7 @@ pub using @graph {
   type GateTarget,
   type GraphDocument,
   type GraphDocumentError,
+  type GraphTopologyEditError,
   type GraphTopologyEdit,
   type GraphTopologyInputSlot,
   type GraphTopologyQueueError,
@@ -119,6 +122,7 @@ pub using @graph {
   type ControlBindingMap,
   type ControlSlot,
   type ControlBatch,
+  type ControlBatchError,
 
   // Functions
   replay,

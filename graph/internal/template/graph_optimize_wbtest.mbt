@@ -1,7 +1,7 @@
 ///|
 fn analyzed_optimized_graph(
   nodes : Array[@model.DspNode[Int32]],
-) -> (Array[@model.DspNode[Int32]], FixedArray[Int32]) {
+) -> (Array[@model.DspNode[Int32]], FixedArray[Int32?]) {
   let analyzed = AnalyzedGraph::analyze(
     Map(
       nodes.mapi((i, node) => {
@@ -9,11 +9,10 @@ fn analyzed_optimized_graph(
       }),
     ),
   )
-  let index_map = analyzed.index_map()
   (
     analyzed.optimized_nodes(),
     FixedArray::makei(nodes.length(), i => {
-      index_map[analyzed.position("n\{i}").unwrap()]
+      analyzed.live_position(analyzed.position("n\{i}").unwrap())
     }),
   )
 }
@@ -43,9 +42,9 @@ test "fold constants: Gain preserves runtime-control identity" {
   assert_true(optimized[0].kind() is @vocab.DspNodeKind::Constant)
   assert_true(optimized[1].kind() is @vocab.DspNodeKind::Gain)
   assert_true(optimized[2].kind() is @vocab.DspNodeKind::Output)
-  @debug.assert_eq(index_map[0], 0)
-  @debug.assert_eq(index_map[1], 1)
-  @debug.assert_eq(index_map[2], 2)
+  @debug.assert_eq(index_map[0], Some(0))
+  @debug.assert_eq(index_map[1], Some(1))
+  @debug.assert_eq(index_map[2], Some(2))
 }
 
 ///|
@@ -60,9 +59,9 @@ test "fold constants: Clip preserves runtime-control identity" {
   assert_true(optimized[0].kind() is @vocab.DspNodeKind::Constant)
   assert_true(optimized[1].kind() is @vocab.DspNodeKind::Clip)
   assert_true(optimized[2].kind() is @vocab.DspNodeKind::Output)
-  @debug.assert_eq(index_map[0], 0)
-  @debug.assert_eq(index_map[1], 1)
-  @debug.assert_eq(index_map[2], 2)
+  @debug.assert_eq(index_map[0], Some(0))
+  @debug.assert_eq(index_map[1], Some(1))
+  @debug.assert_eq(index_map[2], Some(2))
 }
 
 ///|
@@ -79,11 +78,11 @@ test "fold constants: pure arithmetic folds beneath retained Gain" {
   assert_true(optimized[0] == @model.DspNode::constant(12.0))
   assert_true(optimized[1].kind() is @vocab.DspNodeKind::Gain)
   assert_true(optimized[2].kind() is @vocab.DspNodeKind::Output)
-  @debug.assert_eq(index_map[0], -1)
-  @debug.assert_eq(index_map[1], -1)
-  @debug.assert_eq(index_map[2], 0)
-  @debug.assert_eq(index_map[3], 1)
-  @debug.assert_eq(index_map[4], 2)
+  @debug.assert_eq(index_map[0], None)
+  @debug.assert_eq(index_map[1], None)
+  @debug.assert_eq(index_map[2], Some(0))
+  @debug.assert_eq(index_map[3], Some(1))
+  @debug.assert_eq(index_map[4], Some(2))
 }
 
 ///|
@@ -130,11 +129,27 @@ test "optimize: index_map tracks original to optimized indices" {
     @model.DspNode::output(2), // 3 -> Output at index 1
   ]
   let (_, index_map) = analyzed_optimized_graph(nodes)
-  // Original indices 0, 1 should map to -1 (eliminated)
+  // Original indices 0, 1 are eliminated
   // Original index 2 should map to 0 (the folded Constant)
   // Original index 3 should map to 1 (the Output)
-  @debug.assert_eq(index_map[0], -1)
-  @debug.assert_eq(index_map[1], -1)
-  @debug.assert_eq(index_map[2], 0)
-  @debug.assert_eq(index_map[3], 1)
+  @debug.assert_eq(index_map[0], None)
+  @debug.assert_eq(index_map[1], None)
+  @debug.assert_eq(index_map[2], Some(0))
+  @debug.assert_eq(index_map[3], Some(1))
+}
+
+///|
+test "optimize: constants fold once a dead cycle is eliminated" {
+  let nodes : Array[@model.DspNode[Int32]] = [
+    @model.DspNode::constant(3.0),
+    @model.DspNode::constant(4.0),
+    @model.DspNode::mul(0, 1),
+    @model.DspNode::output(2),
+    @model.DspNode::gain(4, 0.5), // reads itself; nothing reads it
+  ]
+  let (optimized, index_map) = analyzed_optimized_graph(nodes)
+  @debug.assert_eq(optimized.length(), 2)
+  assert_true(optimized[0] == @model.DspNode::constant(12.0))
+  @debug.assert_eq(index_map[2], Some(0))
+  @debug.assert_eq(index_map[4], None)
 }

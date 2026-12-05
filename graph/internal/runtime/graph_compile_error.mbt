@@ -14,38 +14,28 @@ fn build_template_program(
     is Some(error) {
     raise error
   }
-  let index_map = compiled_template.index_map()
   let program = build_graph_program(
     compiled_template.optimized_nodes(),
     names,
     context,
     channels?,
-    node_name=index => optimized_node_name(index_map, names, index),
+    node_name=index => optimized_node_name(compiled_template, index),
   )
   {
     ..program,
     index_map: FixedArray::makei(compiled_template.length(), i => {
-      let optimized_index = index_map[i]
-      if optimized_index < 0 {
-        -1
-      } else {
-        program.index_map[optimized_index]
-      }
+      compiled_template.live_position(i).map(live => program.compiled_of[live])
     }),
   }
 }
 
 ///|
-/// The name of the first authoring node `index_map` maps to optimized
-/// position `index`.
-fn optimized_node_name(
-  index_map : FixedArray[Int32],
-  names : FixedArray[String],
-  index : Int32,
-) -> String {
-  for authoring in 0..<index_map.length() {
-    if index_map[authoring] == index {
-      return names[authoring]
+/// The name of the authoring node of `analyzed` at optimized position
+/// `index`.
+fn optimized_node_name(analyzed : AnalyzedGraph, index : Int32) -> String {
+  for authoring in 0..<analyzed.length() {
+    if analyzed.live_position(authoring) == Some(index) {
+      return analyzed.names()[authoring]
     }
   }
   abort("every optimized node has an authoring origin")
@@ -80,7 +70,7 @@ fn build_graph_program(
   }
   let marks = FixedArray::make(nodes.length(), 0)
   let order : Array[Int32] = []
-  let raw_feedback_edges : Array[(Int32, Int32, Int32)] = []
+  let raw_feedback_edges : Array[(Int32, Int32, GraphTopologyInputSlot)] = []
   visit_graph_node_with_feedback(
     output_index, nodes, marks, order, raw_feedback_edges,
   )
@@ -89,7 +79,7 @@ fn build_graph_program(
       raise GraphCompileError::UnreachableNode(node_name(index))
     }
   }
-  let topo_map = FixedArray::make(nodes.length(), -1)
+  let topo_map = FixedArray::make(nodes.length(), 0)
   for new_index in 0..<order.length() {
     topo_map[order[new_index]] = new_index
   }
@@ -97,7 +87,7 @@ fn build_graph_program(
     @model.map_node_inputs(nodes[order[index]], input => topo_map[input])
   })
   let feedback_edges = remapped_feedback_edges(raw_feedback_edges, topo_map)
-  let taps = feedback_taps(feedback_edges, order, node_name)
+  let taps = feedback_taps(feedback_edges, nodes.length())
   if output_feedback_error(fixed_nodes, order, feedback_edges, node_name)
     is Some(error) {
     raise error
@@ -105,12 +95,13 @@ fn build_graph_program(
   let channels = infer_channels(fixed_nodes, order, channels, node_name)
   {
     sample_rate,
-    block_size: compiled_block_size(context),
+    block_size: context.block_size(),
     samples: context.samples(),
     nodes: fixed_nodes,
     channels,
     names,
-    index_map: topo_map,
+    index_map: FixedArray::makei(nodes.length(), i => Some(topo_map[i])),
+    compiled_of: topo_map,
     feedback_edges,
     taps,
     lane_of: lane_offsets(channels, taps),
@@ -132,7 +123,7 @@ fn authoring_graph_compile_error(
     None => return None
   }
   let reachable = FixedArray::make(nodes.length(), false)
-  mark_reachable(nodes, reachable, output_index)
+  @model.mark_reachable(nodes, reachable, output_index)
   let node_name = index => names[index]
   for index in 0..<nodes.length() {
     if reachable[index] {
@@ -143,28 +134,6 @@ fn authoring_graph_compile_error(
     }
   }
   None
-}
-
-///|
-/// Iteratively mark an authoring node and its inputs as reachable using a
-/// worklist. This is intentionally compile-diagnostic-local: the optimizer's
-/// equivalent raw-model helper lives in `graph/internal/template`.
-fn mark_reachable(
-  nodes : Array[DspNode[Int32]],
-  reachable : FixedArray[Bool],
-  start : Int32,
-) -> Unit {
-  let stack : Array[Int32] = [start]
-  while !stack.is_empty() {
-    let index = stack.pop().unwrap()
-    if reachable[index] {
-      continue
-    }
-    reachable[index] = true
-    for input in nodes[index].inputs() {
-      stack.push(input)
-    }
-  }
 }
 
 ///|
@@ -207,45 +176,15 @@ fn invalid_params(
 }
 
 ///|
-/// The source of each feedback edge, ascending, once each. Feedback edges
-/// are between topological positions; `order[i]` is the position
-/// `node_name` names for topological position `i`.
+/// The source of each feedback edge, ascending, once each, among
+/// `node_count` topological positions.
 fn feedback_taps(
-  feedback_edges : FixedArray[(Int32, Int32, Int32)],
-  order : Array[Int32],
-  node_name : (Int32) -> String,
-) -> FixedArray[Int32] raise GraphCompileError {
-  let node_count = order.length()
+  feedback_edges : FixedArray[(Int32, Int32, GraphTopologyInputSlot)],
+  node_count : Int32,
+) -> FixedArray[Int32] {
   let tapped = FixedArray::make(node_count, false)
-  let input0_closed = FixedArray::make(node_count, false)
-  let input1_closed = FixedArray::make(node_count, false)
   for edge in feedback_edges {
-    let source = edge.0
-    let target = edge.1
-    let slot = edge.2
-    let closed = if slot == 0 {
-      input0_closed
-    } else if slot == 1 {
-      input1_closed
-    } else {
-      raise GraphCompileError::InvalidFeedbackEdge(
-        node_name(order[source]),
-        node_name(order[target]),
-        slot,
-      )
-    }
-    if closed[target] {
-      raise GraphCompileError::DuplicateFeedbackInput(
-        node_name(order[target]),
-        if slot == 0 {
-          Input0
-        } else {
-          Input1
-        },
-      )
-    }
-    closed[target] = true
-    tapped[source] = true
+    tapped[edge.0] = true
   }
   let taps = []
   for index in 0..<node_count {

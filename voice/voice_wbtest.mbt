@@ -94,8 +94,12 @@ test "compact_allocation_orders preserves relative voice age" {
   assert_true(pool.voice_state(h1) is VoiceState::Active)
   assert_true(pool.voice_state(h2) is VoiceState::Active)
   assert_true(pool.voice_state(h3) is VoiceState::Active)
-  // After compaction, next_allocation_order should be small (4 active voices -> 4)
-  assert_true(pool.next_allocation_order <= 5)
+  // The voice holding order 0 keeps it; the rest follow in age order.
+  @debug.assert_eq(
+    [h0, h1, h2, h3].map(handle => pool.slots[handle.slot()].allocation_order),
+    [0, 1, 2, 3],
+  )
+  @debug.assert_eq(pool.next_allocation_order, 4)
 }
 
 ///|

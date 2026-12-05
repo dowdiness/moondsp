@@ -1,9 +1,12 @@
 # ADR-0010: AnalyzedGraph as the runtime exchange boundary
 
-- **Status:** Accepted; authoring exchange type superseded by #349 steps 3
-  and 16: `GraphDocument` (named nodes) is the authoring exchange type and
-  `AnalyzedGraph::analyze(GraphDocument)` the crossing. The rule below holds
-  with `GraphDocument` in place of `Array[DspNode]`.
+- **Status:** Accepted; amended by #349. `GraphDocument` (named nodes)
+  replaced `Array[DspNode]` as the authoring exchange type (steps 3 and 16),
+  and `AnalyzedGraph::analyze(GraphDocument)` is the one crossing.
+  `StereoDsp` merged into `Dsp` (step 10), compiles raise instead of
+  returning `Self?`, and no boundary exception remains. The Context and the
+  signature migration tables record the v0.3.1 change; the Decision,
+  boundary and enforcement sections below describe the current rule.
 - **Date:** 2026-05-17
 - **Source:** [Graph boundary type design](../superpowers/specs/archive/2026-05-17-graph-boundary-type-design.md)
 - **Related:** ADR-0001 (layered package architecture), ADR-0003 (AnalyzedGraph as topology artifact)
@@ -29,17 +32,17 @@ door optional. Three consequences:
 
 ## Decision
 
-`Array[DspNode]` is the **authoring** exchange type. `AnalyzedGraph`
-is the **runtime** exchange type. New public functions take whichever
-side they belong on; they do not take both.
+`GraphDocument` is the **authoring** exchange type. `AnalyzedGraph` is the
+**runtime** exchange type. New public functions take whichever side they
+belong on; they do not take both.
 
-Stated tighter: **Runtime types do not accept bare `Array[DspNode]`.
-Only authoring owner types and `AnalyzedGraph::analyze` do.**
+Stated tighter: **runtime types do not accept a `GraphDocument`. Only
+authoring owner types and `AnalyzedGraph::analyze` do.**
 
 The boundary is crossed by exactly one canonical operation:
-`AnalyzedGraph::analyze(Array[DspNode]) -> AnalyzedGraph`.
+`AnalyzedGraph::analyze(GraphDocument) -> AnalyzedGraph`.
 
-### Signature migration (graph/)
+### Signature migration at v0.3.1 (graph/, historical)
 
 | Current signature | New signature |
 |---|---|
@@ -49,7 +52,7 @@ The boundary is crossed by exactly one canonical operation:
 | `StereoDsp::compile_template(AnalyzedGraph, DspContext) -> Self?` | **removed** |
 | `optimize_graph(Array[DspNode]) -> (Array[DspNode], FixedArray[Int])` | **package-private** |
 
-### Signature migration (voice/)
+### Signature migration at v0.3.1 (voice/, historical)
 
 | Current signature | New signature |
 |---|---|
@@ -58,7 +61,7 @@ The boundary is crossed by exactly one canonical operation:
 | `BoundVoicePool::new(Array[DspNode], DspContext, ControlBindingBuilder, max_voices?) -> Result[Self, BoundVoicePoolError]` | `BoundVoicePool::new(AnalyzedGraph, DspContext, ControlBindingBuilder, max_voices?) -> Result[Self, BoundVoicePoolError]` |
 | `BoundVoicePool::set_template(Self, Array[DspNode], ControlBindingBuilder) -> Result[Unit, BoundVoicePoolError]` | `BoundVoicePool::set_template(Self, AnalyzedGraph, ControlBindingBuilder) -> Result[Unit, BoundVoicePoolError]` |
 
-### New public additions
+### Public additions at v0.3.1 (historical)
 
 - `AnalyzedGraph::adsr_authoring_indices(Self) -> FixedArray[Int]`
   — runtime gating for voice/. Returns **authoring** indices of ADSR
@@ -70,28 +73,20 @@ The boundary is crossed by exactly one canonical operation:
 - `VoicePoolError { InvalidMaxVoices, OrphanAdsr, CompileRejected }` —
   mirrors `BoundVoicePoolError` minus `Binding(...)`.
 
-## Boundary exceptions (NOT precedent)
+## Authoring APIs
 
-These cross from authoring to runtime in their public surface. They are
-documented exceptions; new public functions outside this list may not
-take `Array[DspNode]` for runtime purposes.
+These take or return a `GraphDocument`:
 
-- `replay(Array[DspNode]) -> T?` — pre-optimize debug/round-trip.
-- `DspTopologyController::from_nodes(Array, ctx, crossfade?)` and its stereo counterpart
-  — edit-as-you-go composites; they own authoring topology internally
-  and use `compile_raw` (not `compile_template`).
+- `AnalyzedGraph::analyze` (the one crossing)
+- `GraphDocument::of`, `::edit`, `::entries`, `::node` and the other
+  document accessors
+- `GraphBuilder::document`
+- `replay(GraphDocument, root~)`, a round-trip over the authored document
+- `DspTopologyController::from_document`: a composite that owns its current
+  document and analyzes every edited one itself
 
-## Allowed authoring APIs
-
-These remain on the authoring side and continue to take or return
-`Array[DspNode]`:
-
-- `AnalyzedGraph::analyze` (single canonical boundary crossing)
-- `GraphBuilder::nodes`
-- `GraphDocument::nodes`, `::from_nodes`, `::insert_chain`,
-  `::compile`, `::compile_stereo`
-- `GraphIndexMap::insert_chain`
-- `GraphTopologyEdit::InsertChain(...)` variant and `GraphTopologyEdit::insert_chain(...)` constructor
+No public function takes an `Array[DspNode]`, and there are no boundary
+exceptions.
 
 ## Consequences
 
@@ -113,7 +108,7 @@ These remain on the authoring side and continue to take or return
 - Eq derivation for AnalyzedGraph deferred (NaN policy needs
   separate design).
 
-**Known follow-up (not addressed in PR 3)**
+**Follow-ups recorded at v0.3.1 (historical; the compile migration and the `StereoDsp` merge are done)**
 
 - `AnalyzedGraph` / `DspNode` `Eq` with NaN policy. Land when incr
   Phase 6+ needs Salsa-style early cutoff.
@@ -132,7 +127,6 @@ deferral rationale per item.
 
 ## Test enforcement
 
-`scripts/check-public-boundary.sh` (added in PR 3) audits the public
-`.mbti` files for `Array[DspNode]` entries and asserts only the
-documented boundary exceptions and allowed authoring APIs appear. New
-entries require explicit allowlist updates.
+`scripts/check-public-boundary.sh` audits the public `.mbti` files of
+`graph`, `voice` and the root facade and fails on any `Array[DspNode]`
+entry.

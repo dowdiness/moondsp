@@ -12,7 +12,6 @@ import {
 #derive(Eq, @debug.Debug)
 pub suberror TempoOutOfRange
 pub fn TempoOutOfRange::equal(Self, Self) -> Bool
-pub fn TempoOutOfRange::message(Self) -> String
 pub fn TempoOutOfRange::not_equal(Self, Self) -> Bool
 pub fn TempoOutOfRange::to_repr(Self) -> @debug.Repr
 
