@@ -31,7 +31,7 @@ fn read(
   let reader = @moondsp.SamplePlayer(store)
   Array::makei(count, _ => {
     reader.tick(
-      number=sample.number().to_double(),
+      number=@moondsp.SampleNumber::or_abort(sample.number().to_double()),
       pitch=sample.root_pitch(),
       speed=1.0,
     )

@@ -130,10 +130,13 @@ fn same_refusal(
 /// modelled by a lone graph of the template current at its note: Active
 /// from its note, Releasing from its note-off, Idle once killed or once its
 /// graph finishes a block. A handle names a voice while it is its slot's
-/// newest and the slot is not Idle; any other handle is refused, naming it.
+/// newest and the slot is not Idle; any other handle is refused, naming it,
+/// as is choosing it for a multi-voice write.
 /// A note lands on the first idle slot, else the oldest releasing, else the
 /// oldest; every write goes to the voice's graph as the lone graph takes it,
-/// a batch addressed by the current template's slots, all of it or nothing.
+/// a batch addressed by the current template's slots, all of it or nothing,
+/// refused at its first write of `Gate`, a multi-voice batch checked on each
+/// chosen voice in slot order.
 /// After every step each handle's state, the count of sounding voices and
 /// the last refusal are as modelled, and the pool sounds as the sum, in slot
 /// order, of the sounding lone graphs, centred, with nothing to sanitize.
@@ -182,11 +185,20 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
     let batch = @graph.ControlBatch(count)
     for _ in 0..<count {
       let key = keys[gen.next(keys.length())]
-      if pool.slot(key) is Some(slot) {
-        batch.push(slot, drawn_value(gen, key))
-      }
+      batch.push(templates[current].slot(key).unwrap(), drawn_value(gen, key))
     }
     batch
+  }
+  let gate_write = (batch : @graph.ControlBatch[@control.Control]) => {
+    let gate = templates[current].slot(Gate).unwrap()
+    for entry in 0..<batch.length() {
+      if batch.slot(entry) == gate {
+        return Some(
+          @voice.VoiceRejection::Graph(UnknownKey(Gate, entry=Some(entry))),
+        )
+      }
+    }
+    None
   }
   for step in 0..<=(4 + gen.next(40)) {
     guard issued
@@ -314,6 +326,8 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let result = pool.apply_voice_controls(handle, batch)
         let refusal = if !sounding(handle) {
           stale(handle)
+        } else if gate_write(batch) is Some(refusal) {
+          Some(refusal)
         } else {
           let graph = graphs[handle.slot()]
             .unwrap()
@@ -329,29 +343,37 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       7 if issued.length() > 0 => {
         let targets = Array::makei(1 + gen.next(3), _ => any_handle())
         let batch = staged()
-        let result = @voice.apply_controls_to_voices(
-          targets.map(handle => (pool, handle)),
-          batch,
-        )
+        let selection = @voice.VoiceSelection(pool)
+        let mut result = None
         let mut refusal = None
-        let checked = []
         for handle in targets {
+          result = selection.push(handle)
           guard sounding(handle) else {
             refusal = stale(handle)
             break
           }
-          let graph = graphs[handle.slot()]
-            .unwrap()
-            .addressed_by(templates[current])
-          guard graph.check_all(batch) is None else {
-            refusal = refused_by(graph)
-            break
-          }
-          checked.push(graph)
+          guard result is None else { return false }
         }
         if refusal is None {
-          for graph in checked {
-            ignore(graph.set_all(batch))
+          let chosen = targets.map(handle => handle.slot())
+          chosen.sort()
+          chosen.dedup()
+          guard selection.length() == chosen.length() else { return false }
+          result = selection.apply(batch)
+          refusal = gate_write(batch)
+          let checked = []
+          for slot in chosen {
+            guard refusal is None else { break }
+            let graph = graphs[slot].unwrap().addressed_by(templates[current])
+            if graph.check_all(batch) is Some(_) {
+              refusal = refused_by(graph)
+            }
+            checked.push(graph)
+          }
+          if refusal is None {
+            for graph in checked {
+              ignore(graph.set_all(batch))
+            }
           }
         }
         (result, refusal)
@@ -528,6 +550,46 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
 test "prop: a voice pool hands back its voices' raw mix with every non-finite sample replaced and counted" {
   @qc.quick_check_fn(
     seed => pool_replaces_what_its_mix_overflows(seed) catch { _ => false },
+    max_success=200,
+  )
+}
+
+///|
+/// Notes reuse a `NoteStart`, so a fresh one holds a handle rather than
+/// `None`: writing `Some` on every accepted note would allocate.
+fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
+  let gen = PoolGen(seed)
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
+  let template = @graph.BoundTemplate::of(pool_graph(Saw, 0.002), [
+    @graph.ControlBinding::graph(
+      key=@control.Control::Note,
+      node="osc",
+      param=Frequency,
+      unit=MidiToHz,
+    ),
+    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
+  ])
+  let pool = @voice.VoicePool(template, ctx, max_voices=1 + gen.next(4))
+  let start = @voice.NoteStart()
+  let unwritten = @voice.NoteStart().handle()
+  for _ in 0..<gen.next(12) {
+    guard pool.note_on(
+        Map::from_array([(@control.Control::Note, gen.between(40.0, 80.0))]),
+        start,
+      )
+      is None else {
+      return false
+    }
+  }
+  pool.voice_state(unwritten) is Idle &&
+  pool.note_off(unwritten) is Some(_) &&
+  pool.kill(unwritten) is Some(_)
+}
+
+///|
+test "prop: a note start no note has written names no voice of any pool" {
+  @qc.quick_check_fn(
+    seed => unwritten_start_names_no_voice(seed) catch { _ => false },
     max_success=200,
   )
 }

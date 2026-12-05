@@ -65,13 +65,12 @@ pub fn PatternScheduler::PatternScheduler(
 ) -> PatternScheduler raise @transport.TransportError {
   let owner = pools
   let pools = owner.pools.copy()
-  let tempo = tempo.value
-  let clock = @transport.Clock::at_start(tempo, ctx.sample_rate().hz()).unwrap_or_error()
-  let block_frames = @transport.BlockFrames::new(ctx.block_size()).unwrap_or_error()
+  let clock = @transport.Clock::at_start(tempo.value, ctx.sample_rate().hz())
+  let block_frames = @transport.BlockFrames(ctx.block_size())
   let max_query_window = max_query_window_for(
     sample_rate=ctx.sample_rate().hz(),
     block_size=ctx.block_size(),
-  ).unwrap_or_error()
+  )
   {
     clock,
     block_frames,
@@ -371,6 +370,7 @@ fn PatternScheduler::render_snapshot_outputs(
 
 ///|
 /// Convert a note-local physical duration without attaching it to musical tempo.
+#warnings("-result_error_return")
 fn physical_gate_end(
   clock : @transport.Clock,
   onset : @pattern.Rational,

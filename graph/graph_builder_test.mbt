@@ -546,3 +546,23 @@ test "prop: replay rebuilds the named root, whatever entries follow it" {
     max_success=500,
   )
 }
+
+///|
+test "replay gives None for an envelope gain, which the tagless API does not express" {
+  let document = @graph.GraphDocument::of([
+    ("tone", @graph.DspNode::oscillator(Sine, 220.0)),
+    (
+      "env",
+      @graph.DspNode::adsr(attack=0.01, decay=0.1, sustain=0.5, release=0.2),
+    ),
+    (
+      "shaped",
+      @graph.DspNode::envelope_gain(input="tone", envelope="env", amount=0.5),
+    ),
+    ("out", @graph.DspNode::output("shaped")),
+  ])
+  let shaped : @graph.GraphBuilder? = @graph.replay(document, root="shaped")
+  let out : @graph.GraphBuilder? = @graph.replay(document, root="out")
+  assert_true(shaped is None)
+  assert_true(out is None)
+}

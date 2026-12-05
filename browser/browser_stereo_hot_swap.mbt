@@ -1,30 +1,24 @@
 ///|
 let compiled_stereo_hot_swap : GraphSlot[@moondsp.DspHotSwap[String]] = GraphSlot(compile=fn(
     ctx,
-  ) {
-    match
-      compile_graph(
-        try! @moondsp.GraphDocument::of([
-          (
-            "constant",
-            @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
-          ),
-          ("pan", @moondsp.DspNode::pan("constant", 0.0)),
-          ("out", @moondsp.DspNode::output("pan")),
-        ]),
-        [],
-        ctx,
-        Stereo,
-      ) {
-      Some(active) =>
-        Some(
-          @moondsp.DspHotSwap::from_graph(
-            active,
-            crossfade_samples=BROWSER_STEREO_HOT_SWAP_CROSSFADE_SAMPLES,
-          ),
-        )
-      None => None
-    }
+  ) raise {
+    let active = compile_graph(
+      try! @moondsp.GraphDocument::of([
+        (
+          "constant",
+          @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
+        ),
+        ("pan", @moondsp.DspNode::pan("constant", 0.0)),
+        ("out", @moondsp.DspNode::output("pan")),
+      ]),
+      [],
+      ctx,
+      Stereo,
+    )
+    @moondsp.DspHotSwap::from_graph(
+      active,
+      crossfade_samples=BROWSER_STEREO_HOT_SWAP_CROSSFADE_SAMPLES,
+    )
   },
 )
 
@@ -38,7 +32,10 @@ pub fn init_compiled_stereo_hot_swap_graph(
     clear_browser_error()
     true
   } else {
-    set_browser_init_error("compiled_stereo_hot_swap.init")
+    set_browser_init_error(
+      "compiled_stereo_hot_swap.init",
+      compiled_stereo_hot_swap.failure(),
+    )
   }
 }
 
@@ -53,30 +50,30 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
     Some(h) => h
     None => return set_browser_not_initialized("compiled_stereo_hot_swap.queue")
   }
-  let replacement = match
-    compile_graph(
-      try! @moondsp.GraphDocument::of([
-        (
-          "constant",
-          @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
-        ),
-        ("pan", @moondsp.DspNode::pan("constant", 0.0)),
-        ("out", @moondsp.DspNode::output("pan")),
-      ]),
-      [],
-      ctx,
-      Stereo,
-    ) {
-    Some(r) => r
-    None => return set_browser_compile_error("compiled_stereo_hot_swap.queue")
+  let replacement = compile_graph(
+    try! @moondsp.GraphDocument::of([
+      (
+        "constant",
+        @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
+      ),
+      ("pan", @moondsp.DspNode::pan("constant", 0.0)),
+      ("out", @moondsp.DspNode::output("pan")),
+    ]),
+    [],
+    ctx,
+    Stereo,
+  ) catch {
+    error =>
+      return set_browser_compile_error("compiled_stereo_hot_swap.queue", error)
   }
-  match hot_swap.queue_swap(replacement) {
-    Ok(_) => {
+  try hot_swap.queue_swap(replacement) catch {
+    error =>
+      set_browser_hot_swap_queue_error("compiled_stereo_hot_swap.queue", error)
+  } noraise {
+    _ => {
       clear_browser_error()
       true
     }
-    Err(error) =>
-      set_browser_hot_swap_queue_error("compiled_stereo_hot_swap.queue", error)
   }
 }
 
@@ -87,7 +84,10 @@ pub fn process_compiled_stereo_hot_swap_block(
   block_size : Int32,
 ) -> Bool {
   if !compiled_stereo_hot_swap.ensure(sample_rate, block_size) {
-    return set_browser_init_error("compiled_stereo_hot_swap.process")
+    return set_browser_init_error(
+      "compiled_stereo_hot_swap.process",
+      compiled_stereo_hot_swap.failure(),
+    )
   }
   let hot_swap = compiled_stereo_hot_swap.graph_val()
   hot_swap.process(compiled_stereo_hot_swap.ctx_val())

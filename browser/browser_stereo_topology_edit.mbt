@@ -11,7 +11,7 @@ priv struct StereoTopologyProof {
 ///|
 let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(compile=fn(
   ctx,
-) {
+) raise {
   let topology = @moondsp.DspTopologyController::from_document(
     try! @moondsp.GraphDocument::of([
       ("level", @moondsp.DspNode::constant(1.0)),
@@ -25,11 +25,9 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(c
     ctx,
     crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Stereo,
-  ) catch {
-    _ => return None
-  }
-  guard topology.slot("level") is Some(level) else { return None }
-  Some({ topology, level, })
+  )
+  let level = topology.slot("level").unwrap()
+  { topology, level, }
 })
 
 ///|
@@ -43,7 +41,10 @@ pub fn init_compiled_stereo_topology_edit_graph(
     clear_browser_error()
     true
   } else {
-    set_browser_init_error("compiled_stereo_topology_edit.init")
+    set_browser_init_error(
+      "compiled_stereo_topology_edit.init",
+      compiled_stereo_topology_edit.failure(),
+    )
   }
 }
 
@@ -57,21 +58,23 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
     None =>
       return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
   }
-  match
+  try
     topology.queue_topology_edit(
       @moondsp.GraphTopologyEdit::Replace(
         "pan",
         @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN),
       ),
-    ) {
-    Ok(_) => {
-      clear_browser_error()
-      true
-    }
-    Err(error) =>
+    )
+  catch {
+    error =>
       set_browser_topology_queue_error(
         "compiled_stereo_topology_edit.queue", error,
       )
+  } noraise {
+    _ => {
+      clear_browser_error()
+      true
+    }
   }
 }
 
@@ -96,7 +99,10 @@ pub fn process_compiled_stereo_topology_edit_block(
   block_size : Int32,
 ) -> Bool {
   if !compiled_stereo_topology_edit.ensure(sample_rate, block_size) {
-    return set_browser_init_error("compiled_stereo_topology_edit.process")
+    return set_browser_init_error(
+      "compiled_stereo_topology_edit.process",
+      compiled_stereo_topology_edit.failure(),
+    )
   }
   let proof = compiled_stereo_topology_edit.graph_val()
   let topology = proof.topology

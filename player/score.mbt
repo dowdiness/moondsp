@@ -5,7 +5,7 @@ const PLAYBACK_MATERIAL_LIMIT = 256
 /// A score the player can accept: lowered material with its tempo, and who
 /// answers for the work its queries do.
 pub struct Score {
-  priv tempo : @scheduler.Tempo
+  priv tempo : Tempo
   priv snapshot : @scheduler.PlaybackSnapshot
   priv work : ScoreWork
 }
@@ -31,11 +31,7 @@ pub fn Score::from_mini(
     Loop(looping) => @scheduler.PlaybackSnapshot::pattern(looping)
     Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
   }
-  {
-    tempo: Tempo(playable.bpm()).value,
-    snapshot,
-    work: Admitted(playable.window()),
-  }
+  { tempo: Tempo(playable.bpm()), snapshot, work: Admitted(playable.window()), }
 }
 
 ///|
@@ -47,7 +43,7 @@ pub fn[S] Score::pattern(
 ) -> Score {
   {
     work: CallerAnswers,
-    tempo: tempo.value,
+    tempo,
     snapshot: @scheduler.PlaybackSnapshot::pattern(pattern),
   }
 }
@@ -64,29 +60,9 @@ pub fn[C : @song.SongContent] Score::song(
 ) -> Score {
   {
     work: CallerAnswers,
-    tempo: tempo.value,
+    tempo,
     snapshot: @scheduler.PlaybackSnapshot::song(song, repeat~),
   }
-}
-
-///|
-/// A tempo a player can play: 0.001..1000 BPM.
-pub struct Tempo {
-  priv value : @scheduler.Tempo
-}
-
-///|
-/// `bpm` beats per minute, or `TempoOutOfRange` outside 0.001..1000.
-pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
-  guard @scheduler.Tempo::from_bpm(bpm) is Ok(value) else {
-    raise TempoOutOfRange
-  }
-  { value, }
-}
-
-///|
-pub fn Tempo::bpm(self : Tempo) -> Double {
-  self.value.bpm()
 }
 
 ///|

@@ -12,8 +12,6 @@ import {
 }
 
 // Values
-pub fn apply_controls_to_voices(Array[(@voice.VoicePool, @voice.VoiceHandle)], @graph.ControlBatch[@control.Control]) -> @voice.VoiceControlError?
-
 pub fn effective_sample_count(@dsp.DspContext, @dsp.AudioBuffer) -> Int32
 
 pub fn[T : @dsp.FilterSym] exit_deliverable() -> T
@@ -139,8 +137,6 @@ pub using @vocab {type HotSwapQueueError}
 
 pub using @dsp {type Mix}
 
-pub using @dsp {type Mono}
-
 pub using @engine {type MountedGraph}
 
 pub using @dsp {type Noise}
@@ -165,19 +161,21 @@ pub using @identity {type Revision}
 
 pub using @dsp {type SampleLimit}
 
+pub using @dsp {type SampleNumber}
+
 pub using @dsp {type SamplePlayer}
 
 pub using @dsp {type SampleRate}
 
 pub using @dsp {type SampleStore}
 
+pub using @dsp {type SliceFraction}
+
 pub using @dsp {type SmoothingTime}
 
 pub using @identity {type StableIdError}
 
 pub using @dsp {type StageLength}
-
-pub using @dsp {type Stereo}
 
 pub using @dsp {type StereoReverb}
 
@@ -197,13 +195,13 @@ pub using @voice {type VoicePoolError}
 
 pub using @voice {type VoiceRejection}
 
+pub using @voice {type VoiceSelection}
+
 pub using @voice {type VoiceState}
 
 pub using @dsp {type Waveform}
 
 pub using @dsp {trait ArithSym}
-
-pub using @dsp {trait ChannelSpec}
 
 pub using @control {trait ControlSource}
 

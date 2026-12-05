@@ -434,7 +434,7 @@
     <details id="pageDetails" class="page-details">
       <summary>Runtime details</summary>
       <p>
-        The AudioWorklet calls a fixed MoonBit <code>StereoDsp</code>
+        The AudioWorklet calls a fixed stereo MoonBit <code>Dsp</code>
         graph with a mono <code>z^-1</code> feedback loop before <code>Pan</code>,
         reading left/right blocks back sample-by-sample for metering, recurrence
         checks, and stereo pan verification.
@@ -446,9 +446,9 @@
         <dt><code>?topologyEditMono=1</code></dt>
         <dd>mono <code>DspTopologyController</code> insert/delete round-trip</dd>
         <dt><code>?hotSwapStereo=1</code></dt>
-        <dd>stereo <code>StereoDspHotSwap</code></dd>
+        <dd>stereo <code>DspHotSwap</code></dd>
         <dt><code>?topologyEditStereo=1</code></dt>
-        <dd>stereo <code>StereoDspTopologyController</code></dd>
+        <dd>stereo <code>DspTopologyController</code></dd>
         <dt><code>?exitDeliverable=1</code></dt>
         <dd>Phase 2 exit deliverable FM synthesis</dd>
       </dl>
@@ -594,6 +594,17 @@
     const useCompiledStereoHotSwap = urlParams.get("hotSwapStereo") === "1";
     const useCompiledStereoTopologyEdit = urlParams.get("topologyEditStereo") === "1";
     const useExitDeliverable = urlParams.get("exitDeliverable") === "1";
+    const useCompiledStereoFeedback = !(
+      useCompiledHotSwap ||
+      useCompiledTopologyEdit ||
+      useCompiledStereoHotSwap ||
+      useCompiledStereoTopologyEdit ||
+      useExitDeliverable
+    );
+    if (useCompiledStereoFeedback) {
+      // The feedback loop refuses a loop gain above 0.95.
+      gainSlider.max = "95";
+    }
 
     if (useExitDeliverable) {
       document.getElementById("pageTitle").innerHTML = "MoonBit DSP<br>FM Synthesis";
@@ -842,13 +853,13 @@
               : event.data.mode === "compiled-topology-edit-dsp"
               ? "DspTopologyController block runtime"
               : event.data.mode === "compiled-stereo-topology-edit-dsp"
-              ? "StereoDspTopologyController block runtime"
+              ? "stereo DspTopologyController block runtime"
               : event.data.mode === "compiled-stereo-hot-swap-dsp"
-              ? "StereoDspHotSwap block runtime"
+              ? "stereo DspHotSwap block runtime"
               : event.data.mode === "exit-deliverable-dsp"
               ? "Exit Deliverable FM Synthesis (Phase 2)"
               : event.data.mode === "compiled-stereo-dsp"
-              ? "StereoDsp block runtime"
+              ? "stereo Dsp block runtime"
               : event.data.mode === "compiled-dsp"
                 ? "Dsp block runtime"
                 : "legacy tick fallback";

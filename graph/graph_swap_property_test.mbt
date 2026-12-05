@@ -55,9 +55,8 @@ fn swap_rig(
     @graph.Dsp::compile(controlled(old), ctx, channels~),
     crossfade_samples=fade,
   )
-  let queued = swap.queue_swap(
-    @graph.Dsp::compile(controlled(new), next_ctx, channels~),
-  )
+  let next = @graph.Dsp::compile(controlled(new), next_ctx, channels~)
+  let queued = Ok(swap.queue_swap(next)) catch { error => Err(error) }
   (
     {
       block: rig_block(
@@ -264,7 +263,8 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   guard blocks_of(played, before) == blocks_of(reference.block, before) else {
     return false
   }
-  let queued = swap.queue_swap(@graph.Dsp::compile(controlled(other), ctx))
+  let other_graph = @graph.Dsp::compile(controlled(other), ctx)
+  let queued = Ok(swap.queue_swap(other_graph)) catch { error => Err(error) }
   guard queued is Err(ChannelMismatch(active, next)) &&
     active == rig_channels(stereo) &&
     next == rig_channels(!stereo) &&

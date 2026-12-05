@@ -23,7 +23,7 @@ priv struct TopologyProof {
 ///|
 let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
   ctx,
-) {
+) raise {
   let topology = @moondsp.DspTopologyController::from_document(
     try! @moondsp.GraphDocument::of([
       ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
@@ -33,11 +33,9 @@ let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
     ctx,
     crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Mono,
-  ) catch {
-    _ => return None
-  }
-  guard topology.slot("level") is Some(level) else { return None }
-  Some({ topology, level, })
+  )
+  let level = topology.slot("level").unwrap()
+  { topology, level, }
 })
 
 ///|
@@ -53,7 +51,10 @@ pub fn init_compiled_topology_edit_graph(
     clear_browser_error()
     true
   } else {
-    set_browser_init_error("compiled_topology_edit.init")
+    set_browser_init_error(
+      "compiled_topology_edit.init",
+      compiled_topology_edit.failure(),
+    )
   }
 }
 
@@ -73,7 +74,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
   }
   topo_edit_insertions.val += 1
   let inserted = topo_edit_inserted_name()
-  match
+  try
     topology.queue_topology_edits([
       @moondsp.GraphTopologyEdit::Insert(
         inserted,
@@ -83,14 +84,16 @@ pub fn queue_compiled_topology_edit() -> Bool {
         "out",
         @moondsp.DspNode::output(inserted),
       ),
-    ]) {
-    Ok(_) => {
+    ])
+  catch {
+    error =>
+      set_browser_topology_queue_error("compiled_topology_edit.queue", error)
+  } noraise {
+    _ => {
       topo_edit_inserted.val = true
       clear_browser_error()
       true
     }
-    Err(error) =>
-      set_browser_topology_queue_error("compiled_topology_edit.queue", error)
   }
 }
 
@@ -108,17 +111,19 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
       "compiled_topology_delete.queue: no inserted node to delete",
     )
   }
-  match
+  try
     topology.queue_topology_edit(
       @moondsp.GraphTopologyEdit::Delete(topo_edit_inserted_name()),
-    ) {
-    Ok(_) => {
+    )
+  catch {
+    error =>
+      set_browser_topology_queue_error("compiled_topology_delete.queue", error)
+  } noraise {
+    _ => {
       topo_edit_inserted.val = false
       clear_browser_error()
       true
     }
-    Err(error) =>
-      set_browser_topology_queue_error("compiled_topology_delete.queue", error)
   }
 }
 
@@ -143,7 +148,10 @@ pub fn process_compiled_topology_edit_block(
   if !compiled_topology_edit.ensure(sample_rate, block_size, on_rebuild=() => {
       topo_edit_inserted.val = false
     }) {
-    return set_browser_init_error("compiled_topology_edit.process")
+    return set_browser_init_error(
+      "compiled_topology_edit.process",
+      compiled_topology_edit.failure(),
+    )
   }
   let proof = compiled_topology_edit.graph_val()
   let topology = proof.topology

@@ -38,7 +38,15 @@ fn sample_test_play(
   let block = @dsp.AudioBuffer::filled(4)
   let played = []
   while played.length() < count {
-    player.process(context, block, number~, pitch~, speed~, begin~, end~)
+    player.process(
+      context,
+      block,
+      number=@dsp.SampleNumber(number),
+      pitch~,
+      speed~,
+      begin=@dsp.SliceFraction(begin),
+      end=@dsp.SliceFraction(end),
+    )
     for index in 0..<4 {
       played.push(block.get(index))
     }
@@ -125,12 +133,41 @@ test "begin and end play a slice forwards and backwards; an empty slice is silen
   assert_eq(play(0.3, 0.6, 1.0), [3.0, 4.0, 5.0, 0.0, 0.0, 0.0])
   // 0.35 × 8 = 2.8 starts at sample 3, and 0.55 × 8 = 4.4 before sample 4.
   assert_eq(play(0.35, 0.55, 1.0), [4.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-  // Out-of-range fractions clamp to the waveform.
-  assert_eq(play(-1.0, 0.25, 1.0), [1.0, 2.0, 0.0, 0.0, 0.0, 0.0])
-  assert_eq(play(0.875, 2.0, -1.0), [8.0, 0.0, 0.0, 0.0, 0.0, 0.0])
   for slice in [(0.5, 0.5), (0.75, 0.25)] {
     assert_eq(play(slice.0, slice.1, 1.0), [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
     assert_eq(play(slice.0, slice.1, -1.0), [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+  }
+}
+
+///|
+test "a slice fraction is from 0 to 1, and a sample number a whole number from 0" {
+  let fraction = (value : Double) => {
+    (Ok(@dsp.SliceFraction(value)) catch { e => Err(e) }) is Ok(_) &&
+    @dsp.is_slice_fraction(value)
+  }
+  for value in [0.0, -0.0, 0.25, 1.0] {
+    assert_true(fraction(value))
+  }
+  for value in [-1.0e-9, 1.0000000000000002, 2.0, 0.0 / 0.0, 1.0 / 0.0] {
+    assert_true(
+      (Ok(@dsp.SliceFraction(value)) catch { e => Err(e) })
+      is Err(InvalidSliceFraction(_)) &&
+      !@dsp.is_slice_fraction(value),
+    )
+  }
+  let number = (value : Double) => {
+    (Ok(@dsp.SampleNumber(value)) catch { e => Err(e) }) is Ok(_) &&
+    @dsp.is_sample_number(value)
+  }
+  for value in [0.0, -0.0, 3.0, 2147483647.0] {
+    assert_true(number(value))
+  }
+  for value in [-1.0, 0.5, 2147483648.0, 0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
+    assert_true(
+      (Ok(@dsp.SampleNumber(value)) catch { e => Err(e) })
+      is Err(InvalidSampleNumber(_)) &&
+      !@dsp.is_sample_number(value),
+    )
   }
 }
 
@@ -177,9 +214,9 @@ test "a sample number with no waveform plays silence" {
     store.register(0, sample_test_waveform(4, _ => 1.0), root_pitch=60.0),
     None,
   )
-  // Unregistered, fractional, negative, past the entries, and a context's
-  // default store.
-  for number in [3.0, 0.5, -1.0, 4.0] {
+  // Unregistered, past the entries, and a context's default store: each
+  // plays as a sample not loaded yet (ADR-0026 Decision 5).
+  for number in [3.0, 4.0, 2147483647.0] {
     let played = sample_test_play(@dsp.SamplePlayer(store), 4, number~)
     assert_eq(played, [0.0, 0.0, 0.0, 0.0])
   }
@@ -382,7 +419,9 @@ test "replaced waveforms still playing beyond the block table fail as Memory" {
     match store.register(0, waveform, root_pitch=60.0) {
       None => {
         let player = @dsp.SamplePlayer(store)
-        ignore(player.tick(number=0.0, pitch=60.0, speed=1.0))
+        ignore(
+          player.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
+        )
         players.push(player)
       }
       limit => {
@@ -431,6 +470,7 @@ test "prop: once pitch and speed give a rate that is not finite, the player is s
   let waveform = sample_test_waveform(16, index => {
     0.25 + index.to_double() / 64.0
   })
+  let zero = @dsp.SampleNumber(0.0)
   @qc.quick_check_fn(
     (ticks : Array[UInt64]) => {
       let store = sample_test_store()
@@ -443,7 +483,7 @@ test "prop: once pitch and speed give a rate that is not finite, the player is s
         let (pitch, speed) = rate_candidate(bits)
         let rate = @math.pow(2.0, (pitch - 60.0) / 12.0) * speed
         silent = silent || !@dsp.is_finite(rate)
-        let sample = player.tick(number=0.0, pitch~, speed~)
+        let sample = player.tick(number=zero, pitch~, speed~)
         if silent && sample != 0.0 {
           return false
         }

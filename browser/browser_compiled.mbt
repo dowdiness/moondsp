@@ -26,10 +26,9 @@ fn compile_graph(
   params : Array[(String, @moondsp.GraphParam)],
   ctx : @moondsp.DspContext,
   channels : @moondsp.Channels,
-) -> @moondsp.Dsp[String]? {
-  Some(@moondsp.Dsp::compile(bind_params(document, params), ctx, channels~)) catch {
-    _ => None
-  }
+) -> @moondsp.Dsp[String] raise @moondsp.GraphCompileError {
+  // Every caller binds a constant document by constant names.
+  @moondsp.Dsp::compile(try! bind_params(document, params), ctx, channels~)
 }
 
 ///|
@@ -42,33 +41,27 @@ priv struct CompiledProof {
 }
 
 ///|
-let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) {
-  guard compile_graph(
-      try! @moondsp.GraphDocument::of([
-        (
-          "osc",
-          @moondsp.DspNode::oscillator(
-            @moondsp.Waveform::Triangle,
-            BROWSER_COMPILED_DEFAULT_FREQ,
-          ),
+let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
+  let graph = compile_graph(
+    try! @moondsp.GraphDocument::of([
+      (
+        "osc",
+        @moondsp.DspNode::oscillator(
+          @moondsp.Waveform::Triangle,
+          BROWSER_COMPILED_DEFAULT_FREQ,
         ),
-        ("gain", @moondsp.DspNode::gain("osc", BROWSER_COMPILED_DEFAULT_GAIN)),
-        (
-          "clip",
-          @moondsp.DspNode::clip("gain", BROWSER_COMPILED_CLIP_THRESHOLD),
-        ),
-        ("out", @moondsp.DspNode::output("clip")),
-      ]),
-      [("osc", Frequency), ("gain", Amount)],
-      ctx,
-      Mono,
-    )
-    is Some(graph) &&
-    graph.slot("osc") is Some(freq) &&
-    graph.slot("gain") is Some(gain) else {
-    return None
-  }
-  Some({ graph, batch: @moondsp.ControlBatch(2), freq, gain, })
+      ),
+      ("gain", @moondsp.DspNode::gain("osc", BROWSER_COMPILED_DEFAULT_GAIN)),
+      ("clip", @moondsp.DspNode::clip("gain", BROWSER_COMPILED_CLIP_THRESHOLD)),
+      ("out", @moondsp.DspNode::output("clip")),
+    ]),
+    [("osc", Frequency), ("gain", Amount)],
+    ctx,
+    Mono,
+  )
+  let freq = graph.slot("osc").unwrap()
+  let gain = graph.slot("gain").unwrap()
+  { graph, batch: @moondsp.ControlBatch(2), freq, gain, }
 })
 
 ///|
@@ -78,7 +71,7 @@ pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     clear_browser_error()
     true
   } else {
-    set_browser_init_error("compiled.init")
+    set_browser_init_error("compiled.init", compiled.failure())
   }
 }
 
@@ -91,7 +84,7 @@ pub fn process_compiled_block(
   block_size : Int32,
 ) -> Bool {
   if !compiled.ensure(sample_rate, block_size) {
-    return set_browser_init_error("compiled.process")
+    return set_browser_init_error("compiled.process", compiled.failure())
   }
   let proof = compiled.graph_val()
   proof.batch.clear()

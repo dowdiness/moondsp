@@ -20,22 +20,13 @@ pub struct Biquad {
   priv mut a2 : Double
   priv mut z1 : Double
   priv mut z2 : Double
-  priv mut configured : Bool
 }
 
 ///|
-/// Create a new biquad filter with zeroed state and no active coefficients.
+/// Create a new biquad filter with zeroed state and coefficients, which
+/// pass nothing until `update`.
 pub fn Biquad::Biquad() -> Biquad {
-  {
-    b0: 0.0,
-    b1: 0.0,
-    b2: 0.0,
-    a1: 0.0,
-    a2: 0.0,
-    z1: 0.0,
-    z2: 0.0,
-    configured: false,
-  }
+  { b0: 0.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0, z1: 0.0, z2: 0.0, }
 }
 
 ///|
@@ -46,7 +37,7 @@ pub fn Biquad::reset(self : Biquad) -> Unit {
 }
 
 ///|
-/// Copy the filter delay state while retaining destination coefficients/configuration.
+/// Copy the filter delay state while retaining destination coefficients.
 pub fn Biquad::copy_state_from(self : Biquad, source : Biquad) -> Unit {
   self.z1 = source.z1
   self.z2 = source.z2
@@ -91,7 +82,8 @@ pub fn is_cutoff_frequency(hz : Double, sample_rate : SampleRate) -> Bool {
 }
 
 ///|
-/// A biquad resonance: finite and above 0.
+/// A biquad resonance: finite and above 0, with a finite reciprocal, so
+/// every coefficient `Biquad::update` derives from it is finite.
 #valtype
 pub struct QFactor {
   priv q : Double
@@ -99,21 +91,26 @@ pub struct QFactor {
 
 ///|
 pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
-  guard is_finite_positive(q) else { raise InvalidQFactor(q) }
+  guard is_q_factor(q) else { raise InvalidQFactor(q) }
   { q, }
 }
 
 ///|
-/// `QFactor(q)` for `q` known to be finite and above 0, without raising;
-/// aborts otherwise.
+/// `QFactor(q)` for `q` known to be accepted, without raising; aborts
+/// otherwise.
 pub fn QFactor::or_abort(q : Double) -> QFactor {
-  guard is_finite_positive(q) else { abort("not a Q factor") }
+  guard is_q_factor(q) else { abort("not a Q factor") }
   { q, }
+}
+
+///|
+/// Whether `QFactor(q)` accepts `q`.
+pub fn is_q_factor(q : Double) -> Bool {
+  is_finite_positive(q) && is_finite(1.0 / q)
 }
 
 ///|
 /// Recalculate filter coefficients for the given mode, cutoff, and resonance.
-/// Coefficients too large for a `Double` disable processing.
 pub fn Biquad::update(
   self : Biquad,
   mode : BiquadMode,
@@ -150,19 +147,11 @@ pub fn Biquad::update(
   self.b2 = b2 * inv_a0
   self.a1 = a1 * inv_a0
   self.a2 = a2 * inv_a0
-  self.configured = self.finite_coefficients()
-  if !self.configured {
-    self.invalidate()
-  }
 }
 
 ///|
 /// Filter one input sample and advance the internal delay state.
 pub fn Biquad::tick(self : Biquad, input : Double) -> Double {
-  if !self.configured {
-    return 0.0
-  }
-
   let output = self.b0 * input + self.z1
   let next_z1 = self.b1 * input - self.a1 * output + self.z2
   let next_z2 = self.b2 * input - self.a2 * output
@@ -184,7 +173,7 @@ pub fn Biquad::process(
   buffer : AudioBuffer,
 ) -> Unit {
   let sample_count = effective_sample_count(context, buffer)
-  if sample_count <= 0 || !self.configured {
+  if sample_count <= 0 {
     buffer.fill(0.0)
     return
   }
@@ -207,14 +196,4 @@ fn Biquad::invalidate(self : Biquad) -> Unit {
   self.a2 = 0.0
   self.z1 = 0.0
   self.z2 = 0.0
-  self.configured = false
-}
-
-///|
-fn Biquad::finite_coefficients(self : Biquad) -> Bool {
-  is_finite(self.b0) &&
-  is_finite(self.b1) &&
-  is_finite(self.b2) &&
-  is_finite(self.a1) &&
-  is_finite(self.a2)
 }

@@ -134,7 +134,7 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
           Some(DuplicateGateBinding(bindings.length(), node))
         } else {
           match nodes.iter().find_first(entry => entry.0 == node) {
-            None => Some(UnknownNode(node))
+            None => Some(UnknownNode(bindings.length(), node))
             Some((_, params, _)) if !params.iter().any(p => p.0 is Attack) =>
               Some(InvalidGateNode(bindings.length(), node))
             Some((_, _, false)) => Some(OrphanBinding(bindings.length(), node))
@@ -166,11 +166,11 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
           Some(InvalidScale(bindings.length()))
         } else {
           match known {
-            None => Some(UnknownNode(node))
+            None => Some(UnknownNode(bindings.length(), node))
             Some((_, params, _)) if !params
               .iter()
               .any(entry => entry.0 == param) =>
-              Some(InvalidParamForNode(node, param))
+              Some(InvalidParamForNode(bindings.length(), node, param))
             Some((_, _, false)) => Some(OrphanBinding(bindings.length(), node))
             Some(_) => None
           }

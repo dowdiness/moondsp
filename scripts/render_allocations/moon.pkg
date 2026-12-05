@@ -26,6 +26,8 @@ options(
         "voice_onsets",
         "voice_onsets_rejected",
         "voice_held_onsets",
+        "voice_controls",
+        "voice_controls_rejected",
       ],
     },
   },

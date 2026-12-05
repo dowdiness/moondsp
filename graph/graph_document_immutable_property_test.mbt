@@ -43,7 +43,9 @@ fn case_values(
   gen : ChannelsGen,
   case : ParamCase,
 ) -> (@graph.GraphParam) -> Double {
-  let values = case.params.map(entry => gen.between(entry.1, entry.2))
+  let values = case.params.map(entry => {
+    gen.param_between(entry.0, entry.1, entry.2)
+  })
   param => values[case.params.search_by(entry => entry.0 == param).unwrap()]
 }
 
@@ -81,7 +83,7 @@ fn control_value(
     Gate(_) => gen.next(2).to_double()
     Param(name, param) =>
       match control_range(case, name, param) {
-        Some((low, high)) if valid => gen.between(low, high)
+        Some((low, high)) if valid => gen.param_between(param, low, high)
         _ => if gen.next(2) == 0 { 0.0 / 0.0 } else { gen.between(-3.0, 3.0) }
       }
   }

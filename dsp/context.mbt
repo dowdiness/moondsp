@@ -22,7 +22,7 @@ pub suberror DspValueError {
   InvalidDelaySamples(Int32, Int32)
   /// Not above 0 and below the Nyquist frequency of the sample rate.
   InvalidCutoffFrequency(Double)
-  /// Not finite, or not above 0.
+  /// Not finite, not above 0, or with a reciprocal that is not finite.
   InvalidQFactor(Double)
   /// Outside -1 to 1.
   InvalidPanPosition(Double)
@@ -30,6 +30,10 @@ pub suberror DspValueError {
   InvalidDecayTime(Double)
   /// Outside 0 to 0.95.
   InvalidDamping(Double)
+  /// Outside 0 to 1.
+  InvalidSliceFraction(Double)
+  /// Not a whole number from 0 to 2,147,483,647.
+  InvalidSampleNumber(Double)
 }
 
 ///|
@@ -63,13 +67,21 @@ pub impl Show for DspValueError with fn output(self, logger) {
         "cutoff frequency \{hz} Hz is not above 0 and below Nyquist",
       )
     InvalidQFactor(q) =>
-      logger.write_string("Q factor \{q} is not finite or not above 0")
+      logger.write_string(
+        "Q factor \{q} is not finite, not above 0, or has a reciprocal that is not finite",
+      )
     InvalidPanPosition(position) =>
       logger.write_string("pan position \{position} is outside -1 to 1")
     InvalidDecayTime(seconds) =>
       logger.write_string("decay time \{seconds} s is outside 0.2 to 20 s")
     InvalidDamping(damping) =>
       logger.write_string("damping \{damping} is outside 0 to 0.95")
+    InvalidSliceFraction(fraction) =>
+      logger.write_string("slice fraction \{fraction} is outside 0 to 1")
+    InvalidSampleNumber(number) =>
+      logger.write_string(
+        "sample number \{number} is not a whole number from 0 to 2147483647",
+      )
   }
 }
 

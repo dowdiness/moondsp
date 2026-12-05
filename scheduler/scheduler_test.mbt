@@ -17,10 +17,10 @@ test "PatternScheduler::bpm round-trips construction and set_tempo" {
   )
   let sched = poolless_scheduler(ctx)
   @debug.assert_eq(sched.bpm(), 120.0)
-  sched.set_tempo(@scheduler.Tempo::from_bpm(174.0).unwrap()).unwrap()
+  sched.set_tempo(@scheduler.Tempo(174.0))
   @debug.assert_eq(sched.bpm(), 174.0)
   // An out-of-range tempo cannot be made, so it cannot reach the scheduler.
-  assert_true(@scheduler.Tempo::from_bpm(0.0) is Err(_))
+  assert_true((Ok(@scheduler.Tempo(0.0)) catch { e => Err(e) }) is Err(_))
 }
 
 ///|
@@ -118,8 +118,8 @@ fn routed_test_sched() -> (
 }
 
 ///|
-fn tempo(bpm : Double) -> @scheduler.Tempo {
-  @scheduler.Tempo::from_bpm(bpm).unwrap()
+fn tempo(bpm : Double) -> @scheduler.Tempo raise {
+  @scheduler.Tempo(bpm)
 }
 
 ///|
@@ -327,11 +327,9 @@ test "Rejected retune preserves audio and the previously queued snapshot" {
   )
   // A valid mutation followed by an invalid one must not partially apply:
   // no frequency is NaN.
-  let invalid = @scheduler.VoiceControlBatch(
-    pool=id,
-    (pool.slot(Gain).unwrap(), 0.0),
-    rest=[(pool.slot(Note).unwrap(), 0.0 / 0.0)],
-  )
+  let invalid = @scheduler.VoiceControlBatch(pool=id, 2)
+  invalid.push(pool.slot(Gain).unwrap(), 0.0)
+  invalid.push(pool.slot(Note).unwrap(), 0.0 / 0.0)
   assert_true(
     sched.queue_pattern_snapshot_effect(
       @scheduler.PlaybackSnapshot::pattern(
@@ -488,10 +486,8 @@ test "Retune preflights later voices before mutating the first voice" {
   }
   @debug.assert_eq(sched.active_note_count(), 2)
   // The original voice takes the NaN gain; the new voice refuses it.
-  let controls = @scheduler.VoiceControlBatch(
-    pool=id,
-    (pool.slot(Gain).unwrap(), 0.0 / 0.0),
-  )
+  let controls = @scheduler.VoiceControlBatch(pool=id, 1)
+  controls.push(pool.slot(Gain).unwrap(), 0.0 / 0.0)
   assert_true(
     sched.apply_pattern_voice_effect(
       @scheduler.PatternVoiceScope::node(root),

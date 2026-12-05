@@ -1,4 +1,66 @@
 ///|
+/// A sample number of a `SampleStore`: a whole number from 0 to
+/// 2,147,483,647. A store with fewer entries has no waveform for it.
+#valtype
+pub struct SampleNumber {
+  priv entry : Int32
+}
+
+///|
+pub fn SampleNumber::SampleNumber(
+  number : Double,
+) -> SampleNumber raise DspValueError {
+  guard is_sample_number(number) else { raise InvalidSampleNumber(number) }
+  { entry: number.to_int(), }
+}
+
+///|
+/// `SampleNumber(number)` for `number` known to be accepted, without
+/// raising; aborts otherwise.
+pub fn SampleNumber::or_abort(number : Double) -> SampleNumber {
+  guard is_sample_number(number) else { abort("not a sample number") }
+  { entry: number.to_int(), }
+}
+
+///|
+/// Whether `SampleNumber(number)` accepts `number`.
+pub fn is_sample_number(number : Double) -> Bool {
+  number >= 0.0 && number <= 2147483647.0 && number == number.floor()
+}
+
+///|
+/// Where a slice of a waveform starts or ends, as a fraction of it: from 0
+/// to 1.
+#valtype
+pub struct SliceFraction {
+  priv fraction : Double
+}
+
+///|
+pub fn SliceFraction::SliceFraction(
+  fraction : Double,
+) -> SliceFraction raise DspValueError {
+  guard is_slice_fraction(fraction) else {
+    raise InvalidSliceFraction(fraction)
+  }
+  { fraction, }
+}
+
+///|
+/// `SliceFraction(fraction)` for `fraction` known to be accepted, without
+/// raising; aborts otherwise.
+pub fn SliceFraction::or_abort(fraction : Double) -> SliceFraction {
+  guard is_slice_fraction(fraction) else { abort("not a slice fraction") }
+  { fraction, }
+}
+
+///|
+/// Whether `SliceFraction(fraction)` accepts `fraction`.
+pub fn is_slice_fraction(fraction : Double) -> Bool {
+  fraction >= 0.0 && fraction <= 1.0
+}
+
+///|
 /// Plays one waveform of a `SampleStore` (ADR-0026).
 ///
 /// The player takes its waveform from the store the first time it renders
@@ -16,7 +78,7 @@
 pub struct SamplePlayer {
   priv store : SampleStore
   priv mut bound : Bool
-  priv mut number : Double
+  priv mut number : Int32
   priv mut start : Int32
   /// The store block of its waveform, or -1 when it has none.
   priv mut block : Int32
@@ -44,7 +106,7 @@ pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
   {
     store,
     bound: false,
-    number: 0.0,
+    number: 0,
     start: 0,
     block: -1,
     length: 0,
@@ -66,7 +128,7 @@ pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
 pub fn SamplePlayer::reset(self : SamplePlayer) -> Unit {
   self.bound = false
   self.block = -1
-  self.number = 0.0
+  self.number = 0
   self.start = 0
   self.length = 0
   self.first = 0
@@ -105,20 +167,19 @@ pub fn SamplePlayer::copy_state_from(
 ///|
 fn SamplePlayer::bind(
   self : SamplePlayer,
-  number : Double,
+  number : Int32,
   speed : Double,
   begin : Double,
   end : Double,
 ) -> Unit {
   let store = self.store
-  let entry = number.to_int()
   self.bound = true
   self.number = number
-  if entry.to_double() == number && store.has(entry) {
-    self.block = store.blocks[entry]
-    self.start = store.starts[entry]
-    self.length = store.lengths[entry]
-    self.root = store.roots[entry]
+  if store.has(number) {
+    self.block = store.blocks[number]
+    self.start = store.starts[number]
+    self.length = store.lengths[number]
+    self.root = store.roots[number]
   } else {
     self.block = -1
     self.start = 0
@@ -138,8 +199,7 @@ fn SamplePlayer::bind(
 
 ///|
 /// Play waveform samples from `begin × length` up to, not including,
-/// `end × length`, each rounded to the nearest sample and clamped to the
-/// waveform.
+/// `end × length`, each rounded to the nearest sample.
 fn SamplePlayer::slice(
   self : SamplePlayer,
   begin : Double,
@@ -171,37 +231,31 @@ pub fn SamplePlayer::mark_samples(self : SamplePlayer) -> Unit {
 }
 
 ///|
-/// The waveform sample nearest `fraction` of `length` samples, with
-/// `fraction` clamped to 0–1.
+/// The waveform sample nearest `fraction`, from 0 to 1, of `length` samples.
 fn slice_bound(fraction : Double, length : Int32) -> Int32 {
-  let clamped = if fraction < 0.0 {
-    0.0
-  } else if fraction > 1.0 {
-    1.0
-  } else {
-    fraction
-  }
-  (clamped * length.to_double()).round().to_int()
+  (fraction * length.to_double()).round().to_int()
 }
 
 ///|
 /// The next sample of sample `number` at MIDI pitch `pitch`, times `speed`,
 /// read from the read position with linear interpolation. A waveform plays at
 /// its recorded rate at its root pitch and speed 1; a negative speed plays
-/// backwards. Only the slice from `begin` to `end`, as fractions of the
-/// waveform, plays. Outside the slice, or for a number with no waveform, it
-/// is 0, and once the read position leaves the slice, or `pitch` and `speed`
-/// give a rate that is not finite, it stays 0.
+/// backwards. Only the slice from `begin` to `end` plays. Outside the slice,
+/// or for a number the store has no waveform for yet (ADR-0026 Decision 5),
+/// it is 0, and once the read position leaves the slice, or `pitch` and
+/// `speed` give a rate that is not finite, it stays 0.
 pub fn SamplePlayer::tick(
   self : SamplePlayer,
-  number~ : Double,
+  number~ : SampleNumber,
   pitch~ : Double,
   speed~ : Double,
-  begin~ : Double = 0.0,
-  end~ : Double = 1.0,
+  begin~ : SliceFraction = { fraction: 0.0, },
+  end~ : SliceFraction = { fraction: 1.0, },
 ) -> Double {
-  if !self.bound || self.number != number {
-    self.bind(number, speed, begin, end)
+  let begin = begin.fraction
+  let end = end.fraction
+  if !self.bound || self.number != number.entry {
+    self.bind(number.entry, speed, begin, end)
   } else if begin != self.begin || end != self.end {
     self.slice(begin, end)
   }
@@ -242,11 +296,11 @@ pub fn SamplePlayer::process(
   self : SamplePlayer,
   context : DspContext,
   output : AudioBuffer,
-  number~ : Double,
+  number~ : SampleNumber,
   pitch~ : Double,
   speed~ : Double,
-  begin~ : Double = 0.0,
-  end~ : Double = 1.0,
+  begin~ : SliceFraction = { fraction: 0.0, },
+  end~ : SliceFraction = { fraction: 1.0, },
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {

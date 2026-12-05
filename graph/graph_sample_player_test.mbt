@@ -80,14 +80,11 @@ test "a topology recompile keeps the context's sample store" {
   let block = topology.left()
   topology.process(context)
   assert_true(block.all(sample => sample == 0.5))
-  assert_true(
-    topology.queue_topology_edit(
-      @graph.GraphTopologyEdit::Replace(
-        "amp",
-        @graph.DspNode::gain("player", 2.0),
-      ),
-    )
-    is Ok(_),
+  topology.queue_topology_edit(
+    @graph.GraphTopologyEdit::Replace(
+      "amp",
+      @graph.DspNode::gain("player", 2.0),
+    ),
   )
   // Two blocks cross-fade; the third is the recompiled graph alone.
   for _ in 0..<3 {

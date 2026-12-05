@@ -37,7 +37,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   @debug.assert_eq(replacement_template.bindings().length(), 1)
 
   let replacement_runtime = @moondsp.Dsp::compile(replacement_template, ctx)
-  preview.queue_swap(replacement_runtime).unwrap()
+  preview.queue_swap(replacement_runtime)
 
   // Parameter-only UI edits address a bound key and are applied as controls,
   // not as graph recompiles. Because a hot-swap is pending, the runtime

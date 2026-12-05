@@ -222,7 +222,11 @@ fn controller_rig(
       },
       last_rejection: () => controller.last_rejection(),
     },
-    edits => controller.queue_topology_edits(edits),
+    edits => {
+      Ok(controller.queue_topology_edits(edits)) catch {
+        error => Err(error)
+      }
+    },
   )
 }
 

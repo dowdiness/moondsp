@@ -188,8 +188,8 @@ pub impl StereoSym for GraphBuilder with fn stereo_mixdown(a) -> GraphBuilder {
 /// enabling round-trip testing (GraphBuilder -> document -> replay -> Eval).
 /// Entries are rebuilt in authoring order. Returns `None` when no entry is
 /// named `root`, or when `root` reaches a node that reads a later entry (a
-/// feedback edge) or a sample player, which the tagless API does not
-/// express.
+/// feedback edge), a sample player, an oscillator with a phase input or an
+/// envelope gain, which the tagless API does not express.
 pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
   document : GraphDocument,
   root~ : String,
@@ -216,7 +216,8 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
         read(input).map(v => {
           @dsp.DelaySym::delay(v, max_delay, delay_time, feedback)
         })
-      Gain(input~, amount~, ..) =>
+      Gain(envelope=Some(_), ..) => None
+      Gain(input~, envelope=None, amount~) =>
         read(input).map(v => @dsp.DspSym::gain(v, amount))
       Mul(left~, right~) =>
         match (read(left), read(right)) {

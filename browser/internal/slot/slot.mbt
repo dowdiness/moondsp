@@ -10,12 +10,14 @@ pub struct GraphSlot[T] {
   context : @ref.Ref[@moondsp.DspContext?]
   priv sample_rate : @ref.Ref[Double]
   priv block_size : @ref.Ref[Int32]
-  priv compile : (@moondsp.DspContext) -> T?
+  priv compile : (@moondsp.DspContext) -> T raise
+  /// Why the last build failed, until a build succeeds.
+  priv failure : @ref.Ref[String?]
 }
 
 ///|
 pub fn[T] GraphSlot::GraphSlot(
-  compile~ : (@moondsp.DspContext) -> T?,
+  compile~ : (@moondsp.DspContext) -> T raise,
 ) -> GraphSlot[T] {
   {
     graph: Ref(None),
@@ -23,7 +25,14 @@ pub fn[T] GraphSlot::GraphSlot(
     sample_rate: Ref(0.0),
     block_size: Ref(0),
     compile,
+    failure: Ref(None),
   }
+}
+
+///|
+/// Why the last build of this slot failed, until one succeeds.
+pub fn[T] GraphSlot::failure(self : GraphSlot[T]) -> String? {
+  self.failure.val
 }
 
 ///|
@@ -61,20 +70,20 @@ pub fn[T] GraphSlot::ensure(
       return false
     }
   }
-  match (self.compile)(ctx) {
-    Some(g) => {
-      self.graph.val = Some(g)
-      self.context.val = Some(ctx)
-      self.sample_rate.val = rate
-      self.block_size.val = block
-      on_rebuild()
-      true
-    }
-    None => {
+  let g = (self.compile)(ctx) catch {
+    error => {
       self.reset()
-      false
+      self.failure.val = Some(error.to_string())
+      return false
     }
   }
+  self.failure.val = None
+  self.graph.val = Some(g)
+  self.context.val = Some(ctx)
+  self.sample_rate.val = rate
+  self.block_size.val = block
+  on_rebuild()
+  true
 }
 
 ///|

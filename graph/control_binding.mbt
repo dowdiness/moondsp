@@ -114,8 +114,8 @@ pub fn[K] ControlBinding::gate(key~ : K, node~ : String) -> ControlBinding[K] {
 /// offending binding in the bindings it was given.
 #derive(Debug, Eq)
 pub(all) suberror ControlBindingError {
-  UnknownNode(String)
-  InvalidParamForNode(String, GraphParam)
+  UnknownNode(Int32, String)
+  InvalidParamForNode(Int32, String, GraphParam)
   /// The binding binds a graph parameter an earlier binding of its key binds.
   DuplicateGraphBinding(Int32, String, GraphParam)
   DuplicateCellBinding(Int32, String)
@@ -369,7 +369,7 @@ pub fn[K : Eq] BoundTemplate::of(
       Gate(node~) => {
         let position = graph.raw().position(node)
         guard position >= 0 else {
-          raise ControlBindingError::UnknownNode(node)
+          raise ControlBindingError::UnknownNode(i, node)
         }
         guard graph.raw().node_at(position).kind() is Adsr else {
           raise InvalidGateNode(i, node)
@@ -386,9 +386,9 @@ pub fn[K : Eq] BoundTemplate::of(
         let raw = match graph.raw().param_target(node, param) {
           Ok(raw) => raw
           Err(@template.ParamTargetError::UnknownNode) =>
-            raise ControlBindingError::UnknownNode(node)
+            raise ControlBindingError::UnknownNode(i, node)
           Err(@template.ParamTargetError::ParamNotSettable) =>
-            raise InvalidParamForNode(node, param)
+            raise InvalidParamForNode(i, node, param)
           Err(@template.ParamTargetError::NodeEliminated) =>
             raise OrphanBinding(i, node)
         }

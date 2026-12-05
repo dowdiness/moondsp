@@ -39,7 +39,7 @@ test "build: a node missing from the template returns UnknownNode" {
     ) catch {
       e => Err(e)
     },
-    Err(@moondsp.ControlBindingError::UnknownNode("missing")),
+    Err(@moondsp.ControlBindingError::UnknownNode(0, "missing")),
   )
 }
 
@@ -144,12 +144,14 @@ test "build: a binding with several errors reports duplicate, scale, node, param
   )
   @debug.assert_eq(
     build(Graph(node="absent", param=Frequency, unit=Linear, scale=1.0)),
-    Err(@moondsp.ControlBindingError::UnknownNode("absent")),
+    Err(@moondsp.ControlBindingError::UnknownNode(1, "absent")),
   )
   // The orphaned oscillator has no delay param.
   @debug.assert_eq(
     build(Graph(node="orphan", param=DelayTime, unit=Linear, scale=1.0)),
-    Err(@moondsp.ControlBindingError::InvalidParamForNode("orphan", DelayTime)),
+    Err(
+      @moondsp.ControlBindingError::InvalidParamForNode(1, "orphan", DelayTime),
+    ),
   )
 }
 

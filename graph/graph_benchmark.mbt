@@ -523,9 +523,9 @@ test "bench/hotswap/minimal_voice" (b : @bench.T) {
     b.bench(name="minimal_voice/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
-      hs.queue_swap(next).unwrap()
+      try! hs.queue_swap(next)
       hs.process(ctx)
-      b.keep(hs.left())
+      b.keep(hs)
     })
   }
 }
@@ -543,9 +543,9 @@ test "bench/hotswap/fm_voice" (b : @bench.T) {
     b.bench(name="fm_voice/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
-      hs.queue_swap(next).unwrap()
+      try! hs.queue_swap(next)
       hs.process(ctx)
-      b.keep(hs.left())
+      b.keep(hs)
     })
   }
 }
@@ -563,9 +563,9 @@ test "bench/hotswap/full_voice" (b : @bench.T) {
     b.bench(name="full_voice/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
-      hs.queue_swap(next).unwrap()
+      try! hs.queue_swap(next)
       hs.process(ctx)
-      b.keep(hs.left())
+      b.keep(hs)
     })
   }
 }
@@ -583,9 +583,9 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
     b.bench(name="stereo_chain/\{block_size}", fn() {
       let next = if use_b.val { compiled_b } else { compiled_a }
       use_b.val = !use_b.val
-      hs.queue_swap(next).unwrap()
+      try! hs.queue_swap(next)
       hs.process(ctx)
-      b.keep(hs.left())
+      b.keep(hs)
       b.keep(hs.right())
     })
   }
@@ -613,9 +613,9 @@ test "bench/topology/replace_node" (b : @bench.T) {
     )
     let edit = GraphTopologyEdit::Replace("n0", DspNode::constant(3.0))
     b.bench(name="replace_node/\{block_size}", fn() {
-      tc.queue_topology_edit(edit).unwrap()
+      try! tc.queue_topology_edit(edit)
       tc.process(ctx)
-      b.keep(tc.left())
+      b.keep(tc)
     })
   }
 }
@@ -641,16 +641,14 @@ test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
     b.bench(name="insert_delete_roundtrip/\{block_size}", fn() {
       round += 1
       let name = "bench_gain_\{round}"
-      tc
-      .queue_topology_edits([
+      try! tc.queue_topology_edits([
         Insert(name, DspNode::gain("n10", 0.9)),
         Replace("n11", DspNode::output(name)),
       ])
-      .unwrap()
       tc.process(ctx)
-      tc.queue_topology_edit(Delete(name)).unwrap()
+      try! tc.queue_topology_edit(Delete(name))
       tc.process(ctx)
-      b.keep(tc.left())
+      b.keep(tc)
     })
   }
 }

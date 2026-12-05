@@ -14,8 +14,8 @@ pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.S
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror ControlBindingError {
-  UnknownNode(String)
-  InvalidParamForNode(String, @vocab.GraphParam)
+  UnknownNode(Int32, String)
+  InvalidParamForNode(Int32, String, @vocab.GraphParam)
   DuplicateGraphBinding(Int32, String, @vocab.GraphParam)
   DuplicateCellBinding(Int32, String)
   InvalidCellRange(Int32, String)
@@ -43,6 +43,19 @@ pub fn GraphDocumentError::output(Self, &Logger) -> Unit
 pub fn GraphDocumentError::to_repr(Self) -> @debug.Repr
 pub fn GraphDocumentError::to_string(Self) -> String
 pub impl Show for GraphDocumentError
+
+#derive(@debug.Debug)
+pub(all) suberror GraphTopologyQueueError {
+  PendingSwap
+  InvalidEdit(GraphDocumentError)
+  InvalidBindings(ControlBindingError)
+  RecompileRejected(@vocab.GraphCompileError)
+  HotSwap(@vocab.HotSwapQueueError)
+}
+pub fn GraphTopologyQueueError::output(Self, &Logger) -> Unit
+pub fn GraphTopologyQueueError::to_repr(Self) -> @debug.Repr
+pub fn GraphTopologyQueueError::to_string(Self) -> String
+pub impl Show for GraphTopologyQueueError
 
 #derive(@debug.Debug)
 pub(all) suberror TopologyControllerError {
@@ -190,7 +203,7 @@ pub fn[K] DspHotSwap::from_graph(Dsp[K], crossfade_samples? : Int32) -> Self[K]
 pub fn[K] DspHotSwap::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] DspHotSwap::left(Self[K]) -> @dsp.BufferView
 pub fn[K] DspHotSwap::process(Self[K], @dsp.DspContext) -> Unit
-pub fn[K : Eq] DspHotSwap::queue_swap(Self[K], Dsp[K]) -> Result[Unit, @vocab.HotSwapQueueError]
+pub fn[K : Eq] DspHotSwap::queue_swap(Self[K], Dsp[K]) -> Unit raise @vocab.HotSwapQueueError
 pub fn[K] DspHotSwap::right(Self[K]) -> @dsp.BufferView
 pub fn[K : Eq] DspHotSwap::set(Self[K], K, Double) -> GraphControlError?
 pub fn[K] DspHotSwap::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
@@ -230,8 +243,8 @@ pub fn[K : Eq] DspTopologyController::from_document(GraphDocument, Array[Control
 pub fn[K] DspTopologyController::last_rejection(Self[K]) -> GraphRejection[K]?
 pub fn[K] DspTopologyController::left(Self[K]) -> @dsp.BufferView
 pub fn[K] DspTopologyController::process(Self[K], @dsp.DspContext) -> Unit
-pub fn[K : Eq] DspTopologyController::queue_topology_edit(Self[K], GraphTopologyEdit) -> Result[Unit, GraphTopologyQueueError]
-pub fn[K : Eq] DspTopologyController::queue_topology_edits(Self[K], Array[GraphTopologyEdit]) -> Result[Unit, GraphTopologyQueueError]
+pub fn[K : Eq] DspTopologyController::queue_topology_edit(Self[K], GraphTopologyEdit) -> Unit raise GraphTopologyQueueError
+pub fn[K : Eq] DspTopologyController::queue_topology_edits(Self[K], Array[GraphTopologyEdit]) -> Unit raise GraphTopologyQueueError
 pub fn[K] DspTopologyController::right(Self[K]) -> @dsp.BufferView
 pub fn[K : Eq] DspTopologyController::set(Self[K], K, Double) -> GraphControlError?
 pub fn[K] DspTopologyController::set_all(Self[K], ControlBatch[K]) -> GraphControlError?
@@ -333,19 +346,6 @@ pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
 pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr
 pub fn GraphTopologyEditError::to_string(Self) -> String
 pub impl Show for GraphTopologyEditError
-
-#derive(@debug.Debug)
-pub(all) enum GraphTopologyQueueError {
-  PendingSwap
-  InvalidEdit(GraphDocumentError)
-  InvalidBindings(ControlBindingError)
-  RecompileRejected
-  HotSwap(@vocab.HotSwapQueueError)
-}
-pub fn GraphTopologyQueueError::output(Self, &Logger) -> Unit
-pub fn GraphTopologyQueueError::to_repr(Self) -> @debug.Repr
-pub fn GraphTopologyQueueError::to_string(Self) -> String
-pub impl Show for GraphTopologyQueueError
 
 #derive(Eq, @debug.Debug)
 pub struct ParamTarget {

@@ -14,9 +14,42 @@ import {
 }
 
 // Values
-pub fn max_query_window_for(sample_rate~ : Double, block_size~ : Int32) -> Result[@pattern.QueryWindow, @transport.TransportError]
+pub fn max_query_window_for(sample_rate~ : Double, block_size~ : Int32) -> @pattern.QueryWindow raise @transport.TransportError
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror FitError {
+  RepeatShorterThanBlock
+  SongEndOutOfRange
+}
+pub fn FitError::equal(Self, Self) -> Bool
+pub fn FitError::message(Self) -> String
+pub fn FitError::not_equal(Self, Self) -> Bool
+pub fn FitError::to_repr(Self) -> @debug.Repr
+
+pub(all) suberror PlaybackAdmissionError {
+  ArrangementChanged
+  Unfit(FitError)
+  MaterialLimit
+  Transport(@transport.TransportError)
+}
+
+pub(all) suberror PlaybackStartError {
+  Unfit(FitError)
+  MaterialLimit
+}
+
+pub(all) suberror TempoError {
+  Unfit(FitError)
+  Transport(@transport.TransportError)
+}
+
+#derive(Eq, @debug.Debug)
+pub suberror TempoOutOfRange
+pub fn TempoOutOfRange::equal(Self, Self) -> Bool
+pub fn TempoOutOfRange::message(Self) -> String
+pub fn TempoOutOfRange::not_equal(Self, Self) -> Bool
+pub fn TempoOutOfRange::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub(all) enum ActiveVoiceEffect {
@@ -35,34 +68,24 @@ pub fn ActiveVoiceEffectOutcome::equal(Self, Self) -> Bool
 pub fn ActiveVoiceEffectOutcome::not_equal(Self, Self) -> Bool
 pub fn ActiveVoiceEffectOutcome::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub(all) enum FitError {
-  RepeatShorterThanBlock
-  SongEndOutOfRange
-}
-pub fn FitError::equal(Self, Self) -> Bool
-pub fn FitError::message(Self) -> String
-pub fn FitError::not_equal(Self, Self) -> Bool
-pub fn FitError::to_repr(Self) -> @debug.Repr
-
 pub struct PatternScheduler {
   // private fields
 }
 pub fn PatternScheduler::PatternScheduler(tempo~ : Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@score.Sound) -> PoolId) -> Self raise @transport.TransportError
-pub fn PatternScheduler::accept_playback(Self, PlaybackSnapshot, Tempo, material_limit~ : Int32) -> Result[Unit, PlaybackAdmissionError]
+pub fn PatternScheduler::accept_playback(Self, PlaybackSnapshot, Tempo, material_limit~ : Int32) -> Unit raise PlaybackAdmissionError
 pub fn PatternScheduler::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
 pub fn PatternScheduler::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
 pub fn PatternScheduler::bpm(Self) -> Double
-pub fn PatternScheduler::check_fits(Self, PlaybackSnapshot, Tempo) -> Result[Unit, FitError]
+pub fn PatternScheduler::check_fits(Self, PlaybackSnapshot, Tempo) -> Unit raise FitError
 pub fn PatternScheduler::cycle_position(Self) -> Double
 pub fn PatternScheduler::kill_all_voices(Self) -> Unit
 pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::pending_material_change_count(Self) -> Int32
-pub fn PatternScheduler::prepare_start(Self, PlaybackSnapshot, Tempo, material_limit~ : Int32) -> Result[PlaybackStart, PlaybackStartError]
+pub fn PatternScheduler::prepare_start(Self, PlaybackSnapshot, Tempo, material_limit~ : Int32) -> PlaybackStart raise PlaybackStartError
 pub fn PatternScheduler::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
 pub fn PatternScheduler::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
@@ -71,9 +94,9 @@ pub fn PatternScheduler::render_block(Self, @dsp.AudioBuffer, @dsp.AudioBuffer) 
 pub fn PatternScheduler::render_block_with_send(Self, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer) -> @transport.TransportError?
 pub fn PatternScheduler::reset_transport(Self) -> Unit
 pub fn PatternScheduler::reset_transport_and_kill_notes(Self) -> Unit
-pub fn PatternScheduler::sample_at(Self, @pattern.Rational) -> Result[Int64, @transport.TransportError]
+pub fn PatternScheduler::sample_at(Self, @pattern.Rational) -> Int64 raise @transport.TransportError
 pub fn PatternScheduler::sample_counter(Self) -> Int64
-pub fn PatternScheduler::set_tempo(Self, Tempo) -> Result[Unit, TempoError]
+pub fn PatternScheduler::set_tempo(Self, Tempo) -> Unit raise TempoError
 pub fn PatternScheduler::skipped_material_change_count(Self) -> Int32
 pub fn PatternScheduler::song_end(Self) -> SongEnd
 
@@ -85,13 +108,6 @@ pub fn PatternVoiceScope::equal(Self, Self) -> Bool
 pub fn PatternVoiceScope::node(@identity.PatternNodeId) -> Self
 pub fn PatternVoiceScope::not_equal(Self, Self) -> Bool
 pub fn PatternVoiceScope::to_repr(Self) -> @debug.Repr
-
-pub(all) enum PlaybackAdmissionError {
-  ArrangementChanged
-  Unfit(FitError)
-  MaterialLimit
-  Transport(@transport.TransportError)
-}
 
 pub struct PlaybackSnapshot {
   // private fields
@@ -107,14 +123,9 @@ pub struct PlaybackStart {
   // private fields
 }
 pub fn PlaybackStart::bpm(Self) -> Double
-pub fn PlaybackStart::retime(Self) -> Result[Unit, @transport.TransportError]
+pub fn PlaybackStart::retime(Self) -> Unit raise @transport.TransportError
 pub fn PlaybackStart::start(Self) -> Unit
-pub fn PlaybackStart::with_tempo(Self, Tempo) -> Result[Self, FitError]
-
-pub(all) enum PlaybackStartError {
-  Unfit(FitError)
-  MaterialLimit
-}
+pub fn PlaybackStart::with_tempo(Self, Tempo) -> Self raise FitError
 
 pub struct PoolId {
   // private fields
@@ -139,20 +150,17 @@ pub fn SongVoiceScope::to_repr(Self) -> @debug.Repr
 pub struct Tempo {
   // private fields
 }
+pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
 pub fn Tempo::bpm(Self) -> Double
-pub fn Tempo::from_bpm(Double) -> Result[Self, @transport.TransportError]
-pub fn Tempo::sample_at_start(Self, @pattern.Rational, sample_rate~ : Double) -> Result[Int64, @transport.TransportError]
-pub fn Tempo::span_for_samples(Self, Int32, sample_rate~ : Double) -> Result[@pattern.Rational, @transport.TransportError]
-
-pub(all) enum TempoError {
-  Unfit(FitError)
-  Transport(@transport.TransportError)
-}
+pub fn Tempo::sample_at_start(Self, @pattern.Rational, sample_rate~ : Double) -> Int64 raise @transport.TransportError
+pub fn Tempo::span_for_samples(Self, Int32, sample_rate~ : Double) -> @pattern.Rational raise @transport.TransportError
 
 pub struct VoiceControlBatch {
   // private fields
 }
-pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, (@graph.ControlSlot, Double), rest? : Array[(@graph.ControlSlot, Double)]) -> Self
+pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, Int32) -> Self
+pub fn VoiceControlBatch::clear(Self) -> Unit
+pub fn VoiceControlBatch::push(Self, @graph.ControlSlot, Double) -> Unit
 
 pub struct VoicePools {
   // private fields

@@ -51,24 +51,45 @@ pub fn SongVoiceScope::layer(
 
 ///|
 /// Staged controls for the voices of one pool, addressed by the slots of that
-/// pool (`VoicePool::slot`).
+/// pool (`VoicePool::slot`), with room to choose every voice of the pool. Its
+/// capacity is fixed when it is made, off the audio thread; restaging it and
+/// retuning with it allocate nothing.
 pub struct VoiceControlBatch {
   priv pool : PoolId
   priv controls : @moondsp.ControlBatch[@moondsp.Control]
+  priv selection : @moondsp.VoiceSelection
 }
 
 ///|
+/// An empty batch for the voices of `pool`, taking up to `capacity` writes.
+/// Aborts on a negative capacity.
 pub fn VoiceControlBatch::VoiceControlBatch(
   pool~ : PoolId,
-  first : (@moondsp.ControlSlot, Double),
-  rest~ : Array[(@moondsp.ControlSlot, Double)] = [],
+  capacity : Int32,
 ) -> VoiceControlBatch {
-  let controls = @moondsp.ControlBatch(rest.length() + 1)
-  controls.push(first.0, first.1)
-  for control in rest {
-    controls.push(control.0, control.1)
+  {
+    pool,
+    controls: @moondsp.ControlBatch(capacity),
+    selection: @moondsp.VoiceSelection(pool.owner.pools[pool.index]),
   }
-  { pool, controls, }
+}
+
+///|
+/// Empty the batch, and lift the poison of an overflow.
+pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
+  self.controls.clear()
+}
+
+///|
+/// Stage `value` for `slot`. A push past the capacity poisons the batch
+/// until `clear`: each voice a retune with it selects then refuses it
+/// (`BatchCapacityExceeded`).
+pub fn VoiceControlBatch::push(
+  self : VoiceControlBatch,
+  slot : @moondsp.ControlSlot,
+  value : Double,
+) -> Unit {
+  self.controls.push(slot, value)
 }
 
 ///|
@@ -99,16 +120,16 @@ fn PatternScheduler::apply_matching_voice_effect(
         outcome.record(retuned=0, detached=0)
         return None
       }
-      let voices = self.active_notes.matching_voices(
-        matches,
-        batch.pool.index,
-        self.pools,
-      )
-      if @moondsp.apply_controls_to_voices(voices, batch.controls)
+      let selection = batch.selection
+      selection.clear()
+      if self.active_notes.select_voices(matches, batch.pool.index, selection)
         is Some(error) {
         return Some(error)
       }
-      outcome.record(retuned=voices.length(), detached=0)
+      if selection.apply(batch.controls) is Some(error) {
+        return Some(error)
+      }
+      outcome.record(retuned=selection.length(), detached=0)
     }
   }
   None

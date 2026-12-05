@@ -183,12 +183,13 @@ pub fn player_query_window(
   on_window : (@pattern.QueryWindow) -> Unit,
   on_unsupported : (String) -> Unit,
 ) -> Unit {
-  match @scheduler.max_query_window_for(sample_rate~, block_size~) {
-    Ok(window) => on_window(window)
-    Err(_) =>
+  try @scheduler.max_query_window_for(sample_rate~, block_size~) catch {
+    _ =>
       on_unsupported(
         "the player cannot run \{block_size}-frame blocks at \{sample_rate} Hz",
       )
+  } noraise {
+    window => on_window(window)
   }
 }
 

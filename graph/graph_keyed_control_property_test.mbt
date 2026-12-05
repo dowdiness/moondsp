@@ -179,7 +179,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
             .iter()
             .find_first(entry => entry.0 == target.param)
             .unwrap()
-          let wanted = gen.between(low, high) / target.scale
+          let wanted = gen.param_between(target.param, low, high) / target.scale
           match target.unit {
             MidiToHz => 69.0 + 12.0 * @math.log2(wanted / 440.0)
             Linear => wanted

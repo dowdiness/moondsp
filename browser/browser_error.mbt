@@ -56,18 +56,24 @@ fn set_browser_not_initialized(context : String) -> Bool {
 }
 
 ///|
-fn set_browser_init_error(context : String) -> Bool {
+fn set_browser_init_error(context : String, failure : String?) -> Bool {
   set_browser_error(
     BROWSER_ERROR_INIT,
-    "\{context}: graph initialization failed",
+    match failure {
+      Some(cause) => "\{context}: graph initialization failed: \{cause}"
+      None => "\{context}: graph initialization failed"
+    },
   )
 }
 
 ///|
-fn set_browser_compile_error(context : String) -> Bool {
+fn set_browser_compile_error(
+  context : String,
+  error : @moondsp.GraphCompileError,
+) -> Bool {
   set_browser_error(
     BROWSER_ERROR_COMPILE_REJECTED,
-    "\{context}: replacement graph rejected",
+    "\{context}: replacement graph rejected: \{error}",
   )
 }
 

@@ -137,3 +137,21 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
   )
   assert_true(@dsp.is_finite(filter.tick(1.0)))
 }
+
+///|
+test "QFactor refuses a q whose reciprocal is not finite" {
+  let refused = (q : Double) => {
+    (Ok(@dsp.QFactor(q)) catch { e => Err(e) })
+    is Err(@dsp.DspValueError::InvalidQFactor(got)) &&
+    (got == q || (got.is_nan() && q.is_nan()))
+  }
+  assert_true(refused(5.0e-324))
+  assert_true(refused(5.0e-309))
+  assert_true(refused(0.0))
+  assert_true(refused(0.0 / 0.0))
+  assert_true(refused(1.0 / 0.0))
+  assert_true(@dsp.is_q_factor(1.0e-308))
+  assert_true(!@dsp.is_q_factor(5.0e-324))
+  ignore(@dsp.QFactor(1.0e-308))
+  ignore(@dsp.QFactor(1.7976931348623157e308))
+}

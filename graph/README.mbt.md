@@ -322,7 +322,7 @@ test "replace a graph at a block boundary" {
   )
   let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
 
-  assert_true(hot_swap.queue_swap(replacement) is Ok(_))
+  assert_true((try hot_swap.queue_swap(replacement) catch { _ => false } noraise { _ => true }))
   hot_swap.process(context)
 
   assert_true(hot_swap.left().all(sample => sample == 0.75))

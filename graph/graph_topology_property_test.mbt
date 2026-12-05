@@ -278,21 +278,25 @@ fn queue_model(
   stereo : Bool,
   ctx : DspContext,
   pending~ : Bool,
-) -> Result[Unit, @graph.GraphTopologyQueueError] raise {
+) -> @graph.GraphTopologyQueueError? raise {
   match model_edits(entries, retired, edits) {
     Err((index, error)) =>
-      Err(InvalidEdit(@graph.GraphDocumentError::Topology(index, error)))
+      Some(InvalidEdit(@graph.GraphDocumentError::Topology(index, error)))
     Ok((after, _)) => {
       let graph = @graph.AnalyzedGraph::analyze(edit_document(after))
       ignore(@graph.BoundTemplate::of(graph, bindings)) catch {
-        error => return Err(InvalidBindings(error))
+        error => return Some(InvalidBindings(error))
       }
       if pending {
-        Err(PendingSwap)
-      } else if edit_samples(after, stereo, ctx, 0) is None {
-        Err(RecompileRejected)
+        Some(PendingSwap)
       } else {
-        Ok(())
+        let template = controlled(edit_document(after))
+        ignore(
+          @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo)),
+        ) catch {
+          error => return Some(RecompileRejected(error))
+        }
+        None
       }
     }
   }
@@ -442,7 +446,10 @@ fn edits_match_model(seed : Int32, stereo : Bool) -> Bool raise {
   let queued = queue(edit_topology(edits))
   guard same(
     queued,
-    queue_model(start, [], edits, bindings, stereo, ctx, pending=false),
+    match queue_model(start, [], edits, bindings, stereo, ctx, pending=false) {
+      None => Ok(())
+      Some(error) => Err(error)
+    },
   ) else {
     fail("queued \{@debug.to_string(queued)}")
   }
@@ -482,7 +489,11 @@ fn edits_match_model(seed : Int32, stereo : Bool) -> Bool raise {
   let early = queue(edit_topology(next))
   guard same(
     early,
-    queue_model(entries, retired, next, bindings, stereo, ctx, pending=true),
+    match
+      queue_model(entries, retired, next, bindings, stereo, ctx, pending=true) {
+      None => Ok(())
+      Some(error) => Err(error)
+    },
   ) else {
     fail("queued \{@debug.to_string(early)} during a swap")
   }
@@ -584,7 +595,11 @@ fn plays_on(
   let queued = queue(edit_topology(next))
   same(
     queued,
-    queue_model(entries, retired, next, bindings, stereo, ctx, pending=false),
+    match
+      queue_model(entries, retired, next, bindings, stereo, ctx, pending=false) {
+      None => Ok(())
+      Some(error) => Err(error)
+    },
   ) &&
   same(queued, reference_queue(edit_topology(next))) &&
   blocks_of(rig.block, blocks) == blocks_of(reference.block, blocks)
@@ -713,5 +728,30 @@ test "prop: deleting a node that reads itself rewires nothing to it" {
   @qc.quick_check_fn(
     seed => self_reading_delete(seed) catch { _ => false },
     max_success=300,
+  )
+}
+
+///|
+test "a batch whose graph does not compile is rejected with the compile error" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
+  let controller = @graph.DspTopologyController::from_document(
+    @graph.GraphDocument::of([
+      ("src", @graph.DspNode::oscillator(Sine, 220.0)),
+      ("node", @graph.DspNode::gain("src", 1.0)),
+      ("out", @graph.DspNode::output("node")),
+    ]),
+    no_bindings(),
+    ctx,
+    channels=Mono,
+  )
+  let queued = Ok(
+    controller.queue_topology_edit(
+      Replace("node", @graph.DspNode::pan("src", 0.0)),
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(
+    queued is Err(RecompileRejected(WrongChannels("out", Mono, Stereo))),
   )
 }

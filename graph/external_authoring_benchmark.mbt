@@ -530,11 +530,14 @@ fn bench_external_control_binding_validation_group(
 }
 
 ///|
-fn[T, E] bench_expect_err(result : Result[T, E], label : String) -> E {
-  match result {
-    Err(error) => error
-    Ok(_) => abort("expected \{label} to reject")
+fn[E : Error] bench_expect_raise(
+  queue : () -> Unit raise E,
+  label : String,
+) -> E {
+  queue() catch {
+    error => return error
   }
+  abort("expected \{label} to reject")
 }
 
 ///|
@@ -847,12 +850,22 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
       is None,
     )
     assert_true(
-      controller.queue_topology_edit(bench_external_invalid_topology_edit())
-      is Err(_),
+      try
+        controller.queue_topology_edit(bench_external_invalid_topology_edit())
+      catch {
+        _ => true
+      } noraise {
+        _ => false
+      },
     )
     assert_true(
-      controller.queue_topology_edit(bench_external_valid_replace_edit(0.55))
-      is Ok(_),
+      try
+        controller.queue_topology_edit(bench_external_valid_replace_edit(0.55))
+      catch {
+        _ => false
+      } noraise {
+        _ => true
+      },
     )
     let recompile_controller = DspTopologyController::from_document(
       bench_external_doc(fixture),
@@ -861,16 +874,26 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
       crossfade_samples=128,
     )
     assert_true(
-      recompile_controller.queue_topology_edit(
-        bench_external_recompile_rejected_topology_edit(fixture),
-      )
-      is Err(_),
+      try
+        recompile_controller.queue_topology_edit(
+          bench_external_recompile_rejected_topology_edit(fixture),
+        )
+      catch {
+        _ => true
+      } noraise {
+        _ => false
+      },
     )
     assert_true(
-      recompile_controller.queue_topology_edit(
-        bench_external_valid_replace_edit(0.56),
-      )
-      is Ok(_),
+      try
+        recompile_controller.queue_topology_edit(
+          bench_external_valid_replace_edit(0.56),
+        )
+      catch {
+        _ => false
+      } noraise {
+        _ => true
+      },
     )
   }
 }
@@ -1082,7 +1105,7 @@ test "bench/external_authoring/queue_prepared_hotswap_setup" (b : @bench.T) {
       let next = if use_b.val { compiled_a } else { compiled_b }
       use_b.val = !use_b.val
       let hs = DspHotSwap::from_graph(active, crossfade_samples=128)
-      hs.queue_swap(next).unwrap()
+      try! hs.queue_swap(next)
       b.keep(hs)
     })
   }
@@ -1222,8 +1245,8 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit" (
     )
     let edit = bench_external_invalid_topology_edit()
     b.bench(name=fixture.name, fn() {
-      let error = bench_expect_err(
-        controller.queue_topology_edit(edit),
+      let error = bench_expect_raise(
+        () => controller.queue_topology_edit(edit),
         "invalid topology edit",
       )
       b.keep(error)
@@ -1248,8 +1271,8 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit_batch" (
     )
     let edits = bench_external_invalid_topology_edit_batch()
     b.bench(name=fixture.name, fn() {
-      let error = bench_expect_err(
-        controller.queue_topology_edits(edits),
+      let error = bench_expect_raise(
+        () => controller.queue_topology_edits(edits),
         "invalid topology edit batch",
       )
       b.keep(error)
@@ -1274,8 +1297,8 @@ test "bench/external_authoring_diagnostics/queue_topology_recompile_rejected" (
     )
     let edit = bench_external_recompile_rejected_topology_edit(fixture)
     b.bench(name=fixture.name, fn() {
-      let error = bench_expect_err(
-        controller.queue_topology_edit(edit),
+      let error = bench_expect_raise(
+        () => controller.queue_topology_edit(edit),
         "topology recompile rejection",
       )
       b.keep(error)
@@ -1298,12 +1321,14 @@ test "bench/external_authoring_diagnostics/queue_topology_pending_rejection" (
       ctx,
       crossfade_samples=128,
     )
-    controller
-    .queue_topology_edit(bench_external_valid_replace_edit(0.55))
-    .unwrap()
+    try! controller.queue_topology_edit(bench_external_valid_replace_edit(0.55))
     b.bench(name=fixture.name, fn() {
-      let error = bench_expect_err(
-        controller.queue_topology_edit(bench_external_valid_replace_edit(0.56)),
+      let error = bench_expect_raise(
+        () => {
+          controller.queue_topology_edit(
+            bench_external_valid_replace_edit(0.56),
+          )
+        },
         "pending topology queue",
       )
       b.keep(error)
@@ -1506,7 +1531,7 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
       let next = if use_b.val { compiled_a } else { compiled_b }
       use_b.val = !use_b.val
       let hs = DspHotSwap::from_graph(active, crossfade_samples=128)
-      hs.queue_swap(next).unwrap()
+      try! hs.queue_swap(next)
       b.keep(hs)
     })
   }

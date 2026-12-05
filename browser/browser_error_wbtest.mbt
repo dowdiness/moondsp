@@ -50,3 +50,21 @@ test "browser error reports invalid topology queue state" {
   assert_true(message.contains("compiled_topology_delete.queue"))
   assert_true(message.contains("no inserted node to delete"))
 }
+
+///|
+test "the stereo feedback loop refuses a loop gain it cannot keep stable" {
+  reset_phase()
+  assert_true(init_compiled_stereo_graph(48000.0, 4))
+  for gain in [-0.01, 0.96, 1.0, 0.0 / 0.0, 1.0 / 0.0] {
+    assert_false(
+      process_compiled_stereo_block(440.0, gain, 0.0, 0.0, 1000.0, 48000.0, 4),
+    )
+    @debug.assert_eq(get_browser_error_code(), BROWSER_ERROR_RUNTIME_CONTROL)
+    assert_true(get_browser_last_error().contains("compiled_stereo.process"))
+  }
+  for gain in [0.0, 0.5, 0.95] {
+    assert_true(
+      process_compiled_stereo_block(440.0, gain, 0.0, 0.0, 1000.0, 48000.0, 4),
+    )
+  }
+}

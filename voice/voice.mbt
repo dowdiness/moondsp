@@ -11,6 +11,7 @@ using @graph {
   type ControlBindingMap,
   type ControlSlot,
   type Dsp,
+  type GraphCompileError,
   type GraphRejection,
 }
 
@@ -99,7 +100,8 @@ pub(all) suberror VoicePoolError {
   /// The template's cell of this name lets its voice parameter leave the
   /// parameter's domain.
   InvalidVoiceCellRange(String)
-  CompileRejected
+  /// The template's graph does not compile into a voice.
+  CompileRejected(GraphCompileError)
 }
 
 ///|
@@ -168,18 +170,33 @@ pub impl Show for VoiceRejection with fn output(self, logger) {
 pub extend VoiceRejection with Show::{to_string, output}
 
 ///|
+/// Which voice control a pool refused last.
+priv enum Refused {
+  /// A handle that names no sounding voice.
+  Stale
+  /// A held note's value outside its domain.
+  Held
+  /// A control the voice's graph refused, recording why.
+  ByGraph
+  /// A write of `Gate` by key.
+  GateKey
+  /// A staged write of the template's `Gate` slot.
+  GateEntry
+}
+
+///|
 /// Where a pool records its last refused voice control. It is made with the
 /// pool, and a refusal overwrites it in place, allocating nothing: the graph
 /// it keeps is a reference to an existing one.
 priv struct Refusal {
-  mut error : VoiceControlError?
+  mut refused : Refused?
   mut handle : VoiceHandle
   /// For a control a voice's graph refused, that graph, which records why
   /// (`Dsp::last_rejection`).
   mut graph : Dsp[@control.Control]
-  /// Whether the refused control wrote `Gate`.
-  mut gate : Bool
-  /// The refused key and value, for `InvalidHeldValue`.
+  /// For `GateEntry`, the index in its batch of the write to `Gate`.
+  mut entry : Int32
+  /// The refused key and value, for `Held`.
   mut key : @control.Control
   mut value : Double
 }
@@ -187,10 +204,10 @@ priv struct Refusal {
 ///|
 fn Refusal::Refusal(graph : Dsp[@control.Control]) -> Refusal {
   {
-    error: None,
+    refused: None,
     handle: VoiceHandle(0L),
     graph,
-    gate: false,
+    entry: 0,
     key: Attack,
     value: 0.0,
   }
@@ -200,7 +217,7 @@ fn Refusal::Refusal(graph : Dsp[@control.Control]) -> Refusal {
 /// Record that `handle` names no sounding voice.
 fn Refusal::stale(self : Refusal, handle : VoiceHandle) -> VoiceControlError {
   self.handle = handle
-  self.error = Some(InvalidVoiceHandle)
+  self.refused = Some(Stale)
   InvalidVoiceHandle
 }
 
@@ -213,7 +230,7 @@ fn Refusal::held(
 ) -> VoiceControlError {
   self.key = key
   self.value = value
-  self.error = Some(InvalidHeldValue)
+  self.refused = Some(Held)
   InvalidHeldValue
 }
 
@@ -224,28 +241,36 @@ fn Refusal::refused_by(
   graph : Dsp[@control.Control],
 ) -> VoiceControlError {
   self.graph = graph
-  self.gate = false
-  self.error = Some(Graph)
+  self.refused = Some(ByGraph)
   Graph
 }
 
 ///|
-/// Record that a voice control wrote `Gate`.
+/// Record that a voice control wrote `Gate` by key.
 fn Refusal::gate_write(self : Refusal) -> VoiceControlError {
-  self.gate = true
-  self.error = Some(Graph)
+  self.refused = Some(GateKey)
+  Graph
+}
+
+///|
+/// Record that the `entry`-th write of a staged batch wrote `Gate`.
+fn Refusal::gate_entry(self : Refusal, entry : Int32) -> VoiceControlError {
+  self.entry = entry
+  self.refused = Some(GateEntry)
   Graph
 }
 
 ///|
 /// The last recorded refusal, or `None` before the first. Allocates.
 fn Refusal::details(self : Refusal) -> VoiceRejection? {
-  guard self.error is Some(error) else { return None }
-  let details : VoiceRejection = match error {
-    InvalidVoiceHandle => InvalidVoiceHandle(self.handle)
-    InvalidHeldValue => InvalidHeldValue(self.key, self.value)
-    Graph if self.gate => Graph(UnknownKey(@control.Control::Gate, entry=None))
-    Graph => Graph(self.graph.last_rejection().unwrap())
+  guard self.refused is Some(refused) else { return None }
+  let details : VoiceRejection = match refused {
+    Stale => InvalidVoiceHandle(self.handle)
+    Held => InvalidHeldValue(self.key, self.value)
+    ByGraph => Graph(self.graph.last_rejection().unwrap())
+    GateKey => Graph(UnknownKey(@control.Control::Gate, entry=None))
+    GateEntry =>
+      Graph(UnknownKey(@control.Control::Gate, entry=Some(self.entry)))
   }
   Some(details)
 }
@@ -390,7 +415,7 @@ fn Voicing::Voicing(
   context : DspContext,
 ) -> Voicing raise VoicePoolError {
   let graph = Dsp::compile(template, context, channels=Mono) catch {
-    _ => raise VoicePoolError::CompileRejected
+    error => raise CompileRejected(error)
   }
   {
     template,
@@ -464,6 +489,8 @@ fn VoiceSlot::is_handle_valid(self : VoiceSlot, handle : VoiceHandle) -> Bool {
 pub struct VoicePool {
   priv slots : FixedArray[VoiceSlot]
   priv mut template : BoundTemplate[@control.Control]
+  /// The slot of `Gate` in `template`, which no staged batch may write.
+  priv mut gate : ControlSlot?
   priv mut envelope : Envelope
   /// A note's onset values, staged by the slots of `template`.
   priv mut onset : ControlBatch[@control.Control]
@@ -528,6 +555,7 @@ pub fn VoicePool::VoicePool(
   {
     slots: FixedArray::makei(max_voices, i => VoiceSlot(i, voicings[i])),
     template,
+    gate: template.slot(@control.Control::Gate),
     envelope: Envelope::of(template.bindings()),
     onset: ControlBatch(template.bindings().keys().length()),
     context,
@@ -556,6 +584,7 @@ pub fn VoicePool::set_template(
     }
   }
   self.template = template
+  self.gate = template.slot(@control.Control::Gate)
   self.envelope = Envelope::of(template.bindings())
   self.onset = ControlBatch(template.bindings().keys().length())
 }
@@ -802,30 +831,106 @@ pub fn VoicePool::kill_all(self : VoicePool) -> Unit {
 }
 
 ///|
-/// Set a staged batch on all selected live voices, in selection order, or
-/// change nothing: each voice's graph checks the whole batch first, in
-/// selection order, and the first failure is the error, recorded by the pool
-/// of the voice that refused (`VoicePool::last_rejection`). Voices may
-/// belong to different pools; each takes the batch's slots as its pool's
-/// (`VoicePool::slot`). A voice of an earlier template takes each slot's
-/// key as its own template binds it.
-pub fn apply_controls_to_voices(
-  voices : Array[(VoicePool, VoiceHandle)],
+/// Sounding voices of one pool chosen to take one staged batch together. It
+/// has room for every voice of its pool, so filling it allocates nothing;
+/// make it off the audio thread and reuse it.
+pub struct VoiceSelection {
+  priv pool : VoicePool
+  /// By slot: whether its voice is chosen, and the handle naming it.
+  priv chosen : FixedArray[Bool]
+  priv handles : FixedArray[VoiceHandle]
+  priv mut count : Int32
+}
+
+///|
+/// An empty selection of `pool`'s voices.
+pub fn VoiceSelection::VoiceSelection(pool : VoicePool) -> VoiceSelection {
+  let voices = pool.slots.length()
+  {
+    pool,
+    chosen: FixedArray::make(voices, false),
+    handles: FixedArray::make(voices, VoiceHandle(0L)),
+    count: 0,
+  }
+}
+
+///|
+/// Choose no voice. Allocates nothing.
+pub fn VoiceSelection::clear(self : VoiceSelection) -> Unit {
+  self.chosen.fill(false)
+  self.count = 0
+}
+
+///|
+/// Choose the voice behind `handle`; `None` when it sounds, otherwise why
+/// not, recorded by the pool (`VoicePool::last_rejection`). A voice chosen
+/// twice is chosen once. Allocates nothing.
+pub fn VoiceSelection::push(
+  self : VoiceSelection,
+  handle : VoiceHandle,
+) -> VoiceControlError? {
+  guard self.pool.sounding_slot(handle) is Some(slot) else {
+    return Some(self.pool.refusal.stale(handle))
+  }
+  if !self.chosen[slot.index] {
+    self.chosen[slot.index] = true
+    self.count += 1
+  }
+  self.handles[slot.index] = handle
+  None
+}
+
+///|
+/// How many voices are chosen.
+pub fn VoiceSelection::length(self : VoiceSelection) -> Int32 {
+  self.count
+}
+
+///|
+/// Set a staged batch, addressed by the pool's slots (`VoicePool::slot`), on
+/// every chosen voice, or change nothing. Refused, in this order, when a
+/// chosen voice no longer sounds, when the batch writes `Gate`, or when a
+/// voice's graph refuses it, voices checked in slot order; the first refusal
+/// is the error, recorded by the pool (`VoicePool::last_rejection`). A voice
+/// of an earlier template takes each slot's key as its own template binds
+/// it. Allocates nothing.
+pub fn VoiceSelection::apply(
+  self : VoiceSelection,
   batch : ControlBatch[@control.Control],
 ) -> VoiceControlError? {
-  for voice in voices {
-    let (pool, handle) = voice
-    match pool.sounding_slot(handle) {
-      None => return Some(pool.refusal.stale(handle))
-      Some(slot) =>
-        if slot.addressed.check_all(batch) is Some(_) {
-          return Some(pool.refusal.refused_by(slot.addressed))
-        }
+  let pool = self.pool
+  for index, chosen in self.chosen {
+    if chosen && pool.sounding_slot(self.handles[index]) is None {
+      return Some(pool.refusal.stale(self.handles[index]))
     }
   }
-  for voice in voices {
-    if voice.0.sounding_slot(voice.1) is Some(slot) {
-      ignore(slot.addressed.set_all(batch))
+  if pool.refuse_gate(batch) is Some(error) {
+    return Some(error)
+  }
+  for index, chosen in self.chosen {
+    if chosen && pool.slots[index].addressed.check_all(batch) is Some(_) {
+      return Some(pool.refusal.refused_by(pool.slots[index].addressed))
+    }
+  }
+  for index, chosen in self.chosen {
+    if chosen {
+      ignore(pool.slots[index].addressed.set_all(batch))
+    }
+  }
+  None
+}
+
+///|
+/// Refuse `batch` when it writes this pool's `Gate` slot, recording the
+/// first such write.
+fn VoicePool::refuse_gate(
+  self : VoicePool,
+  batch : ControlBatch[@control.Control],
+) -> VoiceControlError? {
+  guard self.gate is Some(gate) else { return None }
+  for entry in 0..<batch.length() {
+    if batch.slot(entry) == gate {
+      return Some(self.refusal.gate_entry(entry))
     }
   }
   None
@@ -852,8 +957,9 @@ pub fn VoicePool::apply_voice_control(
 
 ///|
 /// Set a staged batch, addressed by this pool's slots, on an already-sounding
-/// voice, or change nothing when its graph rejects a write. `None` when
-/// applied. No write moves a gate. Allocates nothing.
+/// voice, or change nothing: refused when the handle names no sounding voice,
+/// when the batch writes `Gate`, or when the voice's graph refuses a write.
+/// `None` when applied. Allocates nothing.
 pub fn VoicePool::apply_voice_controls(
   self : VoicePool,
   handle : VoiceHandle,
@@ -861,6 +967,9 @@ pub fn VoicePool::apply_voice_controls(
 ) -> VoiceControlError? {
   guard self.sounding_slot(handle) is Some(slot) else {
     return Some(self.refusal.stale(handle))
+  }
+  if self.refuse_gate(batch) is Some(error) {
+    return Some(error)
   }
   if slot.addressed.set_all(batch) is Some(_) {
     return Some(self.refusal.refused_by(slot.addressed))
@@ -1016,23 +1125,32 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
 }
 
 ///|
-/// Reassign allocation_order values to a dense sequential range (0, 1, 2, ...)
-/// preserving relative ordering. Called when next_allocation_order is about to
-/// overflow. This keeps the oldest-first voice-stealing heuristic correct.
+/// Reassign the sounding slots' allocation orders to 0, 1, 2, ... in their
+/// order, and continue the pool's counter after them. Called when the
+/// counter is about to overflow; keeps oldest-first stealing correct.
+/// Allocates nothing.
 fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
-  // Collect (slot_index, allocation_order) pairs for non-idle slots
-  let pairs = [
-    for i in 0..<self.slots.length() if !(self.slots[i].state
-    is VoiceState::Idle) => (i, self.slots[i].allocation_order)
-  ]
-  // Sort by allocation_order ascending to preserve relative age
-  pairs.sort_by(fn(a, b) { a.1.compare(b.1) })
-  // Reassign sequential orders starting from 0
-  for j = 0; j < pairs.length(); j = j + 1 {
-    self.slots[pairs[j].0].allocation_order = j
+  let slots = self.slots
+  let mut rank = 0
+  let mut floor = -1
+  while true {
+    let mut next = -1
+    for index in 0..<slots.length() {
+      let order = slots[index].allocation_order
+      if !(slots[index].state is VoiceState::Idle) &&
+        order > floor &&
+        (next < 0 || order < slots[next].allocation_order) {
+        next = index
+      }
+    }
+    if next < 0 {
+      break
+    }
+    floor = slots[next].allocation_order
+    slots[next].allocation_order = rank
+    rank += 1
   }
-  // Set pool counter to next available value
-  self.next_allocation_order = pairs.length()
+  self.next_allocation_order = rank
 }
 
 ///|
