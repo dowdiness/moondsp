@@ -162,3 +162,15 @@ Date: 2026-12-05. Base: `main` (`ddc28b8`). Change: `refactor/named-documents`.
 
 - Accepted: one definition of each parameter's parse costs 20–60 ns per note-on, against a 2.7 ms block at 48 kHz.
 - No allocation is added: every `scripts/check-render-allocations.sh` probe stays equal at 1000 and 2000 blocks. Setup constructions rise with the stored parameters and the step's other changes: render_every_node_kind 2330 → 2389, voice_onsets 1171 → 1234.
+
+## One copy of note-on refusals (#349 step 19)
+
+`VoicePool::note_on` runs `check_note_on` (the one copy of its refusals, also used by CLAP before releasing a retriggered key) and then restarts the slot's graph, which checks the staged batch again. `bench/voice/note_on`, wasm-gc release, three runs each (ns):
+
+| Benchmark | Base (`763d70c3`) | Change | Ratio |
+|---|---:|---:|---:|
+| note_on/minimal_voice | 121.9 / 124.6 / 125.6 | 132.5 / 133.7 / 136.3 | 1.08 |
+| note_on/fm_voice | 241.2 / 250.2 / 244.0 | 255.1 / 265.5 / 264.3 | 1.06 |
+| note_on/full_voice | 249.6 / 275.5 / 263.5 | 271.4 / 285.6 / 270.6 | 1.04 |
+
+- Accepted: about 10 ns per note-on for a single definition of the refusals; no allocation is added (every `scripts/check-render-allocations.sh` probe stays equal at 1000 and 2000 blocks, and the CLAP audio-thread audit stays at zero).
