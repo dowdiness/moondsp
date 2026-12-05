@@ -197,3 +197,18 @@ test "prop: a non-finite input comes out non-finite and the filter goes on from 
     }
   })
 }
+
+///|
+test "a finite sample that overflows only the filter's state comes out non-finite and clears it" {
+  let rate = @dsp.SampleRate(48000.0)
+  let cutoff = @dsp.CutoffFrequency(20.0, rate)
+  let q = @dsp.QFactor(0.707)
+  let filter = @dsp.Biquad()
+  filter.update(@dsp.HighPass, cutoff, q)
+  assert_true(!@dsp.is_finite(filter.tick(1.0e308)))
+  let fresh = @dsp.Biquad()
+  fresh.update(@dsp.HighPass, cutoff, q)
+  for x in [0.25, -0.5, 1.0] {
+    assert_eq(filter.tick(x), fresh.tick(x))
+  }
+}

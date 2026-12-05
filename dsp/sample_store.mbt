@@ -339,6 +339,7 @@ pub fn SampleStore::register(
   root_pitch~ : Double,
 ) -> SampleRegistrationError? {
   if self.begin(entry, data.length(), root_pitch~) is Some(limit) {
+    self.abandon()
     return Some(Limit(limit))
   }
   for offset in 0..<data.length() {

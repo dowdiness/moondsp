@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Biquad` and `StereoReverb` pass a non-finite sample through to the owner
     that counts it, and clear only their state; a biquad no longer disables
     itself until its next update.
+    A finite sample that overflows only a biquad's state comes out as the
+    non-finite state value. `SampleStore::register` leaves nothing pending
+    when its beginning is refused.
   - `SampleStore::write` returns `SampleWriteError?` and
     `SampleStore::register` returns `SampleRegistrationError?`: non-finite
     samples and out-of-range offsets are refused instead of written as 0 or

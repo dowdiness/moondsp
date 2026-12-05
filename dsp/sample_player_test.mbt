@@ -617,3 +617,15 @@ test "prop: once pitch and speed give a rate that is not finite, the player is s
     max_success=1000,
   )
 }
+
+///|
+test "a registration refused at its beginning leaves nothing pending either" {
+  let store = @dsp.SampleStore(entries=1, max_length=4, capacity=8)
+  assert_eq(store.begin(0, 4, root_pitch=60.0), None)
+  assert_eq(
+    store.register(1, sample_test_waveform(4, _ => 0.5), root_pitch=60.0),
+    Some(@dsp.SampleRegistrationError::Limit(Entries)),
+  )
+  assert_eq(store.write(0, 0.5), Some(@dsp.SampleWriteError::NoRegistration))
+  assert_true(!store.commit())
+}
