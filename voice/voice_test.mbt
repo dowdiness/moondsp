@@ -132,9 +132,7 @@ test "voice pools refuse stereo templates and keep their own" {
   guard refused is Err(error) else { fail("expected refusal") }
   @debug.assert_eq(
     error,
-    @voice.VoicePoolError::CompileRejected(
-      WrongChannels("out", Mono, Stereo),
-    ),
+    @voice.VoicePoolError::CompileRejected(WrongChannels("out", Mono, Stereo)),
   )
   let mono = unbound(
     AnalyzedGraph::analyze(
@@ -152,9 +150,9 @@ test "voice pools refuse stereo templates and keep their own" {
   }
   @debug.assert_eq(
     replaced,
-    Err(@voice.VoicePoolError::CompileRejected(
-      WrongChannels("out", Mono, Stereo),
-    )),
+    Err(
+      @voice.VoicePoolError::CompileRejected(WrongChannels("out", Mono, Stereo)),
+    ),
   )
   assert_true(start(pool, fixed([])) is Some(_))
   let left = AudioBuffer::filled(4)
@@ -659,9 +657,17 @@ test "one follower sets every target its key binds, each at its scale" {
   // One follower for the key, however many targets it binds.
   assert_eq(pool.followed_key(handle, 0), Some(@control.Control::Lpf))
   assert_true(pool.followed_key(handle, 1) is None)
+  assert_true(pool.followed_key(handle, -1) is None)
+  assert_true(pool.followed_reader(handle, 0) is Some(_))
+  assert_true(pool.followed_reader(handle, 1) is None)
+  assert_true(pool.followed_reader(handle, -1) is None)
   pool.update_follows(0L, 1L)
   // 0.25 × 0.5: only the first target would give 0.25, only the second 0.5.
   assert_true((level() / full - 0.125).abs() < 0.000001)
+  // A killed voice follows nothing.
+  assert_true(pool.kill(handle) is None)
+  assert_true(pool.followed_key(handle, 0) is None)
+  assert_true(pool.followed_reader(handle, 0) is None)
 }
 
 ///|
@@ -699,7 +705,13 @@ fn held_level_pool(
         ("out", DspNode::output("amp")),
       ]),
     ),
-    [ControlBinding::graph(key=@control.Control::Gain, node="level", param=Value)],
+    [
+      ControlBinding::graph(
+        key=@control.Control::Gain,
+        node="level",
+        param=Value,
+      ),
+    ],
   )
   (@voice.VoicePool(template, ctx, max_voices=1), template)
 }
@@ -755,7 +767,13 @@ test "a chosen voice that stops sounding before its selection applies is refused
         ("out", DspNode::output("amp")),
       ]),
     ),
-    [ControlBinding::graph(key=@control.Control::Gain, node="level", param=Value)],
+    [
+      ControlBinding::graph(
+        key=@control.Control::Gain,
+        node="level",
+        param=Value,
+      ),
+    ],
   )
   let pool = @voice.VoicePool(template, ctx, max_voices=2)
   let kept = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
@@ -790,7 +808,9 @@ test "a note start no note has written names no voice of any pool" {
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
   let pool = held_level_pool(ctx).0
   let unstarted = @voice.NoteStart().handle()
-  assert_true(start(pool, Map::from_array([(@control.Control::Gain, 1.0)])) is Some(_))
+  assert_true(
+    start(pool, Map::from_array([(@control.Control::Gain, 1.0)])) is Some(_),
+  )
   assert_true(pool.voice_state(unstarted) is Idle)
   assert_true(pool.note_off(unstarted) is Some(InvalidVoiceHandle))
   assert_true(pool.kill(unstarted) is Some(InvalidVoiceHandle))

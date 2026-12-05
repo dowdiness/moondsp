@@ -13,8 +13,27 @@ pub extend TransportError with Eq::{not_equal, equal}
 pub extend TransportError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// Exact millibeats per minute. One cycle is `BEATS_PER_CYCLE` beats (a 4/4
-/// bar), so 120 BPM plays 0.5 cycles per second.
+/// A tempo outside 0.001..1000 BPM.
+#derive(Eq, Debug)
+pub suberror TempoOutOfRange
+
+///|
+pub extend TempoOutOfRange with Eq::{not_equal, equal}
+
+///|
+pub extend TempoOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub fn TempoOutOfRange::message(self : TempoOutOfRange) -> String {
+  ignore(self)
+  "tempo must be 0.001..1000 BPM"
+}
+
+///|
+/// A tempo the transport plays: exact millibeats per minute, from 1 through
+/// 1000000, the range in which every conversion's intermediate products are
+/// checked. One cycle is `BEATS_PER_CYCLE` beats (a 4/4 bar), so 120 BPM
+/// plays 0.5 cycles per second.
 #derive(Eq, Debug)
 pub struct Tempo {
   priv milli : Int64
@@ -27,9 +46,18 @@ pub extend Tempo with Eq::{not_equal, equal}
 pub extend Tempo with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// `milli` thousandths of a beat per minute, from 1 through 1000000: the
-/// range in which every conversion's intermediate products are checked.
-pub fn Tempo::Tempo(milli : Int64) -> Tempo {
+/// `bpm` beats per minute, rounded to the nearest 0.001 BPM (ties upward),
+/// or `TempoOutOfRange` outside 0.001..1000.
+pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
+  guard bpm >= 0.001 && bpm <= 1000.0 else { raise TempoOutOfRange }
+  Tempo::of_milli((bpm * 1000.0 + 0.5).to_int64())
+}
+
+///|
+/// `milli` thousandths of a beat per minute, or `TempoOutOfRange` outside
+/// 1..1000000.
+fn Tempo::of_milli(milli : Int64) -> Tempo raise TempoOutOfRange {
+  guard milli >= 1L && milli <= 1000000L else { raise TempoOutOfRange }
   { milli, }
 }
 

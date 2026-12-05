@@ -232,6 +232,30 @@ test "room send leaves dry playback dry and adds one wet return" {
 }
 
 ///|
+test "a player counts the non-finite samples its last block replaced" {
+  let player = test_player()
+  assert_eq(player.last_sanitized_count(), 0)
+  ignore(player.cue(tracked(player, "note(\"60\")")).start())
+  render_blocks(player, 1)
+  assert_eq(player.last_sanitized_count(), 0)
+  // An infinite gain makes every sample of both channels NaN or infinite.
+  player.gain = 1.0 / 0.0
+  render_blocks(player, 1)
+  assert_eq(player.last_sanitized_count(), 256)
+  assert_eq(output_energy(), 0.0)
+  player.gain = 0.5
+  render_blocks(player, 1)
+  assert_eq(player.last_sanitized_count(), 0)
+  player.gain = 1.0 / 0.0
+  render_blocks(player, 1)
+  assert_eq(player.last_sanitized_count(), 256)
+  // A paused block renders silence and replaces nothing.
+  player.pause()
+  render_blocks(player, 1)
+  assert_eq(player.last_sanitized_count(), 0)
+}
+
+///|
 /// Energy of `blocks` blocks of a sampler note on sample 0 of the context's
 /// store, with its low-pass at `lpf_hz` and its voice gain at `gain`. The
 /// note's controls are set by key, so the pool is tested without a score.
@@ -530,16 +554,25 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   let text = "note(\"[48,55,60] 62 ~ 67\").attack(0.01).release(0.2).lpf(\"900 3000\", 4).hpf(200, 2).gain(0.7).pan(0.3).room(0.4)"
   let expected = rendered_with(spelled, text, blocks=400)
   assert_true(expected.fold(init=0.0, (sum, x) => sum + x.abs()) > 1.0)
-  assert_true(
-    rendered_with(() => voice.template(), text, blocks=400) == expected,
-  )
+  let template = voice.template()
+  assert_true(rendered_with(() => template, text, blocks=400) == expected)
 }
 
 ///|
-/// What `Player(ctx, sounds)` raised, if it raised, with the test drums and
-/// sampler and `instrument`'s templates.
+/// What `Player(ctx, sounds)` raised, if it raised, with the test drums,
+/// `sampler` and `instrument`'s templates.
 fn setup_error(
-  instrument : (@score.Instrument) -> NoteTemplate,
+  instrument : (@score.Instrument) -> NoteTemplate raise @moondsp.GraphDocumentError,
+  sampler~ : SamplerVoice = {
+    attack: 0.0,
+    decay: 0.0,
+    sustain: 1.0,
+    release: 0.01,
+    lpf_hz: 8000.0,
+    lpf_q: 0.707,
+    amount: 1.0,
+    voices: 4,
+  },
   sample_rate~ : Double = 48000.0,
 ) -> SetupError? raise {
   let ctx = @moondsp.DspContext(
@@ -547,20 +580,7 @@ fn setup_error(
     block_size=128,
   )
   ignore(
-    Player(ctx, {
-      drum: test_drum,
-      instrument,
-      sampler: {
-        attack: 0.0,
-        decay: 0.0,
-        sustain: 1.0,
-        release: 0.01,
-        lpf_hz: 8000.0,
-        lpf_q: 0.707,
-        amount: 1.0,
-        voices: 4,
-      },
-    }) catch {
+    Player(ctx, { drum: test_drum, instrument, sampler, }) catch {
       error => return Some(error)
     },
   )
@@ -580,21 +600,75 @@ test "a player names the instrument whose template makes no pool, apart from the
       }
     }
   }
-  assert_eq(setup_error(i => test_voice(i).template()), None)
+  assert_true(setup_error(i => test_voice(i).template()) is None)
   // No note would open or close the envelope.
   let ungated = bound(
     @moondsp.AnalyzedGraph::analyze(test_voice(bass).graph()),
     [..voice_frame_bindings()],
   )
-  assert_eq(
-    setup_error(only_bass(t => { ..t, template: ungated, })),
-    Some(InvalidInstrument(bass, UngatedEnvelope("env"))),
-  )
+  guard setup_error(only_bass(t => { ..t, template: ungated, }))
+    is Some(InvalidInstrument(instrument, UngatedEnvelope("env"))) else {
+    fail("an ungated envelope sets up")
+  }
+  assert_eq(instrument, bass)
   // Valid sounds in a format the scheduler cannot run.
-  assert_eq(
-    setup_error(i => test_voice(i).template(), sample_rate=768000.0),
-    Some(UnsupportedFormat),
+  assert_true(
+    setup_error(i => test_voice(i).template(), sample_rate=768000.0)
+    is Some(UnsupportedFormat),
   )
+}
+
+///|
+test "a player raises which voice has a field its graph refuses" {
+  let bass = @score.Instrument::all()[1]
+  let only_bass = (change : (NoteVoice) -> NoteVoice) => {
+    (i : @score.Instrument) => {
+      let voice = test_voice(i)
+      (if i == bass { change(voice) } else { voice }).template()
+    }
+  }
+  let refused = (
+    error : @moondsp.GraphDocumentError,
+    node : String,
+    param : @moondsp.GraphParam,
+    value : Double,
+  ) => {
+    error is InvalidParamValue(n, p, v) && n == node && p == param && v == value
+  }
+  guard setup_error(only_bass(v => { ..v, sustain: 2.0, }))
+    is Some(InvalidInstrumentGraph(instrument, error)) else {
+    fail("a sustain above 1 sets up")
+  }
+  assert_true(instrument == bass && refused(error, "env", Sustain, 2.0))
+  guard setup_error(only_bass(v => { ..v, lpf_q: 0.0, }))
+    is Some(InvalidInstrumentGraph(instrument, error)) else {
+    fail("a low-pass Q of 0 sets up")
+  }
+  assert_true(instrument == bass && refused(error, "lpf", Q, 0.0))
+  let sampler : SamplerVoice = {
+    attack: 0.0,
+    decay: 0.0,
+    sustain: 2.0,
+    release: 0.01,
+    lpf_hz: 8000.0,
+    lpf_q: 0.707,
+    amount: 1.0,
+    voices: 4,
+  }
+  guard setup_error(i => test_voice(i).template(), sampler~)
+    is Some(InvalidSamplerGraph(error)) else {
+    fail("a sampler sustain above 1 sets up")
+  }
+  assert_true(refused(error, "env", Sustain, 2.0))
+  guard setup_error(i => test_voice(i).template(), sampler={
+      ..sampler,
+      sustain: 1.0,
+      attack: -1.0,
+    })
+    is Some(InvalidSamplerGraph(error)) else {
+    fail("a negative sampler attack sets up")
+  }
+  assert_true(refused(error, "env", Attack, -1.0))
 }
 
 ///|

@@ -441,6 +441,51 @@ test "replaced waveforms still playing beyond the block table fail as Memory" {
 }
 
 ///|
+test "a player on a number with no waveform holds no memory and stays silent until its note restarts" {
+  let store = @dsp.SampleStore(entries=2, max_length=4, capacity=8)
+  let waveform = sample_test_waveform(4, index => (index + 1).to_double())
+  assert_eq(store.register(0, waveform, root_pitch=60.0), None)
+  let waiting = @dsp.SamplePlayer(store)
+  assert_eq(sample_test_play(waiting, 4, number=1.0), [0.0, 0.0, 0.0, 0.0])
+  // The replaced waveform is free after a scan of the waiting player, so
+  // entry 1 fits in its memory.
+  assert_eq(store.register(0, waveform, root_pitch=60.0), None)
+  sample_test_scan(store, [waiting])
+  assert_eq(store.register(1, waveform, root_pitch=60.0), None)
+  // The player took no waveform at its onset, so it stays silent.
+  assert_eq(sample_test_play(waiting, 4, number=1.0), [0.0, 0.0, 0.0, 0.0])
+  waiting.reset()
+  assert_eq(sample_test_play(waiting, 4, number=1.0), [1.0, 2.0, 3.0, 4.0])
+}
+
+///|
+test "an empty waveform is a committed waveform that plays silence and holds no memory" {
+  let store = @dsp.SampleStore(entries=2, max_length=4, capacity=4)
+  let full = sample_test_waveform(4, _ => 0.5)
+  assert_eq(store.register(1, full, root_pitch=60.0), None)
+  assert_eq(store.begin(0, 0, root_pitch=60.0), None)
+  assert_true(!store.has(0))
+  // Abandoning a pending empty waveform frees no memory, entry 1's included.
+  assert_eq(store.begin(0, 0, root_pitch=60.0), None)
+  assert_true(store.commit())
+  assert_true(store.has(0))
+  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 2), [0.0, 0.0])
+  // Replacing it retires no memory: entry 1 still holds all of it.
+  assert_eq(
+    store.register(0, sample_test_waveform(0, _ => 0.0), root_pitch=60.0),
+    None,
+  )
+  sample_test_scan(store, [])
+  assert_eq(
+    store.register(0, full, root_pitch=60.0),
+    Some(@dsp.SampleLimit::Memory),
+  )
+  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4, number=1.0), [
+    0.5, 0.5, 0.5, 0.5,
+  ])
+}
+
+///|
 /// A pitch and speed for a waveform rooted at pitch 60: half the time a slow
 /// finite rate, at most 0.5 samples per sample; otherwise one whose rate,
 /// `2^((pitch - 60) / 12) × speed`, is not finite.

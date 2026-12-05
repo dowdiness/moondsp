@@ -28,8 +28,10 @@ pub struct Tempo {
 ///|
 /// `bpm` beats per minute, or `TempoOutOfRange` outside 0.001..1000.
 pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
-  guard bpm >= 0.001 && bpm <= 1000.0 else { raise TempoOutOfRange }
-  { value: @transport.Tempo((bpm * 1000.0 + 0.5).to_int64()), }
+  let value = @transport.Tempo(bpm) catch {
+    @transport.TempoOutOfRange => raise TempoOutOfRange
+  }
+  { value, }
 }
 
 ///|
