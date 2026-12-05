@@ -53,20 +53,20 @@ pub struct SampleStore {
   priv memory : FixedArray[Float]
   priv max_length : Int32
   priv starts : FixedArray[Int32]
-  /// The waveform length of each entry; -1 for an entry with no waveform.
-  priv lengths : FixedArray[Int32]
+  /// The waveform length of each entry, `None` when it has no waveform.
+  priv lengths : FixedArray[Int32?]
   priv roots : FixedArray[Double]
-  /// The block of each entry's waveform, or -1.
-  priv blocks : FixedArray[Int32]
+  /// The block of each entry's waveform, `None` for an empty one or none.
+  priv blocks : FixedArray[Int32?]
   priv block_kind : FixedArray[SampleBlock]
   priv block_start : FixedArray[Int32]
   priv block_length : FixedArray[Int32]
   /// Whether the scan in progress found a player reading each block.
   priv block_marked : FixedArray[Bool]
-  /// The entry being registered, or -1.
-  priv mut pending_entry : Int32
-  /// The pending registration's block, or -1 for an empty waveform.
-  priv mut pending_block : Int32
+  /// The entry being registered.
+  priv mut pending_entry : Int32?
+  /// The pending registration's block, `None` for an empty waveform.
+  priv mut pending_block : Int32?
   priv mut pending_start : Int32
   priv mut pending_length : Int32
   priv mut pending_root : Double
@@ -99,15 +99,15 @@ pub fn SampleStore::SampleStore(
       0
     },
     starts: FixedArray::make(entries, 0),
-    lengths: FixedArray::make(entries, -1),
+    lengths: FixedArray::make(entries, None),
     roots: FixedArray::make(entries, 0.0),
-    blocks: FixedArray::make(entries, -1),
+    blocks: FixedArray::make(entries, None),
     block_kind,
     block_start: FixedArray::make(slots, 0),
     block_length,
     block_marked: FixedArray::make(slots, false),
-    pending_entry: -1,
-    pending_block: -1,
+    pending_entry: None,
+    pending_block: None,
     pending_start: 0,
     pending_length: 0,
     pending_root: 0.0,
@@ -139,7 +139,7 @@ pub fn SampleStore::capacity(self : SampleStore) -> Int32 {
 /// Whether `entry` has a committed waveform, so a host can report the samples
 /// a score plays that are still loading (ADR-0026 Decision 5).
 pub fn SampleStore::has(self : SampleStore, entry : Int32) -> Bool {
-  entry >= 0 && entry < self.lengths.length() && self.lengths[entry] >= 0
+  entry >= 0 && entry < self.lengths.length() && self.lengths[entry] is Some(_)
 }
 
 ///|
@@ -210,31 +210,31 @@ pub fn SampleStore::begin(
   if length < 0 || length > self.max_length {
     return Some(Length)
   }
-  if self.pending_entry >= 0 {
-    if self.pending_block >= 0 {
-      self.free_block(self.pending_block)
+  if self.pending_entry is Some(_) {
+    if self.pending_block is Some(block) {
+      self.free_block(block)
     }
-    self.pending_entry = -1
+    self.pending_entry = None
   }
-  let mut found = -1
+  let mut found = None
   if length > 0 {
     for block in 0..<self.block_kind.length() {
       if self.block_kind[block] is Free && self.block_length[block] >= length {
-        found = block
+        found = Some(block)
         break
       }
     }
-    guard found >= 0 else { return Some(Memory) }
+    guard found is Some(found) else { return Some(Memory) }
     let rest = self.block_length[found] - length
     if rest > 0 {
-      let mut spare = -1
+      let mut spare = None
       for slot in 0..<self.block_kind.length() {
         if self.block_kind[slot] is Unused {
-          spare = slot
+          spare = Some(slot)
           break
         }
       }
-      guard spare >= 0 else { return Some(Memory) }
+      guard spare is Some(spare) else { return Some(Memory) }
       self.block_kind[spare] = Free
       self.block_start[spare] = self.block_start[found] + length
       self.block_length[spare] = rest
@@ -242,9 +242,13 @@ pub fn SampleStore::begin(
     }
     self.block_kind[found] = Live
   }
-  self.pending_entry = entry
+  self.pending_entry = Some(entry)
   self.pending_block = found
-  self.pending_start = if found >= 0 { self.block_start[found] } else { 0 }
+  self.pending_start = if found is Some(block) {
+    self.block_start[block]
+  } else {
+    0
+  }
   self.pending_length = length
   self.pending_root = root_pitch
   None
@@ -259,7 +263,9 @@ pub fn SampleStore::write(
   offset : Int32,
   value : Float,
 ) -> Unit {
-  if self.pending_entry >= 0 && offset >= 0 && offset < self.pending_length {
+  if self.pending_entry is Some(_) &&
+    offset >= 0 &&
+    offset < self.pending_length {
     self.memory[self.pending_start + offset] = if value.is_nan() ||
       value.is_inf() {
       0.0
@@ -274,18 +280,16 @@ pub fn SampleStore::write(
 /// registration is pending. A waveform it replaces stays readable by the
 /// players that read it until a scan finds none does.
 pub fn SampleStore::commit(self : SampleStore) -> Bool {
-  let entry = self.pending_entry
-  guard entry >= 0 else { return false }
-  let replaced = self.blocks[entry]
-  if replaced >= 0 {
+  guard self.pending_entry is Some(entry) else { return false }
+  if self.blocks[entry] is Some(replaced) {
     self.block_kind[replaced] = Retired
   }
   self.blocks[entry] = self.pending_block
   self.starts[entry] = self.pending_start
-  self.lengths[entry] = self.pending_length
+  self.lengths[entry] = Some(self.pending_length)
   self.roots[entry] = self.pending_root
-  self.pending_entry = -1
-  self.pending_block = -1
+  self.pending_entry = None
+  self.pending_block = None
   true
 }
 

@@ -154,30 +154,15 @@ fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
 }
 
 ///|
-/// The parameter id of the bus `key` reads, or -1.
-fn bus_id(key : @moondsp.Control) -> Int32 {
-  match key {
-    Gain => CLAP_PARAM_VOICE_GAIN
-    Lpf => CLAP_PARAM_CUTOFF_HZ
-    LpfResonance => CLAP_PARAM_RESONANCE
-    Pan => CLAP_PARAM_PAN
-    _ => -1
-  }
-}
-
-///|
 impl @moondsp.ControlSource for ClapNote with fn value(self, key) {
   match key {
     Note => @moondsp.ControlValue::of(self.key)
     Velocity => @moondsp.ControlValue::of(self.velocity)
-    _ => {
-      let id = bus_id(key)
-      if id >= 0 {
-        @moondsp.ControlValue::of(self.params[id])
-      } else {
-        @moondsp.ControlValue::absent()
-      }
-    }
+    Gain => @moondsp.ControlValue::of(self.params[CLAP_PARAM_VOICE_GAIN])
+    Lpf => @moondsp.ControlValue::of(self.params[CLAP_PARAM_CUTOFF_HZ])
+    LpfResonance => @moondsp.ControlValue::of(self.params[CLAP_PARAM_RESONANCE])
+    Pan => @moondsp.ControlValue::of(self.params[CLAP_PARAM_PAN])
+    _ => @moondsp.ControlValue::absent()
   }
 }
 

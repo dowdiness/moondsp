@@ -15,6 +15,7 @@ pub struct Player {
   priv right : @moondsp.AudioBuffer
   priv mut gain : Double
   priv mut session : Session
+  priv mut last_sanitized_count : Int32
 }
 
 ///|
@@ -43,6 +44,7 @@ pub fn Player::Player(
     right: @moondsp.AudioBuffer::filled(size),
     gain: 0.5,
     session: Empty,
+    last_sanitized_count: 0,
   }
 }
 
@@ -144,14 +146,18 @@ pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Why `Player(ctx, sounds)` refuses.
-#derive(Eq, Debug)
+#derive(Debug)
 pub suberror SetupError {
   /// The scheduler cannot run the context's sample rate and block size.
   UnsupportedFormat
   /// A drum's template makes no voice pool.
   InvalidDrum(@score.Drum, @moondsp.VoicePoolError)
+  /// An instrument's graph refuses a field of its voice.
+  InvalidInstrumentGraph(@score.Instrument, @moondsp.GraphDocumentError)
   /// An instrument's template makes no voice pool.
   InvalidInstrument(@score.Instrument, @moondsp.VoicePoolError)
+  /// The sampler's graph refuses a field of its voice.
+  InvalidSamplerGraph(@moondsp.GraphDocumentError)
   /// The sampler's voice makes no voice pool.
   InvalidSampler(@moondsp.VoicePoolError)
 }
@@ -162,8 +168,12 @@ pub fn SetupError::message(self : SetupError) -> String {
     UnsupportedFormat => "the player cannot run this sample rate and block size"
     InvalidDrum(drum, error) =>
       "the \{drum.name()} drum makes no voice pool: \{error}"
+    InvalidInstrumentGraph(instrument, error) =>
+      "the \{instrument.name()} instrument's graph refuses its voice: \{error}"
     InvalidInstrument(instrument, error) =>
       "the \{instrument.name()} instrument makes no voice pool: \{error}"
+    InvalidSamplerGraph(error) =>
+      "the sampler's graph refuses its voice: \{error}"
     InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
   }
 }
@@ -442,6 +452,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
   let right = self.right
   left.fill(0.0)
   right.fill(0.0)
+  self.last_sanitized_count = 0
   match self.session {
     Empty | Ready(_) | Paused(_) => return None
     Fault(reason) => return Some(reason)
@@ -468,8 +479,8 @@ pub fn Player::process(self : Player) -> FaultReason? {
     left.set(i, (left.get(i) + self.wet_left.get(i)) * self.gain)
     right.set(i, (right.get(i) + self.wet_right.get(i)) * self.gain)
   }
-  ignore(@moondsp.sanitize_buffer(left, size))
-  ignore(@moondsp.sanitize_buffer(right, size))
+  self.last_sanitized_count = @moondsp.sanitize_buffer(left, size) +
+    @moondsp.sanitize_buffer(right, size)
   if self.session is Playing(score) {
     match self.scheduler.song_end() {
       Ahead => ()
@@ -478,6 +489,13 @@ pub fn Player::process(self : Player) -> FaultReason? {
     }
   }
   None
+}
+
+///|
+/// Number of non-finite samples, of both channels, replaced with 0.0 during
+/// the most recent `process` call. Returns 0 if output was clean.
+pub fn Player::last_sanitized_count(self : Player) -> Int32 {
+  self.last_sanitized_count
 }
 
 ///|

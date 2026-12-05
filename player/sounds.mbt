@@ -74,9 +74,11 @@ pub(all) struct NoteVoice {
 /// The oscillator, adsr, low-pass, high-pass, envelope gain, voice gain and
 /// output nodes in order; the pitch binds directly to the oscillator's
 /// frequency: a constant -> oscillator_from path crackled on sustained notes.
-fn NoteVoice::graph(self : NoteVoice) -> @moondsp.GraphDocument {
-  // Constant, distinct names and references: the document is always valid.
-  try! @moondsp.GraphDocument::of([
+/// Raises the field the document refuses.
+fn NoteVoice::graph(
+  self : NoteVoice,
+) -> @moondsp.GraphDocument raise @moondsp.GraphDocumentError {
+  @moondsp.GraphDocument::of([
     ("osc", @moondsp.DspNode::oscillator(self.waveform, 440.0)),
     (
       "env",
@@ -145,7 +147,10 @@ fn envelope_and_filter_controls() -> Array[
 ///|
 /// The voice's graph, bound to the voice frame, its pitch on the oscillator's
 /// frequency, the gate of its envelope, and its envelope and filter controls.
-pub fn NoteVoice::template(self : NoteVoice) -> NoteTemplate {
+/// Raises the field its graph refuses.
+pub fn NoteVoice::template(
+  self : NoteVoice,
+) -> NoteTemplate raise @moondsp.GraphDocumentError {
   let bindings = voice_frame_bindings()
   bindings.push(
     @moondsp.ControlBinding::graph(
@@ -183,9 +188,11 @@ pub(all) struct SamplerVoice {
 /// The `NoteVoice` layout with a sample player named `sample`: `env` is the
 /// ADSR, `lpf` the low-pass and `hpf` the high-pass. Each note sets the
 /// player's sample and pitch.
-fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
-  // Constant, distinct names and references: the document is always valid.
-  try! @moondsp.GraphDocument::of([
+/// Raises the field the document refuses.
+fn SamplerVoice::graph(
+  self : SamplerVoice,
+) -> @moondsp.GraphDocument raise @moondsp.GraphDocumentError {
+  @moondsp.GraphDocument::of([
     (
       "sample",
       @moondsp.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
@@ -233,11 +240,13 @@ fn SamplerVoice::graph(self : SamplerVoice) -> @moondsp.GraphDocument {
 ///|
 /// The one pool every sample plays on (ADR-0026). A note's sample number
 /// and MIDI pitch, which the scheduler sets from its `Play` sound, are the
-/// player's sample and pitch.
+/// player's sample and pitch. Raises the field `voice`'s graph refuses, or
+/// why its template makes no pool.
 fn make_sample_pool(
   voice : SamplerVoice,
   ctx : @moondsp.DspContext,
-) -> @moondsp.VoicePool raise @moondsp.VoicePoolError {
+) -> @moondsp.VoicePool raise SetupError {
+  let graph = voice.graph() catch { error => raise InvalidSamplerGraph(error) }
   let bindings = voice_frame_bindings()
   bindings.append(envelope_and_filter_controls())
   bindings.append([
@@ -269,10 +278,12 @@ fn make_sample_pool(
     @moondsp.ControlBinding::gate(key=Gate, node="env"),
   ])
   @moondsp.VoicePool(
-    bound(@moondsp.AnalyzedGraph::analyze(voice.graph()), bindings),
+    bound(@moondsp.AnalyzedGraph::analyze(graph), bindings),
     ctx,
     max_voices=voice.voices,
-  )
+  ) catch {
+    error => raise InvalidSampler(error)
+  }
 }
 
 ///|
@@ -283,8 +294,8 @@ pub(all) struct Sounds {
   /// reaches.
   drum : (@score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control]
   /// The template each instrument plays notes on; `NoteVoice::template`
-  /// makes the standard one.
-  instrument : (@score.Instrument) -> NoteTemplate
+  /// makes the standard one. Raises the field its graph refuses.
+  instrument : (@score.Instrument) -> NoteTemplate raise @moondsp.GraphDocumentError
   /// The voice every sample plays on.
   sampler : SamplerVoice
 }
@@ -309,16 +320,16 @@ fn scheduler_with_sounds(
     )
   })
   let instrument_pools = instruments.map(instrument => {
-    let template = (sounds.instrument)(instrument)
+    let template = (sounds.instrument)(instrument) catch {
+      error => raise InvalidInstrumentGraph(instrument, error)
+    }
     pools.add(
       @moondsp.VoicePool(template.template, ctx, max_voices=template.voices) catch {
         error => raise InvalidInstrument(instrument, error)
       },
     )
   })
-  let sampler = make_sample_pool(sounds.sampler, ctx) catch {
-    error => raise InvalidSampler(error)
-  }
+  let sampler = make_sample_pool(sounds.sampler, ctx)
   let sampler_pool = pools.add(sampler)
   // `all()` lists every constructor, so each search finds its sound.
   let route = (sound : @score.Sound) => {
