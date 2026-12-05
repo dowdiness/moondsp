@@ -355,3 +355,116 @@ test "a position is reachable exactly when its ticks fit the transport" {
     true
   })
 }
+
+///|
+test "at 48 kHz and 120 BPM a sixteenth is exactly 6000 samples and a bar 96000" {
+  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
+  for step in 0L..<=64L {
+    let position = @pattern.Rational(step, 16L)
+    assert_eq(clock.sample_at(position).unwrap(), step * 6000L)
+    assert_true(clock.position(step * 6000L) == position)
+  }
+  assert_true(clock.position(96000L) == @pattern.Rational::from_int(1))
+}
+
+///|
+test "a clock starts, and resets to, sample zero at position zero keeping its tempo" {
+  let tempo = @transport.Tempo(97.5)
+  let clock = @transport.Clock::at_start(tempo, 44100.0)
+  assert_eq(clock.sample(), 0L)
+  assert_true(clock.now() == @pattern.Rational::from_int(0))
+  assert_eq((clock.position_num(), clock.position_den()), (0L, 1L))
+  assert_eq(clock.cycle_position(), 0.0)
+  assert_eq(clock.sample_at(@pattern.Rational::from_int(0)).unwrap(), 0L)
+  let moved = advanced(clock.with_tempo(clock.tempo()), 12345U)
+  let reset = moved.reset()
+  assert_true(reset == clock)
+  assert_eq(moved.sample(), 12345L)
+}
+
+///|
+test "prop: a position converts to the first sample at which the clock reaches it" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt32, UInt32)) => {
+    let (rate, milli, count, num, den) = values
+    let clock = advanced(
+      @transport.Clock::at_start(
+        millibeats((milli % 1000000U).reinterpret_as_int() + 1),
+        ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
+      ),
+      count % 100000000U,
+    )
+    let den = (den % 1000U).to_uint64().reinterpret_as_int64() + 1L
+    let position = clock.now() +
+      @pattern.Rational(
+        (num % 2000001U).to_uint64().reinterpret_as_int64() - 1000000L,
+        den,
+      )
+    let sample = clock.sample_at(position).unwrap()
+    if sample >= 0L {
+      assert_true(clock.position(sample) >= position)
+    }
+    if sample >= 1L {
+      assert_true(clock.position(sample - 1L) < position)
+    }
+    true
+  })
+}
+
+///|
+test "prop: a tempo change keeps the sample and position and retimes only what follows" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt32, UInt32)) => {
+    let (rate, milli, count, next, ahead) = values
+    let rate = (rate % 384000U).reinterpret_as_int() + 1
+    let clock = advanced(
+      @transport.Clock::at_start(
+        millibeats((milli % 1000000U).reinterpret_as_int() + 1),
+        rate.to_double(),
+      ),
+      count % 100000000U,
+    )
+    let before = (clock.sample(), clock.now(), clock.tempo())
+    let next = (next % 1000000U).reinterpret_as_int() + 1
+    let changed = clock.with_tempo(millibeats(next))
+    assert_true((clock.sample(), clock.now(), clock.tempo()) == before)
+    assert_eq(changed.sample(), clock.sample())
+    assert_true(changed.now() == clock.now())
+    assert_eq(changed.tempo().bpm(), next.to_double() / 1000.0)
+    let ahead = (ahead % 1000000U).to_uint64().reinterpret_as_int64()
+    assert_true(
+      changed.position(clock.sample() + ahead) ==
+      clock.now() +
+      @pattern.Rational(ahead * next.to_int64(), rate.to_int64() * 240000L),
+    )
+    true
+  })
+}
+
+///|
+test "a position converts on the current tempo, not the clock's history" {
+  let clock = advanced(
+    @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0),
+    96000U,
+  )
+  let slower = clock.with_tempo(@transport.Tempo(60.0))
+  // At 120 BPM sample 48000 was half a cycle; the current tempo says 3/4.
+  assert_true(slower.position(48000L) == @pattern.Rational(3L, 4L))
+  assert_eq(slower.sample_at(@pattern.Rational(1L, 2L)).unwrap(), 0L)
+}
+
+///|
+test "sample rates and samples outside their domains raise" {
+  let tempo = @transport.Tempo(120.0)
+  for sr in [-48000.0, 0.999, 1.0 / 0.0, -1.0 / 0.0] {
+    assert_true(
+      (Ok(@transport.Clock::at_start(tempo, sr)) catch { e => Err(e) })
+      is Err(InvalidSampleRate),
+    )
+  }
+  for sr in [1.0, 384000.0] {
+    assert_eq(@transport.Clock::at_start(tempo, sr).sample(), 0L)
+  }
+  let clock = @transport.Clock::at_start(tempo, 48000.0)
+  assert_true(
+    (Ok(clock.position(-1L)) catch { e => Err(e) }) is Err(TimeOutOfRange),
+  )
+}
