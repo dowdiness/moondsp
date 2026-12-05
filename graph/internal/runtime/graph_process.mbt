@@ -97,7 +97,7 @@ fn CompiledNode::run(
         until,
         rate,
       )
-    Noise(noise) => noise_run(noise, lanes[out], from, until)
+    Noise(noise~, ..) => noise_run(noise, lanes[out], from, until)
     SamplePlayer(number~, pitch~, speed~, begin~, end~, player~) =>
       sample_player_run(
         player,

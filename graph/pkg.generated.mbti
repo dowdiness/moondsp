@@ -61,6 +61,7 @@ pub impl Show for GraphTopologyQueueError
 pub(all) suberror TopologyControllerError {
   Bindings(ControlBindingError)
   Compile(@vocab.GraphCompileError)
+  HotSwap(@vocab.HotSwapError)
 }
 pub fn TopologyControllerError::output(Self, &Logger) -> Unit
 pub fn TopologyControllerError::to_repr(Self) -> @debug.Repr
@@ -199,8 +200,9 @@ pub fn[K] Dsp::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 type DspHotSwap[K]
 pub fn[K] DspHotSwap::channels(Self[K]) -> @vocab.Channels
-pub fn[K] DspHotSwap::from_graph(Dsp[K], crossfade_samples? : Int32) -> Self[K]
+pub fn[K] DspHotSwap::from_graph(Dsp[K], crossfade_samples? : Int32) -> Self[K] raise @vocab.HotSwapError
 pub fn[K] DspHotSwap::last_rejection(Self[K]) -> GraphRejection[K]?
+pub fn[K] DspHotSwap::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] DspHotSwap::left(Self[K]) -> @dsp.BufferView
 pub fn[K] DspHotSwap::process(Self[K], @dsp.DspContext) -> Unit
 pub fn[K : Eq] DspHotSwap::queue_swap(Self[K], Dsp[K]) -> Unit raise @vocab.HotSwapQueueError
@@ -241,6 +243,7 @@ pub struct DspTopologyController[K] {
 pub fn[K] DspTopologyController::channels(Self[K]) -> @vocab.Channels
 pub fn[K : Eq] DspTopologyController::from_document(GraphDocument, Array[ControlBinding[K]], @dsp.DspContext, crossfade_samples? : Int32, channels? : @vocab.Channels) -> Self[K] raise TopologyControllerError
 pub fn[K] DspTopologyController::last_rejection(Self[K]) -> GraphRejection[K]?
+pub fn[K] DspTopologyController::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] DspTopologyController::left(Self[K]) -> @dsp.BufferView
 pub fn[K] DspTopologyController::process(Self[K], @dsp.DspContext) -> Unit
 pub fn[K : Eq] DspTopologyController::queue_topology_edit(Self[K], GraphTopologyEdit) -> Unit raise GraphTopologyQueueError
@@ -367,6 +370,8 @@ pub using @vocab {type GraphCompileError}
 pub using @vocab {type GraphParam}
 
 pub using @vocab {type GraphTopologyInputSlot}
+
+pub using @vocab {type HotSwapError}
 
 pub using @vocab {type HotSwapQueueError}
 

@@ -45,3 +45,22 @@ pub impl Show for HotSwapQueueError with fn output(self, logger) {
 
 ///|
 pub extend HotSwapQueueError with Show::{to_string, output}
+
+///|
+/// Why a hot swap cannot be made.
+#derive(Debug)
+pub(all) suberror HotSwapError {
+  /// A crossfade of a negative number of samples.
+  NegativeCrossfade(Int32)
+}
+
+///|
+pub extend HotSwapError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub impl Show for HotSwapError with fn output(self, logger) {
+  logger.write_string(@debug.to_string(self))
+}
+
+///|
+pub extend HotSwapError with Show::{to_string, output}

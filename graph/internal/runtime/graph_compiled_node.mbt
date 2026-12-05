@@ -1,6 +1,6 @@
 ///|
 /// A node's runtime state. Its parameters are fields of its own, which
-/// `assign` writes and `reset` restores from the node it was compiled from.
+/// `assign` writes and `reset` restores from the values it was compiled with.
 /// Each input is the input's first lane; a node of `channels` reads and
 /// writes that many lanes from its input's and its own first lane.
 priv enum CompiledNode {
@@ -16,7 +16,7 @@ priv enum CompiledNode {
     waveform~ : @dsp.Waveform,
     osc~ : Oscillator,
   )
-  Noise(Noise)
+  Noise(noise~ : Noise, seed~ : UInt32)
   SamplePlayer(
     mut number~ : @dsp.SampleNumber,
     mut pitch~ : Double,
@@ -87,7 +87,7 @@ fn compile_node(
         waveform~,
         osc=Oscillator(),
       )
-    Noise(seed~) => Noise(Noise(seed))
+    Noise(seed~) => Noise(noise=Noise(seed), seed~)
     SamplePlayer(number~, pitch~, speed~, begin~, end~) =>
       SamplePlayer(
         number=@dsp.SampleNumber::or_abort(number),
@@ -245,79 +245,78 @@ fn CompiledNode::assign(
 }
 
 ///|
-/// Clear the running state and restore the parameters of `source`, the node
-/// this was compiled from, at the graph's `sample_rate`. Allocates nothing.
+/// Each compiled node's settable parameters and the values it was compiled
+/// with, flattened in node order: node `k`'s are those at
+/// `[from[k], from[k + 1])`.
+priv struct InitialParams {
+  params : FixedArray[GraphParam]
+  values : FixedArray[Double]
+  from : FixedArray[Int32]
+}
+
+///|
+fn InitialParams::InitialParams(
+  nodes : FixedArray[DspNode[Int32]],
+) -> InitialParams {
+  let params : Array[GraphParam] = []
+  let values : Array[Double] = []
+  let from = FixedArray::make(nodes.length() + 1, 0)
+  for k, node in nodes {
+    for param in @model.all_graph_params {
+      if @model.param_value(node, param) is Some(value) {
+        params.push(param)
+        values.push(value)
+      }
+    }
+    from[k + 1] = params.length()
+  }
+  {
+    params: FixedArray::from_array(params),
+    values: FixedArray::from_array(values),
+    from,
+  }
+}
+
+///|
+/// Restore the parameters `initial` holds for node `index`, which this is,
+/// at the graph's `sample_rate` and clear the running state. Allocates
+/// nothing.
 fn CompiledNode::reset(
   self : CompiledNode,
-  source : DspNode[Int32],
+  initial : InitialParams,
+  index : Int32,
   sample_rate : @dsp.SampleRate,
 ) -> Unit {
-  match (self, source) {
-    (Constant(_) as node, Constant(value~)) => node.value = value
-    (Oscillator(osc~, ..) as node, Oscillator(frequency~, ..)) => {
-      node.step = @dsp.PhaseStep::or_abort(frequency, sample_rate)
-      osc.reset()
-    }
-    (OscillatorFrom(osc~, ..), _) => osc.reset()
-    (Noise(noise), Noise(seed~)) => noise.reset(seed)
-    (
-      SamplePlayer(player~, ..) as node,
-      SamplePlayer(number~, pitch~, speed~, begin~, end~),
-    ) => {
-      node.number = @dsp.SampleNumber::or_abort(number)
-      node.pitch = pitch
-      node.speed = speed
-      node.begin = @dsp.SliceFraction::or_abort(begin)
-      node.end = @dsp.SliceFraction::or_abort(end)
-      player.reset()
-    }
-    (Adsr(env~, ..) as node, Adsr(attack~, decay~, sustain~, release~)) => {
-      node.attack = @dsp.StageLength::or_abort(attack, sample_rate)
-      node.decay = @dsp.StageLength::or_abort(decay, sample_rate)
-      node.sustain = @dsp.SustainLevel::or_abort(sustain)
-      node.release = @dsp.StageLength::or_abort(release, sample_rate)
-      env.set_parameters(
-        attack=node.attack,
-        decay=node.decay,
-        sustain=node.sustain,
-        release=node.release,
-      )
-      env.reset()
-    }
-    (Biquad(channels~, filters~, ..) as node, Biquad(cutoff~, q~, ..)) => {
-      node.cutoff = @dsp.CutoffFrequency::or_abort(cutoff, sample_rate)
-      node.q = @dsp.QFactor::or_abort(q)
+  for at in initial.from[index]..<initial.from[index + 1] {
+    self.assign(initial.params[at], initial.values[at], sample_rate)
+  }
+  match self {
+    Oscillator(osc~, ..) | OscillatorFrom(osc~, ..) => osc.reset()
+    Noise(noise~, seed~) => noise.reset(seed)
+    SamplePlayer(player~, ..) => player.reset()
+    Adsr(env~, ..) => env.reset()
+    Biquad(channels~, filters~, ..) => {
       filters[0].reset()
       if channels is Stereo {
         filters[1].reset()
       }
     }
-    (Delay(channels~, lines~, ..), Delay(delay_time~, feedback~, ..)) => {
-      reset_delay_line(lines[0], delay_time, feedback, sample_rate)
+    Delay(channels~, lines~, ..) => {
+      lines[0].reset()
       if channels is Stereo {
-        reset_delay_line(lines[1], delay_time, feedback, sample_rate)
+        lines[1].reset()
       }
     }
-    (Gain(_) as node, Gain(amount~, ..)) => node.amount = amount
-    (EnvelopeGain(_) as node, Gain(amount~, ..)) => node.amount = amount
-    (Clip(_) as node, Clip(threshold~, ..)) => node.threshold = threshold
-    (Pan(_) as node, Pan(position~, ..)) =>
-      node.position = @dsp.PanPosition::or_abort(position)
-    (Mul(_) | Mix(_) | Output(_) | StereoMixDown(_), _) => ()
-    _ => abort("a node reset from another node kind")
+    Constant(_)
+    | Gain(_)
+    | EnvelopeGain(_)
+    | Mul(_)
+    | Mix(_)
+    | Clip(_)
+    | Output(_)
+    | Pan(_)
+    | StereoMixDown(_) => ()
   }
-}
-
-///|
-fn reset_delay_line(
-  line : DelayLine,
-  delay_time : Double,
-  feedback : Double,
-  sample_rate : @dsp.SampleRate,
-) -> Unit {
-  line.set_feedback(@dsp.FeedbackAmount::or_abort(feedback))
-  line.set_delay_samples(delay_samples(line, delay_time, sample_rate))
-  line.reset()
 }
 
 ///|
@@ -329,7 +328,7 @@ fn CompiledNode::continue_from(self : CompiledNode, old : CompiledNode) -> Unit 
       Oscillator(osc=new, ..)
       | OscillatorFrom(osc=new, ..),
     ) => new.copy_state_from(old)
-    (Noise(old), Noise(new)) => new.copy_state_from(old)
+    (Noise(noise=old, ..), Noise(noise=new, ..)) => new.copy_state_from(old)
     (SamplePlayer(player=old, ..), SamplePlayer(player=new, ..)) =>
       new.copy_state_from(old)
     (Adsr(env=old, ..), Adsr(env=new, ..)) => new.copy_state_from(old)

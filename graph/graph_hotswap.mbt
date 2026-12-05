@@ -12,12 +12,13 @@ struct DspHotSwap[K] {
 }
 
 ///|
-/// Create a hot-swap wrapper around an active compiled graph. Its output
-/// and crossfade buffers are sized by the graph's channel count.
+/// Create a hot-swap wrapper around an active compiled graph, or raise on a
+/// negative `crossfade_samples`. Its output and crossfade buffers are sized
+/// by the graph's channel count.
 pub fn[K] DspHotSwap::from_graph(
   active : Dsp[K],
   crossfade_samples~ : Int32 = 0,
-) -> DspHotSwap[K] {
+) -> DspHotSwap[K] raise HotSwapError {
   {
     raw: @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~),
     active,
@@ -93,6 +94,14 @@ pub fn[K] DspHotSwap::left(self : DspHotSwap[K]) -> BufferView {
 /// one overwrites it.
 pub fn[K] DspHotSwap::right(self : DspHotSwap[K]) -> BufferView {
   self.raw.right().view()
+}
+
+///|
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call, by the graphs it rendered and by the crossfade mixing
+/// them. Returns 0 if output was clean.
+pub fn[K] DspHotSwap::last_sanitized_count(self : DspHotSwap[K]) -> Int32 {
+  self.raw.last_sanitized_count()
 }
 
 ///|

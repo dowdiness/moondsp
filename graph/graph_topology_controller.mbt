@@ -30,6 +30,8 @@ pub(all) suberror TopologyControllerError {
   Bindings(ControlBindingError)
   /// The document's graph does not compile.
   Compile(GraphCompileError)
+  /// The hot swap it plays through cannot be made.
+  HotSwap(HotSwapError)
 }
 
 ///|
@@ -173,7 +175,8 @@ pub struct DspTopologyController[K] {
 ///|
 /// A controller playing `document` with `bindings`, or why there is none.
 /// Given `channels`, a document whose output has another channel count is
-/// rejected; omitted, the output's channel count is inferred.
+/// rejected; omitted, the output's channel count is inferred. A negative
+/// `crossfade_samples` is rejected.
 pub fn[K : Eq] DspTopologyController::from_document(
   document : GraphDocument,
   bindings : Array[ControlBinding[K]],
@@ -189,7 +192,9 @@ pub fn[K : Eq] DspTopologyController::from_document(
   }
   {
     written: WrittenControls(graph.slots.keys.length()),
-    swap: DspHotSwap::from_graph(graph, crossfade_samples~),
+    swap: DspHotSwap::from_graph(graph, crossfade_samples~) catch {
+      error => raise HotSwap(error)
+    },
     bindings: bindings.copy(),
     context,
     document,
@@ -280,6 +285,15 @@ pub fn[K] DspTopologyController::right(
   self : DspTopologyController[K],
 ) -> BufferView {
   self.swap.right()
+}
+
+///|
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call; see `DspHotSwap::last_sanitized_count`.
+pub fn[K] DspTopologyController::last_sanitized_count(
+  self : DspTopologyController[K],
+) -> Int32 {
+  self.swap.last_sanitized_count()
 }
 
 ///|
