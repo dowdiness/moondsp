@@ -101,8 +101,8 @@ pub fn Oscillator::process(
 ) -> Unit {
   let two_pi = 6.283185307179586
   for i in 0..<effective_sample_count(context, output) {
-    output[i] = @math.sin(self.phase * two_pi)
-    self.phase = self.phase + step.turns
+    output.set(i, @math.sin(self.phase * two_pi))
+    self.phase = self.phase + step.turns()
     if self.phase >= 1.0 {
       self.phase = self.phase - 1.0
     }
@@ -853,8 +853,9 @@ Current settable-parameter matrix:
 
 The table is the parameter domains' only statement in code
 (`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
-`GraphDocument::of`/`edit` reject a value outside it at every sample rate
-(`GraphDocumentError::InvalidParamValue`), compile rejects a cutoff not below
+`GraphDocument::of` rejects a value outside it at every sample rate
+(`GraphDocumentError::InvalidParamValue`), `edit` with the edit's index
+(`Topology(index, InvalidParamValue(..))`), compile rejects a cutoff not below
 the compile rate's Nyquist frequency and a delay line longer than 2^24 samples
 at the compile rate, and `write` / `set` / `set_all` reject
 a slot whose converted value lies outside it. A voice applies the same

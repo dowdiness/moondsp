@@ -494,6 +494,10 @@ pub struct VoicePool {
   priv mut envelope : Envelope
   /// A note's onset values, staged by the slots of `template`.
   priv mut onset : ControlBatch[@control.Control]
+  /// Whether the onset `check_note_on` staged is a held note's.
+  priv mut onset_held : Bool
+  /// The staged held note's gate length in seconds (attack plus hold).
+  priv mut onset_seconds : Double
   priv context : DspContext
   priv mut next_allocation_order : Int32
   priv mut last_sanitized_count : Int32
@@ -568,6 +572,8 @@ pub fn VoicePool::VoicePool(
     gate: template.slot(@control.Control::Gate),
     envelope: Envelope::of(template.bindings()),
     onset: onset_batch(template),
+    onset_held: false,
+    onset_seconds: 0.0,
     context,
     next_allocation_order: 0,
     last_sanitized_count: 0,
@@ -697,6 +703,7 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
   controls : C,
 ) -> VoiceControlError? {
   let mut held = false
+  let mut seconds = 0.0
   if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
     let attack = controls.value(Attack).unwrap_or(default_attack)
     let hold = controls.value(Hold).unwrap_or(0.0)
@@ -707,7 +714,10 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
       return Some(self.refusal.held(Hold, hold))
     }
     held = true
+    seconds = attack + hold
   }
+  self.onset_held = held
+  self.onset_seconds = seconds
   // Every prepared voicing compiles the pool's template and shares its
   // slots, so one checks the onset for all.
   let voicing = self.slots[0].prepared
@@ -752,13 +762,8 @@ pub fn[C : @control.ControlSource] VoicePool::note_on(
   if self.check_note_on(controls) is Some(error) {
     return Some(error)
   }
-  let mut held = false
-  let mut seconds = 0.0
-  if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
-    held = true
-    seconds = controls.value(Attack).unwrap_or(default_attack) +
-      controls.value(Hold).unwrap_or(0.0)
-  }
+  let held = self.onset_held
+  let seconds = self.onset_seconds
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
   let keys = voicing.template.bindings().keys()

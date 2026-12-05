@@ -5,7 +5,7 @@
   and `AnalyzedGraph::analyze(GraphDocument)` is the one crossing.
   `StereoDsp` merged into `Dsp` (step 10), compiles raise instead of
   returning `Self?`, and no boundary exception remains. The Context and the
-  signature migration tables record the v0.3.1 change; the Decision,
+  signature migration tables and the Consequences record the v0.3.1 change; the Decision,
   boundary and enforcement sections below describe the current rule.
 - **Date:** 2026-05-17
 - **Source:** [Graph boundary type design](../superpowers/specs/archive/2026-05-17-graph-boundary-type-design.md)
@@ -90,7 +90,7 @@ exceptions.
 
 ## Consequences
 
-**Positive**
+**Positive** (at v0.3.1)
 
 - `optimize_graph` runs exactly once per template, statically enforced.
 - ADR-0003's principle enforced at the type level.
@@ -101,7 +101,7 @@ exceptions.
   reaching parity with BoundVoicePool.
 - Future incr-driven incremental pipeline has a clear stage type.
 
-**Negative**
+**Negative** (at v0.3.1; no boundary exception remains, `VoicePool` raises, and `AnalyzedGraph` derives `Eq`)
 
 - Breaking change across ~530–800 lines (graph + voice + tests).
 - Boundary exceptions remain — principled but not absolute.
