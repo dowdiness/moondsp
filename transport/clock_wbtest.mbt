@@ -28,15 +28,27 @@ test "prop: a tempo is made exactly from 1 through 1000000 millibeats per minute
 }
 
 ///|
-test "prop: product_at_least compares non-negative products exactly" {
-  @qc.quick_check_fn_error((values : (Int64, Int64, Int64, Int64)) => {
-    let (a, b, c, d) = values
-    let (a, b, c, d) = (a & MAX_TIME, b & MAX_TIME, c & MAX_TIME, d & MAX_TIME)
-    assert_eq(
-      product_at_least(a, b, c, d),
-      BigInt::from_int64(a) * BigInt::from_int64(b) >=
-      BigInt::from_int64(c) * BigInt::from_int64(d),
-    )
+test "prop: ceil_ticks rounds a scaled position up, or reports it past the range" {
+  let limit = BigInt::from_int64(MAX_TIME)
+  @qc.quick_check_fn_error((values : (Int64, Int64, UInt32, Bool)) => {
+    let (num, den, rate, small) = values
+    let num = (if small { num % 1000000L } else { num }) & MAX_TIME
+    let den = (den & MAX_TIME) % (if small { 1000L } else { MAX_TIME }) + 1L
+    let scale = ((rate % 384000U).to_uint64().reinterpret_as_int64() + 1L) *
+      240000L
+    let exact = BigInt::from_int64(num) * BigInt::from_int64(scale)
+    let quotient = exact / BigInt::from_int64(den)
+    let ceil = if exact % BigInt::from_int64(den) > 0N {
+      quotient + 1N
+    } else {
+      quotient
+    }
+    let ticks = ceil_ticks(num, den, scale)
+    if ceil <= limit {
+      assert_eq(ticks, ceil.to_int64())
+    } else {
+      assert_eq(ticks, -1L)
+    }
     true
   })
 }

@@ -5,7 +5,7 @@ priv struct ActiveNote {
   handle : @voice.VoiceHandle
   origin : @model.VoiceOrigin
   mut end_sample : Int64
-  musical_end : @pattern.Rational?
+  musical_end : @transport.Reachable?
 }
 
 ///|
@@ -14,7 +14,7 @@ fn ActiveNote::ActiveNote(
   handle~ : @voice.VoiceHandle,
   origin~ : @model.VoiceOrigin,
   end_sample~ : Int64,
-  musical_end~ : @pattern.Rational?,
+  musical_end~ : @transport.Reachable?,
 ) -> ActiveNote {
   { instrument, handle, origin, end_sample, musical_end, }
 }
@@ -70,7 +70,7 @@ pub fn ActiveNotes::push_note(
   handle~ : @voice.VoiceHandle,
   origin~ : @model.VoiceOrigin,
   end_sample~ : Int64,
-  musical_end? : @pattern.Rational,
+  musical_end? : @transport.Reachable,
 ) -> Unit {
   // A stolen voice's old endpoint must not retain another record for its slot.
   for i in 0..<self.notes.length() {
@@ -201,51 +201,14 @@ pub fn ActiveNotes::next_end_sample(self : ActiveNotes, limit : Int64) -> Int64 
 }
 
 ///|
-/// Compute every musical endpoint against a proposed clock without mutating
-/// the retained physical deadlines.
-pub fn[E] ActiveNotes::compute_retime(
+/// Reconvert every musical endpoint, leaving physical deadlines as they are.
+pub fn ActiveNotes::retime(
   self : ActiveNotes,
-  convert : (@pattern.Rational) -> Result[Int64, E],
-) -> Result[Array[Int64?], E] {
-  let deadlines : Array[Int64?] = []
-  for note in self.notes {
-    match note.musical_end {
-      None => deadlines.push(None)
-      Some(end_) =>
-        match convert(end_) {
-          Err(e) => return Err(e)
-          Ok(sample) => deadlines.push(Some(sample))
-        }
-    }
-  }
-  Ok(deadlines)
-}
-
-///|
-/// Apply a previously computed endpoint plan. This method intentionally does
-/// no conversion or validation; callers must preflight every scheduler first.
-pub fn ActiveNotes::apply_retime(
-  self : ActiveNotes,
-  deadlines : Array[Int64?],
+  convert : (@transport.Reachable) -> Int64,
 ) -> Unit {
-  for i in 0..<self.notes.length() {
-    match deadlines[i] {
-      None => ()
-      Some(sample) => self.notes[i].end_sample = sample
+  for note in self.notes {
+    if note.musical_end is Some(end_) {
+      note.end_sample = convert(end_)
     }
   }
-}
-
-///|
-/// Recompute and apply all musical endpoints.
-pub fn[E] ActiveNotes::retime(
-  self : ActiveNotes,
-  convert : (@pattern.Rational) -> Result[Int64, E],
-) -> Result[Unit, E] {
-  let deadlines = match self.compute_retime(convert) {
-    Err(e) => return Err(e)
-    Ok(deadlines) => deadlines
-  }
-  self.apply_retime(deadlines)
-  Ok(())
 }

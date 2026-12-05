@@ -27,7 +27,6 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 pub struct PatternScheduler {
   priv clock : @transport.Clock
   priv block_frames : @transport.BlockFrames
-  priv converted : Ref[Int64]
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
   priv contexts : FixedArray[@moondsp.DspContext]
@@ -64,7 +63,7 @@ pub fn PatternScheduler::PatternScheduler(
   ctx~ : @moondsp.DspContext,
   pools~ : VoicePools,
   route~ : (@score.Sound) -> PoolId,
-) -> PatternScheduler raise @transport.TransportError {
+) -> PatternScheduler raise @transport.SetupError {
   let owner = pools
   let pools = owner.pools.copy()
   let clock = @transport.Clock::at_start(tempo, ctx.sample_rate().hz())
@@ -76,7 +75,6 @@ pub fn PatternScheduler::PatternScheduler(
   {
     clock,
     block_frames,
-    converted: Ref(0L),
     max_query_window,
     contexts: ctx.shorter_blocks(),
     scratch_left: ctx.make_buffer(),
@@ -119,7 +117,7 @@ fn PatternScheduler::start_note(
   self : PatternScheduler,
   onset : Onset,
   sample : Int64,
-) -> @transport.TransportError? {
+) -> @transport.TimeOutOfRange? {
   let { sourced, whole, } = onset
   let event = sourced.event()
   // The pool's bindings decide what each key sets and in which unit.
@@ -141,22 +139,30 @@ fn PatternScheduler::start_note(
   let started = self.started
   let handle = started.handle()
   let gate = started.gate()
-  let refused = match gate {
-    EventEnd => self.clock.sample_at_into(whole.end_, self.converted)
-    AfterSeconds =>
-      physical_gate_end(
-        self.clock,
-        whole.begin,
+  let mut musical_end = None
+  let end_sample = match gate {
+    EventEnd => {
+      guard self.clock.reachable(whole.end_) is Some(end_) else {
+        return Some(@transport.TimeOutOfRange)
+      }
+      musical_end = Some(end_)
+      self.clock.sample_at(end_)
+    }
+    AfterSeconds => {
+      guard self.clock.reachable(whole.begin) is Some(begin) else {
+        return Some(@transport.TimeOutOfRange)
+      }
+      let start = self.clock.sample_at(begin)
+      let samples = physical_samples(
         started.seconds(),
         self.ctx.sample_rate().hz(),
-        self.converted,
       )
+      guard start <= 9223372036854775807L - samples else {
+        return Some(@transport.TimeOutOfRange)
+      }
+      start + samples
+    }
   }
-  if refused is Some(e) {
-    return Some(e)
-  }
-  let end_sample = self.converted.val
-  let musical_end = if gate is AfterSeconds { None } else { Some(whole.end_) }
   self.active_notes.push_note(
     instrument~,
     handle~,
@@ -249,7 +255,7 @@ fn PatternScheduler::process_block(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
-) -> @transport.TransportError? {
+) -> @transport.TimeOutOfRange? {
   let sounding = self.playback_state.sounding_at(num, den)
   self.active_notes.expire_at_sample(self.pools, sample_begin)
   let sample_end = self.clock.sample()
@@ -273,7 +279,10 @@ fn PatternScheduler::process_block(
   self.carried.clear()
   let mut cursor = sample_begin
   if sounding is Some(run) {
-    let arc = @pattern.TimeSpan(@pattern.Rational(num, den), self.clock.now())
+    let arc = @pattern.TimeSpan(
+      @pattern.Rational(num, den),
+      @pattern.Rational(self.clock.position_num(), self.clock.position_den()),
+    )
     let events = run.query(arc)
     if events.length() > 1 {
       events.sort_by(fn(a, b) {
@@ -285,10 +294,10 @@ fn PatternScheduler::process_block(
         continue
       }
       let onset = { sourced, whole, }
-      if self.clock.sample_at_into(whole.begin, self.converted) is Some(e) {
-        return Some(e)
+      guard self.clock.reachable(whole.begin) is Some(begin) else {
+        return Some(@transport.TimeOutOfRange)
       }
-      let start = self.converted.val
+      let start = self.clock.sample_at(begin)
       if start == sample_end {
         self.carried.push(onset)
         continue
@@ -316,7 +325,7 @@ pub fn PatternScheduler::render_block(
   self : PatternScheduler,
   left : @moondsp.AudioBuffer,
   right : @moondsp.AudioBuffer,
-) -> @transport.TransportError? {
+) -> @transport.TimeOutOfRange? {
   self.render_snapshot_outputs(left, right, left, right, false)
 }
 
@@ -328,7 +337,7 @@ pub fn PatternScheduler::render_block_with_send(
   right : @moondsp.AudioBuffer,
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
-) -> @transport.TransportError? {
+) -> @transport.TimeOutOfRange? {
   self.render_snapshot_outputs(left, right, send_left, send_right, true)
 }
 
@@ -348,7 +357,7 @@ fn PatternScheduler::render_snapshot_outputs(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
-) -> @transport.TransportError? {
+) -> @transport.TimeOutOfRange? {
   let sample_begin = self.clock.sample()
   self.last_sanitized_count = 0
   let num = self.clock.position_num()
@@ -386,27 +395,12 @@ fn PatternScheduler::render_snapshot_outputs(
 
 ///|
 /// Convert a note-local physical duration without attaching it to musical tempo.
-fn physical_gate_end(
-  clock : @transport.Clock,
-  onset : @pattern.Rational,
-  seconds : Double,
-  sample_rate : Double,
-  output : Ref[Int64],
-) -> @transport.TransportError? {
-  if clock.sample_at_into(onset, output) is Some(error) {
-    return Some(error)
-  }
-  let start = output.val
+fn physical_samples(seconds : Double, sample_rate : Double) -> Int64 {
   let exact = seconds * sample_rate
   let truncated = exact.to_int64()
-  let samples = if truncated.to_double() < exact {
+  if truncated.to_double() < exact {
     truncated + 1L
   } else {
     truncated
   }
-  if start > 9223372036854775807L - samples {
-    return Some(@transport.TransportError::TimeOutOfRange)
-  }
-  output.val = start + samples
-  None
 }

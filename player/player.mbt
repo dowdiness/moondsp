@@ -59,17 +59,14 @@ pub fn Player::sample_at(
   score : Score,
   position : @pattern.Rational,
 ) -> Int64? {
-  let sample = @transport.Clock::at_start(
+  let clock = @transport.Clock::at_start(
     score.tempo,
     self.context.sample_rate().hz(),
-  ).sample_at(position) catch {
+  ) catch {
     _ => return None
   }
-  if sample >= 0L {
-    Some(sample)
-  } else {
-    None
-  }
+  guard clock.reachable(position) is Some(position) else { return None }
+  Some(clock.sample_at(position))
 }
 
 ///|
@@ -207,7 +204,6 @@ pub suberror UpdateError {
   Admission(AdmissionError)
   RestartRequired
   TooManyRetainedMaterials
-  TransportRange
   Faulted(FaultReason)
 }
 
@@ -218,7 +214,6 @@ pub fn UpdateError::message(self : UpdateError) -> String {
     RestartRequired => "song layout changed; restart required"
     TooManyRetainedMaterials =>
       "playback would retain more than 256 material entries; wait for their boundaries or Restart"
-    TransportRange => "tempo change exceeds transport range"
     Faulted(reason) => reason.message()
   }
 }
@@ -235,21 +230,6 @@ pub fn PlayError::message(self : PlayError) -> String {
   match self {
     NoSong => "no Current song; update source before Play"
     Faulted(reason) => reason.message()
-  }
-}
-
-///|
-#derive(Eq, Debug)
-pub suberror TempoError {
-  Unfit(FitError)
-  TransportRange
-}
-
-///|
-pub fn TempoError::message(self : TempoError) -> String {
-  match self {
-    Unfit(error) => error.message()
-    TransportRange => "tempo change exceeds transport range"
   }
 }
 
@@ -382,7 +362,6 @@ fn Player::continue_score(
     ArrangementChanged => raise RestartRequired
     Unfit(error) => raise Admission(AdmissionError::Unfit(error))
     MaterialLimit => raise TooManyRetainedMaterials
-    Transport(_) => raise TransportRange
   }
 }
 
@@ -516,13 +495,10 @@ pub fn Player::right_sample(self : Player, index : Int32) -> Double {
 pub fn Player::set_tempo(
   self : Player,
   tempo : @transport.Tempo,
-) -> Unit raise TempoError {
+) -> Unit raise FitError {
   self.session = match self.session {
     Empty | Fault(_) as session => {
-      self.scheduler.set_tempo(tempo) catch {
-        Unfit(error) => raise TempoError::Unfit(error)
-        Transport(_) => raise TransportRange
-      }
+      self.scheduler.set_tempo(tempo)
       session
     }
     Playing(score) => Playing(score.at_tempo(tempo))
@@ -537,13 +513,9 @@ pub fn Player::set_tempo(
 fn AcceptedScore::at_tempo(
   self : AcceptedScore,
   tempo : @transport.Tempo,
-) -> AcceptedScore raise TempoError {
-  let start = self.start.with_tempo(tempo) catch {
-    error => raise TempoError::Unfit(error)
-  }
-  start.retime() catch {
-    _ => raise TransportRange
-  }
+) -> AcceptedScore raise FitError {
+  let start = self.start.with_tempo(tempo)
+  start.retime()
   { ..self, start, }
 }
 

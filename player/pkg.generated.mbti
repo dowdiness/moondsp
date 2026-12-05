@@ -53,18 +53,10 @@ pub suberror StartError {
 pub fn StartError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub suberror TempoError {
-  Unfit(@scheduler.FitError)
-  TransportRange
-}
-pub fn TempoError::message(Self) -> String
-
-#derive(Eq, @debug.Debug)
 pub suberror UpdateError {
   Admission(AdmissionError)
   RestartRequired
   TooManyRetainedMaterials
-  TransportRange
   Faulted(FaultReason)
 }
 pub fn UpdateError::message(Self) -> String
@@ -148,7 +140,7 @@ pub fn Player::right_sample(Self, Int32) -> Double
 pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Bool
-pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise TempoError
+pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::skipped_materials(Self) -> Int32
 pub fn Player::state(Self) -> PlayState
 pub fn Player::update(Self, Score) -> Unit raise UpdateError

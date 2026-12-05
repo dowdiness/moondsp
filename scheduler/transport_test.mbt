@@ -211,26 +211,6 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
 }
 
 ///|
-test "set_tempo rejects atomically when an endpoint is unrepresentable" {
-  let (sched, _, left, right) = transport_fixture()
-  sched.set_tempo(@transport.Tempo(0.001))
-  let endpoint = @pattern.Rational(100000000L, 10000019L * 100000003L)
-  sched.accept_playback_snapshot(
-    single_span(@pattern.Rational::from_int(0), endpoint),
-  )
-  assert_true(sched.render_block(left, right) is None)
-  assert_eq(sched.active_note_count(), 1)
-  let before = sched.cycle_position()
-  let tempo = @transport.Tempo(1000.0)
-  assert_true(
-    (Ok(sched.set_tempo(tempo)) catch { e => Err(e) })
-    is Err(Transport(TimeOutOfRange)),
-  )
-  @debug.assert_eq(sched.bpm(), 0.001)
-  assert_true(sched.cycle_position() == before)
-}
-
-///|
 test "physical envelope lasts thirteen seconds across a tempo change" {
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   let control = @pattern.ControlMap::empty()
@@ -510,7 +490,7 @@ test "fit is checked from the snapshot: repetition and finite end" {
   sched.accept_playback_snapshot(repeating)
   assert_true(
     (Ok(sched.set_tempo(fast)) catch { e => Err(e) })
-    is Err(Unfit(RepeatShorterThanBlock)),
+    is Err(RepeatShorterThanBlock),
   )
   assert_eq(sched.bpm(), 120.0)
 }

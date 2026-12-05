@@ -313,13 +313,20 @@ test "prop: a restart plays what a fresh sequencer plays; a stopped one plays no
     let lengths = lengths(raw)
     let until = config.until(20000L)
     let sequencer = config.started()
-    for i in 0..<=(before % 8U).reinterpret_as_int() {
+    let last = (before % 8U).reinterpret_as_int()
+    for i in 0..<=last {
       let frames = @transport.BlockFrames::BlockFrames(
         lengths[i % lengths.length()],
       )
       assert_true(sequencer.begin_block(frames) is None)
-      for _ in 0..<(reads % 4U).reinterpret_as_int() {
-        ignore(sequencer.next_onset())
+      if i < last {
+        while sequencer.next_onset() is Some(_) {
+
+        }
+      } else {
+        for _ in 0..<(reads % 4U).reinterpret_as_int() {
+          ignore(sequencer.next_onset())
+        }
       }
     }
     sequencer.stop()
@@ -335,20 +342,18 @@ test "prop: a restart plays what a fresh sequencer plays; a stopped one plays no
 }
 
 ///|
-test "prop: an onset left unread plays at the first sample of the block that reads it" {
+test "prop: a block is refused until the last one is read to its end, and no onset plays late" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32], Array[UInt32]),
   ) => {
     let (rate, milli, steps, rests, raw, limits) = values
     let config = config(rate, milli, steps, rests)
     let lengths = lengths(raw)
+    let limits = if limits.is_empty() { [3U] } else { limits }
     let until = config.until(20000L)
-    let pending = config.expected(until)
     let sequencer = config.started()
     let trace = []
-    let expected = []
     let mut sample = 0L
-    let mut next = 0
     for i = 0; sample < until; i = i + 1 {
       let wanted = lengths[i % lengths.length()].to_int64()
       let length = (if wanted < until - sample {
@@ -356,29 +361,28 @@ test "prop: an onset left unread plays at the first sample of the block that rea
       } else {
         until - sample
       }).to_int()
-      let end_ = sample + length.to_int64()
-      let limit = if end_ >= until || limits.is_empty() {
-        pending.length()
-      } else {
-        (limits[i % limits.length()] % 4U).reinterpret_as_int()
+      let frames = @transport.BlockFrames::BlockFrames(length)
+      assert_true(sequencer.begin_block(frames) is None)
+      let mut ended = false
+      for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {
+        match sequencer.next_onset() {
+          Some(payload) =>
+            trace.push((sample + sequencer.onset_offset().to_int64(), payload))
+          None => {
+            ended = true
+            break
+          }
+        }
       }
-      assert_true(
-        sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
-        is None,
-      )
-      for _ in 0..<limit {
-        guard next < pending.length() && pending[next].0 < end_ else { break }
-        let (at, payload) = pending[next]
-        expected.push((if at < sample { sample } else { at }, payload))
-        next += 1
+      if !ended {
+        assert_eq(sequencer.begin_block(frames), Some(OnsetsUnread))
       }
-      for _ in 0..<limit {
-        guard sequencer.next_onset() is Some(payload) else { break }
+      while sequencer.next_onset() is Some(payload) {
         trace.push((sample + sequencer.onset_offset().to_int64(), payload))
       }
-      sample = end_
+      sample += length.to_int64()
     }
-    assert_eq(trace, expected)
+    assert_eq(trace, config.expected(until))
     true
   })
 }
