@@ -66,16 +66,10 @@ println("debug: \{value}")     // allocates String, calls FFI
 ### 1.4 Audio-Safe Patterns
 
 ```moonbit
-// Pattern: Shared execution context — sample rate + block size only.
-// Constructed once on the main thread, passed by value to every per-block
-// process() call on the audio thread. Labelled args avoid argument-order
-// confusion between the two Doubles a positional API would expose.
-pub struct DspContext {
-  sample_rate : Double
-  block_size : Int
-
-  fn new(sample_rate~ : Double, block_size~ : Int) -> DspContext
-}
+// Pattern: Shared execution context, parsed once off the audio thread and
+// passed to every per-block process() call. Its constructor raises for a
+// sample rate or block size outside their domains.
+let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
 
 // Pattern: Pre-allocate buffers at initialization time, never in the hot path.
 // In moondsp these live as AudioBuffer wrappers around FixedArray[Double];
@@ -97,17 +91,18 @@ struct Oscillator {
 // This function allocates NOTHING — only reads/writes mut fields and
 // AudioBuffer slots. Labels name all call-site values whose position would
 // otherwise be easy to swap.
+// The phase step is parsed once (`PhaseStep(freq_hz, sample_rate)` raises
+// outside its domain), so the loop never checks it.
 pub fn Oscillator::process(
   self : Oscillator,
   context~ : DspContext,
   output~ : AudioBuffer,
-  freq_hz~ : Double,
+  step~ : PhaseStep,
 ) -> Unit {
-  let phase_inc = freq_hz / context.sample_rate()
   let two_pi = 6.283185307179586
-  for i in 0..<output.length() {
+  for i in 0..<effective_sample_count(context, output) {
     output[i] = @math.sin(self.phase * two_pi)
-    self.phase = self.phase + phase_inc
+    self.phase = self.phase + step.turns
     if self.phase >= 1.0 {
       self.phase = self.phase - 1.0
     }
@@ -661,8 +656,8 @@ The current repository already implements:
 
 - a compiled graph path: `DspNode` authoring graphs compile into an opaque
   `Dsp`, including explicit `Mono -> Stereo -> Mono` subgraphs through
-  `Pan` and `StereoMixDown`, plus supported mono feedback cycles through
-  automatic `z^-1` back-edge insertion
+  `Pan` and `StereoMixDown`, plus feedback cycles of either channel count
+  through automatic `z^-1` back-edge insertion
 - one graph type for every output channel count: `Dsp::channels()` is the
   count compile inferred. The graph owns its output: `process(context)`
   renders one block of the context's block size into it, and `left()` and
@@ -700,8 +695,9 @@ The current repository already implements:
   - unreachable nodes
   - a node given the wrong channel count (`WrongChannels`)
   - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
-  - a `Biquad` cutoff at or above the Nyquist frequency of the compile rate
-    (`InvalidParamValue`); `GraphDocument::of` and `GraphDocument::edit`
+  - a `Biquad` cutoff at or above the Nyquist frequency of the compile rate,
+    or a `Delay` whose line would hold more than 2^24 samples at the compile
+    rate (`InvalidParamValue`); `GraphDocument::of` and `GraphDocument::edit`
     already reject every other value outside its domain (the table below),
     such as a non-finite constant, an `Adsr` sustain above 1, or a `Delay`
     feedback outside the live supported range
@@ -718,6 +714,7 @@ Current graph node support:
 - `Oscillator`
 - `oscillator_from(input, …)`: reads its frequency per sample from a named input
 - `Noise`
+- `SamplePlayer`
 - `Adsr`
 - `Biquad`
 - `Delay`
@@ -844,12 +841,12 @@ Current settable-parameter matrix:
 | `SamplePlayer` | `Number`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
 | `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite with a finite reciprocal |
-| `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
+| `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` | `Amount` | Finite gain only |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
 | `Clip` | `Threshold` | Positive finite threshold only |
-| `Pan` | `Position` | Pan position in `[-1, 1]` only: a document with a pan outside it fails analysis naming the node |
+| `Pan` | `Position` | Pan position in `[-1, 1]` only: `GraphDocument::of` refuses a pan outside it, naming the node |
 | `StereoMixDown` | none | Fixed equal-weight fold-down: `0.5 * (left + right)` |
 | `Output` | none | No runtime params |
 
@@ -857,7 +854,8 @@ The table is the parameter domains' only statement in code
 (`@model.param_domain`, using the parse rules of the `@dsp` parameter types).
 `GraphDocument::of`/`edit` reject a value outside it at every sample rate
 (`GraphDocumentError::InvalidParamValue`), compile rejects a cutoff not below
-the compile rate's Nyquist frequency, and `write` / `set` / `set_all` reject
+the compile rate's Nyquist frequency and a delay line longer than 2^24 samples
+at the compile rate, and `write` / `set` / `set_all` reject
 a slot whose converted value lies outside it. A voice applies the same
 domains: a note whose onset value puts a target outside its domain is
 rejected whole, so `note("60").lpf(30000)` at 48 kHz plays nothing, and a
@@ -1303,8 +1301,8 @@ Current limits:
   - the browser proof also applies a live runtime gain control while the insert
     crossfade is already in flight, and Playwright checks that the mixed block
     reflects the mirrored control on both the active and pending rebuilt graphs
-  - stereo parity exists through a dedicated stereo `DspTopologyController`
-    browser proof path, with Playwright
+  - stereo parity exists through a stereo `DspTopologyController` browser
+    proof path, with Playwright
     checking the mixed and settled channel-shape transition from a queued
     stereo topology edit
   - the stereo browser proof also applies a live runtime level control while
