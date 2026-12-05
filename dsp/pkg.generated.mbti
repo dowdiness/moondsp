@@ -287,6 +287,15 @@ pub struct SampleRate {
 pub fn SampleRate::SampleRate(Double) -> Self raise DspValueError
 pub fn SampleRate::hz(Self) -> Double
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SampleRegistrationError {
+  Limit(SampleLimit)
+  NotFinite
+}
+pub fn SampleRegistrationError::equal(Self, Self) -> Bool
+pub fn SampleRegistrationError::not_equal(Self, Self) -> Bool
+pub fn SampleRegistrationError::to_repr(Self) -> @debug.Repr
+
 pub struct SampleStore {
   // private fields
 }
@@ -298,8 +307,18 @@ pub fn SampleStore::commit(Self) -> Bool
 pub fn SampleStore::end_scan(Self) -> Unit
 pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, Int32) -> Bool
-pub fn SampleStore::register(Self, Int32, FixedArray[Float], root_pitch~ : Double) -> SampleLimit?
-pub fn SampleStore::write(Self, Int32, Float) -> Unit
+pub fn SampleStore::register(Self, Int32, FixedArray[Float], root_pitch~ : Double) -> SampleRegistrationError?
+pub fn SampleStore::write(Self, Int32, Float) -> SampleWriteError?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SampleWriteError {
+  NoRegistration
+  Offset
+  NotFinite
+}
+pub fn SampleWriteError::equal(Self, Self) -> Bool
+pub fn SampleWriteError::not_equal(Self, Self) -> Bool
+pub fn SampleWriteError::to_repr(Self) -> @debug.Repr
 
 pub struct SliceFraction {
   // private fields

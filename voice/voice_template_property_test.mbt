@@ -343,7 +343,17 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
       _ => None
     }
     let start = @voice.NoteStart()
+    let sounding = pool.active_voice_count()
+    let checked = pool.check_note_on(controls)
+    let checked_rejection = pool.last_rejection()
+    guard pool.active_voice_count() == sounding && start.handle().slot() == -1 else {
+      return false
+    }
     let result = pool.note_on(controls, start)
+    guard checked == result &&
+      (result is None || same_refusal(checked_rejection, pool.last_rejection())) else {
+      return false
+    }
     let as_modelled = match hold {
       Some(hold) if full => {
         let attack = attack.unwrap_or(default_attack)

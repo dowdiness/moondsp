@@ -21,6 +21,7 @@ pub(all) suberror SampleRefused {
   NotMono(Int32)
   OtherRate(Int32)
   Limit(@score.Sample, @dsp.SampleLimit)
+  NotFinite(@score.Sample)
 }
 pub fn SampleRefused::to_repr(Self) -> @debug.Repr
 pub impl Show for SampleRefused

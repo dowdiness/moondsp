@@ -89,6 +89,7 @@ pub fn VoicePool::active_voice_count(Self) -> Int32
 pub fn VoicePool::apply_voice_control(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
 pub fn VoicePool::apply_voice_controls(Self, VoiceHandle, @graph.ControlBatch[@control.Control]) -> VoiceControlError?
 pub fn VoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
+pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> VoiceControlError?
 pub fn VoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
 pub fn VoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
 pub fn VoicePool::kill(Self, VoiceHandle) -> VoiceControlError?

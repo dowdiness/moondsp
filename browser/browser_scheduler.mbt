@@ -223,8 +223,10 @@ pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
 }
 
 ///|
-/// Write sample `offset` of the waveform being loaded.
-pub fn sample_load_write(offset : Int32, value : Float) -> Unit {
+/// Write sample `offset` of the waveform being loaded. Returns 0, or what
+/// refused it: 1 nothing being loaded, 2 an offset outside the waveform, 3
+/// a non-finite value, 4 no store.
+pub fn sample_load_write(offset : Int32, value : Float) -> Int32 {
   @playback_host.sample_load_write(offset, value)
 }
 

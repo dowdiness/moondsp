@@ -37,6 +37,8 @@ pub(all) suberror SampleRefused {
   NotMono(Int32)
   OtherRate(Int32)
   Limit(@score.Sample, @moondsp.SampleLimit)
+  /// A sample of the waveform is NaN or infinite.
+  NotFinite(@score.Sample)
 }
 
 ///|
@@ -57,6 +59,8 @@ pub impl Show for SampleRefused with fn output(self, logger) {
       }
       logger.write_string("\{sample.name()} exceeds the store's \{what}")
     }
+    NotFinite(sample) =>
+      logger.write_string("\{sample.name()} has a non-finite sample")
   }
 }
 
@@ -99,6 +103,23 @@ fn begin(
 }
 
 ///|
+/// Write sample `offset`, below the length `begin` took, of `sample`'s
+/// pending waveform.
+fn write(
+  store : @moondsp.SampleStore,
+  sample : @score.Sample,
+  offset : Int32,
+  value : Float,
+) -> Unit raise SampleRefused {
+  match store.write(offset, value) {
+    None => ()
+    Some(NotFinite) => raise NotFinite(sample)
+    Some(NoRegistration | Offset) =>
+      abort("a begun waveform takes every offset below its length")
+  }
+}
+
+///|
 fn load_ping(
   store : @moondsp.SampleStore,
   ping : @score.Sample,
@@ -107,7 +128,7 @@ fn load_ping(
   let length = ping_length(hz)
   begin(store, ping, length)
   for i in 0..<length {
-    store.write(i, ping_at(i, hz))
+    write(store, ping, i, ping_at(i, hz))
   }
   ignore(store.commit())
 }
@@ -123,7 +144,7 @@ fn load_burst(
   let mut state = BURST_SEED
   for i in 0..<length {
     state = burst_next(state)
-    store.write(i, burst_at(i, state, hz))
+    write(store, burst, i, burst_at(i, state, hz))
   }
   ignore(store.commit())
 }
@@ -147,13 +168,15 @@ pub fn load_bank(
     guard recording.rate.to_double() == hz else {
       raise OtherRate(recording.rate)
     }
-    if store.register(
+    match
+      store.register(
         sample.number(),
         recording.waveform,
         root_pitch=sample.root_pitch(),
-      )
-      is Some(limit) {
-      raise Limit(sample, limit)
+      ) {
+      None => ()
+      Some(Limit(limit)) => raise Limit(sample, limit)
+      Some(NotFinite) => raise NotFinite(sample)
     }
   }
 }

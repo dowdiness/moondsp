@@ -264,21 +264,21 @@ test "a registration over a limit fails and leaves the store unchanged" {
   let four = sample_test_waveform(4, _ => 0.5)
   assert_eq(
     store.register(2, four, root_pitch=60.0),
-    Some(@dsp.SampleLimit::Entries),
+    Some(@dsp.SampleRegistrationError::Limit(Entries)),
   )
   assert_eq(
     store.register(-1, four, root_pitch=60.0),
-    Some(@dsp.SampleLimit::Entries),
+    Some(@dsp.SampleRegistrationError::Limit(Entries)),
   )
   assert_eq(
     store.register(0, sample_test_waveform(5, _ => 0.5), root_pitch=60.0),
-    Some(@dsp.SampleLimit::Length),
+    Some(@dsp.SampleRegistrationError::Limit(Length)),
   )
   assert_eq(store.register(0, four, root_pitch=60.0), None)
   // Four of six samples are used, so a second waveform of four does not fit.
   assert_eq(
     store.register(1, four, root_pitch=60.0),
-    Some(@dsp.SampleLimit::Memory),
+    Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   assert_true(store.has(0))
   assert_true(!store.has(1))
@@ -296,22 +296,101 @@ test "a registration over a limit fails and leaves the store unchanged" {
 test "a chunked registration is invisible until commit, and a new begin reuses its memory" {
   let store = @dsp.SampleStore(entries=2, max_length=4, capacity=4)
   assert_eq(store.begin(0, 4, root_pitch=60.0), None)
-  store.write(0, 1.0)
-  store.write(1, Float::from_double(0.0 / 0.0))
+  assert_eq(store.write(0, 1.0), None)
   assert_true(!store.has(0))
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 2), [0.0, 0.0])
   // Abandoning the pending waveform frees its four samples.
   assert_eq(store.begin(1, 4, root_pitch=60.0), None)
   for offset in 0..<4 {
-    store.write(offset, 0.5)
+    assert_eq(store.write(offset, 0.5), None)
   }
-  store.write(4, 9.0)
   assert_true(store.commit())
   assert_true(!store.commit())
   assert_true(!store.has(0))
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 5, number=1.0), [
     0.5, 0.5, 0.5, 0.5, 0.0,
   ])
+}
+
+///|
+/// A write of `kind`'s value at `raw_offset` into a waveform of 0.25s, with
+/// its registration pending or committed, is refused exactly without a
+/// pending registration, outside the waveform, or for a non-finite value,
+/// and a refused write changes no sample.
+fn sample_write_refusal(input : (Bool, Int32, Int32, Int32)) -> Bool raise {
+  let (pending, raw_length, raw_offset, kind) = input
+  let length = (raw_length & 7) + 1
+  let offset = raw_offset % 12
+  let values = [
+    0.75, @double.not_a_number, @double.infinity, @double.neg_infinity,
+  ]
+  let value = Float::from_double(values[kind & 3])
+  let store = @dsp.SampleStore(entries=1, max_length=8, capacity=8)
+  guard store.begin(0, length, root_pitch=60.0) is None else { return false }
+  for index in 0..<length {
+    guard store.write(index, 0.25) is None else { return false }
+  }
+  if !pending {
+    guard store.commit() else { return false }
+  }
+  let expected : @dsp.SampleWriteError? = if !pending {
+    Some(NoRegistration)
+  } else if offset < 0 || offset >= length {
+    Some(Offset)
+  } else if (kind & 3) != 0 {
+    Some(NotFinite)
+  } else {
+    None
+  }
+  guard store.write(offset, value) == expected else { return false }
+  if pending {
+    guard store.commit() else { return false }
+  }
+  let played = sample_test_play(@dsp.SamplePlayer(store), length)
+  for index in 0..<length {
+    let written = expected is None && index == offset
+    guard played[index] == (if written { 0.75 } else { 0.25 }) else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+test "prop: a write is refused without a registration, outside the waveform, or for a non-finite value, and changes nothing then" {
+  @qc.quick_check_fn(
+    (input : (Bool, Int32, Int32, Int32)) => {
+      sample_write_refusal(input) catch {
+        _ => false
+      }
+    },
+    max_success=500,
+  )
+}
+
+///|
+test "a registration with a non-finite sample is refused and leaves nothing pending" {
+  let store = @dsp.SampleStore(entries=1, max_length=4, capacity=4)
+  for poison in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
+    let data = sample_test_waveform(4, index => {
+      if index == 2 {
+        poison
+      } else {
+        0.5
+      }
+    })
+    assert_eq(
+      store.register(0, data, root_pitch=60.0),
+      Some(@dsp.SampleRegistrationError::NotFinite),
+    )
+    assert_true(!store.has(0))
+    assert_true(!store.commit())
+  }
+  assert_eq(
+    store.register(0, sample_test_waveform(4, _ => 0.5), root_pitch=60.0),
+    None,
+  )
+  assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4), [0.5, 0.5, 0.5, 0.5])
 }
 
 ///|
@@ -343,7 +422,7 @@ test "a replaced waveform's memory is free after a scan finds no player on it" {
   sample_test_scan(store, [sounding])
   assert_eq(
     store.register(0, third, root_pitch=60.0),
-    Some(@dsp.SampleLimit::Memory),
+    Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   // The sounding player plays `first` to its end.
   let tail = sample_test_play(sounding, 4)
@@ -376,7 +455,7 @@ test "a scan marks copied players, and not reset ones" {
   sample_test_scan(store, [player, copy])
   assert_eq(
     store.register(0, waveform(2.0), root_pitch=60.0),
-    Some(@dsp.SampleLimit::Memory),
+    Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   // The helper plays blocks of 4, so the original stopped after sample 4.
   assert_eq(sample_test_play(copy, 2), [5.0, 6.0])
@@ -430,7 +509,7 @@ test "replaced waveforms still playing beyond the block table fail as Memory" {
       }
     }
   }
-  assert_eq(refused, Some(@dsp.SampleLimit::Memory))
+  assert_eq(refused, Some(@dsp.SampleRegistrationError::Limit(Memory)))
   assert_true(players.length() >= 2)
   // Once those voices end, the same registration fits.
   for player in players {
@@ -478,7 +557,7 @@ test "an empty waveform is a committed waveform that plays silence and holds no 
   sample_test_scan(store, [])
   assert_eq(
     store.register(0, full, root_pitch=60.0),
-    Some(@dsp.SampleLimit::Memory),
+    Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   assert_eq(sample_test_play(@dsp.SamplePlayer(store), 4, number=1.0), [
     0.5, 0.5, 0.5, 0.5,
