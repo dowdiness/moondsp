@@ -104,16 +104,3 @@ test "position is the analysis position of a name, and None for a missing one" {
   }
   @debug.assert_eq(analyzed.position("missing"), None)
 }
-
-///|
-test "param_target resolves only a settable param of a live node" {
-  let analyzed = gain_with_dead_envelope()
-  let gain = analyzed.position("gain").unwrap()
-  @debug.assert_eq(
-    analyzed.param_target("gain", Amount),
-    Some({ node: gain, name: "gain", param: Amount, domain: Finite, }),
-  )
-  @debug.assert_eq(analyzed.param_target("missing", Amount), None)
-  @debug.assert_eq(analyzed.param_target("gain", Frequency), None)
-  @debug.assert_eq(analyzed.param_target("env", Attack), None)
-}

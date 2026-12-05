@@ -81,7 +81,7 @@ fn param_keys(document : @graph.GraphDocument) -> Array[Ctl] {
   let keys = []
   for entry in document.entries() {
     for param in every_graph_param {
-      if graph.param_target(entry.0, param) is Some(_) {
+      if resolved_param(graph, entry.0, param) is Some(_) {
         keys.push(Ctl::Param(entry.0, param))
       }
     }

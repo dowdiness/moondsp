@@ -68,11 +68,12 @@ priv struct Rejection[K] {
   mut error : GraphControlError?
   /// The slots whose table refused the control.
   mut slots : SlotTable[K]
-  /// The refused write's slot; -1 for an overflowed batch.
-  mut slot : Int32
-  /// The index, in the slot's row, of the target that refused the value; -1
-  /// when no target did.
-  mut target : Int32
+  /// The refused write's slot; `None` for an overflowed batch or an unbound
+  /// key.
+  mut slot : Int32?
+  /// The index, in the slot's row, of the target that refused the value;
+  /// `None` when no target did.
+  mut target : Int32?
   /// The refused value.
   mut value : Double
   /// The index of the refused write in its batch; `None` for a single write
@@ -88,8 +89,8 @@ fn[K] Rejection::Rejection(slots : SlotTable[K]) -> Rejection[K] {
   {
     error: None,
     slots,
-    slot: -1,
-    target: -1,
+    slot: None,
+    target: None,
     value: 0.0,
     entry: None,
     unbound: Array(capacity=1),
@@ -97,29 +98,30 @@ fn[K] Rejection::Rejection(slots : SlotTable[K]) -> Rejection[K] {
 }
 
 ///|
-/// Record that `slots` refused `value` at target `target` of slot `slot`, a
-/// target of -1 meaning the slot names no row, and return the code.
+/// Record that `slots` refused `value` at target `target` of slot `slot`, no
+/// target meaning the slot names no row, and return the code.
 fn[K] Rejection::refuse(
   self : Rejection[K],
   slots : SlotTable[K],
   slot : Int32,
-  target : Int32,
+  target : Int32?,
   value : Double,
 ) -> GraphControlError {
-  let error : GraphControlError = if target < 0 {
-    if slot >= 0 && slot < slots.keys.length() {
-      UnknownKey
-    } else {
-      UnknownSlot
-    }
-  } else {
-    match slots.rows[slot].unwrap()[target] {
-      Graph(_, ..) => InvalidParamValue
-      Gate(_) => InvalidGateValue
-      Cell(_, ..) => InvalidCellValue
-    }
+  let error : GraphControlError = match target {
+    None =>
+      if slot >= 0 && slot < slots.keys.length() {
+        UnknownKey
+      } else {
+        UnknownSlot
+      }
+    Some(target) =>
+      match slots.rows[slot].unwrap()[target] {
+        Graph(_, ..) => InvalidParamValue
+        Gate(_) => InvalidGateValue
+        Cell(_, ..) => InvalidCellValue
+      }
   }
-  self.record(slots, slot, target, value, error)
+  self.record(slots, Some(slot), target, value, error)
 }
 
 ///|
@@ -128,15 +130,15 @@ fn[K] Rejection::overflow(
   self : Rejection[K],
   slots : SlotTable[K],
 ) -> GraphControlError {
-  self.record(slots, -1, -1, 0.0, BatchCapacityExceeded)
+  self.record(slots, None, None, 0.0, BatchCapacityExceeded)
 }
 
 ///|
 fn[K] Rejection::record(
   self : Rejection[K],
   slots : SlotTable[K],
-  slot : Int32,
-  target : Int32,
+  slot : Int32?,
+  target : Int32?,
   value : Double,
   error : GraphControlError,
 ) -> GraphControlError {
@@ -157,11 +159,8 @@ fn[K] Rejection::unbound_key(
   slots : SlotTable[K],
   key : K,
 ) -> GraphControlError {
-  self.slots = slots
-  self.entry = None
-  self.unbound.clear()
+  ignore(self.record(slots, None, None, 0.0, UnknownKey))
   self.unbound.push(key)
-  self.error = Some(UnknownKey)
   UnknownKey
 }
 
@@ -170,23 +169,16 @@ fn[K] Rejection::unbound_key(
 fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
   guard self.error is Some(error) else { return None }
   let keys = self.slots.keys
-  let slot = self.slot
   let value = self.value
   let entry = self.entry
-  let details : GraphRejection[K] = match error {
-    BatchCapacityExceeded => BatchCapacityExceeded
-    UnknownSlot => UnknownSlot({ index: slot, }, entry~)
-    UnknownKey =>
-      UnknownKey(
-        if self.unbound.length() > 0 {
-          self.unbound[0]
-        } else {
-          keys[slot]
-        },
-        entry~,
-      )
-    InvalidParamValue | InvalidGateValue | InvalidCellValue =>
-      match self.slots.rows[slot].unwrap()[self.target] {
+  let details : GraphRejection[K] = match (error, self.slot) {
+    (BatchCapacityExceeded, _) => BatchCapacityExceeded
+    (UnknownKey, None) => UnknownKey(self.unbound[0], entry~)
+    (UnknownKey, Some(slot)) => UnknownKey(keys[slot], entry~)
+    (UnknownSlot, slot) => UnknownSlot({ index: slot.unwrap(), }, entry~)
+    (InvalidParamValue | InvalidGateValue | InvalidCellValue, slot) => {
+      let slot = slot.unwrap()
+      match self.slots.rows[slot].unwrap()[self.target.unwrap()] {
         Graph(target, unit~, scale~) =>
           InvalidParamValue(
             keys[slot],
@@ -198,9 +190,31 @@ fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
         Gate(_) => InvalidGateValue(keys[slot], value, entry~)
         Cell(_, name~, ..) => InvalidCellValue(keys[slot], name, value, entry~)
       }
+    }
   }
   Some(details)
 }
+
+///|
+/// Why a `ControlBatch` cannot be made.
+#derive(Debug, Eq)
+pub(all) suberror ControlBatchError {
+  NegativeCapacity(Int32)
+}
+
+///|
+pub extend ControlBatchError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend ControlBatchError with Eq::{not_equal, equal}
+
+///|
+pub impl Show for ControlBatchError with fn output(self, logger) {
+  logger.write_string(@debug.to_string(self))
+}
+
+///|
+pub extend ControlBatchError with Show::{to_string, output}
 
 ///|
 /// Staged (slot, value) writes, checked whole and then applied in order by a
@@ -212,10 +226,14 @@ pub struct ControlBatch[K] {
 }
 
 ///|
-/// An empty batch taking up to `capacity` writes. Aborts on a negative
-/// capacity.
-pub fn[K] ControlBatch::ControlBatch(capacity : Int32) -> ControlBatch[K] {
-  { raw: @runtime.ControlBatch(capacity), }
+/// An empty batch taking up to `capacity` writes.
+pub fn[K] ControlBatch::ControlBatch(
+  capacity : Int32,
+) -> ControlBatch[K] raise ControlBatchError {
+  guard @runtime.ControlBatch::with_capacity(capacity) is Some(raw) else {
+    raise NegativeCapacity(capacity)
+  }
+  { raw, }
 }
 
 ///|
@@ -267,11 +285,11 @@ fn[K] SlotTable::check(
   rejection : Rejection[K],
 ) -> GraphControlError? {
   guard self.row(slot.index) is Some(row) else {
-    return Some(rejection.refuse(self, slot.index, -1, value))
+    return Some(rejection.refuse(self, slot.index, None, value))
   }
   for target in 0..<row.length() {
     if !row[target].accepts(graph, value) {
-      return Some(rejection.refuse(self, slot.index, target, value))
+      return Some(rejection.refuse(self, slot.index, Some(target), value))
     }
   }
   None
@@ -515,20 +533,6 @@ pub fn ParamTarget::node(self : ParamTarget) -> String {
 ///|
 pub fn ParamTarget::param(self : ParamTarget) -> GraphParam {
   self.raw.param
-}
-
-///|
-/// The parameter `param` of the node named `node`; `None` when there is no
-/// such node, the param is not settable, or the optimizer eliminated the node.
-pub fn AnalyzedGraph::param_target(
-  self : AnalyzedGraph,
-  node : String,
-  param : GraphParam,
-) -> ParamTarget? {
-  match self.raw().param_target(node, param) {
-    Some(raw) => Some({ raw, })
-    None => None
-  }
 }
 
 ///|

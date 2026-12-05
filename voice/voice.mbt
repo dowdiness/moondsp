@@ -541,6 +541,16 @@ fn prepare_voicings(
 }
 
 ///|
+/// A batch taking one write for each key `template` binds.
+fn onset_batch(
+  template : BoundTemplate[@control.Control],
+) -> ControlBatch[@control.Control] {
+  ControlBatch(template.bindings().keys().length()) catch {
+    NegativeCapacity(_) => abort("a key count is not negative")
+  }
+}
+
+///|
 /// A pool of `max_voices` voices of `template`, each with its graph
 /// compiled, so starting a note never compiles.
 pub fn VoicePool::VoicePool(
@@ -557,7 +567,7 @@ pub fn VoicePool::VoicePool(
     template,
     gate: template.slot(@control.Control::Gate),
     envelope: Envelope::of(template.bindings()),
-    onset: ControlBatch(template.bindings().keys().length()),
+    onset: onset_batch(template),
     context,
     next_allocation_order: 0,
     last_sanitized_count: 0,
@@ -586,7 +596,7 @@ pub fn VoicePool::set_template(
   self.template = template
   self.gate = template.slot(@control.Control::Gate)
   self.envelope = Envelope::of(template.bindings())
-  self.onset = ControlBatch(template.bindings().keys().length())
+  self.onset = onset_batch(template)
 }
 
 ///|

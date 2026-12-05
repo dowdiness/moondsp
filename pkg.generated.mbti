@@ -63,6 +63,8 @@ pub using @control {type Control}
 
 pub using @graph {type ControlBatch}
 
+pub using @graph {type ControlBatchError}
+
 pub using @graph {type ControlBinding}
 
 pub using @graph {type ControlBindingError}
@@ -128,6 +130,8 @@ pub using @vocab {type GraphParam}
 pub using @graph {type GraphRejection}
 
 pub using @graph {type GraphTopologyEdit}
+
+pub using @graph {type GraphTopologyEditError}
 
 pub using @vocab {type GraphTopologyInputSlot}
 

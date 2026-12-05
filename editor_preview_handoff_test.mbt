@@ -49,6 +49,21 @@ test "editor preview handoff: stages topology replacement and parameter update" 
 }
 
 ///|
+test "editor preview handoff: a refused edit names its reason" {
+  let refused = try
+    editor_preview_base_doc().edit([
+      @moondsp.GraphTopologyEdit::Delete("missing"),
+    ])
+  catch {
+    error => Some(error)
+  } noraise {
+    _ => None
+  }
+  let reason : @moondsp.GraphTopologyEditError = UnknownNode("missing")
+  @debug.assert_eq(refused, Some(Topology(0, reason)))
+}
+
+///|
 test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),

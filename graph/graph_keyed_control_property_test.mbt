@@ -81,7 +81,9 @@ fn keyed_staged(
   last_rejection : () -> @graph.GraphRejection[Int32]?,
   controls : Array[(Int32, Double)],
 ) -> (@graph.GraphControlError, @graph.GraphRejection[Int32]?)? {
-  let batch = @graph.ControlBatch(controls.length())
+  let batch = @graph.ControlBatch(controls.length()) catch {
+    NegativeCapacity(_) => abort("a length is not negative")
+  }
   for control in controls {
     match slot(control.0) {
       Some(slot) => batch.push(slot, control.1)

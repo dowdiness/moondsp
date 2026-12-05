@@ -753,7 +753,8 @@ Current runtime control support:
   applied. A write allocates nothing, applied or rejected, so it may run on
   the audio thread. `set(key, value)` resolves the key and writes it.
 - `ControlBatch[K]` stages writes by slot. `ControlBatch(capacity)` is made
-  off the audio thread; `clear()` empties it and `push(slot, value)` stages a
+  off the audio thread and raises `ControlBatchError::NegativeCapacity` for a
+  negative capacity; `clear()` empties it and `push(slot, value)` stages a
   write without allocating. A push past the capacity poisons the batch until
   `clear`. `set_all(batch)` checks the whole batch first, then applies it in
   order; a rejected batch changes nothing and reports its first failing
@@ -1221,10 +1222,12 @@ Current semantics:
   `InvalidEdit(GraphDocumentError)`, `InvalidBindings(ControlBindingError)`,
   `PendingSwap`, `RecompileRejected(GraphCompileError)`, or a wrapped
   `HotSwapQueueError`
-- `InvalidEdit(error)` carries the document's error: an invalid node name, or
-  `Topology(index, reason)` with the zero-based edit position in the submitted
-  batch and a `GraphTopologyEditError` reason: `UnknownNode`, `DuplicateNode`,
-  `RetiredNode`, `UnknownInput`, or `DeletedNodeHasNoInput`
+- `InvalidEdit(error)` carries the document's error, `Topology(index, reason)`,
+  with the zero-based edit position in the submitted batch and a
+  `GraphTopologyEditError` reason: `InvalidNodeId`, `UnknownNode`,
+  `DuplicateNode`, `RetiredNode`, `UnknownInput`, `DeletedNodeHasNoInput`, or
+  `InvalidParamValue(node, param, value)` for a node parameter outside its
+  domain
 - topology-edit batches are transactional:
   - if any edit cannot apply, nothing is changed
   - if a binding no longer validates against the edited document, nothing is

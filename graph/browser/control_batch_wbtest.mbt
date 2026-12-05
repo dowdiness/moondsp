@@ -159,7 +159,7 @@ test "targets resolve before registration and are independent of authoring array
   ) catch {
     error => Err(error)
   }
-  guard orphan is Err(InvalidDescription(_, 0)) else {
+  guard orphan is Err(InvalidDescription(_, Some(0))) else {
     fail("orphan target rejected")
   }
   let targets = [BrowserTarget::Param(1, @graph.GraphParam::Value)]

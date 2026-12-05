@@ -37,13 +37,13 @@ pub fn CompiledGraph::right(Self) -> @dsp.AudioBuffer
 pub struct ControlBatch {
   // private fields
 }
-pub fn ControlBatch::ControlBatch(Int32) -> Self
 pub fn ControlBatch::clear(Self) -> Unit
 pub fn ControlBatch::length(Self) -> Int32
 pub fn ControlBatch::overflowed(Self) -> Bool
 pub fn ControlBatch::push(Self, Int32, Double) -> Bool
 pub fn ControlBatch::slot(Self, Int32) -> Int32
 pub fn ControlBatch::value(Self, Int32) -> Double
+pub fn ControlBatch::with_capacity(Int32) -> Self?
 
 // Type aliases
 
