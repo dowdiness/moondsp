@@ -304,8 +304,7 @@ pub fn[K : Eq] DspTopologyController::set(
   key : K,
   value : Double,
 ) -> GraphControlError? {
-  let index = self.swap.active.slots.index_of(key)
-  guard index >= 0 else {
+  guard self.swap.active.slots.index_of(key) is Some(index) else {
     return Some(self.swap.rejection.unbound_key(self.swap.active.slots, key))
   }
   self.write({ index, }, value)

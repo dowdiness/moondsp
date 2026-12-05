@@ -135,8 +135,7 @@ pub fn[K : Eq] DspHotSwap::set(
   key : K,
   value : Double,
 ) -> GraphControlError? {
-  let index = self.active.slots.index_of(key)
-  guard index >= 0 else {
+  guard self.active.slots.index_of(key) is Some(index) else {
     return Some(self.rejection.unbound_key(self.active.slots, key))
   }
   self.write({ index, }, value)

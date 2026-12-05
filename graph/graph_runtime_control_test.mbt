@@ -369,3 +369,38 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
     max_success=300,
   )
 }
+
+///|
+test "refused_entry is the refused write's batch index, and None for a single write or an overflow" {
+  let context = DspContext(
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+    block_size=SMALL_BLOCK_SIZE,
+  )
+  let dsp = @graph.Dsp::compile(
+    controlled(
+      @graph.GraphDocument::of([
+        ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+        ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
+        ("out", @graph.DspNode::output("gain")),
+      ]),
+    ),
+    context,
+  )
+  let value = Ctl::Param("constant", @graph.GraphParam::Value)
+  let amount = Ctl::Param("gain", @graph.GraphParam::Amount)
+  let nan = 0.0 / 0.0
+  let batch = @graph.ControlBatch(2)
+  batch.push(dsp.slot(value).unwrap(), HALF_GAIN)
+  batch.push(dsp.slot(amount).unwrap(), nan)
+  assert_true(dsp.set_all(batch) is Some(InvalidParamValue))
+  @debug.assert_eq(dsp.refused_entry(), Some(1))
+  assert_true(dsp.set(amount, nan) is Some(InvalidParamValue))
+  @debug.assert_eq(dsp.refused_entry(), None)
+  assert_true(dsp.check_all(batch) is Some(InvalidParamValue))
+  @debug.assert_eq(dsp.refused_entry(), Some(1))
+  let overflowed = @graph.ControlBatch(1)
+  overflowed.push(dsp.slot(value).unwrap(), HALF_GAIN)
+  overflowed.push(dsp.slot(value).unwrap(), HALF_GAIN)
+  assert_true(dsp.restart(overflowed) is Some(BatchCapacityExceeded))
+  @debug.assert_eq(dsp.refused_entry(), None)
+}

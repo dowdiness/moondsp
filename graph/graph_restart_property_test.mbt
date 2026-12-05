@@ -364,7 +364,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         if wanted is None {
           apply(key, value)
         } else {
-          guard dsp.last_rejection() == wanted && dsp.refused_entry() == -1 else {
+          guard dsp.last_rejection() == wanted && dsp.refused_entry() is None else {
             return false
           }
         }
@@ -392,7 +392,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
           Some((index, rejection)) => {
             guard result is Some(_) &&
               dsp.last_rejection() == Some(rejection) &&
-              dsp.refused_entry() == index else {
+              dsp.refused_entry() == Some(index) else {
               return false
             }
           }

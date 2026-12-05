@@ -188,7 +188,7 @@ pub fn[K] Dsp::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] Dsp::left(Self[K]) -> @dsp.BufferView
 pub fn[K] Dsp::mark_samples(Self[K]) -> Unit
 pub fn[K] Dsp::process(Self[K], @dsp.DspContext) -> Unit
-pub fn[K] Dsp::refused_entry(Self[K]) -> Int32
+pub fn[K] Dsp::refused_entry(Self[K]) -> Int32?
 pub fn[K] Dsp::reset_runtime_state(Self[K]) -> Unit
 pub fn[K] Dsp::restart(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K] Dsp::right(Self[K]) -> @dsp.BufferView

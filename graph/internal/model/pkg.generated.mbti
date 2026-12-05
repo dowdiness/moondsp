@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub const NYQUIST_RATIO : Double = 0.5
+pub const MAX_DELAY_SAMPLES : Double = 16777216.0
 
 pub let all_graph_params : FixedArray[@vocab.GraphParam]
 
@@ -18,9 +18,7 @@ pub fn[I] invalid_param(DspNode[I]) -> (@vocab.GraphParam, Double)?
 
 pub fn[A, B] map_node_inputs(DspNode[A], (A) -> B) -> DspNode[B]
 
-pub fn name_position(FixedArray[String], String) -> Int32
-
-pub fn[I] node_accepts_param(DspNode[I], @vocab.GraphParam) -> Bool
+pub fn name_position(FixedArray[String], String) -> Int32?
 
 pub fn[I] param_domain(DspNode[I], @vocab.GraphParam) -> ParamDomain?
 

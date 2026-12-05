@@ -29,8 +29,8 @@ test "is_node_live: surviving node returns true" {
       ("out", DspNode::output("osc")),
     ]),
   )
-  assert_true(ct.raw().is_node_live(ct.raw().position("osc")))
-  assert_true(ct.raw().is_node_live(ct.raw().position("out")))
+  assert_true(ct.raw().is_node_live(ct.raw().position("osc").unwrap()))
+  assert_true(ct.raw().is_node_live(ct.raw().position("out").unwrap()))
 }
 
 ///|
@@ -43,10 +43,10 @@ test "is_node_live: eliminated node returns false" {
       ("out", DspNode::output("gain")),
     ]),
   )
-  assert_false(ct.raw().is_node_live(ct.raw().position("env")))
-  assert_true(ct.raw().is_node_live(ct.raw().position("osc")))
-  assert_true(ct.raw().is_node_live(ct.raw().position("gain")))
-  assert_true(ct.raw().is_node_live(ct.raw().position("out")))
+  assert_false(ct.raw().is_node_live(ct.raw().position("env").unwrap()))
+  assert_true(ct.raw().is_node_live(ct.raw().position("osc").unwrap()))
+  assert_true(ct.raw().is_node_live(ct.raw().position("gain").unwrap()))
+  assert_true(ct.raw().is_node_live(ct.raw().position("out").unwrap()))
 }
 
 ///|
@@ -62,7 +62,7 @@ test "B5: adsr_nodes accounts for all authoring ADSRs" {
   let live = t.adsr_nodes()
   @debug.assert_eq(live.length(), 1)
   @debug.assert_eq(live[0], "env")
-  assert_true(t.raw().is_node_live(t.raw().position(live[0])))
+  assert_true(t.raw().is_node_live(t.raw().position(live[0]).unwrap()))
 }
 
 ///|

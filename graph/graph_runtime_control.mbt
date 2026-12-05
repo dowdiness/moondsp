@@ -75,8 +75,9 @@ priv struct Rejection[K] {
   mut target : Int32
   /// The refused value.
   mut value : Double
-  /// The index of the refused write in its batch; -1 for a single write.
-  mut entry : Int32
+  /// The index of the refused write in its batch; `None` for a single write
+  /// or an overflowed batch.
+  mut entry : Int32?
   /// The unbound key `set` took, or empty. Its capacity of one holds it
   /// without growing.
   unbound : Array[K]
@@ -90,7 +91,7 @@ fn[K] Rejection::Rejection(slots : SlotTable[K]) -> Rejection[K] {
     slot: -1,
     target: -1,
     value: 0.0,
-    entry: -1,
+    entry: None,
     unbound: Array(capacity=1),
   }
 }
@@ -143,7 +144,7 @@ fn[K] Rejection::record(
   self.slot = slot
   self.target = target
   self.value = value
-  self.entry = -1
+  self.entry = None
   self.unbound.clear()
   self.error = Some(error)
   error
@@ -157,7 +158,7 @@ fn[K] Rejection::unbound_key(
   key : K,
 ) -> GraphControlError {
   self.slots = slots
-  self.entry = -1
+  self.entry = None
   self.unbound.clear()
   self.unbound.push(key)
   self.error = Some(UnknownKey)
@@ -171,7 +172,7 @@ fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
   let keys = self.slots.keys
   let slot = self.slot
   let value = self.value
-  let entry = if self.entry >= 0 { Some(self.entry) } else { None }
+  let entry = self.entry
   let details : GraphRejection[K] = match error {
     BatchCapacityExceeded => BatchCapacityExceeded
     UnknownSlot => UnknownSlot({ index: slot, }, entry~)
@@ -322,7 +323,7 @@ fn[K] SlotTable::check_batch(
   for index in 0..<batch.raw.length() {
     if self.check(graph, batch.slot(index), batch.raw.value(index), rejection)
       is Some(error) {
-      rejection.entry = index
+      rejection.entry = Some(index)
       return Some(error)
     }
   }
@@ -368,8 +369,9 @@ fn[K : Eq] SlotTable::set(
   value : Double,
   rejection : Rejection[K],
 ) -> GraphControlError? {
-  let index = self.index_of(key)
-  guard index >= 0 else { return Some(rejection.unbound_key(self, key)) }
+  guard self.index_of(key) is Some(index) else {
+    return Some(rejection.unbound_key(self, key))
+  }
   self.write(graph, cells, { index, }, value, rejection)
 }
 
@@ -443,10 +445,10 @@ pub fn[K] Dsp::cell(self : Dsp[K], cell : CellRef) -> Double {
 
 ///|
 /// The index, in its batch, of the write the last refused `set_all`,
-/// `check_all` or `restart` refused, or -1 for an overflowed batch.
-/// Meaningful only right after such a refusal. Allocates nothing, so an
-/// audio thread may read it.
-pub fn[K] Dsp::refused_entry(self : Dsp[K]) -> Int32 {
+/// `check_all` or `restart` refused; `None` for an overflowed batch or a
+/// refused single write. Meaningful only right after such a refusal.
+/// Allocates nothing, so an audio thread may read it.
+pub fn[K] Dsp::refused_entry(self : Dsp[K]) -> Int32? {
   self.rejection.entry
 }
 
@@ -524,8 +526,8 @@ pub fn AnalyzedGraph::param_target(
   param : GraphParam,
 ) -> ParamTarget? {
   match self.raw().param_target(node, param) {
-    Ok(raw) => Some({ raw, })
-    Err(_) => None
+    Some(raw) => Some({ raw, })
+    None => None
   }
 }
 

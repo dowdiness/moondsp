@@ -78,3 +78,42 @@ fn analysis_places_inputs_first(seed : Int32) -> Bool {
 test "prop: analysis places every input of an acyclic document before its reader" {
   @qc.quick_check_fn(analysis_places_inputs_first, max_success=1000)
 }
+
+///|
+/// An oscillator through a gain to the output, and an envelope nothing reads,
+/// which `optimize_graph` eliminates.
+fn gain_with_dead_envelope() -> AnalyzedGraph {
+  AnalyzedGraph::analyze({
+    "osc": @model.DspNode::oscillator(@dsp.Waveform::Sine, 440.0),
+    "gain": @model.DspNode::gain("osc", 0.5),
+    "env": @model.DspNode::adsr(
+      attack=0.01,
+      decay=0.1,
+      sustain=0.5,
+      release=0.2,
+    ),
+    "out": @model.DspNode::output("gain"),
+  })
+}
+
+///|
+test "position is the analysis position of a name, and None for a missing one" {
+  let analyzed = gain_with_dead_envelope()
+  for index, name in analyzed.names() {
+    @debug.assert_eq(analyzed.position(name), Some(index))
+  }
+  @debug.assert_eq(analyzed.position("missing"), None)
+}
+
+///|
+test "param_target resolves only a settable param of a live node" {
+  let analyzed = gain_with_dead_envelope()
+  let gain = analyzed.position("gain").unwrap()
+  @debug.assert_eq(
+    analyzed.param_target("gain", Amount),
+    Some({ node: gain, name: "gain", param: Amount, domain: Finite, }),
+  )
+  @debug.assert_eq(analyzed.param_target("missing", Amount), None)
+  @debug.assert_eq(analyzed.param_target("gain", Frequency), None)
+  @debug.assert_eq(analyzed.param_target("env", Attack), None)
+}
