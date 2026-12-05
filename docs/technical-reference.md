@@ -702,7 +702,7 @@ The current repository already implements:
     such as a non-finite constant, an `Adsr` sustain above 1, or a `Delay`
     feedback outside the live supported range
 - runtime processing fails closed to silence if the caller requests a block size
-  larger than the graph was compiled for
+  larger than the graph was compiled for; a graph compiled at block size 0 holds and renders no samples
 - `Dsp::reset_runtime_state(...)` restores compile-time node
   parameters, clears compiled buffers, and resets stateful DSP primitives so a
   preallocated mono voice graph can be reused for a fresh voice without

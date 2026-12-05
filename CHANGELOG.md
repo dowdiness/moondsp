@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Third End state audit gaps (#349 step 19):
+  - `ControlBatch(capacity)` and `VoiceControlBatch(pool~, capacity)` raise
+    `ControlBatchError::NegativeCapacity` instead of aborting.
+  - Edit batches report every failure with its edit's index:
+    `GraphTopologyEditError` gains `InvalidNodeId` and `InvalidParamValue`,
+    raised as `GraphDocumentError::Topology(index, reason)`. The root facade
+    re-exports `GraphTopologyEditError` and `ControlBatchError`.
+  - `AnalyzedGraph::param_target` is removed; `BoundTemplate::of` is the one
+    target resolution. `InvalidFeedbackEdge` carries a
+    `GraphTopologyInputSlot`; the unreachable `DuplicateFeedbackInput` is
+    removed.
+  - A graph compiled at block size 0 holds and renders no samples instead of
+    being compiled for one.
+  - `Biquad` and `StereoReverb` pass a non-finite sample through to the owner
+    that counts it, and clear only their state; a biquad no longer disables
+    itself until its next update.
+  - `SampleStore::write` returns `SampleWriteError?` and
+    `SampleStore::register` returns `SampleRegistrationError?`: non-finite
+    samples and out-of-range offsets are refused instead of written as 0 or
+    dropped. The browser export `sample_load_write` returns a code (0 written,
+    1 nothing loading, 2 offset outside the waveform, 3 non-finite, 4 no
+    store), and the sample loader reports a refused write as a failed load.
+    `SampleRefused` gains `NotFinite`.
+  - `last_sanitized_count` means the non-finite samples replaced anywhere in
+    the output an owner hands out: `VoicePool` adds its voices' graphs,
+    `PatternScheduler` (new `last_sanitized_count`) its pools and mix, and
+    `Player` its scheduler.
+  - The scheduler re-exports the transport's `TempoOutOfRange`; its message
+    is `tempo_out_of_range_message()`, and `cli/check`'s `Refusal::OffTempo`
+    has no payload.
+  - New `VoicePool::check_note_on`, the one copy of `note_on`'s refusals.
+    CLAP `note_on` checks first, so a refused note leaves the earlier note on
+    its key sounding.
 - Second End state audit gaps (#349 step 18):
   - `DspHotSwap::from_graph` raises `HotSwapError::NegativeCrossfade` instead
     of treating a negative crossfade as 0; `TopologyControllerError` gains
