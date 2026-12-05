@@ -6,14 +6,12 @@ pub fn CompiledGraph::copy_compatible_runtime_state_from(
   old_graph : CompiledGraph,
 ) -> Unit {
   for authoring in 0..<self.names.length() {
-    let new_compiled = self.index_map[authoring]
-    guard new_compiled >= 0 &&
-      old_graph.position(self.names[authoring]) is Some(old_authoring) else {
+    guard self.index_map[authoring] is Some(new_compiled) &&
+      old_graph.position(self.names[authoring]) is Some(old_authoring) &&
+      old_graph.index_map[old_authoring] is Some(old_compiled) else {
       continue
     }
-    let old_compiled = old_graph.index_map[old_authoring]
-    if old_compiled >= 0 &&
-      old_graph.template[old_compiled].kind() ==
+    if old_graph.template[old_compiled].kind() ==
       self.template[new_compiled].kind() &&
       old_graph.channels[old_compiled] == self.channels[new_compiled] {
       self.nodes[new_compiled].continue_from(old_graph.nodes[old_compiled])

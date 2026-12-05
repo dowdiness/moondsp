@@ -21,7 +21,7 @@ pub fn CompiledGraph::assign(
   target : @model.ParamTarget,
   value : Double,
 ) -> Unit {
-  self.nodes[self.index_map[target.node]].assign(
+  self.nodes[self.compiled_of[target.live]].assign(
     target.param,
     value,
     self.compile_sample_rate,
@@ -29,14 +29,13 @@ pub fn CompiledGraph::assign(
 }
 
 ///|
-/// Open or close the envelope at authoring position `position`, which
-/// survived optimization as an `Adsr`.
+/// Open or close the envelope at optimized position `live`, an `Adsr`.
 pub fn CompiledGraph::gate(
   self : CompiledGraph,
-  position : Int32,
+  live : Int32,
   open : Bool,
 ) -> Unit {
-  if self.nodes[self.index_map[position]] is Adsr(env~, ..) {
+  if self.nodes[self.compiled_of[live]] is Adsr(env~, ..) {
     if open {
       env.gate_on()
     } else {

@@ -1,2 +1,2 @@
 ///|
-using @vocab {type DspNodeKind, type GraphParam}
+using @vocab {type DspNodeKind, type GraphParam, type GraphTopologyInputSlot}

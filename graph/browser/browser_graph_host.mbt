@@ -197,8 +197,7 @@ fn graph_compile_error_node_index(
     WrongChannels(name, _, _)
     | InvalidParamValue(name, _, _, _)
     | UnreachableNode(name)
-    | InvalidFeedbackEdge(name, _, _)
-    | DuplicateFeedbackInput(name, _) => node_index(names, name)
+    | InvalidFeedbackEdge(name, _, _) => node_index(names, name)
     MissingOutput | MultipleOutputs => -1
   }
 }

@@ -37,7 +37,7 @@ test "program instances own parameters reset and oscillator history" {
   let untouched = program.instantiate()
   let reference = program.instantiate()
   changed.assign(
-    { node: 0, name: "n0", param: GraphParam::Value, domain: Finite, },
+    { live: 0, name: "n0", param: GraphParam::Value, domain: Finite, },
     880.0,
   )
   changed.process(context)
@@ -174,4 +174,129 @@ test "state transfers to the node of the same name, wherever it sits" {
   next.process(context)
   reference.process(context)
   assert_same_audio(next.left(), reference.left())
+}
+
+///|
+test "a graph compiled at block size 0 holds and renders no samples" {
+  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=0)
+  let sources = [
+    [DspNode::constant(0.5), DspNode::output(0)],
+    [
+      DspNode::noise(42U),
+      DspNode::mix(0, 2),
+      DspNode::delay(
+        input=1,
+        max_delay=512.0 / 48000.0,
+        delay=200.0 / 48000.0,
+        feedback=0.4,
+      ),
+      DspNode::output(2),
+    ],
+  ]
+  for nodes in sources {
+    let graph = compile_raw(
+      nodes,
+      positional_names(nodes.length()),
+      context,
+      Mono,
+    )
+    assert_true(graph.compiled_buffer_capacity() == 0)
+    graph.process(context)
+    assert_true(graph.left().length() == 0)
+    assert_true(graph.rendered == 0)
+  }
+}
+
+///|
+test "a feedback edge out of the output names the input slot it closes" {
+  let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
+  let refusal = (nodes : Array[DspNode[Int32]]) => {
+    try {
+      ignore(
+        compile_raw(nodes, positional_names(nodes.length()), context, Mono),
+      )
+      None
+    } catch {
+      error => Some(error)
+    }
+  }
+  assert_true(
+    refusal([DspNode::gain(1, 0.5), DspNode::output(0)])
+    is Some(InvalidFeedbackEdge("n1", "n0", Input0)),
+  )
+  assert_true(
+    refusal([DspNode::noise(42U), DspNode::mix(0, 2), DspNode::output(1)])
+    is Some(InvalidFeedbackEdge("n2", "n1", Input1)),
+  )
+}
+
+///|
+/// A random graph of mono one- and two-input nodes reading any node, itself
+/// included, so cycles closing either input are common; the last node is the
+/// output.
+fn RenderGen::cyclic_graph(self : RenderGen) -> Array[DspNode[Int32]] {
+  let count = 2 + self.next(10)
+  let any = () => self.next(count - 1)
+  Array::makei(count, index => {
+    guard index < count - 1 else { return DspNode::output(any()) }
+    match self.next(6) {
+      0 => DspNode::noise(42U)
+      1 => DspNode::mix(any(), any())
+      2 => DspNode::mul(any(), any())
+      3 => DspNode::envelope_gain(input=any(), envelope=any(), amount=0.5)
+      4 => DspNode::oscillator_from(any(), @dsp.Waveform::Sine, phase=any())
+      _ =>
+        DspNode::delay(
+          input=any(),
+          max_delay=64.0 / 48000.0,
+          delay=8.0 / 48000.0,
+          feedback=0.5,
+        )
+    }
+  })
+}
+
+///|
+/// The program of `nodes`, or `None` when compile refuses it.
+fn cyclic_program(nodes : Array[DspNode[Int32]]) -> GraphProgram? {
+  try {
+    let context = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
+    build_graph_program(nodes, positional_names(nodes.length()), context)
+  } catch {
+    _ => None
+  } noraise {
+    program => Some(program)
+  }
+}
+
+///|
+/// No two feedback edges of a compiled graph close the same input.
+fn feedback_edges_close_each_input_once(seed : Int32) -> Bool {
+  guard cyclic_program(RenderGen(seed).cyclic_graph()) is Some(program) else {
+    return true
+  }
+  let edges = program.feedback_edges
+  for i in 0..<edges.length() {
+    for j in (i + 1)..<edges.length() {
+      if edges[i].1 == edges[j].1 && edges[i].2 == edges[j].2 {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+test "prop: no two feedback edges of a compiled graph close the same input" {
+  @qc.quick_check_fn(feedback_edges_close_each_input_once, max_success=3000)
+  // The generated graphs compile with feedback into either input.
+  let slots : Array[GraphTopologyInputSlot] = []
+  for seed in 0..<300 {
+    if cyclic_program(RenderGen(seed).cyclic_graph()) is Some(program) {
+      for edge in program.feedback_edges {
+        slots.push(edge.2)
+      }
+    }
+  }
+  assert_true(slots.contains(Input0) && slots.contains(Input1))
 }

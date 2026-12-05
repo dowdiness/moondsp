@@ -258,3 +258,48 @@ test "prop: a binding's default is its target's authored value in score units" {
     max_success=100,
   )
 }
+
+///|
+test "a gate opens its envelope when eliminated nodes are positioned before it" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
+  let document = (level : Array[(String, @graph.DspNode)]) => {
+    let entries = level.copy()
+    entries.append([
+      (
+        "env",
+        @graph.DspNode::adsr(
+          attack=0.001,
+          decay=0.002,
+          sustain=0.5,
+          release=0.004,
+        ),
+      ),
+      (
+        "amp",
+        @graph.DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+      ),
+      ("out", @graph.DspNode::output("amp")),
+    ])
+    @graph.GraphDocument::of(entries)
+  }
+  let reference = graph_rig(
+    document([("level", @graph.DspNode::constant(0.25))]),
+    false,
+    ctx,
+  )
+  // Folding `level` eliminates `half` and `other`, which precede `env`.
+  let folded = graph_rig(
+    document([
+      ("half", @graph.DspNode::constant(0.5)),
+      ("other", @graph.DspNode::constant(0.5)),
+      ("level", @graph.DspNode::mul("half", "other")),
+    ]),
+    false,
+    ctx,
+  )
+  assert_true((reference.set)(Ctl::Gate("env"), 1.0) is None)
+  assert_true((folded.set)(Ctl::Gate("env"), 1.0) is None)
+  let block = (folded.block)()
+  assert_true(block.iter().any(sample => sample != 0.0))
+  assert_true(block == (reference.block)())
+}

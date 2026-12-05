@@ -182,26 +182,36 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> DspNodeKind {
 ///|
 /// The node's inputs, in input order.
 pub fn[I] DspNode::inputs(self : DspNode[I]) -> Array[I] {
+  let inputs = []
+  self.each_input((_, input) => inputs.push(input))
+  inputs
+}
+
+///|
+/// Call `f` with each input's slot and input, in input order.
+pub fn[I] DspNode::each_input(
+  self : DspNode[I],
+  f : (GraphTopologyInputSlot, I) -> Unit,
+) -> Unit {
   match self {
-    Constant(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => []
-    Oscillator(_) => []
-    OscillatorFrom(input~, phase~, ..) =>
-      match phase {
-        Some(phase) => [input, phase]
-        None => [input]
+    Constant(_) | Oscillator(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => ()
+    OscillatorFrom(input~, phase=second, ..)
+    | Gain(input~, envelope=second, ..) => {
+      f(Input0, input)
+      if second is Some(second) {
+        f(Input1, second)
       }
-    Gain(input~, envelope~, ..) =>
-      match envelope {
-        Some(envelope) => [input, envelope]
-        None => [input]
-      }
-    Mul(left~, right~) | Mix(left~, right~) => [left, right]
+    }
+    Mul(left~, right~) | Mix(left~, right~) => {
+      f(Input0, left)
+      f(Input1, right)
+    }
     Biquad(input~, ..)
     | Delay(input~, ..)
     | Clip(input~, ..)
     | Output(input~)
     | Pan(input~, ..)
-    | StereoMixDown(input~) => [input]
+    | StereoMixDown(input~) => f(Input0, input)
   }
 }
 
@@ -577,11 +587,12 @@ pub fn ParamDomain::contains(
 
 ///|
 /// A settable parameter of a live node, resolved once against an analyzed
-/// template: its authoring position and name, param and domain. Every graph
-/// compiled from that template has it, so writing to one cannot fail.
+/// template: the node's position after optimization and its name, param and
+/// domain. Every graph compiled from that template has it, so writing to one
+/// cannot fail.
 #derive(Debug, Eq)
 pub(all) struct ParamTarget {
-  node : Int32
+  live : Int32
   name : String
   param : GraphParam
   domain : ParamDomain
@@ -602,4 +613,22 @@ pub fn name_position(names : FixedArray[String], name : String) -> Int32? {
     }
   }
   None
+}
+
+///|
+/// Mark node `start` of `nodes` and every node it reads, directly or not,
+/// in `reachable`.
+pub fn mark_reachable(
+  nodes : Array[DspNode[Int32]],
+  reachable : FixedArray[Bool],
+  start : Int32,
+) -> Unit {
+  let stack : Array[Int32] = [start]
+  while stack.pop() is Some(index) {
+    if reachable[index] {
+      continue
+    }
+    reachable[index] = true
+    nodes[index].each_input((_, input) => stack.push(input))
+  }
 }

@@ -302,7 +302,7 @@ fn RenderGen::retune_and_gate(
       let param = params[self.next(params.length())]
       let domain = @model.param_domain(nodes[position], param).unwrap()
       let target : @model.ParamTarget = {
-        node: position,
+        live: position,
         name: names[position],
         param,
         domain,
@@ -546,7 +546,7 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
     context,
   ).instantiate()
   let target : @model.ParamTarget = {
-    node: 0,
+    live: 0,
     name: "osc",
     param: Frequency,
     domain: Finite,
@@ -648,7 +648,7 @@ fn params_agree_with_compile(seed : Int32) -> Bool raise {
       return false
     }
     let set = compile(nodes)
-    set.assign({ node: position, name: names[position], param, domain, }, value)
+    set.assign({ live: position, name: names[position], param, domain, }, value)
     let edited = nodes.copy()
     edited[position] = changed
     guard renders_alike(set, compile(edited), nodes, context) else {

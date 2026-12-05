@@ -276,10 +276,10 @@ test "bench graph: stereo chain hotswap compiles" {
 }
 
 // ---- Process benchmarks ----
-// WHY separate compile per block_size: the compiled graph's internal buffer
-// capacity is tied to the context's block_size (see compiled_block_size in
-// graph.mbt). Reusing a graph compiled at 128 with a 64-sample context would
-// hit the capacity check and zero the output.
+// WHY separate compile per block_size: the compiled graph's buffer capacity
+// is the block size of the context it was compiled with. Reusing a graph
+// compiled at 64 with a 128-sample context would hit the capacity check and
+// zero the output.
 
 ///|
 test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
