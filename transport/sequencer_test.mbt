@@ -302,3 +302,32 @@ test "payloads of any type come back as they were given" {
     (96000L, { material: 0.25, decay: 1.5, }),
   ])
 }
+
+///|
+test "a tempo change while a block is read takes effect from the next block" {
+  let every = [ for i in 0..<16 => Some(i) ]
+  let frames = @transport.BlockFrames::BlockFrames(10000)
+  let read = (change_mid_block : Bool) => {
+    let sequencer = running(every, 120.0, 48000.0)
+    let trace = []
+    for block in 0..<4 {
+      assert_true(sequencer.begin_block(frames) is None)
+      let mut first = true
+      while sequencer.next_onset() is Some(step) {
+        trace.push((block * 10000 + sequencer.onset_offset(), step))
+        if block == 0 && first && change_mid_block {
+          sequencer.set_tempo(@transport.Tempo(60.0))
+        }
+        first = false
+      }
+      if block == 0 && !change_mid_block {
+        sequencer.set_tempo(@transport.Tempo(60.0))
+      }
+    }
+    trace
+  }
+  let expected = read(false)
+  // 120 BPM until 10000: steps at 0 and 6000; then 12000 samples a step.
+  assert_eq(expected[:4].to_owned(), [(0, 0), (6000, 1), (14000, 2), (26000, 3)])
+  assert_eq(read(true), expected)
+}

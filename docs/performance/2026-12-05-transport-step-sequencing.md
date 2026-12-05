@@ -65,13 +65,17 @@ since an option of a reference type is a nullable reference.
 
 The transport imports `pattern` for `Rational`. The compiler drops unused
 code: the generated C of a native program that runs a `Sequencer` contains no
-`pattern` symbol and no `pattern` initializer. Compiled for Cortex-M33 with
-`arm-none-eabi-gcc -Os -mcpu=cortex-m33 -mthumb -ffunction-sections`, that
-program's object holds 4054 B of `.text`, including its own array literal and
-`println`. The MoonBit runtime library is not counted.
+`pattern` symbol and no `pattern` initializer. The program builds a 16-step
+sequencer, plays 375 blocks and aborts unless the onset sum matches; it prints
+nothing. Compiled for Cortex-M33 with
+`arm-none-eabi-gcc -Os -mcpu=cortex-m33 -mthumb -ffunction-sections`, its
+object holds 1150 B of `.text`. Its only allocator call (`moonbit_malloc`)
+builds the step array and the sequencer. The MoonBit runtime library is not
+counted. With a `println` of the sum instead, the object grew to 4054 B,
+mostly the string builder.
 
-For comparison, the throwaway probe's stepping loop measured 1908 B of
-`.text` on the integer path. Converting each step through `Rational` added
+Before the design, a throwaway probe that stepped on the clock directly and
+printed its sum measured 1908 B of `.text` on the integer path. Converting each step through `Rational` added
 244 B and linked `moonbit_malloc`. A step-only consumer pays for `pattern`
 only in build time: `pattern`, `control`, `harmony`, `identity` and
 `incr/types` compile, but do not link.
