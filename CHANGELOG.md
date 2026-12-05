@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Second End state audit gaps (#349 step 18):
+  - `DspHotSwap::from_graph` raises `HotSwapError::NegativeCrossfade` instead
+    of treating a negative crossfade as 0; `TopologyControllerError` gains
+    `HotSwap(HotSwapError)`. Hot swaps, topology controllers and the player
+    gain `last_sanitized_count`.
+  - A delay whose line would hold more than 2^24 samples at the compile rate
+    fails to compile with `InvalidParamValue` instead of aborting.
+  - `Dsp::refused_entry` returns `Int32?` instead of `-1`.
+  - The player's voice documents are built from `NoteVoice`/`SamplerVoice`
+    fields that may be invalid: `Player(ctx, sounds)` raises
+    `SetupError::InvalidInstrumentGraph(instrument, error)` or
+    `InvalidSamplerGraph(error)` instead of aborting. `NoteVoice::template`
+    and `Sounds.instrument` raise `GraphDocumentError`, which (with
+    `GraphTopologyEditError`) now derives `Eq`.
+  - The browser exit-deliverable setters write to the graph and report its
+    refusal; they keep no ranges of their own.
 - Preparation and queueing raise instead of returning `Result` (#349 step
   17): `DspHotSwap::queue_swap`, `DspTopologyController::queue_topology_edit(s)`,
   `@scheduler.max_query_window_for`, `PatternScheduler::set_tempo`,

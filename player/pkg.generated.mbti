@@ -34,7 +34,7 @@ pub suberror PlayError {
 }
 pub fn PlayError::message(Self) -> String
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub suberror SetupError {
   UnsupportedFormat
   InvalidDrum(@score.Drum, @voice.VoicePoolError)

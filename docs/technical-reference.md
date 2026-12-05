@@ -394,7 +394,9 @@ For fractional delay (sub-sample precision), use linear interpolation between ad
 
 Graph `Delay` nodes, mono or stereo, author `max_delay` and `delay` in
 seconds. Compile rounds each to whole samples at the compile-time sample rate
-for the `DelayLine` capacity and delay length.
+for the `DelayLine` capacity and delay length, and rejects a delay whose line
+would hold more than 2^24 samples at that rate with
+`GraphCompileError::InvalidParamValue`.
 
 `DelayLine::reset` is a constant-time valid-range clear, not a physical
 `buffer.fill(0.0)`. After reset (and after construction), reads from samples
@@ -1197,12 +1199,15 @@ topology.process(context)
 
 Current semantics:
 
-- `DspHotSwap[K]` owns one active `Dsp[K]`; `channels()` is that graph's count
+- `DspHotSwap[K]` owns one active `Dsp[K]`; `channels()` is that graph's count.
+  `from_graph(active, crossfade_samples?)` raises
+  `HotSwapError::NegativeCrossfade` for a negative crossfade
 - `DspTopologyController[K]` owns one current `GraphDocument`, its control
   bindings, and an inner `DspHotSwap[K]`; `from_document(document, bindings,
   context, crossfade_samples?, channels?)` raises `TopologyControllerError`:
-  `Bindings(ControlBindingError)` when a binding does not validate, or
-  `Compile(GraphCompileError)` when the graph does not compile
+  `Bindings(ControlBindingError)` when a binding does not validate,
+  `Compile(GraphCompileError)` when the graph does not compile, or
+  `HotSwap(HotSwapError)` for a negative crossfade
 - `queue_swap(...)` stages one replacement graph for the next `process(...)`
   call, or raises `HotSwapQueueError`: `SampleRateMismatch`,
   `BlockCapacityMismatch` or `ChannelMismatch(active, replacement)`
@@ -1232,8 +1237,11 @@ Current semantics:
   graphs and mixes them with equal-power gains:
   - `old_gain = cos(t * π/2)`
   - `new_gain = sin(t * π/2)`
-- when `crossfade_samples <= 0`, the swap is instantaneous on the next
+- when `crossfade_samples` is 0, the swap is instantaneous on the next
   `process(...)` call
+- `last_sanitized_count()` of a hot swap or topology controller counts the
+  non-finite samples replaced during the last `process(...)`: the active
+  graph's, or during a crossfade both graphs' plus those the mix replaces
 - the internal swap state is `Playing` or `Switching`; queueing constructs the
   completion state before rendering. Fade progress is mutable preallocated state,
   so completing either a cut or a crossfade does not allocate on the render path

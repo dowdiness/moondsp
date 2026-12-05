@@ -146,7 +146,7 @@ pub extend PlayState with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Why `Player(ctx, sounds)` refuses.
-#derive(Debug)
+#derive(Eq, Debug)
 pub suberror SetupError {
   /// The scheduler cannot run the context's sample rate and block size.
   UnsupportedFormat

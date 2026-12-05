@@ -31,7 +31,7 @@ pub fn ControlBindingError::to_repr(Self) -> @debug.Repr
 pub fn ControlBindingError::to_string(Self) -> String
 pub impl Show for ControlBindingError
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) suberror GraphDocumentError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
@@ -39,6 +39,8 @@ pub(all) suberror GraphDocumentError {
   Topology(Int32, GraphTopologyEditError)
   InvalidParamValue(String, @vocab.GraphParam, Double)
 }
+pub fn GraphDocumentError::equal(Self, Self) -> Bool
+pub fn GraphDocumentError::not_equal(Self, Self) -> Bool
 pub fn GraphDocumentError::output(Self, &Logger) -> Unit
 pub fn GraphDocumentError::to_repr(Self) -> @debug.Repr
 pub fn GraphDocumentError::to_string(Self) -> String
@@ -337,7 +339,7 @@ pub(all) enum GraphTopologyEdit {
   Delete(String)
 }
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphTopologyEditError {
   UnknownNode(String)
   DuplicateNode(String)
@@ -345,6 +347,8 @@ pub(all) enum GraphTopologyEditError {
   UnknownInput(String, String)
   DeletedNodeHasNoInput(String)
 }
+pub fn GraphTopologyEditError::equal(Self, Self) -> Bool
+pub fn GraphTopologyEditError::not_equal(Self, Self) -> Bool
 pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
 pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr
 pub fn GraphTopologyEditError::to_string(Self) -> String
