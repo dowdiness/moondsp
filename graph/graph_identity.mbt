@@ -1,5 +1,5 @@
 ///|
-#derive(Debug)
+#derive(Debug, Eq)
 pub(all) suberror GraphDocumentError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
@@ -13,6 +13,9 @@ pub(all) suberror GraphDocumentError {
 
 ///|
 pub extend GraphDocumentError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend GraphDocumentError with Eq::{not_equal, equal}
 
 ///|
 pub impl Show for GraphDocumentError with fn output(self, logger) {

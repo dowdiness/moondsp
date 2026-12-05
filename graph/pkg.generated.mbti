@@ -31,7 +31,7 @@ pub fn ControlBindingError::to_repr(Self) -> @debug.Repr
 pub fn ControlBindingError::to_string(Self) -> String
 pub impl Show for ControlBindingError
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) suberror GraphDocumentError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
@@ -39,6 +39,8 @@ pub(all) suberror GraphDocumentError {
   Topology(Int32, GraphTopologyEditError)
   InvalidParamValue(String, @vocab.GraphParam, Double)
 }
+pub fn GraphDocumentError::equal(Self, Self) -> Bool
+pub fn GraphDocumentError::not_equal(Self, Self) -> Bool
 pub fn GraphDocumentError::output(Self, &Logger) -> Unit
 pub fn GraphDocumentError::to_repr(Self) -> @debug.Repr
 pub fn GraphDocumentError::to_string(Self) -> String
@@ -61,6 +63,7 @@ pub impl Show for GraphTopologyQueueError
 pub(all) suberror TopologyControllerError {
   Bindings(ControlBindingError)
   Compile(@vocab.GraphCompileError)
+  HotSwap(@vocab.HotSwapError)
 }
 pub fn TopologyControllerError::output(Self, &Logger) -> Unit
 pub fn TopologyControllerError::to_repr(Self) -> @debug.Repr
@@ -188,7 +191,7 @@ pub fn[K] Dsp::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] Dsp::left(Self[K]) -> @dsp.BufferView
 pub fn[K] Dsp::mark_samples(Self[K]) -> Unit
 pub fn[K] Dsp::process(Self[K], @dsp.DspContext) -> Unit
-pub fn[K] Dsp::refused_entry(Self[K]) -> Int32
+pub fn[K] Dsp::refused_entry(Self[K]) -> Int32?
 pub fn[K] Dsp::reset_runtime_state(Self[K]) -> Unit
 pub fn[K] Dsp::restart(Self[K], ControlBatch[K]) -> GraphControlError?
 pub fn[K] Dsp::right(Self[K]) -> @dsp.BufferView
@@ -199,8 +202,9 @@ pub fn[K] Dsp::write(Self[K], ControlSlot, Double) -> GraphControlError?
 
 type DspHotSwap[K]
 pub fn[K] DspHotSwap::channels(Self[K]) -> @vocab.Channels
-pub fn[K] DspHotSwap::from_graph(Dsp[K], crossfade_samples? : Int32) -> Self[K]
+pub fn[K] DspHotSwap::from_graph(Dsp[K], crossfade_samples? : Int32) -> Self[K] raise @vocab.HotSwapError
 pub fn[K] DspHotSwap::last_rejection(Self[K]) -> GraphRejection[K]?
+pub fn[K] DspHotSwap::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] DspHotSwap::left(Self[K]) -> @dsp.BufferView
 pub fn[K] DspHotSwap::process(Self[K], @dsp.DspContext) -> Unit
 pub fn[K : Eq] DspHotSwap::queue_swap(Self[K], Dsp[K]) -> Unit raise @vocab.HotSwapQueueError
@@ -241,6 +245,7 @@ pub struct DspTopologyController[K] {
 pub fn[K] DspTopologyController::channels(Self[K]) -> @vocab.Channels
 pub fn[K : Eq] DspTopologyController::from_document(GraphDocument, Array[ControlBinding[K]], @dsp.DspContext, crossfade_samples? : Int32, channels? : @vocab.Channels) -> Self[K] raise TopologyControllerError
 pub fn[K] DspTopologyController::last_rejection(Self[K]) -> GraphRejection[K]?
+pub fn[K] DspTopologyController::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] DspTopologyController::left(Self[K]) -> @dsp.BufferView
 pub fn[K] DspTopologyController::process(Self[K], @dsp.DspContext) -> Unit
 pub fn[K : Eq] DspTopologyController::queue_topology_edit(Self[K], GraphTopologyEdit) -> Unit raise GraphTopologyQueueError
@@ -334,7 +339,7 @@ pub(all) enum GraphTopologyEdit {
   Delete(String)
 }
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphTopologyEditError {
   UnknownNode(String)
   DuplicateNode(String)
@@ -342,6 +347,8 @@ pub(all) enum GraphTopologyEditError {
   UnknownInput(String, String)
   DeletedNodeHasNoInput(String)
 }
+pub fn GraphTopologyEditError::equal(Self, Self) -> Bool
+pub fn GraphTopologyEditError::not_equal(Self, Self) -> Bool
 pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
 pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr
 pub fn GraphTopologyEditError::to_string(Self) -> String
@@ -367,6 +374,8 @@ pub using @vocab {type GraphCompileError}
 pub using @vocab {type GraphParam}
 
 pub using @vocab {type GraphTopologyInputSlot}
+
+pub using @vocab {type HotSwapError}
 
 pub using @vocab {type HotSwapQueueError}
 

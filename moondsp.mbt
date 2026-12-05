@@ -106,6 +106,7 @@ pub using @graph {
   type GraphTopologyQueueError,
   type TopologyControllerError,
   type HotSwapQueueError,
+  type HotSwapError,
 
   // Control binding
   type ControlBinding,

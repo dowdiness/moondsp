@@ -149,3 +149,16 @@ Date: 2026-12-05. Base: `main` (`ddc28b8`). Change: `refactor/named-documents`.
 - The process benchmarks keep the graph, not its output, after each block: passing a `#valtype` `BufferView` to a generic function such as `@bench.T::keep` cost every block 2–7%, which a read through `get` does not (`read_outputs` stays equal at 1000 and 2000 blocks; removing `#valtype` makes it fail, 4944 → 8944 constructions).
 - An edit batch copies the document's name map once, where it copied a node array before; a one-node replace in a 130-node document takes 2.5 µs instead of 0.5 µs. Edits run off the audio thread.
 - Analysis sorts the names and builds a name map, so setup constructions rise: render_every_node_kind 1972 → 2330, voice_onsets 1090 → 1171 (`scripts/check-render-allocations.sh`), each the same at 1000 and 2000 blocks. The Player source and signal audits match the base, and the CLAP audio-thread audit stays at zero.
+
+## Reset through `assign` (#349 step 18)
+
+`CompiledNode::reset` restores parameters by calling `assign` for each settable parameter stored at compile, instead of its own per-parameter parse. `bench/voice/note_on`, wasm-gc release, three runs each (ns):
+
+| Benchmark | Base (`189ea162`) | Change | Ratio |
+|---|---:|---:|---:|
+| note_on/minimal_voice | 106.6 / 108.4 / 109.8 | 133.8 / 128.6 / 127.8 | 1.20 |
+| note_on/fm_voice | 230.8 / 228.9 / 224.7 | 252.7 / 262.6 / 264.1 | 1.14 |
+| note_on/full_voice | 223.8 / 234.9 / 223.2 | 274.6 / 290.1 / 286.0 | 1.25 |
+
+- Accepted: one definition of each parameter's parse costs 20–60 ns per note-on, against a 2.7 ms block at 48 kHz.
+- No allocation is added: every `scripts/check-render-allocations.sh` probe stays equal at 1000 and 2000 blocks. Setup constructions rise with the stored parameters and the step's other changes: render_every_node_kind 2330 → 2389, voice_onsets 1171 → 1234.

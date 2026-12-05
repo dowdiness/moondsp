@@ -11,7 +11,7 @@ pub(all) enum GraphTopologyEdit {
 
 ///|
 /// Why a topology edit cannot apply to a document.
-#derive(Debug)
+#derive(Debug, Eq)
 pub(all) enum GraphTopologyEditError {
   UnknownNode(String)
   DuplicateNode(String)
@@ -22,6 +22,9 @@ pub(all) enum GraphTopologyEditError {
 
 ///|
 pub extend GraphTopologyEditError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend GraphTopologyEditError with Eq::{not_equal, equal}
 
 ///|
 pub impl Show for GraphTopologyEditError with fn output(self, logger) {

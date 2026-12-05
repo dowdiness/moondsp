@@ -224,8 +224,10 @@ fn graph_host_batch_error(
 /// The description index of the node whose target refused the pending write
 /// `graph` last refused, by its batch entry, or -1.
 fn refused_node(graph : HostGraph) -> Int32 {
-  let entry = graph.graph.refused_entry()
-  guard entry >= 0 && entry < graph_host_pending.count else { return -1 }
+  guard graph.graph.refused_entry() is Some(entry) &&
+    entry < graph_host_pending.count else {
+    return -1
+  }
   graph.nodes[graph_host_pending.targets[entry]]
 }
 

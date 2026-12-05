@@ -367,8 +367,7 @@ pub fn[K : Eq] BoundTemplate::of(
         (Cell({ index, }, name~, least~, greatest~), initial)
       }
       Gate(node~) => {
-        let position = graph.raw().position(node)
-        guard position >= 0 else {
+        guard graph.raw().position(node) is Some(position) else {
           raise ControlBindingError::UnknownNode(i, node)
         }
         guard graph.raw().node_at(position).kind() is Adsr else {
@@ -383,17 +382,25 @@ pub fn[K : Eq] BoundTemplate::of(
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
           raise InvalidScale(i)
         }
-        let raw = match graph.raw().param_target(node, param) {
-          Ok(raw) => raw
-          Err(@template.ParamTargetError::UnknownNode) =>
-            raise ControlBindingError::UnknownNode(i, node)
-          Err(@template.ParamTargetError::ParamNotSettable) =>
-            raise InvalidParamForNode(i, node, param)
-          Err(@template.ParamTargetError::NodeEliminated) =>
-            raise OrphanBinding(i, node)
+        guard graph.raw().position(node) is Some(position) else {
+          raise ControlBindingError::UnknownNode(i, node)
         }
-        let value = @model.param_value(graph.raw().node_at(raw.node), raw.param).unwrap()
-        (Graph({ raw, }, unit~, scale~), unit.invert(value / scale))
+        let template_node = graph.raw().node_at(position)
+        guard @model.param_domain(template_node, param) is Some(domain) else {
+          raise InvalidParamForNode(i, node, param)
+        }
+        guard graph.raw().is_node_live(position) else {
+          raise OrphanBinding(i, node)
+        }
+        let value = @model.param_value(template_node, param).unwrap()
+        (
+          Graph(
+            { raw: { node: position, name: node, param, domain, }, },
+            unit~,
+            scale~,
+          ),
+          unit.invert(value / scale),
+        )
       }
     }
     order.push(reference)
@@ -498,11 +505,9 @@ pub fn[K : Eq] BoundTemplate::slot(
 ///|
 /// The slot of `key`, or `None` when these slots set nothing for it.
 fn[K : Eq] SlotTable::slot(self : SlotTable[K], key : K) -> ControlSlot? {
-  let index = self.index_of(key)
-  if index >= 0 {
-    Some({ index, })
-  } else {
-    None
+  match self.index_of(key) {
+    Some(index) => Some({ index, })
+    None => None
   }
 }
 
@@ -517,7 +522,10 @@ fn[K : Eq] SlotTable::rekey(
     return self
   }
   let rows = Array::makei(keys.length(), slot => {
-    self.row(self.index_of(keys[slot]))
+    match self.index_of(keys[slot]) {
+      Some(index) => self.rows[index]
+      None => None
+    }
   })
   { keys, rows: ReadOnlyArray::from_array(rows), }
 }
@@ -535,17 +543,15 @@ pub fn[K] BoundTemplate::bindings(
 }
 
 ///|
-/// The slot of `key`, or -1 when these slots set nothing for it. Allocates
-/// nothing.
-fn[K : Eq] SlotTable::index_of(self : SlotTable[K], key : K) -> Int32 {
-  // WHY not `keys.search`: its `Int?` is a new object on wasm-gc, and this
-  // runs at every keyed write.
+/// The slot of `key`, or `None` when these slots set nothing for it.
+/// Allocates nothing.
+fn[K : Eq] SlotTable::index_of(self : SlotTable[K], key : K) -> Int32? {
   for index in 0..<self.keys.length() {
     if self.keys[index] == key {
-      return if self.rows[index] is Some(_) { index } else { -1 }
+      return if self.rows[index] is Some(_) { Some(index) } else { None }
     }
   }
-  -1
+  None
 }
 
 ///|
@@ -555,7 +561,10 @@ pub fn[K : Eq] ControlBindingMap::bindings(
   self : ControlBindingMap[K],
   key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
-  self.slots.row(self.slots.index_of(key))
+  match self.slots.index_of(key) {
+    Some(index) => self.slots.rows[index]
+    None => None
+  }
 }
 
 ///|
@@ -589,10 +598,8 @@ pub fn[K : Eq] ControlBindingMap::default_value(
   self : ControlBindingMap[K],
   key : K,
 ) -> Double? {
-  let index = self.slots.index_of(key)
-  if index >= 0 {
-    Some(self.defaults[index])
-  } else {
-    None
+  match self.slots.index_of(key) {
+    Some(index) => Some(self.defaults[index])
+    None => None
   }
 }

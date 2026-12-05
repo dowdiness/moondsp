@@ -2,9 +2,9 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph/vocab",
   "dowdiness/moondsp/graph/internal/model",
-  "moonbitlang/core/debug",
 }
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

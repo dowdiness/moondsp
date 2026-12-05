@@ -227,7 +227,7 @@ Current implemented surface:
 - Integration coverage for compiled mono voice paths, runtime retuning, and the
   first compiled stereo voice path
 - See `docs/technical-reference.md` for the current node set,
-  `set_param(...)` slot matrix, and exact runtime-control surface
+  settable-parameter matrix, and keyed runtime-control surface
 
 Completed in Phase 2:
 - Self-register feedback model: stereo and mixed-channel feedback accepted

@@ -556,7 +556,9 @@ test "prop: a voice pool hands back its voices' raw mix with every non-finite sa
 
 ///|
 /// Notes reuse a `NoteStart`, so a fresh one holds a handle rather than
-/// `None`: writing `Some` on every accepted note would allocate.
+/// `None`: a `VoiceHandle?` (an `Int64` inside) is boxed on wasm-gc, and
+/// writing `Some` on every accepted note made `voice_onsets` construct one
+/// object per note (measured in #349 step 18).
 fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)

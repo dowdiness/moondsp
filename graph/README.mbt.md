@@ -209,7 +209,7 @@ one with `WrongChannels`.
 
 ```mbt check
 ///|
-test "compile a terminal stereo graph" {
+test "compile a stereo graph" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,

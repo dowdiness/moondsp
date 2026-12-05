@@ -1104,7 +1104,7 @@ test "bench/external_authoring/queue_prepared_hotswap_setup" (b : @bench.T) {
       let active = if use_b.val { compiled_b } else { compiled_a }
       let next = if use_b.val { compiled_a } else { compiled_b }
       use_b.val = !use_b.val
-      let hs = DspHotSwap::from_graph(active, crossfade_samples=128)
+      let hs = try! DspHotSwap::from_graph(active, crossfade_samples=128)
       try! hs.queue_swap(next)
       b.keep(hs)
     })
@@ -1530,7 +1530,7 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
       let active = if use_b.val { compiled_b } else { compiled_a }
       let next = if use_b.val { compiled_a } else { compiled_b }
       use_b.val = !use_b.val
-      let hs = DspHotSwap::from_graph(active, crossfade_samples=128)
+      let hs = try! DspHotSwap::from_graph(active, crossfade_samples=128)
       try! hs.queue_swap(next)
       b.keep(hs)
     })

@@ -1,12 +1,15 @@
 # ADR-0010: AnalyzedGraph as the runtime exchange boundary
 
-- **Status:** Accepted
+- **Status:** Accepted; authoring exchange type superseded by #349 steps 3
+  and 16: `GraphDocument` (named nodes) is the authoring exchange type and
+  `AnalyzedGraph::analyze(GraphDocument)` the crossing. The rule below holds
+  with `GraphDocument` in place of `Array[DspNode]`.
 - **Date:** 2026-05-17
 - **Source:** [Graph boundary type design](../superpowers/specs/archive/2026-05-17-graph-boundary-type-design.md)
 - **Related:** ADR-0001 (layered package architecture), ADR-0003 (AnalyzedGraph as topology artifact)
-- **Naming update:** 2026-09-20 — this document uses the current `AnalyzedGraph`,
-  `Dsp`, `StereoDsp`, and `GraphDocument` names. The authoring/runtime boundary
-  is unchanged; checked executable programs remain internal.
+- **Naming update:** 2026-09-20 — this document uses the `AnalyzedGraph`,
+  `Dsp` and `GraphDocument` names. Checked executable programs remain
+  internal.
 
 ## Context
 

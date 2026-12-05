@@ -616,26 +616,24 @@ pub fn VoicePool::mark_samples(self : VoicePool) -> Unit {
 
 ///|
 /// The slot of the `index`-th bus the voice behind `handle` follows, among
-/// the slots of the template it plays, or -1.
+/// the slots of the template it plays.
 fn VoicePool::followed(
   self : VoicePool,
   handle : VoiceHandle,
   index : Int32,
-) -> Int32 {
-  guard self.sounding_slot(handle) is Some(slot) && index >= 0 else {
-    return -1
-  }
+) -> Int32? {
+  guard self.sounding_slot(handle) is Some(slot) else { return None }
   let readers = slot.playing.readers
   let mut seen = 0
   for followed in 0..<readers.length() {
     if readers[followed] is Some(_) {
       if seen == index {
-        return followed
+        return Some(followed)
       }
       seen += 1
     }
   }
-  -1
+  None
 }
 
 ///|
@@ -648,8 +646,7 @@ pub fn VoicePool::followed_key(
   handle : VoiceHandle,
   index : Int32,
 ) -> @control.Control? {
-  let followed = self.followed(handle, index)
-  guard followed >= 0 else { return None }
+  guard self.followed(handle, index) is Some(followed) else { return None }
   Some(self.slots[handle.slot()].playing.template.bindings().keys()[followed])
 }
 
@@ -661,8 +658,7 @@ pub fn VoicePool::followed_reader(
   handle : VoiceHandle,
   index : Int32,
 ) -> ((Int64, Int64) -> @control.ControlValue)? {
-  let followed = self.followed(handle, index)
-  guard followed >= 0 else { return None }
+  guard self.followed(handle, index) is Some(followed) else { return None }
   self.slots[handle.slot()].playing.readers[followed]
 }
 

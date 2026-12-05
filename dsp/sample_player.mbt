@@ -80,8 +80,8 @@ pub struct SamplePlayer {
   priv mut bound : Bool
   priv mut number : Int32
   priv mut start : Int32
-  /// The store block of its waveform, or -1 when it has none.
-  priv mut block : Int32
+  /// The store block of its waveform, `None` when it holds no memory.
+  priv mut block : Int32?
   /// 0 when it has no waveform.
   priv mut length : Int32
   /// The `begin` and `end` fractions the slice was computed from.
@@ -108,7 +108,7 @@ pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
     bound: false,
     number: 0,
     start: 0,
-    block: -1,
+    block: None,
     length: 0,
     begin: 0.0,
     end: 1.0,
@@ -127,7 +127,7 @@ pub fn SamplePlayer::SamplePlayer(store : SampleStore) -> SamplePlayer {
 /// Forget the waveform and the read position.
 pub fn SamplePlayer::reset(self : SamplePlayer) -> Unit {
   self.bound = false
-  self.block = -1
+  self.block = None
   self.number = 0
   self.start = 0
   self.length = 0
@@ -175,13 +175,13 @@ fn SamplePlayer::bind(
   let store = self.store
   self.bound = true
   self.number = number
-  if store.has(number) {
+  if number < store.lengths.length() && store.lengths[number] is Some(length) {
     self.block = store.blocks[number]
     self.start = store.starts[number]
-    self.length = store.lengths[number]
+    self.length = length
     self.root = store.roots[number]
   } else {
-    self.block = -1
+    self.block = None
     self.start = 0
     self.length = 0
     self.root = 0.0
@@ -215,7 +215,7 @@ fn SamplePlayer::slice(
 /// End playback by letting go of the waveform: once no scan marks it, its
 /// memory may hold another one.
 fn SamplePlayer::finish(self : SamplePlayer) -> Unit {
-  self.block = -1
+  self.block = None
   self.length = 0
   self.first = 0
   self.last = -1
@@ -225,8 +225,8 @@ fn SamplePlayer::finish(self : SamplePlayer) -> Unit {
 /// Mark the waveform this player holds in a scan of its store
 /// (`SampleStore::begin_scan`).
 pub fn SamplePlayer::mark_samples(self : SamplePlayer) -> Unit {
-  if self.block >= 0 {
-    self.store.mark(self.block)
+  if self.block is Some(block) {
+    self.store.mark(block)
   }
 }
 

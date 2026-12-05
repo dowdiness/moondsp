@@ -394,7 +394,9 @@ For fractional delay (sub-sample precision), use linear interpolation between ad
 
 Graph `Delay` nodes, mono or stereo, author `max_delay` and `delay` in
 seconds. Compile rounds each to whole samples at the compile-time sample rate
-for the `DelayLine` capacity and delay length.
+for the `DelayLine` capacity and delay length, and rejects a delay whose line
+would hold more than 2^24 samples at that rate with
+`GraphCompileError::InvalidParamValue`.
 
 `DelayLine::reset` is a constant-time valid-range clear, not a physical
 `buffer.fill(0.0)`. After reset (and after construction), reads from samples
@@ -452,7 +454,7 @@ Trivial but important to get right:
 ```
 // Gain: output[i] = input[i] * gain_value
 // Gain (envelope): output[i] = input[i] * envelope[i] * gain_value
-//   when input1 >= 0, Gain multiplies by a second buffer (e.g. ADSR output)
+//   envelope_gain multiplies by its optional envelope input (e.g. ADSR output)
 // Pan (equal-power): left = input * cos(pan * π/4), right = input * sin(pan * π/4)
 //   where pan ∈ [-1, 1], center = 0
 // Mix: output[i] = sum(inputs[j][i]) — may need scaling by 1/sqrt(N) to prevent clipping
@@ -550,7 +552,7 @@ sample carries over to the next block. The nodes from the first tap reader to
 the last tap source render sample by sample, and the rest render over the
 whole block. Stereo and mixed-channel feedback are accepted.
 Supported shapes include direct self-feedback, multiple simultaneous
-back-edges, and loops that lift through `Pan` into a terminal stereo suffix.
+back-edges, and loops that lift through `Pan` into a stereo suffix.
 Node-local recirculation on `Delay` remains a separate feature.
 
 ### 3.5 Compilation Approaches
@@ -714,7 +716,7 @@ Current graph node support:
 
 - `Constant`
 - `Oscillator`
-- `Oscillator` in FM mode (`input0 >= 0`): reads frequency per-sample from input buffer
+- `oscillator_from(input, …)`: reads its frequency per sample from a named input
 - `Noise`
 - `Adsr`
 - `Biquad`
@@ -839,9 +841,9 @@ Current settable-parameter matrix:
 | `Oscillator` | `Frequency` | Finite frequency values only |
 | `Oscillator` (FM mode) | none | FM mode: frequency comes from input buffer, no runtime freq param |
 | `Noise` | none | No runtime seed update yet |
-| `SamplePlayer` | `Number`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). Finite values only. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
+| `SamplePlayer` | `Number`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
-| `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite |
+| `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite with a finite reciprocal |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
 | `Gain` | `Amount` | Finite gain only |
 | `Mul` | none | No runtime params |
@@ -948,7 +950,7 @@ Current semantics:
   why. A batch that writes the template's `Gate` slot is refused: notes open
   and close gates.
 
-This is enough for the current compiled mono and terminal-stereo graph paths to
+This is enough for compiled graphs of either output channel count to
 support per-block parameter and gate updates from a host, UI, or future pattern
 engine.
 
@@ -1095,8 +1097,8 @@ Current semantics:
   section-bounded layer.
 - `ActiveVoiceEffect` makes active-note mutation explicit: `Release` gates off
   and detaches matching notes, `Kill` stops and detaches them immediately, and
-  `Retune(VoiceControlBatch)` applies a statically non-empty control batch
-  staged by the instrument pool's slots.
+  `Retune(VoiceControlBatch)` applies a control batch staged by the
+  instrument pool's slots.
   Retune selects matching handles, then asks the bound pool to prepare all
   target updates before changing any voice.
   `queue_pattern_snapshot_effect(...)` and
@@ -1162,11 +1164,10 @@ does not compile graphs or decide the engine's mount/playing state.
 
 ### 3.6 Graph Hot-Swap
 
-The current implementation provides narrow mono and terminal-stereo hot-swap
-wrappers, plus a first mono topology-edit wrapper layered on top of mono
-hot-swap:
+One hot swap and one topology controller serve every output channel count;
+the topology controller is layered on the hot swap:
 
-Mono hot-swap example:
+Hot-swap example:
 
 ```moonbit
 let active = Dsp::compile(old_template, context)
@@ -1198,12 +1199,15 @@ topology.process(context)
 
 Current semantics:
 
-- `DspHotSwap[K]` owns one active `Dsp[K]`; `channels()` is that graph's count
+- `DspHotSwap[K]` owns one active `Dsp[K]`; `channels()` is that graph's count.
+  `from_graph(active, crossfade_samples?)` raises
+  `HotSwapError::NegativeCrossfade` for a negative crossfade
 - `DspTopologyController[K]` owns one current `GraphDocument`, its control
   bindings, and an inner `DspHotSwap[K]`; `from_document(document, bindings,
   context, crossfade_samples?, channels?)` raises `TopologyControllerError`:
-  `Bindings(ControlBindingError)` when a binding does not validate, or
-  `Compile(GraphCompileError)` when the graph does not compile
+  `Bindings(ControlBindingError)` when a binding does not validate,
+  `Compile(GraphCompileError)` when the graph does not compile, or
+  `HotSwap(HotSwapError)` for a negative crossfade
 - `queue_swap(...)` stages one replacement graph for the next `process(...)`
   call, or raises `HotSwapQueueError`: `SampleRateMismatch`,
   `BlockCapacityMismatch` or `ChannelMismatch(active, replacement)`
@@ -1233,8 +1237,11 @@ Current semantics:
   graphs and mixes them with equal-power gains:
   - `old_gain = cos(t * π/2)`
   - `new_gain = sin(t * π/2)`
-- when `crossfade_samples <= 0`, the swap is instantaneous on the next
+- when `crossfade_samples` is 0, the swap is instantaneous on the next
   `process(...)` call
+- `last_sanitized_count()` of a hot swap or topology controller counts the
+  non-finite samples replaced during the last `process(...)`: the active
+  graph's, or during a crossfade both graphs' plus those the mix replaces
 - the internal swap state is `Playing` or `Switching`; queueing constructs the
   completion state before rendering. Fade progress is mutable preallocated state,
   so completing either a cut or a crossfade does not allocate on the render path
@@ -1464,7 +1471,7 @@ Minimum set needed for a useful synthesizer:
 | Node | Params | State | Description |
 |------|--------|-------|-------------|
 | `Delay` | max_delay, time, feedback | circular buffer | Echo/delay (times in seconds) |
-| `Gain` | amount | — | Volume control (with optional envelope buffer via input1) |
+| `Gain` | amount | — | Volume control (`envelope_gain` adds an optional envelope input) |
 | `Pan` | position | — | Stereo panning |
 | `Clip` | threshold | — | Hard clipping / distortion |
 

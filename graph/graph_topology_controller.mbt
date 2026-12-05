@@ -30,6 +30,8 @@ pub(all) suberror TopologyControllerError {
   Bindings(ControlBindingError)
   /// The document's graph does not compile.
   Compile(GraphCompileError)
+  /// The hot swap it plays through cannot be made.
+  HotSwap(HotSwapError)
 }
 
 ///|
@@ -173,7 +175,8 @@ pub struct DspTopologyController[K] {
 ///|
 /// A controller playing `document` with `bindings`, or why there is none.
 /// Given `channels`, a document whose output has another channel count is
-/// rejected; omitted, the output's channel count is inferred.
+/// rejected; omitted, the output's channel count is inferred. A negative
+/// `crossfade_samples` is rejected.
 pub fn[K : Eq] DspTopologyController::from_document(
   document : GraphDocument,
   bindings : Array[ControlBinding[K]],
@@ -189,7 +192,9 @@ pub fn[K : Eq] DspTopologyController::from_document(
   }
   {
     written: WrittenControls(graph.slots.keys.length()),
-    swap: DspHotSwap::from_graph(graph, crossfade_samples~),
+    swap: DspHotSwap::from_graph(graph, crossfade_samples~) catch {
+      error => raise HotSwap(error)
+    },
     bindings: bindings.copy(),
     context,
     document,
@@ -283,6 +288,15 @@ pub fn[K] DspTopologyController::right(
 }
 
 ///|
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call; see `DspHotSwap::last_sanitized_count`.
+pub fn[K] DspTopologyController::last_sanitized_count(
+  self : DspTopologyController[K],
+) -> Int32 {
+  self.swap.last_sanitized_count()
+}
+
+///|
 /// Set every target of `slot` in the active and any pending graph, and
 /// record it for the document later edits start from. Allocates nothing.
 pub fn[K] DspTopologyController::write(
@@ -304,8 +318,7 @@ pub fn[K : Eq] DspTopologyController::set(
   key : K,
   value : Double,
 ) -> GraphControlError? {
-  let index = self.swap.active.slots.index_of(key)
-  guard index >= 0 else {
+  guard self.swap.active.slots.index_of(key) is Some(index) else {
     return Some(self.swap.rejection.unbound_key(self.swap.active.slots, key))
   }
   self.write({ index, }, value)

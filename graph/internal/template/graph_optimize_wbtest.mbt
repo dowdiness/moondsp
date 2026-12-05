@@ -12,7 +12,9 @@ fn analyzed_optimized_graph(
   let index_map = analyzed.index_map()
   (
     analyzed.optimized_nodes(),
-    FixedArray::makei(nodes.length(), i => index_map[analyzed.position("n\{i}")]),
+    FixedArray::makei(nodes.length(), i => {
+      index_map[analyzed.position("n\{i}").unwrap()]
+    }),
   )
 }
 

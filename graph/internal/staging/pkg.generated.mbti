@@ -13,8 +13,9 @@ import {
 
 // Types and methods
 type DspHotSwap
-pub fn DspHotSwap::from_graph(@runtime.CompiledGraph, crossfade_samples? : Int32) -> Self
+pub fn DspHotSwap::from_graph(@runtime.CompiledGraph, crossfade_samples? : Int32) -> Self raise @vocab.HotSwapError
 pub fn DspHotSwap::is_switching(Self) -> Bool
+pub fn DspHotSwap::last_sanitized_count(Self) -> Int32
 pub fn DspHotSwap::left(Self) -> @dsp.AudioBuffer
 pub fn DspHotSwap::process(Self, @dsp.DspContext) -> Unit
 pub fn DspHotSwap::queue_swap(Self, @runtime.CompiledGraph) -> Unit raise @vocab.HotSwapQueueError

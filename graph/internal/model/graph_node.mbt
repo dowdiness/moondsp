@@ -22,9 +22,6 @@ pub let all_graph_params : FixedArray[GraphParam] = [
 ]
 
 ///|
-pub const NYQUIST_RATIO : Double = 0.5
-
-///|
 /// A graph node: its kind's inputs, each an `I`, and parameters. A node is a
 /// value: `with_param` gives a node with one parameter changed.
 pub(all) enum DspNode[I] {
@@ -381,6 +378,10 @@ pub fn[I] DspNode::stereo_mixdown(input : I) -> DspNode[I] {
 }
 
 ///|
+/// The most samples a delay node's line holds: 2^24, 128 MiB of samples.
+pub const MAX_DELAY_SAMPLES : Double = 16777216.0
+
+///|
 /// What a settable parameter accepts: the one statement of parameter
 /// domains, in the parse rules of the `@dsp` types the graph compiles to. A
 /// document admits a value in its domain at some sample rate
@@ -401,7 +402,8 @@ pub(all) enum ParamDomain {
   QFactor
   Cutoff
   Feedback
-  /// Delay time in seconds, up to the node's maximum delay.
+  /// Delay time in seconds, up to the node's maximum delay, whose line holds
+  /// at most `MAX_DELAY_SAMPLES` at the sample rate.
   DelayTime(Double)
   /// A sample player's sample number.
   SampleNumber
@@ -528,12 +530,6 @@ pub fn[I] invalid_param(node : DspNode[I]) -> (GraphParam, Double)? {
 }
 
 ///|
-/// Does `node` accept SetParam on `param`?
-pub fn[I] node_accepts_param(node : DspNode[I], param : GraphParam) -> Bool {
-  param_value(node, param) is Some(_)
-}
-
-///|
 /// Whether `value` lies in the domain at some sample rate.
 pub fn ParamDomain::contains_at_some_rate(
   self : ParamDomain,
@@ -564,6 +560,7 @@ pub fn ParamDomain::admits_at(
 ) -> Bool {
   match self {
     Cutoff => @dsp.is_cutoff_frequency(value, sample_rate)
+    DelayTime(max) => (max * sample_rate.hz()).round() <= MAX_DELAY_SAMPLES
     _ => true
   }
 }
@@ -597,12 +594,12 @@ pub extend ParamTarget with Eq::{not_equal, equal}
 pub extend ParamTarget with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// The position of `name` in `names`, or -1. Allocates nothing.
-pub fn name_position(names : FixedArray[String], name : String) -> Int32 {
+/// The position of `name` in `names`.
+pub fn name_position(names : FixedArray[String], name : String) -> Int32? {
   for index in 0..<names.length() {
     if names[index] == name {
-      return index
+      return Some(index)
     }
   }
-  -1
+  None
 }
