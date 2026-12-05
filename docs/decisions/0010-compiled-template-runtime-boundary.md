@@ -101,7 +101,9 @@ exceptions.
   reaching parity with BoundVoicePool.
 - Future incr-driven incremental pipeline has a clear stage type.
 
-**Negative** (at v0.3.1; no boundary exception remains, `VoicePool` raises, and `AnalyzedGraph` derives `Eq`)
+**Negative** (at v0.3.1; no boundary exception remains, `VoicePool`'s
+constructor raises and its controls return named errors, and `AnalyzedGraph`
+derives `Eq`)
 
 - Breaking change across ~530–800 lines (graph + voice + tests).
 - Boundary exceptions remain — principled but not absolute.

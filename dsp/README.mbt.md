@@ -108,7 +108,8 @@ test "mix adds one buffer into another in place" {
 ```
 
 `set` and `fill` store samples as given; the owner that hands out a block
-replaces non-finite samples and counts them. Processors also respect the smaller of the context block size and the buffer length.
+replaces non-finite samples and counts them. Processors also respect the
+smaller of the context block size and the buffer length.
 
 ## Available primitives
 
