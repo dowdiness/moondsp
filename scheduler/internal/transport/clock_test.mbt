@@ -468,3 +468,111 @@ test "sample rates and samples outside their domains raise" {
     (Ok(clock.position(-1L)) catch { e => Err(e) }) is Err(TimeOutOfRange),
   )
 }
+
+///|
+/// The onsets of a `steps`-step cycle, found per block as the scheduler finds
+/// them: after advancing by the block, convert each step on the clock; a step
+/// converting to the block's end is carried and plays at that sample. `change`
+/// switches to `after` at that sample, which every partition reaches as a
+/// block boundary.
+fn onset_trace(
+  rate : Double,
+  before : @transport.Tempo,
+  after : @transport.Tempo,
+  change : Int64,
+  total : Int64,
+  steps : Int64,
+  lengths : Array[UInt32],
+) -> Array[(Int64, Int64)] raise {
+  let clock = @transport.Clock::at_start(before, rate)
+  let trace = []
+  let mut next = 0L
+  let mut i = 0
+  while clock.sample() < total {
+    if clock.sample() == change {
+      clock.assign(clock.with_tempo(after))
+    }
+    let limit = if clock.sample() < change { change } else { total }
+    let wanted = lengths[i % lengths.length()]
+      .to_uint64()
+      .reinterpret_as_int64()
+    let length = if wanted < limit - clock.sample() {
+      wanted
+    } else {
+      limit - clock.sample()
+    }
+    i += 1
+    assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
+    while true {
+      let at = clock.sample_at(@pattern.Rational(next, steps)).unwrap()
+      guard at <= clock.sample() else { break }
+      trace.push((next, at))
+      next += 1L
+    }
+  }
+  trace
+}
+
+///|
+test "every block partition finds the same onsets, at the first sample of each step" {
+  let tempo = @transport.Tempo(120.0)
+  let reference = onset_trace(48000.0, tempo, tempo, 0L, 192000L, 16L, [192000U])
+  assert_eq(reference.length(), 33)
+  for entry in reference {
+    let (step, at) = entry
+    assert_eq(at, step * 6000L)
+  }
+  for lengths in [[64U], [128U], [256U], [100U], [1U, 255U, 37U, 4096U]] {
+    assert_eq(
+      onset_trace(48000.0, tempo, tempo, 0L, 192000L, 16L, lengths),
+      reference,
+    )
+  }
+  @qc.quick_check_fn_error((
+    values : (UInt32, UInt32, UInt32, UInt32, Array[UInt32]),
+  ) => {
+    let (rate, first, second, steps, lengths) = values
+    let rate = (rate % 376001U).to_uint64().reinterpret_as_int64() + 8000L
+    let first = (first % 1000000U).to_uint64().reinterpret_as_int64() + 1L
+    let second = (second % 1000000U).to_uint64().reinterpret_as_int64() + 1L
+    let steps = (steps % 64U).to_uint64().reinterpret_as_int64() + 1L
+    let lengths = [ for l in lengths => l % 4096U + 1U ]
+    let lengths = if lengths.is_empty() { [100U] } else { lengths }
+    let trace = (lengths : Array[UInt32]) => {
+      onset_trace(
+        rate.to_double(),
+        millibeats(first.to_int()),
+        millibeats(second.to_int()),
+        6400L,
+        12800L,
+        steps,
+        lengths,
+      )
+    }
+    let whole = trace([6400U])
+    assert_eq(trace(lengths), whole)
+    // Each onset is the first sample of its step under the tempo then current.
+    let scale = rate * 240000L
+    for entry in whole {
+      let (step, at) = entry
+      let early = ceil_div(step * scale, steps * first)
+      let expected = if early <= 6400L {
+        early
+      } else {
+        6400L + ceil_div(step * scale - 6400L * first * steps, steps * second)
+      }
+      assert_eq(at, expected)
+    }
+    true
+  })
+}
+
+///|
+fn ceil_div(a : Int64, b : Int64) -> Int64 {
+  let quotient = a / b
+  if a % b > 0L {
+    quotient + 1L
+  } else {
+    quotient
+  }
+}
