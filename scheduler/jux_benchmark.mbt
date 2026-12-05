@@ -69,7 +69,7 @@ fn bench_scheduler(
 ) -> PatternScheduler raise {
   let pools = VoicePools()
   let only = pools.add(pool)
-  let tempo = Tempo(120.0)
+  let tempo = @transport.Tempo(120.0)
   PatternScheduler(tempo~, ctx~, pools~, route=_ => only)
 }
 

@@ -1675,7 +1675,7 @@ Parsing produces the whole source without lowering it; admission then costs
 each document for the player's window, so a Draft that learns its player later
 re-checks admission without parsing again.
 
-The window comes from `Tempo::span_for_samples` at the actual sample rate and
+The window comes from `Clock::block_span` at the actual sample rate and
 block size, using the maximum supported tempo (1000 BPM). Demo tempo changes
 therefore cannot bypass admission. The same canonical conversion checks repeat
 periods without reconstructing millibpm in the browser host. Only the finished

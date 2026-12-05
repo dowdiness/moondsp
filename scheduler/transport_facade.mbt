@@ -1,62 +1,6 @@
 ///|
-pub using @transport {type TransportError, type TempoOutOfRange}
-
-///|
-/// What a `TempoOutOfRange` says.
-pub fn tempo_out_of_range_message() -> String {
-  "tempo must be 0.001..1000 BPM"
-}
-
-///|
-/// A tempo the transport plays: 0.001..1000 BPM, rounded to the nearest
-/// 0.001 BPM (ties upward). Its representation stays inside the scheduler.
-pub struct Tempo {
-  priv value : @transport.Tempo
-}
-
-///|
-/// `bpm` beats per minute, or `TempoOutOfRange` outside 0.001..1000.
-pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
-  { value: @transport.Tempo(bpm), }
-}
-
-///|
-pub fn Tempo::bpm(self : Tempo) -> Double {
-  self.value.bpm()
-}
-
-///|
-/// The sample a zero-anchored performance at this tempo reaches `position`.
-pub fn Tempo::sample_at_start(
-  self : Tempo,
-  position : @pattern.Rational,
-  sample_rate~ : Double,
-) -> Int64 raise TransportError {
-  @transport.Clock::at_start(self.value, sample_rate)
-  .sample_at(position)
-  .unwrap_or_error()
-}
-
-///|
-/// The exact musical span `samples` audio samples cover at this tempo, on
-/// the zero-anchored clock.
-pub fn Tempo::span_for_samples(
-  self : Tempo,
-  samples : Int32,
-  sample_rate~ : Double,
-) -> @pattern.Rational raise TransportError {
-  @transport.Clock::at_start(self.value, sample_rate).position(
-    samples.to_int64(),
-  )
-}
-
-///|
 /// The fastest tempo the transport accepts.
 const FASTEST_BPM : Double = 1000.0
-
-///|
-/// The largest audio block a scheduler renders at once.
-const LARGEST_BLOCK_SIZE : Int32 = 65536
 
 ///|
 /// The longest span one block of `block_size` frames at `sample_rate` can
@@ -65,14 +9,14 @@ const LARGEST_BLOCK_SIZE : Int32 = 65536
 pub fn max_query_window_for(
   sample_rate~ : Double,
   block_size~ : Int32,
-) -> @pattern.QueryWindow raise TransportError {
-  guard block_size >= 1 && block_size <= LARGEST_BLOCK_SIZE else {
-    raise InvalidBlockSize
-  }
-  let fastest_tempo = Tempo(FASTEST_BPM) catch {
+) -> @pattern.QueryWindow raise @transport.TransportError {
+  let frames = @transport.BlockFrames(block_size)
+  let fastest_tempo = @transport.Tempo(FASTEST_BPM) catch {
     _ => abort("the fastest tempo is in range")
   }
-  let block_span = fastest_tempo.span_for_samples(block_size, sample_rate~)
+  let block_span = @transport.Clock::at_start(fastest_tempo, sample_rate).block_span(
+    frames, fastest_tempo,
+  )
   guard @pattern.QueryWindow::from_span(block_span) is Some(window) else {
     abort("a block of at least one frame spans positive musical time")
   }
@@ -108,10 +52,14 @@ priv struct TempoPlan {
 fn PatternScheduler::tempo_plan(
   self : PatternScheduler,
   tempo : @transport.Tempo,
-) -> TempoPlan raise TransportError {
+) -> TempoPlan raise @transport.TransportError {
   let proposed = self.clock.with_tempo(tempo)
   let deadlines = self.active_notes
-    .compute_retime(end_ => proposed.sample_at(end_))
+    .compute_retime(end_ => {
+      Ok(proposed.sample_at(end_)) catch {
+        error => Err(error)
+      }
+    })
     .unwrap_or_error()
   { clock: proposed, deadlines, }
 }
@@ -156,10 +104,10 @@ pub fn FitError::message(self : FitError) -> String {
 pub fn PatternScheduler::check_fits(
   self : PatternScheduler,
   snapshot : PlaybackSnapshot,
-  tempo : Tempo,
+  tempo : @transport.Tempo,
 ) -> Unit raise FitError {
   if snapshot.raw.period() is Some(period) &&
-    period < self.clock.block_span(self.block_frames, tempo.value) {
+    period < self.clock.block_span(self.block_frames, tempo) {
     raise RepeatShorterThanBlock
   }
   if snapshot.raw.finite_end() is Some(end_) && !self.clock.can_reach(end_) {
@@ -170,7 +118,7 @@ pub fn PatternScheduler::check_fits(
 ///|
 pub(all) suberror TempoError {
   Unfit(FitError)
-  Transport(TransportError)
+  Transport(@transport.TransportError)
 }
 
 ///|
@@ -179,14 +127,14 @@ pub(all) suberror TempoError {
 /// A refused change changes nothing.
 pub fn PatternScheduler::set_tempo(
   self : PatternScheduler,
-  tempo : Tempo,
+  tempo : @transport.Tempo,
 ) -> Unit raise TempoError {
   if self.playback_state.latest() is Some(raw) {
     self.check_fits({ raw, }, tempo) catch {
       error => raise TempoError::Unfit(error)
     }
   }
-  let plan = self.tempo_plan(tempo.value) catch {
+  let plan = self.tempo_plan(tempo) catch {
     error => raise TempoError::Transport(error)
   }
   self.apply_tempo_plan(plan)
@@ -200,7 +148,7 @@ pub(all) suberror PlaybackAdmissionError {
   /// The snapshot cannot play at the tempo; see `check_fits`.
   Unfit(FitError)
   MaterialLimit
-  Transport(TransportError)
+  Transport(@transport.TransportError)
 }
 
 ///|
@@ -221,7 +169,7 @@ pub(all) suberror PlaybackStartError {
 pub fn PatternScheduler::prepare_start(
   self : PatternScheduler,
   snapshot : PlaybackSnapshot,
-  tempo : Tempo,
+  tempo : @transport.Tempo,
   material_limit~ : Int32,
 ) -> PlaybackStart raise PlaybackStartError {
   guard snapshot.material_count() <= material_limit else {
@@ -230,16 +178,16 @@ pub fn PatternScheduler::prepare_start(
   self.check_fits(snapshot, tempo) catch {
     error => raise PlaybackStartError::Unfit(error)
   }
-  { owner: self, snapshot, clock: self.clock.reset().with_tempo(tempo.value), }
+  { owner: self, snapshot, clock: self.clock.reset().with_tempo(tempo), }
 }
 
 ///|
 pub fn PlaybackStart::with_tempo(
   self : PlaybackStart,
-  tempo : Tempo,
+  tempo : @transport.Tempo,
 ) -> PlaybackStart raise FitError {
   self.owner.check_fits(self.snapshot, tempo)
-  { ..self, clock: self.clock.with_tempo(tempo.value), }
+  { ..self, clock: self.clock.with_tempo(tempo), }
 }
 
 ///|
@@ -248,7 +196,9 @@ pub fn PlaybackStart::bpm(self : PlaybackStart) -> Double {
 }
 
 ///|
-pub fn PlaybackStart::retime(self : PlaybackStart) -> Unit raise TransportError {
+pub fn PlaybackStart::retime(
+  self : PlaybackStart,
+) -> Unit raise @transport.TransportError {
   self.owner.apply_tempo_plan(self.owner.tempo_plan(self.clock.tempo()))
 }
 
@@ -267,7 +217,7 @@ pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
 pub fn PatternScheduler::accept_playback(
   self : PatternScheduler,
   snapshot : PlaybackSnapshot,
-  tempo : Tempo,
+  tempo : @transport.Tempo,
   material_limit~ : Int32,
 ) -> Unit raise PlaybackAdmissionError {
   guard self.playback_state.continues_as(snapshot.raw) else {
@@ -276,7 +226,7 @@ pub fn PatternScheduler::accept_playback(
   self.check_fits(snapshot, tempo) catch {
     error => raise PlaybackAdmissionError::Unfit(error)
   }
-  let plan = self.tempo_plan(tempo.value) catch {
+  let plan = self.tempo_plan(tempo) catch {
     error => raise PlaybackAdmissionError::Transport(error)
   }
   guard self.playback_state.prepare_acceptance(
@@ -296,8 +246,8 @@ pub fn PatternScheduler::accept_playback(
 pub fn PatternScheduler::sample_at(
   self : PatternScheduler,
   position : @pattern.Rational,
-) -> Int64 raise TransportError {
-  self.clock.sample_at(position).unwrap_or_error()
+) -> Int64 raise @transport.TransportError {
+  self.clock.sample_at(position)
 }
 
 ///|

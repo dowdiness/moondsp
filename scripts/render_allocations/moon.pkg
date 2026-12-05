@@ -2,7 +2,9 @@
 import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/examples/step_hits",
   "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
 }
 
@@ -28,6 +30,9 @@ options(
         "voice_held_onsets",
         "voice_controls",
         "voice_controls_rejected",
+        "transport_steps",
+        "transport_struct_steps",
+        "transport_hits",
       ],
     },
   },

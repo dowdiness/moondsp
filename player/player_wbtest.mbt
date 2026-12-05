@@ -417,7 +417,12 @@ test "a score with no source text plays and reports no source" {
   )
   ignore(
     player
-    .cue(Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(120.0)))
+    .cue(
+      Score::pattern(
+        doc.lower().looping().unwrap(),
+        tempo=@transport.Tempo(120.0),
+      ),
+    )
     .start(),
   )
   assert_eq(player.mode(), Some(Pattern))
@@ -750,7 +755,12 @@ fn sustained_note_rms(
   // At 30 BPM the note lasts the whole 8 s cycle.
   ignore(
     player
-    .cue(Score::pattern(doc.lower().looping().unwrap(), tempo=Tempo(30.0)))
+    .cue(
+      Score::pattern(
+        doc.lower().looping().unwrap(),
+        tempo=@transport.Tempo(30.0),
+      ),
+    )
     .start(),
   )
   let from = (from_ms * 48.0).to_int()

@@ -161,7 +161,7 @@ test "a note sounds once, from the first sample at or after its onset, across bl
     for block in 0..<10 {
       assert_true(sched.render_block(left, right) is None)
       if block == 0 {
-        sched.set_tempo(@scheduler.Tempo(milli.to_double() / 1000.0))
+        sched.set_tempo(@transport.Tempo(milli.to_double() / 1000.0))
       }
       for i in 0..<128 {
         if sounded is None && left.get(i) > 0.0 {
@@ -190,7 +190,7 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
     assert_true(sched.render_block(left, right) is None)
   }
   let before = sched.cycle_position()
-  sched.set_tempo(@scheduler.Tempo(60.0))
+  sched.set_tempo(@transport.Tempo(60.0))
   assert_true(sched.cycle_position() == before)
   assert_eq(sched.sample_at(@pattern.Rational::from_int(6)), 1792L)
   for _ in 0..<2 {
@@ -202,7 +202,7 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
   assert_true(sched.render_block(left, right) is None)
   assert_eq(sched.active_note_count(), 0)
   // Released notes cannot be resurrected by slowing again.
-  sched.set_tempo(@scheduler.Tempo(30.0))
+  sched.set_tempo(@transport.Tempo(30.0))
   assert_true(sched.render_block(left, right) is None)
   assert_eq(sched.active_note_count(), 0)
   for i in 0..<128 {
@@ -213,7 +213,7 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
 ///|
 test "set_tempo rejects atomically when an endpoint is unrepresentable" {
   let (sched, _, left, right) = transport_fixture()
-  sched.set_tempo(@scheduler.Tempo(0.001))
+  sched.set_tempo(@transport.Tempo(0.001))
   let endpoint = @pattern.Rational(100000000L, 10000019L * 100000003L)
   sched.accept_playback_snapshot(
     single_span(@pattern.Rational::from_int(0), endpoint),
@@ -221,7 +221,7 @@ test "set_tempo rejects atomically when an endpoint is unrepresentable" {
   assert_true(sched.render_block(left, right) is None)
   assert_eq(sched.active_note_count(), 1)
   let before = sched.cycle_position()
-  let tempo = @scheduler.Tempo(1000.0)
+  let tempo = @transport.Tempo(1000.0)
   assert_true(
     (Ok(sched.set_tempo(tempo)) catch { e => Err(e) })
     is Err(Transport(TimeOutOfRange)),
@@ -251,7 +251,7 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
   sched.accept_playback_snapshot(song)
   for second in 0..<14 {
     if second == 3 {
-      sched.set_tempo(@scheduler.Tempo(240.0))
+      sched.set_tempo(@transport.Tempo(240.0))
     }
     assert_true(sched.render_block(left, right) is None)
     assert_eq(sched.active_note_count(), if second < 4 { 1 } else { 0 })
@@ -303,59 +303,6 @@ test "without hold the event end releases an unfinished attack" {
 }
 
 ///|
-test "prop: a tempo is made exactly from 0.001 through 1000 BPM, to the nearest 0.001" {
-  let edges = [
-    0.0 / 0.0,
-    1.0 / 0.0,
-    -1.0 / 0.0,
-    -0.0,
-    0.0,
-    0.000999999,
-    0.001,
-    1000.0,
-    1000.0000001,
-  ]
-  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
-    let (whole, part, edge) = values
-    let bpm = if edge % 4U == 0U {
-      edges[(edge / 4U % edges.length().reinterpret_as_uint()).reinterpret_as_int()]
-    } else {
-      (whole % 1100002U).to_double() / 1000.0 -
-      0.001 +
-      (part % 1000U).to_double() / 1000000.0
-    }
-    match (Ok(@scheduler.Tempo(bpm)) catch { e => Err(e) }) {
-      Ok(tempo) => {
-        assert_true(bpm >= 0.001 && bpm <= 1000.0)
-        assert_eq(tempo.bpm(), (bpm * 1000.0 + 0.5).floor() / 1000.0)
-      }
-      Err(error) => {
-        assert_true(!(bpm >= 0.001 && bpm <= 1000.0))
-        assert_true(error is @scheduler.TempoOutOfRange)
-      }
-    }
-    true
-  })
-}
-
-///|
-test "tempo sample spans preserve exact millibpm arithmetic" {
-  let tempo = @scheduler.Tempo(120.1234)
-  let span = tempo.span_for_samples(128, sample_rate=48000.0)
-  assert_true(span == @pattern.Rational(128L * 120123L, 11520000000L))
-  // The exact block boundary maps back to its final sample without drift.
-  assert_eq(tempo.sample_at_start(span, sample_rate=48000.0), 128L)
-  assert_true(
-    tempo.span_for_samples(128, sample_rate=128.0) ==
-    @pattern.Rational(128L * 120123L, 128L * 240000L),
-  )
-  assert_true(
-    tempo.span_for_samples(0, sample_rate=48000.0) ==
-    @pattern.Rational::from_int(0),
-  )
-}
-
-///|
 test "a block's query window is its span at the fastest tempo" {
   // 128 frames / 48000 Hz * 1000 beats/min / 60 / 4 beats per cycle = 1/90 cycle.
   let window = @scheduler.max_query_window_for(
@@ -377,21 +324,6 @@ test "a block's query window is its span at the fastest tempo" {
     })
     is Err(InvalidSampleRate),
   )
-}
-
-///|
-test "tempo sample spans reject invalid sample counts and rates" {
-  let tempo = @scheduler.Tempo(120.0)
-  assert_true(
-    (Ok(tempo.span_for_samples(-1, sample_rate=48000.0)) catch { e => Err(e) })
-    is Err(TimeOutOfRange),
-  )
-  for sample_rate in [0.0, 48000.5, 384001.0, 0.0 / 0.0, 1.0 / 0.0] {
-    assert_true(
-      (Ok(tempo.span_for_samples(128, sample_rate~)) catch { e => Err(e) })
-      is Err(InvalidSampleRate),
-    )
-  }
 }
 
 ///|
@@ -426,7 +358,7 @@ test "material admission rejects before retiming and restart recovers capacity" 
   @debug.assert_eq(observer.onsets.map(onset => onset.1), [Some(60.0)])
   let before = second.cycle_position()
   let next = snapshot("new", 80.0)
-  let tempo = @scheduler.Tempo(60.0)
+  let tempo = @transport.Tempo(60.0)
   assert_true(
     (Ok(second.accept_playback(next, tempo, material_limit=1)) catch {
       e => Err(e)
@@ -488,7 +420,7 @@ fn rated_song(
 ///|
 test "a section's rate is content, its occurrences are arrangement" {
   let (sched, _, left, right) = transport_fixture()
-  let tempo = @scheduler.Tempo(120.0)
+  let tempo = @transport.Tempo(120.0)
   sched.accept_playback(rated_song("a", 1L), tempo, material_limit=8)
   assert_true(sched.render_block(left, right) is None)
   // Playing the section twice as fast continues.
@@ -548,8 +480,8 @@ test "the scheduler reports reaching the accepted song's finite end" {
 ///|
 test "fit is checked from the snapshot: repetition and finite end" {
   let (sched, _, _, _) = transport_fixture()
-  let tempo = @scheduler.Tempo(120.0)
-  let fast = @scheduler.Tempo(1000.0)
+  let tempo = @transport.Tempo(120.0)
+  let fast = @transport.Tempo(1000.0)
   // A 1/750-cycle repetition is one block at 120 BPM and less at 1000.
   let section = @song.Section(
     id=@identity.SectionId::from_string("fit"),
@@ -640,7 +572,7 @@ test "a song reaches its end at the sample its end converts to, across tempo cha
         .reinterpret_as_int()
         .to_double()
       }
-      sched.set_tempo(@scheduler.Tempo(bpm))
+      sched.set_tempo(@transport.Tempo(bpm))
       let expected = sched.sample_at(end_)
       assert_true(sched.render_block(left, right) is None)
       reached = sched.sample_counter() >= expected

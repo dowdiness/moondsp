@@ -57,7 +57,7 @@ fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
     problem => return set_scheduler_parse_error(problem.to_string())
   }
   let score = @player.Score::from_mini(playable) catch {
-    _ => return set_scheduler_parse_error(@player.tempo_out_of_range_message())
+    error => return set_scheduler_parse_error(error.message())
   }
   if restart {
     let cue = owner.cue(score) catch {

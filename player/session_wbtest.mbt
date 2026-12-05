@@ -523,7 +523,7 @@ test "Ready and Ended replay the accepted tempo from zero after intervening rend
       }
       for run in 0..<2 {
         let bpm = bpm + run * 31
-        player.set_tempo(Tempo(bpm.to_double()))
+        player.set_tempo(@transport.Tempo(bpm.to_double()))
         assert_true(physical_equal(player.session.score().unwrap(), score))
         assert_eq(
           player.sample_at(score, @pattern.Rational::from_int(1)),
@@ -564,7 +564,7 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
         let cycle = player.cycle_position()
         let bpm = (seed % 181U).reinterpret_as_int().to_double() +
           (if paused { 71.0 } else { 183.0 })
-        player.set_tempo(Tempo(bpm))
+        player.set_tempo(@transport.Tempo(bpm))
         assert_eq(player.bpm(), bpm)
         assert_eq(player.sample_position(), sample)
         assert_eq(player.cycle_position(), cycle)
@@ -614,7 +614,7 @@ test "Ended takes a tempo change and plays the next score at it" {
     @song.Song(parts=[
       @song.SongPart(id=@identity.OccurrenceId::from_string("tail"), section~),
     ]),
-    tempo=Tempo(0.001),
+    tempo=@transport.Tempo(0.001),
   )
   assert_eq(player.sample_at(old, old.end().unwrap()), Some(1152L))
   ignore(player.cue(old).start())
@@ -622,7 +622,7 @@ test "Ended takes a tempo change and plays the next score at it" {
     assert_eq(player.process(), None)
   }
   assert_eq(player.state(), Ended)
-  let fast = Tempo::Tempo(999.983)
+  let fast = @transport.Tempo::Tempo(999.983)
   let next = tracked(player, "silence()")
   player.update(next)
   player.set_tempo(fast)

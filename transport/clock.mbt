@@ -4,6 +4,7 @@ pub(all) suberror TransportError {
   InvalidSampleRate
   InvalidBlockSize
   TimeOutOfRange
+  InvalidStepCount
 }
 
 ///|
@@ -22,6 +23,11 @@ pub extend TempoOutOfRange with Eq::{not_equal, equal}
 
 ///|
 pub extend TempoOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub fn TempoOutOfRange::message(_ : TempoOutOfRange) -> String {
+  "tempo must be 0.001..1000 BPM"
+}
 
 ///|
 /// A tempo the transport plays: exact millibeats per minute, from 1 through
@@ -285,33 +291,54 @@ pub fn Clock::block_span(
 }
 
 ///|
-/// Convert on the current affine segment, including endpoints of existing
-/// notes. Cancel common factors before multiplying; never wrap.
-#warnings("-result_error_return")
+/// `numerator / denominator` rounded up, for a positive denominator: the
+/// first whole sample at or after an exact position.
+fn ceil_div(numerator : Int64, denominator : Int64) -> Int64 {
+  let quotient = numerator / denominator
+  if numerator % denominator > 0L {
+    quotient + 1L
+  } else {
+    quotient
+  }
+}
+
+///|
+/// The first sample at or after `position` on the current tempo, including
+/// endpoints of existing notes, or `TimeOutOfRange`.
 pub fn Clock::sample_at(
   self : Clock,
   position : @pattern.Rational,
-) -> Result[Int64, TransportError] {
-  let sample = self.sample
-  let ticks = self.ticks
-  let scale = self.scale
-  let milli = self.tempo.milli
-  let g = gcd(scale, position.den)
-  let den = position.den / g
-  let per_den = scale / g
-  guard !mul_overflows(position.num, per_den) &&
-    !mul_overflows(ticks, den) &&
-    !add_overflows(position.num * per_den, -(ticks * den)) else {
-    return Err(TimeOutOfRange)
+) -> Int64 raise TransportError {
+  let output = Ref(0L)
+  if self.sample_at_into(position, output) is Some(error) {
+    raise error
   }
-  let num = position.num * per_den - ticks * den
-  let cancel = gcd(if num < 0L { -num } else { num }, milli)
-  let per_sample = milli / cancel
-  guard !mul_overflows(den, per_sample) else { return Err(TimeOutOfRange) }
-  let numerator = num / cancel
-  let denominator = den * per_sample
-  let quotient = numerator / denominator
-  let ceil = if numerator % denominator > 0L { quotient + 1L } else { quotient }
-  guard !add_overflows(sample, ceil) else { return Err(TimeOutOfRange) }
-  Ok(sample + ceil)
+  output.val
+}
+
+///|
+/// `sample_at`, writing the sample into `output`, which a refusal leaves
+/// unchanged. Converts on the current affine segment, cancelling common
+/// factors before multiplying; never wraps.
+pub fn Clock::sample_at_into(
+  self : Clock,
+  position : @pattern.Rational,
+  output : Ref[Int64],
+) -> TransportError? {
+  let g = gcd(self.scale, position.den)
+  let den = position.den / g
+  let per_den = self.scale / g
+  guard !mul_overflows(position.num, per_den) &&
+    !mul_overflows(self.ticks, den) &&
+    !add_overflows(position.num * per_den, -(self.ticks * den)) else {
+    return Some(TimeOutOfRange)
+  }
+  let num = position.num * per_den - self.ticks * den
+  let cancel = gcd(if num < 0L { -num } else { num }, self.tempo.milli)
+  let per_sample = self.tempo.milli / cancel
+  guard !mul_overflows(den, per_sample) else { return Some(TimeOutOfRange) }
+  let ceil = ceil_div(num / cancel, den * per_sample)
+  guard !add_overflows(self.sample, ceil) else { return Some(TimeOutOfRange) }
+  output.val = self.sample + ceil
+  None
 }

@@ -5,6 +5,7 @@ import {
 
 import {
   "dowdiness/moondsp/score",
+  "moonbitlang/core/bench",
   "moonbitlang/quickcheck" @qc,
 } for "test"
 

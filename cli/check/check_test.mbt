@@ -138,7 +138,7 @@ test "prop: a tempo is accepted exactly within 0.001..1000 BPM, as a song or a p
           n <= 1000000 &&
           cue.score().bpm() == n.to_double() / 1000.0 &&
           (cue.score().kind() is Song) == as_song
-        Refused(OffTempo) => n > 1000000
+        Refused(OffTempo(_)) => n > 1000000
         Refused(Unready(Mistake(_))) => n <= 0
         _ => false
       }
