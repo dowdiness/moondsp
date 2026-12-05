@@ -15,6 +15,62 @@ test "GraphDocument rejects duplicate names" {
 }
 
 ///|
+test "an insert of an invalid name reports its edit's index" {
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(1.0)),
+    ("out", @graph.DspNode::output("src")),
+  ])
+  let refused = try
+    document.edit([
+      Insert("extra", @graph.DspNode::constant(0.5)),
+      Insert("", @graph.DspNode::constant(0.5)),
+    ])
+  catch {
+    error => Some(error)
+  } noraise {
+    _ => None
+  }
+  @debug.assert_eq(
+    refused,
+    Some(@graph.GraphDocumentError::Topology(1, InvalidNodeId(""))),
+  )
+}
+
+///|
+test "an edit of an out-of-range parameter reports its edit's index" {
+  let document = @graph.GraphDocument::of([
+    ("src", @graph.DspNode::constant(1.0)),
+    ("out", @graph.DspNode::output("src")),
+  ])
+  let infinite = 1.0 / 0.0
+  let gain = @graph.DspNode::gain("src", infinite)
+  for
+    name, edit in Iter2(
+      [
+        ("extra", @graph.GraphTopologyEdit::Insert("extra", gain)),
+        ("out", Replace("out", gain)),
+      ].iter(),
+    ) {
+    let refused = try
+      document.edit([Insert("first", @graph.DspNode::constant(0.5)), edit])
+    catch {
+      error => Some(error)
+    } noraise {
+      _ => None
+    }
+    @debug.assert_eq(
+      refused,
+      Some(
+        @graph.GraphDocumentError::Topology(
+          1,
+          InvalidParamValue(name, Amount, infinite),
+        ),
+      ),
+    )
+  }
+}
+
+///|
 test "a delay whose maximum delay exceeds a delay line's capacity at the rate fails to compile" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),

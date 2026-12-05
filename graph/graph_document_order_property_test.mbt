@@ -135,7 +135,7 @@ fn OrderView::of(
   let constants = []
   for name in names {
     for param in every_graph_param {
-      targets.push(analysis.param_target(name, param))
+      targets.push(resolved_param(analysis, name, param))
     }
     if document.node(name) is Some(node) && node.kind() is Constant {
       constants.push(binds_constant(analysis, name))

@@ -105,21 +105,6 @@ test "position is the analysis position of a name, and None for a missing one" {
   @debug.assert_eq(analyzed.position("missing"), None)
 }
 
-///|
-test "param_target resolves only a settable param of a live node" {
-  let analyzed = gain_with_dead_envelope()
-  let live = analyzed
-    .optimized_nodes()
-    .search_by(node => node.kind() is @vocab.DspNodeKind::Gain)
-    .unwrap()
-  @debug.assert_eq(
-    analyzed.param_target("gain", Amount),
-    Some({ live, name: "gain", param: Amount, domain: Finite, }),
-  )
-  @debug.assert_eq(analyzed.param_target("missing", Amount), None)
-  @debug.assert_eq(analyzed.param_target("gain", Frequency), None)
-  @debug.assert_eq(analyzed.param_target("env", Attack), None)
-}
 
 ///|
 test "live_position is the optimized position of a live node, None for an eliminated one" {

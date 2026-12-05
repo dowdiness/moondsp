@@ -505,6 +505,20 @@ test "Retune preflights later voices before mutating the first voice" {
 }
 
 ///|
+test "a voice control batch of negative capacity is refused" {
+  let (_, id, _, _, _) = routed_test_sched()
+  let refused = try @scheduler.VoiceControlBatch(pool=id, -1) catch {
+    error => Some(error)
+  } noraise {
+    _ => None
+  }
+  @debug.assert_eq(
+    refused,
+    Some(@moondsp.ControlBatchError::NegativeCapacity(-1)),
+  )
+}
+
+///|
 test "render_block: queued snapshot does not backfill past onsets" {
   let (pool, sched, left, right) = make_test_sched()
   assert_true(sched.render_block(left, right) is None)

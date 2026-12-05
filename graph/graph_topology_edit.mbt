@@ -13,11 +13,15 @@ pub(all) enum GraphTopologyEdit {
 /// Why a topology edit cannot apply to a document.
 #derive(Debug, Eq)
 pub(all) enum GraphTopologyEditError {
+  InvalidNodeId(String)
   UnknownNode(String)
   DuplicateNode(String)
   RetiredNode(String)
   UnknownInput(String, String)
   DeletedNodeHasNoInput(String)
+  /// The named node's parameter value lies outside its domain at every
+  /// sample rate.
+  InvalidParamValue(String, GraphParam, Double)
 }
 
 ///|
@@ -35,6 +39,19 @@ pub impl Show for GraphTopologyEditError with fn output(self, logger) {
 pub extend GraphTopologyEditError with Show::{to_string, output}
 
 ///|
+/// Raise `Topology(index, InvalidParamValue(..))` when a parameter of
+/// `node`, named `name`, lies outside its domain.
+fn check_edit_params(
+  node : DspNode,
+  name : String,
+  index : Int32,
+) -> Unit raise GraphDocumentError {
+  if @model.invalid_param(node.node) is Some((param, value)) {
+    raise Topology(index, InvalidParamValue(name, param, value))
+  }
+}
+
+///|
 /// Apply this edit, edit `index` of its batch, to the entries and retired
 /// names of a document's copy.
 fn GraphTopologyEdit::apply_to(
@@ -45,14 +62,16 @@ fn GraphTopologyEdit::apply_to(
 ) -> Unit raise GraphDocumentError {
   match self {
     Insert(name, node) => {
-      guard is_node_name(name) else { raise InvalidNodeId(name) }
+      guard is_node_name(name) else {
+        raise Topology(index, InvalidNodeId(name))
+      }
       guard !entries.contains(name) else {
         raise Topology(index, DuplicateNode(name))
       }
       guard !retired.contains(name) else {
         raise Topology(index, RetiredNode(name))
       }
-      node.check_params(name)
+      check_edit_params(node, name, index)
       entries[name] = node.node
       if unknown_input(node.node, entries) is Some(input) {
         raise Topology(index, UnknownInput(name, input))
@@ -62,7 +81,7 @@ fn GraphTopologyEdit::apply_to(
       guard entries.contains(name) else {
         raise Topology(index, UnknownNode(name))
       }
-      node.check_params(name)
+      check_edit_params(node, name, index)
       if unknown_input(node.node, entries) is Some(input) {
         raise Topology(index, UnknownInput(name, input))
       }

@@ -394,7 +394,7 @@ fn bench_external_control_batch(
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
   extra~ : Int32 = 0,
-) -> ControlBatch[String] {
+) -> ControlBatch[String] raise ControlBatchError {
   let batch = ControlBatch(fixture.control_keys.length() + extra)
   for key in fixture.control_keys {
     batch.push(slot(key).unwrap(), 0.5 + offset)
@@ -657,7 +657,7 @@ fn bench_external_invalid_param_batch(
   slot : (String) -> ControlSlot?,
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
-) -> ControlBatch[String] {
+) -> ControlBatch[String] raise ControlBatchError {
   let controls = bench_external_control_batch(slot, fixture, offset, extra=1)
   // Node 3 is the first generated Clip stage in all benchmark fixtures.
   let clip = fixture.control_nodes.search(fixture.nodes[3].0).unwrap()

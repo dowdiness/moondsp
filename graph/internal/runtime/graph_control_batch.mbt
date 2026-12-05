@@ -14,15 +14,17 @@ pub struct ControlBatch {
 }
 
 ///|
-pub fn ControlBatch::ControlBatch(capacity : Int32) -> ControlBatch {
-  // Zero is an empty batch: an empty update succeeds, any push poisons it.
-  guard capacity >= 0 else { abort("negative control batch capacity") }
-  {
+/// An empty batch taking up to `capacity` pairs; `None` for a negative
+/// capacity. Zero is an empty batch: an empty update succeeds, any push
+/// poisons it.
+pub fn ControlBatch::with_capacity(capacity : Int32) -> ControlBatch? {
+  guard capacity >= 0 else { return None }
+  Some({
     slots: FixedArray::make(capacity, 0),
     values: FixedArray::make(capacity, 0.0),
     count: 0,
     overflowed: false,
-  }
+  })
 }
 
 ///|

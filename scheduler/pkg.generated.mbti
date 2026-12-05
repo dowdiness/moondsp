@@ -158,7 +158,7 @@ pub fn Tempo::span_for_samples(Self, Int32, sample_rate~ : Double) -> @pattern.R
 pub struct VoiceControlBatch {
   // private fields
 }
-pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, Int32) -> Self
+pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, Int32) -> Self raise @graph.ControlBatchError
 pub fn VoiceControlBatch::clear(Self) -> Unit
 pub fn VoiceControlBatch::push(Self, @graph.ControlSlot, Double) -> Unit
 

@@ -154,23 +154,6 @@ pub fn AnalyzedGraph::live_position(
 }
 
 ///|
-/// The parameter `param` of the node named `name`; `None` when there is no
-/// such node, the param is not settable, or `optimize_graph` eliminated the
-/// node.
-pub fn AnalyzedGraph::param_target(
-  self : AnalyzedGraph,
-  name : String,
-  param : @vocab.GraphParam,
-) -> @model.ParamTarget? {
-  guard self.position(name) is Some(node) &&
-    @model.param_domain(self.template[node], param) is Some(domain) &&
-    self.index_map[node] is Some(live) else {
-    return None
-  }
-  Some({ live, name, param, domain, })
-}
-
-///|
 /// Positions of ADSR nodes that survived optimize_graph, ascending.
 pub fn AnalyzedGraph::adsr_positions(self : AnalyzedGraph) -> FixedArray[Int32] {
   let positions : Array[Int32] = []

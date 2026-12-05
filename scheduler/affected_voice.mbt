@@ -62,11 +62,10 @@ pub struct VoiceControlBatch {
 
 ///|
 /// An empty batch for the voices of `pool`, taking up to `capacity` writes.
-/// Aborts on a negative capacity.
 pub fn VoiceControlBatch::VoiceControlBatch(
   pool~ : PoolId,
   capacity : Int32,
-) -> VoiceControlBatch {
+) -> VoiceControlBatch raise @moondsp.ControlBatchError {
   {
     pool,
     controls: @moondsp.ControlBatch(capacity),

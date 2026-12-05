@@ -190,7 +190,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   }
   compiled_graph.val = Some({
     graph,
-    batch: @moondsp.ControlBatch(2),
+    batch: try! @moondsp.ControlBatch(2),
     constant: graph.slot("constant").unwrap(),
     gain: graph.slot("gain").unwrap(),
   })
