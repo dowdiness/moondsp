@@ -5,8 +5,10 @@
 /// cycle reads it.
 pub struct CompiledGraph {
   priv compile_sample_rate : @dsp.SampleRate
-  /// Each compiled node's model node, whose parameters `reset` restores.
+  /// Each compiled node's model node.
   priv template : FixedArray[@model.DspNode[Int32]]
+  /// The parameters `reset_runtime_state` restores.
+  priv initial : InitialParams
   /// Each compiled node's channel count.
   priv channels : FixedArray[Channels]
   /// Each analyzed node's name, in analysis order.
@@ -120,6 +122,7 @@ fn GraphProgram::instantiate(self : GraphProgram) -> CompiledGraph {
   {
     compile_sample_rate,
     template: self.nodes,
+    initial: InitialParams(self.nodes),
     channels: self.channels,
     names: self.names,
     index_map: self.index_map,

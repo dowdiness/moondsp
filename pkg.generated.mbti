@@ -133,6 +133,8 @@ pub using @vocab {type GraphTopologyInputSlot}
 
 pub using @graph {type GraphTopologyQueueError}
 
+pub using @vocab {type HotSwapError}
+
 pub using @vocab {type HotSwapQueueError}
 
 pub using @dsp {type Mix}

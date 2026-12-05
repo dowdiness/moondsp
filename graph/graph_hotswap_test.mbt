@@ -37,3 +37,112 @@ test "a hot swap takes only a graph of its sample rate and block capacity, and p
     }
   }
 }
+
+///|
+test "a hot swap and a topology controller refuse a negative crossfade" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
+  let document = @graph.GraphDocument::of([
+    ("source", @graph.DspNode::constant(0.25)),
+    ("out", @graph.DspNode::output("source")),
+  ])
+  for crossfade in [-1, -128, -2147483648, 0, 1] {
+    let active = @graph.Dsp::compile(controlled(document), ctx, channels=Mono)
+    let swap : Result[Unit, @graph.HotSwapError] = Ok(
+      ignore(@graph.DspHotSwap::from_graph(active, crossfade_samples=crossfade)),
+    ) catch {
+      error => Err(error)
+    }
+    let controller : Result[Unit, @graph.TopologyControllerError] = Ok(
+      ignore(
+        @graph.DspTopologyController::from_document(
+          document,
+          no_bindings(),
+          ctx,
+          crossfade_samples=crossfade,
+        ),
+      ),
+    ) catch {
+      error => Err(error)
+    }
+    if crossfade < 0 {
+      assert_true(swap is Err(NegativeCrossfade(c)) && c == crossfade)
+      assert_true(
+        controller is Err(HotSwap(NegativeCrossfade(c))) && c == crossfade,
+      )
+    } else {
+      assert_true(swap is Ok(_) && controller is Ok(_))
+    }
+  }
+}
+
+///|
+/// The gain bringing `1.0e308`, panned to the centre when `stereo`, to
+/// `times` that in each channel.
+fn loud_gain(times : Double, stereo : Bool) -> @graph.DspNode {
+  if stereo {
+    @graph.DspNode::gain("pan", times * 2.0.sqrt())
+  } else {
+    @graph.DspNode::gain("level", times)
+  }
+}
+
+///|
+/// `times` `1.0e308` in each channel, panned to the centre when `stereo`.
+fn loud_document(times : Double, stereo : Bool) -> @graph.GraphDocument raise {
+  let entries = [("level", @graph.DspNode::constant(1.0e308))]
+  if stereo {
+    entries.push(("pan", @graph.DspNode::pan("level", 0.0)))
+  }
+  entries.push(("gain", loud_gain(times, stereo)))
+  entries.push(("out", @graph.DspNode::output("gain")))
+  @graph.GraphDocument::of(entries)
+}
+
+///|
+test "a hot swap and a topology controller count the samples a crossfade and the graphs it plays replace" {
+  // A fade of two samples over a block of four: progress 0, 0.5, 1 and 1.
+  // Only at the midpoint, where both gains are 1/sqrt 2, does the sum of two
+  // 1.5e308 overflow.
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
+  for stereo in [false, true] {
+    let width = if stereo { 2 } else { 1 }
+    let channels = rig_channels(stereo)
+    let loud = loud_document(1.5, stereo)
+    let swap = @graph.DspHotSwap::from_graph(
+      @graph.Dsp::compile(controlled(loud), ctx, channels~),
+      crossfade_samples=2,
+    )
+    swap.process(ctx)
+    assert_eq(swap.last_sanitized_count(), 0)
+    swap.queue_swap(@graph.Dsp::compile(controlled(loud), ctx, channels~))
+    swap.process(ctx)
+    assert_eq(swap.last_sanitized_count(), width)
+    swap.process(ctx)
+    assert_eq(swap.last_sanitized_count(), 0)
+    let overflowing = @graph.Dsp::compile(
+      controlled(loud_document(1.0e10, stereo)),
+      ctx,
+      channels~,
+    )
+    swap.queue_swap(overflowing)
+    swap.process(ctx)
+    assert_eq(swap.last_sanitized_count(), 4 * width)
+    swap.process(ctx)
+    assert_eq(swap.last_sanitized_count(), overflowing.last_sanitized_count())
+    assert_eq(swap.last_sanitized_count(), 4 * width)
+    let controller = @graph.DspTopologyController::from_document(
+      loud,
+      no_bindings(),
+      ctx,
+      crossfade_samples=2,
+      channels~,
+    )
+    controller.process(ctx)
+    assert_eq(controller.last_sanitized_count(), 0)
+    controller.queue_topology_edit(Replace("gain", loud_gain(1.5, stereo)))
+    controller.process(ctx)
+    assert_eq(controller.last_sanitized_count(), width)
+    controller.process(ctx)
+    assert_eq(controller.last_sanitized_count(), 0)
+  }
+}

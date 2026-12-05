@@ -6,4 +6,5 @@ pub using @vocab {
   type GraphTopologyInputSlot,
   type GraphCompileError,
   type HotSwapQueueError,
+  type HotSwapError,
 }

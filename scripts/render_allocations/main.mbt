@@ -238,7 +238,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   let swap = @graph.DspHotSwap::from_graph(
     mono(sine, context),
     crossfade_samples=blocks * 128,
-  )
+  ) catch {
+    _ => abort("hot swap")
+  }
   swap.queue_swap(mono(saw, context)) catch {
     _ => abort("swap")
   }
@@ -255,7 +257,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   let stereo_swap = @graph.DspHotSwap::from_graph(
     panned(sine, -0.5),
     crossfade_samples=blocks * 128,
-  )
+  ) catch {
+    _ => abort("stereo hot swap")
+  }
   stereo_swap.queue_swap(panned(saw, 0.5)) catch {
     _ => abort("stereo swap")
   }
@@ -295,11 +299,10 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
   ) catch {
     _ => abort("controller")
   }
-  {
-    dsp: stereo(nodes, context),
-    swap: @graph.DspHotSwap::from_graph(stereo(nodes, context)),
-    controller,
+  let swap = @graph.DspHotSwap::from_graph(stereo(nodes, context)) catch {
+    _ => abort("hot swap")
   }
+  { dsp: stereo(nodes, context), swap, controller, }
 }
 
 ///|
@@ -738,7 +741,9 @@ fn sounding_voices(
 pub fn voice_controls(blocks : Int32) -> Double {
   let context = context()
   let pool = onset_pool(context)
-  let handles = sounding_voices(pool, Onset::{ values: FixedArray::make(2, 0.0) })
+  let handles = sounding_voices(pool, Onset::{
+    values: FixedArray::make(2, 0.0),
+  })
   let note = pool.slot(Note).unwrap()
   let cutoff = pool.slot(Lpf).unwrap()
   let batch = @graph.ControlBatch(2)
@@ -775,7 +780,9 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let pool = @voice.VoicePool(template, context, max_voices=4) catch {
     _ => abort("pool")
   }
-  let handles = sounding_voices(pool, Onset::{ values: FixedArray::make(2, 0.0) })
+  let handles = sounding_voices(pool, Onset::{
+    values: FixedArray::make(2, 0.0),
+  })
   let note = pool.slot(Note).unwrap()
   let cutoff = pool.slot(Lpf).unwrap()
   let gate = template.slot(Gate).unwrap()

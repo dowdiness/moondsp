@@ -38,20 +38,25 @@ struct DspHotSwap {
   /// Each crossfade sample's gain for each side.
   old_gains : FixedArray[Double]
   new_gains : FixedArray[Double]
+  mut last_sanitized_count : Int32
 }
 
 ///|
-/// Create a hot-swap wrapper around an active compiled graph.
+/// Create a hot-swap wrapper around an active compiled graph, or raise on a
+/// negative `crossfade_samples`.
 pub fn DspHotSwap::from_graph(
   active : @runtime.CompiledGraph,
   crossfade_samples~ : Int32 = 0,
-) -> DspHotSwap {
+) -> DspHotSwap raise HotSwapError {
+  guard crossfade_samples >= 0 else {
+    raise NegativeCrossfade(crossfade_samples)
+  }
   let channels = active.channels()
   let capacity = active.compiled_buffer_capacity()
   let left = AudioBuffer::filled(capacity)
   {
     state: Playing(active),
-    crossfade_samples: clamp_crossfade_samples(crossfade_samples),
+    crossfade_samples,
     channels,
     left,
     right: if channels is Stereo {
@@ -61,7 +66,16 @@ pub fn DspHotSwap::from_graph(
     },
     old_gains: FixedArray::make(capacity, 0.0),
     new_gains: FixedArray::make(capacity, 0.0),
+    last_sanitized_count: 0,
   }
+}
+
+///|
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call, by the graphs it rendered and by the crossfade mixing
+/// them. Returns 0 if output was clean.
+pub fn DspHotSwap::last_sanitized_count(self : DspHotSwap) -> Int32 {
+  self.last_sanitized_count
 }
 
 ///|
@@ -136,12 +150,14 @@ pub fn DspHotSwap::process(self : DspHotSwap, context : DspContext) -> Unit {
         Crossfade(fade) => {
           prepared.old.process(context)
           prepared.next.process(context)
-          self.crossfade_block(
-            fade,
-            prepared.old,
-            prepared.next,
-            context.block_size(),
-          )
+          self.last_sanitized_count = prepared.old.last_sanitized_count() +
+            prepared.next.last_sanitized_count() +
+            self.crossfade_block(
+              fade,
+              prepared.old,
+              prepared.next,
+              context.block_size(),
+            )
           if fade.position >= fade.length {
             self.state = prepared.completion
           }
@@ -158,6 +174,7 @@ fn DspHotSwap::play(
   context : DspContext,
 ) -> Unit {
   graph.process(context)
+  self.last_sanitized_count = graph.last_sanitized_count()
   copy_lane(graph.left(), self.left)
   if self.channels is Stereo {
     copy_lane(graph.right(), self.right)
@@ -168,19 +185,20 @@ fn DspHotSwap::play(
 /// Mix the outputs of both sides over `[0, n)` with equal-power gains that
 /// advance `fade` once per sample, then replace non-finite samples and zero
 /// each tail; silence for a block of no samples or more than the capacity.
+/// The count replaced.
 fn DspHotSwap::crossfade_block(
   self : DspHotSwap,
   fade : CrossfadeProgress,
   old : @runtime.CompiledGraph,
   next : @runtime.CompiledGraph,
   n : Int32,
-) -> Unit {
+) -> Int32 {
   if n <= 0 || n > self.left.length() {
     self.left.fill(0.0)
     if self.channels is Stereo {
       self.right.fill(0.0)
     }
-    return
+    return 0
   }
   for index in 0..<n {
     let progress = hot_swap_progress(fade.position, fade.length)
@@ -188,22 +206,24 @@ fn DspHotSwap::crossfade_block(
     self.new_gains[index] = equal_power_new_gain(progress)
     fade.position += 1
   }
-  self.crossfade_channel(old.left(), next.left(), self.left, n)
+  let sanitized = self.crossfade_channel(old.left(), next.left(), self.left, n)
   if self.channels is Stereo {
-    self.crossfade_channel(old.right(), next.right(), self.right, n)
+    sanitized + self.crossfade_channel(old.right(), next.right(), self.right, n)
+  } else {
+    sanitized
   }
 }
 
 ///|
 /// Mix `old` and `new` into `output` over `[0, n)`, replace its non-finite
-/// samples and zero its tail.
+/// samples and zero its tail; the count replaced.
 fn DspHotSwap::crossfade_channel(
   self : DspHotSwap,
   old : AudioBuffer,
   new : AudioBuffer,
   output : AudioBuffer,
   n : Int32,
-) -> Unit {
+) -> Int32 {
   let old_gains = self.old_gains
   let new_gains = self.new_gains
   for index in 0..<n {
@@ -212,25 +232,17 @@ fn DspHotSwap::crossfade_channel(
       old.get(index) * old_gains[index] + new.get(index) * new_gains[index],
     )
   }
-  ignore(@dsp.sanitize_buffer(output, n))
+  let sanitized = @dsp.sanitize_buffer(output, n)
   for index in n..<output.length() {
     output.set(index, 0.0)
   }
+  sanitized
 }
 
 ///|
 fn copy_lane(source : AudioBuffer, target : AudioBuffer) -> Unit {
   for index in 0..<target.length() {
     target.set(index, source.get(index))
-  }
-}
-
-///|
-fn clamp_crossfade_samples(crossfade_samples : Int32) -> Int32 {
-  if crossfade_samples > 0 {
-    crossfade_samples
-  } else {
-    0
   }
 }
 

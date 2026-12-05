@@ -14,7 +14,7 @@ pub fn CompiledGraph::mark_samples(self : CompiledGraph) -> Unit {
 pub fn CompiledGraph::reset_runtime_state(self : CompiledGraph) -> Unit {
   clear_compiled_buffers(self.lanes)
   for index in 0..<self.nodes.length() {
-    self.nodes[index].reset(self.template[index], self.compile_sample_rate)
+    self.nodes[index].reset(self.initial, index, self.compile_sample_rate)
   }
   self.held.fill(0.0)
   self.rendered = 0
