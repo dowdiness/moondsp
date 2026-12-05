@@ -1,13 +1,4 @@
 ///|
-let exit_lfo_rate : @ref.Ref[Double] = Ref(2.0)
-
-///|
-let exit_cutoff : @ref.Ref[Double] = Ref(800.0)
-
-///|
-let exit_gain : @ref.Ref[Double] = Ref(0.3)
-
-///|
 /// The exit deliverable graph, its slots resolved once.
 priv struct ExitDeliverable {
   graph : @moondsp.Dsp[String]
@@ -81,33 +72,46 @@ pub fn init_exit_deliverable_graph(
 }
 
 ///|
+/// Write `value` to `slot` of `exit`, or report the graph's rejection and
+/// leave the graph unchanged.
+fn write_exit_deliverable(
+  context : String,
+  exit : ExitDeliverable,
+  slot : @moondsp.ControlSlot,
+  value : Double,
+) -> Bool {
+  if exit.graph.write(slot, value) is Some(_) {
+    return set_browser_control_error(context, exit.graph.last_rejection())
+  }
+  clear_browser_error()
+  true
+}
+
+///|
 /// Set the LFO rate (Hz) for the exit deliverable.
 pub fn set_exit_deliverable_lfo_rate(rate : Double) -> Bool {
-  if rate.is_nan() || rate.is_inf() {
-    return false
+  guard exit_deliverable.graph.val is Some(exit) else {
+    return set_browser_not_initialized("exit_deliverable.lfo")
   }
-  exit_lfo_rate.val = rate
-  true
+  write_exit_deliverable("exit_deliverable.lfo", exit, exit.lfo_rate, rate)
 }
 
 ///|
 /// Set the filter cutoff (Hz) for the exit deliverable.
 pub fn set_exit_deliverable_cutoff(cutoff : Double) -> Bool {
-  if cutoff.is_nan() || cutoff.is_inf() || cutoff < 0.0 {
-    return false
+  guard exit_deliverable.graph.val is Some(exit) else {
+    return set_browser_not_initialized("exit_deliverable.cutoff")
   }
-  exit_cutoff.val = cutoff
-  true
+  write_exit_deliverable("exit_deliverable.cutoff", exit, exit.cutoff, cutoff)
 }
 
 ///|
 /// Set the master gain for the exit deliverable.
 pub fn set_exit_deliverable_gain(gain : Double) -> Bool {
-  if gain.is_nan() || gain.is_inf() || gain < 0.0 {
-    return false
+  guard exit_deliverable.graph.val is Some(exit) else {
+    return set_browser_not_initialized("exit_deliverable.gain")
   }
-  exit_gain.val = gain
-  true
+  write_exit_deliverable("exit_deliverable.gain", exit, exit.gain, gain)
 }
 
 ///|
@@ -122,29 +126,7 @@ pub fn process_exit_deliverable_block(
       exit_deliverable.failure(),
     )
   }
-  let exit = exit_deliverable.graph_val()
-  let graph = exit.graph
-  // Apply controls individually — batch is transactional and one failure
-  // rejects all. Individual controls are independent.
-  if graph.write(exit.lfo_rate, exit_lfo_rate.val) is Some(_) {
-    return set_browser_control_error(
-      "exit_deliverable.lfo",
-      graph.last_rejection(),
-    )
-  }
-  if graph.write(exit.cutoff, exit_cutoff.val) is Some(_) {
-    return set_browser_control_error(
-      "exit_deliverable.cutoff",
-      graph.last_rejection(),
-    )
-  }
-  if graph.write(exit.gain, exit_gain.val) is Some(_) {
-    return set_browser_control_error(
-      "exit_deliverable.gain",
-      graph.last_rejection(),
-    )
-  }
-  graph.process(exit_deliverable.ctx_val())
+  exit_deliverable.graph_val().graph.process(exit_deliverable.ctx_val())
   clear_browser_error()
   true
 }
@@ -161,8 +143,5 @@ pub fn exit_deliverable_output_sample(index : Int32) -> Double {
 ///|
 fn reset_exit_deliverable_graph() -> Unit {
   exit_deliverable.reset()
-  exit_lfo_rate.val = 2.0
-  exit_cutoff.val = 800.0
-  exit_gain.val = 0.3
   clear_browser_error()
 }

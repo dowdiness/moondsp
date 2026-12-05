@@ -54,6 +54,7 @@ pub fn[T] GraphSlot::ensure(
 ) -> Bool {
   if block <= 0 {
     self.reset()
+    self.failure.val = Some("block size \{block} is not positive")
     return false
   }
   if self.graph.val is Some(_) &&
@@ -65,8 +66,9 @@ pub fn[T] GraphSlot::ensure(
     sample_rate=@moondsp.SampleRate(rate),
     block_size=block,
   ) catch {
-    _ => {
+    error => {
       self.reset()
+      self.failure.val = Some("\{error}")
       return false
     }
   }

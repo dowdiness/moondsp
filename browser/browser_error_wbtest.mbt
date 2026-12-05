@@ -68,3 +68,27 @@ test "the stereo feedback loop refuses a loop gain it cannot keep stable" {
     )
   }
 }
+
+///|
+test "browser init reports why the context could not be built" {
+  reset_phase()
+
+  assert_false(init_compiled_graph(48000.0, 0))
+  @debug.assert_eq(get_browser_error_code(), BROWSER_ERROR_INIT)
+  assert_true(get_browser_last_error().contains("compiled.init"))
+  assert_true(get_browser_last_error().contains("block size 0"))
+
+  for rate in [0.0 / 0.0, 0.0] {
+    assert_false(init_compiled_graph(rate, 4))
+    @debug.assert_eq(get_browser_error_code(), BROWSER_ERROR_INIT)
+    assert_true(get_browser_last_error().contains("sample rate"))
+    assert_false(get_browser_last_error().contains("block size"))
+  }
+
+  assert_true(init_compiled_graph(48000.0, 4))
+  @debug.assert_eq(compiled.failure(), None)
+  @debug.assert_eq(get_browser_error_code(), BROWSER_ERROR_NONE)
+
+  assert_false(init_compiled_graph(48000.0, -1))
+  assert_true(get_browser_last_error().contains("block size -1"))
+}

@@ -21,7 +21,17 @@ const BROWSER_TEST_FEEDBACK_DEFAULT_GAIN : Double = 0.3
 const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 
 ///|
-let compiled_graph : @ref.Ref[@moondsp.Dsp[String]?] = Ref(None)
+/// The feedback graph and the batch each block stages, its slots resolved
+/// once.
+priv struct CompiledFeedback {
+  graph : @moondsp.Dsp[String]
+  batch : @moondsp.ControlBatch[String]
+  constant : @moondsp.ControlSlot
+  gain : @moondsp.ControlSlot
+}
+
+///|
+let compiled_graph : @ref.Ref[CompiledFeedback?] = Ref(None)
 
 ///|
 let compiled_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
@@ -67,21 +77,25 @@ pub fn process_compiled_block(
   if !ensure_compiled_graph(sample_rate, block_size) {
     return false
   }
-  let graph = compiled_graph.val.unwrap()
-  // Set each key on its own: a batch literal would allocate every block.
-  if graph.set("constant", freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE) is Some(_) ||
-    graph.set("gain", gain) is Some(_) {
+  let feedback = compiled_graph.val.unwrap()
+  feedback.batch.clear()
+  feedback.batch.push(
+    feedback.constant,
+    freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE,
+  )
+  feedback.batch.push(feedback.gain, gain)
+  if feedback.graph.set_all(feedback.batch) is Some(_) {
     return false
   }
-  graph.process(compiled_context.val.unwrap())
+  feedback.graph.process(compiled_context.val.unwrap())
   true
 }
 
 ///|
 pub fn compiled_output_sample(index : Int32) -> Double {
   match compiled_graph.val {
-    Some(graph) => {
-      let output = graph.left()
+    Some(feedback) => {
+      let output = feedback.graph.left()
       if index >= 0 && index < output.length() {
         output.get(index)
       } else {
@@ -174,7 +188,12 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       return false
     }
   }
-  compiled_graph.val = Some(graph)
+  compiled_graph.val = Some({
+    graph,
+    batch: @moondsp.ControlBatch(2),
+    constant: graph.slot("constant").unwrap(),
+    gain: graph.slot("gain").unwrap(),
+  })
   compiled_context.val = Some(context)
   compiled_sample_rate.val = sample_rate
   compiled_block_size.val = block_size
