@@ -150,18 +150,19 @@ pub fn Biquad::update(
 }
 
 ///|
-/// Filter one input sample and advance the internal delay state.
+/// Filter one input sample and advance the internal delay state. A sample
+/// that makes the output or the state non-finite comes out as computed and
+/// clears the delay state, keeping the coefficients.
 pub fn Biquad::tick(self : Biquad, input : Double) -> Double {
   let output = self.b0 * input + self.z1
   let next_z1 = self.b1 * input - self.a1 * output + self.z2
   let next_z2 = self.b2 * input - self.a2 * output
-  if !is_finite(output) || !is_finite(next_z1) || !is_finite(next_z2) {
-    self.invalidate()
-    return 0.0
+  if is_finite(output) && is_finite(next_z1) && is_finite(next_z2) {
+    self.z1 = next_z1
+    self.z2 = next_z2
+  } else {
+    self.reset()
   }
-
-  self.z1 = next_z1
-  self.z2 = next_z2
   output
 }
 
@@ -185,15 +186,4 @@ pub fn Biquad::process(
   for index = sample_count; index < buffer.length(); index = index + 1 {
     buffer.set(index, 0.0)
   }
-}
-
-///|
-fn Biquad::invalidate(self : Biquad) -> Unit {
-  self.b0 = 0.0
-  self.b1 = 0.0
-  self.b2 = 0.0
-  self.a1 = 0.0
-  self.a2 = 0.0
-  self.z1 = 0.0
-  self.z2 = 0.0
 }

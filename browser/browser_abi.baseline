@@ -177,7 +177,7 @@ pub fn sample_load_begin(Int32, Int32) -> Int32
 
 pub fn sample_load_commit() -> Bool
 
-pub fn sample_load_write(Int32, Float) -> Unit
+pub fn sample_load_write(Int32, Float) -> Int32
 
 pub fn sample_loaded(Int32) -> Bool
 

@@ -372,7 +372,7 @@ impl @control.ControlSource for GainRamp with fn reader(_, key) {
 /// earlier voice is killed first, so its idle graph is reset and reused.
 fn sample_voice_restart(
   steal~ : Bool,
-) -> (Array[Double], Double, @dsp.SampleLimit?) raise {
+) -> (Array[Double], Double, @dsp.SampleRegistrationError?) raise {
   let first = FixedArray::makei(16, index => {
     Float::from_double(1.0 - index.to_double() / 16.0)
   })
@@ -584,7 +584,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   scan()
   assert_eq(
     store.register(0, waveform, root_pitch=60.0),
-    Some(@dsp.SampleLimit::Memory),
+    Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   for _ in 0..<100 {
     pool.process(ctx, left, right)

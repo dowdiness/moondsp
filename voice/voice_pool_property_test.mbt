@@ -260,7 +260,22 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         }
         let lone = @graph.Dsp::compile(template, ctx)
         let before = start.handle()
+        let checked = pool.check_note_on(controls)
+        let checked_rejection = pool.last_rejection()
+        guard start.handle() == before &&
+          issued
+          .iter()
+          .all(handle => pool.voice_state(handle) == state_of(handle)) else {
+          return false
+        }
         let result = pool.note_on(controls, start)
+        guard checked == result &&
+          (
+            result is None ||
+            same_refusal(checked_rejection, pool.last_rejection())
+          ) else {
+          return false
+        }
         if lone.restart(onset) is Some(_) {
           guard start.handle() == before else { return false }
           (result, refused_by(lone))

@@ -24,6 +24,8 @@ pub using @dsp {
   type SliceFraction,
   type SampleStore,
   type SampleLimit,
+  type SampleWriteError,
+  type SampleRegistrationError,
   type Adsr,
   type StageLength,
   type SustainLevel,

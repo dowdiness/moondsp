@@ -155,3 +155,45 @@ test "QFactor refuses a q whose reciprocal is not finite" {
   ignore(@dsp.QFactor(1.0e-308))
   ignore(@dsp.QFactor(1.7976931348623157e308))
 }
+
+///|
+/// A filter of `case`'s mode, cutoff and Q, fed finite `before`, outputs a
+/// non-finite sample for `case`'s non-finite input, then filters `after`
+/// exactly as a fresh filter with the same coefficients does.
+fn biquad_passes_non_finite(
+  input : (UInt32, Array[Double], Array[Double]),
+) -> Bool raise {
+  let (case, raw_before, raw_after) = input
+  let finite = (x : Double) => if x.abs() <= 1.0e6 { x } else { 0.5 }
+  let rate = @dsp.SampleRate(48000.0)
+  let modes = [@dsp.LowPass, @dsp.HighPass, @dsp.BandPass]
+  let cutoffs = [20.0, 440.0, 1000.0, 5000.0, 12000.0, 23000.0]
+  let qs = [0.3, 0.707, 2.0, 10.0]
+  let poisons = [@double.not_a_number, @double.infinity, @double.neg_infinity]
+  let case = case.reinterpret_as_int()
+  let mode = modes[(case & 0xff) % 3]
+  let cutoff = @dsp.CutoffFrequency(cutoffs[((case >> 8) & 0xff) % 6], rate)
+  let q = @dsp.QFactor(qs[((case >> 16) & 0xff) % 4])
+  let poison = poisons[((case >> 24) & 0x7f) % 3]
+  let filter = @dsp.Biquad()
+  filter.update(mode, cutoff, q)
+  for x in raw_before {
+    ignore(filter.tick(finite(x)))
+  }
+  guard !@dsp.is_finite(filter.tick(poison)) else { return false }
+  let fresh = @dsp.Biquad()
+  fresh.update(mode, cutoff, q)
+  for x in raw_after {
+    guard filter.tick(finite(x)) == fresh.tick(finite(x)) else { return false }
+  }
+  filter.tick(1.0) == fresh.tick(1.0)
+}
+
+///|
+test "prop: a non-finite input comes out non-finite and the filter goes on from a cleared state" {
+  @qc.quick_check_fn((input : (UInt32, Array[Double], Array[Double])) => {
+    biquad_passes_non_finite(input) catch {
+      _ => false
+    }
+  })
+}

@@ -98,22 +98,47 @@ test "longer reverb T60 retains more late energy" {
 }
 
 ///|
-test "reverb rejects non-finite excitation and reset clears its tail" {
+test "a non-finite input sample comes out non-finite and the reverb goes on from a cleared state" {
+  let one = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
+  for poison in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
+    let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
+    let fresh = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
+    let left_input = one.make_buffer()
+    let right_input = one.make_buffer()
+    let left = one.make_buffer()
+    let right = one.make_buffer()
+    let fresh_left = one.make_buffer()
+    let fresh_right = one.make_buffer()
+    // A tail in every delay line.
+    for i in 0..<2000 {
+      left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
+      reverb.process(one, left_input, right_input, left, right)
+    }
+    left_input.set(0, poison)
+    reverb.process(one, left_input, right_input, left, right)
+    assert_true(!@dsp.is_finite(left.get(0)), msg="\{poison}")
+    assert_true(!@dsp.is_finite(right.get(0)), msg="\{poison}")
+    let mut energy = 0.0
+    for i in 0..<4000 {
+      left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
+      reverb.process(one, left_input, right_input, left, right)
+      fresh.process(one, left_input, right_input, fresh_left, fresh_right)
+      assert_eq(left.get(0), fresh_left.get(0))
+      assert_eq(right.get(0), fresh_right.get(0))
+      energy += left.get(0) * left.get(0) + right.get(0) * right.get(0)
+    }
+    assert_true(energy > 0.0)
+  }
+}
+
+///|
+test "reset clears a reverb's tail" {
   let context = reverb_test_context()
   let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
   let left_input = context.make_buffer()
   let right_input = context.make_buffer()
   let left_output = context.make_buffer()
   let right_output = context.make_buffer()
-  left_input.set(0, @double.not_a_number)
-  right_input.set(0, @double.infinity)
-  ignore(
-    render_reverb_block(
-      reverb, context, left_input, right_input, left_output, right_output,
-    ),
-  )
-  left_input.fill(0.0)
-  right_input.fill(0.0)
   left_input.set(0, 1.0)
   for _ in 0..<20 {
     ignore(

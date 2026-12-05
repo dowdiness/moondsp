@@ -17,6 +17,40 @@ pub extend SampleLimit with Eq::{not_equal, equal}
 pub extend SampleLimit with Debug::{to_repr}
 
 ///|
+/// Why `SampleStore::write` wrote nothing.
+#derive(Eq, Debug)
+pub(all) enum SampleWriteError {
+  /// No registration is pending.
+  NoRegistration
+  /// The offset is outside the pending waveform.
+  Offset
+  /// The value is NaN or infinite.
+  NotFinite
+}
+
+///|
+pub extend SampleWriteError with Eq::{not_equal, equal}
+
+///|
+pub extend SampleWriteError with Debug::{to_repr}
+
+///|
+/// Why `SampleStore::register` registered nothing.
+#derive(Eq, Debug)
+pub(all) enum SampleRegistrationError {
+  /// The registration exceeds a limit of the store.
+  Limit(SampleLimit)
+  /// A sample is NaN or infinite.
+  NotFinite
+}
+
+///|
+pub extend SampleRegistrationError with Eq::{not_equal, equal}
+
+///|
+pub extend SampleRegistrationError with Debug::{to_repr}
+
+///|
 /// What a memory block of a `SampleStore` holds.
 priv enum SampleBlock {
   /// The slot describes no block.
@@ -193,6 +227,18 @@ fn SampleStore::free_block(self : SampleStore, block : Int32) -> Unit {
 }
 
 ///|
+/// Abandon the pending registration, if any, and free its memory.
+fn SampleStore::abandon(self : SampleStore) -> Unit {
+  if self.pending_entry is Some(_) {
+    if self.pending_block is Some(block) {
+      self.free_block(block)
+    }
+    self.pending_entry = None
+    self.pending_block = None
+  }
+}
+
+///|
 /// Start registering a waveform of `length` samples for `entry`, whose
 /// recorded pitch is the MIDI note `root_pitch`. A registration still pending
 /// is abandoned and its memory reused. Returns the limit it exceeds, leaving
@@ -210,12 +256,7 @@ pub fn SampleStore::begin(
   if length < 0 || length > self.max_length {
     return Some(Length)
   }
-  if self.pending_entry is Some(_) {
-    if self.pending_block is Some(block) {
-      self.free_block(block)
-    }
-    self.pending_entry = None
-  }
+  self.abandon()
   let mut found = None
   if length > 0 {
     for block in 0..<self.block_kind.length() {
@@ -255,24 +296,18 @@ pub fn SampleStore::begin(
 }
 
 ///|
-/// Write sample `offset` of the pending waveform. A non-finite value writes
-/// 0; an offset outside the waveform, or no pending registration, writes
-/// nothing.
+/// Write sample `offset` of the pending waveform. Returns why it wrote
+/// nothing, or `None`. Allocates nothing.
 pub fn SampleStore::write(
   self : SampleStore,
   offset : Int32,
   value : Float,
-) -> Unit {
-  if self.pending_entry is Some(_) &&
-    offset >= 0 &&
-    offset < self.pending_length {
-    self.memory[self.pending_start + offset] = if value.is_nan() ||
-      value.is_inf() {
-      0.0
-    } else {
-      value
-    }
-  }
+) -> SampleWriteError? {
+  guard self.pending_entry is Some(_) else { return Some(NoRegistration) }
+  guard offset >= 0 && offset < self.pending_length else { return Some(Offset) }
+  guard !value.is_nan() && !value.is_inf() else { return Some(NotFinite) }
+  self.memory[self.pending_start + offset] = value
+  None
 }
 
 ///|
@@ -295,21 +330,23 @@ pub fn SampleStore::commit(self : SampleStore) -> Bool {
 
 ///|
 /// Register `data` for `entry` in one call: `begin`, a `write` per sample,
-/// and `commit`.
+/// and `commit`. A refused registration leaves the registered waveforms
+/// unchanged and nothing pending.
 pub fn SampleStore::register(
   self : SampleStore,
   entry : Int32,
   data : FixedArray[Float],
   root_pitch~ : Double,
-) -> SampleLimit? {
-  match self.begin(entry, data.length(), root_pitch~) {
-    Some(limit) => Some(limit)
-    None => {
-      for offset in 0..<data.length() {
-        self.write(offset, data[offset])
-      }
-      ignore(self.commit())
-      None
+) -> SampleRegistrationError? {
+  if self.begin(entry, data.length(), root_pitch~) is Some(limit) {
+    return Some(Limit(limit))
+  }
+  for offset in 0..<data.length() {
+    if self.write(offset, data[offset]) is Some(_) {
+      self.abandon()
+      return Some(NotFinite)
     }
   }
+  ignore(self.commit())
+  None
 }

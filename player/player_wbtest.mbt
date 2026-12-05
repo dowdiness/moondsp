@@ -324,9 +324,12 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
   assert_true(samples.begin(0, length, root_pitch=60.0) is None)
   for offset in 0..<length {
     state = (state * 1103515245 + 12345) & 0x7fffffff
-    samples.write(
-      offset,
-      Float::from_double(state.to_double() / 1073741824.0 - 1.0),
+    assert_eq(
+      samples.write(
+        offset,
+        Float::from_double(state.to_double() / 1073741824.0 - 1.0),
+      ),
+      None,
     )
   }
   // Pending, not yet committed: still silence.

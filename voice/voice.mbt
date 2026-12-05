@@ -677,7 +677,53 @@ fn[C : @control.ControlSource] onset_value(
 }
 
 ///|
-/// Start a voice from a note's controls.
+/// What `note_on(controls, _)` would refuse, claiming no voice and changing
+/// none: a held note's attack or hold outside its domain, then an onset
+/// value the template's graph refuses. A refusal is recorded for
+/// `last_rejection`. Stages the onset `note_on` restarts a voice from.
+/// Allocates nothing when `controls` reads without allocating.
+pub fn[C : @control.ControlSource] VoicePool::check_note_on(
+  self : VoicePool,
+  controls : C,
+) -> VoiceControlError? {
+  let mut held = false
+  if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
+    let attack = controls.value(Attack).unwrap_or(default_attack)
+    let hold = controls.value(Hold).unwrap_or(0.0)
+    guard @control.Control::Attack.admits(attack) else {
+      return Some(self.refusal.held(Attack, attack))
+    }
+    guard @control.Control::Hold.admits(hold) else {
+      return Some(self.refusal.held(Hold, hold))
+    }
+    held = true
+  }
+  // Every prepared voicing compiles the pool's template and shares its
+  // slots, so one checks the onset for all.
+  let voicing = self.slots[0].prepared
+  let keys = voicing.template.bindings().keys()
+  let onset = self.onset
+  onset.clear()
+  for index in 0..<keys.length() {
+    let key = keys[index]
+    guard !(key is Gate) else { continue }
+    let value = onset_value(controls, key, held)
+    if !value.is_absent() {
+      onset.push(voicing.slots[index], value.unwrap_or(0.0))
+    }
+  }
+  if voicing.gate is Some(gate) {
+    onset.push(gate, 1.0)
+  }
+  if voicing.graph.check_all(onset) is Some(_) {
+    return Some(self.refusal.refused_by(voicing.graph))
+  }
+  None
+}
+
+///|
+/// Start a voice from a note's controls, refused as `check_note_on`
+/// refuses.
 ///
 /// A held note's decay is 0 and its sustain 1. Each bound key's onset value
 /// is staged in key order, the order of the keys' first bindings, and
@@ -693,37 +739,20 @@ pub fn[C : @control.ControlSource] VoicePool::note_on(
   controls : C,
   start : NoteStart,
 ) -> VoiceControlError? {
+  if self.check_note_on(controls) is Some(error) {
+    return Some(error)
+  }
   let mut held = false
   let mut seconds = 0.0
   if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
-    let attack = controls.value(Attack).unwrap_or(default_attack)
-    let hold = controls.value(Hold).unwrap_or(0.0)
-    guard @control.Control::Attack.admits(attack) else {
-      return Some(self.refusal.held(Attack, attack))
-    }
-    guard @control.Control::Hold.admits(hold) else {
-      return Some(self.refusal.held(Hold, hold))
-    }
     held = true
-    seconds = attack + hold
+    seconds = controls.value(Attack).unwrap_or(default_attack) +
+      controls.value(Hold).unwrap_or(0.0)
   }
   let slot = self.slots[self.find_slot()]
   let voicing = slot.prepared
   let keys = voicing.template.bindings().keys()
-  let onset = self.onset
-  onset.clear()
-  for index in 0..<keys.length() {
-    let key = keys[index]
-    guard !(key is Gate) else { continue }
-    let value = onset_value(controls, key, held)
-    if !value.is_absent() {
-      onset.push(voicing.slots[index], value.unwrap_or(0.0))
-    }
-  }
-  if voicing.gate is Some(gate) {
-    onset.push(gate, 1.0)
-  }
-  if voicing.graph.restart(onset) is Some(_) {
+  if voicing.graph.restart(self.onset) is Some(_) {
     return Some(self.refusal.refused_by(voicing.graph))
   }
   slot.begin()

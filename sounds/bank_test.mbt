@@ -172,6 +172,29 @@ test "prop: a load refuses a recording at a rate other than the store's" {
 }
 
 ///|
+test "a load refuses a recording with a sample a float cannot hold" {
+  for bad in [0.0 / 0.0, 1.0 / 0.0, 1.0e300] {
+    let store = bank_store()
+    let refused = raised(() => {
+      @sounds.load_bank(store, @moondsp.SampleRate(48000.0), [
+        (
+          sample("piano_c4"),
+          @sounds.Recording([0.5, bad][:], sample_rate=48000, channels=1),
+        ),
+      ])
+    })
+    match refused {
+      Some(@sounds.SampleRefused::NotFinite(refused) as error) => {
+        assert_eq(refused.name(), "piano_c4")
+        assert_true("\{error}".contains("piano_c4"))
+      }
+      _ => fail("\{bad} was not refused")
+    }
+    assert_true(!store.has(sample("piano_c4").number()))
+  }
+}
+
+///|
 test "prop: a store holds the generated samples and each recording, as given" {
   @qc.quick_check_fn_error(
     (input : (Int32, Int32, Array[Int32])) => {
