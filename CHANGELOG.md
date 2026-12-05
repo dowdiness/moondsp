@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Reachable` for a position from 0 through the clock's last tick, and
     `Clock::sample_at(reachable, tempo?)` converts it exactly and cannot
     fail. `Clock::has_reached` replaces `reached`; `can_reach` is removed.
+    A negative position is no longer converted: `reachable` and
+    `PatternScheduler::sample_at` refuse it (`Player::sample_at` already
+    returned `None` for it).
   - `TransportError` is split (#438): constructors raise `SetupError`
     (`InvalidSampleRate`, `InvalidBlockSize`, `InvalidStepCount`); the
     render path returns `TimeOutOfRange?`.
