@@ -14,7 +14,6 @@ pub extend TransportError with Eq::{not_equal, equal}
 pub extend TransportError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// A tempo outside 0.001..1000 BPM.
 #derive(Eq, Debug)
 pub suberror TempoOutOfRange
 
@@ -30,10 +29,6 @@ pub fn TempoOutOfRange::message(_ : TempoOutOfRange) -> String {
 }
 
 ///|
-/// A tempo the transport plays: exact millibeats per minute, from 1 through
-/// 1000000, the range in which every conversion's intermediate products are
-/// checked. One cycle is `BEATS_PER_CYCLE` beats (a 4/4 bar), so 120 BPM
-/// plays 0.5 cycles per second.
 #derive(Eq, Debug)
 pub struct Tempo {
   priv milli : Int64
@@ -46,16 +41,12 @@ pub extend Tempo with Eq::{not_equal, equal}
 pub extend Tempo with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-/// `bpm` beats per minute, rounded to the nearest 0.001 BPM (ties upward),
-/// or `TempoOutOfRange` outside 0.001..1000.
 pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
   guard bpm >= 0.001 && bpm <= 1000.0 else { raise TempoOutOfRange }
   Tempo::of_milli((bpm * 1000.0 + 0.5).to_int64())
 }
 
 ///|
-/// `milli` thousandths of a beat per minute, or `TempoOutOfRange` outside
-/// 1..1000000.
 fn Tempo::of_milli(milli : Int64) -> Tempo raise TempoOutOfRange {
   guard milli >= 1L && milli <= 1000000L else { raise TempoOutOfRange }
   { milli, }
@@ -67,8 +58,6 @@ pub fn Tempo::bpm(self : Tempo) -> Double {
 }
 
 ///|
-/// Beats in one pattern cycle. A four-step pattern plays quarter notes at the
-/// authored BPM without `slow(4)`.
 const BEATS_PER_CYCLE : Int64 = 4L
 
 ///|
@@ -228,7 +217,6 @@ fn wide_high(a : Int64, b : Int64) -> UInt64 {
 }
 
 ///|
-/// `a * b >= c * d` for non-negative operands, without overflow.
 fn product_at_least(a : Int64, b : Int64, c : Int64, d : Int64) -> Bool {
   let high = wide_high(a, b)
   let other = wide_high(c, d)
@@ -256,8 +244,6 @@ pub fn Clock::can_reach(self : Clock, position : @pattern.Rational) -> Bool {
 }
 
 ///|
-/// The first sample of the current tempo at `position`, once the clock has
-/// reached it.
 pub fn Clock::reached(self : Clock, position : @pattern.Rational) -> Int64? {
   guard position.num < 0L ||
     product_at_least(self.ticks, position.den, position.num, self.scale) else {
@@ -291,8 +277,6 @@ pub fn Clock::block_span(
 }
 
 ///|
-/// `numerator / denominator` rounded up, for a positive denominator: the
-/// first whole sample at or after an exact position.
 fn ceil_div(numerator : Int64, denominator : Int64) -> Int64 {
   let quotient = numerator / denominator
   if numerator % denominator > 0L {
@@ -303,8 +287,6 @@ fn ceil_div(numerator : Int64, denominator : Int64) -> Int64 {
 }
 
 ///|
-/// The first sample at or after `position` on the current tempo, including
-/// endpoints of existing notes, or `TimeOutOfRange`.
 pub fn Clock::sample_at(
   self : Clock,
   position : @pattern.Rational,
@@ -317,9 +299,6 @@ pub fn Clock::sample_at(
 }
 
 ///|
-/// `sample_at`, writing the sample into `output`, which a refusal leaves
-/// unchanged. Converts on the current affine segment, cancelling common
-/// factors before multiplying; never wraps.
 pub fn Clock::sample_at_into(
   self : Clock,
   position : @pattern.Rational,
@@ -342,3 +321,4 @@ pub fn Clock::sample_at_into(
   output.val = self.sample + ceil
   None
 }
+

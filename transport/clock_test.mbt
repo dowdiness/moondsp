@@ -336,7 +336,10 @@ test "prop: a tempo is made exactly from 0.001 through 1000 BPM, to the nearest 
         assert_true(bpm >= 0.001 && bpm <= 1000.0)
         assert_eq(tempo.bpm(), (bpm * 1000.0 + 0.5).floor() / 1000.0)
       }
-      Err(TempoOutOfRange) => assert_true(!(bpm >= 0.001 && bpm <= 1000.0))
+      Err(error) => {
+        assert_true(!(bpm >= 0.001 && bpm <= 1000.0))
+        assert_eq(error.message(), "tempo must be 0.001..1000 BPM")
+      }
     }
     true
   })
@@ -371,18 +374,24 @@ test "at 48 kHz and 120 BPM a sixteenth is exactly 6000 samples and a bar 96000"
 }
 
 ///|
-test "a clock starts, and resets to, sample zero at position zero keeping its tempo" {
-  let tempo = @transport.Tempo(97.5)
-  let clock = @transport.Clock::at_start(tempo, 44100.0)
-  assert_eq(clock.sample(), 0L)
-  assert_true(clock.now() == @pattern.Rational::from_int(0))
-  assert_eq((clock.position_num(), clock.position_den()), (0L, 1L))
-  assert_eq(clock.cycle_position(), 0.0)
-  assert_eq(clock.sample_at(@pattern.Rational::from_int(0)), 0L)
-  let moved = advanced(clock.with_tempo(clock.tempo()), 12345U)
-  let reset = moved.reset()
-  assert_true(reset == clock)
-  assert_eq(moved.sample(), 12345L)
+test "prop: a clock starts at sample and position zero, and a reset returns it there" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
+    let (rate, milli, count) = values
+    let clock = @transport.Clock::at_start(
+      millibeats((milli % 1000000U).reinterpret_as_int() + 1),
+      ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
+    )
+    assert_eq(clock.sample(), 0L)
+    assert_true(clock.now() == @pattern.Rational::from_int(0))
+    assert_eq((clock.position_num(), clock.position_den()), (0L, 1L))
+    assert_eq(clock.cycle_position(), 0.0)
+    assert_eq(clock.sample_at(@pattern.Rational::from_int(0)), 0L)
+    let count = count % 100000000U
+    let moved = advanced(clock.with_tempo(clock.tempo()), count)
+    assert_true(moved.reset() == clock)
+    assert_eq(moved.sample(), count.to_uint64().reinterpret_as_int64())
+    true
+  })
 }
 
 ///|
@@ -414,7 +423,7 @@ test "prop: a position converts to the first sample at which the clock reaches i
 }
 
 ///|
-test "prop: a tempo change keeps the sample and position and retimes only what follows" {
+test "prop: a tempo change keeps the sample and position and converts every sample on the new tempo" {
   @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt32, UInt32)) => {
     let (rate, milli, count, next, ahead) = values
     let rate = (rate % 384000U).reinterpret_as_int() + 1
@@ -432,52 +441,77 @@ test "prop: a tempo change keeps the sample and position and retimes only what f
     assert_eq(changed.sample(), clock.sample())
     assert_true(changed.now() == clock.now())
     assert_eq(changed.tempo().bpm(), next.to_double() / 1000.0)
-    let ahead = (ahead % 1000000U).to_uint64().reinterpret_as_int64()
+    let at = (ahead.to_uint64() %
+    (clock.sample().reinterpret_as_uint64() + 1000001UL)).reinterpret_as_int64()
     assert_true(
-      changed.position(clock.sample() + ahead) ==
+      changed.position(at) ==
       clock.now() +
-      @pattern.Rational(ahead * next.to_int64(), rate.to_int64() * 240000L),
+      @pattern.Rational(
+        (at - clock.sample()) * next.to_int64(),
+        rate.to_int64() * 240000L,
+      ),
     )
     true
   })
 }
 
 ///|
-test "a position converts on the current tempo, not the clock's history" {
-  let clock = advanced(
-    @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0),
-    96000U,
-  )
-  let slower = clock.with_tempo(@transport.Tempo(60.0))
-  // At 120 BPM sample 48000 was half a cycle; the current tempo says 3/4.
-  assert_true(slower.position(48000L) == @pattern.Rational(3L, 4L))
-  assert_eq(slower.sample_at(@pattern.Rational(1L, 2L)), 0L)
-}
-
-///|
-test "sample rates and samples outside their domains raise" {
+test "prop: a clock runs at exactly the integral sample rates from 1 through 384000" {
+  let edges = [
+    0.0 / 0.0,
+    1.0 / 0.0,
+    -1.0 / 0.0,
+    -48000.0,
+    0.999,
+    1.0,
+    384000.0,
+    384000.5,
+    384001.0,
+  ]
   let tempo = @transport.Tempo(120.0)
-  for sr in [-48000.0, 0.999, 1.0 / 0.0, -1.0 / 0.0] {
-    assert_true(
-      (Ok(@transport.Clock::at_start(tempo, sr)) catch { e => Err(e) })
-      is Err(InvalidSampleRate),
-    )
-  }
-  for sr in [1.0, 384000.0] {
-    assert_eq(@transport.Clock::at_start(tempo, sr).sample(), 0L)
-  }
-  let clock = @transport.Clock::at_start(tempo, 48000.0)
-  assert_true(
-    (Ok(clock.position(-1L)) catch { e => Err(e) }) is Err(TimeOutOfRange),
-  )
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
+    let (whole, part, edge) = values
+    let rate = if edge % 4U == 0U {
+      edges[(edge / 4U % edges.length().reinterpret_as_uint()).reinterpret_as_int()]
+    } else {
+      (whole % 400000U).to_double() -
+      1000.0 +
+      (if part % 2U == 0U { 0.0 } else { 0.5 })
+    }
+    let integral = rate >= 1.0 && rate <= 384000.0 && rate.floor() == rate
+    match (Ok(@transport.Clock::at_start(tempo, rate)) catch { e => Err(e) }) {
+      Ok(clock) => {
+        assert_true(integral)
+        assert_eq(clock.sample(), 0L)
+      }
+      Err(error) => {
+        assert_true(!integral)
+        assert_eq(error, InvalidSampleRate)
+      }
+    }
+    true
+  })
 }
 
 ///|
-/// The onsets of a `steps`-step cycle, found per block as the scheduler finds
-/// them: after advancing by the block, convert each step on the clock; a step
-/// converting to the block's end is carried and plays at that sample. `change`
-/// switches to `after` at that sample, which every partition reaches as a
-/// block boundary.
+test "prop: a position is refused exactly for samples before zero" {
+  let clock = @transport.Clock::at_start(@transport.Tempo(1000.0), 384000.0)
+  @qc.quick_check_fn_error((at : Int64) => {
+    let at = at % 1000000000000L
+    match (Ok(clock.position(at)) catch { e => Err(e) }) {
+      Ok(_) => assert_true(at >= 0L)
+      Err(error) => {
+        assert_true(at < 0L)
+        assert_eq(error, TimeOutOfRange)
+      }
+    }
+    true
+  })
+}
+
+///|
+/// Each step's onset as the scheduler finds it: converted on the clock after
+/// the block advances, carried when it converts to the block's end.
 fn onset_trace(
   rate : Double,
   before : @transport.Tempo,
@@ -517,30 +551,16 @@ fn onset_trace(
 }
 
 ///|
-test "every block partition finds the same onsets, at the first sample of each step" {
-  let tempo = @transport.Tempo(120.0)
-  let reference = onset_trace(48000.0, tempo, tempo, 0L, 192000L, 16L, [192000U])
-  assert_eq(reference.length(), 33)
-  for entry in reference {
-    let (step, at) = entry
-    assert_eq(at, step * 6000L)
-  }
-  for lengths in [[64U], [128U], [256U], [100U], [1U, 255U, 37U, 4096U]] {
-    assert_eq(
-      onset_trace(48000.0, tempo, tempo, 0L, 192000L, 16L, lengths),
-      reference,
-    )
-  }
+test "prop: every block partition finds the same onsets, at the first sample of each step" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt32, Array[UInt32]),
   ) => {
-    let (rate, first, second, steps, lengths) = values
+    let (rate, first, second, steps, raw) = values
     let rate = (rate % 376001U).to_uint64().reinterpret_as_int64() + 8000L
     let first = (first % 1000000U).to_uint64().reinterpret_as_int64() + 1L
     let second = (second % 1000000U).to_uint64().reinterpret_as_int64() + 1L
     let steps = (steps % 64U).to_uint64().reinterpret_as_int64() + 1L
-    let lengths = [ for l in lengths => l % 4096U + 1U ]
-    let lengths = if lengths.is_empty() { [100U] } else { lengths }
+    let partition = [ for l in lengths(raw) => l.reinterpret_as_uint() ]
     let trace = (lengths : Array[UInt32]) => {
       onset_trace(
         rate.to_double(),
@@ -553,8 +573,7 @@ test "every block partition finds the same onsets, at the first sample of each s
       )
     }
     let whole = trace([6400U])
-    assert_eq(trace(lengths), whole)
-    // Each onset is the first sample of its step under the tempo then current.
+    assert_eq(trace(partition), whole)
     let scale = rate * 240000L
     for entry in whole {
       let (step, at) = entry
@@ -608,12 +627,4 @@ test "prop: converting into a slot writes what the raising conversion returns" {
     }
     true
   })
-}
-
-///|
-test "a tempo out of range says which tempos play" {
-  match (Ok(@transport.Tempo(1000.5)) catch { e => Err(e) }) {
-    Err(error) => assert_eq(error.message(), "tempo must be 0.001..1000 BPM")
-    Ok(_) => fail("1000.5 BPM is out of range")
-  }
 }

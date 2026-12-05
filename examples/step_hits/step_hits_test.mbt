@@ -1,5 +1,4 @@
 ///|
-/// Renders `samples` samples of four-on-the-floor hits in blocks of `block`.
 fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   let sample_rate = @dsp.SampleRate(48000.0)
   let context = @dsp.DspContext(sample_rate~, block_size=block)
@@ -19,21 +18,24 @@ fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
       pcm.push(output.get(i))
     }
   }
-  pcm
+  pcm[:samples].to_owned()
 }
 
 ///|
-test "hits sound from their onsets, the same under every block partition" {
-  let reference = rendered(128, 100000)
-  for block in [64, 256, 100, 6000] {
-    let pcm = rendered(block, 100000)
-    assert_true(pcm[:100000] == reference[:100000])
-  }
-  // Each hit restarts the sine at phase 0, so it is audible from the sample
-  // after its onset and has decayed to silence well before the next one.
-  for onset in [0, 24000, 48000, 72000, 96000] {
+test "prop: hits sound from their onsets, the same under every block size" {
+  let reference = rendered(1, 30000)
+  for onset in [0, 24000] {
     assert_eq(reference[onset], 0.0)
     assert_true(reference[onset + 1] > 0.0)
-    assert_eq(reference[onset - 1 + (if onset == 0 { 1 } else { 0 })], 0.0)
   }
+  assert_eq(reference[23999], 0.0)
+  @qc.quick_check_fn_error((block : UInt32) => {
+    let block = if block % 2U == 0U {
+      [64, 128, 256, 100][(block / 2U % 4U).reinterpret_as_int()]
+    } else {
+      (block % 4096U).reinterpret_as_int() + 1
+    }
+    assert_true(rendered(block, 30000) == reference)
+    true
+  })
 }

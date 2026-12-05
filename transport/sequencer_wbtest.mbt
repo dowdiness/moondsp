@@ -12,7 +12,7 @@ test "a block past the clock's range is refused and moves nothing" {
   let before = (
     sequencer.clock.sample(),
     sequencer.clock.now(),
-    sequencer.ahead,
+    sequencer.next_step_distance,
   )
   let frames = BlockFrames::BlockFrames(65536)
   for _ in 0..<100000 {
@@ -22,16 +22,20 @@ test "a block past the clock's range is refused and moves nothing" {
       let after = (
         sequencer.clock.sample(),
         sequencer.clock.now(),
-        sequencer.ahead,
+        sequencer.next_step_distance,
       )
       assert_true(after.0 >= before.0)
       // A step due at a refused block's start does not play in it.
-      sequencer.ahead = 0L
+      sequencer.next_step_distance = 0L
       let after = (after.0, after.1, 0L)
       assert_true(sequencer.begin_block(frames) is Some(TimeOutOfRange))
       assert_eq(sequencer.next_onset(), None)
       assert_true(
-        (sequencer.clock.sample(), sequencer.clock.now(), sequencer.ahead) ==
+        (
+          sequencer.clock.sample(),
+          sequencer.clock.now(),
+          sequencer.next_step_distance,
+        ) ==
         after,
       )
       return
@@ -44,18 +48,38 @@ test "a block past the clock's range is refused and moves nothing" {
 }
 
 ///|
-test "a block whose onset distance would leave Int64 is refused and moves nothing" {
-  let sequencer = Sequencer::Sequencer(
-    [Some(1)],
-    Tempo::Tempo(1000.0),
-    sample_rate=48000.0,
-  )
-  sequencer.start()
-  let frames = BlockFrames::BlockFrames(65536)
-  assert_true(sequencer.begin_block(frames) is None)
-  sequencer.ahead = -9223372036854775807L - 1L + sequencer.covered - 1L
-  let before = (sequencer.clock.sample(), sequencer.ahead)
-  assert_true(sequencer.begin_block(frames) is Some(TimeOutOfRange))
-  assert_eq(sequencer.next_onset(), None)
-  assert_true((sequencer.clock.sample(), sequencer.ahead) == before)
+test "prop: a block is refused exactly when the next step's distance would leave Int64" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt64, Bool)) => {
+    let (frames, margin, inside) = values
+    let sequencer = Sequencer::Sequencer(
+      [Some(1)],
+      Tempo::Tempo(1000.0),
+      sample_rate=48000.0,
+    )
+    sequencer.start()
+    let frames = BlockFrames::BlockFrames(
+      (frames % 65536U).reinterpret_as_int() + 1,
+    )
+    assert_true(sequencer.begin_block(frames) is None)
+    let margin = (margin % sequencer.block_distance.reinterpret_as_uint64()).reinterpret_as_int64()
+    let lowest = -MAX_TIME - 1L + sequencer.block_distance
+    sequencer.next_step_distance = if inside {
+      lowest + margin
+    } else {
+      lowest - 1L - margin
+    }
+    let before = (sequencer.clock.sample(), sequencer.next_step_distance)
+    match sequencer.begin_block(frames) {
+      None => assert_true(inside)
+      Some(error) => {
+        assert_eq(error, TimeOutOfRange)
+        assert_true(!inside)
+        assert_eq(sequencer.next_onset(), None)
+        assert_true(
+          (sequencer.clock.sample(), sequencer.next_step_distance) == before,
+        )
+      }
+    }
+    true
+  })
 }

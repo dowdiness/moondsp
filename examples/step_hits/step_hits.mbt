@@ -1,12 +1,10 @@
 ///|
-/// One hit, prepared before playing: its pitch and how long it rings.
 pub struct Hit {
   priv step : @dsp.PhaseStep
   priv decay : @dsp.StageLength
 }
 
 ///|
-/// A hit at `pitch_hz` that decays to silence over `decay_seconds`.
 pub fn Hit::Hit(
   pitch_hz : Double,
   decay_seconds~ : Double,
@@ -19,7 +17,6 @@ pub fn Hit::Hit(
 }
 
 ///|
-/// One sine voice with a decaying envelope. A hit restarts it.
 priv struct HitVoice {
   oscillator : @dsp.Oscillator
   envelope : @dsp.Adsr
@@ -54,8 +51,6 @@ fn HitVoice::render(
 }
 
 ///|
-/// A step sequencer of hits driving one voice, without a graph: each onset
-/// restarts the voice at its sample in the block.
 pub struct StepHits {
   priv sequencer : @transport.Sequencer[Hit]
   priv voice : HitVoice
@@ -64,8 +59,6 @@ pub struct StepHits {
 }
 
 ///|
-/// A stopped `steps` cycle at `tempo`, rendering blocks of `context`; a
-/// `None` step rests.
 pub fn StepHits::StepHits(
   steps : Array[Hit?],
   tempo : @transport.Tempo,
@@ -94,14 +87,11 @@ pub fn StepHits::start(self : StepHits) -> Unit {
 }
 
 ///|
-/// Stop sequencing; a ringing hit keeps decaying.
 pub fn StepHits::stop(self : StepHits) -> Unit {
   self.sequencer.stop()
 }
 
 ///|
-/// Render the next block into `output`. A refused block leaves the voice
-/// ringing and plays no new hit.
 pub fn StepHits::render_block(
   self : StepHits,
   output : @dsp.AudioBuffer,
@@ -117,3 +107,4 @@ pub fn StepHits::render_block(
   self.voice.render(output, cursor, self.length)
   refused
 }
+

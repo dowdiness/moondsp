@@ -1,7 +1,99 @@
 ///|
-/// Plays `blocks` block lengths, cycling through `lengths`, and records each
-/// onset as its absolute sample and payload. `tempo_at` changes the tempo
-/// before the block starting at that sample, when one starts there.
+priv struct Config {
+  rate : Int64
+  milli : Int64
+  pattern : Array[Int32?]
+}
+
+///|
+fn config(
+  rate : UInt32,
+  milli : UInt32,
+  steps : UInt32,
+  rests : UInt64,
+  lowest_rate~ : Int64 = 1L,
+  fastest~ : Int64 = 1000000L,
+) -> Config {
+  let rate = (rate.to_uint64() %
+    (384001UL - lowest_rate.reinterpret_as_uint64())).reinterpret_as_int64() +
+    lowest_rate
+  let steps = (steps % 64U).reinterpret_as_int() + 1
+  let fastest = if fastest < 1000000L { fastest } else { 1000000L }
+  let milli = (milli.to_uint64() % fastest.reinterpret_as_uint64()).reinterpret_as_int64() +
+    1L
+  let pattern = [
+    for i in 0..<steps => if (rests >> i) % 2UL == 1UL { None } else { Some(i) }
+  ]
+  { rate, milli, pattern, }
+}
+
+///|
+fn Config::started(self : Config) -> @transport.Sequencer[Int32] raise {
+  let sequencer = @transport.Sequencer::Sequencer(
+    self.pattern,
+    millibeats(self.milli.to_int()),
+    sample_rate=self.rate.to_double(),
+  )
+  sequencer.start()
+  sequencer
+}
+
+///|
+/// The first sample at or after step `k`, at a fixed tempo from the start.
+fn Config::onset(self : Config, k : Int64) -> Int64 {
+  let steps = self.pattern.length().to_int64()
+  ceil_div(k * self.rate * 240000L, steps * self.milli)
+}
+
+///|
+/// A length of at most `cap` samples holding about `onsets` steps.
+fn Config::until(self : Config, cap : Int64, onsets~ : Int64 = 2000L) -> Int64 {
+  let steps = self.pattern.length().to_int64()
+  let holding = onsets * self.rate * 240000L / (steps * self.milli)
+  if holding < 1L {
+    1L
+  } else if holding < cap {
+    holding
+  } else {
+    cap
+  }
+}
+
+///|
+fn Config::expected(self : Config, until : Int64) -> Array[(Int64, Int32)] {
+  let expected = []
+  for k = 0L; self.onset(k) < until; k = k + 1L {
+    let index = (k % self.pattern.length().to_int64()).to_int()
+    if self.pattern[index] is Some(payload) {
+      expected.push((self.onset(k), payload))
+    }
+  }
+  expected
+}
+
+///|
+/// Block lengths: the common 64, 128, 256 and 100, or any from 1 to 4096.
+fn lengths(raw : Array[UInt32]) -> Array[Int32] {
+  let lengths = [
+    for l in raw => {
+      if l % 2U == 0U {
+        [64, 128, 256, 100][(l / 2U % 4U).reinterpret_as_int()]
+      } else {
+        (l % 4096U).reinterpret_as_int() + 1
+      }
+    }
+  ]
+  if lengths.is_empty() {
+    [100]
+  } else {
+    lengths
+  }
+}
+
+///|
+/// Plays blocks cycling through `lengths` up to `until`, recording each onset
+/// as its absolute sample and payload. `tempo_at` changes the tempo at that
+/// sample, which becomes a block boundary.
 fn[T] played(
   sequencer : @transport.Sequencer[T],
   lengths : Array[Int32],
@@ -15,19 +107,12 @@ fn[T] played(
     if tempo_at is Some((at, tempo)) && at == sample {
       sequencer.set_tempo(tempo)
     }
-    let length = lengths[i % lengths.length()]
-    let length = if until - sample < length.to_int64() {
-      (until - sample).to_int()
-    } else {
-      length
+    let limit = match tempo_at {
+      Some((at, _)) if sample < at && at < until => at
+      _ => until
     }
-    let length = if tempo_at is Some((at, _)) &&
-      sample < at &&
-      at - sample < length.to_int64() {
-      (at - sample).to_int()
-    } else {
-      length
-    }
+    let wanted = lengths[i % lengths.length()].to_int64()
+    let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
     assert_true(
       sequencer.begin_block(@transport.BlockFrames::BlockFrames(length)) is None,
@@ -43,137 +128,126 @@ fn[T] played(
 }
 
 ///|
-fn four_on_the_floor() -> Array[Int32?] {
-  [
-    for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None }
-  ]
-}
-
-///|
-fn running(
-  steps : Array[Int32?],
-  bpm : Double,
-  sample_rate : Double,
-) -> @transport.Sequencer[Int32] raise {
+test "four on the floor at 48 kHz and 120 BPM plays every 24000 samples" {
+  let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer::Sequencer(
     steps,
-    @transport.Tempo(bpm),
-    sample_rate~,
+    @transport.Tempo(120.0),
+    sample_rate=48000.0,
   )
   sequencer.start()
-  sequencer
+  assert_eq(
+    played(sequencer, [256], 192001L),
+    [
+      for i in 0..<9 => (i.to_int64() * 24000L, i % 4 * 4)
+    ],
+  )
 }
 
 ///|
-test "four on the floor at 48 kHz and 120 BPM plays every 24000 samples" {
-  let expected = [ for i in 0..<9 => (i.to_int64() * 24000L, i % 4 * 4) ]
-  for lengths in [[64], [128], [256], [100], [6000], [1, 255, 37, 4096]] {
-    assert_eq(
-      played(running(four_on_the_floor(), 120.0, 48000.0), lengths, 192001L),
-      expected,
-    )
-  }
-}
-
-///|
-test "an onset on a block's edge plays at the first sample of the next block" {
-  let every = [ for i in 0..<16 => Some(i) ]
-  let sequencer = running(every, 120.0, 48000.0)
-  // 6000-sample blocks: every sixteenth falls on a block's first sample.
-  for block in 0..<20 {
-    assert_true(
-      sequencer.begin_block(@transport.BlockFrames::BlockFrames(6000)) is None,
-    )
-    assert_eq(sequencer.next_onset(), Some(block % 16))
-    assert_eq(sequencer.onset_offset(), 0)
-    assert_eq(sequencer.next_onset(), None)
-  }
-}
-
-///|
-test "fractional step lengths round each onset up, without drift" {
-  // 44.1 kHz at 120 BPM: a sixteenth is 5512.5 samples.
-  let every = [ for i in 0..<16 => Some(i) ]
-  let trace = played(running(every, 120.0, 44100.0), [256], 88201L)
-  assert_eq(trace.length(), 17)
-  for i, entry in trace {
-    let (at, step) = entry
-    assert_eq(step, i % 16)
-    assert_eq(at, (i.to_int64() * 11025L + 1L) / 2L)
-  }
-}
-
-///|
-test "an hour at a fractional tempo keeps every onset on its exact sample" {
-  let every = [ for i in 0..<16 => Some(i) ]
-  let trace = played(running(every, 120.123, 48000.0), [256], 48000L * 3600L)
-  // A step is 48000 * 240000 / (16 * 120123) samples; each onset rounds up.
-  let scale = 48000L * 240000L
-  for i, entry in trace {
-    let (at, _) = entry
-    let num = i.to_int64() * scale
-    let den = 16L * 120123L
-    assert_eq(at, (num + den - 1L) / den)
-  }
-  assert_eq(trace.length(), (16L * 3600L * 120123L / 240000L + 1L).to_int())
-}
-
-///|
-test "prop: every block partition plays the transport's onset trace, across a tempo change" {
+test "prop: each onset plays at the first sample at or after its step, under any partition" {
   @qc.quick_check_fn_error((
-    values : (UInt32, UInt32, UInt32, UInt32, UInt32, Array[UInt32]),
+    values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32]),
   ) => {
-    let (rate, first, second, steps, rests, lengths) = values
-    let rate = (rate % 376001U).to_uint64().reinterpret_as_int64() + 8000L
-    let first = millibeats((first % 1000000U).reinterpret_as_int() + 1)
-    let second = millibeats((second % 1000000U).reinterpret_as_int() + 1)
+    let (rate, milli, steps, rests, raw) = values
+    let config = config(rate, milli, steps, rests)
+    let until = config.until(20000L)
+    assert_eq(
+      played(config.started(), lengths(raw), until),
+      config.expected(until),
+    )
+    true
+  })
+}
+
+///|
+test "prop: block boundaries on onset samples change nothing" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt64, UInt64)) => {
+    let (rate, milli, steps, rests, cuts) = values
+    let config = config(rate, milli, steps, rests)
+    let until = config.until(200000L, onsets=60L)
+    let lengths = []
+    let mut boundary = 0L
+    for k = 0L; config.onset(k) < until; k = k + 1L {
+      let at = config.onset(k)
+      if at > boundary && (cuts >> (k % 64L).to_int()) % 2UL == 1UL {
+        for length = at - boundary; length > 0L; length = length - 65536L {
+          lengths.push(if length < 65536L { length.to_int() } else { 65536 })
+        }
+        boundary = at
+      }
+    }
+    for _ in 0..<4 {
+      lengths.push(65536)
+    }
+    let trace = []
+    let sequencer = config.started()
+    let mut sample = 0L
+    for length in lengths {
+      guard sample < until else { break }
+      assert_true(
+        sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
+        is None,
+      )
+      while sequencer.next_onset() is Some(payload) {
+        let at = sample + sequencer.onset_offset().to_int64()
+        if at < until {
+          trace.push((at, payload))
+        }
+      }
+      sample += length.to_int64()
+    }
+    assert_eq(trace, config.expected(until))
+    true
+  })
+}
+
+///|
+test "prop: an hour of blocks keeps every onset on its exact sample" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt64)) => {
+    let (rate, milli, steps, rests) = values
     let steps = (steps % 64U).reinterpret_as_int() + 1
-    // Bit i of `rests` silences step i; a step at or past 32 always plays.
-    let pattern = [
-      for i in 0..<steps => {
-        if i < 32 && (rests >> i) % 2U == 1U {
-          None
-        } else {
-          Some(i)
-        }
-      }
-    ]
-    let lengths = [
-      for l in lengths => {
-        let options = [64, 128, 256, 100]
-        if l % 2U == 0U {
-          options[(l / 2U % 4U).reinterpret_as_int()]
-        } else {
-          (l % 4096U).reinterpret_as_int() + 1
-        }
-      }
-    ]
-    let lengths = if lengths.is_empty() { [100] } else { lengths }
+    let config = config(
+      rate,
+      milli,
+      (steps - 1).reinterpret_as_uint(),
+      rests,
+      lowest_rate=8000L,
+      fastest=2000000L / steps.to_int64(),
+    )
+    let hour = config.rate * 3600L
+    assert_eq(played(config.started(), [65536], hour), config.expected(hour))
+    true
+  })
+}
+
+///|
+test "prop: every partition plays the clock's onset trace across a tempo change" {
+  @qc.quick_check_fn_error((
+    values : (UInt32, UInt32, UInt32, UInt32, UInt64, Array[UInt32]),
+  ) => {
+    let (rate, first, second, steps, rests, raw) = values
+    let config = config(rate, first, steps, rests, lowest_rate=8000L)
+    let second = millibeats((second % 1000000U).reinterpret_as_int() + 1)
+    let steps = config.pattern.length().to_int64()
     let reference = []
     for
       entry in onset_trace(
-        rate.to_double(),
-        first,
+        config.rate.to_double(),
+        millibeats(config.milli.to_int()),
         second,
         6400L,
         12800L,
-        steps.to_int64(),
+        steps,
         [6400U],
       ) {
       let (step, at) = entry
-      if at < 12800L &&
-        pattern[(step % steps.to_int64()).to_int()] is Some(payload) {
+      if at < 12800L && config.pattern[(step % steps).to_int()] is Some(payload) {
         reference.push((at, payload))
       }
     }
-    let sequencer = @transport.Sequencer::Sequencer(
-      pattern,
-      first,
-      sample_rate=rate.to_double(),
-    )
-    sequencer.start()
     assert_eq(
-      played(sequencer, lengths, 12800L, tempo_at=(6400L, second)),
+      played(config.started(), lengths(raw), 12800L, tempo_at=(6400L, second)),
       reference,
     )
     true
@@ -181,153 +255,197 @@ test "prop: every block partition plays the transport's onset trace, across a te
 }
 
 ///|
-test "steps on the same sample play in step order" {
-  // At 1 Hz and 1000 BPM one sample spans 1000/240 cycles, about 66.7
-  // sixteenths: step 0 plays at sample 0, steps 1 through 66 at sample 1.
-  let every = [ for i in 0..<16 => Some(i) ]
-  let sequencer = running(every, 1000.0, 1.0)
-  let one = @transport.BlockFrames::BlockFrames(1)
-  assert_true(sequencer.begin_block(one) is None)
-  assert_eq(sequencer.next_onset(), Some(0))
-  assert_eq(sequencer.next_onset(), None)
-  assert_true(sequencer.begin_block(one) is None)
-  let order = []
-  while sequencer.next_onset() is Some(step) {
-    assert_eq(sequencer.onset_offset(), 0)
-    order.push(step)
-  }
-  assert_eq(order, [ for k in 1..<=66 => k % 16 ])
-}
-
-///|
-test "a stopped sequencer plays nothing; a start plays step 0 at the next block's first sample" {
-  let sequencer = @transport.Sequencer::Sequencer(
-    four_on_the_floor(),
-    @transport.Tempo(120.0),
-    sample_rate=48000.0,
-  )
-  assert_eq(played(sequencer, [256], 48000L), [])
-  sequencer.start()
-  assert_eq(played(sequencer, [256], 30000L), [(0L, 0), (24000L, 4)])
-  // A stop silences the rest of the block it comes in.
-  assert_true(
-    sequencer.begin_block(@transport.BlockFrames::BlockFrames(50000)) is None,
-  )
-  assert_eq(sequencer.next_onset(), Some(8))
-  sequencer.stop()
-  assert_eq(sequencer.next_onset(), None)
-  assert_eq(played(sequencer, [256], 96000L), [])
-  // A restart, running or stopped, plays from step 0 again.
-  sequencer.start()
-  assert_eq(played(sequencer, [100], 25000L), [(0L, 0), (24000L, 4)])
-  sequencer.start()
-  assert_eq(played(sequencer, [100], 1L), [(0L, 0)])
-}
-
-///|
-test "onsets left unread play at the first sample of the next block" {
-  let every = [ for i in 0..<16 => Some(i) ]
-  let sequencer = running(every, 120.0, 48000.0)
-  assert_true(
-    sequencer.begin_block(@transport.BlockFrames::BlockFrames(12001)) is None,
-  )
-  assert_eq(sequencer.next_onset(), Some(0))
-  assert_true(
-    sequencer.begin_block(@transport.BlockFrames::BlockFrames(10)) is None,
-  )
-  assert_eq(sequencer.next_onset(), Some(1))
-  assert_eq(sequencer.onset_offset(), 0)
-  assert_eq(sequencer.next_onset(), Some(2))
-  assert_eq(sequencer.onset_offset(), 0)
-  assert_eq(sequencer.next_onset(), None)
-}
-
-///|
-test "a sequencer refuses no steps, too many steps and an invalid sample rate" {
-  let tempo = @transport.Tempo(120.0)
-  for count in [0, 65537] {
-    let steps : Array[Int32?] = Array::make(count, Some(1))
-    assert_true(
-      (Ok(@transport.Sequencer::Sequencer(steps, tempo, sample_rate=48000.0)) catch {
-        e => Err(e)
-      })
-      is Err(InvalidStepCount),
-    )
-  }
-  for count in [1, 65536] {
-    let steps : Array[Int32?] = Array::make(count, None)
-    let sequencer = @transport.Sequencer::Sequencer(
-      steps,
-      tempo,
-      sample_rate=48000.0,
-    )
-    sequencer.start()
-    assert_eq(played(sequencer, [256], 2560L), [])
-  }
-  assert_true(
-    (Ok(@transport.Sequencer::Sequencer([Some(1)], tempo, sample_rate=0.5)) catch {
-      e => Err(e)
-    })
-    is Err(InvalidSampleRate),
-  )
-}
-
-///|
-test "a tempo change keeps the musical position: the next onset follows the remaining distance" {
-  let sequencer = running(four_on_the_floor(), 120.0, 48000.0)
-  // Half way to the second beat at 120 BPM, then half speed.
-  assert_eq(played(sequencer, [12000], 12000L), [(0L, 0)])
-  sequencer.set_tempo(@transport.Tempo(60.0))
-  assert_eq(played(sequencer, [256], 24001L), [(24000L, 4)])
-}
-
-///|
-#derive(Eq, Debug)
-priv struct Hit {
-  material : Double
-  decay : Double
-}
-
-///|
-test "payloads of any type come back as they were given" {
-  let steps = [Some({ material: 0.25, decay: 1.5, }), None, None, None]
-  let sequencer = @transport.Sequencer::Sequencer(
-    steps,
-    @transport.Tempo(120.0),
-    sample_rate=48000.0,
-  )
-  sequencer.start()
-  assert_eq(played(sequencer, [256], 96001L), [
-    (0L, { material: 0.25, decay: 1.5, }),
-    (96000L, { material: 0.25, decay: 1.5, }),
-  ])
-}
-
-///|
-test "a tempo change while a block is read takes effect from the next block" {
-  let every = [ for i in 0..<16 => Some(i) ]
-  let frames = @transport.BlockFrames::BlockFrames(10000)
-  let read = (change_mid_block : Bool) => {
-    let sequencer = running(every, 120.0, 48000.0)
-    let trace = []
-    for block in 0..<4 {
-      assert_true(sequencer.begin_block(frames) is None)
-      let mut first = true
-      while sequencer.next_onset() is Some(step) {
-        trace.push((block * 10000 + sequencer.onset_offset(), step))
-        if block == 0 && first && change_mid_block {
-          sequencer.set_tempo(@transport.Tempo(60.0))
+test "prop: a tempo change while a block is read takes effect from the next block" {
+  @qc.quick_check_fn_error((
+    values : (
+      UInt32,
+      UInt32,
+      UInt32,
+      UInt64,
+      UInt32,
+      (UInt32, UInt32, Array[UInt32]),
+    ),
+  ) => {
+    let (rate, milli, steps, rests, second, (block, reads, raw)) = values
+    let config = config(rate, milli, steps, rests)
+    let second = millibeats((second % 1000000U).reinterpret_as_int() + 1)
+    let lengths = lengths(raw)
+    let until = config.until(20000L)
+    let change_block = (block % 8U).reinterpret_as_int()
+    let change_after = (reads % 8U).reinterpret_as_int()
+    let run = (mid_block : Bool) => {
+      let sequencer = config.started()
+      let trace = []
+      let mut sample = 0L
+      for i = 0; sample < until; i = i + 1 {
+        let length = lengths[i % lengths.length()]
+        assert_true(
+          sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
+          is None,
+        )
+        let mut read = 0
+        while sequencer.next_onset() is Some(payload) {
+          trace.push((sample + sequencer.onset_offset().to_int64(), payload))
+          read += 1
+          if mid_block && i == change_block && read == change_after {
+            sequencer.set_tempo(second)
+          }
         }
-        first = false
+        if i == change_block {
+          sequencer.set_tempo(second)
+        }
+        sample += length.to_int64()
       }
-      if block == 0 && !change_mid_block {
-        sequencer.set_tempo(@transport.Tempo(60.0))
+      trace
+    }
+    assert_eq(run(true), run(false))
+    true
+  })
+}
+
+///|
+test "prop: a restart plays what a fresh sequencer plays; a stopped one plays nothing" {
+  @qc.quick_check_fn_error((
+    values : (UInt32, UInt32, UInt32, UInt64, (UInt32, UInt32, Array[UInt32])),
+  ) => {
+    let (rate, milli, steps, rests, (before, reads, raw)) = values
+    let config = config(rate, milli, steps, rests)
+    let lengths = lengths(raw)
+    let until = config.until(20000L)
+    let sequencer = config.started()
+    for i in 0..<=(before % 8U).reinterpret_as_int() {
+      let frames = @transport.BlockFrames::BlockFrames(
+        lengths[i % lengths.length()],
+      )
+      assert_true(sequencer.begin_block(frames) is None)
+      for _ in 0..<(reads % 4U).reinterpret_as_int() {
+        ignore(sequencer.next_onset())
       }
     }
-    trace
-  }
-  let expected = read(false)
-  // 120 BPM until 10000: steps at 0 and 6000; then 12000 samples a step.
-  assert_eq(expected[:4].to_owned(), [(0, 0), (6000, 1), (14000, 2), (26000, 3)])
-  assert_eq(read(true), expected)
+    sequencer.stop()
+    assert_eq(sequencer.next_onset(), None)
+    assert_eq(played(sequencer, lengths, until), [])
+    sequencer.start()
+    assert_eq(
+      played(sequencer, lengths, until),
+      played(config.started(), lengths, until),
+    )
+    true
+  })
+}
+
+///|
+test "prop: an onset left unread plays at the first sample of the block that reads it" {
+  @qc.quick_check_fn_error((
+    values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32], Array[UInt32]),
+  ) => {
+    let (rate, milli, steps, rests, raw, limits) = values
+    let config = config(rate, milli, steps, rests)
+    let lengths = lengths(raw)
+    let until = config.until(20000L)
+    let pending = config.expected(until)
+    let sequencer = config.started()
+    let trace = []
+    let expected = []
+    let mut sample = 0L
+    let mut next = 0
+    for i = 0; sample < until; i = i + 1 {
+      let wanted = lengths[i % lengths.length()].to_int64()
+      let length = (if wanted < until - sample {
+        wanted
+      } else {
+        until - sample
+      }).to_int()
+      let end_ = sample + length.to_int64()
+      let limit = if end_ >= until || limits.is_empty() {
+        pending.length()
+      } else {
+        (limits[i % limits.length()] % 4U).reinterpret_as_int()
+      }
+      assert_true(
+        sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
+        is None,
+      )
+      for _ in 0..<limit {
+        guard next < pending.length() && pending[next].0 < end_ else { break }
+        let (at, payload) = pending[next]
+        expected.push((if at < sample { sample } else { at }, payload))
+        next += 1
+      }
+      for _ in 0..<limit {
+        guard sequencer.next_onset() is Some(payload) else { break }
+        trace.push((sample + sequencer.onset_offset().to_int64(), payload))
+      }
+      sample = end_
+    }
+    assert_eq(trace, expected)
+    true
+  })
+}
+
+///|
+test "prop: a sequencer is made of exactly 1 through 65536 steps" {
+  let edges = [0, 1, 65536, 65537]
+  @qc.quick_check_fn_error((count : UInt32) => {
+    let count = if count % 4U == 0U {
+      edges[(count / 4U % 4U).reinterpret_as_int()]
+    } else {
+      (count % 66000U).reinterpret_as_int()
+    }
+    let tempo = @transport.Tempo(120.0)
+    let steps : Array[Int32?] = Array::make(count, None)
+    let made = Ok(
+      @transport.Sequencer::Sequencer(steps, tempo, sample_rate=48000.0),
+    ) catch {
+      e => Err(e)
+    }
+    match made {
+      Ok(_) => assert_true(count >= 1 && count <= 65536)
+      Err(error) => {
+        assert_eq(error, InvalidStepCount)
+        assert_true(count < 1 || count > 65536)
+      }
+    }
+    true
+  })
+}
+
+///|
+test "prop: a sequencer plays at exactly the integral sample rates from 1 through 384000" {
+  let edges = [
+    0.0 / 0.0,
+    1.0 / 0.0,
+    -1.0 / 0.0,
+    0.0,
+    0.999,
+    1.0,
+    384000.0,
+    384000.5,
+    384001.0,
+  ]
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
+    let (whole, part, edge) = values
+    let rate = if edge % 4U == 0U {
+      edges[(edge / 4U % edges.length().reinterpret_as_uint()).reinterpret_as_int()]
+    } else {
+      (whole % 400000U).to_double() -
+      1000.0 +
+      (if part % 2U == 0U { 0.0 } else { 0.5 })
+    }
+    let tempo = @transport.Tempo(120.0)
+    let made = Ok(
+      @transport.Sequencer::Sequencer([Some(1)], tempo, sample_rate=rate),
+    ) catch {
+      e => Err(e)
+    }
+    let integral = rate >= 1.0 && rate <= 384000.0 && rate.floor() == rate
+    match made {
+      Ok(_) => assert_true(integral)
+      Err(error) => {
+        assert_eq(error, InvalidSampleRate)
+        assert_true(!integral)
+      }
+    }
+    true
+  })
 }

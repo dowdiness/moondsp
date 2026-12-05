@@ -67,11 +67,47 @@ fn query_pattern(steps : Array[Int32?]) -> @pattern.Pat[Int32] {
 }
 
 ///|
-test "the sequencer and the pattern query find the same onsets" {
-  for dense in [false, true] {
-    let steps = bench_steps(dense)
-    assert_eq(sequencer_second(steps), query_second(query_pattern(steps)))
-  }
+test "prop: the sequencer plays the onsets the pattern query finds" {
+  @qc.quick_check_fn_error((
+    values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32]),
+  ) => {
+    let (rate, milli, steps, rests, raw) = values
+    let config = config(rate, milli, steps, rests)
+    let until = config.until(20000L)
+    let partition = lengths(raw)
+    let pattern = query_pattern(config.pattern)
+    let clock = @transport.Clock::at_start(
+      millibeats(config.milli.to_int()),
+      config.rate.to_double(),
+    )
+    let converted = Ref(0L)
+    let found = []
+    for i = 0; clock.sample() < until; i = i + 1 {
+      let wanted = partition[i % partition.length()].to_int64()
+      let length = if wanted < until - clock.sample() {
+        wanted
+      } else {
+        until - clock.sample()
+      }
+      let begin = clock.now()
+      assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
+      let span = @pattern.TimeSpan(begin, clock.now())
+      for event in pattern.query(span) {
+        guard event.whole is Some(whole) && span.contains(whole.begin) else {
+          continue
+        }
+        assert_true(clock.sample_at_into(whole.begin, converted) is None)
+        if converted.val < until {
+          found.push((converted.val, event.value))
+        }
+      }
+    }
+    let played = played(config.started(), partition, until)
+    played.sort()
+    found.sort()
+    assert_eq(played, found)
+    true
+  })
 }
 
 ///|

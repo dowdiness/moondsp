@@ -2,3 +2,7 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/transport",
 }
+
+import {
+  "moonbitlang/quickcheck" @qc,
+} for "test"

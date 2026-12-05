@@ -27,7 +27,6 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 pub struct PatternScheduler {
   priv clock : @transport.Clock
   priv block_frames : @transport.BlockFrames
-  /// Where the render path converts an event's endpoint to its sample.
   priv converted : Ref[Int64]
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
@@ -386,8 +385,7 @@ fn PatternScheduler::render_snapshot_outputs(
 }
 
 ///|
-/// Convert a note-local physical duration without attaching it to musical
-/// tempo, writing the sample it ends at into `output`.
+/// Convert a note-local physical duration without attaching it to musical tempo.
 fn physical_gate_end(
   clock : @transport.Clock,
   onset : @pattern.Rational,
