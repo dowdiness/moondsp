@@ -13,21 +13,17 @@ fn bench_steps(dense : Bool) -> Array[Int32?] {
 /// The scheduler's way: query the block's span, then convert each onset.
 fn query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
   let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
-  let converted = Ref(0L)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
-    let begin = clock.now()
+    let begin = now(clock)
     let first = clock.sample()
     guard clock.advance(128U) is None else { fail("advance") }
-    let span = @pattern.TimeSpan(begin, clock.now())
+    let span = @pattern.TimeSpan(begin, now(clock))
     for event in pattern.query(span) {
       guard event.whole is Some(whole) && span.contains(whole.begin) else {
         continue
       }
-      guard clock.sample_at_into(whole.begin, converted) is None else {
-        fail("convert")
-      }
-      sum += (converted.val - first) * event.value.to_int64()
+      sum += (sample_of(clock, whole.begin) - first) * event.value.to_int64()
     }
   }
   sum
@@ -80,7 +76,6 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
       millibeats(config.milli.to_int()),
       config.rate.to_double(),
     )
-    let converted = Ref(0L)
     let found = []
     for i = 0; clock.sample() < until; i = i + 1 {
       let wanted = partition[i % partition.length()].to_int64()
@@ -89,16 +84,16 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
       } else {
         until - clock.sample()
       }
-      let begin = clock.now()
+      let begin = now(clock)
       assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
-      let span = @pattern.TimeSpan(begin, clock.now())
+      let span = @pattern.TimeSpan(begin, now(clock))
       for event in pattern.query(span) {
         guard event.whole is Some(whole) && span.contains(whole.begin) else {
           continue
         }
-        assert_true(clock.sample_at_into(whole.begin, converted) is None)
-        if converted.val < until {
-          found.push((converted.val, event.value))
+        let at = sample_of(clock, whole.begin)
+        if at < until {
+          found.push((at, event.value))
         }
       }
     }

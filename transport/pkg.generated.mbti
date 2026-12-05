@@ -4,12 +4,30 @@ package "dowdiness/moondsp/transport"
 import {
   "dowdiness/moondsp/pattern",
   "moonbitlang/core/debug",
-  "moonbitlang/core/ref",
 }
 
 // Values
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror BlockRefusal {
+  OnsetsUnread
+  Time(TimeOutOfRange)
+}
+pub fn BlockRefusal::equal(Self, Self) -> Bool
+pub fn BlockRefusal::not_equal(Self, Self) -> Bool
+pub fn BlockRefusal::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SetupError {
+  InvalidSampleRate
+  InvalidBlockSize
+  InvalidStepCount
+}
+pub fn SetupError::equal(Self, Self) -> Bool
+pub fn SetupError::not_equal(Self, Self) -> Bool
+pub fn SetupError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub suberror TempoOutOfRange
 pub fn TempoOutOfRange::equal(Self, Self) -> Bool
@@ -18,52 +36,45 @@ pub fn TempoOutOfRange::not_equal(Self, Self) -> Bool
 pub fn TempoOutOfRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) suberror TransportError {
-  InvalidSampleRate
-  InvalidBlockSize
-  TimeOutOfRange
-  InvalidStepCount
-}
-pub fn TransportError::equal(Self, Self) -> Bool
-pub fn TransportError::not_equal(Self, Self) -> Bool
-pub fn TransportError::to_repr(Self) -> @debug.Repr
+pub(all) suberror TimeOutOfRange
+pub fn TimeOutOfRange::equal(Self, Self) -> Bool
+pub fn TimeOutOfRange::not_equal(Self, Self) -> Bool
+pub fn TimeOutOfRange::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct BlockFrames {
   // private fields
 }
-pub fn BlockFrames::BlockFrames(Int32) -> Self raise TransportError
+pub fn BlockFrames::BlockFrames(Int32) -> Self raise SetupError
 
 #derive(Eq, @debug.Debug)
 pub struct Clock {
   // private fields
 }
-pub fn Clock::advance(Self, UInt32) -> TransportError?
-pub fn Clock::assign(Self, Self) -> Unit
-pub fn Clock::at_start(Tempo, Double) -> Self raise TransportError
-pub fn Clock::block_span(Self, BlockFrames, Tempo) -> @pattern.Rational
-pub fn Clock::can_reach(Self, @pattern.Rational) -> Bool
-pub fn Clock::cycle_position(Self) -> Double
+pub fn Clock::advance(Self, UInt32) -> TimeOutOfRange?
+pub fn Clock::at_start(Tempo, Double) -> Self raise SetupError
+pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @pattern.Rational
 pub fn Clock::equal(Self, Self) -> Bool
+pub fn Clock::has_reached(Self, Reachable) -> Bool
 pub fn Clock::not_equal(Self, Self) -> Bool
-pub fn Clock::now(Self) -> @pattern.Rational
-pub fn Clock::position(Self, Int64) -> @pattern.Rational raise TransportError
+pub fn Clock::position(Self, Int64) -> @pattern.Rational raise TimeOutOfRange
 pub fn Clock::position_den(Self) -> Int64
 pub fn Clock::position_num(Self) -> Int64
-pub fn Clock::reached(Self, @pattern.Rational) -> Int64?
-pub fn Clock::reset(Self) -> Self
+pub fn Clock::reachable(Self, @pattern.Rational) -> Reachable?
+pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64
-pub fn Clock::sample_at(Self, @pattern.Rational) -> Int64 raise TransportError
-pub fn Clock::sample_at_into(Self, @pattern.Rational, @ref.Ref[Int64]) -> TransportError?
+pub fn Clock::sample_at(Self, Reachable, tempo? : Tempo) -> Int64
+pub fn Clock::set_tempo(Self, Tempo) -> Unit
 pub fn Clock::tempo(Self) -> Tempo
 pub fn Clock::to_repr(Self) -> @debug.Repr
-pub fn Clock::with_tempo(Self, Tempo) -> Self
+
+pub struct Reachable(@pattern.Rational)
 
 pub struct Sequencer[T] {
   // private fields
 }
-pub fn[T] Sequencer::Sequencer(Array[T?], Tempo, sample_rate~ : Double) -> Self[T] raise TransportError
-pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> TransportError?
+pub fn[T] Sequencer::Sequencer(Array[T?], Tempo, sample_rate~ : Double) -> Self[T] raise SetupError
+pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockRefusal?
 pub fn[T] Sequencer::next_onset(Self[T]) -> T?
 pub fn[T] Sequencer::onset_offset(Self[T]) -> Int32
 pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit

@@ -95,7 +95,7 @@ pub fn StepHits::stop(self : StepHits) -> Unit {
 pub fn StepHits::render_block(
   self : StepHits,
   output : @dsp.AudioBuffer,
-) -> @transport.TransportError? {
+) -> @transport.BlockRefusal? {
   let refused = self.sequencer.begin_block(self.frames)
   let mut cursor = 0
   while self.sequencer.next_onset() is Some(hit) {
@@ -107,4 +107,3 @@ pub fn StepHits::render_block(
   self.voice.render(output, cursor, self.length)
   refused
 }
-

@@ -23,8 +23,8 @@ NEW_MOON_MOD=0 moon bench --release --target wasm-gc -p dowdiness/moondsp/transp
 
 | Per second of audio | native | wasm-gc |
 |---|---:|---:|
-| `Pat::query` + `Clock::sample_at_into`, 4 hits | 235.9 µs | 202.3 µs |
-| `Pat::query` + `Clock::sample_at_into`, 16 hits | 364.5 µs | 308.4 µs |
+| `Pat::query` + a per-onset conversion, 4 hits | 235.9 µs | 202.3 µs |
+| `Pat::query` + a per-onset conversion, 16 hits | 364.5 µs | 308.4 µs |
 | `Sequencer::next_onset`, 4 hits | 1.60 µs | 2.86 µs |
 | `Sequencer::next_onset`, 16 hits | 1.59 µs | 2.78 µs |
 
@@ -41,9 +41,11 @@ counted with `scripts/instrument-wasm-allocations.py` at N and 2N blocks.
 
 Returning a value together with an error constructs one object per call on
 wasm-gc, whether the function returns a `Result`, an `Int64?` or raises.
-Returning `TransportError?` and writing the value into a caller's `Ref[Int64]`
-constructs nothing. So `Clock::sample_at` raises for preparation, and the
-render path converts with `Clock::sample_at_into`.
+Returning an error option and writing the value into a caller's `Ref[Int64]`
+constructs nothing, and neither does an option of a one-field tuple struct
+around a reference. #438 used the second: `Clock::reachable` returns a
+`Reachable?` and `Clock::sample_at` converts a `Reachable` without failing
+(see "One total conversion" below).
 
 ## The prepared path allocates nothing
 
@@ -98,6 +100,22 @@ scheduler's per-conversion `Result`.
 
 The rest is the Player's per-block pattern query and per-onset work (#371,
 #428).
+
+## One total conversion (#438, #439, #440)
+
+`Clock::sample_at` now converts a `Reachable` without an out-parameter. The
+render probes are unchanged, all equal at N and 2N, and the four
+`scripts/player_allocations` cases still construct nothing per block. The
+Player audits against main `3c25362b` rendered the same PCM hashes and onset
+traces in every case:
+
+| Case | Constructions, `3c25362b` | This change |
+|---|---:|---:|
+| source `tracked_pattern` / `text_pattern` | 869,120 | 869,120 |
+| source `tracked_song` / `text_song` | 249,151 | 249,124 |
+| signal `pattern` | 636,366 | 636,366 |
+| signal `song` | 215,885 | 215,858 |
+| signal `sine` / `cosine` | 280,775 | 280,775 |
 
 ## Not measured
 

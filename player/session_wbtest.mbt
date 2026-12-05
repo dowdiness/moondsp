@@ -297,8 +297,7 @@ test "one-block repeat is valid but faster source and demo tempos reject" {
     is Some(UpdateError::Admission(Unfit(RepeatShorterThanBlock))),
   )
   assert_true(
-    set_tempo(player, 120.001)
-    is Some(TempoError::Unfit(RepeatShorterThanBlock)),
+    set_tempo(player, 120.001) is Some(FitError::RepeatShorterThanBlock),
   )
   assert_tempo(player, 120.0)
   assert_accepted(player, body)

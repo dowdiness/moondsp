@@ -1,17 +1,26 @@
 ///|
 #derive(Eq, Debug)
-pub(all) suberror TransportError {
+pub(all) suberror SetupError {
   InvalidSampleRate
   InvalidBlockSize
-  TimeOutOfRange
   InvalidStepCount
 }
 
 ///|
-pub extend TransportError with Eq::{not_equal, equal}
+pub extend SetupError with Eq::{not_equal, equal}
 
 ///|
-pub extend TransportError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend SetupError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+#derive(Eq, Debug)
+pub(all) suberror TimeOutOfRange
+
+///|
+pub extend TimeOutOfRange with Eq::{not_equal, equal}
+
+///|
+pub extend TimeOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
@@ -65,7 +74,7 @@ const BEATS_PER_CYCLE : Int64 = 4L
 pub struct Clock {
   priv mut sample : Int64
   priv mut ticks : Int64
-  priv mut scale : Int64
+  priv scale : Int64
   priv mut tempo : Tempo
 }
 
@@ -79,7 +88,7 @@ pub extend Clock with @moonbitlang/core/debug.Debug::{to_repr}
 pub fn Clock::at_start(
   tempo : Tempo,
   sample_rate : Double,
-) -> Clock raise TransportError {
+) -> Clock raise SetupError {
   if sample_rate.is_nan() ||
     sample_rate.is_inf() ||
     sample_rate < 1.0 ||
@@ -100,7 +109,7 @@ const MAX_TIME : Int64 = 9223372036854775807L
 
 ///|
 fn add_overflows(a : Int64, b : Int64) -> Bool {
-  (b > 0L && a > MAX_TIME - b) || (b < 0L && a < -MAX_TIME - b)
+  (b > 0L && a > MAX_TIME - b) || (b <= 0L && a < -MAX_TIME - b)
 }
 
 ///|
@@ -134,16 +143,6 @@ pub fn Clock::sample(self : Clock) -> Int64 {
 }
 
 ///|
-pub fn Clock::now(self : Clock) -> @pattern.Rational {
-  @pattern.Rational(self.ticks, self.scale)
-}
-
-///|
-pub fn Clock::cycle_position(self : Clock) -> Double {
-  self.ticks.to_double() / self.scale.to_double()
-}
-
-///|
 pub fn Clock::position_num(self : Clock) -> Int64 {
   self.ticks / gcd(self.ticks, self.scale)
 }
@@ -154,21 +153,14 @@ pub fn Clock::position_den(self : Clock) -> Int64 {
 }
 
 ///|
-pub fn Clock::with_tempo(self : Clock, tempo : Tempo) -> Clock {
-  { ..self, tempo, }
+pub fn Clock::set_tempo(self : Clock, tempo : Tempo) -> Unit {
+  self.tempo = tempo
 }
 
 ///|
-pub fn Clock::reset(self : Clock) -> Clock {
-  { ..self, sample: 0L, ticks: 0L, }
-}
-
-///|
-pub fn Clock::assign(self : Clock, from : Clock) -> Unit {
-  self.sample = from.sample
-  self.ticks = from.ticks
-  self.scale = from.scale
-  self.tempo = from.tempo
+pub fn Clock::reset(self : Clock) -> Unit {
+  self.sample = 0L
+  self.ticks = 0L
 }
 
 ///|
@@ -184,7 +176,7 @@ fn Clock::ticks_at(self : Clock, to : Int64) -> Int64 {
 }
 
 ///|
-pub fn Clock::advance(self : Clock, count : UInt32) -> TransportError? {
+pub fn Clock::advance(self : Clock, count : UInt32) -> TimeOutOfRange? {
   let count = count.to_uint64().reinterpret_as_int64()
   guard !add_overflows(self.sample, count) && self.reaches(self.sample + count) else {
     return Some(TimeOutOfRange)
@@ -199,7 +191,7 @@ pub fn Clock::advance(self : Clock, count : UInt32) -> TransportError? {
 pub fn Clock::position(
   self : Clock,
   at : Int64,
-) -> @pattern.Rational raise TransportError {
+) -> @pattern.Rational raise TimeOutOfRange {
   guard at >= 0L && self.reaches(at) else { raise TimeOutOfRange }
   @pattern.Rational(self.ticks_at(at), self.scale)
 }
@@ -217,41 +209,59 @@ fn wide_high(a : Int64, b : Int64) -> UInt64 {
 }
 
 ///|
-fn product_at_least(a : Int64, b : Int64, c : Int64, d : Int64) -> Bool {
-  let high = wide_high(a, b)
-  let other = wide_high(c, d)
-  high > other ||
-  (
-    high == other &&
-    (a * b).reinterpret_as_uint64() >= (c * d).reinterpret_as_uint64()
-  )
-}
-
-///|
-fn ticks_of(position : @pattern.Rational, scale : Int64) -> BigInt {
-  let scaled = BigInt::from_int64(position.num) * BigInt::from_int64(scale)
-  let den = BigInt::from_int64(position.den)
-  if scaled % den > 0N {
-    scaled / den + 1N
+fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
+  if !mul_overflows(num, scale) {
+    return ceil_div(num * scale, den)
+  }
+  let high = wide_high(num, scale)
+  let low = (num * scale).reinterpret_as_uint64()
+  let divisor = den.reinterpret_as_uint64()
+  guard high < divisor else { return -1L }
+  let mut remainder = high
+  let mut quotient = 0UL
+  for bit = 63; bit >= 0; bit = bit - 1 {
+    remainder = (remainder << 1) | ((low >> bit) & 1UL)
+    quotient = quotient << 1
+    if remainder >= divisor {
+      remainder = remainder - divisor
+      quotient = quotient | 1UL
+    }
+  }
+  let ceil = if remainder > 0UL { quotient + 1UL } else { quotient }
+  if ceil > MAX_TIME.reinterpret_as_uint64() {
+    -1L
   } else {
-    scaled / den
+    ceil.reinterpret_as_int64()
   }
 }
 
 ///|
-pub fn Clock::can_reach(self : Clock, position : @pattern.Rational) -> Bool {
-  ticks_of(position, self.scale) <= BigInt::from_int64(MAX_TIME)
-}
+pub struct Reachable(@pattern.Rational)
 
 ///|
-pub fn Clock::reached(self : Clock, position : @pattern.Rational) -> Int64? {
-  guard position.num < 0L ||
-    product_at_least(self.ticks, position.den, position.num, self.scale) else {
+pub fn Clock::reachable(
+  self : Clock,
+  position : @pattern.Rational,
+) -> Reachable? {
+  guard position.num >= 0L &&
+    ceil_ticks(position.num, position.den, self.scale) >= 0L else {
     return None
   }
-  let behind = (BigInt::from_int64(self.ticks) - ticks_of(position, self.scale)) /
-    BigInt::from_int64(self.tempo.milli)
-  Some(self.sample - behind.to_int64())
+  Some(Reachable(position))
+}
+
+///|
+fn Clock::ticks_of(self : Clock, position : Reachable) -> Int64 {
+  let ticks = ceil_ticks(position.0.num, position.0.den, self.scale)
+  guard ticks >= 0L else {
+    abort("a position reachable only on a clock of a lower sample rate")
+  }
+  ticks
+}
+
+///|
+pub fn Clock::has_reached(self : Clock, position : Reachable) -> Bool {
+  self.ticks_of(position) <= self.ticks
 }
 
 ///|
@@ -260,9 +270,7 @@ pub struct BlockFrames {
 }
 
 ///|
-pub fn BlockFrames::BlockFrames(
-  count : Int32,
-) -> BlockFrames raise TransportError {
+pub fn BlockFrames::BlockFrames(count : Int32) -> BlockFrames raise SetupError {
   guard count >= 1 && count <= 65536 else { raise InvalidBlockSize }
   { count, }
 }
@@ -271,9 +279,13 @@ pub fn BlockFrames::BlockFrames(
 pub fn Clock::block_span(
   self : Clock,
   frames : BlockFrames,
-  tempo : Tempo,
+  tempo? : Tempo,
 ) -> @pattern.Rational {
-  @pattern.Rational(frames.count.to_int64() * tempo.milli, self.scale)
+  let milli = match tempo {
+    Some(tempo) => tempo.milli
+    None => self.tempo.milli
+  }
+  @pattern.Rational(frames.count.to_int64() * milli, self.scale)
 }
 
 ///|
@@ -289,36 +301,12 @@ fn ceil_div(numerator : Int64, denominator : Int64) -> Int64 {
 ///|
 pub fn Clock::sample_at(
   self : Clock,
-  position : @pattern.Rational,
-) -> Int64 raise TransportError {
-  let output = Ref(0L)
-  if self.sample_at_into(position, output) is Some(error) {
-    raise error
+  position : Reachable,
+  tempo? : Tempo,
+) -> Int64 {
+  let milli = match tempo {
+    Some(tempo) => tempo.milli
+    None => self.tempo.milli
   }
-  output.val
+  self.sample + ceil_div(self.ticks_of(position) - self.ticks, milli)
 }
-
-///|
-pub fn Clock::sample_at_into(
-  self : Clock,
-  position : @pattern.Rational,
-  output : Ref[Int64],
-) -> TransportError? {
-  let g = gcd(self.scale, position.den)
-  let den = position.den / g
-  let per_den = self.scale / g
-  guard !mul_overflows(position.num, per_den) &&
-    !mul_overflows(self.ticks, den) &&
-    !add_overflows(position.num * per_den, -(self.ticks * den)) else {
-    return Some(TimeOutOfRange)
-  }
-  let num = position.num * per_den - self.ticks * den
-  let cancel = gcd(if num < 0L { -num } else { num }, self.tempo.milli)
-  let per_sample = self.tempo.milli / cancel
-  guard !mul_overflows(den, per_sample) else { return Some(TimeOutOfRange) }
-  let ceil = ceil_div(num / cancel, den * per_sample)
-  guard !add_overflows(self.sample, ceil) else { return Some(TimeOutOfRange) }
-  output.val = self.sample + ceil
-  None
-}
-

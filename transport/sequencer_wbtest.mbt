@@ -11,29 +11,29 @@ test "a block past the clock's range is refused and moves nothing" {
   }
   let before = (
     sequencer.clock.sample(),
-    sequencer.clock.now(),
+    sequencer.clock.position_num(),
     sequencer.next_step_distance,
   )
   let frames = BlockFrames::BlockFrames(65536)
   for _ in 0..<100000 {
     if sequencer.begin_block(frames) is Some(error) {
-      assert_eq(error, TimeOutOfRange)
+      assert_eq(error, Time(TimeOutOfRange))
       assert_eq(sequencer.next_onset(), None)
       let after = (
         sequencer.clock.sample(),
-        sequencer.clock.now(),
+        sequencer.clock.position_num(),
         sequencer.next_step_distance,
       )
       assert_true(after.0 >= before.0)
       // A step due at a refused block's start does not play in it.
       sequencer.next_step_distance = 0L
       let after = (after.0, after.1, 0L)
-      assert_true(sequencer.begin_block(frames) is Some(TimeOutOfRange))
+      assert_eq(sequencer.begin_block(frames), Some(Time(TimeOutOfRange)))
       assert_eq(sequencer.next_onset(), None)
       assert_true(
         (
           sequencer.clock.sample(),
-          sequencer.clock.now(),
+          sequencer.clock.position_num(),
           sequencer.next_step_distance,
         ) ==
         after,
@@ -61,6 +61,9 @@ test "prop: a block is refused exactly when the next step's distance would leave
       (frames % 65536U).reinterpret_as_int() + 1,
     )
     assert_true(sequencer.begin_block(frames) is None)
+    while sequencer.next_onset() is Some(_) {
+
+    }
     let margin = (margin % sequencer.block_distance.reinterpret_as_uint64()).reinterpret_as_int64()
     let lowest = -MAX_TIME - 1L + sequencer.block_distance
     sequencer.next_step_distance = if inside {
@@ -72,7 +75,7 @@ test "prop: a block is refused exactly when the next step's distance would leave
     match sequencer.begin_block(frames) {
       None => assert_true(inside)
       Some(error) => {
-        assert_eq(error, TimeOutOfRange)
+        assert_eq(error, Time(TimeOutOfRange))
         assert_true(!inside)
         assert_eq(sequencer.next_onset(), None)
         assert_true(

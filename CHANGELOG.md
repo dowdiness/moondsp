@@ -19,10 +19,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     re-exports of `TempoOutOfRange` are removed; use
     `@transport.TempoOutOfRange::message`. `cli/check`'s
     `Refusal::OffTempo` carries the `TempoOutOfRange`.
-  - `Clock::sample_at` raises `TransportError` instead of returning a
-    `Result`; the render path uses `Clock::sample_at_into(position, output)`,
-    which returns `TransportError?` and writes the sample into `output`.
-  - `TransportError` gains `InvalidStepCount`.
+  - One conversion (#438): `Clock::reachable(position)` returns a
+    `Reachable` for a position from 0 through the clock's last tick, and
+    `Clock::sample_at(reachable, tempo?)` converts it exactly and cannot
+    fail. `Clock::has_reached` replaces `reached`; `can_reach` is removed.
+    A negative position is no longer converted: `reachable` and
+    `PatternScheduler::sample_at` refuse it (`Player::sample_at` already
+    returned `None` for it).
+  - `TransportError` is split (#438): constructors raise `SetupError`
+    (`InvalidSampleRate`, `InvalidBlockSize`, `InvalidStepCount`); the
+    render path returns `TimeOutOfRange?`.
+  - `Clock` changes in place only (#439): `set_tempo` and `reset` replace
+    `with_tempo`, `reset()`'s copy and `assign`; `now` and `cycle_position`
+    are removed (read `position_num`/`position_den`); `block_span` takes an
+    optional `tempo`.
+  - A tempo change can no longer exceed the transport, so the scheduler's
+    `TempoError` and `PlaybackAdmissionError::Transport`, and the player's
+    `TempoError` and `UpdateError::TransportRange` are removed:
+    `PatternScheduler::set_tempo` and `Player::set_tempo` raise `FitError`,
+    and `PlaybackStart::retime` cannot fail.
+  - `Sequencer::begin_block` returns `BlockRefusal?` (#440): `OnsetsUnread`
+    until `next_onset` has returned `None` for the last block, or
+    `Time(TimeOutOfRange)`.
 
 - Third End state audit gaps (#349 step 19):
   - `ControlBatch(capacity)` and `VoiceControlBatch(pool~, capacity)` raise

@@ -58,7 +58,7 @@ block on success. Switching between them does not change dry playback.
 
 The caller owns the buffers. Each must hold at least the configured block size,
 and their backing storage must not overlap. Neither entry requires pre-cleared
-buffers. Both return the `TransportError` that silenced the block, if any.
+buffers. Both return the `TimeOutOfRange` that silenced the block, if any.
 
 Migrate `process_snapshot_block`, `process_song_snapshot_block`, and
 `process_playback_snapshot_block` calls to `render_block`.
@@ -73,7 +73,7 @@ returns the `PoolId` that `VoicePools::add` gave the pool that plays a sound;
 an onset routed to a pool the scheduler does not play starts no voice and
 counts in `rejected_note_count()`. At note-on the voice reads the event's
 controls, and a note's pitch as `Note`. It validates the DSP context and
-raises `TransportError` on rejection. Use `sample_at(position)` for conversion
+raises `SetupError` on rejection. Use `sample_at(position)` for conversion
 against the current clock; an absolute sample count and a BPM alone cannot describe an
 edited transport.
 
@@ -97,9 +97,6 @@ These are numeric implementation bounds, not musical units.
 BPM counts beats, and one source cycle is four beats (a 4/4 bar): 120 BPM
 advances 0.5 cycles per second, so a four-step pattern plays quarter notes.
 
-Conversions use checked Int64 arithmetic and can raise `TimeOutOfRange`,
-including when an intermediate rational conversion cannot be represented.
-An invalid tempo edit leaves the clock and active deadlines unchanged.
 
 Song tempo edits can continue on the browser's existing playback path. `accept_playback`
 refuses, with `ArrangementChanged`, a Playing/Paused update arranged
@@ -114,7 +111,7 @@ The Player-owner cutover removes the following APIs without compatibility aliase
 | Removed API | Replacement |
 |---|---|
 | `normalize_bpm(value)` | `@transport.Tempo(value)` raises `TempoOutOfRange` outside 0.001–1000 BPM; read the normalized value with `Tempo::bpm()` |
-| `PatternScheduler::validate_bpm(value)` | Call `set_tempo(tempo)` with a `@transport.Tempo(value)`; it raises `TempoError` and changes nothing on refusal |
+| `PatternScheduler::validate_bpm(value)` | Call `set_tempo(tempo)` with a `@transport.Tempo(value)`; it raises `FitError` and changes nothing on refusal |
 
 
 `@transport.Tempo(bpm)` validates and normalizes a number, not a running clock's
@@ -123,7 +120,7 @@ by separate mutations. The mutating operations preflight clocks and active
 deadlines before changing anything. `accept_playback(snapshot, tempo,
 material_limit=limit)` additionally admits the snapshot against a material
 budget in the same transaction. It raises
-`PlaybackAdmissionError::MaterialLimit` or `Transport(error)` without changing
+`PlaybackAdmissionError::MaterialLimit` or `Unfit(error)` without changing
 anything; `prepare_start` prepares a start against empty retained state.
 
 Queued snapshots are adopted at the next render-block boundary. After adoption,

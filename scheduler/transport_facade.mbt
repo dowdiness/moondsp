@@ -9,13 +9,13 @@ const FASTEST_BPM : Double = 1000.0
 pub fn max_query_window_for(
   sample_rate~ : Double,
   block_size~ : Int32,
-) -> @pattern.QueryWindow raise @transport.TransportError {
+) -> @pattern.QueryWindow raise @transport.SetupError {
   let frames = @transport.BlockFrames(block_size)
   let fastest_tempo = @transport.Tempo(FASTEST_BPM) catch {
     _ => abort("the fastest tempo is in range")
   }
   let block_span = @transport.Clock::at_start(fastest_tempo, sample_rate).block_span(
-    frames, fastest_tempo,
+    frames,
   )
   guard @pattern.QueryWindow::from_span(block_span) is Some(window) else {
     abort("a block of at least one frame spans positive musical time")
@@ -31,7 +31,7 @@ pub fn PatternScheduler::sample_counter(self : PatternScheduler) -> Int64 {
 ///|
 /// Current zero-based musical cycle position from the authoritative clock.
 pub fn PatternScheduler::cycle_position(self : PatternScheduler) -> Double {
-  self.clock.cycle_position()
+  self.clock.position_num().to_double() / self.clock.position_den().to_double()
 }
 
 ///|
@@ -41,36 +41,12 @@ pub fn PatternScheduler::bpm(self : PatternScheduler) -> Double {
 }
 
 ///|
-/// An all-or-none tempo update plan. Plans never escape this serialized
-/// operation; applying one only assigns already-computed state.
-priv struct TempoPlan {
-  clock : @transport.Clock
-  deadlines : Array[Int64?]
-}
-
-///|
-fn PatternScheduler::tempo_plan(
+fn PatternScheduler::retime(
   self : PatternScheduler,
   tempo : @transport.Tempo,
-) -> TempoPlan raise @transport.TransportError {
-  let proposed = self.clock.with_tempo(tempo)
-  let deadlines = self.active_notes
-    .compute_retime(end_ => {
-      Ok(proposed.sample_at(end_)) catch {
-        error => Err(error)
-      }
-    })
-    .unwrap_or_error()
-  { clock: proposed, deadlines, }
-}
-
-///|
-fn PatternScheduler::apply_tempo_plan(
-  self : PatternScheduler,
-  plan : TempoPlan,
 ) -> Unit {
-  self.clock.assign(plan.clock)
-  self.active_notes.apply_retime(plan.deadlines)
+  self.clock.set_tempo(tempo)
+  self.active_notes.retime(end_ => self.clock.sample_at(end_))
 }
 
 ///|
@@ -107,37 +83,24 @@ pub fn PatternScheduler::check_fits(
   tempo : @transport.Tempo,
 ) -> Unit raise FitError {
   if snapshot.raw.period() is Some(period) &&
-    period < self.clock.block_span(self.block_frames, tempo) {
+    period < self.clock.block_span(self.block_frames, tempo~) {
     raise RepeatShorterThanBlock
   }
-  if snapshot.raw.finite_end() is Some(end_) && !self.clock.can_reach(end_) {
+  if snapshot.raw.finite_end() is Some(end_) &&
+    self.clock.reachable(end_) is None {
     raise SongEndOutOfRange
   }
 }
 
 ///|
-pub(all) suberror TempoError {
-  Unfit(FitError)
-  Transport(@transport.TransportError)
-}
-
-///|
-/// Change tempo at the next unrendered sample, retaining musical position.
-/// The latest snapshot must fit, and live deadlines must remain representable.
-/// A refused change changes nothing.
 pub fn PatternScheduler::set_tempo(
   self : PatternScheduler,
   tempo : @transport.Tempo,
-) -> Unit raise TempoError {
+) -> Unit raise FitError {
   if self.playback_state.latest() is Some(raw) {
-    self.check_fits({ raw, }, tempo) catch {
-      error => raise TempoError::Unfit(error)
-    }
+    self.check_fits({ raw, }, tempo)
   }
-  let plan = self.tempo_plan(tempo) catch {
-    error => raise TempoError::Transport(error)
-  }
-  self.apply_tempo_plan(plan)
+  self.retime(tempo)
 }
 
 ///|
@@ -148,7 +111,6 @@ pub(all) suberror PlaybackAdmissionError {
   /// The snapshot cannot play at the tempo; see `check_fits`.
   Unfit(FitError)
   MaterialLimit
-  Transport(@transport.TransportError)
 }
 
 ///|
@@ -156,7 +118,7 @@ pub(all) suberror PlaybackAdmissionError {
 pub struct PlaybackStart {
   priv owner : PatternScheduler
   priv snapshot : PlaybackSnapshot
-  priv clock : @transport.Clock
+  priv tempo : @transport.Tempo
 }
 
 ///|
@@ -178,7 +140,7 @@ pub fn PatternScheduler::prepare_start(
   self.check_fits(snapshot, tempo) catch {
     error => raise PlaybackStartError::Unfit(error)
   }
-  { owner: self, snapshot, clock: self.clock.reset().with_tempo(tempo), }
+  { owner: self, snapshot, tempo, }
 }
 
 ///|
@@ -187,26 +149,24 @@ pub fn PlaybackStart::with_tempo(
   tempo : @transport.Tempo,
 ) -> PlaybackStart raise FitError {
   self.owner.check_fits(self.snapshot, tempo)
-  { ..self, clock: self.clock.with_tempo(tempo), }
+  { ..self, tempo, }
 }
 
 ///|
 pub fn PlaybackStart::bpm(self : PlaybackStart) -> Double {
-  self.clock.tempo().bpm()
+  self.tempo.bpm()
 }
 
 ///|
-pub fn PlaybackStart::retime(
-  self : PlaybackStart,
-) -> Unit raise @transport.TransportError {
-  self.owner.apply_tempo_plan(self.owner.tempo_plan(self.clock.tempo()))
+pub fn PlaybackStart::retime(self : PlaybackStart) -> Unit {
+  self.owner.retime(self.tempo)
 }
 
 ///|
 pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
   let owner = self.owner
   owner.reset_transport_and_kill_notes()
-  owner.clock.assign(self.clock)
+  owner.clock.set_tempo(self.tempo)
   owner.accept_playback_snapshot(self.snapshot)
 }
 
@@ -226,19 +186,16 @@ pub fn PatternScheduler::accept_playback(
   self.check_fits(snapshot, tempo) catch {
     error => raise PlaybackAdmissionError::Unfit(error)
   }
-  let plan = self.tempo_plan(tempo) catch {
-    error => raise PlaybackAdmissionError::Transport(error)
-  }
   guard self.playback_state.prepare_acceptance(
       snapshot.raw,
-      plan.clock.now(),
+      @pattern.Rational(self.clock.position_num(), self.clock.position_den()),
       material_limit~,
       restart=false,
     )
     is Some(playback) else {
     raise PlaybackAdmissionError::MaterialLimit
   }
-  self.apply_tempo_plan(plan)
+  self.retime(tempo)
   self.playback_state.install_acceptance(playback)
 }
 
@@ -246,14 +203,17 @@ pub fn PatternScheduler::accept_playback(
 pub fn PatternScheduler::sample_at(
   self : PatternScheduler,
   position : @pattern.Rational,
-) -> Int64 raise @transport.TransportError {
+) -> Int64 raise @transport.TimeOutOfRange {
+  guard self.clock.reachable(position) is Some(position) else {
+    raise @transport.TimeOutOfRange
+  }
   self.clock.sample_at(position)
 }
 
 ///|
 /// Reset the transport to the beginning and forget tracked active notes.
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
-  self.clock.assign(self.clock.reset())
+  self.clock.reset()
   self.carried.clear()
   self.active_notes.clear()
   self.playback_state.reset()
@@ -296,8 +256,9 @@ pub(all) enum SongEnd {
 /// end. Allocates nothing until it is reached.
 pub fn PatternScheduler::song_end(self : PatternScheduler) -> SongEnd {
   guard self.playback_state.finite_end() is Some(end_) &&
-    self.clock.reached(end_) is Some(sample) else {
+    self.clock.reachable(end_) is Some(reachable) &&
+    self.clock.has_reached(reachable) else {
     return Ahead
   }
-  Reached(sample, end_)
+  Reached(self.clock.sample_at(reachable), end_)
 }
