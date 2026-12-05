@@ -179,7 +179,12 @@ pub fn SetupError::message(self : SetupError) -> String {
 }
 
 ///|
-pub using @scheduler {type FitError, type Tempo, type TempoOutOfRange}
+pub using @scheduler {
+  type FitError,
+  type Tempo,
+  type TempoOutOfRange,
+  tempo_out_of_range_message,
+}
 
 ///|
 #derive(Eq, Debug)
@@ -479,7 +484,8 @@ pub fn Player::process(self : Player) -> FaultReason? {
     left.set(i, (left.get(i) + self.wet_left.get(i)) * self.gain)
     right.set(i, (right.get(i) + self.wet_right.get(i)) * self.gain)
   }
-  self.last_sanitized_count = @moondsp.sanitize_buffer(left, size) +
+  self.last_sanitized_count = self.scheduler.last_sanitized_count() +
+    @moondsp.sanitize_buffer(left, size) +
     @moondsp.sanitize_buffer(right, size)
   if self.session is Playing(score) {
     match self.scheduler.song_end() {
@@ -492,8 +498,9 @@ pub fn Player::process(self : Player) -> FaultReason? {
 }
 
 ///|
-/// Number of non-finite samples, of both channels, replaced with 0.0 during
-/// the most recent `process` call. Returns 0 if output was clean.
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call anywhere in the output it hands out: by itself and by
+/// what it rendered. Returns 0 if output was clean.
 pub fn Player::last_sanitized_count(self : Player) -> Int32 {
   self.last_sanitized_count
 }

@@ -181,6 +181,69 @@ test "each event plays on the pool its sound routes to" {
 }
 
 ///|
+/// A pool of one voice whose graph plays a constant 1.7e308 from its onset.
+fn loud_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
+  let template = @moondsp.GraphDocument::of([
+    ("level", @moondsp.DspNode::constant(1.7e308)),
+    (
+      "env",
+      @moondsp.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
+    ),
+    (
+      "amp",
+      @moondsp.DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.DspNode::output("amp")),
+  ])
+  @moondsp.VoicePool(
+    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
+      @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
+      @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
+      @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
+      @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+    ]),
+    ctx,
+    max_voices=1,
+  )
+}
+
+///|
+test "a scheduler counts the samples its mix of pools overflows" {
+  // Each pool's centred voice is finite, about 1.2e308 in each channel;
+  // their sum is not.
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let drum = loud_pool(ctx)
+  let synth = loud_pool(ctx)
+  let pools = @scheduler.VoicePools::VoicePools()
+  let drums = pools.add(drum)
+  let synths = pools.add(synth)
+  let sched = @scheduler.PatternScheduler::PatternScheduler(
+    tempo=tempo(120.0),
+    ctx~,
+    pools~,
+    route=sound => if sound is Hit(_) { drums } else { synths },
+  )
+  let doc = @pattern.PatternDoc::stack(id=pid("loud-events"), docs=[
+    hit_doc(pid("loud-drum"), drum_named("bd")),
+    note_doc(pid("loud-synth"), 60.0),
+  ])
+  sched.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(doc.lower().looping().unwrap()),
+  )
+  let left = @moondsp.AudioBuffer::filled(128)
+  let right = @moondsp.AudioBuffer::filled(128)
+  assert_eq(sched.last_sanitized_count(), 0)
+  assert_true(sched.render_block(left, right) is None)
+  assert_eq(drum.last_sanitized_count(), 0)
+  assert_eq(synth.last_sanitized_count(), 0)
+  assert_eq(sched.last_sanitized_count(), 256)
+  assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
+}
+
+///|
 fn assert_nothing_playing(sched : @scheduler.PatternScheduler) -> Unit raise {
   assert_eq(sched.active_note_count(), 0)
 }

@@ -256,6 +256,62 @@ test "a player counts the non-finite samples its last block replaced" {
 }
 
 ///|
+test "a player counts the non-finite samples its voices' graphs replaced" {
+  // Every sample of the graph overflows: 1e308 times the note's frequency
+  // is infinite, and that times the envelope is NaN or infinite. The graph
+  // replaces each, so the player's own output is silent. At 1000 BPM a
+  // note every 180 samples splits the second and third blocks at an onset.
+  let instrument = () => {
+    note_template(
+      @moondsp.AnalyzedGraph::analyze(
+        try! @moondsp.GraphDocument::of([
+          ("level", @moondsp.DspNode::constant(1.0e308)),
+          ("loud", @moondsp.DspNode::gain("level", 1.0)),
+          (
+            "env",
+            @moondsp.DspNode::adsr(
+              attack=0.01,
+              decay=0.1,
+              sustain=0.7,
+              release=0.3,
+            ),
+          ),
+          ("shaped", @moondsp.DspNode::mul("loud", "env")),
+          ("out", @moondsp.DspNode::output("shaped")),
+        ]),
+      ),
+      pitch_node="loud",
+      pitch_param=Amount,
+      voices=1,
+    )
+  }
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+  )
+  let player = Player(ctx, {
+    drum: test_drum,
+    instrument: _ => instrument(),
+    sampler: {
+      attack: 0.0,
+      decay: 0.0,
+      sustain: 1.0,
+      release: 0.01,
+      lpf_hz: 8000.0,
+      lpf_q: 0.707,
+      amount: 1.0,
+      voices: 4,
+    },
+  })
+  ignore(player.cue(tracked(player, "bpm(1000); note(\"60*64\")")).start())
+  for _ in 0..<3 {
+    render_blocks(player, 1)
+    assert_eq(output_energy(), 0.0)
+    assert_eq(player.last_sanitized_count(), 128)
+  }
+}
+
+///|
 /// Energy of `blocks` blocks of a sampler note on sample 0 of the context's
 /// store, with its low-pass at `lpf_hz` and its voice gain at `gain`. The
 /// note's controls are set by key, so the pool is tested without a score.

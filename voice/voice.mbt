@@ -1023,8 +1023,9 @@ pub fn VoicePool::max_voices(self : VoicePool) -> Int32 {
 }
 
 ///|
-/// Number of non-finite samples the most recent block replaced with 0.0,
-/// dry and send.
+/// Number of non-finite samples replaced with 0.0 during the most recent
+/// process() call anywhere in the output it hands out: by itself and by
+/// what it rendered. Returns 0 if output was clean.
 pub fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
   self.last_sanitized_count
 }
@@ -1096,17 +1097,17 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
     }
   }
   // Priority 2: oldest releasing voice (least audible pop)
-  let mut best_releasing = -1
+  let mut best_releasing : Int32? = None
   let mut best_releasing_order = @int.MAX_VALUE
   for i = 0; i < max_voices; i = i + 1 {
     if self.slots[i].state is VoiceState::Releasing &&
       self.slots[i].allocation_order < best_releasing_order {
-      best_releasing = i
+      best_releasing = Some(i)
       best_releasing_order = self.slots[i].allocation_order
     }
   }
-  if best_releasing >= 0 {
-    return best_releasing
+  if best_releasing is Some(slot) {
+    return slot
   }
   // Priority 3: oldest active voice (audible cut, last resort)
   let mut best_active = 0
@@ -1128,22 +1129,20 @@ fn VoicePool::find_slot(self : VoicePool) -> Int32 {
 fn VoicePool::compact_allocation_orders(self : VoicePool) -> Unit {
   let slots = self.slots
   let mut rank = 0
-  let mut floor = -1
+  let mut floor : Int32? = None
   while true {
-    let mut next = -1
+    let mut next : Int32? = None
     for index in 0..<slots.length() {
       let order = slots[index].allocation_order
       if !(slots[index].state is VoiceState::Idle) &&
-        order > floor &&
-        (next < 0 || order < slots[next].allocation_order) {
-        next = index
+        !(floor is Some(lowest) && order <= lowest) &&
+        !(next is Some(chosen) && order >= slots[chosen].allocation_order) {
+        next = Some(index)
       }
     }
-    if next < 0 {
-      break
-    }
-    floor = slots[next].allocation_order
-    slots[next].allocation_order = rank
+    guard next is Some(oldest) else { break }
+    floor = Some(slots[oldest].allocation_order)
+    slots[oldest].allocation_order = rank
     rank += 1
   }
   self.next_allocation_order = rank
@@ -1208,12 +1207,14 @@ fn VoicePool::process_outputs(
       sample_count = send_right.length()
     }
   }
+  let mut sanitized = 0
   for slot in self.slots {
     if slot.state is VoiceState::Idle {
       continue
     }
     let graph = slot.playing.graph
     graph.process(context)
+    sanitized += graph.last_sanitized_count()
     let mono_buffer = graph.left()
     let frame = slot.playing.frame
     frame.follow_pan(graph)
@@ -1245,12 +1246,13 @@ fn VoicePool::process_outputs(
       slot.state = VoiceState::Idle
     }
   }
-  self.last_sanitized_count = @dsp.sanitize_buffer(left_output, sample_count) +
+  sanitized += @dsp.sanitize_buffer(left_output, sample_count) +
     @dsp.sanitize_buffer(right_output, sample_count)
   if write_send {
-    self.last_sanitized_count += @dsp.sanitize_buffer(send_left, sample_count) +
+    sanitized += @dsp.sanitize_buffer(send_left, sample_count) +
       @dsp.sanitize_buffer(send_right, sample_count)
   }
+  self.last_sanitized_count = sanitized
 }
 
 ///|

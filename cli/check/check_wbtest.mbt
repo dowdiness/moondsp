@@ -50,10 +50,7 @@ fn score_refusals() -> Array[Refusal] {
 ///|
 test "the score stages refuse an off-tempo score and an inadmissible one" {
   let refusals = score_refusals()
-  assert_true(
-    refusals is [OffTempo(_), Uncued(_)],
-    msg=@debug.to_string(refusals),
-  )
+  assert_true(refusals is [OffTempo, Uncued(_)], msg=@debug.to_string(refusals))
 }
 
 ///|
@@ -158,11 +155,11 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
           message == refusal.message() &&
           (match refusal {
             Unready(_) => stage == "draft"
-            OffTempo(_) => stage == "compile"
+            OffTempo => stage == "compile"
             Uncued(_) => stage == "admission"
           }) &&
           (match refusal {
-            OffTempo(_) => keys(p) == ["kind", "message"] && kind == "tempo"
+            OffTempo => keys(p) == ["kind", "message"] && kind == "tempo"
             Uncued(_) => keys(p) == ["kind", "message"] && kind == "admission"
             Unready(problem) =>
               match problem {

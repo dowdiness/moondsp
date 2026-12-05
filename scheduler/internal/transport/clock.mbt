@@ -24,12 +24,6 @@ pub extend TempoOutOfRange with Eq::{not_equal, equal}
 pub extend TempoOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub fn TempoOutOfRange::message(self : TempoOutOfRange) -> String {
-  ignore(self)
-  "tempo must be 0.001..1000 BPM"
-}
-
-///|
 /// A tempo the transport plays: exact millibeats per minute, from 1 through
 /// 1000000, the range in which every conversion's intermediate products are
 /// checked. One cycle is `BEATS_PER_CYCLE` beats (a 4/4 bar), so 120 BPM
