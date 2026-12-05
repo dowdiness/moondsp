@@ -109,7 +109,7 @@ const MAX_TIME : Int64 = 9223372036854775807L
 
 ///|
 fn add_overflows(a : Int64, b : Int64) -> Bool {
-  (b > 0L && a > MAX_TIME - b) || (b < 0L && a < -MAX_TIME - b)
+  (b > 0L && a > MAX_TIME - b) || (b <= 0L && a < -MAX_TIME - b)
 }
 
 ///|

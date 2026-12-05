@@ -83,10 +83,7 @@ test "prop: add_overflows and mul_overflows report exactly the results outside -
     let b = pick(b, choose_b)
     let sum = BigInt::from_int64(a) + BigInt::from_int64(b)
     let product = BigInt::from_int64(a) * BigInt::from_int64(b)
-    assert_eq(
-      add_overflows(a, b),
-      b != 0L && (sum < lowest + 1N || sum > highest),
-    )
+    assert_eq(add_overflows(a, b), sum < lowest + 1N || sum > highest)
     assert_eq(
       mul_overflows(a, b),
       a == -MAX_TIME - 1L ||
