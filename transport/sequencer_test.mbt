@@ -449,3 +449,30 @@ test "prop: a sequencer plays at exactly the integral sample rates from 1 throug
     true
   })
 }
+
+///|
+test "prop: steps on the same sample play in step order" {
+  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, Array[UInt32])) => {
+    let (rate, milli, steps, raw) = values
+    let steps = (steps % 57U).reinterpret_as_int() + 8
+    let config = {
+      rate: (rate % 8U).to_uint64().reinterpret_as_int64() + 1L,
+      milli: (milli % 500001U).to_uint64().reinterpret_as_int64() + 500000L,
+      pattern: [
+        for i in 0..<steps => Some(i)
+      ],
+    }
+    let until = config.until(64L, onsets=2000L)
+    let trace = played(config.started(), lengths(raw), until)
+    assert_eq(trace, config.expected(until))
+    let shared = for i in 1..<trace.length() {
+      if trace[i].0 == trace[i - 1].0 {
+        break true
+      }
+    } nobreak {
+      false
+    }
+    assert_true(shared)
+    true
+  })
+}
