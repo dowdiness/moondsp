@@ -98,7 +98,8 @@ topologically sorts reachable nodes.
 `BoundTemplate::of` and `Dsp::compile` raise the reason
 they reject their input. Compilation
 rejects missing or multiple outputs, a filter cutoff at or above the Nyquist
-frequency of the compile rate, unreachable nodes, and unsupported feedback
+frequency of the compile rate, a delay line longer than 2^24 samples at the
+compile rate, unreachable nodes, and unsupported feedback
 cycles. `GraphDocument::of` validates node names, input references, and every
 other parameter domain during authoring (`GraphDocumentError::InvalidParamValue`).
 

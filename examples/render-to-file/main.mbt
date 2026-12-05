@@ -4,7 +4,7 @@ fn main {
     @mini.SourceProblem::Mistake(_) as problem => println(problem.to_string())
     @mini.SourceProblem::OverLimit(_) as problem => println(problem.to_string())
     @mini.SourceProblem::Internal(_) as problem => println(problem.to_string())
-    @player.TempoOutOfRange as error => println(error.message())
+    @player.TempoOutOfRange => println(@player.tempo_out_of_range_message())
     @render.FramesOutOfRange =>
       println("the render is longer than one array of samples holds")
     @render.RenderError::Faulted(reason) => println(reason.message())

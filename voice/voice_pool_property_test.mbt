@@ -440,16 +440,60 @@ fn loud_gain(gen : PoolGen) -> Double {
 }
 
 ///|
-/// A note on every voice at a random gain, pan and send, and blocks with
-/// and without the send, a voice's gain rewritten between them. The pool's
-/// dry is the sum, in slot order, of each voice's lone graph times its gain
-/// times its pan gain, its send that times the voice's send, the sums
-/// overflowing to infinities; each non-finite sample it hands back is 0, and
-/// its sanitized count is how many it replaced, dry and send.
+/// `pool_graph(Saw, 0.002)` with its output passed through two gains, each
+/// `Speed` times.
+fn boosted_pool_graph() -> @graph.AnalyzedGraph raise {
+  @graph.AnalyzedGraph::analyze(
+    @graph.GraphDocument::of([
+      ("osc", @graph.DspNode::oscillator(Saw, 220.0)),
+      (
+        "filter",
+        @graph.DspNode::biquad(
+          input="osc",
+          mode=LowPass,
+          cutoff_hz=3000.0,
+          q=0.9,
+        ),
+      ),
+      (
+        "env",
+        @graph.DspNode::adsr(
+          attack=0.0005,
+          decay=0.001,
+          sustain=0.6,
+          release=0.002,
+        ),
+      ),
+      ("shaped", @graph.DspNode::mul("filter", "env")),
+      ("boost", @graph.DspNode::gain("shaped", 1.0)),
+      ("louder", @graph.DspNode::gain("boost", 1.0)),
+      ("out", @graph.DspNode::output("louder")),
+    ]),
+  )
+}
+
+///|
+/// A boost overflowing a voice's graph when squared, or none.
+fn graph_boost(gen : PoolGen) -> Double {
+  if gen.next(3) == 0 {
+    1.0e300
+  } else {
+    1.0
+  }
+}
+
+///|
+/// A note on every voice at a random gain, pan, send and boost, and blocks
+/// with and without the send, a voice's gain rewritten between them. The
+/// pool's dry is the sum, in slot order, of each voice's lone graph times its
+/// gain times its pan gain, its send that times the voice's send, the boosted
+/// graphs and the sums overflowing to infinities; each non-finite sample it
+/// hands back is 0, and its sanitized count is how many its voices' graphs
+/// replaced and how many it replaced, dry and send.
 fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
-  let template = @graph.BoundTemplate::of(pool_graph(Saw, 0.002), [
+  let template = @graph.BoundTemplate::of(boosted_pool_graph(), [
     @graph.ControlBinding::graph(
       key=@control.Control::Note,
       node="osc",
@@ -460,6 +504,16 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     @voice.VoiceParam::Gain.binding(@control.Control::Gain),
     @voice.VoiceParam::Pan.binding(@control.Control::Pan),
     @voice.VoiceParam::Send.binding(@control.Control::Room),
+    @graph.ControlBinding::graph(
+      key=@control.Control::Speed,
+      node="boost",
+      param=Amount,
+    ),
+    @graph.ControlBinding::graph(
+      key=@control.Control::Speed,
+      node="louder",
+      param=Amount,
+    ),
   ])
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(template, ctx, max_voices=voices)
@@ -475,6 +529,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       (Gain, loud_gain(gen)),
       (Pan, gen.between(-1.0, 1.0)),
       (Room, gen.between(0.0, 1.0)),
+      (Speed, graph_boost(gen)),
     ]
     guard pool.note_on(Map::from_array(values), start) is None else {
       return false
@@ -513,8 +568,10 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       pool.process(ctx, dry[0], dry[1])
     }
     let wanted = Array::makei(4, _ => Array::make(64, 0.0))
+    let mut replaced = 0
     for voice in 0..<voices {
       lones[voice].process(ctx)
+      replaced += lones[voice].last_sanitized_count()
       let out = lones[voice].left()
       let pan = @dsp.PanPosition(pans[voice])
       let left_gain = gains[voice] * @dsp.pan_left_gain(pan)
@@ -529,7 +586,6 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       }
     }
     let heard = if with_send { [..dry, ..send] } else { dry }
-    let mut replaced = 0
     for channel, buffer in heard {
       for i in 0..<64 {
         let want = wanted[channel][i]
@@ -547,7 +603,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
 }
 
 ///|
-test "prop: a voice pool hands back its voices' raw mix with every non-finite sample replaced and counted" {
+test "prop: a voice pool hands back its voices' raw mix with every non-finite sample replaced and counted with its graphs' replacements" {
   @qc.quick_check_fn(
     seed => pool_replaces_what_its_mix_overflows(seed) catch { _ => false },
     max_success=200,

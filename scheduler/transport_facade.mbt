@@ -1,20 +1,9 @@
 ///|
-pub using @transport {type TransportError}
+pub using @transport {type TransportError, type TempoOutOfRange}
 
 ///|
-/// A tempo outside 0.001..1000 BPM.
-#derive(Eq, Debug)
-pub suberror TempoOutOfRange
-
-///|
-pub extend TempoOutOfRange with Eq::{not_equal, equal}
-
-///|
-pub extend TempoOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub fn TempoOutOfRange::message(self : TempoOutOfRange) -> String {
-  ignore(self)
+/// What a `TempoOutOfRange` says.
+pub fn tempo_out_of_range_message() -> String {
   "tempo must be 0.001..1000 BPM"
 }
 
@@ -28,10 +17,7 @@ pub struct Tempo {
 ///|
 /// `bpm` beats per minute, or `TempoOutOfRange` outside 0.001..1000.
 pub fn Tempo::Tempo(bpm : Double) -> Tempo raise TempoOutOfRange {
-  let value = @transport.Tempo(bpm) catch {
-    @transport.TempoOutOfRange => raise TempoOutOfRange
-  }
-  { value, }
+  { value: @transport.Tempo(bpm), }
 }
 
 ///|

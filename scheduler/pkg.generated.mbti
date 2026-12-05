@@ -16,6 +16,8 @@ import {
 // Values
 pub fn max_query_window_for(sample_rate~ : Double, block_size~ : Int32) -> @pattern.QueryWindow raise @transport.TransportError
 
+pub fn tempo_out_of_range_message() -> String
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
@@ -43,13 +45,6 @@ pub(all) suberror TempoError {
   Unfit(FitError)
   Transport(@transport.TransportError)
 }
-
-#derive(Eq, @debug.Debug)
-pub suberror TempoOutOfRange
-pub fn TempoOutOfRange::equal(Self, Self) -> Bool
-pub fn TempoOutOfRange::message(Self) -> String
-pub fn TempoOutOfRange::not_equal(Self, Self) -> Bool
-pub fn TempoOutOfRange::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub(all) enum ActiveVoiceEffect {
@@ -81,6 +76,7 @@ pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::check_fits(Self, PlaybackSnapshot, Tempo) -> Unit raise FitError
 pub fn PatternScheduler::cycle_position(Self) -> Double
 pub fn PatternScheduler::kill_all_voices(Self) -> Unit
+pub fn PatternScheduler::last_sanitized_count(Self) -> Int32
 pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
@@ -150,7 +146,7 @@ pub fn SongVoiceScope::to_repr(Self) -> @debug.Repr
 pub struct Tempo {
   // private fields
 }
-pub fn Tempo::Tempo(Double) -> Self raise TempoOutOfRange
+pub fn Tempo::Tempo(Double) -> Self raise @transport.TempoOutOfRange
 pub fn Tempo::bpm(Self) -> Double
 pub fn Tempo::sample_at_start(Self, @pattern.Rational, sample_rate~ : Double) -> Int64 raise @transport.TransportError
 pub fn Tempo::span_for_samples(Self, Int32, sample_rate~ : Double) -> @pattern.Rational raise @transport.TransportError
@@ -169,6 +165,8 @@ pub fn VoicePools::VoicePools() -> Self
 pub fn VoicePools::add(Self, @voice.VoicePool) -> PoolId
 
 // Type aliases
+pub using @transport {type TempoOutOfRange}
+
 pub using @transport {type TransportError}
 
 // Traits
