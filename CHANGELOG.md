@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- The transport is the public package `dowdiness/moondsp/transport` (#417),
+  replacing `scheduler/internal/transport`:
+  - `@scheduler.Tempo` and `@player.Tempo` are removed; use
+    `@transport.Tempo`. `Tempo::sample_at_start` and `Tempo::span_for_samples`
+    are removed; use `Clock::at_start(tempo, rate)` with `sample_at` or
+    `block_span`.
+  - `tempo_out_of_range_message()` and the scheduler's and player's
+    re-exports of `TempoOutOfRange` are removed; use
+    `@transport.TempoOutOfRange::message`. `cli/check`'s
+    `Refusal::OffTempo` carries the `TempoOutOfRange`.
+  - `Clock::sample_at` raises `TransportError` instead of returning a
+    `Result`; the render path uses `Clock::sample_at_into(position, output)`,
+    which returns `TransportError?` and writes the sample into `output`.
+  - `TransportError` gains `InvalidStepCount`.
+
 - Third End state audit gaps (#349 step 19):
   - `ControlBatch(capacity)` and `VoiceControlBatch(pool~, capacity)` raise
     `ControlBatchError::NegativeCapacity` instead of aborting.
@@ -149,6 +164,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@transport.Sequencer[T]` plays a repeating cycle of equal steps, each a
+  payload or a rest, on its own clock without a graph, voice pool or
+  scheduler: `start`, `stop`, `set_tempo`, `begin_block(frames)`, and
+  `next_onset()` with `onset_offset()` for each onset in the block (#417).
+  `examples/step_hits` drives one DSP voice with it.
 - `@player.Score::kind` and `Score::bpm` read a score's kind and tempo;
   `Player::query_window` is the window a score must be admitted for.
 - `@mini.Playable::outline` lists a Mini song's parts in time order as

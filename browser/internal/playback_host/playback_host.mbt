@@ -180,8 +180,8 @@ pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
   guard host.val is Playing(player=owner, ..) else {
     return set_scheduler_parse_error("Player is not initialized")
   }
-  let tempo = @player.Tempo(bpm) catch {
-    _ => return set_scheduler_parse_error(@player.tempo_out_of_range_message())
+  let tempo = @transport.Tempo(bpm) catch {
+    error => return set_scheduler_parse_error(error.message())
   }
   owner.set_tempo(tempo) catch {
     error => return set_scheduler_parse_error(error.message())

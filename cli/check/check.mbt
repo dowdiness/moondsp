@@ -26,7 +26,7 @@ pub fn Problem::message(self : Problem) -> String {
 #derive(Eq, @debug.Debug)
 pub(all) enum Refusal {
   Unready(Problem)
-  OffTempo
+  OffTempo(@transport.TempoOutOfRange)
   Uncued(@player.AdmissionError)
 }
 
@@ -34,7 +34,7 @@ pub(all) enum Refusal {
 pub fn Refusal::message(self : Refusal) -> String {
   match self {
     Unready(problem) => problem.message()
-    OffTempo => @player.tempo_out_of_range_message()
+    OffTempo(error) => error.message()
     Uncued(error) => error.message()
   }
 }
@@ -109,7 +109,7 @@ pub fn check(
       return Refused(Unready(source_problem(text, diagnostic.problem())))
   }
   let score = @player.Score::from_mini(playable) catch {
-    _ => return Refused(OffTempo)
+    error => return Refused(OffTempo(error))
   }
   Accepted(player.cue(score), outline=playable.outline()) catch {
     error => Refused(Uncued(error))

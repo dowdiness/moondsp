@@ -26,3 +26,17 @@ test "prop: a tempo is made exactly from 1 through 1000000 millibeats per minute
     true
   })
 }
+
+///|
+test "prop: product_at_least compares non-negative products exactly" {
+  @qc.quick_check_fn_error((values : (Int64, Int64, Int64, Int64)) => {
+    let (a, b, c, d) = values
+    let (a, b, c, d) = (a & MAX_TIME, b & MAX_TIME, c & MAX_TIME, d & MAX_TIME)
+    assert_eq(
+      product_at_least(a, b, c, d),
+      BigInt::from_int64(a) * BigInt::from_int64(b) >=
+      BigInt::from_int64(c) * BigInt::from_int64(d),
+    )
+    true
+  })
+}

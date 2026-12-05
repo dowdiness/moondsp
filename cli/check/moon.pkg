@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/transport",
   "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
 }

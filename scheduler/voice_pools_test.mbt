@@ -38,7 +38,7 @@ fn route_fixture(
   }
   let mut late_id = None
   let sched = @scheduler.PatternScheduler::PatternScheduler(
-    tempo=@scheduler.Tempo(120.0),
+    tempo=@transport.Tempo(120.0),
     ctx~,
     pools=voice_pools,
     route=sound => {

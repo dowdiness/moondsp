@@ -27,6 +27,7 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 pub struct PatternScheduler {
   priv clock : @transport.Clock
   priv block_frames : @transport.BlockFrames
+  priv converted : Ref[Int64]
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
   priv contexts : FixedArray[@moondsp.DspContext]
@@ -59,14 +60,14 @@ pub struct PatternScheduler {
 /// `route` names the pool that plays a sound. All pools share one clock, one
 /// accepted score, and one mix.
 pub fn PatternScheduler::PatternScheduler(
-  tempo~ : Tempo,
+  tempo~ : @transport.Tempo,
   ctx~ : @moondsp.DspContext,
   pools~ : VoicePools,
   route~ : (@score.Sound) -> PoolId,
 ) -> PatternScheduler raise @transport.TransportError {
   let owner = pools
   let pools = owner.pools.copy()
-  let clock = @transport.Clock::at_start(tempo.value, ctx.sample_rate().hz())
+  let clock = @transport.Clock::at_start(tempo, ctx.sample_rate().hz())
   let block_frames = @transport.BlockFrames(ctx.block_size())
   let max_query_window = max_query_window_for(
     sample_rate=ctx.sample_rate().hz(),
@@ -75,6 +76,7 @@ pub fn PatternScheduler::PatternScheduler(
   {
     clock,
     block_frames,
+    converted: Ref(0L),
     max_query_window,
     contexts: ctx.shorter_blocks(),
     scratch_left: ctx.make_buffer(),
@@ -139,20 +141,21 @@ fn PatternScheduler::start_note(
   let started = self.started
   let handle = started.handle()
   let gate = started.gate()
-  let endpoint = match gate {
-    EventEnd => self.clock.sample_at(whole.end_)
+  let refused = match gate {
+    EventEnd => self.clock.sample_at_into(whole.end_, self.converted)
     AfterSeconds =>
       physical_gate_end(
         self.clock,
         whole.begin,
         started.seconds(),
         self.ctx.sample_rate().hz(),
+        self.converted,
       )
   }
-  let end_sample = match endpoint {
-    Ok(sample) => sample
-    Err(e) => return Some(e)
+  if refused is Some(e) {
+    return Some(e)
   }
+  let end_sample = self.converted.val
   let musical_end = if gate is AfterSeconds { None } else { Some(whole.end_) }
   self.active_notes.push_note(
     instrument~,
@@ -282,10 +285,10 @@ fn PatternScheduler::process_block(
         continue
       }
       let onset = { sourced, whole, }
-      let start = match self.clock.sample_at(whole.begin) {
-        Ok(sample) => sample
-        Err(e) => return Some(e)
+      if self.clock.sample_at_into(whole.begin, self.converted) is Some(e) {
+        return Some(e)
       }
+      let start = self.converted.val
       if start == sample_end {
         self.carried.push(onset)
         continue
@@ -313,7 +316,7 @@ pub fn PatternScheduler::render_block(
   self : PatternScheduler,
   left : @moondsp.AudioBuffer,
   right : @moondsp.AudioBuffer,
-) -> TransportError? {
+) -> @transport.TransportError? {
   self.render_snapshot_outputs(left, right, left, right, false)
 }
 
@@ -325,7 +328,7 @@ pub fn PatternScheduler::render_block_with_send(
   right : @moondsp.AudioBuffer,
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
-) -> TransportError? {
+) -> @transport.TransportError? {
   self.render_snapshot_outputs(left, right, send_left, send_right, true)
 }
 
@@ -345,7 +348,7 @@ fn PatternScheduler::render_snapshot_outputs(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
-) -> TransportError? {
+) -> @transport.TransportError? {
   let sample_begin = self.clock.sample()
   self.last_sanitized_count = 0
   let num = self.clock.position_num()
@@ -383,17 +386,17 @@ fn PatternScheduler::render_snapshot_outputs(
 
 ///|
 /// Convert a note-local physical duration without attaching it to musical tempo.
-#warnings("-result_error_return")
 fn physical_gate_end(
   clock : @transport.Clock,
   onset : @pattern.Rational,
   seconds : Double,
   sample_rate : Double,
-) -> Result[Int64, @transport.TransportError] {
-  let start = match clock.sample_at(onset) {
-    Ok(sample) => sample
-    Err(error) => return Err(error)
+  output : Ref[Int64],
+) -> @transport.TransportError? {
+  if clock.sample_at_into(onset, output) is Some(error) {
+    return Some(error)
   }
+  let start = output.val
   let exact = seconds * sample_rate
   let truncated = exact.to_int64()
   let samples = if truncated.to_double() < exact {
@@ -402,7 +405,8 @@ fn physical_gate_end(
     truncated
   }
   if start > 9223372036854775807L - samples {
-    return Err(@transport.TransportError::TimeOutOfRange)
+    return Some(@transport.TransportError::TimeOutOfRange)
   }
-  Ok(start + samples)
+  output.val = start + samples
+  None
 }

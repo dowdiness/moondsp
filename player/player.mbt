@@ -59,10 +59,10 @@ pub fn Player::sample_at(
   score : Score,
   position : @pattern.Rational,
 ) -> Int64? {
-  let sample = score.tempo.sample_at_start(
-    position,
-    sample_rate=self.context.sample_rate().hz(),
-  ) catch {
+  let sample = @transport.Clock::at_start(
+    score.tempo,
+    self.context.sample_rate().hz(),
+  ).sample_at(position) catch {
     _ => return None
   }
   if sample >= 0L {
@@ -179,12 +179,7 @@ pub fn SetupError::message(self : SetupError) -> String {
 }
 
 ///|
-pub using @scheduler {
-  type FitError,
-  type Tempo,
-  type TempoOutOfRange,
-  tempo_out_of_range_message,
-}
+pub using @scheduler {type FitError}
 
 ///|
 #derive(Eq, Debug)
@@ -518,7 +513,10 @@ pub fn Player::right_sample(self : Player, index : Int32) -> Double {
 ///|
 /// Change the tempo at the next unrendered sample, keeping the musical
 /// position. A change the accepted song cannot take changes nothing.
-pub fn Player::set_tempo(self : Player, tempo : Tempo) -> Unit raise TempoError {
+pub fn Player::set_tempo(
+  self : Player,
+  tempo : @transport.Tempo,
+) -> Unit raise TempoError {
   self.session = match self.session {
     Empty | Fault(_) as session => {
       self.scheduler.set_tempo(tempo) catch {
@@ -538,7 +536,7 @@ pub fn Player::set_tempo(self : Player, tempo : Tempo) -> Unit raise TempoError 
 ///|
 fn AcceptedScore::at_tempo(
   self : AcceptedScore,
-  tempo : Tempo,
+  tempo : @transport.Tempo,
 ) -> AcceptedScore raise TempoError {
   let start = self.start.with_tempo(tempo) catch {
     error => raise TempoError::Unfit(error)

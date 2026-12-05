@@ -90,7 +90,7 @@ at scheduler construction. Pattern queries and voice dispatch still allocate;
 this change does not establish an allocation-free audio callback.
 
 The clock accepts 0.001–1000 BPM and rounds to the nearest 0.001 BPM (ties
-upward); `Tempo(bpm)` raises `TempoOutOfRange` outside that range. Sample
+upward); `@transport.Tempo(bpm)` raises `TempoOutOfRange` outside that range. Sample
 rates must be integral, from 1 through 384000 Hz; block sizes must be
 1–65536, or construction raises `InvalidSampleRate` or `InvalidBlockSize`.
 These are numeric implementation bounds, not musical units.
@@ -113,11 +113,11 @@ The Player-owner cutover removes the following APIs without compatibility aliase
 
 | Removed API | Replacement |
 |---|---|
-| `normalize_bpm(value)` | `Tempo(value)` raises `TempoOutOfRange` outside 0.001–1000 BPM; read the normalized value with `Tempo::bpm()` |
-| `PatternScheduler::validate_bpm(value)` | Call `set_tempo(tempo)` with a `Tempo(value)`; it raises `TempoError` and changes nothing on refusal |
+| `normalize_bpm(value)` | `@transport.Tempo(value)` raises `TempoOutOfRange` outside 0.001–1000 BPM; read the normalized value with `Tempo::bpm()` |
+| `PatternScheduler::validate_bpm(value)` | Call `set_tempo(tempo)` with a `@transport.Tempo(value)`; it raises `TempoError` and changes nothing on refusal |
 
 
-`Tempo(bpm)` validates and normalizes a number, not a running clock's
+`@transport.Tempo(bpm)` validates and normalizes a number, not a running clock's
 representability. Do not replace `validate_bpm` with a pure scalar check followed
 by separate mutations. The mutating operations preflight clocks and active
 deadlines before changing anything. `accept_playback(snapshot, tempo,
@@ -306,7 +306,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let pools = @scheduler.VoicePools::VoicePools()
   let lead_pool = pools.add(pool)
   let sched = try! @scheduler.PatternScheduler::PatternScheduler(
-    tempo=@scheduler.Tempo(120.0),
+    tempo=@transport.Tempo(120.0),
     ctx~,
     pools~,
     route=_ => lead_pool,

@@ -9,16 +9,14 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/scheduler/internal/transport",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn tempo_out_of_range_message() -> String
-
 pub fn voice_frame_bindings() -> Array[@graph.ControlBinding[@control.Control]]
 
 // Errors
@@ -150,7 +148,7 @@ pub fn Player::right_sample(Self, Int32) -> Double
 pub fn Player::sample_at(Self, Score, @pattern.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Bool
-pub fn Player::set_tempo(Self, @scheduler.Tempo) -> Unit raise TempoError
+pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise TempoError
 pub fn Player::skipped_materials(Self) -> Int32
 pub fn Player::state(Self) -> PlayState
 pub fn Player::update(Self, Score) -> Unit raise UpdateError
@@ -173,8 +171,8 @@ pub fn Score::bpm(Self) -> Double
 pub fn Score::end(Self) -> @pattern.Rational?
 pub fn Score::from_mini(@mini.Playable) -> Self raise @transport.TempoOutOfRange
 pub fn Score::kind(Self) -> ScoreKind
-pub fn[S] Score::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent], tempo~ : @scheduler.Tempo) -> Self
-pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : @scheduler.Tempo, repeat? : Bool) -> Self
+pub fn[S] Score::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent], tempo~ : @transport.Tempo) -> Self
+pub fn[C : @song.SongContent] Score::song(@song.Song[C], tempo~ : @transport.Tempo, repeat? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub enum ScoreKind {
@@ -193,9 +191,5 @@ pub(all) struct Sounds {
 
 // Type aliases
 pub using @scheduler {type FitError}
-
-pub using @scheduler {type Tempo}
-
-pub using @transport {type TempoOutOfRange}
 
 // Traits

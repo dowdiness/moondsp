@@ -7,7 +7,7 @@ import {
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/scheduler/internal/model",
   "dowdiness/moondsp/scheduler/internal/playback",
-  "dowdiness/moondsp/scheduler/internal/transport",
+  "dowdiness/moondsp/transport",
   "dowdiness/moondsp/scheduler/internal/voice_runtime",
   "moonbitlang/core/debug",
   "moonbitlang/core/bench",

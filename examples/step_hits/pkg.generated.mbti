@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/examples/step_hits"
+
+import {
+  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/transport",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Hit {
+  // private fields
+}
+pub fn Hit::Hit(Double, decay_seconds~ : Double, sample_rate~ : @dsp.SampleRate) -> Self raise @dsp.DspValueError
+
+pub struct StepHits {
+  // private fields
+}
+pub fn StepHits::StepHits(Array[Hit?], @transport.Tempo, context~ : @dsp.DspContext) -> Self raise
+pub fn StepHits::render_block(Self, @dsp.AudioBuffer) -> @transport.TransportError?
+pub fn StepHits::start(Self) -> Unit
+pub fn StepHits::stop(Self) -> Unit
+
+// Type aliases
+
+// Traits

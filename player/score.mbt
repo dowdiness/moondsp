@@ -5,7 +5,7 @@ const PLAYBACK_MATERIAL_LIMIT = 256
 /// A score the player can accept: lowered material with its tempo, and who
 /// answers for the work its queries do.
 pub struct Score {
-  priv tempo : Tempo
+  priv tempo : @transport.Tempo
   priv snapshot : @scheduler.PlaybackSnapshot
   priv work : ScoreWork
 }
@@ -26,12 +26,16 @@ priv enum ScoreWork {
 /// What a Mini source plays, at the tempo it declares.
 pub fn Score::from_mini(
   playable : @mini.Playable,
-) -> Score raise TempoOutOfRange {
+) -> Score raise @transport.TempoOutOfRange {
   let snapshot = match playable.material() {
     Loop(looping) => @scheduler.PlaybackSnapshot::pattern(looping)
     Song(song, repeat) => @scheduler.PlaybackSnapshot::song(song, repeat~)
   }
-  { tempo: Tempo(playable.bpm()), snapshot, work: Admitted(playable.window()), }
+  {
+    tempo: @transport.Tempo(playable.bpm()),
+    snapshot,
+    work: Admitted(playable.window()),
+  }
 }
 
 ///|
@@ -39,7 +43,7 @@ pub fn Score::from_mini(
 /// when it was built from a tracked snapshot.
 pub fn[S] Score::pattern(
   pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
-  tempo~ : Tempo,
+  tempo~ : @transport.Tempo,
 ) -> Score {
   {
     work: CallerAnswers,
@@ -55,7 +59,7 @@ pub fn[S] Score::pattern(
 /// every part starts at or after 0, and every section lasts.
 pub fn[C : @song.SongContent] Score::song(
   song : @song.Song[C],
-  tempo~ : Tempo,
+  tempo~ : @transport.Tempo,
   repeat~ : Bool = false,
 ) -> Score {
   {

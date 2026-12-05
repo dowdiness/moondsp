@@ -825,3 +825,96 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   }
   sum
 }
+
+///|
+/// A started 64-step sequencer at 1000 BPM: a step every 180 samples, every
+/// third step a rest.
+fn[T] sequencer(payload : (Int32) -> T) -> @transport.Sequencer[T] {
+  let steps = [
+    for i in 0..<64 => if i % 3 == 2 { None } else { Some(payload(i)) }
+  ]
+  let tempo = @transport.Tempo(1000.0) catch { _ => abort("tempo") }
+  let sequencer = @transport.Sequencer(steps, tempo, sample_rate=48000.0) catch {
+    _ => abort("sequencer")
+  }
+  sequencer.start()
+  sequencer
+}
+
+///|
+fn frames() -> @transport.BlockFrames {
+  @transport.BlockFrames(128) catch {
+    _ => abort("frames")
+  }
+}
+
+///|
+/// Sequencing alone, with a `Double` payload: no voice, no control.
+pub fn transport_steps(blocks : Int32) -> Double {
+  let sequencer = sequencer(i => i.to_double() + 0.5)
+  let frames = frames()
+  let mut sum = 0.0
+  for _ in 0..<blocks {
+    guard sequencer.begin_block(frames) is None else { abort("block") }
+    while sequencer.next_onset() is Some(payload) {
+      sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
+    }
+  }
+  sum
+}
+
+///|
+priv struct Accent {
+  level : Double
+  pitch : Double
+}
+
+///|
+/// `transport_steps` with a struct payload.
+pub fn transport_struct_steps(blocks : Int32) -> Double {
+  let sequencer = sequencer(i => { level: i.to_double() / 64.0, pitch: 220.0, })
+  let frames = frames()
+  let mut sum = 0.0
+  for _ in 0..<blocks {
+    guard sequencer.begin_block(frames) is None else { abort("block") }
+    while sequencer.next_onset() is Some(accent) {
+      sum = sum +
+        (accent.level + accent.pitch) *
+        (sequencer.onset_offset() + 1).to_double()
+    }
+  }
+  sum
+}
+
+///|
+/// The graph-free step-hits demo: a sequencer restarting one voice.
+pub fn transport_hits(blocks : Int32) -> Double {
+  let context = context()
+  let sample_rate = context.sample_rate()
+  let hits = try {
+    let low = @step_hits.Hit(110.0, decay_seconds=0.2, sample_rate~)
+    let high = @step_hits.Hit(880.0, decay_seconds=0.02, sample_rate~)
+    let steps = [
+      for i in 0..<16 => {
+        if i % 4 == 0 {
+          Some(low)
+        } else if i % 4 == 2 {
+          Some(high)
+        } else {
+          None
+        }
+      }
+    ]
+    @step_hits.StepHits(steps, @transport.Tempo(1000.0), context~)
+  } catch {
+    _ => abort("hits")
+  }
+  hits.start()
+  let output = context.make_buffer()
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    guard hits.render_block(output) is None else { abort("block") }
+    sum = sum + output.get(i % 128)
+  }
+  sum
+}

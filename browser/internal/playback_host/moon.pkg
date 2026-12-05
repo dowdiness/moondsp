@@ -5,6 +5,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/transport",
   "moonbitlang/core/double",
   "moonbitlang/core/ref",
 }

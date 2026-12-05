@@ -5,7 +5,7 @@ const SCHEMA : Int32 = 1
 fn Refusal::stage(self : Refusal) -> String {
   match self {
     Unready(_) => "draft"
-    OffTempo => "compile"
+    OffTempo(_) => "compile"
     Uncued(_) => "admission"
   }
 }
@@ -66,7 +66,7 @@ fn Refusal::to_json(self : Refusal) -> Json {
   let message = Json::string(self.message())
   match self {
     Unready(problem) => problem.to_json()
-    OffTempo => { "kind": "tempo", "message": message }
+    OffTempo(_) => { "kind": "tempo", "message": message }
     Uncued(_) => { "kind": "admission", "message": message }
   }
 }
