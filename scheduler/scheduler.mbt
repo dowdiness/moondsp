@@ -394,7 +394,6 @@ fn PatternScheduler::render_snapshot_outputs(
 }
 
 ///|
-/// Convert a note-local physical duration without attaching it to musical tempo.
 fn physical_samples(seconds : Double, sample_rate : Double) -> Int64 {
   let exact = seconds * sample_rate
   let truncated = exact.to_int64()

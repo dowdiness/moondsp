@@ -97,9 +97,6 @@ These are numeric implementation bounds, not musical units.
 BPM counts beats, and one source cycle is four beats (a 4/4 bar): 120 BPM
 advances 0.5 cycles per second, so a four-step pattern plays quarter notes.
 
-A position outside the transport's range is refused with `TimeOutOfRange`.
-A tempo edit the latest snapshot cannot take raises `FitError` and leaves the
-clock and active deadlines unchanged.
 
 Song tempo edits can continue on the browser's existing playback path. `accept_playback`
 refuses, with `ArrangementChanged`, a Playing/Paused update arranged

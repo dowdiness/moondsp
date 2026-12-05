@@ -201,7 +201,6 @@ pub fn ActiveNotes::next_end_sample(self : ActiveNotes, limit : Int64) -> Int64 
 }
 
 ///|
-/// Reconvert every musical endpoint, leaving physical deadlines as they are.
 pub fn ActiveNotes::retime(
   self : ActiveNotes,
   convert : (@transport.Reachable) -> Int64,

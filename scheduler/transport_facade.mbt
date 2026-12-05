@@ -93,9 +93,6 @@ pub fn PatternScheduler::check_fits(
 }
 
 ///|
-/// Change tempo at the next unrendered sample, retaining musical position.
-/// The latest snapshot must fit, and live deadlines must remain representable.
-/// A refused change changes nothing.
 pub fn PatternScheduler::set_tempo(
   self : PatternScheduler,
   tempo : @transport.Tempo,

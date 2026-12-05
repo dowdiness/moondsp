@@ -103,10 +103,8 @@ The rest is the Player's per-block pattern query and per-onset work (#371,
 
 ## One total conversion (#438, #439, #440)
 
-`Clock::sample_at` now converts only a `Reachable` (a position from 0 through
-the clock's last tick). Its exact 128-bit arithmetic cannot overflow, so the
-scheduler's tempo retiming cannot fail and the `Ref` out-parameter is gone.
-The render probes are unchanged, all equal at N and 2N, and the four
+`Clock::sample_at` now converts a `Reachable` without an out-parameter. The
+render probes are unchanged, all equal at N and 2N, and the four
 `scripts/player_allocations` cases still construct nothing per block. The
 Player audits against main `3c25362b` rendered the same PCM hashes and onset
 traces in every case:

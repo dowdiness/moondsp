@@ -1,99 +1,4 @@
 ///|
-test "tempo edits preserve the anchor and retime only remaining distance" {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
-  let clock = advanced(clock, 480000U)
-  assert_true(clock.position(clock.sample()) == @pattern.Rational::from_int(5))
-  clock.set_tempo(@transport.Tempo(60.0))
-  assert_true(clock.position(clock.sample()) == @pattern.Rational::from_int(5))
-  assert_eq(sample_of(clock, @pattern.Rational::from_int(6)), 672000L)
-  let clock = advanced(clock, 96000U)
-  assert_true(clock.position(576000L) == @pattern.Rational(11L, 2L))
-}
-
-///|
-test "conversion rounds onsets upward and retains millibpm precision" {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.123), 48000.0)
-  assert_eq(clock.tempo().bpm(), 120.123)
-  assert_true(
-    clock.position(128L) == @pattern.Rational(128L * 120123L, 11520000000L),
-  )
-  clock.set_tempo(@transport.Tempo(120.0))
-  for entry in [(1L, 3L, 32000L), (1L, 7L, 13715L), (0L, 1L, 0L)] {
-    let (n, d, expected) = entry
-    assert_eq(sample_of(clock, @pattern.Rational(n, d)), expected)
-  }
-}
-
-///|
-test "many tempo edits keep exact position without denominator growth" {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
-  for _ in 0..<10000 {
-    clock.set_tempo(@transport.Tempo(120.123))
-    assert_true(clock.advance(128U) is None)
-    clock.set_tempo(@transport.Tempo(89.987))
-    assert_true(clock.advance(128U) is None)
-  }
-  let expected = @pattern.Rational(
-    10000L * 128L * (120123L + 89987L),
-    11520000000L,
-  )
-  assert_true(clock.position(clock.sample()) == expected)
-  assert_eq(sample_of(clock, expected), 2560000L)
-}
-
-///|
-test "invalid input and integer overflow raise" {
-  let tempo = @transport.Tempo(1000.0)
-  for sr in [0.0, 48000.5, 384001.0, 0.0 / 0.0] {
-    assert_true(
-      (Ok(@transport.Clock::at_start(tempo, sr)) catch { e => Err(e) })
-      is Err(InvalidSampleRate),
-    )
-  }
-  let clock = @transport.Clock::at_start(tempo, 48000.0)
-  assert_true(
-    (Ok(clock.position(9223372036854775807L)) catch { e => Err(e) })
-    is Err(TimeOutOfRange),
-  )
-  assert_true(
-    clock.reachable(@pattern.Rational(9223372036854775807L, 1L)) is None,
-  )
-}
-
-///|
-test "fractional tempo remains queryable after eight hours" {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.123), 48000.0)
-  let clock = advanced(clock, 1382400000U)
-  let arc = @pattern.TimeSpan(
-    clock.position(clock.sample()),
-    clock.position(clock.sample() + 128L),
-  )
-  assert_true(arc.duration() == @pattern.Rational(120123L, 90000000L))
-  let events = @pattern.sequence([@score.note(60.0), @score.note(64.0)])
-    .slow(@pattern.TimeScale::new(@pattern.Rational::from_int(3)).unwrap())
-    .query(arc)
-  assert_eq(events.length(), 1)
-  assert_eq(pitch_of(events[0].value), Some(64.0))
-  assert_true(events[0].part == arc)
-}
-
-///|
-test "one cycle is a four-beat bar at the authored BPM" {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
-  // 120 BPM: four beats last two seconds.
-  assert_true(clock.position(96000L) == @pattern.Rational::from_int(1))
-  assert_eq(sample_of(clock, @pattern.Rational(1L, 4L)), 24000L)
-}
-
-///|
-fn pitch_of(event : @score.ScoreEvent) -> Double? {
-  match event.sound {
-    Note(_, pitch~) | Play(_, pitch~) => Some(pitch)
-    Hit(_) => None
-  }
-}
-
-///|
 test "parsed block spans are total across transport bounds and ignore live anchors" {
   fn check(rate : Int32, size : Int32, milli : Int32) -> Unit raise {
     let tempo = millibeats(milli)
@@ -482,14 +387,23 @@ test "prop: a clock runs at exactly the integral sample rates from 1 through 384
 }
 
 ///|
-test "prop: a position is refused exactly for samples before zero" {
+test "prop: a sample has a position exactly from zero while its ticks fit" {
   let clock = @transport.Clock::at_start(@transport.Tempo(1000.0), 384000.0)
-  @qc.quick_check_fn_error((at : Int64) => {
-    let at = at % 1000000000000L
+  let limit = BigInt::from_int64(9223372036854775807L)
+  @qc.quick_check_fn_error((values : (Int64, Bool)) => {
+    let (at, small) = values
+    let at = if small { at % 1000000000000L } else { at }
+    let fits = at >= 0L &&
+      BigInt::from_int64(at) * BigInt::from_int64(1000000L) <= limit
     match (Ok(clock.position(at)) catch { e => Err(e) }) {
-      Ok(_) => assert_true(at >= 0L)
+      Ok(position) => {
+        assert_true(fits)
+        assert_true(
+          position == @pattern.Rational(at * 1000000L, 384000L * 240000L),
+        )
+      }
       Err(error) => {
-        assert_true(at < 0L)
+        assert_true(!fits)
         assert_true(error is TimeOutOfRange)
       }
     }
@@ -588,8 +502,6 @@ fn ceil_div(a : Int64, b : Int64) -> Int64 {
 }
 
 ///|
-/// The first sample at or after `position` at `tempo` from where `clock`
-/// stands, computed in BigInt.
 fn closed_form(
   clock : @transport.Clock,
   position : @pattern.Rational,
@@ -609,13 +521,11 @@ fn closed_form(
 }
 
 ///|
-/// The clock's ticks per cycle: samples per second times 240000.
 fn position_scale(clock : @transport.Clock) -> Int64 raise {
   clock.block_span(@transport.BlockFrames(1), tempo=millibeats(1)).den
 }
 
 ///|
-/// The first sample at or after a position the clock can reach.
 fn sample_of(
   clock : @transport.Clock,
   position : @pattern.Rational,

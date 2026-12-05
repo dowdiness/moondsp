@@ -137,10 +137,7 @@ check_manifest "graph/browser/moon.pkg" '^(dowdiness/moondsp/(dsp|engine/lifecyc
 # The musical transport: one clock and its sample conversions, and a step
 # sequencer on it that needs no graph, voice pool or scheduler. Above pattern
 # (for `Rational`), below the scheduler and every embedded instrument.
-check_manifest \
-  "transport/moon.pkg" \
-  '^(dowdiness/moondsp/pattern)$' \
-  '^(dowdiness/moondsp/(pattern|score))$'
+check_manifest "transport/moon.pkg" '^(dowdiness/moondsp/pattern)$'
 check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|identity|pattern|score|song|transport|scheduler/internal/(model|playback|voice_runtime|edit_policy)))$'
 # The platform-free player (ADR-0029): prepares, accepts and renders scores for
 # the browser host and offline renderers. It knows no browser or CLAP detail.
