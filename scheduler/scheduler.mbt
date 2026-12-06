@@ -146,14 +146,14 @@ fn PatternScheduler::start_note(
   let mut musical_end = None
   let end_sample = match gate {
     EventEnd => {
-      guard self.clock.reachable(whole.end_) is Some(end_) else {
+      guard @transport.reachable(whole.end_) is Some(end_) else {
         return Some(@transport.TimeOutOfRange)
       }
       musical_end = Some(end_)
       self.clock.sample_at(end_)
     }
     AfterSeconds => {
-      guard self.clock.reachable(whole.begin) is Some(begin) else {
+      guard @transport.reachable(whole.begin) is Some(begin) else {
         return Some(@transport.TimeOutOfRange)
       }
       let start = self.clock.sample_at(begin)
@@ -298,7 +298,7 @@ fn PatternScheduler::process_block(
         continue
       }
       let onset = { sourced, whole, }
-      guard self.clock.reachable(whole.begin) is Some(begin) else {
+      guard @transport.reachable(whole.begin) is Some(begin) else {
         return Some(@transport.TimeOutOfRange)
       }
       let start = self.clock.sample_at(begin)

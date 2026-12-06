@@ -63,7 +63,7 @@ pub fn Player::sample_at(
     score.tempo,
     self.scheduler.sample_rate(),
   )
-  guard clock.reachable(position) is Some(position) else { return None }
+  guard @transport.reachable(position) is Some(position) else { return None }
   Some(clock.sample_at(position))
 }
 

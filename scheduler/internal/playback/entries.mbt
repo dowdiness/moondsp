@@ -8,18 +8,32 @@ priv trait Entry {
   fn next_entry(Self, @pattern.Rational, @pattern.Rational) -> @pattern.Rational?
   fn arriving(Self, @pattern.Rational) -> EntryState[Self]
   fn kept(Self, Self) -> Self
-  fn entering(
+  fn entering(Self, Origin, Self, @pattern.Rational, @transport.TickGrid) -> (
     Self,
-    @pattern.Rational,
-    Self,
-    @pattern.Rational,
-    @transport.TickGrid,
-  ) -> (Self, @pattern.Rational)?
+    Origin,
+  )?
   fn joins_late(Self, Self, @pattern.Rational) -> Bool
   fn clip(Self, @pattern.TimeSpan) -> @pattern.TimeSpan
   fn query_sourced(Self, @pattern.Rational, @pattern.TimeSpan) -> Array[
     PlaybackSourcedEvent,
   ]
+}
+
+///|
+priv enum Origin {
+  Start
+  At(@transport.Tick)
+}
+
+///|
+fn[S : Entry] Origin::position(
+  self : Origin,
+  material : S,
+) -> @pattern.Rational {
+  match self {
+    Start => material.start()
+    At(tick) => tick.0.0
+  }
 }
 
 ///|
@@ -85,7 +99,7 @@ impl Entry for LoopEntry with fn next_entry(self, origin, now) {
 ///|
 impl Entry for LoopEntry with fn arriving(self, now) {
   let due = next_boundary(zero, zero, self.period, now)
-  Entering(self.entered(due), zero, due)
+  Entering(self.entered(due), Start, due)
 }
 
 ///|
@@ -102,9 +116,9 @@ impl Entry for LoopEntry with fn entering(
   grid,
 ) {
   if replacement.body.entry_period() != current.body.entry_period() {
-    grid.at_or_after(due).map(tick => (replacement, tick))
+    grid.at_or_after(due).map(tick => (replacement, At(tick)))
   } else {
-    Some((replacement.entered(due - origin), origin))
+    Some((replacement.entered(due - origin.position(current)), origin))
   }
 }
 
@@ -211,7 +225,7 @@ impl Entry for OccurrenceEntry with fn arriving(self, now) {
   if self.clock.end_() <= now || now > self.start {
     Skipped(self)
   } else {
-    Entering(self, self.start, self.start)
+    Entering(self, Start, self.start)
   }
 }
 
@@ -229,9 +243,9 @@ impl Entry for OccurrenceEntry with fn entering(
   grid,
 ) {
   if replacement.start != current.start {
-    Some((replacement, replacement.start))
+    Some((replacement, Start))
   } else if replacement.body.entry_period() != current.body.entry_period() {
-    grid.at_or_after(due).map(tick => (replacement, tick))
+    grid.at_or_after(due).map(tick => (replacement, At(tick)))
   } else {
     Some((replacement, origin))
   }
@@ -355,7 +369,7 @@ fn[C : @song.SongContent] occurrence_entries(
 priv struct EntryEdit[S] {
   replacement : S
   due : @pattern.Rational
-  origin : @pattern.Rational
+  origin : Origin
 }
 
 ///|
@@ -377,12 +391,12 @@ fn[S] deferred_edit(spec : S?) -> DeferredEdit[S] {
 /// reservation for a future boundary. Switching and stopping retain the
 /// actual current material until their proven boundary.
 priv enum EntryState[S] {
-  Entering(S, @pattern.Rational, @pattern.Rational)
-  Current(S, @pattern.Rational)
-  Switching(S, @pattern.Rational, EntryEdit[S])
-  Stopping(S, @pattern.Rational, @pattern.Rational)
-  Retained(S, @pattern.Rational, DeferredEdit[S])
-  Finishing(S, @pattern.Rational, @pattern.Rational, S)
+  Entering(S, Origin, @pattern.Rational)
+  Current(S, Origin)
+  Switching(S, Origin, EntryEdit[S])
+  Stopping(S, Origin, @pattern.Rational)
+  Retained(S, Origin, DeferredEdit[S])
+  Finishing(S, Origin, @pattern.Rational, S)
   Skipped(S)
 }
 
@@ -400,8 +414,8 @@ fn[S] EntryState::material(self : EntryState[S]) -> S {
 }
 
 ///|
-fn[S : Entry] start_entries(specs : Array[S]) -> Array[EntryState[S]] {
-  specs.map(spec => Current(spec, spec.start()))
+fn[S] start_entries(specs : Array[S]) -> Array[EntryState[S]] {
+  specs.map(spec => Current(spec, Start))
 }
 
 ///|
@@ -409,7 +423,7 @@ fn[S : Entry] start_entries(specs : Array[S]) -> Array[EntryState[S]] {
 /// after that occurrence's authored start.
 fn[S : Entry] plan_change(
   current : S,
-  origin : @pattern.Rational,
+  origin : Origin,
   due : @pattern.Rational,
   replacement : S?,
   grid : @transport.TickGrid,
@@ -449,7 +463,7 @@ fn[S : Entry] EntryState::reconciled(
       match unchanged(material) {
         Some(spec) => Some(Current(spec, origin))
         None =>
-          match material.next_entry(origin, now) {
+          match material.next_entry(origin.position(material), now) {
             Some(due) =>
               Some(plan_change(material, origin, due, replacement, grid))
             None => Some(Retained(material, origin, deferred_edit(replacement)))
@@ -596,9 +610,10 @@ fn[S] EntryState::is_skipped(self : EntryState[S]) -> Bool {
 fn[S : Entry] append_entry_segment(
   result : Array[PlaybackSourcedEvent],
   spec : S,
-  origin : @pattern.Rational,
+  origin : Origin,
   arc : @pattern.TimeSpan,
 ) -> Unit {
+  let origin = origin.position(spec)
   let arc = spec.clip(arc)
   guard arc.begin < arc.end_ else { return }
   let local_arc = @pattern.TimeSpan(arc.begin - origin, arc.end_ - origin)

@@ -756,16 +756,10 @@ fn test_grid() -> @transport.TickGrid {
 }
 
 ///|
-/// Whether every origin stays on `grid` while `edits` play, each one a
-/// material of `cycles / steps` cycles accepted, then `wait` thousandths of a
-/// cycle of playback.
-fn origins_stay_on_grid(
+fn delays_stay_whole_periods(
   grid : @transport.TickGrid,
   edits : Array[(Int32, Int32, Int32)],
 ) -> Bool raise {
-  let on_grid = (position : @pattern.Rational) => {
-    grid.at_or_after(position) == Some(position)
-  }
   let state = PlaybackState(grid~)
   let mut now = @pattern.Rational::from_int(0)
   for edit in edits {
@@ -784,7 +778,7 @@ fn origins_stay_on_grid(
     state.commit_pending(now.num, now.den)
     now = grid
       .at_or_after(now + @pattern.Rational(wait.to_int64(), 1000L))
-      .unwrap()
+      .unwrap().0.0
     guard state.sounding_at(now.num, now.den) is Some(run) else { return false }
     guard run.playing is Loops(_, entries) else { return false }
     let whole_periods = (spec : LoopEntry) => {
@@ -794,26 +788,12 @@ fn origins_stay_on_grid(
     guard entries.all(entry => whole_periods(entry.material())) else {
       return false
     }
-    guard entries.all(entry => {
-      match entry {
-        Current(_, origin)
-        | Retained(_, origin, _)
-        | Stopping(_, origin, _)
-        | Finishing(_, origin, _, _)
-        | Entering(_, origin, _) => on_grid(origin)
-        Switching(_, origin, { origin: next, .. }) =>
-          on_grid(origin) && on_grid(next)
-        Skipped(_) => true
-      }
-    }) else {
-      return false
-    }
   }
   true
 }
 
 ///|
-test "prop: live edits that change a material's period keep every origin on the clock's grid" {
+test "prop: live edits that change a material's period keep a loop's entry delay a whole number of periods" {
   let grid = test_grid()
   let gen_edit = @cqc.int_range(1, 40).flat_map(cycles => {
     @cqc.int_range(1, 40).flat_map(steps => {
@@ -823,7 +803,7 @@ test "prop: live edits that change a material's period keep every origin on the 
   let gen = @cqc.int_range(1, 25).flat_map(n => gen_edit.array_with_size(n))
   @qc.quick_check(
     @qc.forall(gen, edits => {
-      origins_stay_on_grid(grid, edits) catch {
+      delays_stay_whole_periods(grid, edits) catch {
         _ => false
       }
     }),
@@ -849,4 +829,60 @@ test "an edit whose boundary no clock reaches is skipped, not pending" {
   state.commit_pending(now.num, now.den)
   assert_false(state.has_pending())
   assert_eq(state.skipped_entry_count(), 1)
+}
+
+///|
+fn moving_song(start : Int32, period : Int32) -> PlaybackSnapshot raise {
+  let section = playback_section(
+    "moving-section",
+    20 - start,
+    "moving-layer",
+    material_snapshot("moving", 60, period),
+  )
+  PlaybackSnapshot::song(
+    playback_song([
+      @song.SongPart::at(
+        id=@identity.OccurrenceId::from_string("moving-occurrence"),
+        start=@pattern.Rational::from_int(start),
+        section~,
+      ),
+    ]),
+  )
+}
+
+///|
+test "prop: an occurrence moved after any earlier edit plays from its new start as a fresh one does" {
+  let gen = @cqc.int_range(1, 4).flat_map(before => {
+    @cqc.int_range(1, 4).flat_map(after => {
+      @cqc.int_range(1, 16).flat_map(edit => {
+        @cqc.int_range(0, 16).flat_map(wait => {
+          @cqc.int_range(0, 3).map(later => (before, after, edit, wait, later))
+        })
+      })
+    })
+  })
+  @qc.quick_check(
+    @qc.forall(gen, values => {
+      let (before, after, edit, wait, later) = values
+      let at = (quarters : Int32) => @pattern.Rational(quarters.to_int64(), 4L)
+      let moved_at = at(edit + wait)
+      let start = moved_at.floor().to_int() + 5 + later
+      let state = PlaybackState(grid=test_grid())
+      let fresh = PlaybackState(grid=test_grid())
+      try {
+        state.queue(moving_song(0, before))
+        state.commit_pending(0L, 1L)
+        state.queue(moving_song(0, after))
+        state.commit_pending(edit.to_int64(), 4L)
+        state.queue(moving_song(start, after))
+        state.commit_pending(moved_at.num, moved_at.den)
+        fresh.queue(moving_song(start, after))
+        fresh.commit_pending(0L, 1L)
+        notes(state, start, 20) == notes(fresh, start, 20)
+      } catch {
+        _ => false
+      }
+    }),
+    max_success=300,
+  )
 }
