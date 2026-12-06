@@ -74,6 +74,7 @@ pub struct Clock {
   priv mut sample : Int64
   priv mut ticks : Int64
   priv scale : Int64
+  priv last_tick : Int64
   priv mut tempo : Tempo
 }
 
@@ -85,14 +86,17 @@ pub fn Clock::at_start(
   if sample_rate.is_nan() ||
     sample_rate.is_inf() ||
     sample_rate < 1.0 ||
-    sample_rate > 384000.0 ||
+    sample_rate > FASTEST_RATE.to_double() ||
     sample_rate.to_int64().to_double() != sample_rate {
     raise InvalidSampleRate
   }
+  let rate = sample_rate.to_int64()
   {
     sample: 0L,
     ticks: 0L,
-    scale: sample_rate.to_int64() * 60000L * BEATS_PER_CYCLE,
+    scale: rate * 60000L * BEATS_PER_CYCLE,
+    last_tick: MAX_TIME / FASTEST_RATE * rate +
+    MAX_TIME % FASTEST_RATE * rate / FASTEST_RATE,
     tempo,
   }
 }
@@ -160,7 +164,8 @@ pub fn Clock::reset(self : Clock) -> Unit {
 fn Clock::reaches(self : Clock, to : Int64) -> Bool {
   let elapsed = to - self.sample
   !mul_overflows(elapsed, self.tempo.milli) &&
-  !add_overflows(self.ticks, elapsed * self.tempo.milli)
+  !add_overflows(self.ticks, elapsed * self.tempo.milli) &&
+  self.ticks_at(to) <= self.last_tick
 }
 
 ///|
@@ -223,12 +228,15 @@ fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
 pub struct Reachable(@pattern.Rational)
 
 ///|
-pub fn Clock::reachable(
-  self : Clock,
-  position : @pattern.Rational,
-) -> Reachable? {
+const FASTEST_RATE : Int64 = 384000L
+
+///|
+const FASTEST_SCALE : Int64 = FASTEST_RATE * 60000L * BEATS_PER_CYCLE
+
+///|
+pub fn reachable(position : @pattern.Rational) -> Reachable? {
   guard position.num >= 0L &&
-    ceil_ticks(position.num, position.den, self.scale) >= 0L else {
+    ceil_ticks(position.num, position.den, FASTEST_SCALE) >= 0L else {
     return None
   }
   Some(Reachable(position))
@@ -236,16 +244,10 @@ pub fn Clock::reachable(
 
 ///|
 fn Clock::ticks_of(self : Clock, position : Reachable) -> Int64 {
-  let ticks = ceil_ticks(position.0.num, position.0.den, self.scale)
-  guard ticks >= 0L else {
-    abort("a position reachable only on a clock of a lower sample rate")
-  }
-  ticks
+  ceil_ticks(position.0.num, position.0.den, self.scale)
 }
 
 ///|
-/// The positions a clock can be at: whole ticks of one `scale`th of a cycle,
-/// whatever the tempo.
 pub struct TickGrid {
   priv scale : Int64
 }
@@ -256,16 +258,16 @@ pub fn Clock::grid(self : Clock) -> TickGrid {
 }
 
 ///|
-/// The first position on the grid at or after `position`, or `None` for a
-/// position no clock on this grid can reach.
+pub struct Tick(Reachable)
+
+///|
 pub fn TickGrid::at_or_after(
   self : TickGrid,
   position : @pattern.Rational,
-) -> @pattern.Rational? {
-  guard position.num >= 0L else { return None }
-  let ticks = ceil_ticks(position.num, position.den, self.scale)
-  guard ticks >= 0L else { return None }
-  Some(@pattern.Rational(ticks, self.scale))
+) -> Tick? {
+  guard reachable(position) is Some(position) else { return None }
+  let ticks = ceil_ticks(position.0.num, position.0.den, self.scale)
+  reachable(@pattern.Rational(ticks, self.scale)).map(position => Tick(position))
 }
 
 ///|

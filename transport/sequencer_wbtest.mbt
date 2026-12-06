@@ -6,7 +6,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
     sample_rate=48000.0,
   )
   sequencer.start()
-  for _ in 0..<2147 {
+  for _ in 0..<268 {
     assert_true(sequencer.clock.advance(4294967295U) is None)
   }
   let before = (

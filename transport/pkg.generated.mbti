@@ -7,6 +7,7 @@ import {
 }
 
 // Values
+pub fn reachable(@pattern.Rational) -> Reachable?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -57,7 +58,6 @@ pub fn Clock::grid(Self) -> TickGrid
 pub fn Clock::has_reached(Self, Reachable) -> Bool
 pub fn Clock::position_den(Self) -> Int64
 pub fn Clock::position_num(Self) -> Int64
-pub fn Clock::reachable(Self, @pattern.Rational) -> Reachable?
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64
 pub fn Clock::sample_at(Self, Reachable) -> Int64
@@ -99,10 +99,12 @@ pub fn Tempo::equal(Self, Self) -> Bool
 pub fn Tempo::not_equal(Self, Self) -> Bool
 pub fn Tempo::to_repr(Self) -> @debug.Repr
 
+pub struct Tick(Reachable)
+
 pub struct TickGrid {
   // private fields
 }
-pub fn TickGrid::at_or_after(Self, @pattern.Rational) -> @pattern.Rational?
+pub fn TickGrid::at_or_after(Self, @pattern.Rational) -> Tick?
 
 // Type aliases
 

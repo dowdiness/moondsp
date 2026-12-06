@@ -65,7 +65,7 @@ pub fn Player::sample_at(
   ) catch {
     _ => return None
   }
-  guard clock.reachable(position) is Some(position) else { return None }
+  guard @transport.reachable(position) is Some(position) else { return None }
   Some(clock.sample_at(position))
 }
 
