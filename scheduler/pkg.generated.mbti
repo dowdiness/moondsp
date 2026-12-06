@@ -14,7 +14,7 @@ import {
 }
 
 // Values
-pub fn max_query_window_for(sample_rate~ : Double, block_size~ : Int32) -> @pattern.QueryWindow raise @transport.SetupError
+pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -37,6 +37,15 @@ pub(all) suberror ReplaceError {
   MaterialLimit
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror UnsupportedFormat {
+  UnsupportedSampleRate
+  UnsupportedBlockSize
+}
+pub fn UnsupportedFormat::equal(Self, Self) -> Bool
+pub fn UnsupportedFormat::not_equal(Self, Self) -> Bool
+pub fn UnsupportedFormat::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 pub(all) enum ActiveVoiceEffect {
   Release
@@ -57,7 +66,7 @@ pub fn ActiveVoiceEffectOutcome::to_repr(Self) -> @debug.Repr
 pub struct PatternScheduler {
   // private fields
 }
-pub fn PatternScheduler::PatternScheduler(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@score.Sound) -> PoolId) -> Self raise @transport.SetupError
+pub fn PatternScheduler::PatternScheduler(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@score.Sound) -> PoolId) -> Self raise UnsupportedFormat
 pub fn PatternScheduler::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
@@ -81,6 +90,7 @@ pub fn PatternScheduler::reset_transport(Self) -> Unit
 pub fn PatternScheduler::reset_transport_and_kill_notes(Self) -> Unit
 pub fn PatternScheduler::sample_at(Self, @pattern.Rational) -> Int64 raise @transport.TimeOutOfRange
 pub fn PatternScheduler::sample_counter(Self) -> Int64
+pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::skipped_material_change_count(Self) -> Int32
 pub fn PatternScheduler::song_end(Self) -> SongEnd

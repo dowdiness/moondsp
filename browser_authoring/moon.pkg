@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
+  "dowdiness/moondsp/transport",
   "moonbitlang/core/json",
 }
 

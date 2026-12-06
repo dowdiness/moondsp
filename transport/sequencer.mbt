@@ -15,6 +15,16 @@ pub extend BlockRefusal with Eq::{not_equal, equal}
 pub extend BlockRefusal with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidStepCount
+
+///|
+pub extend InvalidStepCount with Eq::{not_equal, equal}
+
+///|
+pub extend InvalidStepCount with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
 pub struct Steps[T] {
   priv authored : FixedArray[T?]
   priv published : FixedArray[T?]
@@ -22,7 +32,9 @@ pub struct Steps[T] {
 }
 
 ///|
-pub fn[T] Steps::Steps(steps : ArrayView[T?]) -> Steps[T] raise SetupError {
+pub fn[T] Steps::Steps(
+  steps : ArrayView[T?],
+) -> Steps[T] raise InvalidStepCount {
   guard steps.length() >= 1 && steps.length() <= MAX_STEPS else {
     raise InvalidStepCount
   }
@@ -83,8 +95,8 @@ pub struct Sequencer[T] {
 pub fn[T] Sequencer::Sequencer(
   steps : Steps[T],
   tempo : Tempo,
-  sample_rate~ : Double,
-) -> Sequencer[T] raise SetupError {
+  sample_rate~ : SampleRate,
+) -> Sequencer[T] {
   {
     clock: Clock::at_start(tempo, sample_rate),
     next: steps,

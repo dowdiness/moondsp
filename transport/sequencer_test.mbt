@@ -40,7 +40,7 @@ fn Config::playing(
   let sequencer = @transport.Sequencer::Sequencer(
     steps,
     millibeats(self.milli.to_int()),
-    sample_rate=self.rate.to_double(),
+    sample_rate=@transport.SampleRate(self.rate.to_double()),
   )
   sequencer.start()
   sequencer
@@ -170,7 +170,7 @@ test "four on the floor at 48 kHz and 120 BPM plays every 24000 samples" {
   let sequencer = @transport.Sequencer::Sequencer(
     @transport.Steps(steps[:]),
     @transport.Tempo(120.0),
-    sample_rate=48000.0,
+    sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
   assert_eq(
@@ -445,47 +445,6 @@ test "prop: steps are made of exactly 1 through 65536 of them" {
       Err(error) => {
         assert_eq(error, InvalidStepCount)
         assert_true(count < 1 || count > 65536)
-      }
-    }
-    true
-  })
-}
-
-///|
-test "prop: a sequencer plays at exactly the integral sample rates from 1 through 384000" {
-  let edges = [
-    0.0 / 0.0,
-    1.0 / 0.0,
-    -1.0 / 0.0,
-    0.0,
-    0.999,
-    1.0,
-    384000.0,
-    384000.5,
-    384001.0,
-  ]
-  @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
-    let (whole, part, edge) = values
-    let rate = if edge % 4U == 0U {
-      edges[(edge / 4U % edges.length().reinterpret_as_uint()).reinterpret_as_int()]
-    } else {
-      (whole % 400000U).to_double() -
-      1000.0 +
-      (if part % 2U == 0U { 0.0 } else { 0.5 })
-    }
-    let tempo = @transport.Tempo(120.0)
-    let steps = @transport.Steps([Some(1)][:])
-    let made = Ok(
-      @transport.Sequencer::Sequencer(steps, tempo, sample_rate=rate),
-    ) catch {
-      e => Err(e)
-    }
-    let integral = rate >= 1.0 && rate <= 384000.0 && rate.floor() == rate
-    match made {
-      Ok(_) => assert_true(integral)
-      Err(error) => {
-        assert_eq(error, InvalidSampleRate)
-        assert_true(!integral)
       }
     }
     true

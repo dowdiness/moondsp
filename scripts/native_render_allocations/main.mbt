@@ -25,7 +25,7 @@ fn[T] play(
   let sequencer = @transport.Sequencer(
     steps,
     @transport.Tempo(1000.0),
-    sample_rate=48000.0,
+    sample_rate=@transport.SampleRate(48000.0),
   ) catch {
     _ => abort("sequencer")
   }

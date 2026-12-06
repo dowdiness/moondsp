@@ -61,10 +61,8 @@ pub fn Player::sample_at(
 ) -> Int64? {
   let clock = @transport.Clock::at_start(
     score.tempo,
-    self.context.sample_rate().hz(),
-  ) catch {
-    _ => return None
-  }
+    self.scheduler.sample_rate(),
+  )
   guard @transport.reachable(position) is Some(position) else { return None }
   Some(clock.sample_at(position))
 }

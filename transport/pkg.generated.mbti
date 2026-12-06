@@ -20,14 +20,22 @@ pub fn BlockRefusal::not_equal(Self, Self) -> Bool
 pub fn BlockRefusal::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) suberror SetupError {
-  InvalidSampleRate
-  InvalidBlockSize
-  InvalidStepCount
-}
-pub fn SetupError::equal(Self, Self) -> Bool
-pub fn SetupError::not_equal(Self, Self) -> Bool
-pub fn SetupError::to_repr(Self) -> @debug.Repr
+pub(all) suberror InvalidBlockSize
+pub fn InvalidBlockSize::equal(Self, Self) -> Bool
+pub fn InvalidBlockSize::not_equal(Self, Self) -> Bool
+pub fn InvalidBlockSize::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidSampleRate
+pub fn InvalidSampleRate::equal(Self, Self) -> Bool
+pub fn InvalidSampleRate::not_equal(Self, Self) -> Bool
+pub fn InvalidSampleRate::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidStepCount
+pub fn InvalidStepCount::equal(Self, Self) -> Bool
+pub fn InvalidStepCount::not_equal(Self, Self) -> Bool
+pub fn InvalidStepCount::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub suberror TempoOutOfRange
@@ -46,13 +54,13 @@ pub fn TimeOutOfRange::to_repr(Self) -> @debug.Repr
 pub struct BlockFrames {
   // private fields
 }
-pub fn BlockFrames::BlockFrames(Int32) -> Self raise SetupError
+pub fn BlockFrames::BlockFrames(Int32) -> Self raise InvalidBlockSize
 
 pub struct Clock {
   // private fields
 }
 pub fn Clock::advance(Self, UInt32) -> TimeOutOfRange?
-pub fn Clock::at_start(Tempo, Double) -> Self raise SetupError
+pub fn Clock::at_start(Tempo, SampleRate) -> Self
 pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @pattern.Rational
 pub fn Clock::grid(Self) -> TickGrid
 pub fn Clock::has_reached(Self, Reachable) -> Bool
@@ -66,10 +74,15 @@ pub fn Clock::tempo(Self) -> Tempo
 
 pub struct Reachable(@pattern.Rational)
 
+pub struct SampleRate {
+  // private fields
+}
+pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSampleRate
+
 pub struct Sequencer[T] {
   // private fields
 }
-pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : Double) -> Self[T] raise SetupError
+pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate) -> Self[T]
 pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockRefusal?
 pub fn[T] Sequencer::next_onset(Self[T]) -> T?
 pub fn[T] Sequencer::onset_offset(Self[T]) -> Int32
@@ -81,7 +94,7 @@ pub fn[T] Sequencer::stop(Self[T]) -> Unit
 pub struct Steps[T] {
   // private fields
 }
-pub fn[T] Steps::Steps(ArrayView[T?]) -> Self[T] raise SetupError
+pub fn[T] Steps::Steps(ArrayView[T?]) -> Self[T] raise InvalidStepCount
 #alias("_[_]")
 pub fn[T] Steps::at(Self[T], Int32) -> T?
 pub fn[T] Steps::iter2(Self[T]) -> Iter2[Int32, T?]

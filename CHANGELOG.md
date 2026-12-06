@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `@transport.SetupError` is replaced by one error per constructor:
+  `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)`
+  `InvalidBlockSize`, and `Steps(table[:])` `InvalidStepCount`. A sample rate
+  is parsed once into `@transport.SampleRate`, so `Clock::at_start(tempo,
+  sample_rate)` and `Sequencer(steps, tempo, sample_rate~)` no longer raise.
+  `@scheduler.max_query_window_for(sample_rate~, frames~)` takes the parsed
+  rate and frames and cannot fail; `PatternScheduler(...)` raises
+  `UnsupportedFormat` (`UnsupportedSampleRate`, `UnsupportedBlockSize`), and
+  `PatternScheduler::sample_rate()` returns the rate it parsed.
 - A `Reachable` position converts on every clock (#448):
   `Clock::reachable(position)` is now `@transport.reachable(position)`, and
   every clock's range ends where a 384 kHz clock's ends, about 100 million

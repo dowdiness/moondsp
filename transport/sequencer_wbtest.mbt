@@ -3,7 +3,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
   let sequencer = Sequencer::Sequencer(
     Steps::Steps([Some(1)][:]),
     Tempo::Tempo(1000.0),
-    sample_rate=48000.0,
+    sample_rate=SampleRate::SampleRate(48000.0),
   )
   sequencer.start()
   for _ in 0..<268 {
@@ -65,7 +65,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
     let sequencer = Sequencer::Sequencer(
       Steps::Steps(steps[:]),
       Tempo::Tempo(120.0),
-      sample_rate=48000.0,
+      sample_rate=SampleRate::SampleRate(48000.0),
     )
     sequencer.start()
     for block in blocks {

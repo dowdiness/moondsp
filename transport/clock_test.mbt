@@ -3,16 +3,13 @@ test "parsed block spans are total across transport bounds and ignore live ancho
   fn check(rate : Int32, size : Int32, milli : Int32) -> Unit raise {
     let tempo = millibeats(milli)
     let frames = @transport.BlockFrames(size)
-    let clock = @transport.Clock::at_start(
-      @transport.Tempo(73.123),
-      rate.to_double(),
-    )
+    let clock = at_start(@transport.Tempo(73.123), rate.to_double())
     let expected = @pattern.Rational(
       size.to_int64() * milli.to_int64(),
       rate.to_int64() * 240000L,
     )
     assert_true(clock.block_span(frames, tempo~) == expected)
-    let at_tempo = @transport.Clock::at_start(tempo, rate.to_double())
+    let at_tempo = at_start(tempo, rate.to_double())
     assert_true(at_tempo.block_span(frames) == expected)
     assert_true(now(advanced(at_tempo, size.reinterpret_as_uint())) == expected)
     assert_true(
@@ -63,7 +60,7 @@ fn at_position(clock : @transport.Clock, ticks : BigInt) -> Bool {
 ///|
 test "a clock advanced in place reaches the closed-form position across tempo edits" {
   @qc.quick_check_fn_error((steps : Array[(UInt32, UInt32)]) => {
-    let head = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
+    let head = at_start(@transport.Tempo(120.0), 48000.0)
     let mut sample = 0L
     let mut ticks = BigInt::from_int(0)
     for step in steps {
@@ -88,10 +85,7 @@ test "prop: a clock advances exactly to the last tick every clock reaches, and n
     let last = (BigInt::from_int64(9223372036854775807L) *
     BigInt::from_int64(rate * 240000L) /
     BigInt::from_int64(FASTEST_SCALE)).to_int64()
-    let clock = @transport.Clock::at_start(
-      millibeats(1000000),
-      rate.to_double(),
-    )
+    let clock = at_start(millibeats(1000000), rate.to_double())
     let bulk = 4294967295L * 1000000L
     for _ in 0L..<(last / bulk) {
       assert_true(clock.advance(4294967295U) is None)
@@ -120,7 +114,7 @@ test "prop: an advance past the range every clock reaches reports it and moves n
       BigInt::from_int64(FASTEST_SCALE)
     let milli = 500000 + (milli % 500001U).reinterpret_as_int()
     let tempo = millibeats(milli)
-    let head = @transport.Clock::at_start(tempo, rate.to_double())
+    let head = at_start(tempo, rate.to_double())
     let step = 4294967295U
     let near = limit.to_int64() / milli.to_int64() / 4294967295L - 1L
     let near = if near < 0L { 0L } else { near }
@@ -168,7 +162,7 @@ test "prop: a clock has reached a position exactly from the sample it converts t
   @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt32, UInt32)) => {
     let (rate, milli, count, num, den) = values
     let clock = advanced(
-      @transport.Clock::at_start(
+      at_start(
         millibeats((milli % 1000000U).reinterpret_as_int() + 1),
         ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
       ),
@@ -200,7 +194,7 @@ test "prop: a clock has reached a position exactly from the sample it converts t
 test "a clock near the end of its range reaches exactly the positions behind it" {
   @qc.quick_check_fn_error((values : (UInt32, Int64, UInt32)) => {
     let (count, num, den) = values
-    let clock = @transport.Clock::at_start(@transport.Tempo(1000.0), 48000.0)
+    let clock = at_start(@transport.Tempo(1000.0), 48000.0)
     for _ in 0..<268 {
       assert_true(clock.advance(4294967295U) is None)
     }
@@ -221,6 +215,12 @@ test "a clock near the end of its range reaches exactly the positions behind it"
     }
     true
   })
+}
+
+///|
+/// A clock at `tempo` and `hz`, which must be a sample rate.
+fn at_start(tempo : @transport.Tempo, hz : Double) -> @transport.Clock raise {
+  @transport.Clock::at_start(tempo, @transport.SampleRate(hz))
 }
 
 ///|
@@ -294,7 +294,7 @@ test "prop: a grid rounds a position up to the first reachable tick, which conve
     let rate = (rate % 384000U).to_uint64().reinterpret_as_int64() + 1L
     let scale = rate * 240000L
     let tempo = millibeats((milli % 1000000U).reinterpret_as_int() + 1)
-    let clock = @transport.Clock::at_start(tempo, rate.to_double())
+    let clock = at_start(tempo, rate.to_double())
     let (num, den) = if edge {
       (9223372036854775807L - (num & 1048575L), FASTEST_SCALE)
     } else {
@@ -323,7 +323,7 @@ test "prop: a grid rounds a position up to the first reachable tick, which conve
 
 ///|
 test "at 48 kHz and 120 BPM a sixteenth is exactly 6000 samples and a bar 96000" {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
+  let clock = at_start(@transport.Tempo(120.0), 48000.0)
   for step in 0L..<=64L {
     let position = @pattern.Rational(step, 16L)
     assert_eq(sample_of(clock, position), step * 6000L)
@@ -339,14 +339,14 @@ test "at 48 kHz and 120 BPM a sixteenth is exactly 6000 samples and a bar 96000"
 test "prop: a clock starts at sample and position zero, and a reset returns it there" {
   @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
     let (rate, milli, count) = values
-    let clock = @transport.Clock::at_start(
+    let clock = at_start(
       millibeats((milli % 1000000U).reinterpret_as_int() + 1),
       ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
     )
     assert_eq(clock.sample(), 0L)
     assert_eq((clock.position_num(), clock.position_den()), (0L, 1L))
     assert_eq(sample_of(clock, @pattern.Rational::from_int(0)), 0L)
-    let fresh = @transport.Clock::at_start(
+    let fresh = at_start(
       clock.tempo(),
       ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
     )
@@ -366,7 +366,7 @@ test "prop: a position converts to the first sample at which the clock reaches i
   @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32, UInt32, UInt32)) => {
     let (rate, milli, count, num, den) = values
     let clock = advanced(
-      @transport.Clock::at_start(
+      at_start(
         millibeats((milli % 1000000U).reinterpret_as_int() + 1),
         ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
       ),
@@ -394,7 +394,7 @@ test "prop: a tempo change keeps the sample and position and converts every samp
     let (rate, milli, count, next, ahead) = values
     let rate = (rate % 384000U).reinterpret_as_int() + 1
     let clock = advanced(
-      @transport.Clock::at_start(
+      at_start(
         millibeats((milli % 1000000U).reinterpret_as_int() + 1),
         rate.to_double(),
       ),
@@ -425,7 +425,7 @@ test "prop: a tempo change keeps the sample and position and converts every samp
 }
 
 ///|
-test "prop: a clock runs at exactly the integral sample rates from 1 through 384000" {
+test "prop: a sample rate is made exactly from the integral rates 1 through 384000" {
   let edges = [
     0.0 / 0.0,
     1.0 / 0.0,
@@ -437,7 +437,6 @@ test "prop: a clock runs at exactly the integral sample rates from 1 through 384
     384000.5,
     384001.0,
   ]
-  let tempo = @transport.Tempo(120.0)
   @qc.quick_check_fn_error((values : (UInt32, UInt32, UInt32)) => {
     let (whole, part, edge) = values
     let rate = if edge % 4U == 0U {
@@ -448,11 +447,8 @@ test "prop: a clock runs at exactly the integral sample rates from 1 through 384
       (if part % 2U == 0U { 0.0 } else { 0.5 })
     }
     let integral = rate >= 1.0 && rate <= 384000.0 && rate.floor() == rate
-    match (Ok(@transport.Clock::at_start(tempo, rate)) catch { e => Err(e) }) {
-      Ok(clock) => {
-        assert_true(integral)
-        assert_eq(clock.sample(), 0L)
-      }
+    match (Ok(@transport.SampleRate(rate)) catch { e => Err(e) }) {
+      Ok(_) => assert_true(integral)
       Err(error) => {
         assert_true(!integral)
         assert_eq(error, InvalidSampleRate)
@@ -474,7 +470,7 @@ fn onset_trace(
   steps : Int64,
   lengths : Array[UInt32],
 ) -> Array[(Int64, Int64)] raise {
-  let clock = @transport.Clock::at_start(before, rate)
+  let clock = at_start(before, rate)
   let trace = []
   let mut next = 0L
   let mut i = 0
@@ -594,7 +590,7 @@ test "prop: a reachable position converts exactly, at any tempo, to the first sa
   ) => {
     let (rate, milli, count, (num, den, other)) = values
     let clock = advanced(
-      @transport.Clock::at_start(
+      at_start(
         millibeats((milli % 1000000U).reinterpret_as_int() + 1),
         ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
       ),

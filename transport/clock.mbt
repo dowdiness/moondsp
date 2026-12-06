@@ -1,16 +1,22 @@
 ///|
 #derive(Eq, Debug)
-pub(all) suberror SetupError {
-  InvalidSampleRate
-  InvalidBlockSize
-  InvalidStepCount
-}
+pub(all) suberror InvalidSampleRate
 
 ///|
-pub extend SetupError with Eq::{not_equal, equal}
+pub extend InvalidSampleRate with Eq::{not_equal, equal}
 
 ///|
-pub extend SetupError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend InvalidSampleRate with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+#derive(Eq, Debug)
+pub(all) suberror InvalidBlockSize
+
+///|
+pub extend InvalidBlockSize with Eq::{not_equal, equal}
+
+///|
+pub extend InvalidBlockSize with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
@@ -79,18 +85,25 @@ pub struct Clock {
 }
 
 ///|
-pub fn Clock::at_start(
-  tempo : Tempo,
-  sample_rate : Double,
-) -> Clock raise SetupError {
-  if sample_rate.is_nan() ||
-    sample_rate.is_inf() ||
-    sample_rate < 1.0 ||
-    sample_rate > FASTEST_RATE.to_double() ||
-    sample_rate.to_int64().to_double() != sample_rate {
+pub struct SampleRate {
+  priv hz : Int64
+}
+
+///|
+pub fn SampleRate::SampleRate(
+  hz : Double,
+) -> SampleRate raise InvalidSampleRate {
+  guard hz >= 1.0 &&
+    hz <= FASTEST_RATE.to_double() &&
+    hz.to_int64().to_double() == hz else {
     raise InvalidSampleRate
   }
-  let rate = sample_rate.to_int64()
+  { hz: hz.to_int64(), }
+}
+
+///|
+pub fn Clock::at_start(tempo : Tempo, sample_rate : SampleRate) -> Clock {
+  let rate = sample_rate.hz
   {
     sample: 0L,
     ticks: 0L,
@@ -281,7 +294,9 @@ pub struct BlockFrames {
 }
 
 ///|
-pub fn BlockFrames::BlockFrames(count : Int32) -> BlockFrames raise SetupError {
+pub fn BlockFrames::BlockFrames(
+  count : Int32,
+) -> BlockFrames raise InvalidBlockSize {
   guard count >= 1 && count <= 65536 else { raise InvalidBlockSize }
   { count, }
 }

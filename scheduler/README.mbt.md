@@ -72,8 +72,9 @@ voice pools in `pools`, a `VoicePools`, as they are when it is made. `route`
 returns the `PoolId` that `VoicePools::add` gave the pool that plays a sound;
 an onset routed to a pool the scheduler does not play starts no voice and
 counts in `rejected_note_count()`. At note-on the voice reads the event's
-controls, and a note's pitch as `Note`. It validates the DSP context and
-raises `SetupError` on rejection. Use `sample_at(position)` for conversion
+controls, and a note's pitch as `Note`. It raises `UnsupportedFormat`
+(`UnsupportedSampleRate` or `UnsupportedBlockSize`) for a DSP context the
+transport cannot count. Use `sample_at(position)` for conversion
 against the current clock; an absolute sample count and a BPM alone cannot describe an
 edited transport.
 
@@ -92,7 +93,8 @@ this change does not establish an allocation-free audio callback.
 The clock accepts 0.001–1000 BPM and rounds to the nearest 0.001 BPM (ties
 upward); `@transport.Tempo(bpm)` raises `TempoOutOfRange` outside that range. Sample
 rates must be integral, from 1 through 384000 Hz; block sizes must be
-1–65536, or construction raises `InvalidSampleRate` or `InvalidBlockSize`.
+1–65536: `@transport.SampleRate(hz)` raises `InvalidSampleRate` and
+`@transport.BlockFrames(frames)` raises `InvalidBlockSize` otherwise.
 These are numeric implementation bounds, not musical units.
 BPM counts beats, and one source cycle is four beats (a 4/4 bar): 120 BPM
 advances 0.5 cycles per second, so a four-step pattern plays quarter notes.

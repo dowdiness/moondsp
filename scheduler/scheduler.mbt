@@ -26,6 +26,7 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 ///|
 pub struct PatternScheduler {
   priv clock : @transport.Clock
+  priv sample_rate : @transport.SampleRate
   priv block_frames : @transport.BlockFrames
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
@@ -63,17 +64,20 @@ pub fn PatternScheduler::PatternScheduler(
   ctx~ : @moondsp.DspContext,
   pools~ : VoicePools,
   route~ : (@score.Sound) -> PoolId,
-) -> PatternScheduler raise @transport.SetupError {
+) -> PatternScheduler raise UnsupportedFormat {
   let owner = pools
   let pools = owner.pools.copy()
-  let clock = @transport.Clock::at_start(tempo, ctx.sample_rate().hz())
-  let block_frames = @transport.BlockFrames(ctx.block_size())
-  let max_query_window = max_query_window_for(
-    sample_rate=ctx.sample_rate().hz(),
-    block_size=ctx.block_size(),
-  )
+  let sample_rate = @transport.SampleRate(ctx.sample_rate().hz()) catch {
+    _ => raise UnsupportedSampleRate
+  }
+  let block_frames = @transport.BlockFrames(ctx.block_size()) catch {
+    _ => raise UnsupportedBlockSize
+  }
+  let clock = @transport.Clock::at_start(tempo, sample_rate)
+  let max_query_window = max_query_window_for(sample_rate~, frames=block_frames)
   {
     clock,
+    sample_rate,
     block_frames,
     max_query_window,
     contexts: ctx.shorter_blocks(),
