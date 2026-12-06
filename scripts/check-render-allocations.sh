@@ -78,8 +78,10 @@ for (const [probe, n] of [
   ["voice_controls", 1000],
   ["voice_controls_rejected", 1000],
   ["transport_steps", 1000],
+  ["transport_edits", 1000],
   ["transport_struct_steps", 1000],
   ["transport_hits", 1000],
+  ["transport_hits_edited", 1000],
 ]) {
   const counted = `${work}/render_allocations.counted.wasm`;
   const once = await run(counted, probe, n);

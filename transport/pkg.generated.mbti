@@ -69,13 +69,25 @@ pub struct Reachable(@pattern.Rational)
 pub struct Sequencer[T] {
   // private fields
 }
-pub fn[T] Sequencer::Sequencer(Array[T?], Tempo, sample_rate~ : Double) -> Self[T] raise SetupError
+pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : Double) -> Self[T] raise SetupError
 pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockRefusal?
 pub fn[T] Sequencer::next_onset(Self[T]) -> T?
 pub fn[T] Sequencer::onset_offset(Self[T]) -> Int32
+pub fn[T] Sequencer::play(Self[T], Steps[T]) -> Unit
 pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit
 pub fn[T] Sequencer::start(Self[T]) -> Unit
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
+
+pub struct Steps[T] {
+  // private fields
+}
+pub fn[T] Steps::Steps(ArrayView[T?]) -> Self[T] raise SetupError
+#alias("_[_]")
+pub fn[T] Steps::at(Self[T], Int32) -> T?
+pub fn[T] Steps::iter2(Self[T]) -> Iter2[Int32, T?]
+pub fn[T] Steps::length(Self[T]) -> Int32
+#alias("_[_]=_")
+pub fn[T] Steps::set(Self[T], Int32, T?) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct Tempo {

@@ -60,7 +60,7 @@ pub struct StepHits {
 
 ///|
 pub fn StepHits::StepHits(
-  steps : Array[Hit?],
+  steps : @transport.Steps[Hit],
   tempo : @transport.Tempo,
   context~ : @dsp.DspContext,
 ) -> StepHits raise {
@@ -89,6 +89,16 @@ pub fn StepHits::start(self : StepHits) -> Unit {
 ///|
 pub fn StepHits::stop(self : StepHits) -> Unit {
   self.sequencer.stop()
+}
+
+///|
+pub fn StepHits::play(self : StepHits, steps : @transport.Steps[Hit]) -> Unit {
+  self.sequencer.play(steps)
+}
+
+///|
+pub fn StepHits::set_tempo(self : StepHits, tempo : @transport.Tempo) -> Unit {
+  self.sequencer.set_tempo(tempo)
 }
 
 ///|

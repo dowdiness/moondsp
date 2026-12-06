@@ -15,14 +15,65 @@ pub extend BlockRefusal with Eq::{not_equal, equal}
 pub extend BlockRefusal with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+pub struct Steps[T] {
+  priv authored : FixedArray[T?]
+  priv published : FixedArray[T?]
+  priv mut edited : Bool
+}
+
+///|
+pub fn[T] Steps::Steps(steps : ArrayView[T?]) -> Steps[T] raise SetupError {
+  guard steps.length() >= 1 && steps.length() <= MAX_STEPS else {
+    raise InvalidStepCount
+  }
+  let authored = FixedArray::makei(steps.length(), i => steps[i])
+  { authored, published: authored.copy(), edited: false, }
+}
+
+///|
+pub fn[T] Steps::length(self : Steps[T]) -> Int32 {
+  self.authored.length()
+}
+
+///|
+#alias("_[_]")
+pub fn[T] Steps::at(self : Steps[T], index : Int32) -> T? {
+  self.authored[index]
+}
+
+///|
+#alias("_[_]=_")
+pub fn[T] Steps::set(self : Steps[T], index : Int32, step : T?) -> Unit {
+  self.authored[index] = step
+  self.edited = true
+}
+
+///|
+pub fn[T] Steps::iter2(self : Steps[T]) -> Iter2[Int32, T?] {
+  self.authored.iter2()
+}
+
+///|
+fn[T] Steps::publish(self : Steps[T]) -> FixedArray[T?] {
+  if self.edited {
+    for i, step in self.authored {
+      self.published[i] = step
+    }
+    self.edited = false
+  }
+  self.published
+}
+
+///|
 pub struct Sequencer[T] {
-  priv steps : FixedArray[T?]
   priv clock : Clock
+  priv mut next : Steps[T]
+  priv mut playing : FixedArray[T?]
   priv mut running : Bool
+  priv mut sample_ticks : Int64
   priv mut step : Int32
   priv mut next_step_distance : Int64
   priv mut frames : Int32
-  priv mut block_distance : Int64
   priv mut sample_distance : Int64
   priv mut offset : Int32
   priv mut read : Bool
@@ -30,21 +81,19 @@ pub struct Sequencer[T] {
 
 ///|
 pub fn[T] Sequencer::Sequencer(
-  steps : Array[T?],
+  steps : Steps[T],
   tempo : Tempo,
   sample_rate~ : Double,
 ) -> Sequencer[T] raise SetupError {
-  guard steps.length() >= 1 && steps.length() <= MAX_STEPS else {
-    raise InvalidStepCount
-  }
   {
-    steps: FixedArray::from_array(steps),
     clock: Clock::at_start(tempo, sample_rate),
+    next: steps,
+    playing: steps.published,
     running: false,
+    sample_ticks: 1L,
     step: 0,
     next_step_distance: 0L,
     frames: 0,
-    block_distance: 0L,
     sample_distance: 1L,
     offset: 0,
     read: true,
@@ -55,10 +104,8 @@ pub fn[T] Sequencer::Sequencer(
 pub fn[T] Sequencer::start(self : Sequencer[T]) -> Unit {
   self.clock.reset()
   self.running = true
-  self.step = 0
-  self.next_step_distance = 0L
+  self.sample_ticks = 1L
   self.frames = 0
-  self.block_distance = 0L
   self.read = true
 }
 
@@ -74,26 +121,50 @@ pub fn[T] Sequencer::set_tempo(self : Sequencer[T], tempo : Tempo) -> Unit {
 }
 
 ///|
+pub fn[T] Sequencer::play(self : Sequencer[T], steps : Steps[T]) -> Unit {
+  self.next = steps
+}
+
+///|
+fn floor_div(numerator : Int64, denominator : Int64) -> Int64 {
+  let quotient = numerator / denominator
+  if numerator % denominator < 0L {
+    quotient - 1L
+  } else {
+    quotient
+  }
+}
+
+///|
 pub fn[T] Sequencer::begin_block(
   self : Sequencer[T],
   frames : BlockFrames,
 ) -> BlockRefusal? {
   guard self.running else { return None }
   guard self.read else { return Some(OnsetsUnread) }
+  let start = self.clock.ticks
   guard self.clock.advance(frames.count.reinterpret_as_uint()) is None else {
     return Some(ClockExhausted)
   }
-  self.read = false
-  self.next_step_distance -= self.block_distance
+  self.playing = self.next.publish()
+  let count = self.playing.length().to_int64()
+  let scale = self.clock.scale
+  let milli = self.clock.tempo.milli
+  let played = start - self.sample_ticks
+  let cycles = floor_div(played, scale)
+  let next = (played - cycles * scale) * count / scale + 1L
+  self.step = if next == count { 0 } else { next.to_int() }
+  self.next_step_distance = next * scale - (start - cycles * scale) * count
+  self.sample_distance = milli * count
   self.frames = frames.count
-  self.sample_distance = self.clock.tempo.milli * self.steps.length().to_int64()
-  self.block_distance = frames.count.to_int64() * self.sample_distance
+  self.sample_ticks = milli
+  self.read = false
   None
 }
 
 ///|
 pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
-  let count = self.steps.length()
+  let count = self.playing.length()
   while true {
     let offset = if self.next_step_distance <= 0L {
       0L
@@ -104,7 +175,7 @@ pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
       self.read = true
       return None
     }
-    let payload = self.steps[self.step]
+    let payload = self.playing[self.step]
     self.step = if self.step + 1 == count { 0 } else { self.step + 1 }
     self.next_step_distance += self.clock.scale
     if payload is Some(_) {

@@ -19,8 +19,10 @@ pub fn Hit::Hit(Double, decay_seconds~ : Double, sample_rate~ : @dsp.SampleRate)
 pub struct StepHits {
   // private fields
 }
-pub fn StepHits::StepHits(Array[Hit?], @transport.Tempo, context~ : @dsp.DspContext) -> Self raise
+pub fn StepHits::StepHits(@transport.Steps[Hit], @transport.Tempo, context~ : @dsp.DspContext) -> Self raise
+pub fn StepHits::play(Self, @transport.Steps[Hit]) -> Unit
 pub fn StepHits::render_block(Self, @dsp.AudioBuffer) -> @transport.BlockRefusal?
+pub fn StepHits::set_tempo(Self, @transport.Tempo) -> Unit
 pub fn StepHits::start(Self) -> Unit
 pub fn StepHits::stop(Self) -> Unit
 

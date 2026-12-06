@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Fail when a call reachable from a `Sequencer` method other than its
-constructor can allocate, in the generated native C of
+"""Fail when a call reachable from a `Sequencer` or `Steps` method other than
+their constructors can allocate, in the generated native C of
 scripts/native_render_allocations.
 
 Every call reachable from those methods, on every path and for every payload
@@ -15,10 +15,21 @@ import subprocess
 import sys
 
 PACKAGE = "scripts/native_render_allocations"
-SEQUENCER = "transport9Sequencer"
-CONSTRUCTOR = "9Sequencer9Sequencer"
-METHODS = ("begin__block", "next__onset", "onset__offset", "start", "stop", "set__tempo")
-REQUIRED = ("begin__block", "next__onset")
+# A type's methods, by the length-prefixed names of the type and its constructor.
+TYPES = (("9Sequencer", "9Sequencer9Sequencer"), ("5Steps", "5Steps5Steps"))
+METHODS = (
+    "begin__block",
+    "next__onset",
+    "onset__offset",
+    "start",
+    "stop",
+    "set__tempo",
+    "play",
+    "at",
+    "set",
+    "publish",
+)
+REQUIRED = ("begin__block", "next__onset", "set")
 
 NON_ALLOCATING = {
     "Moonbit_array_length",
@@ -71,13 +82,21 @@ def main():
     source = generated_c()
     functions = bodies(source)
     aliases = dict(ALIAS.findall(source))
-    roots = [name for name in functions if SEQUENCER in name and CONSTRUCTOR not in name]
-    missing = [method for method in REQUIRED if not any(method in name for name in roots)]
+    def method(name):
+        for owner, constructor in TYPES:
+            match = re.search(rf"transport{owner}\d+(\w+?)G", name)
+            if match and constructor not in name:
+                return match.group(1)
+        return None
+
+    roots = [name for name in functions if method(name) is not None]
+    found = {method(name) for name in roots}
+    missing = [m for m in REQUIRED if m not in found]
     if missing:
         sys.exit(f"{PACKAGE}: no {', '.join(missing)} in the program")
-    inlined = [method for method in METHODS if not any(method in name for name in roots)]
+    inlined = [m for m in METHODS if m not in found]
     if inlined:
-        print(f"inlined, not checked: {', '.join(inlined)}")
+        print(f"not in the program or inlined, not checked: {', '.join(inlined)}")
     seen = set()
     pending = list(roots)
     offending = []
@@ -97,7 +116,7 @@ def main():
                 offending.append(f"{name}: {target}")
     for call in sorted(set(offending)):
         print(f"  {call}")
-    print(f"{len(roots)} Sequencer functions: {'may allocate' if offending else 'ok'}")
+    print(f"{len(roots)} Sequencer and Steps functions: {'may allocate' if offending else 'ok'}")
     sys.exit(1 if offending else 0)
 
 
