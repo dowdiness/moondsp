@@ -4,88 +4,144 @@
 const MODEL_END_BLOCKS : Int32 = 12
 
 ///|
-/// Scores the model plays: two patterns, two songs arranged alike, a song
-/// arranged differently, and a score compiled for shorter blocks.
-let model_texts : Array[String] = [
-  "bpm(1000); note(\"60\")", "bpm(1000); s(\"bd\")", "bpm(1000); song(section(\"a\",1/8,note(\"60\")),part(\"p\",\"a\"))",
-  "bpm(1000); song(section(\"a\",1/8,note(\"64\")),part(\"p\",\"a\"))", "bpm(1000); song(section(\"a\",1/8,note(\"60\")),part(\"p\",\"a\")).repeat()",
-]
+/// A score the model plays: scores of one arrangement continue one another,
+/// and two distinct heavy scores retain more materials than a player holds.
+priv struct ModelScore {
+  score : Score
+  arrangement : Int32
+  finite : Bool
+  heavy : Bool
+  shorter : Bool
+}
 
 ///|
-const MODEL_SHORTER : Int32 = 5
+fn heavy_song(note : String) -> String {
+  let parts = [ for i in 0..<80 => "part(\"p\{i}\",\"a\")" ]
+  "bpm(1000); song(section(\"a\",1000,stack(note(\"\{note}\"),note(\"\{note}\")))," +
+  parts.join(",") +
+  ")"
+}
 
 ///|
-fn model_scores() -> Array[Score] raise {
+fn model_score(
+  player : Player,
+  text : String,
+  arrangement : Int32,
+  finite~ : Bool = false,
+  heavy~ : Bool = false,
+) -> ModelScore raise {
+  { score: tracked(player, text), arrangement, finite, heavy, shorter: false, }
+}
+
+///|
+fn model_scores() -> Array[ModelScore] raise {
   let player = test_player()
-  let scores = model_texts.map(text => tracked(player, text))
-  scores.push(tracked(test_player(block_size=64), model_texts[0]))
-  scores
+  let score = (text, arrangement) => model_score(player, text, arrangement)
+  [
+    score("bpm(1000); note(\"60\")", 0),
+    score("bpm(1000); s(\"bd\")", 0),
+    model_score(
+      player,
+      "bpm(1000); song(section(\"a\",1/8,note(\"60\")),part(\"p\",\"a\"))",
+      1,
+      finite=true,
+    ),
+    model_score(
+      player,
+      "bpm(1000); song(section(\"a\",1/8,note(\"64\")),part(\"p\",\"a\"))",
+      1,
+      finite=true,
+    ),
+    score(
+      "bpm(1000); song(section(\"a\",1/8,note(\"60\")),part(\"p\",\"a\")).repeat()",
+      2,
+    ),
+    model_score(player, heavy_song("60"), 3, heavy=true),
+    model_score(player, heavy_song("62"), 3, heavy=true),
+    {
+      score: tracked(test_player(block_size=64), "bpm(1000); note(\"60\")"),
+      arrangement: 0,
+      finite: false,
+      heavy: false,
+      shorter: true,
+    },
+  ]
 }
 
 ///|
-fn model_finite(score : Int32) -> Bool {
-  score == 2 || score == 3
+#derive(Debug)
+priv enum CueSource {
+  Fresh
+  Held
 }
 
 ///|
-/// Two scores continue one another when both are patterns or both are songs
-/// arranged alike.
-fn model_continues(from : Int32, to : Int32) -> Bool {
-  let arrangement = (score : Int32) => {
-    if score < 2 {
-      0
-    } else if score < 4 {
-      1
-    } else {
-      2
-    }
-  }
-  arrangement(from) == arrangement(to)
+#derive(Debug)
+priv enum Command {
+  Start(Int32, CueSource)
+  Replace(Int32, CueSource)
+  Play
+  Pause
+  Process(Int32)
+}
+
+///|
+#derive(Eq)
+priv enum Refusal {
+  Shorter
+  Restart
+  Retained
+  NoSong
 }
 
 ///|
 priv struct Model {
+  scores : Array[ModelScore]
   mut state : PlayState
   mut score : Int32
   mut blocks : Int32
 }
 
 ///|
-/// What the model expects an operation to refuse, applying it when it does not.
-fn Model::step(self : Model, op : (Int32, Int32)) -> String? {
-  let (kind, arg) = op
-  match kind {
-    0 => {
-      if arg == MODEL_SHORTER {
-        return Some("shorter")
+/// What the model expects `command` to refuse, applying it when it does not.
+fn Model::step(self : Model, command : Command) -> Refusal? {
+  match command {
+    Start(next, _) => {
+      if self.scores[next].shorter {
+        return Some(Shorter)
       }
       self.state = Playing
-      self.score = arg
+      self.score = next
       self.blocks = 0
     }
-    1 => {
-      if arg == MODEL_SHORTER {
-        return Some("shorter")
+    Replace(next, _) => {
+      let incoming = self.scores[next]
+      if incoming.shorter {
+        return Some(Shorter)
       }
       match self.state {
         Empty | Ready => {
           self.state = Ready
-          self.score = arg
+          self.score = next
           self.blocks = 0
         }
-        Playing | Paused =>
-          if model_continues(self.score, arg) {
-            self.score = arg
-          } else {
-            return Some("restart")
+        Playing | Paused => {
+          let current = self.scores[self.score]
+          if current.arrangement != incoming.arrangement {
+            return Some(Restart)
           }
-        Ended => self.score = arg
+          if current.heavy && incoming.heavy && self.score != next {
+            return Some(Retained)
+          }
+          self.score = next
+        }
+        Ended => self.score = next
         Fault => ()
       }
     }
-    2 =>
+    Play =>
       match self.state {
-        Empty => return Some("nosong")
+        Empty => return Some(NoSong)
         Paused => self.state = Playing
         Ready | Ended => {
           self.state = Playing
@@ -93,17 +149,17 @@ fn Model::step(self : Model, op : (Int32, Int32)) -> String? {
         }
         Playing | Fault => ()
       }
-    3 =>
+    Pause =>
       match self.state {
-        Empty => return Some("nosong")
+        Empty => return Some(NoSong)
         Playing => self.state = Paused
         _ => ()
       }
-    _ =>
-      for _ in 0..<arg {
+    Process(blocks) =>
+      for _ in 0..<blocks {
         if self.state is Playing {
           self.blocks += 1
-          if model_finite(self.score) && self.blocks >= MODEL_END_BLOCKS {
+          if self.scores[self.score].finite && self.blocks >= MODEL_END_BLOCKS {
             self.state = Ended
           }
         }
@@ -113,62 +169,83 @@ fn Model::step(self : Model, op : (Int32, Int32)) -> String? {
 }
 
 ///|
-fn model_refusal(error : Error?) -> String? {
-  match error {
-    None => None
-    Some(AdmissionError::CompiledForShorterBlocks) => Some("shorter")
-    Some(ReplaceError::RestartRequired) => Some("restart")
-    Some(PlayError::NoSong) => Some("nosong")
-    Some(other) => Some(@debug.to_string(other))
-  }
-}
-
-///|
-/// Apply `op` to the player and return what it refused.
+/// Apply `command` to the player and return what it refused. A held cue was
+/// made before any command ran.
 fn model_apply(
   player : Player,
-  scores : Array[Score],
-  op : (Int32, Int32),
-) -> String? {
-  let (kind, arg) = op
-  model_refusal(
-    raised(() => {
-      match kind {
-        0 => ignore(player.cue(scores[arg]).start())
-        1 => player.cue(scores[arg]).replace()
-        2 => player.play()
-        3 => player.pause()
-        _ =>
-          for _ in 0..<arg {
-            guard player.process() is None else { fail("unexpected fault") }
-          }
-      }
-    }),
-  )
+  scores : Array[ModelScore],
+  held : Array[Result[Cue, AdmissionError]],
+  command : Command,
+) -> Refusal? raise {
+  let cue = (next : Int32, source : CueSource) => {
+    match source {
+      Fresh => player.cue(scores[next].score)
+      Held =>
+        match held[next] {
+          Ok(cue) => cue
+          Err(error) => raise error
+        }
+    }
+  }
+  try {
+    match command {
+      Start(next, source) => ignore(cue(next, source).start())
+      Replace(next, source) => cue(next, source).replace()
+      Play => player.play()
+      Pause => player.pause()
+      Process(blocks) =>
+        for _ in 0..<blocks {
+          guard player.process() is None else { fail("unexpected fault") }
+        }
+    }
+    None
+  } catch {
+    AdmissionError::CompiledForShorterBlocks => Some(Shorter)
+    ReplaceError::RestartRequired => Some(Restart)
+    ReplaceError::TooManyRetainedMaterials => Some(Retained)
+    PlayError::NoSong => Some(NoSong)
+    error => raise error
+  }
 }
 
 ///|
 test "prop: a player follows the session model through any sequence of commands" {
   let scores = model_scores()
-  let gen_op = @cqc.frequency([
-    (3, @cqc.int_range(0, 6).map(score => (0, score))),
-    (3, @cqc.int_range(0, 6).map(score => (1, score))),
-    (2, @cqc.pure((2, 0))),
-    (2, @cqc.pure((3, 0))),
-    (4, @cqc.int_range(1, 17).map(blocks => (4, blocks))),
+  let count = scores.length()
+  let gen_source = @cqc.frequency([
+    (1, @cqc.pure(CueSource::Fresh)),
+    (1, @cqc.pure(CueSource::Held)),
   ])
-  let gen = @cqc.int_range(1, 30).flat_map(n => gen_op.array_with_size(n))
+  let gen_cue = @cqc.int_range(0, count).flat_map(next => {
+    gen_source.map(source => (next, source))
+  })
+  let gen_command = @cqc.frequency([
+    (3, gen_cue.map(cue => Command::Start(cue.0, cue.1))),
+    (3, gen_cue.map(cue => Command::Replace(cue.0, cue.1))),
+    (2, @cqc.pure(Command::Play)),
+    (2, @cqc.pure(Command::Pause)),
+    (4, @cqc.int_range(1, 17).map(blocks => Command::Process(blocks))),
+  ])
+  let gen = @cqc.int_range(1, 30).flat_map(n => gen_command.array_with_size(n))
   @qc.quick_check(
-    @qc.forall(gen, ops => {
+    @qc.forall(gen, commands => {
       let player = test_player() catch { _ => return false }
-      let model : Model = { state: Empty, score: -1, blocks: 0, }
-      ops.all(op => {
-        model_apply(player, scores, op) == model.step(op) &&
+      let held = scores.map(score => {
+        Ok(player.cue(score.score)) catch {
+          error => Err(error)
+        }
+      })
+      let model : Model = { scores, state: Empty, score: -1, blocks: 0, }
+      commands.all(command => {
+        let refused = model_apply(player, scores, held, command) catch {
+          _ => return false
+        }
+        refused == model.step(command) &&
         player.state() == model.state &&
         (match (player.session.score(), model.score) {
           (None, -1) => true
           (Some(accepted), expected) =>
-            expected >= 0 && physical_equal(accepted, scores[expected])
+            expected >= 0 && physical_equal(accepted, scores[expected].score)
           _ => false
         })
       })
