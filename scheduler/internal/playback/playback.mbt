@@ -44,17 +44,16 @@ pub fn PlaybackSourcedEvent::origin(
 }
 
 ///|
-/// Playback material built once from a pattern or a lowered song, with one
-/// entry per canonical material. Whether events carry event origins is the
-/// material's own business (`@pattern.PlaybackPattern`); nothing here
-/// branches on it.
+/// Playback material built once from a pattern or a lowered song: its
+/// arrangement, its repetition period, and one entry per canonical material.
+/// Whether events carry event origins is the material's own business
+/// (`@pattern.PlaybackPattern`); nothing here branches on it.
 pub struct PlaybackSnapshot {
   priv arrangement : Arrangement
 }
 
 ///|
 priv enum Arrangement {
-  /// A pattern, which plays forever.
   Loops(Array[LoopEntry])
   Song(SongMaterial)
 }
@@ -68,10 +67,7 @@ priv struct SongMaterial {
 
 ///|
 priv enum SongEnding {
-  /// Repeats without resetting the transport; one repetition lasts this long,
-  /// always positive.
   Repeats(@pattern.Rational)
-  /// Ends after its last occurrence, here.
   Ends(@pattern.Rational)
 }
 
@@ -181,17 +177,24 @@ pub fn PlaybackSnapshot::material_count(self : PlaybackSnapshot) -> Int32 {
 }
 
 ///|
-/// The repetition `now` falls in, and where it began.
-fn SongMaterial::repetition_at(
+fn SongMaterial::cycle_at(
   self : SongMaterial,
   now : @pattern.Rational,
-) -> (Int64, @pattern.Rational) {
+) -> Int64 {
   match self.ending {
-    Repeats(period) => {
-      let cycle = (now / period).floor()
-      (cycle, period * @pattern.Rational(cycle, 1L))
-    }
-    Ends(_) => (0L, zero)
+    Repeats(period) => (now / period).floor()
+    Ends(_) => 0L
+  }
+}
+
+///|
+fn SongMaterial::offset_at(
+  self : SongMaterial,
+  cycle : Int64,
+) -> @pattern.Rational {
+  match self.ending {
+    Repeats(period) => period * @pattern.Rational(cycle, 1L)
+    Ends(_) => zero
   }
 }
 
@@ -199,7 +202,6 @@ fn SongMaterial::repetition_at(
 let zero : @pattern.Rational = @pattern.Rational::from_int(0)
 
 ///|
-/// What sounds: a pattern's entries, or a song's entries in one repetition.
 pub struct PlaybackRun {
   priv mut playing : Playing
 }
@@ -222,7 +224,8 @@ fn PlaybackSnapshot::started(
       Loops(specs, entries)
     }
     Song(song) => {
-      let (cycle, offset) = song.repetition_at(now)
+      let cycle = song.cycle_at(now)
+      let offset = song.offset_at(cycle)
       let entries = start_entries(song.entries)
       settle_entries(entries, now - offset)
       Song(song, entries, cycle)
@@ -232,8 +235,6 @@ fn PlaybackSnapshot::started(
 }
 
 ///|
-/// This run continued by `snapshot` at `now`, leaving this run unchanged. A
-/// snapshot of the other kind starts afresh, entering nothing already begun.
 fn PlaybackRun::continued(
   self : PlaybackRun,
   snapshot : PlaybackSnapshot,
@@ -247,7 +248,8 @@ fn PlaybackRun::continued(
       Loops(specs, entries)
     }
     (Song(_, current, _), Song(song)) => {
-      let (cycle, offset) = song.repetition_at(now)
+      let cycle = song.cycle_at(now)
+      let offset = song.offset_at(cycle)
       let entries = reconcile_entries(song.entries, current, now - offset, grid)
       settle_entries(entries, now - offset)
       Song(song, entries, cycle)
@@ -258,7 +260,8 @@ fn PlaybackRun::continued(
       Loops(specs, entries)
     }
     (Loops(_, _), Song(song)) => {
-      let (cycle, offset) = song.repetition_at(now)
+      let cycle = song.cycle_at(now)
+      let offset = song.offset_at(cycle)
       let entries = reconcile_entries(song.entries, [], now - offset, grid)
       settle_entries(entries, now - offset)
       Song(song, entries, cycle)
@@ -276,8 +279,6 @@ fn PlaybackRun::snapshot(self : PlaybackRun) -> PlaybackSnapshot {
 }
 
 ///|
-/// A pattern ends only when none of its entries can sound; a repeating song
-/// never ends.
 fn PlaybackRun::ended(self : PlaybackRun) -> Bool {
   match self.playing {
     Loops(_, entries) => entries.all(entry => entry is Skipped(_))
@@ -311,7 +312,6 @@ fn Progress::run(self : Progress) -> PlaybackRun? {
 }
 
 ///|
-/// The entries settled at `now`, without changing this run.
 fn PlaybackRun::settled_at(
   self : PlaybackRun,
   now : @pattern.Rational,
@@ -323,7 +323,8 @@ fn PlaybackRun::settled_at(
       Loops(specs, entries)
     }
     Song(song, entries, cycle) => {
-      let (next, offset) = song.repetition_at(now)
+      let next = song.cycle_at(now)
+      let offset = song.offset_at(next)
       let entries = if next != cycle {
         start_entries(song.entries)
       } else {
@@ -340,7 +341,8 @@ fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
   match self.playing {
     Loops(_, entries) => settle_entries(entries, now)
     Song(song, entries, cycle) => {
-      let (next, offset) = song.repetition_at(now)
+      let next = song.cycle_at(now)
+      let offset = song.offset_at(next)
       if next != cycle {
         let entries = start_entries(song.entries)
         settle_entries(entries, now - offset)
@@ -401,12 +403,11 @@ pub fn PlaybackState::commit_pending(
   num : Int64,
   den : Int64,
 ) -> Unit {
-  let now = @pattern.Rational(num, den)
   match self.pending {
     None =>
       match self.progress {
         Sounding(run) => {
-          run.settle(now)
+          run.settle(@pattern.Rational(num, den))
           if run.ended() {
             self.progress = Ended(run)
           }
@@ -414,6 +415,7 @@ pub fn PlaybackState::commit_pending(
         Unstarted | Ended(_) => ()
       }
     Some(snapshot) => {
+      let now = @pattern.Rational(num, den)
       let run = match self.progress.run() {
         None => snapshot.started(now)
         Some(run) => run.continued(snapshot, now, self.grid)
@@ -564,7 +566,8 @@ pub fn PlaybackRun::query(
       let result : Array[PlaybackSourcedEvent] = []
       let mut cursor = arc.begin
       while cursor < arc.end_ {
-        let (repetition, offset) = song.repetition_at(cursor)
+        let repetition = song.cycle_at(cursor)
+        let offset = song.offset_at(repetition)
         let end_ = if offset + duration < arc.end_ {
           offset + duration
         } else {
@@ -600,7 +603,7 @@ pub fn PlaybackSnapshot::query_events(
   let playing : Playing = match self.arrangement {
     Loops(specs) => Loops(specs, start_entries(specs))
     Song(song) =>
-      Song(song, start_entries(song.entries), song.repetition_at(arc.begin).0)
+      Song(song, start_entries(song.entries), song.cycle_at(arc.begin))
   }
   PlaybackRun::{ playing, }.query(arc).map(event => event.event)
 }

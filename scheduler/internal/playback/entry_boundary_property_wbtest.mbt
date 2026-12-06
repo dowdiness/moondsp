@@ -4,7 +4,6 @@ fn quarter(raw : Int32, limit : Int32) -> @pattern.Rational {
 }
 
 ///|
-/// The first period boundary from `origin` at or after `now`, counted out.
 fn first_boundary(
   origin : @pattern.Rational,
   period : @pattern.Rational,

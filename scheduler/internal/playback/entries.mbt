@@ -1,28 +1,14 @@
 ///|
-/// What one entry plays: a pattern's loop or a song occurrence. Each kind
-/// places its edits and clips its queries itself, so the entry states below
-/// have no per-kind branches.
 priv trait Entry {
   fn key(Self) -> String
-  /// Whether `other` is this material, placed alike, with the same content.
   fn same(Self, Self) -> Bool
-  /// Whether `other` spans the same time as this material.
   fn same_span(Self, Self) -> Bool
-  /// Whether `other`, placed like this material, plays nothing.
   fn idle(Self, Self) -> Bool
   fn ended_by(Self, @pattern.Rational) -> Bool
-  /// Where this material starts playing, and its origin when it starts there.
   fn start(Self) -> @pattern.Rational
-  /// The first boundary at or after `now` at which this material, playing
-  /// from `origin`, can hand over; `None` when it has none left.
   fn next_entry(Self, @pattern.Rational, @pattern.Rational) -> @pattern.Rational?
-  /// This material accepted at `now`, when none of it has played yet.
   fn arriving(Self, @pattern.Rational) -> EntryState[Self]
-  /// `self`, resubmitted unchanged for `playing`, keeping what entering did
-  /// to `playing`.
   fn kept(Self, Self) -> Self
-  /// `replacement` placed for `current`'s boundary `due`, as it enters, with
-  /// its origin; `None` when it would start on a tick no clock reaches.
   fn entering(
     Self,
     @pattern.Rational,
@@ -30,28 +16,20 @@ priv trait Entry {
     @pattern.Rational,
     @transport.TickGrid,
   ) -> (Self, @pattern.Rational)?
-  /// Whether `replacement` would join midway at `current`'s boundary `due`,
-  /// so `current` must finish first and `replacement` is skipped.
   fn joins_late(Self, Self, @pattern.Rational) -> Bool
-  /// The part of `arc` this material can play in.
   fn clip(Self, @pattern.TimeSpan) -> @pattern.TimeSpan
-  /// Events of this material, playing from `origin`, over `arc` measured from
-  /// `origin`.
   fn query_sourced(Self, @pattern.Rational, @pattern.TimeSpan) -> Array[
     PlaybackSourcedEvent,
   ]
 }
 
 ///|
-/// One entry of a pattern: it loops its period from cycle zero, forever.
 priv struct LoopEntry {
   key : String
   body : @pattern.Pat[@score.ScoreEvent]
   period : @pattern.Period
   pattern : @pattern.PlaybackPattern[@score.ScoreEvent]
   index : Int32
-  /// How long after its origin the material entered; its one-shot signals
-  /// start there (ADR-0025).
   delay : @pattern.Rational
 }
 
@@ -123,8 +101,6 @@ impl Entry for LoopEntry with fn kept(self, playing) {
 }
 
 ///|
-/// A replacement with another period starts its cycle on the first tick at
-/// or after `due`, so live edits never widen the positions playback computes.
 impl Entry for LoopEntry with fn entering(
   current,
   origin,
@@ -164,7 +140,6 @@ impl Entry for LoopEntry with fn query_sourced(self, origin, arc) {
 }
 
 ///|
-/// How a song occurrence's material plays between its start and its end.
 #derive(Eq)
 priv enum OccurrenceClock {
   Repeats(@pattern.Period, @pattern.Rational)
@@ -179,8 +154,6 @@ fn OccurrenceClock::end_(self : OccurrenceClock) -> @pattern.Rational {
 }
 
 ///|
-/// One layer entry of a song occurrence. It keeps its one-shot signals on
-/// its section's clock, so entering changes nothing (ADR-0025).
 priv struct OccurrenceEntry {
   key : String
   body : @pattern.Pat[@score.ScoreEvent]
@@ -189,7 +162,6 @@ priv struct OccurrenceEntry {
   content : @pattern.PlaybackPattern[@score.ScoreEvent]
   index : Int32
   section : @pattern.Placement
-  /// Built once per entry, so a query constructs no closure.
   each : (
     @pattern.Event[@score.ScoreEvent],
     @pattern.PatternNodePath,
@@ -254,8 +226,6 @@ impl Entry for OccurrenceEntry with fn next_entry(self, origin, now) {
 }
 
 ///|
-/// An occurrence already in progress cannot be represented as Entering and
-/// therefore never joins midway.
 impl Entry for OccurrenceEntry with fn arriving(self, now) {
   if self.clock.end_() <= now || now > self.start {
     Skipped(self)
@@ -324,8 +294,6 @@ impl Entry for OccurrenceEntry with fn query_sourced(self, origin, arc) {
 }
 
 ///|
-/// The first boundary at or after `now` of a material that starts at `start`
-/// and repeats `period` from `origin`.
 fn next_boundary(
   start : @pattern.Rational,
   origin : @pattern.Rational,
@@ -405,9 +373,7 @@ fn[C : @song.SongContent] occurrence_entries(
 /// there is one) and a boundary that has already been proven safe.
 priv struct EntryEdit[S] {
   replacement : S
-  /// Where the current material stops and the replacement enters.
   due : @pattern.Rational
-  /// The replacement's origin.
   origin : @pattern.Rational
 }
 
@@ -485,8 +451,6 @@ fn[S : Entry] plan_change(
 }
 
 ///|
-/// This entry once `replacement`, the spec with its key in the next
-/// snapshot, is accepted at `now`; `None` when the entry goes.
 fn[S : Entry] EntryState::reconciled(
   self : EntryState[S],
   replacement : S?,
@@ -662,7 +626,6 @@ fn[S : Entry] append_entry_segment(
 }
 
 ///|
-/// `arc` from `begin` on, or nothing when it ends first.
 fn from(
   arc : @pattern.TimeSpan,
   begin : @pattern.Rational,
@@ -671,7 +634,6 @@ fn from(
 }
 
 ///|
-/// `arc` up to `end_`.
 fn until(
   arc : @pattern.TimeSpan,
   end_ : @pattern.Rational,
