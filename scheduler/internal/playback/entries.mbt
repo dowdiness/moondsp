@@ -3,7 +3,6 @@ priv trait Entry {
   fn key(Self) -> String
   fn same(Self, Self) -> Bool
   fn same_span(Self, Self) -> Bool
-  fn idle(Self, Self) -> Bool
   fn ended_by(Self, @pattern.Rational) -> Bool
   fn start(Self) -> @pattern.Rational
   fn next_entry(Self, @pattern.Rational, @pattern.Rational) -> @pattern.Rational?
@@ -66,12 +65,6 @@ impl Entry for LoopEntry with fn same(self, other) {
 ///|
 impl Entry for LoopEntry with fn same_span(_, _) {
   true
-}
-
-///|
-impl Entry for LoopEntry with fn idle(self, other) {
-  self.period == other.period &&
-  @pattern.Pat::silence().slow(other.period.scale()).same_content(other.body)
 }
 
 ///|
@@ -185,18 +178,6 @@ impl Entry for OccurrenceEntry with fn same(self, other) {
 ///|
 impl Entry for OccurrenceEntry with fn same_span(self, other) {
   self.start == other.start && self.clock.end_() == other.clock.end_()
-}
-
-///|
-impl Entry for OccurrenceEntry with fn idle(self, other) {
-  guard self.start == other.start && self.clock == other.clock else {
-    return false
-  }
-  match other.clock {
-    Repeats(period, _) =>
-      @pattern.Pat::silence().slow(period.scale()).same_content(other.body)
-    Once(_) => false
-  }
 }
 
 ///|
@@ -484,7 +465,6 @@ fn[S : Entry] EntryState::reconciled(
     Entering(material, origin, due) =>
       match replacement {
         None => None
-        Some(spec) if material.idle(spec) => None
         Some(spec) if !material.same_span(spec) => Some(spec.arriving(now))
         Some(spec) =>
           match material.entering(origin, spec, due, grid) {
