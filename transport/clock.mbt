@@ -244,6 +244,31 @@ fn Clock::ticks_of(self : Clock, position : Reachable) -> Int64 {
 }
 
 ///|
+/// The positions a clock can be at: whole ticks of one `scale`th of a cycle,
+/// whatever the tempo.
+pub struct TickGrid {
+  priv scale : Int64
+}
+
+///|
+pub fn Clock::grid(self : Clock) -> TickGrid {
+  { scale: self.scale, }
+}
+
+///|
+/// The first position on the grid at or after `position`, or `None` for a
+/// position no clock on this grid can reach.
+pub fn TickGrid::at_or_after(
+  self : TickGrid,
+  position : @pattern.Rational,
+) -> @pattern.Rational? {
+  guard position.num >= 0L else { return None }
+  let ticks = ceil_ticks(position.num, position.den, self.scale)
+  guard ticks >= 0L else { return None }
+  Some(@pattern.Rational(ticks, self.scale))
+}
+
+///|
 pub fn Clock::has_reached(self : Clock, position : Reachable) -> Bool {
   self.ticks_of(position) <= self.ticks
 }

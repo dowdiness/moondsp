@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@transport.Sequencer(steps, tempo, sample_rate~)` takes a `Steps[T]`
   instead of an `Array[T?]`; `Steps(table[:])` raises `InvalidStepCount`
   (#441). So does `examples/step_hits`' `StepHits`.
+- A snapshot queued with `PatternScheduler::queue_playback_snapshot` that
+  switches between a pattern and a song replaces the playing material at once
+  instead of letting it finish to its next boundary. The player already
+  refuses this switch with `RestartRequired`.
+- Live edits that change a material's period no longer fault the player
+  (#432): the replacement's origin is the first transport tick at or after
+  its boundary, so origins stay on the clock's grid however many edits
+  arrive. `@transport.Clock::grid` and `TickGrid::at_or_after` are new.
 - `BlockRefusal::Time(TimeOutOfRange)` is now `BlockRefusal::ClockExhausted`,
   so `Sequencer::begin_block` refuses a block without allocating (#444).
 - `Clock::position`, the `tempo` argument of `Clock::sample_at`, and `Clock`'s

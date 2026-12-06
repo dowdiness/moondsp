@@ -4,9 +4,11 @@ import {
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/scheduler/internal/model",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/transport",
 }
 
 import {
   "moonbitlang/core/bench",
+  "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

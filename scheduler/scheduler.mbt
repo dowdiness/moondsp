@@ -87,7 +87,7 @@ pub fn PatternScheduler::PatternScheduler(
     pools,
     route,
     active_notes: @voice_runtime.ActiveNotes(),
-    playback_state: @playback.PlaybackState(),
+    playback_state: @playback.PlaybackState(grid=clock.grid()),
     onset_observer: None,
     signal_observer: None,
     following: FollowingVoices(pools),

@@ -53,6 +53,7 @@ pub struct Clock {
 pub fn Clock::advance(Self, UInt32) -> TimeOutOfRange?
 pub fn Clock::at_start(Tempo, Double) -> Self raise SetupError
 pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @pattern.Rational
+pub fn Clock::grid(Self) -> TickGrid
 pub fn Clock::has_reached(Self, Reachable) -> Bool
 pub fn Clock::position_den(Self) -> Int64
 pub fn Clock::position_num(Self) -> Int64
@@ -97,6 +98,11 @@ pub fn Tempo::bpm(Self) -> Double
 pub fn Tempo::equal(Self, Self) -> Bool
 pub fn Tempo::not_equal(Self, Self) -> Bool
 pub fn Tempo::to_repr(Self) -> @debug.Repr
+
+pub struct TickGrid {
+  // private fields
+}
+pub fn TickGrid::at_or_after(Self, @pattern.Rational) -> @pattern.Rational?
 
 // Type aliases
 
