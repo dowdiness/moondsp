@@ -453,7 +453,6 @@ test "retained entry budget preserves music and recovers at removal boundaries" 
       next,
       @pattern.Rational::from_int(1),
       material_limit=2,
-      restart=false,
     )
     is None,
   )
@@ -464,7 +463,6 @@ test "retained entry budget preserves music and recovers at removal boundaries" 
       score([]),
       @pattern.Rational::from_int(1),
       material_limit=2,
-      restart=false,
     )
     .unwrap()
   state.install_acceptance(removing)
@@ -475,7 +473,6 @@ test "retained entry budget preserves music and recovers at removal boundaries" 
       next,
       @pattern.Rational::from_int(1000),
       material_limit=2,
-      restart=false,
     )
     .unwrap()
   state.install_acceptance(recovered)

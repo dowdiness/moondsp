@@ -340,11 +340,7 @@ test "material admission rejects before retiming and restart recovers capacity" 
   let next = snapshot("new", 80.0)
   let tempo = @transport.Tempo(60.0)
   assert_true(
-    (Ok(
-      second
-      .prepare_start(next, tempo, material_limit=8)
-      .continue_playback(material_limit=1),
-    ) catch {
+    (Ok(second.prepare_start(next, tempo, material_limit=1).continue_playback()) catch {
       e => Err(e)
     })
     is Err(@scheduler.ContinueError::MaterialLimit),
@@ -407,19 +403,17 @@ test "a section's rate is content, its occurrences are arrangement" {
   let tempo = @transport.Tempo(120.0)
   sched
   .prepare_start(rated_song("a", 1L), tempo, material_limit=8)
-  .continue_playback(material_limit=8)
+  .continue_playback()
   assert_true(sched.render_block(left, right) is None)
   // Playing the section twice as fast continues.
   sched
   .prepare_start(rated_song("a", 2L), tempo, material_limit=8)
-  .continue_playback(material_limit=8)
+  .continue_playback()
   // Another length, or another occurrence, is another arrangement.
   let longer = rated_song("a", 2L, length=5L)
   assert_true(
     (Ok(
-      sched
-      .prepare_start(longer, tempo, material_limit=8)
-      .continue_playback(material_limit=8),
+      sched.prepare_start(longer, tempo, material_limit=8).continue_playback(),
     ) catch {
       e => Err(e)
     })
@@ -427,11 +421,7 @@ test "a section's rate is content, its occurrences are arrangement" {
   )
   let other = rated_song("b", 2L)
   assert_true(
-    (Ok(
-      sched
-      .prepare_start(other, tempo, material_limit=8)
-      .continue_playback(material_limit=8),
-    ) catch {
+    (Ok(sched.prepare_start(other, tempo, material_limit=8).continue_playback()) catch {
       e => Err(e)
     })
     is Err(@scheduler.ContinueError::ArrangementChanged),

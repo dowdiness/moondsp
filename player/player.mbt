@@ -359,7 +359,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   let accepted = self.accepted
   player.session = match player.session {
     Playing(_) | Paused(_) as session => {
-      accepted.start.continue_playback(material_limit=PLAYBACK_MATERIAL_LIMIT) catch {
+      accepted.start.continue_playback() catch {
         ArrangementChanged => raise RestartRequired
         MaterialLimit => raise TooManyRetainedMaterials
       }

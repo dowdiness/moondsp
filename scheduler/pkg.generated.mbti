@@ -109,7 +109,7 @@ pub struct PlaybackStart {
   // private fields
 }
 pub fn PlaybackStart::bpm(Self) -> Double
-pub fn PlaybackStart::continue_playback(Self, material_limit~ : Int32) -> Unit raise ContinueError
+pub fn PlaybackStart::continue_playback(Self) -> Unit raise ContinueError
 pub fn PlaybackStart::retime(Self) -> Unit
 pub fn PlaybackStart::start(Self) -> Unit
 pub fn PlaybackStart::with_tempo(Self, @transport.Tempo) -> Self raise FitError

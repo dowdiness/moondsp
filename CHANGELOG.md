@@ -19,8 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Player::update` and `UpdateError` are replaced by `Cue::replace`, which
   raises `ReplaceError` (`RestartRequired`, `TooManyRetainedMaterials`,
   `Faulted`). The scheduler's `accept_playback` and `PlaybackAdmissionError`
-  are replaced by `PlaybackStart::continue_playback`, which raises
-  `ContinueError` (`ArrangementChanged`, `MaterialLimit`).
+  are replaced by `PlaybackStart::continue_playback()`, which uses the
+  material limit its start was prepared with and raises `ContinueError`
+  (`ArrangementChanged`, `MaterialLimit`).
 - `harmony` takes and gives `@pitch.MidiNote` instead of `Int32` MIDI
   pitches (#425).
 - The transport is the public package `dowdiness/moondsp/transport` (#417),

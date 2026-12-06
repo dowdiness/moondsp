@@ -117,6 +117,7 @@ pub struct PlaybackStart {
   priv owner : PatternScheduler
   priv snapshot : PlaybackSnapshot
   priv tempo : @transport.Tempo
+  priv material_limit : Int32
 }
 
 ///|
@@ -138,7 +139,7 @@ pub fn PatternScheduler::prepare_start(
   self.check_fits(snapshot, tempo) catch {
     error => raise PlaybackStartError::Unfit(error)
   }
-  { owner: self, snapshot, tempo, }
+  { owner: self, snapshot, tempo, material_limit, }
 }
 
 ///|
@@ -175,7 +176,6 @@ pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
 /// repetition's entries.
 pub fn PlaybackStart::continue_playback(
   self : PlaybackStart,
-  material_limit~ : Int32,
 ) -> Unit raise ContinueError {
   let owner = self.owner
   guard owner.playback_state.continues_as(self.snapshot.raw) else {
@@ -184,8 +184,7 @@ pub fn PlaybackStart::continue_playback(
   guard owner.playback_state.prepare_acceptance(
       self.snapshot.raw,
       @pattern.Rational(owner.clock.position_num(), owner.clock.position_den()),
-      material_limit~,
-      restart=false,
+      material_limit=self.material_limit,
     )
     is Some(playback) else {
     raise MaterialLimit

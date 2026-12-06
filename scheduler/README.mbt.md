@@ -119,7 +119,7 @@ representability. Do not replace `validate_bpm` with a pure scalar check followe
 by separate mutations. The mutating operations preflight clocks and active
 deadlines before changing anything. `prepare_start(snapshot, tempo,
 material_limit=limit)` prepares a start against empty retained state; the
-resulting `PlaybackStart::continue_playback(material_limit=limit)` instead
+resulting `PlaybackStart::continue_playback()` instead
 continues the current performance, counting retained material. It raises
 `ContinueError::ArrangementChanged` or `MaterialLimit` without changing
 anything.
