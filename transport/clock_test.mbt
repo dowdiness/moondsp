@@ -97,9 +97,13 @@ test "prop: a clock advances exactly to the last tick every clock reaches, and n
       assert_true(clock.advance(4294967295U) is None)
     }
     let rest = last % bulk
-    assert_true(clock.advance((rest / 1000000L).reinterpret_as_uint64().to_uint()) is None)
+    assert_true(
+      clock.advance((rest / 1000000L).reinterpret_as_uint64().to_uint()) is None,
+    )
     clock.set_tempo(millibeats(1))
-    assert_true(clock.advance((rest % 1000000L).reinterpret_as_uint64().to_uint()) is None)
+    assert_true(
+      clock.advance((rest % 1000000L).reinterpret_as_uint64().to_uint()) is None,
+    )
     assert_true(@transport.reachable(now(clock)) is Some(_))
     assert_true(clock.advance(1U) is Some(TimeOutOfRange))
     true
@@ -306,12 +310,11 @@ test "prop: a grid rounds a position up to the first reachable tick, which conve
       None => assert_true(num < 0L || !fits)
       Some(tick) => {
         assert_true(num >= 0L && fits)
-        assert_true(tick.0 == @pattern.Rational(ceil.to_int64(), scale))
-        guard @transport.reachable(tick.0) is Some(tick) &&
-          @transport.reachable(position) is Some(position) else {
-          fail("a tick and the position before it are reachable")
+        assert_true(tick.0.0 == @pattern.Rational(ceil.to_int64(), scale))
+        guard @transport.reachable(position) is Some(position) else {
+          fail("the position before a tick is reachable")
         }
-        assert_eq(clock.sample_at(tick), clock.sample_at(position))
+        assert_eq(clock.sample_at(tick.0), clock.sample_at(position))
       }
     }
     true

@@ -99,7 +99,7 @@ pub fn Tempo::equal(Self, Self) -> Bool
 pub fn Tempo::not_equal(Self, Self) -> Bool
 pub fn Tempo::to_repr(Self) -> @debug.Repr
 
-pub struct Tick(@pattern.Rational)
+pub struct Tick(Reachable)
 
 pub struct TickGrid {
   // private fields

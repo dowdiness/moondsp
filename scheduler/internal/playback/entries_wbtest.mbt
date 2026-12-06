@@ -773,7 +773,7 @@ fn delays_stay_whole_periods(
     state.commit_pending(now.num, now.den)
     now = grid
       .at_or_after(now + @pattern.Rational(wait.to_int64(), 1000L))
-      .unwrap().0
+      .unwrap().0.0
     guard state.sounding_at(now.num, now.den) is Some(run) else { return false }
     guard run.playing is Loops(_, entries) else { return false }
     let whole_periods = (spec : LoopEntry) => {

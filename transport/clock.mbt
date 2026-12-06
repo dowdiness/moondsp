@@ -258,7 +258,7 @@ pub fn Clock::grid(self : Clock) -> TickGrid {
 }
 
 ///|
-pub struct Tick(@pattern.Rational)
+pub struct Tick(Reachable)
 
 ///|
 pub fn TickGrid::at_or_after(
@@ -267,8 +267,7 @@ pub fn TickGrid::at_or_after(
 ) -> Tick? {
   guard reachable(position) is Some(position) else { return None }
   let ticks = ceil_ticks(position.0.num, position.0.den, self.scale)
-  let tick = @pattern.Rational(ticks, self.scale)
-  reachable(tick).map(_ => Tick(tick))
+  reachable(@pattern.Rational(ticks, self.scale)).map(position => Tick(position))
 }
 
 ///|

@@ -32,7 +32,7 @@ fn[S : Entry] Origin::position(
 ) -> @pattern.Rational {
   match self {
     Start => material.start()
-    At(tick) => tick.0
+    At(tick) => tick.0.0
   }
 }
 
