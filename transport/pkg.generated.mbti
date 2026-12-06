@@ -47,26 +47,21 @@ pub struct BlockFrames {
 }
 pub fn BlockFrames::BlockFrames(Int32) -> Self raise SetupError
 
-#derive(Eq, @debug.Debug)
 pub struct Clock {
   // private fields
 }
 pub fn Clock::advance(Self, UInt32) -> TimeOutOfRange?
 pub fn Clock::at_start(Tempo, Double) -> Self raise SetupError
 pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @pattern.Rational
-pub fn Clock::equal(Self, Self) -> Bool
 pub fn Clock::has_reached(Self, Reachable) -> Bool
-pub fn Clock::not_equal(Self, Self) -> Bool
-pub fn Clock::position(Self, Int64) -> @pattern.Rational raise TimeOutOfRange
 pub fn Clock::position_den(Self) -> Int64
 pub fn Clock::position_num(Self) -> Int64
 pub fn Clock::reachable(Self, @pattern.Rational) -> Reachable?
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64
-pub fn Clock::sample_at(Self, Reachable, tempo? : Tempo) -> Int64
+pub fn Clock::sample_at(Self, Reachable) -> Int64
 pub fn Clock::set_tempo(Self, Tempo) -> Unit
 pub fn Clock::tempo(Self) -> Tempo
-pub fn Clock::to_repr(Self) -> @debug.Repr
 
 pub struct Reachable(@pattern.Rational)
 
