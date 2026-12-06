@@ -15,7 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Eq` and `Debug` are removed; nothing used them (#445).
 - `DspValueError` gains `InvalidRampTime`, so a match over every variant
   needs one more case (#450).
-
+- A score is admitted once (#420): `Player::cue` is the only admission.
+  `Player::update` and `UpdateError` are replaced by `Cue::replace`, which
+  raises `ReplaceError` (`RestartRequired`, `TooManyRetainedMaterials`,
+  `Faulted`). The scheduler's `accept_playback` and `PlaybackAdmissionError`
+  are replaced by `PlaybackStart::continue_playback`, which raises
+  `ContinueError` (`ArrangementChanged`, `MaterialLimit`).
 - `harmony` takes and gives `@pitch.MidiNote` instead of `Int32` MIDI
   pitches (#425).
 - The transport is the public package `dowdiness/moondsp/transport` (#417),
@@ -106,10 +111,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preparation and queueing raise instead of returning `Result` (#349 step
   17): `DspHotSwap::queue_swap`, `DspTopologyController::queue_topology_edit(s)`,
   `@scheduler.max_query_window_for`, `PatternScheduler::set_tempo`,
-  `prepare_start`, `accept_playback`, `check_fits` and `sample_at`,
+  `prepare_start`, `check_fits` and `sample_at`,
   `PlaybackStart::with_tempo` and `retime`, and `Tempo::sample_at_start` and
   `span_for_samples`. `HotSwapQueueError`, `GraphTopologyQueueError`,
-  `FitError`, `TempoError`, `PlaybackAdmissionError` and `PlaybackStartError`
+  `FitError`, `TempoError` and `PlaybackStartError`
   are `suberror`s. `GraphTopologyQueueError::RecompileRejected` and
   `VoicePoolError::CompileRejected` carry their `GraphCompileError`.
 - One `Tempo`: `@scheduler.Tempo(bpm)` raises `TempoOutOfRange` outside
@@ -164,8 +169,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot fail (#378). The `smoothing_ms~` and `sample_rate~` arguments are
   removed; the time is now in seconds.
 - Player errors are operation-specific (#352). `cue` raises
-  `AdmissionError`; `update` raises `UpdateError` (`Admission`,
-  `RestartRequired`, `TooManyRetainedMaterials`, `TransportRange`, `Faulted`); `play` and `pause` raise
+  `AdmissionError`; `play` and `pause` raise
   `PlayError` (`NoSong`, `Faulted`); `set_tempo` raises `TempoError`
   (`Unfit(FitError)`, `TransportRange`). `AdmissionError` contains
   `Unfit(FitError)`, `TooManyMaterials` and `CompiledForShorterBlocks`; a

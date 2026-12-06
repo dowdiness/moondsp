@@ -47,7 +47,7 @@ pub fn player_restart_input() -> Int32 {
 }
 
 ///|
-/// Compile `input` for the player, then accept it by update or restart. A
+/// Compile `input` for the player, cue it, then replace or restart with it. A
 /// score the player cannot compile changes nothing and returns 1.
 fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
   guard host.val is Playing(player=owner, ..) else {
@@ -59,17 +59,17 @@ fn player_accept(input : @mini.PlaybackInput, restart~ : Bool) -> Int32 {
   let score = @player.Score::from_mini(playable) catch {
     error => return set_scheduler_parse_error(error.message())
   }
+  let cue = owner.cue(score) catch {
+    error => return set_scheduler_parse_error(error.message())
+  }
   if restart {
-    let cue = owner.cue(score) catch {
-      error => return set_scheduler_parse_error(error.message())
-    }
     ignore(
       cue.start() catch {
         error => return set_scheduler_parse_error(error.message())
       },
     )
   } else {
-    owner.update(score) catch {
+    cue.replace() catch {
       error => {
         ignore(set_scheduler_parse_error(error.message()))
         return if error is RestartRequired { 2 } else { 1 }

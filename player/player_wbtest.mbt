@@ -188,7 +188,7 @@ test "source tempo commits at unchanged musical position" {
   }
   ignore(player.cue(tracked(player, song(120))).start())
   render_blocks(player, 4)
-  player.update(tracked(player, song(90)))
+  player.cue(tracked(player, song(90))).replace()
   assert_eq(player.scheduler.sample_counter(), 512L)
   assert_eq(player.scheduler.bpm(), 90.0)
   render_blocks(player, 1)
@@ -206,7 +206,7 @@ test "shared room tail survives a two-part continue edit and restart clears it" 
   ignore(player.cue(tracked(player, before)).start())
   render_blocks(player, 30)
   assert_true(wet_energy(player) > 0.0)
-  player.update(tracked(player, after))
+  player.cue(tracked(player, after)).replace()
   render_blocks(player, 1)
   assert_true(wet_energy(player) > 0.0)
   assert_true(player.scheduler.active_note_count() > 0)

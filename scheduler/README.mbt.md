@@ -98,8 +98,8 @@ BPM counts beats, and one source cycle is four beats (a 4/4 bar): 120 BPM
 advances 0.5 cycles per second, so a four-step pattern plays quarter notes.
 
 
-Song tempo edits can continue on the browser's existing playback path. `accept_playback`
-refuses, with `ArrangementChanged`, a Playing/Paused update arranged
+Song tempo edits can continue on the browser's existing playback path.
+`PlaybackStart::continue_playback` refuses, with `ArrangementChanged`, a Playing/Paused update arranged
 differently: other occurrence ids, starts or ends, another repetition, or a
 switch between pattern and song (ADR-0033). A Ready/Ended Update may select a
 new arrangement without starting it.
@@ -117,11 +117,12 @@ The Player-owner cutover removes the following APIs without compatibility aliase
 `@transport.Tempo(bpm)` validates and normalizes a number, not a running clock's
 representability. Do not replace `validate_bpm` with a pure scalar check followed
 by separate mutations. The mutating operations preflight clocks and active
-deadlines before changing anything. `accept_playback(snapshot, tempo,
-material_limit=limit)` additionally admits the snapshot against a material
-budget in the same transaction. It raises
-`PlaybackAdmissionError::MaterialLimit` or `Unfit(error)` without changing
-anything; `prepare_start` prepares a start against empty retained state.
+deadlines before changing anything. `prepare_start(snapshot, tempo,
+material_limit=limit)` prepares a start against empty retained state; the
+resulting `PlaybackStart::continue_playback(material_limit=limit)` instead
+continues the current performance, counting retained material. It raises
+`ContinueError::ArrangementChanged` or `MaterialLimit` without changing
+anything.
 
 Queued snapshots are adopted at the next render-block boundary. After adoption,
 pending material changes wait for their own entry boundaries. Use
@@ -235,7 +236,7 @@ not describe transport activity or whether audio is audible.
 The browser owner limits the score to 256 source and retained material entries.
 `PlaybackSnapshot::material_count()` counts all source entries, including future
 song occurrences, independently of the current play position. The atomic
-`accept_playback` operation also counts old entries waiting for replacement
+`continue_playback` operation also counts old entries waiting for replacement
 or removal. Capacity returns at their boundaries, or through Restart after the
 new source passes admission. Other scheduler entry points remain unbounded.
 

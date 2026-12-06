@@ -340,10 +340,14 @@ test "material admission rejects before retiming and restart recovers capacity" 
   let next = snapshot("new", 80.0)
   let tempo = @transport.Tempo(60.0)
   assert_true(
-    (Ok(second.accept_playback(next, tempo, material_limit=1)) catch {
+    (Ok(
+      second
+      .prepare_start(next, tempo, material_limit=8)
+      .continue_playback(material_limit=1),
+    ) catch {
       e => Err(e)
     })
-    is Err(MaterialLimit),
+    is Err(@scheduler.ContinueError::MaterialLimit),
   )
   assert_eq(second.bpm(), 120.0)
   assert_true(second.cycle_position() == before)
@@ -401,24 +405,36 @@ fn rated_song(
 test "a section's rate is content, its occurrences are arrangement" {
   let (sched, _, left, right) = transport_fixture()
   let tempo = @transport.Tempo(120.0)
-  sched.accept_playback(rated_song("a", 1L), tempo, material_limit=8)
+  sched
+  .prepare_start(rated_song("a", 1L), tempo, material_limit=8)
+  .continue_playback(material_limit=8)
   assert_true(sched.render_block(left, right) is None)
   // Playing the section twice as fast continues.
-  sched.accept_playback(rated_song("a", 2L), tempo, material_limit=8)
+  sched
+  .prepare_start(rated_song("a", 2L), tempo, material_limit=8)
+  .continue_playback(material_limit=8)
   // Another length, or another occurrence, is another arrangement.
   let longer = rated_song("a", 2L, length=5L)
   assert_true(
-    (Ok(sched.accept_playback(longer, tempo, material_limit=8)) catch {
+    (Ok(
+      sched
+      .prepare_start(longer, tempo, material_limit=8)
+      .continue_playback(material_limit=8),
+    ) catch {
       e => Err(e)
     })
-    is Err(ArrangementChanged),
+    is Err(@scheduler.ContinueError::ArrangementChanged),
   )
   let other = rated_song("b", 2L)
   assert_true(
-    (Ok(sched.accept_playback(other, tempo, material_limit=8)) catch {
+    (Ok(
+      sched
+      .prepare_start(other, tempo, material_limit=8)
+      .continue_playback(material_limit=8),
+    ) catch {
       e => Err(e)
     })
-    is Err(ArrangementChanged),
+    is Err(@scheduler.ContinueError::ArrangementChanged),
   )
   ignore(sched.prepare_start(rated_song("b", 2L), tempo, material_limit=8))
 }

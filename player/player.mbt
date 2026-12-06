@@ -200,17 +200,15 @@ pub fn AdmissionError::message(self : AdmissionError) -> String {
 
 ///|
 #derive(Eq, Debug)
-pub suberror UpdateError {
-  Admission(AdmissionError)
+pub suberror ReplaceError {
   RestartRequired
   TooManyRetainedMaterials
   Faulted(FaultReason)
 }
 
 ///|
-pub fn UpdateError::message(self : UpdateError) -> String {
+pub fn ReplaceError::message(self : ReplaceError) -> String {
   match self {
-    Admission(error) => error.message()
     RestartRequired => "song layout changed; restart required"
     TooManyRetainedMaterials =>
       "playback would retain more than 256 material entries; wait for their boundaries or Restart"
@@ -350,45 +348,29 @@ fn Player::admit(
 }
 
 ///|
-fn Player::continue_score(
-  self : Player,
-  score : Score,
-) -> Unit raise UpdateError {
-  self.scheduler.accept_playback(
-    score.snapshot,
-    score.tempo,
-    material_limit=PLAYBACK_MATERIAL_LIMIT,
-  ) catch {
-    ArrangementChanged => raise RestartRequired
-    Unfit(error) => raise Admission(AdmissionError::Unfit(error))
-    MaterialLimit => raise TooManyRetainedMaterials
-  }
-}
-
-///|
-/// Accept `score` without starting or rewinding the performance. Playing and
-/// Paused continue with it; a song arranged differently (another set of
-/// occurrences, starts, lengths or repetition, or a switch between pattern
-/// and song) raises `RestartRequired`. Empty and Ready become Ready; Ended keeps its position,
-/// and the next `play` starts `score`.
-pub fn Player::update(self : Player, score : Score) -> Unit raise UpdateError {
-  match self.session {
-    Playing(_) | Paused(_) => {
-      let accepted = self.admit(score) catch { error => raise Admission(error) }
-      self.continue_score(score)
-      self.session = match self.session {
-        Paused(_) => Paused(accepted)
-        _ => Playing(accepted)
+/// Make this cue the player's score without starting or rewinding the
+/// performance. Playing and Paused continue with it; a song arranged
+/// differently (another set of occurrences, starts, lengths or repetition, or
+/// a switch between pattern and song) raises `RestartRequired`. Empty and
+/// Ready become Ready; Ended keeps its position, and the next `play` starts
+/// this cue.
+pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
+  let player = self.player
+  let accepted = self.accepted
+  player.session = match player.session {
+    Playing(_) | Paused(_) as session => {
+      accepted.start.continue_playback(material_limit=PLAYBACK_MATERIAL_LIMIT) catch {
+        ArrangementChanged => raise RestartRequired
+        MaterialLimit => raise TooManyRetainedMaterials
+      }
+      if session is Paused(_) {
+        Paused(accepted)
+      } else {
+        Playing(accepted)
       }
     }
-    Ended(_, position, cycle) => {
-      let accepted = self.admit(score) catch { error => raise Admission(error) }
-      self.session = Ended(accepted, position, cycle)
-    }
-    Empty | Ready(_) => {
-      let accepted = self.admit(score) catch { error => raise Admission(error) }
-      self.session = Ready(accepted)
-    }
+    Ended(_, position, cycle) => Ended(accepted, position, cycle)
+    Empty | Ready(_) => Ready(accepted)
     Fault(reason) => raise Faulted(reason)
   }
 }

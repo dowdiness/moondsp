@@ -17,6 +17,11 @@ import {
 pub fn max_query_window_for(sample_rate~ : Double, block_size~ : Int32) -> @pattern.QueryWindow raise @transport.SetupError
 
 // Errors
+pub(all) suberror ContinueError {
+  ArrangementChanged
+  MaterialLimit
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
   RepeatShorterThanBlock
@@ -26,12 +31,6 @@ pub fn FitError::equal(Self, Self) -> Bool
 pub fn FitError::message(Self) -> String
 pub fn FitError::not_equal(Self, Self) -> Bool
 pub fn FitError::to_repr(Self) -> @debug.Repr
-
-pub(all) suberror PlaybackAdmissionError {
-  ArrangementChanged
-  Unfit(FitError)
-  MaterialLimit
-}
 
 pub(all) suberror PlaybackStartError {
   Unfit(FitError)
@@ -59,7 +58,6 @@ pub struct PatternScheduler {
   // private fields
 }
 pub fn PatternScheduler::PatternScheduler(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@score.Sound) -> PoolId) -> Self raise @transport.SetupError
-pub fn PatternScheduler::accept_playback(Self, PlaybackSnapshot, @transport.Tempo, material_limit~ : Int32) -> Unit raise PlaybackAdmissionError
 pub fn PatternScheduler::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
@@ -111,6 +109,7 @@ pub struct PlaybackStart {
   // private fields
 }
 pub fn PlaybackStart::bpm(Self) -> Double
+pub fn PlaybackStart::continue_playback(Self, material_limit~ : Int32) -> Unit raise ContinueError
 pub fn PlaybackStart::retime(Self) -> Unit
 pub fn PlaybackStart::start(Self) -> Unit
 pub fn PlaybackStart::with_tempo(Self, @transport.Tempo) -> Self raise FitError

@@ -104,12 +104,10 @@ pub fn PatternScheduler::set_tempo(
 }
 
 ///|
-pub(all) suberror PlaybackAdmissionError {
+pub(all) suberror ContinueError {
   /// A song arranged differently cannot replace the playing one without a
   /// restart: its started occurrences would stay silent.
   ArrangementChanged
-  /// The snapshot cannot play at the tempo; see `check_fits`.
-  Unfit(FitError)
   MaterialLimit
 }
 
@@ -171,32 +169,29 @@ pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
 }
 
 ///|
-/// Atomically accept bounded material state and tempo.
-/// Rejection leaves the clock, accepted snapshot, and note deadlines intact.
-/// The limit covers both retained entries and a future repetition's entries.
-pub fn PatternScheduler::accept_playback(
-  self : PatternScheduler,
-  snapshot : PlaybackSnapshot,
-  tempo : @transport.Tempo,
+/// Continue the scheduler's playback with this start's snapshot and tempo,
+/// without rewinding. Refusal leaves the clock, accepted snapshot, and note
+/// deadlines intact. The limit covers both retained entries and a future
+/// repetition's entries.
+pub fn PlaybackStart::continue_playback(
+  self : PlaybackStart,
   material_limit~ : Int32,
-) -> Unit raise PlaybackAdmissionError {
-  guard self.playback_state.continues_as(snapshot.raw) else {
+) -> Unit raise ContinueError {
+  let owner = self.owner
+  guard owner.playback_state.continues_as(self.snapshot.raw) else {
     raise ArrangementChanged
   }
-  self.check_fits(snapshot, tempo) catch {
-    error => raise PlaybackAdmissionError::Unfit(error)
-  }
-  guard self.playback_state.prepare_acceptance(
-      snapshot.raw,
-      @pattern.Rational(self.clock.position_num(), self.clock.position_den()),
+  guard owner.playback_state.prepare_acceptance(
+      self.snapshot.raw,
+      @pattern.Rational(owner.clock.position_num(), owner.clock.position_den()),
       material_limit~,
       restart=false,
     )
     is Some(playback) else {
-    raise PlaybackAdmissionError::MaterialLimit
+    raise MaterialLimit
   }
-  self.retime(tempo)
-  self.playback_state.install_acceptance(playback)
+  owner.retime(self.tempo)
+  owner.playback_state.install_acceptance(playback)
 }
 
 ///|

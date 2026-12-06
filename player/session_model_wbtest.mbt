@@ -116,9 +116,8 @@ fn Model::step(self : Model, op : (Int32, Int32)) -> String? {
 fn model_refusal(error : Error?) -> String? {
   match error {
     None => None
-    Some(AdmissionError::CompiledForShorterBlocks)
-    | Some(UpdateError::Admission(CompiledForShorterBlocks)) => Some("shorter")
-    Some(UpdateError::RestartRequired) => Some("restart")
+    Some(AdmissionError::CompiledForShorterBlocks) => Some("shorter")
+    Some(ReplaceError::RestartRequired) => Some("restart")
     Some(PlayError::NoSong) => Some("nosong")
     Some(other) => Some(@debug.to_string(other))
   }
@@ -136,7 +135,7 @@ fn model_apply(
     raised(() => {
       match kind {
         0 => ignore(player.cue(scores[arg]).start())
-        1 => player.update(scores[arg])
+        1 => player.cue(scores[arg]).replace()
         2 => player.play()
         3 => player.pause()
         _ =>
