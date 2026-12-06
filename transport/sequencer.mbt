@@ -70,7 +70,7 @@ pub struct Sequencer[T] {
   priv mut next : Steps[T]
   priv mut playing : FixedArray[T?]
   priv mut running : Bool
-  priv mut covered : Int64
+  priv mut sample_ticks : Int64
   priv mut step : Int32
   priv mut next_step_distance : Int64
   priv mut frames : Int32
@@ -90,7 +90,7 @@ pub fn[T] Sequencer::Sequencer(
     next: steps,
     playing: steps.published,
     running: false,
-    covered: -1L,
+    sample_ticks: 1L,
     step: 0,
     next_step_distance: 0L,
     frames: 0,
@@ -104,7 +104,7 @@ pub fn[T] Sequencer::Sequencer(
 pub fn[T] Sequencer::start(self : Sequencer[T]) -> Unit {
   self.clock.reset()
   self.running = true
-  self.covered = -1L
+  self.sample_ticks = 1L
   self.frames = 0
   self.read = true
 }
@@ -150,13 +150,14 @@ pub fn[T] Sequencer::begin_block(
   let count = self.playing.length().to_int64()
   let scale = self.clock.scale
   let milli = self.clock.tempo.milli
-  let cycles = floor_div(self.covered, scale)
-  let next = (self.covered - cycles * scale) * count / scale + 1L
+  let played = start - self.sample_ticks
+  let cycles = floor_div(played, scale)
+  let next = (played - cycles * scale) * count / scale + 1L
   self.step = if next == count { 0 } else { next.to_int() }
   self.next_step_distance = next * scale - (start - cycles * scale) * count
   self.sample_distance = milli * count
   self.frames = frames.count
-  self.covered = start + (frames.count.to_int64() - 1L) * milli
+  self.sample_ticks = milli
   self.read = false
   None
 }

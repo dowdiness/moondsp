@@ -123,8 +123,8 @@ A `Steps[T]` holds two tables: the one edits write and the one a block reads.
 `begin_block` copies the edits across, only after an edit, so the block being
 read never changes under it. The sequencer no longer carries its place in the
 steps from block to block: each block finds its first step from the clock (the
-tick of the last sample played, a floor division by the cycle and a division
-by the step), so `play` can switch to steps of any length.
+tick before the block's first sample, a floor division by the cycle and a
+division by the step), so `play` can switch to steps of any length.
 
 **Native.** `scripts/check-native-render-allocations.py` roots every
 `Sequencer` and `Steps` method except the constructors and requires
@@ -165,9 +165,19 @@ and this change ran alternately, three times each, native:
 | 4 hits | 4.78 / 5.14 / 4.01 µs | 11.43 / 9.03 / 8.72 µs |
 | 16 hits | 4.85 / 4.60 / 5.23 µs | 8.76 / 8.76 / 8.84 µs |
 
-Finding the first step from the clock costs about 4 µs a second, about 11 ns a
-block on this host; the 64-bit divisions behind it have no hardware divider
-on a Cortex-M33. Within one run of this change, three runs each:
+These rows include making the steps and the sequencer for each second. A
+throwaway benchmark separated the two, alternating main and this change three
+times on native:
+
+| | main | This change |
+|---|---:|---:|
+| Making the sequencer (and its `Steps`) | 72.09 / 72.63 / 70.77 ns | 168.10 / 158.28 / 172.24 ns |
+| Playing one second on a made sequencer | 3.27 / 3.05 / 2.99 µs | 5.44 / 5.28 / 5.49 µs |
+
+Finding each block's first step from the clock costs about 2.3 µs a second,
+about 6 ns a block, on this host. Its 64-bit divisions are a software routine
+on a Cortex-M33, where the cost is unmeasured. Within one run of this change,
+three runs each:
 
 | Per second of audio | native | wasm-gc |
 |---|---:|---:|
