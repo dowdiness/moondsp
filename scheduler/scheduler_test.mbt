@@ -772,18 +772,17 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
   @debug.assert_eq(pool.active_voice_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 0)
   assert_eq(buffer_abs_sum(left) + buffer_abs_sum(right), 0.0)
-  // The pattern queued next replaces the song: it enters at cycle 1, and the
-  // song's occurrence stops at its own start, cycle 2, before it sounds.
+  // The pattern queued next replaces the song at once, and enters at cycle 1.
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(pattern.looping().unwrap()),
   )
   assert_true(sched.render_block(left, right) is None)
-  @debug.assert_eq(sched.pending_material_change_count(), 2)
+  @debug.assert_eq(sched.pending_material_change_count(), 1)
   // A cycle is 96,000 samples at 120 BPM, 750 blocks.
   for _ in 1..<751 {
     assert_true(sched.render_block(left, right) is None)
   }
-  @debug.assert_eq(sched.pending_material_change_count(), 1)
+  @debug.assert_eq(sched.pending_material_change_count(), 0)
   @debug.assert_eq(sched.active_note_count(), 1)
   for _ in 751..<1501 {
     assert_true(sched.render_block(left, right) is None)

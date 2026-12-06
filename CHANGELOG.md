@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- A snapshot queued with `PatternScheduler::queue_playback_snapshot` that
+  switches between a pattern and a song replaces the playing material at once
+  instead of letting it finish to its next boundary. The player already
+  refuses this switch with `RestartRequired`.
 - Live edits that change a material's period no longer fault the player
   (#432): the replacement's origin is the first transport tick at or after
   its boundary, so origins stay on the clock's grid however many edits
