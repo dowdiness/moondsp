@@ -1,6 +1,6 @@
 # DSP and Authoring — Consolidated Findings
 
-DSP and external-authoring performance work, 2026-04 through 2026-09.
+DSP and external-authoring performance work, 2026-04 through 2026-12.
 Original sources at
 [`docs/performance/` at commit 5a8e495](https://github.com/dowdiness/moondsp/tree/5a8e495e5ba3524ebe856643fd0526eff3440430/docs/performance).
 Targets and toolchains differ by experiment; the comparisons below retain
@@ -206,6 +206,38 @@ Room processed once per playback block, independent of voice count. 128
 frames at 48 kHz: wasm-gc 26.05 µs (0.98 % of 2.667 ms quantum), js 23.71 µs
 (0.89 %), native 19.58 µs (0.73 %). Local focused snapshot, not a worst-case
 AudioWorklet guarantee.
+
+## param-ramp
+
+*Source: 2026-12-06, #450. moon 0.1.20261117, moonc v0.10.21, x86-64 Linux
+(WSL2), release builds; shared-workstation timings.*
+
+On RP2350, a `ParamSmoother` gliding pitch after most strikes raised Sapling
+STRIKE's worst block from 2,765 µs to 3,547 µs, because a glide runs until
+rounding ends it. `ParamRamp` lands after a fixed whole number of samples and
+then rests. `dsp/ramp_benchmark.mbt` times 4096 ticks of a `PhaseStep` at
+48 kHz, resting (3 ms length) and moving from 110 to 880 Hz (1 s length, so
+the ramp moves for every tick):
+
+```sh
+NEW_MOON_MOD=0 moon bench --target native dsp/ramp_benchmark.mbt
+NEW_MOON_MOD=0 moon bench --target wasm-gc dsp/ramp_benchmark.mbt
+```
+
+| 4096 ticks, three runs | native | wasm-gc |
+|---|---|---|
+| `ParamRamp` resting | 27.49 / 28.20 / 27.44 µs | 32.11 / 33.14 / 32.61 µs |
+| `ParamSmoother` resting | 28.57 / 29.22 / 29.27 µs | 32.66 / 33.06 / 33.01 µs |
+| `ParamRamp` moving | 31.42 / 31.80 / 33.53 µs | 43.53 / 42.52 / 44.16 µs |
+| `ParamSmoother` moving | 34.11 / 33.80 / 34.96 µs | 43.68 / 42.45 / 43.15 µs |
+
+Resting, both do one load and one comparison and return the current value
+(checked in the generated C). The native difference changes sign between
+builds: an earlier build of the same code measured the ramp 2–3 % slower in
+5 of 6 runs, in either benchmark order. Moving, the ramp converts its count to a `Double` and
+divides once per tick, which the host absorbs. **Not measured:** RP2350,
+whose Cortex-M33 FPU is single-precision; the STRIKE block cost with
+`ParamRamp` needs a board run.
 
 ## node-runtime-dispatch
 

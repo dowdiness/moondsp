@@ -18,3 +18,29 @@ test "bench/dsp/resting_ramp_vs_smoother" (b : @bench.T) {
     }
   })
 }
+
+///|
+test "bench/dsp/moving_ramp_vs_smoother" (b : @bench.T) {
+  let rate = SampleRate::SampleRate(48000.0)
+  let low = PhaseStep::PhaseStep(110.0, rate)
+  let high = PhaseStep::PhaseStep(880.0, rate)
+  let ramp = ParamRamp(low, length=RampLength::or_abort(1.0, rate))
+  let smoother = ParamSmoother(
+    low,
+    smoothing=SmoothingTime::or_abort(1.0, rate),
+  )
+  b.bench(name="ramp_move_4096", () => {
+    ramp.reset(low)
+    ramp.set_target(high)
+    for _ in 0..<4096 {
+      b.keep(ramp.tick())
+    }
+  })
+  b.bench(name="smoother_move_4096", () => {
+    smoother.reset(low)
+    smoother.set_target(high)
+    for _ in 0..<4096 {
+      b.keep(smoother.tick())
+    }
+  })
+}
