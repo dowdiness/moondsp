@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- A `Reachable` position converts on every clock (#448):
+  `Clock::reachable(position)` is now `@transport.reachable(position)`, and
+  every clock's range ends where a 384 kHz clock's ends, about 100 million
+  cycles. `Clock::sample_at` no longer aborts on a position from another
+  clock. `TickGrid::at_or_after` returns a `Tick`, and playback holds
+  restarted origins as ticks (#453).
 - `@transport.Sequencer(steps, tempo, sample_rate~)` takes a `Steps[T]`
   instead of an `Array[T?]`; `Steps(table[:])` raises `InvalidStepCount`
   (#441). So does `examples/step_hits`' `StepHits`.

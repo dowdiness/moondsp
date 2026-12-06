@@ -87,7 +87,7 @@ pub fn PatternScheduler::check_fits(
     raise RepeatShorterThanBlock
   }
   if snapshot.raw.finite_end() is Some(end_) &&
-    self.clock.reachable(end_) is None {
+    @transport.reachable(end_) is None {
     raise SongEndOutOfRange
   }
 }
@@ -197,7 +197,7 @@ pub fn PatternScheduler::sample_at(
   self : PatternScheduler,
   position : @pattern.Rational,
 ) -> Int64 raise @transport.TimeOutOfRange {
-  guard self.clock.reachable(position) is Some(position) else {
+  guard @transport.reachable(position) is Some(position) else {
     raise @transport.TimeOutOfRange
   }
   self.clock.sample_at(position)
@@ -249,7 +249,7 @@ pub(all) enum SongEnd {
 /// end. Allocates nothing until it is reached.
 pub fn PatternScheduler::song_end(self : PatternScheduler) -> SongEnd {
   guard self.playback_state.finite_end() is Some(end_) &&
-    self.clock.reachable(end_) is Some(reachable) &&
+    @transport.reachable(end_) is Some(reachable) &&
     self.clock.has_reached(reachable) else {
     return Ahead
   }

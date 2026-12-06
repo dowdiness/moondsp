@@ -33,7 +33,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   )
   // Move directly to the last representable sample at 1000 BPM without
   // rendering billions of blocks. The next 128-sample frame overflows ticks.
-  let mut remaining = 9223372036854L
+  let mut remaining = 1152921504606L
   while remaining > 0L {
     let count = if remaining > 2147483647L {
       2147483647
