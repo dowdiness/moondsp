@@ -14,6 +14,8 @@ pub suberror DspValueError {
   InvalidRatio(Double)
   /// Not finite, or negative.
   InvalidStageTime(Double)
+  /// Negative, or longer than 2,147,483,647 samples at the sample rate.
+  InvalidRampTime(Double)
   /// Outside 0 to 1.
   InvalidSustainLevel(Double)
   /// Outside the stable feedback range.
@@ -52,6 +54,10 @@ pub impl Show for DspValueError with fn output(self, logger) {
     InvalidRatio(ratio) => logger.write_string("ratio \{ratio} is not finite")
     InvalidStageTime(seconds) =>
       logger.write_string("stage time \{seconds} s is not finite or negative")
+    InvalidRampTime(seconds) =>
+      logger.write_string(
+        "ramp time \{seconds} s is negative or longer than 2147483647 samples",
+      )
     InvalidSustainLevel(level) =>
       logger.write_string("sustain level \{level} is outside 0 to 1")
     InvalidFeedbackAmount(amount) =>

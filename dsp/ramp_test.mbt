@@ -6,9 +6,42 @@ priv struct Level(Double)
 let level_moves : Ref[Int32] = { val: 0, }
 
 ///|
+/// A weighted mean that misses `target` at keep 0 for some values.
 impl @dsp.Smoothable for Level with fn toward(current, target, keep) {
   level_moves.val += 1
-  Level(keep * current.0 + (1.0 - keep) * target.0)
+  Level(current.0 + (target.0 - current.0) * (1.0 - keep))
+}
+
+///|
+/// A level from -1000 to 1000 in tenths.
+fn level(bits : UInt64) -> Level {
+  Level(((bits % 20001UL).to_double() - 10000.0) / 10.0)
+}
+
+///|
+let ramp_rates : Array[Double] = [1.0, 44100.0, 48000.0, 96000.0]
+
+///|
+/// A length of 0 to 4 whole samples, up to 4 samples, or up to 2000 samples,
+/// at one of `ramp_rates`, and the ticks a ramp of it takes.
+fn ramp_length(bits : UInt64) -> (@dsp.RampLength, Int32) raise {
+  let rate = @dsp.SampleRate(ramp_rates[(bits % 4UL).to_int()])
+  let samples = match bits / 4UL % 3UL {
+    0UL => (bits / 16UL % 5UL).to_double()
+    1UL => (bits / 16UL % 4001UL).to_double() / 1000.0
+    _ => (bits / 16UL % 2000001UL).to_double() / 1000.0
+  }
+  let seconds = samples / rate.hz()
+  (@dsp.RampLength(seconds, rate), @math.ceil(seconds * rate.hz()).to_int())
+}
+
+///|
+fn below(bits : UInt64, ticks : Int32) -> Int32 {
+  if ticks == 0 {
+    0
+  } else {
+    (bits % ticks.to_uint64()).to_int()
+  }
 }
 
 ///|
@@ -16,35 +49,14 @@ impl @dsp.Smoothable for Level with fn toward(current, target, keep) {
 fn rests(ramp : @dsp.ParamRamp[Level], value : Level, ticks : Int32) -> Bool {
   let moves = level_moves.val
   for _ in 0..<ticks {
-    guard ramp.tick() == value else { return false }
+    guard ramp.tick() == value && ramp.current() == value else { return false }
   }
   level_moves.val == moves
 }
 
 ///|
-let ramp_rates : Array[Double] = [1.0, 44100.0, 48000.0, 96000.0]
-
-///|
-/// A length of up to 4 or up to 2000 samples, often fractional, at one of
-/// `ramp_rates`, and the ticks a ramp of it takes.
-fn ramp_length(bits : UInt64) -> (@dsp.StageLength, Int32) raise {
-  let rate = @dsp.SampleRate(ramp_rates[(bits % 4UL).to_int()])
-  let range = if bits / 4UL % 2UL == 0UL { 4001UL } else { 2000001UL }
-  let seconds = (bits / 8UL % range).to_double() / 1000.0 / rate.hz()
-  let samples = seconds * rate.hz()
-  let ticks = @math.ceil(samples).to_int()
-  (@dsp.StageLength(seconds, rate), if ticks < 1 { 1 } else { ticks })
-}
-
-///|
-/// A whole level from -1000 to 1000.
-fn level(bits : UInt64) -> Level {
-  Level((bits % 2001UL).to_double() - 1000.0)
-}
-
-///|
 /// Sets `to` after `ahead` ticks of a ramp toward `first`, then checks that
-/// the ramp reaches `to` on exactly its `ticks`-th tick and stays there.
+/// the ramp reaches `to` after exactly `ticks` ticks and stays there.
 fn[T : @dsp.Smoothable + Eq] lands_after(
   ramp : @dsp.ParamRamp[T],
   first : T,
@@ -52,6 +64,7 @@ fn[T : @dsp.Smoothable + Eq] lands_after(
   ahead : Int32,
   ticks : Int32,
 ) -> Bool {
+  guard first != to else { return true }
   ramp.set_target(first)
   for _ in 0..<ahead {
     ignore(ramp.tick())
@@ -59,13 +72,12 @@ fn[T : @dsp.Smoothable + Eq] lands_after(
   let start = ramp.current()
   ramp.set_target(to)
   guard ramp.target() == to else { return false }
-  for _ in 1..<ticks {
-    let value = ramp.tick()
-    guard start == to || value != to else { return false }
-    guard ramp.current() == value else { return false }
+  for _ in 0..<ticks {
+    guard start == to || ramp.current() != to else { return false }
+    guard ramp.tick() == ramp.current() else { return false }
   }
   for _ in 0..<=ticks {
-    guard ramp.tick() == to && ramp.current() == to else { return false }
+    guard ramp.current() == to && ramp.tick() == to else { return false }
   }
   true
 }
@@ -76,12 +88,11 @@ test "prop: a PhaseStep ramp lands on its target after exactly its length and st
   @qc.quick_check_fn_error((input : (UInt64, UInt64, UInt64, UInt64)) => {
     let (length_bits, from_bits, first_bits, to_bits) = input
     let (length, ticks) = ramp_length(length_bits)
-    let ramp = @dsp.ParamRamp(audible_step(from_bits, rate), length~)
     lands_after(
-      ramp,
+      @dsp.ParamRamp(audible_step(from_bits, rate), length~),
       audible_step(first_bits, rate),
       audible_step(to_bits, rate),
-      (first_bits % ticks.to_uint64()).to_int(),
+      below(first_bits, ticks),
       ticks,
     )
   })
@@ -97,10 +108,10 @@ test "prop: a ramp of your own type lands on its target after exactly its length
       ramp,
       level(first_bits),
       level(to_bits),
-      (first_bits % ticks.to_uint64()).to_int(),
+      below(first_bits, ticks),
       ticks,
     ) &&
-    rests(ramp, level(to_bits), ticks)
+    rests(ramp, ramp.target(), ticks + 1)
   })
 }
 
@@ -133,13 +144,39 @@ test "prop: a ramp moves monotonically in equal steps" {
 }
 
 ///|
+test "prop: setting the same target again changes nothing" {
+  @qc.quick_check_fn_error((input : (UInt64, UInt64, UInt64)) => {
+    let (length_bits, from_bits, to_bits) = input
+    let (length, ticks) = ramp_length(length_bits)
+    let ahead = below(to_bits, 2 * ticks + 1)
+    let play = (again : Bool) => {
+      let ramp = @dsp.ParamRamp(level(from_bits), length~)
+      ramp.set_target(level(to_bits))
+      for _ in 0..<ahead {
+        ignore(ramp.tick())
+      }
+      if again {
+        ramp.set_target(level(to_bits))
+      }
+      let moves = level_moves.val
+      let values = [ramp.current()]
+      for _ in 0..<=ticks {
+        values.push(ramp.tick())
+      }
+      (values, level_moves.val - moves)
+    }
+    play(true) == play(false)
+  })
+}
+
+///|
 test "prop: reset jumps to a value at once and rests there without moving" {
   @qc.quick_check_fn_error((input : (UInt64, UInt64, UInt64, UInt64)) => {
     let (length_bits, from_bits, to_bits, value_bits) = input
     let (length, ticks) = ramp_length(length_bits)
     let ramp = @dsp.ParamRamp(level(from_bits), length~)
     ramp.set_target(level(to_bits))
-    for _ in 0..<(value_bits % ticks.to_uint64()).to_int() {
+    for _ in 0..<below(value_bits, ticks) {
       ignore(ramp.tick())
     }
     let value = level(value_bits)
@@ -148,4 +185,70 @@ test "prop: reset jumps to a value at once and rests there without moving" {
     ramp.target() == value &&
     rests(ramp, value, ticks + 1)
   })
+}
+
+///|
+test "prop: a ramp time is accepted exactly when at least 0 and at most 2147483647 samples, rounded up" {
+  @qc.quick_check_fn(
+    (input : (UInt64, UInt64)) => {
+      let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
+      let seconds = any_double(input.0)
+      let accepted = seconds >= 0.0 &&
+        @math.ceil(seconds * rate.hz()) <= 2147483647.0
+      match (Ok(@dsp.RampLength(seconds, rate)) catch { e => Err(e) }) {
+        Ok(_) => accepted
+        Err(@dsp.InvalidRampTime(rejected)) =>
+          !accepted && rejected.to_string() == seconds.to_string()
+        Err(_) => false
+      }
+    },
+    max_success=1000,
+  )
+}
+
+///|
+test "prop: RampLength::or_abort builds what RampLength builds" {
+  @qc.quick_check_fn_error((bits : UInt64) => {
+    let rate = @dsp.SampleRate(ramp_rates[(bits % 4UL).to_int()])
+    let seconds = (bits / 4UL % 4001UL).to_double() / 1000.0 / rate.hz()
+    let built = @dsp.ParamRamp(
+      Level(0.0),
+      length=@dsp.RampLength(seconds, rate),
+    )
+    let aborting = @dsp.ParamRamp(
+      Level(0.0),
+      length=@dsp.RampLength::or_abort(seconds, rate),
+    )
+    built.set_target(Level(1000.0))
+    aborting.set_target(Level(1000.0))
+    for _ in 0..<8 {
+      guard built.tick() == aborting.tick() else { return false }
+    }
+    true
+  })
+}
+
+///|
+test "a ramp time of 0 or -0 jumps, and 2147483647 samples is the longest" {
+  let rate = @dsp.SampleRate(1.0)
+  for zero in [0.0, -0.0] {
+    let ramp = @dsp.ParamRamp(Level(0.0), length=@dsp.RampLength(zero, rate))
+    ramp.set_target(Level(5.0))
+    assert_true(ramp.current() == Level(5.0))
+  }
+  ignore(@dsp.RampLength(2147483647.0, rate))
+  let past = Ok(@dsp.RampLength(2147483648.0, rate)) catch { e => Err(e) }
+  assert_true(past is Err(@dsp.InvalidRampTime(_)))
+}
+
+///|
+test "panic RampLength::or_abort aborts on a negative time" {
+  ignore(@dsp.RampLength::or_abort(-1.0e-300, @dsp.SampleRate(RATE_HZ)))
+}
+
+///|
+test "panic RampLength::or_abort aborts on a time past 2147483647 samples" {
+  ignore(
+    @dsp.RampLength::or_abort(2147483648.0 / RATE_HZ, @dsp.SampleRate(RATE_HZ)),
+  )
 }

@@ -190,9 +190,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `@dsp.ParamRamp[T]` moves a `Smoothable` value in a straight line to a new
-  target over a `StageLength` (rounded up to whole samples, at least one),
-  lands on it exactly and then rests, costing one comparison per sample:
-  `set_target`, `reset`, `current`, `target` and `tick` (#450).
+  target over a `@dsp.RampLength` of whole samples, lands on it exactly and
+  then rests, costing one comparison per sample: `set_target`, `reset`,
+  `current`, `target` and `tick`. `RampLength(seconds, sample_rate)` rounds
+  up and raises the new `DspValueError::InvalidRampTime` for a negative time
+  or more than 2,147,483,647 samples (#450).
 - `@pitch.MidiNote`, `@dsp.midi_to_hz`, `@dsp.hz_to_midi` and
   `PhaseStep::of_midi(MidiNote, SampleRate)`; `MidiToHz` bindings convert
   through them (#425).
