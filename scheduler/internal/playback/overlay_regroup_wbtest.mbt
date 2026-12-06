@@ -20,8 +20,8 @@ test "regrouping overlay keeps material clocks and publishes current provenance"
     c,
   ]).lower()
   let after = @pattern.PatternDoc::stack(id=new_root, docs=[a, b, c]).lower()
-  let control = PlaybackState()
-  let edited = PlaybackState()
+  let control = PlaybackState(grid=test_grid())
+  let edited = PlaybackState(grid=test_grid())
   for state in [control, edited] {
     state.queue(PlaybackSnapshot::pattern(before.looping().unwrap()))
     state.commit_pending(0L, 1L)
@@ -85,8 +85,8 @@ test "internal metadata changes do not reserve a material replacement" {
       @pattern.PatternDoc::silence(id=id("rest")),
     ]),
   )
-  let control = PlaybackState()
-  let edited = PlaybackState()
+  let control = PlaybackState(grid=test_grid())
+  let edited = PlaybackState(grid=test_grid())
   for state in [control, edited] {
     accept(state, [before], 0)
   }

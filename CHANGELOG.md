@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Live edits that change a material's period no longer fault the player
+  (#432): the replacement's origin is the first transport tick at or after
+  its boundary, so origins stay on the clock's grid however many edits
+  arrive. `@transport.Clock::grid` and `TickGrid::at_or_after` are new.
 - `BlockRefusal::Time(TimeOutOfRange)` is now `BlockRefusal::ClockExhausted`,
   so `Sequencer::begin_block` refuses a block without allocating (#444).
 - `Clock::position`, the `tempo` argument of `Clock::sample_at`, and `Clock`'s
