@@ -74,7 +74,7 @@ test "bench/playback/sourced-query" (b : @bench.T) {
     )
   })
   for dense in [false, true] {
-    let state = PlaybackState()
+    let state = PlaybackState(grid=test_grid())
     state.queue(allocation_bench_snapshot(dense))
     state.commit_pending(0L, 1L)
     b.bench(name=if dense { "dense_600_arcs" } else { "sparse_600_arcs" }, fn() {

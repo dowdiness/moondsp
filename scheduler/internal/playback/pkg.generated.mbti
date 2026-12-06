@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/scheduler/internal/model",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/transport",
 }
 
 // Values
@@ -40,7 +41,7 @@ pub fn PlaybackSourcedEvent::source(Self) -> @pattern.EventWithOrigin[@score.Sco
 pub struct PlaybackState {
   // private fields
 }
-pub fn PlaybackState::PlaybackState() -> Self
+pub fn PlaybackState::PlaybackState(grid~ : @transport.TickGrid) -> Self
 pub fn PlaybackState::commit_pending(Self, Int64, Int64) -> Unit
 pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @pattern.Rational?

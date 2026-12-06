@@ -270,11 +270,14 @@ fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
 pub struct PlaybackState {
   priv mut progress : Progress
   priv mut pending : PlaybackSnapshot?
+  priv grid : @transport.TickGrid
 }
 
 ///|
-pub fn PlaybackState::PlaybackState() -> PlaybackState {
-  { progress: Unstarted, pending: None, }
+pub fn PlaybackState::PlaybackState(
+  grid~ : @transport.TickGrid,
+) -> PlaybackState {
+  { progress: Unstarted, pending: None, grid, }
 }
 
 ///|
@@ -309,7 +312,8 @@ pub fn PlaybackState::commit_pending(
       let local_now = now - snapshot.offset_at(cycle)
       let entries = match self.progress.run() {
         None => snapshot.start_entries()
-        Some(run) => snapshot.reconcile_entries(run.settled_at(now), local_now)
+        Some(run) =>
+          snapshot.reconcile_entries(run.settled_at(now), local_now, self.grid)
       }
       settle_entries(entries, local_now)
       self.progress = PlaybackRun(snapshot, entries, cycle).progress()
@@ -342,7 +346,7 @@ pub fn PlaybackState::prepare_acceptance(
   now : @pattern.Rational,
   material_limit~ : Int32,
 ) -> PlaybackState? {
-  let proposed = PlaybackState()
+  let proposed = PlaybackState(grid=self.grid)
   proposed.progress = self.progress
   proposed.pending = Some(snapshot)
   proposed.commit_pending(now.num, now.den)

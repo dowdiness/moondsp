@@ -24,7 +24,7 @@ test "public transformations of identified material reach playback" {
   ]
   for case in cases {
     let (changed, expected) = case
-    let state = PlaybackState()
+    let state = PlaybackState(grid=test_grid())
     accept(state, [source], 0)
     accept(state, [changed], 1)
     assert_eq(notes(state, 1, 2), expected)
@@ -46,7 +46,7 @@ test "authored Euclid preserves stacked notes timing and child provenance" {
       rhythm=@pattern.EuclidRhythm::new(pulses=1, steps=2).unwrap(),
     )
     .lower()
-  let state = PlaybackState()
+  let state = PlaybackState(grid=test_grid())
   state.queue(PlaybackSnapshot::pattern(snapshot.looping().unwrap()))
   state.commit_pending(0L, 1L)
   let whole = @pattern.TimeSpan(

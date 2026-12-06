@@ -244,6 +244,39 @@ test "prop: a position is reachable exactly when its ticks fit the transport" {
 }
 
 ///|
+test "prop: a grid rounds a position up to the first tick, which converts to the same sample" {
+  let limit = BigInt::from_int64(9223372036854775807L)
+  @qc.quick_check_fn_error((values : (UInt32, Int64, UInt32, UInt32)) => {
+    let (rate, num, den, milli) = values
+    let rate = (rate % 384000U).to_uint64().reinterpret_as_int64() + 1L
+    let scale = rate * 240000L
+    let tempo = millibeats((milli % 1000000U).reinterpret_as_int() + 1)
+    let clock = @transport.Clock::at_start(tempo, rate.to_double())
+    let num = num / 2L
+    let den = den.to_uint64().reinterpret_as_int64() + 1L
+    let position = @pattern.Rational(num, den)
+    let scaled = BigInt::from_int64(num) * BigInt::from_int64(scale)
+    let den_big = BigInt::from_int64(den)
+    let ceil = (scaled + den_big - BigInt::from_int(1)) / den_big
+    match clock.grid().at_or_after(position) {
+      None => assert_true(num < 0L || ceil > limit)
+      Some(tick) => {
+        assert_true(num >= 0L && ceil <= limit)
+        assert_true(tick == @pattern.Rational(ceil.to_int64(), scale))
+        let sample = (p : @pattern.Rational) => {
+          match clock.reachable(p) {
+            Some(reachable) => Some(clock.sample_at(reachable))
+            None => None
+          }
+        }
+        assert_eq(sample(tick), sample(position))
+      }
+    }
+    true
+  })
+}
+
+///|
 test "at 48 kHz and 120 BPM a sixteenth is exactly 6000 samples and a bar 96000" {
   let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
   for step in 0L..<=64L {
