@@ -70,19 +70,12 @@ pub fn Tempo::bpm(self : Tempo) -> Double {
 const BEATS_PER_CYCLE : Int64 = 4L
 
 ///|
-#derive(Eq, Debug)
 pub struct Clock {
   priv mut sample : Int64
   priv mut ticks : Int64
   priv scale : Int64
   priv mut tempo : Tempo
 }
-
-///|
-pub extend Clock with Eq::{not_equal, equal}
-
-///|
-pub extend Clock with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub fn Clock::at_start(
@@ -188,15 +181,6 @@ pub fn Clock::advance(self : Clock, count : UInt32) -> TimeOutOfRange? {
 }
 
 ///|
-pub fn Clock::position(
-  self : Clock,
-  at : Int64,
-) -> @pattern.Rational raise TimeOutOfRange {
-  guard at >= 0L && self.reaches(at) else { raise TimeOutOfRange }
-  @pattern.Rational(self.ticks_at(at), self.scale)
-}
-
-///|
 fn wide_high(a : Int64, b : Int64) -> UInt64 {
   let a = a.reinterpret_as_uint64()
   let b = b.reinterpret_as_uint64()
@@ -299,14 +283,6 @@ fn ceil_div(numerator : Int64, denominator : Int64) -> Int64 {
 }
 
 ///|
-pub fn Clock::sample_at(
-  self : Clock,
-  position : Reachable,
-  tempo? : Tempo,
-) -> Int64 {
-  let milli = match tempo {
-    Some(tempo) => tempo.milli
-    None => self.tempo.milli
-  }
-  self.sample + ceil_div(self.ticks_of(position) - self.ticks, milli)
+pub fn Clock::sample_at(self : Clock, position : Reachable) -> Int64 {
+  self.sample + ceil_div(self.ticks_of(position) - self.ticks, self.tempo.milli)
 }

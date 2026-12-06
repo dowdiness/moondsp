@@ -5,7 +5,7 @@ const MAX_STEPS : Int32 = 65536
 #derive(Eq, Debug)
 pub(all) suberror BlockRefusal {
   OnsetsUnread
-  Time(TimeOutOfRange)
+  ClockExhausted
 }
 
 ///|
@@ -53,8 +53,7 @@ pub fn[T] Sequencer::Sequencer(
 
 ///|
 pub fn[T] Sequencer::start(self : Sequencer[T]) -> Unit {
-  self.clock.sample = 0L
-  self.clock.ticks = 0L
+  self.clock.reset()
   self.running = true
   self.step = 0
   self.next_step_distance = 0L
@@ -71,7 +70,7 @@ pub fn[T] Sequencer::stop(self : Sequencer[T]) -> Unit {
 
 ///|
 pub fn[T] Sequencer::set_tempo(self : Sequencer[T], tempo : Tempo) -> Unit {
-  self.clock.tempo = tempo
+  self.clock.set_tempo(tempo)
 }
 
 ///|
@@ -81,11 +80,8 @@ pub fn[T] Sequencer::begin_block(
 ) -> BlockRefusal? {
   guard self.running else { return None }
   guard self.read else { return Some(OnsetsUnread) }
-  let min = -MAX_TIME - 1L
-  guard self.next_step_distance >= min + self.block_distance &&
-    self.clock.advance(frames.count.reinterpret_as_uint()) is None else {
-    self.frames = 0
-    return Some(Time(TimeOutOfRange))
+  guard self.clock.advance(frames.count.reinterpret_as_uint()) is None else {
+    return Some(ClockExhausted)
   }
   self.read = false
   self.next_step_distance -= self.block_distance

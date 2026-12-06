@@ -1,0 +1,8 @@
+// Run by scripts/check-native-render-allocations.py.
+import {
+  "dowdiness/moondsp/transport",
+}
+
+supported_targets = "-all+native"
+
+pkgtype(kind: "executable")
