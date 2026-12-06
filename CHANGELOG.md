@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `BlockRefusal::Time(TimeOutOfRange)` is now `BlockRefusal::ClockExhausted`,
   so `Sequencer::begin_block` refuses a block without allocating (#444).
+- `Clock::position`, the `tempo` argument of `Clock::sample_at`, and `Clock`'s
+  `Eq` and `Debug` are removed; nothing used them (#445).
 
 - `harmony` takes and gives `@pitch.MidiNote` instead of `Int32` MIDI
   pitches (#425).
@@ -26,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Refusal::OffTempo` carries the `TempoOutOfRange`.
   - One conversion (#438): `Clock::reachable(position)` returns a
     `Reachable` for a position from 0 through the clock's last tick, and
-    `Clock::sample_at(reachable, tempo?)` converts it exactly and cannot
+    `Clock::sample_at(reachable)` converts it exactly and cannot
     fail. `Clock::has_reached` replaces `reached`; `can_reach` is removed.
     A negative position is no longer converted: `reachable` and
     `PatternScheduler::sample_at` refuse it (`Player::sample_at` already
