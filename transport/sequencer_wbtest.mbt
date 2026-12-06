@@ -17,7 +17,7 @@ test "a block past the clock's range is refused and moves nothing" {
   let frames = BlockFrames::BlockFrames(65536)
   for _ in 0..<100000 {
     if sequencer.begin_block(frames) is Some(error) {
-      assert_eq(error, Time(TimeOutOfRange))
+      assert_eq(error, ClockExhausted)
       assert_eq(sequencer.next_onset(), None)
       let after = (
         sequencer.clock.sample(),
@@ -28,7 +28,7 @@ test "a block past the clock's range is refused and moves nothing" {
       // A step due at a refused block's start does not play in it.
       sequencer.next_step_distance = 0L
       let after = (after.0, after.1, 0L)
-      assert_eq(sequencer.begin_block(frames), Some(Time(TimeOutOfRange)))
+      assert_eq(sequencer.begin_block(frames), Some(ClockExhausted))
       assert_eq(sequencer.next_onset(), None)
       assert_true(
         (
@@ -75,7 +75,7 @@ test "prop: a block is refused exactly when the next step's distance would leave
     match sequencer.begin_block(frames) {
       None => assert_true(inside)
       Some(error) => {
-        assert_eq(error, Time(TimeOutOfRange))
+        assert_eq(error, ClockExhausted)
         assert_true(!inside)
         assert_eq(sequencer.next_onset(), None)
         assert_true(

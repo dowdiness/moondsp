@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `BlockRefusal::Time(TimeOutOfRange)` is now `BlockRefusal::ClockExhausted`,
+  so `Sequencer::begin_block` refuses a block without allocating (#444).
+
 - `harmony` takes and gives `@pitch.MidiNote` instead of `Int32` MIDI
   pitches (#425).
 - The transport is the public package `dowdiness/moondsp/transport` (#417),

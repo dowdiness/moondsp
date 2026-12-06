@@ -39,3 +39,6 @@ jobs:
 
       - name: Run browser ABI check
         run: ./scripts/check-browser-abi.sh
+
+      - name: Run native render allocation check
+        run: ./scripts/check-native-render-allocations.py
