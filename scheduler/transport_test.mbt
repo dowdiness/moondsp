@@ -340,10 +340,10 @@ test "material admission rejects before retiming and restart recovers capacity" 
   let next = snapshot("new", 80.0)
   let tempo = @transport.Tempo(60.0)
   assert_true(
-    (Ok(second.prepare_start(next, tempo, material_limit=1).continue_playback()) catch {
+    (Ok(@scheduler.Playback(second, next, tempo, material_limit=1).replace()) catch {
       e => Err(e)
     })
-    is Err(@scheduler.ContinueError::MaterialLimit),
+    is Err(@scheduler.ReplaceError::MaterialLimit),
   )
   assert_eq(second.bpm(), 120.0)
   assert_true(second.cycle_position() == before)
@@ -354,7 +354,7 @@ test "material admission rejects before retiming and restart recovers capacity" 
   assert_true(second.render_block(left, right) is None)
   assert_true(left.get(0) > 0.0)
   @debug.assert_eq(observer.onsets.length(), 1)
-  second.prepare_start(next, tempo, material_limit=1).start()
+  @scheduler.Playback(second, next, tempo, material_limit=1).start()
   assert_eq(second.bpm(), 60.0)
   assert_eq(second.sample_counter(), 0L)
   assert_eq(second.pending_material_change_count(), 0)
@@ -401,32 +401,28 @@ fn rated_song(
 test "a section's rate is content, its occurrences are arrangement" {
   let (sched, _, left, right) = transport_fixture()
   let tempo = @transport.Tempo(120.0)
-  sched
-  .prepare_start(rated_song("a", 1L), tempo, material_limit=8)
-  .continue_playback()
+  @scheduler.Playback(sched, rated_song("a", 1L), tempo, material_limit=8).replace()
   assert_true(sched.render_block(left, right) is None)
   // Playing the section twice as fast continues.
-  sched
-  .prepare_start(rated_song("a", 2L), tempo, material_limit=8)
-  .continue_playback()
+  @scheduler.Playback(sched, rated_song("a", 2L), tempo, material_limit=8).replace()
   // Another length, or another occurrence, is another arrangement.
   let longer = rated_song("a", 2L, length=5L)
   assert_true(
-    (Ok(
-      sched.prepare_start(longer, tempo, material_limit=8).continue_playback(),
-    ) catch {
+    (Ok(@scheduler.Playback(sched, longer, tempo, material_limit=8).replace()) catch {
       e => Err(e)
     })
-    is Err(@scheduler.ContinueError::ArrangementChanged),
+    is Err(@scheduler.ReplaceError::ArrangementChanged),
   )
   let other = rated_song("b", 2L)
   assert_true(
-    (Ok(sched.prepare_start(other, tempo, material_limit=8).continue_playback()) catch {
+    (Ok(@scheduler.Playback(sched, other, tempo, material_limit=8).replace()) catch {
       e => Err(e)
     })
-    is Err(@scheduler.ContinueError::ArrangementChanged),
+    is Err(@scheduler.ReplaceError::ArrangementChanged),
   )
-  ignore(sched.prepare_start(rated_song("b", 2L), tempo, material_limit=8))
+  ignore(
+    @scheduler.Playback(sched, rated_song("b", 2L), tempo, material_limit=8),
+  )
 }
 
 ///|

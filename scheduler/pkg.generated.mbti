@@ -17,11 +17,6 @@ import {
 pub fn max_query_window_for(sample_rate~ : Double, block_size~ : Int32) -> @pattern.QueryWindow raise @transport.SetupError
 
 // Errors
-pub(all) suberror ContinueError {
-  ArrangementChanged
-  MaterialLimit
-}
-
 #derive(Eq, @debug.Debug)
 pub(all) suberror FitError {
   RepeatShorterThanBlock
@@ -32,8 +27,13 @@ pub fn FitError::message(Self) -> String
 pub fn FitError::not_equal(Self, Self) -> Bool
 pub fn FitError::to_repr(Self) -> @debug.Repr
 
-pub(all) suberror PlaybackStartError {
+pub(all) suberror PlaybackError {
   Unfit(FitError)
+  MaterialLimit
+}
+
+pub(all) suberror ReplaceError {
+  ArrangementChanged
   MaterialLimit
 }
 
@@ -71,7 +71,6 @@ pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::pending_material_change_count(Self) -> Int32
-pub fn PatternScheduler::prepare_start(Self, PlaybackSnapshot, @transport.Tempo, material_limit~ : Int32) -> PlaybackStart raise PlaybackStartError
 pub fn PatternScheduler::queue_pattern_snapshot_effect(Self, PlaybackSnapshot, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
 pub fn PatternScheduler::queue_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::queue_song_snapshot_effect(Self, PlaybackSnapshot, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
@@ -95,6 +94,16 @@ pub fn PatternVoiceScope::node(@identity.PatternNodeId) -> Self
 pub fn PatternVoiceScope::not_equal(Self, Self) -> Bool
 pub fn PatternVoiceScope::to_repr(Self) -> @debug.Repr
 
+pub struct Playback {
+  // private fields
+}
+pub fn Playback::Playback(PatternScheduler, PlaybackSnapshot, @transport.Tempo, material_limit~ : Int32) -> Self raise PlaybackError
+pub fn Playback::bpm(Self) -> Double
+pub fn Playback::replace(Self) -> Unit raise ReplaceError
+pub fn Playback::retime(Self) -> Unit
+pub fn Playback::start(Self) -> Unit
+pub fn Playback::with_tempo(Self, @transport.Tempo) -> Self raise FitError
+
 pub struct PlaybackSnapshot {
   // private fields
 }
@@ -104,15 +113,6 @@ pub fn PlaybackSnapshot::material_count(Self) -> Int32
 pub fn[S] PlaybackSnapshot::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent]) -> Self
 pub fn PlaybackSnapshot::query(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]]
 pub fn[C : @song.SongContent] PlaybackSnapshot::song(@song.Song[C], repeat? : Bool) -> Self
-
-pub struct PlaybackStart {
-  // private fields
-}
-pub fn PlaybackStart::bpm(Self) -> Double
-pub fn PlaybackStart::continue_playback(Self) -> Unit raise ContinueError
-pub fn PlaybackStart::retime(Self) -> Unit
-pub fn PlaybackStart::start(Self) -> Unit
-pub fn PlaybackStart::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
 pub struct PoolId {
   // private fields

@@ -104,7 +104,7 @@ pub fn PatternScheduler::set_tempo(
 }
 
 ///|
-pub(all) suberror ContinueError {
+pub(all) suberror ReplaceError {
   /// A song arranged differently cannot replace the playing one without a
   /// restart: its started occurrences would stay silent.
   ArrangementChanged
@@ -112,8 +112,9 @@ pub(all) suberror ContinueError {
 }
 
 ///|
-/// A reusable zero-anchored start, bound to the scheduler that admitted it.
-pub struct PlaybackStart {
+/// A snapshot at a tempo that fits the scheduler it is bound to; it starts
+/// from zero or replaces the scheduler's playback, any number of times.
+pub struct Playback {
   priv owner : PatternScheduler
   priv snapshot : PlaybackSnapshot
   priv tempo : @transport.Tempo
@@ -121,48 +122,48 @@ pub struct PlaybackStart {
 }
 
 ///|
-pub(all) suberror PlaybackStartError {
+pub(all) suberror PlaybackError {
   Unfit(FitError)
   MaterialLimit
 }
 
 ///|
-pub fn PatternScheduler::prepare_start(
-  self : PatternScheduler,
+pub fn Playback::Playback(
+  owner : PatternScheduler,
   snapshot : PlaybackSnapshot,
   tempo : @transport.Tempo,
   material_limit~ : Int32,
-) -> PlaybackStart raise PlaybackStartError {
+) -> Playback raise PlaybackError {
   guard snapshot.material_count() <= material_limit else {
-    raise PlaybackStartError::MaterialLimit
+    raise PlaybackError::MaterialLimit
   }
-  self.check_fits(snapshot, tempo) catch {
-    error => raise PlaybackStartError::Unfit(error)
+  owner.check_fits(snapshot, tempo) catch {
+    error => raise PlaybackError::Unfit(error)
   }
-  { owner: self, snapshot, tempo, material_limit, }
+  { owner, snapshot, tempo, material_limit, }
 }
 
 ///|
-pub fn PlaybackStart::with_tempo(
-  self : PlaybackStart,
+pub fn Playback::with_tempo(
+  self : Playback,
   tempo : @transport.Tempo,
-) -> PlaybackStart raise FitError {
+) -> Playback raise FitError {
   self.owner.check_fits(self.snapshot, tempo)
   { ..self, tempo, }
 }
 
 ///|
-pub fn PlaybackStart::bpm(self : PlaybackStart) -> Double {
+pub fn Playback::bpm(self : Playback) -> Double {
   self.tempo.bpm()
 }
 
 ///|
-pub fn PlaybackStart::retime(self : PlaybackStart) -> Unit {
+pub fn Playback::retime(self : Playback) -> Unit {
   self.owner.retime(self.tempo)
 }
 
 ///|
-pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
+pub fn Playback::start(self : Playback) -> Unit {
   let owner = self.owner
   owner.reset_transport_and_kill_notes()
   owner.clock.set_tempo(self.tempo)
@@ -170,13 +171,11 @@ pub fn PlaybackStart::start(self : PlaybackStart) -> Unit {
 }
 
 ///|
-/// Continue the scheduler's playback with this start's snapshot and tempo,
-/// without rewinding. Refusal leaves the clock, accepted snapshot, and note
+/// Replace the scheduler's playback with this snapshot and tempo, without
+/// rewinding. Refusal leaves the clock, accepted snapshot, and note
 /// deadlines intact. The limit covers both retained entries and a future
 /// repetition's entries.
-pub fn PlaybackStart::continue_playback(
-  self : PlaybackStart,
-) -> Unit raise ContinueError {
+pub fn Playback::replace(self : Playback) -> Unit raise ReplaceError {
   let owner = self.owner
   guard owner.playback_state.continues_as(self.snapshot.raw) else {
     raise ArrangementChanged
@@ -186,11 +185,11 @@ pub fn PlaybackStart::continue_playback(
       @pattern.Rational(owner.clock.position_num(), owner.clock.position_den()),
       material_limit=self.material_limit,
     )
-    is Some(playback) else {
+    is Some(proposed) else {
     raise MaterialLimit
   }
   owner.retime(self.tempo)
-  owner.playback_state.install_acceptance(playback)
+  owner.playback_state.install_acceptance(proposed)
 }
 
 ///|

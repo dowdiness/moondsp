@@ -93,7 +93,7 @@ priv enum Session {
 ///|
 priv struct AcceptedScore {
   score : Score
-  start : @scheduler.PlaybackStart
+  playback : @scheduler.Playback
 }
 
 ///|
@@ -311,7 +311,7 @@ pub fn Performance::right_sample(self : Performance, index : Int32) -> Double {
 
 ///|
 fn Player::begin(self : Player, accepted : AcceptedScore) -> Unit {
-  accepted.start.start()
+  accepted.playback.start()
   self.reverb.reset()
   self.session = Playing(accepted)
 }
@@ -336,7 +336,8 @@ fn Player::admit(
       }
     CallerAnswers => ()
   }
-  let start = self.scheduler.prepare_start(
+  let playback = @scheduler.Playback(
+    self.scheduler,
     score.snapshot,
     score.tempo,
     material_limit=PLAYBACK_MATERIAL_LIMIT,
@@ -344,7 +345,7 @@ fn Player::admit(
     Unfit(error) => raise AdmissionError::Unfit(error)
     MaterialLimit => raise TooManyMaterials
   }
-  { score, start, }
+  { score, playback, }
 }
 
 ///|
@@ -359,7 +360,7 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
   let accepted = self.accepted
   player.session = match player.session {
     Playing(_) | Paused(_) as session => {
-      accepted.start.continue_playback() catch {
+      accepted.playback.replace() catch {
         ArrangementChanged => raise RestartRequired
         MaterialLimit => raise TooManyRetainedMaterials
       }
@@ -384,7 +385,7 @@ pub fn Player::play(self : Player) -> Unit raise PlayError {
     Playing(_) => ()
     Paused(score) => self.session = Playing(score)
     Ready(score) | Ended(score, _, _) => {
-      score.start.start()
+      score.playback.start()
       self.reverb.reset()
       self.session = Playing(score)
     }
@@ -496,9 +497,9 @@ fn AcceptedScore::at_tempo(
   self : AcceptedScore,
   tempo : @transport.Tempo,
 ) -> AcceptedScore raise FitError {
-  let start = self.start.with_tempo(tempo)
-  start.retime()
-  { ..self, start, }
+  let playback = self.playback.with_tempo(tempo)
+  playback.retime()
+  { ..self, playback, }
 }
 
 ///|
@@ -533,7 +534,7 @@ pub fn Player::mode(self : Player) -> ScoreKind? {
 pub fn Player::bpm(self : Player) -> Double {
   match self.session {
     Ready(score) | Playing(score) | Paused(score) | Ended(score, _, _) =>
-      score.start.bpm()
+      score.playback.bpm()
     Empty | Fault(_) => self.scheduler.bpm()
   }
 }

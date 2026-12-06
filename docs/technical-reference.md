@@ -1695,7 +1695,7 @@ when audio opens, from the format the worklet reports in its `ready` message.
 From then on the editor's diagnostic matches the player's verdict before Play.
 
 Source entry counts are checked even while Ready, before publication. For a live
-Update, `PlaybackStart::continue_playback` prepares the proposed tempo,
+Update, `Playback::replace` prepares the proposed tempo,
 deadlines, and reconciled material state before installing any of them. The 256-entry cap
 covers the incoming snapshot as well as accumulated retained entries, not merely
 the latest source or pending count. A rejected edit cannot partially retime

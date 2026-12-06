@@ -19,9 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Player::update` and `UpdateError` are replaced by `Cue::replace`, which
   raises `ReplaceError` (`RestartRequired`, `TooManyRetainedMaterials`,
   `Faulted`). The scheduler's `accept_playback` and `PlaybackAdmissionError`
-  are replaced by `PlaybackStart::continue_playback()`, which uses the
-  material limit its start was prepared with and raises `ContinueError`
-  (`ArrangementChanged`, `MaterialLimit`).
+  are replaced by `Playback::replace()`, which uses the material limit its
+  `Playback` was made with and raises `ReplaceError` (`ArrangementChanged`,
+  `MaterialLimit`).
 - `harmony` takes and gives `@pitch.MidiNote` instead of `Int32` MIDI
   pitches (#425).
 - The transport is the public package `dowdiness/moondsp/transport` (#417),
@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `TempoError` and `PlaybackAdmissionError::Transport`, and the player's
     `TempoError` and `UpdateError::TransportRange` are removed:
     `PatternScheduler::set_tempo` and `Player::set_tempo` raise `FitError`,
-    and `PlaybackStart::retime` cannot fail.
+    and `Playback::retime` cannot fail.
   - `Sequencer::begin_block` returns `BlockRefusal?` (#440): `OnsetsUnread`
     until `next_onset` has returned `None` for the last block, or
     `Time(TimeOutOfRange)`.
@@ -112,10 +112,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preparation and queueing raise instead of returning `Result` (#349 step
   17): `DspHotSwap::queue_swap`, `DspTopologyController::queue_topology_edit(s)`,
   `@scheduler.max_query_window_for`, `PatternScheduler::set_tempo`,
-  `prepare_start`, `check_fits` and `sample_at`,
-  `PlaybackStart::with_tempo` and `retime`, and `Tempo::sample_at_start` and
+  `check_fits` and `sample_at`, the `Playback` constructor,
+  `Playback::with_tempo` and `retime`, and `Tempo::sample_at_start` and
   `span_for_samples`. `HotSwapQueueError`, `GraphTopologyQueueError`,
-  `FitError`, `TempoError` and `PlaybackStartError`
+  `FitError`, `TempoError` and `PlaybackError`
   are `suberror`s. `GraphTopologyQueueError::RecompileRejected` and
   `VoicePoolError::CompileRejected` carry their `GraphCompileError`.
 - One `Tempo`: `@scheduler.Tempo(bpm)` raises `TempoOutOfRange` outside
@@ -182,14 +182,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `block_size`; callers no longer pass buffers, so `BufferSizeMismatch`
   cannot occur. `render` raises `RenderError` (`Admission(AdmissionError)`
   or `Faulted(FaultReason)`), not live-update or transport-command errors.
-- Scheduler `accept_playback` continues playback only; its `restart`
-  argument is removed. `prepare_start` parses a reusable `PlaybackStart`
-  bound to that scheduler, whose `start()` cannot fail. Accepted player
+- `@scheduler.Playback(scheduler, snapshot, tempo, material_limit~)` parses
+  a reusable `Playback` bound to that scheduler, whose `start()` cannot fail. Accepted player
   scores keep this value, including after tempo changes, so Play does not
   repeat admission or carry impossible admission errors. `PlaybackFitError`
   is replaced by `FitError`; scheduler `set_tempo` returns `TempoError`,
   separating static `Unfit(FitError)` from live transport errors.
-- Accepted tempo belongs to `PlaybackStart`; `Score.tempo` and
+- Accepted tempo belongs to `Playback`; `Score.tempo` and
   `Player::sample_at(score, position)` retain the authored tempo. Ended tempo
   changes fit the next accepted score, not the finished snapshot, while still
   retiming sounding notes atomically.

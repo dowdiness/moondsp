@@ -99,7 +99,7 @@ advances 0.5 cycles per second, so a four-step pattern plays quarter notes.
 
 
 Song tempo edits can continue on the browser's existing playback path.
-`PlaybackStart::continue_playback` refuses, with `ArrangementChanged`, a Playing/Paused update arranged
+`Playback::replace` refuses, with `ArrangementChanged`, a Playing/Paused update arranged
 differently: other occurrence ids, starts or ends, another repetition, or a
 switch between pattern and song (ADR-0033). A Ready/Ended Update may select a
 new arrangement without starting it.
@@ -117,12 +117,12 @@ The Player-owner cutover removes the following APIs without compatibility aliase
 `@transport.Tempo(bpm)` validates and normalizes a number, not a running clock's
 representability. Do not replace `validate_bpm` with a pure scalar check followed
 by separate mutations. The mutating operations preflight clocks and active
-deadlines before changing anything. `prepare_start(snapshot, tempo,
-material_limit=limit)` prepares a start against empty retained state; the
-resulting `PlaybackStart::continue_playback()` instead
-continues the current performance, counting retained material. It raises
-`ContinueError::ArrangementChanged` or `MaterialLimit` without changing
-anything.
+deadlines before changing anything. `Playback(scheduler, snapshot, tempo,
+material_limit=limit)` checks a snapshot against empty retained state;
+`Playback::start()` plays it from zero and `Playback::replace()` continues
+the current performance with it, counting retained material. `replace`
+raises `ReplaceError::ArrangementChanged` or `MaterialLimit` without
+changing anything.
 
 Queued snapshots are adopted at the next render-block boundary. After adoption,
 pending material changes wait for their own entry boundaries. Use
@@ -236,7 +236,7 @@ not describe transport activity or whether audio is audible.
 The browser owner limits the score to 256 source and retained material entries.
 `PlaybackSnapshot::material_count()` counts all source entries, including future
 song occurrences, independently of the current play position. The atomic
-`continue_playback` operation also counts old entries waiting for replacement
+`Playback::replace` operation also counts old entries waiting for replacement
 or removal. Capacity returns at their boundaries, or through Restart after the
 new source passes admission. Other scheduler entry points remain unbounded.
 
