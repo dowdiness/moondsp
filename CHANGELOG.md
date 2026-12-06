@@ -189,6 +189,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@dsp.ParamRamp[T]` moves a `Smoothable` value in a straight line to a new
+  target over a `StageLength` (rounded up to whole samples, at least one),
+  lands on it exactly and then rests, costing one comparison per sample:
+  `set_target`, `reset`, `current`, `target` and `tick` (#450).
 - `@pitch.MidiNote`, `@dsp.midi_to_hz`, `@dsp.hz_to_midi` and
   `PhaseStep::of_midi(MidiNote, SampleRate)`; `MidiToHz` bindings convert
   through them (#425).

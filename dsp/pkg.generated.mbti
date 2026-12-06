@@ -232,6 +232,16 @@ pub struct PanPosition {
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
 pub fn PanPosition::or_abort(Double) -> Self
 
+pub struct ParamRamp[T] {
+  // private fields
+}
+pub fn[T] ParamRamp::ParamRamp(T, length~ : StageLength) -> Self[T]
+pub fn[T] ParamRamp::current(Self[T]) -> T
+pub fn[T] ParamRamp::reset(Self[T], T) -> Unit
+pub fn[T] ParamRamp::set_target(Self[T], T) -> Unit
+pub fn[T] ParamRamp::target(Self[T]) -> T
+pub fn[T : Smoothable] ParamRamp::tick(Self[T]) -> T
+
 pub struct ParamSmoother[T] {
   // private fields
 }
