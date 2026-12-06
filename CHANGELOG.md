@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `harmony` takes and gives `@pitch.MidiNote` instead of `Int32` MIDI
+  pitches (#425).
 - The transport is the public package `dowdiness/moondsp/transport` (#417),
   replacing `scheduler/internal/transport`:
   - `@scheduler.Tempo` and `@player.Tempo` are removed; use
@@ -182,6 +184,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@pitch.MidiNote`, `@dsp.midi_to_hz`, `@dsp.hz_to_midi` and
+  `PhaseStep::of_midi(MidiNote, SampleRate)`; `MidiToHz` bindings convert
+  through them (#425).
 - `@transport.Sequencer[T]` plays a repeating cycle of equal steps, each a
   payload or a rest, on its own clock without a graph, voice pool or
   scheduler: `start`, `stop`, `set_tempo`, `begin_block(frames)`, and

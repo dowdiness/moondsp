@@ -184,17 +184,17 @@ fn parse_chord_with_default_octave(
   let voicing = try {
     if !name.is_empty() && name[0] == '{' {
       guard parse_explicit_pitches(name) is Some(pitches) else { return None }
-      @harmony.Voicing(pitches)
+      @harmony.Voicing(pitches.map(pitch => @pitch.MidiNote(pitch)))
     } else {
       guard parse_named_chord(name, default_octave) is Some((root, quality)) else {
         return None
       }
-      quality.voice(root)
+      quality.voice(@pitch.MidiNote(root))
     }
   } catch {
-    @harmony.InvalidVoicing => return None
+    _ => return None
   }
-  Some(voicing.pitches())
+  Some(voicing.pitches().map(pitch => pitch.number()))
 }
 
 ///|

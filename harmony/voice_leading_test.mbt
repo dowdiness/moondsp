@@ -1,16 +1,16 @@
 ///|
 fn voicing(pitches : Array[Int32]) -> @harmony.Voicing raise {
-  @harmony.Voicing(pitches)
+  @harmony.Voicing(pitches.map(n))
 }
 
 ///|
 fn range(low : Int32, high : Int32) -> @harmony.PitchRange raise {
-  @harmony.PitchRange(low, high)
+  @harmony.PitchRange(n(low), n(high))
 }
 
 ///|
 fn all_pitches(voicings : Array[@harmony.Voicing]) -> Array[Array[Int32]] {
-  voicings.map(v => v.pitches())
+  voicings.map(v => numbers(v.pitches()))
 }
 
 ///|
@@ -26,7 +26,7 @@ fn request_error(
 
 ///|
 fn is_range(low : Int32, high : Int32) -> Bool {
-  try @harmony.PitchRange(low, high) catch {
+  try @harmony.PitchRange(n(low), n(high)) catch {
     @harmony.InvalidPitchRange => false
   } noraise {
     _ => true
@@ -43,18 +43,25 @@ test "C to F keeps C and moves 3 semitones, not 15 for root position" {
   let parallel = c4.transition_to(f_major.root_position(4))
   @debug.assert_eq(parallel.displacement, 15)
   let led = c4.lead_to(f_major.voicings(range(48, 84))).unwrap()
-  @debug.assert_eq(led.target.pitches(), [60, 65, 69])
-  @debug.assert_eq(led.moves, [Keep(60), Move(64, 65), Move(67, 69)])
+  @debug.assert_eq(numbers(led.target.pitches()), [60, 65, 69])
+  @debug.assert_eq(led.moves, [
+    Keep(n(60)),
+    Move(n(64), n(65)),
+    Move(n(67), n(69)),
+  ])
   @debug.assert_eq(led.displacement, 3)
 }
 
 ///|
-test "a pitch range lies within MIDI and does not run backwards" {
-  @debug.assert_eq(is_range(0, 127), true)
-  @debug.assert_eq(is_range(60, 60), true)
-  @debug.assert_eq(is_range(-1, 60), false)
-  @debug.assert_eq(is_range(60, 128), false)
-  @debug.assert_eq(is_range(61, 60), false)
+test "prop: a pitch range is exactly two notes that do not run backwards" {
+  @qc.quick_check_fn(
+    (input : (Int32, Int32)) => {
+      let low = (input.0 % 128).abs()
+      let high = if input.1 % 2 == 0 { low } else { (input.1 % 128).abs() }
+      is_range(low, high) == (low <= high)
+    },
+    max_success=1000,
+  )
 }
 
 ///|
@@ -155,13 +162,13 @@ test "an omitted tone is the only chord tone left out" {
   let without_fifth = c9.voicings(range(48, 72), omit=@harmony.PitchClass(7))
   guard without_fifth is [_, ..] else { fail("C9 without G should fit") }
   for v in without_fifth {
-    let classes = v.pitches().map(pitch => pitch % 12)
+    let classes = v.pitches().map(pitch => pitch.number() % 12)
     classes.sort()
     @debug.assert_eq(classes, [0, 2, 4, 10])
   }
   // Without an omission every tone sounds.
   for v in c9.voicings(range(36, 84)) {
-    let classes = v.pitches().map(pitch => pitch % 12)
+    let classes = v.pitches().map(pitch => pitch.number() % 12)
     classes.sort()
     @debug.assert_eq(classes, [0, 2, 4, 7, 10])
   }
@@ -172,17 +179,27 @@ test "a larger target adds the voice that leaves the least displacement" {
   // Keep G; of the three ways to pair C and E with B, D and F, adding D
   // moves least: C to B and E to F.
   let t = voicing([60, 64, 67]).transition_to(voicing([59, 62, 65, 67]))
-  @debug.assert_eq(t.moves, [Move(60, 59), Move(64, 65), Keep(67), Add(62)])
+  @debug.assert_eq(t.moves, [
+    Move(n(60), n(59)),
+    Move(n(64), n(65)),
+    Keep(n(67)),
+    Add(n(62)),
+  ])
   @debug.assert_eq(t.displacement, 2)
   let grow = voicing([60]).transition_to(voicing([55, 60, 64, 67]))
-  @debug.assert_eq(grow.moves, [Keep(60), Add(55), Add(64), Add(67)])
+  @debug.assert_eq(grow.moves, [Keep(n(60)), Add(n(55)), Add(n(64)), Add(n(67))])
   @debug.assert_eq(grow.displacement, 0)
 }
 
 ///|
 test "a smaller target removes the voice that leaves the least displacement" {
   let t = voicing([59, 62, 65, 67]).transition_to(voicing([60, 64, 67]))
-  @debug.assert_eq(t.moves, [Move(59, 60), Remove(62), Move(65, 64), Keep(67)])
+  @debug.assert_eq(t.moves, [
+    Move(n(59), n(60)),
+    Remove(n(62)),
+    Move(n(65), n(64)),
+    Keep(n(67)),
+  ])
   @debug.assert_eq(t.displacement, 2)
 }
 
@@ -190,19 +207,24 @@ test "a smaller target removes the voice that leaves the least displacement" {
 test "doubled pitch classes lead as separate voices" {
   // Both Cs are voices: the upper one is a common tone, the lower one moves.
   let t = voicing([48, 60, 64, 67]).transition_to(voicing([53, 60, 65, 69]))
-  @debug.assert_eq(t.moves, [Move(48, 53), Keep(60), Move(64, 65), Move(67, 69)])
+  @debug.assert_eq(t.moves, [
+    Move(n(48), n(53)),
+    Keep(n(60)),
+    Move(n(64), n(65)),
+    Move(n(67), n(69)),
+  ])
   @debug.assert_eq(t.displacement, 8)
   let same = voicing([48, 60, 64]).transition_to(voicing([48, 60, 64]))
-  @debug.assert_eq(same.moves, [Keep(48), Keep(60), Keep(64)])
+  @debug.assert_eq(same.moves, [Keep(n(48)), Keep(n(60)), Keep(n(64))])
   @debug.assert_eq(same.displacement, 0)
 }
 
 ///|
 test "on equal displacement the higher voice is added or removed" {
   let up = voicing([60]).transition_to(voicing([58, 62]))
-  @debug.assert_eq(up.moves, [Move(60, 58), Add(62)])
+  @debug.assert_eq(up.moves, [Move(n(60), n(58)), Add(n(62))])
   let down = voicing([58, 62]).transition_to(voicing([60]))
-  @debug.assert_eq(down.moves, [Move(58, 60), Remove(62)])
+  @debug.assert_eq(down.moves, [Move(n(58), n(60)), Remove(n(62))])
 }
 
 ///|

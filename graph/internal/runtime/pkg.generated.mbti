@@ -9,7 +9,6 @@ import {
 }
 
 // Values
-pub fn midi_to_hz(Double) -> Double
 
 // Errors
 

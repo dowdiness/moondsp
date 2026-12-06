@@ -11,30 +11,32 @@ test "pitch classes are enharmonic semitones that wrap at the octave" {
 }
 
 ///|
+let quality_cases : Array[(@harmony.ChordQuality, Array[Int32])] = [
+  (Major, [0, 4, 7]),
+  (Minor, [0, 3, 7]),
+  (Diminished, [0, 3, 6]),
+  (Augmented, [0, 4, 8]),
+  (Sus2, [0, 2, 7]),
+  (Sus4, [0, 5, 7]),
+  (Major6, [0, 4, 7, 9]),
+  (Minor6, [0, 3, 7, 9]),
+  (Dominant7, [0, 4, 7, 10]),
+  (Major7, [0, 4, 7, 11]),
+  (Minor7, [0, 3, 7, 10]),
+  (MinorMajor7, [0, 3, 7, 11]),
+  (HalfDiminished7, [0, 3, 6, 10]),
+  (Diminished7, [0, 3, 6, 9]),
+  (Augmented7, [0, 4, 8, 10]),
+  (Dominant7Sus4, [0, 5, 7, 10]),
+  (Add9, [0, 4, 7, 14]),
+  (Dominant9, [0, 4, 7, 10, 14]),
+  (Major9, [0, 4, 7, 11, 14]),
+  (Minor9, [0, 3, 7, 10, 14]),
+]
+
+///|
 test "chord qualities stack semitones above the root" {
-  let cases : Array[(@harmony.ChordQuality, Array[Int32])] = [
-    (Major, [0, 4, 7]),
-    (Minor, [0, 3, 7]),
-    (Diminished, [0, 3, 6]),
-    (Augmented, [0, 4, 8]),
-    (Sus2, [0, 2, 7]),
-    (Sus4, [0, 5, 7]),
-    (Major6, [0, 4, 7, 9]),
-    (Minor6, [0, 3, 7, 9]),
-    (Dominant7, [0, 4, 7, 10]),
-    (Major7, [0, 4, 7, 11]),
-    (Minor7, [0, 3, 7, 10]),
-    (MinorMajor7, [0, 3, 7, 11]),
-    (HalfDiminished7, [0, 3, 6, 10]),
-    (Diminished7, [0, 3, 6, 9]),
-    (Augmented7, [0, 4, 8, 10]),
-    (Dominant7Sus4, [0, 5, 7, 10]),
-    (Add9, [0, 4, 7, 14]),
-    (Dominant9, [0, 4, 7, 10, 14]),
-    (Major9, [0, 4, 7, 11, 14]),
-    (Minor9, [0, 3, 7, 10, 14]),
-  ]
-  for case in cases {
+  for case in quality_cases {
     @debug.assert_eq(case.0.intervals(), case.1)
   }
 }
@@ -155,49 +157,81 @@ fn pitches(
   try voice() catch {
     @harmony.InvalidVoicing => None
   } noraise {
-    voicing => Some(voicing.pitches())
+    voicing => Some(numbers(voicing.pitches()))
   }
 }
 
 ///|
-test "chords voice upward from a root MIDI pitch within 0 to 127" {
-  @debug.assert_eq(
-    pitches(() => @harmony.ChordQuality::Minor7.voice(59)),
-    Some([59, 62, 66, 69]),
-  )
-  @debug.assert_eq(
-    pitches(() => @harmony.ChordQuality::Major9.voice(113)),
-    Some([113, 117, 120, 124, 127]),
-  )
-  @debug.assert_eq(
-    pitches(() => @harmony.ChordQuality::Major9.voice(114)),
-    None,
-  )
-  @debug.assert_eq(pitches(() => @harmony.ChordQuality::Major.voice(-1)), None)
-  // Octave -1 starts at MIDI 0, so C4 is middle C, MIDI 60.
-  @debug.assert_eq(
-    pitches(() => chord(0, Major).root_position(4)),
-    Some([60, 64, 67]),
-  )
-  @debug.assert_eq(
-    pitches(() => chord(11, Diminished).root_position(3)),
-    Some([59, 62, 65]),
-  )
-  @debug.assert_eq(
-    pitches(() => chord(0, Major).root_position(-1)),
-    Some([0, 4, 7]),
-  )
-  @debug.assert_eq(pitches(() => chord(0, Major).root_position(-2)), None)
+fn n(number : Int32) -> @pitch.MidiNote {
+  @pitch.MidiNote::or_abort(number)
 }
 
 ///|
-test "voicings are strictly ascending MIDI pitches 0 to 127 that they own" {
-  let source = [0, 60, 127]
-  let voicing = @harmony.Voicing(source)
-  source[0] = 1
-  voicing.pitches()[1] = 61
-  @debug.assert_eq(voicing.pitches(), [0, 60, 127])
-  for invalid in [[], [-1, 60], [60, 128], [60, 60], [63, 60]] {
-    @debug.assert_eq(pitches(() => @harmony.Voicing(invalid)), None)
+fn numbers(notes : Array[@pitch.MidiNote]) -> Array[Int32] {
+  notes.map(note => note.number())
+}
+
+///|
+/// `root` plus each of `intervals`, or `None` when one is above 127.
+fn stacked(root : Int32, intervals : Array[Int32]) -> Array[Int32]? {
+  let stack = intervals.map(interval => root + interval)
+  if root >= 0 && stack.all(pitch => pitch <= 127) {
+    Some(stack)
+  } else {
+    None
   }
+}
+
+///|
+test "prop: a quality voices its intervals upward from a root note" {
+  @qc.quick_check_fn(
+    (input : (Int32, Int32)) => {
+      let (quality, intervals) = quality_cases[(input.0 % 20).abs()]
+      let root = (input.1 % 128).abs()
+      pitches(() => quality.voice(n(root))) == stacked(root, intervals)
+    },
+    max_success=1000,
+  )
+}
+
+///|
+test "prop: root position voices from the root in its octave, C4 at 60" {
+  @qc.quick_check_fn(
+    (input : (Int32, Int32, Int32)) => {
+      let (quality, intervals) = quality_cases[(input.0 % 20).abs()]
+      let root = (input.1 % 12).abs()
+      let octave = (input.2 % 14).abs() - 3
+      pitches(() => chord(root, quality).root_position(octave)) ==
+      stacked(12 * (octave + 1) + root, intervals)
+    },
+    max_success=1000,
+  )
+}
+
+///|
+test "prop: a voicing is exactly some strictly ascending notes, which it owns" {
+  @qc.quick_check_fn(
+    (input : (Bool, Array[Int32])) => {
+      let (ascending, raw) = input
+      let ints = raw.map(number => (number % 128).abs())
+      if ascending {
+        ints.sort()
+      }
+      let strictly = ints.length() > 0 &&
+        (1).until(ints.length()).all(i => ints[i - 1] < ints[i])
+      let notes = ints.map(n)
+      match pitches(() => @harmony.Voicing(notes)) {
+        None => !strictly
+        Some(got) => {
+          let voicing = @harmony.Voicing(notes) catch { _ => return false }
+          if notes.length() > 0 {
+            notes[0] = n(127 - ints[0])
+            voicing.pitches()[0] = n(127 - ints[0])
+          }
+          strictly && got == ints && numbers(voicing.pitches()) == got
+        }
+      }
+    },
+    max_success=1000,
+  )
 }

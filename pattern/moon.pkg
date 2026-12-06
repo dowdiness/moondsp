@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/pitch",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
   "moonbitlang/core/math",

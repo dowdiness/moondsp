@@ -1,8 +1,7 @@
 # Harmony vocabulary
 
 `harmony` names chords structurally: pitch classes, chord qualities, chords,
-keys and voicings. It is a leaf package with no DSP, hardware, browser or
-scheduler detail. `pattern`'s chord notation (`Cmaj7`, `{60,64,67}`) parses
+keys and voicings. `pattern`'s chord notation (`Cmaj7`, `{60,64,67}`) parses
 into the same qualities and voicings.
 
 ## Identity and voiced pitches are separate
@@ -14,8 +13,6 @@ remember which chord it came from. One chord has many voicings.
 - Pitch classes are unspelled: C# and Db are both 1. Spelling belongs to
   notation.
 - MIDI octaves start at octave -1, so C4 is middle C, MIDI 60.
-- Voicings are strictly ascending MIDI pitches from 0 to 127; anything else
-  raises `InvalidVoicing`.
 - Scale degrees run from 1 to 7, in major or natural minor keys.
 
 ```mbt check
@@ -23,10 +20,12 @@ remember which chord it came from. One chord has many voicings.
 test "one chord, two voicings" {
   let c_major = @harmony.Chord(@harmony.PitchClass(0), Major)
   let close = c_major.root_position(3)
-  let open = @harmony.Voicing([48, 55, 64, 72])
-  @debug.assert_eq(close.pitches(), [48, 52, 55])
+  let open = @harmony.Voicing(
+    [48, 55, 64, 72].map(pitch => @pitch.MidiNote(pitch)),
+  )
+  @debug.assert_eq(close.pitches().map(pitch => pitch.number()), [48, 52, 55])
   @debug.assert_eq(
-    open.pitches().map(pitch => @harmony.PitchClass(pitch)),
+    open.pitches().map(pitch => @harmony.PitchClass(pitch.number())),
     [0, 7, 4, 0].map(semitone => @harmony.PitchClass(semitone)),
   )
 }
@@ -52,7 +51,7 @@ fn ChordButtons::press(self : ChordButtons, button : Int32) -> Array[Int32]? {
   try chord.root_position(self.octave) catch {
     @harmony.InvalidVoicing => None
   } noraise {
-    voicing => Some(voicing.pitches())
+    voicing => Some(voicing.pitches().map(pitch => pitch.number()))
   }
 }
 
@@ -80,8 +79,7 @@ optional bass tone (an inversion), an optional omitted tone, and spacing:
 triad. Every other chord tone sounds exactly once. A range too narrow for the
 chord has no voicing. A bass or omission that is not a chord tone, a bass
 that is also omitted, or `Drop2` with fewer than three sounding tones raises
-`VoicingRequestError`. A `PitchRange` is checked
-once when it is made: it lies within MIDI 0 to 127 and does not run backwards.
+`VoicingRequestError`.
 
 `Voicing::transition_to` plans the move from one voicing to another as a
 `Keep`, `Move`, `Add` or `Remove` per voice. Common tones are kept, as many
@@ -124,7 +122,9 @@ fn progression(
 ///|
 fn mini(voicings : Array[@harmony.Voicing]) -> String {
   voicings
-  .map(v => "{" + v.pitches().map(pitch => pitch.to_string()).join(",") + "}")
+  .map(v => {
+    "{" + v.pitches().map(pitch => pitch.number().to_string()).join(",") + "}"
+  })
   .join(" ")
 }
 
@@ -157,14 +157,22 @@ test "four strategies for C Am F G7" {
   let parallel = progression(c4, rest, (_, chord) => chord.root_position(3))
   // B: the nearest close voicing in a two-octave window.
   let nearest = progression(c4, rest, (from, chord) => {
-    from.lead_to(chord.voicings(@harmony.PitchRange(52, 76))).unwrap().target
+    from
+    .lead_to(
+      chord.voicings(
+        @harmony.PitchRange(@pitch.MidiNote(52), @pitch.MidiNote(76)),
+      ),
+    )
+    .unwrap().target
   })
   // C: open drop-2 voicings with the bass on the root, preferring common
   // tones; it starts from C's own drop-2 voicing.
-  let open_start = @harmony.Voicing([48, 55, 64])
+  let open_start = @harmony.Voicing(
+    [48, 55, 64].map(pitch => @pitch.MidiNote(pitch)),
+  )
   let open = progression(open_start, rest, (from, chord) => {
     let candidates = chord.voicings(
-      @harmony.PitchRange(36, 76),
+      @harmony.PitchRange(@pitch.MidiNote(36), @pitch.MidiNote(76)),
       bass=chord.root,
       spacing=Drop2,
     )
@@ -181,12 +189,19 @@ test "four strategies for C Am F G7" {
   @debug.assert_eq(mini(open), "{48,55,64} {45,52,60} {41,48,57} {43,50,53,59}")
   // D, recommended: the root in the bass register under B's nearest close
   // voices.
-  let split_start = @harmony.Voicing([36, ..c4.pitches()])
+  let split_start = @harmony.Voicing([@pitch.MidiNote(36), ..c4.pitches()])
   let split = progression(split_start, rest, (from, chord) => {
     let upper = @harmony.Voicing(from.pitches()[1:].to_owned())
-    let led = upper.lead_to(chord.voicings(@harmony.PitchRange(52, 76)))
+    let led = upper.lead_to(
+      chord.voicings(
+        @harmony.PitchRange(@pitch.MidiNote(52), @pitch.MidiNote(76)),
+      ),
+    )
     @harmony.Voicing(
-      [chord.root.semitone() + 36, ..led.unwrap().target.pitches()],
+      [
+        @pitch.MidiNote(chord.root.semitone() + 36),
+        ..led.unwrap().target.pitches(),
+      ],
     )
   })
   @debug.assert_eq(

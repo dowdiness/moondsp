@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/dsp"
 
 import {
+  "dowdiness/moondsp/pitch",
   "moonbitlang/core/debug",
 }
 
@@ -13,6 +14,8 @@ pub fn effective_sample_count(DspContext, AudioBuffer) -> Int32
 pub fn envelope_gain_sample(Double, Double, Double) -> Double
 
 pub fn[T : FilterSym] exit_deliverable() -> T
+
+pub fn hz_to_midi(Double) -> Double
 
 pub fn is_cutoff_frequency(Double, SampleRate) -> Bool
 
@@ -37,6 +40,8 @@ pub fn is_sustain_level(Double) -> Bool
 pub fn[T : ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
+
+pub fn midi_to_hz(Double) -> Double
 
 pub fn mixdown_sample(Double, Double) -> Double
 
@@ -243,6 +248,7 @@ pub struct PhaseStep {
 }
 pub fn PhaseStep::PhaseStep(Double, SampleRate) -> Self raise DspValueError
 pub fn PhaseStep::freq_hz(Self, SampleRate) -> Double
+pub fn PhaseStep::of_midi(@pitch.MidiNote, SampleRate) -> Self
 pub fn PhaseStep::or_abort(Double, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double

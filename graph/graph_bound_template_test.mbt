@@ -260,6 +260,45 @@ test "prop: a binding's default is its target's authored value in score units" {
 }
 
 ///|
+test "prop: MidiToHz converts score values as @dsp.midi_to_hz" {
+  @qc.quick_check_fn(
+    (bits : Int32) => {
+      let pitch = bits.to_double() / 1000.0
+      @graph.ControlUnit::MidiToHz.convert(pitch) == @dsp.midi_to_hz(pitch)
+    },
+    max_success=1000,
+  )
+}
+
+///|
+test "prop: a MidiToHz binding's default is its frequency as @dsp.hz_to_midi" {
+  @qc.quick_check_fn((bits : Int32) => {
+    let gen = ChannelsGen(bits)
+    let hz = gen.between(20.0, 20000.0)
+    let scale = gen.between(0.5, 2.0)
+    let document = @graph.GraphDocument::of([
+      ("osc", @graph.DspNode::oscillator(Sine, hz)),
+      ("out", @graph.DspNode::output("osc")),
+    ]) catch {
+      _ => return false
+    }
+    let graph = @graph.AnalyzedGraph::analyze(document)
+    let template = @graph.BoundTemplate::of(graph, [
+      @graph.ControlBinding::graph(
+        key=0,
+        node="osc",
+        param=Frequency,
+        unit=MidiToHz,
+        scale~,
+      ),
+    ]) catch {
+      _ => return false
+    }
+    template.bindings().default_value(0) == Some(@dsp.hz_to_midi(hz / scale))
+  })
+}
+
+///|
 test "a gate opens its envelope when eliminated nodes are positioned before it" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let document = (level : Array[(String, @graph.DspNode)]) => {

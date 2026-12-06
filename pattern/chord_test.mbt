@@ -131,7 +131,12 @@ test "every quality name parses to its quality" {
     let (name, quality) = entry
     @debug.assert_eq(
       @pattern.parse_chord("C" + name),
-      Some(quality.voice(60).pitches()),
+      Some(
+        quality
+        .voice(@pitch.MidiNote(60))
+        .pitches()
+        .map(pitch => pitch.number()),
+      ),
     )
   }
 }

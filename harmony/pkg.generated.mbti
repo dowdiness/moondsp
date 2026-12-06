@@ -2,6 +2,7 @@
 package "dowdiness/moondsp/harmony"
 
 import {
+  "dowdiness/moondsp/pitch",
   "moonbitlang/core/debug",
 }
 
@@ -58,7 +59,7 @@ pub(all) enum ChordQuality {
   Minor9
 }
 pub fn ChordQuality::intervals(Self) -> Array[Int32]
-pub fn ChordQuality::voice(Self, Int32) -> Voicing raise InvalidVoicing
+pub fn ChordQuality::voice(Self, @pitch.MidiNote) -> Voicing raise InvalidVoicing
 
 #derive(Eq, @debug.Debug)
 pub struct Key {
@@ -85,10 +86,10 @@ pub fn PitchClass::transpose(Self, Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct PitchRange {
-  low : Int32
-  high : Int32
+  low : @pitch.MidiNote
+  high : @pitch.MidiNote
 }
-pub fn PitchRange::PitchRange(Int32, Int32) -> Self raise InvalidPitchRange
+pub fn PitchRange::PitchRange(@pitch.MidiNote, @pitch.MidiNote) -> Self raise InvalidPitchRange
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Spacing {
@@ -105,19 +106,19 @@ pub struct Transition {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceMove {
-  Keep(Int32)
-  Move(Int32, Int32)
-  Add(Int32)
-  Remove(Int32)
+  Keep(@pitch.MidiNote)
+  Move(@pitch.MidiNote, @pitch.MidiNote)
+  Add(@pitch.MidiNote)
+  Remove(@pitch.MidiNote)
 }
 
 #derive(Eq, @debug.Debug)
 pub struct Voicing {
   // private fields
 }
-pub fn Voicing::Voicing(Array[Int32]) -> Self raise InvalidVoicing
+pub fn Voicing::Voicing(Array[@pitch.MidiNote]) -> Self raise InvalidVoicing
 pub fn Voicing::lead_to(Self, Array[Self], cost? : (Transition) -> Int32) -> Transition?
-pub fn Voicing::pitches(Self) -> Array[Int32]
+pub fn Voicing::pitches(Self) -> Array[@pitch.MidiNote]
 pub fn Voicing::transition_to(Self, Self) -> Transition
 
 // Type aliases

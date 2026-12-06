@@ -176,25 +176,22 @@ pub fn Key::seventh(self : Key, degree : Int32) -> Chord? {
 }
 
 ///|
-/// Actual pitches to play: strictly ascending MIDI notes from 0 to 127.
-/// A voicing does not remember which chord it came from.
+/// Actual pitches to play. A voicing does not remember which chord it came
+/// from.
 #derive(Eq, Debug)
 pub struct Voicing {
-  priv pitches : Array[Int32]
+  priv pitches : Array[@pitch.MidiNote]
 }
 
 ///|
-/// Pitches that are empty, out of 0 to 127, or not strictly ascending.
 #derive(Debug)
 pub(all) suberror InvalidVoicing
 
 ///|
-pub fn Voicing::Voicing(pitches : Array[Int32]) -> Voicing raise InvalidVoicing {
-  guard pitches is [first, ..] &&
-    first >= 0 &&
-    pitches[pitches.length() - 1] <= 127 else {
-    raise InvalidVoicing
-  }
+pub fn Voicing::Voicing(
+  pitches : Array[@pitch.MidiNote],
+) -> Voicing raise InvalidVoicing {
+  guard pitches is [_, ..] else { raise InvalidVoicing }
   for i in 1..<pitches.length() {
     guard pitches[i - 1] < pitches[i] else { raise InvalidVoicing }
   }
@@ -202,25 +199,33 @@ pub fn Voicing::Voicing(pitches : Array[Int32]) -> Voicing raise InvalidVoicing 
 }
 
 ///|
-pub fn Voicing::pitches(self : Voicing) -> Array[Int32] {
+pub fn Voicing::pitches(self : Voicing) -> Array[@pitch.MidiNote] {
   self.pitches.copy()
 }
 
 ///|
-/// Voices the quality upward from a root MIDI pitch.
 pub fn ChordQuality::voice(
   self : ChordQuality,
-  root : Int32,
+  root : @pitch.MidiNote,
 ) -> Voicing raise InvalidVoicing {
-  Voicing(self.intervals().map(interval => root + interval))
+  Voicing(
+    self
+    .intervals()
+    .map(interval => {
+      @pitch.MidiNote(root.number() + interval) catch {
+        _ => raise InvalidVoicing
+      }
+    }),
+  )
 }
 
 ///|
-/// Voices the chord upward from its root in a MIDI octave, where octave -1
-/// starts at MIDI 0 and C4 is 60.
 pub fn Chord::root_position(
   self : Chord,
   octave : Int32,
 ) -> Voicing raise InvalidVoicing {
-  self.quality.voice((octave + 1) * 12 + self.root.semitone())
+  let root = @pitch.MidiNote((octave + 1) * 12 + self.root.semitone()) catch {
+    _ => raise InvalidVoicing
+  }
+  self.quality.voice(root)
 }

@@ -1,22 +1,20 @@
 ///|
-/// An inclusive span of MIDI pitches, from 0 to 127.
 #derive(Eq, Debug)
 pub struct PitchRange {
-  low : Int32
-  high : Int32
+  low : @pitch.MidiNote
+  high : @pitch.MidiNote
 }
 
 ///|
-/// A `low` or `high` outside 0 to 127, or `low` above `high`.
 #derive(Eq, Debug)
 pub(all) suberror InvalidPitchRange
 
 ///|
 pub fn PitchRange::PitchRange(
-  low : Int32,
-  high : Int32,
+  low : @pitch.MidiNote,
+  high : @pitch.MidiNote,
 ) -> PitchRange raise InvalidPitchRange {
-  guard 0 <= low && low <= high && high <= 127 else { raise InvalidPitchRange }
+  guard low <= high else { raise InvalidPitchRange }
   { low, high, }
 }
 
@@ -84,14 +82,14 @@ pub fn Chord::voicings(
         pitches[pitches.length() - 2] -= 12
         pitches.sort()
       }
-      guard pitches[0] >= range.low &&
-        pitches[pitches.length() - 1] <= range.high else {
+      guard pitches[0] >= range.low.number() &&
+        pitches[pitches.length() - 1] <= range.high.number() else {
         continue
       }
       guard bass is None || bass == Some(PitchClass(pitches[0])) else {
         continue
       }
-      found.push({ pitches, })
+      found.push({ pitches: pitches.map(@pitch.MidiNote::or_abort), })
     }
   }
   // Every voicing has as many pitches, so this is lowest pitches first.
@@ -103,14 +101,14 @@ pub fn Chord::voicings(
 const NO_PAIRING : Int32 = 2147483647
 
 ///|
-/// What happens to one voice between two voicings, in MIDI pitches.
+/// What happens to one voice between two voicings.
 #derive(Eq, Debug)
 pub(all) enum VoiceMove {
-  Keep(Int32)
+  Keep(@pitch.MidiNote)
   /// From the first pitch to the second.
-  Move(Int32, Int32)
-  Add(Int32)
-  Remove(Int32)
+  Move(@pitch.MidiNote, @pitch.MidiNote)
+  Add(@pitch.MidiNote)
+  Remove(@pitch.MidiNote)
 }
 
 ///|
@@ -145,7 +143,8 @@ pub fn Voicing::transition_to(self : Voicing, target : Voicing) -> Transition {
     for j in 0..<=n {
       if i > 0 && j > 0 && best[i - 1][j - 1] != NO_PAIRING {
         best[i][j] = best[i][j].min(
-          best[i - 1][j - 1] + (sources[i - 1] - targets[j - 1]).abs(),
+          best[i - 1][j - 1] +
+          (sources[i - 1].number() - targets[j - 1].number()).abs(),
         )
       }
       if m > n && i > 0 && best[i - 1][j] != NO_PAIRING {
@@ -157,8 +156,8 @@ pub fn Voicing::transition_to(self : Voicing, target : Voicing) -> Transition {
     }
   }
   // Walk back from the highest voices, skipping before pairing on a tie.
-  let paired : Map[Int32, Int32] = Map([])
-  let added : Array[Int32] = []
+  let paired : Map[@pitch.MidiNote, @pitch.MidiNote] = Map([])
+  let added : Array[@pitch.MidiNote] = []
   let mut i = m
   let mut j = n
   while i > 0 || j > 0 {

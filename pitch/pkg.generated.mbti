@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/pitch"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror InvalidMidiNote {
+  InvalidMidiNote(Int32)
+}
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MidiNote {
+  // private fields
+}
+pub fn MidiNote::MidiNote(Int32) -> Self raise InvalidMidiNote
+pub fn MidiNote::number(Self) -> Int32
+pub fn MidiNote::or_abort(Int32) -> Self
+
+// Type aliases
+
+// Traits

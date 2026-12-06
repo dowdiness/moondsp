@@ -18,7 +18,7 @@ pub extend ControlUnit with Eq::{not_equal, equal}
 pub fn ControlUnit::convert(self : ControlUnit, value : Double) -> Double {
   match self {
     Linear => value
-    MidiToHz => @runtime.midi_to_hz(value)
+    MidiToHz => @dsp.midi_to_hz(value)
   }
 }
 
@@ -27,7 +27,7 @@ pub fn ControlUnit::convert(self : ControlUnit, value : Double) -> Double {
 fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
   match self {
     Linear => value
-    MidiToHz => 69.0 + 12.0 * @math.log2(value / 440.0)
+    MidiToHz => @dsp.hz_to_midi(value)
   }
 }
 

@@ -1,10 +1,4 @@
 ///|
-/// A score value in MIDI note numbers, in Hz.
-pub fn midi_to_hz(value : Double) -> Double {
-  440.0 * @math.pow(2.0, (value - 69.0) / 12.0)
-}
-
-///|
 /// Fixed-capacity staged (slot, value) pairs.
 pub struct ControlBatch {
   priv slots : FixedArray[Int32]
