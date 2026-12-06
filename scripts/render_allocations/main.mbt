@@ -830,9 +830,24 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
 /// A started 64-step sequencer at 1000 BPM: a step every 180 samples, every
 /// third step a rest.
 fn[T] sequencer(payload : (Int32) -> T) -> @transport.Sequencer[T] {
-  let steps = [
-    for i in 0..<64 => if i % 3 == 2 { None } else { Some(payload(i)) }
-  ]
+  playing(
+    steps(
+      [
+        for i in 0..<64 => if i % 3 == 2 { None } else { Some(payload(i)) }
+      ],
+    ),
+  )
+}
+
+///|
+fn[T] steps(table : Array[T?]) -> @transport.Steps[T] {
+  @transport.Steps(table[:]) catch {
+    _ => abort("steps")
+  }
+}
+
+///|
+fn[T] playing(steps : @transport.Steps[T]) -> @transport.Sequencer[T] {
   let tempo = @transport.Tempo(1000.0) catch { _ => abort("tempo") }
   let sequencer = @transport.Sequencer(steps, tempo, sample_rate=48000.0) catch {
     _ => abort("sequencer")
@@ -864,6 +879,48 @@ pub fn transport_steps(blocks : Int32) -> Double {
 }
 
 ///|
+/// `transport_steps` with a step edited every block, between blocks and while
+/// onsets are unread, and other steps played every 32 blocks, from values
+/// made before playing.
+pub fn transport_edits(blocks : Int32) -> Double {
+  let edited = steps(
+    [
+      for i in 0..<64 => {
+        if i % 3 == 2 {
+          None
+        } else {
+          Some(i.to_double() + 0.5)
+        }
+      }
+    ],
+  )
+  let sequencer = playing(edited)
+  let frames = frames()
+  let hits : Array[Double?] = [Some(2.5), None, Some(7.5)]
+  let grooves = [
+    steps(
+      [
+        for i in 0..<64 => if i % 2 == 0 { Some(i.to_double()) } else { None }
+      ],
+    ),
+    edited,
+  ]
+  let mut sum = 0.0
+  for block in 0..<blocks {
+    edited[block % 64] = hits[block % 3]
+    if block % 32 == 31 {
+      sequencer.play(grooves[block / 32 % 2])
+    }
+    guard sequencer.begin_block(frames) is None else { abort("block") }
+    while sequencer.next_onset() is Some(payload) {
+      sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
+      edited[0] = hits[block % 3]
+    }
+  }
+  sum
+}
+
+///|
 priv struct Accent {
   level : Double
   pitch : Double
@@ -887,32 +944,83 @@ pub fn transport_struct_steps(blocks : Int32) -> Double {
 }
 
 ///|
+/// The step-hits demo's hits, low and high, and its sixteen steps.
+fn demo_hits(
+  sample_rate : @dsp.SampleRate,
+) -> (@step_hits.Hit, @step_hits.Hit, Array[@step_hits.Hit?]) {
+  let (low, high) = (
+    @step_hits.Hit(110.0, decay_seconds=0.2, sample_rate~),
+    @step_hits.Hit(880.0, decay_seconds=0.02, sample_rate~),
+  ) catch {
+    _ => abort("hits")
+  }
+  let steps = [
+    for i in 0..<16 => {
+      if i % 4 == 0 {
+        Some(low)
+      } else if i % 4 == 2 {
+        Some(high)
+      } else {
+        None
+      }
+    }
+  ]
+  (low, high, steps)
+}
+
+///|
+fn demo(
+  context : @dsp.DspContext,
+  steps : @transport.Steps[@step_hits.Hit],
+) -> @step_hits.StepHits {
+  @step_hits.StepHits(steps, @transport.Tempo(1000.0), context~) catch {
+    _ => abort("demo")
+  }
+}
+
+///|
 /// The graph-free step-hits demo: a sequencer restarting one voice.
 pub fn transport_hits(blocks : Int32) -> Double {
   let context = context()
-  let sample_rate = context.sample_rate()
-  let hits = try {
-    let low = @step_hits.Hit(110.0, decay_seconds=0.2, sample_rate~)
-    let high = @step_hits.Hit(880.0, decay_seconds=0.02, sample_rate~)
-    let steps = [
-      for i in 0..<16 => {
-        if i % 4 == 0 {
-          Some(low)
-        } else if i % 4 == 2 {
-          Some(high)
-        } else {
-          None
-        }
-      }
-    ]
-    @step_hits.StepHits(steps, @transport.Tempo(1000.0), context~)
-  } catch {
-    _ => abort("hits")
+  let (_, _, table) = demo_hits(context.sample_rate())
+  let hits = demo(context, steps(table))
+  hits.start()
+  let output = context.make_buffer()
+  let mut sum = 0.0
+  for i in 0..<blocks {
+    guard hits.render_block(output) is None else { abort("block") }
+    sum = sum + output.get(i % 128)
+  }
+  sum
+}
+
+///|
+/// `transport_hits` with a step edited every block, other steps played every
+/// 32 blocks and the tempo changed every 50, from values made before playing.
+pub fn transport_hits_edited(blocks : Int32) -> Double {
+  let context = context()
+  let (low, high, table) = demo_hits(context.sample_rate())
+  let edited = steps(table)
+  let hits = demo(context, edited)
+  let options = [Some(low), None, Some(high)]
+  let grooves = [
+    steps([ for i in 0..<16 => if i % 3 == 0 { Some(high) } else { None } ]),
+    edited,
+  ]
+  let tempos = [@transport.Tempo(1000.0), @transport.Tempo(600.0)] catch {
+    _ => abort("tempo")
   }
   hits.start()
   let output = context.make_buffer()
   let mut sum = 0.0
   for i in 0..<blocks {
+    edited[i % 16] = options[i % 3]
+    if i % 32 == 31 {
+      hits.play(grooves[i / 32 % 2])
+    }
+    if i % 50 == 49 {
+      hits.set_tempo(tempos[i / 50 % 2])
+    }
     guard hits.render_block(output) is None else { abort("block") }
     sum = sum + output.get(i % 128)
   }

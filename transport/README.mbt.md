@@ -2,3 +2,29 @@
 
 The musical clock of moondsp, and a step sequencer on it that needs no graph,
 voice pool or scheduler. `examples/step_hits` drives one voice with it.
+
+## Steps, and editing them while playing
+
+`Steps[T]` is a cycle of 1 to 65536 equal steps, each a payload or a rest,
+made once from an array: `Steps(table[:])`. Read and write it like an array,
+`steps[i]` and `steps[i] = Some(payload)` or `None`, and iterate it with
+`for i, step in steps`. An index outside `0..<steps.length()` aborts, as it
+does for an array.
+
+A `Sequencer[T]` plays one `Steps` on its clock: `Sequencer(steps, tempo,
+sample_rate~)`, and `play(other)` to play other steps, of any length. Edits
+and `play` may be made at any time and apply from the next block's first
+sample: the block being read keeps the steps it began with. The sequencer
+places each step on the clock, so neither resets the clock, the tempo or the
+cycle; a step played already sounds again only when the cycle comes back to
+it.
+
+Steps keep the table being edited apart from the one a block reads, and copy
+the edits across when a block begins. One `Steps` should be played by one
+sequencer at a time: a second sequencer that begins a block while the first
+is still reading one would copy edits into the table the first is reading.
+
+An edit stores the `T?` it is given. A `Double?` is a separate object on
+wasm-gc and native, so make those options before playing and reuse them, as
+`scripts/render_allocations` does. An option of an `Int`, an enum or a struct
+is not.

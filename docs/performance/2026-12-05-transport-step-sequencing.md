@@ -117,11 +117,77 @@ traces in every case:
 | signal `song` | 215,885 | 215,858 |
 | signal `sine` / `cosine` | 280,775 | 280,775 |
 
+## Editing steps while playing (#441)
+
+A `Steps[T]` holds two tables: the one edits write and the one a block reads.
+`begin_block` copies the edits across, only after an edit, so the block being
+read never changes under it. The sequencer no longer carries its place in the
+steps from block to block: each block finds its first step from the clock (the
+tick of the last sample played, a floor division by the cycle and a division
+by the step), so `play` can switch to steps of any length.
+
+**Native.** `scripts/check-native-render-allocations.py` roots every
+`Sequencer` and `Steps` method except the constructors and requires
+`begin_block`, `next_onset` and `Steps::set` by their exact names. Its probe
+edits a step every block and while onsets are unread, switches steps every 32
+blocks, and plays `Int`, `Double`, struct and enum payloads. All 32 functions
+are reached without an allocator call (`onset_offset` and `Steps::at` are
+inlined). In the generated C, an `Int?` and an enum option are `int64_t`, a
+`Double?` is a boxed `void*`, and a struct option is a nullable pointer. A
+`Steps::set` that re-wrapped its `Double` payload made the check fail on
+`moonbit_malloc`.
+
+**wasm-gc.** `scripts/check-render-allocations.sh`, at main `0964a70a` and on
+this change:
+
+| Probe | What it renders | Constructions at 1000 / 2000 blocks, main | This change |
+|---|---|---:|---:|
+| `transport_steps` | A 64-step sequencer at 1000 BPM with a `Double` payload | 81 / 81 | 87 / 87 |
+| `transport_edits` | The same, with a step edited every block, between blocks and while onsets are unread, and other steps played every 32 blocks | | 131 / 131 |
+| `transport_struct_steps` | `transport_steps` with a struct payload | 81 / 81 | 87 / 87 |
+| `transport_hits` | `examples/step_hits` | 56 / 56 | 64 / 64 |
+| `transport_hits_edited` | `transport_hits` with a step edited every block, other steps every 32 blocks and the tempo changed every 50 | | 81 / 81 |
+
+Every count is setup: each probe constructs the same number at N and 2N
+blocks. The setup grew by 6 and 8; the counting instruments sites by type
+index, and they were not mapped to source. The edited options are made before
+playing. A throwaway probe that built `Some(block)` for every edit constructed
+nothing per block for an `Int` or an enum payload (41 / 41), so a caller like
+STRIKE may build its option at the edit. A `Double` payload re-wrapped by the
+sequencer reported 795 and 1461 constructions.
+
+**Time.** `moon bench --release -p dowdiness/moondsp/transport`, one second
+(375 blocks of 128 frames, 120 BPM, 16 steps), on a shared workstation. Main
+and this change ran alternately, three times each, native:
+
+| Per second of audio | main | This change |
+|---|---:|---:|
+| 4 hits | 4.78 / 5.14 / 4.01 µs | 11.43 / 9.03 / 8.72 µs |
+| 16 hits | 4.85 / 4.60 / 5.23 µs | 8.76 / 8.76 / 8.84 µs |
+
+Finding the first step from the clock costs about 4 µs a second, about 11 ns a
+block on this host; the 64-bit divisions behind it have no hardware divider
+on a Cortex-M33. Within one run of this change, three runs each:
+
+| Per second of audio | native | wasm-gc |
+|---|---:|---:|
+| 4 hits | 10.51 / 10.31 / 10.49 µs | 15.66 / 17.97 / 23.96 µs |
+| 4 hits, a step edited per block (16 steps copied per block) | 20.05 / 17.62 / 20.79 µs | 22.83 / 40.59 / 30.41 µs |
+| 4 hits, other steps played per block | 11.86 / 12.45 / 14.43 µs | 19.24 / 25.12 / 24.49 µs |
+
+**Audio.** A throwaway program rendered `examples/step_hits` for 4 seconds in
+128-frame blocks: the fixed groove, a rest turned into a hit before its step,
+a hit edited after it played, other steps from mid-bar, and a tempo change
+from 120 to 150 BPM mid-bar. In each, a strike restarts the voice, so its
+sample is exactly 0 and the next exactly the hit's first value; the strikes
+found that way were exactly the expected onsets, of the expected hit, and no
+other sample jumped by more than an 880 Hz sine can in one sample.
+
 ## Not measured
 
 - RP2350: no device was available. On-device render time, load and memory
-  are unmeasured; the Cortex-M33 size above is a cross-compiled object, not
-  firmware.
+  are unmeasured, with or without step edits; the Cortex-M33 size above is a
+  cross-compiled object, not firmware.
 - Native heap allocation of the sequencer is not counted at run time. In the
   generated C, `Sequencer::begin_block`, `Sequencer::next_onset` and
   `Clock::advance` call no allocator.

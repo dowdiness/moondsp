@@ -32,7 +32,7 @@ fn query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
 ///|
 fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let sequencer = @transport.Sequencer::Sequencer(
-    steps,
+    @transport.Steps(steps[:]),
     @transport.Tempo(120.0),
     sample_rate=48000.0,
   )
@@ -40,6 +40,35 @@ fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let frames = @transport.BlockFrames::BlockFrames(128)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
+    guard sequencer.begin_block(frames) is None else { fail("block") }
+    while sequencer.next_onset() is Some(value) {
+      sum += sequencer.onset_offset().to_int64() * value.to_int64()
+    }
+  }
+  sum
+}
+
+///|
+/// `sequencer_second` with a step edited before every block, or other steps
+/// played from every block, from values made before playing.
+fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
+  let edited = @transport.Steps(steps[:])
+  let sequencer = @transport.Sequencer::Sequencer(
+    edited,
+    @transport.Tempo(120.0),
+    sample_rate=48000.0,
+  )
+  sequencer.start()
+  let frames = @transport.BlockFrames::BlockFrames(128)
+  let other = bench_steps(true)
+  let tables = [@transport.Steps(other[:]), edited]
+  let mut sum = 0L
+  for block in 0..<BENCH_BLOCKS {
+    if whole {
+      sequencer.play(tables[block % 2])
+    } else {
+      edited[block % 16] = other[block % 16]
+    }
     guard sequencer.begin_block(frames) is None else { fail("block") }
     while sequencer.next_onset() is Some(value) {
       sum += sequencer.onset_offset().to_int64() * value.to_int64()
@@ -118,4 +147,11 @@ test "bench/transport-sequencer" (b : @bench.T) {
       b.keep(sequencer_second(steps) catch { _ => abort("sequencer") })
     })
   }
+  let steps = bench_steps(false)
+  b.bench(name="sequencer/4 hits, a step edited per block", () => {
+    b.keep(edited_second(steps, false) catch { _ => abort("edit") })
+  })
+  b.bench(name="sequencer/4 hits, other steps played per block", () => {
+    b.keep(edited_second(steps, true) catch { _ => abort("play") })
+  })
 }

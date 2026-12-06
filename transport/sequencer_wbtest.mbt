@@ -1,7 +1,7 @@
 ///|
 test "a block past the clock's range is refused and moves nothing, until a restart" {
   let sequencer = Sequencer::Sequencer(
-    [Some(1)],
+    Steps::Steps([Some(1)][:]),
     Tempo::Tempo(1000.0),
     sample_rate=48000.0,
   )
@@ -9,6 +9,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
   for _ in 0..<2147 {
     assert_true(sequencer.clock.advance(4294967295U) is None)
   }
+  sequencer.covered = sequencer.clock.ticks - 1L
   let before = (
     sequencer.clock.sample(),
     sequencer.clock.position_num(),
@@ -63,7 +64,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
       }
     ]
     let sequencer = Sequencer::Sequencer(
-      steps,
+      Steps::Steps(steps[:]),
       Tempo::Tempo(120.0),
       sample_rate=48000.0,
     )

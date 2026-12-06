@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `@transport.Sequencer(steps, tempo, sample_rate~)` takes a `Steps[T]`
+  instead of an `Array[T?]`; `Steps(table[:])` raises `InvalidStepCount`
+  (#441). So does `examples/step_hits`' `StepHits`.
 - `BlockRefusal::Time(TimeOutOfRange)` is now `BlockRefusal::ClockExhausted`,
   so `Sequencer::begin_block` refuses a block without allocating (#444).
 - `Clock::position`, the `tempo` argument of `Clock::sample_at`, and `Clock`'s
@@ -195,6 +198,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@transport.Steps[T]` holds a cycle of 1 to 65536 steps that can be edited
+  while playing, as `steps[i] = Some(payload)` or `None`, with `steps[i]`,
+  `length` and `for i, step in steps` (#441). `Sequencer::play(steps)` plays
+  other steps, of any length. Edits and `play` apply from the next block's
+  first sample, whenever they are made, without resetting the clock, the
+  tempo or the cycle. `examples/step_hits` gains `play` and `set_tempo`.
 - `@dsp.ParamRamp[T]` moves a `Smoothable` value in a straight line to a new
   target over a `@dsp.RampLength` of whole samples, lands on it exactly and
   then rests, costing one comparison per sample: `set_target`, `reset`,

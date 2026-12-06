@@ -28,14 +28,27 @@ fn config(
 }
 
 ///|
-fn Config::started(self : Config) -> @transport.Sequencer[Int32] raise {
+fn Config::steps(self : Config) -> @transport.Steps[Int32] raise {
+  @transport.Steps(self.pattern[:])
+}
+
+///|
+fn Config::playing(
+  self : Config,
+  steps : @transport.Steps[Int32],
+) -> @transport.Sequencer[Int32] raise {
   let sequencer = @transport.Sequencer::Sequencer(
-    self.pattern,
+    steps,
     millibeats(self.milli.to_int()),
     sample_rate=self.rate.to_double(),
   )
   sequencer.start()
   sequencer
+}
+
+///|
+fn Config::started(self : Config) -> @transport.Sequencer[Int32] raise {
+  self.playing(self.steps())
 }
 
 ///|
@@ -91,25 +104,49 @@ fn lengths(raw : Array[UInt32]) -> Array[Int32] {
 }
 
 ///|
+/// A change made between blocks: an edit of the steps last played, other
+/// steps to play, or a tempo.
+priv enum Change[T] {
+  Edit(Int32, T?)
+  Play(Array[T?])
+  SetTempo(@transport.Tempo)
+}
+
+///|
 /// Plays blocks cycling through `lengths` up to `until`, recording each onset
-/// as its absolute sample and payload. `tempo_at` changes the tempo at that
-/// sample, which becomes a block boundary.
+/// as its absolute sample and payload. Each of `changes` is made, in order,
+/// before the block that starts at its sample, which becomes a block boundary.
 fn[T] played(
   sequencer : @transport.Sequencer[T],
   lengths : Array[Int32],
   until : Int64,
-  tempo_at? : (Int64, @transport.Tempo),
+  steps? : @transport.Steps[T],
+  changes~ : Array[(Int64, Change[T])] = [],
 ) -> Array[(Int64, T)] raise {
+  let mut steps = steps
   let trace = []
   let mut sample = 0L
   let mut i = 0
   while sample < until {
-    if tempo_at is Some((at, tempo)) && at == sample {
-      sequencer.set_tempo(tempo)
-    }
-    let limit = match tempo_at {
-      Some((at, _)) if sample < at && at < until => at
-      _ => until
+    let mut limit = until
+    for change in changes {
+      let (at, change) = change
+      if at == sample {
+        match change {
+          Edit(index, step) => {
+            guard steps is Some(steps) else { fail("no steps to edit") }
+            steps[index] = step
+          }
+          Play(table) => {
+            let played = @transport.Steps(table[:])
+            sequencer.play(played)
+            steps = Some(played)
+          }
+          SetTempo(tempo) => sequencer.set_tempo(tempo)
+        }
+      } else if sample < at && at < limit {
+        limit = at
+      }
     }
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
@@ -131,7 +168,7 @@ fn[T] played(
 test "four on the floor at 48 kHz and 120 BPM plays every 24000 samples" {
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None } ]
   let sequencer = @transport.Sequencer::Sequencer(
-    steps,
+    @transport.Steps(steps[:]),
     @transport.Tempo(120.0),
     sample_rate=48000.0,
   )
@@ -247,7 +284,9 @@ test "prop: every partition plays the clock's onset trace across a tempo change"
       }
     }
     assert_eq(
-      played(config.started(), lengths(raw), 12800L, tempo_at=(6400L, second)),
+      played(config.started(), lengths(raw), 12800L, changes=[
+        (6400L, SetTempo(second)),
+      ]),
       reference,
     )
     true
@@ -388,7 +427,7 @@ test "prop: a block is refused until the last one is read to its end, and no ons
 }
 
 ///|
-test "prop: a sequencer is made of exactly 1 through 65536 steps" {
+test "prop: steps are made of exactly 1 through 65536 of them" {
   let edges = [0, 1, 65536, 65537]
   @qc.quick_check_fn_error((count : UInt32) => {
     let count = if count % 4U == 0U {
@@ -396,15 +435,13 @@ test "prop: a sequencer is made of exactly 1 through 65536 steps" {
     } else {
       (count % 66000U).reinterpret_as_int()
     }
-    let tempo = @transport.Tempo(120.0)
     let steps : Array[Int32?] = Array::make(count, None)
-    let made = Ok(
-      @transport.Sequencer::Sequencer(steps, tempo, sample_rate=48000.0),
-    ) catch {
-      e => Err(e)
-    }
+    let made = Ok(@transport.Steps(steps[:])) catch { e => Err(e) }
     match made {
-      Ok(_) => assert_true(count >= 1 && count <= 65536)
+      Ok(made) => {
+        assert_true(count >= 1 && count <= 65536)
+        assert_eq(made.length(), count)
+      }
       Err(error) => {
         assert_eq(error, InvalidStepCount)
         assert_true(count < 1 || count > 65536)
@@ -437,8 +474,9 @@ test "prop: a sequencer plays at exactly the integral sample rates from 1 throug
       (if part % 2U == 0U { 0.0 } else { 0.5 })
     }
     let tempo = @transport.Tempo(120.0)
+    let steps = @transport.Steps([Some(1)][:])
     let made = Ok(
-      @transport.Sequencer::Sequencer([Some(1)], tempo, sample_rate=rate),
+      @transport.Sequencer::Sequencer(steps, tempo, sample_rate=rate),
     ) catch {
       e => Err(e)
     }
