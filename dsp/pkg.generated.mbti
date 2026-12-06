@@ -62,6 +62,7 @@ pub suberror DspValueError {
   InvalidSmoothingTime(Double)
   InvalidRatio(Double)
   InvalidStageTime(Double)
+  InvalidRampTime(Double)
   InvalidSustainLevel(Double)
   InvalidFeedbackAmount(Double)
   InvalidDelaySamples(Int32, Int32)
@@ -232,6 +233,16 @@ pub struct PanPosition {
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError
 pub fn PanPosition::or_abort(Double) -> Self
 
+pub struct ParamRamp[T] {
+  // private fields
+}
+pub fn[T] ParamRamp::ParamRamp(T, length~ : RampLength) -> Self[T]
+pub fn[T] ParamRamp::current(Self[T]) -> T
+pub fn[T] ParamRamp::reset(Self[T], T) -> Unit
+pub fn[T : Eq] ParamRamp::set_target(Self[T], T) -> Unit
+pub fn[T] ParamRamp::target(Self[T]) -> T
+pub fn[T : Smoothable] ParamRamp::tick(Self[T]) -> T
+
 pub struct ParamSmoother[T] {
   // private fields
 }
@@ -259,6 +270,12 @@ pub struct QFactor {
 }
 pub fn QFactor::QFactor(Double) -> Self raise DspValueError
 pub fn QFactor::or_abort(Double) -> Self
+
+pub struct RampLength {
+  // private fields
+}
+pub fn RampLength::RampLength(Double, SampleRate) -> Self raise DspValueError
+pub fn RampLength::or_abort(Double, SampleRate) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {

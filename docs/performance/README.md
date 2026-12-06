@@ -13,7 +13,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 | [Browser numeric updates](2026-10-23-browser-updates.md) | Mount-bound updates, transitive Wasm allocation counts, biquad scratch removal, primitive diagnostics, and measured AudioWorklet timing limits. |
 | [Pattern allocation and onset investigations](2026-10-02-pattern-allocation-summary.md) | Adopted allocation reductions, the comparison baselines, rejected constructor caching, exact PCM/origin checks, profiler-attribution corrections the query cost of root-filled control values, typed control keys, and the shared `TimeMap` (ADR-0024). |
 | [Playback and source origins](2026-09-24-playback-and-origin-summary.md) | Player/admission bounds, measured control latency, source-identity experiments and visualization evidence limits. |
-| [DSP, graph controls and external authoring](2026-09-20-dsp-and-authoring-summary.md) | Sine, pan, and crossfade trig scratch allocations, the graph oscillator `PhaseStep` render-path allocation (#354), control-update costs, constant-fold barriers, delay-line reset, the accepted feedback-loop cost of per-node runtime state, the cost of an audio-rate phase input (#328), and authoring baselines. |
+| [DSP, graph controls and external authoring](2026-09-20-dsp-and-authoring-summary.md) | Sine, pan, and crossfade trig scratch allocations, the graph oscillator `PhaseStep` render-path allocation (#354), control-update costs, constant-fold barriers, delay-line reset, the accepted feedback-loop cost of per-node runtime state, the cost of an audio-rate phase input (#328), authoring baselines, and the resting and moving cost of `ParamRamp` against `ParamSmoother` with the unmeasured RP2350 run (#450). |
 
 ## What to retain
 

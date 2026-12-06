@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so `Sequencer::begin_block` refuses a block without allocating (#444).
 - `Clock::position`, the `tempo` argument of `Clock::sample_at`, and `Clock`'s
   `Eq` and `Debug` are removed; nothing used them (#445).
+- `DspValueError` gains `InvalidRampTime`, so a match over every variant
+  needs one more case (#450).
 
 - `harmony` takes and gives `@pitch.MidiNote` instead of `Int32` MIDI
   pitches (#425).
@@ -189,6 +191,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@dsp.ParamRamp[T]` moves a `Smoothable` value in a straight line to a new
+  target over a `@dsp.RampLength` of whole samples, lands on it exactly and
+  then rests, costing one comparison per sample: `set_target`, `reset`,
+  `current`, `target` and `tick`. `RampLength(seconds, sample_rate)` rounds
+  up and raises `DspValueError::InvalidRampTime` for a negative time or more
+  than 2,147,483,647 samples (#450).
 - `@pitch.MidiNote`, `@dsp.midi_to_hz`, `@dsp.hz_to_midi` and
   `PhaseStep::of_midi(MidiNote, SampleRate)`; `MidiToHz` bindings convert
   through them (#425).

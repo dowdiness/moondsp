@@ -1,8 +1,9 @@
 ///|
-/// A value a `ParamSmoother` can glide. `toward(current, target, keep)` is
-/// the weighted mean `keep · current + (1 − keep) · target`, with `keep` in
-/// [0, 1]. A weighted mean lies between its two values, so an implementation
-/// keeps its type's invariant without a check.
+/// A value a `ParamSmoother` or `ParamRamp` can move.
+/// `toward(current, target, keep)` is the weighted mean
+/// `keep · current + (1 − keep) · target`, with `keep` in [0, 1]. A weighted
+/// mean lies between its two values, so an implementation keeps its type's
+/// invariant without a check.
 pub(open) trait Smoothable {
   fn toward(Self, Self, Double) -> Self
 }
