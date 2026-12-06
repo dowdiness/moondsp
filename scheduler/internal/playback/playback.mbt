@@ -334,18 +334,16 @@ pub fn PlaybackState::sounding_at(
 }
 
 ///|
-/// Build a bounded owner update without changing the live state. The snapshot
-/// limit also covers entries rebuilt by a future song repetition.
+/// Build a bounded owner update that continues the current progress, without
+/// changing the live state.
 pub fn PlaybackState::prepare_acceptance(
   self : PlaybackState,
   snapshot : PlaybackSnapshot,
   now : @pattern.Rational,
   material_limit~ : Int32,
-  restart~ : Bool,
 ) -> PlaybackState? {
-  guard snapshot.material_count() <= material_limit else { return None }
   let proposed = PlaybackState()
-  proposed.progress = if restart { Unstarted } else { self.progress }
+  proposed.progress = self.progress
   proposed.pending = Some(snapshot)
   proposed.commit_pending(now.num, now.den)
   guard proposed.progress.run() is Some(run) &&

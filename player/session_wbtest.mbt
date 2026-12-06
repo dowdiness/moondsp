@@ -245,7 +245,7 @@ test "unrepresentable finite endpoints reject before publication or restart" {
   let invalid = "bpm(0.001); song(section(\"a\",2000000000,silence()),part(\"p\",\"a\"))"
   assert_true(
     submit(player, invalid, restart=false)
-    is Some(UpdateError::Admission(Unfit(SongEndOutOfRange))),
+    is Some(AdmissionError::Unfit(SongEndOutOfRange)),
   )
   assert_eq(player.state(), Empty)
   assert_true(submit(player, HELD_NOTE) is None)
@@ -294,7 +294,7 @@ test "one-block repeat is valid but faster source and demo tempos reject" {
   assert_position(player, 512)
   assert_true(
     submit(player, "bpm(120.001); " + body, restart=false)
-    is Some(UpdateError::Admission(Unfit(RepeatShorterThanBlock))),
+    is Some(AdmissionError::Unfit(RepeatShorterThanBlock)),
   )
   assert_true(
     set_tempo(player, 120.001) is Some(FitError::RepeatShorterThanBlock),
@@ -516,7 +516,7 @@ test "Ready and Ended replay the accepted tempo from zero after intervening rend
       let score = tracked(
         player, "song(section(\"a\",1/200,note(\"60\")),part(\"a1\",\"a\"))",
       )
-      player.update(score)
+      player.cue(score).replace()
       for _ in 0..<3 {
         assert_eq(player.process(), None)
       }
@@ -623,7 +623,7 @@ test "Ended takes a tempo change and plays the next score at it" {
   assert_eq(player.state(), Ended)
   let fast = @transport.Tempo::Tempo(999.983)
   let next = tracked(player, "silence()")
-  player.update(next)
+  player.cue(next).replace()
   player.set_tempo(fast)
   assert_eq(player.state(), Ended)
   assert_eq(player.bpm(), 999.983)
@@ -660,7 +660,7 @@ test "each operation reports a sticky fault in its own error type and silences o
     r == reason,
   )
   assert_true(
-    raised(() => player.update(score)) is Some(UpdateError::Faulted(r)) &&
+    raised(() => player.cue(score).replace()) is Some(ReplaceError::Faulted(r)) &&
     r == reason,
   )
   assert_eq(player.state(), Fault)

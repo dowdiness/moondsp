@@ -36,6 +36,14 @@ pub suberror PlayError {
 pub fn PlayError::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub suberror ReplaceError {
+  RestartRequired
+  TooManyRetainedMaterials
+  Faulted(FaultReason)
+}
+pub fn ReplaceError::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub suberror SetupError {
   UnsupportedFormat
   InvalidDrum(@score.Drum, @voice.VoicePoolError)
@@ -52,19 +60,11 @@ pub suberror StartError {
 }
 pub fn StartError::message(Self) -> String
 
-#derive(Eq, @debug.Debug)
-pub suberror UpdateError {
-  Admission(AdmissionError)
-  RestartRequired
-  TooManyRetainedMaterials
-  Faulted(FaultReason)
-}
-pub fn UpdateError::message(Self) -> String
-
 // Types and methods
 pub struct Cue {
   // private fields
 }
+pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self) -> Performance raise StartError
 
@@ -143,7 +143,6 @@ pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @transport.Tempo) -> Unit raise @scheduler.FitError
 pub fn Player::skipped_materials(Self) -> Int32
 pub fn Player::state(Self) -> PlayState
-pub fn Player::update(Self, Score) -> Unit raise UpdateError
 
 pub(all) struct SamplerVoice {
   attack : Double

@@ -52,7 +52,7 @@ fn submit(player : Player, text : String, restart~ : Bool = true) -> Error? {
     if restart {
       ignore(player.cue(score).start())
     } else {
-      player.update(score)
+      player.cue(score).replace()
     }
   })
 }
