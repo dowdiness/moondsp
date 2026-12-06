@@ -12,7 +12,7 @@ fn bench_steps(dense : Bool) -> Array[Int32?] {
 ///|
 /// The scheduler's way: query the block's span, then convert each onset.
 fn query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0)
+  let clock = at_start(@transport.Tempo(120.0), 48000.0)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
     let begin = now(clock)
@@ -34,7 +34,7 @@ fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let sequencer = @transport.Sequencer::Sequencer(
     @transport.Steps(steps[:]),
     @transport.Tempo(120.0),
-    sample_rate=48000.0,
+    sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
   let frames = @transport.BlockFrames::BlockFrames(128)
@@ -56,7 +56,7 @@ fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
   let sequencer = @transport.Sequencer::Sequencer(
     edited,
     @transport.Tempo(120.0),
-    sample_rate=48000.0,
+    sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
   let frames = @transport.BlockFrames::BlockFrames(128)
@@ -101,7 +101,7 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
     let until = config.until(20000L)
     let partition = lengths(raw)
     let pattern = query_pattern(config.pattern)
-    let clock = @transport.Clock::at_start(
+    let clock = at_start(
       millibeats(config.milli.to_int()),
       config.rate.to_double(),
     )

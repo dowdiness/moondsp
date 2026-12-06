@@ -849,9 +849,8 @@ fn[T] steps(table : Array[T?]) -> @transport.Steps[T] {
 ///|
 fn[T] playing(steps : @transport.Steps[T]) -> @transport.Sequencer[T] {
   let tempo = @transport.Tempo(1000.0) catch { _ => abort("tempo") }
-  let sequencer = @transport.Sequencer(steps, tempo, sample_rate=48000.0) catch {
-    _ => abort("sequencer")
-  }
+  let sample_rate = @transport.SampleRate(48000.0) catch { _ => abort("rate") }
+  let sequencer = @transport.Sequencer(steps, tempo, sample_rate~)
   sequencer.start()
   sequencer
 }

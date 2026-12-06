@@ -68,7 +68,11 @@ pub fn StepHits::StepHits(
   let zero = @dsp.StageLength(0.0, sample_rate)
   let silent = @dsp.SustainLevel(0.0)
   {
-    sequencer: @transport.Sequencer(steps, tempo, sample_rate=sample_rate.hz()),
+    sequencer: @transport.Sequencer(
+      steps,
+      tempo,
+      sample_rate=@transport.SampleRate(sample_rate.hz()),
+    ),
     voice: {
       oscillator: @dsp.Oscillator(),
       envelope: @dsp.Adsr(attack=zero, decay=zero, sustain=silent, release=zero),

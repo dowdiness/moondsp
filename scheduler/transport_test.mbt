@@ -286,24 +286,48 @@ test "without hold the event end releases an unfinished attack" {
 test "a block's query window is its span at the fastest tempo" {
   // 128 frames / 48000 Hz * 1000 beats/min / 60 / 4 beats per cycle = 1/90 cycle.
   let window = @scheduler.max_query_window_for(
-    sample_rate=48000.0,
-    block_size=128,
+    sample_rate=@transport.SampleRate(48000.0),
+    frames=@transport.BlockFrames(128),
   )
   assert_true(window.span() == @pattern.Rational(1L, 90L))
-  for block_size in [0, -1, 65537] {
-    assert_true(
-      (Ok(@scheduler.max_query_window_for(sample_rate=48000.0, block_size~)) catch {
-        e => Err(e)
-      })
-      is Err(InvalidBlockSize),
+}
+
+///|
+test "prop: a scheduler refuses exactly the sample rates and block sizes the transport cannot count" {
+  @qc.quick_check_fn_error((values : (UInt32, Bool, UInt32)) => {
+    let (whole, half, size) = values
+    let hz = (whole % 800000U).to_double() +
+      1.0 +
+      (if half { 0.5 } else { 0.0 })
+    let size = (size % 70000U).reinterpret_as_int()
+    let ctx = @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(hz),
+      block_size=size,
     )
-  }
-  assert_true(
-    (Ok(@scheduler.max_query_window_for(sample_rate=44100.5, block_size=128)) catch {
-      e => Err(e)
-    })
-    is Err(InvalidSampleRate),
-  )
+    let expected = if half || hz > 384000.0 {
+      Some(@scheduler.UnsupportedSampleRate)
+    } else if size < 1 || size > 65536 {
+      Some(@scheduler.UnsupportedBlockSize)
+    } else {
+      None
+    }
+    let tempo = tempo(120.0)
+    let made : Result[@scheduler.PatternScheduler, @scheduler.UnsupportedFormat] = Ok(
+      @scheduler.PatternScheduler::PatternScheduler(
+        tempo~,
+        ctx~,
+        pools=@scheduler.VoicePools::VoicePools(),
+        route=_ => abort("no sound plays"),
+      ),
+    ) catch {
+      error => Err(error)
+    }
+    match made {
+      Ok(_) => assert_eq(expected, None)
+      Err(error) => assert_eq(Some(error), expected)
+    }
+    true
+  })
 }
 
 ///|

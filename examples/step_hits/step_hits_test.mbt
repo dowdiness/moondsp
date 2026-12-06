@@ -224,7 +224,7 @@ fn onsets(
   let sequencer = @transport.Sequencer(
     steps,
     @transport.Tempo(120.0),
-    sample_rate=48000.0,
+    sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
   let frames = @transport.BlockFrames(256)

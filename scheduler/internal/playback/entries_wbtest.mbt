@@ -744,9 +744,14 @@ test "playback sounds until a finite song ends, and nothing after" {
 
 ///|
 fn test_grid() -> @transport.TickGrid {
-  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), 48000.0) catch {
-    _ => abort("120 BPM at 48 kHz is valid")
-  }
+  let clock = @transport.Clock::at_start(
+    @transport.Tempo(120.0) catch {
+      _ => abort("120 BPM is a tempo")
+    },
+    @transport.SampleRate(48000.0) catch {
+      _ => abort("48 kHz is a rate")
+    },
+  )
   clock.grid()
 }
 
@@ -831,9 +836,10 @@ test "prop: live edits that change a material's period keep every origin on the 
 /// one-cycle loop edited after it has no boundary any clock reaches: the edit
 /// cannot enter during this Play.
 test "an edit whose boundary no clock reaches is skipped, not pending" {
-  let grid = (@transport.Clock::at_start(@transport.Tempo(120.0), 384000.0) catch {
-    _ => abort("384 kHz is a valid rate")
-  }).grid()
+  let grid = @transport.Clock::at_start(
+    @transport.Tempo(120.0),
+    @transport.SampleRate(384000.0),
+  ).grid()
   let now = @pattern.Rational(200159983L, 2L)
   assert_true(grid.at_or_after(now) is Some(_))
   assert_true(grid.at_or_after(@pattern.Rational(100079992L, 1L)) is None)

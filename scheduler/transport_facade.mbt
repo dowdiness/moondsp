@@ -3,14 +3,28 @@
 const FASTEST_BPM : Double = 1000.0
 
 ///|
-/// The longest span one block of `block_size` frames at `sample_rate` can
-/// query: its span at the fastest tempo, so no later tempo change exceeds it.
-/// Raises when the scheduler cannot run blocks of that size at that rate.
+/// Why a scheduler cannot run a context's format.
+#derive(Eq, Debug)
+pub(all) suberror UnsupportedFormat {
+  /// Not a whole number of hertz from 1 through 384000.
+  UnsupportedSampleRate
+  /// Not from 1 through 65536 frames.
+  UnsupportedBlockSize
+}
+
+///|
+pub extend UnsupportedFormat with Eq::{not_equal, equal}
+
+///|
+pub extend UnsupportedFormat with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// The longest span one block of `frames` at `sample_rate` can query: its span
+/// at the fastest tempo, so no later tempo change exceeds it.
 pub fn max_query_window_for(
-  sample_rate~ : Double,
-  block_size~ : Int32,
-) -> @pattern.QueryWindow raise @transport.SetupError {
-  let frames = @transport.BlockFrames(block_size)
+  sample_rate~ : @transport.SampleRate,
+  frames~ : @transport.BlockFrames,
+) -> @pattern.QueryWindow {
   let fastest_tempo = @transport.Tempo(FASTEST_BPM) catch {
     _ => abort("the fastest tempo is in range")
   }
@@ -21,6 +35,14 @@ pub fn max_query_window_for(
     abort("a block of at least one frame spans positive musical time")
   }
   window
+}
+
+///|
+/// The sample rate the scheduler's clock counts.
+pub fn PatternScheduler::sample_rate(
+  self : PatternScheduler,
+) -> @transport.SampleRate {
+  self.sample_rate
 }
 
 ///|

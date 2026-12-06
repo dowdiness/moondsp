@@ -1685,8 +1685,9 @@ inspect material instead of playing it, and the direct Mini parsers do not
 admit either; every parser bounds nesting the same way.
 
 The scheduler owns the window. `@scheduler.max_query_window_for(sample_rate~,
-block_size~)` returns a `@pattern.QueryWindow`, which is always positive, or
-raises when the scheduler cannot run that format. A `PatternScheduler` computes
+frames~)` returns a `@pattern.QueryWindow`, which is always positive, for a
+`@transport.SampleRate` and `@transport.BlockFrames` already made, so it cannot
+fail. A `PatternScheduler` computes
 its own window once, when it is created, and the player reads it with
 `max_query_window()`. The live editor gets the same window for the player's
 format through `Draft::check_playback_within`. With a configured sample rate
