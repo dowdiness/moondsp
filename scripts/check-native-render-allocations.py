@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Fail when a call reachable from the transport's per-block operations can
-allocate, in the generated native C of scripts/native_render_allocations.
+"""Fail when a call reachable from a `Sequencer` method other than its
+constructor can allocate, in the generated native C of
+scripts/native_render_allocations.
 
-Every call reachable from `Sequencer::begin_block` and `Sequencer::next_onset`,
-and from `Sequencer::onset_offset` unless the compiler inlined it, on every
-path and for every payload type the probe plays, must be a MoonBit function of
-the program or one of NON_ALLOCATING.
+Every call reachable from those methods, on every path and for every payload
+type the probe plays, must be a MoonBit function of the program or one of
+NON_ALLOCATING. A method the compiler inlined into the probe has no body of its
+own; it is reported, not checked.
 """
 
+import os
 import re
 import subprocess
 import sys
 
 PACKAGE = "scripts/native_render_allocations"
-ROOTS = ("begin__block", "next__onset", "onset__offset")
+SEQUENCER = "transport9Sequencer"
+CONSTRUCTOR = "9Sequencer9Sequencer"
+METHODS = ("begin__block", "next__onset", "onset__offset", "start", "stop", "set__tempo")
 REQUIRED = ("begin__block", "next__onset")
 
 NON_ALLOCATING = {
@@ -39,7 +43,7 @@ def generated_c():
         check=True,
         capture_output=True,
         text=True,
-        env={**__import__("os").environ, "NEW_MOON_MOD": "0"},
+        env={**os.environ, "NEW_MOON_MOD": "0"},
     ).stdout
     match = re.search(r" native +([^\n]+)\.exe", output)
     if match is None:
@@ -67,14 +71,13 @@ def main():
     source = generated_c()
     functions = bodies(source)
     aliases = dict(ALIAS.findall(source))
-    roots = [
-        name
-        for name in functions
-        if "transport9Sequencer" in name and any(root in name for root in ROOTS)
-    ]
-    missing = [root for root in REQUIRED if not any(root in name for name in roots)]
+    roots = [name for name in functions if SEQUENCER in name and CONSTRUCTOR not in name]
+    missing = [method for method in REQUIRED if not any(method in name for name in roots)]
     if missing:
         sys.exit(f"{PACKAGE}: no {', '.join(missing)} in the program")
+    inlined = [method for method in METHODS if not any(method in name for name in roots)]
+    if inlined:
+        print(f"inlined, not checked: {', '.join(inlined)}")
     seen = set()
     pending = list(roots)
     offending = []
@@ -94,7 +97,7 @@ def main():
                 offending.append(f"{name}: {target}")
     for call in sorted(set(offending)):
         print(f"  {call}")
-    print(f"{len(roots)} per-block functions: {'may allocate' if offending else 'ok'}")
+    print(f"{len(roots)} Sequencer functions: {'may allocate' if offending else 'ok'}")
     sys.exit(1 if offending else 0)
 
 
