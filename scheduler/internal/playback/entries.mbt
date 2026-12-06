@@ -147,18 +147,24 @@ fn EntrySpec::entered(self : EntrySpec, delay : @pattern.Rational) -> EntrySpec 
 }
 
 ///|
-/// `replacement` placed for its boundary `due`, entering there or at its
-/// origin, whichever is later.
+/// `replacement` placed for its boundary `due`, as it enters, with its
+/// origin; `None` when it starts a cycle on a tick no clock reaches.
 fn entering(
   current : EntrySpec,
   origin : @pattern.Rational,
   replacement : EntrySpec,
   due : @pattern.Rational,
   grid : @transport.TickGrid,
-) -> (EntrySpec, @pattern.Rational) {
-  let origin = replacement_origin(current, origin, replacement, due, grid)
-  let enters = if origin > due { origin } else { due }
-  (replacement.entered(enters - origin), origin)
+) -> (EntrySpec, @pattern.Rational)? {
+  if replacement.start != current.start {
+    let start = replacement.start
+    let enters = if start > due { start } else { due }
+    Some((replacement.entered(enters - start), start))
+  } else if replacement.body.entry_period() != current.body.entry_period() {
+    grid.at_or_after(due).map(tick => (replacement, tick))
+  } else {
+    Some((replacement.entered(due - origin), origin))
+  }
 }
 
 ///|
@@ -345,8 +351,10 @@ fn EntryState::retain_if_same(
       if idle_entry(material, spec) {
         None
       } else if material.same_span(spec) {
-        let (spec, origin) = entering(material, origin, spec, due, grid)
-        Some(Entering(spec, origin, due))
+        match entering(material, origin, spec, due, grid) {
+          Some((spec, origin)) => Some(Entering(spec, origin, due))
+          None => None
+        }
       } else {
         None
       }
@@ -385,8 +393,11 @@ fn plan_change(
         spec.start < due {
         Finishing(current, origin, due, spec)
       } else {
-        let (spec, next_origin) = entering(current, origin, spec, due, grid)
-        Switching(current, origin, Replace(spec, due, next_origin))
+        match entering(current, origin, spec, due, grid) {
+          Some((spec, next_origin)) =>
+            Switching(current, origin, Replace(spec, due, next_origin))
+          None => Retained(current, origin, Replace(spec))
+        }
       }
   }
 }
@@ -454,10 +465,11 @@ fn PlaybackSnapshot::reconcile_entries(
           Some(spec) if idle_entry(material, spec) => ()
           Some(spec) if !spec.same_span(material) =>
             result.push(entry_for_update(spec, now))
-          Some(spec) => {
-            let (spec, origin) = entering(material, origin, spec, due, grid)
-            result.push(Entering(spec, origin, due))
-          }
+          Some(spec) =>
+            match entering(material, origin, spec, due, grid) {
+              Some((spec, origin)) => result.push(Entering(spec, origin, due))
+              None => result.push(Skipped(spec))
+            }
           None => ()
         }
       Switching(material, origin, edit) =>
@@ -475,27 +487,6 @@ fn PlaybackSnapshot::reconcile_entries(
     result.push(entry_for_update(spec, now))
   }
   result
-}
-
-///|
-fn replacement_origin(
-  current : EntrySpec,
-  origin : @pattern.Rational,
-  replacement : EntrySpec,
-  due : @pattern.Rational,
-  grid : @transport.TickGrid,
-) -> @pattern.Rational {
-  if replacement.start != current.start {
-    replacement.start
-  } else if replacement.body.entry_period() != current.body.entry_period() {
-    match grid.at_or_after(due) {
-      Some(tick) => tick
-      // No clock reaches `due`, so the replacement never enters.
-      None => due
-    }
-  } else {
-    origin
-  }
 }
 
 ///|

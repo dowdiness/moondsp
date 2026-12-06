@@ -829,3 +829,22 @@ test "prop: live edits that change a material's period keep every origin on the 
     max_success=200,
   )
 }
+
+///|
+/// At 384 kHz the clock's last tick is cycle 100079991 and a fraction, so a
+/// one-cycle loop edited after it has no boundary any clock reaches: the edit
+/// cannot enter during this Play.
+test "an edit whose boundary no clock reaches is skipped, not pending" {
+  let grid = (@transport.Clock::at_start(@transport.Tempo(120.0), 384000.0) catch {
+    _ => abort("384 kHz is a valid rate")
+  }).grid()
+  let now = @pattern.Rational(200159983L, 2L)
+  assert_true(grid.at_or_after(now) is Some(_))
+  assert_true(grid.at_or_after(@pattern.Rational(100079992L, 1L)) is None)
+  let state = PlaybackState(grid~)
+  accept(state, [material("a", 60, 1)], 0)
+  state.queue(score([material("a", 70, 2)]))
+  state.commit_pending(now.num, now.den)
+  assert_false(state.has_pending())
+  assert_eq(state.skipped_entry_count(), 1)
+}
