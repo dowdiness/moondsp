@@ -781,26 +781,22 @@ fn origins_stay_on_grid(
       .at_or_after(now + @pattern.Rational(wait.to_int64(), 1000L))
       .unwrap()
     guard state.sounding_at(now.num, now.den) is Some(run) else { return false }
-    let whole_periods = (spec : EntrySpec) => {
-      match spec.clock {
-        Loops(period) | RepeatsUntil(period, _) => {
-          let periods = spec.delay / period.cycles()
-          periods == @pattern.Rational(periods.floor(), 1L)
-        }
-        Once(_) => true
-      }
+    guard run.playing is Loops(_, entries) else { return false }
+    let whole_periods = (spec : LoopEntry) => {
+      let periods = spec.delay / spec.period.cycles()
+      periods == @pattern.Rational(periods.floor(), 1L)
     }
-    guard run.entries.all(entry => whole_periods(entry.material())) else {
+    guard entries.all(entry => whole_periods(entry.material())) else {
       return false
     }
-    guard run.entries.all(entry => {
+    guard entries.all(entry => {
       match entry {
         Current(_, origin)
         | Retained(_, origin, _)
         | Stopping(_, origin, _)
         | Finishing(_, origin, _, _)
         | Entering(_, origin, _) => on_grid(origin)
-        Switching(_, origin, Replace(_, _, next)) =>
+        Switching(_, origin, { origin: next, .. }) =>
           on_grid(origin) && on_grid(next)
         Skipped(_) => true
       }
