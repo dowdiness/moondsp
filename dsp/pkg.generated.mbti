@@ -25,6 +25,8 @@ pub fn is_finite(Double) -> Bool
 
 pub fn is_finite_positive(Double) -> Bool
 
+pub fn is_fractional_delay_samples(Double, Int32) -> Bool
+
 pub fn is_pan_position(Double) -> Bool
 
 pub fn is_q_factor(Double) -> Bool
@@ -66,6 +68,7 @@ pub suberror DspValueError {
   InvalidSustainLevel(Double)
   InvalidFeedbackAmount(Double)
   InvalidDelaySamples(Int32, Int32)
+  InvalidFractionalDelaySamples(Double, Int32)
   InvalidCutoffFrequency(Double)
   InvalidQFactor(Double)
   InvalidPanPosition(Double)
@@ -193,6 +196,32 @@ pub struct FeedbackAmount {
 }
 pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
 pub fn FeedbackAmount::or_abort(Double) -> Self
+
+pub struct FractionalDelayLine {
+  // private fields
+}
+pub fn FractionalDelayLine::FractionalDelayLine(FractionalDelaySamples, feedback? : FeedbackAmount) -> Self
+pub fn FractionalDelayLine::copy_state_from(Self, Self) -> Bool
+pub fn FractionalDelayLine::delay_samples(Self) -> Double
+pub fn FractionalDelayLine::feedback(Self) -> Double
+pub fn FractionalDelayLine::max_delay_samples(Self) -> Int32
+pub fn FractionalDelayLine::process(Self, DspContext, AudioBuffer) -> Unit
+pub fn FractionalDelayLine::process_modulated(Self, DspContext, AudioBuffer, BufferView) -> Unit
+pub fn FractionalDelayLine::read(Self, Double) -> Double
+pub fn FractionalDelayLine::reset(Self) -> Unit
+pub fn FractionalDelayLine::set_delay_samples(Self, FractionalDelaySamples) -> Unit
+pub fn FractionalDelayLine::set_feedback(Self, FeedbackAmount) -> Unit
+pub fn FractionalDelayLine::tick(Self, Double) -> Double
+pub fn FractionalDelayLine::tick_with_delay(Self, Double, Double) -> Double
+pub fn FractionalDelayLine::write(Self, Double) -> Unit
+
+pub struct FractionalDelaySamples {
+  // private fields
+}
+pub fn FractionalDelaySamples::FractionalDelaySamples(Double, capacity~ : Int32) -> Self raise DspValueError
+pub fn FractionalDelaySamples::capacity(Self) -> Int32
+pub fn FractionalDelaySamples::or_abort(Double, capacity~ : Int32) -> Self
+pub fn FractionalDelaySamples::samples(Self) -> Double
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct FrequencyRatio {

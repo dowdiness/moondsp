@@ -22,6 +22,8 @@ pub suberror DspValueError {
   InvalidFeedbackAmount(Double)
   /// The delay, outside 0 to the capacity, or the capacity, below 1.
   InvalidDelaySamples(Int32, Int32)
+  /// The fractional delay, non-finite or outside 0 to the capacity, or the capacity, below 1.
+  InvalidFractionalDelaySamples(Double, Int32)
   /// Not above 0 and below the Nyquist frequency of the sample rate.
   InvalidCutoffFrequency(Double)
   /// Not finite, not above 0, or with a reciprocal that is not finite.
@@ -69,6 +71,10 @@ pub impl Show for DspValueError with fn output(self, logger) {
     InvalidDelaySamples(samples, capacity) =>
       logger.write_string(
         "delay \{samples} samples does not fit a capacity of \{capacity} samples of at least 1",
+      )
+    InvalidFractionalDelaySamples(samples, capacity) =>
+      logger.write_string(
+        "fractional delay \{samples} samples is not finite or does not fit a capacity of \{capacity} samples of at least 1",
       )
     InvalidCutoffFrequency(hz) =>
       logger.write_string(

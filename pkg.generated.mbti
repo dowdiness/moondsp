@@ -20,6 +20,8 @@ pub fn is_finite(Double) -> Bool
 
 pub fn is_finite_positive(Double) -> Bool
 
+pub fn is_fractional_delay_samples(Double, Int32) -> Bool
+
 pub fn[T : @dsp.ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
@@ -104,6 +106,10 @@ pub using @dsp {type DspValueError}
 pub using @dsp {type EnvStage}
 
 pub using @dsp {type FeedbackAmount}
+
+pub using @dsp {type FractionalDelayLine}
+
+pub using @dsp {type FractionalDelaySamples}
 
 pub using @dsp {type FrequencyRatio}
 

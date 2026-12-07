@@ -34,6 +34,8 @@ pub using @dsp {
   type QFactor,
   type DelayLine,
   type DelaySamples,
+  type FractionalDelayLine,
+  type FractionalDelaySamples,
   type FeedbackAmount,
   type StereoReverb,
   type ParamSmoother,
@@ -59,6 +61,7 @@ pub using @dsp {
   // Utility functions
   is_finite,
   is_finite_positive,
+  is_fractional_delay_samples,
   effective_sample_count,
   sanitize_buffer,
   max_feedback_amount,
