@@ -2375,13 +2375,16 @@ fn signal_pattern(
 /// edit's replacement and a newly added material start it at their entry
 /// (ADR-0025); a song section starts it at the section's start. Queried as
 /// a pattern, it samples `f` at each query arc's start; `f` takes `before`
-/// as `PatternDoc::continuous`'s does.
+/// as `PatternDoc::continuous`'s does. `duration` is the cycles after entry
+/// when `f` finishes changing and holds its end value, when finite (defaulting
+/// to 1 cycle); `ControlTrace::change_end` reads it.
 /// `signature` and `source` are as for `PatternDoc::continuous`.
 pub fn PatternDoc::once(
   id~ : @identity.PatternNodeId,
   key~ : @control.Control,
   f~ : (Double, Bool) -> Double,
   signature~ : String,
+  duration~ : Rational? = Some(Rational::from_int(1)),
   source~ : @identity.SourceAtomId? = None,
 ) -> PatternDoc[ControlMap] {
   PatternDoc(
@@ -2392,7 +2395,7 @@ pub fn PatternDoc::once(
       Continuous(
         signal_pattern(key, t => f(t, false), "once", signature),
         key,
-        Once(f, 0.0),
+        Once(f, Rational::from_int(0), duration),
         source,
       ),
     ),

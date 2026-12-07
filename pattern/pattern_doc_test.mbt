@@ -888,3 +888,181 @@ test "merge_values reads a late fragment's onset value over no more than the que
   // no wider than the query.
   @debug.assert_eq(visited.val, 2)
 }
+
+///|
+test "ControlTrace::change_end and tail_period track one-shot spans through transforms" {
+  let id = pid
+  let atom = try! atom_id(1L)
+  let ramp_f = (t : Double, _before : Bool) => {
+    if t <= 0.0 {
+      0.0
+    } else if t >= 1.0 {
+      1.0
+    } else {
+      t
+    }
+  }
+  let note = @pattern.PatternDoc::atom(
+    id=id("note"),
+    source_atom=try! atom_id(2L),
+    value=@pattern.ControlMap::empty(),
+  )
+  let trace_of = (doc : @pattern.PatternDoc[@pattern.ControlMap]) => {
+    (try! doc.lower_tracked()).control_traces(atom)[0]
+  }
+  let once = (duration : @pattern.Rational?) => {
+    @pattern.PatternDoc::once(
+      id=id("once"),
+      key=Gain,
+      f=ramp_f,
+      signature="ramp",
+      duration~,
+      source=Some(atom),
+    )
+  }
+  let with_ctrl = (ctrl : @pattern.PatternDoc[@pattern.ControlMap]) => {
+    try! @pattern.PatternDoc::merge_control(
+      id=id("merge"),
+      left=note,
+      right=ctrl,
+    )
+  }
+  // Default duration is 1 cycle; slow/fast/rev transform it.
+  let base = trace_of(with_ctrl(once(Some(@pattern.Rational::from_int(1)))))
+  @debug.assert_eq(base.period(), None)
+  @debug.assert_eq(base.change_end(), Some(@pattern.Rational::from_int(1)))
+  @debug.assert_eq(base.tail_period(), None)
+
+  let slowed = trace_of(
+    with_ctrl(
+      once(Some(@pattern.Rational::from_int(1))).slow(
+        id=id("slow4"),
+        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(4)).unwrap(),
+      ),
+    ),
+  )
+  @debug.assert_eq(slowed.change_end(), Some(@pattern.Rational::from_int(4)))
+  @debug.assert_eq(slowed.tail_period(), None)
+
+  let fasted = trace_of(
+    with_ctrl(
+      once(Some(@pattern.Rational::from_int(1))).fast(
+        id=id("fast2"),
+        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+      ),
+    ),
+  )
+  @debug.assert_eq(fasted.change_end(), Some(@pattern.Rational(1L, 2L)))
+
+  // Custom fractional duration and unbounded (None) duration.
+  let custom = trace_of(with_ctrl(once(Some(@pattern.Rational(5L, 2L)))))
+  @debug.assert_eq(custom.change_end(), Some(@pattern.Rational(5L, 2L)))
+
+  let unbounded = trace_of(with_ctrl(once(None)))
+  @debug.assert_eq(unbounded.period(), None)
+  @debug.assert_eq(unbounded.change_end(), None)
+  @debug.assert_eq(unbounded.tail_period(), None)
+
+  // rev mirrors whole cycles, so fractional ends round up to whole cycles.
+  let rev_fast = trace_of(
+    with_ctrl(
+      once(Some(@pattern.Rational::from_int(1))).fast(
+        id=id("fast2"),
+        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+      ),
+    ).rev(id=id("rev")),
+  )
+  @debug.assert_eq(rev_fast.change_end(), Some(@pattern.Rational::from_int(1)))
+
+  let rev_frac = trace_of(
+    with_ctrl(once(Some(@pattern.Rational(5L, 2L)))).rev(id=id("rev")),
+  )
+  @debug.assert_eq(rev_frac.change_end(), Some(@pattern.Rational::from_int(3)))
+
+  // Placement shifts: late, early, early past end, and composed shifts.
+  let late = slowed.placed(
+    @pattern.Placement(origin=@pattern.Rational::from_int(2)),
+  )
+  @debug.assert_eq(late.change_end(), Some(@pattern.Rational::from_int(6)))
+
+  let early = slowed.placed(
+    @pattern.Placement(origin=@pattern.Rational::from_int(-1)),
+  )
+  @debug.assert_eq(early.change_end(), Some(@pattern.Rational::from_int(3)))
+
+  let past_end = slowed.placed(
+    @pattern.Placement(origin=@pattern.Rational::from_int(-5)),
+  )
+  @debug.assert_eq(past_end.change_end(), Some(@pattern.Rational::from_int(0)))
+
+  // Composed shift: early by 2 then late by 3 shifts a 1-cycle ramp to [1, 2].
+  let composed = base
+    .placed(@pattern.Placement(origin=@pattern.Rational::from_int(-2)))
+    .placed(@pattern.Placement(origin=@pattern.Rational::from_int(3)))
+  @debug.assert_eq(composed.change_end(), Some(@pattern.Rational::from_int(2)))
+
+  // Delayed entry via snapshot.entered shifts the change end by delay.
+  let delayed_snap = (try! with_ctrl(
+    once(Some(@pattern.Rational::from_int(1))).slow(
+      id=id("slow4"),
+      factor=@pattern.TimeScale::new(@pattern.Rational::from_int(4)).unwrap(),
+    ),
+  ).lower_tracked()).entered(@pattern.Rational::from_int(2))
+  @debug.assert_eq(
+    delayed_snap.control_traces(atom)[0].change_end(),
+    Some(@pattern.Rational::from_int(6)),
+  )
+
+  // Combined with a periodic signal: change_end + tail_period.
+  let periodic_ctrl = @pattern.PatternDoc::continuous(
+    id=id("saw"),
+    key=Gain,
+    f=(t, _) => t - t.floor(),
+    signature="saw",
+    period=@pattern.Period::new(@pattern.Rational::from_int(2)),
+  )
+  let mixed_doc = try! @pattern.PatternDoc::merge_control(
+    id=id("outer"),
+    left=try! @pattern.PatternDoc::merge_control(
+      id=id("inner"),
+      left=note,
+      right=periodic_ctrl,
+    ),
+    right=once(Some(@pattern.Rational::from_int(1))).slow(
+      id=id("slow4"),
+      factor=@pattern.TimeScale::new(@pattern.Rational::from_int(4)).unwrap(),
+    ),
+  )
+  let mixed_traces = (try! mixed_doc.lower_tracked()).control_traces(atom)
+  @debug.assert_eq(mixed_traces.length(), 2)
+  let mixed = mixed_traces[1]
+  @debug.assert_eq(mixed.period(), None)
+  @debug.assert_eq(mixed.change_end(), Some(@pattern.Rational::from_int(4)))
+  @debug.assert_eq(
+    mixed.tail_period(),
+    @pattern.Period::new(@pattern.Rational::from_int(2)),
+  )
+
+  // Purely periodic signal has no change_end.
+  let pure_periodic = trace_of(
+    with_ctrl(
+      @pattern.PatternDoc::continuous(
+        id=id("saw_src"),
+        key=Gain,
+        f=(t, _) => t - t.floor(),
+        signature="saw",
+        period=@pattern.Period::new(@pattern.Rational::from_int(4)),
+        source=Some(atom),
+      ),
+    ),
+  )
+  @debug.assert_eq(
+    pure_periodic.period(),
+    @pattern.Period::new(@pattern.Rational::from_int(4)),
+  )
+  @debug.assert_eq(pure_periodic.change_end(), None)
+  @debug.assert_eq(
+    pure_periodic.tail_period(),
+    @pattern.Period::new(@pattern.Rational::from_int(4)),
+  )
+}

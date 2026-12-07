@@ -2518,6 +2518,109 @@ test "signal graphs follow transforms around the control" {
 }
 
 ///|
+test "signal graphs size one-shot signals to where their change ends" {
+  // Base ramp ends at 1 cycle.
+  let (graph, curve) = signal_curve_at("note(\"C2\").gain(ramp)", "ramp")
+  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
+
+  // ramp.slow(4) rises over 4 cycles rather than the 64-cycle maximum.
+  let (graph, curve) = signal_curve_at(
+    "note(\"C2\").gain(ramp.slow(4))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
+
+  // ramp.fast(2) finishes at 1/2 cycle.
+  let (graph, curve) = signal_curve_at(
+    "note(\"C2\").gain(ramp.fast(2))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational(1L, 2L))
+  assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
+
+  // range preserves the one-shot window; decimal slow stays exact.
+  let (graph, curve) = signal_curve_at(
+    "note(\"C2\").gain(ramp.range(2, 6).slow(2))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(2))
+  assert_eq((curve.first().get(), curve.last().get()), (Some(2.0), Some(6.0)))
+
+  let (graph, _) = signal_curve_at("note(\"C2\").gain(ramp.slow(2.5))", "ramp")
+  assert_eq(graph.window(), @pattern.Rational(5L, 2L))
+
+  // Outer slow, rev, and jux transforms propagate cleanly.
+  let (graph, _) = signal_curve_at("note(\"C2\").gain(ramp).slow(4)", "ramp")
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+
+  let (graph, _) = signal_curve_at(
+    "note(\"C2\").gain(ramp.slow(4)).rev()", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+
+  // rev mirrors whole cycles, so ramp.fast(2).rev() falls in [1/2, 1).
+  let (graph, _) = signal_curve_at(
+    "note(\"C2\").gain(ramp.fast(2)).rev()", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+
+  // jux copies with a slower right channel: window covers the longer curve.
+  let (graph, _) = signal_curve_at(
+    "note(\"C2\").gain(ramp.slow(2)).jux(slow(2))", "ramp",
+  )
+  assert_eq(graph.curves().length(), 2)
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+
+  // Constant inner gain does not force a 1-cycle floor on a fast ramp.
+  let (graph, _) = signal_curve_at(
+    "note(\"C2\").gain(0.5).gain(ramp.fast(2))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational(1L, 2L))
+
+  // Combined with periodic signals: covers both the change end and the period.
+  let (graph, _) = signal_curve_at(
+    "stack(note(\"C2\").gain(saw.slow(2)), note(\"C3\")).gain(ramp.slow(4))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+
+  let (graph, _) = signal_curve_at(
+    "stack(note(\"C2\").gain(saw.slow(4)), note(\"C3\")).gain(ramp.slow(2))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+
+  let (graph, _) = signal_curve_at(
+    "note(\"C2\").gain(saw).gain(ramp.fast(2))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+
+  let (graph, _) = signal_curve_at(
+    "note(\"C2\").gain(ramp.slow(4)).every(3, fast(2))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+
+  let (graph, _) = signal_curve_at(
+    "note(\"C2\").gain(ramp.slow(2)).every(3, fast(2))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(3))
+
+  // Periodic signals keep their existing windows unchanged.
+  let (graph, _) = signal_curve_at("note(\"C2\").gain(saw)", "saw")
+  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  let (graph, _) = signal_curve_at("note(\"C2\").gain(saw.slow(4))", "saw")
+  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  let (graph, _) = signal_curve_at("note(\"C2\").gain(saw.fast(2))", "saw")
+  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  let (graph, _) = signal_curve_at("note(\"C2\").gain(saw.slow(100))", "saw")
+  assert_eq(graph.window(), @pattern.Rational::from_int(64))
+
+  // One-shot signals exceeding 64 cycles clamp to 64.
+  let (graph, curve) = signal_curve_at(
+    "note(\"C2\").gain(ramp.slow(100))", "ramp",
+  )
+  assert_eq(graph.window(), @pattern.Rational::from_int(64))
+  assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(0.64)))
+}
+
+///|
 test "signal graphs place song sections on the song timeline" {
   // Section b starts at cycle 4 and lasts 4 cycles, so a fade over 8 cycles
   // only reaches halfway before the section ends.
