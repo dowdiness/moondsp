@@ -28,3 +28,18 @@ An edit stores the `T?` it is given. A `Double?` is a separate object on
 wasm-gc and native, so make those options before playing and reuse them, as
 `scripts/render_allocations` does. An option of an `Int`, an enum or a struct
 is not.
+
+## Observing all steps (including rests) and step phase
+
+To observe every step boundary in a block—including rests (`None`)—for playhead
+UIs or LEDs without changing `next_onset` / `onset_offset`, drain the block with
+`next_step() -> Int32?`, `step_offset() -> Int32`, and `step_payload() -> T?`.
+`next_step` and `next_onset` share the same block cursor and draining contract,
+and report identical sample offsets and payloads on every `Some(_)` step.
+
+For realtime recording quantization, query the playhead at the current clock
+position with `current_step() -> Int32`, `step_phase() -> Double` (in
+`[0.0, 1.0)`), and the exact reduced rational pair `step_phase_num() -> Int64` /
+`step_phase_den() -> Int64` (matching `Clock::position_num` / `position_den`).
+All queries are zero-allocation, overflow-safe across the full clock range, and
+independent of block partition size.

@@ -90,3 +90,26 @@ test "prop: after a block is read to its end, the next step is less than one sam
     true
   })
 }
+
+///|
+test "current_step and step_phase do not overflow at max rate, max steps, and near clock exhaustion" {
+  let steps : Array[Int32?] = Array::make(MAX_STEPS, None)
+  let sequencer = Sequencer::Sequencer(
+    Steps::Steps(steps[:]),
+    Tempo::Tempo(1000.0),
+    sample_rate=SampleRate::SampleRate(384000.0),
+  )
+  sequencer.start()
+  for _ in 0..<200 {
+    assert_true(sequencer.clock.advance(4294967295U) is None)
+  }
+  assert_true(sequencer.clock.ticks > 0L)
+  let step = sequencer.current_step()
+  let num = sequencer.step_phase_num()
+  let den = sequencer.step_phase_den()
+  let phase = sequencer.step_phase()
+  assert_true(step >= 0 && step < MAX_STEPS)
+  assert_true(num >= 0L && num < den)
+  assert_true(den >= 1L)
+  assert_true(phase >= 0.0 && phase < 1.0)
+}
