@@ -229,12 +229,12 @@ fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
       quotient = quotient | 1UL
     }
   }
-  let ceil = if remainder > 0UL { quotient + 1UL } else { quotient }
-  if ceil > MAX_TIME.reinterpret_as_uint64() {
-    -1L
-  } else {
-    ceil.reinterpret_as_int64()
+  let limit = MAX_TIME.reinterpret_as_uint64()
+  if quotient > limit || (remainder > 0UL && quotient == limit) {
+    return -1L
   }
+  let ceil = if remainder > 0UL { quotient + 1UL } else { quotient }
+  ceil.reinterpret_as_int64()
 }
 
 ///|
