@@ -112,8 +112,7 @@ const MAX_SAMPLE_STORE_ENTRIES : Int32 = 65536
 ///|
 /// A store of `entries` sample numbers, each waveform at most `max_length`
 /// samples long, `capacity` samples in all. Negative sizes count as zero, and
-/// `entries` is clamped to `MAX_SAMPLE_STORE_ENTRIES` so block table sizing
-/// cannot overflow `Int32`.
+/// `entries` is clamped to 65536 so block table sizing cannot overflow `Int32`.
 pub fn SampleStore::SampleStore(
   entries~ : Int32,
   max_length~ : Int32,

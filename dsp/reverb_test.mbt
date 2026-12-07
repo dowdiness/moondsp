@@ -234,7 +234,13 @@ test "prop: StereoReverb raises exactly outside decay 0.2 to 20 s and damping 0 
 
 ///|
 test "StereoReverb rejects extreme sample rates without Int32 overflow" {
-  for hz in [5.8e10, 1.0e12, 1.0e308] {
+  let max_accepted : Result[@dsp.StereoReverb, Error] = Ok(
+    @dsp.StereoReverb(@dsp.SampleRate(28_196_468.0)),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(max_accepted is Ok(_))
+  for hz in [28_196_469.0, 5.8e10, 1.0e12, 1.0e308] {
     let rate = @dsp.SampleRate(hz)
     let result : Result[@dsp.StereoReverb, Error] = Ok(@dsp.StereoReverb(rate)) catch {
       e => Err(e)

@@ -155,6 +155,12 @@ fn reverb_scaled_delay(base : Int32, sample_rate : Double) -> Int32 {
 }
 
 ///|
+/// Build a stereo reverb scaled to `sample_rate`.
+///
+/// Each scaled delay line is bounded to at most 1,048,576 samples, which
+/// limits `sample_rate` to at most 28,196,468 Hz; higher sample rates raise
+/// `InvalidSampleRate`. `decay_seconds` must be in 0.2 to 20 seconds and
+/// `damping` in 0 to 0.95.
 pub fn StereoReverb::StereoReverb(
   sample_rate : SampleRate,
   decay_seconds~ : Double = REVERB_DEFAULT_DECAY_SECONDS,

@@ -2,7 +2,7 @@
 /// A value DSP code cannot run with, and the value given.
 #derive(Debug)
 pub suberror DspValueError {
-  /// Not finite, or below 1 Hz.
+  /// Not finite, below 1 Hz, or outside the supported range for the processor.
   InvalidSampleRate(Double)
   /// Negative.
   InvalidBlockSize(Int32)
@@ -42,7 +42,9 @@ pub suberror DspValueError {
 pub impl Show for DspValueError with fn output(self, logger) {
   match self {
     InvalidSampleRate(hz) =>
-      logger.write_string("sample rate \{hz} Hz is not finite or below 1 Hz")
+      logger.write_string(
+        "sample rate \{hz} Hz is not finite, below 1 Hz, or out of range",
+      )
     InvalidBlockSize(frames) =>
       logger.write_string("block size \{frames} is negative")
     InvalidFrequency(hz) =>

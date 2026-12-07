@@ -632,9 +632,13 @@ test "a registration refused at its beginning leaves nothing pending either" {
 
 ///|
 test "SampleStore clamps extreme entry counts without Int32 overflow" {
+  let exact = @dsp.SampleStore(entries=65536, max_length=4, capacity=4)
+  assert_eq(exact.entries(), 65536)
+  let over = @dsp.SampleStore(entries=65537, max_length=4, capacity=4)
+  assert_eq(over.entries(), 65536)
   for entries in [536870911, 1073741824, 2147483647] {
     let store = @dsp.SampleStore(entries~, max_length=4, capacity=4)
-    assert_true(store.entries() > 0 && store.entries() <= 65536)
+    assert_eq(store.entries(), 65536)
     assert_eq(
       store.register(0, sample_test_waveform(2, _ => 0.5), root_pitch=60.0),
       None,
@@ -644,9 +648,9 @@ test "SampleStore clamps extreme entry counts without Int32 overflow" {
 }
 
 ///|
-test "SamplePlayer::copy_state_from ignores a player from a different SampleStore" {
+test "SamplePlayer::copy_state_from resets when copying from a different SampleStore" {
   let large = @dsp.SampleStore(entries=4, max_length=16, capacity=64)
-  let small = @dsp.SampleStore(entries=1, max_length=2, capacity=2)
+  let small = @dsp.SampleStore(entries=1, max_length=2, capacity=4)
   assert_eq(
     large.register(0, sample_test_waveform(16, _ => 0.25), root_pitch=60.0),
     None,
@@ -669,7 +673,8 @@ test "SamplePlayer::copy_state_from ignores a player from a different SampleStor
     dest.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
     0.0,
   )
-  // Existing state on `small` is preserved if dest was already playing.
+  // Copying from a different store resets `dest` so stale playback state and
+  // retired block pins are cleared.
   assert_eq(
     small.register(
       0,
@@ -683,9 +688,28 @@ test "SamplePlayer::copy_state_from ignores a player from a different SampleStor
     dest.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
     1.0,
   )
+  assert_eq(
+    small.register(
+      0,
+      sample_test_waveform(2, i => -(i + 1).to_double()),
+      root_pitch=60.0,
+    ),
+    None,
+  )
   dest.copy_state_from(source)
+  // `dest` no longer pins the replaced waveform, so a scan frees its memory.
+  sample_test_scan(small, [dest])
+  assert_eq(
+    small.register(
+      0,
+      sample_test_waveform(2, i => (i + 3).to_double()),
+      root_pitch=60.0,
+    ),
+    None,
+  )
+  // Next tick binds fresh to the latest waveform rather than resuming the old one.
   assert_eq(
     dest.tick(number=@dsp.SampleNumber(0.0), pitch=60.0, speed=1.0),
-    2.0,
+    3.0,
   )
 }
