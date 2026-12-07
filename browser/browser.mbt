@@ -31,7 +31,7 @@
 /// during a `process_*` call.
 
 ///|
-let demo : @ref.Ref[@moondsp.DemoSource] = Ref(@moondsp.DemoSource())
+let demo : @ref.Ref[@moondsp.DemoSource?] = Ref(None)
 
 // ---------------------------------------------------------------------------
 // Shared constants
@@ -102,9 +102,26 @@ const BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES : Int32 = 128
 // ---------------------------------------------------------------------------
 
 ///|
+/// Initialize the browser demo oscillator at `sample_rate`.
+pub fn init_demo(sample_rate : Double) -> Bool {
+  let rate = @moondsp.SampleRate(sample_rate) catch {
+    error => {
+      demo.val = None
+      return set_browser_init_error("demo.init", Some("\{error}"))
+    }
+  }
+  demo.val = Some(@moondsp.DemoSource(rate))
+  clear_browser_error()
+  true
+}
+
+///|
 /// Reset browser demo state.
 pub fn reset_phase() -> Unit {
-  demo.val.reset()
+  match demo.val {
+    Some(source) => source.reset()
+    None => ()
+  }
   reset_compiled_graph()
   reset_compiled_hot_swap_graph()
   reset_compiled_topology_edit_graph()
@@ -117,18 +134,20 @@ pub fn reset_phase() -> Unit {
 
 ///|
 /// Generate one sine sample for the browser demo.
-pub fn tick(freq_hz~ : Double, sample_rate~ : Double) -> Double {
-  demo.val.tick_source(source_id=0, freq_hz~, sample_rate~)
+pub fn tick(freq_hz~ : Double) -> Double {
+  match demo.val {
+    Some(source) => source.tick_source(source_id=0, freq_hz~)
+    None => 0.0
+  }
 }
 
 ///|
 /// Generate one sample from the selected browser demo source.
-pub fn tick_source(
-  source_id~ : Int32,
-  freq_hz~ : Double,
-  sample_rate~ : Double,
-) -> Double {
-  demo.val.tick_source(source_id~, freq_hz~, sample_rate~)
+pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
+  match demo.val {
+    Some(source) => source.tick_source(source_id~, freq_hz~)
+    None => 0.0
+  }
 }
 
 // ---------------------------------------------------------------------------

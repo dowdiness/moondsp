@@ -106,13 +106,8 @@ pub struct SampleRate {
 
 ///|
 pub fn SampleRate::SampleRate(hz : Double) -> SampleRate raise DspValueError {
-  guard is_sample_rate(hz) else { raise InvalidSampleRate(hz) }
+  guard is_finite(hz) && hz >= 1.0 else { raise InvalidSampleRate(hz) }
   { hz, }
-}
-
-///|
-fn is_sample_rate(hz : Double) -> Bool {
-  is_finite(hz) && hz >= 1.0
 }
 
 ///|

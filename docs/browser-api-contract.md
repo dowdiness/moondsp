@@ -763,7 +763,7 @@ grouped by host use case.
 
 ```text
 demo oscillator:
-  reset_phase, tick, tick_source
+  init_demo, reset_phase, tick, tick_source
 
 mono compiled graph:
   init_compiled_graph, process_compiled_block, compiled_output_sample

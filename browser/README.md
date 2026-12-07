@@ -48,7 +48,7 @@ AudioWorklet transport adapter:
 | **Scheduler Playback** | `init_scheduler_graph`, `clear_playback_input`, `push_playback_char`, `player_update_input`, `player_restart_input`, `player_play`, `player_pause`, `player_state`, `player_pending_count`, `player_skipped_count`, `player_rejected_count`, `process_scheduler_block`, `scheduler_left_sample`, `scheduler_right_sample` | Owning Player with unified source parsing, immediate acceptance, material-boundary updates, frozen Pause, and stereo rendering |
 | **Scheduler Status** | `player_state`, `player_mode`, `scheduler_bpm`, `scheduler_sample_position`, `scheduler_cycle_position`, `player_pending_count`, `player_skipped_count`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, musical-material transitions, and dropped notes without exposing route internals |
 | **Diagnostics & Error Inspection** | `get_browser_last_error`, `get_browser_error_code`, `get_browser_error_length`, `get_browser_error_char`, `get_playback_error` | Numeric error codes (`BROWSER_ERROR_*`) and diagnostic messages for host inspection |
-| **Compiled & Demo Probes** | `init_compiled_*`, `process_compiled_*`, `queue_compiled_*`, `init_exit_deliverable_graph`, `tick`, `tick_source`, `reset_phase` | Deterministic integration probes and fixed demo graph verification |
+| **Compiled & Demo Probes** | `init_compiled_*`, `process_compiled_*`, `queue_compiled_*`, `init_exit_deliverable_graph`, `init_demo`, `tick`, `tick_source`, `reset_phase` | Deterministic integration probes and fixed demo graph verification |
 
 ## Public surfaces
 
@@ -274,7 +274,7 @@ them only after the new source has been accepted.
 The remaining public functions are explicit AudioWorklet ABI families used by
 repository demos and integration probes:
 
-- `tick`, `tick_source`, and `reset_phase` for the original oscillator demo;
+- `init_demo`, `tick`, `tick_source`, and `reset_phase` for the original oscillator demo;
 - `init_compiled_*`, `process_compiled_*`, and sample readers for compiled mono
   and stereo demonstrations;
 - `queue_compiled_*` and `set_compiled_*` for hot-swap and topology-edit demos;
@@ -286,14 +286,14 @@ These are fixed demo templates, not a general graph-authoring interface.
 ```moonbit
 ///|
 test "demo oscillator reset is deterministic" {
-  @browser.reset_phase()
-  let first = @browser.tick(freq_hz=440.0, sample_rate=48000.0)
-  let second = @browser.tick(freq_hz=440.0, sample_rate=48000.0)
+  assert_true(@browser.init_demo(48000.0))
+  let first = @browser.tick(freq_hz=440.0)
+  let second = @browser.tick(freq_hz=440.0)
   assert_true(first == 0.0)
   assert_true(second != first)
 
   @browser.reset_phase()
-  @debug.assert_eq(@browser.tick(freq_hz=440.0, sample_rate=48000.0), first)
+  @debug.assert_eq(@browser.tick(freq_hz=440.0), first)
 }
 ```
 

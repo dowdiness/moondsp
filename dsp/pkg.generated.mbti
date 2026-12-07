@@ -163,9 +163,9 @@ pub fn DelaySamples::or_abort(Int32, capacity~ : Int32) -> Self
 pub struct DemoSource {
   // private fields
 }
-pub fn DemoSource::DemoSource() -> Self
+pub fn DemoSource::DemoSource(SampleRate) -> Self
 pub fn DemoSource::reset(Self) -> Unit
-pub fn DemoSource::tick_source(Self, source_id~ : Int32, freq_hz~ : Double, sample_rate~ : Double) -> Double
+pub fn DemoSource::tick_source(Self, source_id~ : Int32, freq_hz~ : Double) -> Double
 
 pub struct DspContext {
   // private fields

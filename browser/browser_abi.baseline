@@ -93,6 +93,8 @@ pub fn init_compiled_stereo_topology_edit_graph(Double, Int32) -> Bool
 
 pub fn init_compiled_topology_edit_graph(Double, Int32) -> Bool
 
+pub fn init_demo(Double) -> Bool
+
 pub fn init_exit_deliverable_graph(Double, Int32) -> Bool
 
 pub fn init_sample_store(Double) -> Bool
@@ -205,9 +207,9 @@ pub fn set_scheduler_bpm(Double) -> Int32
 
 pub fn set_scheduler_gain(Double) -> Bool
 
-pub fn tick(freq_hz~ : Double, sample_rate~ : Double) -> Double
+pub fn tick(freq_hz~ : Double) -> Double
 
-pub fn tick_source(source_id~ : Int32, freq_hz~ : Double, sample_rate~ : Double) -> Double
+pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double
 
 // Errors
 
@@ -244,6 +246,7 @@ graph_host_error_length
 graph_host_error_char
 graph_host_error_code
 graph_host_error_node_index
+init_demo
 tick
 tick_source
 reset_phase
@@ -345,6 +348,7 @@ graph_host_error_length
 graph_host_error_char
 graph_host_error_code
 graph_host_error_node_index
+init_demo
 tick
 tick_source
 reset_phase
