@@ -38,6 +38,8 @@ pub fn init_compiled_graph(Double, Int32) -> Bool
 
 pub fn init_compiled_stereo_graph(Double, Int32) -> Bool
 
+pub fn init_demo(Double) -> Bool
+
 pub fn init_scheduler_graph(Double, Int32) -> Bool
 
 pub fn init_scheduler_sine_graph(Double, Int32) -> Bool
@@ -80,9 +82,9 @@ pub fn set_scheduler_bpm(Double) -> Unit
 
 pub fn set_scheduler_gain(Double) -> Bool
 
-pub fn tick(freq_hz~ : Double, sample_rate~ : Double) -> Double
+pub fn tick(freq_hz~ : Double) -> Double
 
-pub fn tick_source(source_id~ : Int32, freq_hz~ : Double, sample_rate~ : Double) -> Double
+pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double
 
 // Errors
 

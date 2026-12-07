@@ -92,3 +92,33 @@ test "browser init reports why the context could not be built" {
   assert_false(init_compiled_graph(48000.0, -1))
   assert_true(get_browser_last_error().contains("block size -1"))
 }
+
+///|
+test "browser demo parses sample rate once at init_demo" {
+  demo.val = None
+  @debug.assert_eq(tick(freq_hz=440.0), 0.0)
+  @debug.assert_eq(tick_source(source_id=4, freq_hz=440.0), 0.0)
+
+  for rate in [0.0 / 0.0, 0.0, -48000.0] {
+    assert_false(init_demo(rate))
+    @debug.assert_eq(get_browser_error_code(), BROWSER_ERROR_INIT)
+    assert_true(get_browser_last_error().contains("demo.init"))
+    assert_true(get_browser_last_error().contains("sample rate"))
+    @debug.assert_eq(tick(freq_hz=440.0), 0.0)
+  }
+
+  assert_true(init_demo(48000.0))
+  @debug.assert_eq(get_browser_error_code(), BROWSER_ERROR_NONE)
+  let first = tick(freq_hz=440.0)
+  let second = tick(freq_hz=440.0)
+  @debug.assert_eq(first, 0.0)
+  assert_true(second != first)
+
+  reset_phase()
+  @debug.assert_eq(tick(freq_hz=440.0), first)
+  @debug.assert_eq(tick(freq_hz=0.0 / 0.0), 0.0)
+  @debug.assert_eq(tick(freq_hz=440.0), second)
+
+  assert_false(init_demo(0.0))
+  @debug.assert_eq(tick(freq_hz=440.0), 0.0)
+}

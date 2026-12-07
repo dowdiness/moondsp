@@ -15,6 +15,7 @@ options(
   link: {
     "js": {
       "exports": [
+        "init_demo",
         "tick",
         "tick_source",
         "reset_phase",
@@ -60,6 +61,7 @@ options(
     },
     "wasm-gc": {
       "exports": [
+        "init_demo",
         "tick",
         "tick_source",
         "reset_phase",
