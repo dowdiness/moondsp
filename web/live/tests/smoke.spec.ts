@@ -21,6 +21,6 @@ test("a mistake marks its place in the code; a score too large to play marks non
   await page.locator("#start").click();
   await expect(page.locator("#draft-status")).toHaveAttribute("data-state", "over-limit");
   await expect(page.locator("#draft-status")).toHaveText("Score is too large to play");
-  await expect(page.locator("#log")).toHaveText("playback arrangement exceeds the query expansion limit");
+  await expect(page.locator("#log")).toContainText('section "a" exceeds the query expansion limit (events:');
   await expect(page.locator(".cm-diagnostic")).toHaveCount(0);
 });

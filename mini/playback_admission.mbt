@@ -119,30 +119,145 @@ fn checked_sub_rational(
 }
 
 ///|
+fn detail_ratio(detail : ExpansionDetail) -> Double {
+  match detail.measured {
+    Some(measured) =>
+      if detail.limit > 0.0 {
+        measured / detail.limit
+      } else {
+        1.0 / 0.0
+      }
+    None => 1.0 / 0.0
+  }
+}
+
+///|
+fn pick_worse(
+  current : (Double, ExpansionDetail)?,
+  candidate : ExpansionDetail,
+) -> (Double, ExpansionDetail)? {
+  let ratio = detail_ratio(candidate)
+  match current {
+    None => Some((ratio, candidate))
+    Some((best_ratio, _)) =>
+      if ratio > best_ratio {
+        Some((ratio, candidate))
+      } else {
+        current
+      }
+  }
+}
+
+///|
+fn check_bound(
+  current : (Double, ExpansionDetail)?,
+  metric : ExpansionMetric,
+  measured : Double,
+  limit : Double,
+  section : String?,
+) -> (Double, ExpansionDetail)? {
+  if !(measured <= limit) {
+    let measured_opt = if measured.is_nan() { None } else { Some(measured) }
+    pick_worse(current, { metric, measured: measured_opt, limit, section, })
+  } else {
+    current
+  }
+}
+
+///|
+/// Return the worst exceeded bound for one query (ignoring event count),
+/// or `None` when work, call depth, and exact-time growth all fit.
+fn query_excess(
+  cost : @pattern.QueryCost,
+  section~ : String? = None,
+) -> ExpansionDetail? {
+  let mut worst : (Double, ExpansionDetail)? = None
+  worst = check_bound(worst, Work, cost.work, PLAYBACK_WORK_LIMIT, section)
+  worst = check_bound(
+    worst,
+    Depth,
+    cost.depth.to_double(),
+    PLAYBACK_DEPTH_LIMIT.to_double(),
+    section,
+  )
+  worst = check_bound(
+    worst,
+    Magnitude,
+    cost.magnitude,
+    PLAYBACK_MAGNITUDE_LIMIT,
+    section,
+  )
+  worst.map(pair => pair.1)
+}
+
+///|
 /// Whether one query of what `cost` bounds can run within a block: its work,
 /// call depth and exact-time growth fit. How many events it may return is
 /// up to whoever reads them.
 fn query_affordable(cost : @pattern.QueryCost) -> Bool {
-  cost.work <= PLAYBACK_WORK_LIMIT &&
-  cost.depth <= PLAYBACK_DEPTH_LIMIT &&
-  cost.magnitude <= PLAYBACK_MAGNITUDE_LIMIT
+  query_excess(cost) is None
 }
 
 ///|
 /// Whether `doc` can be lowered without exponential expansion or excessive
-/// recursion depth. Evaluated at zero query width so dense-in-time patterns
-/// remain parseable while DAGs that expand entries exponentially (such as
-/// `let b = a + a; ...`) or nest too deeply are rejected before lowering.
+/// recursion depth.
 fn doc_lowerable(doc : ScoreDoc) -> Bool {
   query_affordable(doc.query_cost(0.0))
 }
 
 ///|
-/// Whether `queries` queries of what `cost` bounds fit one block of playback.
-fn fits_block(cost : @pattern.QueryCost, queries~ : Double = 1.0) -> Bool {
-  cost.events * queries <= PLAYBACK_EVENT_LIMIT &&
-  cost.work * queries <= PLAYBACK_WORK_LIMIT &&
-  query_affordable(cost)
+/// Check whether `doc` can be lowered without exponential expansion or
+/// excessive recursion depth. Evaluated at zero query width so dense-in-time
+/// patterns remain parseable while DAGs that expand entries exponentially
+/// (such as `let b = a + a; ...`) or nest too deeply are rejected before
+/// lowering.
+fn check_doc_lowerable(
+  doc : ScoreDoc,
+  section~ : String? = None,
+) -> Unit raise SourceProblem {
+  if query_excess(doc.query_cost(0.0), section~) is Some(detail) {
+    raise OverLimit(PatternExpansion(detail))
+  }
+}
+
+///|
+/// Return the worst exceeded bound for `queries` queries of `cost` in one
+/// audio block, or `None` when every bound fits.
+fn block_excess(
+  cost : @pattern.QueryCost,
+  queries~ : Double = 1.0,
+  section~ : String? = None,
+) -> ExpansionDetail? {
+  let mut worst : (Double, ExpansionDetail)? = None
+  worst = check_bound(
+    worst,
+    Events,
+    cost.events * queries,
+    PLAYBACK_EVENT_LIMIT,
+    section,
+  )
+  worst = check_bound(
+    worst,
+    Work,
+    cost.work * queries,
+    PLAYBACK_WORK_LIMIT,
+    section,
+  )
+  worst = check_bound(
+    worst,
+    Depth,
+    cost.depth.to_double(),
+    PLAYBACK_DEPTH_LIMIT.to_double(),
+    section,
+  )
+  worst = check_bound(
+    worst,
+    Magnitude,
+    cost.magnitude,
+    PLAYBACK_MAGNITUDE_LIMIT,
+    section,
+  )
+  worst.map(pair => pair.1)
 }
 
 ///|
@@ -168,10 +283,11 @@ fn PlaySource::admit(
   let width = window.span().to_double()
   match self.body {
     Pattern(doc) =>
-      if !fits_block(doc.query_cost(width)) {
-        raise OverLimit(PatternExpansion)
+      if block_excess(doc.query_cost(width)) is Some(detail) {
+        raise OverLimit(PatternExpansion(detail))
       }
-    Arrangement(song, repeating) => admit_arrangement(song, repeating, width)
+    Arrangement(song, repeating) =>
+      admit_arrangement(song, self.outline, repeating, width)
   }
   let material : AdmittedMaterial = match self.lower() {
     Pattern(snapshot) => {
@@ -201,6 +317,7 @@ fn PlaySource::admit(
 /// LCM) must keep exact-time arithmetic within `PLAYBACK_MAGNITUDE_LIMIT`.
 fn admit_arrangement(
   song : @song.Song[ScoreDoc],
+  outline : Array[PartOutline],
   repeating : Bool,
   width : Double,
 ) -> Unit raise SourceProblem {
@@ -208,18 +325,45 @@ fn admit_arrangement(
   guard occurrences.length() <= PLAYBACK_OCCURRENCE_LIMIT else {
     raise OverLimit(Occurrences)
   }
+  let section_names : Map[String, String] = Map([])
+  for part in outline {
+    section_names[part.id.value()] = part.section
+  }
   let duration = song.duration()
-  guard duration.num > 0L &&
-    duration.den > 0L &&
-    duration.den.to_double() <= PLAYBACK_MAGNITUDE_LIMIT &&
-    (duration.den == 1L || duration.num.to_double() <= PLAYBACK_MAGNITUDE_LIMIT) else {
-    raise OverLimit(ArrangementExpansion)
+  guard duration.num > 0L && duration.den > 0L else {
+    raise OverLimit(
+      ArrangementExpansion({
+        metric: Magnitude,
+        measured: None,
+        limit: PLAYBACK_MAGNITUDE_LIMIT,
+        section: None,
+      }),
+    )
+  }
+  let duration_scale = if duration.den == 1L {
+    duration.den.to_double()
+  } else {
+    duration.den.to_double().max(duration.num.to_double())
+  }
+  guard duration_scale <= PLAYBACK_MAGNITUDE_LIMIT else {
+    raise OverLimit(
+      ArrangementExpansion({
+        metric: Magnitude,
+        measured: Some(duration_scale),
+        limit: PLAYBACK_MAGNITUDE_LIMIT,
+        section: None,
+      }),
+    )
   }
   let mut lcm_den = duration.den
-  let costs = []
+  let costs : Array[(String?, @pattern.QueryCost)] = []
   let mut minimum_length = duration.to_double()
   let mut maximum_overlap = 0
   for occurrence in occurrences {
+    let section_name = match section_names.get(occurrence.id().value()) {
+      Some(name) => Some(name)
+      None => Some(occurrence.section().id().value())
+    }
     let start = occurrence.start()
     let end_ = occurrence.end_()
     let length = occurrence.section().length_cycles()
@@ -232,13 +376,36 @@ fn admit_arrangement(
       length.den > 0L &&
       rate.num > 0L &&
       rate.den > 0L else {
-      raise OverLimit(ArrangementExpansion)
+      raise OverLimit(
+        ArrangementExpansion({
+          metric: Magnitude,
+          measured: None,
+          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          section: section_name,
+        }),
+      )
     }
     guard checked_lcm_i64(lcm_den, start.den) is Some(next_lcm) &&
       checked_lcm_i64(next_lcm, end_.den) is Some(next_lcm) &&
-      checked_lcm_i64(next_lcm, length.den) is Some(next_lcm) &&
-      next_lcm.to_double() <= PLAYBACK_MAGNITUDE_LIMIT else {
-      raise OverLimit(ArrangementExpansion)
+      checked_lcm_i64(next_lcm, length.den) is Some(next_lcm) else {
+      raise OverLimit(
+        ArrangementExpansion({
+          metric: Magnitude,
+          measured: None,
+          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          section: section_name,
+        }),
+      )
+    }
+    guard next_lcm.to_double() <= PLAYBACK_MAGNITUDE_LIMIT else {
+      raise OverLimit(
+        ArrangementExpansion({
+          metric: Magnitude,
+          measured: Some(next_lcm.to_double()),
+          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          section: section_name,
+        }),
+      )
     }
     lcm_den = next_lcm
     let start_den = start.den.to_double()
@@ -253,17 +420,34 @@ fn admit_arrangement(
     if end_.den > 1L {
       position_growth = position_growth.max(end_.num.to_double())
     }
-    guard position_growth * rate_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
-      raise OverLimit(ArrangementExpansion)
+    let timing_growth = position_growth * rate_growth
+    guard timing_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
+      raise OverLimit(
+        ArrangementExpansion({
+          metric: Magnitude,
+          measured: Some(timing_growth),
+          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          section: section_name,
+        }),
+      )
     }
     for layer in occurrence.section().layers() {
       let cost = layer.content().query_cost(width)
-      guard fits_block(cost) else { raise OverLimit(PatternExpansion) }
-      guard cost.magnitude * rate_growth * position_growth <=
-        PLAYBACK_MAGNITUDE_LIMIT else {
-        raise OverLimit(ArrangementExpansion)
+      if block_excess(cost, section=section_name) is Some(detail) {
+        raise OverLimit(PatternExpansion(detail))
       }
-      costs.push(cost)
+      let layer_magnitude = cost.magnitude * rate_growth * position_growth
+      guard layer_magnitude <= PLAYBACK_MAGNITUDE_LIMIT else {
+        raise OverLimit(
+          ArrangementExpansion({
+            metric: Magnitude,
+            measured: Some(layer_magnitude),
+            limit: PLAYBACK_MAGNITUDE_LIMIT,
+            section: section_name,
+          }),
+        )
+      }
+      costs.push((section_name, cost))
     }
     minimum_length = minimum_length.min(length.to_double())
     let mut overlap = 0
@@ -283,7 +467,14 @@ fn admit_arrangement(
     1.0
   }
   guard arrangement_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
-    raise OverLimit(ArrangementExpansion)
+    raise OverLimit(
+      ArrangementExpansion({
+        metric: Magnitude,
+        measured: Some(arrangement_growth),
+        limit: PLAYBACK_MAGNITUDE_LIMIT,
+        section: None,
+      }),
+    )
   }
   // Interval graphs can be partitioned into maximum_overlap disjoint tracks.
   // Each track contributes at most ceil(width/min_length)+2 intersected parts.
@@ -291,10 +482,21 @@ fn admit_arrangement(
   let parts = (maximum_overlap.to_double() *
   ((width / minimum_length).ceil() + 2.0)).min(occurrences.length().to_double())
   let queries = parts * (if repeating { 2.0 } else { 1.0 })
-  for cost in costs {
-    guard fits_block(cost, queries~) &&
-      cost.magnitude * arrangement_growth <= PLAYBACK_MAGNITUDE_LIMIT else {
-      raise OverLimit(ArrangementExpansion)
+  let mut worst : (Double, ExpansionDetail)? = None
+  for entry in costs {
+    let (section_name, cost) = entry
+    if block_excess(cost, queries~, section=section_name) is Some(detail) {
+      worst = pick_worse(worst, detail)
     }
+    worst = check_bound(
+      worst,
+      Magnitude,
+      cost.magnitude * arrangement_growth,
+      PLAYBACK_MAGNITUDE_LIMIT,
+      section_name,
+    )
+  }
+  if worst is Some((_, detail)) {
+    raise OverLimit(ArrangementExpansion(detail))
   }
 }

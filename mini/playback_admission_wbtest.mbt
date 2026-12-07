@@ -37,7 +37,7 @@ test "notation modifier chains and exact time factor growth reject before loweri
   )
   assert_true(
     parse_play_source("note(\"60/1000000000/1000000000\")", query_window=window)
-    is Err(OverLimit(PatternExpansion)),
+    is Err(OverLimit(PatternExpansion(_))),
   )
   // A rhythm without pulses silences the step, so nothing queries the
   // replicated times it masks.
@@ -55,7 +55,7 @@ test "a chain of definitions too deep to query is refused without exhausting the
   chain.write_string("a419")
   assert_true(
     parse_play_source(chain.to_string(), query_window=calibrated_window())
-    is Err(OverLimit(PatternExpansion)),
+    is Err(OverLimit(PatternExpansion(_))),
   )
 }
 
@@ -193,7 +193,7 @@ test "sequential song sections are admitted one occurrence at a time" {
     ")"
   assert_true(
     parse_play_source(layered, query_window=window)
-    is Err(OverLimit(ArrangementExpansion)),
+    is Err(OverLimit(ArrangementExpansion(_))),
   )
   // The editor reports the player's rejection before Play is pressed.
   guard draft.edit(
@@ -207,7 +207,7 @@ test "sequential song sections are admitted one occurrence at a time" {
   guard state.diagnostic() is Some(diagnostic) else {
     fail("expected admission diagnostic")
   }
-  assert_eq(diagnostic.problem(), OverLimit(ArrangementExpansion))
+  assert_true(diagnostic.problem() is OverLimit(ArrangementExpansion(_)))
   assert_true(draft.prepare_playback() is Err(_))
   // A Draft that learns its player later reports the same, at the same version.
   let late = Draft(layered)
@@ -283,7 +283,7 @@ test "a repeating song of nested arpeggios plays and an alias DAG does not" {
   dag.write_string("a39")
   assert_true(
     parse_play_source(dag.to_string(), query_window=window)
-    is Err(OverLimit(PatternExpansion)),
+    is Err(OverLimit(PatternExpansion(_))),
   )
 }
 
@@ -346,7 +346,7 @@ test "MergeControl provider magnitude is rejected by playback admission" {
   let source = "note(\"~ 60\").gain(\"[0.5 0.5]/1073741824/1073741824/16\")"
   assert_true(
     parse_play_source(source, query_window=window)
-    is Err(OverLimit(PatternExpansion)),
+    is Err(OverLimit(PatternExpansion(_))),
   )
 }
 
@@ -380,7 +380,7 @@ test "large slow factor that would overflow clock-scaled Rational is rejected at
     ignore(source.admit(window))
     false
   } catch {
-    problem => problem == OverLimit(PatternExpansion)
+    problem => problem is OverLimit(PatternExpansion(_))
   }
   assert_true(rejected)
   assert_true(
@@ -388,7 +388,7 @@ test "large slow factor that would overflow clock-scaled Rational is rejected at
       "note(\"60\").every(2, slow(999999937))",
       query_window=window,
     )
-    is Err(OverLimit(PatternExpansion)),
+    is Err(OverLimit(PatternExpansion(_))),
   )
   // A modest slow factor still fits well within the clock-scaled Int64 budget.
   assert_true(
@@ -417,18 +417,18 @@ test "coprime section lengths whose denominator LCM exceeds magnitude limit are 
   let twelve_source = coprime_song_source(twelve_primes)
   assert_true(
     parse_play_source(twelve_source, query_window=window)
-    is Err(OverLimit(ArrangementExpansion)),
+    is Err(OverLimit(ArrangementExpansion(_))),
   )
   let draft = Draft(twelve_source)
   assert_true(
     draft.check_playback_within(window) is Err(diagnostic) &&
-    diagnostic.problem() == OverLimit(ArrangementExpansion),
+    diagnostic.problem() is OverLimit(ArrangementExpansion(_)),
   )
   // 12 sections ending at 1/37 (1/2, 1/3, ..., 1/37)
   let twelve_to_37 = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
   assert_true(
     parse_play_source(coprime_song_source(twelve_to_37), query_window=window)
-    is Err(OverLimit(ArrangementExpansion)),
+    is Err(OverLimit(ArrangementExpansion(_))),
   )
   // 16 coprime sections would overflow Int64 during Song construction itself.
   let sixteen_primes = [
@@ -436,11 +436,128 @@ test "coprime section lengths whose denominator LCM exceeds magnitude limit are 
   ]
   assert_true(
     parse_play_source(coprime_song_source(sixteen_primes), query_window=window)
-    is Err(OverLimit(ArrangementExpansion)),
+    is Err(OverLimit(ArrangementExpansion(_))),
   )
   // Modest coprime sections whose LCM fits within PLAYBACK_MAGNITUDE_LIMIT are admitted.
   let modest = [3, 5, 7, 11, 13]
   assert_true(
     parse_play_source(coprime_song_source(modest), query_window=window) is Ok(_),
+  )
+}
+
+///|
+test "single-pattern expansion refusals report metric, measured value, and limit" {
+  let window = calibrated_window()
+  // Dense pattern exceeding event budget.
+  let dense = "s(\"bd*10000\")"
+  guard parse_play_source(dense, query_window=window)
+    is Err(OverLimit(PatternExpansion(event_detail)) as event_problem) else {
+    fail("expected PatternExpansion for dense pattern")
+  }
+  assert_eq(event_detail.metric, Events)
+  assert_eq(event_detail.limit, PLAYBACK_EVENT_LIMIT)
+  assert_eq(event_detail.section, None)
+  guard event_detail.measured is Some(measured_events) else {
+    fail("expected measured events")
+  }
+  assert_true(measured_events > PLAYBACK_EVENT_LIMIT)
+  let event_msg = event_problem.message()
+  assert_true(
+    event_msg.contains(
+      "playback source exceeds the query expansion limit (events: ",
+    ),
+  )
+  assert_true(event_msg.contains("limit 256, "))
+  assert_true(event_msg.contains("x)"))
+
+  // Deep let chain exceeding query depth budget.
+  let chain = StringBuilder()
+  chain.write_string("let a0=note(\"60\");")
+  for i in 1..<80 {
+    chain.write_string("let a\{i}=a\{i - 1}.rev();")
+  }
+  chain.write_string("a79")
+  guard parse_play_source(chain.to_string(), query_window=window)
+    is Err(OverLimit(PatternExpansion(depth_detail)) as depth_problem) else {
+    fail("expected PatternExpansion for deep chain")
+  }
+  assert_eq(depth_detail.metric, Depth)
+  assert_eq(depth_detail.limit, PLAYBACK_DEPTH_LIMIT.to_double())
+  assert_eq(depth_detail.section, None)
+  let depth_msg = depth_problem.message()
+  assert_true(depth_msg.contains("query depth: "))
+  assert_true(depth_msg.contains("limit 64, "))
+
+  // Huge slowdown factor exceeding exact-time magnitude budget.
+  guard parse_play_source(
+      "note(\"60/1000000000/1000000000\")",
+      query_window=window,
+    )
+    is Err(OverLimit(PatternExpansion(mag_detail)) as mag_problem) else {
+    fail("expected PatternExpansion for magnitude overflow")
+  }
+  assert_eq(mag_detail.metric, Magnitude)
+  assert_eq(mag_detail.limit, PLAYBACK_MAGNITUDE_LIMIT)
+  assert_eq(mag_detail.section, None)
+  let mag_msg = mag_problem.message()
+  assert_true(mag_msg.contains("time precision: "))
+  assert_true(mag_msg.contains("limit 10000000"))
+}
+
+///|
+test "multi-section song expansion refusal names the heaviest section and bound" {
+  let window = calibrated_window()
+  // "intro" is light, "drift" is medium, and "aurora" is heaviest; overlapping
+  // parts push the arrangement over the block budget and should report "aurora".
+  let source =
+    #|song(
+    #|  section("intro", 4, s("bd ~ sd ~")),
+    #|  section("drift", 4, s("hh*32")),
+    #|  section("aurora", 4, s("bd*512")),
+    #|  part("p1", "intro", 0),
+    #|  part("p2", "drift", 0),
+    #|  part("p3", "aurora", 0),
+    #|  part("p4", "aurora", 0),
+    #|  part("p5", "aurora", 0),
+    #|  part("p6", "aurora", 0),
+    #|  part("p7", "aurora", 0),
+    #|  part("p8", "aurora", 0),
+    #|  part("p9", "aurora", 0),
+    #|  part("p10", "aurora", 0),
+    #|  part("p11", "aurora", 0),
+    #|  part("p12", "aurora", 0),
+    #|  part("p13", "aurora", 0),
+    #|  part("p14", "aurora", 0),
+    #|  part("p15", "aurora", 0),
+    #|  part("p16", "aurora", 0)
+    #|)
+  guard parse_play_source(source, query_window=window)
+    is Err(OverLimit(ArrangementExpansion(detail)) as problem) else {
+    fail("expected ArrangementExpansion for multi-section song")
+  }
+  assert_eq(detail.section, Some("aurora"))
+  guard detail.measured is Some(measured) else {
+    fail("expected measured cost")
+  }
+  assert_true(measured > detail.limit)
+  let msg = problem.message()
+  assert_true(
+    msg.contains("section \"aurora\" exceeds the query expansion limit ("),
+  )
+  assert_true(msg.contains("limit "))
+  assert_true(msg.contains("x)"))
+
+  // A single section whose own layer alone exceeds a block names that section.
+  let heavy_section = "song(section(\"intro\", 4, s(\"bd\")), section(\"solo\", 4, s(\"bd*10000\")), part(\"p1\", \"intro\"), part(\"p2\", \"solo\"))"
+  guard parse_play_source(heavy_section, query_window=window)
+    is Err(OverLimit(PatternExpansion(solo_detail)) as solo_problem) else {
+    fail("expected PatternExpansion for oversized section")
+  }
+  assert_eq(solo_detail.section, Some("solo"))
+  assert_eq(solo_detail.metric, Events)
+  assert_true(
+    solo_problem
+    .message()
+    .contains("section \"solo\" exceeds the query expansion limit (events: "),
   )
 }

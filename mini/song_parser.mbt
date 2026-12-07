@@ -88,7 +88,7 @@ pub fn parse_song(
     )
   }
   let song = parsed.song.map(doc => {
-    guard doc_lowerable(doc) else { raise OverLimit(PatternExpansion) }
+    check_doc_lowerable(doc)
     doc.lower() catch {
       error => raise lowering(error)
     }
@@ -138,7 +138,14 @@ fn Parser::parse_song_body(
       None => cursor
     }
     guard checked_add_rational(start, section.length_cycles()) is Some(end_) else {
-      raise OverLimit(ArrangementExpansion)
+      raise OverLimit(
+        ArrangementExpansion({
+          metric: Magnitude,
+          measured: None,
+          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          section: Some(spec.section_name),
+        }),
+      )
     }
     if end_ > cursor {
       cursor = end_
@@ -176,7 +183,14 @@ fn Parser::parse_song_body(
       sections_of[identity] = fill.section_name
       guard checked_sub_rational(gap.end_, gap.begin) is Some(gap_duration) &&
         checked_add_rational(gap.begin, gap_duration) is Some(_) else {
-        raise OverLimit(ArrangementExpansion)
+        raise OverLimit(
+          ArrangementExpansion({
+            metric: Magnitude,
+            measured: None,
+            limit: PLAYBACK_MAGNITUDE_LIMIT,
+            section: Some(fill.section_name),
+          }),
+        )
       }
       let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.
