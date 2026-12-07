@@ -230,3 +230,50 @@ test "Smoothable::toward for PhaseStep preserves endpoints and stays within [-0.
     )
   }
 }
+
+///|
+test "Smoothable::toward for PhaseStep handles non-finite and out-of-range keep safely" {
+  let rate = @dsp.SampleRate::SampleRate(1.0)
+  let pairs : Array[(@dsp.PhaseStep, @dsp.PhaseStep)] = [
+    (
+      @dsp.PhaseStep::PhaseStep(-0.5, rate),
+      @dsp.PhaseStep::PhaseStep(0.49999999999999994, rate),
+    ),
+    (
+      @dsp.PhaseStep::PhaseStep(0.49999999999999994, rate),
+      @dsp.PhaseStep::PhaseStep(-0.5, rate),
+    ),
+    (
+      @dsp.PhaseStep::PhaseStep(0.0, rate),
+      @dsp.PhaseStep::PhaseStep(0.25, rate),
+    ),
+    (
+      @dsp.PhaseStep::PhaseStep(0.25, rate),
+      @dsp.PhaseStep::PhaseStep(0.0, rate),
+    ),
+  ]
+  let keeps : Array[Double] = [
+    @double.not_a_number, @double.infinity, @double.neg_infinity, -1.0, -1.0e300,
+    1.5, 1.0e300,
+  ]
+  for pair in pairs {
+    let (current, target) = pair
+    let lo = if current.turns() < target.turns() {
+      current.turns()
+    } else {
+      target.turns()
+    }
+    let hi = if current.turns() > target.turns() {
+      current.turns()
+    } else {
+      target.turns()
+    }
+    for keep in keeps {
+      let result = @dsp.Smoothable::toward(current, target, keep)
+      let t = result.turns()
+      assert_true(@dsp.is_finite(t))
+      assert_true(t >= -0.5 && t < 0.5)
+      assert_true(t >= lo && t <= hi)
+    }
+  }
+}

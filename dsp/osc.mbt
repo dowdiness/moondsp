@@ -200,7 +200,14 @@ fn sample_for_phase(waveform : Waveform, phase : Double) -> Double {
   match waveform {
     Sine => @trig.sine_of_turns(phase)
     Saw => 2.0 * phase - 1.0
-    Square => if phase < 0.5 { 1.0 } else { -1.0 }
+    Square =>
+      if phase.is_nan() {
+        phase
+      } else if phase < 0.5 {
+        1.0
+      } else {
+        -1.0
+      }
     Triangle => if phase < 0.5 { 4.0 * phase - 1.0 } else { 3.0 - 4.0 * phase }
   }
 }
