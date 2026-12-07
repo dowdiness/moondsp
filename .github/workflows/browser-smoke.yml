@@ -59,7 +59,7 @@ jobs:
           npm run build
 
       - name: Install Playwright Chromium system dependencies
-        timeout-minutes: 13
+        timeout-minutes: 15
         run: |
           sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null <<'EOF'
           Acquire::Retries "3";
@@ -69,15 +69,22 @@ jobs:
           EOF
 
           for attempt in 1 2 3; do
-            if sudo -H env "PATH=$PATH" timeout --kill-after=30s 240s npx --no-install playwright install-deps chromium; then
+            status=0
+            sudo -H env "PATH=$PATH" timeout --kill-after=30s 360s npx --no-install playwright install-deps chromium || status=$?
+            if [ "${status}" -eq 0 ]; then
               exit 0
             fi
-            status=$?
             echo "::warning::Playwright install-deps (chromium) attempt ${attempt}/3 failed (exit ${status})"
+            for _ in $(seq 1 15); do
+              if ! sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; then
+                break
+              fi
+              sleep 2
+            done
+            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
             if [ "${attempt}" -eq 3 ]; then
               exit "${status}"
             fi
-            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
             sleep 5
           done
 
@@ -137,7 +144,7 @@ jobs:
       # exhaust the 20-minute job timeout (see #401).
       - name: Install Playwright ${{ matrix.browser }} system dependencies
         working-directory: web/live
-        timeout-minutes: 13
+        timeout-minutes: 15
         run: |
           sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null <<'EOF'
           Acquire::Retries "3";
@@ -147,15 +154,22 @@ jobs:
           EOF
 
           for attempt in 1 2 3; do
-            if sudo -H env "PATH=$PATH" timeout --kill-after=30s 240s npx --no-install playwright install-deps ${{ matrix.browser }}; then
+            status=0
+            sudo -H env "PATH=$PATH" timeout --kill-after=30s 360s npx --no-install playwright install-deps ${{ matrix.browser }} || status=$?
+            if [ "${status}" -eq 0 ]; then
               exit 0
             fi
-            status=$?
             echo "::warning::Playwright install-deps (${{ matrix.browser }}) attempt ${attempt}/3 failed (exit ${status})"
+            for _ in $(seq 1 15); do
+              if ! sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; then
+                break
+              fi
+              sleep 2
+            done
+            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
             if [ "${attempt}" -eq 3 ]; then
               exit "${status}"
             fi
-            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
             sleep 5
           done
 
