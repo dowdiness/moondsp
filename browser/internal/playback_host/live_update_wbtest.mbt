@@ -113,3 +113,28 @@ test "exports map player states, modes and errors to their codes" {
   assert_eq(submit_for_test("note(\"60\""), 1)
   assert_true(get_playback_error() != "")
 }
+
+///|
+test "reset_scheduler_graph clears playback_input_overflow and last error" {
+  assert_true(init_scheduler_graph_for_test())
+  // Trigger a parse error to populate sched_last_error.
+  assert_eq(submit_for_test("note(\"60\""), 1)
+  assert_true(get_playback_error() != "")
+  // Trigger playback_input_overflow via an out-of-range code unit.
+  clear_playback_input()
+  push_playback_char(-1)
+  assert_true(playback_input_overflow.val)
+  // Resetting the graph must clear both the overflow flag and the last error.
+  reset_scheduler_graph()
+  assert_false(playback_input_overflow.val)
+  assert_eq(get_playback_error(), "")
+  // Re-initializing and submitting without calling clear_playback_input works.
+  assert_true(init_scheduler_graph_for_test())
+  let wire : Json = { "schema": 2, "text": Json(HELD_NOTE) }
+  let wire = wire.stringify()
+  for i in 0..<wire.length() {
+    push_playback_char(wire[i].to_int())
+  }
+  assert_eq(player_restart_input(), 0)
+  assert_eq(get_playback_error(), "")
+}

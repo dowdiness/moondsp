@@ -162,10 +162,10 @@ pub fn scheduler_sample_position() -> Double {
 }
 
 ///|
-/// Record tracked onsets into the onset rows while `enabled` is 1.
+/// Record tracked onsets into the onset rows while `enabled` is nonzero.
 pub fn player_onset_enable(enabled : Int32) -> Unit {
   if host.val is Playing(player=owner, ..) {
-    owner.observe_onsets(if enabled == 1 { Some(record_onset) } else { None })
+    owner.observe_onsets(if enabled != 0 { Some(record_onset) } else { None })
   }
 }
 
@@ -193,10 +193,10 @@ pub fn player_onset_dropped() -> Double {
 }
 
 ///|
-/// Record followed signal values into the signal rows while `enabled` is 1.
+/// Record followed signal values into the signal rows while `enabled` is nonzero.
 pub fn player_signal_enable(enabled : Int32) -> Unit {
   if host.val is Playing(player=owner, ..) {
-    owner.observe_signals(if enabled == 1 { Some(record_signal) } else { None })
+    owner.observe_signals(if enabled != 0 { Some(record_signal) } else { None })
   }
 }
 
