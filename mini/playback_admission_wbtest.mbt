@@ -339,3 +339,28 @@ fn repeats(playable : Playable) -> Bool? {
     Song(_, repeat) => Some(repeat)
   }
 }
+
+///|
+test "large slow factor that would overflow clock-scaled Rational is rejected at admission" {
+  let window = calibrated_window()
+  let source = parse_play_source("note(\"60\").every(2, slow(999999937))").unwrap()
+  let rejected = try {
+    ignore(source.admit(window))
+    false
+  } catch {
+    problem => problem == OverLimit(PatternExpansion)
+  }
+  assert_true(rejected)
+  assert_true(
+    parse_play_source(
+      "note(\"60\").every(2, slow(999999937))",
+      query_window=window,
+    )
+    is Err(OverLimit(PatternExpansion)),
+  )
+  // A modest slow factor still fits well within the clock-scaled Int64 budget.
+  assert_true(
+    parse_play_source("note(\"60\").every(2, slow(1000))", query_window=window)
+    is Ok(_),
+  )
+}
