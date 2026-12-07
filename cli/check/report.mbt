@@ -23,13 +23,47 @@ fn limit_name(limit : @mini.SourceLimit) -> String {
   match limit {
     Length => "length"
     Nesting(_) => "nesting"
-    PatternExpansion => "pattern-expansion"
-    ArrangementExpansion => "arrangement-expansion"
+    PatternExpansion(_) => "pattern-expansion"
+    ArrangementExpansion(_) => "arrangement-expansion"
     EntryPeriod => "entry-period"
     Occurrences => "occurrences"
     EuclideanSteps => "euclidean-steps"
     NotationNodes => "notation-nodes"
   }
+}
+
+///|
+fn expansion_metric_name(metric : @mini.ExpansionMetric) -> String {
+  match metric {
+    Events => "events"
+    Work => "work"
+    Depth => "depth"
+    Magnitude => "magnitude"
+  }
+}
+
+///|
+fn expansion_problem_json(
+  limit : @mini.SourceLimit,
+  detail : @mini.ExpansionDetail,
+  message : Json,
+) -> Json {
+  let fields : Map[String, Json] = {
+    "kind": "over-limit",
+    "limit": Json::string(limit_name(limit)),
+    "metric": Json::string(expansion_metric_name(detail.metric)),
+  }
+  if detail.measured is Some(measured) &&
+    !measured.is_inf() &&
+    !measured.is_nan() {
+    fields["measured"] = Json::number(measured)
+  }
+  fields["maximum"] = Json::number(detail.limit)
+  if detail.section is Some(section) {
+    fields["section"] = Json::string(section)
+  }
+  fields["message"] = message
+  Json::object(fields)
 }
 
 ///|
@@ -51,6 +85,9 @@ fn Problem::to_json(self : Problem) -> Json {
         "depth": Json::number(depth.to_double()),
         "message": message,
       }
+    OverLimit(PatternExpansion(detail) as limit)
+    | OverLimit(ArrangementExpansion(detail) as limit) =>
+      expansion_problem_json(limit, detail, message)
     OverLimit(limit) =>
       {
         "kind": "over-limit",

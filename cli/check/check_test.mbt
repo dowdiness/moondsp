@@ -225,3 +225,87 @@ test "check accepts out-of-range control values and reports positioned warnings"
     },
   )
 }
+
+///|
+test "check reports detailed expansion limit diagnostics in text and JSON" {
+  // Single-pattern expansion refusal.
+  let pat_verdict = live("s(\"bd*60000\")")
+  guard pat_verdict is Refused(Unready(OverLimit(PatternExpansion(pat_detail)))) else {
+    fail("expected PatternExpansion refusal")
+  }
+  assert_eq(pat_detail.metric, Events)
+  assert_eq(pat_detail.section, None)
+  let pat_report : @check.Report = {
+    sample_rate: 48000,
+    block_size: 128,
+    verdict: pat_verdict,
+  }
+  let pat_text = pat_report.to_text(path="dense.mini")
+  assert_true(
+    pat_text.contains(
+      "dense.mini: playback source exceeds the query expansion limit (events: ",
+    ),
+  )
+  assert_true(pat_text.contains("limit 256, "))
+  let pat_json = pat_report.to_json(path="dense.mini")
+  assert_true(
+    pat_json
+    is {
+      "accepted": False,
+      "stage": "draft",
+      "problem": {
+        "kind": "over-limit",
+        "limit": "pattern-expansion",
+        "metric": "events",
+        "measured": Number(m, ..),
+        "maximum": Number(256.0, ..),
+        "message": String(msg),
+        ..
+      },
+      ..
+    } &&
+    m > 256.0 &&
+    msg.contains("events:"),
+  )
+
+  // Multi-section song expansion refusal names the heaviest section.
+  let song_verdict = live(layered_song())
+  guard song_verdict
+    is Refused(Unready(OverLimit(ArrangementExpansion(song_detail)))) else {
+    fail("expected ArrangementExpansion refusal")
+  }
+  assert_eq(song_detail.section, Some("a"))
+  assert_eq(song_detail.metric, Events)
+  let song_report : @check.Report = {
+    sample_rate: 48000,
+    block_size: 128,
+    verdict: song_verdict,
+  }
+  let song_text = song_report.to_text(path="song.mini")
+  assert_true(
+    song_text.contains(
+      "song.mini: section \"a\" exceeds the query expansion limit (events: ",
+    ),
+  )
+  let song_json = song_report.to_json(path="song.mini")
+  assert_true(
+    song_json
+    is {
+      "accepted": False,
+      "stage": "draft",
+      "problem": {
+        "kind": "over-limit",
+        "limit": "arrangement-expansion",
+        "metric": "events",
+        "measured": Number(sm, ..),
+        "maximum": Number(256.0, ..),
+        "section": "a",
+        "message": String(smsg),
+        ..
+      },
+      ..
+    } &&
+    sm > 256.0 &&
+    smsg.contains("section \"a\""),
+  )
+}

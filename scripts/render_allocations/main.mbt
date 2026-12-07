@@ -340,19 +340,13 @@ pub fn read_outputs(blocks : Int32) -> Double {
 
 ///|
 pub fn tick_demo(calls : Int32) -> Double {
-  let source = @dsp.DemoSource()
+  let source = @dsp.DemoSource(try! @dsp.SampleRate(48000.0))
   let mut sum = 0.0
   for i in 0..<calls {
     sum = sum +
-      source.tick_source(
-        source_id=i % 5,
-        freq_hz=220.0 + (i % 7).to_double(),
-        sample_rate=48000.0,
-      )
+      source.tick_source(source_id=i % 5, freq_hz=220.0 + (i % 7).to_double())
   }
-  sum +
-  source.tick_source(source_id=0, freq_hz=0.0 / 0.0, sample_rate=48000.0) +
-  source.tick_source(source_id=4, freq_hz=440.0, sample_rate=0.0)
+  sum + source.tick_source(source_id=0, freq_hz=0.0 / 0.0)
 }
 
 ///|

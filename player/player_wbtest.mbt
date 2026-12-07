@@ -1290,7 +1290,7 @@ test "issue 433: 12 coprime sections (1/3..1/37 and 1/3..1/41) never fault after
     ignore(input_41.playable_within(player.query_window()))
     false
   } catch {
-    @mini.SourceProblem::OverLimit(ArrangementExpansion) => true
+    @mini.SourceProblem::OverLimit(ArrangementExpansion(_)) => true
     _ => false
   }
   assert_true(rejected_41)
@@ -1315,7 +1315,7 @@ test "issue 433: 12 coprime sections (1/3..1/37 and 1/3..1/41) never fault after
     ignore(input_37.playable_within(player.query_window()))
     false
   } catch {
-    @mini.SourceProblem::OverLimit(ArrangementExpansion) => true
+    @mini.SourceProblem::OverLimit(ArrangementExpansion(_)) => true
     _ => false
   }
   assert_true(rejected_37)

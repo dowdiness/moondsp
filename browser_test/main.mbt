@@ -1,5 +1,5 @@
 ///|
-let demo : @ref.Ref[@moondsp.DemoSource] = Ref(@moondsp.DemoSource())
+let demo : @ref.Ref[@moondsp.DemoSource?] = Ref(None)
 
 ///|
 /// Browser test wrapper package that proves mono compiled fallback when
@@ -43,23 +43,40 @@ let compiled_sample_rate : @ref.Ref[Double] = Ref(0.0)
 let compiled_block_size : @ref.Ref[Int32] = Ref(0)
 
 ///|
+pub fn init_demo(sample_rate : Double) -> Bool {
+  let rate = @moondsp.SampleRate(sample_rate) catch {
+    _ => {
+      demo.val = None
+      return false
+    }
+  }
+  demo.val = Some(@moondsp.DemoSource(rate))
+  true
+}
+
+///|
 pub fn reset_phase() -> Unit {
-  demo.val.reset()
+  match demo.val {
+    Some(source) => source.reset()
+    None => ()
+  }
   reset_compiled_graph()
 }
 
 ///|
-pub fn tick(freq_hz~ : Double, sample_rate~ : Double) -> Double {
-  demo.val.tick_source(source_id=0, freq_hz~, sample_rate~)
+pub fn tick(freq_hz~ : Double) -> Double {
+  match demo.val {
+    Some(source) => source.tick_source(source_id=0, freq_hz~)
+    None => 0.0
+  }
 }
 
 ///|
-pub fn tick_source(
-  source_id~ : Int32,
-  freq_hz~ : Double,
-  sample_rate~ : Double,
-) -> Double {
-  demo.val.tick_source(source_id~, freq_hz~, sample_rate~)
+pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
+  match demo.val {
+    Some(source) => source.tick_source(source_id~, freq_hz~)
+    None => 0.0
+  }
 }
 
 ///|

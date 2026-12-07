@@ -118,7 +118,7 @@ pub fn Draft::signal_graphs(
     }
     Arrangement(song, _) => {
       let song = song.map(doc => {
-        guard doc_lowerable(doc) else { raise OverLimit(PatternExpansion) }
+        check_doc_lowerable(doc)
         doc.lower_tracked() catch {
           error => raise lowering(error)
         }

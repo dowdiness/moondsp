@@ -303,13 +303,24 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
         !this.usesCompiledStereoHotSwap &&
         !this.usesExitDeliverable &&
         !this.usesCompiledStereoGraph &&
-        !this.usesCompiledGraph &&
-        typeof this.wasm.tick !== "function" &&
-        typeof this.wasm.tick_source !== "function" &&
-        typeof this.wasm.demo_tick !== "function" &&
-        typeof this.wasm.demo_tick_source !== "function"
+        !this.usesCompiledGraph
       ) {
-        throw new Error("No supported browser DSP exports found");
+        if (
+          typeof this.wasm.tick !== "function" &&
+          typeof this.wasm.tick_source !== "function" &&
+          typeof this.wasm.demo_tick !== "function" &&
+          typeof this.wasm.demo_tick_source !== "function"
+        ) {
+          throw new Error("No supported browser DSP exports found");
+        }
+        if (
+          typeof this.wasm.init_demo === "function" &&
+          !this.wasm.init_demo(sampleRate)
+        ) {
+          throw new Error(
+            this.browserErrorMessage("Demo browser oscillator failed to initialize"),
+          );
+        }
       }
 
       this.ready = true;
@@ -548,12 +559,12 @@ class MoonBitDspProcessor extends AudioWorkletProcessor {
 
     for (let index = 0; index < left.length; index += 1) {
       const raw = typeof this.wasm.tick_source === "function"
-        ? this.wasm.tick_source(0, this.freq, sampleRate)
+        ? this.wasm.tick_source(0, this.freq)
         : typeof this.wasm.demo_tick_source === "function"
-          ? this.wasm.demo_tick_source(0, this.freq, sampleRate)
+          ? this.wasm.demo_tick_source(0, this.freq)
           : typeof this.wasm.tick === "function"
-            ? this.wasm.tick(this.freq, sampleRate)
-            : this.wasm.demo_tick(this.freq, sampleRate);
+            ? this.wasm.tick(this.freq)
+            : this.wasm.demo_tick(this.freq);
       const sample = raw * this.gain;
       left[index] = sample;
       if (right) {

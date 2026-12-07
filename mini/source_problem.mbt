@@ -17,6 +17,46 @@ pub extend SourceProblem with Eq::{equal, not_equal}
 pub extend SourceProblem with Debug::{to_repr}
 
 ///|
+/// Which playback query-expansion bound was exceeded.
+#derive(Eq, Debug)
+pub(all) enum ExpansionMetric {
+  /// Events a block query can return.
+  Events
+  /// Counted query work per audio block.
+  Work
+  /// Nested query call depth.
+  Depth
+  /// Exact-time denominator or scale growth.
+  Magnitude
+}
+
+///|
+pub extend ExpansionMetric with Eq::{equal, not_equal}
+
+///|
+pub extend ExpansionMetric with Debug::{to_repr}
+
+///|
+/// What exceeded a playback query expansion limit, and by how much.
+#derive(Eq, Debug)
+pub(all) struct ExpansionDetail {
+  /// Which bound was exceeded.
+  metric : ExpansionMetric
+  /// Measured cost, or `None` when exact-time arithmetic overflowed `Int64`.
+  measured : Double?
+  /// Maximum allowed value for `metric`.
+  limit : Double
+  /// The song section that triggered the refusal, when known.
+  section : String?
+}
+
+///|
+pub extend ExpansionDetail with Eq::{equal, not_equal}
+
+///|
+pub extend ExpansionDetail with Debug::{to_repr}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum SourceLimit {
   /// More than 8192 UTF-16 code units.
@@ -24,9 +64,9 @@ pub(all) enum SourceLimit {
   /// Brackets, calls, or transform chains nested deeper than this.
   Nesting(Int32)
   /// A pattern could make one player query expand too far.
-  PatternExpansion
+  PatternExpansion(ExpansionDetail)
   /// Overlapping song parts could make one player query expand too far.
-  ArrangementExpansion
+  ArrangementExpansion(ExpansionDetail)
   EntryPeriod
   /// More than 128 song occurrences and gaps.
   Occurrences
@@ -43,6 +83,69 @@ pub extend SourceLimit with Eq::{equal, not_equal}
 pub extend SourceLimit with Debug::{to_repr}
 
 ///|
+fn ExpansionMetric::label(self : ExpansionMetric) -> String {
+  match self {
+    Events => "events"
+    Work => "work"
+    Depth => "query depth"
+    Magnitude => "time precision"
+  }
+}
+
+///|
+fn format_bound_number(value : Double) -> String {
+  if value.is_nan() || value.is_inf() || value >= 1.0e15 || value <= -1.0e15 {
+    value.to_string()
+  } else {
+    value.ceil().to_int64().to_string()
+  }
+}
+
+///|
+fn format_ratio(measured : Double, limit : Double) -> String? {
+  if measured.is_nan() ||
+    measured.is_inf() ||
+    limit.is_nan() ||
+    limit.is_inf() ||
+    limit <= 0.0 {
+    return None
+  }
+  let ratio = measured / limit
+  if !(ratio >= 1.0 && ratio < 1000.0) {
+    return None
+  }
+  let tenths = (ratio * 10.0).round().to_int64()
+  let whole = tenths / 10L
+  let frac = tenths % 10L
+  Some("\{whole}.\{frac}x")
+}
+
+///|
+fn format_expansion_message(
+  subject : String,
+  detail : ExpansionDetail,
+) -> String {
+  let target = match detail.section {
+    Some(section) => "section \"\{section}\""
+    None => subject
+  }
+  let metric = detail.metric.label()
+  let limit_text = format_bound_number(detail.limit)
+  let detail_text = match detail.measured {
+    Some(measured) => {
+      let measured_text = format_bound_number(measured)
+      match format_ratio(measured, detail.limit) {
+        Some(ratio) =>
+          "\{metric}: \{measured_text}, limit \{limit_text}, \{ratio}"
+        None => "\{metric}: \{measured_text}, limit \{limit_text}"
+      }
+    }
+    None => "\{metric} overflow, limit \{limit_text}"
+  }
+  "\{target} exceeds the query expansion limit (\{detail_text})"
+}
+
+///|
 /// What the author reads; a mistake's position is reported separately.
 pub fn SourceProblem::message(self : SourceProblem) -> String {
   match self {
@@ -51,9 +154,10 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
       match limit {
         Length => "playback source exceeds 8192 characters"
         Nesting(depth) => "source exceeds nesting depth \{depth}"
-        PatternExpansion => "playback source exceeds the query expansion limit"
-        ArrangementExpansion =>
-          "playback arrangement exceeds the query expansion limit"
+        PatternExpansion(detail) =>
+          format_expansion_message("playback source", detail)
+        ArrangementExpansion(detail) =>
+          format_expansion_message("playback arrangement", detail)
         EntryPeriod =>
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         Occurrences => "playback arrangement exceeds 128 occurrences"
