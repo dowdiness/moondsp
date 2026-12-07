@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Fail when a call reachable from a `Sequencer` or `Steps` method other than
-their constructors can allocate, in the generated native C of
-scripts/native_render_allocations.
+"""Fail when a call reachable from a `Sequencer`, `StepCursor`, `Steps`, or
+`Clock` method other than their constructors can allocate, in the generated
+native C of scripts/native_render_allocations.
 
 Every call reachable from those methods, on every path and for every payload
 type the probe plays, must be a MoonBit function of the program or one of
@@ -16,7 +16,12 @@ import sys
 
 PACKAGE = "scripts/native_render_allocations"
 # A type's methods, by the length-prefixed names of the type and its constructor.
-TYPES = (("9Sequencer", "9Sequencer9Sequencer"), ("5Steps", "5Steps5Steps"))
+TYPES = (
+    ("9Sequencer", "9Sequencer9Sequencer"),
+    ("10StepCursor", "10StepCursor10StepCursor"),
+    ("5Steps", "5Steps5Steps"),
+    ("5Clock", "5Clock8at__start"),
+)
 METHODS = (
     "begin__block",
     "next__onset",
@@ -30,7 +35,10 @@ METHODS = (
     "step__phase__den",
     "start",
     "stop",
+    "is__running",
     "set__tempo",
+    "advance",
+    "reset",
     "play",
     "at",
     "set",
@@ -123,7 +131,10 @@ def main():
                 offending.append(f"{name}: {target}")
     for call in sorted(set(offending)):
         print(f"  {call}")
-    print(f"{len(roots)} Sequencer and Steps functions: {'may allocate' if offending else 'ok'}")
+    print(
+        f"{len(roots)} Sequencer, StepCursor, Steps and Clock functions: "
+        f"{'may allocate' if offending else 'ok'}"
+    )
     sys.exit(1 if offending else 0)
 
 

@@ -82,6 +82,14 @@ pub struct Clock {
   priv scale : Int64
   priv last_tick : Int64
   priv mut tempo : Tempo
+  priv mut running : Bool
+  priv mut last_sample_ticks : Int64
+  priv mut block_start : Int64
+  priv mut block_prev_sample_ticks : Int64
+  priv mut block_milli : Int64
+  priv mut block_frames : Int32
+  priv mut transport_epoch : UInt64
+  priv mut block_gen : UInt64
 }
 
 ///|
@@ -111,6 +119,14 @@ pub fn Clock::at_start(tempo : Tempo, sample_rate : SampleRate) -> Clock {
     last_tick: MAX_TIME / FASTEST_RATE * rate +
     MAX_TIME % FASTEST_RATE * rate / FASTEST_RATE,
     tempo,
+    running: false,
+    last_sample_ticks: 1L,
+    block_start: 0L,
+    block_prev_sample_ticks: 1L,
+    block_milli: 1L,
+    block_frames: 0,
+    transport_epoch: 0UL,
+    block_gen: 0UL,
   }
 }
 
@@ -171,6 +187,50 @@ pub fn Clock::set_tempo(self : Clock, tempo : Tempo) -> Unit {
 pub fn Clock::reset(self : Clock) -> Unit {
   self.sample = 0L
   self.ticks = 0L
+  self.last_sample_ticks = 1L
+  self.block_start = 0L
+  self.block_prev_sample_ticks = 1L
+  self.block_milli = 1L
+  self.block_frames = 0
+  self.transport_epoch += 1UL
+}
+
+///|
+pub fn Clock::start(self : Clock) -> Unit {
+  self.reset()
+  self.running = true
+}
+
+///|
+pub fn Clock::stop(self : Clock) -> Unit {
+  self.running = false
+  self.block_frames = 0
+  self.transport_epoch += 1UL
+}
+
+///|
+pub fn Clock::is_running(self : Clock) -> Bool {
+  self.running
+}
+
+///|
+pub fn Clock::begin_block(
+  self : Clock,
+  frames : BlockFrames,
+) -> TimeOutOfRange? {
+  guard self.running else { return None }
+  let start = self.ticks
+  let milli = self.tempo.milli
+  guard self.advance(frames.count.reinterpret_as_uint()) is None else {
+    return Some(TimeOutOfRange)
+  }
+  self.block_start = start
+  self.block_prev_sample_ticks = self.last_sample_ticks
+  self.block_milli = milli
+  self.block_frames = frames.count
+  self.last_sample_ticks = milli
+  self.block_gen += 1UL
+  None
 }
 
 ///|

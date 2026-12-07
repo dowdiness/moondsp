@@ -12,7 +12,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
   let before = (
     sequencer.clock.sample(),
     sequencer.clock.position_num(),
-    sequencer.next_step_distance,
+    sequencer.cursor.next_step_distance,
   )
   let frames = BlockFrames::BlockFrames(65536)
   for _ in 0..<100000 {
@@ -22,7 +22,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
       let after = (
         sequencer.clock.sample(),
         sequencer.clock.position_num(),
-        sequencer.next_step_distance,
+        sequencer.cursor.next_step_distance,
       )
       assert_true(after.0 >= before.0)
       assert_eq(sequencer.begin_block(frames), Some(ClockExhausted))
@@ -31,7 +31,7 @@ test "a block past the clock's range is refused and moves nothing, until a resta
         (
           sequencer.clock.sample(),
           sequencer.clock.position_num(),
-          sequencer.next_step_distance,
+          sequencer.cursor.next_step_distance,
         ) ==
         after,
       )
@@ -70,14 +70,14 @@ test "prop: after a block is read to its end, the next step is less than one sam
     sequencer.start()
     for block in blocks {
       let (frames, milli) = block
-      let behind = sequencer.sample_distance
+      let behind = sequencer.cursor.sample_distance
       assert_true(
         sequencer.begin_block(
           BlockFrames::BlockFrames((frames % 4096U).reinterpret_as_int() + 1),
         )
         is None,
       )
-      assert_true(sequencer.next_step_distance > -behind)
+      assert_true(sequencer.cursor.next_step_distance > -behind)
       while sequencer.next_onset() is Some(_) {
 
       }
