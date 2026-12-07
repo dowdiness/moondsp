@@ -107,14 +107,25 @@ pub struct SampleStore {
 }
 
 ///|
+const MAX_SAMPLE_STORE_ENTRIES : Int32 = 65536
+
+///|
 /// A store of `entries` sample numbers, each waveform at most `max_length`
-/// samples long, `capacity` samples in all. Negative sizes count as zero.
+/// samples long, `capacity` samples in all. Negative sizes count as zero, and
+/// `entries` is clamped to `MAX_SAMPLE_STORE_ENTRIES` so block table sizing
+/// cannot overflow `Int32`.
 pub fn SampleStore::SampleStore(
   entries~ : Int32,
   max_length~ : Int32,
   capacity~ : Int32,
 ) -> SampleStore {
-  let entries = if entries > 0 { entries } else { 0 }
+  let entries = if entries <= 0 {
+    0
+  } else if entries > MAX_SAMPLE_STORE_ENTRIES {
+    MAX_SAMPLE_STORE_ENTRIES
+  } else {
+    entries
+  }
   let capacity = if capacity > 0 { capacity } else { 0 }
   // Each entry's waveform, as many retired ones, the pending one, and a free
   // block beside each of them.
