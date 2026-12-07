@@ -13,7 +13,11 @@ const PLAYBACK_DEPTH_LIMIT : Int32 = 64
 
 ///|
 /// How far exact times may grow before their 64-bit parts could overflow.
-const PLAYBACK_MAGNITUDE_LIMIT : Double = 1.0e9
+/// Kept safely below `Int64::max_value / FASTEST_SCALE` (~1.0e8, where
+/// `FASTEST_SCALE = 92,160,000,000` at 384 kHz) so `Rational` operations on
+/// clock-scaled block boundaries (`9.216e10 * 1.0e7 = 9.216e17 < 9.223e18`)
+/// cannot overflow `Int64` into negative denominators.
+const PLAYBACK_MAGNITUDE_LIMIT : Double = 1.0e7
 
 ///|
 /// Whether one query of what `cost` bounds can run within a block: its work,
