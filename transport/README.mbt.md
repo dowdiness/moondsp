@@ -21,13 +21,26 @@ it.
 
 Steps keep the table being edited apart from the one a block reads, and copy
 the edits across when a block begins. One `Steps` should be played by one
-sequencer at a time: a second sequencer that begins a block while the first
-is still reading one would copy edits into the table the first is reading.
+sequencer or cursor at a time: a second reader that begins a block while the
+first is still reading one would copy edits into the table the first is
+reading.
 
 An edit stores the `T?` it is given. A `Double?` is a separate object on
 wasm-gc and native, so make those options before playing and reuse them, as
 `scripts/render_allocations` does. An option of an `Int`, an enum or a struct
 is not.
+
+## Sharing one clock across multiple step patterns
+
+When an instrument plays several tracks in lockstep, create one `Clock` with
+`Clock::at_start(tempo, sample_rate)` and attach a `StepCursor[T]` per track
+with `StepCursor(steps, clock)`. Call `clock.start()`, `clock.stop()`,
+`clock.set_tempo(tempo)`, and `clock.begin_block(frames)` once on the shared
+clock; then call `cursor.begin_block()` and drain each cursor with
+`next_onset()` / `onset_offset()` or `next_step()` / `step_offset()` /
+`step_payload()`. Every cursor observes tempo changes, stops, and restarts at
+the exact same sample, and shares the same zero-allocation guarantees as
+`Sequencer[T]`.
 
 ## Observing all steps (including rests) and step phase
 

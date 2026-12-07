@@ -89,12 +89,10 @@ fn[T] Steps::publish(self : Steps[T]) -> FixedArray[T?] {
 }
 
 ///|
-pub struct Sequencer[T] {
+pub struct StepCursor[T] {
   priv clock : Clock
   priv mut next : Steps[T]
   priv mut playing : FixedArray[T?]
-  priv mut running : Bool
-  priv mut sample_ticks : Int64
   priv mut step : Int32
   priv mut next_step_distance : Int64
   priv mut frames : Int32
@@ -102,20 +100,19 @@ pub struct Sequencer[T] {
   priv mut offset : Int32
   priv mut last_payload : T?
   priv mut read : Bool
+  priv mut seen_epoch : UInt64
+  priv mut seen_block_gen : UInt64
 }
 
 ///|
-pub fn[T] Sequencer::Sequencer(
+pub fn[T] StepCursor::StepCursor(
   steps : Steps[T],
-  tempo : Tempo,
-  sample_rate~ : SampleRate,
-) -> Sequencer[T] {
+  clock : Clock,
+) -> StepCursor[T] {
   {
-    clock: Clock::at_start(tempo, sample_rate),
+    clock,
     next: steps,
     playing: steps.published,
-    running: false,
-    sample_ticks: 1L,
     step: 0,
     next_step_distance: 0L,
     frames: 0,
@@ -123,37 +120,19 @@ pub fn[T] Sequencer::Sequencer(
     offset: 0,
     last_payload: None,
     read: true,
+    seen_epoch: clock.transport_epoch,
+    seen_block_gen: clock.block_gen,
   }
 }
 
 ///|
-pub fn[T] Sequencer::start(self : Sequencer[T]) -> Unit {
-  self.clock.reset()
-  self.running = true
-  self.sample_ticks = 1L
-  self.frames = 0
-  self.offset = 0
-  self.last_payload = None
-  self.read = true
-}
-
-///|
-pub fn[T] Sequencer::stop(self : Sequencer[T]) -> Unit {
-  self.running = false
-  self.frames = 0
-  self.offset = 0
-  self.last_payload = None
-  self.read = true
-}
-
-///|
-pub fn[T] Sequencer::set_tempo(self : Sequencer[T], tempo : Tempo) -> Unit {
-  self.clock.set_tempo(tempo)
-}
-
-///|
-pub fn[T] Sequencer::play(self : Sequencer[T], steps : Steps[T]) -> Unit {
+pub fn[T] StepCursor::play(self : StepCursor[T], steps : Steps[T]) -> Unit {
   self.next = steps
+}
+
+///|
+fn[T] StepCursor::is_ready_for_block(self : StepCursor[T]) -> Bool {
+  self.read || self.seen_epoch != self.clock.transport_epoch
 }
 
 ///|
@@ -167,34 +146,50 @@ fn floor_div(numerator : Int64, denominator : Int64) -> Int64 {
 }
 
 ///|
-pub fn[T] Sequencer::begin_block(
-  self : Sequencer[T],
-  frames : BlockFrames,
-) -> BlockRefusal? {
-  guard self.running else { return None }
+pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockRefusal? {
+  guard self.clock.running else {
+    self.read = true
+    self.frames = 0
+    self.offset = 0
+    self.last_payload = None
+    self.seen_epoch = self.clock.transport_epoch
+    return None
+  }
+  if self.seen_epoch != self.clock.transport_epoch {
+    self.seen_epoch = self.clock.transport_epoch
+    self.read = true
+    self.frames = 0
+    self.offset = 0
+    self.last_payload = None
+  }
   guard self.read else { return Some(OnsetsUnread) }
-  let start = self.clock.ticks
-  guard self.clock.advance(frames.count.reinterpret_as_uint()) is None else {
-    return Some(ClockExhausted)
+  guard self.clock.block_frames > 0 &&
+    self.seen_block_gen != self.clock.block_gen else {
+    return None
   }
   self.playing = self.next.publish()
   let count = self.playing.length().to_int64()
   let scale = self.clock.scale
-  let milli = self.clock.tempo.milli
-  let played = start - self.sample_ticks
+  let start = self.clock.block_start
+  let milli = self.clock.block_milli
+  let played = start - self.clock.block_prev_sample_ticks
   let cycles = floor_div(played, scale)
   let next = (played - cycles * scale) * count / scale + 1L
   self.step = if next == count { 0 } else { next.to_int() }
   self.next_step_distance = next * scale - (start - cycles * scale) * count
   self.sample_distance = milli * count
-  self.frames = frames.count
-  self.sample_ticks = milli
+  self.frames = self.clock.block_frames
+  self.seen_block_gen = self.clock.block_gen
   self.read = false
   None
 }
 
 ///|
-pub fn[T] Sequencer::next_step(self : Sequencer[T]) -> Int32? {
+pub fn[T] StepCursor::next_step(self : StepCursor[T]) -> Int32? {
+  guard self.clock.running && self.seen_epoch == self.clock.transport_epoch else {
+    self.read = true
+    return None
+  }
   guard !self.read else { return None }
   let count = self.playing.length()
   let offset = if self.next_step_distance <= 0L {
@@ -215,17 +210,17 @@ pub fn[T] Sequencer::next_step(self : Sequencer[T]) -> Int32? {
 }
 
 ///|
-pub fn[T] Sequencer::step_offset(self : Sequencer[T]) -> Int32 {
+pub fn[T] StepCursor::step_offset(self : StepCursor[T]) -> Int32 {
   self.offset
 }
 
 ///|
-pub fn[T] Sequencer::step_payload(self : Sequencer[T]) -> T? {
+pub fn[T] StepCursor::step_payload(self : StepCursor[T]) -> T? {
   self.last_payload
 }
 
 ///|
-pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
+pub fn[T] StepCursor::next_onset(self : StepCursor[T]) -> T? {
   while self.next_step() is Some(_) {
     if self.last_payload is Some(_) {
       return self.last_payload
@@ -235,37 +230,131 @@ pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
 }
 
 ///|
-pub fn[T] Sequencer::onset_offset(self : Sequencer[T]) -> Int32 {
+pub fn[T] StepCursor::onset_offset(self : StepCursor[T]) -> Int32 {
   self.offset
 }
 
 ///|
-fn[T] Sequencer::step_ticks(self : Sequencer[T]) -> Int64 {
+fn[T] StepCursor::step_ticks(self : StepCursor[T]) -> Int64 {
   let count = self.playing.length().to_int64()
   self.clock.ticks % self.clock.scale * count
 }
 
 ///|
-pub fn[T] Sequencer::current_step(self : Sequencer[T]) -> Int32 {
+pub fn[T] StepCursor::current_step(self : StepCursor[T]) -> Int32 {
   (self.step_ticks() / self.clock.scale).to_int()
 }
 
 ///|
-pub fn[T] Sequencer::step_phase_num(self : Sequencer[T]) -> Int64 {
+pub fn[T] StepCursor::step_phase_num(self : StepCursor[T]) -> Int64 {
   let scale = self.clock.scale
   let remainder = self.step_ticks() % scale
   remainder / gcd(remainder, scale)
 }
 
 ///|
-pub fn[T] Sequencer::step_phase_den(self : Sequencer[T]) -> Int64 {
+pub fn[T] StepCursor::step_phase_den(self : StepCursor[T]) -> Int64 {
   let scale = self.clock.scale
   let remainder = self.step_ticks() % scale
   scale / gcd(remainder, scale)
 }
 
 ///|
-pub fn[T] Sequencer::step_phase(self : Sequencer[T]) -> Double {
+pub fn[T] StepCursor::step_phase(self : StepCursor[T]) -> Double {
   let scale = self.clock.scale
   (self.step_ticks() % scale).to_double() / scale.to_double()
+}
+
+///|
+pub struct Sequencer[T] {
+  priv clock : Clock
+  priv cursor : StepCursor[T]
+}
+
+///|
+pub fn[T] Sequencer::Sequencer(
+  steps : Steps[T],
+  tempo : Tempo,
+  sample_rate~ : SampleRate,
+) -> Sequencer[T] {
+  let clock = Clock::at_start(tempo, sample_rate)
+  { clock, cursor: StepCursor::StepCursor(steps, clock), }
+}
+
+///|
+pub fn[T] Sequencer::start(self : Sequencer[T]) -> Unit {
+  self.clock.start()
+}
+
+///|
+pub fn[T] Sequencer::stop(self : Sequencer[T]) -> Unit {
+  self.clock.stop()
+}
+
+///|
+pub fn[T] Sequencer::set_tempo(self : Sequencer[T], tempo : Tempo) -> Unit {
+  self.clock.set_tempo(tempo)
+}
+
+///|
+pub fn[T] Sequencer::play(self : Sequencer[T], steps : Steps[T]) -> Unit {
+  self.cursor.play(steps)
+}
+
+///|
+pub fn[T] Sequencer::begin_block(
+  self : Sequencer[T],
+  frames : BlockFrames,
+) -> BlockRefusal? {
+  guard self.clock.running else { return None }
+  guard self.cursor.is_ready_for_block() else { return Some(OnsetsUnread) }
+  guard self.clock.begin_block(frames) is None else {
+    return Some(ClockExhausted)
+  }
+  self.cursor.begin_block()
+}
+
+///|
+pub fn[T] Sequencer::next_step(self : Sequencer[T]) -> Int32? {
+  self.cursor.next_step()
+}
+
+///|
+pub fn[T] Sequencer::step_offset(self : Sequencer[T]) -> Int32 {
+  self.cursor.step_offset()
+}
+
+///|
+pub fn[T] Sequencer::step_payload(self : Sequencer[T]) -> T? {
+  self.cursor.step_payload()
+}
+
+///|
+pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
+  self.cursor.next_onset()
+}
+
+///|
+pub fn[T] Sequencer::onset_offset(self : Sequencer[T]) -> Int32 {
+  self.cursor.onset_offset()
+}
+
+///|
+pub fn[T] Sequencer::current_step(self : Sequencer[T]) -> Int32 {
+  self.cursor.current_step()
+}
+
+///|
+pub fn[T] Sequencer::step_phase_num(self : Sequencer[T]) -> Int64 {
+  self.cursor.step_phase_num()
+}
+
+///|
+pub fn[T] Sequencer::step_phase_den(self : Sequencer[T]) -> Int64 {
+  self.cursor.step_phase_den()
+}
+
+///|
+pub fn[T] Sequencer::step_phase(self : Sequencer[T]) -> Double {
+  self.cursor.step_phase()
 }
