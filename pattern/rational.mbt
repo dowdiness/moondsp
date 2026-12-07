@@ -21,6 +21,12 @@ pub impl Show for Rational with fn output(self, logger) {
 }
 
 ///|
+const INT64_MAX_U64 : UInt64 = 9223372036854775807UL
+
+///|
+const INT64_MIN_ABS_U64 : UInt64 = 9223372036854775808UL
+
+///|
 fn abs_u64(v : Int64) -> UInt64 {
   if v < 0L {
     0UL - v.reinterpret_as_uint64()
@@ -30,15 +36,43 @@ fn abs_u64(v : Int64) -> UInt64 {
 }
 
 ///|
-fn gcd(a : Int64, b : Int64) -> Int64 {
-  let mut x = abs_u64(a)
-  let mut y = abs_u64(b)
+fn gcd_u64(a : UInt64, b : UInt64) -> UInt64 {
+  let mut x = a
+  let mut y = b
   while y != 0UL {
     let t = y
     y = x % y
     x = t
   }
-  x.reinterpret_as_int64()
+  x
+}
+
+///|
+fn gcd(a : Int64, b : Int64) -> Int64 {
+  let g = gcd_u64(abs_u64(a), abs_u64(b))
+  if g > INT64_MAX_U64 {
+    abort("Rational: Int64 overflow")
+  }
+  g.reinterpret_as_int64()
+}
+
+///|
+fn from_reduced_u64(rn : UInt64, rd : UInt64, is_neg : Bool) -> Rational {
+  if rd > INT64_MAX_U64 {
+    abort("Rational: Int64 overflow")
+  }
+  let den = rd.reinterpret_as_int64()
+  if is_neg {
+    if rn > INT64_MIN_ABS_U64 {
+      abort("Rational: Int64 overflow")
+    }
+    { num: (0UL - rn).reinterpret_as_int64(), den, }
+  } else {
+    if rn > INT64_MAX_U64 {
+      abort("Rational: Int64 overflow")
+    }
+    { num: rn.reinterpret_as_int64(), den, }
+  }
 }
 
 ///|
@@ -46,15 +80,14 @@ pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
   if den == 0L {
     abort("Rational: denominator cannot be zero")
   }
-  let g = gcd(num, den)
-  let n = num / g
-  let d = den / g
-  // normalize sign: den always positive
-  if d < 0L {
-    { num: -n, den: -d, }
-  } else {
-    { num: n, den: d, }
+  if num == 0L {
+    return { num: 0L, den: 1L, }
   }
+  let abs_n = abs_u64(num)
+  let abs_d = abs_u64(den)
+  let g = gcd_u64(abs_n, abs_d)
+  let is_neg = (num < 0L) != (den < 0L)
+  from_reduced_u64(abs_n / g, abs_d / g, is_neg)
 }
 
 ///|
@@ -128,15 +161,22 @@ pub impl Div for Rational with fn div(self : Rational, other : Rational) -> Rati
   if other.num == 1L && other.den == 1L {
     return self
   }
-  let left = gcd(self.num, other.num)
-  let right = gcd(self.den, other.den)
-  let num = self.num / left * (other.den / right)
-  let den = self.den / right * (other.num / left)
-  if den < 0L {
-    { num: -num, den: -den, }
-  } else {
-    { num, den, }
+  let abs_sn = abs_u64(self.num)
+  let abs_on = abs_u64(other.num)
+  let abs_sd = abs_u64(self.den)
+  let abs_od = abs_u64(other.den)
+  let left = gcd_u64(abs_sn, abs_on)
+  let right = gcd_u64(abs_sd, abs_od)
+  let is_neg = (self.num < 0L) != (other.num < 0L)
+  let rn_a = abs_sn / left
+  let rn_b = abs_od / right
+  let rd_a = abs_sd / right
+  let rd_b = abs_on / left
+  let max_rn = if is_neg { INT64_MIN_ABS_U64 } else { INT64_MAX_U64 }
+  if rn_a > max_rn / rn_b || rd_a > INT64_MAX_U64 / rd_b {
+    abort("Rational: Int64 overflow")
   }
+  from_reduced_u64(rn_a * rn_b, rd_a * rd_b, is_neg)
 }
 
 ///|

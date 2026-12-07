@@ -208,11 +208,62 @@ test "Rational::lcm returns None for zero or negative fractions" {
 ///|
 test "Rational gcd handles Int64::min_value safely" {
   let min_val = -9223372036854775808L
+  assert_eq(@pattern.Rational(0L, min_val), @pattern.Rational(0L, 1L))
+  assert_eq(@pattern.Rational(min_val, min_val), @pattern.Rational(1L, 1L))
   let half_min = @pattern.Rational(min_val, 2L)
   assert_eq(half_min, @pattern.Rational(-4611686018427387904L, 1L))
+  assert_eq(
+    @pattern.Rational(min_val, -2L),
+    @pattern.Rational(4611686018427387904L, 1L),
+  )
+  assert_eq(
+    @pattern.Rational(2L, min_val),
+    @pattern.Rational(-1L, 4611686018427387904L),
+  )
+  assert_eq(
+    @pattern.Rational(-2L, min_val),
+    @pattern.Rational(1L, 4611686018427387904L),
+  )
   let sixth_min = @pattern.Rational(min_val, 6L)
   assert_eq(sixth_min, @pattern.Rational(-4611686018427387904L, 3L))
   let third_min = @pattern.Rational(min_val, 3L)
   assert_eq(third_min.num, min_val)
   assert_eq(third_min.den, 3L)
+  assert_eq(
+    @pattern.Rational(min_val, 1L) / @pattern.Rational(min_val, 1L),
+    @pattern.Rational(1L, 1L),
+  )
+  assert_eq(
+    @pattern.Rational(2L, 1L) / @pattern.Rational(min_val, 1L),
+    @pattern.Rational(-1L, 4611686018427387904L),
+  )
+}
+
+///|
+test "panic Rational(1, Int64::min_value) overflow" {
+  ignore(@pattern.Rational(1L, -9223372036854775808L))
+}
+
+///|
+test "panic Rational(-1, Int64::min_value) overflow" {
+  ignore(@pattern.Rational(-1L, -9223372036854775808L))
+}
+
+///|
+test "panic Rational(Int64::min_value, -1) overflow" {
+  ignore(@pattern.Rational(-9223372036854775808L, -1L))
+}
+
+///|
+test "panic Rational division by Int64::min_value overflow" {
+  ignore(
+    @pattern.Rational(1L, 1L) / @pattern.Rational(-9223372036854775808L, 1L),
+  )
+}
+
+///|
+test "panic Rational division Int64::min_value by -1 overflow" {
+  ignore(
+    @pattern.Rational(-9223372036854775808L, 1L) / @pattern.Rational(-1L, 1L),
+  )
 }
