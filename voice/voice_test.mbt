@@ -820,3 +820,110 @@ test "a note start no note has written names no voice of any pool" {
   assert_true(pool.followed_key(unstarted, 0) is None)
   @debug.assert_eq(pool.active_voice_count(), 1)
 }
+
+///|
+test "VoicePool::process and process_with_send guard oversized block sizes without panicking" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=8)
+  let oversized = DspContext(sample_rate=SampleRate(48000.0), block_size=32)
+  let nodes = GraphDocument::of([
+    ("level", DspNode::constant(0.5)),
+    ("out", DspNode::output("level")),
+  ])
+  let pool = unbound_pool(AnalyzedGraph::analyze(nodes), ctx, max_voices=2)
+  let handle = start(pool, fixed([])).unwrap()
+  let left = AudioBuffer::filled(32)
+  let right = AudioBuffer::filled(32)
+  let send_left = AudioBuffer::filled(32)
+  let send_right = AudioBuffer::filled(32)
+  pool.process(oversized, left, right)
+  assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
+  @debug.assert_eq(pool.last_sanitized_count(), 0)
+  assert_true(left.all(x => x == 0.0))
+  assert_true(right.all(x => x == 0.0))
+  pool.process_with_send(oversized, left, right, send_left, send_right)
+  assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
+  @debug.assert_eq(pool.last_sanitized_count(), 0)
+  assert_true(left.all(x => x == 0.0))
+  assert_true(right.all(x => x == 0.0))
+  assert_true(send_left.all(x => x == 0.0))
+  assert_true(send_right.all(x => x == 0.0))
+  // Subsequent normal-sized block still renders the active voice.
+  let normal_left = AudioBuffer::filled(8)
+  let normal_right = AudioBuffer::filled(8)
+  pool.process(ctx, normal_left, normal_right)
+  let expected = 0.5 * @dsp.pan_left_gain(@dsp.PanPosition(0.0))
+  assert_true(normal_left.all(x => (x - expected).abs() < 0.000001))
+  assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
+}
+
+///|
+test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
+  let zero_ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=0)
+  // 1. Non-ADSR voice stays Active across a zero-length block.
+  let const_nodes = GraphDocument::of([
+    ("level", DspNode::constant(0.5)),
+    ("out", DspNode::output("level")),
+  ])
+  let const_pool = unbound_pool(
+    AnalyzedGraph::analyze(const_nodes),
+    ctx,
+    max_voices=1,
+  )
+  let const_handle = start(const_pool, fixed([])).unwrap()
+  let left = AudioBuffer::filled(16)
+  let right = AudioBuffer::filled(16)
+  let send_left = AudioBuffer::filled(16)
+  let send_right = AudioBuffer::filled(16)
+  const_pool.process(zero_ctx, left, right)
+  assert_true(const_pool.voice_state(const_handle) is @voice.VoiceState::Active)
+  const_pool.process_with_send(zero_ctx, left, right, send_left, send_right)
+  assert_true(const_pool.voice_state(const_handle) is @voice.VoiceState::Active)
+  // 2. Delay-tail voice whose ADSR is already Idle stays Releasing across a zero-length block.
+  let delay_nodes = GraphDocument::of([
+    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
+    ("env", DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
+    ("amp", DspNode::mul("osc", "env")),
+    (
+      "delay",
+      DspNode::delay(
+        input="amp",
+        max_delay=0.1,
+        delay=16.0 / 48000.0,
+        feedback=0.9,
+      ),
+    ),
+    ("out", DspNode::output("delay")),
+  ])
+  let delay_pool = unbound_pool(
+    AnalyzedGraph::analyze(delay_nodes),
+    ctx,
+    max_voices=1,
+  )
+  let delay_handle = start(delay_pool, fixed([])).unwrap()
+  delay_pool.process(ctx, left, right)
+  assert_true(delay_pool.note_off(delay_handle) is None)
+  left.fill(0.0)
+  right.fill(0.0)
+  delay_pool.process(ctx, left, right)
+  assert_true(
+    delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
+  )
+  // Zero-length block must not falsely reclaim the ringing delay tail.
+  delay_pool.process(zero_ctx, left, right)
+  assert_true(
+    delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
+  )
+  // 3. Direct Dsp::is_voice_finished returns false after a zero-length block.
+  let compiled = Dsp::compile(
+    gated(AnalyzedGraph::analyze(delay_nodes), []),
+    ctx,
+  )
+  ignore(compiled.set(Gate, 1.0))
+  compiled.process(ctx)
+  ignore(compiled.set(Gate, 0.0))
+  compiled.process(ctx)
+  assert_true(!compiled.is_voice_finished())
+  compiled.process(zero_ctx)
+  assert_true(!compiled.is_voice_finished())
+}
