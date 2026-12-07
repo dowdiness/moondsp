@@ -132,3 +132,146 @@ test "prop: two tones' brightness is their frequencies weighted by their levels"
     max_success=200,
   )
 }
+
+///|
+test "muted_for_solo keeps transitive dependencies and dependents only" {
+  let source =
+    #|let kick = s("bd");
+    #|let hats = s("hh");
+    #|let beat = stack(kick, hats);
+    #|let sparse = stack(kick, s("sd"));
+    #|let keys = note("C4").s("piano_c4");
+    #|stack(beat, sparse, keys)
+  let decls = @mini.Draft(source).declarations()
+  @debug.assert_eq(muted_for_solo(decls, "kick").map(d => d.name), [
+    "hats", "keys",
+  ])
+  @debug.assert_eq(muted_for_solo(decls, "hats").map(d => d.name), [
+    "kick", "sparse", "keys",
+  ])
+  @debug.assert_eq(muted_for_solo(decls, "beat").map(d => d.name), [
+    "sparse", "keys",
+  ])
+  @debug.assert_eq(muted_for_solo(decls, "sparse").map(d => d.name), [
+    "hats", "beat", "keys",
+  ])
+  @debug.assert_eq(muted_for_solo(decls, "keys").map(d => d.name), [
+    "kick", "hats", "beat", "sparse",
+  ])
+}
+
+///|
+test "group let layer renders the sum of its member lets and separates from other layers" {
+  let source =
+    #|let kick = s("bd ~ sd ~").gain(0.5);
+    #|let hats = s("hh*4").gain(0.2);
+    #|let beat = stack(kick, hats);
+    #|let keys = note("C4 E4").s("piano_c4");
+    #|song(
+    #|  bpm(120),
+    #|  section("a", 1, stack(beat, keys)),
+    #|  part("p1", "a")
+    #|)
+  let store = sample_store(@bank.files())
+  let p = player_with(store)
+  let (cue, decls) = match @check.check(source, p) {
+    Accepted(cue, declarations~, ..) => (cue, declarations)
+    Refused(r) => fail(r.message())
+  }
+  let frames = 2L * RATE.to_int64()
+  let (whole, whole_onsets) = play(p, cue, frames)
+  let solos = solo_layers(source, decls, store, frames)
+  @debug.assert_eq(solos.map(l => l.0), ["kick", "hats", "beat", "keys"])
+  let (_, kick, kick_onsets) = solos[0]
+  let (_, hats, hats_onsets) = solos[1]
+  let (_, beat, beat_onsets) = solos[2]
+  let (_, keys, keys_onsets) = solos[3]
+  @debug.assert_eq(
+    kick_onsets.length() + hats_onsets.length(),
+    beat_onsets.length(),
+  )
+  @debug.assert_eq(
+    beat_onsets.length() + keys_onsets.length(),
+    whole_onsets.length(),
+  )
+  for i in 0..<whole.length() {
+    assert_true((kick[i] + hats[i] - beat[i]).abs() < 1.0e-9)
+    assert_true((beat[i] + keys[i] - whole[i]).abs() < 1.0e-9)
+  }
+}
+
+///|
+fn gen_layered_song() -> @cqc.Generator[String] {
+  let sounds = [
+    "s(\"bd sd\").gain(0.5)", "note(\"60 64\").s(\"pluck\").room(0.4)", "chord(\"C Am\").s(\"pad\").pan(-0.5)",
+  ]
+  @cqc.int_range(1, 3).flat_map(count => {
+    @cqc.int_range(1, (1 << count) - 1)
+    .array_with_size(2)
+    .flat_map(masks => {
+      @cqc.int_range(0, 1)
+      .array_with_size(2)
+      .map(inline => {
+        let lets = [
+          for i in 0..<count => "let v\{i} = \{sounds[i]};\n"
+        ].join("")
+        let sections = masks.mapi((i, mask) => {
+          let used = [ for j in 0..<count if ((mask >> j) & 1) == 1 => "v\{j}" ]
+          if inline[i] == 1 {
+            used.push("s(\"hh*4\").gain(0.2)")
+          }
+          let layers = used.join(",")
+          "section(\"s\{i}\",1,stack(\{layers}))"
+        })
+        let defs = sections.join(",")
+        "\{lets}song(bpm(120),\{defs},part(\"p0\",\"s0\"),part(\"p1\",\"s1\"))"
+      })
+    })
+  })
+}
+
+///|
+test "prop: the solo layers and what is left add up to the whole render" {
+  let store = sample_store(@bank.files())
+  @qc.quick_check(
+    @qc.forall(gen_layered_song(), text => {
+      let p = player_with(store)
+      let (cue, decls) = match
+        (@check.check(text, p) catch { _ => return false }) {
+        Accepted(cue, declarations~, ..) => (cue, declarations)
+        Refused(_) => return false
+      }
+      let frames = 4L * RATE.to_int64()
+      let (whole, whole_onsets) = play(p, cue, frames) catch {
+        _ => return false
+      }
+      let solos = solo_layers(text, decls, store, frames) catch {
+        _ => return false
+      }
+      let (rest, rest_onsets) = render_solo(
+        silence_declarations(text, decls),
+        store,
+        frames,
+      ) catch {
+        _ => return false
+      }
+      let rest_heard = solos.iter().any(l => l.0 == "(rest)")
+      let layer_solos = solos.filter(l => l.0 != "(rest)")
+      layer_solos.map(l => l.0) == decls.map(d => d.name) &&
+      rest_heard == (Stats::of(rest[:], onsets=0).peak > 0.0) &&
+      layer_solos.fold(init=rest_onsets.length(), (n, l) => {
+        n + l.2.length() - rest_onsets.length()
+      }) ==
+      whole_onsets.length() &&
+      whole
+      .iter()
+      .mapi((i, x) => (i, x))
+      .all(pair => {
+        let (i, x) = pair
+        let sum = layer_solos.fold(init=rest[i], (a, l) => a + l.1[i] - rest[i])
+        (sum - x).abs() < 1.0e-9
+      })
+    }),
+    max_success=6,
+  )
+}

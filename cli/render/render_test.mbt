@@ -4,9 +4,17 @@ fn rendered(
   bank : Map[String, Bytes],
   cycles? : Int32,
   tail_seconds~ : Double = 0.0,
+  layers~ : Bool = false,
 ) -> @render.Rendering raise {
   let cycles = cycles.map(n => @render.Cycles(n))
-  match @render.render(text, bank, cycles?, tail=@render.Tail(tail_seconds)) {
+  match
+    @render.render(
+      text,
+      bank,
+      cycles?,
+      tail=@render.Tail(tail_seconds),
+      layers~,
+    ) {
     Rendered(rendering) => rendering
     Refused(refusal) => fail(refusal.message())
   }
@@ -316,4 +324,35 @@ test "regression: repeat song with section end past transport clamps instead of 
   assert_eq(r.sections[0].start, 0)
   assert_eq(r.sections[0].end, expected_frames)
   assert_eq(r.sections[0].stats, r.stats)
+}
+
+///|
+test "render with layers reports group let declarations in text and json" {
+  let bank = @bank.files()
+  let source =
+    #|// let ignored = s("bd");
+    #|let kick = s("bd ~ sd ~").gain(0.5);
+    #|let hats = s("hh*4").gain(0.2);
+    #|let beat = stack(kick, hats);
+    #|let keys = note("C4 E4").s("piano_c4");
+    #|song(
+    #|  bpm(120),
+    #|  section("a", 1, beat),
+    #|  section("b", 1, stack(beat, keys)),
+    #|  part("p1", "a"),
+    #|  part("p2", "b")
+    #|)
+  let r = rendered(source, bank, tail_seconds=0.0, layers=true)
+  assert_eq(r.layers.map(l => l.name), ["kick", "hats", "beat", "keys"])
+  let beat = r.layers[2]
+  let keys = r.layers[3]
+  assert_eq(beat.sections.length(), 2)
+  assert_true(beat.stats.onsets > 0)
+  assert_eq(keys.sections[0].onsets, 0)
+  assert_true(keys.sections[1].onsets > 0)
+  let text = r.to_text(path="test.mini", out=None)
+  assert_true(text.contains("RMS by layer"))
+  assert_true(text.contains("beat"))
+  let json = r.to_json(path="test.mini", out=None).stringify()
+  assert_true(json.contains("\"name\":\"beat\""))
 }

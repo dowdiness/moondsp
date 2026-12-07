@@ -96,6 +96,7 @@ pub struct Draft {
 }
 pub fn Draft::Draft(String) -> Self raise DraftEditError
 pub fn Draft::check_playback_within(Self, @pattern.QueryWindow) -> Result[Playable, DraftDiagnostic]
+pub fn Draft::declarations(Self) -> Array[LetDeclaration]
 pub fn Draft::edit(Self, EditTransaction) -> Result[DraftState, DraftEditError]
 pub fn Draft::locate_frame_fields(Self, Int64, Int64) -> SourceRange?
 pub fn Draft::locate_origin(Self, @pattern.EventOrigin) -> OriginLocation
@@ -155,6 +156,13 @@ pub struct Instruments {
 }
 pub impl @json.ToJson for Instruments
 
+#derive(Eq, @debug.Debug)
+pub(all) struct LetDeclaration {
+  name : String
+  body : SourceRange
+  references : Array[String]
+}
+
 pub struct MiniDocBuilder {
   // private fields
 }
@@ -212,6 +220,7 @@ pub struct Playable {
   // private fields
 }
 pub fn Playable::bpm(Self) -> Double
+pub fn Playable::declarations(Self) -> Array[LetDeclaration]
 pub fn Playable::material(Self) -> AdmittedMaterial
 pub fn Playable::outline(Self) -> Array[PartOutline]
 pub fn Playable::window(Self) -> @pattern.QueryWindow

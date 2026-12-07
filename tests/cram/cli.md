@@ -18,7 +18,7 @@ Check and render Mini scores without a browser.
 
 Commands:
   check   Report whether the live editor and a player accept a score.
-  render  Render a score at 48000 Hz and report its levels by section.
+  render  Render a score at 48000 Hz and report its levels by section and layer.
   help    Print help for the subcommand(s).
 
 Options:
@@ -145,6 +145,19 @@ tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
 all      0.00     4.50   -15.2   -35.9        0     0.00    1304      1.3
 p1 a     0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
 p2 b     2.00     4.00   -15.2   -33.9        0     0.00    1154      2.0
+```
+
+```mooncram
+$ moondsp render --tail 0.5 --layers tests/cram/fixtures/two-layers.mini
+tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
+                 from       to    peak     RMS  clipped  silence  bright  notes/s
+all              0.00     4.50   -15.2   -35.9        0     0.00    1304      1.3
+p1 a             0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
+p2 b             2.00     4.00   -15.2   -33.9        0     0.00    1154      2.0
+
+RMS by layer  bright  notes/s     all      p1      p2
+kick            1899      0.9   -38.1   -37.6   -37.6
+keys             920      0.4   -40.1       -   -36.6
 ```
 
 ```mooncram

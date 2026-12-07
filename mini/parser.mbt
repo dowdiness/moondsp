@@ -23,10 +23,24 @@
 
 ///|
 /// Parser state: input string + current position.
+
+///|
+/// A `let` declaration parsed from Mini source: its name, the half-open
+/// UTF-16 source range of its body expression, and the declared names its body
+/// directly refers to, in source order without duplicates.
+#derive(Eq, Debug)
+pub(all) struct LetDeclaration {
+  name : String
+  body : SourceRange
+  references : Array[String]
+}
+
+///|
 priv struct Parser {
   input : String
   mut pos : Int32
   bindings : Map[String, MiniDefinition]
+  declarations : Array[LetDeclaration]
   mut recognition : Bool
   mut recognized_pattern : Bool
   recognized_atoms : Array[RecognizedAtom]
@@ -49,6 +63,7 @@ fn Parser::Parser(input : String) -> Parser {
     input,
     pos: 0,
     bindings: Map([]),
+    declarations: [],
     recognition: false,
     recognized_pattern: false,
     recognized_atoms: [],
@@ -512,6 +527,27 @@ fn Parser::read_binding_name(self : Parser) -> String? raise SourceProblem {
 }
 
 ///|
+fn collect_references(expr : ResolvedMiniExpr) -> Array[String] {
+  let references : Array[String] = []
+  fn walk(node : ResolvedMiniExpr) {
+    match node.node {
+      Sounds(_) | Notes(_) | Chords(_) | Silence => ()
+      Reference(name, _) =>
+        if !references.contains(name) {
+          references.push(name)
+        }
+      Stack(children) =>
+        for child in children {
+          walk(child)
+        }
+      Apply(child, _) | Instruments(child, _, _) => walk(child)
+    }
+  }
+  walk(expr)
+  references
+}
+
+///|
 fn Parser::parse_bindings(
   self : Parser,
   builder : MiniDocBuilder,
@@ -519,13 +555,22 @@ fn Parser::parse_bindings(
   while true {
     self.skip_whitespace()
     guard self.read_binding_name() is Some(name) else { break }
+    self.skip_whitespace()
+    let body_start = self.pos
     // Resolve before checking the terminator to preserve diagnostic precedence.
     // Compile unused declarations too; publish a name only after success.
-    let syntax = resolve_mini_expr(self.parse_syntax_expr(), self.bindings)
+    let expr = self.parse_syntax_expr()
+    let body_end = self.pos
+    let syntax = resolve_mini_expr(expr, self.bindings)
     let name_span = self.last_binding_span
     self.skip_whitespace()
     self.expect_char(';')
     self.bindings[name] = { body: compile_score(syntax, builder), name_span, }
+    self.declarations.push({
+      name,
+      body: SourceRange({ start: body_start, end: body_end, }),
+      references: collect_references(syntax),
+    })
   }
 }
 

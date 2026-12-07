@@ -17,6 +17,7 @@ priv struct PlaySource {
   body : PlayBody
   bpm : Double
   outline : Array[PartOutline]
+  declarations : Array[LetDeclaration]
 }
 
 ///|
@@ -94,7 +95,12 @@ fn parse_tracked_source(
     let (parsed, repeating, bpm) = parser.parse_play_song(
       song_at, builder, authored_bpm,
     )
-    { body: Arrangement(parsed.song, repeating), bpm, outline: parsed.outline, }
+    {
+      body: Arrangement(parsed.song, repeating),
+      bpm,
+      outline: parsed.outline,
+      declarations: parser.declarations,
+    }
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
     let doc = match mini_collect_dollar_blocks(input, start=parser.pos) {
@@ -116,6 +122,7 @@ fn parse_tracked_source(
       body: Pattern(doc),
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
       outline: [],
+      declarations: parser.declarations,
     }
   }
 }
