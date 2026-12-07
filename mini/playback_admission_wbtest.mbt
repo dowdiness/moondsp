@@ -561,3 +561,40 @@ test "multi-section song expansion refusal names the heaviest section and bound"
     .contains("section \"solo\" exceeds the query expansion limit (events: "),
   )
 }
+
+///|
+test "ExpansionDetail formatting handles NaN, Inf, zero limits, and extreme bounds safely" {
+  let nan = 0.0 / 0.0
+  let inf = 1.0 / 0.0
+  // NaN measured or limit must never format as "0" or "0.0x".
+  assert_eq(format_ratio(nan, 256.0), None)
+  assert_eq(format_ratio(512.0, nan), None)
+  assert_eq(format_ratio(512.0, inf), None)
+  assert_eq(format_ratio(inf, 256.0), None)
+  assert_eq(format_ratio(512.0, 0.0), None)
+  assert_eq(format_ratio(512.0, -10.0), None)
+  assert_eq(format_ratio(128.0, 256.0), None)
+  assert_eq(format_ratio(256.0, 256.0), Some("1.0x"))
+  assert_eq(format_ratio(256000.0, 256.0), None)
+  // Large negative values must not overflow Int64.
+  assert_eq(format_bound_number(nan), nan.to_string())
+  assert_eq(format_bound_number(-1.0e20), (-1.0e20).to_string())
+  assert_eq(format_bound_number(1.0e20), 1.0e20.to_string())
+  let nan_problem = SourceProblem::OverLimit(
+    PatternExpansion({
+      metric: Events,
+      measured: Some(nan),
+      limit: 256.0,
+      section: None,
+    }),
+  )
+  assert_true(!nan_problem.message().contains("0.0x"))
+  assert_true(nan_problem.message().contains("NaN"))
+  // Fill sections report their section name when exceeding the expansion limit.
+  let fill_song = "song(section(\"a\", 4, s(\"bd\")), section(\"fill.heavy\", 2, s(\"bd*10000\")), part(\"p1\", \"a\", 0), part(\"p2\", \"a\", 8), fill(\"gap\", \"fill.heavy\"))"
+  guard parse_play_source(fill_song, query_window=calibrated_window())
+    is Err(OverLimit(PatternExpansion(fill_detail))) else {
+    fail("expected PatternExpansion for oversized fill section")
+  }
+  assert_eq(fill_detail.section, Some("fill.heavy"))
+}

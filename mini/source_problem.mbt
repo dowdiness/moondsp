@@ -94,7 +94,7 @@ fn ExpansionMetric::label(self : ExpansionMetric) -> String {
 
 ///|
 fn format_bound_number(value : Double) -> String {
-  if value.is_inf() || value >= 1.0e15 {
+  if value.is_nan() || value.is_inf() || value >= 1.0e15 || value <= -1.0e15 {
     value.to_string()
   } else {
     value.ceil().to_int64().to_string()
@@ -103,11 +103,15 @@ fn format_bound_number(value : Double) -> String {
 
 ///|
 fn format_ratio(measured : Double, limit : Double) -> String? {
-  if measured.is_inf() || limit <= 0.0 {
+  if measured.is_nan() ||
+    measured.is_inf() ||
+    limit.is_nan() ||
+    limit.is_inf() ||
+    limit <= 0.0 {
     return None
   }
   let ratio = measured / limit
-  if ratio < 1.0 || ratio >= 1000.0 {
+  if !(ratio >= 1.0 && ratio < 1000.0) {
     return None
   }
   let tenths = (ratio * 10.0).round().to_int64()
