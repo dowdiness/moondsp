@@ -21,6 +21,13 @@ METHODS = (
     "begin__block",
     "next__onset",
     "onset__offset",
+    "next__step",
+    "step__offset",
+    "step__payload",
+    "current__step",
+    "step__phase",
+    "step__phase__num",
+    "step__phase__den",
     "start",
     "stop",
     "set__tempo",
@@ -29,7 +36,7 @@ METHODS = (
     "set",
     "publish",
 )
-REQUIRED = ("begin__block", "next__onset", "set")
+REQUIRED = ("begin__block", "next__onset", "next__step", "set")
 
 NON_ALLOCATING = {
     "Moonbit_array_length",

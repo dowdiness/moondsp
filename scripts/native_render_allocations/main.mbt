@@ -50,10 +50,27 @@ fn[T] play(
       Some(refusal) =>
         sum = sum + (if refusal is OnsetsUnread { 1.0 } else { 2.0 })
     }
-    while sequencer.next_onset() is Some(payload) {
-      sum = sum + weight(payload) * sequencer.onset_offset().to_double()
-      groove[0] = steps[block % 16]
+    if block % 2 == 0 {
+      while sequencer.next_onset() is Some(payload) {
+        sum = sum + weight(payload) * sequencer.onset_offset().to_double()
+        groove[0] = steps[block % 16]
+      }
+    } else {
+      while sequencer.next_step() is Some(step) {
+        let offset = sequencer.step_offset().to_double()
+        let value = match sequencer.step_payload() {
+          Some(payload) => weight(payload)
+          None => 0.5
+        }
+        sum = sum + (step.to_double() + value) * offset
+        groove[0] = steps[block % 16]
+      }
     }
+    sum = sum +
+      sequencer.current_step().to_double() +
+      sequencer.step_phase() +
+      sequencer.step_phase_num().to_double() /
+      sequencer.step_phase_den().to_double()
   }
   sum
 }

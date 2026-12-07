@@ -84,11 +84,18 @@ pub struct Sequencer[T] {
 }
 pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate) -> Self[T]
 pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockRefusal?
+pub fn[T] Sequencer::current_step(Self[T]) -> Int32
 pub fn[T] Sequencer::next_onset(Self[T]) -> T?
+pub fn[T] Sequencer::next_step(Self[T]) -> Int32?
 pub fn[T] Sequencer::onset_offset(Self[T]) -> Int32
 pub fn[T] Sequencer::play(Self[T], Steps[T]) -> Unit
 pub fn[T] Sequencer::set_tempo(Self[T], Tempo) -> Unit
 pub fn[T] Sequencer::start(Self[T]) -> Unit
+pub fn[T] Sequencer::step_offset(Self[T]) -> Int32
+pub fn[T] Sequencer::step_payload(Self[T]) -> T?
+pub fn[T] Sequencer::step_phase(Self[T]) -> Double
+pub fn[T] Sequencer::step_phase_den(Self[T]) -> Int64
+pub fn[T] Sequencer::step_phase_num(Self[T]) -> Int64
 pub fn[T] Sequencer::stop(Self[T]) -> Unit
 
 pub struct Steps[T] {

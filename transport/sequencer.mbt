@@ -88,6 +88,7 @@ pub struct Sequencer[T] {
   priv mut frames : Int32
   priv mut sample_distance : Int64
   priv mut offset : Int32
+  priv mut last_payload : T?
   priv mut read : Bool
 }
 
@@ -108,6 +109,7 @@ pub fn[T] Sequencer::Sequencer(
     frames: 0,
     sample_distance: 1L,
     offset: 0,
+    last_payload: None,
     read: true,
   }
 }
@@ -118,6 +120,8 @@ pub fn[T] Sequencer::start(self : Sequencer[T]) -> Unit {
   self.running = true
   self.sample_ticks = 1L
   self.frames = 0
+  self.offset = 0
+  self.last_payload = None
   self.read = true
 }
 
@@ -125,6 +129,9 @@ pub fn[T] Sequencer::start(self : Sequencer[T]) -> Unit {
 pub fn[T] Sequencer::stop(self : Sequencer[T]) -> Unit {
   self.running = false
   self.frames = 0
+  self.offset = 0
+  self.last_payload = None
+  self.read = true
 }
 
 ///|
@@ -175,24 +182,41 @@ pub fn[T] Sequencer::begin_block(
 }
 
 ///|
-pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
+pub fn[T] Sequencer::next_step(self : Sequencer[T]) -> Int32? {
+  guard !self.read else { return None }
   let count = self.playing.length()
-  while true {
-    let offset = if self.next_step_distance <= 0L {
-      0L
-    } else {
-      ceil_div(self.next_step_distance, self.sample_distance)
-    }
-    guard offset < self.frames.to_int64() else {
-      self.read = true
-      return None
-    }
-    let payload = self.playing[self.step]
-    self.step = if self.step + 1 == count { 0 } else { self.step + 1 }
-    self.next_step_distance += self.clock.scale
-    if payload is Some(_) {
-      self.offset = offset.to_int()
-      return payload
+  let offset = if self.next_step_distance <= 0L {
+    0L
+  } else {
+    ceil_div(self.next_step_distance, self.sample_distance)
+  }
+  guard offset < self.frames.to_int64() else {
+    self.read = true
+    return None
+  }
+  let index = self.step
+  self.last_payload = self.playing[index]
+  self.offset = offset.to_int()
+  self.step = if index + 1 == count { 0 } else { index + 1 }
+  self.next_step_distance += self.clock.scale
+  Some(index)
+}
+
+///|
+pub fn[T] Sequencer::step_offset(self : Sequencer[T]) -> Int32 {
+  self.offset
+}
+
+///|
+pub fn[T] Sequencer::step_payload(self : Sequencer[T]) -> T? {
+  self.last_payload
+}
+
+///|
+pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
+  while self.next_step() is Some(_) {
+    if self.last_payload is Some(_) {
+      return self.last_payload
     }
   }
   None
@@ -201,4 +225,35 @@ pub fn[T] Sequencer::next_onset(self : Sequencer[T]) -> T? {
 ///|
 pub fn[T] Sequencer::onset_offset(self : Sequencer[T]) -> Int32 {
   self.offset
+}
+
+///|
+fn[T] Sequencer::step_ticks(self : Sequencer[T]) -> Int64 {
+  let count = self.playing.length().to_int64()
+  self.clock.ticks % self.clock.scale * count
+}
+
+///|
+pub fn[T] Sequencer::current_step(self : Sequencer[T]) -> Int32 {
+  (self.step_ticks() / self.clock.scale).to_int()
+}
+
+///|
+pub fn[T] Sequencer::step_phase_num(self : Sequencer[T]) -> Int64 {
+  let scale = self.clock.scale
+  let remainder = self.step_ticks() % scale
+  remainder / gcd(remainder, scale)
+}
+
+///|
+pub fn[T] Sequencer::step_phase_den(self : Sequencer[T]) -> Int64 {
+  let scale = self.clock.scale
+  let remainder = self.step_ticks() % scale
+  scale / gcd(remainder, scale)
+}
+
+///|
+pub fn[T] Sequencer::step_phase(self : Sequencer[T]) -> Double {
+  let scale = self.clock.scale
+  (self.step_ticks() % scale).to_double() / scale.to_double()
 }
