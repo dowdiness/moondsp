@@ -84,11 +84,24 @@ test "note names give MIDI pitches with octave 4 by default" {
     ("Eb6", 87),
     ("C", 60),
     ("C#", 61),
+    ("C##", 62),
+    ("Dbb", 60),
+    ("Css", 62),
+    ("Dff", 60),
+    ("Cb4", 59),
+    ("B#4", 72),
+    ("C-1", 0),
+    ("C#-1", 1),
+    ("B-1", 11),
+    ("B#-1", 12),
+    ("C07", 96),
+    ("G9", 127),
   ]
   for case in cases {
     @debug.assert_eq(@pattern.note_name_to_midi(case.0), Some(case.1))
   }
-  for name in ["", "X", "Cfoo", "C#b", "Cb#", "C#b4"] {
+  for
+    name in ["", "X", "Cfoo", "C#b", "Cb#", "C#b4", "C###", "C-", "C-0", "C007"] {
     @debug.assert_eq(@pattern.note_name_to_midi(name), None)
   }
 }
@@ -142,8 +155,12 @@ test "every quality name parses to its quality" {
 }
 
 ///|
-test "note_name_to_midi rejects overflowing or out-of-range octaves" {
-  for name in ["C4294967299", "C-4294967299", "C999999999999", "C101", "C-101"] {
+test "note_name_to_midi rejects MIDI out-of-range and overflowing octaves" {
+  for
+    name in [
+      "C10", "C-2", "C99", "B#9", "G#9", "Ab9", "A9", "Cb-1", "C4294967299", "C-4294967299",
+      "C999999999999", "C101", "C-101",
+    ] {
     @debug.assert_eq(@pattern.note_name_to_midi(name), None)
   }
 }

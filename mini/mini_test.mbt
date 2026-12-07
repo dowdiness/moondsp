@@ -2005,6 +2005,17 @@ test "parse_doc note(C-1) preserves full negative octave token" {
 }
 
 ///|
+test "note(...) enforces MIDI 0-127 range for note names" {
+  let top = unwrap_ok(@mini.parse("note(\"G9\")"))
+  let events = query_one_cycle(top)
+  inspect(events.length(), content="1")
+  @debug.assert_eq(pitch_of(events[0].value), Some(127.0))
+  for name in ["C10", "C-2", "C99", "B#9", "G#9", "Cb-1"] {
+    assert_true(@mini.parse("note(\"\{name}\")") is Err(_))
+  }
+}
+
+///|
 test "note(name).jux(rev) works with note names" {
   let pat = unwrap_ok(@mini.parse("note(\"C4 E4\").jux(rev)"))
   let events = query_one_cycle(pat)
