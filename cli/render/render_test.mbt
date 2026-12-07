@@ -279,3 +279,41 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
     max_success=15,
   )
 }
+
+///|
+test "regression: section end past Int32::max_value clamps in Int64 before truncation" {
+  let bank = @bank.files()
+  let r = rendered(
+    "song(bpm(120), section(\"a\", 25000, s(\"bd\")), part(\"p\", \"a\"))",
+    bank,
+    cycles=1,
+    tail_seconds=0.0,
+  )
+  let expected_frames = 2 * @render.RATE
+  assert_eq(r.stats.frames, expected_frames)
+  assert_eq(r.sections.length(), 1)
+  assert_eq(r.sections[0].part, "p")
+  assert_eq(r.sections[0].name, "a")
+  assert_eq(r.sections[0].start, 0)
+  assert_eq(r.sections[0].end, expected_frames)
+  assert_eq(r.sections[0].stats, r.stats)
+}
+
+///|
+test "regression: repeat song with section end past transport clamps instead of aborting" {
+  let bank = @bank.files()
+  let r = rendered(
+    "song(section(\"a\", 200000000, s(\"bd\")), part(\"p\", \"a\")).repeat()",
+    bank,
+    cycles=1,
+    tail_seconds=0.0,
+  )
+  let expected_frames = 2 * @render.RATE
+  assert_eq(r.stats.frames, expected_frames)
+  assert_eq(r.sections.length(), 1)
+  assert_eq(r.sections[0].part, "p")
+  assert_eq(r.sections[0].name, "a")
+  assert_eq(r.sections[0].start, 0)
+  assert_eq(r.sections[0].end, expected_frames)
+  assert_eq(r.sections[0].stats, r.stats)
+}

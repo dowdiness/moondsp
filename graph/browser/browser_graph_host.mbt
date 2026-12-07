@@ -75,7 +75,19 @@ let graph_host_bindings : @ref.Ref[String] = Ref("")
 let graph_host_next_handle : @ref.Ref[Int32] = Ref(1)
 
 ///|
+const MAX_GRAPH_HOST_INPUT_CODE_UNITS : Int32 = 2097152
+
+///|
 let graph_host_input : StringBuilder = StringBuilder()
+
+///|
+let graph_host_input_length : @ref.Ref[Int32] = Ref(0)
+
+///|
+let graph_host_input_poisoned : @ref.Ref[Bool] = Ref(false)
+
+///|
+let graph_host_input_poison_reason : @ref.Ref[String] = Ref("")
 
 ///|
 let graph_host_output : @moondsp.AudioBuffer = @moondsp.AudioBuffer::filled(
@@ -270,8 +282,16 @@ pub fn graph_host_init(sample_rate : Double) -> Bool {
 }
 
 ///|
-pub fn graph_host_clear_input() -> Unit {
+fn reset_graph_host_input() -> Unit {
   graph_host_input.reset()
+  graph_host_input_length.val = 0
+  graph_host_input_poisoned.val = false
+  graph_host_input_poison_reason.val = ""
+}
+
+///|
+pub fn graph_host_clear_input() -> Unit {
+  reset_graph_host_input()
   graph_host_error.val = ""
   graph_host_error_kind.val = None
   graph_host_error_node.val = None
@@ -280,9 +300,23 @@ pub fn graph_host_clear_input() -> Unit {
 ///|
 /// The JS adapter sends Unicode scalar values, not UTF-16 code units.
 pub fn graph_host_push_char(code : Int32) -> Unit {
-  if code >= 0 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF) {
-    graph_host_input.write_char(code.unsafe_to_char())
+  if graph_host_input_poisoned.val {
+    return
   }
+  guard code >= 0 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF) else {
+    graph_host_input_poisoned.val = true
+    graph_host_input_poison_reason.val = "Graph input contains an invalid Unicode scalar value"
+    return
+  }
+  let code_units : Int32 = if code > 0xFFFF { 2 } else { 1 }
+  guard MAX_GRAPH_HOST_INPUT_CODE_UNITS - graph_host_input_length.val >=
+    code_units else {
+    graph_host_input_poisoned.val = true
+    graph_host_input_poison_reason.val = "Graph input exceeds 2097152 UTF-16 code units"
+    return
+  }
+  graph_host_input.write_char(code.unsafe_to_char())
+  graph_host_input_length.val += code_units
 }
 
 ///|
@@ -295,8 +329,14 @@ pub fn graph_host_mount() -> Int32 {
     let _ = graph_host_reject(MountRejected, "Transport handle range exhausted")
     return 0
   }
+  if graph_host_input_poisoned.val {
+    let reason = graph_host_input_poison_reason.val
+    reset_graph_host_input()
+    let _ = graph_host_reject(InvalidGraph, reason)
+    return 0
+  }
   let text = graph_host_input.to_string()
-  graph_host_input.reset()
+  reset_graph_host_input()
   let bindings : Map[String, Array[Int32]] = Map([])
   let gates : Map[String, Int32] = Map([])
   let targets : Array[BrowserTarget] = []
@@ -442,14 +482,16 @@ pub fn graph_host_close() -> Unit {
     engine.close()
   }
   graph_host_handles.clear()
-  graph_host_input.reset()
+  reset_graph_host_input()
   graph_host_pending.clear()
   graph_host_bindings.val = ""
 }
 
 ///|
 pub fn graph_host_process(block_size : Int32) -> Bool {
-  guard graph_host_engine.val is Some(engine) else { return false }
+  guard graph_host_engine.val is Some(engine) else {
+    return graph_host_reject(InvalidState, "Engine not initialized")
+  }
   guard block_size == GRAPH_HOST_BLOCK_SIZE else {
     return graph_host_reject(
       ProcessorFailed,

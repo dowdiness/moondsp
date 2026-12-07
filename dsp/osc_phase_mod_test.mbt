@@ -154,3 +154,28 @@ test "prop: phase modulated output stays in [-1, 1]" {
     max_success=100,
   )
 }
+
+///|
+test "a non-finite phase offset returns NaN for every waveform including Square" {
+  let step = at_48k(12000.0)
+  let waveforms : Array[@dsp.Waveform] = [
+    @dsp.Waveform::Sine,
+    @dsp.Waveform::Saw,
+    @dsp.Waveform::Square,
+    @dsp.Waveform::Triangle,
+  ]
+  let offsets : Array[Double] = [
+    @double.not_a_number, @double.infinity, @double.neg_infinity,
+  ]
+  for waveform in waveforms {
+    for offset in offsets {
+      let osc = @dsp.Oscillator()
+      assert_true(
+        osc.tick_waveform(waveform~, step~, phase_offset_turns=offset).is_nan(),
+      )
+      assert_eq(osc.phase(), 0.25)
+      let next = osc.tick_waveform(waveform~, step~)
+      assert_true(@dsp.is_finite(next))
+    }
+  }
+}

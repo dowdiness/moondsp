@@ -96,8 +96,10 @@ pub fn Draft::signal_graphs(
     _ => return []
   }
   let signals = self.sources.atoms.filter(atom => atom.kind == "signal")
+  guard !signals.is_empty() else { return [] }
   match source.body {
     Pattern(doc) => {
+      guard doc_lowerable(doc) else { return [] }
       let snapshot = doc.lower_tracked() catch { _ => return [] }
       signals.filter_map(signal => {
         let traces = snapshot.control_traces(signal.id)
@@ -115,7 +117,14 @@ pub fn Draft::signal_graphs(
       })
     }
     Arrangement(song, _) => {
-      let song = song.map(doc => doc.lower_tracked()) catch { _ => return [] }
+      let song = song.map(doc => {
+        guard doc_lowerable(doc) else { raise OverLimit(PatternExpansion) }
+        doc.lower_tracked() catch {
+          error => raise lowering(error)
+        }
+      }) catch {
+        _ => return []
+      }
       let window = song.duration()
       signals.filter_map(signal => {
         // Curve i follows the i-th trace in every occurrence, placed as

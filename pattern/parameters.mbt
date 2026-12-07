@@ -81,11 +81,9 @@ pub fn EuclidRhythm::new(
   rotation~ : Int32 = 0,
 ) -> EuclidRhythm? {
   guard pulses > 0 && steps > 0 else { return None }
-  Some({
-    pulses: pulses.min(steps),
-    steps,
-    rotation: (rotation % steps + steps) % steps,
-  })
+  let r = rotation % steps
+  let norm = if r < 0 { r + steps } else { r }
+  Some({ pulses: pulses.min(steps), steps, rotation: norm, })
 }
 
 ///|
@@ -107,7 +105,14 @@ pub fn EuclidRhythm::rotation(self : EuclidRhythm) -> Int32 {
 /// Whether each step plays, in order.
 fn EuclidRhythm::onsets(self : EuclidRhythm) -> Array[Bool] {
   let spread = bjorklund(self.pulses, self.steps)
-  Array::makei(self.steps, i => spread[(i + self.rotation) % self.steps])
+  Array::makei(self.steps, i => {
+    let idx = if i >= self.steps - self.rotation {
+      i - (self.steps - self.rotation)
+    } else {
+      i + self.rotation
+    }
+    spread[idx]
+  })
 }
 
 ///|

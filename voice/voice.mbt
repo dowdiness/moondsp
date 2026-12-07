@@ -1236,7 +1236,12 @@ fn VoicePool::process_outputs(
   send_right : AudioBuffer,
   write_send : Bool,
 ) -> Unit {
-  let mut sample_count = context.block_size()
+  let block_size = context.block_size()
+  if block_size <= 0 || block_size > self.context.block_size() {
+    self.last_sanitized_count = 0
+    return
+  }
+  let mut sample_count = block_size
   if left_output.length() < sample_count {
     sample_count = left_output.length()
   }
@@ -1251,6 +1256,10 @@ fn VoicePool::process_outputs(
       sample_count = send_right.length()
     }
   }
+  if sample_count <= 0 {
+    self.last_sanitized_count = 0
+    return
+  }
   let mut sanitized = 0
   for slot in self.slots {
     if slot.state is VoiceState::Idle {
@@ -1260,6 +1269,11 @@ fn VoicePool::process_outputs(
     graph.process(context)
     sanitized += graph.last_sanitized_count()
     let mono_buffer = graph.left()
+    let slot_samples = if mono_buffer.length() < sample_count {
+      mono_buffer.length()
+    } else {
+      sample_count
+    }
     let frame = slot.playing.frame
     frame.follow_pan(graph)
     let gain = frame.gain(graph)
@@ -1267,7 +1281,7 @@ fn VoicePool::process_outputs(
     let right_gain = gain * frame.pan_right_gain
     if write_send {
       let send_gain = frame.send(graph)
-      for s = 0; s < sample_count; s = s + 1 {
+      for s = 0; s < slot_samples; s = s + 1 {
         let mono = mono_buffer.get(s)
         let left = mono * left_gain
         let right = mono * right_gain
@@ -1277,7 +1291,7 @@ fn VoicePool::process_outputs(
         send_right.set(s, send_right.get(s) + right * send_gain)
       }
     } else {
-      for s = 0; s < sample_count; s = s + 1 {
+      for s = 0; s < slot_samples; s = s + 1 {
         let mono = mono_buffer.get(s)
         left_output.set(s, left_output.get(s) + mono * left_gain)
         right_output.set(s, right_output.get(s) + mono * right_gain)

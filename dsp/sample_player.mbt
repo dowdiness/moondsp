@@ -142,11 +142,17 @@ pub fn SamplePlayer::reset(self : SamplePlayer) -> Unit {
 ///|
 /// Copy the waveform and read position from another player of the same
 /// store, so a graph that replaces another keeps playing. Both graphs are
-/// compiled with the same `DspContext`, so they share its store.
+/// compiled with the same `DspContext`, so they share its store. Resets
+/// this player when the players read different stores so no stale playback
+/// state or block pin remains.
 pub fn SamplePlayer::copy_state_from(
   self : SamplePlayer,
   source : SamplePlayer,
 ) -> Unit {
+  if !physical_equal(self.store, source.store) {
+    self.reset()
+    return
+  }
   self.bound = source.bound
   self.number = source.number
   self.block = source.block

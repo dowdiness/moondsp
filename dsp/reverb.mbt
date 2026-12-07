@@ -130,18 +130,37 @@ pub struct StereoReverb {
 }
 
 ///|
-fn reverb_scaled_delay(base : Int32, sample_rate : Double) -> Int32 {
-  let scaled = (base.to_double() * sample_rate / REVERB_REFERENCE_SAMPLE_RATE)
-    .round()
-    .to_int()
-  if scaled > 0 {
-    scaled
+const REVERB_MAX_DELAY_SAMPLES : Int64 = 1048576L
+
+///|
+fn reverb_scaled_delay_i64(base : Int32, sample_rate : Double) -> Int64 {
+  let scaled = (base.to_double() * sample_rate / REVERB_REFERENCE_SAMPLE_RATE).round()
+  if !is_finite(scaled) || scaled > REVERB_MAX_DELAY_SAMPLES.to_double() {
+    REVERB_MAX_DELAY_SAMPLES + 1L
+  } else if scaled >= 1.0 {
+    scaled.to_int64()
   } else {
-    1
+    1L
   }
 }
 
 ///|
+fn reverb_scaled_delay(base : Int32, sample_rate : Double) -> Int32 {
+  let scaled = reverb_scaled_delay_i64(base, sample_rate)
+  if scaled > REVERB_MAX_DELAY_SAMPLES {
+    REVERB_MAX_DELAY_SAMPLES.to_int()
+  } else {
+    scaled.to_int()
+  }
+}
+
+///|
+/// Build a stereo reverb scaled to `sample_rate`.
+///
+/// Each scaled delay line is bounded to at most 1,048,576 samples, which
+/// limits `sample_rate` to at most 28,196,468 Hz; higher sample rates raise
+/// `InvalidSampleRate`. `decay_seconds` must be in 0.2 to 20 seconds and
+/// `damping` in 0 to 0.95.
 pub fn StereoReverb::StereoReverb(
   sample_rate : SampleRate,
   decay_seconds~ : Double = REVERB_DEFAULT_DECAY_SECONDS,
@@ -154,7 +173,12 @@ pub fn StereoReverb::StereoReverb(
   let rate = sample_rate.hz()
   let comb_tunings = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
   let allpass_tunings = [556, 441, 341, 225]
-  let stereo_spread = reverb_scaled_delay(23, rate)
+  let stereo_spread_i64 = reverb_scaled_delay_i64(23, rate)
+  let max_delay_i64 = reverb_scaled_delay_i64(1617, rate) + stereo_spread_i64
+  guard max_delay_i64 <= REVERB_MAX_DELAY_SAMPLES else {
+    raise InvalidSampleRate(rate)
+  }
+  let stereo_spread = stereo_spread_i64.to_int()
   {
     left_combs: comb_tunings.map(n => {
       ReverbComb(reverb_scaled_delay(n, rate), rate, decay_seconds, damping)

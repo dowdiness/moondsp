@@ -458,3 +458,39 @@ test "filter_map: preserves event timing (whole and part spans unchanged)" {
     ),
   )
 }
+
+///|
+test "EuclidRhythm::new normalizes rotation without Int32 overflow" {
+  let max_steps = 2147483647
+  let min_rot = -2147483648
+  match @pattern.EuclidRhythm::new(pulses=1, steps=max_steps, rotation=1) {
+    Some(r) => {
+      assert_eq(r.pulses(), 1)
+      assert_eq(r.steps(), max_steps)
+      assert_eq(r.rotation(), 1)
+    }
+    None => fail("expected Some for max_steps with rotation=1")
+  }
+  match @pattern.EuclidRhythm::new(pulses=1, steps=max_steps, rotation=-1) {
+    Some(r) => assert_eq(r.rotation(), max_steps - 1)
+    None => fail("expected Some for max_steps with rotation=-1")
+  }
+  match
+    @pattern.EuclidRhythm::new(pulses=1, steps=max_steps, rotation=min_rot) {
+    Some(r) => assert_eq(r.rotation(), max_steps - 1)
+    None => fail("expected Some for max_steps with rotation=Int32::min_value")
+  }
+  match @pattern.EuclidRhythm::new(pulses=1, steps=1, rotation=min_rot) {
+    Some(r) => assert_eq(r.rotation(), 0)
+    None => fail("expected Some for steps=1 with rotation=Int32::min_value")
+  }
+  // Negative rotation wraps identically to positive equivalent in onsets()
+  let pa = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=-1))
+  let pb = @pattern.Pat::pure(1).euclid(rhythm(3, 8, rotation=7))
+  let ea = pa.query(span(0, 1, 1, 1))
+  let eb = pb.query(span(0, 1, 1, 1))
+  assert_eq(ea.length(), eb.length())
+  for i in 0..<ea.length() {
+    assert_eq(ea[i].part, eb[i].part)
+  }
+}

@@ -45,9 +45,13 @@ pub fn CompiledGraph::gate(
 }
 
 ///|
-/// Whether every envelope is idle and the last block's output samples are
-/// all within 0.0001 of silence.
+/// Whether at least one sample was rendered in the last block, every envelope
+/// is idle, and the last block's output samples are all within 0.0001 of
+/// silence.
 pub fn CompiledGraph::is_voice_finished(self : CompiledGraph) -> Bool {
+  if self.rendered <= 0 {
+    return false
+  }
   for node in self.nodes {
     if node is Adsr(env~, ..) && !(env.stage() is EnvStage::Idle) {
       return false

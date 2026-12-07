@@ -124,3 +124,33 @@ test "signal rows merge only one signal at one material time in one block" {
   ])
   signal_wire.reset()
 }
+
+///|
+test "player_onset_enable and player_signal_enable treat any nonzero Int as enabled" {
+  assert_true(init_scheduler_graph_for_test())
+  restart_tracked_for_test(
+    "bpm(240); stack(note(\"60*32\"), s(\"bd\")).pan(sine)",
+  )
+  assert_eq(player_play(), 0)
+  // Nonzero values other than 1 (positive and negative) must enable both wires.
+  player_onset_enable(2)
+  player_signal_enable(-1)
+  render_for_test(16)
+  assert_true(player_onset_count() > 0)
+  assert_true(player_signal_count() > 0)
+  player_onset_clear()
+  player_signal_clear()
+  // Another nonzero value keeps recording; 0 disables both.
+  player_onset_enable(-42)
+  player_signal_enable(7)
+  render_for_test(16)
+  assert_true(player_onset_count() > 0)
+  assert_true(player_signal_count() > 0)
+  player_onset_enable(0)
+  player_signal_enable(0)
+  player_onset_clear()
+  player_signal_clear()
+  render_for_test(16)
+  assert_eq(player_onset_count(), 0)
+  assert_eq(player_signal_count(), 0)
+}

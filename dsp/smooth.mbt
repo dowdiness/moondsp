@@ -10,6 +10,12 @@ pub(open) trait Smoothable {
 
 ///|
 pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
+  if !is_finite(keep) || keep <= 0.0 {
+    return target
+  }
+  if keep >= 1.0 {
+    return current
+  }
   let raw = keep * current.turns + (1.0 - keep) * target.turns
   let lo = if current.turns < target.turns {
     current.turns
@@ -21,7 +27,15 @@ pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
   } else {
     target.turns
   }
-  let turns = if raw < lo { lo } else if raw > hi { hi } else { raw }
+  let turns = if !is_finite(raw) {
+    target.turns
+  } else if raw < lo {
+    lo
+  } else if raw > hi {
+    hi
+  } else {
+    raw
+  }
   { turns, }
 }
 
