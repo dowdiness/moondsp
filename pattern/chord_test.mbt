@@ -140,3 +140,10 @@ test "every quality name parses to its quality" {
     )
   }
 }
+
+///|
+test "note_name_to_midi rejects overflowing or out-of-range octaves" {
+  for name in ["C4294967299", "C-4294967299", "C999999999999", "C101", "C-101"] {
+    @debug.assert_eq(@pattern.note_name_to_midi(name), None)
+  }
+}

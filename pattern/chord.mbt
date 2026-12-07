@@ -259,6 +259,9 @@ pub fn note_name_to_midi(name : String) -> Double? {
     let c = name[pos]
     if c >= '0' && c <= '9' {
       oct = oct * 10 + (c.to_int() - '0'.to_int())
+      if oct > 100 {
+        return None
+      }
       has_digits = true
     } else {
       return None
