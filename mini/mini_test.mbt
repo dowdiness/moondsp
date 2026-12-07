@@ -646,12 +646,11 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   let draft = @mini.Draft("note(\"[[c4*40000]*40000] e4\")")
   assert_true(draft.state().diagnostic() is None)
   assert_true(draft.prepare_playback() is Ok(_))
-  assert_eq(
+  assert_true(
     match draft.check_playback_within(window) {
-      Ok(_) => None
-      Err(diagnostic) => Some(diagnostic.problem())
+      Ok(_) => false
+      Err(diagnostic) => diagnostic.problem() is OverLimit(PatternExpansion(_))
     },
-    Some(OverLimit(PatternExpansion)),
   )
   // The player stays known while an edit leaves the text unparsable, so
   // restoring the text refuses it again.
@@ -659,9 +658,9 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   edit_draft(draft, end - 1, end, "")
   assert_true(draft.state().diagnostic() is Some(_))
   edit_draft(draft, end - 1, end - 1, ")")
-  assert_eq(
-    draft.state().diagnostic().map(d => d.problem()),
-    Some(OverLimit(PatternExpansion)),
+  assert_true(
+    draft.state().diagnostic().map(d => d.problem())
+    is Some(OverLimit(PatternExpansion(_))),
   )
   // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
   // refuses it before any player is known.

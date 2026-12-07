@@ -150,6 +150,28 @@ pub struct EditTransaction {
 }
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) struct ExpansionDetail {
+  metric : ExpansionMetric
+  measured : Double?
+  limit : Double
+  section : String?
+}
+pub fn ExpansionDetail::equal(Self, Self) -> Bool
+pub fn ExpansionDetail::not_equal(Self, Self) -> Bool
+pub fn ExpansionDetail::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExpansionMetric {
+  Events
+  Work
+  Depth
+  Magnitude
+}
+pub fn ExpansionMetric::equal(Self, Self) -> Bool
+pub fn ExpansionMetric::not_equal(Self, Self) -> Bool
+pub fn ExpansionMetric::to_repr(Self) -> @debug.Repr
+
 pub struct Instruments {
   default : Term
   others : Array[Term]
@@ -267,8 +289,8 @@ pub fn SignalGraph::window(Self) -> @pattern.Rational
 pub(all) enum SourceLimit {
   Length
   Nesting(Int32)
-  PatternExpansion
-  ArrangementExpansion
+  PatternExpansion(ExpansionDetail)
+  ArrangementExpansion(ExpansionDetail)
   EntryPeriod
   Occurrences
   EuclideanSteps

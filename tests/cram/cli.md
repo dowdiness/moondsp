@@ -84,13 +84,13 @@ $ moondsp check --format json tests/cram/fixtures/mistake.mini
 
 ```mooncram
 $ moondsp check tests/cram/fixtures/over-limit.mini
-tests/cram/fixtures/over-limit.mini: playback arrangement exceeds the query expansion limit
+tests/cram/fixtures/over-limit.mini: section "a" exceeds the query expansion limit (events: 466, limit 256, 1.8x)
 [2]
 ```
 
 ```mooncram
 $ moondsp check --format json tests/cram/fixtures/over-limit.mini
-{"schema":1,"command":"check","path":"tests/cram/fixtures/over-limit.mini","accepted":false,"format":{"sample_rate":48000,"block_size":128},"stage":"draft","problem":{"kind":"over-limit","limit":"arrangement-expansion","message":"playback arrangement exceeds the query expansion limit"}}
+{"schema":1,"command":"check","path":"tests/cram/fixtures/over-limit.mini","accepted":false,"format":{"sample_rate":48000,"block_size":128},"stage":"draft","problem":{"kind":"over-limit","limit":"arrangement-expansion","metric":"events","measured":465.0666666666667,"maximum":256,"section":"a","message":"section \"a\" exceeds the query expansion limit (events: 466, limit 256, 1.8x)"}}
 [2]
 ```
 

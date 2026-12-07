@@ -70,11 +70,30 @@ fn gen_report() -> @cqc.Generator[Report] {
       )
     }),
     @cqc.int_range(1, 64).flat_map(depth => {
+      let pat_detail : @mini.ExpansionDetail = {
+        metric: Events,
+        measured: Some(512.0),
+        limit: 256.0,
+        section: None,
+      }
+      let arr_detail : @mini.ExpansionDetail = {
+        metric: Work,
+        measured: Some(4550.0),
+        limit: 3500.0,
+        section: Some("aurora"),
+      }
+      let overflow_detail : @mini.ExpansionDetail = {
+        metric: Magnitude,
+        measured: None,
+        limit: 1.0e7,
+        section: None,
+      }
       @cqc.elements([
         @mini.SourceLimit::Length,
         Nesting(depth),
-        PatternExpansion,
-        ArrangementExpansion,
+        PatternExpansion(pat_detail),
+        ArrangementExpansion(arr_detail),
+        ArrangementExpansion(overflow_detail),
         Occurrences,
         EuclideanSteps,
         NotationNodes,
@@ -185,6 +204,30 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
                   p
                   is { "limit": String("nesting"), "depth": Number(d, ..), .. } &&
                   d == depth.to_double()
+                OverLimit(PatternExpansion(detail) as limit)
+                | OverLimit(ArrangementExpansion(detail) as limit) => {
+                  let expected_keys = ["kind", "limit", "metric"]
+                  if detail.measured is Some(m) && !m.is_inf() && !m.is_nan() {
+                    expected_keys.push("measured")
+                  }
+                  expected_keys.push("maximum")
+                  if detail.section is Some(_) {
+                    expected_keys.push("section")
+                  }
+                  expected_keys.push("message")
+                  keys(p) == expected_keys &&
+                  kind == "over-limit" &&
+                  p
+                  is {
+                    "limit": String(name),
+                    "metric": String(metric),
+                    "maximum": Number(max, ..),
+                    ..
+                  } &&
+                  name == limit_name(limit) &&
+                  metric == expansion_metric_name(detail.metric) &&
+                  max == detail.limit
+                }
                 OverLimit(_) =>
                   keys(p) == ["kind", "limit", "message"] &&
                   kind == "over-limit"
@@ -200,11 +243,17 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
 
 ///|
 test "prop: over-limit reports name each limit differently" {
+  let detail : @mini.ExpansionDetail = {
+    metric: Work,
+    measured: Some(4000.0),
+    limit: 3500.0,
+    section: None,
+  }
   let limits = [
     @mini.SourceLimit::Length,
     Nesting(1),
-    PatternExpansion,
-    ArrangementExpansion,
+    PatternExpansion(detail),
+    ArrangementExpansion(detail),
     Occurrences,
     EuclideanSteps,
     NotationNodes,

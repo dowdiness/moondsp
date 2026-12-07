@@ -217,9 +217,6 @@ fn exponential_let_dag_bindings(
 
 ///|
 test "exponential let DAG is rejected before lowering in parse, parse_snapshot, parse_song, and PlaybackInput::lower" {
-  let expected_err = Err(
-    @mini.SourceProblem::OverLimit(PatternExpansion).to_string(),
-  )
   // 25-step and 30-step DAGs (including zero-event silence DAGs) must fail fast
   // with the expansion limit instead of exploding to 2^N entries during lowering.
   for steps in [25, 30] {
@@ -228,9 +225,18 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       let pattern_source = "\{defs}\{root}"
       let song_source = "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
 
-      assert_eq(@mini.parse(pattern_source).map(_ => ()), expected_err)
-      assert_eq(@mini.parse_snapshot(pattern_source).map(_ => ()), expected_err)
-      assert_eq(@mini.parse_song(song_source).map(_ => ()), expected_err)
+      assert_true(
+        @mini.parse(pattern_source) is Err(msg) &&
+        msg.contains("exceeds the query expansion limit"),
+      )
+      assert_true(
+        @mini.parse_snapshot(pattern_source) is Err(msg) &&
+        msg.contains("exceeds the query expansion limit"),
+      )
+      assert_true(
+        @mini.parse_song(song_source) is Err(msg) &&
+        msg.contains("exceeds the query expansion limit"),
+      )
 
       let pattern_input = @mini.PlaybackInput::text(pattern_source)
       let pattern_problem : @mini.SourceProblem? = try
@@ -240,7 +246,7 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       } noraise {
         _ => None
       }
-      assert_eq(pattern_problem, Some(OverLimit(PatternExpansion)))
+      assert_true(pattern_problem is Some(OverLimit(PatternExpansion(_))))
 
       let song_input = @mini.PlaybackInput::text(song_source)
       let song_problem : @mini.SourceProblem? = try song_input.lower() catch {
@@ -248,7 +254,7 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       } noraise {
         _ => None
       }
-      assert_eq(song_problem, Some(OverLimit(PatternExpansion)))
+      assert_true(song_problem is Some(OverLimit(PatternExpansion(_))))
     }
   }
 
