@@ -809,8 +809,10 @@ fn parse_doc_dollar_stack_program(
   blocks : Array[MiniDollarBlock],
 ) -> ScoreDoc raise SourceProblem {
   let args : Array[ScoreDoc] = []
+  let previous_limit = parser.limit
   for block in blocks {
     parser.pos = block.start
+    parser.limit = block.end
     parser.skip_whitespace()
     guard parser.pos < block.end else {
       raise Mistake(block.start - 2, "$: requires an expression")
@@ -829,6 +831,7 @@ fn parse_doc_dollar_stack_program(
     }
     args.push(doc)
   }
+  parser.limit = previous_limit
   builder.stack_doc(args)
 }
 

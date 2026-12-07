@@ -101,6 +101,7 @@ fn Parser::parse_song_body(
   song_start : Int32,
   builder : MiniDocBuilder,
 ) -> ParsedSong[ScoreDoc] raise SourceProblem {
+  let open_at = self.pos - 1
   self.skip_whitespace()
   guard !self.at_end() && self.input[self.pos] != ')' else {
     raise Mistake(song_start, "song() requires at least one item")
@@ -117,7 +118,7 @@ fn Parser::parse_song_body(
     self.parse_song_item(sections, part_specs, fill_specs, bpm_values, builder~)
     self.skip_whitespace()
   }
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   check_part_identities(part_specs)
   let parts = [ for spec in part_specs => spec.to_part(sections) ]
   let mut song = song_of(parts, at=song_start)
@@ -218,10 +219,11 @@ fn Parser::parse_song_bpm(
   self : Parser,
   item_start : Int32,
 ) -> Double raise SourceProblem {
+  let open_at = self.pos - 1
   self.skip_whitespace()
   let value = self.read_number()
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   guard value > 0.0 else {
     raise Mistake(item_start, "bpm() requires a positive number, got \{value}")
   }
@@ -234,6 +236,7 @@ fn Parser::parse_song_section(
   item_start : Int32,
   builder~ : MiniDocBuilder,
 ) -> (String, @song.Section[ScoreDoc]) raise SourceProblem {
+  let open_at = self.pos - 1
   self.skip_whitespace()
   let name = self.read_quoted_string()
   self.expect_comma()
@@ -244,7 +247,7 @@ fn Parser::parse_song_section(
   let syntax = resolve_mini_expr(self.parse_syntax_expr(), self.bindings)
   let doc = compile_score(syntax, builder).doc()
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   let compile_error = Internal("could not compile section '\{name}'")
   let length_error = Mistake(
     item_start,
@@ -264,13 +267,14 @@ fn Parser::parse_song_part(
   self : Parser,
   item_start : Int32,
 ) -> SongPartSpec raise SourceProblem {
+  let open_at = self.pos - 1
   self.skip_whitespace()
   let name = self.read_quoted_string()
   self.expect_comma()
   self.skip_whitespace()
   let section_at = self.pos
   let section_name = self.read_quoted_string()
-  let start = self.read_optional_song_start()
+  let start = self.read_optional_song_start(open_at)
   { at: item_start, id: None, name, section_name, section_at, start, }
 }
 
@@ -279,6 +283,7 @@ fn Parser::parse_song_part_with_id(
   self : Parser,
   item_start : Int32,
 ) -> SongPartSpec raise SourceProblem {
+  let open_at = self.pos - 1
   self.skip_whitespace()
   let id = self.read_quoted_string()
   self.expect_comma()
@@ -287,7 +292,7 @@ fn Parser::parse_song_part_with_id(
   self.skip_whitespace()
   let section_at = self.pos
   let section_name = self.read_quoted_string()
-  let start = self.read_optional_song_start()
+  let start = self.read_optional_song_start(open_at)
   { at: item_start, id: Some(id), name, section_name, section_at, start, }
 }
 
@@ -296,6 +301,7 @@ fn Parser::parse_song_fill(
   self : Parser,
   item_start : Int32,
 ) -> SongFillSpec raise SourceProblem {
+  let open_at = self.pos - 1
   self.skip_whitespace()
   let prefix = self.read_quoted_string()
   self.expect_comma()
@@ -303,13 +309,14 @@ fn Parser::parse_song_fill(
   let section_at = self.pos
   let section_name = self.read_quoted_string()
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   { at: item_start, prefix, section_name, section_at, }
 }
 
 ///|
 fn Parser::read_optional_song_start(
   self : Parser,
+  open_at : Int32,
 ) -> (@pattern.Rational, Int32)? raise SourceProblem {
   self.skip_whitespace()
   let start = if !self.at_end() && self.input[self.pos] == ',' {
@@ -321,7 +328,7 @@ fn Parser::read_optional_song_start(
     None
   }
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   start
 }
 

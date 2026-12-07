@@ -146,3 +146,32 @@ test "prop: a tempo is accepted exactly within 0.001..1000 BPM, as a song or a p
     max_success=200,
   )
 }
+
+///|
+test "check reports unclosed parenthesis at its opening line and column" {
+  let source = "note(\"D5 F5 A5 G5\").s(\"piano_c4\").lpf(sine.range(400, 2000)\n"
+  let verdict = live(source)
+  guard verdict is Refused(Unready(problem)) else {
+    fail("expected unready refusal")
+  }
+  assert_eq(problem, Mistake({ at: 37, line: 1, column: 38, }, "unclosed '('"))
+  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
+  assert_eq(report.to_text(path="-"), "-:1:38: unclosed '('")
+
+  // Multiline nested unclosed parenthesis points at the unclosed `(` line.
+  let multiline = "bpm(120);\nsong(\n  section(\"a\", 4, note(\"c4\")),\n  part(\"p\", \"a\")\n"
+  let nested_verdict = live(multiline)
+  guard nested_verdict is Refused(Unready(nested_problem)) else {
+    fail("expected unready refusal")
+  }
+  assert_eq(
+    nested_problem,
+    Mistake({ at: 14, line: 2, column: 5, }, "unclosed '('"),
+  )
+  let nested_report : @check.Report = {
+    sample_rate: 48000,
+    block_size: 128,
+    verdict: nested_verdict,
+  }
+  assert_eq(nested_report.to_text(path="-"), "-:2:5: unclosed '('")
+}

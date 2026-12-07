@@ -273,3 +273,41 @@ test "a player source lowers to the same material tracked and untracked" {
     }
   }
 }
+
+///|
+test "unclosed parenthesis is reported where it opens" {
+  let cases = [
+    ("note(\"D5 F5 A5 G5\").s(\"piano_c4\").lpf(sine.range(400, 2000)\n", 37),
+    ("note(\"D5 F5 A5 G5\").s(\"piano_c4\").lpf(sine.range(400, 2000", 48),
+    ("note(\"c4\"\n", 4),
+    ("note(\"c4\").fast(2", 15),
+    ("((note(\"c4\"))", 0),
+    ("((note(\"c4\")", 1),
+    ("stack(note(\"c4\"), s(\"bd\")", 5),
+    ("stack(note(\"c4\"), (s(\"bd\")", 18),
+    ("note(\"c4\").every(2, fast(2)", 16),
+    ("note(\"c4\").every(2, fast(2", 24),
+    ("song(section(\"a\", 4, note(\"c4\")), part(\"p\", \"a\")", 4),
+    ("s(\"bd(3,8\")", 5),
+    ("$: note(\"c4\").lpf(400\n$: s(\"bd\")", 17),
+  ]
+  for entry in cases {
+    let (source, expected_at) = entry
+    assert_eq(source[expected_at], '('.to_int().to_uint16())
+    guard parse_play_source(source) is Err(Mistake(at, "unclosed '('")) else {
+      fail("expected unclosed '(' for: \{source}")
+    }
+    assert_eq(at, expected_at)
+    let draft = Draft(source)
+    guard draft.check_playback_within(calibrated_window()) is Err(diagnostic) else {
+      fail("expected draft diagnostic for: \{source}")
+    }
+    assert_eq(diagnostic.problem(), Mistake(expected_at, "unclosed '('"))
+  }
+  // A non-EOF mismatch still points at the unexpected token.
+  let bad = "note(\"c4\").lpf(400 x)"
+  guard parse_play_source(bad) is Err(Mistake(at, _)) else {
+    fail("expected mismatch error")
+  }
+  assert_eq(bad[at], 'x'.to_int().to_uint16())
+}

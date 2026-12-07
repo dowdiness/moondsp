@@ -275,6 +275,7 @@ fn Parser::parse_syntax_primary(
   }
   let start = self.pos
   if self.input[self.pos] == '(' {
+    let open_at = self.pos
     if self.recognition {
       self.recognized_pattern = true
     }
@@ -282,7 +283,7 @@ fn Parser::parse_syntax_primary(
     self.skip_whitespace()
     let inner = self.parse_syntax_expr(depth=depth + 1)
     self.skip_whitespace()
-    self.expect_char(')')
+    self.expect_close_paren(open_at)
     return inner
   }
   match self.read_call(PatternCall::parse) {
@@ -300,6 +301,7 @@ fn Parser::parse_syntax_primary(
       { span: { start, end: self.pos, }, node: Reference(name), }
     }
     Some(Stack) => {
+      let open_at = self.pos - 1
       if self.recognition {
         self.recognized_pattern = true
       }
@@ -314,17 +316,19 @@ fn Parser::parse_syntax_primary(
         args.push(self.parse_syntax_expr(depth=depth + 1))
         self.skip_whitespace()
       }
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       { span: { start, end: self.pos, }, node: Stack(args), }
     }
     Some(Silence) => {
-      self.expect_char(')')
+      let open_at = self.pos - 1
+      self.expect_close_paren(open_at)
       if self.recognition {
         self.recognized_pattern = true
       }
       { span: { start, end: self.pos, }, node: Silence, }
     }
     Some(Literal(literal)) => {
+      let open_at = self.pos - 1
       if self.recognition {
         self.recognized_pattern = true
       }
@@ -333,7 +337,7 @@ fn Parser::parse_syntax_primary(
       if self.recognition {
         self.record_literal_facts(literal, notation)
       }
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       { span: { start, end: self.pos, }, node: Literal(literal, notation), }
     }
   }
@@ -352,9 +356,9 @@ fn Parser::parse_method(
   }
   let transform : MiniTransform[ControlArgument] = match called {
     Instrument => {
-      self.expect_char('(')
+      let open_at = self.expect_open_paren()
       let (text, at) = self.read_quoted_string_with_start()
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       return Instruments(receiver, { text, at, })
     }
     Fast => Fast(self.read_positive_factor(method_start, name))
@@ -383,13 +387,13 @@ fn Parser::parse_method(
       Control(Gain, { value: Signal(fade), method_at: method_start, })
     }
     Gate => {
-      self.expect_char('(')
+      let open_at = self.expect_open_paren()
       self.skip_whitespace()
       let value_start = self.pos
       let value = self.read_number()
       let value_end = self.pos
       self.skip_whitespace()
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       guard !value.is_nan() && !value.is_inf() && value >= 0.0 && value <= 1.0 else {
         raise Mistake(method_start, "gate() expects a fraction between 0 and 1")
       }
@@ -405,16 +409,16 @@ fn Parser::parse_method(
       Gate(fraction)
     }
     Rev => {
-      self.expect_char('(')
-      self.expect_char(')')
+      let open_at = self.expect_open_paren()
+      self.expect_close_paren(open_at)
       Rev
     }
     DegradeBy => {
-      self.expect_char('(')
+      let open_at = self.expect_open_paren()
       self.skip_whitespace()
       let p = self.read_number()
       self.skip_whitespace()
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       guard @pattern.Probability::new(p) is Some(p) else {
         raise Mistake(
           method_start, "degradeBy() expects a probability between 0 and 1",
@@ -434,7 +438,7 @@ fn Parser::parse_method(
     End => Control(End, self.read_method_control_argument(method_start))
     Speed => Control(Speed, self.read_method_control_argument(method_start))
     Every => {
-      self.expect_char('(')
+      let open_at = self.expect_open_paren()
       self.skip_whitespace()
       let n_dbl = self.read_number()
       self.skip_whitespace()
@@ -445,7 +449,7 @@ fn Parser::parse_method(
         calling_method="every",
       )
       self.skip_whitespace()
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       let n = require_integer(n_dbl, method_start, "every() first argument")
       guard @pattern.CycleCount::new(n) is Some(n) else {
         raise Mistake(
@@ -456,11 +460,11 @@ fn Parser::parse_method(
       Every(n, f)
     }
     Jux => {
-      self.expect_char('(')
+      let open_at = self.expect_open_paren()
       self.skip_whitespace()
       let f = self.parse_transform_callback(method_start, calling_method="jux")
       self.skip_whitespace()
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       Jux(f)
     }
   }
@@ -483,11 +487,11 @@ fn Parser::parse_transform_callback(
   }
   match callback {
     Fast => {
-      self.expect_char('(')
+      let open_at = self.expect_open_paren()
       self.skip_whitespace()
       let k_dbl = self.read_number()
       self.skip_whitespace()
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       let k = require_integer(k_dbl, method_start, "\{calling_method}(fast(k))")
       guard @pattern.CycleCount::new(k) is Some(k) else {
         raise Mistake(
@@ -498,11 +502,11 @@ fn Parser::parse_transform_callback(
       Fast(k)
     }
     Slow => {
-      self.expect_char('(')
+      let open_at = self.expect_open_paren()
       self.skip_whitespace()
       let k_dbl = self.read_number()
       self.skip_whitespace()
-      self.expect_char(')')
+      self.expect_close_paren(open_at)
       let k = require_integer(k_dbl, method_start, "\{calling_method}(slow(k))")
       guard @pattern.CycleCount::new(k) is Some(k) else {
         raise Mistake(
@@ -515,8 +519,8 @@ fn Parser::parse_transform_callback(
     Rev => {
       // Accept both `rev` and `rev()` as the callback form.
       if !self.at_end() && self.input[self.pos] == '(' {
-        self.expect_char('(')
-        self.expect_char(')')
+        let open_at = self.expect_open_paren()
+        self.expect_close_paren(open_at)
       }
       Rev
     }
@@ -530,7 +534,7 @@ fn Parser::read_filter(
   kind : MiniFilterKind,
   method_start : Int32,
 ) -> MiniTransform[ControlArgument] raise SourceProblem {
-  self.expect_char('(')
+  let open_at = self.expect_open_paren()
   let frequency_hz = self.read_control_argument(method_start)
   self.skip_whitespace()
   let resonance = if !self.at_end() && self.input[self.pos] == ',' {
@@ -540,7 +544,7 @@ fn Parser::read_filter(
     None
   }
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   Filter(kind, frequency_hz, resonance)
 }
 
