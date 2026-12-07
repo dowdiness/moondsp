@@ -21,15 +21,24 @@ pub impl Show for Rational with fn output(self, logger) {
 }
 
 ///|
+fn abs_u64(v : Int64) -> UInt64 {
+  if v < 0L {
+    0UL - v.reinterpret_as_uint64()
+  } else {
+    v.reinterpret_as_uint64()
+  }
+}
+
+///|
 fn gcd(a : Int64, b : Int64) -> Int64 {
-  let mut x = a.abs()
-  let mut y = b.abs()
-  while y != 0L {
+  let mut x = abs_u64(a)
+  let mut y = abs_u64(b)
+  while y != 0UL {
     let t = y
     y = x % y
     x = t
   }
-  x
+  x.reinterpret_as_int64()
 }
 
 ///|
@@ -176,6 +185,7 @@ fn checked_mul(a : Int64, b : Int64) -> Int64? {
 /// The least common multiple of two positive fractions: the shortest span that
 /// whole multiples of both fill.
 pub fn Rational::lcm(self : Rational, other : Rational) -> Rational? {
+  guard self.num > 0L && other.num > 0L else { return None }
   // For reduced fractions, lcm(p/q, r/s) = lcm(p, r) / gcd(q, s).
   checked_mul(self.num / gcd(self.num, other.num), other.num).map(num => {
     Rational(num, gcd(self.den, other.den))
