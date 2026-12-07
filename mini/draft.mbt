@@ -709,13 +709,18 @@ pub fn PlaybackInput::lower(
 /// The tracked material this source plays.
 fn PlaySource::lower(self : PlaySource) -> CompiledMaterial raise SourceProblem {
   match self.body() {
-    Pattern(doc) =>
+    Pattern(doc) => {
+      guard doc_lowerable(doc) else { raise OverLimit(PatternExpansion) }
       Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
+    }
     Arrangement(song, repeat) =>
       Song(
-        song.map(doc => doc.lower_tracked()) catch {
-          error => raise lowering(error)
-        },
+        song.map(doc => {
+          guard doc_lowerable(doc) else { raise OverLimit(PatternExpansion) }
+          doc.lower_tracked() catch {
+            error => raise lowering(error)
+          }
+        }),
         repeat,
       )
   }

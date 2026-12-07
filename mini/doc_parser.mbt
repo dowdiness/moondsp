@@ -852,6 +852,9 @@ pub fn parse_snapshot(
   match parse_doc(input) {
     Err(msg) => Err(msg)
     Ok(doc) => {
+      guard doc_lowerable(doc) else {
+        return Err(OverLimit(PatternExpansion).to_string())
+      }
       let snapshot = doc.lower() catch {
         _ => return Err("internal mini PatternDoc lowering failed")
       }
