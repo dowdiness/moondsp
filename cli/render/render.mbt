@@ -142,7 +142,7 @@ pub fn render(
     error => raise Unreadable(error)
   }
   let (cue, outline, declarations) = match verdict {
-    Accepted(cue, outline~, declarations~) => (cue, outline, declarations)
+    Accepted(cue, outline~, declarations~, ..) => (cue, outline, declarations)
     Refused(refusal) => return Refused(refusal)
   }
   let score = cue.score()

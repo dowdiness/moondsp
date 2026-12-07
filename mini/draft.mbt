@@ -161,6 +161,7 @@ pub struct DraftState {
   priv at : DraftVersion
   priv mode : DraftTracking
   priv error : DraftDiagnostic?
+  priv advisories : Array[SourceWarning]
 }
 
 ///|
@@ -169,8 +170,9 @@ fn DraftState::DraftState(
   at : DraftVersion,
   mode : DraftTracking,
   error : DraftDiagnostic?,
+  advisories : Array[SourceWarning],
 ) -> DraftState {
-  { input, at, mode, error, }
+  { input, at, mode, error, advisories, }
 }
 
 ///|
@@ -191,6 +193,13 @@ pub fn DraftState::tracking(self : DraftState) -> DraftTracking {
 ///|
 pub fn DraftState::diagnostic(self : DraftState) -> DraftDiagnostic? {
   self.error
+}
+
+///|
+/// Advisory notices about the current draft text, in source order. Empty when
+/// the text does not parse.
+pub fn DraftState::warnings(self : DraftState) -> Array[SourceWarning] {
+  self.advisories.copy()
 }
 
 ///|
@@ -674,6 +683,7 @@ pub struct Playable {
   priv window : @pattern.QueryWindow
   priv outline : Array[PartOutline]
   priv declarations : Array[LetDeclaration]
+  priv warnings : Array[SourceWarning]
 }
 
 ///|
@@ -695,6 +705,12 @@ pub fn Playable::window(self : Playable) -> @pattern.QueryWindow {
 /// A song's parts in time order; a pattern has none.
 pub fn Playable::outline(self : Playable) -> Array[PartOutline] {
   self.outline
+}
+
+///|
+/// Advisory notices found while reading the score, in source order.
+pub fn Playable::warnings(self : Playable) -> Array[SourceWarning] {
+  self.warnings.copy()
 }
 
 ///|
@@ -932,7 +948,23 @@ fn Draft::starting_with(
 
 ///|
 pub fn Draft::state(self : Draft) -> DraftState {
-  DraftState(self.input, self.at, self.mode, self.analysis.diagnostic())
+  DraftState(
+    self.input,
+    self.at,
+    self.mode,
+    self.analysis.diagnostic(),
+    self.warnings(),
+  )
+}
+
+///|
+/// Advisory notices found in the current text, in source order; empty when
+/// the text does not parse.
+pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
+  match self.analysis.parse() {
+    Parsed(source) => source.warnings.copy()
+    Unparsable(_) => []
+  }
 }
 
 ///|

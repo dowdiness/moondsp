@@ -18,6 +18,7 @@ priv struct PlaySource {
   bpm : Double
   outline : Array[PartOutline]
   declarations : Array[LetDeclaration]
+  warnings : Array[SourceWarning]
 }
 
 ///|
@@ -100,6 +101,7 @@ fn parse_tracked_source(
       bpm,
       outline: parsed.outline,
       declarations: parser.declarations,
+      warnings: parser.warnings,
     }
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
@@ -123,6 +125,7 @@ fn parse_tracked_source(
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
       outline: [],
       declarations: parser.declarations,
+      warnings: parser.warnings,
     }
   }
 }

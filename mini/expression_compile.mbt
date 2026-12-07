@@ -58,11 +58,93 @@ fn control_domain_message(key : @control.Control) -> String {
 }
 
 ///|
+/// Advisory message when a single admitted control value lies outside the
+/// control's documented range.
+fn control_value_warning(key : @control.Control, value : Double) -> String? {
+  guard key.documented_range() is Some((least, greatest)) else { return None }
+  if value >= least && value <= greatest {
+    return None
+  }
+  match key {
+    Gain =>
+      if value < least {
+        Some("gain \{value} is below 0; voices reject negative gain")
+      } else {
+        Some("gain \{value} is above unity (1) and may clip")
+      }
+    Pan =>
+      if value < least {
+        Some(
+          "pan \{value} is past the left edge (-1); voices reject pan outside -1 to 1",
+        )
+      } else {
+        Some(
+          "pan \{value} is past the right edge (1); voices reject pan outside -1 to 1",
+        )
+      }
+    _ =>
+      Some(
+        "\{key} \{value} is outside its documented range (\{least} to \{greatest})",
+      )
+  }
+}
+
+///|
+/// Advisory message when a signal's range endpoints reach outside the
+/// control's documented range.
+fn control_signal_warning(
+  key : @control.Control,
+  low : Double,
+  high : Double,
+) -> String? {
+  guard key.documented_range() is Some((least, greatest)) else { return None }
+  let min_val = low.min(high)
+  let max_val = low.max(high)
+  if min_val >= least && max_val <= greatest {
+    return None
+  }
+  match key {
+    Gain =>
+      if min_val < least && max_val > greatest {
+        Some(
+          "gain signal range \{min_val} to \{max_val} exceeds 0 to 1; voices reject negative gain and values above unity may clip",
+        )
+      } else if min_val < least {
+        Some(
+          "gain signal reaches \{min_val}, below 0; voices reject negative gain",
+        )
+      } else {
+        Some("gain signal reaches \{max_val}, above unity (1) and may clip")
+      }
+    Pan =>
+      if min_val < least && max_val > greatest {
+        Some(
+          "pan signal range \{min_val} to \{max_val} exceeds -1 to 1; voices reject pan outside -1 to 1",
+        )
+      } else if min_val < least {
+        Some(
+          "pan signal reaches \{min_val}, past the left edge (-1); voices reject pan outside -1 to 1",
+        )
+      } else {
+        Some(
+          "pan signal reaches \{max_val}, past the right edge (1); voices reject pan outside -1 to 1",
+        )
+      }
+    _ =>
+      Some(
+        "\{key} signal range \{min_val} to \{max_val} exceeds its documented range (\{least} to \{greatest})",
+      )
+  }
+}
+
+///|
 /// Reads the argument as a value of `key`. A signal stays between its two
-/// range endpoints.
+/// range endpoints. Values admitted by the control's domain but outside its
+/// documented range record advisory warnings without refusing the score.
 fn ControlArgument::read(
   self : ControlArgument,
   key : @control.Control,
+  warnings : Array[SourceWarning],
 ) -> ControlValue raise SourceProblem {
   let (value, admitted) : (ControlValue, Bool) = match self.value {
     Number(number) => (Number(number), key.admits(number))
@@ -80,12 +162,29 @@ fn ControlArgument::read(
   guard admitted else {
     raise Mistake(self.method_at, control_domain_message(key))
   }
+  match value {
+    Number(number) =>
+      if control_value_warning(key, number) is Some(message) {
+        warnings.push(SourceWarning(self.method_at, message))
+      }
+    Signal(signal) =>
+      if control_signal_warning(key, signal.low, signal.high) is Some(message) {
+        warnings.push(SourceWarning(self.method_at, message))
+      }
+    Steps(notation) =>
+      notation.each_word((number, span) => {
+        if control_value_warning(key, number.value) is Some(message) {
+          warnings.push(SourceWarning(span.start, message))
+        }
+      })
+  }
   value
 }
 
 ///|
 fn read_transform_controls(
   transform : MiniTransform[ControlArgument],
+  warnings : Array[SourceWarning],
 ) -> MiniTransform[ControlValue] raise SourceProblem {
   match transform {
     Fast(n) => Fast(n)
@@ -93,11 +192,11 @@ fn read_transform_controls(
     Gate(n) => Gate(n)
     Rev => Rev
     Degrade(p) => Degrade(p)
-    Control(key, argument) => Control(key, argument.read(key))
+    Control(key, argument) => Control(key, argument.read(key, warnings))
     Filter(kind, frequency_hz, resonance) => {
-      let frequency_hz = frequency_hz.read(kind.control_key())
+      let frequency_hz = frequency_hz.read(kind.control_key(), warnings)
       let resonance = match resonance {
-        Some(q) => Some(q.read(kind.resonance_control_key()))
+        Some(q) => Some(q.read(kind.resonance_control_key(), warnings))
         None => None
       }
       Filter(kind, frequency_hz, resonance)
@@ -121,6 +220,7 @@ fn[W] QuotedNotation::parse(
 fn resolve_mini_expr(
   expr : MiniExpr,
   definitions : Map[String, MiniDefinition],
+  warnings : Array[SourceWarning],
 ) -> ResolvedMiniExpr raise SourceProblem {
   let node : ResolvedMiniExprNode = match expr.node {
     Literal(Sound, quoted) => Sounds(quoted.parse(sound_names()))
@@ -128,13 +228,15 @@ fn resolve_mini_expr(
     Literal(Chord, quoted) => Chords(quoted.parse(chord_names()))
     Silence => Silence
     Stack(children) =>
-      Stack(children.map(child => resolve_mini_expr(child, definitions)))
+      Stack(
+        children.map(child => resolve_mini_expr(child, definitions, warnings)),
+      )
     Apply(child, transform) => {
-      let child = resolve_mini_expr(child, definitions)
-      Apply(child, read_transform_controls(transform))
+      let child = resolve_mini_expr(child, definitions, warnings)
+      Apply(child, read_transform_controls(transform, warnings))
     }
     Instruments(child, quoted) => {
-      let child = resolve_mini_expr(child, definitions)
+      let child = resolve_mini_expr(child, definitions, warnings)
       Instruments(child, quoted.parse(voice_names()), quoted.at)
     }
     Reference(name) =>

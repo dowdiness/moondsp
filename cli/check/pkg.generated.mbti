@@ -60,8 +60,14 @@ pub fn Report::to_json(Self, path~ : String) -> @json.Json
 pub fn Report::to_text(Self, path~ : String) -> String
 
 pub(all) enum Verdict {
-  Accepted(@player.Cue, outline~ : Array[@mini.PartOutline], declarations~ : Array[@mini.LetDeclaration])
+  Accepted(@player.Cue, outline~ : Array[@mini.PartOutline], declarations~ : Array[@mini.LetDeclaration], warnings~ : Array[Warning])
   Refused(Refusal)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Warning {
+  position : Position
+  message : String
 }
 
 // Type aliases

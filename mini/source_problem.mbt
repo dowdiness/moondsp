@@ -179,3 +179,41 @@ pub impl Show for SourceProblem with fn output(self, logger) {
 
 ///|
 pub extend SourceProblem with Show::{to_string}
+
+///|
+/// An advisory notice about a valid source, positioned at a UTF-16 offset into
+/// the whole source. Warnings do not refuse playback.
+#derive(Eq, Debug)
+pub struct SourceWarning {
+  priv at : Int32
+  priv detail : String
+}
+
+///|
+fn SourceWarning::SourceWarning(at : Int32, detail : String) -> SourceWarning {
+  { at, detail, }
+}
+
+///|
+pub fn SourceWarning::at(self : SourceWarning) -> Int32 {
+  self.at
+}
+
+///|
+pub fn SourceWarning::message(self : SourceWarning) -> String {
+  self.detail
+}
+
+///|
+pub extend SourceWarning with Eq::{equal, not_equal}
+
+///|
+pub extend SourceWarning with Debug::{to_repr}
+
+///|
+pub impl Show for SourceWarning with fn output(self, logger) {
+  logger.write_string("position \{self.at}: \{self.detail}")
+}
+
+///|
+pub extend SourceWarning with Show::{to_string}

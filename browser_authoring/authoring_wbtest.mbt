@@ -367,3 +367,30 @@ fn authored_pitch(event : @score.ScoreEvent) -> Double {
     Hit(_) => @double.not_a_number
   }
 }
+
+///|
+test "draft_state reports positioned warnings without setting problem" {
+  let clean = @mini.Draft("s(\"bd sd\").gain(0.8)")
+  guard @json.parse(draft_state(clean))
+    is { "problem": Null, "warnings": Array([]), .. } else {
+    fail("expected no warnings for clean score: \{draft_state(clean)}")
+  }
+
+  let warned = @mini.Draft("note(\"D5 F5 A5 G5\").s(\"piano_c4\").pan(2)")
+  guard @json.parse(draft_state(warned))
+    is {
+      "problem": Null,
+      "warnings": [
+        {
+          "at": Number(34.0, ..),
+          "message": String(
+            "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
+          ),
+          ..
+        },
+      ],
+      ..
+    } else {
+    fail("expected pan warning in draft_state: \{draft_state(warned)}")
+  }
+}

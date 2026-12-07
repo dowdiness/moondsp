@@ -35,6 +35,7 @@ pub(all) enum Control {
 }
 pub fn Control::admits(Self, Double) -> Bool
 pub fn Control::all() -> FixedArray[Self]
+pub fn Control::documented_range(Self) -> (Double, Double)?
 pub fn Control::follows(Self) -> Bool
 pub fn Control::name(Self) -> String
 pub fn Control::nesting(Self) -> Nesting
