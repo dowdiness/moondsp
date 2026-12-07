@@ -58,8 +58,32 @@ jobs:
           npm install ../../packages/browser/moondsp-browser-0.6.0.tgz
           npm run build
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install Playwright Chromium system dependencies
+        timeout-minutes: 13
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null <<'EOF'
+          Acquire::Retries "3";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          DPkg::Lock::Timeout "60";
+          EOF
+
+          for attempt in 1 2 3; do
+            if sudo -H env "PATH=$PATH" timeout --kill-after=30s 240s npx --no-install playwright install-deps chromium; then
+              exit 0
+            fi
+            status=$?
+            echo "::warning::Playwright install-deps (chromium) attempt ${attempt}/3 failed (exit ${status})"
+            if [ "${attempt}" -eq 3 ]; then
+              exit "${status}"
+            fi
+            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
+            sleep 5
+          done
+
+      - name: Install Playwright Chromium browser
+        timeout-minutes: 5
+        run: npx --no-install playwright install chromium
 
       - name: Run synth lifetime tests
         run: |
@@ -109,9 +133,36 @@ jobs:
       - name: Check public browser API types
         run: npm run typecheck:browser
 
-      - name: Install Playwright ${{ matrix.browser }}
+      # Bound apt stalls and retry so transient Ubuntu mirror slowdowns do not
+      # exhaust the 20-minute job timeout (see #401).
+      - name: Install Playwright ${{ matrix.browser }} system dependencies
         working-directory: web/live
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        timeout-minutes: 13
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null <<'EOF'
+          Acquire::Retries "3";
+          Acquire::http::Timeout "30";
+          Acquire::https::Timeout "30";
+          DPkg::Lock::Timeout "60";
+          EOF
+
+          for attempt in 1 2 3; do
+            if sudo -H env "PATH=$PATH" timeout --kill-after=30s 240s npx --no-install playwright install-deps ${{ matrix.browser }}; then
+              exit 0
+            fi
+            status=$?
+            echo "::warning::Playwright install-deps (${{ matrix.browser }}) attempt ${attempt}/3 failed (exit ${status})"
+            if [ "${attempt}" -eq 3 ]; then
+              exit "${status}"
+            fi
+            sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
+            sleep 5
+          done
+
+      - name: Install Playwright ${{ matrix.browser }} browser
+        working-directory: web/live
+        timeout-minutes: 5
+        run: npx --no-install playwright install ${{ matrix.browser }}
 
       # Firefox and WebKit need an audio device to start an AudioContext;
       # WebKit reaches it through GStreamer's PulseAudio sink.
