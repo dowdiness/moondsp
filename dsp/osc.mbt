@@ -108,6 +108,7 @@ pub fn PhaseStep::scale(self : PhaseStep, ratio : FrequencyRatio) -> PhaseStep {
 /// One frequency as a multiple of another: finite, so a step scaled by it
 /// is finite.
 #valtype
+#derive(Eq, Compare, Debug)
 pub struct FrequencyRatio {
   priv value : Double
 }

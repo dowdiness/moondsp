@@ -194,6 +194,7 @@ pub struct FeedbackAmount {
 pub fn FeedbackAmount::FeedbackAmount(Double) -> Self raise DspValueError
 pub fn FeedbackAmount::or_abort(Double) -> Self
 
+#derive(Compare, Eq, @debug.Debug)
 pub struct FrequencyRatio {
   // private fields
 }

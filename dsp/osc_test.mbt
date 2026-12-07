@@ -260,3 +260,22 @@ test "prop: FrequencyRatio::or_abort scales as FrequencyRatio for every finite v
 test "panic FrequencyRatio::or_abort aborts on a non-finite value" {
   ignore(@dsp.FrequencyRatio::or_abort(1.0 / 0.0))
 }
+
+///|
+test "FrequencyRatio derives Eq, Compare, and Debug" {
+  let half = @dsp.FrequencyRatio::or_abort(0.5)
+  let two = @dsp.FrequencyRatio::or_abort(2.0)
+  let two_again = @dsp.FrequencyRatio::or_abort(2.0)
+  assert_true(two == two_again)
+  assert_true(half != two)
+  @debug.assert_eq(two, two_again)
+  assert_true(half < two)
+  assert_true(two > half)
+  assert_true(two <= two_again)
+  assert_true(two >= two_again)
+  assert_eq(Compare::compare(half, two), -1)
+  assert_eq(Compare::compare(two, two_again), 0)
+  assert_eq(Compare::compare(two, half), 1)
+  assert_true(@debug.to_string(two).contains("2"))
+  assert_not_eq(@debug.to_string(half), @debug.to_string(two))
+}
