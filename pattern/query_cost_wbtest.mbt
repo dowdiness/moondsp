@@ -477,3 +477,59 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
   let sig = Mapped(TimeMap::sequence(2), [Const(0.5), Const(0.25)])
   assert_true(sig.eval(1L, 0L, false).is_absent())
 }
+
+///|
+test "constant-provider MergeValues lowers in one layer and preserves semantics" {
+  let b = { docs: [], serial: 0L, }
+  let chord = PatternDoc::stack(id=b.id(), docs=[
+    b.note(0),
+    b.note(4),
+    b.note(7),
+    b.note(11),
+    b.note(14),
+  ]).slow(id=b.id(), factor=TimeScale::new(Rational::from_int(8)).unwrap())
+  let const_provider = PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5)
+  // A 2-slot constant sequence forces the general merge_at_onset_kernel path
+  // for semantic equivalence comparison.
+  let seq_provider = PatternDoc::sequence(id=b.id(), docs=[
+    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+  ])
+  let fast_doc = PatternDoc::merge_values(
+    id=b.id(),
+    left=chord,
+    right=const_provider,
+    apply=(left, right) => left.merge(right),
+  )
+  let general_doc = PatternDoc::merge_values(
+    id=b.id(),
+    left=chord,
+    right=seq_provider,
+    apply=(left, right) => left.merge(right),
+  )
+  // Soundness check on constant-provider MergeValues.
+  assert_true(query_cost_holds(fast_doc))
+  // Constant provider should be dramatically cheaper than general onset merge.
+  let w = 1.0 / 90.0
+  assert_true(
+    fast_doc.query_cost(w).work < general_doc.query_cost(w).work / 2.0,
+  )
+  // Identical events across cycle and mid-note boundaries.
+  let fast_pat = fast_doc.lower().pat()
+  let general_pat = general_doc.lower().pat()
+  for
+    arc in [
+      TimeSpan(Rational::from_int(0), Rational(1L, 90L)),
+      TimeSpan(Rational(3L, 2L), Rational(3L, 2L) + Rational(1L, 90L)),
+    ] {
+    let fast_evs = fast_pat.query(arc)
+    let general_evs = general_pat.query(arc)
+    assert_eq(fast_evs.length(), general_evs.length())
+    for i in 0..<fast_evs.length() {
+      assert_eq(fast_evs[i].whole, general_evs[i].whole)
+      assert_eq(fast_evs[i].part, general_evs[i].part)
+      assert_eq(fast_evs[i].value.get(Note), general_evs[i].value.get(Note))
+      assert_eq(fast_evs[i].value.get(Gain), general_evs[i].value.get(Gain))
+    }
+  }
+}

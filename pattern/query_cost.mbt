@@ -202,6 +202,7 @@ priv struct NodeCost {
   work : WidthBound
   depth : Int32
   magnitude : Double
+  has_buses : Bool
 }
 
 ///|
@@ -212,6 +213,7 @@ fn NodeCost::silent() -> NodeCost {
     work: WidthBound::constant(1.0),
     depth: 1,
     magnitude: 1.0,
+    has_buses: false,
   }
 }
 
@@ -232,6 +234,7 @@ fn NodeCost::pure() -> NodeCost {
     work: events.plus(WidthBound::constant(1.0)),
     depth: 1,
     magnitude: 1.0,
+    has_buses: false,
   }
 }
 
@@ -253,13 +256,17 @@ fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
   let mut work = WidthBound::constant(0.0)
   let mut depth = 0
   let mut magnitude = 1.0
+  let mut has_buses = false
   for part in members {
     events = events.plus(part.events)
     work = work.plus(part.work)
     depth = depth.max(part.depth)
     magnitude = magnitude.max(part.magnitude)
+    if part.has_buses {
+      has_buses = true
+    }
   }
-  { events, work, depth, magnitude, }
+  { events, work, depth, magnitude, has_buses, }
 }
 
 ///|
@@ -275,6 +282,7 @@ fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
     .plus(WidthBound::constant(1.0)),
     depth: self.depth.max(provider.depth) + 1,
     magnitude: self.magnitude.max(provider.magnitude),
+    has_buses: self.has_buses || provider.has_buses,
   }
 }
 
@@ -332,6 +340,7 @@ fn NodeCost::merged_control(self : NodeCost, provider : SignalCost) -> NodeCost 
     .plus(WidthBound::constant(point)),
     depth: self.depth.max(provider.depth) + 1,
     magnitude: self.magnitude * provider.magnitude,
+    has_buses: true,
   }
 }
 
@@ -348,6 +357,7 @@ fn NodeCost::merged_at_onset(self : NodeCost, provider : NodeCost) -> NodeCost {
     ..merged,
     work: merged.work.plus(requery.times(self.events.anywhere)),
     magnitude: self.magnitude * provider.magnitude,
+    has_buses: self.has_buses,
   }
 }
 

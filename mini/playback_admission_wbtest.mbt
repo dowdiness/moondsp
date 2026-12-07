@@ -598,3 +598,106 @@ test "ExpansionDetail formatting handles NaN, Inf, zero limits, and extreme boun
   }
   assert_eq(fill_detail.section, Some("fill.heavy"))
 }
+
+///|
+test "ten-to-twelve layer multi-section songs are admitted while pathological songs are rejected (issue 383)" {
+  let defs =
+    #|bpm(108);
+    #|let pad = chord("Bm9 Gmaj7 Dmaj9 A6").slow(8).s("pad").attack(2.5).release(4).gain(0.22).lpf(sine.range(500, 2200).slow(8), 1.2).room(0.7);
+    #|let sub = note("B1@3 B1@3 B1@2").s("bass").gain(0.5).lpf(380);
+    #|let sub_chords = note("B1@3 B1@3 B1@2 G1@3 G1@3 G1@2 D2@3 D2@3 D2@2 A1@3 A1@3 A1@2").slow(4).s("bass").gain(0.5).lpf(380);
+    #|let mb = note("B4 F#5 D5 [A4 C#5] F#5 E5 B4 D5").s("mbira_b4").gain(0.4).pan(sine.range(-0.6, 0.6).slow(4)).room(0.35);
+    #|let mb2 = note("F#5 ~ A5 E5 ~ C#6").s("mbira_fs5").slow(2).gain(0.28).pan(-0.4).room(0.5);
+    #|let swell = s("~ kalimba_g5 ~ ~").slow(2).speed(-1).gain(0.3).room(0.6);
+    #|let grain = note("F#4*8").s("piano_c4").begin("0 0.05 0.1 0.02 0.08 0.01 0.06 0.03").end(0.14).gain("0.25 0.1 0.18 0.08").pan("-0.7 0.7").degradeBy(0.4).room(0.3);
+    #|let keys = note("F#5@3 E5 D5@2 ~@2 A5@3 F#5 B4@4").slow(4).s("piano_c4").gain(0.3).room(0.6);
+    #|let ping = s("~ ping ~ ~ ~ ~ ping ~").slow(2).gain(0.12).pan(sine.range(-0.8, 0.8).slow(4)).room(0.8);
+    #|let kick = s("bd ~ ~ bd ~ bd ~ ~").gain(0.4);
+    #|let hats = s("hh*8").gain("0.1 0.04 0.07 0.03");
+    #|let clap = s("~ ~ cp ~ ~ ~ cp ~").gain(0.1).room(0.5);
+    #|let dust = s("burst(3,8,2)").gain(0.07).pan(sine.range(-1, 1).fast(2));
+    #|let beat = stack(kick, hats, clap, dust);
+    #|let stab = chord("~ Bm9@3 ~@4 ~ Gmaj7@3 ~@4 ~ Dmaj9@3 ~@4 ~ A6@3 ~@4").slow(8).s("pluck").gain(0.2).lpf(1400, 3).pan(0.3).room(0.75);
+    #|let hats16 = s("[hh*16]?").gain("0.1 0.04 0.07 0.03").gate(0.5);
+  let song_11 = defs +
+    (
+      #|
+      #|song(
+      #|  section("ice", 4, stack(pad, swell, ping)),
+      #|  section("thaw", 8, stack(pad, mb, ping, grain.gain(0.12))),
+      #|  section("drift", 8, stack(pad, mb, mb2, sub_chords, beat, stab)),
+      #|  section("void", 8, stack(pad, keys, grain, swell, ping)),
+      #|  section("aurora", 8, stack(pad, mb, mb2, keys, sub_chords, beat, grain, stab)),
+      #|  section("north", 4, stack(pad, mb.slow(2), keys, swell).fadeOut(4)),
+      #|  part("p1", "ice"),
+      #|  part("p2", "thaw"),
+      #|  part("p3", "drift"),
+      #|  part("p4", "void"),
+      #|  part("p5", "aurora"),
+      #|  part("p6", "north")
+      #|)
+    )
+  let song_12 = defs +
+    (
+      #|
+      #|song(
+      #|  section("ice", 4, stack(pad, swell, ping)),
+      #|  section("thaw", 8, stack(pad, mb, ping, grain.gain(0.12))),
+      #|  section("drift", 8, stack(pad, mb, mb2, sub_chords, beat, stab)),
+      #|  section("void", 8, stack(pad, keys, grain, swell, ping)),
+      #|  section("aurora", 8, stack(pad, mb, mb2, keys, sub_chords, beat, grain, stab, hats16)),
+      #|  section("north", 4, stack(pad, mb.slow(2), keys, swell).fadeOut(4)),
+      #|  part("p1", "ice"),
+      #|  part("p2", "thaw"),
+      #|  part("p3", "drift"),
+      #|  part("p4", "void"),
+      #|  part("p5", "aurora"),
+      #|  part("p6", "north")
+      #|)
+    )
+  let browser_window = @pattern.QueryWindow::from_span(
+    @pattern.Rational(1L, 90L),
+  ).unwrap()
+  for window in [browser_window, calibrated_window()] {
+    assert_true(parse_play_source(song_11, query_window=window) is Ok(_))
+    assert_true(
+      parse_play_source(song_11 + ".repeat()", query_window=window) is Ok(_),
+    )
+    assert_true(parse_play_source(song_12, query_window=window) is Ok(_))
+    assert_true(
+      parse_play_source(song_12 + ".repeat()", query_window=window) is Ok(_),
+    )
+  }
+  // Stacking 4 overlapping copies of aurora simultaneously still exceeds the
+  // block work budget and names "aurora".
+  let overlapping = defs +
+    (
+      #|
+      #|song(
+      #|  section("aurora", 8, stack(pad, mb, mb2, keys, sub_chords, beat, grain, stab)),
+      #|  part("p1", "aurora", 0),
+      #|  part("p2", "aurora", 0),
+      #|  part("p3", "aurora", 0),
+      #|  part("p4", "aurora", 0)
+      #|)
+    )
+  guard parse_play_source(overlapping, query_window=browser_window)
+    is Err(OverLimit(ArrangementExpansion(detail))) else {
+    fail("expected ArrangementExpansion for 4 overlapping aurora occurrences")
+  }
+  assert_eq(detail.section, Some("aurora"))
+  assert_eq(detail.metric, Work)
+  // A repeating song whose total duration is shorter than one block still
+  // multiplies by the number of repetitions a block can cover.
+  let short_once = "song(section(\"tiny\", 1/100, s(\"bd*1024\")), part(\"p1\", \"tiny\"))"
+  assert_true(
+    parse_play_source(short_once, query_window=calibrated_window()) is Ok(_),
+  )
+  assert_true(
+    parse_play_source(
+      short_once + ".repeat()",
+      query_window=calibrated_window(),
+    )
+    is Err(OverLimit(ArrangementExpansion(_))),
+  )
+}

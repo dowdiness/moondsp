@@ -164,6 +164,8 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
   assert_true(
     parse_play_source(layers, query_window=calibrated_window()) is Err(_),
   )
+  // Three sequential 1-cycle occurrences at width 2/45 overlap at most two
+  // occurrences per block, even when repeating across the loop boundary.
   let song = "song(section(\"a\",1," +
     layer +
     "),part(\"a1\",\"a\"),part(\"a2\",\"a\"),part(\"a3\",\"a\"))"
@@ -172,7 +174,21 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
   )
   assert_true(
     parse_play_source(song + ".repeat()", query_window=calibrated_window())
-    is Err(_),
+    is Ok(_),
+  )
+  // A single 1-cycle occurrence of ~135 events/block fits on its own, but
+  // repeating it allows a block crossing the loop boundary to query it twice
+  // (~270 > 256 events) and is refused.
+  let single_heavy = "song(section(\"a\",1,note(\"60\").fast(3000)),part(\"a1\",\"a\"))"
+  assert_true(
+    parse_play_source(single_heavy, query_window=calibrated_window()) is Ok(_),
+  )
+  assert_true(
+    parse_play_source(
+      single_heavy + ".repeat()",
+      query_window=calibrated_window(),
+    )
+    is Err(OverLimit(ArrangementExpansion(_))),
   )
 }
 

@@ -289,9 +289,13 @@ fn[A] TimeMap::query(
 fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
   let mut depth = 0
   let mut magnitude = 1.0
+  let mut has_buses = false
   for child in children {
     depth = depth.max(child.depth)
     magnitude = magnitude.max(child.magnitude)
+    if child.has_buses {
+      has_buses = true
+    }
   }
   // Mirrored pieces are the map's only ones cut at cycle boundaries.
   fn pieces(scales : Array[Double], mirror : Bool) -> NodeCost {
@@ -309,6 +313,7 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
       ),
       depth,
       magnitude,
+      has_buses,
     }
   }
   match self {
@@ -320,6 +325,7 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
         work: child.work.mapped(scale, offset),
         depth,
         magnitude: magnitude * growth,
+        has_buses,
       }
     }
     MirrorCycles => pieces([1.0], true)
