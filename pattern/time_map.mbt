@@ -337,3 +337,15 @@ fn TimeMap::cost(self : TimeMap, children : Array[NodeCost]) -> NodeCost {
     }
   }
 }
+
+///|
+/// How much one evaluation of `self` on a point time may grow its rational
+/// numerator or denominator.
+fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
+  match self {
+    Affine(scale, offset) =>
+      scale.num.max(scale.den).max(offset.den).to_double()
+    MirrorCycles => 1.0
+    Slots(bounds) => bounds[bounds.length() - 1].to_double()
+  }
+}

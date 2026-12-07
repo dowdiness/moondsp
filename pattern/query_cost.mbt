@@ -279,12 +279,52 @@ fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
 }
 
 ///|
+/// The cost of evaluating a control-provider document compiled as a `BusSignal`
+/// at a single rational point (`BusSignal::eval`).
+priv struct SignalCost {
+  work : Double
+  depth : Int32
+  magnitude : Double
+}
+
+///|
+fn SignalCost::leaf() -> SignalCost {
+  { work: 1.0, depth: 1, magnitude: 1.0, }
+}
+
+///|
+fn SignalCost::mapped(self : SignalCost, map : TimeMap) -> SignalCost {
+  {
+    work: self.work + 1.0,
+    depth: self.depth + 1,
+    magnitude: self.magnitude * map.signal_magnitude_growth(),
+  }
+}
+
+///|
+fn SignalCost::slots(children : Array[SignalCost], map : TimeMap) -> SignalCost {
+  let mut work = 0.0
+  let mut depth = 0
+  let mut magnitude = 1.0
+  for part in children {
+    work = work.max(part.work)
+    depth = depth.max(part.depth)
+    magnitude = magnitude.max(part.magnitude)
+  }
+  {
+    work: work + 1.0,
+    depth: depth + 1,
+    magnitude: magnitude * map.signal_magnitude_growth(),
+  }
+}
+
+///|
 /// One layer that binds `provider` as a bus, evaluated at each event's onset
 /// (`bind_control_kernel` and `project_controls`). The provider's signal is
 /// evaluated at a single point per event, on times `self` computed.
-fn NodeCost::merged_control(self : NodeCost, provider : NodeCost) -> NodeCost {
+fn NodeCost::merged_control(self : NodeCost, provider : SignalCost) -> NodeCost {
   let base = self.layers(1)
-  let point = provider.work.anywhere
+  let point = provider.work
   {
     events: base.events,
     work: base.work

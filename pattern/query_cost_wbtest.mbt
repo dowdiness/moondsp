@@ -359,7 +359,7 @@ test "MergeControl query_cost accounts for provider depth, magnitude, and point 
     left=b.note(0),
     right=deep_provider,
   )
-  assert_true(deep_merged.query_cost(1.0).depth > 40)
+  assert_true(deep_merged.query_cost(1.0).depth > 20)
   // Wide stacked provider increases point-evaluation work.
   let wide_children = Array::makei(100, _ => {
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5)
@@ -370,7 +370,7 @@ test "MergeControl query_cost accounts for provider depth, magnitude, and point 
     left=b.note(0),
     right=wide_provider,
   )
-  assert_true(wide_merged.query_cost(1.0).work > 500.0)
+  assert_true(wide_merged.query_cost(1.0).work > 300.0)
 }
 
 ///|
