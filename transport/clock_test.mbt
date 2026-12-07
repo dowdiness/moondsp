@@ -287,6 +287,12 @@ test "prop: a position is reachable exactly when its ticks fit the fastest trans
 }
 
 ///|
+test "reachable rejects positions whose ceil_ticks quotient wraps UInt64" {
+  let position = @pattern.Rational(9207359238179680711L, 46000000000L)
+  assert_true(@transport.reachable(position) is None)
+}
+
+///|
 test "prop: a grid rounds a position up to the first reachable tick, which converts to the same sample" {
   let limit = BigInt::from_int64(9223372036854775807L)
   @qc.quick_check_fn_error((values : (UInt32, Int64, UInt32, UInt32, Bool)) => {
