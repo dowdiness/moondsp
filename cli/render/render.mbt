@@ -244,10 +244,11 @@ fn sections_of(
 ) -> Array[Section] {
   let frames = samples.length() / 2
   let at = (cycle : @pattern.Rational) => {
-    guard player.sample_at(score, cycle) is Some(frame) else {
-      abort("a cued song ends within the transport")
+    match player.sample_at(score, cycle) {
+      Some(frame) =>
+        @cmp.maximum(0L, @cmp.minimum(frame, frames.to_int64())).to_int()
+      None => frames
     }
-    @cmp.minimum(frame.to_int(), frames)
   }
   let sections = []
   for part in outline {
