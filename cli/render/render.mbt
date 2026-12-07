@@ -72,12 +72,21 @@ pub(all) struct Section {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
+pub(all) struct Layer {
+  name : String
+  stats : Stats
+  sections : Array[Stats]
+}
+
+///|
 pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
   samples : ReadOnlyArray[Double]
   stats : Stats
   sections : Array[Section]
+  layers : Array[Layer]
 }
 
 ///|
@@ -125,13 +134,15 @@ pub fn render(
   bank : Map[String, Bytes],
   cycles? : Cycles,
   tail~ : Tail,
+  layers~ : Bool = false,
 ) -> Outcome raise RenderFailure {
-  let player = player(bank)
+  let store = sample_store(bank)
+  let player = player_with(store)
   let verdict = @check.check(text, player) catch {
     error => raise Unreadable(error)
   }
-  let (cue, outline) = match verdict {
-    Accepted(cue, outline~) => (cue, outline)
+  let (cue, outline, declarations) = match verdict {
+    Accepted(cue, outline~, declarations~) => (cue, outline, declarations)
     Refused(refusal) => return Refused(refusal)
   }
   let score = cue.score()
@@ -144,12 +155,33 @@ pub fn render(
   }
   let frames = end_frame + tail.frames
   let (samples, onsets) = play(player, cue, frames)
+  let sections = sections_of(player, score, outline, samples, onsets)
+  let rendered_layers = if layers {
+    solo_layers(text, declarations, store, frames).map(layer => {
+      let (name, layer_samples, layer_onsets) = layer
+      {
+        name,
+        stats: stats_between(
+          layer_samples,
+          layer_onsets,
+          0,
+          layer_samples.length() / 2,
+        ),
+        sections: sections.map(s => {
+          stats_between(layer_samples, layer_onsets, s.start, s.end)
+        }),
+      }
+    })
+  } else {
+    []
+  }
   Rendered({
     kind: score.kind(),
     bpm: score.bpm(),
     samples,
     stats: stats_between(samples, onsets, 0, samples.length() / 2),
-    sections: sections_of(player, score, outline, samples, onsets),
+    sections,
+    layers: rendered_layers,
   })
 }
 
@@ -166,7 +198,9 @@ pub fn Rendering::wav(self : Rendering) -> Bytes raise RenderFailure {
 }
 
 ///|
-fn player(bank : Map[String, Bytes]) -> @player.Player raise RenderFailure {
+fn sample_store(
+  bank : Map[String, Bytes],
+) -> @moondsp.SampleStore raise RenderFailure {
   let recordings = @sounds.recorded().map(sample => {
     guard bank.get(sample.name()) is Some(bytes) else {
       raise MissingSample(sample)
@@ -188,19 +222,27 @@ fn player(bank : Map[String, Bytes]) -> @player.Player raise RenderFailure {
     max_length=30 * RATE,
     capacity=8388608,
   )
-  let (rate, player) = try {
+  let rate = @moondsp.SampleRate(RATE.to_double()) catch {
+    error => abort("\{RATE} Hz: \{error}")
+  }
+  @sounds.load_bank(store, rate, recordings) catch {
+    error => raise UnloadableBank(error)
+  }
+  store
+}
+
+///|
+fn player_with(store : @moondsp.SampleStore) -> @player.Player {
+  let player = try {
     let rate = @moondsp.SampleRate(RATE.to_double())
     let context = @moondsp.DspContext(
       sample_rate=rate,
       block_size=BLOCK,
       samples=store,
     )
-    (rate, @player.Player(context, @sounds.standard()))
+    @player.Player(context, @sounds.standard())
   } catch {
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
-  }
-  @sounds.load_bank(store, rate, recordings) catch {
-    error => raise UnloadableBank(error)
   }
   guard player.set_gain(LOOP_GAIN) else { abort("the loop gain is in 0..1") }
   player

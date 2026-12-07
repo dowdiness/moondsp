@@ -41,7 +41,11 @@ pub fn Refusal::message(self : Refusal) -> String {
 
 ///|
 pub(all) enum Verdict {
-  Accepted(@player.Cue, outline~ : Array[@mini.PartOutline])
+  Accepted(
+    @player.Cue,
+    outline~ : Array[@mini.PartOutline],
+    declarations~ : Array[@mini.LetDeclaration],
+  )
   Refused(Refusal)
 }
 
@@ -111,7 +115,11 @@ pub fn check(
   let score = @player.Score::from_mini(playable) catch {
     error => return Refused(OffTempo(error))
   }
-  Accepted(player.cue(score), outline=playable.outline()) catch {
+  Accepted(
+    player.cue(score),
+    outline=playable.outline(),
+    declarations=playable.declarations(),
+  ) catch {
     error => Refused(Uncued(error))
   }
 }

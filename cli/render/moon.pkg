@@ -23,6 +23,7 @@ import {
 } for "test"
 
 import {
+  "dowdiness/moondsp/cli/bank",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

@@ -85,7 +85,13 @@ fn PlaySource::admit(
   }
   {
     source: self,
-    playable: { material, bpm: self.bpm(), window, outline: self.outline, },
+    playable: {
+      material,
+      bpm: self.bpm(),
+      window,
+      outline: self.outline,
+      declarations: self.declarations,
+    },
   }
 }
 

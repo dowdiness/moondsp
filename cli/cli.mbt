@@ -59,7 +59,7 @@ fn root_command() -> @argparse.Command {
       ),
       @argparse.Command(
         "render",
-        about="Render a score at 48000 Hz and report its levels by section.",
+        about="Render a score at 48000 Hz and report its levels by section and layer.",
         options=[
           format_option(),
           @argparse.OptionArg(
@@ -83,6 +83,13 @@ fn root_command() -> @argparse.Command {
             long="samples",
             env="MOONDSP_SAMPLES",
             about="Directory of <name>.flac recordings to use instead of the built-in bank.",
+          ),
+        ],
+        flags=[
+          @argparse.FlagArg(
+            "layers",
+            long="layers",
+            about="Also render each let pattern alone and report its levels.",
           ),
         ],
         positionals=[file_argument()],
@@ -213,7 +220,13 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   }
   let path = value(matches, "file")
   let text = read_score(path)
-  let outcome = @render.render(text, bank, cycles?, tail~) catch {
+  let outcome = @render.render(
+    text,
+    bank,
+    cycles?,
+    tail~,
+    layers=matches.flags.get("layers").unwrap_or(false),
+  ) catch {
     error => return failure(error.message())
   }
   let rendering = match outcome {

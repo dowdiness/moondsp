@@ -20,7 +20,7 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub fn render(String, Map[String, Bytes], cycles? : Cycles, tail~ : Tail) -> Outcome raise RenderFailure
+pub fn render(String, Map[String, Bytes], cycles? : Cycles, tail~ : Tail, layers? : Bool) -> Outcome raise RenderFailure
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -56,6 +56,13 @@ pub struct Cycles {
 }
 pub fn Cycles::Cycles(Int32) -> Self raise NotPositive
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Layer {
+  name : String
+  stats : Stats
+  sections : Array[Stats]
+}
+
 pub enum Outcome {
   Refused(@check.Refusal)
   Rendered(Rendering)
@@ -67,6 +74,7 @@ pub struct Rendering {
   samples : ReadOnlyArray[Double]
   stats : Stats
   sections : Array[Section]
+  layers : Array[Layer]
 }
 pub fn Rendering::to_json(Self, path~ : String, out~ : String?) -> @json.Json
 pub fn Rendering::to_text(Self, path~ : String, out~ : String?) -> String

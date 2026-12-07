@@ -673,6 +673,7 @@ pub struct Playable {
   priv bpm : Double
   priv window : @pattern.QueryWindow
   priv outline : Array[PartOutline]
+  priv declarations : Array[LetDeclaration]
 }
 
 ///|
@@ -694,6 +695,19 @@ pub fn Playable::window(self : Playable) -> @pattern.QueryWindow {
 /// A song's parts in time order; a pattern has none.
 pub fn Playable::outline(self : Playable) -> Array[PartOutline] {
   self.outline
+}
+
+///|
+fn copy_declarations(
+  declarations : Array[LetDeclaration],
+) -> Array[LetDeclaration] {
+  declarations.map(d => { ..d, references: d.references.copy(), })
+}
+
+///|
+/// The `let` declarations parsed from this source, in source order.
+pub fn Playable::declarations(self : Playable) -> Array[LetDeclaration] {
+  copy_declarations(self.declarations)
 }
 
 ///|
@@ -919,6 +933,16 @@ fn Draft::starting_with(
 ///|
 pub fn Draft::state(self : Draft) -> DraftState {
   DraftState(self.input, self.at, self.mode, self.analysis.diagnostic())
+}
+
+///|
+/// The `let` declarations parsed from the current text, in source order;
+/// empty when the text does not parse.
+pub fn Draft::declarations(self : Draft) -> Array[LetDeclaration] {
+  match self.analysis.parse() {
+    Parsed(source) => copy_declarations(source.declarations)
+    Unparsable(_) => []
+  }
 }
 
 ///|
