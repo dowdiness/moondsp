@@ -28,7 +28,8 @@ pub extend InvalidStepCount with @moonbitlang/core/debug.Debug::{to_repr}
 pub struct Steps[T] {
   priv authored : FixedArray[T?]
   priv published : FixedArray[T?]
-  priv mut edited : Bool
+  priv mut dirty_min : Int32
+  priv mut dirty_max : Int32
 }
 
 ///|
@@ -39,7 +40,7 @@ pub fn[T] Steps::Steps(
     raise InvalidStepCount
   }
   let authored = FixedArray::makei(steps.length(), i => steps[i])
-  { authored, published: authored.copy(), edited: false, }
+  { authored, published: authored.copy(), dirty_min: 1, dirty_max: 0, }
 }
 
 ///|
@@ -57,7 +58,17 @@ pub fn[T] Steps::at(self : Steps[T], index : Int32) -> T? {
 #alias("_[_]=_")
 pub fn[T] Steps::set(self : Steps[T], index : Int32, step : T?) -> Unit {
   self.authored[index] = step
-  self.edited = true
+  if self.dirty_min > self.dirty_max {
+    self.dirty_min = index
+    self.dirty_max = index
+  } else {
+    if index < self.dirty_min {
+      self.dirty_min = index
+    }
+    if index > self.dirty_max {
+      self.dirty_max = index
+    }
+  }
 }
 
 ///|
@@ -67,11 +78,12 @@ pub fn[T] Steps::iter2(self : Steps[T]) -> Iter2[Int32, T?] {
 
 ///|
 fn[T] Steps::publish(self : Steps[T]) -> FixedArray[T?] {
-  if self.edited {
-    for i, step in self.authored {
-      self.published[i] = step
+  if self.dirty_min <= self.dirty_max {
+    for i in self.dirty_min..<=self.dirty_max {
+      self.published[i] = self.authored[i]
     }
-    self.edited = false
+    self.dirty_min = 1
+    self.dirty_max = 0
   }
   self.published
 }

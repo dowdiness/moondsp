@@ -143,11 +143,13 @@ pub fn Oscillator::tick_waveform(
   step~ : PhaseStep,
   phase_offset_turns~ : Double = 0.0,
 ) -> Double {
-  let out = sample_for_phase(
-    waveform,
-    wrap_phase(self.phase + phase_offset_turns),
-  )
-  self.phase = wrap_phase(self.phase + step.turns)
+  let phase = if phase_offset_turns == 0.0 {
+    self.phase
+  } else {
+    wrap_phase(self.phase + phase_offset_turns)
+  }
+  let out = sample_for_phase(waveform, phase)
+  self.phase = advance_phase(self.phase, step.turns)
   out
 }
 
@@ -212,5 +214,24 @@ fn wrap_phase(phase : Double) -> Double {
     0.0
   } else {
     wrapped
+  }
+}
+
+///|
+/// Advance `phase` in [0, 1) by `step` in [-0.5, 0.5), keeping [0, 1)
+/// without calling `@math.floor`.
+fn advance_phase(phase : Double, step : Double) -> Double {
+  let next = phase + step
+  if next >= 1.0 {
+    next - 1.0
+  } else if next < 0.0 {
+    let wrapped = next + 1.0
+    if wrapped >= 1.0 {
+      0.0
+    } else {
+      wrapped
+    }
+  } else {
+    next
   }
 }

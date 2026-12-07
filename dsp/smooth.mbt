@@ -10,7 +10,7 @@ pub(open) trait Smoothable {
 
 ///|
 pub impl Smoothable for PhaseStep with fn toward(current, target, keep) {
-  fold_step(keep * current.turns + (1.0 - keep) * target.turns)
+  { turns: target.turns + keep * (current.turns - target.turns), }
 }
 
 ///|
