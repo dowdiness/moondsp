@@ -201,3 +201,32 @@ test "a glide toward a step past the Nyquist frequency goes down through 0 Hz" {
   assert_true(crossed_zero)
   assert_eq(smoother.current(), step(-18000.0))
 }
+
+///|
+test "Smoothable::toward for PhaseStep preserves endpoints and stays within [-0.5, 0.5)" {
+  let rate = @dsp.SampleRate::SampleRate(1.0)
+  let max_below_half = @dsp.PhaseStep::PhaseStep(0.49999999999999994, rate)
+  let neg_half = @dsp.PhaseStep::PhaseStep(-0.5, rate)
+  assert_eq(
+    @dsp.Smoothable::toward(max_below_half, neg_half, 1.0),
+    max_below_half,
+  )
+  assert_eq(@dsp.Smoothable::toward(max_below_half, neg_half, 0.0), neg_half)
+  assert_eq(@dsp.Smoothable::toward(neg_half, max_below_half, 1.0), neg_half)
+  assert_eq(
+    @dsp.Smoothable::toward(neg_half, max_below_half, 0.0),
+    max_below_half,
+  )
+  for keep in [0.0, 0.25, 0.5, 0.75, 0.9999999999999999, 1.0] {
+    let a = @dsp.Smoothable::toward(max_below_half, neg_half, keep)
+    assert_true(a.turns() >= -0.5 && a.turns() < 0.5)
+    assert_true(
+      a.turns() >= neg_half.turns() && a.turns() <= max_below_half.turns(),
+    )
+    let b = @dsp.Smoothable::toward(neg_half, max_below_half, keep)
+    assert_true(b.turns() >= -0.5 && b.turns() < 0.5)
+    assert_true(
+      b.turns() >= neg_half.turns() && b.turns() <= max_below_half.turns(),
+    )
+  }
+}
