@@ -192,13 +192,13 @@ pub fn Clock::reset(self : Clock) -> Unit {
   self.block_prev_sample_ticks = 1L
   self.block_milli = 1L
   self.block_frames = 0
+  self.transport_epoch += 1UL
 }
 
 ///|
 pub fn Clock::start(self : Clock) -> Unit {
   self.reset()
   self.running = true
-  self.transport_epoch += 1UL
 }
 
 ///|

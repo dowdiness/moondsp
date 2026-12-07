@@ -557,3 +557,28 @@ test "StepCursor refuses begin_block while unread and does not replay the same c
   assert_true(cursor.begin_block() is None)
   assert_eq(cursor.next_onset(), None)
 }
+
+///|
+test "Clock::reset while running invalidates unread StepCursor state cleanly" {
+  let sample_rate = @transport.SampleRate(48000.0)
+  let clock = @transport.Clock::at_start(@transport.Tempo(120.0), sample_rate)
+  let cursor = @transport.StepCursor(
+    @transport.Steps([Some(1), Some(2), Some(3), Some(4)][:]),
+    clock,
+  )
+  let frames = @transport.BlockFrames(48000)
+
+  clock.start()
+  assert_true(clock.begin_block(frames) is None)
+  assert_true(cursor.begin_block() is None)
+  assert_eq(cursor.next_onset(), Some(1))
+
+  // Resetting the running clock directly must invalidate the in-flight block
+  // so stale onsets are not emitted and the next block is not refused.
+  clock.reset()
+  assert_eq(cursor.next_onset(), None)
+  assert_true(clock.begin_block(frames) is None)
+  assert_true(cursor.begin_block() is None)
+  assert_eq(cursor.next_onset(), Some(1))
+  assert_eq(cursor.onset_offset(), 0)
+}
