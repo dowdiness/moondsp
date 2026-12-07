@@ -39,7 +39,8 @@ pub fn reset_scheduler_graph() -> Unit {
   if host.val is Playing(samples~, rate~, ..) {
     host.val = Ready(samples~, rate~)
   }
-  playback_input_chars.clear()
+  clear_playback_input()
+  sched_last_error.val = ""
   onset_wire.reset()
   signal_wire.reset()
 }

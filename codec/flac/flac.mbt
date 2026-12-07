@@ -139,6 +139,12 @@ fn FrameNumber::next(self : FrameNumber, block_size : Int32) -> FrameNumber {
 }
 
 ///|
+/// Maximum total interleaved output samples `decode` will produce (32 Mi
+/// samples, ~256 MiB of Double, ~5.8 minutes of 48 kHz stereo). Prevents
+/// decompression-bomb OOM from repeated CONSTANT subframes.
+const MAX_DECODED_SAMPLES : Int64 = 33_554_432L
+
+///|
 /// Decodes a whole FLAC stream.
 ///
 /// - Frames follow the metadata and each other with no bytes between them;
@@ -153,7 +159,22 @@ fn FrameNumber::next(self : FrameNumber, block_size : Int32) -> FrameNumber {
 ///   blocking strategy of the first, and its coded number is its index (fixed
 ///   block size) or the number of samples before it (variable block size).
 pub fn decode(data : Bytes) -> FlacFile raise FlacError {
+  decode_with_limit(data, MAX_DECODED_SAMPLES)
+}
+
+///|
+fn decode_with_limit(
+  data : Bytes,
+  max_samples : Int64,
+) -> FlacFile raise FlacError {
   let (info, frames) = parse_stream_head(data[:])
+  let channels = info.channels.to_int64()
+  let max_frames = max_samples / channels
+  if info.total_samples is Some(total) && total > max_frames {
+    raise InvalidStream(
+      "declared sample count exceeds maximum of \{max_samples}",
+    )
+  }
   let scale = 1.0 / (1L << (info.bits_per_sample - 1)).to_double()
   let out : Array[Double] = []
   let mut rest = frames
@@ -186,12 +207,18 @@ pub fn decode(data : Bytes) -> FlacFile raise FlacError {
         (total - decoded).to_int()
       _ => h.block_size
     }
+    let next_decoded = decoded + take.to_int64()
+    guard next_decoded <= max_frames else {
+      raise InvalidStream(
+        "decoded sample count exceeds maximum of \{max_samples}",
+      )
+    }
     for i in 0..<take {
       for xs in chans {
         out.push(xs[i].to_double() * scale)
       }
     }
-    decoded += take.to_int64()
+    decoded = next_decoded
   }
   {
     sample_rate: info.sample_rate,
