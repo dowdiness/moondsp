@@ -221,6 +221,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@dsp.FrequencyRatio` derives `Eq`, `Compare` and `Debug` (#405).
 - `@transport.Steps[T]` holds a cycle of 1 to 65536 steps that can be edited
   while playing, as `steps[i] = Some(payload)` or `None`, with `steps[i]`,
   `length` and `for i, step in steps` (#441). `Sequencer::play(steps)` plays
