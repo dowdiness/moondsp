@@ -18,6 +18,8 @@ pub using @dsp {
 
   // DSP primitives — stateful
   type Oscillator,
+  type BandLimitedOscillator,
+  type PulseWidth,
   type Noise,
   type SamplePlayer,
   type SampleNumber,
@@ -46,6 +48,7 @@ pub using @dsp {
 
   // Enums
   type Waveform,
+  type BandLimitedWaveform,
   type BiquadMode,
   type EnvStage,
 
@@ -62,6 +65,9 @@ pub using @dsp {
   effective_sample_count,
   sanitize_buffer,
   max_feedback_amount,
+  min_pulse_width,
+  max_pulse_width,
+  is_pulse_width,
   pan_left_gain,
   pan_right_gain,
 
