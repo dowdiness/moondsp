@@ -260,3 +260,32 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
   assert_true(@mini.parse_snapshot(small_pat) is Ok(_))
   assert_true(@mini.parse_song(small_song) is Ok(_))
 }
+
+///|
+test "Draft::signal_graphs rejects exponential let DAGs without lowering" {
+  // 25-step DAGs with and without signals (for both patterns and songs) must
+  // return empty graphs immediately instead of bypassing doc_lowerable and
+  // exploding during lower_tracked().
+  for base in ["note(\"C2\").lpf(sine.range(200, 1200))", "s(\"bd\")"] {
+    let (defs, root) = exponential_let_dag_bindings(25, base)
+    let pattern_source = "\{defs}\{root}"
+    let song_source = "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
+
+    let pattern_draft = @mini.Draft(pattern_source)
+    assert_eq(pattern_draft.signal_graphs(buckets=16).length(), 0)
+
+    let song_draft = @mini.Draft(song_source)
+    assert_eq(song_draft.signal_graphs(buckets=16).length(), 0)
+  }
+
+  // A small legitimate let DAG with a signal still produces its signal graph.
+  let (small_defs, small_root) = exponential_let_dag_bindings(
+    3, "note(\"C2\").lpf(sine.range(200, 1200))",
+  )
+  let small_pattern_draft = @mini.Draft("\{small_defs}\{small_root}")
+  assert_true(small_pattern_draft.signal_graphs(buckets=16).length() > 0)
+  let small_song_draft = @mini.Draft(
+    "\{small_defs}song(section(\"sec\", 1, \{small_root}), part(\"p\", \"sec\"))",
+  )
+  assert_true(small_song_draft.signal_graphs(buckets=16).length() > 0)
+}
