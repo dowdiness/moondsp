@@ -106,6 +106,7 @@ pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]
 pub fn Draft::reset(Self, String) -> Result[DraftState, DraftEditError]
 pub fn Draft::signal_graphs(Self, buckets~ : Int32) -> Array[SignalGraph]
 pub fn Draft::state(Self) -> DraftState
+pub fn Draft::warnings(Self) -> Array[SourceWarning]
 
 #derive(Eq, @debug.Debug)
 pub struct DraftDiagnostic {
@@ -124,6 +125,7 @@ pub fn DraftState::diagnostic(Self) -> DraftDiagnostic?
 pub fn DraftState::text(Self) -> String
 pub fn DraftState::tracking(Self) -> DraftTracking
 pub fn DraftState::version(Self) -> DraftVersion
+pub fn DraftState::warnings(Self) -> Array[SourceWarning]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DraftTracking {
@@ -223,6 +225,7 @@ pub fn Playable::bpm(Self) -> Double
 pub fn Playable::declarations(Self) -> Array[LetDeclaration]
 pub fn Playable::material(Self) -> AdmittedMaterial
 pub fn Playable::outline(Self) -> Array[PartOutline]
+pub fn Playable::warnings(Self) -> Array[SourceWarning]
 pub fn Playable::window(Self) -> @pattern.QueryWindow
 
 pub struct PlaybackInput {
@@ -287,6 +290,18 @@ pub fn SourceRange::equal(Self, Self) -> Bool
 pub fn SourceRange::not_equal(Self, Self) -> Bool
 pub fn SourceRange::start(Self) -> Int32
 pub fn SourceRange::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct SourceWarning {
+  // private fields
+}
+pub fn SourceWarning::at(Self) -> Int32
+pub fn SourceWarning::equal(Self, Self) -> Bool
+pub fn SourceWarning::message(Self) -> String
+pub fn SourceWarning::not_equal(Self, Self) -> Bool
+pub fn SourceWarning::to_repr(Self) -> @debug.Repr
+pub fn SourceWarning::to_string(Self) -> String
+pub impl Show for SourceWarning
 
 pub struct Term {
   name : String

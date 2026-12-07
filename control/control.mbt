@@ -265,3 +265,31 @@ pub fn Control::admits(self : Control, value : Double) -> Bool {
   value <= self.greatest() &&
   (!(self is (SampleNumber | Gate)) || value == value.floor())
 }
+
+///|
+/// The documented range for controls whose documented range is narrower than
+/// their admitted domain: `Gain` (0 to 1) and `Pan` (-1 to 1). Values outside
+/// this range are still admitted, so Mini warns rather than refusing them.
+pub fn Control::documented_range(self : Control) -> (Double, Double)? {
+  match self {
+    Gain => Some((0.0, 1.0))
+    Pan => Some((-1.0, 1.0))
+    Note
+    | Room
+    | Lpf
+    | LpfResonance
+    | Hpf
+    | HpfResonance
+    | Attack
+    | Decay
+    | Sustain
+    | Hold
+    | Begin
+    | End
+    | Speed
+    | SampleNumber
+    | Gate
+    | Velocity
+    | Release => None
+  }
+}

@@ -271,7 +271,11 @@ fn Parser::parse_song_section(
   self.expect_comma()
   // A section plays only within its occurrences, which `arrangement` bounds,
   // so it is not overlaid with the other sections.
-  let syntax = resolve_mini_expr(self.parse_syntax_expr(), self.bindings)
+  let syntax = resolve_mini_expr(
+    self.parse_syntax_expr(),
+    self.bindings,
+    self.warnings,
+  )
   let doc = compile_score(syntax, builder).doc()
   self.skip_whitespace()
   self.expect_close_paren(open_at)

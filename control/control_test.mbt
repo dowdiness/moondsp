@@ -71,3 +71,19 @@ test "begin, end, the sample number, the gate and the velocity are fixed at onse
     assert_eq(control.follows(), !fixed, msg=control.name())
   }
 }
+
+///|
+test "documented_range is narrower than domain only for Gain and Pan" {
+  for control in @control.Control::all() {
+    match control {
+      Gain => assert_eq(control.documented_range(), Some((0.0, 1.0)))
+      Pan => assert_eq(control.documented_range(), Some((-1.0, 1.0)))
+      _ => assert_eq(control.documented_range(), None, msg=control.name())
+    }
+    if control.documented_range() is Some((least, greatest)) {
+      assert_true(least <= greatest, msg=control.name())
+      assert_true(control.admits(least), msg=control.name())
+      assert_true(control.admits(greatest), msg=control.name())
+    }
+  }
+}

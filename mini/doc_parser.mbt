@@ -868,7 +868,11 @@ fn Parser::parse_doc_expr(
   self : Parser,
   builder : MiniDocBuilder,
 ) -> ScoreDoc raise SourceProblem {
-  let resolved = resolve_mini_expr(self.parse_syntax_expr(), self.bindings)
+  let resolved = resolve_mini_expr(
+    self.parse_syntax_expr(),
+    self.bindings,
+    self.warnings,
+  )
   compile_score(resolved, builder).doc()
 }
 

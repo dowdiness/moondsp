@@ -60,12 +60,23 @@ $ for score in examples/*.mini; do moondsp check "$score" > /dev/null || echo "r
 
 ```mooncram
 $ moondsp check --format json examples/kalimba-garden.mini
-{"schema":1,"command":"check","path":"examples/kalimba-garden.mini","accepted":true,"format":{"sample_rate":48000,"block_size":128},"kind":"song","bpm":84}
+{"schema":1,"command":"check","path":"examples/kalimba-garden.mini","accepted":true,"format":{"sample_rate":48000,"block_size":128},"kind":"song","bpm":84,"warnings":[]}
 ```
 
 ```mooncram
 $ echo 's("bd sd")' | moondsp check -
 -: ok (pattern, 120 bpm)
+```
+
+```mooncram
+$ echo 's("bd ~ sd ~").gain(1.5)' | moondsp check -
+-: ok (pattern, 120 bpm)
+-:1:16: warning: gain 1.5 is above unity (1) and may clip
+```
+
+```mooncram
+$ echo 'note("D5 F5 A5 G5").s("piano_c4").pan(2)' | moondsp check --format json -
+{"schema":1,"command":"check","path":"-","accepted":true,"format":{"sample_rate":48000,"block_size":128},"kind":"pattern","bpm":120,"warnings":[{"at":34,"line":1,"column":35,"message":"pan 2 is past the right edge (1); voices reject pan outside -1 to 1"}]}
 ```
 
 ## Refused scores

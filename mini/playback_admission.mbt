@@ -190,6 +190,7 @@ fn PlaySource::admit(
       window,
       outline: self.outline,
       declarations: self.declarations,
+      warnings: self.warnings,
     },
   }
 }

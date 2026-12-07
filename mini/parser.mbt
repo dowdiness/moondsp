@@ -41,6 +41,7 @@ priv struct Parser {
   mut pos : Int32
   bindings : Map[String, MiniDefinition]
   declarations : Array[LetDeclaration]
+  warnings : Array[SourceWarning]
   mut recognition : Bool
   mut recognized_pattern : Bool
   recognized_atoms : Array[RecognizedAtom]
@@ -64,6 +65,7 @@ fn Parser::Parser(input : String) -> Parser {
     pos: 0,
     bindings: Map([]),
     declarations: [],
+    warnings: [],
     recognition: false,
     recognized_pattern: false,
     recognized_atoms: [],
@@ -561,7 +563,7 @@ fn Parser::parse_bindings(
     // Compile unused declarations too; publish a name only after success.
     let expr = self.parse_syntax_expr()
     let body_end = self.pos
-    let syntax = resolve_mini_expr(expr, self.bindings)
+    let syntax = resolve_mini_expr(expr, self.bindings, self.warnings)
     let name_span = self.last_binding_span
     self.skip_whitespace()
     self.expect_char(';')

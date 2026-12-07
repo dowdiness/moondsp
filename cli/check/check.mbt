@@ -40,11 +40,19 @@ pub fn Refusal::message(self : Refusal) -> String {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
+pub(all) struct Warning {
+  position : Position
+  message : String
+}
+
+///|
 pub(all) enum Verdict {
   Accepted(
     @player.Cue,
     outline~ : Array[@mini.PartOutline],
     declarations~ : Array[@mini.LetDeclaration],
+    warnings~ : Array[Warning],
   )
   Refused(Refusal)
 }
@@ -115,10 +123,17 @@ pub fn check(
   let score = @player.Score::from_mini(playable) catch {
     error => return Refused(OffTempo(error))
   }
+  let warnings = playable
+    .warnings()
+    .map(warning => {
+      position: position(text, warning.at()),
+      message: warning.message(),
+    })
   Accepted(
     player.cue(score),
     outline=playable.outline(),
     declarations=playable.declarations(),
+    warnings~,
   ) catch {
     error => Refused(Uncued(error))
   }

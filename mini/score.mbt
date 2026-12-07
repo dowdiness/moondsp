@@ -136,7 +136,11 @@ pub fn methods_after(receiver : String) -> Array[Call] {
       }
       None => {
         let score = compile_score(
-          resolve_mini_expr(parser.parse_syntax_expr(), parser.bindings),
+          resolve_mini_expr(
+            parser.parse_syntax_expr(),
+            parser.bindings,
+            parser.warnings,
+          ),
           builder,
         )
         parser.expect_end()

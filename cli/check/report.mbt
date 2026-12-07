@@ -72,6 +72,16 @@ fn Refusal::to_json(self : Refusal) -> Json {
 }
 
 ///|
+fn Warning::to_json(self : Warning) -> Json {
+  {
+    "at": Json::number(self.position.at.to_double()),
+    "line": Json::number(self.position.line.to_double()),
+    "column": Json::number(self.position.column.to_double()),
+    "message": Json::string(self.message),
+  }
+}
+
+///|
 pub fn Report::to_json(self : Report, path~ : String) -> Json {
   let json : Map[String, Json] = {
     "schema": Json::number(SCHEMA.to_double()),
@@ -84,9 +94,10 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
     },
   }
   match self.verdict {
-    Accepted(cue, ..) => {
+    Accepted(cue, warnings~, ..) => {
       json["kind"] = Json::string(kind_name(cue.score().kind()))
       json["bpm"] = Json::number(cue.score().bpm())
+      json["warnings"] = Json::array(warnings.map(Warning::to_json))
     }
     Refused(refusal) => {
       json["stage"] = Json::string(refusal.stage())
@@ -99,8 +110,17 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
 ///|
 pub fn Report::to_text(self : Report, path~ : String) -> String {
   match self.verdict {
-    Accepted(cue, ..) =>
-      "\{path}: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)"
+    Accepted(cue, warnings~, ..) => {
+      let lines = [
+        "\{path}: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)",
+      ]
+      for warning in warnings {
+        lines.push(
+          "\{path}:\{warning.position.line}:\{warning.position.column}: warning: \{warning.message}",
+        )
+      }
+      lines.join("\n")
+    }
     Refused(Unready(Mistake(position, message))) =>
       "\{path}:\{position.line}:\{position.column}: \{message}"
     Refused(refusal) => "\{path}: \{refusal.message()}"

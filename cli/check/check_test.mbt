@@ -175,3 +175,53 @@ test "check reports unclosed parenthesis at its opening line and column" {
   }
   assert_eq(nested_report.to_text(path="-"), "-:2:5: unclosed '('")
 }
+
+///|
+test "check accepts out-of-range control values and reports positioned warnings" {
+  let source = "bpm(120);\ns(\"bd ~ sd ~\").gain(1.5) +\nnote(\"D5 F5 A5 G5\").s(\"piano_c4\").pan(2)"
+  let verdict = live(source)
+  guard verdict is Accepted(_, warnings~, ..) else {
+    fail("expected accepted verdict with warnings")
+  }
+  assert_eq(warnings, [
+    {
+      position: { at: 25, line: 2, column: 16, },
+      message: "gain 1.5 is above unity (1) and may clip",
+    },
+    {
+      position: { at: 71, line: 3, column: 35, },
+      message: "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
+    },
+  ])
+  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
+  assert_eq(
+    report.to_text(path="mix.mini"),
+    "mix.mini: ok (pattern, 120 bpm)\nmix.mini:2:16: warning: gain 1.5 is above unity (1) and may clip\nmix.mini:3:35: warning: pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
+  )
+  let json = report.to_json(path="mix.mini")
+  assert_true(
+    json
+    is {
+      "accepted": True,
+      "warnings": [
+        {
+          "at": Number(25.0, ..),
+          "line": Number(2.0, ..),
+          "column": Number(16.0, ..),
+          "message": String("gain 1.5 is above unity (1) and may clip"),
+          ..
+        },
+        {
+          "at": Number(71.0, ..),
+          "line": Number(3.0, ..),
+          "column": Number(35.0, ..),
+          "message": String(
+            "pan 2 is past the right edge (1); voices reject pan outside -1 to 1",
+          ),
+          ..
+        },
+      ],
+      ..
+    },
+  )
+}

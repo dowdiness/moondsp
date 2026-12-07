@@ -25,6 +25,11 @@ pub fn create_draft(
 }
 
 ///|
+fn warning_json(warning : @mini.SourceWarning) -> Json {
+  { "at": Json(warning.at()), "message": Json(warning.message()) }
+}
+
+///|
 fn state_json(state : @mini.DraftState) -> Json {
   let problem : Json = match state.diagnostic() {
     Some(diagnostic) => problem_json(diagnostic.problem())
@@ -34,6 +39,7 @@ fn state_json(state : @mini.DraftState) -> Json {
     "text": Json(state.text()),
     "version": Json(state.version()),
     "problem": problem,
+    "warnings": Json::array(state.warnings().map(warning_json)),
   }
 }
 

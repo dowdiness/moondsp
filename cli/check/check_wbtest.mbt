@@ -87,20 +87,29 @@ fn gen_report() -> @cqc.Generator[Report] {
     @cqc.elements(score_refusals()),
   ])
   let gen_verdict = @cqc.one_of([
-    @cqc.elements([false, true]).zip_with(@cqc.int_range(1, 1000000), (
-      as_song,
-      n,
-    ) => {
-      let body = if as_song {
-        "song(section(\"a\",1,s(\"bd\")),part(\"p\",\"a\"))"
-      } else {
-        "s(\"bd\")"
-      }
-      let bpm = "\{n / 1000}.\{(n % 1000 + 1000).to_string()[1:]}"
-      check("bpm(\{bpm});\n\{body}", player(sample_rate=48000, block_size=128)) catch {
-        _ => abort("a valid score")
-      }
-    }),
+    @cqc.elements([false, true]).zip_with3(
+      @cqc.elements([false, true]),
+      @cqc.int_range(1, 1000000),
+      (as_song, with_warning, n) => {
+        let leaf = if with_warning {
+          "s(\"bd\").gain(1.5)"
+        } else {
+          "s(\"bd\")"
+        }
+        let body = if as_song {
+          "song(section(\"a\",1,\{leaf}),part(\"p\",\"a\"))"
+        } else {
+          leaf
+        }
+        let bpm = "\{n / 1000}.\{(n % 1000 + 1000).to_string()[1:]}"
+        check(
+          "bpm(\{bpm});\n\{body}",
+          player(sample_rate=48000, block_size=128),
+        ) catch {
+          _ => abort("a valid score")
+        }
+      },
+    ),
     gen_refusal.map(refusal => Verdict::Refused(refusal)),
   ])
   @cqc.int_range(1, 200000).zip_with3(@cqc.int_range(1, 65536), gen_verdict, (
@@ -146,11 +155,38 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
         keys(format) == ["sample_rate", "block_size"]
       common &&
       (match report.verdict {
-        Accepted(cue, ..) =>
-          keys(json) == [..head, "kind", "bpm"] &&
-          json is { "kind": String(name), "bpm": Number(b, ..), .. } &&
+        Accepted(cue, warnings~, ..) =>
+          keys(json) == [..head, "kind", "bpm", "warnings"] &&
+          json
+          is {
+            "kind": String(name),
+            "bpm": Number(b, ..),
+            "warnings": Array(ws),
+            ..
+          } &&
           name == kind_name(cue.score().kind()) &&
-          b == cue.score().bpm()
+          b == cue.score().bpm() &&
+          ws.length() == warnings.length() &&
+          (for i, item in ws {
+            let w = warnings[i]
+            guard keys(item) == ["at", "line", "column", "message"] &&
+              item
+              is {
+                "at": Number(at, ..),
+                "line": Number(line, ..),
+                "column": Number(column, ..),
+                "message": String(msg),
+                ..
+              } &&
+              at == w.position.at.to_double() &&
+              line == w.position.line.to_double() &&
+              column == w.position.column.to_double() &&
+              msg == w.message else {
+              break false
+            }
+          } nobreak {
+            true
+          })
         Refused(refusal) =>
           keys(json) == [..head, "stage", "problem"] &&
           json is { "stage": String(stage), "problem": p, .. } &&
@@ -219,9 +255,17 @@ test "prop: the text report is one line naming the path, and the position of a m
     @qc.forall(gen_report(), report => {
       let text = report.to_text(path="p")
       match report.verdict {
-        Accepted(cue, ..) =>
-          text ==
-          "p: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)"
+        Accepted(cue, warnings~, ..) => {
+          let expected = [
+            "p: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)",
+          ]
+          for w in warnings {
+            expected.push(
+              "p:\{w.position.line}:\{w.position.column}: warning: \{w.message}",
+            )
+          }
+          text == expected.join("\n")
+        }
         Refused(Unready(Mistake(position, message))) =>
           text == "p:\{position.line}:\{position.column}: \{message}"
         Refused(refusal) => text == "p: \{refusal.message()}"
