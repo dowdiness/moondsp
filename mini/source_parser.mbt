@@ -36,10 +36,11 @@ fn Parser::parse_bpm_statement(
   self : Parser,
   start : Int32,
 ) -> Double raise SourceProblem {
+  let open_at = self.pos - 1
   self.skip_whitespace()
   let value = self.read_number()
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   self.skip_whitespace()
   self.expect_char(';')
   guard value > 0.0 else {
@@ -135,7 +136,8 @@ fn Parser::parse_play_song(
     self.pos += 1
     match self.read_call(ArrangementMethod::parse) {
       Some(Repeat) => {
-        self.expect_char(')')
+        let open_at = self.pos - 1
+        self.expect_close_paren(open_at)
         true
       }
       None => {

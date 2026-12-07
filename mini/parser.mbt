@@ -190,6 +190,31 @@ fn Parser::expect_char(self : Parser, c : Char) -> Unit raise SourceProblem {
 }
 
 ///|
+fn Parser::expect_open_paren(self : Parser) -> Int32 raise SourceProblem {
+  let open_at = self.pos
+  self.expect_char('(')
+  open_at
+}
+
+///|
+fn Parser::expect_close_paren(
+  self : Parser,
+  open_at : Int32,
+) -> Unit raise SourceProblem {
+  if !self.at_end() && self.input[self.pos] == ')' {
+    self.pos += 1
+    return
+  }
+  let at = self.pos
+  self.skip_whitespace()
+  if self.at_end() {
+    raise Mistake(open_at, "unclosed '('")
+  }
+  self.pos = at
+  raise Mistake(self.pos, "expected ')', got '\{self.input[self.pos]}'")
+}
+
+///|
 /// Read an identifier: [a-zA-Z_][a-zA-Z0-9_]*
 fn Parser::read_ident(self : Parser) -> String {
   let start = self.pos
@@ -243,10 +268,10 @@ fn Parser::read_method_control_argument(
   self : Parser,
   method_at : Int32,
 ) -> ControlArgument raise SourceProblem {
-  self.expect_char('(')
+  let open_at = self.expect_open_paren()
   let argument = self.read_control_argument(method_at)
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   argument
 }
 
@@ -305,7 +330,7 @@ fn Parser::read_control_value(
     }
     match signal_method {
       Range => {
-        self.expect_char('(')
+        let open_at = self.expect_open_paren()
         self.skip_whitespace()
         let from = self.read_number()
         self.skip_whitespace()
@@ -313,7 +338,7 @@ fn Parser::read_control_value(
         self.skip_whitespace()
         let to = self.read_number()
         self.skip_whitespace()
-        self.expect_char(')')
+        self.expect_close_paren(open_at)
         // Ranges compose: the new range maps the current one.
         let span = to - from
         let next_low = from + span * low
@@ -511,13 +536,13 @@ fn Parser::read_positive_factor(
   method_start : Int32,
   name : String,
 ) -> @pattern.TimeScale raise SourceProblem {
-  self.expect_char('(')
+  let open_at = self.expect_open_paren()
   self.skip_whitespace()
   let value_start = self.pos
   let value = self.read_number()
   let value_end = self.pos
   self.skip_whitespace()
-  self.expect_char(')')
+  self.expect_close_paren(open_at)
   guard !value.is_nan() && !value.is_inf() && value > 0.0 else {
     raise Mistake(
       method_start,

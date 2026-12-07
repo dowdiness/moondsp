@@ -579,6 +579,9 @@ fn NotationCursor::read_euclid_arguments(
     self.skip_spaces()
   }
   guard self.next_is(')') else {
+    if self.at_end() {
+      raise self.mistake(euclid_start, "unclosed '('")
+    }
     raise self.mistake(self.pos, "expected ')' to close euclid")
   }
   self.pos += 1 // consume ')'
