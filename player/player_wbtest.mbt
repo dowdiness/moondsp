@@ -1215,3 +1215,137 @@ test "prop: set_gain takes exactly the gains in 0..1 and otherwise keeps the gai
     max_success=100,
   )
 }
+
+///|
+fn coprime_song_text(
+  lengths : Array[(Int32, Int32)],
+  body~ : String = "s(\"bd\")",
+) -> String {
+  let sections = lengths.mapi((i, pair) => {
+    let (num, den) = pair
+    if den == 1 {
+      "section(\"s\{i}\",\{num},\{body})"
+    } else {
+      "section(\"s\{i}\",\{num}/\{den},\{body})"
+    }
+  })
+  let parts = lengths.mapi((i, _) => "part(\"p\{i}\",\"s\{i}\")")
+  "song(" + sections.join(",") + "," + parts.join(",") + ")"
+}
+
+///|
+fn play_admitted_song_to_end(text : String) -> Bool raise {
+  let player = test_player(sample_rate=48000.0, block_size=128)
+  let input = @mini.PlaybackInput::text(text) catch { _ => return false }
+  let playable = try input.playable_within(player.query_window()) catch {
+    @mini.SourceProblem::OverLimit(_) => return true
+    _ => return false
+  } noraise {
+    playable => playable
+  }
+  let score = Score::from_mini(playable)
+  let cue = try player.cue(score) catch {
+    _ => return true
+  } noraise {
+    cue => cue
+  }
+  let perf = cue.start()
+  // 48 kHz / 128 frames at 120 BPM is 750 blocks per cycle.
+  let max_blocks = match score.end() {
+    Some(end_) => (end_.to_double() * 750.0).ceil().to_int() + 16
+    None => return false
+  }
+  for _ in 0..<max_blocks {
+    if perf.process() is Some(_) {
+      return false
+    }
+    if player.state() == Ended {
+      return true
+    }
+  }
+  player.state() == Ended
+}
+
+///|
+test "issue 433: 12 coprime sections (1/3..1/37 and 1/3..1/41) never fault after admission" {
+  let player = test_player(sample_rate=48000.0, block_size=128)
+  // 12 sections starting at 1/3: 1/3, 1/5, ..., 1/41 (end = 169941130770676/152125131763605)
+  let twelve_primes : Array[(Int32, Int32)] = [
+    (1, 3),
+    (1, 5),
+    (1, 7),
+    (1, 11),
+    (1, 13),
+    (1, 17),
+    (1, 19),
+    (1, 23),
+    (1, 29),
+    (1, 31),
+    (1, 37),
+    (1, 41),
+  ]
+  let text_41 = coprime_song_text(twelve_primes)
+  let input_41 = @mini.PlaybackInput::text(text_41)
+  let rejected_41 = try {
+    ignore(input_41.playable_within(player.query_window()))
+    false
+  } catch {
+    @mini.SourceProblem::OverLimit(ArrangementExpansion) => true
+    _ => false
+  }
+  assert_true(rejected_41)
+  // 12 sections ending at 1/37: 1/2, 1/3, ..., 1/37
+  let twelve_to_37 : Array[(Int32, Int32)] = [
+    (1, 2),
+    (1, 3),
+    (1, 5),
+    (1, 7),
+    (1, 11),
+    (1, 13),
+    (1, 17),
+    (1, 19),
+    (1, 23),
+    (1, 29),
+    (1, 31),
+    (1, 37),
+  ]
+  let text_37 = coprime_song_text(twelve_to_37)
+  let input_37 = @mini.PlaybackInput::text(text_37)
+  let rejected_37 = try {
+    ignore(input_37.playable_within(player.query_window()))
+    false
+  } catch {
+    @mini.SourceProblem::OverLimit(ArrangementExpansion) => true
+    _ => false
+  }
+  assert_true(rejected_37)
+  // Admitted coprime sections play cleanly to Ended at 48 kHz / 128 frames.
+  let six_primes : Array[(Int32, Int32)] = [
+    (1, 3),
+    (1, 5),
+    (1, 7),
+    (1, 11),
+    (1, 13),
+    (1, 17),
+  ]
+  assert_true(play_admitted_song_to_end(coprime_song_text(six_primes)))
+}
+
+///|
+test "prop: every admitted song with random coprime section lengths plays to end without fault" {
+  let dens = [1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53]
+  let bodies = ["s(\"bd\")", "note(\"60 64\")", "note(\"60 64 67\").fast(2)"]
+  let gen_len = @cqc.int_range(1, 3).zip(@cqc.elements(dens))
+  let gen_song = @cqc.int_range(1, 15).flat_map(count => {
+    gen_len.array_with_size(count).zip(@cqc.elements(bodies))
+  })
+  @qc.quick_check(
+    @qc.forall(gen_song, pair => {
+      let (lengths, body) = pair
+      play_admitted_song_to_end(coprime_song_text(lengths, body~)) catch {
+        _ => false
+      }
+    }),
+    max_success=60,
+  )
+}

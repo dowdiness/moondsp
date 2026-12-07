@@ -121,6 +121,24 @@ fn Parser::parse_song_body(
   self.expect_close_paren(open_at)
   check_part_identities(part_specs)
   let parts = [ for spec in part_specs => spec.to_part(sections) ]
+  let mut cursor = @pattern.Rational::from_int(0)
+  for spec in part_specs {
+    let section = resolve_song_section(
+      sections,
+      spec.section_name,
+      at=spec.section_at,
+    )
+    let start = match spec.start {
+      Some((start, _)) => start
+      None => cursor
+    }
+    guard checked_add_rational(start, section.length_cycles()) is Some(end_) else {
+      raise OverLimit(ArrangementExpansion)
+    }
+    if end_ > cursor {
+      cursor = end_
+    }
+  }
   let mut song = song_of(parts, at=song_start)
   // Names by identity, so a fill that repeats a part says which.
   let taken : Map[String, String] = Map([])
@@ -151,7 +169,11 @@ fn Parser::parse_song_body(
       }
       taken[identity] = name
       sections_of[identity] = fill.section_name
-      let section = resized_section(section, gap.duration())
+      guard checked_sub_rational(gap.end_, gap.begin) is Some(gap_duration) &&
+        checked_add_rational(gap.begin, gap_duration) is Some(_) else {
+        raise OverLimit(ArrangementExpansion)
+      }
+      let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.
       let part = @song.SongPart::at(
         id=occurrence_id(identity),

@@ -364,3 +364,51 @@ test "large slow factor that would overflow clock-scaled Rational is rejected at
     is Ok(_),
   )
 }
+
+///|
+fn coprime_song_source(
+  denominators : Array[Int32],
+  body~ : String = "s(\"bd\")",
+) -> String {
+  let sections = denominators.mapi((i, den) => {
+    "section(\"s\{i}\",1/\{den},\{body})"
+  })
+  let parts = denominators.mapi((i, _) => "part(\"p\{i}\",\"s\{i}\")")
+  "song(" + sections.join(",") + "," + parts.join(",") + ")"
+}
+
+///|
+test "coprime section lengths whose denominator LCM exceeds magnitude limit are rejected at admission" {
+  let window = calibrated_window()
+  // 12 coprime sections (1/3 .. 1/41, end = 169941130770676/152125131763605)
+  let twelve_primes = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41]
+  let twelve_source = coprime_song_source(twelve_primes)
+  assert_true(
+    parse_play_source(twelve_source, query_window=window)
+    is Err(OverLimit(ArrangementExpansion)),
+  )
+  let draft = Draft(twelve_source)
+  assert_true(
+    draft.check_playback_within(window) is Err(diagnostic) &&
+    diagnostic.problem() == OverLimit(ArrangementExpansion),
+  )
+  // 12 sections ending at 1/37 (1/2, 1/3, ..., 1/37)
+  let twelve_to_37 = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
+  assert_true(
+    parse_play_source(coprime_song_source(twelve_to_37), query_window=window)
+    is Err(OverLimit(ArrangementExpansion)),
+  )
+  // 16 coprime sections would overflow Int64 during Song construction itself.
+  let sixteen_primes = [
+    3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59,
+  ]
+  assert_true(
+    parse_play_source(coprime_song_source(sixteen_primes), query_window=window)
+    is Err(OverLimit(ArrangementExpansion)),
+  )
+  // Modest coprime sections whose LCM fits within PLAYBACK_MAGNITUDE_LIMIT are admitted.
+  let modest = [3, 5, 7, 11, 13]
+  assert_true(
+    parse_play_source(coprime_song_source(modest), query_window=window) is Ok(_),
+  )
+}
