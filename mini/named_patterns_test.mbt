@@ -201,3 +201,62 @@ test "unused definitions are validated" {
   let source = "let unused = note(\"NotANote\"); note(\"60\")"
   assert_true(@mini.parse(source) is Err(_))
 }
+
+///|
+fn exponential_let_dag_bindings(
+  steps : Int32,
+  base : String,
+) -> (String, String) {
+  let sb = StringBuilder()
+  sb.write_string("let d0 = \{base}; ")
+  for i in 1..<=steps {
+    sb.write_string("let d\{i} = d\{i - 1} + d\{i - 1}; ")
+  }
+  (sb.to_string(), "d\{steps}")
+}
+
+///|
+test "exponential let DAG is rejected before lowering in parse, parse_snapshot, parse_song, and PlaybackInput::lower" {
+  let expected_err = Err(
+    @mini.SourceProblem::OverLimit(PatternExpansion).to_string(),
+  )
+  // 25-step and 30-step DAGs (including zero-event silence DAGs) must fail fast
+  // with the expansion limit instead of exploding to 2^N entries during lowering.
+  for steps in [25, 30] {
+    for base in ["s(\"bd\")", "silence()"] {
+      let (defs, root) = exponential_let_dag_bindings(steps, base)
+      let pattern_source = "\{defs}\{root}"
+      let song_source = "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
+
+      assert_eq(@mini.parse(pattern_source).map(_ => ()), expected_err)
+      assert_eq(@mini.parse_snapshot(pattern_source).map(_ => ()), expected_err)
+      assert_eq(@mini.parse_song(song_source).map(_ => ()), expected_err)
+
+      let pattern_input = @mini.PlaybackInput::text(pattern_source)
+      let pattern_problem : @mini.SourceProblem? = try
+        pattern_input.lower()
+      catch {
+        problem => Some(problem)
+      } noraise {
+        _ => None
+      }
+      assert_eq(pattern_problem, Some(OverLimit(PatternExpansion)))
+
+      let song_input = @mini.PlaybackInput::text(song_source)
+      let song_problem : @mini.SourceProblem? = try song_input.lower() catch {
+        problem => Some(problem)
+      } noraise {
+        _ => None
+      }
+      assert_eq(song_problem, Some(OverLimit(PatternExpansion)))
+    }
+  }
+
+  // A small legitimate let DAG remains accepted.
+  let (small_defs, small_root) = exponential_let_dag_bindings(3, "s(\"bd\")")
+  let small_pat = "\{small_defs}\{small_root}"
+  let small_song = "\{small_defs}song(section(\"sec\", 1, \{small_root}), part(\"p\", \"sec\"))"
+  assert_true(@mini.parse(small_pat) is Ok(_))
+  assert_true(@mini.parse_snapshot(small_pat) is Ok(_))
+  assert_true(@mini.parse_song(small_song) is Ok(_))
+}

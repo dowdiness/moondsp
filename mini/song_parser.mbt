@@ -87,8 +87,13 @@ pub fn parse_song(
       "position \{p.pos}: unexpected trailing input '\{input[p.pos:].to_owned()}'",
     )
   }
-  let song = parsed.song.map(doc => doc.lower()) catch {
-    error => return Err(lowering(error).to_string())
+  let song = parsed.song.map(doc => {
+    guard doc_lowerable(doc) else { raise OverLimit(PatternExpansion) }
+    doc.lower() catch {
+      error => raise lowering(error)
+    }
+  }) catch {
+    problem => return Err(problem.to_string())
   }
   Ok({ song, bpm: parsed.bpm, outline: parsed.outline, })
 }

@@ -26,6 +26,15 @@ fn query_affordable(cost : @pattern.QueryCost) -> Bool {
 }
 
 ///|
+/// Whether `doc` can be lowered without exponential expansion or excessive
+/// recursion depth. Evaluated at zero query width so dense-in-time patterns
+/// remain parseable while DAGs that expand entries exponentially (such as
+/// `let b = a + a; ...`) or nest too deeply are rejected before lowering.
+fn doc_lowerable(doc : ScoreDoc) -> Bool {
+  query_affordable(doc.query_cost(0.0))
+}
+
+///|
 /// Whether `queries` queries of what `cost` bounds fit one block of playback.
 fn fits_block(cost : @pattern.QueryCost, queries~ : Double = 1.0) -> Bool {
   cost.events * queries <= PLAYBACK_EVENT_LIMIT &&
