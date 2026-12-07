@@ -140,17 +140,14 @@ fn ControlBus::map_signal(
 fn bind_buses(
   bindings : FixedArray[BusBinding],
   provided : Array[(@control.Control, Int32)],
-  chained : Map[Int32, Int32],
+  remap : FixedArray[Int32],
 ) -> FixedArray[BusBinding] {
   let fresh = provided.filter(pair => bus_binding_for(bindings, pair.0) is None)
   let inner = bindings.length()
   FixedArray::makei(inner + fresh.length(), i => {
     if i < inner {
       let binding = bindings[i]
-      match chained.get(binding.bus) {
-        Some(bus) => { ..binding, bus, }
-        None => binding
-      }
+      { ..binding, bus: remap[binding.bus], }
     } else {
       let (key, bus) = fresh[i - inner]
       { key, bus, }
@@ -403,12 +400,125 @@ priv enum BusSignal {
 }
 
 ///|
+const I64_MAX : Int64 = 9223372036854775807L
+
+///|
+const I64_MIN : Int64 = -9223372036854775808L
+
+///|
+fn checked_add_i64(a : Int64, b : Int64) -> Int64? {
+  if b > 0L && a > I64_MAX - b {
+    None
+  } else if b < 0L && a < I64_MIN - b {
+    None
+  } else {
+    Some(a + b)
+  }
+}
+
+///|
+fn checked_mul_i64(a : Int64, b : Int64) -> Int64? {
+  if a == 0L || b == 0L {
+    return Some(0L)
+  }
+  if (a == -1L && b == I64_MIN) || (b == -1L && a == I64_MIN) {
+    return None
+  }
+  if a > 0L {
+    if b > 0L {
+      if a > I64_MAX / b {
+        return None
+      }
+    } else if b < I64_MIN / a {
+      return None
+    }
+  } else if b > 0L {
+    if a < I64_MIN / b {
+      return None
+    }
+  } else if a < I64_MAX / b {
+    return None
+  }
+  Some(a * b)
+}
+
+///|
+/// Exact `(an / ad) * (num / den) + (bn / bd)` with pre-multiplication
+/// reduction and signed Int64 overflow detection. Returns `None` on overflow
+/// or non-positive denominator so callers never wrap to zero.
+fn map_signal_time(
+  num : Int64,
+  den : Int64,
+  an : Int64,
+  ad : Int64,
+  bn : Int64,
+  bd : Int64,
+) -> (Int64, Int64)? {
+  if den <= 0L || ad <= 0L || bd <= 0L {
+    return None
+  }
+  if num == I64_MIN || an == I64_MIN || bn == I64_MIN {
+    return None
+  }
+  let (an, ad) = if an != 1L && an != -1L && ad != 1L {
+    let g = gcd(an, ad)
+    (an / g, ad / g)
+  } else {
+    (an, ad)
+  }
+  let g1 = gcd(num, ad)
+  let g2 = gcd(an, den)
+  guard checked_mul_i64(num / g1, an / g2) is Some(p_num) &&
+    checked_mul_i64(den / g2, ad / g1) is Some(p_den) &&
+    p_den > 0L else {
+    return None
+  }
+  if bn == 0L {
+    if p_num == I64_MIN {
+      return None
+    }
+    let g = if p_den == den { 1L } else { gcd(p_num, p_den) }
+    return Some((p_num / g, p_den / g))
+  }
+  let (bn, bd) = if bd != 1L {
+    let g = gcd(bn, bd)
+    (bn / g, bd / g)
+  } else {
+    (bn, bd)
+  }
+  let common = gcd(p_den, bd)
+  let p_den_red = p_den / common
+  let bd_red = bd / common
+  guard checked_mul_i64(p_num, bd_red) is Some(lhs) &&
+    checked_mul_i64(bn, p_den_red) is Some(rhs) &&
+    checked_add_i64(lhs, rhs) is Some(n) else {
+    return None
+  }
+  if n == 0L {
+    return Some((0L, 1L))
+  }
+  if n == I64_MIN {
+    return None
+  }
+  let cancel = gcd(n, common)
+  let n_red = n / cancel
+  guard checked_mul_i64(p_den_red, bd / cancel) is Some(d_red) && d_red > 0L else {
+    return None
+  }
+  let g = gcd(n_red, d_red)
+  Some((n_red / g, d_red / g))
+}
+
+///|
 fn BusSignal::eval(
   self : BusSignal,
   num : Int64,
   den : Int64,
   left : Bool,
 ) -> @control.ControlValue {
+  if den <= 0L {
+    return @control.ControlValue::absent()
+  }
   match self {
     Absent => @control.ControlValue::absent()
     Const(value) => @control.ControlValue::of(value)
@@ -421,29 +531,16 @@ fn BusSignal::eval(
     Mapped(map, children) => {
       let cycle = map.cycle_at(num, den, left)
       let slot = map.slot_at(num, den, left, cycle)
-      // child = (an / ad)·(num / den) + bn / bd, over one denominator.
+      // child = (an / ad)·(num / den) + bn / bd, reduced before multiplying.
       let an = map.scale_num()
       let ad = map.scale_den(slot)
       let bn = map.offset_num(cycle, slot)
       let bd = map.offset_den(slot)
-      // `b` shares `a`'s denominator or has none, except for a placement
-      // with both an origin and a rate.
-      let (n, d) = if bd == 1L {
-        (num * an + bn * den * ad, den * ad)
-      } else if bd == ad {
-        (num * an + bn * den, den * ad)
-      } else {
-        let common = gcd(ad, bd)
-        (
-          num * an * (bd / common) + bn * den * (ad / common),
-          den * ad * (bd / common),
-        )
+      guard map_signal_time(num, den, an, ad, bn, bd) is Some((n, d)) else {
+        return @control.ControlValue::absent()
       }
-      // Reduce only when the denominator grew, so nested maps stay in range;
-      // equal slots and integer factors keep it.
-      let g = if d == den { 1L } else { gcd(n, d) }
       // A decreasing map turns a limit from below into one from above.
-      children[slot].eval(n / g, d / g, if an < 0L { !left } else { left })
+      children[slot].eval(n, d, if an < 0L { !left } else { left })
     }
     Every(n, plain, transformed) => {
       let n = n.count.to_int64()

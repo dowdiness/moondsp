@@ -1427,9 +1427,15 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let left = lower(left_id)
       let keys = []
       control_keys(provider.nodes, provider.root, keys)
-      let buses = left.buses.copy()
+      let buses : Array[ControlBus] = []
+      let remap : FixedArray[Int32] = FixedArray::make(left.buses.length(), -1)
+      for inner, bus in left.buses {
+        if !keys.contains(bus.key) {
+          remap[inner] = buses.length()
+          buses.push(bus)
+        }
+      }
       let provided : Array[(@control.Control, Int32)] = []
-      let chained : Map[Int32, Int32] = Map([])
       for key in keys {
         let signal = compile_signal(provider.nodes, provider.root, Some(key))
         let source = signal_source(provider.nodes, provider.root)
@@ -1437,7 +1443,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         buses.push({ key, signal, source, })
         for inner, bus in left.buses {
           if bus.key == key {
-            chained[inner] = buses.length()
+            remap[inner] = buses.length()
             buses.push({
               key,
               signal: nested_signal(key.nesting(), bus.signal, signal),
@@ -1469,11 +1475,11 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let scope = PatternNodePath(id, descendants~)
       // Events of one atom share their bindings, so reuse the last result.
       let mut last_in = no_bus_bindings
-      let mut last_out = bind_buses(no_bus_bindings, provided, chained)
+      let mut last_out = bind_buses(no_bus_bindings, provided, remap)
       let pat = bind_control_kernel(left.pat, right.pat.entry_signature(), value => {
         if !physical_equal(value.bindings, last_in) {
           last_in = value.bindings
-          last_out = bind_buses(value.bindings, provided, chained)
+          last_out = bind_buses(value.bindings, provided, remap)
         }
         value.remap(value.value, scope, bindings=last_out)
       })
@@ -1641,7 +1647,7 @@ fn[A] pattern_node_cost(
         2,
       )
     }
-    MergeControl(c, _) => child(c).layers(1)
+    MergeControl(c, provider) => child(c).merged_control(provider.signal_cost())
     MergeValues(c, provided) => child(c).merged_at_onset(provided.cost)
     // A child after siblings with buses renumbers its bindings in one more
     // layer (`concat_child_buses`).
@@ -1671,6 +1677,100 @@ fn[A] PatternDoc::root_cost(self : PatternDoc[A]) -> NodeCost {
     None => {
       let cost = pattern_node_cost(self.nodes, self.root, {})
       self.cost = Some(cost)
+      cost
+    }
+  }
+}
+
+///|
+/// What one point evaluation of `compile_signal(nodes, id, _)` may cost.
+/// Follows `compile_signal` and `BusSignal::eval` directly: a slot map
+/// evaluates only the single matching slot, and `source_frame` adds no signal
+/// layer.
+fn[A] pattern_signal_cost(
+  nodes : Map[String, PatternDocEntry[A]],
+  id : @identity.PatternNodeId,
+  memo : Map[String, SignalCost],
+) -> SignalCost {
+  if memo.get(id.value()) is Some(cost) {
+    return cost
+  }
+  guard nodes.get(id.value()) is Some(entry) else {
+    abort("pattern document misses node \{id.value()}")
+  }
+  let child = (child : @identity.PatternNodeId) => {
+    pattern_signal_cost(nodes, child, memo)
+  }
+  let cost = match entry.node {
+    Reference(definition, _) => definition.signal_cost()
+    Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) =>
+      SignalCost::leaf()
+    Fast(c, scale) => child(c).mapped(TimeTransform::Fast(scale).time_map())
+    Slow(c, scale) => child(c).mapped(TimeTransform::Slow(scale).time_map())
+    Rev(c) => child(c).mapped(MirrorCycles)
+    Euclid(c, rhythm) => child(c).mapped(TimeMap::sequence(rhythm.steps))
+    Every(c, _, transform) => {
+      let plain = child(c)
+      let changed = plain.mapped(transform.time_map())
+      {
+        work: plain.work.max(changed.work) + 1.0,
+        depth: plain.depth.max(changed.depth) + 1,
+        magnitude: plain.magnitude.max(changed.magnitude),
+      }
+    }
+    Sequence(children) =>
+      SignalCost::slots(
+        children.map(child),
+        TimeMap::sequence(children.length()),
+      )
+    WeightedSequence(children, weights) =>
+      SignalCost::slots(children.map(child), TimeMap::weighted(weights))
+    Stack(children) => {
+      let mut work = 1.0
+      let mut depth = 0
+      let mut magnitude = 1.0
+      for c in children {
+        let part = child(c)
+        work += part.work
+        depth = depth.max(part.depth)
+        magnitude = magnitude.max(part.magnitude)
+      }
+      { work, depth: depth + 1, magnitude, }
+    }
+    MergeControl(c, provider) => {
+      let inner = child(c)
+      let outer = provider.signal_cost()
+      {
+        work: 2.0 + 3.0 * inner.work + outer.work,
+        depth: inner.depth.max(outer.depth) + 2,
+        magnitude: inner.magnitude.max(outer.magnitude),
+      }
+    }
+    Gate(c, _) | DegradeBy(c, _, _) | FilterMap(c, _, _) | Jux(c, _, _) => {
+      let inner = child(c)
+      { ..inner, work: inner.work + 1.0, depth: inner.depth + 1, }
+    }
+    MergeValues(c, provided) => {
+      let inner = child(c)
+      {
+        work: inner.work + provided.cost.work.anywhere + 1.0,
+        depth: inner.depth.max(provided.cost.depth) + 1,
+        magnitude: inner.magnitude * provided.cost.magnitude,
+      }
+    }
+  }
+  memo[id.value()] = cost
+  cost
+}
+
+///|
+/// What one point evaluation of this document compiled as a `BusSignal` costs.
+fn[A] PatternDoc::signal_cost(self : PatternDoc[A]) -> SignalCost {
+  match self.signal_cost {
+    Some(cost) => cost
+    None => {
+      let cost = pattern_signal_cost(self.nodes, self.root, {})
+      self.signal_cost = Some(cost)
       cost
     }
   }
@@ -2183,6 +2283,9 @@ pub struct PatternDoc[A] {
   /// What one query of the root's lowering costs, once something asks
   /// (ADR-0039). The document never changes, so neither does its cost.
   priv mut cost : NodeCost?
+  /// What one point evaluation of the root as a `BusSignal` costs, once
+  /// something asks.
+  priv mut signal_cost : SignalCost?
 }
 
 ///|
@@ -2209,6 +2312,7 @@ fn[A] PatternDoc::PatternDoc(
     incr_revision: next_pattern_doc_incr_revision(),
     nodes,
     cost: None,
+    signal_cost: None,
   }
 }
 

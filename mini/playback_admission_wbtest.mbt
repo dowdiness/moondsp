@@ -341,6 +341,38 @@ fn repeats(playable : Playable) -> Bool? {
 }
 
 ///|
+test "MergeControl provider magnitude is rejected by playback admission" {
+  let window = calibrated_window()
+  let source = "note(\"~ 60\").gain(\"[0.5 0.5]/1073741824/1073741824/16\")"
+  assert_true(
+    parse_play_source(source, query_window=window)
+    is Err(OverLimit(PatternExpansion)),
+  )
+}
+
+///|
+test "chained gain MergeControl admits and lowers without bus explosion" {
+  let window = calibrated_window()
+  let source = "note(\"60\")" + Array::make(25, ".gain(0.5)").join("")
+  let playable = parse_play_source(source, query_window=window).unwrap()
+  guard playable.body() is Pattern(doc) else { fail("expected pattern") }
+  let events = doc
+    .lower()
+    .pat()
+    .query(
+      @pattern.TimeSpan(
+        @pattern.Rational::from_int(0),
+        @pattern.Rational::from_int(1),
+      ),
+    )
+  assert_eq(events.length(), 1)
+  guard events[0].value.controls.get(@control.Gain) is Some(gain) else {
+    fail("expected gain control")
+  }
+  assert_true((gain - 1.0 / (1L << 25).to_double()).abs() < 1.0e-12)
+}
+
+///|
 test "large slow factor that would overflow clock-scaled Rational is rejected at admission" {
   let window = calibrated_window()
   let source = parse_play_source("note(\"60\").every(2, slow(999999937))").unwrap()
