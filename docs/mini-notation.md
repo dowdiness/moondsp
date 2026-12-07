@@ -36,7 +36,7 @@ in the browser bundle.
   <dt>.s("bass pad")</dt><dd>the instrument of notes and chords, per step: triangle (the default), bass, pad, pluck, sawtooth</dd>
 </dl>
 <p class="cheat-note">Each note takes the instrument at its onset and keeps it while it sounds. Drums have no instrument, so <code>s("bd").s("bass")</code> is a mistake; put <code>.s</code> on the notes inside a <code>stack</code>.</p>
-<p class="cheat-note">Notes: <code>C4</code> = MIDI 60. Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
+<p class="cheat-note">Notes: <code>C4</code> = MIDI 60 (<code>C-1</code> = 0 through <code>G9</code> = 127). Use <code>#</code> or <code>b</code> for accidentals; octave defaults to 4.</p>
 <p class="cheat-note">Chords: <code>C</code> major, <code>Cm</code> minor; also <code>7</code>, <code>maj7</code>, <code>m7</code>, <code>dim</code>, <code>aug</code>, <code>sus2</code>, <code>sus4</code>, <code>6</code>, <code>add9</code>, <code>maj9</code>, <code>m9</code>. Write an exact pitch set as <code>{60,63,68}</code>: braces contain one or more unique MIDI integers from 0 through 127 in strictly ascending order, with no spaces. In <code>chord("C+7")</code>, the quoted <code>+</code> is part of the chord name, not an overlay.</p>
 
 <h2 id="samples">Samples</h2>
@@ -168,8 +168,11 @@ s("hh*16").gain("1 0.4 0.7 0.4")
 note("C2").slow(4).lpf(saw.range(200, 4000).slow(4)).pan(sine.slow(2))
 ```
 
-`note(...)` accepts names such as `C4`, `F#3`, and `Bb`; omitted octaves
-default to 4. `chord(...)` accepts common chord names such as `C`, `Dm`,
+`note(...)` accepts names such as `C4`, `F#3`, `Bb`, and `C-1` (MIDI 0 through
+`G9` = MIDI 127; octaves are `-1` or one digit `0`–`9`, optionally
+zero-prefixed, defaulting to `4`). Note names whose MIDI pitch leaves 0–127,
+such as `C10`, `C-2`, or `B#9`, are parse errors. `chord(...)` accepts common
+chord names such as `C`, `Dm`,
 `G7`, `F#m7`, `Bb`, `Cmaj7`, `C+`, `Cø7`, and `Esus4`. It also accepts explicit
 pitch-set atoms such as `{60,63,68}`, where the braces contain one or more
 unique integer MIDI pitches from 0 through 127, strictly ascending with no

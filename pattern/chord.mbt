@@ -71,16 +71,58 @@ fn accidental_delta(c : UInt16) -> Int32? {
 }
 
 ///|
-/// An omitted octave is the default; otherwise one digit, optionally
-/// zero-prefixed to distinguish C07 from C7.
-fn parse_octave(s : String, default_octave : Int32) -> Int32? {
+/// An omitted octave is the default; otherwise `-1` (when negative octaves are
+/// allowed, since MIDI 0 is `C-1`) or one digit (`0`–`9`), optionally
+/// zero-prefixed (`00`–`09`) to distinguish `C07` from `C7`.
+fn parse_octave(
+  s : String,
+  default_octave : Int32,
+  allow_negative~ : Bool = false,
+) -> Int32? {
   if s.is_empty() {
     return Some(default_octave)
+  }
+  if allow_negative && s == "-1" {
+    return Some(-1)
   }
   guard s.length() == 1 || (s.length() == 2 && s[0] == '0') else { return None }
   let c = s[s.length() - 1]
   guard c >= '0' && c <= '9' else { return None }
   Some(c.to_int() - '0'.to_int())
+}
+
+///|
+/// Parse a spelled pitch `<root><accidental?><tail>` into a validated MIDI note
+/// and the tail's payload.
+///
+/// The tail parser is tried before each accidental is consumed, so a chord's
+/// quality prefix like `sus4` in `Esus4` or `C#sus4` takes precedence over
+/// treating `s` as a sharp, while `Css` consumes two sharp accidentals.
+fn[T] parse_spelled_pitch(
+  name : String,
+  parse_tail : (String) -> (T, Int32)?,
+) -> (@pitch.MidiNote, T)? {
+  guard name.length() >= 1 && parse_root_note(name[0]) is Some(root) else {
+    return None
+  }
+  let suffix = name[1:].to_owned()
+  let mut accidental = 0
+  for count in 0..<3 {
+    if parse_tail(suffix[count:].to_owned()) is Some((payload, octave)) {
+      let midi = (octave + 1) * 12 + root + accidental
+      let note = @pitch.MidiNote(midi) catch { _ => return None }
+      return Some((note, payload))
+    }
+    // At most two accidentals, in one direction: ## and bb, never #b.
+    guard count < 2 &&
+      count < suffix.length() &&
+      accidental_delta(suffix[count]) is Some(delta) &&
+      (count == 0 || delta == accidental) else {
+      return None
+    }
+    accidental += delta
+  }
+  None
 }
 
 ///|
@@ -102,33 +144,13 @@ fn parse_quality_and_octave(
 
 ///|
 /// A named chord's root MIDI pitch and quality.
-///
-/// Quality is tried before each accidental is consumed, so the s in Esus4
-/// and C#sus4 starts sus4, while Css uses two sharp accidentals.
 fn parse_named_chord(
   name : String,
   default_octave : Int32,
-) -> (Int32, ChordQuality)? {
-  guard name.length() >= 1 && parse_root_note(name[0]) is Some(root) else {
-    return None
-  }
-  let suffix = name[1:].to_owned()
-  let mut accidental = 0
-  for count in 0..<3 {
-    if parse_quality_and_octave(suffix[count:].to_owned(), default_octave)
-      is Some((quality, octave)) {
-      return Some(((octave + 1) * 12 + root + accidental, quality))
-    }
-    // At most two accidentals, in one direction: ## and bb, never #b.
-    guard count < 2 &&
-      count < suffix.length() &&
-      accidental_delta(suffix[count]) is Some(delta) &&
-      (count == 0 || delta == accidental) else {
-      return None
-    }
-    accidental += delta
-  }
-  None
+) -> (@pitch.MidiNote, ChordQuality)? {
+  parse_spelled_pitch(name, tail => {
+    parse_quality_and_octave(tail, default_octave)
+  })
 }
 
 ///|
@@ -189,7 +211,7 @@ fn parse_chord_with_default_octave(
       guard parse_named_chord(name, default_octave) is Some((root, quality)) else {
         return None
       }
-      quality.voice(@pitch.MidiNote(root))
+      quality.voice(root)
     }
   } catch {
     _ => return None
@@ -198,84 +220,25 @@ fn parse_chord_with_default_octave(
 }
 
 ///|
-/// Parse a note name (e.g., "C4", "F#3", "Bb5", "Eb") into a MIDI note number.
-/// The octave defaults to 4 (middle C) if not specified.
-/// Returns `None` if the name cannot be parsed.
+/// Parse a note name (e.g., "C4", "F#3", "Bb5", "Eb", "C-1") into a MIDI note
+/// number in 0–127. The octave defaults to 4 (middle C) if not specified.
+/// Returns `None` if the name cannot be parsed or leaves MIDI 0–127.
 ///
 /// Examples:
 ///   note_name_to_midi("C4")  → Some(60.0)
 ///   note_name_to_midi("F#3") → Some(54.0)
 ///   note_name_to_midi("Bb5") → Some(82.0)
 ///   note_name_to_midi("C")   → Some(60.0)  (default octave 4)
+///   note_name_to_midi("C-1") → Some(0.0)
 ///   note_name_to_midi("X")   → None
 pub fn note_name_to_midi(name : String) -> Double? {
-  if name.is_empty() {
-    return None
+  match
+    parse_spelled_pitch(name, tail => {
+      parse_octave(tail, 4, allow_negative=true).map(octave => ((), octave))
+    }) {
+    Some((note, _)) => Some(note.number().to_double())
+    None => None
   }
-  let len = name.length()
-  // Parse root letter
-  let base_semitone = match parse_root_note(name[0]) {
-    Some(s) => s
-    None => return None
-  }
-  if len == 1 {
-    // Just a root letter → default octave 4
-    return Some(((4 + 1) * 12 + base_semitone).to_double())
-  }
-  let mut pos = 1
-  let mut modifier = 0
-  // Parse accidental (#, s, b, f)
-  match accidental_delta(name[pos]) {
-    Some(first_delta) => {
-      modifier = first_delta
-      pos += 1
-      // Double accidental? Same-direction spellings such as ##, ss, bf, or fb
-      // are accepted; mixed sharp/flat spellings such as #b and b# fail.
-      if pos < len {
-        match accidental_delta(name[pos]) {
-          Some(second_delta) => {
-            if first_delta != second_delta {
-              return None
-            }
-            modifier = modifier + second_delta
-            pos += 1
-          }
-          None => ()
-        }
-      }
-    }
-    None => ()
-  }
-  // Parse octave
-  let mut octave = 4 // default octave
-  let mut negative = false
-  if pos < len && name[pos] == '-' {
-    negative = true
-    pos += 1
-  }
-  let mut has_digits = false
-  let mut oct = 0
-  while pos < len {
-    let c = name[pos]
-    if c >= '0' && c <= '9' {
-      oct = oct * 10 + (c.to_int() - '0'.to_int())
-      if oct > 100 {
-        return None
-      }
-      has_digits = true
-    } else {
-      return None
-    }
-    pos += 1
-  }
-  if negative && !has_digits {
-    return None
-  }
-  if has_digits {
-    octave = if negative { -oct } else { oct }
-  }
-  let midi = ((octave + 1) * 12 + base_semitone + modifier).to_double()
-  Some(midi)
 }
 
 ///|
