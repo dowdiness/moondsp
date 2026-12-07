@@ -1427,9 +1427,15 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let left = lower(left_id)
       let keys = []
       control_keys(provider.nodes, provider.root, keys)
-      let buses = left.buses.copy()
+      let buses : Array[ControlBus] = []
+      let remap : FixedArray[Int32] = FixedArray::make(left.buses.length(), -1)
+      for inner, bus in left.buses {
+        if !keys.contains(bus.key) {
+          remap[inner] = buses.length()
+          buses.push(bus)
+        }
+      }
       let provided : Array[(@control.Control, Int32)] = []
-      let chained : Map[Int32, Int32] = Map([])
       for key in keys {
         let signal = compile_signal(provider.nodes, provider.root, Some(key))
         let source = signal_source(provider.nodes, provider.root)
@@ -1437,7 +1443,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         buses.push({ key, signal, source, })
         for inner, bus in left.buses {
           if bus.key == key {
-            chained[inner] = buses.length()
+            remap[inner] = buses.length()
             buses.push({
               key,
               signal: nested_signal(key.nesting(), bus.signal, signal),
@@ -1469,11 +1475,11 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let scope = PatternNodePath(id, descendants~)
       // Events of one atom share their bindings, so reuse the last result.
       let mut last_in = no_bus_bindings
-      let mut last_out = bind_buses(no_bus_bindings, provided, chained)
+      let mut last_out = bind_buses(no_bus_bindings, provided, remap)
       let pat = bind_control_kernel(left.pat, right.pat.entry_signature(), value => {
         if !physical_equal(value.bindings, last_in) {
           last_in = value.bindings
-          last_out = bind_buses(value.bindings, provided, chained)
+          last_out = bind_buses(value.bindings, provided, remap)
         }
         value.remap(value.value, scope, bindings=last_out)
       })
@@ -1641,7 +1647,7 @@ fn[A] pattern_node_cost(
         2,
       )
     }
-    MergeControl(c, _) => child(c).layers(1)
+    MergeControl(c, provider) => child(c).merged_control(provider.root_cost())
     MergeValues(c, provided) => child(c).merged_at_onset(provided.cost)
     // A child after siblings with buses renumbers its bindings in one more
     // layer (`concat_child_buses`).

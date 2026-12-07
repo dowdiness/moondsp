@@ -279,6 +279,23 @@ fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
 }
 
 ///|
+/// One layer that binds `provider` as a bus, evaluated at each event's onset
+/// (`bind_control_kernel` and `project_controls`). The provider's signal is
+/// evaluated at a single point per event, on times `self` computed.
+fn NodeCost::merged_control(self : NodeCost, provider : NodeCost) -> NodeCost {
+  let base = self.layers(1)
+  let point = provider.work.anywhere
+  {
+    events: base.events,
+    work: base.work
+    .plus(self.events.times(point))
+    .plus(WidthBound::constant(point)),
+    depth: self.depth.max(provider.depth) + 1,
+    magnitude: self.magnitude * provider.magnitude,
+  }
+}
+
+///|
 /// `merged_with`, where each fragment that starts after its onset also
 /// queries `provider` from the onset, over at most the query's width
 /// (`merge_at_onset_kernel`). Those fragments are the events that hold

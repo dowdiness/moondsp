@@ -320,3 +320,160 @@ test "a definition shared at every level is costed once" {
   }
   assert_true(doc.query_cost(1.0).events > 1.0e12)
 }
+
+///|
+test "MergeControl query_cost accounts for provider depth, magnitude, and point work" {
+  let b = { docs: [], serial: 0L, }
+  let left = PatternDoc::sequence(id=b.id(), docs=[
+    PatternDoc::silence(id=b.id()),
+    b.note(0),
+  ])
+  let g_seq = PatternDoc::sequence(id=b.id(), docs=[
+    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+  ])
+  let big_scale = TimeScale::new(Rational(1073741824L, 1L)).unwrap()
+  let scale16 = TimeScale::new(Rational(16L, 1L)).unwrap()
+  let slowed_provider = g_seq
+    .slow(id=b.id(), factor=big_scale)
+    .slow(id=b.id(), factor=big_scale)
+    .slow(id=b.id(), factor=scale16)
+  let merged = PatternDoc::merge_control(
+    id=b.id(),
+    left~,
+    right=slowed_provider,
+  )
+  let cost = merged.query_cost(1.0)
+  assert_true(cost.magnitude > 1.0e18)
+  // Deep provider increases depth.
+  let mut deep_provider = PatternDoc::control_atom(
+    id=b.id(),
+    key=Gain,
+    value=0.5,
+  )
+  for _ in 0..<20 {
+    deep_provider = deep_provider.rev(id=b.id())
+  }
+  let deep_merged = PatternDoc::merge_control(
+    id=b.id(),
+    left=b.note(0),
+    right=deep_provider,
+  )
+  assert_true(deep_merged.query_cost(1.0).depth > 40)
+  // Wide stacked provider increases point-evaluation work.
+  let wide_children = Array::makei(100, _ => {
+    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5)
+  })
+  let wide_provider = PatternDoc::stack(id=b.id(), docs=wide_children)
+  let wide_merged = PatternDoc::merge_control(
+    id=b.id(),
+    left=b.note(0),
+    right=wide_provider,
+  )
+  assert_true(wide_merged.query_cost(1.0).work > 500.0)
+}
+
+///|
+test "chained MergeControl keeps bus count linear and preserves semantics" {
+  let b = { docs: [], serial: 0L, }
+  let mut doc = b.note(0)
+  for _ in 0..<30 {
+    doc = PatternDoc::merge_control(
+      id=b.id(),
+      left=doc,
+      right=PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+    )
+  }
+  let snapshot = doc.lower()
+  assert_true(snapshot.buses.length() <= 30)
+  let events = snapshot
+    .pat()
+    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+  assert_eq(events.length(), 1)
+  let expected_gain = 1.0 / (1L << 30).to_double()
+  guard events[0].value.get(Gain) is Some(actual_gain) else {
+    fail("expected Gain value")
+  }
+  assert_true((actual_gain - expected_gain).abs() < 1.0e-12)
+  // Also verify Override nesting (Pan) and mixed-key stacks.
+  let mut pan_doc = b.note(0)
+  for i in 0..<30 {
+    pan_doc = PatternDoc::merge_control(
+      id=b.id(),
+      left=pan_doc,
+      right=PatternDoc::control_atom(
+        id=b.id(),
+        key=Pan,
+        value=(i + 1).to_double() / 30.0,
+      ),
+    )
+  }
+  let pan_snap = pan_doc.lower()
+  assert_true(pan_snap.buses.length() <= 30)
+  let pan_events = pan_snap
+    .pat()
+    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+  assert_eq(pan_events[0].value.get(Pan), Some(1.0))
+  // Mixed keys: inner Pan is kept while inner Gain is chained with outer Gain.
+  let left_gain = PatternDoc::merge_control(
+    id=b.id(),
+    left=b.note(0),
+    right=PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+  )
+  let left_pan = PatternDoc::merge_control(
+    id=b.id(),
+    left=b.note(1),
+    right=PatternDoc::control_atom(id=b.id(), key=Pan, value=-0.5),
+  )
+  let mixed = PatternDoc::merge_control(
+    id=b.id(),
+    left=PatternDoc::stack(id=b.id(), docs=[left_gain, left_pan]),
+    right=PatternDoc::control_atom(id=b.id(), key=Gain, value=0.2),
+  )
+  let mixed_events = mixed
+    .lower()
+    .pat()
+    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+  assert_eq(mixed_events.length(), 2)
+  assert_eq(mixed_events[0].value.get(Gain), Some(0.1))
+  assert_eq(mixed_events[0].value.get(Pan), None)
+  assert_eq(mixed_events[1].value.get(Gain), Some(0.2))
+  assert_eq(mixed_events[1].value.get(Pan), Some(-0.5))
+}
+
+///|
+test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
+  let b = { docs: [], serial: 0L, }
+  // Reproducer: note("~ 60").gain("[0.5 0.5]/1073741824/1073741824/16")
+  // Previously den * ad wrapped to 0L and panicked in time_floor(num, 0L, ...).
+  let left = PatternDoc::sequence(id=b.id(), docs=[
+    PatternDoc::silence(id=b.id()),
+    b.note(0),
+  ])
+  let g_seq = PatternDoc::sequence(id=b.id(), docs=[
+    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+    PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
+  ])
+  let big_scale = TimeScale::new(Rational(1073741824L, 1L)).unwrap()
+  let scale16 = TimeScale::new(Rational(16L, 1L)).unwrap()
+  let provider = g_seq
+    .slow(id=b.id(), factor=big_scale)
+    .slow(id=b.id(), factor=big_scale)
+    .slow(id=b.id(), factor=scale16)
+  let doc = PatternDoc::merge_control(id=b.id(), left~, right=provider)
+  let events = doc
+    .lower()
+    .pat()
+    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+  assert_eq(events.length(), 1)
+  // Overflow falls back safely to absent (no Gain override, no panic).
+  assert_eq(events[0].value.get(Gain), None)
+  // Pre-multiplication cancellation keeps exact arithmetic when factors cancel.
+  assert_eq(
+    map_signal_time(1073741824L, 1L, 1L, 1073741824L, 0L, 1L),
+    Some((1L, 1L)),
+  )
+  // Direct den == 0L guard never divides by zero.
+  let sig = Mapped(TimeMap::sequence(2), [Const(0.5), Const(0.25)])
+  assert_true(sig.eval(1L, 0L, false).is_absent())
+}
