@@ -397,6 +397,27 @@ pub fn PlaybackState::queue(
 }
 
 ///|
+/// Compute the next playback run at `now` from the current run and an optional
+/// pending snapshot, without mutating `running`.
+fn next_run(
+  running : PlaybackRun?,
+  pending : PlaybackSnapshot?,
+  now : @pattern.Rational,
+  grid : @transport.TickGrid,
+) -> PlaybackRun? {
+  match pending {
+    Some(snapshot) =>
+      Some(
+        match running {
+          None => snapshot.started(now)
+          Some(run) => run.continued(snapshot, now, grid)
+        },
+      )
+    None => running.map(run => { playing: run.settled_at(now), })
+  }
+}
+
+///|
 /// Commit what is queued at musical position `num / den`, and settle what sounds.
 pub fn PlaybackState::commit_pending(
   self : PlaybackState,
@@ -414,13 +435,13 @@ pub fn PlaybackState::commit_pending(
         }
         Unstarted | Ended(_) => ()
       }
-    Some(snapshot) => {
+    Some(_) => {
       let now = @pattern.Rational(num, den)
-      let run = match self.progress.run() {
-        None => snapshot.started(now)
-        Some(run) => run.continued(snapshot, now, self.grid)
+      self.progress = match
+        next_run(self.progress.run(), self.pending, now, self.grid) {
+        Some(run) => run.progress()
+        None => Unstarted
       }
-      self.progress = run.progress()
       self.pending = None
     }
   }
@@ -442,6 +463,12 @@ pub fn PlaybackState::sounding_at(
 }
 
 ///|
+/// A playback run verified against the material limit and ready to install.
+pub struct AcceptedRun {
+  priv run : PlaybackRun
+}
+
+///|
 /// Build a bounded owner update that continues the current progress, without
 /// changing the live state.
 pub fn PlaybackState::prepare_acceptance(
@@ -449,16 +476,13 @@ pub fn PlaybackState::prepare_acceptance(
   snapshot : PlaybackSnapshot,
   now : @pattern.Rational,
   material_limit~ : Int32,
-) -> PlaybackState? {
-  let proposed = PlaybackState(grid=self.grid)
-  proposed.progress = self.progress
-  proposed.pending = Some(snapshot)
-  proposed.commit_pending(now.num, now.den)
-  guard proposed.progress.run() is Some(run) &&
+) -> AcceptedRun? {
+  guard next_run(self.progress.run(), Some(snapshot), now, self.grid)
+    is Some(run) &&
     run.entry_count() <= material_limit else {
     return None
   }
-  Some(proposed)
+  Some({ run, })
 }
 
 ///|
@@ -499,13 +523,13 @@ pub fn PlaybackState::latest(self : PlaybackState) -> PlaybackSnapshot? {
 }
 
 ///|
-/// Install an already-checked state in the same serialized owner operation.
+/// Install an already-checked run in the same serialized owner operation.
 pub fn PlaybackState::install_acceptance(
   self : PlaybackState,
-  proposed : PlaybackState,
+  proposed : AcceptedRun,
 ) -> Unit {
-  self.progress = proposed.progress
-  self.pending = proposed.pending
+  self.progress = proposed.run.progress()
+  self.pending = None
 }
 
 ///|

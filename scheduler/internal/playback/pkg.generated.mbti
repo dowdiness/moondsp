@@ -14,6 +14,10 @@ import {
 // Errors
 
 // Types and methods
+pub struct AcceptedRun {
+  // private fields
+}
+
 pub struct PlaybackRun {
   // private fields
 }
@@ -46,10 +50,10 @@ pub fn PlaybackState::commit_pending(Self, Int64, Int64) -> Unit
 pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @pattern.Rational?
 pub fn PlaybackState::has_pending(Self) -> Bool
-pub fn PlaybackState::install_acceptance(Self, Self) -> Unit
+pub fn PlaybackState::install_acceptance(Self, AcceptedRun) -> Unit
 pub fn PlaybackState::latest(Self) -> PlaybackSnapshot?
 pub fn PlaybackState::pending_entry_count(Self) -> Int32
-pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @pattern.Rational, material_limit~ : Int32) -> Self?
+pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @pattern.Rational, material_limit~ : Int32) -> AcceptedRun?
 pub fn PlaybackState::queue(Self, PlaybackSnapshot) -> Unit
 pub fn PlaybackState::reset(Self) -> Unit
 pub fn PlaybackState::skipped_entry_count(Self) -> Int32
