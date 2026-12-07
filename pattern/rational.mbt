@@ -68,8 +68,11 @@ pub impl Add for Rational with fn add(self : Rational, other : Rational) -> Rati
   }
   let common = gcd(self.den, other.den)
   let num = self.num * (other.den / common) + other.num * (self.den / common)
+  if num == 0L {
+    return { num: 0L, den: 1L, }
+  }
   let cancel = gcd(num, common)
-  Rational(num / cancel, self.den / common * (other.den / cancel))
+  { num: num / cancel, den: self.den / common * (other.den / cancel), }
 }
 
 ///|
@@ -79,12 +82,18 @@ pub impl Sub for Rational with fn sub(self : Rational, other : Rational) -> Rati
   }
   let common = gcd(self.den, other.den)
   let num = self.num * (other.den / common) - other.num * (self.den / common)
+  if num == 0L {
+    return { num: 0L, den: 1L, }
+  }
   let cancel = gcd(num, common)
-  Rational(num / cancel, self.den / common * (other.den / cancel))
+  { num: num / cancel, den: self.den / common * (other.den / cancel), }
 }
 
 ///|
 pub impl Mul for Rational with fn mul(self : Rational, other : Rational) -> Rational {
+  if self.num == 0L || other.num == 0L {
+    return { num: 0L, den: 1L, }
+  }
   if other.num == 1L && other.den == 1L {
     return self
   }
@@ -93,10 +102,10 @@ pub impl Mul for Rational with fn mul(self : Rational, other : Rational) -> Rati
   }
   let left = gcd(self.num, other.den)
   let right = gcd(other.num, self.den)
-  Rational(
-    self.num / left * (other.num / right),
-    self.den / right * (other.den / left),
-  )
+  {
+    num: self.num / left * (other.num / right),
+    den: self.den / right * (other.den / left),
+  }
 }
 
 ///|
@@ -104,15 +113,21 @@ pub impl Div for Rational with fn div(self : Rational, other : Rational) -> Rati
   if other.num == 0L {
     abort("Rational: division by zero")
   }
+  if self.num == 0L {
+    return { num: 0L, den: 1L, }
+  }
   if other.num == 1L && other.den == 1L {
     return self
   }
   let left = gcd(self.num, other.num)
   let right = gcd(self.den, other.den)
-  Rational(
-    self.num / left * (other.den / right),
-    self.den / right * (other.num / left),
-  )
+  let num = self.num / left * (other.den / right)
+  let den = self.den / right * (other.num / left)
+  if den < 0L {
+    { num: -num, den: -den, }
+  } else {
+    { num, den, }
+  }
 }
 
 ///|

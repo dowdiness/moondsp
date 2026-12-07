@@ -331,11 +331,18 @@ fn scheduler_with_sounds(
   })
   let sampler = make_sample_pool(sounds.sampler, ctx)
   let sampler_pool = pools.add(sampler)
-  // `all()` lists every constructor, so each search finds its sound.
   let route = (sound : @score.Sound) => {
     match sound {
-      Hit(d) => drum_pools[drums.search(d).unwrap()]
-      Note(i, ..) => instrument_pools[instruments.search(i).unwrap()]
+      Hit(Bd) => drum_pools[0]
+      Hit(Sd) => drum_pools[1]
+      Hit(Cp) => drum_pools[2]
+      Hit(Hh) => drum_pools[3]
+      Hit(Oh) => drum_pools[4]
+      Note(Triangle, ..) => instrument_pools[0]
+      Note(Bass, ..) => instrument_pools[1]
+      Note(Pad, ..) => instrument_pools[2]
+      Note(Pluck, ..) => instrument_pools[3]
+      Note(Sawtooth, ..) => instrument_pools[4]
       Play(_, ..) => sampler_pool
     }
   }
