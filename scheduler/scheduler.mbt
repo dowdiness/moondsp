@@ -442,11 +442,9 @@ fn PatternScheduler::render_snapshot_outputs(
   self.last_sanitized_count = 0
   // Stop advancing the musical clock once a finite song has reached its end
   // and all active notes have finished gating off; only pool releases remain.
-  if !self.playback_state.has_pending() &&
-    self.playback_state.is_ended() &&
-    self.active_notes.length() == 0 &&
+  if self.active_notes.length() == 0 &&
     self.carried_sourced.is_empty() &&
-    self.song_end() is Reached(_, _) {
+    self.playback_state.is_finite_song_finished(self.clock) {
     self.render_pools_only(left, right, send_left, send_right, write_send)
     return None
   }
