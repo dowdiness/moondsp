@@ -371,15 +371,46 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
     Some(@scheduler.StepCompileError::NotOneCycle),
   )
 
-  // ContinuousEvent
-  let cont = @pattern.continuous(@control.Gain, t => t)
+  // Unbounded continuous(key, f) has unknown periodicity -> NotOneCycle.
+  let cont_unbounded = @pattern.continuous(@control.Gain, t => t)
+  assert_false(cont_unbounded.repeats_every_cycle())
   assert_eq(
-    compile_steps_err(cont, steps=4),
+    compile_steps_err(cont_unbounded, steps=4),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+  assert_eq(
+    compile_steps_auto_err(cont_unbounded),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  // ContinuousEvent: a 1-cycle-periodic continuous signal still has whole=None.
+  let cont_periodic = @pattern.PatternDoc::continuous(
+      id=@identity.PatternNodeId::from_string("cont_periodic"),
+      key=@control.Gain,
+      f=(t, _) => t - t.floor(),
+      signature="saw",
+      period=Some(@pattern.Period::one()),
+    )
+    .lower()
+    .pat()
+  assert_true(cont_periodic.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(cont_periodic, steps=4),
     Some(@scheduler.StepCompileError::ContinuousEvent),
   )
   assert_eq(
-    compile_steps_auto_err(cont),
+    compile_steps_auto_err(cont_periodic),
     Some(@scheduler.StepCompileError::ContinuousEvent),
+  )
+
+  // Additional max_steps bounds checks.
+  assert_eq(
+    compile_steps_auto_err(seq3, max_steps=-1),
+    Some(@scheduler.StepCompileError::InvalidStepCount),
+  )
+  assert_eq(
+    compile_steps_auto_err(seq3, max_steps=@transport.MAX_STEPS + 1),
+    Some(@scheduler.StepCompileError::InvalidStepCount),
   )
 
   // Messages are non-empty for every error variant.
@@ -645,4 +676,203 @@ test "compiled Steps play in lockstep on shared Clock via StepCursor" {
     hat_trace,
     compile_test_query_trace(hat_pat, tempo, rate, partition, until),
   )
+}
+
+///|
+test "repeats_every_cycle and compile_steps soundness across jux, every, merge_values, and merge_control" {
+  let two = compile_test_scale(2L, 1L)
+
+  // 1. jux(slow(2)) on a 1/2-cycle pattern has true repeat period 1, so outer slow(2)
+  //    has true period 2 (right channel fires only on even cycles) -> NotOneCycle.
+  let half_cycle_ctrl = @pattern.sequence([
+    @pattern.Pat::silence(),
+    @pattern.Pat::pure(@pattern.ControlMap::empty()),
+  ]).fast(two)
+  let jux_slowed = half_cycle_ctrl.jux(p => p.slow(two)).slow(two)
+  assert_false(jux_slowed.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(jux_slowed, steps=2),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  // 2. every(1, slow(2), pure.fast(2)).slow(2) has true period 2 -> NotOneCycle.
+  let every1_slowed = @pattern.every(
+    @pattern.CycleCount::new(1).unwrap(),
+    p => p.slow(two),
+    @pattern.Pat::pure(1).fast(two),
+  ).slow(two)
+  assert_false(every1_slowed.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(every1_slowed, steps=1),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  // 3. every(2, fast(2), pure(1)).fast(2) IS genuinely 1-cycle periodic (period 2 / 2 = 1).
+  let every2_fast2 = @pattern.every(
+    @pattern.CycleCount::new(2).unwrap(),
+    p => p.fast(two),
+    @pattern.Pat::pure(1),
+  ).fast(two)
+  assert_true(every2_fast2.repeats_every_cycle())
+  let every2_steps = @scheduler.compile_steps_auto(every2_fast2)
+  assert_eq(compile_test_steps_to_array(every2_steps), [
+    Some(1),
+    Some(1),
+    Some(1),
+    None,
+  ])
+  let tempo = @transport.Tempo(120.0)
+  let rate = @transport.SampleRate(48000.0)
+  assert_eq(
+    compile_test_sequencer_trace(every2_steps, tempo, rate, [17, 128], 200000L),
+    compile_test_query_trace(every2_fast2, tempo, rate, [17, 128], 200000L),
+  )
+
+  // 4. PatternDoc::merge_values(fast(2, pure), 1-cycle seq).slow(2) has true period 2 -> NotOneCycle.
+  let mv_left = @pattern.PatternDoc::pure(
+    id=@identity.PatternNodeId::from_string("mv_left"),
+    value=@pattern.ControlMap::empty(),
+  ).fast(id=@identity.PatternNodeId::from_string("mv_fast"), factor=two)
+  let mv_right = @pattern.PatternDoc::sequence(
+    id=@identity.PatternNodeId::from_string("mv_right"),
+    docs=[
+      @pattern.PatternDoc::pure(
+        id=@identity.PatternNodeId::from_string("mv_r1"),
+        value=0.25,
+      ),
+      @pattern.PatternDoc::pure(
+        id=@identity.PatternNodeId::from_string("mv_r2"),
+        value=0.75,
+      ),
+    ],
+  )
+  let mv_slowed = @pattern.PatternDoc::merge_values(
+      id=@identity.PatternNodeId::from_string("mv_merge"),
+      left=mv_left,
+      right=mv_right,
+      apply=(c, g) => c.set(@control.Gain, g),
+    )
+    .slow(id=@identity.PatternNodeId::from_string("mv_slow"), factor=two)
+    .lower()
+    .pat()
+  assert_false(mv_slowed.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(mv_slowed, steps=1),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  // 5. PatternDoc::merge_control with multi-cycle, unbounded continuous, or one-shot provider -> NotOneCycle.
+  let mc_base = @pattern.PatternDoc::pure(
+    id=@identity.PatternNodeId::from_string("mc_base"),
+    value=@pattern.ControlMap::empty(),
+  )
+  let mc_ctrl_seq = @pattern.PatternDoc::sequence(
+    id=@identity.PatternNodeId::from_string("mc_cseq"),
+    docs=[
+      @pattern.PatternDoc::control_atom(
+        id=@identity.PatternNodeId::from_string("mc_c1"),
+        key=@control.Gain,
+        value=0.25,
+      ),
+      @pattern.PatternDoc::control_atom(
+        id=@identity.PatternNodeId::from_string("mc_c2"),
+        key=@control.Gain,
+        value=0.75,
+      ),
+    ],
+  )
+  let mc_slow_provider = @pattern.PatternDoc::merge_control(
+      id=@identity.PatternNodeId::from_string("mc_m1"),
+      left=mc_base,
+      right=mc_ctrl_seq.slow(
+        id=@identity.PatternNodeId::from_string("mc_cslow"),
+        factor=two,
+      ),
+    )
+    .lower()
+    .pat()
+  assert_false(mc_slow_provider.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(mc_slow_provider, steps=1),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  let mc_ramp_provider = @pattern.PatternDoc::merge_control(
+      id=@identity.PatternNodeId::from_string("mc_m2"),
+      left=mc_base,
+      right=@pattern.PatternDoc::continuous(
+        id=@identity.PatternNodeId::from_string("mc_ramp"),
+        key=@control.Gain,
+        f=(t, _) => t,
+        signature="ramp",
+      ),
+    )
+    .lower()
+    .pat()
+  assert_false(mc_ramp_provider.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(mc_ramp_provider, steps=1),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  let mc_once_provider = @pattern.PatternDoc::merge_control(
+      id=@identity.PatternNodeId::from_string("mc_m3"),
+      left=mc_base,
+      right=@pattern.PatternDoc::once(
+        id=@identity.PatternNodeId::from_string("mc_once"),
+        key=@control.Gain,
+        f=(t, _) => t,
+        signature="once_ramp",
+      ),
+    )
+    .lower()
+    .pat()
+  assert_false(mc_once_provider.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(mc_once_provider, steps=1),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  // PatternDoc::merge_control(fast(2, pure), 1-cycle seq).slow(2) has true period 2 -> NotOneCycle.
+  let mc_fast_then_slow = @pattern.PatternDoc::merge_control(
+      id=@identity.PatternNodeId::from_string("mc_m4"),
+      left=mc_base.fast(
+        id=@identity.PatternNodeId::from_string("mc_fast"),
+        factor=two,
+      ),
+      right=mc_ctrl_seq,
+    )
+    .slow(id=@identity.PatternNodeId::from_string("mc_outer_slow"), factor=two)
+    .lower()
+    .pat()
+  assert_false(mc_fast_then_slow.repeats_every_cycle())
+  assert_eq(
+    compile_steps_err(mc_fast_then_slow, steps=1),
+    Some(@scheduler.StepCompileError::NotOneCycle),
+  )
+
+  // PatternDoc::merge_control with 1-cycle discrete control compiles cleanly.
+  let mc_ok = @pattern.PatternDoc::merge_control(
+      id=@identity.PatternNodeId::from_string("mc_m5"),
+      left=@pattern.PatternDoc::sequence(
+        id=@identity.PatternNodeId::from_string("mc_lseq"),
+        docs=[
+          @pattern.PatternDoc::pure(
+            id=@identity.PatternNodeId::from_string("mc_l1"),
+            value=@pattern.ControlMap::empty(),
+          ),
+          @pattern.PatternDoc::pure(
+            id=@identity.PatternNodeId::from_string("mc_l2"),
+            value=@pattern.ControlMap::empty(),
+          ),
+        ],
+      ),
+      right=mc_ctrl_seq,
+    )
+    .lower()
+    .pat()
+  assert_true(mc_ok.repeats_every_cycle())
+  let mc_steps = @scheduler.compile_steps(mc_ok, steps=2)
+  assert_eq(mc_steps[0].bind(c => c.get(@control.Gain)), Some(0.25))
+  assert_eq(mc_steps[1].bind(c => c.get(@control.Gain)), Some(0.75))
 }

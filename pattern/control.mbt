@@ -83,6 +83,7 @@ pub fn continuous(
     Opaque([]),
     Anonymous,
     "",
+    repeat_period=None,
   )
 }
 
@@ -173,9 +174,7 @@ fn[A] jux_kernel(
         "jux:" + signature
       },
     ),
-    stationary=left.metadata.stationary &&
-      right.metadata.stationary &&
-      period_divides_one(combined.metadata.period),
+    repeat_period=combined.metadata.repeat_period,
   )
 }
 
@@ -222,9 +221,10 @@ fn[A, B] merge_control_kernel(
     Opaque(children),
     a.metadata.scope,
     merged_signature(a, b.entry_signature()),
-    stationary=a.metadata.stationary &&
-      b.metadata.stationary &&
-      period_divides_one(b.metadata.period),
+    repeat_period=periods_lcm([|
+      a.metadata.repeat_period,
+      b.metadata.repeat_period,
+    |]),
   )
 }
 
@@ -311,9 +311,10 @@ fn[A, B] merge_at_onset_kernel(
         "onset:" + provider
       },
     ),
-    stationary=a.metadata.stationary &&
-      b.metadata.stationary &&
-      period_divides_one(b.metadata.period),
+    repeat_period=periods_lcm([|
+      a.metadata.repeat_period,
+      b.metadata.repeat_period,
+    |]),
   )
 }
 
@@ -352,7 +353,7 @@ fn[A] map_at_onset_kernel(
         "onset:" + provider
       },
     ),
-    stationary=a.metadata.stationary,
+    repeat_period=a.metadata.repeat_period,
   )
 }
 
@@ -370,13 +371,14 @@ fn[A] merged_signature(a : Pat[A], provider : String) -> String {
 fn[A] bind_control_kernel(
   a : Pat[A],
   provider : String,
+  provider_repeat_period : Period?,
   bind : (A) -> A,
 ) -> Pat[A] {
   if a.body is Silence {
     return a
   }
   let children = a.transform_children(p => {
-    bind_control_kernel(p, provider, bind)
+    bind_control_kernel(p, provider, provider_repeat_period, bind)
   })
   make_pat(
     fn(arc, out) {
@@ -391,7 +393,10 @@ fn[A] bind_control_kernel(
     Opaque(children),
     a.metadata.scope,
     merged_signature(a, provider),
-    stationary=a.metadata.stationary,
+    repeat_period=periods_lcm([|
+      a.metadata.repeat_period,
+      provider_repeat_period,
+    |]),
   )
 }
 
@@ -418,6 +423,7 @@ pub fn controls(values : ControlMap) -> Pat[ControlMap] {
     pat.body,
     pat.metadata.scope,
     parts.join("+"),
+    repeat_period=pat.metadata.repeat_period,
   )
 }
 

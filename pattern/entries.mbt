@@ -15,7 +15,7 @@ fn[A] Pat::with_scope(self : Pat[A], scope : EntryScope) -> Pat[A] {
     self.body,
     scope,
     self.metadata.content,
-    stationary=self.metadata.stationary,
+    repeat_period=self.metadata.repeat_period,
   )
 }
 
@@ -109,7 +109,7 @@ pub fn[A] Pat::entry_period(self : Pat[A]) -> Period? {
 /// `every(n, ...)` for `n > 1`, `degrade_by` with `0 < p < 1`, or an opaque
 /// `Pat::from_query`).
 pub fn[A] Pat::repeats_every_cycle(self : Pat[A]) -> Bool {
-  self.metadata.stationary && period_divides_one(self.metadata.period)
+  period_divides_one(self.metadata.repeat_period)
 }
 
 ///|
@@ -177,7 +177,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
               Overlay(children.map(address)),
               Anonymous,
               pat.metadata.content,
-              stationary=pat.metadata.stationary,
+              repeat_period=pat.metadata.repeat_period,
             )
           Opaque(children) =>
             make_pat(
@@ -186,7 +186,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
               Opaque(children.map(address)),
               Anonymous,
               pat.metadata.content,
-              stationary=pat.metadata.stationary,
+              repeat_period=pat.metadata.repeat_period,
             )
           Silence => pat
         }

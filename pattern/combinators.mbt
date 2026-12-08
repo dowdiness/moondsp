@@ -12,7 +12,9 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
     Opaque([]),
     Anonymous,
     combine_signature("sequence", pats),
-    stationary=pats.iter().all(pat => pat.metadata.stationary),
+    repeat_period=map.period(
+      periods_lcm(pats.iter().map(pat => pat.metadata.repeat_period)),
+    ),
   )
 }
 
@@ -41,7 +43,9 @@ fn[A] sequence_weighted_known(
     Opaque([]),
     Anonymous,
     signature,
-    stationary=pats.iter().all(pat => pat.metadata.stationary),
+    repeat_period=map.period(
+      periods_lcm(pats.iter().map(pat => pat.metadata.repeat_period)),
+    ),
   )
 }
 
@@ -87,7 +91,9 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
     Overlay(normalized),
     Anonymous,
     overlay_signature(normalized),
-    stationary=normalized.iter().all(pat => pat.metadata.stationary),
+    repeat_period=periods_lcm(
+      normalized.iter().map(pat => pat.metadata.repeat_period),
+    ),
   )
 }
 
@@ -134,7 +140,7 @@ fn[A] Pat::filter_map_known(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), change),
-    stationary=self.metadata.stationary,
+    repeat_period=self.metadata.repeat_period,
   )
 }
 
@@ -151,7 +157,7 @@ fn[A, B] Pat::filter_map_payload(
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      stationary=self.metadata.stationary,
+      repeat_period=self.metadata.repeat_period,
     )
   }
   let inner = self
@@ -175,7 +181,7 @@ fn[A, B] Pat::filter_map_payload(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), change),
-    stationary=self.metadata.stationary,
+    repeat_period=self.metadata.repeat_period,
   )
 }
 
@@ -282,7 +288,11 @@ pub fn[A] Pat::degrade_by(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), "degrade:\{prob}:\{seed}"),
-    stationary=(prob == 0.0 || prob == 1.0) && self.metadata.stationary,
+    repeat_period=if prob == 0.0 || prob == 1.0 {
+      self.metadata.repeat_period
+    } else {
+      None
+    },
   )
 }
 
@@ -337,9 +347,15 @@ fn[A] every_known(
         "every:\{n.count}:" + signature
       },
     ),
-    stationary=n.count == 1 &&
-      transformed.metadata.stationary &&
-      period_divides_one(transformed.metadata.period),
+    repeat_period=if n.count == 1 {
+      transformed.metadata.repeat_period.bind(p => p.lcm(Period::one()))
+    } else {
+      periods_lcm([|
+        Some(Period::whole(n)),
+        inner.metadata.repeat_period,
+        transformed.metadata.repeat_period,
+      |])
+    },
   )
 }
 

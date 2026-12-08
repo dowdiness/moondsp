@@ -26,7 +26,7 @@ priv enum EntryScope {
 ///|
 priv struct PatMetadata {
   period : Period?
-  stationary : Bool
+  repeat_period : Period?
   scope : EntryScope
   content : String
 }
@@ -48,7 +48,7 @@ fn[A] make_pat(
   body : PatBody[A],
   scope : EntryScope,
   content : String,
-  stationary~ : Bool = true,
+  repeat_period~ : Period?,
 ) -> Pat[A] {
   {
     query: fn(arc) {
@@ -58,7 +58,7 @@ fn[A] make_pat(
     },
     query_into,
     body,
-    metadata: { period, stationary, scope, content, },
+    metadata: { period, repeat_period, scope, content, },
   }
 }
 
@@ -85,7 +85,7 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      stationary=self.metadata.stationary,
+      repeat_period=self.metadata.repeat_period,
     )
   }
   let body : PatBody[B] = match self.body {
@@ -109,7 +109,7 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
     body,
     self.metadata.scope,
     self.metadata.content,
-    stationary=self.metadata.stationary,
+    repeat_period=self.metadata.repeat_period,
   )
 }
 
@@ -140,7 +140,7 @@ fn[A] Pat::map_payload_in_place(self : Pat[A], f : (A) -> A) -> Pat[A] {
     body,
     self.metadata.scope,
     self.metadata.content,
-    stationary=self.metadata.stationary,
+    repeat_period=self.metadata.repeat_period,
   )
 }
 
@@ -158,7 +158,7 @@ pub fn[A] Pat::from_query(query : (TimeSpan) -> Array[Event[A]]) -> Pat[A] {
     Opaque([]),
     Anonymous,
     "",
-    stationary=false,
+    repeat_period=None,
   )
 }
 
@@ -170,6 +170,7 @@ pub fn[A] Pat::silence() -> Pat[A] {
     Silence,
     Anonymous,
     "silence",
+    repeat_period=Some(Period::one()),
   )
 }
 
@@ -197,6 +198,7 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
     Opaque([]),
     Anonymous,
     content,
+    repeat_period=Some(Period::one()),
   )
 }
 
@@ -232,7 +234,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
       Silence,
       self.metadata.scope,
       self.metadata.content,
-      stationary=self.metadata.stationary,
+      repeat_period=map.period(self.metadata.repeat_period),
     )
   }
   let inner = [self]
@@ -246,7 +248,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
       self.entry_signature(),
       "fast:\{scale.factor.num}:\{scale.factor.den}",
     ),
-    stationary=self.metadata.stationary,
+    repeat_period=map.period(self.metadata.repeat_period),
   )
 }
 
@@ -267,6 +269,6 @@ pub fn[A] Pat::rev(self : Pat[A]) -> Pat[A] {
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), "rev"),
-    stationary=self.metadata.stationary,
+    repeat_period=map.period(self.metadata.repeat_period),
   )
 }
