@@ -14,50 +14,50 @@ test "relative durations distribute exact sequence timing" {
   let pat = unwrap_ok(@mini.parse("note(\"C4@2 Eb4 F4\")"))
   let events = query_one_cycle(pat)
   assert_eq(events.length(), 3)
-  assert_eq(events[0].whole.unwrap().begin, @pattern.Rational::from_int(0))
-  assert_eq(events[0].whole.unwrap().end_, @pattern.Rational(1L, 2L))
-  assert_eq(events[0].part.begin, @pattern.Rational::from_int(0))
-  assert_eq(events[0].part.end_, @pattern.Rational(1L, 2L))
-  assert_eq(events[1].whole.unwrap().begin, @pattern.Rational(1L, 2L))
-  assert_eq(events[1].whole.unwrap().end_, @pattern.Rational(3L, 4L))
-  assert_eq(events[2].whole.unwrap().begin, @pattern.Rational(3L, 4L))
-  assert_eq(events[2].whole.unwrap().end_, @pattern.Rational::from_int(1))
+  assert_eq(events[0].whole.unwrap().begin, @time.Rational::from_int(0))
+  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 2L))
+  assert_eq(events[0].part.begin, @time.Rational::from_int(0))
+  assert_eq(events[0].part.end_, @time.Rational(1L, 2L))
+  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
+  assert_eq(events[1].whole.unwrap().end_, @time.Rational(3L, 4L))
+  assert_eq(events[2].whole.unwrap().begin, @time.Rational(3L, 4L))
+  assert_eq(events[2].whole.unwrap().end_, @time.Rational::from_int(1))
 
   let clipped = pat.query(
-    @pattern.TimeSpan(@pattern.Rational(1L, 4L), @pattern.Rational(3L, 8L)),
+    @pattern.TimeSpan(@time.Rational(1L, 4L), @time.Rational(3L, 8L)),
   )
   assert_eq(clipped.length(), 1)
-  assert_eq(clipped[0].whole.unwrap().begin, @pattern.Rational::from_int(0))
-  assert_eq(clipped[0].whole.unwrap().end_, @pattern.Rational(1L, 2L))
-  assert_eq(clipped[0].part.begin, @pattern.Rational(1L, 4L))
-  assert_eq(clipped[0].part.end_, @pattern.Rational(3L, 8L))
+  assert_eq(clipped[0].whole.unwrap().begin, @time.Rational::from_int(0))
+  assert_eq(clipped[0].whole.unwrap().end_, @time.Rational(1L, 2L))
+  assert_eq(clipped[0].part.begin, @time.Rational(1L, 4L))
+  assert_eq(clipped[0].part.end_, @time.Rational(3L, 8L))
 
   let drum_events = query_one_cycle(unwrap_ok(@mini.parse("s(\"bd ~@2 sd\")")))
   assert_eq(drum_events.length(), 2)
-  assert_eq(drum_events[0].whole.unwrap().end_, @pattern.Rational(1L, 4L))
-  assert_eq(drum_events[1].whole.unwrap().begin, @pattern.Rational(3L, 4L))
+  assert_eq(drum_events[0].whole.unwrap().end_, @time.Rational(1L, 4L))
+  assert_eq(drum_events[1].whole.unwrap().begin, @time.Rational(3L, 4L))
 
   let chord_events = query_one_cycle(unwrap_ok(@mini.parse("chord(\"C@2 G\")")))
   assert_eq(chord_events.length(), 6)
-  assert_eq(chord_events[0].whole.unwrap().end_, @pattern.Rational(2L, 3L))
-  assert_eq(chord_events[3].whole.unwrap().begin, @pattern.Rational(2L, 3L))
+  assert_eq(chord_events[0].whole.unwrap().end_, @time.Rational(2L, 3L))
+  assert_eq(chord_events[3].whole.unwrap().begin, @time.Rational(2L, 3L))
 
   let grouped = query_one_cycle(
     unwrap_ok(@mini.parse("note(\"[C4 E4]@2 G4\")")),
   )
   assert_eq(grouped.length(), 3)
-  assert_eq(grouped[0].whole.unwrap().begin, @pattern.Rational::from_int(0))
-  assert_eq(grouped[0].whole.unwrap().end_, @pattern.Rational(1L, 3L))
-  assert_eq(grouped[1].whole.unwrap().begin, @pattern.Rational(1L, 3L))
-  assert_eq(grouped[1].whole.unwrap().end_, @pattern.Rational(2L, 3L))
-  assert_eq(grouped[2].whole.unwrap().begin, @pattern.Rational(2L, 3L))
+  assert_eq(grouped[0].whole.unwrap().begin, @time.Rational::from_int(0))
+  assert_eq(grouped[0].whole.unwrap().end_, @time.Rational(1L, 3L))
+  assert_eq(grouped[1].whole.unwrap().begin, @time.Rational(1L, 3L))
+  assert_eq(grouped[1].whole.unwrap().end_, @time.Rational(2L, 3L))
+  assert_eq(grouped[2].whole.unwrap().begin, @time.Rational(2L, 3L))
 
   let repeated = query_one_cycle(unwrap_ok(@mini.parse("note(\"C4@2*2 Eb4\")")))
   assert_eq(repeated.length(), 3)
-  assert_eq(repeated[0].whole.unwrap().end_, @pattern.Rational(1L, 3L))
-  assert_eq(repeated[1].whole.unwrap().begin, @pattern.Rational(1L, 3L))
-  assert_eq(repeated[1].whole.unwrap().end_, @pattern.Rational(2L, 3L))
-  assert_eq(repeated[2].whole.unwrap().begin, @pattern.Rational(2L, 3L))
+  assert_eq(repeated[0].whole.unwrap().end_, @time.Rational(1L, 3L))
+  assert_eq(repeated[1].whole.unwrap().begin, @time.Rational(1L, 3L))
+  assert_eq(repeated[1].whole.unwrap().end_, @time.Rational(2L, 3L))
+  assert_eq(repeated[2].whole.unwrap().begin, @time.Rational(2L, 3L))
 }
 
 ///|
@@ -82,26 +82,26 @@ test "relative duration weights reject invalid values and excessive sums" {
 test "unweighted sequence timing remains equal-slot" {
   let events = query_one_cycle(unwrap_ok(@mini.parse("note(\"C4 Eb4 F4\")")))
   assert_eq(events.length(), 3)
-  assert_eq(events[0].whole.unwrap().end_, @pattern.Rational(1L, 3L))
-  assert_eq(events[1].whole.unwrap().begin, @pattern.Rational(1L, 3L))
-  assert_eq(events[1].whole.unwrap().end_, @pattern.Rational(2L, 3L))
-  assert_eq(events[2].whole.unwrap().begin, @pattern.Rational(2L, 3L))
+  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 3L))
+  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 3L))
+  assert_eq(events[1].whole.unwrap().end_, @time.Rational(2L, 3L))
+  assert_eq(events[2].whole.unwrap().begin, @time.Rational(2L, 3L))
 }
 
 ///|
 test "rest atoms reserve their notation slots without emitting events" {
   let sound_events = query_one_cycle(unwrap_ok(@mini.parse("s(\"bd ~ sd ~\")")))
   assert_eq(sound_events.length(), 2)
-  assert_eq(sound_events[0].whole.unwrap().begin, @pattern.Rational(0L, 1L))
-  assert_eq(sound_events[1].whole.unwrap().begin, @pattern.Rational(1L, 2L))
+  assert_eq(sound_events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
+  assert_eq(sound_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
   let note_events = query_one_cycle(
     unwrap_ok(@mini.parse("note(\"C4 ~ E4 ~\")")),
   )
   assert_eq(note_events.length(), 2)
-  assert_eq(note_events[1].whole.unwrap().begin, @pattern.Rational(1L, 2L))
+  assert_eq(note_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
   let chord_events = query_one_cycle(unwrap_ok(@mini.parse("chord(\"C ~ G\")")))
   assert_eq(chord_events.length(), 6)
-  assert_eq(chord_events[3].whole.unwrap().begin, @pattern.Rational(2L, 3L))
+  assert_eq(chord_events[3].whole.unwrap().begin, @time.Rational(2L, 3L))
   let doc = unwrap_doc(@mini.parse_doc("note(\"C4 ~ E4 ~\")"))
   assert_true(doc.contains_node(pid("mini:rest:_x126_:0")))
   assert_true(doc.contains_node(pid("mini:rest:_x126_:1")))
@@ -114,16 +114,13 @@ test "parse_snapshot preserves rest timing and source identity" {
   )
   assert_true(
     snapshot.pat().entry_period().map(p => p.cycles()) ==
-    Some(@pattern.Rational::from_int(1)),
+    Some(@time.Rational::from_int(1)),
   )
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   assert_eq(events.length(), 2)
-  assert_eq(events[1].whole.unwrap().begin, @pattern.Rational(1L, 2L))
+  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
 }
 
 ///|
@@ -131,9 +128,9 @@ test "gate uses an exact fraction and leaves note onsets unchanged" {
   let source = "note(\"C4 D4 E4 G4\").gate(0.4)"
   let events = query_one_cycle(unwrap_ok(@mini.parse(source)))
   assert_eq(events.length(), 4)
-  assert_eq(events[0].whole.unwrap().end_, @pattern.Rational(1L, 10L))
-  assert_eq(events[1].whole.unwrap().begin, @pattern.Rational(1L, 4L))
-  assert_eq(events[1].whole.unwrap().end_, @pattern.Rational(7L, 20L))
+  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 10L))
+  assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 4L))
+  assert_eq(events[1].whole.unwrap().end_, @time.Rational(7L, 20L))
 }
 
 ///|
@@ -159,8 +156,8 @@ fn query_one_cycle(
   pat : @pattern.Pat[@score.ScoreEvent],
 ) -> Array[@pattern.Event[@score.ScoreEvent]] {
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   pat.query(arc)
 }
@@ -319,10 +316,7 @@ test "parse_snapshot lowers mini output through PatternDoc" {
     content="mini:seq:mini:sound:bd:0:mini:sound:sd:0",
   )
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="2")
 }
@@ -337,10 +331,7 @@ test "parse_snapshot lowers filter resonance through PatternDoc" {
     content="mini:merge_control:mini:merge_control:mini:merge_control:mini:merge_control:mini:sound:bd:0:lpf:200:lpf_resonance:2:hpf:40:hpf_resonance:0.5",
   )
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="1")
   assert_eq(drum_of(events[0].value), Some("bd"))
@@ -360,10 +351,7 @@ test "parse_snapshot lowers gain and pan methods through PatternDoc" {
     content="mini:merge_control:mini:merge_control:mini:sound:bd:0:gain:0.5:pan:-0.25",
   )
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -377,10 +365,7 @@ test "parse_snapshot supports repeated lpf values in PatternDoc" {
     @mini.parse_snapshot("stack(s(\"bd\").lpf(200), s(\"sd\").lpf(200))"),
   )
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="2")
   assert_true(events[0].value.controls.get(Lpf) == Some(200.0))
@@ -393,10 +378,7 @@ test "parse_snapshot supports repeated hpf chain in PatternDoc" {
     @mini.parse_snapshot("s(\"bd\").hpf(200).hpf(200)"),
   )
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -411,10 +393,7 @@ test "parse_snapshot supports repeated gain and pan values in PatternDoc" {
     ),
   )
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="2")
   for event in events {
@@ -464,10 +443,7 @@ test "MiniDocBuilder transforms documents it did not build" {
   let parsed = unwrap_doc(@mini.parse_doc("note(\"60 62\")"))
   let own = builder.note_atom(pid("mini:note:64:0"), "64").unwrap()
   let fast = builder
-    .fast(
-      parsed,
-      @pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
-    )
+    .fast(parsed, @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap())
     .unwrap()
   let dropped = builder
     .degrade(fast, @pattern.Probability::new(0.5).unwrap())
@@ -497,10 +473,7 @@ test "reparsing lpf edit preserves sound atom id" {
   )
   let snapshot = edited.lower()
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -521,8 +494,8 @@ test "reparsing gain edit preserves sound atom id" {
     .lower()
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
       ),
     )
   inspect(events.length(), content="1")
@@ -544,8 +517,8 @@ test "reparsing pan edit preserves sound atom id" {
     .lower()
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
       ),
     )
   inspect(events.length(), content="1")
@@ -562,10 +535,7 @@ test "reparsing token replacement preserves unaffected token ids" {
   assert_true(edited.contains_node(pid("mini:sound:hh:0")))
   let snapshot = edited.lower()
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   let saw_cp = for event in events {
     if drum_of(event.value) == Some("cp") {
@@ -605,10 +575,7 @@ fn draft_snapshot(
 
 ///|
 fn draft_arc() -> @pattern.TimeSpan {
-  @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
-  )
+  @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1))
 }
 
 ///|
@@ -642,7 +609,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   // Valid notation that no player admits: replication that expands one query
   // too far. Preparing compiles each atom against its tracked source atom, so
   // it fails if a limit cut source recognition short before `e4`.
-  let window = @pattern.QueryWindow::from_span(@pattern.Rational(1, 90)).unwrap()
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1, 90)).unwrap()
   let draft = @mini.Draft("note(\"[[c4*40000]*40000] e4\")")
   assert_true(draft.state().diagnostic() is None)
   assert_true(draft.prepare_playback() is Ok(_))
@@ -696,10 +663,10 @@ test "Draft preparation preserves weighted timing and note source origin" {
   let draft = @mini.Draft("note(\"C4@2 Eb4 F4\")")
   let events = draft_snapshot(draft).query(draft_arc())
   assert_eq(events.length(), 3)
-  assert_eq(events[0].event().whole.unwrap().end_, @pattern.Rational(1L, 2L))
-  assert_eq(events[1].event().whole.unwrap().begin, @pattern.Rational(1L, 2L))
-  assert_eq(events[1].event().whole.unwrap().end_, @pattern.Rational(3L, 4L))
-  assert_eq(events[2].event().whole.unwrap().begin, @pattern.Rational(3L, 4L))
+  assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(1L, 2L))
+  assert_eq(events[1].event().whole.unwrap().begin, @time.Rational(1L, 2L))
+  assert_eq(events[1].event().whole.unwrap().end_, @time.Rational(3L, 4L))
+  assert_eq(events[2].event().whole.unwrap().begin, @time.Rational(3L, 4L))
   match draft.locate_origin(events[0].origin()) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start(), 6)
@@ -730,16 +697,10 @@ test "Draft prepared playback keeps weighted rests silent and in time" {
   let draft = @mini.Draft("note(\"C4@2 ~@2 Eb4\")")
   let events = draft_snapshot(draft).query(draft_arc())
   assert_eq(events.length(), 2)
-  assert_eq(
-    events[0].event().whole.unwrap().begin,
-    @pattern.Rational::from_int(0),
-  )
-  assert_eq(events[0].event().whole.unwrap().end_, @pattern.Rational(2L, 5L))
-  assert_eq(events[1].event().whole.unwrap().begin, @pattern.Rational(4L, 5L))
-  assert_eq(
-    events[1].event().whole.unwrap().end_,
-    @pattern.Rational::from_int(1),
-  )
+  assert_eq(events[0].event().whole.unwrap().begin, @time.Rational::from_int(0))
+  assert_eq(events[0].event().whole.unwrap().end_, @time.Rational(2L, 5L))
+  assert_eq(events[1].event().whole.unwrap().begin, @time.Rational(4L, 5L))
+  assert_eq(events[1].event().whole.unwrap().end_, @time.Rational::from_int(1))
   assert_true(
     draft.locate_origin(events[0].origin())
     is @mini.OriginLocation::Located(_, _),
@@ -1150,7 +1111,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   guard draft.prepare_playback() is Ok(input) else {
     fail("valid song preparation failed")
   }
-  let window = @pattern.QueryWindow::from_span(@pattern.Rational::from_int(1)).unwrap()
+  let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   assert_eq(input.playable_within(window).bpm(), 72.0)
   guard input.lower() is Song(song, repeating) else {
     fail("expected tracked song")
@@ -1487,8 +1448,8 @@ test "a slowed step inside a sequence keeps playing its later cycles" {
     pat
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(cycle),
-        @pattern.Rational::from_int(cycle + 1),
+        @time.Rational::from_int(cycle),
+        @time.Rational::from_int(cycle + 1),
       ),
     )
     .map(event => pitch_of(event.value))
@@ -1501,7 +1462,7 @@ test "a slowed step inside a sequence keeps playing its later cycles" {
   // Live edits switch at the period, which now covers both cycles.
   @debug.assert_eq(
     pat.entry_period().map(p => p.cycles()),
-    Some(@pattern.Rational::from_int(2)),
+    Some(@time.Rational::from_int(2)),
   )
 }
 
@@ -1518,13 +1479,13 @@ test "parse degradeBy method chain" {
 
 ///|
 test "degradeBy drops the same events wherever the same expression is written" {
-  fn kept_hats(source : String) -> Array[@pattern.Rational] {
+  fn kept_hats(source : String) -> Array[@time.Rational] {
     let pat = @mini.parse_snapshot(source).unwrap().pat()
     pat
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(4),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(4),
       ),
     )
     .filter(event => event.value.controls.get(Gain) is None)
@@ -1554,8 +1515,8 @@ test "each ? step of a notation drops independently" {
     .pat()
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
       ),
     )
     .length()
@@ -1628,11 +1589,11 @@ test "direct fast and slow transforms preserve exact decimal factors" {
   let fast = unwrap_ok(@mini.parse("note(\"60\").fast(1.5)"))
   let fast_events = query_one_cycle(fast)
   assert_eq(fast_events.length(), 2)
-  assert_eq(fast_events[1].whole.unwrap().begin, @pattern.Rational(2L, 3L))
+  assert_eq(fast_events[1].whole.unwrap().begin, @time.Rational(2L, 3L))
   let slow = unwrap_ok(@mini.parse("note(\"60\").slow(0.5)"))
   let slow_events = query_one_cycle(slow)
   assert_eq(slow_events.length(), 2)
-  assert_eq(slow_events[1].whole.unwrap().begin, @pattern.Rational(1L, 2L))
+  assert_eq(slow_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
 }
 
 ///|
@@ -1814,10 +1775,7 @@ test "parse_doc lowers Strudel-style dollar stack lines" {
     #|$: note("60")
   let snapshot = unwrap_mini_snapshot(@mini.parse_snapshot(input))
   let events = snapshot.query(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   inspect(
     snapshot.root().value(),
@@ -2122,12 +2080,12 @@ test "chord(Bb) parses B-flat major" {
 test "chord(C) produces same events each cycle" {
   let pat = unwrap_ok(@mini.parse("chord(\"C\")"))
   let arc1 = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let arc2 = @pattern.TimeSpan(
-    @pattern.Rational::from_int(1),
-    @pattern.Rational::from_int(2),
+    @time.Rational::from_int(1),
+    @time.Rational::from_int(2),
   )
   let events1 = pat.query(arc1)
   let events2 = pat.query(arc2)
@@ -2149,8 +2107,8 @@ test "chord(C) and note(60 64 67) produce identical events" {
   let pat1 = unwrap_ok(@mini.parse("chord(\"C\")"))
   let pat2 = unwrap_ok(@mini.parse("note(\"60 64 67\")"))
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let events1 = pat1.query(arc)
   let events2 = pat2.query(arc)
@@ -2483,7 +2441,7 @@ test "signal graphs follow transforms around the control" {
   let (graph, curve) = signal_curve_at(
     "note(\"C2\").lpf(saw.range(200, 4000)).slow(4)", "saw",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
   assert_eq(
     (curve.first().get(), curve.last().get()),
     (Some(200.0), Some(4000.0)),
@@ -2506,7 +2464,7 @@ test "signal graphs follow transforms around the control" {
   let (graph, _) = signal_curve_at(
     "note(\"C2\").pan(saw.fast(2)).every(3, fast(2))", "saw",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(3))
+  assert_eq(graph.window(), @time.Rational::from_int(3))
   // An outer gain multiplies an inner one: C2 follows saw × isaw, C3 isaw.
   let (graph, _) = signal_curve_at(
     "stack(note(\"C2\").gain(saw), note(\"C3\")).gain(isaw)", "isaw",
@@ -2521,102 +2479,102 @@ test "signal graphs follow transforms around the control" {
 test "signal graphs size one-shot signals to where their change ends" {
   // Base ramp ends at 1 cycle.
   let (graph, curve) = signal_curve_at("note(\"C2\").gain(ramp)", "ramp")
-  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  assert_eq(graph.window(), @time.Rational::from_int(1))
   assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
 
   // ramp.slow(4) rises over 4 cycles rather than the 64-cycle maximum.
   let (graph, curve) = signal_curve_at(
     "note(\"C2\").gain(ramp.slow(4))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
   assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
 
   // ramp.fast(2) finishes at 1/2 cycle.
   let (graph, curve) = signal_curve_at(
     "note(\"C2\").gain(ramp.fast(2))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational(1L, 2L))
+  assert_eq(graph.window(), @time.Rational(1L, 2L))
   assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(1.0)))
 
   // range preserves the one-shot window; decimal slow stays exact.
   let (graph, curve) = signal_curve_at(
     "note(\"C2\").gain(ramp.range(2, 6).slow(2))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(2))
+  assert_eq(graph.window(), @time.Rational::from_int(2))
   assert_eq((curve.first().get(), curve.last().get()), (Some(2.0), Some(6.0)))
 
   let (graph, _) = signal_curve_at("note(\"C2\").gain(ramp.slow(2.5))", "ramp")
-  assert_eq(graph.window(), @pattern.Rational(5L, 2L))
+  assert_eq(graph.window(), @time.Rational(5L, 2L))
 
   // Outer slow, rev, and jux transforms propagate cleanly.
   let (graph, _) = signal_curve_at("note(\"C2\").gain(ramp).slow(4)", "ramp")
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
 
   let (graph, _) = signal_curve_at(
     "note(\"C2\").gain(ramp.slow(4)).rev()", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
 
   // rev mirrors whole cycles, so ramp.fast(2).rev() falls in [1/2, 1).
   let (graph, _) = signal_curve_at(
     "note(\"C2\").gain(ramp.fast(2)).rev()", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  assert_eq(graph.window(), @time.Rational::from_int(1))
 
   // jux copies with a slower right channel: window covers the longer curve.
   let (graph, _) = signal_curve_at(
     "note(\"C2\").gain(ramp.slow(2)).jux(slow(2))", "ramp",
   )
   assert_eq(graph.curves().length(), 2)
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
 
   // Constant inner gain does not force a 1-cycle floor on a fast ramp.
   let (graph, _) = signal_curve_at(
     "note(\"C2\").gain(0.5).gain(ramp.fast(2))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational(1L, 2L))
+  assert_eq(graph.window(), @time.Rational(1L, 2L))
 
   // Combined with periodic signals: covers both the change end and the period.
   let (graph, _) = signal_curve_at(
     "stack(note(\"C2\").gain(saw.slow(2)), note(\"C3\")).gain(ramp.slow(4))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
 
   let (graph, _) = signal_curve_at(
     "stack(note(\"C2\").gain(saw.slow(4)), note(\"C3\")).gain(ramp.slow(2))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
 
   let (graph, _) = signal_curve_at(
     "note(\"C2\").gain(saw).gain(ramp.fast(2))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  assert_eq(graph.window(), @time.Rational::from_int(1))
 
   let (graph, _) = signal_curve_at(
     "note(\"C2\").gain(ramp.slow(4)).every(3, fast(2))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
 
   let (graph, _) = signal_curve_at(
     "note(\"C2\").gain(ramp.slow(2)).every(3, fast(2))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(3))
+  assert_eq(graph.window(), @time.Rational::from_int(3))
 
   // Periodic signals keep their existing windows unchanged.
   let (graph, _) = signal_curve_at("note(\"C2\").gain(saw)", "saw")
-  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  assert_eq(graph.window(), @time.Rational::from_int(1))
   let (graph, _) = signal_curve_at("note(\"C2\").gain(saw.slow(4))", "saw")
-  assert_eq(graph.window(), @pattern.Rational::from_int(4))
+  assert_eq(graph.window(), @time.Rational::from_int(4))
   let (graph, _) = signal_curve_at("note(\"C2\").gain(saw.fast(2))", "saw")
-  assert_eq(graph.window(), @pattern.Rational::from_int(1))
+  assert_eq(graph.window(), @time.Rational::from_int(1))
   let (graph, _) = signal_curve_at("note(\"C2\").gain(saw.slow(100))", "saw")
-  assert_eq(graph.window(), @pattern.Rational::from_int(64))
+  assert_eq(graph.window(), @time.Rational::from_int(64))
 
   // One-shot signals exceeding 64 cycles clamp to 64.
   let (graph, curve) = signal_curve_at(
     "note(\"C2\").gain(ramp.slow(100))", "ramp",
   )
-  assert_eq(graph.window(), @pattern.Rational::from_int(64))
+  assert_eq(graph.window(), @time.Rational::from_int(64))
   assert_eq((curve.first().get(), curve.last().get()), (Some(0.0), Some(0.64)))
 }
 
@@ -2630,12 +2588,9 @@ test "signal graphs place song sections on the song timeline" {
     #|  part("p1", "a"), part("p2", "b"))
   let (graph, curve) = signal_curve_at(source, "saw")
   assert_true(graph.is_song())
-  assert_eq(graph.window(), @pattern.Rational::from_int(8))
+  assert_eq(graph.window(), @time.Rational::from_int(8))
   assert_eq(curve.spans(), [
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(4),
-      @pattern.Rational::from_int(8),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(4), @time.Rational::from_int(8)),
   ])
   assert_eq((curve.first().get(), curve.last().get()), (Some(1.0), Some(0.5)))
   // No value while section a plays, then the fade's top in b's first bucket.
@@ -2721,8 +2676,8 @@ test "degrade seeds follow nested content and stay fixed" {
     .unwrap()
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
       ),
     )
     .filter_map(event => {

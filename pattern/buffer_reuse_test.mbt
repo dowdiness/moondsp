@@ -1,29 +1,4 @@
 ///|
-test "Rational::compare_fraction matches Rational::compare across signs and unreduced fractions" {
-  let cases : Array[(@pattern.Rational, Int64, Int64)] = [
-    (@pattern.Rational(0L, 1L), 0L, 1L),
-    (@pattern.Rational(0L, 1L), 0L, 48000L),
-    (@pattern.Rational(1L, 2L), 2L, 4L),
-    (@pattern.Rational(1L, 2L), 3L, 6L),
-    (@pattern.Rational(1L, 2L), 5L, 11L),
-    (@pattern.Rational(1L, 2L), 6L, 11L),
-    (@pattern.Rational(-3L, 4L), -6L, 8L),
-    (@pattern.Rational(-3L, 4L), -5L, 8L),
-    (@pattern.Rational(-3L, 4L), -7L, 8L),
-    (@pattern.Rational(123456789L, 48000L), 123456789L, 48000L),
-    (@pattern.Rational(123456789L, 48000L), 123456790L, 48000L),
-    (@pattern.Rational(123456789L, 48000L), 123456788L, 48000L),
-  ]
-  for item in cases {
-    let (r, num, den) = item
-    assert_eq(
-      r.compare_fraction(num, den),
-      r.compare(@pattern.Rational(num, den)),
-    )
-  }
-}
-
-///|
 test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters onsets_only" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let a = @pattern.PatternDoc::control_atom(
@@ -47,13 +22,13 @@ test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters 
   let at = @pattern.Placement()
   // Mid-event arc [1/8, 1/4): event `a` is sustaining (whole = [0, 1/2)), no onset.
   let sustaining_arc = @pattern.TimeSpan(
-    @pattern.Rational(1L, 8L),
-    @pattern.Rational(1L, 4L),
+    @time.Rational(1L, 8L),
+    @time.Rational(1L, 4L),
   )
   // Onset arc [3/8, 5/8): `a` is sustaining, `b` has onset at 1/2.
   let onset_arc = @pattern.TimeSpan(
-    @pattern.Rational(3L, 8L),
-    @pattern.Rational(5L, 8L),
+    @time.Rational(3L, 8L),
+    @time.Rational(5L, 8L),
   )
   for pb in [tracked.playback(), untracked.playback()] {
     let all_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
@@ -99,9 +74,7 @@ test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters 
     assert_eq(onsets_crossing.length(), 1)
     assert_eq(
       onsets_crossing[0].whole,
-      Some(
-        @pattern.TimeSpan(@pattern.Rational(1L, 2L), @pattern.Rational(1L, 1L)),
-      ),
+      Some(@pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational(1L, 1L))),
     )
   }
 }
@@ -110,33 +83,30 @@ test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters 
 test "Rational::compare_fraction handles Int64 extremes without overflow" {
   let min_i64 = -9223372036854775808L
   let max_i64 = 9223372036854775807L
-  assert_eq(@pattern.Rational(min_i64, 1L).compare_fraction(min_i64, 1L), 0)
-  assert_eq(@pattern.Rational(min_i64, 1L).compare_fraction(min_i64, 2L), -1)
-  assert_eq(@pattern.Rational(min_i64, 2L).compare_fraction(min_i64, 1L), 1)
-  assert_eq(@pattern.Rational(min_i64, 3L).compare_fraction(min_i64, 5L), -1)
-  assert_eq(@pattern.Rational(min_i64, max_i64).compare_fraction(-1L, 1L), -1)
+  assert_eq(@time.Rational(min_i64, 1L).compare_fraction(min_i64, 1L), 0)
+  assert_eq(@time.Rational(min_i64, 1L).compare_fraction(min_i64, 2L), -1)
+  assert_eq(@time.Rational(min_i64, 2L).compare_fraction(min_i64, 1L), 1)
+  assert_eq(@time.Rational(min_i64, 3L).compare_fraction(min_i64, 5L), -1)
+  assert_eq(@time.Rational(min_i64, max_i64).compare_fraction(-1L, 1L), -1)
   assert_eq(
-    @pattern.Rational(min_i64, max_i64).compare_fraction(
+    @time.Rational(min_i64, max_i64).compare_fraction(
       min_i64 + 1L,
       max_i64 - 1L,
     ),
     1,
   )
-  assert_eq(@pattern.Rational(max_i64, 1L).compare_fraction(max_i64, 1L), 0)
-  assert_eq(
-    @pattern.Rational(max_i64, max_i64 - 1L).compare_fraction(1L, 1L),
-    1,
-  )
+  assert_eq(@time.Rational(max_i64, 1L).compare_fraction(max_i64, 1L), 0)
+  assert_eq(@time.Rational(max_i64, max_i64 - 1L).compare_fraction(1L, 1L), 1)
 }
 
 ///|
 test "panic Rational::compare_fraction rejects zero denominator" {
-  ignore(@pattern.Rational(1L, 2L).compare_fraction(1L, 0L))
+  ignore(@time.Rational(1L, 2L).compare_fraction(1L, 0L))
 }
 
 ///|
 test "panic Rational::compare_fraction rejects negative denominator" {
-  ignore(@pattern.Rational(1L, 2L).compare_fraction(1L, -2L))
+  ignore(@time.Rational(1L, 2L).compare_fraction(1L, -2L))
 }
 
 ///|
@@ -154,10 +124,10 @@ fn assert_events_eq(
 
 ///|
 test "Pat::query_into matches Pat::query across complex nested combinators and buffer reuse" {
-  let fast2 = @pattern.TimeScale::new(@pattern.Rational(2L, 1L)).unwrap()
-  let slow3 = @pattern.TimeScale::new(@pattern.Rational(3L, 1L)).unwrap()
+  let fast2 = @pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap()
+  let slow3 = @pattern.TimeScale::new(@time.Rational(3L, 1L)).unwrap()
   let euclid38 = @pattern.EuclidRhythm::new(pulses=3, steps=8, rotation=1).unwrap()
-  let gate_half = @pattern.GateFraction::new(@pattern.Rational(1L, 2L)).unwrap()
+  let gate_half = @pattern.GateFraction::new(@time.Rational(1L, 2L)).unwrap()
   let deg35 = @pattern.Probability::new(0.35).unwrap()
   let every2 = @pattern.CycleCount::new(2).unwrap()
   let weighted_slots = @pattern.WeightedSlots::new([
@@ -201,11 +171,11 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
   ])
 
   let arcs : Array[@pattern.TimeSpan] = [
-    @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 1L)),
-    @pattern.TimeSpan(@pattern.Rational(1L, 8L), @pattern.Rational(3L, 8L)),
-    @pattern.TimeSpan(@pattern.Rational(5L, 6L), @pattern.Rational(7L, 3L)),
-    @pattern.TimeSpan(@pattern.Rational(-3L, 2L), @pattern.Rational(1L, 2L)),
-    @pattern.TimeSpan(@pattern.Rational(2L, 1L), @pattern.Rational(2L, 1L)),
+    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
+    @pattern.TimeSpan(@time.Rational(1L, 8L), @time.Rational(3L, 8L)),
+    @pattern.TimeSpan(@time.Rational(5L, 6L), @time.Rational(7L, 3L)),
+    @pattern.TimeSpan(@time.Rational(-3L, 2L), @time.Rational(1L, 2L)),
+    @pattern.TimeSpan(@time.Rational(2L, 1L), @time.Rational(2L, 1L)),
   ]
 
   // 1. Reuse a single cleared output buffer across all arcs.
@@ -219,10 +189,7 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
 
   // 2. Append onto a non-empty buffer to verify in-place compaction preserves prefix.
   let sentinel = @pattern.control(@control.Control::Gain, 0.123).query(
-      @pattern.TimeSpan(
-        @pattern.Rational(-99L, 1L),
-        @pattern.Rational(-98L, 1L),
-      ),
+      @pattern.TimeSpan(@time.Rational(-99L, 1L), @time.Rational(-98L, 1L)),
     )[0]
   for arc in arcs {
     reused.clear()
@@ -266,7 +233,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     )
     .gate(
       id=pid("gate"),
-      factor=@pattern.GateFraction::new(@pattern.Rational(3L, 4L)).unwrap(),
+      factor=@pattern.GateFraction::new(@time.Rational(3L, 4L)).unwrap(),
     )
     .degrade_by(
       id=pid("deg"),
@@ -315,7 +282,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     id=pid("mv"),
     left=atom("base", 22L, @control.Control::Note, 48.0).slow(
       id=pid("slow2"),
-      factor=@pattern.TimeScale::new(@pattern.Rational(2L, 1L)).unwrap(),
+      factor=@pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap(),
     ),
     right=vel_provider,
     apply=(a, b) => a.merge(b),
@@ -328,11 +295,11 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
   let untracked = root.lower()
 
   let arcs : Array[@pattern.TimeSpan] = [
-    @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 4L)),
+    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 4L)),
     // Mid-event arc where onset < arc.begin for merged_vals (slow 2).
-    @pattern.TimeSpan(@pattern.Rational(1L, 4L), @pattern.Rational(3L, 4L)),
-    @pattern.TimeSpan(@pattern.Rational(3L, 4L), @pattern.Rational(5L, 4L)),
-    @pattern.TimeSpan(@pattern.Rational(7L, 4L), @pattern.Rational(9L, 4L)),
+    @pattern.TimeSpan(@time.Rational(1L, 4L), @time.Rational(3L, 4L)),
+    @pattern.TimeSpan(@time.Rational(3L, 4L), @time.Rational(5L, 4L)),
+    @pattern.TimeSpan(@time.Rational(7L, 4L), @time.Rational(9L, 4L)),
   ]
 
   let buf : Array[@pattern.Event[@pattern.ControlMap]] = []
@@ -363,7 +330,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
 ///|
 test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" {
   // 1. Shared DAG reuse across stack, fast, every, and jux (merge_control_kernel).
-  let fast2 = @pattern.TimeScale::new(@pattern.Rational(2L, 1L)).unwrap()
+  let fast2 = @pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap()
   let every2 = @pattern.CycleCount::new(2).unwrap()
   let shared = @pattern.sequence([
     @pattern.control(@control.Control::Note, 60.0),
@@ -376,9 +343,9 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
     @pattern.every(every2, q => q.rev(), shared),
   ])
   let arcs : Array[@pattern.TimeSpan] = [
-    @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 1L)),
-    @pattern.TimeSpan(@pattern.Rational(1L, 4L), @pattern.Rational(5L, 4L)),
-    @pattern.TimeSpan(@pattern.Rational(1L, 1L), @pattern.Rational(3L, 1L)),
+    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
+    @pattern.TimeSpan(@time.Rational(1L, 4L), @time.Rational(5L, 4L)),
+    @pattern.TimeSpan(@time.Rational(1L, 1L), @time.Rational(3L, 1L)),
   ]
   let buf : Array[@pattern.Event[@pattern.ControlMap]] = []
   for arc in arcs {
@@ -411,10 +378,7 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   let root = @pattern.PatternDoc::stack(id=pid("reentrant_root"), docs=[
     entry0, entry1,
   ])
-  let arc = @pattern.TimeSpan(
-    @pattern.Rational(0L, 1L),
-    @pattern.Rational(1L, 1L),
-  )
+  let arc = @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L))
   let at = @pattern.Placement()
   for pb in [root.lower().playback(), root.lower_tracked().playback()] {
     let expected_outer = pb.query_for_entry(0, arc, at~, (ev, _, _, _) => ev)
@@ -442,16 +406,15 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
 
   // 3. True re-entrancy into merge_control_kernel (via Pat::from_query).
   let outer_ref : Ref[@pattern.Pat[@pattern.ControlMap]?] = { val: None, }
-  let half = @pattern.Rational(1L, 2L)
+  let half = @time.Rational(1L, 2L)
   let base_note = @pattern.control(@control.Control::Note, 60.0)
   let recursive_leaf = @pattern.Pat::from_query(arc => {
     let evs = base_note.query(arc)
     // Re-enter the enclosing `jux` pattern once when querying the full cycle.
-    if arc.begin == @pattern.Rational(0L, 1L) &&
-      arc.end_ == @pattern.Rational(1L, 1L) {
+    if arc.begin == @time.Rational(0L, 1L) && arc.end_ == @time.Rational(1L, 1L) {
       if outer_ref.val is Some(outer_pat) {
         let nested = outer_pat.query(
-          @pattern.TimeSpan(@pattern.Rational(0L, 1L), half),
+          @pattern.TimeSpan(@time.Rational(0L, 1L), half),
         )
         for nev in nested {
           evs.push(nev)
@@ -464,7 +427,7 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   outer_ref.val = Some(wrapped)
   let out : Array[@pattern.Event[@pattern.ControlMap]] = []
   wrapped.query_into(
-    @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 1L)),
+    @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)),
     out,
   )
   // Left + right each emit 1 own event + 2 nested events from the re-entrant query.
@@ -474,7 +437,7 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   let mut saw_right = false
   for ev in out {
     if ev.part ==
-      @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 1L)) {
+      @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L)) {
       if ev.value.get(@control.Control::Pan) == Some(-1.0) {
         saw_left = true
       }

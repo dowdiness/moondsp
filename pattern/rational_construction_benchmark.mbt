@@ -1,56 +1,8 @@
 ///|
-test "bench/rational/construction" (b : @bench.T) {
-  let small = Array::makei(128, index => {
-    match index % 4 {
-      0 | 2 => 0
-      1 => 1
-      _ => index - 64
-    }
-  })
-  let general = Array::makei(128, index => index * 31 - 4096)
-  let denominators = Array::makei(128, index => {
-    let value = (index * 7 + 3).to_int64()
-    if index % 2 == 0 {
-      value
-    } else {
-      -value
-    }
-  })
-  let fractions = Array::makei(128, index => {
-    ((index * 13 + 5).to_int64(), (index * 17 + 9).to_int64())
-  })
-  b.bench(name="from_int_small", fn() {
-    for value in small {
-      b.keep(Rational::from_int(value))
-    }
-  })
-  b.bench(name="from_int_general", fn() {
-    for value in general {
-      b.keep(Rational::from_int(value))
-    }
-  })
-  b.bench(name="normalize_zero", fn() {
-    for den in denominators {
-      b.keep(Rational(0L, den))
-    }
-  })
-  b.bench(name="normalize_one", fn() {
-    for den in denominators {
-      b.keep(Rational(den, den))
-    }
-  })
-  b.bench(name="normalize_general", fn() {
-    for pair in fractions {
-      b.keep(Rational(pair.0, pair.1))
-    }
-  })
-}
-
-///|
 test "bench/time/whole-cycles" (b : @bench.T) {
   let arcs = Array::makei(128, index => {
-    let begin = Rational((index * 13 - 512).to_int64(), 12L)
-    TimeSpan(begin, begin + Rational(7L, 4L))
+    let begin = @time.Rational((index * 13 - 512).to_int64(), 12L)
+    TimeSpan(begin, begin + @time.Rational(7L, 4L))
   })
   b.bench(name="whole_cycles_varied", fn() {
     for arc in arcs {
@@ -62,9 +14,9 @@ test "bench/time/whole-cycles" (b : @bench.T) {
 ///|
 test "bench/pattern/sequence-slots" (b : @bench.T) {
   let pat = sequence(Array::makei(16, index => Pat::pure(index)))
-  let width = Rational(1L, 600L)
+  let width = @time.Rational(1L, 600L)
   let arcs = Array::makei(600, index => {
-    let begin = Rational(index.to_int64(), 300L)
+    let begin = @time.Rational(index.to_int64(), 300L)
     TimeSpan(begin, begin + width)
   })
   b.bench(name="sequence_600_varied_arcs", fn() {

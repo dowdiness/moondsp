@@ -13,8 +13,8 @@ fn bench_origin_draft_doc(text : String) -> ScoreDoc {
 ///|
 fn bench_origin_arc(index : Int32) -> @pattern.TimeSpan {
   let starts = [0, 1, 2, 3]
-  let start = @pattern.Rational::from_int(starts[index % starts.length()])
-  @pattern.TimeSpan(start, start + @pattern.Rational(3L, 2L))
+  let start = @time.Rational::from_int(starts[index % starts.length()])
+  @pattern.TimeSpan(start, start + @time.Rational(3L, 2L))
 }
 
 ///|

@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/seam",
   "moonbitlang/core/debug",
 }

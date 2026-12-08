@@ -1,5 +1,5 @@
 import {
-  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
 

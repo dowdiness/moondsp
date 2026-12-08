@@ -107,8 +107,8 @@ test "bounded play source preserves ordinary musical output" {
     .pat()
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
       ),
     )
   assert_eq(events.length(), 4)
@@ -257,8 +257,8 @@ test "a player source lowers to the same material tracked and untracked" {
     let tracked = doc.lower_tracked()
     let untracked = doc.lower()
     let span = @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(4),
+      @time.Rational::from_int(0),
+      @time.Rational::from_int(4),
     )
     let exact = tracked.query(span)
     let general = untracked.query_sourced_events(span)

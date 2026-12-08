@@ -430,7 +430,7 @@ fn parse_decimal_rational(
   start : Int32,
   end_ : Int32,
   error_position : Int32,
-) -> @pattern.Rational raise SourceProblem {
+) -> @time.Rational raise SourceProblem {
   let negative = input[start] == '-'
   let digits_start = if negative { start + 1 } else { start }
   let mut point = end_
@@ -475,7 +475,7 @@ fn parse_decimal_rational(
     raise Mistake(error_position, "decimal factor exceeds exact rational range")
   }
   let numerator = whole * denominator + fractional
-  @pattern.Rational(if negative { -numerator } else { numerator }, denominator)
+  @time.Rational(if negative { -numerator } else { numerator }, denominator)
 }
 
 ///|

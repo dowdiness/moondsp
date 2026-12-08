@@ -303,7 +303,10 @@ fn[A] every_known(
       let mut cycle = arc.begin.floor()
       while arc.end_.compare_fraction(cycle, 1L) > 0 {
         guard checked_add_i64(cycle, 1L) is Some(next_cycle) else { break }
-        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(next_cycle, 1L))
+        let cycle_arc = TimeSpan(
+          @time.Rational(cycle, 1L),
+          @time.Rational(next_cycle, 1L),
+        )
         if cycle_arc.intersect(arc) is Some(piece) {
           // Double-mod to handle negative cycle numbers correctly
           let rem = (cycle % n64 + n64) % n64

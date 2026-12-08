@@ -24,7 +24,9 @@ fn probe_query_opened(arc : TimeSpan) -> Unit {
   let probe = query_probe
   probe.open += 1
   probe.deepest = probe.deepest.max(probe.open)
-  probe.largest = probe.largest.max(arc.begin.size()).max(arc.end_.size())
+  probe.largest = probe.largest
+    .max(rational_size(arc.begin))
+    .max(rational_size(arc.end_))
 }
 
 ///|
@@ -41,6 +43,6 @@ fn probe_fold_steps(steps : Int64) -> Unit {
 ///|
 /// The larger of the numerator's magnitude and the denominator: how large
 /// the exact time is.
-fn Rational::size(self : Rational) -> Int64 {
-  self.num.abs().max(self.den)
+fn rational_size(r : @time.Rational) -> Int64 {
+  r.num.abs().max(r.den)
 }

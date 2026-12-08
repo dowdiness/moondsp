@@ -10,26 +10,6 @@ fn bench_steps(dense : Bool) -> Array[Int32?] {
 }
 
 ///|
-/// The scheduler's way: query the block's span, then convert each onset.
-fn query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
-  let clock = at_start(@transport.Tempo(120.0), 48000.0)
-  let mut sum = 0L
-  for _ in 0..<BENCH_BLOCKS {
-    let begin = now(clock)
-    let first = clock.sample()
-    guard clock.advance(128U) is None else { fail("advance") }
-    let span = @pattern.TimeSpan(begin, now(clock))
-    for event in pattern.query(span) {
-      guard event.whole is Some(whole) && span.contains(whole.begin) else {
-        continue
-      }
-      sum += (sample_of(clock, whole.begin) - first) * event.value.to_int64()
-    }
-  }
-  sum
-}
-
-///|
 fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let sequencer = @transport.Sequencer::Sequencer(
     @transport.Steps(steps[:]),
@@ -78,71 +58,10 @@ fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
 }
 
 ///|
-fn query_pattern(steps : Array[Int32?]) -> @pattern.Pat[Int32] {
-  @pattern.sequence(
-    [
-      for step in steps => {
-        match step {
-          Some(value) => @pattern.Pat::pure(value)
-          None => @pattern.Pat::silence()
-        }
-      }
-    ],
-  )
-}
-
-///|
-test "prop: the sequencer plays the onsets the pattern query finds" {
-  @qc.quick_check_fn_error((
-    values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32]),
-  ) => {
-    let (rate, milli, steps, rests, raw) = values
-    let config = config(rate, milli, steps, rests)
-    let until = config.until(20000L)
-    let partition = lengths(raw)
-    let pattern = query_pattern(config.pattern)
-    let clock = at_start(
-      millibeats(config.milli.to_int()),
-      config.rate.to_double(),
-    )
-    let found = []
-    for i = 0; clock.sample() < until; i = i + 1 {
-      let wanted = partition[i % partition.length()].to_int64()
-      let length = if wanted < until - clock.sample() {
-        wanted
-      } else {
-        until - clock.sample()
-      }
-      let begin = now(clock)
-      assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
-      let span = @pattern.TimeSpan(begin, now(clock))
-      for event in pattern.query(span) {
-        guard event.whole is Some(whole) && span.contains(whole.begin) else {
-          continue
-        }
-        let at = sample_of(clock, whole.begin)
-        if at < until {
-          found.push((at, event.value))
-        }
-      }
-    }
-    let played = played(config.started(), partition, until)
-    played.sort()
-    found.sort()
-    assert_eq(played, found)
-    true
-  })
-}
-
-///|
 test "bench/transport-sequencer" (b : @bench.T) {
   for dense in [false, true] {
     let steps = bench_steps(dense)
-    let pattern = query_pattern(steps)
     let label = if dense { "16 hits" } else { "4 hits" }
-    b.bench(name="query/\{label}", () => {
-      b.keep(query_second(pattern) catch { _ => abort("query") })
-    })
     b.bench(name="sequencer/\{label}", () => {
       b.keep(sequencer_second(steps) catch { _ => abort("sequencer") })
     })

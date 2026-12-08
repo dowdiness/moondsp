@@ -117,8 +117,8 @@ fn WidthBound::fold(self : WidthBound, over : WidthBound) -> WidthBound {
 /// The bound for the child of a map `t -> scale·t + offset`.
 fn WidthBound::mapped(
   self : WidthBound,
-  scale : Rational,
-  offset : Rational,
+  scale : @time.Rational,
+  offset : @time.Rational,
 ) -> WidthBound {
   let s = scale.to_double()
   let q = self.q * s * s

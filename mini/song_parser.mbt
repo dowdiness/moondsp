@@ -7,7 +7,7 @@ priv struct SongPartSpec {
   section_name : String
   section_at : Int32
   /// The written start and where it was written.
-  start : (@pattern.Rational, Int32)?
+  start : (@time.Rational, Int32)?
 }
 
 ///|
@@ -126,7 +126,7 @@ fn Parser::parse_song_body(
   self.expect_close_paren(open_at)
   check_part_identities(part_specs)
   let parts = [ for spec in part_specs => spec.to_part(sections) ]
-  let mut cursor = @pattern.Rational::from_int(0)
+  let mut cursor = @time.Rational::from_int(0)
   for spec in part_specs {
     let section = resolve_song_section(
       sections,
@@ -362,7 +362,7 @@ fn Parser::parse_song_fill(
 fn Parser::read_optional_song_start(
   self : Parser,
   open_at : Int32,
-) -> (@pattern.Rational, Int32)? raise SourceProblem {
+) -> (@time.Rational, Int32)? raise SourceProblem {
   self.skip_whitespace()
   let start = if !self.at_end() && self.input[self.pos] == ',' {
     self.pos += 1
@@ -388,7 +388,7 @@ fn Parser::expect_comma(self : Parser) -> Unit raise SourceProblem {
 fn Parser::read_song_rational(
   self : Parser,
   label : String,
-) -> @pattern.Rational raise SourceProblem {
+) -> @time.Rational raise SourceProblem {
   self.skip_whitespace()
   let value_start = self.pos
   let num = self.read_song_int(value_start, label)
@@ -400,7 +400,7 @@ fn Parser::read_song_rational(
   guard den != 0 else {
     raise Mistake(value_start, "\{label} denominator cannot be zero")
   }
-  @pattern.Rational(num.to_int64(), den.to_int64())
+  @time.Rational(num.to_int64(), den.to_int64())
 }
 
 ///|
@@ -548,7 +548,7 @@ fn[C] song_of(
 /// `section` lasting `length` cycles, as a fill occurrence plays it.
 fn[C] resized_section(
   section : @song.Section[C],
-  length : @pattern.Rational,
+  length : @time.Rational,
 ) -> @song.Section[C] raise SourceProblem {
   @song.Section(
     id=section.id(),

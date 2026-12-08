@@ -243,8 +243,8 @@ fn PlaySource::admit(
 ///|
 priv struct OccurrenceCost {
   section_name : String?
-  start : @pattern.Rational
-  end_ : @pattern.Rational
+  start : @time.Rational
+  end_ : @time.Rational
   events : Double
   work : Double
   depth : Int32
@@ -260,7 +260,7 @@ priv struct CostGroup {
 
 ///|
 priv struct SweepPoint {
-  time : @pattern.Rational
+  time : @time.Rational
   /// -1 when an occurrence leaves the active window (ordered first at equal
   /// times because active windows are open on the right), +1 when it enters.
   delta : Int32
@@ -345,9 +345,9 @@ fn peak_section(
 /// arithmetic overflows on `window_span`.
 fn exact_arrangement_peak(
   entries : Array[OccurrenceCost],
-  duration : @pattern.Rational,
+  duration : @time.Rational,
   repeating : Bool,
-  window_span : @pattern.Rational,
+  window_span : @time.Rational,
 ) -> ((Double, String?), (Double, String?))? {
   // Pre-group identical (section_name, events, work) entries once so repeated
   // occurrences multiply rather than accumulating floating-point drift, and
@@ -375,7 +375,7 @@ fn exact_arrangement_peak(
       })
     }
   }
-  let zero = @pattern.Rational::from_int(0)
+  let zero = @time.Rational::from_int(0)
   let sweep : Array[SweepPoint] = []
   for idx, entry in entries {
     let group = group_of[idx]
@@ -460,7 +460,7 @@ fn admit_arrangement(
   song : @song.Song[ScoreDoc],
   outline : Array[PartOutline],
   repeating : Bool,
-  window_span : @pattern.Rational,
+  window_span : @time.Rational,
 ) -> Unit raise SourceProblem {
   let width = window_span.to_double()
   let occurrences = song.occurrences()

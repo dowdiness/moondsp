@@ -1,6 +1,6 @@
 ///|
 fn bench_one_cycle() -> TimeSpan {
-  TimeSpan(Rational::from_int(0), Rational::from_int(1))
+  TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1))
 }
 
 ///|
@@ -21,7 +21,7 @@ fn bench_jux_rev_pattern() -> Pat[ControlMap] {
 ///|
 fn bench_jux_fast_pattern() -> Pat[ControlMap] {
   bench_jux_base_pattern().jux(fn(p) {
-    p.fast(TimeScale::new(Rational::from_int(2)).unwrap())
+    p.fast(TimeScale::new(@time.Rational::from_int(2)).unwrap())
   })
 }
 

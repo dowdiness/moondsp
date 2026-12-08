@@ -446,13 +446,13 @@ test "a score ends where its player reaches Ended" {
   guard song.end() is Some(end_) else { fail("expected a finite song") }
   assert_eq(player.sample_at(song, end_), Some(cycle_samples * 3L / 4L))
   assert_eq(
-    player.sample_at(song, @pattern.Rational::from_int(1)),
+    player.sample_at(song, @time.Rational::from_int(1)),
     Some(cycle_samples),
   )
-  assert_eq(player.sample_at(song, @pattern.Rational(-1L, 4L)), None)
+  assert_eq(player.sample_at(song, @time.Rational(-1L, 4L)), None)
   let slower = test_player(sample_rate=44100.0)
   assert_eq(
-    slower.sample_at(song, @pattern.Rational::from_int(1)),
+    slower.sample_at(song, @time.Rational::from_int(1)),
     Some(44100L * 4L * 60L / 90L),
   )
   ignore(player.cue(song).start())
@@ -525,7 +525,7 @@ test "Ready and Ended replay the accepted tempo from zero after intervening rend
         player.set_tempo(@transport.Tempo(bpm.to_double()))
         assert_true(physical_equal(player.session.score().unwrap(), score))
         assert_eq(
-          player.sample_at(score, @pattern.Rational::from_int(1)),
+          player.sample_at(score, @time.Rational::from_int(1)),
           Some(96000L),
         )
         let end_sample = (57600 + bpm - 1) / bpm
@@ -569,7 +569,7 @@ test "Playing and Paused tempo edits preserve position and the authored score" {
         assert_eq(player.cycle_position(), cycle)
         assert_true(physical_equal(player.session.score().unwrap(), score))
         assert_eq(
-          player.sample_at(score, @pattern.Rational::from_int(1)),
+          player.sample_at(score, @time.Rational::from_int(1)),
           Some(128000L),
         )
         assert_eq(player.process(), None)
@@ -599,7 +599,7 @@ test "Ended takes a tempo change and plays the next score at it" {
     @pattern.UntrackedPatternSnapshot[@score.ScoreEvent],
   ] = @song.Section(
     id=@identity.SectionId::from_string("tail"),
-    length_cycles=@pattern.Rational(100000000L, 1000001930000057L),
+    length_cycles=@time.Rational(100000000L, 1000001930000057L),
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string("main"),

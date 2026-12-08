@@ -499,16 +499,6 @@ pub fn Rational::floor(self : Rational) -> Int64 {
 }
 
 ///|
-fn Rational::ceil(self : Rational) -> Int64 {
-  let quotient = self.num / self.den
-  if self.num % self.den > 0L {
-    quotient + 1L
-  } else {
-    quotient
-  }
-}
-
-///|
 pub extend Rational with Add::{add}
 
 ///|

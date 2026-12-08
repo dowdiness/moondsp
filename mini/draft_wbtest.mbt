@@ -7,8 +7,8 @@ fn wb_draft_origin(draft : Draft) -> @pattern.EventOrigin raise {
     fail("expected tracked pattern")
   }
   let span = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   guard snapshot.query(span) is [event, ..] else { fail("expected an event") }
   event.origin()

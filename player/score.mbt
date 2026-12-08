@@ -84,6 +84,6 @@ pub fn Score::bpm(self : Score) -> Double {
 }
 
 ///|
-pub fn Score::end(self : Score) -> @pattern.Rational? {
+pub fn Score::end(self : Score) -> @time.Rational? {
   self.snapshot.finite_end()
 }

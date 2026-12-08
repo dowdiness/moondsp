@@ -12,7 +12,7 @@ const SIGNAL_GRAPH_MAX_CYCLES : Int32 = 64
 /// and the song's placement of its sections applied.
 pub struct SignalGraph {
   priv range : SourceRange
-  priv window : @pattern.Rational
+  priv window : @time.Rational
   priv song : Bool
   priv curves : Array[SignalCurve]
 }
@@ -26,7 +26,7 @@ pub fn SignalGraph::range(self : SignalGraph) -> SourceRange {
 /// Cycles the graph spans from cycle 0: the song's length, or for a pattern
 /// the whole cycles after which every curve repeats or where a one-shot
 /// curve's change ends, at most 64.
-pub fn SignalGraph::window(self : SignalGraph) -> @pattern.Rational {
+pub fn SignalGraph::window(self : SignalGraph) -> @time.Rational {
   self.window
 }
 
@@ -106,7 +106,7 @@ pub fn Draft::signal_graphs(
         let traces = snapshot.control_traces(signal.id)
         guard !traces.is_empty() else { return None }
         let window = signal_pattern_window(traces)
-        let span = @pattern.TimeSpan(@pattern.Rational::from_int(0), window)
+        let span = @pattern.TimeSpan(@time.Rational::from_int(0), window)
         Some({
           range: SourceRange(signal.span),
           window,
@@ -167,12 +167,12 @@ pub fn Draft::signal_graphs(
 /// signal).
 fn signal_pattern_window(
   traces : Array[@pattern.ControlTrace],
-) -> @pattern.Rational {
-  let max = @pattern.Rational::from_int(SIGNAL_GRAPH_MAX_CYCLES)
-  let zero = @pattern.Rational::from_int(0)
-  let one = @pattern.Rational::from_int(1)
-  let mut periodic : @pattern.Rational? = None
-  let mut change_end : @pattern.Rational? = None
+) -> @time.Rational {
+  let max = @time.Rational::from_int(SIGNAL_GRAPH_MAX_CYCLES)
+  let zero = @time.Rational::from_int(0)
+  let one = @time.Rational::from_int(1)
+  let mut periodic : @time.Rational? = None
+  let mut change_end : @time.Rational? = None
   for trace in traces {
     match trace.period() {
       Some(period) => {
@@ -216,7 +216,7 @@ fn signal_pattern_window(
 /// buckets of `window`. Where segments overlap, the later one plays.
 fn signal_curve(
   segments : Array[(@pattern.TimeSpan, @pattern.ControlTrace)],
-  window : @pattern.Rational,
+  window : @time.Rational,
   buckets : Int32,
 ) -> SignalCurve {
   let absent = @control.ControlValue::absent()
@@ -237,10 +237,10 @@ fn signal_curve(
   }
   // The bucket holding `time`, or with `before`, the one holding the instant
   // just before it.
-  fn bucket_of(time : @pattern.Rational, before : Bool) -> Int32 {
+  fn bucket_of(time : @time.Rational, before : Bool) -> Int32 {
     match
       time
-      .checked_mul(@pattern.Rational(buckets.to_int64(), 1L))
+      .checked_mul(@time.Rational(buckets.to_int64(), 1L))
       .bind(p => p.checked_div(window)) {
       Some(position) => {
         let index = position.floor() -
@@ -256,9 +256,7 @@ fn signal_curve(
   }
   let samples = buckets * SIGNAL_GRAPH_SUBSAMPLES
   for i in 0..<samples {
-    guard window.checked_mul(
-        @pattern.Rational(i.to_int64(), samples.to_int64()),
-      )
+    guard window.checked_mul(@time.Rational(i.to_int64(), samples.to_int64()))
       is Some(time) else {
       continue
     }

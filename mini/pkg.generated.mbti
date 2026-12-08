@@ -7,6 +7,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -286,7 +287,7 @@ pub struct SignalGraph {
 pub fn SignalGraph::curves(Self) -> Array[SignalCurve]
 pub fn SignalGraph::is_song(Self) -> Bool
 pub fn SignalGraph::range(Self) -> SourceRange
-pub fn SignalGraph::window(Self) -> @pattern.Rational
+pub fn SignalGraph::window(Self) -> @time.Rational
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourceLimit {

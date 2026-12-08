@@ -1,30 +1,30 @@
 ///|
 #derive(Eq, Debug)
 pub struct Period {
-  priv cycles : Rational
+  priv cycles : @time.Rational
 }
 
 ///|
 pub const MAX_PERIOD : Int64 = 1024L
 
 ///|
-pub fn Period::new(cycles : Rational) -> Period? {
+pub fn Period::new(cycles : @time.Rational) -> Period? {
   guard cycles.num > 0L else { return None }
   Some({ cycles, })
 }
 
 ///|
 pub fn Period::one() -> Period {
-  { cycles: Rational::from_int(1), }
+  { cycles: @time.Rational::from_int(1), }
 }
 
 ///|
 pub fn Period::whole(count : CycleCount) -> Period {
-  { cycles: Rational::from_int(count.count), }
+  { cycles: @time.Rational::from_int(count.count), }
 }
 
 ///|
-pub fn Period::cycles(self : Period) -> Rational {
+pub fn Period::cycles(self : Period) -> @time.Rational {
   self.cycles
 }
 
@@ -40,7 +40,7 @@ fn Period::lcm(self : Period, other : Period) -> Period? {
 
 ///|
 fn bounded_period(period : Period) -> Period? {
-  if period.cycles > Rational(MAX_PERIOD, 1L) {
+  if period.cycles > @time.Rational(MAX_PERIOD, 1L) {
     None
   } else {
     Some(period)

@@ -2,7 +2,7 @@
 test "a prepared entry switch is audible at its rounded sample inside the block" {
   let (sched, _, left, right) = transport_fixture()
   // One source cycle lasts 128.5 samples. The edit arrives at sample 128.
-  let period = @pattern.Rational(257L, 192000L)
+  let period = @time.Rational(257L, 192000L)
   let note = @pattern.PatternDoc::pure(
     id=@identity.PatternNodeId::from_string("entry:value"),
     value=played(@pattern.ControlMap::empty()),

@@ -8,20 +8,17 @@ using @song {
 }
 
 ///|
-fn rat(n : Int64, d : Int64) -> @pattern.Rational {
-  @pattern.Rational(n, d)
+fn rat(n : Int64, d : Int64) -> @time.Rational {
+  @time.Rational(n, d)
 }
 
 ///|
-fn cycles(n : Int64) -> @pattern.Rational {
-  @pattern.Rational(n, 1L)
+fn cycles(n : Int64) -> @time.Rational {
+  @time.Rational(n, 1L)
 }
 
 ///|
-fn span(
-  begin : @pattern.Rational,
-  end_ : @pattern.Rational,
-) -> @pattern.TimeSpan {
+fn span(begin : @time.Rational, end_ : @time.Rational) -> @pattern.TimeSpan {
   @pattern.TimeSpan(begin, end_)
 }
 
@@ -78,11 +75,7 @@ fn tracked(
 
 ///|
 /// A one-layer section of `length` cycles.
-fn[C] section(
-  id : String,
-  length : @pattern.Rational,
-  content : C,
-) -> Section[C] {
+fn[C] section(id : String, length : @time.Rational, content : C) -> Section[C] {
   Section(id=sid(id), length_cycles=length, layers=[
     SectionLayer(id=lid("\{id}:main"), content~),
   ]) catch {
@@ -93,7 +86,7 @@ fn[C] section(
 ///|
 fn[C] at(
   id : String,
-  start : @pattern.Rational,
+  start : @time.Rational,
   section : Section[C],
 ) -> SongPart[C] {
   SongPart::at(id=oid(id), start~, section~) catch {
@@ -199,7 +192,7 @@ test "a part cannot start before the song begins" {
 ///|
 test "a section lasts, plays at a positive rate, and has distinct layers" {
   let build = (
-    length : @pattern.Rational,
+    length : @time.Rational,
     rate : @pattern.TimeScale,
     layers : Array[String],
   ) => {

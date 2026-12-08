@@ -75,8 +75,8 @@ test "normalization does not rebuild reverse queries from entry projections" {
 
 ///|
 test "overlays keep independent clocks while material explicitly groups them" {
-  let three = Some(@pattern.Rational::from_int(3))
-  let four = Some(@pattern.Rational::from_int(4))
+  let three = Some(@time.Rational::from_int(3))
+  let four = Some(@time.Rational::from_int(4))
   let named = @pattern.control(Note, 60.0).slow(times(3)) +
     @pattern.control(Note, 72.0).slow(times(4))
   assert_eq(named.entries().map(p => p.entry_period().map(p => p.cycles())), [
@@ -90,7 +90,7 @@ test "overlays keep independent clocks while material explicitly groups them" {
     (grouped + @pattern.control(Note, 84.0).slow(times(3)))
     .entries()
     .map(p => p.entry_period().map(p => p.cycles())),
-    [Some(@pattern.Rational::from_int(24)), three],
+    [Some(@time.Rational::from_int(24)), three],
   )
   let rest : @pattern.Pat[Int32] = @pattern.Pat::silence()
     .slow(times(3))

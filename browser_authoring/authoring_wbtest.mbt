@@ -228,8 +228,8 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
     fail("expected compiled exact pattern")
   }
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let source_event = snapshot.query(arc)[0]
   let origin = source_event.origin()
@@ -316,8 +316,8 @@ test "negative pitch is distinct from an unpitched drum onset" {
     }
     let event = snapshot.query(
         @pattern.TimeSpan(
-          @pattern.Rational::from_int(0),
-          @pattern.Rational::from_int(1),
+          @time.Rational::from_int(0),
+          @time.Rational::from_int(1),
         ),
       )[0]
     guard event.source_frame() is Some(frame) else {

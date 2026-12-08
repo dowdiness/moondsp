@@ -125,10 +125,10 @@ fn big_ratio(num : @bigint.BigInt, den : @bigint.BigInt) -> BigRatio {
 }
 
 ///|
-fn BigRatio::rational(self : BigRatio) -> @pattern.Rational? {
+fn BigRatio::rational(self : BigRatio) -> @time.Rational? {
   let max = @bigint.BigInt::from_int64(9223372036854775807L)
   guard self.num <= max && self.den <= max else { return None }
-  Some(@pattern.Rational(self.num.to_int64(), self.den.to_int64()))
+  Some(@time.Rational(self.num.to_int64(), self.den.to_int64()))
 }
 
 ///|
@@ -207,7 +207,7 @@ test "a pattern's period is how long it takes to repeat, when Int64 holds it" {
 
 ///|
 test "a pattern loops exactly when every entry repeats within MAX_PERIOD" {
-  let max = @pattern.Rational(@pattern.MAX_PERIOD, 1L)
+  let max = @time.Rational(@pattern.MAX_PERIOD, 1L)
   @qc.quick_check_fn_error(
     fn(ops : Array[Int32]) raise {
       let tree = period_tree(ops)
@@ -325,7 +325,7 @@ test "a control signal repeats on whole cycles within MAX_PERIOD" {
         key=Pan,
         f=(_, _) => 0.0,
         signature="zero",
-        period=@pattern.Period::new(@pattern.Rational(num, den)),
+        period=@pattern.Period::new(@time.Rational(num, den)),
         source=Some(source),
       )
       let mut model = Some(

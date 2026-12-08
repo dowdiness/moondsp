@@ -12,8 +12,8 @@ fn unwrap_parsed_song(
 }
 
 ///|
-fn song_rat(n : Int64, d : Int64) -> @pattern.Rational {
-  @pattern.Rational(n, d)
+fn song_rat(n : Int64, d : Int64) -> @time.Rational {
+  @time.Rational(n, d)
 }
 
 ///|
@@ -71,10 +71,7 @@ fn[C] song_occurrence(
 
 ///|
 /// The ids of the occurrences playing at `time`, in written order.
-fn[C] song_ids_at(
-  song : @song.Song[C],
-  time : @pattern.Rational,
-) -> Array[String] {
+fn[C] song_ids_at(song : @song.Song[C], time : @time.Rational) -> Array[String] {
   song
   .occurrences()
   .iter()
@@ -91,10 +88,10 @@ test "parse_song builds sections and implicit parts" {
     ),
   )
   @debug.assert_eq(song.occurrences().length(), 2)
-  assert_true(song.duration() == @pattern.Rational::from_int(3))
+  assert_true(song.duration() == @time.Rational::from_int(3))
   let occurrence = song_occurrence(song, "verse1")
-  assert_true(occurrence.start() == @pattern.Rational::from_int(1))
-  assert_true(occurrence.end_() == @pattern.Rational::from_int(3))
+  assert_true(occurrence.start() == @time.Rational::from_int(1))
+  assert_true(occurrence.end_() == @time.Rational::from_int(3))
   @debug.assert_eq(occurrence.section().id().value(), "section:verse")
   let events = song_events(song, song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 3)
@@ -180,10 +177,10 @@ test "parse_song applies boundary fill directives" {
   )
   @debug.assert_eq(song.occurrences().length(), 3)
   let occurrence = song_occurrence(song, "fill:0")
-  assert_true(occurrence.start() == @pattern.Rational::from_int(1))
-  assert_true(occurrence.end_() == @pattern.Rational::from_int(3))
+  assert_true(occurrence.start() == @time.Rational::from_int(1))
+  assert_true(occurrence.end_() == @time.Rational::from_int(3))
   assert_true(
-    occurrence.section().length_cycles() == @pattern.Rational::from_int(2),
+    occurrence.section().length_cycles() == @time.Rational::from_int(2),
   )
   @debug.assert_eq(song.gap_spans().length(), 0)
   let events = song_events(song, song_span(1L, 1L, 3L, 1L))

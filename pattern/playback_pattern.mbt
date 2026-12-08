@@ -97,7 +97,7 @@ pub fn[S, A] LoopingPattern::entries(
 /// one-shot signals start there (ADR-0025).
 pub fn[A : WithControls] PlaybackPattern::entered(
   self : PlaybackPattern[A],
-  delay : Rational,
+  delay : @time.Rational,
 ) -> PlaybackPattern[A] {
   match self.material {
     Untracked(snapshot, _) =>

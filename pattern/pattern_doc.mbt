@@ -853,7 +853,7 @@ fn[A : WithControls, O] Pat::project_controls(
 ///|
 /// Map each payload with its fragment's start time, keeping the pattern's
 /// shape and content.
-fn[A, B] Pat::map_events(self : Pat[A], f : (A, Rational) -> B) -> Pat[B] {
+fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] {
   if self.body is Silence {
     return make_pat(
       fn(_arc, _out) { () },
@@ -2130,7 +2130,7 @@ pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events_for_entr
 /// buses alike. `delay` must be a whole number of the pattern's periods.
 pub fn[A : WithControls] UntrackedPatternSnapshot::entered(
   self : UntrackedPatternSnapshot[A],
-  delay : Rational,
+  delay : @time.Rational,
 ) -> UntrackedPatternSnapshot[A] {
   guard delayed_buses(self.buses, delay) is Some(buses) else { return self }
   {
@@ -2147,7 +2147,7 @@ pub fn[A : WithControls] UntrackedPatternSnapshot::entered(
 /// changes nothing.
 fn delayed_buses(
   buses : Array[ControlBus],
-  delay : Rational,
+  delay : @time.Rational,
 ) -> Array[ControlBus]? {
   guard delay.num != 0L && buses.iter().any(bus => bus.signal.has_once()) else {
     return None
@@ -2231,7 +2231,7 @@ pub fn[A : WithControls] TrackedPatternSnapshot::query_for_entry(
 /// `PatternSnapshot::entered` with origins.
 pub fn[A : WithControls] TrackedPatternSnapshot::entered(
   self : TrackedPatternSnapshot[A],
-  delay : Rational,
+  delay : @time.Rational,
 ) -> TrackedPatternSnapshot[A] {
   guard delayed_buses(self.buses, delay) is Some(buses) else { return self }
   {
@@ -2463,7 +2463,7 @@ pub fn PatternDoc::once(
   key~ : @control.Control,
   f~ : (Double, Bool) -> Double,
   signature~ : String,
-  duration~ : Rational? = Some(Rational::from_int(1)),
+  duration~ : @time.Rational? = Some(@time.Rational::from_int(1)),
   source~ : @identity.SourceAtomId? = None,
 ) -> PatternDoc[ControlMap] {
   PatternDoc(
@@ -2474,7 +2474,7 @@ pub fn PatternDoc::once(
       Continuous(
         signal_pattern(key, t => f(t, false), "once", signature),
         key,
-        Once(f, Rational::from_int(0), duration),
+        Once(f, @time.Rational::from_int(0), duration),
         source,
       ),
     ),

@@ -33,7 +33,7 @@ fn playback_section(
 ) -> @song.Section[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise {
   @song.Section(
     id=@identity.SectionId::from_string(id),
-    length_cycles=@pattern.Rational::from_int(length),
+    length_cycles=@time.Rational::from_int(length),
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string(layer),
@@ -78,8 +78,8 @@ fn accept(
 ///|
 fn notes(state : PlaybackState, begin : Int32, end_ : Int32) -> Array[Int32] {
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(begin),
-    @pattern.Rational::from_int(end_),
+    @time.Rational::from_int(begin),
+    @time.Rational::from_int(end_),
   )
   let events = state
     .query_active_sourced_events(arc)
@@ -149,7 +149,7 @@ test "finite phrase keeps its current content until a new playback" {
       playback_song([
         @song.SongPart::at(
           id=@identity.OccurrenceId::from_string("once"),
-          start=@pattern.Rational::from_int(0),
+          start=@time.Rational::from_int(0),
           section~,
         ),
       ]),
@@ -180,7 +180,7 @@ test "settling after an old finite end retains its already entered replacement" 
       playback_song([
         @song.SongPart::at(
           id=@identity.OccurrenceId::from_string("once"),
-          start=@pattern.Rational::from_int(0),
+          start=@time.Rational::from_int(0),
           section~,
         ),
       ]),
@@ -315,7 +315,7 @@ fn finite_occurrence_score(
     parts.push(
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("lead-occurrence"),
-        start=@pattern.Rational::from_int(start),
+        start=@time.Rational::from_int(start),
         section=lead,
       ),
     )
@@ -377,7 +377,7 @@ fn finite_single_score(
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("moving-occurrence"),
-        start=@pattern.Rational::from_int(start),
+        start=@time.Rational::from_int(start),
         section~,
       ),
     ]),
@@ -451,7 +451,7 @@ test "retained entry budget preserves music and recovers at removal boundaries" 
   assert_true(
     state.prepare_acceptance(
       next,
-      @pattern.Rational::from_int(1),
+      @time.Rational::from_int(1),
       material_limit=2,
     )
     is None,
@@ -461,7 +461,7 @@ test "retained entry budget preserves music and recovers at removal boundaries" 
   let removing = state
     .prepare_acceptance(
       score([]),
-      @pattern.Rational::from_int(1),
+      @time.Rational::from_int(1),
       material_limit=2,
     )
     .unwrap()
@@ -469,11 +469,7 @@ test "retained entry budget preserves music and recovers at removal boundaries" 
   assert_true(state.has_pending())
   assert_eq(notes(state, 1, 1000), [61, 81])
   let recovered = state
-    .prepare_acceptance(
-      next,
-      @pattern.Rational::from_int(1000),
-      material_limit=2,
-    )
+    .prepare_acceptance(next, @time.Rational::from_int(1000), material_limit=2)
     .unwrap()
   state.install_acceptance(recovered)
   assert_eq(notes(state, 1000, 1001), [90])
@@ -495,10 +491,7 @@ test "exact pattern origins survive admission and active queries" {
   state.queue(snapshot)
   state.commit_pending(0L, 1L)
   let events = state.query_active_sourced_events(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   guard events[0].source() is Some(source) else {
     fail("tracked source origin was erased during admission")
@@ -525,10 +518,7 @@ test "origin-only edits update retained material provenance" {
   state.queue(exact(2L))
   state.commit_pending(0L, 1L)
   let events = state.query_active_sourced_events(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   guard events[0].source() is Some(source) else {
     fail("retained tracked material lost its source origin")
@@ -555,10 +545,7 @@ test "pending material retains old exact origins until its musical boundary" {
   state.commit_pending(1L, 1L)
   assert_true(state.has_pending())
   let events = state.query_active_sourced_events(
-    @pattern.TimeSpan(
-      @pattern.Rational::from_int(1),
-      @pattern.Rational::from_int(4),
-    ),
+    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(4)),
   )
   guard events is [old, next] &&
     old.source() is Some(old_source) &&
@@ -571,7 +558,7 @@ test "pending material retains old exact origins until its musical boundary" {
   assert_eq(pitch_of(next.event().value), Some(72.0))
   assert_eq(old_origin.atom(), @identity.SourceAtomId::SourceAtomId(epoch, 1L))
   assert_eq(next_origin.atom(), @identity.SourceAtomId::SourceAtomId(epoch, 2L))
-  assert_eq(next.event().whole.unwrap().begin, @pattern.Rational::from_int(3))
+  assert_eq(next.event().whole.unwrap().begin, @time.Rational::from_int(3))
 }
 
 ///|
@@ -614,7 +601,7 @@ fn faded_layer(
 fn accept_layers(
   state : PlaybackState,
   layers : Array[@pattern.PatternDoc[@score.ScoreEvent]],
-  at : @pattern.Rational,
+  at : @time.Rational,
 ) -> Unit raise {
   let doc = if layers.length() == 1 {
     layers[0]
@@ -636,8 +623,8 @@ fn gains(
   cycle : Int32,
 ) -> Array[(Int32, Double, Double)] {
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(cycle),
-    @pattern.Rational::from_int(cycle + 1),
+    @time.Rational::from_int(cycle),
+    @time.Rational::from_int(cycle + 1),
   )
   let events = state.query_active_sourced_events(arc)
   events.sort_by((a, b) => {
@@ -657,11 +644,11 @@ fn gains(
 ///|
 test "a live edit starts the replacement's fade at its boundary" {
   let state = PlaybackState(grid=test_grid())
-  let half = @pattern.Rational(15L, 2L)
+  let half = @time.Rational(15L, 2L)
   accept_layers(
     state,
     [faded_layer("a", 60, false)],
-    @pattern.Rational::from_int(0),
+    @time.Rational::from_int(0),
   )
   accept_layers(state, [faded_layer("a", 60, true)], half)
   // The replacement enters at cycle 8; its four-cycle fade starts there,
@@ -677,12 +664,12 @@ test "a layer added while playing starts its fade where it enters" {
   accept_layers(
     state,
     [faded_layer("a", 60, false)],
-    @pattern.Rational::from_int(0),
+    @time.Rational::from_int(0),
   )
   accept_layers(
     state,
     [faded_layer("a", 60, false), faded_layer("b", 70, true)],
-    @pattern.Rational(11L, 2L),
+    @time.Rational(11L, 2L),
   )
   assert_eq(gains(state, 5), [(60, 1.0, 1.0)])
   assert_eq(gains(state, 6), [(60, 1.0, 1.0), (70, 1.0, 0.875)])
@@ -692,7 +679,7 @@ test "a layer added while playing starts its fade where it enters" {
 ///|
 /// The positive whole time scale `n`.
 fn scale(n : Int32) -> @pattern.TimeScale {
-  @pattern.TimeScale::new(@pattern.Rational::from_int(n)).unwrap()
+  @pattern.TimeScale::new(@time.Rational::from_int(n)).unwrap()
 }
 
 ///|
@@ -722,8 +709,8 @@ test "playback sounds until a finite song ends, and nothing after" {
       Some(run) => {
         assert_false(!repeat && now >= 8)
         let arc = @pattern.TimeSpan(
-          @pattern.Rational::from_int(now),
-          @pattern.Rational::from_int(now + 1),
+          @time.Rational::from_int(now),
+          @time.Rational::from_int(now + 1),
         )
         assert_true(run.query(arc).length() > 0)
       }
@@ -761,11 +748,11 @@ fn delays_stay_whole_periods(
   edits : Array[(Int32, Int32, Int32)],
 ) -> Bool raise {
   let state = PlaybackState(grid~)
-  let mut now = @pattern.Rational::from_int(0)
+  let mut now = @time.Rational::from_int(0)
   for edit in edits {
     let (cycles, steps, wait) = edit
     let period = @pattern.TimeScale::new(
-      @pattern.Rational(cycles.to_int64(), steps.to_int64()),
+      @time.Rational(cycles.to_int64(), steps.to_int64()),
     ).unwrap()
     state.queue(
       score([
@@ -777,13 +764,13 @@ fn delays_stay_whole_periods(
     )
     state.commit_pending(now.num, now.den)
     now = grid
-      .at_or_after(now + @pattern.Rational(wait.to_int64(), 1000L))
+      .at_or_after(now + @time.Rational(wait.to_int64(), 1000L))
       .unwrap().0.0
     guard state.sounding_at(now.num, now.den) is Some(run) else { return false }
     guard run.playing is Loops(_, entries) else { return false }
     let whole_periods = (spec : LoopEntry) => {
       let periods = spec.delay / spec.period.cycles()
-      periods == @pattern.Rational(periods.floor(), 1L)
+      periods == @time.Rational(periods.floor(), 1L)
     }
     guard entries.all(entry => whole_periods(entry.material())) else {
       return false
@@ -820,9 +807,9 @@ test "an edit whose boundary no clock reaches is skipped, not pending" {
     @transport.Tempo(120.0),
     @transport.SampleRate(384000.0),
   ).grid()
-  let now = @pattern.Rational(200159983L, 2L)
+  let now = @time.Rational(200159983L, 2L)
   assert_true(grid.at_or_after(now) is Some(_))
-  assert_true(grid.at_or_after(@pattern.Rational(100079992L, 1L)) is None)
+  assert_true(grid.at_or_after(@time.Rational(100079992L, 1L)) is None)
   let state = PlaybackState(grid~)
   accept(state, [material("a", 60, 1)], 0)
   state.queue(score([material("a", 70, 2)]))
@@ -843,7 +830,7 @@ fn moving_song(start : Int32, period : Int32) -> PlaybackSnapshot raise {
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("moving-occurrence"),
-        start=@pattern.Rational::from_int(start),
+        start=@time.Rational::from_int(start),
         section~,
       ),
     ]),
@@ -864,7 +851,7 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
   @qc.quick_check(
     @qc.forall(gen, values => {
       let (before, after, edit, wait, later) = values
-      let at = (quarters : Int32) => @pattern.Rational(quarters.to_int64(), 4L)
+      let at = (quarters : Int32) => @time.Rational(quarters.to_int64(), 4L)
       let moved_at = at(edit + wait)
       let start = moved_at.floor().to_int() + 5 + later
       let state = PlaybackState(grid=test_grid())
@@ -890,13 +877,13 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
 ///|
 test "next_boundary returns None instead of wrapping when Rational arithmetic overflows" {
   let max_val = 9223372036854775807L
-  let period = @pattern.Period::new(@pattern.Rational(1000L, 1L)).unwrap()
-  let origin = @pattern.Rational(max_val - 10L, 1L)
-  let now = @pattern.Rational(max_val - 5L, 1L)
+  let period = @pattern.Period::new(@time.Rational(1000L, 1L)).unwrap()
+  let origin = @time.Rational(max_val - 10L, 1L)
+  let now = @time.Rational(max_val - 5L, 1L)
   assert_eq(next_boundary(zero, origin, period, now), None)
   // Overflow when computing relative = (now - origin) / period with coprime large denominators
-  let frac_period = @pattern.Period::new(@pattern.Rational(1L, 4294967291L)).unwrap()
-  let frac_now = @pattern.Rational(4294967279L, 1L)
+  let frac_period = @pattern.Period::new(@time.Rational(1L, 4294967291L)).unwrap()
+  let frac_now = @time.Rational(4294967279L, 1L)
   assert_eq(next_boundary(zero, zero, frac_period, frac_now), None)
 }
 
@@ -905,7 +892,7 @@ test "PlaybackRun::query terminates without hanging or panicking when repeating 
   let max_val = 9223372036854775807L
   let half_section = @song.Section(
     id=@identity.SectionId::from_string("half"),
-    length_cycles=@pattern.Rational(1L, 2L),
+    length_cycles=@time.Rational(1L, 2L),
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string("main"),
@@ -917,15 +904,15 @@ test "PlaybackRun::query terminates without hanging or panicking when repeating 
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("occ"),
-        start=@pattern.Rational::from_int(0),
+        start=@time.Rational::from_int(0),
         section=half_section,
       ),
     ]),
     repeat=true,
   )
   let near_max = @pattern.TimeSpan(
-    @pattern.Rational(max_val - 1L, 1L),
-    @pattern.Rational(max_val, 1L),
+    @time.Rational(max_val - 1L, 1L),
+    @time.Rational(max_val, 1L),
   )
   assert_eq(repeating_half.query_events(near_max).length(), 0)
 
@@ -939,7 +926,7 @@ test "PlaybackRun::query terminates without hanging or panicking when repeating 
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("occ10"),
-        start=@pattern.Rational::from_int(0),
+        start=@time.Rational::from_int(0),
         section=ten_section,
       ),
     ]),

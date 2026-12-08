@@ -31,7 +31,7 @@ pub fn[A] Pat::gate(self : Pat[A], fraction : GateFraction) -> Pat[A] {
 }
 
 ///|
-fn[A] gate_event(event : Event[A], factor : Rational) -> Event[A]? {
+fn[A] gate_event(event : Event[A], factor : @time.Rational) -> Event[A]? {
   match event.whole {
     None => Some(event)
     Some(whole) => {

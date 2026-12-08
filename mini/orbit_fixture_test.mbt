@@ -72,7 +72,7 @@ const ORBIT_NAMED : String =
 test "Light Orbit named score preserves every event across 240 cycles and the ending" {
   let original = unwrap_parsed_song(@mini.parse_song(ORBIT_ORIGINAL))
   let named = unwrap_parsed_song(@mini.parse_song(ORBIT_NAMED))
-  @debug.assert_eq(named.duration(), @pattern.Rational::from_int(240))
+  @debug.assert_eq(named.duration(), @time.Rational::from_int(240))
   @debug.assert_eq(named.occurrences().length(), 12)
   for cycle in 0..<242 {
     // Half-cycle queries cross non-integral onsets as well as section boundaries.

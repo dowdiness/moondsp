@@ -11,6 +11,7 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/time",
   "moonbitlang/core/json",
   "moonbitlang/core/math",
   "moonbitlang/quickcheck" @qc,

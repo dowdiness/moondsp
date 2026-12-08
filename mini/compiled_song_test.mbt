@@ -3,8 +3,8 @@
 ///|
 fn cycle_span(begin : Int32, end : Int32) -> @pattern.TimeSpan {
   @pattern.TimeSpan(
-    @pattern.Rational::from_int(begin),
-    @pattern.Rational::from_int(end),
+    @time.Rational::from_int(begin),
+    @time.Rational::from_int(end),
   )
 }
 
@@ -31,15 +31,15 @@ test "compiled song respects section boundaries differing periods and finite end
     Some(67.0),
   ])
   assert_eq(events.map(e => e.part.begin), [
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(2),
-    @pattern.Rational::from_int(3),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(2),
+    @time.Rational::from_int(3),
   ])
-  assert_eq(events[2].part.end_, @pattern.Rational::from_int(3))
-  assert_eq(events[3].part.end_, @pattern.Rational::from_int(5))
+  assert_eq(events[2].part.end_, @time.Rational::from_int(3))
+  assert_eq(events[3].part.end_, @time.Rational::from_int(5))
   assert_eq(song_events(song, cycle_span(5, 6)).length(), 0)
-  assert_eq(song.duration(), @pattern.Rational::from_int(5))
+  assert_eq(song.duration(), @time.Rational::from_int(5))
 }
 
 ///|

@@ -4,6 +4,7 @@ import {
   "dowdiness/moondsp/harmony",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pitch",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
   "moonbitlang/core/math",

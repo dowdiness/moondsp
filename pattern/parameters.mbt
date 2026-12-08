@@ -2,12 +2,12 @@
 /// A positive factor by which a pattern's time runs faster or slower.
 #derive(Eq, Debug)
 pub struct TimeScale {
-  priv factor : Rational
+  priv factor : @time.Rational
 }
 
 ///|
 /// `factor` as a scale; `None` unless it is positive.
-pub fn TimeScale::new(factor : Rational) -> TimeScale? {
+pub fn TimeScale::new(factor : @time.Rational) -> TimeScale? {
   guard factor.num > 0L else { return None }
   Some({ factor, })
 }
@@ -15,18 +15,18 @@ pub fn TimeScale::new(factor : Rational) -> TimeScale? {
 ///|
 /// The scale that leaves time as it is.
 pub fn TimeScale::unit() -> TimeScale {
-  { factor: Rational::from_int(1), }
+  { factor: @time.Rational::from_int(1), }
 }
 
 ///|
-pub fn TimeScale::factor(self : TimeScale) -> Rational {
+pub fn TimeScale::factor(self : TimeScale) -> @time.Rational {
   self.factor
 }
 
 ///|
 /// `count` times faster.
 pub fn TimeScale::whole(count : CycleCount) -> TimeScale {
-  { factor: Rational::from_int(count.count), }
+  { factor: @time.Rational::from_int(count.count), }
 }
 
 ///|
@@ -47,7 +47,7 @@ pub fn TimeScale::times(self : TimeScale, other : TimeScale) -> TimeScale {
 ///|
 /// The scale that undoes this one.
 pub fn TimeScale::inverse(self : TimeScale) -> TimeScale {
-  { factor: { num: self.factor.den, den: self.factor.num, }, }
+  { factor: @time.Rational(self.factor.den, self.factor.num), }
 }
 
 ///|
@@ -149,7 +149,7 @@ pub fn Probability::value(self : Probability) -> Double {
 /// representable.
 #derive(Eq, Debug)
 pub struct GateFraction {
-  priv fraction : Rational
+  priv fraction : @time.Rational
 }
 
 ///|
@@ -157,13 +157,13 @@ const MAX_GATE_FRACTION_DENOMINATOR = 1000000000L
 
 ///|
 /// `fraction` as a gate; `None` outside 0 to 1.
-pub fn GateFraction::new(fraction : Rational) -> GateFraction? {
+pub fn GateFraction::new(fraction : @time.Rational) -> GateFraction? {
   guard fraction.num >= 0L && fraction.num <= fraction.den else { return None }
   if fraction.den <= MAX_GATE_FRACTION_DENOMINATOR {
     return Some({ fraction, })
   }
   Some({
-    fraction: Rational(
+    fraction: @time.Rational(
       (fraction.to_double() * MAX_GATE_FRACTION_DENOMINATOR.to_double() + 0.5).to_int64(),
       MAX_GATE_FRACTION_DENOMINATOR,
     ),
@@ -171,7 +171,7 @@ pub fn GateFraction::new(fraction : Rational) -> GateFraction? {
 }
 
 ///|
-pub fn GateFraction::fraction(self : GateFraction) -> Rational {
+pub fn GateFraction::fraction(self : GateFraction) -> @time.Rational {
   self.fraction
 }
 

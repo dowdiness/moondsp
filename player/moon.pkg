@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
 }

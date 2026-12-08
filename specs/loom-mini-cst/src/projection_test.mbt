@@ -92,8 +92,8 @@ fn projection_boundary_mini_draft_snapshot(
 ///|
 fn projection_boundary_one_cycle() -> @pattern.TimeSpan {
   @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
 }
 
@@ -156,8 +156,8 @@ fn projection_boundary_assert_matches_mini_doc(input : String) -> Unit {
 /// longer period (Phase 2 plan, Orchestrator resolution 1).
 fn projection_boundary_parity_window() -> @pattern.TimeSpan {
   @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(8),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(8),
   )
 }
 

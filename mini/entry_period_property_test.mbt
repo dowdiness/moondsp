@@ -35,7 +35,7 @@ fn entry_period_score(ops : Array[Int32]) -> (String, Bool) {
 
 ///|
 test "the editor refuses what cannot loop, as compiling it does, and inspecting it does not" {
-  let window = @pattern.QueryWindow::from_span(@pattern.Rational(1L, 90L)).unwrap()
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   @qc.quick_check_fn_error(
     fn(ops : Array[Int32]) raise {
       let (source, loops) = entry_period_score(ops)

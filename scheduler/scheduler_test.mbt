@@ -303,16 +303,12 @@ fn scheduler_section(
   id_value : String,
   midi : Double,
 ) -> @song.Section[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] {
-  @song.Section(
-    id=sid(id_value),
-    length_cycles=@pattern.Rational::from_int(1),
-    layers=[
-      @song.SectionLayer(
-        id=lid("\{id_value}:main"),
-        content=note_snapshot("\{id_value}:main", midi),
-      ),
-    ],
-  ) catch {
+  @song.Section(id=sid(id_value), length_cycles=@time.Rational::from_int(1), layers=[
+    @song.SectionLayer(
+      id=lid("\{id_value}:main"),
+      content=note_snapshot("\{id_value}:main", midi),
+    ),
+  ]) catch {
     _ => abort("expected section")
   }
 }
@@ -431,14 +427,14 @@ test "Song layer selection does not cross section boundaries" {
   let layer = lid("shared-layer")
   let selected = try! @song.Section(
     id=sid("selected"),
-    length_cycles=@pattern.Rational::from_int(1),
+    length_cycles=@time.Rational::from_int(1),
     layers=[
       @song.SectionLayer(id=layer, content=note_snapshot("selected:main", 60.0)),
     ],
   )
   let unrelated = try! @song.Section(
     id=sid("unrelated"),
-    length_cycles=@pattern.Rational::from_int(1),
+    length_cycles=@time.Rational::from_int(1),
     layers=[
       @song.SectionLayer(
         id=layer,
@@ -449,12 +445,12 @@ test "Song layer selection does not cross section boundaries" {
   let song = scheduler_song([
     try! @song.SongPart::at(
       id=oid("selected"),
-      start=@pattern.Rational::from_int(0),
+      start=@time.Rational::from_int(0),
       section=selected,
     ),
     try! @song.SongPart::at(
       id=oid("unrelated"),
-      start=@pattern.Rational::from_int(0),
+      start=@time.Rational::from_int(0),
       section=unrelated,
     ),
   ])
@@ -667,7 +663,7 @@ test "render_block: song content replacement commits at block boundary" {
   assert_true(sched.render_block(left, right) is None)
   let edited_section = try! @song.Section(
     id=sid(section_id),
-    length_cycles=@pattern.Rational::from_int(1),
+    length_cycles=@time.Rational::from_int(1),
     layers=[
       @song.SectionLayer(
         id=layer_id,
@@ -691,7 +687,7 @@ test "render_block: earlier song onset does not backfill past events" {
   let doc = scheduler_song([
     try! @song.SongPart::at(
       id=main_id,
-      start=@pattern.Rational::from_int(1),
+      start=@time.Rational::from_int(1),
       section~,
     ),
   ])
@@ -719,7 +715,7 @@ test "render_block: moving a song occurrence lets an active note ring" {
   let edited = scheduler_song([
     try! @song.SongPart::at(
       id=main_id,
-      start=@pattern.Rational::from_int(2),
+      start=@time.Rational::from_int(2),
       section~,
     ),
   ])
@@ -738,7 +734,7 @@ test "render_block: multiple pending song snapshots keep the latest" {
   let latest = scheduler_song([
     try! @song.SongPart::at(
       id=main_id,
-      start=@pattern.Rational::from_int(2),
+      start=@time.Rational::from_int(2),
       section~,
     ),
   ])
@@ -759,7 +755,7 @@ test "a later queued snapshot replaces an earlier one in the one pending slot" {
   let song = scheduler_song([
     try! @song.SongPart::at(
       id=main_id,
-      start=@pattern.Rational::from_int(2),
+      start=@time.Rational::from_int(2),
       section~,
     ),
   ])
@@ -865,7 +861,7 @@ test "render_block: gate fraction ends a note before its next onset" {
   let (_, sched, left, right) = make_test_sched()
   let pat = note_doc(pid("played:note"), 60.0).gate(
     id=pid("played"),
-    factor=@pattern.GateFraction::new(@pattern.Rational(1L, 8L)).unwrap(),
+    factor=@pattern.GateFraction::new(@time.Rational(1L, 8L)).unwrap(),
   )
   play(sched, pat)
   assert_true(sched.render_block(left, right) is None)
@@ -1081,7 +1077,7 @@ test "deferred song replacement preserves selected layer provenance" {
   let pad = note_snapshot(pad_id.value(), 72.0)
   let section = try! @song.Section(
     id=section_id,
-    length_cycles=@pattern.Rational::from_int(4),
+    length_cycles=@time.Rational::from_int(4),
     layers=[
       @song.SectionLayer(id=lead_id, content=lead),
       @song.SectionLayer(id=pad_id, content=pad),
@@ -1093,7 +1089,7 @@ test "deferred song replacement preserves selected layer provenance" {
     .lower()
   let replacement_section = try! @song.Section(
     id=section_id,
-    length_cycles=@pattern.Rational::from_int(4),
+    length_cycles=@time.Rational::from_int(4),
     layers=[
       @song.SectionLayer(id=lead_id, content=edited_lead),
       @song.SectionLayer(id=pad_id, content=pad),
@@ -1129,7 +1125,7 @@ test "deferred song replacement preserves selected layer provenance" {
 ///|
 /// The positive whole time scale `n`.
 fn scale(n : Int32) -> @pattern.TimeScale {
-  @pattern.TimeScale::new(@pattern.Rational::from_int(n)).unwrap()
+  @pattern.TimeScale::new(@time.Rational::from_int(n)).unwrap()
 }
 
 ///|

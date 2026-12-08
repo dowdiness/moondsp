@@ -47,8 +47,6 @@ pub fn PlaybackSnapshot::query(
 }
 
 ///|
-pub fn PlaybackSnapshot::finite_end(
-  self : PlaybackSnapshot,
-) -> @pattern.Rational? {
+pub fn PlaybackSnapshot::finite_end(self : PlaybackSnapshot) -> @time.Rational? {
   self.raw.finite_end()
 }

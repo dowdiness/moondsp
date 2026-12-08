@@ -1,0 +1,11 @@
+// Exact rational time shared below pattern and transport.
+// A leaf: it imports no moondsp package.
+import {
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonbitlang/core/bench",
+  "moonbitlang/core/bigint",
+  "moonbitlang/quickcheck" @qc,
+} for "test"

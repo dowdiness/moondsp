@@ -177,7 +177,10 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
       let mut cycle_n = arc.begin.floor()
       while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
         guard checked_add_i64(cycle_n, 1L) is Some(next_cycle) else { break }
-        let whole = TimeSpan(Rational(cycle_n, 1L), Rational(next_cycle, 1L))
+        let whole = TimeSpan(
+          @time.Rational(cycle_n, 1L),
+          @time.Rational(next_cycle, 1L),
+        )
         if whole.intersect(arc) is Some(part) {
           out.push({ whole: Some(whole), part, value, })
         }
