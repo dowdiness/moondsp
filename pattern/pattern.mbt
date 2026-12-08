@@ -35,19 +35,29 @@ priv struct PatMetadata {
 /// imply that event values repeat: transformations can vary between cycles.
 pub struct Pat[A] {
   query : (TimeSpan) -> Array[Event[A]]
+  priv query_into : (TimeSpan, Array[Event[A]]) -> Unit
   priv body : PatBody[A]
   priv metadata : PatMetadata
 }
 
 ///|
 fn[A] make_pat(
-  query : (TimeSpan) -> Array[Event[A]],
+  query_into : (TimeSpan, Array[Event[A]]) -> Unit,
   period : Period?,
   body : PatBody[A],
   scope : EntryScope,
   content : String,
 ) -> Pat[A] {
-  { query, body, metadata: { period, scope, content, }, }
+  {
+    query: fn(arc) {
+      let out : Array[Event[A]] = []
+      query_into(arc, out)
+      out
+    },
+    query_into,
+    body,
+    metadata: { period, scope, content, },
+  }
 }
 
 ///|
@@ -66,19 +76,59 @@ fn[A, B] Pat::transform_children(
 /// Map event payloads without changing query spans or authored metadata.
 /// Child bodies are mapped recursively while preserving their shape.
 fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
+  if self.body is Silence {
+    return make_pat(
+      fn(_arc, _out) { () },
+      self.metadata.period,
+      Silence,
+      self.metadata.scope,
+      self.metadata.content,
+    )
+  }
   let body : PatBody[B] = match self.body {
     Silence => Silence
     Opaque(children) => Opaque(children.map(child => child.map_payload(f)))
     Overlay(children) => Overlay(children.map(child => child.map_payload(f)))
   }
+  let scratch : Array[Event[A]] = []
   make_pat(
-    fn(arc) {
-      let events = self.query(arc)
-      let result : Array[Event[B]] = Array(capacity=events.length())
-      for ev in events {
-        result.push({ whole: ev.whole, part: ev.part, value: f(ev.value), })
+    fn(arc, out) {
+      scratch.clear()
+      self.query_into(arc, scratch)
+      for ev in scratch {
+        out.push({ whole: ev.whole, part: ev.part, value: f(ev.value), })
       }
-      result
+      scratch.clear()
+    },
+    self.metadata.period,
+    body,
+    self.metadata.scope,
+    self.metadata.content,
+  )
+}
+
+///|
+/// Same-type payload map that transforms events in place inside `out`,
+/// avoiding an intermediate scratch buffer and element copy.
+fn[A] Pat::map_payload_in_place(self : Pat[A], f : (A) -> A) -> Pat[A] {
+  if self.body is Silence {
+    return self
+  }
+  let body : PatBody[A] = match self.body {
+    Silence => Silence
+    Opaque(children) =>
+      Opaque(children.map(child => child.map_payload_in_place(f)))
+    Overlay(children) =>
+      Overlay(children.map(child => child.map_payload_in_place(f)))
+  }
+  make_pat(
+    fn(arc, out) {
+      let base = out.length()
+      self.query_into(arc, out)
+      for i in base..<out.length() {
+        let ev = out[i]
+        out[i] = { whole: ev.whole, part: ev.part, value: f(ev.value), }
+      }
     },
     self.metadata.period,
     body,
@@ -91,12 +141,28 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
 /// Construct a custom musical-time source with one-cycle entries. The query
 /// must be deterministic for a given span. Use slow/fast to scale source time.
 pub fn[A] Pat::from_query(query : (TimeSpan) -> Array[Event[A]]) -> Pat[A] {
-  make_pat(query, Some(Period::one()), Opaque([]), Anonymous, "")
+  make_pat(
+    fn(arc, out) {
+      for ev in query(arc) {
+        out.push(ev)
+      }
+    },
+    Some(Period::one()),
+    Opaque([]),
+    Anonymous,
+    "",
+  )
 }
 
 ///|
 pub fn[A] Pat::silence() -> Pat[A] {
-  make_pat(fn(_arc) { [] }, Some(Period::one()), Silence, Anonymous, "silence")
+  make_pat(
+    fn(_arc, _out) { () },
+    Some(Period::one()),
+    Silence,
+    Anonymous,
+    "silence",
+  )
 }
 
 ///|
@@ -105,18 +171,16 @@ pub fn[A] Pat::silence() -> Pat[A] {
 /// is unknown, and no other pattern has the same content.
 pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
   make_pat(
-    fn(arc) {
-      let result : Array[Event[A]] = []
+    fn(arc, out) {
       let mut cycle_n = arc.begin.floor()
       while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
         guard checked_add_i64(cycle_n, 1L) is Some(next_cycle) else { break }
         let whole = TimeSpan(Rational(cycle_n, 1L), Rational(next_cycle, 1L))
         if whole.intersect(arc) is Some(part) {
-          result.push({ whole: Some(whole), part, value, })
+          out.push({ whole: Some(whole), part, value, })
         }
         cycle_n = next_cycle
       }
-      result
     },
     Some(Period::one()),
     Opaque([]),
@@ -126,11 +190,23 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
 }
 
 ///|
-pub fn[A] Pat::query(self : Pat[A], arc : TimeSpan) -> Array[Event[A]] {
+/// Append events overlapping `arc` directly into `out`.
+pub fn[A] Pat::query_into(
+  self : Pat[A],
+  arc : TimeSpan,
+  out : Array[Event[A]],
+) -> Unit {
   probe_query_opened(arc)
-  let events = (self.query)(arc)
-  probe_query_closed(events.length())
-  events
+  let before = out.length()
+  (self.query_into)(arc, out)
+  probe_query_closed(out.length() - before)
+}
+
+///|
+pub fn[A] Pat::query(self : Pat[A], arc : TimeSpan) -> Array[Event[A]] {
+  let out : Array[Event[A]] = []
+  self.query_into(arc, out)
+  out
 }
 
 ///|
@@ -140,7 +216,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
   let map = TimeMap::scaled(scale)
   guard !(self.body is Silence) else {
     return make_pat(
-      self.query,
+      self.query_into,
       map.period(self.metadata.period),
       Silence,
       self.metadata.scope,
@@ -150,7 +226,7 @@ pub fn[A] Pat::fast(self : Pat[A], scale : TimeScale) -> Pat[A] {
   let inner = [self]
   let children = self.transform_children(p => p.fast(scale))
   make_pat(
-    arc => map.query(inner, arc),
+    (arc, out) => map.query_into(inner, arc, out),
     map.period(self.metadata.period),
     Opaque(children),
     self.metadata.scope,
@@ -173,7 +249,7 @@ pub fn[A] Pat::rev(self : Pat[A]) -> Pat[A] {
   let children = self.transform_children(p => p.rev())
   let map = TimeMap::MirrorCycles
   make_pat(
-    arc => map.query(inner, arc),
+    (arc, out) => map.query_into(inner, arc, out),
     map.period(self.metadata.period),
     Opaque(children),
     self.metadata.scope,

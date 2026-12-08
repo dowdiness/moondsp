@@ -798,7 +798,7 @@ fn[A, O] Pat::shift_buses(
   self : Pat[ScopedValue[A, O]],
   offset : Int32,
 ) -> Pat[ScopedValue[A, O]] {
-  self.map_payload(value => {
+  self.map_payload_in_place(value => {
     ..value,
     bindings: shift_bus_bindings(value.bindings, offset),
   })
@@ -854,20 +854,33 @@ fn[A : WithControls, O] Pat::project_controls(
 /// Map each payload with its fragment's start time, keeping the pattern's
 /// shape and content.
 fn[A, B] Pat::map_events(self : Pat[A], f : (A, Rational) -> B) -> Pat[B] {
+  if self.body is Silence {
+    return make_pat(
+      fn(_arc, _out) { () },
+      self.metadata.period,
+      Silence,
+      self.metadata.scope,
+      self.metadata.content,
+    )
+  }
   let body : PatBody[B] = match self.body {
     Silence => Silence
     Opaque(children) => Opaque(children.map(child => child.map_events(f)))
     Overlay(children) => Overlay(children.map(child => child.map_events(f)))
   }
+  let scratch : Array[Event[A]] = []
   make_pat(
-    fn(arc) {
-      self
-      .query(arc)
-      .map(event => {
-        whole: event.whole,
-        part: event.part,
-        value: f(event.value, event.part.begin),
-      })
+    fn(arc, out) {
+      scratch.clear()
+      self.query_into(arc, scratch)
+      for event in scratch {
+        out.push({
+          whole: event.whole,
+          part: event.part,
+          value: f(event.value, event.part.begin),
+        })
+      }
+      scratch.clear()
     },
     self.metadata.period,
     body,
@@ -894,9 +907,11 @@ fn[A, O] Pat::capture_source_frame(
       Overlay(children.map(child => child.capture_source_frame(frame, span)))
   }
   make_pat(
-    fn(arc) {
-      let events = self.query(arc)
-      for event in events {
+    fn(arc, out) {
+      let base = out.length()
+      self.query_into(arc, out)
+      for i in base..<out.length() {
+        let event = out[i]
         event.value.source_frame = frame
         event.value.source_start = match event.whole {
           Some(whole) => {
@@ -909,7 +924,6 @@ fn[A, O] Pat::capture_source_frame(
           None => -1.0
         }
       }
-      events
     },
     self.metadata.period,
     body,
@@ -1263,7 +1277,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     )
   }
   fn prepend(pat : Pat[ScopedValue[A, O]]) -> Pat[ScopedValue[A, O]] {
-    pat.map_payload(value => value.prepend(id))
+    pat.map_payload_in_place(value => value.prepend(id))
   }
   let compiled = match entry.node {
     Reference(definition, binding) => {
@@ -1371,7 +1385,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         fn(p : Pat[ScopedValue[A, O]]) {
           transform
           .apply(p)
-          .map_payload(value => value.remap(value.value, scope))
+          .map_payload_in_place(value => value.remap(value.value, scope))
         },
         base,
         transform.signature(),
@@ -1415,7 +1429,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
           )
         },
         transform.signature(),
-      ).map_payload(value => value.remap(value.value, scope))
+      ).map_payload_in_place(value => value.remap(value.value, scope))
       let buses = child.buses.copy()
       for bus in child.buses {
         buses.push(
@@ -2425,7 +2439,7 @@ fn signal_pattern(
   let pat = continuous(key, f)
   let name = key.name()
   make_pat(
-    pat.query,
+    pat.query_into,
     pat.metadata.period,
     pat.body,
     pat.metadata.scope,
