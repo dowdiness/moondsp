@@ -1,5 +1,6 @@
 // Run by scripts/check-native-render-allocations.py.
 import {
+  "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/transport",
 }
 

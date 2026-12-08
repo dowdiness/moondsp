@@ -160,8 +160,8 @@ check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|examples/step_hits|graph|transport|voice))$'
 # The graph-free step-hits demo: a transport sequencer driving one DSP voice.
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
-# The native probe of the transport's per-block operations.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/transport)$'
+# The native probe of the transport and DSP hot-path operations.
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render))$'

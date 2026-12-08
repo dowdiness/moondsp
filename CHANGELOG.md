@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `DspValueError` gains `InvalidPulseWidth(Double)` (#334, #484) and
+  `InvalidFractionalDelaySamples(Double, Int32)` (#332, #486), and
+  `SongBuildError` gains `DurationOverflow` (#407, #488).
+- `DemoSource(sample_rate)` parses its `SampleRate` once at construction
+  instead of on every tick; `DemoSource::tick_source` and browser
+  `tick`/`tick_source` drop `sample_rate~`, and the browser host gains
+  `init_demo(sample_rate)` (#358, #480).
+- `SourceLimit::PatternExpansion` and `SourceLimit::ArrangementExpansion` now
+  carry `ExpansionDetail` (metric, measured amount, limit, and optional section
+  name) (#374, #482).
+- `cli/check`'s `Verdict::Accepted` gains
+  `declarations~ : Array[@mini.LetDeclaration]` (#388, #477) and
+  `warnings~ : Array[Warning]` (#389, #483).
 - `@transport.SetupError` is replaced by one error per constructor:
   `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)`
   `InvalidBlockSize`, and `Steps(table[:])` `InvalidStepCount`. A sample rate
@@ -221,6 +234,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@dsp.BandLimitedOscillator` (PolyBLEP band-limited `Saw`, `Square`, and
+  `Pulse` oscillators with zero-allocation `tick_*`/`process_*` methods) and
+  validated `@dsp.PulseWidth` in `[0.01, 0.99]` (`PulseWidth::clamped`,
+  `PulseWidth::center`, `Smoothable`) (#334, #484).
+- `@dsp.FractionalDelayLine` (fixed-capacity circular buffer with linearly
+  interpolated `read`, `write`, `tick`, `tick_with_delay`, `process`, and
+  `process_modulated` for smooth delay modulation) and
+  `@dsp.FractionalDelaySamples` (#332, #486).
+- `@transport.StepCursor[T]` and shared-clock transport controls
+  (`Clock::start`, `stop`, `is_running`, `begin_block`) so multiple step
+  patterns can share one `Clock` without allocating (#436, #476).
+- Rest-inclusive step observation and phase queries on
+  `@transport.Sequencer[T]` (`next_step`, `step_offset`, `step_payload`,
+  `current_step`, `step_phase`, `step_phase_num`, `step_phase_den`) (#460,
+  #463).
+- `ControlTrace::change_end`, `ControlTrace::tail_period`, and optional
+  `duration?` on `PatternDoc::once`, sizing one-shot signal graph windows
+  (`ramp`, `fadeIn`, `fadeOut`, and composed forms) to where change ends
+  (#288, #485).
+- Control-range warnings: `Control::documented_range`, `Draft::warnings`,
+  `DraftState::warnings`, `Playable::warnings`, and `SourceWarning` warn in
+  Mini, `moondsp check`, and browser authoring when literal control values fall
+  outside their documented range (#389, #483).
+- Parsed `let` declarations (`LetDeclaration`, `Draft::declarations`,
+  `Playable::declarations`) and `moondsp render --layers`
+  (`@render.render(..., layers?=true)`, `Rendering.layers`) using parsed
+  dependency graphs instead of text scanning (#388, #477).
+- `ExpansionDetail` and `ExpansionMetric` (`Events`, `Work`, `Depth`,
+  `Magnitude`) on `SourceLimit` expansion refusals, reported in Mini
+  diagnostics and `moondsp check` (#374, #482).
+- `Rational::checked_add`, `checked_sub`, `checked_mul`, `checked_div`,
+  `checked_neg`, `TimeScale::checked_times`, `Placement::checked_local_span`,
+  `Controls::checked_placed`, and `Event::checked_placed` for overflow-checked
+  rational arithmetic (#407, #488).
 - `@dsp.FrequencyRatio` derives `Eq`, `Compare` and `Debug` (#405).
 - `@transport.Steps[T]` holds a cycle of 1 to 65536 steps that can be edited
   while playing, as `steps[i] = Some(payload)` or `None`, with `steps[i]`,
@@ -361,6 +408,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Tightened `MergeValues` and control-bus cost estimation plus exact
+  arrangement-sweep admission so dense multi-layer songs (e.g., 10-layer
+  arrangements) admit accurately without false expansion refusals (#383, #487).
+- Unified note-name and chord-root pitch parsing through shared
+  `parse_spelled_pitch` across `pattern`, accepting `C-1` (MIDI 0) through `G9`
+  (MIDI 127) and rejecting out-of-range spellings consistently (#360, #475).
+- Trimmed hot-path overhead across `dsp`, `pattern`, `player`, and `transport`
+  without API changes (#461).
 - **Breaking:** documents hold named nodes, and positions exist only inside
   analysis and compile (#349 step 16).
   - Edits insert, replace and delete by name; a delete rewires only the
@@ -1003,6 +1058,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Eliminated silent `Int64` wraparound in `Rational` arithmetic across
+  `pattern`, `scheduler`, `song`, and `mini` (#407, #488).
+- Bounded arrangement position denominators at admission so coprime section
+  durations cannot overflow rational denominators (#433, #478).
+- Hardened parsers, DSP primitives, and hosts against overflow and malformed
+  input: exponential `let` DAG expansion in Mini (#473), `MergeControl` / bus
+  explosion and `BusSignal::eval` overflow (#474), `PLAYBACK_MAGNITUDE_LIMIT`
+  clock-scale overflow (#471), `Rational::lcm(0, 0)`, `EuclidRhythm` rotation,
+  and chord octave overflow (#470), `PhaseStep::toward`, square-wave NaN,
+  `SampleStore`/`StereoReverb` overflow, and `SamplePlayer` copy (#466),
+  `Clock::ceil_ticks` `UInt64` wraparound (#468), `VoicePool` oversized and
+  zero-length block sizes (#467), FLAC decoded sample bounds and
+  `playback_host` ABI edge cases (#469), `graph_host_push_char` input bounds
+  and invalid scalars (#472), `cli/render` `Int64` truncation and repeat-song
+  abort (#465), and unclosed parenthesis diagnostics reported at the opening
+  position (#390, #464).
 - `DspNode::fold_value` of a gain with an envelope multiplies by the
   envelope.
 
