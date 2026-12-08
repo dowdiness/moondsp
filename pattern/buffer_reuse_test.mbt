@@ -359,3 +359,130 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     }
   }
 }
+
+///|
+test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" {
+  // 1. Shared DAG reuse across stack, fast, every, and jux (merge_control_kernel).
+  let fast2 = @pattern.TimeScale::new(@pattern.Rational(2L, 1L)).unwrap()
+  let every2 = @pattern.CycleCount::new(2).unwrap()
+  let shared = @pattern.sequence([
+    @pattern.control(@control.Control::Note, 60.0),
+    @pattern.control(@control.Control::Note, 64.0),
+  ]).jux(q => q.rev())
+  let dag = @pattern.stack([
+    shared,
+    shared,
+    shared.fast(fast2),
+    @pattern.every(every2, q => q.rev(), shared),
+  ])
+  let arcs : Array[@pattern.TimeSpan] = [
+    @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 1L)),
+    @pattern.TimeSpan(@pattern.Rational(1L, 4L), @pattern.Rational(5L, 4L)),
+    @pattern.TimeSpan(@pattern.Rational(1L, 1L), @pattern.Rational(3L, 1L)),
+  ]
+  let buf : Array[@pattern.Event[@pattern.ControlMap]] = []
+  for arc in arcs {
+    buf.clear()
+    dag.query_into(arc, buf)
+    assert_events_eq(buf, dag.query(arc))
+  }
+
+  // 2. True re-entrancy into PlaybackPattern::query_for_entry_into (Untracked & Tracked):
+  // `each` queries another entry on the SAME PlaybackPattern while iterating `scratch`.
+  let epoch = @identity.SourceEpoch::SourceEpoch(9L)
+  let pid = s => @identity.PatternNodeId::from_string(s)
+  let atom = (s : String, serial : Int64, key : @control.Control, val : Double) => {
+    @pattern.PatternDoc::control_atom(
+      id=pid(s),
+      source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
+      key~,
+      value=val,
+    )
+  }
+  let entry0 = @pattern.PatternDoc::sequence(id=pid("e0"), docs=[
+    atom("a0", 1L, @control.Control::Note, 60.0),
+    atom("a1", 2L, @control.Control::Note, 64.0),
+    atom("a2", 3L, @control.Control::Note, 67.0),
+  ])
+  let entry1 = @pattern.PatternDoc::sequence(id=pid("e1"), docs=[
+    atom("b0", 4L, @control.Control::Note, 72.0),
+    atom("b1", 5L, @control.Control::Note, 76.0),
+  ])
+  let root = @pattern.PatternDoc::stack(id=pid("reentrant_root"), docs=[
+    entry0, entry1,
+  ])
+  let arc = @pattern.TimeSpan(
+    @pattern.Rational(0L, 1L),
+    @pattern.Rational(1L, 1L),
+  )
+  let at = @pattern.Placement()
+  for pb in [root.lower().playback(), root.lower_tracked().playback()] {
+    let expected_outer = pb.query_for_entry(0, arc, at~, (ev, _, _, _) => ev)
+    let expected_inner = pb.query_for_entry(1, arc, at~, (ev, _, _, _) => ev)
+    assert_eq(expected_outer.length(), 3)
+    assert_eq(expected_inner.length(), 2)
+    let outer_out : Array[@pattern.Event[@pattern.ControlMap]] = []
+    let inner_counts : Array[Int32] = []
+    let inner_buf : Array[@pattern.Event[@pattern.ControlMap]] = []
+    pb.query_for_entry_into(
+      0,
+      arc,
+      at~,
+      (ev, _, _, _) => {
+        inner_buf.clear()
+        pb.query_for_entry_into(1, arc, at~, (iev, _, _, _) => iev, inner_buf)
+        inner_counts.push(inner_buf.length())
+        ev
+      },
+      outer_out,
+    )
+    assert_events_eq(outer_out, expected_outer)
+    assert_eq(inner_counts, [2, 2, 2])
+  }
+
+  // 3. True re-entrancy into merge_control_kernel (via Pat::from_query).
+  let outer_ref : Ref[@pattern.Pat[@pattern.ControlMap]?] = { val: None, }
+  let half = @pattern.Rational(1L, 2L)
+  let base_note = @pattern.control(@control.Control::Note, 60.0)
+  let recursive_leaf = @pattern.Pat::from_query(arc => {
+    let evs = base_note.query(arc)
+    // Re-enter the enclosing `jux` pattern once when querying the full cycle.
+    if arc.begin == @pattern.Rational(0L, 1L) &&
+      arc.end_ == @pattern.Rational(1L, 1L) {
+      if outer_ref.val is Some(outer_pat) {
+        let nested = outer_pat.query(
+          @pattern.TimeSpan(@pattern.Rational(0L, 1L), half),
+        )
+        for nev in nested {
+          evs.push(nev)
+        }
+      }
+    }
+    evs
+  })
+  let wrapped = recursive_leaf.jux(q => q)
+  outer_ref.val = Some(wrapped)
+  let out : Array[@pattern.Event[@pattern.ControlMap]] = []
+  wrapped.query_into(
+    @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 1L)),
+    out,
+  )
+  // Left + right each emit 1 own event + 2 nested events from the re-entrant query.
+  assert_eq(out.length(), 6)
+  // Both left (pan -1.0) and right (pan 1.0) outer events must preserve their pan values.
+  let mut saw_left = false
+  let mut saw_right = false
+  for ev in out {
+    if ev.part ==
+      @pattern.TimeSpan(@pattern.Rational(0L, 1L), @pattern.Rational(1L, 1L)) {
+      if ev.value.get(@control.Control::Pan) == Some(-1.0) {
+        saw_left = true
+      }
+      if ev.value.get(@control.Control::Pan) == Some(1.0) {
+        saw_right = true
+      }
+    }
+  }
+  assert_true(saw_left)
+  assert_true(saw_right)
+}

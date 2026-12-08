@@ -93,12 +93,14 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
   let scratch : Array[Event[A]] = []
   make_pat(
     fn(arc, out) {
-      scratch.clear()
+      let base = scratch.length()
       self.query_into(arc, scratch)
-      for ev in scratch {
+      let end = scratch.length()
+      for i in base..<end {
+        let ev = scratch[i]
         out.push({ whole: ev.whole, part: ev.part, value: f(ev.value), })
       }
-      scratch.clear()
+      scratch.truncate(base)
     },
     self.metadata.period,
     body,

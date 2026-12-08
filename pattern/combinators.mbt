@@ -155,14 +155,16 @@ fn[A, B] Pat::filter_map_payload(
   let scratch : Array[Event[A]] = []
   make_pat(
     fn(arc, out) {
-      scratch.clear()
+      let base = scratch.length()
       inner.query_into(arc, scratch)
-      for ev in scratch {
+      let end = scratch.length()
+      for i in base..<end {
+        let ev = scratch[i]
         if f(ev.value) is Some(new_value) {
           out.push({ whole: ev.whole, part: ev.part, value: new_value, })
         }
       }
-      scratch.clear()
+      scratch.truncate(base)
     },
     self.metadata.period,
     Opaque(children),

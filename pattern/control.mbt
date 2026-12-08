@@ -191,17 +191,20 @@ fn[A, B] merge_control_kernel(
   let b_scratch : Array[Event[B]] = []
   make_pat(
     fn(arc, out) {
-      b_scratch.clear()
+      let b_base = b_scratch.length()
       b.query_into(arc, b_scratch)
+      let b_end = b_scratch.length()
       let base = out.length()
       left.query_into(arc, out)
-      let a_len = out.length() - base
+      let out_end = out.length()
+      let a_len = out_end - base
       // Each step of the fold below is work admission bounds (ADR-0039).
-      probe_fold_steps(a_len.to_int64() * b_scratch.length().to_int64())
-      for i in base..<out.length() {
+      probe_fold_steps(a_len.to_int64() * (b_end - b_base).to_int64())
+      for i in base..<out_end {
         let ae = out[i]
         let mut merged = ae.value
-        for be in b_scratch {
+        for j in b_base..<b_end {
+          let be = b_scratch[j]
           // Sample the control at the fragment start, so the value does not
           // depend on how long the query arc is.
           if be.part.contains(ae.part.begin) {
@@ -210,7 +213,7 @@ fn[A, B] merge_control_kernel(
         }
         out[i] = { whole: ae.whole, part: ae.part, value: merged, }
       }
-      b_scratch.clear()
+      b_scratch.truncate(b_base)
     },
     a.metadata.period,
     Opaque(children),
@@ -236,11 +239,13 @@ fn[A, B] merge_at_onset_kernel(
   let onset_scratch : Array[Event[B]] = []
   make_pat(
     fn(arc, out) {
-      in_arc_scratch.clear()
+      let in_arc_base = in_arc_scratch.length()
       b.query_into(arc, in_arc_scratch)
+      let in_arc_end = in_arc_scratch.length()
       let base = out.length()
       a.query_into(arc, out)
-      for i in base..<out.length() {
+      let out_end = out.length()
+      for i in base..<out_end {
         let ae = out[i]
         let onset = match ae.whole {
           Some(whole) => whole.begin
@@ -248,8 +253,9 @@ fn[A, B] merge_at_onset_kernel(
         }
         // A fragment that starts after its onset reads the onset's values,
         // from a span beginning there no wider than this query.
-        let candidates = if onset < arc.begin {
-          onset_scratch.clear()
+        let mut merged = ae.value
+        if onset < arc.begin {
+          let onset_base = onset_scratch.length()
           match
             arc.begin
             .checked_sub(onset)
@@ -264,22 +270,29 @@ fn[A, B] merge_at_onset_kernel(
             Some(end_) => b.query_into(TimeSpan(onset, end_), onset_scratch)
             None => ()
           }
-          onset_scratch
+          let onset_end = onset_scratch.length()
+          // Each step of the fold below is work admission bounds (ADR-0039).
+          probe_fold_steps((onset_end - onset_base).to_int64())
+          for j in onset_base..<onset_end {
+            let be = onset_scratch[j]
+            if be.part.contains(onset) {
+              merged = merge(merged, be.value)
+            }
+          }
+          onset_scratch.truncate(onset_base)
         } else {
-          in_arc_scratch
-        }
-        // Each step of the fold below is work admission bounds (ADR-0039).
-        probe_fold_steps(candidates.length().to_int64())
-        let mut merged = ae.value
-        for be in candidates {
-          if be.part.contains(onset) {
-            merged = merge(merged, be.value)
+          // Each step of the fold below is work admission bounds (ADR-0039).
+          probe_fold_steps((in_arc_end - in_arc_base).to_int64())
+          for j in in_arc_base..<in_arc_end {
+            let be = in_arc_scratch[j]
+            if be.part.contains(onset) {
+              merged = merge(merged, be.value)
+            }
           }
         }
         out[i] = { whole: ae.whole, part: ae.part, value: merged, }
       }
-      in_arc_scratch.clear()
-      onset_scratch.clear()
+      in_arc_scratch.truncate(in_arc_base)
     },
     a.metadata.period,
     Opaque(children),

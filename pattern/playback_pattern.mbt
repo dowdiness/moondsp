@@ -148,9 +148,11 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
   match self.material {
     Untracked(snapshot, scratch) =>
       if snapshot.entry_sourced.get(index) is Some(entry) {
-        scratch.clear()
+        let base = scratch.length()
         entry.source.query_into(arc, scratch)
-        for raw in scratch {
+        let end = scratch.length()
+        for i in base..<end {
+          let raw = scratch[i]
           if onsets_only {
             guard raw.whole is Some(whole) && window.contains(whole.begin) else {
               continue
@@ -180,13 +182,15 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
           }
           out.push(each(placed_event, value.scope, placed_controls, None))
         }
-        scratch.clear()
+        scratch.truncate(base)
       }
     Tracked(snapshot, scratch) =>
       if snapshot.entry_sourced.get(index) is Some(entry) {
-        scratch.clear()
+        let base = scratch.length()
         entry.source.query_into(arc, scratch)
-        for raw in scratch {
+        let end = scratch.length()
+        for i in base..<end {
+          let raw = scratch[i]
           if onsets_only {
             guard raw.whole is Some(whole) && window.contains(whole.begin) else {
               continue
@@ -202,7 +206,7 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
             each(placed_event, event.scope, placed_controls, Some(event)),
           )
         }
-        scratch.clear()
+        scratch.truncate(base)
       }
   }
 }

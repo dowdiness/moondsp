@@ -871,16 +871,18 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, Rational) -> B) -> Pat[B] {
   let scratch : Array[Event[A]] = []
   make_pat(
     fn(arc, out) {
-      scratch.clear()
+      let base = scratch.length()
       self.query_into(arc, scratch)
-      for event in scratch {
+      let end = scratch.length()
+      for i in base..<end {
+        let event = scratch[i]
         out.push({
           whole: event.whole,
           part: event.part,
           value: f(event.value, event.part.begin),
         })
       }
-      scratch.clear()
+      scratch.truncate(base)
     },
     self.metadata.period,
     body,
