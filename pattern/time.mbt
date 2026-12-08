@@ -8,8 +8,8 @@
 /// WHY `end_` not `end`: avoids potential keyword collision in MoonBit.
 #derive(Eq, Debug)
 pub struct TimeSpan {
-  begin : Rational
-  end_ : Rational
+  begin : @time.Rational
+  end_ : @time.Rational
 }
 
 ///|
@@ -18,17 +18,20 @@ pub impl Show for TimeSpan with fn output(self, logger) {
 }
 
 ///|
-pub fn TimeSpan::TimeSpan(begin : Rational, end_ : Rational) -> TimeSpan {
+pub fn TimeSpan::TimeSpan(
+  begin : @time.Rational,
+  end_ : @time.Rational,
+) -> TimeSpan {
   { begin, end_, }
 }
 
 ///|
-pub fn TimeSpan::duration(self : TimeSpan) -> Rational {
+pub fn TimeSpan::duration(self : TimeSpan) -> @time.Rational {
   self.end_ - self.begin
 }
 
 ///|
-pub fn TimeSpan::shift(self : TimeSpan, offset : Rational) -> TimeSpan {
+pub fn TimeSpan::shift(self : TimeSpan, offset : @time.Rational) -> TimeSpan {
   if offset.num == 0L {
     return self
   }
@@ -40,21 +43,21 @@ pub fn TimeSpan::shift(self : TimeSpan, offset : Rational) -> TimeSpan {
 /// `t / rate + origin` (`rate > 0`). Events and the buses they follow are
 /// placed with the same value, so they stay on one clock.
 pub struct Placement {
-  priv origin : Rational
-  priv rate : Rational
+  priv origin : @time.Rational
+  priv rate : @time.Rational
 }
 
 ///|
 pub fn Placement::Placement(
-  origin~ : Rational = Rational::from_int(0),
-  rate~ : Rational = Rational::from_int(1),
+  origin~ : @time.Rational = @time.Rational::from_int(0),
+  rate~ : @time.Rational = @time.Rational::from_int(1),
 ) -> Placement {
   { origin, rate, }
 }
 
 ///|
 fn Placement::is_identity(self : Placement) -> Bool {
-  self.origin.num == 0L && self.rate == Rational::from_int(1)
+  self.origin.num == 0L && self.rate == @time.Rational::from_int(1)
 }
 
 ///|
@@ -115,7 +118,7 @@ pub fn Placement::local_span(self : Placement, span : TimeSpan) -> TimeSpan {
 }
 
 ///|
-pub fn TimeSpan::contains(self : TimeSpan, time : Rational) -> Bool {
+pub fn TimeSpan::contains(self : TimeSpan, time : @time.Rational) -> Bool {
   self.begin <= time && time < self.end_
 }
 
@@ -141,9 +144,9 @@ pub fn TimeSpan::intersect(self : TimeSpan, other : TimeSpan) -> TimeSpan? {
 ///|
 pub fn TimeSpan::whole_cycles(self : TimeSpan) -> Array[TimeSpan] {
   let result : Array[TimeSpan] = []
-  let one = Rational::from_int(1)
+  let one = @time.Rational::from_int(1)
   // first cycle: cycle containing begin
-  let mut cycle_start = Rational(self.begin.floor(), 1L)
+  let mut cycle_start = @time.Rational(self.begin.floor(), 1L)
   while cycle_start < self.end_ {
     guard cycle_start.checked_add(one) is Some(cycle_end) else { break }
     let arc = TimeSpan(cycle_start, cycle_end)

@@ -34,8 +34,8 @@ surface:
 
 - **Upstream consumers**: Web editors (e.g. `web/live/`), REPLs, and live-coding
   interfaces pass text code directly to `mini`.
-- **Downstream dependencies**: [`pattern/`](../pattern/) provides `Pat`,
-  `Rational`, and `PatternDoc`; [`score/`](../score/) provides `ScoreEvent`; [`song/`](../song/) provides `Song`
+- **Downstream dependencies**: [`time/`](../time/) provides `Rational`; [`pattern/`](../pattern/) provides `Pat`
+  and `PatternDoc`; [`score/`](../score/) provides `ScoreEvent`; [`song/`](../song/) provides `Song`
   layouts; [`identity/`](../identity/) supplies node IDs for live-editing trees.
   `mini` has zero dependencies on audio buffers, DSP, or voice pools.
 
@@ -77,8 +77,8 @@ test "parse a layered mini pattern" {
     Err(message) => fail(message)
   }
   let cycle = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let events = pat.query(cycle)
 
@@ -213,7 +213,7 @@ test "parse song layout and tempo" {
   }
 
   assert_true(parsed.bpm() == Some(96.0))
-  assert_true(parsed.song().duration() == @pattern.Rational::from_int(4))
+  assert_true(parsed.song().duration() == @time.Rational::from_int(4))
 }
 ```
 

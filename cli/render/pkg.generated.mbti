@@ -5,10 +5,10 @@ import {
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
-  "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/sounds",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -33,7 +33,7 @@ pub fn NotPositive::message(Self) -> String
 pub(all) suberror RenderFailure {
   Unreadable(@check.UnreadableSource)
   Endless
-  PastTransport(@pattern.Rational)
+  PastTransport(@time.Rational)
   MissingSample(@score.Sample)
   UndecodableSample(@score.Sample, @flac.FlacError)
   UnusableSample(@score.Sample, @sounds.SampleRefused)

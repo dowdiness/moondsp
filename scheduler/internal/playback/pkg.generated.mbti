@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/scheduler/internal/model",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
 
@@ -26,11 +27,11 @@ pub fn PlaybackRun::query(Self, @pattern.TimeSpan) -> Array[PlaybackSourcedEvent
 pub struct PlaybackSnapshot {
   // private fields
 }
-pub fn PlaybackSnapshot::finite_end(Self) -> @pattern.Rational?
+pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
 pub fn[S] PlaybackSnapshot::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent]) -> Self
-pub fn PlaybackSnapshot::period(Self) -> @pattern.Rational?
+pub fn PlaybackSnapshot::period(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::query_events(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]]
 pub fn[C : @song.SongContent] PlaybackSnapshot::song(@song.Song[C], repeat? : Bool) -> Self
 
@@ -48,12 +49,12 @@ pub struct PlaybackState {
 pub fn PlaybackState::PlaybackState(grid~ : @transport.TickGrid) -> Self
 pub fn PlaybackState::commit_pending(Self, Int64, Int64) -> Unit
 pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
-pub fn PlaybackState::finite_end(Self) -> @pattern.Rational?
+pub fn PlaybackState::finite_end(Self) -> @time.Rational?
 pub fn PlaybackState::has_pending(Self) -> Bool
 pub fn PlaybackState::install_acceptance(Self, AcceptedRun) -> Unit
 pub fn PlaybackState::latest(Self) -> PlaybackSnapshot?
 pub fn PlaybackState::pending_entry_count(Self) -> Int32
-pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @pattern.Rational, material_limit~ : Int32) -> AcceptedRun?
+pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @time.Rational, material_limit~ : Int32) -> AcceptedRun?
 pub fn PlaybackState::queue(Self, PlaybackSnapshot) -> Unit
 pub fn PlaybackState::reset(Self) -> Unit
 pub fn PlaybackState::skipped_entry_count(Self) -> Int32

@@ -298,7 +298,7 @@ fn ceil_ticks(num : Int64, den : Int64, scale : Int64) -> Int64 {
 }
 
 ///|
-pub struct Reachable(@pattern.Rational)
+pub struct Reachable(@time.Rational)
 
 ///|
 const FASTEST_RATE : Int64 = 384000L
@@ -307,7 +307,7 @@ const FASTEST_RATE : Int64 = 384000L
 const FASTEST_SCALE : Int64 = FASTEST_RATE * 60000L * BEATS_PER_CYCLE
 
 ///|
-pub fn reachable(position : @pattern.Rational) -> Reachable? {
+pub fn reachable(position : @time.Rational) -> Reachable? {
   guard position.num >= 0L &&
     ceil_ticks(position.num, position.den, FASTEST_SCALE) >= 0L else {
     return None
@@ -336,11 +336,11 @@ pub struct Tick(Reachable)
 ///|
 pub fn TickGrid::at_or_after(
   self : TickGrid,
-  position : @pattern.Rational,
+  position : @time.Rational,
 ) -> Tick? {
   guard reachable(position) is Some(position) else { return None }
   let ticks = ceil_ticks(position.0.num, position.0.den, self.scale)
-  reachable(@pattern.Rational(ticks, self.scale)).map(position => Tick(position))
+  reachable(@time.Rational(ticks, self.scale)).map(position => Tick(position))
 }
 
 ///|
@@ -366,12 +366,12 @@ pub fn Clock::block_span(
   self : Clock,
   frames : BlockFrames,
   tempo? : Tempo,
-) -> @pattern.Rational {
+) -> @time.Rational {
   let milli = match tempo {
     Some(tempo) => tempo.milli
     None => self.tempo.milli
   }
-  @pattern.Rational(frames.count.to_int64() * milli, self.scale)
+  @time.Rational(frames.count.to_int64() * milli, self.scale)
 }
 
 ///|

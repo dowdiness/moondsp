@@ -284,8 +284,8 @@ fn PatternScheduler::process_block(
   let mut cursor = sample_begin
   if sounding is Some(run) {
     let arc = @pattern.TimeSpan(
-      @pattern.Rational(num, den),
-      @pattern.Rational(self.clock.position_num(), self.clock.position_den()),
+      @time.Rational(num, den),
+      @time.Rational(self.clock.position_num(), self.clock.position_den()),
     )
     let events = run.query(arc)
     if events.length() > 1 {

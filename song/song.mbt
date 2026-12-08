@@ -18,7 +18,7 @@ pub(all) suberror NegativeStart
 /// the parts before it end; one with a start may leave a gap or overlap.
 pub struct SongPart[C] {
   priv id : @identity.OccurrenceId
-  priv start : @pattern.Rational?
+  priv start : @time.Rational?
   priv section : Section[C]
 }
 
@@ -34,10 +34,10 @@ pub fn[C] SongPart::SongPart(
 /// A part starting at `start`, or `NegativeStart` before the song begins.
 pub fn[C] SongPart::at(
   id~ : @identity.OccurrenceId,
-  start~ : @pattern.Rational,
+  start~ : @time.Rational,
   section~ : Section[C],
 ) -> SongPart[C] raise NegativeStart {
-  guard start >= @pattern.Rational::from_int(0) else { raise NegativeStart }
+  guard start >= @time.Rational::from_int(0) else { raise NegativeStart }
   { id, start: Some(start), section, }
 }
 
@@ -71,14 +71,14 @@ pub fn[C] SectionOccurrence::span(
 ///|
 pub fn[C] SectionOccurrence::start(
   self : SectionOccurrence[C],
-) -> @pattern.Rational {
+) -> @time.Rational {
   self.span.begin
 }
 
 ///|
 pub fn[C] SectionOccurrence::end_(
   self : SectionOccurrence[C],
-) -> @pattern.Rational {
+) -> @time.Rational {
   self.span.end_
 }
 
@@ -89,7 +89,7 @@ pub fn[C] SectionOccurrence::end_(
 /// `entries` looks inside it.
 pub struct Song[C] {
   priv occurrences : Array[SectionOccurrence[C]]
-  priv duration : @pattern.Rational
+  priv duration : @time.Rational
 }
 
 ///|
@@ -102,7 +102,7 @@ pub fn[C] Song::Song(
   guard !parts.is_empty() else { raise EmptySong }
   let occurrences : Array[SectionOccurrence[C]] = []
   let ids : Map[String, Bool] = Map([])
-  let mut cursor = @pattern.Rational::from_int(0)
+  let mut cursor = @time.Rational::from_int(0)
   for part in parts {
     let id = part.id.value()
     if ids.contains(id) {
@@ -149,7 +149,7 @@ pub fn[C, D] Song::map(self : Song[C], f : (C) -> D raise?) -> Song[D] raise? {
 }
 
 ///|
-pub fn[C] Song::duration(self : Song[C]) -> @pattern.Rational {
+pub fn[C] Song::duration(self : Song[C]) -> @time.Rational {
   self.duration
 }
 
@@ -165,7 +165,7 @@ pub fn[C] Song::gap_spans(self : Song[C]) -> Array[@pattern.TimeSpan] {
   let spans = self.occurrences.map(occurrence => occurrence.span)
   spans.sort_by((left, right) => left.begin.compare(right.begin))
   let result : Array[@pattern.TimeSpan] = []
-  let mut cursor = @pattern.Rational::from_int(0)
+  let mut cursor = @time.Rational::from_int(0)
   for span in spans {
     if cursor < span.begin {
       result.push(@pattern.TimeSpan(cursor, span.begin))
@@ -246,12 +246,12 @@ pub fn[C] SongEntry::body(
 }
 
 ///|
-pub fn[C] SongEntry::start(self : SongEntry[C]) -> @pattern.Rational {
+pub fn[C] SongEntry::start(self : SongEntry[C]) -> @time.Rational {
   self.occurrence.start()
 }
 
 ///|
-pub fn[C] SongEntry::end_(self : SongEntry[C]) -> @pattern.Rational {
+pub fn[C] SongEntry::end_(self : SongEntry[C]) -> @time.Rational {
   self.occurrence.end_()
 }
 

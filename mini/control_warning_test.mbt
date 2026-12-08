@@ -1,6 +1,6 @@
 ///|
 fn check_window() -> @pattern.QueryWindow {
-  @pattern.QueryWindow::from_span(@pattern.Rational(1L, 750L)).unwrap()
+  @pattern.QueryWindow::from_span(@time.Rational(1L, 750L)).unwrap()
 }
 
 ///|

@@ -8,6 +8,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
   "moonbitlang/core/debug",
@@ -88,7 +89,7 @@ pub fn PatternScheduler::render_block(Self, @dsp.AudioBuffer, @dsp.AudioBuffer) 
 pub fn PatternScheduler::render_block_with_send(Self, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer) -> @transport.TimeOutOfRange?
 pub fn PatternScheduler::reset_transport(Self) -> Unit
 pub fn PatternScheduler::reset_transport_and_kill_notes(Self) -> Unit
-pub fn PatternScheduler::sample_at(Self, @pattern.Rational) -> Int64 raise @transport.TimeOutOfRange
+pub fn PatternScheduler::sample_at(Self, @time.Rational) -> Int64 raise @transport.TimeOutOfRange
 pub fn PatternScheduler::sample_counter(Self) -> Int64
 pub fn PatternScheduler::sample_rate(Self) -> @transport.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @transport.Tempo) -> Unit raise FitError
@@ -117,7 +118,7 @@ pub fn Playback::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 pub struct PlaybackSnapshot {
   // private fields
 }
-pub fn PlaybackSnapshot::finite_end(Self) -> @pattern.Rational?
+pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
 pub fn[S] PlaybackSnapshot::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent]) -> Self
@@ -130,7 +131,7 @@ pub struct PoolId {
 
 pub(all) enum SongEnd {
   Ahead
-  Reached(Int64, @pattern.Rational)
+  Reached(Int64, @time.Rational)
 }
 
 #derive(Eq, @debug.Debug)

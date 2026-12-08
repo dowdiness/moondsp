@@ -5,12 +5,12 @@ test "query costs cover phase edges full-cycle slots and future callbacks" {
     "chord(\"C G7\").jux(rev).gain(0.5)", "stack(note(\"60 64\").fast(3),note(\"67\").slow(2)).rev()",
   ]
   let starts = [
-    @pattern.Rational::from_int(0),
-    @pattern.Rational(999L, 1000L),
-    @pattern.Rational::from_int(999999),
-    @pattern.Rational::from_int(1000000),
+    @time.Rational::from_int(0),
+    @time.Rational(999L, 1000L),
+    @time.Rational::from_int(999999),
+    @time.Rational::from_int(1000000),
   ]
-  let widths = [@pattern.Rational(1L, 1000L), @pattern.Rational(1L, 8L)]
+  let widths = [@time.Rational(1L, 1000L), @time.Rational(1L, 8L)]
   for source in sources {
     let doc = parse_doc(source).unwrap()
     let pat = doc.lower().pat()
@@ -130,12 +130,12 @@ test "generated transform compositions respect their query cost and preserve out
     ".gate(0.5)", ".lpf(1200,0.7)",
   ]
   let starts = [
-    @pattern.Rational(-1L, 16L),
-    @pattern.Rational(999L, 1000L),
-    @pattern.Rational::from_int(3),
-    @pattern.Rational::from_int(1000000),
+    @time.Rational(-1L, 16L),
+    @time.Rational(999L, 1000L),
+    @time.Rational::from_int(3),
+    @time.Rational::from_int(1000000),
   ]
-  let widths = [@pattern.Rational(1L, 1000L), @pattern.Rational(1L, 8L)]
+  let widths = [@time.Rational(1L, 1000L), @time.Rational(1L, 8L)]
   for atom in atoms {
     for first in transforms {
       for second in transforms {
@@ -143,9 +143,7 @@ test "generated transform compositions respect their query cost and preserve out
         let ordinary = parse(source).unwrap()
         let bounded = parse_play_source(
           source,
-          query_window=@pattern.QueryWindow::from_span(
-            @pattern.Rational(1L, 8L),
-          ).unwrap(),
+          query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 8L)).unwrap(),
         ).unwrap()
         guard bounded.body() is Pattern(doc) else { fail("expected pattern") }
         let snapshot = doc.lower()
@@ -170,7 +168,7 @@ test "generated transform compositions respect their query cost and preserve out
 
 ///|
 test "sequential song sections are admitted one occurrence at a time" {
-  let window = @pattern.QueryWindow::from_span(@pattern.Rational::from_int(1)).unwrap()
+  let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   let sections = [
     for name in ["bd", "sd", "hh", "cp", "oh"] => {
       "section(\"\{name}\",4,s(\"\{name}*64\"))"
@@ -223,7 +221,7 @@ test "sequential song sections are admitted one occurrence at a time" {
 ///|
 /// The 2/45-cycle window these admission bounds are calibrated against.
 fn calibrated_window() -> @pattern.QueryWindow {
-  @pattern.QueryWindow::from_span(@pattern.Rational(2L, 45L)).unwrap()
+  @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
 }
 
 ///|
@@ -242,8 +240,8 @@ test "nested and flat spellings of the same events get the same event bound" {
   let nested_doc = parse_doc(nested).unwrap()
   let flat_doc = parse_doc(flat).unwrap()
   let span = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(4),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(4),
   )
   assert_eq(
     nested_doc.lower().pat().query(span).map(admission_event_text),
@@ -272,7 +270,7 @@ test "a repeating song of nested arpeggios plays and an alias DAG does not" {
   let body = "stack(" + parts.join(",") + ")"
   let song = "song(section(\"a\",4,\{body}),section(\"b\",4,\{body})," +
     "part(\"a1\",\"a\"),part(\"b1\",\"b\")).repeat()"
-  let window = @pattern.QueryWindow::from_span(@pattern.Rational(1L, 90L)).unwrap()
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   assert_true(parse_play_source(song, query_window=window) is Ok(_))
   // Each definition doubles the one before: 2^40 events per cycle.
   let dag = StringBuilder()
@@ -302,7 +300,7 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
   ]
   let windows = [
     calibrated_window(),
-    @pattern.QueryWindow::from_span(@pattern.Rational::from_int(1)).unwrap(),
+    @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap(),
   ]
   @qc.quick_check(
     @qc.forall(@cqc.elements(texts).zip(@cqc.int_range(0, windows.length())), t => {
@@ -361,8 +359,8 @@ test "chained gain MergeControl admits and lowers without bus explosion" {
     .pat()
     .query(
       @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(1),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(1),
       ),
     )
   assert_eq(events.length(), 1)
@@ -655,9 +653,7 @@ test "ten-to-twelve layer multi-section songs are admitted while pathological so
       #|  part("p6", "north")
       #|)
     )
-  let browser_window = @pattern.QueryWindow::from_span(
-    @pattern.Rational(1L, 90L),
-  ).unwrap()
+  let browser_window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   for window in [browser_window, calibrated_window()] {
     assert_true(parse_play_source(song_11, query_window=window) is Ok(_))
     assert_true(
@@ -704,14 +700,14 @@ test "ten-to-twelve layer multi-section songs are admitted while pathological so
 
 ///|
 test "exact_arrangement_peak handles half-open boundary ties and 128 repeating occurrences" {
-  let w = @pattern.Rational::from_int(1)
+  let w = @time.Rational::from_int(1)
   // [0, 1) and [2, 3) with window_span = 1: open_start(B) = 2 - 1 = 1 == end_(A).
   // No half-open window [t, t + 1) can intersect both, so peak is 150, not 300.
   let separated : Array[OccurrenceCost] = [
     {
       section_name: Some("a"),
-      start: @pattern.Rational::from_int(0),
-      end_: @pattern.Rational::from_int(1),
+      start: @time.Rational::from_int(0),
+      end_: @time.Rational::from_int(1),
       events: 150.0,
       work: 1000.0,
       depth: 4,
@@ -719,20 +715,15 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
     },
     {
       section_name: Some("b"),
-      start: @pattern.Rational::from_int(2),
-      end_: @pattern.Rational::from_int(3),
+      start: @time.Rational::from_int(2),
+      end_: @time.Rational::from_int(3),
       events: 150.0,
       work: 1000.0,
       depth: 4,
       magnitude: 1.0,
     },
   ]
-  guard exact_arrangement_peak(
-      separated,
-      @pattern.Rational::from_int(3),
-      false,
-      w,
-    )
+  guard exact_arrangement_peak(separated, @time.Rational::from_int(3), false, w)
     is Some(((peak_events, _), (peak_work, _))) else {
     fail("expected exact peak")
   }
@@ -742,8 +733,8 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
   // at most 2 adjacent occurrences overlap any window (including wrap-around).
   let many = Array::makei(128, i => {
     section_name: Some("s\{i}"),
-    start: @pattern.Rational::from_int(i),
-    end_: @pattern.Rational::from_int(i + 1),
+    start: @time.Rational::from_int(i),
+    end_: @time.Rational::from_int(i + 1),
     events: 10.0,
     work: 50.0,
     depth: 4,
@@ -751,9 +742,9 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
   })
   guard exact_arrangement_peak(
       many,
-      @pattern.Rational::from_int(128),
+      @time.Rational::from_int(128),
       true,
-      @pattern.Rational(1L, 90L),
+      @time.Rational(1L, 90L),
     )
     is Some(((many_events, _), (many_work, _))) else {
     fail("expected exact peak for 128 repeating occurrences")

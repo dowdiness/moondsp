@@ -188,7 +188,7 @@ fn project_controls(
   value : ControlMap,
   bindings : FixedArray[BusBinding],
   buses : Array[ControlBus],
-  time : Rational,
+  time : @time.Rational,
 ) -> ControlMap {
   guard bindings.length() > 0 else { return value }
   let values : Map[@control.Control, Double] = Map([])
@@ -254,7 +254,7 @@ fn Controls::lowered(
   own : ControlMap,
   bindings : FixedArray[BusBinding],
   buses : Array[ControlBus],
-  onset : Rational,
+  onset : @time.Rational,
 ) -> Controls {
   if bindings.is_empty() {
     return Controls::fixed(own)
@@ -309,7 +309,7 @@ pub fn Controls::placed(self : Controls, placement : Placement) -> Controls {
 /// Checked `Controls::on_playback_clock`, returning `None` on `Int64` overflow.
 fn Controls::checked_on_playback_clock(
   self : Controls,
-  origin : Rational,
+  origin : @time.Rational,
 ) -> Controls? {
   if self.bindings.is_empty() {
     return Some(self)
@@ -325,7 +325,7 @@ fn Controls::checked_on_playback_clock(
 /// starts at `origin`, as playback moves the material's events.
 pub fn Controls::on_playback_clock(
   self : Controls,
-  origin : Rational,
+  origin : @time.Rational,
 ) -> Controls {
   if self.bindings.is_empty() {
     return self
@@ -338,13 +338,13 @@ pub fn Controls::on_playback_clock(
 /// Where the clock of the material that dispatched this event starts on the
 /// event's clock: time `t` is material time `(t - material_origin) ×
 /// material_rate`, for a song, song time.
-pub fn Controls::material_origin(self : Controls) -> Rational {
+pub fn Controls::material_origin(self : Controls) -> @time.Rational {
   self.material.origin
 }
 
 ///|
 /// Material cycles per cycle of this event's clock; see `material_origin`.
-pub fn Controls::material_rate(self : Controls) -> Rational {
+pub fn Controls::material_rate(self : Controls) -> @time.Rational {
   self.material.rate
 }
 
@@ -419,7 +419,7 @@ priv enum BusSignal {
   /// material entered, `f(t − delay, before)` (ADR-0025). `duration` is the
   /// active span in local cycles after which `f` holds its end value, when
   /// finite.
-  Once((Double, Bool) -> Double, Rational, Rational?)
+  Once((Double, Bool) -> Double, @time.Rational, @time.Rational?)
   /// Each piece of the map reads its child (one per slot) at the mapped
   /// time; a silent slot's child is `Absent`.
   Mapped(TimeMap, Array[BusSignal])
@@ -678,7 +678,7 @@ pub fn ControlTrace::placed(
 /// The value at `time`, as a voice following this trace reads it.
 pub fn ControlTrace::value_at(
   self : ControlTrace,
-  time : Rational,
+  time : @time.Rational,
 ) -> @control.ControlValue {
   self.signal.eval(time.num, time.den, false)
 }
@@ -687,7 +687,7 @@ pub fn ControlTrace::value_at(
 /// The value just before `time`: its limit from below.
 pub fn ControlTrace::value_before(
   self : ControlTrace,
-  time : Rational,
+  time : @time.Rational,
 ) -> @control.ControlValue {
   self.signal.eval(time.num, time.den, true)
 }
@@ -704,10 +704,10 @@ pub fn ControlTrace::period(self : ControlTrace) -> Period? {
 /// The cycle at which a trace containing a one-shot signal finishes its
 /// one-shot change (at least 0), when finite. `None` when the trace has no
 /// one-shot signal or contains an unbounded signal.
-pub fn ControlTrace::change_end(self : ControlTrace) -> Rational? {
+pub fn ControlTrace::change_end(self : ControlTrace) -> @time.Rational? {
   match self.signal.signal_span() {
     Finite(end) | Mixed(end, _) =>
-      Some(if end.num > 0L { end } else { Rational::from_int(0) })
+      Some(if end.num > 0L { end } else { @time.Rational::from_int(0) })
     Constant | Periodic(_) | Unbounded => None
   }
 }
@@ -730,14 +730,14 @@ pub fn ControlTrace::tail_period(self : ControlTrace) -> Period? {
 priv enum SignalSpan {
   Constant
   Periodic(Period)
-  Finite(Rational)
-  Mixed(Rational, Period)
+  Finite(@time.Rational)
+  Mixed(@time.Rational, Period)
   Unbounded
 }
 
 ///|
 fn SignalSpan::combine(self : SignalSpan, other : SignalSpan) -> SignalSpan {
-  fn max_r(a : Rational, b : Rational) -> Rational {
+  fn max_r(a : @time.Rational, b : @time.Rational) -> @time.Rational {
     if a >= b {
       a
     } else {
@@ -770,8 +770,10 @@ fn SignalSpan::combine(self : SignalSpan, other : SignalSpan) -> SignalSpan {
 }
 
 ///|
-fn ceil_cycle(end : Rational) -> Rational {
-  Rational(end.ceil(), 1L)
+fn ceil_cycle(end : @time.Rational) -> @time.Rational {
+  let quotient = end.num / end.den
+  let ceil = if end.num % end.den > 0L { quotient + 1L } else { quotient }
+  @time.Rational(ceil, 1L)
 }
 
 ///|
@@ -794,7 +796,7 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
       match map {
         Affine(scale, offset) => {
           guard scale.num > 0L else { return Unbounded }
-          fn map_end(end : Rational) -> Rational? {
+          fn map_end(end : @time.Rational) -> @time.Rational? {
             end.checked_sub(offset).bind(diff => diff.checked_div(scale))
           }
           fn map_period(p : Period) -> Period? {
@@ -911,7 +913,7 @@ fn BusSignal::has_once(self : BusSignal) -> Bool {
 /// for its children. A cycle map keeps it, because the delay is a whole
 /// number of the material's periods, so a whole number of cycles there, and
 /// shifting a cycle map's input by whole cycles shifts its output the same.
-fn BusSignal::delayed(self : BusSignal, delay : Rational) -> BusSignal {
+fn BusSignal::delayed(self : BusSignal, delay : @time.Rational) -> BusSignal {
   match self {
     Once(f, before, duration) =>
       match before.checked_add(delay) {
@@ -1085,4 +1087,34 @@ fn[A : WithControls] compile_signal(
     | Jux(_, _, _)
     | MergeValues(_, _) => raise UnsupportedControl(id)
   }
+}
+
+///|
+fn abs_u64(v : Int64) -> UInt64 {
+  if v < 0L {
+    0UL - v.reinterpret_as_uint64()
+  } else {
+    v.reinterpret_as_uint64()
+  }
+}
+
+///|
+fn gcd_u64(a : UInt64, b : UInt64) -> UInt64 {
+  let mut x = a
+  let mut y = b
+  while y != 0UL {
+    let t = y
+    y = x % y
+    x = t
+  }
+  x
+}
+
+///|
+fn gcd(a : Int64, b : Int64) -> Int64 {
+  let g = gcd_u64(abs_u64(a), abs_u64(b))
+  if g > 9223372036854775807UL {
+    abort("Rational: Int64 overflow")
+  }
+  g.reinterpret_as_int64()
 }

@@ -18,11 +18,11 @@ test "named entry identities survive reordering and unchanged material stays unc
   assert_false(a[1].same_content(b[0]))
   assert_true(
     a[0].entry_period().map(p => p.cycles()) ==
-    Some(@pattern.Rational::from_int(3)),
+    Some(@time.Rational::from_int(3)),
   )
   assert_true(
     a[1].entry_period().map(p => p.cycles()) ==
-    Some(@pattern.Rational::from_int(4)),
+    Some(@time.Rational::from_int(4)),
   )
 }
 
@@ -30,8 +30,7 @@ test "named entry identities survive reordering and unchanged material stays unc
 test "silent, filtered and transformed materials retain their entry period" {
   let pat = @mini.parse("note(\"60\").slow(8).degradeBy(1).gain(0.2)").unwrap()
   assert_true(
-    pat.entry_period().map(p => p.cycles()) ==
-    Some(@pattern.Rational::from_int(8)),
+    pat.entry_period().map(p => p.cycles()) == Some(@time.Rational::from_int(8)),
   )
   assert_true(
     pat.filter_map(_ => None).entry_period().map(p => p.cycles()) ==
@@ -74,8 +73,8 @@ test "envelope seconds change content without stretching the source period" {
   )
   assert_false(base.same_content(shaped))
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(3),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(3),
   )
   let original = base.query(arc)
   let events = shaped.query(arc)
@@ -113,8 +112,8 @@ test "song section entries keep their binding addresses across reordering" {
 ///|
 test "a transformed silent layer leaves its stacked sibling playing" {
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(2),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(2),
   )
   for silent in [".every(2, fast(2))", ".jux(rev)", ".degradeBy(0.5)", ".rev()"] {
     let snapshot = @mini.parse_snapshot(

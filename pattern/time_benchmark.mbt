@@ -1,8 +1,8 @@
 ///|
-fn time_bench_rationals() -> Array[Rational] {
+fn time_bench_rationals() -> Array[@time.Rational] {
   [
     for i in 0..<128 => {
-      Rational(
+      @time.Rational(
         (i * 7919 % 100003 - 50001).to_int64(),
         (i * 3571 % 997 + 1).to_int64(),
       )
@@ -15,11 +15,14 @@ test "bench/pattern-time/rational-identities" (b : @bench.T) {
   let values = time_bench_rationals()
   let other_values = [
     for i in 0..<values.length() => {
-      Rational((i * 4567 % 997 + 1).to_int64(), (i * 1237 % 991 + 1).to_int64())
+      @time.Rational(
+        (i * 4567 % 997 + 1).to_int64(),
+        (i * 1237 % 991 + 1).to_int64(),
+      )
     }
   ]
-  let zeros = [ for _ in 0..<values.length() => Rational::from_int(0) ]
-  let ones = [ for _ in 0..<values.length() => Rational::from_int(1) ]
+  let zeros = [ for _ in 0..<values.length() => @time.Rational::from_int(0) ]
+  let ones = [ for _ in 0..<values.length() => @time.Rational::from_int(1) ]
 
   b.bench(name="add_zero", fn() {
     let mut checksum = 0L
@@ -76,13 +79,13 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
   let spans = [
     for i in 0..<128 => {
       TimeSpan(
-        Rational((i * 17).to_int64(), 23L),
-        Rational((i * 17 + 11).to_int64(), 23L),
+        @time.Rational((i * 17).to_int64(), 23L),
+        @time.Rational((i * 17 + 11).to_int64(), 23L),
       )
     }
   ]
-  let zero = Rational::from_int(0)
-  let offset = Rational(7L, 13L)
+  let zero = @time.Rational::from_int(0)
+  let offset = @time.Rational(7L, 13L)
   let events = [
     for i in 0..<spans.length() => {
       {
@@ -99,16 +102,16 @@ test "bench/pattern-time/shift-intersection-identities" (b : @bench.T) {
   let containers = [
     for i in 0..<spans.length() => {
       TimeSpan(
-        Rational((i * 17 - 1).to_int64(), 23L),
-        Rational((i * 17 + 12).to_int64(), 23L),
+        @time.Rational((i * 17 - 1).to_int64(), 23L),
+        @time.Rational((i * 17 + 12).to_int64(), 23L),
       )
     }
   ]
   let overlaps = [
     for i in 0..<spans.length() => {
       TimeSpan(
-        Rational((i * 17 + 5).to_int64(), 23L),
-        Rational((i * 17 + 15).to_int64(), 23L),
+        @time.Rational((i * 17 + 5).to_int64(), 23L),
+        @time.Rational((i * 17 + 15).to_int64(), 23L),
       )
     }
   ]

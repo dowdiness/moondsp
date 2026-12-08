@@ -39,7 +39,7 @@ pub fn[C] SectionLayer::content(self : SectionLayer[C]) -> C {
 /// together, in order.
 pub struct Section[C] {
   priv id : @identity.SectionId
-  priv length_cycles : @pattern.Rational
+  priv length_cycles : @time.Rational
   priv rate : @pattern.TimeScale
   priv layers : Array[SectionLayer[C]]
 }
@@ -50,7 +50,7 @@ pub struct Section[C] {
 /// share an id.
 pub fn[C] Section::Section(
   id~ : @identity.SectionId,
-  length_cycles~ : @pattern.Rational,
+  length_cycles~ : @time.Rational,
   rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
   layers~ : Array[SectionLayer[C]],
 ) -> Section[C] raise SectionBuildError {
@@ -86,7 +86,7 @@ pub fn[C] Section::id(self : Section[C]) -> @identity.SectionId {
 }
 
 ///|
-pub fn[C] Section::length_cycles(self : Section[C]) -> @pattern.Rational {
+pub fn[C] Section::length_cycles(self : Section[C]) -> @time.Rational {
   self.length_cycles
 }
 

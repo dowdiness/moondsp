@@ -204,7 +204,7 @@ pub fn Playback::replace(self : Playback) -> Unit raise ReplaceError {
   }
   guard owner.playback_state.prepare_acceptance(
       self.snapshot.raw,
-      @pattern.Rational(owner.clock.position_num(), owner.clock.position_den()),
+      @time.Rational(owner.clock.position_num(), owner.clock.position_den()),
       material_limit=self.material_limit,
     )
     is Some(proposed) else {
@@ -217,7 +217,7 @@ pub fn Playback::replace(self : Playback) -> Unit raise ReplaceError {
 ///|
 pub fn PatternScheduler::sample_at(
   self : PatternScheduler,
-  position : @pattern.Rational,
+  position : @time.Rational,
 ) -> Int64 raise @transport.TimeOutOfRange {
   guard @transport.reachable(position) is Some(position) else {
     raise @transport.TimeOutOfRange
@@ -263,7 +263,7 @@ pub(all) enum SongEnd {
   /// It has no finite end, or the transport has not reached it.
   Ahead
   /// The transport reached the end, at this sample and musical position.
-  Reached(Int64, @pattern.Rational)
+  Reached(Int64, @time.Rational)
 }
 
 ///|

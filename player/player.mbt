@@ -57,7 +57,7 @@ pub fn Player::block_size(self : Player) -> Int32 {
 pub fn Player::sample_at(
   self : Player,
   score : Score,
-  position : @pattern.Rational,
+  position : @time.Rational,
 ) -> Int64? {
   let clock = @transport.Clock::at_start(
     score.tempo,

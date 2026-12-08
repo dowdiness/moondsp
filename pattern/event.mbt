@@ -17,7 +17,7 @@ pub struct Event[A] {
 }
 
 ///|
-pub fn[A] Event::shift(self : Event[A], offset : Rational) -> Event[A] {
+pub fn[A] Event::shift(self : Event[A], offset : @time.Rational) -> Event[A] {
   if offset.num == 0L {
     return self
   }

@@ -4,6 +4,7 @@ import {
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/scheduler/internal/model",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
 }
 

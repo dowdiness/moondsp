@@ -11,5 +11,6 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 } for "test"

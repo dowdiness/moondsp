@@ -283,8 +283,8 @@ fn notation_projection_events(
   match compiled {
     Pattern(snapshot) => {
       let arc = @pattern.TimeSpan(
-        @pattern.Rational::from_int(0),
-        @pattern.Rational::from_int(span),
+        @time.Rational::from_int(0),
+        @time.Rational::from_int(span),
       )
       let queried = snapshot.query(arc)
       guard queried.length() <= 256 else {

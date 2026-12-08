@@ -36,8 +36,8 @@ test "wire roundtrip preserves named routes and frozen source identity" {
   }
   assert_eq(decoded.encode_wire(), input.encode_wire())
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let expected = before.query(arc)
   let actual = wire_test_snapshot(decoded).query(arc)
@@ -147,8 +147,8 @@ test "wire validates safe integers versions and input bounds" {
 test "wire preserves rotated source epochs independently of document versions" {
   let text = "let tone = note(\"60\"); tone"
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   for
     interruption in [

@@ -1146,12 +1146,12 @@ fn loom_mini_apply_method_chain(
   let doc = for call_ir in methods; doc = base_doc {
     match call_ir {
       FastMethod(factor) =>
-        match builder.fast(doc, @pattern.Rational::from_int(factor)) {
+        match builder.fast(doc, @time.Rational::from_int(factor)) {
           Ok(next) => continue next
           Err(msg) => return Err(msg)
         }
       SlowMethod(factor) =>
-        match builder.slow(doc, @pattern.Rational::from_int(factor)) {
+        match builder.slow(doc, @time.Rational::from_int(factor)) {
           Ok(next) => continue next
           Err(msg) => return Err(msg)
         }
@@ -1203,9 +1203,9 @@ fn loom_mini_callback_transform(
 ) -> @pattern.TimeTransform {
   match callback {
     FastCallback(factor) =>
-      @pattern.TimeTransform::Fast(@pattern.Rational::from_int(factor))
+      @pattern.TimeTransform::Fast(@time.Rational::from_int(factor))
     SlowCallback(factor) =>
-      @pattern.TimeTransform::Slow(@pattern.Rational::from_int(factor))
+      @pattern.TimeTransform::Slow(@time.Rational::from_int(factor))
     RevCallback => @pattern.TimeTransform::Reverse
   }
 }
@@ -1281,12 +1281,12 @@ fn loom_mini_apply_postfixes(
   let doc = for postfix in postfixes; doc = base_doc {
     match postfix {
       StarPostfix(factor) =>
-        match builder.fast(doc, @pattern.Rational::from_int(factor)) {
+        match builder.fast(doc, @time.Rational::from_int(factor)) {
           Ok(next) => continue next
           Err(msg) => return Err(msg)
         }
       SlowPostfix(factor) =>
-        match builder.slow(doc, @pattern.Rational::from_int(factor)) {
+        match builder.slow(doc, @time.Rational::from_int(factor)) {
           Ok(next) => continue next
           Err(msg) => return Err(msg)
         }
@@ -1353,7 +1353,7 @@ priv struct LoomSongPartSpec {
   id : @identity.OccurrenceId?
   name : String
   section_name : String
-  start : @pattern.Rational?
+  start : @time.Rational?
 }
 
 ///|
@@ -1644,7 +1644,7 @@ fn loom_song_collect_fill(
 ///|
 fn loom_song_optional_start(
   node : @seam.SyntaxNode,
-) -> Result[@pattern.Rational?, String] {
+) -> Result[@time.Rational?, String] {
   match node.direct_children_of_kind(SongRationalNode.to_raw()) {
     [rational, ..] =>
       match loom_song_rational_value(rational) {
@@ -1695,7 +1695,7 @@ fn loom_song_string_value(
 ///|
 fn loom_song_rational_value(
   node : @seam.SyntaxNode,
-) -> Result[@pattern.Rational, String] {
+) -> Result[@time.Rational, String] {
   let numbers = node.direct_tokens_of_kind(NumberToken.to_raw())
   match numbers {
     [num] => {
@@ -1703,7 +1703,7 @@ fn loom_song_rational_value(
         Ok(n) => n
         Err(_) => return Err("loom song expected an integer")
       }
-      Ok(@pattern.Rational(Int64::from_int(n), 1L))
+      Ok(@time.Rational(Int64::from_int(n), 1L))
     }
     [num, den] => {
       let n = match loom_mini_parse_int(num.text()) {
@@ -1717,7 +1717,7 @@ fn loom_song_rational_value(
       if d == 0 {
         return Err("loom song denominator cannot be zero")
       }
-      Ok(@pattern.Rational(Int64::from_int(n), Int64::from_int(d)))
+      Ok(@time.Rational(Int64::from_int(n), Int64::from_int(d)))
     }
     _ => Err("loom song expected a rational")
   }

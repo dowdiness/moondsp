@@ -5,6 +5,7 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
 
@@ -41,10 +42,10 @@ pub fn SongBuildError::to_repr(Self) -> @debug.Repr
 pub struct Section[C] {
   // private fields
 }
-pub fn[C] Section::Section(id~ : @identity.SectionId, length_cycles~ : @pattern.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
+pub fn[C] Section::Section(id~ : @identity.SectionId, length_cycles~ : @time.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
 pub fn[C] Section::id(Self[C]) -> @identity.SectionId
 pub fn[C] Section::layers(Self[C]) -> ArrayView[SectionLayer[C]]
-pub fn[C] Section::length_cycles(Self[C]) -> @pattern.Rational
+pub fn[C] Section::length_cycles(Self[C]) -> @time.Rational
 pub fn[C] Section::rate(Self[C]) -> @pattern.TimeScale
 
 pub struct SectionLayer[C] {
@@ -57,17 +58,17 @@ pub fn[C] SectionLayer::id(Self[C]) -> @identity.SectionLayerId
 pub struct SectionOccurrence[C] {
   // private fields
 }
-pub fn[C] SectionOccurrence::end_(Self[C]) -> @pattern.Rational
+pub fn[C] SectionOccurrence::end_(Self[C]) -> @time.Rational
 pub fn[C] SectionOccurrence::id(Self[C]) -> @identity.OccurrenceId
 pub fn[C] SectionOccurrence::section(Self[C]) -> Section[C]
 pub fn[C] SectionOccurrence::span(Self[C]) -> @pattern.TimeSpan
-pub fn[C] SectionOccurrence::start(Self[C]) -> @pattern.Rational
+pub fn[C] SectionOccurrence::start(Self[C]) -> @time.Rational
 
 pub struct Song[C] {
   // private fields
 }
 pub fn[C] Song::Song(parts~ : Array[SongPart[C]]) -> Self[C] raise SongBuildError
-pub fn[C] Song::duration(Self[C]) -> @pattern.Rational
+pub fn[C] Song::duration(Self[C]) -> @time.Rational
 pub fn[C : SongContent] Song::entries(Self[C]) -> Array[SongEntry[C]]
 pub fn[C] Song::gap_spans(Self[C]) -> Array[@pattern.TimeSpan]
 pub fn[C, D] Song::map(Self[C], (C) -> D raise?) -> Self[D] raise?
@@ -79,10 +80,10 @@ pub struct SongEntry[C] {
 pub fn[C] SongEntry::body(Self[C]) -> @pattern.Pat[@score.ScoreEvent]
 pub fn[C] SongEntry::content(Self[C]) -> C
 pub fn[C] SongEntry::content_entry(Self[C]) -> Int32
-pub fn[C] SongEntry::end_(Self[C]) -> @pattern.Rational
+pub fn[C] SongEntry::end_(Self[C]) -> @time.Rational
 pub fn[C] SongEntry::origin(Self[C]) -> SongEventOrigin
 pub fn[C] SongEntry::placement(Self[C]) -> @pattern.Placement
-pub fn[C] SongEntry::start(Self[C]) -> @pattern.Rational
+pub fn[C] SongEntry::start(Self[C]) -> @time.Rational
 
 #derive(Eq, @debug.Debug)
 pub struct SongEventOrigin {
@@ -99,7 +100,7 @@ pub struct SongPart[C] {
   // private fields
 }
 pub fn[C] SongPart::SongPart(id~ : @identity.OccurrenceId, section~ : Section[C]) -> Self[C]
-pub fn[C] SongPart::at(id~ : @identity.OccurrenceId, start~ : @pattern.Rational, section~ : Section[C]) -> Self[C] raise NegativeStart
+pub fn[C] SongPart::at(id~ : @identity.OccurrenceId, start~ : @time.Rational, section~ : Section[C]) -> Self[C] raise NegativeStart
 
 // Type aliases
 

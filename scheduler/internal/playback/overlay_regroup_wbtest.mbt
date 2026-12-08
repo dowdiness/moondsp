@@ -31,8 +31,8 @@ test "regrouping overlay keeps material clocks and publishes current provenance"
   assert_false(edited.has_pending())
   assert_eq(notes(edited, 1, 8), notes(control, 1, 8))
   let arc = @pattern.TimeSpan(
-    @pattern.Rational::from_int(1),
-    @pattern.Rational::from_int(2),
+    @time.Rational::from_int(1),
+    @time.Rational::from_int(2),
   )
   let events = edited.query_active_sourced_events(arc)
   for event in events {

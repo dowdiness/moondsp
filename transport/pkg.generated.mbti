@@ -2,12 +2,12 @@
 package "dowdiness/moondsp/transport"
 
 import {
-  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn reachable(@pattern.Rational) -> Reachable?
+pub fn reachable(@time.Rational) -> Reachable?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -62,7 +62,7 @@ pub struct Clock {
 pub fn Clock::advance(Self, UInt32) -> TimeOutOfRange?
 pub fn Clock::at_start(Tempo, SampleRate) -> Self
 pub fn Clock::begin_block(Self, BlockFrames) -> TimeOutOfRange?
-pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @pattern.Rational
+pub fn Clock::block_span(Self, BlockFrames, tempo? : Tempo) -> @time.Rational
 pub fn Clock::grid(Self) -> TickGrid
 pub fn Clock::has_reached(Self, Reachable) -> Bool
 pub fn Clock::is_running(Self) -> Bool
@@ -76,7 +76,7 @@ pub fn Clock::start(Self) -> Unit
 pub fn Clock::stop(Self) -> Unit
 pub fn Clock::tempo(Self) -> Tempo
 
-pub struct Reachable(@pattern.Rational)
+pub struct Reachable(@time.Rational)
 
 pub struct SampleRate {
   // private fields
@@ -144,7 +144,7 @@ pub struct Tick(Reachable)
 pub struct TickGrid {
   // private fields
 }
-pub fn TickGrid::at_or_after(Self, @pattern.Rational) -> Tick?
+pub fn TickGrid::at_or_after(Self, @time.Rational) -> Tick?
 
 // Type aliases
 

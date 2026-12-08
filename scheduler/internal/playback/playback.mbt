@@ -67,16 +67,16 @@ priv struct SongMaterial {
 
 ///|
 priv enum SongEnding {
-  Repeats(@pattern.Rational)
-  Ends(@pattern.Rational)
+  Repeats(@time.Rational)
+  Ends(@time.Rational)
 }
 
 ///|
 /// Where one occurrence of a song plays.
 priv struct OccurrenceSpan {
   id : @identity.OccurrenceId
-  start : @pattern.Rational
-  end_ : @pattern.Rational
+  start : @time.Rational
+  end_ : @time.Rational
 }
 
 ///|
@@ -120,7 +120,7 @@ pub fn PlaybackSnapshot::is_song(self : PlaybackSnapshot) -> Bool {
 
 ///|
 /// How long one repetition lasts, for a song that repeats.
-pub fn PlaybackSnapshot::period(self : PlaybackSnapshot) -> @pattern.Rational? {
+pub fn PlaybackSnapshot::period(self : PlaybackSnapshot) -> @time.Rational? {
   match self.arrangement {
     Song({ ending: Repeats(period), .. }) => Some(period)
     _ => None
@@ -129,9 +129,7 @@ pub fn PlaybackSnapshot::period(self : PlaybackSnapshot) -> @pattern.Rational? {
 
 ///|
 /// Where a song that does not repeat ends.
-pub fn PlaybackSnapshot::finite_end(
-  self : PlaybackSnapshot,
-) -> @pattern.Rational? {
+pub fn PlaybackSnapshot::finite_end(self : PlaybackSnapshot) -> @time.Rational? {
   match self.arrangement {
     Song({ ending: Ends(end_), .. }) => Some(end_)
     _ => None
@@ -179,7 +177,7 @@ pub fn PlaybackSnapshot::material_count(self : PlaybackSnapshot) -> Int32 {
 ///|
 fn SongMaterial::checked_cycle_at(
   self : SongMaterial,
-  now : @pattern.Rational,
+  now : @time.Rational,
 ) -> Int64? {
   match self.ending {
     Repeats(period) => now.checked_div(period).map(q => q.floor())
@@ -188,10 +186,7 @@ fn SongMaterial::checked_cycle_at(
 }
 
 ///|
-fn SongMaterial::cycle_at(
-  self : SongMaterial,
-  now : @pattern.Rational,
-) -> Int64 {
+fn SongMaterial::cycle_at(self : SongMaterial, now : @time.Rational) -> Int64 {
   self.checked_cycle_at(now).unwrap_or(0L)
 }
 
@@ -199,9 +194,9 @@ fn SongMaterial::cycle_at(
 fn SongMaterial::offset_at(
   self : SongMaterial,
   cycle : Int64,
-) -> @pattern.Rational? {
+) -> @time.Rational? {
   match self.ending {
-    Repeats(period) => period.checked_mul(@pattern.Rational(cycle, 1L))
+    Repeats(period) => period.checked_mul(@time.Rational(cycle, 1L))
     Ends(_) => Some(zero)
   }
 }
@@ -209,9 +204,9 @@ fn SongMaterial::offset_at(
 ///|
 fn SongMaterial::local_time(
   self : SongMaterial,
-  now : @pattern.Rational,
+  now : @time.Rational,
   cycle : Int64,
-) -> @pattern.Rational {
+) -> @time.Rational {
   match self.offset_at(cycle).bind(offset => now.checked_sub(offset)) {
     Some(local_now) => local_now
     None => zero
@@ -219,7 +214,7 @@ fn SongMaterial::local_time(
 }
 
 ///|
-let zero : @pattern.Rational = @pattern.Rational::from_int(0)
+let zero : @time.Rational = @time.Rational::from_int(0)
 
 ///|
 pub struct PlaybackRun {
@@ -235,7 +230,7 @@ priv enum Playing {
 ///|
 fn PlaybackSnapshot::started(
   self : PlaybackSnapshot,
-  now : @pattern.Rational,
+  now : @time.Rational,
 ) -> PlaybackRun {
   let playing : Playing = match self.arrangement {
     Loops(specs) => {
@@ -258,7 +253,7 @@ fn PlaybackSnapshot::started(
 fn PlaybackRun::continued(
   self : PlaybackRun,
   snapshot : PlaybackSnapshot,
-  now : @pattern.Rational,
+  now : @time.Rational,
   grid : @transport.TickGrid,
 ) -> PlaybackRun {
   let playing : Playing = match (self.settled_at(now), snapshot.arrangement) {
@@ -332,10 +327,7 @@ fn Progress::run(self : Progress) -> PlaybackRun? {
 }
 
 ///|
-fn PlaybackRun::settled_at(
-  self : PlaybackRun,
-  now : @pattern.Rational,
-) -> Playing {
+fn PlaybackRun::settled_at(self : PlaybackRun, now : @time.Rational) -> Playing {
   match self.playing {
     Loops(specs, entries) => {
       let entries = entries.copy()
@@ -357,7 +349,7 @@ fn PlaybackRun::settled_at(
 }
 
 ///|
-fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
+fn PlaybackRun::settle(self : PlaybackRun, now : @time.Rational) -> Unit {
   match self.playing {
     Loops(_, entries) => settle_entries(entries, now)
     Song(song, entries, cycle) => {
@@ -422,7 +414,7 @@ pub fn PlaybackState::queue(
 fn next_run(
   running : PlaybackRun?,
   pending : PlaybackSnapshot?,
-  now : @pattern.Rational,
+  now : @time.Rational,
   grid : @transport.TickGrid,
 ) -> PlaybackRun? {
   match pending {
@@ -448,7 +440,7 @@ pub fn PlaybackState::commit_pending(
     None =>
       match self.progress {
         Sounding(run) => {
-          run.settle(@pattern.Rational(num, den))
+          run.settle(@time.Rational(num, den))
           if run.ended() {
             self.progress = Ended(run)
           }
@@ -456,7 +448,7 @@ pub fn PlaybackState::commit_pending(
         Unstarted | Ended(_) => ()
       }
     Some(_) => {
-      let now = @pattern.Rational(num, den)
+      let now = @time.Rational(num, den)
       self.progress = match
         next_run(self.progress.run(), self.pending, now, self.grid) {
         Some(run) => run.progress()
@@ -494,7 +486,7 @@ pub struct AcceptedRun {
 pub fn PlaybackState::prepare_acceptance(
   self : PlaybackState,
   snapshot : PlaybackSnapshot,
-  now : @pattern.Rational,
+  now : @time.Rational,
   material_limit~ : Int32,
 ) -> AcceptedRun? {
   guard next_run(self.progress.run(), Some(snapshot), now, self.grid)
@@ -522,7 +514,7 @@ pub fn PlaybackState::continues_as(
 ///|
 /// The latest accepted snapshot's finite end. Matched directly, not through
 /// `latest`, because the render path asks every block.
-pub fn PlaybackState::finite_end(self : PlaybackState) -> @pattern.Rational? {
+pub fn PlaybackState::finite_end(self : PlaybackState) -> @time.Rational? {
   match self.pending {
     Some(pending) => pending.finite_end()
     None =>

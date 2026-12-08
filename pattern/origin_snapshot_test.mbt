@@ -485,8 +485,8 @@ test "source frame uses full whole-cycle repeat span for rational notation rates
     .lower_tracked()
   for cycle in [-3L, 3L] {
     let arc = @pattern.TimeSpan(
-      @pattern.Rational(cycle, 2L),
-      @pattern.Rational(cycle + 3L, 2L),
+      @time.Rational(cycle, 2L),
+      @time.Rational(cycle + 3L, 2L),
     )
     let events = snapshot.query(arc)
     @debug.assert_eq(

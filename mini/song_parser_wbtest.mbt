@@ -39,15 +39,11 @@ test "prop: a song's outline names each part and its section as the source wrote
         .join(",")
       let text = "song(\{sections},\{parts})"
       let outline = outline_of(text)
-      let first = @pattern.Rational::from_int(lengths[1])
-      let end_ = first + @pattern.Rational::from_int(lengths[0])
+      let first = @time.Rational::from_int(lengths[1])
+      let end_ = first + @time.Rational::from_int(lengths[0])
       outline.map(parts => parts.map(p => (p.name, p.section, p.span))) ==
       Some([
-        (
-          labels[0],
-          "s1",
-          @pattern.TimeSpan(@pattern.Rational::from_int(0), first),
-        ),
+        (labels[0], "s1", @pattern.TimeSpan(@time.Rational::from_int(0), first)),
         (labels[1], "s0", @pattern.TimeSpan(first, end_)),
       ])
     }),

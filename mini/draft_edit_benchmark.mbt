@@ -46,9 +46,7 @@ fn bench_edit_cases() -> Array[(String, String)] {
 ///|
 test "bench/draft/edit" (b : @bench.T) {
   // One 128-frame block at 48 kHz and 1000 BPM (four beats per cycle) spans 1/90 cycle.
-  let player_window = @pattern.QueryWindow::from_span(
-    @pattern.Rational(1L, 90L),
-  )
+  let player_window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L))
   for case in bench_edit_cases() {
     bench_edit_toggle(b, "syntax/" + case.0, case.1)
     bench_edit_toggle(b, "player_48k/" + case.0, case.1, player_window~)

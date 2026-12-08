@@ -13,7 +13,7 @@ test "Draft and Playable report parsed let declarations with body ranges and ref
     #|)
   let draft = @mini.Draft(source)
   let from_draft = draft.declarations()
-  let window = @pattern.QueryWindow::from_span(@pattern.Rational::from_int(1)).unwrap()
+  let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   let playable = match draft.check_playback_within(window) {
     Ok(playable) => playable
     Err(diag) => fail("unexpected diagnostic: \{diag.problem().message()}")

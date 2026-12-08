@@ -46,14 +46,14 @@ fn CostDocBuilder::pop(
 
 ///|
 let cost_factors : Array[TimeScale] = [
-  Rational(2L, 1L),
-  Rational(3L, 1L),
-  Rational(1L, 2L),
-  Rational(1L, 3L),
-  Rational(3L, 2L),
-  Rational(2L, 3L),
-  Rational(5L, 4L),
-  Rational(4L, 1L),
+  @time.Rational(2L, 1L),
+  @time.Rational(3L, 1L),
+  @time.Rational(1L, 2L),
+  @time.Rational(1L, 3L),
+  @time.Rational(3L, 2L),
+  @time.Rational(2L, 3L),
+  @time.Rational(5L, 4L),
+  @time.Rational(4L, 1L),
 ].map(factor => TimeScale::new(factor).unwrap())
 
 ///|
@@ -101,7 +101,7 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
       .pop(op)
       .gate(
         id=self.id(),
-        factor=GateFraction::new(Rational((op % 3 + 1).to_int64(), 4L)).unwrap(),
+        factor=GateFraction::new(@time.Rational((op % 3 + 1).to_int64(), 4L)).unwrap(),
       )
     9 => self.pop(op).rev(id=self.id())
     10 => {
@@ -225,18 +225,23 @@ fn query_cost_holds(doc : PatternDoc[ControlMap]) -> Bool raise {
   }
   for
     width in [
-      Rational(1L, 90L),
-      Rational(2L, 45L),
-      Rational(1L, 3L),
-      Rational(1L, 1L),
-      Rational(3L, 2L),
+      @time.Rational(1L, 90L),
+      @time.Rational(2L, 45L),
+      @time.Rational(1L, 3L),
+      @time.Rational(1L, 1L),
+      @time.Rational(3L, 2L),
     ] {
     let w = width.to_double()
     let anywhere = doc.query_cost(w)
     let from_start = doc.query_cost(w, from_cycle_start=true)
-    for origin in [Rational(0L, 1L), Rational(1L, 7L), Rational(1000000L, 1L)] {
+    for
+      origin in [
+        @time.Rational(0L, 1L),
+        @time.Rational(1L, 7L),
+        @time.Rational(1000000L, 1L),
+      ] {
       let mut start = origin
-      while start < origin + Rational(2L, 1L) {
+      while start < origin + @time.Rational(2L, 1L) {
         let arc = TimeSpan(start, start + width)
         let cost = if start.den == 1L { from_start } else { anywhere }
         // The query's times over their common denominator, as every time
@@ -290,7 +295,7 @@ test "query cost carries call depth and exact-time growth" {
   let note = b.note(0)
   // The projection, the atom's map, and `pure`.
   assert_eq(note.query_cost(1.0).depth, 3)
-  let billion = TimeScale::new(Rational(1000000000L, 1L)).unwrap()
+  let billion = TimeScale::new(@time.Rational(1000000000L, 1L)).unwrap()
   let slowed = note
     .slow(id=b.id(), factor=billion)
     .slow(id=b.id(), factor=billion)
@@ -300,7 +305,7 @@ test "query cost carries call depth and exact-time growth" {
     b.note(1),
     b.note(2),
     b.note(3),
-  ]).fast(id=b.id(), factor=TimeScale::new(Rational(3L, 2L)).unwrap())
+  ]).fast(id=b.id(), factor=TimeScale::new(@time.Rational(3L, 2L)).unwrap())
   assert_eq(steps.query_cost(1.0).magnitude, 9.0)
 }
 
@@ -311,7 +316,7 @@ test "a definition shared at every level is costed once" {
   for _ in 0..<40 {
     let fast = PatternDoc::reference(id=b.id(), definition=doc).fast(
       id=b.id(),
-      factor=TimeScale::new(Rational(2L, 1L)).unwrap(),
+      factor=TimeScale::new(@time.Rational(2L, 1L)).unwrap(),
     )
     doc = PatternDoc::stack(id=b.id(), docs=[
       PatternDoc::reference(id=b.id(), definition=doc),
@@ -332,8 +337,8 @@ test "MergeControl query_cost accounts for provider depth, magnitude, and point 
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
   ])
-  let big_scale = TimeScale::new(Rational(1073741824L, 1L)).unwrap()
-  let scale16 = TimeScale::new(Rational(16L, 1L)).unwrap()
+  let big_scale = TimeScale::new(@time.Rational(1073741824L, 1L)).unwrap()
+  let scale16 = TimeScale::new(@time.Rational(16L, 1L)).unwrap()
   let slowed_provider = g_seq
     .slow(id=b.id(), factor=big_scale)
     .slow(id=b.id(), factor=big_scale)
@@ -388,7 +393,7 @@ test "chained MergeControl keeps bus count linear and preserves semantics" {
   assert_true(snapshot.buses.length() <= 30)
   let events = snapshot
     .pat()
-    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
   assert_eq(events.length(), 1)
   let expected_gain = 1.0 / (1L << 30).to_double()
   guard events[0].value.get(Gain) is Some(actual_gain) else {
@@ -412,7 +417,7 @@ test "chained MergeControl keeps bus count linear and preserves semantics" {
   assert_true(pan_snap.buses.length() <= 30)
   let pan_events = pan_snap
     .pat()
-    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
   assert_eq(pan_events[0].value.get(Pan), Some(1.0))
   // Mixed keys: inner Pan is kept while inner Gain is chained with outer Gain.
   let left_gain = PatternDoc::merge_control(
@@ -433,7 +438,7 @@ test "chained MergeControl keeps bus count linear and preserves semantics" {
   let mixed_events = mixed
     .lower()
     .pat()
-    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
   assert_eq(mixed_events.length(), 2)
   assert_eq(mixed_events[0].value.get(Gain), Some(0.1))
   assert_eq(mixed_events[0].value.get(Pan), None)
@@ -454,8 +459,8 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
     PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5),
   ])
-  let big_scale = TimeScale::new(Rational(1073741824L, 1L)).unwrap()
-  let scale16 = TimeScale::new(Rational(16L, 1L)).unwrap()
+  let big_scale = TimeScale::new(@time.Rational(1073741824L, 1L)).unwrap()
+  let scale16 = TimeScale::new(@time.Rational(16L, 1L)).unwrap()
   let provider = g_seq
     .slow(id=b.id(), factor=big_scale)
     .slow(id=b.id(), factor=big_scale)
@@ -464,7 +469,7 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
   let events = doc
     .lower()
     .pat()
-    .query(TimeSpan(Rational::from_int(0), Rational::from_int(1)))
+    .query(TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)))
   assert_eq(events.length(), 1)
   // Overflow falls back safely to absent (no Gain override, no panic).
   assert_eq(events[0].value.get(Gain), None)
@@ -487,7 +492,10 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
     b.note(7),
     b.note(11),
     b.note(14),
-  ]).slow(id=b.id(), factor=TimeScale::new(Rational::from_int(8)).unwrap())
+  ]).slow(
+    id=b.id(),
+    factor=TimeScale::new(@time.Rational::from_int(8)).unwrap(),
+  )
   let const_provider = PatternDoc::control_atom(id=b.id(), key=Gain, value=0.5)
   // A 2-slot constant sequence forces the general merge_at_onset_kernel path
   // for semantic equivalence comparison.
@@ -519,8 +527,11 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
   let general_pat = general_doc.lower().pat()
   for
     arc in [
-      TimeSpan(Rational::from_int(0), Rational(1L, 90L)),
-      TimeSpan(Rational(3L, 2L), Rational(3L, 2L) + Rational(1L, 90L)),
+      TimeSpan(@time.Rational::from_int(0), @time.Rational(1L, 90L)),
+      TimeSpan(
+        @time.Rational(3L, 2L),
+        @time.Rational(3L, 2L) + @time.Rational(1L, 90L),
+      ),
     ] {
     let fast_evs = fast_pat.query(arc)
     let general_evs = general_pat.query(arc)

@@ -35,7 +35,7 @@ streams, situated between text notation and audio-rate scheduling:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Musical Time** | `Rational`, `TimeSpan`, `TimeTransform` | `Rational::from_int`, `Rational::to_double`, `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift`, `TimeTransform::apply` |
+| **Musical Time** | `TimeSpan`, `TimeTransform` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift`, `TimeTransform::apply` |
 | **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Pat::same_content`, `Event::shift` |
 | **Combinators** | `sequence`, `stack`, `controls`, `+` | `sequence`, `stack`, `controls`, `Pat::entries`, `Pat::material`, `Pat::select_control` |
 | **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::gate`, `Pat::jux`, `Pat::filter_map` |
@@ -54,7 +54,7 @@ all events that overlap that span.
 
 ## Exact musical time
 
-`Rational` stores musical positions as reduced `Int64` fractions. This avoids
+`@time.Rational` (from `dowdiness/moondsp/time`) stores musical positions as reduced `Int64` fractions. This avoids
 floating-point drift when patterns are stretched, repeated, and queried over
 many cycles.
 
@@ -64,16 +64,16 @@ overlap, so an event at cycle 1 is returned only by the second query.
 ```mbt check
 ///|
 test "rational time stays exact" {
-  let third = @pattern.Rational(1L, 3L)
-  assert_true(third + third + third == @pattern.Rational::from_int(1))
+  let third = @time.Rational(1L, 3L)
+  assert_true(third + third + third == @time.Rational::from_int(1))
 
   let first_cycle = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
-  assert_true(first_cycle.duration() == @pattern.Rational::from_int(1))
+  assert_true(first_cycle.duration() == @time.Rational::from_int(1))
   assert_true(first_cycle.contains(third))
-  assert_false(first_cycle.contains(@pattern.Rational::from_int(1)))
+  assert_false(first_cycle.contains(@time.Rational::from_int(1)))
 }
 ```
 
@@ -113,14 +113,14 @@ test "sequence divides one cycle" {
     @pattern.Pat::pure("c"),
   ])
   let cycle = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let events = pat.query(cycle)
 
   assert_eq(events.length(), 3)
   assert_eq(events.map(event => event.value), ["a", "b", "c"])
-  assert_true(events[0].part.duration() == @pattern.Rational(1L, 3L))
+  assert_true(events[0].part.duration() == @time.Rational(1L, 3L))
 }
 ```
 
@@ -143,8 +143,8 @@ test "overlay keeps separate events" {
   let notes = @pattern.control(Note, 60.0)
   let drums = @pattern.control(Note, 36.0)
   let cycle = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let events = (notes + drums).query(cycle)
 
@@ -165,8 +165,8 @@ their own timing over another pattern, such as `.gain("0.3 0.6")`, belong to
 ///|
 test "controls shapes one event" {
   let cycle = @pattern.TimeSpan(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
   )
   let events = @pattern.controls(
     @pattern.ControlMap::single(Note, 60.0).set(Pan, -0.5),
@@ -203,7 +203,7 @@ the value enters, what an invalid one means:
 ```mbt nocheck
 ///|
 let twice = pat.fast(
-  @pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+  @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
 )
 ```
 

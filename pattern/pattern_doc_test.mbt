@@ -7,7 +7,7 @@ fn pid(value : String) -> @identity.PatternNodeId {
 
 ///|
 fn scale(num : Int64, den : Int64) -> @pattern.TimeScale {
-  @pattern.TimeScale::new(@pattern.Rational(num, den)).unwrap()
+  @pattern.TimeScale::new(@time.Rational(num, den)).unwrap()
 }
 
 ///|
@@ -36,7 +36,7 @@ fn chance(value : Double) -> @pattern.Probability {
 
 ///|
 fn gate_of(num : Int64, den : Int64) -> @pattern.GateFraction {
-  @pattern.GateFraction::new(@pattern.Rational(num, den)).unwrap()
+  @pattern.GateFraction::new(@time.Rational(num, den)).unwrap()
 }
 
 ///|
@@ -52,8 +52,8 @@ fn doc_span(
   e_den : Int32,
 ) -> @pattern.TimeSpan {
   @pattern.TimeSpan(
-    @pattern.Rational(b_num.to_int64(), b_den.to_int64()),
-    @pattern.Rational(e_num.to_int64(), e_den.to_int64()),
+    @time.Rational(b_num.to_int64(), b_den.to_int64()),
+    @time.Rational(e_num.to_int64(), e_den.to_int64()),
   )
 }
 
@@ -842,11 +842,11 @@ test "merge_values gives a fragment the value at its event's onset" {
   ).lower()
   // The whole event starts at 0; its second half still reads 0.25.
   let later = merged.query(
-    @pattern.TimeSpan(@pattern.Rational(1L, 2L), @pattern.Rational::from_int(1)),
+    @pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational::from_int(1)),
   )
   @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
   let next = merged.query(
-    @pattern.TimeSpan(@pattern.Rational::from_int(1), @pattern.Rational(3L, 2L)),
+    @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational(3L, 2L)),
   )
   @debug.assert_eq(next.map(event => event.value.get(Gain)), [Some(0.25)])
 }
@@ -879,9 +879,9 @@ test "merge_values reads a late fragment's onset value over no more than the que
   ).lower()
   visited.val = 0
   // A block late in the note: its value comes from the note's onset.
-  let start = @pattern.Rational(4000L * 90L + 7L, 90L)
+  let start = @time.Rational(4000L * 90L + 7L, 90L)
   let later = merged.query(
-    @pattern.TimeSpan(start, start + @pattern.Rational(1L, 90L)),
+    @pattern.TimeSpan(start, start + @time.Rational(1L, 90L)),
   )
   @debug.assert_eq(later.map(event => event.value.get(Gain)), [Some(0.25)])
   // One event from the read over the query and one from the onset read, each
@@ -910,7 +910,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   let trace_of = (doc : @pattern.PatternDoc[@pattern.ControlMap]) => {
     (try! doc.lower_tracked()).control_traces(atom)[0]
   }
-  let once = (duration : @pattern.Rational?) => {
+  let once = (duration : @time.Rational?) => {
     @pattern.PatternDoc::once(
       id=id("once"),
       key=Gain,
@@ -928,35 +928,35 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     )
   }
   // Default duration is 1 cycle; slow/fast/rev transform it.
-  let base = trace_of(with_ctrl(once(Some(@pattern.Rational::from_int(1)))))
+  let base = trace_of(with_ctrl(once(Some(@time.Rational::from_int(1)))))
   @debug.assert_eq(base.period(), None)
-  @debug.assert_eq(base.change_end(), Some(@pattern.Rational::from_int(1)))
+  @debug.assert_eq(base.change_end(), Some(@time.Rational::from_int(1)))
   @debug.assert_eq(base.tail_period(), None)
 
   let slowed = trace_of(
     with_ctrl(
-      once(Some(@pattern.Rational::from_int(1))).slow(
+      once(Some(@time.Rational::from_int(1))).slow(
         id=id("slow4"),
-        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(4)).unwrap(),
+        factor=@pattern.TimeScale::new(@time.Rational::from_int(4)).unwrap(),
       ),
     ),
   )
-  @debug.assert_eq(slowed.change_end(), Some(@pattern.Rational::from_int(4)))
+  @debug.assert_eq(slowed.change_end(), Some(@time.Rational::from_int(4)))
   @debug.assert_eq(slowed.tail_period(), None)
 
   let fasted = trace_of(
     with_ctrl(
-      once(Some(@pattern.Rational::from_int(1))).fast(
+      once(Some(@time.Rational::from_int(1))).fast(
         id=id("fast2"),
-        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+        factor=@pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
       ),
     ),
   )
-  @debug.assert_eq(fasted.change_end(), Some(@pattern.Rational(1L, 2L)))
+  @debug.assert_eq(fasted.change_end(), Some(@time.Rational(1L, 2L)))
 
   // Custom fractional duration and unbounded (None) duration.
-  let custom = trace_of(with_ctrl(once(Some(@pattern.Rational(5L, 2L)))))
-  @debug.assert_eq(custom.change_end(), Some(@pattern.Rational(5L, 2L)))
+  let custom = trace_of(with_ctrl(once(Some(@time.Rational(5L, 2L)))))
+  @debug.assert_eq(custom.change_end(), Some(@time.Rational(5L, 2L)))
 
   let unbounded = trace_of(with_ctrl(once(None)))
   @debug.assert_eq(unbounded.period(), None)
@@ -966,51 +966,51 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   // rev mirrors whole cycles, so fractional ends round up to whole cycles.
   let rev_fast = trace_of(
     with_ctrl(
-      once(Some(@pattern.Rational::from_int(1))).fast(
+      once(Some(@time.Rational::from_int(1))).fast(
         id=id("fast2"),
-        factor=@pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+        factor=@pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
       ),
     ).rev(id=id("rev")),
   )
-  @debug.assert_eq(rev_fast.change_end(), Some(@pattern.Rational::from_int(1)))
+  @debug.assert_eq(rev_fast.change_end(), Some(@time.Rational::from_int(1)))
 
   let rev_frac = trace_of(
-    with_ctrl(once(Some(@pattern.Rational(5L, 2L)))).rev(id=id("rev")),
+    with_ctrl(once(Some(@time.Rational(5L, 2L)))).rev(id=id("rev")),
   )
-  @debug.assert_eq(rev_frac.change_end(), Some(@pattern.Rational::from_int(3)))
+  @debug.assert_eq(rev_frac.change_end(), Some(@time.Rational::from_int(3)))
 
   // Placement shifts: late, early, early past end, and composed shifts.
   let late = slowed.placed(
-    @pattern.Placement(origin=@pattern.Rational::from_int(2)),
+    @pattern.Placement(origin=@time.Rational::from_int(2)),
   )
-  @debug.assert_eq(late.change_end(), Some(@pattern.Rational::from_int(6)))
+  @debug.assert_eq(late.change_end(), Some(@time.Rational::from_int(6)))
 
   let early = slowed.placed(
-    @pattern.Placement(origin=@pattern.Rational::from_int(-1)),
+    @pattern.Placement(origin=@time.Rational::from_int(-1)),
   )
-  @debug.assert_eq(early.change_end(), Some(@pattern.Rational::from_int(3)))
+  @debug.assert_eq(early.change_end(), Some(@time.Rational::from_int(3)))
 
   let past_end = slowed.placed(
-    @pattern.Placement(origin=@pattern.Rational::from_int(-5)),
+    @pattern.Placement(origin=@time.Rational::from_int(-5)),
   )
-  @debug.assert_eq(past_end.change_end(), Some(@pattern.Rational::from_int(0)))
+  @debug.assert_eq(past_end.change_end(), Some(@time.Rational::from_int(0)))
 
   // Composed shift: early by 2 then late by 3 shifts a 1-cycle ramp to [1, 2].
   let composed = base
-    .placed(@pattern.Placement(origin=@pattern.Rational::from_int(-2)))
-    .placed(@pattern.Placement(origin=@pattern.Rational::from_int(3)))
-  @debug.assert_eq(composed.change_end(), Some(@pattern.Rational::from_int(2)))
+    .placed(@pattern.Placement(origin=@time.Rational::from_int(-2)))
+    .placed(@pattern.Placement(origin=@time.Rational::from_int(3)))
+  @debug.assert_eq(composed.change_end(), Some(@time.Rational::from_int(2)))
 
   // Delayed entry via snapshot.entered shifts the change end by delay.
   let delayed_snap = (try! with_ctrl(
-    once(Some(@pattern.Rational::from_int(1))).slow(
+    once(Some(@time.Rational::from_int(1))).slow(
       id=id("slow4"),
-      factor=@pattern.TimeScale::new(@pattern.Rational::from_int(4)).unwrap(),
+      factor=@pattern.TimeScale::new(@time.Rational::from_int(4)).unwrap(),
     ),
-  ).lower_tracked()).entered(@pattern.Rational::from_int(2))
+  ).lower_tracked()).entered(@time.Rational::from_int(2))
   @debug.assert_eq(
     delayed_snap.control_traces(atom)[0].change_end(),
-    Some(@pattern.Rational::from_int(6)),
+    Some(@time.Rational::from_int(6)),
   )
 
   // Combined with a periodic signal: change_end + tail_period.
@@ -1019,7 +1019,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     key=Gain,
     f=(t, _) => t - t.floor(),
     signature="saw",
-    period=@pattern.Period::new(@pattern.Rational::from_int(2)),
+    period=@pattern.Period::new(@time.Rational::from_int(2)),
   )
   let mixed_doc = try! @pattern.PatternDoc::merge_control(
     id=id("outer"),
@@ -1028,19 +1028,19 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
       left=note,
       right=periodic_ctrl,
     ),
-    right=once(Some(@pattern.Rational::from_int(1))).slow(
+    right=once(Some(@time.Rational::from_int(1))).slow(
       id=id("slow4"),
-      factor=@pattern.TimeScale::new(@pattern.Rational::from_int(4)).unwrap(),
+      factor=@pattern.TimeScale::new(@time.Rational::from_int(4)).unwrap(),
     ),
   )
   let mixed_traces = (try! mixed_doc.lower_tracked()).control_traces(atom)
   @debug.assert_eq(mixed_traces.length(), 2)
   let mixed = mixed_traces[1]
   @debug.assert_eq(mixed.period(), None)
-  @debug.assert_eq(mixed.change_end(), Some(@pattern.Rational::from_int(4)))
+  @debug.assert_eq(mixed.change_end(), Some(@time.Rational::from_int(4)))
   @debug.assert_eq(
     mixed.tail_period(),
-    @pattern.Period::new(@pattern.Rational::from_int(2)),
+    @pattern.Period::new(@time.Rational::from_int(2)),
   )
 
   // Purely periodic signal has no change_end.
@@ -1051,45 +1051,43 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
         key=Gain,
         f=(t, _) => t - t.floor(),
         signature="saw",
-        period=@pattern.Period::new(@pattern.Rational::from_int(4)),
+        period=@pattern.Period::new(@time.Rational::from_int(4)),
         source=Some(atom),
       ),
     ),
   )
   @debug.assert_eq(
     pure_periodic.period(),
-    @pattern.Period::new(@pattern.Rational::from_int(4)),
+    @pattern.Period::new(@time.Rational::from_int(4)),
   )
   @debug.assert_eq(pure_periodic.change_end(), None)
   @debug.assert_eq(
     pure_periodic.tail_period(),
-    @pattern.Period::new(@pattern.Rational::from_int(4)),
+    @pattern.Period::new(@time.Rational::from_int(4)),
   )
   // Negative ends through rev and sequence stay exact under outer late shifts.
-  let rev_early_late = (try! with_ctrl(
-    once(Some(@pattern.Rational::from_int(1))),
-  )
+  let rev_early_late = (try! with_ctrl(once(Some(@time.Rational::from_int(1))))
   .rev(id=id("rev_neg"))
   .lower_tracked())
-  .entered(@pattern.Rational::from_int(-2))
+  .entered(@time.Rational::from_int(-2))
   .control_traces(atom)[0].placed(
-    @pattern.Placement(origin=@pattern.Rational::from_int(3)),
+    @pattern.Placement(origin=@time.Rational::from_int(3)),
   )
   @debug.assert_eq(
     rev_early_late.change_end(),
-    Some(@pattern.Rational::from_int(2)),
+    Some(@time.Rational::from_int(2)),
   )
 
-  let rev_frac_neg_late = (try! with_ctrl(once(Some(@pattern.Rational(1L, 2L))))
+  let rev_frac_neg_late = (try! with_ctrl(once(Some(@time.Rational(1L, 2L))))
   .rev(id=id("rev_frac_neg"))
   .lower_tracked())
-  .entered(@pattern.Rational::from_int(-2))
+  .entered(@time.Rational::from_int(-2))
   .control_traces(atom)[0].placed(
-    @pattern.Placement(origin=@pattern.Rational::from_int(3)),
+    @pattern.Placement(origin=@time.Rational::from_int(3)),
   )
   @debug.assert_eq(
     rev_frac_neg_late.change_end(),
-    Some(@pattern.Rational::from_int(2)),
+    Some(@time.Rational::from_int(2)),
   )
 
   let note2 = @pattern.PatternDoc::atom(
@@ -1099,24 +1097,24 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   )
   let seq_early_late = (try! (try! @pattern.PatternDoc::sequence(
     id=id("seq_neg"),
-    docs=[with_ctrl(once(Some(@pattern.Rational::from_int(1)))), note2],
+    docs=[with_ctrl(once(Some(@time.Rational::from_int(1)))), note2],
   )).lower_tracked())
-  .entered(@pattern.Rational::from_int(-5))
+  .entered(@time.Rational::from_int(-5))
   .control_traces(atom)[0].placed(
-    @pattern.Placement(origin=@pattern.Rational::from_int(6)),
+    @pattern.Placement(origin=@time.Rational::from_int(6)),
   )
   @debug.assert_eq(
     seq_early_late.change_end(),
-    Some(@pattern.Rational::from_int(2)),
+    Some(@time.Rational::from_int(2)),
   )
 
   // Every exceeding MAX_PERIOD is unbounded for both period and tail_period.
   let huge_every = trace_of(
-    with_ctrl(once(Some(@pattern.Rational::from_int(1)))).every(
+    with_ctrl(once(Some(@time.Rational::from_int(1)))).every(
       id=id("huge_every"),
       n=@pattern.CycleCount::new(2000).unwrap(),
       transform=@pattern.TimeTransform::Fast(
-        @pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+        @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
       ),
     ),
   )

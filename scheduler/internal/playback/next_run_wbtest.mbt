@@ -4,8 +4,8 @@ fn run_notes(run : PlaybackRun?, begin : Int32, end_ : Int32) -> Array[Int32] {
     None => []
     Some(run) => {
       let arc = @pattern.TimeSpan(
-        @pattern.Rational::from_int(begin),
-        @pattern.Rational::from_int(end_),
+        @time.Rational::from_int(begin),
+        @time.Rational::from_int(end_),
       )
       let events = run
         .query(arc)
@@ -43,7 +43,7 @@ fn finite_test_song(
     playback_song([
       @song.SongPart::at(
         id=@identity.OccurrenceId::from_string("once"),
-        start=@pattern.Rational::from_int(0),
+        start=@time.Rational::from_int(0),
         section~,
       ),
     ]),
@@ -54,11 +54,11 @@ fn finite_test_song(
 ///|
 test "next_run handles idle, initial start, and pending replacement without PlaybackState" {
   let grid = test_grid()
-  let t0 = @pattern.Rational::from_int(0)
-  let t1 = @pattern.Rational::from_int(1)
-  let t2 = @pattern.Rational::from_int(2)
-  let t3 = @pattern.Rational::from_int(3)
-  let t4 = @pattern.Rational::from_int(4)
+  let t0 = @time.Rational::from_int(0)
+  let t1 = @time.Rational::from_int(1)
+  let t2 = @time.Rational::from_int(2)
+  let t3 = @time.Rational::from_int(3)
+  let t4 = @time.Rational::from_int(4)
   // Idle with nothing pending stays None.
   assert_true(next_run(None, None, t0, grid) is None)
   // Starting from None produces a running playback.
@@ -101,32 +101,27 @@ test "next_run handles idle, initial start, and pending replacement without Play
 test "next_run settles finite and repeating songs without mutating input" {
   let grid = test_grid()
   let finite = finite_test_song(60, 4)
-  let r0 = next_run(None, Some(finite), @pattern.Rational::from_int(0), grid).unwrap()
+  let r0 = next_run(None, Some(finite), @time.Rational::from_int(0), grid).unwrap()
   assert_false(r0.ended())
   // Settling past the finite end marks the new run ended, leaving r0 unmutated.
-  let ended = next_run(Some(r0), None, @pattern.Rational::from_int(4), grid).unwrap()
+  let ended = next_run(Some(r0), None, @time.Rational::from_int(4), grid).unwrap()
   assert_true(ended.ended())
   assert_false(r0.ended())
   assert_eq(run_notes(Some(r0), 0, 4), [60, 61, 60])
   // Repeating song crosses a repetition boundary without mutating the prior run.
   let repeating = finite_test_song(60, 4, repeat=true)
-  let rep0 = next_run(
-    None,
-    Some(repeating),
-    @pattern.Rational::from_int(0),
-    grid,
-  ).unwrap()
+  let rep0 = next_run(None, Some(repeating), @time.Rational::from_int(0), grid).unwrap()
   let rep_edit = next_run(
     Some(rep0),
     Some(finite_test_song(70, 4, repeat=true)),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(1),
     grid,
   ).unwrap()
   assert_true(run_has_pending(rep_edit))
   let rep_next_cycle = next_run(
     Some(rep_edit),
     None,
-    @pattern.Rational::from_int(5),
+    @time.Rational::from_int(5),
     grid,
   ).unwrap()
   assert_true(run_has_pending(rep_edit))
@@ -147,7 +142,7 @@ test "prepare_acceptance leaves live state untouched and install_acceptance clea
   // Rejected acceptance leaves progress, pending, and queries intact.
   let rejected = state.prepare_acceptance(
     score([material("a", 80, 3), material("b", 90, 4)]),
-    @pattern.Rational::from_int(1),
+    @time.Rational::from_int(1),
     material_limit=1,
   )
   assert_true(rejected is None)
@@ -157,7 +152,7 @@ test "prepare_acceptance leaves live state untouched and install_acceptance clea
   let accepted = state
     .prepare_acceptance(
       score([material("a", 80, 3)]),
-      @pattern.Rational::from_int(1),
+      @time.Rational::from_int(1),
       material_limit=1,
     )
     .unwrap()
@@ -213,7 +208,7 @@ test "prop: next_run is pure and deterministic without mutating running" {
         for step in steps {
           let (kind, note_a, period_a, include_b, dt, has_snap) = step
           now_q += dt
-          let now = @pattern.Rational(now_q.to_int64(), 2L)
+          let now = @time.Rational(now_q.to_int64(), 2L)
           let pending : PlaybackSnapshot? = if has_snap {
             Some(step_snapshot(kind, note_a, period_a, include_b))
           } else {
@@ -296,7 +291,7 @@ test "prop: folding next_run matches PlaybackState::commit_pending and sounding_
         for step in steps {
           let (kind, note_a, period_a, include_b, dt, has_snap) = step
           now_q += dt
-          let now = @pattern.Rational(now_q.to_int64(), 2L)
+          let now = @time.Rational(now_q.to_int64(), 2L)
           let pending : PlaybackSnapshot? = if has_snap {
             let snap = step_snapshot(kind, note_a, period_a, include_b)
             state.queue(snap)
@@ -372,12 +367,12 @@ test "prop: prepare_acceptance enforces material_limit without mutating state an
           pure_run = next_run(
             None,
             Some(init_snap),
-            @pattern.Rational::from_int(0),
+            @time.Rational::from_int(0),
             grid,
           )
         }
         let proposed_snap = step_snapshot(0, 3, period2, b2)
-        let now = @pattern.Rational(now_q.to_int64(), 2L)
+        let now = @time.Rational(now_q.to_int64(), 2L)
         let window_end = now_q / 2 + 8
         let before_notes = notes(state, 0, window_end)
         let before_pending = state.has_pending()

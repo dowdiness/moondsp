@@ -4,7 +4,7 @@ test "parsed block spans are total across transport bounds and ignore live ancho
     let tempo = millibeats(milli)
     let frames = @transport.BlockFrames(size)
     let clock = at_start(@transport.Tempo(73.123), rate.to_double())
-    let expected = @pattern.Rational(
+    let expected = @time.Rational(
       size.to_int64() * milli.to_int64(),
       rate.to_int64() * 240000L,
     )
@@ -52,7 +52,7 @@ fn at_position(clock : @transport.Clock, ticks : BigInt) -> Bool {
   let den = clock.position_den()
   // `Rational` reduces, so an unchanged numerator means lowest terms.
   den > 0L &&
-  @pattern.Rational(num, den).num == num &&
+  @time.Rational(num, den).num == num &&
   BigInt::from_int64(num) * BigInt::from_int64(RATE_SCALE) ==
   ticks * BigInt::from_int64(den)
 }
@@ -168,7 +168,7 @@ test "prop: a clock has reached a position exactly from the sample it converts t
       ),
       count % 1000000U,
     )
-    let position = @pattern.Rational(
+    let position = @time.Rational(
       (num % 2000001U).to_uint64().reinterpret_as_int64() - 1000000L,
       (den % 1000U).to_uint64().reinterpret_as_int64() + 1L,
     )
@@ -204,7 +204,7 @@ test "a clock near the end of its range reaches exactly the positions behind it"
     let behind = BigInt::from_int64(clock.position_num()) *
       BigInt::from_int64(den) >=
       BigInt::from_int64(num) * BigInt::from_int64(clock.position_den())
-    match @transport.reachable(@pattern.Rational(num, den)) {
+    match @transport.reachable(@time.Rational(num, den)) {
       Some(position) => {
         assert_eq(clock.has_reached(position), behind)
         if behind {
@@ -278,17 +278,14 @@ test "prop: a position is reachable exactly when its ticks fit the fastest trans
     let fits = num >= 0L &&
       BigInt::from_int64(num) * BigInt::from_int64(FASTEST_SCALE) <=
       limit * BigInt::from_int64(den)
-    assert_eq(
-      @transport.reachable(@pattern.Rational(num, den)) is Some(_),
-      fits,
-    )
+    assert_eq(@transport.reachable(@time.Rational(num, den)) is Some(_), fits)
     true
   })
 }
 
 ///|
 test "reachable rejects positions whose ceil_ticks quotient wraps UInt64" {
-  let position = @pattern.Rational(9207359238179680711L, 46000000000L)
+  let position = @time.Rational(9207359238179680711L, 46000000000L)
   assert_true(@transport.reachable(position) is None)
 }
 
@@ -306,7 +303,7 @@ test "prop: a grid rounds a position up to the first reachable tick, which conve
     } else {
       (num / 2L, den.to_uint64().reinterpret_as_int64() + 1L)
     }
-    let position = @pattern.Rational(num, den)
+    let position = @time.Rational(num, den)
     let scaled = BigInt::from_int64(num) * BigInt::from_int64(scale)
     let den_big = BigInt::from_int64(den)
     let ceil = (scaled + den_big - BigInt::from_int(1)) / den_big
@@ -316,7 +313,7 @@ test "prop: a grid rounds a position up to the first reachable tick, which conve
       None => assert_true(num < 0L || !fits)
       Some(tick) => {
         assert_true(num >= 0L && fits)
-        assert_true(tick.0.0 == @pattern.Rational(ceil.to_int64(), scale))
+        assert_true(tick.0.0 == @time.Rational(ceil.to_int64(), scale))
         guard @transport.reachable(position) is Some(position) else {
           fail("the position before a tick is reachable")
         }
@@ -331,12 +328,12 @@ test "prop: a grid rounds a position up to the first reachable tick, which conve
 test "at 48 kHz and 120 BPM a sixteenth is exactly 6000 samples and a bar 96000" {
   let clock = at_start(@transport.Tempo(120.0), 48000.0)
   for step in 0L..<=64L {
-    let position = @pattern.Rational(step, 16L)
+    let position = @time.Rational(step, 16L)
     assert_eq(sample_of(clock, position), step * 6000L)
   }
   for step in 1..<=16 {
     assert_true(
-      now(advanced(clock, 6000U)) == @pattern.Rational(step.to_int64(), 16L),
+      now(advanced(clock, 6000U)) == @time.Rational(step.to_int64(), 16L),
     )
   }
 }
@@ -351,7 +348,7 @@ test "prop: a clock starts at sample and position zero, and a reset returns it t
     )
     assert_eq(clock.sample(), 0L)
     assert_eq((clock.position_num(), clock.position_den()), (0L, 1L))
-    assert_eq(sample_of(clock, @pattern.Rational::from_int(0)), 0L)
+    assert_eq(sample_of(clock, @time.Rational::from_int(0)), 0L)
     let fresh = at_start(
       clock.tempo(),
       ((rate % 384000U).reinterpret_as_int() + 1).to_double(),
@@ -380,7 +377,7 @@ test "prop: a position converts to the first sample at which the clock reaches i
     )
     let den = (den % 1000U).to_uint64().reinterpret_as_int64() + 1L
     let position = now(clock) +
-      @pattern.Rational(
+      @time.Rational(
         (num % 2000001U).to_uint64().reinterpret_as_int64() - 1000000L,
         den,
       )
@@ -409,7 +406,7 @@ test "prop: a tempo change keeps the sample and position and converts every samp
     let sample = clock.sample()
     let before = now(clock)
     let next = (next % 1000000U).reinterpret_as_int() + 1
-    let probe = @pattern.Rational(ahead.to_int64(), 1000L) + before
+    let probe = @time.Rational(ahead.to_int64(), 1000L) + before
     guard @transport.reachable(probe) is Some(probe) else { fail("reachable") }
     let predicted = closed_form(clock, probe.0, millibeats(next))
     clock.set_tempo(millibeats(next))
@@ -421,7 +418,7 @@ test "prop: a tempo change keeps the sample and position and converts every samp
     assert_true(
       now(advanced(clock, count)) ==
       before +
-      @pattern.Rational(
+      @time.Rational(
         count.to_uint64().reinterpret_as_int64() * next.to_int64(),
         rate.to_int64() * 240000L,
       ),
@@ -496,7 +493,7 @@ fn onset_trace(
     i += 1
     assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
     while true {
-      let at = sample_of(clock, @pattern.Rational(next, steps))
+      let at = sample_of(clock, @time.Rational(next, steps))
       guard at <= clock.sample() else { break }
       trace.push((next, at))
       next += 1L
@@ -557,7 +554,7 @@ fn ceil_div(a : Int64, b : Int64) -> Int64 {
 ///|
 fn closed_form(
   clock : @transport.Clock,
-  position : @pattern.Rational,
+  position : @time.Rational,
   tempo : @transport.Tempo,
 ) -> Int64 raise {
   let milli = BigInt::from_int64((tempo.bpm() * 1000.0 + 0.5).to_int64())
@@ -581,7 +578,7 @@ fn position_scale(clock : @transport.Clock) -> Int64 raise {
 ///|
 fn sample_of(
   clock : @transport.Clock,
-  position : @pattern.Rational,
+  position : @time.Rational,
 ) -> Int64 raise {
   guard @transport.reachable(position) is Some(reachable) else {
     fail("\{position} is out of the clock's range")
@@ -603,7 +600,7 @@ test "prop: a reachable position converts exactly, at any tempo, to the first sa
       count % 1000000U,
     )
     let tempo = millibeats((other % 1000000U).reinterpret_as_int() + 1)
-    let position = @pattern.Rational(
+    let position = @time.Rational(
       num & 9223372036854775807L,
       (den % 9223372036854775807UL).reinterpret_as_int64() + 1L,
     )
@@ -629,6 +626,6 @@ test "prop: a reachable position converts exactly, at any tempo, to the first sa
 }
 
 ///|
-fn now(clock : @transport.Clock) -> @pattern.Rational {
-  @pattern.Rational(clock.position_num(), clock.position_den())
+fn now(clock : @transport.Clock) -> @time.Rational {
+  @time.Rational(clock.position_num(), clock.position_den())
 }

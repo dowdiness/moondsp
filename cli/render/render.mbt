@@ -100,7 +100,7 @@ pub enum Outcome {
 pub(all) suberror RenderFailure {
   Unreadable(@check.UnreadableSource)
   Endless
-  PastTransport(@pattern.Rational)
+  PastTransport(@time.Rational)
   MissingSample(@score.Sample)
   UndecodableSample(@score.Sample, @flac.FlacError)
   UnusableSample(@score.Sample, @sounds.SampleRefused)
@@ -147,7 +147,7 @@ pub fn render(
   }
   let score = cue.score()
   let end_cycle = match cycles {
-    Some(cycles) => @pattern.Rational::from_int(cycles.count)
+    Some(cycles) => @time.Rational::from_int(cycles.count)
     None => score.end().unwrap_or_else(() => raise Endless)
   }
   guard player.sample_at(score, end_cycle) is Some(end_frame) else {
@@ -285,7 +285,7 @@ fn sections_of(
   onsets : Array[Int32],
 ) -> Array[Section] {
   let frames = samples.length() / 2
-  let at = (cycle : @pattern.Rational) => {
+  let at = (cycle : @time.Rational) => {
     match player.sample_at(score, cycle) {
       Some(frame) =>
         @cmp.maximum(0L, @cmp.minimum(frame, frames.to_int64())).to_int()

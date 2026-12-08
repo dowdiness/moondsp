@@ -3,18 +3,18 @@ priv trait Entry {
   fn key(Self) -> String
   fn same(Self, Self) -> Bool
   fn same_span(Self, Self) -> Bool
-  fn ended_by(Self, @pattern.Rational) -> Bool
-  fn start(Self) -> @pattern.Rational
-  fn next_entry(Self, @pattern.Rational, @pattern.Rational) -> @pattern.Rational?
-  fn arriving(Self, @pattern.Rational) -> EntryState[Self]
+  fn ended_by(Self, @time.Rational) -> Bool
+  fn start(Self) -> @time.Rational
+  fn next_entry(Self, @time.Rational, @time.Rational) -> @time.Rational?
+  fn arriving(Self, @time.Rational) -> EntryState[Self]
   fn kept(Self, Self) -> Self
-  fn entering(Self, Origin, Self, @pattern.Rational, @transport.TickGrid) -> (
+  fn entering(Self, Origin, Self, @time.Rational, @transport.TickGrid) -> (
     Self,
     Origin,
   )?
-  fn joins_late(Self, Self, @pattern.Rational) -> Bool
+  fn joins_late(Self, Self, @time.Rational) -> Bool
   fn clip(Self, @pattern.TimeSpan) -> @pattern.TimeSpan
-  fn query_sourced(Self, @pattern.Rational, @pattern.TimeSpan) -> Array[
+  fn query_sourced(Self, @time.Rational, @pattern.TimeSpan) -> Array[
     PlaybackSourcedEvent,
   ]
 }
@@ -26,10 +26,7 @@ priv enum Origin {
 }
 
 ///|
-fn[S : Entry] Origin::position(
-  self : Origin,
-  material : S,
-) -> @pattern.Rational {
+fn[S : Entry] Origin::position(self : Origin, material : S) -> @time.Rational {
   match self {
     Start => material.start()
     At(tick) => tick.0.0
@@ -43,13 +40,13 @@ priv struct LoopEntry {
   period : @pattern.Period
   pattern : @pattern.PlaybackPattern[@score.ScoreEvent]
   index : Int32
-  delay : @pattern.Rational
+  delay : @time.Rational
 }
 
 ///|
 /// This material entered `delay` after its origin: its one-shot signals
 /// start at its entry (ADR-0025).
-fn LoopEntry::entered(self : LoopEntry, delay : @pattern.Rational) -> LoopEntry {
+fn LoopEntry::entered(self : LoopEntry, delay : @time.Rational) -> LoopEntry {
   guard delay.num != 0L else { return self }
   let pattern = self.pattern.entered(delay)
   { ..self, body: pattern.entries()[self.index], pattern, delay, }
@@ -153,12 +150,12 @@ impl Entry for LoopEntry with fn query_sourced(self, origin, arc) {
 ///|
 #derive(Eq)
 priv enum OccurrenceClock {
-  Repeats(@pattern.Period, @pattern.Rational)
-  Once(@pattern.Rational)
+  Repeats(@pattern.Period, @time.Rational)
+  Once(@time.Rational)
 }
 
 ///|
-fn OccurrenceClock::end_(self : OccurrenceClock) -> @pattern.Rational {
+fn OccurrenceClock::end_(self : OccurrenceClock) -> @time.Rational {
   match self {
     Repeats(_, end_) | Once(end_) => end_
   }
@@ -168,7 +165,7 @@ fn OccurrenceClock::end_(self : OccurrenceClock) -> @pattern.Rational {
 priv struct OccurrenceEntry {
   key : String
   body : @pattern.Pat[@score.ScoreEvent]
-  start : @pattern.Rational
+  start : @time.Rational
   clock : OccurrenceClock
   content : @pattern.PlaybackPattern[@score.ScoreEvent]
   index : Int32
@@ -298,11 +295,11 @@ impl Entry for OccurrenceEntry with fn query_sourced(self, origin, arc) {
 
 ///|
 fn next_boundary(
-  start : @pattern.Rational,
-  origin : @pattern.Rational,
+  start : @time.Rational,
+  origin : @time.Rational,
   period : @pattern.Period,
-  now : @pattern.Rational,
-) -> @pattern.Rational? {
+  now : @time.Rational,
+) -> @time.Rational? {
   guard now > start else { return Some(start) }
   let period = period.cycles()
   guard now.checked_sub(origin).bind(diff => diff.checked_div(period))
@@ -310,7 +307,7 @@ fn next_boundary(
     return None
   }
   let floor = relative.floor()
-  let cycle = if relative == @pattern.Rational(floor, 1L) {
+  let cycle = if relative == @time.Rational(floor, 1L) {
     floor
   } else {
     if floor == 9223372036854775807L {
@@ -319,7 +316,7 @@ fn next_boundary(
     floor + 1L
   }
   period
-  .checked_mul(@pattern.Rational(cycle, 1L))
+  .checked_mul(@time.Rational(cycle, 1L))
   .bind(offset => origin.checked_add(offset))
 }
 
@@ -384,7 +381,7 @@ fn[C : @song.SongContent] occurrence_entries(
 /// there is one) and a boundary that has already been proven safe.
 priv struct EntryEdit[S] {
   replacement : S
-  due : @pattern.Rational
+  due : @time.Rational
   origin : Origin
 }
 
@@ -407,12 +404,12 @@ fn[S] deferred_edit(spec : S?) -> DeferredEdit[S] {
 /// reservation for a future boundary. Switching and stopping retain the
 /// actual current material until their proven boundary.
 priv enum EntryState[S] {
-  Entering(S, Origin, @pattern.Rational)
+  Entering(S, Origin, @time.Rational)
   Current(S, Origin)
   Switching(S, Origin, EntryEdit[S])
-  Stopping(S, Origin, @pattern.Rational)
+  Stopping(S, Origin, @time.Rational)
   Retained(S, Origin, DeferredEdit[S])
-  Finishing(S, Origin, @pattern.Rational, S)
+  Finishing(S, Origin, @time.Rational, S)
   Skipped(S)
 }
 
@@ -440,7 +437,7 @@ fn[S] start_entries(specs : Array[S]) -> Array[EntryState[S]] {
 fn[S : Entry] plan_change(
   current : S,
   origin : Origin,
-  due : @pattern.Rational,
+  due : @time.Rational,
   replacement : S?,
   grid : @transport.TickGrid,
 ) -> EntryState[S] {
@@ -465,7 +462,7 @@ fn[S : Entry] plan_change(
 fn[S : Entry] EntryState::reconciled(
   self : EntryState[S],
   replacement : S?,
-  now : @pattern.Rational,
+  now : @time.Rational,
   grid : @transport.TickGrid,
 ) -> EntryState[S]? {
   let unchanged = (playing : S) => {
@@ -517,7 +514,7 @@ fn[S : Entry] EntryState::reconciled(
 fn[S : Entry] reconcile_entries(
   next : Array[S],
   current : Array[EntryState[S]],
-  now : @pattern.Rational,
+  now : @time.Rational,
   grid : @transport.TickGrid,
 ) -> Array[EntryState[S]] {
   let remaining : Map[String, S] = Map([])
@@ -543,7 +540,7 @@ fn[S : Entry] reconcile_entries(
 ///|
 fn[S : Entry] settle_entries(
   entries : Array[EntryState[S]],
-  now : @pattern.Rational,
+  now : @time.Rational,
 ) -> Unit {
   let mut kept = 0
   for index in 0..<entries.length() {
@@ -558,7 +555,7 @@ fn[S : Entry] settle_entries(
 ///|
 fn[S : Entry] EntryState::settled(
   self : EntryState[S],
-  now : @pattern.Rational,
+  now : @time.Rational,
 ) -> EntryState[S]? {
   match self {
     Skipped(_) => Some(self)
@@ -641,18 +638,12 @@ fn[S : Entry] append_entry_segment(
 }
 
 ///|
-fn from(
-  arc : @pattern.TimeSpan,
-  begin : @pattern.Rational,
-) -> @pattern.TimeSpan {
+fn from(arc : @pattern.TimeSpan, begin : @time.Rational) -> @pattern.TimeSpan {
   @pattern.TimeSpan(if begin > arc.begin { begin } else { arc.begin }, arc.end_)
 }
 
 ///|
-fn until(
-  arc : @pattern.TimeSpan,
-  end_ : @pattern.Rational,
-) -> @pattern.TimeSpan {
+fn until(arc : @pattern.TimeSpan, end_ : @time.Rational) -> @pattern.TimeSpan {
   @pattern.TimeSpan(arc.begin, if end_ < arc.end_ { end_ } else { arc.end_ })
 }
 

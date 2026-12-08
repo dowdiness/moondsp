@@ -5,6 +5,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/scheduler/internal/model",
   "dowdiness/moondsp/scheduler/internal/playback",
   "dowdiness/moondsp/transport",

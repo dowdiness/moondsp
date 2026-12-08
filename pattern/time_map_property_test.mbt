@@ -20,10 +20,10 @@ priv enum TimeOp {
 ///|
 /// Where a placement puts the outer clock: local time `(t − 1/3) · 5/7`.
 /// Its offset, −5/21, has a denominator that is neither 1 nor the rate's.
-let tm_origin : @pattern.Rational = @pattern.Rational(1L, 3L)
+let tm_origin : @time.Rational = @time.Rational(1L, 3L)
 
 ///|
-let tm_rate : @pattern.Rational = @pattern.Rational(5L, 7L)
+let tm_rate : @time.Rational = @time.Rational(5L, 7L)
 
 ///|
 fn tm_placement() -> @pattern.Placement {
@@ -31,13 +31,13 @@ fn tm_placement() -> @pattern.Placement {
 }
 
 ///|
-fn tm_r(num : Int64, den : Int64) -> @pattern.Rational {
-  @pattern.Rational(num, den)
+fn tm_r(num : Int64, den : Int64) -> @time.Rational {
+  @time.Rational(num, den)
 }
 
 ///|
 /// floor(t); at an integer approached from below, the previous integer.
-fn tm_floor(t : @pattern.Rational, left : Bool) -> Int64 {
+fn tm_floor(t : @time.Rational, left : Bool) -> Int64 {
   let f = t.floor()
   if left && t == tm_r(f, 1L) {
     f - 1L
@@ -54,15 +54,15 @@ fn tm_floor(t : @pattern.Rational, left : Bool) -> Int64 {
 /// c (ADR-0024 Decision 2).
 fn tm_reference(
   ops : Array[TimeOp],
-  outer : @pattern.Rational,
+  outer : @time.Rational,
   placed~ : Bool = false,
-) -> (@pattern.Rational, Bool, @pattern.Rational, @pattern.Rational)? {
+) -> (@time.Rational, Bool, @time.Rational, @time.Rational)? {
   let mut t = outer
   let mut left = false
   let mut a = tm_r(1L, 1L)
   let mut b = tm_r(0L, 1L)
   // Apply `t -> scale·t + offset` to the time and to the composed map.
-  fn step(scale : @pattern.Rational, offset : @pattern.Rational) {
+  fn step(scale : @time.Rational, offset : @time.Rational) {
     t = scale * t + offset
     a = scale * a
     b = scale * b + offset
@@ -151,7 +151,7 @@ fn TmRandom::ops(self : TmRandom) -> Array[TimeOp] {
 ///|
 /// Outer sample times in [-2, 4): sevenths miss slot boundaries, twelfths
 /// land on them, and both include integers.
-fn TmRandom::times(self : TmRandom) -> Array[@pattern.Rational] {
+fn TmRandom::times(self : TmRandom) -> Array[@time.Rational] {
   Array::makei(24, _ => {
     let den = if self.below(2) == 0 { 7L } else { 12L }
     let num = self.below(6 * den.to_int()).to_int64() - 2L * den
@@ -201,8 +201,8 @@ fn tm_apply(pat : @pattern.Pat[Int32], op : TimeOp) -> @pattern.Pat[Int32] {
 /// both queries start mid-cycle; with `placed`, through the placement.
 fn[A] tm_query(
   query : (@pattern.TimeSpan) -> Array[@pattern.Event[A]],
-  begin : @pattern.Rational,
-  split : @pattern.Rational,
+  begin : @time.Rational,
+  split : @time.Rational,
   placed : Bool,
 ) -> Array[@pattern.Event[A]] {
   let end_ = tm_r(4L, 1L)
@@ -223,7 +223,7 @@ fn[A] tm_query(
 ///|
 /// A random query start in [-2, 0) and split point in [0, 2), both off
 /// cycle boundaries.
-fn TmRandom::bounds(self : TmRandom) -> (@pattern.Rational, @pattern.Rational) {
+fn TmRandom::bounds(self : TmRandom) -> (@time.Rational, @time.Rational) {
   let begin = tm_r(self.below(14).to_int64() - 14L, 7L) + tm_r(1L, 11L)
   let split = tm_r(self.below(14).to_int64(), 7L) + tm_r(2L, 13L)
   (begin, split)
@@ -234,7 +234,7 @@ fn TmRandom::bounds(self : TmRandom) -> (@pattern.Rational, @pattern.Rational) {
 /// whose child time lies in the leaf cycle on the piece holding `t`.
 fn tm_expected_event(
   ops : Array[TimeOp],
-  t : @pattern.Rational,
+  t : @time.Rational,
   placed : Bool,
 ) -> Array[(Int32, @pattern.TimeSpan)] {
   match tm_reference(ops, t, placed~) {
@@ -386,7 +386,7 @@ test "time transforms move bus signals where the reference map does" {
           e.controls()
         }
       })
-    fn expected(t : @pattern.Rational) -> Double? {
+    fn expected(t : @time.Rational) -> Double? {
       tm_reference(ops, t, placed~).map(child => child.0.to_double())
     }
     let times = random.times()

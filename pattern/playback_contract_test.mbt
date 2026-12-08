@@ -49,8 +49,8 @@ test "document control merge preserves material clocks and broad voice scopes" {
   }
   let entries = snapshot.pat().entries()
   @debug.assert_eq(entries.map(p => p.entry_period().map(p => p.cycles())), [
-    Some(@pattern.Rational::from_int(2)),
-    Some(@pattern.Rational(1L, 2L)),
+    Some(@time.Rational::from_int(2)),
+    Some(@time.Rational(1L, 2L)),
   ])
   let before = source.lower()
   @debug.assert_eq(
@@ -136,7 +136,7 @@ test "document jux preserves atomic material pan precedence and its content" {
   @debug.assert_eq(snapshot.pat().entries().length(), 1)
   @debug.assert_eq(
     snapshot.pat().entry_period().map(p => p.cycles()),
-    Some(@pattern.Rational::from_int(1)),
+    Some(@time.Rational::from_int(1)),
   )
   // The typed transform is part of the content, so a different one differs.
   fn jux_with(transform) raise {

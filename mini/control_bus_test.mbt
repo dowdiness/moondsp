@@ -6,8 +6,8 @@ fn bus_id(name : String) -> @identity.PatternNodeId {
 }
 
 ///|
-fn bus_r(num : Int64, den : Int64) -> @pattern.Rational {
-  @pattern.Rational(num, den)
+fn bus_r(num : Int64, den : Int64) -> @time.Rational {
+  @time.Rational(num, den)
 }
 
 ///|
@@ -73,8 +73,8 @@ fn bus_with_ramp(
 fn bus_first_onset(
   source : String,
   key : @control.Control,
-  end : @pattern.Rational,
-  times : Array[@pattern.Rational],
+  end : @time.Rational,
+  times : Array[@time.Rational],
 ) -> (Double?, Array[Double]) {
   let snapshot = match @mini.parse_snapshot(source) {
     Ok(snapshot) => snapshot
@@ -324,7 +324,7 @@ test "cached subtree buses follow their new position after an edit" {
 fn mini_control_at(
   source : String,
   key : @control.Control,
-  at : @pattern.Rational,
+  at : @time.Rational,
 ) -> (Double?, Double) raise {
   let snapshot = match @mini.parse_snapshot(source) {
     Ok(snapshot) => snapshot
@@ -373,7 +373,7 @@ test "Mini control arguments accept quoted steps and signals" {
     ),
     (Some(1.0), 4.0),
   )
-  let shape = (name : String, t : @pattern.Rational) => {
+  let shape = (name : String, t : @time.Rational) => {
     mini_control_at("note(\"60\").gain(\{name})", Gain, t).1
   }
   @debug.assert_eq(
@@ -394,7 +394,7 @@ test "Mini control arguments accept quoted steps and signals" {
 test "ramp, fadeIn, and fadeOut run once and then hold their end value" {
   // Under an 8-cycle note: periodic isaw jumps back to 1 at cycle 4; a
   // 4-cycle fadeOut stays silent from there on, including the boundary.
-  let gain = (source : String, t : @pattern.Rational) => {
+  let gain = (source : String, t : @time.Rational) => {
     mini_control_at("note(\"60\").slow(8)\{source}", Gain, t).1
   }
   let times = [bus_r(2L, 1L), bus_r(4L, 1L), bus_r(5L, 1L), bus_r(7L, 1L)]
@@ -457,7 +457,7 @@ test "Mini control arguments are range-checked and syntax-checked" {
 
 ///|
 test "step argument spelling does not change identity or degrade drops" {
-  fn shape(steps : String) -> (String, Array[@pattern.Rational]) raise {
+  fn shape(steps : String) -> (String, Array[@time.Rational]) raise {
     let doc = @mini.parse_doc(
       "s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)",
     ).unwrap()

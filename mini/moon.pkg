@@ -4,6 +4,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
   "dowdiness/moondsp/trig",
   "moonbitlang/core/bench",
   "moonbitlang/core/json",

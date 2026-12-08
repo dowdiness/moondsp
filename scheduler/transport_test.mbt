@@ -66,7 +66,7 @@ fn transport_fixture(
 fn transport_content(
   name : String,
   control : @pattern.ControlMap,
-  duration : @pattern.Rational,
+  duration : @time.Rational,
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise {
   @pattern.PatternDoc::pure(
     id=@identity.PatternNodeId::from_string("transport:\{name}:value"),
@@ -83,8 +83,8 @@ fn transport_content(
 /// One note from `begin` to `end_` that plays once; `physical` adds a second
 /// note over the same span whose controls give it a physical gate.
 fn single_span(
-  begin : @pattern.Rational,
-  end_ : @pattern.Rational,
+  begin : @time.Rational,
+  end_ : @time.Rational,
   control~ : @pattern.ControlMap = @pattern.ControlMap::empty(),
   physical? : @pattern.ControlMap,
 ) -> @scheduler.PlaybackSnapshot raise {
@@ -122,8 +122,8 @@ fn single_span(
 test "audio starts and releases at exact samples within a block" {
   let (sched, _, left, right) = transport_fixture()
   let pat = single_span(
-    @pattern.Rational(17L, 96000L),
-    @pattern.Rational(73L, 96000L),
+    @time.Rational(17L, 96000L),
+    @time.Rational(73L, 96000L),
   )
   sched.accept_playback_snapshot(pat)
   assert_true(sched.render_block(left, right) is None)
@@ -153,9 +153,9 @@ test "a note sounds once, from the first sample at or after its onset, across bl
       128L + ceil_div(num * scale - first * den, den * milli)
     }
     let (sched, _, left, right) = transport_fixture()
-    let onset = @pattern.Rational(num, den)
+    let onset = @time.Rational(num, den)
     sched.accept_playback_snapshot(
-      single_span(onset, onset + @pattern.Rational::from_int(1)),
+      single_span(onset, onset + @time.Rational::from_int(1)),
     )
     let mut sounded = None
     for block in 0..<10 {
@@ -181,8 +181,8 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   // The second note's hold gives it a physical gate of twelve seconds.
   let pat = single_span(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational::from_int(6),
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(6),
     physical=@pattern.ControlMap::empty().set(Hold, 12.0),
   )
   sched.accept_playback_snapshot(pat)
@@ -192,7 +192,7 @@ test "tempo follows remaining musical duration and preserves physical deadlines"
   let before = sched.cycle_position()
   sched.set_tempo(@transport.Tempo(60.0))
   assert_true(sched.cycle_position() == before)
-  assert_eq(sched.sample_at(@pattern.Rational::from_int(6)), 1792L)
+  assert_eq(sched.sample_at(@time.Rational::from_int(6)), 1792L)
   for _ in 0..<2 {
     assert_true(sched.render_block(left, right) is None)
   }
@@ -219,8 +219,8 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
     .set(Release, 8.0)
   // Half a cycle at 120 BPM lasts one second.
   let song = single_span(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational(1L, 2L),
+    @time.Rational::from_int(0),
+    @time.Rational(1L, 2L),
     control=control.set(Pan, -1.0),
   )
   // Levels at each second: attack reaches its peak at 2s, hold ends at 5s,
@@ -244,8 +244,8 @@ test "zero hold finishes immediately and a negative hold rejects the note" {
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   sched.accept_playback_snapshot(
     single_span(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
+      @time.Rational::from_int(0),
+      @time.Rational::from_int(1),
       control=@pattern.ControlMap::empty().set(Hold, 0.0),
     ),
   )
@@ -255,8 +255,8 @@ test "zero hold finishes immediately and a negative hold rejects the note" {
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   sched.accept_playback_snapshot(
     single_span(
-      @pattern.Rational::from_int(0),
-      @pattern.Rational::from_int(1),
+      @time.Rational::from_int(0),
+      @time.Rational::from_int(1),
       control=@pattern.ControlMap::empty().set(Attack, 2.0).set(Hold, -1.0),
     ),
   )
@@ -270,8 +270,8 @@ test "zero hold finishes immediately and a negative hold rejects the note" {
 test "without hold the event end releases an unfinished attack" {
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   let song = single_span(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational(1L, 4L),
+    @time.Rational::from_int(0),
+    @time.Rational(1L, 4L),
     control=@pattern.ControlMap::empty().set(Attack, 2.0).set(Release, 1.0),
   )
   // A quarter cycle at 120 BPM: the gate closes after half a second, during
@@ -289,7 +289,7 @@ test "a block's query window is its span at the fastest tempo" {
     sample_rate=@transport.SampleRate(48000.0),
     frames=@transport.BlockFrames(128),
   )
-  assert_true(window.span() == @pattern.Rational(1L, 90L))
+  assert_true(window.span() == @time.Rational(1L, 90L))
 }
 
 ///|
@@ -345,8 +345,8 @@ test "material admission rejects before retiming and restart recovers capacity" 
         source_atom=@identity.SourceAtomId::SourceAtomId(epoch, note.to_int64()),
         value=@score.note(note).query(
             @pattern.TimeSpan(
-              @pattern.Rational::from_int(0),
-              @pattern.Rational::from_int(1),
+              @time.Rational::from_int(0),
+              @time.Rational::from_int(1),
             ),
           )[0].value,
       )
@@ -399,8 +399,8 @@ fn rated_song(
 ) -> @scheduler.PlaybackSnapshot raise {
   let section = @song.Section(
     id=@identity.SectionId::from_string("rated"),
-    length_cycles=@pattern.Rational(length, 1L),
-    rate=@pattern.TimeScale::new(@pattern.Rational(rate, 1L)).unwrap(),
+    length_cycles=@time.Rational(length, 1L),
+    rate=@pattern.TimeScale::new(@time.Rational(rate, 1L)).unwrap(),
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string("main"),
@@ -414,7 +414,7 @@ fn rated_song(
   let song = @song.Song(parts=[
     @song.SongPart::at(
       id=@identity.OccurrenceId::from_string(id),
-      start=@pattern.Rational::from_int(0),
+      start=@time.Rational::from_int(0),
       section~,
     ),
   ])
@@ -453,10 +453,7 @@ test "a section's rate is content, its occurrences are arrangement" {
 test "the scheduler reports reaching the accepted song's finite end" {
   let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
   // Half a cycle at 120 BPM is one second, one block at 128 Hz.
-  let song = single_span(
-    @pattern.Rational::from_int(0),
-    @pattern.Rational(1L, 2L),
-  )
+  let song = single_span(@time.Rational::from_int(0), @time.Rational(1L, 2L))
   sched.accept_playback_snapshot(song)
   assert_true(sched.song_end() is Ahead)
   assert_true(sched.render_block(left, right) is None)
@@ -464,7 +461,7 @@ test "the scheduler reports reaching the accepted song's finite end" {
     fail("expected the end to be reached")
   }
   assert_eq(sample, 128L)
-  assert_eq(position, @pattern.Rational(1L, 2L))
+  assert_eq(position, @time.Rational(1L, 2L))
   sched.reset_transport()
   assert_true(sched.render_block(left, right) is None)
   assert_true(sched.song_end() is Ahead)
@@ -491,7 +488,7 @@ test "fit is checked from the snapshot: repetition and finite end" {
   // A 1/750-cycle repetition is one block at 120 BPM and less at 1000.
   let section = @song.Section(
     id=@identity.SectionId::from_string("fit"),
-    length_cycles=@pattern.Rational(1L, 750L),
+    length_cycles=@time.Rational(1L, 750L),
     layers=[
       @song.SectionLayer(
         id=@identity.SectionLayerId::from_string("main"),
@@ -530,7 +527,7 @@ test "a block that fails to render is silent and leaves no note sounding" {
     let send_right = @moondsp.AudioBuffer::filled(128, init=1.0)
     let end_ = (cycles % 2000000000U).to_uint64().reinterpret_as_int64() + 1L
     sched.accept_playback_snapshot(
-      single_span(@pattern.Rational::from_int(0), @pattern.Rational(end_, 1L)),
+      single_span(@time.Rational::from_int(0), @time.Rational(end_, 1L)),
     )
     match sched.render_block_with_send(left, right, send_left, send_right) {
       Some(_) => {
@@ -562,12 +559,12 @@ test "a song reaches its end at the sample its end converts to, across tempo cha
   @qc.quick_check_fn_error((values : (UInt32, UInt32, Array[UInt32])) => {
     let (num, den, tempos) = values
     let (sched, _, left, right) = transport_fixture(sample_rate=128.0)
-    let end_ = @pattern.Rational(
+    let end_ = @time.Rational(
       (num % 64U).to_uint64().reinterpret_as_int64() + 1L,
       (den % 4U).to_uint64().reinterpret_as_int64() + 1L,
     )
     sched.accept_playback_snapshot(
-      single_span(@pattern.Rational::from_int(0), end_),
+      single_span(@time.Rational::from_int(0), end_),
     )
     let mut reached = false
     for step = 0; !reached; step = step + 1 {

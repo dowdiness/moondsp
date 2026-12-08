@@ -7,7 +7,7 @@
 /// signal read stays allocation-free.
 priv enum TimeMap {
   /// One piece: child time = `scale·t + offset` (`fast`, `slow`, placement).
-  Affine(Rational, Rational)
+  Affine(@time.Rational, @time.Rational)
   /// One piece per cycle c: child time = `2c + 1 − t` (`rev`).
   MirrorCycles
   /// One piece per slot k of each cycle c, for child k. `bounds` holds the
@@ -19,7 +19,7 @@ priv enum TimeMap {
 ///|
 /// `fast(scale)`.
 fn TimeMap::scaled(scale : TimeScale) -> TimeMap {
-  Affine(scale.factor, Rational::from_int(0))
+  Affine(scale.factor, @time.Rational::from_int(0))
 }
 
 ///|
@@ -57,13 +57,13 @@ fn Placement::checked_time_map(self : Placement) -> TimeMap? {
 
 ///|
 /// `b` of the placement's map: `−origin · rate`, or `None` on overflow.
-fn Placement::checked_offset(self : Placement) -> Rational? {
+fn Placement::checked_offset(self : Placement) -> @time.Rational? {
   self.origin.checked_mul(self.rate).bind(prod => prod.checked_neg())
 }
 
 ///|
 /// `b` of the placement's map: `−origin · rate`.
-fn Placement::offset(self : Placement) -> Rational {
+fn Placement::offset(self : Placement) -> @time.Rational {
   match self.checked_offset() {
     Some(offset) => offset
     None => abort("Rational: Int64 overflow")
@@ -216,13 +216,13 @@ fn TimeMap::checked_coefficients(
   self : TimeMap,
   cycle : Int64,
   slot : Int32,
-) -> (Rational, Rational)? {
+) -> (@time.Rational, @time.Rational)? {
   match self {
     Affine(scale, offset) => Some((scale, offset))
     MirrorCycles =>
       checked_mul_i64(2L, cycle)
       .bind(twice => checked_add_i64(twice, 1L))
-      .map(b_num => (Rational(-1L, 1L), Rational(b_num, 1L)))
+      .map(b_num => (@time.Rational(-1L, 1L), @time.Rational(b_num, 1L)))
     Slots(bounds) => {
       let total = bounds[bounds.length() - 1]
       let width = bounds[slot + 1] - bounds[slot]
@@ -231,7 +231,7 @@ fn TimeMap::checked_coefficients(
         checked_sub_i64(cw, sb) is Some(b_num) else {
         return None
       }
-      Some((Rational(total, width), Rational(b_num, width)))
+      Some((@time.Rational(total, width), @time.Rational(b_num, width)))
     }
   }
 }
@@ -277,8 +277,8 @@ fn TimeMap::each_piece(
             break
           }
           let slot_arc = TimeSpan(
-            Rational(sb_start, total),
-            Rational(sb_end, total),
+            @time.Rational(sb_start, total),
+            @time.Rational(sb_end, total),
           )
           guard slot_arc.begin < cycle_arc.end_ else { break }
           if slot_arc.intersect(arc) is Some(piece) {
@@ -294,7 +294,11 @@ fn TimeMap::each_piece(
 /// Checked `span` under the map `t -> a·t + b`, returning `None` on overflow.
 /// Only `rev` decreases, with `a = −1`, which swaps the ends and skips the
 /// multiplication.
-fn checked_map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan? {
+fn checked_map_span(
+  span : TimeSpan,
+  a : @time.Rational,
+  b : @time.Rational,
+) -> TimeSpan? {
   if a.den == 1L && a.num == -1L {
     guard b.checked_sub(span.end_) is Some(begin) &&
       b.checked_sub(span.begin) is Some(end_) else {
@@ -311,7 +315,11 @@ fn checked_map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan? {
 
 ///|
 /// `span` under the map `t -> a·t + b`.
-fn map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan {
+fn map_span(
+  span : TimeSpan,
+  a : @time.Rational,
+  b : @time.Rational,
+) -> TimeSpan {
   match checked_map_span(span, a, b) {
     Some(mapped) => mapped
     None => abort("Rational: Int64 overflow")
@@ -320,14 +328,17 @@ fn map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan {
 
 ///|
 /// Checked inverse of `t -> a·t + b`, as its coefficients.
-fn checked_inverse_affine(a : Rational, b : Rational) -> (Rational, Rational)? {
+fn checked_inverse_affine(
+  a : @time.Rational,
+  b : @time.Rational,
+) -> (@time.Rational, @time.Rational)? {
   // A mirror is its own inverse.
   if a.den == 1L && a.num == -1L {
     return Some((a, b))
   }
   // `a` is reduced and otherwise positive, so its reciprocal needs no gcd.
   guard a.num > 0L else { return None }
-  let inverse : Rational = { num: a.den, den: a.num, }
+  let inverse = @time.Rational(a.den, a.num)
   b
   .checked_mul(inverse)
   .bind(back => back.checked_neg())
@@ -336,7 +347,10 @@ fn checked_inverse_affine(a : Rational, b : Rational) -> (Rational, Rational)? {
 
 ///|
 /// The inverse of `t -> a·t + b`, as its coefficients.
-fn inverse_affine(a : Rational, b : Rational) -> (Rational, Rational) {
+fn inverse_affine(
+  a : @time.Rational,
+  b : @time.Rational,
+) -> (@time.Rational, @time.Rational) {
   match checked_inverse_affine(a, b) {
     Some(inv) => inv
     None => abort("Rational: Int64 overflow")
@@ -449,5 +463,42 @@ fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
       scale.num.max(scale.den).max(offset.den).to_double()
     MirrorCycles => 1.0
     Slots(bounds) => bounds[bounds.length() - 1].to_double()
+  }
+}
+
+///|
+fn mul_u64_wide(a : UInt64, b : UInt64) -> (UInt64, UInt64) {
+  let mask : UInt64 = 0xFFFFFFFFUL
+  let a_lo = a & mask
+  let a_hi = a >> 32
+  let b_lo = b & mask
+  let b_hi = b >> 32
+  let p0 = a_lo * b_lo
+  let p1 = a_lo * b_hi
+  let p2 = a_hi * b_lo
+  let p3 = a_hi * b_hi
+  let mid = (p0 >> 32) + (p1 & mask) + (p2 & mask)
+  let lo = (p0 & mask) | (mid << 32)
+  let hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32)
+  (hi, lo)
+}
+
+///|
+fn cmp_u128(
+  a_hi : UInt64,
+  a_lo : UInt64,
+  b_hi : UInt64,
+  b_lo : UInt64,
+) -> Int32 {
+  if a_hi < b_hi {
+    -1
+  } else if a_hi > b_hi {
+    1
+  } else if a_lo < b_lo {
+    -1
+  } else if a_lo > b_lo {
+    1
+  } else {
+    0
   }
 }

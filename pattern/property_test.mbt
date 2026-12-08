@@ -1,6 +1,6 @@
 ///|
-fn r_prop(num : Int32, den : Int32) -> @pattern.Rational {
-  @pattern.Rational(num.to_int64(), den.to_int64())
+fn r_prop(num : Int32, den : Int32) -> @time.Rational {
+  @time.Rational(num.to_int64(), den.to_int64())
 }
 
 ///|

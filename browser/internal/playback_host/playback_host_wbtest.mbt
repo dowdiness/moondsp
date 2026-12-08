@@ -330,7 +330,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
   ) catch {
     _ => return false
   }
-  let cycle = @pattern.Rational::from_int(7)
+  let cycle = @time.Rational::from_int(7)
   player.sample_at(score, cycle) == reference.sample_at(score, cycle)
 }
 
