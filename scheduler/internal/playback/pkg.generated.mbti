@@ -54,6 +54,7 @@ pub fn PlaybackState::continues_as(Self, PlaybackSnapshot) -> Bool
 pub fn PlaybackState::finite_end(Self) -> @time.Rational?
 pub fn PlaybackState::has_pending(Self) -> Bool
 pub fn PlaybackState::install_acceptance(Self, AcceptedRun) -> Unit
+pub fn PlaybackState::is_ended(Self) -> Bool
 pub fn PlaybackState::latest(Self) -> PlaybackSnapshot?
 pub fn PlaybackState::pending_entry_count(Self) -> Int32
 pub fn PlaybackState::prepare_acceptance(Self, PlaybackSnapshot, @time.Rational, material_limit~ : Int32) -> AcceptedRun?

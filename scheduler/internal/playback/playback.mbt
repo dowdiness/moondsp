@@ -570,6 +570,12 @@ pub fn PlaybackState::reset(self : PlaybackState) -> Unit {
 }
 
 ///|
+/// Whether the current playback run has finished all entries.
+pub fn PlaybackState::is_ended(self : PlaybackState) -> Bool {
+  self.progress is Ended(_)
+}
+
+///|
 pub fn PlaybackState::has_pending(self : PlaybackState) -> Bool {
   guard self.pending is None else { return true }
   match self.progress.run() {
