@@ -337,10 +337,21 @@ fn PlaybackRun::settled_at(
 }
 
 ///|
-fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
+fn PlaybackRun::settle_fraction(
+  self : PlaybackRun,
+  num : Int64,
+  den : Int64,
+) -> Unit {
   match self.playing {
-    Loops(_, entries) => settle_entries(entries, now)
-    Song(song, entries, cycle) => {
+    Loops(_, entries) => settle_entries_fraction(entries, num, den)
+    Song({ ending: Ends(_), .. }, entries, _) =>
+      settle_entries_fraction(entries, num, den)
+    Song({ ending: Repeats(period), .. } as song, entries, cycle) => {
+      if cycle == 0L && period.compare_fraction(num, den) > 0 && num >= 0L {
+        settle_entries_fraction(entries, num, den)
+        return
+      }
+      let now = @pattern.Rational(num, den)
       let next = song.cycle_at(now)
       let offset = song.offset_at(next)
       if next != cycle {
@@ -428,7 +439,7 @@ pub fn PlaybackState::commit_pending(
     None =>
       match self.progress {
         Sounding(run) => {
-          run.settle(@pattern.Rational(num, den))
+          run.settle_fraction(num, den)
           if run.ended() {
             self.progress = Ended(run)
           }
@@ -582,39 +593,122 @@ pub fn PlaybackRun::query(
   self : PlaybackRun,
   arc : @pattern.TimeSpan,
 ) -> Array[PlaybackSourcedEvent] {
+  let result : Array[PlaybackSourcedEvent] = []
+  self.query_into(arc, result)
+  result
+}
+
+///|
+/// Append queried events for `arc` directly into `out`.
+pub fn PlaybackRun::query_into(
+  self : PlaybackRun,
+  arc : @pattern.TimeSpan,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit {
+  self.query_into_impl(arc, false, out)
+}
+
+///|
+/// Append onset events whose `whole.begin` lies in `[num/den, end_num/end_den)`
+/// directly into `out`, skipping `TimeSpan` construction when no entry overlaps
+/// the block and skipping event/control construction for sustaining fragments.
+pub fn PlaybackRun::query_onsets_into(
+  self : PlaybackRun,
+  num : Int64,
+  den : Int64,
+  end_num : Int64,
+  end_den : Int64,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit {
   match self.playing {
-    Loops(_, entries) => query_sourced_entries(entries, arc)
+    Loops(_, entries) => {
+      guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
+        return
+      }
+      let arc = @pattern.TimeSpan(
+        @pattern.Rational(num, den),
+        @pattern.Rational(end_num, end_den),
+      )
+      query_sourced_entries_into(entries, arc, true, out)
+    }
+    Song({ ending: Ends(_), .. }, entries, _) => {
+      guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
+        return
+      }
+      let arc = @pattern.TimeSpan(
+        @pattern.Rational(num, den),
+        @pattern.Rational(end_num, end_den),
+      )
+      query_sourced_entries_into(entries, arc, true, out)
+    }
+    Song({ ending: Repeats(duration), .. }, entries, cycle) => {
+      if cycle == 0L &&
+        num >= 0L &&
+        duration.compare_fraction(end_num, end_den) >= 0 {
+        guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
+          return
+        }
+        let arc = @pattern.TimeSpan(
+          @pattern.Rational(num, den),
+          @pattern.Rational(end_num, end_den),
+        )
+        query_sourced_entries_into(entries, arc, true, out)
+        return
+      }
+      let arc = @pattern.TimeSpan(
+        @pattern.Rational(num, den),
+        @pattern.Rational(end_num, end_den),
+      )
+      self.query_into_impl(arc, true, out)
+    }
+  }
+}
+
+///|
+fn PlaybackRun::query_into_impl(
+  self : PlaybackRun,
+  arc : @pattern.TimeSpan,
+  onsets_only : Bool,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit {
+  match self.playing {
+    Loops(_, entries) =>
+      query_sourced_entries_into(entries, arc, onsets_only, out)
     Song({ ending: Ends(_), .. }, entries, _) =>
-      query_sourced_entries(entries, arc)
+      query_sourced_entries_into(entries, arc, onsets_only, out)
     Song({ ending: Repeats(duration), .. } as song, entries, cycle) => {
-      let result : Array[PlaybackSourcedEvent] = []
       let mut cursor = arc.begin
       while cursor < arc.end_ {
         let repetition = song.cycle_at(cursor)
         let offset = song.offset_at(repetition)
-        let end_ = if offset + duration < arc.end_ {
-          offset + duration
-        } else {
-          arc.end_
-        }
+        let rep_end = offset + duration
+        let end_ = if rep_end < arc.end_ { rep_end } else { arc.end_ }
         let entries = if repetition == cycle {
           entries
         } else {
           start_entries(song.entries)
         }
-        let local_arc = @pattern.TimeSpan(cursor - offset, end_ - offset)
-        let placement = @pattern.Placement(origin=offset)
-        for event in query_sourced_entries(entries, local_arc) {
-          result.push({
-            event: event.event.placed(placement),
-            origin: event.origin,
-            source: event.source,
-            controls: event.controls.placed(placement),
-          })
+        let local_arc = if offset.num == 0L {
+          @pattern.TimeSpan(cursor, end_)
+        } else {
+          @pattern.TimeSpan(cursor - offset, end_ - offset)
+        }
+        let base = out.length()
+        query_sourced_entries_into(entries, local_arc, onsets_only, out)
+        if offset.num != 0L {
+          let placement = @pattern.Placement(origin=offset)
+          for i in base..<out.length() {
+            let event = out[i]
+            out[i] = {
+              event: event.event.placed(placement),
+              origin: event.origin,
+              source: event.source,
+              controls: event.controls.placed(placement),
+            }
+          }
         }
         cursor = end_
       }
-      result
     }
   }
 }

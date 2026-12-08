@@ -57,7 +57,10 @@ fn Placement::time_map(self : Placement) -> TimeMap {
 ///|
 /// `b` of the placement's map: `−origin · rate`.
 fn Placement::offset(self : Placement) -> Rational {
-  Rational::from_int(0) - self.origin * self.rate
+  if self.origin.num == 0L {
+    return rational_zero
+  }
+  rational_zero - self.origin * self.rate
 }
 
 ///|
@@ -200,42 +203,6 @@ fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
 }
 
 ///|
-/// Visit the pieces of `arc`: each piece's slot, outer span, and cycle.
-fn TimeMap::each_piece(
-  self : TimeMap,
-  arc : TimeSpan,
-  f : (Int32, TimeSpan, Int64) -> Unit,
-) -> Unit {
-  match self {
-    Affine(_, _) => f(0, arc, 0L)
-    MirrorCycles =>
-      for piece in arc.whole_cycles() {
-        f(0, piece, piece.begin.floor())
-      }
-    Slots(bounds) => {
-      let total = bounds[bounds.length() - 1]
-      for cycle_arc in arc.whole_cycles() {
-        let begin = cycle_arc.begin
-        let cycle = begin.floor()
-        // Start at the slot holding the arc's beginning; a block query
-        // covers only a few slots.
-        let first = self.slot_at(begin.num, begin.den, false, cycle)
-        for slot in first..<(bounds.length() - 1) {
-          let slot_arc = TimeSpan(
-            Rational(slot_bound(bounds, cycle, slot), total),
-            Rational(slot_bound(bounds, cycle, slot + 1), total),
-          )
-          guard slot_arc.begin < cycle_arc.end_ else { break }
-          if slot_arc.intersect(arc) is Some(piece) {
-            f(slot, piece, cycle)
-          }
-        }
-      }
-    }
-  }
-}
-
-///|
 /// `span` under the map `t -> a·t + b`. Only `rev` decreases, with
 /// `a = −1`, which swaps the ends and skips the multiplication.
 fn map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan {
@@ -260,6 +227,28 @@ fn inverse_affine(a : Rational, b : Rational) -> (Rational, Rational) {
 }
 
 ///|
+fn[A] append_mapped_events(
+  result : Array[Event[A]],
+  child : Pat[A],
+  piece : TimeSpan,
+  a : Rational,
+  b : Rational,
+) -> Unit {
+  let (back_a, back_b) = inverse_affine(a, b)
+  for ev in child.query(map_span(piece, a, b)) {
+    let whole = match ev.whole {
+      Some(whole) => Some(map_span(whole, back_a, back_b))
+      None => None
+    }
+    result.push({
+      whole,
+      part: map_span(ev.part, back_a, back_b),
+      value: ev.value,
+    })
+  }
+}
+
+///|
 /// Query `children` through the map: each piece queries its slot's child
 /// over the mapped span, and its events are mapped back.
 fn[A] TimeMap::query(
@@ -268,17 +257,46 @@ fn[A] TimeMap::query(
   arc : TimeSpan,
 ) -> Array[Event[A]] {
   let result : Array[Event[A]] = []
-  self.each_piece(arc, (slot, piece, cycle) => {
-    let (a, b) = self.coefficients(cycle, slot)
-    let (back_a, back_b) = inverse_affine(a, b)
-    for ev in children[slot].query(map_span(piece, a, b)) {
-      result.push({
-        whole: ev.whole.map(whole => map_span(whole, back_a, back_b)),
-        part: map_span(ev.part, back_a, back_b),
-        value: ev.value,
-      })
+  match self {
+    Affine(a, b) => append_mapped_events(result, children[0], arc, a, b)
+    MirrorCycles => {
+      let mut cycle = arc.begin.floor()
+      while arc.end_.compare_fraction(cycle, 1L) > 0 {
+        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(cycle + 1L, 1L))
+        if cycle_arc.intersect(arc) is Some(piece) {
+          let (a, b) = self.coefficients(cycle, 0)
+          append_mapped_events(result, children[0], piece, a, b)
+        }
+        cycle += 1L
+      }
     }
-  })
+    Slots(bounds) => {
+      let total = bounds[bounds.length() - 1]
+      let mut cycle = arc.begin.floor()
+      while arc.end_.compare_fraction(cycle, 1L) > 0 {
+        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(cycle + 1L, 1L))
+        if cycle_arc.intersect(arc) is Some(intersected) {
+          let begin = intersected.begin
+          let first = self.slot_at(begin.num, begin.den, false, cycle)
+          for slot in first..<(bounds.length() - 1) {
+            let slot_start_num = slot_bound(bounds, cycle, slot)
+            if intersected.end_.compare_fraction(slot_start_num, total) <= 0 {
+              break
+            }
+            let slot_arc = TimeSpan(
+              Rational(slot_start_num, total),
+              Rational(slot_bound(bounds, cycle, slot + 1), total),
+            )
+            if slot_arc.intersect(arc) is Some(piece) {
+              let (a, b) = self.coefficients(cycle, slot)
+              append_mapped_events(result, children[slot], piece, a, b)
+            }
+          }
+        }
+        cycle += 1L
+      }
+    }
+  }
   result
 }
 

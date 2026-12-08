@@ -27,6 +27,12 @@ const INT64_MAX_U64 : UInt64 = 9223372036854775807UL
 const INT64_MIN_ABS_U64 : UInt64 = 9223372036854775808UL
 
 ///|
+let rational_zero : Rational = { num: 0L, den: 1L, }
+
+///|
+let rational_one : Rational = { num: 1L, den: 1L, }
+
+///|
 fn abs_u64(v : Int64) -> UInt64 {
   if v < 0L {
     0UL - v.reinterpret_as_uint64()
@@ -81,7 +87,7 @@ pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
     abort("Rational: denominator cannot be zero")
   }
   if num == 0L {
-    return { num: 0L, den: 1L, }
+    return rational_zero
   }
   let abs_n = abs_u64(num)
   let abs_d = abs_u64(den)
@@ -92,7 +98,13 @@ pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
 
 ///|
 pub fn Rational::from_int(n : Int32) -> Rational {
-  { num: n.to_int64(), den: 1L, }
+  if n == 0 {
+    rational_zero
+  } else if n == 1 {
+    rational_one
+  } else {
+    { num: n.to_int64(), den: 1L, }
+  }
 }
 
 ///|
@@ -111,7 +123,7 @@ pub impl Add for Rational with fn add(self : Rational, other : Rational) -> Rati
   let common = gcd(self.den, other.den)
   let num = self.num * (other.den / common) + other.num * (self.den / common)
   if num == 0L {
-    return { num: 0L, den: 1L, }
+    return rational_zero
   }
   let cancel = gcd(num, common)
   { num: num / cancel, den: self.den / common * (other.den / cancel), }
@@ -125,7 +137,7 @@ pub impl Sub for Rational with fn sub(self : Rational, other : Rational) -> Rati
   let common = gcd(self.den, other.den)
   let num = self.num * (other.den / common) - other.num * (self.den / common)
   if num == 0L {
-    return { num: 0L, den: 1L, }
+    return rational_zero
   }
   let cancel = gcd(num, common)
   { num: num / cancel, den: self.den / common * (other.den / cancel), }
@@ -134,7 +146,7 @@ pub impl Sub for Rational with fn sub(self : Rational, other : Rational) -> Rati
 ///|
 pub impl Mul for Rational with fn mul(self : Rational, other : Rational) -> Rational {
   if self.num == 0L || other.num == 0L {
-    return { num: 0L, den: 1L, }
+    return rational_zero
   }
   if other.num == 1L && other.den == 1L {
     return self
@@ -156,7 +168,7 @@ pub impl Div for Rational with fn div(self : Rational, other : Rational) -> Rati
     abort("Rational: division by zero")
   }
   if self.num == 0L {
-    return { num: 0L, den: 1L, }
+    return rational_zero
   }
   if other.num == 1L && other.den == 1L {
     return self
@@ -180,19 +192,17 @@ pub impl Div for Rational with fn div(self : Rational, other : Rational) -> Rati
 }
 
 ///|
-// Compare integer parts, then reciprocal remainders with reversed ordering.
-// Euclidean division terminates without an overflowing cross-product.
-pub impl Compare for Rational with fn compare(self : Rational, other : Rational) -> Int32 {
-  if self.den == other.den {
-    return if self.num < other.num {
-      -1
-    } else if self.num > other.num {
-      1
-    } else {
-      0
-    }
+/// Compare `self` with exact fraction `num / den` (`den > 0`), without
+/// constructing a `Rational`.
+pub fn Rational::compare_fraction(
+  self : Rational,
+  num : Int64,
+  den : Int64,
+) -> Int32 {
+  if self.den == den {
+    return if self.num < num { -1 } else if self.num > num { 1 } else { 0 }
   }
-  for an = self.num, ad = self.den, bn = other.num, bd = other.den, direction = 1 {
+  for an = self.num, ad = self.den, bn = num, bd = den, direction = 1 {
     let ar = an % ad
     let br = bn % bd
     let aq = an / ad - (if ar < 0L { 1L } else { 0L })
@@ -210,6 +220,13 @@ pub impl Compare for Rational with fn compare(self : Rational, other : Rational)
     }
     continue ad, ar, bd, br, -direction
   }
+}
+
+///|
+// Compare integer parts, then reciprocal remainders with reversed ordering.
+// Euclidean division terminates without an overflowing cross-product.
+pub impl Compare for Rational with fn compare(self : Rational, other : Rational) -> Int32 {
+  self.compare_fraction(other.num, other.den)
 }
 
 ///|

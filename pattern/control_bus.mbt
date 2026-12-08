@@ -235,15 +235,18 @@ pub struct Controls {
 }
 
 ///|
+let no_control_buses : Array[ControlBus] = []
+
+///|
 /// Controls that follow no bus: every key holds its value for the whole note.
 pub fn Controls::fixed(values : ControlMap) -> Controls {
   {
     values,
     own: values,
-    table: [],
+    table: no_control_buses,
     bindings: no_bus_bindings,
-    placement: Placement(),
-    material: Placement(),
+    placement: identity_placement,
+    material: identity_placement,
   }
 }
 
@@ -264,8 +267,8 @@ fn Controls::lowered(
     own,
     table: buses,
     bindings,
-    placement: Placement(),
-    material: Placement(),
+    placement: identity_placement,
+    material: identity_placement,
   }
 }
 
@@ -296,6 +299,9 @@ pub fn Controls::on_playback_clock(
   origin : Rational,
 ) -> Controls {
   if self.bindings.is_empty() {
+    return self
+  }
+  if origin.num == 0L && self.material.is_identity() {
     return self
   }
   let material = Placement(origin~)

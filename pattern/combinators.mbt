@@ -77,7 +77,13 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
   }
   make_pat(
     fn(arc) {
-      normalized.iter().flat_map(pat => pat.query(arc).iter()).collect()
+      let result : Array[Event[A]] = []
+      for pat in normalized {
+        for ev in pat.query(arc) {
+          result.push(ev)
+        }
+      }
+      result
     },
     periods_lcm(normalized.iter().map(pat => pat.metadata.period)),
     Overlay(normalized),
@@ -128,15 +134,13 @@ fn[A, B] Pat::filter_map_payload(
   let change = if signature == "" { "" } else { "filter:" + signature }
   make_pat(
     fn(arc) {
-      inner
-      .query(arc)
-      .filter_map(ev => {
-        f(ev.value).map(new_value => {
-          whole: ev.whole,
-          part: ev.part,
-          value: new_value,
-        })
-      })
+      let result : Array[Event[B]] = []
+      for ev in inner.query(arc) {
+        if f(ev.value) is Some(new_value) {
+          result.push({ whole: ev.whole, part: ev.part, value: new_value, })
+        }
+      }
+      result
     },
     self.metadata.period,
     Opaque(children),
@@ -226,15 +230,17 @@ pub fn[A] Pat::degrade_by(
   })
   make_pat(
     fn(arc) {
-      inner
-      .query(arc)
-      .filter(ev => {
+      let result : Array[Event[A]] = []
+      for ev in inner.query(arc) {
         let key = match ev.whole {
           Some(w) => w.begin
           None => ev.part.begin
         }
-        hash_unit(key.num, key.den, seed) >= prob
-      })
+        if hash_unit(key.num, key.den, seed) >= prob {
+          result.push(ev)
+        }
+      }
+      result
     },
     self.metadata.period,
     Opaque(children),
