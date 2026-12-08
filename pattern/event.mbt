@@ -32,6 +32,28 @@ pub fn[A] Event::shift(self : Event[A], offset : Rational) -> Event[A] {
 }
 
 ///|
+/// Checked `Event::placed`, returning `None` if placing `whole` or `part`
+/// overflows `Int64`.
+pub fn[A] Event::checked_placed(
+  self : Event[A],
+  placement : Placement,
+) -> Event[A]? {
+  if placement.is_identity() {
+    return Some(self)
+  }
+  guard placement.checked_span(self.part) is Some(part) else { return None }
+  let whole = match self.whole {
+    Some(whole) =>
+      match placement.checked_span(whole) {
+        Some(placed) => Some(placed)
+        None => return None
+      }
+    None => None
+  }
+  Some({ whole, part, value: self.value, })
+}
+
+///|
 /// This event from a local clock on the outer clock of `placement`.
 pub fn[A] Event::placed(self : Event[A], placement : Placement) -> Event[A] {
   if placement.is_identity() {

@@ -177,18 +177,22 @@ pub fn PlaybackSnapshot::material_count(self : PlaybackSnapshot) -> Int32 {
 }
 
 ///|
+fn SongMaterial::checked_cycle_at(
+  self : SongMaterial,
+  now : @pattern.Rational,
+) -> Int64? {
+  match self.ending {
+    Repeats(period) => now.checked_div(period).map(q => q.floor())
+    Ends(_) => Some(0L)
+  }
+}
+
+///|
 fn SongMaterial::cycle_at(
   self : SongMaterial,
   now : @pattern.Rational,
 ) -> Int64 {
-  match self.ending {
-    Repeats(period) =>
-      match now.checked_div(period) {
-        Some(q) => q.floor()
-        None => 0L
-      }
-    Ends(_) => 0L
-  }
+  self.checked_cycle_at(now).unwrap_or(0L)
 }
 
 ///|
@@ -606,12 +610,15 @@ pub fn PlaybackRun::query(
       let result : Array[PlaybackSourcedEvent] = []
       let mut cursor = arc.begin
       while cursor < arc.end_ {
-        let repetition = song.cycle_at(cursor)
-        guard song.offset_at(repetition) is Some(offset) else { break }
+        guard song.checked_cycle_at(cursor) is Some(repetition) &&
+          song.offset_at(repetition) is Some(offset) else {
+          break
+        }
         let end_ = match offset.checked_add(duration) {
           Some(rep_end) if rep_end < arc.end_ => rep_end
           _ => arc.end_
         }
+        guard end_ > cursor else { break }
         let entries = if repetition == cycle {
           entries
         } else {
@@ -624,11 +631,15 @@ pub fn PlaybackRun::query(
         let local_arc = @pattern.TimeSpan(local_begin, local_end)
         let placement = @pattern.Placement(origin=offset)
         for event in query_sourced_entries(entries, local_arc) {
+          guard event.event.checked_placed(placement) is Some(placed_event) &&
+            event.controls.checked_placed(placement) is Some(placed_controls) else {
+            continue
+          }
           result.push({
-            event: event.event.placed(placement),
+            event: placed_event,
             origin: event.origin,
             source: event.source,
-            controls: event.controls.placed(placement),
+            controls: placed_controls,
           })
         }
         cursor = end_

@@ -49,9 +49,10 @@ fn TimeTransform::time_map(self : TimeTransform) -> TimeMap {
 }
 
 ///|
-/// From the outer clock to the local clock: `(t − origin) · rate`.
-fn Placement::time_map(self : Placement) -> TimeMap {
-  Affine(self.rate, self.offset())
+/// From the outer clock to the local clock: `(t − origin) · rate`, or `None`
+/// on overflow.
+fn Placement::checked_time_map(self : Placement) -> TimeMap? {
+  self.checked_offset().map(offset => Affine(self.rate, offset))
 }
 
 ///|
@@ -70,15 +71,8 @@ fn Placement::offset(self : Placement) -> Rational {
 }
 
 ///|
-/// Where slot `k` of cycle `cycle` begins, over the denominator
-/// `bounds[n]`: `cycle + bounds[k] / bounds[n]`. Slot `n` is where the cycle
-/// ends.
-fn slot_bound(bounds : Array[Int64], cycle : Int64, k : Int32) -> Int64 {
-  cycle * bounds[bounds.length() - 1] + bounds[k]
-}
-
-///|
-/// Checked `slot_bound`, returning `None` if `cycle * bounds[n] + bounds[k]`
+/// Checked slot boundary: where slot `k` of cycle `cycle` begins over the
+/// denominator `bounds[n]`, returning `None` if `cycle * bounds[n] + bounds[k]`
 /// would overflow `Int64`.
 fn checked_slot_bound(
   bounds : Array[Int64],
@@ -132,32 +126,34 @@ fn TimeMap::slot_at(
 }
 
 ///|
-/// The cycle whose piece holds exact time `num / den`, as `offset_num` and
-/// `slot_at` take it. A map with one piece needs none.
-fn TimeMap::cycle_at(
+/// The cycle whose piece holds exact time `num / den`, as `checked_offset_num`
+/// and `slot_at` take it. A map with one piece needs none. Returns `None` if
+/// the left limit at `Int64::min_value` would underflow.
+fn TimeMap::checked_cycle_at(
   self : TimeMap,
   num : Int64,
   den : Int64,
   left : Bool,
-) -> Int64 {
+) -> Int64? {
   match self {
-    Affine(_, _) => 0L
-    MirrorCycles | Slots(_) => time_floor(num, den, left)
+    Affine(_, _) => Some(0L)
+    MirrorCycles | Slots(_) => checked_time_floor(num, den, left)
   }
 }
 
 ///|
-/// The floor of `num / den`. With `left`, the limit from below: an exact
+/// Checked floor of `num / den`. With `left`, the limit from below: an exact
 /// integer belongs to the previous unit, because a sample at `t` stands for
-/// `[t, t + ε)` and mirroring turns that into `(t' - ε, t']`.
-fn time_floor(num : Int64, den : Int64, left : Bool) -> Int64 {
+/// `[t, t + ε)` and mirroring turns that into `(t' - ε, t']`. Returns `None`
+/// if decrementing at `Int64::min_value` would underflow.
+fn checked_time_floor(num : Int64, den : Int64, left : Bool) -> Int64? {
   let q = num / den
   let r = num % den
   let q = if r < 0L { q - 1L } else { q }
   if left && r == 0L {
-    q - 1L
+    checked_sub_i64(q, 1L)
   } else {
-    q
+    Some(q)
   }
 }
 
@@ -182,14 +178,24 @@ fn TimeMap::scale_den(self : TimeMap, slot : Int32) -> Int64 {
 }
 
 ///|
-/// Numerator of `b` on slot `slot` of cycle `cycle`.
-fn TimeMap::offset_num(self : TimeMap, cycle : Int64, slot : Int32) -> Int64 {
+/// Checked numerator of `b` on slot `slot` of cycle `cycle`, returning `None`
+/// on `Int64` overflow instead of wrapping.
+fn TimeMap::checked_offset_num(
+  self : TimeMap,
+  cycle : Int64,
+  slot : Int32,
+) -> Int64? {
   match self {
-    Affine(_, offset) => offset.num
-    MirrorCycles => 2L * cycle + 1L
-    Slots(bounds) =>
-      cycle * (bounds[slot + 1] - bounds[slot]) -
-      slot_bound(bounds, cycle, slot)
+    Affine(_, offset) => Some(offset.num)
+    MirrorCycles =>
+      checked_mul_i64(2L, cycle).bind(twice => checked_add_i64(twice, 1L))
+    Slots(bounds) => {
+      let total = bounds[bounds.length() - 1]
+      let width = bounds[slot + 1] - bounds[slot]
+      checked_mul_i64(cycle, width - total).bind(v => {
+        checked_sub_i64(v, bounds[slot])
+      })
+    }
   }
 }
 

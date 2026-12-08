@@ -282,10 +282,11 @@ impl Entry for OccurrenceEntry with fn clip(self, arc) {
 impl Entry for OccurrenceEntry with fn query_sourced(self, origin, arc) {
   guard arc.begin.checked_add(self.start) is Some(begin) &&
     arc.end_.checked_add(self.start) is Some(end_) &&
-    origin.checked_sub(self.start) is Some(rel_origin) else {
+    origin.checked_sub(self.start) is Some(rel_origin) &&
+    self.section.checked_local_span(@pattern.TimeSpan(begin, end_))
+    is Some(content_arc) else {
     return []
   }
-  let content_arc = self.section.local_span(@pattern.TimeSpan(begin, end_))
   self.content.query_for_entry(
     self.index,
     content_arc,

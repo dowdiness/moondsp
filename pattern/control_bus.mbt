@@ -276,6 +276,23 @@ pub fn Controls::values(self : Controls) -> ControlMap {
 }
 
 ///|
+/// Checked `Controls::placed`, returning `None` if composing placements
+/// overflows `Int64`.
+pub fn Controls::checked_placed(
+  self : Controls,
+  placement : Placement,
+) -> Controls? {
+  if self.bindings.is_empty() {
+    return Some(self)
+  }
+  guard self.placement.checked_then(placement) is Some(next_placement) &&
+    self.material.checked_then(placement) is Some(next_material) else {
+    return None
+  }
+  Some({ ..self, placement: next_placement, material: next_material, })
+}
+
+///|
 /// Follow the event when `placement` moves it, as `Event::placed` does.
 pub fn Controls::placed(self : Controls, placement : Placement) -> Controls {
   if self.bindings.is_empty() {
@@ -286,6 +303,21 @@ pub fn Controls::placed(self : Controls, placement : Placement) -> Controls {
     placement: self.placement.then(placement),
     material: self.material.then(placement),
   }
+}
+
+///|
+/// Checked `Controls::on_playback_clock`, returning `None` on `Int64` overflow.
+fn Controls::checked_on_playback_clock(
+  self : Controls,
+  origin : Rational,
+) -> Controls? {
+  if self.bindings.is_empty() {
+    return Some(self)
+  }
+  let material = Placement(origin~)
+  self.placement
+  .checked_then(material)
+  .map(placement => { ..self, placement, material, })
 }
 
 ///|
@@ -340,7 +372,10 @@ fn place_signal(signal : BusSignal, placement : Placement) -> BusSignal {
   if placement.is_identity() {
     signal
   } else {
-    Mapped(placement.time_map(), [signal])
+    match placement.checked_time_map() {
+      Some(map) => Mapped(map, [signal])
+      None => Absent
+    }
   }
 }
 
@@ -542,12 +577,16 @@ fn BusSignal::eval(
         f(num.to_double() / den.to_double() - delay.to_double(), left),
       )
     Mapped(map, children) => {
-      let cycle = map.cycle_at(num, den, left)
+      guard map.checked_cycle_at(num, den, left) is Some(cycle) else {
+        return @control.ControlValue::absent()
+      }
       let slot = map.slot_at(num, den, left, cycle)
       // child = (an / ad)·(num / den) + bn / bd, reduced before multiplying.
       let an = map.scale_num()
       let ad = map.scale_den(slot)
-      let bn = map.offset_num(cycle, slot)
+      guard map.checked_offset_num(cycle, slot) is Some(bn) else {
+        return @control.ControlValue::absent()
+      }
       let bd = map.offset_den(slot)
       guard map_signal_time(num, den, an, ad, bn, bd) is Some((n, d)) else {
         return @control.ControlValue::absent()
@@ -557,7 +596,9 @@ fn BusSignal::eval(
     }
     Every(n, plain, transformed) => {
       let n = n.count.to_int64()
-      let cycle = time_floor(num, den, left)
+      guard checked_time_floor(num, den, left) is Some(cycle) else {
+        return @control.ControlValue::absent()
+      }
       if (cycle % n + n) % n == 0L {
         transformed.eval(num, den, left)
       } else {
