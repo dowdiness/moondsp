@@ -16,6 +16,7 @@ import { loadScore, mountScoreSession } from "./score-session";
 import { CM6Adapter } from "./canopy";
 import type { Diagnostic } from "./canopy";
 import { AudioEngine } from "./audio";
+import { mountRecording } from "./recording";
 import type { Draft } from "./authoring";
 import type { DraftDiagnostic, Player, PlaybackView } from "./playback";
 import { mountOutputObservation } from "./output-observation";
@@ -161,6 +162,8 @@ refreshEditorChrome();
 
 const options = engineOptions(new URLSearchParams(dom.page.location.search));
 const engine = new AudioEngine("/moonbit_dsp.wasm", options);
+const recording = mountRecording(dom.record, engine, notice);
+if (recording) scope.own(recording);
 
 
 function setLog(message: string, kind: "ok" | "error" | "info" = "info"): void {
@@ -187,9 +190,11 @@ function editorDiagnostics(diagnostic: DraftDiagnostic | null): Diagnostic[] {
 let renderedPlayback: PlaybackView | undefined;
 
 function renderPlayback(state: PlaybackView): void {
+  const playing = state.state === "Playing";
+  if (playing !== (renderedPlayback?.state === "Playing")) recording?.setPlaying(playing);
   view.dispatch({ effects: playbackChanged.of(state) });
   applyStatus(state);
-  tools?.observation.setPlaying(state.state === "Playing");
+  tools?.observation.setPlaying(playing);
   if (state.feedback !== renderedPlayback?.feedback) {
     setLog(state.feedback ?? "", state.feedback === null ? "info" : "error");
   }

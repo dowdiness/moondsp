@@ -27,6 +27,7 @@
         <button id="restart" type="button" class="icon-button" aria-label="Restart" title="Restart from the beginning · Ctrl/⌘ + Shift + Enter">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 8 0 1 1 1 8M4 3v6h6"/></svg>
         </button>
+        <button id="record" type="button" disabled title="Play the score to record its audio">Record</button>
         <div class="transport-state"><span class="status" id="status" aria-live="polite">Ready</span><span id="playback-tempo"></span></div>
       </div>
       <div class="toolbar">
@@ -100,6 +101,7 @@
         </details>
         <details class="help-basics">
           <summary>Playback &amp; updates</summary>
+          <p>During playback, choose Record to capture what you hear, including live edits. Save take downloads the audio and keeps playing. Pausing or reaching the end also saves the take. Recording doesn't use your microphone.</p>
           <p>Play starts or resumes the accepted score; Pause freezes it. Restart applies the editor's score from the beginning. Use Ctrl/⌘+Enter for Play/Pause and Ctrl/⌘+Shift+Enter for Restart.</p>
           <p>Updates take effect at each material's next entry. Pending changes wait while the current phrase finishes. Invalid code leaves Current song unchanged. Author tempo with <code>bpm(90);</code>; omitted tempo is 120 BPM, with four beats per cycle.</p>
           <p>Triggered notes, their source, and named references stay highlighted until the next note starts. Simultaneous notes light together; rests keep the previous highlight. Pause clears it. This shows the latest note starts, not note duration or proof that every edit has taken effect. After a notation edit, unchanged code atoms may stay highlighted even when the drawing cannot identify the older events.</p>
