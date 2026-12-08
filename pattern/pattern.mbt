@@ -176,7 +176,10 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
     fn(arc, out) {
       let mut cycle_n = arc.begin.floor()
       while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
-        guard checked_add_i64(cycle_n, 1L) is Some(next_cycle) else { break }
+        if add_i64_overflows(cycle_n, 1L) {
+          break
+        }
+        let next_cycle = cycle_n + 1L
         let whole = TimeSpan(
           @time.Rational(cycle_n, 1L),
           @time.Rational(next_cycle, 1L),

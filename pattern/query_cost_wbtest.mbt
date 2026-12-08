@@ -474,9 +474,12 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
   // Overflow falls back safely to absent (no Gain override, no panic).
   assert_eq(events[0].value.get(Gain), None)
   // Pre-multiplication cancellation keeps exact arithmetic when factors cancel.
+  let identity_sig = BusSignal::Continuous((t, _) => t, None)
   assert_eq(
-    map_signal_time(1073741824L, 1L, 1L, 1073741824L, 0L, 1L),
-    Some((1L, 1L)),
+    eval_mapped_signal(
+      identity_sig, 1073741824L, 1L, 1L, 1073741824L, 0L, 1L, false,
+    ).get(),
+    Some(1.0),
   )
   // Direct den == 0L guard never divides by zero.
   let sig = Mapped(TimeMap::sequence(2), [Const(0.5), Const(0.25)])

@@ -194,11 +194,17 @@ fn project_controls(
   let values : Map[@control.Control, Double] = Map([])
   for binding in bindings {
     let v = binding.eval(value, buses[binding.bus].signal, time.num, time.den)
-    if v.get() is Some(value) {
-      values[binding.key] = value
+    if v.get() is Some(bound_value) {
+      values[binding.key] = bound_value
     }
   }
-  value.merge({ values, })
+  if values.is_empty() {
+    value
+  } else if value.values.is_empty() {
+    { values, }
+  } else {
+    value.merge({ values, })
+  }
 }
 
 ///|
@@ -238,8 +244,21 @@ pub struct Controls {
 let no_control_buses : Array[ControlBus] = []
 
 ///|
+let empty_controls : Controls = {
+  values: empty_control_map,
+  own: empty_control_map,
+  table: no_control_buses,
+  bindings: no_bus_bindings,
+  placement: identity_placement,
+  material: identity_placement,
+}
+
+///|
 /// Controls that follow no bus: every key holds its value for the whole note.
 pub fn Controls::fixed(values : ControlMap) -> Controls {
+  if values.values.is_empty() {
+    return empty_controls
+  }
   {
     values,
     own: values,
@@ -321,9 +340,10 @@ fn Controls::checked_on_playback_clock(
     return Some(self)
   }
   let material = Placement(origin~)
-  self.placement
-  .checked_then(material)
-  .map(placement => { ..self, placement, material, })
+  match self.placement.checked_then(material) {
+    Some(placement) => Some({ ..self, placement, material, })
+    None => None
+  }
 }
 
 ///|
@@ -452,118 +472,121 @@ const I64_MAX : Int64 = 9223372036854775807L
 const I64_MIN : Int64 = -9223372036854775808L
 
 ///|
-fn checked_add_i64(a : Int64, b : Int64) -> Int64? {
-  if b > 0L && a > I64_MAX - b {
-    None
-  } else if b < 0L && a < I64_MIN - b {
-    None
-  } else {
-    Some(a + b)
-  }
+fn add_i64_overflows(a : Int64, b : Int64) -> Bool {
+  (b > 0L && a > I64_MAX - b) || (b < 0L && a < I64_MIN - b)
 }
 
 ///|
-fn checked_sub_i64(a : Int64, b : Int64) -> Int64? {
-  if b > 0L && a < I64_MIN + b {
-    None
-  } else if b < 0L && a > I64_MAX + b {
-    None
-  } else {
-    Some(a - b)
-  }
+fn sub_i64_overflows(a : Int64, b : Int64) -> Bool {
+  (b > 0L && a < I64_MIN + b) || (b < 0L && a > I64_MAX + b)
 }
 
 ///|
-fn checked_mul_i64(a : Int64, b : Int64) -> Int64? {
+fn mul_i64_overflows(a : Int64, b : Int64) -> Bool {
   if a == 0L || b == 0L {
-    return Some(0L)
+    return false
   }
   if (a == -1L && b == I64_MIN) || (b == -1L && a == I64_MIN) {
-    return None
+    return true
   }
   if a > 0L {
     if b > 0L {
-      if a > I64_MAX / b {
-        return None
-      }
-    } else if b < I64_MIN / a {
-      return None
+      a > I64_MAX / b
+    } else {
+      b < I64_MIN / a
     }
   } else if b > 0L {
-    if a < I64_MIN / b {
-      return None
-    }
-  } else if a < I64_MAX / b {
-    return None
+    a < I64_MIN / b
+  } else {
+    a < I64_MAX / b
   }
-  Some(a * b)
 }
 
 ///|
-/// Exact `(an / ad) * (num / den) + (bn / bd)` with pre-multiplication
-/// reduction and signed Int64 overflow detection. Returns `None` on overflow
-/// or non-positive denominator so callers never wrap to zero.
-fn map_signal_time(
+/// Allocation-free scalar equivalent of `map_signal_time` + `child.eval`:
+/// avoids boxing `Int64?` and `(Int64, Int64)?` on wasm-gc so bus reads stay
+/// allocation-free on every audio block.
+fn eval_mapped_signal(
+  child : BusSignal,
   num : Int64,
   den : Int64,
   an : Int64,
   ad : Int64,
   bn : Int64,
   bd : Int64,
-) -> (Int64, Int64)? {
+  child_left : Bool,
+) -> @control.ControlValue {
   if den <= 0L || ad <= 0L || bd <= 0L {
-    return None
+    return @control.ControlValue::absent()
   }
   if num == I64_MIN || an == I64_MIN || bn == I64_MIN {
-    return None
+    return @control.ControlValue::absent()
   }
-  let (an, ad) = if an != 1L && an != -1L && ad != 1L {
+  let mut an = an
+  let mut ad = ad
+  if an != 1L && an != -1L && ad != 1L {
     let g = gcd(an, ad)
-    (an / g, ad / g)
-  } else {
-    (an, ad)
+    an = an / g
+    ad = ad / g
   }
   let g1 = gcd(num, ad)
   let g2 = gcd(an, den)
-  guard checked_mul_i64(num / g1, an / g2) is Some(p_num) &&
-    checked_mul_i64(den / g2, ad / g1) is Some(p_den) &&
-    p_den > 0L else {
-    return None
+  let a1 = num / g1
+  let a2 = an / g2
+  let d1 = den / g2
+  let d2 = ad / g1
+  if mul_i64_overflows(a1, a2) || mul_i64_overflows(d1, d2) {
+    return @control.ControlValue::absent()
+  }
+  let p_num = a1 * a2
+  let p_den = d1 * d2
+  if p_den <= 0L {
+    return @control.ControlValue::absent()
   }
   if bn == 0L {
     if p_num == I64_MIN {
-      return None
+      return @control.ControlValue::absent()
     }
     let g = if p_den == den { 1L } else { gcd(p_num, p_den) }
-    return Some((p_num / g, p_den / g))
+    return child.eval(p_num / g, p_den / g, child_left)
   }
-  let (bn, bd) = if bd != 1L {
+  let mut bn = bn
+  let mut bd = bd
+  if bd != 1L {
     let g = gcd(bn, bd)
-    (bn / g, bd / g)
-  } else {
-    (bn, bd)
+    bn = bn / g
+    bd = bd / g
   }
   let common = gcd(p_den, bd)
   let p_den_red = p_den / common
   let bd_red = bd / common
-  guard checked_mul_i64(p_num, bd_red) is Some(lhs) &&
-    checked_mul_i64(bn, p_den_red) is Some(rhs) &&
-    checked_add_i64(lhs, rhs) is Some(n) else {
-    return None
+  if mul_i64_overflows(p_num, bd_red) || mul_i64_overflows(bn, p_den_red) {
+    return @control.ControlValue::absent()
   }
+  let lhs = p_num * bd_red
+  let rhs = bn * p_den_red
+  if add_i64_overflows(lhs, rhs) {
+    return @control.ControlValue::absent()
+  }
+  let n = lhs + rhs
   if n == 0L {
-    return Some((0L, 1L))
+    return child.eval(0L, 1L, child_left)
   }
   if n == I64_MIN {
-    return None
+    return @control.ControlValue::absent()
   }
   let cancel = gcd(n, common)
   let n_red = n / cancel
-  guard checked_mul_i64(p_den_red, bd / cancel) is Some(d_red) && d_red > 0L else {
-    return None
+  let bd_div = bd / cancel
+  if mul_i64_overflows(p_den_red, bd_div) {
+    return @control.ControlValue::absent()
+  }
+  let d_red = p_den_red * bd_div
+  if d_red <= 0L {
+    return @control.ControlValue::absent()
   }
   let g = gcd(n_red, d_red)
-  Some((n_red / g, d_red / g))
+  child.eval(n_red / g, d_red / g, child_left)
 }
 
 ///|
@@ -586,28 +609,69 @@ fn BusSignal::eval(
         f(num.to_double() / den.to_double() - delay.to_double(), left),
       )
     Mapped(map, children) => {
-      guard map.checked_cycle_at(num, den, left) is Some(cycle) else {
-        return @control.ControlValue::absent()
+      let cycle = match map {
+        Affine(_, _) => 0L
+        MirrorCycles | Slots(_) => {
+          if time_floor_underflows(num, den, left) {
+            return @control.ControlValue::absent()
+          }
+          time_floor_unchecked(num, den, left)
+        }
       }
       let slot = map.slot_at(num, den, left, cycle)
       // child = (an / ad)·(num / den) + bn / bd, reduced before multiplying.
       let an = map.scale_num()
       let ad = map.scale_den(slot)
-      guard map.checked_offset_num(cycle, slot) is Some(bn) else {
-        return @control.ControlValue::absent()
+      let bn = match map {
+        Affine(_, offset) => offset.num
+        MirrorCycles => {
+          if mul_i64_overflows(2L, cycle) {
+            return @control.ControlValue::absent()
+          }
+          let twice = 2L * cycle
+          if add_i64_overflows(twice, 1L) {
+            return @control.ControlValue::absent()
+          }
+          twice + 1L
+        }
+        Slots(bounds) => {
+          let total = bounds[bounds.length() - 1]
+          let width = bounds[slot + 1] - bounds[slot]
+          let delta = width - total
+          if mul_i64_overflows(cycle, delta) {
+            return @control.ControlValue::absent()
+          }
+          let v = cycle * delta
+          let bound = bounds[slot]
+          if sub_i64_overflows(v, bound) {
+            return @control.ControlValue::absent()
+          }
+          v - bound
+        }
       }
       let bd = map.offset_den(slot)
-      guard map_signal_time(num, den, an, ad, bn, bd) is Some((n, d)) else {
-        return @control.ControlValue::absent()
-      }
       // A decreasing map turns a limit from below into one from above.
-      children[slot].eval(n, d, if an < 0L { !left } else { left })
+      eval_mapped_signal(
+        children[slot],
+        num,
+        den,
+        an,
+        ad,
+        bn,
+        bd,
+        if an < 0L {
+          !left
+        } else {
+          left
+        },
+      )
     }
     Every(n, plain, transformed) => {
       let n = n.count.to_int64()
-      guard checked_time_floor(num, den, left) is Some(cycle) else {
+      if time_floor_underflows(num, den, left) {
         return @control.ControlValue::absent()
       }
+      let cycle = time_floor_unchecked(num, den, left)
       if (cycle % n + n) % n == 0L {
         transformed.eval(num, den, left)
       } else {
