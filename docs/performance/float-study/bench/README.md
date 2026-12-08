@@ -1,38 +1,37 @@
-# DSP の数値型を分けて測る（Linux ホスト、2026-12-08）
+# Measuring numeric types in DSP (Linux host, 2026-12-08)
 
-**このモデルではバッファを半分にすることと、演算時間を半分にすることは別だった。** 48 kHz / 128 フレームの 8 声チェーンでは全 f32 が f64 より 29% 短時間だったが、位相や再帰状態も f32 にすると、十分に遅い制御では更新が完全に止まった。f32 バッファと f64 状態の併用はこの停止を防ぎ、メモリも節約したが、チェーンそのものは高速化しなかった。
+**Halving buffer size did not halve processing time in this model.** At 48 kHz with 128-frame blocks, the all-f32 eight-voice chain took 29% less time than f64. But when phase and recursive state also used f32, sufficiently slow controls stopped updating altogether. Combining f32 buffers with f64 state prevented the stalls and saved memory, but did not speed up the chain itself.
 
-これは C++ の単一スレッド・モノラル算術モデルであり、**moondsp の MoonBit 実装、コンパイル済みグラフ、AudioWorklet、CLAP、組込みボードの測定値ではない**。処理系、数学関数、命令セット、キャッシュ、バッファ配置により順位も変わる。
+This is a single-threaded, mono arithmetic model in C++. **These are not measurements of moondsp's MoonBit implementation, compiled graphs, AudioWorklet, CLAP, or an embedded board.** The rankings can change with the implementation, math functions, instruction set, cache, and buffer layout.
 
-## 比較条件と再現
+## Test conditions and reproduction
 
-Linux、Python 3、GNU 互換 C++17 コンパイラが必要。リポジトリのルートで次を実行する。
+You need Linux, Python 3, and a GNU-compatible C++17 compiler. Run the following from the repository root:
 
 ```sh
 python3 docs/performance/float-study/bench/run.py
-# 出力と実行ファイル: .amp/in/orb-backup/float-host/{results/,host}
-# 個別確認: <job> <mode> <kernel> <Hz> <block> <frames> <seed>
-.amp/in/orb-backup/float-host/host error mixed fm 48000 1 192000 731
+# Use the path printed under Executable. By default, CSV files go in results/ next to the executable.
+# "$host" error mixed fm 48000 1 192000 731  # if host is set to that path
 ```
 
-保存した [実行条件](baseline/run.json)、[時間全試行](baseline/timing.csv)、[波形誤差](baseline/precision.csv)、[極限条件](baseline/edges.csv) が比較用の基準データ。f64 は同じ入力・同じ測定枠の対照であって、正解波形の代用ではない。再測定は既定で保存済み CSV を上書きしない。`--out ディレクトリ` で保存先を指定できる。
+The saved [run conditions](baseline/run.json), [individual timing trials](baseline/timing.csv), [waveform errors](baseline/precision.csv), and [edge cases](baseline/edges.csv) form the baseline for comparison. The f64 run is a control with the same inputs and measurement procedure, not a substitute for a reference waveform. Rerunning the benchmark does not overwrite the saved CSV files by default. Use `--out DIRECTORY` to choose the output directory.
 
-| mode | 信号・リング・ミックス | 位相 / フィルタ・包絡の再帰状態 |
+| Mode | Signal, ring buffer, and mix | Phase / recursive filter and envelope state |
 |---|---|---|
 | f64 | double | double / double |
 | f32 | float | float / float |
-| mixed | float | double / double。係数と sin も double、信号境界で float に丸める |
-| q32 | float | Q0.32 の符号なし加算 / float。増分計算・sin 入力は float |
+| mixed | float | double / double. Coefficients and sin also use double; signals are rounded to float at signal boundaries. |
+| q32 | float | Unsigned Q0.32 addition / float. Increment calculations and sin inputs use float. |
 
-`osc` はサイン波、`filter` は雑音を入れる 1 極 LPF、`env` はゲートで切り替える指数型 attack/release。`delay` は 911.375 サンプルの線形補間・帰還 0.63 のディレイ。`pm` は 7.31 Hz のサインで読み出し位相を ±0.37 周期変える。`fm` は同じ LFO で瞬時周波数を ±70% 変え、毎サンプル積分する。`poly8` は異なる周波数の 8 声それぞれに LPF と包絡をかけ、平均して共有ディレイへ送る固定配線。単音測定の和から推定した値ではない。各レートでディレイ長とゲート間隔は秒でなくサンプル数で固定した。
+`osc` generates a sine wave; `filter` is a one-pole low-pass filter (LPF) driven by noise; `env` uses a gate to switch between exponential attack and release. `delay` is a linearly interpolated 911.375-sample delay with feedback of 0.63. `pm` uses a 7.31 Hz sine to shift the readout phase by ±0.37 cycles. `fm` uses the same LFO to vary instantaneous frequency by ±70% and integrates it at every sample. `poly8` is a fixed chain: it applies an LPF and an envelope to each of eight voices at different frequencies, averages them, and feeds the result to a shared delay. Its measurements are not estimates obtained by adding up single-voice timings. Across sample rates, the delay length and gate interval were fixed in samples, not seconds.
 
-### 時間・メモリ
+### Timing and memory
 
-44.1 / 48 / 96 kHz × 64 / 128 / 512 フレームで測定。CPU を 1 論理コアに固定し、各ラウンドで順序を疑似乱数で変え、条件ごとに別プロセスで初期化、8,192 フレーム予熱後、524,288 フレームのレンダーだけを計時した。各条件 7 回の中央値。入力・周波数は実行時引数の seed から作り、ブロックごとに出力アドレスをコンパイラのメモリバリアに渡した。最後のブロックの和が非ゼロで反復間で一致することも計時外で確認。初期化・確保・正解波形の生成・I/O は時間に含まない。`-O3 -fno-fast-math -ffp-contract=off`、LTO なし。組込み側で高速数学や FMA を使う場合は別条件とする。
+The benchmark covered 44.1 / 48 / 96 kHz × 64 / 128 / 512 frames. Runs were pinned to one logical core. The test order was pseudorandomized each round, and each condition was initialized in a separate process. After an 8,192-frame warm-up, only the render of 524,288 frames was timed. Each result is the median of seven runs per condition. Inputs and frequencies were generated from a seed passed at runtime, and the output address was passed to a compiler memory barrier for each block. Outside the timed region, the sum of the last block was checked to be nonzero and identical across repetitions. Timing excludes initialization, allocation, reference waveform generation, and I/O. Compiler flags were `-O3 -fno-fast-math -ffp-contract=off`, with no LTO. Fast math or FMA on an embedded target should be treated as a separate test condition.
 
-48 kHz / 128 フレーム、単位は **ns / 出力フレーム**（小さいほど速い）。
+At 48 kHz with 128-frame blocks, in **ns per output frame** (lower is faster):
 
-| 処理 | f64 | f32 | mixed | q32 |
+| Kernel | f64 | f32 | mixed | q32 |
 |---|---:|---:|---:|---:|
 | osc | 7.51 | 4.23 | 7.50 | 4.42 |
 | filter | 2.87 | 2.99 | 2.85 | 2.89 |
@@ -42,29 +41,29 @@ python3 docs/performance/float-study/bench/run.py
 | fm | 17.59 | 10.63 | 17.32 | 12.84 |
 | poly8 | 94.94 | 67.78 | 104.54 | 77.12 |
 
-`poly8` の試験用データ領域は同条件で順に **50,512 / 25,272 / 25,424 / 25,272 B**。`fixture_bytes` は `sizeof(Kernel)` とリング・出力領域の capacity の和である。構造体には共通入力 4,096 サンプル（poly8 では未使用）やパディングも含む。2,048 サンプルのリング単体なら 16,384 B → 8,192 B、出力単体なら 1,024 B → 512 B。RSS、実際に触れたキャッシュ量、アロケータ管理領域、エンジン全体の RAM ではない。
+Under the same conditions, the `poly8` test fixture occupied **50,512 / 25,272 / 25,424 / 25,272 B** for f64, f32, mixed, and q32, respectively. `fixture_bytes` adds `sizeof(Kernel)` to the capacities of the ring and output buffers in bytes. The structure includes the common 4,096-sample input (unused by poly8) and padding. The 2,048-sample ring alone goes from 16,384 B to 8,192 B; the output alone goes from 1,024 B to 512 B. This does not measure RSS, cache actually touched, allocator overhead, or RAM for the whole engine.
 
-共有 VM での測定には外れ値もある（同条件の mixed poly8 は 7 回で 102.28～232.79 ns/frame）。この集計は長時間平均の反復で、ブロック単位の締切や最悪遅延は測っていない。位相を使わない filter では q32 と f32 は同じ計算なので、ここでの小差は速度差の根拠にしない。
+Measurements on the shared VM include outliers: under these conditions, the seven mixed poly8 runs ranged from 102.28 to 232.79 ns/frame. Each trial averages over a long render; these results do not measure per-block deadlines or worst-case latency. The filter does not use phase, so q32 and f32 perform the same calculation there. The small timing difference is not evidence of a speed difference.
 
-### 精度（計時と別実行）
+### Precision (measured separately from timing)
 
-各レートで初期状態から 4 秒、各サンプルを参照と比較する。osc と PM は時刻から位相を直接求め、FM は `Σ sin(jw) = sin(nw/2) sin((n−1)w/2) / sin(w/2)`（j=0…n−1）で積分の丸めを独立に検査した。他は同じ再帰式の `long double` 参照（今回の仮数部は 64 bit）。後者は型による丸め差は捉えるが式そのものの誤りは検出できない。`rms_error` と `peak_error` は振幅の絶対単位。参照振幅 RMS も CSV に含む。
+At each sample rate, every sample was compared against a reference for four seconds from the initial state. The oscillator and PM references calculated phase directly from time. For FM, the identity `Σ sin(jw) = sin(nw/2) sin((n−1)w/2) / sin(w/2)` (j=0…n−1) provided an independent check on rounding during integration. The other references used the same recurrence in `long double` (64-bit significand on this host). These references capture rounding differences between types but cannot detect an error in the recurrence itself. `rms_error` and `peak_error` are in absolute amplitude units. The CSV also includes the RMS amplitude of the reference.
 
-48 kHz の FM の RMS 誤差は f64 **1.69e−10**、f32 **1.43e−2**、mixed **1.45e−8**、q32 **5.26e−4**。位相差は時間とともに波形差になる。この数値はそのまま聴感・歪率を示さない。ディレイの RMS 誤差は f32 と mixed でともに 2.01e−8。リングや補間まで double にした比較ではない。
+At 48 kHz, the FM RMS error was **1.69e−10** for f64, **1.43e−2** for f32, **1.45e−8** for mixed, and **5.26e−4** for q32. Phase differences become waveform differences over time. These numbers do not directly measure perceived sound quality or distortion ratio. The delay RMS error was 2.01e−8 for both f32 and mixed; neither mode uses double for the ring or interpolation.
 
-通常条件では目立たない停止を区別するため、初期値 0.5 から 10 秒間の更新を閉形式と比較した（48 kHz の終値）。
+To reveal stalls that are not obvious under normal conditions, the test compared ten seconds of updates starting at 0.5 with the closed-form solution. The table gives final values at 48 kHz.
 
-| 試験 | 解析値 | f32 | mixed | q32 |
+| Test | Analytical value | f32 | mixed | q32 |
 |---|---:|---:|---:|---:|
-| 0.001 Hz の位相 [周期] | 0.510000 | 0.500000 | 0.510000 | 0.509947 |
-| 0.0002 Hz の LPF、入力 1 | 0.506244 | 0.500000 | 0.506244 | 0.500000 |
-| 時定数 1,000 秒の release | 0.495025 | 0.500000 | 0.495025 | 0.500000 |
+| Phase at 0.001 Hz [cycles] | 0.510000 | 0.500000 | 0.510000 | 0.509947 |
+| 0.0002 Hz LPF, input 1 | 0.506244 | 0.500000 | 0.506244 | 0.500000 |
+| Release with a 1,000-second time constant | 0.495025 | 0.500000 | 0.495025 | 0.500000 |
 
-これらは実用パッチの代表値ではなく、増分が状態の浮動小数点間隔より小さい領域を狙った反例である。Q0.32 は折り返しと位相の停滞には強いが、周波数の刻みは `sr / 2^32` Hz で、係数・包絡の問題は解かない。負の瞬時周波数、非常に高い Q、非正規化数、発振安定性、長時間の無音、実際の楽曲や聴取評価は対象外。
+These are not representative patch settings. They are counterexamples chosen so that the increment is smaller than the spacing between floating-point values at the current state. Q0.32 handles wraparound well and resists phase stalls, but its frequency step is `sr / 2^32` Hz, and it does not address coefficient or envelope precision. Negative instantaneous frequencies, very high Q, subnormals, oscillator stability, prolonged silence, actual music, and listening tests are outside the scope of this study.
 
-### 実機での追試手順（未実施）
+### Follow-up procedure on hardware (not yet performed)
 
-1. 使用ボード・SoC / FPU（float/double のハード対応）、クロック、メモリ配置、ツールチェーンと数学ライブラリを記録する。4 方式を同じ最適化、同じ波形生成方式でビルド。生成命令とリンクマップでソフトウェア double 呼び出し、FMA、暗黙昇格、RAM / flash の差を確認する。
-2. 同じ seed・レート・ブロック・初期値を使い、リングと入出力を事前確保。ボード上の出力を書き出し、ホストの正解と RMS / peak・極限条件を照合する。出力転送は時間測定と別ランにする。
-3. 固定クロックでオンチップのサイクルカウンタ（対応 Cortex-M なら DWT CYCCNT）を校正し、各ブロックの前後を測る。割込みを残した通常の I/O / DMA 動作と、割込みなしの算術単体を分ける。ブロック締切は `block / sr` 秒。中央値、p95 / p99、最大、締切超過数・アンダーランを複数回記録する。計測器のオーバーヘッド、カウンタのラップ、キャッシュ冷温、温度・クロック変化を明記する。
-4. 実際の moondsp の代表パッチでも同じ予測を検証する。スタック高水位、静的 RAM、確保済みリング・作業バッファ、オーディオスレッドで追加確保がないことを測る。聴取・長時間運転・必要な精度と締切余裕の両方を満たすまでは、ホストの順位だけで型を切り替えない。
+1. Record the board, SoC and FPU (including hardware float/double support), clock, memory layout, toolchain, and math library. Build all four modes with the same optimizations and waveform generation method. Inspect the generated instructions and linker map for software double-precision calls, FMA, implicit promotions, and differences in RAM and flash usage.
+2. Use the same seed, sample rate, block size, and initial values. Preallocate the ring and I/O buffers. Export the board's output and compare RMS and peak errors and edge-case results against the host reference. Transfer output in a separate run from the timing measurements.
+3. At a fixed clock speed, calibrate the on-chip cycle counter (DWT CYCCNT on supported Cortex-M devices) and read it before and after each block. Measure normal I/O and DMA with interrupts enabled separately from arithmetic alone with interrupts disabled. The block deadline is `block / sr` seconds. Across multiple runs, record the median, p95, p99, maximum, number of missed deadlines, and underruns. Document measurement overhead, counter wraparound, cold and warm cache conditions, and any changes in temperature or clock speed.
+4. Test the same predictions on representative patches in moondsp itself. Measure the stack high-water mark, static RAM, and preallocated ring and work buffers; verify that there are no additional allocations on the audio thread. Do not switch types based on host rankings alone: first check listening quality and long-run behavior, and confirm that both the required precision and deadline margin are met.

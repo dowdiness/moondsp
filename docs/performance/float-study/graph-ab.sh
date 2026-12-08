@@ -4,8 +4,7 @@ set -eu -o pipefail
 root=$(git rev-parse --show-toplevel)
 base=7c7fcc048b4fba4728d2f048d88113ce71bf2ae8
 target=${1:-native}
-mkdir -p "$root/.amp/in/orb-backup"
-run=$(mktemp -d "$root/.amp/in/orb-backup/graph-ab.XXXXXX")
+run=$(mktemp -d "${TMPDIR:-/tmp}/moondsp-float-graph.XXXXXX")
 echo "Results: $run"
 for mode in double lanes32; do
   tree=$run/$mode

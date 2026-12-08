@@ -1,60 +1,60 @@
-# moondspのFloat標準化：何を32 bitにするか（2026-12-08）
+# Which DSP values should use Float? (2026-12-08)
 
-**音声サンプルとノード間の信号の標準にはFloatを推奨する。位相、再帰フィルタ、長いサンプル位置、時計まで一律に狭める案は採らない。** もっとも確実な利点はnative・Wasmでのバッファpayloadの削減である。実際のグラフで保存幅だけを変えても一貫して速くはならず、状態まで狭めた実験では遅い変調が停止した。
+Use `Float` for audio samples and signals between nodes. Oscillator phase, recursive filters, fractional sample positions and clocks have different precision requirements. The clearest benefit is a smaller buffer payload on native and Wasm targets. Narrowing only the lanes of a compiled graph did not consistently improve speed; narrowing oscillator state in a separate experiment stopped a slow modulation altogether.
 
-対象は[moondsp `7c7fcc0`](https://github.com/dowdiness/moondsp/tree/7c7fcc048b4fba4728d2f048d88113ce71bf2ae8)、[Sapling `d2e4191`](https://github.com/dowdiness/sapling/tree/d2e41918327f68248c4442d17a2a9043df99bcd5)、[moonbit-esp32s3 `d3c59b7`](https://github.com/dowdiness/moonbit-esp32s3/tree/d3c59b7199a6f522bebfd76ace1e3ad8f8b51e21)。各checkoutがorigin HEADと一致することを確認した。後二者が参照するmoondsp gitlinkはそれぞれ `1e31f60`、`0b9f2c3` で、今回のmainとも過去の基板実測とも版が違う。本調査は製品コードを変更していない。
+The study used [moondsp `7c7fcc0`](https://github.com/dowdiness/moondsp/tree/7c7fcc048b4fba4728d2f048d88113ce71bf2ae8), [Sapling `d2e4191`](https://github.com/dowdiness/sapling/tree/d2e41918327f68248c4442d17a2a9043df99bcd5) and [moonbit-esp32s3 `d3c59b7`](https://github.com/dowdiness/moonbit-esp32s3/tree/d3c59b7199a6f522bebfd76ace1e3ad8f8b51e21). Each checkout matched its origin HEAD at the time of the study. Sapling and moonbit-esp32s3 pinned moondsp at `1e31f60` and `0b9f2c3`, respectively. Those revisions differ from both the study baseline and the historical board measurements. This study changes no production code.
 
-| 読みたいもの | 成果物 |
+| Question | Evidence or proposal |
 |---|---|
-| 実装ごとに何を変え、何を残すか | [型・根拠・トレードオフ・検証・確信度の決定表](types.md) |
-| どういう公開契約にするか | [ADR-0042：DSP信号はFloat、状態は必要な精度を保つ（Proposed）](../../decisions/0042-float-dsp-signals.md) |
-| 他の実装で同じ判断が必要だったか | [DSPライブラリ12系統×11領域の比較と一次資料](libraries.md)、[基板・ホスト・Rust・Mooncakes](platforms.md) |
-| コードが実際に何を計算するか | [MoonBitの4ターゲットの生成コード実験](backend/README.md)、[4方式の数値・性能実験と基準データ](bench/README.md)、下記の実グラフ実験 |
-| 次の実装をどう判定するか | [Issue案・依存・PR・アルゴリズム別の合否案](migration.md)、本稿末尾の未解決事項 |
+| Which types change, and which stay? | [Decisions by processor: types, rationale, tradeoffs, tests and confidence](types.md) |
+| What can callers rely on? | [ADR-0042: Float DSP signals with precision-specific state (Proposed)](../../decisions/0042-float-dsp-signals.md) |
+| How do other systems handle these choices? | [12 DSP library families across 11 domains, with primary sources](libraries.md); [boards, hosts, Rust and Mooncakes](platforms.md) |
+| What does the compiled code do? | [Generated code on four MoonBit targets](backend/README.md); [four arithmetic models and baseline data](bench/README.md); compiled-graph results below |
+| What would justify shipping a change? | [Issue drafts, dependencies, related PRs and proposed per-algorithm acceptance criteria](migration.md); outstanding measurements below |
 
-## 保存だけを変える実験では、音と速度で異なる結果が出た
+## Narrower graph lanes changed the waveform slightly; timing varied between runs
 
-**今回実行。** 基準版の `graph/graph_benchmark.mbt` にある2-operator PMを `Dsp::compile` し、未変更版と、`AudioBuffer.data`だけを `FixedArray[Float]` に変えた実験版を別々にビルドした。660 Hzのmodulatorを0.3倍して220 Hz carrierの読出位相に加え、最後にその変調信号もミックスする。各レーンで実際に保存・丸めが起きる。位相・波形計算は両方Doubleのままで、**全面Floatの測定ではない**。実験版の`adopt`はDouble配列を共有できずコピーする。これは計時ループでは使わず、公開実装としても採用しない。
+We built the two-operator PM patch from `graph/graph_benchmark.mbt` with `Dsp::compile` twice: once unchanged, and once with `AudioBuffer.data` stored as `FixedArray[Float]`. The patch scales a 660 Hz modulator by 0.3, adds it to the read phase of a 220 Hz carrier, then mixes the modulation signal into the output. Every lane store rounds in the experimental build. Both builds still calculate phase and waveform in `Double`. The experimental `adopt` must copy a `Double` array instead of sharing it; the timed loop does not use it, and we do not propose that change to the public API.
 
-| 実行対象（共有Linux x86-64、48 kHz/128 frames） | 現行D、µs/block | Fレーン＋D演算、µs/block |
+| Target (shared Linux x86-64 host, 48 kHz, 128 frames) | Double baseline, µs/block | Float lanes, Double arithmetic, µs/block |
 |---|---:|---:|
-| MoonBit Native | 4.15 | 3.90 |
-| JS（Node、非Worklet） | 8.04 | 7.96 |
-| Wasm-GC（moon bench、非Worklet） | 5.16 | 5.13 |
+| MoonBit native | 4.15 | 3.90 |
+| JS (Node, outside AudioWorklet) | 8.04 | 7.96 |
+| Wasm-GC (`moon bench`, outside AudioWorklet) | 5.16 | 5.13 |
 
-各欄は10バッチの平均。Nativeでは別ランで3.92→4.19 µsと順位が逆転した。キャッシュに収まる小グラフ・共有ホスト・順序固定の結果で、差を高速化率として扱わない。Nativeの別ランの `size` で同じgraphテスト実行ファイルのtextは682093→682045 B、data/BSSは同じ。これはテストハーネス込みの値で、ファームウェアのflash削減ではない。[3ターゲットの64/128/256 frames、自己PM、非変調の対照、直接合成の測定値](pm-timing.txt)。ベンチのmin/maxはバッチ平均の幅で、単一callbackの最悪時間ではない。
+Each entry is the mean of ten batches. A separate native run reversed the order: 3.92 µs for the baseline and 4.19 µs for Float lanes. This small graph fits in cache, ran in a fixed order and shared its host; the difference does not establish a speedup. In another native run, `size` reported 682093 vs. 682045 bytes of text for the graph test executable, with identical data and BSS sizes. Those figures include the test harness and say nothing about firmware flash savings. The [timing record](pm-timing.txt) covers 64/128/256-frame blocks on three targets, self-PM, an unmodulated control and direct composition. Its minima and maxima describe batch means, not individual callback deadlines.
 
-2048サンプルで、レーン変更のDouble版に対するRMS誤差は4.20346×10⁻⁸、最大絶対誤差1.65078×10⁻⁷、SNR 144.91 dB。別に、サンプル番号から直接 `m=0.3·sin(2π·660n/48000)`、`y=sin(2π·(220n/48000+m))+m` を計算した。Nativeの解析波形とのRMS誤差は現行1.76×10⁻¹³、Fレーン4.20×10⁻⁸。Doubleを正解と置かなくても短区間で同じ結論になる。これは特定の短いパッチの誤差で、可聴性・長時間ドリフト・全エンジンのSNRではない。[Nativeの両波形（CSV gzip）](pm-native.csv.gz)を残した。
+Over 2048 samples the Float lanes differed from the Double baseline by 4.20346×10⁻⁸ RMS and 1.65078×10⁻⁷ peak absolute error (SNR 144.91 dB). As an independent reference, we calculated the waveform directly from sample index `n`: `m = 0.3·sin(2π·660n/48000)` and `y = sin(2π·(220n/48000 + m)) + m`. Native RMS error against this waveform was 1.76×10⁻¹³ for the baseline and 4.20×10⁻⁸ for Float lanes. This measures one short patch; it establishes neither audibility nor long-term drift nor engine-wide SNR. [Both native waveforms (gzipped CSV)](pm-native.csv.gz) are available for comparison.
 
-**再現。** rootにピン留めSHAと対応する`.mooncakes`、Bash、GNU sed、Python 3と[記載のMoonBit](backend/README.md)が必要。[graph-ab.sh](graph-ab.sh)は新しいscratchに`git archive`を展開し、元checkoutは変更しない。続いて[static-pm](static-pm.mbt.txt)を**その未変更DSP側**に1回だけ追加すれば、静的直結と実グラフの最初のブロックを照合し、準備を含まず両方を計時できる。
+To reproduce the comparison, run from a checkout containing the pinned commit and matching `.mooncakes` dependencies, with Bash, GNU sed, Python 3 and the [recorded MoonBit toolchain](backend/README.md). [graph-ab.sh](graph-ab.sh) extracts `git archive` into fresh temporary directories and leaves the checkout untouched. Append the [static PM benchmark](static-pm.mbt.txt) **once to the unmodified DSP copy** to compare its first block with the compiled graph and time both without setup.
 
 ```sh
-bash docs/performance/float-study/graph-ab.sh native  # または js / wasm-gc
-# 上で表示された Results の絶対パスを RUN に設定
+bash docs/performance/float-study/graph-ab.sh native  # or js / wasm-gc
+# Set RUN to the absolute Results path printed above.
 cat docs/performance/float-study/static-pm.mbt.txt >> "$RUN/double/graph/graph_benchmark.mbt"
 NEW_MOON_MOD=0 moon -C "$RUN/double" bench graph/graph_benchmark.mbt --target native --release -i 29
 python3 docs/performance/float-study/poles.py
 ```
 
-直接合成の48 kHz/256では5.46 µs/block、グラフは7.59 µs/block。22.05/44.1/96 kHzでも同じシグナルを照合した。直結版は一定周波数のstepを事前計算できるが、グラフには音声レートの周波数レーンとノード境界がある。差を単なるディスパッチコストとしない。
+At 48 kHz with 256-frame blocks, direct composition took 5.46 µs/block and the graph took 7.59 µs/block. We also compared the signals at 22.05, 44.1 and 96 kHz. Direct composition can precompute constant-frequency steps; the graph has audio-rate frequency lanes and node boundaries. Dispatch alone cannot explain the difference from these measurements.
 
-## 再帰と時刻は、サンプル幅を決めた後も独立した設計問題になる
+## State and time need their own precision budgets
 
-- **位相の停止を実測。** [4方式の算術モデル](bench/README.md)で位相0.5から1 mHz・48 kHzを10秒進めると、解析値0.51 turnに対してf32は0.5のまま、Q0.32は0.509947、D位相は0.51だった。[現行 `advance_phase`](../../../dsp/osc.mbt)と同じ有界加算でも、状態付近の半ULPより小さいstepは消える。8声の同モデルでは48 kHz/128で全面D 94.94 ns/frame、全面F 67.78、F信号＋D状態104.54、Q位相＋F 77.12。モデルの処理は1極LPF・指数包絡であり、現行Biquadや線形ADSRの速度ではない。
-- **係数だけの反例。** [Biquad::updateとtick](../../../dsp/filter.mbt)の正規化を[poles.py](poles.py)で独立に再計算した。48 kHz・1 Hz・Q=10では分母の `1+a1+a2` がDで1.71346×10⁻⁸、係数だけbinary32に丸めると**厳密に0**。これはフィルタの極が+1に達したことを意味する。23999 Hzでは−1、1 kHz・Q=10⁷では`1−a2=0`。係数をDで設計してFで保存するだけでは安定性を保存できず、状態だけDにしてもこの反例は消えない。これは丸めた分母の計算であり、全入力で発散したという測定ではない。現行の許容域は極端に広く、Dでさえ任意の正のcutoffで無条件に理想応答を保証しない。
-- **長い位置は格納の問題。** `SampleStore.memory`は既にFで、[`SamplePlayer::tick`](../../../dsp/sample_player.mbt)は整数位置とfractionをDoubleのpositionから分離し、値をDに拡幅している。音声をFで返せば整数位置の読出しを拡幅する必要はない。一方、48 kHzで約5分50秒の位置2²⁴ではFに1を足しても同じ値になり得る。sample position、transportのInt64、patternのRationalをPCMと同じ幅にする理由はない。
-- **時間変化の意味が異なる。** [`ParamSmoother::tick`](../../../dsp/smooth.mbt)は丸めで進まなくなるとtargetを選び、[`ParamRamp::tick`](../../../dsp/ramp.mbt)は整数の残り回数で終値を選ぶ。前者の急な着地と後者の途中の平坦部は、最終値のみを比較すると見逃す。[既存の測定](../2026-09-20-dsp-and-authoring-summary.md)にあるmoving/restingの差は、精度変更そのものの比較ではない。
+- Oscillator phase: starting at 0.5 turns, a 1 mHz oscillator at 48 kHz should reach 0.51 turns after ten seconds. In the [four arithmetic models](bench/README.md), f32 stayed at 0.5, Q0.32 reached 0.509947 and Double reached 0.51. A bounded addition like the current [`advance_phase`](../../../dsp/osc.mbt) can lose a step smaller than half the local spacing. At eight voices, 48 kHz and 128 frames, the same model took 94.94 ns/frame with f64, 67.78 with f32, 104.54 with Float signals and Double state, and 77.12 with fixed-point phase and Float signals. Its one-pole low-pass filter and exponential envelope do not benchmark moondsp's biquad or linear ADSR.
+- Biquad coefficients: [poles.py](poles.py) independently computes the normalization used by [`Biquad::update` and `tick`](../../../dsp/filter.mbt). At 48 kHz, 1 Hz cutoff and Q = 10, the denominator evaluated at +1 (`1+a1+a2`) is 1.71346×10⁻⁸ in Double. Rounding only the coefficients to binary32 makes it **exactly zero**, placing a pole at +1. At 23999 Hz a pole reaches −1; at 1 kHz and Q = 10⁷, `1−a2 = 0`. Neither designing the coefficients in Double nor keeping Double state fixes the rounded denominator. This is a calculation on the poles; it does not show that every input diverges. Even Double cannot guarantee an ideal response at every positive cutoff in the current broad parameter domain.
+- Sample positions: `SampleStore.memory` already holds Float PCM. [`SamplePlayer::tick`](../../../dsp/sample_player.mbt) splits a Double position into an index and a fraction and widens the sample value to Double. A Float output could skip that widening for an integer-position read. The cursor itself has a different constraint: at 2²⁴ samples (about 5 min 50 s at 48 kHz), adding one to a Float position can leave it unchanged. Neither this position, the transport's `Int64`, nor the pattern's `Rational` should inherit the PCM width.
+- Parameter trajectories: [`ParamSmoother::tick`](../../../dsp/smooth.mbt) selects the target if rounding prevents progress. [`ParamRamp::tick`](../../../dsp/ramp.mbt) reaches the endpoint using an integer countdown. Testing only the final value misses an early jump in the smoother or a plateau in the ramp. The [earlier moving/resting timings](../2026-09-20-dsp-and-authoring-summary.md) did not compare precisions.
 
-## Floatは交換形式をそろえるが、コピーを消す契約ではない
+## Matching sample types does not guarantee zero-copy exchange
 
-外部利用者に約束するのは「チャンネルごとにFloatサンプルを順番に処理し、準備した容量以内をrender中の追加確保なしに埋める」こと。`AudioBuffer`のコピーコンストラクタ、`adopt`の共有、`BufferView`の読取専用は区別する。[SampleStoreへのWasm-GCコピー実測](../2026-11-24-sample-copy.md)では、元から両側がf32でも48万回のJS→Wasm呼出しにwarmで2.6〜3.3 msかかった。今回の実験版JSでも `AudioBuffer::filled` は `new Array(size).fill(Math.fround(init))` 相当で、型注釈だけで`Float32Array`へはならなかった。
+The proposed caller contract is to process sequential Float samples per channel and fill prepared capacity without allocating during render. `AudioBuffer` copy construction, shared storage through `adopt`, and read-only `BufferView` access are distinct operations. In a [Wasm-GC SampleStore copy benchmark](../2026-11-24-sample-copy.md), 480000 JS-to-Wasm calls took 2.6–3.3 ms warm even though both sides already used f32. The experimental JS `AudioBuffer::filled` emitted the equivalent of `new Array(size).fill(Math.fround(init))`; changing the element type did not produce a `Float32Array`.
 
-C/C++の`float*`、Rustの排他的な`&mut [f32]`、CLAPの各channel pointerをMoonBit管理配列として解放・保持しない。借用を検討できるのは、形式・要素幅・frames・stride・整列・非alias・書込可否・callback中の寿命・GCのアドレス安定性がすべて確認できる経路だけ。それ以外はホスト層で事前確保した領域へ一度コピーし、そのループでinterleave・PCM16飽和・必要な拡幅を済ませる。Nativeの配列レイアウト検証は所有権検証の代わりにならない。
+Do not retain or free a C/C++ `float*`, a Rust exclusive `&mut [f32]`, or a CLAP channel pointer as a MoonBit-managed array. Borrow only after establishing the format, element width, frame count, stride, alignment, aliasing, write permissions, callback lifetime and address stability under GC. Otherwise copy once into preallocated host-layer storage and perform any interleaving, PCM16 saturation or widening in the same loop. Inspecting native array layout does not establish ownership.
 
-Rustの[Rodio `Sample`](https://github.com/RustAudio/rodio/blob/685e05765c2aff8fbb51e32cda5b18428d09ffbe/src/common.rs#L20-L50)は既定f32、`64bit` featureでf64。MoonBit移植の `Double?` とは別契約。WAV `IeeeF64`とPCM32の全bitを扱う[offline codec](../../../codec/wav/pkg.generated.mbti)は幅を保ち、グラフへ取り込む段階でのみ損失を伴う変換を行う。
+Rust [Rodio `Sample`](https://github.com/RustAudio/rodio/blob/685e05765c2aff8fbb51e32cda5b18428d09ffbe/src/common.rs#L20-L50) defaults to f32 and supports f64 through the `64bit` feature. The MoonBit port's `Double?` is a different contract. The [offline codec](../../../codec/wav/pkg.generated.mbti) should retain the width of WAV `IeeeF64` and every bit of PCM32; perform lossy conversion only when importing into the graph.
 
-## 出荷前に残る判断
+## Measurements still needed before shipping
 
-1. **RP2350とESP32-S3で現行mainを比較する。** [実機記録と再測定手順](platforms.md)を再利用する。RP2350の旧版4 PM声は休止時8040 µs/256、48 kHz締切5333 µsを超える。ESP32-S3の9次多項式では7.28→0.48 µs/sampleというFloat優位の実測があるが、同じ基板の`@math.sinf`には約24万回のループ割当がある。位相・sin近似・PCM変換を別々に変更する。今回のorbには基板がなく、移行後の実用声数は未測定。
-2. **締切、電力、コードサイズを分ける。** 単一CPUでの加乗算throughputを、依存する除算・sqrt・ライブラリsinのlatencyに換算できない。Native/Armの命令列・リンクした数学関数、SIMD有無、リングのSRAM/外部RAM配置を記録。blockごとにrender/control/convert、時刻差とDMA underrun、最大・p99・締切超過数を記録し、1/2/4/8声を実際に試す。最悪**観測**値はWCET証明ではない。電力は同一クロック・音声負荷・I/Oで電源電流を積分しidle差とJ/frameを測る。各基板・各演算の一律cycle値、電力削減率は不明。
-3. **音質と安全性の未測定域を閉じる。** 高Qでの長時間IR・フィードバックtail、最遅LFO、変調時のspur、微小音・denormal時のコールバック分布、AudioWorkletでのGC/underrun、CLAP実hostでの寿命を候補実装で検証する。主観評価は音量一致・ブラインドで別記し、解析値の代用としない。[アルゴリズム別のゲート](migration.md)を満たすまで、低精度の状態・数学関数の一括採用を保留する。
+1. Compare the current engine on RP2350 and ESP32-S3 using the [board records and reproduction procedures](platforms.md). An earlier RP2350 build took 8040 µs per 256 frames for four resting PM voices, beyond the 5333 µs deadline at 48 kHz. An ESP32-S3 ninth-degree polynomial experiment measured 7.28 vs. 0.48 µs/sample in favor of Float, but a separate `@math.sinf` benchmark on the same board allocated about 240000 times in the loop. Vary phase precision, sine approximation and PCM conversion independently. We used no boards in this study; practical voice counts after migration remain unknown.
+2. Measure deadlines, energy and code size separately. Add/multiply throughput on one CPU does not predict dependent division, square root or library sine latency. Record native Arm instructions, linked math functions, SIMD use and ring placement in SRAM or external RAM. At 1/2/4/8 voices, record per-block render/control/conversion times, timing variation, DMA underruns, maxima, p99 and missed deadlines. An observed maximum is not a worst-case execution-time proof. At matched clocks, audio load and I/O, integrate supply current and report energy per frame and the difference from idle. Per-operation cycle counts and power savings are unknown across boards.
+3. Test long high-Q impulse responses, feedback tails, the slowest LFO, modulation spurs, callback timing at tiny and subnormal signal levels, AudioWorklet GC and underruns, and buffer lifetimes in a real CLAP host. Report level-matched blind listening separately from analytical results. Defer broader use of lower-precision state and math functions until a candidate passes the [per-algorithm acceptance criteria](migration.md).

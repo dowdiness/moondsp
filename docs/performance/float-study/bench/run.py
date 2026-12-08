@@ -12,14 +12,16 @@ import platform
 import random
 import statistics
 import subprocess
+import tempfile
 
 here = Path(__file__).resolve().parent
-root = here.parents[3]
-scratch = root / '.amp/in/orb-backup/float-host'
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--out', type=Path, default=scratch / 'results')
+parser.add_argument('--out', type=Path)
 args = parser.parse_args()
-scratch.mkdir(exist_ok=True, parents=True)
+scratch = Path(tempfile.mkdtemp(prefix='moondsp-float-study-'))
+print(f'Executable: {scratch / "host"}', flush=True)
+if args.out is None:
+    args.out = scratch / 'results'
 args.out.mkdir(exist_ok=True, parents=True)
 exe = scratch / 'host'
 cc = os.environ.get('CXX', 'g++')
