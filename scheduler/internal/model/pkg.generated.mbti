@@ -22,6 +22,7 @@ pub fn PatternVoiceScope::equal(Self, Self) -> Bool
 pub fn PatternVoiceScope::node(Self) -> @identity.PatternNodeId
 pub fn PatternVoiceScope::not_equal(Self, Self) -> Bool
 pub fn PatternVoiceScope::to_repr(Self) -> @debug.Repr
+pub impl VoiceScope for PatternVoiceScope
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SongVoiceScope {
@@ -32,6 +33,7 @@ pub(all) enum SongVoiceScope {
 pub fn SongVoiceScope::equal(Self, Self) -> Bool
 pub fn SongVoiceScope::not_equal(Self, Self) -> Bool
 pub fn SongVoiceScope::to_repr(Self) -> @debug.Repr
+pub impl VoiceScope for SongVoiceScope
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceOrigin {
@@ -47,3 +49,6 @@ pub fn VoiceOrigin::to_repr(Self) -> @debug.Repr
 // Type aliases
 
 // Traits
+pub trait VoiceScope {
+  fn matches(Self, VoiceOrigin) -> Bool
+}

@@ -73,9 +73,12 @@ fn[A, B] Pat::map_payload(self : Pat[A], f : (A) -> B) -> Pat[B] {
   }
   make_pat(
     fn(arc) {
-      self
-      .query(arc)
-      .map(ev => { whole: ev.whole, part: ev.part, value: f(ev.value), })
+      let events = self.query(arc)
+      let result : Array[Event[B]] = Array(capacity=events.length())
+      for ev in events {
+        result.push({ whole: ev.whole, part: ev.part, value: f(ev.value), })
+      }
+      result
     },
     self.metadata.period,
     body,
@@ -103,19 +106,17 @@ pub fn[A] Pat::silence() -> Pat[A] {
 pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
   make_pat(
     fn(arc) {
-      arc
-      .whole_cycles()
-      .filter_map(span => {
-        // the whole event spans one full cycle: [floor(begin), floor(begin)+1)
-        let cycle_n = span.begin.floor()
-        let whole_begin = Rational(cycle_n, 1L)
-        guard whole_begin.checked_add(Rational::from_int(1)) is Some(whole_end) else {
-          return None
+      let result : Array[Event[A]] = []
+      let mut cycle_n = arc.begin.floor()
+      while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
+        guard checked_add_i64(cycle_n, 1L) is Some(next_cycle) else { break }
+        let whole = TimeSpan(Rational(cycle_n, 1L), Rational(next_cycle, 1L))
+        if whole.intersect(arc) is Some(part) {
+          result.push({ whole: Some(whole), part, value, })
         }
-        let whole = TimeSpan(whole_begin, whole_end)
-        // part is the intersection of whole with the original query arc
-        whole.intersect(arc).map(part => { whole: Some(whole), part, value, })
-      })
+        cycle_n = next_cycle
+      }
+      result
     },
     Some(Period::one()),
     Opaque([]),

@@ -22,6 +22,8 @@ pub struct PlaybackRun {
   // private fields
 }
 pub fn PlaybackRun::query(Self, @pattern.TimeSpan) -> Array[PlaybackSourcedEvent]
+pub fn PlaybackRun::query_into(Self, @pattern.TimeSpan, Array[PlaybackSourcedEvent]) -> Unit
+pub fn PlaybackRun::query_onsets_into(Self, Int64, Int64, Int64, Int64, Array[PlaybackSourcedEvent]) -> Unit
 
 pub struct PlaybackSnapshot {
   // private fields

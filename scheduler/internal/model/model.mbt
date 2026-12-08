@@ -78,3 +78,18 @@ pub fn VoiceOrigin::matches_song_scope(
     Pattern(_) => false
   }
 }
+
+///|
+pub trait VoiceScope {
+  fn matches(Self, VoiceOrigin) -> Bool
+}
+
+///|
+pub impl VoiceScope for PatternVoiceScope with fn matches(self, origin) {
+  origin.matches_pattern_scope(self)
+}
+
+///|
+pub impl VoiceScope for SongVoiceScope with fn matches(self, origin) {
+  origin.matches_song_scope(self)
+}

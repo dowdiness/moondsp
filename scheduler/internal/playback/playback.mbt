@@ -357,10 +357,21 @@ fn PlaybackRun::settled_at(
 }
 
 ///|
-fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
+fn PlaybackRun::settle_fraction(
+  self : PlaybackRun,
+  num : Int64,
+  den : Int64,
+) -> Unit {
   match self.playing {
-    Loops(_, entries) => settle_entries(entries, now)
-    Song(song, entries, cycle) => {
+    Loops(_, entries) => settle_entries_fraction(entries, num, den)
+    Song({ ending: Ends(_), .. }, entries, _) =>
+      settle_entries_fraction(entries, num, den)
+    Song({ ending: Repeats(period), .. } as song, entries, cycle) => {
+      if cycle == 0L && period.compare_fraction(num, den) > 0 && num >= 0L {
+        settle_entries_fraction(entries, num, den)
+        return
+      }
+      let now = @pattern.Rational(num, den)
       let next = song.cycle_at(now)
       let local_now = song.local_time(now, next)
       if next != cycle {
@@ -448,7 +459,7 @@ pub fn PlaybackState::commit_pending(
     None =>
       match self.progress {
         Sounding(run) => {
-          run.settle(@pattern.Rational(num, den))
+          run.settle_fraction(num, den)
           if run.ended() {
             self.progress = Ended(run)
           }
@@ -602,12 +613,90 @@ pub fn PlaybackRun::query(
   self : PlaybackRun,
   arc : @pattern.TimeSpan,
 ) -> Array[PlaybackSourcedEvent] {
+  let result : Array[PlaybackSourcedEvent] = []
+  self.query_into(arc, result)
+  result
+}
+
+///|
+/// Append queried events for `arc` directly into `out`.
+pub fn PlaybackRun::query_into(
+  self : PlaybackRun,
+  arc : @pattern.TimeSpan,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit {
+  self.query_into_impl(arc, false, out)
+}
+
+///|
+/// Append onset events whose `whole.begin` lies in `[num/den, end_num/end_den)`
+/// directly into `out`, skipping `TimeSpan` construction when no entry overlaps
+/// the block and skipping event/control construction for sustaining fragments.
+pub fn PlaybackRun::query_onsets_into(
+  self : PlaybackRun,
+  num : Int64,
+  den : Int64,
+  end_num : Int64,
+  end_den : Int64,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit {
   match self.playing {
-    Loops(_, entries) => query_sourced_entries(entries, arc)
+    Loops(_, entries) => {
+      guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
+        return
+      }
+      let arc = @pattern.TimeSpan(
+        @pattern.Rational(num, den),
+        @pattern.Rational(end_num, end_den),
+      )
+      query_sourced_entries_into(entries, arc, true, out)
+    }
+    Song({ ending: Ends(_), .. }, entries, _) => {
+      guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
+        return
+      }
+      let arc = @pattern.TimeSpan(
+        @pattern.Rational(num, den),
+        @pattern.Rational(end_num, end_den),
+      )
+      query_sourced_entries_into(entries, arc, true, out)
+    }
+    Song({ ending: Repeats(duration), .. }, entries, cycle) => {
+      if cycle == 0L &&
+        num >= 0L &&
+        duration.compare_fraction(end_num, end_den) >= 0 {
+        guard has_overlapping_entry(entries, num, den, end_num, end_den) else {
+          return
+        }
+        let arc = @pattern.TimeSpan(
+          @pattern.Rational(num, den),
+          @pattern.Rational(end_num, end_den),
+        )
+        query_sourced_entries_into(entries, arc, true, out)
+        return
+      }
+      let arc = @pattern.TimeSpan(
+        @pattern.Rational(num, den),
+        @pattern.Rational(end_num, end_den),
+      )
+      self.query_into_impl(arc, true, out)
+    }
+  }
+}
+
+///|
+fn PlaybackRun::query_into_impl(
+  self : PlaybackRun,
+  arc : @pattern.TimeSpan,
+  onsets_only : Bool,
+  out : Array[PlaybackSourcedEvent],
+) -> Unit {
+  match self.playing {
+    Loops(_, entries) =>
+      query_sourced_entries_into(entries, arc, onsets_only, out)
     Song({ ending: Ends(_), .. }, entries, _) =>
-      query_sourced_entries(entries, arc)
+      query_sourced_entries_into(entries, arc, onsets_only, out)
     Song({ ending: Repeats(duration), .. } as song, entries, cycle) => {
-      let result : Array[PlaybackSourcedEvent] = []
       let mut cursor = arc.begin
       while cursor < arc.end_ {
         guard song.checked_cycle_at(cursor) is Some(repetition) &&
@@ -624,27 +713,38 @@ pub fn PlaybackRun::query(
         } else {
           start_entries(song.entries)
         }
-        guard cursor.checked_sub(offset) is Some(local_begin) &&
-          end_.checked_sub(offset) is Some(local_end) else {
-          break
-        }
-        let local_arc = @pattern.TimeSpan(local_begin, local_end)
-        let placement = @pattern.Placement(origin=offset)
-        for event in query_sourced_entries(entries, local_arc) {
-          guard event.event.checked_placed(placement) is Some(placed_event) &&
-            event.controls.checked_placed(placement) is Some(placed_controls) else {
-            continue
+        let local_arc = if offset.num == 0L {
+          @pattern.TimeSpan(cursor, end_)
+        } else {
+          guard cursor.checked_sub(offset) is Some(local_begin) &&
+            end_.checked_sub(offset) is Some(local_end) else {
+            break
           }
-          result.push({
-            event: placed_event,
-            origin: event.origin,
-            source: event.source,
-            controls: placed_controls,
-          })
+          @pattern.TimeSpan(local_begin, local_end)
+        }
+        let base = out.length()
+        query_sourced_entries_into(entries, local_arc, onsets_only, out)
+        if offset.num != 0L {
+          let placement = @pattern.Placement(origin=offset)
+          let mut write = base
+          for i in base..<out.length() {
+            let event = out[i]
+            guard event.event.checked_placed(placement) is Some(placed_event) &&
+              event.controls.checked_placed(placement) is Some(placed_controls) else {
+              continue
+            }
+            out[write] = {
+              event: placed_event,
+              origin: event.origin,
+              source: event.source,
+              controls: placed_controls,
+            }
+            write += 1
+          }
+          out.truncate(write)
         }
         cursor = end_
       }
-      result
     }
   }
 }

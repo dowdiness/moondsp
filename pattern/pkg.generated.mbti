@@ -285,6 +285,7 @@ pub struct PlaybackPattern[A] {
 pub fn[A : WithControls] PlaybackPattern::entered(Self[A], Rational) -> Self[A]
 pub fn[A] PlaybackPattern::entries(Self[A]) -> Array[Pat[A]]
 pub fn[A : WithControls, B] PlaybackPattern::query_for_entry(Self[A], Int32, TimeSpan, at~ : Placement, within? : Placement, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B) -> Array[B]
+pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(Self[A], Int32, TimeSpan, at~ : Placement, within? : Placement, onsets_only? : Bool, onset_arc? : TimeSpan, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B, Array[B]) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct Probability {
@@ -320,6 +321,7 @@ pub fn Rational::checked_mul(Self, Self) -> Self?
 pub fn Rational::checked_neg(Self) -> Self?
 pub fn Rational::checked_sub(Self, Self) -> Self?
 pub fn Rational::compare(Self, Self) -> Int32
+pub fn Rational::compare_fraction(Self, Int64, Int64) -> Int32
 pub fn Rational::div(Self, Self) -> Self
 pub fn Rational::equal(Self, Self) -> Bool
 pub fn Rational::floor(Self) -> Int64

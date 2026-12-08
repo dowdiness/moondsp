@@ -192,18 +192,19 @@ fn[A, B] merge_control_kernel(
       probe_fold_steps(
         a_events.length().to_int64() * b_events.length().to_int64(),
       )
-      a_events.map(ae => {
-        let merged = b_events.fold(init=ae.value, (merged, be) => {
+      let result : Array[Event[A]] = Array(capacity=a_events.length())
+      for ae in a_events {
+        let mut merged = ae.value
+        for be in b_events {
           // Sample the control at the fragment start, so the value does not
           // depend on how long the query arc is.
           if be.part.contains(ae.part.begin) {
-            merge(merged, be.value)
-          } else {
-            merged
+            merged = merge(merged, be.value)
           }
-        })
-        { whole: ae.whole, part: ae.part, value: merged, }
-      })
+        }
+        result.push({ whole: ae.whole, part: ae.part, value: merged, })
+      }
+      result
     },
     a.metadata.period,
     Opaque(children),

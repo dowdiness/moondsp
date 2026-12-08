@@ -119,30 +119,85 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry(
   within? : Placement,
   each : (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B,
 ) -> Array[B] {
-  let result : Array[B] = []
+  let out : Array[B] = []
+  self.query_for_entry_into(index, arc, at~, within?, each, out)
+  out
+}
+
+///|
+/// Append entry `index`'s events over `arc` directly into `out`.
+/// When `onsets_only` is true, events whose `whole` is `None` or whose
+/// `whole.begin` lies outside `onset_arc` (or `arc` when omitted) are skipped
+/// before constructing controls, tracked origins, or placed events.
+pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
+  self : PlaybackPattern[A],
+  index : Int32,
+  arc : TimeSpan,
+  at~ : Placement,
+  within? : Placement,
+  onsets_only~ : Bool = false,
+  onset_arc? : TimeSpan,
+  each : (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B,
+  out : Array[B],
+) -> Unit {
+  let window = match onset_arc {
+    Some(window) => window
+    None => arc
+  }
   match self.material {
     Untracked(snapshot) =>
-      for event in snapshot.query_sourced_events_for_entry(index, arc) {
-        guard on_playback_clock(event.event, within, at) is Some(placed_event) &&
-          controls_on_playback_clock(event.controls, within, at)
-          is Some(placed_controls) else {
-          continue
+      if snapshot.entry_sourced.get(index) is Some(entry) {
+        for raw in entry.source.query(arc) {
+          if onsets_only {
+            guard raw.whole is Some(whole) && window.contains(whole.begin) else {
+              continue
+            }
+          }
+          let value = raw.value
+          let controls = Controls::lowered(
+            value.value.controls(),
+            value.bindings,
+            snapshot.buses,
+            raw.part.begin,
+          )
+          let payload = if value.bindings.is_empty() {
+            value.value
+          } else {
+            value.value.with_controls(controls.values())
+          }
+          let ev : Event[A] = {
+            whole: raw.whole,
+            part: raw.part,
+            value: payload,
+          }
+          guard on_playback_clock(ev, within, at) is Some(placed_event) &&
+            controls_on_playback_clock(controls, within, at)
+            is Some(placed_controls) else {
+            continue
+          }
+          out.push(each(placed_event, value.scope, placed_controls, None))
         }
-        result.push(each(placed_event, event.path, placed_controls, None))
       }
     Tracked(snapshot) =>
-      for event in snapshot.query_for_entry(index, arc) {
-        guard on_playback_clock(event.event, within, at) is Some(placed_event) &&
-          controls_on_playback_clock(event.controls, within, at)
-          is Some(placed_controls) else {
-          continue
+      if snapshot.entry_sourced.get(index) is Some(entry) {
+        for raw in entry.source.query(arc) {
+          if onsets_only {
+            guard raw.whole is Some(whole) && window.contains(whole.begin) else {
+              continue
+            }
+          }
+          let event = EventWithOrigin(raw, snapshot.buses)
+          guard on_playback_clock(event.event, within, at) is Some(placed_event) &&
+            controls_on_playback_clock(event.controls, within, at)
+            is Some(placed_controls) else {
+            continue
+          }
+          out.push(
+            each(placed_event, event.scope, placed_controls, Some(event)),
+          )
         }
-        result.push(
-          each(placed_event, event.scope, placed_controls, Some(event)),
-        )
       }
   }
-  result
 }
 
 ///|
