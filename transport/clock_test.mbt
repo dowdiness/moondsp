@@ -99,7 +99,7 @@ test "prop: a clock advances exactly to the last tick every clock reaches, and n
       clock.advance((rest % 1000000L).reinterpret_as_uint64().to_uint()) is None,
     )
     assert_true(@transport.reachable(now(clock)) is Some(_))
-    assert_true(clock.advance(1U) is Some(TimeOutOfRange))
+    assert_true(clock.advance(1U) is Some(ClockExhausted))
     true
   })
 }
@@ -139,7 +139,7 @@ test "prop: an advance past the range every clock reaches reports it and moves n
           )
         }
         Some(error) => {
-          assert_true(error is TimeOutOfRange)
+          assert_true(error is ClockExhausted)
           assert_true(reached > limit)
           assert_true(
             (head.sample(), head.position_num(), head.position_den()) == before,

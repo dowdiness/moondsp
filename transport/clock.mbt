@@ -20,13 +20,13 @@ pub extend InvalidBlockSize with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
-pub(all) suberror TimeOutOfRange
+pub(all) suberror ClockExhausted
 
 ///|
-pub extend TimeOutOfRange with Eq::{not_equal, equal}
+pub extend ClockExhausted with Eq::{not_equal, equal}
 
 ///|
-pub extend TimeOutOfRange with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend ClockExhausted with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
@@ -217,12 +217,12 @@ pub fn Clock::is_running(self : Clock) -> Bool {
 pub fn Clock::begin_block(
   self : Clock,
   frames : BlockFrames,
-) -> TimeOutOfRange? {
+) -> ClockExhausted? {
   guard self.running else { return None }
   let start = self.ticks
   let milli = self.tempo.milli
   guard self.advance(frames.count.reinterpret_as_uint()) is None else {
-    return Some(TimeOutOfRange)
+    return Some(ClockExhausted)
   }
   self.block_start = start
   self.block_prev_sample_ticks = self.last_sample_ticks
@@ -247,10 +247,10 @@ fn Clock::ticks_at(self : Clock, to : Int64) -> Int64 {
 }
 
 ///|
-pub fn Clock::advance(self : Clock, count : UInt32) -> TimeOutOfRange? {
+pub fn Clock::advance(self : Clock, count : UInt32) -> ClockExhausted? {
   let count = count.to_uint64().reinterpret_as_int64()
   guard !add_overflows(self.sample, count) && self.reaches(self.sample + count) else {
-    return Some(TimeOutOfRange)
+    return Some(ClockExhausted)
   }
   let to = self.sample + count
   self.ticks = self.ticks_at(to)

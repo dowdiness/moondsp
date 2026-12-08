@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `@transport.TimeOutOfRange` is renamed to `@transport.ClockExhausted`,
+  unifying the end-of-clock-range condition across `Clock`,
+  `PatternScheduler`, and `BlockRefusal::ClockExhausted` (#449).
 - `DspValueError` gains `InvalidPulseWidth(Double)` (#334, #484) and
   `InvalidFractionalDelaySamples(Double, Int32)` (#332, #486), and
   `SongBuildError` gains `DurationOverflow` (#407, #488).

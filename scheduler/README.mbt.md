@@ -58,7 +58,7 @@ block on success. Switching between them does not change dry playback.
 
 The caller owns the buffers. Each must hold at least the configured block size,
 and their backing storage must not overlap. Neither entry requires pre-cleared
-buffers. Both return the `TimeOutOfRange` that silenced the block, if any.
+buffers. Both return the `ClockExhausted` that silenced the block, if any.
 
 Migrate `process_snapshot_block`, `process_song_snapshot_block`, and
 `process_playback_snapshot_block` calls to `render_block`.
