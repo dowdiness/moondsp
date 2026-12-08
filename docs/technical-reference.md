@@ -1062,7 +1062,7 @@ Current semantics:
   separate buffer arguments. Both advance the same transport once per successful
   block. Output buffers are overwritten without caller-side clearing and must
   have at least the configured block size and non-overlapping storage. Both
-  return the `TimeOutOfRange` that silenced the block, if any.
+  return the `ClockExhausted` that silenced the block, if any.
   Each changed material finishes its current source cycle before replacement;
   sounding voices retain deadlines. See [scheduler guide](../scheduler/README.mbt.md)
   for entry and identity rules. Multiple staged snapshots coalesce so the

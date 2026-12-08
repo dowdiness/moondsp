@@ -218,9 +218,9 @@ pub fn Playback::replace(self : Playback) -> Unit raise ReplaceError {
 pub fn PatternScheduler::sample_at(
   self : PatternScheduler,
   position : @time.Rational,
-) -> Int64 raise @transport.TimeOutOfRange {
+) -> Int64 raise @transport.ClockExhausted {
   guard @transport.reachable(position) is Some(position) else {
-    raise @transport.TimeOutOfRange
+    raise @transport.ClockExhausted
   }
   self.clock.sample_at(position)
 }
