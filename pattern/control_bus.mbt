@@ -380,9 +380,11 @@ priv enum BusSignal {
   /// it, and the cycles after which it repeats, when it does. A `NaN` result
   /// counts as absent.
   Continuous((Double, Bool) -> Double, Period?)
-  /// `(f, delay)`: a one-shot time function of the time since its material
-  /// entered, `f(t − delay, before)` (ADR-0025).
-  Once((Double, Bool) -> Double, Double)
+  /// `(f, delay, duration)`: a one-shot time function of the time since its
+  /// material entered, `f(t − delay, before)` (ADR-0025). `duration` is the
+  /// active span in local cycles after which `f` holds its end value, when
+  /// finite.
+  Once((Double, Bool) -> Double, Rational, Rational?)
   /// Each piece of the map reads its child (one per slot) at the mapped
   /// time; a silent slot's child is `Absent`.
   Mapped(TimeMap, Array[BusSignal])
@@ -524,9 +526,9 @@ fn BusSignal::eval(
     Const(value) => @control.ControlValue::of(value)
     Continuous(f, _) =>
       @control.ControlValue::of(f(num.to_double() / den.to_double(), left))
-    Once(f, delay) =>
+    Once(f, delay, _) =>
       @control.ControlValue::of(
-        f(num.to_double() / den.to_double() - delay, left),
+        f(num.to_double() / den.to_double() - delay.to_double(), left),
       )
     Mapped(map, children) => {
       let cycle = map.cycle_at(num, den, left)
@@ -584,7 +586,7 @@ fn BusSignal::period(self : BusSignal) -> Period? {
   match self {
     Absent | Const(_) => Some(Period::one())
     Continuous(_, period) => period
-    Once(_, _) => None
+    Once(_, _, _) => None
     Mapped(map, children) =>
       map
       .period(lcm(children.map(child => child.period())))
@@ -647,6 +649,244 @@ pub fn ControlTrace::period(self : ControlTrace) -> Period? {
 }
 
 ///|
+/// The cycle at which a trace containing a one-shot signal finishes its
+/// one-shot change (at least 0), when finite. `None` when the trace has no
+/// one-shot signal or contains an unbounded signal.
+pub fn ControlTrace::change_end(self : ControlTrace) -> Rational? {
+  match self.signal.signal_span() {
+    Finite(end) | Mixed(end, _) =>
+      Some(if end.num > 0L { end } else { Rational::from_int(0) })
+    Constant | Periodic(_) | Unbounded => None
+  }
+}
+
+///|
+/// The cycles after which the trace repeats once any one-shot change has
+/// ended. `None` when the trace settles to a constant or is unbounded.
+pub fn ControlTrace::tail_period(self : ControlTrace) -> Period? {
+  match self.signal.signal_span() {
+    Periodic(period) | Mixed(_, period) => Some(period)
+    Constant | Finite(_) | Unbounded => None
+  }
+}
+
+///|
+fn checked_add_rational(a : Rational, b : Rational) -> Rational? {
+  if b.num == 0L {
+    return Some(a)
+  }
+  if a.num == 0L {
+    return Some(b)
+  }
+  if a.num == I64_MIN || b.num == I64_MIN {
+    return None
+  }
+  let common = gcd(a.den, b.den)
+  let a_den_red = a.den / common
+  let b_den_red = b.den / common
+  guard checked_mul_i64(a.num, b_den_red) is Some(lhs) &&
+    checked_mul_i64(b.num, a_den_red) is Some(rhs) &&
+    checked_add_i64(lhs, rhs) is Some(num) else {
+    return None
+  }
+  if num == 0L {
+    return Some(Rational::from_int(0))
+  }
+  if num == I64_MIN {
+    return None
+  }
+  let cancel = gcd(num, common)
+  guard checked_mul_i64(a_den_red, b.den / cancel) is Some(den) && den > 0L else {
+    return None
+  }
+  Some(Rational(num / cancel, den))
+}
+
+///|
+fn checked_sub_rational(a : Rational, b : Rational) -> Rational? {
+  if b.num == I64_MIN {
+    return None
+  }
+  checked_add_rational(a, { num: -b.num, den: b.den, })
+}
+
+///|
+fn checked_div_positive_rational(a : Rational, b : Rational) -> Rational? {
+  guard b.num > 0L else { return None }
+  if a.num == 0L {
+    return Some(Rational::from_int(0))
+  }
+  if a.num == I64_MIN {
+    return None
+  }
+  let neg = a.num < 0L
+  let abs_a : Rational = { num: if neg { -a.num } else { a.num }, den: a.den, }
+  abs_a
+  .checked_div(b)
+  .map(q => if neg { { num: -q.num, den: q.den, } } else { q })
+}
+
+///|
+/// How a signal varies over `[0, ∞)`: constant everywhere, repeating every
+/// `Period`, a one-shot whose change finishes at `end`, a one-shot finishing
+/// at `end` combined with a repeating `Period`, or unbounded. `end` may be
+/// `<= 0` before clamping at the root so outer time shifts compose accurately.
+priv enum SignalSpan {
+  Constant
+  Periodic(Period)
+  Finite(Rational)
+  Mixed(Rational, Period)
+  Unbounded
+}
+
+///|
+fn SignalSpan::combine(self : SignalSpan, other : SignalSpan) -> SignalSpan {
+  fn max_r(a : Rational, b : Rational) -> Rational {
+    if a >= b {
+      a
+    } else {
+      b
+    }
+  }
+  match (self, other) {
+    (Unbounded, _) | (_, Unbounded) => Unbounded
+    (Constant, x) | (x, Constant) => x
+    (Periodic(p1), Periodic(p2)) =>
+      match p1.lcm(p2).bind(bounded_period) {
+        Some(p) => Periodic(p)
+        None => Unbounded
+      }
+    (Finite(e1), Finite(e2)) => Finite(max_r(e1, e2))
+    (Finite(e), Periodic(p)) | (Periodic(p), Finite(e)) => Mixed(e, p)
+    (Mixed(e1, p), Finite(e2)) | (Finite(e2), Mixed(e1, p)) =>
+      Mixed(max_r(e1, e2), p)
+    (Mixed(e, p1), Periodic(p2)) | (Periodic(p2), Mixed(e, p1)) =>
+      match p1.lcm(p2).bind(bounded_period) {
+        Some(p) => Mixed(e, p)
+        None => Unbounded
+      }
+    (Mixed(e1, p1), Mixed(e2, p2)) =>
+      match p1.lcm(p2).bind(bounded_period) {
+        Some(p) => Mixed(max_r(e1, e2), p)
+        None => Unbounded
+      }
+  }
+}
+
+///|
+fn ceil_cycle(end : Rational) -> Rational {
+  Rational(end.ceil(), 1L)
+}
+
+///|
+fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
+  match self {
+    Absent | Const(_) => Constant
+    Continuous(_, Some(period)) => Periodic(period)
+    Continuous(_, None) => Unbounded
+    Once(_, delay, Some(duration)) =>
+      if duration.num <= 0L {
+        Finite(delay)
+      } else {
+        match checked_add_rational(delay, duration) {
+          Some(end) => Finite(end)
+          None => Unbounded
+        }
+      }
+    Once(_, _, None) => Unbounded
+    Mapped(map, children) =>
+      match map {
+        Affine(scale, offset) => {
+          guard scale.num > 0L else { return Unbounded }
+          fn map_end(end : Rational) -> Rational? {
+            checked_sub_rational(end, offset).bind(diff => {
+              checked_div_positive_rational(diff, scale)
+            })
+          }
+          fn map_period(p : Period) -> Period? {
+            p.cycles
+            .checked_div(scale)
+            .map(cycles => Period::{ cycles, })
+            .bind(bounded_period)
+          }
+          match children[0].signal_span() {
+            Constant => Constant
+            Unbounded => Unbounded
+            Periodic(p) =>
+              match map_period(p) {
+                Some(p) => Periodic(p)
+                None => Unbounded
+              }
+            Finite(end) =>
+              match map_end(end) {
+                Some(end) => Finite(end)
+                None => Unbounded
+              }
+            Mixed(end, p) =>
+              match (map_end(end), map_period(p)) {
+                (Some(end), Some(p)) => Mixed(end, p)
+                _ => Unbounded
+              }
+          }
+        }
+        MirrorCycles =>
+          match children[0].signal_span() {
+            Constant => Constant
+            Unbounded => Unbounded
+            Periodic(p) =>
+              match p.lcm(Period::one()).bind(bounded_period) {
+                Some(p) => Periodic(p)
+                None => Unbounded
+              }
+            Finite(end) => Finite(ceil_cycle(end))
+            Mixed(end, p) =>
+              match p.lcm(Period::one()).bind(bounded_period) {
+                Some(p) => Mixed(ceil_cycle(end), p)
+                None => Unbounded
+              }
+          }
+        Slots(_) => {
+          if children.is_empty() {
+            return Constant
+          }
+          if children.length() == 1 {
+            return children[0].signal_span()
+          }
+          let mut combined = Periodic(Period::one())
+          for child in children {
+            combined = combined.combine(child.signal_span())
+          }
+          match combined {
+            Mixed(end, p) => Mixed(ceil_cycle(end), p)
+            other => other
+          }
+        }
+      }
+    Every(n, plain, transformed) =>
+      match bounded_period(Period::whole(n)) {
+        Some(p) =>
+          Periodic(p)
+          .combine(plain.signal_span())
+          .combine(transformed.signal_span())
+        None => Unbounded
+      }
+    Stack(children) => {
+      let mut combined = Constant
+      for child in children {
+        combined = combined.combine(child.signal_span())
+      }
+      combined
+    }
+    Product(inner, outer) => inner.signal_span().combine(outer.signal_span())
+    Merge(presence, left, right) =>
+      presence
+      .signal_span()
+      .combine(left.signal_span())
+      .combine(right.signal_span())
+  }
+}
+
+///|
 fn BusSignal::is_constant(self : BusSignal) -> Bool {
   match self {
     Absent | Const(_) => true
@@ -660,7 +900,7 @@ fn BusSignal::is_constant(self : BusSignal) -> Bool {
 /// Whether a one-shot signal is inside.
 fn BusSignal::has_once(self : BusSignal) -> Bool {
   match self {
-    Once(_, _) => true
+    Once(_, _, _) => true
     Absent | Const(_) | Continuous(_, _) => false
     Mapped(_, children) | Stack(children) =>
       children.iter().any(c => c.has_once())
@@ -679,7 +919,7 @@ fn BusSignal::has_once(self : BusSignal) -> Bool {
 /// shifting a cycle map's input by whole cycles shifts its output the same.
 fn BusSignal::delayed(self : BusSignal, delay : Rational) -> BusSignal {
   match self {
-    Once(f, before) => Once(f, before + delay.to_double())
+    Once(f, before, duration) => Once(f, before + delay, duration)
     Absent | Const(_) | Continuous(_, _) => self
     Mapped(map, children) => {
       let inner = match map {
