@@ -323,17 +323,60 @@ priv struct OccurrenceCost {
 }
 
 ///|
+priv struct CostGroup {
+  section_name : String?
+  events : Double
+  work : Double
+}
+
+///|
 priv struct SweepPoint {
   time : @pattern.Rational
   /// -1 when an occurrence leaves the active window (ordered first at equal
   /// times because active windows are open on the right), +1 when it enters.
   delta : Int32
-  index : Int32
+  group : Int32
 }
 
 ///|
 /// Return the section name contributing the largest share of `weight` among
-/// the currently active occurrences.
+/// the currently active groups.
+fn peak_section_groups(
+  groups : Array[CostGroup],
+  active : Array[Int32],
+  weight : (CostGroup) -> Double,
+) -> String? {
+  let totals : Map[String, Double] = Map([])
+  let mut best_name : String? = None
+  let mut best_weight = -1.0
+  for i, group in groups {
+    let count = active[i]
+    if count <= 0 {
+      continue
+    }
+    let contrib = weight(group) * count.to_double()
+    match group.section_name {
+      Some(name) => {
+        let total = totals.get(name).unwrap_or(0.0) + contrib
+        totals[name] = total
+        if !(total <= best_weight) {
+          best_weight = total
+          best_name = Some(name)
+        }
+      }
+      None =>
+        if !(contrib <= best_weight) {
+          best_weight = contrib
+          best_name = None
+        }
+    }
+  }
+  best_name
+}
+
+///|
+/// Return the section name contributing the largest share of `weight` among
+/// all occurrence entries.
 fn peak_section(
   entries : Array[OccurrenceCost],
   active : Array[Int32],
@@ -377,9 +420,36 @@ fn exact_arrangement_peak(
   repeating : Bool,
   window_span : @pattern.Rational,
 ) -> ((Double, String?), (Double, String?))? {
+  // Pre-group identical (section_name, events, work) entries once so repeated
+  // occurrences multiply rather than accumulating floating-point drift, and
+  // the sweep stays linear per timestamp batch without inner-loop allocations.
+  let groups : Array[CostGroup] = []
+  let group_of = Array::make(entries.length(), 0)
+  for idx, entry in entries {
+    let mut found = -1
+    for g, group in groups {
+      if group.section_name == entry.section_name &&
+        group.events == entry.events &&
+        group.work == entry.work {
+        found = g
+        break
+      }
+    }
+    if found >= 0 {
+      group_of[idx] = found
+    } else {
+      group_of[idx] = groups.length()
+      groups.push({
+        section_name: entry.section_name,
+        events: entry.events,
+        work: entry.work,
+      })
+    }
+  }
   let zero = @pattern.Rational::from_int(0)
   let sweep : Array[SweepPoint] = []
   for idx, entry in entries {
+    let group = group_of[idx]
     let open_start = if entry.start > window_span {
       match checked_sub_rational(entry.start, window_span) {
         Some(t) => t
@@ -388,8 +458,8 @@ fn exact_arrangement_peak(
     } else {
       zero
     }
-    sweep.push({ time: open_start, delta: 1, index: idx, })
-    sweep.push({ time: entry.end_, delta: -1, index: idx, })
+    sweep.push({ time: open_start, delta: 1, group, })
+    sweep.push({ time: entry.end_, delta: -1, group, })
     if repeating {
       guard checked_add_rational(entry.start, duration) is Some(shifted_start) &&
         checked_add_rational(entry.end_, duration) is Some(shifted_end) &&
@@ -397,8 +467,8 @@ fn exact_arrangement_peak(
         is Some(shifted_open_start) else {
         return None
       }
-      sweep.push({ time: shifted_open_start, delta: 1, index: idx, })
-      sweep.push({ time: shifted_end, delta: -1, index: idx, })
+      sweep.push({ time: shifted_open_start, delta: 1, group, })
+      sweep.push({ time: shifted_end, delta: -1, group, })
     }
   }
   sweep.sort_by((a, b) => {
@@ -409,46 +479,42 @@ fn exact_arrangement_peak(
       a.delta.compare(b.delta)
     }
   })
-  let active = Array::make(entries.length(), 0)
+  let active = Array::make(groups.length(), 0)
   let mut peak_events = 0.0
   let mut peak_events_section : String? = None
   let mut peak_work = 0.0
   let mut peak_work_section : String? = None
-  for point in sweep {
-    active[point.index] += point.delta
-    if point.delta > 0 {
-      // Group identical section entries so repeated occurrences multiply rather
-      // than accumulating floating-point addition rounding drift.
+  let n = sweep.length()
+  let mut pos = 0
+  while pos < n {
+    let t = sweep[pos].time
+    let mut saw_enter = false
+    while pos < n && sweep[pos].time == t {
+      let point = sweep[pos]
+      active[point.group] += point.delta
+      if point.delta > 0 {
+        saw_enter = true
+      }
+      pos += 1
+    }
+    if saw_enter {
       let mut cur_events = 0.0
       let mut cur_work = 0.0
-      let seen = Array::make(entries.length(), false)
-      for i, entry in entries {
-        if seen[i] || active[i] <= 0 {
-          continue
+      for g, group in groups {
+        let count = active[g]
+        if count > 0 {
+          let c = count.to_double()
+          cur_events += group.events * c
+          cur_work += group.work * c
         }
-        let mut group_count = active[i]
-        seen[i] = true
-        for j in (i + 1)..<entries.length() {
-          if !seen[j] &&
-            active[j] > 0 &&
-            entries[j].section_name == entry.section_name &&
-            entries[j].events == entry.events &&
-            entries[j].work == entry.work {
-            group_count += active[j]
-            seen[j] = true
-          }
-        }
-        let c = group_count.to_double()
-        cur_events += entry.events * c
-        cur_work += entry.work * c
       }
       if !(cur_events <= peak_events) {
         peak_events = cur_events
-        peak_events_section = peak_section(entries, active, e => e.events)
+        peak_events_section = peak_section_groups(groups, active, g => g.events)
       }
       if !(cur_work <= peak_work) {
         peak_work = cur_work
-        peak_work_section = peak_section(entries, active, e => e.work)
+        peak_work_section = peak_section_groups(groups, active, g => g.work)
       }
     }
   }
@@ -688,7 +754,7 @@ fn admit_arrangement(
       None => {
         // Fallback if checked Rational subtraction overflows on window_span.
         let parts = (maximum_overlap.to_double() *
-        ((width / minimum_length).ceil() + 1.0)).min(
+        ((width / minimum_length).ceil() + 2.0)).min(
           occurrences.length().to_double(),
         )
         let queries = parts * (if repeating { 2.0 } else { 1.0 })

@@ -701,3 +701,63 @@ test "ten-to-twelve layer multi-section songs are admitted while pathological so
     is Err(OverLimit(ArrangementExpansion(_))),
   )
 }
+
+///|
+test "exact_arrangement_peak handles half-open boundary ties and 128 repeating occurrences" {
+  let w = @pattern.Rational::from_int(1)
+  // [0, 1) and [2, 3) with window_span = 1: open_start(B) = 2 - 1 = 1 == end_(A).
+  // No half-open window [t, t + 1) can intersect both, so peak is 150, not 300.
+  let separated : Array[OccurrenceCost] = [
+    {
+      section_name: Some("a"),
+      start: @pattern.Rational::from_int(0),
+      end_: @pattern.Rational::from_int(1),
+      events: 150.0,
+      work: 1000.0,
+      depth: 4,
+      magnitude: 1.0,
+    },
+    {
+      section_name: Some("b"),
+      start: @pattern.Rational::from_int(2),
+      end_: @pattern.Rational::from_int(3),
+      events: 150.0,
+      work: 1000.0,
+      depth: 4,
+      magnitude: 1.0,
+    },
+  ]
+  guard exact_arrangement_peak(
+      separated,
+      @pattern.Rational::from_int(3),
+      false,
+      w,
+    )
+    is Some(((peak_events, _), (peak_work, _))) else {
+    fail("expected exact peak")
+  }
+  assert_eq(peak_events, 150.0)
+  assert_eq(peak_work, 1000.0)
+  // 128 distinct sequential occurrences with repeating=true and small window:
+  // at most 2 adjacent occurrences overlap any window (including wrap-around).
+  let many = Array::makei(128, i => {
+    section_name: Some("s\{i}"),
+    start: @pattern.Rational::from_int(i),
+    end_: @pattern.Rational::from_int(i + 1),
+    events: 10.0,
+    work: 50.0,
+    depth: 4,
+    magnitude: 1.0,
+  })
+  guard exact_arrangement_peak(
+      many,
+      @pattern.Rational::from_int(128),
+      true,
+      @pattern.Rational(1L, 90L),
+    )
+    is Some(((many_events, _), (many_work, _))) else {
+    fail("expected exact peak for 128 repeating occurrences")
+  }
+  assert_eq(many_events, 20.0)
+  assert_eq(many_work, 100.0)
+}
