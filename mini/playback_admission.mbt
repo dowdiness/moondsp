@@ -42,80 +42,9 @@ fn checked_mul_i64(a : Int64, b : Int64) -> Int64? {
 }
 
 ///|
-fn checked_add_i64(a : Int64, b : Int64) -> Int64? {
-  guard a >= 0L && b >= 0L else { return None }
-  if a > INT64_MAX - b {
-    None
-  } else {
-    Some(a + b)
-  }
-}
-
-///|
 fn checked_lcm_i64(a : Int64, b : Int64) -> Int64? {
   guard a > 0L && b > 0L else { return None }
   checked_mul_i64(a / gcd_i64(a, b), b)
-}
-
-///|
-/// Checked addition of non-negative rationals; returns `None` if any
-/// intermediate or resulting `Int64` part of `Rational::add` would overflow.
-fn checked_add_rational(
-  a : @pattern.Rational,
-  b : @pattern.Rational,
-) -> @pattern.Rational? {
-  guard a.num >= 0L && a.den > 0L && b.num >= 0L && b.den > 0L else {
-    return None
-  }
-  if b.num == 0L {
-    return Some(a)
-  }
-  if a.num == 0L {
-    return Some(b)
-  }
-  let common = gcd_i64(a.den, b.den)
-  let a_den_reduced = a.den / common
-  let b_den_reduced = b.den / common
-  guard checked_mul_i64(a.num, b_den_reduced) is Some(lhs) &&
-    checked_mul_i64(b.num, a_den_reduced) is Some(rhs) &&
-    checked_add_i64(lhs, rhs) is Some(num) else {
-    return None
-  }
-  let cancel = gcd_i64(num, common)
-  guard checked_mul_i64(a_den_reduced, b.den / cancel) is Some(den) else {
-    return None
-  }
-  Some(@pattern.Rational(num / cancel, den))
-}
-
-///|
-/// Checked subtraction `a - b` for non-negative rationals with `a >= b`.
-fn checked_sub_rational(
-  a : @pattern.Rational,
-  b : @pattern.Rational,
-) -> @pattern.Rational? {
-  guard a.num >= 0L && a.den > 0L && b.num >= 0L && b.den > 0L && a >= b else {
-    return None
-  }
-  if b.num == 0L {
-    return Some(a)
-  }
-  let common = gcd_i64(a.den, b.den)
-  let a_den_reduced = a.den / common
-  let b_den_reduced = b.den / common
-  guard checked_mul_i64(a.num, b_den_reduced) is Some(lhs) &&
-    checked_mul_i64(b.num, a_den_reduced) is Some(rhs) else {
-    return None
-  }
-  let num = lhs - rhs
-  if num == 0L {
-    return Some(@pattern.Rational::from_int(0))
-  }
-  let cancel = gcd_i64(num, common)
-  guard checked_mul_i64(a_den_reduced, b.den / cancel) is Some(den) else {
-    return None
-  }
-  Some(@pattern.Rational(num / cancel, den))
 }
 
 ///|
@@ -451,7 +380,7 @@ fn exact_arrangement_peak(
   for idx, entry in entries {
     let group = group_of[idx]
     let open_start = if entry.start > window_span {
-      match checked_sub_rational(entry.start, window_span) {
+      match entry.start.checked_sub(window_span) {
         Some(t) => t
         None => return None
       }
@@ -461,10 +390,10 @@ fn exact_arrangement_peak(
     sweep.push({ time: open_start, delta: 1, group, })
     sweep.push({ time: entry.end_, delta: -1, group, })
     if repeating {
-      guard checked_add_rational(entry.start, duration) is Some(shifted_start) &&
-        checked_add_rational(entry.end_, duration) is Some(shifted_end) &&
-        checked_sub_rational(shifted_start, window_span)
-        is Some(shifted_open_start) else {
+      guard entry.start.checked_add(duration) is Some(shifted_start) &&
+        entry.end_.checked_add(duration) is Some(shifted_end) &&
+        shifted_start >= window_span &&
+        shifted_start.checked_sub(window_span) is Some(shifted_open_start) else {
         return None
       }
       sweep.push({ time: shifted_open_start, delta: 1, group, })

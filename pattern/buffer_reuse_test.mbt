@@ -105,3 +105,36 @@ test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters 
     )
   }
 }
+
+///|
+test "Rational::compare_fraction handles Int64 extremes without overflow" {
+  let min_i64 = -9223372036854775808L
+  let max_i64 = 9223372036854775807L
+  assert_eq(@pattern.Rational(min_i64, 1L).compare_fraction(min_i64, 1L), 0)
+  assert_eq(@pattern.Rational(min_i64, 1L).compare_fraction(min_i64, 2L), -1)
+  assert_eq(@pattern.Rational(min_i64, 2L).compare_fraction(min_i64, 1L), 1)
+  assert_eq(@pattern.Rational(min_i64, 3L).compare_fraction(min_i64, 5L), -1)
+  assert_eq(@pattern.Rational(min_i64, max_i64).compare_fraction(-1L, 1L), -1)
+  assert_eq(
+    @pattern.Rational(min_i64, max_i64).compare_fraction(
+      min_i64 + 1L,
+      max_i64 - 1L,
+    ),
+    1,
+  )
+  assert_eq(@pattern.Rational(max_i64, 1L).compare_fraction(max_i64, 1L), 0)
+  assert_eq(
+    @pattern.Rational(max_i64, max_i64 - 1L).compare_fraction(1L, 1L),
+    1,
+  )
+}
+
+///|
+test "panic Rational::compare_fraction rejects zero denominator" {
+  ignore(@pattern.Rational(1L, 2L).compare_fraction(1L, 0L))
+}
+
+///|
+test "panic Rational::compare_fraction rejects negative denominator" {
+  ignore(@pattern.Rational(1L, 2L).compare_fraction(1L, -2L))
+}

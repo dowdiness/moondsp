@@ -279,6 +279,23 @@ pub fn Controls::values(self : Controls) -> ControlMap {
 }
 
 ///|
+/// Checked `Controls::placed`, returning `None` if composing placements
+/// overflows `Int64`.
+pub fn Controls::checked_placed(
+  self : Controls,
+  placement : Placement,
+) -> Controls? {
+  if self.bindings.is_empty() || placement.is_identity() {
+    return Some(self)
+  }
+  guard self.placement.checked_then(placement) is Some(next_placement) &&
+    self.material.checked_then(placement) is Some(next_material) else {
+    return None
+  }
+  Some({ ..self, placement: next_placement, material: next_material, })
+}
+
+///|
 /// Follow the event when `placement` moves it, as `Event::placed` does.
 pub fn Controls::placed(self : Controls, placement : Placement) -> Controls {
   if self.bindings.is_empty() {
@@ -289,6 +306,24 @@ pub fn Controls::placed(self : Controls, placement : Placement) -> Controls {
     placement: self.placement.then(placement),
     material: self.material.then(placement),
   }
+}
+
+///|
+/// Checked `Controls::on_playback_clock`, returning `None` on `Int64` overflow.
+fn Controls::checked_on_playback_clock(
+  self : Controls,
+  origin : Rational,
+) -> Controls? {
+  if self.bindings.is_empty() {
+    return Some(self)
+  }
+  if origin.num == 0L && self.material.is_identity() {
+    return Some(self)
+  }
+  let material = Placement(origin~)
+  self.placement
+  .checked_then(material)
+  .map(placement => { ..self, placement, material, })
 }
 
 ///|
@@ -346,7 +381,10 @@ fn place_signal(signal : BusSignal, placement : Placement) -> BusSignal {
   if placement.is_identity() {
     signal
   } else {
-    Mapped(placement.time_map(), [signal])
+    match placement.checked_time_map() {
+      Some(map) => Mapped(map, [signal])
+      None => Absent
+    }
   }
 }
 
@@ -421,6 +459,17 @@ fn checked_add_i64(a : Int64, b : Int64) -> Int64? {
     None
   } else {
     Some(a + b)
+  }
+}
+
+///|
+fn checked_sub_i64(a : Int64, b : Int64) -> Int64? {
+  if b > 0L && a < I64_MIN + b {
+    None
+  } else if b < 0L && a > I64_MAX + b {
+    None
+  } else {
+    Some(a - b)
   }
 }
 
@@ -537,12 +586,16 @@ fn BusSignal::eval(
         f(num.to_double() / den.to_double() - delay.to_double(), left),
       )
     Mapped(map, children) => {
-      let cycle = map.cycle_at(num, den, left)
+      guard map.checked_cycle_at(num, den, left) is Some(cycle) else {
+        return @control.ControlValue::absent()
+      }
       let slot = map.slot_at(num, den, left, cycle)
       // child = (an / ad)·(num / den) + bn / bd, reduced before multiplying.
       let an = map.scale_num()
       let ad = map.scale_den(slot)
-      let bn = map.offset_num(cycle, slot)
+      guard map.checked_offset_num(cycle, slot) is Some(bn) else {
+        return @control.ControlValue::absent()
+      }
       let bd = map.offset_den(slot)
       guard map_signal_time(num, den, an, ad, bn, bd) is Some((n, d)) else {
         return @control.ControlValue::absent()
@@ -552,7 +605,9 @@ fn BusSignal::eval(
     }
     Every(n, plain, transformed) => {
       let n = n.count.to_int64()
-      let cycle = time_floor(num, den, left)
+      guard checked_time_floor(num, den, left) is Some(cycle) else {
+        return @control.ControlValue::absent()
+      }
       if (cycle % n + n) % n == 0L {
         transformed.eval(num, den, left)
       } else {
@@ -677,62 +732,6 @@ pub fn ControlTrace::tail_period(self : ControlTrace) -> Period? {
 }
 
 ///|
-fn checked_add_rational(a : Rational, b : Rational) -> Rational? {
-  if b.num == 0L {
-    return Some(a)
-  }
-  if a.num == 0L {
-    return Some(b)
-  }
-  if a.num == I64_MIN || b.num == I64_MIN {
-    return None
-  }
-  let common = gcd(a.den, b.den)
-  let a_den_red = a.den / common
-  let b_den_red = b.den / common
-  guard checked_mul_i64(a.num, b_den_red) is Some(lhs) &&
-    checked_mul_i64(b.num, a_den_red) is Some(rhs) &&
-    checked_add_i64(lhs, rhs) is Some(num) else {
-    return None
-  }
-  if num == 0L {
-    return Some(Rational::from_int(0))
-  }
-  if num == I64_MIN {
-    return None
-  }
-  let cancel = gcd(num, common)
-  guard checked_mul_i64(a_den_red, b.den / cancel) is Some(den) && den > 0L else {
-    return None
-  }
-  Some(Rational(num / cancel, den))
-}
-
-///|
-fn checked_sub_rational(a : Rational, b : Rational) -> Rational? {
-  if b.num == I64_MIN {
-    return None
-  }
-  checked_add_rational(a, { num: -b.num, den: b.den, })
-}
-
-///|
-fn checked_div_positive_rational(a : Rational, b : Rational) -> Rational? {
-  guard b.num > 0L else { return None }
-  if a.num == 0L {
-    return Some(Rational::from_int(0))
-  }
-  if a.num == I64_MIN {
-    return None
-  }
-  let neg = a.num < 0L
-  let abs_a : Rational = { num: if neg { -a.num } else { a.num }, den: a.den, }
-  abs_a
-  .checked_div(b)
-  .map(q => if neg { { num: -q.num, den: q.den, } } else { q })
-}
-
-///|
 /// How a signal varies over `[0, ∞)`: constant everywhere, repeating every
 /// `Period`, a one-shot whose change finishes at `end`, a one-shot finishing
 /// at `end` combined with a repeating `Period`, or unbounded. `end` may be
@@ -794,7 +793,7 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
       if duration.num <= 0L {
         Finite(delay)
       } else {
-        match checked_add_rational(delay, duration) {
+        match delay.checked_add(duration) {
           Some(end) => Finite(end)
           None => Unbounded
         }
@@ -805,9 +804,7 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
         Affine(scale, offset) => {
           guard scale.num > 0L else { return Unbounded }
           fn map_end(end : Rational) -> Rational? {
-            checked_sub_rational(end, offset).bind(diff => {
-              checked_div_positive_rational(diff, scale)
-            })
+            end.checked_sub(offset).bind(diff => diff.checked_div(scale))
           }
           fn map_period(p : Period) -> Period? {
             p.cycles
@@ -925,11 +922,19 @@ fn BusSignal::has_once(self : BusSignal) -> Bool {
 /// shifting a cycle map's input by whole cycles shifts its output the same.
 fn BusSignal::delayed(self : BusSignal, delay : Rational) -> BusSignal {
   match self {
-    Once(f, before, duration) => Once(f, before + delay, duration)
+    Once(f, before, duration) =>
+      match before.checked_add(delay) {
+        Some(next) => Once(f, next, duration)
+        None => Absent
+      }
     Absent | Const(_) | Continuous(_, _) => self
     Mapped(map, children) => {
       let inner = match map {
-        Affine(scale, _) => delay * scale
+        Affine(scale, _) =>
+          match delay.checked_mul(scale) {
+            Some(scaled) => scaled
+            None => return if self.has_once() { Absent } else { self }
+          }
         MirrorCycles | Slots(_) => delay
       }
       Mapped(map, children.map(child => child.delayed(inner)))

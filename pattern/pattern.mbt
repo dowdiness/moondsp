@@ -109,13 +109,12 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
       let result : Array[Event[A]] = []
       let mut cycle_n = arc.begin.floor()
       while arc.end_.compare_fraction(cycle_n, 1L) > 0 {
-        let whole_begin = Rational(cycle_n, 1L)
-        let whole_end = Rational(cycle_n + 1L, 1L)
-        let whole = TimeSpan(whole_begin, whole_end)
+        guard checked_add_i64(cycle_n, 1L) is Some(next_cycle) else { break }
+        let whole = TimeSpan(Rational(cycle_n, 1L), Rational(next_cycle, 1L))
         if whole.intersect(arc) is Some(part) {
           result.push({ whole: Some(whole), part, value, })
         }
-        cycle_n += 1L
+        cycle_n = next_cycle
       }
       result
     },

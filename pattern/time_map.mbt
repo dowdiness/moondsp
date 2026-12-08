@@ -49,26 +49,42 @@ fn TimeTransform::time_map(self : TimeTransform) -> TimeMap {
 }
 
 ///|
-/// From the outer clock to the local clock: `(t − origin) · rate`.
-fn Placement::time_map(self : Placement) -> TimeMap {
-  Affine(self.rate, self.offset())
+/// From the outer clock to the local clock: `(t − origin) · rate`, or `None`
+/// on overflow.
+fn Placement::checked_time_map(self : Placement) -> TimeMap? {
+  self.checked_offset().map(offset => Affine(self.rate, offset))
+}
+
+///|
+/// `b` of the placement's map: `−origin · rate`, or `None` on overflow.
+fn Placement::checked_offset(self : Placement) -> Rational? {
+  if self.origin.num == 0L {
+    return Some(rational_zero)
+  }
+  self.origin.checked_mul(self.rate).bind(prod => prod.checked_neg())
 }
 
 ///|
 /// `b` of the placement's map: `−origin · rate`.
 fn Placement::offset(self : Placement) -> Rational {
-  if self.origin.num == 0L {
-    return rational_zero
+  match self.checked_offset() {
+    Some(offset) => offset
+    None => abort("Rational: Int64 overflow")
   }
-  rational_zero - self.origin * self.rate
 }
 
 ///|
-/// Where slot `k` of cycle `cycle` begins, over the denominator
-/// `bounds[n]`: `cycle + bounds[k] / bounds[n]`. Slot `n` is where the cycle
-/// ends.
-fn slot_bound(bounds : Array[Int64], cycle : Int64, k : Int32) -> Int64 {
-  cycle * bounds[bounds.length() - 1] + bounds[k]
+/// Checked slot boundary: where slot `k` of cycle `cycle` begins over the
+/// denominator `bounds[n]`, returning `None` if `cycle * bounds[n] + bounds[k]`
+/// would overflow `Int64`.
+fn checked_slot_bound(
+  bounds : Array[Int64],
+  cycle : Int64,
+  k : Int32,
+) -> Int64? {
+  checked_mul_i64(cycle, bounds[bounds.length() - 1]).bind(base => {
+    checked_add_i64(base, bounds[k])
+  })
 }
 
 ///|
@@ -80,17 +96,30 @@ fn TimeMap::slot_at(
   num : Int64,
   den : Int64,
   left : Bool,
-  cycle : Int64,
+  _cycle : Int64,
 ) -> Int32 {
   guard self is Slots(bounds) else { return 0 }
-  let scaled = num * bounds[bounds.length() - 1]
+  let total = bounds[bounds.length() - 1]
+  // Reduce num/den modulo 1 cycle: num/den = cycle + rem/den with 0 <= rem <= den.
+  // Comparing (cycle + bounds[mid]/total) vs (cycle + rem/den) is equivalent to
+  // comparing bounds[mid] * den vs rem * total without overflowing on large cycles.
+  let r = num % den
+  let rem = if r < 0L { r + den } else if left && r == 0L { den } else { r }
+  let rem_u = rem.reinterpret_as_uint64()
+  let den_u = den.reinterpret_as_uint64()
+  let total_u = total.reinterpret_as_uint64()
+  let (scaled_hi, scaled_lo) = mul_u64_wide(rem_u, total_u)
   // The last slot whose bound comes before the time; slot 0 always does.
   let mut low = 0
   let mut high = bounds.length() - 2
   while low < high {
     let mid = (low + high + 1) / 2
-    let bound = slot_bound(bounds, cycle, mid) * den
-    if (if left { bound < scaled } else { bound <= scaled }) {
+    let (bound_hi, bound_lo) = mul_u64_wide(
+      bounds[mid].reinterpret_as_uint64(),
+      den_u,
+    )
+    let cmp = cmp_u128(bound_hi, bound_lo, scaled_hi, scaled_lo)
+    if (if left { cmp < 0 } else { cmp <= 0 }) {
       low = mid
     } else {
       high = mid - 1
@@ -100,32 +129,34 @@ fn TimeMap::slot_at(
 }
 
 ///|
-/// The cycle whose piece holds exact time `num / den`, as `offset_num` and
-/// `slot_at` take it. A map with one piece needs none.
-fn TimeMap::cycle_at(
+/// The cycle whose piece holds exact time `num / den`, as `checked_offset_num`
+/// and `slot_at` take it. A map with one piece needs none. Returns `None` if
+/// the left limit at `Int64::min_value` would underflow.
+fn TimeMap::checked_cycle_at(
   self : TimeMap,
   num : Int64,
   den : Int64,
   left : Bool,
-) -> Int64 {
+) -> Int64? {
   match self {
-    Affine(_, _) => 0L
-    MirrorCycles | Slots(_) => time_floor(num, den, left)
+    Affine(_, _) => Some(0L)
+    MirrorCycles | Slots(_) => checked_time_floor(num, den, left)
   }
 }
 
 ///|
-/// The floor of `num / den`. With `left`, the limit from below: an exact
+/// Checked floor of `num / den`. With `left`, the limit from below: an exact
 /// integer belongs to the previous unit, because a sample at `t` stands for
-/// `[t, t + ε)` and mirroring turns that into `(t' - ε, t']`.
-fn time_floor(num : Int64, den : Int64, left : Bool) -> Int64 {
+/// `[t, t + ε)` and mirroring turns that into `(t' - ε, t']`. Returns `None`
+/// if decrementing at `Int64::min_value` would underflow.
+fn checked_time_floor(num : Int64, den : Int64, left : Bool) -> Int64? {
   let q = num / den
   let r = num % den
   let q = if r < 0L { q - 1L } else { q }
   if left && r == 0L {
-    q - 1L
+    checked_sub_i64(q, 1L)
   } else {
-    q
+    Some(q)
   }
 }
 
@@ -150,14 +181,24 @@ fn TimeMap::scale_den(self : TimeMap, slot : Int32) -> Int64 {
 }
 
 ///|
-/// Numerator of `b` on slot `slot` of cycle `cycle`.
-fn TimeMap::offset_num(self : TimeMap, cycle : Int64, slot : Int32) -> Int64 {
+/// Checked numerator of `b` on slot `slot` of cycle `cycle`, returning `None`
+/// on `Int64` overflow instead of wrapping.
+fn TimeMap::checked_offset_num(
+  self : TimeMap,
+  cycle : Int64,
+  slot : Int32,
+) -> Int64? {
   match self {
-    Affine(_, offset) => offset.num
-    MirrorCycles => 2L * cycle + 1L
-    Slots(bounds) =>
-      cycle * (bounds[slot + 1] - bounds[slot]) -
-      slot_bound(bounds, cycle, slot)
+    Affine(_, offset) => Some(offset.num)
+    MirrorCycles =>
+      checked_mul_i64(2L, cycle).bind(twice => checked_add_i64(twice, 1L))
+    Slots(bounds) => {
+      let total = bounds[bounds.length() - 1]
+      let width = bounds[slot + 1] - bounds[slot]
+      checked_mul_i64(cycle, width - total).bind(v => {
+        checked_sub_i64(v, bounds[slot])
+      })
+    }
   }
 }
 
@@ -171,20 +212,30 @@ fn TimeMap::offset_den(self : TimeMap, slot : Int32) -> Int64 {
 }
 
 ///|
-/// `a` and `b` on slot `slot` of cycle `cycle`, as rationals. An affine map
-/// already holds them reduced.
-fn TimeMap::coefficients(
+/// `a` and `b` on slot `slot` of cycle `cycle`, as rationals, returning `None`
+/// if computing the coefficients would overflow `Int64`. An affine map already
+/// holds them reduced.
+fn TimeMap::checked_coefficients(
   self : TimeMap,
   cycle : Int64,
   slot : Int32,
-) -> (Rational, Rational) {
+) -> (Rational, Rational)? {
   match self {
-    Affine(scale, offset) => (scale, offset)
-    MirrorCycles | Slots(_) =>
-      (
-        Rational(self.scale_num(), self.scale_den(slot)),
-        Rational(self.offset_num(cycle, slot), self.offset_den(slot)),
-      )
+    Affine(scale, offset) => Some((scale, offset))
+    MirrorCycles =>
+      checked_mul_i64(2L, cycle)
+      .bind(twice => checked_add_i64(twice, 1L))
+      .map(b_num => (Rational(-1L, 1L), Rational(b_num, 1L)))
+    Slots(bounds) => {
+      let total = bounds[bounds.length() - 1]
+      let width = bounds[slot + 1] - bounds[slot]
+      guard checked_mul_i64(cycle, width) is Some(cw) &&
+        checked_slot_bound(bounds, cycle, slot) is Some(sb) &&
+        checked_sub_i64(cw, sb) is Some(b_num) else {
+        return None
+      }
+      Some((Rational(total, width), Rational(b_num, width)))
+    }
   }
 }
 
@@ -203,27 +254,56 @@ fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
 }
 
 ///|
-/// `span` under the map `t -> a·t + b`. Only `rev` decreases, with
-/// `a = −1`, which swaps the ends and skips the multiplication.
-fn map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan {
+/// Checked `span` under the map `t -> a·t + b`, returning `None` on overflow.
+/// Only `rev` decreases, with `a = −1`, which swaps the ends and skips the
+/// multiplication.
+fn checked_map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan? {
   if a.den == 1L && a.num == -1L {
-    return TimeSpan(b - span.end_, b - span.begin)
+    guard b.checked_sub(span.end_) is Some(begin) &&
+      b.checked_sub(span.begin) is Some(end_) else {
+      return None
+    }
+    return Some(TimeSpan(begin, end_))
   }
-  TimeSpan(a * span.begin + b, a * span.end_ + b)
+  guard a.checked_mul(span.begin).bind(v => v.checked_add(b)) is Some(begin) &&
+    a.checked_mul(span.end_).bind(v => v.checked_add(b)) is Some(end_) else {
+    return None
+  }
+  Some(TimeSpan(begin, end_))
+}
+
+///|
+/// `span` under the map `t -> a·t + b`.
+fn map_span(span : TimeSpan, a : Rational, b : Rational) -> TimeSpan {
+  match checked_map_span(span, a, b) {
+    Some(mapped) => mapped
+    None => abort("Rational: Int64 overflow")
+  }
+}
+
+///|
+/// Checked inverse of `t -> a·t + b`, as its coefficients.
+fn checked_inverse_affine(a : Rational, b : Rational) -> (Rational, Rational)? {
+  // A mirror is its own inverse.
+  if a.den == 1L && a.num == -1L {
+    return Some((a, b))
+  }
+  // `a` is reduced and otherwise positive, so its reciprocal needs no gcd.
+  guard a.num > 0L else { return None }
+  let inverse : Rational = { num: a.den, den: a.num, }
+  b
+  .checked_mul(inverse)
+  .bind(back => back.checked_neg())
+  .map(back_b => (inverse, back_b))
 }
 
 ///|
 /// The inverse of `t -> a·t + b`, as its coefficients.
 fn inverse_affine(a : Rational, b : Rational) -> (Rational, Rational) {
-  // A mirror is its own inverse.
-  if a.den == 1L && a.num == -1L {
-    return (a, b)
+  match checked_inverse_affine(a, b) {
+    Some(inv) => inv
+    None => abort("Rational: Int64 overflow")
   }
-  // `a` is reduced and otherwise positive, so its reciprocal and a
-  // negation need no gcd.
-  let inverse : Rational = { num: a.den, den: a.num, }
-  let back = b * inverse
-  (inverse, { num: -back.num, den: back.den, })
 }
 
 ///|
@@ -234,23 +314,31 @@ fn[A] append_mapped_events(
   a : Rational,
   b : Rational,
 ) -> Unit {
-  let (back_a, back_b) = inverse_affine(a, b)
-  for ev in child.query(map_span(piece, a, b)) {
+  guard checked_inverse_affine(a, b) is Some((back_a, back_b)) &&
+    checked_map_span(piece, a, b) is Some(child_span) else {
+    return
+  }
+  for ev in child.query(child_span) {
+    guard checked_map_span(ev.part, back_a, back_b) is Some(part) else {
+      continue
+    }
     let whole = match ev.whole {
-      Some(whole) => Some(map_span(whole, back_a, back_b))
+      Some(whole) =>
+        match checked_map_span(whole, back_a, back_b) {
+          Some(mapped) => Some(mapped)
+          None => continue
+        }
       None => None
     }
-    result.push({
-      whole,
-      part: map_span(ev.part, back_a, back_b),
-      value: ev.value,
-    })
+    result.push({ whole, part, value: ev.value, })
   }
 }
 
 ///|
 /// Query `children` through the map: each piece queries its slot's child
-/// over the mapped span, and its events are mapped back.
+/// over the mapped span, and its events are mapped back. Pieces or events
+/// whose exact rational endpoints overflow `Int64` are skipped rather than
+/// wrapping.
 fn[A] TimeMap::query(
   self : TimeMap,
   children : Array[Pat[A]],
@@ -262,38 +350,44 @@ fn[A] TimeMap::query(
     MirrorCycles => {
       let mut cycle = arc.begin.floor()
       while arc.end_.compare_fraction(cycle, 1L) > 0 {
-        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(cycle + 1L, 1L))
-        if cycle_arc.intersect(arc) is Some(piece) {
-          let (a, b) = self.coefficients(cycle, 0)
+        guard checked_add_i64(cycle, 1L) is Some(next_cycle) else { break }
+        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(next_cycle, 1L))
+        if cycle_arc.intersect(arc) is Some(piece) &&
+          self.checked_coefficients(cycle, 0) is Some((a, b)) {
           append_mapped_events(result, children[0], piece, a, b)
         }
-        cycle += 1L
+        cycle = next_cycle
       }
     }
     Slots(bounds) => {
       let total = bounds[bounds.length() - 1]
       let mut cycle = arc.begin.floor()
       while arc.end_.compare_fraction(cycle, 1L) > 0 {
-        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(cycle + 1L, 1L))
+        guard checked_add_i64(cycle, 1L) is Some(next_cycle) else { break }
+        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(next_cycle, 1L))
         if cycle_arc.intersect(arc) is Some(intersected) {
           let begin = intersected.begin
           let first = self.slot_at(begin.num, begin.den, false, cycle)
           for slot in first..<(bounds.length() - 1) {
-            let slot_start_num = slot_bound(bounds, cycle, slot)
+            guard checked_slot_bound(bounds, cycle, slot)
+              is Some(slot_start_num) &&
+              checked_slot_bound(bounds, cycle, slot + 1) is Some(slot_end_num) else {
+              break
+            }
             if intersected.end_.compare_fraction(slot_start_num, total) <= 0 {
               break
             }
             let slot_arc = TimeSpan(
               Rational(slot_start_num, total),
-              Rational(slot_bound(bounds, cycle, slot + 1), total),
+              Rational(slot_end_num, total),
             )
-            if slot_arc.intersect(arc) is Some(piece) {
-              let (a, b) = self.coefficients(cycle, slot)
+            if slot_arc.intersect(arc) is Some(piece) &&
+              self.checked_coefficients(cycle, slot) is Some((a, b)) {
               append_mapped_events(result, children[slot], piece, a, b)
             }
           }
         }
-        cycle += 1L
+        cycle = next_cycle
       }
     }
   }

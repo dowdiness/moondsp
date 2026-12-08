@@ -362,16 +362,25 @@ fn Parser::read_control_value(
         high = from + span * high
         low = next_low
       }
-      Fast =>
-        rate = rate.times(
-          self.read_positive_factor(method_start, signal_method.name()),
+      Fast => {
+        let factor = self.read_positive_factor(
+          method_start,
+          signal_method.name(),
         )
-      Slow =>
-        rate = rate.times(
-          self
+        guard rate.checked_times(factor) is Some(next_rate) else {
+          raise Mistake(method_start, "signal rate overflow")
+        }
+        rate = next_rate
+      }
+      Slow => {
+        let factor = self
           .read_positive_factor(method_start, signal_method.name())
-          .inverse(),
-        )
+          .inverse()
+        guard rate.checked_times(factor) is Some(next_rate) else {
+          raise Mistake(method_start, "signal rate overflow")
+        }
+        rate = next_rate
+      }
     }
   }
   let span : MiniSpan = { start, end: self.pos, }

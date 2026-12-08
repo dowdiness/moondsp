@@ -239,9 +239,20 @@ fn[A, B] merge_at_onset_kernel(
         // A fragment that starts after its onset reads the onset's values,
         // from a span beginning there no wider than this query.
         let candidates = if onset < arc.begin {
-          let back = arc.begin - onset
-          let width = if back < arc.duration() { back } else { arc.duration() }
-          b.query(TimeSpan(onset, onset + width))
+          match
+            arc.begin
+            .checked_sub(onset)
+            .bind(back => {
+              arc.end_
+              .checked_sub(arc.begin)
+              .bind(dur => {
+                let width = if back < dur { back } else { dur }
+                onset.checked_add(width)
+              })
+            }) {
+            Some(end_) => b.query(TimeSpan(onset, end_))
+            None => []
+          }
         } else {
           in_arc
         }

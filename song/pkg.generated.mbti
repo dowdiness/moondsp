@@ -31,6 +31,7 @@ pub fn SectionBuildError::to_repr(Self) -> @debug.Repr
 pub(all) suberror SongBuildError {
   EmptySong
   DuplicateOccurrence(String)
+  DurationOverflow
 }
 pub fn SongBuildError::equal(Self, Self) -> Bool
 pub fn SongBuildError::not_equal(Self, Self) -> Bool

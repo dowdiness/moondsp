@@ -68,18 +68,44 @@ fn Placement::is_identity(self : Placement) -> Bool {
 }
 
 ///|
-/// This placement followed by `outer`.
-fn Placement::then(self : Placement, outer : Placement) -> Placement {
+/// Checked `self` followed by `outer`, returning `None` on `Int64` overflow.
+fn Placement::checked_then(self : Placement, outer : Placement) -> Placement? {
   if self.is_identity() {
-    return outer
+    return Some(outer)
   }
   if outer.is_identity() {
-    return self
+    return Some(self)
   }
-  {
-    origin: self.origin / outer.rate + outer.origin,
-    rate: self.rate * outer.rate,
+  guard self.origin
+    .checked_div(outer.rate)
+    .bind(shifted => shifted.checked_add(outer.origin))
+    is Some(origin) &&
+    self.rate.checked_mul(outer.rate) is Some(rate) else {
+    return None
   }
+  Some({ origin, rate, })
+}
+
+///|
+/// This placement followed by `outer`.
+fn Placement::then(self : Placement, outer : Placement) -> Placement {
+  match self.checked_then(outer) {
+    Some(placed) => placed
+    None => abort("Rational: Int64 overflow")
+  }
+}
+
+///|
+/// Checked `span` from the local clock on the outer clock, returning `None` on
+/// `Int64` overflow.
+fn Placement::checked_span(self : Placement, span : TimeSpan) -> TimeSpan? {
+  if self.is_identity() {
+    return Some(span)
+  }
+  self
+  .checked_offset()
+  .bind(offset => checked_inverse_affine(self.rate, offset))
+  .bind(inv => checked_map_span(span, inv.0, inv.1))
 }
 
 ///|
@@ -90,6 +116,21 @@ fn Placement::span(self : Placement, span : TimeSpan) -> TimeSpan {
   }
   let (a, b) = inverse_affine(self.rate, self.offset())
   map_span(span, a, b)
+}
+
+///|
+/// Checked `span` from the outer clock on the local clock, returning `None` on
+/// `Int64` overflow.
+pub fn Placement::checked_local_span(
+  self : Placement,
+  span : TimeSpan,
+) -> TimeSpan? {
+  if self.is_identity() {
+    return Some(span)
+  }
+  self
+  .checked_offset()
+  .bind(offset => checked_map_span(span, self.rate, offset))
 }
 
 ///|
@@ -132,7 +173,7 @@ pub fn TimeSpan::whole_cycles(self : TimeSpan) -> Array[TimeSpan] {
   // first cycle: cycle containing begin
   let mut cycle_start = Rational(self.begin.floor(), 1L)
   while cycle_start < self.end_ {
-    let cycle_end = cycle_start + one
+    guard cycle_start.checked_add(one) is Some(cycle_end) else { break }
     let arc = TimeSpan(cycle_start, cycle_end)
     match arc.intersect(self) {
       Some(intersection) => result.push(intersection)

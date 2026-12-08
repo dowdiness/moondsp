@@ -170,14 +170,12 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
             part: raw.part,
             value: payload,
           }
-          out.push(
-            each(
-              on_playback_clock(ev, within, at),
-              value.scope,
-              controls_on_playback_clock(controls, within, at),
-              None,
-            ),
-          )
+          guard on_playback_clock(ev, within, at) is Some(placed_event) &&
+            controls_on_playback_clock(controls, within, at)
+            is Some(placed_controls) else {
+            continue
+          }
+          out.push(each(placed_event, value.scope, placed_controls, None))
         }
       }
     Tracked(snapshot) =>
@@ -189,13 +187,13 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
             }
           }
           let event = EventWithOrigin(raw, snapshot.buses)
+          guard on_playback_clock(event.event, within, at) is Some(placed_event) &&
+            controls_on_playback_clock(event.controls, within, at)
+            is Some(placed_controls) else {
+            continue
+          }
           out.push(
-            each(
-              on_playback_clock(event.event, within, at),
-              event.scope,
-              controls_on_playback_clock(event.controls, within, at),
-              Some(event),
-            ),
+            each(placed_event, event.scope, placed_controls, Some(event)),
           )
         }
       }
@@ -207,10 +205,11 @@ fn[A] on_playback_clock(
   event : Event[A],
   within : Placement?,
   at : Placement,
-) -> Event[A] {
+) -> Event[A]? {
   match within {
-    Some(within) => event.placed(within).placed(at)
-    None => event.placed(at)
+    Some(within) =>
+      event.checked_placed(within).bind(placed => placed.checked_placed(at))
+    None => event.checked_placed(at)
   }
 }
 
@@ -219,10 +218,14 @@ fn controls_on_playback_clock(
   controls : Controls,
   within : Placement?,
   at : Placement,
-) -> Controls {
+) -> Controls? {
   let placed = match within {
-    Some(within) => controls.placed(within)
+    Some(within) =>
+      match controls.checked_placed(within) {
+        Some(p) => p
+        None => return None
+      }
     None => controls
   }
-  placed.on_playback_clock(at.origin)
+  placed.checked_on_playback_clock(at.origin)
 }

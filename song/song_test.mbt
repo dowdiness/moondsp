@@ -428,3 +428,15 @@ test "map turns every section once and keeps the layout" {
     physical_equal(occurrences[0].section(), occurrences[2].section()),
   )
 }
+
+///|
+test "Song rejects parts whose start + length overflows Int64" {
+  let max_val = 9223372036854775807L
+  let huge = section("huge", cycles(max_val), untracked("huge", 60.0))
+  let overflow = try Song(parts=[at("p1", cycles(1), huge)]) catch {
+    error => Some(error)
+  } noraise {
+    _ => None
+  }
+  @debug.assert_eq(overflow, Some(SongBuildError::DurationOverflow))
+}

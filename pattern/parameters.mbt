@@ -30,6 +30,15 @@ pub fn TimeScale::whole(count : CycleCount) -> TimeScale {
 }
 
 ///|
+/// This scale and then `other`, or `None` if the combined factor overflows `Int64`.
+pub fn TimeScale::checked_times(
+  self : TimeScale,
+  other : TimeScale,
+) -> TimeScale? {
+  self.factor.checked_mul(other.factor).map(factor => { factor, })
+}
+
+///|
 /// This scale and then `other`.
 pub fn TimeScale::times(self : TimeScale, other : TimeScale) -> TimeScale {
   { factor: self.factor * other.factor, }
