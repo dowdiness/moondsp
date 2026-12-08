@@ -32,10 +32,10 @@ pub struct PlaybackSnapshot {
 pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
-pub fn[S] PlaybackSnapshot::pattern(@pattern.LoopingPattern[S, @score.ScoreEvent]) -> Self
+pub fn[O : PlaybackOrigin] PlaybackSnapshot::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O]) -> Self
 pub fn PlaybackSnapshot::period(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::query_events(Self, @pattern.TimeSpan) -> Array[@pattern.Event[@score.ScoreEvent]]
-pub fn[C : @song.SongContent] PlaybackSnapshot::song(@song.Song[C], repeat? : Bool) -> Self
+pub fn[C : PlaybackSongContent] PlaybackSnapshot::song(@song.Song[C], repeat? : Bool) -> Self
 
 pub struct PlaybackSourcedEvent {
   // private fields
@@ -66,3 +66,14 @@ pub fn PlaybackState::sounding_at(Self, Int64, Int64) -> PlaybackRun?
 // Type aliases
 
 // Traits
+pub trait PlaybackOrigin {
+  fn pattern_snapshot(@pattern.LoopingPattern[@score.ScoreEvent, Self]) -> PlaybackSnapshot
+}
+pub impl PlaybackOrigin for Unit
+pub impl PlaybackOrigin for @pattern.EventOrigin
+
+pub trait PlaybackSongContent : @song.SongContent {
+  fn song_snapshot(@song.Song[Self], repeat~ : Bool) -> PlaybackSnapshot
+}
+pub impl PlaybackSongContent for @pattern.TrackedPatternSnapshot[@score.ScoreEvent]
+pub impl PlaybackSongContent for @pattern.UntrackedPatternSnapshot[@score.ScoreEvent]

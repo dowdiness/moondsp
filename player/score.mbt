@@ -41,8 +41,8 @@ pub fn Score::from_mini(
 ///|
 /// A pattern that plays forever at `tempo`. Its events carry event origins
 /// when it was built from a tracked snapshot.
-pub fn[S] Score::pattern(
-  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
+pub fn[O : @scheduler.PlaybackOrigin] Score::pattern(
+  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
   tempo~ : @transport.Tempo,
 ) -> Score {
   {
@@ -57,7 +57,7 @@ pub fn[S] Score::pattern(
 /// `repeat` is true. Its events carry event origins when its sections hold
 /// tracked snapshots. A song always ends after its beginning: it has a part,
 /// every part starts at or after 0, and every section lasts.
-pub fn[C : @song.SongContent] Score::song(
+pub fn[C : @scheduler.PlaybackSongContent] Score::song(
   song : @song.Song[C],
   tempo~ : @transport.Tempo,
   repeat~ : Bool = false,

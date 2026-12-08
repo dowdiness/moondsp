@@ -665,12 +665,7 @@ pub fn PlaybackInput::playable_within(
 /// What an admitted input plays: a pattern looping forever, or a song of
 /// tracked sections and whether it repeats.
 pub enum AdmittedMaterial {
-  Loop(
-    @pattern.LoopingPattern[
-      @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
-      @score.ScoreEvent,
-    ],
-  )
+  Loop(@pattern.LoopingPattern[@score.ScoreEvent, @pattern.EventOrigin])
   Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
 }
 

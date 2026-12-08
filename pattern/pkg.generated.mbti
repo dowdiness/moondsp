@@ -158,12 +158,11 @@ pub struct GateFraction {
 pub fn GateFraction::fraction(Self) -> @time.Rational
 pub fn GateFraction::new(@time.Rational) -> Self?
 
-pub struct LoopingPattern[S, A] {
+pub struct LoopingPattern[A, O] {
   // private fields
 }
-pub fn[S, A] LoopingPattern::entries(Self[S, A]) -> Array[(Pat[A], Period)]
-pub fn[S, A] LoopingPattern::playback(Self[S, A]) -> PlaybackPattern[A]
-pub fn[S, A] LoopingPattern::source(Self[S, A]) -> S
+pub fn[A, O] LoopingPattern::entries(Self[A, O]) -> Array[(Pat[A], Period)]
+pub fn[A, O] LoopingPattern::playback(Self[A, O]) -> PlaybackPattern[A, O]
 
 pub struct Pat[A] {
   query : (TimeSpan) -> Array[Event[A]]
@@ -282,13 +281,15 @@ pub fn Placement::Placement(origin? : @time.Rational, rate? : @time.Rational) ->
 pub fn Placement::checked_local_span(Self, TimeSpan) -> TimeSpan?
 pub fn Placement::local_span(Self, TimeSpan) -> TimeSpan
 
-pub struct PlaybackPattern[A] {
+pub struct PlaybackPattern[A, O] {
   // private fields
 }
-pub fn[A : WithControls] PlaybackPattern::entered(Self[A], @time.Rational) -> Self[A]
-pub fn[A] PlaybackPattern::entries(Self[A]) -> Array[Pat[A]]
-pub fn[A : WithControls, B] PlaybackPattern::query_for_entry(Self[A], Int32, TimeSpan, at~ : Placement, within? : Placement, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B) -> Array[B]
-pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(Self[A], Int32, TimeSpan, at~ : Placement, within? : Placement, onsets_only? : Bool, onset_arc? : TimeSpan, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B, Array[B]) -> Unit
+pub fn[A : WithControls, O] PlaybackPattern::entered(Self[A, O], @time.Rational) -> Self[A, O]
+pub fn[A, O] PlaybackPattern::entries(Self[A, O]) -> Array[Pat[A]]
+pub fn[A : WithControls, O, B] PlaybackPattern::query_for_entry(Self[A, O], Int32, TimeSpan, at~ : Placement, within? : Placement, (Event[A], PatternNodePath, Controls, O) -> B) -> Array[B]
+pub fn[A : WithControls, O, B] PlaybackPattern::query_for_entry_into(Self[A, O], Int32, TimeSpan, at~ : Placement, within? : Placement, onsets_only? : Bool, onset_arc? : TimeSpan, (Event[A], PatternNodePath, Controls, O) -> B, Array[B]) -> Unit
+pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry(Self[A, EventOrigin], Int32, TimeSpan, at~ : Placement, within? : Placement, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]) -> B) -> Array[B]
+pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry_into(Self[A, EventOrigin], Int32, TimeSpan, at~ : Placement, within? : Placement, onsets_only? : Bool, onset_arc? : TimeSpan, (Event[A], PatternNodePath, Controls, EventWithOrigin[A]) -> B, Array[B]) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct Probability {
@@ -380,9 +381,9 @@ pub struct TrackedPatternSnapshot[A] {
 pub fn[A] TrackedPatternSnapshot::as_snapshot(Self[A]) -> UntrackedPatternSnapshot[A]
 pub fn[A] TrackedPatternSnapshot::control_traces(Self[A], @identity.SourceAtomId) -> Array[ControlTrace]
 pub fn[A : WithControls] TrackedPatternSnapshot::entered(Self[A], @time.Rational) -> Self[A]
-pub fn[A] TrackedPatternSnapshot::looping(Self[A]) -> LoopingPattern[Self[A], A]?
+pub fn[A] TrackedPatternSnapshot::looping(Self[A]) -> LoopingPattern[A, EventOrigin]?
 pub fn[A] TrackedPatternSnapshot::pat(Self[A]) -> Pat[A]
-pub fn[A] TrackedPatternSnapshot::playback(Self[A]) -> PlaybackPattern[A]
+pub fn[A] TrackedPatternSnapshot::playback(Self[A]) -> PlaybackPattern[A, EventOrigin]
 pub fn[A : WithControls] TrackedPatternSnapshot::query(Self[A], TimeSpan) -> Array[EventWithOrigin[A]]
 pub fn[A : WithControls] TrackedPatternSnapshot::query_for_entry(Self[A], Int32, TimeSpan) -> Array[EventWithOrigin[A]]
 pub fn[A] TrackedPatternSnapshot::revision(Self[A]) -> @identity.Revision
@@ -392,9 +393,9 @@ pub struct UntrackedPatternSnapshot[A] {
   // private fields
 }
 pub fn[A : WithControls] UntrackedPatternSnapshot::entered(Self[A], @time.Rational) -> Self[A]
-pub fn[A] UntrackedPatternSnapshot::looping(Self[A]) -> LoopingPattern[Self[A], A]?
+pub fn[A] UntrackedPatternSnapshot::looping(Self[A]) -> LoopingPattern[A, Unit]?
 pub fn[A] UntrackedPatternSnapshot::pat(Self[A]) -> Pat[A]
-pub fn[A] UntrackedPatternSnapshot::playback(Self[A]) -> PlaybackPattern[A]
+pub fn[A] UntrackedPatternSnapshot::playback(Self[A]) -> PlaybackPattern[A, Unit]
 pub fn[A] UntrackedPatternSnapshot::query(Self[A], TimeSpan) -> Array[Event[A]]
 pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events(Self[A], TimeSpan) -> Array[PatternSnapshotEvent[A]]
 pub fn[A : WithControls] UntrackedPatternSnapshot::query_sourced_events_for_entry(Self[A], Int32, TimeSpan) -> Array[PatternSnapshotEvent[A]]
