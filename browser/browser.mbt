@@ -103,6 +103,7 @@ const BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES : Int32 = 128
 
 ///|
 /// Initialize the browser demo oscillator at `sample_rate`.
+#export_name("init_demo")
 pub fn init_demo(sample_rate : Double) -> Bool {
   let rate = @moondsp.SampleRate(sample_rate) catch {
     error => {
@@ -117,6 +118,7 @@ pub fn init_demo(sample_rate : Double) -> Bool {
 
 ///|
 /// Reset browser demo state.
+#export_name("reset_phase")
 pub fn reset_phase() -> Unit {
   match demo.val {
     Some(source) => source.reset()
@@ -134,6 +136,7 @@ pub fn reset_phase() -> Unit {
 
 ///|
 /// Generate one sine sample for the browser demo.
+#export_name("tick")
 pub fn tick(freq_hz~ : Double) -> Double {
   match demo.val {
     Some(source) => source.tick_source(source_id=0, freq_hz~)
@@ -143,6 +146,7 @@ pub fn tick(freq_hz~ : Double) -> Double {
 
 ///|
 /// Generate one sample from the selected browser demo source.
+#export_name("tick_source")
 pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
   match demo.val {
     Some(source) => source.tick_source(source_id~, freq_hz~)

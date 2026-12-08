@@ -115,21 +115,25 @@ fn set_browser_topology_queue_error(
 }
 
 ///|
+#export_name("get_browser_last_error")
 pub fn get_browser_last_error() -> String {
   browser_last_error.val
 }
 
 ///|
+#export_name("get_browser_error_code")
 pub fn get_browser_error_code() -> Int32 {
   browser_last_error_code.val
 }
 
 ///|
+#export_name("get_browser_error_length")
 pub fn get_browser_error_length() -> Int32 {
   browser_last_error.val.length()
 }
 
 ///|
+#export_name("get_browser_error_char")
 pub fn get_browser_error_char(i : Int32) -> Int32 {
   let s = browser_last_error.val
   if i < 0 || i >= s.length() {

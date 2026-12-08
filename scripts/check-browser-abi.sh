@@ -7,7 +7,6 @@
 set -euo pipefail
 
 readonly BASELINE="browser/browser_abi.baseline"
-readonly MANIFEST="browser/moon.pkg"
 readonly MBTI="browser/pkg.generated.mbti"
 
 update_baseline=0
@@ -37,62 +36,21 @@ parse_args() {
 }
 
 extract_exports() {
-  local target=$1
-  awk -v target="$target" '
-    function brace_delta(text, opens, closes) {
-      opens = gsub(/\{/, "{", text)
-      closes = gsub(/\}/, "}", text)
-      return opens - closes
-    }
-    function emit_exports(text) {
-      while (match(text, /"[^"]+"/)) {
-        print substr(text, RSTART + 1, RLENGTH - 2)
-        found = 1
-        text = substr(text, RSTART + RLENGTH)
-      }
-      if (text ~ /\]/) {
-        exit
-      }
-    }
-    BEGIN {
-      in_target = 0
-      in_exports = 0
-      found = 0
-      depth = 0
-    }
-    $0 ~ "\"" target "\"[[:space:]]*:[[:space:]]*\\{" {
-      in_target = 1
-      depth = brace_delta($0)
-      next
-    }
-    in_target {
-      if (in_exports) {
-        emit_exports($0)
-      } else if ($0 ~ /"exports"[[:space:]]*:[[:space:]]*\[/) {
-        line = $0
-        sub(/^.*"exports"[[:space:]]*:[[:space:]]*\[/, "", line)
-        in_exports = 1
-        emit_exports(line)
-      }
-      depth += brace_delta($0)
-      if (!in_exports && depth <= 0) {
-        exit 1
-      }
-    }
-    END {
-      if (!found) {
-        exit 1
-      }
-    }
-  ' "$MANIFEST"
+  local found=0
+  local f
+  for f in browser/*.mbt; do
+    case "$f" in
+      *_test.mbt|*_wbtest.mbt) continue ;;
+    esac
+    sed -n 's/^#export_name("\([^"]*\)")$/\1/p' "$f"
+  done | LC_ALL=C sort | awk '{ print; found = 1 } END { exit !found }'
 }
 
 write_export_section() {
-  local target=$1
   echo
-  echo "## $MANIFEST $target exports"
-  if ! extract_exports "$target"; then
-    echo "ERROR: failed to extract $target exports from $MANIFEST" >&2
+  echo "## browser #export_name exports"
+  if ! extract_exports; then
+    echo "ERROR: failed to extract #export_name exports from browser/*.mbt" >&2
     exit 1
   fi
 }
@@ -107,8 +65,7 @@ write_snapshot() {
   echo
   echo "## $MBTI"
   cat "$MBTI"
-  write_export_section "js"
-  write_export_section "wasm-gc"
+  write_export_section
 }
 
 approved_update_message() {

@@ -171,7 +171,9 @@ fn gen_value_near(
     (3, @cqc.elements(edges)),
     (
       2,
-      @cqc.int_range(-1000, 2001).map(n => min + span * n.to_double() / 1000.0),
+      @cqc.int_range(-1000, 2001, inclusive=false).map(n => {
+        min + span * n.to_double() / 1000.0
+      }),
     ),
   ])
 }
@@ -214,7 +216,11 @@ test "prop: a parameter takes exactly the values in its declared range below Nyq
     8000.0, 22050.0, 39999.0, 40000.0, 44100.0, 48000.0, 96000.0,
   ])
   let gen = gen_rate.flat_map(rate => {
-    let gen_step = @cqc.int_range(-1, declared_params.length() + 1).flat_map(index => {
+    let gen_step = @cqc.int_range(
+      -1,
+      declared_params.length() + 1,
+      inclusive=false,
+    ).flat_map(index => {
       let (min, max) = match declared_params.get(index) {
         Some((_, min, max, _)) => (min, max)
         None => (0.0, 1.0)
@@ -223,7 +229,7 @@ test "prop: a parameter takes exactly the values in its declared range below Nyq
         (index, value)
       })
     })
-    @cqc.int_range(1, 12)
+    @cqc.int_range(1, 12, inclusive=false)
     .flat_map(n => gen_step.array_with_size(n))
     .map(steps => (rate, steps))
   })
@@ -290,7 +296,7 @@ fn renders_same(
 ///|
 test "prop: a note-on outside velocity [0, 1] starts nothing and keeps the key's note" {
   let gen = gen_value_near(0.0, 1.0, [0.0, 1.0])
-    .zip(@cqc.int_range(0, 128))
+    .zip(@cqc.int_range(0, 128, inclusive=false))
     .zip(@cqc.elements([-1, 5]))
   @qc.quick_check(
     @qc.forall(gen, t => {
@@ -323,10 +329,10 @@ test "prop: process renders nothing for a frame count outside 1..max_block_size"
   let max = 64
   let gen_count = @cqc.frequency([
     (2, @cqc.elements([0, -1, 1, max, max + 1, 2147483647, -2147483648])),
-    (3, @cqc.int_range(-2 * max, 3 * max)),
+    (3, @cqc.int_range(-2 * max, 3 * max, inclusive=false)),
   ])
   @qc.quick_check(
-    @qc.forall(gen_count.zip(@cqc.int_range(1, max + 1)), t => {
+    @qc.forall(gen_count.zip(@cqc.int_range(1, max + 1, inclusive=false)), t => {
       let (count, next) = t
       let engine = held_note(1, 69)
       let untouched = held_note(1, 69)

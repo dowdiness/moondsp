@@ -4,12 +4,8 @@ priv suberror EditWireError {
 }
 
 ///|
-fn main {
-  ()
-}
-
-///|
 /// This module is a main-thread adapter; the Mini owner retains all identities.
+#export_name("create_draft")
 pub fn create_draft(
   text : String,
   on_created : (@mini.Draft) -> Unit,
@@ -54,6 +50,7 @@ fn problem_json(problem : @mini.SourceProblem) -> Json {
 }
 
 ///|
+#export_name("draft_state")
 pub fn draft_state(draft : @mini.Draft) -> String {
   state_json(draft.state()).stringify()
 }
@@ -66,6 +63,7 @@ const SIGNAL_GRAPH_BUCKETS : Int32 = 48
 /// The signal graphs of the draft's current text: `[{ from, to, window, song,
 /// curves: [{ lows, highs, spans: [[begin, end]], first, last }] }]`, times in
 /// cycles and `null` where a curve has no value.
+#export_name("draft_signals")
 pub fn draft_signals(draft : @mini.Draft) -> String {
   let value = (value : @control.ControlValue) => {
     match value.get() {
@@ -157,6 +155,7 @@ fn decode_transaction(
 
 ///|
 /// Reject before touching the owner on malformed or stale transactions.
+#export_name("edit_draft")
 pub fn edit_draft(draft : @mini.Draft, transaction : String) -> String {
   let result : Json = try {
     let transaction = decode_transaction(draft, transaction)
@@ -171,6 +170,7 @@ pub fn edit_draft(draft : @mini.Draft, transaction : String) -> String {
 }
 
 ///|
+#export_name("prepare_playback")
 pub fn prepare_playback(draft : @mini.Draft) -> String {
   let result : Json = match draft.prepare_playback() {
     Ok(input) => { "ok": true, "input": Json(input.encode_wire()) }
@@ -183,6 +183,7 @@ pub fn prepare_playback(draft : @mini.Draft) -> String {
 ///|
 /// The window a player rendering blocks of `block_size` frames at
 /// `sample_rate` queries over, or why no player can run that format.
+#export_name("player_query_window")
 pub fn player_query_window(
   sample_rate : Double,
   block_size : Int32,
@@ -207,6 +208,7 @@ pub fn player_query_window(
 ///|
 /// From now on the Draft also reports what a player querying over `window`
 /// would refuse.
+#export_name("check_draft_within")
 pub fn check_draft_within(
   draft : @mini.Draft,
   window : @pattern.QueryWindow,
@@ -454,6 +456,7 @@ fn notation_projection_json(
 
 ///|
 /// Return a parser-backed source tree and events from exact compiled origins.
+#export_name("project_notation")
 pub fn project_notation(kind : String, content : String) -> String {
   let result : Json = notation_projection_json(kind, content) catch {
     InvalidEdit(message) =>
@@ -492,6 +495,7 @@ fn source_range_json(range : @mini.SourceRange) -> Json {
 ///|
 /// Resolve `[[epoch, serial], ...]` signal identities from playback against
 /// the draft: `{ from, to }` while that exact signal is present, else null.
+#export_name("locate_signals")
 pub fn locate_signals(draft : @mini.Draft, wire : String) -> String {
   let decoded = @json.parse(wire) catch { _ => return "[]" }
   guard decoded is Array(rows) else { return "[]" }
@@ -514,6 +518,7 @@ pub fn locate_signals(draft : @mini.Draft, wire : String) -> String {
 ///|
 /// Resolve dispatched onset wire rows against the draft's exact identities.
 /// Invalid or retired rows remain null and preserve their input position.
+#export_name("locate_onsets")
 pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
   let decoded = @json.parse(wire) catch { _ => return "[]" }
   guard decoded is Array(rows) else { return "[]" }
@@ -581,12 +586,14 @@ pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
 
 ///|
 /// `@mini.vocabulary()` as JSON, for completion.
+#export_name("vocabulary")
 pub fn vocabulary() -> String {
   ToJson::to_json(@mini.vocabulary()).stringify()
 }
 
 ///|
 /// `@mini.methods_after(receiver)` as a JSON array of calls.
+#export_name("methods_after")
 pub fn methods_after(receiver : String) -> String {
   ToJson::to_json(@mini.methods_after(receiver)).stringify()
 }
@@ -595,6 +602,7 @@ pub fn methods_after(receiver : String) -> String {
 /// Each control's nesting rule, keyed by its text name, as a JSON object:
 /// `"multiply"` or `"override"` (ADR-0020 Decision 5). The editor reads this
 /// instead of naming any control's rule itself.
+#export_name("control_nesting")
 pub fn control_nesting() -> String {
   let rules : Map[String, Json] = Map([])
   for control in @control.Control::all() {

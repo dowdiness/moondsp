@@ -5,18 +5,8 @@ import {
   "moonbitlang/core/list",
 }
 
-pkgtype(kind: "executable")
+pkgtype(kind: "foreign_library")
 
 options(
-  link: {
-    "js": {
-      "format": "esm",
-      "exports": [
-        "audio_power_new",
-        "audio_power_turn_on",
-        "powered_audio_resume",
-        "powered_audio_turn_off",
-      ],
-    },
-  },
+  link: { "js": { "format": "esm" } },
 )

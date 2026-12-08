@@ -18,7 +18,7 @@ fn gen_name() -> @cqc.Generator[String] {
 test "prop: a song's outline names each part and its section as the source wrote them, in time order" {
   let gen = gen_name()
     .array_with_size(2)
-    .zip(@cqc.int_range(1, 4).array_with_size(2))
+    .zip(@cqc.int_range(1, 4, inclusive=false).array_with_size(2))
     .zip(@cqc.elements([false, true]))
   @qc.quick_check(
     @qc.forall(gen, t => {

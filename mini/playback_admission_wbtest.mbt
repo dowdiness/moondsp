@@ -303,29 +303,34 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
     @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap(),
   ]
   @qc.quick_check(
-    @qc.forall(@cqc.elements(texts).zip(@cqc.int_range(0, windows.length())), t => {
-      let (text, w) = t
-      let window = windows[w]
-      let input = PlaybackInput::text(text) catch { _ => return false }
-      let wire : Result[Playable, SourceProblem] = try
-        input.playable_within(window)
-      catch {
-        problem => Err(problem)
-      } noraise {
-        playable => Ok(playable)
-      }
-      let draft = Draft(text) catch { _ => return false }
-      match (draft.check_playback_within(window), wire) {
-        (Ok(a), Ok(b)) =>
-          a.outline() == b.outline() &&
-          a.bpm() == b.bpm() &&
-          a.window().span() == window.span() &&
-          b.window().span() == window.span() &&
-          repeats(a) == repeats(b)
-        (Err(diagnostic), Err(problem)) => diagnostic.problem() == problem
-        _ => false
-      }
-    }),
+    @qc.forall(
+      @cqc.elements(texts).zip(
+        @cqc.int_range(0, windows.length(), inclusive=false),
+      ),
+      t => {
+        let (text, w) = t
+        let window = windows[w]
+        let input = PlaybackInput::text(text) catch { _ => return false }
+        let wire : Result[Playable, SourceProblem] = try
+          input.playable_within(window)
+        catch {
+          problem => Err(problem)
+        } noraise {
+          playable => Ok(playable)
+        }
+        let draft = Draft(text) catch { _ => return false }
+        match (draft.check_playback_within(window), wire) {
+          (Ok(a), Ok(b)) =>
+            a.outline() == b.outline() &&
+            a.bpm() == b.bpm() &&
+            a.window().span() == window.span() &&
+            b.window().span() == window.span() &&
+            repeats(a) == repeats(b)
+          (Err(diagnostic), Err(problem)) => diagnostic.problem() == problem
+          _ => false
+        }
+      },
+    ),
     max_success=40,
   )
 }

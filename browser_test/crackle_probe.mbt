@@ -164,6 +164,7 @@ let crackle_probe_stream_previous_output : @ref.Ref[Double] = Ref(0.0)
 let crackle_probe_stream_previous_reference : @ref.Ref[Double] = Ref(0.0)
 
 ///|
+#export_name("crackle_probe_reset")
 pub fn crackle_probe_reset() -> Unit {
   crackle_probe_clear_results()
   crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
@@ -181,6 +182,7 @@ pub fn crackle_probe_reset() -> Unit {
 /// Waveform ids: 0=Sine, 1=Saw, 2=Square, 3=Triangle.
 /// Route 7 has no direct oscillator reference; residual metrics are disabled
 /// by copying its output into the reference buffer before metric collection.
+#export_name("crackle_probe_run")
 pub fn crackle_probe_run(
   route_id : Int32,
   waveform_id : Int32,
@@ -277,6 +279,7 @@ pub fn crackle_probe_run(
 /// Initialize a streaming crackle probe. Each subsequent
 /// `crackle_probe_stream_process` call advances exactly one render quantum and
 /// appends one block of metrics readable through `crackle_probe_metric`.
+#export_name("crackle_probe_stream_init")
 pub fn crackle_probe_stream_init(
   route_id : Int32,
   waveform_id : Int32,
@@ -362,6 +365,7 @@ pub fn crackle_probe_stream_init(
 ///|
 /// Process one streaming render quantum initialized by
 /// `crackle_probe_stream_init`.
+#export_name("crackle_probe_stream_process")
 pub fn crackle_probe_stream_process() -> Bool {
   match crackle_probe_stream_state.val {
     Some(stream_state) =>
@@ -483,6 +487,7 @@ pub fn crackle_probe_stream_process() -> Bool {
 /// 8 rms_residual_vs_reference; 9 first_sample; 10 last_sample;
 /// 11 absolute boundary-step difference vs reference; 12 max_step_index;
 /// 13 max_residual_index.
+#export_name("crackle_probe_metric")
 pub fn crackle_probe_metric(block_index : Int32, metric_id : Int32) -> Double {
   match crackle_probe_metrics.val {
     Some(metrics) =>
@@ -501,6 +506,7 @@ pub fn crackle_probe_metric(block_index : Int32, metric_id : Int32) -> Double {
 ///|
 /// Read a sample from the last processed block: 0=output, 1=reference,
 /// 2=residual. Per-block metrics remain available through `crackle_probe_metric`.
+#export_name("crackle_probe_sample")
 pub fn crackle_probe_sample(kind_id : Int32, sample_index : Int32) -> Double {
   let maybe_buffer = match kind_id {
     0 => crackle_probe_output.val
@@ -520,11 +526,13 @@ pub fn crackle_probe_sample(kind_id : Int32, sample_index : Int32) -> Double {
 }
 
 ///|
+#export_name("crackle_probe_last_error")
 pub fn crackle_probe_last_error() -> Int32 {
   crackle_probe_last_error_code.val
 }
 
 ///|
+#export_name("crackle_probe_block_count")
 pub fn crackle_probe_block_count() -> Int32 {
   crackle_probe_blocks.val
 }

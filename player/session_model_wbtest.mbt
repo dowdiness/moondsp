@@ -216,7 +216,7 @@ test "prop: a player follows the session model through any sequence of commands"
     (1, @cqc.pure(CueSource::Fresh)),
     (1, @cqc.pure(CueSource::Held)),
   ])
-  let gen_cue = @cqc.int_range(0, count).flat_map(next => {
+  let gen_cue = @cqc.int_range(0, count, inclusive=false).flat_map(next => {
     gen_source.map(source => (next, source))
   })
   let gen_command = @cqc.frequency([
@@ -224,9 +224,16 @@ test "prop: a player follows the session model through any sequence of commands"
     (3, gen_cue.map(cue => Command::Replace(cue.0, cue.1))),
     (2, @cqc.pure(Command::Play)),
     (2, @cqc.pure(Command::Pause)),
-    (4, @cqc.int_range(1, 17).map(blocks => Command::Process(blocks))),
+    (
+      4,
+      @cqc.int_range(1, 17, inclusive=false).map(blocks => {
+        Command::Process(blocks)
+      }),
+    ),
   ])
-  let gen = @cqc.int_range(1, 30).flat_map(n => gen_command.array_with_size(n))
+  let gen = @cqc.int_range(1, 30, inclusive=false).flat_map(n => {
+    gen_command.array_with_size(n)
+  })
   @qc.quick_check(
     @qc.forall(gen, commands => {
       let player = test_player() catch { _ => return false }

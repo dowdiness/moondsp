@@ -93,6 +93,7 @@ extern "js" fn close_ok_json() -> JsValue =
   #| () => ({ ok: true })
 
 ///|
+#export_name("engine_lifetime_wait")
 pub fn engine_lifetime_wait(
   native : @host.NativeEngine,
   signal : @js_async.AbortSignal,
@@ -102,6 +103,7 @@ pub fn engine_lifetime_wait(
 }
 
 ///|
+#export_name("engine_lifetime_close")
 pub fn engine_lifetime_close(
   native : @host.NativeEngine,
 ) -> @js_async.Promise[JsValue] {
@@ -129,6 +131,7 @@ extern "js" fn cleanup_failed(log : JsValue, error : @host.NativeError) -> Unit 
 ///|
 /// The group body observes lifetime; its background worker must finish BEFORE
 /// cleanup. Cancellation of the export must still run bounded native close.
+#export_name("engine_lifetime_group_probe")
 pub fn engine_lifetime_group_probe(
   native : @host.NativeEngine,
   signal : @js_async.AbortSignal,
@@ -151,9 +154,4 @@ pub fn engine_lifetime_group_probe(
     })
     exit_json(exit)
   })
-}
-
-///|
-fn main {
-  ()
 }

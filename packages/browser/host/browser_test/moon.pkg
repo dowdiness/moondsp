@@ -4,17 +4,8 @@ import {
   "moonbitlang/async/js_async",
 }
 
-pkgtype(kind: "executable")
+pkgtype(kind: "foreign_library")
 
 options(
-  link: {
-    "js": {
-      "format": "esm",
-      "exports": [
-        "engine_lifetime_wait",
-        "engine_lifetime_close",
-        "engine_lifetime_group_probe",
-      ],
-    },
-  },
+  link: { "js": { "format": "esm" } },
 )

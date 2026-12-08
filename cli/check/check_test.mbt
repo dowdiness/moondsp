@@ -33,7 +33,7 @@ fn gen_source() -> @cqc.Generator[String] {
     "9", "a", "😀",
   ])
   @cqc.elements(seeds).flat_map(seed => {
-    @cqc.int_range(0, seed.length()).flat_map(at => {
+    @cqc.int_range(0, seed.length(), inclusive=false).flat_map(at => {
       @cqc.frequency([
         (1, @cqc.pure(seed)),
         (
@@ -85,11 +85,11 @@ test "prop: the draft stage refuses exactly what the editor's draft refuses, wit
 test "prop: a format is refused naming its rate and block size, or plays blocks of that size" {
   let gen = @cqc.frequency([
     (3, @cqc.elements([44100, 48000, 96000, 8000, 22050])),
-    (1, @cqc.int_range(-10, 200000)),
+    (1, @cqc.int_range(-10, 200000, inclusive=false)),
   ]).zip(
     @cqc.frequency([
       (3, @cqc.elements([1, 64, 128, 512, 65536])),
-      (1, @cqc.int_range(-10, 70000)),
+      (1, @cqc.int_range(-10, 70000, inclusive=false)),
     ]),
   )
   @qc.quick_check(
@@ -117,8 +117,8 @@ fn thousandths(n : Int32) -> String {
 test "prop: a tempo is accepted exactly within 0.001..1000 BPM, as a song or a pattern" {
   let bodies = ["s(\"bd sd\")", "note(\"60 [64 67]\")", "s(\"kalimba_cs5*2\")"]
   let gen = @cqc.frequency([
-    (3, @cqc.int_range(1, 1000000)),
-    (1, @cqc.int_range(1000001, 2000000)),
+    (3, @cqc.int_range(1, 1000000, inclusive=false)),
+    (1, @cqc.int_range(1000001, 2000000, inclusive=false)),
     (1, @cqc.elements([-1000, 0, 1, 999999, 1000000, 1000001])),
   ]).zip(@cqc.elements(bodies).zip(@cqc.elements([false, true])))
   @qc.quick_check(

@@ -24,6 +24,7 @@ let compiled_stereo_hot_swap : GraphSlot[@moondsp.DspHotSwap[String]] = GraphSlo
 
 ///|
 /// Initialize the browser proof graph that runs through a stereo `DspHotSwap`.
+#export_name("init_compiled_stereo_hot_swap_graph")
 pub fn init_compiled_stereo_hot_swap_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -41,6 +42,7 @@ pub fn init_compiled_stereo_hot_swap_graph(
 
 ///|
 /// Queue the fixed browser stereo hot-swap replacement graph.
+#export_name("queue_compiled_stereo_hot_swap")
 pub fn queue_compiled_stereo_hot_swap() -> Bool {
   let ctx = match compiled_stereo_hot_swap.context.val {
     Some(c) => c
@@ -79,6 +81,7 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
 
 ///|
 /// Run one render quantum through the browser proof stereo `DspHotSwap` graph.
+#export_name("process_compiled_stereo_hot_swap_block")
 pub fn process_compiled_stereo_hot_swap_block(
   sample_rate : Double,
   block_size : Int32,
@@ -97,6 +100,7 @@ pub fn process_compiled_stereo_hot_swap_block(
 
 ///|
 /// Read one sample from the most recent stereo hot-swap browser left block.
+#export_name("compiled_stereo_hot_swap_left_sample")
 pub fn compiled_stereo_hot_swap_left_sample(index : Int32) -> Double {
   match compiled_stereo_hot_swap.graph.val {
     Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())
@@ -106,6 +110,7 @@ pub fn compiled_stereo_hot_swap_left_sample(index : Int32) -> Double {
 
 ///|
 /// Read one sample from the most recent stereo hot-swap browser right block.
+#export_name("compiled_stereo_hot_swap_right_sample")
 pub fn compiled_stereo_hot_swap_right_sample(index : Int32) -> Double {
   match compiled_stereo_hot_swap.graph.val {
     Some(hot_swap) => @slot.checked_sample(index, hot_swap.right())

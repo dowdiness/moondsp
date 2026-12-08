@@ -1,9 +1,4 @@
 ///|
-fn main {
-
-}
-
-///|
 let prepared : Ref[@player.Player?] = Ref(None)
 
 ///|
@@ -31,11 +26,13 @@ fn count_signal(
 }
 
 ///|
+#export_name("reset_observed")
 pub fn reset_observed() -> Unit {
   observed.val = 0
 }
 
 ///|
+#export_name("observed_count")
 pub fn observed_count() -> Int32 {
   observed.val
 }
@@ -81,6 +78,7 @@ fn score(player : @player.Player, source : String) -> @player.Score raise {
 }
 
 ///|
+#export_name("prepare_silent_pattern")
 pub fn prepare_silent_pattern() -> Unit {
   prepare(player => ignore(player.cue(score(player, "s(\"~\")")).start()), state => {
     state is Playing
@@ -88,6 +86,7 @@ pub fn prepare_silent_pattern() -> Unit {
 }
 
 ///|
+#export_name("prepare_ended_song")
 pub fn prepare_ended_song() -> Unit {
   prepare(
     player => {
@@ -115,6 +114,7 @@ pub fn prepare_ended_song() -> Unit {
 /// After the song reaches `Ended`, no pattern queries run, while every block
 /// still evaluates `BusSignal::eval` in both `update_follows` and
 /// `observe_followed`. Must construct nothing.
+#export_name("prepare_signal_tail")
 pub fn prepare_signal_tail() -> Unit {
   prepare(
     player => {
@@ -137,11 +137,13 @@ pub fn prepare_signal_tail() -> Unit {
 }
 
 ///|
+#export_name("prepare_empty")
 pub fn prepare_empty() -> Unit {
   prepare(_ => (), state => state is Empty)
 }
 
 ///|
+#export_name("prepare_paused")
 pub fn prepare_paused() -> Unit {
   prepare(
     player => {
@@ -156,6 +158,7 @@ pub fn prepare_paused() -> Unit {
 }
 
 ///|
+#export_name("prepare_active_pattern")
 pub fn prepare_active_pattern(observe : Int32) -> Unit {
   let source =
     #|bpm(240); $: note("C2*8 E2 G2*3").s("bass")
@@ -169,6 +172,7 @@ pub fn prepare_active_pattern(observe : Int32) -> Unit {
 }
 
 ///|
+#export_name("prepare_active_song")
 pub fn prepare_active_song(observe : Int32) -> Unit {
   let source =
     #|bpm(240); song(section("a", 2, note("C2*4")),
@@ -183,6 +187,7 @@ pub fn prepare_active_song(observe : Int32) -> Unit {
 }
 
 ///|
+#export_name("prepare_active_signal_pattern")
 pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
   let source =
     #|bpm(240); $: note("C2*8").lpf(saw.range(200, 4000).slow(4))
@@ -196,6 +201,7 @@ pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
 }
 
 ///|
+#export_name("render_player")
 pub fn render_player(blocks : Int32) -> Double {
   guard prepared.val is Some(player) && expected_state.val is Some(state) else {
     abort("nothing prepared")

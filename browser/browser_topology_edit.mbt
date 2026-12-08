@@ -41,6 +41,7 @@ let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
 ///|
 /// Initialize the browser proof graph that runs through
 /// `DspTopologyController`.
+#export_name("init_compiled_topology_edit_graph")
 pub fn init_compiled_topology_edit_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -61,6 +62,7 @@ pub fn init_compiled_topology_edit_graph(
 ///|
 /// Queue the fixed browser topology edit insertion that appends one gain node
 /// before the output.
+#export_name("queue_compiled_topology_edit")
 pub fn queue_compiled_topology_edit() -> Bool {
   let topology = match compiled_topology_edit.graph.val {
     Some(proof) => proof.topology
@@ -100,6 +102,7 @@ pub fn queue_compiled_topology_edit() -> Bool {
 ///|
 /// Queue the fixed browser topology edit deletion that removes the inserted
 /// gain node and returns to the baseline graph.
+#export_name("queue_compiled_topology_delete_edit")
 pub fn queue_compiled_topology_delete_edit() -> Bool {
   let topology = match compiled_topology_edit.graph.val {
     Some(proof) => proof.topology
@@ -129,6 +132,7 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
 
 ///|
 /// Update the fixed browser topology-edit gain control.
+#export_name("set_compiled_topology_edit_gain")
 pub fn set_compiled_topology_edit_gain(gain : Double) -> Bool {
   if compiled_topology_edit.graph.val is None {
     return set_browser_not_initialized("compiled_topology_edit.set_gain")
@@ -141,6 +145,7 @@ pub fn set_compiled_topology_edit_gain(gain : Double) -> Bool {
 ///|
 /// Run one render quantum through the browser proof
 /// `DspTopologyController` graph.
+#export_name("process_compiled_topology_edit_block")
 pub fn process_compiled_topology_edit_block(
   sample_rate : Double,
   block_size : Int32,
@@ -168,6 +173,7 @@ pub fn process_compiled_topology_edit_block(
 
 ///|
 /// Read one sample from the most recent topology-edit browser output block.
+#export_name("compiled_topology_edit_output_sample")
 pub fn compiled_topology_edit_output_sample(index : Int32) -> Double {
   match compiled_topology_edit.graph.val {
     Some(proof) => @slot.checked_sample(index, proof.topology.left())

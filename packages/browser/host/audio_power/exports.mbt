@@ -1,4 +1,5 @@
 ///|
+#export_name("audio_power_new")
 pub fn audio_power_new(
   options : NativeValue,
   graph_engine_factory : NativeValue,
@@ -7,6 +8,7 @@ pub fn audio_power_new(
 }
 
 ///|
+#export_name("audio_power_turn_on")
 pub fn audio_power_turn_on(
   owner : NativeValue,
   setup_audio : NativeValue,
@@ -24,6 +26,7 @@ pub fn audio_power_turn_on(
 }
 
 ///|
+#export_name("powered_audio_resume")
 pub fn powered_audio_resume(
   generation_handle : NativeValue,
 ) -> @js_async.Promise[NativeValue] {
@@ -31,13 +34,9 @@ pub fn powered_audio_resume(
 }
 
 ///|
+#export_name("powered_audio_turn_off")
 pub fn powered_audio_turn_off(
   generation_handle : NativeValue,
 ) -> @js_async.Promise[NativeValue] {
   Generation::from_js(generation_handle).turn_off()
-}
-
-///|
-fn main {
-  ()
 }
