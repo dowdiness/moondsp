@@ -295,6 +295,41 @@ fn NotationCursor::mistake(
 }
 
 ///|
+/// In a pitch word, a signal call can stand alone or follow a pitch. The
+/// pitch reader may already have consumed part of its name (csaw, cosine).
+fn NotationCursor::reject_pitch_signal(
+  self : NotationCursor,
+  word_start : Int32,
+) -> Unit raise SourceProblem {
+  let probe = { ..self, }
+  ignore(probe.read_ident())
+  let dot = probe.pos
+  guard probe.next_is('.') else { return }
+  probe.pos += 1
+  guard SignalMethod::parse(probe.read_ident()) is Some(_) && probe.next_is('(') else {
+    return
+  }
+  for shape in MiniShape::all() {
+    let name = shape.name()
+    let split = dot - name.length()
+    if split >= word_start &&
+      split <= self.pos &&
+      self.input[split:dot] == name[:] &&
+      (
+        split == word_start ||
+        split == self.pos ||
+        @pattern.note_name_to_midi(self.input[word_start:split].to_owned())
+        is Some(_)
+      ) {
+      raise self.mistake(
+        split,
+        "The \{name} signal is inside the pattern quotes. Move it outside, for example: note(\"C4\").lpf(\{name}.range(500, 3200))",
+      )
+    }
+  }
+}
+
+///|
 /// Whole-source span from `start` in the content to the current position.
 fn NotationCursor::span_from(self : NotationCursor, start : Int32) -> MiniSpan {
   { start: self.offset + start, end: self.offset + self.pos, }
@@ -462,6 +497,12 @@ fn[W] NotationParser::parse_step(
   let mut height = 0
   let body : NotationBody[W] = if cursor.next_is('[') {
     cursor.pos += 1
+    cursor.skip_spaces()
+    guard !cursor.at_end() else {
+      raise cursor.mistake(
+        start, "This '[' starts a group. Add a step and close the group with ']'.",
+      )
+    }
     self.depth += 1
     let outer = self.tallest
     self.tallest = 0
@@ -470,7 +511,9 @@ fn[W] NotationParser::parse_step(
     self.tallest = outer
     self.depth -= 1
     guard cursor.next_is(']') else {
-      raise cursor.mistake(cursor.pos, "expected ']'")
+      raise cursor.mistake(
+        start, "This '[' starts a group. Add ']' after its last step.",
+      )
     }
     cursor.pos += 1
     Group(layers, cursor.span_from(start))
@@ -632,10 +675,11 @@ fn NotationCursor::read_pitch(
   self : NotationCursor,
 ) -> Pitch raise SourceProblem {
   let start = self.pos
-  try self.read_number() catch {
+  let pitch : Pitch = try self.read_number() catch {
     _ => {
       let name = self.read_note_name_text()
       guard !name.is_empty() else {
+        self.reject_pitch_signal(start)
         raise self.mistake(start, "expected note name or number")
       }
       match @pattern.note_name_to_midi(name) {
@@ -646,6 +690,23 @@ fn NotationCursor::read_pitch(
   } noraise {
     midi => { text: self.input[start:self.pos].to_owned(), midi, }
   }
+  if !self.ends_word() {
+    self.reject_pitch_signal(start)
+    let probe = { ..self, }
+    let notes = [pitch.text]
+    while !probe.ends_word() {
+      let name = probe.read_note_name_text()
+      guard !name.is_empty() && @pattern.note_name_to_midi(name) is Some(_) else {
+        return pitch
+      }
+      notes.push(name)
+    }
+    raise self.mistake(
+      self.pos,
+      "Separate these notes with spaces: " + notes.join(" "),
+    )
+  }
+  pitch
 }
 
 ///|
@@ -680,7 +741,17 @@ fn NotationCursor::read_positive_count(
   let operator_at = self.pos
   let operator = self.input[operator_at:operator_at + 1].to_owned()
   self.pos += 1
-  let n = self.read_int_signed(operator_at)
+  let n = self.read_int_signed(operator_at) catch {
+    _ =>
+      raise self.mistake(
+        operator_at,
+        if operator == "*" {
+          "Write the repeat count after '*'. Use *2 to play the step twice."
+        } else {
+          "Write the slowdown factor after '/'. Use /2 to play the step at half speed."
+        },
+      )
+  }
   guard @pattern.CycleCount::new(n) is Some(count) else {
     raise self.mistake(
       operator_at,
@@ -710,8 +781,12 @@ fn NotationCursor::read_relative_duration(
     }
     self.pos += 1
   }
-  guard self.pos > digits_start &&
-    @pattern.SlotWeight::new(weight) is Some(weight) else {
+  if self.pos == digits_start && !self.next_is('-') {
+    raise self.mistake(
+      at_pos, "Write the relative duration after '@'. Use @2 for twice the length of an unweighted step.",
+    )
+  }
+  guard @pattern.SlotWeight::new(weight) is Some(weight) else {
     raise self.mistake(
       at_pos,
       "'@' requires a positive integer from 1 to \{@pattern.SLOT_WEIGHT_LIMIT}",

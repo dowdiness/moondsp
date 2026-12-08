@@ -141,20 +141,24 @@ fn Parser::parse_play_song(
 ) -> (ParsedSong[ScoreDoc], Bool, Double) raise SourceProblem {
   let parsed = self.parse_song_body(song_at, builder)
   self.skip_whitespace()
-  let before_method = self.pos
   let repeating = if !self.at_end() && self.input[self.pos] == '.' {
     self.pos += 1
-    match self.read_call(ArrangementMethod::parse) {
-      Some(Repeat) => {
-        let open_at = self.pos - 1
-        self.expect_close_paren(open_at)
-        true
+    let method_at = self.pos
+    let name = self.read_ident()
+    guard ArrangementMethod::parse(name) is Some(Repeat) else {
+      let message = "unknown song method '\{name}'"
+      if method_hint(
+          name,
+          ArrangementMethod::all().map(ArrangementMethod::name),
+        )
+        is Some(hint) {
+        raise Mistake(method_at, "\{message}; \{hint}")
       }
-      None => {
-        self.pos = before_method
-        false
-      }
+      raise Mistake(method_at, message)
     }
+    let open_at = self.expect_open_paren()
+    self.expect_close_paren(open_at)
+    true
   } else {
     false
   }

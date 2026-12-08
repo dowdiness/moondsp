@@ -138,6 +138,24 @@ fn control_signal_warning(
 }
 
 ///|
+/// Only suggest removing quotes when that exact edit produces one complete,
+/// admissible signal for this control. Keep the notation error otherwise.
+fn QuotedNotation::unquoted_signal_span(
+  self : QuotedNotation,
+  key : @control.Control,
+) -> MiniSpan? {
+  let parser = Parser(self.text)
+  let value = parser.read_control_value() catch { _ => return None }
+  guard value is Signal(signal) &&
+    self.text[parser.pos:].trim(chars=" \t\r\n").is_empty() &&
+    key.admits(signal.low) &&
+    key.admits(signal.high) else {
+    return None
+  }
+  Some(signal.span)
+}
+
+///|
 /// Reads the argument as a value of `key`. A signal stays between its two
 /// range endpoints. Values admitted by the control's domain but outside its
 /// documented range record advisory warnings without refusing the score.
@@ -151,7 +169,19 @@ fn ControlArgument::read(
     Signal(signal) =>
       (Signal(signal), key.admits(signal.low) && key.admits(signal.high))
     Steps(quoted) => {
-      let notation = quoted.parse(control_numbers(key))
+      let notation = quoted.parse(control_numbers(key)) catch {
+        Mistake(_, _) as problem => {
+          guard quoted.unquoted_signal_span(key) is Some(span) else {
+            raise problem
+          }
+          let expression = quoted.text[span.start:span.end]
+          raise Mistake(
+            quoted.at + span.start,
+            "Remove the quotes around '\{expression}' to use it as a control signal.",
+          )
+        }
+        other => raise other
+      }
       let mut admitted = true
       notation.each_word((number, _) => {
         admitted = admitted && key.admits(number.value)

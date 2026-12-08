@@ -82,14 +82,94 @@ $ echo 'note("D5 F5 A5 G5").s("piano_c4").pan(2)' | moondsp check --format json 
 ## Refused scores
 
 ```mooncram
+$ echo 'note("csaw.range(0,1)")' | moondsp check -
+-:1:8: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
+[2]
+```
+
+```mooncram
+$ echo 'note("cosine.range(0,1)")' | moondsp check -
+-:1:7: The cosine signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(cosine.range(500, 3200))
+[2]
+```
+
+```mooncram
+$ echo 's("bd").gain("sine")' | moondsp check -
+-:1:15: Remove the quotes around 'sine' to use it as a control signal.
+[2]
+```
+
+```mooncram
+$ echo 's("bd").gain(" sine.range(0,1).slow(2) ")' | moondsp check -
+-:1:16: Remove the quotes around 'sine.range(0,1).slow(2)' to use it as a control signal.
+[2]
+```
+
+```mooncram
+$ echo 's("bd").gain("sine.range(0,1) 0.5")' | moondsp check -
+-:1:15: expected number
+[2]
+```
+
+```mooncram
+$ echo 'note("C4").gain(sine.ragne(0,1))' | moondsp check -
+-:1:22: unknown signal method 'ragne'; did you mean '.range'?
+[2]
+```
+
+```mooncram
+$ echo 'song(section("a",1,s("bd")),part("p","a")).repaet()' | moondsp check -
+-:1:44: unknown song method 'repaet'; did you mean '.repeat'?
+[2]
+```
+
+```mooncram
+$ echo 'song(section("a",1,s("bd")),part("p","a")).wobble()' | moondsp check -
+-:1:44: unknown song method 'wobble'
+[2]
+```
+
+```mooncram
+$ echo 'note("C4").gian(0.5)' | moondsp check -
+-:1:12: unknown method 'gian'; did you mean '.gain'?
+[2]
+```
+
+```mooncram
+$ echo 'note("C4").pf(500)' | moondsp check -
+-:1:12: unknown method 'pf'
+[2]
+```
+
+```mooncram
+$ echo 'note("[C4 [D4 E4]")' | moondsp check -
+-:1:7: This '[' starts a group. Add ']' after its last step.
+[2]
+```
+
+```mooncram
+$ for modifier in '*' '/' '@'; do echo "s(\"bd${modifier} sd\")" | moondsp check -; done
+-:1:6: Write the repeat count after '*'. Use *2 to play the step twice.
+-:1:6: Write the slowdown factor after '/'. Use /2 to play the step at half speed.
+-:1:6: Write the relative duration after '@'. Use @2 for twice the length of an unweighted step.
+[2]
+```
+
+```mooncram
+$ echo 'note("~ C#4Bb3D5")' | moondsp check -
+-:1:12: Separate these notes with spaces: C#4 Bb3 D5
+[2]
+```
+
+```mooncram
 $ moondsp check tests/cram/fixtures/mistake.mini
-tests/cram/fixtures/mistake.mini:2:33: expected separator between elements
+tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
 [2]
 ```
 
 ```mooncram
 $ moondsp check --format json tests/cram/fixtures/mistake.mini
-{"schema":1,"command":"check","path":"tests/cram/fixtures/mistake.mini","accepted":false,"format":{"sample_rate":48000,"block_size":128},"stage":"draft","problem":{"kind":"mistake","at":42,"line":2,"column":33,"message":"expected separator between elements"}}
+{"schema":1,"command":"check","path":"tests/cram/fixtures/mistake.mini","accepted":false,"format":{"sample_rate":48000,"block_size":128},"stage":"draft","problem":{"kind":"mistake","at":42,"line":2,"column":33,"message":"The saw signal is inside the pattern quotes. Move it outside, for example: note(\"C4\").lpf(saw.range(500, 3200))"}}
 [2]
 ```
 
@@ -184,7 +264,7 @@ error: the score does not end: pass --cycles
 
 ```mooncram
 $ moondsp render tests/cram/fixtures/mistake.mini
-tests/cram/fixtures/mistake.mini:2:33: expected separator between elements
+tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quotes. Move it outside, for example: note("C4").lpf(saw.range(500, 3200))
 [2]
 ```
 
