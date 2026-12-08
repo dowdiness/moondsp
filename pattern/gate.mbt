@@ -8,7 +8,18 @@ pub fn[A] Pat::gate(self : Pat[A], fraction : GateFraction) -> Pat[A] {
   let inner = self
   let children = self.transform_children(pat => pat.gate(fraction))
   make_pat(
-    fn(arc) { inner.query(arc).filter_map(event => gate_event(event, factor)) },
+    fn(arc, out) {
+      let base = out.length()
+      inner.query_into(arc, out)
+      let mut write = base
+      for i in base..<out.length() {
+        if gate_event(out[i], factor) is Some(gated) {
+          out[write] = gated
+          write += 1
+        }
+      }
+      out.truncate(write)
+    },
     self.metadata.period,
     Opaque(children),
     self.metadata.scope,

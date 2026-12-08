@@ -93,3 +93,47 @@ test "Live replace with control-bus modulation and voice stealing stays determin
   assert_eq(signals_a, signals_b)
   assert_true(pcm_a2.iter().any(s => s.abs() > 0.001))
 }
+
+///|
+test "Multi-section song with nested combinators and control buses renders identically across reused player" {
+  let song_source =
+    #|bpm(240); song(
+    #|  section("intro", 2, stack(
+    #|    note("C3(3,8) E3(3,8,1)").gate(0.5).every(2, rev).lpf(saw.range(300, 2800)),
+    #|    s("bd(3,8) hh*4").degradeBy(0.2)
+    #|  )),
+    #|  section("drop", 2, stack(
+    #|    note("C2*4 G2*4").slow(2).jux(rev).pan(sine).gain(0.5),
+    #|    s("bd*4 sd*2 hh*8").fast(2)
+    #|  )),
+    #|  part("p1", "intro"),
+    #|  part("p2", "drop")
+    #|)
+  let fresh = test_player()
+  let mut fresh_onsets = 0
+  fresh.observe_onsets(Some((_, _) => fresh_onsets += 1))
+  ignore(fresh.cue(compile_mini_score(fresh, song_source)).start())
+  let expected_pcm = render_pcm_blocks(fresh, 240)
+  assert_true(fresh_onsets > 0)
+  assert_true(expected_pcm.iter().any(s => s.abs() > 0.001))
+
+  // Render the same multi-section song twice on one reused player after an unrelated warmup.
+  let reused = test_player()
+  ignore(
+    reused
+    .cue(
+      compile_mini_score(
+        reused, "bpm(240); $: note(\"A4*8\").lpf(tri.range(500, 2000))",
+      ),
+    )
+    .start(),
+  )
+  ignore(render_pcm_blocks(reused, 40))
+
+  let mut reused_onsets = 0
+  reused.observe_onsets(Some((_, _) => reused_onsets += 1))
+  ignore(reused.cue(compile_mini_score(reused, song_source)).start())
+  let actual_pcm = render_pcm_blocks(reused, 240)
+  assert_eq(reused_onsets, fresh_onsets)
+  assert_eq(actual_pcm, expected_pcm)
+}

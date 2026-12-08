@@ -7,7 +7,7 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
   let pats = pats.copy()
   let map = TimeMap::sequence(n)
   make_pat(
-    arc => map.query(pats, arc),
+    (arc, out) => map.query_into(pats, arc, out),
     map.period(periods_lcm(pats.iter().map(pat => pat.metadata.period))),
     Opaque([]),
     Anonymous,
@@ -35,7 +35,7 @@ fn[A] sequence_weighted_known(
     pats,
   )
   make_pat(
-    arc => map.query(pats, arc),
+    (arc, out) => map.query_into(pats, arc, out),
     map.period(periods_lcm(pats.iter().map(pat => pat.metadata.period))),
     Opaque([]),
     Anonymous,
@@ -76,14 +76,10 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
     return normalized[0]
   }
   make_pat(
-    fn(arc) {
-      let result : Array[Event[A]] = []
+    fn(arc, out) {
       for pat in normalized {
-        for ev in pat.query(arc) {
-          result.push(ev)
-        }
+        pat.query_into(arc, out)
       }
-      result
     },
     periods_lcm(normalized.iter().map(pat => pat.metadata.period)),
     Overlay(normalized),
@@ -111,7 +107,31 @@ fn[A] Pat::filter_map_known(
   f : (A) -> A?,
   signature : String,
 ) -> Pat[A] {
-  self.filter_map_payload(f, signature)
+  if self.body is Silence {
+    return self
+  }
+  let inner = self
+  let children = self.transform_children(p => p.filter_map_known(f, signature))
+  let change = if signature == "" { "" } else { "filter:" + signature }
+  make_pat(
+    fn(arc, out) {
+      let base = out.length()
+      inner.query_into(arc, out)
+      let mut write = base
+      for i in base..<out.length() {
+        let ev = out[i]
+        if f(ev.value) is Some(new_value) {
+          out[write] = { whole: ev.whole, part: ev.part, value: new_value, }
+          write += 1
+        }
+      }
+      out.truncate(write)
+    },
+    self.metadata.period,
+    Opaque(children),
+    self.metadata.scope,
+    transformed_signature(self.entry_signature(), change),
+  )
 }
 
 ///|
@@ -122,7 +142,7 @@ fn[A, B] Pat::filter_map_payload(
 ) -> Pat[B] {
   if self.body is Silence {
     return make_pat(
-      fn(_arc) { [] },
+      fn(_arc, _out) { () },
       self.metadata.period,
       Silence,
       self.metadata.scope,
@@ -132,15 +152,19 @@ fn[A, B] Pat::filter_map_payload(
   let inner = self
   let children = self.transform_children(p => p.filter_map_payload(f, signature))
   let change = if signature == "" { "" } else { "filter:" + signature }
+  let scratch : Array[Event[A]] = []
   make_pat(
-    fn(arc) {
-      let result : Array[Event[B]] = []
-      for ev in inner.query(arc) {
+    fn(arc, out) {
+      let base = scratch.length()
+      inner.query_into(arc, scratch)
+      let end = scratch.length()
+      for i in base..<end {
+        let ev = scratch[i]
         if f(ev.value) is Some(new_value) {
-          result.push({ whole: ev.whole, part: ev.part, value: new_value, })
+          out.push({ whole: ev.whole, part: ev.part, value: new_value, })
         }
       }
-      result
+      scratch.truncate(base)
     },
     self.metadata.period,
     Opaque(children),
@@ -229,18 +253,24 @@ pub fn[A] Pat::degrade_by(
     pattern_member.degrade_by(p, seed~)
   })
   make_pat(
-    fn(arc) {
-      let result : Array[Event[A]] = []
-      for ev in inner.query(arc) {
+    fn(arc, out) {
+      let base = out.length()
+      inner.query_into(arc, out)
+      let mut write = base
+      for i in base..<out.length() {
+        let ev = out[i]
         let key = match ev.whole {
           Some(w) => w.begin
           None => ev.part.begin
         }
         if hash_unit(key.num, key.den, seed) >= prob {
-          result.push(ev)
+          if write != i {
+            out[write] = ev
+          }
+          write += 1
         }
       }
-      result
+      out.truncate(write)
     },
     self.metadata.period,
     Opaque(children),
@@ -267,22 +297,24 @@ fn[A] every_known(
   }
   let n64 = n.count.to_int64()
   let inner = pat
+  let transformed = f(inner)
   make_pat(
-    fn(arc) {
-      arc
-      .whole_cycles()
-      .iter()
-      .flat_map(cycle_arc => {
-        let cycle_num = cycle_arc.begin.floor()
-        // Double-mod to handle negative cycle numbers correctly
-        let rem = (cycle_num % n64 + n64) % n64
-        if rem == 0L {
-          f(inner).query(cycle_arc).iter()
-        } else {
-          inner.query(cycle_arc).iter()
+    fn(arc, out) {
+      let mut cycle = arc.begin.floor()
+      while arc.end_.compare_fraction(cycle, 1L) > 0 {
+        guard checked_add_i64(cycle, 1L) is Some(next_cycle) else { break }
+        let cycle_arc = TimeSpan(Rational(cycle, 1L), Rational(next_cycle, 1L))
+        if cycle_arc.intersect(arc) is Some(piece) {
+          // Double-mod to handle negative cycle numbers correctly
+          let rem = (cycle % n64 + n64) % n64
+          if rem == 0L {
+            transformed.query_into(piece, out)
+          } else {
+            inner.query_into(piece, out)
+          }
         }
-      })
-      .collect()
+        cycle = next_cycle
+      }
     },
     pat.metadata.period,
     Opaque([]),
