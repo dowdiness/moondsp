@@ -259,7 +259,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside their documented range (#389, #483).
 - Parsed `let` declarations (`LetDeclaration`, `Draft::declarations`,
   `Playable::declarations`) and `moondsp render --layers`
-  (`@render.render(..., layers?=true)`, `Rendering.layers`) using parsed
+  (`cli/render`'s `render(..., layers=true)`, `Rendering.layers`) using parsed
   dependency graphs instead of text scanning (#388, #477).
 - `ExpansionDetail` and `ExpansionMetric` (`Events`, `Work`, `Depth`,
   `Magnitude`) on `SourceLimit` expansion refusals, reported in Mini
