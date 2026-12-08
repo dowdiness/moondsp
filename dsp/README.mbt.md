@@ -37,7 +37,7 @@ signal processing leaf layer:
 | **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
 | **Envelopes & Modulation** | `Adsr`, `StageLength`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `ParamRamp`, `RampLength`, `Smoothable`, `EnvStage` | `StageLength(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampLength(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current`, `ParamRamp::set_target`, `ParamRamp::tick`, `ParamRamp::reset` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
-| **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `max_feedback_amount` |
+| **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FractionalDelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated`, `max_feedback_amount` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `biquad`, `delay`, `pan`, `output` |
 
 ## Process one block
@@ -49,12 +49,12 @@ Values are parsed once, where they enter, into types that cannot hold a bad
 value: `SampleRate(hz)` is finite and at least 1 Hz, and `PhaseStep(freq_hz,
 sample_rate)` is a finite phase step. Envelope, filter, delay and pan parameters
 are parsed the same way (`StageLength`, `SustainLevel`, `CutoffFrequency`,
-`QFactor`, `DelaySamples`, `FeedbackAmount`, `PanPosition`), and so are a
-reverb's decay and damping when `StereoReverb` is built. Each raises
-`DspValueError` on bad input. Code that holds them needs no checks, so processors do not re-check
-the sample rate, and an oscillator's phase cannot become NaN. For a value
-already known to be valid, `or_abort` builds one without raising, so without
-allocating on wasm-gc.
+`QFactor`, `DelaySamples`, `FractionalDelaySamples`, `FeedbackAmount`,
+`PanPosition`), and so are a reverb's decay and damping when `StereoReverb` is
+built. Each raises `DspValueError` on bad input. Code that holds them needs no
+checks, so processors do not re-check the sample rate, and an oscillator's
+phase cannot become NaN. For a value already known to be valid, `or_abort`
+builds one without raising, so without allocating on wasm-gc.
 
 ```mbt check
 ///|
@@ -120,6 +120,7 @@ smaller of the context block size and the buffer length.
 | `Adsr` | Gate-driven attack, decay, sustain, and release |
 | `Biquad` | Low-pass, high-pass, and band-pass filtering |
 | `DelayLine` | Integer-sample delay with feedback |
+| `FractionalDelayLine` | Fractional-sample linearly interpolated delay with multi-tap reads and modulation |
 | `Mix` | Add one buffer into another |
 | `PanPosition` | Equal-power pan gains (`pan_left_gain`, `pan_right_gain`) |
 | `ParamSmoother` | Smooth control changes across samples |
@@ -192,8 +193,59 @@ test "delay returns an impulse after its delay" {
 }
 ```
 
+For fractional offsets, multi-tap reads, and continuous delay modulation, use
+`FractionalDelayLine`. It uses linear interpolation over a fixed-capacity ring
+buffer with constant-time `reset()`:
+
+- **Frequency response and interpolation tradeoffs**: Linear interpolation
+  (`s0 + frac * (s1 - s0)`) preserves unity gain at DC and is exact at integer
+  offsets (`frac == 0.0`), while introducing mild high-frequency roll-off that
+  peaks at half-sample offsets (`frac == 0.5`, `-3 dB` at `fs / 4`, null at
+  Nyquist). It is fast and allocation-free for modulated delays and chorus
+  building blocks; higher-order cubic/allpass interpolation is only needed when
+  bright high-frequency waveguide tuning is required.
+- **Read/write ordering and modulation discontinuities**: Call `read(delay)` one
+  or more times before `write(sample)` to read multiple taps without advancing
+  the write cursor (causal minimum `1.0`, maximum `capacity`). For per-sample
+  modulation, `tick_with_delay` and `process_modulated` sweep smoothly without
+  integer-step zipper noise; smooth abrupt control-rate jumps with
+  `ParamSmoother` or `ParamRamp` and stay inside `[1.0, capacity]` (or
+  `[0.0, capacity]` for `tick_with_delay`) to avoid clamp discontinuities.
+- **Feedback behavior**: Feedback is bounded to `±0.99` via `FeedbackAmount`.
+  At `0.0`, `tick` is a passthrough with no feedback; in `(0.0, 1.0)`, feedback
+  uses `d * x[n - 1] * feedback` so it stays strictly causal, continuous at
+  both `0.0` and `1.0`, and BIBO-stable.
+
+```mbt check
+///|
+test "modulated fractional delay sweeps smoothly" {
+  let sample_rate = @dsp.SampleRate(48000.0)
+  let source = @dsp.Oscillator()
+  let lfo = @dsp.Oscillator()
+  let tone_step = @dsp.PhaseStep(220.0, sample_rate)
+  let lfo_step = @dsp.PhaseStep(1.2, sample_rate)
+  let delay = @dsp.FractionalDelayLine(
+    @dsp.FractionalDelaySamples(240.0, capacity=512),
+    feedback=@dsp.FeedbackAmount(0.25),
+  )
+
+  let mut max_abs = 0.0
+  for _ in 0..<256 {
+    let input = source.tick(step=tone_step)
+    let mod_delay = 240.0 + 32.0 * lfo.tick(step=lfo_step)
+    let out = delay.tick_with_delay(input, mod_delay)
+    assert_true(@dsp.is_finite(out))
+    if out.abs() > max_abs {
+      max_abs = out.abs()
+    }
+  }
+  assert_true(max_abs > 0.0)
+}
+```
+
 A feedback loop always needs stored state. Do not build an instantaneous cycle;
-use `DelayLine` or the graph package's feedback model to provide the delay.
+use `DelayLine`, `FractionalDelayLine`, or the graph package's feedback model
+to provide the delay.
 
 ## Real-time allocation rule
 
