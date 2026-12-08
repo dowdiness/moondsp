@@ -100,6 +100,18 @@ $ echo 's("bd").gain("sine")' | moondsp check -
 ```
 
 ```mooncram
+$ echo 's("bd").gain(" sine.range(0,1).slow(2) ")' | moondsp check -
+-:1:16: Remove the quotes around 'sine.range(0,1).slow(2)' to use it as a control signal.
+[2]
+```
+
+```mooncram
+$ echo 's("bd").gain("sine.range(0,1) 0.5")' | moondsp check -
+-:1:15: expected number
+[2]
+```
+
+```mooncram
 $ echo 'note("C4").gain(sine.ragne(0,1))' | moondsp check -
 -:1:22: unknown signal method 'ragne'; did you mean '.range'?
 [2]
@@ -108,6 +120,12 @@ $ echo 'note("C4").gain(sine.ragne(0,1))' | moondsp check -
 ```mooncram
 $ echo 'song(section("a",1,s("bd")),part("p","a")).repaet()' | moondsp check -
 -:1:44: unknown song method 'repaet'; did you mean '.repeat'?
+[2]
+```
+
+```mooncram
+$ echo 'song(section("a",1,s("bd")),part("p","a")).wobble()' | moondsp check -
+-:1:44: unknown song method 'wobble'
 [2]
 ```
 

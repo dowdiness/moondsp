@@ -257,11 +257,7 @@ fn[W] NotationSyntax::read(
     complete_words: [],
   }
   try parser.parse() catch {
-    problem =>
-      Damaged(
-        complete_words=parser.complete_words,
-        problem=parser.cursor.explain_misplaced_signal(problem),
-      )
+    problem => Damaged(complete_words=parser.complete_words, problem~)
   } noraise {
     syntax => Parsed(syntax)
   }
@@ -299,37 +295,38 @@ fn NotationCursor::mistake(
 }
 
 ///|
-fn NotationCursor::explain_misplaced_signal(
+/// In a pitch word, a signal call can stand alone or follow a pitch. The
+/// pitch reader may already have consumed part of its name (csaw, cosine).
+fn NotationCursor::reject_pitch_signal(
   self : NotationCursor,
-  problem : SourceProblem,
-) -> SourceProblem {
-  guard problem is Mistake(at, _) else { return problem }
-  // Look only at the rejected token: a signal later in the text may be
-  // unrelated to the mistake.
-  let mut start = at - self.offset
-  let probe = { ..self, pos: start, }
-  let mut name = probe.read_ident()
-  if probe.next_is('.') && MiniShape::parse(name) is None {
-    // A pitch can consume part of a signal, e.g. the 's' in 'csaw'.
-    for shape in MiniShape::all() {
-      let candidate = shape.name()
-      let from = probe.pos - candidate.length()
-      if from >= 0 && from < start && self.input[from:probe.pos] == candidate[:] {
-        start = from
-        name = candidate
-      }
-    }
+  word_start : Int32,
+) -> Unit raise SourceProblem {
+  let probe = { ..self, }
+  ignore(probe.read_ident())
+  let dot = probe.pos
+  guard probe.next_is('.') else { return }
+  probe.pos += 1
+  guard SignalMethod::parse(probe.read_ident()) is Some(_) && probe.next_is('(') else {
+    return
   }
-  if probe.next_is('.') && MiniShape::parse(name) is Some(_) {
-    probe.pos += 1
-    if SignalMethod::parse(probe.read_ident()) is Some(_) && probe.next_is('(') {
-      return self.mistake(
-        start,
+  for shape in MiniShape::all() {
+    let name = shape.name()
+    let split = dot - name.length()
+    if split >= word_start &&
+      split <= self.pos &&
+      self.input[split:dot] == name[:] &&
+      (
+        split == word_start ||
+        split == self.pos ||
+        @pattern.note_name_to_midi(self.input[word_start:split].to_owned())
+        is Some(_)
+      ) {
+      raise self.mistake(
+        split,
         "The \{name} signal is inside the pattern quotes. Move it outside, for example: note(\"C4\").lpf(\{name}.range(500, 3200))",
       )
     }
   }
-  problem
 }
 
 ///|
@@ -682,6 +679,7 @@ fn NotationCursor::read_pitch(
     _ => {
       let name = self.read_note_name_text()
       guard !name.is_empty() else {
+        self.reject_pitch_signal(start)
         raise self.mistake(start, "expected note name or number")
       }
       match @pattern.note_name_to_midi(name) {
@@ -693,6 +691,7 @@ fn NotationCursor::read_pitch(
     midi => { text: self.input[start:self.pos].to_owned(), midi, }
   }
   if !self.ends_word() {
+    self.reject_pitch_signal(start)
     let probe = { ..self, }
     let notes = [pitch.text]
     while !probe.ends_word() {
@@ -730,15 +729,6 @@ fn NotationCursor::read_control_number(
   self : NotationCursor,
 ) -> ControlNumber raise SourceProblem {
   let start = self.pos
-  if self.input[start] >= 'a' && self.input[start] <= 'z' {
-    let name = self.input.trim(chars=" \t\r\n").to_owned()
-    if MiniShape::parse(name) is Some(_) {
-      raise self.mistake(
-        start,
-        "Remove the quotes around '\{name}' to use it as a control signal.",
-      )
-    }
-  }
   let value = self.read_number()
   { text: self.input[start:self.pos].to_owned(), value, }
 }
