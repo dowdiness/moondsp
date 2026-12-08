@@ -430,3 +430,80 @@ test "prop: BandLimitedOscillator outputs are finite and in [-1, 1] for all fini
     max_success=200,
   )
 }
+
+///|
+test "pulse and square stay bounded and click-free when phase lands 1 ULP below width" {
+  // Frequencies whose accumulated phase at 48 kHz lands at 0.49999999999999994
+  // (1 ULP below 0.5), where wrapping `phase - width + 1.0` rounds to 1.0.
+  for freq in [800.0, 1600.0, 2400.0, 4000.0, 14400.0] {
+    let step = bl_at_48k(freq)
+    let osc = @dsp.BandLimitedOscillator()
+    for _ in 0..<128 {
+      let out = osc.tick_square(step~)
+      assert_true(@dsp.is_finite(out))
+      assert_true(out >= -1.0 && out <= 1.0)
+    }
+  }
+
+  // Direct 1-ULP-below-width probes across square and extreme pulse widths.
+  let step = bl_at_48k(440.0)
+  let probes : Array[(Double, Double)] = [
+    (0.5, 0.49999999999999994),
+    (0.25, 0.24999999999999997),
+    (0.01, 0.009999999999999998),
+    (0.99, 0.9899999999999999),
+  ]
+  for probe in probes {
+    let (width, phase_just_below) = probe
+    let pw = @dsp.PulseWidth(width)
+    let osc = @dsp.BandLimitedOscillator()
+    let out = osc.tick_pulse(
+      step~,
+      pulse_width=pw,
+      phase_offset_turns=phase_just_below,
+    )
+    assert_true(@dsp.is_finite(out))
+    assert_true(out >= -1.0 && out <= 1.0)
+    // Right before the falling edge, PolyBLEP smoothly crosses near 0.0 (not +2.0).
+    assert_true(out.abs() < 0.05)
+  }
+}
+
+///|
+test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppression" {
+  let sr = @dsp.SampleRate(48000.0)
+  let n = 512
+  let k0 = 47
+  let freq = -k0.to_double() * sr.hz() / n.to_double()
+  let step = @dsp.PhaseStep(freq, sr)
+  let naive_saw = @dsp.Oscillator()
+  let blep_saw = @dsp.BandLimitedOscillator()
+  let naive_sq = @dsp.Oscillator()
+  let blep_sq = @dsp.BandLimitedOscillator()
+  let naive_saw_buf = FixedArray::make(n, 0.0)
+  let blep_saw_buf = FixedArray::make(n, 0.0)
+  let naive_sq_buf = FixedArray::make(n, 0.0)
+  let blep_sq_buf = FixedArray::make(n, 0.0)
+  for i in 0..<n {
+    naive_saw_buf[i] = naive_saw.tick_waveform(
+      waveform=@dsp.Waveform::Saw,
+      step~,
+    )
+    blep_saw_buf[i] = blep_saw.tick_saw(step~)
+    naive_sq_buf[i] = naive_sq.tick_waveform(
+      waveform=@dsp.Waveform::Square,
+      step~,
+    )
+    blep_sq_buf[i] = blep_sq.tick_square(step~)
+  }
+  let (ns_h, ns_a) = harmonic_and_alias_energy(naive_saw_buf, k0)
+  let (bs_h, bs_a) = harmonic_and_alias_energy(blep_saw_buf, k0)
+  assert_true(
+    10.0 * @math.log10(bs_h / bs_a) - 10.0 * @math.log10(ns_h / ns_a) > 15.0,
+  )
+  let (nq_h, nq_a) = harmonic_and_alias_energy(naive_sq_buf, k0)
+  let (bq_h, bq_a) = harmonic_and_alias_energy(blep_sq_buf, k0)
+  assert_true(
+    10.0 * @math.log10(bq_h / bq_a) - 10.0 * @math.log10(nq_h / nq_a) > 15.0,
+  )
+}

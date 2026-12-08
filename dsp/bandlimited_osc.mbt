@@ -364,20 +364,50 @@ fn poly_blep_saw(phase : Double, dt : Double) -> Double {
 }
 
 ///|
+/// Two-sample PolyBLEP residual at an interior discontinuity `edge` in `(0, 1)`
+/// for wrapped `phase` in `[0, 1)` and step magnitude `dt` in `[0, 0.5]`.
+///
+/// Computing the signed distance `phase - edge` directly avoids wrapping
+/// `(phase - edge) + 1.0` into `[0, 1)`, where a tiny negative `phase - edge`
+/// (e.g. `phase` 1 ULP below `edge`) rounds to `1.0`, wraps to `0.0`, and flips
+/// the residual sign from `+1` to `-1` (producing a `+2.0` spike).
+fn poly_blep_at_edge(phase : Double, dt : Double, edge : Double) -> Double {
+  if dt <= 0.0 {
+    return 0.0
+  }
+  if phase >= edge {
+    let d = phase - edge
+    if d < dt {
+      let u = d / dt
+      u + u - u * u - 1.0
+    } else if d > 1.0 - dt {
+      let u = (d - 1.0) / dt
+      u * u + u + u + 1.0
+    } else {
+      0.0
+    }
+  } else {
+    let d = phase - edge
+    if d > -dt {
+      let u = d / dt
+      u * u + u + u + 1.0
+    } else {
+      let wrapped = d + 1.0
+      if wrapped < dt {
+        let u = wrapped / dt
+        u + u - u * u - 1.0
+      } else {
+        0.0
+      }
+    }
+  }
+}
+
+///|
 fn poly_blep_pulse(phase : Double, dt : Double, width : Double) -> Double {
   if phase.is_nan() {
     return phase
   }
   let naive = if phase < width { 1.0 } else { -1.0 }
-  let shifted = if phase >= width {
-    phase - width
-  } else {
-    let wrapped = phase - width + 1.0
-    if wrapped >= 1.0 {
-      0.0
-    } else {
-      wrapped
-    }
-  }
-  naive + poly_blep(phase, dt) - poly_blep(shifted, dt)
+  naive + poly_blep(phase, dt) - poly_blep_at_edge(phase, dt, width)
 }
