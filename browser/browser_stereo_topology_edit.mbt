@@ -33,6 +33,7 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(c
 ///|
 /// Initialize the browser proof graph that runs through a stereo
 /// `DspTopologyController`.
+#export_name("init_compiled_stereo_topology_edit_graph")
 pub fn init_compiled_stereo_topology_edit_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -52,6 +53,7 @@ pub fn init_compiled_stereo_topology_edit_graph(
 /// Queue the fixed browser stereo topology edit that replaces the pan node.
 /// WHY no idempotency guard (unlike mono topology_edit's `inserted` bool):
 /// Replace is inherently idempotent — replacing with the same node is a no-op.
+#export_name("queue_compiled_stereo_topology_edit")
 pub fn queue_compiled_stereo_topology_edit() -> Bool {
   let topology = match compiled_stereo_topology_edit.graph.val {
     Some(proof) => proof.topology
@@ -80,6 +82,7 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
 
 ///|
 /// Update the fixed browser stereo topology-edit level control.
+#export_name("set_compiled_stereo_topology_edit_level")
 pub fn set_compiled_stereo_topology_edit_level(level : Double) -> Bool {
   if compiled_stereo_topology_edit.graph.val is None {
     return set_browser_not_initialized(
@@ -94,6 +97,7 @@ pub fn set_compiled_stereo_topology_edit_level(level : Double) -> Bool {
 ///|
 /// Run one render quantum through the browser proof stereo
 /// `DspTopologyController` graph.
+#export_name("process_compiled_stereo_topology_edit_block")
 pub fn process_compiled_stereo_topology_edit_block(
   sample_rate : Double,
   block_size : Int32,
@@ -119,6 +123,7 @@ pub fn process_compiled_stereo_topology_edit_block(
 
 ///|
 /// Read one sample from the most recent stereo topology-edit browser left block.
+#export_name("compiled_stereo_topology_edit_left_sample")
 pub fn compiled_stereo_topology_edit_left_sample(index : Int32) -> Double {
   match compiled_stereo_topology_edit.graph.val {
     Some(proof) => @slot.checked_sample(index, proof.topology.left())
@@ -128,6 +133,7 @@ pub fn compiled_stereo_topology_edit_left_sample(index : Int32) -> Double {
 
 ///|
 /// Read one sample from the most recent stereo topology-edit browser right block.
+#export_name("compiled_stereo_topology_edit_right_sample")
 pub fn compiled_stereo_topology_edit_right_sample(index : Int32) -> Double {
   match compiled_stereo_topology_edit.graph.val {
     Some(proof) => @slot.checked_sample(index, proof.topology.right())

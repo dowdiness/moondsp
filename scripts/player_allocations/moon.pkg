@@ -11,24 +11,4 @@ import {
 
 supported_targets = "-all+wasm-gc"
 
-pkgtype(kind: "executable")
-
-options(
-  link: {
-    "wasm-gc": {
-      "exports": [
-        "prepare_silent_pattern",
-        "prepare_ended_song",
-        "prepare_signal_tail",
-        "prepare_empty",
-        "prepare_paused",
-        "prepare_active_pattern",
-        "prepare_active_song",
-        "prepare_active_signal_pattern",
-        "render_player",
-        "reset_observed",
-        "observed_count",
-      ],
-    },
-  },
-)
+pkgtype(kind: "foreign_library")

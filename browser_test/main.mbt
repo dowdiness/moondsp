@@ -4,9 +4,6 @@ let demo : @ref.Ref[@moondsp.DemoSource?] = Ref(None)
 ///|
 /// Browser test wrapper package that proves mono compiled fallback when
 /// stereo initialization fails from the wasm side.
-fn main {
-  ()
-}
 
 ///|
 const BROWSER_TEST_FEEDBACK_FREQ_SCALE : Double = 440.0
@@ -43,6 +40,7 @@ let compiled_sample_rate : @ref.Ref[Double] = Ref(0.0)
 let compiled_block_size : @ref.Ref[Int32] = Ref(0)
 
 ///|
+#export_name("init_demo")
 pub fn init_demo(sample_rate : Double) -> Bool {
   let rate = @moondsp.SampleRate(sample_rate) catch {
     _ => {
@@ -55,6 +53,7 @@ pub fn init_demo(sample_rate : Double) -> Bool {
 }
 
 ///|
+#export_name("reset_phase")
 pub fn reset_phase() -> Unit {
   match demo.val {
     Some(source) => source.reset()
@@ -64,6 +63,7 @@ pub fn reset_phase() -> Unit {
 }
 
 ///|
+#export_name("tick")
 pub fn tick(freq_hz~ : Double) -> Double {
   match demo.val {
     Some(source) => source.tick_source(source_id=0, freq_hz~)
@@ -72,6 +72,7 @@ pub fn tick(freq_hz~ : Double) -> Double {
 }
 
 ///|
+#export_name("tick_source")
 pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
   match demo.val {
     Some(source) => source.tick_source(source_id~, freq_hz~)
@@ -80,11 +81,13 @@ pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
 }
 
 ///|
+#export_name("init_compiled_graph")
 pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   ensure_compiled_graph(sample_rate, block_size)
 }
 
 ///|
+#export_name("process_compiled_block")
 pub fn process_compiled_block(
   freq : Double,
   gain : Double,
@@ -109,6 +112,7 @@ pub fn process_compiled_block(
 }
 
 ///|
+#export_name("compiled_output_sample")
 pub fn compiled_output_sample(index : Int32) -> Double {
   match compiled_graph.val {
     Some(feedback) => {
@@ -124,6 +128,7 @@ pub fn compiled_output_sample(index : Int32) -> Double {
 }
 
 ///|
+#export_name("init_compiled_stereo_graph")
 pub fn init_compiled_stereo_graph(
   _sample_rate : Double,
   _block_size : Int32,
@@ -132,6 +137,7 @@ pub fn init_compiled_stereo_graph(
 }
 
 ///|
+#export_name("process_compiled_stereo_block")
 pub fn process_compiled_stereo_block(
   _freq : Double,
   _gain : Double,
@@ -145,11 +151,13 @@ pub fn process_compiled_stereo_block(
 }
 
 ///|
+#export_name("compiled_stereo_left_sample")
 pub fn compiled_stereo_left_sample(_index : Int32) -> Double {
   0.0
 }
 
 ///|
+#export_name("compiled_stereo_right_sample")
 pub fn compiled_stereo_right_sample(_index : Int32) -> Double {
   0.0
 }
@@ -230,6 +238,7 @@ fn reset_compiled_graph() -> Unit {
 /// mul(0,1), output(2)]` with gate_on fired. Proves that `DspNode::mul` in a
 /// wasm-gc release build produces non-trivial audio — counter-evidence to the
 /// former "Mul wasm-gc bug" memory. Returns -1.0 if compile fails.
+#export_name("mul_adsr_peak")
 pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(sample_rate),

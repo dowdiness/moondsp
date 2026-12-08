@@ -66,6 +66,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
 
 ///|
 /// Initialize the browser proof graph that runs through `Dsp`.
+#export_name("init_compiled_graph")
 pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   if compiled.ensure(sample_rate, block_size) {
     clear_browser_error()
@@ -77,6 +78,7 @@ pub fn init_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
 
 ///|
 /// Run one render quantum through the browser proof `Dsp` graph.
+#export_name("process_compiled_block")
 pub fn process_compiled_block(
   freq : Double,
   gain : Double,
@@ -103,6 +105,7 @@ pub fn process_compiled_block(
 
 ///|
 /// Read one sample from the most recent compiled browser output block.
+#export_name("compiled_output_sample")
 pub fn compiled_output_sample(index : Int32) -> Double {
   match compiled.graph.val {
     Some(proof) => @slot.checked_sample(index, proof.graph.left())

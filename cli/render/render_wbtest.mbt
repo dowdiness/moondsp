@@ -3,9 +3,14 @@ fn gen_stereo() -> @cqc.Generator[Array[Double]] {
   let gen_sample = @cqc.frequency([
     (2, @cqc.pure(0.0)),
     (1, @cqc.elements([1.0 / 65536.0, -1.0 / 65536.0, 1.0, -1.0, 1.5, -2.0])),
-    (4, @cqc.int_range(-1200, 1200).map(n => n.to_double() / 1000.0)),
+    (
+      4,
+      @cqc.int_range(-1200, 1200, inclusive=false).map(n => {
+        n.to_double() / 1000.0
+      }),
+    ),
   ])
-  @cqc.int_range(0, 40).flat_map(frames => {
+  @cqc.int_range(0, 40, inclusive=false).flat_map(frames => {
     gen_sample.array_with_size(frames * 2)
   })
 }
@@ -38,18 +43,23 @@ test "prop: stats are the peak, RMS, clipped samples and silent frames of the sa
 ///|
 test "prop: a level has a dBFS value exactly when it is audible, rising with the level" {
   @qc.quick_check(
-    @qc.forall(@cqc.int_range(0, 2000000).zip(@cqc.int_range(1, 1000)), t => {
-      let level = t.0.to_double() / 1000000.0
-      let louder = level * (1.0 + t.1.to_double() / 100.0)
-      match (dbfs(level), dbfs(louder)) {
-        (None, _) => level <= SILENCE
-        (Some(db), Some(louder_db)) =>
-          level > SILENCE &&
-          louder_db > db &&
-          (@math.pow(10.0, db / 20.0) - level).abs() < 1.0e-9
-        (Some(_), None) => false
-      }
-    }),
+    @qc.forall(
+      @cqc.int_range(0, 2000000, inclusive=false).zip(
+        @cqc.int_range(1, 1000, inclusive=false),
+      ),
+      t => {
+        let level = t.0.to_double() / 1000000.0
+        let louder = level * (1.0 + t.1.to_double() / 100.0)
+        match (dbfs(level), dbfs(louder)) {
+          (None, _) => level <= SILENCE
+          (Some(db), Some(louder_db)) =>
+            level > SILENCE &&
+            louder_db > db &&
+            (@math.pow(10.0, db / 20.0) - level).abs() < 1.0e-9
+          (Some(_), None) => false
+        }
+      },
+    ),
     max_success=500,
   )
 }
@@ -68,8 +78,10 @@ fn sine(hz : Double, frames : Int32, amplitude : Double) -> Array[Double] {
 
 ///|
 test "prop: a sine's brightness is its frequency, whatever its level" {
-  let gen = @cqc.int_range(100, 12000).zip(
-    @cqc.int_range(1, 4).zip(@cqc.int_range(1, 100)),
+  let gen = @cqc.int_range(100, 12000, inclusive=false).zip(
+    @cqc.int_range(1, 4, inclusive=false).zip(
+      @cqc.int_range(1, 100, inclusive=false),
+    ),
   )
   @qc.quick_check(
     @qc.forall(gen, t => {
@@ -92,7 +104,9 @@ test "prop: a sine's brightness is its frequency, whatever its level" {
 
 ///|
 test "prop: silence has no brightness, and a higher sine is brighter" {
-  let gen = @cqc.int_range(100, 6000).zip(@cqc.int_range(0, 3))
+  let gen = @cqc.int_range(100, 6000, inclusive=false).zip(
+    @cqc.int_range(0, 3, inclusive=false),
+  )
   @qc.quick_check(
     @qc.forall(gen, t => {
       let (hz, frames) = t
@@ -111,8 +125,10 @@ test "prop: silence has no brightness, and a higher sine is brighter" {
 
 ///|
 test "prop: two tones' brightness is their frequencies weighted by their levels" {
-  let gen = @cqc.int_range(200, 2000).zip(
-    @cqc.int_range(3000, 10000).zip(@cqc.int_range(1, 9)),
+  let gen = @cqc.int_range(200, 2000, inclusive=false).zip(
+    @cqc.int_range(3000, 10000, inclusive=false).zip(
+      @cqc.int_range(1, 9, inclusive=false),
+    ),
   )
   @qc.quick_check(
     @qc.forall(gen, t => {
@@ -205,11 +221,11 @@ fn gen_layered_song() -> @cqc.Generator[String] {
   let sounds = [
     "s(\"bd sd\").gain(0.5)", "note(\"60 64\").s(\"pluck\").room(0.4)", "chord(\"C Am\").s(\"pad\").pan(-0.5)",
   ]
-  @cqc.int_range(1, 3).flat_map(count => {
-    @cqc.int_range(1, (1 << count) - 1)
+  @cqc.int_range(1, 3, inclusive=false).flat_map(count => {
+    @cqc.int_range(1, (1 << count) - 1, inclusive=false)
     .array_with_size(2)
     .flat_map(masks => {
-      @cqc.int_range(0, 1)
+      @cqc.int_range(0, 1, inclusive=false)
       .array_with_size(2)
       .map(inline => {
         let lets = [

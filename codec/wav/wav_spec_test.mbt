@@ -111,7 +111,7 @@ fn gen_sample() -> @cqc.Generator[Double] {
   let unit = @cqc.Generator((_, rs) => rs.next_double() * 2.0 - 1.0)
   let wide = @cqc.Generator((_, rs) => rs.next_double() * 8.0 - 4.0)
   // Points on a 2^-17 grid, which includes every 16-bit half step
-  let half_steps = @cqc.int_range(-131072, 131072).map(k => {
+  let half_steps = @cqc.int_range(-131072, 131072, inclusive=false).map(k => {
     k.to_double() / 131072.0
   })
   let special = @cqc.elements([
@@ -163,17 +163,17 @@ fn gen_sample_for(format : @wav.WavSampleFormat) -> @cqc.Generator[Double] {
 ///|
 fn gen_case() -> @cqc.Generator[Case] {
   let gen_channels = @cqc.frequency([
-    (8, @cqc.int_range(1, 4)),
-    (1, @cqc.int_range(5, 20)),
+    (8, @cqc.int_range(1, 4, inclusive=false)),
+    (1, @cqc.int_range(5, 20, inclusive=false)),
   ])
   let gen_rate = @cqc.frequency([
     (4, @cqc.elements([8000, 22050, 44100, 48000, 96000])),
-    (1, @cqc.int_range(1, 1000000)),
+    (1, @cqc.int_range(1, 1000000, inclusive=false)),
   ])
   gen_format().flat_map(format => {
     gen_channels.flat_map(channels => {
       gen_rate.flat_map(sample_rate => {
-        @cqc.int_range(0, 24).flat_map(frames => {
+        @cqc.int_range(0, 24, inclusive=false).flat_map(frames => {
           gen_sample_for(format)
           .map(x => if finite_in(format, x) { x } else { 0.0 })
           .array_with_size(frames * channels)
@@ -229,8 +229,8 @@ test "spec 1: encode accepts exactly the inputs a WAV file can describe" {
   let gen_params = gen_format().flat_map(format => {
     gen_rate.flat_map(sample_rate => {
       gen_channels.flat_map(channels => {
-        @cqc.int_range(0, 2).flat_map(frames => {
-          @cqc.int_range(0, 3).flat_map(extra => {
+        @cqc.int_range(0, 2, inclusive=false).flat_map(frames => {
+          @cqc.int_range(0, 3, inclusive=false).flat_map(extra => {
             gen_sample().map(x => {
               // Huge channel counts only with no frames, to stay small
               let frames = if channels > 65536 { 0 } else { frames }
@@ -274,7 +274,7 @@ test "spec 1: encode accepts exactly the inputs a WAV file can describe" {
     ),
   ])
   let gen_samples = gen_format().flat_map(format => {
-    @cqc.int_range(0, 6).flat_map(n => {
+    @cqc.int_range(0, 6, inclusive=false).flat_map(n => {
       gen_value.array_with_size(n).map(samples => (format, samples))
     })
   })
@@ -373,20 +373,22 @@ test "spec 4: byte order and unknown chunks do not change decoded samples" {
   let gen_chunk = @cqc.elements([
     "LIST", "JUNK", "bext", "fact", "cue ", "a\u{1}\u{0}z",
   ]).flat_map(id => {
-    @cqc.int_range(0, 7).flat_map(n => {
-      @cqc.int_range(0, 255).array_with_size(n).map(body => (id, body))
+    @cqc.int_range(0, 7, inclusive=false).flat_map(n => {
+      @cqc.int_range(0, 255, inclusive=false)
+      .array_with_size(n)
+      .map(body => (id, body))
     })
   })
   let gen = @cqc.elements([true, false]).flat_map(little => {
-    @cqc.int_range(1, 4).flat_map(channels => {
-      @cqc.int_range(0, 6).flat_map(frames => {
+    @cqc.int_range(1, 4, inclusive=false).flat_map(channels => {
+      @cqc.int_range(0, 6, inclusive=false).flat_map(frames => {
         @cqc.frequency([
-          (3, @cqc.int_range(-32768, 32767)),
+          (3, @cqc.int_range(-32768, 32767, inclusive=false)),
           (1, @cqc.elements([-32768, -1, 0, 1, 32767])),
         ])
         .array_with_size(channels * frames)
         .flat_map(values => {
-          @cqc.int_range(0, 3).flat_map(n => {
+          @cqc.int_range(0, 3, inclusive=false).flat_map(n => {
             gen_chunk
             .array_with_size(n)
             .map(chunks => (little, channels, values, chunks))
@@ -442,13 +444,15 @@ fn consistent(f : @wav.WaveFile) -> Bool {
 ///|
 test "spec 5: decode raises WavError or gives a consistent file, for any bytes" {
   // Valid files with overwritten bytes and a cut end reach the deep parsing paths
-  let gen_edit = @cqc.int_range(0, 1 << 20).zip(@cqc.int_range(0, 255))
+  let gen_edit = @cqc.int_range(0, 1 << 20, inclusive=false).zip(
+    @cqc.int_range(0, 255, inclusive=false),
+  )
   let gen_damaged = gen_case().flat_map(c => {
     gen_edit
     .array_with_size(4)
     .flat_map(edits => {
-      @cqc.int_range(0, 4).flat_map(n_edits => {
-        @cqc.int_range(0, 1 << 20).map(cut => {
+      @cqc.int_range(0, 4, inclusive=false).flat_map(n_edits => {
+        @cqc.int_range(0, 1 << 20, inclusive=false).map(cut => {
           (c, edits[0:n_edits].to_owned(), cut)
         })
       })
@@ -480,8 +484,10 @@ test "spec 5: decode raises WavError or gives a consistent file, for any bytes" 
   )
   // Arbitrary bytes, half of them behind a valid RIFF/WAVE/fmt prefix
   let gen_bytes = @cqc.elements([true, false]).flat_map(prefixed => {
-    @cqc.int_range(0, 96).flat_map(n => {
-      @cqc.int_range(0, 255).array_with_size(n).map(body => (prefixed, body))
+    @cqc.int_range(0, 96, inclusive=false).flat_map(n => {
+      @cqc.int_range(0, 255, inclusive=false)
+      .array_with_size(n)
+      .map(body => (prefixed, body))
     })
   })
   @qc.quick_check(
@@ -510,7 +516,7 @@ test "spec 5: decode raises WavError or gives a consistent file, for any bytes" 
     (1, @cqc.elements([0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0])),
   ])
   let gen_float_data = @cqc.elements([32, 64]).flat_map(bits => {
-    @cqc.int_range(0, 6).flat_map(n => {
+    @cqc.int_range(0, 6, inclusive=false).flat_map(n => {
       gen_value.array_with_size(n).map(values => (bits, values))
     })
   })

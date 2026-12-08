@@ -148,6 +148,7 @@ fn init_scheduler_probe_graph_with_waveform(
 ///|
 /// Initialize the test scheduler-compatible wrapper with the same Triangle
 /// synth waveform used by production browser playback.
+#export_name("init_scheduler_graph")
 pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
   init_scheduler_probe_graph_with_waveform(
     sample_rate,
@@ -160,6 +161,7 @@ pub fn init_scheduler_graph(sample_rate : Double, block_size : Int32) -> Bool {
 /// Initialize the test scheduler-compatible wrapper with a true-Sine synth
 /// waveform while keeping the browser synth shape otherwise identical to
 /// production.
+#export_name("init_scheduler_sine_graph")
 pub fn init_scheduler_sine_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -195,16 +197,19 @@ fn scheduler_probe_pattern_notes(text : String) -> Array[Double]? {
 let scheduler_probe_pending : @ref.Ref[Array[Double]?] = Ref(None)
 
 ///|
+#export_name("clear_playback_input")
 pub fn clear_playback_input() -> Unit {
   scheduler_probe_pattern_input_chars.clear()
 }
 
 ///|
+#export_name("push_playback_char")
 pub fn push_playback_char(code : Int32) -> Unit {
   scheduler_probe_pattern_input_chars.push(code)
 }
 
 ///|
+#export_name("player_restart_input")
 pub fn player_restart_input() -> Int32 {
   let wire = scheduler_probe_input_chars_to_string(
     scheduler_probe_pattern_input_chars,
@@ -257,6 +262,7 @@ fn scheduler_probe_start_notes(
 }
 
 ///|
+#export_name("process_scheduler_block")
 pub fn process_scheduler_block() -> Bool {
   match scheduler_probe_runtime.val {
     Some(runtime) => {
@@ -305,6 +311,7 @@ fn scheduler_probe_checked_sample(
 }
 
 ///|
+#export_name("scheduler_left_sample")
 pub fn scheduler_left_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
@@ -316,6 +323,7 @@ pub fn scheduler_left_sample(index : Int32) -> Double {
 }
 
 ///|
+#export_name("scheduler_right_sample")
 pub fn scheduler_right_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
@@ -327,11 +335,13 @@ pub fn scheduler_right_sample(index : Int32) -> Double {
 }
 
 ///|
+#export_name("get_playback_error_length")
 pub fn get_playback_error_length() -> Int32 {
   scheduler_probe_last_error.val.length()
 }
 
 ///|
+#export_name("get_playback_error_char")
 pub fn get_playback_error_char(index : Int32) -> Int32 {
   let message = scheduler_probe_last_error.val
   if index < 0 || index >= message.length() {
@@ -342,21 +352,25 @@ pub fn get_playback_error_char(index : Int32) -> Int32 {
 }
 
 ///|
+#export_name("get_browser_error_length")
 pub fn get_browser_error_length() -> Int32 {
   0
 }
 
 ///|
+#export_name("get_browser_error_char")
 pub fn get_browser_error_char(_index : Int32) -> Int32 {
   0
 }
 
 ///|
+#export_name("set_scheduler_bpm")
 pub fn set_scheduler_bpm(_bpm : Double) -> Unit {
   ()
 }
 
 ///|
+#export_name("set_scheduler_gain")
 pub fn set_scheduler_gain(gain : Double) -> Bool {
   guard gain >= 0.0 && gain <= 1.0 else { return false }
   scheduler_probe_gain.val = gain

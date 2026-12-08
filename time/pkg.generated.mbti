@@ -28,13 +28,13 @@ pub fn Rational::div(Self, Self) -> Self
 pub fn Rational::equal(Self, Self) -> Bool
 pub fn Rational::floor(Self) -> Int64
 pub fn Rational::from_int(Int32) -> Self
+pub fn Rational::ge(Self, Self) -> Bool
+pub fn Rational::gt(Self, Self) -> Bool
 pub fn Rational::lcm(Self, Self) -> Self?
+pub fn Rational::le(Self, Self) -> Bool
+pub fn Rational::lt(Self, Self) -> Bool
 pub fn Rational::mul(Self, Self) -> Self
 pub fn Rational::not_equal(Self, Self) -> Bool
-pub fn Rational::op_ge(Self, Self) -> Bool
-pub fn Rational::op_gt(Self, Self) -> Bool
-pub fn Rational::op_le(Self, Self) -> Bool
-pub fn Rational::op_lt(Self, Self) -> Bool
 pub fn Rational::output(Self, &Logger) -> Unit
 pub fn Rational::sub(Self, Self) -> Self
 pub fn Rational::to_double(Self) -> Double

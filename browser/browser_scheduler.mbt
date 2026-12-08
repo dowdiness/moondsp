@@ -16,6 +16,7 @@ pub extend PlaybackMode with Eq::{not_equal, equal}
 pub extend PlaybackMode with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+#export_name("init_scheduler_graph")
 pub fn init_scheduler_graph(block_size : Int32) -> Bool {
   @playback_host.init_scheduler_graph_with_sounds(
     block_size,
@@ -29,51 +30,61 @@ fn reset_scheduler_graph() -> Unit {
 }
 
 ///|
+#export_name("scheduler_left_sample")
 pub fn scheduler_left_sample(index : Int32) -> Double {
   @playback_host.scheduler_left_sample(index)
 }
 
 ///|
+#export_name("scheduler_right_sample")
 pub fn scheduler_right_sample(index : Int32) -> Double {
   @playback_host.scheduler_right_sample(index)
 }
 
 ///|
+#export_name("process_scheduler_block")
 pub fn process_scheduler_block() -> Bool {
   @playback_host.process_scheduler_block()
 }
 
 ///|
+#export_name("clear_playback_input")
 pub fn clear_playback_input() -> Unit {
   @playback_host.clear_playback_input()
 }
 
 ///|
+#export_name("push_playback_char")
 pub fn push_playback_char(code : Int32) -> Unit {
   @playback_host.push_playback_char(code)
 }
 
 ///|
+#export_name("player_update_input")
 pub fn player_update_input() -> Int32 {
   @playback_host.player_update_input()
 }
 
 ///|
+#export_name("player_restart_input")
 pub fn player_restart_input() -> Int32 {
   @playback_host.player_restart_input()
 }
 
 ///|
+#export_name("player_play")
 pub fn player_play() -> Int32 {
   @playback_host.player_play()
 }
 
 ///|
+#export_name("player_pause")
 pub fn player_pause() -> Int32 {
   @playback_host.player_pause()
 }
 
 ///|
+#export_name("player_state")
 pub fn player_state() -> Int32 {
   @playback_host.player_state()
 }
@@ -83,6 +94,7 @@ pub fn player_state() -> Int32 {
 /// Returns None before initialization and in Empty or Fault. This describes the
 /// accepted score, not the visible draft or every currently sounding material.
 /// JS/wasm-gc exports retain the constant-enum ABI: 0 none, 1 pattern, 2 song.
+#export_name("player_mode")
 pub fn player_mode() -> PlaybackMode {
   match @playback_host.player_mode() {
     None => None
@@ -98,42 +110,50 @@ pub fn player_mode() -> PlaybackMode {
 /// continuity. Ended retains the completed run's endpoint across source updates.
 /// Returns zero before initialization and in Empty, Ready, or Fault; use
 /// `player_state` to distinguish these from the beginning of a performance.
+#export_name("scheduler_cycle_position")
 pub fn scheduler_cycle_position() -> Double {
   @playback_host.scheduler_cycle_position()
 }
 
 ///|
+#export_name("player_pending_count")
 pub fn player_pending_count() -> Int32 {
   @playback_host.player_pending_count()
 }
 
 ///|
+#export_name("player_skipped_count")
 pub fn player_skipped_count() -> Int32 {
   @playback_host.player_skipped_count()
 }
 
 ///|
+#export_name("player_rejected_count")
 pub fn player_rejected_count() -> Int32 {
   @playback_host.player_rejected_count()
 }
 
 ///|
+#export_name("get_playback_error")
 pub fn get_playback_error() -> String {
   @playback_host.get_playback_error()
 }
 
 ///|
+#export_name("get_playback_error_length")
 pub fn get_playback_error_length() -> Int32 {
   @playback_host.get_playback_error_length()
 }
 
 ///|
+#export_name("get_playback_error_char")
 pub fn get_playback_error_char(i : Int32) -> Int32 {
   @playback_host.get_playback_error_char(i)
 }
 
 ///|
 /// Return 0 after an accepted tempo change, or 1 with a playback diagnostic.
+#export_name("set_scheduler_bpm")
 pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
   @playback_host.set_scheduler_bpm(bpm)
 }
@@ -141,43 +161,51 @@ pub fn set_scheduler_bpm(bpm : Double) -> Int32 {
 ///|
 /// Set the player's output gain and return true when it lies in 0..1 and the
 /// player is initialized; otherwise keep the gain and return false.
+#export_name("set_scheduler_gain")
 pub fn set_scheduler_gain(gain : Double) -> Bool {
   @playback_host.set_scheduler_gain(gain)
 }
 
 ///|
+#export_name("scheduler_bpm")
 pub fn scheduler_bpm() -> Double {
   @playback_host.scheduler_bpm()
 }
 
 ///|
+#export_name("scheduler_sample_position")
 pub fn scheduler_sample_position() -> Double {
   @playback_host.scheduler_sample_position()
 }
 
 ///|
 /// Enable actual-onset observation (1) or disable it (0).
+#export_name("player_onset_enable")
 pub fn player_onset_enable(enabled : Int32) -> Unit {
   @playback_host.player_onset_enable(enabled)
 }
 
 ///|
+#export_name("player_onset_count")
 pub fn player_onset_count() -> Int32 {
   @playback_host.player_onset_count()
 }
 
 ///|
 /// Read a zero-based field from the chronological scheduler-route rows.
+#export_name("player_onset_field")
 pub fn player_onset_field(index : Int32, field : Int32) -> Double {
   @playback_host.player_onset_field(index, field)
 }
 
 ///|
+#export_name("player_onset_clear")
 pub fn player_onset_clear() -> Unit {
   @playback_host.player_onset_clear()
 }
 
 ///|
+#export_name("player_onset_dropped")
 pub fn player_onset_dropped() -> Double {
   @playback_host.player_onset_dropped()
 }
@@ -185,6 +213,7 @@ pub fn player_onset_dropped() -> Double {
 ///|
 /// Make the sample store, 32 MiB, with the bank's generated samples. Call it
 /// before the first `process()`: it takes 15–20 ms (ADR-0026 Decision 6).
+#export_name("init_sample_store")
 pub fn init_sample_store(sample_rate : Double) -> Bool {
   @playback_host.init_sample_store(sample_rate, (store, rate) => {
     @sounds.load_bank(store, rate, [])
@@ -193,18 +222,21 @@ pub fn init_sample_store(sample_rate : Double) -> Bool {
 
 ///|
 /// The number of samples in the built-in bank.
+#export_name("sample_bank_count")
 pub fn sample_bank_count() -> Int32 {
   @playback_host.sample_bank_count()
 }
 
 ///|
 /// The UTF-16 length of bank sample `entry`'s name, 0 outside the bank.
+#export_name("sample_bank_name_length")
 pub fn sample_bank_name_length(entry : Int32) -> Int32 {
   @playback_host.sample_bank_name(entry).length()
 }
 
 ///|
 /// UTF-16 code unit `index` of bank sample `entry`'s name.
+#export_name("sample_bank_name_char")
 pub fn sample_bank_name_char(entry : Int32, index : Int32) -> Int32 {
   let name = @playback_host.sample_bank_name(entry)
   if index >= 0 && index < name.length() {
@@ -218,6 +250,7 @@ pub fn sample_bank_name_char(entry : Int32, index : Int32) -> Int32 {
 /// Begin loading `length` samples into bank sample number `entry`. Returns 0,
 /// or what refused it: 1 the sample number, 2 the length, 3 the store's
 /// memory, 4 no store.
+#export_name("sample_load_begin")
 pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
   @playback_host.sample_load_begin(entry, length)
 }
@@ -226,29 +259,34 @@ pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
 /// Write sample `offset` of the waveform being loaded. Returns 0, or what
 /// refused it: 1 nothing being loaded, 2 an offset outside the waveform, 3
 /// a non-finite value, 4 no store.
+#export_name("sample_load_write")
 pub fn sample_load_write(offset : Int32, value : Float) -> Int32 {
   @playback_host.sample_load_write(offset, value)
 }
 
 ///|
 /// Finish loading the waveform. Returns false when none was being loaded.
+#export_name("sample_load_commit")
 pub fn sample_load_commit() -> Bool {
   @playback_host.sample_load_commit()
 }
 
 ///|
 /// Whether sample number `entry` has a waveform.
+#export_name("sample_loaded")
 pub fn sample_loaded(entry : Int32) -> Bool {
   @playback_host.sample_loaded(entry)
 }
 
 ///|
 /// Enable recording of the values sounding notes follow from authored signals.
+#export_name("player_signal_enable")
 pub fn player_signal_enable(enabled : Int32) -> Unit {
   @playback_host.player_signal_enable(enabled)
 }
 
 ///|
+#export_name("player_signal_count")
 pub fn player_signal_count() -> Int32 {
   @playback_host.player_signal_count()
 }
@@ -256,16 +294,19 @@ pub fn player_signal_count() -> Int32 {
 ///|
 /// Read a zero-based field of a signal-value row: sample, source epoch,
 /// source serial, material time in cycles, value.
+#export_name("player_signal_field")
 pub fn player_signal_field(index : Int32, field : Int32) -> Double {
   @playback_host.player_signal_field(index, field)
 }
 
 ///|
+#export_name("player_signal_clear")
 pub fn player_signal_clear() -> Unit {
   @playback_host.player_signal_clear()
 }
 
 ///|
+#export_name("player_signal_dropped")
 pub fn player_signal_dropped() -> Double {
   @playback_host.player_signal_dropped()
 }

@@ -186,12 +186,12 @@ fn step_snapshot(
 ///|
 test "prop: next_run is pure and deterministic without mutating running" {
   let grid = test_grid()
-  let gen_step = @cqc.int_range(0, 2).flat_map(kind => {
-    @cqc.int_range(0, 5).flat_map(note_a => {
-      @cqc.int_range(1, 4).flat_map(period_a => {
-        @cqc.int_range(0, 1).flat_map(b => {
-          @cqc.int_range(0, 8).flat_map(dt => {
-            @cqc.int_range(0, 1).map(has_snap => {
+  let gen_step = @cqc.int_range(0, 2, inclusive=false).flat_map(kind => {
+    @cqc.int_range(0, 5, inclusive=false).flat_map(note_a => {
+      @cqc.int_range(1, 4, inclusive=false).flat_map(period_a => {
+        @cqc.int_range(0, 1, inclusive=false).flat_map(b => {
+          @cqc.int_range(0, 8, inclusive=false).flat_map(dt => {
+            @cqc.int_range(0, 1, inclusive=false).map(has_snap => {
               (kind, note_a, period_a, b == 1, dt, has_snap == 1)
             })
           })
@@ -199,7 +199,9 @@ test "prop: next_run is pure and deterministic without mutating running" {
       })
     })
   })
-  let gen = @cqc.int_range(1, 6).flat_map(n => gen_step.array_with_size(n))
+  let gen = @cqc.int_range(1, 6, inclusive=false).flat_map(n => {
+    gen_step.array_with_size(n)
+  })
   @qc.quick_check(
     @qc.forall(gen, steps => {
       try {
@@ -268,12 +270,12 @@ test "prop: next_run is pure and deterministic without mutating running" {
 ///|
 test "prop: folding next_run matches PlaybackState::commit_pending and sounding_at" {
   let grid = test_grid()
-  let gen_step = @cqc.int_range(0, 2).flat_map(kind => {
-    @cqc.int_range(0, 5).flat_map(note_a => {
-      @cqc.int_range(1, 4).flat_map(period_a => {
-        @cqc.int_range(0, 1).flat_map(b => {
-          @cqc.int_range(0, 8).flat_map(dt => {
-            @cqc.int_range(0, 1).map(has_snap => {
+  let gen_step = @cqc.int_range(0, 2, inclusive=false).flat_map(kind => {
+    @cqc.int_range(0, 5, inclusive=false).flat_map(note_a => {
+      @cqc.int_range(1, 4, inclusive=false).flat_map(period_a => {
+        @cqc.int_range(0, 1, inclusive=false).flat_map(b => {
+          @cqc.int_range(0, 8, inclusive=false).flat_map(dt => {
+            @cqc.int_range(0, 1, inclusive=false).map(has_snap => {
               (kind, note_a, period_a, b == 1, dt, has_snap == 1)
             })
           })
@@ -281,7 +283,9 @@ test "prop: folding next_run matches PlaybackState::commit_pending and sounding_
       })
     })
   })
-  let gen = @cqc.int_range(1, 8).flat_map(n => gen_step.array_with_size(n))
+  let gen = @cqc.int_range(1, 8, inclusive=false).flat_map(n => {
+    gen_step.array_with_size(n)
+  })
   @qc.quick_check(
     @qc.forall(gen, steps => {
       try {
@@ -331,13 +335,13 @@ test "prop: folding next_run matches PlaybackState::commit_pending and sounding_
 ///|
 test "prop: prepare_acceptance enforces material_limit without mutating state and matches next_run on install" {
   let grid = test_grid()
-  let gen = @cqc.int_range(0, 1).flat_map(has_initial => {
-    @cqc.int_range(1, 4).flat_map(period1 => {
-      @cqc.int_range(1, 4).flat_map(period2 => {
-        @cqc.int_range(0, 1).flat_map(b1 => {
-          @cqc.int_range(0, 1).flat_map(b2 => {
-            @cqc.int_range(0, 12).flat_map(now_q => {
-              @cqc.int_range(0, 4).map(limit => {
+  let gen = @cqc.int_range(0, 1, inclusive=false).flat_map(has_initial => {
+    @cqc.int_range(1, 4, inclusive=false).flat_map(period1 => {
+      @cqc.int_range(1, 4, inclusive=false).flat_map(period2 => {
+        @cqc.int_range(0, 1, inclusive=false).flat_map(b1 => {
+          @cqc.int_range(0, 1, inclusive=false).flat_map(b2 => {
+            @cqc.int_range(0, 12, inclusive=false).flat_map(now_q => {
+              @cqc.int_range(0, 4, inclusive=false).map(limit => {
                 (
                   has_initial == 1,
                   period1,

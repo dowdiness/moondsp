@@ -782,12 +782,14 @@ fn delays_stay_whole_periods(
 ///|
 test "prop: live edits that change a material's period keep a loop's entry delay a whole number of periods" {
   let grid = test_grid()
-  let gen_edit = @cqc.int_range(1, 40).flat_map(cycles => {
-    @cqc.int_range(1, 40).flat_map(steps => {
-      @cqc.int_range(0, 3000).map(wait => (cycles, steps, wait))
+  let gen_edit = @cqc.int_range(1, 40, inclusive=false).flat_map(cycles => {
+    @cqc.int_range(1, 40, inclusive=false).flat_map(steps => {
+      @cqc.int_range(0, 3000, inclusive=false).map(wait => (cycles, steps, wait))
     })
   })
-  let gen = @cqc.int_range(1, 25).flat_map(n => gen_edit.array_with_size(n))
+  let gen = @cqc.int_range(1, 25, inclusive=false).flat_map(n => {
+    gen_edit.array_with_size(n)
+  })
   @qc.quick_check(
     @qc.forall(gen, edits => {
       delays_stay_whole_periods(grid, edits) catch {
@@ -839,11 +841,13 @@ fn moving_song(start : Int32, period : Int32) -> PlaybackSnapshot raise {
 
 ///|
 test "prop: an occurrence moved after any earlier edit plays from its new start as a fresh one does" {
-  let gen = @cqc.int_range(1, 4).flat_map(before => {
-    @cqc.int_range(1, 4).flat_map(after => {
-      @cqc.int_range(1, 16).flat_map(edit => {
-        @cqc.int_range(0, 16).flat_map(wait => {
-          @cqc.int_range(0, 3).map(later => (before, after, edit, wait, later))
+  let gen = @cqc.int_range(1, 4, inclusive=false).flat_map(before => {
+    @cqc.int_range(1, 4, inclusive=false).flat_map(after => {
+      @cqc.int_range(1, 16, inclusive=false).flat_map(edit => {
+        @cqc.int_range(0, 16, inclusive=false).flat_map(wait => {
+          @cqc.int_range(0, 3, inclusive=false).map(later => {
+            (before, after, edit, wait, later)
+          })
         })
       })
     })

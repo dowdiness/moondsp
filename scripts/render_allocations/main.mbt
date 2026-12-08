@@ -1,9 +1,4 @@
 ///|
-fn main {
-
-}
-
-///|
 fn context(samples? : @dsp.SampleStore) -> @dsp.DspContext {
   @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
@@ -78,6 +73,7 @@ fn stereo(
 }
 
 ///|
+#export_name("render_every_node_kind")
 pub fn render_every_node_kind(blocks : Int32) -> Double {
   let store = @dsp.SampleStore(entries=1, max_length=4096, capacity=4096)
   let waveform = FixedArray::makei(4096, i => {
@@ -202,6 +198,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
 }
 
 ///|
+#export_name("render_feedback")
 pub fn render_feedback(blocks : Int32) -> Double {
   let context = context()
   let dsp = mono(
@@ -232,6 +229,7 @@ pub fn render_feedback(blocks : Int32) -> Double {
 }
 
 ///|
+#export_name("render_hot_swap")
 pub fn render_hot_swap(blocks : Int32) -> Double {
   let context = context()
   let sine = [
@@ -314,6 +312,7 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
 
 ///|
 /// Every block reads each output through a view a stored reader gives.
+#export_name("read_outputs")
 pub fn read_outputs(blocks : Int32) -> Double {
   let context = context()
   let outputs = outputs(context)
@@ -339,6 +338,7 @@ pub fn read_outputs(blocks : Int32) -> Double {
 }
 
 ///|
+#export_name("tick_demo")
 pub fn tick_demo(calls : Int32) -> Double {
   let source = @dsp.DemoSource(try! @dsp.SampleRate(48000.0))
   let mut sum = 0.0
@@ -380,6 +380,7 @@ fn slot(dsp : @graph.Dsp[Int32], key : Int32) -> @graph.ControlSlot {
 }
 
 ///|
+#export_name("keyed_set")
 pub fn keyed_set(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
@@ -427,6 +428,7 @@ fn filtered(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
 ///|
 /// Every other block writes a cutoff above Nyquist, which the graph rejects,
 /// and sets a key it does not bind.
+#export_name("keyed_set_rejected")
 pub fn keyed_set_rejected(blocks : Int32) -> Double {
   let context = context()
   let dsp = filtered(context)
@@ -452,6 +454,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
 }
 
 ///|
+#export_name("keyed_set_all")
 pub fn keyed_set_all(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
@@ -470,6 +473,7 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
 
 ///|
 /// A batch of two slots staged again every block with changing values.
+#export_name("keyed_batch_changing")
 pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
@@ -564,6 +568,7 @@ fn onset_pool(context : @dsp.DspContext) -> @voice.VoicePool {
 ///|
 /// A pool whose notes gate their envelope: every block starts a note with a
 /// new pitch and cutoff, renders, releases it and renders again.
+#export_name("voice_onsets")
 pub fn voice_onsets(notes : Int32) -> Double {
   let context = context()
   let pool = onset_pool(context)
@@ -593,6 +598,7 @@ pub fn voice_onsets(notes : Int32) -> Double {
 /// `voice_onsets`, but every other note's cutoff lies above Nyquist: the
 /// pool rejects it, starts nothing, and is asked to release the last note's
 /// handle again.
+#export_name("voice_onsets_rejected")
 pub fn voice_onsets_rejected(notes : Int32) -> Double {
   let context = context()
   let pool = onset_pool(context)
@@ -690,6 +696,7 @@ fn held_pool(context : @dsp.DspContext) -> @voice.VoicePool {
 /// Every block a note with a new pitch, attack and hold starts and resolves
 /// its gate in one call, as the scheduler does, renders, releases and renders
 /// again.
+#export_name("voice_held_onsets")
 pub fn voice_held_onsets(notes : Int32) -> Double {
   let context = context()
   let pool = held_pool(context)
@@ -739,6 +746,7 @@ fn sounding_voices(
 /// Three sounding voices take a batch of pitch and cutoff staged again every
 /// block with changing values: one voice alone, then all three through a
 /// selection chosen again every block.
+#export_name("voice_controls")
 pub fn voice_controls(blocks : Int32) -> Double {
   let context = context()
   let pool = onset_pool(context)
@@ -775,6 +783,7 @@ pub fn voice_controls(blocks : Int32) -> Double {
 ///|
 /// `voice_controls`, but every batch is refused: every other one writes the
 /// gate, the rest a cutoff above Nyquist, and a stale handle is chosen.
+#export_name("voice_controls_rejected")
 pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let context = context()
   let template = onset_template()
@@ -858,6 +867,7 @@ fn frames() -> @transport.BlockFrames {
 
 ///|
 /// Sequencing alone, with a `Double` payload: no voice, no control.
+#export_name("transport_steps")
 pub fn transport_steps(blocks : Int32) -> Double {
   let sequencer = sequencer(i => i.to_double() + 0.5)
   let frames = frames()
@@ -875,6 +885,7 @@ pub fn transport_steps(blocks : Int32) -> Double {
 /// `transport_steps` with a step edited every block, between blocks and while
 /// onsets are unread, and other steps played every 32 blocks, from values
 /// made before playing.
+#export_name("transport_edits")
 pub fn transport_edits(blocks : Int32) -> Double {
   let edited = steps(
     [
@@ -921,6 +932,7 @@ priv struct Accent {
 
 ///|
 /// `transport_steps` with a struct payload.
+#export_name("transport_struct_steps")
 pub fn transport_struct_steps(blocks : Int32) -> Double {
   let sequencer = sequencer(i => { level: i.to_double() / 64.0, pitch: 220.0, })
   let frames = frames()
@@ -973,6 +985,7 @@ fn demo(
 
 ///|
 /// The graph-free step-hits demo: a sequencer restarting one voice.
+#export_name("transport_hits")
 pub fn transport_hits(blocks : Int32) -> Double {
   let context = context()
   let (_, _, table) = demo_hits(context.sample_rate())
@@ -990,6 +1003,7 @@ pub fn transport_hits(blocks : Int32) -> Double {
 ///|
 /// `transport_hits` with a step edited every block, other steps played every
 /// 32 blocks and the tempo changed every 50, from values made before playing.
+#export_name("transport_hits_edited")
 pub fn transport_hits_edited(blocks : Int32) -> Double {
   let context = context()
   let (low, high, table) = demo_hits(context.sample_rate())

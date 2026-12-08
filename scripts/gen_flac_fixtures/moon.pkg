@@ -4,7 +4,6 @@
 //   NEW_MOON_MOD=0 moon run scripts/gen_flac_fixtures --target native
 // Imports no moondsp package, so its expected values do not come from codec/flac.
 import {
-  "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
 }

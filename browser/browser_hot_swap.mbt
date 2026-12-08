@@ -19,6 +19,7 @@ let compiled_hot_swap : GraphSlot[@moondsp.DspHotSwap[String]] = GraphSlot(compi
 
 ///|
 /// Initialize the browser proof graph that runs through `DspHotSwap`.
+#export_name("init_compiled_hot_swap_graph")
 pub fn init_compiled_hot_swap_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -36,6 +37,7 @@ pub fn init_compiled_hot_swap_graph(
 
 ///|
 /// Queue the fixed browser hot-swap replacement graph.
+#export_name("queue_compiled_hot_swap")
 pub fn queue_compiled_hot_swap() -> Bool {
   let ctx = match compiled_hot_swap.context.val {
     Some(c) => c
@@ -68,6 +70,7 @@ pub fn queue_compiled_hot_swap() -> Bool {
 
 ///|
 /// Run one render quantum through the browser proof `DspHotSwap` graph.
+#export_name("process_compiled_hot_swap_block")
 pub fn process_compiled_hot_swap_block(
   sample_rate : Double,
   block_size : Int32,
@@ -86,6 +89,7 @@ pub fn process_compiled_hot_swap_block(
 
 ///|
 /// Read one sample from the most recent hot-swap browser output block.
+#export_name("compiled_hot_swap_output_sample")
 pub fn compiled_hot_swap_output_sample(index : Int32) -> Double {
   match compiled_hot_swap.graph.val {
     Some(hot_swap) => @slot.checked_sample(index, hot_swap.left())

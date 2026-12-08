@@ -80,6 +80,7 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
 
 ///|
 /// Initialize the browser proof graph that runs through a stereo `Dsp`.
+#export_name("init_compiled_stereo_graph")
 pub fn init_compiled_stereo_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -94,6 +95,7 @@ pub fn init_compiled_stereo_graph(
 
 ///|
 /// Run one render quantum through the browser proof stereo `Dsp` graph.
+#export_name("process_compiled_stereo_block")
 pub fn process_compiled_stereo_block(
   freq : Double,
   gain : Double,
@@ -137,6 +139,7 @@ pub fn process_compiled_stereo_block(
 
 ///|
 /// Read one sample from the most recent compiled stereo left block.
+#export_name("compiled_stereo_left_sample")
 pub fn compiled_stereo_left_sample(index : Int32) -> Double {
   match compiled_stereo.graph.val {
     Some(proof) => @slot.checked_sample(index, proof.graph.left())
@@ -146,6 +149,7 @@ pub fn compiled_stereo_left_sample(index : Int32) -> Double {
 
 ///|
 /// Read one sample from the most recent compiled stereo right block.
+#export_name("compiled_stereo_right_sample")
 pub fn compiled_stereo_right_sample(index : Int32) -> Double {
   match compiled_stereo.graph.val {
     Some(proof) => @slot.checked_sample(index, proof.graph.right())

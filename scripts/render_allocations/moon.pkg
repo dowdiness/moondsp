@@ -10,32 +10,4 @@ import {
 
 supported_targets = "-all+wasm-gc"
 
-pkgtype(kind: "executable")
-
-options(
-  link: {
-    "wasm-gc": {
-      "exports": [
-        "render_every_node_kind",
-        "render_feedback",
-        "render_hot_swap",
-        "read_outputs",
-        "tick_demo",
-        "keyed_set",
-        "keyed_set_rejected",
-        "keyed_set_all",
-        "keyed_batch_changing",
-        "voice_onsets",
-        "voice_onsets_rejected",
-        "voice_held_onsets",
-        "voice_controls",
-        "voice_controls_rejected",
-        "transport_steps",
-        "transport_edits",
-        "transport_struct_steps",
-        "transport_hits",
-        "transport_hits_edited",
-      ],
-    },
-  },
-)
+pkgtype(kind: "foreign_library")

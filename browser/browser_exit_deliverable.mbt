@@ -59,6 +59,7 @@ let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(
 ///|
 /// Initialize the exit deliverable graph: an LFO-modulated sine carrier
 /// through a low-pass filter.
+#export_name("init_exit_deliverable_graph")
 pub fn init_exit_deliverable_graph(
   sample_rate : Double,
   block_size : Int32,
@@ -89,6 +90,7 @@ fn write_exit_deliverable(
 
 ///|
 /// Set the LFO rate (Hz) for the exit deliverable.
+#export_name("set_exit_deliverable_lfo_rate")
 pub fn set_exit_deliverable_lfo_rate(rate : Double) -> Bool {
   guard exit_deliverable.graph.val is Some(exit) else {
     return set_browser_not_initialized("exit_deliverable.lfo")
@@ -98,6 +100,7 @@ pub fn set_exit_deliverable_lfo_rate(rate : Double) -> Bool {
 
 ///|
 /// Set the filter cutoff (Hz) for the exit deliverable.
+#export_name("set_exit_deliverable_cutoff")
 pub fn set_exit_deliverable_cutoff(cutoff : Double) -> Bool {
   guard exit_deliverable.graph.val is Some(exit) else {
     return set_browser_not_initialized("exit_deliverable.cutoff")
@@ -107,6 +110,7 @@ pub fn set_exit_deliverable_cutoff(cutoff : Double) -> Bool {
 
 ///|
 /// Set the master gain for the exit deliverable.
+#export_name("set_exit_deliverable_gain")
 pub fn set_exit_deliverable_gain(gain : Double) -> Bool {
   guard exit_deliverable.graph.val is Some(exit) else {
     return set_browser_not_initialized("exit_deliverable.gain")
@@ -116,6 +120,7 @@ pub fn set_exit_deliverable_gain(gain : Double) -> Bool {
 
 ///|
 /// Run one render quantum through the exit deliverable graph.
+#export_name("process_exit_deliverable_block")
 pub fn process_exit_deliverable_block(
   sample_rate : Double,
   block_size : Int32,
@@ -133,6 +138,7 @@ pub fn process_exit_deliverable_block(
 
 ///|
 /// Read one sample from the most recent exit deliverable output block.
+#export_name("exit_deliverable_output_sample")
 pub fn exit_deliverable_output_sample(index : Int32) -> Double {
   match exit_deliverable.graph.val {
     Some(exit) => @slot.checked_sample(index, exit.graph.left())

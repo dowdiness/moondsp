@@ -1,13 +1,15 @@
 ///|
 test "prop: a position's line and UTF-16 column are those of the line it falls in" {
   let gen_line = @cqc.elements(["a", " ", "😀", "é", "\""]).flat_map(c => {
-    @cqc.int_range(0, 6).map(n => [ for _ in 0..<n => c ].join(""))
+    @cqc.int_range(0, 6, inclusive=false).map(n => {
+      [ for _ in 0..<n => c ].join("")
+    })
   })
-  let gen = @cqc.int_range(1, 5)
+  let gen = @cqc.int_range(1, 5, inclusive=false)
     .flat_map(count => gen_line.array_with_size(count))
     .flat_map(lines => {
-      @cqc.int_range(0, lines.length()).flat_map(line => {
-        @cqc.int_range(0, lines[line].length() + 1).map(column => {
+      @cqc.int_range(0, lines.length(), inclusive=false).flat_map(line => {
+        @cqc.int_range(0, lines[line].length() + 1, inclusive=false).map(column => {
           (lines, line, column)
         })
       })
@@ -63,13 +65,13 @@ fn gen_report() -> @cqc.Generator[Report] {
     .map(parts => parts.join(""))
   let gen_problem = @cqc.one_of([
     gen_text.flat_map(message => {
-      @cqc.int_range(0, 9000).zip_with3(
-        @cqc.int_range(1, 300),
-        @cqc.int_range(1, 300),
+      @cqc.int_range(0, 9000, inclusive=false).zip_with3(
+        @cqc.int_range(1, 300, inclusive=false),
+        @cqc.int_range(1, 300, inclusive=false),
         (at, line, column) => Problem::Mistake({ at, line, column, }, message),
       )
     }),
-    @cqc.int_range(1, 64).flat_map(depth => {
+    @cqc.int_range(1, 64, inclusive=false).flat_map(depth => {
       let pat_detail : @mini.ExpansionDetail = {
         metric: Events,
         measured: Some(512.0),
@@ -108,7 +110,7 @@ fn gen_report() -> @cqc.Generator[Report] {
   let gen_verdict = @cqc.one_of([
     @cqc.elements([false, true]).zip_with3(
       @cqc.elements([false, true]),
-      @cqc.int_range(1, 1000000),
+      @cqc.int_range(1, 1000000, inclusive=false),
       (as_song, with_warning, n) => {
         let leaf = if with_warning {
           "s(\"bd\").gain(1.5)"
@@ -131,11 +133,11 @@ fn gen_report() -> @cqc.Generator[Report] {
     ),
     gen_refusal.map(refusal => Verdict::Refused(refusal)),
   ])
-  @cqc.int_range(1, 200000).zip_with3(@cqc.int_range(1, 65536), gen_verdict, (
-    sample_rate,
-    block_size,
-    verdict,
-  ) => { sample_rate, block_size, verdict, })
+  @cqc.int_range(1, 200000, inclusive=false).zip_with3(
+    @cqc.int_range(1, 65536, inclusive=false),
+    gen_verdict,
+    (sample_rate, block_size, verdict) => { sample_rate, block_size, verdict, },
+  )
 }
 
 ///|

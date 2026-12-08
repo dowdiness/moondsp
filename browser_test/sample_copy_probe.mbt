@@ -10,6 +10,7 @@ let sample_copy_buffer : @ref.Ref[FixedArray[Float]] = Ref(
 ///|
 /// Allocate a zeroed waveform of `length` samples, replacing the previous one.
 /// Returns the length, or -1 when `length` is negative.
+#export_name("sample_copy_reserve")
 pub fn sample_copy_reserve(length : Int32) -> Int32 {
   guard length >= 0 else { return -1 }
   sample_copy_buffer.val = FixedArray::make(length, 0.0)
@@ -18,6 +19,7 @@ pub fn sample_copy_reserve(length : Int32) -> Int32 {
 
 ///|
 /// Write one sample. An index outside the waveform writes nothing.
+#export_name("sample_copy_write")
 pub fn sample_copy_write(index : Int32, value : Float) -> Unit {
   let data = sample_copy_buffer.val
   if index >= 0 && index < data.length() {
@@ -27,6 +29,7 @@ pub fn sample_copy_write(index : Int32, value : Float) -> Unit {
 
 ///|
 /// The sample at `index`, or 0 outside the waveform.
+#export_name("sample_copy_sample")
 pub fn sample_copy_sample(index : Int32) -> Double {
   let data = sample_copy_buffer.val
   if index >= 0 && index < data.length() {
@@ -38,6 +41,7 @@ pub fn sample_copy_sample(index : Int32) -> Double {
 
 ///|
 /// The sum of every sample, so a caller can check the whole copy landed.
+#export_name("sample_copy_checksum")
 pub fn sample_copy_checksum() -> Double {
   let mut sum = 0.0
   for value in sample_copy_buffer.val {
@@ -56,6 +60,7 @@ let sample_store_probe : @ref.Ref[@moondsp.SampleStore] = Ref(
 ///|
 /// Make a store of these sizes, replacing the previous one. Returns its
 /// capacity.
+#export_name("sample_store_create")
 pub fn sample_store_create(
   entries : Int32,
   max_length : Int32,
@@ -86,6 +91,7 @@ let sample_player_probe_context : @ref.Ref[@moondsp.DspContext?] = Ref(None)
 /// compile a sample player of it at `pitch` and `speed`, playing the slice
 /// from `begin` to `end`, at 48 kHz in blocks of 128, for the allocation
 /// audit. Returns 1, or 0 when compiling fails.
+#export_name("sample_player_probe_init")
 pub fn sample_player_probe_init(
   pitch : Double,
   speed : Double,
@@ -149,6 +155,7 @@ pub fn sample_player_probe_init(
 /// Load sample 0 again as a host does: scan the store for the waveform the
 /// player still plays, then register the same sine. Returns 1, or 0 when the
 /// registration fails.
+#export_name("sample_player_probe_reload")
 pub fn sample_player_probe_reload() -> Int32 {
   guard sample_player_probe_store.val is Some((store, sine)) &&
     sample_player_probe_graph.val is Some(graph) else {
@@ -168,6 +175,7 @@ pub fn sample_player_probe_reload() -> Int32 {
 /// Render `blocks` blocks, resetting the graph every `reset_every` blocks
 /// (never when 0), and return the sum of the squares of every rendered
 /// sample, its energy.
+#export_name("sample_player_probe_process")
 pub fn sample_player_probe_process(
   blocks : Int32,
   reset_every : Int32,

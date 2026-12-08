@@ -13,27 +13,10 @@ import {
   "moonbitlang/core/double",
 } for "wbtest"
 
-pkgtype(kind: "executable")
+supported_targets = "-all+js"
+
+pkgtype(kind: "foreign_library")
 
 options(
-  link: {
-    "js": {
-      "format": "esm",
-      "exports": [
-        "create_draft",
-        "player_query_window",
-        "check_draft_within",
-        "draft_state",
-        "edit_draft",
-        "prepare_playback",
-        "locate_onsets",
-        "project_notation",
-        "control_nesting",
-        "vocabulary",
-        "methods_after",
-        "draft_signals",
-        "locate_signals",
-      ],
-    },
-  },
+  link: { "js": { "format": "esm" } },
 )
