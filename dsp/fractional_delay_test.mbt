@@ -63,13 +63,13 @@ test "fractional delay zero delay is passthrough matching DelayLine" {
 }
 
 ///|
-test "fractional delay exact integer offsets match DelayLine" {
+test "fractional delay integer offsets match DelayLine for exactly representable echoes" {
   for delay_len in [0, 1, 2, 4, 8] {
-    let frac = fractional_delay_line(8, delay_len.to_double(), feedback=0.4)
-    let int_line = delay_line(8, delay_len, feedback=0.4)
-    for i in 0..<32 {
+    let frac = fractional_delay_line(8, delay_len.to_double(), feedback=0.5)
+    let int_line = delay_line(8, delay_len, feedback=0.5)
+    for i in 0..<16 {
       let input = if i % 7 == 0 { 1.0 } else if i % 5 == 0 { -0.5 } else { 0.0 }
-      assert_true((frac.tick(input) - int_line.tick(input)).abs() < 1.0e-12)
+      assert_eq(frac.tick(input), int_line.tick(input))
     }
   }
 }
@@ -434,7 +434,7 @@ fn physical_fractional_tick(
 }
 
 ///|
-test "property: integer fractional delay matches DelayLine across capacities and feedback" {
+test "property: integer offsets follow each delay's stored history across feedback and reset" {
   @qc.quick_check_fn((input : (UInt32, UInt32, UInt32, Array[Int32])) => {
     let (raw_cap, raw_delay, raw_fb, raw_samples) = input
     let capacity = (raw_cap % 16U).reinterpret_as_int() + 1
@@ -450,6 +450,8 @@ test "property: integer fractional delay matches DelayLine across capacities and
       @dsp.FractionalDelaySamples::or_abort(delay_len.to_double(), capacity~),
       feedback=fb,
     )
+    let int_ref = new_physical_delay_reference(delay_len, feedback)
+    let frac_ref = new_physical_fractional_reference(capacity, feedback)
     let limit = if raw_samples.length() > 48 {
       48
     } else {
@@ -459,12 +461,15 @@ test "property: integer fractional delay matches DelayLine across capacities and
       let x = (raw_samples[i] % 1000).to_double() / 1000.0
       let y_int = int_line.tick(x)
       let y_frac = frac_line.tick(x)
-      if (y_int - y_frac).abs() >= 1.0e-12 {
+      if y_int != physical_reference_tick(int_ref, x) ||
+        y_frac != physical_fractional_tick(frac_ref, x, delay_len.to_double()) {
         return false
       }
       if i == limit / 2 {
         int_line.reset()
         frac_line.reset()
+        physical_reference_reset(int_ref)
+        frac_ref.history = []
       }
     }
     true

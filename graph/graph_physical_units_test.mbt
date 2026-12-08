@@ -19,7 +19,7 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
     false,
     ctx,
   )
-  let input = []
+  let history = []
   for _ in 0..<6 {
     if gen.next(2) == 0 {
       level = gen.between(-1.0, 1.0)
@@ -33,11 +33,16 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
     }
     let shift = (delay * rate).round().to_int()
     for sample in (rig.block)() {
-      input.push(level)
-      let at = input.length() - 1 - shift
-      guard sample == (if at >= 0 { input[at] } else { 0.0 }) else {
-        return false
+      history.push(Float::from_double(level))
+      let at = history.length() - 1 - shift
+      let expected = if shift == 0 {
+        level
+      } else if at >= 0 {
+        history[at].to_double()
+      } else {
+        0.0
       }
+      guard sample == expected else { return false }
     }
   }
   true

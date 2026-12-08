@@ -348,42 +348,9 @@ match stage:
 
 ### 2.4 Delay Line
 
-A circular buffer with a read pointer trailing the write pointer.
+[DelayLine](../dsp/delay.mbt) stores one binary32 (`Float`) sample per ring slot. For a positive delay it reads the old slot before writing, widening the delayed sample to `Double` (or returning silence for unwritten history). It computes `input + delayed * feedback` in `Double` and rounds once when writing the result to the ring. Writes do not clip: values outside the finite binary32 range can overflow to infinity and propagate through feedback.
 
-```moonbit
-struct DelayLine {
-  buffer : FixedArray[Double]  // length = max_delay_samples
-  mut write_pos : Int
-  delay_samples : Int
-}
-
-fn DelayLine(max_delay_samples : Int) -> DelayLine {
-  {
-    buffer: FixedArray::make(max_delay_samples, 0.0),
-    write_pos: 0,
-    delay_samples: max_delay_samples,
-  }
-}
-
-fn DelayLine::process(self : DelayLine, input : Double) -> Double {
-  // Write input
-  self.buffer[self.write_pos] = input
-  // Read from delay_samples ago
-  let read_pos = self.write_pos - self.delay_samples
-  let read_pos = if read_pos < 0 {
-    read_pos + self.buffer.length()
-  } else {
-    read_pos
-  }
-  let output = self.buffer[read_pos]
-  // Advance write pointer
-  self.write_pos = self.write_pos + 1
-  if self.write_pos >= self.buffer.length() {
-    self.write_pos = 0
-  }
-  output
-}
-```
+A zero-sample delay returns the original `Double` input unchanged but stores its binary32 value for later delay changes. Reset invalidates the history without changing the delay or feedback setting.
 
 For fractional delay (sub-sample precision), use linear interpolation between adjacent samples.
 

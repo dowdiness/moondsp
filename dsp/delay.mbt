@@ -5,7 +5,7 @@
 /// audible. Unwritten indices read as silence even if the physical buffer
 /// still holds older values.
 pub struct DelayLine {
-  priv buffer : FixedArray[Double]
+  priv buffer : FixedArray[Float]
   priv mut write_pos : Int32
   // Before the first wrap after construction/reset, only indices below
   // write_pos are valid. Once has_wrapped is true, the whole buffer is valid.
@@ -170,7 +170,7 @@ pub fn DelayLine::reset(self : DelayLine) -> Unit {
 /// Process one input sample and return the delayed output sample.
 pub fn DelayLine::tick(self : DelayLine, input : Double) -> Double {
   if self.delay_samples == 0 {
-    self.buffer[self.write_pos] = input
+    self.buffer[self.write_pos] = Float::from_double(input)
     self.advance_write_pos()
     input
   } else {
@@ -180,11 +180,13 @@ pub fn DelayLine::tick(self : DelayLine, input : Double) -> Double {
       self.buffer.length(),
     )
     let output = if self.has_wrapped || read_pos < self.write_pos {
-      self.buffer[read_pos]
+      self.buffer[read_pos].to_double()
     } else {
       0.0
     }
-    self.buffer[self.write_pos] = input + output * self.feedback
+    self.buffer[self.write_pos] = Float::from_double(
+      input + output * self.feedback,
+    )
     self.advance_write_pos()
     output
   }
