@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Fail when a call reachable from a `Sequencer`, `StepCursor`, `Steps`, or
-`Clock` method other than their constructors can allocate, in the generated
-native C of scripts/native_render_allocations.
+"""Fail when a call reachable from audited render-path types (`Sequencer`,
+`StepCursor`, `Steps`, `Clock`, `BandLimitedOscillator`, or
+`FractionalDelayLine`) other than their constructors can allocate, in the
+generated native C of scripts/native_render_allocations.
 
 Every call reachable from those methods, on every path and for every payload
 type the probe plays, must be a MoonBit function of the program or one of
@@ -15,12 +16,28 @@ import subprocess
 import sys
 
 PACKAGE = "scripts/native_render_allocations"
-# A type's methods, by the length-prefixed names of the type and its constructor.
+# Audited types by (length-prefixed package, length-prefixed type, excluded symbols).
+# Constructors allocate by design; FractionalDelayLine::set_delay_samples calls
+# abort() on capacity mismatch (which emits moonbit_eprintln).
 TYPES = (
-    ("9Sequencer", "9Sequencer9Sequencer"),
-    ("10StepCursor", "10StepCursor10StepCursor"),
-    ("5Steps", "5Steps5Steps"),
-    ("5Clock", "5Clock8at__start"),
+    ("9transport", "9Sequencer", ("9Sequencer9Sequencer",)),
+    ("9transport", "10StepCursor", ("10StepCursor10StepCursor",)),
+    ("9transport", "5Steps", ("5Steps5Steps",)),
+    ("9transport", "5Clock", ("5Clock9at__start",)),
+    (
+        "3dsp",
+        "21BandLimitedOscillator",
+        ("21BandLimitedOscillator21BandLimitedOscillator",),
+    ),
+    (
+        "3dsp",
+        "19FractionalDelayLine",
+        (
+            "19FractionalDelayLine27FractionalDelayLine_2einner",
+            "19FractionalDelayLine19FractionalDelayLine",
+            "19FractionalDelayLine19set__delay__samples",
+        ),
+    ),
 )
 METHODS = (
     "begin__block",
@@ -43,8 +60,40 @@ METHODS = (
     "at",
     "set",
     "publish",
+    "tick__saw",
+    "tick__square",
+    "tick__pulse",
+    "tick__waveform",
+    "process__saw",
+    "process__square",
+    "process__pulse",
+    "process__waveform",
+    "phase",
+    "copy__state__from",
+    "read",
+    "write",
+    "tick",
+    "tick__with__delay",
+    "process",
+    "process__modulated",
+    "set__feedback",
+    "delay__samples",
+    "feedback",
+    "max__delay__samples",
 )
-REQUIRED = ("begin__block", "next__onset", "next__step", "set")
+REQUIRED = (
+    "begin__block",
+    "next__onset",
+    "next__step",
+    "set",
+    "tick__waveform",
+    "process__waveform",
+    "process__pulse",
+    "read",
+    "tick__with__delay",
+    "process",
+    "process__modulated",
+)
 
 NON_ALLOCATING = {
     "Moonbit_array_length",
@@ -54,6 +103,7 @@ NON_ALLOCATING = {
     "moonbit_decref",
     "moonbit_incref_cycle_free",
     "moonbit_decref_cycle_free",
+    "fabs",
 }
 
 C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
@@ -98,9 +148,9 @@ def main():
     functions = bodies(source)
     aliases = dict(ALIAS.findall(source))
     def method(name):
-        for owner, constructor in TYPES:
-            match = re.search(rf"transport{owner}\d+(\w+?)G", name)
-            if match and constructor not in name:
+        for pkg, owner, excluded in TYPES:
+            match = re.search(rf"{pkg}{owner}\d+(\w+?)(?:_2einner)?(?:G|$)", name)
+            if match and not any(skip in name for skip in excluded):
                 return match.group(1)
         return None
 
@@ -132,7 +182,8 @@ def main():
     for call in sorted(set(offending)):
         print(f"  {call}")
     print(
-        f"{len(roots)} Sequencer, StepCursor, Steps and Clock functions: "
+        f"{len(roots)} Sequencer, StepCursor, Steps, Clock, "
+        f"BandLimitedOscillator and FractionalDelayLine functions: "
         f"{'may allocate' if offending else 'ok'}"
     )
     sys.exit(1 if offending else 0)
