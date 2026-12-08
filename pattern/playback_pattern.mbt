@@ -219,7 +219,10 @@ fn[A] on_playback_clock(
 ) -> Event[A]? {
   match within {
     Some(within) =>
-      event.checked_placed(within).bind(placed => placed.checked_placed(at))
+      match event.checked_placed(within) {
+        Some(placed) => placed.checked_placed(at)
+        None => None
+      }
     None => event.checked_placed(at)
   }
 }

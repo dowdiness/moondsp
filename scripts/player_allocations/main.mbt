@@ -31,10 +31,21 @@ fn count_signal(
 }
 
 ///|
+pub fn reset_observed() -> Unit {
+  observed.val = 0
+}
+
+///|
+pub fn observed_count() -> Int32 {
+  observed.val
+}
+
+///|
 fn prepare(
   setup : (@player.Player) -> Unit raise,
   expected : (@player.PlayState) -> Bool,
   warm_up~ : Int32 = 64,
+  observe~ : Bool = true,
 ) -> Unit {
   let player = @player.Player(
     @moondsp.DspContext(
@@ -45,8 +56,13 @@ fn prepare(
   ) catch {
     _ => abort("player")
   }
-  player.observe_onsets(Some(count_onset))
-  player.observe_signals(Some(count_signal))
+  if observe {
+    player.observe_onsets(Some(count_onset))
+    player.observe_signals(Some(count_signal))
+  } else {
+    player.observe_onsets(None)
+    player.observe_signals(None)
+  }
   setup(player) catch {
     _ => abort("setup")
   }
@@ -54,6 +70,7 @@ fn prepare(
   prepared.val = Some(player)
   expected_state.val = Some(player.state())
   ignore(render_player(warm_up))
+  observed.val = 0
 }
 
 ///|
@@ -93,6 +110,33 @@ pub fn prepare_ended_song() -> Unit {
 }
 
 ///|
+/// A finite song whose single note has a 10-second release tail following a
+/// time-transformed (`Mapped`) LPF bus signal and a triangle pan signal.
+/// After the song reaches `Ended`, no pattern queries run, while every block
+/// still evaluates `BusSignal::eval` in both `update_follows` and
+/// `observe_followed`. Must construct nothing.
+pub fn prepare_signal_tail() -> Unit {
+  prepare(
+    player => {
+      ignore(
+        player
+        .cue(
+          score(
+            player, "song(bpm(240),section(\"a\",1/4,note(\"60\").lpf(saw.range(200,4000).slow(4)).pan(tri).release(10)),part(\"a1\",\"a\"))",
+          ),
+        )
+        .start(),
+      )
+      while player.state() is Playing {
+        guard player.process() is None else { abort("song fault") }
+      }
+    },
+    state => state is Ended,
+    warm_up=10,
+  )
+}
+
+///|
 pub fn prepare_empty() -> Unit {
   prepare(_ => (), state => state is Empty)
 }
@@ -108,6 +152,46 @@ pub fn prepare_paused() -> Unit {
       player.pause()
     },
     state => state is Paused,
+  )
+}
+
+///|
+pub fn prepare_active_pattern(observe : Int32) -> Unit {
+  let source =
+    #|bpm(240); $: note("C2*8 E2 G2*3").s("bass")
+    #|$: s("bd*4 sd hh*8")
+  prepare(
+    player => ignore(player.cue(score(player, source)).start()),
+    state => state is Playing,
+    warm_up=375,
+    observe=observe != 0,
+  )
+}
+
+///|
+pub fn prepare_active_song(observe : Int32) -> Unit {
+  let source =
+    #|bpm(240); song(section("a", 2, note("C2*4")),
+    #|  section("b", 4, s("bd*4 hh*8")),
+    #|  part("p1", "a"), part("p2", "b"))
+  prepare(
+    player => ignore(player.cue(score(player, source)).start()),
+    state => state is Playing,
+    warm_up=375,
+    observe=observe != 0,
+  )
+}
+
+///|
+pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
+  let source =
+    #|bpm(240); $: note("C2*8").lpf(saw.range(200, 4000).slow(4))
+    #|$: note("G3*4").gain(isaw.range(0, 0.8)).pan(tri)
+  prepare(
+    player => ignore(player.cue(score(player, source)).start()),
+    state => state is Playing,
+    warm_up=375,
+    observe=observe != 0,
   )
 }
 

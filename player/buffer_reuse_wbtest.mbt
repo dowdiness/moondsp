@@ -137,3 +137,22 @@ test "Multi-section song with nested combinators and control buses renders ident
   assert_eq(reused_onsets, fresh_onsets)
   assert_eq(actual_pcm, expected_pcm)
 }
+
+///|
+test "Ended song with long release still observes time-transformed control signals" {
+  let source = "song(bpm(240),section(\"a\",1/4,note(\"60\").lpf(saw.range(200,4000).slow(4)).pan(tri).release(10)),part(\"a1\",\"a\"))"
+  let p = test_player()
+  let mut signals = 0
+  p.observe_signals(Some((_, _, _, _) => signals += 1))
+  ignore(p.cue(compile_mini_score(p, source)).start())
+  while p.state() is Playing {
+    assert_eq(p.process(), None)
+  }
+  assert_eq(p.state(), Ended)
+  ignore(render_pcm_blocks(p, 10))
+  signals = 0
+  let pcm = render_pcm_blocks(p, 200)
+  assert_eq(p.state(), Ended)
+  assert_true(signals > 0)
+  assert_true(pcm.iter().any(s => s.abs() > 0.0001))
+}
