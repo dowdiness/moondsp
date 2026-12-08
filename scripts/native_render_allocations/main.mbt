@@ -167,6 +167,125 @@ fn[T] play_shared(
 }
 
 ///|
+fn probe_bandlimited_osc() -> Double {
+  let sample_rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
+  let ctx = @dsp.DspContext(sample_rate~, block_size=128) catch {
+    _ => abort("ctx")
+  }
+  let output = ctx.make_buffer()
+  let osc = @dsp.BandLimitedOscillator()
+  let backup = @dsp.BandLimitedOscillator()
+  let step_fwd = @dsp.PhaseStep(440.0, sample_rate) catch {
+    _ => abort("step_fwd")
+  }
+  let step_rev = @dsp.PhaseStep(-220.0, sample_rate) catch {
+    _ => abort("step_rev")
+  }
+  let waveforms : Array[@dsp.BandLimitedWaveform] = [Saw, Square, Pulse]
+  let mut sum = 0.0
+  for block in 0..<120 {
+    let step = if block % 3 == 0 { step_rev } else { step_fwd }
+    let pw = @dsp.PulseWidth::clamped(0.1 + (block % 8).to_double() * 0.1)
+    let offset = if block % 4 == 0 { 0.0 } else { 0.125 }
+    sum = sum +
+      osc.tick_saw(step~, phase_offset_turns=offset) +
+      osc.tick_square(step~, phase_offset_turns=offset) +
+      osc.tick_pulse(step~, pulse_width=pw, phase_offset_turns=offset) +
+      osc.tick_waveform(
+        waveform=waveforms[block % 3],
+        step~,
+        pulse_width=pw,
+        phase_offset_turns=offset,
+      )
+    match block % 4 {
+      0 => osc.process_saw(context=ctx, output~, step~)
+      1 => osc.process_square(context=ctx, output~, step~)
+      2 => osc.process_pulse(context=ctx, output~, step~, pulse_width=pw)
+      _ =>
+        osc.process_waveform(
+          context=ctx,
+          output~,
+          waveform=waveforms[block % 3],
+          step~,
+          pulse_width=pw,
+        )
+    }
+    for i in 0..<output.length() {
+      sum = sum + output.get(i)
+    }
+    if block % 16 == 8 {
+      backup.copy_state_from(osc)
+      osc.reset()
+      osc.copy_state_from(backup)
+    }
+    sum = sum + osc.phase()
+  }
+  sum
+}
+
+///|
+fn probe_fractional_delay() -> Double {
+  let sample_rate = @dsp.SampleRate(48000.0) catch { _ => abort("rate") }
+  let ctx = @dsp.DspContext(sample_rate~, block_size=128) catch {
+    _ => abort("ctx")
+  }
+  let buffer = ctx.make_buffer()
+  let mod_delays = ctx.make_buffer()
+  let init_delay = @dsp.FractionalDelaySamples(4.5, capacity=64) catch {
+    _ => abort("delay")
+  }
+  let alt_delay = @dsp.FractionalDelaySamples(12.25, capacity=64) catch {
+    _ => abort("alt_delay")
+  }
+  let fb_a = @dsp.FeedbackAmount::or_abort(0.35)
+  let fb_b = @dsp.FeedbackAmount::or_abort(-0.2)
+  let delay = @dsp.FractionalDelayLine(init_delay, feedback=fb_a)
+  let backup = @dsp.FractionalDelayLine(alt_delay, feedback=fb_b)
+  let mut sum = 0.0
+  for block in 0..<120 {
+    for i in 0..<buffer.length() {
+      let x = ((block * 13 + i) % 31).to_double() * 0.03 - 0.45
+      buffer.set(i, x)
+      mod_delays.set(i, 0.25 + (i % 40).to_double() * 0.75)
+    }
+    let tap = delay.read(1.5 + (block % 20).to_double() * 0.5)
+    delay.write(tap * 0.5 + 0.1)
+    sum = sum +
+      delay.tick(0.25) +
+      delay.tick_with_delay(0.5, 0.0) +
+      delay.tick_with_delay(0.5, 0.4) +
+      delay.tick_with_delay(0.5, 8.75)
+    if block % 2 == 0 {
+      delay.process(ctx, buffer)
+    } else {
+      delay.process_modulated(ctx, buffer, mod_delays.view())
+    }
+    for i in 0..<buffer.length() {
+      sum = sum + buffer.get(i)
+    }
+    if block % 12 == 6 {
+      delay.set_delay_samples(alt_delay)
+      delay.set_feedback(fb_b)
+      if backup.copy_state_from(delay) {
+        sum = sum + 1.0
+      }
+      delay.reset()
+      if delay.copy_state_from(backup) {
+        sum = sum + 1.0
+      }
+    } else if block % 12 == 0 {
+      delay.set_delay_samples(init_delay)
+      delay.set_feedback(fb_a)
+    }
+    sum = sum +
+      delay.delay_samples() +
+      delay.feedback() +
+      delay.max_delay_samples().to_double()
+  }
+  sum
+}
+
+///|
 fn main {
   let ints : Array[Int32?] = [
     for i in 0..<16 => if i % 3 == 0 { Some(i) } else { None }
@@ -205,6 +324,8 @@ fn main {
     play_shared(ints, int_groove, i => i.to_double()) +
     play_shared(sounds, sound_groove, weight) +
     play_shared(doubles, double_groove, d => d) +
-    play_shared(accents, accent_groove, a => a.level),
+    play_shared(accents, accent_groove, a => a.level) +
+    probe_bandlimited_osc() +
+    probe_fractional_delay(),
   )
 }

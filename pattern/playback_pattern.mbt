@@ -9,22 +9,22 @@ pub struct PlaybackPattern[A] {
 
 ///|
 priv enum PlaybackMaterial[A] {
-  Untracked(UntrackedPatternSnapshot[A])
-  Tracked(TrackedPatternSnapshot[A])
+  Untracked(UntrackedPatternSnapshot[A], Array[Event[ScopedValue[A, Unit]]])
+  Tracked(TrackedPatternSnapshot[A], Array[Event[ScopedValue[A, EventOrigin]]])
 }
 
 ///|
 pub fn[A] UntrackedPatternSnapshot::playback(
   self : UntrackedPatternSnapshot[A],
 ) -> PlaybackPattern[A] {
-  { material: Untracked(self), }
+  { material: Untracked(self, []), }
 }
 
 ///|
 pub fn[A] TrackedPatternSnapshot::playback(
   self : TrackedPatternSnapshot[A],
 ) -> PlaybackPattern[A] {
-  { material: Tracked(self), }
+  { material: Tracked(self, []), }
 }
 
 ///|
@@ -32,8 +32,8 @@ pub fn[A] TrackedPatternSnapshot::playback(
 /// `Pat::entries` order.
 pub fn[A] PlaybackPattern::entries(self : PlaybackPattern[A]) -> Array[Pat[A]] {
   match self.material {
-    Untracked(snapshot) => snapshot.pat().entries()
-    Tracked(snapshot) => snapshot.pat().entries()
+    Untracked(snapshot, _) => snapshot.pat().entries()
+    Tracked(snapshot, _) => snapshot.pat().entries()
   }
 }
 
@@ -100,8 +100,9 @@ pub fn[A : WithControls] PlaybackPattern::entered(
   delay : @time.Rational,
 ) -> PlaybackPattern[A] {
   match self.material {
-    Untracked(snapshot) => { material: Untracked(snapshot.entered(delay)), }
-    Tracked(snapshot) => { material: Tracked(snapshot.entered(delay)), }
+    Untracked(snapshot, _) =>
+      { material: Untracked(snapshot.entered(delay), []), }
+    Tracked(snapshot, _) => { material: Tracked(snapshot.entered(delay), []), }
   }
 }
 
@@ -145,9 +146,13 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
     None => arc
   }
   match self.material {
-    Untracked(snapshot) =>
+    Untracked(snapshot, scratch) =>
       if snapshot.entry_sourced.get(index) is Some(entry) {
-        for raw in entry.source.query(arc) {
+        let base = scratch.length()
+        entry.source.query_into(arc, scratch)
+        let end = scratch.length()
+        for i in base..<end {
+          let raw = scratch[i]
           if onsets_only {
             guard raw.whole is Some(whole) && window.contains(whole.begin) else {
               continue
@@ -177,10 +182,15 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
           }
           out.push(each(placed_event, value.scope, placed_controls, None))
         }
+        scratch.truncate(base)
       }
-    Tracked(snapshot) =>
+    Tracked(snapshot, scratch) =>
       if snapshot.entry_sourced.get(index) is Some(entry) {
-        for raw in entry.source.query(arc) {
+        let base = scratch.length()
+        entry.source.query_into(arc, scratch)
+        let end = scratch.length()
+        for i in base..<end {
+          let raw = scratch[i]
           if onsets_only {
             guard raw.whole is Some(whole) && window.contains(whole.begin) else {
               continue
@@ -196,6 +206,7 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry_into(
             each(placed_event, event.scope, placed_controls, Some(event)),
           )
         }
+        scratch.truncate(base)
       }
   }
 }

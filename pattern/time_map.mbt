@@ -332,7 +332,11 @@ fn[A] append_mapped_events(
     checked_map_span(piece, a, b) is Some(child_span) else {
     return
   }
-  for ev in child.query(child_span) {
+  let base = result.length()
+  child.query_into(child_span, result)
+  let mut write = base
+  for i in base..<result.length() {
+    let ev = result[i]
     guard checked_map_span(ev.part, back_a, back_b) is Some(part) else {
       continue
     }
@@ -344,21 +348,23 @@ fn[A] append_mapped_events(
         }
       None => None
     }
-    result.push({ whole, part, value: ev.value, })
+    result[write] = { whole, part, value: ev.value, }
+    write += 1
   }
+  result.truncate(write)
 }
 
 ///|
-/// Query `children` through the map: each piece queries its slot's child
-/// over the mapped span, and its events are mapped back. Pieces or events
-/// whose exact rational endpoints overflow `Int64` are skipped rather than
-/// wrapping.
-fn[A] TimeMap::query(
+/// Query `children` through the map directly into `result`: each piece queries
+/// its slot's child over the mapped span, and its events are mapped back in
+/// place. Pieces or events whose exact rational endpoints overflow `Int64` are
+/// skipped rather than wrapping.
+fn[A] TimeMap::query_into(
   self : TimeMap,
   children : Array[Pat[A]],
   arc : TimeSpan,
-) -> Array[Event[A]] {
-  let result : Array[Event[A]] = []
+  result : Array[Event[A]],
+) -> Unit {
   match self {
     Affine(a, b) => append_mapped_events(result, children[0], arc, a, b)
     MirrorCycles => {
@@ -411,7 +417,6 @@ fn[A] TimeMap::query(
       }
     }
   }
-  result
 }
 
 ///|

@@ -183,6 +183,7 @@ pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
 pub fn[A] Pat::pure(A, content? : String) -> Self[A]
 pub fn[A] Pat::query(Self[A], TimeSpan) -> Array[Event[A]]
+pub fn[A] Pat::query_into(Self[A], TimeSpan, Array[Event[A]]) -> Unit
 pub fn[A] Pat::rev(Self[A]) -> Self[A]
 pub fn[A] Pat::same_content(Self[A], Self[A]) -> Bool
 pub fn[A : WithControls] Pat::select_control(Self[A], @control.Control, value? : Double) -> Self[A]
