@@ -16,6 +16,34 @@ test "sine oscillator accumulates phase correctly" {
 }
 
 ///|
+test "property: a slow LFO tracks elapsed time in either direction" {
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
+    let (a, b, c) = input
+    let hz = [22050.0, 44100.0, 48000.0, 96000.0][(a % 4).reinterpret_as_int()]
+    let rate = @dsp.SampleRate(hz)
+    // Start in the upper half of a turn, where a binary32 accumulator
+    // can lose a whole 1 mHz step. Stay away from wraparound.
+    let start = 0.5 + (b % 128).reinterpret_as_int().to_double() / 512.0
+    let osc = @dsp.Oscillator()
+    ignore(
+      osc.tick_waveform(
+        waveform=Saw,
+        step=@dsp.PhaseStep((start - 1.0) * hz, rate),
+      ),
+    )
+    let freq = if c % 2 == 0 { 0.001 } else { -0.001 }
+    let frames = 1 + (c % 509).reinterpret_as_int()
+    let step = @dsp.PhaseStep(freq, rate)
+    for _ in 0..<frames {
+      ignore(osc.tick_waveform(waveform=Saw, step~))
+    }
+    let travel = freq * frames.to_double() / hz
+    // ADR-0042 study: at 1 mHz allow 0.0001 turn per 0.01 turn of travel.
+    assert_true((osc.phase() - start - travel).abs() <= travel.abs() * 0.01)
+  })
+}
+
+///|
 test "saw oscillator produces distinct output from sine" {
   let osc_sine = @dsp.Oscillator()
   let osc_saw = @dsp.Oscillator()

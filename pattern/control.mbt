@@ -12,8 +12,11 @@ pub impl Show for ControlMap with fn output(self, logger) {
 }
 
 ///|
+let empty_control_map : ControlMap = { values: Map([]), }
+
+///|
 pub fn ControlMap::empty() -> ControlMap {
-  { values: Map([]), }
+  empty_control_map
 }
 
 ///|
@@ -59,6 +62,12 @@ pub fn ControlMap::set(
 ///|
 /// Return a new control map with the other values overriding self.
 pub fn ControlMap::merge(self : ControlMap, other : ControlMap) -> ControlMap {
+  if self.values.is_empty() {
+    return other
+  }
+  if other.values.is_empty() {
+    return self
+  }
   let result = self.entries()
   other.values.each(fn(k, v) { result[k] = v })
   { values: result, }
@@ -262,19 +271,12 @@ fn[A, B] merge_at_onset_kernel(
         let mut merged = ae.value
         if onset < arc.begin {
           let onset_base = onset_scratch.length()
-          match
-            arc.begin
-            .checked_sub(onset)
-            .bind(back => {
-              arc.end_
-              .checked_sub(arc.begin)
-              .bind(dur => {
-                let width = if back < dur { back } else { dur }
-                onset.checked_add(width)
-              })
-            }) {
-            Some(end_) => b.query_into(TimeSpan(onset, end_), onset_scratch)
-            None => ()
+          if arc.begin.checked_sub(onset) is Some(back) &&
+            arc.end_.checked_sub(arc.begin) is Some(dur) {
+            let width = if back < dur { back } else { dur }
+            if onset.checked_add(width) is Some(end_) {
+              b.query_into(TimeSpan(onset, end_), onset_scratch)
+            }
           }
           let onset_end = onset_scratch.length()
           // Each step of the fold below is work admission bounds (ADR-0039).

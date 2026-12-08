@@ -1,0 +1,34 @@
+///|
+// Append to the pinned graph/graph_benchmark.mbt in a disposable tree.
+test "bench/study/static_pm" (b : @bench.T) {
+  for hz in [22050.0, 44100.0, 48000.0, 96000.0] {
+    let rate = @dsp.SampleRate(hz)
+    let mod_step = @dsp.PhaseStep(660.0, rate)
+    let car_step = @dsp.PhaseStep(220.0, rate)
+    for n in [64, 256] {
+      let ctx = @dsp.DspContext(sample_rate=rate, block_size=n)
+      let modulator = @dsp.Oscillator()
+      let carrier = @dsp.Oscillator()
+      let out = @dsp.AudioBuffer::filled(n)
+      let doc = build_bench_two_operator_nodes(true)
+      let g = Dsp::compile(bench_unbound(AnalyzedGraph::analyze(doc)), ctx)
+      g.process(ctx)
+      for i in 0..<n {
+        let offset = 0.3 * modulator.tick(step=mod_step)
+        let sample = carrier.tick(step=car_step, phase_offset_turns=offset) + offset
+        assert_true((sample - g.left().get(i)).abs() < 1.0e-12)
+      }
+      b.bench(name="direct/\{hz}/\{n}", () => {
+        for i in 0..<n {
+          let offset = 0.3 * modulator.tick(step=mod_step)
+          out.set(i, carrier.tick(step=car_step, phase_offset_turns=offset) + offset)
+        }
+        b.keep(out.get(n-1))
+      })
+      b.bench(name="graph/\{hz}/\{n}", () => {
+        g.process(ctx)
+        b.keep(g.left().get(n-1))
+      })
+    }
+  }
+}

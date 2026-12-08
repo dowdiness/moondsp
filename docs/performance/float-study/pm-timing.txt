@@ -1,0 +1,80 @@
+[native]
+double
+two_operators_unmodulated/64     1.89 µs ±   4.75 ns     1.88 µs …   1.89 µs  in 10 ×  51677 runs
+two_operators_unmodulated/128    3.56 µs ±  13.19 ns     3.55 µs …   3.58 µs  in 10 ×  27794 runs
+two_operators_unmodulated/256    7.17 µs ±  94.13 ns     7.06 µs …   7.33 µs  in 10 ×  14145 runs
+two_operators_modulated/64       2.28 µs ± 240.94 ns     2.08 µs …   2.73 µs  in 10 ×  37581 runs
+two_operators_modulated/128      4.15 µs ± 299.85 ns     3.90 µs …   4.65 µs  in 10 ×  25414 runs
+two_operators_modulated/256      7.88 µs ± 545.13 ns     7.56 µs …   9.40 µs  in 10 ×  12805 runs
+self_modulated/64                2.96 µs ±  54.29 ns     2.89 µs …   3.03 µs  in 10 ×  33138 runs
+self_modulated/128               6.10 µs ± 264.49 ns     5.87 µs …   6.70 µs  in 10 ×  15251 runs
+self_modulated/256              12.04 µs ± 237.30 ns    11.61 µs …  12.28 µs  in 10 ×   8197 runs
+lanes32
+two_operators_unmodulated/64     1.77 µs ±  16.88 ns     1.75 µs …   1.79 µs  in 10 ×  56997 runs
+two_operators_unmodulated/128    3.44 µs ±  15.19 ns     3.42 µs …   3.48 µs  in 10 ×  28648 runs
+two_operators_unmodulated/256    6.99 µs ±  79.88 ns     6.89 µs …   7.11 µs  in 10 ×  14410 runs
+two_operators_modulated/64       1.97 µs ±  26.97 ns     1.95 µs …   2.02 µs  in 10 ×  41267 runs
+two_operators_modulated/128      3.90 µs ±  41.44 ns     3.84 µs …   3.95 µs  in 10 ×  25464 runs
+two_operators_modulated/256      7.80 µs ±  89.62 ns     7.66 µs …   7.95 µs  in 10 ×  12619 runs
+self_modulated/64                3.12 µs ±  19.99 ns     3.10 µs …   3.15 µs  in 10 ×  32218 runs
+self_modulated/128               6.17 µs ±  87.12 ns     6.06 µs …   6.29 µs  in 10 ×  16069 runs
+self_modulated/256              12.26 µs ± 170.62 ns    12.07 µs …  12.56 µs  in 10 ×   7988 runs
+[js]
+double
+two_operators_unmodulated/64     3.71 µs ± 652.71 ns     3.35 µs …   5.45 µs  in 10 ×  27241 runs
+two_operators_unmodulated/128    9.61 µs ±   2.00 µs     6.93 µs …  12.95 µs  in 10 ×   7878 runs
+two_operators_unmodulated/256   19.97 µs ±   5.27 µs    13.67 µs …  27.45 µs  in 10 ×   7084 runs
+two_operators_modulated/64       5.38 µs ±   1.39 µs     3.72 µs …   7.40 µs  in 10 ×  13775 runs
+two_operators_modulated/128      8.04 µs ±   1.69 µs     7.20 µs …  12.79 µs  in 10 ×  13616 runs
+two_operators_modulated/256     21.19 µs ±   9.64 µs    14.65 µs …  40.11 µs  in 10 ×   6253 runs
+self_modulated/64                5.53 µs ± 406.80 ns     5.34 µs …   6.68 µs  in 10 ×  12327 runs
+self_modulated/128              13.09 µs ±   3.17 µs    10.54 µs …  18.37 µs  in 10 ×   6866 runs
+self_modulated/256              23.77 µs ±   5.20 µs    20.92 µs …  36.57 µs  in 10 ×   2895 runs
+lanes32
+two_operators_unmodulated/64     3.88 µs ± 121.23 ns     3.75 µs …   4.11 µs  in 10 ×  25397 runs
+two_operators_unmodulated/128    8.30 µs ± 680.09 ns     7.57 µs …   9.33 µs  in 10 ×  12578 runs
+two_operators_unmodulated/256   15.98 µs ±   1.03 µs    15.06 µs …  18.18 µs  in 10 ×   6544 runs
+two_operators_modulated/64       4.10 µs ± 130.81 ns     4.00 µs …   4.43 µs  in 10 ×  25265 runs
+two_operators_modulated/128      7.96 µs ±  74.43 ns     7.87 µs …   8.10 µs  in 10 ×  12537 runs
+two_operators_modulated/256     15.57 µs ± 130.22 ns    15.33 µs …  15.69 µs  in 10 ×   6532 runs
+self_modulated/64                5.81 µs ± 178.88 ns     5.55 µs …   6.07 µs  in 10 ×  18012 runs
+self_modulated/128              11.07 µs ± 217.01 ns    10.79 µs …  11.48 µs  in 10 ×   9154 runs
+self_modulated/256              21.72 µs ± 269.94 ns    21.21 µs …  22.09 µs  in 10 ×   3899 runs
+[wasm-gc]
+double
+two_operators_unmodulated/64     2.10 µs ±  63.18 ns     2.02 µs …   2.20 µs  in 10 ×  48955 runs
+two_operators_unmodulated/128    4.19 µs ± 179.96 ns     3.97 µs …   4.55 µs  in 10 ×  24196 runs
+two_operators_unmodulated/256    8.22 µs ± 218.56 ns     7.96 µs …   8.54 µs  in 10 ×  12016 runs
+two_operators_modulated/64       2.66 µs ± 104.08 ns     2.56 µs …   2.83 µs  in 10 ×  38736 runs
+two_operators_modulated/128      5.16 µs ± 209.61 ns     5.00 µs …   5.70 µs  in 10 ×  19462 runs
+two_operators_modulated/256     10.10 µs ± 390.21 ns     9.74 µs …  10.86 µs  in 10 ×  10182 runs
+self_modulated/64                3.56 µs ± 205.90 ns     3.42 µs …   4.00 µs  in 10 ×  28267 runs
+self_modulated/128               6.98 µs ± 308.42 ns     6.77 µs …   7.79 µs  in 10 ×  14469 runs
+self_modulated/256              13.48 µs ± 117.37 ns    13.27 µs …  13.62 µs  in 10 ×   7468 runs
+lanes32
+two_operators_unmodulated/64     2.13 µs ±  26.59 ns     2.09 µs …   2.17 µs  in 10 ×  46009 runs
+two_operators_unmodulated/128    4.32 µs ± 114.92 ns     4.21 µs …   4.54 µs  in 10 ×  23927 runs
+two_operators_unmodulated/256    8.54 µs ± 636.83 ns     8.13 µs …   9.81 µs  in 10 ×  12064 runs
+two_operators_modulated/64       2.69 µs ± 100.53 ns     2.60 µs …   2.95 µs  in 10 ×  38493 runs
+two_operators_modulated/128      5.13 µs ±  35.42 ns     5.07 µs …   5.18 µs  in 10 ×  19013 runs
+two_operators_modulated/256     10.21 µs ±  45.77 ns    10.13 µs …  10.28 µs  in 10 ×   9898 runs
+self_modulated/64                3.80 µs ±  29.43 ns     3.75 µs …   3.83 µs  in 10 ×  26628 runs
+self_modulated/128               7.55 µs ±  23.25 ns     7.51 µs …   7.58 µs  in 10 ×  13319 runs
+self_modulated/256              14.89 µs ± 245.95 ns    14.47 µs …  15.16 µs  in 10 ×   6713 runs
+[native direct vs graph; both Double]
+direct/22050/64     1.42 µs ±  48.93 ns     1.39 µs …   1.55 µs  in 10 ×  72541 runs
+graph/22050/64      2.03 µs ±  20.32 ns     2.00 µs …   2.06 µs  in 10 ×  47840 runs
+direct/22050/256    5.57 µs ±  98.03 ns     5.45 µs …   5.76 µs  in 10 ×  18193 runs
+graph/22050/256     7.74 µs ± 144.23 ns     7.56 µs …   8.10 µs  in 10 ×  13284 runs
+direct/44100/64     1.45 µs ±  43.23 ns     1.42 µs …   1.53 µs  in 10 ×  69767 runs
+graph/44100/64      2.10 µs ± 182.91 ns     1.99 µs …   2.48 µs  in 10 ×  49278 runs
+direct/44100/256    5.60 µs ±  64.14 ns     5.53 µs …   5.74 µs  in 10 ×  18204 runs
+graph/44100/256     7.67 µs ± 139.11 ns     7.55 µs …   7.92 µs  in 10 ×  13284 runs
+direct/48000/64     1.38 µs ±  16.77 ns     1.35 µs …   1.40 µs  in 10 ×  72921 runs
+graph/48000/64      1.96 µs ±  31.87 ns     1.92 µs …   2.02 µs  in 10 ×  52011 runs
+direct/48000/256    5.46 µs ±  60.57 ns     5.38 µs …   5.56 µs  in 10 ×  18452 runs
+graph/48000/256     7.59 µs ± 172.01 ns     7.42 µs …   8.01 µs  in 10 ×  13418 runs
+direct/96000/64     1.38 µs ±  23.13 ns     1.35 µs …   1.43 µs  in 10 ×  72439 runs
+graph/96000/64      1.92 µs ±  11.14 ns     1.91 µs …   1.94 µs  in 10 ×  52209 runs
+direct/96000/256    5.45 µs ±  26.45 ns     5.40 µs …   5.49 µs  in 10 ×  18400 runs
+graph/96000/256     7.34 µs ±  79.70 ns     7.23 µs …   7.46 µs  in 10 ×  10977 runs

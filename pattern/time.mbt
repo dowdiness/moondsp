@@ -85,10 +85,8 @@ fn Placement::checked_then(self : Placement, outer : Placement) -> Placement? {
   if outer.is_identity() {
     return Some(self)
   }
-  guard self.origin
-    .checked_div(outer.rate)
-    .bind(shifted => shifted.checked_add(outer.origin))
-    is Some(origin) &&
+  guard self.origin.checked_div(outer.rate) is Some(shifted) &&
+    shifted.checked_add(outer.origin) is Some(origin) &&
     self.rate.checked_mul(outer.rate) is Some(rate) else {
     return None
   }
@@ -111,10 +109,11 @@ fn Placement::checked_span(self : Placement, span : TimeSpan) -> TimeSpan? {
   if self.is_identity() {
     return Some(span)
   }
-  self
-  .checked_offset()
-  .bind(offset => checked_inverse_affine(self.rate, offset))
-  .bind(inv => checked_map_span(span, inv.0, inv.1))
+  guard self.checked_offset() is Some(offset) &&
+    checked_inverse_affine(self.rate, offset) is Some((a, b)) else {
+    return None
+  }
+  checked_map_span(span, a, b)
 }
 
 ///|
@@ -137,9 +136,8 @@ pub fn Placement::checked_local_span(
   if self.is_identity() {
     return Some(span)
   }
-  self
-  .checked_offset()
-  .bind(offset => checked_map_span(span, self.rate, offset))
+  guard self.checked_offset() is Some(offset) else { return None }
+  checked_map_span(span, self.rate, offset)
 }
 
 ///|

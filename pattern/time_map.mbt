@@ -52,7 +52,10 @@ fn TimeTransform::time_map(self : TimeTransform) -> TimeMap {
 /// From the outer clock to the local clock: `(t − origin) · rate`, or `None`
 /// on overflow.
 fn Placement::checked_time_map(self : Placement) -> TimeMap? {
-  self.checked_offset().map(offset => Affine(self.rate, offset))
+  match self.checked_offset() {
+    Some(offset) => Some(Affine(self.rate, offset))
+    None => None
+  }
 }
 
 ///|
@@ -61,7 +64,8 @@ fn Placement::checked_offset(self : Placement) -> @time.Rational? {
   if self.origin.num == 0L {
     return Some(rational_zero)
   }
-  self.origin.checked_mul(self.rate).bind(prod => prod.checked_neg())
+  guard self.origin.checked_mul(self.rate) is Some(prod) else { return None }
+  prod.checked_neg()
 }
 
 ///|
@@ -77,14 +81,16 @@ fn Placement::offset(self : Placement) -> @time.Rational {
 /// Checked slot boundary: where slot `k` of cycle `cycle` begins over the
 /// denominator `bounds[n]`, returning `None` if `cycle * bounds[n] + bounds[k]`
 /// would overflow `Int64`.
-fn checked_slot_bound(
+fn slot_bound_overflows(
   bounds : Array[Int64],
   cycle : Int64,
   k : Int32,
-) -> Int64? {
-  checked_mul_i64(cycle, bounds[bounds.length() - 1]).bind(base => {
-    checked_add_i64(base, bounds[k])
-  })
+) -> Bool {
+  let total = bounds[bounds.length() - 1]
+  if mul_i64_overflows(cycle, total) {
+    return true
+  }
+  add_i64_overflows(cycle * total, bounds[k])
 }
 
 ///|
@@ -108,16 +114,35 @@ fn TimeMap::slot_at(
   let rem_u = rem.reinterpret_as_uint64()
   let den_u = den.reinterpret_as_uint64()
   let total_u = total.reinterpret_as_uint64()
-  let (scaled_hi, scaled_lo) = mul_u64_wide(rem_u, total_u)
+  let mask : UInt64 = 0xFFFFFFFFUL
+  let r_lo = rem_u & mask
+  let r_hi = rem_u >> 32
+  let t_lo = total_u & mask
+  let t_hi = total_u >> 32
+  let sp0 = r_lo * t_lo
+  let sp1 = r_lo * t_hi
+  let sp2 = r_hi * t_lo
+  let sp3 = r_hi * t_hi
+  let smid = (sp0 >> 32) + (sp1 & mask) + (sp2 & mask)
+  let scaled_lo = (sp0 & mask) | (smid << 32)
+  let scaled_hi = sp3 + (sp1 >> 32) + (sp2 >> 32) + (smid >> 32)
+  let d_lo = den_u & mask
+  let d_hi = den_u >> 32
   // The last slot whose bound comes before the time; slot 0 always does.
   let mut low = 0
   let mut high = bounds.length() - 2
   while low < high {
     let mid = (low + high + 1) / 2
-    let (bound_hi, bound_lo) = mul_u64_wide(
-      bounds[mid].reinterpret_as_uint64(),
-      den_u,
-    )
+    let b_u = bounds[mid].reinterpret_as_uint64()
+    let b_lo = b_u & mask
+    let b_hi = b_u >> 32
+    let bp0 = b_lo * d_lo
+    let bp1 = b_lo * d_hi
+    let bp2 = b_hi * d_lo
+    let bp3 = b_hi * d_hi
+    let bmid = (bp0 >> 32) + (bp1 & mask) + (bp2 & mask)
+    let bound_lo = (bp0 & mask) | (bmid << 32)
+    let bound_hi = bp3 + (bp1 >> 32) + (bp2 >> 32) + (bmid >> 32)
     let cmp = cmp_u128(bound_hi, bound_lo, scaled_hi, scaled_lo)
     if (if left { cmp < 0 } else { cmp <= 0 }) {
       low = mid
@@ -129,34 +154,26 @@ fn TimeMap::slot_at(
 }
 
 ///|
-/// The cycle whose piece holds exact time `num / den`, as `checked_offset_num`
-/// and `slot_at` take it. A map with one piece needs none. Returns `None` if
-/// the left limit at `Int64::min_value` would underflow.
-fn TimeMap::checked_cycle_at(
-  self : TimeMap,
-  num : Int64,
-  den : Int64,
-  left : Bool,
-) -> Int64? {
-  match self {
-    Affine(_, _) => Some(0L)
-    MirrorCycles | Slots(_) => checked_time_floor(num, den, left)
-  }
-}
-
-///|
 /// Checked floor of `num / den`. With `left`, the limit from below: an exact
 /// integer belongs to the previous unit, because a sample at `t` stands for
 /// `[t, t + ε)` and mirroring turns that into `(t' - ε, t']`. Returns `None`
 /// if decrementing at `Int64::min_value` would underflow.
-fn checked_time_floor(num : Int64, den : Int64, left : Bool) -> Int64? {
+fn time_floor_underflows(num : Int64, den : Int64, left : Bool) -> Bool {
+  let q = num / den
+  let r = num % den
+  let q = if r < 0L { q - 1L } else { q }
+  left && r == 0L && q == I64_MIN
+}
+
+///|
+fn time_floor_unchecked(num : Int64, den : Int64, left : Bool) -> Int64 {
   let q = num / den
   let r = num % den
   let q = if r < 0L { q - 1L } else { q }
   if left && r == 0L {
-    checked_sub_i64(q, 1L)
+    q - 1L
   } else {
-    Some(q)
+    q
   }
 }
 
@@ -181,28 +198,6 @@ fn TimeMap::scale_den(self : TimeMap, slot : Int32) -> Int64 {
 }
 
 ///|
-/// Checked numerator of `b` on slot `slot` of cycle `cycle`, returning `None`
-/// on `Int64` overflow instead of wrapping.
-fn TimeMap::checked_offset_num(
-  self : TimeMap,
-  cycle : Int64,
-  slot : Int32,
-) -> Int64? {
-  match self {
-    Affine(_, offset) => Some(offset.num)
-    MirrorCycles =>
-      checked_mul_i64(2L, cycle).bind(twice => checked_add_i64(twice, 1L))
-    Slots(bounds) => {
-      let total = bounds[bounds.length() - 1]
-      let width = bounds[slot + 1] - bounds[slot]
-      checked_mul_i64(cycle, width - total).bind(v => {
-        checked_sub_i64(v, bounds[slot])
-      })
-    }
-  }
-}
-
-///|
 /// Denominator of `b` on slot `slot`.
 fn TimeMap::offset_den(self : TimeMap, slot : Int32) -> Int64 {
   match self {
@@ -222,19 +217,29 @@ fn TimeMap::checked_coefficients(
 ) -> (@time.Rational, @time.Rational)? {
   match self {
     Affine(scale, offset) => Some((scale, offset))
-    MirrorCycles =>
-      checked_mul_i64(2L, cycle)
-      .bind(twice => checked_add_i64(twice, 1L))
-      .map(b_num => (@time.Rational(-1L, 1L), @time.Rational(b_num, 1L)))
+    MirrorCycles => {
+      if mul_i64_overflows(2L, cycle) {
+        return None
+      }
+      let twice = 2L * cycle
+      if add_i64_overflows(twice, 1L) {
+        return None
+      }
+      Some((@time.Rational(-1L, 1L), @time.Rational(twice + 1L, 1L)))
+    }
     Slots(bounds) => {
       let total = bounds[bounds.length() - 1]
       let width = bounds[slot + 1] - bounds[slot]
-      guard checked_mul_i64(cycle, width) is Some(cw) &&
-        checked_slot_bound(bounds, cycle, slot) is Some(sb) &&
-        checked_sub_i64(cw, sb) is Some(b_num) else {
+      if mul_i64_overflows(cycle, width) ||
+        slot_bound_overflows(bounds, cycle, slot) {
         return None
       }
-      Some((@time.Rational(total, width), @time.Rational(b_num, width)))
+      let cw = cycle * width
+      let sb = cycle * total + bounds[slot]
+      if sub_i64_overflows(cw, sb) {
+        return None
+      }
+      Some((@time.Rational(total, width), @time.Rational(cw - sb, width)))
     }
   }
 }
@@ -269,8 +274,10 @@ fn checked_map_span(
     }
     return Some(TimeSpan(begin, end_))
   }
-  guard a.checked_mul(span.begin).bind(v => v.checked_add(b)) is Some(begin) &&
-    a.checked_mul(span.end_).bind(v => v.checked_add(b)) is Some(end_) else {
+  guard a.checked_mul(span.begin) is Some(ab) &&
+    ab.checked_add(b) is Some(begin) &&
+    a.checked_mul(span.end_) is Some(ae) &&
+    ae.checked_add(b) is Some(end_) else {
     return None
   }
   Some(TimeSpan(begin, end_))
@@ -302,10 +309,11 @@ fn checked_inverse_affine(
   // `a` is reduced and otherwise positive, so its reciprocal needs no gcd.
   guard a.num > 0L else { return None }
   let inverse = @time.Rational(a.den, a.num)
-  b
-  .checked_mul(inverse)
-  .bind(back => back.checked_neg())
-  .map(back_b => (inverse, back_b))
+  guard b.checked_mul(inverse) is Some(back) &&
+    back.checked_neg() is Some(back_b) else {
+    return None
+  }
+  Some((inverse, back_b))
 }
 
 ///|
@@ -370,7 +378,10 @@ fn[A] TimeMap::query_into(
     MirrorCycles => {
       let mut cycle = arc.begin.floor()
       while arc.end_.compare_fraction(cycle, 1L) > 0 {
-        guard checked_add_i64(cycle, 1L) is Some(next_cycle) else { break }
+        if add_i64_overflows(cycle, 1L) {
+          break
+        }
+        let next_cycle = cycle + 1L
         let cycle_arc = TimeSpan(
           @time.Rational(cycle, 1L),
           @time.Rational(next_cycle, 1L),
@@ -386,7 +397,10 @@ fn[A] TimeMap::query_into(
       let total = bounds[bounds.length() - 1]
       let mut cycle = arc.begin.floor()
       while arc.end_.compare_fraction(cycle, 1L) > 0 {
-        guard checked_add_i64(cycle, 1L) is Some(next_cycle) else { break }
+        if add_i64_overflows(cycle, 1L) {
+          break
+        }
+        let next_cycle = cycle + 1L
         let cycle_arc = TimeSpan(
           @time.Rational(cycle, 1L),
           @time.Rational(next_cycle, 1L),
@@ -395,11 +409,13 @@ fn[A] TimeMap::query_into(
           let begin = intersected.begin
           let first = self.slot_at(begin.num, begin.den, false, cycle)
           for slot in first..<(bounds.length() - 1) {
-            guard checked_slot_bound(bounds, cycle, slot)
-              is Some(slot_start_num) &&
-              checked_slot_bound(bounds, cycle, slot + 1) is Some(slot_end_num) else {
+            if slot_bound_overflows(bounds, cycle, slot) ||
+              slot_bound_overflows(bounds, cycle, slot + 1) {
               break
             }
+            let base = cycle * total
+            let slot_start_num = base + bounds[slot]
+            let slot_end_num = base + bounds[slot + 1]
             if intersected.end_.compare_fraction(slot_start_num, total) <= 0 {
               break
             }
@@ -491,23 +507,6 @@ fn TimeMap::signal_magnitude_growth(self : TimeMap) -> Double {
     MirrorCycles => 1.0
     Slots(bounds) => bounds[bounds.length() - 1].to_double()
   }
-}
-
-///|
-fn mul_u64_wide(a : UInt64, b : UInt64) -> (UInt64, UInt64) {
-  let mask : UInt64 = 0xFFFFFFFFUL
-  let a_lo = a & mask
-  let a_hi = a >> 32
-  let b_lo = b & mask
-  let b_hi = b >> 32
-  let p0 = a_lo * b_lo
-  let p1 = a_lo * b_hi
-  let p2 = a_hi * b_lo
-  let p3 = a_hi * b_hi
-  let mid = (p0 >> 32) + (p1 & mask) + (p2 & mask)
-  let lo = (p0 & mask) | (mid << 32)
-  let hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32)
-  (hi, lo)
 }
 
 ///|

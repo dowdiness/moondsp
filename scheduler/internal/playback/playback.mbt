@@ -180,7 +180,11 @@ fn SongMaterial::checked_cycle_at(
   now : @time.Rational,
 ) -> Int64? {
   match self.ending {
-    Repeats(period) => now.checked_div(period).map(q => q.floor())
+    Repeats(period) =>
+      match now.checked_div(period) {
+        Some(q) => Some(q.floor())
+        None => None
+      }
     Ends(_) => Some(0L)
   }
 }
@@ -207,8 +211,12 @@ fn SongMaterial::local_time(
   now : @time.Rational,
   cycle : Int64,
 ) -> @time.Rational {
-  match self.offset_at(cycle).bind(offset => now.checked_sub(offset)) {
-    Some(local_now) => local_now
+  match self.offset_at(cycle) {
+    Some(offset) =>
+      match now.checked_sub(offset) {
+        Some(local_now) => local_now
+        None => zero
+      }
     None => zero
   }
 }
