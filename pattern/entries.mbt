@@ -15,6 +15,7 @@ fn[A] Pat::with_scope(self : Pat[A], scope : EntryScope) -> Pat[A] {
     self.body,
     scope,
     self.metadata.content,
+    stationary=self.metadata.stationary,
   )
 }
 
@@ -90,8 +91,25 @@ fn[A] overlay_signature(pats : Array[Pat[A]]) -> String {
 }
 
 ///|
+fn period_divides_one(period : Period?) -> Bool {
+  match period {
+    Some(p) => p.cycles().num == 1L
+    None => false
+  }
+}
+
+///|
 pub fn[A] Pat::entry_period(self : Pat[A]) -> Period? {
   self.metadata.period
+}
+
+///|
+/// Whether this pattern is guaranteed to repeat identically every single cycle:
+/// its period divides one cycle and no combinator varies across cycles (such as
+/// `every(n, ...)` for `n > 1`, `degrade_by` with `0 < p < 1`, or an opaque
+/// `Pat::from_query`).
+pub fn[A] Pat::repeats_every_cycle(self : Pat[A]) -> Bool {
+  self.metadata.stationary && period_divides_one(self.metadata.period)
 }
 
 ///|
@@ -159,6 +177,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
               Overlay(children.map(address)),
               Anonymous,
               pat.metadata.content,
+              stationary=pat.metadata.stationary,
             )
           Opaque(children) =>
             make_pat(
@@ -167,6 +186,7 @@ fn[A] Pat::address_entries(self : Pat[A], keys : Array[String]) -> Pat[A] {
               Opaque(children.map(address)),
               Anonymous,
               pat.metadata.content,
+              stationary=pat.metadata.stationary,
             )
           Silence => pat
         }

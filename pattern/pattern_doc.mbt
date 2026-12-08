@@ -861,6 +861,7 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] 
       Silence,
       self.metadata.scope,
       self.metadata.content,
+      stationary=self.metadata.stationary,
     )
   }
   let body : PatBody[B] = match self.body {
@@ -888,6 +889,7 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] 
     body,
     self.metadata.scope,
     self.metadata.content,
+    stationary=self.metadata.stationary,
   )
 }
 
@@ -931,6 +933,7 @@ fn[A, O] Pat::capture_source_frame(
     body,
     self.metadata.scope,
     self.metadata.content,
+    stationary=self.metadata.stationary,
   )
 }
 

@@ -173,6 +173,9 @@ fn[A] jux_kernel(
         "jux:" + signature
       },
     ),
+    stationary=left.metadata.stationary &&
+      right.metadata.stationary &&
+      period_divides_one(combined.metadata.period),
   )
 }
 
@@ -219,6 +222,9 @@ fn[A, B] merge_control_kernel(
     Opaque(children),
     a.metadata.scope,
     merged_signature(a, b.entry_signature()),
+    stationary=a.metadata.stationary &&
+      b.metadata.stationary &&
+      period_divides_one(b.metadata.period),
   )
 }
 
@@ -305,6 +311,9 @@ fn[A, B] merge_at_onset_kernel(
         "onset:" + provider
       },
     ),
+    stationary=a.metadata.stationary &&
+      b.metadata.stationary &&
+      period_divides_one(b.metadata.period),
   )
 }
 
@@ -343,6 +352,7 @@ fn[A] map_at_onset_kernel(
         "onset:" + provider
       },
     ),
+    stationary=a.metadata.stationary,
   )
 }
 
@@ -381,6 +391,7 @@ fn[A] bind_control_kernel(
     Opaque(children),
     a.metadata.scope,
     merged_signature(a, provider),
+    stationary=a.metadata.stationary,
   )
 }
 

@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const MAX_STEPS : Int32 = 65536
+
 pub fn reachable(@time.Rational) -> Reachable?
 
 // Errors

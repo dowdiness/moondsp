@@ -12,6 +12,7 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
     Opaque([]),
     Anonymous,
     combine_signature("sequence", pats),
+    stationary=pats.iter().all(pat => pat.metadata.stationary),
   )
 }
 
@@ -40,6 +41,7 @@ fn[A] sequence_weighted_known(
     Opaque([]),
     Anonymous,
     signature,
+    stationary=pats.iter().all(pat => pat.metadata.stationary),
   )
 }
 
@@ -85,6 +87,7 @@ pub fn[A] stack(pats : Array[Pat[A]]) -> Pat[A] {
     Overlay(normalized),
     Anonymous,
     overlay_signature(normalized),
+    stationary=normalized.iter().all(pat => pat.metadata.stationary),
   )
 }
 
@@ -131,6 +134,7 @@ fn[A] Pat::filter_map_known(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), change),
+    stationary=self.metadata.stationary,
   )
 }
 
@@ -147,6 +151,7 @@ fn[A, B] Pat::filter_map_payload(
       Silence,
       self.metadata.scope,
       self.metadata.content,
+      stationary=self.metadata.stationary,
     )
   }
   let inner = self
@@ -170,6 +175,7 @@ fn[A, B] Pat::filter_map_payload(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), change),
+    stationary=self.metadata.stationary,
   )
 }
 
@@ -276,6 +282,7 @@ pub fn[A] Pat::degrade_by(
     Opaque(children),
     self.metadata.scope,
     transformed_signature(self.entry_signature(), "degrade:\{prob}:\{seed}"),
+    stationary=(prob == 0.0 || prob == 1.0) && self.metadata.stationary,
   )
 }
 
@@ -330,6 +337,9 @@ fn[A] every_known(
         "every:\{n.count}:" + signature
       },
     ),
+    stationary=n.count == 1 &&
+      transformed.metadata.stationary &&
+      period_divides_one(transformed.metadata.period),
   )
 }
 

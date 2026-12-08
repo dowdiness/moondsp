@@ -27,6 +27,7 @@ pub fn[A] Pat::gate(self : Pat[A], fraction : GateFraction) -> Pat[A] {
       self.entry_signature(),
       "gate:\{factor.num}:\{factor.den}",
     ),
+    stationary=self.metadata.stationary,
   )
 }
 
