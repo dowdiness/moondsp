@@ -15,7 +15,7 @@ const REVERB_DEFAULT_DAMPING : Double = 0.35
 
 ///|
 priv struct ReverbComb {
-  buffer : FixedArray[Double]
+  buffer : FixedArray[Float]
   mut position : Int32
   feedback : Double
   damping : Double
@@ -61,27 +61,29 @@ fn ReverbComb::reset(self : ReverbComb) -> Unit {
 ///|
 /// The delayed sample, or the non-finite value written in its place.
 fn ReverbComb::tick(self : ReverbComb, input : Double) -> Double {
-  let delayed = self.buffer[self.position]
+  let delayed = self.buffer[self.position].to_double()
   let filtered = reverb_flush(
     delayed * (1.0 - self.damping) + self.filter_state * self.damping,
   )
-  let written = reverb_flush(input + filtered * self.feedback)
+  let written = Float::from_double(
+    reverb_flush(input + filtered * self.feedback),
+  )
   self.filter_state = filtered
   self.buffer[self.position] = written
   self.position += 1
   if self.position == self.buffer.length() {
     self.position = 0
   }
-  if is_finite(written) {
+  if written.is_finite() {
     delayed
   } else {
-    written
+    written.to_double()
   }
 }
 
 ///|
 priv struct ReverbAllpass {
-  buffer : FixedArray[Double]
+  buffer : FixedArray[Float]
   mut position : Int32
 }
 
@@ -99,18 +101,18 @@ fn ReverbAllpass::reset(self : ReverbAllpass) -> Unit {
 ///|
 /// The allpass output, or the non-finite value written in its place.
 fn ReverbAllpass::tick(self : ReverbAllpass, input : Double) -> Double {
-  let delayed = self.buffer[self.position]
+  let delayed = self.buffer[self.position].to_double()
   let output = reverb_flush(delayed - input)
-  let written = reverb_flush(input + delayed * 0.5)
+  let written = Float::from_double(reverb_flush(input + delayed * 0.5))
   self.buffer[self.position] = written
   self.position += 1
   if self.position == self.buffer.length() {
     self.position = 0
   }
-  if is_finite(written) {
+  if written.is_finite() {
     output
   } else {
-    written
+    written.to_double()
   }
 }
 

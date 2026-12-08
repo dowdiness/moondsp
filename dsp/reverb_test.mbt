@@ -98,9 +98,12 @@ test "longer reverb T60 retains more late energy" {
 }
 
 ///|
-test "a non-finite input sample comes out non-finite and the reverb goes on from a cleared state" {
+test "a non-finite history write comes out non-finite and the reverb goes on from a cleared state" {
   let one = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
-  for poison in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
+  for
+    poison in [
+      @double.not_a_number, @double.infinity, @double.neg_infinity, 1.0e41,
+    ] {
     let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
     let fresh = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
     let left_input = one.make_buffer()
