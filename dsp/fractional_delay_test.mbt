@@ -537,3 +537,62 @@ test "property: arbitrary delay modulation and NaN/Inf always yield finite outpu
     true
   })
 }
+
+///|
+test "fractional delay guards against NaN/Inf feedback poisoning and extreme interpolation overflow" {
+  let nan = 0.0 / 0.0
+  let pos_inf = 1.0 / 0.0
+  let neg_inf = -1.0 / 0.0
+
+  // Direct write sanitizes non-finite values so subsequent reads stay finite.
+  let direct = fractional_delay_line(4, 1.5, feedback=0.9)
+  direct.write(1.0)
+  direct.write(nan)
+  direct.write(pos_inf)
+  direct.write(neg_inf)
+  assert_eq(direct.read(1.0), 0.0)
+  assert_eq(direct.read(1.5), 0.0)
+  assert_true((direct.read(3.5) - 0.5).abs() < 1.0e-12)
+
+  // Non-finite input in tick_with_delay across all delay regimes must not poison feedback.
+  for poison in [nan, pos_inf, neg_inf] {
+    for d in [0.0, 0.5, 1.5, nan] {
+      let line = fractional_delay_line(4, 1.5, feedback=0.9)
+      ignore(line.tick_with_delay(0.5, 1.5))
+      ignore(line.tick_with_delay(poison, d))
+      for _ in 0..<16 {
+        let y = line.tick_with_delay(0.0, 1.5)
+        assert_true(@dsp.is_finite(y))
+      }
+      assert_true(@dsp.is_finite(line.read(1.5)))
+    }
+  }
+
+  // Feedback overflow and opposite-sign extreme magnitudes stay finite.
+  let huge = fractional_delay_line(4, 1.5, feedback=0.9)
+  huge.write(1.0e308)
+  huge.write(-1.0e308)
+  assert_true(@dsp.is_finite(huge.read(1.5)))
+  for _ in 0..<16 {
+    let y = huge.tick_with_delay(1.0e308, 1.5)
+    assert_true(@dsp.is_finite(y))
+  }
+  assert_true(@dsp.is_finite(huge.tick_with_delay(-1.0e308, 0.5)))
+}
+
+///|
+test "fractional delay copy_state_from preserves reset valid-history state" {
+  let source = fractional_delay_line(4, 1.5, feedback=0.5)
+  let dest = fractional_delay_line(4, 2.5, feedback=0.25)
+  for v in [10.0, 20.0, 30.0, 40.0, 50.0] {
+    source.write(v)
+    dest.write(v)
+  }
+  source.reset()
+  assert_true(dest.copy_state_from(source))
+  assert_eq(dest.read(1.0), 0.0)
+  assert_eq(dest.read(1.5), 0.0)
+  assert_eq(dest.read(4.0), 0.0)
+  dest.write(2.0)
+  assert_true((dest.read(1.5) - 1.0).abs() < 1.0e-12)
+}

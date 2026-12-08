@@ -219,12 +219,13 @@ pub fn FractionalDelayLine::read(
 
 ///|
 /// Write one sample into the circular buffer and advance the write cursor by
-/// one slot.
+/// one slot. Non-finite samples (`NaN`, `±Inf`) are stored as `0.0` so they
+/// cannot poison the buffer or feedback loop.
 pub fn FractionalDelayLine::write(
   self : FractionalDelayLine,
   sample : Double,
 ) -> Unit {
-  self.buffer[self.write_pos] = sample
+  self.buffer[self.write_pos] = if is_finite(sample) { sample } else { 0.0 }
   self.advance_write_pos()
 }
 
@@ -263,7 +264,12 @@ pub fn FractionalDelayLine::tick_with_delay(
   }
   if delay_samples < 1.0 {
     let s1 = self.read_history(1)
-    let output = input + delay_samples * (s1 - input)
+    let raw_output = input + delay_samples * (s1 - input)
+    let output = if is_finite(input) && !is_finite(raw_output) {
+      (1.0 - delay_samples) * input + delay_samples * s1
+    } else {
+      raw_output
+    }
     self.write(input + delay_samples * s1 * self.feedback)
     return output
   }
@@ -367,7 +373,12 @@ fn FractionalDelayLine::read_clamped(
     } else {
       0.0
     }
-    s0 + frac * (s1 - s0)
+    let interpolated = s0 + frac * (s1 - s0)
+    if is_finite(interpolated) {
+      interpolated
+    } else {
+      (1.0 - frac) * s0 + frac * s1
+    }
   }
 }
 
