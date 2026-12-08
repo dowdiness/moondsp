@@ -352,7 +352,7 @@ match stage:
 
 A zero-sample delay returns the original `Double` input unchanged but stores its binary32 value for later delay changes. Reset invalidates the history without changing the delay or feedback setting.
 
-For fractional delay (sub-sample precision), use linear interpolation between adjacent samples.
+[FractionalDelayLine](../dsp/fractional_delay.mbt) also stores binary32 history, but replaces non-finite values (including overflow on conversion) with zero on write. It widens stored taps before linear interpolation. For delays below one sample, the live input keeps its `Double` precision; the delay position, output and feedback calculation also remain `Double`.
 
 Graph `Delay` nodes, mono or stereo, author `max_delay` and `delay` in
 seconds. Compile rounds each to whole samples at the compile-time sample rate

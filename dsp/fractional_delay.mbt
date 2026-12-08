@@ -44,8 +44,10 @@
 ///   `ParamSmoother` or `ParamRamp`. Feedback is bounded to
 ///   `[-max_feedback_amount(), max_feedback_amount()]` (`±0.99`) via
 ///   `FeedbackAmount`, keeping the feedback loop BIBO-stable for finite inputs.
+/// - **Precision**: Only ring writes round to binary32. Live input, delay
+///   positions, linear interpolation and feedback arithmetic use `Double`.
 pub struct FractionalDelayLine {
-  priv buffer : FixedArray[Double]
+  priv buffer : FixedArray[Float]
   priv mut write_pos : Int32
   // Before the first wrap after construction/reset, only indices below
   // write_pos are valid. Once has_wrapped is true, the whole buffer is valid.
@@ -219,13 +221,14 @@ pub fn FractionalDelayLine::read(
 
 ///|
 /// Write one sample into the circular buffer and advance the write cursor by
-/// one slot. Non-finite samples (`NaN`, `±Inf`) are stored as `0.0` so they
-/// cannot poison the buffer or feedback loop.
+/// one slot. Values that are non-finite after rounding to `Float` are stored
+/// as zero so they cannot poison the buffer or feedback loop.
 pub fn FractionalDelayLine::write(
   self : FractionalDelayLine,
   sample : Double,
 ) -> Unit {
-  self.buffer[self.write_pos] = if is_finite(sample) { sample } else { 0.0 }
+  let stored = Float::from_double(sample)
+  self.buffer[self.write_pos] = if stored.is_finite() { stored } else { 0.0 }
   self.advance_write_pos()
 }
 
@@ -336,7 +339,7 @@ fn FractionalDelayLine::read_history(
 ) -> Double {
   let pos = delayed_read_pos(self.write_pos, offset, self.buffer.length())
   if self.has_wrapped || pos < self.write_pos {
-    self.buffer[pos]
+    self.buffer[pos].to_double()
   } else {
     0.0
   }
@@ -360,7 +363,7 @@ fn FractionalDelayLine::read_clamped(
   let frac = clamped - base.to_double()
   let pos0 = delayed_read_pos(self.write_pos, base, capacity)
   let s0 = if self.has_wrapped || pos0 < self.write_pos {
-    self.buffer[pos0]
+    self.buffer[pos0].to_double()
   } else {
     0.0
   }
@@ -369,16 +372,11 @@ fn FractionalDelayLine::read_clamped(
   } else {
     let pos1 = if pos0 == 0 { capacity - 1 } else { pos0 - 1 }
     let s1 = if self.has_wrapped || pos1 < self.write_pos {
-      self.buffer[pos1]
+      self.buffer[pos1].to_double()
     } else {
       0.0
     }
-    let interpolated = s0 + frac * (s1 - s0)
-    if is_finite(interpolated) {
-      interpolated
-    } else {
-      (1.0 - frac) * s0 + frac * s1
-    }
+    s0 + frac * (s1 - s0)
   }
 }
 
