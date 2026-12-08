@@ -1,0 +1,38 @@
+///|
+#inline(never)
+fn step32(a : FixedArray[Float], i : Int, gain : Float, bias : Float) -> Float {
+  let y = a[i] * gain + bias
+  a[i] = y
+  y
+}
+
+///|
+#inline(never)
+fn step64(a : FixedArray[Double], i : Int, gain : Double, bias : Double) -> Double {
+  let y = a[i] * gain + bias
+  a[i] = y
+  y
+}
+
+///|
+#inline(never)
+fn math32(x : Float) -> Float {
+  Float::from_double(@math.sin(x.sqrt().to_double()))
+}
+
+///|
+fn main {
+  let f : FixedArray[Float] = [16777216, 0, -0.0, 0, 0]
+  let d : FixedArray[Double] = [16777216]
+  println(step32(f, 0, 1, 1) == 16777216)
+  println(step64(d, 0, 1, 1) == 16777217)
+  f[1] = Float::reinterpret_from_int(1)
+  println(step32(f, 1, 1, 0).reinterpret_as_int() == 1)
+  println(step32(f, 2, 1, -0.0).reinterpret_as_uint() == 0x80000000U)
+  f[3] = Float::reinterpret_from_int(0x7f7fffff)
+  println(step32(f, 3, 2, 0).is_pos_inf())
+  println(step32(f, 3, 0, 0).is_nan())
+  f[4] = Float::reinterpret_from_int(0x3f800001)
+  println(step32(f, 4, f[4], -1.000000238418579).reinterpret_as_int() == 0)
+  println(math32(1) > 0.84 && math32(1) < 0.85)
+}
