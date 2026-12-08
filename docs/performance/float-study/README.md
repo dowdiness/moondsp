@@ -45,6 +45,23 @@ At 48 kHz with 256-frame blocks, direct composition took 5.46 µs/block and the 
 - Sample positions: `SampleStore.memory` already holds Float PCM. [`SamplePlayer::tick`](../../../dsp/sample_player.mbt) splits a Double position into an index and a fraction and widens the sample value to Double. A Float output could skip that widening for an integer-position read. The cursor itself has a different constraint: at 2²⁴ samples (about 5 min 50 s at 48 kHz), adding one to a Float position can leave it unchanged. Neither this position, the transport's `Int64`, nor the pattern's `Rational` should inherit the PCM width.
 - Parameter trajectories: [`ParamSmoother::tick`](../../../dsp/smooth.mbt) selects the target if rounding prevents progress. [`ParamRamp::tick`](../../../dsp/ramp.mbt) reaches the endpoint using an integer countdown. Testing only the final value misses an early jump in the smoother or a plateau in the ramp. The [earlier moving/resting timings](../2026-09-20-dsp-and-authoring-summary.md) did not compare precisions.
 
+## Rounding reverb history preserved the measured decay at four endpoints
+
+At 48 kHz, replacing only the comb and allpass history with Float changed the fitted broadband decay time by less than 0.8 µs in these four native renders. The comparison is against the Double-history implementation. The configured T60 describes low-frequency decay; increasing damping can shorten the measured broadband decay in both implementations.
+
+| Configured T60 (s) | Damping | Double history, fitted T60 (s) | Float history, fitted T60 (s) |
+|---:|---:|---:|---:|
+| 0.2 | 0 | 0.2155218610 | 0.2155218617 |
+| 0.2 | 0.95 | 0.1560050454 | 0.1560050452 |
+| 20 | 0 | 20.0246715415 | 20.0246707738 |
+| 20 | 0.95 | 14.9527123924 | 14.9527124083 |
+
+From the repository root, run `bash docs/performance/float-study/reverb-decay.sh` with Bash, Python 3.10+, a native MoonBit toolchain (measured with moon `0.1.20261117` on Linux x86-64), populated `.mooncakes`, and commit `da87499078870972512d95b417409ec044f01fa4` available locally. The [script](reverb-decay.sh) extracts that baseline, renders it in release mode, then copies the working tree's `dsp/reverb.mbt` into the extracted tree and repeats the render. It prints the location of both raw block-energy logs and leaves the working tree untouched.
+
+The reported T60 extrapolates the −5 to −35 dB slope of the backward-integrated stereo impulse response. Forward energy also decreased across six equal-duration windows in every render; shorter fluctuations can occur within those windows.
+
+These runs did not test near-endpoint settings, tiny inputs around the flush threshold, other sample rates, or embedded timing. They do not establish perceptual equivalence.
+
 ## Matching sample types does not guarantee zero-copy exchange
 
 The proposed caller contract is to process sequential Float samples per channel and fill prepared capacity without allocating during render. `AudioBuffer` copy construction, shared storage through `adopt`, and read-only `BufferView` access are distinct operations. In a [Wasm-GC SampleStore copy benchmark](../2026-11-24-sample-copy.md), 480000 JS-to-Wasm calls took 2.6–3.3 ms warm even though both sides already used f32. The experimental JS `AudioBuffer::filled` emitted the equivalent of `new Array(size).fill(Math.fround(init))`; changing the element type did not produce a `Float32Array`.

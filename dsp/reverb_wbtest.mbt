@@ -45,28 +45,75 @@ test "prop: every comb of an accepted reverb feeds back by more than 0 and less 
 }
 
 ///|
-test "a finite sample that overflows the reverb's state comes out non-finite and clears it" {
-  let rate = SampleRate(48000.0)
-  let one = DspContext(sample_rate=rate, block_size=1)
+test "property: only the stored reflection rounds at binary32 midpoints" {
+  @qc.quick_check_fn((bits : (UInt32, UInt32, Bool)) => {
+    let (index, config, negative) = bits
+    let lower = (index % 8192U).reinterpret_as_int()
+    let quarter = 1 + (config % 3U).reinterpret_as_int()
+    let sign = if negative { -1.0 } else { 1.0 }
+    let ulp = 1.0 / 8388608.0
+    let input = sign *
+      (1.0 + (lower.to_double() + quarter.to_double() / 4.0) * ulp)
+    let upper = quarter == 3 || (quarter == 2 && lower % 2 == 1)
+    let reflection = sign *
+      (1.0 + (if upper { lower + 1 } else { lower }).to_double() * ulp)
+    let size = 1 + (config % 17U).reinterpret_as_int()
+    let damping = (index % 96U).to_double() / 100.0
+    let comb = ReverbComb(size, 48000.0, 2.0, damping)
+    let ap = ReverbAllpass(size)
+    guard comb.tick(input) == 0.0 && ap.tick(input) == -input else {
+      return false
+    }
+    for _ in 1..<size {
+      guard comb.tick(0.0) == 0.0 && ap.tick(0.0) == 0.0 else { return false }
+    }
+    comb.tick(0.0) == reflection &&
+    ap.tick(0.0) == reflection &&
+    comb.filter_state == reflection * (1.0 - damping)
+  })
+}
+
+///|
+test "property: either channel overflowing resets both before the next frame" {
+  let rate = SampleRate(8000.0)
+  let ctx = DspContext(sample_rate=rate, block_size=512)
   let reverb = StereoReverb(rate)
   let fresh = StereoReverb(rate)
-  // The first allpass then writes 1e308 + 1.7e308 / 2, which overflows,
-  // while its output, 1.7e308 - 1e308, and every later stage stay finite.
-  reverb.left_combs[0].buffer[0] = 1.0e308
-  reverb.left_allpasses[0].buffer[0] = 1.7e308
-  let silence = one.make_buffer()
-  let left = one.make_buffer()
-  let right = one.make_buffer()
-  reverb.process(one, silence, silence, left, right)
-  assert_true(!is_finite(left.get(0)))
-  let impulse = AudioBuffer::filled(1, init=1.0)
-  let fresh_left = one.make_buffer()
-  let fresh_right = one.make_buffer()
-  for i in 0..<3000 {
-    let input = if i == 0 { impulse } else { silence }
-    reverb.process(one, input, silence, left, right)
-    fresh.process(one, input, silence, fresh_left, fresh_right)
-    assert_eq(left.get(0), fresh_left.get(0))
-    assert_eq(right.get(0), fresh_right.get(0))
-  }
+  @qc.quick_check_fn((bits : (UInt32, Bool)) => {
+    let (offset, poison_left) = bits
+    let frame = (offset % 32U).reinterpret_as_int()
+    reverb.reset()
+    fresh.reset()
+    let (combs, allpasses, healthy) = if poison_left {
+      (reverb.left_combs, reverb.left_allpasses, reverb.right_combs)
+    } else {
+      (reverb.right_combs, reverb.right_allpasses, reverb.left_combs)
+    }
+    combs[0].buffer[frame] = 3.0e38
+    allpasses[0].buffer[frame] = 2.0e38
+    healthy[0].buffer[frame + 1] = 1.0
+    let input = ctx.make_buffer()
+    input.set(frame + 1, 1.0)
+    let silence = ctx.make_buffer()
+    let left = ctx.make_buffer()
+    let right = ctx.make_buffer()
+    let fresh_left = ctx.make_buffer()
+    let fresh_right = ctx.make_buffer()
+    reverb.process(ctx, input, silence, left, right)
+    fresh.process(ctx, input, silence, fresh_left, fresh_right)
+    for i in 0..<ctx.block_size() {
+      if i == frame {
+        let (bad, good) = if poison_left {
+          (left, right)
+        } else {
+          (right, left)
+        }
+        guard !is_finite(bad.get(i)) && good.get(i) == 0.0 else { return false }
+      } else if left.get(i) != fresh_left.get(i) ||
+        right.get(i) != fresh_right.get(i) {
+        return false
+      }
+    }
+    true
+  })
 }
