@@ -886,3 +886,16 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
     max_success=300,
   )
 }
+
+///|
+test "next_boundary returns None instead of wrapping when Rational arithmetic overflows" {
+  let max_val = 9223372036854775807L
+  let period = @pattern.Period::new(@pattern.Rational(1000L, 1L)).unwrap()
+  let origin = @pattern.Rational(max_val - 10L, 1L)
+  let now = @pattern.Rational(max_val - 5L, 1L)
+  assert_eq(next_boundary(zero, origin, period, now), None)
+  // Overflow when computing relative = (now - origin) / period with coprime large denominators
+  let frac_period = @pattern.Period::new(@pattern.Rational(1L, 4294967291L)).unwrap()
+  let frac_now = @pattern.Rational(4294967279L, 1L)
+  assert_eq(next_boundary(zero, zero, frac_period, frac_now), None)
+}

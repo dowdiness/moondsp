@@ -311,6 +311,11 @@ pub struct Rational {
 }
 pub fn Rational::Rational(Int64, Int64) -> Self
 pub fn Rational::add(Self, Self) -> Self
+pub fn Rational::checked_add(Self, Self) -> Self?
+pub fn Rational::checked_div(Self, Self) -> Self?
+pub fn Rational::checked_mul(Self, Self) -> Self?
+pub fn Rational::checked_neg(Self) -> Self?
+pub fn Rational::checked_sub(Self, Self) -> Self?
 pub fn Rational::compare(Self, Self) -> Int32
 pub fn Rational::div(Self, Self) -> Self
 pub fn Rational::equal(Self, Self) -> Bool
@@ -363,6 +368,7 @@ pub fn SlotWeight::value(Self) -> Int32
 pub struct TimeScale {
   // private fields
 }
+pub fn TimeScale::checked_times(Self, Self) -> Self?
 pub fn TimeScale::factor(Self) -> Rational
 pub fn TimeScale::inverse(Self) -> Self
 pub fn TimeScale::new(Rational) -> Self?

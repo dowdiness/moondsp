@@ -182,7 +182,11 @@ fn SongMaterial::cycle_at(
   now : @pattern.Rational,
 ) -> Int64 {
   match self.ending {
-    Repeats(period) => (now / period).floor()
+    Repeats(period) =>
+      match now.checked_div(period) {
+        Some(q) => q.floor()
+        None => 0L
+      }
     Ends(_) => 0L
   }
 }
@@ -191,10 +195,22 @@ fn SongMaterial::cycle_at(
 fn SongMaterial::offset_at(
   self : SongMaterial,
   cycle : Int64,
-) -> @pattern.Rational {
+) -> @pattern.Rational? {
   match self.ending {
-    Repeats(period) => period * @pattern.Rational(cycle, 1L)
-    Ends(_) => zero
+    Repeats(period) => period.checked_mul(@pattern.Rational(cycle, 1L))
+    Ends(_) => Some(zero)
+  }
+}
+
+///|
+fn SongMaterial::local_time(
+  self : SongMaterial,
+  now : @pattern.Rational,
+  cycle : Int64,
+) -> @pattern.Rational {
+  match self.offset_at(cycle).bind(offset => now.checked_sub(offset)) {
+    Some(local_now) => local_now
+    None => zero
   }
 }
 
@@ -225,9 +241,9 @@ fn PlaybackSnapshot::started(
     }
     Song(song) => {
       let cycle = song.cycle_at(now)
-      let offset = song.offset_at(cycle)
+      let local_now = song.local_time(now, cycle)
       let entries = start_entries(song.entries)
-      settle_entries(entries, now - offset)
+      settle_entries(entries, local_now)
       Song(song, entries, cycle)
     }
   }
@@ -249,9 +265,9 @@ fn PlaybackRun::continued(
     }
     (Song(_, current, _), Song(song)) => {
       let cycle = song.cycle_at(now)
-      let offset = song.offset_at(cycle)
-      let entries = reconcile_entries(song.entries, current, now - offset, grid)
-      settle_entries(entries, now - offset)
+      let local_now = song.local_time(now, cycle)
+      let entries = reconcile_entries(song.entries, current, local_now, grid)
+      settle_entries(entries, local_now)
       Song(song, entries, cycle)
     }
     (Song(_, _, _), Loops(specs)) => {
@@ -261,9 +277,9 @@ fn PlaybackRun::continued(
     }
     (Loops(_, _), Song(song)) => {
       let cycle = song.cycle_at(now)
-      let offset = song.offset_at(cycle)
-      let entries = reconcile_entries(song.entries, [], now - offset, grid)
-      settle_entries(entries, now - offset)
+      let local_now = song.local_time(now, cycle)
+      let entries = reconcile_entries(song.entries, [], local_now, grid)
+      settle_entries(entries, local_now)
       Song(song, entries, cycle)
     }
   }
@@ -324,13 +340,13 @@ fn PlaybackRun::settled_at(
     }
     Song(song, entries, cycle) => {
       let next = song.cycle_at(now)
-      let offset = song.offset_at(next)
+      let local_now = song.local_time(now, next)
       let entries = if next != cycle {
         start_entries(song.entries)
       } else {
         entries.copy()
       }
-      settle_entries(entries, now - offset)
+      settle_entries(entries, local_now)
       Song(song, entries, next)
     }
   }
@@ -342,13 +358,13 @@ fn PlaybackRun::settle(self : PlaybackRun, now : @pattern.Rational) -> Unit {
     Loops(_, entries) => settle_entries(entries, now)
     Song(song, entries, cycle) => {
       let next = song.cycle_at(now)
-      let offset = song.offset_at(next)
+      let local_now = song.local_time(now, next)
       if next != cycle {
         let entries = start_entries(song.entries)
-        settle_entries(entries, now - offset)
+        settle_entries(entries, local_now)
         self.playing = Song(song, entries, next)
       } else {
-        settle_entries(entries, now - offset)
+        settle_entries(entries, local_now)
       }
     }
   }
@@ -591,18 +607,21 @@ pub fn PlaybackRun::query(
       let mut cursor = arc.begin
       while cursor < arc.end_ {
         let repetition = song.cycle_at(cursor)
-        let offset = song.offset_at(repetition)
-        let end_ = if offset + duration < arc.end_ {
-          offset + duration
-        } else {
-          arc.end_
+        guard song.offset_at(repetition) is Some(offset) else { break }
+        let end_ = match offset.checked_add(duration) {
+          Some(rep_end) if rep_end < arc.end_ => rep_end
+          _ => arc.end_
         }
         let entries = if repetition == cycle {
           entries
         } else {
           start_entries(song.entries)
         }
-        let local_arc = @pattern.TimeSpan(cursor - offset, end_ - offset)
+        guard cursor.checked_sub(offset) is Some(local_begin) &&
+          end_.checked_sub(offset) is Some(local_end) else {
+          break
+        }
+        let local_arc = @pattern.TimeSpan(local_begin, local_end)
         let placement = @pattern.Placement(origin=offset)
         for event in query_sourced_entries(entries, local_arc) {
           result.push({

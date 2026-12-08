@@ -110,7 +110,7 @@ pub fn TimeSpan::whole_cycles(self : TimeSpan) -> Array[TimeSpan] {
   // first cycle: cycle containing begin
   let mut cycle_start = Rational(self.begin.floor(), 1L)
   while cycle_start < self.end_ {
-    let cycle_end = cycle_start + one
+    guard cycle_start.checked_add(one) is Some(cycle_end) else { break }
     let arc = TimeSpan(cycle_start, cycle_end)
     match arc.intersect(self) {
       Some(intersection) => result.push(intersection)

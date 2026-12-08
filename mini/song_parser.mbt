@@ -137,7 +137,7 @@ fn Parser::parse_song_body(
       Some((start, _)) => start
       None => cursor
     }
-    guard checked_add_rational(start, section.length_cycles()) is Some(end_) else {
+    guard start.checked_add(section.length_cycles()) is Some(end_) else {
       raise OverLimit(
         ArrangementExpansion({
           metric: Magnitude,
@@ -181,8 +181,8 @@ fn Parser::parse_song_body(
       }
       taken[identity] = name
       sections_of[identity] = fill.section_name
-      guard checked_sub_rational(gap.end_, gap.begin) is Some(gap_duration) &&
-        checked_add_rational(gap.begin, gap_duration) is Some(_) else {
+      guard gap.end_.checked_sub(gap.begin) is Some(gap_duration) &&
+        gap.begin.checked_add(gap_duration) is Some(_) else {
         raise OverLimit(
           ArrangementExpansion({
             metric: Magnitude,
@@ -532,6 +532,15 @@ fn[C] song_of(
     EmptySong => raise Mistake(at, "song() requires at least one part")
     DuplicateOccurrence(id) =>
       raise Internal("song part '\{id}' was not checked for repeats")
+    DurationOverflow =>
+      raise OverLimit(
+        ArrangementExpansion({
+          metric: Magnitude,
+          measured: None,
+          limit: PLAYBACK_MAGNITUDE_LIMIT,
+          section: None,
+        }),
+      )
   }
 }
 

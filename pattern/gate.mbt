@@ -24,10 +24,14 @@ fn[A] gate_event(event : Event[A], factor : Rational) -> Event[A]? {
   match event.whole {
     None => Some(event)
     Some(whole) => {
-      let gated_whole = TimeSpan(
-        whole.begin,
-        whole.begin + whole.duration() * factor,
-      )
+      guard whole.end_
+        .checked_sub(whole.begin)
+        .bind(dur => dur.checked_mul(factor))
+        .bind(scaled => whole.begin.checked_add(scaled))
+        is Some(gated_end) else {
+        return None
+      }
+      let gated_whole = TimeSpan(whole.begin, gated_end)
       gated_whole
       .intersect(event.part)
       .map(part => { whole: Some(gated_whole), part, value: event.value, })
