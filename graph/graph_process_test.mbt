@@ -23,6 +23,39 @@ test "compiled dsp renders an oscillator gain clip chain" {
 }
 
 ///|
+test "property: folded and live mixes round at the same signal boundaries" {
+  let context = DspContext(
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+    block_size=1,
+  )
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
+    let (a, b, c) = input
+    // Adding one near 2^24 is a halfway case in binary32; near 2^53 it
+    // already is one in binary64. Vary parity, sign and side of the tie.
+    let base = if a % 2 == 0 { 16777216.0 } else { 9007199254740992.0 }
+    let sign = if b % 2 == 0 { 1.0 } else { -1.0 }
+    let big = sign * (base + 2.0 * (a / 2 % 16).to_double())
+    let small = sign * [0.75, 1.0, 1.25][(c % 3).reinterpret_as_int()]
+    let render = (live : Bool) => {
+      let input = if live { "live" } else { "big" }
+      let doc = @graph.GraphDocument::of([
+        ("big", @graph.DspNode::constant(big)),
+        ("small", @graph.DspNode::constant(small)),
+        ("cancel", @graph.DspNode::constant(-big)),
+        ("live", @graph.DspNode::gain("big", 1.0)),
+        ("sum", @graph.DspNode::mix(input, "small")),
+        ("residue", @graph.DspNode::mix("sum", "cancel")),
+        ("out", @graph.DspNode::output("residue")),
+      ])
+      let graph = try! @graph.Dsp::compile(controlled(doc), context)
+      graph.process(context)
+      graph.left().get(0)
+    }
+    assert_eq(render(false), render(true))
+  })
+}
+
+///|
 test "compiled dsp noise graph stays bounded and non-zero" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),

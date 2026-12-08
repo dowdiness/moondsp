@@ -117,6 +117,46 @@ test "half speed interpolates between samples, and a negative speed plays backwa
 }
 
 ///|
+test "property: fractional playback retains position across long index boundaries" {
+  let length = (1 << 24) + 32
+  let store = @dsp.SampleStore(entries=1, max_length=length, capacity=length)
+  assert_eq(store.begin(0, length, root_pitch=60.0), None)
+  // One shared fixture. Only the two short ramps are read after the seek.
+  for center in [1 << 23, 1 << 24] {
+    for i in 0..<33 {
+      assert_eq(
+        store.write(center - 16 + i, Float::from_double(i.to_double() / 32.0)),
+        None,
+      )
+    }
+  }
+  assert_true(store.commit())
+  let number = @dsp.SampleNumber(0.0)
+  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
+    let (a, b, c) = input
+    let center = if a % 2 == 0 { 1 << 23 } else { 1 << 24 }
+    let offset = (b % 17).reinterpret_as_int() - 8
+    let player = @dsp.SamplePlayer(store)
+    ignore(
+      player.tick(number~, pitch=60.0, speed=(center + offset).to_double()),
+    )
+    let quarters = [1, -1, 2, -2][(c % 4).reinterpret_as_int()]
+    for frame in 0..<9 {
+      let sample = player.tick(
+        number~,
+        pitch=60.0,
+        speed=quarters.to_double() / 4.0,
+      )
+      // Count quarter frames in integers; the ramp is exactly representable.
+      assert_eq(
+        sample,
+        ((16 + offset) * 4 + frame * quarters).to_double() / 128.0,
+      )
+    }
+  })
+}
+
+///|
 test "begin and end play a slice forwards and backwards; an empty slice is silent" {
   let store = sample_test_store()
   // Values 1 to 8, so each played value names its waveform sample.
