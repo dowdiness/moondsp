@@ -1061,6 +1061,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stopped advancing `PatternScheduler`'s transport clock once a finite song
+  reaches its end and all active notes have finished gating off, preventing idle
+  `Ended` playback from exhausting the clock (#446).
 - Eliminated silent `Int64` wraparound in `Rational` arithmetic across
   `pattern`, `scheduler`, `song`, and `mini` (#407, #488).
 - Bounded arrangement position denominators at admission so coprime section

@@ -665,3 +665,26 @@ test "each operation reports a sticky fault in its own error type and silences o
   )
   assert_eq(player.state(), Fault)
 }
+
+///|
+test "Ended finite song stops advancing transport clock and never faults" {
+  let player = test_player()
+  let finite = "song(bpm(1000),section(\"a\",1/100,note(\"60\")),part(\"a1\",\"a\"))"
+  assert_true(submit(player, finite) is None)
+  for _ in 0..<120 {
+    assert_eq(player.process(), None)
+  }
+  assert_eq(player.state(), Ended)
+  assert_eq(player.scheduler.active_note_count(), 0)
+  let frozen = player.scheduler.sample_counter()
+  for _ in 0..<8 {
+    assert_eq(player.process(), None)
+    assert_eq(player.state(), Ended)
+    assert_eq(player.scheduler.sample_counter(), frozen)
+  }
+  // Restarting from Ended resets the clock and plays normally again.
+  player.play()
+  assert_eq(player.state(), Playing)
+  assert_eq(player.process(), None)
+  assert_true(player.scheduler.sample_counter() > 0L)
+}

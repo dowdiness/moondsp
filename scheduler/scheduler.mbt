@@ -377,6 +377,60 @@ pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 
 }
 
 ///|
+fn PatternScheduler::render_pools_only(
+  self : PatternScheduler,
+  left : @moondsp.AudioBuffer,
+  right : @moondsp.AudioBuffer,
+  send_left : @moondsp.AudioBuffer,
+  send_right : @moondsp.AudioBuffer,
+  write_send : Bool,
+) -> Unit {
+  let count = self.ctx.block_size()
+  left.fill(0.0)
+  right.fill(0.0)
+  if write_send {
+    send_left.fill(0.0)
+    send_right.fill(0.0)
+  }
+  for pool in self.pools {
+    for i in 0..<count {
+      self.scratch_left.set(i, 0.0)
+      self.scratch_right.set(i, 0.0)
+      if write_send {
+        self.scratch_send_left.set(i, 0.0)
+        self.scratch_send_right.set(i, 0.0)
+      }
+    }
+    if write_send {
+      pool.process_with_send(
+        self.contexts[count],
+        self.scratch_left,
+        self.scratch_right,
+        self.scratch_send_left,
+        self.scratch_send_right,
+      )
+    } else {
+      pool.process(self.contexts[count], self.scratch_left, self.scratch_right)
+    }
+    self.last_sanitized_count += pool.last_sanitized_count()
+    for i in 0..<count {
+      left.set(i, left.get(i) + self.scratch_left.get(i))
+      right.set(i, right.get(i) + self.scratch_right.get(i))
+      if write_send {
+        send_left.set(i, send_left.get(i) + self.scratch_send_left.get(i))
+        send_right.set(i, send_right.get(i) + self.scratch_send_right.get(i))
+      }
+    }
+  }
+  self.last_sanitized_count += @moondsp.sanitize_buffer(left, count) +
+    @moondsp.sanitize_buffer(right, count)
+  if write_send {
+    self.last_sanitized_count += @moondsp.sanitize_buffer(send_left, count) +
+      @moondsp.sanitize_buffer(send_right, count)
+  }
+}
+
+///|
 fn PatternScheduler::render_snapshot_outputs(
   self : PatternScheduler,
   left : @moondsp.AudioBuffer,
@@ -385,8 +439,16 @@ fn PatternScheduler::render_snapshot_outputs(
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
 ) -> @transport.ClockExhausted? {
-  let sample_begin = self.clock.sample()
   self.last_sanitized_count = 0
+  // Stop advancing the musical clock once a finite song has reached its end
+  // and all active notes have finished gating off; only pool releases remain.
+  if self.active_notes.length() == 0 &&
+    self.carried_sourced.is_empty() &&
+    self.playback_state.is_finite_song_finished(self.clock) {
+    self.render_pools_only(left, right, send_left, send_right, write_send)
+    return None
+  }
+  let sample_begin = self.clock.sample()
   let num = self.clock.position_num()
   let den = self.clock.position_den()
   let failed = match

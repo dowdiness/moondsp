@@ -570,6 +570,22 @@ pub fn PlaybackState::reset(self : PlaybackState) -> Unit {
 }
 
 ///|
+/// Whether the current playback run is a finite song that has finished all
+/// entries and reached its musical end on `clock` with no queued snapshot.
+pub fn PlaybackState::is_finite_song_finished(
+  self : PlaybackState,
+  clock : @transport.Clock,
+) -> Bool {
+  guard self.pending is None && self.progress is Ended(run) else {
+    return false
+  }
+  match run.playing {
+    Song({ ending: Ends(end_), .. }, _, _) => clock.has_reached_position(end_)
+    _ => false
+  }
+}
+
+///|
 pub fn PlaybackState::has_pending(self : PlaybackState) -> Bool {
   guard self.pending is None else { return true }
   match self.progress.run() {

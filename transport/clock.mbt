@@ -349,6 +349,16 @@ pub fn Clock::has_reached(self : Clock, position : Reachable) -> Bool {
 }
 
 ///|
+pub fn Clock::has_reached_position(
+  self : Clock,
+  position : @time.Rational,
+) -> Bool {
+  position.num >= 0L &&
+  ceil_ticks(position.num, position.den, FASTEST_SCALE) >= 0L &&
+  ceil_ticks(position.num, position.den, self.scale) <= self.ticks
+}
+
+///|
 pub struct BlockFrames {
   priv count : Int32
 }

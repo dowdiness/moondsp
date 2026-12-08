@@ -629,3 +629,13 @@ test "prop: a reachable position converts exactly, at any tempo, to the first sa
 fn now(clock : @transport.Clock) -> @time.Rational {
   @time.Rational(clock.position_num(), clock.position_den())
 }
+
+///|
+test "clock exhaustion boundary matches MAX_TIME / FASTEST_SCALE cycles (~278 days at 1000 BPM)" {
+  // Every clock shares the 384 kHz cycle horizon (MAX_TIME / FASTEST_SCALE
+  // = 100,079,991 cycles): ~278 days at 1000 BPM, ~6.34 years at 120 BPM.
+  let max_cycles = 9223372036854775807L / FASTEST_SCALE
+  assert_eq(max_cycles, 100079991L)
+  assert_true(@transport.reachable(@time.Rational(max_cycles, 1L)) is Some(_))
+  assert_true(@transport.reachable(@time.Rational(max_cycles + 1L, 1L)) is None)
+}
