@@ -775,11 +775,7 @@ fn SignalSpan::combine(self : SignalSpan, other : SignalSpan) -> SignalSpan {
 
 ///|
 fn ceil_cycle(end : Rational) -> Rational {
-  if end.num <= 0L {
-    Rational::from_int(0)
-  } else {
-    Rational(end.ceil(), 1L)
-  }
+  Rational(end.ceil(), 1L)
 }
 
 ///|
@@ -867,9 +863,13 @@ fn BusSignal::signal_span(self : BusSignal) -> SignalSpan {
         }
       }
     Every(n, plain, transformed) =>
-      Periodic(Period::whole(n))
-      .combine(plain.signal_span())
-      .combine(transformed.signal_span())
+      match bounded_period(Period::whole(n)) {
+        Some(p) =>
+          Periodic(p)
+          .combine(plain.signal_span())
+          .combine(transformed.signal_span())
+        None => Unbounded
+      }
     Stack(children) => {
       let mut combined = Constant
       for child in children {

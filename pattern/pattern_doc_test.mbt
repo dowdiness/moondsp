@@ -1065,4 +1065,62 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
     pure_periodic.tail_period(),
     @pattern.Period::new(@pattern.Rational::from_int(4)),
   )
+  // Negative ends through rev and sequence stay exact under outer late shifts.
+  let rev_early_late = (try! with_ctrl(
+    once(Some(@pattern.Rational::from_int(1))),
+  )
+  .rev(id=id("rev_neg"))
+  .lower_tracked())
+  .entered(@pattern.Rational::from_int(-2))
+  .control_traces(atom)[0].placed(
+    @pattern.Placement(origin=@pattern.Rational::from_int(3)),
+  )
+  @debug.assert_eq(
+    rev_early_late.change_end(),
+    Some(@pattern.Rational::from_int(2)),
+  )
+
+  let rev_frac_neg_late = (try! with_ctrl(once(Some(@pattern.Rational(1L, 2L))))
+  .rev(id=id("rev_frac_neg"))
+  .lower_tracked())
+  .entered(@pattern.Rational::from_int(-2))
+  .control_traces(atom)[0].placed(
+    @pattern.Placement(origin=@pattern.Rational::from_int(3)),
+  )
+  @debug.assert_eq(
+    rev_frac_neg_late.change_end(),
+    Some(@pattern.Rational::from_int(2)),
+  )
+
+  let note2 = @pattern.PatternDoc::atom(
+    id=id("note2"),
+    source_atom=try! atom_id(3L),
+    value=@pattern.ControlMap::empty(),
+  )
+  let seq_early_late = (try! (try! @pattern.PatternDoc::sequence(
+    id=id("seq_neg"),
+    docs=[with_ctrl(once(Some(@pattern.Rational::from_int(1)))), note2],
+  )).lower_tracked())
+  .entered(@pattern.Rational::from_int(-5))
+  .control_traces(atom)[0].placed(
+    @pattern.Placement(origin=@pattern.Rational::from_int(6)),
+  )
+  @debug.assert_eq(
+    seq_early_late.change_end(),
+    Some(@pattern.Rational::from_int(2)),
+  )
+
+  // Every exceeding MAX_PERIOD is unbounded for both period and tail_period.
+  let huge_every = trace_of(
+    with_ctrl(once(Some(@pattern.Rational::from_int(1)))).every(
+      id=id("huge_every"),
+      n=@pattern.CycleCount::new(2000).unwrap(),
+      transform=@pattern.TimeTransform::Fast(
+        @pattern.TimeScale::new(@pattern.Rational::from_int(2)).unwrap(),
+      ),
+    ),
+  )
+  @debug.assert_eq(huge_every.period(), None)
+  @debug.assert_eq(huge_every.change_end(), None)
+  @debug.assert_eq(huge_every.tail_period(), None)
 }
