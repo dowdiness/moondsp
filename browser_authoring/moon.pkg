@@ -13,6 +13,8 @@ import {
   "moonbitlang/core/double",
 } for "wbtest"
 
+supported_targets = "-all+js"
+
 pkgtype(kind: "foreign_library")
 
 options(
