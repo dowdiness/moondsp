@@ -1,6 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { replaceCode } from "./editor-helpers";
+import { afterTake, recordingButton, updateTake } from "../src/recording-state";
+
+test("resuming while a paused take finishes does not stop twice or enable a second take", () => {
+  const paused = updateTake("recording", "pause");
+  const resumed = updateTake(paused.phase, "play");
+  expect(paused.stop).toBe(true);
+  expect(resumed.stop).toBe(false);
+  expect(recordingButton(resumed.phase).action).toBeNull();
+  expect(recordingButton(afterTake(paused.phase)).action).toBeNull();
+  expect(recordingButton(afterTake(resumed.phase)).action).toBe("record");
+});
 
 test("a downloaded take contains the performance on both sides of a live edit", async ({ page }) => {
   await page.goto("/");

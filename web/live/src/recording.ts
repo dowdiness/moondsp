@@ -1,5 +1,6 @@
 import type { AudioEngine } from "./audio";
 import type { Notice } from "./notice";
+import { afterTake, recordingButton, updateTake, type Idle, type TakeEvent, type TakePhase } from "./recording-state";
 
 type Take = { stop(): void; finished: Promise<Blob> };
 
@@ -25,29 +26,27 @@ function startTake(engine: AudioEngine): Take {
   return { finished, stop: () => recorder.stop() };
 }
 
-type Idle = "paused" | "ready";
-type Finishing = { kind: "finishing"; after: Idle };
-type Phase = Idle | { kind: "recording"; stop(after: Idle): void } | Finishing;
-
 export function mountRecording(button: HTMLButtonElement, engine: AudioEngine, notice: Notice) {
   if (typeof MediaRecorder === "undefined") {
     button.disabled = true;
     button.title = "Audio recording is unavailable in this browser";
     return null;
   }
-  let phase: Phase = "paused";
   const lifetime = new AbortController();
+  let onPlayback = idlePlayback;
 
-  function enter(next: Phase) {
-    phase = next;
-    const idle = typeof next === "string";
-    button.dataset.recording = String(!idle);
-    button.textContent = idle ? "Record" : "Save take";
-    button.title = next === "paused" ? "Play the score to record its audio"
-      : next === "ready" ? "Record the playing audio" : "Finish recording and download the audio";
-    const click = next === "ready" ? record : !idle && next.kind === "recording" ? () => next.stop("ready") : null;
-    button.onclick = click;
-    button.disabled = click === null;
+  function render(phase: Idle): void;
+  function render(phase: TakePhase, save: () => void): void;
+  function render(phase: Idle | TakePhase, save: (() => void) | null = null) {
+    const view = recordingButton(phase);
+    button.dataset.recording = String(view.recording);
+    button.textContent = view.label;
+    button.title = view.title;
+    button.onclick = view.action === "record" ? record : view.action === "save" ? save : null;
+    button.disabled = view.action === null;
+  }
+  function idlePlayback(playing: boolean) {
+    render(playing ? "ready" : "paused");
   }
   function record() {
     let take: Take;
@@ -57,16 +56,20 @@ export function mountRecording(button: HTMLButtonElement, engine: AudioEngine, n
       notice.say(`Couldn't start recording: ${error instanceof Error ? error.message : error}`);
       return;
     }
-    // An encoder that ends on its own leaves playback ready for another take.
-    const finishing: Finishing = { kind: "finishing", after: "ready" };
-    enter({ kind: "recording", stop(after) {
-      finishing.after = after;
-      enter(finishing);
-      take.stop();
-    } });
+    let phase: TakePhase = "recording";
+    const save = () => apply("save");
+    function apply(event: TakeEvent) {
+      const next = updateTake(phase, event);
+      phase = next.phase;
+      render(phase, save);
+      if (next.stop) take.stop();
+    }
+    onPlayback = playing => apply(playing ? "play" : "pause");
+    render(phase, save);
     function settled(report: () => void) {
       if (lifetime.signal.aborted) return; // The tap is released, but there is no UI to receive the result.
-      enter(finishing.after);
+      onPlayback = idlePlayback;
+      render(afterTake(phase));
       report();
     }
     void take.finished.then(audio => settled(() => {
@@ -80,17 +83,12 @@ export function mountRecording(button: HTMLButtonElement, engine: AudioEngine, n
       notice.say(`Recording downloaded as ${link.download}.`, { transient: true });
     }), error => settled(() => notice.say(error instanceof Error ? error.message : String(error))));
   }
-  enter(phase);
+  idlePlayback(false);
   return {
-    setPlaying(playing: boolean) {
-      const idle: Idle = playing ? "ready" : "paused";
-      if (typeof phase === "string") enter(idle);
-      else if (phase.kind === "finishing") phase.after = idle;
-      else if (!playing) phase.stop("paused");
-    },
+    setPlaying: (playing: boolean) => onPlayback(playing),
     dispose() {
       lifetime.abort();
-      if (typeof phase !== "string" && phase.kind === "recording") phase.stop("paused");
+      onPlayback(false);
       button.onclick = null;
     },
   };
