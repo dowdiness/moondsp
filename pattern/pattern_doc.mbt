@@ -51,6 +51,10 @@ priv enum PatternDocNode[A] {
 /// makes, and what the merge records of the provider document.
 priv struct ProvidedValues[A] {
   changes : Pat[(A) -> A]
+  /// When the provider is a single constant value (`Pure` or `Atom`, possibly
+  /// through `Reference`), `apply` maps left-hand values directly in one layer
+  /// with no provider query, onset requery, or fold.
+  constant : ((A) -> A)?
   /// Every provider node, for the merged events' paths (ADR-0018).
   nodes : Array[@identity.PatternNodeId]
   revision : @identity.Revision
@@ -1506,10 +1510,16 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
         }
       }
       let scope = PatternNodePath(id, descendants~)
-      let pat = merge_at_onset_kernel(left.pat, provided.changes, (
-        value,
-        change,
-      ) => value.remap(change(value.value), scope))
+      let pat = match provided.constant {
+        Some(change) =>
+          map_at_onset_kernel(left.pat, provided.changes.entry_signature(), value => {
+            value.remap(change(value.value), scope)
+          })
+        None =>
+          merge_at_onset_kernel(left.pat, provided.changes, (value, change) => {
+            value.remap(change(value.value), scope)
+          })
+      }
       let entries = pat.entries()
       CompiledPattern(
         pat,
@@ -1604,6 +1614,7 @@ fn[A] pattern_node_cost(
         work: WidthBound::constant(2.0),
         depth: 1,
         magnitude: 1.0,
+        has_buses: false,
       }.layers(1)
     Silence => NodeCost::silent()
     Pure(_) => NodeCost::pure()
@@ -1634,6 +1645,7 @@ fn[A] pattern_node_cost(
         work: base.work.max_of(changed.work),
         depth: base.depth.max(changed.depth),
         magnitude: base.magnitude.max(changed.magnitude),
+        has_buses: base.has_buses,
       }
       .per_cycle()
       .layers(1)
@@ -1641,26 +1653,71 @@ fn[A] pattern_node_cost(
     Jux(c, transform, _) => {
       let base = child(c)
       let pan = NodeCost::pure()
-      // The transformed branch shifts its bus bindings in one more layer.
-      let moved = transform.time_map().cost([base.layers(1)]).layers(1)
+      // The transformed branch shifts its bus bindings in one more layer only
+      // when the child has buses (`offset > 0` in `compile_pattern_node`).
+      let shifted = if base.has_buses { base.layers(1) } else { base }
+      let moved = transform.time_map().cost([shifted]).layers(1)
       NodeCost::stacked([base.merged_with(pan), moved.merged_with(pan)]).layers(
         2,
       )
     }
     MergeControl(c, provider) => child(c).merged_control(provider.signal_cost())
-    MergeValues(c, provided) => child(c).merged_at_onset(provided.cost)
+    MergeValues(c, provided) =>
+      match provided.constant {
+        Some(_) => child(c).layers(1)
+        None => child(c).merged_at_onset(provided.cost)
+      }
     // A child after siblings with buses renumbers its bindings in one more
-    // layer (`concat_child_buses`).
-    Sequence(children) =>
-      TimeMap::sequence(children.length())
-      .cost(children.map(c => child(c).layers(1)))
-      .layers(2)
-    WeightedSequence(children, weights) =>
-      TimeMap::weighted(weights)
-      .cost(children.map(c => child(c).layers(1)))
-      .layers(2)
-    Stack(children) =>
-      NodeCost::stacked(children.map(c => child(c).layers(1))).layers(2)
+    // layer (`concat_child_buses` / `CompiledPattern::shift_buses`), only when
+    // both an earlier sibling and the child itself carry buses.
+    Sequence(children) => {
+      let mut earlier_buses = false
+      let costs = children.map(c => {
+        let cc = child(c)
+        let shifted = if earlier_buses && cc.has_buses {
+          cc.layers(1)
+        } else {
+          cc
+        }
+        if cc.has_buses {
+          earlier_buses = true
+        }
+        shifted
+      })
+      TimeMap::sequence(children.length()).cost(costs).layers(2)
+    }
+    WeightedSequence(children, weights) => {
+      let mut earlier_buses = false
+      let costs = children.map(c => {
+        let cc = child(c)
+        let shifted = if earlier_buses && cc.has_buses {
+          cc.layers(1)
+        } else {
+          cc
+        }
+        if cc.has_buses {
+          earlier_buses = true
+        }
+        shifted
+      })
+      TimeMap::weighted(weights).cost(costs).layers(2)
+    }
+    Stack(children) => {
+      let mut earlier_buses = false
+      let costs = children.map(c => {
+        let cc = child(c)
+        let shifted = if earlier_buses && cc.has_buses {
+          cc.layers(1)
+        } else {
+          cc
+        }
+        if cc.has_buses {
+          earlier_buses = true
+        }
+        shifted
+      })
+      NodeCost::stacked(costs).layers(2)
+    }
   }
   // Tracked lowering captures the source frame in one more layer.
   let cost = if entry.source_frame is Some(_) { cost.layers(1) } else { cost }
@@ -1752,10 +1809,14 @@ fn[A] pattern_signal_cost(
     }
     MergeValues(c, provided) => {
       let inner = child(c)
-      {
-        work: inner.work + provided.cost.work.anywhere + 1.0,
-        depth: inner.depth.max(provided.cost.depth) + 1,
-        magnitude: inner.magnitude * provided.cost.magnitude,
+      match provided.constant {
+        Some(_) => { ..inner, work: inner.work + 1.0, depth: inner.depth + 1, }
+        None =>
+          {
+            work: inner.work + provided.cost.work.anywhere + 1.0,
+            depth: inner.depth.max(provided.cost.depth) + 1,
+            magnitude: inner.magnitude * provided.cost.magnitude,
+          }
       }
     }
   }
@@ -2747,6 +2808,22 @@ pub fn[A] PatternDoc::merge_control(
 }
 
 ///|
+fn[B] constant_doc_value(doc : PatternDoc[B]) -> B? {
+  let mut current = doc
+  let mut remaining = 64
+  while remaining > 0 {
+    remaining -= 1
+    match current.nodes.get(current.root.value()) {
+      Some({ node: Pure(value), .. }) | Some({ node: Atom(_, value, _), .. }) =>
+        return Some(value)
+      Some({ node: Reference(definition, _), .. }) => current = definition
+      _ => return None
+    }
+  }
+  None
+}
+
+///|
 /// Give each event of `left` the value `right` has at its onset, through
 /// `apply`. The value holds while the event sounds: it derives no bus.
 pub fn[A, B] PatternDoc::merge_values(
@@ -2757,8 +2834,12 @@ pub fn[A, B] PatternDoc::merge_values(
 ) -> PatternDoc[A] raise PatternDocError {
   let provider_nodes = []
   append_reachable_pattern_source_ids(right.nodes, right.root, provider_nodes, {})
+  let constant = constant_doc_value(right).map(value => {
+    (a : A) => apply(a, value)
+  })
   let provided = {
     changes: right.values().map_payload(value => (a : A) => apply(a, value)),
+    constant,
     nodes: provider_nodes,
     revision: right.revision,
     cache_token: pattern_node_cache_token_memoized(right.nodes, right.root, {}),

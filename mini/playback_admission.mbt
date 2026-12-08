@@ -287,7 +287,7 @@ fn PlaySource::admit(
         raise OverLimit(PatternExpansion(detail))
       }
     Arrangement(song, repeating) =>
-      admit_arrangement(song, self.outline, repeating, width)
+      admit_arrangement(song, self.outline, repeating, window.span())
   }
   let material : AdmittedMaterial = match self.lower() {
     Pattern(snapshot) => {
@@ -312,16 +312,228 @@ fn PlaySource::admit(
 }
 
 ///|
-/// A block query of a song queries each occurrence it overlaps, so every
-/// section must fit as many times as a block can overlap occurrences, and
-/// fractional arrangement positions (starts, ends, duration, and denominator
-/// LCM) must keep exact-time arithmetic within `PLAYBACK_MAGNITUDE_LIMIT`.
+priv struct OccurrenceCost {
+  section_name : String?
+  start : @pattern.Rational
+  end_ : @pattern.Rational
+  events : Double
+  work : Double
+  depth : Int32
+  magnitude : Double
+}
+
+///|
+priv struct CostGroup {
+  section_name : String?
+  events : Double
+  work : Double
+}
+
+///|
+priv struct SweepPoint {
+  time : @pattern.Rational
+  /// -1 when an occurrence leaves the active window (ordered first at equal
+  /// times because active windows are open on the right), +1 when it enters.
+  delta : Int32
+  group : Int32
+}
+
+///|
+/// Return the section name contributing the largest share of `weight` among
+/// the currently active groups.
+fn peak_section_groups(
+  groups : Array[CostGroup],
+  active : Array[Int32],
+  weight : (CostGroup) -> Double,
+) -> String? {
+  let totals : Map[String, Double] = Map([])
+  let mut best_name : String? = None
+  let mut best_weight = -1.0
+  for i, group in groups {
+    let count = active[i]
+    if count <= 0 {
+      continue
+    }
+    let contrib = weight(group) * count.to_double()
+    match group.section_name {
+      Some(name) => {
+        let total = totals.get(name).unwrap_or(0.0) + contrib
+        totals[name] = total
+        if !(total <= best_weight) {
+          best_weight = total
+          best_name = Some(name)
+        }
+      }
+      None =>
+        if !(contrib <= best_weight) {
+          best_weight = contrib
+          best_name = None
+        }
+    }
+  }
+  best_name
+}
+
+///|
+/// Return the section name contributing the largest share of `weight` among
+/// all occurrence entries.
+fn peak_section(
+  entries : Array[OccurrenceCost],
+  active : Array[Int32],
+  weight : (OccurrenceCost) -> Double,
+) -> String? {
+  let totals : Map[String, Double] = Map([])
+  let mut best_name : String? = None
+  let mut best_weight = -1.0
+  for i, entry in entries {
+    let count = active[i]
+    if count <= 0 {
+      continue
+    }
+    let contrib = weight(entry) * count.to_double()
+    match entry.section_name {
+      Some(name) => {
+        let total = totals.get(name).unwrap_or(0.0) + contrib
+        totals[name] = total
+        if !(total <= best_weight) {
+          best_weight = total
+          best_name = Some(name)
+        }
+      }
+      None =>
+        if !(contrib <= best_weight) {
+          best_weight = contrib
+          best_name = None
+        }
+    }
+  }
+  best_name
+}
+
+///|
+/// Exact worst-case simultaneous `(events, work)` over all block windows
+/// `[t, t + window_span)` (`t >= 0`), returning `None` if checked rational
+/// arithmetic overflows on `window_span`.
+fn exact_arrangement_peak(
+  entries : Array[OccurrenceCost],
+  duration : @pattern.Rational,
+  repeating : Bool,
+  window_span : @pattern.Rational,
+) -> ((Double, String?), (Double, String?))? {
+  // Pre-group identical (section_name, events, work) entries once so repeated
+  // occurrences multiply rather than accumulating floating-point drift, and
+  // the sweep stays linear per timestamp batch without inner-loop allocations.
+  let groups : Array[CostGroup] = []
+  let group_of = Array::make(entries.length(), 0)
+  for idx, entry in entries {
+    let mut found = -1
+    for g, group in groups {
+      if group.section_name == entry.section_name &&
+        group.events == entry.events &&
+        group.work == entry.work {
+        found = g
+        break
+      }
+    }
+    if found >= 0 {
+      group_of[idx] = found
+    } else {
+      group_of[idx] = groups.length()
+      groups.push({
+        section_name: entry.section_name,
+        events: entry.events,
+        work: entry.work,
+      })
+    }
+  }
+  let zero = @pattern.Rational::from_int(0)
+  let sweep : Array[SweepPoint] = []
+  for idx, entry in entries {
+    let group = group_of[idx]
+    let open_start = if entry.start > window_span {
+      match checked_sub_rational(entry.start, window_span) {
+        Some(t) => t
+        None => return None
+      }
+    } else {
+      zero
+    }
+    sweep.push({ time: open_start, delta: 1, group, })
+    sweep.push({ time: entry.end_, delta: -1, group, })
+    if repeating {
+      guard checked_add_rational(entry.start, duration) is Some(shifted_start) &&
+        checked_add_rational(entry.end_, duration) is Some(shifted_end) &&
+        checked_sub_rational(shifted_start, window_span)
+        is Some(shifted_open_start) else {
+        return None
+      }
+      sweep.push({ time: shifted_open_start, delta: 1, group, })
+      sweep.push({ time: shifted_end, delta: -1, group, })
+    }
+  }
+  sweep.sort_by((a, b) => {
+    let cmp = a.time.compare(b.time)
+    if cmp != 0 {
+      cmp
+    } else {
+      a.delta.compare(b.delta)
+    }
+  })
+  let active = Array::make(groups.length(), 0)
+  let mut peak_events = 0.0
+  let mut peak_events_section : String? = None
+  let mut peak_work = 0.0
+  let mut peak_work_section : String? = None
+  let n = sweep.length()
+  let mut pos = 0
+  while pos < n {
+    let t = sweep[pos].time
+    let mut saw_enter = false
+    while pos < n && sweep[pos].time == t {
+      let point = sweep[pos]
+      active[point.group] += point.delta
+      if point.delta > 0 {
+        saw_enter = true
+      }
+      pos += 1
+    }
+    if saw_enter {
+      let mut cur_events = 0.0
+      let mut cur_work = 0.0
+      for g, group in groups {
+        let count = active[g]
+        if count > 0 {
+          let c = count.to_double()
+          cur_events += group.events * c
+          cur_work += group.work * c
+        }
+      }
+      if !(cur_events <= peak_events) {
+        peak_events = cur_events
+        peak_events_section = peak_section_groups(groups, active, g => g.events)
+      }
+      if !(cur_work <= peak_work) {
+        peak_work = cur_work
+        peak_work_section = peak_section_groups(groups, active, g => g.work)
+      }
+    }
+  }
+  Some(((peak_events, peak_events_section), (peak_work, peak_work_section)))
+}
+
+///|
+/// A block query of a song queries each occurrence it overlaps, so the peak
+/// simultaneous events and work across all occurrences any block `[t, t + span)`
+/// can intersect must fit within one block, and fractional arrangement
+/// positions (starts, ends, duration, and denominator LCM) must keep
+/// exact-time arithmetic within `PLAYBACK_MAGNITUDE_LIMIT`.
 fn admit_arrangement(
   song : @song.Song[ScoreDoc],
   outline : Array[PartOutline],
   repeating : Bool,
-  width : Double,
+  window_span : @pattern.Rational,
 ) -> Unit raise SourceProblem {
+  let width = window_span.to_double()
   let occurrences = song.occurrences()
   guard occurrences.length() <= PLAYBACK_OCCURRENCE_LIMIT else {
     raise OverLimit(Occurrences)
@@ -357,7 +569,7 @@ fn admit_arrangement(
     )
   }
   let mut lcm_den = duration.den
-  let costs : Array[(String?, @pattern.QueryCost)] = []
+  let occ_costs : Array[OccurrenceCost] = []
   let mut minimum_length = duration.to_double()
   let mut maximum_overlap = 0
   for occurrence in occurrences {
@@ -432,6 +644,10 @@ fn admit_arrangement(
         }),
       )
     }
+    let mut occ_events = 0.0
+    let mut occ_work = 0.0
+    let mut occ_depth = 0
+    let mut occ_magnitude = 1.0
     for layer in occurrence.section().layers() {
       let cost = layer.content().query_cost(width)
       if block_excess(cost, section=section_name) is Some(detail) {
@@ -448,8 +664,20 @@ fn admit_arrangement(
           }),
         )
       }
-      costs.push((section_name, cost))
+      occ_events += cost.events
+      occ_work += cost.work
+      occ_depth = occ_depth.max(cost.depth)
+      occ_magnitude = occ_magnitude.max(cost.magnitude)
     }
+    occ_costs.push({
+      section_name,
+      start,
+      end_,
+      events: occ_events,
+      work: occ_work,
+      depth: occ_depth,
+      magnitude: occ_magnitude,
+    })
     minimum_length = minimum_length.min(length.to_double())
     let mut overlap = 0
     for other in occurrences {
@@ -477,24 +705,99 @@ fn admit_arrangement(
       }),
     )
   }
-  // Interval graphs can be partitioned into maximum_overlap disjoint tracks.
-  // Each track contributes at most ceil(width/min_length)+2 intersected parts.
-  // The extra boundary allowance is conservative under Double rounding too.
-  let parts = (maximum_overlap.to_double() *
-  ((width / minimum_length).ceil() + 2.0)).min(occurrences.length().to_double())
-  let queries = parts * (if repeating { 2.0 } else { 1.0 })
   let mut worst : (Double, ExpansionDetail)? = None
-  for entry in costs {
-    let (section_name, cost) = entry
-    if block_excess(cost, queries~, section=section_name) is Some(detail) {
-      worst = pick_worse(worst, detail)
+  if repeating && window_span >= duration {
+    // A block at least as wide as one repetition can touch at most
+    // ceil(width / duration) + 1 repetitions of the song.
+    let reps = (width / duration.to_double()).ceil() + 1.0
+    let all_active = Array::make(occ_costs.length(), 1)
+    let mut total_events = 0.0
+    let mut total_work = 0.0
+    for entry in occ_costs {
+      total_events += entry.events * reps
+      total_work += entry.work * reps
     }
+    let events_section = peak_section(occ_costs, all_active, e => e.events)
+    let work_section = peak_section(occ_costs, all_active, e => e.work)
+    worst = check_bound(
+      worst,
+      Events,
+      total_events,
+      PLAYBACK_EVENT_LIMIT,
+      events_section,
+    )
+    worst = check_bound(
+      worst,
+      Work,
+      total_work,
+      PLAYBACK_WORK_LIMIT,
+      work_section,
+    )
+  } else {
+    match exact_arrangement_peak(occ_costs, duration, repeating, window_span) {
+      Some(((peak_events, events_section), (peak_work, work_section))) => {
+        worst = check_bound(
+          worst,
+          Events,
+          peak_events,
+          PLAYBACK_EVENT_LIMIT,
+          events_section,
+        )
+        worst = check_bound(
+          worst,
+          Work,
+          peak_work,
+          PLAYBACK_WORK_LIMIT,
+          work_section,
+        )
+      }
+      None => {
+        // Fallback if checked Rational subtraction overflows on window_span.
+        let parts = (maximum_overlap.to_double() *
+        ((width / minimum_length).ceil() + 2.0)).min(
+          occurrences.length().to_double(),
+        )
+        let queries = parts * (if repeating { 2.0 } else { 1.0 })
+        for entry in occ_costs {
+          worst = check_bound(
+            worst,
+            Events,
+            entry.events * queries,
+            PLAYBACK_EVENT_LIMIT,
+            entry.section_name,
+          )
+          worst = check_bound(
+            worst,
+            Work,
+            entry.work * queries,
+            PLAYBACK_WORK_LIMIT,
+            entry.section_name,
+          )
+          worst = check_bound(
+            worst,
+            Depth,
+            entry.depth.to_double(),
+            PLAYBACK_DEPTH_LIMIT.to_double(),
+            entry.section_name,
+          )
+          worst = check_bound(
+            worst,
+            Magnitude,
+            entry.magnitude,
+            PLAYBACK_MAGNITUDE_LIMIT,
+            entry.section_name,
+          )
+        }
+      }
+    }
+  }
+  for entry in occ_costs {
     worst = check_bound(
       worst,
       Magnitude,
-      cost.magnitude * arrangement_growth,
+      entry.magnitude * arrangement_growth,
       PLAYBACK_MAGNITUDE_LIMIT,
-      section_name,
+      entry.section_name,
     )
   }
   if worst is Some((_, detail)) {

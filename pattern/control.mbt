@@ -271,6 +271,41 @@ fn[A, B] merge_at_onset_kernel(
 }
 
 ///|
+/// Constant-provider form of `merge_at_onset_kernel`: applies `apply` to every
+/// event of `a` in one layer with the same signature and entry structure,
+/// avoiding redundant provider queries and onset re-queries.
+fn[A] map_at_onset_kernel(
+  a : Pat[A],
+  provider : String,
+  apply : (A) -> A,
+) -> Pat[A] {
+  if a.body is Silence {
+    return a
+  }
+  let children = a.transform_children(p => {
+    map_at_onset_kernel(p, provider, apply)
+  })
+  make_pat(
+    fn(arc) {
+      a
+      .query(arc)
+      .map(ae => { whole: ae.whole, part: ae.part, value: apply(ae.value), })
+    },
+    a.metadata.period,
+    Opaque(children),
+    a.metadata.scope,
+    transformed_signature(
+      a.entry_signature(),
+      if provider == "" {
+        ""
+      } else {
+        "onset:" + provider
+      },
+    ),
+  )
+}
+
+///|
 /// The content of `a` with controls whose content is `provider` merged in.
 fn[A] merged_signature(a : Pat[A], provider : String) -> String {
   let change = if provider == "" { "" } else { "merge:" + provider }
