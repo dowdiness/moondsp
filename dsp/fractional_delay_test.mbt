@@ -75,6 +75,31 @@ test "fractional delay integer offsets match DelayLine for exactly representable
 }
 
 ///|
+test "fractional delay rounds stored taps but not live input or interpolation" {
+  let delay = fractional_delay_line(2, 1.5)
+  let ulp = 1.0 / 8388608.0 // binary32 spacing at 1
+  let x = 1.0 + 1.25 * ulp
+  delay.write(1.0)
+  assert_eq(delay.tick_with_delay(x, 0.5), 1.0 + 0.625 * ulp)
+  assert_eq(delay.read(1.5), 1.0 + 0.5 * ulp)
+}
+
+///|
+test "fractional delay preserves sub-ULP changes in tap position and feedback" {
+  let offset = 1.0 / 33554432.0 // 2^-25: 1 + offset rounds to 1 in binary32.
+  let taps = fractional_delay_line(2, 1.0)
+  taps.write(1.0)
+  taps.write(0.0)
+  assert_eq(taps.read(1.0 + offset), offset)
+
+  let residual = offset / 2.0
+  let echo = fractional_delay_line(1, 1.0, feedback=0.5 + residual)
+  echo.write(1.0)
+  ignore(echo.tick(-0.5))
+  assert_eq(echo.read(1.0), residual)
+}
+
+///|
 test "fractional delay midpoint interpolation on linear ramp" {
   let delay = fractional_delay_line(8, 1.5)
   // Feed 1, 2, 3, 4, 5. At step n >= 2, d=1.5 reads 0.5*x[n-1] + 0.5*x[n-2].
@@ -355,7 +380,7 @@ test "fractional delay copy_state_from preserves destination settings and storag
 
 ///|
 struct PhysicalFractionalReference {
-  mut history : Array[Double]
+  mut history : Array[Float]
   capacity : Int32
   feedback : Double
 }
@@ -375,7 +400,7 @@ fn physical_fractional_history_at(
 ) -> Double {
   let len = reference.history.length()
   if len >= offset {
-    reference.history[len - offset]
+    reference.history[len - offset].to_double()
   } else {
     0.0
   }
@@ -415,26 +440,30 @@ fn physical_fractional_tick(
   delay_samples : Double,
 ) -> Double {
   if !@dsp.is_finite(delay_samples) {
-    reference.history.push(input)
+    reference.history.push(Float::from_double(input))
     return 0.0
   }
   if delay_samples <= 0.0 {
-    reference.history.push(input)
+    reference.history.push(Float::from_double(input))
     return input
   }
   if delay_samples < 1.0 {
     let s1 = physical_fractional_history_at(reference, 1)
     let output = input + delay_samples * (s1 - input)
-    reference.history.push(input + delay_samples * s1 * reference.feedback)
+    reference.history.push(
+      Float::from_double(input + delay_samples * s1 * reference.feedback),
+    )
     return output
   }
   let output = physical_fractional_read(reference, delay_samples)
-  reference.history.push(input + output * reference.feedback)
+  reference.history.push(
+    Float::from_double(input + output * reference.feedback),
+  )
   output
 }
 
 ///|
-test "property: integer offsets follow each delay's stored history across feedback and reset" {
+test "property: integer offsets match DelayLine across feedback and reset for audio-range inputs" {
   @qc.quick_check_fn((input : (UInt32, UInt32, UInt32, Array[Int32])) => {
     let (raw_cap, raw_delay, raw_fb, raw_samples) = input
     let capacity = (raw_cap % 16U).reinterpret_as_int() + 1
@@ -451,7 +480,6 @@ test "property: integer offsets follow each delay's stored history across feedba
       feedback=fb,
     )
     let int_ref = new_physical_delay_reference(delay_len, feedback)
-    let frac_ref = new_physical_fractional_reference(capacity, feedback)
     let limit = if raw_samples.length() > 48 {
       48
     } else {
@@ -461,15 +489,13 @@ test "property: integer offsets follow each delay's stored history across feedba
       let x = (raw_samples[i] % 1000).to_double() / 1000.0
       let y_int = int_line.tick(x)
       let y_frac = frac_line.tick(x)
-      if y_int != physical_reference_tick(int_ref, x) ||
-        y_frac != physical_fractional_tick(frac_ref, x, delay_len.to_double()) {
+      if y_int != physical_reference_tick(int_ref, x) || y_frac != y_int {
         return false
       }
       if i == limit / 2 {
         int_line.reset()
         frac_line.reset()
         physical_reference_reset(int_ref)
-        frac_ref.history = []
       }
     }
     true
@@ -573,16 +599,32 @@ test "fractional delay guards against NaN/Inf feedback poisoning and extreme int
     }
   }
 
-  // Feedback overflow and opposite-sign extreme magnitudes stay finite.
+  // Inputs outside the binary32 range cannot poison history.
   let huge = fractional_delay_line(4, 1.5, feedback=0.9)
   huge.write(1.0e308)
   huge.write(-1.0e308)
+  assert_eq(huge.read(1.0), 0.0)
+  assert_eq(huge.read(2.0), 0.0)
   assert_true(@dsp.is_finite(huge.read(1.5)))
   for _ in 0..<16 {
     let y = huge.tick_with_delay(1.0e308, 1.5)
     assert_true(@dsp.is_finite(y))
   }
   assert_true(@dsp.is_finite(huge.tick_with_delay(-1.0e308, 0.5)))
+}
+
+///|
+test "fractional delay widens large finite taps and sanitizes overflowing feedback writes" {
+  let line = fractional_delay_line(2, 1.0, feedback=0.5)
+  line.write(2.0e38)
+  line.write(-2.0e38)
+  // Both taps fit in binary32, but their difference does not.
+  assert_eq(line.read(1.5), 0.0)
+
+  line.write(3.0e38)
+  assert_eq(line.tick(3.0e38), Float::from_double(3.0e38).to_double())
+  // Only the feedback sum overflows; zero the new slot, not the output.
+  assert_eq(line.read(1.0), 0.0)
 }
 
 ///|
