@@ -15,6 +15,10 @@ import {
 }
 
 // Values
+pub fn[T] compile_steps(@pattern.Pat[T], steps~ : Int32) -> @transport.Steps[T] raise StepCompileError
+
+pub fn[T] compile_steps_auto(@pattern.Pat[T], max_steps? : Int32) -> @transport.Steps[T] raise StepCompileError
+
 pub fn max_query_window_for(sample_rate~ : @transport.SampleRate, frames~ : @transport.BlockFrames) -> @pattern.QueryWindow
 
 // Errors
@@ -37,6 +41,19 @@ pub(all) suberror ReplaceError {
   ArrangementChanged
   MaterialLimit
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror StepCompileError {
+  InvalidStepCount
+  NotOneCycle
+  ContinuousEvent
+  OffGridOnset(@time.Rational)
+  SimultaneousOnset(@time.Rational)
+}
+pub fn StepCompileError::equal(Self, Self) -> Bool
+pub fn StepCompileError::message(Self) -> String
+pub fn StepCompileError::not_equal(Self, Self) -> Bool
+pub fn StepCompileError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror UnsupportedFormat {

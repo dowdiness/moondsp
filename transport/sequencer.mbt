@@ -1,5 +1,5 @@
 ///|
-const MAX_STEPS : Int32 = 65536
+pub const MAX_STEPS : Int32 = 65536
 
 ///|
 #derive(Eq, Debug)

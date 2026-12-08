@@ -27,6 +27,7 @@ pub fn[A] Pat::gate(self : Pat[A], fraction : GateFraction) -> Pat[A] {
       self.entry_signature(),
       "gate:\{factor.num}:\{factor.den}",
     ),
+    repeat_period=self.metadata.repeat_period,
   )
 }
 

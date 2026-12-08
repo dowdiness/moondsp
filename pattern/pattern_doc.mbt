@@ -861,6 +861,7 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] 
       Silence,
       self.metadata.scope,
       self.metadata.content,
+      repeat_period=self.metadata.repeat_period,
     )
   }
   let body : PatBody[B] = match self.body {
@@ -888,6 +889,7 @@ fn[A, B] Pat::map_events(self : Pat[A], f : (A, @time.Rational) -> B) -> Pat[B] 
     body,
     self.metadata.scope,
     self.metadata.content,
+    repeat_period=self.metadata.repeat_period,
   )
 }
 
@@ -931,6 +933,7 @@ fn[A, O] Pat::capture_source_frame(
     body,
     self.metadata.scope,
     self.metadata.content,
+    repeat_period=self.metadata.repeat_period,
   )
 }
 
@@ -1498,13 +1501,18 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       // Events of one atom share their bindings, so reuse the last result.
       let mut last_in = no_bus_bindings
       let mut last_out = bind_buses(no_bus_bindings, provided, remap)
-      let pat = bind_control_kernel(left.pat, right.pat.entry_signature(), value => {
-        if !physical_equal(value.bindings, last_in) {
-          last_in = value.bindings
-          last_out = bind_buses(value.bindings, provided, remap)
-        }
-        value.remap(value.value, scope, bindings=last_out)
-      })
+      let pat = bind_control_kernel(
+        left.pat,
+        right.pat.entry_signature(),
+        right.pat.metadata.repeat_period,
+        value => {
+          if !physical_equal(value.bindings, last_in) {
+            last_in = value.bindings
+            last_out = bind_buses(value.bindings, provided, remap)
+          }
+          value.remap(value.value, scope, bindings=last_out)
+        },
+      )
       let entries = pat.entries()
       CompiledPattern(
         pat,
@@ -2421,7 +2429,7 @@ pub fn PatternDoc::continuous(
     nodes=singleton_pattern_nodes(
       id,
       Continuous(
-        signal_pattern(key, t => f(t, false), "continuous", signature),
+        signal_pattern(key, t => f(t, false), "continuous", signature, period),
         key,
         Continuous(f, period),
         source,
@@ -2437,6 +2445,7 @@ fn signal_pattern(
   f : (Double) -> Double,
   kind : String,
   signature : String,
+  repeat_period : Period?,
 ) -> Pat[ControlMap] {
   let pat = continuous(key, f)
   let name = key.name()
@@ -2446,6 +2455,7 @@ fn signal_pattern(
     pat.body,
     pat.metadata.scope,
     transformed_signature("\{kind}:\{name.length()}:\{name}", signature),
+    repeat_period~,
   )
 }
 
@@ -2472,7 +2482,7 @@ pub fn PatternDoc::once(
     nodes=singleton_pattern_nodes(
       id,
       Continuous(
-        signal_pattern(key, t => f(t, false), "once", signature),
+        signal_pattern(key, t => f(t, false), "once", signature, None),
         key,
         Once(f, @time.Rational::from_int(0), duration),
         source,
