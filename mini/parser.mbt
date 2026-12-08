@@ -339,11 +339,11 @@ fn Parser::read_control_value(
     let method_start = self.pos
     let name = self.read_ident()
     guard SignalMethod::parse(name) is Some(signal_method) else {
-      let expected = or_list(SignalMethod::all().map(SignalMethod::name))
-      raise Mistake(
-        method_start,
-        "unknown signal method '\{name}'; use \{expected}",
-      )
+      let candidates = SignalMethod::all().map(SignalMethod::name)
+      let hint = method_hint(name, candidates).unwrap_or_else(() => {
+        "use " + or_list(candidates)
+      })
+      raise Mistake(method_start, "unknown signal method '\{name}'; \{hint}")
     }
     match signal_method {
       Range => {

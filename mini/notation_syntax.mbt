@@ -257,7 +257,11 @@ fn[W] NotationSyntax::read(
     complete_words: [],
   }
   try parser.parse() catch {
-    problem => Damaged(complete_words=parser.complete_words, problem~)
+    problem =>
+      Damaged(
+        complete_words=parser.complete_words,
+        problem=parser.cursor.explain_misplaced_signal(problem),
+      )
   } noraise {
     syntax => Parsed(syntax)
   }
@@ -292,6 +296,40 @@ fn NotationCursor::mistake(
   message : String,
 ) -> SourceProblem {
   Mistake(self.offset + at, message)
+}
+
+///|
+fn NotationCursor::explain_misplaced_signal(
+  self : NotationCursor,
+  problem : SourceProblem,
+) -> SourceProblem {
+  guard problem is Mistake(at, _) else { return problem }
+  // Look only at the rejected token: a signal later in the text may be
+  // unrelated to the mistake.
+  let mut start = at - self.offset
+  let probe = { ..self, pos: start, }
+  let mut name = probe.read_ident()
+  if probe.next_is('.') && MiniShape::parse(name) is None {
+    // A pitch can consume part of a signal, e.g. the 's' in 'csaw'.
+    for shape in MiniShape::all() {
+      let candidate = shape.name()
+      let from = probe.pos - candidate.length()
+      if from >= 0 && from < start && self.input[from:probe.pos] == candidate[:] {
+        start = from
+        name = candidate
+      }
+    }
+  }
+  if probe.next_is('.') && MiniShape::parse(name) is Some(_) {
+    probe.pos += 1
+    if SignalMethod::parse(probe.read_ident()) is Some(_) && probe.next_is('(') {
+      return self.mistake(
+        start,
+        "The \{name} signal is inside the pattern quotes. Move it outside, for example: note(\"C4\").lpf(\{name}.range(500, 3200))",
+      )
+    }
+  }
+  problem
 }
 
 ///|
@@ -462,6 +500,12 @@ fn[W] NotationParser::parse_step(
   let mut height = 0
   let body : NotationBody[W] = if cursor.next_is('[') {
     cursor.pos += 1
+    cursor.skip_spaces()
+    guard !cursor.at_end() else {
+      raise cursor.mistake(
+        start, "This '[' starts a group. Add a step and close the group with ']'.",
+      )
+    }
     self.depth += 1
     let outer = self.tallest
     self.tallest = 0
@@ -470,7 +514,9 @@ fn[W] NotationParser::parse_step(
     self.tallest = outer
     self.depth -= 1
     guard cursor.next_is(']') else {
-      raise cursor.mistake(cursor.pos, "expected ']'")
+      raise cursor.mistake(
+        start, "This '[' starts a group. Add ']' after its last step.",
+      )
     }
     cursor.pos += 1
     Group(layers, cursor.span_from(start))
@@ -632,7 +678,7 @@ fn NotationCursor::read_pitch(
   self : NotationCursor,
 ) -> Pitch raise SourceProblem {
   let start = self.pos
-  try self.read_number() catch {
+  let pitch : Pitch = try self.read_number() catch {
     _ => {
       let name = self.read_note_name_text()
       guard !name.is_empty() else {
@@ -646,6 +692,22 @@ fn NotationCursor::read_pitch(
   } noraise {
     midi => { text: self.input[start:self.pos].to_owned(), midi, }
   }
+  if !self.ends_word() {
+    let probe = { ..self, }
+    let notes = [pitch.text]
+    while !probe.ends_word() {
+      let name = probe.read_note_name_text()
+      guard !name.is_empty() && @pattern.note_name_to_midi(name) is Some(_) else {
+        return pitch
+      }
+      notes.push(name)
+    }
+    raise self.mistake(
+      self.pos,
+      "Separate these notes with spaces: " + notes.join(" "),
+    )
+  }
+  pitch
 }
 
 ///|
@@ -668,6 +730,15 @@ fn NotationCursor::read_control_number(
   self : NotationCursor,
 ) -> ControlNumber raise SourceProblem {
   let start = self.pos
+  if self.input[start] >= 'a' && self.input[start] <= 'z' {
+    let name = self.input.trim(chars=" \t\r\n").to_owned()
+    if MiniShape::parse(name) is Some(_) {
+      raise self.mistake(
+        start,
+        "Remove the quotes around '\{name}' to use it as a control signal.",
+      )
+    }
+  }
   let value = self.read_number()
   { text: self.input[start:self.pos].to_owned(), value, }
 }
@@ -680,7 +751,17 @@ fn NotationCursor::read_positive_count(
   let operator_at = self.pos
   let operator = self.input[operator_at:operator_at + 1].to_owned()
   self.pos += 1
-  let n = self.read_int_signed(operator_at)
+  let n = self.read_int_signed(operator_at) catch {
+    _ =>
+      raise self.mistake(
+        operator_at,
+        if operator == "*" {
+          "Write the repeat count after '*'. Use *2 to play the step twice."
+        } else {
+          "Write the slowdown factor after '/'. Use /2 to play the step at half speed."
+        },
+      )
+  }
   guard @pattern.CycleCount::new(n) is Some(count) else {
     raise self.mistake(
       operator_at,
@@ -710,8 +791,12 @@ fn NotationCursor::read_relative_duration(
     }
     self.pos += 1
   }
-  guard self.pos > digits_start &&
-    @pattern.SlotWeight::new(weight) is Some(weight) else {
+  if self.pos == digits_start && !self.next_is('-') {
+    raise self.mistake(
+      at_pos, "Write the relative duration after '@'. Use @2 for twice the length of an unweighted step.",
+    )
+  }
+  guard @pattern.SlotWeight::new(weight) is Some(weight) else {
     raise self.mistake(
       at_pos,
       "'@' requires a positive integer from 1 to \{@pattern.SLOT_WEIGHT_LIMIT}",

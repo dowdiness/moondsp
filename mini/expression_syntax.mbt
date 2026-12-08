@@ -352,6 +352,9 @@ fn Parser::parse_method(
   let method_start = self.pos
   let name = self.read_ident()
   guard Method::parse(name) is Some(called) else {
+    if method_hint(name, Method::all().map(Method::name)) is Some(hint) {
+      raise Mistake(method_start, "unknown method '\{name}'; \{hint}")
+    }
     raise Mistake(method_start, "unknown method '\{name}'")
   }
   let transform : MiniTransform[ControlArgument] = match called {

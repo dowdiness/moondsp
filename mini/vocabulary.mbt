@@ -294,6 +294,49 @@ fn SignalMethod::parse(name : String) -> SignalMethod? {
 }
 
 ///|
+/// One insertion, deletion, substitution, or adjacent transposition in an identifier.
+fn one_typo_apart(a : String, b : String) -> Bool {
+  if a.length() > b.length() {
+    return one_typo_apart(b, a)
+  }
+  if b.length() - a.length() > 1 {
+    return false
+  }
+  let mut i = 0
+  while i < a.length() && a[i] == b[i] {
+    i += 1
+  }
+  if a.length() < b.length() {
+    return a[i:] == b[i + 1:]
+  }
+  if i == a.length() {
+    return false
+  }
+  a[i + 1:] == b[i + 1:] ||
+  (
+    i + 1 < a.length() &&
+    a[i] == b[i + 1] &&
+    a[i + 1] == b[i] &&
+    a[i + 2:] == b[i + 2:]
+  )
+}
+
+///|
+fn method_hint(name : String, candidates : Array[String]) -> String? {
+  guard !name.is_empty() else { return None }
+  let mut hint = None
+  for candidate in candidates {
+    if one_typo_apart(name, candidate) {
+      if hint is Some(_) {
+        return None
+      }
+      hint = Some("did you mean '.\{candidate}'?")
+    }
+  }
+  hint
+}
+
+///|
 /// Whether a `let` binding may not take `name`: `let` and every call that can
 /// stand where a binding's name is read.
 fn is_reserved_name(name : String) -> Bool {

@@ -151,6 +151,15 @@ fn Parser::parse_play_song(
         true
       }
       None => {
+        let method_at = self.pos
+        let name = self.read_ident()
+        if method_hint(
+            name,
+            ArrangementMethod::all().map(ArrangementMethod::name),
+          )
+          is Some(hint) {
+          raise Mistake(method_at, "unknown song method '\{name}'; \{hint}")
+        }
         self.pos = before_method
         false
       }
