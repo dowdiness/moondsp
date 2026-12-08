@@ -3,7 +3,8 @@ priv trait Entry {
   fn key(Self) -> String
   fn same(Self, Self) -> Bool
   fn same_span(Self, Self) -> Bool
-  fn ended_by(Self, @time.Rational) -> Bool
+  fn ended_by_fraction(Self, Int64, Int64) -> Bool
+  fn overlaps_fraction(Self, Int64, Int64, Int64, Int64) -> Bool
   fn start(Self) -> @time.Rational
   fn next_entry(Self, @time.Rational, @time.Rational) -> @time.Rational?
   fn arriving(Self, @time.Rational) -> EntryState[Self]
@@ -14,9 +15,14 @@ priv trait Entry {
   )?
   fn joins_late(Self, Self, @time.Rational) -> Bool
   fn clip(Self, @pattern.TimeSpan) -> @pattern.TimeSpan
-  fn query_sourced(Self, @time.Rational, @pattern.TimeSpan) -> Array[
-    PlaybackSourcedEvent,
-  ]
+  fn query_sourced_into(
+    Self,
+    @time.Rational,
+    @pattern.TimeSpan,
+    Bool,
+    @pattern.TimeSpan?,
+    Array[PlaybackSourcedEvent],
+  ) -> Unit
 }
 
 ///|
@@ -79,8 +85,13 @@ impl Entry for LoopEntry with fn same_span(_, _) {
 }
 
 ///|
-impl Entry for LoopEntry with fn ended_by(_, _) {
+impl Entry for LoopEntry with fn ended_by_fraction(_, _, _) {
   false
+}
+
+///|
+impl Entry for LoopEntry with fn overlaps_fraction(_, _, _, end_num, _) {
+  end_num > 0L
 }
 
 ///|
@@ -138,12 +149,22 @@ impl Entry for LoopEntry with fn clip(_, arc) {
 }
 
 ///|
-impl Entry for LoopEntry with fn query_sourced(self, origin, arc) {
-  self.pattern.query_for_entry(
+impl Entry for LoopEntry with fn query_sourced_into(
+  self,
+  origin,
+  arc,
+  onsets_only,
+  onset_arc,
+  out,
+) {
+  self.pattern.query_for_entry_into(
     self.index,
     arc,
     at=@pattern.Placement(origin~),
+    onsets_only~,
+    onset_arc?,
     pattern_event,
+    out,
   )
 }
 
@@ -196,8 +217,20 @@ impl Entry for OccurrenceEntry with fn same_span(self, other) {
 }
 
 ///|
-impl Entry for OccurrenceEntry with fn ended_by(self, now) {
-  self.clock.end_() <= now
+impl Entry for OccurrenceEntry with fn ended_by_fraction(self, num, den) {
+  self.clock.end_().compare_fraction(num, den) <= 0
+}
+
+///|
+impl Entry for OccurrenceEntry with fn overlaps_fraction(
+  self,
+  num,
+  den,
+  end_num,
+  end_den,
+) {
+  self.start.compare_fraction(end_num, end_den) < 0 &&
+  self.clock.end_().compare_fraction(num, den) > 0
 }
 
 ///|
@@ -276,20 +309,42 @@ impl Entry for OccurrenceEntry with fn clip(self, arc) {
 
 ///|
 /// Entry segments already clip `arc` to the occurrence.
-impl Entry for OccurrenceEntry with fn query_sourced(self, origin, arc) {
+impl Entry for OccurrenceEntry with fn query_sourced_into(
+  self,
+  origin,
+  arc,
+  onsets_only,
+  onset_arc,
+  out,
+) {
   guard arc.begin.checked_add(self.start) is Some(begin) &&
     arc.end_.checked_add(self.start) is Some(end_) &&
     origin.checked_sub(self.start) is Some(rel_origin) &&
     self.section.checked_local_span(@pattern.TimeSpan(begin, end_))
     is Some(content_arc) else {
-    return []
+    return
   }
-  self.content.query_for_entry(
+  let content_onset_arc = match onset_arc {
+    Some(window) => {
+      guard window.begin.checked_add(self.start) is Some(w_begin) &&
+        window.end_.checked_add(self.start) is Some(w_end) &&
+        self.section.checked_local_span(@pattern.TimeSpan(w_begin, w_end))
+        is Some(local_window) else {
+        return
+      }
+      Some(local_window)
+    }
+    None => None
+  }
+  self.content.query_for_entry_into(
     self.index,
     content_arc,
     at=@pattern.Placement(origin=rel_origin),
     within=self.section,
+    onsets_only~,
+    onset_arc?=content_onset_arc,
     self.each,
+    out,
   )
 }
 
@@ -542,9 +597,18 @@ fn[S : Entry] settle_entries(
   entries : Array[EntryState[S]],
   now : @time.Rational,
 ) -> Unit {
+  settle_entries_fraction(entries, now.num, now.den)
+}
+
+///|
+fn[S : Entry] settle_entries_fraction(
+  entries : Array[EntryState[S]],
+  num : Int64,
+  den : Int64,
+) -> Unit {
   let mut kept = 0
   for index in 0..<entries.length() {
-    if entries[index].settled(now) is Some(settled) {
+    if entries[index].settled_fraction(num, den) is Some(settled) {
       entries[kept] = settled
       kept += 1
     }
@@ -553,16 +617,17 @@ fn[S : Entry] settle_entries(
 }
 
 ///|
-fn[S : Entry] EntryState::settled(
+fn[S : Entry] EntryState::settled_fraction(
   self : EntryState[S],
-  now : @time.Rational,
+  num : Int64,
+  den : Int64,
 ) -> EntryState[S]? {
   match self {
     Skipped(_) => Some(self)
-    Current(material, _) if material.ended_by(now) => None
+    Current(material, _) if material.ended_by_fraction(num, den) => None
     Current(_, _) => Some(self)
     Retained(material, _, edit) =>
-      if material.ended_by(now) {
+      if material.ended_by_fraction(num, den) {
         match edit {
           Replace(spec) => Some(Skipped(spec))
           Remove => None
@@ -571,29 +636,30 @@ fn[S : Entry] EntryState::settled(
         Some(self)
       }
     Entering(material, origin, due) =>
-      if material.ended_by(now) {
+      if material.ended_by_fraction(num, den) {
         Some(Skipped(material))
-      } else if due <= now {
+      } else if due.compare_fraction(num, den) <= 0 {
         Some(Current(material, origin))
       } else {
         Some(self)
       }
     Switching(_, _, { replacement: spec, due, origin, }) =>
-      if due > now {
+      if due.compare_fraction(num, den) > 0 {
         Some(self)
-      } else if spec.ended_by(now) {
+      } else if spec.ended_by_fraction(num, den) {
         None
       } else {
         Some(Current(spec, origin))
       }
     Stopping(material, _, due) =>
-      if due <= now || material.ended_by(now) {
+      if due.compare_fraction(num, den) <= 0 ||
+        material.ended_by_fraction(num, den) {
         None
       } else {
         Some(self)
       }
     Finishing(_, _, due, skipped) =>
-      if due <= now {
+      if due.compare_fraction(num, den) <= 0 {
         Some(Skipped(skipped))
       } else {
         Some(self)
@@ -620,59 +686,157 @@ fn[S] EntryState::is_skipped(self : EntryState[S]) -> Bool {
 }
 
 ///|
-fn[S : Entry] append_entry_segment(
+fn[S : Entry] append_entry_segment_into(
   result : Array[PlaybackSourcedEvent],
   spec : S,
   origin : Origin,
   arc : @pattern.TimeSpan,
+  onsets_only : Bool,
+  block_arc : @pattern.TimeSpan,
 ) -> Unit {
-  let origin = origin.position(spec)
-  let arc = spec.clip(arc)
-  guard arc.begin < arc.end_ else { return }
-  guard arc.begin.checked_sub(origin) is Some(begin) &&
-    arc.end_.checked_sub(origin) is Some(end_) else {
-    return
+  let origin_pos = origin.position(spec)
+  let clipped = spec.clip(arc)
+  guard clipped.begin < clipped.end_ else { return }
+  let local_arc = if origin_pos.num == 0L {
+    clipped
+  } else {
+    guard clipped.begin.checked_sub(origin_pos) is Some(begin) &&
+      clipped.end_.checked_sub(origin_pos) is Some(end_) else {
+      return
+    }
+    @pattern.TimeSpan(begin, end_)
   }
-  let local_arc = @pattern.TimeSpan(begin, end_)
-  result.append(spec.query_sourced(origin, local_arc))
+  let onset_arc = if !onsets_only || physical_equal(clipped, block_arc) {
+    None
+  } else if origin_pos.num == 0L {
+    Some(block_arc)
+  } else {
+    guard block_arc.begin.checked_sub(origin_pos) is Some(w_begin) &&
+      block_arc.end_.checked_sub(origin_pos) is Some(w_end) else {
+      return
+    }
+    Some(@pattern.TimeSpan(w_begin, w_end))
+  }
+  spec.query_sourced_into(origin_pos, local_arc, onsets_only, onset_arc, result)
 }
 
 ///|
 fn from(arc : @pattern.TimeSpan, begin : @time.Rational) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(if begin > arc.begin { begin } else { arc.begin }, arc.end_)
+  if begin > arc.begin {
+    @pattern.TimeSpan(begin, arc.end_)
+  } else {
+    arc
+  }
 }
 
 ///|
 fn until(arc : @pattern.TimeSpan, end_ : @time.Rational) -> @pattern.TimeSpan {
-  @pattern.TimeSpan(arc.begin, if end_ < arc.end_ { end_ } else { arc.end_ })
+  if end_ < arc.end_ {
+    @pattern.TimeSpan(arc.begin, end_)
+  } else {
+    arc
+  }
 }
 
 ///|
-/// Split proven transition boundaries without allocating segment arrays.
+/// Whether any non-skipped entry in `entries` can overlap `[num/den, end_num/end_den)`.
+/// Allocates nothing.
+fn[S : Entry] has_overlapping_entry(
+  entries : Array[EntryState[S]],
+  num : Int64,
+  den : Int64,
+  end_num : Int64,
+  end_den : Int64,
+) -> Bool {
+  for entry in entries {
+    match entry {
+      Current(material, _) | Retained(material, _, _) =>
+        if material.overlaps_fraction(num, den, end_num, end_den) {
+          return true
+        }
+      Entering(material, _, due) =>
+        if due.compare_fraction(end_num, end_den) < 0 &&
+          material.overlaps_fraction(num, den, end_num, end_den) {
+          return true
+        }
+      Switching(material, _, { replacement: spec, due, .. }) => {
+        if due.compare_fraction(num, den) > 0 &&
+          material.overlaps_fraction(num, den, end_num, end_den) {
+          return true
+        }
+        if due.compare_fraction(end_num, end_den) < 0 &&
+          spec.overlaps_fraction(num, den, end_num, end_den) {
+          return true
+        }
+      }
+      Stopping(material, _, due) | Finishing(material, _, due, _) =>
+        if due.compare_fraction(num, den) > 0 &&
+          material.overlaps_fraction(num, den, end_num, end_den) {
+          return true
+        }
+      Skipped(_) => ()
+    }
+  }
+  false
+}
+
+///|
+/// Split proven transition boundaries without allocating segment arrays,
+/// appending results directly into `result`.
 /// Skipped occurrences have no query behavior.
-fn[S : Entry] query_sourced_entries(
+fn[S : Entry] query_sourced_entries_into(
   entries : Array[EntryState[S]],
   arc : @pattern.TimeSpan,
-) -> Array[PlaybackSourcedEvent] {
-  let result : Array[PlaybackSourcedEvent] = []
+  onsets_only : Bool,
+  result : Array[PlaybackSourcedEvent],
+) -> Unit {
   for entry in entries {
     match entry {
       Current(material, origin) | Retained(material, origin, _) =>
-        append_entry_segment(result, material, origin, arc)
+        append_entry_segment_into(
+          result, material, origin, arc, onsets_only, arc,
+        )
       Entering(material, origin, due) =>
-        append_entry_segment(result, material, origin, from(arc, due))
+        append_entry_segment_into(
+          result,
+          material,
+          origin,
+          from(arc, due),
+          onsets_only,
+          arc,
+        )
       Switching(
         material,
         origin,
         { replacement: spec, due, origin: next_origin, },
       ) => {
-        append_entry_segment(result, material, origin, until(arc, due))
-        append_entry_segment(result, spec, next_origin, from(arc, due))
+        append_entry_segment_into(
+          result,
+          material,
+          origin,
+          until(arc, due),
+          onsets_only,
+          arc,
+        )
+        append_entry_segment_into(
+          result,
+          spec,
+          next_origin,
+          from(arc, due),
+          onsets_only,
+          arc,
+        )
       }
       Stopping(material, origin, due) | Finishing(material, origin, due, _) =>
-        append_entry_segment(result, material, origin, until(arc, due))
+        append_entry_segment_into(
+          result,
+          material,
+          origin,
+          until(arc, due),
+          onsets_only,
+          arc,
+        )
       Skipped(_) => ()
     }
   }
-  result
 }

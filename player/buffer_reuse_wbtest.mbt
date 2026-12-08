@@ -1,0 +1,95 @@
+///|
+fn render_pcm_blocks(player : Player, blocks : Int32) -> Array[Double] raise {
+  let out : Array[Double] = []
+  let size = player.block_size()
+  for _ in 0..<blocks {
+    assert_true(player.process() is None)
+    for i in 0..<size {
+      out.push(player.left_sample(i))
+      out.push(player.right_sample(i))
+    }
+  }
+  out
+}
+
+///|
+fn compile_mini_score(player : Player, source : String) -> Score raise {
+  Score::from_mini(
+    @mini.PlaybackInput::text(source).playable_within(player.query_window()),
+  )
+}
+
+///|
+test "Reused player scratch buffers leak no stale state across restart and replay" {
+  let source =
+    #|bpm(240); $: note("C2*8 E2 G2*3").s("bass").lpf(saw.range(200, 3200).slow(2))
+    #|$: s("bd*4 sd hh*8")
+  let fresh = test_player()
+  ignore(fresh.cue(compile_mini_score(fresh, source)).start())
+  let expected_pcm = render_pcm_blocks(fresh, 120)
+  assert_true(expected_pcm.iter().any(s => s.abs() > 0.001))
+
+  // Warm up a second player with a different modulated song + pause/play + live replace,
+  // then restart with `source` and verify bit-for-bit identical PCM.
+  let reused = test_player()
+  let warmup_song =
+    #|bpm(240); song(
+    #|  section("a", 1, note("G3*4 B3*4").pan(sine)),
+    #|  section("b", 1, s("bd*4 cp*4 hh*8")),
+    #|  part("p1", "a"),
+    #|  part("p2", "b")
+    #|)
+  ignore(reused.cue(compile_mini_score(reused, warmup_song)).start())
+  ignore(render_pcm_blocks(reused, 80))
+  reused.pause()
+  ignore(render_pcm_blocks(reused, 4))
+  reused.play()
+  while reused.state() is Playing {
+    assert_true(reused.process() is None)
+  }
+  assert_eq(reused.state(), Ended)
+  ignore(render_pcm_blocks(reused, 16))
+
+  // Now start `source` on the reused player: must match `fresh` sample-for-sample.
+  ignore(reused.cue(compile_mini_score(reused, source)).start())
+  let actual_pcm = render_pcm_blocks(reused, 120)
+  assert_eq(actual_pcm.length(), expected_pcm.length())
+  for i in 0..<expected_pcm.length() {
+    assert_eq(actual_pcm[i], expected_pcm[i])
+  }
+}
+
+///|
+test "Live replace with control-bus modulation and voice stealing stays deterministic" {
+  let v1 =
+    #|bpm(240); $: note("C3*8 E3*8").lpf(saw.range(300, 2400))
+    #|$: s("bd*4 hh*8")
+  let v2 =
+    #|bpm(240); $: note("G3*8 B3*8").lpf(tri.range(400, 3600)).pan(sine)
+    #|$: s("bd*2 sd*2 hh*8")
+  let a = test_player()
+  let b = test_player()
+  let mut onsets_a = 0
+  let mut onsets_b = 0
+  let mut signals_a = 0
+  let mut signals_b = 0
+  a.observe_onsets(Some((_, _) => onsets_a += 1))
+  b.observe_onsets(Some((_, _) => onsets_b += 1))
+  a.observe_signals(Some((_, _, _, _) => signals_a += 1))
+  b.observe_signals(Some((_, _, _, _) => signals_b += 1))
+
+  ignore(a.cue(compile_mini_score(a, v1)).start())
+  ignore(b.cue(compile_mini_score(b, v1)).start())
+  let pcm_a1 = render_pcm_blocks(a, 60)
+  let pcm_b1 = render_pcm_blocks(b, 60)
+  assert_eq(pcm_a1, pcm_b1)
+
+  a.cue(compile_mini_score(a, v2)).replace()
+  b.cue(compile_mini_score(b, v2)).replace()
+  let pcm_a2 = render_pcm_blocks(a, 120)
+  let pcm_b2 = render_pcm_blocks(b, 120)
+  assert_eq(pcm_a2, pcm_b2)
+  assert_eq(onsets_a, onsets_b)
+  assert_eq(signals_a, signals_b)
+  assert_true(pcm_a2.iter().any(s => s.abs() > 0.001))
+}

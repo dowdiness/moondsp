@@ -3,16 +3,16 @@
 /// or sample as `Note` (ADR-0022), and a sample's number as `SampleNumber`
 /// (ADR-0026 Decision 1).
 priv struct NoteOnControls {
-  sound : @score.Sound
-  controls : @pattern.Controls
+  mut sound : @score.Sound?
+  mut controls : @pattern.Controls
 }
 
 ///|
 impl @control.ControlSource for NoteOnControls with fn value(self, key) {
   match (key, self.sound) {
-    (Note, Note(_, pitch~) | Play(_, pitch~)) =>
+    (Note, Some(Note(_, pitch~) | Play(_, pitch~))) =>
       @control.ControlValue::of(pitch)
-    (SampleNumber, Play(sample, ..)) =>
+    (SampleNumber, Some(Play(sample, ..))) =>
       @control.ControlValue::of(sample.number().to_double())
     _ => @control.ControlSource::value(self.controls, key)
   }
@@ -35,7 +35,10 @@ pub struct PatternScheduler {
   priv scratch_right : @moondsp.AudioBuffer
   priv scratch_send_left : @moondsp.AudioBuffer
   priv scratch_send_right : @moondsp.AudioBuffer
-  priv carried : Array[Onset]
+  priv carried_sourced : Array[@playback.PlaybackSourcedEvent]
+  priv carried_whole : Array[@pattern.TimeSpan]
+  priv query_events : Array[@playback.PlaybackSourcedEvent]
+  priv note_on_controls : NoteOnControls
   priv ctx : @moondsp.DspContext
   priv owner : VoicePools
   priv pools : Array[@moondsp.VoicePool]
@@ -85,7 +88,13 @@ pub fn PatternScheduler::PatternScheduler(
     scratch_right: ctx.make_buffer(),
     scratch_send_left: ctx.make_buffer(),
     scratch_send_right: ctx.make_buffer(),
-    carried: [],
+    carried_sourced: [],
+    carried_whole: [],
+    query_events: [],
+    note_on_controls: {
+      sound: None,
+      controls: @pattern.Controls::fixed(@pattern.ControlMap::empty()),
+    },
     ctx,
     owner,
     pools,
@@ -111,24 +120,32 @@ pub fn PatternScheduler::max_query_window(
 }
 
 ///|
-priv struct Onset {
-  sourced : @playback.PlaybackSourcedEvent
-  whole : @pattern.TimeSpan
+/// Stable, allocation-free in-place insertion sort by onset time.
+fn sort_events_by_onset(events : Array[@playback.PlaybackSourcedEvent]) -> Unit {
+  for i in 1..<events.length() {
+    let key = events[i]
+    let mut j = i - 1
+    while j >= 0 &&
+          @voice_runtime.compare_event_onset(events[j].event(), key.event()) > 0 {
+      events[j + 1] = events[j]
+      j -= 1
+    }
+    events[j + 1] = key
+  }
 }
 
 ///|
 fn PatternScheduler::start_note(
   self : PatternScheduler,
-  onset : Onset,
+  sourced : @playback.PlaybackSourcedEvent,
+  whole : @pattern.TimeSpan,
   sample : Int64,
 ) -> @transport.TimeOutOfRange? {
-  let { sourced, whole, } = onset
   let event = sourced.event()
   // The pool's bindings decide what each key sets and in which unit.
-  let controls = NoteOnControls::{
-    sound: event.value.sound,
-    controls: sourced.controls(),
-  }
+  let controls = self.note_on_controls
+  controls.sound = Some(event.value.sound)
+  controls.controls = sourced.controls()
   let id = (self.route)(event.value.sound)
   guard physical_equal(id.owner, self.owner) && id.index < self.pools.length() else {
     self.rejected_notes += 1
@@ -275,44 +292,50 @@ fn PatternScheduler::process_block(
     pool.update_follows(num, den)
   }
   self.observe_followed(num, den, sample_begin)
-  for onset in self.carried {
-    if self.start_note(onset, sample_begin) is Some(e) {
+  for i in 0..<self.carried_sourced.length() {
+    if self.start_note(
+        self.carried_sourced[i],
+        self.carried_whole[i],
+        sample_begin,
+      )
+      is Some(e) {
       return Some(e)
     }
   }
-  self.carried.clear()
+  self.carried_sourced.clear()
+  self.carried_whole.clear()
   let mut cursor = sample_begin
   if sounding is Some(run) {
-    let arc = @pattern.TimeSpan(
-      @time.Rational(num, den),
-      @time.Rational(self.clock.position_num(), self.clock.position_den()),
-    )
-    let events = run.query(arc)
-    if events.length() > 1 {
-      events.sort_by(fn(a, b) {
-        @voice_runtime.compare_event_onset(a.event(), b.event())
-      })
+    let end_num = self.clock.position_num()
+    let end_den = self.clock.position_den()
+    self.query_events.clear()
+    run.query_onsets_into(num, den, end_num, end_den, self.query_events)
+    if self.query_events.length() > 1 {
+      sort_events_by_onset(self.query_events)
     }
-    for sourced in events {
-      guard sourced.event().whole is Some(whole) && arc.contains(whole.begin) else {
+    for sourced in self.query_events {
+      guard sourced.event().whole is Some(whole) &&
+        whole.begin.compare_fraction(num, den) >= 0 &&
+        whole.begin.compare_fraction(end_num, end_den) < 0 else {
         continue
       }
-      let onset = { sourced, whole, }
       guard @transport.reachable(whole.begin) is Some(begin) else {
         return Some(@transport.TimeOutOfRange)
       }
       let start = self.clock.sample_at(begin)
       if start == sample_end {
-        self.carried.push(onset)
+        self.carried_sourced.push(sourced)
+        self.carried_whole.push(whole)
         continue
       }
       cursor = self.render_until(
         cursor, start, sample_begin, left, right, send_left, send_right, write_send,
       )
-      if self.start_note(onset, start) is Some(e) {
+      if self.start_note(sourced, whole, start) is Some(e) {
         return Some(e)
       }
     }
+    self.query_events.clear()
   }
   ignore(
     self.render_until(
@@ -384,7 +407,9 @@ fn PatternScheduler::render_snapshot_outputs(
     }
     self.kill_all_voices()
     self.active_notes.clear()
-    self.carried.clear()
+    self.carried_sourced.clear()
+    self.carried_whole.clear()
+    self.query_events.clear()
     self.last_sanitized_count = 0
   } else {
     self.last_sanitized_count += @moondsp.sanitize_buffer(left, size) +

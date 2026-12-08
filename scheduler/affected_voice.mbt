@@ -99,16 +99,16 @@ pub(all) enum ActiveVoiceEffect {
 }
 
 ///|
-fn PatternScheduler::apply_matching_voice_effect(
+fn[S : @model.VoiceScope] PatternScheduler::apply_matching_voice_effect(
   self : PatternScheduler,
-  matches : (@model.VoiceOrigin) -> Bool,
+  scope : S,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
 ) -> @moondsp.VoiceControlError? {
   match effect {
     Release | Kill => {
-      let detached = self.active_notes.remove_matching(
-        matches,
+      let detached = self.active_notes.remove_matching_scope(
+        scope,
         self.pools,
         kill=effect is Kill,
       )
@@ -121,7 +121,11 @@ fn PatternScheduler::apply_matching_voice_effect(
       }
       let selection = batch.selection
       selection.clear()
-      if self.active_notes.select_voices(matches, batch.pool.index, selection)
+      if self.active_notes.select_voices_scope(
+          scope,
+          batch.pool.index,
+          selection,
+        )
         is Some(error) {
         return Some(error)
       }
@@ -146,11 +150,7 @@ pub fn PatternScheduler::apply_pattern_voice_effect(
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
 ) -> @moondsp.VoiceControlError? {
-  self.apply_matching_voice_effect(
-    source => source.matches_pattern_scope(scope.raw),
-    effect,
-    outcome,
-  )
+  self.apply_matching_voice_effect(scope.raw, effect, outcome)
 }
 
 ///|
@@ -162,9 +162,5 @@ pub fn PatternScheduler::apply_song_voice_effect(
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
 ) -> @moondsp.VoiceControlError? {
-  self.apply_matching_voice_effect(
-    source => source.matches_song_scope(scope.raw),
-    effect,
-    outcome,
-  )
+  self.apply_matching_voice_effect(scope.raw, effect, outcome)
 }

@@ -930,12 +930,13 @@ fn[A : WithControls, O] scoped_event(
     buses,
     event.part.begin,
   )
+  let payload = if value.bindings.is_empty() {
+    value.value
+  } else {
+    value.value.with_controls(controls.values())
+  }
   PatternSnapshotEvent(
-    event={
-      whole: event.whole,
-      part: event.part,
-      value: value.value.with_controls(controls.values()),
-    },
+    event={ whole: event.whole, part: event.part, value: payload, },
     path=value.scope,
     controls~,
   )
@@ -963,12 +964,13 @@ fn[A : WithControls] EventWithOrigin::EventWithOrigin(
     buses,
     event.part.begin,
   )
+  let payload = if value.bindings.is_empty() {
+    value.value
+  } else {
+    value.value.with_controls(controls.values())
+  }
   {
-    event: {
-      whole: event.whole,
-      part: event.part,
-      value: value.value.with_controls(controls.values()),
-    },
+    event: { whole: event.whole, part: event.part, value: payload, },
     origin: event.value.origin,
     scope: event.value.scope,
     source_frame: event.value.source_frame,

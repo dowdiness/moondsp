@@ -36,6 +36,12 @@ const INT64_MIN_I64 : Int64 = -9223372036854775808L
 const FAST_PART_LIMIT : UInt64 = 0x7FFFFFFFUL
 
 ///|
+let rational_zero : Rational = { num: 0L, den: 1L, }
+
+///|
+let rational_one : Rational = { num: 1L, den: 1L, }
+
+///|
 fn abs_u64(v : Int64) -> UInt64 {
   if v < 0L {
     0UL - v.reinterpret_as_uint64()
@@ -160,7 +166,7 @@ fn from_reduced_u64_checked(
     return None
   }
   if rn == 0UL {
-    return Some({ num: 0L, den: 1L, })
+    return Some(rational_zero)
   }
   let den = rd.reinterpret_as_int64()
   if is_neg {
@@ -190,7 +196,7 @@ pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
     abort("Rational: denominator cannot be zero")
   }
   if num == 0L {
-    return { num: 0L, den: 1L, }
+    return rational_zero
   }
   let abs_n = abs_u64(num)
   let abs_d = abs_u64(den)
@@ -201,7 +207,13 @@ pub fn Rational::Rational(num : Int64, den : Int64) -> Rational {
 
 ///|
 pub fn Rational::from_int(n : Int32) -> Rational {
-  { num: n.to_int64(), den: 1L, }
+  if n == 0 {
+    rational_zero
+  } else if n == 1 {
+    rational_one
+  } else {
+    { num: n.to_int64(), den: 1L, }
+  }
 }
 
 ///|
@@ -244,7 +256,7 @@ fn checked_add_impl(a : Rational, b : Rational, sub : Bool) -> Rational? {
     let (num, res_neg) = if a_neg == b_neg {
       (lhs + rhs, a_neg)
     } else if lhs == rhs {
-      return Some({ num: 0L, den: 1L, })
+      return Some(rational_zero)
     } else if lhs > rhs {
       (lhs - rhs, a_neg)
     } else {
@@ -268,7 +280,7 @@ fn checked_add_impl(a : Rational, b : Rational, sub : Bool) -> Rational? {
   } else {
     let cmp = cmp_u128(lhs_hi, lhs_lo, rhs_hi, rhs_lo)
     if cmp == 0 {
-      return Some({ num: 0L, den: 1L, })
+      return Some(rational_zero)
     } else if cmp > 0 {
       let (hi, lo) = sub_u128(lhs_hi, lhs_lo, rhs_hi, rhs_lo)
       (hi, lo, a_neg)
@@ -322,7 +334,7 @@ pub fn Rational::checked_sub(self : Rational, other : Rational) -> Rational? {
 /// `None` when the exact reduced product does not fit in `Int64`.
 pub fn Rational::checked_mul(self : Rational, other : Rational) -> Rational? {
   if self.num == 0L || other.num == 0L {
-    return Some({ num: 0L, den: 1L, })
+    return Some(rational_zero)
   }
   if other.num == 1L && other.den == 1L {
     return Some(self)
@@ -357,7 +369,7 @@ pub fn Rational::checked_div(self : Rational, other : Rational) -> Rational? {
     return None
   }
   if self.num == 0L {
-    return Some({ num: 0L, den: 1L, })
+    return Some(rational_zero)
   }
   if other.num == 1L && other.den == 1L {
     return Some(self)
@@ -416,19 +428,20 @@ pub impl Div for Rational with fn div(self : Rational, other : Rational) -> Rati
 }
 
 ///|
-// Compare integer parts, then reciprocal remainders with reversed ordering.
-// Euclidean division terminates without an overflowing cross-product.
-pub impl Compare for Rational with fn compare(self : Rational, other : Rational) -> Int32 {
-  if self.den == other.den {
-    return if self.num < other.num {
-      -1
-    } else if self.num > other.num {
-      1
-    } else {
-      0
-    }
+/// Compare `self` with exact fraction `num / den` (`den > 0`), without
+/// constructing a `Rational`.
+pub fn Rational::compare_fraction(
+  self : Rational,
+  num : Int64,
+  den : Int64,
+) -> Int32 {
+  if den <= 0L {
+    abort("Rational::compare_fraction: denominator must be positive")
   }
-  for an = self.num, ad = self.den, bn = other.num, bd = other.den, direction = 1 {
+  if self.den == den {
+    return if self.num < num { -1 } else if self.num > num { 1 } else { 0 }
+  }
+  for an = self.num, ad = self.den, bn = num, bd = den, direction = 1 {
     let ar = an % ad
     let br = bn % bd
     let aq = an / ad - (if ar < 0L { 1L } else { 0L })
@@ -446,6 +459,13 @@ pub impl Compare for Rational with fn compare(self : Rational, other : Rational)
     }
     continue ad, ar, bd, br, -direction
   }
+}
+
+///|
+// Compare integer parts, then reciprocal remainders with reversed ordering.
+// Euclidean division terminates without an overflowing cross-product.
+pub impl Compare for Rational with fn compare(self : Rational, other : Rational) -> Int32 {
+  self.compare_fraction(other.num, other.den)
 }
 
 ///|

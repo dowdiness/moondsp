@@ -229,7 +229,9 @@ pub fn PatternScheduler::sample_at(
 /// Reset the transport to the beginning and forget tracked active notes.
 pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
   self.clock.reset()
-  self.carried.clear()
+  self.carried_sourced.clear()
+  self.carried_whole.clear()
+  self.query_events.clear()
   self.active_notes.clear()
   self.playback_state.reset()
   self.rejected_notes = 0

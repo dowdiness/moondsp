@@ -484,3 +484,55 @@ test "prop: checked Rational arithmetic matches exact BigInt model" {
     max_success=2000,
   )
 }
+
+///|
+test "Rational::compare_fraction matches Rational::compare across signs and unreduced fractions" {
+  let cases : Array[(@time.Rational, Int64, Int64)] = [
+    (@time.Rational(0L, 1L), 0L, 1L),
+    (@time.Rational(0L, 1L), 0L, 48000L),
+    (@time.Rational(1L, 2L), 2L, 4L),
+    (@time.Rational(1L, 2L), 3L, 6L),
+    (@time.Rational(1L, 2L), 5L, 11L),
+    (@time.Rational(1L, 2L), 6L, 11L),
+    (@time.Rational(-3L, 4L), -6L, 8L),
+    (@time.Rational(-3L, 4L), -5L, 8L),
+    (@time.Rational(-3L, 4L), -7L, 8L),
+    (@time.Rational(123456789L, 48000L), 123456789L, 48000L),
+    (@time.Rational(123456789L, 48000L), 123456790L, 48000L),
+    (@time.Rational(123456789L, 48000L), 123456788L, 48000L),
+  ]
+  for item in cases {
+    let (r, num, den) = item
+    assert_eq(r.compare_fraction(num, den), r.compare(@time.Rational(num, den)))
+  }
+}
+
+///|
+test "Rational::compare_fraction handles Int64 extremes without overflow" {
+  let min_i64 = -9223372036854775808L
+  let max_i64 = 9223372036854775807L
+  assert_eq(@time.Rational(min_i64, 1L).compare_fraction(min_i64, 1L), 0)
+  assert_eq(@time.Rational(min_i64, 1L).compare_fraction(min_i64, 2L), -1)
+  assert_eq(@time.Rational(min_i64, 2L).compare_fraction(min_i64, 1L), 1)
+  assert_eq(@time.Rational(min_i64, 3L).compare_fraction(min_i64, 5L), -1)
+  assert_eq(@time.Rational(min_i64, max_i64).compare_fraction(-1L, 1L), -1)
+  assert_eq(
+    @time.Rational(min_i64, max_i64).compare_fraction(
+      min_i64 + 1L,
+      max_i64 - 1L,
+    ),
+    1,
+  )
+  assert_eq(@time.Rational(max_i64, 1L).compare_fraction(max_i64, 1L), 0)
+  assert_eq(@time.Rational(max_i64, max_i64 - 1L).compare_fraction(1L, 1L), 1)
+}
+
+///|
+test "panic Rational::compare_fraction rejects zero denominator" {
+  ignore(@time.Rational(1L, 2L).compare_fraction(1L, 0L))
+}
+
+///|
+test "panic Rational::compare_fraction rejects negative denominator" {
+  ignore(@time.Rational(1L, 2L).compare_fraction(1L, -2L))
+}

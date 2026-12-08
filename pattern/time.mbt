@@ -48,21 +48,43 @@ pub struct Placement {
 }
 
 ///|
+let rational_zero : @time.Rational = @time.Rational::from_int(0)
+
+///|
+let rational_one : @time.Rational = @time.Rational::from_int(1)
+
+///|
+let identity_placement : Placement = {
+  origin: rational_zero,
+  rate: rational_one,
+}
+
+///|
 pub fn Placement::Placement(
-  origin~ : @time.Rational = @time.Rational::from_int(0),
-  rate~ : @time.Rational = @time.Rational::from_int(1),
+  origin~ : @time.Rational = rational_zero,
+  rate~ : @time.Rational = rational_one,
 ) -> Placement {
-  { origin, rate, }
+  if origin.num == 0L && rate.num == 1L && rate.den == 1L {
+    identity_placement
+  } else {
+    { origin, rate, }
+  }
 }
 
 ///|
 fn Placement::is_identity(self : Placement) -> Bool {
-  self.origin.num == 0L && self.rate == @time.Rational::from_int(1)
+  self.origin.num == 0L && self.rate.num == 1L && self.rate.den == 1L
 }
 
 ///|
 /// Checked `self` followed by `outer`, returning `None` on `Int64` overflow.
 fn Placement::checked_then(self : Placement, outer : Placement) -> Placement? {
+  if self.is_identity() {
+    return Some(outer)
+  }
+  if outer.is_identity() {
+    return Some(self)
+  }
   guard self.origin
     .checked_div(outer.rate)
     .bind(shifted => shifted.checked_add(outer.origin))
@@ -86,6 +108,9 @@ fn Placement::then(self : Placement, outer : Placement) -> Placement {
 /// Checked `span` from the local clock on the outer clock, returning `None` on
 /// `Int64` overflow.
 fn Placement::checked_span(self : Placement, span : TimeSpan) -> TimeSpan? {
+  if self.is_identity() {
+    return Some(span)
+  }
   self
   .checked_offset()
   .bind(offset => checked_inverse_affine(self.rate, offset))
@@ -95,6 +120,9 @@ fn Placement::checked_span(self : Placement, span : TimeSpan) -> TimeSpan? {
 ///|
 /// `span` from the local clock on the outer clock.
 fn Placement::span(self : Placement, span : TimeSpan) -> TimeSpan {
+  if self.is_identity() {
+    return span
+  }
   let (a, b) = inverse_affine(self.rate, self.offset())
   map_span(span, a, b)
 }
@@ -106,6 +134,9 @@ pub fn Placement::checked_local_span(
   self : Placement,
   span : TimeSpan,
 ) -> TimeSpan? {
+  if self.is_identity() {
+    return Some(span)
+  }
   self
   .checked_offset()
   .bind(offset => checked_map_span(span, self.rate, offset))
@@ -114,6 +145,9 @@ pub fn Placement::checked_local_span(
 ///|
 /// `span` from the outer clock on the local clock.
 pub fn Placement::local_span(self : Placement, span : TimeSpan) -> TimeSpan {
+  if self.is_identity() {
+    return span
+  }
   map_span(span, self.rate, self.offset())
 }
 
@@ -144,7 +178,7 @@ pub fn TimeSpan::intersect(self : TimeSpan, other : TimeSpan) -> TimeSpan? {
 ///|
 pub fn TimeSpan::whole_cycles(self : TimeSpan) -> Array[TimeSpan] {
   let result : Array[TimeSpan] = []
-  let one = @time.Rational::from_int(1)
+  let one = rational_one
   // first cycle: cycle containing begin
   let mut cycle_start = @time.Rational(self.begin.floor(), 1L)
   while cycle_start < self.end_ {
