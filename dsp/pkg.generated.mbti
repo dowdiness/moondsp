@@ -29,6 +29,8 @@ pub fn is_fractional_delay_samples(Double, Int32) -> Bool
 
 pub fn is_pan_position(Double) -> Bool
 
+pub fn is_pulse_width(Double) -> Bool
+
 pub fn is_q_factor(Double) -> Bool
 
 pub fn is_sample_number(Double) -> Bool
@@ -43,7 +45,11 @@ pub fn[T : ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
 
+pub fn max_pulse_width() -> Double
+
 pub fn midi_to_hz(Double) -> Double
+
+pub fn min_pulse_width() -> Double
 
 pub fn mixdown_sample(Double, Double) -> Double
 
@@ -76,6 +82,7 @@ pub suberror DspValueError {
   InvalidDamping(Double)
   InvalidSliceFraction(Double)
   InvalidSampleNumber(Double)
+  InvalidPulseWidth(Double)
 }
 pub impl Show for DspValueError
 
@@ -109,6 +116,31 @@ pub fn AudioBuffer::get(Self, Int32) -> Double
 pub fn AudioBuffer::length(Self) -> Int32
 pub fn AudioBuffer::set(Self, Int32, Double) -> Unit
 pub fn AudioBuffer::view(Self) -> BufferView
+
+pub struct BandLimitedOscillator {
+  // private fields
+}
+pub fn BandLimitedOscillator::BandLimitedOscillator() -> Self
+pub fn BandLimitedOscillator::copy_state_from(Self, Self) -> Unit
+pub fn BandLimitedOscillator::phase(Self) -> Double
+pub fn BandLimitedOscillator::process_pulse(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
+pub fn BandLimitedOscillator::process_saw(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep) -> Unit
+pub fn BandLimitedOscillator::process_square(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep) -> Unit
+pub fn BandLimitedOscillator::process_waveform(Self, context~ : DspContext, output~ : AudioBuffer, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
+pub fn BandLimitedOscillator::reset(Self) -> Unit
+pub fn BandLimitedOscillator::tick_pulse(Self, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Double) -> Double
+pub fn BandLimitedOscillator::tick_saw(Self, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
+pub fn BandLimitedOscillator::tick_square(Self, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
+pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Double) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BandLimitedWaveform {
+  Saw
+  Square
+  Pulse
+}
+pub fn BandLimitedWaveform::equal(Self, Self) -> Bool
+pub fn BandLimitedWaveform::not_equal(Self, Self) -> Bool
 
 pub struct Biquad {
   // private fields
@@ -294,6 +326,17 @@ pub fn PhaseStep::or_abort(Double, SampleRate) -> Self
 pub fn PhaseStep::scale(Self, FrequencyRatio) -> Self
 pub fn PhaseStep::turns(Self) -> Double
 pub impl Smoothable for PhaseStep
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct PulseWidth {
+  // private fields
+}
+pub fn PulseWidth::PulseWidth(Double) -> Self raise DspValueError
+pub fn PulseWidth::center() -> Self
+pub fn PulseWidth::clamped(Double) -> Self
+pub fn PulseWidth::or_abort(Double) -> Self
+pub fn PulseWidth::value(Self) -> Double
+pub impl Smoothable for PulseWidth
 
 pub struct QFactor {
   // private fields

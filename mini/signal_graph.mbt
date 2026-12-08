@@ -24,7 +24,8 @@ pub fn SignalGraph::range(self : SignalGraph) -> SourceRange {
 
 ///|
 /// Cycles the graph spans from cycle 0: the song's length, or for a pattern
-/// the whole cycles after which every curve repeats, at most 64.
+/// the whole cycles after which every curve repeats or where a one-shot
+/// curve's change ends, at most 64.
 pub fn SignalGraph::window(self : SignalGraph) -> @pattern.Rational {
   self.window
 }
@@ -160,20 +161,54 @@ pub fn Draft::signal_graphs(
 }
 
 ///|
-/// The whole cycles after which every trace repeats, at most 64.
+/// The cycles from cycle 0 that the graph shows, at most 64: the whole cycles
+/// after which periodic traces repeat, or where one-shot traces' change ends
+/// (and at least one full repeating period when combined with a periodic
+/// signal).
 fn signal_pattern_window(
   traces : Array[@pattern.ControlTrace],
 ) -> @pattern.Rational {
   let max = @pattern.Rational::from_int(SIGNAL_GRAPH_MAX_CYCLES)
-  let mut window = @pattern.Rational::from_int(1)
+  let zero = @pattern.Rational::from_int(0)
+  let one = @pattern.Rational::from_int(1)
+  let mut periodic : @pattern.Rational? = None
+  let mut change_end : @pattern.Rational? = None
   for trace in traces {
-    guard trace.period() is Some(period) else { return max }
-    guard window.lcm(period.cycles()) is Some(next) && next <= max else {
-      return max
+    match trace.period() {
+      Some(period) => {
+        let base = periodic.unwrap_or(one)
+        guard base.lcm(period.cycles()) is Some(next) && next <= max else {
+          return max
+        }
+        periodic = Some(next)
+      }
+      None => {
+        guard trace.change_end() is Some(end) else { return max }
+        if end > max {
+          return max
+        }
+        change_end = Some(
+          match change_end {
+            Some(prev) => if end > prev { end } else { prev }
+            None => end
+          },
+        )
+        if trace.tail_period() is Some(period) {
+          let base = periodic.unwrap_or(one)
+          guard base.lcm(period.cycles()) is Some(next) && next <= max else {
+            return max
+          }
+          periodic = Some(next)
+        }
+      }
     }
-    window = next
   }
-  window
+  match (periodic, change_end) {
+    (Some(p), Some(e)) => if e > p { e } else { p }
+    (Some(p), None) => p
+    (None, Some(e)) => if e > zero { e } else { one }
+    (None, None) => one
+  }
 }
 
 ///|
