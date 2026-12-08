@@ -45,14 +45,24 @@ Static inspection of debug `wasm-gc` WAT (`moon build --target wasm-gc --debug -
 | `Pat::query_into` (`Pat::pure`, `TimeMap::query_into`, combinators) | Per overlapping cycle/slot/event | Immutable `@time.Rational`, `TimeSpan`, and `Event[ScopedValue[...]]` value structs constructed during pattern evaluation (including sustaining fragments before `query_for_entry_into`'s `onsets_only` filter skips them). Keeping `Rational`/`TimeSpan`/`Event` as immutable value types preserves the public `Pat` algebra; eliminating these would require a mutable struct-of-arrays / scalar out-parameter query engine across `pattern/`. |
 | Per-onset dispatch (`PlaybackPattern::query_for_entry_into`, `Controls::lowered`, `Controls::reader`) | Per sounding onset | Constructs `PlaybackSourcedEvent` (and `Event[ScoreEvent]` / `EventWithOrigin` when tracked). Notes with control-bus bindings additionally project a `ControlMap` at onset, construct a `Controls` struct, and create a bus reader closure in `Controls::reader` once at note-on so all subsequent blocks read the bus with 0 constructions. |
 
+## Live Node 26 CI measurements (`scripts/check-render-allocations.sh`)
+
+Measured on GitHub Actions `ubuntu-latest` with Node 26 (`--experimental-wasm-custom-descriptors`), MoonBit `moonc 0.10.21`, release `wasm-gc`, over 1,000 blocks after warm-up (CI run [`47996334453`](https://github.com/dowdiness/moondsp/actions/runs/47996334453)):
+
+| Probe (`scripts/player_allocations`, 1,000 blocks) | Constructions | Per block | Observe delta | CI ceiling | Notes |
+|---|---:|---:|---:|---:|---|
+| `prepare_silent_pattern` | 0 | 0.0 | — | 0 | Playing `s("~")` |
+| `prepare_ended_song` | 0 | 0.0 | — | 0 | Ended finite song after tails |
+| `prepare_signal_tail` | 0 | 0.0 | — | 0 | Active 10s release tail following `lpf(saw.range(200,4000).slow(4)).pan(tri)`; 2,000 signals observed |
+| `prepare_empty` | 0 | 0.0 | — | 0 | Empty player |
+| `prepare_paused` | 0 | 0.0 | — | 0 | Paused player |
+| `prepare_active_pattern` | 116,136 | 116.1 | 0 | 125,000 | Down ~60% from ~289.8 / block (`189ea162`) |
+| `prepare_active_song` | 59,664 | 59.7 | 0 | 65,000 | Active `Playing` blocks (down from ~140 / active block in 2026-12-03 audit) |
+| `prepare_active_signal_pattern` | 70,297 | 70.3 | 0 | 78,000 | Down ~67% from ~212.2 / block (`189ea162`); 3,400 signals observed |
+
 ## CI coverage and reproduction
 
-CI (`MoonBit Tests` → `test (wasm-gc)`, Node 26) runs `scripts/check-render-allocations.sh` on every push and PR:
-
-- **Zero-construction probes** (`scripts/player_allocations`, 1,000 blocks after warm-up):
-  `prepare_silent_pattern`, `prepare_ended_song`, `prepare_signal_tail`, `prepare_empty`, `prepare_paused` must all report `0` constructions.
-- **Active playback probes** (`scripts/player_allocations`, 1,000 blocks after 375 warm-up blocks):
-  `prepare_active_pattern`, `prepare_active_song`, and `prepare_active_signal_pattern` verify that enabling onset and signal observers adds `0` constructions (`observe delta 0`) and that total pattern-query constructions stay below their regression ceilings.
+CI (`MoonBit Tests` → `test (wasm-gc)`, Node 26) runs `scripts/check-render-allocations.sh` on every push and PR, enforcing all zero-construction probes, `observe delta 0`, and the regression ceilings above.
 
 To reproduce locally with Node 22+ (supporting `--experimental-wasm-custom-descriptors`) and `moon-wasm-opt`:
 
@@ -78,5 +88,5 @@ node --experimental-wasm-custom-descriptors scripts/audit-player-signal-allocati
 
 ## Limits
 
-- Local verification in this environment ran on Node v18.20.4 (which does not support Wasm GC), so exact live Node 26 construction counts are measured by CI (`test (wasm-gc)`).
+- The live counts above are from `scripts/player_allocations` over 1,000 blocks (untracked text input for `prepare_active_pattern` / `prepare_active_song`, and continuous-signal `PatternDoc` input for `prepare_active_signal_pattern` / `prepare_signal_tail`); tracked Draft-prepared inputs also construct one `EventWithOrigin` per firing onset.
 - No wall-clock CPU timing was measured; Wasm GC counters count executed `struct.new*` / `array.new*` instructions, not heap bytes or GC pause time.

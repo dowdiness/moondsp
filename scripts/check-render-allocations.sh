@@ -120,9 +120,9 @@ for (const [prepare, expectObserved] of [
 // Active playback probes: verify observation adds zero constructions and total
 // pattern-query constructions stay below the post-#489/#491 regression ceiling.
 for (const [prepare, ceiling, expectObserved] of [
-  ["prepare_active_pattern", 200000, false],
-  ["prepare_active_song", 80000, false],
-  ["prepare_active_signal_pattern", 180000, true],
+  ["prepare_active_pattern", 125000, false],
+  ["prepare_active_song", 65000, false],
+  ["prepare_active_signal_pattern", 78000, true],
 ]) {
   const off = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 0);
   const on = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 1);
