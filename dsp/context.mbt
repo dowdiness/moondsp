@@ -36,6 +36,8 @@ pub suberror DspValueError {
   InvalidSliceFraction(Double)
   /// Not a whole number from 0 to 2,147,483,647.
   InvalidSampleNumber(Double)
+  /// Outside 0.01 to 0.99.
+  InvalidPulseWidth(Double)
 }
 
 ///|
@@ -90,6 +92,8 @@ pub impl Show for DspValueError with fn output(self, logger) {
       logger.write_string(
         "sample number \{number} is not a whole number from 0 to 2147483647",
       )
+    InvalidPulseWidth(width) =>
+      logger.write_string("pulse width \{width} is outside 0.01 to 0.99")
   }
 }
 

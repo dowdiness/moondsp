@@ -20,9 +20,15 @@ pub fn is_finite(Double) -> Bool
 
 pub fn is_finite_positive(Double) -> Bool
 
+pub fn is_pulse_width(Double) -> Bool
+
 pub fn[T : @dsp.ArithSym] lin_map(T, Double, Double, Double, Double) -> T
 
 pub fn max_feedback_amount() -> Double
+
+pub fn max_pulse_width() -> Double
+
+pub fn min_pulse_width() -> Double
 
 pub fn pan_left_gain(@dsp.PanPosition) -> Double
 
@@ -44,6 +50,10 @@ pub using @dsp {type Adsr}
 pub using @graph {type AnalyzedGraph}
 
 pub using @dsp {type AudioBuffer}
+
+pub using @dsp {type BandLimitedOscillator}
+
+pub using @dsp {type BandLimitedWaveform}
 
 pub using @dsp {type Biquad}
 
@@ -160,6 +170,8 @@ pub using @dsp {type ParamSmoother}
 pub using @graph {type ParamTarget}
 
 pub using @dsp {type PhaseStep}
+
+pub using @dsp {type PulseWidth}
 
 pub using @dsp {type QFactor}
 
