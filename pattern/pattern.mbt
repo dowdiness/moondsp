@@ -109,7 +109,9 @@ pub fn[A] Pat::pure(value : A, content~ : String = "") -> Pat[A] {
         // the whole event spans one full cycle: [floor(begin), floor(begin)+1)
         let cycle_n = span.begin.floor()
         let whole_begin = Rational(cycle_n, 1L)
-        let whole_end = Rational(cycle_n + 1L, 1L)
+        guard whole_begin.checked_add(Rational::from_int(1)) is Some(whole_end) else {
+          return None
+        }
         let whole = TimeSpan(whole_begin, whole_end)
         // part is the intersection of whole with the original query arc
         whole.intersect(arc).map(part => { whole: Some(whole), part, value, })

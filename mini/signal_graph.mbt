@@ -238,14 +238,30 @@ fn signal_curve(
   // The bucket holding `time`, or with `before`, the one holding the instant
   // just before it.
   fn bucket_of(time : @pattern.Rational, before : Bool) -> Int32 {
-    let position = time * @pattern.Rational(buckets.to_int64(), 1L) / window
-    let index = position.floor() -
-      (if before && position.den == 1L { 1L } else { 0L })
-    index.to_int().clamp(min=0, max=buckets - 1)
+    match
+      time
+      .checked_mul(@pattern.Rational(buckets.to_int64(), 1L))
+      .bind(p => p.checked_div(window)) {
+      Some(position) => {
+        let index = position.floor() -
+          (if before && position.den == 1L { 1L } else { 0L })
+        index.to_int().clamp(min=0, max=buckets - 1)
+      }
+      None => {
+        let raw = (time.to_double() * buckets.to_double() / window.to_double()).floor()
+        let index = raw.to_int() - (if before { 1 } else { 0 })
+        index.clamp(min=0, max=buckets - 1)
+      }
+    }
   }
   let samples = buckets * SIGNAL_GRAPH_SUBSAMPLES
   for i in 0..<samples {
-    let time = window * @pattern.Rational(i.to_int64(), samples.to_int64())
+    guard window.checked_mul(
+        @pattern.Rational(i.to_int64(), samples.to_int64()),
+      )
+      is Some(time) else {
+      continue
+    }
     let mut value = absent
     for segment in segments {
       if segment.0.begin <= time && time < segment.0.end_ {

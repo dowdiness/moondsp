@@ -4,6 +4,8 @@ pub(all) suberror SongBuildError {
   EmptySong
   /// Two parts share this occurrence id.
   DuplicateOccurrence(String)
+  /// Adding a part's length to its start overflowed Int64.
+  DurationOverflow
 }
 
 ///|
@@ -108,7 +110,9 @@ pub fn[C] Song::Song(
     }
     ids[id] = true
     let start = part.start.unwrap_or(cursor)
-    let end_ = start + part.section.length_cycles()
+    guard start.checked_add(part.section.length_cycles()) is Some(end_) else {
+      raise DurationOverflow
+    }
     occurrences.push({
       id: part.id,
       section: part.section,

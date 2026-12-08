@@ -886,3 +886,64 @@ test "prop: an occurrence moved after any earlier edit plays from its new start 
     max_success=300,
   )
 }
+
+///|
+test "next_boundary returns None instead of wrapping when Rational arithmetic overflows" {
+  let max_val = 9223372036854775807L
+  let period = @pattern.Period::new(@pattern.Rational(1000L, 1L)).unwrap()
+  let origin = @pattern.Rational(max_val - 10L, 1L)
+  let now = @pattern.Rational(max_val - 5L, 1L)
+  assert_eq(next_boundary(zero, origin, period, now), None)
+  // Overflow when computing relative = (now - origin) / period with coprime large denominators
+  let frac_period = @pattern.Period::new(@pattern.Rational(1L, 4294967291L)).unwrap()
+  let frac_now = @pattern.Rational(4294967279L, 1L)
+  assert_eq(next_boundary(zero, zero, frac_period, frac_now), None)
+}
+
+///|
+test "PlaybackRun::query terminates without hanging or panicking when repeating song overflows near Int64::max_value" {
+  let max_val = 9223372036854775807L
+  let half_section = @song.Section(
+    id=@identity.SectionId::from_string("half"),
+    length_cycles=@pattern.Rational(1L, 2L),
+    layers=[
+      @song.SectionLayer(
+        id=@identity.SectionLayerId::from_string("main"),
+        content=material_snapshot("half", 60, 1),
+      ),
+    ],
+  )
+  let repeating_half = PlaybackSnapshot::song(
+    playback_song([
+      @song.SongPart::at(
+        id=@identity.OccurrenceId::from_string("occ"),
+        start=@pattern.Rational::from_int(0),
+        section=half_section,
+      ),
+    ]),
+    repeat=true,
+  )
+  let near_max = @pattern.TimeSpan(
+    @pattern.Rational(max_val - 1L, 1L),
+    @pattern.Rational(max_val, 1L),
+  )
+  assert_eq(repeating_half.query_events(near_max).length(), 0)
+
+  let ten_section = playback_section(
+    "ten",
+    10,
+    "main",
+    material_snapshot("ten", 60, 10),
+  )
+  let repeating_ten = PlaybackSnapshot::song(
+    playback_song([
+      @song.SongPart::at(
+        id=@identity.OccurrenceId::from_string("occ10"),
+        start=@pattern.Rational::from_int(0),
+        section=ten_section,
+      ),
+    ]),
+    repeat=true,
+  )
+  assert_eq(repeating_ten.query_events(near_max).length(), 0)
+}

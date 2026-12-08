@@ -119,30 +119,30 @@ pub fn[A : WithControls, B] PlaybackPattern::query_for_entry(
   within? : Placement,
   each : (Event[A], PatternNodePath, Controls, EventWithOrigin[A]?) -> B,
 ) -> Array[B] {
+  let result : Array[B] = []
   match self.material {
     Untracked(snapshot) =>
-      snapshot
-      .query_sourced_events_for_entry(index, arc)
-      .map(event => {
-        each(
-          on_playback_clock(event.event, within, at),
-          event.path,
-          controls_on_playback_clock(event.controls, within, at),
-          None,
-        )
-      })
+      for event in snapshot.query_sourced_events_for_entry(index, arc) {
+        guard on_playback_clock(event.event, within, at) is Some(placed_event) &&
+          controls_on_playback_clock(event.controls, within, at)
+          is Some(placed_controls) else {
+          continue
+        }
+        result.push(each(placed_event, event.path, placed_controls, None))
+      }
     Tracked(snapshot) =>
-      snapshot
-      .query_for_entry(index, arc)
-      .map(event => {
-        each(
-          on_playback_clock(event.event, within, at),
-          event.scope,
-          controls_on_playback_clock(event.controls, within, at),
-          Some(event),
+      for event in snapshot.query_for_entry(index, arc) {
+        guard on_playback_clock(event.event, within, at) is Some(placed_event) &&
+          controls_on_playback_clock(event.controls, within, at)
+          is Some(placed_controls) else {
+          continue
+        }
+        result.push(
+          each(placed_event, event.scope, placed_controls, Some(event)),
         )
-      })
+      }
   }
+  result
 }
 
 ///|
@@ -150,10 +150,11 @@ fn[A] on_playback_clock(
   event : Event[A],
   within : Placement?,
   at : Placement,
-) -> Event[A] {
+) -> Event[A]? {
   match within {
-    Some(within) => event.placed(within).placed(at)
-    None => event.placed(at)
+    Some(within) =>
+      event.checked_placed(within).bind(placed => placed.checked_placed(at))
+    None => event.checked_placed(at)
   }
 }
 
@@ -162,10 +163,14 @@ fn controls_on_playback_clock(
   controls : Controls,
   within : Placement?,
   at : Placement,
-) -> Controls {
+) -> Controls? {
   let placed = match within {
-    Some(within) => controls.placed(within)
+    Some(within) =>
+      match controls.checked_placed(within) {
+        Some(p) => p
+        None => return None
+      }
     None => controls
   }
-  placed.on_playback_clock(at.origin)
+  placed.checked_on_playback_clock(at.origin)
 }

@@ -93,13 +93,15 @@ impl Entry for LoopEntry with fn start(_) {
 
 ///|
 impl Entry for LoopEntry with fn next_entry(self, origin, now) {
-  Some(next_boundary(zero, origin, self.period, now))
+  next_boundary(zero, origin, self.period, now)
 }
 
 ///|
 impl Entry for LoopEntry with fn arriving(self, now) {
-  let due = next_boundary(zero, zero, self.period, now)
-  Entering(self.entered(due), Start, due)
+  match next_boundary(zero, zero, self.period, now) {
+    Some(due) => Entering(self.entered(due), Start, due)
+    None => Skipped(self)
+  }
 }
 
 ///|
@@ -118,7 +120,9 @@ impl Entry for LoopEntry with fn entering(
   if replacement.body.entry_period() != current.body.entry_period() {
     grid.at_or_after(due).map(tick => (replacement, At(tick)))
   } else {
-    Some((replacement.entered(due - origin.position(current)), origin))
+    due
+    .checked_sub(origin.position(current))
+    .map(delay => (replacement.entered(delay), origin))
   }
 }
 
@@ -207,14 +211,14 @@ impl Entry for OccurrenceEntry with fn start(self) {
 ///|
 impl Entry for OccurrenceEntry with fn next_entry(self, origin, now) {
   match self.clock {
-    Repeats(period, end_) => {
-      let due = next_boundary(self.start, origin, period, now)
-      if due < end_ {
-        Some(due)
-      } else {
-        None
-      }
-    }
+    Repeats(period, end_) =>
+      next_boundary(self.start, origin, period, now).bind(due => {
+        if due < end_ {
+          Some(due)
+        } else {
+          None
+        }
+      })
     Once(_) if now > self.start => None
     Once(_) => Some(self.start)
   }
@@ -276,13 +280,17 @@ impl Entry for OccurrenceEntry with fn clip(self, arc) {
 ///|
 /// Entry segments already clip `arc` to the occurrence.
 impl Entry for OccurrenceEntry with fn query_sourced(self, origin, arc) {
-  let content_arc = self.section.local_span(
-    @pattern.TimeSpan(arc.begin + self.start, arc.end_ + self.start),
-  )
+  guard arc.begin.checked_add(self.start) is Some(begin) &&
+    arc.end_.checked_add(self.start) is Some(end_) &&
+    origin.checked_sub(self.start) is Some(rel_origin) &&
+    self.section.checked_local_span(@pattern.TimeSpan(begin, end_))
+    is Some(content_arc) else {
+    return []
+  }
   self.content.query_for_entry(
     self.index,
     content_arc,
-    at=@pattern.Placement(origin=origin - self.start),
+    at=@pattern.Placement(origin=rel_origin),
     within=self.section,
     self.each,
   )
@@ -294,17 +302,25 @@ fn next_boundary(
   origin : @pattern.Rational,
   period : @pattern.Period,
   now : @pattern.Rational,
-) -> @pattern.Rational {
-  guard now > start else { return start }
+) -> @pattern.Rational? {
+  guard now > start else { return Some(start) }
   let period = period.cycles()
-  let relative = (now - origin) / period
+  guard now.checked_sub(origin).bind(diff => diff.checked_div(period))
+    is Some(relative) else {
+    return None
+  }
   let floor = relative.floor()
   let cycle = if relative == @pattern.Rational(floor, 1L) {
     floor
   } else {
+    if floor == 9223372036854775807L {
+      return None
+    }
     floor + 1L
   }
-  origin + period * @pattern.Rational(cycle, 1L)
+  period
+  .checked_mul(@pattern.Rational(cycle, 1L))
+  .bind(offset => origin.checked_add(offset))
 }
 
 ///|
@@ -616,7 +632,11 @@ fn[S : Entry] append_entry_segment(
   let origin = origin.position(spec)
   let arc = spec.clip(arc)
   guard arc.begin < arc.end_ else { return }
-  let local_arc = @pattern.TimeSpan(arc.begin - origin, arc.end_ - origin)
+  guard arc.begin.checked_sub(origin) is Some(begin) &&
+    arc.end_.checked_sub(origin) is Some(end_) else {
+    return
+  }
+  let local_arc = @pattern.TimeSpan(begin, end_)
   result.append(spec.query_sourced(origin, local_arc))
 }
 
