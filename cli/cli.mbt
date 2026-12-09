@@ -76,7 +76,7 @@ fn root_command() -> @argparse.Command {
             "tail",
             long="tail",
             default_values=["2"],
-            about="Seconds rendered after the end, for releases and the room.",
+            about="Seconds rendered after the end, for releases, room, and delay.",
           ),
           @argparse.OptionArg(
             "samples",

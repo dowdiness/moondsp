@@ -161,7 +161,6 @@ priv enum MiniTransform[A] {
   Degrade(@pattern.Probability)
   Control(@control.Control, A)
   Filter(MiniFilterKind, A, A?)
-  Delay(A, A?, A?)
   Every(@pattern.CycleCount, MiniCallback)
   Jux(MiniCallback)
 }
@@ -423,7 +422,7 @@ fn Parser::parse_method(
     Gain => Control(Gain, self.read_method_control_argument(method_start))
     Pan => Control(Pan, self.read_method_control_argument(method_start))
     Room => Control(Room, self.read_method_control_argument(method_start))
-    Delay => self.read_delay(method_start)
+    Delay => Control(Delay, self.read_method_control_argument(method_start))
     Begin => Control(Begin, self.read_method_control_argument(method_start))
     End => Control(End, self.read_method_control_argument(method_start))
     Speed => Control(Speed, self.read_method_control_argument(method_start))
@@ -536,34 +535,6 @@ fn Parser::read_filter(
   self.skip_whitespace()
   self.expect_close_paren(open_at)
   Filter(kind, frequency_hz, resonance)
-}
-
-///|
-/// The arguments of `.delay(send[, time[, feedback]])`, after the name.
-fn Parser::read_delay(
-  self : Parser,
-  method_start : Int32,
-) -> MiniTransform[ControlArgument] raise SourceProblem {
-  let open_at = self.expect_open_paren()
-  let send = self.read_control_argument(method_start)
-  self.skip_whitespace()
-  let (time, feedback) = if !self.at_end() && self.input[self.pos] == ',' {
-    self.pos += 1
-    let time = self.read_control_argument(method_start)
-    self.skip_whitespace()
-    let feedback = if !self.at_end() && self.input[self.pos] == ',' {
-      self.pos += 1
-      Some(self.read_control_argument(method_start))
-    } else {
-      None
-    }
-    (Some(time), feedback)
-  } else {
-    (None, None)
-  }
-  self.skip_whitespace()
-  self.expect_close_paren(open_at)
-  Delay(send, time, feedback)
 }
 
 ///|

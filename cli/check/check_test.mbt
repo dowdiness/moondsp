@@ -13,7 +13,7 @@ fn layered_song() -> String {
 fn seeds() -> Array[String] {
   [
     "s(\"bd sd\")",
-    "note(\"60 [64 67]\").pan(\"0 1\").room(0.5)",
+    "note(\"60 [64 67]\").pan(\"0 1\").room(0.5).delay(0.4)",
     "s(\"kalimba_cs5 ~ hh*4\").gain(0.5)",
     "song(bpm(90),section(\"a\",3/4,note(\"60\")),part(\"a1\",\"a\"))",
     "bpm(84);\nlet k = s(\"bd(3,8)\");\nstack(k, s(\"~ cp\"))",
@@ -352,4 +352,34 @@ test "check reports offending let layer in text and json for time-precision refu
     } &&
     msg.contains("layer \"melody\""),
   )
+}
+
+///|
+test "check accepts valid .delay() sends and delay() declarations and rejects invalid ones" {
+  assert_true(live("note(\"C4 E4\").delay(0.4)") is Accepted(_, ..))
+  assert_true(
+    live("s(\"bd hh\").room(0.3).delay(sine.range(0, 0.5))") is Accepted(_, ..),
+  )
+  assert_true(
+    live("delay(0.75, 1, 0.65, 0.5); note(\"C4 E4\").delay(0.4)")
+    is Accepted(_, ..),
+  )
+  assert_true(
+    live(
+      "delay(0.5, 0.75, 0.6, 0.4); song(bpm(108), section(\"a\", 1, s(\"bd\").delay(0.4)), part(\"a1\", \"a\"))",
+    )
+    is Accepted(_, ..),
+  )
+  assert_true(
+    live("song(delay(0.5), section(\"a\", 1, s(\"bd\")), part(\"a1\", \"a\"))")
+    is Refused(_),
+  )
+  assert_true(live("note(\"C4\").delay(1.5)") is Refused(_))
+  assert_true(live("note(\"C4\").delay(-0.1)") is Refused(_))
+  assert_true(live("note(\"C4\").delay(0.4, 0.5)") is Refused(_))
+  assert_true(live("delay(0); note(\"C4\")") is Refused(_))
+  assert_true(live("delay(0.5, 0); note(\"C4\")") is Refused(_))
+  assert_true(live("delay(0.5, 0.5, 0.98); note(\"C4\")") is Refused(_))
+  assert_true(live("delay(0.5, 0.5, 0.5, 0.98); note(\"C4\")") is Refused(_))
+  assert_true(live("delay(0.5); delay(0.75); note(\"C4\")") is Refused(_))
 }

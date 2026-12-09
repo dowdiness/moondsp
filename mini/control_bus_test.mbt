@@ -617,3 +617,20 @@ test "a voice follows only the keys whose bus varies" {
     ["1200", "0", "absent"],
   )
 }
+
+///|
+test "delay rejects out-of-range values in control patterns and signals" {
+  for
+    source in [
+      "note(\"60\").delay(\"0.5 2\")", "note(\"60\").delay(\"-0.1 0.5\")", "note(\"60\").delay(sine.range(0, 1.5))",
+    ] {
+    match @mini.parse(source) {
+      Ok(_) => abort("expected invalid delay pattern/signal to fail")
+      Err(message) =>
+        assert_true(
+          message.contains("delay() expects a send between 0 and 1"),
+          msg=message,
+        )
+    }
+  }
+}

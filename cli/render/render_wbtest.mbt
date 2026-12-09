@@ -222,9 +222,10 @@ test "layer_brightness and layer_notes_per_second aggregate over active parts on
 ///|
 test "skipping leading silence preserves a fractional onset carried across a block" {
   let source =
+    #|delay(0.04);
     #|song(
     #|  bpm(480),
-    #|  section("a", 1/4, s("bd sd").fast(2).pan(sine).room(1).delay(0.5, 0.01)),
+    #|  section("a", 1/4, s("bd sd").fast(2).pan(sine).room(1).delay(0.5)),
     #|  part("p", "a", 2047/192000)
     #|)
   let player = player_with(sample_store(@bank.files()))

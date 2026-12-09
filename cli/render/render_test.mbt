@@ -28,8 +28,9 @@ fn gen_bpm() -> @cqc.Generator[Int32] {
 ///|
 fn gen_pattern() -> @cqc.Generator[String] {
   @cqc.elements([
-    "s(\"bd hh sd hh\")", "note(\"60 [64 67]\").pan(\"-1 1\").room(0.5)", "chord(\"Dm7 G7\").s(\"pad\").release(0.5)",
-    "note(\"C4 E4\").s(\"piano_c4\")", "s(\"hh*8\").degradeBy(0.4)",
+    "s(\"bd hh sd hh\")", "note(\"60 [64 67]\").pan(\"-1 1\").room(0.5).delay(0.4)",
+    "chord(\"Dm7 G7\").s(\"pad\").release(0.5)", "note(\"C4 E4\").s(\"piano_c4\")",
+    "s(\"hh*8\").degradeBy(0.4)",
   ])
 }
 
@@ -711,4 +712,49 @@ test "a solo keeps only its reference route, with enclosing transforms and repea
     isolated.sections.map(s => s.stats),
     reference.sections.map(s => s.stats),
   )
+}
+
+///|
+test "rendering a sample with .delay() adds stereo delay tail energy" {
+  let bank = @bank.files()
+  let dry = rendered("s(\"ping\").slow(8)", bank, cycles=1, tail_seconds=1.0)
+  let wet = rendered(
+    "s(\"ping\").slow(8).delay(0.8)",
+    bank,
+    cycles=1,
+    tail_seconds=1.0,
+  )
+  assert_eq(dry.samples.length(), wet.samples.length())
+  let mut diff_energy = 0.0
+  for i in 0..<dry.samples.length() {
+    let d = wet.samples[i].to_double() - dry.samples[i].to_double()
+    diff_energy += d * d
+  }
+  assert_true(diff_energy > 0.01)
+}
+
+///|
+test "top-level delay() declaration shapes shared stereo delay tail energy" {
+  let bank = @bank.files()
+  let short_dark = rendered(
+    "delay(0.5, 0.5, 0.1, 0.85); s(\"ping\").slow(8).delay(0.8)",
+    bank,
+    cycles=1,
+    tail_seconds=1.5,
+  )
+  let long_bright = rendered(
+    "delay(0.5, 0.5, 0.8, 0.1); s(\"ping\").slow(8).delay(0.8)",
+    bank,
+    cycles=1,
+    tail_seconds=1.5,
+  )
+  let mut energy_short = 0.0
+  let mut energy_long = 0.0
+  for i in 0..<short_dark.samples.length() {
+    let a = short_dark.samples[i].to_double()
+    let b = long_bright.samples[i].to_double()
+    energy_short += a * a
+    energy_long += b * b
+  }
+  assert_true(energy_long > energy_short * 1.15)
 }

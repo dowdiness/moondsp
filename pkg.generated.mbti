@@ -65,6 +65,8 @@ pub using @graph {type BoundTarget}
 
 pub using @graph {type BoundTemplate}
 
+pub using @dsp {type Bpm}
+
 pub using @dsp {type BufferView}
 
 pub using @graph {type CellRef}
@@ -206,6 +208,8 @@ pub using @identity {type StableIdError}
 pub using @dsp {type StageLength}
 
 pub using @dsp {type StereoDelay}
+
+pub using @dsp {type StereoDelayConfig}
 
 pub using @dsp {type StereoReverb}
 

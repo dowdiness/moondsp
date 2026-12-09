@@ -19,7 +19,7 @@
 ///   `.fast(n)`, `.slow(n)`, `.rev()`,
 ///   `.degradeBy(p)` (drop with probability p),
 ///   `.lpf(hz, resonance?)`, `.hpf(hz, resonance?)`, `.gain(g)`, `.pan(p)`,
-///   `.room(send)` (merge per-event controls),
+///   `.room(send)`, `.delay(send)` (merge per-event controls),
 ///   `.every(n, fast(k)|slow(k)|rev)` (apply f every n cycles),
 ///   `.jux(fast(k)|slow(k)|rev)` — split stereo, apply f to right channel
 pub fn parse(input : String) -> Result[@pattern.Pat[@score.ScoreEvent], String] {

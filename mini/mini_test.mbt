@@ -2374,7 +2374,13 @@ fn sample(argument : @mini.Argument) -> String raise {
     Number =>
       match argument.name {
         "tempo" | "factor" | "cycles" | "k" | "n" | "length" | "to" => "2"
-        "fraction" | "p" | "from" => "0.5"
+        "fraction"
+        | "p"
+        | "from"
+        | "left_beats"
+        | "right_beats"
+        | "feedback"
+        | "damping" => "0.5"
         "start" => "8"
         name => fail("no sample for number '\{name}'")
       }
@@ -2746,72 +2752,153 @@ test "documents of deeply shared bindings build without copying them" {
 }
 
 ///|
-test "delay() lowers send, optional time, and optional feedback controls" {
-  let arc = @pattern.TimeSpan(
-    @time.Rational::from_int(0),
-    @time.Rational::from_int(1),
-  )
-  // 1-arg: .delay(send)
-  let e1 = @mini.parse("s(\"bd\").delay(0.5)").unwrap().query(arc)
-  assert_eq(e1.length(), 1)
-  assert_eq(e1[0].value.controls.get(Delay), Some(0.5))
-  assert_eq(e1[0].value.controls.get(DelayTime), None)
-  assert_eq(e1[0].value.controls.get(DelayFeedback), None)
-  // 2-arg: .delay(send, time)
-  let e2 = @mini.parse("s(\"bd\").delay(0.5, 0.375)").unwrap().query(arc)
-  assert_eq(e2.length(), 1)
-  assert_eq(e2[0].value.controls.get(Delay), Some(0.5))
-  assert_true(
-    (e2[0].value.controls.get(DelayTime).unwrap() - 0.375).abs() < 1.0e-12,
-  )
-  assert_eq(e2[0].value.controls.get(DelayFeedback), None)
-  // 3-arg: .delay(send, time, feedback)
-  let e3 = @mini.parse("note(\"c4\").delay(0.5, 0.375, 0.6)")
-    .unwrap()
-    .query(arc)
-  assert_eq(e3.length(), 1)
-  assert_eq(e3[0].value.controls.get(Delay), Some(0.5))
-  assert_true(
-    (e3[0].value.controls.get(DelayTime).unwrap() - 0.375).abs() < 1.0e-12,
-  )
-  assert_true(
-    (e3[0].value.controls.get(DelayFeedback).unwrap() - 0.6).abs() < 1.0e-12,
-  )
-  // Quoted step pattern and continuous signal arguments
-  let e4 = @mini.parse(
-      "s(\"bd sd\").delay(\"0.2 0.8\", \"0.25 0.5\", sine.range(0.1, 0.7))",
-    )
-    .unwrap()
-    .query(arc)
-  assert_eq(e4.length(), 2)
-  assert_eq(e4[0].value.controls.get(Delay), Some(0.2))
-  assert_eq(e4[0].value.controls.get(DelayTime), Some(0.25))
-  assert_true(e4[0].value.controls.get(DelayFeedback) is Some(_))
-  assert_eq(e4[1].value.controls.get(Delay), Some(0.8))
-  assert_eq(e4[1].value.controls.get(DelayTime), Some(0.5))
+test "parse delay method adds a shared stereo delay send" {
+  let pat = unwrap_ok(@mini.parse("s(\"bd\").delay(0.625)"))
+  let events = query_one_cycle(pat)
+  inspect(events.length(), content="1")
+  assert_true(drum_of(events[0].value) == Some("bd"))
+  guard events[0].value.controls.get(Delay) is Some(send) else {
+    abort("expected delay send")
+  }
+  assert_true((send - 0.625).abs() < 0.000001)
 }
 
 ///|
-test "delay() rejects out-of-domain send, time, and feedback values" {
-  let rejected = [
-    ("s(\"bd\").delay(-0.1)", "send between 0 and 1"),
-    ("s(\"bd\").delay(1.1)", "send between 0 and 1"),
-    ("s(\"bd\").delay(0.5, 0)", "finite time above 0"),
-    ("s(\"bd\").delay(0.5, -0.25)", "finite time above 0"),
-    ("s(\"bd\").delay(0.5, 0.25, -0.1)", "feedback between 0 and 0.95"),
-    ("s(\"bd\").delay(0.5, 0.25, 0.96)", "feedback between 0 and 0.95"),
-    ("s(\"bd\").delay(0.5, 0.25, 1.0)", "feedback between 0 and 0.95"),
-    ("s(\"bd\").delay(sine.range(-0.1, 0.5))", "send between 0 and 1"),
-    (
-      "s(\"bd\").delay(0.5, 0.25, sine.range(0.2, 0.99))", "feedback between 0 and 0.95",
-    ),
-  ]
-  for pair in rejected {
-    let (source, expected_substr) = pair
+test "delay send must stay between zero and one" {
+  for source in ["s(\"bd\").delay(-0.01)", "s(\"bd\").delay(1.01)"] {
     match @mini.parse(source) {
-      Ok(_) => fail("expected domain rejection for \{source}")
-      Err(err) =>
-        assert_true(err.contains(expected_substr), msg="\{source}: got \{err}")
+      Ok(_) => abort("expected invalid delay send to fail")
+      Err(message) =>
+        assert_true(message.contains("delay() expects a send between 0 and 1"))
+    }
+  }
+}
+
+///|
+test "delay send accepts constants, patterns, and signals in range, and rejects extra args" {
+  for
+    source in [
+      "note(\"C4 E4\").delay(\"0.2 0.6\")", "chord(\"Am G\").s(\"pluck\").delay(sine.range(0, 0.5))",
+      "s(\"bd sd\").room(0.3).delay(0.4)",
+    ] {
+    assert_true(@mini.parse(source) is Ok(_), msg=source)
+  }
+  let one = query_one_cycle(unwrap_ok(@mini.parse("note(\"C4\").delay(0.4)")))
+  assert_eq(one[0].value.controls.get(Delay), Some(0.4))
+  assert_true(@mini.parse("note(\"C4\").delay(0.4, 0.5)") is Err(_))
+}
+
+///|
+test "top-level delay() declaration configures shared delay bus" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+
+  // Default when omitted: (0.75, 1.0, 0.42, 0.35)
+  let default_cfg = @mini.PlaybackInput::text("note(\"C4\").delay(0.4)")
+    .playable_within(window)
+    .delay()
+  assert_eq(default_cfg, @mini.DelayConfig::default())
+  assert_eq(default_cfg.left_beats(), 0.75)
+  assert_eq(default_cfg.right_beats(), 1.0)
+  assert_eq(default_cfg.feedback(), 0.42)
+  assert_eq(default_cfg.damping(), 0.35)
+
+  // Single arg: right_beats defaults to left_beats (no hidden 4/3 multiplier)
+  let one_arg = @mini.PlaybackInput::text("delay(0.5); note(\"C4\").delay(0.4)")
+    .playable_within(window)
+    .delay()
+  assert_eq(one_arg.left_beats(), 0.5)
+  assert_eq(one_arg.right_beats(), 0.5)
+  assert_eq(one_arg.feedback(), 0.42)
+  assert_eq(one_arg.damping(), 0.35)
+
+  // Two args: explicit left and right beats
+  let two_args = @mini.PlaybackInput::text(
+      "delay(0.75, 1); note(\"C4\").delay(0.4)",
+    )
+    .playable_within(window)
+    .delay()
+  assert_true((two_args.left_beats() - 0.75).abs() < 1.0e-9)
+  assert_eq(two_args.right_beats(), 1.0)
+  assert_eq(two_args.feedback(), 0.42)
+  assert_eq(two_args.damping(), 0.35)
+
+  // Four args alongside bpm() in either order
+  let four_args = @mini.PlaybackInput::text(
+    "bpm(108); delay(0.75, 1, 0.65, 0.5); note(\"C4\").delay(0.4)",
+  ).playable_within(window)
+  assert_eq(four_args.bpm(), 108.0)
+  assert_true((four_args.delay().left_beats() - 0.75).abs() < 1.0e-9)
+  assert_eq(four_args.delay().right_beats(), 1.0)
+  assert_true((four_args.delay().feedback() - 0.65).abs() < 1.0e-9)
+  assert_eq(four_args.delay().damping(), 0.5)
+
+  let reversed_order = @mini.PlaybackInput::text(
+    "delay(0.5, 0.75, 0.6); bpm(96); s(\"bd\").delay(0.3)",
+  ).playable_within(window)
+  assert_eq(reversed_order.bpm(), 96.0)
+  assert_eq(reversed_order.delay().left_beats(), 0.5)
+  assert_true((reversed_order.delay().right_beats() - 0.75).abs() < 1.0e-9)
+  assert_true((reversed_order.delay().feedback() - 0.6).abs() < 1.0e-9)
+  assert_eq(reversed_order.delay().damping(), 0.35)
+
+  // Top-level delay() before song(...)
+  let song_src = "delay(0.75, 1, 0.65, 0.5); song(bpm(108), section(\"a\", 1, s(\"bd\").delay(0.4)), part(\"a1\", \"a\"))"
+  let playable_song = @mini.PlaybackInput::text(song_src).playable_within(
+    window,
+  )
+  assert_eq(playable_song.bpm(), 108.0)
+  assert_true((playable_song.delay().left_beats() - 0.75).abs() < 1.0e-9)
+  assert_eq(playable_song.delay().right_beats(), 1.0)
+  assert_true((playable_song.delay().feedback() - 0.65).abs() < 1.0e-9)
+  assert_eq(playable_song.delay().damping(), 0.5)
+}
+
+///|
+test "delay() declaration rejects duplicates, out-of-range values, and extra args" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
+  let cases = [
+    ("delay(0); note(\"C4\")", "delay() requires a finite positive left_beats"),
+    (
+      "delay(-0.5); note(\"C4\")", "delay() requires a finite positive left_beats",
+    ),
+    (
+      "delay(0.5, 0); note(\"C4\")", "delay() requires a finite positive right_beats",
+    ),
+    (
+      "delay(0.5, -1); note(\"C4\")", "delay() requires a finite positive right_beats",
+    ),
+    (
+      "delay(0.5, 0.5, -0.1); note(\"C4\")", "delay() requires feedback between 0 and 0.95",
+    ),
+    (
+      "delay(0.5, 0.5, 0.96); note(\"C4\")", "delay() requires feedback between 0 and 0.95",
+    ),
+    (
+      "delay(0.5, 0.5, 0.5, -0.1); note(\"C4\")", "delay() requires damping between 0 and 0.95",
+    ),
+    (
+      "delay(0.5, 0.5, 0.5, 0.96); note(\"C4\")", "delay() requires damping between 0 and 0.95",
+    ),
+    ("delay(0.5); delay(0.75); note(\"C4\")", "duplicate delay(...)"),
+    (
+      "song(delay(0.75), section(\"a\", 1, s(\"bd\")), part(\"a1\", \"a\"))", "expected bpm(...), section(...), part(...), part_id(...), or fill(...)",
+    ),
+    (
+      "delay(0.5); song(delay(0.75), section(\"a\", 1, s(\"bd\")), part(\"a1\", \"a\"))",
+      "expected bpm(...), section(...), part(...), part_id(...), or fill(...)",
+    ),
+    ("delay(0.5, 0.5, 0.5, 0.5, 0.5); note(\"C4\")", "expected ')'"),
+  ]
+  for pair in cases {
+    let (source, expected) = pair
+    let res : Result[@mini.Playable, String] = Ok(
+      @mini.PlaybackInput::text(source).playable_within(window),
+    ) catch {
+      err => Err(err.to_string())
+    }
+    match res {
+      Ok(_) => abort("expected invalid delay declaration to fail: " + source)
+      Err(message) => assert_true(message.contains(expected), msg=message)
     }
   }
 }

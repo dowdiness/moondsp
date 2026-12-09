@@ -18,8 +18,6 @@ pub(all) enum Control {
   Pan
   Room
   Delay
-  DelayTime
-  DelayFeedback
   Lpf
   LpfResonance
   Hpf

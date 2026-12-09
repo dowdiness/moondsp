@@ -368,8 +368,6 @@ test "control nesting names every control's rule" {
   assert_eq(rules.get("lpf"), Some(Json::string("override")))
   assert_eq(rules.get("lpf_resonance"), Some(Json::string("override")))
   assert_eq(rules.get("delay"), Some(Json::string("override")))
-  assert_eq(rules.get("delay_time"), Some(Json::string("override")))
-  assert_eq(rules.get("delay_feedback"), Some(Json::string("override")))
 }
 
 ///|

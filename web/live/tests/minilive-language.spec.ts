@@ -244,8 +244,8 @@ test("completion offers each position's names from the vocabulary", () => {
   const language = { vocabulary: vocabulary(), methodsAfter };
   const patterns = ["s", "note", "chord", "silence", "stack"];
   for (const [source, expected] of [
-    ["|", ["let", "$:", "bpm", "song", ...patterns]],
-    ['let beat = s("bd");\n|', ["beat", "let", "$:", "bpm", "song", ...patterns]],
+    ["|", ["let", "$:", "bpm", "delay", "song", ...patterns]],
+    ['let beat = s("bd");\n|', ["beat", "let", "$:", "bpm", "delay", "song", ...patterns]],
     ['let beat = s("bd");\nstack(|', ["beat", ...patterns]],
     ['$: (|', patterns],
     ["song(|", ["bpm", "section", "part", "part_id", "fill"]],

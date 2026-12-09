@@ -45,8 +45,6 @@ fn control_domain_message(key : @control.Control) -> String {
       "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
     Room => "room() expects a send between 0 and 1"
     Delay => "delay() expects a send between 0 and 1"
-    DelayTime => "delay() expects a finite time above 0"
-    DelayFeedback => "delay() expects feedback between 0 and 0.95"
     Sustain => "sustain() expects a level between 0 and 1"
     Begin | End => "\{key}() expects a fraction between 0 and 1"
     Lpf => "lpf() expects a finite frequency above 0"
@@ -234,18 +232,6 @@ fn read_transform_controls(
       }
       Filter(kind, frequency_hz, resonance)
     }
-    Delay(send, time, feedback) => {
-      let send = send.read(Delay, warnings)
-      let time = match time {
-        Some(t) => Some(t.read(DelayTime, warnings))
-        None => None
-      }
-      let feedback = match feedback {
-        Some(fb) => Some(fb.read(DelayFeedback, warnings))
-        None => None
-      }
-      Delay(send, time, feedback)
-    }
     Every(n, callback) => Every(n, callback)
     Jux(callback) => Jux(callback)
   }
@@ -387,19 +373,6 @@ fn compile_score(
                   kind.resonance_control_key(),
                   q,
                 )
-            }
-          })
-        Delay(send, time, feedback) =>
-          score.map(doc => {
-            let with_send = builder.control_value_doc(doc, Delay, send)
-            let with_time = match time {
-              None => with_send
-              Some(t) => builder.control_value_doc(with_send, DelayTime, t)
-            }
-            match feedback {
-              None => with_time
-              Some(fb) =>
-                builder.control_value_doc(with_time, DelayFeedback, fb)
             }
           })
         Every(n, callback) =>
