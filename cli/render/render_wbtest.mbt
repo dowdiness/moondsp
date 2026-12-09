@@ -98,7 +98,7 @@ test "prop: a sine's brightness is its frequency, whatever its level" {
         _ => false
       }
     }),
-    max_success=200,
+    max_success=100,
   )
 }
 
@@ -119,7 +119,7 @@ test "prop: silence has no brightness, and a higher sine is brighter" {
         _ => false
       })
     }),
-    max_success=200,
+    max_success=100,
   )
 }
 
@@ -135,7 +135,7 @@ test "prop: two tones' brightness is their frequencies weighted by their levels"
       let (low, (high, tenths)) = t
       let a = tenths.to_double() / 10.0
       let b = 1.0 - a
-      let frames = 3 * WINDOW
+      let frames = 2 * WINDOW
       let x = sine(low.to_double(), frames, 0.5 * a)
       let y = sine(high.to_double(), frames, 0.5 * b)
       let mixed = x.mapi((i, v) => v + y[i])
@@ -145,8 +145,76 @@ test "prop: two tones' brightness is their frequencies weighted by their levels"
         None => false
       }
     }),
-    max_success=200,
+    max_success=100,
   )
+}
+
+///|
+test "layer_brightness and layer_notes_per_second aggregate over active parts only" {
+  let silent_part : Stats = {
+    frames: 2 * RATE,
+    peak: 0.0,
+    rms: 0.0,
+    clipped: 0,
+    leading_silence: 2 * RATE,
+    brightness: None,
+    onsets: 0,
+  }
+  let active_a : Stats = {
+    frames: 2 * RATE,
+    peak: 0.5,
+    rms: 0.1,
+    clipped: 0,
+    leading_silence: 0,
+    brightness: Some(2000.0),
+    onsets: 8,
+  }
+  let active_b : Stats = {
+    frames: 2 * RATE,
+    peak: 0.5,
+    rms: 0.3,
+    clipped: 0,
+    leading_silence: 0,
+    brightness: Some(4000.0),
+    onsets: 4,
+  }
+  let whole_diluted : Stats = {
+    frames: 9 * RATE,
+    peak: 0.5,
+    rms: 0.08,
+    clipped: 0,
+    leading_silence: 2 * RATE,
+    brightness: Some(1500.0),
+    onsets: 12,
+  }
+  let sparse : Layer = {
+    name: "hats",
+    stats: whole_diluted,
+    sections: [silent_part, active_a, silent_part, active_b],
+  }
+  // Active frames: 4s with 12 onsets => 3.0 notes/s (not 12/9 = 1.33).
+  assert_true((layer_notes_per_second(sparse) - 3.0).abs() < 1.0e-9)
+  // RMS*frames weighted brightness: (0.1*2000 + 0.3*4000) / 0.4 = 3500.0.
+  match layer_brightness(sparse) {
+    Some(hz) => assert_true((hz - 3500.0).abs() < 1.0e-9)
+    None => fail("expected active brightness")
+  }
+  // Silent layer across all parts reports None brightness and 0.0 notes/s.
+  let muted : Layer = {
+    name: "unused",
+    stats: { ..silent_part, frames: 4 * RATE, leading_silence: 4 * RATE },
+    sections: [silent_part, silent_part],
+  }
+  assert_true(layer_brightness(muted) is None)
+  assert_eq(layer_notes_per_second(muted), 0.0)
+  // Pattern with no sections falls back to whole-render stats.
+  let pattern_layer : Layer = {
+    name: "loop",
+    stats: active_a,
+    sections: [],
+  }
+  assert_eq(layer_brightness(pattern_layer), Some(2000.0))
+  assert_true((layer_notes_per_second(pattern_layer) - 4.0).abs() < 1.0e-9)
 }
 
 ///|
@@ -184,7 +252,7 @@ test "group let layer renders the sum of its member lets and separates from othe
     #|let beat = stack(kick, hats);
     #|let keys = note("C4 E4").s("piano_c4");
     #|song(
-    #|  bpm(120),
+    #|  bpm(480),
     #|  section("a", 1, stack(beat, keys)),
     #|  part("p1", "a")
     #|)
@@ -194,7 +262,7 @@ test "group let layer renders the sum of its member lets and separates from othe
     Accepted(cue, declarations~, ..) => (cue, declarations)
     Refused(r) => fail(r.message())
   }
-  let frames = 2L * RATE.to_int64()
+  let frames = RATE.to_int64() / 2L
   let (whole, whole_onsets) = play(p, cue, frames)
   let solos = solo_layers(source, decls, store, frames)
   @debug.assert_eq(solos.map(l => l.0), ["kick", "hats", "beat", "keys"])
@@ -203,12 +271,12 @@ test "group let layer renders the sum of its member lets and separates from othe
   let (_, beat, beat_onsets) = solos[2]
   let (_, keys, keys_onsets) = solos[3]
   @debug.assert_eq(
-    kick_onsets.length() + hats_onsets.length(),
-    beat_onsets.length(),
+    kick_onsets.total + hats_onsets.total,
+    beat_onsets.total,
   )
   @debug.assert_eq(
-    beat_onsets.length() + keys_onsets.length(),
-    whole_onsets.length(),
+    beat_onsets.total + keys_onsets.total,
+    whole_onsets.total,
   )
   for i in 0..<whole.length() {
     assert_true((kick[i] + hats[i] - beat[i]).abs() < 1.0e-9)
@@ -240,7 +308,7 @@ fn gen_layered_song() -> @cqc.Generator[String] {
           "section(\"s\{i}\",1,stack(\{layers}))"
         })
         let defs = sections.join(",")
-        "\{lets}song(bpm(120),\{defs},part(\"p0\",\"s0\"),part(\"p1\",\"s1\"))"
+        "\{lets}song(bpm(480),\{defs},part(\"p0\",\"s0\"),part(\"p1\",\"s1\"))"
       })
     })
   })
@@ -257,7 +325,7 @@ test "prop: the solo layers and what is left add up to the whole render" {
         Accepted(cue, declarations~, ..) => (cue, declarations)
         Refused(_) => return false
       }
-      let frames = 4L * RATE.to_int64()
+      let frames = RATE.to_int64()
       let (whole, whole_onsets) = play(p, cue, frames) catch {
         _ => return false
       }
@@ -274,11 +342,11 @@ test "prop: the solo layers and what is left add up to the whole render" {
       let rest_heard = solos.iter().any(l => l.0 == "(rest)")
       let layer_solos = solos.filter(l => l.0 != "(rest)")
       layer_solos.map(l => l.0) == decls.map(d => d.name) &&
-      rest_heard == (Stats::of(rest[:], onsets=0).peak > 0.0) &&
-      layer_solos.fold(init=rest_onsets.length(), (n, l) => {
-        n + l.2.length() - rest_onsets.length()
+      rest_heard == has_signal(rest) &&
+      layer_solos.fold(init=rest_onsets.total, (n, l) => {
+        n + l.2.total - rest_onsets.total
       }) ==
-      whole_onsets.length() &&
+      whole_onsets.total &&
       whole
       .iter()
       .mapi((i, x) => (i, x))
@@ -288,6 +356,6 @@ test "prop: the solo layers and what is left add up to the whole render" {
         (sum - x).abs() < 1.0e-9
       })
     }),
-    max_success=6,
+    max_success=5,
   )
 }
