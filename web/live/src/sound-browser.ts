@@ -131,6 +131,25 @@ export function mountSoundBrowser(
     refresh();
   }
 
+  function onListKeydown(event: KeyboardEvent): void {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
+    const visible = rowElements.filter(item => !item.row.hidden);
+    if (visible.length === 0) return;
+
+    const currentRow = (event.target as Element | null)?.closest(".sound-row");
+    const index = currentRow ? visible.findIndex(item => item.row === currentRow) : -1;
+    let nextIndex: number;
+    if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = visible.length - 1;
+    else if (event.key === "ArrowDown") nextIndex = index < 0 ? 0 : Math.min(visible.length - 1, index + 1);
+    else nextIndex = index < 0 ? visible.length - 1 : Math.max(0, index - 1);
+
+    event.preventDefault();
+    const target = visible[nextIndex];
+    target.previewBtn.focus();
+    auditionSound(target.entry);
+  }
+
   function rebuildRows(): void {
     host.list.replaceChildren();
     rowElements.length = 0;
@@ -146,13 +165,19 @@ export function mountSoundBrowser(
       previewBtn.className = "sound-preview-btn";
       previewBtn.setAttribute("aria-label", `Preview ${entry.name}`);
       previewBtn.setAttribute("aria-pressed", "false");
-      previewBtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3.2 12.5 8l-8 4.8Z"/></svg>`;
-      previewBtn.addEventListener("click", () => auditionSound(entry));
+      previewBtn.title = entry.description;
+
+      const playIcon = document.createElement("span");
+      playIcon.className = "sound-play-icon";
+      playIcon.setAttribute("aria-hidden", "true");
+      playIcon.innerHTML = `<svg viewBox="0 0 16 16"><path d="M4.5 3.2 12.5 8l-8 4.8Z"/></svg>`;
 
       const nameEl = document.createElement("code");
       nameEl.className = "sound-name";
       nameEl.textContent = entry.name;
-      nameEl.title = entry.description;
+
+      previewBtn.append(playIcon, nameEl);
+      previewBtn.addEventListener("click", () => { previewBtn.focus({ preventScroll: true }); auditionSound(entry); });
 
       let applyBtn: HTMLButtonElement | null = null;
       if (entry.category !== "drum") {
@@ -163,9 +188,9 @@ export function mountSoundBrowser(
         applyBtn.setAttribute("aria-label", `Use ${entry.name}`);
         applyBtn.setAttribute("aria-pressed", "false");
         applyBtn.addEventListener("click", () => applySound(entry));
-        row.append(previewBtn, nameEl, applyBtn);
+        row.append(previewBtn, applyBtn);
       } else {
-        row.append(previewBtn, nameEl);
+        row.append(previewBtn);
       }
 
       rowElements.push({ entry, row, previewBtn, applyBtn });
@@ -188,6 +213,7 @@ export function mountSoundBrowser(
     }
   }
 
+  host.list.addEventListener("keydown", onListKeydown);
   renderTabs();
   refresh();
 
@@ -202,6 +228,7 @@ export function mountSoundBrowser(
     refresh,
     stopAudition,
     dispose() {
+      host.list.removeEventListener("keydown", onListKeydown);
       stopAudition();
       auditioner?.dispose();
     },

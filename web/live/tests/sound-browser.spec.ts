@@ -100,6 +100,15 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
     await expect(page.locator("#sound-browser-error")).toBeHidden();
   }
 
+  // Clicking a sound name auditions it, and ArrowDown moves focus and auditions the next visible sound.
+  const firstPreview = drawer.getByRole("button", { name: "Preview triangle" });
+  const secondPreview = drawer.getByRole("button", { name: "Preview bass" });
+  await firstPreview.locator(".sound-name").click();
+  await expect(firstPreview).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(secondPreview).toBeFocused();
+  await expect(secondPreview).toHaveAttribute("aria-pressed", "true");
+
   // Opening Help closes the Sounds drawer (mutually exclusive side drawer group).
   await page.locator("#cheat-toggle").click();
   await expect(page.locator("#cheat")).toBeVisible();

@@ -82,10 +82,10 @@
 
 .sound-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
+  gap: 8px;
+  padding: 4px 6px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
@@ -101,22 +101,36 @@
 }
 
 .sound-preview-btn {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
   min-height: 28px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: 0;
+  border-radius: var(--radius);
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
 }
 
-.sound-preview-btn svg {
+.sound-play-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--ink-muted);
+}
+
+.sound-play-icon svg {
   width: 11px;
   height: 11px;
   fill: currentColor;
@@ -124,9 +138,9 @@
   transform: translateX(0.5px);
 }
 
-.sound-preview-btn:hover,
-.sound-preview-btn:focus-visible,
-.sound-preview-btn.is-previewing {
+.sound-preview-btn:hover .sound-play-icon,
+.sound-preview-btn:focus-visible .sound-play-icon,
+.sound-preview-btn.is-previewing .sound-play-icon {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
@@ -173,9 +187,11 @@
 
 @media (pointer: coarse) {
   .sound-preview-btn {
+    min-height: 36px;
+  }
+
+  .sound-play-icon {
     width: 36px;
     height: 36px;
-    min-width: 36px;
-    min-height: 36px;
   }
 }
