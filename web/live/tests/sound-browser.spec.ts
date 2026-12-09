@@ -9,7 +9,7 @@ import {
   clearAudition,
   createBrowserModel,
   endAudition,
-  navigateSound,
+  nextNavigationSound,
   projectSoundRows,
   selectFilter,
 } from "../src/sound-browser-model";
@@ -43,9 +43,9 @@ const TEST_VOCAB = {
     ],
   },
   samples: [
-    { name: "piano_c4", description: "piano C4" },
-    { name: "ping", description: "ping" },
-    { name: "burst", description: "burst" },
+    { name: "piano_c4", description: "piano C4", source: "recorded" as const },
+    { name: "ping", description: "ping", source: "generated" as const },
+    { name: "burst", description: "burst", source: "generated" as const },
   ],
   drums: [{ name: "bd", description: "bass drum" }],
   signals: [],
@@ -81,7 +81,7 @@ test("findSoundTarget returns null on drum phrases or blank lines", () => {
 });
 
 test("parseSoundCatalog resolves audition plans and applicability from vocabulary", () => {
-  const catalog = parseSoundCatalog(TEST_VOCAB, new Set(["piano_c4"]));
+  const catalog = parseSoundCatalog(TEST_VOCAB);
 
   expect(catalog.defaultInstrument).toBe("triangle");
   const byName = new Map(catalog.sounds.map(s => [s.name, s]));
@@ -116,7 +116,7 @@ test("parseSoundCatalog resolves audition plans and applicability from vocabular
 });
 
 test("sound-browser-model transitions filter, selection, preview, and keyboard navigation purely", () => {
-  const catalog = parseSoundCatalog(TEST_VOCAB, new Set(["piano_c4"]));
+  const catalog = parseSoundCatalog(TEST_VOCAB);
   const state = stateAt('note("|C4")');
   const target = findSoundTarget(state, parser.parse(state.doc.toString()));
   let model = createBrowserModel(catalog, target);
@@ -131,17 +131,13 @@ test("sound-browser-model transitions filter, selection, preview, and keyboard n
   const visible = projectSoundRows(model).filter(r => r.visible).map(r => r.sound.name);
   expect(visible).toEqual(["piano_c4", "ping", "burst"]);
 
-  const firstNav = navigateSound(model, "ArrowDown", null)!;
-  expect(firstNav.sound.name).toBe("piano_c4");
-  const nextNav = navigateSound(firstNav.model, "ArrowDown", "piano_c4")!;
-  expect(nextNav.sound.name).toBe("ping");
-  const endNav = navigateSound(nextNav.model, "End", "ping")!;
-  expect(endNav.sound.name).toBe("burst");
-  const prevNav = navigateSound(endNav.model, "ArrowUp", "burst")!;
-  expect(prevNav.sound.name).toBe("ping");
+  expect(nextNavigationSound(model, "ArrowDown", null)?.name).toBe("piano_c4");
+  expect(nextNavigationSound(model, "ArrowDown", "piano_c4")?.name).toBe("ping");
+  expect(nextNavigationSound(model, "End", "ping")?.name).toBe("burst");
+  expect(nextNavigationSound(model, "ArrowUp", "burst")?.name).toBe("ping");
 
   // Stale endAudition for a previous sound does not clear a newer preview.
-  model = beginAudition(prevNav.model, "burst");
+  model = beginAudition(model, "burst");
   expect(endAudition(model, "ping").previewingName).toBe("burst");
   expect(endAudition(model, "burst").previewingName).toBeNull();
   expect(clearAudition(model)).toMatchObject({ selectedName: null, previewingName: null });

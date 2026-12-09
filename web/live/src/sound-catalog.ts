@@ -1,4 +1,4 @@
-import type { Term, Vocabulary } from "./authoring";
+import type { SampleTerm, Term, Vocabulary } from "./authoring";
 
 export type SoundCategory = "instrument" | "sample" | "drum";
 
@@ -53,8 +53,8 @@ function parseInstrument(term: Term): CatalogSound {
   };
 }
 
-function parseSample(term: Term, recordedSamples: ReadonlySet<string>): CatalogSound {
-  const audition: AuditionPlan = recordedSamples.has(term.name)
+function parseSample(term: SampleTerm): CatalogSound {
+  const audition: AuditionPlan = term.source === "recorded"
     ? { kind: "recorded", cacheKey: `recorded:${term.name}`, name: term.name }
     : { kind: "synthesized", cacheKey: `sample:${term.name}`, score: `bpm(120); s("${term.name}")` };
   return {
@@ -80,20 +80,14 @@ function parseDrum(term: Term): CatalogSound {
   };
 }
 
-/**
- * Parses the authoring `Vocabulary` once into typed catalog entries with
- * resolved audition plans, given the set of externally recorded sample names.
- */
-export function parseSoundCatalog(
-  vocab: Vocabulary,
-  recordedSamples: ReadonlySet<string>,
-): SoundCatalog {
+/** Parses the authoring `Vocabulary` once into typed catalog entries with resolved audition plans. */
+export function parseSoundCatalog(vocab: Vocabulary): SoundCatalog {
   return {
     defaultInstrument: vocab.instruments.default.name,
     sounds: [
       parseInstrument(vocab.instruments.default),
       ...vocab.instruments.others.map(parseInstrument),
-      ...vocab.samples.map(term => parseSample(term, recordedSamples)),
+      ...vocab.samples.map(parseSample),
       ...vocab.drums.map(parseDrum),
     ],
   };

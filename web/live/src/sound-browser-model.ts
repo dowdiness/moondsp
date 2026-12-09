@@ -23,11 +23,10 @@ export type SoundRowView = Readonly<{
 export function createBrowserModel(
   catalog: SoundCatalog,
   target: SoundTarget | null,
-  filter: FilterTab = "all",
 ): SoundBrowserModel {
   return {
     catalog,
-    filter,
+    filter: "all",
     selectedName: null,
     previewingName: null,
     target,
@@ -71,36 +70,25 @@ export function parseNavigationKey(key: string): NavigationKey | null {
   }
 }
 
-export function navigateSound(
+export function nextNavigationSound(
   model: SoundBrowserModel,
   key: NavigationKey,
   focusedName: string | null,
-): Readonly<{ model: SoundBrowserModel; sound: CatalogSound }> | null {
+): CatalogSound | null {
   const visible = visibleSounds(model);
   if (visible.length === 0) return null;
 
   const index = focusedName ? visible.findIndex(sound => sound.name === focusedName) : -1;
-  let nextIndex: number;
   switch (key) {
     case "Home":
-      nextIndex = 0;
-      break;
+      return visible[0];
     case "End":
-      nextIndex = visible.length - 1;
-      break;
+      return visible[visible.length - 1];
     case "ArrowDown":
-      nextIndex = index < 0 ? 0 : Math.min(visible.length - 1, index + 1);
-      break;
+      return visible[index < 0 ? 0 : Math.min(visible.length - 1, index + 1)];
     case "ArrowUp":
-      nextIndex = index < 0 ? visible.length - 1 : Math.max(0, index - 1);
-      break;
+      return visible[index < 0 ? visible.length - 1 : Math.max(0, index - 1)];
   }
-
-  const sound = visible[nextIndex];
-  return {
-    model: beginAudition(model, sound.name),
-    sound,
-  };
 }
 
 export function projectSoundRows(model: SoundBrowserModel): readonly SoundRowView[] {

@@ -5,6 +5,7 @@ import type { PlaybackInput } from "./authoring";
 import type { PlayerReceipt, PlayerSnapshot, RequestId, SampleStatus } from "./playback-protocol";
 import { ONSET_BYTES, OnsetRing, SIGNAL_BYTES, SignalRing, type OnsetStatistics } from "../../playback-observations.js";
 import { sendSampleBank } from "../../sample-bank.js";
+import { RECORDED_SAMPLES } from "./generated/recorded-samples.js";
 
 function abortError(): DOMException {
   return new DOMException("Audio initialization cancelled", "AbortError");
@@ -344,7 +345,7 @@ export class AudioEngine {
       // The worklet copies the bank into its store a block's share at a time.
       // Recordings download and decode meanwhile; the status channel shows them loading.
       // A start that fails or is cancelled stops downloading them.
-      void sendSampleBank(ctx, node.port, signal);
+      void sendSampleBank(ctx, node.port, RECORDED_SAMPLES, signal);
       await abortable(() => running, signal);
       return { ctx, node, gain, analyser, onsets, signals, format };
     } catch (error) {

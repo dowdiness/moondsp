@@ -69,7 +69,18 @@ pub fn Sample::not_equal(Self, Self) -> Bool
 pub fn Sample::number(Self) -> Int32
 pub fn Sample::parse(String) -> Self?
 pub fn Sample::root_pitch(Self) -> Double
+pub fn Sample::source(Self) -> SampleSource
 pub fn Sample::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SampleSource {
+  Generated
+  Recorded
+}
+pub fn SampleSource::equal(Self, Self) -> Bool
+pub fn SampleSource::name(Self) -> String
+pub fn SampleSource::not_equal(Self, Self) -> Bool
+pub fn SampleSource::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScoreEvent {

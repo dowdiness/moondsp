@@ -1,4 +1,5 @@
 import type { Draft } from "./authoring";
+import { instantiateMoonBitWasm } from "../../moonbit-wasm.js";
 import { decodeRecordedSample } from "../../sample-bank.js";
 import type { AuditionPlan } from "./sound-catalog";
 
@@ -78,15 +79,7 @@ export class SoundAuditioner {
         .then(bytes => WebAssembly.compile(bytes));
     }
     const module = await this.wasmModule;
-    const instance = new WebAssembly.Instance(module, {
-      spectest: { print_char() {} },
-      "moonbit:ffi": {
-        make_closure(funcref: (...args: unknown[]) => unknown, closure: unknown) {
-          return funcref.bind(null, closure);
-        },
-      },
-    });
-    const exports = instance.exports as unknown as WasmPreviewExports;
+    const exports = instantiateMoonBitWasm(module).exports as unknown as WasmPreviewExports;
     if (!exports.init_sample_store(sampleRate)) {
       throw new Error("Preview sample store initialization failed");
     }
@@ -179,8 +172,7 @@ export class SoundAuditioner {
     if (this.phase !== ready || token !== this.generation) return;
 
     this.stopActive(ready);
-    const source = ready.ctx.createBufferSource();
-    source.buffer = buffer;
+    const source = ctxCreateSource(ready.ctx, buffer);
     const gain = ready.ctx.createGain();
     gain.gain.value = 0.85;
     source.connect(gain);
@@ -212,4 +204,10 @@ export class SoundAuditioner {
     this.cache.clear();
     this.wasmInstance = null;
   }
+}
+
+function ctxCreateSource(ctx: AudioContext, buffer: AudioBuffer): AudioBufferSourceNode {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  return source;
 }

@@ -232,6 +232,45 @@ pub fn Sample::root_pitch(self : Sample) -> Double {
 }
 
 ///|
+/// How a built-in sample's waveform is supplied: generated procedurally by the
+/// sample store, or loaded from an external recording asset (ADR-0026).
+#derive(Eq, Debug)
+pub(all) enum SampleSource {
+  Generated
+  Recorded
+}
+
+///|
+pub extend SampleSource with Eq::{not_equal, equal}
+
+///|
+pub extend SampleSource with Debug::{to_repr}
+
+///|
+pub fn SampleSource::name(self : SampleSource) -> String {
+  match self {
+    Generated => "generated"
+    Recorded => "recorded"
+  }
+}
+
+///|
+pub fn Sample::source(self : Sample) -> SampleSource {
+  match self {
+    Ping | Burst => Generated
+    PianoC2
+    | PianoC4
+    | PianoC6
+    | UprightA4
+    | MbiraE3
+    | MbiraB4
+    | MbiraFs5
+    | KalimbaCs5
+    | KalimbaG5 => Recorded
+  }
+}
+
+///|
 pub fn Sample::parse(name : String) -> Sample? {
   Sample::all().iter().find_first(sample => sample.name() == name)
 }

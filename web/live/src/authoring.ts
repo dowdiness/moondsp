@@ -36,6 +36,10 @@ export type LocatedOnset = Readonly<{
 
 /** A name written on its own: a drum, an instrument, or a signal. */
 export type Term = Readonly<{ name: string; description: string }>;
+/** How a built-in sample's waveform is supplied (ADR-0026). */
+export type SampleSource = "generated" | "recorded";
+/** A built-in sample name and its waveform source. */
+export type SampleTerm = Readonly<{ name: string; description: string; source: SampleSource }>;
 /** Where a call is written. */
 export type Position = "declaration" | "arrangement" | "pattern" | "song-item" | "after-song" | "after-pattern" | "callback" | "after-signal";
 /** What completion offers in an argument; `number` and `text` offer nothing. */
@@ -54,14 +58,15 @@ export type Call = Readonly<{
 export type Vocabulary = Readonly<{
   drums: readonly Term[];
   instruments: Readonly<{ default: Term; others: readonly Term[] }>;
-  /** Recorded samples, accepted by both `s("…")` and `.s("…")` (ADR-0026). */
-  samples: readonly Term[];
+  /** Built-in samples, accepted by both `s("…")` and `.s("…")` (ADR-0026). */
+  samples: readonly SampleTerm[];
   signals: readonly Term[];
   calls: readonly Call[];
 }>;
 
 const POSITIONS: readonly Position[] = ["declaration", "arrangement", "pattern", "song-item", "after-song", "after-pattern", "callback", "after-signal"];
 const ARGUMENT_KINDS: readonly ArgumentKind[] = ["drums", "instruments", "callback", "control", "pattern", "song-item", "number", "text"];
+const SAMPLE_SOURCES: readonly SampleSource[] = ["generated", "recorded"];
 
 const invalidVocabulary = (): never => { throw new Error("invalid vocabulary"); };
 const record = (value: unknown): Record<string, unknown> =>
@@ -75,6 +80,15 @@ const oneOf = <T extends string>(options: readonly T[]) => (value: unknown): T =
 function decodeTerm(value: unknown): Term {
   const { name, description } = record(value);
   return Object.freeze({ name: text(name), description: text(description) });
+}
+
+function decodeSampleTerm(value: unknown): SampleTerm {
+  const { name, description, source } = record(value);
+  return Object.freeze({
+    name: text(name),
+    description: text(description),
+    source: oneOf(SAMPLE_SOURCES)(source),
+  });
 }
 
 function decodeArgument(value: unknown): Argument {
@@ -101,7 +115,7 @@ export function vocabulary(): Vocabulary {
   return Object.freeze({
     drums: list(wire.drums, decodeTerm),
     instruments: Object.freeze({ default: decodeTerm(instruments.default), others: list(instruments.others, decodeTerm) }),
-    samples: list(wire.samples, decodeTerm),
+    samples: list(wire.samples, decodeSampleTerm),
     signals: list(wire.signals, decodeTerm),
     calls: list(wire.calls, decodeCall),
   });

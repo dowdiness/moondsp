@@ -87,7 +87,7 @@ pub fn Recording::Recording(
 
 ///|
 pub fn recorded() -> Array[@score.Sample] {
-  @score.Sample::all().filter(sample => !(sample is (Ping | Burst)))
+  @score.Sample::all().filter(sample => sample.source() is Recorded)
 }
 
 ///|

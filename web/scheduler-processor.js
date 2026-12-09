@@ -1,3 +1,4 @@
+import { instantiateMoonBitWasm } from "./moonbit-wasm.js";
 import { PlaybackController } from "./playback-controller.js";
 import { OnsetRing, SignalRing } from "./playback-observations.js";
 import { SampleLoader } from "./sample-loader.js";
@@ -72,14 +73,7 @@ class MoonDspSchedulerProcessor extends AudioWorkletProcessor {
   // for this constructor, while the page's gain is still 0.
   initWasm(wasmModule) {
     try {
-      const instance = new WebAssembly.Instance(wasmModule, {
-        spectest: { print_char() {} },
-        "moonbit:ffi": {
-          make_closure(funcref, closure) {
-            return funcref.bind(null, closure);
-          },
-        },
-      });
+      const instance = instantiateMoonBitWasm(wasmModule);
       this.wasm = instance.exports;
 
       const missingExports = this.missingExports([
