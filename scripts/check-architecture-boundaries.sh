@@ -143,6 +143,9 @@ check_manifest "graph/browser/moon.pkg" '^(dowdiness/moondsp/(dsp|engine/lifecyc
 # sequencer on it that needs no graph, voice pool, pattern, or scheduler. Above
 # `time` (for `Rational`), below the scheduler and every embedded instrument.
 check_manifest "transport/moon.pkg" '^(dowdiness/moondsp/time)$'
+# Step grids reuse the clock and sound vocabulary; only conversion reads Mini.
+check_manifest "step_score/moon.pkg" '^(dowdiness/moondsp/(score/sound|transport))$'
+check_manifest "step_score/mini/moon.pkg" '^(dowdiness/moondsp/(control|mini|pattern|score/sound|step_score|time|transport))$'
 check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|identity|pattern|score|song|time|transport|scheduler/internal/(model|playback|voice_runtime|edit_policy)))$'
 # The platform-free player (ADR-0029): prepares, accepts and renders scores for
 # the browser host and offline renderers. It knows no browser or CLAP detail.
