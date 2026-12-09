@@ -42,14 +42,14 @@ pub struct ClapSynthEngine {
 pub fn ClapSynthEngine::ClapSynthEngine(sample_rate? : Double, max_block_size? : Int32, max_voices? : Int32) -> Self raise ClapEngineError
 pub fn ClapSynthEngine::all_notes_off(Self) -> Unit
 pub fn ClapSynthEngine::cutoff_hz(Self) -> Double
-pub fn ClapSynthEngine::left_sample(Self, Int32) -> Double
+pub fn ClapSynthEngine::left_sample(Self, Int32) -> Float
 pub fn ClapSynthEngine::master_gain(Self) -> Double
 pub fn ClapSynthEngine::note_off(Self, note_id~ : Int32, key~ : Int32) -> Bool
 pub fn ClapSynthEngine::note_on(Self, note_id~ : Int32, key~ : Int32, velocity~ : Double) -> Bool
 pub fn ClapSynthEngine::pan(Self) -> Double
 pub fn ClapSynthEngine::process(Self, Int32) -> Int32
 pub fn ClapSynthEngine::resonance(Self) -> Double
-pub fn ClapSynthEngine::right_sample(Self, Int32) -> Double
+pub fn ClapSynthEngine::right_sample(Self, Int32) -> Float
 pub fn ClapSynthEngine::set_cutoff_hz(Self, Double) -> Bool
 pub fn ClapSynthEngine::set_master_gain(Self, Double) -> Bool
 pub fn ClapSynthEngine::set_pan(Self, Double) -> Bool

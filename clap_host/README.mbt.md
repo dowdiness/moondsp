@@ -2,7 +2,7 @@
 
 `clap_host` provides a flat, primitive C-ABI bridge between the C CLAP plugin
 shim (`moondsp_clap.c`) and MoonBit's `ClapSynthEngine`. It exposes integer
-handles, primitive scalar types (`Double`, `Int`, `Bool`), and direct sample
+handles, primitive scalar types (`Float`, `Double`, `Int`, `Bool`), and direct sample
 accessors without leaking MoonBit object references or complex memory layouts
 across the foreign function boundary.
 

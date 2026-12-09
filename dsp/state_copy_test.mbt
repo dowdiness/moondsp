@@ -9,7 +9,8 @@ test "copied envelope history retains destination timing" {
   next.copy_state_from(old)
   let before = next.level()
   ignore(old.tick())
-  assert_true((next.tick() - (before + 0.005)).abs() < 0.000000000001)
+  assert_eq(next.tick(), Float::from_double(before + 0.005))
+  assert_eq(next.level(), before + 0.005)
   old.gate_off()
   assert_true(next.stage() is @dsp.EnvStage::Attack)
 }
@@ -18,7 +19,8 @@ test "copied envelope history retains destination timing" {
 test "copied delay history retains destination settings and storage ownership" {
   let old = delay_line(8, 1)
   let next = delay_line(8, 3, feedback=0.5)
-  for sample in [1.0, 2.0, 3.0, 4.0] {
+  let samples : Array[Float] = [1.0, 2.0, 3.0, 4.0]
+  for sample in samples {
     ignore(old.tick(sample))
   }
   assert_true(next.copy_state_from(old))

@@ -425,9 +425,7 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
           _ => {
             graph.process(context)
             for index in 0..<SMALL_BLOCK_SIZE {
-              guard output.get(index) == Float::from_double(model.tick()) else {
-                return false
-              }
+              guard output.get(index) == model.tick() else { return false }
             }
           }
         }

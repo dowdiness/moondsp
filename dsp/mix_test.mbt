@@ -41,3 +41,16 @@ test "prop: mix is additive" {
     max_success=200,
   )
 }
+
+///|
+test "prop: stereo mean rounds once even for maximum and subnormal samples" {
+  @qc.quick_check_fn_error(fn(bits : UInt32) raise {
+    for word in [bits, 0x7f7fffffU, 1U] {
+      let a = Float::reinterpret_from_uint(word)
+      if a.is_finite() {
+        assert_eq(@dsp.mixdown_sample(a, a).reinterpret_as_uint(), word)
+        assert_eq(@dsp.mixdown_sample(a, -a).reinterpret_as_uint(), 0U)
+      }
+    }
+  })
+}

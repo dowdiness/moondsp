@@ -388,7 +388,7 @@ pub fn[I] DspNode::stereo_mixdown(input : I) -> DspNode[I] {
 }
 
 ///|
-/// The most samples a delay node's line holds: 2^24, 128 MiB of samples.
+/// The most samples a delay node's line holds.
 pub const MAX_DELAY_SAMPLES : Double = 16777216.0
 
 ///|
@@ -553,7 +553,8 @@ pub fn ParamDomain::contains_at_some_rate(
     PanPosition => @dsp.is_pan_position(value)
     NonNegative => @dsp.is_stage_time(value)
     UnitInterval => @dsp.is_sustain_level(value)
-    Positive | Cutoff => @dsp.is_finite_positive(value)
+    Positive => @dsp.is_finite_positive(Float::from_double(value).to_double())
+    Cutoff => @dsp.is_finite_positive(value)
     QFactor => @dsp.is_q_factor(value)
     SampleNumber => @dsp.is_sample_number(value)
     SliceFraction => @dsp.is_slice_fraction(value)

@@ -13,20 +13,11 @@ fn destroy_test_handle(handle : Int32) -> Unit {
 }
 
 ///|
-fn abs_double(value : Double) -> Double {
-  if value < 0.0 {
-    -value
-  } else {
-    value
-  }
-}
-
-///|
-fn rendered_peak(handle : Int32, frames : Int32) -> Double {
+fn rendered_peak(handle : Int32, frames : Int32) -> Float {
   let processed = @clap_host.engine_process(handle, frames)
-  for i in 0..<processed; peak = 0.0 {
-    let l = abs_double(@clap_host.engine_left_sample(handle, i))
-    let r = abs_double(@clap_host.engine_right_sample(handle, i))
+  for i in 0..<processed; peak = (0.0 : Float) {
+    let l = @clap_host.engine_left_sample(handle, i).abs()
+    let r = @clap_host.engine_right_sample(handle, i).abs()
     let next_l = if l > peak { l } else { peak }
     let next_peak = if r > next_l { r } else { next_l }
     continue next_peak

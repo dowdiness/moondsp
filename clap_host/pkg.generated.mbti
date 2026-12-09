@@ -10,7 +10,7 @@ pub fn engine_cutoff_hz(Int32) -> Double
 
 pub fn engine_destroy(Int32) -> Bool
 
-pub fn engine_left_sample(Int32, Int32) -> Double
+pub fn engine_left_sample(Int32, Int32) -> Float
 
 pub fn engine_master_gain(Int32) -> Double
 
@@ -24,7 +24,7 @@ pub fn engine_process(Int32, Int32) -> Int32
 
 pub fn engine_resonance(Int32) -> Double
 
-pub fn engine_right_sample(Int32, Int32) -> Double
+pub fn engine_right_sample(Int32, Int32) -> Float
 
 pub fn engine_set_param(Int32, Int32, Double) -> Bool
 

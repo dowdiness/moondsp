@@ -40,7 +40,7 @@ pub fn DemoSource::tick_source(
   self : DemoSource,
   source_id~ : Int32,
   freq_hz~ : Double,
-) -> Double {
+) -> Float {
   let waveform = match source_id {
     1 => Waveform::Saw
     2 => Waveform::Square

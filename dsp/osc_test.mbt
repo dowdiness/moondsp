@@ -82,7 +82,7 @@ test "oscillator tick matches process output" {
       waveform=@dsp.Waveform::Sine,
       step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
     )
-    assert_true((buf.get(i) - Float::from_double(sample)).abs() < 0.000001)
+    assert_eq(buf.get(i), sample)
   }
 }
 
@@ -208,7 +208,7 @@ test "folding does not change what an oscillator plays" {
   let step = @dsp.PhaseStep(30000.0, @dsp.SampleRate(48000.0))
   for n in 0..<256 {
     let expected = @math.sin(2.0 * @math.PI * n.to_double() * 0.625)
-    assert_true((osc.tick(step~) - expected).abs() < 1.0e-9)
+    assert_true((osc.tick(step~) - Float::from_double(expected)).abs() < 1.0e-9)
   }
 }
 

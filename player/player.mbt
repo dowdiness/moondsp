@@ -26,7 +26,7 @@ pub struct Player {
   priv delay_wet_right : @moondsp.AudioBuffer
   priv left : @moondsp.AudioBuffer
   priv right : @moondsp.AudioBuffer
-  priv mut gain : Double
+  priv mut gain : Float
   priv mut session : Session
   priv mut last_sanitized_count : Int32
 }
@@ -543,7 +543,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
       size - delay_cursor,
     )
   }
-  let gain = Float::from_double(self.gain)
+  let gain = self.gain
   for i in 0..<size {
     left.set(
       i,
@@ -621,7 +621,7 @@ fn AcceptedScore::at_tempo(
 /// otherwise keep the gain and return false.
 pub fn Player::set_gain(self : Player, gain : Double) -> Bool {
   guard gain >= 0.0 && gain <= 1.0 else { return false }
-  self.gain = gain
+  self.gain = Float::from_double(gain)
   true
 }
 

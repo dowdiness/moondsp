@@ -87,7 +87,7 @@ fn loop_value(
 /// still clips to.
 fn loop_threshold(gen : ChannelsGen) -> Double {
   if gen.next(6) == 0 {
-    1.0e300
+    3.4e38
   } else {
     gen.between(0.1, 1.5)
   }
@@ -290,10 +290,8 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
             let value = read(0).0
             let position = @dsp.PanPosition::or_abort(position)
             (
-              value *
-              Float::from_double(@dsp.pan_left_gain(position)).to_double(),
-              value *
-              Float::from_double(@dsp.pan_right_gain(position)).to_double(),
+              value * @dsp.pan_left_gain(position).to_double(),
+              value * @dsp.pan_right_gain(position).to_double(),
             )
           }
           Fold(_) => {

@@ -53,3 +53,15 @@ test "prop: noise output in [-1, 1]" {
     max_success=100,
   )
 }
+
+///|
+test "prop: noise rounds once after centering the RNG word" {
+  @qc.quick_check_fn_error((seed : UInt32) => {
+    let noise = @dsp.Noise(seed)
+    for _ in 0..<32 {
+      let sample : Float = noise.tick()
+      let reference = noise.seed().to_double() / 2147483648.0 - 1.0
+      assert_eq(sample, Float::from_double(reference))
+    }
+  })
+}

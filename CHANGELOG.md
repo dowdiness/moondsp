@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- The native bridge accessors `mb_engine_left_sample` and `mb_engine_right_sample`
+  now return C `float`. Rebuild native callers against `moondsp_clap_moonbit.h`;
+  the symbol names have not changed. The browser `tick` return ABI is unchanged.
+- DSP oscillator, noise, envelope, demo source and delay sample APIs now use
+  `Float`, as do phase modulation signals, clip thresholds, pan gains and
+  stereo mixdown. Pass samples directly between primitives and buffers.
+  Oscillator phase, delay positions and recursive feedback math remain `Double`.
+  Graph clip thresholds must stay positive and finite when converted to `Float`.
 - `Biquad::tick` now accepts and returns `Float`. Replace calls to
   `tick_float` with `tick`. Coefficients and recursive state remain `Double`.
 - Offline `render` and the CLI's `Rendering.samples` now return interleaved

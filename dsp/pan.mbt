@@ -31,27 +31,27 @@ pub fn is_pan_position(position : Double) -> Bool {
 ///|
 /// Equal-power left-channel gain: 1.0 hard left, about 0.707 at centre, 0.0
 /// hard right.
-pub fn pan_left_gain(position : PanPosition) -> Double {
+pub fn pan_left_gain(position : PanPosition) -> Float {
   let position = position.position
   if position == -1.0 {
     1.0
   } else if position == 1.0 {
     0.0
   } else {
-    @trig.cos((position + 1.0) * @math.PI * 0.25)
+    Float::from_double(@trig.cos((position + 1.0) * @math.PI * 0.25))
   }
 }
 
 ///|
 /// Equal-power right-channel gain: 0.0 hard left, about 0.707 at centre, 1.0
 /// hard right.
-pub fn pan_right_gain(position : PanPosition) -> Double {
+pub fn pan_right_gain(position : PanPosition) -> Float {
   let position = position.position
   if position == -1.0 {
     0.0
   } else if position == 1.0 {
     1.0
   } else {
-    @trig.sin((position + 1.0) * @math.PI * 0.25)
+    Float::from_double(@trig.sin((position + 1.0) * @math.PI * 0.25))
   }
 }

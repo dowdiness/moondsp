@@ -344,9 +344,11 @@ pub fn tick_demo(calls : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<calls {
     sum = sum +
-      source.tick_source(source_id=i % 5, freq_hz=220.0 + (i % 7).to_double())
+      source
+      .tick_source(source_id=i % 5, freq_hz=220.0 + (i % 7).to_double())
+      .to_double()
   }
-  sum + source.tick_source(source_id=0, freq_hz=0.0 / 0.0)
+  sum + source.tick_source(source_id=0, freq_hz=0.0 / 0.0).to_double()
 }
 
 ///|

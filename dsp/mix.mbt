@@ -51,6 +51,6 @@ fn mix_sample_count(
 
 ///|
 /// The mono sample of a stereo pair: the mean of its channels.
-pub fn mixdown_sample(left : Double, right : Double) -> Double {
-  (left + right) * 0.5
+pub fn mixdown_sample(left : Float, right : Float) -> Float {
+  Float::from_double((left.to_double() + right.to_double()) * 0.5)
 }

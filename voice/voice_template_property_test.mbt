@@ -205,9 +205,8 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         let right = @dsp.AudioBuffer::filled(16)
         pool.process(ctx, left, right)
         let centre = @dsp.PanPosition(0.0)
-        return left.get(0) ==
-          0.5 * Float::from_double(@dsp.pan_left_gain(centre)) &&
-          right.get(0) == 0.5 * Float::from_double(@dsp.pan_right_gain(centre))
+        return left.get(0) == 0.5 * @dsp.pan_left_gain(centre) &&
+          right.get(0) == 0.5 * @dsp.pan_right_gain(centre)
       }
     }
     pool
@@ -590,10 +589,8 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
     }
     pool.process_with_send(ctx, left, right, send_left, send_right)
     let pan = @dsp.PanPosition::or_abort(pan)
-    left.get(0) ==
-    Float::from_double(level) * Float::from_double(@dsp.pan_left_gain(pan)) &&
-    right.get(0) ==
-    Float::from_double(level) * Float::from_double(@dsp.pan_right_gain(pan)) &&
+    left.get(0) == Float::from_double(level) * @dsp.pan_left_gain(pan) &&
+    right.get(0) == Float::from_double(level) * @dsp.pan_right_gain(pan) &&
     send_left.get(0) == left.get(0) * Float::from_double(send) &&
     send_right.get(0) == right.get(0) * Float::from_double(send)
   }
@@ -738,8 +735,9 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
           pool.process(ctx, left, right)
         }
         let pan = @dsp.PanPosition(values[1])
-        let left_gain = values[0] * @dsp.pan_left_gain(pan)
-        let right_gain = values[0] * @dsp.pan_right_gain(pan)
+        let gain = Float::from_double(values[0])
+        let left_gain = gain * @dsp.pan_left_gain(pan)
+        let right_gain = gain * @dsp.pan_right_gain(pan)
         let clean = (sample : Float) => {
           if @dsp.is_finite(sample.to_double()) {
             sample
@@ -748,8 +746,8 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
           }
         }
         for i in 0..<4 {
-          let dry_left = mono.get(i) * Float::from_double(left_gain)
-          let dry_right = mono.get(i) * Float::from_double(right_gain)
+          let dry_left = mono.get(i) * left_gain
+          let dry_right = mono.get(i) * right_gain
           guard left.get(i) == clean(dry_left) &&
             right.get(i) == clean(dry_right) else {
             return false

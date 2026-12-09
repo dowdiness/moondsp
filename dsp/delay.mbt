@@ -167,11 +167,20 @@ pub fn DelayLine::reset(self : DelayLine) -> Unit {
 }
 
 ///|
+fn delay_flush(value : Float) -> Float {
+  if value.abs() < 1.0e-30 {
+    0.0
+  } else {
+    value
+  }
+}
+
+///|
 /// Process one input sample and return the delayed output sample.
-pub fn DelayLine::tick(self : DelayLine, input : Double) -> Double {
+pub fn DelayLine::tick(self : DelayLine, input : Float) -> Float {
   if self.delay_samples == 0 {
     let flushed_input = delay_flush(input)
-    self.buffer[self.write_pos] = Float::from_double(flushed_input)
+    self.buffer[self.write_pos] = flushed_input
     self.advance_write_pos()
     flushed_input
   } else {
@@ -181,13 +190,17 @@ pub fn DelayLine::tick(self : DelayLine, input : Double) -> Double {
       self.buffer.length(),
     )
     let output = if self.has_wrapped || read_pos < self.write_pos {
-      self.buffer[read_pos].to_double()
+      self.buffer[read_pos]
     } else {
       0.0
     }
-    self.buffer[self.write_pos] = Float::from_double(
-      delay_flush(input + output * self.feedback),
-    )
+    // Flush the unrounded sum, then round once at the history write.
+    let sum = input.to_double() + output.to_double() * self.feedback
+    self.buffer[self.write_pos] = if sum.abs() < 1.0e-30 {
+      0.0
+    } else {
+      Float::from_double(sum)
+    }
     self.advance_write_pos()
     output
   }
@@ -208,7 +221,7 @@ pub fn DelayLine::process(
 
   for index = 0; index < sample_count; index = index + 1 {
     let input = buffer.get(index)
-    buffer.set(index, Float::from_double(self.tick(input.to_double())))
+    buffer.set(index, self.tick(input))
   }
 
   for index = sample_count; index < buffer.length(); index = index + 1 {

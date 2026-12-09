@@ -663,9 +663,9 @@ fn checked_sample(
   buffer : @moondsp.AudioBuffer,
   index : Int32,
   frame_count : Int32,
-) -> Double {
+) -> Float {
   if index >= 0 && index < frame_count {
-    buffer.get(index).to_double()
+    buffer.get(index)
   } else {
     0.0
   }
@@ -675,7 +675,7 @@ fn checked_sample(
 pub fn ClapSynthEngine::left_sample(
   self : ClapSynthEngine,
   index : Int32,
-) -> Double {
+) -> Float {
   checked_sample(self.left, index, self.last_frame_count)
 }
 
@@ -683,6 +683,6 @@ pub fn ClapSynthEngine::left_sample(
 pub fn ClapSynthEngine::right_sample(
   self : ClapSynthEngine,
   index : Int32,
-) -> Double {
+) -> Float {
   checked_sample(self.right, index, self.last_frame_count)
 }

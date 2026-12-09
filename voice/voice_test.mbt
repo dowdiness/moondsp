@@ -67,6 +67,39 @@ fn[C : @control.ControlSource] start(
 }
 
 ///|
+test "voice gain is validated as Double and multiplied with pan as Float" {
+  let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=1)
+  let pool = unbound_pool(
+    AnalyzedGraph::analyze(
+      GraphDocument::of([
+        ("one", DspNode::constant(1.0)),
+        ("out", DspNode::output("one")),
+      ]),
+    ),
+    ctx,
+    max_voices=1,
+  )
+  let handle = start(pool, fixed([(Gain, 0.1)])).unwrap()
+  let left = AudioBuffer::filled(1)
+  let right = AudioBuffer::filled(1)
+  pool.process(ctx, left, right)
+  let centre = @dsp.PanPosition(0.0)
+  assert_eq(left.get(0), Float::from_double(0.1) * @dsp.pan_left_gain(centre))
+  assert_eq(right.get(0), Float::from_double(0.1) * @dsp.pan_right_gain(centre))
+  // The two adjacent Double controls straddle Float's overflow midpoint.
+  let last_finite = 0x1.fffffefffffffp127
+  assert_eq(pool.apply_voice_control(handle, Gain, last_finite), None)
+  assert_true(pool.apply_voice_control(handle, Gain, 0x1.ffffffp127) is Some(_))
+  assert_eq(pool.apply_voice_control(handle, Pan, -1.0), None)
+  left.fill(0.0)
+  right.fill(0.0)
+  pool.process(ctx, left, right)
+  assert_eq(left.get(0), Float::from_double(last_finite))
+  assert_eq(right.get(0), 0.0)
+  assert_eq(pool.last_sanitized_count(), 0)
+}
+
+///|
 test "is_voice_finished returns false during active envelope" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
   let nodes = GraphDocument::of([
@@ -158,8 +191,8 @@ test "voice pools refuse stereo templates and keep their own" {
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
   pool.process(ctx, left, right)
-  let centre = 0.25 * @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-  assert_true(left.all(x => (x - Float::from_double(centre)).abs() < 0.000001))
+  let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0)) * 0.25
+  assert_true(left.all(x => (x - centre).abs() < 0.000001))
 }
 
 ///|
@@ -752,9 +785,7 @@ test "staged voice controls that write the template's gate slot are refused and 
     }
     assert_true(pool.voice_state(handle) is Active)
     let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-    assert_true(
-      left.all(x => (x - Float::from_double(centre)).abs() < 0.000001),
-    )
+    assert_true(left.all(x => (x - centre).abs() < 0.000001))
   }
 }
 
@@ -798,7 +829,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
   let right = AudioBuffer::filled(8)
   pool.process(ctx, left, right)
   let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-  assert_true(left.all(x => (x - Float::from_double(centre)).abs() < 0.000001))
+  assert_true(left.all(x => (x - centre).abs() < 0.000001))
   selection.clear()
   @debug.assert_eq(selection.length(), 0)
   assert_true(selection.push(killed) is Some(InvalidVoiceHandle))
@@ -806,9 +837,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
   assert_true(selection.apply(batch) is None)
   left.fill(0.0)
   pool.process(ctx, left, right)
-  assert_true(
-    left.all(x => (x - 0.5 * Float::from_double(centre)).abs() < 0.000001),
-  )
+  assert_true(left.all(x => (x - 0.5 * centre).abs() < 0.000001))
 }
 
 ///|
@@ -859,10 +888,8 @@ test "VoicePool::process and process_with_send guard oversized block sizes witho
   let normal_left = AudioBuffer::filled(8)
   let normal_right = AudioBuffer::filled(8)
   pool.process(ctx, normal_left, normal_right)
-  let expected = 0.5 * @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-  assert_true(
-    normal_left.all(x => (x - Float::from_double(expected)).abs() < 0.000001),
-  )
+  let expected = @dsp.pan_left_gain(@dsp.PanPosition(0.0)) * 0.5
+  assert_true(normal_left.all(x => (x - expected).abs() < 0.000001))
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
 }
 

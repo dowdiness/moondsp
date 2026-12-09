@@ -195,13 +195,13 @@ pub fn BandLimitedOscillator::copy_state_from(
 pub fn BandLimitedOscillator::tick_saw(
   self : BandLimitedOscillator,
   step~ : PhaseStep,
-  phase_offset_turns~ : Double = 0.0,
-) -> Double {
+  phase_offset_turns~ : Float = 0.0,
+) -> Float {
   let phase = read_phase(self.phase, phase_offset_turns)
   let dt = step.turns().abs()
   let out = poly_blep_saw(phase, dt)
   self.phase = advance_phase(self.phase, step.turns())
-  out
+  Float::from_double(out)
 }
 
 ///|
@@ -210,13 +210,9 @@ pub fn BandLimitedOscillator::tick_saw(
 pub fn BandLimitedOscillator::tick_square(
   self : BandLimitedOscillator,
   step~ : PhaseStep,
-  phase_offset_turns~ : Double = 0.0,
-) -> Double {
-  let phase = read_phase(self.phase, phase_offset_turns)
-  let dt = step.turns().abs()
-  let out = poly_blep_pulse(phase, dt, 0.5)
-  self.phase = advance_phase(self.phase, step.turns())
-  out
+  phase_offset_turns~ : Float = 0.0,
+) -> Float {
+  self.tick_pulse(step~, pulse_width=PulseWidth::center(), phase_offset_turns~)
 }
 
 ///|
@@ -227,13 +223,13 @@ pub fn BandLimitedOscillator::tick_pulse(
   self : BandLimitedOscillator,
   step~ : PhaseStep,
   pulse_width~ : PulseWidth = PulseWidth::center(),
-  phase_offset_turns~ : Double = 0.0,
-) -> Double {
+  phase_offset_turns~ : Float = 0.0,
+) -> Float {
   let phase = read_phase(self.phase, phase_offset_turns)
   let dt = step.turns().abs()
   let out = poly_blep_pulse(phase, dt, pulse_width.width)
   self.phase = advance_phase(self.phase, step.turns())
-  out
+  Float::from_double(out)
 }
 
 ///|
@@ -247,8 +243,8 @@ pub fn BandLimitedOscillator::tick_waveform(
   waveform~ : BandLimitedWaveform,
   step~ : PhaseStep,
   pulse_width~ : PulseWidth = PulseWidth::center(),
-  phase_offset_turns~ : Double = 0.0,
-) -> Double {
+  phase_offset_turns~ : Float = 0.0,
+) -> Float {
   match waveform {
     Saw => self.tick_saw(step~, phase_offset_turns~)
     Square => self.tick_square(step~, phase_offset_turns~)
@@ -266,7 +262,7 @@ pub fn BandLimitedOscillator::process_saw(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, Float::from_double(self.tick_saw(step~)))
+    output.set(index, self.tick_saw(step~))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)
@@ -283,7 +279,7 @@ pub fn BandLimitedOscillator::process_square(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, Float::from_double(self.tick_square(step~)))
+    output.set(index, self.tick_square(step~))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)
@@ -301,7 +297,7 @@ pub fn BandLimitedOscillator::process_pulse(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, Float::from_double(self.tick_pulse(step~, pulse_width~)))
+    output.set(index, self.tick_pulse(step~, pulse_width~))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)
@@ -326,11 +322,17 @@ pub fn BandLimitedOscillator::process_waveform(
 }
 
 ///|
-fn read_phase(phase : Double, phase_offset_turns : Double) -> Double {
+fn read_phase(phase : Double, phase_offset_turns : Float) -> Double {
   if phase_offset_turns == 0.0 {
     phase
   } else {
-    wrap_phase(phase + phase_offset_turns)
+    let offset = phase_offset_turns.to_double()
+    let fraction = if offset.abs() >= 1.0 {
+      offset - offset.trunc()
+    } else {
+      offset
+    }
+    wrap_phase(phase + fraction)
   }
 }
 

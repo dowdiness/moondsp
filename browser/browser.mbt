@@ -139,7 +139,7 @@ pub fn reset_phase() -> Unit {
 #export_name("tick")
 pub fn tick(freq_hz~ : Double) -> Double {
   match demo.val {
-    Some(source) => source.tick_source(source_id=0, freq_hz~)
+    Some(source) => source.tick_source(source_id=0, freq_hz~).to_double()
     None => 0.0
   }
 }
@@ -149,7 +149,7 @@ pub fn tick(freq_hz~ : Double) -> Double {
 #export_name("tick_source")
 pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
   match demo.val {
-    Some(source) => source.tick_source(source_id~, freq_hz~)
+    Some(source) => source.tick_source(source_id~, freq_hz~).to_double()
     None => 0.0
   }
 }

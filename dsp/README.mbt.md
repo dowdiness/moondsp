@@ -158,8 +158,8 @@ test "process a mono source into stereo" {
     @dsp.QFactor(0.707),
   )
   filter.process(context, mono)
-  let left_gain = Float::from_double(@dsp.pan_left_gain(position))
-  let right_gain = Float::from_double(@dsp.pan_right_gain(position))
+  let left_gain = @dsp.pan_left_gain(position)
+  let right_gain = @dsp.pan_right_gain(position)
   for index in 0..<context.block_size() {
     left.set(index, mono.get(index) * left_gain)
     right.set(index, mono.get(index) * right_gain)
@@ -227,12 +227,12 @@ test "modulated fractional delay sweeps smoothly" {
     feedback=@dsp.FeedbackAmount(0.25),
   )
 
-  let mut max_abs = 0.0
+  let mut max_abs = 0.0F
   for _ in 0..<256 {
     let input = source.tick(step=tone_step)
-    let mod_delay = 240.0 + 32.0 * lfo.tick(step=lfo_step)
+    let mod_delay = 240.0 + 32.0 * lfo.tick(step=lfo_step).to_double()
     let out = delay.tick_with_delay(input, mod_delay)
-    assert_true(@dsp.is_finite(out))
+    assert_true(out.is_finite())
     if out.abs() > max_abs {
       max_abs = out.abs()
     }

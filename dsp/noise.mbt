@@ -32,9 +32,11 @@ pub fn Noise::reset(self : Noise, seed : UInt32) -> Unit {
 
 ///|
 /// Generate one white-noise sample in the range `[-1.0, 1.0]`.
-pub fn Noise::tick(self : Noise) -> Double {
+pub fn Noise::tick(self : Noise) -> Float {
   self.state = next_state(self.state)
-  sample_from_state(self.state)
+  // Bias to signed full scale before rounding, so small amplitudes survive.
+  Float::from_int((self.state ^ 0x80000000U).reinterpret_as_int()) /
+  2147483648.0
 }
 
 ///|
@@ -52,7 +54,7 @@ pub fn Noise::process(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, Float::from_double(self.tick()))
+    output.set(index, self.tick())
   }
 
   for index = sample_count; index < output.length(); index = index + 1 {
@@ -72,9 +74,4 @@ fn normalize_seed(seed : UInt32) -> UInt32 {
 ///|
 fn next_state(state : UInt32) -> UInt32 {
   normalize_seed(state * 1664525U + 1013904223U)
-}
-
-///|
-fn sample_from_state(state : UInt32) -> Double {
-  state.to_double() / 2147483648.0 - 1.0
 }
