@@ -7,7 +7,8 @@ export type SideDrawerHost = Readonly<{
 }>;
 
 export type SideDrawer = Readonly<{
-  setOpen(open: boolean, restoreFocus?: boolean): void;
+  open(): void;
+  close(options?: Readonly<{ restoreFocus?: boolean }>): void;
   isOpen(): boolean;
   dispose(): void;
 }>;
@@ -30,36 +31,42 @@ export function createSideDrawerGroup() {
     collapsedClass: string,
     hooks?: DrawerHooks,
   ): SideDrawer {
-    function setOpen(open: boolean, restoreFocus = true): void {
-      if (open) {
-        for (const other of members) {
-          if (other !== drawer && other.isOpen()) other.setOpen(false, false);
-        }
+    function open(): void {
+      for (const other of members) {
+        if (other !== drawer && other.isOpen()) other.close({ restoreFocus: false });
       }
-      host.workspace.classList.toggle(collapsedClass, !open);
-      host.dialog.inert = !open;
-      host.toggle.setAttribute("aria-expanded", String(open));
-      if (open && !host.dialog.open) {
+      host.workspace.classList.remove(collapsedClass);
+      host.dialog.inert = false;
+      host.toggle.setAttribute("aria-expanded", "true");
+      if (!host.dialog.open) {
         if (host.narrow.matches) host.dialog.showModal();
         else host.dialog.show();
         hooks?.onOpen?.();
-      } else if (!open && host.dialog.open) {
+      }
+    }
+
+    function close(options?: Readonly<{ restoreFocus?: boolean }>): void {
+      const restoreFocus = options?.restoreFocus ?? true;
+      host.workspace.classList.add(collapsedClass);
+      host.dialog.inert = true;
+      host.toggle.setAttribute("aria-expanded", "false");
+      if (host.dialog.open) {
         hooks?.onClose?.();
         host.dialog.close();
         if (restoreFocus) host.toggle.focus();
       }
     }
 
-    const onToggleClick = () => setOpen(!host.dialog.open);
-    const onCloseClick = () => setOpen(false);
-    const onCancel = (event: Event) => { event.preventDefault(); setOpen(false); };
+    const onToggleClick = () => (host.dialog.open ? close() : open());
+    const onCloseClick = () => close();
+    const onCancel = (event: Event) => { event.preventDefault(); close(); };
     const onKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); setOpen(false); }
+      if (event.key === "Escape") { event.preventDefault(); close(); }
     };
     const onNarrowChange = () => {
       if (!host.dialog.open) return;
       host.dialog.close();
-      setOpen(true);
+      open();
     };
 
     host.toggle.addEventListener("click", onToggleClick);
@@ -69,7 +76,8 @@ export function createSideDrawerGroup() {
     host.narrow.addEventListener("change", onNarrowChange);
 
     const drawer: SideDrawer = {
-      setOpen,
+      open,
+      close,
       isOpen: () => host.dialog.open,
       dispose() {
         members.delete(drawer);

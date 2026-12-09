@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { buildParser } from "@lezer/generator";
 import { EditorState } from "@codemirror/state";
-import { applySoundEdit, findSoundTarget } from "../src/sound-edit";
-import { previewScoreFor } from "../src/sound-audition";
+import { applySoundEdit, findSoundTarget, targetSoundName } from "../src/sound-edit";
+import { parseSoundCatalog } from "../src/sound-catalog";
 import { readCode, replaceCode } from "./editor-helpers";
 
 const parser = buildParser(readFileSync(new URL("../src/lang/minilive.grammar", import.meta.url), "utf8"));
@@ -34,6 +34,16 @@ test("findSoundTarget and applySoundEdit append or replace .s() on note and chor
   );
   // Cursor on the same line outside the chain still resolves to the nearest note/chord chain.
   expect(applyEditToDoc('|let lead = note("C4 E4")', "sawtooth")).toBe('let lead = note("C4 E4").s("sawtooth")');
+
+  const omitted = stateAt('note("|C4")');
+  const omittedTarget = findSoundTarget(omitted, parser.parse(omitted.doc.toString()))!;
+  expect(omittedTarget.site.kind).toBe("append");
+  expect(targetSoundName(omittedTarget, "triangle")).toBe("triangle");
+
+  const explicit = stateAt('note("|C4").s("bass")');
+  const explicitTarget = findSoundTarget(explicit, parser.parse(explicit.doc.toString()))!;
+  expect(explicitTarget.site.kind).toBe("replace");
+  expect(targetSoundName(explicitTarget, "triangle")).toBe("bass");
 });
 
 test("findSoundTarget returns null on drum phrases or blank lines", () => {
@@ -43,13 +53,55 @@ test("findSoundTarget returns null on drum phrases or blank lines", () => {
   expect(findSoundTarget(blankState, parser.parse(blankState.doc.toString()))).toBeNull();
 });
 
-test("previewScoreFor builds valid preview scores for voices, samples, and drums", () => {
-  expect(previewScoreFor({ name: "triangle", category: "instrument" })).toBe('bpm(120); note("C4").s("triangle").gate(0.45)');
-  expect(previewScoreFor({ name: "bass", category: "instrument" })).toBe('bpm(120); note("C2").s("bass").gate(0.45)');
-  expect(previewScoreFor({ name: "pad", category: "instrument" })).toBe('bpm(120); note("C4").s("pad").gate(0.55)');
-  expect(previewScoreFor({ name: "bd", category: "drum" })).toBe('bpm(120); s("bd")');
-  expect(previewScoreFor({ name: "ping", category: "sample" })).toBe('bpm(120); s("ping")');
-  expect(previewScoreFor({ name: "burst", category: "sample" })).toBe('bpm(120); s("burst")');
+test("parseSoundCatalog resolves audition plans and applicability from vocabulary", () => {
+  const catalog = parseSoundCatalog({
+    instruments: {
+      default: { name: "triangle", description: "soft triangle tone" },
+      others: [
+        { name: "bass", description: "bass line" },
+        { name: "pad", description: "slow-swelling pad" },
+      ],
+    },
+    samples: [
+      { name: "piano_c4", description: "piano C4" },
+      { name: "ping", description: "ping" },
+      { name: "burst", description: "burst" },
+    ],
+    drums: [{ name: "bd", description: "bass drum" }],
+    signals: [],
+    calls: [],
+  });
+
+  expect(catalog.defaultInstrument).toBe("triangle");
+  const byName = new Map(catalog.sounds.map(s => [s.name, s]));
+  expect(byName.get("triangle")).toMatchObject({
+    kind: "applicable",
+    audition: { kind: "synthesized", score: 'bpm(120); note("C4").s("triangle").gate(0.45)' },
+  });
+  expect(byName.get("bass")).toMatchObject({
+    kind: "applicable",
+    audition: { kind: "synthesized", score: 'bpm(120); note("C2").s("bass").gate(0.45)' },
+  });
+  expect(byName.get("pad")).toMatchObject({
+    kind: "applicable",
+    audition: { kind: "synthesized", score: 'bpm(120); note("C4").s("pad").gate(0.55)' },
+  });
+  expect(byName.get("piano_c4")).toMatchObject({
+    kind: "applicable",
+    audition: { kind: "recorded", name: "piano_c4" },
+  });
+  expect(byName.get("ping")).toMatchObject({
+    kind: "applicable",
+    audition: { kind: "synthesized", score: 'bpm(120); s("ping")' },
+  });
+  expect(byName.get("burst")).toMatchObject({
+    kind: "applicable",
+    audition: { kind: "synthesized", score: 'bpm(120); s("burst")' },
+  });
+  expect(byName.get("bd")).toMatchObject({
+    kind: "preview-only",
+    audition: { kind: "synthesized", score: 'bpm(120); s("bd")' },
+  });
 });
 
 test("sound browser lists voices, samples, and drums, applies .s(), and Undo restores the score", async ({ page }) => {

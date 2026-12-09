@@ -1,22 +1,10 @@
 import type { Draft } from "./authoring";
-import { decodeRecordedSample, hasRecordedSample } from "../../sample-bank.js";
-
-export type SoundCategory = "instrument" | "sample" | "drum";
-
-export type AuditionSound = Readonly<{
-  name: string;
-  category: SoundCategory;
-}>;
+import { decodeRecordedSample } from "../../sample-bank.js";
+import type { AuditionPlan } from "./sound-catalog";
 
 const PREVIEW_BLOCK_SIZE = 128;
 const PREVIEW_DURATION_SECONDS = 0.85;
 const PREVIEW_FADE_OUT_SECONDS = 0.02;
-
-const INSTRUMENT_PREVIEW: Readonly<Record<string, Readonly<{ pitch: string; gate: number }>>> = {
-  bass: { pitch: "C2", gate: 0.45 },
-  pad: { pitch: "C4", gate: 0.55 },
-};
-const DEFAULT_INSTRUMENT_PREVIEW = { pitch: "C4", gate: 0.45 } as const;
 
 type WasmPreviewExports = {
   init_sample_store(sampleRate: number): boolean;
@@ -30,44 +18,51 @@ type WasmPreviewExports = {
   scheduler_right_sample(index: number): number;
 };
 
-/** Build a short, single-event score that showcases `sound` at a musical pitch. */
-export function previewScoreFor(sound: AuditionSound): string {
-  if (sound.category !== "instrument") {
-    return `bpm(120); s("${sound.name}")`;
-  }
-  const { pitch, gate } = INSTRUMENT_PREVIEW[sound.name] ?? DEFAULT_INSTRUMENT_PREVIEW;
-  return `bpm(120); note("${pitch}").s("${sound.name}").gate(${gate})`;
-}
+type ActivePlayback = Readonly<{
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  onEnded: () => void;
+}>;
+
+type ReadyState = {
+  kind: "ready";
+  ctx: AudioContext;
+  active: ActivePlayback | null;
+};
+
+type AuditionerPhase =
+  | { kind: "idle" }
+  | ReadyState
+  | { kind: "disposed" };
 
 /**
- * Auditions built-in synth voices, drums, and samples on demand without
- * disturbing the main playback engine or the user's score.
- *
- * Recorded VCSL samples are decoded via the shared `sample-bank` catalog; all
- * built-in voices, drums, and procedural samples are rendered offline through
- * the moondsp Wasm engine and cached as `AudioBuffer`s.
+ * Executes pre-parsed `AuditionPlan`s on demand without disturbing the main
+ * playback engine or the user's score.
  */
 export class SoundAuditioner {
-  private ctx: AudioContext | null = null;
+  private phase: AuditionerPhase = { kind: "idle" };
   private wasmModule: Promise<WebAssembly.Module> | null = null;
   private wasmInstance: { exports: WasmPreviewExports; sampleRate: number } | null = null;
   private readonly cache = new Map<string, AudioBuffer>();
-  private activeSource: AudioBufferSourceNode | null = null;
-  private activeGain: GainNode | null = null;
-  private activeOnEnded: (() => void) | null = null;
   private generation = 0;
-  private disposed = false;
 
   constructor(
     private readonly wasmUrl: string,
     private readonly createDraft: (text: string) => Draft,
   ) {}
 
-  private ensureContext(): AudioContext {
-    if (!this.ctx || this.ctx.state === "closed") {
-      this.ctx = new AudioContext();
+  private ensureReady(): ReadyState | null {
+    switch (this.phase.kind) {
+      case "disposed":
+        return null;
+      case "ready":
+        if (this.phase.ctx.state !== "closed") return this.phase;
+        this.phase = { kind: "ready", ctx: new AudioContext(), active: null };
+        return this.phase;
+      case "idle":
+        this.phase = { kind: "ready", ctx: new AudioContext(), active: null };
+        return this.phase;
     }
-    return this.ctx;
   }
 
   private async ensureWasm(sampleRate: number): Promise<WasmPreviewExports> {
@@ -102,45 +97,49 @@ export class SoundAuditioner {
     return exports;
   }
 
-  private async loadBuffer(ctx: AudioContext, sound: AuditionSound): Promise<AudioBuffer> {
-    const key = `${sound.category}:${sound.name}@${ctx.sampleRate}`;
+  private async loadBuffer(ctx: AudioContext, plan: AuditionPlan): Promise<AudioBuffer> {
+    const key = `${plan.cacheKey}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
 
     let buffer: AudioBuffer;
-    if (sound.category === "sample" && hasRecordedSample(sound.name)) {
-      buffer = await decodeRecordedSample(ctx, sound.name);
-    } else {
-      const wasm = await this.ensureWasm(ctx.sampleRate);
-      const wire = this.createDraft(previewScoreFor(sound)).prepare().wire;
-      wasm.clear_playback_input();
-      for (let i = 0; i < wire.length; i++) wasm.push_playback_char(wire.charCodeAt(i));
-      if (wasm.player_restart_input() !== 0) {
-        throw new Error(`Could not prepare preview for ${sound.name}`);
-      }
-      wasm.player_play();
-
-      const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * ctx.sampleRate) / PREVIEW_BLOCK_SIZE));
-      const totalFrames = blocks * PREVIEW_BLOCK_SIZE;
-      buffer = ctx.createBuffer(2, totalFrames, ctx.sampleRate);
-      const left = buffer.getChannelData(0);
-      const right = buffer.getChannelData(1);
-
-      for (let b = 0; b < blocks; b++) {
-        wasm.process_scheduler_block();
-        const base = b * PREVIEW_BLOCK_SIZE;
-        for (let i = 0; i < PREVIEW_BLOCK_SIZE; i++) {
-          left[base + i] = wasm.scheduler_left_sample(i);
-          right[base + i] = wasm.scheduler_right_sample(i);
+    switch (plan.kind) {
+      case "recorded":
+        buffer = await decodeRecordedSample(ctx, plan.name);
+        break;
+      case "synthesized": {
+        const wasm = await this.ensureWasm(ctx.sampleRate);
+        const wire = this.createDraft(plan.score).prepare().wire;
+        wasm.clear_playback_input();
+        for (let i = 0; i < wire.length; i++) wasm.push_playback_char(wire.charCodeAt(i));
+        if (wasm.player_restart_input() !== 0) {
+          throw new Error(`Could not prepare preview for ${plan.cacheKey}`);
         }
-      }
+        wasm.player_play();
 
-      const fadeFrames = Math.min(totalFrames, Math.floor(PREVIEW_FADE_OUT_SECONDS * ctx.sampleRate));
-      const fadeStart = totalFrames - fadeFrames;
-      for (let i = 0; i < fadeFrames; i++) {
-        const scale = (fadeFrames - i) / fadeFrames;
-        left[fadeStart + i] *= scale;
-        right[fadeStart + i] *= scale;
+        const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * ctx.sampleRate) / PREVIEW_BLOCK_SIZE));
+        const totalFrames = blocks * PREVIEW_BLOCK_SIZE;
+        buffer = ctx.createBuffer(2, totalFrames, ctx.sampleRate);
+        const left = buffer.getChannelData(0);
+        const right = buffer.getChannelData(1);
+
+        for (let b = 0; b < blocks; b++) {
+          wasm.process_scheduler_block();
+          const base = b * PREVIEW_BLOCK_SIZE;
+          for (let i = 0; i < PREVIEW_BLOCK_SIZE; i++) {
+            left[base + i] = wasm.scheduler_left_sample(i);
+            right[base + i] = wasm.scheduler_right_sample(i);
+          }
+        }
+
+        const fadeFrames = Math.min(totalFrames, Math.floor(PREVIEW_FADE_OUT_SECONDS * ctx.sampleRate));
+        const fadeStart = totalFrames - fadeFrames;
+        for (let i = 0; i < fadeFrames; i++) {
+          const scale = (fadeFrames - i) / fadeFrames;
+          left[fadeStart + i] *= scale;
+          right[fadeStart + i] *= scale;
+        }
+        break;
       }
     }
 
@@ -148,21 +147,17 @@ export class SoundAuditioner {
     return buffer;
   }
 
-  private stopActive(): void {
-    const source = this.activeSource;
-    const gain = this.activeGain;
-    const onEnded = this.activeOnEnded;
-    this.activeSource = null;
-    this.activeGain = null;
-    this.activeOnEnded = null;
-    onEnded?.();
-    if (!source || !gain || !this.ctx) return;
+  private stopActive(ready: ReadyState): void {
+    const active = ready.active;
+    if (!active) return;
+    ready.active = null;
+    active.onEnded();
     try {
-      const now = this.ctx.currentTime;
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(gain.gain.value, now);
-      gain.gain.linearRampToValueAtTime(0, now + 0.015);
-      source.stop(now + 0.02);
+      const now = ready.ctx.currentTime;
+      active.gain.gain.cancelScheduledValues(now);
+      active.gain.gain.setValueAtTime(active.gain.gain.value, now);
+      active.gain.gain.linearRampToValueAtTime(0, now + 0.015);
+      active.source.stop(now + 0.02);
     } catch {
       // Ignore already-stopped source nodes.
     }
@@ -170,34 +165,32 @@ export class SoundAuditioner {
 
   stop(): void {
     this.generation++;
-    this.stopActive();
+    if (this.phase.kind === "ready") {
+      this.stopActive(this.phase);
+    }
   }
 
-  async audition(sound: AuditionSound, onEnded?: () => void): Promise<void> {
-    if (this.disposed) return;
+  async audition(plan: AuditionPlan, onEnded: () => void): Promise<void> {
+    const ready = this.ensureReady();
+    if (!ready) return;
     const token = ++this.generation;
-    const ctx = this.ensureContext();
-    if (ctx.state === "suspended") await ctx.resume();
-    const buffer = await this.loadBuffer(ctx, sound);
-    if (this.disposed || token !== this.generation) return;
+    if (ready.ctx.state === "suspended") await ready.ctx.resume();
+    const buffer = await this.loadBuffer(ready.ctx, plan);
+    if (this.phase !== ready || token !== this.generation) return;
 
-    this.stopActive();
-    const source = ctx.createBufferSource();
+    this.stopActive(ready);
+    const source = ready.ctx.createBufferSource();
     source.buffer = buffer;
-    const gain = ctx.createGain();
+    const gain = ready.ctx.createGain();
     gain.gain.value = 0.85;
     source.connect(gain);
-    gain.connect(ctx.destination);
-    this.activeSource = source;
-    this.activeGain = gain;
-    this.activeOnEnded = onEnded ?? null;
+    gain.connect(ready.ctx.destination);
+    const active: ActivePlayback = { source, gain, onEnded };
+    ready.active = active;
     source.onended = () => {
-      if (this.activeSource === source) {
-        const finish = this.activeOnEnded;
-        this.activeSource = null;
-        this.activeGain = null;
-        this.activeOnEnded = null;
-        finish?.();
+      if (ready.active === active) {
+        ready.active = null;
+        active.onEnded();
       }
       source.disconnect();
       gain.disconnect();
@@ -206,13 +199,17 @@ export class SoundAuditioner {
   }
 
   dispose(): void {
-    this.disposed = true;
-    this.stop();
-    this.cache.clear();
-    if (this.ctx && this.ctx.state !== "closed") {
-      void this.ctx.close().catch(() => {});
+    if (this.phase.kind === "disposed") return;
+    const prev = this.phase;
+    this.generation++;
+    this.phase = { kind: "disposed" };
+    if (prev.kind === "ready") {
+      this.stopActive(prev);
+      if (prev.ctx.state !== "closed") {
+        void prev.ctx.close().catch(() => {});
+      }
     }
-    this.ctx = null;
+    this.cache.clear();
     this.wasmInstance = null;
   }
 }

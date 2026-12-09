@@ -135,7 +135,7 @@ const soundsDrawer = scope.own(drawers.mount(dom.sounds.drawer, "sounds-collapse
 }));
 // Starting sounds and examples replace the score and play it from the beginning.
 const helpExamples = scope.own(mountHelpExamples(dom.help.examples, source => {
-  if (dom.help.drawer.narrow.matches) helpDrawer.setOpen(false);
+  if (dom.help.drawer.narrow.matches) helpDrawer.close();
   replaceScore(source);
   if (tools) restart(tools);
 }));
