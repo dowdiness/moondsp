@@ -56,12 +56,14 @@ pub fn AudioBuffer::fill(self : AudioBuffer, value : Float) -> Unit {
 
 ///|
 /// Read one sample from the buffer.
+#alias("_[_]")
 pub fn AudioBuffer::get(self : AudioBuffer, index : Int32) -> Float {
   self.data[index]
 }
 
 ///|
 /// Write one sample into the buffer.
+#alias("_[_]=_")
 pub fn AudioBuffer::set(
   self : AudioBuffer,
   index : Int32,
@@ -112,6 +114,7 @@ pub fn BufferView::length(self : BufferView) -> Int32 {
 
 ///|
 /// Read one sample from the viewed buffer.
+#alias("_[_]")
 pub fn BufferView::get(self : BufferView, index : Int32) -> Float {
   self.buffer.get(index)
 }

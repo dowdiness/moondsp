@@ -85,6 +85,8 @@ pub using @graph {type ControlBindingMap}
 
 pub using @graph {type ControlSlot}
 
+pub using @graph {type ControlStatus}
+
 pub using @graph {type ControlTarget}
 
 pub using @graph {type ControlUnit}
@@ -173,6 +175,12 @@ pub using @dsp {type ParamSmoother}
 
 pub using @graph {type ParamTarget}
 
+pub using @graph {type Patch}
+
+pub using @graph {type PatchBuilder}
+
+pub using @graph {type PatchError}
+
 pub using @dsp {type PhaseStep}
 
 pub using @dsp {type PulseWidth}
@@ -194,6 +202,8 @@ pub using @dsp {type SampleRegistrationError}
 pub using @dsp {type SampleStore}
 
 pub using @dsp {type SampleWriteError}
+
+pub using @graph {type Signal}
 
 pub using @dsp {type SliceFraction}
 

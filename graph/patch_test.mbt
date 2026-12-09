@@ -1,0 +1,279 @@
+///|
+test "Patch::build wires signals with + / * / - and compiles to audio" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    let a = p.constant(0.5)
+    let b = p.constant(0.25)
+    let c = p.constant(0.1)
+    (a + b - c) * p.constant(0.5)
+  })
+  let audio = patch.compile(context)
+  audio.process(context)
+  // ((0.5 + 0.25) - 0.1) * 0.5 = 0.325
+  assert_true(audio.left().all(sample => (sample - 0.325).abs() < 0.0001))
+}
+
+///|
+test "Patch::build supports inline bind, bind_gate, named, and ControlStatus" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
+  let synth : @graph.Patch[String] = @graph.Patch::build(p => {
+    let osc = p.saw(220.0).named("osc").bind("freq", Frequency)
+    let env = p
+      .adsr(attack=0.001, decay=0.05, sustain=0.8, release=0.05)
+      .named("env")
+      .bind_gate("gate")
+    (osc * env)
+    .lowpass(cutoff_hz=1200.0, q=1.0)
+    .named("filter")
+    .bind("cutoff", Cutoff)
+    .gain(0.25)
+    .named("amp")
+    .bind("level", Amount)
+  })
+
+  // Named lookup via indexing operator
+  assert_true(synth["osc"] is Some(_))
+  assert_true(synth["filter"] is Some(_))
+  assert_true(synth["missing"] is None)
+
+  let audio = synth.compile(context)
+  let cutoff = synth.slot("cutoff").unwrap()
+  let gate = synth.slot("gate").unwrap()
+  let level = synth.slot("level").unwrap()
+
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(4)
+  batch.set(cutoff, 3500.0)
+  batch.set(level, 0.4)
+  batch.gate_on(gate)
+  assert_true(audio.apply(batch) is Applied)
+  assert_true(audio.apply(batch).is_applied())
+
+  audio.process(context)
+  assert_true(audio.left().any(sample => sample != 0.0))
+
+  // Invalid value returns flat ControlStatus::InvalidParamValue
+  batch.clear()
+  batch.set(cutoff, 0.0 / 0.0)
+  assert_true(audio.apply(batch) is InvalidParamValue)
+  assert_true(
+    audio.last_rejection()
+    is Some(InvalidParamValue("cutoff", "filter", Cutoff, _, entry=Some(0))),
+  )
+}
+
+///|
+test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    let osc1 = p.saw(440.0).bind("note", Frequency, unit=MidiToHz)
+    let osc2 = p.saw(440.0).bind("note", Frequency, unit=MidiToHz, scale=1.01)
+    (osc1 + osc2).gain(0.2)
+  })
+  let audio = patch.compile(context)
+  let note = patch.slot("note").unwrap()
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(2)
+  batch.set(note, 60.0)
+  assert_true(audio.apply(batch) is Applied)
+  audio.process(context)
+  assert_true(audio.left().any(sample => sample != 0.0))
+}
+
+///|
+test "Patch custom constructor, with_controls, and edit" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let base = @graph.Patch([
+    ("src", @graph.DspNode::constant(1.0)),
+    ("amp", @graph.DspNode::gain("src", 0.5)),
+    ("out", @graph.DspNode::output("amp")),
+  ])
+  let wired = base.with_controls([
+    @graph.ControlBinding::graph(key="level", node="amp", param=Amount),
+  ])
+  let edited = wired.edit([
+    @graph.GraphTopologyEdit::Replace("src", @graph.DspNode::constant(0.5)),
+  ])
+  let audio = edited.compile(context)
+  audio.process(context)
+  assert_true(audio.left().all(sample => (sample - 0.25).abs() < 0.0001))
+}
+
+///|
+test "Signal::range maps bipolar signal cleanly" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    // 1.0 in [-1, 1] maps to hi (800.0)
+    p.constant(1.0).range(200.0, 800.0)
+  })
+  let audio = patch.compile(context)
+  audio.process(context)
+  assert_true(audio.left().all(sample => (sample - 800.0).abs() < 0.01))
+}
+
+///|
+test "Signal::named works even when called after downstream wiring" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    let src = p.constant(0.5)
+    let scaled = src.gain(0.5)
+    // Naming `src` after passing it to `gain` must still resolve cleanly.
+    let _ = src.named("source").bind("val", Value)
+    scaled
+  })
+  assert_true(patch["source"] is Some(_))
+  let audio = patch.compile(context)
+  audio.process(context)
+  assert_true(audio.left().all(sample => (sample - 0.25).abs() < 0.0001))
+
+  // Updating the late-named node via its control slot affects output.
+  let val = patch.slot("val").unwrap()
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(1)
+  batch.set(val, 1.0)
+  assert_true(audio.apply(batch) is Applied)
+  audio.process(context)
+  assert_true(audio.left().all(sample => (sample - 0.5).abs() < 0.0001))
+}
+
+///|
+test "Signal::named supports naming a node 'out' or 'n0' without collision" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    let unnamed = p.constant(0.25)
+    let named_n0 = p.constant(0.5).named("n0")
+    (unnamed + named_n0).named("out")
+  })
+  assert_true(patch["n0"] is Some(_))
+  assert_true(patch["out"] is Some(_))
+  let audio = patch.compile(context)
+  audio.process(context)
+  assert_true(audio.left().all(sample => (sample - 0.75).abs() < 0.0001))
+}
+
+///|
+test "Patch::build rejects duplicate explicit node names" {
+  let result : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
+    @graph.Patch::build(p => {
+      let a = p.constant(0.25).named("dup")
+      let b = p.constant(0.5).named("dup")
+      a + b
+    }),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(result is Err(Document(DuplicateNodeId("dup"))))
+}
+
+///|
+test "Patch::build rejects signals mixed across different PatchBuilders" {
+  let mut leaked : @graph.Signal[Unit]? = None
+  let _ : @graph.Patch[Unit] = @graph.Patch::build(p => {
+    let s = p.constant(0.5)
+    leaked = Some(s)
+    s
+  })
+  let foreign = leaked.unwrap()
+
+  // Mixing via `+`
+  let add_res : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
+    @graph.Patch::build(p => p.constant(0.25) + foreign),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(add_res is Err(CrossBuilderSignal))
+
+  // Returning a foreign signal directly
+  let ret_res : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
+    @graph.Patch::build(_p => foreign),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(ret_res is Err(CrossBuilderSignal))
+
+  // Passing a foreign signal to oscillator_from
+  let osc_res : Result[@graph.Patch[Unit], @graph.PatchError] = Ok(
+    @graph.Patch::build(p => p.oscillator_from(foreign, waveform=Sine)),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(osc_res is Err(CrossBuilderSignal))
+}
+
+///|
+test "Patch::edit preserves Cell initial value even when key also binds a graph param" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    let src = p.constant(0.8).named("src").bind("macro", Value)
+    // Same key "macro" also drives a cell whose initial value (0.25) differs
+    // from the primary graph target's default (0.8).
+    p.value(key="macro", name="send", min=0.0, max=1.0, default=0.25)
+    src
+  })
+  let edited = patch.edit([
+    @graph.GraphTopologyEdit::Replace("src", @graph.DspNode::constant(0.6)),
+  ])
+  let audio = edited.compile(context)
+  let send_cell = edited.cell("send").unwrap()
+  assert_true((audio.cell(send_cell) - 0.25).abs() < 0.0001)
+}
+
+///|
+test "ControlStatus covers gate, cell, and capacity errors" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    let env = p
+      .adsr(attack=0.001, decay=0.05, sustain=0.5, release=0.05)
+      .bind_gate("gate")
+    p.value(key="send", name="send", min=0.0, max=1.0, default=0.5)
+    p.saw(220.0) * env
+  })
+  let audio = patch.compile(context)
+  let gate = patch.slot("gate").unwrap()
+  let send = patch.slot("send").unwrap()
+
+  // InvalidGateValue (gate expects 0.0 or 1.0)
+  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(1)
+  batch.set(gate, 2.0)
+  assert_true(audio.apply(batch) is InvalidGateValue)
+
+  // InvalidValue (cell out of [0.0, 1.0])
+  batch.clear()
+  batch.set(send, 1.5)
+  assert_true(audio.apply(batch) is InvalidValue)
+
+  // CapacityExceeded (batch capacity is 1, pushing 2 entries)
+  batch.clear()
+  batch.gate_on(gate)
+  batch.set(send, 0.5)
+  assert_true(audio.apply(batch) is CapacityExceeded)
+
+  // gate_off applies cleanly
+  batch.clear()
+  batch.gate_off(gate)
+  assert_true(audio.apply(batch) is Applied)
+}

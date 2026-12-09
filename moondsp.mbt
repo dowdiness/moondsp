@@ -134,6 +134,11 @@ pub using @graph {
   type ControlSlot,
   type ControlBatch,
   type ControlBatchError,
+  type ControlStatus,
+  type Patch,
+  type PatchBuilder,
+  type Signal,
+  type PatchError,
 
   // Functions
   replay,

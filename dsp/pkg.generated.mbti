@@ -112,9 +112,11 @@ pub fn AudioBuffer::all(Self, (Float) -> Bool raise?) -> Bool raise?
 pub fn AudioBuffer::any(Self, (Float) -> Bool raise?) -> Bool raise?
 pub fn AudioBuffer::fill(Self, Float) -> Unit
 pub fn AudioBuffer::filled(Int32, init? : Float) -> Self
+#alias("_[_]")
 pub fn AudioBuffer::get(Self, Int32) -> Float
 pub fn AudioBuffer::length(Self) -> Int32
 pub fn AudioBuffer::mix_from(Self, DspContext, Self) -> Unit
+#alias("_[_]=_")
 pub fn AudioBuffer::set(Self, Int32, Float) -> Unit
 pub fn AudioBuffer::view(Self) -> BufferView
 
@@ -176,6 +178,7 @@ pub struct BufferView {
 }
 pub fn BufferView::all(Self, (Float) -> Bool raise?) -> Bool raise?
 pub fn BufferView::any(Self, (Float) -> Bool raise?) -> Bool raise?
+#alias("_[_]")
 pub fn BufferView::get(Self, Int32) -> Float
 pub fn BufferView::length(Self) -> Int32
 

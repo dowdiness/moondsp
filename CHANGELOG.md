@@ -270,6 +270,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add ADR-0043 Phase 1 human-readable `Patch[K]` / `PatchBuilder[K]` / `Signal[K]`
+  authoring API with `+`, `*`, `-` operator overloading, inline `.bind(...)` /
+  `.bind_gate(...)` control bindings, flat zero-allocation `ControlStatus`,
+  unified `PatchError`, `ControlBatch::{set, gate_on, gate_off}`, `Dsp::apply`,
+  and `AudioBuffer` / `BufferView` indexing operators (`_[_]`, `_[_]=_`).
 - `moondsp render --out mix.wav --normalize -1` sets the stereo WAV's
   sample peak without changing the report's original mix or layer statistics.
   When normalization is requested, a silent render fails before writing and
