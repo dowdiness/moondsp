@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -278,7 +279,7 @@ pub impl @json.ToJson for Position
 pub struct SampleTerm {
   name : String
   description : String
-  source : @score.SampleSource
+  source : @sound.SampleSource
 }
 pub impl @json.ToJson for SampleTerm
 

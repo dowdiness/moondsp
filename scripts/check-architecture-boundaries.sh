@@ -100,8 +100,8 @@ check_manifest() {
 # architecture plus the facade exceptions documented in ADR-0001 and ADR-0015.
 # `control` is the closed control vocabulary (ADR-0020): a leaf that pattern,
 # Mini, voice, and scheduler share; graph stays generic over its keys.
-# `score` holds the closed set of sounds a score event plays (ADR-0022): above
-# pattern, below its users (song, Mini, scheduler, the browser host).
+# `score/sound` holds sound vocabulary without pattern machinery; `score`
+# re-exports it and builds events with controls. See the engine package map.
 # `trig` is allocation-free scalar trigonometry (ADR-0027): a leaf below both
 # dsp and Mini, so Mini's signals share the kernel without the DSP layers.
 # `harmony` is pure musical vocabulary (pitch classes, chords, keys, voicings):
@@ -127,7 +127,8 @@ check_manifest "control/moon.pkg" '^$'
 # `transport` so `transport` does not depend on `pattern`.
 check_manifest "time/moon.pkg" '^$'
 check_manifest "pattern/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|pitch|time))$'
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/pattern)$'
+check_manifest "score/sound/moon.pkg" '^$'
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(pattern|score/sound))$'
 check_manifest "song/moon.pkg" '^(dowdiness/moondsp/(identity|pattern|score|time))$'
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|identity|pattern|score|song|time|trig))$'
 check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$'

@@ -35,13 +35,13 @@ pub impl @pattern.WithControls for ScoreEvent with fn with_controls(
 /// A pattern of one note at `pitch` (a MIDI note number) on the default
 /// instrument, filling each cycle.
 pub fn note(pitch : Double) -> @pattern.Pat[ScoreEvent] {
-  let sound = Note(Instrument::default(), pitch~)
+  let sound = Sound::Note(Instrument::default(), pitch~)
   @pattern.Pat::pure(ScoreEvent(sound), content=sound.content())
 }
 
 ///|
 /// A pattern of one `drum` hit, filling each cycle.
 pub fn hit(drum : Drum) -> @pattern.Pat[ScoreEvent] {
-  let sound = Hit(drum)
+  let sound = Sound::Hit(drum)
   @pattern.Pat::pure(ScoreEvent(sound), content=sound.content())
 }

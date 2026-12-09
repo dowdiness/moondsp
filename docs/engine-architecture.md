@@ -144,6 +144,8 @@ Shared authoring identity:
 | [`identity/`](../identity/README.mbt.md) | Type-safe stable node identifiers and monotonic revision tokens for structural live-editing trees | `GraphNodeId`, `PatternNodeId`, `SectionId`, `SectionLayerId`, `OccurrenceId`, `Revision` |
 | `time/` | Exact `Rational` musical time (leaf package below both `pattern` and `transport`) | `Rational` |
 | [`pattern/`](../pattern/README.mbt.md) | Queryable musical pattern algebra with exact `@time.Rational` time, polyrhythmic combinators, and `ControlMap` events | `Pat[A]`, `TimeSpan`, `Event[A]`, `ControlMap`, `sequence`, `stack`, `controls`, `PatternDoc` |
+| [`score/sound/`](../score/sound/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Drum`, `Instrument`, `Sample`, `SampleSource`, `Sound` |
+| [`score/`](../score/) | Pairs a sound with pattern controls and re-exports the sound vocabulary for score consumers | `ScoreEvent`, `hit`, `note` |
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `parse_snapshot`, `Draft`, `PlaybackInput` |
 | [`song/`](../song/README.mbt.md) | Macro-level musical structure placing length-bounded, layered sections on a timeline and listing their playback entries | `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[C]`, `SongContent` |
 | [`transport/`](../transport/README.mbt.md) | The one musical clock: tempo, exact sample/position conversions, and a graph-free step sequencer for embedded instruments whose steps can be edited while playing | `Clock`, `SampleRate`, `Tempo`, `BlockFrames`, `Reachable`, `Steps[T]`, `Sequencer[T]`, `InvalidSampleRate`, `InvalidBlockSize`, `InvalidStepCount`, `ClockExhausted`, `BlockRefusal`, `TempoOutOfRange` |
@@ -177,6 +179,8 @@ Shared authoring identity:
 │   ├── identity/       Stable ID wrappers and revision tokens for incremental editing
 │   ├── time/           Exact Rational musical time (leaf below pattern and transport)
 │   ├── pattern/        Pattern engine: spans, combinators, and control maps (zero DSP dep)
+│   ├── score/sound/    Built-in sound vocabulary without a pattern dependency
+│   ├── score/          Score events with pattern controls
 │   ├── mini/           Mini-notation parser: text expressions to Pat[ControlMap]
 │   ├── song/           Long-form song layout: sections, layers, parts, playback entries
 │   └── scheduler/      Bridges pattern events to voice pool and DSP parameter binding
