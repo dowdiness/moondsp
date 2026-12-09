@@ -110,7 +110,6 @@ export function queryWorkspaceDom(doc: Document) {
     sounds: {
       drawer: soundsDrawer,
       browser: {
-        targetStatus: element("sound-target-status"),
         tabs: element("sound-tabs"),
         list: element("sound-list"),
         error: element("sound-browser-error"),

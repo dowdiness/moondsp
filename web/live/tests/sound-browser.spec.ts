@@ -63,7 +63,7 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
   await page.locator("#sounds-toggle").click();
   const drawer = page.locator("#sound-browser");
   await expect(drawer).toBeVisible();
-  await expect(page.locator("#sound-target-status")).toContainText("current sound: triangle");
+  await expect(drawer.getByRole("button", { name: "Use triangle" })).toHaveAttribute("aria-pressed", "true");
 
   // Built-in voices, samples, and drums are all listed.
   await expect(drawer.locator('.sound-row[data-sound="bass"]')).toBeVisible();

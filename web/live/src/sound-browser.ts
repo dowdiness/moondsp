@@ -7,7 +7,6 @@ import { applySoundEdit, findSoundTarget, type SoundTarget } from "./sound-edit"
 import "./sound-browser.css";
 
 export type SoundBrowserHost = Readonly<{
-  targetStatus: HTMLElement;
   tabs: HTMLElement;
   list: HTMLElement;
   error: HTMLElement;
@@ -19,7 +18,6 @@ type SoundEntry = Readonly<{
   name: string;
   description: string;
   category: SoundCategory;
-  isDefault?: boolean;
 }>;
 
 const TABS: readonly Readonly<{ id: FilterTab; label: string }>[] = [
@@ -29,15 +27,9 @@ const TABS: readonly Readonly<{ id: FilterTab; label: string }>[] = [
   { id: "drum", label: "Drums" },
 ];
 
-const CATEGORY_LABELS: Record<SoundCategory, string> = {
-  instrument: "Voice",
-  sample: "Sample",
-  drum: "Drum",
-};
-
 function buildEntries(vocab: Vocabulary): readonly SoundEntry[] {
   return [
-    { name: vocab.instruments.default.name, description: vocab.instruments.default.description, category: "instrument", isDefault: true },
+    { name: vocab.instruments.default.name, description: vocab.instruments.default.description, category: "instrument" },
     ...vocab.instruments.others.map((term: Term): SoundEntry => ({ name: term.name, description: term.description, category: "instrument" })),
     ...vocab.samples.map((term: Term): SoundEntry => ({ name: term.name, description: term.description, category: "sample" })),
     ...vocab.drums.map((term: Term): SoundEntry => ({ name: term.name, description: term.description, category: "drum" })),
@@ -154,26 +146,13 @@ export function mountSoundBrowser(
       previewBtn.className = "sound-preview-btn";
       previewBtn.setAttribute("aria-label", `Preview ${entry.name}`);
       previewBtn.setAttribute("aria-pressed", "false");
-      previewBtn.title = `Hear ${entry.name}`;
       previewBtn.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3.2 12.5 8l-8 4.8Z"/></svg>`;
       previewBtn.addEventListener("click", () => auditionSound(entry));
 
-      const info = document.createElement("div");
-      info.className = "sound-info";
-      const heading = document.createElement("div");
-      heading.className = "sound-heading";
       const nameEl = document.createElement("code");
       nameEl.className = "sound-name";
       nameEl.textContent = entry.name;
-      const badge = document.createElement("span");
-      badge.className = "sound-badge";
-      badge.textContent = entry.isDefault ? `${CATEGORY_LABELS[entry.category]} · default` : CATEGORY_LABELS[entry.category];
-      heading.append(nameEl, badge);
-
-      const desc = document.createElement("p");
-      desc.className = "sound-desc";
-      desc.textContent = entry.description;
-      info.append(heading, desc);
+      nameEl.title = entry.description;
 
       let applyBtn: HTMLButtonElement | null = null;
       if (entry.category !== "drum") {
@@ -184,12 +163,9 @@ export function mountSoundBrowser(
         applyBtn.setAttribute("aria-label", `Use ${entry.name}`);
         applyBtn.setAttribute("aria-pressed", "false");
         applyBtn.addEventListener("click", () => applySound(entry));
-        row.append(previewBtn, info, applyBtn);
+        row.append(previewBtn, nameEl, applyBtn);
       } else {
-        const hint = document.createElement("span");
-        hint.className = "sound-drum-hint";
-        hint.textContent = `s("${entry.name}")`;
-        row.append(previewBtn, info, hint);
+        row.append(previewBtn, nameEl);
       }
 
       rowElements.push({ entry, row, previewBtn, applyBtn });
@@ -202,22 +178,12 @@ export function mountSoundBrowser(
   function refresh(): void {
     currentTarget = findSoundTarget(view.state, syntaxTree(view.state));
     const activeSound = currentTarget ? (currentTarget.currentSound ?? defaultInstrument) : null;
-    if (currentTarget) {
-      host.targetStatus.textContent = activeSound
-        ? `Target: ${currentTarget.label} · current sound: ${activeSound}`
-        : `Target: ${currentTarget.label}`;
-      host.targetStatus.dataset.hasTarget = "true";
-    } else {
-      host.targetStatus.textContent = 'Place the cursor in a note() or chord() phrase to apply .s("…").';
-      host.targetStatus.dataset.hasTarget = "false";
-    }
 
     for (const item of rowElements) {
       if (!item.applyBtn) continue;
       const isActive = activeSound !== null && item.entry.name === activeSound;
       item.applyBtn.disabled = currentTarget === null;
       item.applyBtn.setAttribute("aria-pressed", String(isActive));
-      item.applyBtn.textContent = isActive ? "Active" : "Use";
       item.row.classList.toggle("is-active", isActive);
     }
   }
