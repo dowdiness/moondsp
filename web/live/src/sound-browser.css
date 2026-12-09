@@ -95,9 +95,14 @@
   border-color: var(--border);
 }
 
-.sound-row.is-active {
+.sound-row.is-selected {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.sound-row:has(.sound-preview-btn:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .sound-preview-btn {
@@ -116,6 +121,10 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+}
+
+.sound-preview-btn:focus-visible {
+  outline: none;
 }
 
 .sound-play-icon {
@@ -176,8 +185,8 @@
 
 .sound-apply-btn[aria-pressed="true"] {
   border-color: var(--accent);
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .sound-apply-btn:disabled {

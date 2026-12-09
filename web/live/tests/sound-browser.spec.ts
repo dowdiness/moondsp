@@ -63,6 +63,7 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
   await page.locator("#sounds-toggle").click();
   const drawer = page.locator("#sound-browser");
   await expect(drawer).toBeVisible();
+  await expect(drawer.locator(".sound-row.is-selected")).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Use triangle" })).toHaveAttribute("aria-pressed", "true");
 
   // Built-in voices, samples, and drums are all listed.
@@ -100,13 +101,18 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
     await expect(page.locator("#sound-browser-error")).toBeHidden();
   }
 
-  // Clicking a sound name auditions it, and ArrowDown moves focus and auditions the next visible sound.
+  // Clicking a sound name selects & auditions it, and ArrowDown moves selection & focus to the next visible sound.
+  const firstRow = drawer.locator('.sound-row[data-sound="triangle"]');
+  const secondRow = drawer.locator('.sound-row[data-sound="bass"]');
   const firstPreview = drawer.getByRole("button", { name: "Preview triangle" });
   const secondPreview = drawer.getByRole("button", { name: "Preview bass" });
   await firstPreview.locator(".sound-name").click();
   await expect(firstPreview).toBeFocused();
+  await expect(firstRow).toHaveClass(/is-selected/);
   await page.keyboard.press("ArrowDown");
   await expect(secondPreview).toBeFocused();
+  await expect(secondRow).toHaveClass(/is-selected/);
+  await expect(firstRow).not.toHaveClass(/is-selected/);
   await expect(secondPreview).toHaveAttribute("aria-pressed", "true");
 
   // Opening Help closes the Sounds drawer (mutually exclusive side drawer group).

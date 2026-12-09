@@ -52,6 +52,7 @@ export function mountSoundBrowser(
   let auditioner: SoundAuditioner | null = null;
   let activeFilter: FilterTab = "all";
   let currentTarget: SoundTarget | null = null;
+  let selectedName: string | null = null;
   let previewingName: string | null = null;
   const tabButtons = new Map<FilterTab, HTMLButtonElement>();
   const rowElements: Array<{
@@ -94,6 +95,13 @@ export function mountSoundBrowser(
     }
   }
 
+  function updateSelectedState(name: string | null): void {
+    selectedName = name;
+    for (const item of rowElements) {
+      item.row.classList.toggle("is-selected", item.entry.name === selectedName);
+    }
+  }
+
   function updatePreviewState(name: string | null): void {
     previewingName = name;
     for (const item of rowElements) {
@@ -104,6 +112,7 @@ export function mountSoundBrowser(
   }
 
   function auditionSound(entry: SoundEntry): void {
+    updateSelectedState(entry.name);
     if (!auditioner) return;
     setError("");
     updatePreviewState(entry.name);
@@ -121,6 +130,7 @@ export function mountSoundBrowser(
   function stopAudition(): void {
     auditioner?.stop();
     updatePreviewState(null);
+    updateSelectedState(null);
   }
 
   function applySound(entry: SoundEntry): void {
@@ -177,7 +187,10 @@ export function mountSoundBrowser(
       nameEl.textContent = entry.name;
 
       previewBtn.append(playIcon, nameEl);
-      previewBtn.addEventListener("click", () => { previewBtn.focus({ preventScroll: true }); auditionSound(entry); });
+      previewBtn.addEventListener("click", () => {
+        previewBtn.focus({ preventScroll: true });
+        auditionSound(entry);
+      });
 
       let applyBtn: HTMLButtonElement | null = null;
       if (entry.category !== "drum") {
@@ -209,7 +222,6 @@ export function mountSoundBrowser(
       const isActive = activeSound !== null && item.entry.name === activeSound;
       item.applyBtn.disabled = currentTarget === null;
       item.applyBtn.setAttribute("aria-pressed", String(isActive));
-      item.row.classList.toggle("is-active", isActive);
     }
   }
 
