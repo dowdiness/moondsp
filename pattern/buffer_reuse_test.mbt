@@ -36,6 +36,25 @@ fn[O] assert_playback_onsets_filter(
   )
   assert_eq(onsets_sustaining.length(), 0)
 
+  // A caller may retain the onset in the original block when the entry
+  // clips the query itself to the sustaining part.
+  let original_block = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    sustaining_arc.end_,
+  )
+  pb.query_for_entry_into(
+    0,
+    sustaining_arc,
+    at~,
+    onsets_only=true,
+    onset_arc=original_block,
+    (ev, _, _, _) => ev,
+    onsets_sustaining,
+  )
+  assert_eq(onsets_sustaining.map(ev => ev.whole.unwrap().begin), [
+    original_block.begin,
+  ])
+
   let onsets_crossing : Array[@pattern.Event[@pattern.ControlMap]] = []
   pb.query_for_entry_into(
     0,

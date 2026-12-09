@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Construct a `step_score.GridShape` with the requested `steps_per_cycle`
   and `cycles`, then pass it as `shape` to `step_score/mini.lower_drums`
   (#510). Use `score.shape()` when lowering an emitted grid again.
+  A slowed drum's continuation does not introduce a new hit in the grid.
 - Positive `CycleCount` values now come from `@time.CycleCount(count)`.
   Non-positive counts raise `NonPositiveCycleCount`.
 - The native bridge accessors `mb_engine_left_sample` and `mb_engine_right_sample`

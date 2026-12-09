@@ -68,6 +68,49 @@ test "capture repeats the requested prefix, excluding the event at its right edg
 }
 
 ///|
+test "a slowed drum triggers only once across capture query partitions" {
+  let source = "s(\"~ bd/2\")"
+  let shape = @step_score.GridShape(steps_per_cycle=2, cycles=2)
+  let window = @pattern.QueryWindow::for_cycles(shape.cycles())
+  let wide = @notation.capture_pattern(source, window)
+  let playback = @notation.parse_snapshot(source).unwrap().playback()
+  let at = @pattern.Placement()
+  let partitioned : Array[@time.Rational] = []
+  for quarter in 0..<8 {
+    let begin = quarter.to_int64()
+    let arc = @pattern.TimeSpan(
+      @time.Rational(begin, 4L),
+      @time.Rational(begin + 1L, 4L),
+    )
+    for i, _ in playback.entries() {
+      playback.query_for_entry_into(
+        i,
+        arc,
+        at~,
+        onsets_only=true,
+        (event, _, _, _) => event.whole.unwrap().begin,
+        partitioned,
+      )
+    }
+  }
+  assert_eq(partitioned, [@time.Rational(1L, 2L)])
+  assert_eq(wide.onsets.map(hit => hit.0), partitioned)
+  assert_eq(drum_names(@mini.lower_drums(source, shape~)), [
+    None,
+    Some("bd"),
+    None,
+    None,
+  ])
+}
+
+///|
+test "a slowed group keeps its distinct second-cycle drum onset" {
+  let shape = @step_score.GridShape(steps_per_cycle=2, cycles=2)
+  let score = @mini.lower_drums("s(\"~ [sd hh]/2\")", shape~)
+  assert_eq(drum_names(score), [None, Some("sd"), None, Some("hh")])
+}
+
+///|
 test "offline capture accepts sparse weighted onsets across a long grid" {
   let score = @mini.lower_drums(
     "s(\"bd ~@15\")",
