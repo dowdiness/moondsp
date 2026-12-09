@@ -3,7 +3,7 @@
 ///
 /// Grammar:
 ///   binding  = "let" identifier "=" expr ";"
-///   dollar_stack = ( "$:" expr )+    (each "$:" starts its line)
+///   layers   = ( "$:"? expr )+       (each subsequent layer follows a newline)
 ///   expr     = chain ( "+" chain )*
 ///   chain    = primary ( "." method )*
 ///   primary  = "s(" string ")" | "note(" string ")"
@@ -52,13 +52,6 @@ priv struct Parser {
 }
 
 ///|
-/// One `$:` block: from after its `$:` to where the next block's `$:` begins.
-priv struct MiniDollarBlock {
-  start : Int32
-  end : Int32
-}
-
-///|
 fn Parser::Parser(input : String) -> Parser {
   {
     input,
@@ -77,57 +70,15 @@ fn Parser::Parser(input : String) -> Parser {
 }
 
 ///|
-/// Split a `$:` program into its blocks, as the Loom grammar does. A block
-/// runs from its `$:` across lines and comments to the next `$:` that is the
-/// first token on its line, outside quotes and comments. Returns `None` when
-/// the source does not start with `$:`.
-fn mini_collect_dollar_blocks(
-  input : String,
-  start~ : Int32 = 0,
-) -> Array[MiniDollarBlock]? {
-  let markers : Array[Int32] = []
-  // Whether a newline came before this point since the last token.
-  let mut line_start = true
-  let mut pos = start
-  while pos < input.length() {
-    let c = input[pos]
-    if mini_is_space(c) {
-      line_start = line_start || c == '\n'
-      pos += 1
-    } else if c != '"' && mini_opaque_end(input, pos) is Some(end_) {
-      for i in pos..<end_ {
-        line_start = line_start || input[i] == '\n'
-      }
-      pos = end_
-    } else if line_start &&
-      c == '$' &&
-      pos + 1 < input.length() &&
-      input[pos + 1] == ':' {
-      markers.push(pos)
-      pos += 2
-      line_start = false
-    } else {
-      guard !markers.is_empty() else { return None }
-      pos = mini_opaque_end(input, pos).unwrap_or(pos + 1)
-      line_start = false
-    }
-  }
-  guard !markers.is_empty() else { return None }
-  Some(
-    markers.mapi((i, marker) => {
-      start: marker + 2,
-      end: if i + 1 < markers.length() {
-        markers[i + 1]
-      } else {
-        input.length()
-      },
-    }),
-  )
+fn Parser::at_end(self : Parser) -> Bool {
+  self.pos >= self.limit
 }
 
 ///|
-fn Parser::at_end(self : Parser) -> Bool {
-  self.pos >= self.limit
+fn Parser::at_dollar_prefix(self : Parser) -> Bool {
+  self.pos + 1 < self.limit &&
+  self.input[self.pos] == '$' &&
+  self.input[self.pos + 1] == ':'
 }
 
 ///|
@@ -182,16 +133,35 @@ fn mini_opaque_end(input : String, start : Int32) -> Int32? {
 }
 
 ///|
-fn Parser::skip_whitespace(self : Parser) -> Unit {
+/// Skip spaces and complete comments, returning whether at least one newline
+/// was crossed in whitespace or comments.
+fn Parser::skip_whitespace_saw_newline(self : Parser) -> Bool {
+  let mut saw_newline = false
   while true {
     while !self.at_end() && mini_is_space(self.input[self.pos]) {
+      if self.input[self.pos] == '\n' {
+        saw_newline = true
+      }
       self.pos += 1
     }
     match mini_comment_end(self.input, self.pos) {
-      Some(end_) if end_ <= self.limit => self.pos = end_
+      Some(end_) if end_ <= self.limit => {
+        for i in self.pos..<end_ {
+          if self.input[i] == '\n' {
+            saw_newline = true
+          }
+        }
+        self.pos = end_
+      }
       _ => break
     }
   }
+  saw_newline
+}
+
+///|
+fn Parser::skip_whitespace(self : Parser) -> Unit {
+  ignore(self.skip_whitespace_saw_newline())
 }
 
 ///|
@@ -224,7 +194,7 @@ fn Parser::expect_close_paren(
   }
   let at = self.pos
   self.skip_whitespace()
-  if self.at_end() {
+  if self.at_end() || self.at_dollar_prefix() {
     raise Mistake(open_at, "unclosed '('")
   }
   self.pos = at

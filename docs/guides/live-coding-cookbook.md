@@ -199,7 +199,8 @@ Hear the difference in
 
 ## Use separate tracks
 
-Prefix each top-level layer with `$:` to play several patterns together:
+Write each top-level layer on its own line (optionally prefixed with `$:`) to
+play several patterns together:
 
 ```mini
 bpm(96);
@@ -209,8 +210,9 @@ $: s("hh hh hh hh hh hh hh hh")
 $: note("C3 ~ Eb3 ~ G3 ~ Bb3 ~").gain(0.25)
 ```
 
-Ordinary newlines do not combine independent expressions. Use `$:` on each
-layer, or combine them with `+` or `stack(...)`.
+Top-level pattern lines separated by newlines overlay automatically, matching
+`$:` lines, `+`, and `stack(...)`. Expressions on the same line still require
+`+` or `stack(...)`.
 
 Set tempo with `bpm(number);` before the patterns. BPM counts beats, with four
 beats per cycle. Without an explicit tempo, a score uses 120 BPM.

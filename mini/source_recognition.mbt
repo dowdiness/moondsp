@@ -222,6 +222,131 @@ fn recognize_expression(
 }
 
 ///|
+fn mini_next_line_start(input : String, from : Int32, limit : Int32) -> Int32 {
+  let mut pos = from
+  while pos < limit && input[pos] != '\n' {
+    pos += 1
+  }
+  if pos < limit {
+    pos + 1
+  } else {
+    limit
+  }
+}
+
+///|
+/// Keep only newly recorded facts that end at or before `cutoff` so line-level
+/// recovery on a failed layer neither leaks cross-line artifacts nor duplicates
+/// facts that the next line will parse cleanly.
+fn retain_recognized_before(
+  parser : Parser,
+  atoms_before : Int32,
+  literals_before : Int32,
+  refs_before : Int32,
+  cutoff : Int32,
+) -> Unit {
+  let kept_atoms : Array[RecognizedAtom] = []
+  for atom in parser.recognized_atoms[atoms_before:] {
+    if atom.span.end <= cutoff {
+      kept_atoms.push(atom)
+    }
+  }
+  while parser.recognized_atoms.length() > atoms_before {
+    ignore(parser.recognized_atoms.pop())
+  }
+  for atom in kept_atoms {
+    parser.recognized_atoms.push(atom)
+  }
+  let kept_literals : Array[RecognizedLiteral] = []
+  for literal in parser.recognized_literals[literals_before:] {
+    if literal.span.end <= cutoff {
+      kept_literals.push(literal)
+    }
+  }
+  while parser.recognized_literals.length() > literals_before {
+    ignore(parser.recognized_literals.pop())
+  }
+  for literal in kept_literals {
+    parser.recognized_literals.push(literal)
+  }
+  let kept_refs : Array[RecognizedReference] = []
+  for reference in parser.recognized_references[refs_before:] {
+    if reference.span.end <= cutoff {
+      kept_refs.push(reference)
+    }
+  }
+  while parser.recognized_references.length() > refs_before {
+    ignore(parser.recognized_references.pop())
+  }
+  for reference in kept_refs {
+    parser.recognized_references.push(reference)
+  }
+}
+
+///|
+/// Recognize all top-level pattern layers up to `parser.limit`, supporting both
+/// bare newline-separated layers and optional `$:` prefixes, with line-level
+/// error recovery so a syntax mistake on one layer preserves recognition on
+/// subsequent layers.
+fn recognize_pattern_layers(
+  parser : Parser,
+  scope_opaque : Bool,
+  references : Array[RecognizedReference],
+) -> Unit {
+  while true {
+    parser.skip_whitespace()
+    guard !parser.at_end() else { break }
+    if parser.at_dollar_prefix() {
+      parser.recognized_pattern = true
+      parser.pos += 2
+      parser.skip_whitespace()
+      if parser.at_end() || parser.at_dollar_prefix() {
+        continue
+      }
+    }
+    let layer_start = parser.pos
+    let atoms_before = parser.recognized_atoms.length()
+    let literals_before = parser.recognized_literals.length()
+    let refs_before = parser.recognized_references.length()
+    let succeeded = try {
+      ignore(parser.parse_syntax_expr())
+      true
+    } catch {
+      _ => false
+    }
+    if !succeeded {
+      let next_line = mini_next_line_start(
+        parser.input,
+        layer_start,
+        parser.limit,
+      )
+      retain_recognized_before(
+        parser, atoms_before, literals_before, refs_before, next_line,
+      )
+      for reference in parser.recognized_references[refs_before:] {
+        references.push(
+          RecognizedReference(reference.name, reference.span, scope_opaque),
+        )
+      }
+      parser.pos = next_line
+      continue
+    }
+    for reference in parser.recognized_references[refs_before:] {
+      references.push(
+        RecognizedReference(reference.name, reference.span, scope_opaque),
+      )
+    }
+    let saw_newline = parser.skip_whitespace_saw_newline()
+    if parser.at_end() {
+      break
+    }
+    if !saw_newline {
+      parser.pos = mini_next_line_start(parser.input, parser.pos, parser.limit)
+    }
+  }
+}
+
+///|
 /// Recognize section-body literals and name uses independently of layout.
 /// A damaged section does not hide later complete section bodies.
 fn Parser::recognize_song_sections(
@@ -358,29 +483,16 @@ fn recognize_mini_source(input : String) -> SourceRecognition {
         }
         parser.pos = start
         parser.recognized_pattern = false
-        match mini_collect_dollar_blocks(input, start~) {
-          Some(blocks) => {
-            mode = Some(Pattern)
-            for block in blocks {
-              parser.pos = block.start
-              parser.limit = block.end
-              recognize_expression(parser, scope_opaque, references)
-            }
-            break
-          }
-          None => {
-            parser.limit = boundary
-            recognize_expression(parser, scope_opaque, references)
-            if parser.recognized_pattern {
-              mode = Some(Pattern)
-            }
-            guard boundary < input.length() else { break }
-            // An unknown preceding statement may hide a declaration. Never
-            // clear this uncertainty just because a later header is certain.
-            scope_opaque = true
-            parser.pos = boundary + 1
-          }
+        parser.limit = boundary
+        recognize_pattern_layers(parser, scope_opaque, references)
+        if parser.recognized_pattern {
+          mode = Some(Pattern)
         }
+        guard boundary < input.length() else { break }
+        // An unknown preceding statement may hide a declaration. Never
+        // clear this uncertainty just because a later header is certain.
+        scope_opaque = true
+        parser.pos = boundary + 1
       }
     }
   }

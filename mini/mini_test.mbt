@@ -1828,12 +1828,8 @@ test "dollar stack blocks continue across lines and comments until a line starts
 }
 
 ///|
-test "parse Strudel-style dollar stack rejects non-dollar content after stack starts" {
-  // A new layer needs `$:` at the start of its line; `+` or a method continues one.
-  for
-    input in [
-      "$: s(\"bd\")\ns(\"hh\")", "$: s(\"bd\") $: s(\"hh\")", "$: // empty\n$: s(\"hh\")",
-    ] {
+test "parse Strudel-style dollar stack rejects same-line layers and empty dollar blocks" {
+  for input in ["$: s(\"bd\") $: s(\"hh\")", "$: // empty\n$: s(\"hh\")"] {
     match @mini.parse(input) {
       Err(_) => ()
       Ok(_) => fail("expected Err for \{input}")

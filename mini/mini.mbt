@@ -14,7 +14,7 @@
 ///   `bd/2` — stretch within slot (`pat.slow(n)`);
 ///   `bd?` — degrade-by-50% (deterministic per-event drop);
 ///   stacks with euclid in left-to-right order: `bd*2(3,8)?` is legal
-/// - Strudel-style stack lines: `$: s("bd")` / `$: note("C4")` stack top-level lines
+/// - Top-level stack lines: newline-separated lines (with optional `$:` prefix) stack top-level layers
 /// - Method chains:
 ///   `.fast(n)`, `.slow(n)`, `.rev()`,
 ///   `.degradeBy(p)` (drop with probability p),

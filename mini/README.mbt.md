@@ -128,8 +128,9 @@ Whitespace at an atom boundary preserves identity only while its lexical extent
 and role remain unchanged. Graph node IDs and musical seeds are independent.
 
 Completed atom and reference facts survive missing outer delimiters. Recognition
-uses the existing expression/notation parsers and recovers only at certain
-semicolon or dollar-stack boundaries, not invented closing tokens. A reference
+uses the existing expression/notation parsers and recovers at semicolon
+boundaries and top-level pattern line boundaries (with or without `$:`), not
+invented closing tokens. A reference
 binding survives only while its declaration stays uniquely provable. Ambiguity,
 undefined names, opaque preceding scope, and deletion retire the binding; undo
 does not revive it.

@@ -130,13 +130,14 @@ in the browser bundle.
   <dt>stack(a, b)</dt><dd>the explicit form of a + b</dd>
   <dt>a + b.fast(2)</dt><dd>speed up only b; method chains bind before +</dd>
   <dt>(a + b).fast(2)</dt><dd>speed up both layers; parentheses group the expression</dd>
-  <dt>$: a<br>$: b</dt><dd>combine top-level layers; each layer starts with <code>$:</code> at the start of a line and may continue over several lines</dd>
+  <dt>a<br>b</dt><dd>overlay top-level pattern lines; each layer may continue over multiple lines with <code>.method(...)</code> or <code>+</code></dd>
+  <dt>$: a<br>$: b</dt><dd>explicit Strudel-style top-level layers; <code>$:</code> is optional and can be mixed with bare lines</dd>
   <dt>.jux(f)</dt><dd>original left, transformed copy right</dd>
 </dl>
 <p><code>s("bd") + s("hh").fast(2)</code></p>
 <p><code>(s("bd") + s("hh")).fast(2)</code></p>
 <p class="cheat-note">Hear the difference in the <strong>Grouping A/B</strong> example. Grouping also works with slow, rev, and other method chains.</p>
-<p class="cheat-note"><code>+</code> works in named definitions, <code>$:</code> lines, and song sections. Ordinary newlines do not combine expressions: use <code>+</code>, <code>stack</code>, or a <code>$:</code> prefix on each top-level layer. Inside quoted notation, use commas to overlay items.</p>
+<p class="cheat-note">Top-level pattern lines separated by newlines overlay automatically, matching <code>$:</code>, <code>+</code>, and <code>stack(...)</code>; expressions on the same line still require <code>+</code> or <code>stack(...)</code>. <code>+</code> also works in named definitions, <code>$:</code> lines, and song sections. Inside quoted notation, use commas to overlay items.</p>
 <p class="cheat-note">Define names with <code>let</code> before using them and keep them stable during live edits. Overlay adds events, not their control values.</p>
 
 <h2 id="song-placement">Song structure</h2>
