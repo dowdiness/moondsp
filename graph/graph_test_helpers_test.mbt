@@ -119,12 +119,12 @@ fn controlled(
 fn[K] staged(
   slot : (K) -> @graph.ControlSlot?,
   controls : Array[(K, Double)],
-) -> @graph.ControlBatch[K] {
-  let batch = @graph.ControlBatch(controls.length()) catch {
+) -> @graph.ControlUpdate[K] {
+  let batch = @graph.ControlUpdate(controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
-    batch.push(slot(control.0).unwrap(), control.1)
+    batch.set(slot(control.0).unwrap(), control.1)
   }
   batch
 }
@@ -134,9 +134,9 @@ fn[K] staged(
 /// it, the left channel before the right.
 priv struct GraphRig {
   block : () -> Array[Double]
-  set : (Ctl, Double) -> @graph.GraphControlError?
-  set_all : (Array[(Ctl, Double)]) -> @graph.GraphControlError?
-  last_rejection : () -> @graph.GraphRejection[Ctl]?
+  set : (Ctl, Double) -> @graph.ControlStatus
+  set_all : (Array[(Ctl, Double)]) -> @graph.ControlStatus
+  last_rejection : () -> @graph.PatchRejection[Ctl]?
 }
 
 ///|
@@ -172,7 +172,7 @@ fn rig_block(
 
 ///|
 /// A rig playing `dsp`.
-fn dsp_rig(dsp : @graph.Dsp[Ctl], ctx : DspContext) -> GraphRig {
+fn dsp_rig(dsp : @graph.AudioPatch[Ctl], ctx : DspContext) -> GraphRig {
   {
     block: rig_block(
       ctx,
@@ -182,7 +182,7 @@ fn dsp_rig(dsp : @graph.Dsp[Ctl], ctx : DspContext) -> GraphRig {
       dsp.right(),
     ),
     set: (key, value) => dsp.set(key, value),
-    set_all: writes => dsp.set_all(staged(key => dsp.slot(key), writes)),
+    set_all: writes => dsp.apply(staged(key => dsp.slot(key), writes)),
     last_rejection: () => dsp.last_rejection(),
   }
 }
@@ -196,7 +196,7 @@ fn graph_rig(
   ctx : DspContext,
 ) -> GraphRig raise {
   dsp_rig(
-    @graph.Dsp::compile(
+    @graph.AudioPatch::compile(
       controlled(document),
       ctx,
       channels=rig_channels(stereo),
@@ -216,12 +216,9 @@ fn controller_rig(
   ctx : DspContext,
 ) -> (
   GraphRig,
-  (Array[@graph.GraphTopologyEdit]) -> Result[
-    Unit,
-    @graph.GraphTopologyQueueError,
-  ],
+  (Array[@graph.PatchEdit]) -> Result[Unit, @graph.LivePatchEditError],
 ) raise {
-  let controller = @graph.DspTopologyController::from_document(
+  let controller = @graph.LivePatch::from_document(
     document,
     bindings,
     ctx,
@@ -239,15 +236,11 @@ fn controller_rig(
       ),
       set: (key, value) => controller.set(key, value),
       set_all: writes => {
-        controller.set_all(staged(key => controller.slot(key), writes))
+        controller.apply(staged(key => controller.slot(key), writes))
       },
       last_rejection: () => controller.last_rejection(),
     },
-    edits => {
-      Ok(controller.queue_topology_edits(edits)) catch {
-        error => Err(error)
-      }
-    },
+    edits => Ok(controller.edit(edits)) catch { error => Err(error) },
   )
 }
 

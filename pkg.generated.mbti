@@ -51,6 +51,8 @@ pub using @graph {type AnalyzedGraph}
 
 pub using @dsp {type AudioBuffer}
 
+pub using @graph {type AudioPatch}
+
 pub using @dsp {type BandLimitedOscillator}
 
 pub using @dsp {type BandLimitedWaveform}
@@ -73,10 +75,6 @@ pub using @vocab {type Channels}
 
 pub using @control {type Control}
 
-pub using @graph {type ControlBatch}
-
-pub using @graph {type ControlBatchError}
-
 pub using @graph {type ControlBinding}
 
 pub using @graph {type ControlBindingError}
@@ -91,6 +89,10 @@ pub using @graph {type ControlTarget}
 
 pub using @graph {type ControlUnit}
 
+pub using @graph {type ControlUpdate}
+
+pub using @graph {type ControlUpdateError}
+
 pub using @control {type ControlValue}
 
 pub using @dsp {type CutoffFrequency}
@@ -101,17 +103,11 @@ pub using @dsp {type DelaySamples}
 
 pub using @dsp {type DemoSource}
 
-pub using @graph {type Dsp}
-
 pub using @dsp {type DspContext}
-
-pub using @graph {type DspHotSwap}
 
 pub using @graph {type DspNode}
 
 pub using @vocab {type DspNodeKind}
-
-pub using @graph {type DspTopologyController}
 
 pub using @dsp {type DspValueError}
 
@@ -129,10 +125,6 @@ pub using @graph {type GateTarget}
 
 pub using @graph {type GraphBuilder}
 
-pub using @vocab {type GraphCompileError}
-
-pub using @graph {type GraphControlError}
-
 pub using @graph {type GraphDocument}
 
 pub using @graph {type GraphDocumentError}
@@ -145,19 +137,19 @@ pub using @identity {type GraphNodeId}
 
 pub using @vocab {type GraphParam}
 
-pub using @graph {type GraphRejection}
-
-pub using @graph {type GraphTopologyEdit}
-
 pub using @graph {type GraphTopologyEditError}
 
 pub using @vocab {type GraphTopologyInputSlot}
 
-pub using @graph {type GraphTopologyQueueError}
-
 pub using @vocab {type HotSwapError}
 
 pub using @vocab {type HotSwapQueueError}
+
+pub using @graph {type LivePatch}
+
+pub using @graph {type LivePatchEditError}
+
+pub using @graph {type LivePatchError}
 
 pub using @engine {type MountedGraph}
 
@@ -179,7 +171,13 @@ pub using @graph {type Patch}
 
 pub using @graph {type PatchBuilder}
 
+pub using @vocab {type PatchCompileError}
+
+pub using @graph {type PatchEdit}
+
 pub using @graph {type PatchError}
+
+pub using @graph {type PatchRejection}
 
 pub using @dsp {type PhaseStep}
 
@@ -222,8 +220,6 @@ pub using @dsp {type StereoDelayConfig}
 pub using @dsp {type StereoReverb}
 
 pub using @dsp {type SustainLevel}
-
-pub using @graph {type TopologyControllerError}
 
 pub using @voice {type VoiceControlError}
 

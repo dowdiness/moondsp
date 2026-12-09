@@ -47,7 +47,7 @@ test "Patch::build supports inline bind, bind_gate, named, and ControlStatus" {
   let gate = synth.slot("gate").unwrap()
   let level = synth.slot("level").unwrap()
 
-  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(4)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(4)
   batch.set(cutoff, 3500.0)
   batch.set(level, 0.4)
   batch.gate_on(gate)
@@ -80,7 +80,7 @@ test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
   })
   let audio = patch.compile(context)
   let note = patch.slot("note").unwrap()
-  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(2)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(2)
   batch.set(note, 60.0)
   assert_true(audio.apply(batch) is Applied)
   audio.process(context)
@@ -102,7 +102,7 @@ test "Patch custom constructor, with_controls, and edit" {
     @graph.ControlBinding::graph(key="level", node="amp", param=Amount),
   ])
   let edited = wired.edit([
-    @graph.GraphTopologyEdit::Replace("src", @graph.DspNode::constant(0.5)),
+    @graph.PatchEdit::Replace("src", @graph.DspNode::constant(0.5)),
   ])
   let audio = edited.compile(context)
   audio.process(context)
@@ -144,7 +144,7 @@ test "Signal::named works even when called after downstream wiring" {
 
   // Updating the late-named node via its control slot affects output.
   let val = patch.slot("val").unwrap()
-  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(1)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
   batch.set(val, 1.0)
   assert_true(audio.apply(batch) is Applied)
   audio.process(context)
@@ -232,7 +232,7 @@ test "Patch::edit preserves Cell initial value even when key also binds a graph 
     src
   })
   let edited = patch.edit([
-    @graph.GraphTopologyEdit::Replace("src", @graph.DspNode::constant(0.6)),
+    @graph.PatchEdit::Replace("src", @graph.DspNode::constant(0.6)),
   ])
   let audio = edited.compile(context)
   let send_cell = edited.cell("send").unwrap()
@@ -257,7 +257,7 @@ test "ControlStatus covers gate, cell, and capacity errors" {
   let send = patch.slot("send").unwrap()
 
   // InvalidGateValue (gate expects 0.0 or 1.0)
-  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(1)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
   batch.set(gate, 2.0)
   assert_true(audio.apply(batch) is InvalidGateValue)
 
@@ -276,4 +276,52 @@ test "ControlStatus covers gate, cell, and capacity errors" {
   batch.clear()
   batch.gate_off(gate)
   assert_true(audio.apply(batch) is Applied)
+}
+
+///|
+test "AudioPatch custom constructor compiles Patch directly" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.constant(0.4).named("src").bind("v", Value)
+  })
+  let audio = @graph.AudioPatch(patch, context)
+  audio.process(context)
+  assert_true(audio.left().all(sample => (sample - 0.4).abs() < 0.0001))
+  assert_true(audio.set("v", 0.9) is Applied)
+  audio.process(context)
+  assert_true(audio.left().all(sample => (sample - 0.9).abs() < 0.0001))
+}
+
+///|
+test "LivePatch unifies live topology edit and crossfade swap" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=4,
+  )
+  let patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.constant(0.5).named("src").bind("val", Value)
+  })
+  let live = @graph.LivePatch(patch, context, crossfade_samples=4)
+  live.process(context)
+  assert_true(live.left().all(sample => (sample - 0.5).abs() < 0.0001))
+
+  // Live control update + live topology edit preserves edited topology
+  assert_true(live.set("val", 0.75) is Applied)
+  live.edit([@graph.PatchEdit::Replace("src", @graph.DspNode::constant(0.25))])
+  // First block crossfades, second block is fully on the edited patch
+  live.process(context)
+  live.process(context)
+  assert_true(live.left().all(sample => (sample - 0.25).abs() < 0.0001))
+
+  // Full crossfade swap with a new AudioPatch
+  let next_patch : @graph.Patch[String] = @graph.Patch::build(p => {
+    p.constant(0.8).named("src").bind("val", Value)
+  })
+  live.swap(@graph.AudioPatch(next_patch, context))
+  live.process(context)
+  live.process(context)
+  assert_true(live.left().all(sample => (sample - 0.8).abs() < 0.0001))
 }

@@ -4,7 +4,7 @@ let stereo_topo_edit_level : @ref.Ref[Double] = Ref(1.0)
 ///|
 /// The stereo topology proof controller, its level slot resolved once.
 priv struct StereoTopologyProof {
-  topology : @moondsp.DspTopologyController[String]
+  topology : @moondsp.LivePatch[String]
   level : @moondsp.ControlSlot
 }
 
@@ -12,7 +12,7 @@ priv struct StereoTopologyProof {
 let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let topology = @moondsp.DspTopologyController::from_document(
+  let topology = @moondsp.LivePatch::from_document(
     try! @moondsp.GraphDocument::of([
       ("level", @moondsp.DspNode::constant(1.0)),
       (
@@ -32,7 +32,7 @@ let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(c
 
 ///|
 /// Initialize the browser proof graph that runs through a stereo
-/// `DspTopologyController`.
+/// `LivePatch`.
 #export_name("init_compiled_stereo_topology_edit_graph")
 pub fn init_compiled_stereo_topology_edit_graph(
   sample_rate : Double,
@@ -61,8 +61,8 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
       return set_browser_not_initialized("compiled_stereo_topology_edit.queue")
   }
   try
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::Replace(
+    topology.edit_one(
+      @moondsp.PatchEdit::Replace(
         "pan",
         @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN),
       ),
@@ -96,7 +96,7 @@ pub fn set_compiled_stereo_topology_edit_level(level : Double) -> Bool {
 
 ///|
 /// Run one render quantum through the browser proof stereo
-/// `DspTopologyController` graph.
+/// `LivePatch` graph.
 #export_name("process_compiled_stereo_topology_edit_block")
 pub fn process_compiled_stereo_topology_edit_block(
   sample_rate : Double,
@@ -110,7 +110,7 @@ pub fn process_compiled_stereo_topology_edit_block(
   }
   let proof = compiled_stereo_topology_edit.graph_val()
   let topology = proof.topology
-  if topology.write(proof.level, stereo_topo_edit_level.val) is Some(_) {
+  if !(topology.set_slot(proof.level, stereo_topo_edit_level.val) is Applied) {
     return set_browser_control_error(
       "compiled_stereo_topology_edit.process",
       topology.last_rejection(),

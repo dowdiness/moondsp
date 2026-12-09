@@ -18,7 +18,7 @@ pub(all) suberror VoicePoolError {
   UngatedEnvelope(String)
   GateKeyNotGate(@graph.BoundTarget)
   InvalidVoiceCellRange(String)
-  CompileRejected(@vocab.GraphCompileError)
+  CompileRejected(@vocab.PatchCompileError)
 }
 pub fn VoicePoolError::equal(Self, Self) -> Bool
 pub fn VoicePoolError::not_equal(Self, Self) -> Bool
@@ -88,7 +88,7 @@ pub struct VoicePool {
 pub fn VoicePool::VoicePool(@graph.BoundTemplate[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
 pub fn VoicePool::active_voice_count(Self) -> Int32
 pub fn VoicePool::apply_voice_control(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
-pub fn VoicePool::apply_voice_controls(Self, VoiceHandle, @graph.ControlBatch[@control.Control]) -> VoiceControlError?
+pub fn VoicePool::apply_voice_controls(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceControlError?
 pub fn VoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> VoiceControlError?
 pub fn VoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
@@ -111,7 +111,7 @@ pub fn VoicePool::voice_state(Self, VoiceHandle) -> VoiceState
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
-  Graph(@graph.GraphRejection[@control.Control])
+  Graph(@graph.PatchRejection[@control.Control])
   InvalidHeldValue(@control.Control, Double)
   MissingHeldAttack
 }
@@ -126,7 +126,7 @@ pub struct VoiceSelection {
   // private fields
 }
 pub fn VoiceSelection::VoiceSelection(VoicePool) -> Self
-pub fn VoiceSelection::apply(Self, @graph.ControlBatch[@control.Control]) -> VoiceControlError?
+pub fn VoiceSelection::apply(Self, @graph.ControlUpdate[@control.Control]) -> VoiceControlError?
 pub fn VoiceSelection::clear(Self) -> Unit
 pub fn VoiceSelection::length(Self) -> Int32
 pub fn VoiceSelection::push(Self, VoiceHandle) -> VoiceControlError?

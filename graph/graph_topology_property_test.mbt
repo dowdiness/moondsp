@@ -108,13 +108,13 @@ fn edit_document(
 ///|
 fn edit_topology(
   edits : Array[(Int32, String, EditNode)],
-) -> Array[@graph.GraphTopologyEdit] {
+) -> Array[@graph.PatchEdit] {
   edits.map(edit => {
     let (op, name, node) = edit
     match op {
-      0 => @graph.GraphTopologyEdit::Insert(name, node.build())
+      0 => @graph.PatchEdit::Add(name, node.build())
       1 => Replace(name, node.build())
-      _ => Delete(name)
+      _ => Remove(name)
     }
   })
 }
@@ -278,7 +278,7 @@ fn queue_model(
   stereo : Bool,
   ctx : DspContext,
   pending~ : Bool,
-) -> @graph.GraphTopologyQueueError? raise {
+) -> @graph.LivePatchEditError? raise {
   match model_edits(entries, retired, edits) {
     Err((index, error)) =>
       Some(InvalidEdit(@graph.GraphDocumentError::Topology(index, error)))
@@ -292,7 +292,11 @@ fn queue_model(
       } else {
         let template = controlled(edit_document(after))
         ignore(
-          @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo)),
+          @graph.AudioPatch::compile(
+            template,
+            ctx,
+            channels=rig_channels(stereo),
+          ),
         ) catch {
           error => return Some(RecompileRejected(error))
         }
@@ -420,11 +424,11 @@ fn edits_match_model(seed : Int32, stereo : Bool) -> Bool raise {
     let error = (rig.set_all)(values.map(value => (key, value)))
     match values.search_by(value => value.is_nan()) {
       None => {
-        guard error is None else { fail("refused a valid batch") }
+        guard error is Applied else { fail("refused a valid batch") }
         ignore(amplify(start, name, values[values.length() - 1]))
       }
       Some(first) => {
-        guard error is Some(InvalidParamValue) &&
+        guard error is InvalidParamValue &&
           (rig.last_rejection)()
           is Some(InvalidParamValue(refused, node, Amount, value, entry~)) &&
           refused == key &&
@@ -529,14 +533,14 @@ fn random_write(
   let written = (rig.set)(key, value)
   match target {
     None => {
-      guard written is Some(UnknownKey) &&
+      guard written is UnknownKey &&
         (rig.last_rejection)() == Some(UnknownKey(key, entry=None)) else {
         fail("wrote an unbound key")
       }
       None
     }
     Some(name) if value.is_nan() => {
-      guard written is Some(InvalidParamValue) &&
+      guard written is InvalidParamValue &&
         (rig.last_rejection)()
         is Some(InvalidParamValue(refused, node, Amount, got, entry~)) &&
         refused == key &&
@@ -548,7 +552,7 @@ fn random_write(
       None
     }
     Some(name) => {
-      guard written is None else { fail("refused a valid write") }
+      guard written is Applied else { fail("refused a valid write") }
       let previous = models.map(model => amplify(model, name, value))
       Some((key, previous[0], value))
     }
@@ -563,10 +567,7 @@ fn random_write(
 fn plays_on(
   gen : ChannelsGen,
   rig : GraphRig,
-  queue : (Array[@graph.GraphTopologyEdit]) -> Result[
-    Unit,
-    @graph.GraphTopologyQueueError,
-  ],
+  queue : (Array[@graph.PatchEdit]) -> Result[Unit, @graph.LivePatchEditError],
   bound : String?,
   entries : Array[(String, EditNode)],
   retired : Array[String],
@@ -644,10 +645,10 @@ fn inaudible_edits_keep_state(seed : Int32, stereo : Bool) -> Bool raise {
   ignore(blocks_of(edited.block, warmup))
   ignore(blocks_of(plain.block, warmup))
   let names = start[1:].map(entry => entry.0)
-  let edits : Array[@graph.GraphTopologyEdit] = []
+  let edits : Array[@graph.PatchEdit] = []
   if gen.next(2) == 0 {
     let target = names[gen.next(names.length())]
-    edits.push(Insert("pass", Amp(target, 1.0).build()))
+    edits.push(Add("pass", Amp(target, 1.0).build()))
     for entry in start {
       if entry.1.inputs().contains(target) {
         edits.push(Replace(entry.0, entry.1.rewired(target, "pass").build()))
@@ -655,14 +656,11 @@ fn inaudible_edits_keep_state(seed : Int32, stereo : Bool) -> Bool raise {
     }
   }
   if gen.next(2) == 0 {
-    edits.push(Delete("lead"))
+    edits.push(Remove("lead"))
   }
   if gen.next(2) == 0 {
     edits.push(
-      Insert(
-        "unread",
-        edit_node(gen, names, outputs=false, stereo=false).build(),
-      ),
+      Add("unread", edit_node(gen, names, outputs=false, stereo=false).build()),
     )
   }
   if gen.next(2) == 0 {
@@ -672,12 +670,12 @@ fn inaudible_edits_keep_state(seed : Int32, stereo : Bool) -> Bool raise {
   let unit = gen.next(2) == 0
   if gen.next(2) == 0 || (edits.length() == 0 && !unit) {
     edits.push(
-      Insert("passing", Amp(names[gen.next(names.length())], 1.0).build()),
+      Add("passing", Amp(names[gen.next(names.length())], 1.0).build()),
     )
-    edits.push(Delete("passing"))
+    edits.push(Remove("passing"))
   }
   if unit {
-    edits.push(Delete("unit"))
+    edits.push(Remove("unit"))
   }
   guard queue(edits) is Ok(_) else { return false }
   blocks_of(edited.block, 4) == blocks_of(plain.block, 4)
@@ -708,9 +706,9 @@ fn self_reading_delete(seed : Int32) -> Bool raise {
   let name = start[at].0
   let read = start.iter().any(entry => entry.1.inputs().contains(name))
   let document = edit_document(start)
-  let edits : Array[@graph.GraphTopologyEdit] = [
+  let edits : Array[@graph.PatchEdit] = [
     Replace(name, Amp(name, 0.5).build()),
-    Delete(name),
+    Remove(name),
   ]
   let edited = document.edit(edits) catch {
     Topology(1, DeletedNodeHasNoInput(refused)) =>
@@ -734,7 +732,7 @@ test "prop: deleting a node that reads itself rewires nothing to it" {
 ///|
 test "a batch whose graph does not compile is rejected with the compile error" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let controller = @graph.DspTopologyController::from_document(
+  let controller = @graph.LivePatch::from_document(
     @graph.GraphDocument::of([
       ("src", @graph.DspNode::oscillator(Sine, 220.0)),
       ("node", @graph.DspNode::gain("src", 1.0)),
@@ -745,9 +743,7 @@ test "a batch whose graph does not compile is rejected with the compile error" {
     channels=Mono,
   )
   let queued = Ok(
-    controller.queue_topology_edit(
-      Replace("node", @graph.DspNode::pan("src", 0.0)),
-    ),
+    controller.edit_one(Replace("node", @graph.DspNode::pan("src", 0.0))),
   ) catch {
     error => Err(error)
   }

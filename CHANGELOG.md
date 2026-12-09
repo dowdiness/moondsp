@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **ADR-0043 Phase 2a (`graph` runtime & live-editing consolidation):**
+  - Renamed `Dsp[K]` to `AudioPatch[K]` (adding custom constructor
+    `AudioPatch(patch, context, channels?)`) with humanized methods
+    `set_slot`, `apply`, `check`, `rebind`, `reset`, and `has_finished`.
+  - Unified `DspHotSwap[K]` and `DspTopologyController[K]` into `LivePatch[K]`
+    (`LivePatch(patch, context, crossfade_samples?, channels?)`,
+    `LivePatch::from_audio`, `swap`, `edit`, `edit_one`, `apply`, `set`,
+    `set_slot`, `process`).
+  - Replaced `GraphControlError?` with flat, zero-allocation `ControlStatus`
+    across `AudioPatch`, `LivePatch`, and `MountedGraph::apply`.
+  - Renamed `ControlBatch[K]` / `ControlBatchError` to `ControlUpdate[K]` /
+    `ControlUpdateError` (`set`, `gate_on`, `gate_off`), `GraphTopologyEdit`
+    (`Insert`/`Replace`/`Delete`) to `PatchEdit` (`Add`/`Replace`/`Remove`),
+    `GraphCompileError` to `PatchCompileError`, and `GraphRejection[K]` to
+    `PatchRejection[K]`.
+
 - `@pattern.GateFraction`, `Pat::gate`, `PatternDoc::gate`, and
   `PatternDocNode::Gate` are removed (#515): mini `.gate(n)` now lowers to
   `@control.Control::GateRatio` and scales note-off timing in the scheduler,

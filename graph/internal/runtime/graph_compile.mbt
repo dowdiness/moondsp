@@ -89,7 +89,7 @@ pub fn CompiledGraph::compile(
   compiled_template : AnalyzedGraph,
   context : DspContext,
   channels? : Channels,
-) -> CompiledGraph raise GraphCompileError {
+) -> CompiledGraph raise PatchCompileError {
   build_template_program(compiled_template, context, channels?).instantiate()
 }
 

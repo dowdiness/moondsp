@@ -56,7 +56,7 @@ pub fn SongVoiceScope::layer(
 /// retuning with it allocate nothing.
 pub struct VoiceControlBatch {
   priv pool : PoolId
-  priv controls : @moondsp.ControlBatch[@moondsp.Control]
+  priv controls : @moondsp.ControlUpdate[@moondsp.Control]
   priv selection : @moondsp.VoiceSelection
 }
 
@@ -65,10 +65,10 @@ pub struct VoiceControlBatch {
 pub fn VoiceControlBatch::VoiceControlBatch(
   pool~ : PoolId,
   capacity : Int32,
-) -> VoiceControlBatch raise @moondsp.ControlBatchError {
+) -> VoiceControlBatch raise @moondsp.ControlUpdateError {
   {
     pool,
-    controls: @moondsp.ControlBatch(capacity),
+    controls: @moondsp.ControlUpdate(capacity),
     selection: @moondsp.VoiceSelection(pool.owner.pools[pool.index]),
   }
 }
@@ -88,7 +88,7 @@ pub fn VoiceControlBatch::push(
   slot : @moondsp.ControlSlot,
   value : Double,
 ) -> Unit {
-  self.controls.push(slot, value)
+  self.controls.set(slot, value)
 }
 
 ///|

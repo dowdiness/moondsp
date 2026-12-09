@@ -18,7 +18,7 @@ pub struct CompiledGraph {
 }
 pub fn CompiledGraph::assign(Self, @model.ParamTarget, Double) -> Unit
 pub fn CompiledGraph::channels(Self) -> @vocab.Channels
-pub fn CompiledGraph::compile(@template.AnalyzedGraph, @dsp.DspContext, channels? : @vocab.Channels) -> Self raise @vocab.GraphCompileError
+pub fn CompiledGraph::compile(@template.AnalyzedGraph, @dsp.DspContext, channels? : @vocab.Channels) -> Self raise @vocab.PatchCompileError
 pub fn CompiledGraph::compile_sample_rate(Self) -> Double
 pub fn CompiledGraph::compiled_buffer_capacity(Self) -> Int32
 pub fn CompiledGraph::copy_compatible_runtime_state_from(Self, Self) -> Unit

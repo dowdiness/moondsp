@@ -23,11 +23,13 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
   for _ in 0..<6 {
     if gen.next(2) == 0 {
       level = gen.between(-1.0, 1.0)
-      guard (rig.set)(Param("one", Value), level) is None else { return false }
+      guard (rig.set)(Param("one", Value), level) is Applied else {
+        return false
+      }
     }
     if gen.next(2) == 0 {
       delay = gen.between(0.0, max_delay)
-      guard (rig.set)(Param("late", DelayTime), delay) is None else {
+      guard (rig.set)(Param("late", DelayTime), delay) is Applied else {
         return false
       }
     }
@@ -70,7 +72,7 @@ fn attack_counts_seconds(seed : Int32) -> Bool raise {
     false,
     ctx,
   )
-  guard (rig.set)(Gate("env"), 1.0) is None else { return false }
+  guard (rig.set)(Gate("env"), 1.0) is Applied else { return false }
   let length = attack * rate
   let samples = blocks_of(rig.block, 1 + (length + 2.0).to_int() / size)
   for index, sample in samples {

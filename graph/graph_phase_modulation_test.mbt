@@ -12,8 +12,8 @@ fn pm_step(freq_hz : Double) -> @dsp.PhaseStep raise {
 }
 
 ///|
-fn pm_dsp(document : @graph.GraphDocument) -> @graph.Dsp[Ctl] raise {
-  @graph.Dsp::compile(
+fn pm_dsp(document : @graph.GraphDocument) -> @graph.AudioPatch[Ctl] raise {
+  @graph.AudioPatch::compile(
     controlled(document),
     DspContext(sample_rate=pm_rate(), block_size=PM_CAPACITY),
   )
@@ -22,7 +22,10 @@ fn pm_dsp(document : @graph.GraphDocument) -> @graph.Dsp[Ctl] raise {
 ///|
 /// Blocks of `sizes` from `dsp`, one after another, or `None` when one
 /// needed sanitizing.
-fn pm_play(dsp : @graph.Dsp[Ctl], sizes : Array[Int32]) -> Array[Double]? raise {
+fn pm_play(
+  dsp : @graph.AudioPatch[Ctl],
+  sizes : Array[Int32],
+) -> Array[Double]? raise {
   let samples = []
   for size in sizes {
     dsp.process(DspContext(sample_rate=pm_rate(), block_size=size))
@@ -209,7 +212,7 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
   let wanted = pm_direct(nodes, pm_total(sizes))
   let dsp = pm_dsp(document)
   guard pm_play(dsp, sizes) == Some(wanted) else { return false }
-  dsp.reset_runtime_state()
+  dsp.reset()
   let again = pm_blocks(gen)
   let count = pm_total(again).min(wanted.length())
   guard pm_play(dsp, again).map(samples => samples[:count].to_owned()) ==
@@ -315,8 +318,8 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
   let reference = @dsp.Oscillator()
   for size in pm_blocks(gen) {
     let (a, b) = (level(), level())
-    guard dsp.set(Ctl::Param("a", Value), a) is None &&
-      dsp.set(Ctl::Param("b", Value), b) is None else {
+    guard dsp.set(Ctl::Param("a", Value), a) is Applied &&
+      dsp.set(Ctl::Param("b", Value), b) is Applied else {
       return false
     }
     let offset = Float::from_double(a) * 1.0e30F +
@@ -376,9 +379,9 @@ fn pm_edit_holds(seed : Int32) -> Bool raise {
   })
   guard blocks_of(rig.block, before) == wanted else { return false }
   guard edit([
-      Insert("mod_hz", @graph.DspNode::constant(modulator_hz)),
-      Insert("mod", @graph.DspNode::oscillator_from("mod_hz", Sine)),
-      Insert("index", @graph.DspNode::gain("mod", depth)),
+      Add("mod_hz", @graph.DspNode::constant(modulator_hz)),
+      Add("mod", @graph.DspNode::oscillator_from("mod_hz", Sine)),
+      Add("index", @graph.DspNode::gain("mod", depth)),
       Replace(
         "car",
         @graph.DspNode::oscillator_from("hz", waveform, phase="index"),

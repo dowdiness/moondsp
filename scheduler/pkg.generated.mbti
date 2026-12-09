@@ -166,7 +166,7 @@ pub fn SongVoiceScope::to_repr(Self) -> @debug.Repr
 pub struct VoiceControlBatch {
   // private fields
 }
-pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, Int32) -> Self raise @graph.ControlBatchError
+pub fn VoiceControlBatch::VoiceControlBatch(pool~ : PoolId, Int32) -> Self raise @graph.ControlUpdateError
 pub fn VoiceControlBatch::clear(Self) -> Unit
 pub fn VoiceControlBatch::push(Self, @graph.ControlSlot, Double) -> Unit
 

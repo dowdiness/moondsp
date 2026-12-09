@@ -71,14 +71,12 @@ fn order_history(
   gen : ChannelsGen,
   entries : Array[(String, @graph.DspNode)],
 ) -> @graph.GraphDocument raise {
-  let inserts : Array[@graph.GraphTopologyEdit] = random_order(gen, entries).map(entry => {
-      Insert(entry.0, @graph.DspNode::constant(0.0))
-    },
-  )
-  let replaces : Array[@graph.GraphTopologyEdit] = random_order(gen, entries).map(entry => {
-      Replace(entry.0, entry.1)
-    },
-  )
+  let inserts : Array[@graph.PatchEdit] = random_order(gen, entries).map(entry => {
+    Add(entry.0, @graph.DspNode::constant(0.0))
+  })
+  let replaces : Array[@graph.PatchEdit] = random_order(gen, entries).map(entry => {
+    Replace(entry.0, entry.1)
+  })
   @graph.GraphDocument::of([]).edit(inserts).edit(replaces)
 }
 
@@ -112,7 +110,7 @@ fn order_render(
 ) -> Result[Array[UInt32], String] raise {
   let ctx = channels_context()
   let template = unbound(analysis)
-  let dsp = @graph.Dsp::compile(template, ctx) catch {
+  let dsp = @graph.AudioPatch::compile(template, ctx) catch {
     error => return Err(error.to_string())
   }
   let bits = []

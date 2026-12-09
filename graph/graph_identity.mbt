@@ -129,7 +129,7 @@ pub fn GraphDocument::contains_retired_node(
 /// The document after `edits`, applied in order, as the next revision.
 pub fn GraphDocument::edit(
   self : GraphDocument,
-  edits : Array[GraphTopologyEdit],
+  edits : Array[PatchEdit],
 ) -> GraphDocument raise GraphDocumentError {
   self.apply([], edits)
 }
@@ -142,7 +142,7 @@ pub fn GraphDocument::edit(
 fn GraphDocument::apply(
   self : GraphDocument,
   params : Array[(String, GraphParam, Double)],
-  edits : Array[GraphTopologyEdit],
+  edits : Array[PatchEdit],
 ) -> GraphDocument raise GraphDocumentError {
   let entries = self.entries.copy()
   let retired = self.retired.copy()

@@ -173,20 +173,18 @@ test "set a mounted gain by key" {
   let sound = engine.mount(template)
   let level = template.slot("level").unwrap()
   let output = context.make_buffer()
-  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(2)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(2)
 
-  batch.push(level, 0.25)
-  assert_true(sound.set_all(batch) is None)
+  batch.set(level, 0.25)
+  assert_true(sound.apply(batch) is Applied)
   batch.clear()
-  batch.push(level, 1.0)
-  batch.push(level, 0.0 / 0.0)
-  assert_true(
-    sound.set_all(batch) is Some(@graph.GraphControlError::InvalidParamValue),
-  )
+  batch.set(level, 1.0)
+  batch.set(level, 0.0 / 0.0)
+  assert_true(sound.apply(batch) is @graph.ControlStatus::InvalidParamValue)
   assert_true(
     sound.last_rejection()
     is Some(
-      @graph.GraphRejection::InvalidParamValue("level", _, _, _, entry=Some(1)),
+      @graph.PatchRejection::InvalidParamValue("level", _, _, _, entry=Some(1)),
     ),
   )
   sound.play()

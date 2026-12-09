@@ -69,7 +69,7 @@ fn set_browser_init_error(context : String, failure : String?) -> Bool {
 ///|
 fn set_browser_compile_error(
   context : String,
-  error : @moondsp.GraphCompileError,
+  error : @moondsp.PatchCompileError,
 ) -> Bool {
   set_browser_error(
     BROWSER_ERROR_COMPILE_REJECTED,
@@ -81,7 +81,7 @@ fn set_browser_compile_error(
 /// Report the rejection a graph owner recorded (its `last_rejection`).
 fn[K : @debug.Debug] set_browser_control_error(
   context : String,
-  rejection : @moondsp.GraphRejection[K]?,
+  rejection : @moondsp.PatchRejection[K]?,
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_RUNTIME_CONTROL,
@@ -105,7 +105,7 @@ fn set_browser_hot_swap_queue_error(
 ///|
 fn set_browser_topology_queue_error(
   context : String,
-  error : @moondsp.GraphTopologyQueueError,
+  error : @moondsp.LivePatchEditError,
 ) -> Bool {
   set_browser_error_detail(
     BROWSER_ERROR_TOPOLOGY_QUEUE,
