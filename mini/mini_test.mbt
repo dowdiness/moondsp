@@ -2397,6 +2397,15 @@ test "every vocabulary sample plays through s and .s" {
 }
 
 ///|
+test "every vocabulary instrument preview compiles cleanly" {
+  let instruments = @mini.vocabulary().instruments
+  for inst in [instruments.default, ..instruments.others] {
+    let source = "bpm(120); note(\"\{inst.preview.pitch}\").s(\"\{inst.name}\").gate(\{inst.preview.gate})"
+    assert_true(compile_text(source) is Ok(_), msg=source)
+  }
+}
+
+///|
 test "unknown names are errors that list their position's names" {
   for
     case in [

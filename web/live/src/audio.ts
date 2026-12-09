@@ -6,6 +6,7 @@ import type { PlayerReceipt, PlayerSnapshot, RequestId, SampleStatus } from "./p
 import { ONSET_BYTES, OnsetRing, SIGNAL_BYTES, SignalRing, type OnsetStatistics } from "../../playback-observations.js";
 import { sendSampleBank } from "../../sample-bank.js";
 import { RECORDED_SAMPLES } from "./generated/recorded-samples.js";
+import { loadWasmModule } from "./wasm-module";
 
 function abortError(): DOMException {
   return new DOMException("Audio initialization cancelled", "AbortError");
@@ -325,10 +326,7 @@ export class AudioEngine {
       analyser = new AnalyserNode(ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
       gain.connect(ctx.destination);
       gain.connect(analyser);
-      const response = await abortable(() => fetch(this.wasmUrl, { signal }), signal);
-      if (!response.ok) throw new Error(`fetch ${this.wasmUrl}: ${response.status}`);
-      const bytes = await abortable(() => response.arrayBuffer(), signal);
-      const wasmModule = await abortable(() => WebAssembly.compile(bytes), signal);
+      const wasmModule = await abortable(() => loadWasmModule(this.wasmUrl), signal);
       // Onsets reach the page through shared memory, which needs cross-origin isolation.
       const onsets = this.options.enableOnsets !== false &&
         globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined"

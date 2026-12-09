@@ -1,23 +1,8 @@
 import type { Draft } from "./authoring";
-import { instantiateMoonBitWasm } from "../../moonbit-wasm.js";
 import { decodeRecordedSample } from "../../sample-bank.js";
+import type { AuditionRenderRequest, AuditionRenderResponse } from "./audition-worker";
 import type { AuditionPlan } from "./sound-catalog";
-
-const PREVIEW_BLOCK_SIZE = 128;
-const PREVIEW_DURATION_SECONDS = 0.85;
-const PREVIEW_FADE_OUT_SECONDS = 0.02;
-
-type WasmPreviewExports = {
-  init_sample_store(sampleRate: number): boolean;
-  init_scheduler_graph(blockSize: number): boolean;
-  clear_playback_input(): void;
-  push_playback_char(code: number): void;
-  player_restart_input(): number;
-  player_play(): number;
-  process_scheduler_block(): boolean;
-  scheduler_left_sample(index: number): number;
-  scheduler_right_sample(index: number): number;
-};
+import { loadWasmModule } from "./wasm-module";
 
 type ActivePlayback = Readonly<{
   source: AudioBufferSourceNode;
@@ -36,14 +21,21 @@ type AuditionerPhase =
   | ReadyState
   | { kind: "disposed" };
 
+type PendingRender = Readonly<{
+  resolve: (stereo: { left: Float32Array; right: Float32Array }) => void;
+  reject: (error: Error) => void;
+}>;
+
 /**
  * Executes pre-parsed `AuditionPlan`s on demand without disturbing the main
- * playback engine or the user's score.
+ * playback engine or the user's score. Synthesized previews render in a
+ * dedicated worker using the shared compiled `WebAssembly.Module`.
  */
 export class SoundAuditioner {
   private phase: AuditionerPhase = { kind: "idle" };
-  private wasmModule: Promise<WebAssembly.Module> | null = null;
-  private wasmInstance: { exports: WasmPreviewExports; sampleRate: number } | null = null;
+  private worker: Worker | null = null;
+  private readonly pendingRenders = new Map<number, PendingRender>();
+  private nextRenderId = 0;
   private readonly cache = new Map<string, AudioBuffer>();
   private generation = 0;
 
@@ -64,32 +56,57 @@ export class SoundAuditioner {
     }
   }
 
-  private async ensureWasm(sampleRate: number): Promise<WasmPreviewExports> {
-    if (this.wasmInstance && this.wasmInstance.sampleRate === sampleRate) {
-      return this.wasmInstance.exports;
-    }
-    if (!this.wasmModule) {
-      this.wasmModule = fetch(this.wasmUrl)
-        .then(res => {
-          if (!res.ok) throw new Error(`Failed to fetch ${this.wasmUrl}: ${res.status}`);
-          return res.arrayBuffer();
-        })
-        .then(bytes => WebAssembly.compile(bytes))
-        .catch(error => {
-          this.wasmModule = null;
-          throw error;
-        });
-    }
-    const module = await this.wasmModule;
-    const exports = instantiateMoonBitWasm(module).exports as unknown as WasmPreviewExports;
-    if (!exports.init_sample_store(sampleRate)) {
-      throw new Error("Preview sample store initialization failed");
-    }
-    if (!exports.init_scheduler_graph(PREVIEW_BLOCK_SIZE)) {
-      throw new Error("Preview scheduler graph initialization failed");
-    }
-    this.wasmInstance = { exports, sampleRate };
-    return exports;
+  private rejectAllPending(error: Error): void {
+    for (const pending of this.pendingRenders.values()) pending.reject(error);
+    this.pendingRenders.clear();
+  }
+
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker;
+    const worker = new Worker(new URL("./audition-worker.ts", import.meta.url), { type: "module" });
+    worker.addEventListener("message", (event: MessageEvent<AuditionRenderResponse>) => {
+      const response = event.data;
+      const pending = this.pendingRenders.get(response.id);
+      if (!pending) return;
+      this.pendingRenders.delete(response.id);
+      if (response.ok) pending.resolve({ left: response.left, right: response.right });
+      else pending.reject(new Error(response.message));
+    });
+    worker.addEventListener("error", event => {
+      if (this.worker === worker) this.worker = null;
+      worker.terminate();
+      this.rejectAllPending(new Error(event.message || "Preview worker failed"));
+    });
+    this.worker = worker;
+    return worker;
+  }
+
+  private async renderSynthesized(
+    ctx: AudioContext,
+    plan: Extract<AuditionPlan, { kind: "synthesized" }>,
+  ): Promise<AudioBuffer> {
+    const wasmModule = await loadWasmModule(this.wasmUrl);
+    if (this.phase.kind === "disposed") throw new Error("Auditioner disposed");
+    const wire = this.createDraft(plan.score).prepare().wire;
+    const worker = this.ensureWorker();
+    const id = ++this.nextRenderId;
+
+    const { left, right } = await new Promise<{ left: Float32Array; right: Float32Array }>((resolve, reject) => {
+      this.pendingRenders.set(id, { resolve, reject });
+      const request: AuditionRenderRequest = {
+        id,
+        wasmModule,
+        sampleRate: ctx.sampleRate,
+        wire,
+        cacheKey: plan.cacheKey,
+      };
+      worker.postMessage(request);
+    });
+
+    const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
+    buffer.getChannelData(0).set(left);
+    buffer.getChannelData(1).set(right);
+    return buffer;
   }
 
   private async loadBuffer(ctx: AudioContext, plan: AuditionPlan): Promise<AudioBuffer> {
@@ -97,46 +114,9 @@ export class SoundAuditioner {
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    let buffer: AudioBuffer;
-    switch (plan.kind) {
-      case "recorded":
-        buffer = await decodeRecordedSample(ctx, plan.name);
-        break;
-      case "synthesized": {
-        const wasm = await this.ensureWasm(ctx.sampleRate);
-        const wire = this.createDraft(plan.score).prepare().wire;
-        wasm.clear_playback_input();
-        for (let i = 0; i < wire.length; i++) wasm.push_playback_char(wire.charCodeAt(i));
-        if (wasm.player_restart_input() !== 0) {
-          throw new Error(`Could not prepare preview for ${plan.cacheKey}`);
-        }
-        wasm.player_play();
-
-        const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * ctx.sampleRate) / PREVIEW_BLOCK_SIZE));
-        const totalFrames = blocks * PREVIEW_BLOCK_SIZE;
-        buffer = ctx.createBuffer(2, totalFrames, ctx.sampleRate);
-        const left = buffer.getChannelData(0);
-        const right = buffer.getChannelData(1);
-
-        for (let b = 0; b < blocks; b++) {
-          wasm.process_scheduler_block();
-          const base = b * PREVIEW_BLOCK_SIZE;
-          for (let i = 0; i < PREVIEW_BLOCK_SIZE; i++) {
-            left[base + i] = wasm.scheduler_left_sample(i);
-            right[base + i] = wasm.scheduler_right_sample(i);
-          }
-        }
-
-        const fadeFrames = Math.min(totalFrames, Math.floor(PREVIEW_FADE_OUT_SECONDS * ctx.sampleRate));
-        const fadeStart = totalFrames - fadeFrames;
-        for (let i = 0; i < fadeFrames; i++) {
-          const scale = (fadeFrames - i) / fadeFrames;
-          left[fadeStart + i] *= scale;
-          right[fadeStart + i] *= scale;
-        }
-        break;
-      }
-    }
+    const buffer = plan.kind === "recorded"
+      ? await decodeRecordedSample(ctx, plan.name)
+      : await this.renderSynthesized(ctx, plan);
 
     this.cache.set(key, buffer);
     return buffer;
@@ -198,6 +178,11 @@ export class SoundAuditioner {
     const prev = this.phase;
     this.generation++;
     this.phase = { kind: "disposed" };
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    this.rejectAllPending(new Error("Auditioner disposed"));
     if (prev.kind === "ready") {
       this.stopActive(prev);
       if (prev.ctx.state !== "closed") {
@@ -205,6 +190,5 @@ export class SoundAuditioner {
       }
     }
     this.cache.clear();
-    this.wasmInstance = null;
   }
 }
