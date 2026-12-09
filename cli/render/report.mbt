@@ -98,10 +98,62 @@ fn level_text(level : Double) -> String {
 }
 
 ///|
-fn brightness_text(stats : Stats) -> String {
-  match stats.brightness {
+fn brightness_option_text(brightness : Double?) -> String {
+  match brightness {
     Some(hz) => hz.round().to_int().to_string()
     None => "-"
+  }
+}
+
+///|
+fn brightness_text(stats : Stats) -> String {
+  brightness_option_text(stats.brightness)
+}
+
+///|
+/// Spectral brightness of a layer across its active (audible) parts, avoiding
+/// dilution from silent parts or tail decay. Falls back to whole-render
+/// brightness when there are no parts or no audible part.
+fn layer_brightness(layer : Layer) -> Double? {
+  if layer.sections.is_empty() {
+    return layer.stats.brightness
+  }
+  let mut weighted = 0.0
+  let mut weight_sum = 0.0
+  for s in layer.sections {
+    if s.rms > SILENCE && s.brightness is Some(hz) {
+      let w = s.rms * s.frames.to_double()
+      weighted += hz * w
+      weight_sum += w
+    }
+  }
+  if weight_sum > 0.0 {
+    Some(weighted / weight_sum)
+  } else {
+    layer.stats.brightness
+  }
+}
+
+///|
+/// Note density of a layer across parts where it actually plays notes, avoiding
+/// dilution from silent parts or trailing reverb tail. Falls back to
+/// whole-render density when there are no parts.
+fn layer_notes_per_second(layer : Layer) -> Double {
+  if layer.sections.is_empty() {
+    return layer.stats.notes_per_second(RATE)
+  }
+  let mut active_onsets = 0
+  let mut active_frames = 0L
+  for s in layer.sections {
+    if s.onsets > 0 {
+      active_onsets += s.onsets
+      active_frames += s.frames.to_int64()
+    }
+  }
+  if active_frames > 0L {
+    active_onsets.to_double() * RATE.to_double() / active_frames.to_double()
+  } else {
+    0.0
   }
 }
 
@@ -184,8 +236,8 @@ pub fn Rendering::to_text(
         row(
           [
             layer.name,
-            brightness_text(layer.stats),
-            fixed(layer.stats.notes_per_second(RATE), 1),
+            brightness_option_text(layer_brightness(layer)),
+            fixed(layer_notes_per_second(layer), 1),
             level_text(layer.stats.rms),
             ..layer.sections.map(s => level_text(s.rms)),
           ],

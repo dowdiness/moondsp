@@ -129,6 +129,20 @@ pub fn RenderFailure::message(self : RenderFailure) -> String {
 }
 
 ///|
+priv struct SectionSpan {
+  part : String
+  name : String
+  start : Int32
+  end : Int32
+}
+
+///|
+priv struct OnsetCounts {
+  total : Int32
+  sections : FixedArray[Int32]
+}
+
+///|
 pub fn render(
   text : String,
   bank : Map[String, Bytes],
@@ -154,21 +168,30 @@ pub fn render(
     raise PastTransport(end_cycle)
   }
   let frames = end_frame + tail.frames
-  let (samples, onsets) = play(player, cue, frames)
-  let sections = sections_of(player, score, outline, samples, onsets)
+  let _ = @offline.Frames(frames) catch { _ => raise TooLong }
+  let spans = section_spans(player, score, outline, frames.to_int())
+  let (samples, onsets) = play(player, cue, frames, spans~)
+  let sections = spans.mapi((i, span) => {
+    part: span.part,
+    name: span.name,
+    start: span.start,
+    end: span.end,
+    stats: Stats::of(
+      samples[span.start * 2:span.end * 2],
+      onsets=onsets.sections[i],
+    ),
+  })
   let rendered_layers = if layers {
-    solo_layers(text, declarations, store, frames).map(layer => {
+    solo_layers(text, declarations, store, frames, spans~).map(layer => {
       let (name, layer_samples, layer_onsets) = layer
       {
         name,
-        stats: stats_between(
-          layer_samples,
-          layer_onsets,
-          0,
-          layer_samples.length() / 2,
-        ),
-        sections: sections.map(s => {
-          stats_between(layer_samples, layer_onsets, s.start, s.end)
+        stats: Stats::of(layer_samples[:], onsets=layer_onsets.total),
+        sections: spans.mapi((i, s) => {
+          Stats::of(
+            layer_samples[s.start * 2:s.end * 2],
+            onsets=layer_onsets.sections[i],
+          )
         }),
       }
     })
@@ -179,7 +202,7 @@ pub fn render(
     kind: score.kind(),
     bpm: score.bpm(),
     samples,
-    stats: stats_between(samples, onsets, 0, samples.length() / 2),
+    stats: Stats::of(samples[:], onsets=onsets.total),
     sections,
     layers: rendered_layers,
   })
@@ -201,7 +224,11 @@ pub fn Rendering::wav(self : Rendering) -> Bytes raise RenderFailure {
 fn sample_store(
   bank : Map[String, Bytes],
 ) -> @moondsp.SampleStore raise RenderFailure {
-  let recordings = @sounds.recorded().map(sample => {
+  let recorded = @sounds.recorded()
+  for sample in recorded {
+    guard bank.contains(sample.name()) else { raise MissingSample(sample) }
+  }
+  let recordings = recorded.map(sample => {
     guard bank.get(sample.name()) is Some(bytes) else {
       raise MissingSample(sample)
     }
@@ -249,42 +276,47 @@ fn player_with(store : @moondsp.SampleStore) -> @player.Player {
 }
 
 ///|
-fn stats_between(
-  samples : ReadOnlyArray[Double],
-  onsets : Array[Int32],
-  start : Int32,
-  end : Int32,
-) -> Stats {
-  Stats::of(
-    samples[start * 2:end * 2],
-    onsets=onsets.filter(at => at >= start && at < end).length(),
-  )
-}
-
-///|
 fn play(
   player : @player.Player,
   cue : @player.Cue,
   frames : Int64,
-) -> (ReadOnlyArray[Double], Array[Int32]) raise RenderFailure {
-  let onsets = []
-  player.observe_onsets(Some((at, _) => onsets.push(at.to_int())))
-  let frames = @offline.Frames(frames) catch { _ => raise TooLong }
-  let samples = @offline.render(cue, frames) catch {
-    error => raise Unplayable(error)
+  spans? : Array[SectionSpan] = [],
+) -> (ReadOnlyArray[Double], OnsetCounts) raise RenderFailure {
+  let frame_count = @offline.Frames(frames) catch { _ => raise TooLong }
+  let n = spans.length()
+  let starts = FixedArray::makei(n, i => spans[i].start.to_int64())
+  let ends = FixedArray::makei(n, i => spans[i].end.to_int64())
+  let section_counts = FixedArray::make(n, 0)
+  let total_count = FixedArray::make(1, 0)
+  player.observe_onsets(
+    Some((at, _) => {
+      if at >= 0L && at < frames {
+        total_count[0] += 1
+      }
+      for i in 0..<n {
+        if at >= starts[i] && at < ends[i] {
+          section_counts[i] += 1
+        }
+      }
+    }),
+  )
+  let samples = @offline.render(cue, frame_count) catch {
+    error => {
+      player.observe_onsets(None)
+      raise Unplayable(error)
+    }
   }
-  (samples, onsets)
+  player.observe_onsets(None)
+  (samples, { total: total_count[0], sections: section_counts })
 }
 
 ///|
-fn sections_of(
+fn section_spans(
   player : @player.Player,
   score : @player.Score,
   outline : Array[@mini.PartOutline],
-  samples : ReadOnlyArray[Double],
-  onsets : Array[Int32],
-) -> Array[Section] {
-  let frames = samples.length() / 2
+  frames : Int32,
+) -> Array[SectionSpan] {
   let at = (cycle : @time.Rational) => {
     match player.sample_at(score, cycle) {
       Some(frame) =>
@@ -292,18 +324,12 @@ fn sections_of(
       None => frames
     }
   }
-  let sections = []
+  let spans = []
   for part in outline {
     let start = at(part.span.begin)
     guard start < frames else { break }
     let end = at(part.span.end_)
-    sections.push({
-      part: part.name,
-      name: part.section,
-      start,
-      end,
-      stats: stats_between(samples, onsets, start, end),
-    })
+    spans.push({ part: part.name, name: part.section, start, end })
   }
-  sections
+  spans
 }

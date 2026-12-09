@@ -67,11 +67,22 @@ fn silence_declarations(
 }
 
 ///|
+fn has_signal(samples : ReadOnlyArray[Double]) -> Bool {
+  for x in samples {
+    if x != 0.0 {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn render_solo(
   source : String,
   store : @moondsp.SampleStore,
   frames : Int64,
-) -> (ReadOnlyArray[Double], Array[Int32]) raise RenderFailure {
+  spans? : Array[SectionSpan] = [],
+) -> (ReadOnlyArray[Double], OnsetCounts) raise RenderFailure {
   let p = player_with(store)
   let verdict = @check.check(source, p) catch {
     error => raise Unreadable(error)
@@ -83,7 +94,7 @@ fn render_solo(
         "silencing parsed let declarations was refused: \{refusal.message()}",
       )
   }
-  play(p, cue, frames)
+  play(p, cue, frames, spans~)
 }
 
 ///|
@@ -92,7 +103,8 @@ fn solo_layers(
   declarations : Array[@mini.LetDeclaration],
   store : @moondsp.SampleStore,
   frames : Int64,
-) -> Array[(String, ReadOnlyArray[Double], Array[Int32])] raise RenderFailure {
+  spans? : Array[SectionSpan] = [],
+) -> Array[(String, ReadOnlyArray[Double], OnsetCounts)] raise RenderFailure {
   guard !declarations.is_empty() else { return [] }
   let layers = declarations.map(decl => {
     let muted = muted_for_solo(declarations, decl.name)
@@ -100,6 +112,7 @@ fn solo_layers(
       silence_declarations(text, muted),
       store,
       frames,
+      spans~,
     )
     (decl.name, samples, onsets)
   })
@@ -107,8 +120,9 @@ fn solo_layers(
     silence_declarations(text, declarations),
     store,
     frames,
+    spans~,
   )
-  if Stats::of(rest[:], onsets=rest_onsets.length()).peak > 0.0 {
+  if has_signal(rest) {
     layers.push(("(rest)", rest, rest_onsets))
   }
   layers

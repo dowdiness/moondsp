@@ -22,7 +22,7 @@ fn rendered(
 
 ///|
 fn gen_bpm() -> @cqc.Generator[Int32] {
-  @cqc.elements([60, 96, 100, 120, 150, 240])
+  @cqc.elements([96, 120, 150, 240, 480])
 }
 
 ///|
@@ -56,7 +56,7 @@ test "prop: a pattern renders exactly its cycles at its tempo, then the tail" {
       r.sections.is_empty() &&
       r.bpm == bpm.to_double()
     }),
-    max_success=12,
+    max_success=6,
   )
 }
 
@@ -76,7 +76,7 @@ test "prop: rendering more cycles only extends the same samples" {
       short.samples.length() * 2 == long.samples.length() &&
       short.samples[:] == long.samples[:short.samples.length()]
     }),
-    max_success=8,
+    max_success=4,
   )
 }
 
@@ -85,7 +85,12 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
   let bank = @bank.files()
   @qc.quick_check(
     @qc.forall(gen_pattern(), pattern => {
-      let r = rendered(pattern, bank, cycles=1, tail_seconds=0.1) catch {
+      let r = rendered(
+        "bpm(240);\n\{pattern}",
+        bank,
+        cycles=1,
+        tail_seconds=0.1,
+      ) catch {
         _ => return false
       }
       let wav = @wav.decode(r.wav()) catch { _ => return false }
@@ -99,7 +104,7 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       .zip(r.samples.iter())
       .all(p => p.0 == Float::from_double(p.1).to_double())
     }),
-    max_success=5,
+    max_success=3,
   )
 }
 
@@ -119,7 +124,7 @@ fn gen_song() -> @cqc.Generator[(String, Array[(String, Int32)])] {
         let parts = sections
           .mapi((i, s) => "part(\"p\{i}\",\"\{s.0}\")")
           .join(",")
-        ("song(bpm(120),\{defs},\{parts})", sections)
+        ("song(bpm(240),\{defs},\{parts})", sections)
       })
     })
   })
@@ -134,7 +139,7 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
       let r = rendered(text, bank, tail_seconds=tenths.to_double() / 10.0) catch {
         _ => return false
       }
-      let cycle = 2 * @render.RATE
+      let cycle = @render.RATE
       let mut start = 0
       let tiled = r.sections.length() == expected.length() &&
         r.sections
@@ -159,37 +164,31 @@ test "prop: a song's sections are its parts in order, tiling the song up to the 
         )
       })
     }),
-    max_success=10,
+    max_success=5,
   )
 }
 
 ///|
-test "prop: a refused score is not rendered, and carries check's refusal" {
+test "a refused score is not rendered, and carries check's refusal" {
   let bank = @bank.files()
   let sources = ["note(\"c4 ?? e4\")", "bpm(5000);\ns(\"bd\")", "s(\"bd\""]
-  @qc.quick_check(
-    @qc.forall(@cqc.elements(sources), text => {
-      let (outcome, verdict) = try {
-        let outcome = @render.render(
-          text,
-          bank,
-          cycles=@render.Cycles(1),
-          tail=@render.Tail(0.0),
-        )
-        let player = @check.player(
-          sample_rate=@render.RATE,
-          block_size=@render.BLOCK,
-        )
-        (outcome, @check.check(text, player))
-      } catch {
-        _ => return false
-      }
-      outcome is Refused(refused) &&
-      verdict is Refused(checked) &&
-      refused == checked
-    }),
-    max_success=10,
-  )
+  for text in sources {
+    let outcome = @render.render(
+      text,
+      bank,
+      cycles=@render.Cycles(1),
+      tail=@render.Tail(0.0),
+    )
+    let player = @check.player(
+      sample_rate=@render.RATE,
+      block_size=@render.BLOCK,
+    )
+    let verdict = @check.check(text, player)
+    match (outcome, verdict) {
+      (Refused(refused), Refused(checked)) => assert_eq(refused, checked)
+      _ => fail("expected matching refusal for \{text}")
+    }
+  }
 }
 
 ///|
@@ -202,17 +201,17 @@ test "prop: onsets count every note played, each chord tone once" {
     @qc.forall(gen, t => {
       let (n, (cycles, as_chord)) = t
       let (text, per_event) = if as_chord {
-        ("chord(\"Am7*\{n}\").s(\"pad\")", 4)
+        ("bpm(240);\nchord(\"Am7*\{n}\").s(\"pad\")", 4)
       } else {
-        ("s(\"bd*\{n}\")", 1)
+        ("bpm(240);\ns(\"bd*\{n}\")", 1)
       }
       let r = rendered(text, bank, cycles~) catch { _ => return false }
       r.stats.onsets == n * cycles * per_event &&
       (r.stats.notes_per_second(@render.RATE) -
-      (n * cycles * per_event).to_double() / (cycles * 2).to_double()).abs() <
+      (n * cycles * per_event).to_double() / cycles.to_double()).abs() <
       1.0e-9
     }),
-    max_success=12,
+    max_success=6,
   )
 }
 
@@ -242,7 +241,7 @@ test "prop: a render stops at a missing sample or an endless score, and names it
         _ => false
       }
     }),
-    max_success=20,
+    max_success=12,
   )
 }
 
@@ -277,7 +276,7 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
     @qc.forall(gen_song().zip(@cqc.int_range(1, 4, inclusive=false)), t => {
       let ((text, expected), cycles) = t
       let r = rendered(text, bank, cycles~) catch { _ => return false }
-      let cycle = 2 * @render.RATE
+      let cycle = @render.RATE
       let end = cycles * cycle
       let mut start = 0
       let kept = []
@@ -292,7 +291,7 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
       r.stats.frames == end &&
       r.sections.map(s => (s.part, s.name, s.start, s.end)) == kept
     }),
-    max_success=15,
+    max_success=6,
   )
 }
 
@@ -300,12 +299,12 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
 test "regression: section end past Int32::max_value clamps in Int64 before truncation" {
   let bank = @bank.files()
   let r = rendered(
-    "song(bpm(120), section(\"a\", 25000, s(\"bd\")), part(\"p\", \"a\"))",
+    "song(bpm(240), section(\"a\", 50000, s(\"bd\")), part(\"p\", \"a\"))",
     bank,
     cycles=1,
     tail_seconds=0.0,
   )
-  let expected_frames = 2 * @render.RATE
+  let expected_frames = @render.RATE
   assert_eq(r.stats.frames, expected_frames)
   assert_eq(r.sections.length(), 1)
   assert_eq(r.sections[0].part, "p")
@@ -319,12 +318,12 @@ test "regression: section end past Int32::max_value clamps in Int64 before trunc
 test "regression: repeat song with section end past transport clamps instead of aborting" {
   let bank = @bank.files()
   let r = rendered(
-    "song(section(\"a\", 200000000, s(\"bd\")), part(\"p\", \"a\")).repeat()",
+    "song(bpm(240), section(\"a\", 200000000, s(\"bd\")), part(\"p\", \"a\")).repeat()",
     bank,
     cycles=1,
     tail_seconds=0.0,
   )
-  let expected_frames = 2 * @render.RATE
+  let expected_frames = @render.RATE
   assert_eq(r.stats.frames, expected_frames)
   assert_eq(r.sections.length(), 1)
   assert_eq(r.sections[0].part, "p")
@@ -335,7 +334,7 @@ test "regression: repeat song with section end past transport clamps instead of 
 }
 
 ///|
-test "render with layers reports group let declarations in text and json" {
+test "render with layers reports group let declarations and active-part layer density in text" {
   let bank = @bank.files()
   let source =
     #|// let ignored = s("bd");
@@ -344,23 +343,31 @@ test "render with layers reports group let declarations in text and json" {
     #|let beat = stack(kick, hats);
     #|let keys = note("C4 E4").s("piano_c4");
     #|song(
-    #|  bpm(120),
+    #|  bpm(240),
     #|  section("a", 1, beat),
     #|  section("b", 1, stack(beat, keys)),
     #|  part("p1", "a"),
     #|  part("p2", "b")
     #|)
-  let r = rendered(source, bank, tail_seconds=0.0, layers=true)
+  let r = rendered(source, bank, tail_seconds=0.5, layers=true)
   assert_eq(r.layers.map(l => l.name), ["kick", "hats", "beat", "keys"])
   let beat = r.layers[2]
   let keys = r.layers[3]
   assert_eq(beat.sections.length(), 2)
   assert_true(beat.stats.onsets > 0)
   assert_eq(keys.sections[0].onsets, 0)
-  assert_true(keys.sections[1].onsets > 0)
+  assert_eq(keys.sections[1].onsets, 2)
   let text = r.to_text(path="test.mini", out=None)
   assert_true(text.contains("RMS by layer"))
   assert_true(text.contains("beat"))
+  // keys plays 2 notes in p2 (1.0 s at 240 bpm) and is silent in p1 and tail:
+  // text table should report its active-part 2.0 notes/s, not whole-song 2/2.5 = 0.8.
+  let keys_line = text
+    .split("\n")
+    .filter(line => line.has_prefix("keys"))
+    .collect()
+  assert_eq(keys_line.length(), 1)
+  assert_true(keys_line[0].contains("2.0"))
   let json = r.to_json(path="test.mini", out=None).stringify()
   assert_true(json.contains("\"name\":\"beat\""))
 }

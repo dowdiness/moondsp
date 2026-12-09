@@ -5,6 +5,21 @@ const SILENCE : Double = 1.0 / 32768.0
 const WINDOW : Int32 = 2048
 
 ///|
+let hann_window : FixedArray[Double] = FixedArray::makei(WINDOW, i => {
+  0.5 - 0.5 * @math.cos(2.0 * @math.PI * i.to_double() / WINDOW.to_double())
+})
+
+///|
+let fft_cos : FixedArray[Double] = FixedArray::makei(WINDOW / 2, k => {
+  @math.cos(-2.0 * @math.PI * k.to_double() / WINDOW.to_double())
+})
+
+///|
+let fft_sin : FixedArray[Double] = FixedArray::makei(WINDOW / 2, k => {
+  @math.sin(-2.0 * @math.PI * k.to_double() / WINDOW.to_double())
+})
+
+///|
 #derive(Eq, @debug.Debug)
 pub(all) struct Stats {
   frames : Int32
@@ -75,30 +90,29 @@ pub fn dbfs(level : Double) -> Double? {
 ///|
 fn centroid(stereo : ArrayView[Double]) -> Double? {
   let frames = stereo.length() / 2
-  let window = FixedArray::makei(WINDOW, i => {
-    0.5 - 0.5 * @math.cos(2.0 * @math.PI * i.to_double() / WINDOW.to_double())
-  })
-  let cos = FixedArray::makei(WINDOW / 2, k => {
-    @math.cos(-2.0 * @math.PI * k.to_double() / WINDOW.to_double())
-  })
-  let sin = FixedArray::makei(WINDOW / 2, k => {
-    @math.sin(-2.0 * @math.PI * k.to_double() / WINDOW.to_double())
-  })
   let re = FixedArray::make(WINDOW, 0.0)
   let im = FixedArray::make(WINDOW, 0.0)
   let mut weighted = 0.0
   let mut total = 0.0
   for start = 0; start < frames; start = start + WINDOW {
+    let mut nonzero = false
     for i in 0..<WINDOW {
       let frame = start + i
-      re[i] = if frame < frames {
-        (stereo[frame * 2] + stereo[frame * 2 + 1]) * 0.5 * window[i]
+      let sample = if frame < frames {
+        (stereo[frame * 2] + stereo[frame * 2 + 1]) * 0.5 * hann_window[i]
       } else {
         0.0
       }
+      if sample != 0.0 {
+        nonzero = true
+      }
+      re[i] = sample
       im[i] = 0.0
     }
-    fft(re, im, cos, sin)
+    if !nonzero {
+      continue
+    }
+    fft(re, im, fft_cos, fft_sin)
     for bin in 1..<=(WINDOW / 2) {
       let magnitude = (re[bin] * re[bin] + im[bin] * im[bin]).sqrt()
       weighted += magnitude * bin.to_double()
