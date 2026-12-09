@@ -36,6 +36,8 @@ Open **[Playground](https://moondsp.koji-ishimoto.workers.dev/)** and press `Ctr
 
 ### From source
 
+The Live workspace requires Node.js 22.12 or newer.
+
 ```bash
 npm --prefix web/live ci
 npm --prefix web/live run dev
