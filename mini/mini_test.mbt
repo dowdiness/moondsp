@@ -1074,7 +1074,6 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
   let old = draft_snapshot(draft).query(draft_arc())[0].origin()
   let padding = " ".repeat(8192)
   edit_draft(draft, 0, 0, padding)
-  assert_true(draft.state().tracking() is TrackingUnavailable)
   assert_true(
     draft.state().diagnostic().map(diagnostic => diagnostic.problem())
     is Some(OverLimit(Length)),
@@ -1107,7 +1106,6 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   let old = draft_snapshot(draft).query(draft_arc())[0].origin()
   let text = "bpm(72); song(section(\"intro\",1,s(\"bd\")),part(\"intro1\",\"intro\")).repeat()"
   edit_draft(draft, 0, draft.state().text().length(), text)
-  assert_true(draft.state().tracking() is Song)
   guard draft.prepare_playback() is Ok(input) else {
     fail("valid song preparation failed")
   }
@@ -1117,19 +1115,28 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
     fail("expected tracked song")
   }
   assert_true(repeating)
+  let song_origin = song.occurrences()[0].section().layers()[0]
+  .content()
+  .query(draft_arc())[0].origin()
+  assert_true(song_origin.atom().epoch() != old.atom().epoch())
+  assert_true(draft.locate_origin(song_origin) is Located(_, _))
   assert_eq(
     drum_of(song.entries()[0].body().query(draft_arc())[0].value),
     Some("bd"),
   )
   assert_true(draft.locate_origin(old) is Unavailable(SourceReset))
   edit_draft(draft, 0, text.length(), "/*")
-  assert_true(draft.state().tracking() is Song)
+  // An unparsable edit keeps the current song epoch instead of resetting it.
+  assert_true(draft.locate_origin(song_origin) is Unavailable(AtomRetired))
   assert_true(draft.prepare_playback() is Err(_))
   edit_draft(draft, 0, 2, "note(\"60\")")
-  assert_true(
-    draft_snapshot(draft).query(draft_arc())[0].origin().atom().epoch() !=
-    old.atom().epoch(),
-  )
+  assert_true(draft.locate_origin(song_origin) is Unavailable(SourceReset))
+  let recovered_epoch = draft_snapshot(draft).query(draft_arc())[0]
+    .origin()
+    .atom()
+    .epoch()
+  assert_true(recovered_epoch != old.atom().epoch())
+  assert_true(recovered_epoch != song_origin.atom().epoch())
   let text = @mini.PlaybackInput::text("note(\"62\")")
   guard text.lower() is Pattern(snapshot) else {
     fail("text input must compile to a pattern")

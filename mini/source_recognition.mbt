@@ -66,6 +66,7 @@ fn RecognizedReference::RecognizedReference(
 }
 
 ///|
+#derive(Eq)
 priv enum MiniSourceMode {
   Pattern
   Song
