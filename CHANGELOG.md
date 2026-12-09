@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `@pattern.GateFraction`, `Pat::gate`, `PatternDoc::gate`, and
+  `PatternDocNode::Gate` are removed (#515): mini `.gate(n)` now lowers to
+  `@control.Control::GateRatio` and scales note-off timing in the scheduler,
+  so arbitrary decimal gates (e.g., `.gate(0.88)`) no longer inflate rational
+  `TimeSpan` denominators or `QueryCost.magnitude`. `ExpansionDetail` gains
+  `layer : String?` and `ExpansionMetric` aliases `@pattern.QueryCostMetric`.
 - The native bridge accessors `mb_engine_left_sample` and `mb_engine_right_sample`
   now return C `float`. Rebuild native callers against `moondsp_clap_moonbit.h`;
   the symbol names have not changed. The browser `tick` return ABI is unchanged.
@@ -1094,6 +1100,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Query expansion limit diagnostics now report the offending `let` layer
+  name or user stack branch (`in layer "..."` / `in layer #N`) when a
+  pattern or song section exceeds the expansion limit (#515).
 - Stopped advancing `PatternScheduler`'s transport clock once a finite song
   reaches its end and all active notes have finished gating off, preventing idle
   `Ended` playback from exhausting the clock (#446).

@@ -20,7 +20,7 @@ fn modelled_domain(control : @control.Control, value : Double) -> Bool {
     Attack | Decay | Hold | Release =>
       value >= 0.0 && value <= @control.MAX_SECONDS
     DelayFeedback => value >= 0.0 && value <= 0.95
-    Room | Delay | Begin | End | Sustain | Velocity =>
+    Room | Delay | Begin | End | Sustain | Velocity | GateRatio =>
       value >= 0.0 && value <= 1.0
     Gate => value == 0.0 || value == 1.0
     SampleNumber => finite && value >= 0.0 && value == value.floor()
@@ -78,6 +78,7 @@ test "onset-fixed controls do not follow; the rest follow" {
       | SampleNumber
       | Gate
       | Velocity
+      | GateRatio
       | DelayTime
       | DelayFeedback)
     assert_eq(control.follows(), !fixed, msg=control.name())

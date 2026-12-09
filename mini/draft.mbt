@@ -702,13 +702,13 @@ pub fn PlaybackInput::lower(
 fn PlaySource::lower(self : PlaySource) -> CompiledMaterial raise SourceProblem {
   match self.body() {
     Pattern(doc) => {
-      check_doc_lowerable(doc)
+      check_doc_lowerable(doc, self.layers)
       Pattern(doc.lower_tracked() catch { error => raise lowering(error) })
     }
     Arrangement(song, repeat) =>
       Song(
         song.map(doc => {
-          check_doc_lowerable(doc)
+          check_doc_lowerable(doc, self.layers)
           doc.lower_tracked() catch {
             error => raise lowering(error)
           }

@@ -88,7 +88,7 @@ pub fn parse_song(
     )
   }
   let song = parsed.song.map(doc => {
-    check_doc_lowerable(doc)
+    check_doc_lowerable(doc, builder.layers)
     doc.lower() catch {
       error => raise lowering(error)
     }
@@ -144,6 +144,7 @@ fn Parser::parse_song_body(
           measured: None,
           limit: PLAYBACK_MAGNITUDE_LIMIT,
           section: Some(spec.section_name),
+          layer: None,
         }),
       )
     }
@@ -189,6 +190,7 @@ fn Parser::parse_song_body(
             measured: None,
             limit: PLAYBACK_MAGNITUDE_LIMIT,
             section: Some(fill.section_name),
+            layer: None,
           }),
         )
       }
@@ -540,6 +542,7 @@ fn[C] song_of(
           measured: None,
           limit: PLAYBACK_MAGNITUDE_LIMIT,
           section: None,
+          layer: None,
         }),
       )
   }

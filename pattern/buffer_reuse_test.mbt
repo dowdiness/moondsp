@@ -205,7 +205,6 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
   let fast2 = @pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap()
   let slow3 = @pattern.TimeScale::new(@time.Rational(3L, 1L)).unwrap()
   let euclid38 = @pattern.EuclidRhythm::new(pulses=3, steps=8, rotation=1).unwrap()
-  let gate_half = @pattern.GateFraction::new(@time.Rational(1L, 2L)).unwrap()
   let deg35 = @pattern.Probability::new(0.35).unwrap()
   let every2 = @pattern.CycleCount::new(2).unwrap()
   let weighted_slots = @pattern.WeightedSlots::new([
@@ -214,9 +213,7 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
     (@pattern.control(@control.Control::Note, 67.0), 1),
   ]).unwrap()
 
-  let melody = @pattern.sequence_weighted(weighted_slots)
-    .gate(gate_half)
-    .jux(p => p.rev())
+  let melody = @pattern.sequence_weighted(weighted_slots).jux(p => p.rev())
   let pulse = @pattern.control(@control.Control::Note, 36.0)
     .euclid(euclid38)
     .degrade_by(deg35, seed=7)
@@ -308,10 +305,6 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     .euclid(
       id=pid("euc"),
       rhythm=@pattern.EuclidRhythm::new(pulses=3, steps=4).unwrap(),
-    )
-    .gate(
-      id=pid("gate"),
-      factor=@pattern.GateFraction::new(@time.Rational(3L, 4L)).unwrap(),
     )
     .degrade_by(
       id=pid("deg"),

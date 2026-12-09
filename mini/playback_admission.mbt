@@ -78,16 +78,42 @@ fn pick_worse(
 }
 
 ///|
+fn culprit_layer(
+  doc : ScoreDoc,
+  layers : LayerIndex,
+  metric : @pattern.QueryCostMetric,
+  width : Double,
+) -> String? {
+  match doc.cost_culprit(metric, width) {
+    Some(Reference(id)) => layers.binding_names.get(id.value())
+    Some(StackBranch(stack_id, index)) =>
+      if layers.user_stacks.contains(stack_id.value()) {
+        Some("#\{index}")
+      } else {
+        None
+      }
+    None => None
+  }
+}
+
+///|
 fn check_bound(
   current : (Double, ExpansionDetail)?,
   metric : ExpansionMetric,
   measured : Double,
   limit : Double,
   section : String?,
+  layer~ : String? = None,
 ) -> (Double, ExpansionDetail)? {
   if !(measured <= limit) {
     let measured_opt = if measured.is_nan() { None } else { Some(measured) }
-    pick_worse(current, { metric, measured: measured_opt, limit, section, })
+    pick_worse(current, {
+      metric,
+      measured: measured_opt,
+      limit,
+      section,
+      layer,
+    })
   } else {
     current
   }
@@ -142,10 +168,12 @@ fn doc_lowerable(doc : ScoreDoc) -> Bool {
 /// lowering.
 fn check_doc_lowerable(
   doc : ScoreDoc,
+  layers : LayerIndex,
   section~ : String? = None,
 ) -> Unit raise SourceProblem {
   if query_excess(doc.query_cost(0.0), section~) is Some(detail) {
-    raise OverLimit(PatternExpansion(detail))
+    let layer = culprit_layer(doc, layers, detail.metric, 0.0)
+    raise OverLimit(PatternExpansion({ ..detail, layer, }))
   }
 }
 
@@ -213,10 +241,17 @@ fn PlaySource::admit(
   match self.body {
     Pattern(doc) =>
       if block_excess(doc.query_cost(width)) is Some(detail) {
-        raise OverLimit(PatternExpansion(detail))
+        let layer = culprit_layer(doc, self.layers, detail.metric, width)
+        raise OverLimit(PatternExpansion({ ..detail, layer, }))
       }
     Arrangement(song, repeating) =>
-      admit_arrangement(song, self.outline, repeating, window.span())
+      admit_arrangement(
+        song,
+        self.outline,
+        self.layers,
+        repeating,
+        window.span(),
+      )
   }
   let material : AdmittedMaterial = match self.lower() {
     Pattern(snapshot) => {
@@ -249,6 +284,8 @@ priv struct OccurrenceCost {
   work : Double
   depth : Int32
   magnitude : Double
+  /// The section layer with the highest magnitude (for refusal diagnostics).
+  heaviest_doc : ScoreDoc?
 }
 
 ///|
@@ -459,6 +496,7 @@ fn exact_arrangement_peak(
 fn admit_arrangement(
   song : @song.Song[ScoreDoc],
   outline : Array[PartOutline],
+  layers : LayerIndex,
   repeating : Bool,
   window_span : @time.Rational,
 ) -> Unit raise SourceProblem {
@@ -479,6 +517,7 @@ fn admit_arrangement(
         measured: None,
         limit: PLAYBACK_MAGNITUDE_LIMIT,
         section: None,
+        layer: None,
       }),
     )
   }
@@ -494,6 +533,7 @@ fn admit_arrangement(
         measured: Some(duration_scale),
         limit: PLAYBACK_MAGNITUDE_LIMIT,
         section: None,
+        layer: None,
       }),
     )
   }
@@ -524,6 +564,7 @@ fn admit_arrangement(
           measured: None,
           limit: PLAYBACK_MAGNITUDE_LIMIT,
           section: section_name,
+          layer: None,
         }),
       )
     }
@@ -536,6 +577,7 @@ fn admit_arrangement(
           measured: None,
           limit: PLAYBACK_MAGNITUDE_LIMIT,
           section: section_name,
+          layer: None,
         }),
       )
     }
@@ -546,6 +588,7 @@ fn admit_arrangement(
           measured: Some(next_lcm.to_double()),
           limit: PLAYBACK_MAGNITUDE_LIMIT,
           section: section_name,
+          layer: None,
         }),
       )
     }
@@ -570,6 +613,7 @@ fn admit_arrangement(
           measured: Some(timing_growth),
           limit: PLAYBACK_MAGNITUDE_LIMIT,
           section: section_name,
+          layer: None,
         }),
       )
     }
@@ -577,26 +621,34 @@ fn admit_arrangement(
     let mut occ_work = 0.0
     let mut occ_depth = 0
     let mut occ_magnitude = 1.0
+    let mut heaviest_doc : ScoreDoc? = None
     for layer in occurrence.section().layers() {
-      let cost = layer.content().query_cost(width)
+      let content = layer.content()
+      let cost = content.query_cost(width)
       if block_excess(cost, section=section_name) is Some(detail) {
-        raise OverLimit(PatternExpansion(detail))
+        let culprit = culprit_layer(content, layers, detail.metric, width)
+        raise OverLimit(PatternExpansion({ ..detail, layer: culprit, }))
       }
       let layer_magnitude = cost.magnitude * rate_growth * position_growth
       guard layer_magnitude <= PLAYBACK_MAGNITUDE_LIMIT else {
+        let culprit = culprit_layer(content, layers, Magnitude, width)
         raise OverLimit(
           ArrangementExpansion({
             metric: Magnitude,
             measured: Some(layer_magnitude),
             limit: PLAYBACK_MAGNITUDE_LIMIT,
             section: section_name,
+            layer: culprit,
           }),
         )
       }
       occ_events += cost.events
       occ_work += cost.work
       occ_depth = occ_depth.max(cost.depth)
-      occ_magnitude = occ_magnitude.max(cost.magnitude)
+      if heaviest_doc is None || !(cost.magnitude <= occ_magnitude) {
+        occ_magnitude = occ_magnitude.max(cost.magnitude)
+        heaviest_doc = Some(content)
+      }
     }
     occ_costs.push({
       section_name,
@@ -606,6 +658,7 @@ fn admit_arrangement(
       work: occ_work,
       depth: occ_depth,
       magnitude: occ_magnitude,
+      heaviest_doc,
     })
     minimum_length = minimum_length.min(length.to_double())
     let mut overlap = 0
@@ -631,6 +684,7 @@ fn admit_arrangement(
         measured: Some(arrangement_growth),
         limit: PLAYBACK_MAGNITUDE_LIMIT,
         section: None,
+        layer: None,
       }),
     )
   }
@@ -721,15 +775,37 @@ fn admit_arrangement(
     }
   }
   for entry in occ_costs {
-    worst = check_bound(
-      worst,
-      Magnitude,
-      entry.magnitude * arrangement_growth,
-      PLAYBACK_MAGNITUDE_LIMIT,
-      entry.section_name,
-    )
+    let measured = entry.magnitude * arrangement_growth
+    if !(measured <= PLAYBACK_MAGNITUDE_LIMIT) {
+      let culprit = match entry.heaviest_doc {
+        Some(doc) => culprit_layer(doc, layers, Magnitude, width)
+        None => None
+      }
+      worst = check_bound(
+        worst,
+        Magnitude,
+        measured,
+        PLAYBACK_MAGNITUDE_LIMIT,
+        entry.section_name,
+        layer=culprit,
+      )
+    }
   }
   if worst is Some((_, detail)) {
-    raise OverLimit(ArrangementExpansion(detail))
+    let resolved_layer = match (detail.layer, detail.section) {
+      (Some(_), _) => detail.layer
+      (None, Some(sec)) => {
+        let mut found : String? = None
+        for entry in occ_costs {
+          if entry.section_name == Some(sec) && entry.heaviest_doc is Some(doc) {
+            found = culprit_layer(doc, layers, detail.metric, width)
+            break
+          }
+        }
+        found
+      }
+      (None, None) => None
+    }
+    raise OverLimit(ArrangementExpansion({ ..detail, layer: resolved_layer, }))
   }
 }

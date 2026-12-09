@@ -62,6 +62,9 @@ fn expansion_problem_json(
   if detail.section is Some(section) {
     fields["section"] = Json::string(section)
   }
+  if detail.layer is Some(layer) {
+    fields["layer"] = Json::string(layer)
+  }
   fields["message"] = message
   Json::object(fields)
 }

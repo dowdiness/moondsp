@@ -589,6 +589,7 @@ test "ExpansionDetail formatting handles NaN, Inf, zero limits, and extreme boun
       measured: Some(nan),
       limit: 256.0,
       section: None,
+      layer: None,
     }),
   )
   assert_true(!nan_problem.message().contains("0.0x"))
@@ -717,6 +718,7 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
       work: 1000.0,
       depth: 4,
       magnitude: 1.0,
+      heaviest_doc: None,
     },
     {
       section_name: Some("b"),
@@ -726,6 +728,7 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
       work: 1000.0,
       depth: 4,
       magnitude: 1.0,
+      heaviest_doc: None,
     },
   ]
   guard exact_arrangement_peak(separated, @time.Rational::from_int(3), false, w)
@@ -744,6 +747,7 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
     work: 50.0,
     depth: 4,
     magnitude: 1.0,
+    heaviest_doc: None,
   })
   guard exact_arrangement_peak(
       many,
@@ -756,4 +760,134 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
   }
   assert_eq(many_events, 20.0)
   assert_eq(many_work, 100.0)
+}
+
+///|
+test "issue 515: arbitrary decimal .gate(...) never inflates time precision" {
+  let window = calibrated_window()
+  let base_doc = parse_doc("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)").unwrap()
+  let base_magnitude = base_doc.query_cost(window.span().to_double()).magnitude
+  for ratio in ["0.88", "0.65", "0.123456"] {
+    let gated_doc = parse_doc(
+      "note(\"C4@4 D4@4 E4@4 F4@4\").slow(8).gate(\{ratio})",
+    ).unwrap()
+    assert_eq(
+      gated_doc.query_cost(window.span().to_double()).magnitude,
+      base_magnitude,
+    )
+    let source =
+      #|let beat = s("bd ~ sd ~") + s("hh*8").gain(0.25);
+      #|let melody = note("C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4 C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4")
+      #|  .slow(8)
+      #|  .lpf(sine.range(400, 2000).slow(8))
+      #|  .gain(sine.range(0.5, 1.0).slow(8))
+      #|  .pan(sine.range(-0.5, 0.5).slow(16))
+      $|  .gate(\{ratio});
+      #|song(
+      #|  section("glitch_bloom", 8, beat + melody),
+      #|  part("p1", "glitch_bloom")
+      #|)
+    assert_true(parse_play_source(source, query_window=window) is Ok(_))
+  }
+}
+
+///|
+test "issue 515: time-precision and expansion refusals identify the offending layer" {
+  let window = calibrated_window()
+
+  // 1. Named let layer inside a stacked section exceeding time precision.
+  let stacked_section =
+    #|let beat = s("bd ~ sd ~");
+    #|let bass = note("C2 G1").slow(2);
+    #|let melody = note("C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4 C4@4 D4@4 E4@4 F4@4 G4@4 A4@4 B4@4 C5@4")
+    #|  .slow(8)
+    #|  .lpf(sine.range(400, 2000).slow(8))
+    #|  .gain(sine.range(0.5, 1.0).slow(8))
+    #|  .pan(sine.range(-0.5, 0.5).slow(16))
+    #|  .fast(1.37);
+    #|song(
+    #|  section("glitch_bloom", 8, beat + bass + melody),
+    #|  part("p1", "glitch_bloom")
+    #|)
+  guard parse_play_source(stacked_section, query_window=window)
+    is Err(OverLimit(PatternExpansion(detail)) as problem) else {
+    fail("expected PatternExpansion for over-precision melody layer")
+  }
+  assert_eq(detail.metric, Magnitude)
+  assert_eq(detail.section, Some("glitch_bloom"))
+  assert_eq(detail.layer, Some("melody"))
+  let msg = problem.message()
+  assert_true(
+    msg.contains(
+      "section \"glitch_bloom\" (layer \"melody\") exceeds the query expansion limit (time precision: ",
+    ),
+  )
+
+  // 2. Mix wrapper (`let mix = (beat + melody).gain(0.8);`) delegates to `melody`.
+  let wrapped_mix =
+    #|let beat = s("bd ~ sd ~");
+    #|let melody = note("C4/1000000000/1000000000");
+    #|let mix = (beat + melody).gain(0.8);
+    #|song(
+    #|  section("glitch_bloom", 8, mix),
+    #|  part("p1", "glitch_bloom")
+    #|)
+  guard parse_play_source(wrapped_mix, query_window=window)
+    is Err(OverLimit(PatternExpansion(mix_detail))) else {
+    fail("expected PatternExpansion for wrapped mix")
+  }
+  assert_eq(mix_detail.section, Some("glitch_bloom"))
+  assert_eq(mix_detail.layer, Some("melody"))
+
+  // 3. Transform on an innocent motif blames the outer layer (`melody`), not `motif`.
+  let transformed_motif =
+    #|let beat = s("bd ~ sd ~");
+    #|let motif = note("C4 D4");
+    #|let melody = motif.slow(8).fast(10000000);
+    #|song(
+    #|  section("glitch_bloom", 8, beat + melody),
+    #|  part("p1", "glitch_bloom")
+    #|)
+  guard parse_play_source(transformed_motif, query_window=window)
+    is Err(OverLimit(PatternExpansion(motif_detail))) else {
+    fail("expected PatternExpansion for transformed motif")
+  }
+  assert_eq(motif_detail.layer, Some("melody"))
+
+  // 4. Unnamed stacked layers report 1-based `#N`.
+  let unnamed_stack =
+    #|$: s("bd ~ sd ~")
+    #|$: note("C4/1000000000/1000000000")
+  guard parse_play_source(unnamed_stack, query_window=window)
+    is Err(OverLimit(PatternExpansion(stack_detail)) as stack_problem) else {
+    fail("expected PatternExpansion for unnamed stack")
+  }
+  assert_eq(stack_detail.section, None)
+  assert_eq(stack_detail.layer, Some("#2"))
+  assert_true(
+    stack_problem
+    .message()
+    .contains("layer #2 exceeds the query expansion limit (time precision: "),
+  )
+
+  // 5. Standalone chord (internal note stack, not a user stack) leaves layer as None.
+  guard parse_play_source(
+      "chord(\"Cmaj7\").slow(100000000)",
+      query_window=window,
+    )
+    is Err(OverLimit(PatternExpansion(chord_detail))) else {
+    fail("expected PatternExpansion for standalone chord")
+  }
+  assert_eq(chord_detail.layer, None)
+
+  // 6. Named chord layer still reports its let binding name, not `#1`.
+  let named_chord =
+    #|let beat = s("bd");
+    #|let pad = chord("Cmaj7").slow(100000000);
+    #|beat + pad
+  guard parse_play_source(named_chord, query_window=window)
+    is Err(OverLimit(PatternExpansion(pad_detail))) else {
+    fail("expected PatternExpansion for named chord layer")
+  }
+  assert_eq(pad_detail.layer, Some("pad"))
 }
