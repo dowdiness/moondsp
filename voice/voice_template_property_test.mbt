@@ -673,7 +673,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     ctx,
     max_voices=1,
   )
-  let reference = @graph.Dsp::compile(
+  let reference = @graph.AudioPatch::compile(
     @graph.BoundTemplate::of(graph, ([] : Array[@graph.ControlBinding[Int32]])),
     ctx,
   )

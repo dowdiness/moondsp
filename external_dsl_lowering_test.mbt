@@ -56,12 +56,12 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
     fixture.bindings,
   )
   @debug.assert_eq(template.bindings().length(), 2)
-  let compiled = @moondsp.Dsp::compile(template, context)
+  let compiled = @moondsp.AudioPatch::compile(template, context)
   assert_true(
-    compiled.set_all(
+    compiled.apply(
       staged(key => compiled.slot(key), [("freq", 660.0), ("gain", 0.25)]),
     )
-    is None,
+    is Applied,
   )
   compiled.process(context)
   assert_true(compiled.left().all(fn(sample) { sample.is_finite() }))
@@ -82,7 +82,7 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let last_good = @moondsp.Dsp::compile(
+  let last_good = @moondsp.AudioPatch::compile(
     keyed(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([
@@ -110,8 +110,9 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     ]),
   )
   let template = keyed(current_template, [])
-  match (Ok(@moondsp.Dsp::compile(template, context)) catch { e => Err(e) }) {
-    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
+  match
+    (Ok(@moondsp.AudioPatch::compile(template, context)) catch { e => Err(e) }) {
+    Err(@moondsp.PatchCompileError::InvalidParamValue(node, kind, param, value)) => {
       @debug.assert_eq(node, "lpf")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.GraphParam::Cutoff)

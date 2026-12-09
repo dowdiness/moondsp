@@ -6,7 +6,7 @@ fn compile_raw(
   names : FixedArray[String],
   context : DspContext,
   channels : Channels,
-) -> CompiledGraph raise GraphCompileError {
+) -> CompiledGraph raise PatchCompileError {
   build_graph_program(nodes, names, context, channels~).instantiate()
 }
 

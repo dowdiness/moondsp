@@ -25,12 +25,12 @@ fn gain_binding() -> Array[@graph.ControlBinding[String]] {
 fn staged(
   template : @graph.BoundTemplate[String],
   controls : Array[(String, Double)],
-) -> @graph.ControlBatch[String] {
-  let batch = @graph.ControlBatch(controls.length()) catch {
+) -> @graph.ControlUpdate[String] {
+  let batch = @graph.ControlUpdate(controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
-    batch.push(template.slot(control.0).unwrap(), control.1)
+    batch.set(template.slot(control.0).unwrap(), control.1)
   }
   batch
 }
@@ -231,13 +231,13 @@ test "mounted control batches are atomic and lifecycle-aware" {
   let engine = @engine.GraphEngine::GraphEngine(ctx)
   let template = bound(patch(440.0), bindings=gain_binding())
   let sound = engine.mount(template)
-  let rejected = sound.set_all(
+  let rejected = sound.apply(
     staged(template, [("gain", 0.2), ("gain", 0.0 / 0.0)]),
   )
-  guard rejected is Some(@graph.GraphControlError::InvalidParamValue) &&
+  guard rejected is @graph.ControlStatus::InvalidParamValue &&
     sound.last_rejection()
     is Some(
-      @graph.GraphRejection::InvalidParamValue("gain", _, _, _, entry=Some(1)),
+      @graph.PatchRejection::InvalidParamValue("gain", _, _, _, entry=Some(1)),
     ) else {
     fail("expected atomic control rejection")
   }
@@ -252,7 +252,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   )
   sound.unmount()
   let after_unmount = try {
-    ignore(sound.set_all(staged(template, [("gain", 0.2)])))
+    ignore(sound.apply(staged(template, [("gain", 0.2)])))
     None
   } catch {
     error => Some(error)
@@ -262,7 +262,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   }
   engine.close()
   let after_close = try {
-    ignore(other.set_all(staged(template, [("gain", 0.2)])))
+    ignore(other.apply(staged(template, [("gain", 0.2)])))
     None
   } catch {
     error => Some(error)
@@ -384,19 +384,19 @@ test "public controls reject orphan targets atomically without changing defaults
     ],
   )
   let sound = engine.mount(template)
-  let rejected = sound.set_all(
+  let rejected = sound.apply(
     staged(template, [("gate", 1.0), ("gain", 0.0), ("gate", 0.5)]),
   )
-  guard rejected is Some(@graph.GraphControlError::InvalidGateValue) &&
+  guard rejected is @graph.ControlStatus::InvalidGateValue &&
     sound.last_rejection()
-    is Some(@graph.GraphRejection::InvalidGateValue("gate", _, entry=Some(2))) else {
+    is Some(@graph.PatchRejection::InvalidGateValue("gate", _, entry=Some(2))) else {
     fail("expected atomic gate rejection")
   }
   sound.play()
   let output = ctx.make_buffer()
   engine.process(output)
   assert_true(output.all(x => x == 0.0))
-  assert_true(sound.set_all(staged(template, [("gate", 1.0)])) is None)
+  assert_true(sound.apply(staged(template, [("gate", 1.0)])) is Applied)
   engine.process(output)
   // Validation changed neither the gate nor the compile-time gain of 0.1.
   for i in 8..<128 {

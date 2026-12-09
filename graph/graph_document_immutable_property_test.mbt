@@ -112,8 +112,8 @@ fn topology_edits(
   prefix : String,
   inserted : Array[String],
   count : Ref[Int32],
-) -> Array[@graph.GraphTopologyEdit] {
-  let edits : Array[@graph.GraphTopologyEdit] = []
+) -> Array[@graph.PatchEdit] {
+  let edits : Array[@graph.PatchEdit] = []
   for _ in 0..<(1 + gen.next(3)) {
     match gen.next(8) {
       0 | 1 | 2 =>
@@ -123,15 +123,12 @@ fn topology_edits(
         let name = "\{prefix}\{count.val}"
         inserted.push(name)
         edits.push(
-          Insert(
-            name,
-            @graph.DspNode::oscillator(Sine, gen.between(50.0, 800.0)),
-          ),
+          Add(name, @graph.DspNode::oscillator(Sine, gen.between(50.0, 800.0))),
         )
       }
       5 | 6 if inserted.length() > 0 =>
-        edits.push(Delete(inserted[gen.next(inserted.length())]))
-      _ => edits.push(Delete("ghost"))
+        edits.push(Remove(inserted[gen.next(inserted.length())]))
+      _ => edits.push(Remove("ghost"))
     }
   }
   edits
@@ -180,7 +177,11 @@ fn use_document(
   let bindings = ctl_bindings(view.document)
   let keys = bindings.map(binding => binding.key)
   let template = @graph.BoundTemplate::of(view.used, bindings)
-  let dsp = @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo))
+  let dsp = @graph.AudioPatch::compile(
+    template,
+    ctx,
+    channels=rig_channels(stereo),
+  )
   drive_rig(gen, case, dsp_rig(dsp, ctx), keys, () => {
     if gen.next(2) == 0 {
       ignore(
@@ -189,7 +190,7 @@ fn use_document(
         ),
       )
     } else {
-      dsp.reset_runtime_state()
+      dsp.reset()
     }
   })
   let fade = if gen.next(2) == 0 { 0 } else { gen.next(129) }

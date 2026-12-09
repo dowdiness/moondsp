@@ -141,7 +141,7 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
       guard first_outside(case, authored, true) is None else { return false }
       let bound = unbound(@graph.AnalyzedGraph::analyze(document))
       let compiled = try
-        @graph.Dsp::compile(
+        @graph.AudioPatch::compile(
           bound,
           ctx,
           channels=rig_channels(param_stereo(case, place)),
@@ -198,8 +198,8 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
       )
       let inside = in_domain(param, value, false, max_delay)
       match (tried.set)(param, value) {
-        None => if !inside { return false }
-        Some(InvalidParamValue) => {
+        Applied => if !inside { return false }
+        InvalidParamValue => {
           guard (tried.last_rejection)()
             is Some(InvalidParamValue(_, node, rejected, got, ..)) &&
             node == "node" &&
@@ -210,7 +210,7 @@ fn setting_parses_domains(seed : Int32) -> Bool raise {
             return false
           }
         }
-        Some(_) => return false
+        _ => return false
       }
     }
   }

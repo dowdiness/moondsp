@@ -31,7 +31,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
         ])
       }
       let key = Ctl::Param("gain", @graph.GraphParam::Amount)
-      let compiled = @graph.Dsp::compile(controlled(doc(midpoint)), ctx) catch {
+      let compiled = @graph.AudioPatch::compile(controlled(doc(midpoint)), ctx) catch {
         _ => return false
       }
       let input : Float = 1.5 * Float::from_double(envelope.unwrap_or(1.0))
@@ -47,8 +47,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
           } noraise {
             _ => false
           }
-          guard rejected &&
-            compiled.set(key, invalid) is Some(InvalidParamValue) else {
+          guard rejected && compiled.set(key, invalid) is InvalidParamValue else {
             return false
           }
           compiled.process(ctx)
@@ -56,9 +55,9 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
             return false
           }
         }
-        guard compiled.set(key, -amount) is None else { return false }
+        guard compiled.set(key, -amount) is Applied else { return false }
       }
-      guard compiled.set(key, large) is None else { return false }
+      guard compiled.set(key, large) is Applied else { return false }
     }
     true
   })
@@ -75,7 +74,7 @@ test "compiled dsp apply_controls is transactional" {
     ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
     ("out", @graph.DspNode::output("gain")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(doc), context)
+  let compiled = @graph.AudioPatch::compile(controlled(doc), context)
   let output = compiled.left()
   // A slot of a template binding more keys than this graph's.
   let foreign = controlled(
@@ -86,15 +85,15 @@ test "compiled dsp apply_controls is transactional" {
       ("out", @graph.DspNode::output("more")),
     ]),
   ).slot(Ctl::Param("more", @graph.GraphParam::Amount))
-  let batch = @graph.ControlBatch(2)
-  batch.push(
+  let batch = @graph.ControlUpdate(2)
+  batch.set(
     compiled.slot(Ctl::Param("gain", @graph.GraphParam::Amount)).unwrap(),
     HALF_GAIN,
   )
-  batch.push(foreign.unwrap(), DELAY_TIME)
+  batch.set(foreign.unwrap(), DELAY_TIME)
 
-  match compiled.set_all(batch) {
-    Some(UnknownSlot(_)) => ()
+  match compiled.apply(batch) {
+    UnknownSlot => ()
     other => fail("expected UnknownSlot, got \{@debug.to_string(other)}")
   }
 
@@ -120,7 +119,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
       _ => return None
     }
     let template = controlled(document) catch { _ => return None }
-    try @graph.Dsp::compile(template, context) catch {
+    try @graph.AudioPatch::compile(template, context) catch {
       _ => None
     } noraise {
       dsp => Some(dsp)
@@ -148,8 +147,8 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
         let (accepted, valid, next) = match kind % 4U {
           0U =>
             (
-              compiled.set_all(staged(key => compiled.slot(key), [set(first)]))
-              is None,
+              compiled.apply(staged(key => compiled.slot(key), [set(first)]))
+              is Applied,
               @dsp.is_finite(first),
               first,
             )
@@ -159,21 +158,21 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
                 Ctl::Param("osc", @graph.GraphParam::Frequency),
                 first,
               )
-              is None,
+              is Applied,
               @dsp.is_finite(first),
               first,
             )
           2U =>
             (
-              compiled.set_all(
+              compiled.apply(
                 staged(key => compiled.slot(key), [set(first), set(second)]),
               )
-              is None,
+              is Applied,
               @dsp.is_finite(first) && @dsp.is_finite(second),
               second,
             )
           _ => {
-            compiled.reset_runtime_state()
+            compiled.reset()
             reference.reset()
             (true, true, initial)
           }
@@ -255,14 +254,14 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
   )
   let document = @graph.GraphDocument::of(entries)
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
-  let dsp = @graph.Dsp::compile(
+  let dsp = @graph.AudioPatch::compile(
     controlled(document),
     ctx,
     channels=rig_channels(stereo),
   )
   let batched = dsp_rig(dsp, ctx)
   let check_all = (writes : Array[(Ctl, Double)]) => {
-    dsp.check_all(staged(key => dsp.slot(key), writes))
+    dsp.check(staged(key => dsp.slot(key), writes))
   }
   let sequential = graph_rig(document, stereo, ctx)
   for _ in 0..<(1 + gen.next(6)) {
@@ -271,12 +270,16 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
     let valid = writes.all(write => write.2)
     // Check it, set it, or check and then set it.
     let mode = gen.next(3)
-    guard mode == 1 || (check_all(batch) is None) == valid else { return false }
+    guard mode == 1 || (check_all(batch) is Applied) == valid else {
+      return false
+    }
     if mode != 0 {
-      guard ((batched.set_all)(batch) is None) == valid else { return false }
+      guard ((batched.set_all)(batch) is Applied) == valid else { return false }
       if valid {
         for write in writes {
-          guard (sequential.set)(write.0, write.1) is None else { return false }
+          guard (sequential.set)(write.0, write.1) is Applied else {
+            return false
+          }
         }
       }
     }
@@ -296,7 +299,7 @@ test "prop: a batch sounds as its writes set in order, or changes nothing" {
 ///|
 /// A filter on a constant, through a stereo pan and back to mono when
 /// `stereo`.
-fn filtered_unit(stereo : Bool) -> @graph.Dsp[Ctl] raise {
+fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
   let filter = (input : String) => {
     @graph.DspNode::biquad(
       input~,
@@ -320,7 +323,7 @@ fn filtered_unit(stereo : Bool) -> @graph.Dsp[Ctl] raise {
       ("out", @graph.DspNode::output("filter")),
     ]
   }
-  @graph.Dsp::compile(
+  @graph.AudioPatch::compile(
     controlled(@graph.GraphDocument::of(nodes)),
     DspContext(
       sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
@@ -330,7 +333,7 @@ fn filtered_unit(stereo : Bool) -> @graph.Dsp[Ctl] raise {
 }
 
 ///|
-fn filtered_block(dsp : @graph.Dsp[Ctl]) -> Array[Double] raise {
+fn filtered_block(dsp : @graph.AudioPatch[Ctl]) -> Array[Double] raise {
   dsp.process(
     DspContext(
       sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
@@ -362,7 +365,7 @@ test "prop: a reset filter graph plays as a fresh compile after any writes" {
           _ => ignore(filtered_block(played) catch { _ => return false })
         }
       }
-      played.reset_runtime_state()
+      played.reset()
       try
         filtered_block(played) == filtered_block(fresh) &&
         filtered_block(played) == filtered_block(fresh)
@@ -392,7 +395,7 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
         seconds(release_bits),
       )
       let sustain = (sustain_bits % 101U).to_double() / 100.0
-      let graph = @graph.Dsp::compile(
+      let graph = @graph.AudioPatch::compile(
         controlled(
           @graph.GraphDocument::of([
             ("out", @graph.DspNode::output("env")),
@@ -415,11 +418,15 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
       for op in ops {
         match op % 3U {
           0U => {
-            guard graph.set(Ctl::Gate("env"), 1.0) is None else { return false }
+            guard graph.set(Ctl::Gate("env"), 1.0) is Applied else {
+              return false
+            }
             model.gate_on()
           }
           1U => {
-            guard graph.set(Ctl::Gate("env"), 0.0) is None else { return false }
+            guard graph.set(Ctl::Gate("env"), 0.0) is Applied else {
+              return false
+            }
             model.gate_off()
           }
           _ => {
@@ -442,7 +449,7 @@ test "refused_entry is the refused write's batch index, and None for a single wr
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let dsp = @graph.Dsp::compile(
+  let dsp = @graph.AudioPatch::compile(
     controlled(
       @graph.GraphDocument::of([
         ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
@@ -455,33 +462,33 @@ test "refused_entry is the refused write's batch index, and None for a single wr
   let value = Ctl::Param("constant", @graph.GraphParam::Value)
   let amount = Ctl::Param("gain", @graph.GraphParam::Amount)
   let nan = 0.0 / 0.0
-  let batch = @graph.ControlBatch(2)
-  batch.push(dsp.slot(value).unwrap(), HALF_GAIN)
-  batch.push(dsp.slot(amount).unwrap(), nan)
-  assert_true(dsp.set_all(batch) is Some(InvalidParamValue))
+  let batch = @graph.ControlUpdate(2)
+  batch.set(dsp.slot(value).unwrap(), HALF_GAIN)
+  batch.set(dsp.slot(amount).unwrap(), nan)
+  assert_true(dsp.apply(batch) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), Some(1))
-  assert_true(dsp.set(amount, nan) is Some(InvalidParamValue))
+  assert_true(dsp.set(amount, nan) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), None)
-  assert_true(dsp.check_all(batch) is Some(InvalidParamValue))
+  assert_true(dsp.check(batch) is InvalidParamValue)
   @debug.assert_eq(dsp.refused_entry(), Some(1))
-  let overflowed = @graph.ControlBatch(1)
-  overflowed.push(dsp.slot(value).unwrap(), HALF_GAIN)
-  overflowed.push(dsp.slot(value).unwrap(), HALF_GAIN)
-  assert_true(dsp.restart(overflowed) is Some(BatchCapacityExceeded))
+  let overflowed = @graph.ControlUpdate(1)
+  overflowed.set(dsp.slot(value).unwrap(), HALF_GAIN)
+  overflowed.set(dsp.slot(value).unwrap(), HALF_GAIN)
+  assert_true(dsp.restart(overflowed) is CapacityExceeded)
   @debug.assert_eq(dsp.refused_entry(), None)
 }
 
 ///|
 test "a control batch of negative capacity is refused" {
-  let refused = try @graph.ControlBatch::ControlBatch(-1) catch {
+  let refused = try @graph.ControlUpdate::ControlUpdate(-1) catch {
     error => Some(error)
   } noraise {
-    (_ : @graph.ControlBatch[Ctl]) => None
+    (_ : @graph.ControlUpdate[Ctl]) => None
   }
   @debug.assert_eq(
     refused,
-    Some(@graph.ControlBatchError::NegativeCapacity(-1)),
+    Some(@graph.ControlUpdateError::NegativeCapacity(-1)),
   )
-  let empty : @graph.ControlBatch[Ctl] = @graph.ControlBatch::ControlBatch(0)
+  let empty : @graph.ControlUpdate[Ctl] = @graph.ControlUpdate::ControlUpdate(0)
   @debug.assert_eq(empty.length(), 0)
 }

@@ -10,7 +10,7 @@ test "compiled dsp renders an oscillator gain clip chain" {
     ("clip", @graph.DspNode::clip("amp", CLIP_THRESHOLD)),
     ("out", @graph.DspNode::output("clip")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch::compile(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -50,7 +50,7 @@ test "property: folded and live mixes round at the same signal boundaries" {
         ("residue", @graph.DspNode::mix("sum", "cancel")),
         ("out", @graph.DspNode::output("residue")),
       ])
-      let graph = try! @graph.Dsp::compile(controlled(doc), context)
+      let graph = try! @graph.AudioPatch::compile(controlled(doc), context)
       graph.process(context)
       graph.left().get(0)
     }
@@ -112,7 +112,7 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
         nodes.push(("sum", @graph.DspNode::mix("big", "small")))
         nodes.push(("result", @graph.DspNode::mix("sum", "last")))
         nodes.push(("out", @graph.DspNode::output("result")))
-        let graph = try! @graph.Dsp::compile(
+        let graph = try! @graph.AudioPatch::compile(
           unbound(
             @graph.AnalyzedGraph::analyze(@graph.GraphDocument::of(nodes)),
           ),
@@ -139,7 +139,7 @@ test "compiled dsp noise graph stays bounded and non-zero" {
     ("noise", @graph.DspNode::noise(NOISE_SEED)),
     ("out", @graph.DspNode::output("noise")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch::compile(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -173,10 +173,10 @@ test "compiled dsp applies adsr envelope through multiply" {
     ),
     ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch::compile(controlled(document), context)
   let output = compiled.left()
 
-  assert_true(compiled.set(Ctl::Gate("env"), 1.0) is None)
+  assert_true(compiled.set(Ctl::Gate("env"), 1.0) is Applied)
   compiled.process(context)
 
   @debug.assert_eq(output.get(0), Float::from_double(UNIT_SAMPLE))
@@ -184,7 +184,7 @@ test "compiled dsp applies adsr envelope through multiply" {
   @debug.assert_eq(output.get(2), Float::from_double(ADSR_SUSTAIN_LEVEL))
   @debug.assert_eq(output.get(3), Float::from_double(ADSR_SUSTAIN_LEVEL))
 
-  assert_true(compiled.set(Ctl::Gate("env"), 0.0) is None)
+  assert_true(compiled.set(Ctl::Gate("env"), 0.0) is Applied)
   compiled.process(context)
 
   @debug.assert_eq(output.get(0), 0.125)
@@ -212,7 +212,7 @@ test "compiled dsp applies low-pass biquad in graph" {
     ),
     ("out", @graph.DspNode::output("filter")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch::compile(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -247,8 +247,8 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
     block_size=capacity + 1 + gen.next(capacity),
   )
   let template = unbound(@graph.AnalyzedGraph::analyze(document))
-  let dsp = @graph.Dsp::compile(template, ctx)
-  let twin = @graph.Dsp::compile(template, ctx)
+  let dsp = @graph.AudioPatch::compile(template, ctx)
+  let twin = @graph.AudioPatch::compile(template, ctx)
   let left = dsp.left()
   let right = dsp.right()
   for index in 0..<6 {
@@ -310,14 +310,14 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
     ]) catch {
       _ => return false
     }
-    let dsp = @graph.Dsp::compile(controlled(doc), ctx) catch {
+    let dsp = @graph.AudioPatch::compile(controlled(doc), ctx) catch {
       _ => return false
     }
     let mut first : Float = 0.0
     for i, x in [loud, loud, 0.0, loud] {
       buffer.set(0, x)
       filter.process(ctx, buffer)
-      guard dsp.set(Ctl::Param("x", Value), x.to_double()) is None else {
+      guard dsp.set(Ctl::Param("x", Value), x.to_double()) is Applied else {
         return false
       }
       dsp.process(ctx)
@@ -355,7 +355,7 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
     ("osc", @graph.DspNode::oscillator_from("freq", Waveform::Sine)),
     ("out", @graph.DspNode::output("osc")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch::compile(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -378,7 +378,7 @@ test "compiled dsp: FM oscillator with modulated frequency" {
     ("carrier", @graph.DspNode::oscillator_from("freq", Waveform::Sine)),
     ("out", @graph.DspNode::output("carrier")),
   ])
-  let compiled = @graph.Dsp::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch::compile(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)

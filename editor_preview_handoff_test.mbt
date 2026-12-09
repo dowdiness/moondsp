@@ -14,21 +14,18 @@ test "editor preview handoff: stages topology replacement and parameter update" 
     block_size=16,
   )
   let active_doc = editor_preview_base_doc()
-  let active_runtime = @moondsp.Dsp::compile(
+  let active_runtime = @moondsp.AudioPatch::compile(
     keyed(@moondsp.AnalyzedGraph::analyze(active_doc), [Param("gain", Amount)]),
     ctx,
   )
-  let preview = @moondsp.DspHotSwap::from_graph(
+  let preview = @moondsp.LivePatch::from_audio(
     active_runtime,
     crossfade_samples=16,
   )
 
   let replacement_doc = active_doc.edit([
-    @moondsp.GraphTopologyEdit::Insert(
-      "clip",
-      @moondsp.DspNode::clip("gain", 0.75),
-    ),
-    @moondsp.GraphTopologyEdit::Replace("out", @moondsp.DspNode::output("clip")),
+    @moondsp.PatchEdit::Add("clip", @moondsp.DspNode::clip("gain", 0.75)),
+    @moondsp.PatchEdit::Replace("out", @moondsp.DspNode::output("clip")),
   ])
   let replacement_template = keyed(
     @moondsp.AnalyzedGraph::analyze(replacement_doc),
@@ -36,13 +33,15 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   )
   @debug.assert_eq(replacement_template.bindings().length(), 1)
 
-  let replacement_runtime = @moondsp.Dsp::compile(replacement_template, ctx)
-  preview.queue_swap(replacement_runtime)
+  let replacement_runtime = @moondsp.AudioPatch::compile(
+    replacement_template, ctx,
+  )
+  preview.swap(replacement_runtime)
 
   // Parameter-only UI edits address a bound key and are applied as controls,
   // not as graph recompiles. Because a hot-swap is pending, the runtime
   // checks and applies this batch to both graphs transactionally.
-  assert_true(preview.set(Param("gain", Amount), 0.2) is None)
+  assert_true(preview.set(Param("gain", Amount), 0.2) is Applied)
 
   preview.process(ctx)
   assert_true(preview.left().all(fn(sample) { sample.is_finite() }))
@@ -51,9 +50,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
 ///|
 test "editor preview handoff: a refused edit names its reason" {
   let refused = try
-    editor_preview_base_doc().edit([
-      @moondsp.GraphTopologyEdit::Delete("missing"),
-    ])
+    editor_preview_base_doc().edit([@moondsp.PatchEdit::Remove("missing")])
   catch {
     error => Some(error)
   } noraise {
@@ -69,7 +66,7 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let last_good = @moondsp.Dsp::compile(
+  let last_good = @moondsp.AudioPatch::compile(
     keyed(
       @moondsp.AnalyzedGraph::analyze(
         @moondsp.GraphDocument::of([
@@ -96,8 +93,9 @@ test "editor preview handoff: failed candidate maps diagnostics to stable ids" {
   ])
 
   let template = keyed(@moondsp.AnalyzedGraph::analyze(candidate), [])
-  match (Ok(@moondsp.Dsp::compile(template, ctx)) catch { e => Err(e) }) {
-    Err(@moondsp.GraphCompileError::InvalidParamValue(node, kind, param, value)) => {
+  match
+    (Ok(@moondsp.AudioPatch::compile(template, ctx)) catch { e => Err(e) }) {
+    Err(@moondsp.PatchCompileError::InvalidParamValue(node, kind, param, value)) => {
       @debug.assert_eq(node, "lpf")
       @debug.assert_eq(kind, @moondsp.DspNodeKind::Biquad)
       @debug.assert_eq(param, @moondsp.GraphParam::Cutoff)

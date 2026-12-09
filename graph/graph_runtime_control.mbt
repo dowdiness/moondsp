@@ -1,40 +1,48 @@
 ///|
-/// Why a keyed control changes nothing. Returning one allocates nothing; the
-/// owner's `last_rejection` names the key, target and value.
+/// Flat, field-less status returned by zero-allocation control updates.
+/// Detailed off-thread diagnostics remain available via `last_rejection()`.
 #derive(Debug, Eq)
-pub(all) enum GraphControlError {
-  /// The key is not bound, or the slot names a key the graph does not bind.
+pub(all) enum ControlStatus {
+  Applied
+  /// The key is not bound, or the slot names a key the patch does not bind.
   UnknownKey
-  /// A slot no key of the graph's template has.
+  /// A slot no key of the patch's template has.
   UnknownSlot
   /// A parameter's domain does not hold the converted value.
   InvalidParamValue
   /// A gate takes only 0 or 1.
   InvalidGateValue
-  InvalidCellValue
-  /// The batch took more pushes than its capacity since its last `clear`.
-  BatchCapacityExceeded
+  /// A host value cell rejected an out-of-range or non-finite value.
+  InvalidValue
+  /// The update took more writes than its capacity since its last `clear`.
+  CapacityExceeded
 }
 
 ///|
-pub extend GraphControlError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend ControlStatus with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend GraphControlError with Eq::{not_equal, equal}
+pub extend ControlStatus with Eq::{not_equal, equal}
 
 ///|
-pub impl Show for GraphControlError with fn output(self, logger) {
+pub impl Show for ControlStatus with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend GraphControlError with Show::{to_string, output}
+pub extend ControlStatus with Show::{to_string, output}
 
 ///|
-/// What a graph owner's last rejected control was: its `last_rejection`, one
-/// case for each `GraphControlError`.
+/// True when the control update was applied without rejection.
+pub fn ControlStatus::is_applied(self : ControlStatus) -> Bool {
+  self is Applied
+}
+
+///|
+/// What a patch owner's last rejected control was: its `last_rejection`, one
+/// case for each non-`Applied` `ControlStatus`.
 #derive(Debug, Eq)
-pub(all) enum GraphRejection[K] {
+pub(all) enum PatchRejection[K] {
   UnknownKey(K, entry~ : Int32?)
   UnknownSlot(ControlSlot, entry~ : Int32?)
   /// The key, the node and parameter of its target, and the converted value
@@ -47,28 +55,28 @@ pub(all) enum GraphRejection[K] {
 }
 
 ///|
-pub extend GraphRejection with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend PatchRejection with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend GraphRejection with Eq::{not_equal, equal}
+pub extend PatchRejection with Eq::{not_equal, equal}
 
 ///|
-pub impl[K : Debug] Show for GraphRejection[K] with fn output(self, logger) {
+pub impl[K : Debug] Show for PatchRejection[K] with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend GraphRejection with Show::{to_string, output}
+pub extend PatchRejection with Show::{to_string, output}
 
 ///|
-/// Where a graph owner records its last rejected control. It is made with
+/// Where a patch owner records its last rejected control. It is made with
 /// the owner, and a rejection overwrites it in place, allocating nothing: the
 /// slots and key it keeps are references to existing values.
 priv struct Rejection[K] {
-  mut error : GraphControlError?
+  mut status : ControlStatus
   /// The slots whose table refused the control.
   mut slots : SlotTable[K]
-  /// The refused write's slot; `None` for an overflowed batch or an unbound
+  /// The refused write's slot; `None` for an overflowed update or an unbound
   /// key.
   mut slot : Int32?
   /// The index, in the slot's row, of the target that refused the value;
@@ -76,8 +84,8 @@ priv struct Rejection[K] {
   mut target : Int32?
   /// The refused value.
   mut value : Double
-  /// The index of the refused write in its batch; `None` for a single write
-  /// or an overflowed batch.
+  /// The index of the refused write in its update; `None` for a single write
+  /// or an overflowed update.
   mut entry : Int32?
   /// The unbound key `set` took, or empty. Its capacity of one holds it
   /// without growing.
@@ -87,7 +95,7 @@ priv struct Rejection[K] {
 ///|
 fn[K] Rejection::Rejection(slots : SlotTable[K]) -> Rejection[K] {
   {
-    error: None,
+    status: Applied,
     slots,
     slot: None,
     target: None,
@@ -99,15 +107,15 @@ fn[K] Rejection::Rejection(slots : SlotTable[K]) -> Rejection[K] {
 
 ///|
 /// Record that `slots` refused `value` at target `target` of slot `slot`, no
-/// target meaning the slot names no row, and return the code.
+/// target meaning the slot names no row, and return the status.
 fn[K] Rejection::refuse(
   self : Rejection[K],
   slots : SlotTable[K],
   slot : Int32,
   target : Int32?,
   value : Double,
-) -> GraphControlError {
-  let error : GraphControlError = match target {
+) -> ControlStatus {
+  let status : ControlStatus = match target {
     None =>
       if slot >= 0 && slot < slots.keys.length() {
         UnknownKey
@@ -118,19 +126,19 @@ fn[K] Rejection::refuse(
       match slots.rows[slot].unwrap()[target] {
         Graph(_, ..) => InvalidParamValue
         Gate(_) => InvalidGateValue
-        Cell(_, ..) => InvalidCellValue
+        Cell(_, ..) => InvalidValue
       }
   }
-  self.record(slots, Some(slot), target, value, error)
+  self.record(slots, Some(slot), target, value, status)
 }
 
 ///|
-/// Record that a batch overflowed. Allocates nothing.
+/// Record that an update overflowed. Allocates nothing.
 fn[K] Rejection::overflow(
   self : Rejection[K],
   slots : SlotTable[K],
-) -> GraphControlError {
-  self.record(slots, None, None, 0.0, BatchCapacityExceeded)
+) -> ControlStatus {
+  self.record(slots, None, None, 0.0, CapacityExceeded)
 }
 
 ///|
@@ -140,16 +148,16 @@ fn[K] Rejection::record(
   slot : Int32?,
   target : Int32?,
   value : Double,
-  error : GraphControlError,
-) -> GraphControlError {
+  status : ControlStatus,
+) -> ControlStatus {
   self.slots = slots
   self.slot = slot
   self.target = target
   self.value = value
   self.entry = None
   self.unbound.clear()
-  self.error = Some(error)
-  error
+  self.status = status
+  status
 }
 
 ///|
@@ -158,7 +166,7 @@ fn[K] Rejection::unbound_key(
   self : Rejection[K],
   slots : SlotTable[K],
   key : K,
-) -> GraphControlError {
+) -> ControlStatus {
   ignore(self.record(slots, None, None, 0.0, UnknownKey))
   self.unbound.push(key)
   UnknownKey
@@ -166,17 +174,20 @@ fn[K] Rejection::unbound_key(
 
 ///|
 /// The last recorded rejection, or `None` before the first. Allocates.
-fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
-  guard self.error is Some(error) else { return None }
+fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
+  if self.status is Applied {
+    return None
+  }
   let keys = self.slots.keys
   let value = self.value
   let entry = self.entry
-  let details : GraphRejection[K] = match (error, self.slot) {
-    (BatchCapacityExceeded, _) => BatchCapacityExceeded
+  let details : PatchRejection[K] = match (self.status, self.slot) {
+    (Applied, _) => abort("unreachable")
+    (CapacityExceeded, _) => BatchCapacityExceeded
     (UnknownKey, None) => UnknownKey(self.unbound[0], entry~)
     (UnknownKey, Some(slot)) => UnknownKey(keys[slot], entry~)
     (UnknownSlot, slot) => UnknownSlot({ index: slot.unwrap(), }, entry~)
-    (InvalidParamValue | InvalidGateValue | InvalidCellValue, slot) => {
+    (InvalidParamValue | InvalidGateValue | InvalidValue, slot) => {
       let slot = slot.unwrap()
       match self.slots.rows[slot].unwrap()[self.target.unwrap()] {
         Graph(target, unit~, scale~) =>
@@ -196,40 +207,40 @@ fn[K] Rejection::details(self : Rejection[K]) -> GraphRejection[K]? {
 }
 
 ///|
-/// Why a `ControlBatch` cannot be made.
+/// Why a `ControlUpdate` cannot be made.
 #derive(Debug, Eq)
-pub(all) suberror ControlBatchError {
+pub(all) suberror ControlUpdateError {
   NegativeCapacity(Int32)
 }
 
 ///|
-pub extend ControlBatchError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend ControlUpdateError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend ControlBatchError with Eq::{not_equal, equal}
+pub extend ControlUpdateError with Eq::{not_equal, equal}
 
 ///|
-pub impl Show for ControlBatchError with fn output(self, logger) {
+pub impl Show for ControlUpdateError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend ControlBatchError with Show::{to_string, output}
+pub extend ControlUpdateError with Show::{to_string, output}
 
 ///|
 /// Staged (slot, value) writes, checked whole and then applied in order by a
-/// graph owner's `set_all`. Its capacity is fixed when it is made, off the
+/// patch owner's `apply`. Its capacity is fixed when it is made, off the
 /// audio thread; staging into it allocates nothing.
 #warnings("-unused_type_variable")
-pub struct ControlBatch[K] {
+pub struct ControlUpdate[K] {
   priv raw : @runtime.ControlBatch
 }
 
 ///|
-/// An empty batch taking up to `capacity` writes.
-pub fn[K] ControlBatch::ControlBatch(
+/// An empty control update taking up to `capacity` writes.
+pub fn[K] ControlUpdate::ControlUpdate(
   capacity : Int32,
-) -> ControlBatch[K] raise ControlBatchError {
+) -> ControlUpdate[K] raise ControlUpdateError {
   guard @runtime.ControlBatch::with_capacity(capacity) is Some(raw) else {
     raise NegativeCapacity(capacity)
   }
@@ -237,16 +248,16 @@ pub fn[K] ControlBatch::ControlBatch(
 }
 
 ///|
-/// Empty the batch, and lift the poison of an overflow.
-pub fn[K] ControlBatch::clear(self : ControlBatch[K]) -> Unit {
+/// Empty the update, and lift the poison of an overflow.
+pub fn[K] ControlUpdate::clear(self : ControlUpdate[K]) -> Unit {
   self.raw.clear()
 }
 
 ///|
-/// Stage `value` for `slot`. A push past the capacity poisons the batch
-/// until `clear`: `set_all` then reports `BatchCapacityExceeded`.
-pub fn[K] ControlBatch::push(
-  self : ControlBatch[K],
+/// Stage `value` for `slot`. Writing past the capacity poisons the update
+/// until `clear`: `apply` then reports `CapacityExceeded`.
+pub fn[K] ControlUpdate::set(
+  self : ControlUpdate[K],
   slot : ControlSlot,
   value : Double,
 ) -> Unit {
@@ -254,15 +265,33 @@ pub fn[K] ControlBatch::push(
 }
 
 ///|
+/// Stage a gate-on event (`1.0`) for an ADSR gate `slot`.
+pub fn[K] ControlUpdate::gate_on(
+  self : ControlUpdate[K],
+  slot : ControlSlot,
+) -> Unit {
+  ignore(self.raw.push(slot.index, 1.0))
+}
+
+///|
+/// Stage a gate-off event (`0.0`) for an ADSR gate `slot`.
+pub fn[K] ControlUpdate::gate_off(
+  self : ControlUpdate[K],
+  slot : ControlSlot,
+) -> Unit {
+  ignore(self.raw.push(slot.index, 0.0))
+}
+
+///|
 /// Number of staged writes.
-pub fn[K] ControlBatch::length(self : ControlBatch[K]) -> Int32 {
+pub fn[K] ControlUpdate::length(self : ControlUpdate[K]) -> Int32 {
   self.raw.length()
 }
 
 ///|
 /// The slot of the `index`-th staged write, which is below `length()`.
-pub fn[K] ControlBatch::slot(
-  self : ControlBatch[K],
+pub fn[K] ControlUpdate::slot(
+  self : ControlUpdate[K],
   index : Int32,
 ) -> ControlSlot {
   { index: self.raw.slot(index), }
@@ -270,29 +299,32 @@ pub fn[K] ControlBatch::slot(
 
 ///|
 /// The value of the `index`-th staged write, which is below `length()`.
-pub fn[K] ControlBatch::value(self : ControlBatch[K], index : Int32) -> Double {
+pub fn[K] ControlUpdate::value(
+  self : ControlUpdate[K],
+  index : Int32,
+) -> Double {
   self.raw.value(index)
 }
 
 ///|
 /// Why `graph` refuses `value` for `slot`, recorded in `rejection`, or
-/// `None`. Allocates nothing.
+/// `Applied`. Allocates nothing.
 fn[K] SlotTable::check(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   slot : ControlSlot,
   value : Double,
   rejection : Rejection[K],
-) -> GraphControlError? {
+) -> ControlStatus {
   guard self.row(slot.index) is Some(row) else {
-    return Some(rejection.refuse(self, slot.index, None, value))
+    return rejection.refuse(self, slot.index, None, value)
   }
   for target in 0..<row.length() {
     if !row[target].accepts(graph, value) {
-      return Some(rejection.refuse(self, slot.index, Some(target), value))
+      return rejection.refuse(self, slot.index, Some(target), value)
     }
   }
-  None
+  Applied
 }
 
 ///|
@@ -320,61 +352,68 @@ fn[K] SlotTable::write(
   slot : ControlSlot,
   value : Double,
   rejection : Rejection[K],
-) -> GraphControlError? {
-  if self.check(graph, slot, value, rejection) is Some(error) {
-    return Some(error)
+) -> ControlStatus {
+  let status = self.check(graph, slot, value, rejection)
+  if !(status is Applied) {
+    return status
   }
   self.apply(graph, cells, slot, value)
-  None
+  Applied
 }
 
 ///|
-/// Why `graph` refuses `batch`, recorded in `rejection` with the index of
-/// the refused write, or `None`.
-fn[K] SlotTable::check_batch(
+/// Why `graph` refuses `update`, recorded in `rejection` with the index of
+/// the refused write, or `Applied`.
+fn[K] SlotTable::check_update(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
-  batch : ControlBatch[K],
+  update : ControlUpdate[K],
   rejection : Rejection[K],
-) -> GraphControlError? {
-  guard !batch.raw.overflowed() else { return Some(rejection.overflow(self)) }
-  for index in 0..<batch.raw.length() {
-    if self.check(graph, batch.slot(index), batch.raw.value(index), rejection)
-      is Some(error) {
+) -> ControlStatus {
+  guard !update.raw.overflowed() else { return rejection.overflow(self) }
+  for index in 0..<update.raw.length() {
+    let status = self.check(
+      graph,
+      update.slot(index),
+      update.raw.value(index),
+      rejection,
+    )
+    if !(status is Applied) {
       rejection.entry = Some(index)
-      return Some(error)
+      return status
     }
   }
-  None
+  Applied
 }
 
 ///|
-/// Set `batch` in order, which `check_batch` took.
-fn[K] SlotTable::apply_batch(
+/// Set `update` in order, which `check_update` took.
+fn[K] SlotTable::apply_update(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   cells : FixedArray[Double],
-  batch : ControlBatch[K],
+  update : ControlUpdate[K],
 ) -> Unit {
-  for index in 0..<batch.raw.length() {
-    self.apply(graph, cells, batch.slot(index), batch.raw.value(index))
+  for index in 0..<update.raw.length() {
+    self.apply(graph, cells, update.slot(index), update.raw.value(index))
   }
 }
 
 ///|
-/// Check the whole batch, then set it in order.
+/// Check the whole update, then set it in order.
 fn[K] SlotTable::update(
   self : SlotTable[K],
   graph : @runtime.CompiledGraph,
   cells : FixedArray[Double],
-  batch : ControlBatch[K],
+  update : ControlUpdate[K],
   rejection : Rejection[K],
-) -> GraphControlError? {
-  if self.check_batch(graph, batch, rejection) is Some(error) {
-    return Some(error)
+) -> ControlStatus {
+  let status = self.check_update(graph, update, rejection)
+  if !(status is Applied) {
+    return status
   }
-  self.apply_batch(graph, cells, batch)
-  None
+  self.apply_update(graph, cells, update)
+  Applied
 }
 
 ///|
@@ -386,110 +425,115 @@ fn[K : Eq] SlotTable::set(
   key : K,
   value : Double,
   rejection : Rejection[K],
-) -> GraphControlError? {
+) -> ControlStatus {
   guard self.index_of(key) is Some(index) else {
-    return Some(rejection.unbound_key(self, key))
+    return rejection.unbound_key(self, key)
   }
   self.write(graph, cells, { index, }, value, rejection)
 }
 
 ///|
-/// The slot of `key` in this graph's template, or `None` when it does not
+/// The slot of `key` in this patch's template, or `None` when it does not
 /// bind `key`.
-pub fn[K : Eq] Dsp::slot(self : Dsp[K], key : K) -> ControlSlot? {
+pub fn[K : Eq] AudioPatch::slot(self : AudioPatch[K], key : K) -> ControlSlot? {
   self.slots.slot(key)
 }
 
 ///|
-/// Set every target of `slot` to `value`.
-pub fn[K] Dsp::write(
-  self : Dsp[K],
+/// Set every target of `slot` to `value`. Allocates nothing.
+pub fn[K] AudioPatch::set_slot(
+  self : AudioPatch[K],
   slot : ControlSlot,
   value : Double,
-) -> GraphControlError? {
+) -> ControlStatus {
   self.slots.write(self.raw, self.cells, slot, value, self.rejection)
 }
 
 ///|
-/// Resolve `key` and `write` it. Allocates nothing.
-pub fn[K : Eq] Dsp::set(
-  self : Dsp[K],
+/// Resolve `key` and write `value` to it. Allocates nothing.
+pub fn[K : Eq] AudioPatch::set(
+  self : AudioPatch[K],
   key : K,
   value : Double,
-) -> GraphControlError? {
+) -> ControlStatus {
   self.slots.set(self.raw, self.cells, key, value, self.rejection)
 }
 
 ///|
-/// Check the whole batch, then set it in order, or report the first rejected
-/// write and change nothing. `None` when applied. Allocates nothing.
-pub fn[K] Dsp::set_all(
-  self : Dsp[K],
-  batch : ControlBatch[K],
-) -> GraphControlError? {
-  self.slots.update(self.raw, self.cells, batch, self.rejection)
+/// Check the whole update, then set it in order, or report the first rejected
+/// write and change nothing. `Applied` when applied. Allocates nothing.
+pub fn[K] AudioPatch::apply(
+  self : AudioPatch[K],
+  update : ControlUpdate[K],
+) -> ControlStatus {
+  self.slots.update(self.raw, self.cells, update, self.rejection)
 }
 
 ///|
-/// What `set_all(batch)` would report, changing nothing in the graph; a
+/// What `apply(update)` would report, changing nothing in the patch; a
 /// rejection is recorded for `last_rejection`. Allocates nothing.
-pub fn[K] Dsp::check_all(
-  self : Dsp[K],
-  batch : ControlBatch[K],
-) -> GraphControlError? {
-  self.slots.check_batch(self.raw, batch, self.rejection)
+pub fn[K] AudioPatch::check(
+  self : AudioPatch[K],
+  update : ControlUpdate[K],
+) -> ControlStatus {
+  self.slots.check_update(self.raw, update, self.rejection)
 }
 
 ///|
-pub fn[K] Dsp::restart(
-  self : Dsp[K],
-  batch : ControlBatch[K],
-) -> GraphControlError? {
+/// Atomically validate `update`, reset runtime state, and apply `update`.
+/// Allocates nothing.
+pub fn[K] AudioPatch::restart(
+  self : AudioPatch[K],
+  update : ControlUpdate[K],
+) -> ControlStatus {
   let graph = self.raw
-  if self.slots.check_batch(graph, batch, self.rejection) is Some(error) {
-    return Some(error)
+  let status = self.slots.check_update(graph, update, self.rejection)
+  if !(status is Applied) {
+    return status
   }
-  self.reset_runtime_state()
-  self.slots.apply_batch(graph, self.cells, batch)
-  None
+  self.reset()
+  self.slots.apply_update(graph, self.cells, update)
+  Applied
 }
 
 ///|
-/// The value of `cell`, a cell of the template this graph was compiled
+/// The value of `cell`, a cell of the template this patch was compiled
 /// from. Allocates nothing.
-pub fn[K] Dsp::cell(self : Dsp[K], cell : CellRef) -> Double {
+pub fn[K] AudioPatch::cell(self : AudioPatch[K], cell : CellRef) -> Double {
   self.cells[cell.index]
 }
 
 ///|
-/// The index, in its batch, of the write the last refused `set_all`,
-/// `check_all` or `restart` refused; `None` for an overflowed batch or a
-/// refused single write. Meaningful only right after such a refusal.
-/// Allocates nothing, so an audio thread may read it.
-pub fn[K] Dsp::refused_entry(self : Dsp[K]) -> Int32? {
+/// The index, in its update, of the write the last refused `apply`, `check`
+/// or `restart` refused; `None` for an overflowed update or a refused single
+/// write. Meaningful only right after such a refusal. Allocates nothing, so
+/// an audio thread may read it.
+pub fn[K] AudioPatch::refused_entry(self : AudioPatch[K]) -> Int32? {
   self.rejection.entry
 }
 
 ///|
-/// What the last control this graph rejected was, by key, target and value;
+/// What the last control this patch rejected was, by key, target and value;
 /// `None` before the first rejection. Later successful controls leave it.
 /// Allocates, so read it off the audio thread.
-pub fn[K] Dsp::last_rejection(self : Dsp[K]) -> GraphRejection[K]? {
+pub fn[K] AudioPatch::last_rejection(
+  self : AudioPatch[K],
+) -> PatchRejection[K]? {
   self.rejection.details()
 }
 
 ///|
-/// This running graph, its cells included, with keyed writes addressed by
-/// the slots of `template`: slot `i` sets what this graph's template binds
+/// This running patch, its cells included, with keyed writes addressed by
+/// the slots of `template`: slot `i` sets what this patch's template binds
 /// to the key `template` binds at slot `i`, and a key it does not bind
 /// reports `UnknownKey`. Its rejections are its own. A voice still playing
 /// an older template takes writes staged for the newer one through it.
 /// Allocates.
-pub fn[K : Eq] Dsp::addressed_by(
-  self : Dsp[K],
+pub fn[K : Eq] AudioPatch::rebind(
+  self : AudioPatch[K],
   template : BoundTemplate[K],
-) -> Dsp[K] {
-  Dsp::of(
+) -> AudioPatch[K] {
+  AudioPatch::of(
     self.raw,
     self.bindings,
     self.bindings.slots.rekey(template.bindings.slots.keys),
@@ -498,20 +542,23 @@ pub fn[K : Eq] Dsp::addressed_by(
 }
 
 ///|
-/// This running graph, slot `i` naming `keys[i]`; itself when its slots
+/// This running patch, slot `i` naming `keys[i]`; itself when its slots
 /// already do.
-fn[K : Eq] Dsp::rekeyed(self : Dsp[K], keys : ReadOnlyArray[K]) -> Dsp[K] {
+fn[K : Eq] AudioPatch::rekeyed(
+  self : AudioPatch[K],
+  keys : ReadOnlyArray[K],
+) -> AudioPatch[K] {
   let slots = self.slots.rekey(keys)
   if physical_equal(slots, self.slots) {
     self
   } else {
-    Dsp::of(self.raw, self.bindings, slots, self.cells)
+    AudioPatch::of(self.raw, self.bindings, slots, self.cells)
   }
 }
 
 ///|
 /// A settable parameter of a live node, resolved once against an analyzed
-/// template. Every graph compiled from that template has it, so writing to
+/// template. Every patch compiled from that template has it, so writing to
 /// it cannot fail.
 #derive(Debug, Eq)
 pub struct ParamTarget {
@@ -536,7 +583,7 @@ pub fn ParamTarget::param(self : ParamTarget) -> GraphParam {
 }
 
 ///|
-/// Returns true when a voice using this compiled graph can be safely reclaimed.
+/// Returns true when a voice using this compiled patch can be safely reclaimed.
 ///
 /// Two-stage check:
 /// 1. All ADSR nodes must be in Idle stage (envelope has finished)
@@ -545,20 +592,20 @@ pub fn ParamTarget::param(self : ParamTarget) -> GraphParam {
 /// WHY two stages: ADSR-only detection would cut voices with downstream delay
 /// or feedback tails that are still audible. Energy-only detection would keep
 /// voices alive during sustain (where output is non-zero but expected).
-pub fn[K] Dsp::is_voice_finished(self : Dsp[K]) -> Bool {
+pub fn[K] AudioPatch::has_finished(self : AudioPatch[K]) -> Bool {
   self.raw.is_voice_finished()
 }
 
 ///|
 /// Reset mutable runtime state and restore compile-time node parameters.
-pub fn[K] Dsp::reset_runtime_state(self : Dsp[K]) -> Unit {
+pub fn[K] AudioPatch::reset(self : AudioPatch[K]) -> Unit {
   self.raw.reset_runtime_state()
   self.bindings.reset_cells(self.cells)
 }
 
 ///|
-/// Mark the waveforms this graph's sample players still play in a scan of
+/// Mark the waveforms this patch's sample players still play in a scan of
 /// their store (`SampleStore::begin_scan`, ADR-0026). Allocates nothing.
-pub fn[K] Dsp::mark_samples(self : Dsp[K]) -> Unit {
+pub fn[K] AudioPatch::mark_samples(self : AudioPatch[K]) -> Unit {
   self.raw.mark_samples()
 }

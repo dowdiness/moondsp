@@ -24,8 +24,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     ("out", @graph.DspNode::output("filter")),
   ])
   let template = @graph.AnalyzedGraph::analyze(doc)
-  let compiled_a = @graph.Dsp::compile(unbound(template), context)
-  let compiled_b = @graph.Dsp::compile(unbound(template), context)
+  let compiled_a = @graph.AudioPatch::compile(unbound(template), context)
+  let compiled_b = @graph.AudioPatch::compile(unbound(template), context)
   let out_a = compiled_a.left()
   let out_b = compiled_b.left()
   compiled_a.process(context)
@@ -64,8 +64,8 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     ("out", @graph.DspNode::output("pan")),
   ])
   let template = @graph.AnalyzedGraph::analyze(doc)
-  let compiled_a = @graph.Dsp::compile(unbound(template), context)
-  let compiled_b = @graph.Dsp::compile(unbound(template), context)
+  let compiled_a = @graph.AudioPatch::compile(unbound(template), context)
+  let compiled_b = @graph.AudioPatch::compile(unbound(template), context)
   let left_a = compiled_a.left()
   let right_a = compiled_a.right()
   let left_b = compiled_b.left()

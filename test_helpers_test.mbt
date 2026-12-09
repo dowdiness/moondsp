@@ -40,12 +40,12 @@ fn keyed(
 fn[K] staged(
   slot : (K) -> @moondsp.ControlSlot?,
   controls : Array[(K, Double)],
-) -> @moondsp.ControlBatch[K] {
-  let batch = @moondsp.ControlBatch(controls.length()) catch {
+) -> @moondsp.ControlUpdate[K] {
+  let batch = @moondsp.ControlUpdate(controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
-    batch.push(slot(control.0).unwrap(), control.1)
+    batch.set(slot(control.0).unwrap(), control.1)
   }
   batch
 }

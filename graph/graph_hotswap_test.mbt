@@ -46,15 +46,19 @@ test "a hot swap and a topology controller refuse a negative crossfade" {
     ("out", @graph.DspNode::output("source")),
   ])
   for crossfade in [-1, -128, -2147483648, 0, 1] {
-    let active = @graph.Dsp::compile(controlled(document), ctx, channels=Mono)
+    let active = @graph.AudioPatch::compile(
+      controlled(document),
+      ctx,
+      channels=Mono,
+    )
     let swap : Result[Unit, @graph.HotSwapError] = Ok(
-      ignore(@graph.DspHotSwap::from_graph(active, crossfade_samples=crossfade)),
+      ignore(@graph.LivePatch::from_audio(active, crossfade_samples=crossfade)),
     ) catch {
       error => Err(error)
     }
-    let controller : Result[Unit, @graph.TopologyControllerError] = Ok(
+    let controller : Result[Unit, @graph.LivePatchError] = Ok(
       ignore(
-        @graph.DspTopologyController::from_document(
+        @graph.LivePatch::from_document(
           document,
           no_bindings(),
           ctx,
@@ -108,29 +112,29 @@ test "a hot swap and a topology controller count the samples a crossfade and the
     let width = if stereo { 2 } else { 1 }
     let channels = rig_channels(stereo)
     let loud = loud_document(1.5, stereo)
-    let swap = @graph.DspHotSwap::from_graph(
-      @graph.Dsp::compile(controlled(loud), ctx, channels~),
+    let swap = @graph.LivePatch::from_audio(
+      @graph.AudioPatch::compile(controlled(loud), ctx, channels~),
       crossfade_samples=2,
     )
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), 0)
-    swap.queue_swap(@graph.Dsp::compile(controlled(loud), ctx, channels~))
+    swap.swap(@graph.AudioPatch::compile(controlled(loud), ctx, channels~))
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), width)
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), 0)
-    let overflowing = @graph.Dsp::compile(
+    let overflowing = @graph.AudioPatch::compile(
       controlled(loud_document(1.0e10, stereo)),
       ctx,
       channels~,
     )
-    swap.queue_swap(overflowing)
+    swap.swap(overflowing)
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), 4 * width)
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), overflowing.last_sanitized_count())
     assert_eq(swap.last_sanitized_count(), 4 * width)
-    let controller = @graph.DspTopologyController::from_document(
+    let controller = @graph.LivePatch::from_document(
       loud,
       no_bindings(),
       ctx,
@@ -139,7 +143,7 @@ test "a hot swap and a topology controller count the samples a crossfade and the
     )
     controller.process(ctx)
     assert_eq(controller.last_sanitized_count(), 0)
-    controller.queue_topology_edit(Replace("gain", loud_gain(1.5, stereo)))
+    controller.edit_one(Replace("gain", loud_gain(1.5, stereo)))
     controller.process(ctx)
     assert_eq(controller.last_sanitized_count(), width)
     controller.process(ctx)

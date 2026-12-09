@@ -16,7 +16,7 @@ fn keyed_dsp(
   value : (@graph.GraphParam) -> Double,
   targets : Array[KeyedTarget],
   ctx : DspContext,
-) -> (() -> Array[Double], @graph.Dsp[Int32]) raise {
+) -> (() -> Array[Double], @graph.AudioPatch[Int32]) raise {
   let bindings : Array[@graph.ControlBinding[Int32]] = targets.map(target => {
     @graph.ControlBinding::graph(
       key=target.key,
@@ -33,7 +33,7 @@ fn keyed_dsp(
     @graph.AnalyzedGraph::analyze(param_document(case, plain_place, value)),
     bindings,
   )
-  let dsp = @graph.Dsp::compile(
+  let dsp = @graph.AudioPatch::compile(
     template,
     ctx,
     channels=rig_channels(case.stereo),
@@ -53,18 +53,19 @@ fn keyed_dsp(
 ///|
 /// The code `keyed_set_all` returns, and the graph's `last_rejection`.
 fn keyed_set_all(
-  dsp : @graph.Dsp[Int32],
+  dsp : @graph.AudioPatch[Int32],
   controls : Array[(Int32, Double)],
-) -> (@graph.GraphControlError, @graph.GraphRejection[Int32]?)? {
+) -> (@graph.ControlStatus, @graph.PatchRejection[Int32]?)? {
   if controls.length() == 1 {
-    dsp
-    .set(controls[0].0, controls[0].1)
-    .map(error => (error, dsp.last_rejection()))
+    match dsp.set(controls[0].0, controls[0].1) {
+      Applied => None
+      error => Some((error, dsp.last_rejection()))
+    }
   } else {
     keyed_staged(
       key => dsp.slot(key),
-      batch => dsp.check_all(batch),
-      batch => dsp.set_all(batch),
+      batch => dsp.check(batch),
+      batch => dsp.apply(batch),
       () => dsp.last_rejection(),
       controls,
     )
@@ -76,52 +77,55 @@ fn keyed_set_all(
 /// be staged: it is reported once the writes staged before it are checked.
 fn keyed_staged(
   slot : (Int32) -> @graph.ControlSlot?,
-  check_all : (@graph.ControlBatch[Int32]) -> @graph.GraphControlError?,
-  set_all : (@graph.ControlBatch[Int32]) -> @graph.GraphControlError?,
-  last_rejection : () -> @graph.GraphRejection[Int32]?,
+  check_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
+  set_all : (@graph.ControlUpdate[Int32]) -> @graph.ControlStatus,
+  last_rejection : () -> @graph.PatchRejection[Int32]?,
   controls : Array[(Int32, Double)],
-) -> (@graph.GraphControlError, @graph.GraphRejection[Int32]?)? {
-  let batch = @graph.ControlBatch(controls.length()) catch {
+) -> (@graph.ControlStatus, @graph.PatchRejection[Int32]?)? {
+  let batch = @graph.ControlUpdate(controls.length()) catch {
     NegativeCapacity(_) => abort("a length is not negative")
   }
   for control in controls {
     match slot(control.0) {
-      Some(slot) => batch.push(slot, control.1)
+      Some(slot) => batch.set(slot, control.1)
       None =>
         return match check_all(batch) {
-          Some(error) => Some((error, last_rejection()))
-          None =>
+          Applied =>
             Some(
               (
                 UnknownKey,
                 Some(UnknownKey(control.0, entry=Some(batch.length()))),
               ),
             )
+          error => Some((error, last_rejection()))
         }
     }
   }
-  set_all(batch).map(error => (error, last_rejection()))
+  match set_all(batch) {
+    Applied => None
+    error => Some((error, last_rejection()))
+  }
 }
 
 ///|
 /// The code a rejection reports.
 fn rejection_code(
-  rejection : @graph.GraphRejection[Int32],
-) -> @graph.GraphControlError {
+  rejection : @graph.PatchRejection[Int32],
+) -> @graph.ControlStatus {
   match rejection {
     UnknownKey(_) => UnknownKey
     UnknownSlot(_) => UnknownSlot
     InvalidParamValue(_, _, _, _, ..) => InvalidParamValue
     InvalidGateValue(_, _, ..) => InvalidGateValue
-    InvalidCellValue(_, _, _, ..) => InvalidCellValue
-    BatchCapacityExceeded => BatchCapacityExceeded
+    InvalidCellValue(_, _, _, ..) => InvalidValue
+    BatchCapacityExceeded => CapacityExceeded
   }
 }
 
 ///|
 fn keyed_runs(
   process : () -> Array[Double],
-  dsp : @graph.Dsp[Int32],
+  dsp : @graph.AudioPatch[Int32],
   gated : Bool,
 ) -> Array[Double] {
   let samples = []
@@ -192,7 +196,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
       (key, value)
     })
     // The model: check the whole batch, then apply it.
-    let mut expected : @graph.GraphRejection[Int32]? = None
+    let mut expected : @graph.PatchRejection[Int32]? = None
     let writes : Array[(@graph.GraphParam, Double)] = []
     for index, control in controls {
       // A single control is `set`; several are staged as one batch.

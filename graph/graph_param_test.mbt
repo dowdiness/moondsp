@@ -311,8 +311,8 @@ fn param_context() -> DspContext raise {
 /// `reset_runtime_state` when it has one.
 priv struct ParamRig {
   process : () -> Array[Double]
-  set : (@graph.GraphParam, Double) -> @graph.GraphControlError?
-  last_rejection : () -> @graph.GraphRejection[Ctl]?
+  set : (@graph.GraphParam, Double) -> @graph.ControlStatus
+  last_rejection : () -> @graph.PatchRejection[Ctl]?
   gate : (Bool) -> Unit
   reset : (() -> Unit)?
 }
@@ -331,12 +331,12 @@ fn param_rig(
   let (rig, reset) : (GraphRig, (() -> Unit)?) = if controller {
     (controller_rig(document, ctl_bindings(document), stereo, 0, ctx).0, None)
   } else {
-    let dsp = @graph.Dsp::compile(
+    let dsp = @graph.AudioPatch::compile(
       controlled(document),
       ctx,
       channels=rig_channels(stereo),
     )
-    (dsp_rig(dsp, ctx), Some(() => dsp.reset_runtime_state()))
+    (dsp_rig(dsp, ctx), Some(() => dsp.reset()))
   }
   {
     process: rig.block,
@@ -434,7 +434,7 @@ fn setting_matches_authoring(seed : Int32) -> Bool raise {
         gen.next(2) == 0,
         ctx,
       )
-      guard (set.set)(param, value) is None &&
+      guard (set.set)(param, value) is Applied &&
         param_runs(authored, case.gated) == param_runs(set, case.gated) else {
         return false
       }

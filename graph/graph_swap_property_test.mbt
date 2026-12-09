@@ -51,12 +51,12 @@ fn swap_rig(
   next_ctx : DspContext,
 ) -> (GraphRig, Result[Unit, @graph.HotSwapQueueError]) raise {
   let channels = rig_channels(stereo)
-  let swap = @graph.DspHotSwap::from_graph(
-    @graph.Dsp::compile(controlled(old), ctx, channels~),
+  let swap = @graph.LivePatch::from_audio(
+    @graph.AudioPatch::compile(controlled(old), ctx, channels~),
     crossfade_samples=fade,
   )
-  let next = @graph.Dsp::compile(controlled(new), next_ctx, channels~)
-  let queued = Ok(swap.queue_swap(next)) catch { error => Err(error) }
+  let next = @graph.AudioPatch::compile(controlled(new), next_ctx, channels~)
+  let queued = Ok(swap.swap(next)) catch { error => Err(error) }
   (
     {
       block: rig_block(
@@ -67,7 +67,7 @@ fn swap_rig(
         swap.right(),
       ),
       set: (key, value) => swap.set(key, value),
-      set_all: writes => swap.set_all(staged(key => swap.slot(key), writes)),
+      set_all: writes => swap.apply(staged(key => swap.slot(key), writes)),
       last_rejection: () => swap.last_rejection(),
     },
     queued,
@@ -129,21 +129,21 @@ fn swap_matches_model(seed : Int32, stereo : Bool) -> Bool raise {
   let active = graph_rig(old, stereo, ctx)
   let pending = graph_rig(new, stereo, ctx)
   let refusal = match (active.set)(key, value) {
-    Some(error) => Some((error, (active.last_rejection)()))
-    None =>
+    Applied =>
       match (pending.set)(key, value) {
-        Some(error) => Some((error, (pending.last_rejection)()))
-        None => None
+        Applied => None
+        error => Some((error, (pending.last_rejection)()))
       }
+    error => Some((error, (active.last_rejection)()))
   }
   let old_ref = graph_rig(old, stereo, ctx)
   let new_ref = graph_rig(new, stereo, ctx)
   match ((swap.set)(key, value), refusal) {
-    (None, None) => {
+    (Applied, None) => {
       ignore((old_ref.set)(key, value))
       ignore((new_ref.set)(key, value))
     }
-    (Some(error), Some((wanted, rejection))) => {
+    (error, Some((wanted, rejection))) if !(error is Applied) => {
       guard error == wanted && same((swap.last_rejection)(), rejection) else {
         return false
       }
@@ -247,8 +247,8 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   let old = generate(stereo)
   let other = generate(!stereo)
   let ctx = channels_context()
-  let swap = @graph.DspHotSwap::from_graph(
-    @graph.Dsp::compile(controlled(old), ctx),
+  let swap = @graph.LivePatch::from_audio(
+    @graph.AudioPatch::compile(controlled(old), ctx),
     crossfade_samples=gen.next(301),
   )
   let played = rig_block(
@@ -263,8 +263,8 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   guard blocks_of(played, before) == blocks_of(reference.block, before) else {
     return false
   }
-  let other_graph = @graph.Dsp::compile(controlled(other), ctx)
-  let queued = Ok(swap.queue_swap(other_graph)) catch { error => Err(error) }
+  let other_graph = @graph.AudioPatch::compile(controlled(other), ctx)
+  let queued = Ok(swap.swap(other_graph)) catch { error => Err(error) }
   guard queued is Err(ChannelMismatch(active, next)) &&
     active == rig_channels(stereo) &&
     next == rig_channels(!stereo) &&

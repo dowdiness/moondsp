@@ -212,12 +212,9 @@ fn persist_draw(gen : ChannelsGen) -> Double {
 /// channel before the right.
 priv struct PersistRig {
   block : () -> Array[Double]
-  set : (Int32, Double) -> @graph.GraphControlError?
-  set_all : (Array[(Int32, Double)]) -> @graph.GraphControlError?
-  queue : (Array[@graph.GraphTopologyEdit]) -> Result[
-    Unit,
-    @graph.GraphTopologyQueueError,
-  ]
+  set : (Int32, Double) -> @graph.ControlStatus
+  set_all : (Array[(Int32, Double)]) -> @graph.ControlStatus
+  queue : (Array[@graph.PatchEdit]) -> Result[Unit, @graph.LivePatchEditError]
 }
 
 ///|
@@ -227,7 +224,7 @@ fn persist_rig(
   stereo : Bool,
   ctx : DspContext,
 ) -> PersistRig raise {
-  let controller = @graph.DspTopologyController::from_document(
+  let controller = @graph.LivePatch::from_document(
     document,
     bindings,
     ctx,
@@ -244,13 +241,9 @@ fn persist_rig(
     ),
     set: (key, value) => controller.set(key, value),
     set_all: writes => {
-      controller.set_all(staged(key => controller.slot(key), writes))
+      controller.apply(staged(key => controller.slot(key), writes))
     },
-    queue: edits => {
-      Ok(controller.queue_topology_edits(edits)) catch {
-        error => Err(error)
-      }
-    },
+    queue: edits => Ok(controller.edit(edits)) catch { error => Err(error) },
   }
 }
 
@@ -264,7 +257,11 @@ fn persist_fresh(
   let template = unbound(
     @graph.AnalyzedGraph::analyze(persist_document(entries)),
   )
-  let dsp = @graph.Dsp::compile(template, ctx, channels=rig_channels(stereo))
+  let dsp = @graph.AudioPatch::compile(
+    template,
+    ctx,
+    channels=rig_channels(stereo),
+  )
   rig_block(
     ctx,
     dsp.channels(),
@@ -292,7 +289,7 @@ fn persist_writes(
       let admitted = writes
         .iter()
         .all(write => persist_admits(bound, write.0, write.1))
-      guard ((rig.set_all)(writes) is None) == admitted else { return false }
+      guard ((rig.set_all)(writes) is Applied) == admitted else { return false }
       if admitted {
         for write in writes {
           persist_apply(entries, bound, write.0, write.1)
@@ -302,7 +299,7 @@ fn persist_writes(
       let key = gen.next(4)
       let value = persist_draw(gen)
       let admitted = persist_admits(bound, key, value)
-      guard ((rig.set)(key, value) is None) == admitted else { return false }
+      guard ((rig.set)(key, value) is Applied) == admitted else { return false }
       if admitted {
         persist_apply(entries, bound, key, value)
       }
@@ -324,9 +321,9 @@ fn persist_edits(
   entries : Array[(String, PersistNode)],
   bound : Array[PersistBinding],
   round : Int32,
-) -> (Array[@graph.GraphTopologyEdit], Array[(String, PersistNode)]?) {
+) -> (Array[@graph.PatchEdit], Array[(String, PersistNode)]?) {
   let after = entries.copy()
-  let edits : Array[@graph.GraphTopologyEdit] = []
+  let edits : Array[@graph.PatchEdit] = []
   let at = name => after.search_by(entry => entry.0 == name).unwrap()
   let free = name => !bound.iter().any(binding => binding.node == name)
   for step in 0..<(1 + gen.next(3)) {
@@ -367,7 +364,7 @@ fn persist_edits(
         let source = sources[gen.next(sources.length())].0
         let name = "p\{round}_\{step}"
         let pass = persist_pass(gen, source)
-        edits.push(Insert(name, pass.build()))
+        edits.push(Add(name, pass.build()))
         for index in 0..<after.length() {
           let (reader, node) = after[index]
           if node.inputs().contains(source) {
@@ -391,14 +388,14 @@ fn persist_edits(
           for index in 0..<after.length() {
             after[index] = (after[index].0, after[index].1.rewired(name, input))
           }
-          edits.push(Delete(name))
+          edits.push(Remove(name))
         }
       }
       _ => {
         let name = "u\{round}_\{step}"
         let constant = PersistNode::PConst(persist_value(gen, Value))
         after.push((name, constant))
-        edits.push(Insert(name, constant.build()))
+        edits.push(Add(name, constant.build()))
       }
     }
   }

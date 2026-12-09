@@ -3,7 +3,7 @@ using @dsp {type DspContext, type Waveform}
 
 ///|
 using @graph {
-  type Dsp,
+  type AudioPatch,
   type AnalyzedGraph,
   type BoundTemplate,
   type ControlBinding,
@@ -109,10 +109,13 @@ test "is_voice_finished returns false during active envelope" {
     ("amp", DspNode::mul("osc", "env")),
     ("out", DspNode::output("amp")),
   ])
-  let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
+  let compiled = AudioPatch::compile(
+    gated(AnalyzedGraph::analyze(nodes), []),
+    ctx,
+  )
   ignore(compiled.set(Gate, 1.0))
   compiled.process(ctx)
-  assert_true(!compiled.is_voice_finished())
+  assert_true(!compiled.has_finished())
 }
 
 ///|
@@ -124,14 +127,17 @@ test "is_voice_finished returns true after envelope completes release" {
     ("amp", DspNode::mul("osc", "env")),
     ("out", DspNode::output("amp")),
   ])
-  let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
+  let compiled = AudioPatch::compile(
+    gated(AnalyzedGraph::analyze(nodes), []),
+    ctx,
+  )
   ignore(compiled.set(Gate, 1.0))
   compiled.process(ctx)
   ignore(compiled.set(Gate, 0.0))
   for i = 0; i < 10; i = i + 1 {
     compiled.process(ctx)
   }
-  assert_true(compiled.is_voice_finished())
+  assert_true(compiled.has_finished())
 }
 
 ///|
@@ -141,9 +147,12 @@ test "is_voice_finished returns true for graph with no ADSR when output is silen
     ("level", DspNode::constant(0.0)),
     ("out", DspNode::output("level")),
   ])
-  let compiled = Dsp::compile(unbound(AnalyzedGraph::analyze(nodes)), ctx)
+  let compiled = AudioPatch::compile(
+    unbound(AnalyzedGraph::analyze(nodes)),
+    ctx,
+  )
   compiled.process(ctx)
-  assert_true(compiled.is_voice_finished())
+  assert_true(compiled.has_finished())
 }
 
 ///|
@@ -214,12 +223,15 @@ test "is_voice_finished returns false when delay tail is audible" {
     ),
     ("out", DspNode::output("delay")),
   ])
-  let compiled = Dsp::compile(gated(AnalyzedGraph::analyze(nodes), []), ctx)
+  let compiled = AudioPatch::compile(
+    gated(AnalyzedGraph::analyze(nodes), []),
+    ctx,
+  )
   ignore(compiled.set(Gate, 1.0))
   compiled.process(ctx)
   ignore(compiled.set(Gate, 0.0))
   compiled.process(ctx)
-  assert_true(!compiled.is_voice_finished())
+  assert_true(!compiled.has_finished())
 }
 
 ///|
@@ -766,9 +778,9 @@ test "staged voice controls that write the template's gate slot are refused and 
     let (pool, template) = held_level_pool(ctx)
     let handle = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
     pool.process(ctx, output~)
-    let batch = @graph.ControlBatch(2)
-    batch.push(template.slot(Gain).unwrap(), 0.5)
-    batch.push(template.slot(Gate).unwrap(), closing)
+    let batch = @graph.ControlUpdate(2)
+    batch.set(template.slot(Gain).unwrap(), 0.5)
+    batch.set(template.slot(Gate).unwrap(), closing)
     assert_true(pool.apply_voice_controls(handle, batch) is Some(Graph))
     @debug.assert_eq(
       pool.last_rejection(),
@@ -825,8 +837,8 @@ test "a chosen voice that stops sounding before its selection applies is refused
   assert_true(selection.push(kept) is None)
   @debug.assert_eq(selection.length(), 2)
   assert_true(pool.kill(killed) is None)
-  let batch = @graph.ControlBatch(1)
-  batch.push(pool.slot(Gain).unwrap(), 0.5)
+  let batch = @graph.ControlUpdate(1)
+  batch.set(pool.slot(Gain).unwrap(), 0.5)
   assert_true(selection.apply(batch) is Some(InvalidVoiceHandle))
   @debug.assert_eq(pool.last_rejection(), Some(InvalidVoiceHandle(killed)))
   let output = @dsp.StereoBuffer::filled(8)
@@ -958,7 +970,7 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
     delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
   )
   // 3. Direct Dsp::is_voice_finished returns false after a zero-length block.
-  let compiled = Dsp::compile(
+  let compiled = AudioPatch::compile(
     gated(AnalyzedGraph::analyze(delay_nodes), []),
     ctx,
   )
@@ -966,9 +978,9 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   compiled.process(ctx)
   ignore(compiled.set(Gate, 0.0))
   compiled.process(ctx)
-  assert_true(!compiled.is_voice_finished())
+  assert_true(!compiled.has_finished())
   compiled.process(zero_ctx)
-  assert_true(!compiled.is_voice_finished())
+  assert_true(!compiled.has_finished())
 }
 
 ///|

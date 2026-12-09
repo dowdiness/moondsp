@@ -85,7 +85,7 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   }
   let ctx = channels_context()
   let channel = gain => {
-    @graph.Dsp::compile(
+    @graph.AudioPatch::compile(
       controlled(chain(@graph.DspNode::gain("osc", gain), false)),
       ctx,
     )
@@ -94,7 +94,7 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
   let left_mono = channel(@dsp.pan_left_gain(pan).to_double())
   let right_mono = channel(@dsp.pan_right_gain(pan).to_double())
   let panned = chain(@graph.DspNode::pan("osc", position), mixed_down)
-  let dsp = @graph.Dsp::compile(controlled(panned), ctx)
+  let dsp = @graph.AudioPatch::compile(controlled(panned), ctx)
   let left = dsp.left()
   let right = dsp.right()
   let left_ref = left_mono.left()
@@ -261,14 +261,14 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
     }
   }
   let compiled = (channels : @graph.Channels?) => {
-    try @graph.Dsp::compile(bound, ctx, channels?) catch {
+    try @graph.AudioPatch::compile(bound, ctx, channels?) catch {
       error => Err(error)
     } noraise {
       dsp => Ok(dsp.channels())
     }
   }
   fn matches(
-    result : Result[@graph.Channels, @graph.GraphCompileError],
+    result : Result[@graph.Channels, @graph.PatchCompileError],
     errors : Array[(String, @graph.Channels, @graph.Channels)],
   ) -> Bool {
     match result {

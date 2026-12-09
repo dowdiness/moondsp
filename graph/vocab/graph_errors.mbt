@@ -1,7 +1,7 @@
 ///|
 /// Typed rejection reason for graph compilation, naming the nodes involved.
 #derive(Eq, Debug)
-pub(all) suberror GraphCompileError {
+pub(all) suberror PatchCompileError {
   MissingOutput
   MultipleOutputs
   InvalidParamValue(String, DspNodeKind, GraphParam, Double)
@@ -13,18 +13,18 @@ pub(all) suberror GraphCompileError {
 }
 
 ///|
-pub extend GraphCompileError with Eq::{not_equal, equal}
+pub extend PatchCompileError with Eq::{not_equal, equal}
 
 ///|
-pub extend GraphCompileError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend PatchCompileError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for GraphCompileError with fn output(self, logger) {
+pub impl Show for PatchCompileError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend GraphCompileError with Show::{to_string, output}
+pub extend PatchCompileError with Show::{to_string, output}
 
 ///|
 /// Why a hot swap cannot queue a replacement graph.

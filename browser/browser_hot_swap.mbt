@@ -1,5 +1,5 @@
 ///|
-let compiled_hot_swap : GraphSlot[@moondsp.DspHotSwap[String]] = GraphSlot(compile=fn(
+let compiled_hot_swap : GraphSlot[@moondsp.LivePatch[String]] = GraphSlot(compile=fn(
   ctx,
 ) raise {
   let active = compile_graph(
@@ -11,14 +11,14 @@ let compiled_hot_swap : GraphSlot[@moondsp.DspHotSwap[String]] = GraphSlot(compi
     ctx,
     Mono,
   )
-  @moondsp.DspHotSwap::from_graph(
+  @moondsp.LivePatch::from_audio(
     active,
     crossfade_samples=BROWSER_HOT_SWAP_CROSSFADE_SAMPLES,
   )
 })
 
 ///|
-/// Initialize the browser proof graph that runs through `DspHotSwap`.
+/// Initialize the browser proof graph that runs through `LivePatch`.
 #export_name("init_compiled_hot_swap_graph")
 pub fn init_compiled_hot_swap_graph(
   sample_rate : Double,
@@ -58,7 +58,7 @@ pub fn queue_compiled_hot_swap() -> Bool {
   ) catch {
     error => return set_browser_compile_error("compiled_hot_swap.queue", error)
   }
-  try hot_swap.queue_swap(replacement) catch {
+  try hot_swap.swap(replacement) catch {
     error => set_browser_hot_swap_queue_error("compiled_hot_swap.queue", error)
   } noraise {
     _ => {
@@ -69,7 +69,7 @@ pub fn queue_compiled_hot_swap() -> Bool {
 }
 
 ///|
-/// Run one render quantum through the browser proof `DspHotSwap` graph.
+/// Run one render quantum through the browser proof `LivePatch` graph.
 #export_name("process_compiled_hot_swap_block")
 pub fn process_compiled_hot_swap_block(
   sample_rate : Double,

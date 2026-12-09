@@ -35,10 +35,10 @@ and low-level sample processing:
 | Category | Types | Key operations |
 |---|---|---|
 | **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::oscillator_from`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
-| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `Channels` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `Dsp::compile`, `Dsp::channels`, `Dsp::process`, `Dsp::left`, `Dsp::right` |
-| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlBatch`, `CellRef` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::cell`, `BoundTemplate::slot`, `BoundTemplate::cell`, `Dsp::write`, `Dsp::set`, `ControlBatch::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::restart`, `Dsp::cell`, `Dsp::addressed_by`, `Dsp::last_rejection` |
-| **Hot-Swap & Topology** | `DspHotSwap`, `DspTopologyController`, `GraphDocument` | `DspHotSwap::from_graph`, `DspHotSwap::queue_swap`, `DspTopologyController::from_document`, `DspTopologyController::queue_topology_edit`, `DspTopologyController::queue_topology_edits`, `GraphDocument::edit` |
-| **Diagnostics & Errors** | `GraphCompileError`, `ControlBindingError`, `GraphControlError`, `GraphRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity and channel differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
+| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `Channels` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `AudioPatch::compile`, `Dsp::channels`, `Dsp::process`, `Dsp::left`, `Dsp::right` |
+| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlUpdate`, `CellRef` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::cell`, `BoundTemplate::slot`, `BoundTemplate::cell`, `Dsp::write`, `Dsp::set`, `ControlUpdate::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::restart`, `Dsp::cell`, `Dsp::addressed_by`, `Dsp::last_rejection` |
+| **Hot-Swap & Topology** | `LivePatch`, `LivePatch`, `GraphDocument` | `LivePatch::from_audio`, `LivePatch::queue_swap`, `LivePatch::from_document`, `LivePatch::queue_topology_edit`, `LivePatch::queue_topology_edits`, `GraphDocument::edit` |
+| **Diagnostics & Errors** | `PatchCompileError`, `ControlBindingError`, `GraphControlError`, `PatchRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity and channel differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
 
 ## Analyze, compile, process
 
@@ -50,7 +50,7 @@ GraphDocument
   -> AnalyzedGraph
   -> BoundTemplate::of (control bindings)
   -> BoundTemplate
-  -> Dsp::compile
+  -> AudioPatch::compile
   -> Dsp
 ```
 `AnalyzedGraph` is the only exchange type between graph authoring and runtime
@@ -81,7 +81,7 @@ test "compile and process a mono graph" {
     @graph.AnalyzedGraph::analyze(document),
     ([] : Array[@graph.ControlBinding[Unit]]),
   )
-  let compiled = @graph.Dsp::compile(template, context)
+  let compiled = @graph.AudioPatch::compile(template, context)
 
   compiled.process(context)
 
@@ -95,7 +95,7 @@ topologically sorts reachable nodes.
 
 ## Compilation failures
 
-`BoundTemplate::of` and `Dsp::compile` raise the reason
+`BoundTemplate::of` and `AudioPatch::compile` raise the reason
 they reject their input. Compilation
 rejects missing or multiple outputs, a filter cutoff at or above the Nyquist
 frequency of the compile rate, a delay line longer than 2^24 samples at the
@@ -128,7 +128,7 @@ test "compile reports a cutoff above Nyquist" {
     ([] : Array[@graph.ControlBinding[Unit]]),
   )
 
-  try @graph.Dsp::compile(template, context) catch {
+  try @graph.AudioPatch::compile(template, context) catch {
     InvalidParamValue(name, _, _, value) => {
       assert_eq(name, "lpf")
       assert_eq(value, 30000.0)
@@ -149,7 +149,7 @@ binding names an `Adsr` node and opens it at 1 and closes it at 0; a cell
 binding names a value the graph's owner keeps beside the graph. Each bound
 key has a slot: resolve it once with `BoundTemplate::slot` (or the owner's
 `slot`) and `write(slot, value)` sets every target of the key. `set(key,
-value)` resolves and writes. A `ControlBatch`, made with a fixed capacity,
+value)` resolves and writes. A `ControlUpdate`, made with a fixed capacity,
 stages slot writes that `set_all` checks whole before applying them in
 order.
 
@@ -175,20 +175,20 @@ test "retune a compiled graph" {
     @graph.AnalyzedGraph::analyze(document),
     [@graph.ControlBinding::graph(key="level", node="amp", param=Amount)],
   )
-  let compiled = @graph.Dsp::compile(template, context)
+  let compiled = @graph.AudioPatch::compile(template, context)
   let level = template.slot("level").unwrap()
   let output = compiled.left()
 
   compiled.process(context)
   assert_true(output.all(sample => sample == 0.25))
 
-  assert_true(compiled.write(level, 0.75) is None)
+  assert_true(compiled.set_slot(level, 0.75) is Applied)
   compiled.process(context)
   assert_true(output.all(sample => sample == 0.75))
 
-  let batch : @graph.ControlBatch[String] = @graph.ControlBatch(1)
-  batch.push(level, 0.5)
-  assert_true(compiled.set_all(batch) is None)
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
+  batch.set(level, 0.5)
+  assert_true(compiled.apply(batch) is Applied)
   compiled.process(context)
   assert_true(output.all(sample => sample == 0.5))
 }
@@ -225,7 +225,7 @@ test "compile a stereo graph" {
     ),
     ([] : Array[@graph.ControlBinding[Unit]]),
   )
-  let compiled = @graph.Dsp::compile(template, context)
+  let compiled = @graph.AudioPatch::compile(template, context)
   assert_true(compiled.channels() is Stereo)
 
   compiled.process(context)
@@ -233,7 +233,7 @@ test "compile a stereo graph" {
   assert_true(compiled.left().all(sample => sample > 0.99))
   assert_true(compiled.right().all(sample => sample.abs() < 0.000001))
 
-  try @graph.Dsp::compile(template, context, channels=Mono) catch {
+  try @graph.AudioPatch::compile(template, context, channels=Mono) catch {
     WrongChannels(name, needed, got) => {
       assert_eq(name, "out")
       assert_true(needed is Mono && got is Stereo)
@@ -266,8 +266,8 @@ test "modulate a carrier's phase" {
     @graph.AnalyzedGraph::analyze(document),
     [@graph.ControlBinding::graph(key="index", node="index", param=Amount)],
   )
-  let compiled = @graph.Dsp::compile(template, context)
-  assert_true(compiled.set("index", 0.5) is None)
+  let compiled = @graph.AudioPatch::compile(template, context)
+  assert_true(compiled.set("index", 0.5) is Applied)
   compiled.process(context)
 
   // The same operators, ticked directly.
@@ -286,7 +286,7 @@ test "modulate a carrier's phase" {
 
 ## Hot-swap
 
-`DspHotSwap` stages one compatible
+`LivePatch` stages one compatible
 replacement for the next `process` call. A positive `crossfade_samples` value
 uses an equal-power transition; the default replaces the graph immediately.
 
@@ -303,7 +303,7 @@ test "replace a graph at a block boundary" {
       ([] : Array[@graph.ControlBinding[Unit]]),
     )
   }
-  let old_graph = @graph.Dsp::compile(
+  let old_graph = @graph.AudioPatch::compile(
     unbound(
       @graph.GraphDocument::of([
         ("src", @graph.DspNode::constant(0.25)),
@@ -312,7 +312,7 @@ test "replace a graph at a block boundary" {
     ),
     context,
   )
-  let replacement = @graph.Dsp::compile(
+  let replacement = @graph.AudioPatch::compile(
     unbound(
       @graph.GraphDocument::of([
         ("src", @graph.DspNode::constant(0.75)),
@@ -321,10 +321,10 @@ test "replace a graph at a block boundary" {
     ),
     context,
   )
-  let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
+  let hot_swap = @graph.LivePatch::from_audio(old_graph)
 
   assert_true(
-    try hot_swap.queue_swap(replacement) catch {
+    try hot_swap.swap(replacement) catch {
       _ => false
     } noraise {
       _ => true
@@ -350,7 +350,7 @@ and restarts the fade; topology controllers reject another edit until adoption.
 
 ## Topology editing and stable identity
 
-`DspTopologyController` applies transactional, name-based `GraphTopologyEdit`
+`LivePatch` applies transactional, name-based `PatchEdit`
 batches, recompiles a replacement, and stages it through an internal hot-swap.
 It holds its control bindings and validates them again against each edited
 document; a batch they no longer fit is rejected with

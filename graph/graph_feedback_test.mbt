@@ -10,7 +10,7 @@ test "compiled dsp rejects feedback cycles through output document" {
   ])
 
   assert_true(
-    try @graph.Dsp::compile(controlled(document), context) catch {
+    try @graph.AudioPatch::compile(controlled(document), context) catch {
       _ => true
     } noraise {
       _ => false
@@ -232,7 +232,7 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
   let size = 1 + gen.next(16)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=size)
   let template = controlled(document)
-  let dsp = @graph.Dsp::compile(
+  let dsp = @graph.AudioPatch::compile(
     template,
     ctx,
     channels=rig_channels(stereo_out),
@@ -338,7 +338,7 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
       _ => None
     }
     if retune is Some((param, value, op)) {
-      guard set(Param(loop_name(index), param), value) is None else {
+      guard set(Param(loop_name(index), param), value) is Applied else {
         return false
       }
       ops[index] = op(value)

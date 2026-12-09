@@ -1,12 +1,12 @@
 ///|
 /// A topology edit of a `GraphDocument`, addressing entries by name.
-pub(all) enum GraphTopologyEdit {
+pub(all) enum PatchEdit {
   /// Add an entry at the end, wired by the node's own inputs.
-  Insert(String, DspNode)
+  Add(String, DspNode)
   /// The named entry becomes this node, wired by its own inputs.
   Replace(String, DspNode)
   /// Remove the entry; every input that read it reads its first input instead.
-  Delete(String)
+  Remove(String)
 }
 
 ///|
@@ -54,14 +54,14 @@ fn check_edit_params(
 ///|
 /// Apply this edit, edit `index` of its batch, to the entries and retired
 /// names of a document's copy.
-fn GraphTopologyEdit::apply_to(
-  self : GraphTopologyEdit,
+fn PatchEdit::apply_to(
+  self : PatchEdit,
   entries : Map[String, @model.DspNode[String]],
   retired : Map[String, Bool],
   index : Int32,
 ) -> Unit raise GraphDocumentError {
   match self {
-    Insert(name, node) => {
+    Add(name, node) => {
       guard is_node_name(name) else {
         raise Topology(index, InvalidNodeId(name))
       }
@@ -87,7 +87,7 @@ fn GraphTopologyEdit::apply_to(
       }
       entries[name] = node.node
     }
-    Delete(name) => {
+    Remove(name) => {
       guard entries.get(name) is Some(deleted) else {
         raise Topology(index, UnknownNode(name))
       }
