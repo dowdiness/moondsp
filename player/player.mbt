@@ -2,14 +2,6 @@
 /// The player of one performance: it accepts scores, plays, pauses and ends
 /// them, and renders blocks of stereo audio. It knows no platform; the
 /// browser's AudioWorklet and an offline renderer drive it the same way.
-
-///|
-const DEFAULT_DELAY_TIME_CYCLES : Double = 0.25
-
-///|
-const DEFAULT_DELAY_FEEDBACK : Double = 0.4
-
-///|
 pub struct Player {
   priv scheduler : @scheduler.PatternScheduler
   priv sampler_pool : @moondsp.VoicePool
@@ -37,11 +29,6 @@ pub fn Player::Player(
 ) -> Player raise SetupError {
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   let size = ctx.block_size()
-  let delay_max_seconds = if ctx.sample_rate().hz() * 4.0 > 1048576.0 {
-    1048575.0 / ctx.sample_rate().hz()
-  } else {
-    4.0
-  }
   {
     scheduler,
     sampler_pool,
@@ -51,7 +38,7 @@ pub fn Player::Player(
     },
     delay: @moondsp.StereoDelay::StereoDelay(
       ctx.sample_rate(),
-      max_delay_seconds=delay_max_seconds,
+      bpm=@moondsp.Bpm::or_abort(@mini.DEFAULT_BPM),
     ) catch {
       _ => abort("the default stereo delay is valid")
     },
@@ -350,9 +337,33 @@ fn Player::begin(self : Player, accepted : AcceptedScore) -> Unit {
 }
 
 ///|
+fn Player::apply_delay_config(
+  self : Player,
+  config : @mini.DelayConfig,
+) -> Unit {
+  let delay_config = @moondsp.StereoDelayConfig(
+    left_beats=config.left_beats(),
+    right_beats=config.right_beats(),
+    feedback=config.feedback(),
+    damping=config.damping(),
+  ) catch {
+    _ =>
+      abort("mini DelayConfig invariant guarantees a valid StereoDelayConfig")
+  }
+  self.delay.configure(delay_config)
+}
+
+///|
+fn Player::apply_delay_bpm(self : Player, bpm : Double) -> Unit {
+  self.delay.set_bpm(@moondsp.Bpm::or_abort(bpm))
+}
+
+///|
 fn Player::enter_playing(self : Player, accepted : AcceptedScore) -> Unit {
   self.reverb.reset()
   self.delay.reset()
+  self.apply_delay_config(accepted.score.delay())
+  self.apply_delay_bpm(accepted.playback.bpm())
   self.session = Playing(accepted)
 }
 
@@ -404,6 +415,8 @@ pub fn Cue::replace(self : Cue) -> Unit raise ReplaceError {
         ArrangementChanged => raise RestartRequired
         MaterialLimit => raise TooManyRetainedMaterials
       }
+      player.apply_delay_config(accepted.score.delay())
+      player.apply_delay_bpm(accepted.playback.bpm())
       if session is Paused(_) {
         Paused(accepted)
       } else {
@@ -428,6 +441,8 @@ pub fn Player::play(self : Player) -> Unit raise PlayError {
       score.playback.start()
       self.reverb.reset()
       self.delay.reset()
+      self.apply_delay_config(score.score.delay())
+      self.apply_delay_bpm(score.playback.bpm())
       self.session = Playing(score)
     }
   }
@@ -441,26 +456,6 @@ pub fn Player::pause(self : Player) -> Unit raise PlayError {
     Playing(score) => self.session = Paused(score)
     Ready(_) | Paused(_) | Ended(_, _, _) => ()
   }
-}
-
-///|
-fn Player::apply_delay_time(
-  self : Player,
-  delay_cycles : Double,
-  seconds_per_cycle : Double,
-  sample_rate_hz : Double,
-  max_delay_samples : Int32,
-) -> Unit {
-  let delay_samples_f = (delay_cycles * seconds_per_cycle * sample_rate_hz).round()
-  let delay_samples = if !@moondsp.is_finite(delay_samples_f) ||
-    delay_samples_f < 1.0 {
-    1
-  } else if delay_samples_f > max_delay_samples.to_double() {
-    max_delay_samples
-  } else {
-    delay_samples_f.to_int()
-  }
-  self.delay.set_delay_samples(delay_samples)
 }
 
 ///|
@@ -494,65 +489,8 @@ pub fn Player::process(self : Player) -> FaultReason? {
     input=self.reverb_send,
     output=self.reverb_wet,
   )
-  let seconds_per_cycle = 240.0 / self.scheduler.bpm()
-  let sample_rate_hz = self.context.sample_rate().hz()
-  let max_delay_samples = self.delay.max_delay_samples()
-  self.apply_delay_time(
-    self.scheduler
-    .block_start_delay_time_cycles()
-    .unwrap_or(DEFAULT_DELAY_TIME_CYCLES),
-    seconds_per_cycle,
-    sample_rate_hz,
-    max_delay_samples,
-  )
-  self.delay.set_feedback(
-    self.scheduler
-    .block_start_delay_feedback()
-    .unwrap_or(DEFAULT_DELAY_FEEDBACK),
-  )
-  let change_count = self.scheduler.delay_change_count()
-  let mut delay_cursor = 0
-  for k in 0..<change_count {
-    let change = self.scheduler.delay_change(k)
-    let raw_offset = change.sample_offset()
-    let offset = if raw_offset < delay_cursor {
-      delay_cursor
-    } else if raw_offset > size {
-      size
-    } else {
-      raw_offset
-    }
-    if offset > delay_cursor {
-      self.delay.process_range(
-        input=self.delay_send,
-        output=self.delay_wet,
-        start=delay_cursor,
-        count=offset - delay_cursor,
-      )
-      delay_cursor = offset
-    }
-    let time_cycles = change.time_cycles()
-    if !time_cycles.is_absent() {
-      self.apply_delay_time(
-        time_cycles.unwrap_or(DEFAULT_DELAY_TIME_CYCLES),
-        seconds_per_cycle,
-        sample_rate_hz,
-        max_delay_samples,
-      )
-    }
-    let feedback = change.feedback()
-    if !feedback.is_absent() {
-      self.delay.set_feedback(feedback.unwrap_or(DEFAULT_DELAY_FEEDBACK))
-    }
-  }
-  if delay_cursor < size {
-    self.delay.process_range(
-      input=self.delay_send,
-      output=self.delay_wet,
-      start=delay_cursor,
-      count=size - delay_cursor,
-    )
-  }
+  self.apply_delay_bpm(self.bpm())
+  self.delay.process(self.context, input=self.delay_send, output=self.delay_wet)
   let gain = self.gain
   let reverb_left = self.reverb_wet.left()
   let reverb_right = self.reverb_wet.right()
@@ -614,6 +552,7 @@ pub fn Player::set_tempo(
     Ended(score, position, cycle) =>
       Ended(score.at_tempo(tempo), position, cycle)
   }
+  self.apply_delay_bpm(self.bpm())
 }
 
 ///|

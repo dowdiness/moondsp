@@ -654,6 +654,7 @@ pub enum AdmittedMaterial {
 pub struct Playable {
   priv material : AdmittedMaterial
   priv bpm : Double
+  priv delay : DelayConfig
   priv window : @pattern.QueryWindow
   priv outline : Array[PartOutline]
   priv solo_sources : SoloSources?
@@ -668,6 +669,11 @@ pub fn Playable::material(self : Playable) -> AdmittedMaterial {
 ///|
 pub fn Playable::bpm(self : Playable) -> Double {
   self.bpm
+}
+
+///|
+pub fn Playable::delay(self : Playable) -> DelayConfig {
+  self.delay
 }
 
 ///|

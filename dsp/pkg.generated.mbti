@@ -162,6 +162,15 @@ pub(all) enum BiquadMode {
 pub fn BiquadMode::equal(Self, Self) -> Bool
 pub fn BiquadMode::not_equal(Self, Self) -> Bool
 
+#derive(Eq, @debug.Debug)
+pub struct Bpm {
+  // private fields
+}
+pub fn Bpm::Bpm(Double) -> Self raise DspValueError
+pub fn Bpm::default() -> Self
+pub fn Bpm::or_abort(Double) -> Self
+pub fn Bpm::value(Self) -> Double
+
 pub struct BufferView {
   // private fields
 }
@@ -444,15 +453,30 @@ pub fn StereoBuffer::right(Self) -> AudioBuffer
 pub struct StereoDelay {
   // private fields
 }
-pub fn StereoDelay::StereoDelay(SampleRate, max_delay_seconds? : Double) -> Self raise DspValueError
-pub fn StereoDelay::delay_samples(Self) -> Int32
+pub fn StereoDelay::StereoDelay(SampleRate, bpm? : Bpm, config? : StereoDelayConfig, max_delay_seconds? : Double) -> Self raise DspValueError
+pub fn StereoDelay::bpm(Self) -> Double
+pub fn StereoDelay::config(Self) -> StereoDelayConfig
+pub fn StereoDelay::configure(Self, StereoDelayConfig) -> Unit
+pub fn StereoDelay::damping(Self) -> Double
 pub fn StereoDelay::feedback(Self) -> Double
-pub fn StereoDelay::max_delay_samples(Self) -> Int32
+pub fn StereoDelay::left_beats(Self) -> Double
+pub fn StereoDelay::left_delay_samples(Self) -> Double
 pub fn StereoDelay::process(Self, DspContext, input~ : StereoBuffer, output~ : StereoBuffer) -> Unit
-pub fn StereoDelay::process_range(Self, input~ : StereoBuffer, output~ : StereoBuffer, start~ : Int32, count~ : Int32) -> Unit
 pub fn StereoDelay::reset(Self) -> Unit
-pub fn StereoDelay::set_delay_samples(Self, Int32) -> Unit
-pub fn StereoDelay::set_feedback(Self, Double) -> Unit
+pub fn StereoDelay::right_beats(Self) -> Double
+pub fn StereoDelay::right_delay_samples(Self) -> Double
+pub fn StereoDelay::set_bpm(Self, Bpm) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub struct StereoDelayConfig {
+  // private fields
+}
+pub fn StereoDelayConfig::StereoDelayConfig(left_beats? : Double, right_beats? : Double, feedback? : Double, damping? : Double) -> Self raise DspValueError
+pub fn StereoDelayConfig::damping(Self) -> Double
+pub fn StereoDelayConfig::default() -> Self
+pub fn StereoDelayConfig::feedback(Self) -> Double
+pub fn StereoDelayConfig::left_beats(Self) -> Double
+pub fn StereoDelayConfig::right_beats(Self) -> Double
 
 pub struct StereoReverb {
   // private fields

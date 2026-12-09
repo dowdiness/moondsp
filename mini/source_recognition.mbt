@@ -464,17 +464,31 @@ fn recognize_mini_source(input : String) -> SourceRecognition {
       }
       Ok(None) => {
         parser.pos = start
-        // Tempo is a declaration, not an expression reference.
-        if parser.read_call(Declaration::parse) is Some(Bpm) {
-          try parser.parse_bpm_statement(start) catch {
-            _ => ()
-          } noraise {
-            _ => ()
+        // Tempo and delay are declarations, not expression references.
+        match parser.read_call(Declaration::parse) {
+          Some(Bpm) => {
+            try parser.parse_bpm_statement(start) catch {
+              _ => ()
+            } noraise {
+              _ => ()
+            }
+            scope_opaque = scope_opaque || hides_declaration
+            guard boundary < input.length() else { break }
+            parser.pos = boundary + 1
+            continue
           }
-          scope_opaque = scope_opaque || hides_declaration
-          guard boundary < input.length() else { break }
-          parser.pos = boundary + 1
-          continue
+          Some(Delay) => {
+            try parser.parse_delay_statement(start) catch {
+              _ => ()
+            } noraise {
+              _ => ()
+            }
+            scope_opaque = scope_opaque || hides_declaration
+            guard boundary < input.length() else { break }
+            parser.pos = boundary + 1
+            continue
+          }
+          None => ()
         }
         if parser.read_call(Arrangement::parse) is Some(Song) {
           mode = Some(Song)

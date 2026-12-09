@@ -24,42 +24,6 @@ impl @control.ControlSource for NoteOnControls with fn reader(self, key) {
 }
 
 ///|
-/// Sample-accurate shared delay parameter update recorded at a note onset
-/// within the most recently rendered block.
-pub struct DelayChange {
-  priv mut sample_offset : Int32
-  priv mut time_cycles : @control.ControlValue
-  priv mut feedback : @control.ControlValue
-}
-
-///|
-fn DelayChange::empty() -> DelayChange {
-  {
-    sample_offset: 0,
-    time_cycles: @control.ControlValue::absent(),
-    feedback: @control.ControlValue::absent(),
-  }
-}
-
-///|
-/// Sample offset within the most recently rendered block.
-pub fn DelayChange::sample_offset(self : DelayChange) -> Int32 {
-  self.sample_offset
-}
-
-///|
-/// Updated shared delay time in cycles, or absent when unchanged. Allocates nothing.
-pub fn DelayChange::time_cycles(self : DelayChange) -> @control.ControlValue {
-  self.time_cycles
-}
-
-///|
-/// Updated shared delay feedback amount, or absent when unchanged. Allocates nothing.
-pub fn DelayChange::feedback(self : DelayChange) -> @control.ControlValue {
-  self.feedback
-}
-
-///|
 pub struct PatternScheduler {
   priv clock : @transport.Clock
   priv sample_rate : @transport.SampleRate
@@ -88,12 +52,6 @@ pub struct PatternScheduler {
   priv following : FollowingVoices
   /// What the last accepted note started: its voice's handle and its gate.
   priv started : @moondsp.NoteStart
-  priv mut delay_time_cycles : @control.ControlValue
-  priv mut delay_feedback : @control.ControlValue
-  priv mut block_start_delay_time : @control.ControlValue
-  priv mut block_start_delay_feedback : @control.ControlValue
-  priv delay_changes : Array[DelayChange]
-  priv mut delay_change_count : Int32
   priv mut rejected_notes : Int32
   priv mut last_sanitized_count : Int32
 }
@@ -145,12 +103,6 @@ pub fn PatternScheduler::PatternScheduler(
     signal_observer: None,
     following: FollowingVoices(pools),
     started: @moondsp.NoteStart(),
-    delay_time_cycles: @control.ControlValue::absent(),
-    delay_feedback: @control.ControlValue::absent(),
-    block_start_delay_time: @control.ControlValue::absent(),
-    block_start_delay_feedback: @control.ControlValue::absent(),
-    delay_changes: Array::makei(64, _ => DelayChange::empty()),
-    delay_change_count: 0,
     rejected_notes: 0,
     last_sanitized_count: 0,
   }
@@ -177,38 +129,6 @@ fn sort_events_by_onset(events : Array[@playback.PlaybackSourcedEvent]) -> Unit 
       j -= 1
     }
     events[j + 1] = key
-  }
-}
-
-///|
-fn PatternScheduler::record_delay_change(
-  self : PatternScheduler,
-  offset : Int32,
-  time_cycles : @control.ControlValue,
-  feedback : @control.ControlValue,
-) -> Unit {
-  if time_cycles.is_absent() && feedback.is_absent() {
-    return
-  }
-  let n = self.delay_change_count
-  if n > 0 && self.delay_changes[n - 1].sample_offset == offset {
-    let existing = self.delay_changes[n - 1]
-    if !time_cycles.is_absent() {
-      existing.time_cycles = time_cycles
-    }
-    if !feedback.is_absent() {
-      existing.feedback = feedback
-    }
-  } else {
-    if n < self.delay_changes.length() {
-      let slot = self.delay_changes[n]
-      slot.sample_offset = offset
-      slot.time_cycles = time_cycles
-      slot.feedback = feedback
-    } else {
-      self.delay_changes.push({ sample_offset: offset, time_cycles, feedback, })
-    }
-    self.delay_change_count = n + 1
   }
 }
 
@@ -305,7 +225,6 @@ fn PatternScheduler::start_note(
   sourced : @playback.PlaybackSourcedEvent,
   whole : @pattern.TimeSpan,
   sample : Int64,
-  sample_begin : Int64,
 ) -> @transport.ClockExhausted? {
   let event = sourced.event()
   // The pool's bindings decide what each key sets and in which unit.
@@ -330,27 +249,6 @@ fn PatternScheduler::start_note(
   guard pool.note_on(controls, self.started) is None else {
     self.rejected_notes += 1
     return None
-  }
-  let delay_time = @control.ControlSource::value(
-    controls.controls,
-    @control.Control::DelayTime,
-  )
-  if !delay_time.is_absent() {
-    self.delay_time_cycles = delay_time
-  }
-  let delay_fb = @control.ControlSource::value(
-    controls.controls,
-    @control.Control::DelayFeedback,
-  )
-  if !delay_fb.is_absent() {
-    self.delay_feedback = delay_fb
-  }
-  if !delay_time.is_absent() || !delay_fb.is_absent() {
-    self.record_delay_change(
-      (sample - sample_begin).to_int(),
-      delay_time,
-      delay_fb,
-    )
   }
   let started = self.started
   let handle = started.handle()
@@ -489,9 +387,6 @@ fn PatternScheduler::process_block(
   reverb_send : @moondsp.StereoBuffer?,
   delay_send : @moondsp.StereoBuffer?,
 ) -> @transport.ClockExhausted? {
-  self.block_start_delay_time = self.delay_time_cycles
-  self.block_start_delay_feedback = self.delay_feedback
-  self.delay_change_count = 0
   let sounding = self.playback_state.sounding_at(num, den)
   self.active_notes.expire_at_sample(self.pools, sample_begin)
   let sample_end = self.clock.sample()
@@ -512,7 +407,6 @@ fn PatternScheduler::process_block(
     if self.start_note(
         self.carried_sourced[i],
         self.carried_whole[i],
-        sample_begin,
         sample_begin,
       )
       is Some(e) {
@@ -548,7 +442,7 @@ fn PatternScheduler::process_block(
       cursor = self.render_until(
         cursor, start, sample_begin, output, reverb_send, delay_send,
       )
-      if self.start_note(sourced, whole, start, sample_begin) is Some(e) {
+      if self.start_note(sourced, whole, start) is Some(e) {
         return Some(e)
       }
     }
@@ -574,69 +468,6 @@ pub fn PatternScheduler::render_block(
   delay_send? : @moondsp.StereoBuffer,
 ) -> @transport.ClockExhausted? {
   self.render_snapshot_outputs(output, reverb_send, delay_send)
-}
-
-///|
-/// Last shared delay time in cycles seen on note onset, or absent before any.
-/// Allocates nothing.
-pub fn PatternScheduler::delay_time_cycles(
-  self : PatternScheduler,
-) -> @control.ControlValue {
-  self.delay_time_cycles
-}
-
-///|
-/// Last shared delay feedback seen on note onset, or absent before any.
-/// Allocates nothing.
-pub fn PatternScheduler::delay_feedback(
-  self : PatternScheduler,
-) -> @control.ControlValue {
-  self.delay_feedback
-}
-
-///|
-/// Shared delay time in cycles at the start of the most recently rendered block
-/// (before any note-on inside that block), or absent before any. Allocates nothing.
-pub fn PatternScheduler::block_start_delay_time_cycles(
-  self : PatternScheduler,
-) -> @control.ControlValue {
-  self.block_start_delay_time
-}
-
-///|
-/// Shared delay feedback at the start of the most recently rendered block
-/// (before any note-on inside that block), or absent before any. Allocates nothing.
-pub fn PatternScheduler::block_start_delay_feedback(
-  self : PatternScheduler,
-) -> @control.ControlValue {
-  self.block_start_delay_feedback
-}
-
-///|
-/// Number of distinct sample offsets within the most recent rendered block at
-/// which note onsets changed shared delay parameters.
-pub fn PatternScheduler::delay_change_count(self : PatternScheduler) -> Int32 {
-  self.delay_change_count
-}
-
-///|
-/// Shared delay parameter change at `index` within the most recent rendered
-/// block (`0 <= index < delay_change_count()`).
-pub fn PatternScheduler::delay_change(
-  self : PatternScheduler,
-  index : Int32,
-) -> DelayChange {
-  self.delay_changes[index]
-}
-
-///|
-/// Clear shared delay time and feedback overrides back to unset.
-pub fn PatternScheduler::reset_delay_params(self : PatternScheduler) -> Unit {
-  self.delay_time_cycles = @control.ControlValue::absent()
-  self.delay_feedback = @control.ControlValue::absent()
-  self.block_start_delay_time = @control.ControlValue::absent()
-  self.block_start_delay_feedback = @control.ControlValue::absent()
-  self.delay_change_count = 0
 }
 
 ///|

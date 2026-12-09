@@ -1296,7 +1296,7 @@ fn song_effect(
 }
 
 ///|
-test "PatternScheduler tracks delay_time_cycles and delay_feedback and renders delay send" {
+test "PatternScheduler::render_block_with_sends renders room and delay sends" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
@@ -1321,16 +1321,10 @@ test "PatternScheduler tracks delay_time_cycles and delay_feedback and renders d
     pools~,
     route=_ => pool_id,
   )
-  assert_eq(sched.delay_time_cycles().get(), None)
-  assert_eq(sched.delay_feedback().get(), None)
   let snapshot = @pattern.PatternDoc::pure(
     id=pid("delay-sends"),
     value=played(
-      @pattern.ControlMap::single(Note, 60.0)
-      .set(Room, 0.25)
-      .set(Delay, 0.5)
-      .set(DelayTime, 0.375)
-      .set(DelayFeedback, 0.65),
+      @pattern.ControlMap::single(Note, 60.0).set(Room, 0.25).set(Delay, 0.5),
     ),
   ).lower()
   sched.queue_playback_snapshot(
@@ -1343,17 +1337,12 @@ test "PatternScheduler tracks delay_time_cycles and delay_feedback and renders d
   let delay_send = ctx.make_stereo_buffer()
   let delay_left = delay_send.left()
   assert_true(sched.render_block(output~, reverb_send~, delay_send~) is None)
-  assert_eq(sched.delay_time_cycles().get(), Some(0.375))
-  assert_eq(sched.delay_feedback().get(), Some(0.65))
   assert_true(left.any(s => s != 0.0))
   for i in 0..<16 {
     let l = left.get(i).to_double()
     assert_true((send_left.get(i).to_double() - l * 0.25).abs() < 1.0e-5)
     assert_true((delay_left.get(i).to_double() - l * 0.5).abs() < 1.0e-5)
   }
-  sched.reset_transport()
-  assert_eq(sched.delay_time_cycles().get(), None)
-  assert_eq(sched.delay_feedback().get(), None)
 }
 
 ///|

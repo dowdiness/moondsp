@@ -63,7 +63,7 @@ in the browser bundle.
 <dl>
   <dt>.pan(n)</dt><dd>left −1, center 0, right 1</dd>
   <dt>.room(n)</dt><dd>send 0–1 into the shared room reverb</dd>
-  <dt>.delay(send, time?, feedback?)</dt><dd>send 0–1 into the shared tempo-synced echo; optional time in cycles (default 0.25, one beat) and feedback 0–0.95 (default 0.4)</dd>
+  <dt>.delay(n)</dt><dd>send 0–1 into the shared tempo-synced stereo delay</dd>
   <dt>.attack(s)</dt><dd>fade in over s seconds</dd>
   <dt>.hold(s)</dt><dd>stay at peak volume for s seconds</dd>
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
@@ -79,13 +79,11 @@ in the browser bundle.
 <p><code>note("E4")<br>&nbsp;&nbsp;.attack(0.01).hold(0.1)<br>&nbsp;&nbsp;.release(0.2)</code></p>
 <p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted attack/release use the sound's defaults; release starts from the current level.</p>
 <p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place and scales each note's sounding duration to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo and accepts any decimal from 0 to 1 without affecting exact-time precision. An explicit <code>.hold(s)</code> instead uses physical seconds and overrides the event-derived ending.</p>
-<p class="cheat-note">Room and delay are shared stereo sends for every part. Their tails continue across note endings, section changes, and live edits. Pause freezes playback and the tails; Play resumes them. Restart clears their state.</p>
-<p><code>s("bd ~ sd ~") +<br>note("c4 ~ eb4 ~").s("pluck").delay(0.45, 0.1875, 0.55)</code></p>
-<p class="cheat-note">Delay time is measured in cycles (one bar of four beats), so <code>0.25</code> is a quarter note and <code>0.1875</code> is a dotted eighth, tracking BPM automatically. <code>.delay(0)</code> is dry and is the default; feedback is bounded to <code>0.95</code>, and delay time is clamped to the 4-second buffer limit (1 cycle at 60 BPM, 2 cycles at 120 BPM). Send level follows signals while a note sounds; time and feedback are fixed at each note's onset.</p>
-<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, and <code>.delay(send, time?, feedback?)</code> apply to every sound. <code>.lpf(hz, resonance?)</code> and <code>.hpf(hz, resonance?)</code> shape note and chord voices; drum templates keep their authored filter shape.</p>
+<p class="cheat-note">Room and delay are shared stereo effects for every part. Delay locks to the active BPM (default 0.75 beats left / 1.0 beat right, feedback 0.42, damping 0.35). Configure the shared delay bus at the top level with <code>delay(left_beats, right_beats?, feedback?, damping?);</code> before a pattern or song (omitting <code>right_beats</code> defaults to <code>left_beats</code>; feedback and damping range from 0 to 0.95). The shared delay buffer has a 2-second maximum length; longer beat values at low BPM are clamped to 2 seconds. Both tails continue across note endings, section changes, <code>silence()</code>, and live edits. Pause freezes playback and effect tails; Play resumes them. Restart clears the room and delay state.</p>
+<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, and <code>.delay(n)</code> apply to every sound. <code>.lpf(hz, resonance?)</code> and <code>.hpf(hz, resonance?)</code> shape note and chord voices; drum templates keep their authored filter shape.</p>
 
 <h2 id="changing-values">Values that change over time</h2>
-<p class="cheat-note">Every control above takes a number, a quoted pattern of numbers, or a signal. A sounding note follows the change, including its release, except onset-fixed controls (<code>begin</code>, <code>end</code>, and the shared delay's <code>time</code> and <code>feedback</code>).</p>
+<p class="cheat-note">Every control above takes a number, a quoted pattern of numbers, or a signal. A sounding note follows the change, including its release.</p>
 <dl>
   <dt>.gain("0.3 0.8")</dt><dd>step through values; quoted notation works as in <code>note("...")</code>, except <code>?</code></dd>
   <dt>sine cosine saw isaw tri square</dt><dd>continuous signals from 0 to 1, one period per cycle</dd>
@@ -96,7 +94,7 @@ in the browser bundle.
   <dt>.slow(n) .fast(n)</dt><dd>stretch or speed up a signal</dd>
 </dl>
 <p><code>note("C2").slow(4)<br>&nbsp;&nbsp;.lpf(saw.range(200, 4000).slow(4))<br>&nbsp;&nbsp;.pan(sine)</code></p>
-<p class="cheat-note">A note starts from the value at its onset, then follows once per audio block. Limits such as room 0–1 apply to every value a pattern or signal can take.</p>
+<p class="cheat-note">A note starts from the value at its onset, then follows once per audio block. Limits such as room and delay 0–1 apply to every value a pattern or signal can take.</p>
 <p><code>note("C3").slow(4).release(2).fadeOut(4)<br>&nbsp;&nbsp;.lpf(ramp.range(200, 4000).slow(4))</code></p>
 <p class="cheat-note">The other signals repeat every period. <code>ramp</code> runs once from the start of the section, or outside a song from where the pattern enters (playback, or the live edit that added or changed it), and then keeps its end value, through the release and the following cycles. <code>.fadeIn(n)</code> is <code>.gain(ramp.slow(n))</code> and <code>.fadeOut(n)</code> is <code>.gain(ramp.range(1, 0).slow(n))</code>; both multiply any other gain.</p>
 
@@ -154,7 +152,7 @@ in the browser bundle.
   <dt>bpm(n)</dt><dd>tempo inside song(); editable while playing</dd>
 </dl>
 <p class="cheat-note">Separate calls with commas. Section lengths and explicit starts accept integers or fractions such as <code>3/2</code>; section lengths must be positive and starts must not be negative. Pattern expressions inside sections support <code>+</code> and parentheses.</p>
-<p class="cheat-note">The editor accepts patterns and <code>song(...)</code> without a mode selector. Set tempo in the score with <code>bpm(96);</code> before the pattern or song (default 120), or with <code>bpm(96)</code> inside <code>song(...)</code>. Declare tempo only once; there is no separate header BPM control.</p>
+<p class="cheat-note">The editor accepts patterns and <code>song(...)</code> without a mode selector. Set tempo with <code>bpm(96);</code> before the pattern or song (or <code>bpm(96)</code> inside <code>song(...)</code>), and shared delay with <code>delay(0.75, 1, 0.65, 0.5);</code> before the pattern or song. Declare each at most once; there is no separate header BPM control.</p>
 <!-- LIVE_SYNTAX_REFERENCE_END -->
 
 ## Additional notation examples

@@ -273,7 +273,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text render tables label song parts as `part_id#repetition`. JSON section
   rows and song warnings include `part_id` and `repetition`. Every successful
   JSON render report includes a `warnings` array, even when empty (#517).
-- Tempo-synced stereo echo / delay send in mini notation and the live player (#375): `.delay(send)`, `.delay(send, time)`, and `.delay(send, time, feedback)` (send `0..1`, time in cycles defaulting to `0.25`, feedback `0..0.95` defaulting to `0.4`), backed by `@control.Control::{Delay, DelayTime, DelayFeedback}`, wet-only `@dsp.StereoDelay` (re-exported from root `@moondsp`), `@voice.VoiceParam::DelaySend` / `VoicePool::process_with_sends`, and `PatternScheduler::render_block_with_sends`.
+- Shared tempo-synced stereo delay (`.delay(send)` and `delay(left_beats, right_beats?, feedback?, damping?)`): `dsp.StereoDelay` (preallocated `FractionalDelayLine` ping-pong delay locked to BPM with damped cross-feedback and validated `#valtype` `StereoDelayConfig` / `Bpm` and total zero-allocation `configure` / `set_bpm`), `Control::Delay`, `VoiceParam::DelaySend`, `VoicePool::process_with_sends`, `PatternScheduler::render_block_with_sends`, top-level `delay(...);` declaration (`mini.DelayConfig`) wired through `Player`, and `.delay(send)` (0–1, with number/pattern/signal support) in Mini notation and syntax reference (#514).
 - Mini notation now supports implicit newline overlay for top-level pattern
   lines (#219): newline-separated top-level pattern expressions stack
   automatically alongside optional `$:` prefixes, `+`, and `stack(...)`, while

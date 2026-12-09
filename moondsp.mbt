@@ -42,6 +42,8 @@ pub using @dsp {
   type FeedbackAmount,
   type StereoReverb,
   type StereoDelay,
+  type StereoDelayConfig,
+  type Bpm,
   type ParamSmoother,
   type SmoothingTime,
   trait Smoothable,

@@ -266,7 +266,6 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
   self.active_notes.clear()
   self.playback_state.reset()
   self.rejected_notes = 0
-  self.reset_delay_params()
 }
 
 ///|

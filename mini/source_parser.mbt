@@ -13,9 +13,63 @@ priv enum PlayBody {
 pub const DEFAULT_BPM : Double = 120.0
 
 ///|
+/// Default shared stereo delay settings when a score declares no `delay(...)`.
+pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
+
+///|
+pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
+
+///|
+pub const DEFAULT_DELAY_FEEDBACK : Double = 0.42
+
+///|
+pub const DEFAULT_DELAY_DAMPING : Double = 0.35
+
+///|
+/// Shared tempo-synced stereo delay bus configuration for a score.
+#derive(Eq, Debug)
+pub struct DelayConfig {
+  priv left_beats : Double
+  priv right_beats : Double
+  priv feedback : Double
+  priv damping : Double
+}
+
+///|
+pub fn DelayConfig::default() -> DelayConfig {
+  {
+    left_beats: DEFAULT_DELAY_LEFT_BEATS,
+    right_beats: DEFAULT_DELAY_RIGHT_BEATS,
+    feedback: DEFAULT_DELAY_FEEDBACK,
+    damping: DEFAULT_DELAY_DAMPING,
+  }
+}
+
+///|
+pub fn DelayConfig::left_beats(self : DelayConfig) -> Double {
+  self.left_beats
+}
+
+///|
+pub fn DelayConfig::right_beats(self : DelayConfig) -> Double {
+  self.right_beats
+}
+
+///|
+pub fn DelayConfig::feedback(self : DelayConfig) -> Double {
+  self.feedback
+}
+
+///|
+pub fn DelayConfig::damping(self : DelayConfig) -> Double {
+  self.damping
+}
+
+///|
 priv struct PlaySource {
   body : PlayBody
   bpm : Double
+  delay : DelayConfig
   outline : Array[PartOutline]
   solo_sources : SoloSources?
   warnings : Array[SourceWarning]
@@ -30,6 +84,11 @@ fn PlaySource::body(self : PlaySource) -> PlayBody {
 ///|
 fn PlaySource::bpm(self : PlaySource) -> Double {
   self.bpm
+}
+
+///|
+fn PlaySource::delay(self : PlaySource) -> DelayConfig {
+  self.delay
 }
 
 ///|
@@ -50,6 +109,79 @@ fn Parser::parse_bpm_statement(
     raise Mistake(start, "bpm() requires a positive number, got \{value}")
   }
   value
+}
+
+///|
+/// The `delay(left_beats[, right_beats[, feedback[, damping]]])` arguments
+/// written at `start`, read from after `(` through `)`.
+fn Parser::parse_delay_args(
+  self : Parser,
+  start : Int32,
+) -> DelayConfig raise SourceProblem {
+  let open_at = self.pos - 1
+  self.skip_whitespace()
+  let left_beats = self.read_number()
+  self.skip_whitespace()
+  let mut right_beats = left_beats
+  let mut feedback = DEFAULT_DELAY_FEEDBACK
+  let mut damping = DEFAULT_DELAY_DAMPING
+  if !self.at_end() && self.input[self.pos] == ',' {
+    self.pos += 1
+    self.skip_whitespace()
+    right_beats = self.read_number()
+    self.skip_whitespace()
+    if !self.at_end() && self.input[self.pos] == ',' {
+      self.pos += 1
+      self.skip_whitespace()
+      feedback = self.read_number()
+      self.skip_whitespace()
+      if !self.at_end() && self.input[self.pos] == ',' {
+        self.pos += 1
+        self.skip_whitespace()
+        damping = self.read_number()
+        self.skip_whitespace()
+      }
+    }
+  }
+  self.expect_close_paren(open_at)
+  guard left_beats > 0.0 && !left_beats.is_inf() else {
+    raise Mistake(
+      start,
+      "delay() requires a finite positive left_beats, got \{left_beats}",
+    )
+  }
+  guard right_beats > 0.0 && !right_beats.is_inf() else {
+    raise Mistake(
+      start,
+      "delay() requires a finite positive right_beats, got \{right_beats}",
+    )
+  }
+  guard feedback >= 0.0 && feedback <= 0.95 else {
+    raise Mistake(
+      start,
+      "delay() requires feedback between 0 and 0.95, got \{feedback}",
+    )
+  }
+  guard damping >= 0.0 && damping <= 0.95 else {
+    raise Mistake(
+      start,
+      "delay() requires damping between 0 and 0.95, got \{damping}",
+    )
+  }
+  { left_beats, right_beats, feedback, damping, }
+}
+
+///|
+/// The shared delay bus configuration of the `delay(` statement written at
+/// `start`, read from after its `(` through its `;`.
+fn Parser::parse_delay_statement(
+  self : Parser,
+  start : Int32,
+) -> DelayConfig raise SourceProblem {
+  let config = self.parse_delay_args(start)
+  self.skip_whitespace()
+  self.expect_char(';')
+  config
 }
 
 ///|
@@ -78,8 +210,9 @@ fn parse_tracked_source(
   }
   let parser = Parser(input, solo_sources?)
   let builder = MiniDocBuilder(origins=Some(origins))
-  // A top-level `bpm(...)` and where it was written.
+  // A top-level `bpm(...)` and `delay(...)` and where each was written.
   let mut authored_bpm : (Int32, Double)? = None
+  let mut authored_delay : (Int32, DelayConfig)? = None
   // Where `song(` opens the body, when it does.
   let song_at : Int32? = while true {
     parser.parse_bindings(builder)
@@ -91,6 +224,12 @@ fn parse_tracked_source(
           raise Mistake(at, "duplicate bpm(...)")
         }
         authored_bpm = Some((at, parser.parse_bpm_statement(at)))
+      }
+      Some(Delay) => {
+        guard authored_delay is None else {
+          raise Mistake(at, "duplicate delay(...)")
+        }
+        authored_delay = Some((at, parser.parse_delay_statement(at)))
       }
       None =>
         break match parser.read_call(Arrangement::parse) {
@@ -109,6 +248,9 @@ fn parse_tracked_source(
     {
       body: Arrangement(parsed.song, repeating),
       bpm,
+      delay: authored_delay
+      .map(declared => declared.1)
+      .unwrap_or(DelayConfig::default()),
       outline: parsed.outline,
       solo_sources,
       warnings: parser.warnings,
@@ -120,6 +262,9 @@ fn parse_tracked_source(
     {
       body: Pattern(doc),
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
+      delay: authored_delay
+      .map(declared => declared.1)
+      .unwrap_or(DelayConfig::default()),
       outline: [],
       solo_sources,
       warnings: parser.warnings,

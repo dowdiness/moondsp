@@ -7,17 +7,19 @@
 /// A declaration before the score's body, ending in `;`.
 priv enum Declaration {
   Bpm
+  Delay
 }
 
 ///|
 fn Declaration::all() -> Array[Declaration] {
-  [Bpm]
+  [Bpm, Delay]
 }
 
 ///|
 fn Declaration::name(self : Declaration) -> String {
   match self {
     Bpm => "bpm"
+    Delay => "delay"
   }
 }
 
@@ -484,10 +486,50 @@ pub impl ToJson for Term with fn to_json(self) {
 }
 
 ///|
+/// Default note pitch and gate fraction for auditioning an instrument.
+pub struct InstrumentPreview {
+  pitch : String
+  gate : Double
+}
+
+///|
+pub impl ToJson for InstrumentPreview with fn to_json(self) {
+  { "pitch": Json(self.pitch), "gate": Json::number(self.gate) }
+}
+
+///|
+/// An instrument name, description, and default audition parameters.
+pub struct InstrumentTerm {
+  name : String
+  description : String
+  preview : InstrumentPreview
+}
+
+///|
+pub impl ToJson for InstrumentTerm with fn to_json(self) {
+  {
+    "name": Json(self.name),
+    "description": Json(self.description),
+    "preview": ToJson::to_json(self.preview),
+  }
+}
+
+///|
+fn instrument_preview(instrument : @score.Instrument) -> InstrumentPreview {
+  match instrument {
+    Triangle => { pitch: "C4", gate: 0.45, }
+    Bass => { pitch: "C2", gate: 0.45, }
+    Pad => { pitch: "C4", gate: 0.55, }
+    Pluck => { pitch: "C4", gate: 0.45, }
+    Sawtooth => { pitch: "C4", gate: 0.45, }
+  }
+}
+
+///|
 /// The instruments; `default` is what a note plays without `.s`.
 pub struct Instruments {
-  default : Term
-  others : Array[Term]
+  default : InstrumentTerm
+  others : Array[InstrumentTerm]
 }
 
 ///|
@@ -543,6 +585,7 @@ pub fn vocabulary() -> Vocabulary {
   let instrument = (instrument : @score.Instrument) => {
     name: instrument.name(),
     description: instrument.description(),
+    preview: instrument_preview(instrument),
   }
   {
     drums: @score.Drum::all().map(drum => {
@@ -629,6 +672,16 @@ fn Declaration::signature(self : Declaration) -> Signature {
       signature("beats per minute, 4 beats per cycle; default 120", required=[
         argument("tempo", Number),
       ])
+    Delay =>
+      signature(
+        "shared stereo delay in beats (default 0.75, 1, 0.42, 0.35)",
+        required=[argument("left_beats", Number)],
+        optional=[
+          argument("right_beats", Number),
+          argument("feedback", Number),
+          argument("damping", Number),
+        ],
+      )
   }
 }
 
@@ -770,12 +823,7 @@ fn Method::signature(self : Method) -> Signature {
     Gain => control("voice level")
     Pan => control("stereo position (0 left, 1 right)")
     Room => control("send to shared room (0–1)")
-    Delay =>
-      signature(
-        "tempo-synced echo send (0–1), optional time in cycles and feedback (0–0.95)",
-        required=[argument("send", Control)],
-        optional=[argument("time", Control), argument("feedback", Control)],
-      )
+    Delay => control("send to shared stereo delay (0–1)")
     Begin => control("where a sample starts (0–1), fixed at onset")
     End => control("where a sample stops (0–1), fixed at onset")
     Speed => control("sample playback rate; negative plays backwards")
