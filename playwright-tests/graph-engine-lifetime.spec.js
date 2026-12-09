@@ -27,15 +27,15 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route('**/lifetime-test-driver.js', route => route.fulfill({ path: driver, contentType: 'application/javascript' }));
   await page.goto('/graph-example.html');
-  await page.evaluate(async () => { window.Graph = (await import('/graph-engine.js')).Graph; });
+  await page.evaluate(async () => { window.Patch = (await import('/graph-engine.js')).Patch; });
 });
 
 test('pause and rejected updates remain live; normal close retains one result for multiple and late waits', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const context = new OfflineAudioContext(1, 128, 48000);
-    const engine = await GraphEngine({ context });
-    const graph = await engine.mount(Graph({ pitch: 220 }, g => ({ output: g.oscillator('sine', g.param('pitch')) })));
+    const engine = await PatchEngine({ context });
+    const graph = await engine.mount(Patch({ pitch: 220 }, g => ({ output: g.oscillator('sine', g.param('pitch')) })));
     let exited = false;
     const first = engine.wait().then(exit => { exited = true; return exit; });
     const second = engine.wait();
@@ -55,8 +55,8 @@ test('pause and rejected updates remain live; normal close retains one result fo
 
 test('cancelled and completed waits detach signal listeners without ending the engine', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
-    const engine = await GraphEngine({ context: new OfflineAudioContext(1, 128, 48000) });
+    const { PatchEngine } = await import('/graph-engine.js');
+    const engine = await PatchEngine({ context: new OfflineAudioContext(1, 128, 48000) });
     let active = 0;
     const controller = () => {
       const owner = new AbortController();
@@ -84,11 +84,11 @@ test('cancelled and completed waits detach signal listeners without ending the e
 
 test('processor failure during close wins and command admission remains closed', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const context = new AudioContext();
     await context.suspend();
     try {
-      const engine = await GraphEngine({ context });
+      const engine = await PatchEngine({ context });
       const waiting = engine.wait();
       const closing = engine.close().catch(error => error);
       window.__workletByContext.get(context).onprocessorerror(new Event('processorerror'));
@@ -103,18 +103,18 @@ test('processor failure during close wins and command admission remains closed',
 
 test('close deadline releases a silent worklet and rejects its pending commands', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const context = new AudioContext();
     await context.suspend();
     try {
-      const engine = await GraphEngine({ context, closeTimeoutMs: 30 });
+      const engine = await PatchEngine({ context, closeTimeoutMs: 30 });
       let portClosed = false;
       const node = window.__workletByContext.get(context);
       const portClose = node.port.close.bind(node.port);
       node.port.close = () => { portClosed = true; portClose(); };
       // Drop outgoing messages after real initialization: the host never gets an ack.
       node.port.postMessage = () => {};
-      const pending = engine.mount(Graph({}, g => ({ output: g.oscillator('sine', 220) }))).catch(error => error);
+      const pending = engine.mount(Patch({}, g => ({ output: g.oscillator('sine', 220) }))).catch(error => error);
       const closing = engine.close();
       const repeated = engine.close();
       const error = await closing.catch(error => error);
@@ -127,13 +127,13 @@ test('close deadline releases a silent worklet and rejects its pending commands'
 
 test('MoonBit wait and close preserve a native cleanup error and its metadata by identity', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine, GraphEngineError } = await import('/graph-engine.js');
+    const { PatchEngine, PatchEngineError } = await import('/graph-engine.js');
     const bridge = await import('/lifetime-test-driver.js');
     const context = new AudioContext();
     await context.suspend();
     try {
-      const engine = await GraphEngine({ context });
-      const error = new GraphEngineError('HOST_ERROR', 'native cleanup failed', 7);
+      const engine = await PatchEngine({ context });
+      const error = new PatchEngineError('HOST_ERROR', 'native cleanup failed', 7);
       const cause = { operation: 'disconnect' };
       error.cause = cause;
       window.__workletByContext.get(context).disconnect = () => { throw error; };
@@ -147,12 +147,12 @@ test('MoonBit wait and close preserve a native cleanup error and its metadata by
 
 test('cancelling one MoonBit observer leaves another observer and the engine alive', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const bridge = await import('/lifetime-test-driver.js');
     const context = new AudioContext();
     await context.suspend();
     try {
-      const engine = await GraphEngine({ context });
+      const engine = await PatchEngine({ context });
       const controller = new AbortController();
       const cancelled = bridge.engine_lifetime_wait(engine, controller.signal).catch(error => error.name);
       const survivor = bridge.engine_lifetime_wait(engine, new AbortController().signal);
@@ -160,7 +160,7 @@ test('cancelling one MoonBit observer leaves another observer and the engine ali
       controller.abort();
       const cancellation = await cancelled;
       const alreadyAborted = await bridge.engine_lifetime_wait(engine, controller.signal).catch(error => error.name);
-      await engine.mount(Graph({}, g => ({ output: g.oscillator('sine', 220) })));
+      await engine.mount(Patch({}, g => ({ output: g.oscillator('sine', 220) })));
       window.__workletByContext.get(context).onprocessorerror(new Event('processorerror'));
       const exit = await survivor;
       const late = await bridge.engine_lifetime_wait(engine, new AbortController().signal);
@@ -174,12 +174,12 @@ test('cancelling one MoonBit observer leaves another observer and the engine ali
 for (const ending of ['failure', 'context-close']) {
   test(`MoonBit group joins its worker before cleanup on ${ending}`, async ({ page }) => {
     const result = await page.evaluate(async ending => {
-      const { GraphEngine } = await import('/graph-engine.js');
+      const { PatchEngine } = await import('/graph-engine.js');
       const bridge = await import('/lifetime-test-driver.js');
       const context = new AudioContext();
       await context.suspend();
       try {
-        const engine = await GraphEngine({ context });
+        const engine = await PatchEngine({ context });
         const log = [];
         const running = bridge.engine_lifetime_group_probe(engine, new AbortController().signal, log);
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -195,12 +195,12 @@ for (const ending of ['failure', 'context-close']) {
 
 test('MoonBit group cancellation still completes bounded cleanup when close is unanswered', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const bridge = await import('/lifetime-test-driver.js');
     const context = new AudioContext();
     await context.suspend();
     try {
-      const engine = await GraphEngine({ context, closeTimeoutMs: 30 });
+      const engine = await PatchEngine({ context, closeTimeoutMs: 30 });
       window.__workletByContext.get(context).port.postMessage = () => {};
       const log = [];
       const controller = new AbortController();

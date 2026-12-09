@@ -9,8 +9,8 @@ Applications using this package do not need the MoonBit toolchain or moondsp sou
 | Use case | Recommended API | Resource owner |
 |---|---|---|
 | Realtime instrument with Power on/off | [`AudioPower`](#package-owned-realtime-audio) from `@moondsp/browser/audio` | Package owns the context, engine, output connection, and cleanup |
-| Existing context, custom routing, or an OfflineAudioContext | [`GraphEngine`](#2-caller-owned-context-example) from `@moondsp/browser` | Application owns the context and output routing; close the engine before the context |
-| Graph creation without connection indices | `Graph(params, build)` | One synchronous builder owns all node references |
+| Existing context, custom routing, or an OfflineAudioContext | [`PatchEngine`](#2-caller-owned-context-example) from `@moondsp/browser` | Application owns the context and output routing; close the engine before the context |
+| Graph creation without connection indices | `Patch(params, build)` | One synchronous builder owns all node references |
 | Volume, cutoff, note-on/off, or a parameter-and-gate transaction | [`sound.update()`](#updating-sound-prefer-named-parameters) | Application supplies named parameters and ordered gates; each update is atomic |
 
 Start with `AudioPower` unless you need to own the context. It handles browser
@@ -34,19 +34,19 @@ In moondsp's web integration architecture, `@moondsp/browser` acts as the primar
 ```text
 [ Web Application / UI ] (React, Svelte, Vanilla JS/TS)
    ↓ imports "@moondsp/browser" (ES module & TypeScript declarations)
-[ GraphEngine ] (`dist/graph-engine.js` host wrapper)
+[ PatchEngine ] (`dist/graph-engine.js` host wrapper)
    ↓ creates AudioWorkletNode & posts JSON / control messages
 [ AudioWorklet Processor ] (`dist/graph-processor.js`)
    ↓ loads and runs Wasm-GC instance (`dist/moonbit_dsp.wasm`)
 [ browser ] (flat MoonBit export ABI: `graph_host_*`)
    ↓
-[ engine ] (`GraphEngine` mono mixing & mount handles)
+[ engine ] (`PatchEngine` mono mixing & mount handles)
    ↓
 [ graph ] / [ dsp ] (topological graph execution & DSP primitives)
 ```
 
 - **Upstream applications**: Web synthesizers, interactive music tools, or live-coding playgrounds (e.g. the [`basic-synth`](../../examples/basic-synth/README.md) core with Svelte and vanilla adapters).
-- **Host wrapper (`dist/graph-engine.js`)**: Validates and observes the caller-owned `AudioContext`, registers the AudioWorklet module, posts asynchronous messages, tracks promise-based admissions, translates typed errors (`GraphEngineError`), and handles cancellation.
+- **Host wrapper (`dist/graph-engine.js`)**: Validates and observes the caller-owned `AudioContext`, registers the AudioWorklet module, posts asynchronous messages, tracks promise-based admissions, translates typed errors (`PatchEngineError`), and handles cancellation.
 - **AudioWorklet (`dist/graph-processor.js`)**: Executes the audio render loop on the browser's dedicated high-priority audio thread.
 - **WebAssembly payload (`dist/moonbit_dsp.wasm`)**: Standalone `wasm-gc` binary compiled from `browser/`, containing the full DSP and graph engine.
 - **MoonBit host bindings**: A companion MoonBit JS-target lifetime binding is available in [`packages/browser/host/`](host/) (`dowdiness/moondsp-browser-host`) for MoonBit applications observing a JavaScript engine.
@@ -57,11 +57,11 @@ When built or installed from the tarball, the package exposes:
 
 | File | Purpose |
 |---|---|
-| `dist/graph-engine.js` | Main ESM entry point exporting `GraphEngine`, `GraphEngineError` |
+| `dist/graph-engine.js` | Main ESM entry point exporting `PatchEngine`, `PatchEngineError` |
 | `dist/graph-engine.d.ts` | TypeScript declarations (supports TS 5.4+ with `NoInfer` parameter inference) |
 | `dist/audio-power.js`, `dist/audio-power.d.ts` | Owned realtime lifecycle via the opt-in `@moondsp/browser/audio` subpath |
 | `dist/audio-power-core.js` | Private generated MoonBit JS-host owner, included transitively |
-| `dist/graph-processor.js` | AudioWorklet processor script registered by `GraphEngine` |
+| `dist/graph-processor.js` | AudioWorklet processor script registered by `PatchEngine` |
 | `dist/moonbit_dsp.wasm` | Precompiled release Wasm-GC binary |
 | `dist/LICENSE` | Apache-2.0 license file |
 
@@ -99,10 +99,10 @@ and clean up partially initialized resources; `AudioPower` handles the owned
 lifecycle for the common case.
 
 ```ts
-import { GraphEngine, Graph } from "@moondsp/browser";
+import { PatchEngine, Patch } from "@moondsp/browser";
 
 // 1. Build a reusable graph
-const synthGraph = Graph({ frequency: 220, cutoff: 1200, volume: 0.2 }, g => {
+const synthGraph = Patch({ frequency: 220, cutoff: 1200, volume: 0.2 }, g => {
   const oscillator = g.oscillator("saw", g.param("frequency"));
   const filter = g.biquad(oscillator, "lowpass", g.param("cutoff"), 1.0);
   return { output: g.gain(filter, g.param("volume")) };
@@ -114,8 +114,8 @@ const context = new AudioContext();
 // AudioContext must be suspended during engine creation and graph mounting
 await context.suspend();
 
-// 3. Initialize GraphEngine
-const engine = await GraphEngine({ context });
+// 3. Initialize PatchEngine
+const engine = await PatchEngine({ context });
 engine.connect(context.destination);
 
 // 4. Mount the graph (starts paused)
@@ -149,9 +149,9 @@ parameter defaults up front; return the output signal and named ADSR gates.
 Parameter and gate names are inferred through construction, mounting, and updates:
 
 ```ts
-import { Graph } from "@moondsp/browser";
+import { Patch } from "@moondsp/browser";
 
-const instrument = Graph({ frequency: 220, volume: 0.1 }, g => {
+const instrument = Patch({ frequency: 220, volume: 0.1 }, g => {
   const oscillator = g.oscillator("sine", g.param("frequency"));
   const amp = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
   return { output: g.gain(g.mul(oscillator, amp), g.param("volume")), gates: { amp } };
@@ -170,12 +170,12 @@ await sound.update({ gates: [{ target: "amp", action: "off" }] });
 
 The same description can be mounted inside `AudioPower` setup; return the
 mounted graph and obtain it through `audio.ready`. Retain its named type
-(`MountedGraph<"frequency" | "volume", "amp">`) when storing the handle.
+(`MountedPatch<"frequency" | "volume", "amp">`) when storing the handle.
 Handle rejected updates in your application action, including retirement while
 an update is pending.
 
-- `Graph(params, build)` is called without `new`; it returns a frozen, reusable
-  `Graph<Name, Gate>` value, not a running graph. The function and type share
+- `Patch(params, build)` is called without `new`; it returns a frozen, reusable
+  `Patch<Name, Gate>` value, not a running graph. The function and type share
   one name; no wrapper class or compatibility alias is needed.
   `mount` accepts only values created by the same module's `Graph` function.
   Graph values expose no nodes, parameters, or gate indices. They cannot be
@@ -204,7 +204,7 @@ declaring named parameters/gates and calling `update()`; neither `applyControls`
 nor the `GraphControl` TypeScript export remains. There are no compatibility
 aliases. Deploy the matching package/Worklet/Wasm together; the ABI now uses
 `graph_host_update`.
-Replace raw objects passed to `mount` with `Graph(params, build)`. The numeric
+Replace raw objects passed to `mount` with `Patch(params, build)`. The numeric
 description format and node-shape types are no longer public authoring APIs;
 there is no raw-data import API.
 `g.adsr` takes `attack`, `decay`, and `release` in seconds; replace
@@ -215,7 +215,7 @@ to ADSR times are seconds too.
 ## Package-owned realtime audio
 
 Use `@moondsp/browser/audio` when the package should own both the realtime
-`AudioContext` and engine. Keep the root `GraphEngine` entry point for
+`AudioContext` and engine. Keep the root `PatchEngine` entry point for
 caller-provided contexts, offline rendering, or custom output destinations.
 Each `AudioPower` is independent; construction allocates no audio resources.
 
@@ -227,10 +227,10 @@ startup error a second time.
 
 ```ts
 import { AudioPower, type PoweredAudio } from "@moondsp/browser/audio";
-import { Graph, type MountedGraph } from "@moondsp/browser";
+import { Patch, type MountedPatch } from "@moondsp/browser";
 
 const power = AudioPower();
-let current: PoweredAudio<MountedGraph> | undefined;
+let current: PoweredAudio<MountedPatch> | undefined;
 const on = document.querySelector<HTMLButtonElement>("#on")!;
 const off = document.querySelector<HTMLButtonElement>("#off")!;
 const resume = document.querySelector<HTMLButtonElement>("#resume")!;
@@ -238,11 +238,11 @@ const resume = document.querySelector<HTMLButtonElement>("#resume")!;
 on.onclick = () => {
   if (current) return;
   // Call directly in the gesture; do not await loading before turnOn().
-  let audio: PoweredAudio<MountedGraph>;
+  let audio: PoweredAudio<MountedPatch>;
   try {
     audio = power.turnOn(async ({ engine, powerOff }) => {
       powerOff.throwIfAborted();
-      const graph = await engine.mount(Graph({}, g => ({
+      const graph = await engine.mount(Patch({}, g => ({
         output: g.gain(g.oscillator("sine", 220), 0.1),
       })));
       powerOff.throwIfAborted();
@@ -316,7 +316,7 @@ use a new gesture and `power.turnOn()` for that.
   control graphs, but let `PoweredAudio` resume/close the context and connect/close
   the engine. TypeScript `readonly` does not prevent native mutator calls.
   External context closure is handled as normal turn-off unless failure was
-  already retained. Use `GraphEngine` directly if you need lifecycle control.
+  already retained. Use `PatchEngine` directly if you need lifecycle control.
 - Setup runs while suspended. Mount all graphs before calling `play()`, then
   return the value you want from `ready`; do not resume or connect output yourself.
 - `turnOff()` immediately aborts `powerOff` and retires only its own generation.
@@ -338,7 +338,7 @@ for failure precedence and the internal lifecycle transitions.
 
 ## API summary
 
-### `GraphEngine(options: GraphEngineOptions): Promise<GraphEngine>`
+### `PatchEngine(options: PatchEngineOptions): Promise<PatchEngine>`
 
 Creates the audio engine instance within an existing, suspended `AudioContext` or `OfflineAudioContext`.
 
@@ -370,7 +370,7 @@ Repeated identical connections follow Web Audio semantics (one connection,
 not independent leases). Disconnecting a missing destination throws the native
 exception; repeated no-argument disconnection is harmless.
 
-### `MountedGraph<Name, Gate>`
+### `MountedPatch<Name, Gate>`
 
 Returned by `engine.mount(graph)`. Represents a paused, mounted graph instance:
 
@@ -379,7 +379,7 @@ Returned by `engine.mount(graph)`. Represents a paused, mounted graph instance:
 - `sound.update({ params?, gates? }): Promise<void>`: Atomically updates named parameters and ordered gate actions between render blocks.
 - `sound.unmount(): Promise<void>`: Permanently detaches and releases the graph from the engine.
 
-### `engine.wait(options?: GraphEngineWaitOptions): Promise<EngineExit>`
+### `engine.wait(options?: PatchEngineWaitOptions): Promise<EngineExit>`
 
 Monitors engine lifetime and reports unexpected AudioWorklet failures without polling:
 

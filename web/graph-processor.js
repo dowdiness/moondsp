@@ -1,7 +1,7 @@
 // Private transport for graph-engine.js. Public callers use the engine API.
 const hostErrorCodes = [
   null, 'INVALID_STATE', 'ENGINE_CLOSED', 'MOUNT_CLOSED', 'MOUNT_REJECTED',
-  'INVALID_HANDLE', 'PROCESSOR_FAILED', 'INVALID_CONTROL', 'INVALID_GRAPH',
+  'INVALID_HANDLE', 'PROCESSOR_FAILED', 'INVALID_CONTROL', 'INVALID_PATCH',
 ];
 
 class MoonDspGraphProcessor extends AudioWorkletProcessor {

@@ -1,14 +1,14 @@
 /** A structured failure from graph mounting, lifecycle, or the audio host. */
-export class GraphEngineError extends Error {
+export class PatchEngineError extends Error {
   constructor(code, message, nodeIndex) {
     super(message);
-    this.name = 'GraphEngineError';
+    this.name = 'PatchEngineError';
     this.code = code;
     if (nodeIndex !== undefined) this.nodeIndex = nodeIndex;
   }
 }
 
-const invalidParams = () => new GraphEngineError('INVALID_GRAPH', 'Graph parameters must be a record of finite numbers');
+const invalidParams = () => new PatchEngineError('INVALID_PATCH', 'Graph parameters must be a record of finite numbers');
 const snapshotParams = values => {
   if (values === null || typeof values !== 'object' || Array.isArray(values)) throw invalidParams();
   const snapshot = Object.create(null);
@@ -19,7 +19,7 @@ const snapshotParams = values => {
       snapshot[name] = value;
     }
   } catch (error) {
-    if (error instanceof GraphEngineError) throw error;
+    if (error instanceof PatchEngineError) throw error;
     throw invalidParams();
   }
   return snapshot;
@@ -74,7 +74,7 @@ const encodeUpdate = (update, bindings) => {
     }
     return new Float64Array(commands);
   } catch (_) {
-    throw new GraphEngineError('INVALID_CONTROL', 'Update must contain finite numeric params and ordered target/action gates');
+    throw new PatchEngineError('INVALID_CONTROL', 'Update must contain finite numeric params and ordered target/action gates');
   }
 };
 
@@ -82,12 +82,12 @@ const encodeUpdate = (update, bindings) => {
 const graphDescriptions = new WeakMap();
 
 /** Build a reusable graph; MoonBit remains the graph validator/compiler. */
-export function Graph(params, build) {
+export function Patch(params, build) {
   const defaults = Object.freeze(snapshotParams(params));
   const nodes = [];
   const references = new WeakMap();
   let active = true;
-  const invalid = message => new GraphEngineError('INVALID_GRAPH', message);
+  const invalid = message => new PatchEngineError('INVALID_PATCH', message);
   const index = (reference, kind) => {
     const entry = references.get(reference);
     if (!entry || (kind && entry.kind !== kind)) throw invalid('Expected a node from this graph');
@@ -141,13 +141,13 @@ export function Graph(params, build) {
 }
 
 const hostError = (message, cause) => {
-  if (cause instanceof GraphEngineError) return cause;
-  const error = new GraphEngineError('HOST_ERROR', message);
+  if (cause instanceof PatchEngineError) return cause;
+  const error = new PatchEngineError('HOST_ERROR', message);
   if (cause !== undefined) error.cause = cause;
   return error;
 };
 
-const closedError = () => new GraphEngineError('ENGINE_CLOSED', 'The graph engine is closed');
+const closedError = () => new PatchEngineError('ENGINE_CLOSED', 'The graph engine is closed');
 
 // Both owners use the same release order, even if a native operation throws.
 const releaseNode = (node, retire) => {
@@ -171,7 +171,7 @@ const releaseNode = (node, retire) => {
  * signal owns creation only. wait({ signal }) observes, but never ends, lifetime.
  * close() closes admission synchronously and bounds the shutdown acknowledgement.
  */
-export async function GraphEngine({
+export async function PatchEngine({
   context,
   wasmUrl = new URL('./moonbit_dsp.wasm', import.meta.url),
   processorUrl = new URL('./graph-processor.js', import.meta.url),
@@ -179,10 +179,10 @@ export async function GraphEngine({
   closeTimeoutMs = 5000,
 }) {
   if (!context || context.state !== 'suspended') {
-    throw new GraphEngineError('INVALID_STATE', 'Create the engine in a suspended audio context');
+    throw new PatchEngineError('INVALID_STATE', 'Create the engine in a suspended audio context');
   }
   if (!Number.isFinite(closeTimeoutMs) || closeTimeoutMs <= 0 || closeTimeoutMs > 2_147_483_647) {
-    throw new GraphEngineError('INVALID_REQUEST', 'closeTimeoutMs must be positive and at most 2147483647');
+    throw new PatchEngineError('INVALID_REQUEST', 'closeTimeoutMs must be positive and at most 2147483647');
   }
   let node;
   let interruption = null;
@@ -202,7 +202,7 @@ export async function GraphEngine({
     release();
   };
   const onAbort = () => {
-    const error = new GraphEngineError('ABORTED', 'Graph engine creation was aborted');
+    const error = new PatchEngineError('ABORTED', 'Graph engine creation was aborted');
     error.cause = signal.reason;
     stop(error);
   };
@@ -224,14 +224,14 @@ export async function GraphEngine({
   try {
     if (interruption) throw interruption;
     const response = await waitInit(fetch(wasmUrl, { signal: loading.signal }));
-    if (!response.ok) throw new GraphEngineError('LOAD_FAILED', `WASM fetch failed: ${response.status}`);
+    if (!response.ok) throw new PatchEngineError('LOAD_FAILED', `WASM fetch failed: ${response.status}`);
     const bytes = await waitInit(response.arrayBuffer());
     const wasmModule = await waitInit(WebAssembly.compile(bytes));
     await waitInit(context.audioWorklet.addModule(processorUrl));
     let resolveReady;
     const ready = new Promise(resolve => { resolveReady = resolve; });
     const fail = message => {
-      stop(new GraphEngineError('PROCESSOR_FAILED', message));
+      stop(new PatchEngineError('PROCESSOR_FAILED', message));
     };
     node = new AudioWorkletNode(context, 'moondsp-graph', {
       numberOfInputs: 0,
@@ -257,8 +257,8 @@ export async function GraphEngine({
     loading.abort();
     release();
     if (interruption) throw interruption;
-    if (cause instanceof GraphEngineError) throw cause;
-    const error = new GraphEngineError('INITIALIZATION_FAILED', 'Failed to initialize the graph engine');
+    if (cause instanceof PatchEngineError) throw cause;
+    const error = new PatchEngineError('INITIALIZATION_FAILED', 'Failed to initialize the graph engine');
     error.cause = cause;
     throw error;
   } finally {
@@ -300,7 +300,7 @@ function createSession(context, node, closeTimeoutMs) {
   };
   const fail = message => {
     if (terminal) return;
-    const error = new GraphEngineError('PROCESSOR_FAILED', message);
+    const error = new PatchEngineError('PROCESSOR_FAILED', message);
     // Publish the primary failure before cleanup, which cannot replace it.
     finish({ type: 'failed', error });
     rejectPending(error);
@@ -314,7 +314,7 @@ function createSession(context, node, closeTimeoutMs) {
     if (!request) return;
     pending.delete(data.id);
     if (data.ok) request.resolve(data.value);
-    else request.reject(new GraphEngineError(data.error.code, data.error.message, data.error.nodeIndex));
+    else request.reject(new PatchEngineError(data.error.code, data.error.message, data.error.nodeIndex));
   };
 
   // Closing/context state retains precedence for commands, independently of wait's result.
@@ -361,22 +361,22 @@ function createSession(context, node, closeTimeoutMs) {
       const error = unavailable();
       if (error) throw error;
       if (context.state !== 'suspended') {
-        throw new GraphEngineError('MOUNT_CLOSED', 'Mount graphs before playback or resuming the context');
+        throw new PatchEngineError('MOUNT_CLOSED', 'Mount graphs before playback or resuming the context');
       }
       const description = graphDescriptions.get(graph);
       if (!description) {
-        throw new GraphEngineError('INVALID_GRAPH', 'Mount a graph created by Graph() from this module');
+        throw new PatchEngineError('INVALID_PATCH', 'Mount a patch created by Patch() from this module');
       }
       const { handle, bindings } = await request('mount', { graph: description });
       let unmounting = null;
       const command = action => unmounting
-        ? Promise.reject(new GraphEngineError('INVALID_HANDLE', 'The graph has been unmounted'))
+        ? Promise.reject(new PatchEngineError('INVALID_HANDLE', 'The graph has been unmounted'))
         : request('command', { handle, command: action });
       return Object.freeze({
         play() { return command(0); },
         pause() { return command(1); },
         update(changes) {
-          if (unmounting) return Promise.reject(new GraphEngineError('INVALID_HANDLE', 'The graph has been unmounted'));
+          if (unmounting) return Promise.reject(new PatchEngineError('INVALID_HANDLE', 'The graph has been unmounted'));
           const error = unavailable();
           if (error) return Promise.reject(error);
           let commands;

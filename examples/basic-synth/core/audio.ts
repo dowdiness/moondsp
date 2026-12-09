@@ -1,8 +1,8 @@
-import { GraphEngineError } from "@moondsp/browser";
+import { PatchEngineError } from "@moondsp/browser";
 import { AudioPower, type PoweredAudio } from "@moondsp/browser/audio";
 import { errorMessage, type ControlState } from "./controls";
 import { attempt, attemptAsync, type Result } from "./result";
-import { SYNTH_GRAPH, noteOn, noteOff, type Settings, type SynthGraph, type SynthUpdate } from "./synth";
+import { SYNTH_PATCH, noteOn, noteOff, type Settings, type SynthPatch, type SynthUpdate } from "./synth";
 
 export interface AudioView {
   render(state: ControlState): void;
@@ -19,12 +19,12 @@ export interface AudioActions {
   cutoffChanged(value: number): void;
 }
 
-type SynthPower = PoweredAudio<SynthGraph>;
+type SynthPower = PoweredAudio<SynthPatch>;
 
 // The application owns command ordering and note epochs, not audio resources.
 interface AudioSession {
   readonly powered: SynthPower;
-  readonly graph: SynthGraph;
+  readonly graph: SynthPatch;
   operations: Promise<void>;
   noteEpoch: number;
 }
@@ -59,7 +59,7 @@ export function createAudio(view: AudioView, initialSettings: Settings): AudioAc
     let errorText = "";
     if (state.phase === "error") {
       const { error } = state;
-      const detail = error instanceof GraphEngineError ? `${error.code}: ${error.message}` : error.message;
+      const detail = error instanceof PatchEngineError ? `${error.code}: ${error.message}` : error.message;
       errorText = errorMessage(detail);
     }
     view.render({ phase: state.phase, errorText });
@@ -78,7 +78,7 @@ export function createAudio(view: AudioView, initialSettings: Settings): AudioAc
         }
       }, { signal: powerOff });
       powerOff.throwIfAborted();
-      const graph = await engine.mount(SYNTH_GRAPH);
+      const graph = await engine.mount(SYNTH_PATCH);
       powerOff.throwIfAborted();
       await graph.update({ params: settings });
       powerOff.throwIfAborted();

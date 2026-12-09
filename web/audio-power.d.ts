@@ -1,4 +1,4 @@
-import type { GraphEngine } from "./graph-engine.js";
+import type { PatchEngine } from "./graph-engine.js";
 
 export interface AudioPowerOptions {
   /** Options for the new realtime AudioContext; existing contexts cannot be adopted. */
@@ -16,7 +16,7 @@ export interface AudioSetup {
   /** Borrowed, package-owned context. Observe it; leave resume/close to PoweredAudio. */
   readonly context: AudioContext;
   /** Borrowed engine for graph setup/control; the package owns connection and close. */
-  readonly engine: GraphEngine;
+  readonly engine: PatchEngine;
   /**
    * Aborted as soon as this generation starts turning off, including on failure.
    * Pass to cancellable application work and check after uncancellable awaits.
