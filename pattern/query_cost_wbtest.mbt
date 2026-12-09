@@ -96,14 +96,7 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
       self
       .pop(op)
       .slow(id=self.id(), factor=cost_factors[op % cost_factors.length()])
-    8 =>
-      self
-      .pop(op)
-      .gate(
-        id=self.id(),
-        factor=GateFraction::new(@time.Rational((op % 3 + 1).to_int64(), 4L)).unwrap(),
-      )
-    9 => self.pop(op).rev(id=self.id())
+    8 | 9 => self.pop(op).rev(id=self.id())
     10 => {
       let pulse = self.pop(op)
       match
@@ -546,4 +539,52 @@ test "constant-provider MergeValues lowers in one layer and preserves semantics"
       assert_eq(fast_evs[i].value.get(Gain), general_evs[i].value.get(Gain))
     }
   }
+}
+
+///|
+test "PatternDoc::cost_culprit identifies dominant Reference or StackBranch" {
+  let light = PatternDoc::pure(
+    id=@identity.PatternNodeId::from_string("light_atom"),
+    value=ControlMap::empty(),
+  )
+  let heavy_inner = PatternDoc::pure(
+    id=@identity.PatternNodeId::from_string("heavy_atom"),
+    value=ControlMap::empty(),
+  )
+  let heavy = heavy_inner.slow(
+    id=@identity.PatternNodeId::from_string("heavy_slow"),
+    factor=TimeScale::new(@time.Rational(100000000L, 1L)).unwrap(),
+  )
+  let light_ref = PatternDoc::reference(
+    id=@identity.PatternNodeId::from_string("ref_light"),
+    definition=light,
+  )
+  let heavy_ref = PatternDoc::reference(
+    id=@identity.PatternNodeId::from_string("ref_heavy"),
+    definition=heavy,
+  )
+  let stacked = PatternDoc::stack(
+    id=@identity.PatternNodeId::from_string("top_stack"),
+    docs=[light_ref, heavy_ref],
+  )
+  assert_eq(
+    stacked.cost_culprit(Magnitude, 0.0),
+    Some(
+      CostCulprit::Reference(@identity.PatternNodeId::from_string("ref_heavy")),
+    ),
+  )
+  let unnamed = PatternDoc::stack(
+    id=@identity.PatternNodeId::from_string("unnamed_stack"),
+    docs=[light, heavy],
+  )
+  assert_eq(
+    unnamed.cost_culprit(Magnitude, 0.0),
+    Some(
+      CostCulprit::StackBranch(
+        @identity.PatternNodeId::from_string("unnamed_stack"),
+        2,
+      ),
+    ),
+  )
+  assert_eq(heavy.cost_culprit(Magnitude, 0.0), None)
 }

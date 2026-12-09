@@ -316,13 +316,13 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
     compile_steps_err(seq3, steps=4),
     Some(@scheduler.StepCompileError::OffGridOnset(@time.Rational(1L, 3L))),
   )
-  // gate(1/2).rev() moves onsets to 1/4 and 3/4, off a 2-step grid.
+  // Reversing [1, ~, 2, ~] puts onsets at 1/4 and 3/4, off a 2-step grid.
   let gated_rev = @pattern.sequence([
-      @pattern.Pat::pure(1),
-      @pattern.Pat::pure(2),
-    ])
-    .gate(@pattern.GateFraction::new(@time.Rational(1L, 2L)).unwrap())
-    .rev()
+    @pattern.Pat::pure(1),
+    @pattern.Pat::silence(),
+    @pattern.Pat::pure(2),
+    @pattern.Pat::silence(),
+  ]).rev()
   assert_eq(
     compile_steps_err(gated_rev, steps=2),
     Some(@scheduler.StepCompileError::OffGridOnset(@time.Rational(3L, 4L))),

@@ -24,7 +24,6 @@ priv enum PatternDocNode[A] {
   Atom(Pat[A], A, @identity.SourceAtomId?)
   Fast(@identity.PatternNodeId, TimeScale)
   Slow(@identity.PatternNodeId, TimeScale)
-  Gate(@identity.PatternNodeId, GateFraction)
   Rev(@identity.PatternNodeId)
   /// The map sees each event's controls, read and written through the
   /// access its constructor captured.
@@ -90,7 +89,6 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
     Atom(pat, value, atom) => Atom(pat, value, atom)
     Fast(child, factor) => Fast(child, factor)
     Slow(child, factor) => Slow(child, factor)
-    Gate(child, factor) => Gate(child, factor)
     Rev(child) => Rev(child)
     FilterMap(child, f, access) => FilterMap(child, f, access)
     Euclid(child, rhythm) => Euclid(child, rhythm)
@@ -250,7 +248,6 @@ fn[A] pattern_node_cache_token_memoized(
             Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
             Fast(child, _)
             | Slow(child, _)
-            | Gate(child, _)
             | Rev(child)
             | FilterMap(child, _, _)
             | Euclid(child, _)
@@ -336,7 +333,6 @@ fn[A] copy_reachable_pattern_nodes(
         Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
         Fast(child, _)
         | Slow(child, _)
-        | Gate(child, _)
         | Rev(child)
         | FilterMap(child, _, _)
         | Euclid(child, _)
@@ -375,7 +371,6 @@ fn[A] pattern_node_revision_memoized(
             Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
             Fast(child, _)
             | Slow(child, _)
-            | Gate(child, _)
             | Rev(child)
             | FilterMap(child, _, _)
             | Euclid(child, _)
@@ -1073,7 +1068,6 @@ fn[A] append_reachable_pattern_source_ids(
         Continuous(_, _, _, _) | Silence | Pure(_) | Atom(_, _, _) => ()
         Fast(child, _)
         | Slow(child, _)
-        | Gate(child, _)
         | Rev(child)
         | FilterMap(child, _, _)
         | Euclid(child, _)
@@ -1335,8 +1329,6 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       lower(child)
       .transform(pat => prepend(pat.slow(scale)))
       .map_buses(signal => signal.through(TimeMap::scaled(scale.inverse())))
-    Gate(child, factor) =>
-      lower(child).transform(pat => prepend(pat.gate(factor)))
     Rev(child) =>
       lower(child)
       .transform(pat => prepend(pat.rev()))
@@ -1648,11 +1640,6 @@ fn[A] pattern_node_cost(
     Fast(c, scale) => TimeMap::scaled(scale).cost([child(c)]).layers(2)
     Slow(c, scale) =>
       TimeMap::scaled(scale.inverse()).cost([child(c)]).layers(2)
-    Gate(c, fraction) => {
-      let cost = child(c).layers(2)
-      let growth = fraction.fraction.den.to_double()
-      { ..cost, magnitude: cost.magnitude * growth, }
-    }
     Rev(c) => MirrorCycles.cost([child(c)]).layers(2)
     FilterMap(c, _, _) | DegradeBy(c, _, _) => child(c).layers(2)
     Euclid(c, rhythm) => {
@@ -1766,6 +1753,156 @@ fn[A] PatternDoc::root_cost(self : PatternDoc[A]) -> NodeCost {
 }
 
 ///|
+fn[A] PatternDoc::delegates_to_named_reference(
+  self : PatternDoc[A],
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start : Bool,
+) -> @identity.PatternNodeId? {
+  // Follow a direct alias (`let a = b;`) or a stack wrapper (`let mix = a + b;`
+  // or `let mix = (a + b).gain(0.8);`) into its dominant named reference,
+  // without blaming an innocent motif inside a transformed layer.
+  let mut cursor = self.root
+  let mut reached_delegatable = false
+  while true {
+    guard self.nodes.get(cursor.value()) is Some(entry) else { break }
+    match entry.node {
+      Reference(_, _) => {
+        if cursor == self.root {
+          reached_delegatable = true
+        }
+        break
+      }
+      Stack(_) => {
+        reached_delegatable = true
+        break
+      }
+      MergeControl(child, _) | MergeValues(child, _) => cursor = child
+      _ => break
+    }
+  }
+  guard reached_delegatable else { return None }
+  match self.cost_culprit(metric, width, from_cycle_start~) {
+    Some(Reference(inner_id)) => Some(inner_id)
+    _ => None
+  }
+}
+
+///|
+fn heaviest_child_index(
+  children : Array[@identity.PatternNodeId],
+  memo : Map[String, NodeCost],
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start : Bool,
+) -> Int32? {
+  let mut best_idx : Int32? = None
+  let mut best_score = -1.0
+  for i, child_id in children {
+    guard memo.get(child_id.value()) is Some(cost) else { continue }
+    let score = cost.metric_value(metric, width, from_cycle_start)
+    if best_idx is None || !(score <= best_score) {
+      best_score = score
+      best_idx = Some(i)
+    }
+  }
+  best_idx
+}
+
+///|
+fn[A] walk_cost_culprit(
+  nodes : Map[String, PatternDocEntry[A]],
+  id : @identity.PatternNodeId,
+  memo : Map[String, NodeCost],
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start : Bool,
+) -> CostCulprit? {
+  guard nodes.get(id.value()) is Some(entry) else { return None }
+  match entry.node {
+    Reference(definition, _) =>
+      match
+        definition.delegates_to_named_reference(metric, width, from_cycle_start) {
+        Some(inner_id) => Some(Reference(inner_id))
+        None => Some(Reference(id))
+      }
+    Stack(children) => {
+      guard heaviest_child_index(
+          children, memo, metric, width, from_cycle_start,
+        )
+        is Some(best_idx) else {
+        return None
+      }
+      match
+        walk_cost_culprit(
+          nodes,
+          children[best_idx],
+          memo,
+          metric,
+          width,
+          from_cycle_start,
+        ) {
+        Some(culprit) => Some(culprit)
+        None =>
+          if children.length() > 1 {
+            Some(StackBranch(id, best_idx + 1))
+          } else {
+            None
+          }
+      }
+    }
+    Sequence(children) | WeightedSequence(children, _) =>
+      match
+        heaviest_child_index(children, memo, metric, width, from_cycle_start) {
+        Some(best_idx) =>
+          walk_cost_culprit(
+            nodes,
+            children[best_idx],
+            memo,
+            metric,
+            width,
+            from_cycle_start,
+          )
+        None => None
+      }
+    Fast(c, _)
+    | Slow(c, _)
+    | Rev(c)
+    | FilterMap(c, _, _)
+    | Euclid(c, _)
+    | DegradeBy(c, _, _)
+    | Every(c, _, _)
+    | Jux(c, _, _)
+    | MergeControl(c, _)
+    | MergeValues(c, _) =>
+      walk_cost_culprit(nodes, c, memo, metric, width, from_cycle_start)
+    Silence | Pure(_) | Atom(_, _, _) | Continuous(_, _, _, _) => None
+  }
+}
+
+///|
+/// Identify the dominant contributor (`Reference` or unnamed `Stack` branch)
+/// for `metric` at query width `width`, or `None` for a single unnamed
+/// expression. Intended for diagnostics on the refusal path.
+pub fn[A] PatternDoc::cost_culprit(
+  self : PatternDoc[A],
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start~ : Bool = false,
+) -> CostCulprit? {
+  let memo : Map[String, NodeCost] = Map([])
+  let _ = pattern_node_cost(self.nodes, self.root, memo)
+  walk_cost_culprit(
+    self.nodes,
+    self.root,
+    memo,
+    metric,
+    width,
+    from_cycle_start,
+  )
+}
+
+///|
 /// What one point evaluation of `compile_signal(nodes, id, _)` may cost.
 /// Follows `compile_signal` and `BusSignal::eval` directly: a slot map
 /// evaluates only the single matching slot, and `source_frame` adds no signal
@@ -1829,7 +1966,7 @@ fn[A] pattern_signal_cost(
         magnitude: inner.magnitude.max(outer.magnitude),
       }
     }
-    Gate(c, _) | DegradeBy(c, _, _) | FilterMap(c, _, _) | Jux(c, _, _) => {
+    DegradeBy(c, _, _) | FilterMap(c, _, _) | Jux(c, _, _) => {
       let inner = child(c)
       { ..inner, work: inner.work + 1.0, depth: inner.depth + 1, }
     }
@@ -2708,22 +2845,6 @@ pub fn[A] PatternDoc::slow(
     nodes,
     id,
     Slow(self.root, factor),
-    revision=self.revision.next(),
-  )
-  PatternDoc(root=id, revision=self.revision.next(), nodes~)
-}
-
-///|
-pub fn[A] PatternDoc::gate(
-  self : PatternDoc[A],
-  id~ : @identity.PatternNodeId,
-  factor~ : GateFraction,
-) -> PatternDoc[A] raise PatternDocError {
-  let nodes = copy_pattern_nodes(self.nodes)
-  insert_pattern_node(
-    nodes,
-    id,
-    Gate(self.root, factor),
     revision=self.revision.next(),
   )
   PatternDoc(root=id, revision=self.revision.next(), nodes~)

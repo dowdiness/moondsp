@@ -47,6 +47,10 @@ pub(all) enum Control {
   /// A note's velocity, which a host's note-on sets; no score method names
   /// it.
   Velocity
+  /// The fraction of an event's musical duration that sounds (0–1). Fixed at
+  /// onset; the scheduler scales the event's end sample by it unless an
+  /// explicit `Hold` overrides.
+  GateRatio
   /// Seconds.
   Release
 }
@@ -76,6 +80,7 @@ pub fn Control::name(self : Control) -> String {
     SampleNumber => "sample_number"
     Gate => "gate"
     Velocity => "velocity"
+    GateRatio => "gate_ratio"
     Release => "release"
   }
 }
@@ -112,7 +117,8 @@ pub impl Hash for Control with fn hash(self) {
     SampleNumber => 18
     Gate => 19
     Velocity => 20
-    Release => 21
+    GateRatio => 21
+    Release => 22
   }
 }
 
@@ -147,6 +153,7 @@ pub fn Control::all() -> FixedArray[Control] {
     SampleNumber,
     Gate,
     Velocity,
+    GateRatio,
     Release,
   ]
 }
@@ -173,7 +180,7 @@ pub fn Nesting::name(self : Nesting) -> String {
 /// This control's nesting rule; the only place that names one.
 pub fn Control::nesting(self : Control) -> Nesting {
   match self {
-    Gain => Multiply
+    Gain | GateRatio => Multiply
     Note
     | Pan
     | Room
@@ -206,8 +213,14 @@ pub fn Control::nesting(self : Control) -> Nesting {
 /// the gate and the velocity belong to the note, not to a score value.
 pub fn Control::follows(self : Control) -> Bool {
   match self {
-    Begin | End | SampleNumber | Gate | Velocity | DelayTime | DelayFeedback =>
-      false
+    Begin
+    | End
+    | SampleNumber
+    | Gate
+    | Velocity
+    | GateRatio
+    | DelayTime
+    | DelayFeedback => false
     Note
     | Gain
     | Pan
@@ -255,7 +268,8 @@ fn Control::least(self : Control) -> Double {
     | Sustain
     | SampleNumber
     | Gate
-    | Velocity => 0.0
+    | Velocity
+    | GateRatio => 0.0
     DelayTime | Lpf | Hpf | LpfResonance | HpfResonance => MIN_POSITIVE
     Note | Gain | Pan | Speed => -MAX_FINITE
   }
@@ -267,7 +281,7 @@ fn Control::greatest(self : Control) -> Double {
   match self {
     Attack | Decay | Hold | Release => MAX_SECONDS
     DelayFeedback => 0.95
-    Room | Delay | Begin | End | Sustain | Gate | Velocity => 1.0
+    Room | Delay | Begin | End | Sustain | Gate | Velocity | GateRatio => 1.0
     DelayTime
     | Lpf
     | Hpf
@@ -317,6 +331,7 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     | SampleNumber
     | Gate
     | Velocity
+    | GateRatio
     | Release => None
   }
 }

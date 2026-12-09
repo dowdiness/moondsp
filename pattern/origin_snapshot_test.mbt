@@ -67,7 +67,6 @@ test "exact compiler shares musical kernels without changing material metadata" 
     base.fast(id=pid("fast"), factor~),
     base.slow(id=pid("slow"), factor~),
     base.rev(id=pid("rev")),
-    base.gate(id=pid("gate"), factor=gate_of(1L, 3L)),
     base.euclid(id=pid("euclid"), rhythm=rhythm(3, 8, rotation=2)),
     base.degrade_by(id=pid("degrade"), p=chance(0.4), seed=71),
     base.every(
@@ -86,7 +85,6 @@ test "exact compiler shares musical kernels without changing material metadata" 
     raw.fast(factor),
     raw.slow(factor),
     raw.rev(),
-    raw.gate(gate_of(1L, 3L)),
     raw.euclid(rhythm(3, 8, rotation=2)),
     raw.degrade_by(chance(0.4), seed=71),
     @pattern.every(cycle_count(2), p => p.fast(factor), raw),

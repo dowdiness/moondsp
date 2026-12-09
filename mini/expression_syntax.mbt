@@ -157,7 +157,6 @@ priv struct ControlArgument {
 priv enum MiniTransform[A] {
   Fast(@pattern.TimeScale)
   Slow(@pattern.TimeScale)
-  Gate(@pattern.GateFraction)
   Rev
   Degrade(@pattern.Probability)
   Control(@control.Control, A)
@@ -393,24 +392,10 @@ fn Parser::parse_method(
     Gate => {
       let open_at = self.expect_open_paren()
       self.skip_whitespace()
-      let value_start = self.pos
       let value = self.read_number()
-      let value_end = self.pos
       self.skip_whitespace()
       self.expect_close_paren(open_at)
-      guard !value.is_nan() && !value.is_inf() && value >= 0.0 && value <= 1.0 else {
-        raise Mistake(method_start, "gate() expects a fraction between 0 and 1")
-      }
-      let factor = parse_decimal_rational(
-        self.input,
-        value_start,
-        value_end,
-        method_start,
-      )
-      guard @pattern.GateFraction::new(factor) is Some(fraction) else {
-        raise Mistake(method_start, "gate() expects a fraction between 0 and 1")
-      }
-      Gate(fraction)
+      Control(GateRatio, { value: Number(value), method_at: method_start, })
     }
     Rev => {
       let open_at = self.expect_open_paren()

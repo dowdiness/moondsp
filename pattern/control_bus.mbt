@@ -1073,7 +1073,6 @@ fn[A : WithControls] control_keys(
     | Rev(child)
     | Euclid(child, _)
     | Every(child, _, _)
-    | Gate(child, _)
     | DegradeBy(child, _, _)
     | FilterMap(child, _, _)
     | Jux(child, _, _) => control_keys(nodes, child, keys)
@@ -1154,8 +1153,7 @@ fn[A : WithControls] compile_signal(
           )
         }
       }
-    Gate(_, _)
-    | DegradeBy(_, _, _)
+    DegradeBy(_, _, _)
     | FilterMap(_, _, _)
     | Jux(_, _, _)
     | MergeValues(_, _) => raise UnsupportedControl(id)
