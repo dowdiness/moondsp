@@ -12,7 +12,7 @@ fn bench_steps(dense : Bool) -> Array[Int32?] {
 ///|
 fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let sequencer = @transport.Sequencer::Sequencer(
-    @transport.Steps(steps[:]),
+    @transport.Steps(steps[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
@@ -32,7 +32,7 @@ fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
 /// `sequencer_second` with a step edited before every block, or other steps
 /// played from every block, from values made before playing.
 fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
-  let edited = @transport.Steps(steps[:])
+  let edited = @transport.Steps(steps[:], cycles=1)
   let sequencer = @transport.Sequencer::Sequencer(
     edited,
     @transport.Tempo(120.0),
@@ -41,7 +41,7 @@ fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
   sequencer.start()
   let frames = @transport.BlockFrames::BlockFrames(128)
   let other = bench_steps(true)
-  let tables = [@transport.Steps(other[:]), edited]
+  let tables = [@transport.Steps(other[:], cycles=1), edited]
   let mut sum = 0L
   for block in 0..<BENCH_BLOCKS {
     if whole {

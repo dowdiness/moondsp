@@ -59,7 +59,7 @@ the vocabulary.
 
 `Declaration`, `Arrangement`, `PatternCall`, `SongItem`, `ArrangementMethod`, `Method`,
 `Callback`, and `SignalMethod` are enums in `mini`; signals are the existing
-`MiniShape`, and sounds are `@score.Drum` and `@score.Instrument`. Each enum
+`MiniShape`, and sounds are `@sound.Drum` and `@sound.Instrument`. Each enum
 has `all()`, the only expression that constructs its cases, so a case missing
 from it fails `moon check --deny-warn` as an unused constructor. Its
 `name()`, `description()`, and `call()` are exhaustive matches, so a new case
@@ -196,7 +196,7 @@ grammar writes after it.
 
 ## Order of work
 
-1. Sounds and `.s`: `@score.Drum::description` and
+1. Sounds and `.s`: `@sound.Drum::description` and
    `Instrument::description`, `browser_authoring.sound_vocabulary()`, and
    `@mini.takes_instruments`, the instrument rule of Decision 4; the editor
    completes sound names and offers `.s` from them. Done.

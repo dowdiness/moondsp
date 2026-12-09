@@ -141,7 +141,7 @@ pub fn MiniDocBuilder::note_atom(
   text : String,
 ) -> Result[ScoreDoc, String] {
   parse_mini_doc_builder_note_text(text).map(pitch => {
-    self.sound_doc(id, Note(@score.Instrument::default(), pitch~))
+    self.sound_doc(id, Note(@sound.Instrument::default(), pitch~))
   })
 }
 
@@ -175,7 +175,7 @@ fn MiniDocBuilder::chord_doc_from_notes(
     note_docs.push(
       self.sound_doc(
         note_id,
-        Note(@score.Instrument::default(), pitch=midi.to_double()),
+        Note(@sound.Instrument::default(), pitch=midi.to_double()),
       ),
     )
   }
@@ -317,7 +317,7 @@ pub fn[A] MiniDocBuilder::control(
 pub fn[A] MiniDocBuilder::every(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  n : @pattern.CycleCount,
+  n : @time.CycleCount,
   transform : @pattern.TimeTransform,
 ) -> Result[@pattern.PatternDoc[A], String] {
   let doc = self.every_doc(doc, n, transform) catch {
@@ -483,7 +483,7 @@ fn MiniDocBuilder::control_doc(
 fn MiniDocBuilder::sound_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
-  sound : @score.Sound,
+  sound : @sound.Sound,
 ) -> ScoreDoc {
   let content = sound.content()
   self.contents[id.value()] = Content::of(content)
@@ -654,7 +654,7 @@ fn[A] MiniDocBuilder::degrade_doc(
 fn[A] MiniDocBuilder::every_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  n : @pattern.CycleCount,
+  n : @time.CycleCount,
   transform : @pattern.TimeTransform,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let signature = time_transform_signature(transform)
@@ -999,7 +999,7 @@ fn MiniDocBuilder::pitch_doc(
   span : MiniSpan,
 ) -> ScoreDoc raise SourceProblem {
   let id = self.atom_id_at("note", pitch.text, span.start, span.end)
-  self.sound_doc(id, Note(@score.Instrument::default(), pitch=pitch.midi))
+  self.sound_doc(id, Note(@sound.Instrument::default(), pitch=pitch.midi))
 }
 
 ///|

@@ -39,7 +39,7 @@ any other graph.
    `UnsupportedFormat` is the scheduler refusing the context's format.
    `DspContext` normalizes its format, so a pool's refusal is always the
    sound's own.
-5. The browser host takes `(@score.Instrument) -> NoteTemplate` and passes
+5. The browser host takes `(@sound.Instrument) -> NoteTemplate` and passes
    `@demo_templates.instrument_voice(i).template()`.
 
 ## Consequences
@@ -51,7 +51,7 @@ any other graph.
   as the sampler's does, needs a template field for the unit.
 - `ControlBindingBuilder::build` still refuses a key bound twice, so a
   template cannot yet send `Note` to two oscillators, detune, or FM
-  (superseded by ADR-0038). Instruments are still the `@score.Instrument`
+  (superseded by ADR-0038). Instruments are still the `@sound.Instrument`
   constructors.
 - Drums, instruments and the sampler still cross in three shapes: a graph, a
   template, and a parameter record.

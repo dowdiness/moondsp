@@ -16,8 +16,8 @@ fn times(count : Int64) -> @pattern.TimeScale {
 }
 
 ///|
-fn cycle_count(count : Int32) -> @pattern.CycleCount {
-  @pattern.CycleCount::new(count).unwrap()
+fn cycle_count(count : Int32) -> @time.CycleCount {
+  try! @time.CycleCount(count)
 }
 
 ///|
@@ -209,10 +209,11 @@ test "PatternSnapshot::query_sourced_events covers every callback subtrees" {
       @pattern.PatternDoc::pure(id=pid("every-right"), value=n(2)),
     ])
   })
+  let cycles = @time.CycleCount(1)
   let doc = unwrap_doc(() => {
     child.every(
       id=pid("every"),
-      n=cycle_count(1),
+      n=cycles,
       transform=@pattern.TimeTransform::Fast(times(2)),
     )
   })
@@ -646,10 +647,11 @@ test "PatternDoc::degrade_by lowers through runtime combinator" {
 
 ///|
 test "PatternDoc::every lowers through runtime combinator" {
+  let cycles = @time.CycleCount(2)
   let doc = unwrap_doc(() => {
     @pattern.PatternDoc::pure(id=pid("leaf"), value=n(1)).every(
       id=pid("every"),
-      n=cycle_count(2),
+      n=cycles,
       transform=@pattern.TimeTransform::Fast(times(2)),
     )
   })
@@ -1107,7 +1109,7 @@ test "ControlTrace::change_end and tail_period track one-shot spans through tran
   let huge_every = trace_of(
     with_ctrl(once(Some(@time.Rational::from_int(1)))).every(
       id=id("huge_every"),
-      n=@pattern.CycleCount::new(2000).unwrap(),
+      n=@time.CycleCount(2000),
       transform=@pattern.TimeTransform::Fast(
         @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap(),
       ),

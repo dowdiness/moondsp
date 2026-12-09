@@ -8,7 +8,7 @@ import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -30,9 +30,9 @@ pub(all) suberror RenderFailure {
   Unreadable(@check.UnreadableSource)
   Endless
   PastTransport(@time.Rational)
-  MissingSample(@score.Sample)
-  UndecodableSample(@score.Sample, @flac.FlacError)
-  UnusableSample(@score.Sample, @sounds.SampleRefused)
+  MissingSample(@sound.Sample)
+  UndecodableSample(@sound.Sample, @flac.FlacError)
+  UnusableSample(@sound.Sample, @sounds.SampleRefused)
   UnloadableBank(@sounds.SampleRefused)
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)

@@ -8,8 +8,17 @@ import {
 // Values
 
 // Errors
+pub suberror NonPositiveCycleCount
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CycleCount {
+  // private fields
+}
+pub fn CycleCount::CycleCount(Int32) -> Self raise NonPositiveCycleCount
+pub fn CycleCount::count(Self) -> Int32
+pub fn CycleCount::span(Self) -> Rational
+
 #derive(Eq, @debug.Debug)
 pub struct Rational {
   num : Int64

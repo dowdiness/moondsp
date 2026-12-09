@@ -9,7 +9,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/render" @offline,
-  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",

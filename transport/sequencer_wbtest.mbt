@@ -1,7 +1,7 @@
 ///|
 test "a block past the clock's range is refused and moves nothing, until a restart" {
   let sequencer = Sequencer::Sequencer(
-    Steps::Steps([Some(1)][:]),
+    Steps::Steps([Some(1)][:], cycles=1),
     Tempo::Tempo(1000.0),
     sample_rate=SampleRate::SampleRate(48000.0),
   )
@@ -63,7 +63,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
       }
     ]
     let sequencer = Sequencer::Sequencer(
-      Steps::Steps(steps[:]),
+      Steps::Steps(steps[:], cycles=1),
       Tempo::Tempo(120.0),
       sample_rate=SampleRate::SampleRate(48000.0),
     )
@@ -95,7 +95,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
 test "current_step and step_phase do not overflow at max rate, max steps, and near clock exhaustion" {
   let steps : Array[Int32?] = Array::make(MAX_STEPS, None)
   let sequencer = Sequencer::Sequencer(
-    Steps::Steps(steps[:]),
+    Steps::Steps(steps[:], cycles=1),
     Tempo::Tempo(1000.0),
     sample_rate=SampleRate::SampleRate(384000.0),
   )

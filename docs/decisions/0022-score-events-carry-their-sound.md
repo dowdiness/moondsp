@@ -69,9 +69,9 @@ pub(all) struct ScoreEvent {
 
 `Drum` and `Instrument` are closed enums. Each constructor is built only in
 its `all()`, so one missing from the list fails `moon check --deny-warn`
-with `unused_constructor`. They live in a `score` package below `pattern`'s
-users (`mini`, `song`, `scheduler`), which name events without depending on
-the parser.
+with `unused_constructor`. The sound types live in `score/sound`, independent
+of the pattern engine. `score` pairs those types with pattern controls for
+consumers such as `mini`, `song`, and `scheduler`.
 
 `Control::Sound` is removed. `Control::Note` stays as a parameter the engine
 applies, like `Decay` and `Sustain`: Mini never writes it, and the scheduler

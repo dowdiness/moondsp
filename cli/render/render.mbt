@@ -66,9 +66,9 @@ pub(all) suberror RenderFailure {
   Unreadable(@check.UnreadableSource)
   Endless
   PastTransport(@time.Rational)
-  MissingSample(@score.Sample)
-  UndecodableSample(@score.Sample, @flac.FlacError)
-  UnusableSample(@score.Sample, @sounds.SampleRefused)
+  MissingSample(@sound.Sample)
+  UndecodableSample(@sound.Sample, @flac.FlacError)
+  UnusableSample(@sound.Sample, @sounds.SampleRefused)
   UnloadableBank(@sounds.SampleRefused)
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)
@@ -196,7 +196,7 @@ fn sample_store(
     (sample, recording)
   })
   let store = @moondsp.SampleStore(
-    entries=@score.Sample::all().length(),
+    entries=@sound.Sample::all().length(),
     max_length=30 * RATE,
     capacity=8388608,
   )

@@ -16,8 +16,8 @@ priv enum MiniLiteral {
 
 ///|
 priv enum MiniCallback {
-  Fast(@pattern.CycleCount)
-  Slow(@pattern.CycleCount)
+  Fast(@time.CycleCount)
+  Slow(@time.CycleCount)
   Rev
 }
 
@@ -161,7 +161,7 @@ priv enum MiniTransform[A] {
   Degrade(@pattern.Probability)
   Control(@control.Control, A)
   Filter(MiniFilterKind, A, A?)
-  Every(@pattern.CycleCount, MiniCallback)
+  Every(@time.CycleCount, MiniCallback)
   Jux(MiniCallback)
 }
 
@@ -440,11 +440,12 @@ fn Parser::parse_method(
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       let n = require_integer(n_dbl, method_start, "every() first argument")
-      guard @pattern.CycleCount::new(n) is Some(n) else {
-        raise Mistake(
-          method_start,
-          "every() requires a positive integer, got \{n}",
-        )
+      let n = @time.CycleCount(n) catch {
+        @time.NonPositiveCycleCount =>
+          raise Mistake(
+            method_start,
+            "every() requires a positive integer, got \{n}",
+          )
       }
       Every(n, f)
     }
@@ -482,11 +483,12 @@ fn Parser::parse_transform_callback(
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       let k = require_integer(k_dbl, method_start, "\{calling_method}(fast(k))")
-      guard @pattern.CycleCount::new(k) is Some(k) else {
-        raise Mistake(
-          method_start,
-          "\{calling_method}(fast(k)) requires a positive integer, got \{k}",
-        )
+      let k = @time.CycleCount(k) catch {
+        @time.NonPositiveCycleCount =>
+          raise Mistake(
+            method_start,
+            "\{calling_method}(fast(k)) requires a positive integer, got \{k}",
+          )
       }
       Fast(k)
     }
@@ -497,11 +499,12 @@ fn Parser::parse_transform_callback(
       self.skip_whitespace()
       self.expect_close_paren(open_at)
       let k = require_integer(k_dbl, method_start, "\{calling_method}(slow(k))")
-      guard @pattern.CycleCount::new(k) is Some(k) else {
-        raise Mistake(
-          method_start,
-          "\{calling_method}(slow(k)) requires a positive integer, got \{k}",
-        )
+      let k = @time.CycleCount(k) catch {
+        @time.NonPositiveCycleCount =>
+          raise Mistake(
+            method_start,
+            "\{calling_method}(slow(k)) requires a positive integer, got \{k}",
+          )
       }
       Slow(k)
     }

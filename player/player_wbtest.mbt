@@ -25,7 +25,7 @@ fn note_template(
 }
 
 ///|
-fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
+fn test_drum(drum : @sound.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -61,7 +61,7 @@ fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
 }
 
 ///|
-fn test_voice(_ : @score.Instrument) -> NoteVoice {
+fn test_voice(_ : @sound.Instrument) -> NoteVoice {
   {
     waveform: Sine,
     attack: 0.01,
@@ -404,7 +404,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
 test "a score with no source text plays and reports no source" {
   let player = test_player()
   let note = (name : String, pitch : Double) => {
-    let sound = @score.Sound::Note(@score.Instrument::default(), pitch~)
+    let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch~)
     @pattern.PatternDoc::atom(
       id=@identity.PatternNodeId::from_string(name),
       value=@score.ScoreEvent(sound),
@@ -547,7 +547,7 @@ test "a custom note template plays through the player with Note on its oscillato
 ///|
 test "a NoteVoice template renders the layout and bindings note instruments always had" {
   let voice : NoteVoice = {
-    ..test_voice(@score.Instrument::all()[0]),
+    ..test_voice(@sound.Instrument::all()[0]),
     waveform: Saw,
     lpf_q: 2.0,
   }
@@ -626,7 +626,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
 /// What `Player(ctx, sounds)` raised, if it raised, with the test drums,
 /// `sampler` and `instrument`'s templates.
 fn setup_error(
-  instrument : (@score.Instrument) -> NoteTemplate raise @moondsp.GraphDocumentError,
+  instrument : (@sound.Instrument) -> NoteTemplate raise @moondsp.GraphDocumentError,
   sampler~ : SamplerVoice = {
     attack: 0.0,
     decay: 0.0,
@@ -653,9 +653,9 @@ fn setup_error(
 
 ///|
 test "a player names the instrument whose template makes no pool, apart from the format" {
-  let bass = @score.Instrument::all()[1]
+  let bass = @sound.Instrument::all()[1]
   let only_bass = (change : (NoteTemplate) -> NoteTemplate) => {
-    (i : @score.Instrument) => {
+    (i : @sound.Instrument) => {
       let template = test_voice(i).template()
       if i == bass {
         change(template)
@@ -684,9 +684,9 @@ test "a player names the instrument whose template makes no pool, apart from the
 
 ///|
 test "a player raises which voice has a field its graph refuses" {
-  let bass = @score.Instrument::all()[1]
+  let bass = @sound.Instrument::all()[1]
   let only_bass = (change : (NoteVoice) -> NoteVoice) => {
-    (i : @score.Instrument) => {
+    (i : @sound.Instrument) => {
       let voice = test_voice(i)
       (if i == bass { change(voice) } else { voice }).template()
     }
@@ -745,7 +745,7 @@ fn sustained_note_rms(
   to_ms~ : Double,
 ) -> Double raise {
   let player = test_player()
-  let sound = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
+  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
   let event : @score.ScoreEvent = { sound, controls, }
   let doc = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("envelope"),

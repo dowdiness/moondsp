@@ -36,9 +36,9 @@ fn burst_at(i : Int32, state : UInt32, rate : Double) -> Float {
 pub(all) suberror SampleRefused {
   NotMono(Int32)
   OtherRate(Int32)
-  Limit(@score.Sample, @moondsp.SampleLimit)
+  Limit(@sound.Sample, @moondsp.SampleLimit)
   /// A sample of the waveform is NaN or infinite.
-  NotFinite(@score.Sample)
+  NotFinite(@sound.Sample)
 }
 
 ///|
@@ -86,14 +86,14 @@ pub fn Recording::Recording(
 }
 
 ///|
-pub fn recorded() -> Array[@score.Sample] {
-  @score.Sample::all().filter(sample => sample.source() is Recorded)
+pub fn recorded() -> Array[@sound.Sample] {
+  @sound.Sample::all().filter(sample => sample.source() is Recorded)
 }
 
 ///|
 fn begin(
   store : @moondsp.SampleStore,
-  sample : @score.Sample,
+  sample : @sound.Sample,
   length : Int32,
 ) -> Unit raise SampleRefused {
   if store.begin(sample.number(), length, root_pitch=sample.root_pitch())
@@ -107,7 +107,7 @@ fn begin(
 /// pending waveform.
 fn write(
   store : @moondsp.SampleStore,
-  sample : @score.Sample,
+  sample : @sound.Sample,
   offset : Int32,
   value : Float,
 ) -> Unit raise SampleRefused {
@@ -122,7 +122,7 @@ fn write(
 ///|
 fn load_ping(
   store : @moondsp.SampleStore,
-  ping : @score.Sample,
+  ping : @sound.Sample,
   hz : Double,
 ) -> Unit raise SampleRefused {
   let length = ping_length(hz)
@@ -136,7 +136,7 @@ fn load_ping(
 ///|
 fn load_burst(
   store : @moondsp.SampleStore,
-  burst : @score.Sample,
+  burst : @sound.Sample,
   hz : Double,
 ) -> Unit raise SampleRefused {
   let length = burst_length(hz)
@@ -153,10 +153,10 @@ fn load_burst(
 pub fn load_bank(
   store : @moondsp.SampleStore,
   rate : @moondsp.SampleRate,
-  recordings : Array[(@score.Sample, Recording)],
+  recordings : Array[(@sound.Sample, Recording)],
 ) -> Unit raise SampleRefused {
   let hz = rate.hz()
-  for sample in @score.Sample::all() {
+  for sample in @sound.Sample::all() {
     match sample {
       Ping => load_ping(store, sample, hz)
       Burst => load_burst(store, sample, hz)

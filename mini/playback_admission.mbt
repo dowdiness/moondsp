@@ -125,9 +125,11 @@ fn check_bound(
 fn query_excess(
   cost : @pattern.QueryCost,
   section~ : String? = None,
+  work_limit~ : Double = PLAYBACK_WORK_LIMIT,
+  time_scale~ : Double = 1.0,
 ) -> ExpansionDetail? {
   let mut worst : (Double, ExpansionDetail)? = None
-  worst = check_bound(worst, Work, cost.work, PLAYBACK_WORK_LIMIT, section)
+  worst = check_bound(worst, Work, cost.work, work_limit, section)
   worst = check_bound(
     worst,
     Depth,
@@ -138,7 +140,7 @@ fn query_excess(
   worst = check_bound(
     worst,
     Magnitude,
-    cost.magnitude,
+    cost.magnitude * time_scale,
     PLAYBACK_MAGNITUDE_LIMIT,
     section,
   )

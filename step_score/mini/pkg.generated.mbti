@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/step_score/mini"
+
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/step_score",
+  "dowdiness/moondsp/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn emit_drums(@step_score.StepScore) -> String
+
+pub fn lower_drums(String, shape~ : @step_score.GridShape) -> @step_score.StepScore raise LoweringError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LoweringError {
+  InvalidScore(@dowdiness/moondsp/mini.SourceProblem)
+  InvalidTempo(Double)
+  UnsupportedSong
+  UnsupportedDelay
+  UnsupportedSound(@sound.Sound, @time.Rational)
+  UnsupportedControl(@control.Control, @time.Rational)
+  OffGridOnset(@time.Rational)
+  StepCollision(Int32)
+}
+pub fn LoweringError::equal(Self, Self) -> Bool
+pub fn LoweringError::not_equal(Self, Self) -> Bool
+pub fn LoweringError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+
+// Type aliases
+
+// Traits

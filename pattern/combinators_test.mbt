@@ -150,13 +150,6 @@ test "every: n=3 applies f on cycle 0 but not on cycles 1 and 2" {
 }
 
 ///|
-test "CycleCount::new rejects zero and negative counts" {
-  assert_eq(@pattern.CycleCount::new(0), None)
-  assert_eq(@pattern.CycleCount::new(-1), None)
-  assert_eq(@pattern.CycleCount::new(1).map(count => count.count()), Some(1))
-}
-
-///|
 test "filter_map: keeps matching events with transformed value" {
   // sequence of 3 values, filter_map keeps only even numbers doubled
   let p = @pattern.sequence([

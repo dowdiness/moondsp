@@ -14,7 +14,7 @@ fn rate_of(raw : Int32) -> Double {
 
 ///|
 test "prop: with no store, init_sample_store makes one at a valid rate, with what loading put in it" {
-  let ping = @score.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Sample::parse("ping").unwrap().number()
   @qc.quick_check_fn(
     (input : (Int32, Bool)) => {
       let (raw, load_fails) = input
@@ -86,7 +86,7 @@ test "prop: once there is a store, init_sample_store is refused, says so, and ke
 ///|
 test "the sampler is silent until its sample commits" {
   fresh_store_for_test()
-  let ping = @score.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Sample::parse("ping").unwrap().number()
   assert_true(!sample_loaded(ping))
   assert_eq(sample_score_energy("s(\"ping\").slow(40)"), 0.0)
   // A noise burst.
@@ -125,7 +125,7 @@ test "sample writes report what refused them" {
   host.val = NoStore
   assert_eq(sample_load_write(0, Float::from_double(0.5)), 4)
   fresh_store_for_test()
-  let ping = @score.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Sample::parse("ping").unwrap().number()
   assert_eq(sample_load_write(0, Float::from_double(0.5)), 1)
   assert_eq(sample_load_begin(ping, 4), 0)
   assert_eq(sample_load_write(4, Float::from_double(0.5)), 2)
@@ -166,9 +166,9 @@ fn sample_score_energy(text : String) -> Double raise {
 test "scores play bank samples through s and .s, shaped by lpf and gain" {
   fresh_store_for_test()
   // Nothing has loaded `burst` yet: its notes start and play silence.
-  assert_true(!sample_loaded(@score.Sample::parse("burst").unwrap().number()))
+  assert_true(!sample_loaded(@sound.Sample::parse("burst").unwrap().number()))
   assert_eq(sample_score_energy("s(\"burst\").slow(40)"), 0.0)
-  load_sine_for_test(@score.Sample::parse("ping").unwrap().number())
+  load_sine_for_test(@sound.Sample::parse("ping").unwrap().number())
   let one_shot = sample_score_energy("s(\"ping\").slow(40)")
   let pitched = sample_score_energy("note(\"69\").slow(40).s(\"ping\")")
   let quieter = sample_score_energy("s(\"ping\").slow(40).gain(0.25)")
@@ -188,7 +188,7 @@ test "scores play bank samples through s and .s, shaped by lpf and gain" {
 ///|
 test "begin, end and speed slice and pace a sample from the score" {
   fresh_store_for_test()
-  load_sine_for_test(@score.Sample::parse("ping").unwrap().number())
+  load_sine_for_test(@sound.Sample::parse("ping").unwrap().number())
   // The window is 48 blocks, 6,144 samples, of the one-second sine.
   let whole = sample_score_energy("s(\"ping\").slow(40)")
   // `end(0.05)` stops after 2,400 samples; `begin(0.98)` plays the last 960.
@@ -223,7 +223,7 @@ test "loading scans the sampler pool for the waveform a sounding voice plays" {
   // A store with room for two one-second waveforms, so a third load needs a
   // replaced waveform's memory.
   fresh_store_for_test(capacity=96000)
-  let ping = @score.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Sample::parse("ping").unwrap().number()
   let load = () => {
     let result = sample_load_begin(ping, 48000)
     if result == 0 {

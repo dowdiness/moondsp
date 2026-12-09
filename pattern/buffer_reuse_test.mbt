@@ -36,6 +36,25 @@ fn[O] assert_playback_onsets_filter(
   )
   assert_eq(onsets_sustaining.length(), 0)
 
+  // A caller may retain the onset in the original block when the entry
+  // clips the query itself to the sustaining part.
+  let original_block = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    sustaining_arc.end_,
+  )
+  pb.query_for_entry_into(
+    0,
+    sustaining_arc,
+    at~,
+    onsets_only=true,
+    onset_arc=original_block,
+    (ev, _, _, _) => ev,
+    onsets_sustaining,
+  )
+  assert_eq(onsets_sustaining.map(ev => ev.whole.unwrap().begin), [
+    original_block.begin,
+  ])
+
   let onsets_crossing : Array[@pattern.Event[@pattern.ControlMap]] = []
   pb.query_for_entry_into(
     0,
@@ -206,7 +225,7 @@ test "Pat::query_into matches Pat::query across complex nested combinators and b
   let slow3 = @pattern.TimeScale::new(@time.Rational(3L, 1L)).unwrap()
   let euclid38 = @pattern.EuclidRhythm::new(pulses=3, steps=8, rotation=1).unwrap()
   let deg35 = @pattern.Probability::new(0.35).unwrap()
-  let every2 = @pattern.CycleCount::new(2).unwrap()
+  let every2 = @time.CycleCount(2)
   let weighted_slots = @pattern.WeightedSlots::new([
     (@pattern.control(@control.Control::Note, 60.0), 1),
     (@pattern.control(@control.Control::Note, 64.0), 2),
@@ -313,7 +332,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
     )
     .every(
       id=pid("ev"),
-      n=@pattern.CycleCount::new(2).unwrap(),
+      n=@time.CycleCount(2),
       transform=@pattern.TimeTransform::Reverse,
     )
 
@@ -391,7 +410,7 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
 test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" {
   // 1. Shared DAG reuse across stack, fast, every, and jux (merge_control_kernel).
   let fast2 = @pattern.TimeScale::new(@time.Rational(2L, 1L)).unwrap()
-  let every2 = @pattern.CycleCount::new(2).unwrap()
+  let every2 = @time.CycleCount(2)
   let shared = @pattern.sequence([
     @pattern.control(@control.Control::Note, 60.0),
     @pattern.control(@control.Control::Note, 64.0),

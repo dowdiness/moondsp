@@ -5,7 +5,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/render",
-  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/sounds",
   "dowdiness/moondsp/transport",
   "moonbitlang/core/encoding/utf8",

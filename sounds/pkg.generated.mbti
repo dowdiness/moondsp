@@ -4,14 +4,14 @@ package "dowdiness/moondsp/sounds"
 import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn load_bank(@dsp.SampleStore, @dsp.SampleRate, Array[(@score.Sample, Recording)]) -> Unit raise SampleRefused
+pub fn load_bank(@dsp.SampleStore, @dsp.SampleRate, Array[(@sound.Sample, Recording)]) -> Unit raise SampleRefused
 
-pub fn recorded() -> Array[@score.Sample]
+pub fn recorded() -> Array[@sound.Sample]
 
 pub fn standard() -> @player.Sounds
 
@@ -20,8 +20,8 @@ pub fn standard() -> @player.Sounds
 pub(all) suberror SampleRefused {
   NotMono(Int32)
   OtherRate(Int32)
-  Limit(@score.Sample, @dsp.SampleLimit)
-  NotFinite(@score.Sample)
+  Limit(@sound.Sample, @dsp.SampleLimit)
+  NotFinite(@sound.Sample)
 }
 pub fn SampleRefused::to_repr(Self) -> @debug.Repr
 pub impl Show for SampleRefused

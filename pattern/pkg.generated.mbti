@@ -24,7 +24,7 @@ pub fn control(@control.Control, Double) -> Pat[ControlMap]
 
 pub fn controls(ControlMap) -> Pat[ControlMap]
 
-pub fn[A] every(CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
+pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
 
 pub fn note_name_to_midi(String) -> Double?
 
@@ -108,13 +108,6 @@ pub(all) enum CostCulprit {
 pub fn CostCulprit::equal(Self, Self) -> Bool
 pub fn CostCulprit::not_equal(Self, Self) -> Bool
 pub fn CostCulprit::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct CycleCount {
-  // private fields
-}
-pub fn CycleCount::count(Self) -> Int32
-pub fn CycleCount::new(Int32) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub struct EuclidRhythm {
@@ -210,7 +203,7 @@ pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @i
 pub fn[A] PatternDoc::cost_culprit(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> CostCulprit?
 pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : EuclidRhythm) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : CycleCount, transform~ : TimeTransform) -> Self[A] raise PatternDocError
+pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : @time.CycleCount, transform~ : TimeTransform) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transform~ : TimeTransform) -> Self[A] raise PatternDocError
@@ -279,7 +272,7 @@ pub fn Period::cycles(Self) -> @time.Rational
 pub fn Period::new(@time.Rational) -> Self?
 pub fn Period::one() -> Self
 pub fn Period::scale(Self) -> TimeScale
-pub fn Period::whole(CycleCount) -> Self
+pub fn Period::whole(@time.CycleCount) -> Self
 
 pub struct Placement {
   // private fields
@@ -327,6 +320,7 @@ pub fn QueryCostMetric::to_repr(Self) -> @debug.Repr
 pub struct QueryWindow {
   // private fields
 }
+pub fn QueryWindow::for_cycles(@time.CycleCount) -> Self
 pub fn QueryWindow::from_span(@time.Rational) -> Self?
 pub fn QueryWindow::span(Self) -> @time.Rational
 
@@ -364,7 +358,7 @@ pub fn TimeScale::inverse(Self) -> Self
 pub fn TimeScale::new(@time.Rational) -> Self?
 pub fn TimeScale::times(Self, Self) -> Self
 pub fn TimeScale::unit() -> Self
-pub fn TimeScale::whole(CycleCount) -> Self
+pub fn TimeScale::whole(@time.CycleCount) -> Self
 
 #derive(Eq, @debug.Debug)
 pub struct TimeSpan {
@@ -390,7 +384,7 @@ pub(all) enum TimeTransform {
   Reverse
 }
 pub fn[A] TimeTransform::apply(Self, Pat[A]) -> Pat[A]
-pub fn[A] TimeTransform::every(Self, CycleCount, Pat[A]) -> Pat[A]
+pub fn[A] TimeTransform::every(Self, @time.CycleCount, Pat[A]) -> Pat[A]
 pub fn[A : WithControls] TimeTransform::jux(Self, Pat[A]) -> Pat[A]
 
 pub struct TrackedPatternSnapshot[A] {

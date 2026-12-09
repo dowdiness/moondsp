@@ -185,7 +185,7 @@ fn Parser::parse_delay_statement(
 }
 
 ///|
-/// Parse one player source with its source map. Bindings use the existing
+/// Parse one source, optionally tracking its source origins. Bindings use the existing
 /// mini parser and are resolved before dispatching the body by its leading
 /// token (`song(` versus an ordinary pattern expression); no parser fallback
 /// is used.
@@ -193,23 +193,23 @@ fn Parser::parse_delay_statement(
 /// A top-level `bpm(number);` is optional. A song may also contain its
 /// historical `bpm(number)` item, but declaring both is rejected.
 /// What a player can afford is decided afterwards, by `PlaySource::admit`.
-fn parse_tracked_source(
+fn parse_source(
   input : String,
-  origins : SourceMap,
+  origins? : SourceMap,
 ) -> PlaySource raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
-  let solo_sources = if origins.definitions.is_empty() {
-    None
-  } else {
-    Some({
-      definitions: origins.definitions,
-      dependencies: Map([]),
-      scopes: Map([]),
-    })
+  let solo_sources = match origins {
+    Some(map) if !map.definitions.is_empty() =>
+      Some({
+        definitions: map.definitions,
+        dependencies: Map([]),
+        scopes: Map([]),
+      })
+    _ => None
   }
   let parser = Parser(input, solo_sources?)
-  let builder = MiniDocBuilder(origins=Some(origins))
+  let builder = MiniDocBuilder(origins~)
   // A top-level `bpm(...)` and `delay(...)` and where each was written.
   let mut authored_bpm : (Int32, Double)? = None
   let mut authored_delay : (Int32, DelayConfig)? = None

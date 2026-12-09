@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -23,6 +24,8 @@ pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
 
 pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
 
+pub fn capture_pattern(String, @pattern.QueryWindow) -> PatternSlice raise CaptureError
+
 pub fn methods_after(String) -> Array[Call]
 
 pub fn parse(String) -> Result[@pattern.Pat[@score.ScoreEvent], String]
@@ -38,6 +41,13 @@ pub fn project_notation_nodes(String, String) -> Result[@json.Json, String]
 pub fn vocabulary() -> Vocabulary
 
 // Errors
+#derive(@debug.Debug)
+pub(all) suberror CaptureError {
+  InvalidSource(SourceProblem)
+  UnsupportedSong
+}
+pub fn CaptureError::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror DraftEditError {
   WrongBase
@@ -197,7 +207,7 @@ pub fn MiniDocBuilder::chord_atom(Self, @identity.PatternNodeId, String) -> Resu
 pub fn[A] MiniDocBuilder::control(Self, @pattern.PatternDoc[A], @control.Control, Double) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A] MiniDocBuilder::degrade(Self, @pattern.PatternDoc[A], @pattern.Probability, step? : Int32) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A] MiniDocBuilder::euclid(Self, @pattern.PatternDoc[A], @pattern.EuclidRhythm) -> Result[@pattern.PatternDoc[A], String]
-pub fn[A] MiniDocBuilder::every(Self, @pattern.PatternDoc[A], @pattern.CycleCount, @pattern.TimeTransform) -> Result[@pattern.PatternDoc[A], String]
+pub fn[A] MiniDocBuilder::every(Self, @pattern.PatternDoc[A], @time.CycleCount, @pattern.TimeTransform) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A] MiniDocBuilder::fast(Self, @pattern.PatternDoc[A], @pattern.TimeScale) -> Result[@pattern.PatternDoc[A], String]
 pub fn[A : @pattern.WithControls] MiniDocBuilder::jux(Self, @pattern.PatternDoc[A], @pattern.TimeTransform) -> Result[@pattern.PatternDoc[A], String]
 pub fn MiniDocBuilder::new() -> Self
@@ -243,6 +253,12 @@ pub(all) struct PartOutline {
   span : @pattern.TimeSpan
 }
 
+pub struct PatternSlice {
+  bpm : Double
+  delay : DelayConfig
+  onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
+}
+
 pub struct Playable {
   // private fields
 }
@@ -278,7 +294,7 @@ pub impl @json.ToJson for Position
 pub struct SampleTerm {
   name : String
   description : String
-  source : @score.SampleSource
+  source : @sound.SampleSource
 }
 pub impl @json.ToJson for SampleTerm
 

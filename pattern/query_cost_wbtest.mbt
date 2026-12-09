@@ -117,7 +117,7 @@ fn CostDocBuilder::apply(self : CostDocBuilder, raw : Int32) -> Unit raise {
       .pop(op)
       .every(
         id=self.id(),
-        n=CycleCount::new(op % 3 + 1).unwrap(),
+        n=@time.CycleCount(op % 3 + 1),
         transform=cost_transform(op / 3),
       )
     13 => self.pop(op).jux(id=self.id(), transform=cost_transform(op))

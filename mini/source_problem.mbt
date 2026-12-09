@@ -4,7 +4,7 @@
 pub(all) suberror SourceProblem {
   /// The code is wrong at this UTF-16 offset into the whole source.
   Mistake(Int32, String)
-  /// The code is valid but exceeds what playback can afford.
+  /// The code is valid but exceeds a capacity or evaluation limit.
   OverLimit(SourceLimit)
   /// The compiler broke one of its own invariants; the author cannot fix it.
   Internal(String)
@@ -49,7 +49,7 @@ pub(all) enum SourceLimit {
   Length
   /// Brackets, calls, or transform chains nested deeper than this.
   Nesting(Int32)
-  /// A pattern could make one player query expand too far.
+  /// A pattern could make one query expand too far.
   PatternExpansion(ExpansionDetail)
   /// Overlapping song parts could make one player query expand too far.
   ArrangementExpansion(ExpansionDetail)

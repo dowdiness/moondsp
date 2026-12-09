@@ -22,7 +22,7 @@ fn test_drum_template(freq : Double) -> @moondsp.GraphDocument {
 ///|
 /// Each drum's test graph bound to the voice frame, a hit gating its
 /// envelope.
-fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
+fn test_drum(drum : @sound.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
   let document = test_drum_template(
     match drum {
       Bd => 60.0
@@ -42,7 +42,7 @@ fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
 }
 
 ///|
-fn test_voice(_ : @score.Instrument) -> @player.NoteVoice {
+fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
   {
     waveform: Sine,
     attack: 0.01,
@@ -272,7 +272,7 @@ test ".s plays each note on its instrument's pool" {
       init_scheduler_graph_for_test(sounds={
         ..test_sounds,
         instrument: i => {
-          let index = @score.Instrument::all().search(i).unwrap()
+          let index = @sound.Instrument::all().search(i).unwrap()
           { ..test_voice(i), amount: (1 << index).to_double() / 16.0, }.template()
         },
       }),
@@ -337,7 +337,7 @@ fn plays_at(player : @player.Player, hz : Double) -> Bool {
 ///|
 fn host_matches_model(ops : Array[Int32]) -> Bool {
   host.val = NoStore
-  let ping = @score.Sample::parse("ping").unwrap().number()
+  let ping = @sound.Sample::parse("ping").unwrap().number()
   let mut store : (@moondsp.SampleStore, Double)? = None
   let mut player : @player.Player? = None
   for op in ops[:ops.length().min(16)] {
