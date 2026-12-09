@@ -104,7 +104,8 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       ) catch {
         _ => return false
       }
-      let bytes = r.wav() catch { _ => return false }
+      let encoded = r.encode_wav() catch { _ => return false }
+      let bytes = encoded.bytes
       let wav = @wav.decode(bytes) catch { _ => return false }
       bytes == reference &&
       wav.channels() == 2 &&
@@ -328,7 +329,7 @@ test "cutting a song short skips out-of-range parts without truncating declarati
     ("middle", end / 2, end),
     ("early", 0, end),
   ])
-  let text = r.to_text(path="test.mini", out=None)
+  let text = r.to_text(path="test.mini", wav=None)
   assert_eq(text.split("\n").filter(l => l.has_prefix("warning:")).collect(), [
     "warning: layer 'muted' is silent in part 'early' (section 'a', repeat 1, 0.000 s)",
   ])
@@ -459,7 +460,7 @@ test "render with layers reports group let declarations and active-part layer de
   assert_true(beat.stats.onsets > 0)
   assert_eq(keys.sections[0].stats.onsets, 0)
   assert_eq(keys.sections[1].stats.onsets, 2)
-  let text = r.to_text(path="test.mini", out=None)
+  let text = r.to_text(path="test.mini", wav=None)
   assert_true(text.contains("RMS by layer"))
   assert_true(text.contains("beat"))
   // keys plays 2 notes in p2 (1.0 s at 240 bpm) and is silent in p1 and tail:
@@ -470,7 +471,7 @@ test "render with layers reports group let declarations and active-part layer de
     .collect()
   assert_eq(keys_line.length(), 1)
   assert_true(keys_line[0].contains("2.0"))
-  let json = r.to_json(path="test.mini", out=None)
+  let json = r.to_json(path="test.mini", wav=None)
   assert_true(json.stringify().contains("\"name\":\"beat\""))
   assert_true(json is { "warnings": Array([]), .. })
 }
@@ -500,16 +501,37 @@ test "layer warnings distinguish silent uses from unused lets and an audible tai
   assert_eq(r.layers[1].sections[1].stats.peak, 0.0)
   assert_true(r.layers[2].sections[1].referenced)
   assert_eq(r.layers[2].sections[1].stats.onsets, 0)
-  let text = r.to_text(path="test.mini", out=None)
+  let text = r.to_text(path="test.mini", wav=None)
   assert_eq(text.split("\n").filter(l => l.has_prefix("warning:")).collect(), [
     "warning: layer 'muted' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
     "warning: layer 'rests' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
     "warning: layer 'alias' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
   ])
-  guard r.to_json(path="test.mini", out=None)
-    is { "warnings": Array(warnings), .. } else {
+  let raw = r.to_json(path="test.mini", wav=None)
+  guard raw is { "stats": stats, "warnings": Array(warnings), .. } else {
     fail("expected render warnings in JSON")
   }
+  let encoded = r.encode_wav(target_peak=@render.PeakTarget(-1.0))
+  let report = r.to_json(
+    path="test.mini",
+    wav=Some(encoded.report_for("test.wav")),
+  )
+  guard report
+    is {
+      "stats": exported_stats,
+      "warnings": Array(exported_warnings),
+      "normalization": {
+        "target_dbfs": Number(_, ..),
+        "gain_db": Number(_, ..),
+        "peak_dbfs": Number(_, ..),
+        ..
+      },
+      ..
+    } else {
+    fail("expected raw diagnostics and separate normalization results")
+  }
+  assert_eq(exported_stats, stats)
+  assert_eq(exported_warnings, warnings)
   assert_eq(warnings, [
     {
       "kind": "silent-layer",
@@ -563,14 +585,14 @@ test "the table and warnings use the same identity for otherwise identical parts
     #|  part_id("right", "shared", "a", 0)
     #|)
   let r = rendered(source, @bank.files(), layers=true)
-  guard r.to_json(path="test.mini", out=None)
+  guard r.to_json(path="test.mini", wav=None)
     is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
     fail("expected table rows and warnings in JSON")
   }
   let expected = [("left", 1.0), ("right", 1.0)]
   assert_eq(reported_part_keys(sections), expected)
   assert_eq(reported_part_keys(warnings), expected)
-  let text = r.to_text(path="test.mini", out=None)
+  let text = r.to_text(path="test.mini", wav=None)
   assert_true(text.contains("shared [left#1] a"))
   assert_true(text.contains("shared [right#1] a"))
 }
@@ -600,7 +622,7 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
   assert_eq(layer.sections[0].stats, layer.sections[1].stats)
   assert_true(layer.sections[1].stats.peak > 1.0 / 32768.0)
   assert_true(layer.sections[2].stats.peak > 1.0 / 32768.0)
-  guard r.to_json(path="test.mini", out=None)
+  guard r.to_json(path="test.mini", wav=None)
     is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
     fail("expected section statistics and isolated warnings")
   }
@@ -641,7 +663,7 @@ test "warnings isolate overlapping and repeated parts by ID, not table window" {
       "to": 0.5,
     },
   ])
-  let text = r.to_text(path="test.mini", out=None)
+  let text = r.to_text(path="test.mini", wav=None)
   assert_true(text.contains("Part rows: first repetition only"))
   assert_true(
     text.contains(
@@ -663,14 +685,14 @@ test "standalone layer warnings include references in later overlay lines" {
   let with_layers = rendered(source, bank, cycles=1, layers=true)
   assert_eq(with_layers.layers.map(layer => layer.name()), ["muted", "(rest)"])
   let plain = rendered(source, bank, cycles=1)
-  guard with_layers.to_json(path="test.mini", out=None)
+  guard with_layers.to_json(path="test.mini", wav=None)
     is { "warnings": Array(warnings), .. } else {
     fail("expected a warning for the muted layer")
   }
   assert_eq(warnings, [{ "kind": "silent-layer", "layer": "muted" }])
-  assert_false(plain.to_text(path="test.mini", out=None).contains("warning:"))
+  assert_false(plain.to_text(path="test.mini", wav=None).contains("warning:"))
   assert_true(
-    plain.to_json(path="test.mini", out=None) is { "warnings": Array([]), .. },
+    plain.to_json(path="test.mini", wav=None) is { "warnings": Array([]), .. },
   )
 }
 

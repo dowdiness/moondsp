@@ -214,6 +214,48 @@ fn check_case(f : (Case) -> Bool) -> Unit raise {
   )
 }
 
+///|
+test "mapping Float samples while encoding gives the same WAV as pre-mapping" {
+  let samples : Array[Float] = [0.0, -0.25, 1.5, -1.0]
+  let map_sample = (sample : Float) => (sample.to_double() + 0.125) * 0.75
+  let mapped = samples.map(map_sample)
+  for format in [@wav.PcmU8, PcmI16, PcmI24, PcmI32, IeeeF32, IeeeF64] {
+    let expected = @wav.encode(
+      format~,
+      sample_rate=48000,
+      channels=2,
+      samples=mapped[:],
+    )
+    let actual = @wav.encode_from_float(
+      format~,
+      sample_rate=48000,
+      channels=2,
+      samples=samples[:],
+      map_sample~,
+    )
+    assert_eq(actual, expected)
+  }
+}
+
+///|
+test "mapped samples must still fit the WAV sample format" {
+  let samples : Array[Float] = [0.0, 1.0]
+  try
+    @wav.encode_from_float(
+      format=IeeeF32,
+      sample_rate=48000,
+      channels=2,
+      samples=samples[:],
+      map_sample=sample => sample.to_double() * 1.0e39,
+    )
+  catch {
+    NonFiniteSample(index=1) => ()
+    _ => fail("expected Float32 overflow at the second sample")
+  } noraise {
+    _ => fail("expected Float32 overflow to be refused")
+  }
+}
+
 // Properties
 
 ///|

@@ -121,14 +121,18 @@ pub fn encode(
 }
 
 ///|
+/// Encode a Float array, optionally mapping each sample before encoding.
+/// The mapper is called once per sample, in interleaved order. The codec
+/// validates the mapped values in the requested format.
 pub fn encode_from_float(
   format~ : WavSampleFormat,
   sample_rate~ : Int32,
   channels~ : Int32,
   samples~ : ArrayView[Float],
+  map_sample~ : (Float) -> Double = Float::to_double,
 ) -> Bytes raise WavError {
   encode_samples(format, sample_rate, channels, samples.length(), i => {
-    samples[i].to_double()
+    map_sample(samples[i])
   })
 }
 

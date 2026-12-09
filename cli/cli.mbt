@@ -68,6 +68,13 @@ fn root_command() -> @argparse.Command {
             about="Write the render to this file as 32-bit float WAV.",
           ),
           @argparse.OptionArg(
+            "normalize",
+            long="normalize",
+            requires=["out"],
+            allow_hyphen_values=true,
+            about="Set the WAV sample peak in dBFS (0 or lower); requires --out.",
+          ),
+          @argparse.OptionArg(
             "cycles",
             long="cycles",
             about="Render this many cycles; a pattern needs it, a song defaults to its end.",
@@ -199,6 +206,39 @@ async fn run_check(matches : @argparse.Matches) -> Exit {
 }
 
 ///|
+priv struct WavRequest {
+  path : String
+  target_peak : @limits.PeakTarget?
+}
+
+///|
+fn parse_wav_request(
+  matches : @argparse.Matches,
+) -> WavRequest? raise UsageError {
+  guard matches.values.get("out") is Some(_) else { return None }
+  let path = value(matches, "out")
+  let target_peak = match matches.values.get("normalize") {
+    Some(_) =>
+      Some(
+        parsed(matches, "normalize", @limits.PeakTargetOutOfRange.message(), text => {
+          @limits.PeakTarget(@string.parse_double(text))
+        }),
+      )
+    None => None
+  }
+  Some({ path, target_peak, })
+}
+
+///|
+async fn write_wav(
+  encoded : @render.EncodedWav,
+  destination : String,
+) -> @render.WavExportReport {
+  @fs.write_binary(destination, encoded.bytes)
+  encoded.report_for(destination)
+}
+
+///|
 async fn run_render(matches : @argparse.Matches) -> Exit {
   let format = format(matches)
   let cycles = match matches.values.get("cycles") {
@@ -213,15 +253,15 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   let tail = parsed(matches, "tail", @limits.TailOutOfRange.message(), text => {
     @limits.Tail(@string.parse_double(text))
   })
-  let out = matches.values.get("out").map(_ => value(matches, "out"))
+  let request = parse_wav_request(matches)
   let bank = match matches.values.get("samples") {
     Some(_) => read_bank(value(matches, "samples"))
     None => @bank.files()
   }
-  let path = value(matches, "file")
-  let text = read_score(path)
+  let score_path = value(matches, "file")
+  let source = read_score(score_path)
   let outcome = @render.render(
-    text,
+    source,
     bank,
     cycles?,
     tail~,
@@ -238,18 +278,22 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
           block_size: @render.BLOCK,
           verdict: Refused(refusal),
         },
-        path,
+        score_path,
         format,
       )
   }
-  if out is Some(out) {
-    let wav = rendering.wav() catch { error => return failure(error.message()) }
-    @fs.write_binary(out, wav)
+  let wav = if request is Some({ path: destination, target_peak, }) {
+    let encoded = rendering.encode_wav(target_peak?) catch {
+      error => return failure(error.message())
+    }
+    Some(write_wav(encoded, destination))
+  } else {
+    None
   }
   Printed(
     match format {
-      Text => rendering.to_text(path~, out~)
-      Json => rendering.to_json(path~, out~).stringify()
+      Text => rendering.to_text(path=score_path, wav~)
+      Json => rendering.to_json(path=score_path, wav~).stringify()
     },
   )
 }

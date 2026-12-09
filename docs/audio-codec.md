@@ -31,6 +31,10 @@ Samples are finite reals with nominal full scale ±1. PCM rounds to the nearest 
 even (as ffmpeg does), and clamps; float formats do not clamp. Both directions raise `WavError`
 for anything a WAV file could not describe exactly, so every decoded file can be encoded again.
 
+For `ArrayView[Float]`, `encode_from_float` widens each sample without copying
+the array. Pass `map_sample` to supply a transformed sample instead; the
+encoder validates the mapped values against the output format.
+
 ## FLAC (`codec/flac`)
 
 `decode` reads a whole FLAC stream (RFC 9639): bit depths from 4 to 32, one to eight channels,
@@ -80,6 +84,16 @@ let bytes = @wav.encode(format=PcmI24, sample_rate=48000, channels=2, samples=sa
 raises `RenderError`: `Faulted(FaultReason)` if the player has faulted or faults while rendering.
 `Player::cue` raises `AdmissionError` when the player cannot play the score, without touching it. [`examples/render-to-file`](../examples/render-to-file/README.md)
 writes the result to disk on the native target.
+
+Use `moondsp render --out mix.wav --normalize -1 score.mini` to set the sample
+peak of the exported Float32 stereo WAV to −1 dBFS. One gain scales the whole
+file, including the tail, without changing the stereo balance. Targets must
+be finite, at most 0 dBFS, and round to a nonzero Float32 amplitude. This is
+sample-peak normalization, not loudness or true-peak normalization. Silent
+renders cannot be normalized: the command fails without writing or replacing
+the destination. The report's stats and layer warnings remain pre-normalization;
+the export result is reported separately. Without `--normalize`, WAV output
+retains the default headroom, and silent renders can still be exported.
 
 ## Support matrix
 
