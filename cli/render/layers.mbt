@@ -1,68 +1,124 @@
 ///|
-fn has_signal(samples : ReadOnlyArray[Float]) -> Bool {
-  for x in samples {
-    if x != 0.0 {
-      return true
+fn OfflineRender::play_solo(
+  self : OfflineRender,
+  solo : @mini.Solo,
+) -> (ReadOnlyArray[Float], OnsetCounts) raise RenderFailure {
+  // The projection still queries the original events, then filters them.
+  // Only this offline renderer builds a score with that additional work.
+  let tempo = self.spec.tempo
+  let score = match self.spec.material {
+    Loop(pattern) =>
+      @player.Score::pattern(pattern.select_origins(solo.selection), tempo~)
+    Song(song, repeat) =>
+      @player.Score::song(
+        song.map(content => content.select_origins(solo.selection)),
+        tempo~,
+        repeat~,
+      )
+  }
+  self.play(self.cue_solo(score, solo))
+}
+
+///|
+fn OfflineRender::cue_solo(
+  self : OfflineRender,
+  score : @player.Score,
+  solo : @mini.Solo,
+) -> @player.Cue raise RenderFailure {
+  self.player.cue(score) catch {
+    error => raise UncuedSolo(layer_name(solo.name), error)
+  }
+}
+
+///|
+fn layer_name(definition : String?) -> String {
+  match definition {
+    Some(name) => name
+    None => "(rest)"
+  }
+}
+
+///|
+pub fn Layer::name(self : Layer) -> String {
+  layer_name(self.definition)
+}
+
+///|
+fn has_signal(
+  cue : @player.Cue,
+  window : @plan.FrameWindow,
+) -> Bool raise RenderFailure {
+  let (performance, skipped) = cue.start_skipping_leading_silence(
+    before=window.start.reinterpret_as_uint(),
+  ) catch {
+    StartFaulted(reason) => raise Unplayable(reason)
+  }
+  let size = performance.block_size()
+  for block = skipped.to_int(); block < window.end; block = block + size {
+    if performance.process() is Some(reason) {
+      raise Unplayable(reason)
+    }
+    let from = (window.start - block).max(0)
+    let to = (window.end - block).min(size)
+    for i in from..<to {
+      if performance.left_sample(i).to_double().abs() > SILENCE ||
+        performance.right_sample(i).to_double().abs() > SILENCE {
+        return true
+      }
     }
   }
   false
 }
 
 ///|
-fn render_solo(
-  input : @mini.PlaybackInput,
-  name : String?,
-  store : @moondsp.SampleStore,
-  frames : Int64,
-  spans~ : Array[SectionSpan] = [],
-) -> (ReadOnlyArray[Float], OnsetCounts) raise RenderFailure {
-  let p = player_with(store)
-  let cue = p.cue(
-    @player.Score::from_mini(input.solo_within(name, p.query_window())),
-  ) catch {
-    error => abort("solo of an admitted score was refused: \{error}")
+fn OfflineRender::silent_parts(
+  self : OfflineRender,
+  solo : @mini.Solo,
+) -> Array[@plan.PartRun] raise RenderFailure {
+  let tempo = self.spec.tempo
+  let silent = []
+  for complete in self.spec.silence_checks_for(solo) {
+    let run = complete.run
+    let song = complete.occurrence
+      .alone()
+      .map(content => content.select_origins(solo.selection))
+    let cue = self.cue_solo(@player.Score::song(song, tempo~), solo)
+    if !has_signal(cue, run.window) {
+      silent.push(run)
+    }
   }
-  play(p, cue, frames, spans~)
+  silent
 }
 
 ///|
-fn solo_layers(
-  text : String,
-  declarations : Array[@mini.LetDeclaration],
-  store : @moondsp.SampleStore,
-  frames : Int64,
-  spans~ : Array[SectionSpan],
+fn OfflineRender::solo_layers(
+  self : OfflineRender,
 ) -> Array[Layer] raise RenderFailure {
-  guard !declarations.is_empty() else { return [] }
-  fn summarize(
-    name : String,
-    samples : ReadOnlyArray[Float],
-    onsets : OnsetCounts,
-  ) -> Layer {
+  self.spec.solos.map(solo => {
+    let (samples, onsets) = self.play_solo(solo)
+    let sections = layer_sections(self.spec, solo, samples, onsets)
     {
-      name,
+      definition: solo.name,
       stats: Stats::of(samples[:], onsets=onsets.total),
-      sections: spans.mapi((i, s) => {
-        Stats::of(samples[s.start * 2:s.end * 2], onsets=onsets.sections[i])
-      }),
+      sections: sections[:],
+      silent_parts: self.silent_parts(solo),
+    }
+  })
+}
+
+///|
+fn Rendering::each_silent_layer(
+  self : Rendering,
+  emit : (String, @plan.PartRun?) -> Unit,
+) -> Unit {
+  for layer in self.layers {
+    guard layer.definition is Some(name) else { continue }
+    match self.kind {
+      Pattern => if layer.stats.peak <= SILENCE { emit(name, None) }
+      Song =>
+        for run in layer.silent_parts {
+          emit(name, Some(run))
+        }
     }
   }
-  let input = @mini.PlaybackInput::text(text) catch {
-    e => raise Unreadable(@check.UnreadableSource(e))
-  }
-  let layers = declarations.map(decl => {
-    let (samples, onsets) = render_solo(
-      input,
-      Some(decl.name),
-      store,
-      frames,
-      spans~,
-    )
-    summarize(decl.name, samples, onsets)
-  })
-  let (rest, rest_onsets) = render_solo(input, None, store, frames, spans~)
-  if has_signal(rest) {
-    layers.push(summarize("(rest)", rest, rest_onsets))
-  }
-  layers
 }

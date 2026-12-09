@@ -3,8 +3,10 @@ package "dowdiness/moondsp/cli/render"
 
 import {
   "dowdiness/moondsp/cli/check",
+  "dowdiness/moondsp/cli/render/limits",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
+  "dowdiness/moondsp/identity",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/sounds",
@@ -20,15 +22,9 @@ pub const RATE : Int32 = 48000
 
 pub fn dbfs(Double) -> Double?
 
-pub fn render(String, Map[String, Bytes], cycles? : Cycles, tail~ : Tail, layers? : Bool) -> Outcome raise RenderFailure
+pub fn render(String, Map[String, Bytes], cycles? : @limits.Cycles, tail~ : @limits.Tail, layers? : Bool) -> Outcome raise RenderFailure
 
 // Errors
-#derive(Eq, @debug.Debug)
-pub(all) suberror NotPositive {
-  NotPositive
-}
-pub fn NotPositive::message(Self) -> String
-
 #derive(@debug.Debug)
 pub(all) suberror RenderFailure {
   Unreadable(@check.UnreadableSource)
@@ -38,29 +34,26 @@ pub(all) suberror RenderFailure {
   UndecodableSample(@score.Sample, @flac.FlacError)
   UnusableSample(@score.Sample, @sounds.SampleRefused)
   UnloadableBank(@sounds.SampleRefused)
-  Unplayable(@dowdiness/moondsp/render.RenderError)
+  Unplayable(@player.FaultReason)
+  UncuedSolo(String, @player.AdmissionError)
   TooLong
   Unencodable(@wav.WavError)
 }
 pub fn RenderFailure::message(Self) -> String
 
-#derive(Eq, @debug.Debug)
-pub(all) suberror TailOutOfRange {
-  TailOutOfRange
-}
-pub fn TailOutOfRange::message(Self) -> String
-
 // Types and methods
-pub struct Cycles {
+#derive(Eq, @debug.Debug)
+pub struct Layer {
+  stats : Stats
+  sections : ArrayView[LayerSection]
   // private fields
 }
-pub fn Cycles::Cycles(Int32) -> Self raise NotPositive
+pub fn Layer::name(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub(all) struct Layer {
-  name : String
+pub struct LayerSection {
+  referenced : Bool
   stats : Stats
-  sections : Array[Stats]
 }
 
 pub enum Outcome {
@@ -75,6 +68,7 @@ pub struct Rendering {
   stats : Stats
   sections : Array[Section]
   layers : Array[Layer]
+  // private fields
 }
 pub fn Rendering::to_json(Self, path~ : String, out~ : String?) -> @json.Json
 pub fn Rendering::to_text(Self, path~ : String, out~ : String?) -> String
@@ -83,7 +77,9 @@ pub fn Rendering::wav(Self) -> Bytes raise RenderFailure
 #derive(Eq, @debug.Debug)
 pub(all) struct Section {
   part : String
+  part_id : @identity.OccurrenceId
   name : String
+  repetition : Int64
   start : Int32
   end : Int32
   stats : Stats
@@ -102,12 +98,13 @@ pub(all) struct Stats {
 pub fn Stats::notes_per_second(Self, Int32) -> Double
 pub fn Stats::of(ArrayView[Float], onsets~ : Int32) -> Self
 
-pub struct Tail {
-  // private fields
-}
-pub fn Tail::Tail(Double) -> Self raise TailOutOfRange
-pub fn Tail::frames(Self) -> Int64
-
 // Type aliases
+pub using @limits {type Cycles}
+
+pub using @limits {type NotPositive}
+
+pub using @limits {type Tail}
+
+pub using @limits {type TailOutOfRange}
 
 // Traits

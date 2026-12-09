@@ -70,19 +70,16 @@ test "prop: a loop solo keeps the full loop's selected onsets across cycles" {
       let slow = 1 + (seed / 15 % 3).reinterpret_as_int()
       let start = (seed / 45 % 7).reinterpret_as_int()
       let phrase = "s(\"bd*\{hits} ~ sd\")"
-      let source = "let beat = \{phrase}; stack(\{phrase}, beat.rev()).degradeBy(0.35).every(\{every},rev).slow(\{slow})"
+      let source = "let beat = \{phrase}; stack(\{phrase}.slow(3), beat.rev()).degradeBy(0.35).every(\{every},rev).slow(\{slow})"
       let input = @mini.PlaybackInput::text(source)
       let arc = @pattern.TimeSpan(
         @time.Rational::from_int(start),
         @time.Rational::from_int(start + 16),
       )
       fn onsets(
-        playable : @mini.Playable,
+        loop_ : @pattern.LoopingPattern[@score.ScoreEvent, @pattern.EventOrigin],
         named_only : Bool,
-      ) -> Array[(@time.Rational, @score.ScoreEvent)] raise {
-        guard playable.material() is Loop(loop_) else {
-          fail("expected a loop")
-        }
+      ) -> Array[(@time.Rational, @score.ScoreEvent)] {
         let pb = loop_.playback()
         let result = []
         for i in 0..<pb.entries().length() {
@@ -101,16 +98,20 @@ test "prop: a loop solo keeps the full loop's selected onsets across cycles" {
         }
         result
       }
-      let expected = onsets(input.playable_within(window), true)
-      let actual = onsets(input.solo_within(Some("beat"), window), false)
-      assert_false(expected.is_empty())
-      for onset in actual {
-        guard expected.search(onset) is Some(i) else {
-          fail("unexpected onset: \{@debug.to_string(onset)}")
-        }
-        ignore(expected.remove(i))
+      let playable = input.playable_within(window)
+      guard playable.material() is Loop(original) &&
+        playable.solos() is [beat, ..] &&
+        beat.name == Some("beat") else {
+        fail("expected the named loop solo")
       }
-      @debug.assert_eq(expected, [])
+      let selected = original.select_origins(beat.selection)
+      @debug.assert_eq(
+        selected.entries().map(entry => (entry.0.entry_key(), entry.1)),
+        original.entries().map(entry => (entry.0.entry_key(), entry.1)),
+      )
+      let expected = onsets(original, true)
+      assert_false(expected.is_empty())
+      @debug.assert_eq(onsets(selected, false), expected)
     },
     max_success=50,
   )

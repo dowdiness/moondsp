@@ -17,7 +17,7 @@ priv struct PlaySource {
   body : PlayBody
   bpm : Double
   outline : Array[PartOutline]
-  declarations : Array[LetDeclaration]
+  solo_sources : SoloSources?
   warnings : Array[SourceWarning]
 }
 
@@ -63,12 +63,20 @@ fn Parser::parse_bpm_statement(
 fn parse_tracked_source(
   input : String,
   origins : SourceMap,
-  layer~ : LayerSelection = Whole,
 ) -> PlaySource raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   guard input.length() <= DRAFT_SOURCE_LIMIT else { raise OverLimit(Length) }
-  let parser = Parser(input)
-  let builder = MiniDocBuilder(origins=Some(origins), layer~)
+  let solo_sources = if origins.definitions.is_empty() {
+    None
+  } else {
+    Some({
+      definitions: origins.definitions,
+      dependencies: Map([]),
+      scopes: Map([]),
+    })
+  }
+  let parser = Parser(input, solo_sources?)
+  let builder = MiniDocBuilder(origins=Some(origins))
   // A top-level `bpm(...)` and where it was written.
   let mut authored_bpm : (Int32, Double)? = None
   // Where `song(` opens the body, when it does.
@@ -92,9 +100,6 @@ fn parse_tracked_source(
   } nobreak {
     None
   }
-  if builder.layer is AwaitingDeclaration(name) {
-    raise Mistake(0, "unknown solo declaration '\{name}'")
-  }
   let body_at = parser.pos
   if song_at is Some(song_at) {
     let (parsed, repeating, bpm) = parser.parse_play_song(
@@ -104,7 +109,7 @@ fn parse_tracked_source(
       body: Arrangement(parsed.song, repeating),
       bpm,
       outline: parsed.outline,
-      declarations: parser.declarations,
+      solo_sources,
       warnings: parser.warnings,
     }
   } else {
@@ -114,7 +119,7 @@ fn parse_tracked_source(
       body: Pattern(doc),
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
       outline: [],
-      declarations: parser.declarations,
+      solo_sources,
       warnings: parser.warnings,
     }
   }

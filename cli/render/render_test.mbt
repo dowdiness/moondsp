@@ -308,6 +308,32 @@ test "prop: cycles that cut a song short keep only the parts begun, cut at the e
 }
 
 ///|
+test "cutting a song short skips out-of-range parts without truncating declaration order" {
+  let source =
+    #|let muted = s("bd").gain(0);
+    #|song(
+    #|  bpm(480),
+    #|  section("a", 1, muted),
+    #|  section("tiny", 1/100000, muted),
+    #|  part("later", "a", 8),
+    #|  part("middle", "a", 1/2),
+    #|  part("subframe", "tiny", 1/100000),
+    #|  part("boundary", "a", 1),
+    #|  part("early", "a", 0)
+    #|)
+  let r = rendered(source, @bank.files(), cycles=1, layers=true)
+  let end = @render.RATE / 2
+  assert_eq(r.sections.map(s => (s.part, s.start, s.end)), [
+    ("middle", end / 2, end),
+    ("early", 0, end),
+  ])
+  let text = r.to_text(path="test.mini", out=None)
+  assert_eq(text.split("\n").filter(l => l.has_prefix("warning:")).collect(), [
+    "warning: layer 'muted' is silent in part 'early' (section 'a', repeat 1, 0.000 s)",
+  ])
+}
+
+///|
 test "regression: section end past Int32::max_value clamps in Int64 before truncation" {
   let bank = @bank.files()
   let r = rendered(
@@ -324,6 +350,17 @@ test "regression: section end past Int32::max_value clamps in Int64 before trunc
   assert_eq(r.sections[0].start, 0)
   assert_eq(r.sections[0].end, expected_frames)
   assert_eq(r.sections[0].stats, r.stats)
+}
+
+///|
+test "oversized render duration is rejected before rendering layers" {
+  let source = "bpm(480); let hit = s(\"bd\"); hit"
+  try rendered(source, @bank.files(), cycles=1000000, layers=true) catch {
+    @render.TooLong => ()
+    error => fail("expected TooLong, got \{error}")
+  } noraise {
+    _ => fail("expected the render to reject an oversized frame count")
+  }
 }
 
 ///|
@@ -384,9 +421,12 @@ test "prop: layer reports match independent solo songs without changing the mix"
           let (name, source) = solo
           let expected = rendered(source, bank)
           let layer = report.layers[i]
-          assert_eq(layer.name, name)
+          assert_eq(layer.name(), name)
           @debug.assert_eq(layer.stats, expected.stats)
-          @debug.assert_eq(layer.sections, expected.sections.map(s => s.stats))
+          @debug.assert_eq(
+            layer.sections.map(s => s.stats),
+            expected.sections.map(s => s.stats),
+          )
         }
       }
     },
@@ -411,13 +451,13 @@ test "render with layers reports group let declarations and active-part layer de
     #|  part("p2", "b")
     #|)
   let r = rendered(source, bank, tail_seconds=0.5, layers=true)
-  assert_eq(r.layers.map(l => l.name), ["kick", "hats", "beat", "keys"])
+  assert_eq(r.layers.map(l => l.name()), ["kick", "hats", "beat", "keys"])
   let beat = r.layers[2]
   let keys = r.layers[3]
   assert_eq(beat.sections.length(), 2)
   assert_true(beat.stats.onsets > 0)
-  assert_eq(keys.sections[0].onsets, 0)
-  assert_eq(keys.sections[1].onsets, 2)
+  assert_eq(keys.sections[0].stats.onsets, 0)
+  assert_eq(keys.sections[1].stats.onsets, 2)
   let text = r.to_text(path="test.mini", out=None)
   assert_true(text.contains("RMS by layer"))
   assert_true(text.contains("beat"))
@@ -429,6 +469,246 @@ test "render with layers reports group let declarations and active-part layer de
     .collect()
   assert_eq(keys_line.length(), 1)
   assert_true(keys_line[0].contains("2.0"))
-  let json = r.to_json(path="test.mini", out=None).stringify()
-  assert_true(json.contains("\"name\":\"beat\""))
+  let json = r.to_json(path="test.mini", out=None)
+  assert_true(json.stringify().contains("\"name\":\"beat\""))
+  assert_true(json is { "warnings": Array([]), .. })
+}
+
+///|
+test "layer warnings distinguish silent uses from unused lets and an audible tail" {
+  let source =
+    #|let ring = s("bd").room(1);
+    #|let muted = s("kalimba_g5").begin(0.75).end(0.25);
+    #|let rests = s("~");
+    #|let alias = rests;
+    #|let unused = s("~");
+    #|let audible = stack(muted, s("hh"));
+    #|song(
+    #|  bpm(480),
+    #|  section("a", 1/8, ring),
+    #|  section("b", 1/8, stack(audible, alias)),
+    #|  section("later", 1, unused),
+    #|  part("intro", "a"), part("quiet", "b"), part("outside", "later", 1)
+    #|)
+  let r = rendered(source, @bank.files(), cycles=1, layers=true)
+  let ring = r.layers[0].sections[1]
+  assert_false(ring.referenced)
+  assert_eq(ring.stats.onsets, 0)
+  assert_true(ring.stats.peak > 1.0 / 32768.0)
+  assert_true(r.layers[1].sections[1].stats.onsets > 0)
+  assert_eq(r.layers[1].sections[1].stats.peak, 0.0)
+  assert_true(r.layers[2].sections[1].referenced)
+  assert_eq(r.layers[2].sections[1].stats.onsets, 0)
+  let text = r.to_text(path="test.mini", out=None)
+  assert_eq(text.split("\n").filter(l => l.has_prefix("warning:")).collect(), [
+    "warning: layer 'muted' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
+    "warning: layer 'rests' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
+    "warning: layer 'alias' is silent in part 'quiet' (section 'b', repeat 1, 0.063 s)",
+  ])
+  guard r.to_json(path="test.mini", out=None)
+    is { "warnings": Array(warnings), .. } else {
+    fail("expected render warnings in JSON")
+  }
+  assert_eq(warnings, [
+    {
+      "kind": "silent-layer",
+      "layer": "muted",
+      "part": "quiet",
+      "section": "b",
+      "part_id": "quiet",
+      "repetition": 1,
+      "from": 0.0625,
+      "to": 0.125,
+    },
+    {
+      "kind": "silent-layer",
+      "layer": "rests",
+      "part": "quiet",
+      "section": "b",
+      "part_id": "quiet",
+      "repetition": 1,
+      "from": 0.0625,
+      "to": 0.125,
+    },
+    {
+      "kind": "silent-layer",
+      "layer": "alias",
+      "part": "quiet",
+      "section": "b",
+      "part_id": "quiet",
+      "repetition": 1,
+      "from": 0.0625,
+      "to": 0.125,
+    },
+  ])
+}
+
+///|
+fn reported_part_keys(rows : Array[Json]) -> Array[(String, Double)] raise {
+  rows.map(row => {
+    guard row is { "part_id": String(id), "repetition": Number(n, ..), .. } else {
+      fail("expected a part ID and repetition in every row")
+    }
+    (id, n)
+  })
+}
+
+///|
+test "the table and warnings use the same identity for otherwise identical parts" {
+  let source =
+    #|let muted = s("~");
+    #|song(bpm(480), section("a", 1/4, muted),
+    #|  part_id("left", "shared", "a", 0),
+    #|  part_id("right", "shared", "a", 0)
+    #|)
+  let r = rendered(source, @bank.files(), layers=true)
+  guard r.to_json(path="test.mini", out=None)
+    is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
+    fail("expected table rows and warnings in JSON")
+  }
+  let expected = [("left", 1.0), ("right", 1.0)]
+  assert_eq(reported_part_keys(sections), expected)
+  assert_eq(reported_part_keys(warnings), expected)
+  let text = r.to_text(path="test.mini", out=None)
+  assert_true(text.contains("shared [left#1] a"))
+  assert_true(text.contains("shared [right#1] a"))
+}
+
+///|
+test "warnings isolate overlapping and repeated parts by ID, not table window" {
+  let source =
+    #|let hit = s("bd").room(1);
+    #|song(
+    #|  bpm(480),
+    #|  section("live", 1/4, hit),
+    #|  section("muted", 1/4, hit.gain(0)),
+    #|  section("after", 1/2, hit.gain(0)),
+    #|  part_id("playing", "shared", "live", 0),
+    #|  part_id("muted-id", "shared", "muted", 0),
+    #|  part("tail", "after", 1/4)
+    #|).repeat()
+  let r = rendered(
+    source,
+    @bank.files(),
+    cycles=1,
+    tail_seconds=0.05,
+    layers=true,
+  )
+  // The volume table still includes the overlapping part and the prior tail.
+  let layer = r.layers[0]
+  assert_eq(layer.sections[0].stats, layer.sections[1].stats)
+  assert_true(layer.sections[1].stats.peak > 1.0 / 32768.0)
+  assert_true(layer.sections[2].stats.peak > 1.0 / 32768.0)
+  guard r.to_json(path="test.mini", out=None)
+    is { "sections": Array(sections), "warnings": Array(warnings), .. } else {
+    fail("expected section statistics and isolated warnings")
+  }
+  assert_eq(reported_part_keys(sections), [
+    ("playing", 1.0),
+    ("muted-id", 1.0),
+    ("tail", 1.0),
+  ])
+  assert_eq(warnings, [
+    {
+      "kind": "silent-layer",
+      "layer": "hit",
+      "part": "shared",
+      "part_id": "muted-id",
+      "section": "muted",
+      "repetition": 1,
+      "from": 0,
+      "to": 0.125,
+    },
+    {
+      "kind": "silent-layer",
+      "layer": "hit",
+      "part": "tail",
+      "part_id": "tail",
+      "section": "after",
+      "repetition": 1,
+      "from": 0.125,
+      "to": 0.375,
+    },
+    {
+      "kind": "silent-layer",
+      "layer": "hit",
+      "part": "shared",
+      "part_id": "muted-id",
+      "section": "muted",
+      "repetition": 2,
+      "from": 0.375,
+      "to": 0.5,
+    },
+  ])
+  let text = r.to_text(path="test.mini", out=None)
+  assert_true(text.contains("Part rows: first repetition only"))
+  assert_true(
+    text.contains(
+      "part 'shared' (section 'muted', id 'muted-id', repeat 2, 0.375 s)",
+    ),
+  )
+}
+
+///|
+test "standalone layer warnings include references in later overlay lines" {
+  let source =
+    #|bpm(480);
+    #|// let decoy = s("sd");
+    #|let muted = /* prefix */ (s("bd").gain(0)) /* suffix */;
+    #|let unused = s("~");
+    #|s("hh")
+    #|$: muted
+  let bank = @bank.files()
+  let with_layers = rendered(source, bank, cycles=1, layers=true)
+  assert_eq(with_layers.layers.map(layer => layer.name()), ["muted", "(rest)"])
+  let plain = rendered(source, bank, cycles=1)
+  guard with_layers.to_json(path="test.mini", out=None)
+    is { "warnings": Array(warnings), .. } else {
+    fail("expected a warning for the muted layer")
+  }
+  assert_eq(warnings, [{ "kind": "silent-layer", "layer": "muted" }])
+  assert_false(plain.to_text(path="test.mini", out=None).contains("warning:"))
+  assert_true(
+    plain.to_json(path="test.mini", out=None) is { "warnings": Array([]), .. },
+  )
+}
+
+///|
+test "a solo keeps only its reference route, with enclosing transforms and repeated placements" {
+  let arrangement =
+    #|song(bpm(960),
+    #|  section("a", 2, BODY),
+    #|  part("p", "a", 1), part("q", "a", 3)
+    #|).repeat()
+  let source =
+    #|let hit = s("~ bd");
+    #|let local = hit.slow(2);
+    #|let group = stack(local, s("hh").slow(3)).gain(0.25).pan(-1);
+  let bank = @bank.files()
+  let mix = rendered(
+    source +
+    "\n" +
+    arrangement.replace(old="BODY", new="stack(group, hit.fast(2).pan(1))"),
+    bank,
+    cycles=8,
+    layers=true,
+  )
+  let reference = rendered(
+    arrangement.replace(
+      old="BODY",
+      new="s(\"~ bd\").slow(2).gain(0.25).pan(-1)",
+    ),
+    bank,
+    cycles=8,
+  )
+  guard mix.layers.iter().find_first(layer => layer.name() == "local")
+    is Some(isolated) else {
+    fail("expected local solo")
+  }
+  assert_eq(isolated.stats.onsets, 3)
+  @debug.assert_eq(isolated.stats, reference.stats)
+  @debug.assert_eq(
+    isolated.sections.map(s => s.stats),
+    reference.sections.map(s => s.stats),
+  )
 }

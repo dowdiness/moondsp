@@ -234,7 +234,7 @@ fn PlaySource::admit(
       bpm: self.bpm(),
       window,
       outline: self.outline,
-      declarations: self.declarations,
+      solo_sources: self.solo_sources,
       warnings: self.warnings,
     },
   }

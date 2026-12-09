@@ -306,19 +306,11 @@ fn ResolvedMiniExpr::ResolvedMiniExpr(
 }
 
 ///|
-priv enum LayerSelection {
-  Whole
-  Inline
-  AwaitingDeclaration(String)
-  ThroughDeclaration(Set[String])
-}
-
-///|
 fn compile_score(
   expr : ResolvedMiniExpr,
   builder : MiniDocBuilder,
 ) -> Score raise SourceProblem {
-  let score : Score = match expr.node {
+  match expr.node {
     Sounds(notation) =>
       Hits(builder.literal_doc(notation, MiniDocBuilder::sound_name_doc))
     Notes(notation) =>
@@ -416,16 +408,5 @@ fn compile_score(
           score.map(doc => builder.jux_doc(doc, callback.operation()))
       }
     }
-  }
-  let mute = match (builder.layer, expr.node) {
-    (Inline, Reference(_, _)) => true
-    (ThroughDeclaration(outside), Reference(name, _)) => outside.contains(name)
-    (ThroughDeclaration(_), Sounds(_) | Notes(_) | Chords(_)) => true
-    _ => false
-  }
-  if mute {
-    score.map(doc => @pattern.PatternDoc::silence(id=doc.root()))
-  } else {
-    score
   }
 }

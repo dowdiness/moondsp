@@ -316,6 +316,24 @@ pub fn Cue::start(self : Cue) -> Performance raise StartError {
 }
 
 ///|
+/// Start a fresh performance, eliding only complete blocks before the first
+/// song part (never an existing voice or tail). Returns the absolute sample
+/// of the first block the caller will process.
+pub fn Cue::start_skipping_leading_silence(
+  self : Cue,
+  before~ : UInt32,
+) -> (Performance, Int64) raise StartError {
+  if self.player.session is Fault(reason) {
+    raise StartFaulted(reason)
+  }
+  let skipped = self.accepted.playback.start_skipping_leading_silence(before~) catch {
+    _ => raise StartFaulted(TransportExhausted)
+  }
+  self.player.enter_playing(self.accepted)
+  ({ player: self.player, }, skipped)
+}
+
+///|
 pub fn Performance::block_size(self : Performance) -> Int32 {
   self.player.block_size()
 }
@@ -338,6 +356,11 @@ pub fn Performance::right_sample(self : Performance, index : Int32) -> Float {
 ///|
 fn Player::begin(self : Player, accepted : AcceptedScore) -> Unit {
   accepted.playback.start()
+  self.enter_playing(accepted)
+}
+
+///|
+fn Player::enter_playing(self : Player, accepted : AcceptedScore) -> Unit {
   self.reverb.reset()
   self.delay.reset()
   self.session = Playing(accepted)

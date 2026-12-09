@@ -38,9 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SourceLimit::PatternExpansion` and `SourceLimit::ArrangementExpansion` now
   carry `ExpansionDetail` (metric, measured amount, limit, and optional section
   name) (#374, #482).
-- `cli/check`'s `Verdict::Accepted` gains
-  `declarations~ : Array[@mini.LetDeclaration]` (#388, #477) and
-  `warnings~ : Array[Warning]` (#389, #483).
+- `cli/check`'s `Verdict::Accepted` now carries an `AcceptedScore` with the
+  cue, playable score, and warnings. `Playable::solos()` replaces the
+  raw `LetDeclaration` metadata API for layer rendering (#517).
 - `@transport.SetupError` is replaced by one error per constructor:
   `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)`
   `InvalidBlockSize`, and `Steps(table[:])` `InvalidStepCount`. A sample rate
@@ -253,6 +253,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `moondsp render --layers` reports levels for referenced `let` layers and
+  warns when a layer is silent in an isolated part, even if another part
+  plays at the same time (#517).
+- Text render tables label song parts as `part_id#repetition`. JSON section
+  rows and song warnings include `part_id` and `repetition`. Every successful
+  JSON render report includes a `warnings` array, even when empty (#517).
 - Tempo-synced stereo echo / delay send in mini notation and the live player (#375): `.delay(send)`, `.delay(send, time)`, and `.delay(send, time, feedback)` (send `0..1`, time in cycles defaulting to `0.25`, feedback `0..0.95` defaulting to `0.4`), backed by `@control.Control::{Delay, DelayTime, DelayFeedback}`, wet-only `@dsp.StereoDelay` (re-exported from root `@moondsp`), `@voice.VoiceParam::DelaySend` / `VoicePool::process_with_sends`, and `PatternScheduler::render_block_with_sends`.
 - Mini notation now supports implicit newline overlay for top-level pattern
   lines (#219): newline-separated top-level pattern expressions stack
@@ -283,10 +289,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DraftState::warnings`, `Playable::warnings`, and `SourceWarning` warn in
   Mini, `moondsp check`, and browser authoring when literal control values fall
   outside their documented range (#389, #483).
-- Parsed `let` declarations (`LetDeclaration`, `Draft::declarations`,
-  `Playable::declarations`) and `moondsp render --layers`
-  (`cli/render`'s `render(..., layers=true)`, `Rendering.layers`) using parsed
-  dependency graphs instead of text scanning (#388, #477).
 - `ExpansionDetail` and `ExpansionMetric` (`Events`, `Work`, `Depth`,
   `Magnitude`) on `SourceLimit` expansion refusals, reported in Mini
   diagnostics and `moondsp check` (#374, #482).
@@ -317,9 +319,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `examples/step_hits` drives one DSP voice with it.
 - `@player.Score::kind` and `Score::bpm` read a score's kind and tempo;
   `Player::query_window` is the window a score must be admitted for.
-- `@mini.Playable::outline` lists a Mini song's parts in time order as
-  `PartOutline`s (identity, part name, section name and span); a pattern has
-  an empty outline (#408).
+- `@mini.Playable::outline` lists a Mini song's authored parts in declaration
+  order, followed by generated fills, as `PartOutline`s (identity, part name,
+  section name and span). A pattern has an empty outline (#408, #517).
 - `DspNode::oscillator_from(frequency, waveform, phase="node")` modulates
   an oscillator's phase with another node's signal (#328).
 - `moondsp check <file>` (`moon run cmd/main -- check <file>`) reports

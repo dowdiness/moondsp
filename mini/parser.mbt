@@ -22,26 +22,12 @@
 ///   atom     = identifier | number
 
 ///|
-/// Parser state: input string + current position.
-
-///|
-/// A `let` declaration parsed from Mini source: its name, the half-open
-/// UTF-16 source range of its body expression, and the declared names its body
-/// directly refers to, in source order without duplicates.
-#derive(Eq, Debug)
-pub(all) struct LetDeclaration {
-  name : String
-  body : SourceRange
-  references : Array[String]
-}
-
-///|
 priv struct Parser {
   input : String
   mut pos : Int32
   bindings : Map[String, MiniDefinition]
-  declarations : Array[LetDeclaration]
   warnings : Array[SourceWarning]
+  solo_sources : SoloSources?
   mut recognition : Bool
   mut recognized_pattern : Bool
   recognized_atoms : Array[RecognizedAtom]
@@ -52,13 +38,13 @@ priv struct Parser {
 }
 
 ///|
-fn Parser::Parser(input : String) -> Parser {
+fn Parser::Parser(input : String, solo_sources? : SoloSources) -> Parser {
   {
     input,
     pos: 0,
     bindings: Map([]),
-    declarations: [],
     warnings: [],
+    solo_sources,
     recognition: false,
     recognized_pattern: false,
     recognized_atoms: [],
@@ -508,24 +494,48 @@ fn Parser::read_binding_name(self : Parser) -> String? raise SourceProblem {
 }
 
 ///|
-fn collect_references(expr : ResolvedMiniExpr) -> Array[String] {
-  let references : Array[String] = []
-  fn walk(node : ResolvedMiniExpr) {
-    match node.node {
-      Sounds(_) | Notes(_) | Chords(_) | Silence => ()
-      Reference(name, _) =>
-        if !references.contains(name) {
-          references.push(name)
+fn collect_references(
+  expr : ResolvedMiniExpr,
+  references : Array[String],
+) -> Bool {
+  match expr.node {
+    Sounds(_) | Notes(_) | Chords(_) => true
+    Silence => false
+    Reference(name, _) => {
+      if !references.contains(name) {
+        references.push(name)
+      }
+      false
+    }
+    Stack(children) => {
+      let mut inline_sound = false
+      for child in children {
+        if collect_references(child, references) {
+          inline_sound = true
         }
-      Stack(children) =>
-        for child in children {
-          walk(child)
-        }
-      Apply(child, _) | Instruments(child, _, _) => walk(child)
+      }
+      inline_sound
+    }
+    Apply(child, _) | Instruments(child, _, _) =>
+      collect_references(child, references)
+  }
+}
+
+///|
+fn Parser::record_layer_references(
+  self : Parser,
+  expr : ResolvedMiniExpr,
+  section? : String,
+) -> Unit {
+  if self.solo_sources is Some(sources) {
+    let scope = sources.scopes.get_or_init(section, () => {
+      references: [],
+      inline_sound: false,
+    })
+    if collect_references(expr, scope.references) {
+      scope.inline_sound = true
     }
   }
-  walk(expr)
-  references
 }
 
 ///|
@@ -537,25 +547,19 @@ fn Parser::parse_bindings(
     self.skip_whitespace()
     guard self.read_binding_name() is Some(name) else { break }
     self.skip_whitespace()
-    let body_start = self.pos
     // Resolve before checking the terminator to preserve diagnostic precedence.
     // Compile unused declarations too; publish a name only after success.
     let expr = self.parse_syntax_expr()
-    let body_end = self.pos
     let syntax = resolve_mini_expr(expr, self.bindings, self.warnings)
     let name_span = self.last_binding_span
     self.skip_whitespace()
     self.expect_char(';')
-    let body = compile_score(syntax, builder)
-    if builder.layer is AwaitingDeclaration(target) && name == target {
-      builder.layer = ThroughDeclaration(Set::from_iter(self.bindings.keys()))
+    self.bindings[name] = { body: compile_score(syntax, builder), name_span, }
+    if self.solo_sources is Some(sources) {
+      let references = []
+      ignore(collect_references(syntax, references))
+      sources.dependencies[name] = references
     }
-    self.bindings[name] = { body, name_span, }
-    self.declarations.push({
-      name,
-      body: SourceRange({ start: body_start, end: body_end, }),
-      references: collect_references(syntax),
-    })
   }
 }
 

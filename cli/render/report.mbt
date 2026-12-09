@@ -1,4 +1,54 @@
 ///|
+fn measure_window(
+  window : @plan.FrameWindow,
+  samples : ReadOnlyArray[Float],
+  onsets : Int32,
+) -> Stats {
+  Stats::of(samples[window.start * 2:window.end * 2], onsets~)
+}
+
+///|
+fn rendering_from(
+  spec : @plan.RenderSpec,
+  kind : @player.ScoreKind,
+  samples : ReadOnlyArray[Float],
+  onsets : OnsetCounts,
+  layers : Array[Layer],
+) -> Rendering {
+  let sections = spec.first_pass.mapi((i, run) => {
+    part: run.part.name,
+    part_id: run.part.id,
+    name: run.part.section,
+    repetition: run.repetition,
+    start: run.window.start,
+    end: run.window.end,
+    stats: measure_window(run.window, samples, onsets.sections[i]),
+  })
+  {
+    kind,
+    bpm: spec.tempo.bpm(),
+    samples,
+    stats: Stats::of(samples[:], onsets=onsets.total),
+    sections,
+    layers,
+    repeats: spec.repeats,
+  }
+}
+
+///|
+fn layer_sections(
+  spec : @plan.RenderSpec,
+  solo : @mini.Solo,
+  samples : ReadOnlyArray[Float],
+  onsets : OnsetCounts,
+) -> Array[LayerSection] {
+  spec.first_pass.mapi((i, run) => {
+    referenced: solo.used_in(section=run.part.section),
+    stats: measure_window(run.window, samples, onsets.sections[i]),
+  })
+}
+
+///|
 const SCHEMA : Int32 = 1
 
 ///|
@@ -44,6 +94,22 @@ pub fn Rendering::to_json(
   path~ : String,
   out~ : String?,
 ) -> Json {
+  let warnings = []
+  self.each_silent_layer((name, span) => {
+    let fields : Map[String, Json] = {
+      "kind": "silent-layer",
+      "layer": Json::string(name),
+    }
+    if span is Some(run) {
+      fields["part"] = Json::string(run.part.name)
+      fields["part_id"] = Json::string(run.part.id.value())
+      fields["section"] = Json::string(run.part.section)
+      fields["repetition"] = Json::number(run.repetition.to_double())
+      fields["from"] = Json::number(seconds(run.window.start))
+      fields["to"] = Json::number(seconds(run.window.end))
+    }
+    warnings.push(Json::object(fields))
+  })
   {
     "schema": Json::number(SCHEMA.to_double()),
     "command": "render",
@@ -63,7 +129,9 @@ pub fn Rendering::to_json(
     "sections": Json::array(
       self.sections.map(s => {
         "part": Json::string(s.part),
+        "part_id": Json::string(s.part_id.value()),
         "section": Json::string(s.name),
+        "repetition": Json::number(s.repetition.to_double()),
         "from": Json::number(seconds(s.start)),
         "to": Json::number(seconds(s.end)),
         "stats": s.stats.to_json(),
@@ -71,11 +139,12 @@ pub fn Rendering::to_json(
     ),
     "layers": Json::array(
       self.layers.map(layer => {
-        "name": Json::string(layer.name),
+        "name": Json::string(layer.name()),
         "stats": layer.stats.to_json(),
-        "sections": Json::array(layer.sections.map(s => s.to_json())),
+        "sections": Json::array(layer.sections.map(s => s.stats.to_json())),
       }),
     ),
+    "warnings": Json::array(warnings),
   }
 }
 
@@ -120,7 +189,8 @@ fn layer_brightness(layer : Layer) -> Double? {
   }
   let mut weighted = 0.0
   let mut weight_sum = 0.0
-  for s in layer.sections {
+  for section in layer.sections {
+    let s = section.stats
     if s.rms > SILENCE && s.brightness is Some(hz) {
       let w = s.rms * s.frames.to_double()
       weighted += hz * w
@@ -144,7 +214,8 @@ fn layer_notes_per_second(layer : Layer) -> Double {
   }
   let mut active_onsets = 0
   let mut active_frames = 0L
-  for s in layer.sections {
+  for section in layer.sections {
+    let s = section.stats
     if s.onsets > 0 {
       active_onsets += s.onsets
       active_frames += s.frames.to_int64()
@@ -171,6 +242,17 @@ fn row(cells : Array[String], widths : Array[Int32]) -> String {
 }
 
 ///|
+fn Section::part_label(self : Section) -> String {
+  let id = self.part_id.value()
+  let key = "\{id}#\{self.repetition}"
+  if self.part == id {
+    key
+  } else {
+    "\{self.part} [\{key}]"
+  }
+}
+
+///|
 pub fn Rendering::to_text(
   self : Rendering,
   path~ : String,
@@ -180,16 +262,18 @@ pub fn Rendering::to_text(
     Some(out) => " -> \{out}"
     None => ""
   }
-  let names = self.sections.map(s => "\{s.part} \{s.name}")
-  let width = names
+  let parts = self.sections.map(Section::part_label)
+  let width = self.sections
     .iter()
-    .concat(self.layers.iter().map(l => l.name))
-    .fold(init=if self.layers.is_empty() { 3 } else { 12 }, (w, n) => {
-      @cmp.maximum(w, n.length())
-    })
+    .mapi((i, s) => parts[i].length() + 1 + s.name.length())
+    .concat(self.layers.iter().map(l => l.name().length()))
+    .fold(init=if self.layers.is_empty() { 3 } else { 12 }, @cmp.maximum)
   let lines = [
     "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.frames), 2)} s\{target}",
   ]
+  if self.repeats && !self.sections.is_empty() {
+    lines.push("Part rows: first repetition only")
+  }
   let widths = [width, 7, 7, 6, 6, 7, 7, 6, 7]
   lines.push(
     row(
@@ -217,10 +301,10 @@ pub fn Rendering::to_text(
   }
   lines.push(stats_row("all", 0, self.stats.frames, self.stats))
   for i, s in self.sections {
-    lines.push(stats_row(names[i], s.start, s.end, s.stats))
+    lines.push(stats_row("\{parts[i]} \{s.name}", s.start, s.end, s.stats))
   }
   if !self.layers.is_empty() {
-    let columns = ["all", ..self.sections.map(s => s.part)]
+    let columns = ["all", ..parts]
     let layer_widths = [
       width,
       6,
@@ -235,16 +319,29 @@ pub fn Rendering::to_text(
       lines.push(
         row(
           [
-            layer.name,
+            layer.name(),
             brightness_option_text(layer_brightness(layer)),
             fixed(layer_notes_per_second(layer), 1),
             level_text(layer.stats.rms),
-            ..layer.sections.map(s => level_text(s.rms)),
+            ..layer.sections.map(s => level_text(s.stats.rms)),
           ],
           layer_widths,
         ),
       )
     }
   }
+  self.each_silent_layer((name, span) => {
+    let message = "warning: layer '\{name}' is silent"
+    if span is Some(run) {
+      let id = run.part.id.value()
+      let identity = if id == run.part.name { "" } else { ", id '\{id}'" }
+      let at = fixed(seconds(run.window.start), 3)
+      lines.push(
+        "\{message} in part '\{run.part.name}' (section '\{run.part.section}'\{identity}, repeat \{run.repetition}, \{at} s)",
+      )
+    } else {
+      lines.push(message)
+    }
+  })
   lines.join("\n")
 }

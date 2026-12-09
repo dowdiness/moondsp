@@ -232,10 +232,10 @@ all     0.00     2.00   -12.4   -31.6        0     0.00    1862      1.0
 ```mooncram
 $ moondsp render --tail 0.5 tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
-         from       to    peak     RMS  clipped  silence  bright  notes/s
-all      0.00     4.50   -15.2   -35.9        0     0.00    1304      1.3
-p1 a     0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
-p2 b     2.00     4.00   -15.2   -33.9        0     0.00    1154      2.0
+           from       to    peak     RMS  clipped  silence  bright  notes/s
+all        0.00     4.50   -15.2   -35.9        0     0.00    1304      1.3
+p1#1 a     0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
+p2#1 b     2.00     4.00   -15.2   -33.9        0     0.00    1154      2.0
 ```
 
 ```mooncram
@@ -243,12 +243,37 @@ $ moondsp render --tail 0.5 --layers tests/cram/fixtures/two-layers.mini
 tests/cram/fixtures/two-layers.mini: song, 120 bpm, 4.50 s
                  from       to    peak     RMS  clipped  silence  bright  notes/s
 all              0.00     4.50   -15.2   -35.9        0     0.00    1304      1.3
-p1 a             0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
-p2 b             2.00     4.00   -15.2   -33.9        0     0.00    1154      2.0
+p1#1 a           0.00     2.00   -18.4   -37.6        0     0.00    1862      1.0
+p2#1 b           2.00     4.00   -15.2   -33.9        0     0.00    1154      2.0
 
-RMS by layer  bright  notes/s     all      p1      p2
+RMS by layer  bright  notes/s     all    p1#1    p2#1
 kick            1862      1.0   -38.1   -37.6   -37.6
 keys             922      1.0   -40.1       -   -36.6
+```
+
+With `--layers`, unused `let`s are omitted. Each named solo plays only events that pass through that
+`let`, at their original times and with their original controls. `(rest)`
+plays events outside every `let`. The volume table measures what is audible in
+each part's first time window, including overlaps and tails. It shows only
+the first repetition of a repeating song; the `all` row and column cover the
+whole render. Text table labels use `part_id#repetition`, with the display name
+alongside it when different. JSON `sections` rows and song warnings share
+the canonical `part_id` and one-based `repetition` fields.
+Silence warnings instead measure the named layer in a single playback of a
+part, isolated from other parts and repetitions. A referenced layer warns if
+none of that part's samples exceeds 1/32768 of full scale. Only parts with a
+nonempty frame range completely inside the render are diagnosed. Indirect
+references and all-rest layers count as used. For a standalone pattern, the
+warning measures the whole layer solo.
+
+A successful JSON render report always includes `warnings`, empty when there
+are none. Each warning has `kind: "silent-layer"` and `layer`. Song warnings
+also have `part`, canonical `part_id`, `section`, one-based `repetition`, and
+`from`/`to` in seconds.
+
+```mooncram
+$ echo 'let muted = s("bd").gain(0); let unused = silence(); song(bpm(480), section("a", 1, muted), part("p", "a"))' | moondsp render --layers --tail 0 - | sed -n '/^warning:/p'
+warning: layer 'muted' is silent in part 'p' (section 'a', repeat 1, 0.000 s)
 ```
 
 ```mooncram

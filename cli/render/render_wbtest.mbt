@@ -187,11 +187,18 @@ test "layer_brightness and layer_notes_per_second aggregate over active parts on
     brightness: Some(1500.0),
     onsets: 12,
   }
-  let sparse : Layer = {
-    name: "hats",
-    stats: whole_diluted,
-    sections: [silent_part, active_a, silent_part, active_b],
+  fn layer(stats : Stats, parts : Array[Stats]) -> Layer {
+    let sections = parts.map(stats => { referenced: true, stats, })
+    {
+      definition: Some("layer"),
+      stats,
+      sections: sections[:],
+      silent_parts: [],
+    }
   }
+  let sparse = layer(whole_diluted, [
+    silent_part, active_a, silent_part, active_b,
+  ])
   // Active frames: 4s with 12 onsets => 3.0 notes/s (not 12/9 = 1.33).
   assert_true((layer_notes_per_second(sparse) - 3.0).abs() < 1.0e-9)
   // RMS*frames weighted brightness: (0.1*2000 + 0.3*4000) / 0.4 = 3500.0.
@@ -200,27 +207,49 @@ test "layer_brightness and layer_notes_per_second aggregate over active parts on
     None => fail("expected active brightness")
   }
   // Silent layer across all parts reports None brightness and 0.0 notes/s.
-  let muted : Layer = {
-    name: "unused",
-    stats: { ..silent_part, frames: 4 * RATE, leading_silence: 4 * RATE, },
-    sections: [silent_part, silent_part],
-  }
+  let muted = layer(
+    { ..silent_part, frames: 4 * RATE, leading_silence: 4 * RATE, },
+    [silent_part, silent_part],
+  )
   assert_true(layer_brightness(muted) is None)
   assert_eq(layer_notes_per_second(muted), 0.0)
   // Pattern with no sections falls back to whole-render stats.
-  let pattern_layer : Layer = { name: "loop", stats: active_a, sections: [], }
+  let pattern_layer = layer(active_a, [])
   assert_eq(layer_brightness(pattern_layer), Some(2000.0))
   assert_true((layer_notes_per_second(pattern_layer) - 4.0).abs() < 1.0e-9)
 }
 
 ///|
+test "skipping leading silence preserves a fractional onset carried across a block" {
+  let source =
+    #|song(
+    #|  bpm(480),
+    #|  section("a", 1/4, s("bd sd").fast(2).pan(sine).room(1).delay(0.5, 0.01)),
+    #|  part("p", "a", 2047/192000)
+    #|)
+  let player = player_with(sample_store(@bank.files()))
+  let cue = match @check.check(source, player) {
+    Accepted(accepted) => accepted.cue
+    Refused(r) => fail(r.message())
+  }
+  let baseline = @offline.render(cue, @offline.Frames(2048))
+  assert_true(baseline[512:4096].iter().any(sample => sample != 0.0))
+  let (playback, start) = cue.start_skipping_leading_silence(before=2048U)
+  assert_eq(start, 128L)
+  for block = start.to_int(); block < 2048; block = block + BLOCK {
+    assert_true(playback.process() is None)
+    for i in 0..<BLOCK {
+      assert_eq(playback.left_sample(i), baseline[2 * (block + i)])
+      assert_eq(playback.right_sample(i), baseline[2 * (block + i) + 1])
+    }
+  }
+}
+
+///|
 fn solo_waveforms(
-  input : @mini.PlaybackInput,
-  decls : Array[@mini.LetDeclaration],
-  store : @moondsp.SampleStore,
-  frames : Int64,
+  render : OfflineRender,
 ) -> Array[(ReadOnlyArray[Float], OnsetCounts)] raise RenderFailure {
-  decls.map(d => render_solo(input, Some(d.name), store, frames))
+  render.spec.solos.map(solo => render.play_solo(solo))
 }
 
 ///|
@@ -237,18 +266,13 @@ test "group let layer renders the sum of its member lets and separates from othe
     #|)
   let store = sample_store(@bank.files())
   let p = player_with(store)
-  let (cue, decls) = match @check.check(source, p) {
-    Accepted(cue, declarations~, ..) => (cue, declarations)
+  let accepted = match @check.check(source, p) {
+    Accepted(accepted) => accepted
     Refused(r) => fail(r.message())
   }
-  let frames = RATE.to_int64() / 2L
-  let (whole, whole_onsets) = play(p, cue, frames)
-  let solos = solo_waveforms(
-    @mini.PlaybackInput::text(source),
-    decls,
-    store,
-    frames,
-  )
+  let render = OfflineRender(accepted, tail=Tail(0.0), layers=true)
+  let (whole, whole_onsets) = render.play(render.cue)
+  let solos = solo_waveforms(render)
   let (kick, kick_onsets) = solos[0]
   let (hats, hats_onsets) = solos[1]
   let (beat, beat_onsets) = solos[2]
@@ -298,30 +322,24 @@ test "prop: disjoint dry drum solos plus inline audio reconstruct the mix" {
   @qc.quick_check(
     @qc.forall(gen_layered_song(), text => {
       let p = player_with(store)
-      let (cue, decls) = match
-        (@check.check(text, p) catch { _ => return false }) {
-        Accepted(cue, declarations~, ..) => (cue, declarations)
+      let accepted = match (@check.check(text, p) catch { _ => return false }) {
+        Accepted(accepted) => accepted
         Refused(_) => return false
       }
-      let frames = RATE.to_int64()
-      let (whole, whole_onsets) = play(p, cue, frames) catch {
+      let render = OfflineRender(accepted, tail=Tail(0.0), layers=true) catch {
         _ => return false
       }
-      let input = @mini.PlaybackInput::text(text) catch { _ => return false }
-      let solos = solo_waveforms(input, decls, store, frames) catch {
+      let (whole, whole_onsets) = render.play(render.cue) catch {
         _ => return false
       }
-      let (rest, rest_onsets) = render_solo(input, None, store, frames) catch {
-        _ => return false
-      }
-      solos.fold(init=rest_onsets.total, (n, l) => n + l.1.total) ==
-      whole_onsets.total &&
+      let solos = solo_waveforms(render) catch { _ => return false }
+      solos.fold(init=0, (n, l) => n + l.1.total) == whole_onsets.total &&
       whole
       .iter()
       .mapi((i, x) => (i, x))
       .all(pair => {
         let (i, x) = pair
-        let sum = solos.fold(init=rest[i], (a, l) => a + l.0[i])
+        let sum : Float = solos.fold(init=0.0, (a, l) => a + l.0[i])
         // Up to three independently rounded layers, plus the remaining render.
         (sum - x).abs() < 4.8e-7
       })

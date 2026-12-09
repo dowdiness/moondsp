@@ -641,19 +641,6 @@ pub fn PlaybackInput::playable_within(
 }
 
 ///|
-pub fn PlaybackInput::solo_within(
-  self : PlaybackInput,
-  name : String?,
-  window : @pattern.QueryWindow,
-) -> Playable raise SourceProblem {
-  let layer : LayerSelection = match name {
-    None => Inline
-    Some(name) => AwaitingDeclaration(name)
-  }
-  parse_tracked_source(self.input, self.sources, layer~).admit(window).playable
-}
-
-///|
 /// What an admitted input plays: a pattern looping forever, or a song of
 /// tracked sections and whether it repeats.
 pub enum AdmittedMaterial {
@@ -669,7 +656,7 @@ pub struct Playable {
   priv bpm : Double
   priv window : @pattern.QueryWindow
   priv outline : Array[PartOutline]
-  priv declarations : Array[LetDeclaration]
+  priv solo_sources : SoloSources?
   priv warnings : Array[SourceWarning]
 }
 
@@ -689,7 +676,8 @@ pub fn Playable::window(self : Playable) -> @pattern.QueryWindow {
 }
 
 ///|
-/// A song's parts in time order; a pattern has none.
+/// A song's authored parts in declaration order, followed by generated fills.
+/// A pattern has none.
 pub fn Playable::outline(self : Playable) -> Array[PartOutline] {
   self.outline
 }
@@ -698,19 +686,6 @@ pub fn Playable::outline(self : Playable) -> Array[PartOutline] {
 /// Advisory notices found while reading the score, in source order.
 pub fn Playable::warnings(self : Playable) -> Array[SourceWarning] {
   self.warnings.copy()
-}
-
-///|
-fn copy_declarations(
-  declarations : Array[LetDeclaration],
-) -> Array[LetDeclaration] {
-  declarations.map(d => { ..d, references: d.references.copy(), })
-}
-
-///|
-/// The `let` declarations parsed from this source, in source order.
-pub fn Playable::declarations(self : Playable) -> Array[LetDeclaration] {
-  copy_declarations(self.declarations)
 }
 
 ///|
@@ -948,16 +923,6 @@ pub fn Draft::state(self : Draft) -> DraftState {
 pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
   match self.analysis.parse() {
     Parsed(source) => source.warnings.copy()
-    Unparsable(_) => []
-  }
-}
-
-///|
-/// The `let` declarations parsed from the current text, in source order;
-/// empty when the text does not parse.
-pub fn Draft::declarations(self : Draft) -> Array[LetDeclaration] {
-  match self.analysis.parse() {
-    Parsed(source) => copy_declarations(source.declarations)
     Unparsable(_) => []
   }
 }

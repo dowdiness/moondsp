@@ -163,6 +163,12 @@ pub struct LoopingPattern[A, O] {
 }
 pub fn[A, O] LoopingPattern::entries(Self[A, O]) -> Array[(Pat[A], Period)]
 pub fn[A, O] LoopingPattern::playback(Self[A, O]) -> PlaybackPattern[A, O]
+pub fn[A : WithControls] LoopingPattern::select_origins(Self[A, EventOrigin], OriginSelection) -> Self[A, EventOrigin]
+
+pub(all) enum OriginSelection {
+  Definition(@identity.DefinitionId)
+  Inline
+}
 
 pub struct Pat[A] {
   query : (TimeSpan) -> Array[Event[A]]
@@ -388,6 +394,7 @@ pub fn[A : WithControls] TrackedPatternSnapshot::query(Self[A], TimeSpan) -> Arr
 pub fn[A : WithControls] TrackedPatternSnapshot::query_for_entry(Self[A], Int32, TimeSpan) -> Array[EventWithOrigin[A]]
 pub fn[A] TrackedPatternSnapshot::revision(Self[A]) -> @identity.Revision
 pub fn[A] TrackedPatternSnapshot::root(Self[A]) -> @identity.PatternNodeId
+pub fn[A : WithControls] TrackedPatternSnapshot::select_origins(Self[A], OriginSelection) -> Self[A]
 
 pub struct UntrackedPatternSnapshot[A] {
   // private fields

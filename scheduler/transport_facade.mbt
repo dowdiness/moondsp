@@ -185,11 +185,42 @@ pub fn Playback::retime(self : Playback) -> Unit {
 }
 
 ///|
-pub fn Playback::start(self : Playback) -> Unit {
+fn Playback::rewind(self : Playback) -> PatternScheduler {
   let owner = self.owner
   owner.reset_transport_and_kill_notes()
   owner.clock.set_tempo(self.tempo)
+  owner
+}
+
+///|
+pub fn Playback::start(self : Playback) -> Unit {
+  let owner = self.rewind()
   owner.accept_playback_snapshot(self.snapshot)
+}
+
+///|
+/// Start before the first song part, skipping only complete, provably silent
+/// blocks. Keep the original sample grid and leave the first onset in a
+/// processed block even when it rounds forward onto a block boundary.
+pub fn Playback::start_skipping_leading_silence(
+  self : Playback,
+  before~ : UInt32,
+) -> Int64 raise @transport.ClockExhausted {
+  let owner = self.rewind()
+  let first = self.snapshot.raw.first_part_start().bind(@transport.reachable)
+  let skip = match first {
+    Some(first) =>
+      (owner.clock.sample_at(first) - 1L).max(0L).min(before.to_int64())
+    None => 0L
+  }
+  let size = owner.ctx.block_size().to_int64()
+  let skipped = skip / size * size
+  if skipped > 0L &&
+    owner.clock.advance(skipped.to_int().reinterpret_as_uint()) is Some(error) {
+    raise error
+  }
+  owner.accept_playback_snapshot(self.snapshot)
+  skipped
 }
 
 ///|

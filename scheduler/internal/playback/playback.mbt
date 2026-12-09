@@ -184,6 +184,25 @@ pub fn PlaybackSnapshot::finite_end(self : PlaybackSnapshot) -> @time.Rational? 
 }
 
 ///|
+/// Earliest song placement; a looping pattern starts at the origin.
+pub fn PlaybackSnapshot::first_part_start(
+  self : PlaybackSnapshot,
+) -> @time.Rational? {
+  match self.arrangement {
+    Loops(_) => None
+    Song(song) =>
+      song.occurrences
+      .iter()
+      .fold(init=None, (first, part) => {
+        match first {
+          Some(start) if start <= part.start => first
+          _ => Some(part.start)
+        }
+      })
+  }
+}
+
+///|
 /// Whether `next` can replace `self` while playing: both are patterns, or
 /// both are songs that repeat alike and place the same occurrences at the
 /// same spans. A finite occurrence never joins midway, so a song arranged

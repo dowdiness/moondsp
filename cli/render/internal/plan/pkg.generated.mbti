@@ -1,0 +1,60 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/cli/render/internal/plan"
+
+import {
+  "dowdiness/moondsp/cli/render/limits",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/render",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+pub(all) suberror BoundsError {
+  Endless
+  PastTransport(@time.Rational)
+  TooLong
+}
+
+// Types and methods
+pub struct CompletePartRun {
+  run : PartRun
+  occurrence : @song.SectionOccurrence[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct FrameWindow {
+  start : Int32
+  end : Int32
+  // private fields
+}
+pub fn FrameWindow::contains(Self, Int64) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub struct PartRun {
+  part : @mini.PartOutline
+  repetition : Int64
+  window : FrameWindow
+}
+
+pub struct RenderSpec {
+  material : @mini.AdmittedMaterial
+  tempo : @transport.Tempo
+  frames : @render.Frames
+  repeats : Bool
+  first_pass : ArrayView[PartRun]
+  solos : ArrayView[@mini.Solo]
+  // private fields
+}
+pub fn RenderSpec::RenderSpec(@mini.Playable, @transport.Tempo, @transport.SampleRate, @time.Rational?, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers~ : Bool) -> Self raise BoundsError
+pub fn RenderSpec::silence_checks_for(Self, @mini.Solo) -> Iter[CompletePartRun]
+
+// Type aliases
+
+// Traits

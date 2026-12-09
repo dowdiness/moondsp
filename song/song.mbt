@@ -83,6 +83,28 @@ pub fn[C] SectionOccurrence::end_(
 }
 
 ///|
+/// Move this placement on the musical timeline without changing its identity,
+/// length, or section. `None` means the shifted span cannot be placed.
+pub fn[C] SectionOccurrence::checked_shift(
+  self : SectionOccurrence[C],
+  offset : @time.Rational,
+) -> SectionOccurrence[C]? {
+  guard offset.num != 0L else { return Some(self) }
+  guard self.start().checked_add(offset) is Some(start) &&
+    start.num >= 0L &&
+    self.end_().checked_add(offset) is Some(end_) else {
+    return None
+  }
+  Some({ ..self, span: @pattern.TimeSpan(start, end_), })
+}
+
+///|
+/// Play just this placement on its original timeline, without repeating.
+pub fn[C] SectionOccurrence::alone(self : SectionOccurrence[C]) -> Song[C] {
+  { occurrences: [self], duration: self.end_(), }
+}
+
+///|
 /// An arrangement of sections over song time, from cycle 0 to `duration`.
 ///
 /// `Song` is generic over the section content `C` (ADR-0021); only

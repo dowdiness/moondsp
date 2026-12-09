@@ -68,6 +68,7 @@ pub struct Cue {
 pub fn Cue::replace(Self) -> Unit raise ReplaceError
 pub fn Cue::score(Self) -> Score
 pub fn Cue::start(Self) -> Performance raise StartError
+pub fn Cue::start_skipping_leading_silence(Self, before~ : UInt32) -> (Performance, Int64) raise StartError
 
 #derive(Eq, @debug.Debug)
 pub enum FaultReason {
@@ -165,6 +166,7 @@ pub fn Score::from_mini(@mini.Playable) -> Self raise @transport.TempoOutOfRange
 pub fn Score::kind(Self) -> ScoreKind
 pub fn[O : @scheduler.PlaybackOrigin] Score::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O], tempo~ : @transport.Tempo) -> Self
 pub fn[C : @scheduler.PlaybackSongContent] Score::song(@song.Song[C], tempo~ : @transport.Tempo, repeat? : Bool) -> Self
+pub fn Score::tempo(Self) -> @transport.Tempo
 
 #derive(Eq, @debug.Debug)
 pub enum ScoreKind {

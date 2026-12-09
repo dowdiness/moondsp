@@ -25,6 +25,7 @@ pub struct Frames {
   // private fields
 }
 pub fn Frames::Frames(Int64) -> Self raise FramesOutOfRange
+pub fn Frames::count(Self) -> Int32
 
 // Type aliases
 
