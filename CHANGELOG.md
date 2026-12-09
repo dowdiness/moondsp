@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `@mini.DraftState::tracking()` and `@mini.DraftTracking` are removed (#322);
+  identity tracking mode stays private to `Draft` so pattern/song shape
+  switches still start a fresh source epoch while over-limit drafts continue
+  reporting `OverLimit(Length)` through `DraftState::diagnostic()`.
 - `PlaybackPattern[A, O]` and `LoopingPattern[A, O]` now carry the origin type `O` (`Unit` for untracked snapshots, `EventOrigin` for tracked snapshots) instead of erasing it in a runtime enum (#406): `LoopingPattern::source` and its redundant snapshot type parameter `S` are removed, `AdmittedMaterial::Loop` holds `LoopingPattern[ScoreEvent, EventOrigin]`, `PlaybackPattern::query_for_entry` / `query_for_entry_into` pass `O` directly, `PlaybackPattern::query_tracked_for_entry` / `query_tracked_for_entry_into` pass `EventWithOrigin[A]` without `Option`, `SongContent` drops `playback()`, and `PlaybackSnapshot::pattern` / `song` and `Score::pattern` / `song` dispatch statically via `PlaybackOrigin` and `PlaybackSongContent`.
 - `@transport.TimeOutOfRange` is renamed to `@transport.ClockExhausted`,
   unifying the end-of-clock-range condition across `Clock`,

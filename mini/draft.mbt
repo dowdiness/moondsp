@@ -112,20 +112,6 @@ pub extend DraftEditError with Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
-pub(all) enum DraftTracking {
-  Pattern
-  Song
-  TrackingUnavailable
-}
-
-///|
-pub extend DraftTracking with Eq::{equal, not_equal}
-
-///|
-pub extend DraftTracking with Debug::{to_repr}
-
-///|
-#derive(Eq, Debug)
 pub struct DraftDiagnostic {
   priv at : DraftVersion
   priv found : SourceProblem
@@ -159,7 +145,6 @@ pub fn DraftDiagnostic::problem(self : DraftDiagnostic) -> SourceProblem {
 pub struct DraftState {
   priv input : String
   priv at : DraftVersion
-  priv mode : DraftTracking
   priv error : DraftDiagnostic?
   priv advisories : Array[SourceWarning]
 }
@@ -168,11 +153,10 @@ pub struct DraftState {
 fn DraftState::DraftState(
   input : String,
   at : DraftVersion,
-  mode : DraftTracking,
   error : DraftDiagnostic?,
   advisories : Array[SourceWarning],
 ) -> DraftState {
-  { input, at, mode, error, advisories, }
+  { input, at, error, advisories, }
 }
 
 ///|
@@ -183,11 +167,6 @@ pub fn DraftState::text(self : DraftState) -> String {
 ///|
 pub fn DraftState::version(self : DraftState) -> DraftVersion {
   self.at
-}
-
-///|
-pub fn DraftState::tracking(self : DraftState) -> DraftTracking {
-  self.mode
 }
 
 ///|
@@ -772,7 +751,7 @@ fn lowering(error : @pattern.PatternDocError) -> SourceProblem {
 pub struct Draft {
   priv mut input : String
   priv mut at : DraftVersion
-  priv mut mode : DraftTracking
+  priv mut mode : MiniSourceMode?
   priv mut sources : SourceMap
   /// What the current text means, for the player once that is known.
   priv mut analysis : DraftAnalysis
@@ -846,13 +825,17 @@ fn draft_recognize(input : String) -> SourceRecognition? {
 ///|
 fn draft_tracking(
   facts : SourceRecognition?,
-  previous : DraftTracking,
-) -> DraftTracking {
+  previous : MiniSourceMode?,
+) -> MiniSourceMode? {
   match facts {
-    None => TrackingUnavailable
-    Some({ mode: Some(Song), .. }) => Song
-    Some({ mode: Some(Pattern), .. }) => Pattern
-    Some({ mode: None, .. }) => if previous == Song { Song } else { Pattern }
+    None => None
+    Some({ mode: Some(mode), .. }) => Some(mode)
+    Some({ mode: None, .. }) =>
+      if previous == Some(Song) {
+        Some(Song)
+      } else {
+        Some(Pattern)
+      }
   }
 }
 
@@ -912,17 +895,17 @@ pub fn Draft::Draft(input : String) -> Draft raise DraftEditError {
 }
 
 ///|
-/// A new version, tracking and source map in `epoch` for `input`.
+/// A new version, tracking mode and source map in `epoch` for `input`.
 fn fresh_sources(
   input : String,
   epoch : @identity.SourceEpoch,
-) -> (DraftVersion, DraftTracking, SourceMap) raise DraftEditError {
+) -> (DraftVersion, MiniSourceMode?, SourceMap) raise DraftEditError {
   let facts = draft_recognize(input)
-  let mode = draft_tracking(facts, Pattern)
+  let mode = draft_tracking(facts, Some(Pattern))
   let empty = SourceMap::empty(epoch)
   let sources = match facts {
-    Some(facts) if mode == Pattern || mode == Song => empty.advance(facts, [])
-    _ => empty
+    Some(facts) => empty.advance(facts, [])
+    None => empty
   }
   (DraftVersion(epoch, 0L), mode, sources)
 }
@@ -943,13 +926,7 @@ fn Draft::starting_with(
 
 ///|
 pub fn Draft::state(self : Draft) -> DraftState {
-  DraftState(
-    self.input,
-    self.at,
-    self.mode,
-    self.analysis.diagnostic(),
-    self.warnings(),
-  )
+  DraftState(self.input, self.at, self.analysis.diagnostic(), self.warnings())
 }
 
 ///|
@@ -1061,9 +1038,8 @@ fn Draft::edit_checked(
     SourceMap::empty(next_draft_epoch())
   }
   let sources = match facts {
-    Some(facts) if mode == Pattern || mode == Song =>
-      baseline.advance(facts, edits)
-    _ => baseline
+    Some(facts) => baseline.advance(facts, edits)
+    None => baseline
   }
   let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
   let analysis = draft_analysis(
@@ -1128,8 +1104,7 @@ pub fn Draft::locate_origin(
   self : Draft,
   origin : @pattern.EventOrigin,
 ) -> OriginLocation {
-  guard (self.mode == Pattern || self.mode == Song) &&
-    origin.atom().epoch() == self.sources.epoch else {
+  guard self.mode is Some(_) && origin.atom().epoch() == self.sources.epoch else {
     return Unavailable(SourceReset)
   }
   let mut atom_span : MiniSpan? = None
@@ -1168,7 +1143,7 @@ pub fn Draft::locate_origin_fields(
   atom_serial : Int64,
   path : Array[Int64],
 ) -> OriginLocation {
-  guard (self.mode == Pattern || self.mode == Song) && path.length() % 3 == 0 else {
+  guard self.mode is Some(_) && path.length() % 3 == 0 else {
     return Unavailable(SourceReset)
   }
   guard atom_epoch == self.sources.epoch.serial() else {
@@ -1212,7 +1187,7 @@ pub fn Draft::locate_frame_fields(
   frame_epoch : Int64,
   frame_serial : Int64,
 ) -> SourceRange? {
-  guard self.mode == Pattern || self.mode == Song else { return None }
+  guard self.mode is Some(_) else { return None }
   guard frame_epoch == self.sources.epoch.serial() else { return None }
   self.sources.frame_range(frame_serial)
 }
@@ -1225,8 +1200,7 @@ pub fn Draft::locate_signal_fields(
   epoch : Int64,
   serial : Int64,
 ) -> SourceRange? {
-  guard (self.mode == Pattern || self.mode == Song) &&
-    epoch == self.sources.epoch.serial() else {
+  guard self.mode is Some(_) && epoch == self.sources.epoch.serial() else {
     return None
   }
   for atom in self.sources.atoms {

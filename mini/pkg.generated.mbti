@@ -124,19 +124,8 @@ pub struct DraftState {
 }
 pub fn DraftState::diagnostic(Self) -> DraftDiagnostic?
 pub fn DraftState::text(Self) -> String
-pub fn DraftState::tracking(Self) -> DraftTracking
 pub fn DraftState::version(Self) -> DraftVersion
 pub fn DraftState::warnings(Self) -> Array[SourceWarning]
-
-#derive(Eq, @debug.Debug)
-pub(all) enum DraftTracking {
-  Pattern
-  Song
-  TrackingUnavailable
-}
-pub fn DraftTracking::equal(Self, Self) -> Bool
-pub fn DraftTracking::not_equal(Self, Self) -> Bool
-pub fn DraftTracking::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct DraftVersion {
