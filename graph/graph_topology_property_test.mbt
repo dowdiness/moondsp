@@ -129,14 +129,14 @@ fn model_edits(
   edits : Array[(Int32, String, EditNode)],
 ) -> Result[
   (Array[(String, EditNode)], Array[String]),
-  (Int32, @graph.GraphTopologyEditError),
+  (Int32, @graph.PatchEditError),
 ] {
   let entries = start.copy()
   let retired = retired.copy()
   let position = name => entries.search_by(entry => entry.0 == name)
   for index, edit in edits {
     let (op, name, node) = edit
-    let error : @graph.GraphTopologyEditError? = match op {
+    let error : @graph.PatchEditError? = match op {
       0 =>
         if position(name) is Some(_) {
           Some(DuplicateNode(name))
@@ -164,7 +164,7 @@ fn model_edits(
             let inputs = entries[at].1.inputs()
             let has_source = inputs.length() > 0 && inputs[0] != name
             match (has_source, read) {
-              (false, true) => Some(DeletedNodeHasNoInput(name))
+              (false, true) => Some(RemovedNodeHasNoInput(name))
               _ => {
                 let source = if has_source { inputs[0] } else { name }
                 entries.remove(at) |> ignore
@@ -281,7 +281,7 @@ fn queue_model(
 ) -> @graph.LivePatchEditError? raise {
   match model_edits(entries, retired, edits) {
     Err((index, error)) =>
-      Some(InvalidPatch(@graph.PatchError::Topology(index, error)))
+      Some(InvalidPatch(@graph.PatchError::Edit(index, error)))
     Ok((after, _)) => {
       let graph = edit_document(after)
       ignore(graph.with_controls(bindings)) catch {
@@ -338,7 +338,7 @@ fn document_edit(
 ) -> @graph.Patch[Unit]? raise {
   let model = model_edits(entries, retired, edits)
   let after = before.edit(edit_topology(edits)) catch {
-    Topology(index, error) => {
+    Edit(index, error) => {
       guard model is Err(wanted) && same(wanted, (index, error)) else {
         fail("document rejected edit \{index}: \{error}")
       }
@@ -691,7 +691,7 @@ test "prop: edits a surviving node cannot hear leave its state and sound unchang
 ///|
 /// A node of an acyclic document replaced by one whose first input is
 /// itself, then deleted in the same batch: the batch is refused with
-/// `DeletedNodeHasNoInput` exactly when another entry reads the node, and
+/// `RemovedNodeHasNoInput` exactly when another entry reads the node, and
 /// otherwise leaves every other entry as it was.
 fn self_reading_delete(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
@@ -705,8 +705,7 @@ fn self_reading_delete(seed : Int32) -> Bool raise {
     Remove(name),
   ]
   let edited = document.edit(edits) catch {
-    Topology(1, DeletedNodeHasNoInput(refused)) =>
-      return read && refused == name
+    Edit(1, RemovedNodeHasNoInput(refused)) => return read && refused == name
     _ => return false
   }
   let kept = start.filter(entry => entry.0 != name)

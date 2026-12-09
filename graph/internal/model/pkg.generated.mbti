@@ -53,7 +53,7 @@ pub fn[I] DspNode::biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff_hz~ : Doub
 pub fn[I] DspNode::clip(I, Double) -> Self[I]
 pub fn[I] DspNode::constant(Double) -> Self[I]
 pub fn[I] DspNode::delay(input~ : I, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[I]
-pub fn[I] DspNode::each_input(Self[I], (@vocab.GraphTopologyInputSlot, I) -> Unit) -> Unit
+pub fn[I] DspNode::each_input(Self[I], (@vocab.InputSlot, I) -> Unit) -> Unit
 pub fn[I] DspNode::envelope_gain(input~ : I, envelope~ : I, amount~ : Double) -> Self[I]
 pub fn[I : Eq] DspNode::equal(Self[I], Self[I]) -> Bool
 pub fn[I] DspNode::gain(I, Double) -> Self[I]

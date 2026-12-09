@@ -564,7 +564,7 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     } else {
       onset.values[1] = 30000.0
       guard pool.start_note(onset, into=handle)
-        is Some(@voice.VoiceControlError::Graph) else {
+        is Some(@voice.VoiceControlError::Patch) else {
         abort("rejected note_on")
       }
     }
@@ -757,14 +757,14 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     } else {
       batch.set(cutoff, 30000.0)
     }
-    guard pool.apply(handles[i % 3], batch) is Some(Graph) else {
+    guard pool.apply(handles[i % 3], batch) is Some(Patch) else {
       abort("rejected apply_voice_controls")
     }
     selection.clear()
     for handle in handles {
       guard selection.push(handle) is None else { abort("push") }
     }
-    guard selection.apply(batch) is Some(Graph) &&
+    guard selection.apply(batch) is Some(Patch) &&
       selection.push(unstarted) is Some(InvalidVoiceHandle) else {
       abort("rejected apply")
     }

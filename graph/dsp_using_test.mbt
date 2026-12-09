@@ -7,9 +7,4 @@ using @dsp {
   type DspContext,
   type Waveform,
   type BiquadMode,
-  trait ArithSym,
-  trait DspSym,
-  trait FilterSym,
-  trait DelaySym,
-  trait StereoSym,
 }

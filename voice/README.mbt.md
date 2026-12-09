@@ -144,7 +144,7 @@ test "a stolen handle cannot control its replacement" {
 ## Bind pattern controls once
 
 `VoicePool` plays a `BoundTemplate`: an `AnalyzedGraph` and the
-`ControlBindingMap` validated against it. Notes and live voice controls address
+`BindingMap` validated against it. Notes and live voice controls address
 the template by key, so the pattern layer never knows graph node names.
 
 ```mbt check
@@ -172,9 +172,9 @@ test "resolve a named control at note-on" {
   assert_eq(pool.active_voice_count(), 1)
   // A value outside its target's domain rejects the whole note.
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
-  assert_true(pool.start_note(infinite, into=started) is Some(Graph))
+  assert_true(pool.start_note(infinite, into=started) is Some(Patch))
   assert_true(
-    pool.last_rejection() is Some(Graph(InvalidParamValue(Note, _, _, _, ..))),
+    pool.last_rejection() is Some(Patch(InvalidParamValue(Note, _, _, _, ..))),
   )
   assert_eq(pool.active_voice_count(), 1)
 }

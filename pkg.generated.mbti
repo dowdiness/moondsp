@@ -57,6 +57,8 @@ pub using @dsp {type BandLimitedWaveform}
 
 pub using @graph {type Binding}
 
+pub using @graph {type BindingMap}
+
 pub using @dsp {type Biquad}
 
 pub using @dsp {type BiquadMode}
@@ -70,8 +72,6 @@ pub using @dsp {type BufferView}
 pub using @vocab {type Channels}
 
 pub using @control {type Control}
-
-pub using @graph {type ControlBindingMap}
 
 pub using @graph {type ControlSlot}
 
@@ -111,17 +111,9 @@ pub using @dsp {type FrequencyRatio}
 
 pub using @graph {type GateTarget}
 
-pub using @graph {type GraphBuilder}
-
 pub using @identity {type GraphNodeId}
 
-pub using @graph {type GraphTopologyEditError}
-
-pub using @vocab {type GraphTopologyInputSlot}
-
-pub using @vocab {type HotSwapError}
-
-pub using @vocab {type HotSwapQueueError}
+pub using @vocab {type InputSlot}
 
 pub using @graph {type LivePatch}
 
@@ -156,6 +148,8 @@ pub using @graph {type PatchBuilder}
 pub using @vocab {type PatchCompileError}
 
 pub using @graph {type PatchEdit}
+
+pub using @graph {type PatchEditError}
 
 pub using @engine {type PatchEngine}
 

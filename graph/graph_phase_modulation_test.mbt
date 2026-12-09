@@ -219,7 +219,7 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
     Some(wanted[:count].to_owned()) else {
     return false
   }
-  let replayed : @graph.GraphBuilder? = @graph.replay(
+  let replayed : PmReplayCheck? = @graph.replay(
     document,
     root="n\{4 * ops.length()}",
   )
@@ -448,4 +448,74 @@ test "prop: which node an oscillator's phase reads is part of its analysis" {
     seed => pm_rewire_holds(seed) catch { _ => false },
     max_success=300,
   )
+}
+
+///|
+priv enum PmReplayCheck {
+  Replayed
+}
+
+///|
+impl @dsp.ArithSym for PmReplayCheck with fn constant(_) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.ArithSym for PmReplayCheck with fn mul(_, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.ArithSym for PmReplayCheck with fn mix(_, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.ArithSym for PmReplayCheck with fn clip(_, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.DspSym for PmReplayCheck with fn oscillator(_, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.DspSym for PmReplayCheck with fn noise(_) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.DspSym for PmReplayCheck with fn adsr(_, _, _, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.DspSym for PmReplayCheck with fn gain(_, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.DspSym for PmReplayCheck with fn output(_) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.FilterSym for PmReplayCheck with fn biquad(_, _, _, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.DelaySym for PmReplayCheck with fn delay(_, _, _, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.StereoSym for PmReplayCheck with fn pan(_, _) {
+  PmReplayCheck::Replayed
+}
+
+///|
+impl @dsp.StereoSym for PmReplayCheck with fn stereo_mixdown(_) {
+  PmReplayCheck::Replayed
 }

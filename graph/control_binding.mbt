@@ -210,7 +210,7 @@ priv struct CellSpec {
 /// graph target is a live node's settable param of that template. Only
 /// `BoundTemplate::of` makes one.
 #derive(Debug, Eq)
-pub struct ControlBindingMap[K] {
+pub struct BindingMap[K] {
   /// Each binding, in binding order, as a reference into `slots`.
   priv order : ReadOnlyArray[BindingRef]
   /// Each bound key once, in the order of its first binding, with its
@@ -224,22 +224,20 @@ pub struct ControlBindingMap[K] {
 }
 
 ///|
-pub extend ControlBindingMap with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend BindingMap with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend ControlBindingMap with Eq::{not_equal, equal}
+pub extend BindingMap with Eq::{not_equal, equal}
 
 ///|
 /// Each bound key once, in the order of its first binding. Allocates nothing.
-pub fn[K] ControlBindingMap::keys(
-  self : ControlBindingMap[K],
-) -> ReadOnlyArray[K] {
+pub fn[K] BindingMap::keys(self : BindingMap[K]) -> ReadOnlyArray[K] {
   self.slots.keys
 }
 
 ///|
-pub fn[K] ControlBindingMap::in_order(
-  self : ControlBindingMap[K],
+pub fn[K] BindingMap::in_order(
+  self : BindingMap[K],
 ) -> ReadOnlyArray[(K, BoundTarget)] {
   ReadOnlyArray::makei(self.order.length(), index => {
     let binding = self.order[index]
@@ -252,7 +250,7 @@ pub fn[K] ControlBindingMap::in_order(
 
 ///|
 /// Number of validated bindings in this map.
-pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
+pub fn[K] BindingMap::length(self : BindingMap[K]) -> Int32 {
   self.order.length()
 }
 
@@ -276,7 +274,7 @@ pub extend ControlSlot with Eq::{not_equal, equal}
 /// An analyzed graph and the control bindings validated against it.
 priv struct BoundTemplate[K] {
   graph : AnalyzedGraph
-  bindings : ControlBindingMap[K]
+  bindings : BindingMap[K]
 }
 
 ///|
@@ -297,7 +295,7 @@ fn[K : Eq] BoundTemplate::of(
       match (earlier.target, binding.target) {
         (Param(node~, param~, ..), Param(node=other_node, param=other_param, ..)
         ) if node == other_node && param == other_param =>
-          raise DuplicateGraphBinding(i, node, param)
+          raise DuplicateParamBinding(i, node, param)
         (Gate(node~), Gate(node=other_node)) if node == other_node =>
           raise DuplicateGateBinding(i, node)
         (Value(name~, ..), Value(name=other_name, ..)) if name == other_name =>
@@ -457,16 +455,14 @@ fn BoundTarget::apply(
 
 ///|
 /// Each cell's initial value, by cell index: a new graph's cells.
-fn[K] ControlBindingMap::initial_cells(
-  self : ControlBindingMap[K],
-) -> FixedArray[Double] {
+fn[K] BindingMap::initial_cells(self : BindingMap[K]) -> FixedArray[Double] {
   FixedArray::makei(self.cells.length(), index => self.cells[index].initial)
 }
 
 ///|
 /// Give `cells` their initial values.
-fn[K] ControlBindingMap::reset_cells(
-  self : ControlBindingMap[K],
+fn[K] BindingMap::reset_cells(
+  self : BindingMap[K],
   cells : FixedArray[Double],
 ) -> Unit {
   for index in 0..<self.cells.length() {
@@ -517,7 +513,7 @@ fn[K] BoundTemplate::graph(self : BoundTemplate[K]) -> AnalyzedGraph {
 }
 
 ///|
-fn[K] BoundTemplate::bindings(self : BoundTemplate[K]) -> ControlBindingMap[K] {
+fn[K] BoundTemplate::bindings(self : BoundTemplate[K]) -> BindingMap[K] {
   self.bindings
 }
 
@@ -536,8 +532,8 @@ fn[K : Eq] SlotTable::index_of(self : SlotTable[K], key : K) -> Int32? {
 ///|
 /// The targets of `key`, in binding order; `None` when `key` is unbound.
 /// Allocates nothing.
-pub fn[K : Eq] ControlBindingMap::bindings(
-  self : ControlBindingMap[K],
+pub fn[K : Eq] BindingMap::bindings(
+  self : BindingMap[K],
   key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
   match self.slots.index_of(key) {
@@ -555,17 +551,17 @@ pub impl[K : Debug] Show for Binding[K] with fn output(self, logger) {
 pub extend Binding with Show::{to_string, output}
 
 ///|
-pub impl[K : Debug] Show for ControlBindingMap[K] with fn output(self, logger) {
+pub impl[K : Debug] Show for BindingMap[K] with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend ControlBindingMap with Show::{to_string, output}
+pub extend BindingMap with Show::{to_string, output}
 
 ///|
 /// The primary target's default in score units, if available.
-pub fn[K : Eq] ControlBindingMap::default_value(
-  self : ControlBindingMap[K],
+pub fn[K : Eq] BindingMap::default_value(
+  self : BindingMap[K],
   key : K,
 ) -> Double? {
   match self.slots.index_of(key) {

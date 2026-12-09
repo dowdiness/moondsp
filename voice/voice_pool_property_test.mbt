@@ -98,7 +98,7 @@ fn returned_as(
   match (result, refusal) {
     (None, None) => true
     (Some(InvalidVoiceHandle), Some(InvalidVoiceHandle(_))) => true
-    (Some(Graph), Some(Graph(_))) => true
+    (Some(Patch), Some(Patch(_))) => true
     _ => false
   }
 }
@@ -168,7 +168,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
     Some(@voice.VoiceRejection::InvalidVoiceHandle(handle))
   }
   let refused_by = (graph : @graph.AudioPatch[@control.Control]) => {
-    Some(@voice.VoiceRejection::Graph(graph.last_rejection().unwrap()))
+    Some(@voice.VoiceRejection::Patch(graph.last_rejection().unwrap()))
   }
   let any_handle = () => issued[gen.next(issued.length())]
   let staged = () => {
@@ -186,7 +186,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
     for entry in 0..<batch.length() {
       if batch.slot(entry) == gate {
         return Some(
-          @voice.VoiceRejection::Graph(UnknownKey(Gate, entry=Some(entry))),
+          @voice.VoiceRejection::Patch(UnknownKey(Gate, entry=Some(entry))),
         )
       }
     }
@@ -316,7 +316,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let refusal = if !sounding(handle) {
           stale(handle)
         } else if key is Gate {
-          Some(Graph(UnknownKey(Gate, entry=None)))
+          Some(Patch(UnknownKey(Gate, entry=None)))
         } else {
           let graph = graphs[handle.slot()].unwrap()
           if !(graph.set(key, value) is Applied) {

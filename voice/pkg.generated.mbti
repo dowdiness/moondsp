@@ -48,7 +48,7 @@ pub fn StartedNote::seconds(Self) -> Double
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceControlError {
   InvalidVoiceHandle
-  Graph
+  Patch
   InvalidHeldValue
 }
 pub fn VoiceControlError::equal(Self, Self) -> Bool
@@ -111,7 +111,7 @@ pub fn VoicePool::voice_state(Self, VoiceHandle) -> VoiceState
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
-  Graph(@graph.PatchRejection[@control.Control])
+  Patch(@graph.PatchRejection[@control.Control])
   InvalidHeldValue(@control.Control, Double)
   MissingHeldAttack
 }

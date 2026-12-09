@@ -7,13 +7,13 @@ pub(all) suberror PatchError {
   /// The node named first reads an input, named second, that names no entry.
   UnknownInput(String, String)
   /// Edit `Int32` of a batch cannot apply.
-  Topology(Int32, GraphTopologyEditError)
+  Edit(Int32, PatchEditError)
   /// The node's parameter value lies outside its domain at every sample rate.
   InvalidParamValue(String, NodeParam, Double)
   UnknownNode(Int32, String)
   InvalidParamForNode(Int32, String, NodeParam)
   /// The binding binds a graph parameter an earlier binding of its key binds.
-  DuplicateGraphBinding(Int32, String, NodeParam)
+  DuplicateParamBinding(Int32, String, NodeParam)
   DuplicateValueBinding(Int32, String)
   InvalidValueRange(Int32, String)
   /// The binding's scale on a graph parameter is zero or not finite.
@@ -74,9 +74,7 @@ pub fn[K, K2 : Eq] Patch::with_controls(
 ///|
 /// Return a new patch with topology `edits` applied and existing controls
 /// re-validated against the updated wiring.
-fn[K] extract_raw_bindings(
-  binding_map : ControlBindingMap[K],
-) -> Array[Binding[K]] {
+fn[K] extract_raw_bindings(binding_map : BindingMap[K]) -> Array[Binding[K]] {
   let raw_bindings : Array[Binding[K]] = []
   for pair in binding_map.in_order() {
     let (key, bound) = pair
@@ -133,7 +131,7 @@ pub fn[K] Patch::value(self : Patch[K], name : String) -> ValueRef? {
 
 ///|
 /// Inspect the validated control bindings of this patch.
-pub fn[K] Patch::bindings(self : Patch[K]) -> ControlBindingMap[K] {
+pub fn[K] Patch::bindings(self : Patch[K]) -> BindingMap[K] {
   self.template.bindings()
 }
 
@@ -657,4 +655,70 @@ pub fn[K] Signal::bind(
 pub fn[K] Signal::bind_gate(self : Signal[K], key : K) -> Signal[K] {
   self.builder.bindings.push(NodeGate(key, self.id))
   self
+}
+
+// ---------------------------------------------------------------------------
+// Replay bridge
+// ---------------------------------------------------------------------------
+
+///|
+/// The entry of `patch` named `root`, rebuilt through the tagless API,
+/// enabling round-trip testing (`Patch` -> `replay` -> tagless interpreter).
+/// Entries are rebuilt in authoring order. Returns `None` when no entry is
+/// named `root`, or when `root` reaches a node that reads a later entry (a
+/// feedback edge), a sample player, an oscillator with a phase input or an
+/// envelope gain, which the tagless API does not express.
+pub fn[K, T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
+  patch : Patch[K],
+  root~ : String,
+) -> T? {
+  let results : Map[String, T?] = Map([])
+  let read = (input : String) => results.get(input).bind(value => value)
+  for name, node in patch.document.entries {
+    let value : T? = match node {
+      Constant(value~) => Some(@dsp.ArithSym::constant(value))
+      OscillatorFrom(input~, waveform~, phase=None) =>
+        read(input).map(v => @dsp.DspSym::oscillator(v, waveform))
+      OscillatorFrom(phase=Some(_), ..) => None
+      Oscillator(waveform~, frequency~) =>
+        Some(
+          @dsp.DspSym::oscillator(@dsp.ArithSym::constant(frequency), waveform),
+        )
+      Noise(seed~) => Some(@dsp.DspSym::noise(seed))
+      SamplePlayer(_) => None
+      Adsr(attack~, decay~, sustain~, release~) =>
+        Some(@dsp.DspSym::adsr(attack, decay, sustain, release))
+      Biquad(input~, mode~, cutoff~, q~) =>
+        read(input).map(v => @dsp.FilterSym::biquad(v, mode, cutoff, q))
+      Delay(input~, max_delay~, delay_time~, feedback~) =>
+        read(input).map(v => {
+          @dsp.DelaySym::delay(v, max_delay, delay_time, feedback)
+        })
+      Gain(envelope=Some(_), ..) => None
+      Gain(input~, envelope=None, amount~) =>
+        read(input).map(v => @dsp.DspSym::gain(v, amount))
+      Mul(left~, right~) =>
+        match (read(left), read(right)) {
+          (Some(a), Some(b)) => Some(@dsp.ArithSym::mul(a, b))
+          _ => None
+        }
+      Mix(left~, right~) =>
+        match (read(left), read(right)) {
+          (Some(a), Some(b)) => Some(@dsp.ArithSym::mix(a, b))
+          _ => None
+        }
+      Clip(input~, threshold~) =>
+        read(input).map(v => @dsp.ArithSym::clip(v, threshold))
+      Output(input~) => read(input).map(v => @dsp.DspSym::output(v))
+      Pan(input~, position~) =>
+        read(input).map(v => @dsp.StereoSym::pan(v, position))
+      StereoMixDown(input~) =>
+        read(input).map(v => @dsp.StereoSym::stereo_mixdown(v))
+    }
+    if name == root {
+      return value
+    }
+    results[name] = value
+  }
+  None
 }

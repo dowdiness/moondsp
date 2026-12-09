@@ -685,18 +685,18 @@ test "staged voice controls that write the template's gate slot are refused and 
     let batch = @graph.ControlUpdate(2)
     batch.set(template.slot(Gain).unwrap(), 0.5)
     batch.set(template.slot(Gate).unwrap(), closing)
-    assert_true(pool.apply(handle, batch) is Some(Graph))
+    assert_true(pool.apply(handle, batch) is Some(Patch))
     @debug.assert_eq(
       pool.last_rejection(),
-      Some(Graph(UnknownKey(@control.Control::Gate, entry=Some(1)))),
+      Some(Patch(UnknownKey(@control.Control::Gate, entry=Some(1)))),
     )
     ignore(pool.note_off(@voice.StartedNote().handle()))
     let selection = @voice.VoiceSelection(pool)
     assert_true(selection.push(handle) is None)
-    assert_true(selection.apply(batch) is Some(Graph))
+    assert_true(selection.apply(batch) is Some(Patch))
     @debug.assert_eq(
       pool.last_rejection(),
-      Some(Graph(UnknownKey(@control.Control::Gate, entry=Some(1)))),
+      Some(Patch(UnknownKey(@control.Control::Gate, entry=Some(1)))),
     )
     for _ in 0..<4 {
       left.fill(0.0)

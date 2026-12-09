@@ -191,7 +191,7 @@ pub fn[I] DspNode::inputs(self : DspNode[I]) -> Array[I] {
 /// Call `f` with each input's slot and input, in input order.
 pub fn[I] DspNode::each_input(
   self : DspNode[I],
-  f : (GraphTopologyInputSlot, I) -> Unit,
+  f : (InputSlot, I) -> Unit,
 ) -> Unit {
   match self {
     Constant(_) | Oscillator(_) | Noise(_) | Adsr(_) | SamplePlayer(_) => ()

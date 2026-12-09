@@ -48,16 +48,16 @@ pub fn Channels::width(self : Channels) -> Int32 {
 ///|
 /// An input slot of a node.
 #derive(Eq, Debug)
-pub(all) enum GraphTopologyInputSlot {
+pub(all) enum InputSlot {
   Input0
   Input1
 }
 
 ///|
-pub extend GraphTopologyInputSlot with Eq::{not_equal, equal}
+pub extend InputSlot with Eq::{not_equal, equal}
 
 ///|
-pub extend GraphTopologyInputSlot with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend InputSlot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Runtime-updatable numeric graph parameters, named by what they set.

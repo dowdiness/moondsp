@@ -36,9 +36,7 @@ test "a hot swap and a topology controller refuse a negative crossfade" {
       error => Err(error)
     }
     if crossfade < 0 {
-      assert_true(
-        controller is Err(HotSwap(NegativeCrossfade(c))) && c == crossfade,
-      )
+      assert_true(controller is Err(NegativeCrossfade(c)) && c == crossfade)
     } else {
       assert_true(controller is Ok(_))
     }

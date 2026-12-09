@@ -4,7 +4,7 @@
 struct AudioPatch[K] {
   raw : @runtime.CompiledGraph
   /// The bindings of the template it was compiled from.
-  bindings : ControlBindingMap[K]
+  bindings : BindingMap[K]
   slots : SlotTable[K]
   /// The value of each cell of that template, by cell index.
   cells : FixedArray[Double]
@@ -17,7 +17,7 @@ struct AudioPatch[K] {
 /// addressed by `slots`, its cells `cells`, and no rejection yet.
 fn[K] AudioPatch::of(
   raw : @runtime.CompiledGraph,
-  bindings : ControlBindingMap[K],
+  bindings : BindingMap[K],
   slots : SlotTable[K],
   cells : FixedArray[Double],
 ) -> AudioPatch[K] {

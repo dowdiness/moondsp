@@ -290,7 +290,7 @@ fn feedback_edges_close_each_input_once(seed : Int32) -> Bool {
 test "prop: no two feedback edges of a compiled graph close the same input" {
   @qc.quick_check_fn(feedback_edges_close_each_input_once, max_success=3000)
   // The generated graphs compile with feedback into either input.
-  let slots : Array[GraphTopologyInputSlot] = []
+  let slots : Array[InputSlot] = []
   for seed in 0..<300 {
     if cyclic_program(RenderGen(seed).cyclic_graph()) is Some(program) {
       for edge in program.feedback_edges {

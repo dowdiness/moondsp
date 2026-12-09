@@ -216,8 +216,8 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
     return false
   }
   let handle = start.handle()
-  pool.set(handle, Gate, gen.next(2).to_double()) is Some(Graph) &&
-  pool.last_rejection() is Some(Graph(UnknownKey(Gate, entry=None))) &&
+  pool.set(handle, Gate, gen.next(2).to_double()) is Some(Patch) &&
+  pool.last_rejection() is Some(Patch(UnknownKey(Gate, entry=None))) &&
   pool.voice_state(handle) is Active
 }
 
@@ -364,8 +364,8 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
           Some(value) if pool.bindings(Attack) is Some(_) &&
             !(@dsp.is_finite(value) && value >= 0.0) =>
             if pool.last_rejection()
-              is Some(Graph(InvalidParamValue(Attack, "env", Attack, got, ..))) {
-              result is Some(Graph) && got == value
+              is Some(Patch(InvalidParamValue(Attack, "env", Attack, got, ..))) {
+              result is Some(Patch) && got == value
             } else {
               false
             }
@@ -601,7 +601,7 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
   guard !refused &&
     pool.start_note(fixed([]), into=start) is None &&
     mixes_at(pool, pan, send) &&
-    pool.set(start.handle(), Gain, gen.between(1.0e39, 1.0e40)) is Some(Graph) &&
+    pool.set(start.handle(), Gain, gen.between(1.0e39, 1.0e40)) is Some(Patch) &&
     mixes_at(pool, pan, send) else {
     return false
   }
@@ -682,14 +682,14 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
             return false
           }
         } else if !bound[index] {
-          guard result is Some(Graph) &&
-            pool.last_rejection() == Some(Graph(UnknownKey(key, entry=None))) else {
+          guard result is Some(Patch) &&
+            pool.last_rejection() == Some(Patch(UnknownKey(key, entry=None))) else {
             return false
           }
         } else if !(value >= least && value <= greatest) {
-          guard result is Some(Graph) &&
+          guard result is Some(Patch) &&
             pool.last_rejection()
-            is Some(Graph(InvalidValue(got_key, name, got, entry=None))) &&
+            is Some(Patch(InvalidValue(got_key, name, got, entry=None))) &&
             got_key == key &&
             got.reinterpret_as_uint64() == value.reinterpret_as_uint64() &&
             params[index].0.binding(key).target is Value(name=wanted, ..) &&

@@ -21,9 +21,8 @@ fn bench_no_bindings() -> Array[Binding[Unit]] {
 /// Passthrough: constant → output (2 nodes).
 /// WHY: establishes the absolute floor for process() overhead — any time above
 /// this is attributable to actual DSP math, not graph traversal bookkeeping.
-fn build_bench_passthrough() -> GraphBuilder {
-  let signal : GraphBuilder = @dsp.ArithSym::constant(0.5)
-  @dsp.DspSym::output(signal)
+fn build_bench_passthrough() -> Patch[Unit] raise {
+  Patch::build(p => p.constant(0.5))
 }
 
 ///|
@@ -58,57 +57,41 @@ fn build_bench_retained_clip_nodes() -> GraphDocument raise {
 
 ///|
 /// Minimal voice: osc → gain → output (~4 nodes).
-fn build_bench_minimal_voice() -> GraphBuilder {
-  let freq : GraphBuilder = @dsp.ArithSym::constant(440.0)
-  let osc = @dsp.DspSym::oscillator(freq, Waveform::Saw)
-  let gained = @dsp.DspSym::gain(osc, 0.5)
-  @dsp.DspSym::output(gained)
+fn build_bench_minimal_voice() -> Patch[Unit] raise {
+  Patch::build(p => p.oscillator_from(p.constant(440.0), waveform=Saw).gain(0.5))
 }
 
 ///|
 /// FM voice: LFO → range → carrier → LPF → gain → output (12 nodes).
-fn build_bench_fm_voice() -> GraphBuilder {
-  let lfo : GraphBuilder = @dsp.DspSym::oscillator(
-    @dsp.ArithSym::constant(2.0),
-    Waveform::Sine,
-  )
-  let freq = @dsp.range(lfo, 200.0, 400.0)
-  let carrier = @dsp.DspSym::oscillator(freq, Waveform::Sine)
-  let filtered = @dsp.FilterSym::biquad(
-    carrier,
-    BiquadMode::LowPass,
-    800.0,
-    1.0,
-  )
-  let gained = @dsp.DspSym::gain(filtered, 0.3)
-  @dsp.DspSym::output(gained)
+fn build_bench_fm_voice() -> Patch[Unit] raise {
+  Patch::build(p => {
+    let lfo = p.oscillator_from(p.constant(2.0), waveform=Sine)
+    let freq = lfo.range(200.0, 400.0)
+    p
+    .oscillator_from(freq, waveform=Sine)
+    .lowpass(cutoff_hz=800.0, q=1.0)
+    .gain(0.3)
+  })
 }
 
 ///|
 /// Full voice: osc + noise → ADSR → filter → gain → delay → clip → output.
-fn build_bench_full_voice() -> GraphBuilder {
-  let freq : GraphBuilder = @dsp.ArithSym::constant(220.0)
-  let osc = @dsp.DspSym::oscillator(freq, Waveform::Saw)
-  let noise : GraphBuilder = @dsp.DspSym::noise(42U)
-  let noise_gained = @dsp.DspSym::gain(noise, 0.2)
-  let mixed = @dsp.ArithSym::mix(osc, noise_gained)
-  let env : GraphBuilder = @dsp.DspSym::adsr(0.005, 0.01, 0.6, 0.05)
-  let modulated = @dsp.ArithSym::mul(mixed, env)
-  let filtered = @dsp.FilterSym::biquad(
-    modulated,
-    BiquadMode::LowPass,
-    1200.0,
-    0.707,
-  )
-  let gained = @dsp.DspSym::gain(filtered, 0.7)
-  let delayed = @dsp.DelaySym::delay(gained, 0.1, 0.05, 0.3)
-  let clipped = @dsp.ArithSym::clip(delayed, 0.9)
-  @dsp.DspSym::output(clipped)
+fn build_bench_full_voice() -> Patch[Unit] raise {
+  Patch::build(p => {
+    let osc = p.oscillator_from(p.constant(220.0), waveform=Saw)
+    let noise = p.noise(seed=42U).gain(0.2)
+    let env = p.adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05)
+    ((osc + noise) * env)
+    .lowpass(cutoff_hz=1200.0, q=0.707)
+    .gain(0.7)
+    .delay(max_delay=0.1, delay=0.05, feedback=0.3)
+    .clip(0.9)
+  })
 }
 
 ///|
 /// Feedback voice (7 nodes): osc → filter → mix(filter, gain) → delay → gain → output.
-/// WHY the explicit document: GraphBuilder cannot express feedback cycles. The
+/// WHY the explicit document: PatchBuilder cannot express feedback cycles. The
 /// mix node references the later-named gain node, creating a z^-1 back-edge
 /// that the compiler detects and compiles into a delayed tap lane, so mix,
 /// delay and gain render sample by sample and the rest over the block.
@@ -137,32 +120,20 @@ fn build_bench_feedback_voice_nodes() -> GraphDocument raise {
 ///|
 /// Stereo chain: full voice → pan → stereo filter → stereo delay →
 /// stereo gain → stereo clip → stereo output.
-fn build_bench_stereo_chain() -> GraphBuilder {
-  let freq : GraphBuilder = @dsp.ArithSym::constant(220.0)
-  let osc = @dsp.DspSym::oscillator(freq, Waveform::Saw)
-  let noise : GraphBuilder = @dsp.DspSym::noise(42U)
-  let noise_gained = @dsp.DspSym::gain(noise, 0.2)
-  let mixed = @dsp.ArithSym::mix(osc, noise_gained)
-  let env : GraphBuilder = @dsp.DspSym::adsr(0.005, 0.01, 0.6, 0.05)
-  let modulated = @dsp.ArithSym::mul(mixed, env)
-  let filtered = @dsp.FilterSym::biquad(
-    modulated,
-    BiquadMode::LowPass,
-    1200.0,
-    0.707,
-  )
-  let gained = @dsp.DspSym::gain(filtered, 0.7)
-  let panned = @dsp.StereoSym::pan(gained, 0.0)
-  let stereo_filtered = @dsp.FilterSym::biquad(
-    panned,
-    BiquadMode::LowPass,
-    2000.0,
-    0.707,
-  )
-  let stereo_delayed = @dsp.DelaySym::delay(stereo_filtered, 0.1, 0.05, 0.3)
-  let stereo_gained = @dsp.DspSym::gain(stereo_delayed, 0.8)
-  let stereo_clipped = @dsp.ArithSym::clip(stereo_gained, 0.9)
-  @dsp.DspSym::output(stereo_clipped)
+fn build_bench_stereo_chain() -> Patch[Unit] raise {
+  Patch::build(p => {
+    let osc = p.oscillator_from(p.constant(220.0), waveform=Saw)
+    let noise = p.noise(seed=42U).gain(0.2)
+    let env = p.adsr(attack=0.005, decay=0.01, sustain=0.6, release=0.05)
+    ((osc + noise) * env)
+    .lowpass(cutoff_hz=1200.0, q=0.707)
+    .gain(0.7)
+    .pan(0.0)
+    .lowpass(cutoff_hz=2000.0, q=0.707)
+    .delay(max_delay=0.1, delay=0.05, feedback=0.3)
+    .gain(0.8)
+    .clip(0.9)
+  })
 }
 
 // ---- Validation tests ----
@@ -177,7 +148,7 @@ test "bench graph: passthrough compiles" {
     block_size=128,
   )
   let compiled = AudioPatch::compile(
-    bench_unbound(build_bench_passthrough().patch().template.graph()),
+    bench_unbound(build_bench_passthrough().template.graph()),
     ctx,
   )
   ignore(compiled)
@@ -211,7 +182,7 @@ test "bench graph: minimal voice compiles" {
     block_size=128,
   )
   let compiled = AudioPatch::compile(
-    bench_unbound(build_bench_minimal_voice().patch().template.graph()),
+    bench_unbound(build_bench_minimal_voice().template.graph()),
     ctx,
   )
   ignore(compiled)
@@ -224,7 +195,7 @@ test "bench graph: fm voice compiles" {
     block_size=128,
   )
   let compiled = AudioPatch::compile(
-    bench_unbound(build_bench_fm_voice().patch().template.graph()),
+    bench_unbound(build_bench_fm_voice().template.graph()),
     ctx,
   )
   ignore(compiled)
@@ -237,7 +208,7 @@ test "bench graph: full voice compiles" {
     block_size=128,
   )
   let compiled = AudioPatch::compile(
-    bench_unbound(build_bench_full_voice().patch().template.graph()),
+    bench_unbound(build_bench_full_voice().template.graph()),
     ctx,
   )
   ignore(compiled)
@@ -263,7 +234,7 @@ test "bench graph: stereo chain compiles" {
     block_size=128,
   )
   let compiled = AudioPatch::compile(
-    bench_unbound(build_bench_stereo_chain().patch().template.graph()),
+    bench_unbound(build_bench_stereo_chain().template.graph()),
     ctx,
   )
   ignore(compiled)
@@ -275,7 +246,7 @@ test "bench graph: stereo chain hotswap compiles" {
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
   )
-  let patch = build_bench_stereo_chain().patch()
+  let patch = build_bench_stereo_chain()
   let hs = LivePatch(patch, ctx, crossfade_samples=128)
   hs.process(ctx)
 }
@@ -322,7 +293,7 @@ test "bench/process/runtime_control_fold_barrier_ab" (b : @bench.T) {
 
 ///|
 test "bench/process/passthrough" (b : @bench.T) {
-  let nodes = build_bench_passthrough().patch().template.graph()
+  let nodes = build_bench_passthrough().template.graph()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
@@ -335,7 +306,7 @@ test "bench/process/passthrough" (b : @bench.T) {
 
 ///|
 test "bench/process/minimal_voice" (b : @bench.T) {
-  let nodes = build_bench_minimal_voice().patch().template.graph()
+  let nodes = build_bench_minimal_voice().template.graph()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
@@ -348,7 +319,7 @@ test "bench/process/minimal_voice" (b : @bench.T) {
 
 ///|
 test "bench/process/fm_voice" (b : @bench.T) {
-  let nodes = build_bench_fm_voice().patch().template.graph()
+  let nodes = build_bench_fm_voice().template.graph()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
@@ -361,7 +332,7 @@ test "bench/process/fm_voice" (b : @bench.T) {
 
 ///|
 test "bench/process/full_voice" (b : @bench.T) {
-  let nodes = build_bench_full_voice().patch().template.graph()
+  let nodes = build_bench_full_voice().template.graph()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
@@ -390,7 +361,7 @@ test "bench/process/feedback_voice" (b : @bench.T) {
 
 ///|
 test "bench/process/stereo_chain" (b : @bench.T) {
-  let nodes = build_bench_stereo_chain().patch().template.graph()
+  let nodes = build_bench_stereo_chain().template.graph()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let compiled = AudioPatch::compile(bench_unbound(nodes), ctx)
@@ -404,7 +375,7 @@ test "bench/process/stereo_chain" (b : @bench.T) {
 
 ///|
 test "bench/compile/passthrough" (b : @bench.T) {
-  let nodes = build_bench_passthrough().patch().template.graph()
+  let nodes = build_bench_passthrough().template.graph()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
@@ -417,7 +388,7 @@ test "bench/compile/passthrough" (b : @bench.T) {
 
 ///|
 test "bench/compile/minimal_voice" (b : @bench.T) {
-  let nodes = build_bench_minimal_voice().patch().template.graph()
+  let nodes = build_bench_minimal_voice().template.graph()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
@@ -430,7 +401,7 @@ test "bench/compile/minimal_voice" (b : @bench.T) {
 
 ///|
 test "bench/compile/fm_voice" (b : @bench.T) {
-  let nodes = build_bench_fm_voice().patch().template.graph()
+  let nodes = build_bench_fm_voice().template.graph()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
@@ -443,7 +414,7 @@ test "bench/compile/fm_voice" (b : @bench.T) {
 
 ///|
 test "bench/compile/full_voice" (b : @bench.T) {
-  let nodes = build_bench_full_voice().patch().template.graph()
+  let nodes = build_bench_full_voice().template.graph()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
@@ -472,7 +443,7 @@ test "bench/compile/feedback_voice" (b : @bench.T) {
 
 ///|
 test "bench/compile/stereo_chain" (b : @bench.T) {
-  let nodes = build_bench_stereo_chain().patch().template.graph()
+  let nodes = build_bench_stereo_chain().template.graph()
   let ctx = DspContext(
     sample_rate=SampleRate(BENCH_SAMPLE_RATE),
     block_size=128,
@@ -488,24 +459,24 @@ test "bench/compile/stereo_chain" (b : @bench.T) {
 /// by sample. Using a structurally different topology (Sine vs Saw, different
 /// freq/gain) ensures the crossfade codepath is exercised with genuinely
 /// different sample values rather than blending a graph with itself.
-fn build_bench_minimal_voice_alt() -> GraphBuilder {
-  let freq : GraphBuilder = @dsp.ArithSym::constant(880.0)
-  let osc = @dsp.DspSym::oscillator(freq, Waveform::Sine)
-  let gained = @dsp.DspSym::gain(osc, 0.3)
-  @dsp.DspSym::output(gained)
+fn build_bench_minimal_voice_alt() -> Patch[Unit] raise {
+  Patch::build(p => {
+    p.oscillator_from(p.constant(880.0), waveform=Sine).gain(0.3)
+  })
 }
 
 ///|
 /// WHY simpler than the main stereo chain: intentionally fewer nodes so the
 /// hot-swap crossfade blends graphs of different sizes, which is the common
 /// real-world case (user edits simplify or expand the graph).
-fn build_bench_stereo_chain_alt() -> GraphBuilder {
-  let freq : GraphBuilder = @dsp.ArithSym::constant(330.0)
-  let osc = @dsp.DspSym::oscillator(freq, Waveform::Sine)
-  let gained = @dsp.DspSym::gain(osc, 0.5)
-  let panned = @dsp.StereoSym::pan(gained, 0.3)
-  let stereo_gained = @dsp.DspSym::gain(panned, 0.7)
-  @dsp.DspSym::output(stereo_gained)
+fn build_bench_stereo_chain_alt() -> Patch[Unit] raise {
+  Patch::build(p => {
+    p
+    .oscillator_from(p.constant(330.0), waveform=Sine)
+    .gain(0.5)
+    .pan(0.3)
+    .gain(0.7)
+  })
 }
 
 // ---- Hot-swap benchmarks ----
@@ -517,8 +488,8 @@ fn build_bench_stereo_chain_alt() -> GraphBuilder {
 
 ///|
 test "bench/hotswap/minimal_voice" (b : @bench.T) {
-  let patch_a = build_bench_minimal_voice().patch()
-  let patch_b = build_bench_minimal_voice_alt().patch()
+  let patch_a = build_bench_minimal_voice()
+  let patch_b = build_bench_minimal_voice_alt()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
@@ -535,8 +506,8 @@ test "bench/hotswap/minimal_voice" (b : @bench.T) {
 
 ///|
 test "bench/hotswap/fm_voice" (b : @bench.T) {
-  let patch_a = build_bench_fm_voice().patch()
-  let patch_b = build_bench_minimal_voice().patch()
+  let patch_a = build_bench_fm_voice()
+  let patch_b = build_bench_minimal_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
@@ -553,8 +524,8 @@ test "bench/hotswap/fm_voice" (b : @bench.T) {
 
 ///|
 test "bench/hotswap/full_voice" (b : @bench.T) {
-  let patch_a = build_bench_full_voice().patch()
-  let patch_b = build_bench_fm_voice().patch()
+  let patch_a = build_bench_full_voice()
+  let patch_b = build_bench_fm_voice()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
@@ -571,8 +542,8 @@ test "bench/hotswap/full_voice" (b : @bench.T) {
 
 ///|
 test "bench/hotswap/stereo_chain" (b : @bench.T) {
-  let patch_a = build_bench_stereo_chain().patch()
-  let patch_b = build_bench_stereo_chain_alt().patch()
+  let patch_a = build_bench_stereo_chain()
+  let patch_b = build_bench_stereo_chain_alt()
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let hs = LivePatch(patch_a, ctx, crossfade_samples=block_size)
@@ -599,7 +570,7 @@ test "bench/hotswap/stereo_chain" (b : @bench.T) {
 /// WHY Replace is stable across iterations: replacing a node preserves
 /// node count and topology, so each iteration measures the same graph shape.
 test "bench/topology/replace_node" (b : @bench.T) {
-  let document = build_bench_fm_voice().document()
+  let document = build_bench_fm_voice().document
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let tc = LivePatch(
@@ -624,7 +595,7 @@ test "bench/topology/replace_node" (b : @bench.T) {
 /// is retired, so each round inserts under a new name. The cost measured is
 /// one insert recompile + one delete recompile per iteration.
 test "bench/topology/insert_delete_roundtrip" (b : @bench.T) {
-  let document = build_bench_fm_voice().document()
+  let document = build_bench_fm_voice().document
   for block_size in bench_block_sizes {
     let ctx = DspContext(sample_rate=SampleRate(BENCH_SAMPLE_RATE), block_size~)
     let tc = LivePatch(

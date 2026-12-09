@@ -4,8 +4,8 @@
 pub(all) suberror LivePatchError {
   /// The patch's graph does not compile.
   Compile(PatchCompileError)
-  /// The crossfade staging wrapper could not be created (e.g. negative crossfade).
-  HotSwap(HotSwapError)
+  /// The crossfade length must be non-negative.
+  NegativeCrossfade(Int32)
 }
 
 ///|
@@ -28,7 +28,6 @@ pub(all) suberror LivePatchEditError {
   InvalidPatch(PatchError)
   /// The replacement or edited patch does not compile.
   RecompileRejected(PatchCompileError)
-  HotSwap(HotSwapQueueError)
 }
 
 ///|
@@ -177,7 +176,7 @@ pub fn[K] LivePatch::LivePatch(
     error => raise Compile(error)
   }
   let raw = @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~) catch {
-    error => raise HotSwap(error)
+    NegativeCrossfade(samples) => raise NegativeCrossfade(samples)
   }
   let bindings = extract_raw_bindings(patch.template.bindings())
   {
@@ -233,12 +232,10 @@ pub fn[K : Eq] LivePatch::swap(
 ) -> Unit raise LivePatchEditError {
   self.settle()
   guard self.pending is None else { raise PendingSwap }
-  let compiled = AudioPatch(next, self.context) catch {
+  let compiled = AudioPatch(next, self.context, channels=self.channels()) catch {
     error => raise RecompileRejected(error)
   }
-  self.raw.queue_swap(compiled.raw) catch {
-    error => raise HotSwap(error)
-  }
+  try! self.raw.queue_swap(compiled.raw)
   self.pending = Some(compiled.rekeyed(self.active.slots.keys))
   self.document = next.document
   self.bindings = extract_raw_bindings(next.template.bindings())
@@ -280,9 +277,7 @@ pub fn[K : Eq] LivePatch::edit(
     error => raise RecompileRejected(error)
   }
   next.raw.copy_compatible_runtime_state_from(self.active.raw)
-  self.raw.queue_swap(next.raw) catch {
-    error => raise HotSwap(error)
-  }
+  try! self.raw.queue_swap(next.raw)
   self.pending = Some(next.rekeyed(self.active.slots.keys))
   self.document = edited
   self.written.clear()

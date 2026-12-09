@@ -60,8 +60,6 @@ pub fn queue_compiled_stereo_hot_swap() -> Bool {
     [],
   )
   try hot_swap.swap(replacement) catch {
-    HotSwap(error) =>
-      set_browser_hot_swap_queue_error("compiled_stereo_hot_swap.queue", error)
     RecompileRejected(error) =>
       set_browser_compile_error("compiled_stereo_hot_swap.queue", error)
     error =>

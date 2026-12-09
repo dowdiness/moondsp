@@ -23,11 +23,11 @@ test "replay: Gain+Clip+Output through Eval" {
 }
 
 ///|
-test "replay: tagless -> GraphBuilder -> replay roundtrip" {
-  let a : @moondsp.GraphBuilder = @moondsp.ArithSym::constant(3.0)
-  let b : @moondsp.GraphBuilder = @moondsp.ArithSym::constant(4.0)
-  let product : @moondsp.GraphBuilder = @moondsp.ArithSym::mul(a, b)
-  let result : Eval = @moondsp.replay(product.patch(), root="n2").unwrap()
+test "replay: Patch::build -> replay roundtrip" {
+  let patch : @moondsp.Patch[Unit] = @moondsp.Patch::build(p => {
+    (p.constant(3.0) * p.constant(4.0)).named("product")
+  })
+  let result : Eval = @moondsp.replay(patch, root="product").unwrap()
   @debug.assert_eq(result.value, 12.0)
 }
 

@@ -70,7 +70,7 @@ fn build_graph_program(
   }
   let marks = FixedArray::make(nodes.length(), 0)
   let order : Array[Int32] = []
-  let raw_feedback_edges : Array[(Int32, Int32, GraphTopologyInputSlot)] = []
+  let raw_feedback_edges : Array[(Int32, Int32, InputSlot)] = []
   visit_graph_node_with_feedback(
     output_index, nodes, marks, order, raw_feedback_edges,
   )
@@ -179,7 +179,7 @@ fn invalid_params(
 /// The source of each feedback edge, ascending, once each, among
 /// `node_count` topological positions.
 fn feedback_taps(
-  feedback_edges : FixedArray[(Int32, Int32, GraphTopologyInputSlot)],
+  feedback_edges : FixedArray[(Int32, Int32, InputSlot)],
   node_count : Int32,
 ) -> FixedArray[Int32] {
   let tapped = FixedArray::make(node_count, false)

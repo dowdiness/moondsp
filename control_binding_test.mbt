@@ -15,7 +15,7 @@ fn orphan_template() -> @moondsp.Patch[Unit] raise @moondsp.PatchError {
 fn[K : Eq] bind(
   graph : @moondsp.Patch[Unit],
   bindings : Array[@moondsp.Binding[K]],
-) -> @moondsp.ControlBindingMap[K] raise @moondsp.PatchError {
+) -> @moondsp.BindingMap[K] raise @moondsp.PatchError {
   graph.with_controls(bindings).bindings()
 }
 
@@ -38,7 +38,7 @@ test "build: a node missing from the template returns UnknownNode" {
 }
 
 ///|
-test "build: a key binding one parameter twice returns DuplicateGraphBinding, whatever its scale" {
+test "build: a key binding one parameter twice returns DuplicateParamBinding, whatever its scale" {
   let template = @moondsp.Patch([
     ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
     ("amp", @moondsp.Node::gain("osc", 0.3)),
@@ -60,7 +60,7 @@ test "build: a key binding one parameter twice returns DuplicateGraphBinding, wh
   }
   @debug.assert_eq(
     result,
-    Err(@moondsp.PatchError::DuplicateGraphBinding(2, "osc", Frequency)),
+    Err(@moondsp.PatchError::DuplicateParamBinding(2, "osc", Frequency)),
   )
 }
 
@@ -110,7 +110,7 @@ test "build: a binding with several errors reports duplicate, scale, node, param
   }
   @debug.assert_eq(
     build(Param(node="osc", param=Frequency, unit=Linear, scale=0.0)),
-    Err(@moondsp.PatchError::DuplicateGraphBinding(1, "osc", Frequency)),
+    Err(@moondsp.PatchError::DuplicateParamBinding(1, "osc", Frequency)),
   )
   @debug.assert_eq(
     build(Param(node="absent", param=Frequency, unit=Linear, scale=0.0)),

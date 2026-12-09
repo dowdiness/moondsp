@@ -2106,32 +2106,18 @@ test "compiled graph runtime band-pass retune changes output" {
 
 ///|
 test "exit deliverable compiles and produces non-zero output" {
-  let graph : @moondsp.GraphBuilder = @moondsp.GraphBuilder::output(
-    @moondsp.GraphBuilder::gain(
-      @moondsp.GraphBuilder::biquad(
-        @moondsp.GraphBuilder::oscillator(
-          @moondsp.range(
-            @moondsp.GraphBuilder::oscillator(
-              @moondsp.GraphBuilder::constant(2.0),
-              @moondsp.Waveform::Sine,
-            ),
-            200.0,
-            400.0,
-          ),
-          @moondsp.Waveform::Sine,
-        ),
-        @moondsp.BiquadMode::LowPass,
-        800.0,
-        1.0,
-      ),
-      0.3,
-    ),
-  )
+  let patch : @moondsp.Patch[Unit] = @moondsp.Patch::build(p => {
+    let lfo = p.sine(2.0).range(200.0, 400.0)
+    p
+    .oscillator_from(lfo, waveform=Sine)
+    .lowpass(cutoff_hz=800.0, q=1.0)
+    .gain(0.3)
+  })
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let compiled = @moondsp.AudioPatch(keyed(graph.patch(), []), ctx)
+  let compiled = @moondsp.AudioPatch(patch, ctx)
   let buf = @moondsp.AudioBuffer::filled(128)
   compiled.process(ctx)
   keep_block(compiled.left(), buf)

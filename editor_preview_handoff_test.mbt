@@ -47,8 +47,8 @@ test "editor preview handoff: a refused edit names its reason" {
   } noraise {
     _ => None
   }
-  let reason : @moondsp.GraphTopologyEditError = UnknownNode("missing")
-  @debug.assert_eq(refused, Some(Topology(0, reason)))
+  let reason : @moondsp.PatchEditError = UnknownNode("missing")
+  @debug.assert_eq(refused, Some(Edit(0, reason)))
 }
 
 ///|

@@ -29,10 +29,7 @@ test "an insert of an invalid name reports its edit's index" {
   } noraise {
     _ => None
   }
-  @debug.assert_eq(
-    refused,
-    Some(@graph.PatchError::Topology(1, InvalidNodeId(""))),
-  )
+  @debug.assert_eq(refused, Some(@graph.PatchError::Edit(1, InvalidNodeId(""))))
 }
 
 ///|
@@ -59,9 +56,7 @@ test "an edit of an out-of-range parameter reports its edit's index" {
     }
     @debug.assert_eq(
       refused,
-      Some(
-        @graph.PatchError::Topology(1, InvalidParamValue(name, Gain, infinite)),
-      ),
+      Some(@graph.PatchError::Edit(1, InvalidParamValue(name, Gain, infinite))),
     )
   }
 }

@@ -13,7 +13,7 @@ priv struct GraphProgram {
   index_map : FixedArray[Int32?]
   /// Each optimized node's compiled position.
   compiled_of : FixedArray[Int32]
-  feedback_edges : FixedArray[(Int32, Int32, GraphTopologyInputSlot)]
+  feedback_edges : FixedArray[(Int32, Int32, InputSlot)]
   /// The source of each feedback edge, ascending, once each.
   taps : FixedArray[Int32]
   /// The first lane of each node, then of each tap, then the lane count:

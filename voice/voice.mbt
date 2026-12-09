@@ -8,7 +8,7 @@ using @graph {
   type ValueRef,
   type ControlUpdate,
   type Binding,
-  type ControlBindingMap,
+  type BindingMap,
   type ControlSlot,
   type AudioPatch,
   type PatchCompileError,
@@ -125,8 +125,8 @@ pub extend VoicePoolError with Show::{to_string, output}
 pub(all) enum VoiceControlError {
   /// The handle's voice was stolen, or no longer sounds.
   InvalidVoiceHandle
-  /// The voice's graph refused a control.
-  Graph
+  /// The voice's patch refused a control.
+  Patch
   /// The note would have no gate length.
   InvalidHeldValue
 }
@@ -151,7 +151,7 @@ pub extend VoiceControlError with Show::{to_string, output}
 #derive(Debug, Eq)
 pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
-  Graph(PatchRejection[@control.Control])
+  Patch(PatchRejection[@control.Control])
   InvalidHeldValue(@control.Control, Double)
   MissingHeldAttack
 }
@@ -244,14 +244,14 @@ fn Refusal::refused_by(
 ) -> VoiceControlError {
   self.graph = graph
   self.refused = Some(ByGraph)
-  Graph
+  Patch
 }
 
 ///|
 /// Record that a voice control wrote `Gate` by key.
 fn Refusal::gate_write(self : Refusal) -> VoiceControlError {
   self.refused = Some(GateKey)
-  Graph
+  Patch
 }
 
 ///|
@@ -259,7 +259,7 @@ fn Refusal::gate_write(self : Refusal) -> VoiceControlError {
 fn Refusal::gate_entry(self : Refusal, entry : Int32) -> VoiceControlError {
   self.entry = entry
   self.refused = Some(GateEntry)
-  Graph
+  Patch
 }
 
 ///|
@@ -270,10 +270,10 @@ fn Refusal::details(self : Refusal) -> VoiceRejection? {
     Stale => InvalidVoiceHandle(self.handle)
     Held => InvalidHeldValue(self.key, self.value)
     MissingAttack => MissingHeldAttack
-    ByGraph => Graph(self.graph.last_rejection().unwrap())
-    GateKey => Graph(UnknownKey(@control.Control::Gate, entry=None))
+    ByGraph => Patch(self.graph.last_rejection().unwrap())
+    GateKey => Patch(UnknownKey(@control.Control::Gate, entry=None))
     GateEntry =>
-      Graph(UnknownKey(@control.Control::Gate, entry=Some(self.entry)))
+      Patch(UnknownKey(@control.Control::Gate, entry=Some(self.entry)))
   }
   Some(details)
 }
@@ -467,7 +467,7 @@ priv enum Envelope {
 }
 
 ///|
-fn Envelope::of(bindings : ControlBindingMap[@control.Control]) -> Envelope {
+fn Envelope::of(bindings : BindingMap[@control.Control]) -> Envelope {
   if bindings.bindings(Attack) is Some(_) &&
     bindings.bindings(Decay) is Some(_) &&
     bindings.bindings(Sustain) is Some(_) &&

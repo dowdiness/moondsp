@@ -10,19 +10,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - **ADR-0043 Phase 2b (complete legacy removal & unified Patch vocabulary):**
-  - **Blueprint consolidation (`graph`)**: `Patch[K]` is now the sole public
-    graph blueprint type. `GraphDocument`, `AnalyzedGraph`, and
-    `BoundTemplate[K]` are package-private; `Patch::compile`, `Patch::document`,
-    `Patch::template`, and `AudioPatch::compile` are removed. `GraphBuilder`
-    builds directly via `patch()` and `replay(patch, root~)`.
+  - **Single blueprint & builder (`graph`)**: `Patch[K]` is now the sole public
+    graph blueprint type and `PatchBuilder[K]` is the sole builder.
+    `GraphBuilder` is removed (`replay(patch, root~)` operates directly on
+    `Patch[K]`); `GraphDocument`, `AnalyzedGraph`, and `BoundTemplate[K]` are
+    package-private; `Patch::compile`, `Patch::document`, `Patch::template`,
+    and `AudioPatch::compile` are removed.
   - **Flattened error hierarchy**: Merged `GraphDocumentError` and
-    `ControlBindingError` directly into `PatchError` and simplified
-    `LivePatchEditError` to `InvalidPatch(PatchError)` /
+    `ControlBindingError` directly into `PatchError` (with
+    `Edit(Int32, PatchEditError)` and `DuplicateParamBinding`); removed public
+    `HotSwapError` and unreachable `HotSwapQueueError`; simplified
+    `LivePatchError` to `Compile(PatchCompileError)` / `NegativeCrossfade(Int32)`
+    and `LivePatchEditError` to `PendingSwap` / `InvalidPatch(PatchError)` /
     `RecompileRejected(PatchCompileError)`.
   - **Purified `LivePatch[K]`**: Removed `LivePatch::from_audio`,
     `LivePatch::from_document`, `LivePatchError::Bindings`, and
     `LivePatchEditError::NoEditableBlueprint`. `LivePatch[K]` always owns an
-    editable `Patch[K]` and swaps directly via `swap(next : Patch[K])`.
+    editable `Patch[K]` and swaps directly via `swap(next : Patch[K])`
+    (enforcing `self.channels()` at compile time).
   - **`engine` migration**: Renamed `GraphEngine` → `PatchEngine`,
     `MountedGraph` → `MountedPatch`, and `EngineError` → `PatchEngineError`,
     mounting `Patch[K]` directly.
@@ -30,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     directly (`set_patch`, `set`, `apply`, `start_note(c, into=started)`,
     `StartedNote`, `stop_now`, `silence_all`, `VoiceParam::ReverbSend`,
     `VoicePoolError::InvalidVoiceValueRange`).
-  - **Legacy vocabulary cleanup**: Renamed `DspNode` → `Node`,
+  - **Legacy vocabulary cleanup**: Renamed `DspNode` → `Node`, `GraphTopologyInputSlot` → `InputSlot`, `GraphTopologyEditError` → `PatchEditError`, `ControlBindingMap` → `BindingMap`, `VoiceControlError::Graph` / `VoiceRejection::Graph` → `Patch`,
     `DspNodeKind` → `NodeKind`, `GraphParam` (`Amount`/`Number`) → `NodeParam`
     (`Gain`/`Sample`), `ControlBinding[K]` (`graph`/`gate`/`cell`) →
     `Binding[K]` (`param`/`gate`/`value`), `ControlTarget` / `BoundTarget`

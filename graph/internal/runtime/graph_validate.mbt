@@ -94,7 +94,7 @@ fn infer_channels(
 fn output_feedback_error(
   nodes : FixedArray[DspNode[Int32]],
   order : Array[Int32],
-  feedback_edges : FixedArray[(Int32, Int32, GraphTopologyInputSlot)],
+  feedback_edges : FixedArray[(Int32, Int32, InputSlot)],
   node_name : (Int32) -> String,
 ) -> PatchCompileError? {
   for edge in feedback_edges {

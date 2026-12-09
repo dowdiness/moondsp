@@ -34,11 +34,11 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `Node`, `NodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `Node::constant`, `Node::oscillator`, `Node::oscillator_from`, `Node::gain`, `Node::biquad`, `Node::adsr`, `Node::delay`, `Node::pan`, `Node::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
-| **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `Channels` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `AudioPatch::compile`, `Dsp::channels`, `Dsp::process`, `Dsp::left`, `Dsp::right` |
-| **Runtime Control** | `Binding`, `NodeParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlUpdate`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `BoundTemplate::slot`, `BoundTemplate::cell`, `Dsp::write`, `Dsp::set`, `ControlUpdate::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::restart`, `Dsp::cell`, `Dsp::addressed_by`, `Dsp::last_rejection` |
-| **Hot-Swap & Topology** | `LivePatch`, `LivePatch`, `GraphDocument` | `LivePatch::from_audio`, `LivePatch::queue_swap`, `LivePatch::from_document`, `LivePatch::queue_topology_edit`, `LivePatch::queue_topology_edits`, `GraphDocument::edit` |
-| **Diagnostics & Errors** | `PatchCompileError`, `PatchError`, `GraphControlError`, `PatchRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity and channel differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
+| **Authoring** | `Patch`, `PatchBuilder`, `Signal`, `Node`, `NodeKind` | `Patch::build`, `Patch(entries)`, `Patch::with_controls`, `Patch::edit`, `PatchBuilder::sine/saw/square/triangle/adsr/noise/constant/value`, `Signal::lowpass/highpass/bandpass/gain/delay/pan/clip/bind/bind_gate/named` |
+| **Audio Runtime** | `AudioPatch`, `Channels` | `AudioPatch(patch, context, channels?)`, `channels`, `process`, `left`, `right`, `reset`, `has_finished`, `rebind` |
+| **Runtime Control** | `Binding`, `NodeParam`, `BindingMap`, `ControlSlot`, `ControlUpdate`, `ControlStatus`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `Patch::slot`, `Patch::value`, `set`, `set_slot`, `apply`, `check`, `restart`, `value`, `last_rejection` |
+| **Live Editing & Hot-Swap** | `LivePatch`, `PatchEdit` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `edit`, `edit_one`, `process`, `set`, `set_slot`, `apply` |
+| **Diagnostics & Errors** | `PatchError`, `PatchEditError`, `PatchCompileError`, `LivePatchError`, `LivePatchEditError`, `PatchRejection` | Structured rejection reporting for invalid nodes, edits, bindings, cycles, or channel mismatches; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, target, and value |
 
 ## Analyze, compile, process
 

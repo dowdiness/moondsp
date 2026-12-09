@@ -264,7 +264,7 @@ fn refused_channel_swap_holds(seed : Int32) -> Bool raise {
   }
   let other_patch = controlled(other)
   let queued = Ok(swap.swap(other_patch)) catch { error => Err(error) }
-  guard queued is Err(HotSwap(ChannelMismatch(active, next))) &&
+  guard queued is Err(RecompileRejected(WrongChannels(_, active, next))) &&
     active == rig_channels(stereo) &&
     next == rig_channels(!stereo) &&
     swap.channels() == rig_channels(stereo) else {

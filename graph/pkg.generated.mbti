@@ -28,7 +28,6 @@ pub(all) suberror LivePatchEditError {
   PendingSwap
   InvalidPatch(PatchError)
   RecompileRejected(@vocab.PatchCompileError)
-  HotSwap(@vocab.HotSwapQueueError)
 }
 pub fn LivePatchEditError::output(Self, &Logger) -> Unit
 pub fn LivePatchEditError::to_repr(Self) -> @debug.Repr
@@ -38,7 +37,7 @@ pub impl Show for LivePatchEditError
 #derive(@debug.Debug)
 pub(all) suberror LivePatchError {
   Compile(@vocab.PatchCompileError)
-  HotSwap(@vocab.HotSwapError)
+  NegativeCrossfade(Int32)
 }
 pub fn LivePatchError::output(Self, &Logger) -> Unit
 pub fn LivePatchError::to_repr(Self) -> @debug.Repr
@@ -50,11 +49,11 @@ pub(all) suberror PatchError {
   InvalidNodeId(String)
   DuplicateNodeId(String)
   UnknownInput(String, String)
-  Topology(Int32, GraphTopologyEditError)
+  Edit(Int32, PatchEditError)
   InvalidParamValue(String, @vocab.NodeParam, Double)
   UnknownNode(Int32, String)
   InvalidParamForNode(Int32, String, @vocab.NodeParam)
-  DuplicateGraphBinding(Int32, String, @vocab.NodeParam)
+  DuplicateParamBinding(Int32, String, @vocab.NodeParam)
   DuplicateValueBinding(Int32, String)
   InvalidValueRange(Int32, String)
   InvalidScale(Int32)
@@ -110,6 +109,22 @@ pub fn[K] Binding::value(key~ : K, name~ : String, min~ : Double, max~ : Double,
 pub impl[K : @debug.Debug] Show for Binding[K]
 
 #derive(Eq, @debug.Debug)
+pub struct BindingMap[K] {
+  // private fields
+}
+pub fn[K : Eq] BindingMap::bindings(Self[K], K) -> ReadOnlyArray[BoundTarget]?
+pub fn[K : Eq] BindingMap::default_value(Self[K], K) -> Double?
+pub fn[K : Eq] BindingMap::equal(Self[K], Self[K]) -> Bool
+pub fn[K] BindingMap::in_order(Self[K]) -> ReadOnlyArray[(K, BoundTarget)]
+pub fn[K] BindingMap::keys(Self[K]) -> ReadOnlyArray[K]
+pub fn[K] BindingMap::length(Self[K]) -> Int32
+pub fn[K : Eq] BindingMap::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] BindingMap::output(Self[K], &Logger) -> Unit
+pub fn[K : @debug.Debug] BindingMap::to_repr(Self[K]) -> @debug.Repr
+pub fn[K : @debug.Debug] BindingMap::to_string(Self[K]) -> String
+pub impl[K : @debug.Debug] Show for BindingMap[K]
+
+#derive(Eq, @debug.Debug)
 pub(all) enum BoundTarget {
   Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
   Gate(GateTarget)
@@ -118,22 +133,6 @@ pub(all) enum BoundTarget {
 pub fn BoundTarget::equal(Self, Self) -> Bool
 pub fn BoundTarget::not_equal(Self, Self) -> Bool
 pub fn BoundTarget::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct ControlBindingMap[K] {
-  // private fields
-}
-pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> ReadOnlyArray[BoundTarget]?
-pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
-pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool
-pub fn[K] ControlBindingMap::in_order(Self[K]) -> ReadOnlyArray[(K, BoundTarget)]
-pub fn[K] ControlBindingMap::keys(Self[K]) -> ReadOnlyArray[K]
-pub fn[K] ControlBindingMap::length(Self[K]) -> Int32
-pub fn[K : Eq] ControlBindingMap::not_equal(Self[K], Self[K]) -> Bool
-pub fn[K : @debug.Debug] ControlBindingMap::output(Self[K], &Logger) -> Unit
-pub fn[K : @debug.Debug] ControlBindingMap::to_repr(Self[K]) -> @debug.Repr
-pub fn[K : @debug.Debug] ControlBindingMap::to_string(Self[K]) -> String
-pub impl[K : @debug.Debug] Show for ControlBindingMap[K]
 
 #derive(Eq, @debug.Debug)
 pub struct ControlSlot {
@@ -202,46 +201,6 @@ pub fn GateTarget::node(Self) -> String
 pub fn GateTarget::not_equal(Self, Self) -> Bool
 pub fn GateTarget::to_repr(Self) -> @debug.Repr
 
-pub struct GraphBuilder {
-  // private fields
-}
-pub fn GraphBuilder::adsr(Double, Double, Double, Double) -> Self
-pub fn GraphBuilder::biquad(Self, @dsp.BiquadMode, Double, Double) -> Self
-pub fn GraphBuilder::clip(Self, Double) -> Self
-pub fn GraphBuilder::constant(Double) -> Self
-pub fn GraphBuilder::delay(Self, Double, Double, Double) -> Self
-pub fn GraphBuilder::gain(Self, Double) -> Self
-pub fn GraphBuilder::mix(Self, Self) -> Self
-pub fn GraphBuilder::mul(Self, Self) -> Self
-pub fn GraphBuilder::noise(UInt32) -> Self
-pub fn GraphBuilder::oscillator(Self, @dsp.Waveform) -> Self
-pub fn GraphBuilder::output(Self) -> Self
-pub fn GraphBuilder::pan(Self, Double) -> Self
-pub fn GraphBuilder::patch(Self) -> Patch[Unit] raise PatchError
-pub fn GraphBuilder::stereo_mixdown(Self) -> Self
-pub impl @dsp.ArithSym for GraphBuilder
-pub impl @dsp.DelaySym for GraphBuilder
-pub impl @dsp.DspSym for GraphBuilder
-pub impl @dsp.FilterSym for GraphBuilder
-pub impl @dsp.StereoSym for GraphBuilder
-
-#derive(Eq, @debug.Debug)
-pub(all) enum GraphTopologyEditError {
-  InvalidNodeId(String)
-  UnknownNode(String)
-  DuplicateNode(String)
-  RetiredNode(String)
-  UnknownInput(String, String)
-  DeletedNodeHasNoInput(String)
-  InvalidParamValue(String, @vocab.NodeParam, Double)
-}
-pub fn GraphTopologyEditError::equal(Self, Self) -> Bool
-pub fn GraphTopologyEditError::not_equal(Self, Self) -> Bool
-pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
-pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr
-pub fn GraphTopologyEditError::to_string(Self) -> String
-pub impl Show for GraphTopologyEditError
-
 pub struct LivePatch[K] {
   // private fields
 }
@@ -300,7 +259,7 @@ pub struct Patch[K] {
 }
 pub fn Patch::Patch(Array[(String, Node)]) -> Self[Unit] raise PatchError
 pub fn[K] Patch::adsr_nodes(Self[K]) -> ReadOnlyArray[String]
-pub fn[K] Patch::bindings(Self[K]) -> ControlBindingMap[K]
+pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
 pub fn[K] Patch::contains_node(Self[K], String) -> Bool
 pub fn[K] Patch::contains_retired_node(Self[K], String) -> Bool
@@ -335,6 +294,23 @@ pub(all) enum PatchEdit {
   Replace(String, Node)
   Remove(String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PatchEditError {
+  InvalidNodeId(String)
+  UnknownNode(String)
+  DuplicateNode(String)
+  RetiredNode(String)
+  UnknownInput(String, String)
+  RemovedNodeHasNoInput(String)
+  InvalidParamValue(String, @vocab.NodeParam, Double)
+}
+pub fn PatchEditError::equal(Self, Self) -> Bool
+pub fn PatchEditError::not_equal(Self, Self) -> Bool
+pub fn PatchEditError::output(Self, &Logger) -> Unit
+pub fn PatchEditError::to_repr(Self) -> @debug.Repr
+pub fn PatchEditError::to_string(Self) -> String
+pub impl Show for PatchEditError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {
@@ -386,11 +362,7 @@ pub fn ValueRef::to_repr(Self) -> @debug.Repr
 // Type aliases
 pub using @vocab {type Channels}
 
-pub using @vocab {type GraphTopologyInputSlot}
-
-pub using @vocab {type HotSwapError}
-
-pub using @vocab {type HotSwapQueueError}
+pub using @vocab {type InputSlot}
 
 pub using @vocab {type NodeKind}
 

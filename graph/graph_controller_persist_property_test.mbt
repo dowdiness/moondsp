@@ -437,7 +437,7 @@ fn controller_writes_persist(seed : Int32, stereo : Bool) -> Bool raise {
     let queued = (rig.queue)(edits)
     match (after, queued) {
       (Some(after), Ok(_)) => entries = after
-      (None, Err(InvalidPatch(Topology(_, UnknownNode(_))))) => ()
+      (None, Err(InvalidPatch(Edit(_, UnknownNode(_))))) => ()
       _ => return false
     }
     guard persist_writes(gen, rig, entries, bound) &&

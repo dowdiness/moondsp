@@ -49,7 +49,7 @@ fn start(
 ///|
 test "VoiceHandle becomes invalid after generation overflow resets to 0" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = Patch([
+  let nodes = @graph.Patch([
     ("level", Node::constant(440.0)),
     ("out", Node::output("level")),
   ])
@@ -72,7 +72,7 @@ test "VoiceHandle becomes invalid after generation overflow resets to 0" {
 ///|
 test "compact_allocation_orders preserves relative voice age" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = Patch([
+  let nodes = @graph.Patch([
     ("level", Node::constant(440.0)),
     ("out", Node::output("level")),
   ])
@@ -101,7 +101,7 @@ test "compact_allocation_orders preserves relative voice age" {
 ///|
 test "compacted allocation orders keep the sounding voices' age order and steal the oldest" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = Patch([
+  let nodes = @graph.Patch([
     ("level", Node::constant(440.0)),
     ("out", Node::output("level")),
   ])

@@ -187,7 +187,7 @@ fn binding_error_node_index(
   match error {
     UnknownNode(_, name)
     | InvalidParamForNode(_, name, _)
-    | DuplicateGraphBinding(_, name, _)
+    | DuplicateParamBinding(_, name, _)
     | OrphanBinding(_, name)
     | InvalidGateNode(_, name)
     | DuplicateGateBinding(_, name) => node_index(names, name)

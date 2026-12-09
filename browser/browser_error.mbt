@@ -8,7 +8,6 @@ const BROWSER_ERROR_NOT_INITIALIZED : Int32 = 1
 const BROWSER_ERROR_COMPILE_REJECTED : Int32 = 2
 
 ///|
-const BROWSER_ERROR_HOT_SWAP_QUEUE : Int32 = 3
 
 ///|
 const BROWSER_ERROR_TOPOLOGY_QUEUE : Int32 = 4
@@ -87,18 +86,6 @@ fn[K : @debug.Debug] set_browser_control_error(
     BROWSER_ERROR_RUNTIME_CONTROL,
     context,
     @debug.to_string(rejection.unwrap()),
-  )
-}
-
-///|
-fn set_browser_hot_swap_queue_error(
-  context : String,
-  error : @moondsp.HotSwapQueueError,
-) -> Bool {
-  set_browser_error_detail(
-    BROWSER_ERROR_HOT_SWAP_QUEUE,
-    context,
-    @debug.to_string(error),
   )
 }
 

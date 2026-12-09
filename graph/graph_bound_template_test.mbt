@@ -154,7 +154,7 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
             n == node &&
             p == param
           }) {
-          Some(DuplicateGraphBinding(bindings.length(), node, param))
+          Some(DuplicateParamBinding(bindings.length(), node, param))
         } else if scale == 0.0 || !@dsp.is_finite(scale) {
           Some(InvalidScale(bindings.length()))
         } else {

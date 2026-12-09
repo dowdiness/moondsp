@@ -3,8 +3,6 @@ pub using @vocab {
   type NodeKind,
   type Channels,
   type NodeParam,
-  type GraphTopologyInputSlot,
+  type InputSlot,
   type PatchCompileError,
-  type HotSwapQueueError,
-  type HotSwapError,
 }
