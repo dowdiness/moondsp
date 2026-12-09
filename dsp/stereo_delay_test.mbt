@@ -93,3 +93,30 @@ test "StereoDelay rejects capacities exceeding 1,048,576 samples" {
   }
   assert_true(too_large is Err(@dsp.InvalidSampleRate(_)))
 }
+
+///|
+test "StereoDelay::process sanitizes non-finite input and resets delay state" {
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(1000.0), block_size=4)
+  let delay = @dsp.StereoDelay(@dsp.SampleRate(1000.0), max_delay_seconds=0.1)
+  delay.set_delay_samples(2)
+  delay.set_feedback(0.5)
+  let in_l = @dsp.AudioBuffer::filled(4)
+  let in_r = @dsp.AudioBuffer::filled(4)
+  let out_l = @dsp.AudioBuffer::filled(4)
+  let out_r = @dsp.AudioBuffer::filled(4)
+  // Prime with an impulse at sample 0, then inject NaN at sample 1.
+  in_l.set(0, 1.0)
+  in_r.set(0, 1.0)
+  in_l.set(1, Float::from_double(@double.not_a_number))
+  in_r.set(1, Float::from_double(@double.infinity))
+  delay.process(ctx, in_l, in_r, out_l, out_r)
+  for i in 0..<4 {
+    assert_true(@dsp.is_finite(out_l.get(i).to_double()))
+    assert_true(@dsp.is_finite(out_r.get(i).to_double()))
+  }
+  // Because sample 1 reset the delay line, sample 2 must be silence (0.0), not the prior impulse.
+  assert_eq(out_l.get(1), (0.0 : Float))
+  assert_eq(out_r.get(1), (0.0 : Float))
+  assert_eq(out_l.get(2), (0.0 : Float))
+  assert_eq(out_r.get(2), (0.0 : Float))
+}

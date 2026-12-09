@@ -92,9 +92,12 @@ pub fn StereoDelay::set_delay_samples(
   } else {
     samples
   }
-  let delay = DelaySamples::or_abort(clamped, capacity=self.max_delay_samples)
-  self.left.set_delay_samples(delay)
-  self.right.set_delay_samples(delay)
+  if self.left.delay_samples != clamped {
+    self.left.delay_samples = clamped
+  }
+  if self.right.delay_samples != clamped {
+    self.right.delay_samples = clamped
+  }
 }
 
 ///|
@@ -113,9 +116,12 @@ pub fn StereoDelay::set_feedback(self : StereoDelay, amount : Double) -> Unit {
   } else {
     amount
   }
-  let fb = FeedbackAmount::or_abort(clamped)
-  self.left.set_feedback(fb)
-  self.right.set_feedback(fb)
+  if self.left.feedback != clamped {
+    self.left.feedback = clamped
+  }
+  if self.right.feedback != clamped {
+    self.right.feedback = clamped
+  }
 }
 
 ///|
@@ -149,18 +155,26 @@ pub fn StereoDelay::process(
     count = right_output.length()
   }
   for i in 0..<count {
-    let in_l = delay_flush(left_input.get(i).to_double())
-    let in_r = delay_flush(right_input.get(i).to_double())
+    let raw_l = left_input.get(i).to_double()
+    let raw_r = right_input.get(i).to_double()
+    if !is_finite(raw_l) || !is_finite(raw_r) {
+      self.reset()
+      left_output.set(i, 0.0)
+      right_output.set(i, 0.0)
+      continue
+    }
+    let in_l = delay_flush(raw_l)
+    let in_r = delay_flush(raw_r)
     let out_l = delay_flush(self.left.tick(in_l))
     let out_r = delay_flush(self.right.tick(in_r))
-    if !is_finite(in_l) ||
-      !is_finite(in_r) ||
-      !is_finite(out_l) ||
-      !is_finite(out_r) {
+    if !is_finite(out_l) || !is_finite(out_r) {
       self.reset()
+      left_output.set(i, 0.0)
+      right_output.set(i, 0.0)
+    } else {
+      left_output.set(i, Float::from_double(out_l))
+      right_output.set(i, Float::from_double(out_r))
     }
-    left_output.set(i, Float::from_double(out_l))
-    right_output.set(i, Float::from_double(out_r))
   }
   for i in count..<left_output.length() {
     left_output.set(i, 0.0)
