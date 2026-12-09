@@ -28,6 +28,8 @@ pub extend InvalidStepCount with @moonbitlang/core/debug.Debug::{to_repr}
 pub struct Steps[T] {
   priv authored : FixedArray[T?]
   priv published : FixedArray[T?]
+  priv cycles : Int32
+  priv steps_per_cycle : Int32
   priv mut dirty_min : Int32
   priv mut dirty_max : Int32
 }
@@ -36,11 +38,29 @@ pub struct Steps[T] {
 pub fn[T] Steps::Steps(
   steps : ArrayView[T?],
 ) -> Steps[T] raise InvalidStepCount {
-  guard steps.length() >= 1 && steps.length() <= MAX_STEPS else {
+  Steps::over_cycles(steps, cycles=1)
+}
+
+///|
+/// Spread the table over `cycles` clock cycles, with the same number of
+/// evenly spaced steps in each.
+pub fn[T] Steps::over_cycles(
+  steps : ArrayView[T?],
+  cycles~ : Int32,
+) -> Steps[T] raise InvalidStepCount {
+  let count = steps.length()
+  guard count >= 1 && count <= MAX_STEPS && cycles > 0 && count % cycles == 0 else {
     raise InvalidStepCount
   }
-  let authored = FixedArray::makei(steps.length(), i => steps[i])
-  { authored, published: authored.copy(), dirty_min: 1, dirty_max: 0, }
+  let authored = FixedArray::makei(count, i => steps[i])
+  {
+    authored,
+    published: authored.copy(),
+    cycles,
+    steps_per_cycle: count / cycles,
+    dirty_min: 1,
+    dirty_max: 0,
+  }
 }
 
 ///|
@@ -89,10 +109,21 @@ fn[T] Steps::publish(self : Steps[T]) -> FixedArray[T?] {
 }
 
 ///|
+/// First table index in this clock cycle. At start, the last played sample
+/// is treated as belonging to cycle -1, just before the first loop.
+fn cycle_base(cycle : Int64, cycles : Int32, steps_per_cycle : Int32) -> Int32 {
+  let cycles = cycles.to_int64()
+  let index = cycle % cycles
+  (if index < 0L { index + cycles } else { index }).to_int() * steps_per_cycle
+}
+
+///|
 pub struct StepCursor[T] {
   priv clock : Clock
   priv mut next : Steps[T]
   priv mut playing : FixedArray[T?]
+  priv mut playing_cycles : Int32
+  priv mut playing_steps_per_cycle : Int32
   priv mut step : Int32
   priv mut next_step_distance : Int64
   priv mut frames : Int32
@@ -113,6 +144,8 @@ pub fn[T] StepCursor::StepCursor(
     clock,
     next: steps,
     playing: steps.published,
+    playing_cycles: steps.cycles,
+    playing_steps_per_cycle: steps.steps_per_cycle,
     step: 0,
     next_step_distance: 0L,
     frames: 0,
@@ -168,15 +201,25 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockRefusal? {
     return None
   }
   self.playing = self.next.publish()
-  let count = self.playing.length().to_int64()
+  self.playing_cycles = self.next.cycles
+  self.playing_steps_per_cycle = self.next.steps_per_cycle
+  // Use the subdivisions of one clock cycle for tick math. The table may
+  // span many cycles, but its full loop length never multiplies tick distances.
+  let count = self.playing_steps_per_cycle.to_int64()
   let scale = self.clock.scale
   let start = self.clock.block_start
   let milli = self.clock.block_milli
   let played = start - self.clock.block_prev_sample_ticks
-  let cycles = floor_div(played, scale)
-  let next = (played - cycles * scale) * count / scale + 1L
-  self.step = if next == count { 0 } else { next.to_int() }
-  self.next_step_distance = next * scale - (start - cycles * scale) * count
+  let cycle = floor_div(played, scale)
+  let next = (played - cycle * scale) * count / scale + 1L
+  let base = if self.playing_cycles == 1 {
+    0
+  } else {
+    cycle_base(cycle, self.playing_cycles, self.playing_steps_per_cycle)
+  }
+  let index = base + next.to_int()
+  self.step = if index == self.playing.length() { 0 } else { index }
+  self.next_step_distance = next * scale - (start - cycle * scale) * count
   self.sample_distance = milli * count
   self.frames = self.clock.block_frames
   self.seen_block_gen = self.clock.block_gen
@@ -236,13 +279,24 @@ pub fn[T] StepCursor::onset_offset(self : StepCursor[T]) -> Int32 {
 
 ///|
 fn[T] StepCursor::step_ticks(self : StepCursor[T]) -> Int64 {
-  let count = self.playing.length().to_int64()
+  let count = self.playing_steps_per_cycle.to_int64()
   self.clock.ticks % self.clock.scale * count
 }
 
 ///|
 pub fn[T] StepCursor::current_step(self : StepCursor[T]) -> Int32 {
-  (self.step_ticks() / self.clock.scale).to_int()
+  let scale = self.clock.scale
+  let step = (self.step_ticks() / scale).to_int()
+  if self.playing_cycles == 1 {
+    step
+  } else {
+    cycle_base(
+      self.clock.ticks / scale,
+      self.playing_cycles,
+      self.playing_steps_per_cycle,
+    ) +
+    step
+  }
 }
 
 ///|

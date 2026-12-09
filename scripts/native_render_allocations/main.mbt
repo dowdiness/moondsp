@@ -84,7 +84,7 @@ fn[T] play_shared(
   let (track_a, track_b, alt_a) = (
     @transport.Steps(steps_a[:]),
     @transport.Steps(steps_b[:]),
-    @transport.Steps(steps_b[:]),
+    @transport.Steps::over_cycles(steps_b[:], cycles=2),
   ) catch {
     _ => abort("steps")
   }

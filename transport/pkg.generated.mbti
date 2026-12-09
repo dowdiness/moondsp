@@ -130,6 +130,7 @@ pub fn[T] Steps::Steps(ArrayView[T?]) -> Self[T] raise InvalidStepCount
 pub fn[T] Steps::at(Self[T], Int32) -> T?
 pub fn[T] Steps::iter2(Self[T]) -> Iter2[Int32, T?]
 pub fn[T] Steps::length(Self[T]) -> Int32
+pub fn[T] Steps::over_cycles(ArrayView[T?], cycles~ : Int32) -> Self[T] raise InvalidStepCount
 #alias("_[_]=_")
 pub fn[T] Steps::set(Self[T], Int32, T?) -> Unit
 
