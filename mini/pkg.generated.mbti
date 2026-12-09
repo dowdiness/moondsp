@@ -153,9 +153,22 @@ pub fn ExpansionDetail::equal(Self, Self) -> Bool
 pub fn ExpansionDetail::not_equal(Self, Self) -> Bool
 pub fn ExpansionDetail::to_repr(Self) -> @debug.Repr
 
+pub struct InstrumentPreview {
+  pitch : String
+  gate : Double
+}
+pub impl @json.ToJson for InstrumentPreview
+
+pub struct InstrumentTerm {
+  name : String
+  description : String
+  preview : InstrumentPreview
+}
+pub impl @json.ToJson for InstrumentTerm
+
 pub struct Instruments {
-  default : Term
-  others : Array[Term]
+  default : InstrumentTerm
+  others : Array[InstrumentTerm]
 }
 pub impl @json.ToJson for Instruments
 

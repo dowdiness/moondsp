@@ -1,4 +1,4 @@
-import type { SampleTerm, Term, Vocabulary } from "./authoring";
+import type { InstrumentTerm, SampleTerm, Term, Vocabulary } from "./authoring";
 
 export type SoundCategory = "instrument" | "sample" | "drum";
 
@@ -32,14 +32,7 @@ export type SoundCatalog = Readonly<{
   sounds: readonly CatalogSound[];
 }>;
 
-const INSTRUMENT_PREVIEW: Readonly<Record<string, Readonly<{ pitch: string; gate: number }>>> = {
-  bass: { pitch: "C2", gate: 0.45 },
-  pad: { pitch: "C4", gate: 0.55 },
-};
-const DEFAULT_INSTRUMENT_PREVIEW = { pitch: "C4", gate: 0.45 } as const;
-
-function parseInstrument(term: Term): CatalogSound {
-  const { pitch, gate } = INSTRUMENT_PREVIEW[term.name] ?? DEFAULT_INSTRUMENT_PREVIEW;
+function parseInstrument(term: InstrumentTerm): CatalogSound {
   return {
     kind: "applicable",
     category: "instrument",
@@ -48,7 +41,7 @@ function parseInstrument(term: Term): CatalogSound {
     audition: {
       kind: "synthesized",
       cacheKey: `instrument:${term.name}`,
-      score: `bpm(120); note("${pitch}").s("${term.name}").gate(${gate})`,
+      score: `bpm(120); note("${term.preview.pitch}").s("${term.name}").gate(${term.preview.gate})`,
     },
   };
 }

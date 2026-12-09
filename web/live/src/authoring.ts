@@ -34,8 +34,12 @@ export type LocatedOnset = Readonly<{
   notation: Readonly<{ from: number; to: number; start: number; pitch: number | null }> | null;
 }>;
 
-/** A name written on its own: a drum, an instrument, or a signal. */
+/** A name written on its own: a drum or a signal. */
 export type Term = Readonly<{ name: string; description: string }>;
+/** Default note pitch and gate fraction for auditioning an instrument. */
+export type InstrumentPreview = Readonly<{ pitch: string; gate: number }>;
+/** An instrument name, description, and its default audition parameters. */
+export type InstrumentTerm = Readonly<{ name: string; description: string; preview: InstrumentPreview }>;
 /** How a built-in sample's waveform is supplied (ADR-0026). */
 export type SampleSource = "generated" | "recorded";
 /** A built-in sample name and its waveform source. */
@@ -57,7 +61,7 @@ export type Call = Readonly<{
 /** Every name a score writes (ADR-0023). `instruments.default` is what a note plays without `.s`. */
 export type Vocabulary = Readonly<{
   drums: readonly Term[];
-  instruments: Readonly<{ default: Term; others: readonly Term[] }>;
+  instruments: Readonly<{ default: InstrumentTerm; others: readonly InstrumentTerm[] }>;
   /** Built-in samples, accepted by both `s("…")` and `.s("…")` (ADR-0026). */
   samples: readonly SampleTerm[];
   signals: readonly Term[];
@@ -80,6 +84,24 @@ const oneOf = <T extends string>(options: readonly T[]) => (value: unknown): T =
 function decodeTerm(value: unknown): Term {
   const { name, description } = record(value);
   return Object.freeze({ name: text(name), description: text(description) });
+}
+
+function decodeInstrumentPreview(value: unknown): InstrumentPreview {
+  const { pitch, gate } = record(value);
+  const parsedPitch = text(pitch);
+  if (parsedPitch.length === 0 || typeof gate !== "number" || !Number.isFinite(gate) || gate <= 0 || gate > 1) {
+    return invalidVocabulary();
+  }
+  return Object.freeze({ pitch: parsedPitch, gate });
+}
+
+function decodeInstrumentTerm(value: unknown): InstrumentTerm {
+  const { name, description, preview } = record(value);
+  return Object.freeze({
+    name: text(name),
+    description: text(description),
+    preview: decodeInstrumentPreview(preview),
+  });
 }
 
 function decodeSampleTerm(value: unknown): SampleTerm {
@@ -114,7 +136,7 @@ export function vocabulary(): Vocabulary {
   const instruments = record(wire.instruments);
   return Object.freeze({
     drums: list(wire.drums, decodeTerm),
-    instruments: Object.freeze({ default: decodeTerm(instruments.default), others: list(instruments.others, decodeTerm) }),
+    instruments: Object.freeze({ default: decodeInstrumentTerm(instruments.default), others: list(instruments.others, decodeInstrumentTerm) }),
     samples: list(wire.samples, decodeSampleTerm),
     signals: list(wire.signals, decodeTerm),
     calls: list(wire.calls, decodeCall),
