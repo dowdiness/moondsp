@@ -1,5 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import type { Term, Vocabulary } from "./authoring";
+import { miniliveLanguage } from "./lang/minilive";
 import { dispatchPatternEdit } from "./pattern-edit";
 import type { AuditionSound, SoundAuditioner, SoundCategory } from "./sound-audition";
 import { applySoundEdit, findSoundTarget, type SoundTarget } from "./sound-edit";
@@ -155,7 +156,7 @@ export function mountSoundBrowser(
   }
 
   function applySound(entry: SoundEntry): void {
-    const target = findSoundTarget(view.state);
+    const target = findSoundTarget(view.state, miniliveLanguage.parser.parse(view.state.doc.toString()));
     if (!target) return;
     setError("");
     dispatchPatternEdit(view, applySoundEdit(target, entry.name));
@@ -223,7 +224,7 @@ export function mountSoundBrowser(
   }
 
   function refresh(): void {
-    currentTarget = findSoundTarget(view.state);
+    currentTarget = findSoundTarget(view.state, miniliveLanguage.parser.parse(view.state.doc.toString()));
     if (currentTarget) {
       const activeSound = currentTarget.currentSound ?? "triangle";
       host.targetStatus.textContent = `Target: ${currentTarget.label} · current sound: ${activeSound}`;

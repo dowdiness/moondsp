@@ -1,8 +1,12 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { buildParser } from "@lezer/generator";
 import { EditorState } from "@codemirror/state";
 import { applySoundEdit, findSoundTarget } from "../src/sound-edit";
 import { previewScoreFor } from "../src/sound-audition";
 import { readCode, replaceCode } from "./editor-helpers";
+
+const parser = buildParser(readFileSync(new URL("../src/lang/minilive.grammar", import.meta.url), "utf8"));
 
 function stateAt(doc: string, cursorMarker = "|"): EditorState {
   const pos = doc.indexOf(cursorMarker);
@@ -15,7 +19,7 @@ function stateAt(doc: string, cursorMarker = "|"): EditorState {
 
 function applyEditToDoc(doc: string, sound: string): string {
   const state = stateAt(doc);
-  const target = findSoundTarget(state);
+  const target = findSoundTarget(state, parser.parse(state.doc.toString()));
   expect(target, doc).not.toBeNull();
   const edit = applySoundEdit(target!, sound);
   return state.update({ changes: edit.changes }).state.doc.toString();
@@ -33,8 +37,10 @@ test("findSoundTarget and applySoundEdit append or replace .s() on note and chor
 });
 
 test("findSoundTarget returns null on drum phrases or blank lines", () => {
-  expect(findSoundTarget(stateAt('s("bd |sd")'))).toBeNull();
-  expect(findSoundTarget(stateAt('note("C4")\n|'))).toBeNull();
+  const drumState = stateAt('s("bd |sd")');
+  expect(findSoundTarget(drumState, parser.parse(drumState.doc.toString()))).toBeNull();
+  const blankState = stateAt('note("C4")\n|');
+  expect(findSoundTarget(blankState, parser.parse(blankState.doc.toString()))).toBeNull();
 });
 
 test("previewScoreFor builds valid preview scores for voices, samples, and drums", () => {

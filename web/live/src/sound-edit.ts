@@ -1,6 +1,5 @@
 import type { EditorState } from "@codemirror/state";
-import type { SyntaxNode } from "@lezer/common";
-import { miniliveLanguage } from "./lang/minilive";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import type { PatternEdit } from "./pattern-edit";
 
 /** A `note(...)` or `chord(...)` chain under the cursor that `.s("...")` can target. */
@@ -34,9 +33,8 @@ function unquote(literal: string): string | null {
  * 2. nearest chain on the cursor's line,
  * 3. otherwise `null`.
  */
-export function findSoundTarget(state: EditorState): SoundTarget | null {
+export function findSoundTarget(state: EditorState, tree: Tree): SoundTarget | null {
   const source = state.doc.toString();
-  const tree = miniliveLanguage.parser.parse(source);
   const targets: SoundTarget[] = [];
 
   tree.iterate({
