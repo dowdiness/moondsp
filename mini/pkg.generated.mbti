@@ -15,6 +15,14 @@ import {
 // Values
 pub const DEFAULT_BPM : Double = 120.0
 
+pub const DEFAULT_DELAY_DAMPING : Double = 0.35
+
+pub const DEFAULT_DELAY_FEEDBACK : Double = 0.42
+
+pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
+
+pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
+
 pub fn methods_after(String) -> Array[Call]
 
 pub fn parse(String) -> Result[@pattern.Pat[@score.ScoreEvent], String]
@@ -91,6 +99,16 @@ pub(all) enum CompiledMaterial {
   Pattern(@pattern.TrackedPatternSnapshot[@score.ScoreEvent])
   Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
 }
+
+#derive(Eq, @debug.Debug)
+pub struct DelayConfig {
+  // private fields
+}
+pub fn DelayConfig::damping(Self) -> Double
+pub fn DelayConfig::default() -> Self
+pub fn DelayConfig::feedback(Self) -> Double
+pub fn DelayConfig::left_beats(Self) -> Double
+pub fn DelayConfig::right_beats(Self) -> Double
 
 pub struct Draft {
   // private fields
@@ -229,6 +247,7 @@ pub struct Playable {
   // private fields
 }
 pub fn Playable::bpm(Self) -> Double
+pub fn Playable::delay(Self) -> DelayConfig
 pub fn Playable::material(Self) -> AdmittedMaterial
 pub fn Playable::outline(Self) -> Array[PartOutline]
 pub fn Playable::solos(Self) -> Array[Solo]

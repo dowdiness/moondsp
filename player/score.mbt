@@ -6,6 +6,7 @@ const PLAYBACK_MATERIAL_LIMIT = 256
 /// answers for the work its queries do.
 pub struct Score {
   priv tempo : @transport.Tempo
+  priv delay : @mini.DelayConfig
   priv snapshot : @scheduler.PlaybackSnapshot
   priv work : ScoreWork
 }
@@ -33,6 +34,7 @@ pub fn Score::from_mini(
   }
   {
     tempo: @transport.Tempo(playable.bpm()),
+    delay: playable.delay(),
     snapshot,
     work: Admitted(playable.window()),
   }
@@ -48,6 +50,7 @@ pub fn[O : @scheduler.PlaybackOrigin] Score::pattern(
   {
     work: CallerAnswers,
     tempo,
+    delay: @mini.DelayConfig::default(),
     snapshot: @scheduler.PlaybackSnapshot::pattern(pattern),
   }
 }
@@ -65,6 +68,7 @@ pub fn[C : @scheduler.PlaybackSongContent] Score::song(
   {
     work: CallerAnswers,
     tempo,
+    delay: @mini.DelayConfig::default(),
     snapshot: @scheduler.PlaybackSnapshot::song(song, repeat~),
   }
 }
@@ -87,6 +91,11 @@ pub fn Score::tempo(self : Score) -> @transport.Tempo {
 ///|
 pub fn Score::bpm(self : Score) -> Double {
   self.tempo.bpm()
+}
+
+///|
+pub fn Score::delay(self : Score) -> @mini.DelayConfig {
+  self.delay
 }
 
 ///|

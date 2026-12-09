@@ -161,6 +161,7 @@ pub struct Score {
   // private fields
 }
 pub fn Score::bpm(Self) -> Double
+pub fn Score::delay(Self) -> @mini.DelayConfig
 pub fn Score::end(Self) -> @time.Rational?
 pub fn Score::from_mini(@mini.Playable) -> Self raise @transport.TempoOutOfRange
 pub fn Score::kind(Self) -> ScoreKind
