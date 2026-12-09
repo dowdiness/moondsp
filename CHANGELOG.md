@@ -272,7 +272,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `moondsp render --out mix.wav --normalize -1` sets the stereo WAV's
   sample peak without changing the report's original mix or layer statistics.
-  A silent render is refused before writing when normalization is requested.
+  When normalization is requested, a silent render fails before writing and
+  leaves the destination unchanged.
   Exports without the option keep the default headroom (#517).
 - `moondsp render --layers` reports levels for referenced `let` layers and
   warns when a layer is silent in an isolated part, even if another part
