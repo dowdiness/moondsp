@@ -110,9 +110,9 @@ fn bus_brightness(
       assert_true(scheduler.render_block(left, right) is None)
       let mut slope = 0.0
       for i in 0..<BUS_BLOCK {
-        let step = left.get(i) - previous
-        slope += step * step
-        previous = left.get(i)
+        let step = left.get(i) - Float::from_double(previous)
+        slope += step.to_double() * step.to_double()
+        previous = left.get(i).to_double()
       }
       (slope / BUS_BLOCK.to_double()).sqrt()
     }
@@ -188,7 +188,7 @@ fn bus_first_block_rms(
   assert_true(scheduler.render_block(left, right) is None)
   let mut energy = 0.0
   for i in 0..<BUS_BLOCK {
-    energy += left.get(i) * left.get(i)
+    energy += left.get(i).to_double() * left.get(i).to_double()
   }
   (energy / BUS_BLOCK.to_double()).sqrt()
 }

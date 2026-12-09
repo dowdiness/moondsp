@@ -211,8 +211,9 @@ test "group let layer renders the sum of its member lets and separates from othe
     whole_onsets.length(),
   )
   for i in 0..<whole.length() {
-    assert_true((kick[i] + hats[i] - beat[i]).abs() < 1.0e-9)
-    assert_true((beat[i] + keys[i] - whole[i]).abs() < 1.0e-9)
+    // Solo renders round each layer separately; the whole mixes before rounding.
+    assert_true((kick[i] + hats[i] - beat[i]).abs() < 2.4e-7)
+    assert_true((beat[i] + keys[i] - whole[i]).abs() < 2.4e-7)
   }
 }
 
@@ -285,7 +286,8 @@ test "prop: the solo layers and what is left add up to the whole render" {
       .all(pair => {
         let (i, x) = pair
         let sum = layer_solos.fold(init=rest[i], (a, l) => a + l.1[i] - rest[i])
-        (sum - x).abs() < 1.0e-9
+        // Up to three independently rounded layers, plus the remaining render.
+        (sum - x).abs() < 4.8e-7
       })
     }),
     max_success=6,

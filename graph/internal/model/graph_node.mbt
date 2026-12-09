@@ -400,6 +400,7 @@ pub const MAX_DELAY_SAMPLES : Double = 16777216.0
 #derive(Eq, Debug)
 pub(all) enum ParamDomain {
   Finite
+  FiniteSignal
   /// Pan position, from -1.0 to 1.0.
   PanPosition
   /// Envelope stage times in seconds.
@@ -505,7 +506,8 @@ pub fn[I] param_domain(node : DspNode[I], param : GraphParam) -> ParamDomain? {
   guard param_value(node, param) is Some(_) else { return None }
   Some(
     match param {
-      Value | Frequency | Amount | Pitch | Speed => Finite
+      Value | Frequency | Pitch | Speed => Finite
+      Amount => FiniteSignal
       Number => ParamDomain::SampleNumber
       Begin | End => ParamDomain::SliceFraction
       Position => PanPosition
@@ -547,6 +549,7 @@ pub fn ParamDomain::contains_at_some_rate(
 ) -> Bool {
   match self {
     Finite => @dsp.is_finite(value)
+    FiniteSignal => @dsp.is_finite(Float::from_double(value).to_double())
     PanPosition => @dsp.is_pan_position(value)
     NonNegative => @dsp.is_stage_time(value)
     UnitInterval => @dsp.is_sustain_level(value)

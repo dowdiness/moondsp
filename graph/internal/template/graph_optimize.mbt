@@ -18,15 +18,15 @@ fn fold_constants(
   let mut changed = false
   let constant_of = (input : Int32) => {
     if folded[input] is Constant(value~) {
-      Some(value)
+      Some(Float::from_double(value))
     } else {
       None
     }
   }
   for node in nodes {
     if @model.fold_constant(node, constant_of) is Some(result) &&
-      @dsp.is_finite(result) {
-      folded.push(@model.DspNode::constant(result))
+      result.is_finite() {
+      folded.push(@model.DspNode::constant(result.to_double()))
       changed = true
     } else {
       folded.push(node)

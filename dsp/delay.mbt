@@ -207,7 +207,7 @@ pub fn DelayLine::process(
 
   for index = 0; index < sample_count; index = index + 1 {
     let input = buffer.get(index)
-    buffer.set(index, self.tick(input))
+    buffer.set(index, Float::from_double(self.tick(input.to_double())))
   }
 
   for index = sample_count; index < buffer.length(); index = index + 1 {

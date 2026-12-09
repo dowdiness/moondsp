@@ -72,12 +72,12 @@ println("debug: \{value}")     // allocates String, calls FFI
 let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
 
 // Pattern: Pre-allocate buffers at initialization time, never in the hot path.
-// In moondsp these live as AudioBuffer wrappers around FixedArray[Double];
+// In moondsp these live as AudioBuffer wrappers around FixedArray[Float];
 // the audio thread only reads/writes existing slots.
-let scratch : FixedArray[Double] = FixedArray::make(128, 0.0)
+let scratch : FixedArray[Float] = FixedArray::make(128, 0.0)
 
 // Pattern: In-place buffer operations (no allocation)
-fn apply_gain(buf : FixedArray[Double], gain : Double) -> Unit {
+fn apply_gain(buf : FixedArray[Float], gain : Float) -> Unit {
   for i in 0..<buf.length() {
     buf[i] = buf[i] * gain
   }
@@ -168,7 +168,7 @@ All algorithms assume:
 - `sample_rate`: 48000.0 Hz
 - `block_size`: 128 samples (WebAudio render quantum)
 - All state is `mut` fields on a struct
-- All processing is in-place on `FixedArray[Double]`
+- Block processors write into preallocated `Float` signal buffers
 
 ### 2.1 Oscillators
 
@@ -810,7 +810,7 @@ Current settable-parameter matrix:
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite and nonnegative; sustain is in `[0, 1]`. Parameter changes preserve stage and level; note-on applies settings before opening the gate. |
 | `Biquad` | `Cutoff`, `Q` | `Cutoff` above 0 and below the Nyquist frequency of the compile-time sample rate; `Q` positive and finite with a finite reciprocal |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Biquad` and `Delay` |
-| `Gain` | `Amount` | Finite gain only |
+| `Gain` (with or without envelope) | `Amount` | Must remain finite when rounded to binary32 |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
 | `Clip` | `Threshold` | Positive finite threshold only |
@@ -946,7 +946,8 @@ Current semantics:
 - `BoundTemplate::of(graph, bindings)` validates bindings against the analyzed
   template; `VoicePool(template, ...)` validates voice-pool requirements
   against the template's graph (`UngatedEnvelope`, `GateKeyNotGate`) and
-  refuses a `"voice.pan"` cell whose range leaves `[-1, 1]`
+  refuses a `"voice.pan"` cell whose range leaves `[-1, 1]` or a
+  `"voice.gain"` or `"voice.send"` cell whose range includes values that overflow binary32
   (`InvalidVoiceCellRange`); `voice/voice_template_property_test.mbt` states
   them. It compiles every slot's graph, so starting a note never compiles.
 - `VoicePool::set_template(template)` is transactional:
@@ -978,9 +979,7 @@ Current semantics:
   `last_rejection()`
 - voice mutators (`note_off`, `kill`) return `VoiceControlError?` and
   allocate nothing.
-  `VoiceControlError` is field-less; `VoicePool::last_rejection() ->
-  VoiceRejection?` reads the handle, the graph's `GraphRejection`, or the
-  held note's key and value
+  `VoicePool::last_rejection() -> VoiceRejection?` gives the reason for the refusal.
 - the pool reuses each slot's prepared graph for a new note; already-sounding
   voices keep their prior compiled graph and ADSR snapshot after
   `set_template(...)`.

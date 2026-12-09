@@ -110,7 +110,7 @@ pub fn[T] GraphSlot::ctx_val(self : GraphSlot[T]) -> @moondsp.DspContext {
 /// Bounds-checked sample read. Returns 0.0 for out-of-bounds indices.
 pub fn checked_sample(index : Int32, buffer : @moondsp.BufferView) -> Double {
   if index >= 0 && index < buffer.length() {
-    buffer.get(index)
+    buffer.get(index).to_double()
   } else {
     0.0
   }

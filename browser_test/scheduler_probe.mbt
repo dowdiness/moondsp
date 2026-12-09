@@ -290,8 +290,8 @@ pub fn process_scheduler_block() -> Bool {
       }
       let gain = scheduler_probe_gain.val
       for i in 0..<runtime.left.length() {
-        runtime.left.set(i, runtime.left.get(i) * gain)
-        runtime.right.set(i, runtime.right.get(i) * gain)
+        runtime.left.set(i, runtime.left.get(i) * Float::from_double(gain))
+        runtime.right.set(i, runtime.right.get(i) * Float::from_double(gain))
       }
       true
     }
@@ -305,7 +305,8 @@ fn scheduler_probe_checked_sample(
   buffer : @moondsp.AudioBuffer?,
 ) -> Double {
   match buffer {
-    Some(output) if index >= 0 && index < output.length() => output.get(index)
+    Some(output) if index >= 0 && index < output.length() =>
+      output.get(index).to_double()
     _ => 0.0
   }
 }

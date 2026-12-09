@@ -205,8 +205,9 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         let right = @dsp.AudioBuffer::filled(16)
         pool.process(ctx, left, right)
         let centre = @dsp.PanPosition(0.0)
-        return left.get(0) == 0.5 * @dsp.pan_left_gain(centre) &&
-          right.get(0) == 0.5 * @dsp.pan_right_gain(centre)
+        return left.get(0) ==
+          0.5 * Float::from_double(@dsp.pan_left_gain(centre)) &&
+          right.get(0) == 0.5 * Float::from_double(@dsp.pan_right_gain(centre))
       }
     }
     pool
@@ -391,6 +392,66 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
 }
 
 ///|
+test "prop: held notes distinguish a bound envelope key from its missing default" {
+  let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  @qc.quick_check_fn(fn(seed : Int32) {
+    let gen = PoolGen(seed)
+    let attack = gen.between(0.1, 1.0)
+    let hold = gen.between(0.1, 1.0)
+    let keys : Array[@control.Control] = [Attack, Decay, Sustain, Release]
+    let primary = keys[gen.next(4)]
+    let doc = @graph.GraphDocument::of([
+      ("one", @graph.DspNode::constant(1.0)),
+      ("amp", @graph.DspNode::gain("one", 1.0)),
+      ("out", @graph.DspNode::output("amp")),
+    ]) catch {
+      _ => return false
+    }
+    let bindings = [
+      @graph.ControlBinding::graph(
+        key=primary,
+        node="amp",
+        param=Amount,
+        scale=0x1.0p-1074,
+      ),
+    ]
+    for key in keys {
+      bindings.push(
+        @graph.ControlBinding::cell(
+          key~,
+          name=@debug.to_string(key),
+          least=0.0,
+          greatest=2.0,
+          initial=attack,
+        ),
+      )
+    }
+    let template = @graph.BoundTemplate::of(
+      @graph.AnalyzedGraph::analyze(doc),
+      bindings,
+    ) catch {
+      _ => return false
+    }
+    let pool = @voice.VoicePool(template, ctx, max_voices=1) catch {
+      _ => return false
+    }
+    let controls : Map[@control.Control, Double] = Map([(Hold, hold)])
+    let start = @voice.NoteStart()
+    if primary is Attack {
+      guard pool.note_on(controls, start) is Some(InvalidHeldValue) &&
+        pool.last_rejection() is Some(MissingHeldAttack) &&
+        pool.active_voice_count() == 0 else {
+        return false
+      }
+      controls[Attack] = attack
+    }
+    pool.note_on(controls, start) is None &&
+    start.gate() is AfterSeconds &&
+    start.seconds() == attack + hold
+  })
+}
+
+///|
 test "prop: a held note gates for its attack and hold, both in their domain" {
   @qc.quick_check_fn(
     seed => held_notes_gate_for_attack_and_hold(seed) catch { _ => false },
@@ -443,11 +504,6 @@ fn high_end(gen : PoolGen) -> Double {
 }
 
 ///|
-/// A template binding "voice.pan" over a random range, and "voice.gain" and
-/// "voice.send" over random wide ones, each or not: refused, by the
-/// constructor or by `set_template`, exactly when the pan cell's range leaves
-/// [-1, 1], naming the cell, a refused replacement leaving the pool as it
-/// was; otherwise taken, its voice mixing at the pan the cell holds.
 fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=4)
@@ -480,42 +536,66 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
       ),
     )
   }
-  if gen.next(2) == 0 {
+  let gain_peak = if gen.next(2) == 0 {
+    3.4e38
+  } else {
+    gen.between(1.0e39, 1.0e40)
+  }
+  let with_gain = gen.next(2) == 0
+  if with_gain {
     bindings.push(
       @graph.ControlBinding::cell(
         key=Gain,
         name="voice.gain",
-        least=-gen.between(0.0, 1.0e300),
-        greatest=1.0 / 0.0,
+        least=-gain_peak,
+        greatest=gain_peak,
         initial=1.0,
       ),
     )
+  } else {
+    bindings.push(@voice.VoiceParam::Gain.binding(Gain))
   }
-  if gen.next(2) == 0 {
+  let with_send = gen.next(2) == 0
+  let send_low = if gen.next(3) == 0 { -1.0e40 } else { -3.4e38 }
+  let send_high = if gen.next(3) == 0 { 1.0e40 } else { 3.4e38 }
+  let send = if with_send { gen.between(-2.0, 2.0) } else { 0.0 }
+  if with_send {
     bindings.push(
       @graph.ControlBinding::cell(
         key=Room,
         name="voice.send",
-        least=-1.0 / 0.0,
-        greatest=gen.between(0.0, 1.0e300),
-        initial=0.0,
+        least=send_low,
+        greatest=send_high,
+        initial=send,
       ),
     )
   }
   let template = @graph.BoundTemplate::of(graph, bindings)
-  let refused = with_pan && !(least >= -1.0 && greatest <= 1.0)
+  let bad_pan = with_pan && !(least >= -1.0 && greatest <= 1.0)
+  let bad_gain = with_gain && gain_peak > 3.4e38
+  let bad_send = with_send && (send_low < -3.4e38 || send_high > 3.4e38)
+  let refused = bad_pan || bad_gain || bad_send
   let refusal = (error : @voice.VoicePoolError) => {
-    refused && error == InvalidVoiceCellRange("voice.pan")
+    (bad_pan && error == InvalidVoiceCellRange("voice.pan")) ||
+    (bad_gain && error == InvalidVoiceCellRange("voice.gain")) ||
+    (bad_send && error == InvalidVoiceCellRange("voice.send"))
   }
   let left = @dsp.AudioBuffer::filled(4)
   let right = @dsp.AudioBuffer::filled(4)
-  let mixes_at = (pool : @voice.VoicePool, pan : Double) => {
-    left.fill(0.0)
-    right.fill(0.0)
-    pool.process(ctx, left, right)
+  let send_left = @dsp.AudioBuffer::filled(4)
+  let send_right = @dsp.AudioBuffer::filled(4)
+  let mixes_at = (pool : @voice.VoicePool, pan : Double, send : Double) => {
+    for buffer in [left, right, send_left, send_right] {
+      buffer.fill(0.0)
+    }
+    pool.process_with_send(ctx, left, right, send_left, send_right)
     let pan = @dsp.PanPosition::or_abort(pan)
-    left.get(0) == level * @dsp.pan_left_gain(pan) &&
-    right.get(0) == level * @dsp.pan_right_gain(pan)
+    left.get(0) ==
+    Float::from_double(level) * Float::from_double(@dsp.pan_left_gain(pan)) &&
+    right.get(0) ==
+    Float::from_double(level) * Float::from_double(@dsp.pan_right_gain(pan)) &&
+    send_left.get(0) == left.get(0) * Float::from_double(send) &&
+    send_right.get(0) == right.get(0) * Float::from_double(send)
   }
   let start = @voice.NoteStart()
   let pool = if gen.next(2) == 0 {
@@ -535,23 +615,27 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
           .iter()
           .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
           pool.note_on(fixed([]), start) is None &&
-          mixes_at(pool, 0.0)
+          mixes_at(pool, 0.0, 0.0)
     }
     pool
   }
+  let pan = if with_pan { initial } else { 0.0 }
   guard !refused &&
     pool.note_on(fixed([]), start) is None &&
-    mixes_at(pool, if with_pan { initial } else { 0.0 }) else {
+    mixes_at(pool, pan, send) &&
+    pool.apply_voice_control(start.handle(), Gain, gen.between(1.0e39, 1.0e40))
+    is Some(Graph) &&
+    mixes_at(pool, pan, send) else {
     return false
   }
   guard with_pan else { return true }
   let moved = if @dsp.is_finite(greatest) { greatest } else { least }
   pool.apply_voice_control(start.handle(), Pan, moved) is None &&
-  mixes_at(pool, moved)
+  mixes_at(pool, moved, send)
 }
 
 ///|
-test "prop: a pool refuses a template whose voice pan cell may leave [-1, 1] and takes any other" {
+test "prop: a pool admits custom gain, pan and send ranges only inside their mixer domains" {
   @qc.quick_check_fn(
     seed => voice_cells_stay_in_domain(seed) catch { _ => false },
     max_success=600,
@@ -575,7 +659,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     ]),
   )
   let params : Array[(@voice.VoiceParam, @control.Control, Double, Double)] = [
-    (Gain, Gain, 0.0, 1.7976931348623157e308),
+    (Gain, Gain, 0.0, 3.4028235677973362e38),
     (Pan, Pan, -1.0, 1.0),
     (Send, Room, 0.0, 1.0),
   ]
@@ -656,16 +740,26 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
         let pan = @dsp.PanPosition(values[1])
         let left_gain = values[0] * @dsp.pan_left_gain(pan)
         let right_gain = values[0] * @dsp.pan_right_gain(pan)
+        let clean = (sample : Float) => {
+          if @dsp.is_finite(sample.to_double()) {
+            sample
+          } else {
+            0.0
+          }
+        }
         for i in 0..<4 {
-          let dry_left = mono.get(i) * left_gain
-          let dry_right = mono.get(i) * right_gain
-          guard left.get(i) == dry_left && right.get(i) == dry_right else {
+          let dry_left = mono.get(i) * Float::from_double(left_gain)
+          let dry_right = mono.get(i) * Float::from_double(right_gain)
+          guard left.get(i) == clean(dry_left) &&
+            right.get(i) == clean(dry_right) else {
             return false
           }
           guard !with_send ||
             (
-              send_left.get(i) == dry_left * values[2] &&
-              send_right.get(i) == dry_right * values[2]
+              send_left.get(i) ==
+              clean(dry_left * Float::from_double(values[2])) &&
+              send_right.get(i) ==
+              clean(dry_right * Float::from_double(values[2]))
             ) else {
             return false
           }

@@ -43,7 +43,7 @@ signal processing leaf layer:
 ## Process one block
 
 `DspContext` carries the sample rate and block size. `AudioBuffer` wraps a
-`FixedArray[Double]` used for one block of samples.
+`FixedArray[Float]` used for one block of samples.
 
 Values are parsed once, where they enter, into types that cannot hold a bad
 value: `SampleRate(hz)` is finite and at least 1 Hz, and `PhaseStep(freq_hz,
@@ -75,9 +75,7 @@ test "render one oscillator block" {
 
   assert_eq(output.length(), 128)
   assert_true(output.any(sample => sample != 0.0))
-  assert_true(
-    output.all(sample => @dsp.is_finite(sample) && sample.abs() <= 1.0),
-  )
+  assert_true(output.all(sample => sample.is_finite() && sample.abs() <= 1.0))
 }
 ```
 
@@ -160,8 +158,8 @@ test "process a mono source into stereo" {
     @dsp.QFactor(0.707),
   )
   filter.process(context, mono)
-  let left_gain = @dsp.pan_left_gain(position)
-  let right_gain = @dsp.pan_right_gain(position)
+  let left_gain = Float::from_double(@dsp.pan_left_gain(position))
+  let right_gain = Float::from_double(@dsp.pan_right_gain(position))
   for index in 0..<context.block_size() {
     left.set(index, mono.get(index) * left_gain)
     right.set(index, mono.get(index) * right_gain)
@@ -169,8 +167,8 @@ test "process a mono source into stereo" {
 
   assert_true(left.any(sample => sample != 0.0))
   assert_true(right.any(sample => sample != 0.0))
-  assert_true(left.all(@dsp.is_finite))
-  assert_true(right.all(@dsp.is_finite))
+  assert_true(left.all(Float::is_finite))
+  assert_true(right.all(Float::is_finite))
 }
 ```
 

@@ -32,6 +32,36 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 }
 
 ///|
+fn ControlUnit::signal_default(
+  self : ControlUnit,
+  value : Double,
+  scale : Double,
+) -> Double? {
+  let prepared = Float::from_double(value)
+  let replays = score => {
+    @dsp.is_finite(score) &&
+    Float::from_double(self.convert(score) * scale).reinterpret_as_int() ==
+    prepared.reinterpret_as_int()
+  }
+  let authored = self.invert(value / scale)
+  if replays(authored) {
+    return Some(authored)
+  }
+  let center = self.invert(prepared.to_double() / scale)
+  if replays(center) {
+    return Some(center)
+  }
+  let bits = authored.reinterpret_as_uint64()
+  for neighbor_bits in [bits + 1UL, bits - 1UL] {
+    let neighbor = neighbor_bits.reinterpret_as_double()
+    if replays(neighbor) {
+      return Some(neighbor)
+    }
+  }
+  None
+}
+
+///|
 /// What a bound key sets. A graph parameter takes the score value through
 /// `unit`, times `scale`, so one key can drive several parameters at fixed
 /// ratios: a detuned oscillator takes the pitch in Hz at scale
@@ -243,7 +273,7 @@ pub struct ControlBindingMap[K] {
   /// targets in binding order: key `i` is slot `i`.
   priv slots : SlotTable[K]
   /// The default each slot's first target captured, in score units.
-  priv defaults : ReadOnlyArray[Double]
+  priv defaults : ReadOnlyArray[Double?]
   /// Each cell once, in the order of its first binding: cell `i` is the
   /// `CellRef` of index `i`.
   priv cells : ReadOnlyArray[CellSpec]
@@ -314,7 +344,7 @@ pub fn[K : Eq] BoundTemplate::of(
   let order : Array[BindingRef] = []
   let keys : Array[K] = []
   let rows : Array[Array[BoundTarget]] = []
-  let defaults : Array[Double] = []
+  let defaults : Array[Double?] = []
   let cells : Array[CellSpec] = []
   for i, binding in bindings {
     for j in 0..<i {
@@ -343,7 +373,7 @@ pub fn[K : Eq] BoundTemplate::of(
         0
       },
     }
-    let (target, default) : (BoundTarget, Double) = match binding.target {
+    let (target, default) : (BoundTarget, Double?) = match binding.target {
       Cell(name~, least~, greatest~, initial~) => {
         // `NaN` fails every comparison, so no bound or initial value is NaN.
         guard least <= greatest && least <= initial && initial <= greatest else {
@@ -364,7 +394,7 @@ pub fn[K : Eq] BoundTemplate::of(
             cells.length() - 1
           }
         }
-        (Cell({ index, }, name~, least~, greatest~), initial)
+        (Cell({ index, }, name~, least~, greatest~), Some(initial))
       }
       Gate(node~) => {
         guard graph.raw().position(node) is Some(position) else {
@@ -376,7 +406,7 @@ pub fn[K : Eq] BoundTemplate::of(
         guard graph.raw().live_position(position) is Some(live) else {
           raise OrphanBinding(i, node)
         }
-        (Gate({ live, name: node, }), 0.0)
+        (Gate({ live, name: node, }), Some(0.0))
       }
       Graph(node~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
@@ -393,9 +423,14 @@ pub fn[K : Eq] BoundTemplate::of(
           raise OrphanBinding(i, node)
         }
         let value = @model.param_value(template_node, param).unwrap()
+        let default = if domain is FiniteSignal {
+          unit.signal_default(value, scale)
+        } else {
+          Some(unit.invert(value / scale))
+        }
         (
           Graph({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
-          unit.invert(value / scale),
+          default,
         )
       }
     }
@@ -588,14 +623,13 @@ pub impl[K : Debug] Show for ControlBindingMap[K] with fn output(self, logger) {
 pub extend ControlBindingMap with Show::{to_string, output}
 
 ///|
-/// Read the default captured when these bindings were validated, in score
-/// units, from the key's first binding, its primary target.
+/// The primary target's default in score units, if available.
 pub fn[K : Eq] ControlBindingMap::default_value(
   self : ControlBindingMap[K],
   key : K,
 ) -> Double? {
   match self.slots.index_of(key) {
-    Some(index) => Some(self.defaults[index])
+    Some(index) => self.defaults[index]
     None => None
   }
 }

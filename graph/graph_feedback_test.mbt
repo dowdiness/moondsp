@@ -71,11 +71,13 @@ fn LoopOp::node(self : LoopOp) -> @graph.DspNode {
 ///|
 /// A level or gain: mostly in [-1, 1], else zero or so large that sums and
 /// products of it overflow.
-fn loop_value(gen : ChannelsGen) -> Double {
+fn loop_value(
+  gen : ChannelsGen,
+  peak~ : Double = 3.4028234663852886e38,
+) -> Double {
   match gen.next(8) {
     0 => 0.0
-    1 => gen.between(-1.0, 1.0) * 1.0e200
-    2 => gen.between(-1.0, 1.0) * 1.7976931348623157e308
+    1 | 2 => gen.between(-1.0, 1.0) * peak
     _ => gen.between(-1.0, 1.0)
   }
 }
@@ -153,7 +155,7 @@ fn loop_ops(gen : ChannelsGen) -> (Array[LoopOp], Array[Bool]) {
       5 => Spread(mono(), gen.between(-1.0, 1.0))
       6 if stereos.length() > 0 => Fold(pick(stereos, index))
       7 => Shape(mono(), mono(), loop_value(gen))
-      _ => Level(loop_value(gen))
+      _ => Level(loop_value(gen, peak=1.7976931348623157e308))
     }
   })
   match (forward, gen.next(3)) {
@@ -266,7 +268,8 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
           Level(value) => (value, 0.0)
           Scale(_, amount) => {
             let (l, r) = read(0)
-            (l * amount, r * amount)
+            let gain = Float::from_double(amount).to_double()
+            (l * gain, r * gain)
           }
           Limit(_, threshold) => {
             let (l, r) = read(0)
@@ -277,13 +280,20 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
           }
           Sum(_, _) => (read(0).0 + read(1).0, 0.0)
           Product(_, _) => (read(0).0 * read(1).0, 0.0)
-          Shape(_, _, amount) => (read(0).0 * read(1).0 * amount, 0.0)
+          Shape(_, _, amount) =>
+            (
+              Float::from_double(read(0).0 * read(1).0).to_double() *
+              Float::from_double(amount).to_double(),
+              0.0,
+            )
           Spread(_, position) => {
             let value = read(0).0
             let position = @dsp.PanPosition::or_abort(position)
             (
-              value * @dsp.pan_left_gain(position),
-              value * @dsp.pan_right_gain(position),
+              value *
+              Float::from_double(@dsp.pan_left_gain(position)).to_double(),
+              value *
+              Float::from_double(@dsp.pan_right_gain(position)).to_double(),
             )
           }
           Fold(_) => {
@@ -291,8 +301,8 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
             ((l + r) * 0.5, 0.0)
           }
         }
-        left[index] = l
-        right[index] = r
+        left[index] = Float::from_double(l).to_double()
+        right[index] = Float::from_double(r).to_double()
       }
       for index in order {
         last_left[index] = left[index]

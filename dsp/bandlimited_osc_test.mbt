@@ -198,7 +198,7 @@ test "process methods match tick methods and zero-pad beyond block_size" {
     )
     for i in 0..<16 {
       let expected = osc_tick.tick_waveform(waveform~, step~, pulse_width=pw)
-      assert_eq(buf.get(i), expected)
+      assert_eq(buf.get(i), Float::from_double(expected))
     }
     for i in 16..<24 {
       assert_eq(buf.get(i), 0.0)

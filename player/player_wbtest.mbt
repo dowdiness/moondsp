@@ -114,7 +114,8 @@ fn tracked(player : Player, text : String) -> Score raise {
 fn wet_energy(player : Player) -> Double {
   let mut energy = 0.0
   for i in 0..<player.wet_left.length() {
-    energy += player.wet_left.get(i).abs() + player.wet_right.get(i).abs()
+    energy += player.wet_left.get(i).abs().to_double() +
+      player.wet_right.get(i).abs().to_double()
   }
   energy
 }
@@ -337,7 +338,7 @@ fn sampler_energy(
     right.fill(0.0)
     pool.process(ctx, left, right)
     for i in 0..<128 {
-      energy = energy + left.get(i) * left.get(i)
+      energy = energy + left.get(i).to_double() * left.get(i).to_double()
     }
   }
   energy
@@ -476,12 +477,12 @@ fn rendered_with(
     },
   })
   ignore(player.cue(tracked(player, text)).start())
-  let samples = []
+  let samples : Array[Double] = []
   for _ in 0..<blocks {
     render_blocks(player, 1)
     for i in 0..<out_left.length() {
-      samples.push(out_left.get(i))
-      samples.push(out_right.get(i))
+      samples.push(out_left.get(i).to_double())
+      samples.push(out_right.get(i).to_double())
     }
   }
   samples
@@ -771,7 +772,7 @@ fn sustained_note_rms(
     render_blocks(player, 1)
     for i in 0..<out_left.length() {
       if frame + i >= from && frame + i < to {
-        sum += out_left.get(i) * out_left.get(i)
+        sum += out_left.get(i).to_double() * out_left.get(i).to_double()
       }
     }
     frame += out_left.length()
@@ -1198,8 +1199,9 @@ fn gain_steps_hold(gains : Array[Double]) -> Bool raise {
       return false
     }
     for i in 0..<player.block_size() {
-      let left = unity.left_sample(i) * kept
-      let right = unity.right_sample(i) * kept
+      let gain = Float::from_double(kept)
+      let left = (Float::from_double(unity.left_sample(i)) * gain).to_double()
+      let right = (Float::from_double(unity.right_sample(i)) * gain).to_double()
       if player.left_sample(i).reinterpret_as_int64() !=
         left.reinterpret_as_int64() ||
         player.right_sample(i).reinterpret_as_int64() !=

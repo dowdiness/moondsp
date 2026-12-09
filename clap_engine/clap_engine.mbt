@@ -650,7 +650,7 @@ pub fn ClapSynthEngine::process(
   self.pool.update_follows(self.rendered_frames, 1L)
   self.pool.process(ctx, self.left, self.right)
   self.rendered_frames = self.rendered_frames + frame_count.to_int64()
-  let gain = self.master_gain()
+  let gain = Float::from_double(self.master_gain())
   for i = 0; i < frame_count; i = i + 1 {
     self.left.set(i, self.left.get(i) * gain)
     self.right.set(i, self.right.get(i) * gain)
@@ -665,7 +665,7 @@ fn checked_sample(
   frame_count : Int32,
 ) -> Double {
   if index >= 0 && index < frame_count {
-    buffer.get(index)
+    buffer.get(index).to_double()
   } else {
     0.0
   }

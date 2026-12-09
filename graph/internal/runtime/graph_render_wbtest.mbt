@@ -59,6 +59,12 @@ fn RenderGen::param_value(
 ) -> Double {
   match domain {
     Finite => self.level()
+    FiniteSignal =>
+      if self.next(4) == 0 {
+        self.between(-1.0, 1.0) * 3.4e38
+      } else {
+        self.between(-1.0, 1.0)
+      }
     PanPosition => self.pan_position()
     NonNegative => self.stage_time()
     UnitInterval => self.between(0.0, 1.0)
@@ -186,7 +192,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
       }
       4 | 5 => {
         let input = any()
-        (DspNode::gain(input, self.level()), stereo[input])
+        (DspNode::gain(input, self.param_value(FiniteSignal)), stereo[input])
       }
       6 => {
         let input = any()
@@ -207,7 +213,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
           DspNode::envelope_gain(
             input=mono(),
             envelope=mono(),
-            amount=self.level(),
+            amount=self.param_value(FiniteSignal),
           ),
           false,
         )
@@ -253,8 +259,8 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
 
 ///|
 /// The same bits, or both NaN.
-fn same_sample(x : Double, y : Double) -> Bool {
-  x.reinterpret_as_uint64() == y.reinterpret_as_uint64() ||
+fn same_sample(x : Float, y : Float) -> Bool {
+  x.reinterpret_as_uint() == y.reinterpret_as_uint() ||
   (x.is_nan() && y.is_nan())
 }
 
@@ -387,7 +393,7 @@ test "prop: an acyclic graph renders the same bits node by node and sample by sa
 }
 
 ///|
-fn same_fold(x : Double?, y : Double?) -> Bool {
+fn same_fold(x : Float?, y : Float?) -> Bool {
   match (x, y) {
     (Some(x), Some(y)) => same_sample(x, y)
     (None, None) => true
@@ -408,7 +414,7 @@ fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
     if gen.next(3) == 0 {
       None
     } else {
-      Some(gen.level())
+      Some(Float::from_double(gen.level()))
     }
   })
   let constant_of = (input : Int32) => constants[input]
@@ -416,12 +422,14 @@ fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
     let want = match node {
       Mul(left~, right~) =>
         match (constants[left], constants[right]) {
-          (Some(a), Some(b)) => Some(a * b)
+          (Some(a), Some(b)) =>
+            Some(Float::from_double(a.to_double() * b.to_double()))
           _ => None
         }
       Mix(left~, right~) =>
         match (constants[left], constants[right]) {
-          (Some(a), Some(b)) => Some(a + b)
+          (Some(a), Some(b)) =>
+            Some(Float::from_double(a.to_double() + b.to_double()))
           _ => None
         }
       _ => None
@@ -458,7 +466,7 @@ fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
       DspNode::constant(self.level()),
       other,
       combined,
-      DspNode::gain(2, self.level()),
+      DspNode::gain(2, self.param_value(FiniteSignal)),
       DspNode::output(3),
     ],
     false,
@@ -556,7 +564,10 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
     graph.process(context)
     let step = @dsp.PhaseStep::or_abort(freq_hz, rate)
     for i in 0..<size {
-      guard same_sample(graph.left.get(i), lone.tick_waveform(waveform~, step~)) else {
+      guard same_sample(
+        graph.left.get(i),
+        Float::from_double(lone.tick_waveform(waveform~, step~)),
+      ) else {
         return false
       }
     }

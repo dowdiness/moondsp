@@ -307,10 +307,13 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
     @moondsp.pan_left_gain(centre)
   let right_scale = @moondsp.pan_right_gain(position) /
     @moondsp.pan_right_gain(centre)
-  let close = (got : Double, wanted : Double) => (got - wanted).abs() < 1.0e-12
+  // The centred reference already rounded once at a different pan gain.
+  let close = (got : Float, wanted : Float) => {
+    (got - wanted).abs() <= 2.4e-7 * wanted.abs()
+  }
   for _ in 0..<3 {
     for buffer in [left, right, send_left, send_right] {
-      buffer.fill(gen.between(-1.0, 1.0))
+      buffer.fill(Float::from_double(gen.between(-1.0, 1.0)))
     }
     assert_true(
       sched.render_block_with_send(left, right, send_left, send_right) is None,
@@ -318,12 +321,12 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
     assert_true(centred.render_block(centre_left, centre_right) is None)
     guard centre_left.any(sample => sample != 0.0) else { return false }
     for i in 0..<128 {
-      let dry_left = centre_left.get(i) * left_scale
-      let dry_right = centre_right.get(i) * right_scale
+      let dry_left = centre_left.get(i) * Float::from_double(left_scale)
+      let dry_right = centre_right.get(i) * Float::from_double(right_scale)
       guard close(left.get(i), dry_left) &&
         close(right.get(i), dry_right) &&
-        close(send_left.get(i), dry_left * room) &&
-        close(send_right.get(i), dry_right * room) else {
+        send_left.get(i) == left.get(i) * Float::from_double(room) &&
+        send_right.get(i) == right.get(i) * Float::from_double(room) else {
         return false
       }
     }
@@ -378,7 +381,7 @@ fn level_pool(
 }
 
 ///|
-/// Two instruments at levels up to the largest double, each playing one
+/// Two instruments at levels up to the largest Float, each playing one
 /// note with the same room: each block the scheduler's dry and send are
 /// the sums of what each plays alone, 0 where a sum overflows.
 fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
@@ -387,7 +390,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let levels = [0.5, -0.5, 1.0e308, -1.0e308, 1.7976931348623157e308]
+  let levels = [0.5, -0.5, 2.8e38, -2.8e38, 3.4028234663852886e38]
   let chosen = [
     levels[gen.next(levels.length())],
     levels[gen.next(levels.length())],
@@ -428,8 +431,8 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   let buffers = () => Array::makei(4, _ => @moondsp.AudioBuffer::filled(128))
   let got = buffers()
   let parts = [buffers(), buffers()]
-  let clean = (value : Double) => {
-    if @moondsp.is_finite(value) {
+  let clean = (value : Float) => {
+    if @moondsp.is_finite(value.to_double()) {
       value
     } else {
       0.0

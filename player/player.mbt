@@ -435,9 +435,10 @@ pub fn Player::process(self : Player) -> FaultReason? {
     self.wet_left,
     self.wet_right,
   )
+  let gain = Float::from_double(self.gain)
   for i in 0..<size {
-    left.set(i, (left.get(i) + self.wet_left.get(i)) * self.gain)
-    right.set(i, (right.get(i) + self.wet_right.get(i)) * self.gain)
+    left.set(i, (left.get(i) + self.wet_left.get(i)) * gain)
+    right.set(i, (right.get(i) + self.wet_right.get(i)) * gain)
   }
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
     @moondsp.sanitize_buffer(left, size) +
@@ -462,12 +463,12 @@ pub fn Player::last_sanitized_count(self : Player) -> Int32 {
 
 ///|
 pub fn Player::left_sample(self : Player, index : Int32) -> Double {
-  self.left.get(index)
+  self.left.get(index).to_double()
 }
 
 ///|
 pub fn Player::right_sample(self : Player, index : Int32) -> Double {
-  self.right.get(index)
+  self.right.get(index).to_double()
 }
 
 ///|

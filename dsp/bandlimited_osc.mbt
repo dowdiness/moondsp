@@ -266,7 +266,7 @@ pub fn BandLimitedOscillator::process_saw(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, self.tick_saw(step~))
+    output.set(index, Float::from_double(self.tick_saw(step~)))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)
@@ -283,7 +283,7 @@ pub fn BandLimitedOscillator::process_square(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, self.tick_square(step~))
+    output.set(index, Float::from_double(self.tick_square(step~)))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)
@@ -301,7 +301,7 @@ pub fn BandLimitedOscillator::process_pulse(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, self.tick_pulse(step~, pulse_width~))
+    output.set(index, Float::from_double(self.tick_pulse(step~, pulse_width~)))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)

@@ -31,7 +31,7 @@ test "IR measurements" {
 }
 MBT
 for version in double candidate; do
-  if [[ $version == candidate ]]; then cp "$root/dsp/reverb.mbt" "$run/dsp/"; fi
+  if [[ $version == candidate ]]; then git -C "$root" show 5ea51093d3b55c3be16abaa3e5c5587e98e975d0:dsp/reverb.mbt > "$run/dsp/reverb.mbt"; fi
   NEW_MOON_MOD=0 moon -C "$run" test dsp/tail_test.mbt --target native --release > "$run/$version.log"
 done
 python3 - "$run" <<'PY'

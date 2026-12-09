@@ -110,7 +110,7 @@ test "audio buffer initializes and mutates samples" {
 
 ///|
 test "audio buffer adopt shares storage with source array" {
-  let samples = FixedArray::make(4, 0.0)
+  let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
   let buffer = @dsp.AudioBuffer::adopt(samples)
 
   // buffer-to-source: writes via buf.set propagate to the source array
@@ -124,7 +124,7 @@ test "audio buffer adopt shares storage with source array" {
 
 ///|
 test "audio buffer new does not share storage with source array" {
-  let samples = FixedArray::make(4, 0.0)
+  let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
   let buffer = @dsp.AudioBuffer(samples)
 
   // source-to-buffer: mutating the source must NOT affect the buffer
@@ -171,8 +171,8 @@ test "mix does not implicitly clip summed output" {
 }
 
 ///|
-fn make_mix_output_samples() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
+fn make_mix_output_samples() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
   samples[0] = 0.25
   samples[1] = -0.5
   samples[2] = 0.5
@@ -181,8 +181,8 @@ fn make_mix_output_samples() -> FixedArray[Double] {
 }
 
 ///|
-fn make_mix_input_samples() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
+fn make_mix_input_samples() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
   samples[0] = 0.1
   samples[1] = 0.2
   samples[2] = 0.25
@@ -191,16 +191,16 @@ fn make_mix_input_samples() -> FixedArray[Double] {
 }
 
 ///|
-fn make_mix_hot_output_samples() -> FixedArray[Double] {
-  let samples = FixedArray::make(2, 0.0)
+fn make_mix_hot_output_samples() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(2, 0.0)
   samples[0] = 0.75
   samples[1] = -0.8
   samples
 }
 
 ///|
-fn make_mix_hot_input_samples() -> FixedArray[Double] {
-  let samples = FixedArray::make(2, 0.0)
+fn make_mix_hot_input_samples() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(2, 0.0)
   samples[0] = 0.5
   samples[1] = -0.5
   samples

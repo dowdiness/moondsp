@@ -402,15 +402,17 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         left.fill(0.0)
         right.fill(0.0)
         pool.process(ctx, left, right)
-        let expected_left = Array::make(64, 0.0)
-        let expected_right = Array::make(64, 0.0)
+        let expected_left : Array[Float] = Array::make(64, 0.0)
+        let expected_right : Array[Float] = Array::make(64, 0.0)
         for slot in 0..<voices {
           guard graphs[slot] is Some(graph) else { continue }
           graph.process(ctx)
           let out = graph.left()
           for i in 0..<64 {
-            expected_left[i] = expected_left[i] + out.get(i) * centre_left
-            expected_right[i] = expected_right[i] + out.get(i) * centre_right
+            expected_left[i] = expected_left[i] +
+              out.get(i) * Float::from_double(centre_left)
+            expected_right[i] = expected_right[i] +
+              out.get(i) * Float::from_double(centre_right)
           }
           if graph.is_voice_finished() {
             states[slot] = Idle
@@ -450,7 +452,7 @@ fn loud_gain(gen : PoolGen) -> Double {
   if gen.next(3) == 0 {
     gen.between(0.0, 1.0)
   } else {
-    gen.between(0.5, 1.0) * 1.7976931348623157e308
+    gen.between(0.5, 1.0) * 3.4028234663852886e38
   }
 }
 
@@ -491,7 +493,7 @@ fn boosted_pool_graph() -> @graph.AnalyzedGraph raise {
 /// A boost overflowing a voice's graph when squared, or none.
 fn graph_boost(gen : PoolGen) -> Double {
   if gen.next(3) == 0 {
-    1.0e300
+    1.0e30
   } else {
     1.0
   }
@@ -582,7 +584,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     } else {
       pool.process(ctx, dry[0], dry[1])
     }
-    let wanted = Array::makei(4, _ => Array::make(64, 0.0))
+    let wanted : Array[Array[Float]] = Array::makei(4, _ => Array::make(64, 0.0))
     let mut replaced = 0
     for voice in 0..<voices {
       lones[voice].process(ctx)
@@ -592,19 +594,19 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       let left_gain = gains[voice] * @dsp.pan_left_gain(pan)
       let right_gain = gains[voice] * @dsp.pan_right_gain(pan)
       for i in 0..<64 {
-        let left = out.get(i) * left_gain
-        let right = out.get(i) * right_gain
-        wanted[0][i] = wanted[0][i] + left
-        wanted[1][i] = wanted[1][i] + right
-        wanted[2][i] = wanted[2][i] + left * sends[voice]
-        wanted[3][i] = wanted[3][i] + right * sends[voice]
+        let left = out.get(i) * Float::from_double(left_gain)
+        let right = out.get(i) * Float::from_double(right_gain)
+        wanted[0][i] += left
+        wanted[1][i] += right
+        wanted[2][i] += left * Float::from_double(sends[voice])
+        wanted[3][i] += right * Float::from_double(sends[voice])
       }
     }
     let heard = if with_send { [..dry, ..send] } else { dry }
     for channel, buffer in heard {
       for i in 0..<64 {
         let want = wanted[channel][i]
-        if @dsp.is_finite(want) {
+        if @dsp.is_finite(want.to_double()) {
           guard buffer.get(i) == want else { return false }
         } else {
           guard buffer.get(i) == 0.0 else { return false }

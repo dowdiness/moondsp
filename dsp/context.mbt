@@ -176,7 +176,7 @@ pub fn DspContext::block_size(self : DspContext) -> Int32 {
 /// Create an owned audio buffer sized to this context's block size.
 pub fn DspContext::make_buffer(
   self : DspContext,
-  init~ : Double = 0.0,
+  init~ : Float = 0.0,
 ) -> AudioBuffer {
   AudioBuffer::filled(self.block_size, init~)
 }

@@ -11,11 +11,11 @@ fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   )
   hits.start()
   let output = context.make_buffer()
-  let pcm = []
+  let pcm : Array[Double] = []
   while pcm.length() < samples {
     assert_true(hits.render_block(output) is None)
     for i in 0..<block {
-      pcm.push(output.get(i))
+      pcm.push(output.get(i).to_double())
     }
   }
   pcm[:samples].to_owned()
@@ -92,7 +92,7 @@ fn played_hits(
   let hits = @step_hits.StepHits(steps, @transport.Tempo(120.0), context~)
   hits.start()
   let output = context.make_buffer()
-  let pcm = []
+  let pcm : Array[Double] = []
   while pcm.length() < samples {
     for edit in edits {
       if edit.0 == pcm.length() {
@@ -101,7 +101,7 @@ fn played_hits(
     }
     assert_true(hits.render_block(output) is None)
     for i in 0..<block {
-      pcm.push(output.get(i))
+      pcm.push(output.get(i).to_double())
     }
   }
   pcm[:samples].to_owned()

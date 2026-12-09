@@ -79,10 +79,13 @@ test "independent MoonBit engines and graph handles preserve paused phase" {
         } else {
           0.1 * @math.sin(2.0 * @math.PI * 613.0 * frame.to_double() / 48000.0)
         })
-      assert_true((out.get(i) - expected).abs() < 0.000001)
+      assert_true((out.get(i) - Float::from_double(expected)).abs() < 0.000001)
       assert_true(
         (reference.get(i) -
-        0.1 * @math.sin(2.0 * @math.PI * 437.0 * frame.to_double() / 48000.0)).abs() <
+        0.1 *
+        Float::from_double(
+          @math.sin(2.0 * @math.PI * 437.0 * frame.to_double() / 48000.0),
+        )).abs() <
         0.000001,
       )
     }
@@ -243,7 +246,8 @@ test "mounted control batches are atomic and lifecycle-aware" {
   let out = ctx.make_buffer()
   engine.process(out)
   assert_true(
-    (out.get(32) - 0.1 * @math.sin(2.0 * @math.PI * 440.0 * 32.0 / 48000.0)).abs() <
+    (out.get(32) -
+    0.1 * Float::from_double(@math.sin(2.0 * @math.PI * 440.0 * 32.0 / 48000.0))).abs() <
     0.000001,
   )
   sound.unmount()
@@ -397,7 +401,7 @@ test "public controls reject orphan targets atomically without changing defaults
   // Validation changed neither the gate nor the compile-time gain of 0.1.
   for i in 8..<128 {
     let expected = if i < 64 { 0.1 } else { -0.1 }
-    assert_true((output.get(i) - expected).abs() < 0.000001)
+    assert_true((output.get(i) - Float::from_double(expected)).abs() < 0.000001)
   }
   engine.close()
 }
@@ -416,8 +420,8 @@ fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
     state = state * 1664525U + 1013904223U
     ((state >> 8) % bound.reinterpret_as_uint()).reinterpret_as_int()
   }
-  let levels = [0.5, -0.5, 1.0e308, -1.0e308, 1.7976931348623157e308]
-  let mut sum = 0.0
+  let levels = [0.5, -0.5, 2.5e38, -2.5e38, 3.4028234663852886e38]
+  let mut sum : Float = 0.0
   let mounts = []
   for _ in 0..<(1 + next(4)) {
     let level = levels[next(levels.length())]
@@ -430,12 +434,12 @@ fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
       ),
     )
     mounts.push(mount)
-    sum = sum + level
+    sum = sum + Float::from_double(level)
   }
   for mount in mounts {
     mount.play()
   }
-  let wanted = if @dsp.is_finite(sum) { sum } else { 0.0 }
+  let wanted = if sum.is_finite() { sum } else { 0.0 }
   let out = ctx.make_buffer()
   engine.process(out)
   let mut same = true

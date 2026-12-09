@@ -8,7 +8,7 @@ fn pm_rate() -> @dsp.SampleRate raise {
 
 ///|
 fn pm_step(freq_hz : Double) -> @dsp.PhaseStep raise {
-  @dsp.PhaseStep(freq_hz, pm_rate())
+  @dsp.PhaseStep(Float::from_double(freq_hz).to_double(), pm_rate())
 }
 
 ///|
@@ -28,7 +28,7 @@ fn pm_play(dsp : @graph.Dsp[Ctl], sizes : Array[Int32]) -> Array[Double]? raise 
     dsp.process(DspContext(sample_rate=pm_rate(), block_size=size))
     guard dsp.last_sanitized_count() == 0 else { return None }
     for i in 0..<size {
-      samples.push(dsp.left().get(i))
+      samples.push(dsp.left().get(i).to_double())
     }
   }
   Some(samples)
@@ -174,7 +174,7 @@ fn pm_direct(nodes : Array[PmNode], count : Int32) -> Array[Double] raise {
           current[input]
         }
       }
-      current[index] = match nodes[index] {
+      let value = match nodes[index] {
         Hz(hz) => hz
         Op(waveform, _, phase) =>
           oscillators[index].tick_waveform(
@@ -182,10 +182,11 @@ fn pm_direct(nodes : Array[PmNode], count : Int32) -> Array[Double] raise {
             step=pm_step(read(0)),
             phase_offset_turns=if phase is Some(_) { read(1) } else { 0.0 },
           )
-        Depth(_, amount) => read(0) * amount
+        Depth(_, amount) => read(0) * Float::from_double(amount).to_double()
         Sum(_) => read(0) + read(1)
         Out(_) => read(0)
       }
+      current[index] = Float::from_double(value).to_double()
     }
     for index in order {
       last[index] = current[index]
@@ -258,10 +259,24 @@ fn pm_offset_holds(seed : Int32) -> Bool raise {
   }
   let plain = carrier(Saw, None)
   let ahead = carrier(Saw, Some("offset"))
-  let wrap = (phase : Double) => phase - phase.floor()
+  let wrap = (phase : Double) => {
+    let remainder = phase - phase.floor()
+    if remainder == 1.0 {
+      0.0
+    } else {
+      remainder
+    }
+  }
+  let offset = Float::from_double(turns).to_double()
+  let step = pm_step(freq_hz).turns()
+  let mut phase = 0.0
   for i, sample in plain {
-    let drift = wrap((ahead[i] + 1.0) / 2.0 - (sample + 1.0) / 2.0 - turns)
-    guard drift.min(1.0 - drift) < 1.0e-9 else { return false }
+    guard sample == Float::from_double(2.0 * phase - 1.0).to_double() &&
+      ahead[i] ==
+      Float::from_double(2.0 * wrap(phase + offset) - 1.0).to_double() else {
+      return false
+    }
+    phase = wrap(phase + step)
   }
   true
 }
@@ -275,7 +290,7 @@ test "prop: a phase offset reads the oscillator that many turns ahead and never 
 }
 
 ///|
-/// A carrier whose offset, `a * 1e300 + b * 1e300`, overflows to an
+/// A carrier whose offset, `a * 1e30 + b * 1e30`, overflows to an
 /// infinity or NaN in some blocks plays 0.0 there and its direct samples
 /// elsewhere, its phase moving all the while.
 fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
@@ -286,8 +301,8 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
     @graph.GraphDocument::of([
       ("a", @graph.DspNode::constant(0.0)),
       ("b", @graph.DspNode::constant(0.0)),
-      ("big_a", @graph.DspNode::gain("a", 1.0e300)),
-      ("big_b", @graph.DspNode::gain("b", 1.0e300)),
+      ("big_a", @graph.DspNode::gain("a", 1.0e30)),
+      ("big_b", @graph.DspNode::gain("b", 1.0e30)),
       ("offset", @graph.DspNode::mix("big_a", "big_b")),
       ("hz", @graph.DspNode::constant(freq_hz)),
       ("car", @graph.DspNode::oscillator_from("hz", waveform, phase="offset")),
@@ -295,7 +310,7 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
     ]),
   )
   let level = () => {
-    [0.0, gen.between(-1.0e-300, 1.0e-300), 1.0e10, -1.0e10][gen.next(4)]
+    [0.0, gen.between(-1.0e-30, 1.0e-30), 1.0e10, -1.0e10][gen.next(4)]
   }
   let reference = @dsp.Oscillator()
   for size in pm_blocks(gen) {
@@ -304,7 +319,8 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
       dsp.set(Ctl::Param("b", Value), b) is None else {
       return false
     }
-    let offset = a * 1.0e300 + b * 1.0e300
+    let offset = (Float::from_double(a) * 1.0e30F +
+    Float::from_double(b) * 1.0e30F).to_double()
     let wanted = Array::makei(size, _ => {
       let sample = reference.tick_waveform(
         waveform~,
@@ -312,7 +328,7 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
         phase_offset_turns=offset,
       )
       if @dsp.is_finite(offset) {
-        sample
+        Float::from_double(sample).to_double()
       } else {
         0.0
       }
@@ -356,7 +372,9 @@ fn pm_edit_holds(seed : Int32) -> Bool raise {
   let modulator = @dsp.Oscillator()
   let before = 1 + gen.next(3)
   let wanted = Array::makei(before * size, _ => {
-    carrier.tick_waveform(waveform~, step=pm_step(carrier_hz))
+    Float::from_double(
+      carrier.tick_waveform(waveform~, step=pm_step(carrier_hz)),
+    ).to_double()
   })
   guard blocks_of(rig.block, before) == wanted else { return false }
   guard edit([
@@ -372,12 +390,15 @@ fn pm_edit_holds(seed : Int32) -> Bool raise {
     return false
   }
   let after = Array::makei(2 * size, _ => {
-    let offset = modulator.tick(step=pm_step(modulator_hz)) * depth
-    carrier.tick_waveform(
-      waveform~,
-      step=pm_step(carrier_hz),
-      phase_offset_turns=offset,
-    )
+    let offset = Float::from_double(modulator.tick(step=pm_step(modulator_hz))) *
+      Float::from_double(depth)
+    Float::from_double(
+      carrier.tick_waveform(
+        waveform~,
+        step=pm_step(carrier_hz),
+        phase_offset_turns=offset.to_double(),
+      ),
+    ).to_double()
   })
   blocks_of(rig.block, 2) == after
 }

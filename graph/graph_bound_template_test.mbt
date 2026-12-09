@@ -221,6 +221,197 @@ test "prop: a bound template keeps every valid binding in order and rejects the 
 }
 
 ///|
+test "prop: replaying a scaled gain default preserves the prepared signal" {
+  let ctx = channels_context()
+  @qc.quick_check_fn(fn(seed : Int32) {
+    let gen = ChannelsGen(seed)
+    let sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
+    let scale_sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
+    let (unit, amount, scale) : (@graph.ControlUnit, Double, Double) = match
+      gen.next(3) {
+      0 => {
+        let factor = sign * (1 << gen.next(25)).to_double()
+        (MidiToHz, factor * (1.0 - 0x1.0p-25), factor * 0x1.0p-1024)
+      }
+      1 =>
+        (
+          Linear,
+          sign * 3.4028235677973362e38,
+          scale_sign * 3.5 * (1 << gen.next(24)).to_double(),
+        )
+      _ =>
+        (
+          Linear,
+          sign * (1.0 - (1 + gen.next(15)).to_double() * 0x1.0p-29),
+          scale_sign * 0x1.0p-1024,
+        )
+    }
+    let doc = @graph.GraphDocument::of([
+      ("x", @graph.DspNode::constant(0.5)),
+      ("amp", @graph.DspNode::gain("x", amount)),
+      ("out", @graph.DspNode::output("amp")),
+    ]) catch {
+      _ => return false
+    }
+    let template = @graph.BoundTemplate::of(
+      @graph.AnalyzedGraph::analyze(doc),
+      [
+        @graph.ControlBinding::graph(
+          key=0,
+          node="amp",
+          param=Amount,
+          scale~,
+          unit~,
+        ),
+      ],
+    ) catch {
+      _ => return false
+    }
+    let dsp = @graph.Dsp::compile(template, ctx) catch { _ => return false }
+    dsp.process(ctx)
+    let initial = dsp.left().get(0)
+    guard initial != 0.0 &&
+      dsp.set(0, 0.0) is None &&
+      template.bindings().default_value(0) is Some(value) &&
+      dsp.set(0, value) is None else {
+      return false
+    }
+    dsp.process(ctx)
+    dsp.left().get(0) == initial
+  })
+}
+
+///|
+test "prop: an optional gain default is finite and replays its primary coefficient bits" {
+  let ctx = channels_context()
+  @qc.quick_check_fn(fn(seed : Int32) {
+    let gen = ChannelsGen(seed)
+    let sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
+    let (unit, amount, scale, impossible) : (
+      @graph.ControlUnit,
+      Double,
+      Double,
+      Bool,
+    ) = match gen.next(5) {
+      0 => (Linear, sign * gen.between(1.0, 2.0), 0x1.0p-1074, true)
+      1 => (MidiToHz, -sign, sign, true)
+      2 => (MidiToHz, -0.0, sign, false)
+      3 =>
+        (
+          MidiToHz,
+          sign * 3.3841357913444332e-43,
+          sign * 6.45941823525115e275,
+          false,
+        )
+      _ => (Linear, sign * gen.between(0.1, 2.0), 3.5, false)
+    }
+    let doc = @graph.GraphDocument::of([
+      ("x", @graph.DspNode::constant(1.0)),
+      ("amp", @graph.DspNode::gain("x", amount)),
+      ("out", @graph.DspNode::output("amp")),
+    ]) catch {
+      _ => return false
+    }
+    let template = @graph.BoundTemplate::of(
+      @graph.AnalyzedGraph::analyze(doc),
+      [
+        @graph.ControlBinding::graph(
+          key=0,
+          node="amp",
+          param=Amount,
+          scale~,
+          unit~,
+        ),
+      ],
+    ) catch {
+      _ => return false
+    }
+    let dsp = @graph.Dsp::compile(template, ctx) catch { _ => return false }
+    guard dsp.set(0, -20000.0) is None else { return false }
+    match template.bindings().default_value(0) {
+      None => true
+      Some(value) => {
+        guard !impossible && value.is_finite() && dsp.set(0, value) is None else {
+          return false
+        }
+        dsp.process(ctx)
+        dsp.left().get(0).reinterpret_as_int() ==
+        Float::from_double(amount).reinterpret_as_int()
+      }
+    }
+  })
+}
+
+///|
+test "prop: a shared key takes only its primary default, but writes must satisfy both targets" {
+  let ctx = channels_context()
+  @qc.quick_check_fn(fn(seed : Int32) {
+    let gen = ChannelsGen(seed)
+    let amount = (2 + gen.next(32)).to_double()
+    let initial = gen.between(0.0, 0.4)
+    let writable = gen.between(0.6, 1.0)
+    let doc = @graph.GraphDocument::of([
+      ("x", @graph.DspNode::constant(1.0)),
+      ("amp", @graph.DspNode::gain("x", amount)),
+      ("out", @graph.DspNode::output("amp")),
+    ]) catch {
+      _ => return false
+    }
+    let graph = @graph.AnalyzedGraph::analyze(doc)
+    let cell = @graph.ControlBinding::cell(
+      key=0,
+      name="range",
+      least=0.0,
+      greatest=1.0,
+      initial~,
+    )
+    for scale in [1.0, 0x1.0p-1074] {
+      let gain = @graph.ControlBinding::graph(
+        key=0,
+        node="amp",
+        param=Amount,
+        scale~,
+      )
+      for gain_first in [true, false] {
+        let template = @graph.BoundTemplate::of(
+          graph,
+          if gain_first {
+            [gain, cell]
+          } else {
+            [cell, gain]
+          },
+        ) catch {
+          _ => return false
+        }
+        let expected = if !gain_first {
+          Some(initial)
+        } else if scale == 1.0 {
+          Some(amount)
+        } else {
+          None
+        }
+        guard template.bindings().default_value(0) == expected else {
+          return false
+        }
+        let dsp = @graph.Dsp::compile(template, ctx) catch { _ => return false }
+        guard dsp.set(0, writable) is None else { return false }
+        if gain_first && scale == 1.0 {
+          guard dsp.set(0, amount) is Some(InvalidCellValue) else {
+            return false
+          }
+        }
+        dsp.process(ctx)
+        guard dsp.left().get(0) == Float::from_double(writable * scale) &&
+          dsp.cell(template.cell("range").unwrap()) == writable else {
+          return false
+        }
+      }
+    }
+    true
+  })
+}
+
+///|
 fn defaults_are_authored_values(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let (document, nodes) = bound_document(gen)

@@ -192,7 +192,7 @@ pub fn sample_player_probe_process(
     }
     graph.process(context)
     for index in 0..<output.length() {
-      sum = sum + output.get(index) * output.get(index)
+      sum = sum + output.get(index).to_double() * output.get(index).to_double()
     }
   }
   sum

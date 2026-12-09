@@ -32,7 +32,7 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
   compiled_b.process(context)
   assert_true(buffers_identical(out_a, out_b, 64))
   let all_finite = for s in 0..<64 {
-    if !is_finite(out_a.get(s)) {
+    if !out_a.get(s).is_finite() {
       break false
     }
   } nobreak {
@@ -75,7 +75,7 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
   assert_true(buffers_identical(left_a, left_b, 64))
   assert_true(buffers_identical(right_a, right_b, 64))
   let all_finite = for s in 0..<64 {
-    if !is_finite(left_a.get(s)) || !is_finite(right_a.get(s)) {
+    if !left_a.get(s).is_finite() || !right_a.get(s).is_finite() {
       break false
     }
   } nobreak {

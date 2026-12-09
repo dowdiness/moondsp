@@ -48,7 +48,7 @@ fn sample_test_play(
       end=@dsp.SliceFraction(end),
     )
     for index in 0..<4 {
-      played.push(block.get(index))
+      played.push(block.get(index).to_double())
     }
   }
   played[:count].to_owned()

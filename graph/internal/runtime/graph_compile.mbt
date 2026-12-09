@@ -28,7 +28,7 @@ pub struct CompiledGraph {
   priv cycle_from : Int32
   priv cycle_until : Int32
   /// Each tap lane's last sample of the previous block.
-  priv held : FixedArray[Double]
+  priv held : FixedArray[Float]
   /// The output's first and last channel lanes, one lane for a mono output.
   priv left : AudioBuffer
   priv right : AudioBuffer

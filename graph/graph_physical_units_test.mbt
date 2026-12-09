@@ -35,13 +35,7 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
     for sample in (rig.block)() {
       history.push(Float::from_double(level))
       let at = history.length() - 1 - shift
-      let expected = if shift == 0 {
-        level
-      } else if at >= 0 {
-        history[at].to_double()
-      } else {
-        0.0
-      }
+      let expected = if at >= 0 { history[at].to_double() } else { 0.0 }
       guard sample == expected else { return false }
     }
   }
@@ -82,7 +76,7 @@ fn attack_counts_seconds(seed : Int32) -> Bool raise {
   for index, sample in samples {
     let rise = (index + 1).to_double()
     guard (rise - length).abs() < 0.000001 ||
-      (rise < length && (sample - rise / length).abs() <= 0.000000001) ||
+      (rise < length && sample == Float::from_double(rise / length).to_double()) ||
       (rise > length && sample == 1.0) else {
       return false
     }

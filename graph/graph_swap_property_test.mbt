@@ -27,13 +27,13 @@ fn crossfaded(
       at.to_double() / fade.to_double()
     }
     let angle = progress * 0.5 * @math.PI
-    let want = old[k] * @math.cos(angle) + new[k] * @math.sin(angle)
-    if !@dsp.is_finite(want) {
-      guard sample == 0.0 else { return false }
-      continue
+    let old_gain = Float::from_double(@math.cos(angle))
+    let new_gain = Float::from_double(@math.sin(angle))
+    let want = Float::from_double(old[k]) * old_gain +
+      Float::from_double(new[k]) * new_gain
+    guard sample == (if want.is_finite() { want.to_double() } else { 0.0 }) else {
+      return false
     }
-    let tolerance = 0.000000001 * (1.0 + old[k].abs() + new[k].abs())
-    guard (sample - want).abs() <= tolerance else { return false }
   }
   true
 }
@@ -178,11 +178,11 @@ test "prop: a hot swap crossfades equal-power into the queued graph, which takes
 }
 
 ///|
-/// Constant graphs at levels up to the largest double, panned when stereo:
+/// Constant graphs at levels up to the largest finite Float, panned when stereo:
 /// the hot swap plays the same crossfade, 0 where the blend overflows.
 fn swap_replaces_overflow(seed : Int32, stereo : Bool) -> Bool raise {
   let gen = ChannelsGen(seed)
-  let levels = [0.5, -0.5, 1.0e308, -1.0e308, 1.7976931348623157e308]
+  let levels = [0.5, -0.5, 2.5e38, -2.5e38, 3.4028234663852886e38]
   let level_graph = () => {
     let level = @graph.DspNode::constant(levels[gen.next(levels.length())])
     if stereo {

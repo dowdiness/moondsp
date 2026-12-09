@@ -64,7 +64,7 @@ test "external DSL lowering contract: generated graph compiles with bindings" {
     is None,
   )
   compiled.process(context)
-  assert_true(compiled.left().all(fn(sample) { @moondsp.is_finite(sample) }))
+  assert_true(compiled.left().all(fn(sample) { sample.is_finite() }))
 }
 
 ///|
