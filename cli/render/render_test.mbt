@@ -346,6 +346,47 @@ test "regression: repeat song with section end past transport clamps instead of 
 }
 
 ///|
+test "prop: layer reports match independent solo songs without changing the mix" {
+  let bank = @bank.files()
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let hits = 1 + (seed % 4).reinterpret_as_int()
+      let drum = "s(\"bd*\{hits}\")"
+      let song = (first : String, second : String) => {
+        "song(bpm(480),section(\"a\",1,\{first}),section(\"b\",1,\{second}),part(\"p\",\"a\"),part(\"q\",\"b\"))"
+      }
+      for inline in [false, true] {
+        let extra = if inline { "s(\"hh\").gain(0.00001)" } else { "silence()" }
+        let mix = "let kick = \{drum};\nlet muted = silence();\n" +
+          song("kick", "stack(muted,\{extra})")
+        let report = rendered(mix, bank, layers=true)
+        let plain = rendered(mix, bank)
+        assert_eq(report.samples[:], plain.samples[:])
+        @debug.assert_eq(report.stats, plain.stats)
+        @debug.assert_eq(report.sections, plain.sections)
+        let solos = [
+          ("kick", song(drum, extra)),
+          ("muted", song("silence()", extra)),
+        ]
+        if inline {
+          solos.push(("(rest)", song("silence()", extra)))
+        }
+        assert_eq(report.layers.length(), solos.length())
+        for i, solo in solos {
+          let (name, source) = solo
+          let expected = rendered(source, bank)
+          let layer = report.layers[i]
+          assert_eq(layer.name, name)
+          @debug.assert_eq(layer.stats, expected.stats)
+          @debug.assert_eq(layer.sections, expected.sections.map(s => s.stats))
+        }
+      }
+    },
+    max_success=3,
+  )
+}
+
+///|
 test "render with layers reports group let declarations and active-part layer density in text" {
   let bank = @bank.files()
   let source =
