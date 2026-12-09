@@ -4,6 +4,15 @@ import { buildParser } from "@lezer/generator";
 import { EditorState } from "@codemirror/state";
 import { applySoundEdit, findSoundTarget, targetSoundName } from "../src/sound-edit";
 import { parseSoundCatalog } from "../src/sound-catalog";
+import {
+  beginAudition,
+  clearAudition,
+  createBrowserModel,
+  endAudition,
+  navigateSound,
+  projectSoundRows,
+  selectFilter,
+} from "../src/sound-browser-model";
 import { readCode, replaceCode } from "./editor-helpers";
 
 const parser = buildParser(readFileSync(new URL("../src/lang/minilive.grammar", import.meta.url), "utf8"));
@@ -24,6 +33,24 @@ function applyEditToDoc(doc: string, sound: string): string {
   const edit = applySoundEdit(target!, sound);
   return state.update({ changes: edit.changes }).state.doc.toString();
 }
+
+const TEST_VOCAB = {
+  instruments: {
+    default: { name: "triangle", description: "soft triangle tone" },
+    others: [
+      { name: "bass", description: "bass line" },
+      { name: "pad", description: "slow-swelling pad" },
+    ],
+  },
+  samples: [
+    { name: "piano_c4", description: "piano C4" },
+    { name: "ping", description: "ping" },
+    { name: "burst", description: "burst" },
+  ],
+  drums: [{ name: "bd", description: "bass drum" }],
+  signals: [],
+  calls: [],
+} as const;
 
 test("findSoundTarget and applySoundEdit append or replace .s() on note and chord phrases", () => {
   expect(applyEditToDoc('note("C4 |E4")', "bass")).toBe('note("C4 E4").s("bass")');
@@ -54,23 +81,7 @@ test("findSoundTarget returns null on drum phrases or blank lines", () => {
 });
 
 test("parseSoundCatalog resolves audition plans and applicability from vocabulary", () => {
-  const catalog = parseSoundCatalog({
-    instruments: {
-      default: { name: "triangle", description: "soft triangle tone" },
-      others: [
-        { name: "bass", description: "bass line" },
-        { name: "pad", description: "slow-swelling pad" },
-      ],
-    },
-    samples: [
-      { name: "piano_c4", description: "piano C4" },
-      { name: "ping", description: "ping" },
-      { name: "burst", description: "burst" },
-    ],
-    drums: [{ name: "bd", description: "bass drum" }],
-    signals: [],
-    calls: [],
-  });
+  const catalog = parseSoundCatalog(TEST_VOCAB, new Set(["piano_c4"]));
 
   expect(catalog.defaultInstrument).toBe("triangle");
   const byName = new Map(catalog.sounds.map(s => [s.name, s]));
@@ -102,6 +113,38 @@ test("parseSoundCatalog resolves audition plans and applicability from vocabular
     kind: "preview-only",
     audition: { kind: "synthesized", score: 'bpm(120); s("bd")' },
   });
+});
+
+test("sound-browser-model transitions filter, selection, preview, and keyboard navigation purely", () => {
+  const catalog = parseSoundCatalog(TEST_VOCAB, new Set(["piano_c4"]));
+  const state = stateAt('note("|C4")');
+  const target = findSoundTarget(state, parser.parse(state.doc.toString()));
+  let model = createBrowserModel(catalog, target);
+
+  // Initial model has no selected row, while the default instrument is marked applied.
+  const initialRows = projectSoundRows(model);
+  expect(initialRows.every(r => !r.selected && !r.previewing)).toBe(true);
+  expect(initialRows.find(r => r.sound.name === "triangle")?.applied).toBe(true);
+
+  // Filtering narrows visible rows and keeps keyboard navigation within visible items.
+  model = selectFilter(model, "sample");
+  const visible = projectSoundRows(model).filter(r => r.visible).map(r => r.sound.name);
+  expect(visible).toEqual(["piano_c4", "ping", "burst"]);
+
+  const firstNav = navigateSound(model, "ArrowDown", null)!;
+  expect(firstNav.sound.name).toBe("piano_c4");
+  const nextNav = navigateSound(firstNav.model, "ArrowDown", "piano_c4")!;
+  expect(nextNav.sound.name).toBe("ping");
+  const endNav = navigateSound(nextNav.model, "End", "ping")!;
+  expect(endNav.sound.name).toBe("burst");
+  const prevNav = navigateSound(endNav.model, "ArrowUp", "burst")!;
+  expect(prevNav.sound.name).toBe("ping");
+
+  // Stale endAudition for a previous sound does not clear a newer preview.
+  model = beginAudition(prevNav.model, "burst");
+  expect(endAudition(model, "ping").previewingName).toBe("burst");
+  expect(endAudition(model, "burst").previewingName).toBeNull();
+  expect(clearAudition(model)).toMatchObject({ selectedName: null, previewingName: null });
 });
 
 test("sound browser lists voices, samples, and drums, applies .s(), and Undo restores the score", async ({ page }) => {

@@ -10,12 +10,8 @@ const RECORDINGS = [
   "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5",
 ];
 
-const RECORDED_SET = new Set(RECORDINGS);
-
-/** Whether `name` is backed by a recorded `/samples/vcsl/<name>.flac` asset. */
-export function hasRecordedSample(name) {
-  return RECORDED_SET.has(name);
-}
+/** Set of sample names backed by `/samples/vcsl/<name>.flac` assets. */
+export const RECORDED_SAMPLES = new Set(RECORDINGS);
 
 /** Fetches and decodes one recorded sample into an `AudioBuffer` in `ctx`. */
 export async function decodeRecordedSample(ctx, name, signal) {

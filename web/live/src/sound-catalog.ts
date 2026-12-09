@@ -1,5 +1,4 @@
 import type { Term, Vocabulary } from "./authoring";
-import { hasRecordedSample } from "../../sample-bank.js";
 
 export type SoundCategory = "instrument" | "sample" | "drum";
 
@@ -54,8 +53,8 @@ function parseInstrument(term: Term): CatalogSound {
   };
 }
 
-function parseSample(term: Term): CatalogSound {
-  const audition: AuditionPlan = hasRecordedSample(term.name)
+function parseSample(term: Term, recordedSamples: ReadonlySet<string>): CatalogSound {
+  const audition: AuditionPlan = recordedSamples.has(term.name)
     ? { kind: "recorded", cacheKey: `recorded:${term.name}`, name: term.name }
     : { kind: "synthesized", cacheKey: `sample:${term.name}`, score: `bpm(120); s("${term.name}")` };
   return {
@@ -81,14 +80,20 @@ function parseDrum(term: Term): CatalogSound {
   };
 }
 
-/** Parses the authoring `Vocabulary` once into typed catalog entries with resolved audition plans. */
-export function parseSoundCatalog(vocab: Vocabulary): SoundCatalog {
+/**
+ * Parses the authoring `Vocabulary` once into typed catalog entries with
+ * resolved audition plans, given the set of externally recorded sample names.
+ */
+export function parseSoundCatalog(
+  vocab: Vocabulary,
+  recordedSamples: ReadonlySet<string>,
+): SoundCatalog {
   return {
     defaultInstrument: vocab.instruments.default.name,
     sounds: [
       parseInstrument(vocab.instruments.default),
       ...vocab.instruments.others.map(parseInstrument),
-      ...vocab.samples.map(parseSample),
+      ...vocab.samples.map(term => parseSample(term, recordedSamples)),
       ...vocab.drums.map(parseDrum),
     ],
   };
