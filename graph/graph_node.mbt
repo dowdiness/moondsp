@@ -1,17 +1,14 @@
 ///|
 /// A graph node whose inputs name other nodes. Only `GraphDocument::of`
 /// checks the names.
-pub struct DspNode {
+pub struct Node {
   priv node : @model.DspNode[String]
 }
 
 ///|
 /// Raise `InvalidParamValue` for the first parameter of this node, named
 /// `name`, outside its domain at every sample rate.
-fn DspNode::check_params(
-  self : DspNode,
-  name : String,
-) -> Unit raise GraphDocumentError {
+fn Node::check_params(self : Node, name : String) -> Unit raise PatchError {
   if @model.invalid_param(self.node) is Some((param, value)) {
     raise InvalidParamValue(name, param, value)
   }
@@ -19,50 +16,50 @@ fn DspNode::check_params(
 
 ///|
 /// Structural equality for authoring graph nodes.
-pub impl Eq for DspNode with fn equal(self, other) {
+pub impl Eq for Node with fn equal(self, other) {
   self.node == other.node
 }
 
 ///|
-pub extend DspNode with Eq::{not_equal, equal}
+pub extend Node with Eq::{not_equal, equal}
 
 ///|
-pub fn DspNode::kind(self : DspNode) -> DspNodeKind {
+pub fn Node::kind(self : Node) -> NodeKind {
   self.node.kind()
 }
 
 ///|
 /// The names of the node's inputs, in input order.
-pub fn DspNode::inputs(self : DspNode) -> Array[String] {
+pub fn Node::inputs(self : Node) -> Array[String] {
   self.node.inputs()
 }
 
 ///|
 /// Create a constant-value node.
-pub fn DspNode::constant(value : Double) -> DspNode {
+pub fn Node::constant(value : Double) -> Node {
   { node: @model.DspNode::constant(value), }
 }
 
 ///|
 /// Create an oscillator node with a fixed frequency.
-pub fn DspNode::oscillator(waveform : Waveform, freq : Double) -> DspNode {
+pub fn Node::oscillator(waveform : Waveform, freq : Double) -> Node {
   { node: @model.DspNode::oscillator(waveform, freq), }
 }
 
 ///|
 /// Create an oscillator node that reads its frequency from node `input` and,
 /// when given, its phase offset from node `phase`.
-pub fn DspNode::oscillator_from(
+pub fn Node::oscillator_from(
   input : String,
   waveform : Waveform,
   phase? : String,
-) -> DspNode {
+) -> Node {
   { node: @model.DspNode::oscillator_from(input, waveform, phase?), }
 }
 
 ///|
 /// Create a white-noise source node.
-pub fn DspNode::noise(seed : UInt32) -> DspNode {
+pub fn Node::noise(seed : UInt32) -> Node {
   { node: @model.DspNode::noise(seed), }
 }
 
@@ -71,13 +68,13 @@ pub fn DspNode::noise(seed : UInt32) -> DspNode {
 /// store at MIDI `pitch`, times `speed`, from `begin` to `end` as fractions
 /// of the waveform (ADR-0026). A voice reads `begin` and `end` once, when it
 /// starts its waveform.
-pub fn DspNode::sample_player(
+pub fn Node::sample_player(
   number~ : Double,
   pitch~ : Double,
   speed~ : Double,
   begin? : Double,
   end? : Double,
-) -> DspNode {
+) -> Node {
   {
     node: @model.DspNode::sample_player(number~, pitch~, speed~, begin?, end?),
   }
@@ -85,86 +82,86 @@ pub fn DspNode::sample_player(
 
 ///|
 /// Create an ADSR envelope source node; times are in seconds.
-pub fn DspNode::adsr(
+pub fn Node::adsr(
   attack~ : Double,
   decay~ : Double,
   sustain~ : Double,
   release~ : Double,
-) -> DspNode {
+) -> Node {
   { node: @model.DspNode::adsr(attack~, decay~, sustain~, release~), }
 }
 
 ///|
 /// Create a fixed-parameter biquad node from one upstream node.
-pub fn DspNode::biquad(
+pub fn Node::biquad(
   input~ : String,
   mode~ : BiquadMode,
   cutoff_hz~ : Double,
   q~ : Double,
-) -> DspNode {
+) -> Node {
   { node: @model.DspNode::biquad(input~, mode~, cutoff_hz~, q~), }
 }
 
 ///|
 /// Create a fixed-delay node from one upstream node; times are in seconds.
-pub fn DspNode::delay(
+pub fn Node::delay(
   input~ : String,
   max_delay~ : Double,
   delay? : Double,
   feedback? : Double,
-) -> DspNode {
+) -> Node {
   { node: @model.DspNode::delay(input~, max_delay~, delay?, feedback?), }
 }
 
 ///|
 /// Create an in-place gain node from one upstream node.
-pub fn DspNode::gain(input : String, amount : Double) -> DspNode {
+pub fn Node::gain(input : String, amount : Double) -> Node {
   { node: @model.DspNode::gain(input, amount), }
 }
 
 ///|
 /// Create a gain node with envelope modulation from two upstream nodes.
-pub fn DspNode::envelope_gain(
+pub fn Node::envelope_gain(
   input~ : String,
   envelope~ : String,
   amount~ : Double,
-) -> DspNode {
+) -> Node {
   { node: @model.DspNode::envelope_gain(input~, envelope~, amount~), }
 }
 
 ///|
 /// Create a sample-wise multiply node from two upstream nodes.
-pub fn DspNode::mul(left : String, right : String) -> DspNode {
+pub fn Node::mul(left : String, right : String) -> Node {
   { node: @model.DspNode::mul(left, right), }
 }
 
 ///|
 /// Create a mix node from two upstream nodes.
-pub fn DspNode::mix(left : String, right : String) -> DspNode {
+pub fn Node::mix(left : String, right : String) -> Node {
   { node: @model.DspNode::mix(left, right), }
 }
 
 ///|
 /// Create a clip node from one upstream node.
-pub fn DspNode::clip(input : String, threshold : Double) -> DspNode {
+pub fn Node::clip(input : String, threshold : Double) -> Node {
   { node: @model.DspNode::clip(input, threshold), }
 }
 
 ///|
 /// Mark the final output node, mono or stereo as its input is.
-pub fn DspNode::output(input : String) -> DspNode {
+pub fn Node::output(input : String) -> Node {
   { node: @model.DspNode::output(input), }
 }
 
 ///|
 /// Create a pan node: one mono upstream node, panned to stereo.
-pub fn DspNode::pan(input : String, position : Double) -> DspNode {
+pub fn Node::pan(input : String, position : Double) -> Node {
   { node: @model.DspNode::pan(input, position), }
 }
 
 ///|
 /// Create a fixed-policy stereo-to-mono fold-down node from one stereo
 /// upstream node.
-pub fn DspNode::stereo_mixdown(input : String) -> DspNode {
+pub fn Node::stereo_mixdown(input : String) -> Node {
   { node: @model.DspNode::stereo_mixdown(input), }
 }

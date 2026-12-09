@@ -1,39 +1,12 @@
 ///|
-#derive(Debug, Eq)
-pub(all) suberror GraphDocumentError {
-  InvalidNodeId(String)
-  DuplicateNodeId(String)
-  /// The node named first reads an input, named second, that names no entry.
-  UnknownInput(String, String)
-  /// Edit `Int32` of a batch cannot apply.
-  Topology(Int32, GraphTopologyEditError)
-  /// The node's parameter value lies outside its domain at every sample rate.
-  InvalidParamValue(String, GraphParam, Double)
-}
-
-///|
-pub extend GraphDocumentError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend GraphDocumentError with Eq::{not_equal, equal}
-
-///|
-pub impl Show for GraphDocumentError with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend GraphDocumentError with Show::{to_string, output}
-
-///|
 /// Named graph nodes: the authoring exchange type. Every name is a valid id
 /// and names one node; every input names a node of the document. A name an
 /// edit removed is retired and never names a new node.
-pub struct GraphDocument {
-  priv revision : @identity.Revision
+priv struct GraphDocument {
+  revision : @identity.Revision
   /// Each node by its name, in authoring order.
-  priv entries : Map[String, @model.DspNode[String]]
-  priv retired : Map[String, Bool]
+  entries : Map[String, @model.DspNode[String]]
+  retired : Map[String, Bool]
 }
 
 ///|
@@ -60,9 +33,9 @@ fn unknown_input(
 /// valid id and new, then that each node's parameters lie in their domains
 /// and every input names an entry. An input may name a later entry (a
 /// feedback edge).
-pub fn GraphDocument::of(
-  entries : Array[(String, DspNode)],
-) -> GraphDocument raise GraphDocumentError {
+fn GraphDocument::of(
+  entries : Array[(String, Node)],
+) -> GraphDocument raise PatchError {
   let named : Map[String, @model.DspNode[String]] = Map(
     [],
     capacity=entries.length(),
@@ -84,41 +57,38 @@ pub fn GraphDocument::of(
 }
 
 ///|
-pub fn GraphDocument::revision(self : GraphDocument) -> @identity.Revision {
+fn GraphDocument::revision(self : GraphDocument) -> @identity.Revision {
   self.revision
 }
 
 ///|
-pub fn GraphDocument::length(self : GraphDocument) -> Int32 {
+fn GraphDocument::length(self : GraphDocument) -> Int32 {
   self.entries.length()
 }
 
 ///|
 /// Each node with its name, in authoring order.
-pub fn GraphDocument::entries(self : GraphDocument) -> Array[(String, DspNode)] {
+fn GraphDocument::entries(self : GraphDocument) -> Array[(String, Node)] {
   self.entries
   .iter()
-  .map(entry => (entry.0, DspNode::{ node: entry.1, }))
+  .map(entry => (entry.0, Node::{ node: entry.1, }))
   .to_array()
 }
 
 ///|
 /// The node named `name`.
-pub fn GraphDocument::node(self : GraphDocument, name : String) -> DspNode? {
+fn GraphDocument::node(self : GraphDocument, name : String) -> Node? {
   self.entries.get(name).map(node => { node, })
 }
 
 ///|
-pub fn GraphDocument::contains_node(
-  self : GraphDocument,
-  name : String,
-) -> Bool {
+fn GraphDocument::contains_node(self : GraphDocument, name : String) -> Bool {
   self.entries.contains(name)
 }
 
 ///|
 /// Did an edit remove a node named `name`?
-pub fn GraphDocument::contains_retired_node(
+fn GraphDocument::contains_retired_node(
   self : GraphDocument,
   name : String,
 ) -> Bool {
@@ -127,10 +97,10 @@ pub fn GraphDocument::contains_retired_node(
 
 ///|
 /// The document after `edits`, applied in order, as the next revision.
-pub fn GraphDocument::edit(
+fn GraphDocument::edit(
   self : GraphDocument,
   edits : Array[PatchEdit],
-) -> GraphDocument raise GraphDocumentError {
+) -> GraphDocument raise PatchError {
   self.apply([], edits)
 }
 
@@ -141,9 +111,9 @@ pub fn GraphDocument::edit(
 /// its parameter's domain.
 fn GraphDocument::apply(
   self : GraphDocument,
-  params : Array[(String, GraphParam, Double)],
+  params : Array[(String, NodeParam, Double)],
   edits : Array[PatchEdit],
-) -> GraphDocument raise GraphDocumentError {
+) -> GraphDocument raise PatchError {
   let entries = self.entries.copy()
   let retired = self.retired.copy()
   for entry in params {

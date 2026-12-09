@@ -8,21 +8,21 @@ priv struct BenchExternalAuthoringFixture {
   name : String
   /// The output's channel count, which every compile requires.
   channels : Channels
-  nodes : Array[(String, DspNode)]
+  nodes : Array[(String, Node)]
   control_keys : Array[String]
   control_nodes : Array[String]
-  control_params : Array[GraphParam]
+  control_params : Array[NodeParam]
   /// The node `shape_rewired` replaces, and the node with a rewired input.
   shape_rewire_target : String
-  shape_rewired : DspNode
+  shape_rewired : Node
 }
 
 ///|
 priv struct BenchExternalFixtureBuilder {
-  nodes : Array[(String, DspNode)]
+  nodes : Array[(String, Node)]
   control_keys : Array[String]
   control_nodes : Array[String]
-  control_params : Array[GraphParam]
+  control_params : Array[NodeParam]
 }
 
 ///|
@@ -42,7 +42,7 @@ fn BenchExternalFixtureBuilder::BenchExternalFixtureBuilder(
 /// Add `node`, named after its position; returns its name.
 fn BenchExternalFixtureBuilder::push_node(
   self : BenchExternalFixtureBuilder,
-  node : DspNode,
+  node : Node,
 ) -> String {
   let name = "bench:node:\{self.nodes.length()}"
   self.nodes.push((name, node))
@@ -54,7 +54,7 @@ fn BenchExternalFixtureBuilder::push_control(
   self : BenchExternalFixtureBuilder,
   key : String,
   node : String,
-  param : GraphParam,
+  param : NodeParam,
 ) -> Unit {
   self.control_keys.push(key)
   self.control_nodes.push(node)
@@ -67,7 +67,7 @@ fn BenchExternalFixtureBuilder::finish(
   name : String,
   channels : Channels,
   shape_rewire_target : String,
-  shape_rewired : DspNode,
+  shape_rewired : Node,
 ) -> BenchExternalAuthoringFixture {
   {
     name,
@@ -90,33 +90,31 @@ fn build_bench_external_authoring_fixture(
     node_capacity=stage_count + 2,
     control_capacity=stage_count,
   )
-  let mut previous = builder.push_node(
-    DspNode::oscillator(Waveform::Saw, 220.0),
-  )
-  let mut rewired = DspNode::output(previous)
+  let mut previous = builder.push_node(Node::oscillator(Waveform::Saw, 220.0))
+  let mut rewired = Node::output(previous)
   for stage in 0..<stage_count {
     let (stage_node, param) = match stage % 3 {
-      0 => (input => DspNode::gain(input, 0.7), GraphParam::Amount)
+      0 => (input => Node::gain(input, 0.7), NodeParam::Gain)
       1 =>
         (
           input => {
-            DspNode::biquad(
+            Node::biquad(
               input~,
               mode=BiquadMode::LowPass,
               cutoff_hz=900.0 + stage.to_double(),
               q=0.707,
             )
           },
-          GraphParam::Cutoff,
+          NodeParam::Cutoff,
         )
-      _ => (input => DspNode::clip(input, 0.9), GraphParam::Threshold)
+      _ => (input => Node::clip(input, 0.9), NodeParam::Threshold)
     }
     let stage_name = builder.push_node(stage_node(previous))
     builder.push_control("p:\{stage}", stage_name, param)
     rewired = stage_node("bench:node:0")
     previous = stage_name
   }
-  ignore(builder.push_node(DspNode::output(previous)))
+  ignore(builder.push_node(Node::output(previous)))
   builder.finish(name, Channels::Mono, previous, rewired)
 }
 
@@ -135,11 +133,11 @@ fn build_bench_external_branch_fanout_fixture() -> BenchExternalAuthoringFixture
     node_capacity=11,
     control_capacity=6,
   )
-  let osc = builder.push_node(DspNode::oscillator(Waveform::Saw, 220.0))
-  let pre_gain = builder.push_node(DspNode::gain(osc, 0.72))
-  builder.push_control("branch:pre_gain", pre_gain, Amount)
+  let osc = builder.push_node(Node::oscillator(Waveform::Saw, 220.0))
+  let pre_gain = builder.push_node(Node::gain(osc, 0.72))
+  builder.push_control("branch:pre_gain", pre_gain, Gain)
   let branch_filter = builder.push_node(
-    DspNode::biquad(
+    Node::biquad(
       input=pre_gain,
       mode=BiquadMode::LowPass,
       cutoff_hz=1400.0,
@@ -147,30 +145,25 @@ fn build_bench_external_branch_fanout_fixture() -> BenchExternalAuthoringFixture
     ),
   )
   builder.push_control("branch:filter_cutoff", branch_filter, Cutoff)
-  let filter_gain = builder.push_node(DspNode::gain(branch_filter, 0.55))
-  builder.push_control("branch:filter_gain", filter_gain, Amount)
+  let filter_gain = builder.push_node(Node::gain(branch_filter, 0.55))
+  builder.push_control("branch:filter_gain", filter_gain, Gain)
   let branch_delay = builder.push_node(
-    DspNode::delay(input=pre_gain, max_delay=0.1, delay=0.01875, feedback=0.22),
+    Node::delay(input=pre_gain, max_delay=0.1, delay=0.01875, feedback=0.22),
   )
   builder.push_control("branch:delay_feedback", branch_delay, Feedback)
-  let delayed_clip = builder.push_node(DspNode::clip(branch_delay, 0.85))
+  let delayed_clip = builder.push_node(Node::clip(branch_delay, 0.85))
   builder.push_control("branch:delay_clip", delayed_clip, Threshold)
-  let noise = builder.push_node(DspNode::noise(91U))
-  let noise_gain = builder.push_node(DspNode::gain(noise, 0.16))
-  builder.push_control("branch:noise_gain", noise_gain, Amount)
-  let wet_mix = builder.push_node(DspNode::mix(filter_gain, delayed_clip))
-  let final_mix = builder.push_node(DspNode::mix(wet_mix, noise_gain))
-  ignore(builder.push_node(DspNode::output(final_mix)))
+  let noise = builder.push_node(Node::noise(91U))
+  let noise_gain = builder.push_node(Node::gain(noise, 0.16))
+  builder.push_control("branch:noise_gain", noise_gain, Gain)
+  let wet_mix = builder.push_node(Node::mix(filter_gain, delayed_clip))
+  let final_mix = builder.push_node(Node::mix(wet_mix, noise_gain))
+  ignore(builder.push_node(Node::output(final_mix)))
   builder.finish(
     "branch_fanout_11_nodes",
     Channels::Mono,
     branch_filter,
-    DspNode::biquad(
-      input=osc,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=1400.0,
-      q=0.707,
-    ),
+    Node::biquad(input=osc, mode=BiquadMode::LowPass, cutoff_hz=1400.0, q=0.707),
   )
 }
 
@@ -180,15 +173,15 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
     node_capacity=17,
     control_capacity=8,
   )
-  let osc_a = builder.push_node(DspNode::oscillator(Waveform::Saw, 110.0))
-  let gain_a = builder.push_node(DspNode::gain(osc_a, 0.45))
-  builder.push_control("mix:a_gain", gain_a, Amount)
-  let osc_b = builder.push_node(DspNode::oscillator(Waveform::Square, 220.0))
-  let gain_b = builder.push_node(DspNode::gain(osc_b, 0.32))
-  builder.push_control("mix:b_gain", gain_b, Amount)
-  let noise = builder.push_node(DspNode::noise(123U))
+  let osc_a = builder.push_node(Node::oscillator(Waveform::Saw, 110.0))
+  let gain_a = builder.push_node(Node::gain(osc_a, 0.45))
+  builder.push_control("mix:a_gain", gain_a, Gain)
+  let osc_b = builder.push_node(Node::oscillator(Waveform::Square, 220.0))
+  let gain_b = builder.push_node(Node::gain(osc_b, 0.32))
+  builder.push_control("mix:b_gain", gain_b, Gain)
+  let noise = builder.push_node(Node::noise(123U))
   let noise_filter = builder.push_node(
-    DspNode::biquad(
+    Node::biquad(
       input=noise,
       mode=BiquadMode::HighPass,
       cutoff_hz=1800.0,
@@ -196,16 +189,16 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
     ),
   )
   builder.push_control("mix:noise_filter", noise_filter, Cutoff)
-  let noise_gain = builder.push_node(DspNode::gain(noise_filter, 0.18))
-  builder.push_control("mix:noise_gain", noise_gain, Amount)
-  let osc_c = builder.push_node(DspNode::oscillator(Waveform::Triangle, 330.0))
-  let clipped_c = builder.push_node(DspNode::clip(osc_c, 0.7))
+  let noise_gain = builder.push_node(Node::gain(noise_filter, 0.18))
+  builder.push_control("mix:noise_gain", noise_gain, Gain)
+  let osc_c = builder.push_node(Node::oscillator(Waveform::Triangle, 330.0))
+  let clipped_c = builder.push_node(Node::clip(osc_c, 0.7))
   builder.push_control("mix:c_clip", clipped_c, Threshold)
-  let mix_ab = builder.push_node(DspNode::mix(gain_a, gain_b))
-  let mix_noise_c = builder.push_node(DspNode::mix(noise_gain, clipped_c))
-  let bus_mix = builder.push_node(DspNode::mix(mix_ab, mix_noise_c))
+  let mix_ab = builder.push_node(Node::mix(gain_a, gain_b))
+  let mix_noise_c = builder.push_node(Node::mix(noise_gain, clipped_c))
+  let bus_mix = builder.push_node(Node::mix(mix_ab, mix_noise_c))
   let bus_filter = builder.push_node(
-    DspNode::biquad(
+    Node::biquad(
       input=bus_mix,
       mode=BiquadMode::LowPass,
       cutoff_hz=2400.0,
@@ -214,23 +207,18 @@ fn build_bench_external_mix_bus_fixture() -> BenchExternalAuthoringFixture {
   )
   builder.push_control("mix:bus_filter", bus_filter, Cutoff)
   let bus_delay = builder.push_node(
-    DspNode::delay(
-      input=bus_filter,
-      max_delay=0.15,
-      delay=0.0375,
-      feedback=0.18,
-    ),
+    Node::delay(input=bus_filter, max_delay=0.15, delay=0.0375, feedback=0.18),
   )
   builder.push_control("mix:bus_delay", bus_delay, Feedback)
-  let wet_bus = builder.push_node(DspNode::mix(bus_mix, bus_delay))
-  let limited = builder.push_node(DspNode::clip(wet_bus, 0.92))
+  let wet_bus = builder.push_node(Node::mix(bus_mix, bus_delay))
+  let limited = builder.push_node(Node::clip(wet_bus, 0.92))
   builder.push_control("mix:limiter", limited, Threshold)
-  ignore(builder.push_node(DspNode::output(limited)))
+  ignore(builder.push_node(Node::output(limited)))
   builder.finish(
     "mix_bus_17_nodes",
     Channels::Mono,
     bus_filter,
-    DspNode::biquad(
+    Node::biquad(
       input=mix_ab,
       mode=BiquadMode::LowPass,
       cutoff_hz=2400.0,
@@ -245,53 +233,43 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
     node_capacity=15,
     control_capacity=9,
   )
-  let osc = builder.push_node(DspNode::oscillator(Waveform::Saw, 196.0))
+  let osc = builder.push_node(Node::oscillator(Waveform::Saw, 196.0))
   let filter = builder.push_node(
-    DspNode::biquad(
-      input=osc,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=1600.0,
-      q=0.707,
-    ),
+    Node::biquad(input=osc, mode=BiquadMode::LowPass, cutoff_hz=1600.0, q=0.707),
   )
   builder.push_control("stereo:filter", filter, Cutoff)
-  let voice_gain = builder.push_node(DspNode::gain(filter, 0.6))
-  builder.push_control("stereo:voice_gain", voice_gain, Amount)
-  let noise = builder.push_node(DspNode::noise(321U))
-  let noise_gain = builder.push_node(DspNode::gain(noise, 0.08))
-  builder.push_control("stereo:noise_gain", noise_gain, Amount)
-  let dry_mix = builder.push_node(DspNode::mix(voice_gain, noise_gain))
+  let voice_gain = builder.push_node(Node::gain(filter, 0.6))
+  builder.push_control("stereo:voice_gain", voice_gain, Gain)
+  let noise = builder.push_node(Node::noise(321U))
+  let noise_gain = builder.push_node(Node::gain(noise, 0.08))
+  builder.push_control("stereo:noise_gain", noise_gain, Gain)
+  let dry_mix = builder.push_node(Node::mix(voice_gain, noise_gain))
   let mono_delay = builder.push_node(
-    DspNode::delay(input=dry_mix, max_delay=0.1, delay=0.025, feedback=0.15),
+    Node::delay(input=dry_mix, max_delay=0.1, delay=0.025, feedback=0.15),
   )
   builder.push_control("stereo:mono_delay", mono_delay, Feedback)
-  let wet_mix = builder.push_node(DspNode::mix(dry_mix, mono_delay))
-  let clipped = builder.push_node(DspNode::clip(wet_mix, 0.88))
+  let wet_mix = builder.push_node(Node::mix(dry_mix, mono_delay))
+  let clipped = builder.push_node(Node::clip(wet_mix, 0.88))
   builder.push_control("stereo:mono_clip", clipped, Threshold)
-  let pan = builder.push_node(DspNode::pan(clipped, -0.2))
+  let pan = builder.push_node(Node::pan(clipped, -0.2))
   builder.push_control("stereo:pan", pan, Position)
   let stereo_filter = builder.push_node(
-    DspNode::biquad(
-      input=pan,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=2600.0,
-      q=0.707,
-    ),
+    Node::biquad(input=pan, mode=BiquadMode::LowPass, cutoff_hz=2600.0, q=0.707),
   )
   builder.push_control("stereo:stereo_filter", stereo_filter, Cutoff)
   let stereo_delay = builder.push_node(
-    DspNode::delay(input=stereo_filter, max_delay=0.2, delay=0.05, feedback=0.2),
+    Node::delay(input=stereo_filter, max_delay=0.2, delay=0.05, feedback=0.2),
   )
   builder.push_control("stereo:stereo_delay", stereo_delay, Feedback)
-  let stereo_gain = builder.push_node(DspNode::gain(stereo_delay, 0.8))
-  builder.push_control("stereo:stereo_gain", stereo_gain, Amount)
-  let stereo_clip = builder.push_node(DspNode::clip(stereo_gain, 0.92))
-  let stereo_output = builder.push_node(DspNode::output(stereo_clip))
+  let stereo_gain = builder.push_node(Node::gain(stereo_delay, 0.8))
+  builder.push_control("stereo:stereo_gain", stereo_gain, Gain)
+  let stereo_clip = builder.push_node(Node::clip(stereo_gain, 0.92))
+  let stereo_output = builder.push_node(Node::output(stereo_clip))
   builder.finish(
     "terminal_stereo_15_nodes",
     Channels::Stereo,
     stereo_output,
-    DspNode::output(stereo_gain),
+    Node::output(stereo_gain),
   )
 }
 
@@ -300,29 +278,24 @@ fn build_bench_external_terminal_stereo_fixture() -> BenchExternalAuthoringFixtu
 /// `mix(filter, gain)` input gives the compiler a safe feedback edge to route.
 fn build_bench_external_feedback_loop_fixture() -> BenchExternalAuthoringFixture {
   let builder = BenchExternalFixtureBuilder(node_capacity=6, control_capacity=3)
-  let osc = builder.push_node(DspNode::oscillator(Waveform::Saw, 440.0))
+  let osc = builder.push_node(Node::oscillator(Waveform::Saw, 440.0))
   let filter = builder.push_node(
-    DspNode::biquad(
-      input=osc,
-      mode=BiquadMode::LowPass,
-      cutoff_hz=1000.0,
-      q=0.707,
-    ),
+    Node::biquad(input=osc, mode=BiquadMode::LowPass, cutoff_hz=1000.0, q=0.707),
   )
   builder.push_control("feedback:filter", filter, Cutoff)
-  let loop_mix = builder.push_node(DspNode::mix(filter, "bench:node:4"))
+  let loop_mix = builder.push_node(Node::mix(filter, "bench:node:4"))
   let delay = builder.push_node(
-    DspNode::delay(input=loop_mix, max_delay=0.1, delay=0.05, feedback=0.0),
+    Node::delay(input=loop_mix, max_delay=0.1, delay=0.05, feedback=0.0),
   )
   builder.push_control("feedback:delay_feedback", delay, Feedback)
-  let gain = builder.push_node(DspNode::gain(delay, 0.5))
-  builder.push_control("feedback:return_gain", gain, Amount)
-  let output = builder.push_node(DspNode::output(gain))
+  let gain = builder.push_node(Node::gain(delay, 0.5))
+  builder.push_control("feedback:return_gain", gain, Gain)
+  let output = builder.push_node(Node::output(gain))
   builder.finish(
     "feedback_loop_6_nodes",
     Channels::Mono,
     output,
-    DspNode::output(delay),
+    Node::output(delay),
   )
 }
 
@@ -344,7 +317,7 @@ fn bench_external_doc(fixture : BenchExternalAuthoringFixture) -> GraphDocument 
 }
 
 ///|
-fn bench_external_document(nodes : Array[(String, DspNode)]) -> GraphDocument {
+fn bench_external_document(nodes : Array[(String, Node)]) -> GraphDocument {
   GraphDocument::of(nodes) catch {
     error => abort("expected generated graph doc, got \{error}")
   }
@@ -364,9 +337,9 @@ fn bench_external_edit(
 ///|
 fn bench_external_bindings(
   fixture : BenchExternalAuthoringFixture,
-) -> Array[ControlBinding[String]] {
+) -> Array[Binding[String]] {
   Array::makei(fixture.control_keys.length(), i => {
-    ControlBinding::graph(
+    Binding::param(
       key=fixture.control_keys[i],
       node=fixture.control_nodes[i],
       param=fixture.control_params[i],
@@ -418,7 +391,7 @@ fn bench_external_replace_roundtrip(
   let (target, original) = fixture.nodes[1]
   let replaced = bench_external_edit(
     doc,
-    [Replace(target, DspNode::gain(fixture.nodes[0].0, 0.55))],
+    [Replace(target, Node::gain(fixture.nodes[0].0, 0.55))],
     "replace edit",
   )
   bench_external_edit(
@@ -438,8 +411,8 @@ fn bench_external_add_roundtrip(
   let added = bench_external_edit(
     doc,
     [
-      Add(inserted, DspNode::gain(bench_external_name(fixture, 2), 0.8)),
-      Replace(output, DspNode::output(inserted)),
+      Add(inserted, Node::gain(bench_external_name(fixture, 2), 0.8)),
+      Replace(output, Node::output(inserted)),
     ],
     "insert edit",
   )
@@ -457,7 +430,7 @@ fn bench_external_remove_roundtrip(
   let restored = "bench:inserted:restore"
   bench_external_edit(
     removed,
-    [Add(restored, node), Replace(output, DspNode::output(restored))],
+    [Add(restored, node), Replace(output, Node::output(restored))],
     "remove roundtrip",
   )
 }
@@ -561,9 +534,7 @@ fn bench_expect_applied(status : ControlStatus) -> Unit {
 ///|
 fn bench_external_control_binding_rejection(
   b : @bench.T,
-  make_bindings : (BenchExternalAuthoringFixture) -> Array[
-    ControlBinding[String],
-  ],
+  make_bindings : (BenchExternalAuthoringFixture) -> Array[Binding[String]],
   label : String,
 ) -> Unit {
   for fixture in bench_external_authoring_fixtures() {
@@ -606,8 +577,8 @@ fn bench_external_compile_result_rejection(
 ///|
 fn bench_external_bindings_with(
   fixture : BenchExternalAuthoringFixture,
-  binding : ControlBinding[String],
-) -> Array[ControlBinding[String]] {
+  binding : Binding[String],
+) -> Array[Binding[String]] {
   let bindings = bench_external_bindings(fixture)
   bindings.push(binding)
   bindings
@@ -616,13 +587,13 @@ fn bench_external_bindings_with(
 ///|
 fn bench_external_unknown_node_bindings(
   fixture : BenchExternalAuthoringFixture,
-) -> Array[ControlBinding[String]] {
+) -> Array[Binding[String]] {
   bench_external_bindings_with(
     fixture,
-    ControlBinding::graph(
+    Binding::param(
       key="diagnostic:unknown-node",
       node="bench:missing",
-      param=GraphParam::Amount,
+      param=NodeParam::Gain,
     ),
   )
 }
@@ -630,13 +601,13 @@ fn bench_external_unknown_node_bindings(
 ///|
 fn bench_external_invalid_param_bindings(
   fixture : BenchExternalAuthoringFixture,
-) -> Array[ControlBinding[String]] {
+) -> Array[Binding[String]] {
   bench_external_bindings_with(
     fixture,
-    ControlBinding::graph(
+    Binding::param(
       key="diagnostic:invalid-param",
       node=fixture.nodes[1].0,
-      param=GraphParam::Cutoff,
+      param=NodeParam::Cutoff,
     ),
   )
 }
@@ -644,13 +615,13 @@ fn bench_external_invalid_param_bindings(
 ///|
 fn bench_external_duplicate_key_bindings(
   fixture : BenchExternalAuthoringFixture,
-) -> Array[ControlBinding[String]] {
+) -> Array[Binding[String]] {
   bench_external_bindings_with(
     fixture,
-    ControlBinding::graph(
+    Binding::param(
       key=fixture.control_keys[0],
       node=fixture.nodes[1].0,
-      param=GraphParam::Amount,
+      param=NodeParam::Gain,
     ),
   )
 }
@@ -676,7 +647,7 @@ fn bench_external_invalid_topology_edit() -> PatchEdit {
 
 ///|
 fn bench_external_valid_replace_edit(amount : Double) -> PatchEdit {
-  Replace("bench:node:1", DspNode::gain("bench:node:0", amount))
+  Replace("bench:node:1", Node::gain("bench:node:0", amount))
 }
 
 ///|
@@ -694,12 +665,12 @@ fn bench_external_recompile_rejected_topology_edit(
 ) -> PatchEdit {
   Replace(
     bench_external_name(fixture, 1),
-    DspNode::gain(bench_external_name(fixture, 2), 0.5),
+    Node::gain(bench_external_name(fixture, 2), 0.5),
   )
 }
 
 ///|
-fn bench_external_invalid_doc_edit(doc : GraphDocument) -> GraphDocumentError {
+fn bench_external_invalid_doc_edit(doc : GraphDocument) -> PatchError {
   try doc.edit([bench_external_invalid_topology_edit()]) catch {
     error => error
   } noraise {
@@ -721,9 +692,7 @@ fn bench_external_multiple_outputs_template(
   fixture : BenchExternalAuthoringFixture,
 ) -> AnalyzedGraph {
   let nodes = fixture.nodes.copy()
-  nodes.push(
-    ("bench:extra_out", DspNode::output(bench_external_name(fixture, 2))),
-  )
+  nodes.push(("bench:extra_out", Node::output(bench_external_name(fixture, 2))))
   AnalyzedGraph::analyze(bench_external_document(nodes))
 }
 
@@ -735,7 +704,7 @@ fn bench_external_invalid_param_template(
   let nodes = fixture.nodes.copy()
   nodes[1] = (
     nodes[1].0,
-    DspNode::biquad(
+    Node::biquad(
       input=nodes[0].0,
       mode=LowPass,
       cutoff_hz=BENCH_SAMPLE_RATE,
@@ -833,9 +802,10 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
       compiled.apply(bench_external_control_batch(slot, fixture, 0.02))
       is Applied,
     )
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      bench_external_bindings(fixture),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        bench_external_bindings(fixture),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -866,9 +836,10 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
         _ => true
       },
     )
-    let recompile_controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      ([] : Array[ControlBinding[String]]),
+    let recompile_controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        ([] : Array[Binding[String]]),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -1003,9 +974,10 @@ test "bench/external_control/apply_param_batch_topology_controller" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      bench_external_bindings(fixture),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        bench_external_bindings(fixture),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -1091,20 +1063,20 @@ test "bench/external_authoring/queue_prepared_hotswap_setup" (b : @bench.T) {
       [bench_external_valid_replace_edit(0.55)],
       "prepared hotswap edit",
     )
-    let compiled_a = AudioPatch::compile(
-      bench_external_template(doc, fixture),
-      ctx,
-    )
-    let compiled_b = AudioPatch::compile(
-      bench_external_template(edited_doc, fixture),
-      ctx,
-    )
+    let patch_a : Patch[String] = {
+      document: doc,
+      template: bench_external_template(doc, fixture),
+    }
+    let patch_b : Patch[String] = {
+      document: edited_doc,
+      template: bench_external_template(edited_doc, fixture),
+    }
     let use_b = Ref(false)
     b.bench(name=fixture.name, fn() {
-      let active = if use_b.val { compiled_b } else { compiled_a }
-      let next = if use_b.val { compiled_a } else { compiled_b }
+      let active = if use_b.val { patch_b } else { patch_a }
+      let next = if use_b.val { patch_a } else { patch_b }
       use_b.val = !use_b.val
-      let hs = try! LivePatch::from_audio(active, crossfade_samples=128)
+      let hs = try! LivePatch(active, ctx, crossfade_samples=128)
       try! hs.swap(next)
       b.keep(hs)
     })
@@ -1186,9 +1158,10 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      bench_external_bindings(fixture),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        bench_external_bindings(fixture),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -1237,9 +1210,10 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      bench_external_bindings(fixture),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        bench_external_bindings(fixture),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -1263,9 +1237,10 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit_batch" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      bench_external_bindings(fixture),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        bench_external_bindings(fixture),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -1289,9 +1264,10 @@ test "bench/external_authoring_diagnostics/queue_topology_recompile_rejected" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      ([] : Array[ControlBinding[String]]),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        ([] : Array[Binding[String]]),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -1315,9 +1291,10 @@ test "bench/external_authoring_diagnostics/queue_topology_pending_rejection" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      bench_external_bindings(fixture),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        bench_external_bindings(fixture),
+      ),
       ctx,
       crossfade_samples=128,
     )
@@ -1446,9 +1423,10 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
       0.02,
     )
     let use_b = Ref(false)
-    let controller = LivePatch::from_document(
-      bench_external_doc(fixture),
-      bench_external_bindings(fixture),
+    let controller = LivePatch(
+      try! Patch(bench_external_doc(fixture).entries()).with_controls(
+        bench_external_bindings(fixture),
+      ),
       ctx,
       crossfade_samples=128,
       channels=fixture.channels,
@@ -1516,21 +1494,24 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
     let doc = bench_external_doc(fixture)
     let edited_doc = bench_external_shape_rewire_doc(doc, fixture)
     let use_b = Ref(false)
-    let compiled_a = AudioPatch::compile(
-      bench_external_template(doc, fixture),
-      ctx,
-      channels=fixture.channels,
-    )
-    let compiled_b = AudioPatch::compile(
-      bench_external_template(edited_doc, fixture),
-      ctx,
-      channels=fixture.channels,
-    )
+    let patch_a : Patch[String] = {
+      document: doc,
+      template: bench_external_template(doc, fixture),
+    }
+    let patch_b : Patch[String] = {
+      document: edited_doc,
+      template: bench_external_template(edited_doc, fixture),
+    }
     b.bench(name=fixture.name, fn() {
-      let active = if use_b.val { compiled_b } else { compiled_a }
-      let next = if use_b.val { compiled_a } else { compiled_b }
+      let active = if use_b.val { patch_b } else { patch_a }
+      let next = if use_b.val { patch_a } else { patch_b }
       use_b.val = !use_b.val
-      let hs = try! LivePatch::from_audio(active, crossfade_samples=128)
+      let hs = try! LivePatch(
+        active,
+        ctx,
+        crossfade_samples=128,
+        channels=fixture.channels,
+      )
       try! hs.swap(next)
       b.keep(hs)
     })

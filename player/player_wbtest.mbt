@@ -2,15 +2,15 @@
 /// `graph` bound to the voice frame, `Note` on `pitch_node`'s `pitch_param`
 /// (MIDI to Hz), the gate of every envelope it reaches, and `controls`.
 fn note_template(
-  graph : @moondsp.AnalyzedGraph,
+  graph : @moondsp.Patch[Unit],
   pitch_node~ : String,
-  pitch_param~ : @moondsp.GraphParam,
-  controls~ : Array[@moondsp.ControlBinding[@moondsp.Control]] = [],
+  pitch_param~ : @moondsp.NodeParam,
+  controls~ : Array[@moondsp.Binding[@moondsp.Control]] = [],
   voices~ : Int32,
 ) -> NoteTemplate {
   let bindings = voice_frame_bindings()
   bindings.push(
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Note,
       node=pitch_node,
       param=pitch_param,
@@ -18,14 +18,14 @@ fn note_template(
     ),
   )
   for node in graph.adsr_nodes() {
-    bindings.push(@moondsp.ControlBinding::gate(key=Gate, node~))
+    bindings.push(@moondsp.Binding::gate(key=Gate, node~))
   }
   bindings.append(controls)
   { template: bound(graph, bindings), voices, }
 }
 
 ///|
-fn test_drum(drum : @sound.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
+fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
   let freq = match drum {
     Bd => 60.0
     Sd => 180.0
@@ -33,31 +33,22 @@ fn test_drum(drum : @sound.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
     Cp => 1200.0
     Oh => 6000.0
   }
-  @moondsp.AnalyzedGraph::analyze(
-    try! @moondsp.GraphDocument::of([
-      ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, freq)),
-      (
-        "env",
-        @moondsp.DspNode::adsr(
-          attack=0.0005,
-          decay=0.06,
-          sustain=0.0,
-          release=0.04,
-        ),
-      ),
-      (
-        "amp",
-        @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
-      ),
-      ("out", @moondsp.DspNode::output("amp")),
-    ]),
-  )
+
+  try! (@moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, freq)),
+    (
+      "env",
+      @moondsp.Node::adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04),
+    ),
+    (
+      "amp",
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.Node::output("amp")),
+  ])
   |> bound(
-    [
-      ..voice_frame_bindings(),
-      @moondsp.ControlBinding::gate(key=Gate, node="env"),
-    ],
-  )
+    [..voice_frame_bindings(), @moondsp.Binding::gate(key=Gate, node="env")],
+  ))
 }
 
 ///|
@@ -264,25 +255,18 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
   // note every 180 samples splits the second and third blocks at an onset.
   let instrument = () => {
     note_template(
-      @moondsp.AnalyzedGraph::analyze(
-        try! @moondsp.GraphDocument::of([
-          ("level", @moondsp.DspNode::constant(1.0e308)),
-          ("loud", @moondsp.DspNode::gain("level", 1.0)),
-          (
-            "env",
-            @moondsp.DspNode::adsr(
-              attack=0.01,
-              decay=0.1,
-              sustain=0.7,
-              release=0.3,
-            ),
-          ),
-          ("shaped", @moondsp.DspNode::mul("loud", "env")),
-          ("out", @moondsp.DspNode::output("shaped")),
-        ]),
-      ),
+      try! @moondsp.Patch([
+        ("level", @moondsp.Node::constant(1.0e308)),
+        ("loud", @moondsp.Node::gain("level", 1.0)),
+        (
+          "env",
+          @moondsp.Node::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
+        ),
+        ("shaped", @moondsp.Node::mul("loud", "env")),
+        ("out", @moondsp.Node::output("shaped")),
+      ]),
       pitch_node="loud",
-      pitch_param=Amount,
+      pitch_param=Gain,
       voices=1,
     )
   }
@@ -323,13 +307,13 @@ fn sampler_energy(
   gain~ : Double = 1.0,
   blocks~ : Int32 = 8,
 ) -> Double raise {
-  pool.kill_all()
+  pool.silence_all()
   let controls : Map[@moondsp.Control, Double] = Map([
     (SampleNumber, 0.0),
     (Lpf, lpf_hz),
     (Gain, gain),
   ])
-  assert_true(pool.note_on(controls, @moondsp.NoteStart()) is None)
+  assert_true(pool.start_note(controls, into=@moondsp.StartedNote()) is None)
   let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
@@ -493,36 +477,27 @@ test "a custom note template plays through the player with Note on its oscillato
   // layout, with Note on its pitch and the voice frame bound.
   let layered = (seed : UInt32) => {
     note_template(
-      @moondsp.AnalyzedGraph::analyze(
-        try! @moondsp.GraphDocument::of([
-          (
-            "osc",
-            @moondsp.DspNode::oscillator(@moondsp.Waveform::Square, 440.0),
+      try! @moondsp.Patch([
+        ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Square, 440.0)),
+        ("noise", @moondsp.Node::noise(seed)),
+        ("noise_gain", @moondsp.Node::gain("noise", 0.2)),
+        ("mix", @moondsp.Node::mix("osc", "noise_gain")),
+        (
+          "env",
+          @moondsp.Node::adsr(
+            attack=0.001,
+            decay=0.05,
+            sustain=0.5,
+            release=0.02,
           ),
-          ("noise", @moondsp.DspNode::noise(seed)),
-          ("noise_gain", @moondsp.DspNode::gain("noise", 0.2)),
-          ("mix", @moondsp.DspNode::mix("osc", "noise_gain")),
-          (
-            "env",
-            @moondsp.DspNode::adsr(
-              attack=0.001,
-              decay=0.05,
-              sustain=0.5,
-              release=0.02,
-            ),
-          ),
-          (
-            "amp",
-            @moondsp.DspNode::envelope_gain(
-              input="mix",
-              envelope="env",
-              amount=1.0,
-            ),
-          ),
-          ("clip", @moondsp.DspNode::clip("amp", 0.5)),
-          ("out", @moondsp.DspNode::output("clip")),
-        ]),
-      ),
+        ),
+        (
+          "amp",
+          @moondsp.Node::envelope_gain(input="mix", envelope="env", amount=1.0),
+        ),
+        ("clip", @moondsp.Node::clip("amp", 0.5)),
+        ("out", @moondsp.Node::output("clip")),
+      ]),
       pitch_node="osc",
       pitch_param=Frequency,
       voices=4,
@@ -553,63 +528,52 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   }
   // The layout before templates existed, spelled out by node name.
   let control = (key, node : String, param, unit) => {
-    @moondsp.ControlBinding(key~, target=Graph(node~, param~, unit~, scale=1.0))
+    @moondsp.Binding(key~, target=Param(node~, param~, unit~, scale=1.0))
   }
   let spelled = () => {
     note_template(
-      @moondsp.AnalyzedGraph::analyze(
-        try! @moondsp.GraphDocument::of([
-          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 440.0)),
-          (
-            "env",
-            @moondsp.DspNode::adsr(
-              attack=0.01,
-              decay=0.1,
-              sustain=0.7,
-              release=0.3,
-            ),
+      try! @moondsp.Patch([
+        ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Saw, 440.0)),
+        (
+          "env",
+          @moondsp.Node::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3),
+        ),
+        (
+          "lpf",
+          @moondsp.Node::biquad(
+            input="osc",
+            mode=@moondsp.BiquadMode::LowPass,
+            cutoff_hz=8000.0,
+            q=2.0,
           ),
-          (
-            "lpf",
-            @moondsp.DspNode::biquad(
-              input="osc",
-              mode=@moondsp.BiquadMode::LowPass,
-              cutoff_hz=8000.0,
-              q=2.0,
-            ),
+        ),
+        (
+          "hpf",
+          @moondsp.Node::biquad(
+            input="lpf",
+            mode=@moondsp.BiquadMode::HighPass,
+            cutoff_hz=20.0,
+            q=0.707,
           ),
-          (
-            "hpf",
-            @moondsp.DspNode::biquad(
-              input="lpf",
-              mode=@moondsp.BiquadMode::HighPass,
-              cutoff_hz=20.0,
-              q=0.707,
-            ),
-          ),
-          (
-            "amp",
-            @moondsp.DspNode::envelope_gain(
-              input="hpf",
-              envelope="env",
-              amount=1.0,
-            ),
-          ),
-          ("gain", @moondsp.DspNode::gain("amp", 1.0)),
-          ("out", @moondsp.DspNode::output("gain")),
-        ]),
-      ),
+        ),
+        (
+          "amp",
+          @moondsp.Node::envelope_gain(input="hpf", envelope="env", amount=1.0),
+        ),
+        ("gain", @moondsp.Node::gain("amp", 1.0)),
+        ("out", @moondsp.Node::output("gain")),
+      ]),
       pitch_node="osc",
       pitch_param=Frequency,
       controls=[
-        control(Attack, "env", @moondsp.GraphParam::Attack, Linear),
-        control(Decay, "env", @moondsp.GraphParam::Decay, Linear),
-        control(Sustain, "env", @moondsp.GraphParam::Sustain, Linear),
-        control(Release, "env", @moondsp.GraphParam::Release, Linear),
-        control(Lpf, "lpf", @moondsp.GraphParam::Cutoff, Linear),
-        control(LpfResonance, "lpf", @moondsp.GraphParam::Q, Linear),
-        control(Hpf, "hpf", @moondsp.GraphParam::Cutoff, Linear),
-        control(HpfResonance, "hpf", @moondsp.GraphParam::Q, Linear),
+        control(Attack, "env", @moondsp.NodeParam::Attack, Linear),
+        control(Decay, "env", @moondsp.NodeParam::Decay, Linear),
+        control(Sustain, "env", @moondsp.NodeParam::Sustain, Linear),
+        control(Release, "env", @moondsp.NodeParam::Release, Linear),
+        control(Lpf, "lpf", @moondsp.NodeParam::Cutoff, Linear),
+        control(LpfResonance, "lpf", @moondsp.NodeParam::Q, Linear),
+        control(Hpf, "hpf", @moondsp.NodeParam::Cutoff, Linear),
+        control(HpfResonance, "hpf", @moondsp.NodeParam::Q, Linear),
       ],
       voices=12,
     )
@@ -626,7 +590,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
 /// What `Player(ctx, sounds)` raised, if it raised, with the test drums,
 /// `sampler` and `instrument`'s templates.
 fn setup_error(
-  instrument : (@sound.Instrument) -> NoteTemplate raise @moondsp.GraphDocumentError,
+  instrument : (@sound.Instrument) -> NoteTemplate raise @moondsp.PatchError,
   sampler~ : SamplerVoice = {
     attack: 0.0,
     decay: 0.0,
@@ -666,10 +630,7 @@ test "a player names the instrument whose template makes no pool, apart from the
   }
   assert_true(setup_error(i => test_voice(i).template()) is None)
   // No note would open or close the envelope.
-  let ungated = bound(
-    @moondsp.AnalyzedGraph::analyze(test_voice(bass).graph()),
-    [..voice_frame_bindings()],
-  )
+  let ungated = bound(test_voice(bass).graph(), [..voice_frame_bindings()])
   guard setup_error(only_bass(t => { ..t, template: ungated, }))
     is Some(InvalidInstrument(instrument, UngatedEnvelope("env"))) else {
     fail("an ungated envelope sets up")
@@ -692,9 +653,9 @@ test "a player raises which voice has a field its graph refuses" {
     }
   }
   let refused = (
-    error : @moondsp.GraphDocumentError,
+    error : @moondsp.PatchError,
     node : String,
-    param : @moondsp.GraphParam,
+    param : @moondsp.NodeParam,
     value : Double,
   ) => {
     error is InvalidParamValue(n, p, v) && n == node && p == param && v == value
@@ -817,35 +778,33 @@ test "a note's sustain sets its level after the decay, and its decay how long it
 /// pitch on the first source's frequency (an oscillator) or value (a
 /// constant) and `controls` bound beside it.
 fn layered_template(
-  sources : Array[(String, @moondsp.DspNode)],
-  controls : Array[@moondsp.ControlBinding[@moondsp.Control]],
+  sources : Array[(String, @moondsp.Node)],
+  controls : Array[@moondsp.Binding[@moondsp.Control]],
 ) -> NoteTemplate {
   let (first, source) = sources[0]
   note_template(
-    @moondsp.AnalyzedGraph::analyze(
-      try! @moondsp.GraphDocument::of(
-        [
-          ..sources,
-          (
-            "env",
-            @moondsp.DspNode::adsr(
-              attack=0.001,
-              decay=0.001,
-              sustain=1.0,
-              release=0.02,
-            ),
+    try! @moondsp.Patch(
+      [
+        ..sources,
+        (
+          "env",
+          @moondsp.Node::adsr(
+            attack=0.001,
+            decay=0.001,
+            sustain=1.0,
+            release=0.02,
           ),
-          (
-            "amp",
-            @moondsp.DspNode::envelope_gain(
-              input=sources[sources.length() - 1].0,
-              envelope="env",
-              amount=0.4,
-            ),
+        ),
+        (
+          "amp",
+          @moondsp.Node::envelope_gain(
+            input=sources[sources.length() - 1].0,
+            envelope="env",
+            amount=0.4,
           ),
-          ("out", @moondsp.DspNode::output("amp")),
-        ],
-      ),
+        ),
+        ("out", @moondsp.Node::output("amp")),
+      ],
     ),
     pitch_node=first,
     pitch_param=if source.kind() is Constant { Value } else { Frequency },
@@ -859,10 +818,10 @@ fn layered_template(
 fn note_on_oscillator(
   node : String,
   scale : Double,
-) -> @moondsp.ControlBinding[@moondsp.Control] {
-  @moondsp.ControlBinding(
+) -> @moondsp.Binding[@moondsp.Control] {
+  @moondsp.Binding(
     key=Note,
-    target=Graph(node~, param=Frequency, unit=MidiToHz, scale~),
+    target=Param(node~, param=Frequency, unit=MidiToHz, scale~),
   )
 }
 
@@ -876,7 +835,7 @@ fn close(a : Array[Double], b : Array[Double], tolerance : Double) -> Bool {
 ///|
 test "Note drives a second oscillator at its binding's scale" {
   let saw = (freq : Double) => {
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, freq)
+    @moondsp.Node::oscillator(@moondsp.Waveform::Saw, freq)
   }
   // Two saws on one Note sound as one saw at twice the level.
   let unison = rendered_with(
@@ -885,7 +844,7 @@ test "Note drives a second oscillator at its binding's scale" {
         [
           ("osc1", saw(440.0)),
           ("osc2", saw(440.0)),
-          ("mix", @moondsp.DspNode::mix("osc1", "osc2")),
+          ("mix", @moondsp.Node::mix("osc1", "osc2")),
         ],
         [note_on_oscillator("osc2", 1.0)],
       )
@@ -895,7 +854,7 @@ test "Note drives a second oscillator at its binding's scale" {
   let doubled = rendered_with(
     () => {
       layered_template(
-        [("osc", saw(440.0)), ("gain", @moondsp.DspNode::gain("osc", 2.0))],
+        [("osc", saw(440.0)), ("gain", @moondsp.Node::gain("osc", 2.0))],
         [],
       )
     },
@@ -911,7 +870,7 @@ test "Note drives a second oscillator at its binding's scale" {
         [
           ("osc1", saw(440.0)),
           ("osc2", saw(440.0)),
-          ("mix", @moondsp.DspNode::mix("osc1", "osc2")),
+          ("mix", @moondsp.Node::mix("osc1", "osc2")),
         ],
         [note_on_oscillator("osc2", scale)],
       )
@@ -921,7 +880,7 @@ test "Note drives a second oscillator at its binding's scale" {
   let targets = octave(2.0)().template.bindings().bindings(Note).unwrap()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
-    guard targets[index] is Graph(param, unit=MidiToHz, scale=bound) &&
+    guard targets[index] is Param(param, unit=MidiToHz, scale=bound) &&
       bound == scale &&
       param.node() == (if index == 0 { "osc1" } else { "osc2" }) &&
       param.param() is Frequency else {
@@ -937,7 +896,7 @@ test "Note drives a second oscillator at its binding's scale" {
 ///|
 test "a detuned oscillator beats against its pair at the scale's frequency" {
   let sine = (freq : Double) => {
-    @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, freq)
+    @moondsp.Node::oscillator(@moondsp.Waveform::Sine, freq)
   }
   // At note 69 a second sine at 442/440 beats at 2 Hz: the pair cancels at
   // 0.25 s and adds again at 0.5 s.
@@ -947,7 +906,7 @@ test "a detuned oscillator beats against its pair at the scale's frequency" {
         [
           ("osc1", sine(440.0)),
           ("osc2", sine(440.0)),
-          ("mix", @moondsp.DspNode::mix("osc1", "osc2")),
+          ("mix", @moondsp.Node::mix("osc1", "osc2")),
         ],
         [note_on_oscillator("osc2", 442.0 / 440.0)],
       )
@@ -976,14 +935,11 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
     () => {
       layered_template(
         [
-          ("carrier", @moondsp.DspNode::constant(440.0)),
-          ("mod", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 880.0)),
-          ("depth", @moondsp.DspNode::gain("mod", 0.0)),
-          ("sum", @moondsp.DspNode::mix("carrier", "depth")),
-          (
-            "fm",
-            @moondsp.DspNode::oscillator_from("sum", @moondsp.Waveform::Sine),
-          ),
+          ("carrier", @moondsp.Node::constant(440.0)),
+          ("mod", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 880.0)),
+          ("depth", @moondsp.Node::gain("mod", 0.0)),
+          ("sum", @moondsp.Node::mix("carrier", "depth")),
+          ("fm", @moondsp.Node::oscillator_from("sum", @moondsp.Waveform::Sine)),
         ],
         [
           note_on_oscillator("mod", 2.0),
@@ -991,11 +947,11 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
             []
           } else {
             [
-              @moondsp.ControlBinding(
+              @moondsp.Binding(
                 key=@moondsp.Control::Note,
-                target=Graph(
+                target=Param(
                   node="depth",
-                  param=Amount,
+                  param=Gain,
                   unit=MidiToHz,
                   scale=2.0 * index,
                 ),
@@ -1010,13 +966,10 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
     () => {
       layered_template(
         [
-          ("carrier", @moondsp.DspNode::constant(440.0)),
+          ("carrier", @moondsp.Node::constant(440.0)),
           (
             "fm",
-            @moondsp.DspNode::oscillator_from(
-              "carrier",
-              @moondsp.Waveform::Sine,
-            ),
+            @moondsp.Node::oscillator_from("carrier", @moondsp.Waveform::Sine),
           ),
         ],
         [],
@@ -1033,14 +986,11 @@ test "FM: Note sets the carrier, the modulator and the depth at their ratios" {
     () => {
       layered_template(
         [
-          ("carrier", @moondsp.DspNode::constant(440.0)),
-          ("mod", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 880.0)),
-          ("depth", @moondsp.DspNode::gain("mod", 880.0)),
-          ("sum", @moondsp.DspNode::mix("carrier", "depth")),
-          (
-            "fm",
-            @moondsp.DspNode::oscillator_from("sum", @moondsp.Waveform::Sine),
-          ),
+          ("carrier", @moondsp.Node::constant(440.0)),
+          ("mod", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 880.0)),
+          ("depth", @moondsp.Node::gain("mod", 880.0)),
+          ("sum", @moondsp.Node::mix("carrier", "depth")),
+          ("fm", @moondsp.Node::oscillator_from("sum", @moondsp.Waveform::Sine)),
         ],
         [],
       )
@@ -1067,31 +1017,20 @@ fn player_output_is_finite(seed : Int32) -> Bool raise {
   let pan = pans[pick(pans.length(), 8)]
   let instrument = () => {
     note_template(
-      @moondsp.AnalyzedGraph::analyze(
-        try! @moondsp.GraphDocument::of([
-          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-          ("level", @moondsp.DspNode::constant(level)),
-          ("tone", @moondsp.DspNode::mul("level", "osc")),
-          (
-            "env",
-            @moondsp.DspNode::adsr(
-              attack=0.0,
-              decay=0.0,
-              sustain=1.0,
-              release=0.02,
-            ),
-          ),
-          (
-            "amp",
-            @moondsp.DspNode::envelope_gain(
-              input="tone",
-              envelope="env",
-              amount=1.0,
-            ),
-          ),
-          ("out", @moondsp.DspNode::output("amp")),
-        ]),
-      ),
+      try! @moondsp.Patch([
+        ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
+        ("level", @moondsp.Node::constant(level)),
+        ("tone", @moondsp.Node::mul("level", "osc")),
+        (
+          "env",
+          @moondsp.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.02),
+        ),
+        (
+          "amp",
+          @moondsp.Node::envelope_gain(input="tone", envelope="env", amount=1.0),
+        ),
+        ("out", @moondsp.Node::output("amp")),
+      ]),
       pitch_node="osc",
       pitch_param=Frequency,
       voices=1,

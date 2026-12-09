@@ -263,39 +263,30 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     block_size=128,
   )
   let pool = @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(
-        @moondsp.GraphDocument::of([
-          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-          (
-            "env",
-            @moondsp.DspNode::adsr(
-              attack=0.00001,
-              decay=0.0001,
-              sustain=0.7,
-              release=0.0003,
-            ),
-          ),
-          (
-            "amp",
-            @moondsp.DspNode::envelope_gain(
-              input="osc",
-              envelope="env",
-              amount=1.0,
-            ),
-          ),
-          ("out", @moondsp.DspNode::output("amp")),
-        ]),
-      ),
-      [
-        @moondsp.ControlBinding::graph(
-          key=@moondsp.Control::Note,
-          node="osc",
-          param=@moondsp.GraphParam::Frequency,
+    @moondsp.Patch([
+      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
+      (
+        "env",
+        @moondsp.Node::adsr(
+          attack=0.00001,
+          decay=0.0001,
+          sustain=0.7,
+          release=0.0003,
         ),
-        @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
-      ],
-    ),
+      ),
+      (
+        "amp",
+        @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+      ),
+      ("out", @moondsp.Node::output("amp")),
+    ]).with_controls([
+      @moondsp.Binding::param(
+        key=@moondsp.Control::Note,
+        node="osc",
+        param=@moondsp.NodeParam::Frequency,
+      ),
+      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
+    ]),
     ctx,
     max_voices=4,
   )

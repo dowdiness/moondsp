@@ -18,7 +18,7 @@ fn unknown_input_names_reader(seed : Int32) -> Bool {
       break
     }
   }
-  try @graph.GraphDocument::of(edit_entries(entries)) catch {
+  try @graph.Patch(edit_entries(entries)) catch {
     UnknownInput(reader, input) => wanted == Some((reader, input))
     _ => false
   } noraise {
@@ -37,9 +37,9 @@ test "prop: an input naming no entry is rejected naming the node reading it" {
 fn output_count_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let source = if gen.next(2) == 0 {
-    @graph.DspNode::oscillator(Saw, 220.0)
+    @graph.Node::oscillator(Saw, 220.0)
   } else {
-    @graph.DspNode::constant(0.5)
+    @graph.Node::constant(0.5)
   }
   let entries = [("src", source)]
   let mut previous = "src"
@@ -51,13 +51,11 @@ fn output_count_holds(seed : Int32) -> Bool raise {
   let outputs = gen.next(4)
   for index in 0..<outputs {
     let read = entries[gen.next(entries.length() - index)].0
-    entries.push(("out\{index}", @graph.DspNode::output(read)))
+    entries.push(("out\{index}", @graph.Node::output(read)))
   }
-  let bound = unbound(
-    @graph.AnalyzedGraph::analyze(@graph.GraphDocument::of(entries)),
-  )
+  let bound = unbound(@graph.Patch(entries))
   let ctx = channels_context()
-  let compiled = try @graph.AudioPatch::compile(bound, ctx) catch {
+  let compiled = try @graph.AudioPatch(bound, ctx) catch {
     error => Err(error)
   } noraise {
     _ => Ok(())

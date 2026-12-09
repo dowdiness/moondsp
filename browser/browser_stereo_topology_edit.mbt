@@ -12,16 +12,16 @@ priv struct StereoTopologyProof {
 let compiled_stereo_topology_edit : GraphSlot[StereoTopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let topology = @moondsp.LivePatch::from_document(
-    try! @moondsp.GraphDocument::of([
-      ("level", @moondsp.DspNode::constant(1.0)),
-      (
-        "pan",
-        @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN),
-      ),
-      ("out", @moondsp.DspNode::output("pan")),
+  let patch = try! bind_params(
+    try! @moondsp.Patch([
+      ("level", @moondsp.Node::constant(1.0)),
+      ("pan", @moondsp.Node::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_OLD_PAN)),
+      ("out", @moondsp.Node::output("pan")),
     ]),
-    node_params([("level", Value)]),
+    [("level", Value)],
+  )
+  let topology = @moondsp.LivePatch(
+    patch,
     ctx,
     crossfade_samples=BROWSER_STEREO_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Stereo,
@@ -64,7 +64,7 @@ pub fn queue_compiled_stereo_topology_edit() -> Bool {
     topology.edit_one(
       @moondsp.PatchEdit::Replace(
         "pan",
-        @moondsp.DspNode::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN),
+        @moondsp.Node::pan("level", BROWSER_STEREO_TOPOLOGY_EDIT_NEW_PAN),
       ),
     )
   catch {

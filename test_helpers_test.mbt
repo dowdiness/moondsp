@@ -8,19 +8,17 @@ const HALF_GAIN : Double = 0.5
 /// envelope's gate.
 #derive(Eq, Debug)
 enum TestKey {
-  Param(String, @moondsp.GraphParam)
+  Param(String, @moondsp.NodeParam)
   Gate(String)
 }
 
 ///|
 /// Each key bound to the target it names.
-fn bindings_of(
-  keys : Array[TestKey],
-) -> Array[@moondsp.ControlBinding[TestKey]] {
+fn bindings_of(keys : Array[TestKey]) -> Array[@moondsp.Binding[TestKey]] {
   keys.map(key => {
     match key {
-      Param(node, param) => @moondsp.ControlBinding::graph(key~, node~, param~)
-      Gate(node) => @moondsp.ControlBinding::gate(key~, node~)
+      Param(node, param) => @moondsp.Binding::param(key~, node~, param~)
+      Gate(node) => @moondsp.Binding::gate(key~, node~)
     }
   })
 }
@@ -28,10 +26,10 @@ fn bindings_of(
 ///|
 /// `graph` with each key bound to the target it names.
 fn keyed(
-  graph : @moondsp.AnalyzedGraph,
+  graph : @moondsp.Patch[Unit],
   keys : Array[TestKey],
-) -> @moondsp.BoundTemplate[TestKey] raise @moondsp.ControlBindingError {
-  @moondsp.BoundTemplate::of(graph, bindings_of(keys))
+) -> @moondsp.Patch[TestKey] raise @moondsp.PatchError {
+  graph.with_controls(bindings_of(keys))
 }
 
 ///|

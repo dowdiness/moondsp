@@ -1,6 +1,6 @@
 ///|
 #derive(Eq, Debug)
-pub(all) enum DspNodeKind {
+pub(all) enum NodeKind {
   Constant
   Oscillator
   Noise
@@ -18,10 +18,10 @@ pub(all) enum DspNodeKind {
 }
 
 ///|
-pub extend DspNodeKind with Eq::{not_equal, equal}
+pub extend NodeKind with Eq::{not_equal, equal}
 
 ///|
-pub extend DspNodeKind with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend NodeKind with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug)
@@ -48,24 +48,24 @@ pub fn Channels::width(self : Channels) -> Int32 {
 ///|
 /// An input slot of a node.
 #derive(Eq, Debug)
-pub(all) enum GraphTopologyInputSlot {
+pub(all) enum InputSlot {
   Input0
   Input1
 }
 
 ///|
-pub extend GraphTopologyInputSlot with Eq::{not_equal, equal}
+pub extend InputSlot with Eq::{not_equal, equal}
 
 ///|
-pub extend GraphTopologyInputSlot with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend InputSlot with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 /// Runtime-updatable numeric graph parameters, named by what they set.
 #derive(Eq, Debug)
-pub(all) enum GraphParam {
+pub(all) enum NodeParam {
   Value
   Frequency
-  Amount
+  Gain
   Position
   Threshold
   Cutoff
@@ -76,7 +76,7 @@ pub(all) enum GraphParam {
   Decay
   Sustain
   Release
-  Number
+  Sample
   Pitch
   Speed
   Begin
@@ -84,15 +84,15 @@ pub(all) enum GraphParam {
 }
 
 ///|
-pub extend GraphParam with Eq::{not_equal, equal}
+pub extend NodeParam with Eq::{not_equal, equal}
 
 ///|
-pub extend GraphParam with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend NodeParam with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for GraphParam with fn output(self, logger) {
+pub impl Show for NodeParam with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend GraphParam with Show::{to_string, output}
+pub extend NodeParam with Show::{to_string, output}

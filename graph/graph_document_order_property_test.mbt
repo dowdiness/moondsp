@@ -18,49 +18,44 @@ fn[T] random_order(gen : ChannelsGen, items : Array[T]) -> Array[T] {
 fn order_entries(
   gen : ChannelsGen,
   label~ : (Int32) -> String = i => "n\{i}",
-) -> Array[(String, @graph.DspNode)] {
+) -> Array[(String, @graph.Node)] {
   let count = 3 + gen.next(9)
   let names = random_order(gen, Array::makei(count + 1, label))
   let envelopes : Array[String] = []
-  let entries : Array[(String, @graph.DspNode)] = []
+  let entries : Array[(String, @graph.Node)] = []
   for i in 0..<count {
     let earlier = () => names[gen.next(i)]
     let any = () => names[gen.next(count)]
     let node = match (if i == 0 { gen.next(4) } else { gen.next(12) }) {
-      0 | 1 => @graph.DspNode::constant(gen.between(-2.0, 2.0))
-      2 => @graph.DspNode::oscillator(Sine, gen.between(50.0, 800.0))
+      0 | 1 => @graph.Node::constant(gen.between(-2.0, 2.0))
+      2 => @graph.Node::oscillator(Sine, gen.between(50.0, 800.0))
       3 => {
         envelopes.push(names[i])
-        @graph.DspNode::adsr(
-          attack=0.001,
-          decay=0.01,
-          sustain=0.5,
-          release=0.01,
-        )
+        @graph.Node::adsr(attack=0.001, decay=0.01, sustain=0.5, release=0.01)
       }
-      4 | 5 | 6 => @graph.DspNode::mul(earlier(), earlier())
-      7 => @graph.DspNode::mix(earlier(), earlier())
+      4 | 5 | 6 => @graph.Node::mul(earlier(), earlier())
+      7 => @graph.Node::mix(earlier(), earlier())
       8 if envelopes.length() > 0 =>
-        @graph.DspNode::envelope_gain(
+        @graph.Node::envelope_gain(
           input=earlier(),
           envelope=envelopes[gen.next(envelopes.length())],
           amount=gen.between(0.1, 1.5),
         )
-      8 => @graph.DspNode::gain(earlier(), gen.between(0.1, 1.5))
+      8 => @graph.Node::gain(earlier(), gen.between(0.1, 1.5))
       9 =>
-        @graph.DspNode::delay(
+        @graph.Node::delay(
           input=any(),
           max_delay=0.004,
           delay=gen.between(0.0, 0.004),
           feedback=0.4,
         )
-      10 => @graph.DspNode::mul(earlier(), any())
-      _ => @graph.DspNode::clip(earlier(), gen.between(0.2, 2.0))
+      10 => @graph.Node::mul(earlier(), any())
+      _ => @graph.Node::clip(earlier(), gen.between(0.2, 2.0))
     }
     entries.push((names[i], node))
   }
   let read = if gen.next(2) == 0 { count - 1 } else { gen.next(count) }
-  entries.push((names[count], @graph.DspNode::output(names[read])))
+  entries.push((names[count], @graph.Node::output(names[read])))
   entries
 }
 
@@ -69,15 +64,15 @@ fn order_entries(
 /// order, then replaced by its node in another.
 fn order_history(
   gen : ChannelsGen,
-  entries : Array[(String, @graph.DspNode)],
-) -> @graph.GraphDocument raise {
+  entries : Array[(String, @graph.Node)],
+) -> @graph.Patch[Unit] raise {
   let inserts : Array[@graph.PatchEdit] = random_order(gen, entries).map(entry => {
-    Add(entry.0, @graph.DspNode::constant(0.0))
+    Add(entry.0, @graph.Node::constant(0.0))
   })
   let replaces : Array[@graph.PatchEdit] = random_order(gen, entries).map(entry => {
     Replace(entry.0, entry.1)
   })
-  @graph.GraphDocument::of([]).edit(inserts).edit(replaces)
+  @graph.Patch([]).edit(inserts).edit(replaces)
 }
 
 ///|
@@ -85,7 +80,7 @@ fn order_history(
 /// whether a binding of each constant binds, the live envelopes, and the bits
 /// four blocks of its compile render or its compile error.
 priv struct OrderView {
-  analysis : @graph.AnalyzedGraph
+  analysis : @graph.Patch[Unit]
   targets : Array[@graph.ParamTarget?]
   constants : Array[Result[Unit, String]]
   envelopes : ReadOnlyArray[String]
@@ -94,11 +89,11 @@ priv struct OrderView {
 
 ///|
 fn binds_constant(
-  analysis : @graph.AnalyzedGraph,
+  analysis : @graph.Patch[Unit],
   name : String,
 ) -> Result[Unit, String] {
-  let binding = @graph.ControlBinding::graph(key=(), node=name, param=Value)
-  ignore(@graph.BoundTemplate::of(analysis, [binding])) catch {
+  let binding = @graph.Binding::param(key=(), node=name, param=Value)
+  ignore(analysis.with_controls([binding])) catch {
     error => return Err(error.to_string())
   }
   Ok(())
@@ -106,11 +101,11 @@ fn binds_constant(
 
 ///|
 fn order_render(
-  analysis : @graph.AnalyzedGraph,
+  analysis : @graph.Patch[Unit],
 ) -> Result[Array[UInt32], String] raise {
   let ctx = channels_context()
   let template = unbound(analysis)
-  let dsp = @graph.AudioPatch::compile(template, ctx) catch {
+  let dsp = @graph.AudioPatch(template, ctx) catch {
     error => return Err(error.to_string())
   }
   let bits = []
@@ -125,10 +120,10 @@ fn order_render(
 
 ///|
 fn OrderView::of(
-  document : @graph.GraphDocument,
+  document : @graph.Patch[Unit],
   names : Array[String],
 ) -> OrderView raise {
-  let analysis = @graph.AnalyzedGraph::analyze(document)
+  let analysis = document
   let targets = []
   let constants = []
   for name in names {
@@ -150,7 +145,7 @@ fn OrderView::of(
 
 ///|
 fn OrderView::agrees(self : OrderView, other : OrderView) -> Bool {
-  self.analysis == other.analysis &&
+  self.analysis.same_topology(other.analysis) &&
   self.targets == other.targets &&
   self.constants == other.constants &&
   self.envelopes == other.envelopes &&
@@ -162,11 +157,8 @@ fn same_nodes_analyze_alike(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let entries = order_entries(gen)
   let names = entries.map(entry => entry.0)
-  let declared = OrderView::of(@graph.GraphDocument::of(entries), names)
-  let reordered = OrderView::of(
-    @graph.GraphDocument::of(random_order(gen, entries)),
-    names,
-  )
+  let declared = OrderView::of(@graph.Patch(entries), names)
+  let reordered = OrderView::of(@graph.Patch(random_order(gen, entries)), names)
   let edited = OrderView::of(order_history(gen, entries), names)
   declared.agrees(reordered) && declared.agrees(edited)
 }
@@ -187,9 +179,9 @@ fn renamed_nodes_play_alike(seed : Int32) -> Bool raise {
   let ranks = random_order(ChannelsGen(seed + 1), Array::makei(13, i => i))
   let first = order_entries(ChannelsGen(seed))
   let second = order_entries(ChannelsGen(seed), label=i => "r\{ranks[i]}")
-  let view = (entries : Array[(String, @graph.DspNode)]) => {
-    let document = @graph.GraphDocument::of(entries)
-    let analysis = @graph.AnalyzedGraph::analyze(document)
+  let view = (entries : Array[(String, @graph.Node)]) => {
+    let document = @graph.Patch(entries)
+    let analysis = document
     let binds = entries.map(entry => {
       entry.1.kind() is Constant && binds_constant(analysis, entry.0) is Ok(_)
     })

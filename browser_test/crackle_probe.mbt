@@ -850,45 +850,42 @@ fn crackle_probe_stream_compiled_state(
 ) -> CrackleProbeStreamState? {
   let document = match route_id {
     2 =>
-      try! @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(waveform, freq_hz)),
-        ("out", @moondsp.DspNode::output("osc")),
+      try! @moondsp.Patch([
+        ("osc", @moondsp.Node::oscillator(waveform, freq_hz)),
+        ("out", @moondsp.Node::output("osc")),
       ])
     3 =>
-      try! @moondsp.GraphDocument::of([
-        ("osc", @moondsp.DspNode::oscillator(waveform, 0.0)),
-        ("out", @moondsp.DspNode::output("osc")),
+      try! @moondsp.Patch([
+        ("osc", @moondsp.Node::oscillator(waveform, 0.0)),
+        ("out", @moondsp.Node::output("osc")),
       ])
     4 =>
-      try! @moondsp.GraphDocument::of([
-        ("frequency", @moondsp.DspNode::constant(freq_hz)),
-        ("osc", @moondsp.DspNode::oscillator_from("frequency", waveform)),
-        ("out", @moondsp.DspNode::output("osc")),
+      try! @moondsp.Patch([
+        ("frequency", @moondsp.Node::constant(freq_hz)),
+        ("osc", @moondsp.Node::oscillator_from("frequency", waveform)),
+        ("out", @moondsp.Node::output("osc")),
       ])
     5 =>
-      try! @moondsp.GraphDocument::of([
-        ("frequency", @moondsp.DspNode::constant(0.0)),
-        ("osc", @moondsp.DspNode::oscillator_from("frequency", waveform)),
-        ("out", @moondsp.DspNode::output("osc")),
+      try! @moondsp.Patch([
+        ("frequency", @moondsp.Node::constant(0.0)),
+        ("osc", @moondsp.Node::oscillator_from("frequency", waveform)),
+        ("out", @moondsp.Node::output("osc")),
       ])
     _ => return None
   }
   // Routes 3 and 5 set the frequency through the one control they bind.
-  let bindings : Array[@moondsp.ControlBinding[Unit]] = match route_id {
-    3 => [@moondsp.ControlBinding::graph(key=(), node="osc", param=Frequency)]
-    5 => [@moondsp.ControlBinding::graph(key=(), node="frequency", param=Value)]
+  let bindings : Array[@moondsp.Binding[Unit]] = match route_id {
+    3 => [@moondsp.Binding::param(key=(), node="osc", param=Frequency)]
+    5 => [@moondsp.Binding::param(key=(), node="frequency", param=Value)]
     _ => []
   }
-  let template = @moondsp.BoundTemplate::of(
-    @moondsp.AnalyzedGraph::analyze(document),
-    bindings,
-  ) catch {
+  let template = document.with_controls(bindings) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_CONTROL_FAILED
       return None
     }
   }
-  let graph = @moondsp.AudioPatch::compile(template, context, channels=Mono) catch {
+  let graph = @moondsp.AudioPatch(template, context, channels=Mono) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       return None
@@ -909,20 +906,18 @@ fn crackle_probe_stream_voice_pool_state(
   context : @moondsp.DspContext,
   block_size : Int32,
 ) -> CrackleProbeStreamState? {
-  let template = @moondsp.AnalyzedGraph::analyze(
-    try! @moondsp.GraphDocument::of([
-      ("osc", @moondsp.DspNode::oscillator(waveform, 0.0)),
-      ("out", @moondsp.DspNode::output("osc")),
-    ]),
-  )
+  let template = try! @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(waveform, 0.0)),
+    ("out", @moondsp.Node::output("osc")),
+  ])
   let bindings = [
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=@moondsp.Control::Note,
       node="osc",
-      param=@moondsp.GraphParam::Frequency,
+      param=@moondsp.NodeParam::Frequency,
     ),
   ]
-  let bound = @moondsp.BoundTemplate::of(template, bindings) catch {
+  let bound = template.with_controls(bindings) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       return None
@@ -936,8 +931,8 @@ fn crackle_probe_stream_voice_pool_state(
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
-      let handle = @moondsp.NoteStart()
-      if pool.note_on(controls, handle) is Some(_) {
+      let handle = @moondsp.StartedNote()
+      if pool.start_note(controls, into=handle) is Some(_) {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }
@@ -962,43 +957,36 @@ fn crackle_probe_stream_browser_synth_shape_state(
   context : @moondsp.DspContext,
   block_size : Int32,
 ) -> CrackleProbeStreamState? {
-  let template = @moondsp.AnalyzedGraph::analyze(
-    try! @moondsp.GraphDocument::of([
-      ("osc", @moondsp.DspNode::oscillator(waveform, 0.0)),
-      (
-        "env",
-        @moondsp.DspNode::adsr(
-          attack=0.002,
-          decay=0.8,
-          sustain=0.08,
-          release=0.02,
-        ),
+  let template = try! @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(waveform, 0.0)),
+    (
+      "env",
+      @moondsp.Node::adsr(attack=0.002, decay=0.8, sustain=0.08, release=0.02),
+    ),
+    (
+      "voice",
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=0.5),
+    ),
+    (
+      "filter",
+      @moondsp.Node::biquad(
+        input="voice",
+        mode=@moondsp.BiquadMode::LowPass,
+        cutoff_hz=8000.0,
+        q=0.707,
       ),
-      (
-        "voice",
-        @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=0.5),
-      ),
-      (
-        "filter",
-        @moondsp.DspNode::biquad(
-          input="voice",
-          mode=@moondsp.BiquadMode::LowPass,
-          cutoff_hz=8000.0,
-          q=0.707,
-        ),
-      ),
-      ("out", @moondsp.DspNode::output("filter")),
-    ]),
-  )
+    ),
+    ("out", @moondsp.Node::output("filter")),
+  ])
   let bindings = [
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=@moondsp.Control::Note,
       node="osc",
-      param=@moondsp.GraphParam::Frequency,
+      param=@moondsp.NodeParam::Frequency,
     ),
-    @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+    @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
   ]
-  let bound = @moondsp.BoundTemplate::of(template, bindings) catch {
+  let bound = template.with_controls(bindings) catch {
     _ => {
       crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_COMPILE_FAILED
       return None
@@ -1012,8 +1000,8 @@ fn crackle_probe_stream_browser_synth_shape_state(
   } noraise {
     pool => {
       let controls : Map[@moondsp.Control, Double] = Map([(Note, freq_hz)])
-      let handle = @moondsp.NoteStart()
-      if pool.note_on(controls, handle) is Some(_) {
+      let handle = @moondsp.StartedNote()
+      if pool.start_note(controls, into=handle) is Some(_) {
         crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_NOTE_ON_FAILED
         return None
       }

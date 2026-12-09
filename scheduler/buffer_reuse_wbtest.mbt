@@ -4,36 +4,29 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  let graph = @moondsp.AnalyzedGraph::analyze(
-    @moondsp.GraphDocument::of([
-      ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-      (
-        "env",
-        @moondsp.DspNode::adsr(
-          attack=0.001,
-          decay=0.05,
-          sustain=0.8,
-          release=0.05,
-        ),
-      ),
-      (
-        "amp",
-        @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=0.5),
-      ),
-      ("out", @moondsp.DspNode::output("amp")),
-    ]),
-  )
+  let graph = @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    (
+      "env",
+      @moondsp.Node::adsr(attack=0.001, decay=0.05, sustain=0.8, release=0.05),
+    ),
+    (
+      "amp",
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=0.5),
+    ),
+    ("out", @moondsp.Node::output("amp")),
+  ])
   let bindings = [
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=@moondsp.Control::Note,
       node="osc",
-      param=@moondsp.GraphParam::Frequency,
+      param=@moondsp.NodeParam::Frequency,
       unit=@moondsp.ControlUnit::MidiToHz,
     ),
-    @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+    @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
   ]
   let pool = @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(graph, bindings),
+    graph.with_controls(bindings),
     ctx,
     max_voices=2,
   )

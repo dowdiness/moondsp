@@ -5,7 +5,7 @@ const GATE_KEY : Int32 = 9
 /// A key bound to `param` through `unit` and `scale`.
 priv struct KeyedTarget {
   key : Int32
-  param : @graph.GraphParam
+  param : @graph.NodeParam
   unit : @graph.ControlUnit
   scale : Double
 }
@@ -13,12 +13,12 @@ priv struct KeyedTarget {
 ///|
 fn keyed_dsp(
   case : ParamCase,
-  value : (@graph.GraphParam) -> Double,
+  value : (@graph.NodeParam) -> Double,
   targets : Array[KeyedTarget],
   ctx : DspContext,
 ) -> (() -> Array[Double], @graph.AudioPatch[Int32]) raise {
-  let bindings : Array[@graph.ControlBinding[Int32]] = targets.map(target => {
-    @graph.ControlBinding::graph(
+  let bindings : Array[@graph.Binding[Int32]] = targets.map(target => {
+    @graph.Binding::param(
       key=target.key,
       node="node",
       param=target.param,
@@ -27,17 +27,12 @@ fn keyed_dsp(
     )
   })
   if case.gated {
-    bindings.push(@graph.ControlBinding::gate(key=GATE_KEY, node="node"))
+    bindings.push(@graph.Binding::gate(key=GATE_KEY, node="node"))
   }
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(param_document(case, plain_place, value)),
+  let template = param_document(case, plain_place, value).with_controls(
     bindings,
   )
-  let dsp = @graph.AudioPatch::compile(
-    template,
-    ctx,
-    channels=rig_channels(case.stereo),
-  )
+  let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(case.stereo))
   (
     rig_block(
       ctx,
@@ -117,8 +112,8 @@ fn rejection_code(
     UnknownSlot(_) => UnknownSlot
     InvalidParamValue(_, _, _, _, ..) => InvalidParamValue
     InvalidGateValue(_, _, ..) => InvalidGateValue
-    InvalidCellValue(_, _, _, ..) => InvalidValue
-    BatchCapacityExceeded => CapacityExceeded
+    InvalidValue(_, _, _, ..) => InvalidValue
+    CapacityExceeded => CapacityExceeded
   }
 }
 
@@ -171,7 +166,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
   }
   let params = case.params.map(entry => entry.0)
   let values = params.map(param => param_default(case, param))
-  let value_of = (param : @graph.GraphParam) => {
+  let value_of = (param : @graph.NodeParam) => {
     values[params.search(param).unwrap()]
   }
   let (process, dsp) = keyed_dsp(case, value_of, targets, ctx)
@@ -197,7 +192,7 @@ fn keyed_controls_match_authoring(seed : Int32) -> Bool raise {
     })
     // The model: check the whole batch, then apply it.
     let mut expected : @graph.PatchRejection[Int32]? = None
-    let writes : Array[(@graph.GraphParam, Double)] = []
+    let writes : Array[(@graph.NodeParam, Double)] = []
     for index, control in controls {
       // A single control is `set`; several are staged as one batch.
       let entry = if controls.length() == 1 { None } else { Some(index) }

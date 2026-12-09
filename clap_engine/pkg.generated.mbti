@@ -18,7 +18,7 @@ pub const CLAP_PARAM_RESONANCE : Int32 = 3
 
 pub const CLAP_PARAM_VOICE_GAIN : Int32 = 1
 
-pub fn default_synth_template() -> @graph.GraphDocument
+pub fn default_synth_template() -> @graph.Patch[Unit]
 
 // Errors
 #derive(Eq, @debug.Debug)

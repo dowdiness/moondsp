@@ -1,12 +1,10 @@
 ///|
 /// Mini's voice-frame keys, which every sound a player plays binds.
-pub fn voice_frame_bindings() -> Array[
-  @moondsp.ControlBinding[@moondsp.Control],
-] {
+pub fn voice_frame_bindings() -> Array[@moondsp.Binding[@moondsp.Control]] {
   [
     @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
     @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-    @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
+    @moondsp.VoiceParam::ReverbSend.binding(@moondsp.Control::Room),
     @moondsp.VoiceParam::DelaySend.binding(@moondsp.Control::Delay),
   ]
 }
@@ -14,10 +12,10 @@ pub fn voice_frame_bindings() -> Array[
 ///|
 /// `graph` bound to `bindings`, which the player makes valid for it.
 fn bound(
-  graph : @moondsp.AnalyzedGraph,
-  bindings : Array[@moondsp.ControlBinding[@moondsp.Control]],
-) -> @moondsp.BoundTemplate[@moondsp.Control] {
-  @moondsp.BoundTemplate::of(graph, bindings) catch {
+  patch : @moondsp.Patch[Unit],
+  bindings : Array[@moondsp.Binding[@moondsp.Control]],
+) -> @moondsp.Patch[@moondsp.Control] {
+  patch.with_controls(bindings) catch {
     error => abort("the player's bindings are valid: \{error}")
   }
 }
@@ -25,7 +23,7 @@ fn bound(
 ///|
 /// Create a drum instrument pool.
 fn make_drum_pool(
-  template : @moondsp.BoundTemplate[@moondsp.Control],
+  template : @moondsp.Patch[@moondsp.Control],
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool raise @moondsp.VoicePoolError {
   @moondsp.VoicePool(
@@ -50,7 +48,7 @@ fn make_drum_pool(
 /// and its depth (ADR-0038). `NoteVoice::template` makes the player's
 /// standard instrument.
 pub(all) struct NoteTemplate {
-  template : @moondsp.BoundTemplate[@moondsp.Control]
+  template : @moondsp.Patch[@moondsp.Control]
   voices : Int32
 }
 
@@ -78,12 +76,12 @@ pub(all) struct NoteVoice {
 /// Raises the field the document refuses.
 fn NoteVoice::graph(
   self : NoteVoice,
-) -> @moondsp.GraphDocument raise @moondsp.GraphDocumentError {
-  @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(self.waveform, 440.0)),
+) -> @moondsp.Patch[Unit] raise @moondsp.PatchError {
+  @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(self.waveform, 440.0)),
     (
       "env",
-      @moondsp.DspNode::adsr(
+      @moondsp.Node::adsr(
         attack=self.attack,
         decay=self.decay,
         sustain=self.sustain,
@@ -92,7 +90,7 @@ fn NoteVoice::graph(
     ),
     (
       "lpf",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="osc",
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=self.lpf_hz,
@@ -101,7 +99,7 @@ fn NoteVoice::graph(
     ),
     (
       "hpf",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="lpf",
         mode=@moondsp.BiquadMode::HighPass,
         cutoff_hz=20.0,
@@ -110,38 +108,33 @@ fn NoteVoice::graph(
     ),
     (
       "env_gain",
-      @moondsp.DspNode::envelope_gain(
+      @moondsp.Node::envelope_gain(
         input="hpf",
         envelope="env",
         amount=self.amount,
       ),
     ),
-    ("gain", @moondsp.DspNode::gain("env_gain", 1.0)),
-    ("out", @moondsp.DspNode::output("gain")),
+    ("gain", @moondsp.Node::gain("env_gain", 1.0)),
+    ("out", @moondsp.Node::output("gain")),
   ])
 }
 
 ///|
 /// The envelope and filter keys of the `NoteVoice` layout: `env` is the
 /// ADSR, `lpf` the low-pass and `hpf` the high-pass.
-fn envelope_and_filter_controls() -> Array[
-  @moondsp.ControlBinding[@moondsp.Control],
-] {
+fn envelope_and_filter_controls() -> Array[@moondsp.Binding[@moondsp.Control]] {
   let graph = (node : String, param, key) => {
-    @moondsp.ControlBinding(
-      key~,
-      target=Graph(node~, param~, unit=Linear, scale=1.0),
-    )
+    @moondsp.Binding(key~, target=Param(node~, param~, unit=Linear, scale=1.0))
   }
   [
-    graph("env", @moondsp.GraphParam::Attack, Attack),
-    graph("env", @moondsp.GraphParam::Decay, Decay),
-    graph("env", @moondsp.GraphParam::Sustain, Sustain),
-    graph("env", @moondsp.GraphParam::Release, Release),
-    graph("lpf", @moondsp.GraphParam::Cutoff, Lpf),
-    graph("lpf", @moondsp.GraphParam::Q, LpfResonance),
-    graph("hpf", @moondsp.GraphParam::Cutoff, Hpf),
-    graph("hpf", @moondsp.GraphParam::Q, HpfResonance),
+    graph("env", @moondsp.NodeParam::Attack, Attack),
+    graph("env", @moondsp.NodeParam::Decay, Decay),
+    graph("env", @moondsp.NodeParam::Sustain, Sustain),
+    graph("env", @moondsp.NodeParam::Release, Release),
+    graph("lpf", @moondsp.NodeParam::Cutoff, Lpf),
+    graph("lpf", @moondsp.NodeParam::Q, LpfResonance),
+    graph("hpf", @moondsp.NodeParam::Cutoff, Hpf),
+    graph("hpf", @moondsp.NodeParam::Q, HpfResonance),
   ]
 }
 
@@ -151,22 +144,19 @@ fn envelope_and_filter_controls() -> Array[
 /// Raises the field its graph refuses.
 pub fn NoteVoice::template(
   self : NoteVoice,
-) -> NoteTemplate raise @moondsp.GraphDocumentError {
+) -> NoteTemplate raise @moondsp.PatchError {
   let bindings = voice_frame_bindings()
   bindings.push(
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Note,
       node="osc",
       param=Frequency,
       unit=MidiToHz,
     ),
   )
-  bindings.push(@moondsp.ControlBinding::gate(key=Gate, node="env"))
+  bindings.push(@moondsp.Binding::gate(key=Gate, node="env"))
   bindings.append(envelope_and_filter_controls())
-  {
-    template: bound(@moondsp.AnalyzedGraph::analyze(self.graph()), bindings),
-    voices: self.voices,
-  }
+  { template: bound(self.graph(), bindings), voices: self.voices, }
 }
 
 ///|
@@ -192,15 +182,12 @@ pub(all) struct SamplerVoice {
 /// Raises the field the document refuses.
 fn SamplerVoice::graph(
   self : SamplerVoice,
-) -> @moondsp.GraphDocument raise @moondsp.GraphDocumentError {
-  @moondsp.GraphDocument::of([
-    (
-      "sample",
-      @moondsp.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-    ),
+) -> @moondsp.Patch[Unit] raise @moondsp.PatchError {
+  @moondsp.Patch([
+    ("sample", @moondsp.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
     (
       "env",
-      @moondsp.DspNode::adsr(
+      @moondsp.Node::adsr(
         attack=self.attack,
         decay=self.decay,
         sustain=self.sustain,
@@ -209,7 +196,7 @@ fn SamplerVoice::graph(
     ),
     (
       "lpf",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="sample",
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=self.lpf_hz,
@@ -218,7 +205,7 @@ fn SamplerVoice::graph(
     ),
     (
       "hpf",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="lpf",
         mode=@moondsp.BiquadMode::HighPass,
         cutoff_hz=20.0,
@@ -227,14 +214,14 @@ fn SamplerVoice::graph(
     ),
     (
       "env_gain",
-      @moondsp.DspNode::envelope_gain(
+      @moondsp.Node::envelope_gain(
         input="hpf",
         envelope="env",
         amount=self.amount,
       ),
     ),
-    ("gain", @moondsp.DspNode::gain("env_gain", 1.0)),
-    ("out", @moondsp.DspNode::output("gain")),
+    ("gain", @moondsp.Node::gain("env_gain", 1.0)),
+    ("out", @moondsp.Node::output("gain")),
   ])
 }
 
@@ -251,38 +238,34 @@ fn make_sample_pool(
   let bindings = voice_frame_bindings()
   bindings.append(envelope_and_filter_controls())
   bindings.append([
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=SampleNumber,
       node="sample",
-      param=@moondsp.GraphParam::Number,
+      param=@moondsp.NodeParam::Sample,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Note,
       node="sample",
-      param=@moondsp.GraphParam::Pitch,
+      param=@moondsp.NodeParam::Pitch,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Speed,
       node="sample",
-      param=@moondsp.GraphParam::Speed,
+      param=@moondsp.NodeParam::Speed,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Begin,
       node="sample",
-      param=@moondsp.GraphParam::Begin,
+      param=@moondsp.NodeParam::Begin,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=End,
       node="sample",
-      param=@moondsp.GraphParam::End,
+      param=@moondsp.NodeParam::End,
     ),
-    @moondsp.ControlBinding::gate(key=Gate, node="env"),
+    @moondsp.Binding::gate(key=Gate, node="env"),
   ])
-  @moondsp.VoicePool(
-    bound(@moondsp.AnalyzedGraph::analyze(graph), bindings),
-    ctx,
-    max_voices=voice.voices,
-  ) catch {
+  @moondsp.VoicePool(bound(graph, bindings), ctx, max_voices=voice.voices) catch {
     error => raise InvalidSampler(error)
   }
 }
@@ -293,10 +276,10 @@ fn make_sample_pool(
 pub(all) struct Sounds {
   /// The template each drum plays, which gates every envelope its output
   /// reaches.
-  drum : (@sound.Drum) -> @moondsp.BoundTemplate[@moondsp.Control]
+  drum : (@sound.Drum) -> @moondsp.Patch[@moondsp.Control]
   /// The template each instrument plays notes on; `NoteVoice::template`
   /// makes the standard one. Raises the field its graph refuses.
-  instrument : (@sound.Instrument) -> NoteTemplate raise @moondsp.GraphDocumentError
+  instrument : (@sound.Instrument) -> NoteTemplate raise @moondsp.PatchError
   /// The voice every sample plays on.
   sampler : SamplerVoice
 }

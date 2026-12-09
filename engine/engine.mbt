@@ -1,21 +1,21 @@
 ///|
-/// Recoverable failures of the host-independent graph engine.
+/// Recoverable failures of the host-independent patch engine.
 #derive(Debug)
-pub suberror GraphEngineError {
+pub suberror PatchEngineError {
   InvalidConfiguration
   EngineClosed
   MountClosed
   CapacityExceeded
   InvalidHandle
-  InvalidGraph(@graph.PatchCompileError)
+  InvalidPatch(@graph.PatchCompileError)
   BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
 }
 
 ///|
-pub extend GraphEngineError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend PatchEngineError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-fn lifecycle_error(error : @lifecycle.LifecycleError) -> GraphEngineError {
+fn lifecycle_error(error : @lifecycle.LifecycleError) -> PatchEngineError {
   match error {
     InvalidConfiguration => InvalidConfiguration
     EngineClosed => EngineClosed
@@ -28,29 +28,30 @@ fn lifecycle_error(error : @lifecycle.LifecycleError) -> GraphEngineError {
 }
 
 ///|
-/// An independent mono runtime whose mounts address controls by key `K`.
-/// Mounting allocates; processing reuses buffers.
-pub struct GraphEngine[K] {
+/// An independent mono runtime whose mounted patches address controls by key
+/// `K`. Mounting allocates; processing reuses buffers.
+pub struct PatchEngine[K] {
   priv context : @dsp.DspContext
   priv raw : @lifecycle.Engine[@graph.AudioPatch[K]]
 }
 
 ///|
-/// A typed, engine-owned capability, with no browser binding surface.
-pub struct MountedGraph[K] {
+/// A typed, engine-owned handle to a mounted `Patch[K]`, with no browser
+/// binding surface.
+pub struct MountedPatch[K] {
   priv raw : @lifecycle.Mount[@graph.AudioPatch[K]]
 }
 
 ///|
-pub fn[K] GraphEngine::GraphEngine(
+pub fn[K] PatchEngine::PatchEngine(
   context : @dsp.DspContext,
   capacity~ : Int32 = 16,
-) -> GraphEngine[K] raise GraphEngineError {
+) -> PatchEngine[K] raise PatchEngineError {
   let raw = @lifecycle.Engine::Engine(
     context,
-    (graph : @graph.AudioPatch[K], context) => {
-      graph.process(context)
-      graph.left()
+    (patch : @graph.AudioPatch[K], context) => {
+      patch.process(context)
+      patch.left()
     },
     capacity~,
   ) catch {
@@ -60,20 +61,17 @@ pub fn[K] GraphEngine::GraphEngine(
 }
 
 ///|
-/// Compile and register a paused graph. First successful play seals mounting.
-pub fn[K] GraphEngine::mount(
-  self : GraphEngine[K],
-  template : @graph.BoundTemplate[K],
-) -> MountedGraph[K] raise GraphEngineError {
+/// Compile and register a paused `Patch[K]`. First successful play seals
+/// mounting.
+pub fn[K] PatchEngine::mount(
+  self : PatchEngine[K],
+  patch : @graph.Patch[K],
+) -> MountedPatch[K] raise PatchEngineError {
   self.raw.check_mount() catch {
     error => raise lifecycle_error(error)
   }
-  let compiled = @graph.AudioPatch::compile(
-    template,
-    self.context,
-    channels=Mono,
-  ) catch {
-    error => raise InvalidGraph(error)
+  let compiled = @graph.AudioPatch(patch, self.context, channels=Mono) catch {
+    error => raise InvalidPatch(error)
   }
   let raw = self.raw.register(compiled) catch {
     error => raise lifecycle_error(error)
@@ -82,67 +80,79 @@ pub fn[K] GraphEngine::mount(
 }
 
 ///|
-pub fn[K] MountedGraph::play(
-  self : MountedGraph[K],
-) -> Unit raise GraphEngineError {
+pub fn[K] MountedPatch::play(
+  self : MountedPatch[K],
+) -> Unit raise PatchEngineError {
   self.raw.play() catch {
     error => raise lifecycle_error(error)
   }
 }
 
 ///|
-pub fn[K] MountedGraph::pause(
-  self : MountedGraph[K],
-) -> Unit raise GraphEngineError {
+pub fn[K] MountedPatch::pause(
+  self : MountedPatch[K],
+) -> Unit raise PatchEngineError {
   self.raw.pause() catch {
     error => raise lifecycle_error(error)
   }
 }
 
 ///|
-/// Set a staged batch, addressed by the slots of the mounted template, on the
-/// mounted graph, or change nothing when the graph rejects a write: `None`
-/// when applied, otherwise the graph's reason, with the details in
-/// `last_rejection`. Raises only when the mount or its engine is gone.
-pub fn[K] MountedGraph::apply(
-  self : MountedGraph[K],
-  batch : @graph.ControlUpdate[K],
-) -> @graph.ControlStatus raise GraphEngineError {
-  let graph = self.raw.graph() catch { error => raise lifecycle_error(error) }
-  graph.apply(batch)
+/// Resolve `key` and set `value` on the mounted patch. Allocates nothing;
+/// raises only when the mount or its engine is gone.
+pub fn[K : Eq] MountedPatch::set(
+  self : MountedPatch[K],
+  key : K,
+  value : Double,
+) -> @graph.ControlStatus raise PatchEngineError {
+  let patch = self.raw.graph() catch { error => raise lifecycle_error(error) }
+  patch.set(key, value)
 }
 
 ///|
-/// What the last write the mounted graph rejected was
-/// (`@graph.Dsp::last_rejection`). Allocates. Raises only when the mount or
-/// its engine is gone.
-pub fn[K] MountedGraph::last_rejection(
-  self : MountedGraph[K],
-) -> @graph.PatchRejection[K]? raise GraphEngineError {
-  let graph = self.raw.graph() catch { error => raise lifecycle_error(error) }
-  graph.last_rejection()
+/// Atomically check and apply `update`, addressed by the slots of the mounted
+/// patch, or change nothing when a write is rejected. Returns `Applied` on
+/// success, with details of rejections in `last_rejection()`. Raises only when
+/// the mount or its engine is gone.
+pub fn[K] MountedPatch::apply(
+  self : MountedPatch[K],
+  update : @graph.ControlUpdate[K],
+) -> @graph.ControlStatus raise PatchEngineError {
+  let patch = self.raw.graph() catch { error => raise lifecycle_error(error) }
+  patch.apply(update)
 }
 
 ///|
-pub fn[K] MountedGraph::unmount(
-  self : MountedGraph[K],
-) -> Unit raise GraphEngineError {
+/// What the last write the mounted patch rejected was
+/// (`@graph.AudioPatch::last_rejection`). Allocates. Raises only when the
+/// mount or its engine is gone.
+pub fn[K] MountedPatch::last_rejection(
+  self : MountedPatch[K],
+) -> @graph.PatchRejection[K]? raise PatchEngineError {
+  let patch = self.raw.graph() catch { error => raise lifecycle_error(error) }
+  patch.last_rejection()
+}
+
+///|
+pub fn[K] MountedPatch::unmount(
+  self : MountedPatch[K],
+) -> Unit raise PatchEngineError {
   self.raw.unmount() catch {
     error => raise lifecycle_error(error)
   }
 }
 
 ///|
-pub fn[K] GraphEngine::process(
-  self : GraphEngine[K],
+pub fn[K] PatchEngine::process(
+  self : PatchEngine[K],
   output : @dsp.AudioBuffer,
-) -> Unit raise GraphEngineError {
+) -> Unit raise PatchEngineError {
   if self.raw.process(output) is Some(error) {
     raise lifecycle_error(error)
   }
 }
 
 ///|
-pub fn[K] GraphEngine::close(self : GraphEngine[K]) -> Unit {
+pub fn[K] PatchEngine::close(self : PatchEngine[K]) -> Unit {
   self.raw.close()
 }

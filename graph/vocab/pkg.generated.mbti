@@ -32,9 +32,9 @@ pub impl Show for HotSwapQueueError
 pub(all) suberror PatchCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
+  InvalidParamValue(String, NodeKind, NodeParam, Double)
   UnreachableNode(String)
-  InvalidFeedbackEdge(String, String, GraphTopologyInputSlot)
+  InvalidFeedbackEdge(String, String, InputSlot)
   WrongChannels(String, Channels, Channels)
 }
 pub fn PatchCompileError::equal(Self, Self) -> Bool
@@ -56,7 +56,16 @@ pub fn Channels::to_repr(Self) -> @debug.Repr
 pub fn Channels::width(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-pub(all) enum DspNodeKind {
+pub(all) enum InputSlot {
+  Input0
+  Input1
+}
+pub fn InputSlot::equal(Self, Self) -> Bool
+pub fn InputSlot::not_equal(Self, Self) -> Bool
+pub fn InputSlot::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NodeKind {
   Constant
   Oscillator
   Noise
@@ -72,15 +81,15 @@ pub(all) enum DspNodeKind {
   StereoMixDown
   SamplePlayer
 }
-pub fn DspNodeKind::equal(Self, Self) -> Bool
-pub fn DspNodeKind::not_equal(Self, Self) -> Bool
-pub fn DspNodeKind::to_repr(Self) -> @debug.Repr
+pub fn NodeKind::equal(Self, Self) -> Bool
+pub fn NodeKind::not_equal(Self, Self) -> Bool
+pub fn NodeKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum GraphParam {
+pub(all) enum NodeParam {
   Value
   Frequency
-  Amount
+  Gain
   Position
   Threshold
   Cutoff
@@ -91,27 +100,18 @@ pub(all) enum GraphParam {
   Decay
   Sustain
   Release
-  Number
+  Sample
   Pitch
   Speed
   Begin
   End
 }
-pub fn GraphParam::equal(Self, Self) -> Bool
-pub fn GraphParam::not_equal(Self, Self) -> Bool
-pub fn GraphParam::output(Self, &Logger) -> Unit
-pub fn GraphParam::to_repr(Self) -> @debug.Repr
-pub fn GraphParam::to_string(Self) -> String
-pub impl Show for GraphParam
-
-#derive(Eq, @debug.Debug)
-pub(all) enum GraphTopologyInputSlot {
-  Input0
-  Input1
-}
-pub fn GraphTopologyInputSlot::equal(Self, Self) -> Bool
-pub fn GraphTopologyInputSlot::not_equal(Self, Self) -> Bool
-pub fn GraphTopologyInputSlot::to_repr(Self) -> @debug.Repr
+pub fn NodeParam::equal(Self, Self) -> Bool
+pub fn NodeParam::not_equal(Self, Self) -> Bool
+pub fn NodeParam::output(Self, &Logger) -> Unit
+pub fn NodeParam::to_repr(Self) -> @debug.Repr
+pub fn NodeParam::to_string(Self) -> String
+pub impl Show for NodeParam
 
 // Type aliases
 

@@ -7,23 +7,23 @@ let retired_probe : Array[String] = [
 /// A document with what its accessors and a fresh analysis told when it
 /// was taken, and an analysis of it to compile from.
 priv struct DocumentView {
-  document : @graph.GraphDocument
-  entries : Array[(String, @graph.DspNode)]
+  document : @graph.Patch[Unit]
+  entries : Array[(String, @graph.Node)]
   revision : Int64
   retired : Array[Bool]
-  analysis : @graph.AnalyzedGraph
-  used : @graph.AnalyzedGraph
+  analysis : @graph.Patch[Unit]
+  used : @graph.Patch[Unit]
 }
 
 ///|
-fn DocumentView::of(document : @graph.GraphDocument) -> DocumentView {
+fn DocumentView::of(document : @graph.Patch[Unit]) -> DocumentView {
   {
     document,
     entries: document.entries(),
     revision: document.revision().value(),
     retired: retired_probe.map(name => document.contains_retired_node(name)),
-    analysis: @graph.AnalyzedGraph::analyze(document),
-    used: @graph.AnalyzedGraph::analyze(document),
+    analysis: document,
+    used: document,
   }
 }
 
@@ -34,15 +34,15 @@ fn DocumentView::holds(self : DocumentView) -> Bool {
   self.document.revision().value() == self.revision &&
   retired_probe.map(name => self.document.contains_retired_node(name)) ==
   self.retired &&
-  @graph.AnalyzedGraph::analyze(self.document) == self.analysis &&
-  self.used == self.analysis
+  self.document.same_topology(self.analysis) &&
+  self.used.same_topology(self.analysis)
 }
 
 ///|
 fn case_values(
   gen : ChannelsGen,
   case : ParamCase,
-) -> (@graph.GraphParam) -> Double {
+) -> (@graph.NodeParam) -> Double {
   let values = case.params.map(entry => {
     gen.param_between(entry.0, entry.1, entry.2)
   })
@@ -55,7 +55,7 @@ fn case_values(
 fn control_range(
   case : ParamCase,
   name : String,
-  param : @graph.GraphParam,
+  param : @graph.NodeParam,
 ) -> (Double, Double)? {
   if name == "node" {
     case.params
@@ -64,7 +64,7 @@ fn control_range(
     .map(entry => (entry.1, entry.2))
   } else {
     match param {
-      Value | Amount => Some((-2.0, 2.0))
+      Value | Gain => Some((-2.0, 2.0))
       Frequency => Some((20.0, 2000.0))
       Position => Some((-1.0, 1.0))
       _ => None
@@ -123,7 +123,7 @@ fn topology_edits(
         let name = "\{prefix}\{count.val}"
         inserted.push(name)
         edits.push(
-          Add(name, @graph.DspNode::oscillator(Sine, gen.between(50.0, 800.0))),
+          Add(name, @graph.Node::oscillator(Sine, gen.between(50.0, 800.0))),
         )
       }
       5 | 6 if inserted.length() > 0 =>
@@ -176,12 +176,8 @@ fn use_document(
 ) -> Unit raise {
   let bindings = ctl_bindings(view.document)
   let keys = bindings.map(binding => binding.key)
-  let template = @graph.BoundTemplate::of(view.used, bindings)
-  let dsp = @graph.AudioPatch::compile(
-    template,
-    ctx,
-    channels=rig_channels(stereo),
-  )
+  let template = view.used.with_controls(bindings)
+  let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(stereo))
   drive_rig(gen, case, dsp_rig(dsp, ctx), keys, () => {
     if gen.next(2) == 0 {
       ignore(

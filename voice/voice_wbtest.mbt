@@ -1,17 +1,13 @@
 ///|
-using @graph {type AnalyzedGraph, type DspNode, type GraphDocument}
+using @graph {type Node}
 
 ///|
 fn unbound_pool(
-  nodes : GraphDocument,
+  nodes : Patch[Unit],
   ctx : DspContext,
   max_voices~ : Int32,
 ) -> VoicePool raise {
-  VoicePool(
-    BoundTemplate::of(AnalyzedGraph::analyze(nodes), []),
-    ctx,
-    max_voices~,
-  )
+  VoicePool(nodes.with_controls([]), ctx, max_voices~)
 }
 
 ///|
@@ -45,17 +41,17 @@ fn start(
   pool : VoicePool,
   controls : Map[@control.Control, Double],
 ) -> VoiceHandle? {
-  let start = NoteStart()
-  guard pool.note_on(controls, start) is None else { return None }
+  let start = StartedNote()
+  guard pool.start_note(controls, into=start) is None else { return None }
   Some(start.handle())
 }
 
 ///|
 test "VoiceHandle becomes invalid after generation overflow resets to 0" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = GraphDocument::of([
-    ("level", DspNode::constant(440.0)),
-    ("out", DspNode::output("level")),
+  let nodes = @graph.Patch([
+    ("level", Node::constant(440.0)),
+    ("out", Node::output("level")),
   ])
   let pool = unbound_pool(nodes, ctx, max_voices=1)
   // Force generation near the overflow cap (@int.MAX_VALUE - 1 = 2147483646).
@@ -76,9 +72,9 @@ test "VoiceHandle becomes invalid after generation overflow resets to 0" {
 ///|
 test "compact_allocation_orders preserves relative voice age" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = GraphDocument::of([
-    ("level", DspNode::constant(440.0)),
-    ("out", DspNode::output("level")),
+  let nodes = @graph.Patch([
+    ("level", Node::constant(440.0)),
+    ("out", Node::output("level")),
   ])
   let pool = unbound_pool(nodes, ctx, max_voices=4)
   // Activate 3 voices so they get sequential allocation_orders 0, 1, 2
@@ -105,16 +101,16 @@ test "compact_allocation_orders preserves relative voice age" {
 ///|
 test "compacted allocation orders keep the sounding voices' age order and steal the oldest" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=16)
-  let nodes = GraphDocument::of([
-    ("level", DspNode::constant(440.0)),
-    ("out", DspNode::output("level")),
+  let nodes = @graph.Patch([
+    ("level", Node::constant(440.0)),
+    ("out", Node::output("level")),
   ])
   let pool = unbound_pool(nodes, ctx, max_voices=4)
   let handles = Array::makei(3, _ => start(pool, no_controls()).unwrap())
   pool.slots[handles[0].slot()].allocation_order = 900
   pool.slots[handles[1].slot()].allocation_order = 40
   pool.slots[handles[2].slot()].allocation_order = 7000
-  ignore(pool.kill(handles[1]))
+  ignore(pool.stop_now(handles[1]))
   set_next_allocation_order(pool, @int.MAX_VALUE - 1)
   let newest = start(pool, no_controls()).unwrap()
   @debug.assert_eq(newest.slot(), handles[1].slot())

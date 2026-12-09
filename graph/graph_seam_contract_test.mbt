@@ -10,22 +10,22 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=64,
   )
-  let doc = @graph.GraphDocument::of([
-    ("osc", @graph.DspNode::oscillator(Waveform::Saw, 220.0)),
+  let doc = @graph.Patch([
+    ("osc", @graph.Node::oscillator(Waveform::Saw, 220.0)),
     (
       "filter",
-      @graph.DspNode::biquad(
+      @graph.Node::biquad(
         input="osc",
         mode=BiquadMode::LowPass,
         cutoff_hz=1000.0,
         q=0.707,
       ),
     ),
-    ("out", @graph.DspNode::output("filter")),
+    ("out", @graph.Node::output("filter")),
   ])
-  let template = @graph.AnalyzedGraph::analyze(doc)
-  let compiled_a = @graph.AudioPatch::compile(unbound(template), context)
-  let compiled_b = @graph.AudioPatch::compile(unbound(template), context)
+  let template = doc
+  let compiled_a = @graph.AudioPatch(unbound(template), context)
+  let compiled_b = @graph.AudioPatch(unbound(template), context)
   let out_a = compiled_a.left()
   let out_b = compiled_b.left()
   compiled_a.process(context)
@@ -49,23 +49,23 @@ test "seam contract: one analyzed AnalyzedGraph compiles into independent determ
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=64,
   )
-  let doc = @graph.GraphDocument::of([
-    ("osc", @graph.DspNode::oscillator(Waveform::Saw, 220.0)),
+  let doc = @graph.Patch([
+    ("osc", @graph.Node::oscillator(Waveform::Saw, 220.0)),
     (
       "filter",
-      @graph.DspNode::biquad(
+      @graph.Node::biquad(
         input="osc",
         mode=BiquadMode::LowPass,
         cutoff_hz=1000.0,
         q=0.707,
       ),
     ),
-    ("pan", @graph.DspNode::pan("filter", PAN_CENTER)),
-    ("out", @graph.DspNode::output("pan")),
+    ("pan", @graph.Node::pan("filter", PAN_CENTER)),
+    ("out", @graph.Node::output("pan")),
   ])
-  let template = @graph.AnalyzedGraph::analyze(doc)
-  let compiled_a = @graph.AudioPatch::compile(unbound(template), context)
-  let compiled_b = @graph.AudioPatch::compile(unbound(template), context)
+  let template = doc
+  let compiled_a = @graph.AudioPatch(unbound(template), context)
+  let compiled_b = @graph.AudioPatch(unbound(template), context)
   let left_a = compiled_a.left()
   let right_a = compiled_a.right()
   let left_b = compiled_b.left()

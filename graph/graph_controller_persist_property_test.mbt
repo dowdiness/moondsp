@@ -38,10 +38,10 @@ fn PersistNode::rewired(
 }
 
 ///|
-fn PersistNode::param(self : PersistNode) -> @graph.GraphParam? {
+fn PersistNode::param(self : PersistNode) -> @graph.NodeParam? {
   match self {
     PConst(_) => Some(Value)
-    PGain(_, _) => Some(Amount)
+    PGain(_, _) => Some(Gain)
     PClip(_, _) => Some(Threshold)
     PPan(_, _) => Some(Position)
     PMix(_, _) | PMul(_, _) | POut(_) => None
@@ -68,27 +68,27 @@ fn PersistNode::with_value(self : PersistNode, value : Double) -> PersistNode {
 }
 
 ///|
-fn PersistNode::build(self : PersistNode) -> @graph.DspNode {
+fn PersistNode::build(self : PersistNode) -> @graph.Node {
   match self {
-    PConst(v) => @graph.DspNode::constant(v)
-    PGain(a, v) => @graph.DspNode::gain(a, v)
-    PClip(a, v) => @graph.DspNode::clip(a, v)
-    PMix(a, b) => @graph.DspNode::mix(a, b)
-    PMul(a, b) => @graph.DspNode::mul(a, b)
-    PPan(a, v) => @graph.DspNode::pan(a, v)
-    POut(a) => @graph.DspNode::output(a)
+    PConst(v) => @graph.Node::constant(v)
+    PGain(a, v) => @graph.Node::gain(a, v)
+    PClip(a, v) => @graph.Node::clip(a, v)
+    PMix(a, b) => @graph.Node::mix(a, b)
+    PMul(a, b) => @graph.Node::mul(a, b)
+    PPan(a, v) => @graph.Node::pan(a, v)
+    POut(a) => @graph.Node::output(a)
   }
 }
 
 ///|
 fn persist_document(
   entries : Array[(String, PersistNode)],
-) -> @graph.GraphDocument raise {
-  @graph.GraphDocument::of(entries.map(entry => (entry.0, entry.1.build())))
+) -> @graph.Patch[Unit] raise {
+  @graph.Patch(entries.map(entry => (entry.0, entry.1.build())))
 }
 
 ///|
-fn persist_value(gen : ChannelsGen, param : @graph.GraphParam) -> Double {
+fn persist_value(gen : ChannelsGen, param : @graph.NodeParam) -> Double {
   match param {
     Threshold => gen.between(0.05, 2.0)
     Position => gen.between(-1.0, 1.0)
@@ -99,7 +99,7 @@ fn persist_value(gen : ChannelsGen, param : @graph.GraphParam) -> Double {
 ///|
 fn persist_pass(gen : ChannelsGen, input : String) -> PersistNode {
   if gen.next(2) == 0 {
-    PGain(input, persist_value(gen, Amount))
+    PGain(input, persist_value(gen, Gain))
   } else {
     PClip(input, persist_value(gen, Threshold))
   }
@@ -157,7 +157,7 @@ fn persist_start(
 priv struct PersistBinding {
   key : Int32
   node : String
-  param : @graph.GraphParam
+  param : @graph.NodeParam
   scale : Double
 }
 
@@ -219,14 +219,13 @@ priv struct PersistRig {
 
 ///|
 fn persist_rig(
-  document : @graph.GraphDocument,
-  bindings : Array[@graph.ControlBinding[Int32]],
+  document : @graph.Patch[Unit],
+  bindings : Array[@graph.Binding[Int32]],
   stereo : Bool,
   ctx : DspContext,
 ) -> PersistRig raise {
-  let controller = @graph.LivePatch::from_document(
-    document,
-    bindings,
+  let controller = @graph.LivePatch(
+    document.with_controls(bindings),
     ctx,
     crossfade_samples=0,
     channels=rig_channels(stereo),
@@ -254,14 +253,8 @@ fn persist_fresh(
   stereo : Bool,
   ctx : DspContext,
 ) -> Array[Double] raise {
-  let template = unbound(
-    @graph.AnalyzedGraph::analyze(persist_document(entries)),
-  )
-  let dsp = @graph.AudioPatch::compile(
-    template,
-    ctx,
-    channels=rig_channels(stereo),
-  )
+  let template = unbound(persist_document(entries))
+  let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(stereo))
   rig_block(
     ctx,
     dsp.channels(),
@@ -353,7 +346,7 @@ fn persist_edits(
           let (name, node) = passes[gen.next(passes.length())]
           let swapped : PersistNode = match node {
             PGain(input, _) => PClip(input, persist_value(gen, Threshold))
-            _ => PGain(node.inputs()[0], persist_value(gen, Amount))
+            _ => PGain(node.inputs()[0], persist_value(gen, Gain))
           }
           after[at(name)] = (name, swapped)
           edits.push(Replace(name, swapped.build()))
@@ -400,7 +393,7 @@ fn persist_edits(
     }
   }
   if gen.next(5) == 0 {
-    edits.push(Replace("ghost", @graph.DspNode::constant(0.0)))
+    edits.push(Replace("ghost", @graph.Node::constant(0.0)))
     return (edits, None)
   }
   (edits, Some(after))
@@ -426,7 +419,7 @@ fn controller_writes_persist(seed : Int32, stereo : Bool) -> Bool raise {
     }
   }
   let bindings = bound.map(binding => {
-    @graph.ControlBinding::graph(
+    @graph.Binding::param(
       key=binding.key,
       node=binding.node,
       param=binding.param,
@@ -444,7 +437,7 @@ fn controller_writes_persist(seed : Int32, stereo : Bool) -> Bool raise {
     let queued = (rig.queue)(edits)
     match (after, queued) {
       (Some(after), Ok(_)) => entries = after
-      (None, Err(InvalidEdit(Topology(_, UnknownNode(_))))) => ()
+      (None, Err(InvalidPatch(Edit(_, UnknownNode(_))))) => ()
       _ => return false
     }
     guard persist_writes(gen, rig, entries, bound) &&

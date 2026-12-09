@@ -10,11 +10,11 @@ import {
 // Values
 pub const MAX_DELAY_SAMPLES : Double = 16777216.0
 
-pub let all_graph_params : FixedArray[@vocab.GraphParam]
+pub let all_graph_params : FixedArray[@vocab.NodeParam]
 
 pub fn fold_constant(DspNode[Int32], (Int32) -> Float?) -> Float?
 
-pub fn[I] invalid_param(DspNode[I]) -> (@vocab.GraphParam, Double)?
+pub fn[I] invalid_param(DspNode[I]) -> (@vocab.NodeParam, Double)?
 
 pub fn[A, B] map_node_inputs(DspNode[A], (A) -> B) -> DspNode[B]
 
@@ -22,11 +22,11 @@ pub fn mark_reachable(Array[DspNode[Int32]], FixedArray[Bool], Int32) -> Unit
 
 pub fn name_position(FixedArray[String], String) -> Int32?
 
-pub fn[I] param_domain(DspNode[I], @vocab.GraphParam) -> ParamDomain?
+pub fn[I] param_domain(DspNode[I], @vocab.NodeParam) -> ParamDomain?
 
-pub fn[I] param_value(DspNode[I], @vocab.GraphParam) -> Double?
+pub fn[I] param_value(DspNode[I], @vocab.NodeParam) -> Double?
 
-pub fn[I] with_param(DspNode[I], @vocab.GraphParam, Double) -> DspNode[I]
+pub fn[I] with_param(DspNode[I], @vocab.NodeParam, Double) -> DspNode[I]
 
 // Errors
 
@@ -53,12 +53,12 @@ pub fn[I] DspNode::biquad(input~ : I, mode~ : @dsp.BiquadMode, cutoff_hz~ : Doub
 pub fn[I] DspNode::clip(I, Double) -> Self[I]
 pub fn[I] DspNode::constant(Double) -> Self[I]
 pub fn[I] DspNode::delay(input~ : I, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[I]
-pub fn[I] DspNode::each_input(Self[I], (@vocab.GraphTopologyInputSlot, I) -> Unit) -> Unit
+pub fn[I] DspNode::each_input(Self[I], (@vocab.InputSlot, I) -> Unit) -> Unit
 pub fn[I] DspNode::envelope_gain(input~ : I, envelope~ : I, amount~ : Double) -> Self[I]
 pub fn[I : Eq] DspNode::equal(Self[I], Self[I]) -> Bool
 pub fn[I] DspNode::gain(I, Double) -> Self[I]
 pub fn[I] DspNode::inputs(Self[I]) -> Array[I]
-pub fn[I] DspNode::kind(Self[I]) -> @vocab.DspNodeKind
+pub fn[I] DspNode::kind(Self[I]) -> @vocab.NodeKind
 pub fn[I] DspNode::mix(I, I) -> Self[I]
 pub fn[I] DspNode::mul(I, I) -> Self[I]
 pub fn[I] DspNode::noise(UInt32) -> Self[I]
@@ -97,7 +97,7 @@ pub fn ParamDomain::to_repr(Self) -> @debug.Repr
 pub(all) struct ParamTarget {
   live : Int32
   name : String
-  param : @vocab.GraphParam
+  param : @vocab.NodeParam
   domain : ParamDomain
 }
 pub fn ParamTarget::equal(Self, Self) -> Bool

@@ -277,7 +277,7 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
 /// into the next performance.
 pub fn PatternScheduler::kill_all_voices(self : PatternScheduler) -> Unit {
   for pool in self.pools {
-    pool.kill_all()
+    pool.silence_all()
   }
 }
 

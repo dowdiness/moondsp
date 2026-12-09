@@ -4,13 +4,13 @@ test "compiled dsp rejects feedback cycles through output document" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let document = @graph.GraphDocument::of([
-    ("out", @graph.DspNode::output("gain")),
-    ("gain", @graph.DspNode::gain("out", HALF_GAIN)),
+  let document = @graph.Patch([
+    ("out", @graph.Node::output("gain")),
+    ("gain", @graph.Node::gain("out", HALF_GAIN)),
   ])
 
   assert_true(
-    try @graph.AudioPatch::compile(controlled(document), context) catch {
+    try @graph.AudioPatch(controlled(document), context) catch {
       _ => true
     } noraise {
       _ => false
@@ -49,18 +49,17 @@ fn loop_name(index : Int32) -> String {
 }
 
 ///|
-fn LoopOp::node(self : LoopOp) -> @graph.DspNode {
+fn LoopOp::node(self : LoopOp) -> @graph.Node {
   match self {
-    Level(value) => @graph.DspNode::constant(value)
-    Scale(input, amount) => @graph.DspNode::gain(loop_name(input), amount)
-    Limit(input, threshold) => @graph.DspNode::clip(loop_name(input), threshold)
-    Sum(left, right) => @graph.DspNode::mix(loop_name(left), loop_name(right))
-    Product(left, right) =>
-      @graph.DspNode::mul(loop_name(left), loop_name(right))
-    Spread(input, position) => @graph.DspNode::pan(loop_name(input), position)
-    Fold(input) => @graph.DspNode::stereo_mixdown(loop_name(input))
+    Level(value) => @graph.Node::constant(value)
+    Scale(input, amount) => @graph.Node::gain(loop_name(input), amount)
+    Limit(input, threshold) => @graph.Node::clip(loop_name(input), threshold)
+    Sum(left, right) => @graph.Node::mix(loop_name(left), loop_name(right))
+    Product(left, right) => @graph.Node::mul(loop_name(left), loop_name(right))
+    Spread(input, position) => @graph.Node::pan(loop_name(input), position)
+    Fold(input) => @graph.Node::stereo_mixdown(loop_name(input))
     Shape(input, envelope, amount) =>
-      @graph.DspNode::envelope_gain(
+      @graph.Node::envelope_gain(
         input=loop_name(input),
         envelope=loop_name(envelope),
         amount~,
@@ -210,8 +209,8 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
     heard[gen.next(heard.length())]
   }
   let entries = Array::makei(count, i => (loop_name(i), ops[i].node()))
-  entries.push(("out", @graph.DspNode::output(loop_name(out))))
-  let document = @graph.GraphDocument::of(entries)
+  entries.push(("out", @graph.Node::output(loop_name(out))))
+  let document = @graph.Patch(entries)
   // The walk: the order nodes run in, and which input slots close a cycle.
   let marks = Array::make(count, 0)
   let order : Array[Int32] = []
@@ -232,11 +231,7 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
   let size = 1 + gen.next(16)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=size)
   let template = controlled(document)
-  let dsp = @graph.AudioPatch::compile(
-    template,
-    ctx,
-    channels=rig_channels(stereo_out),
-  )
+  let dsp = @graph.AudioPatch(template, ctx, channels=rig_channels(stereo_out))
   let play = dsp_rig(dsp, ctx).block
   let set = (key, value) => dsp.set(key, value)
   let sanitized = () => dsp.last_sanitized_count()
@@ -326,11 +321,11 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
     guard sanitized() == replaced else { return false }
     // Retune a live gain, clip or pan.
     let index = order[gen.next(order.length())]
-    let retune : (@graph.GraphParam, Double, (Double) -> LoopOp)? = match
+    let retune : (@graph.NodeParam, Double, (Double) -> LoopOp)? = match
       ops[index] {
-      Scale(input, _) => Some((Amount, loop_value(gen), v => Scale(input, v)))
+      Scale(input, _) => Some((Gain, loop_value(gen), v => Scale(input, v)))
       Shape(input, envelope, _) =>
-        Some((Amount, loop_value(gen), v => Shape(input, envelope, v)))
+        Some((Gain, loop_value(gen), v => Shape(input, envelope, v)))
       Limit(input, _) =>
         Some((Threshold, loop_threshold(gen), v => Limit(input, v)))
       Spread(input, _) =>

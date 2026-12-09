@@ -1,11 +1,6 @@
 ///|
 test "index_of is the slot of a key with targets, and None otherwise" {
-  let target : BoundTarget = Cell(
-    { index: 0, },
-    name="c",
-    least=0.0,
-    greatest=1.0,
-  )
+  let target : BoundTarget = Value({ index: 0, }, name="c", min=0.0, max=1.0)
   let slots : SlotTable[String] = {
     keys: ReadOnlyArray::from_array(["a", "b", "c"]),
     rows: ReadOnlyArray::from_array([

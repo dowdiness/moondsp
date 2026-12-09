@@ -41,48 +41,34 @@ fn bus_doc(
 ///|
 fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
   @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(
-        @moondsp.GraphDocument::of([
-          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
-          (
-            "lpf",
-            @moondsp.DspNode::biquad(
-              input="osc",
-              mode=@moondsp.BiquadMode::LowPass,
-              cutoff_hz=8000.0,
-              q=0.707,
-            ),
-          ),
-          (
-            "env",
-            @moondsp.DspNode::adsr(
-              attack=0.005,
-              decay=0.01,
-              sustain=1.0,
-              release=0.05,
-            ),
-          ),
-          (
-            "amp",
-            @moondsp.DspNode::envelope_gain(
-              input="lpf",
-              envelope="env",
-              amount=1.0,
-            ),
-          ),
-          ("out", @moondsp.DspNode::output("amp")),
-        ]),
-      ),
-      [
-        @moondsp.ControlBinding::graph(
-          key=@moondsp.Control::Lpf,
-          node="lpf",
-          param=@moondsp.GraphParam::Cutoff,
+    @moondsp.Patch([
+      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Saw, 110.0)),
+      (
+        "lpf",
+        @moondsp.Node::biquad(
+          input="osc",
+          mode=@moondsp.BiquadMode::LowPass,
+          cutoff_hz=8000.0,
+          q=0.707,
         ),
-        @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
-      ],
-    ),
+      ),
+      (
+        "env",
+        @moondsp.Node::adsr(attack=0.005, decay=0.01, sustain=1.0, release=0.05),
+      ),
+      (
+        "amp",
+        @moondsp.Node::envelope_gain(input="lpf", envelope="env", amount=1.0),
+      ),
+      ("out", @moondsp.Node::output("amp")),
+    ]).with_controls([
+      @moondsp.Binding::param(
+        key=@moondsp.Control::Lpf,
+        node="lpf",
+        param=@moondsp.NodeParam::Cutoff,
+      ),
+      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
+    ]),
     ctx,
     max_voices=4,
   )
@@ -167,15 +153,10 @@ fn bus_first_block_rms(
     block_size=BUS_BLOCK,
   )
   let pool = @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(
-        @moondsp.GraphDocument::of([
-          ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Saw, 110.0)),
-          ("out", @moondsp.DspNode::output("osc")),
-        ]),
-      ),
-      [@moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain)],
-    ),
+    @moondsp.Patch([
+      ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Saw, 110.0)),
+      ("out", @moondsp.Node::output("osc")),
+    ]).with_controls([@moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain)]),
     ctx,
     max_voices=4,
   )

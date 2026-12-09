@@ -12,34 +12,35 @@ import {
 
 // Errors
 #derive(@debug.Debug)
-pub suberror GraphEngineError {
+pub suberror PatchEngineError {
   InvalidConfiguration
   EngineClosed
   MountClosed
   CapacityExceeded
   InvalidHandle
-  InvalidGraph(@vocab.PatchCompileError)
+  InvalidPatch(@vocab.PatchCompileError)
   BufferSizeMismatch(expected~ : Int32, actual~ : Int32)
 }
-pub fn GraphEngineError::to_repr(Self) -> @debug.Repr
+pub fn PatchEngineError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-pub struct GraphEngine[K] {
+pub struct MountedPatch[K] {
   // private fields
 }
-pub fn[K] GraphEngine::GraphEngine(@dsp.DspContext, capacity? : Int32) -> Self[K] raise GraphEngineError
-pub fn[K] GraphEngine::close(Self[K]) -> Unit
-pub fn[K] GraphEngine::mount(Self[K], @graph.BoundTemplate[K]) -> MountedGraph[K] raise GraphEngineError
-pub fn[K] GraphEngine::process(Self[K], @dsp.AudioBuffer) -> Unit raise GraphEngineError
+pub fn[K] MountedPatch::apply(Self[K], @graph.ControlUpdate[K]) -> @graph.ControlStatus raise PatchEngineError
+pub fn[K] MountedPatch::last_rejection(Self[K]) -> @graph.PatchRejection[K]? raise PatchEngineError
+pub fn[K] MountedPatch::pause(Self[K]) -> Unit raise PatchEngineError
+pub fn[K] MountedPatch::play(Self[K]) -> Unit raise PatchEngineError
+pub fn[K : Eq] MountedPatch::set(Self[K], K, Double) -> @graph.ControlStatus raise PatchEngineError
+pub fn[K] MountedPatch::unmount(Self[K]) -> Unit raise PatchEngineError
 
-pub struct MountedGraph[K] {
+pub struct PatchEngine[K] {
   // private fields
 }
-pub fn[K] MountedGraph::apply(Self[K], @graph.ControlUpdate[K]) -> @graph.ControlStatus raise GraphEngineError
-pub fn[K] MountedGraph::last_rejection(Self[K]) -> @graph.PatchRejection[K]? raise GraphEngineError
-pub fn[K] MountedGraph::pause(Self[K]) -> Unit raise GraphEngineError
-pub fn[K] MountedGraph::play(Self[K]) -> Unit raise GraphEngineError
-pub fn[K] MountedGraph::unmount(Self[K]) -> Unit raise GraphEngineError
+pub fn[K] PatchEngine::PatchEngine(@dsp.DspContext, capacity? : Int32) -> Self[K] raise PatchEngineError
+pub fn[K] PatchEngine::close(Self[K]) -> Unit
+pub fn[K] PatchEngine::mount(Self[K], @graph.Patch[K]) -> MountedPatch[K] raise PatchEngineError
+pub fn[K] PatchEngine::process(Self[K], @dsp.AudioBuffer) -> Unit raise PatchEngineError
 
 // Type aliases
 

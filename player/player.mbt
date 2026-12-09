@@ -153,11 +153,11 @@ pub suberror SetupError {
   /// A drum's template makes no voice pool.
   InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
   /// An instrument's graph refuses a field of its voice.
-  InvalidInstrumentGraph(@sound.Instrument, @moondsp.GraphDocumentError)
+  InvalidInstrumentGraph(@sound.Instrument, @moondsp.PatchError)
   /// An instrument's template makes no voice pool.
   InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
   /// The sampler's graph refuses a field of its voice.
-  InvalidSamplerGraph(@moondsp.GraphDocumentError)
+  InvalidSamplerGraph(@moondsp.PatchError)
   /// The sampler's voice makes no voice pool.
   InvalidSampler(@moondsp.VoicePoolError)
 }

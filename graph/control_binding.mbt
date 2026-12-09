@@ -40,14 +40,14 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 /// and reads itself.
 #derive(Debug, Eq)
 pub(all) enum ControlTarget {
-  Graph(
+  Param(
     node~ : String,
-    param~ : GraphParam,
+    param~ : NodeParam,
     unit~ : ControlUnit,
     scale~ : Double,
   )
   Gate(node~ : String)
-  Cell(name~ : String, least~ : Double, greatest~ : Double, initial~ : Double)
+  Value(name~ : String, min~ : Double, max~ : Double, default~ : Double)
 }
 
 ///|
@@ -59,82 +59,56 @@ pub extend ControlTarget with Eq::{not_equal, equal}
 ///|
 /// `key` driving `target`. A key may bind several targets.
 #derive(Debug, Eq)
-pub struct ControlBinding[K] {
+pub struct Binding[K] {
   key : K
   target : ControlTarget
 }
 
 ///|
-pub extend ControlBinding with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend Binding with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend ControlBinding with Eq::{not_equal, equal}
+pub extend Binding with Eq::{not_equal, equal}
 
 ///|
-pub fn[K] ControlBinding::ControlBinding(
-  key~ : K,
-  target~ : ControlTarget,
-) -> ControlBinding[K] {
+pub fn[K] Binding::Binding(key~ : K, target~ : ControlTarget) -> Binding[K] {
   { key, target, }
 }
 
 ///|
 /// Bind `key` to parameter `param` of the node named `node`; `unit` converts
 /// score values to the parameter's unit, and `scale` multiplies the result.
-pub fn[K] ControlBinding::graph(
+pub fn[K] Binding::param(
   key~ : K,
   node~ : String,
-  param~ : GraphParam,
+  param~ : NodeParam,
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
-) -> ControlBinding[K] {
-  { key, target: Graph(node~, param~, unit~, scale~), }
+) -> Binding[K] {
+  { key, target: Param(node~, param~, unit~, scale~), }
 }
 
 ///|
 /// Bind `key` to the cell named `name`.
-pub fn[K] ControlBinding::cell(
+pub fn[K] Binding::value(
   key~ : K,
   name~ : String,
-  least~ : Double,
-  greatest~ : Double,
-  initial~ : Double,
-) -> ControlBinding[K] {
-  { key, target: Cell(name~, least~, greatest~, initial~), }
+  min~ : Double,
+  max~ : Double,
+  default~ : Double,
+) -> Binding[K] {
+  { key, target: Value(name~, min~, max~, default~), }
 }
 
 ///|
 /// Bind `key` to the gate of the envelope named `node`.
-pub fn[K] ControlBinding::gate(key~ : K, node~ : String) -> ControlBinding[K] {
+pub fn[K] Binding::gate(key~ : K, node~ : String) -> Binding[K] {
   { key, target: Gate(node~), }
 }
 
 ///|
 /// Why `BoundTemplate::of` rejects a binding. An `Int32` is the index of the
 /// offending binding in the bindings it was given.
-#derive(Debug, Eq)
-pub(all) suberror ControlBindingError {
-  UnknownNode(Int32, String)
-  InvalidParamForNode(Int32, String, GraphParam)
-  /// The binding binds a graph parameter an earlier binding of its key binds.
-  DuplicateGraphBinding(Int32, String, GraphParam)
-  DuplicateCellBinding(Int32, String)
-  InvalidCellRange(Int32, String)
-  /// The binding's scale on a graph parameter is zero or not finite.
-  InvalidScale(Int32)
-  /// The binding targets a node that optimization eliminated.
-  OrphanBinding(Int32, String)
-  /// The binding gates a node that is not an envelope.
-  InvalidGateNode(Int32, String)
-  /// The binding gates an envelope an earlier binding of its key gates.
-  DuplicateGateBinding(Int32, String)
-}
-
-///|
-pub extend ControlBindingError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ControlBindingError with Eq::{not_equal, equal}
 
 ///|
 /// The gate of a live envelope, resolved once against an analyzed template.
@@ -161,15 +135,15 @@ pub fn GateTarget::node(self : GateTarget) -> String {
 /// Resolve it once with `BoundTemplate::cell`; passing it constructs nothing.
 #derive(Debug, Eq)
 #valtype
-pub struct CellRef {
+pub struct ValueRef {
   priv index : Int32
 }
 
 ///|
-pub extend CellRef with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend ValueRef with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend CellRef with Eq::{not_equal, equal}
+pub extend ValueRef with Eq::{not_equal, equal}
 
 ///|
 /// What a validated binding sets: a graph parameter of the template the map
@@ -177,9 +151,9 @@ pub extend CellRef with Eq::{not_equal, equal}
 /// or the cell named `name`, from `least` to `greatest`.
 #derive(Debug, Eq)
 pub(all) enum BoundTarget {
-  Graph(ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
   Gate(GateTarget)
-  Cell(CellRef, name~ : String, least~ : Double, greatest~ : Double)
+  Value(ValueRef, name~ : String, min~ : Double, max~ : Double)
 }
 
 ///|
@@ -236,7 +210,7 @@ priv struct CellSpec {
 /// graph target is a live node's settable param of that template. Only
 /// `BoundTemplate::of` makes one.
 #derive(Debug, Eq)
-pub struct ControlBindingMap[K] {
+pub struct BindingMap[K] {
   /// Each binding, in binding order, as a reference into `slots`.
   priv order : ReadOnlyArray[BindingRef]
   /// Each bound key once, in the order of its first binding, with its
@@ -245,27 +219,25 @@ pub struct ControlBindingMap[K] {
   /// The default each slot's first target captured, in score units.
   priv defaults : ReadOnlyArray[Double?]
   /// Each cell once, in the order of its first binding: cell `i` is the
-  /// `CellRef` of index `i`.
+  /// `ValueRef` of index `i`.
   priv cells : ReadOnlyArray[CellSpec]
 }
 
 ///|
-pub extend ControlBindingMap with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend BindingMap with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend ControlBindingMap with Eq::{not_equal, equal}
+pub extend BindingMap with Eq::{not_equal, equal}
 
 ///|
 /// Each bound key once, in the order of its first binding. Allocates nothing.
-pub fn[K] ControlBindingMap::keys(
-  self : ControlBindingMap[K],
-) -> ReadOnlyArray[K] {
+pub fn[K] BindingMap::keys(self : BindingMap[K]) -> ReadOnlyArray[K] {
   self.slots.keys
 }
 
 ///|
-pub fn[K] ControlBindingMap::in_order(
-  self : ControlBindingMap[K],
+pub fn[K] BindingMap::in_order(
+  self : BindingMap[K],
 ) -> ReadOnlyArray[(K, BoundTarget)] {
   ReadOnlyArray::makei(self.order.length(), index => {
     let binding = self.order[index]
@@ -278,7 +250,7 @@ pub fn[K] ControlBindingMap::in_order(
 
 ///|
 /// Number of validated bindings in this map.
-pub fn[K] ControlBindingMap::length(self : ControlBindingMap[K]) -> Int32 {
+pub fn[K] BindingMap::length(self : BindingMap[K]) -> Int32 {
   self.order.length()
 }
 
@@ -300,17 +272,17 @@ pub extend ControlSlot with Eq::{not_equal, equal}
 
 ///|
 /// An analyzed graph and the control bindings validated against it.
-pub struct BoundTemplate[K] {
-  priv graph : AnalyzedGraph
-  priv bindings : ControlBindingMap[K]
+priv struct BoundTemplate[K] {
+  graph : AnalyzedGraph
+  bindings : BindingMap[K]
 }
 
 ///|
 /// Validate `bindings` against `graph`, raising on the first invalid one.
-pub fn[K : Eq] BoundTemplate::of(
+fn[K : Eq] BoundTemplate::of(
   graph : AnalyzedGraph,
-  bindings : Array[ControlBinding[K]],
-) -> BoundTemplate[K] raise ControlBindingError {
+  bindings : Array[Binding[K]],
+) -> BoundTemplate[K] raise PatchError {
   let order : Array[BindingRef] = []
   let keys : Array[K] = []
   let rows : Array[Array[BoundTarget]] = []
@@ -321,13 +293,13 @@ pub fn[K : Eq] BoundTemplate::of(
       let earlier = bindings[j]
       guard earlier.key == binding.key else { continue }
       match (earlier.target, binding.target) {
-        (Graph(node~, param~, ..), Graph(node=other_node, param=other_param, ..)
+        (Param(node~, param~, ..), Param(node=other_node, param=other_param, ..)
         ) if node == other_node && param == other_param =>
-          raise DuplicateGraphBinding(i, node, param)
+          raise DuplicateParamBinding(i, node, param)
         (Gate(node~), Gate(node=other_node)) if node == other_node =>
           raise DuplicateGateBinding(i, node)
-        (Cell(name~, ..), Cell(name=other_name, ..)) if name == other_name =>
-          raise DuplicateCellBinding(i, name)
+        (Value(name~, ..), Value(name=other_name, ..)) if name == other_name =>
+          raise DuplicateValueBinding(i, name)
         _ => ()
       }
     }
@@ -344,31 +316,31 @@ pub fn[K : Eq] BoundTemplate::of(
       },
     }
     let (target, default) : (BoundTarget, Double?) = match binding.target {
-      Cell(name~, least~, greatest~, initial~) => {
+      Value(name~, min~, max~, default~) => {
         // `NaN` fails every comparison, so no bound or initial value is NaN.
-        guard least <= greatest && least <= initial && initial <= greatest else {
-          raise InvalidCellRange(i, name)
+        guard min <= max && min <= default && default <= max else {
+          raise InvalidValueRange(i, name)
         }
         let index = match cells.search_by(cell => cell.name == name) {
           Some(index) => {
             let cell = cells[index]
-            guard cell.least == least &&
-              cell.greatest == greatest &&
-              cell.initial == initial else {
-              raise InvalidCellRange(i, name)
+            guard cell.least == min &&
+              cell.greatest == max &&
+              cell.initial == default else {
+              raise InvalidValueRange(i, name)
             }
             index
           }
           None => {
-            cells.push({ name, least, greatest, initial, })
+            cells.push({ name, least: min, greatest: max, initial: default, })
             cells.length() - 1
           }
         }
-        (Cell({ index, }, name~, least~, greatest~), Some(initial))
+        (Value({ index, }, name~, min~, max~), Some(default))
       }
       Gate(node~) => {
         guard graph.raw().position(node) is Some(position) else {
-          raise ControlBindingError::UnknownNode(i, node)
+          raise PatchError::UnknownNode(i, node)
         }
         guard graph.raw().node_at(position).kind() is Adsr else {
           raise InvalidGateNode(i, node)
@@ -378,12 +350,12 @@ pub fn[K : Eq] BoundTemplate::of(
         }
         (Gate({ live, name: node, }), Some(0.0))
       }
-      Graph(node~, param~, unit~, scale~) => {
+      Param(node~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
           raise InvalidScale(i)
         }
         guard graph.raw().position(node) is Some(position) else {
-          raise ControlBindingError::UnknownNode(i, node)
+          raise PatchError::UnknownNode(i, node)
         }
         let template_node = graph.raw().node_at(position)
         guard @model.param_domain(template_node, param) is Some(domain) else {
@@ -394,7 +366,7 @@ pub fn[K : Eq] BoundTemplate::of(
         }
         let value = @model.param_value(template_node, param).unwrap()
         let score = unit.invert(value / scale)
-        let default = if param is (Value | Amount | Threshold) {
+        let default = if param is (Value | Gain | Threshold) {
           let replay = unit.convert(score) * scale
           if score.is_finite() &&
             domain.contains_at_some_rate(replay) &&
@@ -408,7 +380,7 @@ pub fn[K : Eq] BoundTemplate::of(
           Some(score)
         }
         (
-          Graph({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
+          Param({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
           default,
         )
       }
@@ -439,10 +411,7 @@ pub fn[K : Eq] BoundTemplate::of(
 }
 
 ///|
-pub fn[K] BoundTemplate::cell(
-  self : BoundTemplate[K],
-  name : String,
-) -> CellRef? {
+fn[K] BoundTemplate::value(self : BoundTemplate[K], name : String) -> ValueRef? {
   let cells = self.bindings.cells
   for index in 0..<cells.length() {
     if cells[index].name == name {
@@ -460,10 +429,10 @@ fn BoundTarget::accepts(
   value : Double,
 ) -> Bool {
   match self {
-    Graph(target, unit~, scale~) =>
+    Param(target, unit~, scale~) =>
       graph.param_accepts(target.raw, unit.convert(value) * scale)
     Gate(_) => value == 0.0 || value == 1.0
-    Cell(_, least~, greatest~, ..) => value >= least && value <= greatest
+    Value(_, min~, max~, ..) => value >= min && value <= max
   }
 }
 
@@ -477,25 +446,23 @@ fn BoundTarget::apply(
   value : Double,
 ) -> Unit {
   match self {
-    Graph(target, unit~, scale~) =>
+    Param(target, unit~, scale~) =>
       graph.assign(target.raw, unit.convert(value) * scale)
     Gate(gate) => graph.gate(gate.live, value == 1.0)
-    Cell(cell, ..) => cells[cell.index] = value
+    Value(cell, ..) => cells[cell.index] = value
   }
 }
 
 ///|
 /// Each cell's initial value, by cell index: a new graph's cells.
-fn[K] ControlBindingMap::initial_cells(
-  self : ControlBindingMap[K],
-) -> FixedArray[Double] {
+fn[K] BindingMap::initial_cells(self : BindingMap[K]) -> FixedArray[Double] {
   FixedArray::makei(self.cells.length(), index => self.cells[index].initial)
 }
 
 ///|
 /// Give `cells` their initial values.
-fn[K] ControlBindingMap::reset_cells(
-  self : ControlBindingMap[K],
+fn[K] BindingMap::reset_cells(
+  self : BindingMap[K],
   cells : FixedArray[Double],
 ) -> Unit {
   for index in 0..<self.cells.length() {
@@ -505,7 +472,7 @@ fn[K] ControlBindingMap::reset_cells(
 
 ///|
 /// The slot of `key`, or `None` when this template does not bind it.
-pub fn[K : Eq] BoundTemplate::slot(
+fn[K : Eq] BoundTemplate::slot(
   self : BoundTemplate[K],
   key : K,
 ) -> ControlSlot? {
@@ -541,14 +508,12 @@ fn[K : Eq] SlotTable::rekey(
 }
 
 ///|
-pub fn[K] BoundTemplate::graph(self : BoundTemplate[K]) -> AnalyzedGraph {
+fn[K] BoundTemplate::graph(self : BoundTemplate[K]) -> AnalyzedGraph {
   self.graph
 }
 
 ///|
-pub fn[K] BoundTemplate::bindings(
-  self : BoundTemplate[K],
-) -> ControlBindingMap[K] {
+fn[K] BoundTemplate::bindings(self : BoundTemplate[K]) -> BindingMap[K] {
   self.bindings
 }
 
@@ -567,8 +532,8 @@ fn[K : Eq] SlotTable::index_of(self : SlotTable[K], key : K) -> Int32? {
 ///|
 /// The targets of `key`, in binding order; `None` when `key` is unbound.
 /// Allocates nothing.
-pub fn[K : Eq] ControlBindingMap::bindings(
-  self : ControlBindingMap[K],
+pub fn[K : Eq] BindingMap::bindings(
+  self : BindingMap[K],
   key : K,
 ) -> ReadOnlyArray[BoundTarget]? {
   match self.slots.index_of(key) {
@@ -578,33 +543,25 @@ pub fn[K : Eq] ControlBindingMap::bindings(
 }
 
 ///|
-pub impl[K : Debug] Show for ControlBinding[K] with fn output(self, logger) {
+pub impl[K : Debug] Show for Binding[K] with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend ControlBinding with Show::{to_string, output}
+pub extend Binding with Show::{to_string, output}
 
 ///|
-pub impl Show for ControlBindingError with fn output(self, logger) {
+pub impl[K : Debug] Show for BindingMap[K] with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend ControlBindingError with Show::{to_string, output}
-
-///|
-pub impl[K : Debug] Show for ControlBindingMap[K] with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend ControlBindingMap with Show::{to_string, output}
+pub extend BindingMap with Show::{to_string, output}
 
 ///|
 /// The primary target's default in score units, if available.
-pub fn[K : Eq] ControlBindingMap::default_value(
-  self : ControlBindingMap[K],
+pub fn[K : Eq] BindingMap::default_value(
+  self : BindingMap[K],
   key : K,
 ) -> Double? {
   match self.slots.index_of(key) {

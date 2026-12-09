@@ -12,8 +12,8 @@ test "prop: nodes are equal exactly when their authored values are, NaN equal to
         _ => (value, any_double(other))
       }
       let same = same_value(a, b)
-      (@graph.DspNode::constant(a) == @graph.DspNode::constant(b)) == same &&
-      (@graph.DspNode::gain("src", a) == @graph.DspNode::gain("src", b)) == same
+      (@graph.Node::constant(a) == @graph.Node::constant(b)) == same &&
+      (@graph.Node::gain("src", a) == @graph.Node::gain("src", b)) == same
     },
     max_success=500,
   )
@@ -50,36 +50,29 @@ fn AuthoredNode::random(gen : ChannelsGen, tag : Int32) -> AuthoredNode {
 }
 
 ///|
-fn AuthoredNode::build(self : AuthoredNode) -> @graph.DspNode {
+fn AuthoredNode::build(self : AuthoredNode) -> @graph.Node {
   let i = self.inputs
   let v = self.values
   match self.tag {
-    0 => @graph.DspNode::constant(v[0])
-    1 => @graph.DspNode::oscillator(Sine, v[0])
-    2 => @graph.DspNode::oscillator_from(i[0], Sine)
-    3 => @graph.DspNode::oscillator_from(i[0], Sine, phase=i[1])
-    4 => @graph.DspNode::noise(7)
-    5 =>
-      @graph.DspNode::biquad(input=i[0], mode=LowPass, cutoff_hz=v[0], q=v[1])
+    0 => @graph.Node::constant(v[0])
+    1 => @graph.Node::oscillator(Sine, v[0])
+    2 => @graph.Node::oscillator_from(i[0], Sine)
+    3 => @graph.Node::oscillator_from(i[0], Sine, phase=i[1])
+    4 => @graph.Node::noise(7)
+    5 => @graph.Node::biquad(input=i[0], mode=LowPass, cutoff_hz=v[0], q=v[1])
     6 =>
-      @graph.DspNode::delay(
-        input=i[0],
-        max_delay=v[0],
-        delay=v[1],
-        feedback=v[2],
-      )
-    7 => @graph.DspNode::gain(i[0], v[0])
-    8 => @graph.DspNode::envelope_gain(input=i[0], envelope=i[1], amount=v[0])
-    9 => @graph.DspNode::mul(i[0], i[1])
-    10 => @graph.DspNode::mix(i[0], i[1])
-    11 => @graph.DspNode::clip(i[0], v[0])
-    12 => @graph.DspNode::output(i[0])
-    13 => @graph.DspNode::pan(i[0], v[0])
-    14 => @graph.DspNode::stereo_mixdown(i[0])
-    15 =>
-      @graph.DspNode::adsr(attack=v[0], decay=v[1], sustain=v[2], release=v[3])
+      @graph.Node::delay(input=i[0], max_delay=v[0], delay=v[1], feedback=v[2])
+    7 => @graph.Node::gain(i[0], v[0])
+    8 => @graph.Node::envelope_gain(input=i[0], envelope=i[1], amount=v[0])
+    9 => @graph.Node::mul(i[0], i[1])
+    10 => @graph.Node::mix(i[0], i[1])
+    11 => @graph.Node::clip(i[0], v[0])
+    12 => @graph.Node::output(i[0])
+    13 => @graph.Node::pan(i[0], v[0])
+    14 => @graph.Node::stereo_mixdown(i[0])
+    15 => @graph.Node::adsr(attack=v[0], decay=v[1], sustain=v[2], release=v[3])
     _ =>
-      @graph.DspNode::sample_player(
+      @graph.Node::sample_player(
         number=v[0],
         pitch=v[1],
         speed=v[2],

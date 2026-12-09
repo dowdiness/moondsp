@@ -47,21 +47,21 @@ fn EditNode::rewired(self : EditNode, from : String, to : String) -> EditNode {
 }
 
 ///|
-fn EditNode::build(self : EditNode) -> @graph.DspNode {
+fn EditNode::build(self : EditNode) -> @graph.Node {
   match self {
-    Osc(freq) => @graph.DspNode::oscillator(Saw, freq)
-    OscFrom(a) => @graph.DspNode::oscillator_from(a, Sine)
-    Noise => @graph.DspNode::noise(9)
-    Amp(a, v) => @graph.DspNode::gain(a, v)
-    Limit(a, v) => @graph.DspNode::clip(a, v)
+    Osc(freq) => @graph.Node::oscillator(Saw, freq)
+    OscFrom(a) => @graph.Node::oscillator_from(a, Sine)
+    Noise => @graph.Node::noise(9)
+    Amp(a, v) => @graph.Node::gain(a, v)
+    Limit(a, v) => @graph.Node::clip(a, v)
     Filter(a, v) =>
-      @graph.DspNode::biquad(input=a, mode=LowPass, cutoff_hz=v, q=0.8)
+      @graph.Node::biquad(input=a, mode=LowPass, cutoff_hz=v, q=0.8)
     Echo(a, v) =>
-      @graph.DspNode::delay(input=a, max_delay=0.004, delay=v, feedback=0.4)
-    Sum(a, b) => @graph.DspNode::mix(a, b)
-    Product(a, b) => @graph.DspNode::mul(a, b)
-    Pan(a, v) => @graph.DspNode::pan(a, v)
-    Out(a) => @graph.DspNode::output(a)
+      @graph.Node::delay(input=a, max_delay=0.004, delay=v, feedback=0.4)
+    Sum(a, b) => @graph.Node::mix(a, b)
+    Product(a, b) => @graph.Node::mul(a, b)
+    Pan(a, v) => @graph.Node::pan(a, v)
+    Out(a) => @graph.Node::output(a)
   }
 }
 
@@ -94,15 +94,15 @@ fn edit_node(
 ///|
 fn edit_entries(
   entries : Array[(String, EditNode)],
-) -> Array[(String, @graph.DspNode)] {
+) -> Array[(String, @graph.Node)] {
   entries.map(entry => (entry.0, entry.1.build()))
 }
 
 ///|
 fn edit_document(
   entries : Array[(String, EditNode)],
-) -> @graph.GraphDocument raise {
-  @graph.GraphDocument::of(edit_entries(entries))
+) -> @graph.Patch[Unit] raise {
+  @graph.Patch(edit_entries(entries))
 }
 
 ///|
@@ -129,14 +129,14 @@ fn model_edits(
   edits : Array[(Int32, String, EditNode)],
 ) -> Result[
   (Array[(String, EditNode)], Array[String]),
-  (Int32, @graph.GraphTopologyEditError),
+  (Int32, @graph.PatchEditError),
 ] {
   let entries = start.copy()
   let retired = retired.copy()
   let position = name => entries.search_by(entry => entry.0 == name)
   for index, edit in edits {
     let (op, name, node) = edit
-    let error : @graph.GraphTopologyEditError? = match op {
+    let error : @graph.PatchEditError? = match op {
       0 =>
         if position(name) is Some(_) {
           Some(DuplicateNode(name))
@@ -164,7 +164,7 @@ fn model_edits(
             let inputs = entries[at].1.inputs()
             let has_source = inputs.length() > 0 && inputs[0] != name
             match (has_source, read) {
-              (false, true) => Some(DeletedNodeHasNoInput(name))
+              (false, true) => Some(RemovedNodeHasNoInput(name))
               _ => {
                 let source = if has_source { inputs[0] } else { name }
                 entries.remove(at) |> ignore
@@ -274,30 +274,24 @@ fn queue_model(
   entries : Array[(String, EditNode)],
   retired : Array[String],
   edits : Array[(Int32, String, EditNode)],
-  bindings : Array[@graph.ControlBinding[Ctl]],
+  bindings : Array[@graph.Binding[Ctl]],
   stereo : Bool,
   ctx : DspContext,
   pending~ : Bool,
 ) -> @graph.LivePatchEditError? raise {
   match model_edits(entries, retired, edits) {
     Err((index, error)) =>
-      Some(InvalidEdit(@graph.GraphDocumentError::Topology(index, error)))
+      Some(InvalidPatch(@graph.PatchError::Edit(index, error)))
     Ok((after, _)) => {
-      let graph = @graph.AnalyzedGraph::analyze(edit_document(after))
-      ignore(@graph.BoundTemplate::of(graph, bindings)) catch {
-        error => return Some(InvalidBindings(error))
+      let graph = edit_document(after)
+      ignore(graph.with_controls(bindings)) catch {
+        error => return Some(InvalidPatch(error))
       }
       if pending {
         Some(PendingSwap)
       } else {
         let template = controlled(edit_document(after))
-        ignore(
-          @graph.AudioPatch::compile(
-            template,
-            ctx,
-            channels=rig_channels(stereo),
-          ),
-        ) catch {
+        ignore(@graph.AudioPatch(template, ctx, channels=rig_channels(stereo))) catch {
           error => return Some(RecompileRejected(error))
         }
         None
@@ -310,7 +304,7 @@ fn queue_model(
 /// Whether `document` holds exactly `entries` and has retired exactly
 /// `retired`, as its accessors tell.
 fn document_holds(
-  document : @graph.GraphDocument,
+  document : @graph.Patch[Unit],
   entries : Array[(String, EditNode)],
   retired : Array[String],
 ) -> Bool {
@@ -337,14 +331,14 @@ fn document_holds(
 /// `edits`, or `None` when it rejects them; raises unless it agrees with the
 /// model.
 fn document_edit(
-  before : @graph.GraphDocument,
+  before : @graph.Patch[Unit],
   entries : Array[(String, EditNode)],
   retired : Array[String],
   edits : Array[(Int32, String, EditNode)],
-) -> @graph.GraphDocument? raise {
+) -> @graph.Patch[Unit]? raise {
   let model = model_edits(entries, retired, edits)
   let after = before.edit(edit_topology(edits)) catch {
-    Topology(index, error) => {
+    Edit(index, error) => {
       guard model is Err(wanted) && same(wanted, (index, error)) else {
         fail("document rejected edit \{index}: \{error}")
       }
@@ -389,13 +383,13 @@ fn edits_match_model(seed : Int32, stereo : Bool) -> Bool raise {
   let edits = edit_batch(gen, start.map(entry => entry.0), "x", stereo)
   let ctx = channels_context()
   let amp = start.search_by(entry => entry.1 is Amp(_, _))
-  let wanted : Array[@graph.ControlBinding[Ctl]] = match amp {
+  let wanted : Array[@graph.Binding[Ctl]] = match amp {
     Some(at) =>
       [
-        @graph.ControlBinding::graph(
-          key=Ctl::Param(start[at].0, Amount),
+        @graph.Binding::param(
+          key=Ctl::Param(start[at].0, Gain),
           node=start[at].0,
-          param=Amount,
+          param=Gain,
         ),
       ]
     None => []
@@ -413,7 +407,7 @@ fn edits_match_model(seed : Int32, stereo : Bool) -> Bool raise {
     None
   }
   if bound is Some(name) {
-    let key = Ctl::Param(name, Amount)
+    let key = Ctl::Param(name, Gain)
     let values = Array::makei(1 + gen.next(3), _ => {
       if gen.next(4) == 0 {
         0.0 / 0.0
@@ -430,7 +424,7 @@ fn edits_match_model(seed : Int32, stereo : Bool) -> Bool raise {
       Some(first) => {
         guard error is InvalidParamValue &&
           (rig.last_rejection)()
-          is Some(InvalidParamValue(refused, node, Amount, value, entry~)) &&
+          is Some(InvalidParamValue(refused, node, Gain, value, entry~)) &&
           refused == key &&
           node == name &&
           value.is_nan() &&
@@ -528,7 +522,7 @@ fn random_write(
     Some(name) if gen.next(4) != 0 => Some(name)
     _ => None
   }
-  let key = Ctl::Param(target.unwrap_or("unbound"), Amount)
+  let key = Ctl::Param(target.unwrap_or("unbound"), Gain)
   let value = if gen.next(4) == 0 { 0.0 / 0.0 } else { gen.between(0.1, 1.5) }
   let written = (rig.set)(key, value)
   match target {
@@ -542,7 +536,7 @@ fn random_write(
     Some(name) if value.is_nan() => {
       guard written is InvalidParamValue &&
         (rig.last_rejection)()
-        is Some(InvalidParamValue(refused, node, Amount, got, entry~)) &&
+        is Some(InvalidParamValue(refused, node, Gain, got, entry~)) &&
         refused == key &&
         node == name &&
         got.is_nan() &&
@@ -572,7 +566,7 @@ fn plays_on(
   entries : Array[(String, EditNode)],
   retired : Array[String],
   next : Array[(Int32, String, EditNode)],
-  bindings : Array[@graph.ControlBinding[Ctl]],
+  bindings : Array[@graph.Binding[Ctl]],
   stereo : Bool,
   fade : Int32,
   ctx : DspContext,
@@ -697,7 +691,7 @@ test "prop: edits a surviving node cannot hear leave its state and sound unchang
 ///|
 /// A node of an acyclic document replaced by one whose first input is
 /// itself, then deleted in the same batch: the batch is refused with
-/// `DeletedNodeHasNoInput` exactly when another entry reads the node, and
+/// `RemovedNodeHasNoInput` exactly when another entry reads the node, and
 /// otherwise leaves every other entry as it was.
 fn self_reading_delete(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
@@ -711,8 +705,7 @@ fn self_reading_delete(seed : Int32) -> Bool raise {
     Remove(name),
   ]
   let edited = document.edit(edits) catch {
-    Topology(1, DeletedNodeHasNoInput(refused)) =>
-      return read && refused == name
+    Edit(1, RemovedNodeHasNoInput(refused)) => return read && refused == name
     _ => return false
   }
   let kept = start.filter(entry => entry.0 != name)
@@ -732,18 +725,17 @@ test "prop: deleting a node that reads itself rewires nothing to it" {
 ///|
 test "a batch whose graph does not compile is rejected with the compile error" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let controller = @graph.LivePatch::from_document(
-    @graph.GraphDocument::of([
-      ("src", @graph.DspNode::oscillator(Sine, 220.0)),
-      ("node", @graph.DspNode::gain("src", 1.0)),
-      ("out", @graph.DspNode::output("node")),
-    ]),
-    no_bindings(),
+  let controller = @graph.LivePatch(
+    @graph.Patch([
+      ("src", @graph.Node::oscillator(Sine, 220.0)),
+      ("node", @graph.Node::gain("src", 1.0)),
+      ("out", @graph.Node::output("node")),
+    ]).with_controls(no_bindings()),
     ctx,
     channels=Mono,
   )
   let queued = Ok(
-    controller.edit_one(Replace("node", @graph.DspNode::pan("src", 0.0))),
+    controller.edit_one(Replace("node", @graph.Node::pan("src", 0.0))),
   ) catch {
     error => Err(error)
   }

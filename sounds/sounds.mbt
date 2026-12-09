@@ -1,86 +1,67 @@
 ///|
-fn bd_template() -> @moondsp.GraphDocument {
+fn bd_template() -> @moondsp.Patch[Unit] {
   // Kick drum: pitch sweep 240→60 Hz + amplitude envelope. The pitch
   // envelope, scaled by 180 Hz over a 60 Hz base, drives the oscillator.
-  try! @moondsp.GraphDocument::of([
+  try! @moondsp.Patch([
     (
       "pitch_env",
-      @moondsp.DspNode::adsr(
-        attack=0.0005,
-        decay=0.04,
-        sustain=0.0,
-        release=0.04,
-      ),
+      @moondsp.Node::adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04),
     ),
-    ("pitch_range", @moondsp.DspNode::gain("pitch_env", 180.0)),
-    ("base_pitch", @moondsp.DspNode::constant(60.0)),
-    ("pitch_mix", @moondsp.DspNode::mix("pitch_range", "base_pitch")),
+    ("pitch_range", @moondsp.Node::gain("pitch_env", 180.0)),
+    ("base_pitch", @moondsp.Node::constant(60.0)),
+    ("pitch_mix", @moondsp.Node::mix("pitch_range", "base_pitch")),
     (
       "osc",
-      @moondsp.DspNode::oscillator_from("pitch_mix", @moondsp.Waveform::Sine),
+      @moondsp.Node::oscillator_from("pitch_mix", @moondsp.Waveform::Sine),
     ),
     (
       "amp_env",
-      @moondsp.DspNode::adsr(
-        attack=0.0005,
-        decay=0.12,
-        sustain=0.0,
-        release=0.08,
-      ),
+      @moondsp.Node::adsr(attack=0.0005, decay=0.12, sustain=0.0, release=0.08),
     ),
     (
       "voice",
-      @moondsp.DspNode::envelope_gain(
-        input="osc",
-        envelope="amp_env",
-        amount=1.0,
-      ),
+      @moondsp.Node::envelope_gain(input="osc", envelope="amp_env", amount=1.0),
     ),
-    ("out", @moondsp.DspNode::output("voice")),
+    ("out", @moondsp.Node::output("voice")),
   ])
 }
 
 ///|
-fn sd_template() -> @moondsp.GraphDocument {
+fn sd_template() -> @moondsp.Patch[Unit] {
   // Snare: bandpass noise + sine body, amplitude envelope
-  try! @moondsp.GraphDocument::of([
-    ("noise", @moondsp.DspNode::noise(12345U)),
+  try! @moondsp.Patch([
+    ("noise", @moondsp.Node::noise(12345U)),
     (
       "filter",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="noise",
         mode=@moondsp.BiquadMode::BandPass,
         cutoff_hz=1500.0,
         q=1.5,
       ),
     ),
-    ("tone", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 180.0)),
-    ("mix", @moondsp.DspNode::mix("filter", "tone")),
+    ("tone", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 180.0)),
+    ("mix", @moondsp.Node::mix("filter", "tone")),
     (
       "env",
-      @moondsp.DspNode::adsr(
-        attack=0.0005,
-        decay=0.06,
-        sustain=0.0,
-        release=0.04,
-      ),
+      @moondsp.Node::adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04),
     ),
     (
       "voice",
-      @moondsp.DspNode::envelope_gain(input="mix", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="mix", envelope="env", amount=1.0),
     ),
-    ("out", @moondsp.DspNode::output("voice")),
+    ("out", @moondsp.Node::output("voice")),
   ])
 }
 
 ///|
-fn hh_template() -> @moondsp.GraphDocument {
+fn hh_template() -> @moondsp.Patch[Unit] {
   // Hi-hat: high-pass filtered noise, short envelope
-  try! @moondsp.GraphDocument::of([
-    ("noise", @moondsp.DspNode::noise(67890U)),
+  try! @moondsp.Patch([
+    ("noise", @moondsp.Node::noise(67890U)),
     (
       "filter",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="noise",
         mode=@moondsp.BiquadMode::HighPass,
         cutoff_hz=7000.0,
@@ -89,7 +70,7 @@ fn hh_template() -> @moondsp.GraphDocument {
     ),
     (
       "env",
-      @moondsp.DspNode::adsr(
+      @moondsp.Node::adsr(
         attack=0.0005,
         decay=0.025,
         sustain=0.0,
@@ -98,26 +79,22 @@ fn hh_template() -> @moondsp.GraphDocument {
     ),
     (
       "voice",
-      @moondsp.DspNode::envelope_gain(
-        input="filter",
-        envelope="env",
-        amount=0.8,
-      ),
+      @moondsp.Node::envelope_gain(input="filter", envelope="env", amount=0.8),
     ),
-    ("out", @moondsp.DspNode::output("voice")),
+    ("out", @moondsp.Node::output("voice")),
   ])
 }
 
 ///|
-fn oh_template() -> @moondsp.GraphDocument {
+fn oh_template() -> @moondsp.Patch[Unit] {
   // Open hi-hat: same shape as hh but longer decay + slightly lower
   // cutoff so it reads as "open" against the closed hh in patterns.
   // Different noise seed so layered hh + oh don't beat phase-coherently.
-  try! @moondsp.GraphDocument::of([
-    ("noise", @moondsp.DspNode::noise(24680U)),
+  try! @moondsp.Patch([
+    ("noise", @moondsp.Node::noise(24680U)),
     (
       "filter",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="noise",
         mode=@moondsp.BiquadMode::HighPass,
         cutoff_hz=6000.0,
@@ -126,31 +103,27 @@ fn oh_template() -> @moondsp.GraphDocument {
     ),
     (
       "env",
-      @moondsp.DspNode::adsr(attack=0.0005, decay=0.2, sustain=0.0, release=0.1),
+      @moondsp.Node::adsr(attack=0.0005, decay=0.2, sustain=0.0, release=0.1),
     ),
     (
       "voice",
-      @moondsp.DspNode::envelope_gain(
-        input="filter",
-        envelope="env",
-        amount=0.5,
-      ),
+      @moondsp.Node::envelope_gain(input="filter", envelope="env", amount=0.5),
     ),
-    ("out", @moondsp.DspNode::output("voice")),
+    ("out", @moondsp.Node::output("voice")),
   ])
 }
 
 ///|
-fn cp_template() -> @moondsp.GraphDocument {
+fn cp_template() -> @moondsp.Patch[Unit] {
   // Clap: bandpass noise around 1.2 kHz with a sharp short envelope.
   // The classic 808 multi-burst texture would need a multi-tap envelope
   // primitive we don't have; a single sharp burst still reads as "clap"
   // distinct from sd (which has a tonal sine body and broader bandpass).
-  try! @moondsp.GraphDocument::of([
-    ("noise", @moondsp.DspNode::noise(13579U)),
+  try! @moondsp.Patch([
+    ("noise", @moondsp.Node::noise(13579U)),
     (
       "filter",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="noise",
         mode=@moondsp.BiquadMode::BandPass,
         cutoff_hz=1200.0,
@@ -159,29 +132,20 @@ fn cp_template() -> @moondsp.GraphDocument {
     ),
     (
       "env",
-      @moondsp.DspNode::adsr(
-        attack=0.0005,
-        decay=0.04,
-        sustain=0.0,
-        release=0.03,
-      ),
+      @moondsp.Node::adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.03),
     ),
     (
       "voice",
       // 3.2 compensates the ~13 dB attenuation of Q=2.0 bandpass white noise.
-      @moondsp.DspNode::envelope_gain(
-        input="filter",
-        envelope="env",
-        amount=3.2,
-      ),
+      @moondsp.Node::envelope_gain(input="filter", envelope="env", amount=3.2),
     ),
-    ("out", @moondsp.DspNode::output("voice")),
+    ("out", @moondsp.Node::output("voice")),
   ])
 }
 
 ///|
 /// The sound of each drum: its graph and envelopes.
-fn drum_graph(drum : @sound.Drum) -> (@moondsp.GraphDocument, Array[String]) {
+fn drum_graph(drum : @sound.Drum) -> (@moondsp.Patch[Unit], Array[String]) {
   match drum {
     Bd => (bd_template(), ["pitch_env", "amp_env"])
     Sd => (sd_template(), ["env"])
@@ -193,18 +157,13 @@ fn drum_graph(drum : @sound.Drum) -> (@moondsp.GraphDocument, Array[String]) {
 
 ///|
 /// Each drum's graph bound to the voice frame, a hit gating its envelopes.
-fn drum_template(
-  drum : @sound.Drum,
-) -> @moondsp.BoundTemplate[@moondsp.Control] {
-  let (document, envelopes) = drum_graph(drum)
+fn drum_template(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
+  let (patch, envelopes) = drum_graph(drum)
   let bindings = @player.voice_frame_bindings()
   for node in envelopes {
-    bindings.push(@moondsp.ControlBinding::gate(key=Gate, node~))
+    bindings.push(@moondsp.Binding::gate(key=Gate, node~))
   }
-  @moondsp.BoundTemplate::of(
-    @moondsp.AnalyzedGraph::analyze(document),
-    bindings,
-  ) catch {
+  patch.with_controls(bindings) catch {
     error => abort("the drum bindings are valid: \{error}")
   }
 }

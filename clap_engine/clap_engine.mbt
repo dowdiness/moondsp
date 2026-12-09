@@ -116,7 +116,7 @@ pub struct ClapSynthEngine {
   /// The controls of the next note, over `params`.
   priv note : ClapNote
   /// What the last note started: its voice's handle.
-  priv started : @moondsp.NoteStart
+  priv started : @moondsp.StartedNote
   /// Frames rendered since activation: the time voices read their buses at.
   priv mut rendered_frames : Int64
 }
@@ -294,25 +294,20 @@ fn ActiveNoteTable::store_handle(
 ///|
 /// Default subtractive synth graph used by the CLAP MVP. Its names and wiring
 /// are literals, so building it cannot fail.
-pub fn default_synth_template() -> @moondsp.GraphDocument {
-  @moondsp.GraphDocument::of([
-    (NOTE_NODE_NAME, @moondsp.DspNode::constant(440.0)),
+pub fn default_synth_template() -> @moondsp.Patch[Unit] {
+  @moondsp.Patch([
+    (NOTE_NODE_NAME, @moondsp.Node::constant(440.0)),
     (
       "osc",
-      @moondsp.DspNode::oscillator_from(NOTE_NODE_NAME, @moondsp.Waveform::Saw),
+      @moondsp.Node::oscillator_from(NOTE_NODE_NAME, @moondsp.Waveform::Saw),
     ),
     (
       ENVELOPE_NODE_NAME,
-      @moondsp.DspNode::adsr(
-        attack=0.002,
-        decay=0.08,
-        sustain=0.7,
-        release=0.12,
-      ),
+      @moondsp.Node::adsr(attack=0.002, decay=0.08, sustain=0.7, release=0.12),
     ),
     (
       FILTER_NODE_NAME,
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="osc",
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=DEFAULT_CUTOFF_HZ,
@@ -321,13 +316,13 @@ pub fn default_synth_template() -> @moondsp.GraphDocument {
     ),
     (
       GAIN_NODE_NAME,
-      @moondsp.DspNode::envelope_gain(
+      @moondsp.Node::envelope_gain(
         input=FILTER_NODE_NAME,
         envelope=ENVELOPE_NODE_NAME,
         amount=1.0,
       ),
     ),
-    ("out", @moondsp.DspNode::output(GAIN_NODE_NAME)),
+    ("out", @moondsp.Node::output(GAIN_NODE_NAME)),
   ]) catch {
     error => abort("the default synth template is valid: \{error}")
   }
@@ -340,35 +335,35 @@ pub fn default_synth_template() -> @moondsp.GraphDocument {
 /// oscillator's pitch and its `Gate` opens the envelope; the voice gain,
 /// cutoff, resonance and pan buses set the envelope's level, the filter and
 /// the voice's pan. A note's `Velocity` is its voice-frame gain.
-fn synth_template() -> @moondsp.BoundTemplate[@moondsp.Control] {
-  let graph = @moondsp.AnalyzedGraph::analyze(default_synth_template())
-  let bindings : Array[@moondsp.ControlBinding[@moondsp.Control]] = [
-    @moondsp.ControlBinding::graph(
+fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
+  let graph = default_synth_template()
+  let bindings : Array[@moondsp.Binding[@moondsp.Control]] = [
+    @moondsp.Binding::param(
       key=Note,
       node=NOTE_NODE_NAME,
-      param=@moondsp.GraphParam::Value,
+      param=@moondsp.NodeParam::Value,
       unit=MidiToHz,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Lpf,
       node=FILTER_NODE_NAME,
-      param=@moondsp.GraphParam::Cutoff,
+      param=@moondsp.NodeParam::Cutoff,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=LpfResonance,
       node=FILTER_NODE_NAME,
-      param=@moondsp.GraphParam::Q,
+      param=@moondsp.NodeParam::Q,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Gain,
       node=GAIN_NODE_NAME,
-      param=@moondsp.GraphParam::Amount,
+      param=@moondsp.NodeParam::Gain,
     ),
     @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
     @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Velocity),
-    @moondsp.ControlBinding::gate(key=Gate, node=ENVELOPE_NODE_NAME),
+    @moondsp.Binding::gate(key=Gate, node=ENVELOPE_NODE_NAME),
   ]
-  @moondsp.BoundTemplate::of(graph, bindings) catch {
+  graph.with_controls(bindings) catch {
     error => abort("the default synth bindings are valid: \{error}")
   }
 }
@@ -413,7 +408,7 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     last_frame_count: 0,
     params,
     note: ClapNote(params),
-    started: @moondsp.NoteStart(),
+    started: @moondsp.StartedNote(),
     rendered_frames: 0L,
   }
 }
@@ -528,7 +523,9 @@ pub fn ClapSynthEngine::note_on(
   // Released first, the earlier note's voice is the one a full pool steals.
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
-  guard self.pool.note_on(self.note, self.started) is None else { return false }
+  guard self.pool.start_note(self.note, into=self.started) is None else {
+    return false
+  }
   let handle = self.started.handle()
   self.active_notes.store_handle(map_key, key, handle)
   true

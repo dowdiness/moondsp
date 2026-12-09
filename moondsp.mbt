@@ -100,35 +100,27 @@ pub using @control {type Control, type ControlValue, trait ControlSource}
 pub using @graph {
   type AudioPatch,
   type LivePatch,
-  type AnalyzedGraph,
-  type DspNode,
-  type DspNodeKind,
-  type GraphBuilder,
+  type Node,
+  type NodeKind,
   type PatchCompileError,
   type Channels,
   type PatchRejection,
-  type GraphParam,
+  type NodeParam,
   type ParamTarget,
   type GateTarget,
-  type GraphDocument,
-  type GraphDocumentError,
-  type GraphTopologyEditError,
+  type PatchEditError,
   type PatchEdit,
-  type GraphTopologyInputSlot,
+  type InputSlot,
   type LivePatchEditError,
   type LivePatchError,
-  type HotSwapQueueError,
-  type HotSwapError,
 
   // Control binding
-  type ControlBinding,
+  type Binding,
   type ControlTarget,
   type BoundTarget,
   type ControlUnit,
-  type BoundTemplate,
-  type CellRef,
-  type ControlBindingError,
-  type ControlBindingMap,
+  type ValueRef,
+  type BindingMap,
   type ControlSlot,
   type ControlUpdate,
   type ControlUpdateError,
@@ -147,7 +139,7 @@ pub using @graph {
 pub using @voice {
   type VoicePool,
   type NoteGate,
-  type NoteStart,
+  type StartedNote,
   type VoiceParam,
   type VoiceControlError,
   type VoiceRejection,
@@ -159,4 +151,4 @@ pub using @voice {
 
 ///|
 // Host-independent graph lifecycle and mixing.
-pub using @engine {type GraphEngine, type MountedGraph, type GraphEngineError}
+pub using @engine {type PatchEngine, type MountedPatch, type PatchEngineError}

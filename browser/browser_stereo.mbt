@@ -16,29 +16,26 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
   let graph = compile_graph(
-    try! @moondsp.GraphDocument::of([
-      ("constant", @moondsp.DspNode::constant(1.0)),
+    try! @moondsp.Patch([
+      ("constant", @moondsp.Node::constant(1.0)),
       (
         "osc",
-        @moondsp.DspNode::oscillator(
+        @moondsp.Node::oscillator(
           @moondsp.Waveform::Sine,
           BROWSER_COMPILED_DEFAULT_FREQ,
         ),
       ),
-      ("osc_gain", @moondsp.DspNode::gain("osc", BROWSER_COMPILED_OSC_GAIN)),
-      ("base_mix", @moondsp.DspNode::mix("constant", "osc_gain")),
-      ("feedback_mix", @moondsp.DspNode::mix("base_mix", "feedback_gain")),
+      ("osc_gain", @moondsp.Node::gain("osc", BROWSER_COMPILED_OSC_GAIN)),
+      ("base_mix", @moondsp.Node::mix("constant", "osc_gain")),
+      ("feedback_mix", @moondsp.Node::mix("base_mix", "feedback_gain")),
       (
         "feedback_gain",
-        @moondsp.DspNode::gain("feedback_mix", BROWSER_COMPILED_DEFAULT_GAIN),
+        @moondsp.Node::gain("feedback_mix", BROWSER_COMPILED_DEFAULT_GAIN),
       ),
-      (
-        "pan",
-        @moondsp.DspNode::pan("feedback_gain", BROWSER_COMPILED_DEFAULT_PAN),
-      ),
+      ("pan", @moondsp.Node::pan("feedback_gain", BROWSER_COMPILED_DEFAULT_PAN)),
       (
         "delay",
-        @moondsp.DspNode::delay(
+        @moondsp.Node::delay(
           input="pan",
           max_delay=BROWSER_COMPILED_DELAY_CAPACITY.to_double() /
             ctx.sample_rate().hz(),
@@ -47,22 +44,19 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
       ),
       (
         "filter",
-        @moondsp.DspNode::biquad(
+        @moondsp.Node::biquad(
           input="delay",
           mode=@moondsp.BiquadMode::LowPass,
           cutoff_hz=BROWSER_COMPILED_DEFAULT_CUTOFF,
           q=BROWSER_COMPILED_FILTER_Q,
         ),
       ),
-      (
-        "clip",
-        @moondsp.DspNode::clip("filter", BROWSER_COMPILED_CLIP_THRESHOLD),
-      ),
-      ("out", @moondsp.DspNode::output("clip")),
+      ("clip", @moondsp.Node::clip("filter", BROWSER_COMPILED_CLIP_THRESHOLD)),
+      ("out", @moondsp.Node::output("clip")),
     ]),
     [
       ("osc", Frequency),
-      ("feedback_gain", Amount),
+      ("feedback_gain", Gain),
       ("pan", Position),
       ("delay", DelayTime),
       ("filter", Cutoff),

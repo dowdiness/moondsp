@@ -10,7 +10,7 @@ priv suberror GraphDecodeError {
 /// A declared control target: a parameter or the gate of the node at an
 /// index of the description. Its position in the target list is its binding.
 priv enum BrowserTarget {
-  Param(Int32, @graph.GraphParam)
+  Param(Int32, @graph.NodeParam)
   Gate(Int32)
 }
 
@@ -58,7 +58,7 @@ fn graph_json_param(
   node : Json,
   key : String,
   index : Int32,
-  param : @graph.GraphParam,
+  param : @graph.NodeParam,
   defaults : Map[String, Double],
   bindings : Map[String, Array[Int32]],
   targets : Array[BrowserTarget],
@@ -94,7 +94,7 @@ fn decode_browser_graph(
   bindings~ : Map[String, Array[Int32]],
   gates~ : Map[String, Int32],
   targets~ : Array[BrowserTarget],
-) -> (@graph.GraphDocument, FixedArray[String]) raise GraphDecodeError {
+) -> (@graph.Patch[Unit], FixedArray[String]) raise GraphDecodeError {
   let json = @json.parse(text) catch {
     _ => raise InvalidDescription("Invalid graph JSON", None)
   }
@@ -132,7 +132,7 @@ fn decode_browser_graph(
   for index in 0..<nodes.length() {
     names[index] = "n\{index}"
   }
-  let decoded : Array[(String, @graph.DspNode)] = []
+  let decoded : Array[(String, @graph.Node)] = []
   for index, node in nodes {
     let graph_node = match node {
       { "type": String("oscillator"), "waveform": String(wave), .. } => {
@@ -144,7 +144,7 @@ fn decode_browser_graph(
           _ =>
             raise InvalidDescription("Unknown oscillator waveform", Some(index))
         }
-        @graph.DspNode::oscillator(
+        @graph.Node::oscillator(
           waveform,
           graph_json_param(
             node,
@@ -158,7 +158,7 @@ fn decode_browser_graph(
         )
       }
       { "type": String("adsr"), .. } =>
-        @graph.DspNode::adsr(
+        @graph.Node::adsr(
           attack=graph_json_param(
             node,
             "attack",
@@ -207,7 +207,7 @@ fn decode_browser_graph(
             }
           _ => raise InvalidDescription("Expected biquad mode", Some(index))
         }
-        @graph.DspNode::biquad(
+        @graph.Node::biquad(
           input=graph_json_input(node, names, index),
           mode~,
           cutoff_hz=graph_json_param(
@@ -223,25 +223,25 @@ fn decode_browser_graph(
         )
       }
       { "type": String("gain"), .. } =>
-        @graph.DspNode::gain(
+        @graph.Node::gain(
           graph_json_input(node, names, index),
           graph_json_param(
             node,
             "gain",
             index,
-            Amount,
+            Gain,
             defaults,
             bindings,
             targets,
           ),
         )
       { "type": String("mul"), .. } =>
-        @graph.DspNode::mul(
+        @graph.Node::mul(
           names[graph_json_input_field(node, "input0", names.length(), index)],
           names[graph_json_input_field(node, "input1", names.length(), index)],
         )
       { "type": String("output"), .. } =>
-        @graph.DspNode::output(graph_json_input(node, names, index))
+        @graph.Node::output(graph_json_input(node, names, index))
       _ =>
         raise InvalidDescription(
           "Unknown or incomplete node description",
@@ -250,7 +250,7 @@ fn decode_browser_graph(
     }
     decoded.push((names[index], graph_node))
   }
-  let document = @graph.GraphDocument::of(decoded) catch {
+  let document = @graph.Patch(decoded) catch {
     InvalidParamValue(name, param, value) =>
       raise InvalidDescription(
         "Parameter \{param} value \{value} is outside its valid range",

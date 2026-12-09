@@ -11,10 +11,10 @@ fn delay_counts_seconds(seed : Int32) -> Bool raise {
   let mut delay = gen.between(0.0, max_delay)
   let ctx = DspContext(sample_rate=SampleRate(rate), block_size=size)
   let rig = graph_rig(
-    @graph.GraphDocument::of([
-      ("one", @graph.DspNode::constant(level)),
-      ("late", @graph.DspNode::delay(input="one", max_delay~, delay~)),
-      ("out", @graph.DspNode::output("late")),
+    @graph.Patch([
+      ("one", @graph.Node::constant(level)),
+      ("late", @graph.Node::delay(input="one", max_delay~, delay~)),
+      ("out", @graph.Node::output("late")),
     ]),
     false,
     ctx,
@@ -62,12 +62,9 @@ fn attack_counts_seconds(seed : Int32) -> Bool raise {
   let attack = gen.between(0.0005, 0.01)
   let ctx = DspContext(sample_rate=SampleRate(rate), block_size=size)
   let rig = graph_rig(
-    @graph.GraphDocument::of([
-      (
-        "env",
-        @graph.DspNode::adsr(attack~, decay=0.0, sustain=1.0, release=0.1),
-      ),
-      ("out", @graph.DspNode::output("env")),
+    @graph.Patch([
+      ("env", @graph.Node::adsr(attack~, decay=0.0, sustain=1.0, release=0.1)),
+      ("out", @graph.Node::output("env")),
     ]),
     false,
     ctx,

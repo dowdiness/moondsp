@@ -2,22 +2,22 @@
 let compiled_stereo_hot_swap : GraphSlot[@moondsp.LivePatch[String]] = GraphSlot(compile=fn(
     ctx,
   ) raise {
-    let active = compile_graph(
-      try! @moondsp.GraphDocument::of([
+    let active : @moondsp.Patch[String] = try! bind_params(
+      try! @moondsp.Patch([
         (
           "constant",
-          @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
+          @moondsp.Node::constant(BROWSER_STEREO_HOT_SWAP_OLD_CONSTANT),
         ),
-        ("pan", @moondsp.DspNode::pan("constant", 0.0)),
-        ("out", @moondsp.DspNode::output("pan")),
+        ("pan", @moondsp.Node::pan("constant", 0.0)),
+        ("out", @moondsp.Node::output("pan")),
       ]),
       [],
-      ctx,
-      Stereo,
     )
-    @moondsp.LivePatch::from_audio(
+    @moondsp.LivePatch(
       active,
+      ctx,
       crossfade_samples=BROWSER_STEREO_HOT_SWAP_CROSSFADE_SAMPLES,
+      channels=Stereo,
     )
   },
 )
@@ -44,33 +44,26 @@ pub fn init_compiled_stereo_hot_swap_graph(
 /// Queue the fixed browser stereo hot-swap replacement graph.
 #export_name("queue_compiled_stereo_hot_swap")
 pub fn queue_compiled_stereo_hot_swap() -> Bool {
-  let ctx = match compiled_stereo_hot_swap.context.val {
-    Some(c) => c
-    None => return set_browser_not_initialized("compiled_stereo_hot_swap.queue")
-  }
   let hot_swap = match compiled_stereo_hot_swap.graph.val {
     Some(h) => h
     None => return set_browser_not_initialized("compiled_stereo_hot_swap.queue")
   }
-  let replacement = compile_graph(
-    try! @moondsp.GraphDocument::of([
+  let replacement : @moondsp.Patch[String] = try! bind_params(
+    try! @moondsp.Patch([
       (
         "constant",
-        @moondsp.DspNode::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
+        @moondsp.Node::constant(BROWSER_STEREO_HOT_SWAP_NEW_CONSTANT),
       ),
-      ("pan", @moondsp.DspNode::pan("constant", 0.0)),
-      ("out", @moondsp.DspNode::output("pan")),
+      ("pan", @moondsp.Node::pan("constant", 0.0)),
+      ("out", @moondsp.Node::output("pan")),
     ]),
     [],
-    ctx,
-    Stereo,
-  ) catch {
-    error =>
-      return set_browser_compile_error("compiled_stereo_hot_swap.queue", error)
-  }
+  )
   try hot_swap.swap(replacement) catch {
+    RecompileRejected(error) =>
+      set_browser_compile_error("compiled_stereo_hot_swap.queue", error)
     error =>
-      set_browser_hot_swap_queue_error("compiled_stereo_hot_swap.queue", error)
+      set_browser_topology_queue_error("compiled_stereo_hot_swap.queue", error)
   } noraise {
     _ => {
       clear_browser_error()

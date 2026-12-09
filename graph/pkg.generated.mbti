@@ -9,28 +9,9 @@ import {
 }
 
 // Values
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(GraphDocument, root~ : String) -> T?
+pub fn[K, T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(Patch[K], root~ : String) -> T?
 
 // Errors
-#derive(Eq, @debug.Debug)
-pub(all) suberror ControlBindingError {
-  UnknownNode(Int32, String)
-  InvalidParamForNode(Int32, String, @vocab.GraphParam)
-  DuplicateGraphBinding(Int32, String, @vocab.GraphParam)
-  DuplicateCellBinding(Int32, String)
-  InvalidCellRange(Int32, String)
-  InvalidScale(Int32)
-  OrphanBinding(Int32, String)
-  InvalidGateNode(Int32, String)
-  DuplicateGateBinding(Int32, String)
-}
-pub fn ControlBindingError::equal(Self, Self) -> Bool
-pub fn ControlBindingError::not_equal(Self, Self) -> Bool
-pub fn ControlBindingError::output(Self, &Logger) -> Unit
-pub fn ControlBindingError::to_repr(Self) -> @debug.Repr
-pub fn ControlBindingError::to_string(Self) -> String
-pub impl Show for ControlBindingError
-
 #derive(Eq, @debug.Debug)
 pub(all) suberror ControlUpdateError {
   NegativeCapacity(Int32)
@@ -42,29 +23,11 @@ pub fn ControlUpdateError::to_repr(Self) -> @debug.Repr
 pub fn ControlUpdateError::to_string(Self) -> String
 pub impl Show for ControlUpdateError
 
-#derive(Eq, @debug.Debug)
-pub(all) suberror GraphDocumentError {
-  InvalidNodeId(String)
-  DuplicateNodeId(String)
-  UnknownInput(String, String)
-  Topology(Int32, GraphTopologyEditError)
-  InvalidParamValue(String, @vocab.GraphParam, Double)
-}
-pub fn GraphDocumentError::equal(Self, Self) -> Bool
-pub fn GraphDocumentError::not_equal(Self, Self) -> Bool
-pub fn GraphDocumentError::output(Self, &Logger) -> Unit
-pub fn GraphDocumentError::to_repr(Self) -> @debug.Repr
-pub fn GraphDocumentError::to_string(Self) -> String
-pub impl Show for GraphDocumentError
-
 #derive(@debug.Debug)
 pub(all) suberror LivePatchEditError {
-  NoEditableBlueprint
   PendingSwap
-  InvalidEdit(GraphDocumentError)
-  InvalidBindings(ControlBindingError)
+  InvalidPatch(PatchError)
   RecompileRejected(@vocab.PatchCompileError)
-  HotSwap(@vocab.HotSwapQueueError)
 }
 pub fn LivePatchEditError::output(Self, &Logger) -> Unit
 pub fn LivePatchEditError::to_repr(Self) -> @debug.Repr
@@ -73,9 +36,8 @@ pub impl Show for LivePatchEditError
 
 #derive(@debug.Debug)
 pub(all) suberror LivePatchError {
-  Bindings(ControlBindingError)
   Compile(@vocab.PatchCompileError)
-  HotSwap(@vocab.HotSwapError)
+  NegativeCrossfade(Int32)
 }
 pub fn LivePatchError::output(Self, &Logger) -> Unit
 pub fn LivePatchError::to_repr(Self) -> @debug.Repr
@@ -84,8 +46,20 @@ pub impl Show for LivePatchError
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror PatchError {
-  Document(GraphDocumentError)
-  Binding(ControlBindingError)
+  InvalidNodeId(String)
+  DuplicateNodeId(String)
+  UnknownInput(String, String)
+  Edit(Int32, PatchEditError)
+  InvalidParamValue(String, @vocab.NodeParam, Double)
+  UnknownNode(Int32, String)
+  InvalidParamForNode(Int32, String, @vocab.NodeParam)
+  DuplicateParamBinding(Int32, String, @vocab.NodeParam)
+  DuplicateValueBinding(Int32, String)
+  InvalidValueRange(Int32, String)
+  InvalidScale(Int32)
+  OrphanBinding(Int32, String)
+  InvalidGateNode(Int32, String)
+  DuplicateGateBinding(Int32, String)
   CrossBuilderSignal
 }
 pub fn PatchError::equal(Self, Self) -> Bool
@@ -96,22 +70,11 @@ pub fn PatchError::to_string(Self) -> String
 pub impl Show for PatchError
 
 // Types and methods
-pub struct AnalyzedGraph {
-  // private fields
-}
-pub fn AnalyzedGraph::adsr_nodes(Self) -> ReadOnlyArray[String]
-pub fn AnalyzedGraph::analyze(GraphDocument) -> Self
-pub fn AnalyzedGraph::equal(Self, Self) -> Bool
-pub fn AnalyzedGraph::not_equal(Self, Self) -> Bool
-pub impl Eq for AnalyzedGraph
-
 type AudioPatch[K]
 pub fn[K] AudioPatch::AudioPatch(Patch[K], @dsp.DspContext, channels? : @vocab.Channels) -> Self[K] raise @vocab.PatchCompileError
 pub fn[K] AudioPatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K] AudioPatch::cell(Self[K], CellRef) -> Double
 pub fn[K] AudioPatch::channels(Self[K]) -> @vocab.Channels
 pub fn[K] AudioPatch::check(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K] AudioPatch::compile(BoundTemplate[K], @dsp.DspContext, channels? : @vocab.Channels) -> Self[K] raise @vocab.PatchCompileError
 pub fn[K] AudioPatch::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] AudioPatch::has_finished(Self[K]) -> Bool
 pub fn[K] AudioPatch::last_rejection(Self[K]) -> PatchRejection[K]?
@@ -119,7 +82,7 @@ pub fn[K] AudioPatch::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] AudioPatch::left(Self[K]) -> @dsp.BufferView
 pub fn[K] AudioPatch::mark_samples(Self[K]) -> Unit
 pub fn[K] AudioPatch::process(Self[K], @dsp.DspContext) -> Unit
-pub fn[K : Eq] AudioPatch::rebind(Self[K], BoundTemplate[K]) -> Self[K]
+pub fn[K : Eq] AudioPatch::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] AudioPatch::refused_entry(Self[K]) -> Int32?
 pub fn[K] AudioPatch::reset(Self[K]) -> Unit
 pub fn[K] AudioPatch::restart(Self[K], ControlUpdate[K]) -> ControlStatus
@@ -127,65 +90,49 @@ pub fn[K] AudioPatch::right(Self[K]) -> @dsp.BufferView
 pub fn[K : Eq] AudioPatch::set(Self[K], K, Double) -> ControlStatus
 pub fn[K] AudioPatch::set_slot(Self[K], ControlSlot, Double) -> ControlStatus
 pub fn[K : Eq] AudioPatch::slot(Self[K], K) -> ControlSlot?
+pub fn[K] AudioPatch::value(Self[K], ValueRef) -> Double
+
+#derive(Eq, @debug.Debug)
+pub struct Binding[K] {
+  key : K
+  target : ControlTarget
+}
+pub fn[K] Binding::Binding(key~ : K, target~ : ControlTarget) -> Self[K]
+pub fn[K : Eq] Binding::equal(Self[K], Self[K]) -> Bool
+pub fn[K] Binding::gate(key~ : K, node~ : String) -> Self[K]
+pub fn[K : Eq] Binding::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] Binding::output(Self[K], &Logger) -> Unit
+pub fn[K] Binding::param(key~ : K, node~ : String, param~ : @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
+pub fn[K : @debug.Debug] Binding::to_repr(Self[K]) -> @debug.Repr
+pub fn[K : @debug.Debug] Binding::to_string(Self[K]) -> String
+pub fn[K] Binding::value(key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Self[K]
+pub impl[K : @debug.Debug] Show for Binding[K]
+
+#derive(Eq, @debug.Debug)
+pub struct BindingMap[K] {
+  // private fields
+}
+pub fn[K : Eq] BindingMap::bindings(Self[K], K) -> ReadOnlyArray[BoundTarget]?
+pub fn[K : Eq] BindingMap::default_value(Self[K], K) -> Double?
+pub fn[K : Eq] BindingMap::equal(Self[K], Self[K]) -> Bool
+pub fn[K] BindingMap::in_order(Self[K]) -> ReadOnlyArray[(K, BoundTarget)]
+pub fn[K] BindingMap::keys(Self[K]) -> ReadOnlyArray[K]
+pub fn[K] BindingMap::length(Self[K]) -> Int32
+pub fn[K : Eq] BindingMap::not_equal(Self[K], Self[K]) -> Bool
+pub fn[K : @debug.Debug] BindingMap::output(Self[K], &Logger) -> Unit
+pub fn[K : @debug.Debug] BindingMap::to_repr(Self[K]) -> @debug.Repr
+pub fn[K : @debug.Debug] BindingMap::to_string(Self[K]) -> String
+pub impl[K : @debug.Debug] Show for BindingMap[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BoundTarget {
-  Graph(ParamTarget, unit~ : ControlUnit, scale~ : Double)
+  Param(ParamTarget, unit~ : ControlUnit, scale~ : Double)
   Gate(GateTarget)
-  Cell(CellRef, name~ : String, least~ : Double, greatest~ : Double)
+  Value(ValueRef, name~ : String, min~ : Double, max~ : Double)
 }
 pub fn BoundTarget::equal(Self, Self) -> Bool
 pub fn BoundTarget::not_equal(Self, Self) -> Bool
 pub fn BoundTarget::to_repr(Self) -> @debug.Repr
-
-pub struct BoundTemplate[K] {
-  // private fields
-}
-pub fn[K] BoundTemplate::bindings(Self[K]) -> ControlBindingMap[K]
-pub fn[K] BoundTemplate::cell(Self[K], String) -> CellRef?
-pub fn[K] BoundTemplate::graph(Self[K]) -> AnalyzedGraph
-pub fn[K : Eq] BoundTemplate::of(AnalyzedGraph, Array[ControlBinding[K]]) -> Self[K] raise ControlBindingError
-pub fn[K : Eq] BoundTemplate::slot(Self[K], K) -> ControlSlot?
-
-#derive(Eq, @debug.Debug)
-pub struct CellRef {
-  // private fields
-}
-pub fn CellRef::equal(Self, Self) -> Bool
-pub fn CellRef::not_equal(Self, Self) -> Bool
-pub fn CellRef::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct ControlBinding[K] {
-  key : K
-  target : ControlTarget
-}
-pub fn[K] ControlBinding::ControlBinding(key~ : K, target~ : ControlTarget) -> Self[K]
-pub fn[K] ControlBinding::cell(key~ : K, name~ : String, least~ : Double, greatest~ : Double, initial~ : Double) -> Self[K]
-pub fn[K : Eq] ControlBinding::equal(Self[K], Self[K]) -> Bool
-pub fn[K] ControlBinding::gate(key~ : K, node~ : String) -> Self[K]
-pub fn[K] ControlBinding::graph(key~ : K, node~ : String, param~ : @vocab.GraphParam, unit? : ControlUnit, scale? : Double) -> Self[K]
-pub fn[K : Eq] ControlBinding::not_equal(Self[K], Self[K]) -> Bool
-pub fn[K : @debug.Debug] ControlBinding::output(Self[K], &Logger) -> Unit
-pub fn[K : @debug.Debug] ControlBinding::to_repr(Self[K]) -> @debug.Repr
-pub fn[K : @debug.Debug] ControlBinding::to_string(Self[K]) -> String
-pub impl[K : @debug.Debug] Show for ControlBinding[K]
-
-#derive(Eq, @debug.Debug)
-pub struct ControlBindingMap[K] {
-  // private fields
-}
-pub fn[K : Eq] ControlBindingMap::bindings(Self[K], K) -> ReadOnlyArray[BoundTarget]?
-pub fn[K : Eq] ControlBindingMap::default_value(Self[K], K) -> Double?
-pub fn[K : Eq] ControlBindingMap::equal(Self[K], Self[K]) -> Bool
-pub fn[K] ControlBindingMap::in_order(Self[K]) -> ReadOnlyArray[(K, BoundTarget)]
-pub fn[K] ControlBindingMap::keys(Self[K]) -> ReadOnlyArray[K]
-pub fn[K] ControlBindingMap::length(Self[K]) -> Int32
-pub fn[K : Eq] ControlBindingMap::not_equal(Self[K], Self[K]) -> Bool
-pub fn[K : @debug.Debug] ControlBindingMap::output(Self[K], &Logger) -> Unit
-pub fn[K : @debug.Debug] ControlBindingMap::to_repr(Self[K]) -> @debug.Repr
-pub fn[K : @debug.Debug] ControlBindingMap::to_string(Self[K]) -> String
-pub impl[K : @debug.Debug] Show for ControlBindingMap[K]
 
 #derive(Eq, @debug.Debug)
 pub struct ControlSlot {
@@ -215,9 +162,9 @@ pub impl Show for ControlStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ControlTarget {
-  Graph(node~ : String, param~ : @vocab.GraphParam, unit~ : ControlUnit, scale~ : Double)
+  Param(node~ : String, param~ : @vocab.NodeParam, unit~ : ControlUnit, scale~ : Double)
   Gate(node~ : String)
-  Cell(name~ : String, least~ : Double, greatest~ : Double, initial~ : Double)
+  Value(name~ : String, min~ : Double, max~ : Double, default~ : Double)
 }
 pub fn ControlTarget::equal(Self, Self) -> Bool
 pub fn ControlTarget::not_equal(Self, Self) -> Bool
@@ -245,31 +192,6 @@ pub fn[K] ControlUpdate::set(Self[K], ControlSlot, Double) -> Unit
 pub fn[K] ControlUpdate::slot(Self[K], Int32) -> ControlSlot
 pub fn[K] ControlUpdate::value(Self[K], Int32) -> Double
 
-pub struct DspNode {
-  // private fields
-}
-pub fn DspNode::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
-pub fn DspNode::biquad(input~ : String, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
-pub fn DspNode::clip(String, Double) -> Self
-pub fn DspNode::constant(Double) -> Self
-pub fn DspNode::delay(input~ : String, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
-pub fn DspNode::envelope_gain(input~ : String, envelope~ : String, amount~ : Double) -> Self
-pub fn DspNode::equal(Self, Self) -> Bool
-pub fn DspNode::gain(String, Double) -> Self
-pub fn DspNode::inputs(Self) -> Array[String]
-pub fn DspNode::kind(Self) -> @vocab.DspNodeKind
-pub fn DspNode::mix(String, String) -> Self
-pub fn DspNode::mul(String, String) -> Self
-pub fn DspNode::noise(UInt32) -> Self
-pub fn DspNode::not_equal(Self, Self) -> Bool
-pub fn DspNode::oscillator(@dsp.Waveform, Double) -> Self
-pub fn DspNode::oscillator_from(String, @dsp.Waveform, phase? : String) -> Self
-pub fn DspNode::output(String) -> Self
-pub fn DspNode::pan(String, Double) -> Self
-pub fn DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
-pub fn DspNode::stereo_mixdown(String) -> Self
-pub impl Eq for DspNode
-
 #derive(Eq, @debug.Debug)
 pub struct GateTarget {
   // private fields
@@ -279,59 +201,6 @@ pub fn GateTarget::node(Self) -> String
 pub fn GateTarget::not_equal(Self, Self) -> Bool
 pub fn GateTarget::to_repr(Self) -> @debug.Repr
 
-pub struct GraphBuilder {
-  // private fields
-}
-pub fn GraphBuilder::adsr(Double, Double, Double, Double) -> Self
-pub fn GraphBuilder::analyze(Self) -> AnalyzedGraph raise GraphDocumentError
-pub fn GraphBuilder::biquad(Self, @dsp.BiquadMode, Double, Double) -> Self
-pub fn GraphBuilder::clip(Self, Double) -> Self
-pub fn GraphBuilder::constant(Double) -> Self
-pub fn GraphBuilder::delay(Self, Double, Double, Double) -> Self
-pub fn GraphBuilder::document(Self) -> GraphDocument raise GraphDocumentError
-pub fn GraphBuilder::gain(Self, Double) -> Self
-pub fn GraphBuilder::mix(Self, Self) -> Self
-pub fn GraphBuilder::mul(Self, Self) -> Self
-pub fn GraphBuilder::noise(UInt32) -> Self
-pub fn GraphBuilder::oscillator(Self, @dsp.Waveform) -> Self
-pub fn GraphBuilder::output(Self) -> Self
-pub fn GraphBuilder::pan(Self, Double) -> Self
-pub fn GraphBuilder::stereo_mixdown(Self) -> Self
-pub impl @dsp.ArithSym for GraphBuilder
-pub impl @dsp.DelaySym for GraphBuilder
-pub impl @dsp.DspSym for GraphBuilder
-pub impl @dsp.FilterSym for GraphBuilder
-pub impl @dsp.StereoSym for GraphBuilder
-
-pub struct GraphDocument {
-  // private fields
-}
-pub fn GraphDocument::contains_node(Self, String) -> Bool
-pub fn GraphDocument::contains_retired_node(Self, String) -> Bool
-pub fn GraphDocument::edit(Self, Array[PatchEdit]) -> Self raise GraphDocumentError
-pub fn GraphDocument::entries(Self) -> Array[(String, DspNode)]
-pub fn GraphDocument::length(Self) -> Int32
-pub fn GraphDocument::node(Self, String) -> DspNode?
-pub fn GraphDocument::of(Array[(String, DspNode)]) -> Self raise GraphDocumentError
-pub fn GraphDocument::revision(Self) -> @identity.Revision
-
-#derive(Eq, @debug.Debug)
-pub(all) enum GraphTopologyEditError {
-  InvalidNodeId(String)
-  UnknownNode(String)
-  DuplicateNode(String)
-  RetiredNode(String)
-  UnknownInput(String, String)
-  DeletedNodeHasNoInput(String)
-  InvalidParamValue(String, @vocab.GraphParam, Double)
-}
-pub fn GraphTopologyEditError::equal(Self, Self) -> Bool
-pub fn GraphTopologyEditError::not_equal(Self, Self) -> Bool
-pub fn GraphTopologyEditError::output(Self, &Logger) -> Unit
-pub fn GraphTopologyEditError::to_repr(Self) -> @debug.Repr
-pub fn GraphTopologyEditError::to_string(Self) -> String
-pub impl Show for GraphTopologyEditError
-
 pub struct LivePatch[K] {
   // private fields
 }
@@ -340,8 +209,6 @@ pub fn[K] LivePatch::apply(Self[K], ControlUpdate[K]) -> ControlStatus
 pub fn[K] LivePatch::channels(Self[K]) -> @vocab.Channels
 pub fn[K : Eq] LivePatch::edit(Self[K], Array[PatchEdit]) -> Unit raise LivePatchEditError
 pub fn[K : Eq] LivePatch::edit_one(Self[K], PatchEdit) -> Unit raise LivePatchEditError
-pub fn[K] LivePatch::from_audio(AudioPatch[K], crossfade_samples? : Int32) -> Self[K] raise @vocab.HotSwapError
-pub fn[K : Eq] LivePatch::from_document(GraphDocument, Array[ControlBinding[K]], @dsp.DspContext, crossfade_samples? : Int32, channels? : @vocab.Channels) -> Self[K] raise LivePatchError
 pub fn[K] LivePatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] LivePatch::last_sanitized_count(Self[K]) -> Int32
 pub fn[K] LivePatch::left(Self[K]) -> @dsp.BufferView
@@ -350,7 +217,32 @@ pub fn[K] LivePatch::right(Self[K]) -> @dsp.BufferView
 pub fn[K : Eq] LivePatch::set(Self[K], K, Double) -> ControlStatus
 pub fn[K] LivePatch::set_slot(Self[K], ControlSlot, Double) -> ControlStatus
 pub fn[K : Eq] LivePatch::slot(Self[K], K) -> ControlSlot?
-pub fn[K : Eq] LivePatch::swap(Self[K], AudioPatch[K]) -> Unit raise @vocab.HotSwapQueueError
+pub fn[K : Eq] LivePatch::swap(Self[K], Patch[K]) -> Unit raise LivePatchEditError
+
+pub struct Node {
+  // private fields
+}
+pub fn Node::adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Self
+pub fn Node::biquad(input~ : String, mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self
+pub fn Node::clip(String, Double) -> Self
+pub fn Node::constant(Double) -> Self
+pub fn Node::delay(input~ : String, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
+pub fn Node::envelope_gain(input~ : String, envelope~ : String, amount~ : Double) -> Self
+pub fn Node::equal(Self, Self) -> Bool
+pub fn Node::gain(String, Double) -> Self
+pub fn Node::inputs(Self) -> Array[String]
+pub fn Node::kind(Self) -> @vocab.NodeKind
+pub fn Node::mix(String, String) -> Self
+pub fn Node::mul(String, String) -> Self
+pub fn Node::noise(UInt32) -> Self
+pub fn Node::not_equal(Self, Self) -> Bool
+pub fn Node::oscillator(@dsp.Waveform, Double) -> Self
+pub fn Node::oscillator_from(String, @dsp.Waveform, phase? : String) -> Self
+pub fn Node::output(String) -> Self
+pub fn Node::pan(String, Double) -> Self
+pub fn Node::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Self
+pub fn Node::stereo_mixdown(String) -> Self
+pub impl Eq for Node
 
 #derive(Eq, @debug.Debug)
 pub struct ParamTarget {
@@ -359,24 +251,28 @@ pub struct ParamTarget {
 pub fn ParamTarget::equal(Self, Self) -> Bool
 pub fn ParamTarget::node(Self) -> String
 pub fn ParamTarget::not_equal(Self, Self) -> Bool
-pub fn ParamTarget::param(Self) -> @vocab.GraphParam
+pub fn ParamTarget::param(Self) -> @vocab.NodeParam
 pub fn ParamTarget::to_repr(Self) -> @debug.Repr
 
 pub struct Patch[K] {
   // private fields
 }
-pub fn Patch::Patch(Array[(String, DspNode)]) -> Self[Unit] raise PatchError
-pub fn[K] Patch::bindings(Self[K]) -> ControlBindingMap[K]
+pub fn Patch::Patch(Array[(String, Node)]) -> Self[Unit] raise PatchError
+pub fn[K] Patch::adsr_nodes(Self[K]) -> ReadOnlyArray[String]
+pub fn[K] Patch::bindings(Self[K]) -> BindingMap[K]
 pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
-pub fn[K] Patch::cell(Self[K], String) -> CellRef?
-pub fn[K] Patch::compile(Self[K], @dsp.DspContext, channels? : @vocab.Channels) -> AudioPatch[K] raise @vocab.PatchCompileError
-pub fn[K] Patch::document(Self[K]) -> GraphDocument
+pub fn[K] Patch::contains_node(Self[K], String) -> Bool
+pub fn[K] Patch::contains_retired_node(Self[K], String) -> Bool
 pub fn[K : Eq] Patch::edit(Self[K], Array[PatchEdit]) -> Self[K] raise PatchError
+pub fn[K] Patch::entries(Self[K]) -> Array[(String, Node)]
+pub fn[K] Patch::length(Self[K]) -> Int32
 #alias("_[_]")
-pub fn[K] Patch::node(Self[K], String) -> DspNode?
+pub fn[K] Patch::node(Self[K], String) -> Node?
+pub fn[K] Patch::revision(Self[K]) -> @identity.Revision
+pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
 pub fn[K : Eq] Patch::slot(Self[K], K) -> ControlSlot?
-pub fn[K] Patch::template(Self[K]) -> BoundTemplate[K]
-pub fn[K, K2 : Eq] Patch::with_controls(Self[K], Array[ControlBinding[K2]]) -> Self[K2] raise PatchError
+pub fn[K] Patch::value(Self[K], String) -> ValueRef?
+pub fn[K, K2 : Eq] Patch::with_controls(Self[K], Array[Binding[K2]]) -> Self[K2] raise PatchError
 
 pub struct PatchBuilder[K] {
   // private fields
@@ -394,19 +290,36 @@ pub fn[K] PatchBuilder::triangle(Self[K], Double) -> Signal[K]
 pub fn[K] PatchBuilder::value(Self[K], key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Unit
 
 pub(all) enum PatchEdit {
-  Add(String, DspNode)
-  Replace(String, DspNode)
+  Add(String, Node)
+  Replace(String, Node)
   Remove(String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PatchEditError {
+  InvalidNodeId(String)
+  UnknownNode(String)
+  DuplicateNode(String)
+  RetiredNode(String)
+  UnknownInput(String, String)
+  RemovedNodeHasNoInput(String)
+  InvalidParamValue(String, @vocab.NodeParam, Double)
+}
+pub fn PatchEditError::equal(Self, Self) -> Bool
+pub fn PatchEditError::not_equal(Self, Self) -> Bool
+pub fn PatchEditError::output(Self, &Logger) -> Unit
+pub fn PatchEditError::to_repr(Self) -> @debug.Repr
+pub fn PatchEditError::to_string(Self) -> String
+pub impl Show for PatchEditError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchRejection[K] {
   UnknownKey(K, entry~ : Int32?)
   UnknownSlot(ControlSlot, entry~ : Int32?)
-  InvalidParamValue(K, String, @vocab.GraphParam, Double, entry~ : Int32?)
+  InvalidParamValue(K, String, @vocab.NodeParam, Double, entry~ : Int32?)
   InvalidGateValue(K, Double, entry~ : Int32?)
-  InvalidCellValue(K, String, Double, entry~ : Int32?)
-  BatchCapacityExceeded
+  InvalidValue(K, String, Double, entry~ : Int32?)
+  CapacityExceeded
 }
 pub fn[K : Eq] PatchRejection::equal(Self[K], Self[K]) -> Bool
 pub fn[K : Eq] PatchRejection::not_equal(Self[K], Self[K]) -> Bool
@@ -419,7 +332,7 @@ pub struct Signal[K] {
   // private fields
 }
 pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] Signal::bind(Self[K], K, @vocab.GraphParam, unit? : ControlUnit, scale? : Double) -> Self[K]
+pub fn[K] Signal::bind(Self[K], K, @vocab.NodeParam, unit? : ControlUnit, scale? : Double) -> Self[K]
 pub fn[K] Signal::bind_gate(Self[K], K) -> Self[K]
 pub fn[K] Signal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::clip(Self[K], Double) -> Self[K]
@@ -438,18 +351,22 @@ pub impl[K] Mul for Signal[K]
 pub impl[K] Neg for Signal[K]
 pub impl[K] Sub for Signal[K]
 
+#derive(Eq, @debug.Debug)
+pub struct ValueRef {
+  // private fields
+}
+pub fn ValueRef::equal(Self, Self) -> Bool
+pub fn ValueRef::not_equal(Self, Self) -> Bool
+pub fn ValueRef::to_repr(Self) -> @debug.Repr
+
 // Type aliases
 pub using @vocab {type Channels}
 
-pub using @vocab {type DspNodeKind}
+pub using @vocab {type InputSlot}
 
-pub using @vocab {type GraphParam}
+pub using @vocab {type NodeKind}
 
-pub using @vocab {type GraphTopologyInputSlot}
-
-pub using @vocab {type HotSwapError}
-
-pub using @vocab {type HotSwapQueueError}
+pub using @vocab {type NodeParam}
 
 pub using @vocab {type PatchCompileError}
 

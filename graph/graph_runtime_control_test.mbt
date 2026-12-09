@@ -12,26 +12,22 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
     let large = sign * (max + ulp / 4.0)
     for envelope in [None, Some(1.0), Some(1.0000001192092896)] {
       let doc = amount => {
-        @graph.GraphDocument::of([
-          ("in", @graph.DspNode::constant(1.5)),
-          ("env", @graph.DspNode::constant(envelope.unwrap_or(1.0))),
+        @graph.Patch([
+          ("in", @graph.Node::constant(1.5)),
+          ("env", @graph.Node::constant(envelope.unwrap_or(1.0))),
           (
             "gain",
             match envelope {
-              None => @graph.DspNode::gain("in", amount)
+              None => @graph.Node::gain("in", amount)
               Some(_) =>
-                @graph.DspNode::envelope_gain(
-                  input="in",
-                  envelope="env",
-                  amount~,
-                )
+                @graph.Node::envelope_gain(input="in", envelope="env", amount~)
             },
           ),
-          ("out", @graph.DspNode::output("gain")),
+          ("out", @graph.Node::output("gain")),
         ])
       }
-      let key = Ctl::Param("gain", @graph.GraphParam::Amount)
-      let compiled = @graph.AudioPatch::compile(controlled(doc(midpoint)), ctx) catch {
+      let key = Ctl::Param("gain", @graph.NodeParam::Gain)
+      let compiled = @graph.AudioPatch(controlled(doc(midpoint)), ctx) catch {
         _ => return false
       }
       let input : Float = 1.5 * Float::from_double(envelope.unwrap_or(1.0))
@@ -42,7 +38,7 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
         }
         for invalid in [sign * boundary, sign * 1.0e40, sign / 0.0, 0.0 / 0.0] {
           let rejected = try doc(invalid) catch {
-            InvalidParamValue("gain", Amount, _) => true
+            InvalidParamValue("gain", Gain, _) => true
             _ => false
           } noraise {
             _ => false
@@ -69,25 +65,25 @@ test "compiled dsp apply_controls is transactional" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let doc = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-    ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
-    ("out", @graph.DspNode::output("gain")),
+  let doc = @graph.Patch([
+    ("constant", @graph.Node::constant(UNIT_SAMPLE)),
+    ("gain", @graph.Node::gain("constant", QUARTER_SAMPLE)),
+    ("out", @graph.Node::output("gain")),
   ])
-  let compiled = @graph.AudioPatch::compile(controlled(doc), context)
+  let compiled = @graph.AudioPatch(controlled(doc), context)
   let output = compiled.left()
   // A slot of a template binding more keys than this graph's.
   let foreign = controlled(
-    @graph.GraphDocument::of([
-      ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-      ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
-      ("more", @graph.DspNode::gain("gain", UNIT_SAMPLE)),
-      ("out", @graph.DspNode::output("more")),
+    @graph.Patch([
+      ("constant", @graph.Node::constant(UNIT_SAMPLE)),
+      ("gain", @graph.Node::gain("constant", QUARTER_SAMPLE)),
+      ("more", @graph.Node::gain("gain", UNIT_SAMPLE)),
+      ("out", @graph.Node::output("more")),
     ]),
-  ).slot(Ctl::Param("more", @graph.GraphParam::Amount))
+  ).slot(Ctl::Param("more", @graph.NodeParam::Gain))
   let batch = @graph.ControlUpdate(2)
   batch.set(
-    compiled.slot(Ctl::Param("gain", @graph.GraphParam::Amount)).unwrap(),
+    compiled.slot(Ctl::Param("gain", @graph.NodeParam::Gain)).unwrap(),
     HALF_GAIN,
   )
   batch.set(foreign.unwrap(), DELAY_TIME)
@@ -112,22 +108,20 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
     block_size=SMALL_BLOCK_SIZE,
   )
   let oscillator = freq_hz => {
-    let document = @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, freq_hz)),
-      ("out", @graph.DspNode::output("osc")),
+    let document = @graph.Patch([
+      ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, freq_hz)),
+      ("out", @graph.Node::output("osc")),
     ]) catch {
       _ => return None
     }
     let template = controlled(document) catch { _ => return None }
-    try @graph.AudioPatch::compile(template, context) catch {
+    try @graph.AudioPatch(template, context) catch {
       _ => None
     } noraise {
       dsp => Some(dsp)
     }
   }
-  let set = freq_hz => {
-    (Ctl::Param("osc", @graph.GraphParam::Frequency), freq_hz)
-  }
+  let set = freq_hz => (Ctl::Param("osc", @graph.NodeParam::Frequency), freq_hz)
   @qc.quick_check_fn(
     fn(input : (UInt64, Array[(UInt32, UInt64, UInt64)])) {
       let (initial_bits, writes) = input
@@ -155,7 +149,7 @@ test "prop: a fixed oscillator plays its last finite frequency through every wri
           1U =>
             (
               compiled.set(
-                Ctl::Param("osc", @graph.GraphParam::Frequency),
+                Ctl::Param("osc", @graph.NodeParam::Frequency),
                 first,
               )
               is Applied,
@@ -234,27 +228,22 @@ fn batch_matches_sets(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let stereo = gen.next(2) == 0
   let entries = [
-    ("level", @graph.DspNode::constant(0.5)),
+    ("level", @graph.Node::constant(0.5)),
     (
       "env",
-      @graph.DspNode::adsr(
-        attack=0.002,
-        decay=0.002,
-        sustain=0.5,
-        release=0.003,
-      ),
+      @graph.Node::adsr(attack=0.002, decay=0.002, sustain=0.5, release=0.003),
     ),
-    ("voice", @graph.DspNode::mul("level", "env")),
+    ("voice", @graph.Node::mul("level", "env")),
   ]
   if stereo {
-    entries.push(("pan", @graph.DspNode::pan("voice", 0.0)))
+    entries.push(("pan", @graph.Node::pan("voice", 0.0)))
   }
   entries.push(
-    ("out", @graph.DspNode::output(if stereo { "pan" } else { "voice" })),
+    ("out", @graph.Node::output(if stereo { "pan" } else { "voice" })),
   )
-  let document = @graph.GraphDocument::of(entries)
+  let document = @graph.Patch(entries)
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=8)
-  let dsp = @graph.AudioPatch::compile(
+  let dsp = @graph.AudioPatch(
     controlled(document),
     ctx,
     channels=rig_channels(stereo),
@@ -301,7 +290,7 @@ test "prop: a batch sounds as its writes set in order, or changes nothing" {
 /// `stereo`.
 fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
   let filter = (input : String) => {
-    @graph.DspNode::biquad(
+    @graph.Node::biquad(
       input~,
       mode=BiquadMode::LowPass,
       cutoff_hz=LOWPASS_CUTOFF,
@@ -310,21 +299,21 @@ fn filtered_unit(stereo : Bool) -> @graph.AudioPatch[Ctl] raise {
   }
   let nodes = if stereo {
     [
-      ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-      ("pan", @graph.DspNode::pan("constant", 0.5)),
+      ("constant", @graph.Node::constant(UNIT_SAMPLE)),
+      ("pan", @graph.Node::pan("constant", 0.5)),
       ("filter", filter("pan")),
-      ("mono", @graph.DspNode::stereo_mixdown("filter")),
-      ("out", @graph.DspNode::output("mono")),
+      ("mono", @graph.Node::stereo_mixdown("filter")),
+      ("out", @graph.Node::output("mono")),
     ]
   } else {
     [
-      ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+      ("constant", @graph.Node::constant(UNIT_SAMPLE)),
       ("filter", filter("constant")),
-      ("out", @graph.DspNode::output("filter")),
+      ("out", @graph.Node::output("filter")),
     ]
   }
-  @graph.AudioPatch::compile(
-    controlled(@graph.GraphDocument::of(nodes)),
+  @graph.AudioPatch(
+    controlled(@graph.Patch(nodes)),
     DspContext(
       sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
       block_size=LARGE_BLOCK_SIZE,
@@ -356,12 +345,10 @@ test "prop: a reset filter graph plays as a fresh compile after any writes" {
         match kind % 3U {
           0U =>
             ignore(
-              played.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), value),
+              played.set(Ctl::Param("filter", @graph.NodeParam::Cutoff), value),
             )
           1U =>
-            ignore(
-              played.set(Ctl::Param("filter", @graph.GraphParam::Q), value),
-            )
+            ignore(played.set(Ctl::Param("filter", @graph.NodeParam::Q), value))
           _ => ignore(filtered_block(played) catch { _ => return false })
         }
       }
@@ -395,11 +382,11 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
         seconds(release_bits),
       )
       let sustain = (sustain_bits % 101U).to_double() / 100.0
-      let graph = @graph.AudioPatch::compile(
+      let graph = @graph.AudioPatch(
         controlled(
-          @graph.GraphDocument::of([
-            ("out", @graph.DspNode::output("env")),
-            ("env", @graph.DspNode::adsr(attack~, decay~, sustain~, release~)),
+          @graph.Patch([
+            ("out", @graph.Node::output("env")),
+            ("env", @graph.Node::adsr(attack~, decay~, sustain~, release~)),
           ]),
         ),
         context,
@@ -449,18 +436,18 @@ test "refused_entry is the refused write's batch index, and None for a single wr
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let dsp = @graph.AudioPatch::compile(
+  let dsp = @graph.AudioPatch(
     controlled(
-      @graph.GraphDocument::of([
-        ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
-        ("gain", @graph.DspNode::gain("constant", QUARTER_SAMPLE)),
-        ("out", @graph.DspNode::output("gain")),
+      @graph.Patch([
+        ("constant", @graph.Node::constant(UNIT_SAMPLE)),
+        ("gain", @graph.Node::gain("constant", QUARTER_SAMPLE)),
+        ("out", @graph.Node::output("gain")),
       ]),
     ),
     context,
   )
-  let value = Ctl::Param("constant", @graph.GraphParam::Value)
-  let amount = Ctl::Param("gain", @graph.GraphParam::Amount)
+  let value = Ctl::Param("constant", @graph.NodeParam::Value)
+  let amount = Ctl::Param("gain", @graph.NodeParam::Gain)
   let nan = 0.0 / 0.0
   let batch = @graph.ControlUpdate(2)
   batch.set(dsp.slot(value).unwrap(), HALF_GAIN)

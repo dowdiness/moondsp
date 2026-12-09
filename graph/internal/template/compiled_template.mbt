@@ -158,7 +158,7 @@ pub fn AnalyzedGraph::live_position(
 pub fn AnalyzedGraph::adsr_positions(self : AnalyzedGraph) -> FixedArray[Int32] {
   let positions : Array[Int32] = []
   for i, node in self.template {
-    if node.kind() is @vocab.DspNodeKind::Adsr && self.index_map[i] is Some(_) {
+    if node.kind() is @vocab.NodeKind::Adsr && self.index_map[i] is Some(_) {
       positions.push(i)
     }
   }

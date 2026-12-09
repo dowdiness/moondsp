@@ -4,29 +4,27 @@
 fn bound_document(
   gen : ChannelsGen,
 ) -> (
-  @graph.GraphDocument,
-  Array[(String, Array[(@graph.GraphParam, Double)], Bool)],
+  @graph.Patch[Unit],
+  Array[(String, Array[(@graph.NodeParam, Double)], Bool)],
 ) raise {
-  let (source, source_params) : (
-    @graph.DspNode,
-    Array[(@graph.GraphParam, Double)],
-  ) = match gen.next(3) {
-    0 => (@graph.DspNode::oscillator(Saw, 220.0), [(Frequency, 220.0)])
+  let (source, source_params) : (@graph.Node, Array[(@graph.NodeParam, Double)]) = match
+    gen.next(3) {
+    0 => (@graph.Node::oscillator(Saw, 220.0), [(Frequency, 220.0)])
     1 =>
       (
-        @graph.DspNode::adsr(attack=0.01, decay=0.02, sustain=0.6, release=0.03),
+        @graph.Node::adsr(attack=0.01, decay=0.02, sustain=0.6, release=0.03),
         [(Attack, 0.01), (Decay, 0.02), (Sustain, 0.6), (Release, 0.03)],
       )
     _ =>
       (
-        @graph.DspNode::sample_player(
+        @graph.Node::sample_player(
           number=1.0,
           pitch=62.0,
           speed=1.5,
           begin=0.1,
           end=0.8,
         ),
-        [(Number, 1.0), (Pitch, 62.0), (Speed, 1.5), (Begin, 0.1), (End, 0.8)],
+        [(Sample, 1.0), (Pitch, 62.0), (Speed, 1.5), (Begin, 0.1), (End, 0.8)],
       )
   }
   let entries = [("src", source)]
@@ -34,12 +32,12 @@ fn bound_document(
   let mut previous = "src"
   for index in 0..<(1 + gen.next(4)) {
     let name = "n\{index}"
-    let (node, params) : (@graph.DspNode, Array[(@graph.GraphParam, Double)]) = match
+    let (node, params) : (@graph.Node, Array[(@graph.NodeParam, Double)]) = match
       gen.next(4) {
-      0 => (@graph.DspNode::gain(previous, 0.5), [(Amount, 0.5)])
+      0 => (@graph.Node::gain(previous, 0.5), [(Gain, 0.5)])
       1 =>
         (
-          @graph.DspNode::biquad(
+          @graph.Node::biquad(
             input=previous,
             mode=LowPass,
             cutoff_hz=900.0,
@@ -49,7 +47,7 @@ fn bound_document(
         )
       2 =>
         (
-          @graph.DspNode::delay(
+          @graph.Node::delay(
             input=previous,
             max_delay=0.01,
             delay=0.002,
@@ -57,7 +55,7 @@ fn bound_document(
           ),
           [(Feedback, 0.3), (DelayTime, 0.002)],
         )
-      _ => (@graph.DspNode::clip(previous, 0.9), [(Threshold, 0.9)])
+      _ => (@graph.Node::clip(previous, 0.9), [(Threshold, 0.9)])
     }
     entries.push((name, node))
     nodes.push((name, params, true))
@@ -66,18 +64,13 @@ fn bound_document(
   for index in 0..<gen.next(3) {
     let name = "dead\{index}"
     if gen.next(2) == 0 {
-      entries.push((name, @graph.DspNode::gain("src", 0.25)))
-      nodes.push((name, [(Amount, 0.25)], false))
+      entries.push((name, @graph.Node::gain("src", 0.25)))
+      nodes.push((name, [(Gain, 0.25)], false))
     } else {
       entries.push(
         (
           name,
-          @graph.DspNode::adsr(
-            attack=0.01,
-            decay=0.02,
-            sustain=0.6,
-            release=0.03,
-          ),
+          @graph.Node::adsr(attack=0.01, decay=0.02, sustain=0.6, release=0.03),
         ),
       )
       nodes.push(
@@ -89,9 +82,9 @@ fn bound_document(
       )
     }
   }
-  entries.push(("out", @graph.DspNode::output(previous)))
+  entries.push(("out", @graph.Node::output(previous)))
   nodes.push(("out", [], true))
-  (@graph.GraphDocument::of(entries), nodes)
+  (@graph.Patch(entries), nodes)
 }
 
 ///|
@@ -107,22 +100,22 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
     ("send", 0.0, 1.0, 0.0),
   ]
   let scales = [1.0, 0.5, -2.0, 1.5, 0.0, 0.0 / 0.0, 1.0 / 0.0]
-  let bindings : Array[@graph.ControlBinding[Int32]] = []
-  let mut expected : @graph.ControlBindingError? = None
+  let bindings : Array[@graph.Binding[Int32]] = []
+  let mut expected : @graph.PatchError? = None
   for _ in 0..<gen.next(7) {
     let key = gen.next(3)
     let kind = gen.next(5)
     let binding = if kind == 0 {
-      let (name, least, greatest, initial) = cells[gen.next(3)]
+      let (name, min, max, default) = cells[gen.next(3)]
       if expected is None &&
         bindings
         .iter()
         .any(earlier => {
-          earlier.key == key && earlier.target is Cell(name=n, ..) && n == name
+          earlier.key == key && earlier.target is Value(name=n, ..) && n == name
         }) {
-        expected = Some(DuplicateCellBinding(bindings.length(), name))
+        expected = Some(DuplicateValueBinding(bindings.length(), name))
       }
-      @graph.ControlBinding::cell(key~, name~, least~, greatest~, initial~)
+      @graph.Binding::value(key~, name~, min~, max~, default~)
     } else if kind == 1 {
       let node = names[gen.next(names.length())]
       if expected is None {
@@ -142,7 +135,7 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
           }
         }
       }
-      @graph.ControlBinding::gate(key~, node~)
+      @graph.Binding::gate(key~, node~)
     } else {
       let node = names[gen.next(names.length())]
       let known = nodes.iter().find_first(entry => entry.0 == node)
@@ -157,11 +150,11 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
           .iter()
           .any(earlier => {
             earlier.key == key &&
-            earlier.target is Graph(node=n, param=p, ..) &&
+            earlier.target is Param(node=n, param=p, ..) &&
             n == node &&
             p == param
           }) {
-          Some(DuplicateGraphBinding(bindings.length(), node, param))
+          Some(DuplicateParamBinding(bindings.length(), node, param))
         } else if scale == 0.0 || !@dsp.is_finite(scale) {
           Some(InvalidScale(bindings.length()))
         } else {
@@ -176,13 +169,13 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
           }
         }
       }
-      @graph.ControlBinding::graph(key~, node~, param~, scale~)
+      @graph.Binding::param(key~, node~, param~, scale~)
     }
     bindings.push(binding)
   }
-  let graph = @graph.AnalyzedGraph::analyze(document)
-  let bound : Result[@graph.BoundTemplate[Int32], @graph.ControlBindingError] = try
-    @graph.BoundTemplate::of(graph, bindings)
+  let graph = document
+  let bound : Result[@graph.Patch[Int32], @graph.PatchError] = try
+    graph.with_controls(bindings)
   catch {
     error => Err(error)
   } noraise {
@@ -200,9 +193,9 @@ fn bound_template_matches_rules(seed : Int32) -> Bool raise {
         let (binding, (key, target)) = pair
         key == binding.key &&
         (match (binding.target, target) {
-          (Graph(node~, param~, ..), Graph(live, ..)) =>
+          (Param(node~, param~, ..), Param(live, ..)) =>
             live.node() == node && live.param() == param
-          (Cell(name=wanted, ..), Cell(_, name~, ..)) => wanted == name
+          (Value(name=wanted, ..), Value(_, name~, ..)) => wanted == name
           (Gate(node~), Gate(live)) => live.node() == node
           _ => false
         })
@@ -251,30 +244,19 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
       6 => (MidiToHz, sign * gen.between(20.0, 20000.0), sign * 2.5)
       _ => (Linear, sign * gen.between(0.1, 2.0), 3.5)
     }
-    let doc = @graph.GraphDocument::of([
-      ("x", @graph.DspNode::constant(1.0)),
-      ("amp", @graph.DspNode::gain("x", amount)),
-      ("out", @graph.DspNode::output("amp")),
+    let doc = @graph.Patch([
+      ("x", @graph.Node::constant(1.0)),
+      ("amp", @graph.Node::gain("x", amount)),
+      ("out", @graph.Node::output("amp")),
     ]) catch {
       _ => return false
     }
-    let template = @graph.BoundTemplate::of(
-      @graph.AnalyzedGraph::analyze(doc),
-      [
-        @graph.ControlBinding::graph(
-          key=0,
-          node="amp",
-          param=Amount,
-          scale~,
-          unit~,
-        ),
-      ],
-    ) catch {
+    let template = doc.with_controls([
+      @graph.Binding::param(key=0, node="amp", param=Gain, scale~, unit~),
+    ]) catch {
       _ => return false
     }
-    let dsp = @graph.AudioPatch::compile(template, ctx) catch {
-      _ => return false
-    }
+    let dsp = @graph.AudioPatch(template, ctx) catch { _ => return false }
     guard dsp.set(0, -20000.0) is Applied else { return false }
     let candidate = match unit {
       Linear => amount / scale
@@ -302,7 +284,7 @@ test "prop: constant and clip defaults replay an accepted value with the same si
   @qc.quick_check_fn_error(fn(seed : Int32) raise {
     let gen = ChannelsGen(seed)
     let n = gen.between(1.0, 2.0)
-    for param in [@graph.GraphParam::Value, Threshold] {
+    for param in [@graph.NodeParam::Value, Threshold] {
       let (value, scale, unit) : (Double, Double, @graph.ControlUnit) = match
         gen.next(4) {
         0 => (n, 0x1.0p-1074, Linear)
@@ -310,37 +292,24 @@ test "prop: constant and clip defaults replay an accepted value with the same si
         2 if param is Value => (0x1.fffffffffffffp1023, n, MidiToHz)
         _ => (n, 1.5, Linear)
       }
-      let doc = @graph.GraphDocument::of([
-        (
-          "src",
-          @graph.DspNode::constant(if param is Value { value } else { 3.0 }),
-        ),
+      let doc = @graph.Patch([
+        ("src", @graph.Node::constant(if param is Value { value } else { 3.0 })),
         (
           "cut",
-          @graph.DspNode::clip(
-            "src",
-            if param is Threshold {
-              value
-            } else {
-              2.0
-            },
-          ),
+          @graph.Node::clip("src", if param is Threshold { value } else { 2.0 }),
         ),
-        ("out", @graph.DspNode::output("cut")),
+        ("out", @graph.Node::output("cut")),
       ])
-      let template = @graph.BoundTemplate::of(
-        @graph.AnalyzedGraph::analyze(doc),
-        [
-          @graph.ControlBinding::graph(
-            key=0,
-            node=if param is Value { "src" } else { "cut" },
-            param~,
-            scale~,
-            unit~,
-          ),
-        ],
-      )
-      let dsp = @graph.AudioPatch::compile(template, ctx)
+      let template = doc.with_controls([
+        @graph.Binding::param(
+          key=0,
+          node=if param is Value { "src" } else { "cut" },
+          param~,
+          scale~,
+          unit~,
+        ),
+      ])
+      let dsp = @graph.AudioPatch(template, ctx)
       let candidate = match unit {
         Linear => value / scale
         MidiToHz => @dsp.hz_to_midi(value / scale)
@@ -367,31 +336,25 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
     let amount = (2 + gen.next(32)).to_double()
     let initial = gen.between(0.0, 0.4)
     let writable = gen.between(0.6, 1.0)
-    let doc = @graph.GraphDocument::of([
-      ("x", @graph.DspNode::constant(1.0)),
-      ("amp", @graph.DspNode::gain("x", amount)),
-      ("out", @graph.DspNode::output("amp")),
+    let doc = @graph.Patch([
+      ("x", @graph.Node::constant(1.0)),
+      ("amp", @graph.Node::gain("x", amount)),
+      ("out", @graph.Node::output("amp")),
     ]) catch {
       _ => return false
     }
-    let graph = @graph.AnalyzedGraph::analyze(doc)
-    let cell = @graph.ControlBinding::cell(
+    let graph = doc
+    let cell = @graph.Binding::value(
       key=0,
       name="range",
-      least=0.0,
-      greatest=1.0,
-      initial~,
+      min=0.0,
+      max=1.0,
+      default=initial,
     )
     for scale in [1.0, 0x1.0p-1074] {
-      let gain = @graph.ControlBinding::graph(
-        key=0,
-        node="amp",
-        param=Amount,
-        scale~,
-      )
+      let gain = @graph.Binding::param(key=0, node="amp", param=Gain, scale~)
       for gain_first in [true, false] {
-        let template = @graph.BoundTemplate::of(
-          graph,
+        let template = graph.with_controls(
           if gain_first {
             [gain, cell]
           } else {
@@ -410,16 +373,14 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
         guard template.bindings().default_value(0) == expected else {
           return false
         }
-        let dsp = @graph.AudioPatch::compile(template, ctx) catch {
-          _ => return false
-        }
+        let dsp = @graph.AudioPatch(template, ctx) catch { _ => return false }
         guard dsp.set(0, writable) is Applied else { return false }
         if gain_first && scale == 1.0 {
           guard dsp.set(0, amount) is InvalidValue else { return false }
         }
         dsp.process(ctx)
         guard dsp.left().get(0) == Float::from_double(writable * scale) &&
-          dsp.cell(template.cell("range").unwrap()) == writable else {
+          dsp.value(template.value("range").unwrap()) == writable else {
           return false
         }
       }
@@ -432,7 +393,7 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
 fn defaults_are_authored_values(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let (document, nodes) = bound_document(gen)
-  let graph = @graph.AnalyzedGraph::analyze(document)
+  let graph = document
   let scale = gen.between(0.5, 2.0)
   nodes
   .iter()
@@ -444,8 +405,8 @@ fn defaults_are_authored_values(seed : Int32) -> Bool raise {
     .all(authored => {
       let (param, value) = authored
       (try
-        @graph.BoundTemplate::of(graph, [
-          @graph.ControlBinding::graph(key=0, node~, param~, scale~),
+        graph.with_controls([
+          @graph.Binding::param(key=0, node~, param~, scale~),
         ])
       catch {
         _ => None
@@ -484,15 +445,15 @@ test "prop: a MidiToHz binding's default is its frequency as @dsp.hz_to_midi" {
     let gen = ChannelsGen(bits)
     let hz = gen.between(20.0, 20000.0)
     let scale = gen.between(0.5, 2.0)
-    let document = @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(Sine, hz)),
-      ("out", @graph.DspNode::output("osc")),
+    let document = @graph.Patch([
+      ("osc", @graph.Node::oscillator(Sine, hz)),
+      ("out", @graph.Node::output("osc")),
     ]) catch {
       _ => return false
     }
-    let graph = @graph.AnalyzedGraph::analyze(document)
-    let template = @graph.BoundTemplate::of(graph, [
-      @graph.ControlBinding::graph(
+    let graph = document
+    let template = graph.with_controls([
+      @graph.Binding::param(
         key=0,
         node="osc",
         param=Frequency,
@@ -509,37 +470,32 @@ test "prop: a MidiToHz binding's default is its frequency as @dsp.hz_to_midi" {
 ///|
 test "a gate opens its envelope when eliminated nodes are positioned before it" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
-  let document = (level : Array[(String, @graph.DspNode)]) => {
+  let document = (level : Array[(String, @graph.Node)]) => {
     let entries = level.copy()
     entries.append([
       (
         "env",
-        @graph.DspNode::adsr(
-          attack=0.001,
-          decay=0.002,
-          sustain=0.5,
-          release=0.004,
-        ),
+        @graph.Node::adsr(attack=0.001, decay=0.002, sustain=0.5, release=0.004),
       ),
       (
         "amp",
-        @graph.DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+        @graph.Node::envelope_gain(input="level", envelope="env", amount=1.0),
       ),
-      ("out", @graph.DspNode::output("amp")),
+      ("out", @graph.Node::output("amp")),
     ])
-    @graph.GraphDocument::of(entries)
+    @graph.Patch(entries)
   }
   let reference = graph_rig(
-    document([("level", @graph.DspNode::constant(0.25))]),
+    document([("level", @graph.Node::constant(0.25))]),
     false,
     ctx,
   )
   // Folding `level` eliminates `half` and `other`, which precede `env`.
   let folded = graph_rig(
     document([
-      ("half", @graph.DspNode::constant(0.5)),
-      ("other", @graph.DspNode::constant(0.5)),
-      ("level", @graph.DspNode::mul("half", "other")),
+      ("half", @graph.Node::constant(0.5)),
+      ("other", @graph.Node::constant(0.5)),
+      ("level", @graph.Node::mul("half", "other")),
     ]),
     false,
     ctx,

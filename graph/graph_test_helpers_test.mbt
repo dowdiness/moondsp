@@ -17,12 +17,12 @@ fn any_double(bits : UInt64) -> Double {
 
 ///|
 /// `graph` with no control bindings.
-fn unbound(graph : @graph.AnalyzedGraph) -> @graph.BoundTemplate[Unit] raise {
-  @graph.BoundTemplate::of(graph, no_bindings())
+fn unbound(graph : @graph.Patch[Unit]) -> @graph.Patch[Unit] raise {
+  graph.with_controls(no_bindings())
 }
 
 ///|
-fn no_bindings() -> Array[@graph.ControlBinding[Unit]] {
+fn no_bindings() -> Array[@graph.Binding[Unit]] {
   []
 }
 
@@ -30,15 +30,15 @@ fn no_bindings() -> Array[@graph.ControlBinding[Unit]] {
 /// A control of a test graph: a node's parameter or an envelope's gate.
 #derive(Eq, Debug)
 priv enum Ctl {
-  Param(String, @graph.GraphParam)
+  Param(String, @graph.NodeParam)
   Gate(String)
 }
 
 ///|
-let every_graph_param : Array[@graph.GraphParam] = [
+let every_graph_param : Array[@graph.NodeParam] = [
   Value,
   Frequency,
-  Amount,
+  Gain,
   Position,
   Threshold,
   Cutoff,
@@ -49,7 +49,7 @@ let every_graph_param : Array[@graph.GraphParam] = [
   Decay,
   Sustain,
   Release,
-  Number,
+  Sample,
   Pitch,
   Speed,
   Begin,
@@ -60,16 +60,16 @@ let every_graph_param : Array[@graph.GraphParam] = [
 /// The target `BoundTemplate::of` resolves for parameter `param` of the node
 /// named `node`, or `None` when it refuses the binding.
 fn resolved_param(
-  graph : @graph.AnalyzedGraph,
+  graph : @graph.Patch[Unit],
   node : String,
-  param : @graph.GraphParam,
+  param : @graph.NodeParam,
 ) -> @graph.ParamTarget? {
-  let template = @graph.BoundTemplate::of(graph, [
-    @graph.ControlBinding::graph(key=(), node~, param~),
+  let template = graph.with_controls([
+    @graph.Binding::param(key=(), node~, param~),
   ]) catch {
     _ => return None
   }
-  guard template.bindings().in_order()[0].1 is Graph(target, ..) else {
+  guard template.bindings().in_order()[0].1 is Param(target, ..) else {
     return None
   }
   Some(target)
@@ -78,16 +78,14 @@ fn resolved_param(
 ///|
 /// A binding of every live parameter and envelope gate of `document` to its
 /// `Ctl`.
-fn ctl_bindings(
-  document : @graph.GraphDocument,
-) -> Array[@graph.ControlBinding[Ctl]] {
-  let graph = @graph.AnalyzedGraph::analyze(document)
+fn ctl_bindings(document : @graph.Patch[Unit]) -> Array[@graph.Binding[Ctl]] {
+  let graph = document
   let bindings = []
   for entry in document.entries() {
     for param in every_graph_param {
       if resolved_param(graph, entry.0, param) is Some(_) {
         bindings.push(
-          @graph.ControlBinding::graph(
+          @graph.Binding::param(
             key=Ctl::Param(entry.0, param),
             node=entry.0,
             param~,
@@ -97,20 +95,15 @@ fn ctl_bindings(
     }
   }
   for name in graph.adsr_nodes() {
-    bindings.push(@graph.ControlBinding::gate(key=Ctl::Gate(name), node=name))
+    bindings.push(@graph.Binding::gate(key=Ctl::Gate(name), node=name))
   }
   bindings
 }
 
 ///|
 /// The graph of `document` with `ctl_bindings(document)`.
-fn controlled(
-  document : @graph.GraphDocument,
-) -> @graph.BoundTemplate[Ctl] raise {
-  @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(document),
-    ctl_bindings(document),
-  )
+fn controlled(document : @graph.Patch[Unit]) -> @graph.Patch[Ctl] raise {
+  document.with_controls(ctl_bindings(document))
 }
 
 ///|
@@ -191,16 +184,12 @@ fn dsp_rig(dsp : @graph.AudioPatch[Ctl], ctx : DspContext) -> GraphRig {
 /// `document` compiled with `ctl_bindings(document)` to a stereo output
 /// when `stereo`, else a mono one.
 fn graph_rig(
-  document : @graph.GraphDocument,
+  document : @graph.Patch[Unit],
   stereo : Bool,
   ctx : DspContext,
 ) -> GraphRig raise {
   dsp_rig(
-    @graph.AudioPatch::compile(
-      controlled(document),
-      ctx,
-      channels=rig_channels(stereo),
-    ),
+    @graph.AudioPatch(controlled(document), ctx, channels=rig_channels(stereo)),
     ctx,
   )
 }
@@ -209,8 +198,8 @@ fn graph_rig(
 /// A topology controller playing `document` with `bindings` to a stereo
 /// output when `stereo`, else a mono one, and its `queue_topology_edits`.
 fn controller_rig(
-  document : @graph.GraphDocument,
-  bindings : Array[@graph.ControlBinding[Ctl]],
+  document : @graph.Patch[Unit],
+  bindings : Array[@graph.Binding[Ctl]],
   stereo : Bool,
   crossfade : Int32,
   ctx : DspContext,
@@ -218,9 +207,8 @@ fn controller_rig(
   GraphRig,
   (Array[@graph.PatchEdit]) -> Result[Unit, @graph.LivePatchEditError],
 ) raise {
-  let controller = @graph.LivePatch::from_document(
-    document,
-    bindings,
+  let controller = @graph.LivePatch(
+    document.with_controls(bindings),
     ctx,
     crossfade_samples=crossfade,
     channels=rig_channels(stereo),

@@ -21,9 +21,9 @@ of compiled graphs, providing host-independent mounting and buffer mixing:
 [ dsp ] (primitive state & buffer processing)
 ```
 
-- **Upstream consumers**: `browser/` uses `GraphEngine` to fulfill browser
+- **Upstream consumers**: `browser/` uses `PatchEngine` to fulfill browser
   mount requests; CLI tools and standalone MoonBit applications embed
-  `GraphEngine` directly for headless audio rendering.
+  `PatchEngine` directly for headless audio rendering.
 - **Downstream dependencies**: [`graph/`](../graph/) compiles DAG templates and
   provides `Dsp` runtimes; [`dsp/`](../dsp/) supplies `DspContext` and
   `AudioBuffer`. `engine` has zero dependencies on browser globals or JSON.
@@ -32,9 +32,9 @@ of compiled graphs, providing host-independent mounting and buffer mixing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Lifecycle & Mixing** | `GraphEngine` | `GraphEngine::GraphEngine`, `GraphEngine::mount`, `GraphEngine::process`, `GraphEngine::close` |
-| **Mounted Sound** | `MountedGraph` | `MountedGraph::play`, `MountedGraph::pause`, `MountedGraph::unmount`, `MountedGraph::set_all` |
-| **Errors** | `GraphEngineError` | `InvalidConfiguration`, `EngineClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidGraph`, `BufferSizeMismatch` |
+| **Lifecycle & Mixing** | `PatchEngine` | `PatchEngine::PatchEngine`, `PatchEngine::mount`, `PatchEngine::process`, `PatchEngine::close` |
+| **Mounted Sound** | `MountedPatch` | `MountedPatch::play`, `MountedPatch::pause`, `MountedPatch::unmount`, `MountedPatch::set_all` |
+| **Errors** | `PatchEngineError` | `InvalidConfiguration`, `EngineClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidGraph`, `BufferSizeMismatch` |
 
 ## Mount and play a graph
 
@@ -51,28 +51,18 @@ instead of implementing your own Worklet bridge.
 
 ```mbt check
 ///|
-/// `document` with no control bindings.
-fn unbound(
-  document : @graph.GraphDocument,
-) -> @graph.BoundTemplate[String] raise {
-  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(document), [])
-}
-
-///|
 test "mount and play a graph" {
   let context = @dsp.DspContext::DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.GraphEngine::GraphEngine(context)
+  let engine = @engine.PatchEngine::PatchEngine(context)
   let sound = engine.mount(
-    unbound(
-      @graph.GraphDocument::of([
-        ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 375.0)),
-        ("gain", @graph.DspNode::gain("osc", 0.1)),
-        ("out", @graph.DspNode::output("gain")),
-      ]),
-    ),
+    @graph.Patch([
+      ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, 375.0)),
+      ("gain", @graph.Node::gain("osc", 0.1)),
+      ("out", @graph.Node::output("gain")),
+    ]),
   )
   let output = context.make_buffer()
 
@@ -91,7 +81,7 @@ test "mount and play a graph" {
 `mount` compiles with `Dsp::compile(template, context, channels=Mono)`; bind
 the template with `BoundTemplate::of` after `AnalyzedGraph::analyze`. Invalid
 graphs, including stereo ones (`WrongChannels`), raise
-`GraphEngineError::InvalidGraph` with the underlying compile error and do not
+`PatchEngineError::InvalidGraph` with the underlying compile error and do not
 consume capacity.
 
 ## Mix independent mounts
@@ -106,22 +96,18 @@ test "mix playing mounts" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine = @engine.GraphEngine::GraphEngine(context)
+  let engine = @engine.PatchEngine::PatchEngine(context)
   let quiet = engine.mount(
-    unbound(
-      @graph.GraphDocument::of([
-        ("constant", @graph.DspNode::constant(0.25)),
-        ("out", @graph.DspNode::output("constant")),
-      ]),
-    ),
+    @graph.Patch([
+      ("constant", @graph.Node::constant(0.25)),
+      ("out", @graph.Node::output("constant")),
+    ]),
   )
   let loud = engine.mount(
-    unbound(
-      @graph.GraphDocument::of([
-        ("constant", @graph.DspNode::constant(0.5)),
-        ("out", @graph.DspNode::output("constant")),
-      ]),
-    ),
+    @graph.Patch([
+      ("constant", @graph.Node::constant(0.5)),
+      ("out", @graph.Node::output("constant")),
+    ]),
   )
   let output = context.make_buffer()
 
@@ -145,11 +131,11 @@ test "mix playing mounts" {
 
 ## Set controls by slot
 
-`MountedGraph::set_all` writes a staged `ControlBatch` to the mounted graph;
+`MountedPatch::set_all` writes a staged `ControlBatch` to the mounted graph;
 its slots come from the mounted template (`BoundTemplate::slot`). The graph
 checks the whole batch first and returns `None` when it applied; a rejected
 batch returns `Some` of the first failing write's `GraphControlError` and
-changes nothing. The code allocates nothing; `MountedGraph::last_rejection`
+changes nothing. The code allocates nothing; `MountedPatch::last_rejection`
 names the key, target and value off the audio thread. Lifecycle failures
 raise.
 
@@ -160,16 +146,12 @@ test "set a mounted gain by key" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine = @engine.GraphEngine::GraphEngine(context)
-  let document = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(1.0)),
-    ("gain", @graph.DspNode::gain("constant", 0.5)),
-    ("out", @graph.DspNode::output("gain")),
-  ])
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(document),
-    [@graph.ControlBinding::graph(key="level", node="gain", param=Amount)],
-  )
+  let engine = @engine.PatchEngine::PatchEngine(context)
+  let template = @graph.Patch([
+    ("constant", @graph.Node::constant(1.0)),
+    ("gain", @graph.Node::gain("constant", 0.5)),
+    ("out", @graph.Node::output("gain")),
+  ]).with_controls([@graph.Binding::param(key="level", node="gain", param=Gain)])
   let sound = engine.mount(template)
   let level = template.slot("level").unwrap()
   let output = context.make_buffer()
@@ -210,47 +192,43 @@ test "play seals mount admission" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine = @engine.GraphEngine::GraphEngine(context, capacity=2)
+  let engine = @engine.PatchEngine::PatchEngine(context, capacity=2)
   let sound = engine.mount(
-    unbound(
-      @graph.GraphDocument::of([
-        ("constant", @graph.DspNode::constant(0.25)),
-        ("out", @graph.DspNode::output("constant")),
-      ]),
-    ),
+    @graph.Patch([
+      ("constant", @graph.Node::constant(0.25)),
+      ("out", @graph.Node::output("constant")),
+    ]),
   )
   sound.play()
 
   let rejected = try {
     let _ = engine.mount(
-      unbound(
-        @graph.GraphDocument::of([
-          ("constant", @graph.DspNode::constant(0.5)),
-          ("out", @graph.DspNode::output("constant")),
-        ]),
-      ),
+      @graph.Patch([
+        ("constant", @graph.Node::constant(0.5)),
+        ("out", @graph.Node::output("constant")),
+      ]),
     )
     None
   } catch {
     error => Some(error)
   }
-  assert_true(rejected is Some(@engine.GraphEngineError::MountClosed))
+  assert_true(rejected is Some(@engine.PatchEngineError::MountClosed))
 
   sound.unmount()
   engine.close()
 }
 ```
 
-Separate `GraphEngine` instances have separate capacity, admission, playback,
+Separate `PatchEngine` instances have separate capacity, admission, playback,
 and close state.
 
 ## Typed handles
 
-`MountedGraph` is an opaque capability tied to its owning engine and slot
+`MountedPatch` is an opaque capability tied to its owning engine and slot
 generation. If an unmounted slot is reused, the retired handle cannot play,
 pause, or unmount the replacement.
 
-Use the checked `GraphEngineError` variants at integration boundaries:
+Use the checked `PatchEngineError` variants at integration boundaries:
 
 | Error | Meaning |
 |---|---|
@@ -259,7 +237,7 @@ Use the checked `GraphEngineError` variants at integration boundaries:
 | `MountClosed` | Mount attempted after playback began |
 | `CapacityExceeded` | No free mount slot |
 | `InvalidHandle` | Retired or foreign mounted handle |
-| `InvalidGraph(error)` | Graph compilation rejected |
+| `InvalidPatch(error)` | Graph compilation rejected |
 | `BufferSizeMismatch` | Output length differs from the context block size |
 
 `close` is idempotent. It releases mounted graphs and invalidates handles that
@@ -277,7 +255,7 @@ test "reject a mismatched output buffer" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let engine : @engine.GraphEngine[String] = @engine.GraphEngine::GraphEngine(
+  let engine : @engine.PatchEngine[String] = @engine.PatchEngine::PatchEngine(
     context,
   )
   let output = @dsp.AudioBuffer::filled(3, init=0.25)
@@ -290,7 +268,7 @@ test "reject a mismatched output buffer" {
 
   assert_true(
     rejected
-    is Some(@engine.GraphEngineError::BufferSizeMismatch(expected=4, actual=3)),
+    is Some(@engine.PatchEngineError::BufferSizeMismatch(expected=4, actual=3)),
   )
   assert_true(output.all(sample => sample == 0.25))
   engine.close()
@@ -299,7 +277,7 @@ test "reject a mismatched output buffer" {
 
 Compilation and lifecycle mutation belong outside processing. Successful
 `process` calls reuse preallocated graph and mix buffers. The caller must
-serialize operations; `GraphEngine` is not a concurrent API.
+serialize operations; `PatchEngine` is not a concurrent API.
 
 ## Package boundary
 

@@ -47,11 +47,11 @@ pub(all) enum PatchRejection[K] {
   UnknownSlot(ControlSlot, entry~ : Int32?)
   /// The key, the node and parameter of its target, and the converted value
   /// outside the parameter's domain.
-  InvalidParamValue(K, String, GraphParam, Double, entry~ : Int32?)
+  InvalidParamValue(K, String, NodeParam, Double, entry~ : Int32?)
   /// The key binds a gate, which takes only 0 or 1.
   InvalidGateValue(K, Double, entry~ : Int32?)
-  InvalidCellValue(K, String, Double, entry~ : Int32?)
-  BatchCapacityExceeded
+  InvalidValue(K, String, Double, entry~ : Int32?)
+  CapacityExceeded
 }
 
 ///|
@@ -124,9 +124,9 @@ fn[K] Rejection::refuse(
       }
     Some(target) =>
       match slots.rows[slot].unwrap()[target] {
-        Graph(_, ..) => InvalidParamValue
+        Param(_, ..) => InvalidParamValue
         Gate(_) => InvalidGateValue
-        Cell(_, ..) => InvalidValue
+        Value(_, ..) => InvalidValue
       }
   }
   self.record(slots, Some(slot), target, value, status)
@@ -183,14 +183,14 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
   let entry = self.entry
   let details : PatchRejection[K] = match (self.status, self.slot) {
     (Applied, _) => abort("unreachable")
-    (CapacityExceeded, _) => BatchCapacityExceeded
+    (CapacityExceeded, _) => CapacityExceeded
     (UnknownKey, None) => UnknownKey(self.unbound[0], entry~)
     (UnknownKey, Some(slot)) => UnknownKey(keys[slot], entry~)
     (UnknownSlot, slot) => UnknownSlot({ index: slot.unwrap(), }, entry~)
     (InvalidParamValue | InvalidGateValue | InvalidValue, slot) => {
       let slot = slot.unwrap()
       match self.slots.rows[slot].unwrap()[self.target.unwrap()] {
-        Graph(target, unit~, scale~) =>
+        Param(target, unit~, scale~) =>
           InvalidParamValue(
             keys[slot],
             target.node(),
@@ -199,7 +199,7 @@ fn[K] Rejection::details(self : Rejection[K]) -> PatchRejection[K]? {
             entry~,
           )
         Gate(_) => InvalidGateValue(keys[slot], value, entry~)
-        Cell(_, name~, ..) => InvalidCellValue(keys[slot], name, value, entry~)
+        Value(_, name~, ..) => InvalidValue(keys[slot], name, value, entry~)
       }
     }
   }
@@ -499,7 +499,7 @@ pub fn[K] AudioPatch::restart(
 ///|
 /// The value of `cell`, a cell of the template this patch was compiled
 /// from. Allocates nothing.
-pub fn[K] AudioPatch::cell(self : AudioPatch[K], cell : CellRef) -> Double {
+pub fn[K] AudioPatch::value(self : AudioPatch[K], cell : ValueRef) -> Double {
   self.cells[cell.index]
 }
 
@@ -531,12 +531,12 @@ pub fn[K] AudioPatch::last_rejection(
 /// Allocates.
 pub fn[K : Eq] AudioPatch::rebind(
   self : AudioPatch[K],
-  template : BoundTemplate[K],
+  patch : Patch[K],
 ) -> AudioPatch[K] {
   AudioPatch::of(
     self.raw,
     self.bindings,
-    self.bindings.slots.rekey(template.bindings.slots.keys),
+    self.bindings.slots.rekey(patch.template.bindings.slots.keys),
     self.cells,
   )
 }
@@ -578,7 +578,7 @@ pub fn ParamTarget::node(self : ParamTarget) -> String {
 }
 
 ///|
-pub fn ParamTarget::param(self : ParamTarget) -> GraphParam {
+pub fn ParamTarget::param(self : ParamTarget) -> NodeParam {
   self.raw.param
 }
 

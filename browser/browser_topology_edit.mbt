@@ -24,12 +24,15 @@ priv struct TopologyProof {
 let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let topology = @moondsp.LivePatch::from_document(
-    try! @moondsp.GraphDocument::of([
-      ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
-      ("out", @moondsp.DspNode::output("level")),
+  let patch = try! bind_params(
+    try! @moondsp.Patch([
+      ("level", @moondsp.Node::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
+      ("out", @moondsp.Node::output("level")),
     ]),
-    node_params([("level", Value)]),
+    [("level", Value)],
+  )
+  let topology = @moondsp.LivePatch(
+    patch,
     ctx,
     crossfade_samples=BROWSER_TOPOLOGY_EDIT_CROSSFADE_SAMPLES,
     channels=Mono,
@@ -80,9 +83,9 @@ pub fn queue_compiled_topology_edit() -> Bool {
     topology.edit([
       @moondsp.PatchEdit::Add(
         inserted,
-        @moondsp.DspNode::gain("level", BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN),
+        @moondsp.Node::gain("level", BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN),
       ),
-      @moondsp.PatchEdit::Replace("out", @moondsp.DspNode::output(inserted)),
+      @moondsp.PatchEdit::Replace("out", @moondsp.Node::output(inserted)),
     ])
   catch {
     error =>

@@ -2,12 +2,10 @@
 /// Why a `LivePatch` cannot be created.
 #derive(Debug)
 pub(all) suberror LivePatchError {
-  /// A binding does not validate against the document.
-  Bindings(ControlBindingError)
   /// The patch's graph does not compile.
   Compile(PatchCompileError)
-  /// The crossfade staging wrapper could not be created (e.g. negative crossfade).
-  HotSwap(HotSwapError)
+  /// The crossfade length must be non-negative.
+  NegativeCrossfade(Int32)
 }
 
 ///|
@@ -22,18 +20,14 @@ pub impl Show for LivePatchError with fn output(self, logger) {
 pub extend LivePatchError with Show::{to_string, output}
 
 ///|
-/// Why a live topology edit batch cannot be queued on a `LivePatch`.
+/// Why a live swap or topology edit batch cannot be queued on a `LivePatch`.
 #derive(Debug)
 pub(all) suberror LivePatchEditError {
-  /// This `LivePatch` was created from raw `AudioPatch` without an editable blueprint.
-  NoEditableBlueprint
   PendingSwap
-  InvalidEdit(GraphDocumentError)
-  /// A binding no longer validates against the edited document.
-  InvalidBindings(ControlBindingError)
-  /// The edited document's graph does not compile.
+  /// The edited patch or its bindings failed validation.
+  InvalidPatch(PatchError)
+  /// The replacement or edited patch does not compile.
   RecompileRejected(PatchCompileError)
-  HotSwap(HotSwapQueueError)
 }
 
 ///|
@@ -110,13 +104,13 @@ fn[K] WrittenControls::record_update(
 fn[K] WrittenControls::fold(
   self : WrittenControls,
   slots : SlotTable[K],
-) -> Array[(String, GraphParam, Double)] {
-  let params : Array[(String, GraphParam, Double)] = []
+) -> Array[(String, NodeParam, Double)] {
+  let params : Array[(String, NodeParam, Double)] = []
   for index in 0..<self.count {
     let slot = self.order[index]
     guard slots.row(slot) is Some(targets) else { continue }
     for target in 0..<targets.length() {
-      if targets[target] is Graph(target, unit~, scale~) {
+      if targets[target] is Param(target, unit~, scale~) {
         params.push(
           (
             target.raw.name,
@@ -141,25 +135,17 @@ fn WrittenControls::clear(self : WrittenControls) -> Unit {
 ///|
 fn[K : Eq] edited_template(
   document : GraphDocument,
-  params : Array[(String, GraphParam, Double)],
+  params : Array[(String, NodeParam, Double)],
   edits : Array[PatchEdit],
-  bindings : Array[ControlBinding[K]],
+  bindings : Array[Binding[K]],
 ) -> (GraphDocument, BoundTemplate[K]) raise LivePatchEditError {
   let edited = document.apply(params, edits) catch {
-    error => raise InvalidEdit(error)
+    error => raise InvalidPatch(error)
   }
   let template = BoundTemplate::of(AnalyzedGraph::analyze(edited), bindings) catch {
-    error => raise InvalidBindings(error)
+    error => raise InvalidPatch(error)
   }
   (edited, template)
-}
-
-///|
-priv struct LiveEditState[K] {
-  bindings : Array[ControlBinding[K]]
-  context : DspContext
-  mut document : GraphDocument
-  written : WrittenControls
 }
 
 ///|
@@ -171,7 +157,10 @@ pub struct LivePatch[K] {
   priv mut active : AudioPatch[K]
   priv mut pending : AudioPatch[K]?
   priv rejection : Rejection[K]
-  priv mut editing : LiveEditState[K]?
+  priv mut bindings : Array[Binding[K]]
+  priv context : DspContext
+  priv mut document : GraphDocument
+  priv written : WrittenControls
 }
 
 ///|
@@ -183,11 +172,11 @@ pub fn[K] LivePatch::LivePatch(
   crossfade_samples~ : Int32 = 0,
   channels? : Channels,
 ) -> LivePatch[K] raise LivePatchError {
-  let active = AudioPatch::compile(patch.template, context, channels?) catch {
+  let active = AudioPatch(patch, context, channels?) catch {
     error => raise Compile(error)
   }
   let raw = @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~) catch {
-    error => raise HotSwap(error)
+    NegativeCrossfade(samples) => raise NegativeCrossfade(samples)
   }
   let bindings = extract_raw_bindings(patch.template.bindings())
   {
@@ -195,60 +184,10 @@ pub fn[K] LivePatch::LivePatch(
     active,
     pending: None,
     rejection: Rejection(active.slots),
-    editing: Some({
-      bindings,
-      context,
-      document: patch.document,
-      written: WrittenControls(active.slots.keys.length()),
-    }),
-  }
-}
-
-///|
-/// Create a `LivePatch[K]` wrapping an already-compiled `AudioPatch[K]` for
-/// block-boundary crossfade `swap(...)`.
-pub fn[K] LivePatch::from_audio(
-  active : AudioPatch[K],
-  crossfade_samples~ : Int32 = 0,
-) -> LivePatch[K] raise HotSwapError {
-  {
-    raw: @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~),
-    active,
-    pending: None,
-    rejection: Rejection(active.slots),
-    editing: None,
-  }
-}
-
-///|
-/// Create a `LivePatch[K]` from a `GraphDocument` and `bindings`.
-pub fn[K : Eq] LivePatch::from_document(
-  document : GraphDocument,
-  bindings : Array[ControlBinding[K]],
-  context : DspContext,
-  crossfade_samples~ : Int32 = 0,
-  channels? : Channels,
-) -> LivePatch[K] raise LivePatchError {
-  let template = BoundTemplate::of(AnalyzedGraph::analyze(document), bindings) catch {
-    error => raise Bindings(error)
-  }
-  let active = AudioPatch::compile(template, context, channels?) catch {
-    error => raise Compile(error)
-  }
-  let raw = @staging.DspHotSwap::from_graph(active.raw, crossfade_samples~) catch {
-    error => raise HotSwap(error)
-  }
-  {
-    raw,
-    active,
-    pending: None,
-    rejection: Rejection(active.slots),
-    editing: Some({
-      bindings: bindings.copy(),
-      context,
-      document,
-      written: WrittenControls(active.slots.keys.length()),
-    }),
+    bindings,
+    context,
+    document: patch.document,
+    written: WrittenControls(active.slots.keys.length()),
   }
 }
 
@@ -278,22 +217,29 @@ pub fn[K] LivePatch::channels(self : LivePatch[K]) -> Channels {
 }
 
 ///|
-/// The slot of `key` in the initial template, or `None` when not bound.
+/// The slot of `key` in the initial patch, or `None` when not bound.
 pub fn[K : Eq] LivePatch::slot(self : LivePatch[K], key : K) -> ControlSlot? {
   self.active.slots.slot(key)
 }
 
 ///|
-/// Queue a compiled replacement `AudioPatch[K]` for the next `process(...)`
-/// block boundary, crossfading from the active patch.
+/// Compile and queue a replacement `Patch[K]` for the next `process(...)`
+/// block boundary, crossfading from the active patch while preserving
+/// live-editability.
 pub fn[K : Eq] LivePatch::swap(
   self : LivePatch[K],
-  next : AudioPatch[K],
-) -> Unit raise HotSwapQueueError {
+  next : Patch[K],
+) -> Unit raise LivePatchEditError {
   self.settle()
-  self.raw.queue_swap(next.raw)
-  self.pending = Some(next.rekeyed(self.active.slots.keys))
-  self.editing = None
+  guard self.pending is None else { raise PendingSwap }
+  let compiled = AudioPatch(next, self.context, channels=self.channels()) catch {
+    error => raise RecompileRejected(error)
+  }
+  try! self.raw.queue_swap(compiled.raw)
+  self.pending = Some(compiled.rekeyed(self.active.slots.keys))
+  self.document = next.document
+  self.bindings = extract_raw_bindings(next.template.bindings())
+  self.written.clear()
 }
 
 ///|
@@ -314,30 +260,27 @@ pub fn[K : Eq] LivePatch::edit(
   self : LivePatch[K],
   edits : Array[PatchEdit],
 ) -> Unit raise LivePatchEditError {
-  guard self.editing is Some(state) else { raise NoEditableBlueprint }
-  let params = state.written.fold(self.newest().slots)
+  let params = self.written.fold(self.newest().slots)
   let (edited, template) = edited_template(
-    state.document,
+    self.document,
     params,
     edits,
-    state.bindings,
+    self.bindings,
   )
   self.settle()
   guard self.pending is None else { raise PendingSwap }
   let next = AudioPatch::compile(
     template,
-    state.context,
+    self.context,
     channels=self.channels(),
   ) catch {
     error => raise RecompileRejected(error)
   }
   next.raw.copy_compatible_runtime_state_from(self.active.raw)
-  self.raw.queue_swap(next.raw) catch {
-    error => raise HotSwap(error)
-  }
+  try! self.raw.queue_swap(next.raw)
   self.pending = Some(next.rekeyed(self.active.slots.keys))
-  state.document = edited
-  state.written.clear()
+  self.document = edited
+  self.written.clear()
 }
 
 ///|
@@ -394,9 +337,7 @@ pub fn[K] LivePatch::set_slot(
   if self.pending is Some(next) {
     next.slots.apply(next.raw, next.cells, slot, value)
   }
-  if self.editing is Some(state) {
-    state.written.record(slot.index, value)
-  }
+  self.written.record(slot.index, value)
   Applied
 }
 
@@ -439,9 +380,7 @@ pub fn[K] LivePatch::apply(
   if self.pending is Some(next) {
     next.slots.apply_update(next.raw, next.cells, update)
   }
-  if self.editing is Some(state) {
-    state.written.record_update(update)
-  }
+  self.written.record_update(update)
   Applied
 }
 

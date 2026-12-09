@@ -17,7 +17,7 @@ pub(all) suberror VoicePoolError {
   InvalidMaxVoices
   UngatedEnvelope(String)
   GateKeyNotGate(@graph.BoundTarget)
-  InvalidVoiceCellRange(String)
+  InvalidVoiceValueRange(String)
   CompileRejected(@vocab.PatchCompileError)
 }
 pub fn VoicePoolError::equal(Self, Self) -> Bool
@@ -37,18 +37,18 @@ pub fn NoteGate::equal(Self, Self) -> Bool
 pub fn NoteGate::not_equal(Self, Self) -> Bool
 pub fn NoteGate::to_repr(Self) -> @debug.Repr
 
-pub struct NoteStart {
+pub struct StartedNote {
   // private fields
 }
-pub fn NoteStart::NoteStart() -> Self
-pub fn NoteStart::gate(Self) -> NoteGate
-pub fn NoteStart::handle(Self) -> VoiceHandle
-pub fn NoteStart::seconds(Self) -> Double
+pub fn StartedNote::StartedNote() -> Self
+pub fn StartedNote::gate(Self) -> NoteGate
+pub fn StartedNote::handle(Self) -> VoiceHandle
+pub fn StartedNote::seconds(Self) -> Double
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceControlError {
   InvalidVoiceHandle
-  Graph
+  Patch
   InvalidHeldValue
 }
 pub fn VoiceControlError::equal(Self, Self) -> Bool
@@ -74,10 +74,10 @@ pub impl Show for VoiceHandle
 pub(all) enum VoiceParam {
   Gain
   Pan
-  Send
+  ReverbSend
   DelaySend
 }
-pub fn[K] VoiceParam::binding(Self, K) -> @graph.ControlBinding[K]
+pub fn[K] VoiceParam::binding(Self, K) -> @graph.Binding[K]
 pub fn VoiceParam::equal(Self, Self) -> Bool
 pub fn VoiceParam::not_equal(Self, Self) -> Bool
 pub fn VoiceParam::to_repr(Self) -> @debug.Repr
@@ -85,33 +85,33 @@ pub fn VoiceParam::to_repr(Self) -> @debug.Repr
 pub struct VoicePool {
   // private fields
 }
-pub fn VoicePool::VoicePool(@graph.BoundTemplate[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
+pub fn VoicePool::VoicePool(@graph.Patch[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
 pub fn VoicePool::active_voice_count(Self) -> Int32
-pub fn VoicePool::apply_voice_control(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
-pub fn VoicePool::apply_voice_controls(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceControlError?
+pub fn VoicePool::apply(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceControlError?
 pub fn VoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
 pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> VoiceControlError?
 pub fn VoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
 pub fn VoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
-pub fn VoicePool::kill(Self, VoiceHandle) -> VoiceControlError?
-pub fn VoicePool::kill_all(Self) -> Unit
 pub fn VoicePool::last_rejection(Self) -> VoiceRejection?
 pub fn VoicePool::last_sanitized_count(Self) -> Int32
 pub fn VoicePool::mark_samples(Self) -> Unit
 pub fn VoicePool::max_voices(Self) -> Int32
 pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceControlError?
 pub fn VoicePool::note_off_all(Self) -> Unit
-pub fn[C : @control.ControlSource] VoicePool::note_on(Self, C, NoteStart) -> VoiceControlError?
 pub fn VoicePool::process(Self, @dsp.DspContext, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer) -> Unit
-pub fn VoicePool::set_template(Self, @graph.BoundTemplate[@control.Control]) -> Unit raise VoicePoolError
+pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
+pub fn VoicePool::set_patch(Self, @graph.Patch[@control.Control]) -> Unit raise VoicePoolError
+pub fn VoicePool::silence_all(Self) -> Unit
 pub fn VoicePool::slot(Self, @control.Control) -> @graph.ControlSlot?
+pub fn[C : @control.ControlSource] VoicePool::start_note(Self, C, into~ : StartedNote) -> VoiceControlError?
+pub fn VoicePool::stop_now(Self, VoiceHandle) -> VoiceControlError?
 pub fn VoicePool::update_follows(Self, Int64, Int64) -> Unit
 pub fn VoicePool::voice_state(Self, VoiceHandle) -> VoiceState
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
-  Graph(@graph.PatchRejection[@control.Control])
+  Patch(@graph.PatchRejection[@control.Control])
   InvalidHeldValue(@control.Control, Double)
   MissingHeldAttack
 }

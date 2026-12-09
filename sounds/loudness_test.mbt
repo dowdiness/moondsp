@@ -6,7 +6,7 @@ struct LevelStats {
 
 ///|
 fn measure_template_levels(
-  template : @moondsp.BoundTemplate[@moondsp.Control],
+  template : @moondsp.Patch[@moondsp.Control],
   note_hz : Double?,
 ) -> LevelStats raise {
   let ctx = @moondsp.DspContext(
@@ -23,8 +23,8 @@ fn measure_template_levels(
     Some(hz) => controls[@moondsp.Control::Note] = hz
     None => ()
   }
-  let started = @moondsp.NoteStart()
-  assert_true(pool.note_on(controls, started) is None)
+  let started = @moondsp.StartedNote()
+  assert_true(pool.start_note(controls, into=started) is None)
   let mut peak = 0.0
   let mut sum_sq = 0.0
   let blocks = 188 // ~0.5 s at 48 kHz (one quarter note at 120 BPM)

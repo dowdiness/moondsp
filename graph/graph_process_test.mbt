@@ -4,13 +4,13 @@ test "compiled dsp renders an oscillator gain clip chain" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let document = @graph.GraphDocument::of([
-    ("osc", @graph.DspNode::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
-    ("amp", @graph.DspNode::gain("osc", HALF_GAIN)),
-    ("clip", @graph.DspNode::clip("amp", CLIP_THRESHOLD)),
-    ("out", @graph.DspNode::output("clip")),
+  let document = @graph.Patch([
+    ("osc", @graph.Node::oscillator(Waveform::Sine, OSCILLATOR_FREQ)),
+    ("amp", @graph.Node::gain("osc", HALF_GAIN)),
+    ("clip", @graph.Node::clip("amp", CLIP_THRESHOLD)),
+    ("out", @graph.Node::output("clip")),
   ])
-  let compiled = @graph.AudioPatch::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -41,16 +41,16 @@ test "property: folded and live mixes round at the same signal boundaries" {
     let small = sign * [0.75, 1.0, 1.25][(c % 3).reinterpret_as_int()]
     let render = (live : Bool) => {
       let input = if live { "live" } else { "big" }
-      let doc = @graph.GraphDocument::of([
-        ("big", @graph.DspNode::constant(big)),
-        ("small", @graph.DspNode::constant(small)),
-        ("cancel", @graph.DspNode::constant(-big)),
-        ("live", @graph.DspNode::gain("big", 1.0)),
-        ("sum", @graph.DspNode::mix(input, "small")),
-        ("residue", @graph.DspNode::mix("sum", "cancel")),
-        ("out", @graph.DspNode::output("residue")),
+      let doc = @graph.Patch([
+        ("big", @graph.Node::constant(big)),
+        ("small", @graph.Node::constant(small)),
+        ("cancel", @graph.Node::constant(-big)),
+        ("live", @graph.Node::gain("big", 1.0)),
+        ("sum", @graph.Node::mix(input, "small")),
+        ("residue", @graph.Node::mix("sum", "cancel")),
+        ("out", @graph.Node::output("residue")),
       ])
-      let graph = try! @graph.AudioPatch::compile(controlled(doc), context)
+      let graph = try! @graph.AudioPatch(controlled(doc), context)
       graph.process(context)
       graph.left().get(0)
     }
@@ -101,21 +101,19 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
       let render = (live : Bool) => {
         let nodes = if live {
           [
-            ("osc", @graph.DspNode::oscillator(Square, 440.0)),
-            ("small", @graph.DspNode::gain("osc", small)),
+            ("osc", @graph.Node::oscillator(Square, 440.0)),
+            ("small", @graph.Node::gain("osc", small)),
           ]
         } else {
-          [("small", @graph.DspNode::constant(small))]
+          [("small", @graph.Node::constant(small))]
         }
-        nodes.push(("big", @graph.DspNode::constant(authored)))
-        nodes.push(("last", @graph.DspNode::constant(last)))
-        nodes.push(("sum", @graph.DspNode::mix("big", "small")))
-        nodes.push(("result", @graph.DspNode::mix("sum", "last")))
-        nodes.push(("out", @graph.DspNode::output("result")))
-        let graph = try! @graph.AudioPatch::compile(
-          unbound(
-            @graph.AnalyzedGraph::analyze(@graph.GraphDocument::of(nodes)),
-          ),
+        nodes.push(("big", @graph.Node::constant(authored)))
+        nodes.push(("last", @graph.Node::constant(last)))
+        nodes.push(("sum", @graph.Node::mix("big", "small")))
+        nodes.push(("result", @graph.Node::mix("sum", "last")))
+        nodes.push(("out", @graph.Node::output("result")))
+        let graph = try! @graph.AudioPatch(
+          unbound(@graph.Patch(nodes)),
           context,
         )
         graph.process(context)
@@ -135,11 +133,11 @@ test "compiled dsp noise graph stays bounded and non-zero" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let document = @graph.GraphDocument::of([
-    ("noise", @graph.DspNode::noise(NOISE_SEED)),
-    ("out", @graph.DspNode::output("noise")),
+  let document = @graph.Patch([
+    ("noise", @graph.Node::noise(NOISE_SEED)),
+    ("out", @graph.Node::output("noise")),
   ])
-  let compiled = @graph.AudioPatch::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -159,21 +157,21 @@ test "compiled dsp applies adsr envelope through multiply" {
     sample_rate=SampleRate(ADSR_TEST_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let document = @graph.GraphDocument::of([
-    ("out", @graph.DspNode::output("voice")),
-    ("voice", @graph.DspNode::mul("env", "constant")),
+  let document = @graph.Patch([
+    ("out", @graph.Node::output("voice")),
+    ("voice", @graph.Node::mul("env", "constant")),
     (
       "env",
-      @graph.DspNode::adsr(
+      @graph.Node::adsr(
         attack=ADSR_ATTACK,
         decay=ADSR_DECAY,
         sustain=ADSR_SUSTAIN_LEVEL,
         release=ADSR_RELEASE,
       ),
     ),
-    ("constant", @graph.DspNode::constant(UNIT_SAMPLE)),
+    ("constant", @graph.Node::constant(UNIT_SAMPLE)),
   ])
-  let compiled = @graph.AudioPatch::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch(controlled(document), context)
   let output = compiled.left()
 
   assert_true(compiled.set(Ctl::Gate("env"), 1.0) is Applied)
@@ -199,20 +197,20 @@ test "compiled dsp applies low-pass biquad in graph" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(UNIT_SAMPLE)),
+  let document = @graph.Patch([
+    ("src", @graph.Node::constant(UNIT_SAMPLE)),
     (
       "filter",
-      @graph.DspNode::biquad(
+      @graph.Node::biquad(
         input="src",
         mode=BiquadMode::LowPass,
         cutoff_hz=LOWPASS_CUTOFF,
         q=LOWPASS_Q,
       ),
     ),
-    ("out", @graph.DspNode::output("filter")),
+    ("out", @graph.Node::output("filter")),
   ])
-  let compiled = @graph.AudioPatch::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -246,9 +244,9 @@ fn block_then_zeros_holds(seed : Int32) -> Bool raise {
     sample_rate=ctx.sample_rate(),
     block_size=capacity + 1 + gen.next(capacity),
   )
-  let template = unbound(@graph.AnalyzedGraph::analyze(document))
-  let dsp = @graph.AudioPatch::compile(template, ctx)
-  let twin = @graph.AudioPatch::compile(template, ctx)
+  let template = unbound(document)
+  let dsp = @graph.AudioPatch(template, ctx)
+  let twin = @graph.AudioPatch(template, ctx)
   let left = dsp.left()
   let right = dsp.right()
   for index in 0..<6 {
@@ -300,17 +298,17 @@ test "prop: a Float filter overflow clears history at both signal boundaries" {
       @dsp.QFactor::or_abort(q),
     )
     let buffer = @dsp.AudioBuffer::filled(1)
-    let doc = @graph.GraphDocument::of([
-      ("x", @graph.DspNode::constant(0.0)),
+    let doc = @graph.Patch([
+      ("x", @graph.Node::constant(0.0)),
       (
         "filter",
-        @graph.DspNode::biquad(input="x", mode=LowPass, cutoff_hz=12000.0, q~),
+        @graph.Node::biquad(input="x", mode=LowPass, cutoff_hz=12000.0, q~),
       ),
-      ("out", @graph.DspNode::output("filter")),
+      ("out", @graph.Node::output("filter")),
     ]) catch {
       _ => return false
     }
-    let dsp = @graph.AudioPatch::compile(controlled(doc), ctx) catch {
+    let dsp = @graph.AudioPatch(controlled(doc), ctx) catch {
       _ => return false
     }
     let mut first : Float = 0.0
@@ -350,12 +348,12 @@ test "compiled dsp: oscillator reads frequency from input buffer" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=SMALL_BLOCK_SIZE,
   )
-  let document = @graph.GraphDocument::of([
-    ("freq", @graph.DspNode::constant(OSCILLATOR_FREQ)),
-    ("osc", @graph.DspNode::oscillator_from("freq", Waveform::Sine)),
-    ("out", @graph.DspNode::output("osc")),
+  let document = @graph.Patch([
+    ("freq", @graph.Node::constant(OSCILLATOR_FREQ)),
+    ("osc", @graph.Node::oscillator_from("freq", Waveform::Sine)),
+    ("out", @graph.Node::output("osc")),
   ])
-  let compiled = @graph.AudioPatch::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)
@@ -370,15 +368,15 @@ test "compiled dsp: FM oscillator with modulated frequency" {
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
     block_size=LARGE_BLOCK_SIZE,
   )
-  let document = @graph.GraphDocument::of([
-    ("osc", @graph.DspNode::oscillator(Waveform::Sine, 2.0)),
-    ("constant", @graph.DspNode::constant(300.0)),
-    ("mod", @graph.DspNode::gain("osc", 100.0)),
-    ("freq", @graph.DspNode::mix("mod", "constant")),
-    ("carrier", @graph.DspNode::oscillator_from("freq", Waveform::Sine)),
-    ("out", @graph.DspNode::output("carrier")),
+  let document = @graph.Patch([
+    ("osc", @graph.Node::oscillator(Waveform::Sine, 2.0)),
+    ("constant", @graph.Node::constant(300.0)),
+    ("mod", @graph.Node::gain("osc", 100.0)),
+    ("freq", @graph.Node::mix("mod", "constant")),
+    ("carrier", @graph.Node::oscillator_from("freq", Waveform::Sine)),
+    ("out", @graph.Node::output("carrier")),
   ])
-  let compiled = @graph.AudioPatch::compile(controlled(document), context)
+  let compiled = @graph.AudioPatch(controlled(document), context)
   let output = compiled.left()
 
   compiled.process(context)

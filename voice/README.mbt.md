@@ -26,7 +26,7 @@ compiled DSP graph execution:
 
 - **Upstream consumers**: [`scheduler/`](../scheduler/) routes pattern note
   events to voice slots and reads each note's gate duration from the
-  `NoteStart` that `VoicePool::note_on` fills;
+  `StartedNote` that `VoicePool::note_on` fills;
   [`clap_engine/`](../clap_engine/) uses `VoicePool` for polyphonic native synthesis.
 - **Downstream dependencies**: [`graph/`](../graph/) provides the compiled
   synth templates and runtime controls; [`dsp/`](../dsp/) performs sample-level
@@ -37,7 +37,7 @@ compiled DSP graph execution:
 | Category | Types | Key operations |
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_template`, `VoicePool::process` |
-| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteStart`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::kill` |
+| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `StartedNote`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::kill` |
 | **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::apply_voice_control`, `VoicePool::apply_voice_controls`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
 | **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
@@ -55,27 +55,25 @@ test "start, render, and release a voice" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=16,
   )
-  let template = @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
-      (
-        "env",
-        @graph.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.005),
-      ),
-      (
-        "amp",
-        @graph.DspNode::envelope_gain(input="osc", envelope="env", amount=0.25),
-      ),
-      ("out", @graph.DspNode::output("amp")),
-    ]),
-  )
-  let template = @graph.BoundTemplate::of(template, [
-    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
+  let template = @graph.Patch([
+    ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, 440.0)),
+    (
+      "env",
+      @graph.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.005),
+    ),
+    (
+      "amp",
+      @graph.Node::envelope_gain(input="osc", envelope="env", amount=0.25),
+    ),
+    ("out", @graph.Node::output("amp")),
+  ])
+  let template = template.with_controls([
+    @graph.Binding::gate(key=@control.Control::Gate, node="env"),
   ])
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let no_controls : Map[@control.Control, Double] = Map([])
-  let started = @voice.NoteStart()
-  assert_true(pool.note_on(no_controls, started) is None)
+  let started = @voice.StartedNote()
+  assert_true(pool.start_note(no_controls, into=started) is None)
   let handle = started.handle()
   let left = context.make_buffer()
   let right = context.make_buffer()
@@ -90,7 +88,7 @@ test "start, render, and release a voice" {
 }
 ```
 
-`note_on` writes the new voice's handle and gate to the `NoteStart` it is
+`note_on` writes the new voice's handle and gate to the `StartedNote` it is
 given and returns `None`, or returns why it rejects the note and claims
 nothing. `note_off` starts the envelope release. `kill` immediately returns
 a slot to `Idle`; `note_off_all` and `kill_all` apply those behaviors to the
@@ -117,22 +115,17 @@ test "a stolen handle cannot control its replacement" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("level", @graph.DspNode::constant(0.25)),
-      ("out", @graph.DspNode::output("level")),
-    ]),
-  )
-  let template : @graph.BoundTemplate[@control.Control] = @graph.BoundTemplate::of(
-    template,
-    [],
-  )
+  let template = @graph.Patch([
+    ("level", @graph.Node::constant(0.25)),
+    ("out", @graph.Node::output("level")),
+  ])
+  let template : @graph.Patch[@control.Control] = template.with_controls([])
   let pool = @voice.VoicePool(template, context, max_voices=1)
   let no_controls : Map[@control.Control, Double] = Map([])
-  let started = @voice.NoteStart()
-  ignore(pool.note_on(no_controls, started))
+  let started = @voice.StartedNote()
+  ignore(pool.start_note(no_controls, into=started))
   let stale = started.handle()
-  ignore(pool.note_on(no_controls, started))
+  ignore(pool.start_note(no_controls, into=started))
   let current = started.handle()
 
   assert_true(stale != current)
@@ -151,7 +144,7 @@ test "a stolen handle cannot control its replacement" {
 ## Bind pattern controls once
 
 `VoicePool` plays a `BoundTemplate`: an `AnalyzedGraph` and the
-`ControlBindingMap` validated against it. Notes and live voice controls address
+`BindingMap` validated against it. Notes and live voice controls address
 the template by key, so the pattern layer never knows graph node names.
 
 ```mbt check
@@ -161,29 +154,27 @@ test "resolve a named control at note-on" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let template = @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 220.0)),
-      ("out", @graph.DspNode::output("osc")),
-    ]),
-  )
-  let template = @graph.BoundTemplate::of(template, [
-    @graph.ControlBinding::graph(
+  let template = @graph.Patch([
+    ("osc", @graph.Node::oscillator(@dsp.Waveform::Saw, 220.0)),
+    ("out", @graph.Node::output("osc")),
+  ])
+  let template = template.with_controls([
+    @graph.Binding::param(
       key=@control.Control::Note,
       node="osc",
-      param=@graph.GraphParam::Frequency,
+      param=@graph.NodeParam::Frequency,
     ),
   ])
   let pool = @voice.VoicePool(template, context, max_voices=4)
-  let started = @voice.NoteStart()
+  let started = @voice.StartedNote()
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
-  assert_true(pool.note_on(controls, started) is None)
+  assert_true(pool.start_note(controls, into=started) is None)
   assert_eq(pool.active_voice_count(), 1)
   // A value outside its target's domain rejects the whole note.
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
-  assert_true(pool.note_on(infinite, started) is Some(Graph))
+  assert_true(pool.start_note(infinite, into=started) is Some(Patch))
   assert_true(
-    pool.last_rejection() is Some(Graph(InvalidParamValue(Note, _, _, _, ..))),
+    pool.last_rejection() is Some(Patch(InvalidParamValue(Note, _, _, _, ..))),
   )
   assert_eq(pool.active_voice_count(), 1)
 }
@@ -226,7 +217,7 @@ recent call.
 
 ## Gate timing
 
-`note_on` also resolves a note's gate into its `NoteStart`.
+`note_on` also resolves a note's gate into its `StartedNote`.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.
