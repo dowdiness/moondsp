@@ -9,18 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- Import `Drum`, `Instrument`, `Sample`, `SampleSource`, and `Sound` from
-  `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
-- Use `@transport.Steps(table[:], cycles=...)` for every step table (#510).
-  Pass `cycles=1` for a one-cycle loop. `Steps::over_cycles` is removed.
-- `step_score/mini.lower_drums` requires `cycles` as well as `steps_per_cycle`
-  (#510). Pass `cycles=1` to capture only the first cycle.
 - `@pattern.GateFraction`, `Pat::gate`, `PatternDoc::gate`, and
   `PatternDocNode::Gate` are removed (#515): mini `.gate(n)` now lowers to
   `@control.Control::GateRatio` and scales note-off timing in the scheduler,
   so arbitrary decimal gates (e.g., `.gate(0.88)`) no longer inflate rational
   `TimeSpan` denominators or `QueryCost.magnitude`. `ExpansionDetail` gains
   `layer : String?` and `ExpansionMetric` aliases `@pattern.QueryCostMetric`.
+- Import `Drum`, `Instrument`, `Sample`, `SampleSource`, and `Sound` from
+  `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
+- Use `@transport.Steps(table[:], cycles=...)` for every step table (#510).
+  Pass `cycles=1` for a one-cycle loop. `Steps::over_cycles` is removed.
+- `step_score/mini.lower_drums` requires `cycles` as well as `steps_per_cycle`
+  (#510). Pass `cycles=1` to capture only the first cycle.
 - The native bridge accessors `mb_engine_left_sample` and `mb_engine_right_sample`
   now return C `float`. Rebuild native callers against `moondsp_clap_moonbit.h`;
   the symbol names have not changed. The browser `tick` return ABI is unchanged.
