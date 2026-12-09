@@ -109,7 +109,7 @@ test "prop: burst is 0.3 s of the same uniform white noise, decaying at 14 per s
       let mut sum = 0.0
       let mut squares = 0.0
       for i in 0..<length {
-        let envelope = 0.5 * @math.exp(-14.0 * i.to_double() / hz)
+        let envelope = 0.85 * @math.exp(-14.0 * i.to_double() / hz)
         bounded = bounded && burst[i].abs() <= envelope * (1.0 + 1.0e-6)
         let white = burst[i] / envelope
         sum += white

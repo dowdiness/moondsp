@@ -101,7 +101,7 @@ fn hh_template() -> @moondsp.GraphDocument {
       @moondsp.DspNode::envelope_gain(
         input="filter",
         envelope="env",
-        amount=0.6,
+        amount=0.8,
       ),
     ),
     ("out", @moondsp.DspNode::output("voice")),
@@ -133,7 +133,7 @@ fn oh_template() -> @moondsp.GraphDocument {
       @moondsp.DspNode::envelope_gain(
         input="filter",
         envelope="env",
-        amount=0.45,
+        amount=0.5,
       ),
     ),
     ("out", @moondsp.DspNode::output("voice")),
@@ -168,10 +168,11 @@ fn cp_template() -> @moondsp.GraphDocument {
     ),
     (
       "voice",
+      // 3.2 compensates the ~13 dB attenuation of Q=2.0 bandpass white noise.
       @moondsp.DspNode::envelope_gain(
         input="filter",
         envelope="env",
-        amount=0.7,
+        amount=3.2,
       ),
     ),
     ("out", @moondsp.DspNode::output("voice")),
@@ -269,7 +270,7 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
         release: 0.9,
         lpf_hz: 1800.0,
         lpf_q: 0.707,
-        amount: 0.22,
+        amount: 0.26,
         voices: 12,
       }
     Pluck =>
@@ -281,7 +282,7 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
         release: 0.12,
         lpf_hz: 3000.0,
         lpf_q: 0.707,
-        amount: 0.3,
+        amount: 0.42,
         voices: 12,
       }
     Sawtooth =>
@@ -293,7 +294,7 @@ fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
         release: 0.12,
         lpf_hz: 6000.0,
         lpf_q: 0.707,
-        amount: 0.3,
+        amount: 0.34,
         voices: 12,
       }
   }

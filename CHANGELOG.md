@@ -463,6 +463,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Calibrated default loudness across built-in drums, synths, and samples (#537): normalized VCSL recordings (`web/live/public/samples/vcsl/*.flac` and `cli/bank/bank.mbt`) with pure linear gain to `-16 dBFS` active 0.5 s RMS (capped at `-1 dBFS` peak) while keeping `sampler_voice().amount` at `0.8` (`<= 1.0`), calibrated `burst` (`0.5` -> `0.85`), and tuned drum/synth templates (`cp` `0.7` -> `3.2`, `hh` `0.6` -> `0.8`, `oh` `0.45` -> `0.5`, `pluck` `0.3` -> `0.42`, `sawtooth` `0.3` -> `0.34`, `pad` `0.22` -> `0.26`).
+
 - Tightened `MergeValues` and control-bus cost estimation plus exact
   arrangement-sweep admission so dense multi-layer songs (e.g., 10-layer
   arrangements) admit accurately without false expansion refusals (#383, #487).
