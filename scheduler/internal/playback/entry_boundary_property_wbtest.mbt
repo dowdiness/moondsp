@@ -22,7 +22,7 @@ fn first_boundary(
 }
 
 ///|
-fn silent_playback() -> @pattern.PlaybackPattern[@score.ScoreEvent] {
+fn silent_playback() -> @pattern.PlaybackPattern[@score.ScoreEvent, Unit] {
   (@pattern.PatternDoc::silence(
     id=@identity.PatternNodeId::from_string("silent"),
   )
@@ -57,10 +57,9 @@ test "an edit replaces an entry at its start or its first period boundary from n
         body,
         start,
         clock,
-        content,
+        content: Untracked(content, untracked_pattern_event),
         index: 0,
         section: @pattern.Placement(origin=zero),
-        each: pattern_event,
       }
       let before_end = (due : @time.Rational?) => {
         match due {
@@ -74,7 +73,7 @@ test "an edit replaces an entry at its start or its first period boundary from n
             key: "entry",
             body,
             period,
-            pattern: content,
+            pattern: Untracked(content),
             index: 0,
             delay: zero,
           }

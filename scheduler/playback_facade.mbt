@@ -1,4 +1,45 @@
 ///|
+/// Origin kind a `LoopingPattern` carries into `PlaybackSnapshot::pattern`:
+/// `Unit` for untracked snapshots, `@pattern.EventOrigin` for tracked
+/// snapshots.
+pub trait PlaybackOrigin {
+  fn pattern_snapshot(@pattern.LoopingPattern[@score.ScoreEvent, Self]) -> PlaybackSnapshot
+}
+
+///|
+pub impl PlaybackOrigin for Unit with fn pattern_snapshot(pattern) {
+  { raw: @playback.PlaybackSnapshot::pattern(pattern), }
+}
+
+///|
+pub impl PlaybackOrigin for @pattern.EventOrigin with fn pattern_snapshot(
+  pattern,
+) {
+  { raw: @playback.PlaybackSnapshot::pattern(pattern), }
+}
+
+///|
+/// Section content a `Song` carries into `PlaybackSnapshot::song`:
+/// `@pattern.UntrackedPatternSnapshot` or `@pattern.TrackedPatternSnapshot`.
+pub trait PlaybackSongContent: @song.SongContent {
+  fn song_snapshot(@song.Song[Self], repeat~ : Bool) -> PlaybackSnapshot
+}
+
+///|
+pub impl PlaybackSongContent for @pattern.UntrackedPatternSnapshot[
+  @score.ScoreEvent,
+] with fn song_snapshot(song, repeat~) {
+  { raw: @playback.PlaybackSnapshot::song(song, repeat~), }
+}
+
+///|
+pub impl PlaybackSongContent for @pattern.TrackedPatternSnapshot[
+  @score.ScoreEvent,
+] with fn song_snapshot(song, repeat~) {
+  { raw: @playback.PlaybackSnapshot::song(song, repeat~), }
+}
+
+///|
 /// Prepared scheduler input for the next authoring snapshot commit: one
 /// pattern or lowered song, built once. Patterns and songs share the same
 /// pending slot so callers have one coherent staging boundary. Whether its
@@ -10,20 +51,20 @@ pub struct PlaybackSnapshot {
 ///|
 /// A pattern that plays forever: an untracked or tracked snapshot's
 /// `looping()`.
-pub fn[S] PlaybackSnapshot::pattern(
-  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
+pub fn[O : PlaybackOrigin] PlaybackSnapshot::pattern(
+  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
 ) -> PlaybackSnapshot {
-  { raw: @playback.PlaybackSnapshot::pattern(pattern), }
+  O::pattern_snapshot(pattern)
 }
 
 ///|
 /// A song that ends after its last occurrence, or repeats without resetting
 /// the transport or releasing voices when `repeat` is true.
-pub fn[C : @song.SongContent] PlaybackSnapshot::song(
+pub fn[C : PlaybackSongContent] PlaybackSnapshot::song(
   song : @song.Song[C],
   repeat~ : Bool = false,
 ) -> PlaybackSnapshot {
-  { raw: @playback.PlaybackSnapshot::song(song, repeat~), }
+  C::song_snapshot(song, repeat~)
 }
 
 ///|

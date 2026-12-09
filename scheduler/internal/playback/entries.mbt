@@ -40,11 +40,38 @@ fn[S : Entry] Origin::position(self : Origin, material : S) -> @time.Rational {
 }
 
 ///|
+priv enum PlaybackSource {
+  Untracked(@pattern.PlaybackPattern[@score.ScoreEvent, Unit])
+  Tracked(@pattern.PlaybackPattern[@score.ScoreEvent, @pattern.EventOrigin])
+}
+
+///|
+fn PlaybackSource::entries(
+  self : PlaybackSource,
+) -> Array[@pattern.Pat[@score.ScoreEvent]] {
+  match self {
+    Untracked(pattern) => pattern.entries()
+    Tracked(pattern) => pattern.entries()
+  }
+}
+
+///|
+fn PlaybackSource::entered(
+  self : PlaybackSource,
+  delay : @time.Rational,
+) -> PlaybackSource {
+  match self {
+    Untracked(pattern) => Untracked(pattern.entered(delay))
+    Tracked(pattern) => Tracked(pattern.entered(delay))
+  }
+}
+
+///|
 priv struct LoopEntry {
   key : String
   body : @pattern.Pat[@score.ScoreEvent]
   period : @pattern.Period
-  pattern : @pattern.PlaybackPattern[@score.ScoreEvent]
+  pattern : PlaybackSource
   index : Int32
   delay : @time.Rational
 }
@@ -59,14 +86,29 @@ fn LoopEntry::entered(self : LoopEntry, delay : @time.Rational) -> LoopEntry {
 }
 
 ///|
-/// A named function, not a lambda, so a query constructs no closure.
-fn pattern_event(
+/// Named functions, not lambdas, so a query constructs no closure.
+fn untracked_pattern_event(
   event : @pattern.Event[@score.ScoreEvent],
   path : @pattern.PatternNodePath,
   controls : @pattern.Controls,
-  source : @pattern.EventWithOrigin[@score.ScoreEvent]?,
+  _origin : Unit,
 ) -> PlaybackSourcedEvent {
-  { event, origin: @model.VoiceOrigin::Pattern(path), source, controls, }
+  { event, origin: @model.VoiceOrigin::Pattern(path), source: None, controls, }
+}
+
+///|
+fn tracked_pattern_event(
+  event : @pattern.Event[@score.ScoreEvent],
+  path : @pattern.PatternNodePath,
+  controls : @pattern.Controls,
+  source : @pattern.EventWithOrigin[@score.ScoreEvent],
+) -> PlaybackSourcedEvent {
+  {
+    event,
+    origin: @model.VoiceOrigin::Pattern(path),
+    source: Some(source),
+    controls,
+  }
 }
 
 ///|
@@ -157,15 +199,28 @@ impl Entry for LoopEntry with fn query_sourced_into(
   onset_arc,
   out,
 ) {
-  self.pattern.query_for_entry_into(
-    self.index,
-    arc,
-    at=@pattern.Placement(origin~),
-    onsets_only~,
-    onset_arc?,
-    pattern_event,
-    out,
-  )
+  match self.pattern {
+    Untracked(pattern) =>
+      pattern.query_for_entry_into(
+        self.index,
+        arc,
+        at=@pattern.Placement(origin~),
+        onsets_only~,
+        onset_arc?,
+        untracked_pattern_event,
+        out,
+      )
+    Tracked(pattern) =>
+      pattern.query_tracked_for_entry_into(
+        self.index,
+        arc,
+        at=@pattern.Placement(origin~),
+        onsets_only~,
+        onset_arc?,
+        tracked_pattern_event,
+        out,
+      )
+  }
 }
 
 ///|
@@ -183,20 +238,36 @@ fn OccurrenceClock::end_(self : OccurrenceClock) -> @time.Rational {
 }
 
 ///|
+priv enum OccurrenceSource {
+  Untracked(
+    @pattern.PlaybackPattern[@score.ScoreEvent, Unit],
+    (
+      @pattern.Event[@score.ScoreEvent],
+      @pattern.PatternNodePath,
+      @pattern.Controls,
+      Unit,
+    ) -> PlaybackSourcedEvent,
+  )
+  Tracked(
+    @pattern.PlaybackPattern[@score.ScoreEvent, @pattern.EventOrigin],
+    (
+      @pattern.Event[@score.ScoreEvent],
+      @pattern.PatternNodePath,
+      @pattern.Controls,
+      @pattern.EventWithOrigin[@score.ScoreEvent],
+    ) -> PlaybackSourcedEvent,
+  )
+}
+
+///|
 priv struct OccurrenceEntry {
   key : String
   body : @pattern.Pat[@score.ScoreEvent]
   start : @time.Rational
   clock : OccurrenceClock
-  content : @pattern.PlaybackPattern[@score.ScoreEvent]
+  content : OccurrenceSource
   index : Int32
   section : @pattern.Placement
-  each : (
-    @pattern.Event[@score.ScoreEvent],
-    @pattern.PatternNodePath,
-    @pattern.Controls,
-    @pattern.EventWithOrigin[@score.ScoreEvent]?,
-  ) -> PlaybackSourcedEvent
 }
 
 ///|
@@ -336,16 +407,30 @@ impl Entry for OccurrenceEntry with fn query_sourced_into(
     }
     None => None
   }
-  self.content.query_for_entry_into(
-    self.index,
-    content_arc,
-    at=@pattern.Placement(origin=rel_origin),
-    within=self.section,
-    onsets_only~,
-    onset_arc?=content_onset_arc,
-    self.each,
-    out,
-  )
+  match self.content {
+    Untracked(pattern, each) =>
+      pattern.query_for_entry_into(
+        self.index,
+        content_arc,
+        at=@pattern.Placement(origin=rel_origin),
+        within=self.section,
+        onsets_only~,
+        onset_arc?=content_onset_arc,
+        each,
+        out,
+      )
+    Tracked(pattern, each) =>
+      pattern.query_tracked_for_entry_into(
+        self.index,
+        content_arc,
+        at=@pattern.Placement(origin=rel_origin),
+        within=self.section,
+        onsets_only~,
+        onset_arc?=content_onset_arc,
+        each,
+        out,
+      )
+  }
 }
 
 ///|
@@ -377,13 +462,11 @@ fn next_boundary(
 
 ///|
 /// One spec per canonical entry of a pattern, in `Pat::entries` order.
-fn[S] loop_entries(
-  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
+fn loop_entries_with_source(
+  entries : Array[(@pattern.Pat[@score.ScoreEvent], @pattern.Period)],
+  playback : PlaybackSource,
 ) -> Array[LoopEntry] {
-  let playback = pattern.playback()
-  pattern
-  .entries()
-  .mapi((index, entry) => {
+  entries.mapi((index, entry) => {
     let (body, period) = entry
     {
       key: body.entry_key(),
@@ -397,10 +480,25 @@ fn[S] loop_entries(
 }
 
 ///|
+fn loop_entries_untracked(
+  pattern : @pattern.LoopingPattern[@score.ScoreEvent, Unit],
+) -> Array[LoopEntry] {
+  loop_entries_with_source(pattern.entries(), Untracked(pattern.playback()))
+}
+
+///|
+fn loop_entries_tracked(
+  pattern : @pattern.LoopingPattern[@score.ScoreEvent, @pattern.EventOrigin],
+) -> Array[LoopEntry] {
+  loop_entries_with_source(pattern.entries(), Tracked(pattern.playback()))
+}
+
+///|
 /// One spec per canonical song entry, in the song's entry order. Each
 /// section content becomes a playback pattern once, not per query.
-fn[C : @song.SongContent] occurrence_entries(
+fn[C : @song.SongContent] occurrence_entries_with_source(
   song : @song.Song[C],
+  make_source : (C, @model.VoiceOrigin) -> OccurrenceSource,
 ) -> Array[OccurrenceEntry] {
   song
   .entries()
@@ -418,16 +516,38 @@ fn[C : @song.SongContent] occurrence_entries(
         Some(period) => Repeats(period, entry.end_())
         None => Once(entry.end_())
       },
-      content: entry.content().playback(),
+      content: make_source(entry.content(), origin),
       index: entry.content_entry(),
       section: entry.placement(),
-      each: (event, _, controls, source) => PlaybackSourcedEvent::{
-        event,
-        origin,
-        source,
-        controls,
-      },
     }
+  })
+}
+
+///|
+fn occurrence_entries_untracked(
+  song : @song.Song[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
+) -> Array[OccurrenceEntry] {
+  occurrence_entries_with_source(song, (content, origin) => {
+    Untracked(content.playback(), (event, _, controls, _) => PlaybackSourcedEvent::{
+      event,
+      origin,
+      source: None,
+      controls,
+    })
+  })
+}
+
+///|
+fn occurrence_entries_tracked(
+  song : @song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]],
+) -> Array[OccurrenceEntry] {
+  occurrence_entries_with_source(song, (content, origin) => {
+    Tracked(content.playback(), (event, _, controls, source) => PlaybackSourcedEvent::{
+      event,
+      origin,
+      source: Some(source),
+      controls,
+    })
   })
 }
 

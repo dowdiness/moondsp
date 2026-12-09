@@ -80,18 +80,34 @@ priv struct OccurrenceSpan {
 }
 
 ///|
-pub fn[S] PlaybackSnapshot::pattern(
-  pattern : @pattern.LoopingPattern[S, @score.ScoreEvent],
-) -> PlaybackSnapshot {
-  { arrangement: Loops(loop_entries(pattern)), }
+/// Origin kind a `LoopingPattern` carries into `PlaybackSnapshot::pattern`.
+pub trait PlaybackOrigin {
+  fn pattern_snapshot(@pattern.LoopingPattern[@score.ScoreEvent, Self]) -> PlaybackSnapshot
 }
 
 ///|
-/// A song that ends after its last occurrence, or repeats without resetting
-/// the transport when `repeat` is true.
-pub fn[C : @song.SongContent] PlaybackSnapshot::song(
+pub impl PlaybackOrigin for Unit with fn pattern_snapshot(pattern) {
+  { arrangement: Loops(loop_entries_untracked(pattern)), }
+}
+
+///|
+pub impl PlaybackOrigin for @pattern.EventOrigin with fn pattern_snapshot(
+  pattern,
+) {
+  { arrangement: Loops(loop_entries_tracked(pattern)), }
+}
+
+///|
+/// Section content a `Song` carries into `PlaybackSnapshot::song`.
+pub trait PlaybackSongContent: @song.SongContent {
+  fn song_snapshot(@song.Song[Self], repeat~ : Bool) -> PlaybackSnapshot
+}
+
+///|
+fn[C] build_song_snapshot(
   song : @song.Song[C],
-  repeat~ : Bool = false,
+  entries : Array[OccurrenceEntry],
+  repeat : Bool,
 ) -> PlaybackSnapshot {
   {
     arrangement: Song({
@@ -107,9 +123,40 @@ pub fn[C : @song.SongContent] PlaybackSnapshot::song(
       } else {
         Ends(song.duration())
       },
-      entries: occurrence_entries(song),
+      entries,
     }),
   }
+}
+
+///|
+pub impl PlaybackSongContent for @pattern.UntrackedPatternSnapshot[
+  @score.ScoreEvent,
+] with fn song_snapshot(song, repeat~) {
+  build_song_snapshot(song, occurrence_entries_untracked(song), repeat)
+}
+
+///|
+pub impl PlaybackSongContent for @pattern.TrackedPatternSnapshot[
+  @score.ScoreEvent,
+] with fn song_snapshot(song, repeat~) {
+  build_song_snapshot(song, occurrence_entries_tracked(song), repeat)
+}
+
+///|
+pub fn[O : PlaybackOrigin] PlaybackSnapshot::pattern(
+  pattern : @pattern.LoopingPattern[@score.ScoreEvent, O],
+) -> PlaybackSnapshot {
+  O::pattern_snapshot(pattern)
+}
+
+///|
+/// A song that ends after its last occurrence, or repeats without resetting
+/// the transport when `repeat` is true.
+pub fn[C : PlaybackSongContent] PlaybackSnapshot::song(
+  song : @song.Song[C],
+  repeat~ : Bool = false,
+) -> PlaybackSnapshot {
+  C::song_snapshot(song, repeat~)
 }
 
 ///|

@@ -1,4 +1,106 @@
 ///|
+fn[O] assert_playback_onsets_filter(
+  pb : @pattern.PlaybackPattern[@pattern.ControlMap, O],
+  at : @pattern.Placement,
+  sustaining_arc : @pattern.TimeSpan,
+  onset_arc : @pattern.TimeSpan,
+) -> Unit raise {
+  let all_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
+  pb.query_for_entry_into(
+    0,
+    sustaining_arc,
+    at~,
+    (ev, _, _, _) => ev,
+    all_sustaining,
+  )
+  let expected_sustaining = pb.query_for_entry(0, sustaining_arc, at~, (
+    ev,
+    _,
+    _,
+    _,
+  ) => ev)
+  assert_eq(all_sustaining.length(), 1)
+  assert_eq(expected_sustaining.length(), 1)
+  assert_eq(all_sustaining[0].whole, expected_sustaining[0].whole)
+  assert_eq(all_sustaining[0].part, expected_sustaining[0].part)
+  assert_eq(all_sustaining[0].value, expected_sustaining[0].value)
+
+  let onsets_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
+  pb.query_for_entry_into(
+    0,
+    sustaining_arc,
+    at~,
+    onsets_only=true,
+    (ev, _, _, _) => ev,
+    onsets_sustaining,
+  )
+  assert_eq(onsets_sustaining.length(), 0)
+
+  let onsets_crossing : Array[@pattern.Event[@pattern.ControlMap]] = []
+  pb.query_for_entry_into(
+    0,
+    onset_arc,
+    at~,
+    onsets_only=true,
+    (ev, _, _, _) => ev,
+    onsets_crossing,
+  )
+  assert_eq(onsets_crossing.length(), 1)
+  assert_eq(
+    onsets_crossing[0].whole,
+    Some(@pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational(1L, 1L))),
+  )
+}
+
+///|
+fn[O] assert_doc_playback_matches(
+  pb : @pattern.PlaybackPattern[@pattern.ControlMap, O],
+  arcs : Array[@pattern.TimeSpan],
+  at : @pattern.Placement,
+) -> Unit raise {
+  let entry_count = pb.entries().length()
+  assert_true(entry_count >= 2)
+  let out : Array[@pattern.Event[@pattern.ControlMap]] = []
+  for arc in arcs {
+    for idx in 0..<entry_count {
+      out.clear()
+      pb.query_for_entry_into(idx, arc, at~, (ev, _, _, _) => ev, out)
+      let expected = pb.query_for_entry(idx, arc, at~, (ev, _, _, _) => ev)
+      assert_events_eq(out, expected)
+    }
+  }
+}
+
+///|
+fn[O] assert_reentrant_playback(
+  pb : @pattern.PlaybackPattern[@pattern.ControlMap, O],
+  arc : @pattern.TimeSpan,
+  at : @pattern.Placement,
+) -> Unit raise {
+  let expected_outer = pb.query_for_entry(0, arc, at~, (ev, _, _, _) => ev)
+  let expected_inner = pb.query_for_entry(1, arc, at~, (ev, _, _, _) => ev)
+  assert_eq(expected_outer.length(), 3)
+  assert_eq(expected_inner.length(), 2)
+  let outer_out : Array[@pattern.Event[@pattern.ControlMap]] = []
+  let inner_counts : Array[Int32] = []
+  let inner_buf : Array[@pattern.Event[@pattern.ControlMap]] = []
+  pb.query_for_entry_into(
+    0,
+    arc,
+    at~,
+    (ev, _, _, _) => {
+      inner_buf.clear()
+      pb.query_for_entry_into(1, arc, at~, (iev, _, _, _) => iev, inner_buf)
+      inner_counts.push(inner_buf.length())
+      ev
+    },
+    outer_out,
+  )
+  assert_events_eq(outer_out, expected_outer)
+  assert_eq(inner_counts, [2, 2, 2])
+}
+
+///|
 test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters onsets_only" {
   let epoch = @identity.SourceEpoch::SourceEpoch(1L)
   let a = @pattern.PatternDoc::control_atom(
@@ -30,53 +132,29 @@ test "PlaybackPattern::query_for_entry_into matches query_for_entry and filters 
     @time.Rational(3L, 8L),
     @time.Rational(5L, 8L),
   )
-  for pb in [tracked.playback(), untracked.playback()] {
-    let all_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
-    pb.query_for_entry_into(
-      0,
-      sustaining_arc,
-      at~,
-      (ev, _, _, _) => ev,
-      all_sustaining,
-    )
-    let expected_sustaining = pb.query_for_entry(0, sustaining_arc, at~, (
-      ev,
-      _,
-      _,
-      _,
-    ) => ev)
-    assert_eq(all_sustaining.length(), 1)
-    assert_eq(expected_sustaining.length(), 1)
-    assert_eq(all_sustaining[0].whole, expected_sustaining[0].whole)
-    assert_eq(all_sustaining[0].part, expected_sustaining[0].part)
-    assert_eq(all_sustaining[0].value, expected_sustaining[0].value)
-
-    let onsets_sustaining : Array[@pattern.Event[@pattern.ControlMap]] = []
-    pb.query_for_entry_into(
-      0,
-      sustaining_arc,
-      at~,
-      onsets_only=true,
-      (ev, _, _, _) => ev,
-      onsets_sustaining,
-    )
-    assert_eq(onsets_sustaining.length(), 0)
-
-    let onsets_crossing : Array[@pattern.Event[@pattern.ControlMap]] = []
-    pb.query_for_entry_into(
-      0,
-      onset_arc,
-      at~,
-      onsets_only=true,
-      (ev, _, _, _) => ev,
-      onsets_crossing,
-    )
-    assert_eq(onsets_crossing.length(), 1)
-    assert_eq(
-      onsets_crossing[0].whole,
-      Some(@pattern.TimeSpan(@time.Rational(1L, 2L), @time.Rational(1L, 1L))),
-    )
-  }
+  let tracked_pb = tracked.playback()
+  assert_playback_onsets_filter(tracked_pb, at, sustaining_arc, onset_arc)
+  assert_playback_onsets_filter(
+    untracked.playback(),
+    at,
+    sustaining_arc,
+    onset_arc,
+  )
+  // Tracked query_tracked_for_entry_into delivers EventWithOrigin directly (no Option).
+  let tracked_onsets : Array[@pattern.EventWithOrigin[@pattern.ControlMap]] = []
+  tracked_pb.query_tracked_for_entry_into(
+    0,
+    onset_arc,
+    at~,
+    onsets_only=true,
+    (_, _, _, src) => src,
+    tracked_onsets,
+  )
+  assert_eq(tracked_onsets.length(), 1)
+  assert_eq(
+    tracked_onsets[0].origin().atom(),
+    @identity.SourceAtomId::SourceAtomId(epoch, 2L),
+  )
 }
 
 ///|
@@ -312,19 +390,8 @@ test "Pat::query_into and PlaybackPattern::query_for_entry_into match query acro
   }
 
   let at = @pattern.Placement()
-  for pb in [tracked.playback(), untracked.playback()] {
-    let entry_count = pb.entries().length()
-    assert_true(entry_count >= 2)
-    let out : Array[@pattern.Event[@pattern.ControlMap]] = []
-    for arc in arcs {
-      for idx in 0..<entry_count {
-        out.clear()
-        pb.query_for_entry_into(idx, arc, at~, (ev, _, _, _) => ev, out)
-        let expected = pb.query_for_entry(idx, arc, at~, (ev, _, _, _) => ev)
-        assert_events_eq(out, expected)
-      }
-    }
-  }
+  assert_doc_playback_matches(tracked.playback(), arcs, at)
+  assert_doc_playback_matches(untracked.playback(), arcs, at)
 }
 
 ///|
@@ -380,29 +447,8 @@ test "Shared DAG nodes and re-entrant queries preserve per-node scratch frames" 
   ])
   let arc = @pattern.TimeSpan(@time.Rational(0L, 1L), @time.Rational(1L, 1L))
   let at = @pattern.Placement()
-  for pb in [root.lower().playback(), root.lower_tracked().playback()] {
-    let expected_outer = pb.query_for_entry(0, arc, at~, (ev, _, _, _) => ev)
-    let expected_inner = pb.query_for_entry(1, arc, at~, (ev, _, _, _) => ev)
-    assert_eq(expected_outer.length(), 3)
-    assert_eq(expected_inner.length(), 2)
-    let outer_out : Array[@pattern.Event[@pattern.ControlMap]] = []
-    let inner_counts : Array[Int32] = []
-    let inner_buf : Array[@pattern.Event[@pattern.ControlMap]] = []
-    pb.query_for_entry_into(
-      0,
-      arc,
-      at~,
-      (ev, _, _, _) => {
-        inner_buf.clear()
-        pb.query_for_entry_into(1, arc, at~, (iev, _, _, _) => iev, inner_buf)
-        inner_counts.push(inner_buf.length())
-        ev
-      },
-      outer_out,
-    )
-    assert_events_eq(outer_out, expected_outer)
-    assert_eq(inner_counts, [2, 2, 2])
-  }
+  assert_reentrant_playback(root.lower().playback(), arc, at)
+  assert_reentrant_playback(root.lower_tracked().playback(), arc, at)
 
   // 3. True re-entrancy into merge_control_kernel (via Pat::from_query).
   let outer_ref : Ref[@pattern.Pat[@pattern.ControlMap]?] = { val: None, }

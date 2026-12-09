@@ -55,7 +55,7 @@ pub impl Show for SourceProblem
 
 // Types and methods
 pub enum AdmittedMaterial {
-  Loop(@pattern.LoopingPattern[@pattern.TrackedPatternSnapshot[@score.ScoreEvent], @score.ScoreEvent])
+  Loop(@pattern.LoopingPattern[@score.ScoreEvent, @pattern.EventOrigin])
   Song(@song.Song[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]], Bool)
 }
 
