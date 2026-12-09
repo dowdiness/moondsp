@@ -74,6 +74,7 @@ pub impl Show for GraphTopologyQueueError
 pub(all) suberror PatchError {
   Document(GraphDocumentError)
   Binding(ControlBindingError)
+  CrossBuilderSignal
 }
 pub fn PatchError::equal(Self, Self) -> Bool
 pub fn PatchError::not_equal(Self, Self) -> Bool
