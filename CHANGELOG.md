@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
 - Use `@transport.Steps(table[:], cycles=...)` for every step table (#510).
   Pass `cycles=1` for a one-cycle loop. `Steps::over_cycles` is removed.
+- `step_score/mini.lower_drums` requires `cycles` as well as `steps_per_cycle`
+  (#510). Pass `cycles=1` to capture only the first cycle.
 - `@pattern.GateFraction`, `Pat::gate`, `PatternDoc::gate`, and
   `PatternDocNode::Gate` are removed (#515): mini `.gate(n)` now lowers to
   `@control.Control::GateRatio` and scales note-off timing in the scheduler,

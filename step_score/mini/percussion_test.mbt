@@ -91,7 +91,9 @@ test "a finite prefix can be captured from a pattern too long for live looping" 
 
 ///|
 test "an expensive query is refused before its events are put on the grid" {
-  try @mini.lower_drums("s(\"bd*1000\").fast(100)", steps_per_cycle=16) catch {
+  try
+    @mini.lower_drums("s(\"bd*1000\").fast(100)", steps_per_cycle=16, cycles=1)
+  catch {
     @mini.InvalidScore(OverLimit(PatternExpansion(detail))) =>
       assert_eq(detail.metric, Work)
     other => fail("expected query work refusal, got \{Repr(other)}")
@@ -198,8 +200,16 @@ test "an editable two-cycle table does not alter the original captured grid" {
 
 ///|
 test "a Mini drum grid survives emission and plays the expected samples across wrap" {
-  let grid = @mini.lower_drums("bpm(120); s(\"bd ~ sd ~\")", steps_per_cycle=4)
-  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), steps_per_cycle=4)
+  let grid = @mini.lower_drums(
+    "bpm(120); s(\"bd ~ sd ~\")",
+    steps_per_cycle=4,
+    cycles=1,
+  )
+  let round_trip = @mini.lower_drums(
+    @mini.emit_drums(grid),
+    steps_per_cycle=4,
+    cycles=1,
+  )
   let expected = [Some("bd"), None, Some("sd"), None]
   assert_eq(drum_names(grid), expected)
   assert_eq(drum_names(round_trip), expected)
@@ -212,8 +222,16 @@ test "a Mini drum grid survives emission and plays the expected samples across w
 
 ///|
 test "all-rest percussion keeps grid length and effective decimal tempo" {
-  let grid = @mini.lower_drums("bpm(0.001); s(\"~ ~ ~ ~\")", steps_per_cycle=4)
-  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), steps_per_cycle=4)
+  let grid = @mini.lower_drums(
+    "bpm(0.001); s(\"~ ~ ~ ~\")",
+    steps_per_cycle=4,
+    cycles=1,
+  )
+  let round_trip = @mini.lower_drums(
+    @mini.emit_drums(grid),
+    steps_per_cycle=4,
+    cycles=1,
+  )
   assert_eq(round_trip.tempo().bpm(), 0.001)
   assert_eq(drum_names(round_trip), [None, None, None, None])
 }
@@ -229,6 +247,7 @@ test "the densest supported grid can be emitted and lowered again" {
   let round_trip = @mini.lower_drums(
     @mini.emit_drums(grid),
     steps_per_cycle=@step_score.MAX_STEPS,
+    cycles=1,
   )
   assert_eq(round_trip.tempo().bpm(), 137.125)
   assert_eq(drum_names(round_trip), drum_names(grid))
@@ -236,7 +255,7 @@ test "the densest supported grid can be emitted and lowered again" {
 
 ///|
 test "triplets cannot silently round onto a four-step grid" {
-  try @mini.lower_drums("s(\"bd hh sd\")", steps_per_cycle=4) catch {
+  try @mini.lower_drums("s(\"bd hh sd\")", steps_per_cycle=4, cycles=1) catch {
     @mini.OffGridOnset(at) => assert_eq(at, @time.Rational(1L, 3L))
     other => fail("expected off-grid onset, got \{Repr(other)}")
   } noraise {
@@ -246,7 +265,9 @@ test "triplets cannot silently round onto a four-step grid" {
 
 ///|
 test "simultaneous drums cannot replace one another in a single cell" {
-  try @mini.lower_drums("s(\"bd\") + s(\"sd\")", steps_per_cycle=4) catch {
+  try
+    @mini.lower_drums("s(\"bd\") + s(\"sd\")", steps_per_cycle=4, cycles=1)
+  catch {
     @mini.StepCollision(step) => assert_eq(step, 0)
     other => fail("expected a collision, got \{Repr(other)}")
   } noraise {
@@ -260,7 +281,7 @@ test "drum controls are refused even when an automation starts without a value" 
     source in [
       "s(\"bd\").gain(0.5)", "s(\"bd\").gain(sine)", "s(\"bd\").gain(\"~ 0.5\")",
     ] {
-    try @mini.lower_drums(source, steps_per_cycle=4) catch {
+    try @mini.lower_drums(source, steps_per_cycle=4, cycles=1) catch {
       @mini.UnsupportedControl(Gain, at) =>
         assert_eq(at, @time.Rational(0L, 1L))
       other =>
@@ -297,7 +318,7 @@ test "unsupported scores and invalid grid sizes are refused" {
   ]
   for case in refusals {
     let (source, steps_per_cycle, expected) = case
-    try @mini.lower_drums(source, steps_per_cycle~) catch {
+    try @mini.lower_drums(source, steps_per_cycle~, cycles=1) catch {
       refused => assert_eq(refused, expected)
     } noraise {
       _ =>
