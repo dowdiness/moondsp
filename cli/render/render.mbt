@@ -182,19 +182,7 @@ pub fn render(
     ),
   })
   let rendered_layers = if layers {
-    solo_layers(text, declarations, store, frames, spans~).map(layer => {
-      let (name, layer_samples, layer_onsets) = layer
-      {
-        name,
-        stats: Stats::of(layer_samples[:], onsets=layer_onsets.total),
-        sections: spans.mapi((i, s) => {
-          Stats::of(
-            layer_samples[s.start * 2:s.end * 2],
-            onsets=layer_onsets.sections[i],
-          )
-        }),
-      }
-    })
+    solo_layers(text, declarations, store, frames, spans~)
   } else {
     []
   }

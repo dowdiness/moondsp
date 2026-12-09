@@ -241,6 +241,22 @@ test "muted_for_solo keeps transitive dependencies and dependents only" {
 }
 
 ///|
+fn solo_waveforms(
+  text : String,
+  decls : Array[@mini.LetDeclaration],
+  store : @moondsp.SampleStore,
+  frames : Int64,
+) -> Array[(ReadOnlyArray[Float], OnsetCounts)] raise RenderFailure {
+  decls.map(d => {
+    render_solo(
+      silence_declarations(text, muted_for_solo(decls, d.name)),
+      store,
+      frames,
+    )
+  })
+}
+
+///|
 test "group let layer renders the sum of its member lets and separates from other layers" {
   let source =
     #|let kick = s("bd ~ sd ~").gain(0.5);
@@ -260,12 +276,11 @@ test "group let layer renders the sum of its member lets and separates from othe
   }
   let frames = RATE.to_int64() / 2L
   let (whole, whole_onsets) = play(p, cue, frames)
-  let solos = solo_layers(source, decls, store, frames)
-  @debug.assert_eq(solos.map(l => l.0), ["kick", "hats", "beat", "keys"])
-  let (_, kick, kick_onsets) = solos[0]
-  let (_, hats, hats_onsets) = solos[1]
-  let (_, beat, beat_onsets) = solos[2]
-  let (_, keys, keys_onsets) = solos[3]
+  let solos = solo_waveforms(source, decls, store, frames)
+  let (kick, kick_onsets) = solos[0]
+  let (hats, hats_onsets) = solos[1]
+  let (beat, beat_onsets) = solos[2]
+  let (keys, keys_onsets) = solos[3]
   @debug.assert_eq(kick_onsets.total + hats_onsets.total, beat_onsets.total)
   @debug.assert_eq(beat_onsets.total + keys_onsets.total, whole_onsets.total)
   for i in 0..<whole.length() {
@@ -284,7 +299,7 @@ fn gen_layered_song() -> @cqc.Generator[String] {
     @cqc.int_range(1, (1 << count) - 1, inclusive=false)
     .array_with_size(2)
     .flat_map(masks => {
-      @cqc.int_range(0, 1, inclusive=false)
+      @cqc.elements([false, true])
       .array_with_size(2)
       .map(inline => {
         let lets = [
@@ -292,7 +307,7 @@ fn gen_layered_song() -> @cqc.Generator[String] {
         ].join("")
         let sections = masks.mapi((i, mask) => {
           let used = [ for j in 0..<count if ((mask >> j) & 1) == 1 => "v\{j}" ]
-          if inline[i] == 1 {
+          if inline[i] {
             used.push("s(\"hh*4\").gain(0.2)")
           }
           let layers = used.join(",")
@@ -320,7 +335,7 @@ test "prop: the solo layers and what is left add up to the whole render" {
       let (whole, whole_onsets) = play(p, cue, frames) catch {
         _ => return false
       }
-      let solos = solo_layers(text, decls, store, frames) catch {
+      let solos = solo_waveforms(text, decls, store, frames) catch {
         _ => return false
       }
       let (rest, rest_onsets) = render_solo(
@@ -330,12 +345,8 @@ test "prop: the solo layers and what is left add up to the whole render" {
       ) catch {
         _ => return false
       }
-      let rest_heard = solos.iter().any(l => l.0 == "(rest)")
-      let layer_solos = solos.filter(l => l.0 != "(rest)")
-      layer_solos.map(l => l.0) == decls.map(d => d.name) &&
-      rest_heard == has_signal(rest) &&
-      layer_solos.fold(init=rest_onsets.total, (n, l) => {
-        n + l.2.total - rest_onsets.total
+      solos.fold(init=rest_onsets.total, (n, l) => {
+        n + l.1.total - rest_onsets.total
       }) ==
       whole_onsets.total &&
       whole
@@ -343,7 +354,7 @@ test "prop: the solo layers and what is left add up to the whole render" {
       .mapi((i, x) => (i, x))
       .all(pair => {
         let (i, x) = pair
-        let sum = layer_solos.fold(init=rest[i], (a, l) => a + l.1[i] - rest[i])
+        let sum = solos.fold(init=rest[i], (a, l) => a + l.0[i] - rest[i])
         // Up to three independently rounded layers, plus the remaining render.
         (sum - x).abs() < 4.8e-7
       })

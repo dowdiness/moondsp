@@ -103,9 +103,22 @@ fn solo_layers(
   declarations : Array[@mini.LetDeclaration],
   store : @moondsp.SampleStore,
   frames : Int64,
-  spans~ : Array[SectionSpan] = [],
-) -> Array[(String, ReadOnlyArray[Float], OnsetCounts)] raise RenderFailure {
+  spans~ : Array[SectionSpan],
+) -> Array[Layer] raise RenderFailure {
   guard !declarations.is_empty() else { return [] }
+  fn summarize(
+    name : String,
+    samples : ReadOnlyArray[Float],
+    onsets : OnsetCounts,
+  ) -> Layer {
+    {
+      name,
+      stats: Stats::of(samples[:], onsets=onsets.total),
+      sections: spans.mapi((i, s) => {
+        Stats::of(samples[s.start * 2:s.end * 2], onsets=onsets.sections[i])
+      }),
+    }
+  }
   let layers = declarations.map(decl => {
     let muted = muted_for_solo(declarations, decl.name)
     let (samples, onsets) = render_solo(
@@ -114,7 +127,7 @@ fn solo_layers(
       frames,
       spans~,
     )
-    (decl.name, samples, onsets)
+    summarize(decl.name, samples, onsets)
   })
   let (rest, rest_onsets) = render_solo(
     silence_declarations(text, declarations),
@@ -123,7 +136,7 @@ fn solo_layers(
     spans~,
   )
   if has_signal(rest) {
-    layers.push(("(rest)", rest, rest_onsets))
+    layers.push(summarize("(rest)", rest, rest_onsets))
   }
   layers
 }
