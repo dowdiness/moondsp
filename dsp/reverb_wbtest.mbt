@@ -77,10 +77,10 @@ test "property: only the stored reflection rounds at binary32 midpoints" {
 test "property: either channel overflowing resets both before the next frame" {
   let rate = SampleRate(8000.0)
   let ctx = DspContext(sample_rate=rate, block_size=512)
-  let reverb = StereoReverb(rate)
-  let fresh = StereoReverb(rate)
-  @qc.quick_check_fn((bits : (UInt32, Bool)) => {
-    let (offset, poison_left) = bits
+  let reverb = StereoReverb(rate, decay_seconds=20.0, damping=0.0)
+  let fresh = StereoReverb(rate, decay_seconds=20.0, damping=0.0)
+  @qc.quick_check_fn((bits : (UInt32, Bool, Bool)) => {
+    let (offset, poison_left, overflow_comb) = bits
     let frame = (offset % 32U).reinterpret_as_int()
     reverb.reset()
     fresh.reset()
@@ -89,10 +89,15 @@ test "property: either channel overflowing resets both before the next frame" {
     } else {
       (reverb.right_combs, reverb.right_allpasses, reverb.left_combs)
     }
-    combs[0].buffer[frame] = 3.0e38
-    allpasses[0].buffer[frame] = 2.0e38
     healthy[0].buffer[frame + 1] = 1.0
     let input = ctx.make_buffer()
+    if overflow_comb {
+      combs[0].buffer[frame] = 3.4e38
+      input.set(frame, 3.4e38)
+    } else {
+      combs[0].buffer[frame] = 3.0e38
+      allpasses[0].buffer[frame] = 2.0e38
+    }
     input.set(frame + 1, 1.0)
     let silence = ctx.make_buffer()
     let left = ctx.make_buffer()
@@ -100,6 +105,7 @@ test "property: either channel overflowing resets both before the next frame" {
     let fresh_left = ctx.make_buffer()
     let fresh_right = ctx.make_buffer()
     reverb.process(ctx, input, silence, left, right)
+    input.set(frame, 0.0)
     fresh.process(ctx, input, silence, fresh_left, fresh_right)
     for i in 0..<ctx.block_size() {
       if i == frame {
@@ -108,7 +114,9 @@ test "property: either channel overflowing resets both before the next frame" {
         } else {
           (right, left)
         }
-        guard !is_finite(bad.get(i)) && good.get(i) == 0.0 else { return false }
+        guard !bad.get(i).is_finite() && good.get(i) == 0.0 else {
+          return false
+        }
       } else if left.get(i) != fresh_left.get(i) ||
         right.get(i) != fresh_right.get(i) {
         return false

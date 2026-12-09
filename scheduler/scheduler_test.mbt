@@ -181,10 +181,10 @@ test "each event plays on the pool its sound routes to" {
 }
 
 ///|
-/// A pool of one voice whose graph plays a constant 1.7e308 from its onset.
+/// A pool of one voice whose graph plays a constant 3.0e38 from its onset.
 fn loud_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
   let template = @moondsp.GraphDocument::of([
-    ("level", @moondsp.DspNode::constant(1.7e308)),
+    ("level", @moondsp.DspNode::constant(3.0e38)),
     (
       "env",
       @moondsp.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
@@ -209,7 +209,7 @@ fn loud_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
 
 ///|
 test "a scheduler counts the samples its mix of pools overflows" {
-  // Each pool's centred voice is finite, about 1.2e308 in each channel;
+  // Each pool's centred voice is finite, about 2.1e38 in each channel;
   // their sum is not.
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -954,7 +954,7 @@ test "render_block: stolen voice gate-off is harmless" {
 fn buffer_abs_sum(buf : @moondsp.AudioBuffer) -> Double {
   let total = for i in 0..<buf.length(); sum = 0.0 {
     let v = buf.get(i)
-    continue sum + (if v < 0.0 { -v } else { v })
+    continue sum + (if v < 0.0 { -v.to_double() } else { v.to_double() })
   } nobreak {
     sum
   }

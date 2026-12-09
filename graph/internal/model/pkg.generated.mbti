@@ -12,7 +12,7 @@ pub const MAX_DELAY_SAMPLES : Double = 16777216.0
 
 pub let all_graph_params : FixedArray[@vocab.GraphParam]
 
-pub fn fold_constant(DspNode[Int32], (Int32) -> Double?) -> Double?
+pub fn fold_constant(DspNode[Int32], (Int32) -> Float?) -> Float?
 
 pub fn[I] invalid_param(DspNode[I]) -> (@vocab.GraphParam, Double)?
 
@@ -74,6 +74,7 @@ pub impl[I : Eq] Eq for DspNode[I]
 #derive(Eq, @debug.Debug)
 pub(all) enum ParamDomain {
   Finite
+  FiniteSignal
   PanPosition
   NonNegative
   UnitInterval

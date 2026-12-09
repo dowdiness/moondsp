@@ -1,11 +1,11 @@
 ///|
-/// Thin wrapper around `FixedArray[Double]` for DSP block processing.
+/// Thin wrapper around `FixedArray[Float]` for DSP block processing.
 pub struct AudioBuffer {
-  priv data : FixedArray[Double]
+  priv data : FixedArray[Float]
 }
 
 ///|
-/// Wrap a `FixedArray[Double]` by copying its contents.
+/// Wrap a `FixedArray[Float]` by copying its contents.
 ///
 /// The buffer's underlying storage is distinct from the source array;
 /// neither side observes mutations made through the other. Mutating
@@ -13,12 +13,12 @@ pub struct AudioBuffer {
 /// buffer (via `set` / `fill`) do not propagate back to the source.
 /// Use this when ingesting external data of unclear lifetime. For
 /// explicit zero-copy adoption, see `AudioBuffer::adopt`.
-pub fn AudioBuffer::AudioBuffer(data : FixedArray[Double]) -> AudioBuffer {
+pub fn AudioBuffer::AudioBuffer(data : FixedArray[Float]) -> AudioBuffer {
   AudioBuffer::adopt(data.copy())
 }
 
 ///|
-/// Wrap a `FixedArray[Double]` without copying.
+/// Wrap a `FixedArray[Float]` without copying.
 ///
 /// The buffer and the source array share storage in both directions:
 /// writes through the buffer (`set` / `fill`) mutate the source, and
@@ -27,7 +27,7 @@ pub fn AudioBuffer::AudioBuffer(data : FixedArray[Double]) -> AudioBuffer {
 /// `SharedArrayBuffer` wrappers) where the copy cost is genuinely
 /// prohibitive and the caller can reason about the source lifetime.
 /// Otherwise use `AudioBuffer`.
-pub fn AudioBuffer::adopt(data : FixedArray[Double]) -> AudioBuffer {
+pub fn AudioBuffer::adopt(data : FixedArray[Float]) -> AudioBuffer {
   { data, }
 }
 
@@ -38,7 +38,7 @@ pub fn AudioBuffer::adopt(data : FixedArray[Double]) -> AudioBuffer {
 /// caller-visible array. Routed through `adopt` to avoid the
 /// unnecessary copy `AudioBuffer` would perform on the
 /// freshly-allocated `FixedArray`.
-pub fn AudioBuffer::filled(size : Int32, init~ : Double = 0.0) -> AudioBuffer {
+pub fn AudioBuffer::filled(size : Int32, init~ : Float = 0.0) -> AudioBuffer {
   AudioBuffer::adopt(FixedArray::make(size, init))
 }
 
@@ -50,13 +50,13 @@ pub fn AudioBuffer::length(self : AudioBuffer) -> Int32 {
 
 ///|
 /// Fill the buffer with a single sample value.
-pub fn AudioBuffer::fill(self : AudioBuffer, value : Double) -> Unit {
+pub fn AudioBuffer::fill(self : AudioBuffer, value : Float) -> Unit {
   self.data.fill(value)
 }
 
 ///|
 /// Read one sample from the buffer.
-pub fn AudioBuffer::get(self : AudioBuffer, index : Int32) -> Double {
+pub fn AudioBuffer::get(self : AudioBuffer, index : Int32) -> Float {
   self.data[index]
 }
 
@@ -65,7 +65,7 @@ pub fn AudioBuffer::get(self : AudioBuffer, index : Int32) -> Double {
 pub fn AudioBuffer::set(
   self : AudioBuffer,
   index : Int32,
-  value : Double,
+  value : Float,
 ) -> Unit {
   self.data[index] = value
 }
@@ -75,7 +75,7 @@ pub fn AudioBuffer::set(
 #alias(every)
 pub fn AudioBuffer::all(
   self : AudioBuffer,
-  predicate : (Double) -> Bool raise?,
+  predicate : (Float) -> Bool raise?,
 ) -> Bool raise? {
   self.data.all(predicate)
 }
@@ -85,7 +85,7 @@ pub fn AudioBuffer::all(
 #alias(exists)
 pub fn AudioBuffer::any(
   self : AudioBuffer,
-  predicate : (Double) -> Bool raise?,
+  predicate : (Float) -> Bool raise?,
 ) -> Bool raise? {
   self.data.any(predicate)
 }
@@ -112,7 +112,7 @@ pub fn BufferView::length(self : BufferView) -> Int32 {
 
 ///|
 /// Read one sample from the viewed buffer.
-pub fn BufferView::get(self : BufferView, index : Int32) -> Double {
+pub fn BufferView::get(self : BufferView, index : Int32) -> Float {
   self.buffer.get(index)
 }
 
@@ -120,7 +120,7 @@ pub fn BufferView::get(self : BufferView, index : Int32) -> Double {
 /// Test whether `predicate` holds for every sample in the viewed buffer.
 pub fn BufferView::all(
   self : BufferView,
-  predicate : (Double) -> Bool raise?,
+  predicate : (Float) -> Bool raise?,
 ) -> Bool raise? {
   self.buffer.all(predicate)
 }
@@ -130,7 +130,7 @@ pub fn BufferView::all(
 /// buffer.
 pub fn BufferView::any(
   self : BufferView,
-  predicate : (Double) -> Bool raise?,
+  predicate : (Float) -> Bool raise?,
 ) -> Bool raise? {
   self.buffer.any(predicate)
 }

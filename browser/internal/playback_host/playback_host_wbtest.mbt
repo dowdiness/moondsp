@@ -272,8 +272,8 @@ test ".s plays each note on its instrument's pool" {
       init_scheduler_graph_for_test(sounds={
         ..test_sounds,
         instrument: i => {
-          let rank = @score.Instrument::all().search(i).unwrap() + 1
-          { ..test_voice(i), amount: rank.to_double() * 0.1, }.template()
+          let index = @score.Instrument::all().search(i).unwrap()
+          { ..test_voice(i), amount: (1 << index).to_double() / 16.0, }.template()
         },
       }),
     )
@@ -291,7 +291,7 @@ test ".s plays each note on its instrument's pool" {
   let bass = energy("note(\"48\").slow(40).s(\"bass\")")
   let pad = energy("note(\"48\").slow(40).s(\"pad\")")
   assert_true((bass / default - 2.0).abs() < 1.0e-9)
-  assert_true((pad / default - 3.0).abs() < 1.0e-9)
+  assert_true((pad / default - 4.0).abs() < 1.0e-9)
 }
 
 ///|

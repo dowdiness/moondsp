@@ -235,7 +235,7 @@ test "physical envelope lasts thirteen seconds across a tempo change" {
     }
     assert_true(sched.render_block(left, right) is None)
     assert_eq(sched.active_note_count(), if second < 4 { 1 } else { 0 })
-    assert_true((left.get(127) - levels[second]).abs() < 0.000001)
+    assert_true((left.get(127).to_double() - levels[second]).abs() < 0.000001)
   }
 }
 

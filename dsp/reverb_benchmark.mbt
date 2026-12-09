@@ -15,8 +15,8 @@ test "bench/reverb/dry_stereo_copy_128" (b : @bench.T) {
   let left_output = context.make_buffer()
   let right_output = context.make_buffer()
   for i in 0..<REVERB_BENCH_BLOCK_SIZE {
-    left_input.set(i, (i % 17 - 8).to_double() * 0.01)
-    right_input.set(i, (i % 13 - 6).to_double() * 0.01)
+    left_input.set(i, Float::from_int(i % 17 - 8) * 0.01)
+    right_input.set(i, Float::from_int(i % 13 - 6) * 0.01)
   }
   b.bench(fn() {
     for i in 0..<REVERB_BENCH_BLOCK_SIZE {
@@ -40,8 +40,8 @@ test "bench/reverb/shared_stereo_128" (b : @bench.T) {
   let left_output = context.make_buffer()
   let right_output = context.make_buffer()
   for i in 0..<REVERB_BENCH_BLOCK_SIZE {
-    left_input.set(i, (i % 17 - 8).to_double() * 0.01)
-    right_input.set(i, (i % 13 - 6).to_double() * 0.01)
+    left_input.set(i, Float::from_int(i % 17 - 8) * 0.01)
+    right_input.set(i, Float::from_int(i % 13 - 6) * 0.01)
   }
   b.bench(fn() {
     reverb.process(context, left_input, right_input, left_output, right_output)

@@ -310,7 +310,10 @@ pub fn SamplePlayer::process(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, self.tick(number~, pitch~, speed~, begin~, end~))
+    output.set(
+      index,
+      Float::from_double(self.tick(number~, pitch~, speed~, begin~, end~)),
+    )
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)

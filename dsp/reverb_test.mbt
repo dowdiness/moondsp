@@ -16,8 +16,8 @@ fn render_reverb_block(
   let mut energy = 0.0
   let mut stereo_difference = 0.0
   for i in 0..<context.block_size() {
-    let left = left_output.get(i)
-    let right = right_output.get(i)
+    let left = left_output.get(i).to_double()
+    let right = right_output.get(i).to_double()
     assert_true(@dsp.is_finite(left))
     assert_true(@dsp.is_finite(right))
     energy += left * left + right * right
@@ -100,10 +100,7 @@ test "longer reverb T60 retains more late energy" {
 ///|
 test "a non-finite history write comes out non-finite and the reverb goes on from a cleared state" {
   let one = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
-  for
-    poison in [
-      @double.not_a_number, @double.infinity, @double.neg_infinity, 1.0e41,
-    ] {
+  for poison in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
     let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
     let fresh = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
     let left_input = one.make_buffer()
@@ -117,10 +114,10 @@ test "a non-finite history write comes out non-finite and the reverb goes on fro
       left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
       reverb.process(one, left_input, right_input, left, right)
     }
-    left_input.set(0, poison)
+    left_input.set(0, Float::from_double(poison))
     reverb.process(one, left_input, right_input, left, right)
-    assert_true(!@dsp.is_finite(left.get(0)), msg="\{poison}")
-    assert_true(!@dsp.is_finite(right.get(0)), msg="\{poison}")
+    assert_true(!left.get(0).is_finite(), msg="\{poison}")
+    assert_true(!right.get(0).is_finite(), msg="\{poison}")
     let mut energy = 0.0
     for i in 0..<4000 {
       left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
@@ -128,7 +125,8 @@ test "a non-finite history write comes out non-finite and the reverb goes on fro
       fresh.process(one, left_input, right_input, fresh_left, fresh_right)
       assert_eq(left.get(0), fresh_left.get(0))
       assert_eq(right.get(0), fresh_right.get(0))
-      energy += left.get(0) * left.get(0) + right.get(0) * right.get(0)
+      energy += left.get(0).to_double() * left.get(0).to_double() +
+        right.get(0).to_double() * right.get(0).to_double()
     }
     assert_true(energy > 0.0)
   }

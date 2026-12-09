@@ -45,7 +45,7 @@ test "editor preview handoff: stages topology replacement and parameter update" 
   assert_true(preview.set(Param("gain", Amount), 0.2) is None)
 
   preview.process(ctx)
-  assert_true(preview.left().all(fn(sample) { @moondsp.is_finite(sample) }))
+  assert_true(preview.left().all(fn(sample) { sample.is_finite() }))
 }
 
 ///|

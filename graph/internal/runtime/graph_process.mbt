@@ -155,8 +155,20 @@ fn CompiledNode::run(
       }
     }
     Pan(input~, left_gain~, right_gain~, ..) => {
-      gain_run(lanes[input], lanes[out], from, until, left_gain)
-      gain_run(lanes[input], lanes[out + 1], from, until, right_gain)
+      gain_run(
+        lanes[input],
+        lanes[out],
+        from,
+        until,
+        Float::from_double(left_gain),
+      )
+      gain_run(
+        lanes[input],
+        lanes[out + 1],
+        from,
+        until,
+        Float::from_double(right_gain),
+      )
     }
     StereoMixDown(input~) =>
       mixdown_run(lanes[input], lanes[input + 1], lanes[out], from, until)
@@ -170,8 +182,9 @@ fn constant_run(
   until : Int32,
   value : Double,
 ) -> Unit {
+  let sample = Float::from_double(value)
   for i in from..<until {
-    output.set(i, value)
+    output.set(i, sample)
   }
 }
 
@@ -185,7 +198,7 @@ fn oscillator_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, osc.tick_waveform(waveform~, step~))
+    output.set(i, Float::from_double(osc.tick_waveform(waveform~, step~)))
   }
 }
 
@@ -202,7 +215,14 @@ fn frequency_signal_run(
   for i in from..<until {
     output.set(
       i,
-      tick_frequency_signal(osc, waveform, frequencies.get(i), rate),
+      Float::from_double(
+        tick_frequency_signal(
+          osc,
+          waveform,
+          frequencies.get(i).to_double(),
+          rate,
+        ),
+      ),
     )
   }
 }
@@ -221,7 +241,15 @@ fn phase_signal_run(
   for i in from..<until {
     output.set(
       i,
-      tick_phase_signal(osc, waveform, frequencies.get(i), offsets.get(i), rate),
+      Float::from_double(
+        tick_phase_signal(
+          osc,
+          waveform,
+          frequencies.get(i).to_double(),
+          offsets.get(i).to_double(),
+          rate,
+        ),
+      ),
     )
   }
 }
@@ -234,7 +262,7 @@ fn noise_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, noise.tick())
+    output.set(i, Float::from_double(noise.tick()))
   }
 }
 
@@ -251,7 +279,10 @@ fn sample_player_run(
   end : @dsp.SliceFraction,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, player.tick(number~, pitch~, speed~, begin~, end~))
+    output.set(
+      i,
+      Float::from_double(player.tick(number~, pitch~, speed~, begin~, end~)),
+    )
   }
 }
 
@@ -263,7 +294,7 @@ fn adsr_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, env.tick())
+    output.set(i, Float::from_double(env.tick()))
   }
 }
 
@@ -276,7 +307,7 @@ fn biquad_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, filter.tick(input.get(i)))
+    output.set(i, filter.tick_float(input.get(i)))
   }
 }
 
@@ -289,7 +320,7 @@ fn delay_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, line.tick(input.get(i)))
+    output.set(i, Float::from_double(line.tick(input.get(i).to_double())))
   }
 }
 
@@ -299,7 +330,7 @@ fn gain_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  amount : Double,
+  amount : Float,
 ) -> Unit {
   for i in from..<until {
     output.set(i, input.get(i) * amount)
@@ -313,7 +344,7 @@ fn envelope_gain_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  amount : Double,
+  amount : Float,
 ) -> Unit {
   for i in from..<until {
     output.set(
@@ -358,7 +389,10 @@ fn clip_run(
   threshold : Double,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, @dsp.clip_sample(input.get(i), threshold))
+    output.set(
+      i,
+      Float::from_double(@dsp.clip_sample(input.get(i).to_double(), threshold)),
+    )
   }
 }
 
@@ -371,7 +405,12 @@ fn mixdown_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, @dsp.mixdown_sample(left.get(i), right.get(i)))
+    output.set(
+      i,
+      Float::from_double(
+        @dsp.mixdown_sample(left.get(i).to_double(), right.get(i).to_double()),
+      ),
+    )
   }
 }
 

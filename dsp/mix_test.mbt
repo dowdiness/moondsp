@@ -26,20 +26,17 @@ test "mix with silence is identity" {
 test "prop: mix is additive" {
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=1)
   @qc.quick_check_fn(
-    fn(pair : (Double, Double)) {
-      let (a, b) = pair
-      if a.is_nan() || a.is_inf() || b.is_nan() || b.is_inf() {
-        return true
-      }
+    fn(pair : (UInt32, UInt32)) {
+      let a = Float::reinterpret_from_uint(pair.0)
+      let b = Float::reinterpret_from_uint(pair.1)
       let mix = @dsp.Mix()
       let dst = @dsp.AudioBuffer::filled(1, init=a)
       let src = @dsp.AudioBuffer::filled(1, init=b)
       mix.process(ctx, dst, src)
-      let expected = a + b
-      if expected.is_nan() || expected.is_inf() {
-        return true
-      }
-      (dst.get(0) - expected).abs() < 0.000001
+      let expected = Float::from_double(a.to_double() + b.to_double())
+      let actual = dst.get(0)
+      actual.reinterpret_as_uint() == expected.reinterpret_as_uint() ||
+      (actual.is_nan() && expected.is_nan())
     },
     max_success=200,
   )

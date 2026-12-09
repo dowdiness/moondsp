@@ -38,7 +38,7 @@ pub fn sanitize_buffer(buffer : AudioBuffer, sample_count : Int32) -> Int32 {
   }
   let mut sanitized = 0
   for i = 0; i < count; i = i + 1 {
-    if !is_finite(buffer.get(i)) {
+    if !buffer.get(i).is_finite() {
       buffer.set(i, 0.0)
       sanitized = sanitized + 1
     }

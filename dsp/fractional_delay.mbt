@@ -296,7 +296,7 @@ pub fn FractionalDelayLine::process(
 
   for index = 0; index < sample_count; index = index + 1 {
     let input = buffer.get(index)
-    buffer.set(index, self.tick(input))
+    buffer.set(index, Float::from_double(self.tick(input.to_double())))
   }
 
   for index = sample_count; index < buffer.length(); index = index + 1 {
@@ -324,7 +324,15 @@ pub fn FractionalDelayLine::process_modulated(
 
   for index = 0; index < sample_count; index = index + 1 {
     let input = buffer.get(index)
-    buffer.set(index, self.tick_with_delay(input, delay_samples.get(index)))
+    buffer.set(
+      index,
+      Float::from_double(
+        self.tick_with_delay(
+          input.to_double(),
+          delay_samples.get(index).to_double(),
+        ),
+      ),
+    )
   }
 
   for index = sample_count; index < buffer.length(); index = index + 1 {

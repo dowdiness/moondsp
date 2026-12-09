@@ -159,7 +159,7 @@ test "voice pools refuse stereo templates and keep their own" {
   let right = AudioBuffer::filled(4)
   pool.process(ctx, left, right)
   let centre = 0.25 * @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-  assert_true(left.all(x => (x - centre).abs() < 0.000001))
+  assert_true(left.all(x => (x - Float::from_double(centre)).abs() < 0.000001))
 }
 
 ///|
@@ -264,7 +264,7 @@ test "a held note sustains at full level until its gate ends" {
       right.fill(0.0)
       pool.process(ctx, left, right)
     }
-    left.get(99)
+    left.get(99).to_double()
   }
   let event = level(fixed([(Sustain, 0.25)]))
   let held = level(fixed([(Sustain, 0.25), (Hold, 1.0)]))
@@ -429,14 +429,18 @@ fn sample_voice_restart(
   let later = start(pool, play).unwrap()
   render()
   assert_true(pool.voice_state(later) is @voice.VoiceState::Active)
-  let expected = Array::makei(4, index => second[index].to_double() * gain)
+  let expected = Array::makei(4, index => second[index] * gain)
   // No sounding voice plays `first` now, so a scan frees its memory for a
   // third waveform.
   store.begin_scan()
   pool.mark_samples()
   store.end_scan()
   let third = store.register(0, first, root_pitch=60.0)
-  (Array::makei(4, index => left.get(index) - expected[index]), gain, third)
+  (
+    Array::makei(4, index => (left.get(index) - expected[index]).to_double()),
+    gain.to_double(),
+    third,
+  )
 }
 
 ///|
@@ -446,7 +450,7 @@ test "a reused voice plays its sample from the start of the current waveform" {
     assert_true(gain > 0.5)
     assert_eq(third, None, msg="steal=\{steal}")
     for error in errors {
-      assert_true(error.abs() < 1.0e-12)
+      assert_eq(error, 0.0)
     }
   }
 }
@@ -748,7 +752,9 @@ test "staged voice controls that write the template's gate slot are refused and 
     }
     assert_true(pool.voice_state(handle) is Active)
     let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-    assert_true(left.all(x => (x - centre).abs() < 0.000001))
+    assert_true(
+      left.all(x => (x - Float::from_double(centre)).abs() < 0.000001),
+    )
   }
 }
 
@@ -792,7 +798,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
   let right = AudioBuffer::filled(8)
   pool.process(ctx, left, right)
   let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-  assert_true(left.all(x => (x - centre).abs() < 0.000001))
+  assert_true(left.all(x => (x - Float::from_double(centre)).abs() < 0.000001))
   selection.clear()
   @debug.assert_eq(selection.length(), 0)
   assert_true(selection.push(killed) is Some(InvalidVoiceHandle))
@@ -800,7 +806,9 @@ test "a chosen voice that stops sounding before its selection applies is refused
   assert_true(selection.apply(batch) is None)
   left.fill(0.0)
   pool.process(ctx, left, right)
-  assert_true(left.all(x => (x - 0.5 * centre).abs() < 0.000001))
+  assert_true(
+    left.all(x => (x - 0.5 * Float::from_double(centre)).abs() < 0.000001),
+  )
 }
 
 ///|
@@ -852,7 +860,9 @@ test "VoicePool::process and process_with_send guard oversized block sizes witho
   let normal_right = AudioBuffer::filled(8)
   pool.process(ctx, normal_left, normal_right)
   let expected = 0.5 * @dsp.pan_left_gain(@dsp.PanPosition(0.0))
-  assert_true(normal_left.all(x => (x - expected).abs() < 0.000001))
+  assert_true(
+    normal_left.all(x => (x - Float::from_double(expected)).abs() < 0.000001),
+  )
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
 }
 

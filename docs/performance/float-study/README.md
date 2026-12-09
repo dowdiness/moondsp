@@ -56,7 +56,7 @@ At 48 kHz, replacing only the comb and allpass history with Float changed the fi
 | 20 | 0 | 20.0246715415 | 20.0246707738 |
 | 20 | 0.95 | 14.9527123924 | 14.9527124083 |
 
-From the repository root, run `bash docs/performance/float-study/reverb-decay.sh` with Bash, Python 3.10+, a native MoonBit toolchain (measured with moon `0.1.20261117` on Linux x86-64), populated `.mooncakes`, and commit `da87499078870972512d95b417409ec044f01fa4` available locally. The [script](reverb-decay.sh) extracts that baseline, renders it in release mode, then copies the working tree's `dsp/reverb.mbt` into the extracted tree and repeats the render. It prints the location of both raw block-energy logs and leaves the working tree untouched.
+From the repository root, run `bash docs/performance/float-study/reverb-decay.sh` with Bash, Python 3.10+, a native MoonBit toolchain (measured with moon `0.1.20261117` on Linux x86-64), populated `.mooncakes`, and commit `da87499078870972512d95b417409ec044f01fa4` available locally. The [script](reverb-decay.sh) extracts that baseline, renders it in release mode, then copies `dsp/reverb.mbt` from commit `5ea51093d3b55c3be16abaa3e5c5587e98e975d0` into the extracted tree and repeats the render. It prints the location of both raw block-energy logs and leaves the working tree untouched.
 
 The reported T60 extrapolates the −5 to −35 dB slope of the backward-integrated stereo impulse response. Forward energy also decreased across six equal-duration windows in every render; shorter fluctuations can occur within those windows.
 

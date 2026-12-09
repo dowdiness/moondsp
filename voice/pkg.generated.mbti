@@ -113,6 +113,7 @@ pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
   Graph(@graph.GraphRejection[@control.Control])
   InvalidHeldValue(@control.Control, Double)
+  MissingHeldAttack
 }
 pub fn VoiceRejection::equal(Self, Self) -> Bool
 pub fn VoiceRejection::not_equal(Self, Self) -> Bool

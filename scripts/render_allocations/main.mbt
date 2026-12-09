@@ -188,11 +188,11 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     mono_dsp.process(context)
-    sum = sum + out.get(5)
+    sum = sum + out.get(5).to_double()
     stereo_dsp.process(context)
-    sum = sum + left.get(9) + right.get(99)
+    sum = sum + left.get(9).to_double() + right.get(99).to_double()
     mixdown_dsp.process(context)
-    sum = sum + mixed.get(77)
+    sum = sum + mixed.get(77).to_double()
   }
   sum
 }
@@ -223,7 +223,7 @@ pub fn render_feedback(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     dsp.process(context)
-    sum = sum + out.get(31)
+    sum = sum + out.get(31).to_double()
   }
   sum
 }
@@ -274,9 +274,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
   let mut sum = 0.0
   for _ in 0..<blocks {
     swap.process(context)
-    sum = sum + out.get(64)
+    sum = sum + out.get(64).to_double()
     stereo_swap.process(context)
-    sum = sum + left.get(32) + right.get(96)
+    sum = sum + left.get(32).to_double() + right.get(96).to_double()
   }
   sum
 }
@@ -329,10 +329,10 @@ pub fn read_outputs(blocks : Int32) -> Double {
     let swap = outputs.swap.left()
     let controller = outputs.controller.right()
     sum = sum +
-      read(outputs.dsp).get(i % 128) +
+      read(outputs.dsp).get(i % 128).to_double() +
       read(outputs.dsp).length().to_double() +
-      swap.get(i % 64) +
-      controller.get(127 - i % 128)
+      swap.get(i % 64).to_double() +
+      controller.get(127 - i % 128).to_double()
   }
   sum
 }
@@ -392,7 +392,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
       abort("write")
     }
     dsp.process(context)
-    sum = sum + out.get(17)
+    sum = sum + out.get(17).to_double()
   }
   sum
 }
@@ -448,7 +448,7 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
       }
     }
     dsp.process(context)
-    sum = sum + out.get(17)
+    sum = sum + out.get(17).to_double()
   }
   sum
 }
@@ -466,7 +466,7 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   for _ in 0..<blocks {
     guard dsp.set_all(batch) is None else { abort("set_all") }
     dsp.process(context)
-    sum = sum + out.get(17)
+    sum = sum + out.get(17).to_double()
   }
   sum
 }
@@ -488,7 +488,7 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
     batch.push(frequency, 220.0 + (i % 7).to_double() * 10.0)
     guard dsp.set_all(batch) is None else { abort("set_all") }
     dsp.process(context)
-    sum = sum + out.get(17)
+    sum = sum + out.get(17).to_double()
   }
   sum
 }
@@ -584,12 +584,12 @@ pub fn voice_onsets(notes : Int32) -> Double {
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + left.get(17)
+    sum = sum + left.get(17).to_double()
     guard pool.note_off(handle.handle()) is None else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + right.get(33)
+    sum = sum + right.get(33).to_double()
   }
   sum
 }
@@ -621,12 +621,12 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + left.get(17)
+    sum = sum + left.get(17).to_double()
     ignore(pool.note_off(handle.handle()))
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + right.get(33)
+    sum = sum + right.get(33).to_double()
   }
   sum
 }
@@ -716,12 +716,12 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + left.get(17)
+    sum = sum + left.get(17).to_double()
     guard pool.note_off(handle.handle()) is None else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + right.get(33)
+    sum = sum + right.get(33).to_double()
   }
   sum
 }
@@ -775,7 +775,7 @@ pub fn voice_controls(blocks : Int32) -> Double {
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + left.get(17)
+    sum = sum + left.get(17).to_double()
   }
   sum
 }
@@ -824,7 +824,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, left, right)
-    sum = sum + left.get(17)
+    sum = sum + left.get(17).to_double()
   }
   sum
 }
@@ -995,7 +995,7 @@ pub fn transport_hits(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     guard hits.render_block(output) is None else { abort("block") }
-    sum = sum + output.get(i % 128)
+    sum = sum + output.get(i % 128).to_double()
   }
   sum
 }
@@ -1029,7 +1029,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
       hits.set_tempo(tempos[i / 50 % 2])
     }
     guard hits.render_block(output) is None else { abort("block") }
-    sum = sum + output.get(i % 128)
+    sum = sum + output.get(i % 128).to_double()
   }
   sum
 }

@@ -18,7 +18,10 @@ test "compiled dsp renders an oscillator gain clip chain" {
   @debug.assert_eq(output.get(0), ZERO_SAMPLE)
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
   assert_true(
-    output.all(sample => sample >= -CLIP_THRESHOLD && sample <= CLIP_THRESHOLD),
+    output.all(sample => {
+      sample >= -Float::from_double(CLIP_THRESHOLD) &&
+      sample <= Float::from_double(CLIP_THRESHOLD)
+    }),
   )
 }
 
@@ -56,6 +59,80 @@ test "property: folded and live mixes round at the same signal boundaries" {
 }
 
 ///|
+test "property: static, folded and live two-stage Mix round each sum to binary32" {
+  let context = DspContext(
+    sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
+    block_size=1,
+  )
+  @qc.quick_check_fn_error((bits : (UInt32, UInt32, Bool)) => {
+    let (index, side, negative) = bits
+    let bin = (index % 1024U).reinterpret_as_int()
+    let sign = if negative { -1.0 } else { 1.0 }
+    let big = sign * (16777216.0 + 2.0 * bin.to_double())
+    let authored = big + 0.25 * sign
+    let small = sign * [0.75, 1.0, 1.25][(side % 3U).reinterpret_as_int()]
+    let step = if small.abs() > 1.0 || (small.abs() == 1.0 && bin % 2 == 1) {
+      1
+    } else {
+      0
+    }
+    let mix = @dsp.Mix::Mix()
+    for cancel in [true, false] {
+      let last = if cancel { -big } else { sign }
+      let expected = Float::from_double(
+        if cancel {
+          sign * 2.0 * step.to_double()
+        } else {
+          let middle = bin + step
+          sign * (16777216.0 + 2.0 * (middle + middle % 2).to_double())
+        },
+      )
+      let signal = @dsp.AudioBuffer::filled(
+        1,
+        init=Float::from_double(authored),
+      )
+      mix.process(
+        context,
+        signal,
+        @dsp.AudioBuffer::filled(1, init=Float::from_double(small)),
+      )
+      mix.process(
+        context,
+        signal,
+        @dsp.AudioBuffer::filled(1, init=Float::from_double(last)),
+      )
+      let render = (live : Bool) => {
+        let nodes = if live {
+          [
+            ("osc", @graph.DspNode::oscillator(Square, 440.0)),
+            ("small", @graph.DspNode::gain("osc", small)),
+          ]
+        } else {
+          [("small", @graph.DspNode::constant(small))]
+        }
+        nodes.push(("big", @graph.DspNode::constant(authored)))
+        nodes.push(("last", @graph.DspNode::constant(last)))
+        nodes.push(("sum", @graph.DspNode::mix("big", "small")))
+        nodes.push(("result", @graph.DspNode::mix("sum", "last")))
+        nodes.push(("out", @graph.DspNode::output("result")))
+        let graph = try! @graph.Dsp::compile(
+          unbound(
+            @graph.AnalyzedGraph::analyze(@graph.GraphDocument::of(nodes)),
+          ),
+          context,
+        )
+        graph.process(context)
+        graph.left().get(0)
+      }
+      assert_eq(
+        (signal.get(0), render(false), render(true)),
+        (expected, expected, expected),
+      )
+    }
+  })
+}
+
+///|
 test "compiled dsp noise graph stays bounded and non-zero" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
@@ -72,7 +149,10 @@ test "compiled dsp noise graph stays bounded and non-zero" {
 
   assert_true(output.any(sample => sample != ZERO_SAMPLE))
   assert_true(
-    output.all(sample => sample >= -UNIT_SAMPLE && sample <= UNIT_SAMPLE),
+    output.all(sample => {
+      sample >= -Float::from_double(UNIT_SAMPLE) &&
+      sample <= Float::from_double(UNIT_SAMPLE)
+    }),
   )
 }
 
@@ -102,10 +182,10 @@ test "compiled dsp applies adsr envelope through multiply" {
   assert_true(compiled.set(Ctl::Gate("env"), 1.0) is None)
   compiled.process(context)
 
-  @debug.assert_eq(output.get(0), UNIT_SAMPLE)
-  @debug.assert_eq(output.get(1), ADSR_SUSTAIN_LEVEL)
-  @debug.assert_eq(output.get(2), ADSR_SUSTAIN_LEVEL)
-  @debug.assert_eq(output.get(3), ADSR_SUSTAIN_LEVEL)
+  @debug.assert_eq(output.get(0), Float::from_double(UNIT_SAMPLE))
+  @debug.assert_eq(output.get(1), Float::from_double(ADSR_SUSTAIN_LEVEL))
+  @debug.assert_eq(output.get(2), Float::from_double(ADSR_SUSTAIN_LEVEL))
+  @debug.assert_eq(output.get(3), Float::from_double(ADSR_SUSTAIN_LEVEL))
 
   assert_true(compiled.set(Ctl::Gate("env"), 0.0) is None)
   compiled.process(context)
@@ -141,10 +221,10 @@ test "compiled dsp applies low-pass biquad in graph" {
   compiled.process(context)
 
   assert_true(output.get(0) > ZERO_SAMPLE)
-  assert_true(output.get(0) < UNIT_SAMPLE)
+  assert_true(output.get(0) < Float::from_double(UNIT_SAMPLE))
   assert_true(output.get(1) > output.get(0))
   assert_true(output.get(2) > output.get(1))
-  assert_true(output.get(7) < UNIT_SAMPLE)
+  assert_true(output.get(7) < Float::from_double(UNIT_SAMPLE))
 }
 
 ///|
@@ -205,6 +285,66 @@ test "prop: a block renders its samples then zeros, and a block past the compile
     seed => block_then_zeros_holds(seed) catch { _ => false },
     max_success=200,
   )
+}
+
+///|
+test "prop: a Float filter overflow clears history at both signal boundaries" {
+  let rate = @dsp.SampleRate(48000.0)
+  let ctx = DspContext(sample_rate=rate, block_size=1)
+  @qc.quick_check_fn(fn(seed : Int32) {
+    let gen = ChannelsGen(seed)
+    let sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
+    let loud = Float::from_double(sign * gen.between(2.9e38, 3.3e38))
+    let q = gen.between(8.0, 16.0)
+    let filter = @dsp.Biquad()
+    filter.update(
+      LowPass,
+      @dsp.CutoffFrequency::or_abort(12000.0, rate),
+      @dsp.QFactor::or_abort(q),
+    )
+    let buffer = @dsp.AudioBuffer::filled(1)
+    let doc = @graph.GraphDocument::of([
+      ("x", @graph.DspNode::constant(0.0)),
+      (
+        "filter",
+        @graph.DspNode::biquad(input="x", mode=LowPass, cutoff_hz=12000.0, q~),
+      ),
+      ("out", @graph.DspNode::output("filter")),
+    ]) catch {
+      _ => return false
+    }
+    let dsp = @graph.Dsp::compile(controlled(doc), ctx) catch {
+      _ => return false
+    }
+    let mut first : Float = 0.0
+    for i, x in [loud, loud, 0.0, loud] {
+      buffer.set(0, x)
+      filter.process(ctx, buffer)
+      guard dsp.set(Ctl::Param("x", Value), x.to_double()) is None else {
+        return false
+      }
+      dsp.process(ctx)
+      let sample = buffer.get(0)
+      guard (match i {
+        1 =>
+          sample.to_double().is_inf() &&
+          dsp.left().get(0) == 0.0 &&
+          dsp.last_sanitized_count() > 0
+        2 =>
+          sample == 0.0 &&
+          dsp.left().get(0) == 0.0 &&
+          dsp.last_sanitized_count() == 0
+        0 => {
+          first = sample
+          sample.to_double() * sign > 0.0 && dsp.left().get(0) == sample
+        }
+        _ => sample == first && dsp.left().get(0) == first
+      }) else {
+        return false
+      }
+    }
+    true
+  })
 }
 
 ///|

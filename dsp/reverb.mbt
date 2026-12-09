@@ -260,7 +260,8 @@ pub fn StereoReverb::process(
   }
   for i in 0..<count {
     let input = reverb_flush(
-      (left_input.get(i) + right_input.get(i)) * REVERB_INPUT_GAIN,
+      (left_input.get(i).to_double() + right_input.get(i).to_double()) *
+      REVERB_INPUT_GAIN,
     )
     let left = reverb_channel_tick(self.left_combs, self.left_allpasses, input)
     let right = reverb_channel_tick(
@@ -271,8 +272,8 @@ pub fn StereoReverb::process(
     if !is_finite(left) || !is_finite(right) {
       self.reset()
     }
-    left_output.set(i, left)
-    right_output.set(i, right)
+    left_output.set(i, Float::from_double(left))
+    right_output.set(i, Float::from_double(right))
   }
   for i in count..<left_output.length() {
     left_output.set(i, 0.0)

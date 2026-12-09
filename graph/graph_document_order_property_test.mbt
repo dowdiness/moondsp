@@ -91,7 +91,7 @@ priv struct OrderView {
   targets : Array[@graph.ParamTarget?]
   constants : Array[Result[Unit, String]]
   envelopes : ReadOnlyArray[String]
-  render : Result[Array[UInt64], String]
+  render : Result[Array[UInt32], String]
 }
 
 ///|
@@ -109,7 +109,7 @@ fn binds_constant(
 ///|
 fn order_render(
   analysis : @graph.AnalyzedGraph,
-) -> Result[Array[UInt64], String] raise {
+) -> Result[Array[UInt32], String] raise {
   let ctx = channels_context()
   let template = unbound(analysis)
   let dsp = @graph.Dsp::compile(template, ctx) catch {
@@ -119,7 +119,7 @@ fn order_render(
   for _ in 0..<4 {
     dsp.process(ctx)
     for i in 0..<dsp.left().length() {
-      bits.push(dsp.left().get(i).reinterpret_as_uint64())
+      bits.push(dsp.left().get(i).reinterpret_as_uint())
     }
   }
   Ok(bits)

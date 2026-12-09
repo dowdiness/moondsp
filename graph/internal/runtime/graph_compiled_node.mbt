@@ -43,8 +43,8 @@ priv enum CompiledNode {
   )
   /// One line per channel.
   Delay(input~ : Int32, channels~ : Channels, lines~ : FixedArray[DelayLine])
-  Gain(input~ : Int32, channels~ : Channels, mut amount~ : Double)
-  EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Double)
+  Gain(input~ : Int32, channels~ : Channels, mut amount~ : Float)
+  EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32)
   Clip(input~ : Int32, channels~ : Channels, mut threshold~ : Double)
@@ -128,8 +128,13 @@ fn compile_node(
         }),
       )
     Gain(envelope=Some(_), amount~, ..) =>
-      EnvelopeGain(input=lanes[0], envelope=lanes[1], amount~)
-    Gain(envelope=None, amount~, ..) => Gain(input=lanes[0], channels~, amount~)
+      EnvelopeGain(
+        input=lanes[0],
+        envelope=lanes[1],
+        amount=Float::from_double(amount),
+      )
+    Gain(envelope=None, amount~, ..) =>
+      Gain(input=lanes[0], channels~, amount=Float::from_double(amount))
     Mul(_) => Mul(left=lanes[0], right=lanes[1])
     Mix(_) => Mix(left=lanes[0], right=lanes[1])
     Clip(threshold~, ..) => Clip(input=lanes[0], channels~, threshold~)
@@ -235,8 +240,8 @@ fn CompiledNode::assign(
         lines[1].set_delay_samples(delay)
       }
     }
-    (Gain(_) as node, Amount) => node.amount = value
-    (EnvelopeGain(_) as node, Amount) => node.amount = value
+    (Gain(_) as node, Amount) => node.amount = Float::from_double(value)
+    (EnvelopeGain(_) as node, Amount) => node.amount = Float::from_double(value)
     (Clip(_) as node, Threshold) => node.threshold = value
     (Pan(_) as node, Position) =>
       node.position = @dsp.PanPosition::or_abort(value)

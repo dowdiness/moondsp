@@ -76,7 +76,7 @@ test "a hot swap and a topology controller refuse a negative crossfade" {
 }
 
 ///|
-/// The gain bringing `1.0e308`, panned to the centre when `stereo`, to
+/// The gain bringing `2.0e38`, panned to the centre when `stereo`, to
 /// `times` that in each channel.
 fn loud_gain(times : Double, stereo : Bool) -> @graph.DspNode {
   if stereo {
@@ -87,9 +87,9 @@ fn loud_gain(times : Double, stereo : Bool) -> @graph.DspNode {
 }
 
 ///|
-/// `times` `1.0e308` in each channel, panned to the centre when `stereo`.
+/// `times` `2.0e38` in each channel, panned to the centre when `stereo`.
 fn loud_document(times : Double, stereo : Bool) -> @graph.GraphDocument raise {
-  let entries = [("level", @graph.DspNode::constant(1.0e308))]
+  let entries = [("level", @graph.DspNode::constant(2.0e38))]
   if stereo {
     entries.push(("pan", @graph.DspNode::pan("level", 0.0)))
   }
@@ -101,8 +101,8 @@ fn loud_document(times : Double, stereo : Bool) -> @graph.GraphDocument raise {
 ///|
 test "a hot swap and a topology controller count the samples a crossfade and the graphs it plays replace" {
   // A fade of two samples over a block of four: progress 0, 0.5, 1 and 1.
-  // Only at the midpoint, where both gains are 1/sqrt 2, does the sum of two
-  // 1.5e308 overflow.
+  // The two 3.0e38 samples overflow the Float mix only at the midpoint,
+  // where both gains are 1/sqrt 2.
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   for stereo in [false, true] {
     let width = if stereo { 2 } else { 1 }

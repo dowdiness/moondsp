@@ -102,8 +102,8 @@ test "mix stops at the shorter input length" {
 }
 
 ///|
-fn make_mix_output_samples_wb() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
+fn make_mix_output_samples_wb() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
   samples[0] = 0.25
   samples[1] = -0.5
   samples[2] = 0.5
@@ -112,8 +112,8 @@ fn make_mix_output_samples_wb() -> FixedArray[Double] {
 }
 
 ///|
-fn make_mix_input_samples_wb() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
+fn make_mix_input_samples_wb() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
   samples[0] = 0.1
   samples[1] = 0.2
   samples[2] = 0.25
@@ -122,8 +122,8 @@ fn make_mix_input_samples_wb() -> FixedArray[Double] {
 }
 
 ///|
-fn make_short_mix_input_samples_wb() -> FixedArray[Double] {
-  let samples = FixedArray::make(2, 0.0)
+fn make_short_mix_input_samples_wb() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(2, 0.0)
   samples[0] = 0.1
   samples[1] = 0.2
   samples
@@ -239,8 +239,8 @@ test "delay line zero-sample process writes silence" {
 }
 
 ///|
-fn make_delay_process_samples() -> FixedArray[Double] {
-  let samples = FixedArray::make(4, 0.0)
+fn make_delay_process_samples() -> FixedArray[Float] {
+  let samples : FixedArray[Float] = FixedArray::make(4, 0.0)
   samples[0] = 1.0
   samples[1] = 2.0
   samples[2] = 3.0

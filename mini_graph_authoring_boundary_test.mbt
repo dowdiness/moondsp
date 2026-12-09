@@ -133,7 +133,7 @@ test "Mini graph boundary: sound selects template and controls resolve" {
     bd.runtime.set_all(staged(key => bd.runtime.slot(key), resolved)) is None,
   )
   bd.runtime.process(ctx)
-  assert_true(bd.runtime.left().all(fn(sample) { @moondsp.is_finite(sample) }))
+  assert_true(bd.runtime.left().all(fn(sample) { sample.is_finite() }))
 }
 
 ///|

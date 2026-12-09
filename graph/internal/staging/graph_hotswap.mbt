@@ -36,8 +36,8 @@ struct DspHotSwap {
   left : AudioBuffer
   right : AudioBuffer
   /// Each crossfade sample's gain for each side.
-  old_gains : FixedArray[Double]
-  new_gains : FixedArray[Double]
+  old_gains : FixedArray[Float]
+  new_gains : FixedArray[Float]
   mut last_sanitized_count : Int32
 }
 
@@ -202,8 +202,8 @@ fn DspHotSwap::crossfade_block(
   }
   for index in 0..<n {
     let progress = hot_swap_progress(fade.position, fade.length)
-    self.old_gains[index] = equal_power_old_gain(progress)
-    self.new_gains[index] = equal_power_new_gain(progress)
+    self.old_gains[index] = Float::from_double(equal_power_old_gain(progress))
+    self.new_gains[index] = Float::from_double(equal_power_new_gain(progress))
     fade.position += 1
   }
   let sanitized = self.crossfade_channel(old.left(), next.left(), self.left, n)

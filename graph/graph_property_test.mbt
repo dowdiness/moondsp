@@ -436,7 +436,7 @@ fn run_mono(compiled : @graph.Dsp[Ctl], num_blocks : Int32) -> Array[Double] {
   for _block = 0; _block < num_blocks; _block = _block + 1 {
     compiled.process(context)
     for s = 0; s < PROP_BLOCK_SIZE; s = s + 1 {
-      samples.push(output.get(s))
+      samples.push(output.get(s).to_double())
     }
   }
   samples
@@ -460,8 +460,8 @@ fn run_stereo(
   for _block = 0; _block < num_blocks; _block = _block + 1 {
     compiled.process(context)
     for s = 0; s < PROP_BLOCK_SIZE; s = s + 1 {
-      left_samples.push(left.get(s))
-      right_samples.push(right.get(s))
+      left_samples.push(left.get(s).to_double())
+      right_samples.push(right.get(s).to_double())
     }
   }
   (left_samples, right_samples)
@@ -793,7 +793,7 @@ test "prop: mono graphs produce finite output" {
       let output = compiled.left()
       compiled.process(prop_context())
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
-        if !is_finite(output.get(s)) {
+        if !output.get(s).is_finite() {
           break false
         }
       } nobreak {
@@ -815,7 +815,7 @@ test "prop: stereo graphs produce finite output" {
       let right = compiled.right()
       compiled.process(prop_context())
       let all_finite = for s in 0..<PROP_BLOCK_SIZE {
-        if !is_finite(left.get(s)) || !is_finite(right.get(s)) {
+        if !left.get(s).is_finite() || !right.get(s).is_finite() {
           break false
         }
       } nobreak {
@@ -839,7 +839,7 @@ test "prop: mono feedback graphs produce finite output" {
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
         compiled.process(context)
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {
-          if !is_finite(output.get(s)) {
+          if !output.get(s).is_finite() {
             break false
           }
         } nobreak {
@@ -870,7 +870,7 @@ test "prop: stereo feedback graphs produce finite output" {
       let all_finite = for _block in 0..<PROP_NUM_BLOCKS; finite = true {
         compiled.process(context)
         let block_finite = for s in 0..<PROP_BLOCK_SIZE {
-          if !is_finite(left.get(s)) || !is_finite(right.get(s)) {
+          if !left.get(s).is_finite() || !right.get(s).is_finite() {
             break false
           }
         } nobreak {

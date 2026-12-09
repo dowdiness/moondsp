@@ -394,7 +394,12 @@ pub fn crackle_probe_stream_process() -> Bool {
             StreamDirect(route_id, waveform, step, output_osc, reference_osc) => {
               if route_id == 0 {
                 for i in 0..<block_size {
-                  output.set(i, output_osc.tick_waveform(waveform~, step~))
+                  output.set(
+                    i,
+                    Float::from_double(
+                      output_osc.tick_waveform(waveform~, step~),
+                    ),
+                  )
                 }
               } else {
                 output_osc.process_waveform(context~, output~, waveform~, step~)
@@ -458,10 +463,12 @@ pub fn crackle_probe_stream_process() -> Bool {
             crackle_probe_stream_previous_output.val,
             crackle_probe_stream_previous_reference.val,
           )
-          crackle_probe_stream_previous_output.val = output.get(block_size - 1)
-          crackle_probe_stream_previous_reference.val = reference.get(
-            block_size - 1,
-          )
+          crackle_probe_stream_previous_output.val = output
+            .get(block_size - 1)
+            .to_double()
+          crackle_probe_stream_previous_reference.val = reference
+            .get(block_size - 1)
+            .to_double()
           crackle_probe_stream_has_previous.val = true
           crackle_probe_blocks.val = block_index + 1
           crackle_probe_last_error_code.val = CRACKLE_PROBE_ERROR_OK
@@ -517,7 +524,7 @@ pub fn crackle_probe_sample(kind_id : Int32, sample_index : Int32) -> Double {
   match maybe_buffer {
     Some(buffer) =>
       if sample_index >= 0 && sample_index < buffer.length() {
-        buffer.get(sample_index)
+        buffer.get(sample_index).to_double()
       } else {
         0.0
       }
@@ -646,7 +653,10 @@ fn crackle_probe_run_direct(
   for block in 0..<block_count {
     if route_id == 0 {
       for i in 0..<block_size {
-        output.set(i, output_osc.tick_waveform(waveform~, step~))
+        output.set(
+          i,
+          Float::from_double(output_osc.tick_waveform(waveform~, step~)),
+        )
       }
     } else {
       output_osc.process_waveform(context~, output~, waveform~, step~)
@@ -656,8 +666,8 @@ fn crackle_probe_run_direct(
       metrics, block, output, reference, residual, block_size, 0, has_previous, previous_output,
       previous_reference,
     )
-    previous_output = output.get(block_size - 1)
-    previous_reference = reference.get(block_size - 1)
+    previous_output = output.get(block_size - 1).to_double()
+    previous_reference = reference.get(block_size - 1).to_double()
     has_previous = true
   }
   true
@@ -706,8 +716,8 @@ fn crackle_probe_run_compiled(
           previous_output,
           previous_reference,
         )
-        previous_output = output.get(block_size - 1)
-        previous_reference = reference.get(block_size - 1)
+        previous_output = output.get(block_size - 1).to_double()
+        previous_reference = reference.get(block_size - 1).to_double()
         has_previous = true
       }
       true
@@ -769,8 +779,8 @@ fn crackle_probe_run_voice_pool(
           previous_output,
           previous_reference,
         )
-        previous_output = output.get(block_size - 1)
-        previous_reference = reference.get(block_size - 1)
+        previous_output = output.get(block_size - 1).to_double()
+        previous_reference = reference.get(block_size - 1).to_double()
         has_previous = true
       }
       true
@@ -816,8 +826,8 @@ fn crackle_probe_run_browser_synth_shape(
           previous_output,
           previous_reference,
         )
-        previous_output = output.get(block_size - 1)
-        previous_reference = reference.get(block_size - 1)
+        previous_output = output.get(block_size - 1).to_double()
+        previous_reference = reference.get(block_size - 1).to_double()
         has_previous = true
       }
       true
@@ -1028,7 +1038,7 @@ fn crackle_probe_scale_buffer(
   gain : Double,
 ) -> Unit {
   for i in 0..<block_size {
-    buffer.set(i, buffer.get(i) * gain)
+    buffer.set(i, buffer.get(i) * Float::from_double(gain))
   }
 }
 
@@ -1055,10 +1065,10 @@ fn crackle_probe_write_metrics(
   let mut max_residual_index = 0
   let mut residual_sum_sq = 0.0
   for i in 0..<block_size {
-    let sample = output.get(i)
-    let reference_sample = reference.get(i)
+    let sample = output.get(i).to_double()
+    let reference_sample = reference.get(i).to_double()
     let residual_sample = sample - reference_sample
-    residual.set(i, residual_sample)
+    residual.set(i, Float::from_double(residual_sample))
     if !@moondsp.is_finite(sample) {
       nan_or_inf_count = nan_or_inf_count + 1
     }
@@ -1075,7 +1085,7 @@ fn crackle_probe_write_metrics(
     }
     residual_sum_sq = residual_sum_sq + residual_sample * residual_sample
     if i > 0 {
-      let step = (sample - output.get(i - 1)).abs()
+      let step = (sample - output.get(i - 1).to_double()).abs()
       if step > max_step_abs {
         max_step_abs = step
         max_step_index = i
@@ -1084,12 +1094,12 @@ fn crackle_probe_write_metrics(
   }
   let count = block_size.to_double()
   let boundary_step_abs = if has_previous {
-    (output.get(0) - previous_output).abs()
+    (output.get(0).to_double() - previous_output).abs()
   } else {
     0.0
   }
   let reference_boundary_step_abs = if has_previous {
-    (reference.get(0) - previous_reference).abs()
+    (reference.get(0).to_double() - previous_reference).abs()
   } else {
     0.0
   }
@@ -1104,8 +1114,10 @@ fn crackle_probe_write_metrics(
   metrics[base + CRACKLE_PROBE_METRIC_BOUNDARY_STEP_ABS] = boundary_step_abs
   metrics[base + CRACKLE_PROBE_METRIC_MAX_RESIDUAL_ABS] = max_residual_abs
   metrics[base + CRACKLE_PROBE_METRIC_RMS_RESIDUAL] = (residual_sum_sq / count).sqrt()
-  metrics[base + CRACKLE_PROBE_METRIC_FIRST_SAMPLE] = output.get(0)
-  metrics[base + CRACKLE_PROBE_METRIC_LAST_SAMPLE] = output.get(block_size - 1)
+  metrics[base + CRACKLE_PROBE_METRIC_FIRST_SAMPLE] = output.get(0).to_double()
+  metrics[base + CRACKLE_PROBE_METRIC_LAST_SAMPLE] = output
+    .get(block_size - 1)
+    .to_double()
   metrics[base + CRACKLE_PROBE_METRIC_BOUNDARY_STEP_DELTA] = boundary_step_delta
   metrics[base + CRACKLE_PROBE_METRIC_MAX_STEP_INDEX] = max_step_index.to_double()
   metrics[base + CRACKLE_PROBE_METRIC_MAX_RESIDUAL_INDEX] = max_residual_index.to_double()

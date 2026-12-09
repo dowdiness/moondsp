@@ -243,7 +243,7 @@ pub struct ControlBindingMap[K] {
   /// targets in binding order: key `i` is slot `i`.
   priv slots : SlotTable[K]
   /// The default each slot's first target captured, in score units.
-  priv defaults : ReadOnlyArray[Double]
+  priv defaults : ReadOnlyArray[Double?]
   /// Each cell once, in the order of its first binding: cell `i` is the
   /// `CellRef` of index `i`.
   priv cells : ReadOnlyArray[CellSpec]
@@ -314,7 +314,7 @@ pub fn[K : Eq] BoundTemplate::of(
   let order : Array[BindingRef] = []
   let keys : Array[K] = []
   let rows : Array[Array[BoundTarget]] = []
-  let defaults : Array[Double] = []
+  let defaults : Array[Double?] = []
   let cells : Array[CellSpec] = []
   for i, binding in bindings {
     for j in 0..<i {
@@ -343,7 +343,7 @@ pub fn[K : Eq] BoundTemplate::of(
         0
       },
     }
-    let (target, default) : (BoundTarget, Double) = match binding.target {
+    let (target, default) : (BoundTarget, Double?) = match binding.target {
       Cell(name~, least~, greatest~, initial~) => {
         // `NaN` fails every comparison, so no bound or initial value is NaN.
         guard least <= greatest && least <= initial && initial <= greatest else {
@@ -364,7 +364,7 @@ pub fn[K : Eq] BoundTemplate::of(
             cells.length() - 1
           }
         }
-        (Cell({ index, }, name~, least~, greatest~), initial)
+        (Cell({ index, }, name~, least~, greatest~), Some(initial))
       }
       Gate(node~) => {
         guard graph.raw().position(node) is Some(position) else {
@@ -376,7 +376,7 @@ pub fn[K : Eq] BoundTemplate::of(
         guard graph.raw().live_position(position) is Some(live) else {
           raise OrphanBinding(i, node)
         }
-        (Gate({ live, name: node, }), 0.0)
+        (Gate({ live, name: node, }), Some(0.0))
       }
       Graph(node~, param~, unit~, scale~) => {
         if scale == 0.0 || scale.is_nan() || scale.is_inf() {
@@ -393,9 +393,20 @@ pub fn[K : Eq] BoundTemplate::of(
           raise OrphanBinding(i, node)
         }
         let value = @model.param_value(template_node, param).unwrap()
+        let score = unit.invert(value / scale)
+        let default = if domain is FiniteSignal &&
+          (
+            !score.is_finite() ||
+            Float::from_double(unit.convert(score) * scale).reinterpret_as_int() !=
+            Float::from_double(value).reinterpret_as_int()
+          ) {
+          None
+        } else {
+          Some(score)
+        }
         (
           Graph({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
-          unit.invert(value / scale),
+          default,
         )
       }
     }
@@ -588,14 +599,13 @@ pub impl[K : Debug] Show for ControlBindingMap[K] with fn output(self, logger) {
 pub extend ControlBindingMap with Show::{to_string, output}
 
 ///|
-/// Read the default captured when these bindings were validated, in score
-/// units, from the key's first binding, its primary target.
+/// The primary target's default in score units, if available.
 pub fn[K : Eq] ControlBindingMap::default_value(
   self : ControlBindingMap[K],
   key : K,
 ) -> Double? {
   match self.slots.index_of(key) {
-    Some(index) => Some(self.defaults[index])
+    Some(index) => self.defaults[index]
     None => None
   }
 }

@@ -153,6 +153,7 @@ pub(all) enum VoiceRejection {
   InvalidVoiceHandle(VoiceHandle)
   Graph(GraphRejection[@control.Control])
   InvalidHeldValue(@control.Control, Double)
+  MissingHeldAttack
 }
 
 ///|
@@ -176,6 +177,7 @@ priv enum Refused {
   Stale
   /// A held note's value outside its domain.
   Held
+  MissingAttack
   /// A control the voice's graph refused, recording why.
   ByGraph
   /// A write of `Gate` by key.
@@ -267,6 +269,7 @@ fn Refusal::details(self : Refusal) -> VoiceRejection? {
   let details : VoiceRejection = match refused {
     Stale => InvalidVoiceHandle(self.handle)
     Held => InvalidHeldValue(self.key, self.value)
+    MissingAttack => MissingHeldAttack
     ByGraph => Graph(self.graph.last_rejection().unwrap())
     GateKey => Graph(UnknownKey(@control.Control::Gate, entry=None))
     GateEntry =>
@@ -302,6 +305,9 @@ fn VoiceParam::cell_name(self : VoiceParam) -> String {
 }
 
 ///|
+const MAX_FINITE_FLOAT_INPUT : Double = 0x1.fffffefffffffp127
+
+///|
 /// Bind `key` to this parameter's cell.
 pub fn[K] VoiceParam::binding(self : VoiceParam, key : K) -> ControlBinding[K] {
   let name = self.cell_name()
@@ -311,7 +317,7 @@ pub fn[K] VoiceParam::binding(self : VoiceParam, key : K) -> ControlBinding[K] {
         key~,
         name~,
         least=0.0,
-        greatest=1.7976931348623157e308,
+        greatest=MAX_FINITE_FLOAT_INPUT,
         initial=1.0,
       )
     Pan =>
@@ -436,16 +442,18 @@ priv enum Envelope {
   /// Some envelope key is unbound: a note's gate is its event's.
   Partial
   /// All four are bound; the attack a held note takes when it gives none.
-  Full(Double)
+  Full(Double?)
 }
 
 ///|
 fn Envelope::of(bindings : ControlBindingMap[@control.Control]) -> Envelope {
-  match bindings.default_value(Attack) {
-    Some(attack) if bindings.default_value(Decay) is Some(_) &&
-      bindings.default_value(Sustain) is Some(_) &&
-      bindings.default_value(Release) is Some(_) => Full(attack)
-    _ => Partial
+  if bindings.bindings(Attack) is Some(_) &&
+    bindings.bindings(Decay) is Some(_) &&
+    bindings.bindings(Sustain) is Some(_) &&
+    bindings.bindings(Release) is Some(_) {
+    Full(bindings.default_value(Attack))
+  } else {
+    Partial
   }
 }
 
@@ -524,13 +532,17 @@ fn prepare_voicings(
       raise UngatedEnvelope(node)
     }
   }
-  let pan = VoiceParam::Pan.cell_name()
   for binding in template.bindings().in_order() {
-    if binding.1 is Cell(_, name~, least~, greatest~) &&
-      name == pan &&
-      !(@dsp.is_pan_position(least) && @dsp.is_pan_position(greatest)) {
-      raise InvalidVoiceCellRange(name)
+    guard binding.1 is Cell(_, name~, least~, greatest~) else { continue }
+    let valid = if name == VoiceParam::Pan.cell_name() {
+      @dsp.is_pan_position(least) && @dsp.is_pan_position(greatest)
+    } else if name == VoiceParam::Gain.cell_name() ||
+      name == VoiceParam::Send.cell_name() {
+      least >= -MAX_FINITE_FLOAT_INPUT && greatest <= MAX_FINITE_FLOAT_INPUT
+    } else {
+      true
     }
+    guard valid else { raise InvalidVoiceCellRange(name) }
   }
   let keys = template.bindings().keys()
   let slots = FixedArray::makei(keys.length(), index => {
@@ -705,7 +717,15 @@ pub fn[C : @control.ControlSource] VoicePool::check_note_on(
   let mut held = false
   let mut seconds = 0.0
   if self.envelope is Full(default_attack) && !controls.value(Hold).is_absent() {
-    let attack = controls.value(Attack).unwrap_or(default_attack)
+    let given = controls.value(Attack)
+    let attack = if !given.is_absent() {
+      given.unwrap_or(0.0)
+    } else if default_attack is Some(value) {
+      value
+    } else {
+      self.refusal.refused = Some(MissingAttack)
+      return Some(InvalidHeldValue)
+    }
     let hold = controls.value(Hold).unwrap_or(0.0)
     guard @control.Control::Attack.admits(attack) else {
       return Some(self.refusal.held(Attack, attack))
@@ -1277,10 +1297,10 @@ fn VoicePool::process_outputs(
     let frame = slot.playing.frame
     frame.follow_pan(graph)
     let gain = frame.gain(graph)
-    let left_gain = gain * frame.pan_left_gain
-    let right_gain = gain * frame.pan_right_gain
+    let left_gain = Float::from_double(gain * frame.pan_left_gain)
+    let right_gain = Float::from_double(gain * frame.pan_right_gain)
     if write_send {
-      let send_gain = frame.send(graph)
+      let send_gain = Float::from_double(frame.send(graph))
       for s = 0; s < slot_samples; s = s + 1 {
         let mono = mono_buffer.get(s)
         let left = mono * left_gain

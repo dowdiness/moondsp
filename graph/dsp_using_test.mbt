@@ -12,5 +12,4 @@ using @dsp {
   trait FilterSym,
   trait DelaySym,
   trait StereoSym,
-  is_finite,
 }

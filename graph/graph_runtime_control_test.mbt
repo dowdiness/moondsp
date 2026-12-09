@@ -1,4 +1,70 @@
 ///|
+test "prop: both gain forms prepare a finite binary32 amount before multiplying" {
+  let ctx = channels_context()
+  @qc.quick_check_fn(fn(seed : Int32) {
+    let gen = ChannelsGen(seed)
+    let sign = if gen.next(2) == 0 { -1.0 } else { 1.0 }
+    let midpoint = sign *
+      (1.0 + (2 * gen.next(32) + 1).to_double() / 16777216.0)
+    let max = Float::reinterpret_from_int(0x7f7fffff).to_double()
+    let ulp = max - Float::reinterpret_from_int(0x7f7ffffe).to_double()
+    let boundary = max + ulp / 2.0
+    let large = sign * (max + ulp / 4.0)
+    for envelope in [None, Some(1.0), Some(1.0000001192092896)] {
+      let doc = amount => {
+        @graph.GraphDocument::of([
+          ("in", @graph.DspNode::constant(1.5)),
+          ("env", @graph.DspNode::constant(envelope.unwrap_or(1.0))),
+          (
+            "gain",
+            match envelope {
+              None => @graph.DspNode::gain("in", amount)
+              Some(_) =>
+                @graph.DspNode::envelope_gain(
+                  input="in",
+                  envelope="env",
+                  amount~,
+                )
+            },
+          ),
+          ("out", @graph.DspNode::output("gain")),
+        ])
+      }
+      let key = Ctl::Param("gain", @graph.GraphParam::Amount)
+      let compiled = @graph.Dsp::compile(controlled(doc(midpoint)), ctx) catch {
+        _ => return false
+      }
+      let input : Float = 1.5 * Float::from_double(envelope.unwrap_or(1.0))
+      for amount in [midpoint, -midpoint] {
+        compiled.process(ctx)
+        guard compiled.left().get(0) == input * Float::from_double(amount) else {
+          return false
+        }
+        for invalid in [sign * boundary, sign * 1.0e40, sign / 0.0, 0.0 / 0.0] {
+          let rejected = try doc(invalid) catch {
+            InvalidParamValue("gain", Amount, _) => true
+            _ => false
+          } noraise {
+            _ => false
+          }
+          guard rejected &&
+            compiled.set(key, invalid) is Some(InvalidParamValue) else {
+            return false
+          }
+          compiled.process(ctx)
+          guard compiled.left().get(0) == input * Float::from_double(amount) else {
+            return false
+          }
+        }
+        guard compiled.set(key, -amount) is None else { return false }
+      }
+      guard compiled.set(key, large) is None else { return false }
+    }
+    true
+  })
+}
+
+///|
 test "compiled dsp apply_controls is transactional" {
   let context = DspContext(
     sample_rate=SampleRate(STANDARD_SAMPLE_RATE),
@@ -34,10 +100,10 @@ test "compiled dsp apply_controls is transactional" {
 
   compiled.process(context)
 
-  @debug.assert_eq(output.get(0), QUARTER_SAMPLE)
-  @debug.assert_eq(output.get(1), QUARTER_SAMPLE)
-  @debug.assert_eq(output.get(2), QUARTER_SAMPLE)
-  @debug.assert_eq(output.get(3), QUARTER_SAMPLE)
+  @debug.assert_eq(output.get(0), Float::from_double(QUARTER_SAMPLE))
+  @debug.assert_eq(output.get(1), Float::from_double(QUARTER_SAMPLE))
+  @debug.assert_eq(output.get(2), Float::from_double(QUARTER_SAMPLE))
+  @debug.assert_eq(output.get(3), Float::from_double(QUARTER_SAMPLE))
 }
 
 ///|
@@ -271,7 +337,7 @@ fn filtered_block(dsp : @graph.Dsp[Ctl]) -> Array[Double] raise {
       block_size=LARGE_BLOCK_SIZE,
     ),
   )
-  Array::makei(LARGE_BLOCK_SIZE, i => dsp.left().get(i))
+  Array::makei(LARGE_BLOCK_SIZE, i => dsp.left().get(i).to_double())
 }
 
 ///|
@@ -359,7 +425,9 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
           _ => {
             graph.process(context)
             for index in 0..<SMALL_BLOCK_SIZE {
-              guard output.get(index) == model.tick() else { return false }
+              guard output.get(index) == Float::from_double(model.tick()) else {
+                return false
+              }
             }
           }
         }

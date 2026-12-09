@@ -174,6 +174,15 @@ pub fn Biquad::tick(self : Biquad, input : Double) -> Double {
 }
 
 ///|
+pub fn Biquad::tick_float(self : Biquad, input : Float) -> Float {
+  let output = Float::from_double(self.tick(input.to_double()))
+  if !is_finite(output.to_double()) {
+    self.reset()
+  }
+  output
+}
+
+///|
 /// Filter one block of samples in place.
 pub fn Biquad::process(
   self : Biquad,
@@ -187,7 +196,7 @@ pub fn Biquad::process(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    buffer.set(index, self.tick(buffer.get(index)))
+    buffer.set(index, self.tick_float(buffer.get(index)))
   }
 
   for index = sample_count; index < buffer.length(); index = index + 1 {

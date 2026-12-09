@@ -221,7 +221,7 @@ pub fn Adsr::process(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, self.tick())
+    output.set(index, Float::from_double(self.tick()))
   }
 
   for index = sample_count; index < output.length(); index = index + 1 {

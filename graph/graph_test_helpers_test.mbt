@@ -166,7 +166,7 @@ fn rig_block(
   }
   () => {
     play()
-    Array::makei(width * size, i => buffers[i / size].get(i % size))
+    Array::makei(width * size, i => buffers[i / size].get(i % size).to_double())
   }
 }
 
@@ -280,7 +280,7 @@ const NOISE_SEED : UInt32 = 123U
 const UNIT_SAMPLE : Double = 1.0
 
 ///|
-const ZERO_SAMPLE : Double = 0.0
+const ZERO_SAMPLE : Float = 0.0
 
 ///|
 const QUARTER_SAMPLE : Double = 0.25

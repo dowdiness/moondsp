@@ -11,6 +11,7 @@ fn in_domain(
   match param {
     Attack | Decay | Release => finite && value >= 0.0
     Sustain => value >= 0.0 && value <= 1.0
+    Amount => value.abs() < 340282356779733661637539395458142568448.0
     Threshold => finite && value > 0.0
     Q => finite && value > 0.0 && @dsp.is_finite(1.0 / value)
     Number => value >= 0.0 && value <= 2147483647.0 && value == value.floor()

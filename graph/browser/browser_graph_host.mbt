@@ -507,7 +507,7 @@ pub fn graph_host_process(block_size : Int32) -> Bool {
 ///|
 pub fn graph_host_sample(index : Int32) -> Double {
   guard index >= 0 && index < GRAPH_HOST_BLOCK_SIZE else { return 0.0 }
-  graph_host_output.get(index)
+  graph_host_output.get(index).to_double()
 }
 
 ///|

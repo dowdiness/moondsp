@@ -177,7 +177,7 @@ pub fn Oscillator::process_waveform(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, self.tick_waveform(waveform~, step~))
+    output.set(index, Float::from_double(self.tick_waveform(waveform~, step~)))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)

@@ -337,8 +337,8 @@ test "stereo voice path with pan stays balanced and bounded" {
   let left_gain = @moondsp.pan_left_gain(centre)
   let right_gain = @moondsp.pan_right_gain(centre)
   for index in 0..<mono.length() {
-    left.set(index, mono.get(index) * left_gain)
-    right.set(index, mono.get(index) * right_gain)
+    left.set(index, mono.get(index) * Float::from_double(left_gain))
+    right.set(index, mono.get(index) * Float::from_double(right_gain))
   }
 
   assert_true(integration_buffer_is_finite_and_bounded(left, 1.0))
@@ -895,12 +895,9 @@ test "compiled graph stereo mixdown matches equivalent mono gain path" {
     integration_buffer_is_finite_and_bounded(stereo_mixdown_output, 1.0),
   )
   assert_true(integration_any_non_zero(stereo_mixdown_output))
+  // The stereo chain rounds three gains separately; mono applies one gain.
   assert_true(
-    integration_buffers_close(
-      stereo_mixdown_output,
-      mono_output,
-      INTEGRATION_BUFFER_EPSILON,
-    ),
+    integration_buffers_close(stereo_mixdown_output, mono_output, 1.2e-7),
   )
 }
 
@@ -932,12 +929,16 @@ test "compiled graph z^-1 feedback cycle persists across blocks and stays bounde
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 1.0))
   assert_true(integration_buffer_is_finite_and_bounded(second_block, 1.0))
   assert_true(
-    (first_block.get(0) - GRAPH_FEEDBACK_GAIN).abs() <
-    INTEGRATION_BUFFER_EPSILON,
+    (first_block.get(0) - Float::from_double(GRAPH_FEEDBACK_GAIN)).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
   )
-  assert_true((first_block.get(1) - 0.75).abs() < INTEGRATION_BUFFER_EPSILON)
   assert_true(
-    (second_block.get(0) - 0.998046875).abs() < INTEGRATION_BUFFER_EPSILON,
+    (first_block.get(1) - 0.75).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
+  )
+  assert_true(
+    (second_block.get(0) - 0.998046875).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
   )
   assert_true(second_block.get(0) > first_block.get(first_block.length() - 1))
 }
@@ -981,10 +982,12 @@ test "compiled graph z^-1 feedback cycle applies batched runtime changes" {
 
   assert_true(integration_buffer_is_finite_and_bounded(second_block, 0.75))
   assert_true(
-    (second_block.get(0) - 0.7490234375).abs() < INTEGRATION_BUFFER_EPSILON,
+    (second_block.get(0) - 0.7490234375).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
   )
   assert_true(
-    (second_block.get(1) - 0.687255859375).abs() < INTEGRATION_BUFFER_EPSILON,
+    (second_block.get(1) - 0.687255859375).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
   )
   assert_true(second_block.get(second_block.length() - 1) < second_block.get(0))
 }
@@ -1047,12 +1050,15 @@ test "compiled stereo graph mono z^-1 feedback cycle persists across blocks" {
     ),
   )
   assert_true(
-    (first_left.get(0) - GRAPH_FEEDBACK_GAIN * GRAPH_STEREO_CENTER_GAIN).abs() <
-    INTEGRATION_BUFFER_EPSILON,
+    (first_left.get(0) -
+    Float::from_double(GRAPH_FEEDBACK_GAIN) *
+    Float::from_double(GRAPH_STEREO_CENTER_GAIN)).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
   )
   assert_true(
-    (second_left.get(0) - 0.998046875 * GRAPH_STEREO_CENTER_GAIN).abs() <
-    INTEGRATION_BUFFER_EPSILON,
+    (second_left.get(0) -
+    0.998046875 * Float::from_double(GRAPH_STEREO_CENTER_GAIN)).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
   )
   assert_true(second_left.get(0) > first_left.get(first_left.length() - 1))
 }
@@ -1103,10 +1109,13 @@ test "compiled stereo graph mono z^-1 feedback cycle applies batched runtime cha
   assert_true(integration_buffer_is_finite_and_bounded(second_left, 1.0))
   assert_true(integration_buffer_is_finite_and_bounded(second_right, 0.0))
   assert_true(
-    (second_left.get(0) - 0.4990234375).abs() < INTEGRATION_BUFFER_EPSILON,
+    (second_left.get(0) - 0.4990234375).abs() <
+    Float::from_double(INTEGRATION_BUFFER_EPSILON),
   )
   assert_true(
-    second_right.all(sample => sample.abs() < INTEGRATION_BUFFER_EPSILON),
+    second_right.all(sample => {
+      sample.abs() < Float::from_double(INTEGRATION_BUFFER_EPSILON)
+    }),
   )
   assert_true(second_left.get(second_left.length() - 1) < second_left.get(0))
 }
@@ -1227,9 +1236,11 @@ test "compiled graph topology edit crossfades rebuilt mono graphs" {
   assert_true(
     integration_buffer_is_finite_and_bounded(settled_block, HALF_GAIN),
   )
-  assert_true(first_block.get(0) == HALF_GAIN)
-  assert_true(second_block.get(0) >= HALF_GAIN)
-  assert_true(settled_block.every(sample => sample == HALF_GAIN))
+  assert_true(first_block.get(0) == Float::from_double(HALF_GAIN))
+  assert_true(second_block.get(0) >= Float::from_double(HALF_GAIN))
+  assert_true(
+    settled_block.every(sample => sample == Float::from_double(HALF_GAIN)),
+  )
 }
 
 ///|
@@ -1335,8 +1346,10 @@ test "compiled graph topology edit inserts rebuilt mono graphs" {
     integration_buffer_is_finite_and_bounded(settled_block, HALF_GAIN),
   )
   assert_true(first_block.get(0) == 1.0)
-  assert_true(second_block.get(0) >= HALF_GAIN)
-  assert_true(settled_block.every(sample => sample == HALF_GAIN))
+  assert_true(second_block.get(0) >= Float::from_double(HALF_GAIN))
+  assert_true(
+    settled_block.every(sample => sample == Float::from_double(HALF_GAIN)),
+  )
 }
 
 ///|
@@ -1378,8 +1391,8 @@ test "compiled graph topology edit deletes rebuilt mono graphs" {
   assert_true(integration_buffer_is_finite_and_bounded(first_block, 1.2))
   assert_true(integration_buffer_is_finite_and_bounded(second_block, 1.2))
   assert_true(integration_buffer_is_finite_and_bounded(settled_block, 1.0))
-  assert_true(first_block.get(0) == HALF_GAIN)
-  assert_true(second_block.get(0) >= HALF_GAIN)
+  assert_true(first_block.get(0) == Float::from_double(HALF_GAIN))
+  assert_true(second_block.get(0) >= Float::from_double(HALF_GAIN))
   assert_true(settled_block.every(sample => sample == 1.0))
 }
 
@@ -1467,8 +1480,10 @@ test "compiled graph topology edit insert delete roundtrip restores rebuilt mono
   )
   assert_true(integration_buffer_is_finite_and_bounded(restored_block, 1.0))
   assert_true(insert_first_block.get(0) == 1.0)
-  assert_true(inserted_block.every(sample => sample == HALF_GAIN))
-  assert_true(delete_first_block.get(0) == HALF_GAIN)
+  assert_true(
+    inserted_block.every(sample => sample == Float::from_double(HALF_GAIN)),
+  )
+  assert_true(delete_first_block.get(0) == Float::from_double(HALF_GAIN))
   assert_true(restored_block.every(sample => sample == 1.0))
 }
 
@@ -1568,17 +1583,19 @@ test "compiled stereo graph hot swap preserves bounded stereo output" {
       INTEGRATION_BUFFER_EPSILON,
     ),
   )
-  assert_true(first_left.get(0) == 0.25 * GRAPH_STEREO_CENTER_GAIN)
+  assert_true(
+    first_left.get(0) == 0.25 * Float::from_double(GRAPH_STEREO_CENTER_GAIN),
+  )
   assert_true(
     second_left.every(sample => {
-      (sample - 0.75 * GRAPH_STEREO_CENTER_GAIN).abs() <
-      INTEGRATION_BUFFER_EPSILON
+      (sample - 0.75 * Float::from_double(GRAPH_STEREO_CENTER_GAIN)).abs() <
+      Float::from_double(INTEGRATION_BUFFER_EPSILON)
     }),
   )
   assert_true(
     settled_left.every(sample => {
-      (sample - 0.75 * GRAPH_STEREO_CENTER_GAIN).abs() <
-      INTEGRATION_BUFFER_EPSILON
+      (sample - 0.75 * Float::from_double(GRAPH_STEREO_CENTER_GAIN)).abs() <
+      Float::from_double(INTEGRATION_BUFFER_EPSILON)
     }),
   )
 }
@@ -1647,14 +1664,20 @@ test "compiled stereo graph topology edit crossfades rebuilt stereo graphs" {
   assert_true(first_left.get(0) == 1.0)
   assert_true(second_left.get(0) >= 1.0)
   assert_true(
-    first_right.every(sample => sample.abs() < INTEGRATION_BUFFER_EPSILON),
+    first_right.every(sample => {
+      sample.abs() < Float::from_double(INTEGRATION_BUFFER_EPSILON)
+    }),
   )
   assert_true(
-    second_right.every(sample => sample.abs() < INTEGRATION_BUFFER_EPSILON),
+    second_right.every(sample => {
+      sample.abs() < Float::from_double(INTEGRATION_BUFFER_EPSILON)
+    }),
   )
   assert_true(settled_left.every(sample => sample == 1.0))
   assert_true(
-    settled_right.every(sample => sample.abs() < INTEGRATION_BUFFER_EPSILON),
+    settled_right.every(sample => {
+      sample.abs() < Float::from_double(INTEGRATION_BUFFER_EPSILON)
+    }),
   )
 }
 
@@ -2226,7 +2249,7 @@ impl @moondsp.Smoothable for IntegrationGain with fn toward(
 ///|
 fn integration_scale(signal : @moondsp.AudioBuffer, amount : Double) -> Unit {
   for index in 0..<signal.length() {
-    signal.set(index, signal.get(index) * amount)
+    signal.set(index, signal.get(index) * Float::from_double(amount))
   }
 }
 
@@ -2236,7 +2259,7 @@ fn integration_apply_smoothed_gain(
   smoother : @moondsp.ParamSmoother[IntegrationGain],
 ) -> Unit {
   for index = 0; index < signal.length(); index = index + 1 {
-    signal.set(index, signal.get(index) * smoother.tick().0)
+    signal.set(index, signal.get(index) * Float::from_double(smoother.tick().0))
   }
 }
 
@@ -2251,7 +2274,7 @@ fn integration_copy_samples(
 ) -> FixedArray[Double] {
   let copy = FixedArray::make(buffer.length(), 0.0)
   for index = 0; index < buffer.length(); index = index + 1 {
-    copy[index] = buffer.get(index)
+    copy[index] = buffer.get(index).to_double()
   }
   copy
 }
@@ -2268,7 +2291,7 @@ fn integration_buffer_differs_from_fixed_array(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    if buffer.get(index) != baseline[index] {
+    if buffer.get(index).to_double() != baseline[index] {
       return true
     }
   }
@@ -2289,7 +2312,7 @@ fn integration_buffers_close(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    if (left.get(index) - right.get(index)).abs() > epsilon {
+    if (left.get(index) - right.get(index)).abs() > Float::from_double(epsilon) {
       return false
     }
   }
@@ -2325,14 +2348,17 @@ fn integration_buffer_is_finite_and_bounded(
   limit : Double,
 ) -> Bool {
   buffer.every(sample => {
-    !sample.is_nan() && !sample.is_inf() && sample >= -limit && sample <= limit
+    !sample.is_nan() &&
+    !sample.is_inf() &&
+    sample >= -Float::from_double(limit) &&
+    sample <= Float::from_double(limit)
   })
 }
 
 ///|
 fn integration_abs_sum(buffer : @moondsp.AudioBuffer) -> Double {
   let total = for index in 0..<buffer.length(); sum = 0.0 {
-    continue sum + buffer.get(index).abs()
+    continue sum + buffer.get(index).abs().to_double()
   } nobreak {
     sum
   }

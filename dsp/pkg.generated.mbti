@@ -11,7 +11,7 @@ pub fn clip_sample(Double, Double) -> Double
 
 pub fn effective_sample_count(DspContext, AudioBuffer) -> Int32
 
-pub fn envelope_gain_sample(Double, Double, Double) -> Double
+pub fn envelope_gain_sample(Float, Float, Float) -> Float
 
 pub fn[T : FilterSym] exit_deliverable() -> T
 
@@ -104,17 +104,17 @@ pub fn Adsr::tick(Self) -> Double
 pub struct AudioBuffer {
   // private fields
 }
-pub fn AudioBuffer::AudioBuffer(FixedArray[Double]) -> Self
-pub fn AudioBuffer::adopt(FixedArray[Double]) -> Self
+pub fn AudioBuffer::AudioBuffer(FixedArray[Float]) -> Self
+pub fn AudioBuffer::adopt(FixedArray[Float]) -> Self
 #alias(every)
-pub fn AudioBuffer::all(Self, (Double) -> Bool raise?) -> Bool raise?
+pub fn AudioBuffer::all(Self, (Float) -> Bool raise?) -> Bool raise?
 #alias(exists)
-pub fn AudioBuffer::any(Self, (Double) -> Bool raise?) -> Bool raise?
-pub fn AudioBuffer::fill(Self, Double) -> Unit
-pub fn AudioBuffer::filled(Int32, init? : Double) -> Self
-pub fn AudioBuffer::get(Self, Int32) -> Double
+pub fn AudioBuffer::any(Self, (Float) -> Bool raise?) -> Bool raise?
+pub fn AudioBuffer::fill(Self, Float) -> Unit
+pub fn AudioBuffer::filled(Int32, init? : Float) -> Self
+pub fn AudioBuffer::get(Self, Int32) -> Float
 pub fn AudioBuffer::length(Self) -> Int32
-pub fn AudioBuffer::set(Self, Int32, Double) -> Unit
+pub fn AudioBuffer::set(Self, Int32, Float) -> Unit
 pub fn AudioBuffer::view(Self) -> BufferView
 
 pub struct BandLimitedOscillator {
@@ -150,6 +150,7 @@ pub fn Biquad::copy_state_from(Self, Self) -> Unit
 pub fn Biquad::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Biquad::reset(Self) -> Unit
 pub fn Biquad::tick(Self, Double) -> Double
+pub fn Biquad::tick_float(Self, Float) -> Float
 pub fn Biquad::update(Self, BiquadMode, CutoffFrequency, QFactor) -> Unit
 
 #derive(Eq)
@@ -164,9 +165,9 @@ pub fn BiquadMode::not_equal(Self, Self) -> Bool
 pub struct BufferView {
   // private fields
 }
-pub fn BufferView::all(Self, (Double) -> Bool raise?) -> Bool raise?
-pub fn BufferView::any(Self, (Double) -> Bool raise?) -> Bool raise?
-pub fn BufferView::get(Self, Int32) -> Double
+pub fn BufferView::all(Self, (Float) -> Bool raise?) -> Bool raise?
+pub fn BufferView::any(Self, (Float) -> Bool raise?) -> Bool raise?
+pub fn BufferView::get(Self, Int32) -> Float
 pub fn BufferView::length(Self) -> Int32
 
 pub struct CutoffFrequency {
@@ -207,7 +208,7 @@ pub struct DspContext {
 }
 pub fn DspContext::DspContext(sample_rate~ : SampleRate, block_size~ : Int32, samples? : SampleStore) -> Self raise DspValueError
 pub fn DspContext::block_size(Self) -> Int32
-pub fn DspContext::make_buffer(Self, init? : Double) -> AudioBuffer
+pub fn DspContext::make_buffer(Self, init? : Float) -> AudioBuffer
 pub fn DspContext::sample_rate(Self) -> SampleRate
 pub fn DspContext::samples(Self) -> SampleStore
 pub fn DspContext::shorter_blocks(Self) -> FixedArray[Self]

@@ -129,7 +129,7 @@ test "Pause freezes voices effects and transport exactly" {
     for _ in 0..<40 {
       render_blocks(player, 1)
       for i in 0..<128 {
-        samples.push(out_left.get(i))
+        samples.push(out_left.get(i).to_double())
       }
     }
     samples

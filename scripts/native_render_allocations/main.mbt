@@ -211,7 +211,7 @@ fn probe_bandlimited_osc() -> Double {
         )
     }
     for i in 0..<output.length() {
-      sum = sum + output.get(i)
+      sum = sum + output.get(i).to_double()
     }
     if block % 16 == 8 {
       backup.copy_state_from(osc)
@@ -245,8 +245,8 @@ fn probe_fractional_delay() -> Double {
   for block in 0..<120 {
     for i in 0..<buffer.length() {
       let x = ((block * 13 + i) % 31).to_double() * 0.03 - 0.45
-      buffer.set(i, x)
-      mod_delays.set(i, 0.25 + (i % 40).to_double() * 0.75)
+      buffer.set(i, Float::from_double(x))
+      mod_delays.set(i, 0.25 + Float::from_int(i % 40) * 0.75)
     }
     let tap = delay.read(1.5 + (block % 20).to_double() * 0.5)
     delay.write(tap * 0.5 + 0.1)
@@ -261,7 +261,7 @@ fn probe_fractional_delay() -> Double {
       delay.process_modulated(ctx, buffer, mod_delays.view())
     }
     for i in 0..<buffer.length() {
-      sum = sum + buffer.get(i)
+      sum = sum + buffer.get(i).to_double()
     }
     if block % 12 == 6 {
       delay.set_delay_samples(alt_delay)

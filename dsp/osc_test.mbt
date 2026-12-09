@@ -82,7 +82,7 @@ test "oscillator tick matches process output" {
       waveform=@dsp.Waveform::Sine,
       step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0)),
     )
-    assert_true((buf.get(i) - sample).abs() < 0.000001)
+    assert_true((buf.get(i) - Float::from_double(sample)).abs() < 0.000001)
   }
 }
 
