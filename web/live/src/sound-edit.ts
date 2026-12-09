@@ -10,17 +10,8 @@ export type SoundEditSite =
 export type SoundTarget = Readonly<{
   from: number;
   to: number;
-  kind: "note" | "chord";
-  label: string;
   site: SoundEditSite;
 }>;
-
-function parentNamed(node: SyntaxNode, name: string): SyntaxNode | null {
-  for (let parent = node.parent; parent; parent = parent.parent) {
-    if (parent.name === name) return parent;
-  }
-  return null;
-}
 
 function hasSyntaxError(node: SyntaxNode): boolean {
   if (node.type.isError) return true;
@@ -84,17 +75,7 @@ export function findSoundTarget(state: EditorState, tree: Tree): SoundTarget | n
         if (parsed) site = parsed;
       }
 
-      const bindingNode = parentNamed(ref.node, "Binding");
-      const bindingName = bindingNode?.getChild("BindingName");
-      const label = bindingName ? source.slice(bindingName.from, bindingName.to) : `${callName}(…)`;
-
-      targets.push({
-        from: ref.node.from,
-        to: ref.node.to,
-        kind: callName,
-        label,
-        site,
-      });
+      targets.push({ from: ref.node.from, to: ref.node.to, site });
     },
   });
 

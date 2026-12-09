@@ -7,8 +7,10 @@ import { applySoundEdit, findSoundTarget } from "./sound-edit";
 import {
   beginAudition,
   clearAudition,
+  clearError,
   createBrowserModel,
   endAudition,
+  failAudition,
   nextNavigationSound,
   parseNavigationKey,
   projectSoundRows,
@@ -67,85 +69,22 @@ export function mountSoundBrowser(
     catalog,
     findSoundTarget(view.state, syntaxTree(view.state)),
   );
-  const tabButtons = new Map<FilterTab, HTMLButtonElement>();
-  const rows = new Map<string, SoundRowDom>();
-
-  function setError(message: string): void {
-    host.error.textContent = message;
-    host.error.hidden = message.length === 0;
-  }
-
-  function render(): void {
-    const target = model.target;
-    for (const rowView of projectSoundRows(model)) {
-      const dom = rows.get(rowView.sound.name);
-      if (!dom) continue;
-      dom.row.hidden = !rowView.visible;
-      dom.row.classList.toggle("is-selected", rowView.selected);
-      dom.previewBtn.classList.toggle("is-previewing", rowView.previewing);
-      dom.previewBtn.setAttribute("aria-pressed", String(rowView.previewing));
-
-      if (dom.kind === "applicable") {
-        if (target) {
-          dom.applyBtn.disabled = false;
-          dom.applyBtn.setAttribute("aria-pressed", String(rowView.applied));
-          dom.applyBtn.onclick = () => {
-            setError("");
-            dispatchPatternEdit(view, applySoundEdit(target, dom.sound.name));
-            model = setTarget(model, findSoundTarget(view.state, syntaxTree(view.state)));
-            render();
-          };
-        } else {
-          dom.applyBtn.disabled = true;
-          dom.applyBtn.setAttribute("aria-pressed", "false");
-          dom.applyBtn.onclick = null;
-        }
-      }
-    }
-  }
 
   function runAudition(sound: CatalogSound): void {
-    setError("");
-    model = beginAudition(model, sound.name);
+    model = beginAudition(model, sound);
     render();
     void auditioner.audition(sound.audition, () => {
-      model = endAudition(model, sound.name);
+      model = endAudition(model, sound);
       render();
     }).catch(error => {
-      if (model.previewingName === sound.name) {
-        model = endAudition(model, sound.name);
-        render();
-        setError(error instanceof Error ? error.message : String(error));
-      }
+      model = failAudition(model, sound, error instanceof Error ? error.message : String(error));
+      render();
     });
-  }
-
-  function buildTabs(): void {
-    host.tabs.replaceChildren();
-    tabButtons.clear();
-    for (const tab of TABS) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.setAttribute("role", "tab");
-      btn.className = "sound-tab";
-      btn.textContent = tab.label;
-      btn.setAttribute("aria-selected", String(tab.id === model.filter));
-      btn.addEventListener("click", () => {
-        model = selectFilter(model, tab.id);
-        for (const [id, button] of tabButtons) {
-          button.setAttribute("aria-selected", String(id === model.filter));
-        }
-        render();
-      });
-      tabButtons.set(tab.id, btn);
-      host.tabs.append(btn);
-    }
   }
 
   function buildRowDom(sound: CatalogSound): SoundRowDom {
     const row = document.createElement("li");
     row.className = "sound-row";
-    row.dataset.category = sound.category;
     row.dataset.sound = sound.name;
 
     const previewBtn = document.createElement("button");
@@ -177,6 +116,12 @@ export function mountSoundBrowser(
       applyBtn.textContent = "Use";
       applyBtn.setAttribute("aria-label", `Use ${sound.name}`);
       applyBtn.setAttribute("aria-pressed", "false");
+      applyBtn.addEventListener("click", () => {
+        if (!model.target) return;
+        dispatchPatternEdit(view, applySoundEdit(model.target, sound.name));
+        model = clearError(setTarget(model, findSoundTarget(view.state, syntaxTree(view.state))));
+        render();
+      });
       row.append(previewBtn, applyBtn);
       return { kind: "applicable", sound, row, previewBtn, applyBtn };
     }
@@ -185,27 +130,61 @@ export function mountSoundBrowser(
     return { kind: "preview-only", sound, row, previewBtn };
   }
 
+  const rows: readonly SoundRowDom[] = catalog.sounds.map(buildRowDom);
+  host.list.replaceChildren(...rows.map(dom => dom.row));
+
+  const tabs = TABS.map(tab => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "tab");
+    button.className = "sound-tab";
+    button.textContent = tab.label;
+    button.addEventListener("click", () => {
+      model = selectFilter(model, tab.id);
+      render();
+    });
+    return { id: tab.id, button };
+  });
+  host.tabs.replaceChildren(...tabs.map(tab => tab.button));
+
+  function render(): void {
+    for (const tab of tabs) {
+      tab.button.setAttribute("aria-selected", String(tab.id === model.filter));
+    }
+    host.error.textContent = model.error ?? "";
+    host.error.hidden = model.error === null;
+
+    const hasTarget = model.target !== null;
+    const rowViews = projectSoundRows(model);
+    for (let i = 0; i < rows.length; i++) {
+      const dom = rows[i];
+      const rowView = rowViews[i];
+      dom.row.hidden = !rowView.visible;
+      dom.row.classList.toggle("is-selected", rowView.selected);
+      dom.previewBtn.classList.toggle("is-previewing", rowView.previewing);
+      dom.previewBtn.setAttribute("aria-pressed", String(rowView.previewing));
+
+      if (dom.kind === "applicable") {
+        dom.applyBtn.disabled = !hasTarget;
+        dom.applyBtn.setAttribute("aria-pressed", String(hasTarget && rowView.applied));
+      }
+    }
+  }
+
   function onListKeydown(event: KeyboardEvent): void {
     const key = parseNavigationKey(event.key);
     if (!key) return;
     const focusedRow = (event.target as Element | null)?.closest(".sound-row");
-    const focusedName = focusedRow instanceof HTMLElement ? (focusedRow.dataset.sound ?? null) : null;
-    const sound = nextNavigationSound(model, key, focusedName);
+    const focusedSound = rows.find(dom => dom.row === focusedRow)?.sound ?? null;
+    const sound = nextNavigationSound(model, key, focusedSound);
     if (!sound) return;
 
     event.preventDefault();
-    rows.get(sound.name)?.previewBtn.focus();
+    rows[catalog.sounds.indexOf(sound)].previewBtn.focus();
     runAudition(sound);
   }
 
-  host.list.replaceChildren();
-  for (const sound of catalog.sounds) {
-    const dom = buildRowDom(sound);
-    rows.set(sound.name, dom);
-    host.list.append(dom.row);
-  }
   host.list.addEventListener("keydown", onListKeydown);
-  buildTabs();
   render();
 
   return {

@@ -31,6 +31,11 @@ export function createSideDrawerGroup() {
     collapsedClass: string,
     hooks?: DrawerHooks,
   ): SideDrawer {
+    function showDialog(): void {
+      if (host.narrow.matches) host.dialog.showModal();
+      else host.dialog.show();
+    }
+
     function open(): void {
       for (const other of members) {
         if (other !== drawer && other.isOpen()) other.close({ restoreFocus: false });
@@ -39,8 +44,7 @@ export function createSideDrawerGroup() {
       host.dialog.inert = false;
       host.toggle.setAttribute("aria-expanded", "true");
       if (!host.dialog.open) {
-        if (host.narrow.matches) host.dialog.showModal();
-        else host.dialog.show();
+        showDialog();
         hooks?.onOpen?.();
       }
     }
@@ -66,7 +70,7 @@ export function createSideDrawerGroup() {
     const onNarrowChange = () => {
       if (!host.dialog.open) return;
       host.dialog.close();
-      open();
+      showDialog();
     };
 
     host.toggle.addEventListener("click", onToggleClick);

@@ -9,6 +9,7 @@ import {
   clearAudition,
   createBrowserModel,
   endAudition,
+  failAudition,
   nextNavigationSound,
   projectSoundRows,
   selectFilter,
@@ -115,8 +116,13 @@ test("parseSoundCatalog resolves audition plans and applicability from vocabular
   });
 });
 
-test("sound-browser-model transitions filter, selection, preview, and keyboard navigation purely", () => {
+test("sound-browser-model transitions filter, selection, preview, error, and keyboard navigation purely", () => {
   const catalog = parseSoundCatalog(TEST_VOCAB);
+  const soundByName = (name: string) => catalog.sounds.find(s => s.name === name)!;
+  const piano = soundByName("piano_c4");
+  const ping = soundByName("ping");
+  const burst = soundByName("burst");
+
   const state = stateAt('note("|C4")');
   const target = findSoundTarget(state, parser.parse(state.doc.toString()));
   let model = createBrowserModel(catalog, target);
@@ -131,16 +137,21 @@ test("sound-browser-model transitions filter, selection, preview, and keyboard n
   const visible = projectSoundRows(model).filter(r => r.visible).map(r => r.sound.name);
   expect(visible).toEqual(["piano_c4", "ping", "burst"]);
 
-  expect(nextNavigationSound(model, "ArrowDown", null)?.name).toBe("piano_c4");
-  expect(nextNavigationSound(model, "ArrowDown", "piano_c4")?.name).toBe("ping");
-  expect(nextNavigationSound(model, "End", "ping")?.name).toBe("burst");
-  expect(nextNavigationSound(model, "ArrowUp", "burst")?.name).toBe("ping");
+  expect(nextNavigationSound(model, "ArrowDown", null)).toBe(piano);
+  expect(nextNavigationSound(model, "ArrowDown", piano)).toBe(ping);
+  expect(nextNavigationSound(model, "End", ping)).toBe(burst);
+  expect(nextNavigationSound(model, "ArrowUp", burst)).toBe(ping);
 
-  // Stale endAudition for a previous sound does not clear a newer preview.
-  model = beginAudition(model, "burst");
-  expect(endAudition(model, "ping").previewingName).toBe("burst");
-  expect(endAudition(model, "burst").previewingName).toBeNull();
-  expect(clearAudition(model)).toMatchObject({ selectedName: null, previewingName: null });
+  // Stale endAudition or failAudition for a previous sound does not disturb a newer preview.
+  model = beginAudition(model, burst);
+  expect(endAudition(model, ping).audition).toEqual({ kind: "previewing", sound: burst });
+  expect(failAudition(model, ping, "stale error")).toBe(model);
+  expect(endAudition(model, burst).audition).toEqual({ kind: "selected", sound: burst });
+  expect(failAudition(model, burst, "decode failed")).toMatchObject({
+    audition: { kind: "selected", sound: burst },
+    error: "decode failed",
+  });
+  expect(clearAudition(model)).toMatchObject({ audition: { kind: "idle" }, error: null });
 });
 
 test("sound browser lists voices, samples, and drums, applies .s(), and Undo restores the score", async ({ page }) => {

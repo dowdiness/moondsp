@@ -4,12 +4,21 @@ import { targetSoundName, type SoundTarget } from "./sound-edit";
 export type FilterTab = "all" | SoundCategory;
 export type NavigationKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
 
+/**
+ * Selection and preview lifecycle. Encoding these as one discriminated union
+ * makes impossible states (such as previewing without selection) unrepresentable.
+ */
+export type AuditionState =
+  | Readonly<{ kind: "idle" }>
+  | Readonly<{ kind: "selected"; sound: CatalogSound }>
+  | Readonly<{ kind: "previewing"; sound: CatalogSound }>;
+
 export type SoundBrowserModel = Readonly<{
   catalog: SoundCatalog;
   filter: FilterTab;
-  selectedName: string | null;
-  previewingName: string | null;
+  audition: AuditionState;
   target: SoundTarget | null;
+  error: string | null;
 }>;
 
 export type SoundRowView = Readonly<{
@@ -27,9 +36,9 @@ export function createBrowserModel(
   return {
     catalog,
     filter: "all",
-    selectedName: null,
-    previewingName: null,
+    audition: { kind: "idle" },
     target,
+    error: null,
   };
 }
 
@@ -41,16 +50,30 @@ export function setTarget(model: SoundBrowserModel, target: SoundTarget | null):
   return { ...model, target };
 }
 
-export function beginAudition(model: SoundBrowserModel, name: string): SoundBrowserModel {
-  return { ...model, selectedName: name, previewingName: name };
+export function clearError(model: SoundBrowserModel): SoundBrowserModel {
+  return model.error === null ? model : { ...model, error: null };
 }
 
-export function endAudition(model: SoundBrowserModel, name: string): SoundBrowserModel {
-  return model.previewingName === name ? { ...model, previewingName: null } : model;
+export function beginAudition(model: SoundBrowserModel, sound: CatalogSound): SoundBrowserModel {
+  return { ...model, audition: { kind: "previewing", sound }, error: null };
+}
+
+export function endAudition(model: SoundBrowserModel, sound: CatalogSound): SoundBrowserModel {
+  if (model.audition.kind !== "previewing" || model.audition.sound !== sound) return model;
+  return { ...model, audition: { kind: "selected", sound } };
+}
+
+export function failAudition(
+  model: SoundBrowserModel,
+  sound: CatalogSound,
+  message: string,
+): SoundBrowserModel {
+  if (model.audition.kind !== "previewing" || model.audition.sound !== sound) return model;
+  return { ...model, audition: { kind: "selected", sound }, error: message };
 }
 
 export function clearAudition(model: SoundBrowserModel): SoundBrowserModel {
-  return { ...model, selectedName: null, previewingName: null };
+  return { ...model, audition: { kind: "idle" }, error: null };
 }
 
 export function visibleSounds(model: SoundBrowserModel): readonly CatalogSound[] {
@@ -73,12 +96,12 @@ export function parseNavigationKey(key: string): NavigationKey | null {
 export function nextNavigationSound(
   model: SoundBrowserModel,
   key: NavigationKey,
-  focusedName: string | null,
+  focusedSound: CatalogSound | null,
 ): CatalogSound | null {
   const visible = visibleSounds(model);
   if (visible.length === 0) return null;
 
-  const index = focusedName ? visible.findIndex(sound => sound.name === focusedName) : -1;
+  const index = focusedSound ? visible.indexOf(focusedSound) : -1;
   switch (key) {
     case "Home":
       return visible[0];
@@ -99,8 +122,8 @@ export function projectSoundRows(model: SoundBrowserModel): readonly SoundRowVie
   return model.catalog.sounds.map(sound => ({
     sound,
     visible: model.filter === "all" || sound.category === model.filter,
-    selected: sound.name === model.selectedName,
-    previewing: sound.name === model.previewingName,
+    selected: model.audition.kind !== "idle" && model.audition.sound === sound,
+    previewing: model.audition.kind === "previewing" && model.audition.sound === sound,
     applied: sound.kind === "applicable" && activeSound !== null && sound.name === activeSound,
   }));
 }
