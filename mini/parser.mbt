@@ -546,7 +546,11 @@ fn Parser::parse_bindings(
     let name_span = self.last_binding_span
     self.skip_whitespace()
     self.expect_char(';')
-    self.bindings[name] = { body: compile_score(syntax, builder), name_span, }
+    let body = compile_score(syntax, builder)
+    if builder.layer is AwaitingDeclaration(target) && name == target {
+      builder.layer = ThroughDeclaration(Set::from_iter(self.bindings.keys()))
+    }
+    self.bindings[name] = { body, name_span, }
     self.declarations.push({
       name,
       body: SourceRange({ start: body_start, end: body_end, }),

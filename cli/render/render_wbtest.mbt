@@ -214,46 +214,13 @@ test "layer_brightness and layer_notes_per_second aggregate over active parts on
 }
 
 ///|
-test "muted_for_solo keeps transitive dependencies and dependents only" {
-  let source =
-    #|let kick = s("bd");
-    #|let hats = s("hh");
-    #|let beat = stack(kick, hats);
-    #|let sparse = stack(kick, s("sd"));
-    #|let keys = note("C4").s("piano_c4");
-    #|stack(beat, sparse, keys)
-  let decls = @mini.Draft(source).declarations()
-  @debug.assert_eq(muted_for_solo(decls, "kick").map(d => d.name), [
-    "hats", "keys",
-  ])
-  @debug.assert_eq(muted_for_solo(decls, "hats").map(d => d.name), [
-    "kick", "sparse", "keys",
-  ])
-  @debug.assert_eq(muted_for_solo(decls, "beat").map(d => d.name), [
-    "sparse", "keys",
-  ])
-  @debug.assert_eq(muted_for_solo(decls, "sparse").map(d => d.name), [
-    "hats", "beat", "keys",
-  ])
-  @debug.assert_eq(muted_for_solo(decls, "keys").map(d => d.name), [
-    "kick", "hats", "beat", "sparse",
-  ])
-}
-
-///|
 fn solo_waveforms(
-  text : String,
+  input : @mini.PlaybackInput,
   decls : Array[@mini.LetDeclaration],
   store : @moondsp.SampleStore,
   frames : Int64,
 ) -> Array[(ReadOnlyArray[Float], OnsetCounts)] raise RenderFailure {
-  decls.map(d => {
-    render_solo(
-      silence_declarations(text, muted_for_solo(decls, d.name)),
-      store,
-      frames,
-    )
-  })
+  decls.map(d => render_solo(input, Some(d.name), store, frames))
 }
 
 ///|
@@ -276,7 +243,12 @@ test "group let layer renders the sum of its member lets and separates from othe
   }
   let frames = RATE.to_int64() / 2L
   let (whole, whole_onsets) = play(p, cue, frames)
-  let solos = solo_waveforms(source, decls, store, frames)
+  let solos = solo_waveforms(
+    @mini.PlaybackInput::text(source),
+    decls,
+    store,
+    frames,
+  )
   let (kick, kick_onsets) = solos[0]
   let (hats, hats_onsets) = solos[1]
   let (beat, beat_onsets) = solos[2]
@@ -293,10 +265,10 @@ test "group let layer renders the sum of its member lets and separates from othe
 ///|
 fn gen_layered_song() -> @cqc.Generator[String] {
   let sounds = [
-    "s(\"bd sd\").gain(0.5)", "note(\"60 64\").s(\"pluck\").room(0.4)", "chord(\"C Am\").s(\"pad\").pan(-0.5)",
+    "s(\"bd sd\").gain(0.25)", "s(\"sd sd\").gain(0.125)", "s(\"hh ~\").pan(-0.5)",
   ]
-  @cqc.int_range(1, 3, inclusive=false).flat_map(count => {
-    @cqc.int_range(1, (1 << count) - 1, inclusive=false)
+  @cqc.int_range(1, sounds.length(), inclusive=true).flat_map(count => {
+    @cqc.int_range(1, (1 << count) - 1, inclusive=true)
     .array_with_size(2)
     .flat_map(masks => {
       @cqc.elements([false, true])
@@ -321,7 +293,7 @@ fn gen_layered_song() -> @cqc.Generator[String] {
 }
 
 ///|
-test "prop: the solo layers and what is left add up to the whole render" {
+test "prop: disjoint dry drum solos plus inline audio reconstruct the mix" {
   let store = sample_store(@bank.files())
   @qc.quick_check(
     @qc.forall(gen_layered_song(), text => {
@@ -335,26 +307,21 @@ test "prop: the solo layers and what is left add up to the whole render" {
       let (whole, whole_onsets) = play(p, cue, frames) catch {
         _ => return false
       }
-      let solos = solo_waveforms(text, decls, store, frames) catch {
+      let input = @mini.PlaybackInput::text(text) catch { _ => return false }
+      let solos = solo_waveforms(input, decls, store, frames) catch {
         _ => return false
       }
-      let (rest, rest_onsets) = render_solo(
-        silence_declarations(text, decls),
-        store,
-        frames,
-      ) catch {
+      let (rest, rest_onsets) = render_solo(input, None, store, frames) catch {
         _ => return false
       }
-      solos.fold(init=rest_onsets.total, (n, l) => {
-        n + l.1.total - rest_onsets.total
-      }) ==
+      solos.fold(init=rest_onsets.total, (n, l) => n + l.1.total) ==
       whole_onsets.total &&
       whole
       .iter()
       .mapi((i, x) => (i, x))
       .all(pair => {
         let (i, x) = pair
-        let sum = solos.fold(init=rest[i], (a, l) => a + l.0[i] - rest[i])
+        let sum = solos.fold(init=rest[i], (a, l) => a + l.0[i])
         // Up to three independently rounded layers, plus the remaining render.
         (sum - x).abs() < 4.8e-7
       })

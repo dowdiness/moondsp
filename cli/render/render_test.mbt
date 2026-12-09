@@ -357,16 +357,24 @@ test "prop: layer reports match independent solo songs without changing the mix"
       }
       for inline in [false, true] {
         let extra = if inline { "s(\"hh\").gain(0.00001)" } else { "silence()" }
-        let mix = "let kick = \{drum};\nlet muted = silence();\n" +
-          song("kick", "stack(muted,\{extra})")
+        let group = "stack(\{drum},s(\"sd\"))"
+        let mix = "let kick = \{drum};\nlet beat = stack(kick,s(\"sd\"));\nlet muted = silence();\n" +
+          song(
+            "stack(beat.gain(0.25),beat.gain(0.125))",
+            "stack(kick,muted,\{extra})",
+          )
         let report = rendered(mix, bank, layers=true)
         let plain = rendered(mix, bank)
         assert_eq(report.samples[:], plain.samples[:])
         @debug.assert_eq(report.stats, plain.stats)
         @debug.assert_eq(report.sections, plain.sections)
         let solos = [
-          ("kick", song(drum, extra)),
-          ("muted", song("silence()", extra)),
+          ("kick", song("stack(\{drum}.gain(0.25),\{drum}.gain(0.125))", drum)),
+          (
+            "beat",
+            song("stack(\{group}.gain(0.25),\{group}.gain(0.125))", "silence()"),
+          ),
+          ("muted", song("silence()", "silence()")),
         ]
         if inline {
           solos.push(("(rest)", song("silence()", extra)))

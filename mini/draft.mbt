@@ -641,6 +641,19 @@ pub fn PlaybackInput::playable_within(
 }
 
 ///|
+pub fn PlaybackInput::solo_within(
+  self : PlaybackInput,
+  name : String?,
+  window : @pattern.QueryWindow,
+) -> Playable raise SourceProblem {
+  let layer : LayerSelection = match name {
+    None => Inline
+    Some(name) => AwaitingDeclaration(name)
+  }
+  parse_tracked_source(self.input, self.sources, layer~).admit(window).playable
+}
+
+///|
 /// What an admitted input plays: a pattern looping forever, or a song of
 /// tracked sections and whether it repeats.
 pub enum AdmittedMaterial {

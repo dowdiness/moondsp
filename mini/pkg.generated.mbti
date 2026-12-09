@@ -247,6 +247,7 @@ pub fn PlaybackInput::decode_wire(String) -> Result[Self, String]
 pub fn PlaybackInput::encode_wire(Self) -> String
 pub fn PlaybackInput::lower(Self) -> CompiledMaterial raise SourceProblem
 pub fn PlaybackInput::playable_within(Self, @pattern.QueryWindow) -> Playable raise SourceProblem
+pub fn PlaybackInput::solo_within(Self, String?, @pattern.QueryWindow) -> Playable raise SourceProblem
 pub fn PlaybackInput::text(String) -> Self raise DraftEditError
 
 pub enum Position {

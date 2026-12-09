@@ -2,6 +2,7 @@
 pub struct MiniDocBuilder {
   priv counters : Map[String, Int32]
   priv origins : SourceMap?
+  priv mut layer : LayerSelection
   priv source_atom_by_graph_id : Map[String, @identity.SourceAtomId]
   /// Musical content by node ID. Unlike IDs it omits occurrences and binding
   /// names, so equal expressions get equal content wherever they are written.
@@ -77,10 +78,12 @@ fn mini_doc_id_fragment(value : String) -> String {
 ///|
 fn MiniDocBuilder::MiniDocBuilder(
   origins~ : SourceMap? = None,
+  layer~ : LayerSelection = Whole,
 ) -> MiniDocBuilder {
   {
     counters: Map([]),
     origins,
+    layer,
     source_atom_by_graph_id: Map([]),
     contents: Map([]),
   }

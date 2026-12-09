@@ -59,3 +59,59 @@ test "the editor refuses what cannot loop, as compiling it does, and inspecting 
     max_success=300,
   )
 }
+
+///|
+test "prop: a loop solo keeps the full loop's selected onsets across cycles" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
+  @qc.quick_check_fn_error(
+    fn(seed : UInt32) raise {
+      let hits = 2 + (seed % 5).reinterpret_as_int()
+      let every = 2 + (seed / 5 % 3).reinterpret_as_int()
+      let slow = 1 + (seed / 15 % 3).reinterpret_as_int()
+      let start = (seed / 45 % 7).reinterpret_as_int()
+      let phrase = "s(\"bd*\{hits} ~ sd\")"
+      let source = "let beat = \{phrase}; stack(\{phrase}, beat.rev()).degradeBy(0.35).every(\{every},rev).slow(\{slow})"
+      let input = @mini.PlaybackInput::text(source)
+      let arc = @pattern.TimeSpan(
+        @time.Rational::from_int(start),
+        @time.Rational::from_int(start + 16),
+      )
+      fn onsets(
+        playable : @mini.Playable,
+        named_only : Bool,
+      ) -> Array[(@time.Rational, @score.ScoreEvent)] raise {
+        guard playable.material() is Loop(loop_) else {
+          fail("expected a loop")
+        }
+        let pb = loop_.playback()
+        let result = []
+        for i in 0..<pb.entries().length() {
+          let _ = pb.query_for_entry(i, arc, at=@pattern.Placement(), (
+            event,
+            _,
+            _,
+            origin,
+          ) => {
+            if (!named_only || !origin.bindings().is_empty()) &&
+              event.whole is Some(whole) &&
+              arc.contains(whole.begin) {
+              result.push((whole.begin, event.value))
+            }
+          })
+        }
+        result
+      }
+      let expected = onsets(input.playable_within(window), true)
+      let actual = onsets(input.solo_within(Some("beat"), window), false)
+      assert_false(expected.is_empty())
+      for onset in actual {
+        guard expected.search(onset) is Some(i) else {
+          fail("unexpected onset: \{@debug.to_string(onset)}")
+        }
+        ignore(expected.remove(i))
+      }
+      @debug.assert_eq(expected, [])
+    },
+    max_success=50,
+  )
+}
