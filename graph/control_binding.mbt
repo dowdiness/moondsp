@@ -32,36 +32,6 @@ fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
 }
 
 ///|
-fn ControlUnit::signal_default(
-  self : ControlUnit,
-  value : Double,
-  scale : Double,
-) -> Double? {
-  let prepared = Float::from_double(value)
-  let replays = score => {
-    @dsp.is_finite(score) &&
-    Float::from_double(self.convert(score) * scale).reinterpret_as_int() ==
-    prepared.reinterpret_as_int()
-  }
-  let authored = self.invert(value / scale)
-  if replays(authored) {
-    return Some(authored)
-  }
-  let center = self.invert(prepared.to_double() / scale)
-  if replays(center) {
-    return Some(center)
-  }
-  let bits = authored.reinterpret_as_uint64()
-  for neighbor_bits in [bits + 1UL, bits - 1UL] {
-    let neighbor = neighbor_bits.reinterpret_as_double()
-    if replays(neighbor) {
-      return Some(neighbor)
-    }
-  }
-  None
-}
-
-///|
 /// What a bound key sets. A graph parameter takes the score value through
 /// `unit`, times `scale`, so one key can drive several parameters at fixed
 /// ratios: a detuned oscillator takes the pitch in Hz at scale
@@ -423,10 +393,16 @@ pub fn[K : Eq] BoundTemplate::of(
           raise OrphanBinding(i, node)
         }
         let value = @model.param_value(template_node, param).unwrap()
-        let default = if domain is FiniteSignal {
-          unit.signal_default(value, scale)
+        let score = unit.invert(value / scale)
+        let default = if domain is FiniteSignal &&
+          (
+            !score.is_finite() ||
+            Float::from_double(unit.convert(score) * scale).reinterpret_as_int() !=
+            Float::from_double(value).reinterpret_as_int()
+          ) {
+          None
         } else {
-          Some(unit.invert(value / scale))
+          Some(score)
         }
         (
           Graph({ raw: { live, name: node, param, domain, }, }, unit~, scale~),
