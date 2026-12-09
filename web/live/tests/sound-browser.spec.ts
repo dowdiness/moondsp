@@ -48,6 +48,8 @@ test("previewScoreFor builds valid preview scores for voices, samples, and drums
   expect(previewScoreFor({ name: "bass", category: "instrument" })).toBe('bpm(120); note("C2").s("bass").gate(0.45)');
   expect(previewScoreFor({ name: "pad", category: "instrument" })).toBe('bpm(120); note("C4").s("pad").gate(0.55)');
   expect(previewScoreFor({ name: "bd", category: "drum" })).toBe('bpm(120); s("bd")');
+  expect(previewScoreFor({ name: "ping", category: "sample" })).toBe('bpm(120); s("ping")');
+  expect(previewScoreFor({ name: "burst", category: "sample" })).toBe('bpm(120); s("burst")');
 });
 
 test("sound browser lists voices, samples, and drums, applies .s(), and Undo restores the score", async ({ page }) => {
@@ -90,9 +92,11 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
   await page.locator("#undo").click();
   await expect.poll(() => readCode(page)).toBe('bpm(120);\nnote("C4 E4 G4").gain(0.7)');
 
-  // Previewing a built-in voice and a sample produces no error banner.
-  await drawer.getByRole("button", { name: "Preview pluck" }).click();
-  await expect(page.locator("#sound-browser-error")).toBeHidden();
-  await drawer.getByRole("button", { name: "Preview piano_c4" }).click();
-  await expect(page.locator("#sound-browser-error")).toBeHidden();
+  // Previewing a built-in voice, procedural samples (ping/burst), and a FLAC sample produces no error banner.
+  for (const name of ["pluck", "ping", "burst", "piano_c4"]) {
+    const btn = drawer.getByRole("button", { name: `Preview ${name}` });
+    await btn.click();
+    await expect(btn).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#sound-browser-error")).toBeHidden();
+  }
 });

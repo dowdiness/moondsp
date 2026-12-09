@@ -23,9 +23,14 @@ type WasmPreviewExports = {
   scheduler_right_sample(index: number): number;
 };
 
+/** Built-in samples generated inside `init_sample_store` rather than served as FLAC files. */
+const PROCEDURAL_SAMPLES: ReadonlySet<string> = new Set(["ping", "burst"]);
+
 /** Build a short, single-event score that showcases `sound` at a musical pitch. */
 export function previewScoreFor(sound: AuditionSound): string {
-  if (sound.category === "drum") return `bpm(120); s("${sound.name}")`;
+  if (sound.category === "drum" || (sound.category === "sample" && PROCEDURAL_SAMPLES.has(sound.name))) {
+    return `bpm(120); s("${sound.name}")`;
+  }
   const pitch = sound.name === "bass" ? "C2" : "C4";
   const gate = sound.name === "pad" ? 0.55 : 0.45;
   if (sound.name === "triangle") return `bpm(120); note("${pitch}").gate(${gate})`;
@@ -99,7 +104,7 @@ export class SoundAuditioner {
     if (cached) return cached;
 
     let buffer: AudioBuffer;
-    if (sound.category === "sample") {
+    if (sound.category === "sample" && !PROCEDURAL_SAMPLES.has(sound.name)) {
       const url = `/samples/vcsl/${sound.name}.flac`;
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Could not load sample ${sound.name} (${response.status})`);
