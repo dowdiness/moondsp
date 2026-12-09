@@ -21,7 +21,6 @@ export type AuditionRenderRequest = Readonly<{
   wasmModule: WebAssembly.Module;
   sampleRate: number;
   wire: string;
-  cacheKey: string;
 }>;
 
 export type AuditionRenderResponse =
@@ -52,7 +51,7 @@ function renderPreview(request: AuditionRenderRequest): { left: Float32Array; ri
     wasm.push_playback_char(request.wire.charCodeAt(i));
   }
   if (wasm.player_restart_input() !== 0) {
-    throw new Error(`Could not prepare preview for ${request.cacheKey}`);
+    throw new Error("Could not prepare preview");
   }
   wasm.player_play();
 

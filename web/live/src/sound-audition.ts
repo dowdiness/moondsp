@@ -21,8 +21,10 @@ type AuditionerPhase =
   | ReadyState
   | { kind: "disposed" };
 
+type StereoSamples = Readonly<{ left: Float32Array; right: Float32Array }>;
+
 type PendingRender = Readonly<{
-  resolve: (stereo: { left: Float32Array; right: Float32Array }) => void;
+  resolve: (stereo: StereoSamples | null) => void;
   reject: (error: Error) => void;
 }>;
 
@@ -56,6 +58,11 @@ export class SoundAuditioner {
     }
   }
 
+  private cancelAllPending(): void {
+    for (const pending of this.pendingRenders.values()) pending.resolve(null);
+    this.pendingRenders.clear();
+  }
+
   private rejectAllPending(error: Error): void {
     for (const pending of this.pendingRenders.values()) pending.reject(error);
     this.pendingRenders.clear();
@@ -84,32 +91,32 @@ export class SoundAuditioner {
   private async renderSynthesized(
     ctx: AudioContext,
     plan: Extract<AuditionPlan, { kind: "synthesized" }>,
-  ): Promise<AudioBuffer> {
+  ): Promise<AudioBuffer | null> {
     const wasmModule = await loadWasmModule(this.wasmUrl);
-    if (this.phase.kind === "disposed") throw new Error("Auditioner disposed");
+    if (this.phase.kind === "disposed") return null;
     const wire = this.createDraft(plan.score).prepare().wire;
     const worker = this.ensureWorker();
     const id = ++this.nextRenderId;
 
-    const { left, right } = await new Promise<{ left: Float32Array; right: Float32Array }>((resolve, reject) => {
+    const stereo = await new Promise<StereoSamples | null>((resolve, reject) => {
       this.pendingRenders.set(id, { resolve, reject });
       const request: AuditionRenderRequest = {
         id,
         wasmModule,
         sampleRate: ctx.sampleRate,
         wire,
-        cacheKey: plan.cacheKey,
       };
       worker.postMessage(request);
     });
+    if (!stereo) return null;
 
-    const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
-    buffer.getChannelData(0).set(left);
-    buffer.getChannelData(1).set(right);
+    const buffer = ctx.createBuffer(2, stereo.left.length, ctx.sampleRate);
+    buffer.getChannelData(0).set(stereo.left);
+    buffer.getChannelData(1).set(stereo.right);
     return buffer;
   }
 
-  private async loadBuffer(ctx: AudioContext, plan: AuditionPlan): Promise<AudioBuffer> {
+  private async loadBuffer(ctx: AudioContext, plan: AuditionPlan): Promise<AudioBuffer | null> {
     const key = `${plan.cacheKey}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
@@ -117,6 +124,7 @@ export class SoundAuditioner {
     const buffer = plan.kind === "recorded"
       ? await decodeRecordedSample(ctx, plan.name)
       : await this.renderSynthesized(ctx, plan);
+    if (!buffer) return null;
 
     this.cache.set(key, buffer);
     return buffer;
@@ -151,7 +159,7 @@ export class SoundAuditioner {
     const token = ++this.generation;
     if (ready.ctx.state === "suspended") await ready.ctx.resume();
     const buffer = await this.loadBuffer(ready.ctx, plan);
-    if (this.phase !== ready || token !== this.generation) return;
+    if (!buffer || this.phase !== ready || token !== this.generation) return;
 
     this.stopActive(ready);
     const source = ready.ctx.createBufferSource();
@@ -182,7 +190,7 @@ export class SoundAuditioner {
       this.worker.terminate();
       this.worker = null;
     }
-    this.rejectAllPending(new Error("Auditioner disposed"));
+    this.cancelAllPending();
     if (prev.kind === "ready") {
       this.stopActive(prev);
       if (prev.ctx.state !== "closed") {
