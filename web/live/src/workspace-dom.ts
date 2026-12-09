@@ -4,6 +4,7 @@ import type { OutputScopeHost } from "./output-scope";
 import type { ScoreLinkElements } from "./score-link";
 import type { ScoreSessionElements } from "./score-session";
 import type { SignalHorizonHost } from "./signal-horizon";
+import type { SoundBrowserHost } from "./sound-browser";
 import type { TransportElements } from "./transport-status";
 
 // The workspace's only DOM lookup. main.ts calls it once at startup, after
@@ -94,5 +95,16 @@ export function queryWorkspaceDom(doc: Document) {
       narrow: view.matchMedia("(max-width: 760px)"),
       examples,
     },
+    sounds: {
+      workspace,
+      dialog: required(doc, "sound-browser", HTMLDialogElement),
+      toggle: button("sounds-toggle"),
+      close: button("close-sounds"),
+      narrow: view.matchMedia("(max-width: 760px)"),
+      targetStatus: element("sound-target-status"),
+      tabs: element("sound-tabs"),
+      list: element("sound-list"),
+      error: element("sound-browser-error"),
+    } satisfies SoundBrowserHost,
   };
 }

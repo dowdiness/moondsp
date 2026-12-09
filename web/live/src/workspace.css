@@ -204,7 +204,7 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .score-tools { padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--border); }
 .icon-button { width: 40px; min-width: 40px; min-height: 40px; padding: 8px; color: var(--ink-muted); }
 .icon-button:not(:disabled):hover, .icon-button:focus-visible { color: var(--ink); }
-.view-toggle[aria-pressed='true'], #cheat-toggle[aria-expanded='true'] { color: var(--accent); background: var(--accent-soft); }
+.view-toggle[aria-pressed='true'], #cheat-toggle[aria-expanded='true'], #sounds-toggle[aria-expanded='true'] { color: var(--accent); background: var(--accent-soft); }
 
 /* The horizon draws the measured master output across the full width. */
 .horizon { position: relative; flex-basis: calc(100% + 40px); height: clamp(56px, 8.5vh, 92px); margin: 6px -20px 0; pointer-events: none; }
@@ -212,8 +212,9 @@ a { color: var(--accent); text-underline-offset: 4px; }
 
 /* ── Workspace ────────────────────────────────────────────────────── */
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 372px; min-height: 0; }
-.workspace.cheat-collapsed { grid-template-columns: minmax(0, 1fr); }
+.workspace.cheat-collapsed.sounds-collapsed { grid-template-columns: minmax(0, 1fr); }
 .workspace.cheat-collapsed #cheat { display: none; }
+.workspace.sounds-collapsed #sound-browser { display: none; }
 .score-sheet { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; isolation: isolate; overflow: clip; }
 .cm-editor, .cm-editor .cm-scroller { background: transparent; }
 .document-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--ink-muted); font-size: 11px; }
@@ -451,10 +452,10 @@ footer > #score-readiness, footer > #sample-status, footer > #log, footer > #ses
   #start, .icon-button { min-height: 44px; }
   .icon-button { width: 44px; min-width: 44px; }
   /* Icons share the row width; the pressed fill stays a circle, not a stretched pill. */
-  .toolbar .view-toggle[aria-pressed='true'], .toolbar #cheat-toggle[aria-expanded='true'] { background: radial-gradient(circle closest-side, var(--accent-soft) calc(100% - 1px), transparent 100%) center / 44px 44px no-repeat; }
+  .toolbar .view-toggle[aria-pressed='true'], .toolbar #cheat-toggle[aria-expanded='true'], .toolbar #sounds-toggle[aria-expanded='true'] { background: radial-gradient(circle closest-side, var(--accent-soft) calc(100% - 1px), transparent 100%) center / 44px 44px no-repeat; }
   #start { width: 96px; padding-inline: 12px 14px; }
-  .workspace, .workspace.cheat-collapsed { grid-template-columns: minmax(0, 1fr); }
-  .workspace:not(.cheat-collapsed) #cheat { position: fixed; inset: 0 0 0 auto; z-index: 10; width: min(380px, 100%); height: 100dvh; max-height: 100dvh; padding: 16px 22px 32px; }
+  .workspace, .workspace.cheat-collapsed, .workspace.cheat-collapsed.sounds-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .workspace:not(.cheat-collapsed) #cheat, .workspace:not(.sounds-collapsed) #sound-browser { position: fixed; inset: 0 0 0 auto; z-index: 10; width: min(380px, 100%); height: 100dvh; max-height: 100dvh; padding: 16px 22px 32px; }
   .help-heading { position: sticky; top: -16px; padding: 8px 0; background: var(--bg); z-index: 1; }
   .score-sheet { --code-size: 14px; }
   .score-sheet .cm-editor .cm-content { padding-top: 16px; padding-bottom: 48px; }

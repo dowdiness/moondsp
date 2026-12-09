@@ -38,6 +38,8 @@ import { playbackChanged } from "./phrase-update-status";
 import "./phrase-update-status.css";
 import { FIRST_SCORE } from "./examples";
 import { mountHelpExamples } from "./help-examples";
+import { SoundAuditioner } from "./sound-audition";
+import { mountSoundBrowser } from "./sound-browser";
 
 const INITIAL = loadScore(FIRST_SCORE);
 
@@ -129,6 +131,9 @@ const helpExamples = scope.own(mountHelpExamples(dom.help.examples, source => {
   replaceScore(source);
   if (tools) restart(tools);
 }));
+const soundBrowser = scope.own(mountSoundBrowser(dom.sounds, view, () => {
+  if (dom.help.dialog.open) setHelp(false);
+}));
 
 function refreshEditorChrome(): void {
   dom.edit.undo.disabled = undoDepth(view.state) === 0;
@@ -137,6 +142,7 @@ function refreshEditorChrome(): void {
   const line = view.state.doc.lineAt(head);
   setText(dom.edit.cursorPosition, `Ln ${line.number}, Col ${head - line.from + 1}`);
   helpExamples.show(view.state.doc.toString());
+  soundBrowser.refresh();
 }
 
 function replaceScore(source: string): void {
@@ -284,6 +290,7 @@ dom.transport.restoreScore.addEventListener("click", () => {
 
 // ── Cheatsheet ──────────────────────────────────────────────
 function setHelp(open: boolean): void {
+  if (open && soundBrowser.isOpen()) soundBrowser.setOpen(false, false);
   dom.help.workspace.classList.toggle("cheat-collapsed", !open);
   dom.help.dialog.inert = !open;
   dom.help.toggle.setAttribute("aria-expanded", String(open));
@@ -356,6 +363,7 @@ async function prepareAuthoring(): Promise<void> {
         controlsCompartment.reconfigure(controls.patternControlsVisible.of(dom.transport.sourceToggle.getAttribute("aria-pressed") === "true")),
       ],
     });
+    soundBrowser.setVocabulary(authoring.vocabulary(), new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text)));
     setAuthoring("ready");
     refreshEditorChrome();
   } catch (error) {

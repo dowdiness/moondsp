@@ -1,0 +1,92 @@
+import { test, expect } from "@playwright/test";
+import { EditorState } from "@codemirror/state";
+import { applySoundEdit, findSoundTarget } from "../src/sound-edit";
+import { previewScoreFor } from "../src/sound-audition";
+import { readCode, replaceCode } from "./editor-helpers";
+
+function stateAt(doc: string, cursorMarker = "|"): EditorState {
+  const pos = doc.indexOf(cursorMarker);
+  const text = pos >= 0 ? doc.slice(0, pos) + doc.slice(pos + 1) : doc;
+  return EditorState.create({
+    doc: text,
+    selection: { anchor: pos >= 0 ? pos : 0 },
+  });
+}
+
+function applyEditToDoc(doc: string, sound: string): string {
+  const state = stateAt(doc);
+  const target = findSoundTarget(state);
+  expect(target, doc).not.toBeNull();
+  const edit = applySoundEdit(target!, sound);
+  return state.update({ changes: edit.changes }).state.doc.toString();
+}
+
+test("findSoundTarget and applySoundEdit append or replace .s() on note and chord phrases", () => {
+  expect(applyEditToDoc('note("C4 |E4")', "bass")).toBe('note("C4 E4").s("bass")');
+  expect(applyEditToDoc('chord("Cm7 |F7").slow(2)', "pad")).toBe('chord("Cm7 F7").slow(2).s("pad")');
+  expect(applyEditToDoc('note("C4 |E4").s("pad").gain(0.6)', "pluck")).toBe('note("C4 E4").s("pluck").gain(0.6)');
+  expect(applyEditToDoc('let lead = note("|C4").s("pad").s("bass").lpf(1200)', "piano_c4")).toBe(
+    'let lead = note("C4").s("pad").s("piano_c4").lpf(1200)',
+  );
+  // Cursor on the same line outside the chain still resolves to the nearest note/chord chain.
+  expect(applyEditToDoc('|let lead = note("C4 E4")', "sawtooth")).toBe('let lead = note("C4 E4").s("sawtooth")');
+});
+
+test("findSoundTarget returns null on drum phrases or blank lines", () => {
+  expect(findSoundTarget(stateAt('s("bd |sd")'))).toBeNull();
+  expect(findSoundTarget(stateAt('note("C4")\n|'))).toBeNull();
+});
+
+test("previewScoreFor builds valid preview scores for voices, samples, and drums", () => {
+  expect(previewScoreFor({ name: "triangle", category: "instrument" })).toBe('bpm(120); note("C4").gate(0.45)');
+  expect(previewScoreFor({ name: "bass", category: "instrument" })).toBe('bpm(120); note("C2").s("bass").gate(0.45)');
+  expect(previewScoreFor({ name: "pad", category: "instrument" })).toBe('bpm(120); note("C4").s("pad").gate(0.55)');
+  expect(previewScoreFor({ name: "bd", category: "drum" })).toBe('bpm(120); s("bd")');
+});
+
+test("sound browser lists voices, samples, and drums, applies .s(), and Undo restores the score", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#start")).toBeEnabled();
+
+  await replaceCode(page, 'bpm(120);\nnote("C4 E4 G4").gain(0.7)');
+  // Place cursor on the note() line.
+  await page.locator(".cm-line").nth(1).click();
+
+  await page.locator("#sounds-toggle").click();
+  const drawer = page.locator("#sound-browser");
+  await expect(drawer).toBeVisible();
+  await expect(page.locator("#sound-target-status")).toContainText("current sound: triangle");
+
+  // Built-in voices, samples, and drums are all listed.
+  await expect(drawer.locator('.sound-row[data-sound="bass"]')).toBeVisible();
+  await expect(drawer.locator('.sound-row[data-sound="piano_c4"]')).toBeVisible();
+  await expect(drawer.locator('.sound-row[data-sound="bd"]')).toBeVisible();
+
+  // Category filter tabs narrow the list.
+  await drawer.getByRole("tab", { name: "Samples" }).click();
+  await expect(drawer.locator('.sound-row[data-sound="piano_c4"]')).toBeVisible();
+  await expect(drawer.locator('.sound-row[data-sound="bass"]')).toBeHidden();
+
+  await drawer.getByRole("tab", { name: "All" }).click();
+
+  // Picking a sound edits the phrase under the cursor.
+  await drawer.getByRole("button", { name: "Use bass" }).click();
+  await expect.poll(() => readCode(page)).toBe('bpm(120);\nnote("C4 E4 G4").gain(0.7).s("bass")');
+  await expect(drawer.getByRole("button", { name: "Use bass" })).toHaveAttribute("aria-pressed", "true");
+
+  // Picking a sample updates the existing .s() in place.
+  await drawer.getByRole("button", { name: "Use piano_c4" }).click();
+  await expect.poll(() => readCode(page)).toBe('bpm(120);\nnote("C4 E4 G4").gain(0.7).s("piano_c4")');
+
+  // Undo restores the previous sound, and a second Undo restores the original phrase.
+  await page.locator("#undo").click();
+  await expect.poll(() => readCode(page)).toBe('bpm(120);\nnote("C4 E4 G4").gain(0.7).s("bass")');
+  await page.locator("#undo").click();
+  await expect.poll(() => readCode(page)).toBe('bpm(120);\nnote("C4 E4 G4").gain(0.7)');
+
+  // Previewing a built-in voice and a sample produces no error banner.
+  await drawer.getByRole("button", { name: "Preview pluck" }).click();
+  await expect(page.locator("#sound-browser-error")).toBeHidden();
+  await drawer.getByRole("button", { name: "Preview piano_c4" }).click();
+  await expect(page.locator("#sound-browser-error")).toBeHidden();
+});
