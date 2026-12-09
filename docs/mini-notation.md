@@ -80,12 +80,12 @@ in the browser bundle.
 <p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted attack/release use the sound's defaults; release starts from the current level.</p>
 <p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place but shortens each note to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo. Factors finer than one billionth are rounded to keep long-running timelines representable. An explicit <code>.hold(s)</code> instead uses physical seconds and overrides the event-derived ending.</p>
 <p class="cheat-note">Room and delay are shared stereo sends for every part. Their tails continue across note endings, section changes, and live edits. Pause freezes playback and the tails; Play resumes them. Restart clears their state.</p>
-<p><code>s("bd ~ sd ~") +<br>note("c4 ~ eb4 ~").s("pluck").delay(0.45, 0.375, 0.55)</code></p>
-<p class="cheat-note">Delay time is measured in cycles (one bar of four beats), so <code>0.25</code> is a quarter note and <code>0.375</code> is a dotted eighth, tracking BPM automatically. <code>.delay(0)</code> is dry and is the default; feedback is bounded to <code>0.95</code>.</p>
+<p><code>s("bd ~ sd ~") +<br>note("c4 ~ eb4 ~").s("pluck").delay(0.45, 0.1875, 0.55)</code></p>
+<p class="cheat-note">Delay time is measured in cycles (one bar of four beats), so <code>0.25</code> is a quarter note and <code>0.1875</code> is a dotted eighth, tracking BPM automatically. <code>.delay(0)</code> is dry and is the default; feedback is bounded to <code>0.95</code>, and delay time is clamped to the 4-second buffer limit (1 cycle at 60 BPM, 2 cycles at 120 BPM). Send level follows signals while a note sounds; time and feedback are fixed at each note's onset.</p>
 <p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, and <code>.delay(send, time?, feedback?)</code> apply to every sound. <code>.lpf(hz, resonance?)</code> and <code>.hpf(hz, resonance?)</code> shape note and chord voices; drum templates keep their authored filter shape.</p>
 
 <h2 id="changing-values">Values that change over time</h2>
-<p class="cheat-note">Every control above takes a number, a quoted pattern of numbers, or a signal. A sounding note follows the change, including its release.</p>
+<p class="cheat-note">Every control above takes a number, a quoted pattern of numbers, or a signal. A sounding note follows the change, including its release, except onset-fixed controls (<code>begin</code>, <code>end</code>, and the shared delay's <code>time</code> and <code>feedback</code>).</p>
 <dl>
   <dt>.gain("0.3 0.8")</dt><dd>step through values; quoted notation works as in <code>note("...")</code>, except <code>?</code></dd>
   <dt>sine cosine saw isaw tri square</dt><dd>continuous signals from 0 to 1, one period per cycle</dd>

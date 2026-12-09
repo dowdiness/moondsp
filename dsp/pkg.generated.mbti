@@ -443,6 +443,7 @@ pub fn StereoDelay::delay_samples(Self) -> Int32
 pub fn StereoDelay::feedback(Self) -> Double
 pub fn StereoDelay::max_delay_samples(Self) -> Int32
 pub fn StereoDelay::process(Self, DspContext, AudioBuffer, AudioBuffer, AudioBuffer, AudioBuffer) -> Unit
+pub fn StereoDelay::process_range(Self, AudioBuffer, AudioBuffer, AudioBuffer, AudioBuffer, Int32, Int32) -> Unit
 pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::set_delay_samples(Self, Int32) -> Unit
 pub fn StereoDelay::set_feedback(Self, Double) -> Unit

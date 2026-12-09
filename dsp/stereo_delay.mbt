@@ -133,28 +133,35 @@ pub fn StereoDelay::reset(self : StereoDelay) -> Unit {
 }
 
 ///|
-/// Render wet stereo echoes only. Inputs and outputs may be reused across
-/// calls; no allocation occurs in this audio-rate path. Non-finite inputs or
-/// outputs clear the delay state so subsequent blocks stay clean.
-pub fn StereoDelay::process(
+/// Render wet stereo echoes for the sub-range `[start, start + count)`.
+/// Allows callers to split a block at sample-accurate parameter changes
+/// without allocating.
+pub fn StereoDelay::process_range(
   self : StereoDelay,
-  context : DspContext,
   left_input : AudioBuffer,
   right_input : AudioBuffer,
   left_output : AudioBuffer,
   right_output : AudioBuffer,
+  start : Int32,
+  count : Int32,
 ) -> Unit {
-  let mut count = effective_sample_count(context, left_input)
-  if right_input.length() < count {
-    count = right_input.length()
+  if start < 0 || count <= 0 {
+    return
   }
-  if left_output.length() < count {
-    count = left_output.length()
+  let mut end = start + count
+  if left_input.length() < end {
+    end = left_input.length()
   }
-  if right_output.length() < count {
-    count = right_output.length()
+  if right_input.length() < end {
+    end = right_input.length()
   }
-  for i in 0..<count {
+  if left_output.length() < end {
+    end = left_output.length()
+  }
+  if right_output.length() < end {
+    end = right_output.length()
+  }
+  for i in start..<end {
     let raw_l = left_input.get(i).to_double()
     let raw_r = right_input.get(i).to_double()
     if !is_finite(raw_l) || !is_finite(raw_r) {
@@ -176,6 +183,33 @@ pub fn StereoDelay::process(
       right_output.set(i, Float::from_double(out_r))
     }
   }
+}
+
+///|
+/// Render wet stereo echoes only. Inputs and outputs may be reused across
+/// calls; no allocation occurs in this audio-rate path. Non-finite inputs or
+/// outputs clear the delay state so subsequent blocks stay clean.
+pub fn StereoDelay::process(
+  self : StereoDelay,
+  context : DspContext,
+  left_input : AudioBuffer,
+  right_input : AudioBuffer,
+  left_output : AudioBuffer,
+  right_output : AudioBuffer,
+) -> Unit {
+  let mut count = effective_sample_count(context, left_input)
+  if right_input.length() < count {
+    count = right_input.length()
+  }
+  if left_output.length() < count {
+    count = left_output.length()
+  }
+  if right_output.length() < count {
+    count = right_output.length()
+  }
+  self.process_range(
+    left_input, right_input, left_output, right_output, 0, count,
+  )
   for i in count..<left_output.length() {
     left_output.set(i, 0.0)
   }

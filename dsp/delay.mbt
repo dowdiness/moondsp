@@ -170,9 +170,10 @@ pub fn DelayLine::reset(self : DelayLine) -> Unit {
 /// Process one input sample and return the delayed output sample.
 pub fn DelayLine::tick(self : DelayLine, input : Double) -> Double {
   if self.delay_samples == 0 {
-    self.buffer[self.write_pos] = Float::from_double(input)
+    let flushed_input = delay_flush(input)
+    self.buffer[self.write_pos] = Float::from_double(flushed_input)
     self.advance_write_pos()
-    input
+    flushed_input
   } else {
     let read_pos = delayed_read_pos(
       self.write_pos,
@@ -185,7 +186,7 @@ pub fn DelayLine::tick(self : DelayLine, input : Double) -> Double {
       0.0
     }
     self.buffer[self.write_pos] = Float::from_double(
-      input + output * self.feedback,
+      delay_flush(input + output * self.feedback),
     )
     self.advance_write_pos()
     output

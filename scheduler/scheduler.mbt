@@ -59,6 +59,15 @@ pub struct PatternScheduler {
   priv mut delay_time_cycles_val : Double
   priv mut has_delay_feedback : Bool
   priv mut delay_feedback_val : Double
+  priv mut block_start_has_delay_time : Bool
+  priv mut block_start_delay_time_val : Double
+  priv mut block_start_has_delay_feedback : Bool
+  priv mut block_start_delay_feedback_val : Double
+  priv delay_change_offsets : Array[Int32]
+  priv delay_change_has_time : Array[Bool]
+  priv delay_change_time : Array[Double]
+  priv delay_change_has_feedback : Array[Bool]
+  priv delay_change_feedback : Array[Double]
   priv mut rejected_notes : Int32
   priv mut last_sanitized_count : Int32
 }
@@ -117,6 +126,15 @@ pub fn PatternScheduler::PatternScheduler(
     delay_time_cycles_val: 0.0,
     has_delay_feedback: false,
     delay_feedback_val: 0.0,
+    block_start_has_delay_time: false,
+    block_start_delay_time_val: 0.0,
+    block_start_has_delay_feedback: false,
+    block_start_delay_feedback_val: 0.0,
+    delay_change_offsets: Array(capacity=64),
+    delay_change_has_time: Array(capacity=64),
+    delay_change_time: Array(capacity=64),
+    delay_change_has_feedback: Array(capacity=64),
+    delay_change_feedback: Array(capacity=64),
     rejected_notes: 0,
     last_sanitized_count: 0,
   }
@@ -147,11 +165,43 @@ fn sort_events_by_onset(events : Array[@playback.PlaybackSourcedEvent]) -> Unit 
 }
 
 ///|
+fn PatternScheduler::record_delay_change(
+  self : PatternScheduler,
+  offset : Int32,
+  has_time : Bool,
+  time_val : Double,
+  has_feedback : Bool,
+  feedback_val : Double,
+) -> Unit {
+  if !has_time && !has_feedback {
+    return
+  }
+  let n = self.delay_change_offsets.length()
+  if n > 0 && self.delay_change_offsets[n - 1] == offset {
+    if has_time {
+      self.delay_change_has_time[n - 1] = true
+      self.delay_change_time[n - 1] = time_val
+    }
+    if has_feedback {
+      self.delay_change_has_feedback[n - 1] = true
+      self.delay_change_feedback[n - 1] = feedback_val
+    }
+  } else {
+    self.delay_change_offsets.push(offset)
+    self.delay_change_has_time.push(has_time)
+    self.delay_change_time.push(time_val)
+    self.delay_change_has_feedback.push(has_feedback)
+    self.delay_change_feedback.push(feedback_val)
+  }
+}
+
+///|
 fn PatternScheduler::start_note(
   self : PatternScheduler,
   sourced : @playback.PlaybackSourcedEvent,
   whole : @pattern.TimeSpan,
   sample : Int64,
+  sample_begin : Int64,
 ) -> @transport.ClockExhausted? {
   let event = sourced.event()
   // The pool's bindings decide what each key sets and in which unit.
@@ -173,17 +223,30 @@ fn PatternScheduler::start_note(
     controls.controls,
     @control.Control::DelayTime,
   )
-  if !delay_time.is_absent() {
+  let has_time = !delay_time.is_absent()
+  let time_val = delay_time.unwrap_or(0.0)
+  if has_time {
     self.has_delay_time = true
-    self.delay_time_cycles_val = delay_time.unwrap_or(0.0)
+    self.delay_time_cycles_val = time_val
   }
   let delay_fb = @control.ControlSource::value(
     controls.controls,
     @control.Control::DelayFeedback,
   )
-  if !delay_fb.is_absent() {
+  let has_fb = !delay_fb.is_absent()
+  let fb_val = delay_fb.unwrap_or(0.0)
+  if has_fb {
     self.has_delay_feedback = true
-    self.delay_feedback_val = delay_fb.unwrap_or(0.0)
+    self.delay_feedback_val = fb_val
+  }
+  if has_time || has_fb {
+    self.record_delay_change(
+      (sample - sample_begin).to_int(),
+      has_time,
+      time_val,
+      has_fb,
+      fb_val,
+    )
   }
   let started = self.started
   let handle = started.handle()
@@ -337,6 +400,15 @@ fn PatternScheduler::process_block(
   delay_send_right : @moondsp.AudioBuffer,
   write_delay_send : Bool,
 ) -> @transport.ClockExhausted? {
+  self.block_start_has_delay_time = self.has_delay_time
+  self.block_start_delay_time_val = self.delay_time_cycles_val
+  self.block_start_has_delay_feedback = self.has_delay_feedback
+  self.block_start_delay_feedback_val = self.delay_feedback_val
+  self.delay_change_offsets.clear()
+  self.delay_change_has_time.clear()
+  self.delay_change_time.clear()
+  self.delay_change_has_feedback.clear()
+  self.delay_change_feedback.clear()
   let sounding = self.playback_state.sounding_at(num, den)
   self.active_notes.expire_at_sample(self.pools, sample_begin)
   let sample_end = self.clock.sample()
@@ -360,6 +432,7 @@ fn PatternScheduler::process_block(
     if self.start_note(
         self.carried_sourced[i],
         self.carried_whole[i],
+        sample_begin,
         sample_begin,
       )
       is Some(e) {
@@ -396,7 +469,7 @@ fn PatternScheduler::process_block(
         cursor, start, sample_begin, left, right, send_left, send_right, write_send,
         delay_send_left, delay_send_right, write_delay_send,
       )
-      if self.start_note(sourced, whole, start) is Some(e) {
+      if self.start_note(sourced, whole, start, sample_begin) is Some(e) {
         return Some(e)
       }
     }
@@ -503,11 +576,103 @@ pub fn PatternScheduler::delay_feedback_or(
 
 ///|
 /// Clear shared delay time and feedback overrides back to unset.
+
+///|
+/// Allocation-free read of `delay_time_cycles` at the start of the most recent
+/// rendered block (before any note-on inside that block), falling back to `default`.
+pub fn PatternScheduler::block_start_delay_time_cycles_or(
+  self : PatternScheduler,
+  default : Double,
+) -> Double {
+  if self.block_start_has_delay_time {
+    self.block_start_delay_time_val
+  } else {
+    default
+  }
+}
+
+///|
+/// Allocation-free read of `delay_feedback` at the start of the most recent
+/// rendered block (before any note-on inside that block), falling back to `default`.
+pub fn PatternScheduler::block_start_delay_feedback_or(
+  self : PatternScheduler,
+  default : Double,
+) -> Double {
+  if self.block_start_has_delay_feedback {
+    self.block_start_delay_feedback_val
+  } else {
+    default
+  }
+}
+
+///|
+/// Number of distinct sample offsets within the most recent rendered block at
+/// which note onsets changed shared delay parameters.
+pub fn PatternScheduler::delay_change_count(self : PatternScheduler) -> Int32 {
+  self.delay_change_offsets.length()
+}
+
+///|
+/// Sample offset (within the most recent rendered block) of delay change `index`.
+pub fn PatternScheduler::delay_change_offset(
+  self : PatternScheduler,
+  index : Int32,
+) -> Int32 {
+  self.delay_change_offsets[index]
+}
+
+///|
+/// Whether delay change `index` updated `delay_time_cycles`.
+pub fn PatternScheduler::delay_change_has_time(
+  self : PatternScheduler,
+  index : Int32,
+) -> Bool {
+  self.delay_change_has_time[index]
+}
+
+///|
+/// Delay time in cycles for delay change `index`.
+pub fn PatternScheduler::delay_change_time_cycles(
+  self : PatternScheduler,
+  index : Int32,
+) -> Double {
+  self.delay_change_time[index]
+}
+
+///|
+/// Whether delay change `index` updated `delay_feedback`.
+pub fn PatternScheduler::delay_change_has_feedback(
+  self : PatternScheduler,
+  index : Int32,
+) -> Bool {
+  self.delay_change_has_feedback[index]
+}
+
+///|
+/// Delay feedback amount for delay change `index`.
+pub fn PatternScheduler::delay_change_feedback(
+  self : PatternScheduler,
+  index : Int32,
+) -> Double {
+  self.delay_change_feedback[index]
+}
+
+///|
+/// Clear shared delay time and feedback overrides back to unset.
 pub fn PatternScheduler::reset_delay_params(self : PatternScheduler) -> Unit {
   self.has_delay_time = false
   self.delay_time_cycles_val = 0.0
   self.has_delay_feedback = false
   self.delay_feedback_val = 0.0
+  self.block_start_has_delay_time = false
+  self.block_start_delay_time_val = 0.0
+  self.block_start_has_delay_feedback = false
+  self.block_start_delay_feedback_val = 0.0
+  self.delay_change_offsets.clear()
+  self.delay_change_has_time.clear()
+  self.delay_change_time.clear()
+  self.delay_change_has_feedback.clear()
+  self.delay_change_feedback.clear()
 }
 
 ///|

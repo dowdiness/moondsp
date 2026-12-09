@@ -89,9 +89,17 @@ pub fn PatternScheduler::accept_playback_snapshot(Self, PlaybackSnapshot) -> Uni
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
 pub fn PatternScheduler::apply_song_voice_effect(Self, SongVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?
+pub fn PatternScheduler::block_start_delay_feedback_or(Self, Double) -> Double
+pub fn PatternScheduler::block_start_delay_time_cycles_or(Self, Double) -> Double
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::check_fits(Self, PlaybackSnapshot, @transport.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::cycle_position(Self) -> Double
+pub fn PatternScheduler::delay_change_count(Self) -> Int32
+pub fn PatternScheduler::delay_change_feedback(Self, Int32) -> Double
+pub fn PatternScheduler::delay_change_has_feedback(Self, Int32) -> Bool
+pub fn PatternScheduler::delay_change_has_time(Self, Int32) -> Bool
+pub fn PatternScheduler::delay_change_offset(Self, Int32) -> Int32
+pub fn PatternScheduler::delay_change_time_cycles(Self, Int32) -> Double
 pub fn PatternScheduler::delay_feedback(Self) -> Double?
 pub fn PatternScheduler::delay_feedback_or(Self, Double) -> Double
 pub fn PatternScheduler::delay_time_cycles(Self) -> Double?

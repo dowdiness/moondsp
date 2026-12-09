@@ -206,14 +206,13 @@ pub fn Control::nesting(self : Control) -> Nesting {
 /// the gate and the velocity belong to the note, not to a score value.
 pub fn Control::follows(self : Control) -> Bool {
   match self {
-    Begin | End | SampleNumber | Gate | Velocity => false
+    Begin | End | SampleNumber | Gate | Velocity | DelayTime | DelayFeedback =>
+      false
     Note
     | Gain
     | Pan
     | Room
     | Delay
-    | DelayTime
-    | DelayFeedback
     | Lpf
     | LpfResonance
     | Hpf

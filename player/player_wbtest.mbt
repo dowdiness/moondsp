@@ -1507,3 +1507,52 @@ test "zero delay send produces zero delay wet output" {
   }
   assert_eq(energy, 0.0)
 }
+
+///|
+test "mid-block delay time and feedback changes render identically across block sizes" {
+  // At 20000 Hz and 120 BPM, 1 cycle = 40000 samples.
+  // "bd*200" places onsets every 200 samples (0, 200, 400, ...).
+  // Delay time alternates 0.001 cycles (40 samples) and 0.004 cycles (160 samples),
+  // so block_size=400 contains a mid-block delay change at sample 200 while
+  // block_size=100 aligns with every onset boundary.
+  let source = "bpm(120); s(\"bd*200\").delay(1, \"0.001 0.004\", \"0.7 0.2\")"
+  let p_small = test_player(sample_rate=20000.0, block_size=100)
+  let p_large = test_player(sample_rate=20000.0, block_size=400)
+  ignore(p_small.cue(tracked(p_small, source)).start())
+  ignore(p_large.cue(tracked(p_large, source)).start())
+  let total_samples = 1600
+  let small_l : Array[Float] = []
+  let small_r : Array[Float] = []
+  let small_wet_l : Array[Float] = []
+  for _ in 0..<(total_samples / 100) {
+    assert_eq(p_small.process(), None)
+    for i in 0..<100 {
+      small_l.push(p_small.left.get(i))
+      small_r.push(p_small.right.get(i))
+      small_wet_l.push(p_small.delay_wet_left.get(i))
+    }
+  }
+  let large_l : Array[Float] = []
+  let large_r : Array[Float] = []
+  let large_wet_l : Array[Float] = []
+  for _ in 0..<(total_samples / 400) {
+    assert_eq(p_large.process(), None)
+    for i in 0..<400 {
+      large_l.push(p_large.left.get(i))
+      large_r.push(p_large.right.get(i))
+      large_wet_l.push(p_large.delay_wet_left.get(i))
+    }
+  }
+  // Confirm the 40-sample echo before the mid-block change at sample 200 is present.
+  let mut early_wet_energy = 0.0
+  for i in 40..<200 {
+    let s = large_wet_l[i].to_double()
+    early_wet_energy += s * s
+  }
+  assert_true(early_wet_energy > 1.0e-6)
+  for i in 0..<total_samples {
+    assert_eq(small_l[i], large_l[i])
+    assert_eq(small_r[i], large_r[i])
+    assert_eq(small_wet_l[i], large_wet_l[i])
+  }
+}

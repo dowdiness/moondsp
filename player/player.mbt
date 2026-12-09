@@ -431,6 +431,26 @@ pub fn Player::pause(self : Player) -> Unit raise PlayError {
 }
 
 ///|
+fn Player::apply_delay_time(
+  self : Player,
+  delay_cycles : Double,
+  seconds_per_cycle : Double,
+  sample_rate_hz : Double,
+  max_delay_samples : Int32,
+) -> Unit {
+  let delay_samples_f = (delay_cycles * seconds_per_cycle * sample_rate_hz).round()
+  let delay_samples = if !@moondsp.is_finite(delay_samples_f) ||
+    delay_samples_f < 1.0 {
+    1
+  } else if delay_samples_f > max_delay_samples.to_double() {
+    max_delay_samples
+  } else {
+    delay_samples_f.to_int()
+  }
+  self.delay.set_delay_samples(delay_samples)
+}
+
+///|
 /// Render the next block into the player's output. Empty, Ready and Paused
 /// render silence without advancing. A Playing
 /// finite song becomes Ended at its end; Ended keeps rendering its tails. A
@@ -467,32 +487,62 @@ pub fn Player::process(self : Player) -> FaultReason? {
     self.wet_left,
     self.wet_right,
   )
-  let delay_cycles = self.scheduler.delay_time_cycles_or(
-    DEFAULT_DELAY_TIME_CYCLES,
-  )
-  let delay_feedback = self.scheduler.delay_feedback_or(DEFAULT_DELAY_FEEDBACK)
   let seconds_per_cycle = 240.0 / self.scheduler.bpm()
-  let delay_samples_f = (delay_cycles *
-  seconds_per_cycle *
-  self.context.sample_rate().hz()).round()
+  let sample_rate_hz = self.context.sample_rate().hz()
   let max_delay_samples = self.delay.max_delay_samples()
-  let delay_samples = if !@moondsp.is_finite(delay_samples_f) ||
-    delay_samples_f < 1.0 {
-    1
-  } else if delay_samples_f > max_delay_samples.to_double() {
-    max_delay_samples
-  } else {
-    delay_samples_f.to_int()
-  }
-  self.delay.set_delay_samples(delay_samples)
-  self.delay.set_feedback(delay_feedback)
-  self.delay.process(
-    self.context,
-    self.delay_send_left,
-    self.delay_send_right,
-    self.delay_wet_left,
-    self.delay_wet_right,
+  self.apply_delay_time(
+    self.scheduler.block_start_delay_time_cycles_or(DEFAULT_DELAY_TIME_CYCLES),
+    seconds_per_cycle,
+    sample_rate_hz,
+    max_delay_samples,
   )
+  self.delay.set_feedback(
+    self.scheduler.block_start_delay_feedback_or(DEFAULT_DELAY_FEEDBACK),
+  )
+  let change_count = self.scheduler.delay_change_count()
+  let mut delay_cursor = 0
+  for k in 0..<change_count {
+    let raw_offset = self.scheduler.delay_change_offset(k)
+    let offset = if raw_offset < delay_cursor {
+      delay_cursor
+    } else if raw_offset > size {
+      size
+    } else {
+      raw_offset
+    }
+    if offset > delay_cursor {
+      self.delay.process_range(
+        self.delay_send_left,
+        self.delay_send_right,
+        self.delay_wet_left,
+        self.delay_wet_right,
+        delay_cursor,
+        offset - delay_cursor,
+      )
+      delay_cursor = offset
+    }
+    if self.scheduler.delay_change_has_time(k) {
+      self.apply_delay_time(
+        self.scheduler.delay_change_time_cycles(k),
+        seconds_per_cycle,
+        sample_rate_hz,
+        max_delay_samples,
+      )
+    }
+    if self.scheduler.delay_change_has_feedback(k) {
+      self.delay.set_feedback(self.scheduler.delay_change_feedback(k))
+    }
+  }
+  if delay_cursor < size {
+    self.delay.process_range(
+      self.delay_send_left,
+      self.delay_send_right,
+      self.delay_wet_left,
+      self.delay_wet_right,
+      delay_cursor,
+      size - delay_cursor,
+    )
+  }
   let gain = Float::from_double(self.gain)
   for i in 0..<size {
     left.set(
