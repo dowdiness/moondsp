@@ -499,12 +499,29 @@ pub impl ToJson for Instruments with fn to_json(self) {
 }
 
 ///|
+/// A built-in sample name and whether its waveform is generated or recorded.
+pub struct SampleTerm {
+  name : String
+  description : String
+  source : @score.SampleSource
+}
+
+///|
+pub impl ToJson for SampleTerm with fn to_json(self) {
+  {
+    "name": Json(self.name),
+    "description": Json(self.description),
+    "source": Json(self.source.name()),
+  }
+}
+
+///|
 /// Every name a score writes outside the notation in strings (ADR-0023).
 pub struct Vocabulary {
   drums : Array[Term]
   instruments : Instruments
-  /// The recorded samples, which both `s("…")` and `.s("…")` accept (ADR-0026).
-  samples : Array[Term]
+  /// Built-in samples, which both `s("…")` and `.s("…")` accept (ADR-0026).
+  samples : Array[SampleTerm]
   signals : Array[Term]
   calls : Array[Call]
 }
@@ -541,6 +558,7 @@ pub fn vocabulary() -> Vocabulary {
     samples: @score.Sample::all().map(sample => {
       name: sample.name(),
       description: sample.description(),
+      source: sample.source(),
     }),
     signals: MiniShape::all().map(shape => {
       name: shape.name(),

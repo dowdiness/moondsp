@@ -38,6 +38,11 @@ import { playbackChanged } from "./phrase-update-status";
 import "./phrase-update-status.css";
 import { FIRST_SCORE } from "./examples";
 import { mountHelpExamples } from "./help-examples";
+import { createSideDrawerGroup } from "./side-drawer";
+import { SoundAuditioner } from "./sound-audition";
+import { mountSoundBrowser, type SoundBrowserController } from "./sound-browser";
+import { parseSoundCatalog } from "./sound-catalog";
+import type { SideDrawer } from "./side-drawer";
 
 const INITIAL = loadScore(FIRST_SCORE);
 
@@ -69,7 +74,14 @@ const patternCompartment = new Compartment();
 const completionCompartment = new Compartment();
 const contentAttributesCompartment = new Compartment();
 /** Score tools: the draft, its player, and the score controls, present together once they load. */
-type Tools = Readonly<{ draft: Draft; playback: Player; observation: ReturnType<typeof mountPlaybackObservation>; controls: typeof PatternControls }>;
+type Tools = Readonly<{
+  draft: Draft;
+  playback: Player;
+  observation: ReturnType<typeof mountPlaybackObservation>;
+  controls: typeof PatternControls;
+  soundBrowser: SoundBrowserController;
+  soundsDrawer: SideDrawer;
+}>;
 let tools: Tools | null = null;
 let disposed = false;
 
@@ -123,9 +135,11 @@ scope.own({ dispose: () => view.destroy() });
 
 const adapter = new CM6Adapter(view);
 const scoreSession = scope.own(mountScoreSession(dom.session, { view, notice }));
+const drawers = createSideDrawerGroup();
+const helpDrawer = scope.own(drawers.mount(dom.help.drawer, "cheat-collapsed"));
 // Starting sounds and examples replace the score and play it from the beginning.
 const helpExamples = scope.own(mountHelpExamples(dom.help.examples, source => {
-  if (dom.help.narrow.matches) setHelp(false);
+  if (dom.help.drawer.narrow.matches) helpDrawer.close();
   replaceScore(source);
   if (tools) restart(tools);
 }));
@@ -137,6 +151,7 @@ function refreshEditorChrome(): void {
   const line = view.state.doc.lineAt(head);
   setText(dom.edit.cursorPosition, `Ln ${line.number}, Col ${head - line.from + 1}`);
   helpExamples.show(view.state.doc.toString());
+  if (tools?.soundsDrawer.isOpen()) tools.soundBrowser.refresh();
 }
 
 function replaceScore(source: string): void {
@@ -282,32 +297,6 @@ dom.transport.restoreScore.addEventListener("click", () => {
   if (source !== null) replaceScore(source);
 });
 
-// ── Cheatsheet ──────────────────────────────────────────────
-function setHelp(open: boolean): void {
-  dom.help.workspace.classList.toggle("cheat-collapsed", !open);
-  dom.help.dialog.inert = !open;
-  dom.help.toggle.setAttribute("aria-expanded", String(open));
-  if (open && !dom.help.dialog.open) {
-    if (dom.help.narrow.matches) dom.help.dialog.showModal();
-    else dom.help.dialog.show();
-  } else if (!open && dom.help.dialog.open) {
-    dom.help.dialog.close();
-    dom.help.toggle.focus();
-  }
-}
-dom.help.toggle.addEventListener("click", () => setHelp(!dom.help.dialog.open));
-dom.help.close.addEventListener("click", () => setHelp(false));
-dom.help.dialog.addEventListener("cancel", event => { event.preventDefault(); setHelp(false); });
-dom.help.dialog.addEventListener("keydown", event => {
-  if (event.key === "Escape") { event.preventDefault(); setHelp(false); }
-});
-dom.help.narrow.addEventListener("change", () => {
-  if (!dom.help.dialog.open) return;
-  dom.help.dialog.close();
-  setHelp(true);
-});
-
-
 // Keep editing and saving independent of the compiler's network/evaluation time.
 let authoringPhase: AuthoringPhase = "starting";
 function setAuthoring(phase: AuthoringPhase): void {
@@ -345,13 +334,25 @@ async function prepareAuthoring(): Promise<void> {
     observation = scope.own(mountPlaybackObservation(view, draft, engine, dom.page.document, error => {
       setLog(`Playback highlighting: ${error instanceof Error ? error.message : String(error)}`, "error");
     }));
-    tools = { draft, playback, observation, controls };
+    const vocab = authoring.vocabulary();
+    const soundBrowser = scope.own(mountSoundBrowser(
+      dom.sounds.browser,
+      view,
+      parseSoundCatalog(vocab),
+      new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text)),
+    ));
+    const soundsDrawer = scope.own(drawers.mount(dom.sounds.drawer, "sounds-collapsed", {
+      onOpen: () => soundBrowser.refresh(),
+      onClose: () => soundBrowser.stopAudition(),
+    }));
+    dom.sounds.drawer.toggle.disabled = false;
+    tools = { draft, playback, observation, controls, soundBrowser, soundsDrawer };
     view.dispatch({
       // Adding notation must not move the user's selection to a startup phrase.
       effects: [
         view.scrollSnapshot(),
         patternCompartment.reconfigure(controls.patternControls(sources)),
-        completionCompartment.reconfigure(completion({ vocabulary: authoring.vocabulary(), methodsAfter: authoring.methodsAfter })),
+        completionCompartment.reconfigure(completion({ vocabulary: vocab, methodsAfter: authoring.methodsAfter })),
         ...signalGraphEffects(draft),
         controlsCompartment.reconfigure(controls.patternControlsVisible.of(dom.transport.sourceToggle.getAttribute("aria-pressed") === "true")),
       ],

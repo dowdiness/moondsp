@@ -253,6 +253,13 @@ pub enum Position {
 }
 pub impl @json.ToJson for Position
 
+pub struct SampleTerm {
+  name : String
+  description : String
+  source : @score.SampleSource
+}
+pub impl @json.ToJson for SampleTerm
+
 pub struct SignalCurve {
   // private fields
 }
@@ -328,7 +335,7 @@ pub fn TextEdit::TextEdit(from~ : Int32, to~ : Int32, inserted~ : String) -> Sel
 pub struct Vocabulary {
   drums : Array[Term]
   instruments : Instruments
-  samples : Array[Term]
+  samples : Array[SampleTerm]
   signals : Array[Term]
   calls : Array[Call]
 }
