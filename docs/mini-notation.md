@@ -51,12 +51,13 @@ in the browser bundle.
 </dl>
 <p class="cheat-note">Each name ends in the note the sample plays as recorded; <code>s</code> is a sharp, so <code>mbira_fs5</code> is F#5. A note far from that root sounds less like the instrument, so pick the sample nearest your notes. Both <code>s("…")</code> and <code>.s("…")</code> take sample names. The recordings come from the Versilian Community Sample Library (CC0). A sample plays silence until it has loaded; the status line below the editor names samples still loading and any that failed.</p>
 <dl>
-  <dt>.begin(n)</dt><dd>start at fraction n of the sample, 0–1 (default 0)</dd>
-  <dt>.end(n)</dt><dd>stop at fraction n of the sample, 0–1 (default 1)</dd>
+  <dt>.begin(n)</dt><dd>lower boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 0)</dd>
+  <dt>.end(n)</dt><dd>upper boundary of the playback slice, as a fraction of the sample from 0 to 1 (default 1)</dd>
   <dt>.speed(n)</dt><dd>playback rate; 2 is twice as fast and an octave up, and a negative rate plays backwards (default 1)</dd>
 </dl>
-<p><code>s("piano_c4*4").begin("0 0.25 0.5 0.75").end(0.5)<br>s("kalimba_cs5").speed(-1)<br>note("C4").s("mbira_b4").speed(sine.range(0.5, 2))</code></p>
-<p class="cheat-note">Each takes a number, a pattern, or a signal. <code>begin</code> and <code>end</code> are fixed when a sample starts; <code>speed</code> follows its value while the sample sounds. When <code>begin</code> is not below <code>end</code>, the sample plays nothing. Backwards playback starts at the end of the slice. <code>speed</code> multiplies the note's transposition.</p>
+<p><code>s("piano_c4*4").begin("0 0.25 0.5 0.75").end(0.5)<br>s("kalimba_g5(3,8)").speed(-1).end(0.22)<br>note("C4").s("mbira_b4").speed(sine.range(0.5, 2))</code></p>
+<p class="cheat-note">Each takes a number, a pattern, or a signal. <code>begin</code> and <code>end</code> are fixed when a sample starts; <code>speed</code> follows its value while the sample sounds. When <code>begin</code> is not below <code>end</code>, the sample plays nothing. Forward playback starts at <code>begin</code>; backward playback starts at the <code>end</code> side of the slice. <code>speed</code> multiplies the note's transposition.</p>
+<p class="cheat-note">A short reversed note can finish while it is still playing the quiet tail of the recording. Moving <code>.end()</code> earlier skips that tail. In the kalimba example, <code>.end(0.22)</code> keeps the first 22% of the recording. Choose the boundary for your sample and phrase, or leave <code>.end()</code> unset to reverse from the recording's end.</p>
 
 <h2 id="method-chains">Sound shape</h2>
 <p class="cheat-note">Shape browser notes and chords with filters: LPF softens high frequencies, while HPF clears low frequencies. Add the optional second argument to emphasize the cutoff frequency.</p>

@@ -7,7 +7,7 @@ let keys = chord("A E F#m C#m").slow(8).s("piano_c4").gain(0.18).room(0.4);
 let bassline = note("A1 E2 F#1 C#2").slow(8).s("piano_c2").gain(0.4);
 let sparkle = note("E6 ~ G#6 ~ B6 ~ C#7 ~").fast(2).s("piano_c6").gain(0.1).room(0.5);
 let chop = s("upright_a4*8").begin("0 0.125 0.25 0.375 0.5 0.625 0.75 0.875").end(0.6).gain(0.22);
-let rewind = s("kalimba_g5(3,8)").speed(-1).gain(0.35);
+let rewind = s("kalimba_g5(3,8)").speed(-1).end(0.22).gain(0.35);
 let beat = stack(s("bd ~ ~ bd ~ ~ bd ~").gain(0.35), s("~ hh ~ hh").gain(0.06), s("~ ~ cp ~").gain(0.12));
 
 song(

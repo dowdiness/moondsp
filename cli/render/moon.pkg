@@ -31,3 +31,17 @@ import {
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+} for "wbtest"
+
+options(
+  targets: { "kalimba_garden_wbtest.mbt": [ "native" ] },
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/fs",
+  ],
+)
