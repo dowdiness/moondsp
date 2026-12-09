@@ -353,8 +353,18 @@ test "control nesting names every control's rule" {
   guard @json.parse(control_nesting()) is Object(rules) else {
     fail("expected a JSON object")
   }
-  assert_eq(rules.length(), 22)
+  let controls = @control.Control::all()
+  assert_eq(rules.length(), controls.length())
+  for control in controls {
+    let name = control.name()
+    assert_eq(
+      rules.get(name),
+      Some(Json::string(control.nesting().name())),
+      msg=name,
+    )
+  }
   assert_eq(rules.get("gain"), Some(Json::string("multiply")))
+  assert_eq(rules.get("gate_ratio"), Some(Json::string("multiply")))
   assert_eq(rules.get("lpf"), Some(Json::string("override")))
   assert_eq(rules.get("lpf_resonance"), Some(Json::string("override")))
   assert_eq(rules.get("delay"), Some(Json::string("override")))
