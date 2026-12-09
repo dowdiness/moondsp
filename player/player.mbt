@@ -16,16 +16,11 @@ pub struct Player {
   priv context : @moondsp.DspContext
   priv reverb : @moondsp.StereoReverb
   priv delay : @moondsp.StereoDelay
-  priv send_left : @moondsp.AudioBuffer
-  priv send_right : @moondsp.AudioBuffer
-  priv wet_left : @moondsp.AudioBuffer
-  priv wet_right : @moondsp.AudioBuffer
-  priv delay_send_left : @moondsp.AudioBuffer
-  priv delay_send_right : @moondsp.AudioBuffer
-  priv delay_wet_left : @moondsp.AudioBuffer
-  priv delay_wet_right : @moondsp.AudioBuffer
-  priv left : @moondsp.AudioBuffer
-  priv right : @moondsp.AudioBuffer
+  priv reverb_send : @moondsp.StereoBuffer
+  priv reverb_wet : @moondsp.StereoBuffer
+  priv delay_send : @moondsp.StereoBuffer
+  priv delay_wet : @moondsp.StereoBuffer
+  priv output : @moondsp.StereoBuffer
   priv mut gain : Float
   priv mut session : Session
   priv mut last_sanitized_count : Int32
@@ -60,16 +55,11 @@ pub fn Player::Player(
     ) catch {
       _ => abort("the default stereo delay is valid")
     },
-    send_left: @moondsp.AudioBuffer::filled(size),
-    send_right: @moondsp.AudioBuffer::filled(size),
-    wet_left: @moondsp.AudioBuffer::filled(size),
-    wet_right: @moondsp.AudioBuffer::filled(size),
-    delay_send_left: @moondsp.AudioBuffer::filled(size),
-    delay_send_right: @moondsp.AudioBuffer::filled(size),
-    delay_wet_left: @moondsp.AudioBuffer::filled(size),
-    delay_wet_right: @moondsp.AudioBuffer::filled(size),
-    left: @moondsp.AudioBuffer::filled(size),
-    right: @moondsp.AudioBuffer::filled(size),
+    reverb_send: @moondsp.StereoBuffer::filled(size),
+    reverb_wet: @moondsp.StereoBuffer::filled(size),
+    delay_send: @moondsp.StereoBuffer::filled(size),
+    delay_wet: @moondsp.StereoBuffer::filled(size),
+    output: @moondsp.StereoBuffer::filled(size),
     gain: 0.5,
     session: Empty,
     last_sanitized_count: 0,
@@ -481,23 +471,19 @@ fn Player::apply_delay_time(
 /// leaves the player in Fault. `None` is the rendered block.
 pub fn Player::process(self : Player) -> FaultReason? {
   let size = self.context.block_size()
-  let left = self.left
-  let right = self.right
-  left.fill(0.0)
-  right.fill(0.0)
+  let left = self.output.left()
+  let right = self.output.right()
+  self.output.fill(0.0)
   self.last_sanitized_count = 0
   match self.session {
     Empty | Ready(_) | Paused(_) => return None
     Fault(reason) => return Some(reason)
     Playing(_) | Ended(_, _, _) => ()
   }
-  if self.scheduler.render_block_with_sends(
-      left,
-      right,
-      self.send_left,
-      self.send_right,
-      self.delay_send_left,
-      self.delay_send_right,
+  if self.scheduler.render_block(
+      output=self.output,
+      reverb_send=self.reverb_send,
+      delay_send=self.delay_send,
     )
     is Some(_) {
     self.session = Fault(TransportExhausted)
@@ -505,27 +491,30 @@ pub fn Player::process(self : Player) -> FaultReason? {
   }
   self.reverb.process(
     self.context,
-    self.send_left,
-    self.send_right,
-    self.wet_left,
-    self.wet_right,
+    input=self.reverb_send,
+    output=self.reverb_wet,
   )
   let seconds_per_cycle = 240.0 / self.scheduler.bpm()
   let sample_rate_hz = self.context.sample_rate().hz()
   let max_delay_samples = self.delay.max_delay_samples()
   self.apply_delay_time(
-    self.scheduler.block_start_delay_time_cycles_or(DEFAULT_DELAY_TIME_CYCLES),
+    self.scheduler
+    .block_start_delay_time_cycles()
+    .unwrap_or(DEFAULT_DELAY_TIME_CYCLES),
     seconds_per_cycle,
     sample_rate_hz,
     max_delay_samples,
   )
   self.delay.set_feedback(
-    self.scheduler.block_start_delay_feedback_or(DEFAULT_DELAY_FEEDBACK),
+    self.scheduler
+    .block_start_delay_feedback()
+    .unwrap_or(DEFAULT_DELAY_FEEDBACK),
   )
   let change_count = self.scheduler.delay_change_count()
   let mut delay_cursor = 0
   for k in 0..<change_count {
-    let raw_offset = self.scheduler.delay_change_offset(k)
+    let change = self.scheduler.delay_change(k)
+    let raw_offset = change.sample_offset()
     let offset = if raw_offset < delay_cursor {
       delay_cursor
     } else if raw_offset > size {
@@ -535,47 +524,45 @@ pub fn Player::process(self : Player) -> FaultReason? {
     }
     if offset > delay_cursor {
       self.delay.process_range(
-        self.delay_send_left,
-        self.delay_send_right,
-        self.delay_wet_left,
-        self.delay_wet_right,
-        delay_cursor,
-        offset - delay_cursor,
+        input=self.delay_send,
+        output=self.delay_wet,
+        start=delay_cursor,
+        count=offset - delay_cursor,
       )
       delay_cursor = offset
     }
-    if self.scheduler.delay_change_has_time(k) {
+    let time_cycles = change.time_cycles()
+    if !time_cycles.is_absent() {
       self.apply_delay_time(
-        self.scheduler.delay_change_time_cycles(k),
+        time_cycles.unwrap_or(DEFAULT_DELAY_TIME_CYCLES),
         seconds_per_cycle,
         sample_rate_hz,
         max_delay_samples,
       )
     }
-    if self.scheduler.delay_change_has_feedback(k) {
-      self.delay.set_feedback(self.scheduler.delay_change_feedback(k))
+    let feedback = change.feedback()
+    if !feedback.is_absent() {
+      self.delay.set_feedback(feedback.unwrap_or(DEFAULT_DELAY_FEEDBACK))
     }
   }
   if delay_cursor < size {
     self.delay.process_range(
-      self.delay_send_left,
-      self.delay_send_right,
-      self.delay_wet_left,
-      self.delay_wet_right,
-      delay_cursor,
-      size - delay_cursor,
+      input=self.delay_send,
+      output=self.delay_wet,
+      start=delay_cursor,
+      count=size - delay_cursor,
     )
   }
   let gain = self.gain
+  let reverb_left = self.reverb_wet.left()
+  let reverb_right = self.reverb_wet.right()
+  let delay_left = self.delay_wet.left()
+  let delay_right = self.delay_wet.right()
   for i in 0..<size {
-    left.set(
-      i,
-      (left.get(i) + self.wet_left.get(i) + self.delay_wet_left.get(i)) * gain,
-    )
+    left.set(i, (left.get(i) + reverb_left.get(i) + delay_left.get(i)) * gain)
     right.set(
       i,
-      (right.get(i) + self.wet_right.get(i) + self.delay_wet_right.get(i)) *
-      gain,
+      (right.get(i) + reverb_right.get(i) + delay_right.get(i)) * gain,
     )
   }
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
@@ -601,12 +588,12 @@ pub fn Player::last_sanitized_count(self : Player) -> Int32 {
 
 ///|
 pub fn Player::left_sample(self : Player, index : Int32) -> Float {
-  self.left.get(index)
+  self.output.left().get(index)
 }
 
 ///|
 pub fn Player::right_sample(self : Player, index : Int32) -> Float {
-  self.right.get(index)
+  self.output.right().get(index)
 }
 
 ///|

@@ -73,12 +73,11 @@ test "process respects context block size" {
 
 ///|
 test "mix respects context block size" {
-  let mix = Mix()
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
   let output = AudioBuffer(make_mix_output_samples_wb())
   let input = AudioBuffer(make_mix_input_samples_wb())
 
-  mix.process(context, output, input)
+  output.mix_from(context, input)
 
   assert_eq(output.get(0), 0.35)
   assert_eq(output.get(1), -0.3)
@@ -88,12 +87,11 @@ test "mix respects context block size" {
 
 ///|
 test "mix stops at the shorter input length" {
-  let mix = Mix()
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   let output = AudioBuffer(make_mix_output_samples_wb())
   let input = AudioBuffer(make_short_mix_input_samples_wb())
 
-  mix.process(context, output, input)
+  output.mix_from(context, input)
 
   assert_eq(output.get(0), 0.35)
   assert_eq(output.get(1), -0.3)
@@ -154,10 +152,10 @@ test "noise respects context block size and zeros the tail" {
 ///|
 test "adsr zero times transition immediately" {
   let env = Adsr(
-    attack=StageLength(0.0, SampleRate(1.0)),
-    decay=StageLength(0.0, SampleRate(1.0)),
+    attack=StageTime(0.0, SampleRate(1.0)),
+    decay=StageTime(0.0, SampleRate(1.0)),
     sustain=SustainLevel(0.25),
-    release=StageLength(0.0, SampleRate(1.0)),
+    release=StageTime(0.0, SampleRate(1.0)),
   )
   env.gate_on()
   assert_eq(env.tick(), 0.25)
@@ -171,10 +169,10 @@ test "adsr zero times transition immediately" {
 ///|
 test "adsr process respects context block size" {
   let env = Adsr(
-    attack=StageLength(0.0, SampleRate(1.0)),
-    decay=StageLength(0.0, SampleRate(1.0)),
+    attack=StageTime(0.0, SampleRate(1.0)),
+    decay=StageTime(0.0, SampleRate(1.0)),
     sustain=SustainLevel(0.5),
-    release=StageLength(10.0, SampleRate(1.0)),
+    release=StageTime(10.0, SampleRate(1.0)),
   )
   let context = DspContext(sample_rate=SampleRate(1000.0), block_size=2)
   let buffer = AudioBuffer::filled(4, init=1.0)
@@ -191,10 +189,10 @@ test "adsr process respects context block size" {
 ///|
 test "adsr zero-sample process preserves state" {
   let env = Adsr(
-    attack=StageLength(10.0, SampleRate(1.0)),
-    decay=StageLength(10.0, SampleRate(1.0)),
+    attack=StageTime(10.0, SampleRate(1.0)),
+    decay=StageTime(10.0, SampleRate(1.0)),
     sustain=SustainLevel(0.5),
-    release=StageLength(10.0, SampleRate(1.0)),
+    release=StageTime(10.0, SampleRate(1.0)),
   )
   let context = DspContext(sample_rate=SampleRate(1000.0), block_size=0)
   let buffer = AudioBuffer::filled(4, init=1.0)

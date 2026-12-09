@@ -49,7 +49,10 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   let send_left = @moondsp.AudioBuffer::filled(128, init=2.0)
   let send_right = @moondsp.AudioBuffer::filled(128, init=-2.0)
   assert_true(
-    sched.render_block_with_send(left, right, send_left, send_right)
+    sched.render_block(
+      output=@moondsp.StereoBuffer(left~, right~),
+      reverb_send=@moondsp.StereoBuffer(left=send_left, right=send_right),
+    )
     is Some(ClockExhausted),
   )
   for buffer in [left, right, send_left, send_right] {
@@ -116,7 +119,11 @@ test "Finite song stops advancing clock after end and active notes finish" {
   // Render past the finite end and wait for active notes to clear.
   for _ in 0..<120 {
     assert_true(
-      sched.render_block_with_send(left, right, send_left, send_right) is None,
+      sched.render_block(
+        output=@moondsp.StereoBuffer(left~, right~),
+        reverb_send=@moondsp.StereoBuffer(left=send_left, right=send_right),
+      )
+      is None,
     )
   }
   assert_true(sched.song_end() is Reached(_, _))
@@ -124,7 +131,11 @@ test "Finite song stops advancing clock after end and active notes finish" {
   let frozen_sample = sched.sample_counter()
   for _ in 0..<10 {
     assert_true(
-      sched.render_block_with_send(left, right, send_left, send_right) is None,
+      sched.render_block(
+        output=@moondsp.StereoBuffer(left~, right~),
+        reverb_send=@moondsp.StereoBuffer(left=send_left, right=send_right),
+      )
+      is None,
     )
     assert_eq(sched.sample_counter(), frozen_sample)
   }
@@ -142,7 +153,11 @@ test "Finite song stops advancing clock after end and active notes finish" {
   }
   let at_limit = sched.sample_counter()
   assert_true(
-    sched.render_block_with_send(left, right, send_left, send_right) is None,
+    sched.render_block(
+      output=@moondsp.StereoBuffer(left~, right~),
+      reverb_send=@moondsp.StereoBuffer(left=send_left, right=send_right),
+    )
+    is None,
   )
   assert_eq(sched.sample_counter(), at_limit)
 }

@@ -81,7 +81,7 @@ test "start, render, and release a voice" {
   let right = context.make_buffer()
 
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
-  pool.process(context, left, right)
+  pool.process(context, output=@dsp.StereoBuffer(left~, right~))
   assert_true(left.any(sample => sample != 0.0))
   assert_true(right.any(sample => sample != 0.0))
 

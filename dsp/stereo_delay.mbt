@@ -24,20 +24,20 @@ pub struct StereoDelay {
 ///
 /// The preallocated capacity is bounded to at most 1,048,576 samples per
 /// channel; requests that exceed this bound or use a non-positive/non-finite
-/// `max_delay_seconds` raise `InvalidSampleRate`.
+/// `max_delay_seconds` raise `InvalidDelayTime`.
 pub fn StereoDelay::StereoDelay(
   sample_rate : SampleRate,
   max_delay_seconds~ : Double = STEREO_DELAY_DEFAULT_MAX_SECONDS,
 ) -> StereoDelay raise DspValueError {
   let rate = sample_rate.hz()
   guard is_finite_positive(max_delay_seconds) else {
-    raise InvalidSampleRate(rate)
+    raise InvalidDelayTime(max_delay_seconds)
   }
   let raw_samples = (rate * max_delay_seconds).round()
   guard is_finite(raw_samples) &&
     raw_samples >= 1.0 &&
     raw_samples <= STEREO_DELAY_MAX_SAMPLES.to_double() else {
-    raise InvalidSampleRate(rate)
+    raise InvalidDelayTime(max_delay_seconds)
   }
   let capacity = raw_samples.to_int()
   let initial_delay = DelaySamples::or_abort(1, capacity~)
@@ -127,28 +127,24 @@ pub fn StereoDelay::reset(self : StereoDelay) -> Unit {
 /// without allocating.
 pub fn StereoDelay::process_range(
   self : StereoDelay,
-  left_input : AudioBuffer,
-  right_input : AudioBuffer,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
-  start : Int32,
-  count : Int32,
+  input~ : StereoBuffer,
+  output~ : StereoBuffer,
+  start~ : Int32,
+  count~ : Int32,
 ) -> Unit {
   if start < 0 || count <= 0 {
     return
   }
+  let left_input = input.left()
+  let right_input = input.right()
+  let left_output = output.left()
+  let right_output = output.right()
   let mut end = start + count
-  if left_input.length() < end {
-    end = left_input.length()
+  if input.length() < end {
+    end = input.length()
   }
-  if right_input.length() < end {
-    end = right_input.length()
-  }
-  if left_output.length() < end {
-    end = left_output.length()
-  }
-  if right_output.length() < end {
-    end = right_output.length()
+  if output.length() < end {
+    end = output.length()
   }
   for i in start..<end {
     let raw_l = left_input.get(i)
@@ -180,28 +176,18 @@ pub fn StereoDelay::process_range(
 pub fn StereoDelay::process(
   self : StereoDelay,
   context : DspContext,
-  left_input : AudioBuffer,
-  right_input : AudioBuffer,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
+  input~ : StereoBuffer,
+  output~ : StereoBuffer,
 ) -> Unit {
-  let mut count = effective_sample_count(context, left_input)
-  if right_input.length() < count {
-    count = right_input.length()
+  let mut count = effective_sample_count(context, input.left())
+  if output.length() < count {
+    count = output.length()
   }
-  if left_output.length() < count {
-    count = left_output.length()
-  }
-  if right_output.length() < count {
-    count = right_output.length()
-  }
-  self.process_range(
-    left_input, right_input, left_output, right_output, 0, count,
-  )
-  for i in count..<left_output.length() {
+  self.process_range(input~, output~, start=0, count~)
+  let left_output = output.left()
+  let right_output = output.right()
+  for i in count..<output.length() {
     left_output.set(i, 0.0)
-  }
-  for i in count..<right_output.length() {
     right_output.set(i, 0.0)
   }
 }

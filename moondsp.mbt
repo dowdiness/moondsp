@@ -9,6 +9,7 @@
 // Re-export dsp/ package — DSP primitives, tagless algebra, utilities.
 pub using @dsp {
   type AudioBuffer,
+  type StereoBuffer,
   type BufferView,
   type DspContext,
   type SampleRate,
@@ -29,7 +30,7 @@ pub using @dsp {
   type SampleWriteError,
   type SampleRegistrationError,
   type Adsr,
-  type StageLength,
+  type StageTime,
   type SustainLevel,
   type Biquad,
   type CutoffFrequency,
@@ -46,7 +47,6 @@ pub using @dsp {
   trait Smoothable,
 
   // DSP primitives — stateless
-  type Mix,
   type PanPosition,
 
   // Enums
@@ -76,7 +76,6 @@ pub using @dsp {
   pan_right_gain,
 
   // Tagless compositions
-  exit_deliverable,
   range,
   lin_map,
 

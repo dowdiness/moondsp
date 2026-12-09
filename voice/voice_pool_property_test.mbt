@@ -401,7 +401,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       _ => {
         left.fill(0.0)
         right.fill(0.0)
-        pool.process(ctx, left, right)
+        pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
         let expected_left : Array[Float] = Array::make(64, 0.0)
         let expected_right : Array[Float] = Array::make(64, 0.0)
         for slot in 0..<voices {
@@ -578,9 +578,13 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       buffer.fill(0.0)
     }
     if with_send {
-      pool.process_with_send(ctx, dry[0], dry[1], send[0], send[1])
+      pool.process(
+        ctx,
+        output=@dsp.StereoBuffer(left=dry[0], right=dry[1]),
+        reverb_send=@dsp.StereoBuffer(left=send[0], right=send[1]),
+      )
     } else {
-      pool.process(ctx, dry[0], dry[1])
+      pool.process(ctx, output=@dsp.StereoBuffer(left=dry[0], right=dry[1]))
     }
     let wanted : Array[Array[Float]] = Array::makei(4, _ => Array::make(64, 0.0))
     let mut replaced = 0

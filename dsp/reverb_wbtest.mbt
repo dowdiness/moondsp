@@ -99,14 +99,19 @@ test "property: either channel overflowing resets both before the next frame" {
       allpasses[0].buffer[frame] = 2.0e38
     }
     input.set(frame + 1, 1.0)
-    let silence = ctx.make_buffer()
-    let left = ctx.make_buffer()
-    let right = ctx.make_buffer()
-    let fresh_left = ctx.make_buffer()
-    let fresh_right = ctx.make_buffer()
-    reverb.process(ctx, input, silence, left, right)
-    input.set(frame, 0.0)
-    fresh.process(ctx, input, silence, fresh_left, fresh_right)
+    let stereo_input = ctx.make_stereo_buffer()
+    let output = ctx.make_stereo_buffer()
+    let fresh_output = ctx.make_stereo_buffer()
+    let left = output.left()
+    let right = output.right()
+    let fresh_left = fresh_output.left()
+    let fresh_right = fresh_output.right()
+    for i in 0..<ctx.block_size() {
+      stereo_input.left().set(i, input.get(i))
+    }
+    reverb.process(ctx, input=stereo_input, output~)
+    stereo_input.left().set(frame, 0.0)
+    fresh.process(ctx, input=stereo_input, output=fresh_output)
     for i in 0..<ctx.block_size() {
       if i == frame {
         let (bad, good) = if poison_left {

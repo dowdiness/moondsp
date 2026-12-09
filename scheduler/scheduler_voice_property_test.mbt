@@ -136,8 +136,15 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   let right = @moondsp.AudioBuffer::filled(128)
   let expected_left = @moondsp.AudioBuffer::filled(128)
   let expected_right = @moondsp.AudioBuffer::filled(128)
-  assert_true(sched.render_block(left, right) is None)
-  assert_true(reference.render_block(expected_left, expected_right) is None)
+  assert_true(
+    sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is None,
+  )
+  assert_true(
+    reference.render_block(
+      output=@moondsp.StereoBuffer(left=expected_left, right=expected_right),
+    )
+    is None,
+  )
   let effect : @scheduler.ActiveVoiceEffect = match retuned {
     None => Kill
     Some(instrument) => {
@@ -169,8 +176,15 @@ fn effect_acts_on_its_scope(seed : Int32) -> Bool raise {
   }
   guard counted else { return false }
   for _ in 0..<2 {
-    assert_true(sched.render_block(left, right) is None)
-    assert_true(reference.render_block(expected_left, expected_right) is None)
+    assert_true(
+      sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is None,
+    )
+    assert_true(
+      reference.render_block(
+        output=@moondsp.StereoBuffer(left=expected_left, right=expected_right),
+      )
+      is None,
+    )
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
         right.get(i) == expected_right.get(i) else {
@@ -211,8 +225,15 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
   let right = @moondsp.AudioBuffer::filled(128)
   let expected_left = @moondsp.AudioBuffer::filled(128)
   let expected_right = @moondsp.AudioBuffer::filled(128)
-  assert_true(sched.render_block(left, right) is None)
-  assert_true(reference.render_block(expected_left, expected_right) is None)
+  assert_true(
+    sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is None,
+  )
+  assert_true(
+    reference.render_block(
+      output=@moondsp.StereoBuffer(left=expected_left, right=expected_right),
+    )
+    is None,
+  )
   let (pool, _, _) = make_test_pool()
   let target = if gen.next(2) == 0 {
     let foreign = @scheduler.VoicePools::VoicePools()
@@ -239,8 +260,15 @@ fn foreign_retune_changes_no_voice(seed : Int32) -> Bool raise {
     return false
   }
   for _ in 0..<2 {
-    assert_true(sched.render_block(left, right) is None)
-    assert_true(reference.render_block(expected_left, expected_right) is None)
+    assert_true(
+      sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is None,
+    )
+    assert_true(
+      reference.render_block(
+        output=@moondsp.StereoBuffer(left=expected_left, right=expected_right),
+      )
+      is None,
+    )
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
         right.get(i) == expected_right.get(i) else {
@@ -316,9 +344,18 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
       buffer.fill(Float::from_double(gen.between(-1.0, 1.0)))
     }
     assert_true(
-      sched.render_block_with_send(left, right, send_left, send_right) is None,
+      sched.render_block(
+        output=@moondsp.StereoBuffer(left~, right~),
+        reverb_send=@moondsp.StereoBuffer(left=send_left, right=send_right),
+      )
+      is None,
     )
-    assert_true(centred.render_block(centre_left, centre_right) is None)
+    assert_true(
+      centred.render_block(
+        output=@moondsp.StereoBuffer(left=centre_left, right=centre_right),
+      )
+      is None,
+    )
     guard centre_left.any(sample => sample != 0.0) else { return false }
     for i in 0..<128 {
       let dry_left = centre_left.get(i) * left_scale
@@ -440,12 +477,20 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   }
   for _ in 0..<3 {
     assert_true(
-      both.render_block_with_send(got[0], got[1], got[2], got[3]) is None,
+      both.render_block(
+        output=@moondsp.StereoBuffer(left=got[0], right=got[1]),
+        reverb_send=@moondsp.StereoBuffer(left=got[2], right=got[3]),
+      )
+      is None,
     )
     for index, sched in alone {
       let part = parts[index]
       assert_true(
-        sched.render_block_with_send(part[0], part[1], part[2], part[3]) is None,
+        sched.render_block(
+          output=@moondsp.StereoBuffer(left=part[0], right=part[1]),
+          reverb_send=@moondsp.StereoBuffer(left=part[2], right=part[3]),
+        )
+        is None,
       )
     }
     for channel in 0..<4 {

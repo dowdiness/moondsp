@@ -12,7 +12,11 @@ fn render_reverb_block(
   left_output : @dsp.AudioBuffer,
   right_output : @dsp.AudioBuffer,
 ) -> (Double, Double) raise {
-  reverb.process(context, left_input, right_input, left_output, right_output)
+  reverb.process(
+    context,
+    input=@dsp.StereoBuffer(left=left_input, right=right_input),
+    output=@dsp.StereoBuffer(left=left_output, right=right_output),
+  )
   let mut energy = 0.0
   let mut stereo_difference = 0.0
   for i in 0..<context.block_size() {
@@ -112,17 +116,33 @@ test "a non-finite history write comes out non-finite and the reverb goes on fro
     // A tail in every delay line.
     for i in 0..<2000 {
       left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
-      reverb.process(one, left_input, right_input, left, right)
+      reverb.process(
+        one,
+        input=@dsp.StereoBuffer(left=left_input, right=right_input),
+        output=@dsp.StereoBuffer(left~, right~),
+      )
     }
     left_input.set(0, Float::from_double(poison))
-    reverb.process(one, left_input, right_input, left, right)
+    reverb.process(
+      one,
+      input=@dsp.StereoBuffer(left=left_input, right=right_input),
+      output=@dsp.StereoBuffer(left~, right~),
+    )
     assert_true(!left.get(0).is_finite(), msg="\{poison}")
     assert_true(!right.get(0).is_finite(), msg="\{poison}")
     let mut energy = 0.0
     for i in 0..<4000 {
       left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
-      reverb.process(one, left_input, right_input, left, right)
-      fresh.process(one, left_input, right_input, fresh_left, fresh_right)
+      reverb.process(
+        one,
+        input=@dsp.StereoBuffer(left=left_input, right=right_input),
+        output=@dsp.StereoBuffer(left~, right~),
+      )
+      fresh.process(
+        one,
+        input=@dsp.StereoBuffer(left=left_input, right=right_input),
+        output=@dsp.StereoBuffer(left=fresh_left, right=fresh_right),
+      )
       assert_eq(left.get(0), fresh_left.get(0))
       assert_eq(right.get(0), fresh_right.get(0))
       energy += left.get(0).to_double() * left.get(0).to_double() +

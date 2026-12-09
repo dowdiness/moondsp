@@ -186,10 +186,10 @@ test "voice chain stays bounded across note on and release" {
   )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
-    attack=@moondsp.StageLength(0.0, context.sample_rate()),
-    decay=@moondsp.StageLength(0.0, context.sample_rate()),
+    attack=@moondsp.StageTime(0.0, context.sample_rate()),
+    decay=@moondsp.StageTime(0.0, context.sample_rate()),
     sustain=@moondsp.SustainLevel(0.5),
-    release=@moondsp.StageLength(0.005, context.sample_rate()),
+    release=@moondsp.StageTime(0.005, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
   let delay = @moondsp.DelayLine(@moondsp.DelaySamples(2, capacity=4))
@@ -256,7 +256,6 @@ test "mixed oscillator and noise buses remain finite and bounded" {
     IntegrationGain(0.0),
     smoothing=@moondsp.SmoothingTime(0.001, context.sample_rate()),
   )
-  let mix = @moondsp.Mix()
   let filter = @moondsp.Biquad()
   let tone = @moondsp.AudioBuffer::filled(16)
   let noise_bus = @moondsp.AudioBuffer::filled(16)
@@ -283,7 +282,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   assert_true(integration_buffer_is_finite_and_bounded(noise_bus, 1.0))
   assert_true(integration_any_non_zero(noise_bus))
 
-  mix.process(context, tone, noise_bus)
+  tone.mix_from(context, noise_bus)
   assert_true(integration_buffer_is_finite_and_bounded(tone, 2.0))
   assert_true(
     integration_buffer_differs_from_fixed_array(tone, tone_before_mix),
@@ -301,10 +300,10 @@ test "stereo voice path with pan stays balanced and bounded" {
   )
   let osc = @moondsp.Oscillator()
   let env = @moondsp.Adsr(
-    attack=@moondsp.StageLength(0.0, context.sample_rate()),
-    decay=@moondsp.StageLength(0.0, context.sample_rate()),
+    attack=@moondsp.StageTime(0.0, context.sample_rate()),
+    decay=@moondsp.StageTime(0.0, context.sample_rate()),
     sustain=@moondsp.SustainLevel(0.6),
-    release=@moondsp.StageLength(0.01, context.sample_rate()),
+    release=@moondsp.StageTime(0.01, context.sample_rate()),
   )
   let filter = @moondsp.Biquad()
   let centre = @moondsp.PanPosition(0.0)
@@ -2197,7 +2196,27 @@ test "compiled graph runtime band-pass retune changes output" {
 
 ///|
 test "exit deliverable compiles and produces non-zero output" {
-  let graph : @moondsp.GraphBuilder = @moondsp.exit_deliverable()
+  let graph : @moondsp.GraphBuilder = @moondsp.GraphBuilder::output(
+    @moondsp.GraphBuilder::gain(
+      @moondsp.GraphBuilder::biquad(
+        @moondsp.GraphBuilder::oscillator(
+          @moondsp.range(
+            @moondsp.GraphBuilder::oscillator(
+              @moondsp.GraphBuilder::constant(2.0),
+              @moondsp.Waveform::Sine,
+            ),
+            200.0,
+            400.0,
+          ),
+          @moondsp.Waveform::Sine,
+        ),
+        @moondsp.BiquadMode::LowPass,
+        800.0,
+        1.0,
+      ),
+      0.3,
+    ),
+  )
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,

@@ -76,7 +76,6 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
     } else {
       0
     }
-    let mix = @dsp.Mix::Mix()
     for cancel in [true, false] {
       let last = if cancel { -big } else { sign }
       let expected = Float::from_double(
@@ -91,14 +90,12 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
         1,
         init=Float::from_double(authored),
       )
-      mix.process(
+      signal.mix_from(
         context,
-        signal,
         @dsp.AudioBuffer::filled(1, init=Float::from_double(small)),
       )
-      mix.process(
+      signal.mix_from(
         context,
-        signal,
         @dsp.AudioBuffer::filled(1, init=Float::from_double(last)),
       )
       let render = (live : Bool) => {

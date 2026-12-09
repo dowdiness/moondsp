@@ -335,7 +335,9 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   sched.queue_playback_snapshot(
     @scheduler.PlaybackSnapshot::pattern(active_snapshot.looping().unwrap()),
   )
-  assert_true(sched.render_block(left, right) is None)
+  assert_true(
+    sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is None,
+  )
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
   let refused = sched.queue_pattern_snapshot_effect(
     @scheduler.PlaybackSnapshot::pattern(replacement.looping().unwrap()),

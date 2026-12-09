@@ -105,7 +105,6 @@ test "position is the analysis position of a name, and None for a missing one" {
   @debug.assert_eq(analyzed.position("missing"), None)
 }
 
-
 ///|
 test "live_position is the optimized position of a live node, None for an eliminated one" {
   let analyzed = gain_with_dead_envelope()

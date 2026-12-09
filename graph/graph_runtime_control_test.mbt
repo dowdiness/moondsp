@@ -404,10 +404,10 @@ test "prop: a graph envelope plays as a dsp envelope given the same gates" {
         _ => return false
       }
       let model = @dsp.Adsr(
-        attack=@dsp.StageLength(attack, rate),
-        decay=@dsp.StageLength(decay, rate),
+        attack=@dsp.StageTime(attack, rate),
+        decay=@dsp.StageTime(decay, rate),
         sustain=@dsp.SustainLevel(sustain),
-        release=@dsp.StageLength(release, rate),
+        release=@dsp.StageTime(release, rate),
       ) catch {
         _ => return false
       }

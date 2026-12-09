@@ -82,7 +82,7 @@ test "voice gain is validated as Double and multiplied with pan as Float" {
   let handle = start(pool, fixed([(Gain, 0.1)])).unwrap()
   let left = AudioBuffer::filled(1)
   let right = AudioBuffer::filled(1)
-  pool.process(ctx, left, right)
+  pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   let centre = @dsp.PanPosition(0.0)
   assert_eq(left.get(0), Float::from_double(0.1) * @dsp.pan_left_gain(centre))
   assert_eq(right.get(0), Float::from_double(0.1) * @dsp.pan_right_gain(centre))
@@ -93,7 +93,7 @@ test "voice gain is validated as Double and multiplied with pan as Float" {
   assert_eq(pool.apply_voice_control(handle, Pan, -1.0), None)
   left.fill(0.0)
   right.fill(0.0)
-  pool.process(ctx, left, right)
+  pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_eq(left.get(0), Float::from_double(last_finite))
   assert_eq(right.get(0), 0.0)
   assert_eq(pool.last_sanitized_count(), 0)
@@ -190,7 +190,7 @@ test "voice pools refuse stereo templates and keep their own" {
   assert_true(start(pool, fixed([])) is Some(_))
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
-  pool.process(ctx, left, right)
+  pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0)) * 0.25
   assert_true(left.all(x => (x - centre).abs() < 0.000001))
 }
@@ -245,7 +245,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
   // First block: should have non-zero output (attack/decay phase)
   let left1 = AudioBuffer::filled(128)
   let right1 = AudioBuffer::filled(128)
-  pool.process(ctx, left1, right1)
+  pool.process(ctx, output=@dsp.StereoBuffer(left=left1, right=right1))
   let has_nonzero = for i in 0..<128 {
     if left1.get(i).abs() > 0.001 {
       break true
@@ -259,7 +259,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
   for j = 0; j < 50; j = j + 1 {
     let left = AudioBuffer::filled(128)
     let right = AudioBuffer::filled(128)
-    pool.process(ctx, left, right)
+    pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   }
   // Voice should be reclaimed (Idle) — envelope finished
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Idle)
@@ -295,7 +295,7 @@ test "a held note sustains at full level until its gate ends" {
     for _ in 0..<3 {
       left.fill(0.0)
       right.fill(0.0)
-      pool.process(ctx, left, right)
+      pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
     }
     left.get(99).to_double()
   }
@@ -342,7 +342,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
   let level = () => {
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(ctx, left, right)
+    pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
     left.get(3)
   }
   // gain follows t = num / den (`GainRamp`).
@@ -448,7 +448,7 @@ fn sample_voice_restart(
   let render = () => {
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(ctx, left, right)
+    pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   }
   let earlier = start(pool, play).unwrap()
   render()
@@ -606,7 +606,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   let left = AudioBuffer::filled(4)
   let right = AudioBuffer::filled(4)
   let voice = start(pool, fixed([(SampleNumber, 0.0)])).unwrap()
-  pool.process(ctx, left, right)
+  pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_eq(store.register(0, waveform, root_pitch=60.0), None)
   let scan = () => {
     store.begin_scan()
@@ -616,7 +616,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   // The sounding voice plays the first waveform, 4,796 samples from its end,
   // and keeps it through its release.
   assert_true(pool.note_off(voice) is None)
-  pool.process(ctx, left, right)
+  pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_true(pool.voice_state(voice) is @voice.VoiceState::Releasing)
   scan()
   assert_eq(
@@ -624,7 +624,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
     Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   for _ in 0..<100 {
-    pool.process(ctx, left, right)
+    pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   }
   // Idle, with a free slot beside it, the voice plays nothing.
   assert_true(pool.voice_state(voice) is @voice.VoiceState::Idle)
@@ -683,7 +683,7 @@ test "one follower sets every target its key binds, each at its scale" {
   let level = () => {
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(ctx, left, right)
+    pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
     left.get(3)
   }
   let handle = start(pool, LpfBus::{ }).unwrap()
@@ -761,7 +761,7 @@ test "staged voice controls that write the template's gate slot are refused and 
   for closing in [0.0, 1.0] {
     let (pool, template) = held_level_pool(ctx)
     let handle = start(pool, Map::from_array([(@control.Control::Gain, 1.0)])).unwrap()
-    pool.process(ctx, left, right)
+    pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
     let batch = @graph.ControlBatch(2)
     batch.push(template.slot(Gain).unwrap(), 0.5)
     batch.push(template.slot(Gate).unwrap(), closing)
@@ -781,7 +781,7 @@ test "staged voice controls that write the template's gate slot are refused and 
     for _ in 0..<4 {
       left.fill(0.0)
       right.fill(0.0)
-      pool.process(ctx, left, right)
+      pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
     }
     assert_true(pool.voice_state(handle) is Active)
     let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
@@ -827,7 +827,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
   @debug.assert_eq(pool.last_rejection(), Some(InvalidVoiceHandle(killed)))
   let left = AudioBuffer::filled(8)
   let right = AudioBuffer::filled(8)
-  pool.process(ctx, left, right)
+  pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   let centre = @dsp.pan_left_gain(@dsp.PanPosition(0.0))
   assert_true(left.all(x => (x - centre).abs() < 0.000001))
   selection.clear()
@@ -836,7 +836,7 @@ test "a chosen voice that stops sounding before its selection applies is refused
   assert_true(selection.push(kept) is None)
   assert_true(selection.apply(batch) is None)
   left.fill(0.0)
-  pool.process(ctx, left, right)
+  pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_true(left.all(x => (x - 0.5 * centre).abs() < 0.000001))
 }
 
@@ -872,12 +872,16 @@ test "VoicePool::process and process_with_send guard oversized block sizes witho
   let right = AudioBuffer::filled(32)
   let send_left = AudioBuffer::filled(32)
   let send_right = AudioBuffer::filled(32)
-  pool.process(oversized, left, right)
+  pool.process(oversized, output=@dsp.StereoBuffer(left~, right~))
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
   @debug.assert_eq(pool.last_sanitized_count(), 0)
   assert_true(left.all(x => x == 0.0))
   assert_true(right.all(x => x == 0.0))
-  pool.process_with_send(oversized, left, right, send_left, send_right)
+  pool.process(
+    oversized,
+    output=@dsp.StereoBuffer(left~, right~),
+    reverb_send=@dsp.StereoBuffer(left=send_left, right=send_right),
+  )
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
   @debug.assert_eq(pool.last_sanitized_count(), 0)
   assert_true(left.all(x => x == 0.0))
@@ -887,7 +891,10 @@ test "VoicePool::process and process_with_send guard oversized block sizes witho
   // Subsequent normal-sized block still renders the active voice.
   let normal_left = AudioBuffer::filled(8)
   let normal_right = AudioBuffer::filled(8)
-  pool.process(ctx, normal_left, normal_right)
+  pool.process(
+    ctx,
+    output=@dsp.StereoBuffer(left=normal_left, right=normal_right),
+  )
   let expected = @dsp.pan_left_gain(@dsp.PanPosition(0.0)) * 0.5
   assert_true(normal_left.all(x => (x - expected).abs() < 0.000001))
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Active)
@@ -912,9 +919,13 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   let right = AudioBuffer::filled(16)
   let send_left = AudioBuffer::filled(16)
   let send_right = AudioBuffer::filled(16)
-  const_pool.process(zero_ctx, left, right)
+  const_pool.process(zero_ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_true(const_pool.voice_state(const_handle) is @voice.VoiceState::Active)
-  const_pool.process_with_send(zero_ctx, left, right, send_left, send_right)
+  const_pool.process(
+    zero_ctx,
+    output=@dsp.StereoBuffer(left~, right~),
+    reverb_send=@dsp.StereoBuffer(left=send_left, right=send_right),
+  )
   assert_true(const_pool.voice_state(const_handle) is @voice.VoiceState::Active)
   // 2. Delay-tail voice whose ADSR is already Idle stays Releasing across a zero-length block.
   let delay_nodes = GraphDocument::of([
@@ -938,16 +949,16 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
     max_voices=1,
   )
   let delay_handle = start(delay_pool, fixed([])).unwrap()
-  delay_pool.process(ctx, left, right)
+  delay_pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_true(delay_pool.note_off(delay_handle) is None)
   left.fill(0.0)
   right.fill(0.0)
-  delay_pool.process(ctx, left, right)
+  delay_pool.process(ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_true(
     delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
   )
   // Zero-length block must not falsely reclaim the ringing delay tail.
-  delay_pool.process(zero_ctx, left, right)
+  delay_pool.process(zero_ctx, output=@dsp.StereoBuffer(left~, right~))
   assert_true(
     delay_pool.voice_state(delay_handle) is @voice.VoiceState::Releasing,
   )
@@ -986,8 +997,11 @@ test "VoicePool::process_with_sends scales reverb and delay sends independently"
   let send_right = AudioBuffer::filled(16)
   let delay_left = AudioBuffer::filled(16)
   let delay_right = AudioBuffer::filled(16)
-  pool.process_with_sends(
-    ctx, left, right, send_left, send_right, delay_left, delay_right,
+  pool.process(
+    ctx,
+    output=@dsp.StereoBuffer(left~, right~),
+    reverb_send=@dsp.StereoBuffer(left=send_left, right=send_right),
+    delay_send=@dsp.StereoBuffer(left=delay_left, right=delay_right),
   )
   for i in 0..<16 {
     let l = left.get(i).to_double()
@@ -997,5 +1011,33 @@ test "VoicePool::process_with_sends scales reverb and delay sends independently"
     assert_true((send_right.get(i).to_double() - r * 0.25).abs() < 1.0e-5)
     assert_true((delay_left.get(i).to_double() - l * 0.6).abs() < 1.0e-5)
     assert_true((delay_right.get(i).to_double() - r * 0.6).abs() < 1.0e-5)
+  }
+}
+
+///|
+test "VoicePool::process writes delay_send even when reverb_send is omitted" {
+  let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let nodes = GraphDocument::of([
+    ("c", DspNode::constant(0.5)),
+    ("out", DspNode::output("c")),
+  ])
+  let template = BoundTemplate::of(AnalyzedGraph::analyze(nodes), [
+    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
+    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
+    @voice.VoiceParam::DelaySend.binding(@control.Control::Delay),
+  ])
+  let pool = @voice.VoicePool(template, ctx, max_voices=2)
+  ignore(start(pool, fixed([(Delay, 0.6)])).unwrap())
+  let output = ctx.make_stereo_buffer()
+  let delay_send = ctx.make_stereo_buffer()
+  pool.process(ctx, output~, delay_send~)
+  for i in 0..<16 {
+    let l = output.left().get(i).to_double()
+    let r = output.right().get(i).to_double()
+    assert_true(l > 0.1)
+    assert_true((delay_send.left().get(i).to_double() - l * 0.6).abs() < 1.0e-5)
+    assert_true(
+      (delay_send.right().get(i).to_double() - r * 0.6).abs() < 1.0e-5,
+    )
   }
 }

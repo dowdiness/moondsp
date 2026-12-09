@@ -102,9 +102,7 @@ pub fn VoicePool::max_voices(Self) -> Int32
 pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceControlError?
 pub fn VoicePool::note_off_all(Self) -> Unit
 pub fn[C : @control.ControlSource] VoicePool::note_on(Self, C, NoteStart) -> VoiceControlError?
-pub fn VoicePool::process(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn VoicePool::process_with_send(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
-pub fn VoicePool::process_with_sends(Self, @dsp.DspContext, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer, @dsp.AudioBuffer) -> Unit
+pub fn VoicePool::process(Self, @dsp.DspContext, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer) -> Unit
 pub fn VoicePool::set_template(Self, @graph.BoundTemplate[@control.Control]) -> Unit raise VoicePoolError
 pub fn VoicePool::slot(Self, @control.Control) -> @graph.ControlSlot?
 pub fn VoicePool::update_follows(Self, Int64, Int64) -> Unit

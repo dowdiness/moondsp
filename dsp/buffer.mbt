@@ -134,3 +134,57 @@ pub fn BufferView::any(
 ) -> Bool raise? {
   self.buffer.any(predicate)
 }
+
+///|
+/// A pre-allocated stereo pair of equal-length audio buffers (`left` and `right`).
+pub struct StereoBuffer {
+  priv left : AudioBuffer
+  priv right : AudioBuffer
+}
+
+///|
+/// Pair two existing channel buffers into a stereo buffer without copying.
+/// Raises `ChannelLengthMismatch` if `left` and `right` have different lengths.
+pub fn StereoBuffer::StereoBuffer(
+  left~ : AudioBuffer,
+  right~ : AudioBuffer,
+) -> StereoBuffer raise DspValueError {
+  guard left.length() == right.length() else {
+    raise ChannelLengthMismatch(left.length(), right.length())
+  }
+  { left, right, }
+}
+
+///|
+/// Allocate a new stereo buffer with both channels filled with `init` (default 0.0).
+pub fn StereoBuffer::filled(size : Int32, init~ : Float = 0.0) -> StereoBuffer {
+  {
+    left: AudioBuffer::filled(size, init~),
+    right: AudioBuffer::filled(size, init~),
+  }
+}
+
+///|
+/// Return the left channel buffer.
+pub fn StereoBuffer::left(self : StereoBuffer) -> AudioBuffer {
+  self.left
+}
+
+///|
+/// Return the right channel buffer.
+pub fn StereoBuffer::right(self : StereoBuffer) -> AudioBuffer {
+  self.right
+}
+
+///|
+/// Return the number of sample frames stored in each channel.
+pub fn StereoBuffer::length(self : StereoBuffer) -> Int32 {
+  self.left.length()
+}
+
+///|
+/// Fill both stereo channels with a single sample value.
+pub fn StereoBuffer::fill(self : StereoBuffer, value : Float) -> Unit {
+  self.left.fill(value)
+  self.right.fill(value)
+}

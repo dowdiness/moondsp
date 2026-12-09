@@ -67,10 +67,21 @@ fn build_bench_minimal_voice() -> GraphBuilder {
 
 ///|
 /// FM voice: LFO → range → carrier → LPF → gain → output (12 nodes).
-/// WHY exit_deliverable(): reuses the Phase 2 exit deliverable directly so
-/// benchmark results stay comparable to the canonical "does it sound right?" graph.
 fn build_bench_fm_voice() -> GraphBuilder {
-  exit_deliverable()
+  let lfo : GraphBuilder = @dsp.DspSym::oscillator(
+    @dsp.ArithSym::constant(2.0),
+    Waveform::Sine,
+  )
+  let freq = @dsp.range(lfo, 200.0, 400.0)
+  let carrier = @dsp.DspSym::oscillator(freq, Waveform::Sine)
+  let filtered = @dsp.FilterSym::biquad(
+    carrier,
+    BiquadMode::LowPass,
+    800.0,
+    1.0,
+  )
+  let gained = @dsp.DspSym::gain(filtered, 0.3)
+  @dsp.DspSym::output(gained)
 }
 
 ///|

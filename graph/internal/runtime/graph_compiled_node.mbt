@@ -26,10 +26,10 @@ priv enum CompiledNode {
     player~ : @dsp.SamplePlayer,
   )
   Adsr(
-    mut attack~ : @dsp.StageLength,
-    mut decay~ : @dsp.StageLength,
+    mut attack~ : @dsp.StageTime,
+    mut decay~ : @dsp.StageTime,
     mut sustain~ : @dsp.SustainLevel,
-    mut release~ : @dsp.StageLength,
+    mut release~ : @dsp.StageTime,
     env~ : Adsr,
   )
   /// One filter per channel.
@@ -92,10 +92,10 @@ fn compile_node(
         player=@dsp.SamplePlayer(samples),
       )
     Adsr(attack~, decay~, sustain~, release~) => {
-      let attack = @dsp.StageLength::or_abort(attack, sample_rate)
-      let decay = @dsp.StageLength::or_abort(decay, sample_rate)
+      let attack = @dsp.StageTime::or_abort(attack, sample_rate)
+      let decay = @dsp.StageTime::or_abort(decay, sample_rate)
       let sustain = @dsp.SustainLevel::or_abort(sustain)
-      let release = @dsp.StageLength::or_abort(release, sample_rate)
+      let release = @dsp.StageTime::or_abort(release, sample_rate)
       Adsr(
         attack~,
         decay~,
@@ -207,10 +207,10 @@ fn CompiledNode::assign(
       node.end = @dsp.SliceFraction::or_abort(value)
     (Adsr(env~, ..) as node, Attack | Decay | Sustain | Release) => {
       match param {
-        Attack => node.attack = @dsp.StageLength::or_abort(value, sample_rate)
-        Decay => node.decay = @dsp.StageLength::or_abort(value, sample_rate)
+        Attack => node.attack = @dsp.StageTime::or_abort(value, sample_rate)
+        Decay => node.decay = @dsp.StageTime::or_abort(value, sample_rate)
         Sustain => node.sustain = @dsp.SustainLevel::or_abort(value)
-        _ => node.release = @dsp.StageLength::or_abort(value, sample_rate)
+        _ => node.release = @dsp.StageTime::or_abort(value, sample_rate)
       }
       env.set_parameters(
         attack=node.attack,

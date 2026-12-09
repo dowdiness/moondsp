@@ -1,34 +1,23 @@
 ///|
-/// Stateless in-place mixer for combining audio buffers.
-pub struct Mix {}
-
-///|
-/// Create a mix processor.
-pub fn Mix::Mix() -> Mix {
-  Mix::{ }
-}
-
-///|
-/// Add one input buffer into the output buffer without implicit clipping.
-pub fn Mix::process(
-  self : Mix,
+/// Add samples from `src` into `self` in place without implicit clipping.
+/// Samples beyond the effective block length are zeroed.
+pub fn AudioBuffer::mix_from(
+  self : AudioBuffer,
   context : DspContext,
-  output : AudioBuffer,
-  input : AudioBuffer,
+  src : AudioBuffer,
 ) -> Unit {
-  ignore(self)
-  let sample_count = mix_sample_count(context, output, input)
+  let sample_count = mix_sample_count(context, self, src)
   if sample_count <= 0 {
-    output.fill(0.0)
+    self.fill(0.0)
     return
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, output.get(index) + input.get(index))
+    self.set(index, self.get(index) + src.get(index))
   }
 
-  for index = sample_count; index < output.length(); index = index + 1 {
-    output.set(index, 0.0)
+  for index = sample_count; index < self.length(); index = index + 1 {
+    self.set(index, 0.0)
   }
 }
 

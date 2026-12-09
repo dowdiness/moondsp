@@ -113,9 +113,9 @@ fn tracked(player : Player, text : String) -> Score raise {
 ///|
 fn wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.wet_left.length() {
-    energy += player.wet_left.get(i).abs().to_double() +
-      player.wet_right.get(i).abs().to_double()
+  for i in 0..<player.reverb_wet.left().length() {
+    energy += player.reverb_wet.left().get(i).abs().to_double() +
+      player.reverb_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -336,7 +336,7 @@ fn sampler_energy(
   for _ in 0..<blocks {
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(ctx, left, right)
+    pool.process(ctx, output=@moondsp.StereoBuffer(left~, right~))
     for i in 0..<128 {
       energy = energy + left.get(i).to_double() * left.get(i).to_double()
     }
@@ -1361,9 +1361,9 @@ test "prop: every admitted song with random coprime section lengths plays to end
 ///|
 fn delay_wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.delay_wet_left.length() {
-    energy += player.delay_wet_left.get(i).abs().to_double() +
-      player.delay_wet_right.get(i).abs().to_double()
+  for i in 0..<player.delay_wet.left().length() {
+    energy += player.delay_wet.left().get(i).abs().to_double() +
+      player.delay_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -1374,8 +1374,8 @@ fn first_nonzero_delay_sample(player : Player, max_blocks : Int32) -> Int32? {
   for block in 0..<max_blocks {
     ignore(player.process())
     for i in 0..<block_size {
-      if player.delay_wet_left.get(i).abs().to_double() > 1.0e-5 ||
-        player.delay_wet_right.get(i).abs().to_double() > 1.0e-5 {
+      if player.delay_wet.left().get(i).abs().to_double() > 1.0e-5 ||
+        player.delay_wet.right().get(i).abs().to_double() > 1.0e-5 {
         return Some(block * block_size + i)
       }
     }
@@ -1490,8 +1490,8 @@ test "delay tail survives live edit and clears on restart" {
     tail_after_restart += delay_wet_energy(player)
   }
   assert_eq(tail_after_restart, 0.0)
-  assert_eq(player.scheduler.delay_time_cycles(), None)
-  assert_eq(player.scheduler.delay_feedback(), None)
+  assert_true(player.scheduler.delay_time_cycles().is_absent())
+  assert_true(player.scheduler.delay_feedback().is_absent())
 }
 
 ///|
@@ -1526,9 +1526,9 @@ test "mid-block delay time and feedback changes render identically across block 
   for _ in 0..<(total_samples / 100) {
     assert_eq(p_small.process(), None)
     for i in 0..<100 {
-      small_l.push(p_small.left.get(i))
-      small_r.push(p_small.right.get(i))
-      small_wet_l.push(p_small.delay_wet_left.get(i))
+      small_l.push(p_small.output.left().get(i))
+      small_r.push(p_small.output.right().get(i))
+      small_wet_l.push(p_small.delay_wet.left().get(i))
     }
   }
   let large_l : Array[Float] = []
@@ -1537,9 +1537,9 @@ test "mid-block delay time and feedback changes render identically across block 
   for _ in 0..<(total_samples / 400) {
     assert_eq(p_large.process(), None)
     for i in 0..<400 {
-      large_l.push(p_large.left.get(i))
-      large_r.push(p_large.right.get(i))
-      large_wet_l.push(p_large.delay_wet_left.get(i))
+      large_l.push(p_large.output.left().get(i))
+      large_r.push(p_large.output.right().get(i))
+      large_wet_l.push(p_large.delay_wet.left().get(i))
     }
   }
   // Confirm the 40-sample echo before the mid-block change at sample 200 is present.

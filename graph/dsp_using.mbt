@@ -12,7 +12,4 @@ using @dsp {
   trait FilterSym,
   trait DelaySym,
   trait StereoSym,
-
-  // Tagless compositions
-  exit_deliverable,
 }

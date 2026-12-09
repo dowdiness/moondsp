@@ -15,7 +15,11 @@ test "StereoDelay impulse response appears at exact sample offset and decays by 
   let right_out = context.make_buffer()
   left_in.set(0, 1.0)
   right_in.set(0, 0.8)
-  delay.process(context, left_in, right_in, left_out, right_out)
+  delay.process(
+    context,
+    input=@dsp.StereoBuffer(left=left_in, right=right_in),
+    output=@dsp.StereoBuffer(left=left_out, right=right_out),
+  )
   // Wet-only: sample 0 is silent, first echo at sample 10, repeats at 20, 30...
   for i in 0..<10 {
     assert_eq(left_out.get(i).to_double(), 0.0)
@@ -44,12 +48,20 @@ test "StereoDelay reset clears audible echo tail" {
   let right_out = context.make_buffer()
   left_in.set(0, 1.0)
   right_in.set(0, 1.0)
-  delay.process(context, left_in, right_in, left_out, right_out)
+  delay.process(
+    context,
+    input=@dsp.StereoBuffer(left=left_in, right=right_in),
+    output=@dsp.StereoBuffer(left=left_out, right=right_out),
+  )
   assert_true(left_out.get(10).to_double() > 0.9)
   delay.reset()
   left_in.fill(0.0)
   right_in.fill(0.0)
-  delay.process(context, left_in, right_in, left_out, right_out)
+  delay.process(
+    context,
+    input=@dsp.StereoBuffer(left=left_in, right=right_in),
+    output=@dsp.StereoBuffer(left=left_out, right=right_out),
+  )
   for i in 0..<16 {
     assert_eq(left_out.get(i).to_double(), 0.0)
     assert_eq(right_out.get(i).to_double(), 0.0)
@@ -91,7 +103,7 @@ test "StereoDelay rejects capacities exceeding 1,048,576 samples" {
   ) catch {
     e => Err(e)
   }
-  assert_true(too_large is Err(@dsp.InvalidSampleRate(_)))
+  assert_true(too_large is Err(@dsp.InvalidDelayTime(_)))
 }
 
 ///|
@@ -109,7 +121,11 @@ test "StereoDelay::process sanitizes non-finite input and resets delay state" {
   in_r.set(0, 1.0)
   in_l.set(1, Float::from_double(@double.not_a_number))
   in_r.set(1, Float::from_double(@double.infinity))
-  delay.process(ctx, in_l, in_r, out_l, out_r)
+  delay.process(
+    ctx,
+    input=@dsp.StereoBuffer(left=in_l, right=in_r),
+    output=@dsp.StereoBuffer(left=out_l, right=out_r),
+  )
   for i in 0..<4 {
     assert_true(@dsp.is_finite(out_l.get(i).to_double()))
     assert_true(@dsp.is_finite(out_r.get(i).to_double()))
@@ -119,4 +135,23 @@ test "StereoDelay::process sanitizes non-finite input and resets delay state" {
   assert_eq(out_r.get(1), (0.0 : Float))
   assert_eq(out_l.get(2), (0.0 : Float))
   assert_eq(out_r.get(2), (0.0 : Float))
+}
+
+///|
+test "StereoDelay rejects non-positive or non-finite max_delay_seconds with InvalidDelayTime" {
+  let zero_delay : Result[@dsp.StereoDelay, @dsp.DspValueError] = Ok(
+    @dsp.StereoDelay(@dsp.SampleRate(48000.0), max_delay_seconds=0.0),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(zero_delay is Err(@dsp.InvalidDelayTime(_)))
+  let nan_delay : Result[@dsp.StereoDelay, @dsp.DspValueError] = Ok(
+    @dsp.StereoDelay(
+      @dsp.SampleRate(48000.0),
+      max_delay_seconds=@double.not_a_number,
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(nan_delay is Err(@dsp.InvalidDelayTime(_)))
 }

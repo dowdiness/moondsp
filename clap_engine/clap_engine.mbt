@@ -105,8 +105,7 @@ pub struct ClapSynthEngine {
   priv sample_rate : Double
   priv max_block_size : Int32
   priv pool : @moondsp.VoicePool
-  priv left : @moondsp.AudioBuffer
-  priv right : @moondsp.AudioBuffer
+  priv output : @moondsp.StereoBuffer
   priv render_contexts : FixedArray[@moondsp.DspContext]
   priv active_notes : ActiveNoteTable
   priv mut last_frame_count : Int32
@@ -408,8 +407,7 @@ pub fn ClapSynthEngine::ClapSynthEngine(
     sample_rate,
     max_block_size,
     pool,
-    left: @moondsp.AudioBuffer::filled(max_block_size),
-    right: @moondsp.AudioBuffer::filled(max_block_size),
+    output: @moondsp.StereoBuffer::filled(max_block_size),
     render_contexts: ctx.shorter_blocks(),
     active_notes: ActiveNoteTable(max_voices),
     last_frame_count: 0,
@@ -644,16 +642,17 @@ pub fn ClapSynthEngine::process(
     return 0
   }
   self.last_frame_count = frame_count
-  self.left.fill(0.0)
-  self.right.fill(0.0)
+  self.output.fill(0.0)
   let ctx = self.render_contexts[frame_count]
   self.pool.update_follows(self.rendered_frames, 1L)
-  self.pool.process(ctx, self.left, self.right)
+  self.pool.process(ctx, output=self.output)
   self.rendered_frames = self.rendered_frames + frame_count.to_int64()
   let gain = Float::from_double(self.master_gain())
+  let left = self.output.left()
+  let right = self.output.right()
   for i = 0; i < frame_count; i = i + 1 {
-    self.left.set(i, self.left.get(i) * gain)
-    self.right.set(i, self.right.get(i) * gain)
+    left.set(i, left.get(i) * gain)
+    right.set(i, right.get(i) * gain)
   }
   frame_count
 }
@@ -676,7 +675,7 @@ pub fn ClapSynthEngine::left_sample(
   self : ClapSynthEngine,
   index : Int32,
 ) -> Float {
-  checked_sample(self.left, index, self.last_frame_count)
+  checked_sample(self.output.left(), index, self.last_frame_count)
 }
 
 ///|
@@ -684,5 +683,5 @@ pub fn ClapSynthEngine::right_sample(
   self : ClapSynthEngine,
   index : Int32,
 ) -> Float {
-  checked_sample(self.right, index, self.last_frame_count)
+  checked_sample(self.output.right(), index, self.last_frame_count)
 }

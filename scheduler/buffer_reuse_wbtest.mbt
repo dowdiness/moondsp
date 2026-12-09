@@ -68,7 +68,9 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
 
   // First run: two simultaneous onsets occupy both voices.
   sched.accept_playback_snapshot(snap)
-  assert_true(sched.render_block(left, right) is None)
+  assert_true(
+    sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is None,
+  )
   assert_eq(sched.active_note_count(), 2)
 
   // Apply pattern voice effect (Release) on node_a without allocating a closure.
@@ -109,7 +111,12 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
   sched.accept_playback_snapshot(snap)
   let replay_left = @moondsp.AudioBuffer::filled(128)
   let replay_right = @moondsp.AudioBuffer::filled(128)
-  assert_true(sched.render_block(replay_left, replay_right) is None)
+  assert_true(
+    sched.render_block(
+      output=@moondsp.StereoBuffer(left=replay_left, right=replay_right),
+    )
+    is None,
+  )
   assert_eq(sched.active_note_count(), 2)
   for i in 0..<128 {
     assert_eq(replay_left.get(i), left.get(i))
