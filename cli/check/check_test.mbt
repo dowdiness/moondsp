@@ -133,11 +133,11 @@ test "prop: a tempo is accepted exactly within 0.001..1000 BPM, as a song or a p
         _ => return false
       }
       match verdict {
-        Accepted(cue, ..) =>
+        Accepted(accepted) =>
           n >= 1 &&
           n <= 1000000 &&
-          cue.score().bpm() == n.to_double() / 1000.0 &&
-          (cue.score().kind() is Song) == as_song
+          accepted.cue.score().bpm() == n.to_double() / 1000.0 &&
+          (accepted.cue.score().kind() is Song) == as_song
         Refused(OffTempo(_)) => n > 1000000
         Refused(Unready(Mistake(_))) => n <= 0
         _ => false
@@ -180,10 +180,10 @@ test "check reports unclosed parenthesis at its opening line and column" {
 test "check accepts out-of-range control values and reports positioned warnings" {
   let source = "bpm(120);\ns(\"bd ~ sd ~\").gain(1.5) +\nnote(\"D5 F5 A5 G5\").s(\"piano_c4\").pan(2)"
   let verdict = live(source)
-  guard verdict is Accepted(_, warnings~, ..) else {
+  guard verdict is Accepted(accepted) else {
     fail("expected accepted verdict with warnings")
   }
-  assert_eq(warnings, [
+  assert_eq(accepted.warnings, [
     {
       position: { at: 25, line: 2, column: 16, },
       message: "gain 1.5 is above unity (1) and may clip",

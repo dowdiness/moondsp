@@ -85,6 +85,7 @@ pub struct SampleRate {
   // private fields
 }
 pub fn SampleRate::SampleRate(Double) -> Self raise InvalidSampleRate
+pub fn SampleRate::hz(Self) -> Double
 
 pub struct Sequencer[T] {
   // private fields

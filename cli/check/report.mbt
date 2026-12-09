@@ -124,17 +124,18 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
     "schema": Json::number(SCHEMA.to_double()),
     "command": "check",
     "path": Json::string(path),
-    "accepted": Json::boolean(self.verdict is Accepted(_, ..)),
+    "accepted": Json::boolean(self.verdict is Accepted(_)),
     "format": {
       "sample_rate": Json::number(self.sample_rate.to_double()),
       "block_size": Json::number(self.block_size.to_double()),
     },
   }
   match self.verdict {
-    Accepted(cue, warnings~, ..) => {
-      json["kind"] = Json::string(kind_name(cue.score().kind()))
-      json["bpm"] = Json::number(cue.score().bpm())
-      json["warnings"] = Json::array(warnings.map(Warning::to_json))
+    Accepted(accepted) => {
+      let score = accepted.cue.score()
+      json["kind"] = Json::string(kind_name(score.kind()))
+      json["bpm"] = Json::number(score.bpm())
+      json["warnings"] = Json::array(accepted.warnings.map(Warning::to_json))
     }
     Refused(refusal) => {
       json["stage"] = Json::string(refusal.stage())
@@ -147,11 +148,12 @@ pub fn Report::to_json(self : Report, path~ : String) -> Json {
 ///|
 pub fn Report::to_text(self : Report, path~ : String) -> String {
   match self.verdict {
-    Accepted(cue, warnings~, ..) => {
+    Accepted(accepted) => {
+      let score = accepted.cue.score()
       let lines = [
-        "\{path}: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)",
+        "\{path}: ok (\{kind_name(score.kind())}, \{score.bpm()} bpm)",
       ]
-      for warning in warnings {
+      for warning in accepted.warnings {
         lines.push(
           "\{path}:\{warning.position.line}:\{warning.position.column}: warning: \{warning.message}",
         )

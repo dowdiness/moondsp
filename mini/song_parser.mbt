@@ -304,6 +304,7 @@ fn Parser::parse_song_section(
     NonPositiveLength => raise length_error
     _ => raise compile_error
   }
+  self.record_layer_references(syntax, section=name)
   (name, section)
 }
 

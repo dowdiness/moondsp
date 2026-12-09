@@ -38,9 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `SourceLimit::PatternExpansion` and `SourceLimit::ArrangementExpansion` now
   carry `ExpansionDetail` (metric, measured amount, limit, and optional section
   name) (#374, #482).
-- `cli/check`'s `Verdict::Accepted` gains
-  `declarations~ : Array[@mini.LetDeclaration]` (#388, #477) and
-  `warnings~ : Array[Warning]` (#389, #483).
+- `cli/check`'s `Verdict::Accepted` now carries an `AcceptedScore` with the
+  cue, playable score, and warnings. `Playable::solos()` replaces the
+  raw `LetDeclaration` metadata API for layer rendering (#517).
 - `@transport.SetupError` is replaced by one error per constructor:
   `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)`
   `InvalidBlockSize`, and `Steps(table[:])` `InvalidStepCount`. A sample rate
@@ -253,6 +253,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `moondsp render --layers` warns when a referenced `let` is silent in an
+  isolated part, even if another part plays at the same time. Song warnings
+  include the part ID and repetition (#517).
 - Tempo-synced stereo echo / delay send in mini notation and the live player (#375): `.delay(send)`, `.delay(send, time)`, and `.delay(send, time, feedback)` (send `0..1`, time in cycles defaulting to `0.25`, feedback `0..0.95` defaulting to `0.4`), backed by `@control.Control::{Delay, DelayTime, DelayFeedback}`, wet-only `@dsp.StereoDelay` (re-exported from root `@moondsp`), `@voice.VoiceParam::DelaySend` / `VoicePool::process_with_sends`, and `PatternScheduler::render_block_with_sends`.
 - Mini notation now supports implicit newline overlay for top-level pattern
   lines (#219): newline-separated top-level pattern expressions stack
@@ -283,10 +286,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DraftState::warnings`, `Playable::warnings`, and `SourceWarning` warn in
   Mini, `moondsp check`, and browser authoring when literal control values fall
   outside their documented range (#389, #483).
-- Parsed `let` declarations (`LetDeclaration`, `Draft::declarations`,
-  `Playable::declarations`) and `moondsp render --layers`
-  (`cli/render`'s `render(..., layers=true)`, `Rendering.layers`) using parsed
-  dependency graphs instead of text scanning (#388, #477).
 - `ExpansionDetail` and `ExpansionMetric` (`Events`, `Work`, `Depth`,
   `Magnitude`) on `SourceLimit` expansion refusals, reported in Mini
   diagnostics and `moondsp check` (#374, #482).

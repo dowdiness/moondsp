@@ -58,6 +58,8 @@ pub fn[C] SectionLayer::id(Self[C]) -> @identity.SectionLayerId
 pub struct SectionOccurrence[C] {
   // private fields
 }
+pub fn[C] SectionOccurrence::alone(Self[C]) -> Song[C]
+pub fn[C] SectionOccurrence::checked_shift(Self[C], @time.Rational) -> Self[C]?
 pub fn[C] SectionOccurrence::end_(Self[C]) -> @time.Rational
 pub fn[C] SectionOccurrence::id(Self[C]) -> @identity.OccurrenceId
 pub fn[C] SectionOccurrence::section(Self[C]) -> Section[C]

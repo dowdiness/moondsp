@@ -30,6 +30,7 @@ pub struct PlaybackSnapshot {
   // private fields
 }
 pub fn PlaybackSnapshot::finite_end(Self) -> @time.Rational?
+pub fn PlaybackSnapshot::first_part_start(Self) -> @time.Rational?
 pub fn PlaybackSnapshot::is_song(Self) -> Bool
 pub fn PlaybackSnapshot::material_count(Self) -> Int32
 pub fn[O : PlaybackOrigin] PlaybackSnapshot::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O]) -> Self

@@ -167,12 +167,14 @@ check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|transport
 check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|transport))$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|mini|pattern|player|score|sounds))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render))$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/cli/(bank|check|render|render/limits))$'
 check_manifest "cli/bank/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/check|codec/(flac|wav)|mini|player|render|score|sounds|time))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(bank|check)|codec/(flac|wav)|mini|player|render|score|sounds|time))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/(internal/plan|limits))|codec/(flac|wav)|identity|mini|player|render|score|sounds|time|transport))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(bank|check|render/(internal/plan|limits))|codec/(flac|wav)|identity|mini|player|render|score|sounds|time|transport))$'
+check_manifest "cli/render/limits/moon.pkg" '^(dowdiness/moondsp/transport)$'
+check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(cli/render/limits|mini|pattern|render|score|song|time|transport))$'
 check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(mini|player|scheduler|sounds|transport))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the

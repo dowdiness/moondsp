@@ -1,5 +1,11 @@
 ///|
-pub const RATE : Int32 = 48000
+pub using @limits {
+  RATE,
+  type Cycles,
+  type NotPositive,
+  type Tail,
+  type TailOutOfRange,
+}
 
 ///|
 pub const BLOCK : Int32 = 128
@@ -8,64 +14,12 @@ pub const BLOCK : Int32 = 128
 const LOOP_GAIN : Double = 0.3
 
 ///|
-const MAX_TAIL_SECONDS : Double = 3600.0
-
-///|
-pub struct Cycles {
-  priv count : Int32
-}
-
-///|
-#derive(Eq, @debug.Debug)
-pub(all) suberror NotPositive {
-  NotPositive
-}
-
-///|
-pub fn NotPositive::message(_ : NotPositive) -> String {
-  "expected a positive integer"
-}
-
-///|
-pub fn Cycles::Cycles(count : Int32) -> Cycles raise NotPositive {
-  guard count > 0 else { raise NotPositive }
-  { count, }
-}
-
-///|
-pub struct Tail {
-  priv frames : Int64
-}
-
-///|
-#derive(Eq, @debug.Debug)
-pub(all) suberror TailOutOfRange {
-  TailOutOfRange
-}
-
-///|
-pub fn TailOutOfRange::message(_ : TailOutOfRange) -> String {
-  "expected seconds from 0 to \{MAX_TAIL_SECONDS.to_int()}"
-}
-
-///|
-pub fn Tail::Tail(seconds : Double) -> Tail raise TailOutOfRange {
-  guard seconds >= 0.0 && seconds <= MAX_TAIL_SECONDS else {
-    raise TailOutOfRange
-  }
-  { frames: (seconds * RATE.to_double()).round().to_int64(), }
-}
-
-///|
-pub fn Tail::frames(self : Tail) -> Int64 {
-  self.frames
-}
-
-///|
 #derive(Eq, @debug.Debug)
 pub(all) struct Section {
   part : String
+  part_id : @identity.OccurrenceId
   name : String
+  repetition : Int64
   start : Int32
   end : Int32
   stats : Stats
@@ -73,10 +27,18 @@ pub(all) struct Section {
 
 ///|
 #derive(Eq, @debug.Debug)
-pub(all) struct Layer {
-  name : String
+pub struct Layer {
+  priv definition : String?
   stats : Stats
-  sections : Array[Stats]
+  sections : ArrayView[LayerSection]
+  priv silent_parts : Array[@plan.PartRun]
+}
+
+///|
+#derive(Eq, @debug.Debug)
+pub struct LayerSection {
+  referenced : Bool
+  stats : Stats
 }
 
 ///|
@@ -87,6 +49,7 @@ pub struct Rendering {
   stats : Stats
   sections : Array[Section]
   layers : Array[Layer]
+  priv repeats : Bool
 }
 
 ///|
@@ -105,7 +68,8 @@ pub(all) suberror RenderFailure {
   UndecodableSample(@score.Sample, @flac.FlacError)
   UnusableSample(@score.Sample, @sounds.SampleRefused)
   UnloadableBank(@sounds.SampleRefused)
-  Unplayable(@offline.RenderError)
+  Unplayable(@player.FaultReason)
+  UncuedSolo(String, @player.AdmissionError)
   TooLong
   Unencodable(@wav.WavError)
 }
@@ -123,23 +87,23 @@ pub fn RenderFailure::message(self : RenderFailure) -> String {
       "cannot use sample '\{sample.name()}': \{error}"
     UnloadableBank(error) => "cannot load the samples: \{error}"
     Unplayable(error) => error.message()
+    UncuedSolo(name, error) => "cannot cue solo '\{name}': \{error.message()}"
     TooLong => "the render is longer than one array of samples holds"
     Unencodable(error) => "cannot encode WAV: \{@debug.to_string(error)}"
   }
 }
 
 ///|
-priv struct SectionSpan {
-  part : String
-  name : String
-  start : Int32
-  end : Int32
-}
-
-///|
 priv struct OnsetCounts {
   total : Int32
   sections : FixedArray[Int32]
+}
+
+///|
+priv struct OfflineRender {
+  player : @player.Player
+  cue : @player.Cue
+  spec : @plan.RenderSpec
 }
 
 ///|
@@ -155,45 +119,51 @@ pub fn render(
   let verdict = @check.check(text, player) catch {
     error => raise Unreadable(error)
   }
-  let (cue, outline, declarations) = match verdict {
-    Accepted(cue, outline~, declarations~, ..) => (cue, outline, declarations)
+  let accepted = match verdict {
+    Accepted(accepted) => accepted
     Refused(refusal) => return Refused(refusal)
   }
+  Rendered(OfflineRender(accepted, cycles?, tail~, layers~).run())
+}
+
+///|
+fn OfflineRender::OfflineRender(
+  accepted : @check.AcceptedScore,
+  cycles? : Cycles,
+  tail~ : Tail,
+  layers~ : Bool = false,
+) -> OfflineRender raise RenderFailure {
+  let { player, cue, playable, .. } = accepted
   let score = cue.score()
-  let end_cycle = match cycles {
-    Some(cycles) => @time.Rational::from_int(cycles.count)
-    None => score.end().unwrap_or_else(() => raise Endless)
+  let rate = @transport.SampleRate(RATE.to_double()) catch {
+    _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  guard player.sample_at(score, end_cycle) is Some(end_frame) else {
-    raise PastTransport(end_cycle)
+  let spec = @plan.RenderSpec(
+    playable,
+    score.tempo(),
+    rate,
+    score.end(),
+    cycles?,
+    tail~,
+    layers~,
+  ) catch {
+    @plan.Endless => raise Endless
+    @plan.PastTransport(cycle) => raise PastTransport(cycle)
+    @plan.TooLong => raise TooLong
   }
-  let frames = end_frame + tail.frames
-  let _ = @offline.Frames(frames) catch { _ => raise TooLong }
-  let spans = section_spans(player, score, outline, frames.to_int())
-  let (samples, onsets) = play(player, cue, frames, spans~)
-  let sections = spans.mapi((i, span) => {
-    part: span.part,
-    name: span.name,
-    start: span.start,
-    end: span.end,
-    stats: Stats::of(
-      samples[span.start * 2:span.end * 2],
-      onsets=onsets.sections[i],
-    ),
-  })
-  let rendered_layers = if layers {
-    solo_layers(text, declarations, store, frames, spans~)
-  } else {
-    []
-  }
-  Rendered({
-    kind: score.kind(),
-    bpm: score.bpm(),
+  { player, cue, spec, }
+}
+
+///|
+fn OfflineRender::run(self : OfflineRender) -> Rendering raise RenderFailure {
+  let (samples, onsets) = self.play(self.cue)
+  rendering_from(
+    self.spec,
+    self.cue.score().kind(),
     samples,
-    stats: Stats::of(samples[:], onsets=onsets.total),
-    sections,
-    layers: rendered_layers,
-  })
+    onsets,
+    self.solo_layers(),
+  )
 }
 
 ///|
@@ -264,60 +234,35 @@ fn player_with(store : @moondsp.SampleStore) -> @player.Player {
 }
 
 ///|
-fn play(
-  player : @player.Player,
+fn OfflineRender::play(
+  self : OfflineRender,
   cue : @player.Cue,
-  frames : Int64,
-  spans~ : Array[SectionSpan] = [],
 ) -> (ReadOnlyArray[Float], OnsetCounts) raise RenderFailure {
-  let frame_count = @offline.Frames(frames) catch { _ => raise TooLong }
-  let n = spans.length()
-  let starts = FixedArray::makei(n, i => spans[i].start.to_int64())
-  let ends = FixedArray::makei(n, i => spans[i].end.to_int64())
+  let player = self.player
+  let parts = self.spec.first_pass
+  let frames = self.spec.frames
+  let limit = frames.count().to_int64()
+  let n = parts.length()
   let section_counts = FixedArray::make(n, 0)
   let total_count = FixedArray::make(1, 0)
   player.observe_onsets(
     Some((at, _) => {
-      if at >= 0L && at < frames {
+      if at >= 0L && at < limit {
         total_count[0] += 1
       }
       for i in 0..<n {
-        if at >= starts[i] && at < ends[i] {
+        if parts[i].window.contains(at) {
           section_counts[i] += 1
         }
       }
     }),
   )
-  let samples = @offline.render(cue, frame_count) catch {
-    error => {
+  let samples = @offline.render(cue, frames) catch {
+    Faulted(reason) => {
       player.observe_onsets(None)
-      raise Unplayable(error)
+      raise Unplayable(reason)
     }
   }
   player.observe_onsets(None)
   (samples, { total: total_count[0], sections: section_counts, })
-}
-
-///|
-fn section_spans(
-  player : @player.Player,
-  score : @player.Score,
-  outline : Array[@mini.PartOutline],
-  frames : Int32,
-) -> Array[SectionSpan] {
-  let at = (cycle : @time.Rational) => {
-    match player.sample_at(score, cycle) {
-      Some(frame) =>
-        @cmp.maximum(0L, @cmp.minimum(frame, frames.to_int64())).to_int()
-      None => frames
-    }
-  }
-  let spans = []
-  for part in outline {
-    let start = at(part.span.begin)
-    guard start < frames else { break }
-    let end = at(part.span.end_)
-    spans.push({ part: part.name, name: part.section, start, end, })
-  }
-  spans
 }

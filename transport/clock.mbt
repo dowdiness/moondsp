@@ -110,6 +110,12 @@ pub fn SampleRate::SampleRate(
 }
 
 ///|
+/// The validated sample rate in hertz.
+pub fn SampleRate::hz(self : SampleRate) -> Double {
+  self.hz.to_double()
+}
+
+///|
 pub fn Clock::at_start(tempo : Tempo, sample_rate : SampleRate) -> Clock {
   let rate = sample_rate.hz
   {

@@ -20,6 +20,11 @@ pub fn Frames::Frames(count : Int64) -> Frames raise FramesOutOfRange {
 }
 
 ///|
+pub fn Frames::count(self : Frames) -> Int32 {
+  self.count
+}
+
+///|
 #derive(Eq, Debug)
 pub suberror RenderError {
   Faulted(@player.FaultReason)

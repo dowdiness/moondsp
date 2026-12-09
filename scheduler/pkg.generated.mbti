@@ -144,6 +144,7 @@ pub fn Playback::bpm(Self) -> Double
 pub fn Playback::replace(Self) -> Unit raise ReplaceError
 pub fn Playback::retime(Self) -> Unit
 pub fn Playback::start(Self) -> Unit
+pub fn Playback::start_skipping_leading_silence(Self, before~ : UInt32) -> Int64 raise @transport.ClockExhausted
 pub fn Playback::with_tempo(Self, @transport.Tempo) -> Self raise FitError
 
 pub struct PlaybackSnapshot {

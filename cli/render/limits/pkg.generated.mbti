@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moondsp/cli/render/limits"
+
+import {
+  "dowdiness/moondsp/transport",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const RATE : Int32 = 48000
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror NotPositive {
+  NotPositive
+}
+pub fn NotPositive::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TailOutOfRange {
+  TailOutOfRange
+}
+pub fn TailOutOfRange::message(Self) -> String
+
+// Types and methods
+pub struct Cycles {
+  // private fields
+}
+pub fn Cycles::Cycles(Int32) -> Self raise NotPositive
+pub fn Cycles::count(Self) -> Int32
+
+pub struct Tail {
+  // private fields
+}
+pub fn Tail::Tail(Double) -> Self raise TailOutOfRange
+pub fn Tail::frames(Self) -> Int64
+pub fn Tail::frames_at(Self, @transport.SampleRate) -> Int64
+
+// Type aliases
+
+// Traits

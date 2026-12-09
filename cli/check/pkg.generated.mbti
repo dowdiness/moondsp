@@ -28,6 +28,13 @@ pub(all) suberror UnsupportedFormat {
 pub fn UnsupportedFormat::message(Self) -> String
 
 // Types and methods
+pub struct AcceptedScore {
+  player : @player.Player
+  cue : @player.Cue
+  playable : @mini.Playable
+  warnings : Array[Warning]
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Position {
   at : Int32
@@ -60,7 +67,7 @@ pub fn Report::to_json(Self, path~ : String) -> @json.Json
 pub fn Report::to_text(Self, path~ : String) -> String
 
 pub(all) enum Verdict {
-  Accepted(@player.Cue, outline~ : Array[@mini.PartOutline], declarations~ : Array[@mini.LetDeclaration], warnings~ : Array[Warning])
+  Accepted(AcceptedScore)
   Refused(Refusal)
 }
 

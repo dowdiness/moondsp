@@ -79,6 +79,12 @@ pub fn Score::kind(self : Score) -> ScoreKind {
 }
 
 ///|
+/// The exact transport tempo carried by this score.
+pub fn Score::tempo(self : Score) -> @transport.Tempo {
+  self.tempo
+}
+
+///|
 pub fn Score::bpm(self : Score) -> Double {
   self.tempo.bpm()
 }

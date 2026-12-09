@@ -170,13 +170,15 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
           ..
         } &&
         p == path &&
-        (accepted is True) == (report.verdict is Accepted(_, ..)) &&
+        (accepted is True) == (report.verdict is Accepted(_)) &&
         rate == report.sample_rate.to_double() &&
         block == report.block_size.to_double() &&
         keys(format) == ["sample_rate", "block_size"]
       common &&
       (match report.verdict {
-        Accepted(cue, warnings~, ..) =>
+        Accepted(accepted) => {
+          let cue = accepted.cue
+          let warnings = accepted.warnings
           keys(json) == [..head, "kind", "bpm", "warnings"] &&
           json
           is {
@@ -208,6 +210,7 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
           } nobreak {
             true
           })
+        }
         Refused(refusal) =>
           keys(json) == [..head, "stage", "problem"] &&
           json is { "stage": String(stage), "problem": p, .. } &&
@@ -306,11 +309,12 @@ test "prop: the text report is one line naming the path, and the position of a m
     @qc.forall(gen_report(), report => {
       let text = report.to_text(path="p")
       match report.verdict {
-        Accepted(cue, warnings~, ..) => {
+        Accepted(accepted) => {
+          let cue = accepted.cue
           let expected = [
             "p: ok (\{kind_name(cue.score().kind())}, \{cue.score().bpm()} bpm)",
           ]
-          for w in warnings {
+          for w in accepted.warnings {
             expected.push(
               "p:\{w.position.line}:\{w.position.column}: warning: \{w.message}",
             )

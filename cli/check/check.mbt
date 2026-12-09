@@ -47,13 +47,17 @@ pub(all) struct Warning {
 }
 
 ///|
+/// A cue and its authored metadata from the same accepted score and player.
+pub struct AcceptedScore {
+  player : @player.Player
+  cue : @player.Cue
+  playable : @mini.Playable
+  warnings : Array[Warning]
+}
+
+///|
 pub(all) enum Verdict {
-  Accepted(
-    @player.Cue,
-    outline~ : Array[@mini.PartOutline],
-    declarations~ : Array[@mini.LetDeclaration],
-    warnings~ : Array[Warning],
-  )
+  Accepted(AcceptedScore)
   Refused(Refusal)
 }
 
@@ -129,14 +133,8 @@ pub fn check(
       position: position(text, warning.at()),
       message: warning.message(),
     })
-  Accepted(
-    player.cue(score),
-    outline=playable.outline(),
-    declarations=playable.declarations(),
-    warnings~,
-  ) catch {
-    error => Refused(Uncued(error))
-  }
+  let cue = player.cue(score) catch { error => return Refused(Uncued(error)) }
+  Accepted({ player, cue, playable, warnings, })
 }
 
 ///|

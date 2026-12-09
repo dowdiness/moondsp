@@ -1,0 +1,11 @@
+import {
+  "dowdiness/moondsp/cli/render/limits",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/render" @offline,
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/song",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+  "moonbitlang/core/debug",
+}

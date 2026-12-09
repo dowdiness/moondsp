@@ -89,7 +89,7 @@ fn root_command() -> @argparse.Command {
           @argparse.FlagArg(
             "layers",
             long="layers",
-            about="Also render each let pattern alone and report its levels.",
+            about="Solo the referenced let patterns and report their levels and silence warnings.",
           ),
         ],
         positionals=[file_argument()],
@@ -123,7 +123,7 @@ fn reported(report : @check.Report, path : String, format : Format) -> Exit {
     Json => report.to_json(path~).stringify()
   }
   match report.verdict {
-    Accepted(_, ..) => Printed(text)
+    Accepted(_) => Printed(text)
     Refused(_) => Refused(text)
   }
 }
@@ -204,14 +204,14 @@ async fn run_render(matches : @argparse.Matches) -> Exit {
   let cycles = match matches.values.get("cycles") {
     Some(_) =>
       Some(
-        parsed(matches, "cycles", @render.NotPositive.message(), text => {
-          @render.Cycles(@string.parse_int(text))
+        parsed(matches, "cycles", @limits.NotPositive.message(), text => {
+          @limits.Cycles(@string.parse_int(text))
         }),
       )
     None => None
   }
-  let tail = parsed(matches, "tail", @render.TailOutOfRange.message(), text => {
-    @render.Tail(@string.parse_double(text))
+  let tail = parsed(matches, "tail", @limits.TailOutOfRange.message(), text => {
+    @limits.Tail(@string.parse_double(text))
   })
   let out = matches.values.get("out").map(_ => value(matches, "out"))
   let bank = match matches.values.get("samples") {
