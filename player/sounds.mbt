@@ -7,6 +7,7 @@ pub fn voice_frame_bindings() -> Array[
     @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
     @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
     @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
+    @moondsp.VoiceParam::DelaySend.binding(@moondsp.Control::Delay),
   ]
 }
 

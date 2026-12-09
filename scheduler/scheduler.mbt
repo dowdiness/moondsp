@@ -35,6 +35,8 @@ pub struct PatternScheduler {
   priv scratch_right : @moondsp.AudioBuffer
   priv scratch_send_left : @moondsp.AudioBuffer
   priv scratch_send_right : @moondsp.AudioBuffer
+  priv scratch_delay_send_left : @moondsp.AudioBuffer
+  priv scratch_delay_send_right : @moondsp.AudioBuffer
   priv carried_sourced : Array[@playback.PlaybackSourcedEvent]
   priv carried_whole : Array[@pattern.TimeSpan]
   priv query_events : Array[@playback.PlaybackSourcedEvent]
@@ -53,6 +55,10 @@ pub struct PatternScheduler {
   priv following : FollowingVoices
   /// What the last accepted note started: its voice's handle and its gate.
   priv started : @moondsp.NoteStart
+  priv mut has_delay_time : Bool
+  priv mut delay_time_cycles_val : Double
+  priv mut has_delay_feedback : Bool
+  priv mut delay_feedback_val : Double
   priv mut rejected_notes : Int32
   priv mut last_sanitized_count : Int32
 }
@@ -88,6 +94,8 @@ pub fn PatternScheduler::PatternScheduler(
     scratch_right: ctx.make_buffer(),
     scratch_send_left: ctx.make_buffer(),
     scratch_send_right: ctx.make_buffer(),
+    scratch_delay_send_left: ctx.make_buffer(),
+    scratch_delay_send_right: ctx.make_buffer(),
     carried_sourced: [],
     carried_whole: [],
     query_events: [],
@@ -105,6 +113,10 @@ pub fn PatternScheduler::PatternScheduler(
     signal_observer: None,
     following: FollowingVoices(pools),
     started: @moondsp.NoteStart(),
+    has_delay_time: false,
+    delay_time_cycles_val: 0.0,
+    has_delay_feedback: false,
+    delay_feedback_val: 0.0,
     rejected_notes: 0,
     last_sanitized_count: 0,
   }
@@ -156,6 +168,22 @@ fn PatternScheduler::start_note(
   guard pool.note_on(controls, self.started) is None else {
     self.rejected_notes += 1
     return None
+  }
+  let delay_time = @control.ControlSource::value(
+    controls.controls,
+    @control.Control::DelayTime,
+  )
+  if !delay_time.is_absent() {
+    self.has_delay_time = true
+    self.delay_time_cycles_val = delay_time.unwrap_or(0.0)
+  }
+  let delay_fb = @control.ControlSource::value(
+    controls.controls,
+    @control.Control::DelayFeedback,
+  )
+  if !delay_fb.is_absent() {
+    self.has_delay_feedback = true
+    self.delay_feedback_val = delay_fb.unwrap_or(0.0)
   }
   let started = self.started
   let handle = started.handle()
@@ -210,6 +238,9 @@ fn PatternScheduler::render_until(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
+  delay_send_left : @moondsp.AudioBuffer,
+  delay_send_right : @moondsp.AudioBuffer,
+  write_delay_send : Bool,
 ) -> Int64 {
   let mut cursor = cursor
   while cursor < stop {
@@ -227,8 +258,22 @@ fn PatternScheduler::render_until(
           self.scratch_send_left.set(i, 0.0)
           self.scratch_send_right.set(i, 0.0)
         }
+        if write_delay_send {
+          self.scratch_delay_send_left.set(i, 0.0)
+          self.scratch_delay_send_right.set(i, 0.0)
+        }
       }
-      if write_send {
+      if write_send && write_delay_send {
+        pool.process_with_sends(
+          self.contexts[count],
+          self.scratch_left,
+          self.scratch_right,
+          self.scratch_send_left,
+          self.scratch_send_right,
+          self.scratch_delay_send_left,
+          self.scratch_delay_send_right,
+        )
+      } else if write_send {
         pool.process_with_send(
           self.contexts[count],
           self.scratch_left,
@@ -257,6 +302,18 @@ fn PatternScheduler::render_until(
             send_right.get(offset + i) + self.scratch_send_right.get(i),
           )
         }
+        if write_delay_send {
+          delay_send_left.set(
+            offset + i,
+            delay_send_left.get(offset + i) +
+            self.scratch_delay_send_left.get(i),
+          )
+          delay_send_right.set(
+            offset + i,
+            delay_send_right.get(offset + i) +
+            self.scratch_delay_send_right.get(i),
+          )
+        }
       }
     }
     cursor = next
@@ -276,6 +333,9 @@ fn PatternScheduler::process_block(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
+  delay_send_left : @moondsp.AudioBuffer,
+  delay_send_right : @moondsp.AudioBuffer,
+  write_delay_send : Bool,
 ) -> @transport.ClockExhausted? {
   let sounding = self.playback_state.sounding_at(num, den)
   self.active_notes.expire_at_sample(self.pools, sample_begin)
@@ -285,6 +345,10 @@ fn PatternScheduler::process_block(
   if write_send {
     send_left.fill(0.0)
     send_right.fill(0.0)
+  }
+  if write_delay_send {
+    delay_send_left.fill(0.0)
+    delay_send_right.fill(0.0)
   }
   // Voices started earlier follow their buses from this block's start; a
   // voice starting inside the block begins from its own onset value.
@@ -330,6 +394,7 @@ fn PatternScheduler::process_block(
       }
       cursor = self.render_until(
         cursor, start, sample_begin, left, right, send_left, send_right, write_send,
+        delay_send_left, delay_send_right, write_delay_send,
       )
       if self.start_note(sourced, whole, start) is Some(e) {
         return Some(e)
@@ -340,6 +405,7 @@ fn PatternScheduler::process_block(
   ignore(
     self.render_until(
       cursor, sample_end, sample_begin, left, right, send_left, send_right, write_send,
+      delay_send_left, delay_send_right, write_delay_send,
     ),
   )
   None
@@ -353,7 +419,9 @@ pub fn PatternScheduler::render_block(
   left : @moondsp.AudioBuffer,
   right : @moondsp.AudioBuffer,
 ) -> @transport.ClockExhausted? {
-  self.render_snapshot_outputs(left, right, left, right, false)
+  self.render_snapshot_outputs(
+    left, right, left, right, false, left, right, false,
+  )
 }
 
 ///|
@@ -365,7 +433,81 @@ pub fn PatternScheduler::render_block_with_send(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
 ) -> @transport.ClockExhausted? {
-  self.render_snapshot_outputs(left, right, send_left, send_right, true)
+  self.render_snapshot_outputs(
+    left, right, send_left, send_right, true, left, right, false,
+  )
+}
+
+///|
+/// `render_block`, also writing both the reverb stereo send and the delay stereo send.
+pub fn PatternScheduler::render_block_with_sends(
+  self : PatternScheduler,
+  left : @moondsp.AudioBuffer,
+  right : @moondsp.AudioBuffer,
+  send_left : @moondsp.AudioBuffer,
+  send_right : @moondsp.AudioBuffer,
+  delay_send_left : @moondsp.AudioBuffer,
+  delay_send_right : @moondsp.AudioBuffer,
+) -> @transport.ClockExhausted? {
+  self.render_snapshot_outputs(
+    left, right, send_left, send_right, true, delay_send_left, delay_send_right,
+    true,
+  )
+}
+
+///|
+/// Last shared delay time in cycles seen on note onset, or `None` before any.
+pub fn PatternScheduler::delay_time_cycles(self : PatternScheduler) -> Double? {
+  if self.has_delay_time {
+    Some(self.delay_time_cycles_val)
+  } else {
+    None
+  }
+}
+
+///|
+/// Last shared delay feedback seen on note onset, or `None` before any.
+pub fn PatternScheduler::delay_feedback(self : PatternScheduler) -> Double? {
+  if self.has_delay_feedback {
+    Some(self.delay_feedback_val)
+  } else {
+    None
+  }
+}
+
+///|
+/// Allocation-free read of `delay_time_cycles`, falling back to `default`.
+pub fn PatternScheduler::delay_time_cycles_or(
+  self : PatternScheduler,
+  default : Double,
+) -> Double {
+  if self.has_delay_time {
+    self.delay_time_cycles_val
+  } else {
+    default
+  }
+}
+
+///|
+/// Allocation-free read of `delay_feedback`, falling back to `default`.
+pub fn PatternScheduler::delay_feedback_or(
+  self : PatternScheduler,
+  default : Double,
+) -> Double {
+  if self.has_delay_feedback {
+    self.delay_feedback_val
+  } else {
+    default
+  }
+}
+
+///|
+/// Clear shared delay time and feedback overrides back to unset.
+pub fn PatternScheduler::reset_delay_params(self : PatternScheduler) -> Unit {
+  self.has_delay_time = false
+  self.delay_time_cycles_val = 0.0
+  self.has_delay_feedback = false
+  self.delay_feedback_val = 0.0
 }
 
 ///|
@@ -384,6 +526,9 @@ fn PatternScheduler::render_pools_only(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
+  delay_send_left : @moondsp.AudioBuffer,
+  delay_send_right : @moondsp.AudioBuffer,
+  write_delay_send : Bool,
 ) -> Unit {
   let count = self.ctx.block_size()
   left.fill(0.0)
@@ -391,6 +536,10 @@ fn PatternScheduler::render_pools_only(
   if write_send {
     send_left.fill(0.0)
     send_right.fill(0.0)
+  }
+  if write_delay_send {
+    delay_send_left.fill(0.0)
+    delay_send_right.fill(0.0)
   }
   for pool in self.pools {
     for i in 0..<count {
@@ -400,8 +549,22 @@ fn PatternScheduler::render_pools_only(
         self.scratch_send_left.set(i, 0.0)
         self.scratch_send_right.set(i, 0.0)
       }
+      if write_delay_send {
+        self.scratch_delay_send_left.set(i, 0.0)
+        self.scratch_delay_send_right.set(i, 0.0)
+      }
     }
-    if write_send {
+    if write_send && write_delay_send {
+      pool.process_with_sends(
+        self.contexts[count],
+        self.scratch_left,
+        self.scratch_right,
+        self.scratch_send_left,
+        self.scratch_send_right,
+        self.scratch_delay_send_left,
+        self.scratch_delay_send_right,
+      )
+    } else if write_send {
       pool.process_with_send(
         self.contexts[count],
         self.scratch_left,
@@ -420,6 +583,16 @@ fn PatternScheduler::render_pools_only(
         send_left.set(i, send_left.get(i) + self.scratch_send_left.get(i))
         send_right.set(i, send_right.get(i) + self.scratch_send_right.get(i))
       }
+      if write_delay_send {
+        delay_send_left.set(
+          i,
+          delay_send_left.get(i) + self.scratch_delay_send_left.get(i),
+        )
+        delay_send_right.set(
+          i,
+          delay_send_right.get(i) + self.scratch_delay_send_right.get(i),
+        )
+      }
     }
   }
   self.last_sanitized_count += @moondsp.sanitize_buffer(left, count) +
@@ -427,6 +600,12 @@ fn PatternScheduler::render_pools_only(
   if write_send {
     self.last_sanitized_count += @moondsp.sanitize_buffer(send_left, count) +
       @moondsp.sanitize_buffer(send_right, count)
+  }
+  if write_delay_send {
+    self.last_sanitized_count += @moondsp.sanitize_buffer(
+        delay_send_left, count,
+      ) +
+      @moondsp.sanitize_buffer(delay_send_right, count)
   }
 }
 
@@ -438,6 +617,9 @@ fn PatternScheduler::render_snapshot_outputs(
   send_left : @moondsp.AudioBuffer,
   send_right : @moondsp.AudioBuffer,
   write_send : Bool,
+  delay_send_left : @moondsp.AudioBuffer,
+  delay_send_right : @moondsp.AudioBuffer,
+  write_delay_send : Bool,
 ) -> @transport.ClockExhausted? {
   self.last_sanitized_count = 0
   // Stop advancing the musical clock once a finite song has reached its end
@@ -445,7 +627,10 @@ fn PatternScheduler::render_snapshot_outputs(
   if self.active_notes.length() == 0 &&
     self.carried_sourced.is_empty() &&
     self.playback_state.is_finite_song_finished(self.clock) {
-    self.render_pools_only(left, right, send_left, send_right, write_send)
+    self.render_pools_only(
+      left, right, send_left, send_right, write_send, delay_send_left, delay_send_right,
+      write_delay_send,
+    )
     return None
   }
   let sample_begin = self.clock.sample()
@@ -456,7 +641,8 @@ fn PatternScheduler::render_snapshot_outputs(
     Some(e) => Some(e)
     None =>
       self.process_block(
-        sample_begin, num, den, left, right, send_left, send_right, write_send,
+        sample_begin, num, den, left, right, send_left, send_right, write_send, delay_send_left,
+        delay_send_right, write_delay_send,
       )
   }
   let size = self.ctx.block_size()
@@ -466,6 +652,10 @@ fn PatternScheduler::render_snapshot_outputs(
     if write_send {
       send_left.fill(0.0)
       send_right.fill(0.0)
+    }
+    if write_delay_send {
+      delay_send_left.fill(0.0)
+      delay_send_right.fill(0.0)
     }
     self.kill_all_voices()
     self.active_notes.clear()
@@ -479,6 +669,12 @@ fn PatternScheduler::render_snapshot_outputs(
     if write_send {
       self.last_sanitized_count += @moondsp.sanitize_buffer(send_left, size) +
         @moondsp.sanitize_buffer(send_right, size)
+    }
+    if write_delay_send {
+      self.last_sanitized_count += @moondsp.sanitize_buffer(
+          delay_send_left, size,
+        ) +
+        @moondsp.sanitize_buffer(delay_send_right, size)
     }
   }
   failed

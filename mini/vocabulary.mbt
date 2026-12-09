@@ -161,6 +161,7 @@ priv enum Method {
   Gain
   Pan
   Room
+  Delay
   /// `begin`, `end` and `speed`, which slice and pace samples (ADR-0026).
   Begin
   End
@@ -189,6 +190,7 @@ fn Method::all() -> Array[Method] {
     Gain,
     Pan,
     Room,
+    Delay,
     Begin,
     End,
     Speed,
@@ -216,6 +218,7 @@ fn Method::name(self : Method) -> String {
     Gain => "gain"
     Pan => "pan"
     Room => "room"
+    Delay => "delay"
     Begin => "begin"
     End => "end"
     Speed => "speed"
@@ -749,6 +752,12 @@ fn Method::signature(self : Method) -> Signature {
     Gain => control("voice level")
     Pan => control("stereo position (0 left, 1 right)")
     Room => control("send to shared room (0–1)")
+    Delay =>
+      signature(
+        "tempo-synced echo send (0–1), optional time in cycles and feedback (0–0.95)",
+        required=[argument("send", Control)],
+        optional=[argument("time", Control), argument("feedback", Control)],
+      )
     Begin => control("where a sample starts (0–1), fixed at onset")
     End => control("where a sample stops (0–1), fixed at onset")
     Speed => control("sample playback rate; negative plays backwards")

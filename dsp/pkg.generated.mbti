@@ -435,6 +435,18 @@ pub struct StageLength {
 pub fn StageLength::StageLength(Double, SampleRate) -> Self raise DspValueError
 pub fn StageLength::or_abort(Double, SampleRate) -> Self
 
+pub struct StereoDelay {
+  // private fields
+}
+pub fn StereoDelay::StereoDelay(SampleRate, max_delay_seconds? : Double) -> Self raise DspValueError
+pub fn StereoDelay::delay_samples(Self) -> Int32
+pub fn StereoDelay::feedback(Self) -> Double
+pub fn StereoDelay::max_delay_samples(Self) -> Int32
+pub fn StereoDelay::process(Self, DspContext, AudioBuffer, AudioBuffer, AudioBuffer, AudioBuffer) -> Unit
+pub fn StereoDelay::reset(Self) -> Unit
+pub fn StereoDelay::set_delay_samples(Self, Int32) -> Unit
+pub fn StereoDelay::set_feedback(Self, Double) -> Unit
+
 pub struct StereoReverb {
   // private fields
 }

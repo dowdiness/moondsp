@@ -63,6 +63,7 @@ in the browser bundle.
 <dl>
   <dt>.pan(n)</dt><dd>left −1, center 0, right 1</dd>
   <dt>.room(n)</dt><dd>send 0–1 into the shared room reverb</dd>
+  <dt>.delay(send, time?, feedback?)</dt><dd>send 0–1 into the shared tempo-synced echo; optional time in cycles (default 0.25, one beat) and feedback 0–0.95 (default 0.4)</dd>
   <dt>.attack(s)</dt><dd>fade in over s seconds</dd>
   <dt>.hold(s)</dt><dd>stay at peak volume for s seconds</dd>
   <dt>.release(s)</dt><dd>fade out over s seconds</dd>
@@ -78,8 +79,10 @@ in the browser bundle.
 <p><code>note("E4")<br>&nbsp;&nbsp;.attack(0.01).hold(0.1)<br>&nbsp;&nbsp;.release(0.2)</code></p>
 <p class="cheat-note">0.31 seconds total, independent of tempo. Omit hold to follow the pattern's note length. Omitted attack/release use the sound's defaults; release starts from the current level.</p>
 <p class="cheat-note"><code>.gate(0.4)</code> keeps every onset in place but shortens each note to 40% of its step, leaving the rest silent. <code>.gate(0)</code> is silent; <code>.gate(1)</code> keeps the full step. The gate follows tempo. Factors finer than one billionth are rounded to keep long-running timelines representable. An explicit <code>.hold(s)</code> instead uses physical seconds and overrides the event-derived ending.</p>
-<p class="cheat-note">Room is one shared stereo space for every part. Its tail continues across note endings, section changes, and live edits. Pause freezes playback and the room tail; Play resumes them. Restart clears the room state.</p>
-<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, and <code>.room(n)</code> apply to every sound. <code>.lpf(hz, resonance?)</code> and <code>.hpf(hz, resonance?)</code> shape note and chord voices; drum templates keep their authored filter shape.</p>
+<p class="cheat-note">Room and delay are shared stereo sends for every part. Their tails continue across note endings, section changes, and live edits. Pause freezes playback and the tails; Play resumes them. Restart clears their state.</p>
+<p><code>s("bd ~ sd ~") +<br>note("c4 ~ eb4 ~").s("pluck").delay(0.45, 0.375, 0.55)</code></p>
+<p class="cheat-note">Delay time is measured in cycles (one bar of four beats), so <code>0.25</code> is a quarter note and <code>0.375</code> is a dotted eighth, tracking BPM automatically. <code>.delay(0)</code> is dry and is the default; feedback is bounded to <code>0.95</code>.</p>
+<p class="cheat-note"><code>.gain(n)</code>, <code>.pan(n)</code>, <code>.room(n)</code>, and <code>.delay(send, time?, feedback?)</code> apply to every sound. <code>.lpf(hz, resonance?)</code> and <code>.hpf(hz, resonance?)</code> shape note and chord voices; drum templates keep their authored filter shape.</p>
 
 <h2 id="changing-values">Values that change over time</h2>
 <p class="cheat-note">Every control above takes a number, a quoted pattern of numbers, or a signal. A sounding note follows the change, including its release.</p>

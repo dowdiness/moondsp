@@ -11,6 +11,12 @@ pub(all) enum Control {
   Pan
   /// Send level to the shared reverb.
   Room
+  /// Send level to the shared tempo-synced delay.
+  Delay
+  /// Delay time in cycles for the shared tempo-synced delay.
+  DelayTime
+  /// Feedback amount (0 to 0.95) for the shared tempo-synced delay.
+  DelayFeedback
   Lpf
   LpfResonance
   Hpf
@@ -53,6 +59,9 @@ pub fn Control::name(self : Control) -> String {
     Gain => "gain"
     Pan => "pan"
     Room => "room"
+    Delay => "delay"
+    DelayTime => "delay_time"
+    DelayFeedback => "delay_feedback"
     Lpf => "lpf"
     LpfResonance => "lpf_resonance"
     Hpf => "hpf"
@@ -86,21 +95,24 @@ pub impl Hash for Control with fn hash(self) {
     Gain => 1
     Pan => 2
     Room => 3
-    Lpf => 4
-    LpfResonance => 5
-    Hpf => 6
-    HpfResonance => 7
-    Attack => 8
-    Decay => 9
-    Sustain => 10
-    Hold => 11
-    Begin => 12
-    End => 13
-    Speed => 14
-    SampleNumber => 15
-    Gate => 16
-    Velocity => 17
-    Release => 18
+    Delay => 4
+    DelayTime => 5
+    DelayFeedback => 6
+    Lpf => 7
+    LpfResonance => 8
+    Hpf => 9
+    HpfResonance => 10
+    Attack => 11
+    Decay => 12
+    Sustain => 13
+    Hold => 14
+    Begin => 15
+    End => 16
+    Speed => 17
+    SampleNumber => 18
+    Gate => 19
+    Velocity => 20
+    Release => 21
   }
 }
 
@@ -118,6 +130,9 @@ pub fn Control::all() -> FixedArray[Control] {
     Gain,
     Pan,
     Room,
+    Delay,
+    DelayTime,
+    DelayFeedback,
     Lpf,
     LpfResonance,
     Hpf,
@@ -162,6 +177,9 @@ pub fn Control::nesting(self : Control) -> Nesting {
     Note
     | Pan
     | Room
+    | Delay
+    | DelayTime
+    | DelayFeedback
     | Lpf
     | LpfResonance
     | Hpf
@@ -193,6 +211,9 @@ pub fn Control::follows(self : Control) -> Bool {
     | Gain
     | Pan
     | Room
+    | Delay
+    | DelayTime
+    | DelayFeedback
     | Lpf
     | LpfResonance
     | Hpf
@@ -228,13 +249,15 @@ fn Control::least(self : Control) -> Double {
     | Hold
     | Release
     | Room
+    | Delay
+    | DelayFeedback
     | Begin
     | End
     | Sustain
     | SampleNumber
     | Gate
     | Velocity => 0.0
-    Lpf | Hpf | LpfResonance | HpfResonance => MIN_POSITIVE
+    DelayTime | Lpf | Hpf | LpfResonance | HpfResonance => MIN_POSITIVE
     Note | Gain | Pan | Speed => -MAX_FINITE
   }
 }
@@ -244,8 +267,10 @@ fn Control::least(self : Control) -> Double {
 fn Control::greatest(self : Control) -> Double {
   match self {
     Attack | Decay | Hold | Release => MAX_SECONDS
-    Room | Begin | End | Sustain | Gate | Velocity => 1.0
-    Lpf
+    DelayFeedback => 0.95
+    Room | Delay | Begin | End | Sustain | Gate | Velocity => 1.0
+    DelayTime
+    | Lpf
     | Hpf
     | LpfResonance
     | HpfResonance
@@ -276,6 +301,9 @@ pub fn Control::documented_range(self : Control) -> (Double, Double)? {
     Pan => Some((-1.0, 1.0))
     Note
     | Room
+    | Delay
+    | DelayTime
+    | DelayFeedback
     | Lpf
     | LpfResonance
     | Hpf
