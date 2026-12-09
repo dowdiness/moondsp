@@ -70,6 +70,18 @@ pub fn GraphTopologyQueueError::to_repr(Self) -> @debug.Repr
 pub fn GraphTopologyQueueError::to_string(Self) -> String
 pub impl Show for GraphTopologyQueueError
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror PatchError {
+  Document(GraphDocumentError)
+  Binding(ControlBindingError)
+}
+pub fn PatchError::equal(Self, Self) -> Bool
+pub fn PatchError::not_equal(Self, Self) -> Bool
+pub fn PatchError::output(Self, &Logger) -> Unit
+pub fn PatchError::to_repr(Self) -> @debug.Repr
+pub fn PatchError::to_string(Self) -> String
+pub impl Show for PatchError
+
 #derive(@debug.Debug)
 pub(all) suberror TopologyControllerError {
   Bindings(ControlBindingError)
@@ -123,8 +135,11 @@ pub struct ControlBatch[K] {
 }
 pub fn[K] ControlBatch::ControlBatch(Int32) -> Self[K] raise ControlBatchError
 pub fn[K] ControlBatch::clear(Self[K]) -> Unit
+pub fn[K] ControlBatch::gate_off(Self[K], ControlSlot) -> Unit
+pub fn[K] ControlBatch::gate_on(Self[K], ControlSlot) -> Unit
 pub fn[K] ControlBatch::length(Self[K]) -> Int32
 pub fn[K] ControlBatch::push(Self[K], ControlSlot, Double) -> Unit
+pub fn[K] ControlBatch::set(Self[K], ControlSlot, Double) -> Unit
 pub fn[K] ControlBatch::slot(Self[K], Int32) -> ControlSlot
 pub fn[K] ControlBatch::value(Self[K], Int32) -> Double
 
@@ -169,6 +184,25 @@ pub fn ControlSlot::not_equal(Self, Self) -> Bool
 pub fn ControlSlot::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ControlStatus {
+  Applied
+  UnknownKey
+  UnknownSlot
+  InvalidParamValue
+  InvalidGateValue
+  InvalidValue
+  CapacityExceeded
+}
+pub fn ControlStatus::equal(Self, Self) -> Bool
+pub fn ControlStatus::from_error(GraphControlError?) -> Self
+pub fn ControlStatus::is_applied(Self) -> Bool
+pub fn ControlStatus::not_equal(Self, Self) -> Bool
+pub fn ControlStatus::output(Self, &Logger) -> Unit
+pub fn ControlStatus::to_repr(Self) -> @debug.Repr
+pub fn ControlStatus::to_string(Self) -> String
+pub impl Show for ControlStatus
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ControlTarget {
   Graph(node~ : String, param~ : @vocab.GraphParam, unit~ : ControlUnit, scale~ : Double)
   Gate(node~ : String)
@@ -190,6 +224,7 @@ pub fn ControlUnit::to_repr(Self) -> @debug.Repr
 
 type Dsp[K]
 pub fn[K : Eq] Dsp::addressed_by(Self[K], BoundTemplate[K]) -> Self[K]
+pub fn[K] Dsp::apply(Self[K], ControlBatch[K]) -> ControlStatus
 pub fn[K] Dsp::cell(Self[K], CellRef) -> Double
 pub fn[K] Dsp::channels(Self[K]) -> @vocab.Channels
 pub fn[K] Dsp::check_all(Self[K], ControlBatch[K]) -> GraphControlError?
@@ -375,6 +410,60 @@ pub fn ParamTarget::node(Self) -> String
 pub fn ParamTarget::not_equal(Self, Self) -> Bool
 pub fn ParamTarget::param(Self) -> @vocab.GraphParam
 pub fn ParamTarget::to_repr(Self) -> @debug.Repr
+
+pub struct Patch[K] {
+  // private fields
+}
+pub fn Patch::Patch(Array[(String, DspNode)]) -> Self[Unit] raise PatchError
+pub fn[K] Patch::bindings(Self[K]) -> ControlBindingMap[K]
+pub fn[K : Eq] Patch::build((PatchBuilder[K]) -> Signal[K]) -> Self[K] raise PatchError
+pub fn[K] Patch::cell(Self[K], String) -> CellRef?
+pub fn[K] Patch::compile(Self[K], @dsp.DspContext, channels? : @vocab.Channels) -> Dsp[K] raise @vocab.GraphCompileError
+pub fn[K] Patch::document(Self[K]) -> GraphDocument
+pub fn[K : Eq] Patch::edit(Self[K], Array[GraphTopologyEdit]) -> Self[K] raise PatchError
+#alias("_[_]")
+pub fn[K] Patch::node(Self[K], String) -> DspNode?
+pub fn[K : Eq] Patch::slot(Self[K], K) -> ControlSlot?
+pub fn[K] Patch::template(Self[K]) -> BoundTemplate[K]
+pub fn[K, K2 : Eq] Patch::with_controls(Self[K], Array[ControlBinding[K2]]) -> Self[K2] raise PatchError
+
+pub struct PatchBuilder[K] {
+  // private fields
+}
+pub fn[K] PatchBuilder::adsr(Self[K], attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double) -> Signal[K]
+pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::noise(Self[K], seed? : UInt32) -> Signal[K]
+pub fn[K] PatchBuilder::oscillator(Self[K], waveform~ : @dsp.Waveform, freq_hz~ : Double) -> Signal[K]
+pub fn[K] PatchBuilder::oscillator_from(Self[K], Signal[K], waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
+pub fn[K] PatchBuilder::sample_player(Self[K], number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Signal[K]
+pub fn[K] PatchBuilder::saw(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::sine(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::square(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::triangle(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::value(Self[K], key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Unit
+
+pub struct Signal[K] {
+  // private fields
+}
+pub fn[K] Signal::bandpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] Signal::bind(Self[K], K, @vocab.GraphParam, unit? : ControlUnit, scale? : Double) -> Self[K]
+pub fn[K] Signal::bind_gate(Self[K], K) -> Self[K]
+pub fn[K] Signal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] Signal::clip(Self[K], Double) -> Self[K]
+pub fn[K] Signal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[K]
+pub fn[K] Signal::envelope_gain(Self[K], envelope~ : Self[K], level~ : Double) -> Self[K]
+pub fn[K] Signal::gain(Self[K], Double) -> Self[K]
+pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] Signal::lin_map(Self[K], in_lo~ : Double, in_hi~ : Double, out_lo~ : Double, out_hi~ : Double) -> Self[K]
+pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
+pub fn[K] Signal::named(Self[K], String) -> Self[K]
+pub fn[K] Signal::pan(Self[K], Double) -> Self[K]
+pub fn[K] Signal::range(Self[K], Double, Double) -> Self[K]
+pub fn[K] Signal::stereo_mixdown(Self[K]) -> Self[K]
+pub impl[K] Add for Signal[K]
+pub impl[K] Mul for Signal[K]
+pub impl[K] Neg for Signal[K]
+pub impl[K] Sub for Signal[K]
 
 // Type aliases
 pub using @vocab {type Channels}
