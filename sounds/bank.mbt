@@ -28,7 +28,7 @@ fn burst_next(state : UInt32) -> UInt32 {
 ///|
 fn burst_at(i : Int32, state : UInt32, rate : Double) -> Float {
   let white = state.to_double() / 2147483648.0 - 1.0
-  Float::from_double(0.5 * white * @math.exp(i.to_double() / rate * -14.0))
+  Float::from_double(0.85 * white * @math.exp(i.to_double() / rate * -14.0))
 }
 
 ///|
