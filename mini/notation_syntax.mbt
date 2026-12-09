@@ -122,9 +122,9 @@ priv enum NotationModifierKind {
   /// written, and the step is silent.
   Euclid(@pattern.EuclidRhythm?, written~ : EuclidArguments)
   /// `*n`: the step plays n times in its slot.
-  Repeat(@pattern.CycleCount)
+  Repeat(@time.CycleCount)
   /// `/n`: the step stretches over n cycles of its slot.
-  Slow(@pattern.CycleCount)
+  Slow(@time.CycleCount)
   /// `?`: each event drops at random. `draw` numbers the `?` of one
   /// notation in source order, so each drops independently of the others.
   Degrade(draw~ : Int32)
@@ -737,7 +737,7 @@ fn NotationCursor::read_control_number(
 /// `*n` or `/n`, with n positive.
 fn NotationCursor::read_positive_count(
   self : NotationCursor,
-) -> @pattern.CycleCount raise SourceProblem {
+) -> @time.CycleCount raise SourceProblem {
   let operator_at = self.pos
   let operator = self.input[operator_at:operator_at + 1].to_owned()
   self.pos += 1
@@ -752,13 +752,13 @@ fn NotationCursor::read_positive_count(
         },
       )
   }
-  guard @pattern.CycleCount::new(n) is Some(count) else {
-    raise self.mistake(
-      operator_at,
-      "'\{operator}' requires a positive integer, got \{n}",
-    )
+  @time.CycleCount(n) catch {
+    @time.NonPositiveCycleCount =>
+      raise self.mistake(
+        operator_at,
+        "'\{operator}' requires a positive integer, got \{n}",
+      )
   }
-  count
 }
 
 ///|

@@ -14,16 +14,28 @@ pub struct PatternSlice {
 }
 
 ///|
+#derive(Debug)
+pub(all) suberror CaptureError {
+  InvalidSource(SourceProblem)
+  UnsupportedSong
+}
+
+///|
+pub extend CaptureError with Debug::{to_repr}
+
+///|
 /// Capture onsets in `[0, window.span())` without imposing the live player's
-/// audio-block or repeat-period limits. `None` means the source is a Song.
+/// audio-block or repeat-period limits. Song sources are refused explicitly.
 /// Reject a query whose work, nesting, or exact-time growth is unsafe before
 /// lowering the document. An event already sounding at zero is not an onset.
 pub fn capture_pattern(
   input : String,
   window : @pattern.QueryWindow,
-) -> PatternSlice? raise SourceProblem {
-  let source = parse_source(input)
-  guard source.body() is Pattern(doc) else { return None }
+) -> PatternSlice raise CaptureError {
+  let source = parse_source(input) catch {
+    problem => raise InvalidSource(problem)
+  }
+  guard source.body() is Pattern(doc) else { raise UnsupportedSong }
   let span = window.span()
   let width = span.to_double()
   let cost = doc.query_cost(width, from_cycle_start=true)
@@ -33,9 +45,11 @@ pub fn capture_pattern(
   if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
     is Some(detail) {
     let layer = culprit_layer(doc, source.layers, detail.metric, width)
-    raise OverLimit(PatternExpansion({ ..detail, layer, }))
+    raise InvalidSource(OverLimit(PatternExpansion({ ..detail, layer, })))
   }
-  let snapshot = doc.lower() catch { error => raise lowering(error) }
+  let snapshot = doc.lower() catch {
+    error => raise InvalidSource(lowering(error))
+  }
   let playback = snapshot.playback()
   let arc = @pattern.TimeSpan(@time.Rational::from_int(0), span)
   let onsets = []
@@ -52,5 +66,5 @@ pub fn capture_pattern(
       onsets,
     )
   }
-  Some({ bpm: source.bpm(), delay: source.delay(), onsets, })
+  { bpm: source.bpm(), delay: source.delay(), onsets, }
 }

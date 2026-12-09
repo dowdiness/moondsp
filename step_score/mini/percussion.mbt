@@ -1,8 +1,6 @@
 ///|
 #derive(Eq, Debug)
 pub(all) suberror LoweringError {
-  InvalidStepCount(Int32)
-  InvalidCycleCount(Int32, Int32)
   InvalidScore(@notation.SourceProblem)
   InvalidTempo(Double)
   UnsupportedSong
@@ -20,30 +18,20 @@ pub extend LoweringError with Eq::{equal, not_equal}
 pub extend LoweringError with Debug::{to_repr}
 
 ///|
-/// Capture drum onsets in `[0, cycles)` and repeat that prefix as a grid.
-/// Both grid dimensions are required; the capture length is independent of
-/// the source pattern's period. Pass `cycles=1` to capture one cycle.
+/// Capture drum onsets over the validated grid's cycle span and repeat that
+/// prefix. The capture length is independent of the source pattern's period.
 /// Onsets must land exactly on the grid and may not share a slot. Note
 /// lengths are not retained. Event controls and nondefault shared delay
 /// cannot be represented and are refused.
 pub fn lower_drums(
   source : String,
-  steps_per_cycle~ : Int32,
-  cycles~ : Int32,
+  shape~ : @step_score.GridShape,
 ) -> @step_score.StepScore raise LoweringError {
-  let shape = @step_score.GridShape(steps_per_cycle~, cycles~) catch {
-    _ =>
-      if steps_per_cycle < 1 || steps_per_cycle > @step_score.MAX_STEPS {
-        raise InvalidStepCount(steps_per_cycle)
-      } else {
-        raise InvalidCycleCount(cycles, steps_per_cycle)
-      }
+  let window = @pattern.QueryWindow::for_cycles(shape.cycles())
+  let pattern = @notation.capture_pattern(source, window) catch {
+    InvalidSource(problem) => raise InvalidScore(problem)
+    UnsupportedSong => raise UnsupportedSong
   }
-  let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(cycles)).unwrap()
-  let captured = @notation.capture_pattern(source, window) catch {
-    problem => raise InvalidScore(problem)
-  }
-  guard captured is Some(pattern) else { raise UnsupportedSong }
   guard pattern.delay == @notation.DelayConfig::default() else {
     raise UnsupportedDelay
   }
@@ -51,7 +39,7 @@ pub fn lower_drums(
     _ => raise InvalidTempo(pattern.bpm)
   }
   let rows = Array::make(shape.slot_count(), None)
-  let subdivisions = steps_per_cycle.to_int64()
+  let subdivisions = shape.steps_per_cycle().to_int64()
   let control_keys = @control.Control::all()
   for item in pattern.onsets {
     let (onset, sound, controls) = item
@@ -76,8 +64,7 @@ pub fn lower_drums(
 /// Emit one equal-weight Mini atom per grid slot, including trailing rests.
 /// A multi-cycle table stretches the flat phrase over its full loop length.
 /// The transport's milli-BPM is written as a plain decimal, never an exponent.
-/// To round-trip the grid, lower the emitted text with the score's original
-/// `cycles()` and `steps_per_cycle()`.
+/// To round-trip the grid, lower the emitted text with `shape=score.shape()`.
 pub fn emit_drums(score : @step_score.StepScore) -> String {
   let milli = (score.tempo().bpm() * 1000.0 + 0.5).to_int()
   let frac = milli % 1000
@@ -99,7 +86,7 @@ pub fn emit_drums(score : @step_score.StepScore) -> String {
     )
   }
   out <+ "\")"
-  let cycles = score.cycles()
+  let cycles = score.shape().cycles().count()
   if cycles > 1 {
     out <+ ".slow(\{cycles})"
   }

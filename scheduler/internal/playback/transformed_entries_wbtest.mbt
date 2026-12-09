@@ -13,11 +13,7 @@ test "public transformations of identified material reach playback" {
       [],
     ),
     (
-      source.every(
-        id=changed,
-        n=@pattern.CycleCount::new(1).unwrap(),
-        transform=Reverse,
-      ),
+      source.every(id=changed, n=@time.CycleCount(1), transform=Reverse),
       [72, 60],
     ),
     (source.jux(id=changed, transform=Reverse), [60, 72, 72, 60]),

@@ -35,8 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
 - Use `@transport.Steps(table[:], cycles=...)` for every step table (#510).
   Pass `cycles=1` for a one-cycle loop. `Steps::over_cycles` is removed.
-- `step_score/mini.lower_drums` requires `cycles` as well as `steps_per_cycle`
-  (#510). Pass `cycles=1` to capture only the first cycle.
+- Construct a `step_score.GridShape` with the requested `steps_per_cycle`
+  and `cycles`, then pass it as `shape` to `step_score/mini.lower_drums`
+  (#510). Use `score.shape()` when lowering an emitted grid again.
+- Positive `CycleCount` values now come from `@time.CycleCount(count)`.
+  Non-positive counts raise `NonPositiveCycleCount`.
 - The native bridge accessors `mb_engine_left_sample` and `mb_engine_right_sample`
   now return C `float`. Rebuild native callers against `moondsp_clap_moonbit.h`;
   the symbol names have not changed. The browser `tick` return ABI is unchanged.

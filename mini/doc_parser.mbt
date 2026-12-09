@@ -317,7 +317,7 @@ pub fn[A] MiniDocBuilder::control(
 pub fn[A] MiniDocBuilder::every(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  n : @pattern.CycleCount,
+  n : @time.CycleCount,
   transform : @pattern.TimeTransform,
 ) -> Result[@pattern.PatternDoc[A], String] {
   let doc = self.every_doc(doc, n, transform) catch {
@@ -654,7 +654,7 @@ fn[A] MiniDocBuilder::degrade_doc(
 fn[A] MiniDocBuilder::every_doc(
   self : MiniDocBuilder,
   doc : @pattern.PatternDoc[A],
-  n : @pattern.CycleCount,
+  n : @time.CycleCount,
   transform : @pattern.TimeTransform,
 ) -> @pattern.PatternDoc[A] raise SourceProblem {
   let signature = time_transform_signature(transform)

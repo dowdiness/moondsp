@@ -214,7 +214,7 @@ test "content edits preserve the cycle count used by variation" {
   fn varying(note : Int32) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
     material("a", note, 3).every(
       id=@identity.PatternNodeId::from_string("a:every"),
-      n=@pattern.CycleCount::new(2).unwrap(),
+      n=@time.CycleCount(2),
       transform=Reverse,
     )
   }

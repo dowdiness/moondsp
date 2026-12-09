@@ -31,16 +31,11 @@ fn sequenced_drums(
 test "a two-cycle Mini drum grid survives emission and plays across both cycles" {
   let grid = @mini.lower_drums(
     "bpm(120); s(\"bd ~ ~ ~ sd ~ ~ ~\").slow(2)",
-    steps_per_cycle=4,
-    cycles=2,
+    shape=@step_score.GridShape(steps_per_cycle=4, cycles=2),
   )
-  let round_trip = @mini.lower_drums(
-    @mini.emit_drums(grid),
-    steps_per_cycle=4,
-    cycles=2,
-  )
-  assert_eq(round_trip.steps_per_cycle(), 4)
-  assert_eq(round_trip.cycles(), 2)
+  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), shape=grid.shape())
+  assert_eq(round_trip.shape().steps_per_cycle(), 4)
+  assert_eq(round_trip.shape().cycles().count(), 2)
   assert_eq(drum_names(round_trip), [
     Some("bd"),
     None,
@@ -62,8 +57,7 @@ test "a two-cycle Mini drum grid survives emission and plays across both cycles"
 test "capture repeats the requested prefix, excluding the event at its right edge" {
   let score = @mini.lower_drums(
     "bpm(120); s(\"bd ~ sd\").slow(3)",
-    steps_per_cycle=1,
-    cycles=2,
+    shape=@step_score.GridShape(steps_per_cycle=1, cycles=2),
   )
   assert_eq(drum_names(score), [Some("bd"), None])
   assert_eq(sequenced_drums(score, 384000), [
@@ -75,7 +69,10 @@ test "capture repeats the requested prefix, excluding the event at its right edg
 
 ///|
 test "offline capture accepts sparse weighted onsets across a long grid" {
-  let score = @mini.lower_drums("s(\"bd ~@15\")", steps_per_cycle=1, cycles=64)
+  let score = @mini.lower_drums(
+    "s(\"bd ~@15\")",
+    shape=@step_score.GridShape(steps_per_cycle=1, cycles=64),
+  )
   assert_eq(drum_names(score), Array::make(64, Some("bd")))
 }
 
@@ -83,8 +80,7 @@ test "offline capture accepts sparse weighted onsets across a long grid" {
 test "a finite prefix can be captured from a pattern too long for live looping" {
   let score = @mini.lower_drums(
     "s(\"bd\").slow(2048)",
-    steps_per_cycle=1,
-    cycles=2,
+    shape=@step_score.GridShape(steps_per_cycle=1, cycles=2),
   )
   assert_eq(drum_names(score), [Some("bd"), None])
 }
@@ -92,7 +88,10 @@ test "a finite prefix can be captured from a pattern too long for live looping" 
 ///|
 test "an expensive query is refused before its events are put on the grid" {
   try
-    @mini.lower_drums("s(\"bd*1000\").fast(100)", steps_per_cycle=16, cycles=1)
+    @mini.lower_drums(
+      "s(\"bd*1000\").fast(100)",
+      shape=@step_score.GridShape(steps_per_cycle=16, cycles=1),
+    )
   catch {
     @mini.InvalidScore(OverLimit(PatternExpansion(detail))) =>
       assert_eq(detail.metric, Work)
@@ -106,23 +105,21 @@ test "an expensive query is refused before its events are put on the grid" {
 test "a trailing all-rest cycle stays visible and consumes one full cycle" {
   let grid = @mini.lower_drums(
     "bpm(120); s(\"bd ~ ~ ~ ~ ~ ~ ~\").slow(2)",
-    steps_per_cycle=4,
-    cycles=2,
+    shape=@step_score.GridShape(steps_per_cycle=4, cycles=2),
   )
   let emitted = @mini.emit_drums(grid)
   assert_true(emitted.contains("s(\"bd ~ ~ ~ ~ ~ ~ ~\").slow(2)"))
-  let round_trip = @mini.lower_drums(emitted, steps_per_cycle=4, cycles=2)
+  let round_trip = @mini.lower_drums(emitted, shape=grid.shape())
   assert_eq(sequenced_drums(round_trip, 192000), [(0, "bd"), (192000, "bd")])
 }
 
 ///|
 test "a dense four-cycle percussion grid fits the 64-slot bound and round trips" {
-  let grid = @mini.lower_drums("s(\"bd*16\")", steps_per_cycle=16, cycles=4)
-  let round_trip = @mini.lower_drums(
-    @mini.emit_drums(grid),
-    steps_per_cycle=16,
-    cycles=4,
+  let grid = @mini.lower_drums(
+    "s(\"bd*16\")",
+    shape=@step_score.GridShape(steps_per_cycle=16, cycles=4),
   )
+  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), shape=grid.shape())
   assert_eq(drum_names(round_trip), Array::make(64, Some("bd")))
 }
 
@@ -131,8 +128,7 @@ test "a subdivision off the grid in the second cycle is refused at its absolute 
   try
     @mini.lower_drums(
       "s(\"bd ~ ~ ~ ~ [sd ~ hh] ~ ~\").slow(2)",
-      steps_per_cycle=4,
-      cycles=2,
+      shape=@step_score.GridShape(steps_per_cycle=4, cycles=2),
     )
   catch {
     @mini.OffGridOnset(at) => assert_eq(at, @time.Rational(17L, 12L))
@@ -147,8 +143,7 @@ test "overlapping drum triggers in the second cycle report the full loop index" 
   try
     @mini.lower_drums(
       "s(\"bd ~ ~ ~ sd ~ ~ ~\").slow(2) + s(\"~ ~ ~ ~ hh ~ ~ ~\").slow(2)",
-      steps_per_cycle=4,
-      cycles=2,
+      shape=@step_score.GridShape(steps_per_cycle=4, cycles=2),
     )
   catch {
     @mini.StepCollision(step) => assert_eq(step, 4)
@@ -159,15 +154,48 @@ test "overlapping drum triggers in the second cycle report the full loop index" 
 }
 
 ///|
-test "empty or oversized cycle counts are rejected before building a grid" {
-  for cycles in [-1, 0, 5, 2147483647] {
-    try @mini.lower_drums("s(\"bd\")", steps_per_cycle=16, cycles~) catch {
-      @mini.InvalidCycleCount(count, steps) =>
-        assert_eq((count, steps), (cycles, 16))
-      other => fail("expected invalid cycle count, got \{Repr(other)}")
+test "grid admission distinguishes invalid cycles, subdivisions, and capacity" {
+  let cases : Array[(Int32, Int32, @transport.StepLayoutError)] = [
+    (16, -1, InvalidCycleCount(-1)),
+    (16, 0, InvalidCycleCount(0)),
+    (0, 1, InvalidSubdivision(0)),
+    (16, 5, SlotLimitExceeded(80L, 64)),
+    (16, 2147483647, SlotLimitExceeded(34359738352L, 64)),
+  ]
+  for case in cases {
+    let (steps_per_cycle, cycles, expected) = case
+    try @step_score.GridShape(steps_per_cycle~, cycles~) catch {
+      actual => assert_eq(actual, expected)
     } noraise {
-      _ => fail("accepted \{cycles} cycles of 16 steps")
+      _ =>
+        fail(
+          "accepted invalid grid: \{steps_per_cycle} steps × \{cycles} cycles",
+        )
     }
+  }
+}
+
+///|
+test "capturing rests succeeds while capturing a Song is refused explicitly" {
+  let shape = @step_score.GridShape(steps_per_cycle=2, cycles=2)
+  let window = @pattern.QueryWindow::for_cycles(shape.cycles())
+  let silent = @notation.capture_pattern("s(\"~ ~\")", window)
+  assert_eq(silent.onsets.length(), 0)
+  assert_eq(drum_names(@mini.lower_drums("s(\"~ ~\")", shape~)), [
+    None,
+    None,
+    None,
+    None,
+  ])
+  try
+    @notation.capture_pattern(
+      "song(section(\"a\", 1, s(\"bd\")), part(\"a\", \"a\"))", window,
+    )
+  catch {
+    @notation.CaptureError::UnsupportedSong => ()
+    other => fail("expected unsupported Song, got \{Repr(other)}")
+  } noraise {
+    _ => fail("Song capture succeeded")
   }
 }
 
@@ -176,7 +204,9 @@ test "a hardware drum table cannot be split into unequal cycles" {
   let table : Array[@sound.Drum?] = [None, None, None]
   let tempo = @transport.Tempo(120.0)
   try @step_score.StepScore(tempo, table[:], cycles=2) catch {
-    @step_score.InvalidStepCount => ()
+    @transport.UnevenSlotCount(slots, cycles) =>
+      assert_eq((slots, cycles), (3, 2))
+    other => fail("expected unequal cycle refusal, got \{Repr(other)}")
   } noraise {
     _ => fail("accepted three slots over two cycles")
   }
@@ -190,7 +220,7 @@ test "an editable two-cycle table does not alter the original captured grid" {
   table[0] = None
   let editable = grid.to_steps()
   editable[2] = None
-  assert_eq(grid.steps_per_cycle(), 2)
+  assert_eq(grid.shape().steps_per_cycle(), 2)
   assert_eq(sequenced_drums(grid, 192000), [
     (0, "bd"),
     (96000, "bd"),
@@ -202,14 +232,9 @@ test "an editable two-cycle table does not alter the original captured grid" {
 test "a Mini drum grid survives emission and plays the expected samples across wrap" {
   let grid = @mini.lower_drums(
     "bpm(120); s(\"bd ~ sd ~\")",
-    steps_per_cycle=4,
-    cycles=1,
+    shape=@step_score.GridShape(steps_per_cycle=4, cycles=1),
   )
-  let round_trip = @mini.lower_drums(
-    @mini.emit_drums(grid),
-    steps_per_cycle=4,
-    cycles=1,
-  )
+  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), shape=grid.shape())
   let expected = [Some("bd"), None, Some("sd"), None]
   assert_eq(drum_names(grid), expected)
   assert_eq(drum_names(round_trip), expected)
@@ -224,14 +249,9 @@ test "a Mini drum grid survives emission and plays the expected samples across w
 test "all-rest percussion keeps grid length and effective decimal tempo" {
   let grid = @mini.lower_drums(
     "bpm(0.001); s(\"~ ~ ~ ~\")",
-    steps_per_cycle=4,
-    cycles=1,
+    shape=@step_score.GridShape(steps_per_cycle=4, cycles=1),
   )
-  let round_trip = @mini.lower_drums(
-    @mini.emit_drums(grid),
-    steps_per_cycle=4,
-    cycles=1,
-  )
+  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), shape=grid.shape())
   assert_eq(round_trip.tempo().bpm(), 0.001)
   assert_eq(drum_names(round_trip), [None, None, None, None])
 }
@@ -243,19 +263,24 @@ test "the densest supported grid can be emitted and lowered again" {
   let drums = [
     for i in 0..<@step_score.MAX_STEPS => Some(if i % 2 == 0 { bd } else { sd })
   ]
-  let grid = @step_score.StepScore(@transport.Tempo(137.125), drums[:])
-  let round_trip = @mini.lower_drums(
-    @mini.emit_drums(grid),
-    steps_per_cycle=@step_score.MAX_STEPS,
+  let grid = @step_score.StepScore(
+    @transport.Tempo(137.125),
+    drums[:],
     cycles=1,
   )
+  let round_trip = @mini.lower_drums(@mini.emit_drums(grid), shape=grid.shape())
   assert_eq(round_trip.tempo().bpm(), 137.125)
   assert_eq(drum_names(round_trip), drum_names(grid))
 }
 
 ///|
 test "triplets cannot silently round onto a four-step grid" {
-  try @mini.lower_drums("s(\"bd hh sd\")", steps_per_cycle=4, cycles=1) catch {
+  try
+    @mini.lower_drums(
+      "s(\"bd hh sd\")",
+      shape=@step_score.GridShape(steps_per_cycle=4, cycles=1),
+    )
+  catch {
     @mini.OffGridOnset(at) => assert_eq(at, @time.Rational(1L, 3L))
     other => fail("expected off-grid onset, got \{Repr(other)}")
   } noraise {
@@ -266,7 +291,10 @@ test "triplets cannot silently round onto a four-step grid" {
 ///|
 test "simultaneous drums cannot replace one another in a single cell" {
   try
-    @mini.lower_drums("s(\"bd\") + s(\"sd\")", steps_per_cycle=4, cycles=1)
+    @mini.lower_drums(
+      "s(\"bd\") + s(\"sd\")",
+      shape=@step_score.GridShape(steps_per_cycle=4, cycles=1),
+    )
   catch {
     @mini.StepCollision(step) => assert_eq(step, 0)
     other => fail("expected a collision, got \{Repr(other)}")
@@ -281,7 +309,12 @@ test "drum controls are refused even when an automation starts without a value" 
     source in [
       "s(\"bd\").gain(0.5)", "s(\"bd\").gain(sine)", "s(\"bd\").gain(\"~ 0.5\")",
     ] {
-    try @mini.lower_drums(source, steps_per_cycle=4, cycles=1) catch {
+    try
+      @mini.lower_drums(
+        source,
+        shape=@step_score.GridShape(steps_per_cycle=4, cycles=1),
+      )
+    catch {
       @mini.UnsupportedControl(Gain, at) =>
         assert_eq(at, @time.Rational(0L, 1L))
       other =>
@@ -293,23 +326,13 @@ test "drum controls are refused even when an automation starts without a value" 
 }
 
 ///|
-test "unsupported scores and invalid grid sizes are refused" {
-  let refusals : Array[(String, Int32, @mini.LoweringError)] = [
-    ("s(\"bd\")", 0, InvalidStepCount(0)),
-    (
-      "s(\"bd\")",
-      @step_score.MAX_STEPS + 1,
-      InvalidStepCount(@step_score.MAX_STEPS + 1),
-    ),
-    (
-      "song(section(\"a\", 1, s(\"bd\")), part(\"a\", \"a\"))",
-      4,
-      UnsupportedSong,
-    ),
-    ("delay(0.5); s(\"bd\")", 4, UnsupportedDelay),
+test "unsupported score material is refused" {
+  let shape = @step_score.GridShape(steps_per_cycle=4, cycles=1)
+  let refusals : Array[(String, @mini.LoweringError)] = [
+    ("song(section(\"a\", 1, s(\"bd\")), part(\"a\", \"a\"))", UnsupportedSong),
+    ("delay(0.5); s(\"bd\")", UnsupportedDelay),
     (
       "note(\"C4\")",
-      4,
       UnsupportedSound(
         Note(@sound.Instrument::default(), pitch=60.0),
         @time.Rational(0L, 1L),
@@ -317,14 +340,11 @@ test "unsupported scores and invalid grid sizes are refused" {
     ),
   ]
   for case in refusals {
-    let (source, steps_per_cycle, expected) = case
-    try @mini.lower_drums(source, steps_per_cycle~, cycles=1) catch {
+    let (source, expected) = case
+    try @mini.lower_drums(source, shape~) catch {
       refused => assert_eq(refused, expected)
     } noraise {
-      _ =>
-        fail(
-          "unsupported score or grid was accepted: \{source}, \{steps_per_cycle} steps",
-        )
+      _ => fail("unsupported score was accepted: \{source}")
     }
   }
 }

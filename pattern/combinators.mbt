@@ -298,13 +298,17 @@ pub fn[A] Pat::degrade_by(
 
 ///|
 /// Apply an arbitrary callback every n source cycles. Its content is unknown.
-pub fn[A] every(n : CycleCount, f : (Pat[A]) -> Pat[A], pat : Pat[A]) -> Pat[A] {
+pub fn[A] every(
+  n : @time.CycleCount,
+  f : (Pat[A]) -> Pat[A],
+  pat : Pat[A],
+) -> Pat[A] {
   every_known(n, f, pat, "")
 }
 
 ///|
 fn[A] every_known(
-  n : CycleCount,
+  n : @time.CycleCount,
   f : (Pat[A]) -> Pat[A],
   pat : Pat[A],
   signature : String,
@@ -312,7 +316,7 @@ fn[A] every_known(
   if signature != "" && pat.body is Silence {
     return pat
   }
-  let n64 = n.count.to_int64()
+  let n64 = n.count().to_int64()
   let inner = pat
   let transformed = f(inner)
   make_pat(
@@ -347,10 +351,10 @@ fn[A] every_known(
       if signature == "" {
         ""
       } else {
-        "every:\{n.count}:" + signature
+        "every:\{n.count()}:" + signature
       },
     ),
-    repeat_period=if n.count == 1 {
+    repeat_period=if n.count() == 1 {
       transformed.metadata.repeat_period.bind(p => p.lcm(Period::one()))
     } else {
       periods_lcm([|

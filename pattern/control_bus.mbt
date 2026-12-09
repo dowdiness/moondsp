@@ -453,7 +453,7 @@ priv enum BusSignal {
   /// time; a silent slot's child is `Absent`.
   Mapped(TimeMap, Array[BusSignal])
   /// `(n, plain, transformed)`: cycles ≡ 0 mod n read `transformed`.
-  Every(CycleCount, BusSignal, BusSignal)
+  Every(@time.CycleCount, BusSignal, BusSignal)
   /// The last child with a value wins, like the merge fold.
   Stack(Array[BusSignal])
   /// The product where both have a value, else whichever has one: nested
@@ -667,7 +667,7 @@ fn BusSignal::eval(
       )
     }
     Every(n, plain, transformed) => {
-      let n = n.count.to_int64()
+      let n = n.count().to_int64()
       if time_floor_underflows(num, den, left) {
         return @control.ControlValue::absent()
       }
