@@ -937,3 +937,38 @@ test "zero-length block does not reclaim active non-ADSR or delay-tail voices" {
   compiled.process(zero_ctx)
   assert_true(!compiled.is_voice_finished())
 }
+
+///|
+test "VoicePool::process_with_sends scales reverb and delay sends independently" {
+  let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let nodes = GraphDocument::of([
+    ("c", DspNode::constant(0.5)),
+    ("out", DspNode::output("c")),
+  ])
+  let template = BoundTemplate::of(AnalyzedGraph::analyze(nodes), [
+    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
+    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
+    @voice.VoiceParam::Send.binding(@control.Control::Room),
+    @voice.VoiceParam::DelaySend.binding(@control.Control::Delay),
+  ])
+  let pool = @voice.VoicePool(template, ctx, max_voices=2)
+  ignore(start(pool, fixed([(Room, 0.25), (Delay, 0.6)])).unwrap())
+  let left = AudioBuffer::filled(16)
+  let right = AudioBuffer::filled(16)
+  let send_left = AudioBuffer::filled(16)
+  let send_right = AudioBuffer::filled(16)
+  let delay_left = AudioBuffer::filled(16)
+  let delay_right = AudioBuffer::filled(16)
+  pool.process_with_sends(
+    ctx, left, right, send_left, send_right, delay_left, delay_right,
+  )
+  for i in 0..<16 {
+    let l = left.get(i).to_double()
+    let r = right.get(i).to_double()
+    assert_true(l > 0.1)
+    assert_true((send_left.get(i).to_double() - l * 0.25).abs() < 1.0e-5)
+    assert_true((send_right.get(i).to_double() - r * 0.25).abs() < 1.0e-5)
+    assert_true((delay_left.get(i).to_double() - l * 0.6).abs() < 1.0e-5)
+    assert_true((delay_right.get(i).to_double() - r * 0.6).abs() < 1.0e-5)
+  }
+}

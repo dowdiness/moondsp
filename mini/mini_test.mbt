@@ -2278,8 +2278,8 @@ test ".s keeps exact origins; default instruments keep chord tone paths" {
 test "methods_after names the methods the compiler accepts after a receiver" {
   let pattern = [
     "fast", "slow", "fadeIn", "fadeOut", "gate", "rev", "degradeBy", "lpf", "hpf",
-    "attack", "hold", "release", "gain", "pan", "room", "begin", "end", "speed",
-    "every", "jux",
+    "attack", "hold", "release", "gain", "pan", "room", "delay", "begin", "end",
+    "speed", "every", "jux",
   ]
   let notes = [..pattern, "s"]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
@@ -2704,4 +2704,75 @@ test "documents of deeply shared bindings build without copying them" {
     defs.push("let a\{i} = a\{i - 1} + a\{i - 1}.fast(2)")
   }
   assert_true(@mini.parse_doc(defs.join("; ") + "; a24") is Ok(_))
+}
+
+///|
+test "delay() lowers send, optional time, and optional feedback controls" {
+  let arc = @pattern.TimeSpan(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  // 1-arg: .delay(send)
+  let e1 = @mini.parse("s(\"bd\").delay(0.5)").unwrap().query(arc)
+  assert_eq(e1.length(), 1)
+  assert_eq(e1[0].value.controls.get(Delay), Some(0.5))
+  assert_eq(e1[0].value.controls.get(DelayTime), None)
+  assert_eq(e1[0].value.controls.get(DelayFeedback), None)
+  // 2-arg: .delay(send, time)
+  let e2 = @mini.parse("s(\"bd\").delay(0.5, 0.375)").unwrap().query(arc)
+  assert_eq(e2.length(), 1)
+  assert_eq(e2[0].value.controls.get(Delay), Some(0.5))
+  assert_true(
+    (e2[0].value.controls.get(DelayTime).unwrap() - 0.375).abs() < 1.0e-12,
+  )
+  assert_eq(e2[0].value.controls.get(DelayFeedback), None)
+  // 3-arg: .delay(send, time, feedback)
+  let e3 = @mini.parse("note(\"c4\").delay(0.5, 0.375, 0.6)")
+    .unwrap()
+    .query(arc)
+  assert_eq(e3.length(), 1)
+  assert_eq(e3[0].value.controls.get(Delay), Some(0.5))
+  assert_true(
+    (e3[0].value.controls.get(DelayTime).unwrap() - 0.375).abs() < 1.0e-12,
+  )
+  assert_true(
+    (e3[0].value.controls.get(DelayFeedback).unwrap() - 0.6).abs() < 1.0e-12,
+  )
+  // Quoted step pattern and continuous signal arguments
+  let e4 = @mini.parse(
+      "s(\"bd sd\").delay(\"0.2 0.8\", \"0.25 0.5\", sine.range(0.1, 0.7))",
+    )
+    .unwrap()
+    .query(arc)
+  assert_eq(e4.length(), 2)
+  assert_eq(e4[0].value.controls.get(Delay), Some(0.2))
+  assert_eq(e4[0].value.controls.get(DelayTime), Some(0.25))
+  assert_true(e4[0].value.controls.get(DelayFeedback) is Some(_))
+  assert_eq(e4[1].value.controls.get(Delay), Some(0.8))
+  assert_eq(e4[1].value.controls.get(DelayTime), Some(0.5))
+}
+
+///|
+test "delay() rejects out-of-domain send, time, and feedback values" {
+  let rejected = [
+    ("s(\"bd\").delay(-0.1)", "send between 0 and 1"),
+    ("s(\"bd\").delay(1.1)", "send between 0 and 1"),
+    ("s(\"bd\").delay(0.5, 0)", "finite time above 0"),
+    ("s(\"bd\").delay(0.5, -0.25)", "finite time above 0"),
+    ("s(\"bd\").delay(0.5, 0.25, -0.1)", "feedback between 0 and 0.95"),
+    ("s(\"bd\").delay(0.5, 0.25, 0.96)", "feedback between 0 and 0.95"),
+    ("s(\"bd\").delay(0.5, 0.25, 1.0)", "feedback between 0 and 0.95"),
+    ("s(\"bd\").delay(sine.range(-0.1, 0.5))", "send between 0 and 1"),
+    (
+      "s(\"bd\").delay(0.5, 0.25, sine.range(0.2, 0.99))", "feedback between 0 and 0.95",
+    ),
+  ]
+  for pair in rejected {
+    let (source, expected_substr) = pair
+    match @mini.parse(source) {
+      Ok(_) => fail("expected domain rejection for \{source}")
+      Err(err) =>
+        assert_true(err.contains(expected_substr), msg="\{source}: got \{err}")
+    }
+  }
 }

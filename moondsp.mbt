@@ -40,6 +40,7 @@ pub using @dsp {
   type FractionalDelaySamples,
   type FeedbackAmount,
   type StereoReverb,
+  type StereoDelay,
   type ParamSmoother,
   type SmoothingTime,
   trait Smoothable,

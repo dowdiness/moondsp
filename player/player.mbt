@@ -2,15 +2,28 @@
 /// The player of one performance: it accepts scores, plays, pauses and ends
 /// them, and renders blocks of stereo audio. It knows no platform; the
 /// browser's AudioWorklet and an offline renderer drive it the same way.
+
+///|
+const DEFAULT_DELAY_TIME_CYCLES : Double = 0.25
+
+///|
+const DEFAULT_DELAY_FEEDBACK : Double = 0.4
+
+///|
 pub struct Player {
   priv scheduler : @scheduler.PatternScheduler
   priv sampler_pool : @moondsp.VoicePool
   priv context : @moondsp.DspContext
   priv reverb : @moondsp.StereoReverb
+  priv delay : @moondsp.StereoDelay
   priv send_left : @moondsp.AudioBuffer
   priv send_right : @moondsp.AudioBuffer
   priv wet_left : @moondsp.AudioBuffer
   priv wet_right : @moondsp.AudioBuffer
+  priv delay_send_left : @moondsp.AudioBuffer
+  priv delay_send_right : @moondsp.AudioBuffer
+  priv delay_wet_left : @moondsp.AudioBuffer
+  priv delay_wet_right : @moondsp.AudioBuffer
   priv left : @moondsp.AudioBuffer
   priv right : @moondsp.AudioBuffer
   priv mut gain : Double
@@ -29,6 +42,11 @@ pub fn Player::Player(
 ) -> Player raise SetupError {
   let (scheduler, sampler_pool) = scheduler_with_sounds(ctx, sounds)
   let size = ctx.block_size()
+  let delay_max_seconds = if ctx.sample_rate().hz() * 4.0 > 1048576.0 {
+    1048575.0 / ctx.sample_rate().hz()
+  } else {
+    4.0
+  }
   {
     scheduler,
     sampler_pool,
@@ -36,10 +54,20 @@ pub fn Player::Player(
     reverb: @moondsp.StereoReverb::StereoReverb(ctx.sample_rate()) catch {
       _ => abort("the default reverb, decay 2.4 s and damping 0.35, is valid")
     },
+    delay: @moondsp.StereoDelay::StereoDelay(
+      ctx.sample_rate(),
+      max_delay_seconds=delay_max_seconds,
+    ) catch {
+      _ => abort("the default stereo delay is valid")
+    },
     send_left: @moondsp.AudioBuffer::filled(size),
     send_right: @moondsp.AudioBuffer::filled(size),
     wet_left: @moondsp.AudioBuffer::filled(size),
     wet_right: @moondsp.AudioBuffer::filled(size),
+    delay_send_left: @moondsp.AudioBuffer::filled(size),
+    delay_send_right: @moondsp.AudioBuffer::filled(size),
+    delay_wet_left: @moondsp.AudioBuffer::filled(size),
+    delay_wet_right: @moondsp.AudioBuffer::filled(size),
     left: @moondsp.AudioBuffer::filled(size),
     right: @moondsp.AudioBuffer::filled(size),
     gain: 0.5,
@@ -311,6 +339,7 @@ pub fn Performance::right_sample(self : Performance, index : Int32) -> Float {
 fn Player::begin(self : Player, accepted : AcceptedScore) -> Unit {
   accepted.playback.start()
   self.reverb.reset()
+  self.delay.reset()
   self.session = Playing(accepted)
 }
 
@@ -385,6 +414,7 @@ pub fn Player::play(self : Player) -> Unit raise PlayError {
     Ready(score) | Ended(score, _, _) => {
       score.playback.start()
       self.reverb.reset()
+      self.delay.reset()
       self.session = Playing(score)
     }
   }
@@ -398,6 +428,26 @@ pub fn Player::pause(self : Player) -> Unit raise PlayError {
     Playing(score) => self.session = Paused(score)
     Ready(_) | Paused(_) | Ended(_, _, _) => ()
   }
+}
+
+///|
+fn Player::apply_delay_time(
+  self : Player,
+  delay_cycles : Double,
+  seconds_per_cycle : Double,
+  sample_rate_hz : Double,
+  max_delay_samples : Int32,
+) -> Unit {
+  let delay_samples_f = (delay_cycles * seconds_per_cycle * sample_rate_hz).round()
+  let delay_samples = if !@moondsp.is_finite(delay_samples_f) ||
+    delay_samples_f < 1.0 {
+    1
+  } else if delay_samples_f > max_delay_samples.to_double() {
+    max_delay_samples
+  } else {
+    delay_samples_f.to_int()
+  }
+  self.delay.set_delay_samples(delay_samples)
 }
 
 ///|
@@ -418,11 +468,13 @@ pub fn Player::process(self : Player) -> FaultReason? {
     Fault(reason) => return Some(reason)
     Playing(_) | Ended(_, _, _) => ()
   }
-  if self.scheduler.render_block_with_send(
+  if self.scheduler.render_block_with_sends(
       left,
       right,
       self.send_left,
       self.send_right,
+      self.delay_send_left,
+      self.delay_send_right,
     )
     is Some(_) {
     self.session = Fault(TransportExhausted)
@@ -435,10 +487,73 @@ pub fn Player::process(self : Player) -> FaultReason? {
     self.wet_left,
     self.wet_right,
   )
+  let seconds_per_cycle = 240.0 / self.scheduler.bpm()
+  let sample_rate_hz = self.context.sample_rate().hz()
+  let max_delay_samples = self.delay.max_delay_samples()
+  self.apply_delay_time(
+    self.scheduler.block_start_delay_time_cycles_or(DEFAULT_DELAY_TIME_CYCLES),
+    seconds_per_cycle,
+    sample_rate_hz,
+    max_delay_samples,
+  )
+  self.delay.set_feedback(
+    self.scheduler.block_start_delay_feedback_or(DEFAULT_DELAY_FEEDBACK),
+  )
+  let change_count = self.scheduler.delay_change_count()
+  let mut delay_cursor = 0
+  for k in 0..<change_count {
+    let raw_offset = self.scheduler.delay_change_offset(k)
+    let offset = if raw_offset < delay_cursor {
+      delay_cursor
+    } else if raw_offset > size {
+      size
+    } else {
+      raw_offset
+    }
+    if offset > delay_cursor {
+      self.delay.process_range(
+        self.delay_send_left,
+        self.delay_send_right,
+        self.delay_wet_left,
+        self.delay_wet_right,
+        delay_cursor,
+        offset - delay_cursor,
+      )
+      delay_cursor = offset
+    }
+    if self.scheduler.delay_change_has_time(k) {
+      self.apply_delay_time(
+        self.scheduler.delay_change_time_cycles(k),
+        seconds_per_cycle,
+        sample_rate_hz,
+        max_delay_samples,
+      )
+    }
+    if self.scheduler.delay_change_has_feedback(k) {
+      self.delay.set_feedback(self.scheduler.delay_change_feedback(k))
+    }
+  }
+  if delay_cursor < size {
+    self.delay.process_range(
+      self.delay_send_left,
+      self.delay_send_right,
+      self.delay_wet_left,
+      self.delay_wet_right,
+      delay_cursor,
+      size - delay_cursor,
+    )
+  }
   let gain = Float::from_double(self.gain)
   for i in 0..<size {
-    left.set(i, (left.get(i) + self.wet_left.get(i)) * gain)
-    right.set(i, (right.get(i) + self.wet_right.get(i)) * gain)
+    left.set(
+      i,
+      (left.get(i) + self.wet_left.get(i) + self.delay_wet_left.get(i)) * gain,
+    )
+    right.set(
+      i,
+      (right.get(i) + self.wet_right.get(i) + self.delay_wet_right.get(i)) *
+      gain,
+    )
   }
   self.last_sanitized_count = self.scheduler.last_sanitized_count() +
     @moondsp.sanitize_buffer(left, size) +

@@ -205,6 +205,8 @@ pub using @identity {type StableIdError}
 
 pub using @dsp {type StageLength}
 
+pub using @dsp {type StereoDelay}
+
 pub using @dsp {type StereoReverb}
 
 pub using @dsp {type SustainLevel}

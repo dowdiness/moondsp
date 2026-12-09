@@ -286,6 +286,7 @@ pub(all) enum VoiceParam {
   Gain
   Pan
   Send
+  DelaySend
 }
 
 ///|
@@ -301,6 +302,7 @@ fn VoiceParam::cell_name(self : VoiceParam) -> String {
     Gain => "voice.gain"
     Pan => "voice.pan"
     Send => "voice.send"
+    DelaySend => "voice.delay"
   }
 }
 
@@ -324,6 +326,8 @@ pub fn[K] VoiceParam::binding(self : VoiceParam, key : K) -> ControlBinding[K] {
       ControlBinding::cell(key~, name~, least=-1.0, greatest=1.0, initial=0.0)
     Send =>
       ControlBinding::cell(key~, name~, least=0.0, greatest=1.0, initial=0.0)
+    DelaySend =>
+      ControlBinding::cell(key~, name~, least=0.0, greatest=1.0, initial=0.0)
   }
 }
 
@@ -335,6 +339,7 @@ priv struct VoiceFrame {
   gain : CellRef?
   pan : CellRef?
   send : CellRef?
+  delay_send : CellRef?
   /// WHY the gain pair cached: a voice mixes every block, and a pan changes
   /// at control rate, so the trig runs once per change.
   mut panned : Double
@@ -349,6 +354,7 @@ fn VoiceFrame::of(template : BoundTemplate[@control.Control]) -> VoiceFrame {
     gain: template.cell(VoiceParam::Gain.cell_name()),
     pan: template.cell(VoiceParam::Pan.cell_name()),
     send: template.cell(VoiceParam::Send.cell_name()),
+    delay_send: template.cell(VoiceParam::DelaySend.cell_name()),
     panned: 0.0,
     pan_left_gain: @dsp.pan_left_gain(@dsp.PanPosition::or_abort(0.0)),
     pan_right_gain: @dsp.pan_right_gain(@dsp.PanPosition::or_abort(0.0)),
@@ -385,6 +391,18 @@ fn VoiceFrame::gain(self : VoiceFrame, graph : Dsp[@control.Control]) -> Double 
 /// `graph`'s post-pan gain into its pool's send. Allocates nothing.
 fn VoiceFrame::send(self : VoiceFrame, graph : Dsp[@control.Control]) -> Double {
   match self.send {
+    Some(cell) => graph.cell(cell)
+    None => 0.0
+  }
+}
+
+///|
+/// `graph`'s post-pan gain into its pool's delay send. Allocates nothing.
+fn VoiceFrame::delay_send(
+  self : VoiceFrame,
+  graph : Dsp[@control.Control],
+) -> Double {
+  match self.delay_send {
     Some(cell) => graph.cell(cell)
     None => 0.0
   }
@@ -537,7 +555,8 @@ fn prepare_voicings(
     let valid = if name == VoiceParam::Pan.cell_name() {
       @dsp.is_pan_position(least) && @dsp.is_pan_position(greatest)
     } else if name == VoiceParam::Gain.cell_name() ||
-      name == VoiceParam::Send.cell_name() {
+      name == VoiceParam::Send.cell_name() ||
+      name == VoiceParam::DelaySend.cell_name() {
       least >= -MAX_FINITE_FLOAT_INPUT && greatest <= MAX_FINITE_FLOAT_INPUT
     } else {
       true
@@ -1101,7 +1120,9 @@ pub fn VoicePool::process(
   left : AudioBuffer,
   right : AudioBuffer,
 ) -> Unit {
-  self.process_outputs(context, left, right, left, right, false)
+  self.process_outputs(
+    context, left, right, left, right, false, left, right, false,
+  )
 }
 
 ///|
@@ -1114,7 +1135,27 @@ pub fn VoicePool::process_with_send(
   send_left : AudioBuffer,
   send_right : AudioBuffer,
 ) -> Unit {
-  self.process_outputs(context, left, right, send_left, send_right, true)
+  self.process_outputs(
+    context, left, right, send_left, send_right, true, left, right, false,
+  )
+}
+
+///|
+/// Render dry stereo, the reverb stereo send, and the delay stereo send in one pass.
+pub fn VoicePool::process_with_sends(
+  self : VoicePool,
+  context : DspContext,
+  left : AudioBuffer,
+  right : AudioBuffer,
+  send_left : AudioBuffer,
+  send_right : AudioBuffer,
+  delay_send_left : AudioBuffer,
+  delay_send_right : AudioBuffer,
+) -> Unit {
+  self.process_outputs(
+    context, left, right, send_left, send_right, true, delay_send_left, delay_send_right,
+    true,
+  )
 }
 
 ///|
@@ -1255,6 +1296,9 @@ fn VoicePool::process_outputs(
   send_left : AudioBuffer,
   send_right : AudioBuffer,
   write_send : Bool,
+  delay_send_left : AudioBuffer,
+  delay_send_right : AudioBuffer,
+  write_delay_send : Bool,
 ) -> Unit {
   let block_size = context.block_size()
   if block_size <= 0 || block_size > self.context.block_size() {
@@ -1274,6 +1318,14 @@ fn VoicePool::process_outputs(
     }
     if send_right.length() < sample_count {
       sample_count = send_right.length()
+    }
+  }
+  if write_delay_send {
+    if delay_send_left.length() < sample_count {
+      sample_count = delay_send_left.length()
+    }
+    if delay_send_right.length() < sample_count {
+      sample_count = delay_send_right.length()
     }
   }
   if sample_count <= 0 {
@@ -1299,7 +1351,24 @@ fn VoicePool::process_outputs(
     let gain = frame.gain(graph)
     let left_gain = Float::from_double(gain * frame.pan_left_gain)
     let right_gain = Float::from_double(gain * frame.pan_right_gain)
-    if write_send {
+    if write_send && write_delay_send {
+      let send_gain = Float::from_double(frame.send(graph))
+      let delay_send_gain = Float::from_double(frame.delay_send(graph))
+      for s = 0; s < slot_samples; s = s + 1 {
+        let mono = mono_buffer.get(s)
+        let left = mono * left_gain
+        let right = mono * right_gain
+        left_output.set(s, left_output.get(s) + left)
+        right_output.set(s, right_output.get(s) + right)
+        send_left.set(s, send_left.get(s) + left * send_gain)
+        send_right.set(s, send_right.get(s) + right * send_gain)
+        delay_send_left.set(s, delay_send_left.get(s) + left * delay_send_gain)
+        delay_send_right.set(
+          s,
+          delay_send_right.get(s) + right * delay_send_gain,
+        )
+      }
+    } else if write_send {
       let send_gain = Float::from_double(frame.send(graph))
       for s = 0; s < slot_samples; s = s + 1 {
         let mono = mono_buffer.get(s)
@@ -1329,6 +1398,10 @@ fn VoicePool::process_outputs(
   if write_send {
     sanitized += @dsp.sanitize_buffer(send_left, sample_count) +
       @dsp.sanitize_buffer(send_right, sample_count)
+  }
+  if write_delay_send {
+    sanitized += @dsp.sanitize_buffer(delay_send_left, sample_count) +
+      @dsp.sanitize_buffer(delay_send_right, sample_count)
   }
   self.last_sanitized_count = sanitized
 }

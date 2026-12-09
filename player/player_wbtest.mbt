@@ -1357,3 +1357,201 @@ test "prop: every admitted song with random coprime section lengths plays to end
     max_success=60,
   )
 }
+
+///|
+fn delay_wet_energy(player : Player) -> Double {
+  let mut energy = 0.0
+  for i in 0..<player.delay_wet_left.length() {
+    energy += player.delay_wet_left.get(i).abs().to_double() +
+      player.delay_wet_right.get(i).abs().to_double()
+  }
+  energy
+}
+
+///|
+fn first_nonzero_delay_sample(player : Player, max_blocks : Int32) -> Int32? {
+  let block_size = player.block_size()
+  for block in 0..<max_blocks {
+    ignore(player.process())
+    for i in 0..<block_size {
+      if player.delay_wet_left.get(i).abs().to_double() > 1.0e-5 ||
+        player.delay_wet_right.get(i).abs().to_double() > 1.0e-5 {
+        return Some(block * block_size + i)
+      }
+    }
+  }
+  None
+}
+
+///|
+test "delay produces audible echo at exact tempo-synced sample offset" {
+  // 20000 Hz, 120 BPM => 240 / 120 = 2.0 s/cycle = 40000 samples/cycle.
+  // Default delay time is 0.25 cycles => 10000 samples.
+  let player = test_player(sample_rate=20000.0, block_size=100)
+  let score = tracked(player, "bpm(120); s(\"bd ~ ~ ~\").delay(0.8)")
+  ignore(player.cue(score).start())
+  let first_echo = first_nonzero_delay_sample(player, 150)
+  guard first_echo is Some(sample) else { fail("expected audible delay echo") }
+  assert_true(
+    sample >= 10000 && sample <= 10005,
+    msg="expected echo near sample 10000, got \{sample}",
+  )
+}
+
+///|
+test "BPM change shifts delay echo timing automatically" {
+  // 20000 Hz, 60 BPM => 4.0 s/cycle; 0.0625 cycles = 5000 samples.
+  // At 120 BPM => 2.0 s/cycle; 0.0625 cycles = 2500 samples.
+  let slow_player = test_player(sample_rate=20000.0, block_size=100)
+  let slow_score = tracked(
+    slow_player, "bpm(60); s(\"bd ~ ~ ~\").delay(0.8, 0.0625, 0.4)",
+  )
+  ignore(slow_player.cue(slow_score).start())
+  let slow_echo = first_nonzero_delay_sample(slow_player, 100).unwrap()
+
+  let fast_player = test_player(sample_rate=20000.0, block_size=100)
+  let fast_score = tracked(
+    fast_player, "bpm(60); s(\"bd ~ ~ ~\").delay(0.8, 0.0625, 0.4)",
+  )
+  ignore(fast_player.cue(fast_score).start())
+  fast_player.set_tempo(@transport.Tempo(120.0))
+  let fast_echo = first_nonzero_delay_sample(fast_player, 100).unwrap()
+
+  assert_true(
+    slow_echo >= 5000 && slow_echo <= 5005,
+    msg="expected 60 BPM echo near 5000, got \{slow_echo}",
+  )
+  assert_true(
+    fast_echo >= 2500 && fast_echo <= 2505,
+    msg="expected 120 BPM echo near 2500, got \{fast_echo}",
+  )
+}
+
+///|
+test "delay feedback controls repeat decay" {
+  // 20000 Hz, 120 BPM => 40000 samples/cycle; 0.05 cycles = 2000 samples (20 blocks).
+  let low_fb = test_player(sample_rate=20000.0, block_size=100)
+  let high_fb = test_player(sample_rate=20000.0, block_size=100)
+  ignore(
+    low_fb
+    .cue(tracked(low_fb, "bpm(120); s(\"bd ~ ~ ~\").delay(0.8, 0.05, 0.1)"))
+    .start(),
+  )
+  ignore(
+    high_fb
+    .cue(tracked(high_fb, "bpm(120); s(\"bd ~ ~ ~\").delay(0.8, 0.05, 0.8)"))
+    .start(),
+  )
+  // Measure energy around the 3rd repeat (~6000..7000 samples, blocks 60..70).
+  let mut low_energy = 0.0
+  let mut high_energy = 0.0
+  for block in 0..<75 {
+    ignore(low_fb.process())
+    ignore(high_fb.process())
+    if block >= 60 && block < 70 {
+      low_energy += delay_wet_energy(low_fb)
+      high_energy += delay_wet_energy(high_fb)
+    }
+  }
+  assert_true(
+    high_energy > low_energy * 5.0,
+    msg="expected higher feedback energy (\{high_energy}) >> lower (\{low_energy})",
+  )
+}
+
+///|
+test "delay tail survives live edit and clears on restart" {
+  let player = test_player(sample_rate=20000.0, block_size=100)
+  let wet_score = tracked(
+    player, "bpm(120); s(\"bd ~ ~ ~\").delay(0.8, 0.05, 0.7)",
+  )
+  let silent_score = tracked(player, "bpm(120); silence()")
+  ignore(player.cue(wet_score).start())
+  // Render 30 blocks (3000 samples) so the drum has hit and fed the delay line.
+  for _ in 0..<30 {
+    ignore(player.process())
+  }
+  // Live-edit to silence: delay tail must continue ringing.
+  player.cue(silent_score).replace()
+  let mut tail_after_edit = 0.0
+  for _ in 0..<40 {
+    ignore(player.process())
+    tail_after_edit += delay_wet_energy(player)
+  }
+  assert_true(
+    tail_after_edit > 0.01,
+    msg="expected delay tail to survive live edit, got \{tail_after_edit}",
+  )
+  // Restarting clears the delay state and resets delay params.
+  ignore(player.cue(silent_score).start())
+  let mut tail_after_restart = 0.0
+  for _ in 0..<40 {
+    ignore(player.process())
+    tail_after_restart += delay_wet_energy(player)
+  }
+  assert_eq(tail_after_restart, 0.0)
+  assert_eq(player.scheduler.delay_time_cycles(), None)
+  assert_eq(player.scheduler.delay_feedback(), None)
+}
+
+///|
+test "zero delay send produces zero delay wet output" {
+  let player = test_player(sample_rate=20000.0, block_size=100)
+  let dry_score = tracked(player, "bpm(120); s(\"bd sd\").delay(0, 0.05, 0.7)")
+  ignore(player.cue(dry_score).start())
+  let mut energy = 0.0
+  for _ in 0..<60 {
+    ignore(player.process())
+    energy += delay_wet_energy(player)
+  }
+  assert_eq(energy, 0.0)
+}
+
+///|
+test "mid-block delay time and feedback changes render identically across block sizes" {
+  // At 20000 Hz and 120 BPM, 1 cycle = 40000 samples.
+  // "bd*200" places onsets every 200 samples (0, 200, 400, ...).
+  // Delay time alternates 0.001 cycles (40 samples) and 0.004 cycles (160 samples),
+  // so block_size=400 contains a mid-block delay change at sample 200 while
+  // block_size=100 aligns with every onset boundary.
+  let source = "bpm(120); s(\"bd*200\").delay(1, \"0.001 0.004\", \"0.7 0.2\")"
+  let p_small = test_player(sample_rate=20000.0, block_size=100)
+  let p_large = test_player(sample_rate=20000.0, block_size=400)
+  ignore(p_small.cue(tracked(p_small, source)).start())
+  ignore(p_large.cue(tracked(p_large, source)).start())
+  let total_samples = 1600
+  let small_l : Array[Float] = []
+  let small_r : Array[Float] = []
+  let small_wet_l : Array[Float] = []
+  for _ in 0..<(total_samples / 100) {
+    assert_eq(p_small.process(), None)
+    for i in 0..<100 {
+      small_l.push(p_small.left.get(i))
+      small_r.push(p_small.right.get(i))
+      small_wet_l.push(p_small.delay_wet_left.get(i))
+    }
+  }
+  let large_l : Array[Float] = []
+  let large_r : Array[Float] = []
+  let large_wet_l : Array[Float] = []
+  for _ in 0..<(total_samples / 400) {
+    assert_eq(p_large.process(), None)
+    for i in 0..<400 {
+      large_l.push(p_large.left.get(i))
+      large_r.push(p_large.right.get(i))
+      large_wet_l.push(p_large.delay_wet_left.get(i))
+    }
+  }
+  // Confirm the 40-sample echo before the mid-block change at sample 200 is present.
+  let mut early_wet_energy = 0.0
+  for i in 40..<200 {
+    let s = large_wet_l[i].to_double()
+    early_wet_energy += s * s
+  }
+  assert_true(early_wet_energy > 1.0e-6)
+  for i in 0..<total_samples {
+    assert_eq(small_l[i], large_l[i])
+    assert_eq(small_r[i], large_r[i])
+    assert_eq(small_wet_l[i], large_wet_l[i])
+  }
+}

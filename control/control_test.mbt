@@ -10,18 +10,21 @@ test "all lists every control once, in declaration order" {
 
 ///|
 /// Whether `value` lies in `control`'s domain: seconds from 0 to
-/// `MAX_SECONDS`, a unit range from 0 to 1, a gate 0 or 1, a sample number a
-/// whole number from 0, a frequency or resonance above 0, anything else any
-/// finite value. `NaN` lies in none.
+/// `MAX_SECONDS`, a unit range from 0 to 1, delay feedback from 0 to 0.95,
+/// a gate 0 or 1, a sample number a whole number from 0, a frequency,
+/// resonance, or delay time above 0, anything else any finite value. `NaN`
+/// lies in none.
 fn modelled_domain(control : @control.Control, value : Double) -> Bool {
   let finite = value == value && value != 1.0 / 0.0 && value != -1.0 / 0.0
   match control {
     Attack | Decay | Hold | Release =>
       value >= 0.0 && value <= @control.MAX_SECONDS
-    Room | Begin | End | Sustain | Velocity => value >= 0.0 && value <= 1.0
+    DelayFeedback => value >= 0.0 && value <= 0.95
+    Room | Delay | Begin | End | Sustain | Velocity =>
+      value >= 0.0 && value <= 1.0
     Gate => value == 0.0 || value == 1.0
     SampleNumber => finite && value >= 0.0 && value == value.floor()
-    Lpf | Hpf | LpfResonance | HpfResonance => finite && value > 0.0
+    DelayTime | Lpf | Hpf | LpfResonance | HpfResonance => finite && value > 0.0
     Note | Gain | Pan | Speed => finite
   }
 }
@@ -34,6 +37,8 @@ test "prop: admits holds exactly each control's domain" {
     -0.001,
     0.001,
     0.5,
+    0.95,
+    0.951,
     1.0,
     1.001,
     2.0,
@@ -65,9 +70,16 @@ test "prop: admits holds exactly each control's domain" {
 }
 
 ///|
-test "begin, end, the sample number, the gate and the velocity are fixed at onset; the rest follow" {
+test "onset-fixed controls do not follow; the rest follow" {
   for control in @control.Control::all() {
-    let fixed = control is (Begin | End | SampleNumber | Gate | Velocity)
+    let fixed = control
+      is (Begin
+      | End
+      | SampleNumber
+      | Gate
+      | Velocity
+      | DelayTime
+      | DelayFeedback)
     assert_eq(control.follows(), !fixed, msg=control.name())
   }
 }

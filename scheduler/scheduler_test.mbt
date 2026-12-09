@@ -1157,3 +1157,69 @@ fn song_effect(
   }
   outcome
 }
+
+///|
+test "PatternScheduler tracks delay_time_cycles and delay_feedback and renders delay send" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=16,
+  )
+  let graph = @moondsp.AnalyzedGraph::analyze(
+    @moondsp.GraphDocument::of([
+      ("c", @moondsp.DspNode::constant(0.5)),
+      ("out", @moondsp.DspNode::output("c")),
+    ]),
+  )
+  let template = @moondsp.BoundTemplate::of(graph, [
+    @moondsp.VoiceParam::Gain.binding(@control.Control::Gain),
+    @moondsp.VoiceParam::Pan.binding(@control.Control::Pan),
+    @moondsp.VoiceParam::Send.binding(@control.Control::Room),
+    @moondsp.VoiceParam::DelaySend.binding(@control.Control::Delay),
+  ])
+  let pools = @scheduler.VoicePools::VoicePools()
+  let pool_id = pools.add(@moondsp.VoicePool(template, ctx, max_voices=4))
+  let sched = @scheduler.PatternScheduler(
+    tempo=@transport.Tempo(120.0),
+    ctx~,
+    pools~,
+    route=_ => pool_id,
+  )
+  assert_eq(sched.delay_time_cycles(), None)
+  assert_eq(sched.delay_feedback(), None)
+  let snapshot = @pattern.PatternDoc::pure(
+    id=pid("delay-sends"),
+    value=played(
+      @pattern.ControlMap::single(Note, 60.0)
+      .set(Room, 0.25)
+      .set(Delay, 0.5)
+      .set(DelayTime, 0.375)
+      .set(DelayFeedback, 0.65),
+    ),
+  ).lower()
+  sched.queue_playback_snapshot(
+    @scheduler.PlaybackSnapshot::pattern(snapshot.looping().unwrap()),
+  )
+  let left = ctx.make_buffer()
+  let right = ctx.make_buffer()
+  let send_left = ctx.make_buffer()
+  let send_right = ctx.make_buffer()
+  let delay_left = ctx.make_buffer()
+  let delay_right = ctx.make_buffer()
+  assert_true(
+    sched.render_block_with_sends(
+      left, right, send_left, send_right, delay_left, delay_right,
+    )
+    is None,
+  )
+  assert_eq(sched.delay_time_cycles(), Some(0.375))
+  assert_eq(sched.delay_feedback(), Some(0.65))
+  assert_true(left.any(s => s != 0.0))
+  for i in 0..<16 {
+    let l = left.get(i).to_double()
+    assert_true((send_left.get(i).to_double() - l * 0.25).abs() < 1.0e-5)
+    assert_true((delay_left.get(i).to_double() - l * 0.5).abs() < 1.0e-5)
+  }
+  sched.reset_transport()
+  assert_eq(sched.delay_time_cycles(), None)
+  assert_eq(sched.delay_feedback(), None)
+}

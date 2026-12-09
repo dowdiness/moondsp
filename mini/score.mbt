@@ -174,6 +174,7 @@ fn Method::follows(self : Method, score : Score) -> Bool {
     | Gain
     | Pan
     | Room
+    | Delay
     | Begin
     | End
     | Speed
