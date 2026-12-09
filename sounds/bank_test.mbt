@@ -1,7 +1,7 @@
 ///|
 fn bank_store(capacity~ : Int32 = 400000) -> @moondsp.SampleStore {
   @moondsp.SampleStore(
-    entries=@score.Sample::all().length(),
+    entries=@sound.Sample::all().length(),
     max_length=150000,
     capacity~,
   )
@@ -13,19 +13,19 @@ fn rate_of(raw : Int32) -> Double {
 }
 
 ///|
-fn sample(name : String) -> @score.Sample {
-  @score.Sample::parse(name).unwrap()
+fn sample(name : String) -> @sound.Sample {
+  @sound.Sample::parse(name).unwrap()
 }
 
 ///|
-fn generated() -> Array[@score.Sample] {
-  @score.Sample::all().filter(s => !@sounds.recorded().contains(s))
+fn generated() -> Array[@sound.Sample] {
+  @sound.Sample::all().filter(s => !@sounds.recorded().contains(s))
 }
 
 ///|
 fn read(
   store : @moondsp.SampleStore,
-  sample : @score.Sample,
+  sample : @sound.Sample,
   count : Int32,
 ) -> Array[Double] {
   let reader = @moondsp.SamplePlayer(store)
@@ -202,7 +202,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
     (input : (Int32, Int32, Array[Int32])) => {
       let (raw, mask, values) = input
       let hz = rate_of(raw)
-      let given : Array[(@score.Sample, Array[Double])] = []
+      let given : Array[(@sound.Sample, Array[Double])] = []
       for k, s in @sounds.recorded() {
         if ((mask >> k) & 1) == 1 {
           let waveform = values.map(v => v.to_double() / 2147483648.0)
@@ -222,7 +222,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
       }
       let store = bank_store()
       @sounds.load_bank(store, @moondsp.SampleRate(hz), recordings)
-      let held = @score.Sample::all()
+      let held = @sound.Sample::all()
         .iter()
         .all(s => {
           store.has(s.number()) ==

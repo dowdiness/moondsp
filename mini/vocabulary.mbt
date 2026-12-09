@@ -515,7 +515,7 @@ pub impl ToJson for InstrumentTerm with fn to_json(self) {
 }
 
 ///|
-fn instrument_preview(instrument : @score.Instrument) -> InstrumentPreview {
+fn instrument_preview(instrument : @sound.Instrument) -> InstrumentPreview {
   match instrument {
     Triangle => { pitch: "C4", gate: 0.45, }
     Bass => { pitch: "C2", gate: 0.45, }
@@ -545,7 +545,7 @@ pub impl ToJson for Instruments with fn to_json(self) {
 pub struct SampleTerm {
   name : String
   description : String
-  source : @score.SampleSource
+  source : @sound.SampleSource
 }
 
 ///|
@@ -581,24 +581,24 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 
 ///|
 pub fn vocabulary() -> Vocabulary {
-  let default = @score.Instrument::default()
-  let instrument = (instrument : @score.Instrument) => {
+  let default = @sound.Instrument::default()
+  let instrument = (instrument : @sound.Instrument) => {
     name: instrument.name(),
     description: instrument.description(),
     preview: instrument_preview(instrument),
   }
   {
-    drums: @score.Drum::all().map(drum => {
+    drums: @sound.Drum::all().map(drum => {
       name: drum.name(),
       description: drum.description(),
     }),
     instruments: {
       default: instrument(default),
-      others: @score.Instrument::all()
+      others: @sound.Instrument::all()
       .filter(other => other != default)
       .map(instrument),
     },
-    samples: @score.Sample::all().map(sample => {
+    samples: @sound.Sample::all().map(sample => {
       name: sample.name(),
       description: sample.description(),
       source: sample.source(),

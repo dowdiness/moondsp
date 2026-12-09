@@ -13,13 +13,19 @@ pub const MAX_STEPS : Int32 = 64
 pub suberror InvalidStepCount
 
 // Types and methods
+pub struct GridShape {
+  // private fields
+}
+pub fn GridShape::GridShape(steps_per_cycle~ : Int32, cycles~ : Int32) -> Self raise InvalidStepCount
+pub fn GridShape::slot_count(Self) -> Int32
+
 pub struct StepScore {
   // private fields
 }
-pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Drum?]) -> Self raise InvalidStepCount
+pub fn StepScore::StepScore(@transport.Tempo, ArrayView[@sound.Drum?], cycles? : Int32) -> Self raise InvalidStepCount
 pub fn StepScore::cycles(Self) -> Int32
 pub fn StepScore::drums(Self) -> ArrayView[@sound.Drum?]
-pub fn StepScore::over_cycles(@transport.Tempo, ArrayView[@sound.Drum?], cycles~ : Int32) -> Self raise InvalidStepCount
+pub fn StepScore::from_grid(@transport.Tempo, GridShape, (Int32) -> @sound.Drum?) -> Self
 pub fn StepScore::steps_per_cycle(Self) -> Int32
 pub fn StepScore::tempo(Self) -> @transport.Tempo
 pub fn StepScore::to_steps(Self) -> @transport.Steps[@sound.Drum]

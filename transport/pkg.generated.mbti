@@ -122,15 +122,23 @@ pub fn[T] StepCursor::step_phase(Self[T]) -> Double
 pub fn[T] StepCursor::step_phase_den(Self[T]) -> Int64
 pub fn[T] StepCursor::step_phase_num(Self[T]) -> Int64
 
+pub struct StepLayout {
+  cycles : Int32
+  steps_per_cycle : Int32
+}
+pub fn StepLayout::StepLayout(steps_per_cycle~ : Int32, cycles~ : Int32, max_slots? : Int32) -> Self raise InvalidStepCount
+pub fn StepLayout::from_slots(Int32, cycles~ : Int32, max_slots? : Int32) -> Self raise InvalidStepCount
+pub fn StepLayout::slot_count(Self) -> Int32
+
 pub struct Steps[T] {
   // private fields
 }
-pub fn[T] Steps::Steps(ArrayView[T?]) -> Self[T] raise InvalidStepCount
+pub fn[T] Steps::Steps(ArrayView[T?], cycles~ : Int32) -> Self[T] raise InvalidStepCount
 #alias("_[_]")
 pub fn[T] Steps::at(Self[T], Int32) -> T?
+pub fn[T] Steps::from_layout(StepLayout, (Int32) -> T?) -> Self[T]
 pub fn[T] Steps::iter2(Self[T]) -> Iter2[Int32, T?]
 pub fn[T] Steps::length(Self[T]) -> Int32
-pub fn[T] Steps::over_cycles(ArrayView[T?], cycles~ : Int32) -> Self[T] raise InvalidStepCount
 #alias("_[_]=_")
 pub fn[T] Steps::set(Self[T], Int32, T?) -> Unit
 

@@ -181,7 +181,7 @@ fn cp_template() -> @moondsp.GraphDocument {
 
 ///|
 /// The sound of each drum: its graph and envelopes.
-fn drum_graph(drum : @score.Drum) -> (@moondsp.GraphDocument, Array[String]) {
+fn drum_graph(drum : @sound.Drum) -> (@moondsp.GraphDocument, Array[String]) {
   match drum {
     Bd => (bd_template(), ["pitch_env", "amp_env"])
     Sd => (sd_template(), ["env"])
@@ -194,7 +194,7 @@ fn drum_graph(drum : @score.Drum) -> (@moondsp.GraphDocument, Array[String]) {
 ///|
 /// Each drum's graph bound to the voice frame, a hit gating its envelopes.
 fn drum_template(
-  drum : @score.Drum,
+  drum : @sound.Drum,
 ) -> @moondsp.BoundTemplate[@moondsp.Control] {
   let (document, envelopes) = drum_graph(drum)
   let bindings = @player.voice_frame_bindings()
@@ -230,7 +230,7 @@ fn sampler_voice() -> @player.SamplerVoice {
 /// the brighter waveforms sit behind a low-pass default. Triangle, the
 /// default, has 24 voices for a 5-note chord × 4 layers of jux/stereo, so
 /// fewer steals click; the others have 12, a 5-note chord under `.jux`.
-fn instrument_voice(instrument : @score.Instrument) -> @player.NoteVoice {
+fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
   match instrument {
     // The default instrument is Triangle for now: Dsp Sine still crackles
     // in AudioWorklet probes, while JS sine and direct wasm tick-block are

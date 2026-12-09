@@ -851,7 +851,7 @@ fn[T] sequencer(payload : (Int32) -> T) -> @transport.Sequencer[T] {
 
 ///|
 fn[T] steps(table : Array[T?], cycles~ : Int32 = 1) -> @transport.Steps[T] {
-  @transport.Steps::over_cycles(table[:], cycles~) catch {
+  @transport.Steps(table[:], cycles~) catch {
     _ => abort("steps")
   }
 }

@@ -4,7 +4,7 @@ test "two cycles of drum steps play at the transport tempo under different block
   let expected = [(0L, "bd"), (96000L, "sd"), (192000L, "bd")]
   for partition in [[256], [127, 1024, 17]] {
     let sequencer = @transport.Sequencer(
-      @transport.Steps::over_cycles(table[:], cycles=2),
+      @transport.Steps(table[:], cycles=2),
       @transport.Tempo(120.0),
       sample_rate=@transport.SampleRate(48000.0),
     )
@@ -17,7 +17,7 @@ test "two cycles of drum steps play at the transport tempo under different block
 test "tempo changes preserve the phase of a running two-cycle grid" {
   let table = [ for step in 0..<8 => Some(step) ]
   let sequencer = @transport.Sequencer(
-    @transport.Steps::over_cycles(table[:], cycles=2),
+    @transport.Steps(table[:], cycles=2),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
@@ -50,14 +50,14 @@ test "a new loop length takes effect next block without restarting the shared cl
   let old = [Some(0), Some(1), Some(2), Some(3)]
   let replacement = [ for step in 0..<8 => Some(10 + step) ]
   let sequencer = @transport.Sequencer(
-    @transport.Steps(old[:]),
+    @transport.Steps(old[:], cycles=1),
     @transport.Tempo(120.0),
     sample_rate=@transport.SampleRate(48000.0),
   )
   sequencer.start()
   advance_to(sequencer, [1024], 118000L)
   assert_true(sequencer.begin_block(@transport.BlockFrames(4000)) is None)
-  sequencer.play(@transport.Steps::over_cycles(replacement[:], cycles=2))
+  sequencer.play(@transport.Steps(replacement[:], cycles=2))
   assert_eq(sequencer.current_step(), 1)
   assert_eq(sequencer.next_onset(), Some(1))
   assert_eq(sequencer.onset_offset(), 2000)
@@ -76,7 +76,7 @@ test "a new loop length takes effect next block without restarting the shared cl
 test "multi-cycle steps require a positive loop with the same number of steps per cycle" {
   let table = [Some(0), None, None, None]
   for cycles in [0, -1, 3, 5] {
-    try @transport.Steps::over_cycles(table[:], cycles~) catch {
+    try @transport.Steps(table[:], cycles~) catch {
       @transport.InvalidStepCount => ()
     } noraise {
       _ => fail("accepted a four-step grid over \{cycles} cycles")
@@ -94,7 +94,7 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
     @transport.SampleRate(384000.0),
   )
   let cursor = @transport.StepCursor(
-    @transport.Steps::over_cycles(table[:], cycles=16384),
+    @transport.Steps(table[:], cycles=16384),
     clock,
   )
   clock.start()

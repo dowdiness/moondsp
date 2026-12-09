@@ -29,12 +29,12 @@ fn sequenced_drums(
 
 ///|
 test "a two-cycle Mini drum grid survives emission and plays across both cycles" {
-  let grid = @mini.lower_drums_over_cycles(
+  let grid = @mini.lower_drums(
     "bpm(120); s(\"bd ~ ~ ~ sd ~ ~ ~\").slow(2)",
     steps_per_cycle=4,
     cycles=2,
   )
-  let round_trip = @mini.lower_drums_over_cycles(
+  let round_trip = @mini.lower_drums(
     @mini.emit_drums(grid),
     steps_per_cycle=4,
     cycles=2,
@@ -59,30 +59,64 @@ test "a two-cycle Mini drum grid survives emission and plays across both cycles"
 }
 
 ///|
+test "capture repeats the requested prefix, excluding the event at its right edge" {
+  let score = @mini.lower_drums(
+    "bpm(120); s(\"bd ~ sd\").slow(3)",
+    steps_per_cycle=1,
+    cycles=2,
+  )
+  assert_eq(drum_names(score), [Some("bd"), None])
+  assert_eq(sequenced_drums(score, 384000), [
+    (0, "bd"),
+    (192000, "bd"),
+    (384000, "bd"),
+  ])
+}
+
+///|
+test "offline capture accepts sparse weighted onsets across a long grid" {
+  let score = @mini.lower_drums("s(\"bd ~@15\")", steps_per_cycle=1, cycles=64)
+  assert_eq(drum_names(score), Array::make(64, Some("bd")))
+}
+
+///|
+test "a finite prefix can be captured from a pattern too long for live looping" {
+  let score = @mini.lower_drums(
+    "s(\"bd\").slow(2048)",
+    steps_per_cycle=1,
+    cycles=2,
+  )
+  assert_eq(drum_names(score), [Some("bd"), None])
+}
+
+///|
+test "an expensive query is refused before its events are put on the grid" {
+  try @mini.lower_drums("s(\"bd*1000\").fast(100)", steps_per_cycle=16) catch {
+    @mini.InvalidScore(OverLimit(PatternExpansion(detail))) =>
+      assert_eq(detail.metric, Work)
+    other => fail("expected query work refusal, got \{Repr(other)}")
+  } noraise {
+    _ => fail("accepted an oversized query")
+  }
+}
+
+///|
 test "a trailing all-rest cycle stays visible and consumes one full cycle" {
-  let grid = @mini.lower_drums_over_cycles(
+  let grid = @mini.lower_drums(
     "bpm(120); s(\"bd ~ ~ ~ ~ ~ ~ ~\").slow(2)",
     steps_per_cycle=4,
     cycles=2,
   )
   let emitted = @mini.emit_drums(grid)
   assert_true(emitted.contains("s(\"bd ~ ~ ~ ~ ~ ~ ~\").slow(2)"))
-  let round_trip = @mini.lower_drums_over_cycles(
-    emitted,
-    steps_per_cycle=4,
-    cycles=2,
-  )
+  let round_trip = @mini.lower_drums(emitted, steps_per_cycle=4, cycles=2)
   assert_eq(sequenced_drums(round_trip, 192000), [(0, "bd"), (192000, "bd")])
 }
 
 ///|
 test "a dense four-cycle percussion grid fits the 64-slot bound and round trips" {
-  let grid = @mini.lower_drums_over_cycles(
-    "s(\"bd*16\")",
-    steps_per_cycle=16,
-    cycles=4,
-  )
-  let round_trip = @mini.lower_drums_over_cycles(
+  let grid = @mini.lower_drums("s(\"bd*16\")", steps_per_cycle=16, cycles=4)
+  let round_trip = @mini.lower_drums(
     @mini.emit_drums(grid),
     steps_per_cycle=16,
     cycles=4,
@@ -93,7 +127,7 @@ test "a dense four-cycle percussion grid fits the 64-slot bound and round trips"
 ///|
 test "a subdivision off the grid in the second cycle is refused at its absolute onset" {
   try
-    @mini.lower_drums_over_cycles(
+    @mini.lower_drums(
       "s(\"bd ~ ~ ~ ~ [sd ~ hh] ~ ~\").slow(2)",
       steps_per_cycle=4,
       cycles=2,
@@ -109,7 +143,7 @@ test "a subdivision off the grid in the second cycle is refused at its absolute 
 ///|
 test "overlapping drum triggers in the second cycle report the full loop index" {
   try
-    @mini.lower_drums_over_cycles(
+    @mini.lower_drums(
       "s(\"bd ~ ~ ~ sd ~ ~ ~\").slow(2) + s(\"~ ~ ~ ~ hh ~ ~ ~\").slow(2)",
       steps_per_cycle=4,
       cycles=2,
@@ -125,9 +159,7 @@ test "overlapping drum triggers in the second cycle report the full loop index" 
 ///|
 test "empty or oversized cycle counts are rejected before building a grid" {
   for cycles in [-1, 0, 5, 2147483647] {
-    try
-      @mini.lower_drums_over_cycles("s(\"bd\")", steps_per_cycle=16, cycles~)
-    catch {
+    try @mini.lower_drums("s(\"bd\")", steps_per_cycle=16, cycles~) catch {
       @mini.InvalidCycleCount(count, steps) =>
         assert_eq((count, steps), (cycles, 16))
       other => fail("expected invalid cycle count, got \{Repr(other)}")
@@ -141,7 +173,7 @@ test "empty or oversized cycle counts are rejected before building a grid" {
 test "a hardware drum table cannot be split into unequal cycles" {
   let table : Array[@sound.Drum?] = [None, None, None]
   let tempo = @transport.Tempo(120.0)
-  try @step_score.StepScore::over_cycles(tempo, table[:], cycles=2) catch {
+  try @step_score.StepScore(tempo, table[:], cycles=2) catch {
     @step_score.InvalidStepCount => ()
   } noraise {
     _ => fail("accepted three slots over two cycles")
@@ -149,14 +181,13 @@ test "a hardware drum table cannot be split into unequal cycles" {
 }
 
 ///|
-test "a hardware drum table with two cycles retains its step subdivision" {
+test "an editable two-cycle table does not alter the original captured grid" {
   let bd = @sound.Drum::parse("bd").unwrap()
   let table = [Some(bd), None, Some(bd), None]
-  let grid = @step_score.StepScore::over_cycles(
-    @transport.Tempo(120.0),
-    table[:],
-    cycles=2,
-  )
+  let grid = @step_score.StepScore(@transport.Tempo(120.0), table[:], cycles=2)
+  table[0] = None
+  let editable = grid.to_steps()
+  editable[2] = None
   assert_eq(grid.steps_per_cycle(), 2)
   assert_eq(sequenced_drums(grid, 192000), [
     (0, "bd"),

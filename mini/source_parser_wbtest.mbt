@@ -231,7 +231,7 @@ fn parse_play_source(
     _ => abort("draft identities exhausted")
   }
   try {
-    let source = parse_tracked_source(input, sources)
+    let source = parse_source(input, origins=sources)
     if query_window is Some(window) {
       ignore(source.admit(window))
     }

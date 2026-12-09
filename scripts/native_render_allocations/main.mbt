@@ -17,8 +17,8 @@ fn[T] play(
   weight : (T) -> Double,
 ) -> Double {
   let (steps, groove) = (
-    @transport.Steps(steps[:]),
-    @transport.Steps(groove[:]),
+    @transport.Steps(steps[:], cycles=1),
+    @transport.Steps(groove[:], cycles=1),
   ) catch {
     _ => abort("steps")
   }
@@ -82,9 +82,9 @@ fn[T] play_shared(
   weight : (T) -> Double,
 ) -> Double {
   let (track_a, track_b, alt_a) = (
-    @transport.Steps(steps_a[:]),
-    @transport.Steps(steps_b[:]),
-    @transport.Steps::over_cycles(steps_b[:], cycles=2),
+    @transport.Steps(steps_a[:], cycles=1),
+    @transport.Steps(steps_b[:], cycles=1),
+    @transport.Steps(steps_b[:], cycles=2),
   ) catch {
     _ => abort("steps")
   }

@@ -24,7 +24,7 @@ fn bench_origin_rows(
   (
     @pattern.TimeSpan?,
     @pattern.TimeSpan,
-    @score.Sound,
+    @sound.Sound,
     Map[@control.Control, Double],
   ),
 ] {

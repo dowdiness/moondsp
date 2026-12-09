@@ -38,8 +38,8 @@ priv struct NotationVocabulary[W] {
 ///|
 /// A name `s("…")` accepts: a drum or a sample (ADR-0026 Decision 3).
 priv enum SoundName {
-  Drum(@score.Drum)
-  Sample(@score.Sample)
+  Drum(@sound.Drum)
+  Sample(@sound.Sample)
 }
 
 ///|
@@ -52,7 +52,7 @@ fn SoundName::name(self : SoundName) -> String {
 
 ///|
 /// What the name plays: a drum hit, or the sample at its root pitch.
-fn SoundName::sound(self : SoundName) -> @score.Sound {
+fn SoundName::sound(self : SoundName) -> @sound.Sound {
   match self {
     Drum(drum) => Hit(drum)
     Sample(sample) => Play(sample, pitch=sample.root_pitch())
@@ -61,17 +61,17 @@ fn SoundName::sound(self : SoundName) -> @score.Sound {
 
 ///|
 fn SoundName::parse(name : String) -> SoundName? {
-  match @score.Drum::parse(name) {
+  match @sound.Drum::parse(name) {
     Some(drum) => Some(Drum(drum))
-    None => @score.Sample::parse(name).map(sample => Sample(sample))
+    None => @sound.Sample::parse(name).map(sample => Sample(sample))
   }
 }
 
 ///|
 /// A name `.s("…")` accepts: an instrument or a sample.
 priv enum VoiceName {
-  Instrument(@score.Instrument)
-  Sample(@score.Sample)
+  Instrument(@sound.Instrument)
+  Sample(@sound.Sample)
 }
 
 ///|
@@ -655,10 +655,10 @@ fn NotationCursor::read_voice_name(
   guard !name.is_empty() else {
     raise self.mistake(start, "expected instrument name")
   }
-  match @score.Instrument::parse(name) {
+  match @sound.Instrument::parse(name) {
     Some(instrument) => Instrument(instrument)
     None =>
-      match @score.Sample::parse(name) {
+      match @sound.Sample::parse(name) {
         Some(sample) => Sample(sample)
         None =>
           raise self.mistake(

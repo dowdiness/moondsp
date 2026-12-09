@@ -48,7 +48,7 @@ fn run(args : Array[String]) -> Unit raise {
   }
   // The browser's store: waveforms up to 30 s, 32 MiB in all.
   let samples = @moondsp.SampleStore(
-    entries=@score.Sample::all().length(),
+    entries=@sound.Sample::all().length(),
     max_length=30 * RATE,
     capacity=8388608,
   )

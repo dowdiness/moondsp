@@ -637,7 +637,7 @@ pub fn PlaybackInput::playable_within(
   self : PlaybackInput,
   window : @pattern.QueryWindow,
 ) -> Playable raise SourceProblem {
-  parse_tracked_source(self.input, self.sources).admit(window).playable
+  parse_source(self.input, origins=self.sources).admit(window).playable
 }
 
 ///|
@@ -700,7 +700,7 @@ pub fn Playable::warnings(self : Playable) -> Array[SourceWarning] {
 pub fn PlaybackInput::lower(
   self : PlaybackInput,
 ) -> CompiledMaterial raise SourceProblem {
-  parse_tracked_source(self.input, self.sources).lower()
+  parse_source(self.input, origins=self.sources).lower()
 }
 
 ///|
@@ -840,7 +840,7 @@ fn draft_parse(
   sources : SourceMap,
 ) -> DraftParse {
   // Text too long to track is too long to parse, which refuses it.
-  try parse_tracked_source(input, sources) catch {
+  try parse_source(input, origins=sources) catch {
     problem => Unparsable(DraftDiagnostic(at, problem))
   } noraise {
     source => Parsed(source)

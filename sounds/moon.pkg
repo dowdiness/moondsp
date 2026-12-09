@@ -1,6 +1,6 @@
 import {
   "dowdiness/moondsp",
-  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/player",
   "moonbitlang/core/math",
 }

@@ -6,38 +6,70 @@ pub const MAX_STEPS : Int32 = 64
 pub suberror InvalidStepCount
 
 ///|
+/// A transport layout within a step score's total slot limit.
+pub struct GridShape {
+  priv layout : @transport.StepLayout
+}
+
+///|
+pub fn GridShape::GridShape(
+  steps_per_cycle~ : Int32,
+  cycles~ : Int32,
+) -> GridShape raise InvalidStepCount {
+  let layout = @transport.StepLayout(
+    steps_per_cycle~,
+    cycles~,
+    max_slots=MAX_STEPS,
+  ) catch {
+    _ => raise InvalidStepCount
+  }
+  { layout, }
+}
+
+///|
+pub fn GridShape::slot_count(self : GridShape) -> Int32 {
+  self.layout.slot_count()
+}
+
+///|
 /// A drum grid with an effective transport tempo and the same number of
 /// subdivisions in each cycle. A slot carries one trigger or a rest, not a
 /// note length or automation.
 pub struct StepScore {
   priv tempo : @transport.Tempo
   priv drums : Array[@sound.Drum?]
-  priv cycles : Int32
-  priv steps_per_cycle : Int32
+  priv layout : @transport.StepLayout
 }
 
 ///|
-/// Snapshot the slots of a one-cycle drum grid.
+/// Snapshot a table whose slots divide evenly into the requested cycles.
 pub fn StepScore::StepScore(
   tempo : @transport.Tempo,
   drums : ArrayView[@sound.Drum?],
+  cycles~ : Int32 = 1,
 ) -> StepScore raise InvalidStepCount {
-  StepScore::over_cycles(tempo, drums, cycles=1)
+  let layout = @transport.StepLayout::from_slots(
+    drums.length(),
+    cycles~,
+    max_slots=MAX_STEPS,
+  ) catch {
+    _ => raise InvalidStepCount
+  }
+  { tempo, drums: drums.to_owned(), layout, }
 }
 
 ///|
-/// Snapshot the slots of a drum grid. The positive cycle count must divide
-/// the total slot count so every cycle has the same subdivision.
-pub fn StepScore::over_cycles(
+/// Fill a validated grid in slot order.
+pub fn StepScore::from_grid(
   tempo : @transport.Tempo,
-  drums : ArrayView[@sound.Drum?],
-  cycles~ : Int32,
-) -> StepScore raise InvalidStepCount {
-  let count = drums.length()
-  guard count >= 1 && count <= MAX_STEPS && cycles > 0 && count % cycles == 0 else {
-    raise InvalidStepCount
+  shape : GridShape,
+  drum_at : (Int32) -> @sound.Drum?,
+) -> StepScore {
+  {
+    tempo,
+    drums: Array::makei(shape.slot_count(), drum_at),
+    layout: shape.layout,
   }
-  { tempo, drums: drums.to_owned(), cycles, steps_per_cycle: count / cycles, }
 }
 
 ///|
@@ -47,12 +79,12 @@ pub fn StepScore::tempo(self : StepScore) -> @transport.Tempo {
 
 ///|
 pub fn StepScore::cycles(self : StepScore) -> Int32 {
-  self.cycles
+  self.layout.cycles
 }
 
 ///|
 pub fn StepScore::steps_per_cycle(self : StepScore) -> Int32 {
-  self.steps_per_cycle
+  self.layout.steps_per_cycle
 }
 
 ///|
@@ -63,7 +95,5 @@ pub fn StepScore::drums(self : StepScore) -> ArrayView[@sound.Drum?] {
 ///|
 /// Make an independent, editable step table before playback.
 pub fn StepScore::to_steps(self : StepScore) -> @transport.Steps[@sound.Drum] {
-  // The constructor already validated a positive, evenly divided grid
-  // within the transport's larger step-count limit.
-  try! @transport.Steps::over_cycles(self.drums[:], cycles=self.cycles)
+  @transport.Steps::from_layout(self.layout, i => self.drums[i])
 }

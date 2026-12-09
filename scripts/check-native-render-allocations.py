@@ -22,7 +22,11 @@ PACKAGE = "scripts/native_render_allocations"
 TYPES = (
     ("9transport", "9Sequencer", ("9Sequencer9Sequencer",)),
     ("9transport", "10StepCursor", ("10StepCursor10StepCursor",)),
-    ("9transport", "5Steps", ("5Steps5Steps", "5Steps12over__cycles")),
+    (
+        "9transport",
+        "5Steps",
+        ("5Steps5Steps", "5Steps12from__layout"),
+    ),
     ("9transport", "5Clock", ("5Clock9at__start",)),
     (
         "3dsp",

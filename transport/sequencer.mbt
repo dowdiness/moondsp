@@ -25,6 +25,45 @@ pub extend InvalidStepCount with Eq::{not_equal, equal}
 pub extend InvalidStepCount with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+/// The validated shape of a table of evenly spaced slots across whole cycles.
+pub struct StepLayout {
+  cycles : Int32
+  steps_per_cycle : Int32
+}
+
+///|
+/// Validate the shape before reserving any storage. A consumer may impose a
+/// lower slot limit than the transport's.
+pub fn StepLayout::StepLayout(
+  steps_per_cycle~ : Int32,
+  cycles~ : Int32,
+  max_slots~ : Int32 = MAX_STEPS,
+) -> StepLayout raise InvalidStepCount {
+  guard steps_per_cycle > 0 &&
+    cycles > 0 &&
+    steps_per_cycle <= max_slots.min(MAX_STEPS) / cycles else {
+    raise InvalidStepCount
+  }
+  { cycles, steps_per_cycle, }
+}
+
+///|
+/// Split an existing table length into equally sized cycles.
+pub fn StepLayout::from_slots(
+  slot_count : Int32,
+  cycles~ : Int32,
+  max_slots~ : Int32 = MAX_STEPS,
+) -> StepLayout raise InvalidStepCount {
+  guard cycles > 0 && slot_count % cycles == 0 else { raise InvalidStepCount }
+  StepLayout(steps_per_cycle=slot_count / cycles, cycles~, max_slots~)
+}
+
+///|
+pub fn StepLayout::slot_count(self : StepLayout) -> Int32 {
+  self.cycles * self.steps_per_cycle
+}
+
+///|
 pub struct Steps[T] {
   priv authored : FixedArray[T?]
   priv published : FixedArray[T?]
@@ -35,29 +74,28 @@ pub struct Steps[T] {
 }
 
 ///|
-pub fn[T] Steps::Steps(
-  steps : ArrayView[T?],
-) -> Steps[T] raise InvalidStepCount {
-  Steps::over_cycles(steps, cycles=1)
-}
-
-///|
 /// Spread the table over `cycles` clock cycles, with the same number of
 /// evenly spaced steps in each.
-pub fn[T] Steps::over_cycles(
+pub fn[T] Steps::Steps(
   steps : ArrayView[T?],
   cycles~ : Int32,
 ) -> Steps[T] raise InvalidStepCount {
-  let count = steps.length()
-  guard count >= 1 && count <= MAX_STEPS && cycles > 0 && count % cycles == 0 else {
-    raise InvalidStepCount
-  }
-  let authored = FixedArray::makei(count, i => steps[i])
+  let layout = StepLayout::from_slots(steps.length(), cycles~)
+  Steps::from_layout(layout, i => steps[i])
+}
+
+///|
+/// Initialize one payload per slot of an already validated layout.
+pub fn[T] Steps::from_layout(
+  layout : StepLayout,
+  at : (Int32) -> T?,
+) -> Steps[T] {
+  let authored = FixedArray::makei(layout.slot_count(), at)
   {
     authored,
     published: authored.copy(),
-    cycles,
-    steps_per_cycle: count / cycles,
+    cycles: layout.cycles,
+    steps_per_cycle: layout.steps_per_cycle,
     dirty_min: 1,
     dirty_max: 0,
   }

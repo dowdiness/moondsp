@@ -12,16 +12,13 @@ import {
 // Values
 pub fn emit_drums(@step_score.StepScore) -> String
 
-pub fn lower_drums(String, steps_per_cycle~ : Int32) -> @step_score.StepScore raise LoweringError
-
-pub fn lower_drums_over_cycles(String, steps_per_cycle~ : Int32, cycles~ : Int32) -> @step_score.StepScore raise LoweringError
+pub fn lower_drums(String, steps_per_cycle~ : Int32, cycles? : Int32) -> @step_score.StepScore raise LoweringError
 
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror LoweringError {
   InvalidStepCount(Int32)
   InvalidCycleCount(Int32, Int32)
-  InvalidDraft(@dowdiness/moondsp/mini.DraftEditError)
   InvalidScore(@dowdiness/moondsp/mini.SourceProblem)
   InvalidTempo(Double)
   UnsupportedSong

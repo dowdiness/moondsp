@@ -40,13 +40,13 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
   let pools = VoicePools()
   let only = pools.add(pool)
   let tempo = @transport.Tempo(240.0)
-  let route = (_ : @score.Sound) => only
+  let route = (_ : @sound.Sound) => only
   let sched = PatternScheduler(tempo~, ctx~, pools~, route~)
 
   let node_a = @identity.PatternNodeId::from_string("node_a")
   let node_b = @identity.PatternNodeId::from_string("node_b")
-  let sound_a = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
-  let sound_b = @score.Sound::Note(@score.Instrument::default(), pitch=67.0)
+  let sound_a = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
+  let sound_b = @sound.Sound::Note(@sound.Instrument::default(), pitch=67.0)
   let doc = @pattern.PatternDoc::stack(
     id=@identity.PatternNodeId::from_string("root"),
     docs=[

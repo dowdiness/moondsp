@@ -5,7 +5,7 @@ fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   let hit = @step_hits.Hit::Hit(220.0, decay_seconds=0.02, sample_rate~)
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(hit) } else { None } ]
   let hits = @step_hits.StepHits::StepHits(
-    @transport.Steps(steps[:]),
+    @transport.Steps(steps[:], cycles=1),
     @transport.Tempo(120.0),
     context~,
   )
@@ -88,7 +88,7 @@ fn played_hits(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=block,
   )
-  let steps = @transport.Steps(steps[:])
+  let steps = @transport.Steps(steps[:], cycles=1)
   let hits = @step_hits.StepHits(steps, @transport.Tempo(120.0), context~)
   hits.start()
   let output = context.make_buffer()
@@ -163,7 +163,9 @@ test "a whole pattern replaced mid-bar plays from the next step, keeping the bar
     let replaced = played_hits(block, 2 * BAR, grid(GROOVE), edits=[
       (
         LATE,
-        (hits, _) => hits.play(@transport.Steps(grid("H.LH..L.HH.LH..L")[:])),
+        (hits, _) => {
+          hits.play(@transport.Steps(grid("H.LH..L.HH.LH..L")[:], cycles=1))
+        },
       ),
     ])
     let before = played_hits(block, 2 * BAR, grid(GROOVE))
@@ -220,7 +222,7 @@ fn onsets(
     ),
   ] = [],
 ) -> String raise {
-  let steps = @transport.Steps(names(text)[:])
+  let steps = @transport.Steps(names(text)[:], cycles=1)
   let sequencer = @transport.Sequencer(
     steps,
     @transport.Tempo(120.0),
@@ -268,7 +270,9 @@ test "the onsets of the fixed groove and of each edit" {
       (
         LATE,
         (sequencer, _) => {
-          sequencer.play(@transport.Steps(names("H.LH..L.HH.LH..L")[:]))
+          sequencer.play(
+            @transport.Steps(names("H.LH..L.HH.LH..L")[:], cycles=1),
+          )
         },
       ),
     ]),

@@ -26,7 +26,7 @@ automation.
 The engine at commit 3405321:
 
 - `Sound` is `Hit(Drum) | Note(Instrument, pitch~)`. `Drum` and `Instrument`
-  are closed enums, and only their `all()` constructs them (`score/sound.mbt`).
+  are closed enums, and only their `all()` constructs them (`score/sound/sound.mbt`).
   `s("…")` names drums and `.s("…")` names instruments. `.s` applies to notes
   only (ADR-0022 Decision 4). The parser parses from the text alone
   (ADR-0022 Decision 7) and owns the vocabulary (ADR-0023).
@@ -101,7 +101,7 @@ Rejected:
 
 ### 3. `Sound` gains `Play(Sample, pitch~ : Double)`
 
-`@score.Sample` is a closed enum like `Drum` and `Instrument`, and its `all()`
+`@sound.Sample` is a closed enum like `Drum` and `Instrument`, and its `all()`
 is the only expression that constructs it. Sample names join both sound
 strings, and each keeps what it already accepts (ADR-0022 Decision 4):
 
@@ -297,7 +297,7 @@ used as names in `mini`, `control`, or `score` today.
    waveform's memory is reused from stage 4 on.
 4. The built-in bank, the sampler pool, routing, and browser loading in
    16,384-sample chunks. The pool reclaims a replaced waveform's memory once
-   no voice reads it. Done: the bank as `@score.Sample` with generated
+   no voice reads it. Done: the bank as `@sound.Sample` with generated
    material, `Sound::Play`, sample names in `s("…")` and `.s("…")`, routing to
    the sampler pool, the store made before the first render, chunked loading,
    the status channel, and the real-browser loading and playback checks

@@ -13,7 +13,7 @@ fn note_doc(
   name : String,
   pitch : Double,
 ) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
-  let sound = @score.Sound::Note(@score.Instrument::default(), pitch~)
+  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch~)
   @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
     value=@score.ScoreEvent(sound),

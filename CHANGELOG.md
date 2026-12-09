@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Import `Drum`, `Instrument`, `Sample`, `SampleSource`, and `Sound` from
+  `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
+- Use `@transport.Steps(table[:], cycles=...)` for every step table (#510).
+  Pass `cycles=1` for a one-cycle loop. `Steps::over_cycles` is removed.
 - `@pattern.GateFraction`, `Pat::gate`, `PatternDoc::gate`, and
   `PatternDocNode::Gate` are removed (#515): mini `.gate(n)` now lowers to
   `@control.Control::GateRatio` and scales note-off timing in the scheduler,
@@ -60,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raw `LetDeclaration` metadata API for layer rendering (#517).
 - `@transport.SetupError` is replaced by one error per constructor:
   `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)`
-  `InvalidBlockSize`, and `Steps(table[:])` `InvalidStepCount`. A sample rate
+  `InvalidBlockSize`, and `Steps(table[:], cycles=1)` `InvalidStepCount`. A sample rate
   is parsed once into `@transport.SampleRate`, so `Clock::at_start(tempo,
   sample_rate)` and `Sequencer(steps, tempo, sample_rate~)` no longer raise.
   `@scheduler.max_query_window_for(sample_rate~, frames~)` takes the parsed
@@ -74,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clock. `TickGrid::at_or_after` returns a `Tick`, and playback holds
   restarted origins as ticks (#453).
 - `@transport.Sequencer(steps, tempo, sample_rate~)` takes a `Steps[T]`
-  instead of an `Array[T?]`; `Steps(table[:])` raises `InvalidStepCount`
+  instead of an `Array[T?]`; `Steps(table[:], cycles=1)` raises `InvalidStepCount`
   (#441). So does `examples/step_hits`' `StepHits`.
 - A snapshot queued with `PatternScheduler::queue_playback_snapshot` that
   switches between a pattern and a song replaces the playing material at once

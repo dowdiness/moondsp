@@ -1,0 +1,56 @@
+///|
+/// Cap the total work of an offline capture, regardless of the number of
+/// onsets kept. This bounds intermediate events and alias expansion, not
+/// the time available to one realtime audio block.
+const CAPTURE_WORK_LIMIT : Double = 65536.0
+
+///|
+/// The tempo, shared delay, and exact onsets of a finite pattern prefix.
+/// Each onset carries its sound and controls; no editor identity is created.
+pub struct PatternSlice {
+  bpm : Double
+  delay : DelayConfig
+  onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
+}
+
+///|
+/// Capture onsets in `[0, window.span())` without imposing the live player's
+/// audio-block or repeat-period limits. `None` means the source is a Song.
+/// Reject a query whose work, nesting, or exact-time growth is unsafe before
+/// lowering the document. An event already sounding at zero is not an onset.
+pub fn capture_pattern(
+  input : String,
+  window : @pattern.QueryWindow,
+) -> PatternSlice? raise SourceProblem {
+  let source = parse_source(input)
+  guard source.body() is Pattern(doc) else { return None }
+  let span = window.span()
+  let width = span.to_double()
+  let cost = doc.query_cost(width, from_cycle_start=true)
+  // A fractional endpoint contributes both its numerator and denominator
+  // to the exact times computed inside the query.
+  let time_scale = span.num.max(span.den).to_double()
+  if query_excess(cost, work_limit=CAPTURE_WORK_LIMIT, time_scale~)
+    is Some(detail) {
+    let layer = culprit_layer(doc, source.layers, detail.metric, width)
+    raise OverLimit(PatternExpansion({ ..detail, layer, }))
+  }
+  let snapshot = doc.lower() catch { error => raise lowering(error) }
+  let playback = snapshot.playback()
+  let arc = @pattern.TimeSpan(@time.Rational::from_int(0), span)
+  let onsets = []
+  let at = @pattern.Placement()
+  for i, _ in playback.entries() {
+    playback.query_for_entry_into(
+      i,
+      arc,
+      at~,
+      onsets_only=true,
+      (event, _, controls, _) => {
+        (event.whole.unwrap().begin, event.value.sound, controls)
+      },
+      onsets,
+    )
+  }
+  Some({ bpm: source.bpm(), delay: source.delay(), onsets, })
+}

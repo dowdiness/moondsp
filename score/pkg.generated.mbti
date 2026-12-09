@@ -27,14 +27,5 @@ pub fn ScoreEvent::to_repr(Self) -> @debug.Repr
 pub impl @pattern.WithControls for ScoreEvent
 
 // Type aliases
-pub using @sound {type Drum}
-
-pub using @sound {type Instrument}
-
-pub using @sound {type Sample}
-
-pub using @sound {type SampleSource}
-
-pub using @sound {type Sound}
 
 // Traits

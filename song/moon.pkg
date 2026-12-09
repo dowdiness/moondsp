@@ -6,5 +6,6 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/score/sound",
   "moonbitlang/core/debug",
 } for "test"

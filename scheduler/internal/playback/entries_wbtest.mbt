@@ -482,7 +482,7 @@ test "exact pattern origins survive admission and active queries" {
   let doc = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("exact-origin"),
     source_atom=@identity.SourceAtomId::SourceAtomId(epoch, 1L),
-    value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=60.0)),
+    value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
   )
   let snapshot = PlaybackSnapshot::pattern(
     doc.lower_tracked().looping().unwrap(),
@@ -507,7 +507,7 @@ test "origin-only edits update retained material provenance" {
     let doc = @pattern.PatternDoc::atom(
       id=@identity.PatternNodeId::from_string("same-material"),
       source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
-      value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=60.0)),
+      value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
     )
     PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
   }
@@ -534,7 +534,7 @@ test "pending material retains old exact origins until its musical boundary" {
     let doc = @pattern.PatternDoc::atom(
       id=@identity.PatternNodeId::from_string("tone"),
       source_atom=@identity.SourceAtomId::SourceAtomId(epoch, serial),
-      value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=note)),
+      value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=note)),
     ).slow(id=@identity.PatternNodeId::from_string("phrase"), factor=scale(3))
     PlaybackSnapshot::pattern(doc.lower_tracked().looping().unwrap())
   }
@@ -572,8 +572,8 @@ fn faded_layer(
   fn id(name : String) -> @identity.PatternNodeId raise {
     @identity.PatternNodeId::from_string("\{layer}:\{name}")
   }
-  let sound = @score.Sound::Note(
-    @score.Instrument::default(),
+  let sound = @sound.Sound::Note(
+    @sound.Instrument::default(),
     pitch=note.to_double(),
   )
   let atom = @pattern.PatternDoc::atom(

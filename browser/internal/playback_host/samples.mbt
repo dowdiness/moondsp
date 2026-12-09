@@ -45,11 +45,11 @@ pub fn init_sample_store(
 ///|
 /// The built-in bank by sample number, built once so loading on the audio
 /// thread reads it without allocating.
-let bank : Array[@score.Sample] = @score.Sample::all()
+let bank : Array[@sound.Sample] = @sound.Sample::all()
 
 ///|
 /// The number of samples in the built-in bank; sample number `n` is
-/// `@score.Sample::all()[n]`.
+/// `@sound.Sample::all()[n]`.
 pub fn sample_bank_count() -> Int32 {
   bank.length()
 }
@@ -66,7 +66,7 @@ pub fn sample_bank_name(entry : Int32) -> String {
 
 ///|
 /// Begin loading a waveform of `length` samples into bank sample number
-/// `entry`, whose root is its `@score.Sample::root_pitch`, which `s("…")`
+/// `entry`, whose root is its `@sound.Sample::root_pitch`, which `s("…")`
 /// plays it at. Returns 0, or what refused it: 1 the sample number, 2 the length, 3 the
 /// store's memory (ADR-0026 Decision 6), 4 no store yet.
 pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {

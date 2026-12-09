@@ -24,6 +24,8 @@ pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
 
 pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
 
+pub fn capture_pattern(String, @pattern.QueryWindow) -> PatternSlice? raise SourceProblem
+
 pub fn methods_after(String) -> Array[Call]
 
 pub fn parse(String) -> Result[@pattern.Pat[@score.ScoreEvent], String]
@@ -242,6 +244,12 @@ pub(all) struct PartOutline {
   name : String
   section : String
   span : @pattern.TimeSpan
+}
+
+pub struct PatternSlice {
+  bpm : Double
+  delay : DelayConfig
+  onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
 pub struct Playable {

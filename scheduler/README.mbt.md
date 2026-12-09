@@ -3,7 +3,7 @@
 The scheduler bridges identity-bearing pattern/song snapshots to a set of
 instruments, each a bound voice pool. One scheduler owns the clock, the
 accepted score, and the active notes for every instrument; it routes each event
-to the pool its `@score.Sound` names and mixes all instruments into the caller's buffers. Edit orchestration helpers let UI or authoring code stage a replacement
+to the pool its `@sound.Sound` names and mixes all instruments into the caller's buffers. Edit orchestration helpers let UI or authoring code stage a replacement
 snapshot, choose how already-sounding voices should be reconciled, and
 optionally apply live graph-control changes to matching active voices before the
 replacement is accepted at the next block boundary. Normal browser edits keep
@@ -311,7 +311,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   let replacement_root = try! @identity.PatternNodeId::from_string(
     "docs:replacement",
   )
-  let lead = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
+  let lead = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
   let active_doc = @pattern.PatternDoc::atom(
     id=edited,
     value=@score.ScoreEvent(lead),
@@ -319,7 +319,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
   )
   let active_snapshot = try! active_doc.lower()
 
-  let next = @score.Sound::Note(@score.Instrument::default(), pitch=67.0)
+  let next = @sound.Sound::Note(@sound.Instrument::default(), pitch=67.0)
   let replacement_doc = @pattern.PatternDoc::atom(
     id=replacement_root,
     value=@score.ScoreEvent(next),
