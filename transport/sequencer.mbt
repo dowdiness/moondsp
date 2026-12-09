@@ -25,22 +25,121 @@ pub extend InvalidStepCount with Eq::{not_equal, equal}
 pub extend InvalidStepCount with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+#derive(Eq, Debug)
+pub(all) suberror StepLayoutError {
+  InvalidCycleCount(Int32)
+  InvalidSubdivision(Int32)
+  InvalidSlotCount(Int32)
+  UnevenSlotCount(Int32, Int32)
+  SlotLimitExceeded(Int64, Int32)
+}
+
+///|
+pub extend StepLayoutError with Eq::{not_equal, equal}
+
+///|
+pub extend StepLayoutError with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// The validated shape of a table of evenly spaced slots across whole cycles.
+pub struct StepLayout {
+  cycles : @time.CycleCount
+  steps_per_cycle : Int32
+}
+
+///|
+/// Validate the shape before reserving any storage. A consumer may impose a
+/// lower slot limit than the transport's.
+pub fn StepLayout::StepLayout(
+  steps_per_cycle~ : Int32,
+  cycles~ : Int32,
+  max_slots~ : Int32 = MAX_STEPS,
+) -> StepLayout raise StepLayoutError {
+  let cycle_count = parse_layout_cycles(cycles)
+  guard steps_per_cycle > 0 else { raise InvalidSubdivision(steps_per_cycle) }
+  step_layout(cycle_count, steps_per_cycle, max_slots)
+}
+
+///|
+fn parse_layout_cycles(
+  cycles : Int32,
+) -> @time.CycleCount raise StepLayoutError {
+  @time.CycleCount(cycles) catch {
+    @time.NonPositiveCycleCount => raise InvalidCycleCount(cycles)
+  }
+}
+
+///|
+fn step_layout(
+  cycles : @time.CycleCount,
+  steps_per_cycle : Int32,
+  max_slots : Int32,
+) -> StepLayout raise StepLayoutError {
+  let limit = max_slots.min(MAX_STEPS)
+  let count = cycles.count().to_int64() * steps_per_cycle.to_int64()
+  guard count <= limit.to_int64() else { raise SlotLimitExceeded(count, limit) }
+  { cycles, steps_per_cycle, }
+}
+
+///|
+/// Split an existing table length into equally sized cycles.
+pub fn StepLayout::from_slots(
+  slot_count : Int32,
+  cycles~ : Int32,
+  max_slots~ : Int32 = MAX_STEPS,
+) -> StepLayout raise StepLayoutError {
+  let cycle_count = parse_layout_cycles(cycles)
+  let cycles = cycle_count.count()
+  guard slot_count > 0 else { raise InvalidSlotCount(slot_count) }
+  guard slot_count % cycles == 0 else {
+    raise UnevenSlotCount(slot_count, cycles)
+  }
+  step_layout(cycle_count, slot_count / cycles, max_slots)
+}
+
+///|
+pub fn StepLayout::slot_count(self : StepLayout) -> Int32 {
+  self.cycles.count() * self.steps_per_cycle
+}
+
+///|
 pub struct Steps[T] {
   priv authored : FixedArray[T?]
   priv published : FixedArray[T?]
+  priv cycles : Int32
+  priv steps_per_cycle : Int32
   priv mut dirty_min : Int32
   priv mut dirty_max : Int32
 }
 
 ///|
+/// Spread the table over `cycles` clock cycles, with the same number of
+/// evenly spaced steps in each.
 pub fn[T] Steps::Steps(
   steps : ArrayView[T?],
+  cycles~ : Int32,
 ) -> Steps[T] raise InvalidStepCount {
-  guard steps.length() >= 1 && steps.length() <= MAX_STEPS else {
-    raise InvalidStepCount
+  let layout = StepLayout::from_slots(steps.length(), cycles~) catch {
+    _ => raise InvalidStepCount
   }
-  let authored = FixedArray::makei(steps.length(), i => steps[i])
-  { authored, published: authored.copy(), dirty_min: 1, dirty_max: 0, }
+  Steps::from_layout(layout, i => steps[i])
+}
+
+///|
+/// Initialize one payload per slot of an already validated layout.
+pub fn[T] Steps::from_layout(
+  layout : StepLayout,
+  at : (Int32) -> T?,
+) -> Steps[T] {
+  let authored = FixedArray::makei(layout.slot_count(), at)
+  {
+    authored,
+    published: authored.copy(),
+    cycles: layout.cycles.count(),
+    steps_per_cycle: layout.steps_per_cycle,
+    dirty_min: 1,
+    dirty_max: 0,
+  }
 }
 
 ///|
@@ -89,10 +188,21 @@ fn[T] Steps::publish(self : Steps[T]) -> FixedArray[T?] {
 }
 
 ///|
+/// First table index in this clock cycle. At start, the last played sample
+/// is treated as belonging to cycle -1, just before the first loop.
+fn cycle_base(cycle : Int64, cycles : Int32, steps_per_cycle : Int32) -> Int32 {
+  let cycles = cycles.to_int64()
+  let index = cycle % cycles
+  (if index < 0L { index + cycles } else { index }).to_int() * steps_per_cycle
+}
+
+///|
 pub struct StepCursor[T] {
   priv clock : Clock
   priv mut next : Steps[T]
   priv mut playing : FixedArray[T?]
+  priv mut playing_cycles : Int32
+  priv mut playing_steps_per_cycle : Int32
   priv mut step : Int32
   priv mut next_step_distance : Int64
   priv mut frames : Int32
@@ -113,6 +223,8 @@ pub fn[T] StepCursor::StepCursor(
     clock,
     next: steps,
     playing: steps.published,
+    playing_cycles: steps.cycles,
+    playing_steps_per_cycle: steps.steps_per_cycle,
     step: 0,
     next_step_distance: 0L,
     frames: 0,
@@ -168,15 +280,25 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockRefusal? {
     return None
   }
   self.playing = self.next.publish()
-  let count = self.playing.length().to_int64()
+  self.playing_cycles = self.next.cycles
+  self.playing_steps_per_cycle = self.next.steps_per_cycle
+  // Use the subdivisions of one clock cycle for tick math. The table may
+  // span many cycles, but its full loop length never multiplies tick distances.
+  let count = self.playing_steps_per_cycle.to_int64()
   let scale = self.clock.scale
   let start = self.clock.block_start
   let milli = self.clock.block_milli
   let played = start - self.clock.block_prev_sample_ticks
-  let cycles = floor_div(played, scale)
-  let next = (played - cycles * scale) * count / scale + 1L
-  self.step = if next == count { 0 } else { next.to_int() }
-  self.next_step_distance = next * scale - (start - cycles * scale) * count
+  let cycle = floor_div(played, scale)
+  let next = (played - cycle * scale) * count / scale + 1L
+  let base = if self.playing_cycles == 1 {
+    0
+  } else {
+    cycle_base(cycle, self.playing_cycles, self.playing_steps_per_cycle)
+  }
+  let index = base + next.to_int()
+  self.step = if index == self.playing.length() { 0 } else { index }
+  self.next_step_distance = next * scale - (start - cycle * scale) * count
   self.sample_distance = milli * count
   self.frames = self.clock.block_frames
   self.seen_block_gen = self.clock.block_gen
@@ -236,13 +358,24 @@ pub fn[T] StepCursor::onset_offset(self : StepCursor[T]) -> Int32 {
 
 ///|
 fn[T] StepCursor::step_ticks(self : StepCursor[T]) -> Int64 {
-  let count = self.playing.length().to_int64()
+  let count = self.playing_steps_per_cycle.to_int64()
   self.clock.ticks % self.clock.scale * count
 }
 
 ///|
 pub fn[T] StepCursor::current_step(self : StepCursor[T]) -> Int32 {
-  (self.step_ticks() / self.clock.scale).to_int()
+  let scale = self.clock.scale
+  let step = (self.step_ticks() / scale).to_int()
+  if self.playing_cycles == 1 {
+    step
+  } else {
+    cycle_base(
+      self.clock.ticks / scale,
+      self.playing_cycles,
+      self.playing_steps_per_cycle,
+    ) +
+    step
+  }
 }
 
 ///|

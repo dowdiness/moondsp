@@ -196,9 +196,8 @@ The main time operations are:
 
 Each parameter is a type that holds only meaningful values: `TimeScale` (a
 positive factor), `EuclidRhythm` (at least one pulse and one step),
-`Probability`, `CycleCount` (positive), and `WeightedSlots`.
-Their `new` returns `None` for any other value, so callers decide once, where
-the value enters, what an invalid one means:
+`Probability`, `@time.CycleCount` (positive), and `WeightedSlots`.
+Parse each parameter where the value enters, before using it in a pattern.
 
 ```mbt nocheck
 ///|

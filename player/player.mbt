@@ -151,11 +151,11 @@ pub suberror SetupError {
   /// The scheduler cannot run the context's sample rate and block size.
   UnsupportedFormat
   /// A drum's template makes no voice pool.
-  InvalidDrum(@score.Drum, @moondsp.VoicePoolError)
+  InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
   /// An instrument's graph refuses a field of its voice.
-  InvalidInstrumentGraph(@score.Instrument, @moondsp.PatchError)
+  InvalidInstrumentGraph(@sound.Instrument, @moondsp.PatchError)
   /// An instrument's template makes no voice pool.
-  InvalidInstrument(@score.Instrument, @moondsp.VoicePoolError)
+  InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
   /// The sampler's graph refuses a field of its voice.
   InvalidSamplerGraph(@moondsp.PatchError)
   /// The sampler's voice makes no voice pool.

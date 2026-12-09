@@ -19,8 +19,8 @@ pub fn Period::one() -> Period {
 }
 
 ///|
-pub fn Period::whole(count : CycleCount) -> Period {
-  { cycles: @time.Rational::from_int(count.count), }
+pub fn Period::whole(count : @time.CycleCount) -> Period {
+  { cycles: count.span(), }
 }
 
 ///|

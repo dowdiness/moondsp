@@ -15,9 +15,9 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   let pools = VoicePools()
   let only = pools.add(pool)
   let tempo = @transport.Tempo(1000.0)
-  let route = (_ : @score.Sound) => only
+  let route = (_ : @sound.Sound) => only
   let sched = PatternScheduler(tempo~, ctx~, pools~, route~)
-  let sound = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
+  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
   let snapshot = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("unaccepted"),
     value=@score.ScoreEvent(sound),
@@ -76,9 +76,9 @@ test "Finite song stops advancing clock after end and active notes finish" {
   let pools = VoicePools()
   let only = pools.add(pool)
   let tempo = @transport.Tempo(1000.0)
-  let route = (_ : @score.Sound) => only
+  let route = (_ : @sound.Sound) => only
   let sched = PatternScheduler(tempo~, ctx~, pools~, route~)
-  let sound = @score.Sound::Note(@score.Instrument::default(), pitch=60.0)
+  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=60.0)
   let snapshot = @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string("finite:note"),
     value=@score.ScoreEvent(sound),

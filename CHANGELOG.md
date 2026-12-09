@@ -69,6 +69,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so arbitrary decimal gates (e.g., `.gate(0.88)`) no longer inflate rational
   `TimeSpan` denominators or `QueryCost.magnitude`. `ExpansionDetail` gains
   `layer : String?` and `ExpansionMetric` aliases `@pattern.QueryCostMetric`.
+- Import `Drum`, `Instrument`, `Sample`, `SampleSource`, and `Sound` from
+  `dowdiness/moondsp/score/sound`; `score` no longer re-exports them.
+- Use `@transport.Steps(table[:], cycles=...)` for every step table (#510).
+  Pass `cycles=1` for a one-cycle loop. `Steps::over_cycles` is removed.
+- Construct a `step_score.GridShape` with the requested `steps_per_cycle`
+  and `cycles`, then pass it as `shape` to `step_score/mini.lower_drums`
+  (#510). Use `score.shape()` when lowering an emitted grid again.
+  A slowed drum's continuation does not introduce a new hit in the grid.
+- Positive `CycleCount` values now come from `@time.CycleCount(count)`.
+  Non-positive counts raise `NonPositiveCycleCount`.
 - The native bridge accessors `mb_engine_left_sample` and `mb_engine_right_sample`
   now return C `float`. Rebuild native callers against `moondsp_clap_moonbit.h`;
   the symbol names have not changed. The browser `tick` return ABI is unchanged.
@@ -114,7 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raw `LetDeclaration` metadata API for layer rendering (#517).
 - `@transport.SetupError` is replaced by one error per constructor:
   `SampleRate(hz)` raises `InvalidSampleRate`, `BlockFrames(frames)`
-  `InvalidBlockSize`, and `Steps(table[:])` `InvalidStepCount`. A sample rate
+  `InvalidBlockSize`, and `Steps(table[:], cycles=1)` `InvalidStepCount`. A sample rate
   is parsed once into `@transport.SampleRate`, so `Clock::at_start(tempo,
   sample_rate)` and `Sequencer(steps, tempo, sample_rate~)` no longer raise.
   `@scheduler.max_query_window_for(sample_rate~, frames~)` takes the parsed
@@ -128,7 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clock. `TickGrid::at_or_after` returns a `Tick`, and playback holds
   restarted origins as ticks (#453).
 - `@transport.Sequencer(steps, tempo, sample_rate~)` takes a `Steps[T]`
-  instead of an `Array[T?]`; `Steps(table[:])` raises `InvalidStepCount`
+  instead of an `Array[T?]`; `Steps(table[:], cycles=1)` raises `InvalidStepCount`
   (#441). So does `examples/step_hits`' `StepHits`.
 - A snapshot queued with `PatternScheduler::queue_playback_snapshot` that
   switches between a pattern and a song replaces the playing material at once

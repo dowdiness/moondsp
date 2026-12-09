@@ -1,6 +1,6 @@
 ///|
 /// The longest stretch of musical time a consumer asks a pattern for at once.
-/// It is always positive, because `from_span` is the only way to build one.
+/// It always spans a strictly positive duration.
 pub struct QueryWindow {
   priv span : @time.Rational
 }
@@ -13,6 +13,12 @@ pub fn QueryWindow::from_span(span : @time.Rational) -> QueryWindow? {
   } else {
     None
   }
+}
+
+///|
+/// A window of an already validated number of whole cycles.
+pub fn QueryWindow::for_cycles(cycles : @time.CycleCount) -> QueryWindow {
+  { span: cycles.span(), }
 }
 
 ///|

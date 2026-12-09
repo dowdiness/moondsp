@@ -128,10 +128,25 @@ pub fn[A : WithControls, O, B] PlaybackPattern::query_for_entry(
 }
 
 ///|
+fn[A] query_contains_onset(
+  event : Event[A],
+  arc : TimeSpan,
+  window : TimeSpan,
+) -> Bool {
+  guard event.whole is Some(whole) && window.contains(whole.begin) else {
+    return false
+  }
+  // A wider onset window can retain a start clipped at the query's left
+  // edge, but a fragment beginning later in the query is a continuation.
+  event.part.begin == whole.begin ||
+  (event.part.begin == arc.begin && whole.begin < arc.begin)
+}
+
+///|
 /// Append entry `index`'s events over `arc` directly into `out`.
-/// When `onsets_only` is true, events whose `whole` is `None` or whose
-/// `whole.begin` lies outside `onset_arc` (or `arc` when omitted) are skipped
-/// before constructing controls or placed events.
+/// With `onsets_only`, keep starts in `onset_arc` (or `arc` when omitted),
+/// not sustaining fragments. A wider `onset_arc` can retain a start
+/// clipped at the left edge of `arc`.
 pub fn[A : WithControls, O, B] PlaybackPattern::query_for_entry_into(
   self : PlaybackPattern[A, O],
   index : Int32,
@@ -153,10 +168,8 @@ pub fn[A : WithControls, O, B] PlaybackPattern::query_for_entry_into(
     let end = self.scratch.length()
     for i in base..<end {
       let raw = self.scratch[i]
-      if onsets_only {
-        guard raw.whole is Some(whole) && window.contains(whole.begin) else {
-          continue
-        }
+      if onsets_only && !query_contains_onset(raw, arc, window) {
+        continue
       }
       let value = raw.value
       let controls = Controls::lowered(
@@ -202,9 +215,9 @@ pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry(
 ///|
 /// Append entry `index`'s tracked events over `arc` directly into `out`,
 /// handing each event its full `EventWithOrigin[A]` (with no `Option`).
-/// When `onsets_only` is true, events whose `whole` is `None` or whose
-/// `whole.begin` lies outside `onset_arc` (or `arc` when omitted) are skipped
-/// before constructing controls, tracked origins, or placed events.
+/// With `onsets_only`, keep starts in `onset_arc` (or `arc` when omitted),
+/// not sustaining fragments. A wider `onset_arc` can retain a start
+/// clipped at the left edge of `arc`.
 pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry_into(
   self : PlaybackPattern[A, EventOrigin],
   index : Int32,
@@ -226,10 +239,8 @@ pub fn[A : WithControls, B] PlaybackPattern::query_tracked_for_entry_into(
     let end = self.scratch.length()
     for i in base..<end {
       let raw = self.scratch[i]
-      if onsets_only {
-        guard raw.whole is Some(whole) && window.contains(whole.begin) else {
-          continue
-        }
+      if onsets_only && !query_contains_onset(raw, arc, window) {
+        continue
       }
       let event = EventWithOrigin(raw, self.buses)
       guard on_playback_clock(event.event, within, at) is Some(placed_event) &&

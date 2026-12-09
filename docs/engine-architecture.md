@@ -144,9 +144,13 @@ Shared authoring identity:
 | [`identity/`](../identity/README.mbt.md) | Type-safe stable node identifiers and monotonic revision tokens for structural live-editing trees | `GraphNodeId`, `PatternNodeId`, `SectionId`, `SectionLayerId`, `OccurrenceId`, `Revision` |
 | `time/` | Exact `Rational` musical time (leaf package below both `pattern` and `transport`) | `Rational` |
 | [`pattern/`](../pattern/README.mbt.md) | Queryable musical pattern algebra with exact `@time.Rational` time, polyrhythmic combinators, and `ControlMap` events | `Pat[A]`, `TimeSpan`, `Event[A]`, `ControlMap`, `sequence`, `stack`, `controls`, `PatternDoc` |
+| [`score/sound/`](../score/sound/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Drum`, `Instrument`, `Sample`, `SampleSource`, `Sound` |
+| [`score/`](../score/) | Pairs a sound from `score/sound` with pattern controls | `ScoreEvent`, `hit`, `note` |
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `parse_snapshot`, `Draft`, `PlaybackInput` |
 | [`song/`](../song/README.mbt.md) | Macro-level musical structure placing length-bounded, layered sections on a timeline and listing their playback entries | `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[C]`, `SongContent` |
 | [`transport/`](../transport/README.mbt.md) | The one musical clock: tempo, exact sample/position conversions, and a graph-free step sequencer for embedded instruments whose steps can be edited while playing | `Clock`, `SampleRate`, `Tempo`, `BlockFrames`, `Reachable`, `Steps[T]`, `Sequencer[T]`, `InvalidSampleRate`, `InvalidBlockSize`, `InvalidStepCount`, `ClockExhausted`, `BlockRefusal`, `TempoOutOfRange` |
+| [`step_score/`](../step_score/) | Drum loops with up to 64 slots for embedded playback, with no Mini or pattern engine dependency | `StepScore` |
+| [`step_score/mini/`](../step_score/mini/) | Strict offline conversion: capture the Mini prefix described by a checked `GridShape` and repeat it as a drum grid, without a live player or parameter locks | `lower_drums`, `emit_drums` |
 | [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PlaybackSnapshot`, `PatternVoiceScope`, `SongVoiceScope` |
 | `player/` | The performance of one score: compiling and accepting scores, Play/Pause/Ended, tempo, gain, reverb, and block rendering into owned buffers, shared by the browser host and offline renderers (ADR-0029, ADR-0030); each note instrument is a `NoteTemplate`, a bound template of any graph with its pitch, gate and control bindings, and `NoteVoice::template` makes the standard one (ADR-0035) | `Player`, `Score`, `Cue`, `Performance`, `Sounds`, `SetupError`, `AdmissionError`, `StartError`, `ReplaceError`, `PlayError`, `FaultReason`, `PlayState`, `ScoreKind`, `NoteTemplate`, `NoteVoice`, `SamplerVoice` |
 
@@ -177,6 +181,8 @@ Shared authoring identity:
 │   ├── identity/       Stable ID wrappers and revision tokens for incremental editing
 │   ├── time/           Exact Rational musical time (leaf below pattern and transport)
 │   ├── pattern/        Pattern engine: spans, combinators, and control maps (zero DSP dep)
+│   ├── score/sound/    Built-in sound vocabulary without a pattern dependency
+│   ├── score/          Score events with pattern controls
 │   ├── mini/           Mini-notation parser: text expressions to Pat[ControlMap]
 │   ├── song/           Long-form song layout: sections, layers, parts, playback entries
 │   └── scheduler/      Bridges pattern events to voice pool and DSP parameter binding

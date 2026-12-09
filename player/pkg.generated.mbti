@@ -10,6 +10,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
@@ -47,9 +48,9 @@ pub fn ReplaceError::message(Self) -> String
 #derive(Eq, @debug.Debug)
 pub suberror SetupError {
   UnsupportedFormat
-  InvalidDrum(@score.Drum, @voice.VoicePoolError)
-  InvalidInstrumentGraph(@score.Instrument, @graph.PatchError)
-  InvalidInstrument(@score.Instrument, @voice.VoicePoolError)
+  InvalidDrum(@sound.Drum, @voice.VoicePoolError)
+  InvalidInstrumentGraph(@sound.Instrument, @graph.PatchError)
+  InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
   InvalidSamplerGraph(@graph.PatchError)
   InvalidSampler(@voice.VoicePoolError)
 }
@@ -179,8 +180,8 @@ pub fn ScoreKind::not_equal(Self, Self) -> Bool
 pub fn ScoreKind::to_repr(Self) -> @debug.Repr
 
 pub(all) struct Sounds {
-  drum : (@score.Drum) -> @graph.Patch[@control.Control]
-  instrument : (@score.Instrument) -> NoteTemplate raise @graph.PatchError
+  drum : (@sound.Drum) -> @graph.Patch[@control.Control]
+  instrument : (@sound.Instrument) -> NoteTemplate raise @graph.PatchError
   sampler : SamplerVoice
 }
 

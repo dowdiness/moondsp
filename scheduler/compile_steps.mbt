@@ -88,7 +88,7 @@ fn[T] build_steps(
     }
     table[index] = Some(value)
   }
-  @transport.Steps(table[:]) catch {
+  @transport.Steps(table[:], cycles=1) catch {
     @transport.InvalidStepCount => raise InvalidStepCount
   }
 }

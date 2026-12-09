@@ -1,0 +1,9 @@
+import {
+  "dowdiness/moondsp/control",
+  "dowdiness/moondsp/mini" @notation,
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/step_score",
+  "dowdiness/moondsp/time",
+  "dowdiness/moondsp/transport",
+}

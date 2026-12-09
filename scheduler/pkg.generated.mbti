@@ -7,6 +7,7 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
+  "dowdiness/moondsp/score/sound",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
@@ -84,7 +85,7 @@ pub fn ActiveVoiceEffectOutcome::to_repr(Self) -> @debug.Repr
 pub struct PatternScheduler {
   // private fields
 }
-pub fn PatternScheduler::PatternScheduler(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@score.Sound) -> PoolId) -> Self raise UnsupportedFormat
+pub fn PatternScheduler::PatternScheduler(tempo~ : @transport.Tempo, ctx~ : @dsp.DspContext, pools~ : VoicePools, route~ : (@sound.Sound) -> PoolId) -> Self raise UnsupportedFormat
 pub fn PatternScheduler::accept_playback_snapshot(Self, PlaybackSnapshot) -> Unit
 pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::apply_pattern_voice_effect(Self, PatternVoiceScope, ActiveVoiceEffect, ActiveVoiceEffectOutcome) -> @voice.VoiceControlError?

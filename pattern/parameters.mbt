@@ -25,8 +25,8 @@ pub fn TimeScale::factor(self : TimeScale) -> @time.Rational {
 
 ///|
 /// `count` times faster.
-pub fn TimeScale::whole(count : CycleCount) -> TimeScale {
-  { factor: @time.Rational::from_int(count.count), }
+pub fn TimeScale::whole(count : @time.CycleCount) -> TimeScale {
+  { factor: count.span(), }
 }
 
 ///|
@@ -48,25 +48,6 @@ pub fn TimeScale::times(self : TimeScale, other : TimeScale) -> TimeScale {
 /// The scale that undoes this one.
 pub fn TimeScale::inverse(self : TimeScale) -> TimeScale {
   { factor: @time.Rational(self.factor.den, self.factor.num), }
-}
-
-///|
-/// A positive number of cycles (`every`).
-#derive(Eq, Debug)
-pub struct CycleCount {
-  priv count : Int32
-}
-
-///|
-/// `count` cycles; `None` unless it is positive.
-pub fn CycleCount::new(count : Int32) -> CycleCount? {
-  guard count > 0 else { return None }
-  Some({ count, })
-}
-
-///|
-pub fn CycleCount::count(self : CycleCount) -> Int32 {
-  self.count
 }
 
 ///|

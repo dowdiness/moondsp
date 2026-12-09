@@ -232,7 +232,7 @@ test "compile_steps handles euclid with rotation, fast, rev, weighted, and non-c
 
   // every(1, ...) and degrade_by(0.0 / 1.0) are 1-cycle periodic.
   let every1 = @pattern.every(
-    @pattern.CycleCount::new(1).unwrap(),
+    @time.CycleCount(1),
     p => p.rev(),
     @pattern.sequence([@pattern.Pat::pure(1), @pattern.Pat::pure(2)]),
   )
@@ -354,7 +354,7 @@ test "compile_steps refuses invalid step counts, off-grid, simultaneous, continu
   )
   assert_eq(
     compile_steps_err(
-      @pattern.every(@pattern.CycleCount::new(2).unwrap(), p => p.rev(), seq3),
+      @pattern.every(@time.CycleCount(2), p => p.rev(), seq3),
       steps=3,
     ),
     Some(@scheduler.StepCompileError::NotOneCycle),
@@ -604,7 +604,7 @@ test "prop: non-1-cycle and simultaneous patterns are always refused" {
     let m = (every_raw % 7U).reinterpret_as_int() + 2
     assert_eq(
       compile_steps_auto_err(
-        @pattern.every(@pattern.CycleCount::new(m).unwrap(), p => p.rev(), base),
+        @pattern.every(@time.CycleCount(m), p => p.rev(), base),
       ),
       Some(@scheduler.StepCompileError::NotOneCycle),
     )
@@ -697,7 +697,7 @@ test "repeats_every_cycle and compile_steps soundness across jux, every, merge_v
 
   // 2. every(1, slow(2), pure.fast(2)).slow(2) has true period 2 -> NotOneCycle.
   let every1_slowed = @pattern.every(
-    @pattern.CycleCount::new(1).unwrap(),
+    @time.CycleCount(1),
     p => p.slow(two),
     @pattern.Pat::pure(1).fast(two),
   ).slow(two)
@@ -709,7 +709,7 @@ test "repeats_every_cycle and compile_steps soundness across jux, every, merge_v
 
   // 3. every(2, fast(2), pure(1)).fast(2) IS genuinely 1-cycle periodic (period 2 / 2 = 1).
   let every2_fast2 = @pattern.every(
-    @pattern.CycleCount::new(2).unwrap(),
+    @time.CycleCount(2),
     p => p.fast(two),
     @pattern.Pat::pure(1),
   ).fast(two)

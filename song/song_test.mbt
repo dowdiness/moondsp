@@ -48,7 +48,7 @@ fn untracked(
   name : String,
   midi : Double,
 ) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] {
-  let sound = @score.Sound::Note(@score.Instrument::default(), pitch=midi)
+  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch=midi)
   @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
     value=@score.ScoreEvent(sound),
@@ -66,7 +66,7 @@ fn tracked(
   @pattern.PatternDoc::atom(
     id=@identity.PatternNodeId::from_string(name),
     source_atom=@identity.SourceAtomId(@identity.SourceEpoch(7000L), 1L),
-    value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=midi)),
+    value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=midi)),
     content="note:\{midi}",
   ).lower_tracked() catch {
     _ => abort("pattern lowering failed")
@@ -309,12 +309,12 @@ test "exact entry origins survive a placed, rated section" {
       @pattern.PatternDoc::atom(
         id=@identity.PatternNodeId::from_string("source:c"),
         source_atom=c,
-        value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=60.0)),
+        value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
       ),
       @pattern.PatternDoc::atom(
         id=@identity.PatternNodeId::from_string("source:g"),
         source_atom=g,
-        value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=67.0)),
+        value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=67.0)),
       ),
     ],
   ).lower_tracked()
@@ -355,7 +355,7 @@ test "song events read their buses on the song clock" {
     left=@pattern.PatternDoc::atom(
       id=id("note"),
       source_atom=@identity.SourceAtomId(@identity.SourceEpoch(7002L), 1L),
-      value=@score.ScoreEvent(Note(@score.Instrument::default(), pitch=60.0)),
+      value=@score.ScoreEvent(Note(@sound.Instrument::default(), pitch=60.0)),
     ),
     right=@pattern.PatternDoc::continuous(
       id=id("ramp"),

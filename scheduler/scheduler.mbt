@@ -3,7 +3,7 @@
 /// or sample as `Note` (ADR-0022), and a sample's number as `SampleNumber`
 /// (ADR-0026 Decision 1).
 priv struct NoteOnControls {
-  mut sound : @score.Sound?
+  mut sound : @sound.Sound?
   mut controls : @pattern.Controls
 }
 
@@ -41,7 +41,7 @@ pub struct PatternScheduler {
   priv ctx : @moondsp.DspContext
   priv owner : VoicePools
   priv pools : Array[@moondsp.VoicePool]
-  priv route : (@score.Sound) -> PoolId
+  priv route : (@sound.Sound) -> PoolId
   priv active_notes : @voice_runtime.ActiveNotes
   priv playback_state : @playback.PlaybackState
   priv mut onset_observer : ((
@@ -65,7 +65,7 @@ pub fn PatternScheduler::PatternScheduler(
   tempo~ : @transport.Tempo,
   ctx~ : @moondsp.DspContext,
   pools~ : VoicePools,
-  route~ : (@score.Sound) -> PoolId,
+  route~ : (@sound.Sound) -> PoolId,
 ) -> PatternScheduler raise UnsupportedFormat {
   let owner = pools
   let pools = owner.pools.copy()

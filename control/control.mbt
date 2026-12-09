@@ -4,7 +4,7 @@
 #derive(Eq, Debug)
 pub(all) enum Control {
   /// MIDI note number. The scheduler sets it from a note's pitch at note-on;
-  /// scores choose what to play with `@score.Sound`, never with a control
+  /// scores choose what to play with `@sound.Sound`, never with a control
   /// (ADR-0022).
   Note
   Gain

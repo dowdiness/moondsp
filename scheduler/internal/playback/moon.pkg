@@ -9,6 +9,7 @@ import {
 }
 
 import {
+  "dowdiness/moondsp/score/sound",
   "moonbitlang/core/bench",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,

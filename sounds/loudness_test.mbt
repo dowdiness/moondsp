@@ -54,23 +54,23 @@ fn to_db(linear : Double) -> Double {
 test "drum templates are calibrated in both peak and RMS without clipping" {
   let sounds = @sounds.standard()
   let bd = measure_template_levels(
-    (sounds.drum)(@score.Drum::parse("bd").unwrap()),
+    (sounds.drum)(@sound.Drum::parse("bd").unwrap()),
     None,
   )
   let sd = measure_template_levels(
-    (sounds.drum)(@score.Drum::parse("sd").unwrap()),
+    (sounds.drum)(@sound.Drum::parse("sd").unwrap()),
     None,
   )
   let hh = measure_template_levels(
-    (sounds.drum)(@score.Drum::parse("hh").unwrap()),
+    (sounds.drum)(@sound.Drum::parse("hh").unwrap()),
     None,
   )
   let oh = measure_template_levels(
-    (sounds.drum)(@score.Drum::parse("oh").unwrap()),
+    (sounds.drum)(@sound.Drum::parse("oh").unwrap()),
     None,
   )
   let cp = measure_template_levels(
-    (sounds.drum)(@score.Drum::parse("cp").unwrap()),
+    (sounds.drum)(@sound.Drum::parse("cp").unwrap()),
     None,
   )
   for s in [bd, sd, hh, oh, cp] {
@@ -89,23 +89,23 @@ test "drum templates are calibrated in both peak and RMS without clipping" {
 test "instrument templates and sampler voice are calibrated in peak and RMS" {
   let sounds = @sounds.standard()
   let tri = measure_template_levels(
-    (sounds.instrument)(@score.Instrument::parse("triangle").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("triangle").unwrap()).template,
     Some(261.63),
   )
   let bass = measure_template_levels(
-    (sounds.instrument)(@score.Instrument::parse("bass").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("bass").unwrap()).template,
     Some(65.41),
   )
   let pad = measure_template_levels(
-    (sounds.instrument)(@score.Instrument::parse("pad").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("pad").unwrap()).template,
     Some(261.63),
   )
   let pluck = measure_template_levels(
-    (sounds.instrument)(@score.Instrument::parse("pluck").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("pluck").unwrap()).template,
     Some(261.63),
   )
   let saw = measure_template_levels(
-    (sounds.instrument)(@score.Instrument::parse("sawtooth").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("sawtooth").unwrap()).template,
     Some(261.63),
   )
   for s in [tri, bass, pad, pluck, saw] {

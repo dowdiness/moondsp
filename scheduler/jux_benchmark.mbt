@@ -75,7 +75,7 @@ fn bench_jux_doc(
   prefix : String,
 ) -> @pattern.PatternDoc[@score.ScoreEvent] raise {
   let notes = [60.0, 64.0, 67.0, 72.0].mapi((i, pitch) => {
-    let sound = @score.Sound::Note(@score.Instrument::default(), pitch~)
+    let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch~)
     @pattern.PatternDoc::atom(
       id=@identity.PatternNodeId::from_string("\{prefix}:note:\{i}"),
       value=@score.ScoreEvent(sound),

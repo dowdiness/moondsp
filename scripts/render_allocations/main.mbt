@@ -790,8 +790,8 @@ fn[T] sequencer(payload : (Int32) -> T) -> @transport.Sequencer[T] {
 }
 
 ///|
-fn[T] steps(table : Array[T?]) -> @transport.Steps[T] {
-  @transport.Steps(table[:]) catch {
+fn[T] steps(table : Array[T?], cycles~ : Int32 = 1) -> @transport.Steps[T] {
+  @transport.Steps(table[:], cycles~) catch {
     _ => abort("steps")
   }
 }
@@ -830,8 +830,8 @@ pub fn transport_steps(blocks : Int32) -> Double {
 
 ///|
 /// `transport_steps` with a step edited every block, between blocks and while
-/// onsets are unread, and other steps played every 32 blocks, from values
-/// made before playing.
+/// onsets are unread, alternating between one- and two-cycle tables made
+/// before playing.
 #export_name("transport_edits")
 pub fn transport_edits(blocks : Int32) -> Double {
   let edited = steps(
@@ -853,6 +853,7 @@ pub fn transport_edits(blocks : Int32) -> Double {
       [
         for i in 0..<64 => if i % 2 == 0 { Some(i.to_double()) } else { None }
       ],
+      cycles=2,
     ),
     edited,
   ]

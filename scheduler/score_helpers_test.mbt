@@ -1,6 +1,6 @@
 ///|
-fn drum_named(name : String) -> @score.Drum {
-  @score.Drum::parse(name).unwrap()
+fn drum_named(name : String) -> @sound.Drum {
+  @sound.Drum::parse(name).unwrap()
 }
 
 ///|
@@ -12,7 +12,7 @@ fn played(controls : @pattern.ControlMap) -> @score.ScoreEvent {
   controls.each((key, value) => if key != Note { rest = rest.set(key, value) })
   match controls.get(Note) {
     Some(pitch) =>
-      { sound: Note(@score.Instrument::default(), pitch~), controls: rest, }
+      { sound: Note(@sound.Instrument::default(), pitch~), controls: rest, }
     None => { sound: Hit(drum_named("bd")), controls: rest, }
   }
 }
@@ -23,7 +23,7 @@ fn note_doc(
   id : @identity.PatternNodeId,
   pitch : Double,
 ) -> @pattern.PatternDoc[@score.ScoreEvent] {
-  let sound = @score.Sound::Note(@score.Instrument::default(), pitch~)
+  let sound = @sound.Sound::Note(@sound.Instrument::default(), pitch~)
   @pattern.PatternDoc::atom(
     id~,
     value=@score.ScoreEvent(sound),
@@ -35,9 +35,9 @@ fn note_doc(
 /// The document form of `@score.hit(drum)`: one hit atom filling each cycle.
 fn hit_doc(
   id : @identity.PatternNodeId,
-  drum : @score.Drum,
+  drum : @sound.Drum,
 ) -> @pattern.PatternDoc[@score.ScoreEvent] {
-  let sound = @score.Sound::Hit(drum)
+  let sound = @sound.Sound::Hit(drum)
   @pattern.PatternDoc::atom(
     id~,
     value=@score.ScoreEvent(sound),

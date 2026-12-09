@@ -30,7 +30,7 @@ priv enum PatternDocNode[A] {
   FilterMap(@identity.PatternNodeId, (A) -> A?, ControlAccess[A])
   Euclid(@identity.PatternNodeId, EuclidRhythm)
   DegradeBy(@identity.PatternNodeId, Probability, Int32)
-  Every(@identity.PatternNodeId, CycleCount, TimeTransform)
+  Every(@identity.PatternNodeId, @time.CycleCount, TimeTransform)
   Jux(@identity.PatternNodeId, TimeTransform, ControlAccess[A])
   /// The right-hand controls merge into each left-hand event, as buses.
   /// The provider is a document of its own, as a reference keeps its
@@ -2913,7 +2913,7 @@ pub fn[A] PatternDoc::degrade_by(
 pub fn[A] PatternDoc::every(
   self : PatternDoc[A],
   id~ : @identity.PatternNodeId,
-  n~ : CycleCount,
+  n~ : @time.CycleCount,
   transform~ : TimeTransform,
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(self.nodes)

@@ -276,10 +276,10 @@ fn make_sample_pool(
 pub(all) struct Sounds {
   /// The template each drum plays, which gates every envelope its output
   /// reaches.
-  drum : (@score.Drum) -> @moondsp.Patch[@moondsp.Control]
+  drum : (@sound.Drum) -> @moondsp.Patch[@moondsp.Control]
   /// The template each instrument plays notes on; `NoteVoice::template`
   /// makes the standard one. Raises the field its graph refuses.
-  instrument : (@score.Instrument) -> NoteTemplate raise @moondsp.PatchError
+  instrument : (@sound.Instrument) -> NoteTemplate raise @moondsp.PatchError
   /// The voice every sample plays on.
   sampler : SamplerVoice
 }
@@ -293,8 +293,8 @@ fn scheduler_with_sounds(
   ctx : @moondsp.DspContext,
   sounds : Sounds,
 ) -> (@scheduler.PatternScheduler, @moondsp.VoicePool) raise SetupError {
-  let drums = @score.Drum::all()
-  let instruments = @score.Instrument::all()
+  let drums = @sound.Drum::all()
+  let instruments = @sound.Instrument::all()
   let pools = @scheduler.VoicePools::VoicePools()
   let drum_pools = drums.map(drum => {
     pools.add(
@@ -315,7 +315,7 @@ fn scheduler_with_sounds(
   })
   let sampler = make_sample_pool(sounds.sampler, ctx)
   let sampler_pool = pools.add(sampler)
-  let route = (sound : @score.Sound) => {
+  let route = (sound : @sound.Sound) => {
     match sound {
       Hit(Bd) => drum_pools[0]
       Hit(Sd) => drum_pools[1]
