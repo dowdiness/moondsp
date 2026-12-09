@@ -77,9 +77,9 @@ fn OfflineRender::silent_parts(
 ) -> Array[@plan.PartRun] raise RenderFailure {
   let tempo = self.spec.tempo
   let silent = []
-  for probe in self.spec.probes_for(solo) {
-    let run = probe.run
-    let song = probe.occurrence
+  for complete in self.spec.silence_checks_for(solo) {
+    let run = complete.run
+    let song = complete.occurrence
       .alone()
       .map(content => content.select_origins(solo.selection))
     let cue = self.cue_solo(@player.Score::song(song, tempo~), solo)

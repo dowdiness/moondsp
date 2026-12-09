@@ -47,7 +47,8 @@ pub struct PartRun {
 }
 
 ///|
-pub struct PartProbe {
+/// One part occurrence with a nonempty frame window fully inside the render.
+pub struct CompletePartRun {
   run : PartRun
   occurrence : @song.SectionOccurrence[
     @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
@@ -55,63 +56,11 @@ pub struct PartProbe {
 }
 
 ///|
-priv struct PartTimeline {
-  repeats : Bool
-  first_pass : Array[PartRun]
-  probes : Array[PartProbe]
-}
-
-///|
-/// The same measurement window feeds the first-pass table and, if complete,
-/// its diagnostic. Later repetitions only need windows when diagnosing layers.
-fn PartTimeline::PartTimeline(
-  playable : @mini.Playable,
-  frames : @offline.Frames,
-  sample_at : (@time.Rational) -> Int64?,
-  diagnose~ : Bool,
-) -> PartTimeline {
-  guard playable.material() is Song(song, repeats) else {
-    return { repeats: false, first_pass: [], probes: [], }
-  }
-  let limit = frames.count().to_int64()
-  let outline = Map([])
-  for part in playable.outline() {
-    outline[part.id.value()] = part
-  }
-  let first_pass = []
-  let probes = []
-  let zero = @time.Rational::from_int(0)
-  for offset = zero, repetition = 1L {
-    for original in song.occurrences() {
-      guard original.checked_shift(offset) is Some(occurrence) &&
-        FrameWindow::intersect(
-          occurrence.start(),
-          occurrence.end_(),
-          sample_at,
-          limit,
-        )
-        is Some(window) else {
-        continue
-      }
-      let part = outline[occurrence.id().value()]
-      let run = { part, repetition, window, }
-      if repetition == 1L {
-        first_pass.push(run)
-      }
-      if diagnose && window.coverage is Complete {
-        probes.push({ run, occurrence, })
-      }
-    }
-    guard diagnose &&
-      repeats &&
-      offset.checked_add(song.duration()) is Some(next) &&
-      sample_at(next) is Some(next_frame) &&
-      next_frame < limit else {
-      break
-    }
-    continue next, repetition + 1L
-  }
-  { repeats, first_pass, probes, }
+priv struct TimelinePart {
+  outline : @mini.PartOutline
+  occurrence : @song.SectionOccurrence[
+    @pattern.TrackedPatternSnapshot[@score.ScoreEvent],
+  ]
 }
 
 ///|
@@ -122,8 +71,8 @@ pub(all) suberror BoundsError {
 }
 
 ///|
-/// Render limits, first-pass reporting windows, and complete diagnostic
-/// candidates determined without a player, cue, or live transport.
+/// Render bounds and first-pass reporting windows without a player or cue.
+/// Later occurrences are measured only when a layer's silence checks are read.
 pub struct RenderSpec {
   material : @mini.AdmittedMaterial
   tempo : @transport.Tempo
@@ -131,7 +80,8 @@ pub struct RenderSpec {
   repeats : Bool
   first_pass : ArrayView[PartRun]
   solos : ArrayView[@mini.Solo]
-  priv probes : Array[PartProbe]
+  priv parts : Array[TimelinePart]
+  priv sample_at : (@time.Rational) -> Int64?
 }
 
 ///|
@@ -157,32 +107,95 @@ pub fn RenderSpec::RenderSpec(
     _ => raise TooLong
   }
   let solos = if layers { playable.solos() } else { [] }
-  let timeline = PartTimeline(
-    playable,
-    frames,
-    sample_at,
-    diagnose=!solos.is_empty(),
-  )
+  let material = playable.material()
+  let (parts, repeats) = match material {
+    Loop(_) => ([], false)
+    Song(song, repeats) => {
+      let outlines = Map([])
+      for part in playable.outline() {
+        outlines[part.id.value()] = part
+      }
+      let parts = [
+        for occurrence in song.occurrences() => {
+          { outline: outlines[occurrence.id().value()], occurrence, }
+        }
+      ]
+      (parts, repeats)
+    }
+  }
+  let limit = frames.count().to_int64()
+  let first_pass = parts
+    .iter()
+    .filter_map(part => {
+      let occurrence = part.occurrence
+      FrameWindow::intersect(
+        occurrence.start(),
+        occurrence.end_(),
+        sample_at,
+        limit,
+      ).map(window => { part: part.outline, repetition: 1L, window, })
+    })
+    .collect()
   {
-    material: playable.material(),
+    material,
     tempo,
     frames,
-    repeats: timeline.repeats,
-    first_pass: timeline.first_pass[:],
+    repeats,
+    first_pass: first_pass[:],
     solos: solos[:],
-    probes: timeline.probes,
+    parts,
+    sample_at,
   }
 }
 
 ///|
-/// Diagnostics apply only to named definitions used in the part, even if
-/// that reference produces no onsets. Select lazily without copying probes.
-pub fn RenderSpec::probes_for(
+/// Enumerate complete occurrences of parts that reference this named layer.
+/// Preserve declaration order within each repetition without storing the runs.
+pub fn RenderSpec::silence_checks_for(
   self : RenderSpec,
   solo : @mini.Solo,
-) -> Iter[PartProbe] {
-  guard solo.name is Some(_) else { return [||] }
-  self.probes
-  .iter()
-  .filter(probe => solo.used_in(section=probe.run.part.section))
+) -> Iter[CompletePartRun] {
+  guard solo.name is Some(_) && self.material is Song(song, _) else {
+    return [||]
+  }
+  let parts = [
+    for part in self.parts if solo.used_in(section=part.outline.section) => part
+  ]
+  guard !parts.is_empty() else { return [||] }
+  let duration = song.duration()
+  let sample_at = self.sample_at
+  let limit = self.frames.count().to_int64()
+  let mut offset = @time.Rational::from_int(0)
+  let mut repetition = 1L
+  let mut index = 0
+  Iter(() => {
+    for ;; {
+      if index == parts.length() {
+        guard self.repeats &&
+          offset.checked_add(duration) is Some(next) &&
+          sample_at(next) is Some(next_frame) &&
+          next_frame < limit else {
+          break None
+        }
+        offset = next
+        repetition += 1L
+        index = 0
+      }
+      let part = parts[index]
+      index += 1
+      guard part.occurrence.checked_shift(offset) is Some(occurrence) &&
+        FrameWindow::intersect(
+          occurrence.start(),
+          occurrence.end_(),
+          sample_at,
+          limit,
+        )
+        is Some(window) &&
+        window.coverage is Complete else {
+        continue
+      }
+      let run = { part: part.outline, repetition, window, }
+      break Some({ run, occurrence, })
+    }
+  })
 }

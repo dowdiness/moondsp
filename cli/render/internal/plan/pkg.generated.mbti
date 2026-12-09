@@ -23,6 +23,11 @@ pub(all) suberror BoundsError {
 }
 
 // Types and methods
+pub struct CompletePartRun {
+  run : PartRun
+  occurrence : @song.SectionOccurrence[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]]
+}
+
 #derive(Eq, @debug.Debug)
 pub struct FrameWindow {
   start : Int32
@@ -30,11 +35,6 @@ pub struct FrameWindow {
   // private fields
 }
 pub fn FrameWindow::contains(Self, Int64) -> Bool
-
-pub struct PartProbe {
-  run : PartRun
-  occurrence : @song.SectionOccurrence[@pattern.TrackedPatternSnapshot[@score.ScoreEvent]]
-}
 
 #derive(Eq, @debug.Debug)
 pub struct PartRun {
@@ -53,7 +53,7 @@ pub struct RenderSpec {
   // private fields
 }
 pub fn RenderSpec::RenderSpec(@mini.Playable, @transport.Tempo, @transport.SampleRate, @time.Rational?, cycles? : @limits.Cycles, tail~ : @limits.Tail, layers~ : Bool) -> Self raise BoundsError
-pub fn RenderSpec::probes_for(Self, @mini.Solo) -> Iter[PartProbe]
+pub fn RenderSpec::silence_checks_for(Self, @mini.Solo) -> Iter[CompletePartRun]
 
 // Type aliases
 
