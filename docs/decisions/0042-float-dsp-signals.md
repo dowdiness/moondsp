@@ -1,13 +1,13 @@
 # ADR-0042: DSP signals use Float; processor state keeps the precision it needs
 
-- **Status:** Proposed
+- **Status:** Accepted 2026-12-09. [Issue #458](https://github.com/dowdiness/moondsp/issues/458) tracks implementation; [PR #523](https://github.com/dowdiness/moondsp/pull/523) covers the remaining DSP signal paths.
 - **Date:** 2026-12-08
 - **Source:** [Issue #458](https://github.com/dowdiness/moondsp/issues/458), [precision study and reproducible measurements](../performance/float-study/README.md)
 - **Related:** [ADR-0010: compiled graph boundary](0010-compiled-template-runtime-boundary.md), [ADR-0026: sample playback](0026-sample-playback.md), [ADR-0027: allocation-free trigonometry](0027-scalar-trig-leaf.md)
 
 ## Context
 
-`SampleStore` already holds `Float` samples and Web Audio supplies binary32 output buffers. `AudioBuffer`, processor sample I/O and compiled graph lanes currently use `Double`. A one-second mono delay at 48 kHz needs 384,000 bytes of sample payload in binary64 and 192,000 in binary32. In a compiled two-operator PM graph, narrowing only the lanes produced an RMS error of 4.20 × 10⁻⁸ against the analytic waveform over 2,048 samples. Native timing trials reversed order between runs: the storage saving does not establish a speedup.
+Before the migration, `SampleStore` held `Float` samples and Web Audio supplied binary32 output buffers, while `AudioBuffer`, processor sample I/O and compiled graph lanes used `Double`. A one-second mono delay at 48 kHz needs 384,000 bytes of sample payload in binary64 and 192,000 in binary32. In a compiled two-operator PM graph, narrowing only the lanes produced an RMS error of 4.20 × 10⁻⁸ against the analytic waveform over 2,048 samples. Native timing trials reversed order between runs: the storage saving does not establish a speedup.
 
 The same narrowing can change the behavior of a processor. At 48 kHz, adding a 1 mHz step to a binary32 phase of 0.5 turns leaves it unchanged. At 1 Hz cutoff and Q = 10, rounding the current biquad's normalized coefficients to binary32 places a pole at +1, even when setup uses `Double`. These are valid inputs, not round-off differences that a larger test tolerance should hide.
 
@@ -29,9 +29,9 @@ The same narrowing can change the behavior of a processor. At 48 kHz, adding a 1
 
 ## Consequences and alternatives
 
-`AudioBuffer` and sample-returning APIs will change together with their consumers. Native and Wasm buffers can use four bytes per sample; the JS backend need not store a MoonBit array as a `Float32Array`. The proposal makes no guarantee about callback time, power, voice count or zero-copy host I/O.
+Callers using `Double` samples must migrate with the sample-returning APIs. Native and Wasm buffers can use four bytes per sample; the JS backend need not store a MoonBit array as a `Float32Array`. The signal contract makes no guarantee about callback time, power, voice count or zero-copy host I/O.
 
-Keeping every signal in `Double` preserves the current APIs at the cost of wider buffers. Using `Float` for every state fails the phase and filter cases above. A `Sample` alias would add no invariant, and a wrapper would require conversions without solving either case. Parameterizing the engine over precision would add public API and test combinations without a demonstrated need for two production engines. Fixed-point phase remains a candidate for embedded measurements, not a requirement for all targets.
+Keeping every signal in `Double` would preserve the former sample APIs at the cost of wider buffers. Using `Float` for every state fails the phase and filter cases above. A `Sample` alias would add no invariant, and a wrapper would require conversions without solving either case. Parameterizing the engine over precision would add public API and test combinations without a demonstrated need for two production engines. Fixed-point phase remains a candidate for embedded measurements, not a requirement for all targets.
 
 ## Verification
 
