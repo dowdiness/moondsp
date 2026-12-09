@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `Biquad::tick` now accepts and returns `Float`. Replace calls to
+  `tick_float` with `tick`. Coefficients and recursive state remain `Double`.
 - Offline `render` and the CLI's `Rendering.samples` now return interleaved
   `ReadOnlyArray[Float]`. `Stats::of` accepts `ArrayView[Float]`. CLI WAV
   output remains IEEE float32; decoding external files retains its precision.

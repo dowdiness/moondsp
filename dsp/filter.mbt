@@ -150,36 +150,18 @@ pub fn Biquad::update(
 }
 
 ///|
-/// Filter one input sample and advance the internal delay state. A sample
-/// that makes the output or the state non-finite comes out non-finite (the
-/// output, or else the state value that overflowed) and clears the delay
-/// state, keeping the coefficients.
-pub fn Biquad::tick(self : Biquad, input : Double) -> Double {
+/// Filter one input sample and advance the internal delay state.
+pub fn Biquad::tick(self : Biquad, sample : Float) -> Float {
+  let input = sample.to_double()
   let output = self.b0 * input + self.z1
-  let next_z1 = self.b1 * input - self.a1 * output + self.z2
-  let next_z2 = self.b2 * input - self.a2 * output
-  if is_finite(output) && is_finite(next_z1) && is_finite(next_z2) {
-    self.z1 = next_z1
-    self.z2 = next_z2
-    return output
-  }
-  self.reset()
-  if !is_finite(output) {
-    output
-  } else if !is_finite(next_z1) {
-    next_z1
-  } else {
-    next_z2
-  }
-}
-
-///|
-pub fn Biquad::tick_float(self : Biquad, input : Float) -> Float {
-  let output = Float::from_double(self.tick(input.to_double()))
-  if !is_finite(output.to_double()) {
+  let result = Float::from_double(output)
+  if result.is_nan() || result.is_inf() {
     self.reset()
+    return result
   }
-  output
+  self.z1 = self.b1 * input - self.a1 * output + self.z2
+  self.z2 = self.b2 * input - self.a2 * output
+  result
 }
 
 ///|
@@ -196,7 +178,7 @@ pub fn Biquad::process(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    buffer.set(index, self.tick_float(buffer.get(index)))
+    buffer.set(index, self.tick(buffer.get(index)))
   }
 
   for index = sample_count; index < buffer.length(); index = index + 1 {

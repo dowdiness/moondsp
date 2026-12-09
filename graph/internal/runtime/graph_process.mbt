@@ -304,7 +304,7 @@ fn biquad_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, filter.tick_float(input.get(i)))
+    output.set(i, filter.tick(input.get(i)))
   }
 }
 

@@ -125,7 +125,7 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
         @dsp.CutoffFrequency(cutoff, context.sample_rate()),
         @dsp.QFactor(0.73),
       )
-      assert_eq(filter.tick(1.0), numerator * inverse)
+      assert_eq(filter.tick(1.0), Float::from_double(numerator * inverse))
     }
   }
   // A cutoff below Nyquist is valid at any sample rate; dividing first keeps
@@ -135,7 +135,7 @@ test "biquad impulse preserves core trigonometric rounding across cutoff range" 
     @dsp.CutoffFrequency(4.0e307, @dsp.SampleRate(1.0e308)),
     @dsp.QFactor(0.73),
   )
-  assert_true(@dsp.is_finite(filter.tick(1.0)))
+  assert_true(@dsp.is_finite(filter.tick(1.0).to_double()))
 }
 
 ///|
@@ -164,7 +164,9 @@ fn biquad_passes_non_finite(
   input : (UInt32, Array[Double], Array[Double]),
 ) -> Bool raise {
   let (case, raw_before, raw_after) = input
-  let finite = (x : Double) => if x.abs() <= 1.0e6 { x } else { 0.5 }
+  let finite = (x : Double) => {
+    Float::from_double(if x.abs() <= 1.0e6 { x } else { 0.5 })
+  }
   let rate = @dsp.SampleRate(48000.0)
   let modes = [@dsp.LowPass, @dsp.HighPass, @dsp.BandPass]
   let cutoffs = [20.0, 440.0, 1000.0, 5000.0, 12000.0, 23000.0]
@@ -180,7 +182,9 @@ fn biquad_passes_non_finite(
   for x in raw_before {
     ignore(filter.tick(finite(x)))
   }
-  guard !@dsp.is_finite(filter.tick(poison)) else { return false }
+  guard !@dsp.is_finite(filter.tick(Float::from_double(poison)).to_double()) else {
+    return false
+  }
   let fresh = @dsp.Biquad()
   fresh.update(mode, cutoff, q)
   for x in raw_after {
@@ -199,16 +203,100 @@ test "prop: a non-finite input comes out non-finite and the filter goes on from 
 }
 
 ///|
-test "a finite sample that overflows only the filter's state comes out non-finite and clears it" {
-  let rate = @dsp.SampleRate(48000.0)
-  let cutoff = @dsp.CutoffFrequency(20.0, rate)
-  let q = @dsp.QFactor(0.707)
-  let filter = @dsp.Biquad()
-  filter.update(@dsp.HighPass, cutoff, q)
-  assert_true(!@dsp.is_finite(filter.tick(1.0e308)))
-  let fresh = @dsp.Biquad()
-  fresh.update(@dsp.HighPass, cutoff, q)
-  for x in [0.25, -0.5, 1.0] {
-    assert_eq(filter.tick(x), fresh.tick(x))
-  }
+test "prop: finite samples that overflow binary32 return signed infinity and clear the filter" {
+  @qc.quick_check_fn_error(fn(seed : UInt32) raise {
+    let cutoff = @dsp.CutoffFrequency(12000.0, @dsp.SampleRate(48000.0))
+    let q = @dsp.QFactor(10.0)
+    let filter = @dsp.Biquad()
+    let fresh = @dsp.Biquad()
+    filter.update(@dsp.LowPass, cutoff, q)
+    fresh.update(@dsp.LowPass, cutoff, q)
+    let sign = if seed % 2 == 0 { 1.0 } else { -1.0 }
+    let x = Float::from_double(
+      sign * (3.0e38 + (seed % 3000).to_double() * 1.0e34),
+    )
+    assert_true(@dsp.is_finite(filter.tick(x).to_double()))
+    assert_eq(filter.tick(x).to_double(), sign * @double.infinity)
+    let probe : Array[Float] = [0.25, -0.5, 1.0]
+    for sample in probe {
+      assert_eq(filter.tick(sample), fresh.tick(sample))
+    }
+  })
+}
+
+///|
+test "prop: biquad block partitions match scalar samples and continuation" {
+  @qc.quick_check_fn_error(fn(seed : UInt32) raise {
+    let scalar = @dsp.Biquad()
+    let blocked = @dsp.Biquad()
+    let rate = @dsp.SampleRate(48000.0)
+    let mode = [@dsp.LowPass, @dsp.HighPass, @dsp.BandPass][(seed % 3).reinterpret_as_int()]
+    for f in [scalar, blocked] {
+      f.update(
+        mode,
+        @dsp.CutoffFrequency(440.0 + (seed % 7000).to_double(), rate),
+        @dsp.QFactor(2.0),
+      )
+    }
+    let split = 1 + (seed / 3 % 31).reinterpret_as_int()
+    let mut phase = seed
+    for count in [split, 32 - split] {
+      let buffer = @dsp.AudioBuffer::filled(count)
+      let expected = FixedArray::makei(count, i => {
+        phase = phase * 1664525U + 1013904223U
+        let sample = Float::from_double(
+          phase.reinterpret_as_int().to_double() / 2147483648.0,
+        )
+        buffer.set(i, sample)
+        scalar.tick(sample)
+      })
+      blocked.process(
+        @dsp.DspContext(sample_rate=rate, block_size=count),
+        buffer,
+      )
+      for i in 0..<count {
+        assert_eq(buffer.get(i), expected[i])
+      }
+    }
+    for _ in 0..<2 {
+      assert_eq(blocked.tick(0.0), scalar.tick(0.0))
+    }
+  })
+}
+
+///|
+test "prop: low-cutoff high-Q impulse follows the conjugate pole response" {
+  @qc.quick_check_fn_error(
+    fn(seed : UInt32) raise {
+      let hz = 1.0 + (seed % 4).to_double()
+      let q = 10.0 + (seed / 4 % 23).to_double()
+      let w = 2.0 * @math.PI * hz / 48000.0
+      let alpha = @math.sin(w) / (2.0 * q)
+      let radius = ((1.0 - alpha) / (1.0 + alpha)).sqrt()
+      let theta = @math.atan2(
+        @math.sin(w) * (1.0 - 0.25 / (q * q)).sqrt(),
+        @math.cos(w),
+      )
+      let g = (n : Int32) => {
+        @math.pow(radius, n.to_double()) *
+        @math.sin((n + 1).to_double() * theta) /
+        @math.sin(theta)
+      }
+      let b0 = @math.pow(@math.sin(w / 2.0), 2.0) / (1.0 + alpha)
+      let n = 3000 + (seed / 92 % 12001).reinterpret_as_int()
+      let expected = b0 * (g(n) + 2.0 * g(n - 1) + g(n - 2))
+      let f = @dsp.Biquad()
+      f.update(
+        @dsp.LowPass,
+        @dsp.CutoffFrequency(hz, @dsp.SampleRate(48000.0)),
+        @dsp.QFactor(q),
+      )
+      ignore(f.tick(1.0))
+      for _ in 1..<n {
+        ignore(f.tick(0.0))
+      }
+      assert_true((f.tick(0.0).to_double() - expected).abs() <= w * 2.0e-7)
+    },
+    max_success=40,
+  )
 }

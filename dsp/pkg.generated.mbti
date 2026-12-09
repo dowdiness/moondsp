@@ -149,8 +149,7 @@ pub fn Biquad::Biquad() -> Self
 pub fn Biquad::copy_state_from(Self, Self) -> Unit
 pub fn Biquad::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Biquad::reset(Self) -> Unit
-pub fn Biquad::tick(Self, Double) -> Double
-pub fn Biquad::tick_float(Self, Float) -> Float
+pub fn Biquad::tick(Self, Float) -> Float
 pub fn Biquad::update(Self, BiquadMode, CutoffFrequency, QFactor) -> Unit
 
 #derive(Eq)
