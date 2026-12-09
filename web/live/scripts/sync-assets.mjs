@@ -35,13 +35,16 @@ moonBuild("browser_authoring", "js");
 
 mkdirSync(generatedDir, { recursive: true });
 const authoringSource = resolve(releaseBuildDir("js"), "browser_authoring/browser_authoring.js");
+const authoringModule = resolve(generatedDir, "authoring.js");
+// Load the same file Vite consumes, inside web/live's "type": "module" scope.
+copy(authoringSource, authoringModule);
 
 // The editor and audio engine need a few static tables before authoring loads
 // lazily, so they are read from the engine here, validated, and written as modules.
 const {
   control_nesting: controlNesting,
   vocabulary: vocabularyWire,
-} = await import(pathToFileURL(authoringSource).href);
+} = await import(pathToFileURL(authoringModule).href);
 
 const nesting = JSON.parse(controlNesting());
 if (typeof nesting !== "object" || nesting === null || Array.isArray(nesting)) {
@@ -79,7 +82,6 @@ writeFileSync(
 console.log("[sync-assets] recorded-samples.js");
 
 mkdirSync(publicDir, { recursive: true });
-copy(authoringSource, resolve(generatedDir, "authoring.js"));
 copy(resolve(releaseBuildDir("wasm-gc"), "browser/browser.wasm"), resolve(publicDir, "moonbit_dsp.wasm"));
 for (const worklet of ["moonbit-wasm.js", "playback-controller.js", "playback-observations.js", "sample-loader.js", "scheduler-processor.js"]) {
   copy(resolve(webDir, worklet), resolve(publicDir, worklet));

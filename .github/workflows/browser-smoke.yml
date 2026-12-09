@@ -108,6 +108,11 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
+        include:
+          # Exercise web/live's minimum Node version without ESM inference.
+          - browser: chromium
+            node-version: '22.12.0'
+            build-node-options: --no-experimental-detect-module
 
     steps:
       - name: Checkout code
@@ -116,7 +121,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version || '22' }}
           cache: npm
           cache-dependency-path: web/live/package-lock.json
 
@@ -188,6 +193,8 @@ jobs:
 
       - name: Type-check and build web/live for production
         working-directory: web/live
+        env:
+          NODE_OPTIONS: ${{ matrix.build-node-options }}
         run: npm run build
 
       # The test run builds and serves its own e2e bundle.
