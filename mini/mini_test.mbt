@@ -124,21 +124,51 @@ test "parse_snapshot preserves rest timing and source identity" {
 }
 
 ///|
-test "gate uses an exact fraction and leaves note onsets unchanged" {
+test "gate records GateRatio control without mutating rational TimeSpan boundaries" {
   let source = "note(\"C4 D4 E4 G4\").gate(0.4)"
   let events = query_one_cycle(unwrap_ok(@mini.parse(source)))
   assert_eq(events.length(), 4)
-  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 10L))
+  assert_eq(events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
+  assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 4L))
+  assert_eq(events[0].value.controls.get(GateRatio), Some(0.4))
   assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 4L))
-  assert_eq(events[1].whole.unwrap().end_, @time.Rational(7L, 20L))
+  assert_eq(events[1].whole.unwrap().end_, @time.Rational(1L, 2L))
+  assert_eq(events[1].value.controls.get(GateRatio), Some(0.4))
+}
+
+///|
+test "gate preserves arbitrary decimals without rounding or inflating rational denominators" {
+  for
+    pair in [
+      ("0", 0.0),
+      ("0.123456", 0.123456),
+      ("0.65", 0.65),
+      ("0.88", 0.88),
+      ("1", 1.0),
+    ] {
+    let (literal, expected) = pair
+    let events = query_one_cycle(
+      unwrap_ok(@mini.parse("note(\"C4\").gate(\{literal})")),
+    )
+    assert_eq(events.length(), 1)
+    assert_eq(events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
+    assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 1L))
+    let actual = events[0].value.controls.get(GateRatio).unwrap()
+    assert_true((actual - expected).abs() < 1.0e-12)
+  }
+  // Chained gates multiply cleanly.
+  let chained = query_one_cycle(
+    unwrap_ok(@mini.parse("note(\"C4\").gate(0.5).gate(0.5)")),
+  )
+  assert_eq(chained.length(), 1)
+  assert_eq(chained[0].value.controls.get(GateRatio), Some(0.25))
 }
 
 ///|
 test "gate rejects fractions outside zero through one" {
   for
     source in [
-      "note(\"C4\").gate(-0.01)", "note(\"C4\").gate(1.01)", "note(\"C4\").gate(1.000000000000000001)",
-      "note(\"C4\").gate(18446744073709551616)",
+      "note(\"C4\").gate(-0.01)", "note(\"C4\").gate(1.01)", "note(\"C4\").gate(18446744073709551616)",
     ] {
     match @mini.parse(source) {
       Ok(_) => abort("expected invalid gate fraction to fail")

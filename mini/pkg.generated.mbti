@@ -143,25 +143,15 @@ pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[Tex
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ExpansionDetail {
-  metric : ExpansionMetric
+  metric : @pattern.QueryCostMetric
   measured : Double?
   limit : Double
   section : String?
+  layer : String?
 }
 pub fn ExpansionDetail::equal(Self, Self) -> Bool
 pub fn ExpansionDetail::not_equal(Self, Self) -> Bool
 pub fn ExpansionDetail::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ExpansionMetric {
-  Events
-  Work
-  Depth
-  Magnitude
-}
-pub fn ExpansionMetric::equal(Self, Self) -> Bool
-pub fn ExpansionMetric::not_equal(Self, Self) -> Bool
-pub fn ExpansionMetric::to_repr(Self) -> @debug.Repr
 
 pub struct InstrumentPreview {
   pitch : String
@@ -355,5 +345,6 @@ pub struct Vocabulary {
 pub impl @json.ToJson for Vocabulary
 
 // Type aliases
+pub using @pattern {type QueryCostMetric as ExpansionMetric}
 
 // Traits

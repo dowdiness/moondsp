@@ -7,10 +7,13 @@ import {
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/transport",
   "dowdiness/moondsp/voice",
+  "moonbitlang/core/debug",
 }
 
 // Values
 pub fn compare_event_onset(@pattern.Event[@score.ScoreEvent], @pattern.Event[@score.ScoreEvent]) -> Int32
+
+pub fn scaled_gate_end(Int64, Int64, OpenUnitRatio) -> Int64
 
 // Errors
 
@@ -25,12 +28,38 @@ pub fn ActiveNotes::kill_all(Self, Array[@voice.VoicePool]) -> Unit
 pub fn ActiveNotes::length(Self) -> Int32
 pub fn ActiveNotes::matching_count(Self, (@model.VoiceOrigin) -> Bool) -> Int32
 pub fn ActiveNotes::next_end_sample(Self, Int64) -> Int64
-pub fn ActiveNotes::push_note(Self, instrument~ : Int32, handle~ : @voice.VoiceHandle, origin~ : @model.VoiceOrigin, end_sample~ : Int64, musical_end? : @transport.Reachable) -> Unit
+pub fn ActiveNotes::push_note(Self, instrument~ : Int32, handle~ : @voice.VoiceHandle, origin~ : @model.VoiceOrigin, release~ : NoteRelease) -> Unit
 pub fn ActiveNotes::remove_matching(Self, (@model.VoiceOrigin) -> Bool, Array[@voice.VoicePool], kill~ : Bool) -> Int32
 pub fn[S : @model.VoiceScope] ActiveNotes::remove_matching_scope(Self, S, Array[@voice.VoicePool], kill~ : Bool) -> Int32
 pub fn ActiveNotes::retime(Self, (@transport.Reachable) -> Int64) -> Unit
 pub fn ActiveNotes::select_voices(Self, (@model.VoiceOrigin) -> Bool, Int32, @voice.VoiceSelection) -> @voice.VoiceControlError?
 pub fn[S : @model.VoiceScope] ActiveNotes::select_voices_scope(Self, S, Int32, @voice.VoiceSelection) -> @voice.VoiceControlError?
+
+pub struct NoteRelease {
+  // private fields
+}
+pub fn NoteRelease::end_sample(Self) -> Int64
+pub fn NoteRelease::fixed(Int64) -> Self
+pub fn NoteRelease::gate_ratio(Self) -> OpenUnitRatio
+pub fn NoteRelease::kind(Self) -> ReleaseKind
+pub fn NoteRelease::musical(Int64, @transport.Reachable) -> Self
+pub fn NoteRelease::musical_begin(Self) -> @transport.Reachable?
+pub fn NoteRelease::musical_end(Self) -> @transport.Reachable?
+pub fn NoteRelease::scaled(Int64, @transport.Reachable, @transport.Reachable, OpenUnitRatio) -> Self
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct OpenUnitRatio {
+  // private fields
+}
+pub fn OpenUnitRatio::from_double(Double) -> Self?
+pub fn OpenUnitRatio::value(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub enum ReleaseKind {
+  Fixed
+  MusicalEnd
+  Scaled
+}
 
 // Type aliases
 

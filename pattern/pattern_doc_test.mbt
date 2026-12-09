@@ -35,11 +35,6 @@ fn chance(value : Double) -> @pattern.Probability {
 }
 
 ///|
-fn gate_of(num : Int64, den : Int64) -> @pattern.GateFraction {
-  @pattern.GateFraction::new(@time.Rational(num, den)).unwrap()
-}
-
-///|
 fn[A] weighted(slots : Array[(A, Int32)]) -> @pattern.WeightedSlots[A] {
   @pattern.WeightedSlots::new(slots).unwrap()
 }

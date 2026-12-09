@@ -34,6 +34,7 @@ pub(all) enum Control {
   SampleNumber
   Gate
   Velocity
+  GateRatio
   Release
 }
 pub fn Control::admits(Self, Double) -> Bool

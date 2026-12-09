@@ -56,6 +56,7 @@ fn control_domain_message(key : @control.Control) -> String {
     Note | Gain | Pan | Speed | SampleNumber =>
       "\{key}() expects a finite number"
     Gate => "\{key}() expects 0 or 1"
+    GateRatio => "gate() expects a fraction between 0 and 1"
     Velocity => "\{key}() expects a level between 0 and 1"
   }
 }
@@ -222,7 +223,6 @@ fn read_transform_controls(
   match transform {
     Fast(n) => Fast(n)
     Slow(n) => Slow(n)
-    Gate(n) => Gate(n)
     Rev => Rev
     Degrade(p) => Degrade(p)
     Control(key, argument) => Control(key, argument.read(key, warnings))
@@ -343,6 +343,7 @@ fn compile_score(
       definition.body.map(body => {
         builder.reference_doc(
           id,
+          name,
           expr.span.start,
           expr.span.end,
           definition.name_span,
@@ -367,7 +368,6 @@ fn compile_score(
       match transform {
         Fast(n) => score.map(doc => builder.fast_doc(doc, n))
         Slow(n) => score.map(doc => builder.slow_doc(doc, n))
-        Gate(factor) => score.map(doc => builder.gate_doc(doc, factor))
         Rev => score.map(doc => builder.rev_doc(doc))
         Degrade(p) => score.map(doc => builder.degrade_doc(doc, p))
         Control(key, value) =>

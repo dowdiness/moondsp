@@ -4,7 +4,7 @@ fn r(num : Int32, den : Int32) -> @time.Rational {
 }
 
 ///|
-test "TimeMap and gate queries do not wrap or panic near Int64::max_value" {
+test "TimeMap queries do not wrap or panic near Int64::max_value" {
   let max_val = 9223372036854775807L
   let near_max = @pattern.TimeSpan(
     @time.Rational(max_val - 2L, 1L),
@@ -19,15 +19,6 @@ test "TimeMap and gate queries do not wrap or panic near Int64::max_value" {
 
   let seq_pat = @pattern.sequence([@pattern.Pat::pure(1), @pattern.Pat::pure(2)])
   assert_eq(seq_pat.query(near_max).length(), 0)
-
-  let gated = @pattern.Pat::pure(1).gate(
-    @pattern.GateFraction::new(r(1, 3)).unwrap(),
-  )
-  let at_max = @pattern.TimeSpan(
-    @time.Rational(max_val - 1L, 1L),
-    @time.Rational(max_val, 1L),
-  )
-  assert_eq(gated.query(at_max).length(), 0)
 }
 
 ///|

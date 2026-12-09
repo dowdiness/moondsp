@@ -1,4 +1,18 @@
 ///|
+/// Structured layer-name metadata recorded while building a `PatternDoc`, so
+/// admission diagnostics resolve culprit layers directly without parsing node
+/// IDs.
+priv struct LayerIndex {
+  binding_names : Map[String, String]
+  user_stacks : Map[String, Unit]
+}
+
+///|
+fn LayerIndex::empty() -> LayerIndex {
+  { binding_names: Map([]), user_stacks: Map([]), }
+}
+
+///|
 pub struct MiniDocBuilder {
   priv counters : Map[String, Int32]
   priv origins : SourceMap?
@@ -6,6 +20,7 @@ pub struct MiniDocBuilder {
   /// Musical content by node ID. Unlike IDs it omits occurrences and binding
   /// names, so equal expressions get equal content wherever they are written.
   priv contents : Map[String, Content]
+  priv layers : LayerIndex
 }
 
 ///|
@@ -83,6 +98,7 @@ fn MiniDocBuilder::MiniDocBuilder(
     origins,
     source_atom_by_graph_id: Map([]),
     contents: Map([]),
+    layers: LayerIndex::empty(),
   }
 }
 
@@ -497,12 +513,14 @@ fn MiniDocBuilder::instrument_doc(
 fn MiniDocBuilder::reference_doc(
   self : MiniDocBuilder,
   id : @identity.PatternNodeId,
+  name : String,
   start : Int32,
   end : Int32,
   definition_span : MiniSpan,
   definition : ScoreDoc,
 ) -> ScoreDoc raise SourceProblem {
   self.contents[id.value()] = self.content(definition.root())
+  self.layers.binding_names[id.value()] = name
   match self.origins {
     None => @pattern.PatternDoc::reference(id~, definition~)
     Some(origins) => {
@@ -552,6 +570,7 @@ fn[A] MiniDocBuilder::stack_doc(
     return docs[0]
   }
   let id = self.node_id("stack", docs.map(doc => doc.root()), "")
+  self.layers.user_stacks[id.value()] = ()
   @pattern.PatternDoc::stack(id~, docs~) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
@@ -579,19 +598,6 @@ fn[A] MiniDocBuilder::slow_doc(
   let factor = scale.factor()
   let id = self.node_id("slow", [doc.root()], "\{factor.num}:\{factor.den}")
   doc.slow(id~, factor=scale) catch {
-    _ => raise Internal("internal mini PatternDoc construction failed")
-  }
-}
-
-///|
-fn[A] MiniDocBuilder::gate_doc(
-  self : MiniDocBuilder,
-  doc : @pattern.PatternDoc[A],
-  fraction : @pattern.GateFraction,
-) -> @pattern.PatternDoc[A] raise SourceProblem {
-  let factor = fraction.fraction()
-  let id = self.node_id("gate", [doc.root()], "\{factor.num}:\{factor.den}")
-  doc.gate(id~, factor=fraction) catch {
     _ => raise Internal("internal mini PatternDoc construction failed")
   }
 }
@@ -769,14 +775,16 @@ fn[A] MiniDocBuilder::control_value_doc(
 }
 
 ///|
-fn parse_doc_internal(input : String) -> Result[ScoreDoc, String] {
+fn parse_doc_with_layers(
+  input : String,
+) -> Result[(ScoreDoc, LayerIndex), String] {
   guard !input.is_empty() else { return Err("empty input") }
   let p = Parser(input)
   let builder = MiniDocBuilder()
   try parse_doc_body(p, builder) catch {
     problem => Err(problem.to_string())
   } noraise {
-    doc => Ok(doc)
+    doc => Ok((doc, builder.layers))
   }
 }
 
@@ -828,7 +836,7 @@ fn Parser::parse_doc_layers(
 /// IDs are deterministic from the parsed structure and ignore whitespace-only
 /// edits.
 pub fn parse_doc(input : String) -> Result[ScoreDoc, String] {
-  parse_doc_internal(input)
+  parse_doc_with_layers(input).map(pair => pair.0)
 }
 
 ///|
@@ -836,11 +844,14 @@ pub fn parse_doc(input : String) -> Result[ScoreDoc, String] {
 pub fn parse_snapshot(
   input : String,
 ) -> Result[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent], String] {
-  match parse_doc(input) {
+  match parse_doc_with_layers(input) {
     Err(msg) => Err(msg)
-    Ok(doc) => {
+    Ok((doc, layers)) => {
       if query_excess(doc.query_cost(0.0)) is Some(detail) {
-        return Err(OverLimit(PatternExpansion(detail)).to_string())
+        let layer = culprit_layer(doc, layers, detail.metric, 0.0)
+        return Err(
+          OverLimit(PatternExpansion({ ..detail, layer, })).to_string(),
+        )
       }
       let snapshot = doc.lower() catch {
         _ => return Err("internal mini PatternDoc lowering failed")

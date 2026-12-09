@@ -144,38 +144,6 @@ pub fn Probability::value(self : Probability) -> Double {
 }
 
 ///|
-/// The share of each event's duration that sounds, from 0 to 1. Fractions
-/// finer than one billionth are rounded, which keeps later-cycle endpoints
-/// representable.
-#derive(Eq, Debug)
-pub struct GateFraction {
-  priv fraction : @time.Rational
-}
-
-///|
-const MAX_GATE_FRACTION_DENOMINATOR = 1000000000L
-
-///|
-/// `fraction` as a gate; `None` outside 0 to 1.
-pub fn GateFraction::new(fraction : @time.Rational) -> GateFraction? {
-  guard fraction.num >= 0L && fraction.num <= fraction.den else { return None }
-  if fraction.den <= MAX_GATE_FRACTION_DENOMINATOR {
-    return Some({ fraction, })
-  }
-  Some({
-    fraction: @time.Rational(
-      (fraction.to_double() * MAX_GATE_FRACTION_DENOMINATOR.to_double() + 0.5).to_int64(),
-      MAX_GATE_FRACTION_DENOMINATOR,
-    ),
-  })
-}
-
-///|
-pub fn GateFraction::fraction(self : GateFraction) -> @time.Rational {
-  self.fraction
-}
-
-///|
 /// The largest share one slot of a weighted sequence may take.
 pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 

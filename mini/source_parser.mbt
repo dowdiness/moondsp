@@ -19,6 +19,7 @@ priv struct PlaySource {
   outline : Array[PartOutline]
   solo_sources : SoloSources?
   warnings : Array[SourceWarning]
+  layers : LayerIndex
 }
 
 ///|
@@ -111,6 +112,7 @@ fn parse_tracked_source(
       outline: parsed.outline,
       solo_sources,
       warnings: parser.warnings,
+      layers: builder.layers,
     }
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
@@ -121,6 +123,7 @@ fn parse_tracked_source(
       outline: [],
       solo_sources,
       warnings: parser.warnings,
+      layers: builder.layers,
     }
   }
 }
