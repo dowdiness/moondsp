@@ -36,7 +36,7 @@ compiled DSP graph execution:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_template`, `VoicePool::process`, `VoicePool::process_with_send` |
+| **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_template`, `VoicePool::process` |
 | **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `NoteStart`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::kill` |
 | **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::apply_voice_control`, `VoicePool::apply_voice_controls`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
@@ -216,7 +216,8 @@ The frame's parameters, gain, pan and send, are cells of the voice's graph
 (`VoiceParam::binding(key)` binds a key to one), so a note's onset value or a
 live keyed write sets them like any other target. The pool caches the
 equal-power gains of each voice's pan and recomputes them only when the pan
-moves. `process_with_send` also writes a single post-pan stereo send.
+moves. Passing optional `reverb_send~` and/or `delay_send~` to `process` also
+accumulates post-pan stereo effect sends in the same pass.
 
 `process` clears and fills the destination buffers. Each voice's graph
 replaces its own non-finite samples, and after mixing the pool replaces the

@@ -4,28 +4,16 @@ test "DelayLine flushes denormals before writing back to its Float feedback buff
   delay.set_delay_samples(1)
   delay.set_feedback(0.95)
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=1)
-  let in_l = AudioBuffer::filled(1)
-  let in_r = AudioBuffer::filled(1)
-  in_l.set(0, 1.0)
-  in_r.set(0, 1.0)
-  let out_l = AudioBuffer::filled(1)
-  let out_r = AudioBuffer::filled(1)
-  delay.process(
-    ctx,
-    input=StereoBuffer(left=in_l, right=in_r),
-    output=StereoBuffer(left=out_l, right=out_r),
-  )
-  in_l.set(0, 0.0)
-  in_r.set(0, 0.0)
+  let input = ctx.make_stereo_buffer()
+  let output = ctx.make_stereo_buffer()
+  input.fill(1.0)
+  delay.process(ctx, input~, output~)
+  input.fill(0.0)
   for _ in 0..<3000 {
-    delay.process(
-      ctx,
-      input=StereoBuffer(left=in_l, right=in_r),
-      output=StereoBuffer(left=out_l, right=out_r),
-    )
+    delay.process(ctx, input~, output~)
   }
-  assert_eq(out_l.get(0).to_double(), 0.0)
-  assert_eq(out_r.get(0).to_double(), 0.0)
+  assert_eq(output.left().get(0).to_double(), 0.0)
+  assert_eq(output.right().get(0).to_double(), 0.0)
   for i in 0..<delay.left.buffer.length() {
     assert_eq(delay.left.buffer[i].to_double(), 0.0)
     assert_eq(delay.right.buffer[i].to_double(), 0.0)
@@ -43,59 +31,26 @@ test "StereoDelay::process_range preserves echoes across mid-block delay changes
   delay_large.set_delay_samples(2)
   delay_large.set_feedback(0.5)
 
-  let in_l = AudioBuffer::filled(16)
-  let in_r = AudioBuffer::filled(16)
-  in_l.set(0, 1.0)
-  in_r.set(0, 1.0)
+  let input = StereoBuffer::filled(16)
+  input.left().set(0, 1.0)
+  input.right().set(0, 1.0)
 
-  let out_small_l = AudioBuffer::filled(16)
-  let out_small_r = AudioBuffer::filled(16)
-  delay_small.process_range(
-    input=StereoBuffer(left=in_l, right=in_r),
-    output=StereoBuffer(left=out_small_l, right=out_small_r),
-    start=0,
-    count=4,
-  )
+  let out_small = StereoBuffer::filled(16)
+  delay_small.process_range(input~, output=out_small, start=0, count=4)
   delay_small.set_delay_samples(8)
-  delay_small.process_range(
-    input=StereoBuffer(left=in_l, right=in_r),
-    output=StereoBuffer(left=out_small_l, right=out_small_r),
-    start=4,
-    count=4,
-  )
-  delay_small.process_range(
-    input=StereoBuffer(left=in_l, right=in_r),
-    output=StereoBuffer(left=out_small_l, right=out_small_r),
-    start=8,
-    count=8,
-  )
+  delay_small.process_range(input~, output=out_small, start=4, count=4)
+  delay_small.process_range(input~, output=out_small, start=8, count=8)
 
-  let out_large_l = AudioBuffer::filled(16)
-  let out_large_r = AudioBuffer::filled(16)
-  delay_large.process_range(
-    input=StereoBuffer(left=in_l, right=in_r),
-    output=StereoBuffer(left=out_large_l, right=out_large_r),
-    start=0,
-    count=4,
-  )
+  let out_large = StereoBuffer::filled(16)
+  delay_large.process_range(input~, output=out_large, start=0, count=4)
   delay_large.set_delay_samples(8)
-  delay_large.process_range(
-    input=StereoBuffer(left=in_l, right=in_r),
-    output=StereoBuffer(left=out_large_l, right=out_large_r),
-    start=4,
-    count=4,
-  )
-  delay_large.process_range(
-    input=StereoBuffer(left=in_l, right=in_r),
-    output=StereoBuffer(left=out_large_l, right=out_large_r),
-    start=8,
-    count=8,
-  )
+  delay_large.process_range(input~, output=out_large, start=4, count=4)
+  delay_large.process_range(input~, output=out_large, start=8, count=8)
 
-  assert_true(out_small_l.get(2).to_double() > 0.5)
-  assert_true(out_small_l.get(8).to_double() > 0.1)
+  assert_true(out_small.left().get(2).to_double() > 0.5)
+  assert_true(out_small.left().get(8).to_double() > 0.1)
   for i in 0..<16 {
-    assert_eq(out_small_l.get(i), out_large_l.get(i))
-    assert_eq(out_small_r.get(i), out_large_r.get(i))
+    assert_eq(out_small.left().get(i), out_large.left().get(i))
+    assert_eq(out_small.right().get(i), out_large.right().get(i))
   }
 }

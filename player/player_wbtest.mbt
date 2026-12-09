@@ -330,15 +330,14 @@ fn sampler_energy(
     (Gain, gain),
   ])
   assert_true(pool.note_on(controls, @moondsp.NoteStart()) is None)
-  let left = @moondsp.AudioBuffer::filled(128)
-  let right = @moondsp.AudioBuffer::filled(128)
+  let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
-    left.fill(0.0)
-    right.fill(0.0)
-    pool.process(ctx, output=@moondsp.StereoBuffer(left~, right~))
+    output.fill(0.0)
+    pool.process(ctx, output~)
     for i in 0..<128 {
-      energy = energy + left.get(i).to_double() * left.get(i).to_double()
+      let s = output.left().get(i).to_double()
+      energy = energy + s * s
     }
   }
   energy

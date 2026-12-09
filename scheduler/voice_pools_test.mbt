@@ -90,12 +90,8 @@ fn notes_play_on_their_pools(seed : Int32) -> Bool raise {
   let routes = Array::makei(1 + gen.next(4), _ => gen.next(pool_count))
   let fixture = route_fixture(pool_count, routes, stray=None)
   fixture.sched.queue_playback_snapshot(route_doc(routes.length()))
-  let left = @moondsp.AudioBuffer::filled(128)
-  let right = @moondsp.AudioBuffer::filled(128)
-  assert_true(
-    fixture.sched.render_block(output=@moondsp.StereoBuffer(left~, right~))
-    is None,
-  )
+  let output = @moondsp.StereoBuffer::filled(128)
+  assert_true(fixture.sched.render_block(output~) is None)
   for index in 0..<pool_count {
     let expected = for route in routes; total = 0 {
       continue total + (if route == index { 1 } else { 0 })
@@ -129,21 +125,15 @@ fn misrouted_note_is_rejected(seed : Int32) -> Bool raise {
   let reference = route_fixture(pool_count, routes, stray=None)
   fixture.sched.queue_playback_snapshot(route_doc(routes.length() + 1))
   reference.sched.queue_playback_snapshot(route_doc(routes.length()))
-  let left = @moondsp.AudioBuffer::filled(128)
-  let right = @moondsp.AudioBuffer::filled(128)
-  let expected_left = @moondsp.AudioBuffer::filled(128)
-  let expected_right = @moondsp.AudioBuffer::filled(128)
+  let output = @moondsp.StereoBuffer::filled(128)
+  let left = output.left()
+  let right = output.right()
+  let expected_output = @moondsp.StereoBuffer::filled(128)
+  let expected_left = expected_output.left()
+  let expected_right = expected_output.right()
   for _ in 0..<2 {
-    assert_true(
-      fixture.sched.render_block(output=@moondsp.StereoBuffer(left~, right~))
-      is None,
-    )
-    assert_true(
-      reference.sched.render_block(
-        output=@moondsp.StereoBuffer(left=expected_left, right=expected_right),
-      )
-      is None,
-    )
+    assert_true(fixture.sched.render_block(output~) is None)
+    assert_true(reference.sched.render_block(output=expected_output) is None)
     for i in 0..<128 {
       guard left.get(i) == expected_left.get(i) &&
         right.get(i) == expected_right.get(i) else {

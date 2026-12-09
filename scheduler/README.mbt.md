@@ -43,27 +43,23 @@ sample-accurate audio voice triggers across block boundaries:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Scheduler Engine** | `PatternScheduler`, `VoicePools`, `PoolId` | `PatternScheduler(...)`, `VoicePools::add`, `PatternScheduler::render_block`, `PatternScheduler::render_block_with_send` |
+| **Scheduler Engine** | `PatternScheduler`, `VoicePools`, `PoolId`, `DelayChange` | `PatternScheduler(...)`, `VoicePools::add`, `PatternScheduler::render_block`, `PatternScheduler::delay_change` |
 | **Playback & Snapshots** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::queue_playback_snapshot`, `PatternScheduler::queue_pattern_snapshot`, `PatternScheduler::queue_song_snapshot`, `PatternScheduler::accept_playback_snapshot`, `PlaybackSnapshot::pattern`, `PlaybackSnapshot::song`, `PlaybackSnapshot::query` |
 | **Snapshot Observation** | `PatternScheduler`, `PlaybackSnapshot` | `PatternScheduler::pending_material_change_count`, `PatternScheduler::skipped_material_change_count` |
 | **Timing & Transport** | `PatternScheduler` | `PatternScheduler::set_tempo`, `PatternScheduler::bpm`, `PatternScheduler::cycle_position`, `PatternScheduler::sample_at`, `PatternScheduler::sample_counter`, `PatternScheduler::reset_transport` |
 | **Voice Scopes & Reconciliation** | `PatternVoiceScope`, `SongVoiceScope`, `ActiveVoiceEffect` | `PatternVoiceScope::node`, `SongVoiceScope::section`, `SongVoiceScope::occurrence`, `PatternScheduler::apply_pattern_voice_effect`, `PatternScheduler::apply_song_voice_effect`, `PatternScheduler::queue_pattern_snapshot_effect`, `PatternScheduler::queue_song_snapshot_effect`, `ActiveVoiceEffectOutcome` |
 | **Controls & Notes** | `VoiceControlBatch` | `PatternScheduler::active_note_count`, `PatternScheduler::rejected_note_count` |
 
-`render_block(left, right)` renders dry stereo from the current snapshot.
-`render_block_with_send(left, right, send_left, send_right)` also writes
-the post-pan, pre-master-gain stereo effect send. Both accept any queued
-replacement at block start through the same implementation and advance one
-block on success. Switching between them does not change dry playback.
+`render_block(output~, reverb_send?~, delay_send?~)` renders dry stereo from
+the current snapshot into `output` and optionally writes post-pan,
+pre-master-gain `reverb_send` and `delay_send` stereo buses in the same pass.
+It accepts any queued replacement at block start and advances one block on
+success; enabling or disabling sends does not change dry playback.
 
-The caller owns the buffers. Each must hold at least the configured block size,
-and their backing storage must not overlap. Neither entry requires pre-cleared
-buffers. Both return the `ClockExhausted` that silenced the block, if any.
-
-Migrate `process_snapshot_block`, `process_song_snapshot_block`, and
-`process_playback_snapshot_block` calls to `render_block`.
-Migrate `process_playback_snapshot_block_with_send` calls to
-`render_block_with_send`, keeping the separate buffer arguments.
+The caller owns the `StereoBuffer` values. Each must hold at least the
+configured block size, and their backing storage must not overlap. Buffers do
+not need to be pre-cleared. It returns the `ClockExhausted` that silenced the
+block, if any.
 
 ## Transport
 

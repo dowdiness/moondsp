@@ -1021,13 +1021,13 @@ Current semantics:
 - Phase 6 incremental authoring adds a snapshot-swap layer over the same
   block-processing loop. `queue_playback_snapshot`
   stages a lowered `PlaybackSnapshot` without changing playback immediately;
-  `render_block` and `render_block_with_send` accept the latest queued snapshot
-  at block start through one shared implementation. The former writes dry
-  stereo; the latter also writes a post-pan, pre-master-gain stereo send using
-  separate buffer arguments. Both advance the same transport once per successful
+  `render_block(output~, reverb_send?~, delay_send?~)` accepts the latest
+  queued snapshot at block start, writes dry stereo into `output`, and
+  optionally writes post-pan, pre-master-gain `reverb_send` and `delay_send`
+  stereo buses in the same pass. It advances the transport once per successful
   block. Output buffers are overwritten without caller-side clearing and must
-  have at least the configured block size and non-overlapping storage. Both
-  return the `ClockExhausted` that silenced the block, if any.
+  have at least the configured block size and non-overlapping storage. It
+  returns the `ClockExhausted` that silenced the block, if any.
   Each changed material finishes its current source cycle before replacement;
   sounding voices retain deadlines. See [scheduler guide](../scheduler/README.mbt.md)
   for entry and identity rules. Multiple staged snapshots coalesce so the

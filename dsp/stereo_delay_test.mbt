@@ -9,17 +9,13 @@ test "StereoDelay impulse response appears at exact sample offset and decays by 
   let delay = @dsp.StereoDelay(@dsp.SampleRate(1000.0), max_delay_seconds=1.0)
   delay.set_delay_samples(10)
   delay.set_feedback(0.5)
-  let left_in = context.make_buffer()
-  let right_in = context.make_buffer()
-  let left_out = context.make_buffer()
-  let right_out = context.make_buffer()
-  left_in.set(0, 1.0)
-  right_in.set(0, 0.8)
-  delay.process(
-    context,
-    input=@dsp.StereoBuffer(left=left_in, right=right_in),
-    output=@dsp.StereoBuffer(left=left_out, right=right_out),
-  )
+  let input = context.make_stereo_buffer()
+  let output = context.make_stereo_buffer()
+  let left_out = output.left()
+  let right_out = output.right()
+  input.left().set(0, 1.0)
+  input.right().set(0, 0.8)
+  delay.process(context, input~, output~)
   // Wet-only: sample 0 is silent, first echo at sample 10, repeats at 20, 30...
   for i in 0..<10 {
     assert_eq(left_out.get(i).to_double(), 0.0)
@@ -42,26 +38,16 @@ test "StereoDelay reset clears audible echo tail" {
   let delay = @dsp.StereoDelay(@dsp.SampleRate(1000.0), max_delay_seconds=1.0)
   delay.set_delay_samples(10)
   delay.set_feedback(0.7)
-  let left_in = context.make_buffer()
-  let right_in = context.make_buffer()
-  let left_out = context.make_buffer()
-  let right_out = context.make_buffer()
-  left_in.set(0, 1.0)
-  right_in.set(0, 1.0)
-  delay.process(
-    context,
-    input=@dsp.StereoBuffer(left=left_in, right=right_in),
-    output=@dsp.StereoBuffer(left=left_out, right=right_out),
-  )
+  let input = context.make_stereo_buffer()
+  let output = context.make_stereo_buffer()
+  let left_out = output.left()
+  let right_out = output.right()
+  input.fill(1.0)
+  delay.process(context, input~, output~)
   assert_true(left_out.get(10).to_double() > 0.9)
   delay.reset()
-  left_in.fill(0.0)
-  right_in.fill(0.0)
-  delay.process(
-    context,
-    input=@dsp.StereoBuffer(left=left_in, right=right_in),
-    output=@dsp.StereoBuffer(left=left_out, right=right_out),
-  )
+  input.fill(0.0)
+  delay.process(context, input~, output~)
   for i in 0..<16 {
     assert_eq(left_out.get(i).to_double(), 0.0)
     assert_eq(right_out.get(i).to_double(), 0.0)
@@ -112,20 +98,16 @@ test "StereoDelay::process sanitizes non-finite input and resets delay state" {
   let delay = @dsp.StereoDelay(@dsp.SampleRate(1000.0), max_delay_seconds=0.1)
   delay.set_delay_samples(2)
   delay.set_feedback(0.5)
-  let in_l = @dsp.AudioBuffer::filled(4)
-  let in_r = @dsp.AudioBuffer::filled(4)
-  let out_l = @dsp.AudioBuffer::filled(4)
-  let out_r = @dsp.AudioBuffer::filled(4)
+  let input = ctx.make_stereo_buffer()
+  let output = ctx.make_stereo_buffer()
+  let out_l = output.left()
+  let out_r = output.right()
   // Prime with an impulse at sample 0, then inject NaN at sample 1.
-  in_l.set(0, 1.0)
-  in_r.set(0, 1.0)
-  in_l.set(1, Float::from_double(@double.not_a_number))
-  in_r.set(1, Float::from_double(@double.infinity))
-  delay.process(
-    ctx,
-    input=@dsp.StereoBuffer(left=in_l, right=in_r),
-    output=@dsp.StereoBuffer(left=out_l, right=out_r),
-  )
+  input.left().set(0, 1.0)
+  input.right().set(0, 1.0)
+  input.left().set(1, Float::from_double(@double.not_a_number))
+  input.right().set(1, Float::from_double(@double.infinity))
+  delay.process(ctx, input~, output~)
   for i in 0..<4 {
     assert_true(@dsp.is_finite(out_l.get(i).to_double()))
     assert_true(@dsp.is_finite(out_r.get(i).to_double()))
