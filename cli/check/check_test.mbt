@@ -309,3 +309,47 @@ test "check reports detailed expansion limit diagnostics in text and JSON" {
     smsg.contains("section \"a\""),
   )
 }
+
+///|
+test "check reports offending let layer in text and json for time-precision refusals" {
+  let source =
+    #|let beat = s("bd ~ sd ~");
+    #|let melody = note("C4/1000000000/1000000000");
+    #|song(
+    #|  section("glitch_bloom", 8, beat + melody),
+    #|  part("p1", "glitch_bloom")
+    #|)
+  let verdict = live(source)
+  guard verdict is Refused(Unready(OverLimit(PatternExpansion(detail)))) else {
+    fail("expected PatternExpansion refusal")
+  }
+  assert_eq(detail.metric, Magnitude)
+  assert_eq(detail.section, Some("glitch_bloom"))
+  assert_eq(detail.layer, Some("melody"))
+  let report : @check.Report = { sample_rate: 48000, block_size: 128, verdict, }
+  let text = report.to_text(path="bloom.mini")
+  assert_true(
+    text.contains(
+      "bloom.mini: section \"glitch_bloom\" (layer \"melody\") exceeds the query expansion limit (time precision: ",
+    ),
+  )
+  let json = report.to_json(path="bloom.mini")
+  assert_true(
+    json
+    is {
+      "accepted": False,
+      "stage": "draft",
+      "problem": {
+        "kind": "over-limit",
+        "limit": "pattern-expansion",
+        "metric": "magnitude",
+        "section": "glitch_bloom",
+        "layer": "melody",
+        "message": String(msg),
+        ..
+      },
+      ..
+    } &&
+    msg.contains("layer \"melody\""),
+  )
+}

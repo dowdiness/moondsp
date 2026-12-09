@@ -393,3 +393,50 @@ pub fn[A] PatternDoc::query_cost(
     magnitude: cost.magnitude,
   }
 }
+
+///|
+/// Which query-cost dimension to attribute to a sub-document.
+#derive(Eq, Debug)
+pub(all) enum QueryCostMetric {
+  Events
+  Work
+  Depth
+  Magnitude
+}
+
+///|
+pub extend QueryCostMetric with Eq::{equal, not_equal}
+
+///|
+pub extend QueryCostMetric with Debug::{to_repr}
+
+///|
+/// The dominant contributor to one `QueryCost` dimension of a `PatternDoc`:
+/// either a referenced definition (by its reference node ID) or a 1-based
+/// member index within an unnamed `Stack` (with that stack's node ID).
+#derive(Eq, Debug)
+pub(all) enum CostCulprit {
+  Reference(@identity.PatternNodeId)
+  StackBranch(@identity.PatternNodeId, Int32)
+}
+
+///|
+pub extend CostCulprit with Eq::{equal, not_equal}
+
+///|
+pub extend CostCulprit with Debug::{to_repr}
+
+///|
+fn NodeCost::metric_value(
+  self : NodeCost,
+  metric : QueryCostMetric,
+  width : Double,
+  from_cycle_start : Bool,
+) -> Double {
+  match metric {
+    Events => self.events.at(width, from_cycle_start)
+    Work => self.work.at(width, from_cycle_start)
+    Depth => self.depth.to_double()
+    Magnitude => self.magnitude
+  }
+}

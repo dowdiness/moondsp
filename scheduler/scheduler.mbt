@@ -213,6 +213,93 @@ fn PatternScheduler::record_delay_change(
 }
 
 ///|
+/// Closed span-gating policy for a note that will sound.
+/// `Skip` is excluded by construction so downstream release resolution
+/// handles only playable notes.
+priv enum SpanGate {
+  Full
+  Scaled(@voice_runtime.OpenUnitRatio)
+}
+
+///|
+/// Closed note-release policy parsed once from `GateRatio` and `Hold` at
+/// note-on.
+priv enum GatePolicy {
+  Skip
+  Play(SpanGate)
+}
+
+///|
+/// Parse `GateRatio` and `Hold` once at the note-on boundary.
+/// Returns `None` when `GateRatio` is present with an out-of-range value.
+fn parse_gate_policy(controls : @pattern.Controls) -> GatePolicy? {
+  let gate_ratio_val = @control.ControlSource::value(controls, GateRatio)
+  if gate_ratio_val.is_absent() {
+    return Some(Play(Full))
+  }
+  let ratio = gate_ratio_val.unwrap_or(1.0)
+  if ratio == 0.0 {
+    if @control.ControlSource::value(controls, Hold).is_absent() {
+      Some(Skip)
+    } else {
+      Some(Play(Full))
+    }
+  } else if ratio == 1.0 {
+    Some(Play(Full))
+  } else {
+    match @voice_runtime.OpenUnitRatio::from_double(ratio) {
+      Some(open) => Some(Play(Scaled(open)))
+      None => None
+    }
+  }
+}
+
+///|
+/// Pure release decision and end-sample calculation for a started note.
+/// Returns `None` when the clock cannot represent the note's onset or release
+/// sample.
+fn resolve_note_release(
+  gate : @moondsp.NoteGate,
+  hold_seconds : Double,
+  whole : @pattern.TimeSpan,
+  span_gate : SpanGate,
+  sample_rate_hz : Double,
+  clock : @transport.Clock,
+) -> @voice_runtime.NoteRelease? {
+  match gate {
+    EventEnd => {
+      guard @transport.reachable(whole.end_) is Some(end_) else { return None }
+      let raw_end = clock.sample_at(end_)
+      match span_gate {
+        Scaled(ratio) => {
+          guard @transport.reachable(whole.begin) is Some(begin) else {
+            return None
+          }
+          let end_sample = @voice_runtime.scaled_gate_end(
+            clock.sample_at(begin),
+            raw_end,
+            ratio,
+          )
+          Some(
+            @voice_runtime.NoteRelease::scaled(end_sample, begin, end_, ratio),
+          )
+        }
+        Full => Some(@voice_runtime.NoteRelease::musical(raw_end, end_))
+      }
+    }
+    AfterSeconds => {
+      guard @transport.reachable(whole.begin) is Some(begin) else {
+        return None
+      }
+      let start = clock.sample_at(begin)
+      let samples = physical_samples(hold_seconds, sample_rate_hz)
+      guard start <= 9223372036854775807L - samples else { return None }
+      Some(@voice_runtime.NoteRelease::fixed(start + samples))
+    }
+  }
+}
+
+///|
 fn PatternScheduler::start_note(
   self : PatternScheduler,
   sourced : @playback.PlaybackSourcedEvent,
@@ -229,6 +316,14 @@ fn PatternScheduler::start_note(
   guard physical_equal(id.owner, self.owner) && id.index < self.pools.length() else {
     self.rejected_notes += 1
     return None
+  }
+  let span_gate = match parse_gate_policy(controls.controls) {
+    Some(Skip) => return None
+    Some(Play(span_gate)) => span_gate
+    None => {
+      self.rejected_notes += 1
+      return None
+    }
   }
   let instrument = id.index
   let pool = self.pools[instrument]
@@ -259,38 +354,19 @@ fn PatternScheduler::start_note(
   }
   let started = self.started
   let handle = started.handle()
-  let gate = started.gate()
-  let mut musical_end = None
-  let end_sample = match gate {
-    EventEnd => {
-      guard @transport.reachable(whole.end_) is Some(end_) else {
-        return Some(@transport.ClockExhausted)
-      }
-      musical_end = Some(end_)
-      self.clock.sample_at(end_)
-    }
-    AfterSeconds => {
-      guard @transport.reachable(whole.begin) is Some(begin) else {
-        return Some(@transport.ClockExhausted)
-      }
-      let start = self.clock.sample_at(begin)
-      let samples = physical_samples(
-        started.seconds(),
-        self.ctx.sample_rate().hz(),
-      )
-      guard start <= 9223372036854775807L - samples else {
-        return Some(@transport.ClockExhausted)
-      }
-      start + samples
-    }
+  let origin = sourced.origin()
+  guard resolve_note_release(
+      started.gate(),
+      started.seconds(),
+      whole,
+      span_gate,
+      self.ctx.sample_rate().hz(),
+      self.clock,
+    )
+    is Some(release) else {
+    return Some(@transport.ClockExhausted)
   }
-  self.active_notes.push_note(
-    instrument~,
-    handle~,
-    origin=sourced.origin(),
-    end_sample~,
-    musical_end?,
-  )
+  self.active_notes.push_note(instrument~, handle~, origin~, release~)
   self.follow_voice(instrument, handle, controls.controls)
   if self.onset_observer is Some(report) && sourced.source() is Some(source) {
     report(sample, source)

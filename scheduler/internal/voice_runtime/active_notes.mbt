@@ -1,11 +1,153 @@
 ///|
 /// Scheduler-owned active voice with its performance-sample gate-off time.
+
+///|
+/// A validated gate ratio strictly inside `(0.0, 1.0)`.
+#valtype
+#derive(Eq, Compare, Debug)
+pub struct OpenUnitRatio {
+  priv value : Double
+}
+
+///|
+pub fn OpenUnitRatio::from_double(value : Double) -> OpenUnitRatio? {
+  if value > 0.0 && value < 1.0 {
+    Some({ value, })
+  } else {
+    None
+  }
+}
+
+///|
+pub fn OpenUnitRatio::value(self : OpenUnitRatio) -> Double {
+  self.value
+}
+
+///|
+let default_open_ratio : OpenUnitRatio = { value: 0.5, }
+
+///|
+/// Scale an event's sample interval `[start, raw_end)` by a validated open-unit
+/// gate ratio in `(0, 1)`, keeping `end_sample` within `[start, raw_end]`.
+pub fn scaled_gate_end(
+  start : Int64,
+  raw_end : Int64,
+  ratio : OpenUnitRatio,
+) -> Int64 {
+  let duration = raw_end - start
+  if duration <= 0L {
+    return start
+  }
+  let scaled = (duration.to_double() * ratio.value()).round().to_int64()
+  let clamped = if scaled < 0L {
+    0L
+  } else if scaled > duration {
+    duration
+  } else {
+    scaled
+  }
+  start + clamped
+}
+
+///|
+/// Unboxed release-schedule tag stored inside `NoteRelease` and `ActiveNote`
+/// so steady-state note-on allocates no per-onset enum payload on the heap.
+#derive(Eq, Debug)
+pub enum ReleaseKind {
+  Fixed
+  MusicalEnd
+  Scaled
+}
+
+///|
+/// Flat value-type release schedule shared between `PatternScheduler` release
+/// resolution and `ActiveNotes`.
+///
+/// Field invariants enforced by constructors:
+/// - `Fixed`: `musical_begin == None`, `musical_end == None`
+/// - `MusicalEnd`: `musical_begin == None`, `musical_end == Some(_)`
+/// - `Scaled`: `musical_begin == Some(_)`, `musical_end == Some(_)`, valid `gate_ratio`
+#valtype
+pub struct NoteRelease {
+  priv kind : ReleaseKind
+  priv end_sample : Int64
+  priv musical_begin : @transport.Reachable?
+  priv musical_end : @transport.Reachable?
+  priv gate_ratio : OpenUnitRatio
+}
+
+///|
+pub fn NoteRelease::fixed(end_sample : Int64) -> NoteRelease {
+  {
+    kind: Fixed,
+    end_sample,
+    musical_begin: None,
+    musical_end: None,
+    gate_ratio: default_open_ratio,
+  }
+}
+
+///|
+pub fn NoteRelease::musical(
+  end_sample : Int64,
+  musical_end : @transport.Reachable,
+) -> NoteRelease {
+  {
+    kind: MusicalEnd,
+    end_sample,
+    musical_begin: None,
+    musical_end: Some(musical_end),
+    gate_ratio: default_open_ratio,
+  }
+}
+
+///|
+pub fn NoteRelease::scaled(
+  end_sample : Int64,
+  musical_begin : @transport.Reachable,
+  musical_end : @transport.Reachable,
+  gate_ratio : OpenUnitRatio,
+) -> NoteRelease {
+  {
+    kind: Scaled,
+    end_sample,
+    musical_begin: Some(musical_begin),
+    musical_end: Some(musical_end),
+    gate_ratio,
+  }
+}
+
+///|
+pub fn NoteRelease::kind(self : NoteRelease) -> ReleaseKind {
+  self.kind
+}
+
+///|
+pub fn NoteRelease::end_sample(self : NoteRelease) -> Int64 {
+  self.end_sample
+}
+
+///|
+pub fn NoteRelease::musical_begin(self : NoteRelease) -> @transport.Reachable? {
+  self.musical_begin
+}
+
+///|
+pub fn NoteRelease::musical_end(self : NoteRelease) -> @transport.Reachable? {
+  self.musical_end
+}
+
+///|
+pub fn NoteRelease::gate_ratio(self : NoteRelease) -> OpenUnitRatio {
+  self.gate_ratio
+}
+
+///|
 priv struct ActiveNote {
   mut instrument : Int32
   mut handle : @voice.VoiceHandle
   mut origin : @model.VoiceOrigin
-  mut end_sample : Int64
-  mut musical_end : @transport.Reachable?
+  mut release : NoteRelease
 }
 
 ///|
@@ -13,10 +155,9 @@ fn ActiveNote::ActiveNote(
   instrument~ : Int32,
   handle~ : @voice.VoiceHandle,
   origin~ : @model.VoiceOrigin,
-  end_sample~ : Int64,
-  musical_end~ : @transport.Reachable?,
+  release~ : NoteRelease,
 ) -> ActiveNote {
-  { instrument, handle, origin, end_sample, musical_end, }
+  { instrument, handle, origin, release, }
 }
 
 ///|
@@ -25,14 +166,12 @@ fn ActiveNote::assign(
   instrument~ : Int32,
   handle~ : @voice.VoiceHandle,
   origin~ : @model.VoiceOrigin,
-  end_sample~ : Int64,
-  musical_end~ : @transport.Reachable?,
+  release~ : NoteRelease,
 ) -> Unit {
   self.instrument = instrument
   self.handle = handle
   self.origin = origin
-  self.end_sample = end_sample
-  self.musical_end = musical_end
+  self.release = release
 }
 
 ///|
@@ -47,7 +186,7 @@ fn ActiveNote::origin(self : ActiveNote) -> @model.VoiceOrigin {
 
 ///|
 fn ActiveNote::expires_at(self : ActiveNote, sample : Int64) -> Bool {
-  self.end_sample <= sample
+  self.release.end_sample <= sample
 }
 
 ///|
@@ -83,35 +222,28 @@ pub fn ActiveNotes::length(self : ActiveNotes) -> Int32 {
 }
 
 ///|
+/// Record an active note with a validated release schedule.
+/// Reuses an existing slot on voice steal or from previously expired notes.
 pub fn ActiveNotes::push_note(
   self : ActiveNotes,
   instrument~ : Int32,
   handle~ : @voice.VoiceHandle,
   origin~ : @model.VoiceOrigin,
-  end_sample~ : Int64,
-  musical_end? : @transport.Reachable,
+  release~ : NoteRelease,
 ) -> Unit {
   // A stolen voice's old endpoint must not retain another record for its slot.
   for i in 0..<self.len {
     let existing = self.notes[i]
     if existing.instrument == instrument &&
       existing.handle.slot() == handle.slot() {
-      existing.assign(instrument~, handle~, origin~, end_sample~, musical_end~)
+      existing.assign(instrument~, handle~, origin~, release~)
       return
     }
   }
   if self.len < self.notes.length() {
-    self.notes[self.len].assign(
-      instrument~,
-      handle~,
-      origin~,
-      end_sample~,
-      musical_end~,
-    )
+    self.notes[self.len].assign(instrument~, handle~, origin~, release~)
   } else {
-    self.notes.push(
-      ActiveNote(instrument~, handle~, origin~, end_sample~, musical_end~),
-    )
+    self.notes.push(ActiveNote(instrument~, handle~, origin~, release~))
   }
   self.len += 1
 }
@@ -272,7 +404,7 @@ pub fn[S : @model.VoiceScope] ActiveNotes::select_voices_scope(
 pub fn ActiveNotes::next_end_sample(self : ActiveNotes, limit : Int64) -> Int64 {
   let mut next = limit
   for i in 0..<self.len {
-    let end_sample = self.notes[i].end_sample
+    let end_sample = self.notes[i].release.end_sample
     if end_sample < next {
       next = end_sample
     }
@@ -287,8 +419,26 @@ pub fn ActiveNotes::retime(
 ) -> Unit {
   for i in 0..<self.len {
     let note = self.notes[i]
-    if note.musical_end is Some(end_) {
-      note.end_sample = convert(end_)
+    match note.release.kind {
+      Fixed => ()
+      MusicalEnd =>
+        if note.release.musical_end is Some(end_) {
+          note.release = NoteRelease::musical(convert(end_), end_)
+        }
+      Scaled =>
+        if note.release.musical_begin is Some(begin) &&
+          note.release.musical_end is Some(end_) {
+          note.release = NoteRelease::scaled(
+            scaled_gate_end(
+              convert(begin),
+              convert(end_),
+              note.release.gate_ratio,
+            ),
+            begin,
+            end_,
+            note.release.gate_ratio,
+          )
+        }
     }
   }
 }

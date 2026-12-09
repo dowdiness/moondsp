@@ -77,18 +77,21 @@ fn gen_report() -> @cqc.Generator[Report] {
         measured: Some(512.0),
         limit: 256.0,
         section: None,
+        layer: None,
       }
       let arr_detail : @mini.ExpansionDetail = {
         metric: Work,
         measured: Some(4550.0),
         limit: 3500.0,
         section: Some("aurora"),
+        layer: Some("melody"),
       }
       let overflow_detail : @mini.ExpansionDetail = {
         metric: Magnitude,
         measured: None,
         limit: 1.0e7,
         section: None,
+        layer: None,
       }
       @cqc.elements([
         @mini.SourceLimit::Length,
@@ -255,6 +258,9 @@ test "prop: the JSON report states the verdict in a fixed key order and parses b
                   if detail.section is Some(_) {
                     expected_keys.push("section")
                   }
+                  if detail.layer is Some(_) {
+                    expected_keys.push("layer")
+                  }
                   expected_keys.push("message")
                   keys(p) == expected_keys &&
                   kind == "over-limit" &&
@@ -289,6 +295,7 @@ test "prop: over-limit reports name each limit differently" {
     measured: Some(4000.0),
     limit: 3500.0,
     section: None,
+    layer: None,
   }
   let limits = [
     @mini.SourceLimit::Length,

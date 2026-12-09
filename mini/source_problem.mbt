@@ -18,23 +18,7 @@ pub extend SourceProblem with Debug::{to_repr}
 
 ///|
 /// Which playback query-expansion bound was exceeded.
-#derive(Eq, Debug)
-pub(all) enum ExpansionMetric {
-  /// Events a block query can return.
-  Events
-  /// Counted query work per audio block.
-  Work
-  /// Nested query call depth.
-  Depth
-  /// Exact-time denominator or scale growth.
-  Magnitude
-}
-
-///|
-pub extend ExpansionMetric with Eq::{equal, not_equal}
-
-///|
-pub extend ExpansionMetric with Debug::{to_repr}
+pub type ExpansionMetric = @pattern.QueryCostMetric
 
 ///|
 /// What exceeded a playback query expansion limit, and by how much.
@@ -48,6 +32,8 @@ pub(all) struct ExpansionDetail {
   limit : Double
   /// The song section that triggered the refusal, when known.
   section : String?
+  /// The offending `let` layer name (or `#N` for an unnamed stack branch), when known.
+  layer : String?
 }
 
 ///|
@@ -83,8 +69,8 @@ pub extend SourceLimit with Eq::{equal, not_equal}
 pub extend SourceLimit with Debug::{to_repr}
 
 ///|
-fn ExpansionMetric::label(self : ExpansionMetric) -> String {
-  match self {
+fn expansion_metric_label(metric : @pattern.QueryCostMetric) -> String {
+  match metric {
     Events => "events"
     Work => "work"
     Depth => "query depth"
@@ -125,11 +111,22 @@ fn format_expansion_message(
   subject : String,
   detail : ExpansionDetail,
 ) -> String {
-  let target = match detail.section {
-    Some(section) => "section \"\{section}\""
-    None => subject
+  let layer_label = match detail.layer {
+    Some(layer) =>
+      if layer.has_prefix("#") {
+        Some("layer \{layer}")
+      } else {
+        Some("layer \"\{layer}\"")
+      }
+    None => None
   }
-  let metric = detail.metric.label()
+  let target = match (detail.section, layer_label) {
+    (Some(section), Some(layer)) => "section \"\{section}\" (\{layer})"
+    (Some(section), None) => "section \"\{section}\""
+    (None, Some(layer)) => layer
+    (None, None) => subject
+  }
+  let metric = expansion_metric_label(detail.metric)
   let limit_text = format_bound_number(detail.limit)
   let detail_text = match detail.measured {
     Some(measured) => {

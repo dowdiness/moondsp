@@ -1010,15 +1010,14 @@ Current semantics:
   templates bind only the voice frame and their envelopes' gates, and retain
   their authored filter shape.
 - Quoted Mini notation lowers `~` to a silent sequence member: it emits no event
-  but still occupies one equal subdivision of its containing layer. `Pat::gate`
-  shortens each discrete event's `whole` and `part` spans to a rational
-  `0..1` fraction while preserving onset and pattern period. Gate factors with
-  a denominator above one billion are rounded to the nearest billionth before
-  event arithmetic so later-cycle endpoints remain representable in the
-  `Int64` rational timeline. The scheduler therefore closes the gate at that
-  musical endpoint, and tempo edits retime the remaining deadline. An explicit
-  `.hold(s)` remains a physical-duration envelope override and does not use the
-  event-derived gate endpoint.
+  but still occupies one equal subdivision of its containing layer. `.gate(n)`
+  attaches a `GateRatio` control (`0..1`) without mutating rational `TimeSpan`
+  boundaries or inflating rational denominators. At note-on, the scheduler
+  skips the note when `GateRatio == 0.0` (unless an explicit `.hold(s)`
+  overrides) and scales the event's `end_sample` by `GateRatio` (retaining
+  tempo-following retiming on live BPM edits). An explicit `.hold(s)` remains a
+  physical-duration envelope override and does not use the event-derived gate
+  endpoint.
 - Phase 6 incremental authoring adds a snapshot-swap layer over the same
   block-processing loop. `queue_playback_snapshot`
   stages a lowered `PlaybackSnapshot` without changing playback immediately;

@@ -38,7 +38,7 @@ streams, situated between text notation and audio-rate scheduling:
 | **Musical Time** | `TimeSpan`, `TimeTransform` (over `@time.Rational`) | `TimeSpan::duration`, `TimeSpan::contains`, `TimeSpan::intersect`, `TimeSpan::shift`, `TimeTransform::apply` |
 | **Core Query & Events** | `Pat[A]`, `Event[A]` | `Pat::pure`, `Pat::silence`, `Pat::from_query`, `Pat::query`, `Pat::same_content`, `Event::shift` |
 | **Combinators** | `sequence`, `stack`, `controls`, `+` | `sequence`, `stack`, `controls`, `Pat::entries`, `Pat::material`, `Pat::select_control` |
-| **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::gate`, `Pat::jux`, `Pat::filter_map` |
+| **Time Transforms** | `Pat[A]` methods | `Pat::fast`, `Pat::slow`, `Pat::rev`, `Pat::euclid`, `Pat::degrade_by`, `every`, `Pat::jux`, `Pat::filter_map` |
 | **Control Helpers** | `ControlMap`, helper functions | `control`, `s_gain`, `s_cutoff`, `s_pan`, `ControlMap::get`, `ControlMap::set`, `ControlMap::merge` |
 | **Document & Identity** | `PatternDoc`, `UntrackedPatternSnapshot`, `PatternLoweringCache` | `PatternDoc::atom`, `PatternDoc::pure`, `PatternDoc::sequence`, `PatternDoc::stack`, `PatternDoc::lower`, `PatternDoc::lower_with_cache`, `UntrackedPatternSnapshot::query` |
 | **Tracked material** | `TrackedPatternSnapshot`, `EventWithOrigin`, `EventOrigin`, `ResolvedReference` | `PatternDoc::atom`, `PatternDoc::control_atom`, `PatternDoc::reference_with_binding`, `PatternDoc::lower_tracked` |
@@ -196,7 +196,7 @@ The main time operations are:
 
 Each parameter is a type that holds only meaningful values: `TimeScale` (a
 positive factor), `EuclidRhythm` (at least one pulse and one step),
-`Probability`, `CycleCount` (positive), `GateFraction` and `WeightedSlots`.
+`Probability`, `CycleCount` (positive), and `WeightedSlots`.
 Their `new` returns `None` for any other value, so callers decide once, where
 the value enters, what an invalid one means:
 

@@ -319,8 +319,8 @@ const readinessNoticeTimer = window.setTimeout(() => {
 }, 500);
 scope.own({ dispose: () => clearTimeout(readinessNoticeTimer) });
 
-async function prepareAuthoring(): Promise<void> {
-  let observation: Tools["observation"] | undefined;
+async function loadScoreTools(): Promise<void> {
+  const toolsScope = createScope();
   try {
     const [authoring, player, controls] = await Promise.all([
       import("./authoring"),
@@ -331,22 +331,20 @@ async function prepareAuthoring(): Promise<void> {
     // No await between reading the document and installing its edit listener.
     const draft = new authoring.Draft(view.state.doc.toString());
     const playback = new player.Player(engine, { draft }, renderPlayback);
-    observation = scope.own(mountPlaybackObservation(view, draft, engine, dom.page.document, error => {
+    const observation = toolsScope.own(mountPlaybackObservation(view, draft, engine, dom.page.document, error => {
       setLog(`Playback highlighting: ${error instanceof Error ? error.message : String(error)}`, "error");
     }));
     const vocab = authoring.vocabulary();
-    const soundBrowser = scope.own(mountSoundBrowser(
+    const soundBrowser = toolsScope.own(mountSoundBrowser(
       dom.sounds.browser,
       view,
       parseSoundCatalog(vocab),
       new SoundAuditioner("/moonbit_dsp.wasm", text => new authoring.Draft(text)),
     ));
-    const soundsDrawer = scope.own(drawers.mount(dom.sounds.drawer, "sounds-collapsed", {
+    const soundsDrawer = toolsScope.own(drawers.mount(dom.sounds.drawer, "sounds-collapsed", {
       onOpen: () => soundBrowser.refresh(),
       onClose: () => soundBrowser.stopAudition(),
     }));
-    dom.sounds.drawer.toggle.disabled = false;
-    tools = { draft, playback, observation, controls, soundBrowser, soundsDrawer };
     view.dispatch({
       // Adding notation must not move the user's selection to a startup phrase.
       effects: [
@@ -357,11 +355,14 @@ async function prepareAuthoring(): Promise<void> {
         controlsCompartment.reconfigure(controls.patternControlsVisible.of(dom.transport.sourceToggle.getAttribute("aria-pressed") === "true")),
       ],
     });
+    scope.own(toolsScope);
+    dom.sounds.drawer.toggle.disabled = false;
+    tools = { draft, playback, observation, controls, soundBrowser, soundsDrawer };
     setAuthoring("ready");
     refreshEditorChrome();
   } catch (error) {
+    toolsScope.dispose();
     if (disposed) return;
-    observation?.dispose();
     tools = null;
     setAuthoring("failed");
     setLog(`Could not load score tools. Reload to try again. ${error instanceof Error ? error.message : String(error)}`, "error");
@@ -372,7 +373,7 @@ async function prepareAuthoring(): Promise<void> {
 // A task after the first animation frame lets the basic editor paint first.
 let startupTimer: number | undefined;
 const startupFrame = requestAnimationFrame(() => {
-  startupTimer = window.setTimeout(() => { void prepareAuthoring(); }, 0);
+  startupTimer = window.setTimeout(() => { void loadScoreTools(); }, 0);
 });
 scope.own({ dispose: () => { cancelAnimationFrame(startupFrame); clearTimeout(startupTimer); } });
 
@@ -387,4 +388,4 @@ declare global {
 if (import.meta.env.MODE === "e2e") window.__moondspEngine = engine;
 
 // eslint-disable-next-line no-console
-console.info("[moondsp/live] basic editor ready — preparing score tools");
+console.info("[moondsp/live] basic editor ready — loading score tools");

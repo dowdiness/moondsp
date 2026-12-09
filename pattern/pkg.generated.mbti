@@ -101,6 +101,15 @@ pub fn Controls::values(Self) -> ControlMap
 pub impl @control.ControlSource for Controls
 
 #derive(Eq, @debug.Debug)
+pub(all) enum CostCulprit {
+  Reference(@identity.PatternNodeId)
+  StackBranch(@identity.PatternNodeId, Int32)
+}
+pub fn CostCulprit::equal(Self, Self) -> Bool
+pub fn CostCulprit::not_equal(Self, Self) -> Bool
+pub fn CostCulprit::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub struct CycleCount {
   // private fields
 }
@@ -151,13 +160,6 @@ pub fn[A] EventWithOrigin::pattern_node_path(Self[A]) -> PatternNodePath
 pub fn[A] EventWithOrigin::source_frame(Self[A]) -> @identity.SourceFrameId?
 pub fn[A] EventWithOrigin::source_start(Self[A]) -> Double
 
-#derive(Eq, @debug.Debug)
-pub struct GateFraction {
-  // private fields
-}
-pub fn GateFraction::fraction(Self) -> @time.Rational
-pub fn GateFraction::new(@time.Rational) -> Self?
-
 pub struct LoopingPattern[A, O] {
   // private fields
 }
@@ -183,7 +185,6 @@ pub fn[A] Pat::euclid(Self[A], EuclidRhythm) -> Self[A]
 pub fn[A] Pat::fast(Self[A], TimeScale) -> Self[A]
 pub fn[A] Pat::filter_map(Self[A], (A) -> A?) -> Self[A]
 pub fn[A] Pat::from_query((TimeSpan) -> Array[Event[A]]) -> Self[A]
-pub fn[A] Pat::gate(Self[A], GateFraction) -> Self[A]
 pub fn[A : WithControls] Pat::jux(Self[A], (Self[A]) -> Self[A]) -> Self[A]
 pub fn[A] Pat::material(Self[A]) -> Self[A]
 pub fn[A] Pat::pure(A, content? : String) -> Self[A]
@@ -206,12 +207,12 @@ pub fn[A] PatternDoc::changed_at(Self[A]) -> @types.Revision
 pub fn[A] PatternDoc::contains_node(Self[A], @identity.PatternNodeId) -> Bool
 pub fn PatternDoc::continuous(id~ : @identity.PatternNodeId, key~ : @control.Control, f~ : (Double, Bool) -> Double, signature~ : String, period? : Period?, source? : @identity.SourceAtomId?) -> Self[ControlMap]
 pub fn PatternDoc::control_atom(id~ : @identity.PatternNodeId, source_atom? : @identity.SourceAtomId, key~ : @control.Control, value~ : Double) -> Self[ControlMap]
+pub fn[A] PatternDoc::cost_culprit(Self[A], QueryCostMetric, Double, from_cycle_start? : Bool) -> CostCulprit?
 pub fn[A] PatternDoc::degrade_by(Self[A], id~ : @identity.PatternNodeId, p~ : Probability, seed? : Int32) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::euclid(Self[A], id~ : @identity.PatternNodeId, rhythm~ : EuclidRhythm) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::every(Self[A], id~ : @identity.PatternNodeId, n~ : CycleCount, transform~ : TimeTransform) -> Self[A] raise PatternDocError
 pub fn[A] PatternDoc::fast(Self[A], id~ : @identity.PatternNodeId, factor~ : TimeScale) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::filter_map(Self[A], id~ : @identity.PatternNodeId, f~ : (A) -> A?) -> Self[A] raise PatternDocError
-pub fn[A] PatternDoc::gate(Self[A], id~ : @identity.PatternNodeId, factor~ : GateFraction) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::jux(Self[A], id~ : @identity.PatternNodeId, transform~ : TimeTransform) -> Self[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower(Self[A]) -> UntrackedPatternSnapshot[A] raise PatternDocError
 pub fn[A : WithControls] PatternDoc::lower_tracked(Self[A], cache? : PatternLoweringCache[A]) -> TrackedPatternSnapshot[A] raise PatternDocError
@@ -311,6 +312,17 @@ pub struct QueryCost {
   depth : Int32
   magnitude : Double
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QueryCostMetric {
+  Events
+  Work
+  Depth
+  Magnitude
+}
+pub fn QueryCostMetric::equal(Self, Self) -> Bool
+pub fn QueryCostMetric::not_equal(Self, Self) -> Bool
+pub fn QueryCostMetric::to_repr(Self) -> @debug.Repr
 
 pub struct QueryWindow {
   // private fields
