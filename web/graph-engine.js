@@ -8,7 +8,7 @@ export class PatchEngineError extends Error {
   }
 }
 
-const invalidParams = () => new PatchEngineError('INVALID_PATCH', 'Graph parameters must be a record of finite numbers');
+const invalidParams = () => new PatchEngineError('INVALID_PATCH', 'Patch parameters must be a record of finite numbers');
 const snapshotParams = values => {
   if (values === null || typeof values !== 'object' || Array.isArray(values)) throw invalidParams();
   const snapshot = Object.create(null);
@@ -90,13 +90,13 @@ export function Patch(params, build) {
   const invalid = message => new PatchEngineError('INVALID_PATCH', message);
   const index = (reference, kind) => {
     const entry = references.get(reference);
-    if (!entry || (kind && entry.kind !== kind)) throw invalid('Expected a node from this graph');
+    if (!entry || (kind && entry.kind !== kind)) throw invalid('Expected a signal from this patch');
     return entry.index;
   };
   const scalar = value => typeof value === 'object' && value !== null
     ? Object.freeze({ ...value }) : value;
   const add = node => {
-    if (!active) throw invalid('Graph construction has finished');
+    if (!active) throw invalid('Patch construction has finished');
     const reference = Object.freeze({});
     references.set(reference, { index: nodes.length, kind: node.type });
     nodes.push(Object.freeze(node));
@@ -104,7 +104,7 @@ export function Patch(params, build) {
   };
   const builder = Object.freeze({
     param(name) {
-      if (!active) throw invalid('Graph construction has finished');
+      if (!active) throw invalid('Patch construction has finished');
       if (!Object.hasOwn(defaults, name)) throw invalid(`Unknown parameter ${name}`);
       return Object.freeze({ param: name });
     },
@@ -147,7 +147,7 @@ const hostError = (message, cause) => {
   return error;
 };
 
-const closedError = () => new PatchEngineError('ENGINE_CLOSED', 'The graph engine is closed');
+const closedError = () => new PatchEngineError('ENGINE_CLOSED', 'The patch engine is closed');
 
 // Both owners use the same release order, even if a native operation throws.
 const releaseNode = (node, retire) => {
@@ -156,12 +156,12 @@ const releaseNode = (node, retire) => {
   let error = null;
   if (retire) {
     try { node.port.postMessage({ type: 'close' }); }
-    catch (cause) { error ??= hostError('Failed to retire the graph processor', cause); }
+    catch (cause) { error ??= hostError('Failed to retire the patch processor', cause); }
   }
   try { node.disconnect(); }
-  catch (cause) { error ??= hostError('Failed to disconnect the graph output', cause); }
+  catch (cause) { error ??= hostError('Failed to disconnect the patch output', cause); }
   try { node.port.close(); }
-  catch (cause) { error ??= hostError('Failed to close the graph message port', cause); }
+  catch (cause) { error ??= hostError('Failed to close the patch message port', cause); }
   return error;
 };
 
@@ -202,7 +202,7 @@ export async function PatchEngine({
     release();
   };
   const onAbort = () => {
-    const error = new PatchEngineError('ABORTED', 'Graph engine creation was aborted');
+    const error = new PatchEngineError('ABORTED', 'Patch engine creation was aborted');
     error.cause = signal.reason;
     stop(error);
   };
@@ -258,7 +258,7 @@ export async function PatchEngine({
     release();
     if (interruption) throw interruption;
     if (cause instanceof PatchEngineError) throw cause;
-    const error = new PatchEngineError('INITIALIZATION_FAILED', 'Failed to initialize the graph engine');
+    const error = new PatchEngineError('INITIALIZATION_FAILED', 'Failed to initialize the patch engine');
     error.cause = cause;
     throw error;
   } finally {
@@ -361,7 +361,7 @@ function createSession(context, node, closeTimeoutMs) {
       const error = unavailable();
       if (error) throw error;
       if (context.state !== 'suspended') {
-        throw new PatchEngineError('MOUNT_CLOSED', 'Mount graphs before playback or resuming the context');
+        throw new PatchEngineError('MOUNT_CLOSED', 'Mount patches before playback or resuming the context');
       }
       const description = graphDescriptions.get(graph);
       if (!description) {
@@ -370,13 +370,13 @@ function createSession(context, node, closeTimeoutMs) {
       const { handle, bindings } = await request('mount', { graph: description });
       let unmounting = null;
       const command = action => unmounting
-        ? Promise.reject(new PatchEngineError('INVALID_HANDLE', 'The graph has been unmounted'))
+        ? Promise.reject(new PatchEngineError('INVALID_HANDLE', 'The patch has been unmounted'))
         : request('command', { handle, command: action });
       return Object.freeze({
         play() { return command(0); },
         pause() { return command(1); },
         update(changes) {
-          if (unmounting) return Promise.reject(new PatchEngineError('INVALID_HANDLE', 'The graph has been unmounted'));
+          if (unmounting) return Promise.reject(new PatchEngineError('INVALID_HANDLE', 'The patch has been unmounted'));
           const error = unavailable();
           if (error) return Promise.reject(error);
           let commands;
@@ -402,12 +402,12 @@ function createSession(context, node, closeTimeoutMs) {
           await Promise.race([
             closing,
             new Promise((_, reject) => {
-              timer = setTimeout(() => reject(hostError('Graph engine close timed out')), closeTimeoutMs);
+              timer = setTimeout(() => reject(hostError('Patch engine close timed out')), closeTimeoutMs);
             }),
           ]);
         } catch (error) {
           // The context may already have stopped the worklet without an acknowledgement.
-          if (context.state !== 'closed') closeError = hostError('Failed to close the graph engine', error);
+          if (context.state !== 'closed') closeError = hostError('Failed to close the patch engine', error);
         } finally {
           clearTimeout(timer);
           rejectPending(closeError ?? closedError());

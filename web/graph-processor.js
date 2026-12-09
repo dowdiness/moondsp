@@ -100,13 +100,13 @@ class MoonDspGraphProcessor extends AudioWorkletProcessor {
         case 'command':
           if (!Number.isInteger(data.handle) || data.handle <= 0 || data.handle >= 2147483647 ||
               !Number.isInteger(data.command) || data.command < 0 || data.command > 2) {
-            throw Object.assign(new Error('Invalid graph command'), { code: 'INVALID_HANDLE' });
+            throw Object.assign(new Error('Invalid patch command'), { code: 'INVALID_HANDLE' });
           }
           if (!this.wasm.graph_host_command(data.handle, data.command)) throw this.hostError();
           break;
         case 'update':
           if (!Number.isInteger(data.handle) || data.handle <= 0 || data.handle >= 2147483647) {
-            throw Object.assign(new Error('Invalid graph handle'), { code: 'INVALID_HANDLE' });
+            throw Object.assign(new Error('Invalid patch handle'), { code: 'INVALID_HANDLE' });
           }
           value = this.update(data.handle, data.commands);
           break;
