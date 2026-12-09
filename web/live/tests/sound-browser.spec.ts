@@ -37,10 +37,10 @@ function applyEditToDoc(doc: string, sound: string): string {
 
 const TEST_VOCAB = {
   instruments: {
-    default: { name: "triangle", description: "soft triangle tone" },
+    default: { name: "triangle", description: "soft triangle tone", preview: { pitch: "C4", gate: 0.45 } },
     others: [
-      { name: "bass", description: "bass line" },
-      { name: "pad", description: "slow-swelling pad" },
+      { name: "bass", description: "bass line", preview: { pitch: "C2", gate: 0.45 } },
+      { name: "pad", description: "slow-swelling pad", preview: { pitch: "C4", gate: 0.55 } },
     ],
   },
   samples: [
@@ -155,6 +155,11 @@ test("sound-browser-model transitions filter, selection, preview, error, and key
 });
 
 test("sound browser lists voices, samples, and drums, applies .s(), and Undo restores the score", async ({ page }) => {
+  let wasmRequests = 0;
+  await page.route("**/moonbit_dsp.wasm", async route => {
+    wasmRequests++;
+    await route.continue();
+  });
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
 
@@ -221,4 +226,9 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
   await page.locator("#cheat-toggle").click();
   await expect(page.locator("#cheat")).toBeVisible();
   await expect(drawer).toBeHidden();
+
+  // Starting main playback reuses the Wasm module already compiled for sound auditioning.
+  await page.locator("#start").click();
+  await expect(page.locator("#status")).toHaveText("Playing");
+  expect(wasmRequests).toBe(1);
 });
