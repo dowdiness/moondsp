@@ -8,22 +8,6 @@ import {
 // Values
 
 // Errors
-#derive(Eq, @debug.Debug)
-pub(all) suberror GraphCompileError {
-  MissingOutput
-  MultipleOutputs
-  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
-  UnreachableNode(String)
-  InvalidFeedbackEdge(String, String, GraphTopologyInputSlot)
-  WrongChannels(String, Channels, Channels)
-}
-pub fn GraphCompileError::equal(Self, Self) -> Bool
-pub fn GraphCompileError::not_equal(Self, Self) -> Bool
-pub fn GraphCompileError::output(Self, &Logger) -> Unit
-pub fn GraphCompileError::to_repr(Self) -> @debug.Repr
-pub fn GraphCompileError::to_string(Self) -> String
-pub impl Show for GraphCompileError
-
 #derive(@debug.Debug)
 pub(all) suberror HotSwapError {
   NegativeCrossfade(Int32)
@@ -43,6 +27,22 @@ pub fn HotSwapQueueError::output(Self, &Logger) -> Unit
 pub fn HotSwapQueueError::to_repr(Self) -> @debug.Repr
 pub fn HotSwapQueueError::to_string(Self) -> String
 pub impl Show for HotSwapQueueError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror PatchCompileError {
+  MissingOutput
+  MultipleOutputs
+  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
+  UnreachableNode(String)
+  InvalidFeedbackEdge(String, String, GraphTopologyInputSlot)
+  WrongChannels(String, Channels, Channels)
+}
+pub fn PatchCompileError::equal(Self, Self) -> Bool
+pub fn PatchCompileError::not_equal(Self, Self) -> Bool
+pub fn PatchCompileError::output(Self, &Logger) -> Unit
+pub fn PatchCompileError::to_repr(Self) -> @debug.Repr
+pub fn PatchCompileError::to_string(Self) -> String
+pub impl Show for PatchCompileError
 
 // Types and methods
 #derive(Eq, @debug.Debug)

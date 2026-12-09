@@ -20,7 +20,7 @@ fn sample_graph_render(
   context : DspContext,
   blocks : Int32,
 ) -> Array[Double] raise {
-  let graph = @graph.Dsp::compile(controlled(document), context)
+  let graph = @graph.AudioPatch::compile(controlled(document), context)
   let block = graph.left()
   let rendered = []
   for _ in 0..<blocks {
@@ -64,7 +64,7 @@ test "a topology recompile keeps the context's sample store" {
     block_size=4,
     samples=store,
   )
-  let topology = @graph.DspTopologyController::from_document(
+  let topology = @graph.LivePatch::from_document(
     @graph.GraphDocument::of([
       (
         "player",
@@ -80,11 +80,8 @@ test "a topology recompile keeps the context's sample store" {
   let block = topology.left()
   topology.process(context)
   assert_true(block.all(sample => sample == 0.5))
-  topology.queue_topology_edit(
-    @graph.GraphTopologyEdit::Replace(
-      "amp",
-      @graph.DspNode::gain("player", 2.0),
-    ),
+  topology.edit_one(
+    @graph.PatchEdit::Replace("amp", @graph.DspNode::gain("player", 2.0)),
   )
   // Two blocks cross-fade; the third is the recompiled graph alone.
   for _ in 0..<3 {

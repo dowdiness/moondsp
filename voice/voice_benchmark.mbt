@@ -141,7 +141,7 @@ test "bench voice: minimal_voice template compiles + pool accepts" {
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = bench_template(bench_minimal_voice_nodes())
-  ignore(@graph.Dsp::compile(template, ctx))
+  ignore(@graph.AudioPatch::compile(template, ctx))
   ignore(VoicePool(template, ctx))
 }
 
@@ -152,7 +152,7 @@ test "bench voice: fm_voice template compiles + pool accepts" {
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = bench_template(bench_fm_voice_nodes())
-  ignore(@graph.Dsp::compile(template, ctx))
+  ignore(@graph.AudioPatch::compile(template, ctx))
   ignore(VoicePool(template, ctx))
 }
 
@@ -163,13 +163,13 @@ test "bench voice: full_voice template compiles + pool accepts" {
     block_size=BENCH_BLOCK_SIZE,
   )
   let template = bench_template(bench_full_voice_nodes())
-  ignore(@graph.Dsp::compile(template, ctx))
+  ignore(@graph.AudioPatch::compile(template, ctx))
   ignore(VoicePool(template, ctx))
 }
 
 // ---- set_template (compiles every voice's graph) ----
 // WHY: at iteration time the pool already exists and its slots are
-// allocated, so the work is one `Dsp::compile` per voice (32 by default)
+// allocated, so the work is one `AudioPatch::compile` per voice (32 by default)
 // plus the slots' adoption of the new graphs.
 
 ///|

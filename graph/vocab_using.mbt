@@ -4,7 +4,7 @@ pub using @vocab {
   type Channels,
   type GraphParam,
   type GraphTopologyInputSlot,
-  type GraphCompileError,
+  type PatchCompileError,
   type HotSwapQueueError,
   type HotSwapError,
 }

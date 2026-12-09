@@ -415,21 +415,28 @@ fn samples_identical(a : Array[Double], b : Array[Double]) -> Bool {
 ///|
 /// Compile a mono graph, abort on failure. Generators produce valid graphs,
 /// so compilation failure indicates a generator bug, not expected rejection.
-fn compile_mono(document : @graph.GraphDocument) -> @graph.Dsp[Ctl] {
+fn compile_mono(document : @graph.GraphDocument) -> @graph.AudioPatch[Ctl] {
   let context = prop_context()
-  try! @graph.Dsp::compile(controlled(document), context, channels=Mono)
+  try! @graph.AudioPatch::compile(controlled(document), context, channels=Mono)
 }
 
 ///|
 /// Compile a stereo graph, abort on failure.
-fn compile_stereo(document : @graph.GraphDocument) -> @graph.Dsp[Ctl] {
+fn compile_stereo(document : @graph.GraphDocument) -> @graph.AudioPatch[Ctl] {
   let context = prop_context()
-  try! @graph.Dsp::compile(controlled(document), context, channels=Stereo)
+  try! @graph.AudioPatch::compile(
+    controlled(document),
+    context,
+    channels=Stereo,
+  )
 }
 
 ///|
 /// Process a mono compiled graph for N blocks, return all samples.
-fn run_mono(compiled : @graph.Dsp[Ctl], num_blocks : Int32) -> Array[Double] {
+fn run_mono(
+  compiled : @graph.AudioPatch[Ctl],
+  num_blocks : Int32,
+) -> Array[Double] {
   let context = prop_context()
   let output = compiled.left()
   let samples : Array[Double] = Array(capacity=num_blocks * PROP_BLOCK_SIZE)
@@ -445,7 +452,7 @@ fn run_mono(compiled : @graph.Dsp[Ctl], num_blocks : Int32) -> Array[Double] {
 ///|
 /// Process a stereo compiled graph for N blocks, return (left, right) samples.
 fn run_stereo(
-  compiled : @graph.Dsp[Ctl],
+  compiled : @graph.AudioPatch[Ctl],
   num_blocks : Int32,
 ) -> (Array[Double], Array[Double]) {
   let context = prop_context()
@@ -503,10 +510,16 @@ test "prop: mono ADSR graph — compile twice, process identically" {
     fn(seed : Int32) {
       let document = gen_adsr_graph(seed)
       let context = prop_context()
-      let compiled_a = try! @graph.Dsp::compile(controlled(document), context)
-      let compiled_b = try! @graph.Dsp::compile(controlled(document), context)
-      if compiled_a.set(Ctl::Gate("env"), 1.0) is Some(_) ||
-        compiled_b.set(Ctl::Gate("env"), 1.0) is Some(_) {
+      let compiled_a = try! @graph.AudioPatch::compile(
+        controlled(document),
+        context,
+      )
+      let compiled_b = try! @graph.AudioPatch::compile(
+        controlled(document),
+        context,
+      )
+      if !(compiled_a.set(Ctl::Gate("env"), 1.0) is Applied) ||
+        compiled_b.set(Ctl::Gate("env"), 1.0) != Applied {
         return false
       }
       let out_a = compiled_a.left()
@@ -521,8 +534,8 @@ test "prop: mono ADSR graph — compile twice, process identically" {
       } nobreak {
         same
       }
-      if compiled_a.set(Ctl::Gate("env"), 0.0) is Some(_) ||
-        compiled_b.set(Ctl::Gate("env"), 0.0) is Some(_) {
+      if !(compiled_a.set(Ctl::Gate("env"), 0.0) is Applied) ||
+        compiled_b.set(Ctl::Gate("env"), 0.0) != Applied {
         return false
       }
       let release_identical = for
@@ -584,8 +597,14 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       let s = prop_seed(seed)
       let document = gen_mono_feedback_graph(s)
       let context = prop_context()
-      let compiled_a = try! @graph.Dsp::compile(controlled(document), context)
-      let compiled_b = try! @graph.Dsp::compile(controlled(document), context)
+      let compiled_a = try! @graph.AudioPatch::compile(
+        controlled(document),
+        context,
+      )
+      let compiled_b = try! @graph.AudioPatch::compile(
+        controlled(document),
+        context,
+      )
       let new_gain = 0.05 + (s / 13 % 18).to_double() * 0.05
       let out_a = compiled_a.left()
       let out_b = compiled_b.left()
@@ -595,10 +614,10 @@ test "prop: mono feedback cycle — runtime retune is deterministic" {
       if !buffers_identical(out_a, out_b, PROP_BLOCK_SIZE) {
         return false
       }
-      if compiled_a.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Some(_) ||
-        compiled_b.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Some(_) {
+      if compiled_a.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain) !=
+        Applied ||
+        compiled_b.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain) !=
+        Applied {
         return false
       }
       compiled_a.process(context)
@@ -644,12 +663,18 @@ test "prop: runtime param update is deterministic across compilations" {
         ("out", @graph.DspNode::output("gain")),
       ])
       let context = prop_context()
-      let compiled_a = try! @graph.Dsp::compile(controlled(document), context)
-      let compiled_b = try! @graph.Dsp::compile(controlled(document), context)
-      if compiled_a.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Some(_) ||
-        compiled_b.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain)
-        is Some(_) {
+      let compiled_a = try! @graph.AudioPatch::compile(
+        controlled(document),
+        context,
+      )
+      let compiled_b = try! @graph.AudioPatch::compile(
+        controlled(document),
+        context,
+      )
+      if compiled_a.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain) !=
+        Applied ||
+        compiled_b.set(Ctl::Param("gain", @graph.GraphParam::Amount), new_gain) !=
+        Applied {
         return false
       }
       compiled_a.process(context)
@@ -689,16 +714,22 @@ test "prop: runtime control variants are deterministic" {
             ),
             ("out", @graph.DspNode::output("filter")),
           ])
-          let ca = try! @graph.Dsp::compile(controlled(document), context)
-          let cb = try! @graph.Dsp::compile(controlled(document), context)
+          let ca = try! @graph.AudioPatch::compile(
+            controlled(document),
+            context,
+          )
+          let cb = try! @graph.AudioPatch::compile(
+            controlled(document),
+            context,
+          )
           ca.process(context)
           cb.process(context)
-          if ca.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff)
-            is Some(_) ||
-            cb.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff)
-            is Some(_) ||
-            ca.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) is Some(_) ||
-            cb.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) is Some(_) {
+          if ca.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff) !=
+            Applied ||
+            cb.set(Ctl::Param("filter", @graph.GraphParam::Cutoff), new_cutoff) !=
+            Applied ||
+            ca.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) != Applied ||
+            cb.set(Ctl::Param("filter", @graph.GraphParam::Q), new_q) != Applied {
             return false
           }
           ca.process(context)
@@ -723,20 +754,26 @@ test "prop: runtime control variants are deterministic" {
             ),
             ("out", @graph.DspNode::output("delay")),
           ])
-          let ca = try! @graph.Dsp::compile(controlled(document), context)
-          let cb = try! @graph.Dsp::compile(controlled(document), context)
+          let ca = try! @graph.AudioPatch::compile(
+            controlled(document),
+            context,
+          )
+          let cb = try! @graph.AudioPatch::compile(
+            controlled(document),
+            context,
+          )
           ca.process(context)
           cb.process(context)
           if ca.set(
               Ctl::Param("delay", @graph.GraphParam::DelayTime),
               new_delay.to_double() / PROP_SAMPLE_RATE,
-            )
-            is Some(_) ||
+            ) !=
+            Applied ||
             cb.set(
               Ctl::Param("delay", @graph.GraphParam::DelayTime),
               new_delay.to_double() / PROP_SAMPLE_RATE,
-            )
-            is Some(_) {
+            ) !=
+            Applied {
             return false
           }
           ca.process(context)
@@ -755,10 +792,16 @@ test "prop: runtime control variants are deterministic" {
             ("mul", @graph.DspNode::mul("env", "osc")),
             ("out", @graph.DspNode::output("mul")),
           ])
-          let ca = try! @graph.Dsp::compile(controlled(document), context)
-          let cb = try! @graph.Dsp::compile(controlled(document), context)
-          if ca.set(Ctl::Gate("env"), 1.0) is Some(_) ||
-            cb.set(Ctl::Gate("env"), 1.0) is Some(_) {
+          let ca = try! @graph.AudioPatch::compile(
+            controlled(document),
+            context,
+          )
+          let cb = try! @graph.AudioPatch::compile(
+            controlled(document),
+            context,
+          )
+          if !(ca.set(Ctl::Gate("env"), 1.0) is Applied) ||
+            cb.set(Ctl::Gate("env"), 1.0) != Applied {
             return false
           }
           ca.process(context)
@@ -766,8 +809,8 @@ test "prop: runtime control variants are deterministic" {
           if !buffers_identical(ca.left(), cb.left(), PROP_BLOCK_SIZE) {
             return false
           }
-          if ca.set(Ctl::Gate("env"), 0.0) is Some(_) ||
-            cb.set(Ctl::Gate("env"), 0.0) is Some(_) {
+          if !(ca.set(Ctl::Gate("env"), 0.0) is Applied) ||
+            cb.set(Ctl::Gate("env"), 0.0) != Applied {
             return false
           }
           ca.process(context)
@@ -944,14 +987,18 @@ test "graph generators compile at signed seed boundaries and topology variants" 
         gen_mono_graph, gen_binary_graph, gen_adsr_graph, gen_mono_feedback_graph,
       ] {
       ignore(
-        @graph.Dsp::compile(controlled(generate(seed)), context, channels=Mono),
+        @graph.AudioPatch::compile(
+          controlled(generate(seed)),
+          context,
+          channels=Mono,
+        ),
       ) catch {
         error => fail("mono seed \{seed}: \{error}")
       }
     }
     for generate in [gen_stereo_graph, gen_stereo_feedback_graph] {
       ignore(
-        @graph.Dsp::compile(
+        @graph.AudioPatch::compile(
           controlled(generate(seed)),
           context,
           channels=Stereo,

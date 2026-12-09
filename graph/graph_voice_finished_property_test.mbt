@@ -81,12 +81,12 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
   let lengths = [64, 64, 1 + gen.next(63)]
   let gates = Array::makei(2, _ => finished_gate(gen, lengths.length()))
   let document = finished_document(gen, gates)
-  let dsp = @graph.Dsp::compile(controlled(document), ctx)
+  let dsp = @graph.AudioPatch::compile(controlled(document), ctx)
   let blocks = ctx.shorter_blocks()
   let quiet = [0.0, 0.00005, -0.00005, 0.0001, -0.0001, 0.0002, -0.0002, 0.8]
   for block, length in lengths {
     let level = if block == 1 { 0.8 } else { quiet[gen.next(quiet.length())] }
-    guard dsp.set(Ctl::Param("level", Value), level) is None else {
+    guard dsp.set(Ctl::Param("level", Value), level) is Applied else {
       return false
     }
     for index, gate in gates {
@@ -98,7 +98,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
         None
       }
       if open is Some(value) {
-        guard dsp.set(Ctl::Gate("env\{index}"), value) is None else {
+        guard dsp.set(Ctl::Gate("env\{index}"), value) is Applied else {
           return false
         }
       }
@@ -109,7 +109,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
       .iter()
       .all(sample => sample.abs() <= 0.0001)
     let idle = gates.iter().all(gate => gate.idle_after(block))
-    guard dsp.is_voice_finished() == (idle && silent) else { return false }
+    guard dsp.has_finished() == (idle && silent) else { return false }
   }
   true
 }

@@ -88,8 +88,8 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let template = restart_template()
-  let restarted = @graph.Dsp::compile(template, ctx)
-  let model = @graph.Dsp::compile(template, ctx)
+  let restarted = @graph.AudioPatch::compile(template, ctx)
+  let model = @graph.AudioPatch::compile(template, ctx)
   let cells = [template.cell("level").unwrap(), template.cell("pan").unwrap()]
   let out = restarted.left()
   let expected = model.left()
@@ -102,18 +102,18 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     restarted.process(ctx)
     model.process(ctx)
   }
-  let batch = @graph.ControlBatch(4)
+  let batch = @graph.ControlUpdate(4)
   for _ in 0..<(1 + gen.next(4)) {
     let key = gen.next(5)
-    batch.push(template.slot(key).unwrap(), restart_value(gen, key))
+    batch.set(template.slot(key).unwrap(), restart_value(gen, key))
   }
-  let refused = model.check_all(batch)
+  let refused = model.check(batch)
   match (restarted.restart(batch), refused) {
-    (None, None) => {
-      model.reset_runtime_state()
-      guard model.set_all(batch) is None else { return false }
+    (Applied, Applied) => {
+      model.reset()
+      guard model.apply(batch) is Applied else { return false }
     }
-    (Some(error), Some(wanted)) =>
+    (error, wanted) if !(error is Applied) && !(wanted is Applied) =>
       if error != wanted || restarted.last_rejection() != model.last_rejection() {
         return false
       }
@@ -208,7 +208,7 @@ fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
     error => return wanted == Some(error)
   }
   guard wanted is None && template.cell("c") is None else { return false }
-  let dsp = @graph.Dsp::compile(template, ctx)
+  let dsp = @graph.AudioPatch::compile(template, ctx)
   let cells = []
   for name, range in firsts {
     guard template.cell(name) is Some(cell) &&
@@ -305,11 +305,11 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let (template, specs, keyed) = cell_model_case(gen)
-  let dsp = @graph.Dsp::compile(template, ctx)
+  let dsp = @graph.AudioPatch::compile(template, ctx)
   let refs = specs.map(spec => template.cell(spec.0).unwrap())
   let model = specs.map(spec => spec.3)
   let refusal = (key : Int32, value : Double, entry : Int32?) => {
-    let mut found : @graph.GraphRejection[Int32]? = None
+    let mut found : @graph.PatchRejection[Int32]? = None
     for target in keyed {
       guard target.0 == key && found is None else { continue }
       match target.1 {
@@ -348,7 +348,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
       bound.push(target.0)
     }
   }
-  let batch = @graph.ControlBatch(4)
+  let batch = @graph.ControlUpdate(4)
   for _ in 0..<(1 + gen.next(12)) {
     match gen.next(5) {
       0 => {
@@ -357,10 +357,10 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         let wanted = if bound.contains(key) {
           refusal(key, value, None)
         } else {
-          Some(@graph.GraphRejection::UnknownKey(key, entry=None))
+          Some(@graph.PatchRejection::UnknownKey(key, entry=None))
         }
         let result = dsp.set(key, value)
-        guard (result is None) == (wanted is None) else { return false }
+        guard (result is Applied) == (wanted is None) else { return false }
         if wanted is None {
           apply(key, value)
         } else {
@@ -375,29 +375,29 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
           let key = bound[gen.next(bound.length())]
           (key, draw(key))
         })
-        let mut wanted : (Int32, @graph.GraphRejection[Int32])? = None
+        let mut wanted : (Int32, @graph.PatchRejection[Int32])? = None
         for index, write in writes {
-          batch.push(template.slot(write.0).unwrap(), write.1)
+          batch.set(template.slot(write.0).unwrap(), write.1)
           if wanted is None &&
             refusal(write.0, write.1, Some(index)) is Some(rejection) {
             wanted = Some((index, rejection))
           }
         }
         let result = match op {
-          1 => dsp.set_all(batch)
-          2 => dsp.check_all(batch)
+          1 => dsp.apply(batch)
+          2 => dsp.check(batch)
           _ => dsp.restart(batch)
         }
         match wanted {
           Some((index, rejection)) => {
-            guard result is Some(_) &&
+            guard !(result is Applied) &&
               dsp.last_rejection() == Some(rejection) &&
               dsp.refused_entry() == Some(index) else {
               return false
             }
           }
           None => {
-            guard result is None else { return false }
+            guard result is Applied else { return false }
             if op == 3 {
               for index, spec in specs {
                 model[index] = spec.3
@@ -412,7 +412,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         }
       }
       _ => {
-        dsp.reset_runtime_state()
+        dsp.reset()
         for index, spec in specs {
           model[index] = spec.3
         }

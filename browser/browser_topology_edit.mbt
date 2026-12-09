@@ -16,7 +16,7 @@ fn topo_edit_inserted_name() -> String {
 ///|
 /// The topology proof controller, its level slot resolved once.
 priv struct TopologyProof {
-  topology : @moondsp.DspTopologyController[String]
+  topology : @moondsp.LivePatch[String]
   level : @moondsp.ControlSlot
 }
 
@@ -24,7 +24,7 @@ priv struct TopologyProof {
 let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let topology = @moondsp.DspTopologyController::from_document(
+  let topology = @moondsp.LivePatch::from_document(
     try! @moondsp.GraphDocument::of([
       ("level", @moondsp.DspNode::constant(BROWSER_COMPILED_DEFAULT_GAIN)),
       ("out", @moondsp.DspNode::output("level")),
@@ -40,7 +40,7 @@ let compiled_topology_edit : GraphSlot[TopologyProof] = GraphSlot(compile=fn(
 
 ///|
 /// Initialize the browser proof graph that runs through
-/// `DspTopologyController`.
+/// `LivePatch`.
 #export_name("init_compiled_topology_edit_graph")
 pub fn init_compiled_topology_edit_graph(
   sample_rate : Double,
@@ -77,15 +77,12 @@ pub fn queue_compiled_topology_edit() -> Bool {
   topo_edit_insertions.val += 1
   let inserted = topo_edit_inserted_name()
   try
-    topology.queue_topology_edits([
-      @moondsp.GraphTopologyEdit::Insert(
+    topology.edit([
+      @moondsp.PatchEdit::Add(
         inserted,
         @moondsp.DspNode::gain("level", BROWSER_TOPOLOGY_EDIT_INSERTED_GAIN),
       ),
-      @moondsp.GraphTopologyEdit::Replace(
-        "out",
-        @moondsp.DspNode::output(inserted),
-      ),
+      @moondsp.PatchEdit::Replace("out", @moondsp.DspNode::output(inserted)),
     ])
   catch {
     error =>
@@ -115,9 +112,7 @@ pub fn queue_compiled_topology_delete_edit() -> Bool {
     )
   }
   try
-    topology.queue_topology_edit(
-      @moondsp.GraphTopologyEdit::Delete(topo_edit_inserted_name()),
-    )
+    topology.edit_one(@moondsp.PatchEdit::Remove(topo_edit_inserted_name()))
   catch {
     error =>
       set_browser_topology_queue_error("compiled_topology_delete.queue", error)
@@ -144,7 +139,7 @@ pub fn set_compiled_topology_edit_gain(gain : Double) -> Bool {
 
 ///|
 /// Run one render quantum through the browser proof
-/// `DspTopologyController` graph.
+/// `LivePatch` graph.
 #export_name("process_compiled_topology_edit_block")
 pub fn process_compiled_topology_edit_block(
   sample_rate : Double,
@@ -160,7 +155,7 @@ pub fn process_compiled_topology_edit_block(
   }
   let proof = compiled_topology_edit.graph_val()
   let topology = proof.topology
-  if topology.write(proof.level, topo_edit_gain.val) is Some(_) {
+  if !(topology.set_slot(proof.level, topo_edit_gain.val) is Applied) {
     return set_browser_control_error(
       "compiled_topology_edit.process",
       topology.last_rejection(),

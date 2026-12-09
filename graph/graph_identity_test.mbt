@@ -22,8 +22,8 @@ test "an insert of an invalid name reports its edit's index" {
   ])
   let refused = try
     document.edit([
-      Insert("extra", @graph.DspNode::constant(0.5)),
-      Insert("", @graph.DspNode::constant(0.5)),
+      Add("extra", @graph.DspNode::constant(0.5)),
+      Add("", @graph.DspNode::constant(0.5)),
     ])
   catch {
     error => Some(error)
@@ -47,12 +47,12 @@ test "an edit of an out-of-range parameter reports its edit's index" {
   for
     name, edit in Iter2(
       [
-        ("extra", @graph.GraphTopologyEdit::Insert("extra", gain)),
+        ("extra", @graph.PatchEdit::Add("extra", gain)),
         ("out", Replace("out", gain)),
       ].iter(),
     ) {
     let refused = try
-      document.edit([Insert("first", @graph.DspNode::constant(0.5)), edit])
+      document.edit([Add("first", @graph.DspNode::constant(0.5)), edit])
     catch {
       error => Some(error)
     } noraise {
@@ -83,7 +83,7 @@ test "a delay whose maximum delay exceeds a delay line's capacity at the rate fa
       ("out", @graph.DspNode::output("echo")),
     ])
     let template = unbound(@graph.AnalyzedGraph::analyze(document))
-    let refused = try @graph.Dsp::compile(template, context) catch {
+    let refused = try @graph.AudioPatch::compile(template, context) catch {
       error => Some(error)
     } noraise {
       _ => None
@@ -91,7 +91,7 @@ test "a delay whose maximum delay exceeds a delay line's capacity at the rate fa
     @debug.assert_eq(
       refused,
       Some(
-        @graph.GraphCompileError::InvalidParamValue(
+        @graph.PatchCompileError::InvalidParamValue(
           "echo",
           Delay,
           DelayTime,
@@ -101,7 +101,7 @@ test "a delay whose maximum delay exceeds a delay line's capacity at the rate fa
     )
   }
   ignore(
-    @graph.Dsp::compile(
+    @graph.AudioPatch::compile(
       unbound(
         @graph.AnalyzedGraph::analyze(
           @graph.GraphDocument::of([

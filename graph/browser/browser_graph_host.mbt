@@ -7,7 +7,7 @@ const GRAPH_HOST_BLOCK_SIZE : Int32 = 128
 ///|
 /// A mounted graph and its controls, keyed by binding index.
 priv struct HostGraph {
-  graph : @graph.Dsp[Int32]
+  graph : @graph.AudioPatch[Int32]
   /// The slot of each declared target, by binding index.
   slots : FixedArray[@graph.ControlSlot]
   /// The description index of each declared target's node, by binding index.
@@ -62,7 +62,7 @@ let graph_host_pending : PendingUpdate = {
 
 ///|
 /// The pending writes, staged by the slots of the mount they update.
-let graph_host_batch : @graph.ControlBatch[Int32] = @graph.ControlBatch(
+let graph_host_batch : @graph.ControlUpdate[Int32] = @graph.ControlUpdate(
   GRAPH_HOST_UPDATE_CAPACITY,
 ) catch {
   NegativeCapacity(_) => abort("the update capacity is not negative")
@@ -164,7 +164,7 @@ fn compile_host_graph(
         binding_error_node_index(error, names, targets),
       )
   }
-  let graph = @graph.Dsp::compile(template, context, channels=Mono) catch {
+  let graph = @graph.AudioPatch::compile(template, context, channels=Mono) catch {
     error =>
       raise InvalidDescription(
         @debug.to_string(error),
@@ -206,7 +206,7 @@ fn binding_error_node_index(
 /// The authoring node a compile rejection names, or `None` for the whole
 /// graph.
 fn graph_compile_error_node_index(
-  error : @graph.GraphCompileError,
+  error : @graph.PatchCompileError,
   names : FixedArray[String],
 ) -> Int32? {
   match error {
@@ -223,13 +223,14 @@ fn graph_compile_error_node_index(
 /// pending write it refused.
 fn graph_host_batch_error(
   graph : HostGraph,
-  error : @graph.GraphControlError,
+  status : @graph.ControlStatus,
 ) -> Bool {
-  let (message, node_index) : (String, Int32?) = match error {
-    BatchCapacityExceeded => ("Update capacity exceeded", None)
+  let (message, node_index) : (String, Int32?) = match status {
+    Applied => return true
+    CapacityExceeded => ("Update capacity exceeded", None)
     UnknownKey | UnknownSlot => ("Unknown control binding", None)
     InvalidGateValue => ("Gate value must be 0 or 1", refused_node(graph))
-    InvalidParamValue | InvalidCellValue =>
+    InvalidParamValue | InvalidValue =>
       ("Parameter value is outside its valid range", refused_node(graph))
   }
   graph_host_reject(InvalidControl, message, node_index~)
@@ -434,7 +435,7 @@ pub fn graph_host_update(handle : Int32) -> Bool {
 fn apply_pending(graph : HostGraph) -> Bool {
   let pending = graph_host_pending
   guard !pending.overflowed else {
-    return graph_host_batch_error(graph, BatchCapacityExceeded)
+    return graph_host_batch_error(graph, CapacityExceeded)
   }
   let batch = graph_host_batch
   batch.clear()
@@ -442,13 +443,17 @@ fn apply_pending(graph : HostGraph) -> Bool {
     let target = pending.targets[index]
     guard target >= 0 && target < graph.slots.length() else {
       // An earlier write's refusal comes first.
-      let error = graph.graph.check_all(batch).unwrap_or(UnknownKey)
-      return graph_host_batch_error(graph, error)
+      let status = match graph.graph.check(batch) {
+        Applied => @graph.ControlStatus::UnknownKey
+        other => other
+      }
+      return graph_host_batch_error(graph, status)
     }
-    batch.push(graph.slots[target], pending.values[index])
+    batch.set(graph.slots[target], pending.values[index])
   }
-  if graph.graph.set_all(batch) is Some(error) {
-    return graph_host_batch_error(graph, error)
+  let status = graph.graph.apply(batch)
+  if !(status is Applied) {
+    return graph_host_batch_error(graph, status)
   }
   pending.clear()
   true

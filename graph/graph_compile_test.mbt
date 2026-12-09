@@ -57,7 +57,7 @@ fn output_count_holds(seed : Int32) -> Bool raise {
     @graph.AnalyzedGraph::analyze(@graph.GraphDocument::of(entries)),
   )
   let ctx = channels_context()
-  let compiled = try @graph.Dsp::compile(bound, ctx) catch {
+  let compiled = try @graph.AudioPatch::compile(bound, ctx) catch {
     error => Err(error)
   } noraise {
     _ => Ok(())

@@ -272,13 +272,15 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
     ) catch {
       _ => return false
     }
-    let dsp = @graph.Dsp::compile(template, ctx) catch { _ => return false }
-    guard dsp.set(0, -20000.0) is None else { return false }
+    let dsp = @graph.AudioPatch::compile(template, ctx) catch {
+      _ => return false
+    }
+    guard dsp.set(0, -20000.0) is Applied else { return false }
     let candidate = match unit {
       Linear => amount / scale
       MidiToHz => @dsp.hz_to_midi(amount / scale)
     }
-    let expected = if candidate.is_finite() && dsp.set(0, candidate) is None {
+    let expected = if candidate.is_finite() && dsp.set(0, candidate) is Applied {
       dsp.process(ctx)
       if dsp.left().get(0).reinterpret_as_int() ==
         Float::from_double(amount).reinterpret_as_int() {
@@ -338,14 +340,14 @@ test "prop: constant and clip defaults replay an accepted value with the same si
           ),
         ],
       )
-      let dsp = @graph.Dsp::compile(template, ctx)
+      let dsp = @graph.AudioPatch::compile(template, ctx)
       let candidate = match unit {
         Linear => value / scale
         MidiToHz => @dsp.hz_to_midi(value / scale)
       }
       let replay = unit.convert(candidate) * scale
       let expected = if candidate.is_finite() &&
-        dsp.set(0, candidate) is None &&
+        dsp.set(0, candidate) is Applied &&
         Float::from_double(replay).reinterpret_as_int() ==
         Float::from_double(value).reinterpret_as_int() {
         Some(candidate)
@@ -408,12 +410,12 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
         guard template.bindings().default_value(0) == expected else {
           return false
         }
-        let dsp = @graph.Dsp::compile(template, ctx) catch { _ => return false }
-        guard dsp.set(0, writable) is None else { return false }
+        let dsp = @graph.AudioPatch::compile(template, ctx) catch {
+          _ => return false
+        }
+        guard dsp.set(0, writable) is Applied else { return false }
         if gain_first && scale == 1.0 {
-          guard dsp.set(0, amount) is Some(InvalidCellValue) else {
-            return false
-          }
+          guard dsp.set(0, amount) is InvalidValue else { return false }
         }
         dsp.process(ctx)
         guard dsp.left().get(0) == Float::from_double(writable * scale) &&
@@ -542,8 +544,8 @@ test "a gate opens its envelope when eliminated nodes are positioned before it" 
     false,
     ctx,
   )
-  assert_true((reference.set)(Ctl::Gate("env"), 1.0) is None)
-  assert_true((folded.set)(Ctl::Gate("env"), 1.0) is None)
+  assert_true((reference.set)(Ctl::Gate("env"), 1.0) is Applied)
+  assert_true((folded.set)(Ctl::Gate("env"), 1.0) is Applied)
   let block = (folded.block)()
   assert_true(block.iter().any(sample => sample != 0.0))
   assert_true(block == (reference.block)())

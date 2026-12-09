@@ -149,7 +149,10 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let pool = @voice.VoicePool(templates[current], ctx, max_voices=voices)
   // Per slot: the lone graph while its voice sounds, its state, its newest
   // handle and when that note began.
-  let graphs : Array[@graph.Dsp[@control.Control]?] = Array::make(voices, None)
+  let graphs : Array[@graph.AudioPatch[@control.Control]?] = Array::make(
+    voices,
+    None,
+  )
   let states = Array::make(voices, @voice.VoiceState::Idle)
   let handles : Array[@voice.VoiceHandle?] = Array::make(voices, None)
   let orders = Array::make(voices, 0)
@@ -176,21 +179,21 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let stale = (handle : @voice.VoiceHandle) => {
     Some(@voice.VoiceRejection::InvalidVoiceHandle(handle))
   }
-  let refused_by = (graph : @graph.Dsp[@control.Control]) => {
+  let refused_by = (graph : @graph.AudioPatch[@control.Control]) => {
     Some(@voice.VoiceRejection::Graph(graph.last_rejection().unwrap()))
   }
   let any_handle = () => issued[gen.next(issued.length())]
   let staged = () => {
     let keys = templates[current].bindings().keys()
     let count = 1 + gen.next(3)
-    let batch = @graph.ControlBatch(count)
+    let batch = @graph.ControlUpdate(count)
     for _ in 0..<count {
       let key = keys[gen.next(keys.length())]
-      batch.push(templates[current].slot(key).unwrap(), drawn_value(gen, key))
+      batch.set(templates[current].slot(key).unwrap(), drawn_value(gen, key))
     }
     batch
   }
-  let gate_write = (batch : @graph.ControlBatch[@control.Control]) => {
+  let gate_write = (batch : @graph.ControlUpdate[@control.Control]) => {
     let gate = templates[current].slot(Gate).unwrap()
     for entry in 0..<batch.length() {
       if batch.slot(entry) == gate {
@@ -248,18 +251,18 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         }
         let template = templates[current]
         let keys = template.bindings().keys()
-        let onset = @graph.ControlBatch(keys.length())
+        let onset = @graph.ControlUpdate(keys.length())
         for key in keys {
           if !(key is Gate) &&
             controls.get(key) is Some(value) &&
             !value.is_nan() {
-            onset.push(template.slot(key).unwrap(), value)
+            onset.set(template.slot(key).unwrap(), value)
           }
         }
         if template.slot(Gate) is Some(gate) {
-          onset.push(gate, 1.0)
+          onset.set(gate, 1.0)
         }
-        let lone = @graph.Dsp::compile(template, ctx)
+        let lone = @graph.AudioPatch::compile(template, ctx)
         let before = start.handle()
         let checked = pool.check_note_on(controls)
         let checked_rejection = pool.last_rejection()
@@ -277,7 +280,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           ) else {
           return false
         }
-        if lone.restart(onset) is Some(_) {
+        if !(lone.restart(onset) is Applied) {
           guard start.handle() == before else { return false }
           (result, refused_by(lone))
         } else {
@@ -296,7 +299,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let result = pool.note_off(handle)
         if sounding(handle) {
           states[handle.slot()] = Releasing
-          guard graphs[handle.slot()].unwrap().set(Gate, 0.0) is None else {
+          guard graphs[handle.slot()].unwrap().set(Gate, 0.0) is Applied else {
             return false
           }
           (result, None)
@@ -328,7 +331,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           Some(Graph(UnknownKey(Gate, entry=None)))
         } else {
           let graph = graphs[handle.slot()].unwrap()
-          if graph.set(key, value) is Some(_) {
+          if !(graph.set(key, value) is Applied) {
             refused_by(graph)
           } else {
             None
@@ -345,10 +348,8 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         } else if gate_write(batch) is Some(refusal) {
           Some(refusal)
         } else {
-          let graph = graphs[handle.slot()]
-            .unwrap()
-            .addressed_by(templates[current])
-          if graph.set_all(batch) is Some(_) {
+          let graph = graphs[handle.slot()].unwrap().rebind(templates[current])
+          if !(graph.apply(batch) is Applied) {
             refused_by(graph)
           } else {
             None
@@ -380,15 +381,15 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           let checked = []
           for slot in chosen {
             guard refusal is None else { break }
-            let graph = graphs[slot].unwrap().addressed_by(templates[current])
-            if graph.check_all(batch) is Some(_) {
+            let graph = graphs[slot].unwrap().rebind(templates[current])
+            if !(graph.check(batch) is Applied) {
               refusal = refused_by(graph)
             }
             checked.push(graph)
           }
           if refusal is None {
             for graph in checked {
-              ignore(graph.set_all(batch))
+              ignore(graph.apply(batch))
             }
           }
         }
@@ -413,7 +414,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
             expected_left[i] = expected_left[i] + out.get(i) * centre_left
             expected_right[i] = expected_right[i] + out.get(i) * centre_right
           }
-          if graph.is_voice_finished() {
+          if graph.has_finished() {
             states[slot] = Idle
             graphs[slot] = None
           }
@@ -534,7 +535,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(template, ctx, max_voices=voices)
   let start = @voice.NoteStart()
-  let lones : Array[@graph.Dsp[@control.Control]] = []
+  let lones : Array[@graph.AudioPatch[@control.Control]] = []
   let handles : Array[@voice.VoiceHandle] = []
   let gains : Array[Double] = []
   let pans : Array[Double] = []
@@ -550,13 +551,13 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     guard pool.note_on(Map::from_array(values), start) is None else {
       return false
     }
-    let onset = @graph.ControlBatch(values.length() + 1)
+    let onset = @graph.ControlUpdate(values.length() + 1)
     for entry in values {
-      onset.push(template.slot(entry.0).unwrap(), entry.1)
+      onset.set(template.slot(entry.0).unwrap(), entry.1)
     }
-    onset.push(template.slot(Gate).unwrap(), 1.0)
-    let lone = @graph.Dsp::compile(template, ctx)
-    guard lone.restart(onset) is None else { return false }
+    onset.set(template.slot(Gate).unwrap(), 1.0)
+    let lone = @graph.AudioPatch::compile(template, ctx)
+    guard lone.restart(onset) is Applied else { return false }
     lones.push(lone)
     handles.push(start.handle())
     gains.push(values[1].1)

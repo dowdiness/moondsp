@@ -1,7 +1,7 @@
 ///|
 /// The exit deliverable graph, its slots resolved once.
 priv struct ExitDeliverable {
-  graph : @moondsp.Dsp[String]
+  graph : @moondsp.AudioPatch[String]
   lfo_rate : @moondsp.ControlSlot
   cutoff : @moondsp.ControlSlot
   gain : @moondsp.ControlSlot
@@ -81,7 +81,7 @@ fn write_exit_deliverable(
   slot : @moondsp.ControlSlot,
   value : Double,
 ) -> Bool {
-  if exit.graph.write(slot, value) is Some(_) {
+  if !(exit.graph.set_slot(slot, value) is Applied) {
     return set_browser_control_error(context, exit.graph.last_rejection())
   }
   clear_browser_error()

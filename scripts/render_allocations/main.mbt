@@ -17,8 +17,8 @@ fn document(nodes : Array[(String, @graph.DspNode)]) -> @graph.GraphDocument {
 }
 
 ///|
-fn[K] batch(capacity : Int32) -> @graph.ControlBatch[K] {
-  @graph.ControlBatch(capacity) catch {
+fn[K] batch(capacity : Int32) -> @graph.ControlUpdate[K] {
+  @graph.ControlUpdate(capacity) catch {
     _ => abort("batch")
   }
 }
@@ -39,8 +39,8 @@ fn unbound(
 fn mono(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
-) -> @graph.Dsp[Unit] {
-  @graph.Dsp::compile(unbound(nodes), context) catch {
+) -> @graph.AudioPatch[Unit] {
+  @graph.AudioPatch::compile(unbound(nodes), context) catch {
     _ => abort("compile")
   }
 }
@@ -50,14 +50,14 @@ fn mono(
 fn gated_mono(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
-) -> @graph.Dsp[Unit] {
+) -> @graph.AudioPatch[Unit] {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(document(nodes)),
     [@graph.ControlBinding::gate(key=(), node="env")],
   ) catch {
     _ => abort("bind gated")
   }
-  @graph.Dsp::compile(template, context) catch {
+  @graph.AudioPatch::compile(template, context) catch {
     _ => abort("compile gated")
   }
 }
@@ -66,8 +66,8 @@ fn gated_mono(
 fn stereo(
   nodes : Array[(String, @graph.DspNode)],
   context : @dsp.DspContext,
-) -> @graph.Dsp[Unit] {
-  @graph.Dsp::compile(unbound(nodes), context, channels=Stereo) catch {
+) -> @graph.AudioPatch[Unit] {
+  @graph.AudioPatch::compile(unbound(nodes), context, channels=Stereo) catch {
     _ => abort("compile stereo")
   }
 }
@@ -180,7 +180,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
     ],
     context,
   )
-  guard mono_dsp.set((), 1.0) is None else { abort("gate") }
+  guard mono_dsp.set((), 1.0) is Applied else { abort("gate") }
   let out = mono_dsp.left()
   let left = stereo_dsp.left()
   let right = stereo_dsp.right()
@@ -240,13 +240,13 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
     ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Saw, 330.0)),
     ("out", @graph.DspNode::output("osc")),
   ]
-  let swap = @graph.DspHotSwap::from_graph(
+  let swap = @graph.LivePatch::from_audio(
     mono(sine, context),
     crossfade_samples=blocks * 128,
   ) catch {
     _ => abort("hot swap")
   }
-  swap.queue_swap(mono(saw, context)) catch {
+  swap.swap(mono(saw, context)) catch {
     _ => abort("swap")
   }
   let panned = (nodes : Array[(String, @graph.DspNode)], position : Double) => {
@@ -259,13 +259,13 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
       context,
     )
   }
-  let stereo_swap = @graph.DspHotSwap::from_graph(
+  let stereo_swap = @graph.LivePatch::from_audio(
     panned(sine, -0.5),
     crossfade_samples=blocks * 128,
   ) catch {
     _ => abort("stereo hot swap")
   }
-  stereo_swap.queue_swap(panned(saw, 0.5)) catch {
+  stereo_swap.swap(panned(saw, 0.5)) catch {
     _ => abort("stereo swap")
   }
   let out = swap.left()
@@ -285,9 +285,9 @@ pub fn render_hot_swap(blocks : Int32) -> Double {
 /// A stereo graph played directly, through a hot swap, and through a
 /// topology controller.
 priv struct Outputs {
-  dsp : @graph.Dsp[Unit]
-  swap : @graph.DspHotSwap[Unit]
-  controller : @graph.DspTopologyController[Unit]
+  dsp : @graph.AudioPatch[Unit]
+  swap : @graph.LivePatch[Unit]
+  controller : @graph.LivePatch[Unit]
 }
 
 ///|
@@ -297,14 +297,14 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
     ("pan", @graph.DspNode::pan("osc", -0.3)),
     ("out", @graph.DspNode::output("pan")),
   ]
-  let controller = @graph.DspTopologyController::from_document(
+  let controller = @graph.LivePatch::from_document(
     document(nodes),
     ([] : Array[@graph.ControlBinding[Unit]]),
     context,
   ) catch {
     _ => abort("controller")
   }
-  let swap = @graph.DspHotSwap::from_graph(stereo(nodes, context)) catch {
+  let swap = @graph.LivePatch::from_audio(stereo(nodes, context)) catch {
     _ => abort("hot swap")
   }
   { dsp: stereo(nodes, context), swap, controller, }
@@ -316,7 +316,7 @@ fn outputs(context : @dsp.DspContext) -> Outputs {
 pub fn read_outputs(blocks : Int32) -> Double {
   let context = context()
   let outputs = outputs(context)
-  let readers : Array[(@graph.Dsp[Unit]) -> @dsp.BufferView] = [
+  let readers : Array[(@graph.AudioPatch[Unit]) -> @dsp.BufferView] = [
     dsp => dsp.left(),
     dsp => dsp.right(),
   ]
@@ -353,7 +353,7 @@ pub fn tick_demo(calls : Int32) -> Double {
 
 ///|
 /// A sine through a gain: key 0 sets the gain, key 1 the frequency.
-fn keyed(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
+fn keyed(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(
       document([
@@ -369,14 +369,14 @@ fn keyed(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
   ) catch {
     _ => abort("bind keyed")
   }
-  @graph.Dsp::compile(template, context) catch {
+  @graph.AudioPatch::compile(template, context) catch {
     _ => abort("compile keyed")
   }
 }
 
 ///|
 /// The slot of `key` in `dsp`.
-fn slot(dsp : @graph.Dsp[Int32], key : Int32) -> @graph.ControlSlot {
+fn slot(dsp : @graph.AudioPatch[Int32], key : Int32) -> @graph.ControlSlot {
   guard dsp.slot(key) is Some(slot) else { abort("slot") }
   slot
 }
@@ -390,7 +390,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
   let out = dsp.left()
   let mut sum = 0.0
   for i in 0..<blocks {
-    guard dsp.write(gain, 0.25 + (i % 4).to_double() * 0.125) is None else {
+    guard dsp.set_slot(gain, 0.25 + (i % 4).to_double() * 0.125) is Applied else {
       abort("write")
     }
     dsp.process(context)
@@ -401,7 +401,7 @@ pub fn keyed_set(blocks : Int32) -> Double {
 
 ///|
 /// A saw through a low-pass filter: key 0 sets the cutoff.
-fn filtered(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
+fn filtered(context : @dsp.DspContext) -> @graph.AudioPatch[Int32] {
   let template = @graph.BoundTemplate::of(
     @graph.AnalyzedGraph::analyze(
       document([
@@ -422,7 +422,7 @@ fn filtered(context : @dsp.DspContext) -> @graph.Dsp[Int32] {
   ) catch {
     _ => abort("bind filtered")
   }
-  @graph.Dsp::compile(template, context) catch {
+  @graph.AudioPatch::compile(template, context) catch {
     _ => abort("compile filtered")
   }
 }
@@ -439,13 +439,13 @@ pub fn keyed_set_rejected(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     if i % 2 == 0 {
-      guard dsp.write(cutoff, 500.0 + (i % 9).to_double() * 100.0) is None else {
+      guard dsp.set_slot(cutoff, 500.0 + (i % 9).to_double() * 100.0) is Applied else {
         abort("write")
       }
     } else {
-      guard dsp.write(cutoff, 30000.0)
-        is Some(@graph.GraphControlError::InvalidParamValue) &&
-        dsp.set(9, 1.0) is Some(@graph.GraphControlError::UnknownKey) else {
+      guard dsp.set_slot(cutoff, 30000.0)
+        is @graph.ControlStatus::InvalidParamValue &&
+        dsp.set(9, 1.0) is @graph.ControlStatus::UnknownKey else {
         abort("rejected write")
       }
     }
@@ -461,12 +461,12 @@ pub fn keyed_set_all(blocks : Int32) -> Double {
   let context = context()
   let dsp = keyed(context)
   let batch = batch(2)
-  batch.push(slot(dsp, 0), 0.75)
-  batch.push(slot(dsp, 1), 330.0)
+  batch.set(slot(dsp, 0), 0.75)
+  batch.set(slot(dsp, 1), 330.0)
   let out = dsp.left()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard dsp.set_all(batch) is None else { abort("set_all") }
+    guard dsp.apply(batch) is Applied else { abort("set_all") }
     dsp.process(context)
     sum = sum + out.get(17).to_double()
   }
@@ -486,9 +486,9 @@ pub fn keyed_batch_changing(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
-    batch.push(gain, 0.25 + (i % 4).to_double() * 0.125)
-    batch.push(frequency, 220.0 + (i % 7).to_double() * 10.0)
-    guard dsp.set_all(batch) is None else { abort("set_all") }
+    batch.set(gain, 0.25 + (i % 4).to_double() * 0.125)
+    batch.set(frequency, 220.0 + (i % 7).to_double() * 10.0)
+    guard dsp.apply(batch) is Applied else { abort("set_all") }
     dsp.process(context)
     sum = sum + out.get(17).to_double()
   }
@@ -768,8 +768,8 @@ pub fn voice_controls(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
-    batch.push(note, 50.0 + (i % 12).to_double())
-    batch.push(cutoff, 600.0 + (i % 9).to_double() * 100.0)
+    batch.set(note, 50.0 + (i % 12).to_double())
+    batch.set(cutoff, 600.0 + (i % 9).to_double() * 100.0)
     guard pool.apply_voice_controls(handles[i % 3], batch) is None else {
       abort("apply_voice_controls")
     }
@@ -811,11 +811,11 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
-    batch.push(note, 50.0 + (i % 12).to_double())
+    batch.set(note, 50.0 + (i % 12).to_double())
     if i % 2 == 0 {
-      batch.push(gate, (i % 4 / 2).to_double())
+      batch.set(gate, (i % 4 / 2).to_double())
     } else {
-      batch.push(cutoff, 30000.0)
+      batch.set(cutoff, 30000.0)
     }
     guard pool.apply_voice_controls(handles[i % 3], batch) is Some(Graph) else {
       abort("rejected apply_voice_controls")

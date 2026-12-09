@@ -1,52 +1,4 @@
 ///|
-/// Flat, field-less status returned by zero-allocation control updates.
-/// Detailed off-thread diagnostics remain available via `last_rejection()`.
-#derive(Debug, Eq)
-pub(all) enum ControlStatus {
-  Applied
-  UnknownKey
-  UnknownSlot
-  InvalidParamValue
-  InvalidGateValue
-  InvalidValue
-  CapacityExceeded
-}
-
-///|
-pub extend ControlStatus with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ControlStatus with Eq::{not_equal, equal}
-
-///|
-pub impl Show for ControlStatus with fn output(self, logger) {
-  logger.write_string(@debug.to_string(self))
-}
-
-///|
-pub extend ControlStatus with Show::{to_string, output}
-
-///|
-/// True when the control update was applied without rejection.
-pub fn ControlStatus::is_applied(self : ControlStatus) -> Bool {
-  self is Applied
-}
-
-///|
-/// Convert a legacy `GraphControlError?` (`None` = applied) to `ControlStatus`.
-pub fn ControlStatus::from_error(error : GraphControlError?) -> ControlStatus {
-  match error {
-    None => Applied
-    Some(UnknownKey) => UnknownKey
-    Some(UnknownSlot) => UnknownSlot
-    Some(InvalidParamValue) => InvalidParamValue
-    Some(InvalidGateValue) => InvalidGateValue
-    Some(InvalidCellValue) => InvalidValue
-    Some(BatchCapacityExceeded) => CapacityExceeded
-  }
-}
-
-///|
 /// Unified authoring, editing, and control-binding error for `Patch`.
 #derive(Debug, Eq)
 pub(all) suberror PatchError {
@@ -68,41 +20,6 @@ pub impl Show for PatchError with fn output(self, logger) {
 
 ///|
 pub extend PatchError with Show::{to_string, output}
-
-///|
-/// Stage `value` for `slot` (human-friendly alias for `push`).
-pub fn[K] ControlBatch::set(
-  self : ControlBatch[K],
-  slot : ControlSlot,
-  value : Double,
-) -> Unit {
-  self.push(slot, value)
-}
-
-///|
-/// Stage a gate-on event (`1.0`) for an ADSR gate `slot`.
-pub fn[K] ControlBatch::gate_on(
-  self : ControlBatch[K],
-  slot : ControlSlot,
-) -> Unit {
-  self.push(slot, 1.0)
-}
-
-///|
-/// Stage a gate-off event (`0.0`) for an ADSR gate `slot`.
-pub fn[K] ControlBatch::gate_off(
-  self : ControlBatch[K],
-  slot : ControlSlot,
-) -> Unit {
-  self.push(slot, 0.0)
-}
-
-///|
-/// Atomically check and apply `batch`, returning a flat zero-allocation
-/// `ControlStatus`.
-pub fn[K] Dsp::apply(self : Dsp[K], batch : ControlBatch[K]) -> ControlStatus {
-  ControlStatus::from_error(self.set_all(batch))
-}
 
 ///|
 /// Reusable, immutable audio patch blueprint pairing named node wiring with
@@ -141,12 +58,9 @@ pub fn[K, K2 : Eq] Patch::with_controls(
 ///|
 /// Return a new patch with topology `edits` applied and existing controls
 /// re-validated against the updated wiring.
-pub fn[K : Eq] Patch::edit(
-  self : Patch[K],
-  edits : Array[GraphTopologyEdit],
-) -> Patch[K] raise PatchError {
-  let document = self.document.edit(edits) catch { err => raise Document(err) }
-  let binding_map = self.template.bindings()
+fn[K] extract_raw_bindings(
+  binding_map : ControlBindingMap[K],
+) -> Array[ControlBinding[K]] {
   let raw_bindings : Array[ControlBinding[K]] = []
   for pair in binding_map.in_order() {
     let (key, bound) = pair
@@ -161,6 +75,16 @@ pub fn[K : Eq] Patch::edit(
     }
     raw_bindings.push(ControlBinding::ControlBinding(key~, target~))
   }
+  raw_bindings
+}
+
+///|
+pub fn[K : Eq] Patch::edit(
+  self : Patch[K],
+  edits : Array[PatchEdit],
+) -> Patch[K] raise PatchError {
+  let document = self.document.edit(edits) catch { err => raise Document(err) }
+  let raw_bindings = extract_raw_bindings(self.template.bindings())
   let analyzed = AnalyzedGraph::analyze(document)
   let template = BoundTemplate::of(analyzed, raw_bindings) catch {
     err => raise Binding(err)
@@ -201,7 +125,7 @@ pub fn[K] Patch::document(self : Patch[K]) -> GraphDocument {
 
 ///|
 /// Access the underlying `BoundTemplate[K]` for interop with `GraphEngine`,
-/// `VoicePool`, and `Dsp::compile`.
+/// `VoicePool`, and `AudioPatch::compile`.
 pub fn[K] Patch::template(self : Patch[K]) -> BoundTemplate[K] {
   self.template
 }
@@ -212,8 +136,8 @@ pub fn[K] Patch::compile(
   self : Patch[K],
   context : @dsp.DspContext,
   channels~ : Channels = Mono,
-) -> Dsp[K] raise GraphCompileError {
-  Dsp::compile(self.template, context, channels~)
+) -> AudioPatch[K] raise PatchCompileError {
+  AudioPatch::compile(self.template, context, channels~)
 }
 
 // ---------------------------------------------------------------------------

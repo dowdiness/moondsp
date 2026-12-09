@@ -4,7 +4,7 @@
 struct MiniGraphPreparedTemplate {
   name : String
   template : @moondsp.BoundTemplate[@moondsp.Control]
-  runtime : @moondsp.Dsp[@moondsp.Control]
+  runtime : @moondsp.AudioPatch[@moondsp.Control]
 }
 
 ///|
@@ -58,7 +58,7 @@ fn prepared_bd_graph_template(
       param=@moondsp.GraphParam::Amount,
     ),
   ])
-  let runtime = @moondsp.Dsp::compile(template, ctx)
+  let runtime = @moondsp.AudioPatch::compile(template, ctx)
   { name: "bd", template, runtime, }
 }
 
@@ -130,7 +130,7 @@ test "Mini graph boundary: sound selects template and controls resolve" {
     (Gain, 0.5),
   ])
   assert_true(
-    bd.runtime.set_all(staged(key => bd.runtime.slot(key), resolved)) is None,
+    bd.runtime.apply(staged(key => bd.runtime.slot(key), resolved)) is Applied,
   )
   bd.runtime.process(ctx)
   assert_true(bd.runtime.left().all(fn(sample) { sample.is_finite() }))

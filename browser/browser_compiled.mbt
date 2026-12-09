@@ -26,16 +26,20 @@ fn compile_graph(
   params : Array[(String, @moondsp.GraphParam)],
   ctx : @moondsp.DspContext,
   channels : @moondsp.Channels,
-) -> @moondsp.Dsp[String] raise @moondsp.GraphCompileError {
+) -> @moondsp.AudioPatch[String] raise @moondsp.PatchCompileError {
   // Every caller binds a constant document by constant names.
-  @moondsp.Dsp::compile(try! bind_params(document, params), ctx, channels~)
+  @moondsp.AudioPatch::compile(
+    try! bind_params(document, params),
+    ctx,
+    channels~,
+  )
 }
 
 ///|
 /// The proof graph and the batch each block stages, its slots resolved once.
 priv struct CompiledProof {
-  graph : @moondsp.Dsp[String]
-  batch : @moondsp.ControlBatch[String]
+  graph : @moondsp.AudioPatch[String]
+  batch : @moondsp.ControlUpdate[String]
   freq : @moondsp.ControlSlot
   gain : @moondsp.ControlSlot
 }
@@ -61,7 +65,7 @@ let compiled : GraphSlot[CompiledProof] = GraphSlot(compile=fn(ctx) raise {
   )
   let freq = graph.slot("osc").unwrap()
   let gain = graph.slot("gain").unwrap()
-  { graph, batch: @moondsp.ControlBatch(2), freq, gain, }
+  { graph, batch: @moondsp.ControlUpdate(2), freq, gain, }
 })
 
 ///|
@@ -90,9 +94,9 @@ pub fn process_compiled_block(
   }
   let proof = compiled.graph_val()
   proof.batch.clear()
-  proof.batch.push(proof.freq, freq)
-  proof.batch.push(proof.gain, gain)
-  if proof.graph.set_all(proof.batch) is Some(_) {
+  proof.batch.set(proof.freq, freq)
+  proof.batch.set(proof.gain, gain)
+  if !(proof.graph.apply(proof.batch) is Applied) {
     return set_browser_control_error(
       "compiled.process",
       proof.graph.last_rejection(),

@@ -2,8 +2,8 @@
 /// The stereo proof graph and the batch each block stages, its slots
 /// resolved once.
 priv struct CompiledStereoProof {
-  graph : @moondsp.Dsp[String]
-  batch : @moondsp.ControlBatch[String]
+  graph : @moondsp.AudioPatch[String]
+  batch : @moondsp.ControlUpdate[String]
   freq : @moondsp.ControlSlot
   gain : @moondsp.ControlSlot
   pan : @moondsp.ControlSlot
@@ -75,7 +75,7 @@ let compiled_stereo : GraphSlot[CompiledStereoProof] = GraphSlot(compile=fn(
   let pan = graph.slot("pan").unwrap()
   let delay = graph.slot("delay").unwrap()
   let cutoff = graph.slot("filter").unwrap()
-  { graph, batch: @moondsp.ControlBatch(5), freq, gain, pan, delay, cutoff, }
+  { graph, batch: @moondsp.ControlUpdate(5), freq, gain, pan, delay, cutoff, }
 })
 
 ///|
@@ -121,12 +121,12 @@ pub fn process_compiled_stereo_block(
   let proof = compiled_stereo.graph_val()
   let batch = proof.batch
   batch.clear()
-  batch.push(proof.freq, freq)
-  batch.push(proof.gain, gain)
-  batch.push(proof.pan, pan)
-  batch.push(proof.delay, delay_samples / sample_rate)
-  batch.push(proof.cutoff, cutoff)
-  if proof.graph.set_all(batch) is Some(_) {
+  batch.set(proof.freq, freq)
+  batch.set(proof.gain, gain)
+  batch.set(proof.pan, pan)
+  batch.set(proof.delay, delay_samples / sample_rate)
+  batch.set(proof.cutoff, cutoff)
+  if !(proof.graph.apply(batch) is Applied) {
     return set_browser_control_error(
       "compiled_stereo.process",
       proof.graph.last_rejection(),

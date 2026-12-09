@@ -353,7 +353,7 @@ fn bench_external_document(nodes : Array[(String, DspNode)]) -> GraphDocument {
 ///|
 fn bench_external_edit(
   doc : GraphDocument,
-  edits : Array[GraphTopologyEdit],
+  edits : Array[PatchEdit],
   label : String,
 ) -> GraphDocument {
   doc.edit(edits) catch {
@@ -394,10 +394,10 @@ fn bench_external_control_batch(
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
   extra~ : Int32 = 0,
-) -> ControlBatch[String] raise ControlBatchError {
-  let batch = ControlBatch(fixture.control_keys.length() + extra)
+) -> ControlUpdate[String] raise ControlUpdateError {
+  let batch = ControlUpdate(fixture.control_keys.length() + extra)
   for key in fixture.control_keys {
-    batch.push(slot(key).unwrap(), 0.5 + offset)
+    batch.set(slot(key).unwrap(), 0.5 + offset)
   }
   batch
 }
@@ -438,12 +438,12 @@ fn bench_external_add_roundtrip(
   let added = bench_external_edit(
     doc,
     [
-      Insert(inserted, DspNode::gain(bench_external_name(fixture, 2), 0.8)),
+      Add(inserted, DspNode::gain(bench_external_name(fixture, 2), 0.8)),
       Replace(output, DspNode::output(inserted)),
     ],
     "insert edit",
   )
-  bench_external_edit(added, [Delete(inserted)], "add roundtrip")
+  bench_external_edit(added, [Remove(inserted)], "add roundtrip")
 }
 
 ///|
@@ -453,11 +453,11 @@ fn bench_external_remove_roundtrip(
 ) -> GraphDocument {
   let output = bench_external_name(fixture, 1)
   let (deleted, node) = fixture.nodes[fixture.nodes.length() - 2]
-  let removed = bench_external_edit(doc, [Delete(deleted)], "delete edit")
+  let removed = bench_external_edit(doc, [Remove(deleted)], "delete edit")
   let restored = "bench:inserted:restore"
   bench_external_edit(
     removed,
-    [Insert(restored, node), Replace(output, DspNode::output(restored))],
+    [Add(restored, node), Replace(output, DspNode::output(restored))],
     "remove roundtrip",
   )
 }
@@ -541,17 +541,20 @@ fn[E : Error] bench_expect_raise(
 }
 
 ///|
-fn[E] bench_expect_rejected(error : E?, label : String) -> E {
-  match error {
-    Some(error) => error
-    None => abort("expected \{label} to reject")
+fn bench_expect_rejected(
+  status : ControlStatus,
+  label : String,
+) -> ControlStatus {
+  if status is Applied {
+    abort("expected \{label} to reject")
   }
+  status
 }
 
 ///|
-fn[E : Show] bench_expect_applied(error : E?) -> Unit {
-  if error is Some(error) {
-    abort("expected controls to apply, got \{error}")
+fn bench_expect_applied(status : ControlStatus) -> Unit {
+  if !(status is Applied) {
+    abort("expected controls to apply, got \{status}")
   }
 }
 
@@ -590,7 +593,7 @@ fn bench_external_compile_result_rejection(
   for fixture in bench_external_authoring_fixtures() {
     let template = bench_unbound(make_template(fixture))
     b.bench(name=fixture.name, fn() {
-      let error = try Dsp::compile(template, ctx) catch {
+      let error = try AudioPatch::compile(template, ctx) catch {
         error => error
       } noraise {
         _ => abort("expected \{label} to reject")
@@ -657,27 +660,27 @@ fn bench_external_invalid_param_batch(
   slot : (String) -> ControlSlot?,
   fixture : BenchExternalAuthoringFixture,
   offset : Double,
-) -> ControlBatch[String] raise ControlBatchError {
+) -> ControlUpdate[String] raise ControlUpdateError {
   let controls = bench_external_control_batch(slot, fixture, offset, extra=1)
   // Node 3 is the first generated Clip stage in all benchmark fixtures.
   let clip = fixture.control_nodes.search(fixture.nodes[3].0).unwrap()
-  controls.push(slot(fixture.control_keys[clip]).unwrap(), -1.0)
+  controls.set(slot(fixture.control_keys[clip]).unwrap(), -1.0)
   controls
 }
 
 ///|
 /// An oscillator has no input to read in its place.
-fn bench_external_invalid_topology_edit() -> GraphTopologyEdit {
-  Delete("bench:node:0")
+fn bench_external_invalid_topology_edit() -> PatchEdit {
+  Remove("bench:node:0")
 }
 
 ///|
-fn bench_external_valid_replace_edit(amount : Double) -> GraphTopologyEdit {
+fn bench_external_valid_replace_edit(amount : Double) -> PatchEdit {
   Replace("bench:node:1", DspNode::gain("bench:node:0", amount))
 }
 
 ///|
-fn bench_external_invalid_topology_edit_batch() -> Array[GraphTopologyEdit] {
+fn bench_external_invalid_topology_edit_batch() -> Array[PatchEdit] {
   [
     bench_external_valid_replace_edit(0.55),
     bench_external_invalid_topology_edit(),
@@ -688,7 +691,7 @@ fn bench_external_invalid_topology_edit_batch() -> Array[GraphTopologyEdit] {
 /// Replaces the output, so the graph has none.
 fn bench_external_recompile_rejected_topology_edit(
   fixture : BenchExternalAuthoringFixture,
-) -> GraphTopologyEdit {
+) -> PatchEdit {
   Replace(
     bench_external_name(fixture, 1),
     DspNode::gain(bench_external_name(fixture, 2), 0.5),
@@ -755,9 +758,9 @@ test "bench graph: external authoring fixtures compile, bind, and edit" {
     let bindings = BoundTemplate::of(template, bench_external_bindings(fixture)).bindings()
     assert_true(bindings.length() == fixture.control_keys.length())
     let bound = bench_external_template(doc, fixture)
-    let compiled = Dsp::compile(bound, ctx)
+    let compiled = AudioPatch::compile(bound, ctx)
     bench_expect_applied(
-      compiled.set_all(
+      compiled.apply(
         bench_external_control_batch(key => bound.slot(key), fixture, 0.01),
       ),
     )
@@ -812,7 +815,7 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
         bench_external_invalid_param_template(fixture),
       ] {
       assert_true(
-        try Dsp::compile(bench_unbound(invalid), ctx) catch {
+        try AudioPatch::compile(bench_unbound(invalid), ctx) catch {
           _ => true
         } noraise {
           _ => false
@@ -820,17 +823,17 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
       )
     }
     let bound = bench_external_template(doc, fixture)
-    let compiled = Dsp::compile(bound, ctx)
+    let compiled = AudioPatch::compile(bound, ctx)
     let slot = key => bound.slot(key)
     assert_true(
-      compiled.set_all(bench_external_invalid_param_batch(slot, fixture, 0.01))
-      is Some(_),
+      !(compiled.apply(bench_external_invalid_param_batch(slot, fixture, 0.01))
+      is Applied),
     )
     assert_true(
-      compiled.set_all(bench_external_control_batch(slot, fixture, 0.02))
-      is None,
+      compiled.apply(bench_external_control_batch(slot, fixture, 0.02))
+      is Applied,
     )
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       bench_external_bindings(fixture),
       ctx,
@@ -838,36 +841,32 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     )
     let controller_slot = key => controller.slot(key)
     assert_true(
-      controller.set_all(
+      !(controller.apply(
         bench_external_invalid_param_batch(controller_slot, fixture, 0.03),
       )
-      is Some(_),
+      is Applied),
     )
     assert_true(
-      controller.set_all(
+      controller.apply(
         bench_external_control_batch(controller_slot, fixture, 0.04),
       )
-      is None,
+      is Applied,
     )
     assert_true(
-      try
-        controller.queue_topology_edit(bench_external_invalid_topology_edit())
-      catch {
+      try controller.edit_one(bench_external_invalid_topology_edit()) catch {
         _ => true
       } noraise {
         _ => false
       },
     )
     assert_true(
-      try
-        controller.queue_topology_edit(bench_external_valid_replace_edit(0.55))
-      catch {
+      try controller.edit_one(bench_external_valid_replace_edit(0.55)) catch {
         _ => false
       } noraise {
         _ => true
       },
     )
-    let recompile_controller = DspTopologyController::from_document(
+    let recompile_controller = LivePatch::from_document(
       bench_external_doc(fixture),
       ([] : Array[ControlBinding[String]]),
       ctx,
@@ -875,7 +874,7 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     )
     assert_true(
       try
-        recompile_controller.queue_topology_edit(
+        recompile_controller.edit_one(
           bench_external_recompile_rejected_topology_edit(fixture),
         )
       catch {
@@ -886,9 +885,7 @@ test "bench graph: external authoring diagnostic fixtures reject safely" {
     )
     assert_true(
       try
-        recompile_controller.queue_topology_edit(
-          bench_external_valid_replace_edit(0.56),
-        )
+        recompile_controller.edit_one(bench_external_valid_replace_edit(0.56))
       catch {
         _ => false
       } noraise {
@@ -925,14 +922,14 @@ test "bench graph: realistic external authoring fixtures compile, bind, and edit
     assert_true(edited_bindings.length() == fixture.control_keys.length())
     // Both templates bind the fixture's keys in the same order, so they share
     // slots.
-    let compiled = Dsp::compile(bound, ctx, channels=fixture.channels)
-    bench_expect_applied(compiled.set_all(controls))
-    let edited_compiled = Dsp::compile(
+    let compiled = AudioPatch::compile(bound, ctx, channels=fixture.channels)
+    bench_expect_applied(compiled.apply(controls))
+    let edited_compiled = AudioPatch::compile(
       bench_external_template(edited_doc, fixture),
       ctx,
       channels=fixture.channels,
     )
-    bench_expect_applied(edited_compiled.set_all(controls))
+    bench_expect_applied(edited_compiled.apply(controls))
     assert_true(
       bench_external_shape_rewire_roundtrip(doc, fixture).length() ==
       fixture.nodes.length(),
@@ -976,7 +973,7 @@ test "bench/external_control/apply_param_batch_compiled" (b : @bench.T) {
   )
   for fixture in bench_external_authoring_fixtures() {
     let bound = bench_external_template(bench_external_doc(fixture), fixture)
-    let compiled = Dsp::compile(bound, ctx)
+    let compiled = AudioPatch::compile(bound, ctx)
     let controls_a = bench_external_control_batch(
       key => bound.slot(key),
       fixture,
@@ -991,7 +988,7 @@ test "bench/external_control/apply_param_batch_compiled" (b : @bench.T) {
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      bench_expect_applied(compiled.set_all(controls))
+      bench_expect_applied(compiled.apply(controls))
       b.keep(compiled)
     })
   }
@@ -1006,7 +1003,7 @@ test "bench/external_control/apply_param_batch_topology_controller" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       bench_external_bindings(fixture),
       ctx,
@@ -1026,7 +1023,7 @@ test "bench/external_control/apply_param_batch_topology_controller" (
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      bench_expect_applied(controller.set_all(controls))
+      bench_expect_applied(controller.apply(controls))
       b.keep(controller)
     })
   }
@@ -1075,7 +1072,7 @@ test "bench/external_authoring/compile_prepared_template_change" (b : @bench.T) 
     b.bench(name=fixture.name, fn() {
       let template = if use_b.val { template_b } else { template_a }
       use_b.val = !use_b.val
-      let compiled = try! Dsp::compile(template, ctx)
+      let compiled = try! AudioPatch::compile(template, ctx)
       b.keep(compiled)
     })
   }
@@ -1094,8 +1091,11 @@ test "bench/external_authoring/queue_prepared_hotswap_setup" (b : @bench.T) {
       [bench_external_valid_replace_edit(0.55)],
       "prepared hotswap edit",
     )
-    let compiled_a = Dsp::compile(bench_external_template(doc, fixture), ctx)
-    let compiled_b = Dsp::compile(
+    let compiled_a = AudioPatch::compile(
+      bench_external_template(doc, fixture),
+      ctx,
+    )
+    let compiled_b = AudioPatch::compile(
       bench_external_template(edited_doc, fixture),
       ctx,
     )
@@ -1104,8 +1104,8 @@ test "bench/external_authoring/queue_prepared_hotswap_setup" (b : @bench.T) {
       let active = if use_b.val { compiled_b } else { compiled_a }
       let next = if use_b.val { compiled_a } else { compiled_b }
       use_b.val = !use_b.val
-      let hs = try! DspHotSwap::from_graph(active, crossfade_samples=128)
-      try! hs.queue_swap(next)
+      let hs = try! LivePatch::from_audio(active, crossfade_samples=128)
+      try! hs.swap(next)
       b.keep(hs)
     })
   }
@@ -1153,7 +1153,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_compiled" (
   )
   for fixture in bench_external_authoring_fixtures() {
     let bound = bench_external_template(bench_external_doc(fixture), fixture)
-    let compiled = Dsp::compile(bound, ctx)
+    let compiled = AudioPatch::compile(bound, ctx)
     let controls_a = bench_external_invalid_param_batch(
       key => bound.slot(key),
       fixture,
@@ -1169,7 +1169,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_compiled" (
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
       let error = bench_expect_rejected(
-        compiled.set_all(controls),
+        compiled.apply(controls),
         "compiled invalid param batch",
       )
       b.keep(error)
@@ -1186,7 +1186,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       bench_external_bindings(fixture),
       ctx,
@@ -1207,7 +1207,7 @@ test "bench/external_control_diagnostics/apply_invalid_param_batch_topology_cont
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
       let error = bench_expect_rejected(
-        controller.set_all(controls),
+        controller.apply(controls),
         "topology-controller invalid param batch",
       )
       b.keep(error)
@@ -1237,7 +1237,7 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       bench_external_bindings(fixture),
       ctx,
@@ -1246,7 +1246,7 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit" (
     let edit = bench_external_invalid_topology_edit()
     b.bench(name=fixture.name, fn() {
       let error = bench_expect_raise(
-        () => controller.queue_topology_edit(edit),
+        () => controller.edit_one(edit),
         "invalid topology edit",
       )
       b.keep(error)
@@ -1263,7 +1263,7 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit_batch" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       bench_external_bindings(fixture),
       ctx,
@@ -1272,7 +1272,7 @@ test "bench/external_authoring_diagnostics/queue_invalid_topology_edit_batch" (
     let edits = bench_external_invalid_topology_edit_batch()
     b.bench(name=fixture.name, fn() {
       let error = bench_expect_raise(
-        () => controller.queue_topology_edits(edits),
+        () => controller.edit(edits),
         "invalid topology edit batch",
       )
       b.keep(error)
@@ -1289,7 +1289,7 @@ test "bench/external_authoring_diagnostics/queue_topology_recompile_rejected" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       ([] : Array[ControlBinding[String]]),
       ctx,
@@ -1298,7 +1298,7 @@ test "bench/external_authoring_diagnostics/queue_topology_recompile_rejected" (
     let edit = bench_external_recompile_rejected_topology_edit(fixture)
     b.bench(name=fixture.name, fn() {
       let error = bench_expect_raise(
-        () => controller.queue_topology_edit(edit),
+        () => controller.edit_one(edit),
         "topology recompile rejection",
       )
       b.keep(error)
@@ -1315,20 +1315,16 @@ test "bench/external_authoring_diagnostics/queue_topology_pending_rejection" (
     block_size=128,
   )
   for fixture in bench_external_authoring_fixtures() {
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       bench_external_bindings(fixture),
       ctx,
       crossfade_samples=128,
     )
-    try! controller.queue_topology_edit(bench_external_valid_replace_edit(0.55))
+    try! controller.edit_one(bench_external_valid_replace_edit(0.55))
     b.bench(name=fixture.name, fn() {
       let error = bench_expect_raise(
-        () => {
-          controller.queue_topology_edit(
-            bench_external_valid_replace_edit(0.56),
-          )
-        },
+        () => controller.edit_one(bench_external_valid_replace_edit(0.56)),
         "pending topology queue",
       )
       b.keep(error)
@@ -1417,11 +1413,11 @@ test "bench/external_control/realistic_apply_param_batch_compiled" (
       0.02,
     )
     let use_b = Ref(false)
-    let compiled = Dsp::compile(bound, ctx, channels=fixture.channels)
+    let compiled = AudioPatch::compile(bound, ctx, channels=fixture.channels)
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      bench_expect_applied(compiled.set_all(controls))
+      bench_expect_applied(compiled.apply(controls))
       b.keep(compiled)
     })
   }
@@ -1450,7 +1446,7 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
       0.02,
     )
     let use_b = Ref(false)
-    let controller = DspTopologyController::from_document(
+    let controller = LivePatch::from_document(
       bench_external_doc(fixture),
       bench_external_bindings(fixture),
       ctx,
@@ -1460,10 +1456,10 @@ test "bench/external_control/realistic_apply_param_batch_topology_controller" (
     b.bench(name=fixture.name, fn() {
       let controls = if use_b.val { controls_b } else { controls_a }
       use_b.val = !use_b.val
-      match controller.set_all(controls) {
-        None => ()
-        Some(error) =>
-          abort("expected topology controls for \{fixture.name}, got \{error}")
+      match controller.apply(controls) {
+        Applied => ()
+        status =>
+          abort("expected topology controls for \{fixture.name}, got \{status}")
       }
       b.keep(controller)
     })
@@ -1498,7 +1494,11 @@ test "bench/external_authoring/realistic_compile_prepared_shape_change" (
     b.bench(name=fixture.name, fn() {
       let template = if use_b.val { template_b } else { template_a }
       use_b.val = !use_b.val
-      let compiled = try! Dsp::compile(template, ctx, channels=fixture.channels)
+      let compiled = try! AudioPatch::compile(
+        template,
+        ctx,
+        channels=fixture.channels,
+      )
       b.keep(compiled)
     })
   }
@@ -1516,12 +1516,12 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
     let doc = bench_external_doc(fixture)
     let edited_doc = bench_external_shape_rewire_doc(doc, fixture)
     let use_b = Ref(false)
-    let compiled_a = Dsp::compile(
+    let compiled_a = AudioPatch::compile(
       bench_external_template(doc, fixture),
       ctx,
       channels=fixture.channels,
     )
-    let compiled_b = Dsp::compile(
+    let compiled_b = AudioPatch::compile(
       bench_external_template(edited_doc, fixture),
       ctx,
       channels=fixture.channels,
@@ -1530,8 +1530,8 @@ test "bench/external_authoring/realistic_queue_prepared_hotswap_setup" (
       let active = if use_b.val { compiled_b } else { compiled_a }
       let next = if use_b.val { compiled_a } else { compiled_b }
       use_b.val = !use_b.val
-      let hs = try! DspHotSwap::from_graph(active, crossfade_samples=128)
-      try! hs.queue_swap(next)
+      let hs = try! LivePatch::from_audio(active, crossfade_samples=128)
+      try! hs.swap(next)
       b.keep(hs)
     })
   }

@@ -3,7 +3,7 @@ fn build_template_program(
   compiled_template : AnalyzedGraph,
   context : DspContext,
   channels? : Channels,
-) -> GraphProgram raise GraphCompileError {
+) -> GraphProgram raise PatchCompileError {
   let sample_rate = context.sample_rate()
   let names = compiled_template.names()
   if authoring_graph_compile_error(
@@ -49,14 +49,14 @@ fn build_graph_program(
   context : DspContext,
   channels? : Channels,
   node_name~ : (Int32) -> String = index => names[index],
-) -> GraphProgram raise GraphCompileError {
+) -> GraphProgram raise PatchCompileError {
   let sample_rate = context.sample_rate()
   let output_count = count_outputs(nodes)
   if output_count == 0 {
-    raise GraphCompileError::MissingOutput
+    raise PatchCompileError::MissingOutput
   }
   if output_count > 1 {
-    raise GraphCompileError::MultipleOutputs
+    raise PatchCompileError::MultipleOutputs
   }
   for index in 0..<nodes.length() {
     if invalid_params(index, nodes[index], sample_rate, node_name)
@@ -66,7 +66,7 @@ fn build_graph_program(
   }
   let output_index = match find_single_output_index(nodes) {
     Some(index) => index
-    None => raise GraphCompileError::MissingOutput
+    None => raise PatchCompileError::MissingOutput
   }
   let marks = FixedArray::make(nodes.length(), 0)
   let order : Array[Int32] = []
@@ -76,7 +76,7 @@ fn build_graph_program(
   )
   for index in 0..<nodes.length() {
     if marks[index] == 0 {
-      raise GraphCompileError::UnreachableNode(node_name(index))
+      raise PatchCompileError::UnreachableNode(node_name(index))
     }
   }
   let topo_map = FixedArray::make(nodes.length(), 0)
@@ -117,7 +117,7 @@ fn authoring_graph_compile_error(
   nodes : Array[DspNode[Int32]],
   names : FixedArray[String],
   sample_rate : @dsp.SampleRate,
-) -> GraphCompileError? {
+) -> PatchCompileError? {
   let output_index = match find_single_output_index(nodes) {
     Some(index) => index
     None => return None
@@ -156,7 +156,7 @@ fn invalid_params(
   node : DspNode[Int32],
   sample_rate : @dsp.SampleRate,
   node_name : (Int32) -> String,
-) -> GraphCompileError? {
+) -> PatchCompileError? {
   for param in @model.all_graph_params {
     guard @model.param_domain(node, param) is Some(domain) &&
       @model.param_value(node, param) is Some(value) else {
@@ -164,7 +164,7 @@ fn invalid_params(
     }
     guard !domain.admits_at(value, sample_rate) else { continue }
     return Some(
-      GraphCompileError::InvalidParamValue(
+      PatchCompileError::InvalidParamValue(
         node_name(index),
         node.kind(),
         param,

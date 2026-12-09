@@ -583,7 +583,7 @@ test "a voice control batch of negative capacity is refused" {
   }
   @debug.assert_eq(
     refused,
-    Some(@moondsp.ControlBatchError::NegativeCapacity(-1)),
+    Some(@moondsp.ControlUpdateError::NegativeCapacity(-1)),
   )
 }
 

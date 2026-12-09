@@ -63,7 +63,7 @@ fn infer_channels(
   order : Array[Int32],
   output : Channels?,
   node_name : (Int32) -> String,
-) -> FixedArray[Channels] raise GraphCompileError {
+) -> FixedArray[Channels] raise PatchCompileError {
   let channels = FixedArray::make(nodes.length(), Channels::Mono)
   let marks = FixedArray::make(nodes.length(), 0)
   let mut error : (Channels, Channels)? = None
@@ -96,7 +96,7 @@ fn output_feedback_error(
   order : Array[Int32],
   feedback_edges : FixedArray[(Int32, Int32, GraphTopologyInputSlot)],
   node_name : (Int32) -> String,
-) -> GraphCompileError? {
+) -> PatchCompileError? {
   for edge in feedback_edges {
     if nodes[edge.0].kind() is Output || nodes[edge.1].kind() is Output {
       return Some(

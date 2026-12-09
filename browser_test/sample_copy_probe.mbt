@@ -75,7 +75,7 @@ pub fn sample_store_create(
 }
 
 ///|
-let sample_player_probe_graph : @ref.Ref[@moondsp.Dsp[Unit]?] = Ref(None)
+let sample_player_probe_graph : @ref.Ref[@moondsp.AudioPatch[Unit]?] = Ref(None)
 
 ///|
 /// The audit's store and the waveform it registers as sample 0.
@@ -120,7 +120,7 @@ pub fn sample_player_probe_init(
     _ => return 0
   }
   sample_player_probe_context.val = Some(context)
-  let graph = @moondsp.Dsp::compile(
+  let graph = @moondsp.AudioPatch::compile(
     @moondsp.BoundTemplate::of(
       @moondsp.AnalyzedGraph::analyze(
         try! @moondsp.GraphDocument::of([
@@ -188,7 +188,7 @@ pub fn sample_player_probe_process(
   let mut sum = 0.0
   for block in 0..<blocks {
     if reset_every > 0 && block % reset_every == 0 {
-      graph.reset_runtime_state()
+      graph.reset()
     }
     graph.process(context)
     for index in 0..<output.length() {

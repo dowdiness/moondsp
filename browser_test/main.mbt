@@ -21,8 +21,8 @@ const BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD : Double = 1.0
 /// The feedback graph and the batch each block stages, its slots resolved
 /// once.
 priv struct CompiledFeedback {
-  graph : @moondsp.Dsp[String]
-  batch : @moondsp.ControlBatch[String]
+  graph : @moondsp.AudioPatch[String]
+  batch : @moondsp.ControlUpdate[String]
   constant : @moondsp.ControlSlot
   gain : @moondsp.ControlSlot
 }
@@ -99,12 +99,9 @@ pub fn process_compiled_block(
   }
   let feedback = compiled_graph.val.unwrap()
   feedback.batch.clear()
-  feedback.batch.push(
-    feedback.constant,
-    freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE,
-  )
-  feedback.batch.push(feedback.gain, gain)
-  if feedback.graph.set_all(feedback.batch) is Some(_) {
+  feedback.batch.set(feedback.constant, freq / BROWSER_TEST_FEEDBACK_FREQ_SCALE)
+  feedback.batch.set(feedback.gain, gain)
+  if !(feedback.graph.apply(feedback.batch) is Applied) {
     return false
   }
   feedback.graph.process(compiled_context.val.unwrap())
@@ -196,7 +193,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
     ),
     ("out", @moondsp.DspNode::output("clip")),
   ])
-  let graph = @moondsp.Dsp::compile(
+  let graph = @moondsp.AudioPatch::compile(
     @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(document), [
       @moondsp.ControlBinding::graph(
         key="constant",
@@ -215,7 +212,7 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
   }
   compiled_graph.val = Some({
     graph,
-    batch: try! @moondsp.ControlBatch(2),
+    batch: try! @moondsp.ControlUpdate(2),
     constant: graph.slot("constant").unwrap(),
     gain: graph.slot("gain").unwrap(),
   })
@@ -260,7 +257,7 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
     ("voice", @moondsp.DspNode::mul("osc", "env")),
     ("out", @moondsp.DspNode::output("voice")),
   ])
-  let graph = @moondsp.Dsp::compile(
+  let graph = @moondsp.AudioPatch::compile(
     @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(document), [
       @moondsp.ControlBinding::gate(key="env", node="env"),
     ]),
