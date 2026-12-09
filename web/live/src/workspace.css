@@ -167,6 +167,10 @@ a { color: var(--accent); text-underline-offset: 4px; }
 .brand-dot { color: var(--accent); }
 
 .transport { display: flex; align-items: center; gap: 8px; }
+#record { min-width: 88px; min-height: 44px; }
+#record::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: currentColor; }
+#record[data-recording='true'] { color: var(--err-fg); background: var(--err-bg); }
+#record[data-recording='true']::before { border-radius: 1px; }
 #start {
   /* One width for Play and Pause, so the transport status never shifts. */
   width: 96px;
@@ -436,7 +440,7 @@ footer > #score-readiness, footer > #sample-status, footer > #log, footer > #ses
 @media (max-width: 760px) {
   .masthead { padding: 8px 8px 0 12px; gap: 4px 6px; }
   .brand { display: none; }
-  .transport { flex: 1; gap: 4px; }
+  .transport { flex: 1; flex-wrap: wrap; min-width: 0; gap: 4px; }
   .transport-state { min-width: 0; }
   .toolbar { flex-basis: 100%; justify-content: space-between; order: 2; gap: 0; min-width: 0; }
   .score-tools, .file-actions { flex: 3 1 0; min-width: 0; justify-content: space-between; gap: 0; }

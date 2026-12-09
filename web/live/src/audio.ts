@@ -179,6 +179,19 @@ export class AudioEngine {
     return state.graph.ctx.sampleRate;
   }
   private state: EngineState = { kind: "idle" };
+
+  /** Tap the same post-master signal as the speakers, only for this take. */
+  captureOutput(): { stream: MediaStream; dispose(): void } {
+    if (this.state.kind !== "active") throw new Error("Play the score before recording.");
+    const { graph } = this.state;
+    const tap = graph.ctx.createMediaStreamDestination();
+    graph.gain.connect(tap);
+    return { stream: tap.stream, dispose: () => {
+      if ("graph" in this.state && this.state.graph === graph) graph.gain.disconnect(tap);
+      tap.stream.getTracks().forEach(track => track.stop());
+    } };
+  }
+
   /**
    * The format sessions will run in, known before audio starts only when the
    * sample rate is configured. A session's own `format` is what its worklet reports.

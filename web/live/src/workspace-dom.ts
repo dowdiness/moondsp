@@ -71,6 +71,7 @@ export function queryWorkspaceDom(doc: Document) {
     /** The window, for shells that watch the page itself rather than an element. */
     page: view,
     editor: element("editor"),
+    record: button("record"),
     transport,
     output,
     horizon,
