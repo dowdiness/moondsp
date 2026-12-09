@@ -22,8 +22,7 @@ const SCHEDULER_PROBE_UNSUPPORTED_PATTERN_ERROR : String = "browser_test schedul
 priv struct SchedulerProbeRuntime {
   context : @moondsp.DspContext
   pool : @moondsp.VoicePool
-  left : @moondsp.AudioBuffer
-  right : @moondsp.AudioBuffer
+  output : @moondsp.StereoBuffer
 }
 
 ///|
@@ -133,8 +132,7 @@ fn init_scheduler_probe_graph_with_waveform(
       scheduler_probe_runtime.val = Some({
         context: ctx,
         pool,
-        left: @moondsp.AudioBuffer::filled(block_size),
-        right: @moondsp.AudioBuffer::filled(block_size),
+        output: @moondsp.StereoBuffer::filled(block_size),
       })
       scheduler_probe_active_notes.val = None
       scheduler_probe_voices_started.val = false
@@ -281,17 +279,16 @@ pub fn process_scheduler_block() -> Bool {
           if !scheduler_probe_start_notes(runtime, notes) {
             return false
           }
-          runtime.pool.process(runtime.context, runtime.left, runtime.right)
+          runtime.pool.process(runtime.context, output=runtime.output)
         }
-        None => {
-          runtime.left.fill(0.0)
-          runtime.right.fill(0.0)
-        }
+        None => runtime.output.fill(0.0)
       }
       let gain = scheduler_probe_gain.val
-      for i in 0..<runtime.left.length() {
-        runtime.left.set(i, runtime.left.get(i) * gain)
-        runtime.right.set(i, runtime.right.get(i) * gain)
+      let left = runtime.output.left()
+      let right = runtime.output.right()
+      for i in 0..<runtime.output.length() {
+        left.set(i, left.get(i) * gain)
+        right.set(i, right.get(i) * gain)
       }
       true
     }
@@ -317,7 +314,7 @@ pub fn scheduler_left_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
     match scheduler_probe_runtime.val {
-      Some(runtime) => Some(runtime.left)
+      Some(runtime) => Some(runtime.output.left())
       None => None
     },
   )
@@ -329,7 +326,7 @@ pub fn scheduler_right_sample(index : Int32) -> Double {
   scheduler_probe_checked_sample(
     index,
     match scheduler_probe_runtime.val {
-      Some(runtime) => Some(runtime.right)
+      Some(runtime) => Some(runtime.output.right())
       None => None
     },
   )

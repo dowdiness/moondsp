@@ -27,26 +27,26 @@ pub struct Adsr {
 ///|
 /// An envelope stage length, held as samples.
 #valtype
-pub struct StageLength {
+pub struct StageTime {
   priv samples : Double
 }
 
 ///|
-pub fn StageLength::StageLength(
+pub fn StageTime::StageTime(
   seconds : Double,
   sample_rate : SampleRate,
-) -> StageLength raise DspValueError {
+) -> StageTime raise DspValueError {
   guard is_stage_time(seconds) else { raise InvalidStageTime(seconds) }
   { samples: seconds * sample_rate.hz(), }
 }
 
 ///|
-/// `StageLength(seconds, sample_rate)` for `seconds` known to be a stage
+/// `StageTime(seconds, sample_rate)` for `seconds` known to be a stage
 /// time, without raising; aborts otherwise.
-pub fn StageLength::or_abort(
+pub fn StageTime::or_abort(
   seconds : Double,
   sample_rate : SampleRate,
-) -> StageLength {
+) -> StageTime {
   guard is_stage_time(seconds) else { abort("not a stage time") }
   { samples: seconds * sample_rate.hz(), }
 }
@@ -88,10 +88,10 @@ pub fn is_sustain_level(level : Double) -> Bool {
 ///|
 /// Create a new ADSR envelope with these stage lengths and sustain level.
 pub fn Adsr::Adsr(
-  attack~ : StageLength,
-  decay~ : StageLength,
+  attack~ : StageTime,
+  decay~ : StageTime,
   sustain~ : SustainLevel,
-  release~ : StageLength,
+  release~ : StageTime,
 ) -> Adsr {
   {
     attack: attack.samples,
@@ -233,10 +233,10 @@ pub fn Adsr::process(
 /// Update envelope parameters without restarting its stage or level.
 pub fn Adsr::set_parameters(
   self : Adsr,
-  attack~ : StageLength,
-  decay~ : StageLength,
+  attack~ : StageTime,
+  decay~ : StageTime,
   sustain~ : SustainLevel,
-  release~ : StageLength,
+  release~ : StageTime,
 ) -> Unit {
   self.attack = attack.samples
   self.decay = decay.samples

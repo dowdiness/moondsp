@@ -13,8 +13,6 @@ pub fn effective_sample_count(DspContext, AudioBuffer) -> Int32
 
 pub fn envelope_gain_sample(Float, Float, Float) -> Float
 
-pub fn[T : FilterSym] exit_deliverable() -> T
-
 pub fn hz_to_midi(Double) -> Double
 
 pub fn is_cutoff_frequency(Double, SampleRate) -> Bool
@@ -83,6 +81,8 @@ pub suberror DspValueError {
   InvalidSliceFraction(Double)
   InvalidSampleNumber(Double)
   InvalidPulseWidth(Double)
+  ChannelLengthMismatch(Int32, Int32)
+  InvalidDelayTime(Double)
 }
 pub impl Show for DspValueError
 
@@ -90,14 +90,14 @@ pub impl Show for DspValueError
 pub struct Adsr {
   // private fields
 }
-pub fn Adsr::Adsr(attack~ : StageLength, decay~ : StageLength, sustain~ : SustainLevel, release~ : StageLength) -> Self
+pub fn Adsr::Adsr(attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Self
 pub fn Adsr::copy_state_from(Self, Self) -> Unit
 pub fn Adsr::gate_off(Self) -> Unit
 pub fn Adsr::gate_on(Self) -> Unit
 pub fn Adsr::level(Self) -> Double
 pub fn Adsr::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Adsr::reset(Self) -> Unit
-pub fn Adsr::set_parameters(Self, attack~ : StageLength, decay~ : StageLength, sustain~ : SustainLevel, release~ : StageLength) -> Unit
+pub fn Adsr::set_parameters(Self, attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
 pub fn Adsr::tick(Self) -> Float
 
@@ -114,6 +114,7 @@ pub fn AudioBuffer::fill(Self, Float) -> Unit
 pub fn AudioBuffer::filled(Int32, init? : Float) -> Self
 pub fn AudioBuffer::get(Self, Int32) -> Float
 pub fn AudioBuffer::length(Self) -> Int32
+pub fn AudioBuffer::mix_from(Self, DspContext, Self) -> Unit
 pub fn AudioBuffer::set(Self, Int32, Float) -> Unit
 pub fn AudioBuffer::view(Self) -> BufferView
 
@@ -217,6 +218,7 @@ pub struct DspContext {
 pub fn DspContext::DspContext(sample_rate~ : SampleRate, block_size~ : Int32, samples? : SampleStore) -> Self raise DspValueError
 pub fn DspContext::block_size(Self) -> Int32
 pub fn DspContext::make_buffer(Self, init? : Float) -> AudioBuffer
+pub fn DspContext::make_stereo_buffer(Self, init? : Float) -> StereoBuffer
 pub fn DspContext::sample_rate(Self) -> SampleRate
 pub fn DspContext::samples(Self) -> SampleStore
 pub fn DspContext::shorter_blocks(Self) -> FixedArray[Self]
@@ -271,11 +273,6 @@ pub struct FrequencyRatio {
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
 pub fn FrequencyRatio::or_abort(Double) -> Self
 
-pub struct Mix {
-}
-pub fn Mix::Mix() -> Self
-pub fn Mix::process(Self, DspContext, AudioBuffer, AudioBuffer) -> Unit
-
 pub struct Noise {
   // private fields
 }
@@ -307,7 +304,7 @@ pub fn PanPosition::or_abort(Double) -> Self
 pub struct ParamRamp[T] {
   // private fields
 }
-pub fn[T] ParamRamp::ParamRamp(T, length~ : RampLength) -> Self[T]
+pub fn[T] ParamRamp::ParamRamp(T, duration~ : RampTime) -> Self[T]
 pub fn[T] ParamRamp::current(Self[T]) -> T
 pub fn[T] ParamRamp::reset(Self[T], T) -> Unit
 pub fn[T : Eq] ParamRamp::set_target(Self[T], T) -> Unit
@@ -353,11 +350,11 @@ pub struct QFactor {
 pub fn QFactor::QFactor(Double) -> Self raise DspValueError
 pub fn QFactor::or_abort(Double) -> Self
 
-pub struct RampLength {
+pub struct RampTime {
   // private fields
 }
-pub fn RampLength::RampLength(Double, SampleRate) -> Self raise DspValueError
-pub fn RampLength::or_abort(Double, SampleRate) -> Self
+pub fn RampTime::RampTime(Double, SampleRate) -> Self raise DspValueError
+pub fn RampTime::or_abort(Double, SampleRate) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SampleLimit {
@@ -437,11 +434,21 @@ pub struct SmoothingTime {
 pub fn SmoothingTime::SmoothingTime(Double, SampleRate) -> Self raise DspValueError
 pub fn SmoothingTime::or_abort(Double, SampleRate) -> Self
 
-pub struct StageLength {
+pub struct StageTime {
   // private fields
 }
-pub fn StageLength::StageLength(Double, SampleRate) -> Self raise DspValueError
-pub fn StageLength::or_abort(Double, SampleRate) -> Self
+pub fn StageTime::StageTime(Double, SampleRate) -> Self raise DspValueError
+pub fn StageTime::or_abort(Double, SampleRate) -> Self
+
+pub struct StereoBuffer {
+  // private fields
+}
+pub fn StereoBuffer::StereoBuffer(left~ : AudioBuffer, right~ : AudioBuffer) -> Self raise DspValueError
+pub fn StereoBuffer::fill(Self, Float) -> Unit
+pub fn StereoBuffer::filled(Int32, init? : Float) -> Self
+pub fn StereoBuffer::left(Self) -> AudioBuffer
+pub fn StereoBuffer::length(Self) -> Int32
+pub fn StereoBuffer::right(Self) -> AudioBuffer
 
 pub struct StereoDelay {
   // private fields
@@ -454,7 +461,7 @@ pub fn StereoDelay::damping(Self) -> Double
 pub fn StereoDelay::feedback(Self) -> Double
 pub fn StereoDelay::left_beats(Self) -> Double
 pub fn StereoDelay::left_delay_samples(Self) -> Double
-pub fn StereoDelay::process(Self, DspContext, AudioBuffer, AudioBuffer, AudioBuffer, AudioBuffer) -> Unit
+pub fn StereoDelay::process(Self, DspContext, input~ : StereoBuffer, output~ : StereoBuffer) -> Unit
 pub fn StereoDelay::reset(Self) -> Unit
 pub fn StereoDelay::right_beats(Self) -> Double
 pub fn StereoDelay::right_delay_samples(Self) -> Double
@@ -475,7 +482,7 @@ pub struct StereoReverb {
   // private fields
 }
 pub fn StereoReverb::StereoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
-pub fn StereoReverb::process(Self, DspContext, AudioBuffer, AudioBuffer, AudioBuffer, AudioBuffer) -> Unit
+pub fn StereoReverb::process(Self, DspContext, input~ : StereoBuffer, output~ : StereoBuffer) -> Unit
 pub fn StereoReverb::reset(Self) -> Unit
 
 pub struct SustainLevel {

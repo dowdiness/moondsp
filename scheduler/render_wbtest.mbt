@@ -44,14 +44,17 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     remaining -= count.to_int64()
   }
   let before = sched.sample_counter()
-  let left = @moondsp.AudioBuffer::filled(128, init=1.0)
-  let right = @moondsp.AudioBuffer::filled(128, init=-1.0)
-  let send_left = @moondsp.AudioBuffer::filled(128, init=2.0)
-  let send_right = @moondsp.AudioBuffer::filled(128, init=-2.0)
-  assert_true(
-    sched.render_block_with_send(left, right, send_left, send_right)
-    is Some(ClockExhausted),
-  )
+  let output = @moondsp.StereoBuffer::filled(128)
+  output.left().fill(1.0)
+  output.right().fill(-1.0)
+  let reverb_send = @moondsp.StereoBuffer::filled(128)
+  reverb_send.left().fill(2.0)
+  reverb_send.right().fill(-2.0)
+  let left = output.left()
+  let right = output.right()
+  let send_left = reverb_send.left()
+  let send_right = reverb_send.right()
+  assert_true(sched.render_block(output~, reverb_send~) is Some(ClockExhausted))
   for buffer in [left, right, send_left, send_right] {
     for i in 0..<buffer.length() {
       assert_eq(buffer.get(i), 0.0)
@@ -109,23 +112,17 @@ test "Finite song stops advancing clock after end and active notes finish" {
     ),
   ])
   sched.accept_playback_snapshot(PlaybackSnapshot::song(song))
-  let left = @moondsp.AudioBuffer::filled(128, init=0.0)
-  let right = @moondsp.AudioBuffer::filled(128, init=0.0)
-  let send_left = @moondsp.AudioBuffer::filled(128, init=0.0)
-  let send_right = @moondsp.AudioBuffer::filled(128, init=0.0)
+  let output = @moondsp.StereoBuffer::filled(128, init=0.0)
+  let reverb_send = @moondsp.StereoBuffer::filled(128, init=0.0)
   // Render past the finite end and wait for active notes to clear.
   for _ in 0..<120 {
-    assert_true(
-      sched.render_block_with_send(left, right, send_left, send_right) is None,
-    )
+    assert_true(sched.render_block(output~, reverb_send~) is None)
   }
   assert_true(sched.song_end() is Reached(_, _))
   assert_eq(sched.active_note_count(), 0)
   let frozen_sample = sched.sample_counter()
   for _ in 0..<10 {
-    assert_true(
-      sched.render_block_with_send(left, right, send_left, send_right) is None,
-    )
+    assert_true(sched.render_block(output~, reverb_send~) is None)
     assert_eq(sched.sample_counter(), frozen_sample)
   }
   // Even if the clock were near the hard tick limit, finished finite songs
@@ -141,8 +138,6 @@ test "Finite song stops advancing clock after end and active notes finish" {
     remaining -= count.to_int64()
   }
   let at_limit = sched.sample_counter()
-  assert_true(
-    sched.render_block_with_send(left, right, send_left, send_right) is None,
-  )
+  assert_true(sched.render_block(output~, reverb_send~) is None)
   assert_eq(sched.sample_counter(), at_limit)
 }

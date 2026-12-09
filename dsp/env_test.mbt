@@ -1,7 +1,7 @@
 ///|
 /// A stage length of `samples`: at 1 Hz a second is one sample.
-fn samples(count : Double) -> @dsp.StageLength raise {
-  @dsp.StageLength(count, @dsp.SampleRate(1.0))
+fn samples(count : Double) -> @dsp.StageTime raise {
+  @dsp.StageTime(count, @dsp.SampleRate(1.0))
 }
 
 ///|
@@ -92,7 +92,7 @@ test "prop: a stage time is accepted exactly when finite and at least 0" {
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
       let seconds = any_double(input.0)
       let finite_non_negative = seconds >= 0.0 && seconds < 1.0 / 0.0
-      match (Ok(@dsp.StageLength(seconds, rate)) catch { e => Err(e) }) {
+      match (Ok(@dsp.StageTime(seconds, rate)) catch { e => Err(e) }) {
         Ok(_) => finite_non_negative
         Err(@dsp.InvalidStageTime(rejected)) =>
           !finite_non_negative && rejected.to_string() == seconds.to_string()
@@ -148,12 +148,12 @@ test "prop: an envelope stays within 0 to 1 and a gate-on rises from its level" 
       let attack = stage_seconds(attack_bits, rate)
       let make = () => {
         @dsp.Adsr(
-          attack=@dsp.StageLength(attack, rate),
-          decay=@dsp.StageLength(stage_seconds(decay_bits, rate), rate),
+          attack=@dsp.StageTime(attack, rate),
+          decay=@dsp.StageTime(stage_seconds(decay_bits, rate), rate),
           sustain=@dsp.SustainLevel(
             (sustain_bits % 1001UL).to_double() / 1000.0,
           ),
-          release=@dsp.StageLength(stage_seconds(release_bits, rate), rate),
+          release=@dsp.StageTime(stage_seconds(release_bits, rate), rate),
         )
       }
       let env = make() catch { _ => return true }

@@ -40,6 +40,10 @@ pub suberror DspValueError {
   InvalidSampleNumber(Double)
   /// Outside 0.01 to 0.99.
   InvalidPulseWidth(Double)
+  /// Left and right stereo channel buffers have different lengths.
+  ChannelLengthMismatch(Int32, Int32)
+  /// Not finite, not positive, or exceeds the supported delay capacity.
+  InvalidDelayTime(Double)
 }
 
 ///|
@@ -100,6 +104,14 @@ pub impl Show for DspValueError with fn output(self, logger) {
       )
     InvalidPulseWidth(width) =>
       logger.write_string("pulse width \{width} is outside 0.01 to 0.99")
+    ChannelLengthMismatch(left, right) =>
+      logger.write_string(
+        "stereo channel length mismatch: left has \{left} samples, right has \{right} samples",
+      )
+    InvalidDelayTime(seconds) =>
+      logger.write_string(
+        "delay time \{seconds} s is not finite, not positive, or exceeds capacity",
+      )
   }
 }
 
@@ -179,4 +191,13 @@ pub fn DspContext::make_buffer(
   init~ : Float = 0.0,
 ) -> AudioBuffer {
   AudioBuffer::filled(self.block_size, init~)
+}
+
+///|
+/// Create an owned stereo audio buffer sized to this context's block size.
+pub fn DspContext::make_stereo_buffer(
+  self : DspContext,
+  init~ : Float = 0.0,
+) -> StereoBuffer {
+  StereoBuffer::filled(self.block_size, init~)
 }

@@ -197,8 +197,9 @@ pub struct StereoDelay {
 /// Build a tempo-synced stereo delay scaled to `sample_rate`.
 ///
 /// Preallocates two circular buffers holding `max_delay_seconds` of audio
-/// (bounded to at most 1,048,576 samples per channel; larger capacities raise
-/// `InvalidSampleRate`). `max_delay_seconds` must be finite and positive.
+/// (bounded to at most 1,048,576 samples per channel; invalid or oversized
+/// durations raise `InvalidDelayTime`). `max_delay_seconds` must be finite and
+/// positive.
 pub fn StereoDelay::StereoDelay(
   sample_rate : SampleRate,
   bpm~ : Bpm = Bpm::default(),
@@ -206,14 +207,14 @@ pub fn StereoDelay::StereoDelay(
   max_delay_seconds~ : Double = STEREO_DELAY_DEFAULT_MAX_SECONDS,
 ) -> StereoDelay raise DspValueError {
   guard is_finite_positive(max_delay_seconds) else {
-    raise InvalidStageTime(max_delay_seconds)
+    raise InvalidDelayTime(max_delay_seconds)
   }
   let rate = sample_rate.hz()
   let capacity_f = (rate * max_delay_seconds).ceil()
   guard is_finite(capacity_f) &&
     capacity_f >= 1.0 &&
     capacity_f <= STEREO_DELAY_MAX_SAMPLES.to_double() else {
-    raise InvalidSampleRate(rate)
+    raise InvalidDelayTime(max_delay_seconds)
   }
   let capacity = capacity_f.to_int()
   let taps = compute_delay_tap_samples(config, bpm, rate, capacity.to_double())
@@ -343,20 +344,16 @@ pub fn StereoDelay::reset(self : StereoDelay) -> Unit {
 pub fn StereoDelay::process(
   self : StereoDelay,
   context : DspContext,
-  left_input : AudioBuffer,
-  right_input : AudioBuffer,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
+  input~ : StereoBuffer,
+  output~ : StereoBuffer,
 ) -> Unit {
+  let left_input = input.left()
+  let right_input = input.right()
+  let left_output = output.left()
+  let right_output = output.right()
   let mut count = effective_sample_count(context, left_input)
-  if right_input.length() < count {
-    count = right_input.length()
-  }
-  if left_output.length() < count {
-    count = left_output.length()
-  }
-  if right_output.length() < count {
-    count = right_output.length()
+  if output.length() < count {
+    count = output.length()
   }
   let damping = self.config.damping
   let feedback = self.config.feedback

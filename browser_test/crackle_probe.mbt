@@ -428,7 +428,10 @@ pub fn crackle_probe_stream_process() -> Bool {
             ) => {
               output.fill(0.0)
               right.fill(0.0)
-              pool.process(context, output, right)
+              pool.process(
+                context,
+                output=try! @moondsp.StereoBuffer(left=output, right~),
+              )
               reference_osc.process_waveform(
                 context~,
                 output=reference,
@@ -441,7 +444,10 @@ pub fn crackle_probe_stream_process() -> Bool {
             StreamBrowserSynthShape(pool, right) => {
               output.fill(0.0)
               right.fill(0.0)
-              pool.process(context, output, right)
+              pool.process(
+                context,
+                output=try! @moondsp.StereoBuffer(left=output, right~),
+              )
               crackle_probe_copy_buffer(output.view(), reference, block_size)
               pool.last_sanitized_count()
             }
@@ -751,7 +757,10 @@ fn crackle_probe_run_voice_pool(
       for block in 0..<block_count {
         output.fill(0.0)
         right.fill(0.0)
-        pool.process(context, output, right)
+        pool.process(
+          context,
+          output=try! @moondsp.StereoBuffer(left=output, right~),
+        )
         reference_osc.process_waveform(
           context~,
           output=reference,
@@ -804,7 +813,10 @@ fn crackle_probe_run_browser_synth_shape(
       for block in 0..<block_count {
         output.fill(0.0)
         right.fill(0.0)
-        pool.process(context, output, right)
+        pool.process(
+          context,
+          output=try! @moondsp.StereoBuffer(left=output, right~),
+        )
         crackle_probe_copy_buffer(output.view(), reference, block_size)
         crackle_probe_write_metrics(
           metrics,

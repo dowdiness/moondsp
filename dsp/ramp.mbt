@@ -1,33 +1,33 @@
 ///|
 #valtype
-pub struct RampLength {
+pub struct RampTime {
   priv samples : Int32
 }
 
 ///|
-pub fn RampLength::RampLength(
+pub fn RampTime::RampTime(
   seconds : Double,
   sample_rate : SampleRate,
-) -> RampLength raise DspValueError {
-  guard ramp_length(seconds, sample_rate) is Some(length) else {
+) -> RampTime raise DspValueError {
+  guard ramp_time(seconds, sample_rate) is Some(length) else {
     raise InvalidRampTime(seconds)
   }
   length
 }
 
 ///|
-pub fn RampLength::or_abort(
+pub fn RampTime::or_abort(
   seconds : Double,
   sample_rate : SampleRate,
-) -> RampLength {
-  guard ramp_length(seconds, sample_rate) is Some(length) else {
+) -> RampTime {
+  guard ramp_time(seconds, sample_rate) is Some(length) else {
     abort("not a ramp time")
   }
   length
 }
 
 ///|
-fn ramp_length(seconds : Double, sample_rate : SampleRate) -> RampLength? {
+fn ramp_time(seconds : Double, sample_rate : SampleRate) -> RampTime? {
   let samples = @math.ceil(seconds * sample_rate.hz())
   guard seconds >= 0.0 && samples <= 2147483647.0 else { return None }
   Some({ samples: samples.to_int(), })
@@ -44,9 +44,9 @@ pub struct ParamRamp[T] {
 ///|
 pub fn[T] ParamRamp::ParamRamp(
   initial : T,
-  length~ : RampLength,
+  duration~ : RampTime,
 ) -> ParamRamp[T] {
-  { current: initial, target: initial, left: 0, length: length.samples, }
+  { current: initial, target: initial, left: 0, length: duration.samples, }
 }
 
 ///|

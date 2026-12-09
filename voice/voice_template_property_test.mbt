@@ -201,9 +201,10 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
           pool.active_voice_count() == 1 else {
           return false
         }
-        let left = @dsp.AudioBuffer::filled(16)
-        let right = @dsp.AudioBuffer::filled(16)
-        pool.process(ctx, left, right)
+        let output = @dsp.StereoBuffer::filled(16)
+        let left = output.left()
+        let right = output.right()
+        pool.process(ctx, output~)
         let centre = @dsp.PanPosition(0.0)
         return left.get(0) == 0.5 * @dsp.pan_left_gain(centre) &&
           right.get(0) == 0.5 * @dsp.pan_right_gain(centre)
@@ -579,15 +580,17 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
     (bad_gain && error == InvalidVoiceCellRange("voice.gain")) ||
     (bad_send && error == InvalidVoiceCellRange("voice.send"))
   }
-  let left = @dsp.AudioBuffer::filled(4)
-  let right = @dsp.AudioBuffer::filled(4)
-  let send_left = @dsp.AudioBuffer::filled(4)
-  let send_right = @dsp.AudioBuffer::filled(4)
+  let output = @dsp.StereoBuffer::filled(4)
+  let left = output.left()
+  let right = output.right()
+  let reverb_send = @dsp.StereoBuffer::filled(4)
+  let send_left = reverb_send.left()
+  let send_right = reverb_send.right()
   let mixes_at = (pool : @voice.VoicePool, pan : Double, send : Double) => {
     for buffer in [left, right, send_left, send_right] {
       buffer.fill(0.0)
     }
-    pool.process_with_send(ctx, left, right, send_left, send_right)
+    pool.process(ctx, output~, reverb_send~)
     let pan = @dsp.PanPosition::or_abort(pan)
     left.get(0) == Float::from_double(level) * @dsp.pan_left_gain(pan) &&
     right.get(0) == Float::from_double(level) * @dsp.pan_right_gain(pan) &&
@@ -679,10 +682,12 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
   let values = initial.copy()
   let issued : Array[@voice.VoiceHandle] = []
   let start = @voice.NoteStart()
-  let left = @dsp.AudioBuffer::filled(4)
-  let right = @dsp.AudioBuffer::filled(4)
-  let send_left = @dsp.AudioBuffer::filled(4)
-  let send_right = @dsp.AudioBuffer::filled(4)
+  let output = @dsp.StereoBuffer::filled(4)
+  let left = output.left()
+  let right = output.right()
+  let reverb_send = @dsp.StereoBuffer::filled(4)
+  let send_left = reverb_send.left()
+  let send_right = reverb_send.right()
   for step in 0..<(2 + gen.next(16)) {
     let op = if step == 0 { 0 } else { gen.next(5) }
     match op {
@@ -730,9 +735,9 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
           buffer.fill(0.0)
         }
         if with_send {
-          pool.process_with_send(ctx, left, right, send_left, send_right)
+          pool.process(ctx, output~, reverb_send~)
         } else {
-          pool.process(ctx, left, right)
+          pool.process(ctx, output~)
         }
         let pan = @dsp.PanPosition(values[1])
         let gain = Float::from_double(values[0])

@@ -243,20 +243,16 @@ fn reverb_channel_tick(
 pub fn StereoReverb::process(
   self : StereoReverb,
   context : DspContext,
-  left_input : AudioBuffer,
-  right_input : AudioBuffer,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
+  input~ : StereoBuffer,
+  output~ : StereoBuffer,
 ) -> Unit {
+  let left_input = input.left()
+  let right_input = input.right()
+  let left_output = output.left()
+  let right_output = output.right()
   let mut count = effective_sample_count(context, left_input)
-  if right_input.length() < count {
-    count = right_input.length()
-  }
-  if left_output.length() < count {
-    count = left_output.length()
-  }
-  if right_output.length() < count {
-    count = right_output.length()
+  if output.length() < count {
+    count = output.length()
   }
   for i in 0..<count {
     let input = reverb_flush(
@@ -275,10 +271,8 @@ pub fn StereoReverb::process(
     left_output.set(i, Float::from_double(left))
     right_output.set(i, Float::from_double(right))
   }
-  for i in count..<left_output.length() {
+  for i in count..<output.length() {
     left_output.set(i, 0.0)
-  }
-  for i in count..<right_output.length() {
     right_output.set(i, 0.0)
   }
 }

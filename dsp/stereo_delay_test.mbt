@@ -11,14 +11,14 @@ test "StereoDelay produces tempo-synced stereo echoes on centered impulse" {
   assert_eq(delay.right_delay_samples(), 500.0)
 
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=1000)
-  let in_l = @dsp.AudioBuffer::filled(1000)
-  let in_r = @dsp.AudioBuffer::filled(1000)
-  in_l.set(0, 1.0)
-  in_r.set(0, 1.0)
-  let out_l = @dsp.AudioBuffer::filled(1000)
-  let out_r = @dsp.AudioBuffer::filled(1000)
+  let input = ctx.make_stereo_buffer()
+  input.left().set(0, 1.0)
+  input.right().set(0, 1.0)
+  let output = ctx.make_stereo_buffer()
+  let out_l = output.left()
+  let out_r = output.right()
 
-  delay.process(ctx, in_l, in_r, out_l, out_r)
+  delay.process(ctx, input~, output~)
 
   // Wet-only: dry impulse at sample 0 is silent in delay output.
   assert_eq(out_l.get(0), 0.0)
@@ -40,14 +40,14 @@ test "StereoDelay preserves panned input and bounces across stereo field" {
   let config = @dsp.StereoDelayConfig(feedback=0.5, damping=0.0)
   let delay = @dsp.StereoDelay(sr, bpm=@dsp.Bpm(120.0), config~)
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=1000)
-  let in_l = @dsp.AudioBuffer::filled(1000)
-  let in_r = @dsp.AudioBuffer::filled(1000)
+  let input = ctx.make_stereo_buffer()
   // Hard-left impulse only
-  in_l.set(0, 1.0)
-  let out_l = @dsp.AudioBuffer::filled(1000)
-  let out_r = @dsp.AudioBuffer::filled(1000)
+  input.left().set(0, 1.0)
+  let output = ctx.make_stereo_buffer()
+  let out_l = output.left()
+  let out_r = output.right()
 
-  delay.process(ctx, in_l, in_r, out_l, out_r)
+  delay.process(ctx, input~, output~)
 
   // First echo on Left at 375, Right silent at 375 and 500
   assert_true((out_l.get(375).to_double() - 1.0).abs() < 1.0e-5)
@@ -94,20 +94,19 @@ test "StereoDelay reset clears tail immediately" {
   let sr = @dsp.SampleRate(1000.0)
   let delay = @dsp.StereoDelay(sr, bpm=@dsp.Bpm(120.0))
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=200)
-  let in_l = @dsp.AudioBuffer::filled(200)
-  let in_r = @dsp.AudioBuffer::filled(200)
-  let out_l = @dsp.AudioBuffer::filled(200)
-  let out_r = @dsp.AudioBuffer::filled(200)
+  let input = ctx.make_stereo_buffer()
+  let output = ctx.make_stereo_buffer()
+  let out_l = output.left()
+  let out_r = output.right()
 
-  in_l.set(0, 1.0)
-  in_r.set(0, 1.0)
-  delay.process(ctx, in_l, in_r, out_l, out_r)
+  input.left().set(0, 1.0)
+  input.right().set(0, 1.0)
+  delay.process(ctx, input~, output~)
   delay.reset()
 
-  in_l.set(0, 0.0)
-  in_r.set(0, 0.0)
+  input.fill(0.0)
   for _ in 0..<5 {
-    delay.process(ctx, in_l, in_r, out_l, out_r)
+    delay.process(ctx, input~, output~)
     assert_true(out_l.all(x => x == 0.0))
     assert_true(out_r.all(x => x == 0.0))
   }
@@ -118,18 +117,18 @@ test "StereoDelay clears state when given non-finite input" {
   let sr = @dsp.SampleRate(1000.0)
   let delay = @dsp.StereoDelay(sr, bpm=@dsp.Bpm(120.0))
   let ctx = @dsp.DspContext(sample_rate=sr, block_size=64)
-  let in_l = @dsp.AudioBuffer::filled(64)
-  let in_r = @dsp.AudioBuffer::filled(64)
-  let out_l = @dsp.AudioBuffer::filled(64)
-  let out_r = @dsp.AudioBuffer::filled(64)
+  let input = ctx.make_stereo_buffer()
+  let output = ctx.make_stereo_buffer()
+  let out_l = output.left()
+  let out_r = output.right()
 
-  in_l.set(0, Float::from_double(0.0 / 0.0))
-  delay.process(ctx, in_l, in_r, out_l, out_r)
+  input.left().set(0, Float::from_double(0.0 / 0.0))
+  delay.process(ctx, input~, output~)
   assert_true(!out_l.get(0).is_finite())
 
-  in_l.set(0, 0.0)
+  input.fill(0.0)
   for _ in 0..<10 {
-    delay.process(ctx, in_l, in_r, out_l, out_r)
+    delay.process(ctx, input~, output~)
     assert_true(out_l.all(x => x.is_finite() && x == 0.0))
     assert_true(out_r.all(x => x.is_finite() && x == 0.0))
   }

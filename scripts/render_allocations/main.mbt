@@ -576,8 +576,9 @@ pub fn voice_onsets(notes : Int32) -> Double {
   let pool = onset_pool(context)
   let onset = Onset::{ values: FixedArray::make(2, 0.0), }
   let handle = @voice.NoteStart()
-  let left = @dsp.AudioBuffer::filled(128)
-  let right = @dsp.AudioBuffer::filled(128)
+  let output = @dsp.StereoBuffer::filled(128)
+  let left = output.left()
+  let right = output.right()
   let mut sum = 0.0
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
@@ -585,12 +586,12 @@ pub fn voice_onsets(notes : Int32) -> Double {
     guard pool.note_on(onset, handle) is None else { abort("note_on") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + left.get(17).to_double()
     guard pool.note_off(handle.handle()) is None else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + right.get(33).to_double()
   }
   sum
@@ -606,8 +607,9 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
   let pool = onset_pool(context)
   let onset = Onset::{ values: FixedArray::make(2, 0.0), }
   let handle = @voice.NoteStart()
-  let left = @dsp.AudioBuffer::filled(128)
-  let right = @dsp.AudioBuffer::filled(128)
+  let output = @dsp.StereoBuffer::filled(128)
+  let left = output.left()
+  let right = output.right()
   let mut sum = 0.0
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
@@ -622,12 +624,12 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + left.get(17).to_double()
     ignore(pool.note_off(handle.handle()))
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + right.get(33).to_double()
   }
   sum
@@ -704,8 +706,9 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
   let pool = held_pool(context)
   let onset = HeldOnset::{ values: FixedArray::make(3, 0.0), }
   let handle = @voice.NoteStart()
-  let left = @dsp.AudioBuffer::filled(128)
-  let right = @dsp.AudioBuffer::filled(128)
+  let output = @dsp.StereoBuffer::filled(128)
+  let left = output.left()
+  let right = output.right()
   let mut sum = 0.0
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
@@ -717,12 +720,12 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     sum = sum + handle.seconds()
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + left.get(17).to_double()
     guard pool.note_off(handle.handle()) is None else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + right.get(33).to_double()
   }
   sum
@@ -759,8 +762,9 @@ pub fn voice_controls(blocks : Int32) -> Double {
   let cutoff = pool.slot(Lpf).unwrap()
   let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
-  let left = @dsp.AudioBuffer::filled(128)
-  let right = @dsp.AudioBuffer::filled(128)
+  let output = @dsp.StereoBuffer::filled(128)
+  let left = output.left()
+  let right = output.right()
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
@@ -776,7 +780,7 @@ pub fn voice_controls(blocks : Int32) -> Double {
     guard selection.apply(batch) is None else { abort("apply") }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + left.get(17).to_double()
   }
   sum
@@ -801,8 +805,9 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
   let unstarted = @voice.NoteStart().handle()
   let batch = batch(2)
   let selection = @voice.VoiceSelection(pool)
-  let left = @dsp.AudioBuffer::filled(128)
-  let right = @dsp.AudioBuffer::filled(128)
+  let output = @dsp.StereoBuffer::filled(128)
+  let left = output.left()
+  let right = output.right()
   let mut sum = 0.0
   for i in 0..<blocks {
     batch.clear()
@@ -825,7 +830,7 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     }
     left.fill(0.0)
     right.fill(0.0)
-    pool.process(context, left, right)
+    pool.process(context, output~)
     sum = sum + left.get(17).to_double()
   }
   sum

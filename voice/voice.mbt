@@ -1,5 +1,5 @@
 ///|
-using @dsp {type AudioBuffer, type DspContext}
+using @dsp {type DspContext, type StereoBuffer}
 
 ///|
 using @graph {
@@ -1114,48 +1114,128 @@ pub fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
 }
 
 ///|
+/// Render active voices into `output`, optionally accumulating post-pan
+/// stereo `reverb_send` and `delay_send` buses in the same pass.
 pub fn VoicePool::process(
   self : VoicePool,
   context : DspContext,
-  left : AudioBuffer,
-  right : AudioBuffer,
+  output~ : StereoBuffer,
+  reverb_send? : StereoBuffer,
+  delay_send? : StereoBuffer,
 ) -> Unit {
-  self.process_outputs(
-    context, left, right, left, right, false, left, right, false,
-  )
-}
-
-///|
-/// Render dry stereo and the pool's single post-pan stereo send in one pass.
-pub fn VoicePool::process_with_send(
-  self : VoicePool,
-  context : DspContext,
-  left : AudioBuffer,
-  right : AudioBuffer,
-  send_left : AudioBuffer,
-  send_right : AudioBuffer,
-) -> Unit {
-  self.process_outputs(
-    context, left, right, send_left, send_right, true, left, right, false,
-  )
-}
-
-///|
-/// Render dry stereo, the reverb stereo send, and the delay stereo send in one pass.
-pub fn VoicePool::process_with_sends(
-  self : VoicePool,
-  context : DspContext,
-  left : AudioBuffer,
-  right : AudioBuffer,
-  send_left : AudioBuffer,
-  send_right : AudioBuffer,
-  delay_send_left : AudioBuffer,
-  delay_send_right : AudioBuffer,
-) -> Unit {
-  self.process_outputs(
-    context, left, right, send_left, send_right, true, delay_send_left, delay_send_right,
-    true,
-  )
+  let block_size = context.block_size()
+  if block_size <= 0 || block_size > self.context.block_size() {
+    self.last_sanitized_count = 0
+    return
+  }
+  let mut sample_count = block_size
+  if output.length() < sample_count {
+    sample_count = output.length()
+  }
+  if reverb_send is Some(bus) && bus.length() < sample_count {
+    sample_count = bus.length()
+  }
+  if delay_send is Some(bus) && bus.length() < sample_count {
+    sample_count = bus.length()
+  }
+  if sample_count <= 0 {
+    self.last_sanitized_count = 0
+    return
+  }
+  let left_output = output.left()
+  let right_output = output.right()
+  let mut sanitized = 0
+  for slot in self.slots {
+    if slot.state is VoiceState::Idle {
+      continue
+    }
+    let graph = slot.playing.graph
+    graph.process(context)
+    sanitized += graph.last_sanitized_count()
+    let mono_buffer = graph.left()
+    let slot_samples = if mono_buffer.length() < sample_count {
+      mono_buffer.length()
+    } else {
+      sample_count
+    }
+    let frame = slot.playing.frame
+    frame.follow_pan(graph)
+    let gain = Float::from_double(frame.gain(graph))
+    let left_gain = gain * frame.pan_left_gain
+    let right_gain = gain * frame.pan_right_gain
+    match (reverb_send, delay_send) {
+      (Some(reverb), Some(delay)) => {
+        let send_gain = Float::from_double(frame.send(graph))
+        let delay_send_gain = Float::from_double(frame.delay_send(graph))
+        let send_left = reverb.left()
+        let send_right = reverb.right()
+        let delay_left = delay.left()
+        let delay_right = delay.right()
+        for s = 0; s < slot_samples; s = s + 1 {
+          let mono = mono_buffer.get(s)
+          let left = mono * left_gain
+          let right = mono * right_gain
+          left_output.set(s, left_output.get(s) + left)
+          right_output.set(s, right_output.get(s) + right)
+          send_left.set(s, send_left.get(s) + left * send_gain)
+          send_right.set(s, send_right.get(s) + right * send_gain)
+          delay_left.set(s, delay_left.get(s) + left * delay_send_gain)
+          delay_right.set(s, delay_right.get(s) + right * delay_send_gain)
+        }
+      }
+      (Some(reverb), None) => {
+        let send_gain = Float::from_double(frame.send(graph))
+        let send_left = reverb.left()
+        let send_right = reverb.right()
+        for s = 0; s < slot_samples; s = s + 1 {
+          let mono = mono_buffer.get(s)
+          let left = mono * left_gain
+          let right = mono * right_gain
+          left_output.set(s, left_output.get(s) + left)
+          right_output.set(s, right_output.get(s) + right)
+          send_left.set(s, send_left.get(s) + left * send_gain)
+          send_right.set(s, send_right.get(s) + right * send_gain)
+        }
+      }
+      (None, Some(delay)) => {
+        let delay_send_gain = Float::from_double(frame.delay_send(graph))
+        let delay_left = delay.left()
+        let delay_right = delay.right()
+        for s = 0; s < slot_samples; s = s + 1 {
+          let mono = mono_buffer.get(s)
+          let left = mono * left_gain
+          let right = mono * right_gain
+          left_output.set(s, left_output.get(s) + left)
+          right_output.set(s, right_output.get(s) + right)
+          delay_left.set(s, delay_left.get(s) + left * delay_send_gain)
+          delay_right.set(s, delay_right.get(s) + right * delay_send_gain)
+        }
+      }
+      (None, None) =>
+        for s = 0; s < slot_samples; s = s + 1 {
+          let mono = mono_buffer.get(s)
+          left_output.set(s, left_output.get(s) + mono * left_gain)
+          right_output.set(s, right_output.get(s) + mono * right_gain)
+        }
+    }
+    // Reclaim voices whose envelope has finished, whether in Release
+    // or Active (e.g. sustain=0 decay completed). Without this check,
+    // silent voices accumulate as zombies and force audible steals.
+    if graph.is_voice_finished() {
+      slot.state = VoiceState::Idle
+    }
+  }
+  sanitized += @dsp.sanitize_buffer(left_output, sample_count) +
+    @dsp.sanitize_buffer(right_output, sample_count)
+  if reverb_send is Some(reverb) {
+    sanitized += @dsp.sanitize_buffer(reverb.left(), sample_count) +
+      @dsp.sanitize_buffer(reverb.right(), sample_count)
+  }
+  if delay_send is Some(delay) {
+    sanitized += @dsp.sanitize_buffer(delay.left(), sample_count) +
+      @dsp.sanitize_buffer(delay.right(), sample_count)
+  }
+  self.last_sanitized_count = sanitized
 }
 
 ///|
@@ -1285,125 +1365,6 @@ fn VoicePool::activate(self : VoicePool, slot : VoiceSlot) -> Unit {
   } else {
     self.next_allocation_order = self.next_allocation_order + 1
   }
-}
-
-///|
-fn VoicePool::process_outputs(
-  self : VoicePool,
-  context : DspContext,
-  left_output : AudioBuffer,
-  right_output : AudioBuffer,
-  send_left : AudioBuffer,
-  send_right : AudioBuffer,
-  write_send : Bool,
-  delay_send_left : AudioBuffer,
-  delay_send_right : AudioBuffer,
-  write_delay_send : Bool,
-) -> Unit {
-  let block_size = context.block_size()
-  if block_size <= 0 || block_size > self.context.block_size() {
-    self.last_sanitized_count = 0
-    return
-  }
-  let mut sample_count = block_size
-  if left_output.length() < sample_count {
-    sample_count = left_output.length()
-  }
-  if right_output.length() < sample_count {
-    sample_count = right_output.length()
-  }
-  if write_send {
-    if send_left.length() < sample_count {
-      sample_count = send_left.length()
-    }
-    if send_right.length() < sample_count {
-      sample_count = send_right.length()
-    }
-  }
-  if write_delay_send {
-    if delay_send_left.length() < sample_count {
-      sample_count = delay_send_left.length()
-    }
-    if delay_send_right.length() < sample_count {
-      sample_count = delay_send_right.length()
-    }
-  }
-  if sample_count <= 0 {
-    self.last_sanitized_count = 0
-    return
-  }
-  let mut sanitized = 0
-  for slot in self.slots {
-    if slot.state is VoiceState::Idle {
-      continue
-    }
-    let graph = slot.playing.graph
-    graph.process(context)
-    sanitized += graph.last_sanitized_count()
-    let mono_buffer = graph.left()
-    let slot_samples = if mono_buffer.length() < sample_count {
-      mono_buffer.length()
-    } else {
-      sample_count
-    }
-    let frame = slot.playing.frame
-    frame.follow_pan(graph)
-    let gain = Float::from_double(frame.gain(graph))
-    let left_gain = gain * frame.pan_left_gain
-    let right_gain = gain * frame.pan_right_gain
-    if write_send && write_delay_send {
-      let send_gain = Float::from_double(frame.send(graph))
-      let delay_send_gain = Float::from_double(frame.delay_send(graph))
-      for s = 0; s < slot_samples; s = s + 1 {
-        let mono = mono_buffer.get(s)
-        let left = mono * left_gain
-        let right = mono * right_gain
-        left_output.set(s, left_output.get(s) + left)
-        right_output.set(s, right_output.get(s) + right)
-        send_left.set(s, send_left.get(s) + left * send_gain)
-        send_right.set(s, send_right.get(s) + right * send_gain)
-        delay_send_left.set(s, delay_send_left.get(s) + left * delay_send_gain)
-        delay_send_right.set(
-          s,
-          delay_send_right.get(s) + right * delay_send_gain,
-        )
-      }
-    } else if write_send {
-      let send_gain = Float::from_double(frame.send(graph))
-      for s = 0; s < slot_samples; s = s + 1 {
-        let mono = mono_buffer.get(s)
-        let left = mono * left_gain
-        let right = mono * right_gain
-        left_output.set(s, left_output.get(s) + left)
-        right_output.set(s, right_output.get(s) + right)
-        send_left.set(s, send_left.get(s) + left * send_gain)
-        send_right.set(s, send_right.get(s) + right * send_gain)
-      }
-    } else {
-      for s = 0; s < slot_samples; s = s + 1 {
-        let mono = mono_buffer.get(s)
-        left_output.set(s, left_output.get(s) + mono * left_gain)
-        right_output.set(s, right_output.get(s) + mono * right_gain)
-      }
-    }
-    // Reclaim voices whose envelope has finished, whether in Release
-    // or Active (e.g. sustain=0 decay completed). Without this check,
-    // silent voices accumulate as zombies and force audible steals.
-    if graph.is_voice_finished() {
-      slot.state = VoiceState::Idle
-    }
-  }
-  sanitized += @dsp.sanitize_buffer(left_output, sample_count) +
-    @dsp.sanitize_buffer(right_output, sample_count)
-  if write_send {
-    sanitized += @dsp.sanitize_buffer(send_left, sample_count) +
-      @dsp.sanitize_buffer(send_right, sample_count)
-  }
-  if write_delay_send {
-    sanitized += @dsp.sanitize_buffer(delay_send_left, sample_count) +
-      @dsp.sanitize_buffer(delay_send_right, sample_count)
-  }
-  self.last_sanitized_count = sanitized
 }
 
 ///|

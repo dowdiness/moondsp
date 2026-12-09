@@ -138,7 +138,6 @@ test "audio buffer new does not share storage with source array" {
 
 ///|
 test "mix sums two buffers in place" {
-  let mix = @dsp.Mix()
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
@@ -146,7 +145,7 @@ test "mix sums two buffers in place" {
   let output = @dsp.AudioBuffer(make_mix_output_samples())
   let input = @dsp.AudioBuffer(make_mix_input_samples())
 
-  mix.process(context, output, input)
+  output.mix_from(context, input)
 
   @debug.assert_eq(output.get(0), 0.35)
   @debug.assert_eq(output.get(1), -0.3)
@@ -156,7 +155,6 @@ test "mix sums two buffers in place" {
 
 ///|
 test "mix does not implicitly clip summed output" {
-  let mix = @dsp.Mix()
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=2,
@@ -164,7 +162,7 @@ test "mix does not implicitly clip summed output" {
   let output = @dsp.AudioBuffer(make_mix_hot_output_samples())
   let input = @dsp.AudioBuffer(make_mix_hot_input_samples())
 
-  mix.process(context, output, input)
+  output.mix_from(context, input)
 
   @debug.assert_eq(output.get(0), 1.25)
   @debug.assert_eq(output.get(1), -1.3)
@@ -336,4 +334,21 @@ test "delay line recirculates echoes when feedback is enabled" {
   @debug.assert_eq(delay.tick(0.0), 0.0)
   @debug.assert_eq(delay.tick(0.0), 0.5)
   @debug.assert_eq(delay.tick(0.0), 0.0)
+}
+
+///|
+test "StereoBuffer rejects mismatched channel lengths" {
+  let left = @dsp.AudioBuffer::filled(4)
+  let right = @dsp.AudioBuffer::filled(8)
+  let mismatched : Result[@dsp.StereoBuffer, @dsp.DspValueError] = Ok(
+    @dsp.StereoBuffer(left~, right~),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(mismatched is Err(@dsp.ChannelLengthMismatch(4, 8)))
+  let matched = @dsp.StereoBuffer(
+    left=@dsp.AudioBuffer::filled(4),
+    right=@dsp.AudioBuffer::filled(4),
+  )
+  assert_eq(matched.length(), 4)
 }

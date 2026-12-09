@@ -35,17 +35,14 @@ test "bench/reverb/shared_stereo_128" (b : @bench.T) {
     block_size=REVERB_BENCH_BLOCK_SIZE,
   )
   let reverb = StereoReverb(SampleRate(REVERB_BENCH_SAMPLE_RATE))
-  let left_input = context.make_buffer()
-  let right_input = context.make_buffer()
-  let left_output = context.make_buffer()
-  let right_output = context.make_buffer()
+  let input = context.make_stereo_buffer()
+  let output = context.make_stereo_buffer()
   for i in 0..<REVERB_BENCH_BLOCK_SIZE {
-    left_input.set(i, Float::from_int(i % 17 - 8) * 0.01)
-    right_input.set(i, Float::from_int(i % 13 - 6) * 0.01)
+    input.left().set(i, Float::from_int(i % 17 - 8) * 0.01)
+    input.right().set(i, Float::from_int(i % 13 - 6) * 0.01)
   }
   b.bench(fn() {
-    reverb.process(context, left_input, right_input, left_output, right_output)
-    b.keep(left_output)
-    b.keep(right_output)
+    reverb.process(context, input~, output~)
+    b.keep(output)
   })
 }

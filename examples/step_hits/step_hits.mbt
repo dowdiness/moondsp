@@ -1,7 +1,7 @@
 ///|
 pub struct Hit {
   priv step : @dsp.PhaseStep
-  priv decay : @dsp.StageLength
+  priv decay : @dsp.StageTime
 }
 
 ///|
@@ -12,7 +12,7 @@ pub fn Hit::Hit(
 ) -> Hit raise @dsp.DspValueError {
   {
     step: @dsp.PhaseStep(pitch_hz, sample_rate),
-    decay: @dsp.StageLength(decay_seconds, sample_rate),
+    decay: @dsp.StageTime(decay_seconds, sample_rate),
   }
 }
 
@@ -21,7 +21,7 @@ priv struct HitVoice {
   oscillator : @dsp.Oscillator
   envelope : @dsp.Adsr
   mut step : @dsp.PhaseStep
-  zero : @dsp.StageLength
+  zero : @dsp.StageTime
   silent : @dsp.SustainLevel
 }
 
@@ -65,7 +65,7 @@ pub fn StepHits::StepHits(
   context~ : @dsp.DspContext,
 ) -> StepHits raise {
   let sample_rate = context.sample_rate()
-  let zero = @dsp.StageLength(0.0, sample_rate)
+  let zero = @dsp.StageTime(0.0, sample_rate)
   let silent = @dsp.SustainLevel(0.0)
   {
     sequencer: @transport.Sequencer(

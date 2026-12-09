@@ -113,9 +113,9 @@ fn tracked(player : Player, text : String) -> Score raise {
 ///|
 fn wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.wet_left.length() {
-    energy += player.wet_left.get(i).abs().to_double() +
-      player.wet_right.get(i).abs().to_double()
+  for i in 0..<player.reverb_wet.left().length() {
+    energy += player.reverb_wet.left().get(i).abs().to_double() +
+      player.reverb_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -330,15 +330,14 @@ fn sampler_energy(
     (Gain, gain),
   ])
   assert_true(pool.note_on(controls, @moondsp.NoteStart()) is None)
-  let left = @moondsp.AudioBuffer::filled(128)
-  let right = @moondsp.AudioBuffer::filled(128)
+  let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
-    left.fill(0.0)
-    right.fill(0.0)
-    pool.process(ctx, left, right)
+    output.fill(0.0)
+    pool.process(ctx, output~)
     for i in 0..<128 {
-      energy = energy + left.get(i).to_double() * left.get(i).to_double()
+      let s = output.left().get(i).to_double()
+      energy = energy + s * s
     }
   }
   energy
@@ -1361,9 +1360,9 @@ test "prop: every admitted song with random coprime section lengths plays to end
 ///|
 fn delay_wet_energy(player : Player) -> Double {
   let mut energy = 0.0
-  for i in 0..<player.delay_wet_left.length() {
-    energy += player.delay_wet_left.get(i).abs().to_double() +
-      player.delay_wet_right.get(i).abs().to_double()
+  for i in 0..<player.delay_wet.left().length() {
+    energy += player.delay_wet.left().get(i).abs().to_double() +
+      player.delay_wet.right().get(i).abs().to_double()
   }
   energy
 }
@@ -1388,8 +1387,8 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   let mut left_e = 0.0
   let mut right_e = 0.0
   for i in 0..<wet.context.block_size() {
-    let l = wet.delay_wet_left.get(i).to_double()
-    let r = wet.delay_wet_right.get(i).to_double()
+    let l = wet.delay_wet.left().get(i).to_double()
+    let r = wet.delay_wet.right().get(i).to_double()
     left_e += l * l
     right_e += r * r
   }
@@ -1399,7 +1398,7 @@ test "delay send leaves dry playback dry and adds tempo-synced stereo wet return
   render_blocks(wet, 45)
   let mut right_e2 = 0.0
   for i in 0..<wet.context.block_size() {
-    let r = wet.delay_wet_right.get(i).to_double()
+    let r = wet.delay_wet.right().get(i).to_double()
     right_e2 += r * r
   }
   assert_true(right_e2 > 0.0)

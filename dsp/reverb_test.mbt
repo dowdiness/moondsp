@@ -7,17 +7,15 @@ fn reverb_test_context() -> @dsp.DspContext raise {
 fn render_reverb_block(
   reverb : @dsp.StereoReverb,
   context : @dsp.DspContext,
-  left_input : @dsp.AudioBuffer,
-  right_input : @dsp.AudioBuffer,
-  left_output : @dsp.AudioBuffer,
-  right_output : @dsp.AudioBuffer,
+  input : @dsp.StereoBuffer,
+  output : @dsp.StereoBuffer,
 ) -> (Double, Double) raise {
-  reverb.process(context, left_input, right_input, left_output, right_output)
+  reverb.process(context, input~, output~)
   let mut energy = 0.0
   let mut stereo_difference = 0.0
   for i in 0..<context.block_size() {
-    let left = left_output.get(i).to_double()
-    let right = right_output.get(i).to_double()
+    let left = output.left().get(i).to_double()
+    let right = output.right().get(i).to_double()
     assert_true(@dsp.is_finite(left))
     assert_true(@dsp.is_finite(right))
     energy += left * left + right * right
@@ -34,22 +32,20 @@ test "stereo reverb keeps a decorrelated tail after input stops" {
     decay_seconds=2.4,
     damping=0.35,
   )
-  let left_input = context.make_buffer()
-  let right_input = context.make_buffer()
-  let left_output = context.make_buffer()
-  let right_output = context.make_buffer()
-  left_input.set(0, 1.0)
+  let input = context.make_stereo_buffer()
+  let output = context.make_stereo_buffer()
+  input.left().set(0, 1.0)
   let mut tail_energy = 0.0
   let mut stereo_difference = 0.0
   for block in 0..<900 {
     let (energy, difference) = render_reverb_block(
-      reverb, context, left_input, right_input, left_output, right_output,
+      reverb, context, input, output,
     )
     if block > 20 {
       tail_energy += energy
       stereo_difference += difference
     }
-    left_input.fill(0.0)
+    input.fill(0.0)
   }
   assert_true(tail_energy > 0.000001)
   assert_true(stereo_difference > 0.000001)
@@ -68,31 +64,27 @@ test "longer reverb T60 retains more late energy" {
     decay_seconds=2.4,
     damping=0.35,
   )
-  let short_left_input = context.make_buffer()
-  let short_right_input = context.make_buffer()
-  let long_left_input = context.make_buffer()
-  let long_right_input = context.make_buffer()
-  let short_left = context.make_buffer()
-  let short_right = context.make_buffer()
-  let long_left = context.make_buffer()
-  let long_right = context.make_buffer()
-  short_left_input.set(0, 1.0)
-  long_left_input.set(0, 1.0)
+  let short_input = context.make_stereo_buffer()
+  let long_input = context.make_stereo_buffer()
+  let short_output = context.make_stereo_buffer()
+  let long_output = context.make_stereo_buffer()
+  short_input.left().set(0, 1.0)
+  long_input.left().set(0, 1.0)
   let mut short_late_energy = 0.0
   let mut long_late_energy = 0.0
   for block in 0..<900 {
     let (short_energy, _) = render_reverb_block(
-      short, context, short_left_input, short_right_input, short_left, short_right,
+      short, context, short_input, short_output,
     )
     let (long_energy, _) = render_reverb_block(
-      long, context, long_left_input, long_right_input, long_left, long_right,
+      long, context, long_input, long_output,
     )
     if block >= 600 {
       short_late_energy += short_energy
       long_late_energy += long_energy
     }
-    short_left_input.fill(0.0)
-    long_left_input.fill(0.0)
+    short_input.fill(0.0)
+    long_input.fill(0.0)
   }
   assert_true(long_late_energy > short_late_energy * 100.0)
 }
@@ -103,30 +95,28 @@ test "a non-finite history write comes out non-finite and the reverb goes on fro
   for poison in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
     let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
     let fresh = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
-    let left_input = one.make_buffer()
-    let right_input = one.make_buffer()
-    let left = one.make_buffer()
-    let right = one.make_buffer()
-    let fresh_left = one.make_buffer()
-    let fresh_right = one.make_buffer()
+    let input = one.make_stereo_buffer()
+    let output = one.make_stereo_buffer()
+    let fresh_output = one.make_stereo_buffer()
     // A tail in every delay line.
     for i in 0..<2000 {
-      left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
-      reverb.process(one, left_input, right_input, left, right)
+      input.left().set(0, if i == 0 { 1.0 } else { 0.0 })
+      reverb.process(one, input~, output~)
     }
-    left_input.set(0, Float::from_double(poison))
-    reverb.process(one, left_input, right_input, left, right)
-    assert_true(!left.get(0).is_finite(), msg="\{poison}")
-    assert_true(!right.get(0).is_finite(), msg="\{poison}")
+    input.left().set(0, Float::from_double(poison))
+    reverb.process(one, input~, output~)
+    assert_true(!output.left().get(0).is_finite(), msg="\{poison}")
+    assert_true(!output.right().get(0).is_finite(), msg="\{poison}")
     let mut energy = 0.0
     for i in 0..<4000 {
-      left_input.set(0, if i == 0 { 1.0 } else { 0.0 })
-      reverb.process(one, left_input, right_input, left, right)
-      fresh.process(one, left_input, right_input, fresh_left, fresh_right)
-      assert_eq(left.get(0), fresh_left.get(0))
-      assert_eq(right.get(0), fresh_right.get(0))
-      energy += left.get(0).to_double() * left.get(0).to_double() +
-        right.get(0).to_double() * right.get(0).to_double()
+      input.left().set(0, if i == 0 { 1.0 } else { 0.0 })
+      reverb.process(one, input~, output~)
+      fresh.process(one, input~, output=fresh_output)
+      assert_eq(output.left().get(0), fresh_output.left().get(0))
+      assert_eq(output.right().get(0), fresh_output.right().get(0))
+      energy += output.left().get(0).to_double() *
+        output.left().get(0).to_double() +
+        output.right().get(0).to_double() * output.right().get(0).to_double()
     }
     assert_true(energy > 0.0)
   }
@@ -136,23 +126,15 @@ test "a non-finite history write comes out non-finite and the reverb goes on fro
 test "reset clears a reverb's tail" {
   let context = reverb_test_context()
   let reverb = @dsp.StereoReverb::StereoReverb(@dsp.SampleRate(48000.0))
-  let left_input = context.make_buffer()
-  let right_input = context.make_buffer()
-  let left_output = context.make_buffer()
-  let right_output = context.make_buffer()
-  left_input.set(0, 1.0)
+  let input = context.make_stereo_buffer()
+  let output = context.make_stereo_buffer()
+  input.left().set(0, 1.0)
   for _ in 0..<20 {
-    ignore(
-      render_reverb_block(
-        reverb, context, left_input, right_input, left_output, right_output,
-      ),
-    )
-    left_input.fill(0.0)
+    ignore(render_reverb_block(reverb, context, input, output))
+    input.fill(0.0)
   }
   reverb.reset()
-  let (energy, _) = render_reverb_block(
-    reverb, context, left_input, right_input, left_output, right_output,
-  )
+  let (energy, _) = render_reverb_block(reverb, context, input, output)
   assert_true(energy == 0.0)
 }
 
