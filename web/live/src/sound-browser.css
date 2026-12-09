@@ -48,6 +48,7 @@
   background: transparent;
   color: var(--ink-muted);
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -84,7 +85,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
@@ -105,6 +106,8 @@
   justify-content: center;
   width: 28px;
   height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -114,9 +117,11 @@
 }
 
 .sound-preview-btn svg {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   fill: currentColor;
+  stroke: none;
+  transform: translateX(0.5px);
 }
 
 .sound-preview-btn:hover,
@@ -145,6 +150,7 @@
   background: transparent;
   color: var(--ink);
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -163,4 +169,13 @@
 .sound-apply-btn:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+@media (pointer: coarse) {
+  .sound-preview-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
 }
