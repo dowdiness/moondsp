@@ -73,13 +73,15 @@ These are separate contracts:
 
 ### Mini-notation consequences
 
-Mini `p + q`, `stack(p, q)`, and `$:` lines lower to the same ordered overlay.
-The operator is neither numeric addition nor `ControlMap` merging. Method
-chains bind more tightly than `+`; `(p + q).rev()` transforms the whole group.
-Parentheses do not add a source node.
+Mini `p + q`, `stack(p, q)`, `$:` lines, and newline-separated top-level
+pattern lines lower to the same ordered overlay. The operator is neither
+numeric addition nor `ControlMap` merging. Method chains bind more tightly than
+`+`; `(p + q).rev()` transforms the whole group. Parentheses do not add a
+source node.
 
-`$:` remains the explicit top-level stack-line syntax. Ordinary newlines are
-whitespace, not an implicit overlay.
+Top-level pattern lines separated by newlines overlay implicitly; `$:` remains
+an optional explicit layer prefix and can be mixed with bare lines, while
+multiline method chains and `+` continue a single layer.
 
 ## Value mapping
 
