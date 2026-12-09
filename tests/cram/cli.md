@@ -281,6 +281,65 @@ $ moondsp render --cycles 1 --format json --out "$TMPDIR/bd.wav" tests/cram/fixt
 RIFF
 ```
 
+`--normalize <dBFS>` requires `--out`. It scales both channels and the tail
+by one gain to set the exported WAV's sample peak. The report's stats and
+warnings still describe the original render. The JSON `normalization` object
+reports `target_dbfs`, `gain_db`, and the written `peak_dbfs` after a
+successful normalized export. A silent render cannot be normalized, and
+the command fails without writing or replacing the destination.
+
+```mooncram
+$ echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --tail 0 --out "$TMPDIR/peak.wav" --normalize -1 - | sed -n '/^WAV peak normalization:/s/ (.*//p'
+WAV peak normalization: -1.00 dBFS
+```
+
+```mooncram
+$ printf 'preserve' >"$TMPDIR/silent.wav" && echo 'bpm(480); silence()' | moondsp render --cycles 1 --tail 0 --out "$TMPDIR/silent.wav" --normalize=-1 --format json - >"$TMPDIR/silent-report" 2>"$TMPDIR/silent-error"
+[1]
+```
+
+```mooncram
+$ test ! -s "$TMPDIR/silent-report" && cat "$TMPDIR/silent-error" && cat "$TMPDIR/silent.wav" && echo
+error: cannot normalize a render without a finite nonzero sample peak
+preserve
+```
+
+```mooncram
+$ moondsp render --normalize=-1 missing-score.mini >"$TMPDIR/missing-out.log" 2>&1
+[1]
+```
+
+```mooncram
+$ grep -qi 'requir.*out' "$TMPDIR/missing-out.log" && echo 'requires --out'
+requires --out
+```
+
+```mooncram
+$ printf 'preserve' >"$TMPDIR/rejected.wav" && moondsp render --normalize=1 --out "$TMPDIR/rejected.wav" missing-score.mini 2>&1
+error: invalid value '1' for '--normalize': expected a finite dBFS target at most 0 with a nonzero Float32 peak
+[1]
+```
+
+```mooncram
+$ cat "$TMPDIR/rejected.wav" && echo
+preserve
+```
+
+```mooncram
+$ moondsp render --normalize=-10000 --out "$TMPDIR/rejected.wav" missing-score.mini 2>&1
+error: invalid value '-10000' for '--normalize': expected a finite dBFS target at most 0 with a nonzero Float32 peak
+[1]
+```
+
+```mooncram
+$ mkdir "$TMPDIR/unwritable.wav" && echo 'bpm(480); s("bd")' | moondsp render --cycles 1 --tail 0 --normalize=-1 --out "$TMPDIR/unwritable.wav" --format json - >"$TMPDIR/rejected-report" 2>/dev/null
+[1]
+```
+
+```mooncram
+$ test ! -s "$TMPDIR/rejected-report"
+```
+
 ```mooncram
 $ echo 's("bd sd")' | moondsp render - 2>&1
 error: the score does not end: pass --cycles

@@ -3,6 +3,8 @@ pub using @limits {
   RATE,
   type Cycles,
   type NotPositive,
+  type PeakTarget,
+  type PeakTargetOutOfRange,
   type Tail,
   type TailOutOfRange,
 }
@@ -71,6 +73,7 @@ pub(all) suberror RenderFailure {
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)
   TooLong
+  NoNormalizablePeak
   Unencodable(@wav.WavError)
 }
 
@@ -89,6 +92,8 @@ pub fn RenderFailure::message(self : RenderFailure) -> String {
     Unplayable(error) => error.message()
     UncuedSolo(name, error) => "cannot cue solo '\{name}': \{error.message()}"
     TooLong => "the render is longer than one array of samples holds"
+    NoNormalizablePeak =>
+      "cannot normalize a render without a finite nonzero sample peak"
     Unencodable(error) => "cannot encode WAV: \{@debug.to_string(error)}"
   }
 }
@@ -164,18 +169,6 @@ fn OfflineRender::run(self : OfflineRender) -> Rendering raise RenderFailure {
     onsets,
     self.solo_layers(),
   )
-}
-
-///|
-pub fn Rendering::wav(self : Rendering) -> Bytes raise RenderFailure {
-  @wav.encode_from_float(
-    format=IeeeF32,
-    sample_rate=RATE,
-    channels=2,
-    samples=self.samples[:],
-  ) catch {
-    error => raise Unencodable(error)
-  }
 }
 
 ///|

@@ -17,6 +17,12 @@ pub(all) suberror NotPositive {
 pub fn NotPositive::message(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror PeakTargetOutOfRange {
+  PeakTargetOutOfRange
+}
+pub fn PeakTargetOutOfRange::message(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror TailOutOfRange {
   TailOutOfRange
 }
@@ -28,6 +34,13 @@ pub struct Cycles {
 }
 pub fn Cycles::Cycles(Int32) -> Self raise NotPositive
 pub fn Cycles::count(Self) -> Int32
+
+pub struct PeakTarget {
+  // private fields
+}
+pub fn PeakTarget::PeakTarget(Double) -> Self raise PeakTargetOutOfRange
+pub fn PeakTarget::amplitude(Self) -> Float
+pub fn PeakTarget::dbfs(Self) -> Double
 
 pub struct Tail {
   // private fields

@@ -1,4 +1,5 @@
 import {
   "dowdiness/moondsp/transport",
   "moonbitlang/core/debug",
+  "moonbitlang/core/math",
 }

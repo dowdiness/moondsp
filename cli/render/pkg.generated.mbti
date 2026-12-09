@@ -37,11 +37,18 @@ pub(all) suberror RenderFailure {
   Unplayable(@player.FaultReason)
   UncuedSolo(String, @player.AdmissionError)
   TooLong
+  NoNormalizablePeak
   Unencodable(@wav.WavError)
 }
 pub fn RenderFailure::message(Self) -> String
 
 // Types and methods
+pub struct EncodedWav {
+  bytes : Bytes
+  // private fields
+}
+pub fn EncodedWav::report_for(Self, String) -> WavExportReport
+
 #derive(Eq, @debug.Debug)
 pub struct Layer {
   stats : Stats
@@ -70,9 +77,9 @@ pub struct Rendering {
   layers : Array[Layer]
   // private fields
 }
-pub fn Rendering::to_json(Self, path~ : String, out~ : String?) -> @json.Json
-pub fn Rendering::to_text(Self, path~ : String, out~ : String?) -> String
-pub fn Rendering::wav(Self) -> Bytes raise RenderFailure
+pub fn Rendering::encode_wav(Self, target_peak? : @limits.PeakTarget) -> EncodedWav raise RenderFailure
+pub fn Rendering::to_json(Self, path~ : String, wav~ : WavExportReport?) -> @json.Json
+pub fn Rendering::to_text(Self, path~ : String, wav~ : WavExportReport?) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Section {
@@ -98,10 +105,18 @@ pub(all) struct Stats {
 pub fn Stats::notes_per_second(Self, Int32) -> Double
 pub fn Stats::of(ArrayView[Float], onsets~ : Int32) -> Self
 
+pub struct WavExportReport {
+  // private fields
+}
+
 // Type aliases
 pub using @limits {type Cycles}
 
 pub using @limits {type NotPositive}
+
+pub using @limits {type PeakTarget}
+
+pub using @limits {type PeakTargetOutOfRange}
 
 pub using @limits {type Tail}
 

@@ -89,10 +89,24 @@ fn kind_name(kind : @player.ScoreKind) -> String {
 }
 
 ///|
+fn amplitude_in_db(amplitude : Double) -> Double {
+  20.0 * @math.log10(amplitude)
+}
+
+///|
+fn PeakNormalization::to_json(self : PeakNormalization) -> Json {
+  {
+    "target_dbfs": Json::number(self.target.dbfs()),
+    "gain_db": Json::number(amplitude_in_db(self.gain)),
+    "peak_dbfs": Json::number(amplitude_in_db(self.encoded_peak.to_double())),
+  }
+}
+
+///|
 pub fn Rendering::to_json(
   self : Rendering,
   path~ : String,
-  out~ : String?,
+  wav~ : WavExportReport?,
 ) -> Json {
   let warnings = []
   self.each_silent_layer((name, span) => {
@@ -110,12 +124,12 @@ pub fn Rendering::to_json(
     }
     warnings.push(Json::object(fields))
   })
-  {
+  let report : Map[String, Json] = {
     "schema": Json::number(SCHEMA.to_double()),
     "command": "render",
     "path": Json::string(path),
-    "out": match out {
-      Some(out) => Json::string(out)
+    "out": match wav {
+      Some(wav_report) => Json::string(wav_report.destination)
       None => Json::null()
     },
     "format": {
@@ -146,6 +160,10 @@ pub fn Rendering::to_json(
     ),
     "warnings": Json::array(warnings),
   }
+  if wav is Some(wav_report) && wav_report.normalization is Some(normalization) {
+    report["normalization"] = normalization.to_json()
+  }
+  Json::object(report)
 }
 
 ///|
@@ -156,6 +174,13 @@ fn fixed(value : Double, digits : Int32) -> String {
   let fraction = (scaled % scale.to_int64() + scale.to_int64()).to_string()
   let sign = if value < 0.0 && scaled != 0L { "-" } else { "" }
   "\{sign}\{whole}.\{fraction[1:]}"
+}
+
+///|
+fn PeakNormalization::to_text(self : PeakNormalization) -> String {
+  let peak_dbfs = amplitude_in_db(self.encoded_peak.to_double())
+  let gain_db = amplitude_in_db(self.gain)
+  "WAV peak normalization: \{fixed(peak_dbfs, 2)} dBFS (target \{fixed(self.target.dbfs(), 2)} dBFS, gain \{fixed(gain_db, 2)} dB); stats are pre-normalization"
 }
 
 ///|
@@ -256,10 +281,10 @@ fn Section::part_label(self : Section) -> String {
 pub fn Rendering::to_text(
   self : Rendering,
   path~ : String,
-  out~ : String?,
+  wav~ : WavExportReport?,
 ) -> String {
-  let target = match out {
-    Some(out) => " -> \{out}"
+  let destination_suffix = match wav {
+    Some(wav_report) => " -> \{wav_report.destination}"
     None => ""
   }
   let parts = self.sections.map(Section::part_label)
@@ -269,8 +294,11 @@ pub fn Rendering::to_text(
     .concat(self.layers.iter().map(l => l.name().length()))
     .fold(init=if self.layers.is_empty() { 3 } else { 12 }, @cmp.maximum)
   let lines = [
-    "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.frames), 2)} s\{target}",
+    "\{path}: \{kind_name(self.kind)}, \{self.bpm} bpm, \{fixed(seconds(self.stats.frames), 2)} s\{destination_suffix}",
   ]
+  if wav is Some(wav_report) && wav_report.normalization is Some(normalization) {
+    lines.push(normalization.to_text())
+  }
   if self.repeats && !self.sections.is_empty() {
     lines.push("Part rows: first repetition only")
   }
