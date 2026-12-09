@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Offline `render` and the CLI's `Rendering.samples` now return interleaved
+  `ReadOnlyArray[Float]`. `Stats::of` accepts `ArrayView[Float]`. CLI WAV
+  output remains IEEE float32; decoding external files retains its precision.
 - `Player::left_sample`, `Player::right_sample`, `Performance::left_sample`,
   and `Performance::right_sample` now return the stored `Float` instead of
   widening it to `Double`. Use `.to_double()` when a caller needs a `Double`.

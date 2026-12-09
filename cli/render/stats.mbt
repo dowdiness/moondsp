@@ -32,12 +32,13 @@ pub(all) struct Stats {
 }
 
 ///|
-pub fn Stats::of(stereo : ArrayView[Double], onsets~ : Int32) -> Stats {
+pub fn Stats::of(stereo : ArrayView[Float], onsets~ : Int32) -> Stats {
   let mut peak = 0.0
   let mut squares = 0.0
   let mut clipped = 0
   let mut first_sound : Int32? = None
-  for i, x in stereo {
+  for i, sample in stereo {
+    let x = sample.to_double()
     let level = x.abs()
     peak = peak.max(level)
     squares += x * x
@@ -88,7 +89,7 @@ pub fn dbfs(level : Double) -> Double? {
 }
 
 ///|
-fn centroid(stereo : ArrayView[Double]) -> Double? {
+fn centroid(stereo : ArrayView[Float]) -> Double? {
   let frames = stereo.length() / 2
   let re = FixedArray::make(WINDOW, 0.0)
   let im = FixedArray::make(WINDOW, 0.0)
@@ -99,7 +100,9 @@ fn centroid(stereo : ArrayView[Double]) -> Double? {
     for i in 0..<WINDOW {
       let frame = start + i
       let sample = if frame < frames {
-        (stereo[frame * 2] + stereo[frame * 2 + 1]) * 0.5 * hann_window[i]
+        (stereo[frame * 2].to_double() + stereo[frame * 2 + 1].to_double()) *
+        0.5 *
+        hann_window[i]
       } else {
         0.0
       }

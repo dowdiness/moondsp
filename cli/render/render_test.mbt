@@ -93,7 +93,19 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       ) catch {
         _ => return false
       }
-      let wav = @wav.decode(r.wav()) catch { _ => return false }
+      let pcm : ReadOnlyArray[Float] = r.samples
+      let wide = Array::makei(pcm.length(), i => pcm[i].to_double())
+      let reference = @wav.encode(
+        format=IeeeF32,
+        sample_rate=@render.RATE,
+        channels=2,
+        samples=wide[:],
+      ) catch {
+        _ => return false
+      }
+      let bytes = r.wav() catch { _ => return false }
+      let wav = @wav.decode(bytes) catch { _ => return false }
+      bytes == reference &&
       wav.channels() == 2 &&
       wav.sample_rate() == @render.RATE &&
       wav.source_format() is IeeeF32 &&
@@ -102,7 +114,7 @@ test "prop: the WAV file decodes to the rendered samples at 32-bit float" {
       .samples()
       .iter()
       .zip(r.samples.iter())
-      .all(p => p.0 == Float::from_double(p.1).to_double())
+      .all(p => p.0 == p.1.to_double())
     }),
     max_success=3,
   )

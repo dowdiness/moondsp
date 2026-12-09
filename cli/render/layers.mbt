@@ -67,7 +67,7 @@ fn silence_declarations(
 }
 
 ///|
-fn has_signal(samples : ReadOnlyArray[Double]) -> Bool {
+fn has_signal(samples : ReadOnlyArray[Float]) -> Bool {
   for x in samples {
     if x != 0.0 {
       return true
@@ -81,8 +81,8 @@ fn render_solo(
   source : String,
   store : @moondsp.SampleStore,
   frames : Int64,
-  spans? : Array[SectionSpan] = [],
-) -> (ReadOnlyArray[Double], OnsetCounts) raise RenderFailure {
+  spans~ : Array[SectionSpan] = [],
+) -> (ReadOnlyArray[Float], OnsetCounts) raise RenderFailure {
   let p = player_with(store)
   let verdict = @check.check(source, p) catch {
     error => raise Unreadable(error)
@@ -103,8 +103,8 @@ fn solo_layers(
   declarations : Array[@mini.LetDeclaration],
   store : @moondsp.SampleStore,
   frames : Int64,
-  spans? : Array[SectionSpan] = [],
-) -> Array[(String, ReadOnlyArray[Double], OnsetCounts)] raise RenderFailure {
+  spans~ : Array[SectionSpan] = [],
+) -> Array[(String, ReadOnlyArray[Float], OnsetCounts)] raise RenderFailure {
   guard !declarations.is_empty() else { return [] }
   let layers = declarations.map(decl => {
     let muted = muted_for_solo(declarations, decl.name)

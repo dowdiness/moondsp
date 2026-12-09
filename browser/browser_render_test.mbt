@@ -32,9 +32,15 @@ fn browser_plays_offline_render(
     assert_true(@browser.process_scheduler_block())
     for i in 0..<128 {
       let frame = block * 128 + i
-      assert_eq(samples[frame * 2], @browser.scheduler_left_sample(i))
-      assert_eq(samples[frame * 2 + 1], @browser.scheduler_right_sample(i))
-      energy += samples[frame * 2].abs()
+      assert_eq(
+        samples[frame * 2].to_double(),
+        @browser.scheduler_left_sample(i),
+      )
+      assert_eq(
+        samples[frame * 2 + 1].to_double(),
+        @browser.scheduler_right_sample(i),
+      )
+      energy += samples[frame * 2].abs().to_double()
     }
   }
   energy

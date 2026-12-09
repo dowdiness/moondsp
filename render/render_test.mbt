@@ -38,16 +38,16 @@ fn raised(f : () -> Unit raise) -> Error? {
 }
 
 ///|
-fn energy(samples : ReadOnlyArray[Double], from : Int32, to : Int32) -> Double {
+fn energy(samples : ReadOnlyArray[Float], from : Int32, to : Int32) -> Double {
   let mut total = 0.0
   for i in (from * 2)..<(to * 2) {
-    total += samples[i].abs()
+    total += samples[i].abs().to_double()
   }
   total
 }
 
 ///|
-test "prop: offline PCM widens the player's stereo samples through the last partial block" {
+test "prop: offline PCM retains the player's stereo Float samples through the last partial block" {
   @qc.quick_check_fn_error(
     (seed : UInt32) => {
       let size = 16 + (seed % 97U).reinterpret_as_int()
@@ -75,8 +75,8 @@ test "prop: offline PCM widens the player's stereo samples through the last part
           let right : Float = direct.right_sample(i)
           assert_eq(performance.left_sample(i), left)
           assert_eq(performance.right_sample(i), right)
-          assert_eq(samples[2 * (start + i)], left.to_double())
-          assert_eq(samples[2 * (start + i) + 1], right.to_double())
+          assert_eq(samples[2 * (start + i)], left)
+          assert_eq(samples[2 * (start + i) + 1], right)
           if (if pan_left {
               left.abs() > right.abs()
             } else {

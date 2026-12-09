@@ -10,6 +10,8 @@ pub fn decode(Bytes) -> WaveFile raise WavError
 
 pub fn encode(format~ : WavSampleFormat, sample_rate~ : Int32, channels~ : Int32, samples~ : ArrayView[Double]) -> Bytes raise WavError
 
+pub fn encode_from_float(format~ : WavSampleFormat, sample_rate~ : Int32, channels~ : Int32, samples~ : ArrayView[Float]) -> Bytes raise WavError
+
 // Errors
 #derive(@debug.Debug)
 pub suberror WavError {

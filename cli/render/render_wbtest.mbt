@@ -19,7 +19,9 @@ fn gen_stereo() -> @cqc.Generator[Array[Double]] {
 test "prop: stats are the peak, RMS, clipped samples and silent frames of the samples" {
   @qc.quick_check(
     @qc.forall(gen_stereo(), samples => {
-      let stats = Stats::of(samples[:], onsets=0)
+      let pcm = samples.map(Float::from_double)
+      let samples = pcm.map(Float::to_double)
+      let stats = Stats::of(pcm[:], onsets=0)
       let frames = samples.length() / 2
       let loud = (i : Int32) => {
         samples[i * 2].abs() > SILENCE || samples[i * 2 + 1].abs() > SILENCE
@@ -65,13 +67,13 @@ test "prop: a level has a dBFS value exactly when it is audible, rising with the
 }
 
 ///|
-fn sine(hz : Double, frames : Int32, amplitude : Double) -> Array[Double] {
+fn sine(hz : Double, frames : Int32, amplitude : Double) -> Array[Float] {
   let samples = []
   for i in 0..<frames {
     let x = amplitude *
       @math.sin(2.0 * @math.PI * hz * i.to_double() / RATE.to_double())
-    samples.push(x)
-    samples.push(x)
+    samples.push(Float::from_double(x))
+    samples.push(Float::from_double(x))
   }
   samples
 }
@@ -87,11 +89,9 @@ test "prop: a sine's brightness is its frequency, whatever its level" {
     @qc.forall(gen, t => {
       let (hz, (windows, percent)) = t
       let frames = windows * WINDOW
-      let loud = Stats::of(sine(hz.to_double(), frames, 0.5)[:], onsets=0)
-      let quiet = Stats::of(
-        sine(hz.to_double(), frames, 0.5 * percent.to_double() / 100.0)[:],
-        onsets=0,
-      )
+      let pcm = sine(hz.to_double(), frames, percent.to_double() / 100.0)
+      let loud = Stats::of(pcm[:], onsets=0)
+      let quiet = Stats::of(pcm.map(x => x * 0.125)[:], onsets=0)
       match (loud.brightness, quiet.brightness) {
         (Some(a), Some(b)) =>
           (a / hz.to_double() - 1.0).abs() < 0.02 && (a - b).abs() < 1.0e-6 * a
@@ -110,7 +110,7 @@ test "prop: silence has no brightness, and a higher sine is brighter" {
   @qc.quick_check(
     @qc.forall(gen, t => {
       let (hz, frames) = t
-      let silent = Array::make(frames * 2 * WINDOW, 0.0)
+      let silent : Array[Float] = Array::make(frames * 2 * WINDOW, 0.0)
       let low = Stats::of(sine(hz.to_double(), WINDOW, 0.5)[:], onsets=0)
       let high = Stats::of(sine(hz.to_double() * 1.5, WINDOW, 0.5)[:], onsets=0)
       Stats::of(silent[:], onsets=0).brightness is None &&
@@ -202,17 +202,13 @@ test "layer_brightness and layer_notes_per_second aggregate over active parts on
   // Silent layer across all parts reports None brightness and 0.0 notes/s.
   let muted : Layer = {
     name: "unused",
-    stats: { ..silent_part, frames: 4 * RATE, leading_silence: 4 * RATE },
+    stats: { ..silent_part, frames: 4 * RATE, leading_silence: 4 * RATE, },
     sections: [silent_part, silent_part],
   }
   assert_true(layer_brightness(muted) is None)
   assert_eq(layer_notes_per_second(muted), 0.0)
   // Pattern with no sections falls back to whole-render stats.
-  let pattern_layer : Layer = {
-    name: "loop",
-    stats: active_a,
-    sections: [],
-  }
+  let pattern_layer : Layer = { name: "loop", stats: active_a, sections: [], }
   assert_eq(layer_brightness(pattern_layer), Some(2000.0))
   assert_true((layer_notes_per_second(pattern_layer) - 4.0).abs() < 1.0e-9)
 }
@@ -270,14 +266,8 @@ test "group let layer renders the sum of its member lets and separates from othe
   let (_, hats, hats_onsets) = solos[1]
   let (_, beat, beat_onsets) = solos[2]
   let (_, keys, keys_onsets) = solos[3]
-  @debug.assert_eq(
-    kick_onsets.total + hats_onsets.total,
-    beat_onsets.total,
-  )
-  @debug.assert_eq(
-    beat_onsets.total + keys_onsets.total,
-    whole_onsets.total,
-  )
+  @debug.assert_eq(kick_onsets.total + hats_onsets.total, beat_onsets.total)
+  @debug.assert_eq(beat_onsets.total + keys_onsets.total, whole_onsets.total)
   for i in 0..<whole.length() {
     // Solo renders round each layer separately; the whole mixes before rounding.
     assert_true((kick[i] + hats[i] - beat[i]).abs() < 2.4e-7)

@@ -35,19 +35,19 @@ pub fn RenderError::message(self : RenderError) -> String {
 pub fn render(
   cue : @player.Cue,
   frames : Frames,
-) -> ReadOnlyArray[Double] raise RenderError {
+) -> ReadOnlyArray[Float] raise RenderError {
   let player = cue.start() catch {
     StartFaulted(reason) => raise Faulted(reason)
   }
   let block_size = player.block_size()
-  let samples = Array::make(frames.count * 2, 0.0)
+  let samples : Array[Float] = Array::make(frames.count * 2, 0.0)
   for start = 0; start < frames.count; start = start + block_size {
     if player.process() is Some(reason) {
       raise Faulted(reason)
     }
     for i in 0..<@cmp.minimum(block_size, frames.count - start) {
-      samples[(start + i) * 2] = player.left_sample(i).to_double()
-      samples[(start + i) * 2 + 1] = player.right_sample(i).to_double()
+      samples[(start + i) * 2] = player.left_sample(i)
+      samples[(start + i) * 2 + 1] = player.right_sample(i)
     }
   }
   ReadOnlyArray::from_array(samples)

@@ -115,18 +115,42 @@ pub fn encode(
   channels~ : Int32,
   samples~ : ArrayView[Double],
 ) -> Bytes raise WavError {
+  encode_samples(format, sample_rate, channels, samples.length(), i => {
+    samples[i]
+  })
+}
+
+///|
+pub fn encode_from_float(
+  format~ : WavSampleFormat,
+  sample_rate~ : Int32,
+  channels~ : Int32,
+  samples~ : ArrayView[Float],
+) -> Bytes raise WavError {
+  encode_samples(format, sample_rate, channels, samples.length(), i => {
+    samples[i].to_double()
+  })
+}
+
+///|
+fn encode_samples(
+  format : WavSampleFormat,
+  sample_rate : Int32,
+  channels : Int32,
+  n : Int32,
+  sample_at : (Int32) -> Double,
+) -> Bytes raise WavError {
   let block_align = format.block_align(sample_rate~, channels~)
-  guard samples.length() % channels == 0 else {
+  guard n % channels == 0 else {
     raise InvalidFormat(
       "sample count " +
-      samples.length().to_string() +
+      n.to_string() +
       " not aligned to " +
       channels.to_string() +
       " channels",
     )
   }
   let bps = format.bytes_per_sample()
-  let n = samples.length()
   let extensible = channels > 2
   let fmt_size = if extensible { 40 } else { 16 }
   // Sizes in Int64, so a huge input raises DataTooLarge instead of wrapping;
@@ -173,12 +197,10 @@ pub fn encode(
   put_tag(fa, data_hdr, "data")
   put_u32le(fa, data_hdr + 4, data_size)
   let body = data_hdr + 8
-  for i = 0; i < n; i = i + 1 {
-    guard stores_finite(samples[i], format) else {
-      raise NonFiniteSample(index=i)
-    }
-    encode_sample_at(fa, body + i * bps, samples[i], format)
+  for i in 0..<n {
+    let x = sample_at(i)
+    guard stores_finite(x, format) else { raise NonFiniteSample(index=i) }
+    encode_sample_at(fa, body + i * bps, x, format)
   }
-  // Odd-length data chunk: RIFF requires even alignment, so one zero pad byte follows (already counted in total)
   Bytes::from_array(fa)
 }

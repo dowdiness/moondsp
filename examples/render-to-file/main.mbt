@@ -82,7 +82,7 @@ fn run(args : Array[String]) -> Unit raise {
     @render.Frames(end_sample + RATE.to_int64())
   }
   let samples = @render.render(player.cue(score), frames)
-  let bytes = @wav.encode(
+  let bytes = @wav.encode_from_float(
     format=PcmI16,
     sample_rate=RATE,
     channels=2,

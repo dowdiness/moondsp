@@ -83,7 +83,7 @@ pub(all) struct Layer {
 pub struct Rendering {
   kind : @player.ScoreKind
   bpm : Double
-  samples : ReadOnlyArray[Double]
+  samples : ReadOnlyArray[Float]
   stats : Stats
   sections : Array[Section]
   layers : Array[Layer]
@@ -210,7 +210,7 @@ pub fn render(
 
 ///|
 pub fn Rendering::wav(self : Rendering) -> Bytes raise RenderFailure {
-  @wav.encode(
+  @wav.encode_from_float(
     format=IeeeF32,
     sample_rate=RATE,
     channels=2,
@@ -280,8 +280,8 @@ fn play(
   player : @player.Player,
   cue : @player.Cue,
   frames : Int64,
-  spans? : Array[SectionSpan] = [],
-) -> (ReadOnlyArray[Double], OnsetCounts) raise RenderFailure {
+  spans~ : Array[SectionSpan] = [],
+) -> (ReadOnlyArray[Float], OnsetCounts) raise RenderFailure {
   let frame_count = @offline.Frames(frames) catch { _ => raise TooLong }
   let n = spans.length()
   let starts = FixedArray::makei(n, i => spans[i].start.to_int64())
@@ -307,7 +307,7 @@ fn play(
     }
   }
   player.observe_onsets(None)
-  (samples, { total: total_count[0], sections: section_counts })
+  (samples, { total: total_count[0], sections: section_counts, })
 }
 
 ///|
@@ -329,7 +329,7 @@ fn section_spans(
     let start = at(part.span.begin)
     guard start < frames else { break }
     let end = at(part.span.end_)
-    spans.push({ part: part.name, name: part.section, start, end })
+    spans.push({ part: part.name, name: part.section, start, end, })
   }
   spans
 }

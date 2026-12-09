@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn render(@player.Cue, Frames) -> ReadOnlyArray[Double] raise RenderError
+pub fn render(@player.Cue, Frames) -> ReadOnlyArray[Float] raise RenderError
 
 // Errors
 #derive(@debug.Debug)
