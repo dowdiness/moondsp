@@ -47,26 +47,49 @@ fn energy(samples : ReadOnlyArray[Double], from : Int32, to : Int32) -> Double {
 }
 
 ///|
-test "a render is the player's own blocks, left first, cut to the frames asked for" {
-  let source = "note(\"60 [64 67]\").pan(\"0 1\").room(0.5)"
-  let length = BLOCK * 7 + 104
-  let rendering = player(gain=0.3)
-  let samples = @render.render(
-    rendering.cue(compile(rendering, source)),
-    @render.Frames(length.to_int64()),
+test "prop: offline PCM widens the player's stereo samples through the last partial block" {
+  @qc.quick_check_fn_error(
+    (seed : UInt32) => {
+      let size = 16 + (seed % 97U).reinterpret_as_int()
+      let length = 2 * size + 1 + (seed / 97U).reinterpret_as_int() % (size - 1)
+      let pan_left = seed % 2U == 0U
+      let source = if pan_left {
+        "note(\"60\").pan(-1)"
+      } else {
+        "note(\"60\").pan(1)"
+      }
+      let rendering = player(block_size=size)
+      let direct = player(block_size=size)
+      let cue = direct.cue(compile(direct, source))
+      let samples = @render.render(
+        rendering.cue(compile(rendering, source)),
+        @render.Frames(length.to_int64()),
+      )
+      assert_eq(samples.length(), length * 2)
+      let performance = cue.start()
+      let mut asymmetric = false
+      for start = 0; start < length; start = start + size {
+        assert_eq(performance.process(), None)
+        for i in 0..<@cmp.minimum(size, length - start) {
+          let left : Float = direct.left_sample(i)
+          let right : Float = direct.right_sample(i)
+          assert_eq(performance.left_sample(i), left)
+          assert_eq(performance.right_sample(i), right)
+          assert_eq(samples[2 * (start + i)], left.to_double())
+          assert_eq(samples[2 * (start + i) + 1], right.to_double())
+          if (if pan_left {
+              left.abs() > right.abs()
+            } else {
+              right.abs() > left.abs()
+            }) {
+            asymmetric = true
+          }
+        }
+      }
+      asymmetric
+    },
+    max_success=30,
   )
-  assert_eq(samples.length(), length * 2)
-  let direct = player(gain=0.3)
-  ignore(direct.cue(compile(direct, source)).start())
-  for block in 0..<8 {
-    guard direct.process() is None else { fail("player refused") }
-    for i in 0..<@cmp.minimum(BLOCK, length - block * BLOCK) {
-      let frame = block * BLOCK + i
-      assert_eq(samples[frame * 2], direct.left_sample(i))
-      assert_eq(samples[frame * 2 + 1], direct.right_sample(i))
-    }
-  }
-  assert_true(energy(samples, 0, length) > 0.0)
 }
 
 ///|

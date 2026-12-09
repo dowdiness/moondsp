@@ -279,10 +279,7 @@ fn sample_player_run(
   end : @dsp.SliceFraction,
 ) -> Unit {
   for i in from..<until {
-    output.set(
-      i,
-      Float::from_double(player.tick(number~, pitch~, speed~, begin~, end~)),
-    )
+    output.set(i, player.tick(number~, pitch~, speed~, begin~, end~))
   }
 }
 

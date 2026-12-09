@@ -1,6 +1,6 @@
 ///|
-fn render_pcm_blocks(player : Player, blocks : Int32) -> Array[Double] raise {
-  let out : Array[Double] = []
+fn render_pcm_blocks(player : Player, blocks : Int32) -> Array[Float] raise {
+  let out : Array[Float] = []
   let size = player.block_size()
   for _ in 0..<blocks {
     assert_true(player.process() is None)

@@ -375,7 +375,7 @@ pub fn SamplePlayer::copy_state_from(Self, Self) -> Unit
 pub fn SamplePlayer::mark_samples(Self) -> Unit
 pub fn SamplePlayer::process(Self, DspContext, AudioBuffer, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction) -> Unit
 pub fn SamplePlayer::reset(Self) -> Unit
-pub fn SamplePlayer::tick(Self, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction) -> Double
+pub fn SamplePlayer::tick(Self, number~ : SampleNumber, pitch~ : Double, speed~ : Double, begin? : SliceFraction, end? : SliceFraction) -> Float
 
 #derive(Eq, @debug.Debug)
 pub struct SampleRate {

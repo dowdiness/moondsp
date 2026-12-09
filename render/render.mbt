@@ -46,8 +46,8 @@ pub fn render(
       raise Faulted(reason)
     }
     for i in 0..<@cmp.minimum(block_size, frames.count - start) {
-      samples[(start + i) * 2] = player.left_sample(i)
-      samples[(start + i) * 2 + 1] = player.right_sample(i)
+      samples[(start + i) * 2] = player.left_sample(i).to_double()
+      samples[(start + i) * 2 + 1] = player.right_sample(i).to_double()
     }
   }
   ReadOnlyArray::from_array(samples)

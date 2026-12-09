@@ -257,7 +257,7 @@ pub fn SamplePlayer::tick(
   speed~ : Double,
   begin~ : SliceFraction = { fraction: 0.0, },
   end~ : SliceFraction = { fraction: 1.0, },
-) -> Double {
+) -> Float {
   let begin = begin.fraction
   let end = end.fraction
   if !self.bound || self.number != number.entry {
@@ -284,7 +284,7 @@ pub fn SamplePlayer::tick(
   let memory = self.store.memory
   let whole = position.to_int()
   let fraction = position - whole.to_double()
-  let current = memory[self.start + whole].to_double()
+  let current = memory[self.start + whole]
   self.position = position + self.rate
   if fraction == 0.0 {
     current
@@ -292,7 +292,8 @@ pub fn SamplePlayer::tick(
     // A fractional position at most `last` lies before the slice's last
     // sample, which lies in the waveform.
     let next = memory[self.start + whole + 1].to_double()
-    current + (next - current) * fraction
+    let start = current.to_double()
+    Float::from_double(start + (next - start) * fraction)
   }
 }
 
@@ -310,10 +311,7 @@ pub fn SamplePlayer::process(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(
-      index,
-      Float::from_double(self.tick(number~, pitch~, speed~, begin~, end~)),
-    )
+    output.set(index, self.tick(number~, pitch~, speed~, begin~, end~))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)

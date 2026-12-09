@@ -100,9 +100,9 @@ pub struct Performance {
   // private fields
 }
 pub fn Performance::block_size(Self) -> Int32
-pub fn Performance::left_sample(Self, Int32) -> Double
+pub fn Performance::left_sample(Self, Int32) -> Float
 pub fn Performance::process(Self) -> FaultReason?
-pub fn Performance::right_sample(Self, Int32) -> Double
+pub fn Performance::right_sample(Self, Int32) -> Float
 
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
@@ -126,7 +126,7 @@ pub fn Player::bpm(Self) -> Double
 pub fn Player::cue(Self, Score) -> Cue raise AdmissionError
 pub fn Player::cycle_position(Self) -> Double
 pub fn Player::last_sanitized_count(Self) -> Int32
-pub fn Player::left_sample(Self, Int32) -> Double
+pub fn Player::left_sample(Self, Int32) -> Float
 pub fn Player::mode(Self) -> ScoreKind?
 pub fn Player::observe_onsets(Self, ((Int64, @pattern.EventWithOrigin[@score.ScoreEvent]) -> Unit)?) -> Unit
 pub fn Player::observe_signals(Self, ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?) -> Unit
@@ -137,7 +137,7 @@ pub fn Player::process(Self) -> FaultReason?
 pub fn Player::query_window(Self) -> @pattern.QueryWindow
 pub fn Player::reclaim_samples(Self) -> Unit
 pub fn Player::rejected_notes(Self) -> Int32
-pub fn Player::right_sample(Self, Int32) -> Double
+pub fn Player::right_sample(Self, Int32) -> Float
 pub fn Player::sample_at(Self, Score, @time.Rational) -> Int64?
 pub fn Player::sample_position(Self) -> Double
 pub fn Player::set_gain(Self, Double) -> Bool

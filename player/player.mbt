@@ -298,12 +298,12 @@ pub fn Performance::process(self : Performance) -> FaultReason? {
 }
 
 ///|
-pub fn Performance::left_sample(self : Performance, index : Int32) -> Double {
+pub fn Performance::left_sample(self : Performance, index : Int32) -> Float {
   self.player.left_sample(index)
 }
 
 ///|
-pub fn Performance::right_sample(self : Performance, index : Int32) -> Double {
+pub fn Performance::right_sample(self : Performance, index : Int32) -> Float {
   self.player.right_sample(index)
 }
 
@@ -462,13 +462,13 @@ pub fn Player::last_sanitized_count(self : Player) -> Int32 {
 }
 
 ///|
-pub fn Player::left_sample(self : Player, index : Int32) -> Double {
-  self.left.get(index).to_double()
+pub fn Player::left_sample(self : Player, index : Int32) -> Float {
+  self.left.get(index)
 }
 
 ///|
-pub fn Player::right_sample(self : Player, index : Int32) -> Double {
-  self.right.get(index).to_double()
+pub fn Player::right_sample(self : Player, index : Int32) -> Float {
+  self.right.get(index)
 }
 
 ///|

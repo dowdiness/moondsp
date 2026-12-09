@@ -117,6 +117,48 @@ test "half speed interpolates between samples, and a negative speed plays backwa
 }
 
 ///|
+test "property: interpolation chooses the nearest stored neighbor across a binary32 midpoint" {
+  @qc.quick_check_fn_error((input : (UInt32, Bool)) => {
+    let (offset, negative) = input
+    let bits = 0x3F800000U + offset % 0x800000U
+    let low = Float::reinterpret_from_uint(bits)
+    let high = Float::reinterpret_from_uint(bits + 1)
+    let a = if negative { -low } else { low }
+    let b = if negative { -high } else { high }
+    let store = sample_test_store()
+    assert_eq(store.register(0, [a, b], root_pitch=60.0), None)
+    let number = @dsp.SampleNumber(0.0)
+    for side in [-1, 0, 1] {
+      let player = @dsp.SamplePlayer(store)
+      let speed = 0.5 + side.to_double() / 268435456.0
+      assert_eq(player.tick(number~, pitch=60.0, speed~), a)
+      let expected = if side > 0 || (side == 0 && bits % 2 == 1) {
+        b
+      } else {
+        a
+      }
+      assert_eq(player.tick(number~, pitch=60.0, speed~), expected)
+    }
+  })
+}
+
+///|
+test "property: opposite finite peaks interpolate to zero even when their span exceeds Float range" {
+  @qc.quick_check_fn_error((mantissa : UInt32) => {
+    let peak = Float::reinterpret_from_uint(
+      0x7F000000U | (mantissa & 0x007FFFFFU),
+    )
+    let store = sample_test_store()
+    assert_eq(store.register(0, [-peak, peak], root_pitch=60.0), None)
+    let number = @dsp.SampleNumber(0.0)
+    let player = @dsp.SamplePlayer(store)
+    assert_eq(player.tick(number~, pitch=60.0, speed=0.5), -peak)
+    assert_eq(player.tick(number~, pitch=60.0, speed=0.5), 0.0)
+    assert_eq(player.tick(number~, pitch=60.0, speed=0.5), peak)
+  })
+}
+
+///|
 test "property: fractional playback retains position across long index boundaries" {
   let length = (1 << 24) + 32
   let store = @dsp.SampleStore(entries=1, max_length=length, capacity=length)
@@ -149,7 +191,7 @@ test "property: fractional playback retains position across long index boundarie
       )
       // Count quarter frames in integers; the ramp is exactly representable.
       assert_eq(
-        sample,
+        sample.to_double(),
         ((16 + offset) * 4 + frame * quarters).to_double() / 128.0,
       )
     }

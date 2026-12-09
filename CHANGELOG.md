@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `Player::left_sample`, `Player::right_sample`, `Performance::left_sample`,
+  and `Performance::right_sample` now return the stored `Float` instead of
+  widening it to `Double`. Use `.to_double()` when a caller needs a `Double`.
+- `SamplePlayer::tick` now returns `Float`. At fractional positions it rounds
+  the interpolated sample to binary32; widening the result cannot recover the
+  former `Double` value. The read position and playback rate remain `Double`.
 - `@mini.DraftState::tracking()` and `@mini.DraftTracking` are removed (#322);
   identity tracking mode stays private to `Draft` so pattern/song shape
   switches still start a fresh source epoch while over-limit drafts continue

@@ -1186,7 +1186,7 @@ fn gain_steps_hold(gains : Array[Double]) -> Bool raise {
   ignore(unity.cue(tracked(unity, text)).start())
   ignore(player.cue(tracked(player, text)).start())
   let mut kept = 0.25
-  let mut energy = 0.0
+  let mut energy : Float = 0.0
   for gain in gains {
     let accepted = gain >= 0.0 && gain <= 1.0
     if player.set_gain(gain) != accepted {
@@ -1200,12 +1200,11 @@ fn gain_steps_hold(gains : Array[Double]) -> Bool raise {
     }
     for i in 0..<player.block_size() {
       let gain = Float::from_double(kept)
-      let left = (Float::from_double(unity.left_sample(i)) * gain).to_double()
-      let right = (Float::from_double(unity.right_sample(i)) * gain).to_double()
-      if player.left_sample(i).reinterpret_as_int64() !=
-        left.reinterpret_as_int64() ||
-        player.right_sample(i).reinterpret_as_int64() !=
-        right.reinterpret_as_int64() {
+      let left = unity.left_sample(i) * gain
+      let right = unity.right_sample(i) * gain
+      if player.left_sample(i).reinterpret_as_int() != left.reinterpret_as_int() ||
+        player.right_sample(i).reinterpret_as_int() !=
+        right.reinterpret_as_int() {
         return false
       }
       energy += unity.left_sample(i).abs()

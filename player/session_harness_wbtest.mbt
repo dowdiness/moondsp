@@ -13,8 +13,8 @@ fn render_blocks(player : Player, count : Int32) -> Unit raise {
   for _ in 0..<count {
     guard player.process() is None else { fail("expected a rendered block") }
     for i in 0..<player.block_size() {
-      out_left.set(i, Float::from_double(player.left_sample(i)))
-      out_right.set(i, Float::from_double(player.right_sample(i)))
+      out_left.set(i, player.left_sample(i))
+      out_right.set(i, player.right_sample(i))
     }
   }
 }
