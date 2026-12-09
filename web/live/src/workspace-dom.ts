@@ -3,6 +3,7 @@ import type { OutputObservationHost } from "./output-observation";
 import type { OutputScopeHost } from "./output-scope";
 import type { ScoreLinkElements } from "./score-link";
 import type { ScoreSessionElements } from "./score-session";
+import type { SideDrawerHost } from "./side-drawer";
 import type { SignalHorizonHost } from "./signal-horizon";
 import type { SoundBrowserHost } from "./sound-browser";
 import type { TransportElements } from "./transport-status";
@@ -24,6 +25,7 @@ export function queryWorkspaceDom(doc: Document) {
   const workspace = doc.querySelector("main.workspace");
   if (!(workspace instanceof HTMLElement)) throw new Error("moondsp workspace is missing main.workspace");
   const reducedMotion = view.matchMedia("(prefers-reduced-motion: reduce)");
+  const narrow = view.matchMedia("(max-width: 760px)");
   const button = (id: string): HTMLButtonElement => required(doc, id, HTMLButtonElement);
   const element = (id: string): HTMLElement => required(doc, id, HTMLElement);
 
@@ -67,6 +69,20 @@ export function queryWorkspaceDom(doc: Document) {
     featured: element("examples"),
     more: element("more-examples"),
   };
+  const helpDrawer: SideDrawerHost = {
+    workspace,
+    dialog: required(doc, "cheat", HTMLDialogElement),
+    toggle: button("cheat-toggle"),
+    close: button("close-help"),
+    narrow,
+  };
+  const soundsDrawer: SideDrawerHost = {
+    workspace,
+    dialog: required(doc, "sound-browser", HTMLDialogElement),
+    toggle: button("sounds-toggle"),
+    close: button("close-sounds"),
+    narrow,
+  };
 
   return {
     /** The window, for shells that watch the page itself rather than an element. */
@@ -88,23 +104,17 @@ export function queryWorkspaceDom(doc: Document) {
       cursorPosition: element("cursor-position"),
     },
     help: {
-      workspace,
-      dialog: required(doc, "cheat", HTMLDialogElement),
-      toggle: button("cheat-toggle"),
-      close: button("close-help"),
-      narrow: view.matchMedia("(max-width: 760px)"),
+      drawer: helpDrawer,
       examples,
     },
     sounds: {
-      workspace,
-      dialog: required(doc, "sound-browser", HTMLDialogElement),
-      toggle: button("sounds-toggle"),
-      close: button("close-sounds"),
-      narrow: view.matchMedia("(max-width: 760px)"),
-      targetStatus: element("sound-target-status"),
-      tabs: element("sound-tabs"),
-      list: element("sound-list"),
-      error: element("sound-browser-error"),
-    } satisfies SoundBrowserHost,
+      drawer: soundsDrawer,
+      browser: {
+        targetStatus: element("sound-target-status"),
+        tabs: element("sound-tabs"),
+        list: element("sound-list"),
+        error: element("sound-browser-error"),
+      } satisfies SoundBrowserHost,
+    },
   };
 }

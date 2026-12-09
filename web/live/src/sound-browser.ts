@@ -1,17 +1,12 @@
+import { syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import type { Term, Vocabulary } from "./authoring";
-import { miniliveLanguage } from "./lang/minilive";
 import { dispatchPatternEdit } from "./pattern-edit";
 import type { AuditionSound, SoundAuditioner, SoundCategory } from "./sound-audition";
 import { applySoundEdit, findSoundTarget, type SoundTarget } from "./sound-edit";
 import "./sound-browser.css";
 
 export type SoundBrowserHost = Readonly<{
-  workspace: HTMLElement;
-  dialog: HTMLDialogElement;
-  toggle: HTMLButtonElement;
-  close: HTMLButtonElement;
-  narrow: MediaQueryList;
   targetStatus: HTMLElement;
   tabs: HTMLElement;
   list: HTMLElement;
@@ -41,34 +36,31 @@ const CATEGORY_LABELS: Record<SoundCategory, string> = {
 };
 
 function buildEntries(vocab: Vocabulary): readonly SoundEntry[] {
-  const entries: SoundEntry[] = [
+  return [
     { name: vocab.instruments.default.name, description: vocab.instruments.default.description, category: "instrument", isDefault: true },
     ...vocab.instruments.others.map((term: Term): SoundEntry => ({ name: term.name, description: term.description, category: "instrument" })),
     ...vocab.samples.map((term: Term): SoundEntry => ({ name: term.name, description: term.description, category: "sample" })),
     ...vocab.drums.map((term: Term): SoundEntry => ({ name: term.name, description: term.description, category: "drum" })),
   ];
-  return entries;
 }
 
 export type SoundBrowserController = Readonly<{
   setVocabulary(vocab: Vocabulary, auditioner: SoundAuditioner): void;
   refresh(): void;
-  setOpen(open: boolean, restoreFocus?: boolean): void;
-  isOpen(): boolean;
+  stopAudition(): void;
   dispose(): void;
 }>;
 
 export function mountSoundBrowser(
   host: SoundBrowserHost,
   view: EditorView,
-  onOpen?: () => void,
 ): SoundBrowserController {
   let entries: readonly SoundEntry[] = [];
+  let defaultInstrument: string | null = null;
   let auditioner: SoundAuditioner | null = null;
   let activeFilter: FilterTab = "all";
   let currentTarget: SoundTarget | null = null;
   let previewingName: string | null = null;
-  let previewTimer: number | undefined;
   const tabButtons = new Map<FilterTab, HTMLButtonElement>();
   const rowElements: Array<{
     entry: SoundEntry;
@@ -80,26 +72,6 @@ export function mountSoundBrowser(
   function setError(message: string): void {
     host.error.textContent = message;
     host.error.hidden = message.length === 0;
-  }
-
-  function setOpen(open: boolean, restoreFocus = true): void {
-    if (open) onOpen?.();
-    host.workspace.classList.toggle("sounds-collapsed", !open);
-    host.dialog.inert = !open;
-    host.toggle.setAttribute("aria-expanded", String(open));
-    if (open && !host.dialog.open) {
-      if (host.narrow.matches) host.dialog.showModal();
-      else host.dialog.show();
-      refresh();
-    } else if (!open && host.dialog.open) {
-      auditioner?.stop();
-      host.dialog.close();
-      if (restoreFocus) host.toggle.focus();
-    }
-  }
-
-  function isOpen(): boolean {
-    return host.dialog.open;
   }
 
   function renderTabs(): void {
@@ -143,20 +115,24 @@ export function mountSoundBrowser(
     if (!auditioner) return;
     setError("");
     updatePreviewState(entry.name);
-    if (previewTimer !== undefined) window.clearTimeout(previewTimer);
     const sound: AuditionSound = { name: entry.name, category: entry.category };
-    void auditioner.audition(sound).then(() => {
-      previewTimer = window.setTimeout(() => {
-        if (previewingName === entry.name) updatePreviewState(null);
-      }, 900);
-    }, error => {
-      updatePreviewState(null);
-      setError(error instanceof Error ? error.message : String(error));
+    void auditioner.audition(sound, () => {
+      if (previewingName === entry.name) updatePreviewState(null);
+    }).catch(error => {
+      if (previewingName === entry.name) {
+        updatePreviewState(null);
+        setError(error instanceof Error ? error.message : String(error));
+      }
     });
   }
 
+  function stopAudition(): void {
+    auditioner?.stop();
+    updatePreviewState(null);
+  }
+
   function applySound(entry: SoundEntry): void {
-    const target = findSoundTarget(view.state, miniliveLanguage.parser.parse(view.state.doc.toString()));
+    const target = findSoundTarget(view.state, syntaxTree(view.state));
     if (!target) return;
     setError("");
     dispatchPatternEdit(view, applySoundEdit(target, entry.name));
@@ -224,17 +200,18 @@ export function mountSoundBrowser(
   }
 
   function refresh(): void {
-    currentTarget = findSoundTarget(view.state, miniliveLanguage.parser.parse(view.state.doc.toString()));
+    currentTarget = findSoundTarget(view.state, syntaxTree(view.state));
+    const activeSound = currentTarget ? (currentTarget.currentSound ?? defaultInstrument) : null;
     if (currentTarget) {
-      const activeSound = currentTarget.currentSound ?? "triangle";
-      host.targetStatus.textContent = `Target: ${currentTarget.label} · current sound: ${activeSound}`;
+      host.targetStatus.textContent = activeSound
+        ? `Target: ${currentTarget.label} · current sound: ${activeSound}`
+        : `Target: ${currentTarget.label}`;
       host.targetStatus.dataset.hasTarget = "true";
     } else {
-      host.targetStatus.textContent = "Place the cursor in a note() or chord() phrase to apply .s(\"…\").";
+      host.targetStatus.textContent = 'Place the cursor in a note() or chord() phrase to apply .s("…").';
       host.targetStatus.dataset.hasTarget = "false";
     }
 
-    const activeSound = currentTarget ? (currentTarget.currentSound ?? "triangle") : null;
     for (const item of rowElements) {
       if (!item.applyBtn) continue;
       const isActive = activeSound !== null && item.entry.name === activeSound;
@@ -245,45 +222,22 @@ export function mountSoundBrowser(
     }
   }
 
-  const onToggleClick = () => setOpen(!host.dialog.open);
-  const onCloseClick = () => setOpen(false);
-  const onCancel = (event: Event) => { event.preventDefault(); setOpen(false); };
-  const onKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") { event.preventDefault(); setOpen(false); }
-  };
-  const onNarrowChange = () => {
-    if (!host.dialog.open) return;
-    host.dialog.close();
-    setOpen(true);
-  };
-
-  host.toggle.addEventListener("click", onToggleClick);
-  host.close.addEventListener("click", onCloseClick);
-  host.dialog.addEventListener("cancel", onCancel);
-  host.dialog.addEventListener("keydown", onKeydown);
-  host.narrow.addEventListener("change", onNarrowChange);
-
   renderTabs();
   refresh();
 
   return {
     setVocabulary(vocab, nextAuditioner) {
       entries = buildEntries(vocab);
+      defaultInstrument = vocab.instruments.default.name;
       auditioner = nextAuditioner;
       rebuildRows();
       refresh();
     },
     refresh,
-    setOpen,
-    isOpen,
+    stopAudition,
     dispose() {
-      if (previewTimer !== undefined) window.clearTimeout(previewTimer);
+      stopAudition();
       auditioner?.dispose();
-      host.toggle.removeEventListener("click", onToggleClick);
-      host.close.removeEventListener("click", onCloseClick);
-      host.dialog.removeEventListener("cancel", onCancel);
-      host.dialog.removeEventListener("keydown", onKeydown);
-      host.narrow.removeEventListener("change", onNarrowChange);
     },
   };
 }

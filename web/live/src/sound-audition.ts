@@ -1,4 +1,5 @@
 import type { Draft } from "./authoring";
+import { decodeRecordedSample, hasRecordedSample } from "../../sample-bank.js";
 
 export type SoundCategory = "instrument" | "sample" | "drum";
 
@@ -10,6 +11,12 @@ export type AuditionSound = Readonly<{
 const PREVIEW_BLOCK_SIZE = 128;
 const PREVIEW_DURATION_SECONDS = 0.85;
 const PREVIEW_FADE_OUT_SECONDS = 0.02;
+
+const INSTRUMENT_PREVIEW: Readonly<Record<string, Readonly<{ pitch: string; gate: number }>>> = {
+  bass: { pitch: "C2", gate: 0.45 },
+  pad: { pitch: "C4", gate: 0.55 },
+};
+const DEFAULT_INSTRUMENT_PREVIEW = { pitch: "C4", gate: 0.45 } as const;
 
 type WasmPreviewExports = {
   init_sample_store(sampleRate: number): boolean;
@@ -23,27 +30,22 @@ type WasmPreviewExports = {
   scheduler_right_sample(index: number): number;
 };
 
-/** Built-in samples generated inside `init_sample_store` rather than served as FLAC files. */
-const PROCEDURAL_SAMPLES: ReadonlySet<string> = new Set(["ping", "burst"]);
-
 /** Build a short, single-event score that showcases `sound` at a musical pitch. */
 export function previewScoreFor(sound: AuditionSound): string {
-  if (sound.category === "drum" || (sound.category === "sample" && PROCEDURAL_SAMPLES.has(sound.name))) {
+  if (sound.category !== "instrument") {
     return `bpm(120); s("${sound.name}")`;
   }
-  const pitch = sound.name === "bass" ? "C2" : "C4";
-  const gate = sound.name === "pad" ? 0.55 : 0.45;
-  if (sound.name === "triangle") return `bpm(120); note("${pitch}").gate(${gate})`;
+  const { pitch, gate } = INSTRUMENT_PREVIEW[sound.name] ?? DEFAULT_INSTRUMENT_PREVIEW;
   return `bpm(120); note("${pitch}").s("${sound.name}").gate(${gate})`;
 }
 
 /**
- * Auditions built-in synth voices, drums, and recorded VCSL samples on demand
- * without disturbing the main playback engine or the user's score.
+ * Auditions built-in synth voices, drums, and samples on demand without
+ * disturbing the main playback engine or the user's score.
  *
- * Synth voices and drums are rendered offline through the real moondsp Wasm
- * engine and cached as `AudioBuffer`s; recorded samples are fetched from
- * `/samples/vcsl/<name>.flac` and decoded via `AudioContext.decodeAudioData`.
+ * Recorded VCSL samples are decoded via the shared `sample-bank` catalog; all
+ * built-in voices, drums, and procedural samples are rendered offline through
+ * the moondsp Wasm engine and cached as `AudioBuffer`s.
  */
 export class SoundAuditioner {
   private ctx: AudioContext | null = null;
@@ -52,6 +54,8 @@ export class SoundAuditioner {
   private readonly cache = new Map<string, AudioBuffer>();
   private activeSource: AudioBufferSourceNode | null = null;
   private activeGain: GainNode | null = null;
+  private activeOnEnded: (() => void) | null = null;
+  private generation = 0;
   private disposed = false;
 
   constructor(
@@ -104,11 +108,8 @@ export class SoundAuditioner {
     if (cached) return cached;
 
     let buffer: AudioBuffer;
-    if (sound.category === "sample" && !PROCEDURAL_SAMPLES.has(sound.name)) {
-      const url = `/samples/vcsl/${sound.name}.flac`;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Could not load sample ${sound.name} (${response.status})`);
-      buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+    if (sound.category === "sample" && hasRecordedSample(sound.name)) {
+      buffer = await decodeRecordedSample(ctx, sound.name);
     } else {
       const wasm = await this.ensureWasm(ctx.sampleRate);
       const wire = this.createDraft(previewScoreFor(sound)).prepare().wire;
@@ -147,11 +148,14 @@ export class SoundAuditioner {
     return buffer;
   }
 
-  stop(): void {
+  private stopActive(): void {
     const source = this.activeSource;
     const gain = this.activeGain;
+    const onEnded = this.activeOnEnded;
     this.activeSource = null;
     this.activeGain = null;
+    this.activeOnEnded = null;
+    onEnded?.();
     if (!source || !gain || !this.ctx) return;
     try {
       const now = this.ctx.currentTime;
@@ -164,14 +168,20 @@ export class SoundAuditioner {
     }
   }
 
-  async audition(sound: AuditionSound): Promise<void> {
+  stop(): void {
+    this.generation++;
+    this.stopActive();
+  }
+
+  async audition(sound: AuditionSound, onEnded?: () => void): Promise<void> {
     if (this.disposed) return;
+    const token = ++this.generation;
     const ctx = this.ensureContext();
     if (ctx.state === "suspended") await ctx.resume();
     const buffer = await this.loadBuffer(ctx, sound);
-    if (this.disposed) return;
+    if (this.disposed || token !== this.generation) return;
 
-    this.stop();
+    this.stopActive();
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const gain = ctx.createGain();
@@ -180,10 +190,14 @@ export class SoundAuditioner {
     gain.connect(ctx.destination);
     this.activeSource = source;
     this.activeGain = gain;
+    this.activeOnEnded = onEnded ?? null;
     source.onended = () => {
       if (this.activeSource === source) {
+        const finish = this.activeOnEnded;
         this.activeSource = null;
         this.activeGain = null;
+        this.activeOnEnded = null;
+        finish?.();
       }
       source.disconnect();
       gain.disconnect();

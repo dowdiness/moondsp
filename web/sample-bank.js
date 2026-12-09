@@ -10,12 +10,24 @@ const RECORDINGS = [
   "mbira_e3", "mbira_b4", "mbira_fs5", "kalimba_cs5", "kalimba_g5",
 ];
 
-/** One recording, fetched and decoded in `ctx`, as a `sample-load` message. */
-async function recording(ctx, name, signal) {
+const RECORDED_SET = new Set(RECORDINGS);
+
+/** Whether `name` is backed by a recorded `/samples/vcsl/<name>.flac` asset. */
+export function hasRecordedSample(name) {
+  return RECORDED_SET.has(name);
+}
+
+/** Fetches and decodes one recorded sample into an `AudioBuffer` in `ctx`. */
+export async function decodeRecordedSample(ctx, name, signal) {
   const url = `/samples/vcsl/${name}.flac`;
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`fetch ${url}: ${response.status}`);
-  const decoded = await ctx.decodeAudioData(await response.arrayBuffer());
+  return ctx.decodeAudioData(await response.arrayBuffer());
+}
+
+/** One recording, fetched and decoded in `ctx`, as a `sample-load` message. */
+async function recording(ctx, name, signal) {
+  const decoded = await decodeRecordedSample(ctx, name, signal);
   const data = new Float32Array(decoded.length);
   decoded.copyFromChannel(data, 0);
   return { type: "sample-load", name, data };

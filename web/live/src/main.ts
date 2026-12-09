@@ -38,6 +38,7 @@ import { playbackChanged } from "./phrase-update-status";
 import "./phrase-update-status.css";
 import { FIRST_SCORE } from "./examples";
 import { mountHelpExamples } from "./help-examples";
+import { createSideDrawerGroup } from "./side-drawer";
 import { SoundAuditioner } from "./sound-audition";
 import { mountSoundBrowser } from "./sound-browser";
 
@@ -125,14 +126,18 @@ scope.own({ dispose: () => view.destroy() });
 
 const adapter = new CM6Adapter(view);
 const scoreSession = scope.own(mountScoreSession(dom.session, { view, notice }));
+const drawers = createSideDrawerGroup();
+const helpDrawer = scope.own(drawers.mount(dom.help.drawer, "cheat-collapsed"));
+const soundBrowser = scope.own(mountSoundBrowser(dom.sounds.browser, view));
+const soundsDrawer = scope.own(drawers.mount(dom.sounds.drawer, "sounds-collapsed", {
+  onOpen: () => soundBrowser.refresh(),
+  onClose: () => soundBrowser.stopAudition(),
+}));
 // Starting sounds and examples replace the score and play it from the beginning.
 const helpExamples = scope.own(mountHelpExamples(dom.help.examples, source => {
-  if (dom.help.narrow.matches) setHelp(false);
+  if (dom.help.drawer.narrow.matches) helpDrawer.setOpen(false);
   replaceScore(source);
   if (tools) restart(tools);
-}));
-const soundBrowser = scope.own(mountSoundBrowser(dom.sounds, view, () => {
-  if (dom.help.dialog.open) setHelp(false);
 }));
 
 function refreshEditorChrome(): void {
@@ -142,7 +147,7 @@ function refreshEditorChrome(): void {
   const line = view.state.doc.lineAt(head);
   setText(dom.edit.cursorPosition, `Ln ${line.number}, Col ${head - line.from + 1}`);
   helpExamples.show(view.state.doc.toString());
-  soundBrowser.refresh();
+  if (soundsDrawer.isOpen()) soundBrowser.refresh();
 }
 
 function replaceScore(source: string): void {
@@ -287,33 +292,6 @@ dom.transport.restoreScore.addEventListener("click", () => {
   const source = tools?.playback.view().currentSource ?? null;
   if (source !== null) replaceScore(source);
 });
-
-// ── Cheatsheet ──────────────────────────────────────────────
-function setHelp(open: boolean): void {
-  if (open && soundBrowser.isOpen()) soundBrowser.setOpen(false, false);
-  dom.help.workspace.classList.toggle("cheat-collapsed", !open);
-  dom.help.dialog.inert = !open;
-  dom.help.toggle.setAttribute("aria-expanded", String(open));
-  if (open && !dom.help.dialog.open) {
-    if (dom.help.narrow.matches) dom.help.dialog.showModal();
-    else dom.help.dialog.show();
-  } else if (!open && dom.help.dialog.open) {
-    dom.help.dialog.close();
-    dom.help.toggle.focus();
-  }
-}
-dom.help.toggle.addEventListener("click", () => setHelp(!dom.help.dialog.open));
-dom.help.close.addEventListener("click", () => setHelp(false));
-dom.help.dialog.addEventListener("cancel", event => { event.preventDefault(); setHelp(false); });
-dom.help.dialog.addEventListener("keydown", event => {
-  if (event.key === "Escape") { event.preventDefault(); setHelp(false); }
-});
-dom.help.narrow.addEventListener("change", () => {
-  if (!dom.help.dialog.open) return;
-  dom.help.dialog.close();
-  setHelp(true);
-});
-
 
 // Keep editing and saving independent of the compiler's network/evaluation time.
 let authoringPhase: AuthoringPhase = "starting";

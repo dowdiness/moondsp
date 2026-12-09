@@ -44,7 +44,7 @@ test("findSoundTarget returns null on drum phrases or blank lines", () => {
 });
 
 test("previewScoreFor builds valid preview scores for voices, samples, and drums", () => {
-  expect(previewScoreFor({ name: "triangle", category: "instrument" })).toBe('bpm(120); note("C4").gate(0.45)');
+  expect(previewScoreFor({ name: "triangle", category: "instrument" })).toBe('bpm(120); note("C4").s("triangle").gate(0.45)');
   expect(previewScoreFor({ name: "bass", category: "instrument" })).toBe('bpm(120); note("C2").s("bass").gate(0.45)');
   expect(previewScoreFor({ name: "pad", category: "instrument" })).toBe('bpm(120); note("C4").s("pad").gate(0.55)');
   expect(previewScoreFor({ name: "bd", category: "drum" })).toBe('bpm(120); s("bd")');
@@ -99,4 +99,9 @@ test("sound browser lists voices, samples, and drums, applies .s(), and Undo res
     await expect(btn).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#sound-browser-error")).toBeHidden();
   }
+
+  // Opening Help closes the Sounds drawer (mutually exclusive side drawer group).
+  await page.locator("#cheat-toggle").click();
+  await expect(page.locator("#cheat")).toBeVisible();
+  await expect(drawer).toBeHidden();
 });

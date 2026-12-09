@@ -21,14 +21,21 @@ function parentNamed(node: SyntaxNode, name: string): SyntaxNode | null {
   return null;
 }
 
+function hasSyntaxError(node: SyntaxNode): boolean {
+  if (node.type.isError) return true;
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (hasSyntaxError(child)) return true;
+  }
+  return false;
+}
+
 function unquote(literal: string): string | null {
   if (literal.length < 2 || literal[0] !== '"' || literal.at(-1) !== '"') return null;
   return literal.slice(1, -1);
 }
 
 /**
- * Finds the `note(...)` or `chord(...)` phrase at the editor's main cursor,
- * using the same resolution priority as `pattern-controls.ts`:
+ * Finds the `note(...)` or `chord(...)` phrase at the editor's main cursor:
  * 1. innermost chain containing the cursor,
  * 2. nearest chain on the cursor's line,
  * 3. otherwise `null`.
@@ -45,19 +52,14 @@ export function findSoundTarget(state: EditorState, tree: Tree): SoundTarget | n
       const nameNode = call.getChild("CallName");
       const callName = nameNode ? source.slice(nameNode.from, nameNode.to) : "";
       if (callName !== "note" && callName !== "chord") return;
-
-      let broken = false;
-      call.toTree().iterate({ enter(node) { if (node.type.isError) broken = true; } });
-      if (broken) return;
+      if (hasSyntaxError(call)) return;
 
       let currentSound: string | null = null;
       let soundStringSpan: { from: number; to: number } | null = null;
       for (const member of ref.node.getChildren("MemberCall")) {
         const method = member.getChild("MethodName");
         if (!method || source.slice(method.from, method.to) !== "s") continue;
-        let memberBroken = false;
-        member.toTree().iterate({ enter(node) { if (node.type.isError) memberBroken = true; } });
-        if (memberBroken) continue;
+        if (hasSyntaxError(member)) continue;
         const args = member.getChild("Args");
         if (!args) continue;
         const children: SyntaxNode[] = [];
