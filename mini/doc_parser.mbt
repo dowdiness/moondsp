@@ -773,7 +773,7 @@ fn parse_doc_internal(input : String) -> Result[ScoreDoc, String] {
   guard !input.is_empty() else { return Err("empty input") }
   let p = Parser(input)
   let builder = MiniDocBuilder()
-  try parse_doc_body(input, p, builder) catch {
+  try parse_doc_body(p, builder) catch {
     problem => Err(problem.to_string())
   } noraise {
     doc => Ok(doc)
@@ -782,57 +782,44 @@ fn parse_doc_internal(input : String) -> Result[ScoreDoc, String] {
 
 ///|
 fn parse_doc_body(
-  input : String,
   p : Parser,
   builder : MiniDocBuilder,
 ) -> ScoreDoc raise SourceProblem {
   p.parse_bindings(builder)
-  if mini_collect_dollar_blocks(input, start=p.pos) is Some(blocks) {
-    return parse_doc_dollar_stack_program(input, p, builder, blocks)
-  }
-  let result = p.parse_doc_expr(builder)
-  p.skip_whitespace()
-  guard p.at_end() else {
-    raise Mistake(
-      p.pos,
-      "unexpected trailing input '\{input[p.pos:].to_owned()}'",
-    )
-  }
-  result
+  p.parse_doc_layers(builder)
 }
 
 ///|
-fn parse_doc_dollar_stack_program(
-  input : String,
-  parser : Parser,
+/// Parse one or more top-level pattern layers separated by newlines.
+/// Each layer may optionally start with `$:`.
+fn Parser::parse_doc_layers(
+  self : Parser,
   builder : MiniDocBuilder,
-  blocks : Array[MiniDollarBlock],
 ) -> ScoreDoc raise SourceProblem {
-  let args : Array[ScoreDoc] = []
-  let previous_limit = parser.limit
-  for block in blocks {
-    parser.pos = block.start
-    parser.limit = block.end
-    parser.skip_whitespace()
-    guard parser.pos < block.end else {
-      raise Mistake(block.start - 2, "$: requires an expression")
-    }
-    let doc = parser.parse_doc_expr(builder)
-    parser.skip_whitespace()
-    if parser.pos != block.end {
-      let mut end_ = block.end
-      while mini_is_space(input[end_ - 1]) {
-        end_ -= 1
+  let docs : Array[ScoreDoc] = []
+  while true {
+    self.skip_whitespace()
+    if self.at_dollar_prefix() {
+      let dollar_at = self.pos
+      self.pos += 2
+      self.skip_whitespace()
+      guard !self.at_end() && !self.at_dollar_prefix() else {
+        raise Mistake(dollar_at, "$: requires an expression")
       }
+    }
+    docs.push(self.parse_doc_expr(builder))
+    let saw_newline = self.skip_whitespace_saw_newline()
+    if self.at_end() {
+      break
+    }
+    guard saw_newline else {
       raise Mistake(
-        parser.pos,
-        "unexpected trailing input '\{input[parser.pos:end_].to_owned()}'",
+        self.pos,
+        "unexpected trailing input '\{self.input[self.pos:].to_owned()}'",
       )
     }
-    args.push(doc)
   }
-  parser.limit = previous_limit
-  builder.stack_doc(args)
+  builder.stack_doc(docs)
 }
 
 ///|

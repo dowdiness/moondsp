@@ -242,6 +242,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Mini notation now supports implicit newline overlay for top-level pattern
+  lines (#219): newline-separated top-level pattern expressions stack
+  automatically alongside optional `$:` prefixes, `+`, and `stack(...)`, while
+  multiline method chains, multiline `+`, comments/blank lines, `let`/`bpm`
+  declarations, multiline `song(...)` arrangements, and `Draft` line-2+ origin
+  tracking (with line-level error recovery) continue to work seamlessly.
 - `@dsp.BandLimitedOscillator` (PolyBLEP band-limited `Saw`, `Square`, and
   `Pulse` oscillators with zero-allocation `tick_*`/`process_*` methods) and
   validated `@dsp.PulseWidth` in `[0.01, 0.99]` (`PulseWidth::clamped`,

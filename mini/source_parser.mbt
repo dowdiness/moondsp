@@ -105,21 +105,7 @@ fn parse_tracked_source(
     }
   } else {
     guard !parser.at_end() else { raise Mistake(body_at, "empty input") }
-    let doc = match mini_collect_dollar_blocks(input, start=parser.pos) {
-      Some(blocks) =>
-        parse_doc_dollar_stack_program(input, parser, builder, blocks)
-      None => {
-        let doc = parser.parse_doc_expr(builder)
-        parser.skip_whitespace()
-        guard parser.at_end() else {
-          raise Mistake(
-            parser.pos,
-            "unexpected trailing input '\{input[parser.pos:].to_owned()}'",
-          )
-        }
-        doc
-      }
-    }
+    let doc = parser.parse_doc_layers(builder)
     {
       body: Pattern(doc),
       bpm: authored_bpm.map(declared => declared.1).unwrap_or(DEFAULT_BPM),
