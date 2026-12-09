@@ -3,7 +3,7 @@
 // adding production routing behavior while pinning the expected boundary shape.
 struct MiniGraphPreparedTemplate {
   name : String
-  template : @moondsp.BoundTemplate[@moondsp.Control]
+  template : @moondsp.Patch[@moondsp.Control]
   runtime : @moondsp.AudioPatch[@moondsp.Control]
 }
 
@@ -17,11 +17,11 @@ enum MiniGraphBridgeError {
 fn prepared_bd_graph_template(
   ctx : @moondsp.DspContext,
 ) -> MiniGraphPreparedTemplate raise {
-  let document = @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 110.0)),
+  let document = @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 110.0)),
     (
       "lpf",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="osc",
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=800.0,
@@ -30,35 +30,35 @@ fn prepared_bd_graph_template(
     ),
     (
       "hpf",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="lpf",
         mode=@moondsp.BiquadMode::HighPass,
         cutoff_hz=20.0,
         q=0.707,
       ),
     ),
-    ("amp", @moondsp.DspNode::gain("hpf", 0.2)),
-    ("out", @moondsp.DspNode::output("amp")),
+    ("amp", @moondsp.Node::gain("hpf", 0.2)),
+    ("out", @moondsp.Node::output("amp")),
   ])
-  let template = @moondsp.AnalyzedGraph::analyze(document)
-  let template = @moondsp.BoundTemplate::of(template, [
-    @moondsp.ControlBinding::graph(
+  let template = document
+  let template = template.with_controls([
+    @moondsp.Binding::param(
       key=@moondsp.Control::Lpf,
       node="lpf",
-      param=@moondsp.GraphParam::Cutoff,
+      param=@moondsp.NodeParam::Cutoff,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Hpf,
       node="hpf",
-      param=@moondsp.GraphParam::Cutoff,
+      param=@moondsp.NodeParam::Cutoff,
     ),
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=Gain,
       node="amp",
-      param=@moondsp.GraphParam::Amount,
+      param=@moondsp.NodeParam::Gain,
     ),
   ])
-  let runtime = @moondsp.AudioPatch::compile(template, ctx)
+  let runtime = @moondsp.AudioPatch(template, ctx)
   { name: "bd", template, runtime, }
 }
 

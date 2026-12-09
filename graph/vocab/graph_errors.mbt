@@ -4,7 +4,7 @@
 pub(all) suberror PatchCompileError {
   MissingOutput
   MultipleOutputs
-  InvalidParamValue(String, DspNodeKind, GraphParam, Double)
+  InvalidParamValue(String, NodeKind, NodeParam, Double)
   UnreachableNode(String)
   /// A feedback edge from the first node into input slot
   /// `GraphTopologyInputSlot` of the second.

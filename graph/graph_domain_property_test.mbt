@@ -2,7 +2,7 @@
 /// Whether `value` is in `param`'s domain for a node whose maximum delay is
 /// `max_delay`, at 48 kHz; `rate_free` drops the rate-dependent bound.
 fn in_domain(
-  param : @graph.GraphParam,
+  param : @graph.NodeParam,
   value : Double,
   rate_free : Bool,
   max_delay : Double,
@@ -11,12 +11,12 @@ fn in_domain(
   match param {
     Attack | Decay | Release => finite && value >= 0.0
     Sustain => value >= 0.0 && value <= 1.0
-    Amount => value.abs() < 340282356779733661637539395458142568448.0
+    Gain => value.abs() < 340282356779733661637539395458142568448.0
     Threshold =>
       value > @math.pow(2.0, -150.0) &&
       value < 340282356779733661637539395458142568448.0
     Q => finite && value > 0.0 && @dsp.is_finite(1.0 / value)
-    Number => value >= 0.0 && value <= 2147483647.0 && value == value.floor()
+    Sample => value >= 0.0 && value <= 2147483647.0 && value == value.floor()
     Begin | End => value >= 0.0 && value <= 1.0
     Cutoff => finite && value > 0.0 && (rate_free || value < 24000.0)
     Feedback => value >= -0.99 && value <= 0.99
@@ -74,7 +74,7 @@ fn domain_values(
 fn domain_pairs(
   gen : ChannelsGen,
   case : ParamCase,
-) -> Array[(@graph.GraphParam, Double)] {
+) -> Array[(@graph.NodeParam, Double)] {
   case.params
   .iter()
   .flat_map(entry => {
@@ -102,9 +102,9 @@ fn domain_cases(gen : ChannelsGen, zero_delay : Bool) -> Array[ParamCase] {
 /// The first of `case`'s parameters whose `value` is outside its domain.
 fn first_outside(
   case : ParamCase,
-  value : (@graph.GraphParam) -> Double,
+  value : (@graph.NodeParam) -> Double,
   rate_free : Bool,
-) -> @graph.GraphParam? {
+) -> @graph.NodeParam? {
   let max_delay = case_max_delay(case)
   case.params
   .iter()
@@ -139,9 +139,9 @@ fn authoring_parses_domains(seed : Int32) -> Bool raise {
         _ => return false
       }
       guard first_outside(case, authored, true) is None else { return false }
-      let bound = unbound(@graph.AnalyzedGraph::analyze(document))
+      let bound = unbound(document)
       let compiled = try
-        @graph.AudioPatch::compile(
+        @graph.AudioPatch(
           bound,
           ctx,
           channels=rig_channels(param_stereo(case, place)),

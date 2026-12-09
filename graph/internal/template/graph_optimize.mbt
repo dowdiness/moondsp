@@ -45,7 +45,7 @@ fn eliminate_dead(
   let n = nodes.length()
   let reachable = FixedArray::make(n, false)
   for i = n - 1; i >= 0; i = i - 1 {
-    if nodes[i].kind() is @vocab.DspNodeKind::Output {
+    if nodes[i].kind() is @vocab.NodeKind::Output {
       @model.mark_reachable(nodes, reachable, i)
     }
   }

@@ -199,7 +199,7 @@ fn ActiveNote::note_off(
 
 ///|
 fn ActiveNote::kill(self : ActiveNote, pools : Array[@voice.VoicePool]) -> Unit {
-  ignore(pools[self.instrument].kill(self.handle))
+  ignore(pools[self.instrument].stop_now(self.handle))
 }
 
 ///|

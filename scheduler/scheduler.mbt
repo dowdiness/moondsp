@@ -51,7 +51,7 @@ pub struct PatternScheduler {
   priv mut signal_observer : ((Int64, @identity.SourceAtomId, Double, Double) -> Unit)?
   priv following : FollowingVoices
   /// What the last accepted note started: its voice's handle and its gate.
-  priv started : @moondsp.NoteStart
+  priv started : @moondsp.StartedNote
   priv mut rejected_notes : Int32
   priv mut last_sanitized_count : Int32
 }
@@ -102,7 +102,7 @@ pub fn PatternScheduler::PatternScheduler(
     onset_observer: None,
     signal_observer: None,
     following: FollowingVoices(pools),
-    started: @moondsp.NoteStart(),
+    started: @moondsp.StartedNote(),
     rejected_notes: 0,
     last_sanitized_count: 0,
   }
@@ -246,7 +246,7 @@ fn PatternScheduler::start_note(
   }
   let instrument = id.index
   let pool = self.pools[instrument]
-  guard pool.note_on(controls, self.started) is None else {
+  guard pool.start_note(controls, into=self.started) is None else {
     self.rejected_notes += 1
     return None
   }

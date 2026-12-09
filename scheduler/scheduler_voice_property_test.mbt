@@ -355,32 +355,32 @@ fn level_pool(
   level : Double,
   ctx : @moondsp.DspContext,
 ) -> @moondsp.VoicePool raise {
-  let graph = @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
-    ("level", @moondsp.DspNode::constant(level)),
-    ("tone", @moondsp.DspNode::mul("level", "osc")),
+  let graph = @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
+    ("level", @moondsp.Node::constant(level)),
+    ("tone", @moondsp.Node::mul("level", "osc")),
     (
       "env",
-      @moondsp.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
+      @moondsp.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
     ),
     (
       "amp",
-      @moondsp.DspNode::envelope_gain(input="tone", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="tone", envelope="env", amount=1.0),
     ),
-    ("out", @moondsp.DspNode::output("amp")),
+    ("out", @moondsp.Node::output("amp")),
   ])
   @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(graph), [
-      @moondsp.ControlBinding::graph(
+    graph.with_controls([
+      @moondsp.Binding::param(
         key=@moondsp.Control::Note,
         node="osc",
-        param=@moondsp.GraphParam::Frequency,
+        param=@moondsp.NodeParam::Frequency,
         unit=MidiToHz,
       ),
       @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
       @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-      @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
-      @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+      @moondsp.VoiceParam::ReverbSend.binding(@moondsp.Control::Room),
+      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
     ]),
     ctx,
     max_voices=1,

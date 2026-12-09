@@ -31,18 +31,13 @@ test "default synth template has the expected CLAP binding shape" {
   let template = @clap_engine.default_synth_template()
   @debug.assert_eq(template.length(), 6)
   // Each parameter a note starts from binds, so its node accepts it.
-  let bindings : Array[@moondsp.ControlBinding[Int32]] = [
-    @moondsp.ControlBinding::graph(key=0, node="note", param=Value),
-    @moondsp.ControlBinding::graph(key=1, node="filter", param=Cutoff),
-    @moondsp.ControlBinding::graph(key=2, node="filter", param=Q),
-    @moondsp.ControlBinding::graph(key=3, node="gain", param=Amount),
+  let bindings : Array[@moondsp.Binding[Int32]] = [
+    @moondsp.Binding::param(key=0, node="note", param=Value),
+    @moondsp.Binding::param(key=1, node="filter", param=Cutoff),
+    @moondsp.Binding::param(key=2, node="filter", param=Q),
+    @moondsp.Binding::param(key=3, node="gain", param=Gain),
   ]
-  ignore(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(template),
-      bindings,
-    ),
-  )
+  ignore(template.with_controls(bindings))
 }
 
 ///|

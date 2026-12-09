@@ -3,18 +3,13 @@
 fn mount(
   engine : @lifecycle.Engine[HostGraph],
   context : @moondsp.DspContext,
-  entries : Array[(String, @graph.DspNode)],
+  entries : Array[(String, @graph.Node)],
   targets : Array[BrowserTarget],
 ) -> @lifecycle.Mount[HostGraph] raise {
   engine.check_mount()
   let names = FixedArray::makei(entries.length(), index => entries[index].0)
   engine.register(
-    compile_host_graph(
-      @graph.GraphDocument::of(entries),
-      names,
-      targets,
-      context,
-    ),
+    compile_host_graph(@graph.Patch(entries), names, targets, context),
   )
 }
 
@@ -50,10 +45,10 @@ test "numeric batches are bounded atomic and mount-local" {
   let ctx = context()
   let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process, capacity=1)
   let entries = [
-    ("n0", @graph.DspNode::constant(0.25)),
-    ("n1", @graph.DspNode::output("n0")),
+    ("n0", @graph.Node::constant(0.25)),
+    ("n1", @graph.Node::output("n0")),
   ]
-  let targets = [BrowserTarget::Param(0, @graph.GraphParam::Value)]
+  let targets = [BrowserTarget::Param(0, @graph.NodeParam::Value)]
   let sound = mount(engine, ctx, entries, targets)
   assert_true(sound.live_graph() is Some(_))
   assert_false(update(sound.graph(), [(0, 0.5), (1, 0.75)]))
@@ -113,17 +108,14 @@ test "numeric gates retain supplied order and reject atomically" {
     engine,
     ctx,
     [
-      ("n0", @graph.DspNode::constant(99.0)),
+      ("n0", @graph.Node::constant(99.0)),
       (
         "n1",
-        @graph.DspNode::adsr(attack=0.0, decay=0.0, sustain=0.25, release=0.0),
+        @graph.Node::adsr(attack=0.0, decay=0.0, sustain=0.25, release=0.0),
       ),
-      ("n2", @graph.DspNode::output("n1")),
+      ("n2", @graph.Node::output("n1")),
     ],
-    [
-      BrowserTarget::Gate(1),
-      BrowserTarget::Param(1, @graph.GraphParam::Sustain),
-    ],
+    [BrowserTarget::Gate(1), BrowserTarget::Param(1, @graph.NodeParam::Sustain)],
   )
   assert_false(update(sound.graph(), [(0, 1.0), (1, 0.75), (0, 2.0)]))
   assert_true(refused("Gate value must be 0 or 1", 1))
@@ -148,12 +140,12 @@ test "targets resolve before registration and are independent of authoring array
   let ctx = context()
   let engine = @lifecycle.Engine::Engine(ctx, HostGraph::process, capacity=1)
   let entries = [
-    ("n0", @graph.DspNode::constant(99.0)),
-    ("n1", @graph.DspNode::constant(0.25)),
-    ("n2", @graph.DspNode::output("n1")),
+    ("n0", @graph.Node::constant(99.0)),
+    ("n1", @graph.Node::constant(0.25)),
+    ("n2", @graph.Node::output("n1")),
   ]
   let names = FixedArray::makei(entries.length(), index => entries[index].0)
-  let document = @graph.GraphDocument::of(entries)
+  let document = @graph.Patch(entries)
   let orphan : Result[HostGraph, GraphDecodeError] = Ok(
     compile_host_graph(document, names, [BrowserTarget::Param(0, Value)], ctx),
   ) catch {
@@ -162,7 +154,7 @@ test "targets resolve before registration and are independent of authoring array
   guard orphan is Err(InvalidDescription(_, Some(0))) else {
     fail("orphan target rejected")
   }
-  let targets = [BrowserTarget::Param(1, @graph.GraphParam::Value)]
+  let targets = [BrowserTarget::Param(1, @graph.NodeParam::Value)]
   let sound = mount(engine, ctx, entries, targets)
   targets[0] = BrowserTarget::Gate(0)
   sound.play()

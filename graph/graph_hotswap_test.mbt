@@ -1,80 +1,46 @@
 ///|
-test "a hot swap takes only a graph of its sample rate and block capacity, and plays on after a refusal" {
+test "a hot swap refuses an uncompilable replacement and plays on after a refusal" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
   for stereo in [false, true] {
     let document = level => {
-      let entries = [("source", @graph.DspNode::constant(level))]
+      let entries = [("source", @graph.Node::constant(level))]
       if stereo {
-        entries.push(("pan", @graph.DspNode::pan("source", 0.0)))
+        entries.push(("pan", @graph.Node::pan("source", 0.0)))
       }
       entries.push(
-        ("out", @graph.DspNode::output(entries[entries.length() - 1].0)),
+        ("out", @graph.Node::output(entries[entries.length() - 1].0)),
       )
-      @graph.GraphDocument::of(entries)
+      @graph.Patch(entries)
     }
-    for rate in [48000.0, 96000.0] {
-      for size in [4, 8] {
-        let next_ctx = DspContext(sample_rate=SampleRate(rate), block_size=size)
-        let (swap, queued) = swap_rig(
-          document(0.25),
-          document(1.0),
-          stereo,
-          0,
-          ctx,
-          next_ctx,
-        )
-        let wanted : Result[Unit, @graph.HotSwapQueueError] = if rate != 48000.0 {
-          Err(SampleRateMismatch(48000.0, rate))
-        } else if size != 4 {
-          Err(BlockCapacityMismatch(4, size))
-        } else {
-          Ok(())
-        }
-        assert_eq(@debug.to_string(queued), @debug.to_string(wanted))
-        let playing = document(if queued is Ok(_) { 1.0 } else { 0.25 })
-        assert_eq((swap.block)(), (graph_rig(playing, stereo, ctx).block)())
-      }
-    }
+    let no_output = @graph.Patch([("source", @graph.Node::constant(1.0))])
+    let (swap, queued) = swap_rig(document(0.25), no_output, stereo, 0, ctx)
+    assert_true(queued is Err(RecompileRejected(MissingOutput)))
+    assert_eq((swap.block)(), (graph_rig(document(0.25), stereo, ctx).block)())
   }
 }
 
 ///|
 test "a hot swap and a topology controller refuse a negative crossfade" {
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
-  let document = @graph.GraphDocument::of([
-    ("source", @graph.DspNode::constant(0.25)),
-    ("out", @graph.DspNode::output("source")),
+  let document = @graph.Patch([
+    ("source", @graph.Node::constant(0.25)),
+    ("out", @graph.Node::output("source")),
   ])
   for crossfade in [-1, -128, -2147483648, 0, 1] {
-    let active = @graph.AudioPatch::compile(
-      controlled(document),
-      ctx,
-      channels=Mono,
-    )
-    let swap : Result[Unit, @graph.HotSwapError] = Ok(
-      ignore(@graph.LivePatch::from_audio(active, crossfade_samples=crossfade)),
-    ) catch {
-      error => Err(error)
-    }
+    let patch = document.with_controls(no_bindings())
     let controller : Result[Unit, @graph.LivePatchError] = Ok(
       ignore(
-        @graph.LivePatch::from_document(
-          document,
-          no_bindings(),
-          ctx,
-          crossfade_samples=crossfade,
-        ),
+        @graph.LivePatch(patch, ctx, crossfade_samples=crossfade, channels=Mono),
       ),
     ) catch {
       error => Err(error)
     }
     if crossfade < 0 {
-      assert_true(swap is Err(NegativeCrossfade(c)) && c == crossfade)
       assert_true(
         controller is Err(HotSwap(NegativeCrossfade(c))) && c == crossfade,
       )
     } else {
-      assert_true(swap is Ok(_) && controller is Ok(_))
+      assert_true(controller is Ok(_))
     }
   }
 }
@@ -82,24 +48,24 @@ test "a hot swap and a topology controller refuse a negative crossfade" {
 ///|
 /// The gain bringing `2.0e38`, panned to the centre when `stereo`, to
 /// `times` that in each channel.
-fn loud_gain(times : Double, stereo : Bool) -> @graph.DspNode {
+fn loud_gain(times : Double, stereo : Bool) -> @graph.Node {
   if stereo {
-    @graph.DspNode::gain("pan", times * 2.0.sqrt())
+    @graph.Node::gain("pan", times * 2.0.sqrt())
   } else {
-    @graph.DspNode::gain("level", times)
+    @graph.Node::gain("level", times)
   }
 }
 
 ///|
 /// `times` `2.0e38` in each channel, panned to the centre when `stereo`.
-fn loud_document(times : Double, stereo : Bool) -> @graph.GraphDocument raise {
-  let entries = [("level", @graph.DspNode::constant(2.0e38))]
+fn loud_document(times : Double, stereo : Bool) -> @graph.Patch[Unit] raise {
+  let entries = [("level", @graph.Node::constant(2.0e38))]
   if stereo {
-    entries.push(("pan", @graph.DspNode::pan("level", 0.0)))
+    entries.push(("pan", @graph.Node::pan("level", 0.0)))
   }
   entries.push(("gain", loud_gain(times, stereo)))
-  entries.push(("out", @graph.DspNode::output("gain")))
-  @graph.GraphDocument::of(entries)
+  entries.push(("out", @graph.Node::output("gain")))
+  @graph.Patch(entries)
 }
 
 ///|
@@ -112,31 +78,28 @@ test "a hot swap and a topology controller count the samples a crossfade and the
     let width = if stereo { 2 } else { 1 }
     let channels = rig_channels(stereo)
     let loud = loud_document(1.5, stereo)
-    let swap = @graph.LivePatch::from_audio(
-      @graph.AudioPatch::compile(controlled(loud), ctx, channels~),
+    let swap = @graph.LivePatch(
+      controlled(loud),
+      ctx,
       crossfade_samples=2,
+      channels~,
     )
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), 0)
-    swap.swap(@graph.AudioPatch::compile(controlled(loud), ctx, channels~))
+    swap.swap(controlled(loud))
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), width)
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), 0)
-    let overflowing = @graph.AudioPatch::compile(
-      controlled(loud_document(1.0e10, stereo)),
-      ctx,
-      channels~,
-    )
-    swap.swap(overflowing)
+    let overflowing_patch = controlled(loud_document(1.0e10, stereo))
+    swap.swap(overflowing_patch)
     swap.process(ctx)
     assert_eq(swap.last_sanitized_count(), 4 * width)
     swap.process(ctx)
-    assert_eq(swap.last_sanitized_count(), overflowing.last_sanitized_count())
     assert_eq(swap.last_sanitized_count(), 4 * width)
-    let controller = @graph.LivePatch::from_document(
-      loud,
-      no_bindings(),
+    assert_eq(swap.last_sanitized_count(), 4 * width)
+    let controller = @graph.LivePatch(
+      loud.with_controls(no_bindings()),
       ctx,
       crossfade_samples=2,
       channels~,

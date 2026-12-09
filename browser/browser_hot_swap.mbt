@@ -2,18 +2,18 @@
 let compiled_hot_swap : GraphSlot[@moondsp.LivePatch[String]] = GraphSlot(compile=fn(
   ctx,
 ) raise {
-  let active = compile_graph(
-    try! @moondsp.GraphDocument::of([
-      ("constant", @moondsp.DspNode::constant(BROWSER_HOT_SWAP_OLD_CONSTANT)),
-      ("out", @moondsp.DspNode::output("constant")),
+  let active : @moondsp.Patch[String] = try! bind_params(
+    try! @moondsp.Patch([
+      ("constant", @moondsp.Node::constant(BROWSER_HOT_SWAP_OLD_CONSTANT)),
+      ("out", @moondsp.Node::output("constant")),
     ]),
     [],
-    ctx,
-    Mono,
   )
-  @moondsp.LivePatch::from_audio(
+  @moondsp.LivePatch(
     active,
+    ctx,
     crossfade_samples=BROWSER_HOT_SWAP_CROSSFADE_SAMPLES,
+    channels=Mono,
   )
 })
 
@@ -39,27 +39,23 @@ pub fn init_compiled_hot_swap_graph(
 /// Queue the fixed browser hot-swap replacement graph.
 #export_name("queue_compiled_hot_swap")
 pub fn queue_compiled_hot_swap() -> Bool {
-  let ctx = match compiled_hot_swap.context.val {
-    Some(c) => c
-    None => return set_browser_not_initialized("compiled_hot_swap.queue")
-  }
   let hot_swap = match compiled_hot_swap.graph.val {
     Some(h) => h
     None => return set_browser_not_initialized("compiled_hot_swap.queue")
   }
-  let replacement = compile_graph(
-    try! @moondsp.GraphDocument::of([
-      ("constant", @moondsp.DspNode::constant(BROWSER_HOT_SWAP_NEW_CONSTANT)),
-      ("out", @moondsp.DspNode::output("constant")),
+  let replacement : @moondsp.Patch[String] = try! bind_params(
+    try! @moondsp.Patch([
+      ("constant", @moondsp.Node::constant(BROWSER_HOT_SWAP_NEW_CONSTANT)),
+      ("out", @moondsp.Node::output("constant")),
     ]),
     [],
-    ctx,
-    Mono,
-  ) catch {
-    error => return set_browser_compile_error("compiled_hot_swap.queue", error)
-  }
+  )
   try hot_swap.swap(replacement) catch {
-    error => set_browser_hot_swap_queue_error("compiled_hot_swap.queue", error)
+    HotSwap(error) =>
+      set_browser_hot_swap_queue_error("compiled_hot_swap.queue", error)
+    RecompileRejected(error) =>
+      set_browser_compile_error("compiled_hot_swap.queue", error)
+    error => set_browser_topology_queue_error("compiled_hot_swap.queue", error)
   } noraise {
     _ => {
       clear_browser_error()

@@ -2,66 +2,30 @@
 /// A pitched, filtered, enveloped graph: key 0 is the pitch, 1 the cutoff,
 /// 2 the gate, 3 the cell "level", and 4 both the cell "pan" and the
 /// filter's Q.
-fn restart_template() -> @graph.BoundTemplate[Int32] raise {
-  @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(
-      @graph.GraphDocument::of([
-        ("osc", @graph.DspNode::oscillator(Saw, 220.0)),
-        (
-          "filter",
-          @graph.DspNode::biquad(
-            input="osc",
-            mode=LowPass,
-            cutoff_hz=2000.0,
-            q=0.7,
-          ),
-        ),
-        (
-          "env",
-          @graph.DspNode::adsr(
-            attack=0.001,
-            decay=0.002,
-            sustain=0.5,
-            release=0.004,
-          ),
-        ),
-        (
-          "amp",
-          @graph.DspNode::envelope_gain(
-            input="filter",
-            envelope="env",
-            amount=1.0,
-          ),
-        ),
-        ("out", @graph.DspNode::output("amp")),
-      ]),
+fn restart_template() -> @graph.Patch[Int32] raise {
+  @graph.Patch([
+    ("osc", @graph.Node::oscillator(Saw, 220.0)),
+    (
+      "filter",
+      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=2000.0, q=0.7),
     ),
-    [
-      @graph.ControlBinding::graph(
-        key=0,
-        node="osc",
-        param=Frequency,
-        unit=MidiToHz,
-      ),
-      @graph.ControlBinding::graph(key=1, node="filter", param=Cutoff),
-      @graph.ControlBinding::gate(key=2, node="env"),
-      @graph.ControlBinding::cell(
-        key=3,
-        name="level",
-        least=0.0,
-        greatest=1.0,
-        initial=0.5,
-      ),
-      @graph.ControlBinding::cell(
-        key=4,
-        name="pan",
-        least=-1.0,
-        greatest=1.0,
-        initial=0.0,
-      ),
-      @graph.ControlBinding::graph(key=4, node="filter", param=Q),
-    ],
-  )
+    (
+      "env",
+      @graph.Node::adsr(attack=0.001, decay=0.002, sustain=0.5, release=0.004),
+    ),
+    (
+      "amp",
+      @graph.Node::envelope_gain(input="filter", envelope="env", amount=1.0),
+    ),
+    ("out", @graph.Node::output("amp")),
+  ]).with_controls([
+    @graph.Binding::param(key=0, node="osc", param=Frequency, unit=MidiToHz),
+    @graph.Binding::param(key=1, node="filter", param=Cutoff),
+    @graph.Binding::gate(key=2, node="env"),
+    @graph.Binding::value(key=3, name="level", min=0.0, max=1.0, default=0.5),
+    @graph.Binding::value(key=4, name="pan", min=-1.0, max=1.0, default=0.0),
+    @graph.Binding::param(key=4, node="filter", param=Q),
+  ])
 }
 
 ///|
@@ -88,9 +52,9 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let template = restart_template()
-  let restarted = @graph.AudioPatch::compile(template, ctx)
-  let model = @graph.AudioPatch::compile(template, ctx)
-  let cells = [template.cell("level").unwrap(), template.cell("pan").unwrap()]
+  let restarted = @graph.AudioPatch(template, ctx)
+  let model = @graph.AudioPatch(template, ctx)
+  let cells = [template.value("level").unwrap(), template.value("pan").unwrap()]
   let out = restarted.left()
   let expected = model.left()
   // Both graphs get the same history, so they hold the same state.
@@ -120,7 +84,7 @@ fn restart_is_reset_then_apply(seed : Int32) -> Bool raise {
     _ => return false
   }
   for cell in cells {
-    guard restarted.cell(cell) == model.cell(cell) else { return false }
+    guard restarted.value(cell) == model.value(cell) else { return false }
   }
   for _ in 0..<4 {
     restarted.process(ctx)
@@ -160,12 +124,10 @@ fn cell_value(gen : ChannelsGen) -> Double {
 fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
-  let graph = @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("src", @graph.DspNode::constant(1.0)),
-      ("out", @graph.DspNode::output("src")),
-    ]),
-  )
+  let graph = @graph.Patch([
+    ("src", @graph.Node::constant(1.0)),
+    ("out", @graph.Node::output("src")),
+  ])
   let drawn = Array::makei(1 + gen.next(5), _ => {
     let (least, greatest, initial) = match gen.next(4) {
       0 | 1 => (-1.0, 1.0, 0.0)
@@ -174,13 +136,13 @@ fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
     }
     (gen.next(3), ["a", "b"][gen.next(2)], least, greatest, initial)
   })
-  let mut wanted : @graph.ControlBindingError? = None
+  let mut wanted : @graph.PatchError? = None
   let firsts : Map[String, (Double, Double, Double)] = Map([])
   for index, entry in drawn {
     let (key, name, least, greatest, initial) = entry
     for earlier in 0..<index {
       if drawn[earlier].0 == key && drawn[earlier].1 == name {
-        wanted = Some(DuplicateCellBinding(index, name))
+        wanted = Some(DuplicateValueBinding(index, name))
         break
       }
     }
@@ -190,30 +152,30 @@ fn cell_bindings_validate_as_modelled(seed : Int32) -> Bool raise {
     let range = (least, greatest, initial)
     if !(least <= initial && initial <= greatest) ||
       firsts.get(name).unwrap_or(range) != range {
-      wanted = Some(InvalidCellRange(index, name))
+      wanted = Some(InvalidValueRange(index, name))
       break
     }
     firsts[name] = range
   }
   let bindings = drawn.map(entry => {
-    @graph.ControlBinding::cell(
+    @graph.Binding::value(
       key=entry.0,
       name=entry.1,
-      least=entry.2,
-      greatest=entry.3,
-      initial=entry.4,
+      min=entry.2,
+      max=entry.3,
+      default=entry.4,
     )
   })
-  let template = @graph.BoundTemplate::of(graph, bindings) catch {
+  let template = graph.with_controls(bindings) catch {
     error => return wanted == Some(error)
   }
-  guard wanted is None && template.cell("c") is None else { return false }
-  let dsp = @graph.AudioPatch::compile(template, ctx)
+  guard wanted is None && template.value("c") is None else { return false }
+  let dsp = @graph.AudioPatch(template, ctx)
   let cells = []
   for name, range in firsts {
-    guard template.cell(name) is Some(cell) &&
+    guard template.value(name) is Some(cell) &&
       !cells.contains(cell) &&
-      dsp.cell(cell) == range.2 else {
+      dsp.value(cell) == range.2 else {
       return false
     }
     cells.push(cell)
@@ -245,7 +207,7 @@ priv enum CellModelTarget {
 fn cell_model_case(
   gen : ChannelsGen,
 ) -> (
-  @graph.BoundTemplate[Int32],
+  @graph.Patch[Int32],
   Array[(String, Double, Double, Double)],
   Array[(Int32, CellModelTarget)],
 ) raise {
@@ -269,33 +231,22 @@ fn cell_model_case(
     place((5, FilterQ))
   }
   let bindings = [
-    @graph.ControlBinding::graph(
-      key=0,
-      node="osc",
-      param=Frequency,
-      unit=MidiToHz,
-    ),
-    @graph.ControlBinding::graph(key=1, node="filter", param=Cutoff),
-    @graph.ControlBinding::gate(key=2, node="env"),
+    @graph.Binding::param(key=0, node="osc", param=Frequency, unit=MidiToHz),
+    @graph.Binding::param(key=1, node="filter", param=Cutoff),
+    @graph.Binding::gate(key=2, node="env"),
   ]
   for entry in keyed {
     bindings.push(
       match entry.1 {
         CellAt(index) => {
-          let (name, least, greatest, initial) = specs[index]
-          @graph.ControlBinding::cell(
-            key=entry.0,
-            name~,
-            least~,
-            greatest~,
-            initial~,
-          )
+          let (name, min, max, default) = specs[index]
+          @graph.Binding::value(key=entry.0, name~, min~, max~, default~)
         }
-        FilterQ => @graph.ControlBinding::graph(key=5, node="filter", param=Q)
+        FilterQ => @graph.Binding::param(key=5, node="filter", param=Q)
       },
     )
   }
-  (@graph.BoundTemplate::of(restart_template().graph(), bindings), specs, keyed)
+  (restart_template().with_controls(bindings), specs, keyed)
 }
 
 ///|
@@ -305,8 +256,8 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let ctx = DspContext(sample_rate=SampleRate(48000.0), block_size=64)
   let (template, specs, keyed) = cell_model_case(gen)
-  let dsp = @graph.AudioPatch::compile(template, ctx)
-  let refs = specs.map(spec => template.cell(spec.0).unwrap())
+  let dsp = @graph.AudioPatch(template, ctx)
+  let refs = specs.map(spec => template.value(spec.0).unwrap())
   let model = specs.map(spec => spec.3)
   let refusal = (key : Int32, value : Double, entry : Int32?) => {
     let mut found : @graph.PatchRejection[Int32]? = None
@@ -316,7 +267,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
         CellAt(index) => {
           let (name, least, greatest, _) = specs[index]
           if value < least || value > greatest {
-            found = Some(InvalidCellValue(key, name, value, entry~))
+            found = Some(InvalidValue(key, name, value, entry~))
           }
         }
         FilterQ =>
@@ -419,7 +370,7 @@ fn cells_follow_model(seed : Int32) -> Bool raise {
       }
     }
     for index, cell in refs {
-      guard dsp.cell(cell) == model[index] else { return false }
+      guard dsp.value(cell) == model[index] else { return false }
     }
   }
   true

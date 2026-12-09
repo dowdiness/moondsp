@@ -32,14 +32,14 @@ test "PatternScheduler::bpm round-trips construction and set_tempo" {
 /// Release/Kill tests deliberately use this timing to distinguish their effects.
 fn make_test_pool() -> (
   @moondsp.VoicePool,
-  @moondsp.GraphDocument,
+  @moondsp.Patch[Unit],
   @moondsp.DspContext,
 ) raise {
-  let template = @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+  let template = @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
     (
       "env",
-      @moondsp.DspNode::adsr(
+      @moondsp.Node::adsr(
         attack=0.00001,
         decay=0.0001,
         sustain=0.7,
@@ -48,9 +48,9 @@ fn make_test_pool() -> (
     ),
     (
       "amp",
-      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
     ),
-    ("out", @moondsp.DspNode::output("amp")),
+    ("out", @moondsp.Node::output("amp")),
   ])
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -58,17 +58,17 @@ fn make_test_pool() -> (
   )
   let pool = Ok(
     @moondsp.VoicePool(
-      @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
-        @moondsp.ControlBinding::graph(
+      template.with_controls([
+        @moondsp.Binding::param(
           key=@moondsp.Control::Note,
           node="osc",
-          param=@moondsp.GraphParam::Frequency,
+          param=@moondsp.NodeParam::Frequency,
           unit=MidiToHz,
         ),
         @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
         @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-        @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
-        @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+        @moondsp.VoiceParam::ReverbSend.binding(@moondsp.Control::Room),
+        @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
       ]),
       ctx,
       max_voices=4,
@@ -178,24 +178,24 @@ test "each event plays on the pool its sound routes to" {
 ///|
 /// A pool of one voice whose graph plays a constant 3.0e38 from its onset.
 fn loud_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
-  let template = @moondsp.GraphDocument::of([
-    ("level", @moondsp.DspNode::constant(3.0e38)),
+  let template = @moondsp.Patch([
+    ("level", @moondsp.Node::constant(3.0e38)),
     (
       "env",
-      @moondsp.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
+      @moondsp.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.01),
     ),
     (
       "amp",
-      @moondsp.DspNode::envelope_gain(input="level", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="level", envelope="env", amount=1.0),
     ),
-    ("out", @moondsp.DspNode::output("amp")),
+    ("out", @moondsp.Node::output("amp")),
   ])
   @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
+    template.with_controls([
       @moondsp.VoiceParam::Gain.binding(@moondsp.Control::Gain),
       @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-      @moondsp.VoiceParam::Send.binding(@moondsp.Control::Room),
-      @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+      @moondsp.VoiceParam::ReverbSend.binding(@moondsp.Control::Room),
+      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
     ]),
     ctx,
     max_voices=1,
@@ -498,48 +498,36 @@ test "Retune preflights later voices before mutating the first voice" {
     // Old voices have an ADSR named `env`; new voices name theirs `gate`.
     // Old voices bind Gain to their voice frame, which takes every value;
     // new voices bind it to their envelope depth, which takes no NaN.
-    p.set_template(
-      @moondsp.BoundTemplate::of(
-        @moondsp.AnalyzedGraph::analyze(
-          @moondsp.GraphDocument::of([
-            (
-              "gate",
-              @moondsp.DspNode::adsr(
-                attack=0.00001,
-                decay=0.0001,
-                sustain=0.7,
-                release=0.0003,
-              ),
-            ),
-            (
-              "osc",
-              @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0),
-            ),
-            (
-              "amp",
-              @moondsp.DspNode::envelope_gain(
-                input="osc",
-                envelope="gate",
-                amount=1.0,
-              ),
-            ),
-            ("out", @moondsp.DspNode::output("amp")),
-          ]),
+    p.set_patch(
+      @moondsp.Patch([
+        (
+          "gate",
+          @moondsp.Node::adsr(
+            attack=0.00001,
+            decay=0.0001,
+            sustain=0.7,
+            release=0.0003,
+          ),
         ),
-        [
-          @moondsp.ControlBinding::graph(
-            key=@moondsp.Control::Note,
-            node="osc",
-            param=@moondsp.GraphParam::Frequency,
-          ),
-          @moondsp.ControlBinding::graph(
-            key=Gain,
-            node="amp",
-            param=@moondsp.GraphParam::Amount,
-          ),
-          @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="gate"),
-        ],
-      ),
+        ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
+        (
+          "amp",
+          @moondsp.Node::envelope_gain(input="osc", envelope="gate", amount=1.0),
+        ),
+        ("out", @moondsp.Node::output("amp")),
+      ]).with_controls([
+        @moondsp.Binding::param(
+          key=@moondsp.Control::Note,
+          node="osc",
+          param=@moondsp.NodeParam::Frequency,
+        ),
+        @moondsp.Binding::param(
+          key=Gain,
+          node="amp",
+          param=@moondsp.NodeParam::Gain,
+        ),
+        @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="gate"),
+      ]),
     )
     // A distinct entry starts while the retiring original voice is still held.
     let quick = @pattern.PatternDoc::stack(id=root, docs=[
@@ -1025,11 +1013,11 @@ test "render_block: dense pattern fires multiple note-ons per block" {
 
 ///|
 test "render_block: stolen voice gate-off is harmless" {
-  let template = @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+  let template = @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
     (
       "env",
-      @moondsp.DspNode::adsr(
+      @moondsp.Node::adsr(
         attack=0.00001,
         decay=0.0001,
         sustain=0.7,
@@ -1038,9 +1026,9 @@ test "render_block: stolen voice gate-off is harmless" {
     ),
     (
       "amp",
-      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
     ),
-    ("out", @moondsp.DspNode::output("amp")),
+    ("out", @moondsp.Node::output("amp")),
   ])
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000.0),
@@ -1048,13 +1036,13 @@ test "render_block: stolen voice gate-off is harmless" {
   )
   let pool = Ok(
     @moondsp.VoicePool(
-      @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(template), [
-        @moondsp.ControlBinding::graph(
+      template.with_controls([
+        @moondsp.Binding::param(
           key=@moondsp.Control::Note,
           node="osc",
-          param=@moondsp.GraphParam::Frequency,
+          param=@moondsp.NodeParam::Frequency,
         ),
-        @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+        @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
       ]),
       ctx,
       max_voices=1,
@@ -1301,16 +1289,14 @@ test "PatternScheduler::render_block_with_sends renders room and delay sends" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let graph = @moondsp.AnalyzedGraph::analyze(
-    @moondsp.GraphDocument::of([
-      ("c", @moondsp.DspNode::constant(0.5)),
-      ("out", @moondsp.DspNode::output("c")),
-    ]),
-  )
-  let template = @moondsp.BoundTemplate::of(graph, [
+  let graph = @moondsp.Patch([
+    ("c", @moondsp.Node::constant(0.5)),
+    ("out", @moondsp.Node::output("c")),
+  ])
+  let template = graph.with_controls([
     @moondsp.VoiceParam::Gain.binding(@control.Control::Gain),
     @moondsp.VoiceParam::Pan.binding(@control.Control::Pan),
-    @moondsp.VoiceParam::Send.binding(@control.Control::Room),
+    @moondsp.VoiceParam::ReverbSend.binding(@control.Control::Room),
     @moondsp.VoiceParam::DelaySend.binding(@control.Control::Delay),
   ])
   let pools = @scheduler.VoicePools::VoicePools()
@@ -1351,18 +1337,15 @@ test "PatternScheduler::render_block writes delay_send when reverb_send is omitt
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=16,
   )
-  let nodes = @moondsp.GraphDocument::of([
-    ("c", @moondsp.DspNode::constant(0.5)),
-    ("out", @moondsp.DspNode::output("c")),
+  let nodes = @moondsp.Patch([
+    ("c", @moondsp.Node::constant(0.5)),
+    ("out", @moondsp.Node::output("c")),
   ])
-  let template = @moondsp.BoundTemplate::of(
-    @moondsp.AnalyzedGraph::analyze(nodes),
-    [
-      @moondsp.VoiceParam::Gain.binding(@control.Control::Gain),
-      @moondsp.VoiceParam::Pan.binding(@control.Control::Pan),
-      @moondsp.VoiceParam::DelaySend.binding(@control.Control::Delay),
-    ],
-  )
+  let template = nodes.with_controls([
+    @moondsp.VoiceParam::Gain.binding(@control.Control::Gain),
+    @moondsp.VoiceParam::Pan.binding(@control.Control::Pan),
+    @moondsp.VoiceParam::DelaySend.binding(@control.Control::Delay),
+  ])
   let pool = @moondsp.VoicePool(template, ctx, max_voices=4)
   let pools = @scheduler.VoicePools()
   let pool_id = pools.add(pool)

@@ -1,28 +1,23 @@
 ///|
-fn test_drum_template(freq : Double) -> @moondsp.GraphDocument {
-  try! @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, freq)),
+fn test_drum_template(freq : Double) -> @moondsp.Patch[Unit] {
+  try! @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, freq)),
     (
       "env",
-      @moondsp.DspNode::adsr(
-        attack=0.0005,
-        decay=0.06,
-        sustain=0.0,
-        release=0.04,
-      ),
+      @moondsp.Node::adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04),
     ),
     (
       "voice",
-      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
     ),
-    ("out", @moondsp.DspNode::output("voice")),
+    ("out", @moondsp.Node::output("voice")),
   ])
 }
 
 ///|
 /// Each drum's test graph bound to the voice frame, a hit gating its
 /// envelope.
-fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
+fn test_drum(drum : @score.Drum) -> @moondsp.Patch[@moondsp.Control] {
   let document = test_drum_template(
     match drum {
       Bd => 60.0
@@ -32,11 +27,10 @@ fn test_drum(drum : @score.Drum) -> @moondsp.BoundTemplate[@moondsp.Control] {
       Oh => 6000.0
     },
   )
-  try! @moondsp.BoundTemplate::of(
-    @moondsp.AnalyzedGraph::analyze(document),
+  try! document.with_controls(
     [
       ..@player.voice_frame_bindings(),
-      @moondsp.ControlBinding::gate(key=Gate, node="env"),
+      @moondsp.Binding::gate(key=Gate, node="env"),
     ],
   )
 }

@@ -142,7 +142,7 @@ fn target_node_index(target : BrowserTarget) -> Int32 {
 /// with `targets` bound by their position in it, or why not, naming the
 /// description index of the offending node.
 fn compile_host_graph(
-  document : @graph.GraphDocument,
+  document : @graph.Patch[Unit],
   names : FixedArray[String],
   targets : Array[BrowserTarget],
   context : @moondsp.DspContext,
@@ -150,21 +150,18 @@ fn compile_host_graph(
   let bindings = targets.mapi((key, target) => {
     match target {
       Param(index, param) =>
-        @graph.ControlBinding::graph(key~, node=names[index], param~)
-      Gate(index) => @graph.ControlBinding::gate(key~, node=names[index])
+        @graph.Binding::param(key~, node=names[index], param~)
+      Gate(index) => @graph.Binding::gate(key~, node=names[index])
     }
   })
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(document),
-    bindings,
-  ) catch {
+  let patch = document.with_controls(bindings) catch {
     error =>
       raise InvalidDescription(
         @debug.to_string(error),
         binding_error_node_index(error, names, targets),
       )
   }
-  let graph = @graph.AudioPatch::compile(template, context, channels=Mono) catch {
+  let graph = @graph.AudioPatch(patch, context, channels=Mono) catch {
     error =>
       raise InvalidDescription(
         @debug.to_string(error),
@@ -173,9 +170,7 @@ fn compile_host_graph(
   }
   {
     graph,
-    slots: FixedArray::makei(targets.length(), key => {
-      template.slot(key).unwrap()
-    }),
+    slots: FixedArray::makei(targets.length(), key => patch.slot(key).unwrap()),
     nodes: FixedArray::makei(targets.length(), key => {
       target_node_index(targets[key])
     }),
@@ -185,7 +180,7 @@ fn compile_host_graph(
 ///|
 /// The description index of the node a binding rejection names.
 fn binding_error_node_index(
-  error : @graph.ControlBindingError,
+  error : @graph.PatchError,
   names : FixedArray[String],
   targets : Array[BrowserTarget],
 ) -> Int32? {
@@ -196,9 +191,10 @@ fn binding_error_node_index(
     | OrphanBinding(_, name)
     | InvalidGateNode(_, name)
     | DuplicateGateBinding(_, name) => node_index(names, name)
-    DuplicateCellBinding(binding, _)
-    | InvalidCellRange(binding, _)
+    DuplicateValueBinding(binding, _)
+    | InvalidValueRange(binding, _)
     | InvalidScale(binding) => Some(target_node_index(targets[binding]))
+    _ => None
   }
 }
 

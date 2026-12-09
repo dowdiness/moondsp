@@ -34,11 +34,11 @@ and low-level sample processing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Authoring** | `DspNode`, `DspNodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `DspNode::constant`, `DspNode::oscillator`, `DspNode::oscillator_from`, `DspNode::gain`, `DspNode::biquad`, `DspNode::adsr`, `DspNode::delay`, `DspNode::pan`, `DspNode::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
+| **Authoring** | `Node`, `NodeKind`, `GraphDocument`, `GraphBuilder` | `GraphDocument::of`, `GraphDocument::edit`, `Node::constant`, `Node::oscillator`, `Node::oscillator_from`, `Node::gain`, `Node::biquad`, `Node::adsr`, `Node::delay`, `Node::pan`, `Node::output`, `GraphBuilder::analyze`, `GraphBuilder::document` |
 | **Compilation** | `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `Channels` | `AnalyzedGraph::analyze`, `BoundTemplate::of`, `AudioPatch::compile`, `Dsp::channels`, `Dsp::process`, `Dsp::left`, `Dsp::right` |
-| **Runtime Control** | `ControlBinding`, `GraphParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlUpdate`, `CellRef` | `ControlBinding::graph`, `ControlBinding::gate`, `ControlBinding::cell`, `BoundTemplate::slot`, `BoundTemplate::cell`, `Dsp::write`, `Dsp::set`, `ControlUpdate::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::restart`, `Dsp::cell`, `Dsp::addressed_by`, `Dsp::last_rejection` |
+| **Runtime Control** | `Binding`, `NodeParam`, `BoundTemplate`, `ControlBindingMap`, `ControlSlot`, `ControlUpdate`, `ValueRef` | `Binding::param`, `Binding::gate`, `Binding::value`, `BoundTemplate::slot`, `BoundTemplate::cell`, `Dsp::write`, `Dsp::set`, `ControlUpdate::push`, `Dsp::set_all`, `Dsp::check_all`, `Dsp::restart`, `Dsp::cell`, `Dsp::addressed_by`, `Dsp::last_rejection` |
 | **Hot-Swap & Topology** | `LivePatch`, `LivePatch`, `GraphDocument` | `LivePatch::from_audio`, `LivePatch::queue_swap`, `LivePatch::from_document`, `LivePatch::queue_topology_edit`, `LivePatch::queue_topology_edits`, `GraphDocument::edit` |
-| **Diagnostics & Errors** | `PatchCompileError`, `ControlBindingError`, `GraphControlError`, `PatchRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity and channel differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
+| **Diagnostics & Errors** | `PatchCompileError`, `PatchError`, `GraphControlError`, `PatchRejection`, `GraphTopologyQueueError`, `GraphTopologyEditError` | Structured rejection reporting for cycles, invalid params, invalid bindings, input mismatches, or hot-swap capacity and channel differences; a rejected control returns a field-less code and `last_rejection` names its key, target and value |
 
 ## Analyze, compile, process
 
@@ -72,16 +72,13 @@ test "compile and process a mono graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(0.5)),
-    ("amp", @graph.DspNode::gain("src", 0.4)),
-    ("out", @graph.DspNode::output("amp")),
+  let document = @graph.Patch([
+    ("src", @graph.Node::constant(0.5)),
+    ("amp", @graph.Node::gain("src", 0.4)),
+    ("out", @graph.Node::output("amp")),
   ])
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(document),
-    ([] : Array[@graph.ControlBinding[Unit]]),
-  )
-  let compiled = @graph.AudioPatch::compile(template, context)
+  let template = document.with_controls(([] : Array[@graph.Binding[Unit]]))
+  let compiled = @graph.AudioPatch(template, context)
 
   compiled.process(context)
 
@@ -101,7 +98,7 @@ rejects missing or multiple outputs, a filter cutoff at or above the Nyquist
 frequency of the compile rate, a delay line longer than 2^24 samples at the
 compile rate, unreachable nodes, and unsupported feedback
 cycles. `GraphDocument::of` validates node names, input references, and every
-other parameter domain during authoring (`GraphDocumentError::InvalidParamValue`).
+other parameter domain during authoring (`PatchError::InvalidParamValue`).
 
 ```mbt check
 ///|
@@ -110,25 +107,17 @@ test "compile reports a cutoff above Nyquist" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::noise(1)),
+  let document = @graph.Patch([
+    ("src", @graph.Node::noise(1)),
     (
       "lpf",
-      @graph.DspNode::biquad(
-        input="src",
-        mode=LowPass,
-        cutoff_hz=30000.0,
-        q=0.707,
-      ),
+      @graph.Node::biquad(input="src", mode=LowPass, cutoff_hz=30000.0, q=0.707),
     ),
-    ("out", @graph.DspNode::output("lpf")),
+    ("out", @graph.Node::output("lpf")),
   ])
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(document),
-    ([] : Array[@graph.ControlBinding[Unit]]),
-  )
+  let template = document.with_controls(([] : Array[@graph.Binding[Unit]]))
 
-  try @graph.AudioPatch::compile(template, context) catch {
+  try @graph.AudioPatch(template, context) catch {
     InvalidParamValue(name, _, _, value) => {
       assert_eq(name, "lpf")
       assert_eq(value, 30000.0)
@@ -143,7 +132,7 @@ test "compile reports a cutoff above Nyquist" {
 ## Runtime controls
 
 Controls are addressed by key. `BoundTemplate::of` validates each
-`ControlBinding` against the analyzed graph: a graph binding names a node and
+`Binding` against the analyzed graph: a graph binding names a node and
 parameter and converts the key's value through `unit` times `scale`; a gate
 binding names an `Adsr` node and opens it at 1 and closes it at 0; a cell
 binding names a value the graph's owner keeps beside the graph. Each bound
@@ -155,7 +144,7 @@ order.
 
 `Dsp` has this one control surface. `restart(batch)` starts the graph afresh
 from a batch; a voice starts each note with it. `cell` reads a cell by the
-`CellRef` that `BoundTemplate::cell` resolves, and `addressed_by` views a
+`ValueRef` that `BoundTemplate::cell` resolves, and `addressed_by` views a
 running graph through another template's slots.
 `graph_restart_property_test.mbt` states the rules of restarts and cells.
 
@@ -166,16 +155,15 @@ test "retune a compiled graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(1.0)),
-    ("amp", @graph.DspNode::gain("src", 0.25)),
-    ("out", @graph.DspNode::output("amp")),
+  let document = @graph.Patch([
+    ("src", @graph.Node::constant(1.0)),
+    ("amp", @graph.Node::gain("src", 0.25)),
+    ("out", @graph.Node::output("amp")),
   ])
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(document),
-    [@graph.ControlBinding::graph(key="level", node="amp", param=Amount)],
-  )
-  let compiled = @graph.AudioPatch::compile(template, context)
+  let template = document.with_controls([
+    @graph.Binding::param(key="level", node="amp", param=Gain),
+  ])
+  let compiled = @graph.AudioPatch(template, context)
   let level = template.slot("level").unwrap()
   let output = compiled.left()
 
@@ -215,17 +203,12 @@ test "compile a stereo graph" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(
-      @graph.GraphDocument::of([
-        ("src", @graph.DspNode::constant(1.0)),
-        ("pan", @graph.DspNode::pan("src", -1.0)),
-        ("out", @graph.DspNode::output("pan")),
-      ]),
-    ),
-    ([] : Array[@graph.ControlBinding[Unit]]),
-  )
-  let compiled = @graph.AudioPatch::compile(template, context)
+  let template = @graph.Patch([
+    ("src", @graph.Node::constant(1.0)),
+    ("pan", @graph.Node::pan("src", -1.0)),
+    ("out", @graph.Node::output("pan")),
+  ]).with_controls(([] : Array[@graph.Binding[Unit]]))
+  let compiled = @graph.AudioPatch(template, context)
   assert_true(compiled.channels() is Stereo)
 
   compiled.process(context)
@@ -233,7 +216,7 @@ test "compile a stereo graph" {
   assert_true(compiled.left().all(sample => sample > 0.99))
   assert_true(compiled.right().all(sample => sample.abs() < 0.000001))
 
-  try @graph.AudioPatch::compile(template, context, channels=Mono) catch {
+  try @graph.AudioPatch(template, context, channels=Mono) catch {
     WrongChannels(name, needed, got) => {
       assert_eq(name, "out")
       assert_true(needed is Mono && got is Stereo)
@@ -254,19 +237,18 @@ test "modulate a carrier's phase" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=64,
   )
-  let document = @graph.GraphDocument::of([
-    ("mod_hz", @graph.DspNode::constant(440.0)),
-    ("mod", @graph.DspNode::oscillator_from("mod_hz", Sine)),
-    ("index", @graph.DspNode::gain("mod", 0.25)),
-    ("car_hz", @graph.DspNode::constant(220.0)),
-    ("car", @graph.DspNode::oscillator_from("car_hz", Sine, phase="index")),
-    ("out", @graph.DspNode::output("car")),
+  let document = @graph.Patch([
+    ("mod_hz", @graph.Node::constant(440.0)),
+    ("mod", @graph.Node::oscillator_from("mod_hz", Sine)),
+    ("index", @graph.Node::gain("mod", 0.25)),
+    ("car_hz", @graph.Node::constant(220.0)),
+    ("car", @graph.Node::oscillator_from("car_hz", Sine, phase="index")),
+    ("out", @graph.Node::output("car")),
   ])
-  let template = @graph.BoundTemplate::of(
-    @graph.AnalyzedGraph::analyze(document),
-    [@graph.ControlBinding::graph(key="index", node="index", param=Amount)],
-  )
-  let compiled = @graph.AudioPatch::compile(template, context)
+  let template = document.with_controls([
+    @graph.Binding::param(key="index", node="index", param=Gain),
+  ])
+  let compiled = @graph.AudioPatch(template, context)
   assert_true(compiled.set("index", 0.5) is Applied)
   compiled.process(context)
 
@@ -297,31 +279,15 @@ test "replace a graph at a block boundary" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=4,
   )
-  let unbound = (document : @graph.GraphDocument) => {
-    @graph.BoundTemplate::of(
-      @graph.AnalyzedGraph::analyze(document),
-      ([] : Array[@graph.ControlBinding[Unit]]),
-    )
-  }
-  let old_graph = @graph.AudioPatch::compile(
-    unbound(
-      @graph.GraphDocument::of([
-        ("src", @graph.DspNode::constant(0.25)),
-        ("out", @graph.DspNode::output("src")),
-      ]),
-    ),
-    context,
-  )
-  let replacement = @graph.AudioPatch::compile(
-    unbound(
-      @graph.GraphDocument::of([
-        ("src", @graph.DspNode::constant(0.75)),
-        ("out", @graph.DspNode::output("src")),
-      ]),
-    ),
-    context,
-  )
-  let hot_swap = @graph.LivePatch::from_audio(old_graph)
+  let old_patch = @graph.Patch([
+    ("src", @graph.Node::constant(0.25)),
+    ("out", @graph.Node::output("src")),
+  ])
+  let replacement = @graph.Patch([
+    ("src", @graph.Node::constant(0.75)),
+    ("out", @graph.Node::output("src")),
+  ])
+  let hot_swap = @graph.LivePatch(old_patch, context)
 
   assert_true(
     try hot_swap.swap(replacement) catch {

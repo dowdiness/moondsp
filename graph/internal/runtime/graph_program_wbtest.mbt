@@ -37,7 +37,7 @@ test "program instances own parameters reset and oscillator history" {
   let untouched = program.instantiate()
   let reference = program.instantiate()
   changed.assign(
-    { live: 0, name: "n0", param: GraphParam::Value, domain: Finite, },
+    { live: 0, name: "n0", param: NodeParam::Value, domain: Finite, },
     880.0,
   )
   changed.process(context)

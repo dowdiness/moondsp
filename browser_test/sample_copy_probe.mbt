@@ -120,25 +120,14 @@ pub fn sample_player_probe_init(
     _ => return 0
   }
   sample_player_probe_context.val = Some(context)
-  let graph = @moondsp.AudioPatch::compile(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(
-        try! @moondsp.GraphDocument::of([
-          (
-            "player",
-            @moondsp.DspNode::sample_player(
-              number=0.0,
-              pitch~,
-              speed~,
-              begin~,
-              end~,
-            ),
-          ),
-          ("out", @moondsp.DspNode::output("player")),
-        ]),
+  let graph = @moondsp.AudioPatch(
+    (try! @moondsp.Patch([
+      (
+        "player",
+        @moondsp.Node::sample_player(number=0.0, pitch~, speed~, begin~, end~),
       ),
-      ([] : Array[@moondsp.ControlBinding[Unit]]),
-    ),
+      ("out", @moondsp.Node::output("player")),
+    ])).with_controls(([] : Array[@moondsp.Binding[Unit]])),
     context,
     channels=Mono,
   ) catch {

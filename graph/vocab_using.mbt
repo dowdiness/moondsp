@@ -1,8 +1,8 @@
 ///|
 pub using @vocab {
-  type DspNodeKind,
+  type NodeKind,
   type Channels,
-  type GraphParam,
+  type NodeParam,
   type GraphTopologyInputSlot,
   type PatchCompileError,
   type HotSwapQueueError,

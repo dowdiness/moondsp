@@ -82,7 +82,7 @@ pub fn VoiceControlBatch::clear(self : VoiceControlBatch) -> Unit {
 ///|
 /// Stage `value` for `slot`. A push past the capacity poisons the batch
 /// until `clear`: each voice a retune with it selects then refuses it
-/// (`BatchCapacityExceeded`).
+/// (`CapacityExceeded`).
 pub fn VoiceControlBatch::push(
   self : VoiceControlBatch,
   slot : @moondsp.ControlSlot,

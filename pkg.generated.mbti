@@ -36,7 +36,7 @@ pub fn pan_right_gain(@dsp.PanPosition) -> Float
 
 pub fn[T : @dsp.ArithSym] range(T, Double, Double) -> T
 
-pub fn[T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(@graph.GraphDocument, root~ : String) -> T?
+pub fn[K, T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(@graph.Patch[K], root~ : String) -> T?
 
 pub fn sanitize_buffer(@dsp.AudioBuffer, Int32) -> Int32
 
@@ -47,8 +47,6 @@ pub fn sanitize_buffer(@dsp.AudioBuffer, Int32) -> Int32
 // Type aliases
 pub using @dsp {type Adsr}
 
-pub using @graph {type AnalyzedGraph}
-
 pub using @dsp {type AudioBuffer}
 
 pub using @graph {type AudioPatch}
@@ -57,27 +55,21 @@ pub using @dsp {type BandLimitedOscillator}
 
 pub using @dsp {type BandLimitedWaveform}
 
+pub using @graph {type Binding}
+
 pub using @dsp {type Biquad}
 
 pub using @dsp {type BiquadMode}
 
 pub using @graph {type BoundTarget}
 
-pub using @graph {type BoundTemplate}
-
 pub using @dsp {type Bpm}
 
 pub using @dsp {type BufferView}
 
-pub using @graph {type CellRef}
-
 pub using @vocab {type Channels}
 
 pub using @control {type Control}
-
-pub using @graph {type ControlBinding}
-
-pub using @graph {type ControlBindingError}
 
 pub using @graph {type ControlBindingMap}
 
@@ -105,10 +97,6 @@ pub using @dsp {type DemoSource}
 
 pub using @dsp {type DspContext}
 
-pub using @graph {type DspNode}
-
-pub using @vocab {type DspNodeKind}
-
 pub using @dsp {type DspValueError}
 
 pub using @dsp {type EnvStage}
@@ -125,17 +113,7 @@ pub using @graph {type GateTarget}
 
 pub using @graph {type GraphBuilder}
 
-pub using @graph {type GraphDocument}
-
-pub using @graph {type GraphDocumentError}
-
-pub using @engine {type GraphEngine}
-
-pub using @engine {type GraphEngineError}
-
 pub using @identity {type GraphNodeId}
-
-pub using @vocab {type GraphParam}
 
 pub using @graph {type GraphTopologyEditError}
 
@@ -151,13 +129,17 @@ pub using @graph {type LivePatchEditError}
 
 pub using @graph {type LivePatchError}
 
-pub using @engine {type MountedGraph}
+pub using @engine {type MountedPatch}
+
+pub using @graph {type Node}
+
+pub using @vocab {type NodeKind}
+
+pub using @vocab {type NodeParam}
 
 pub using @dsp {type Noise}
 
 pub using @voice {type NoteGate}
-
-pub using @voice {type NoteStart}
 
 pub using @dsp {type Oscillator}
 
@@ -174,6 +156,10 @@ pub using @graph {type PatchBuilder}
 pub using @vocab {type PatchCompileError}
 
 pub using @graph {type PatchEdit}
+
+pub using @engine {type PatchEngine}
+
+pub using @engine {type PatchEngineError}
 
 pub using @graph {type PatchError}
 
@@ -211,6 +197,8 @@ pub using @identity {type StableIdError}
 
 pub using @dsp {type StageTime}
 
+pub using @voice {type StartedNote}
+
 pub using @dsp {type StereoBuffer}
 
 pub using @dsp {type StereoDelay}
@@ -220,6 +208,8 @@ pub using @dsp {type StereoDelayConfig}
 pub using @dsp {type StereoReverb}
 
 pub using @dsp {type SustainLevel}
+
+pub using @graph {type ValueRef}
 
 pub using @voice {type VoiceControlError}
 

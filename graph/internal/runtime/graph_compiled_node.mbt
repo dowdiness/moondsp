@@ -189,7 +189,7 @@ fn delay_line(
 /// `sample_rate`, with the state derived from it. Allocates nothing.
 fn CompiledNode::assign(
   self : CompiledNode,
-  param : GraphParam,
+  param : NodeParam,
   value : Double,
   sample_rate : @dsp.SampleRate,
 ) -> Unit {
@@ -197,7 +197,7 @@ fn CompiledNode::assign(
     (Constant(_) as node, Value) => node.value = Float::from_double(value)
     (Oscillator(_) as node, Frequency) =>
       node.step = @dsp.PhaseStep::or_abort(value, sample_rate)
-    (SamplePlayer(_) as node, Number) =>
+    (SamplePlayer(_) as node, Sample) =>
       node.number = @dsp.SampleNumber::or_abort(value)
     (SamplePlayer(_) as node, Pitch) => node.pitch = value
     (SamplePlayer(_) as node, Speed) => node.speed = value
@@ -236,8 +236,8 @@ fn CompiledNode::assign(
         lines[1].set_delay_samples(delay)
       }
     }
-    (Gain(_) as node, Amount) => node.amount = Float::from_double(value)
-    (EnvelopeGain(_) as node, Amount) => node.amount = Float::from_double(value)
+    (Gain(_) as node, Gain) => node.amount = Float::from_double(value)
+    (EnvelopeGain(_) as node, Gain) => node.amount = Float::from_double(value)
     (Clip(_) as node, Threshold) => node.threshold = Float::from_double(value)
     (Pan(_) as node, Position) => {
       let pan = @dsp.PanPosition::or_abort(value)
@@ -253,7 +253,7 @@ fn CompiledNode::assign(
 /// with, flattened in node order: node `k`'s are those at
 /// `[from[k], from[k + 1])`.
 priv struct InitialParams {
-  params : FixedArray[GraphParam]
+  params : FixedArray[NodeParam]
   values : FixedArray[Double]
   from : FixedArray[Int32]
 }
@@ -262,7 +262,7 @@ priv struct InitialParams {
 fn InitialParams::InitialParams(
   nodes : FixedArray[DspNode[Int32]],
 ) -> InitialParams {
-  let params : Array[GraphParam] = []
+  let params : Array[NodeParam] = []
   let values : Array[Double] = []
   let from = FixedArray::make(nodes.length() + 1, 0)
   for k, node in nodes {

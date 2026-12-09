@@ -37,16 +37,16 @@ fn finished_gate(gen : ChannelsGen, blocks : Int32) -> FinishedGate {
 fn finished_document(
   gen : ChannelsGen,
   gates : Array[FinishedGate],
-) -> @graph.GraphDocument raise {
+) -> @graph.Patch[Unit] raise {
   let entries = [
-    ("one", @graph.DspNode::constant(1.0)),
-    ("level", @graph.DspNode::constant(0.0)),
+    ("one", @graph.Node::constant(1.0)),
+    ("level", @graph.Node::constant(0.0)),
   ]
   for index, gate in gates {
     entries.push(
       (
         "env\{index}",
-        @graph.DspNode::adsr(
+        @graph.Node::adsr(
           attack=[0.0, 0.001][gen.next(2)],
           decay=[0.0, 0.001][gen.next(2)],
           sustain=if gate.release > 0.0 { 0.5 } else { [0.0, 0.5][gen.next(2)] },
@@ -57,7 +57,7 @@ fn finished_document(
     entries.push(
       (
         "shaped\{index}",
-        @graph.DspNode::envelope_gain(
+        @graph.Node::envelope_gain(
           input="one",
           envelope="env\{index}",
           amount=[0.0, 0.00005, 1.0][gen.next(3)],
@@ -65,10 +65,10 @@ fn finished_document(
       ),
     )
   }
-  entries.push(("voices", @graph.DspNode::mix("shaped0", "shaped1")))
-  entries.push(("sum", @graph.DspNode::mix("level", "voices")))
-  entries.push(("out", @graph.DspNode::output("sum")))
-  @graph.GraphDocument::of(entries)
+  entries.push(("voices", @graph.Node::mix("shaped0", "shaped1")))
+  entries.push(("sum", @graph.Node::mix("level", "voices")))
+  entries.push(("out", @graph.Node::output("sum")))
+  @graph.Patch(entries)
 }
 
 ///|
@@ -81,7 +81,7 @@ fn voice_finishes_when_idle_and_quiet(seed : Int32) -> Bool raise {
   let lengths = [64, 64, 1 + gen.next(63)]
   let gates = Array::makei(2, _ => finished_gate(gen, lengths.length()))
   let document = finished_document(gen, gates)
-  let dsp = @graph.AudioPatch::compile(controlled(document), ctx)
+  let dsp = @graph.AudioPatch(controlled(document), ctx)
   let blocks = ctx.shorter_blocks()
   let quiet = [0.0, 0.00005, -0.00005, 0.0001, -0.0001, 0.0002, -0.0002, 0.8]
   for block, length in lengths {

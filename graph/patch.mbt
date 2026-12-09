@@ -2,8 +2,28 @@
 /// Unified authoring, editing, and control-binding error for `Patch`.
 #derive(Debug, Eq)
 pub(all) suberror PatchError {
-  Document(GraphDocumentError)
-  Binding(ControlBindingError)
+  InvalidNodeId(String)
+  DuplicateNodeId(String)
+  /// The node named first reads an input, named second, that names no entry.
+  UnknownInput(String, String)
+  /// Edit `Int32` of a batch cannot apply.
+  Topology(Int32, GraphTopologyEditError)
+  /// The node's parameter value lies outside its domain at every sample rate.
+  InvalidParamValue(String, NodeParam, Double)
+  UnknownNode(Int32, String)
+  InvalidParamForNode(Int32, String, NodeParam)
+  /// The binding binds a graph parameter an earlier binding of its key binds.
+  DuplicateGraphBinding(Int32, String, NodeParam)
+  DuplicateValueBinding(Int32, String)
+  InvalidValueRange(Int32, String)
+  /// The binding's scale on a graph parameter is zero or not finite.
+  InvalidScale(Int32)
+  /// The binding targets a node that optimization eliminated.
+  OrphanBinding(Int32, String)
+  /// The binding gates a node that is not an envelope.
+  InvalidGateNode(Int32, String)
+  /// The binding gates an envelope an earlier binding of its key gates.
+  DuplicateGateBinding(Int32, String)
   CrossBuilderSignal
 }
 
@@ -32,13 +52,11 @@ pub struct Patch[K] {
 ///|
 /// Build an uncontrolled `Patch[Unit]` from named nodes.
 pub fn Patch::Patch(
-  entries : Array[(String, DspNode)],
+  entries : Array[(String, Node)],
 ) -> Patch[Unit] raise PatchError {
-  let document = GraphDocument::of(entries) catch { err => raise Document(err) }
+  let document = GraphDocument::of(entries)
   let analyzed = AnalyzedGraph::analyze(document)
-  let template = BoundTemplate::of(analyzed, []) catch {
-    err => raise Binding(err)
-  }
+  let template = BoundTemplate::of(analyzed, [])
   { document, template, }
 }
 
@@ -47,11 +65,9 @@ pub fn Patch::Patch(
 /// same underlying wiring and validated bindings.
 pub fn[K, K2 : Eq] Patch::with_controls(
   self : Patch[K],
-  bindings : Array[ControlBinding[K2]],
+  bindings : Array[Binding[K2]],
 ) -> Patch[K2] raise PatchError {
-  let template = BoundTemplate::of(self.template.graph(), bindings) catch {
-    err => raise Binding(err)
-  }
+  let template = BoundTemplate::of(self.template.graph(), bindings)
   { document: self.document, template, }
 }
 
@@ -60,20 +76,20 @@ pub fn[K, K2 : Eq] Patch::with_controls(
 /// re-validated against the updated wiring.
 fn[K] extract_raw_bindings(
   binding_map : ControlBindingMap[K],
-) -> Array[ControlBinding[K]] {
-  let raw_bindings : Array[ControlBinding[K]] = []
+) -> Array[Binding[K]] {
+  let raw_bindings : Array[Binding[K]] = []
   for pair in binding_map.in_order() {
     let (key, bound) = pair
     let target : ControlTarget = match bound {
-      Graph(pt, unit~, scale~) =>
-        Graph(node=pt.node(), param=pt.param(), unit~, scale~)
+      Param(pt, unit~, scale~) =>
+        Param(node=pt.node(), param=pt.param(), unit~, scale~)
       Gate(gt) => Gate(node=gt.node())
-      Cell(cell_ref, name~, least~, greatest~) => {
-        let initial = binding_map.cells[cell_ref.index].initial
-        Cell(name~, least~, greatest~, initial~)
+      Value(cell_ref, name~, min~, max~) => {
+        let default = binding_map.cells[cell_ref.index].initial
+        Value(name~, min~, max~, default~)
       }
     }
-    raw_bindings.push(ControlBinding::ControlBinding(key~, target~))
+    raw_bindings.push(Binding::Binding(key~, target~))
   }
   raw_bindings
 }
@@ -83,19 +99,23 @@ pub fn[K : Eq] Patch::edit(
   self : Patch[K],
   edits : Array[PatchEdit],
 ) -> Patch[K] raise PatchError {
-  let document = self.document.edit(edits) catch { err => raise Document(err) }
+  let document = self.document.edit(edits)
   let raw_bindings = extract_raw_bindings(self.template.bindings())
   let analyzed = AnalyzedGraph::analyze(document)
-  let template = BoundTemplate::of(analyzed, raw_bindings) catch {
-    err => raise Binding(err)
-  }
+  let template = BoundTemplate::of(analyzed, raw_bindings)
   { document, template, }
+}
+
+///|
+/// Number of nodes declared in this patch.
+pub fn[K] Patch::length(self : Patch[K]) -> Int32 {
+  self.document.length()
 }
 
 ///|
 /// Look up a node in this patch by name.
 #alias("_[_]")
-pub fn[K] Patch::node(self : Patch[K], name : String) -> DspNode? {
+pub fn[K] Patch::node(self : Patch[K], name : String) -> Node? {
   self.document.node(name)
 }
 
@@ -107,8 +127,8 @@ pub fn[K : Eq] Patch::slot(self : Patch[K], key : K) -> ControlSlot? {
 
 ///|
 /// Resolve a host-side value cell reference by name.
-pub fn[K] Patch::cell(self : Patch[K], name : String) -> CellRef? {
-  self.template.cell(name)
+pub fn[K] Patch::value(self : Patch[K], name : String) -> ValueRef? {
+  self.template.value(name)
 }
 
 ///|
@@ -118,26 +138,42 @@ pub fn[K] Patch::bindings(self : Patch[K]) -> ControlBindingMap[K] {
 }
 
 ///|
-/// Access the underlying `GraphDocument`.
-pub fn[K] Patch::document(self : Patch[K]) -> GraphDocument {
-  self.document
+/// Names of the ADSR envelope nodes in this patch.
+pub fn[K] Patch::adsr_nodes(self : Patch[K]) -> ReadOnlyArray[String] {
+  self.template.graph().adsr_nodes()
 }
 
 ///|
-/// Access the underlying `BoundTemplate[K]` for interop with `GraphEngine`,
-/// `VoicePool`, and `AudioPatch::compile`.
-pub fn[K] Patch::template(self : Patch[K]) -> BoundTemplate[K] {
-  self.template
+/// Each node with its name, in authoring order.
+pub fn[K] Patch::entries(self : Patch[K]) -> Array[(String, Node)] {
+  self.document.entries()
 }
 
 ///|
-/// Compile this patch into a standalone runtime instance for `context`.
-pub fn[K] Patch::compile(
-  self : Patch[K],
-  context : @dsp.DspContext,
-  channels~ : Channels = Mono,
-) -> AudioPatch[K] raise PatchCompileError {
-  AudioPatch::compile(self.template, context, channels~)
+/// True when `name` is an active node in this patch.
+pub fn[K] Patch::contains_node(self : Patch[K], name : String) -> Bool {
+  self.document.contains_node(name)
+}
+
+///|
+/// True when a prior topology edit removed a node named `name`.
+pub fn[K] Patch::contains_retired_node(self : Patch[K], name : String) -> Bool {
+  self.document.contains_retired_node(name)
+}
+
+///|
+/// Authoring revision of this patch (starts at 0 and increments on each `edit`).
+pub fn[K] Patch::revision(self : Patch[K]) -> @identity.Revision {
+  self.document.revision()
+}
+
+///|
+/// True when `self` and `other` optimize to the exact same DSP topology.
+pub fn[K1, K2] Patch::same_topology(
+  self : Patch[K1],
+  other : Patch[K2],
+) -> Bool {
+  self.template.graph() == other.template.graph()
 }
 
 // ---------------------------------------------------------------------------
@@ -171,7 +207,7 @@ priv struct BuilderNode {
 
 ///|
 priv enum PendingBinding[K] {
-  NodeParam(K, Int32, GraphParam, ControlUnit, Double)
+  NodeParam(K, Int32, NodeParam, ControlUnit, Double)
   NodeGate(K, Int32)
   HostValue(K, String, Double, Double, Double)
 }
@@ -249,37 +285,33 @@ fn resolve_builder_names(nodes : Array[BuilderNode]) -> (Array[String], String) 
 fn materialize_builder_node(
   spec : BuilderNodeSpec,
   names : Array[String],
-) -> DspNode {
+) -> Node {
   match spec {
-    Constant(value) => DspNode::constant(value)
-    Oscillator(waveform, freq_hz) => DspNode::oscillator(waveform, freq_hz)
+    Constant(value) => Node::constant(value)
+    Oscillator(waveform, freq_hz) => Node::oscillator(waveform, freq_hz)
     OscillatorFrom(freq_id, waveform, phase_id) =>
-      DspNode::oscillator_from(
+      Node::oscillator_from(
         names[freq_id],
         waveform,
         phase?=phase_id.map(id => names[id]),
       )
-    Noise(seed) => DspNode::noise(seed)
+    Noise(seed) => Node::noise(seed)
     Adsr(attack, decay, sustain, release) =>
-      DspNode::adsr(attack~, decay~, sustain~, release~)
+      Node::adsr(attack~, decay~, sustain~, release~)
     SamplePlayer(number, pitch, speed, begin, end) =>
-      DspNode::sample_player(number~, pitch~, speed~, begin?, end?)
-    Mix(a, b) => DspNode::mix(names[a], names[b])
-    Mul(a, b) => DspNode::mul(names[a], names[b])
-    Gain(input, level) => DspNode::gain(names[input], level)
+      Node::sample_player(number~, pitch~, speed~, begin?, end?)
+    Mix(a, b) => Node::mix(names[a], names[b])
+    Mul(a, b) => Node::mul(names[a], names[b])
+    Gain(input, level) => Node::gain(names[input], level)
     EnvelopeGain(input, env, level) =>
-      DspNode::envelope_gain(
-        input=names[input],
-        envelope=names[env],
-        amount=level,
-      )
+      Node::envelope_gain(input=names[input], envelope=names[env], amount=level)
     Biquad(input, mode, cutoff_hz, q) =>
-      DspNode::biquad(input=names[input], mode~, cutoff_hz~, q~)
+      Node::biquad(input=names[input], mode~, cutoff_hz~, q~)
     Delay(input, max_delay, delay, feedback) =>
-      DspNode::delay(input=names[input], max_delay~, delay?, feedback?)
-    Clip(input, threshold) => DspNode::clip(names[input], threshold)
-    Pan(input, position) => DspNode::pan(names[input], position)
-    StereoMixdown(input) => DspNode::stereo_mixdown(names[input])
+      Node::delay(input=names[input], max_delay~, delay?, feedback?)
+    Clip(input, threshold) => Node::clip(names[input], threshold)
+    Pan(input, position) => Node::pan(names[input], position)
+    StereoMixdown(input) => Node::stereo_mixdown(names[input])
   }
 }
 
@@ -299,39 +331,28 @@ pub fn[K : Eq] Patch::build(
     raise CrossBuilderSignal
   }
   let (names, out_node_name) = resolve_builder_names(builder.nodes)
-  let entries : Array[(String, DspNode)] = []
+  let entries : Array[(String, Node)] = []
   for i in 0..<builder.nodes.length() {
     entries.push(
       (names[i], materialize_builder_node(builder.nodes[i].spec, names)),
     )
   }
-  entries.push((out_node_name, DspNode::output(names[out_signal.id])))
-  let document = GraphDocument::of(entries) catch { err => raise Document(err) }
-  let bindings : Array[ControlBinding[K]] = []
+  entries.push((out_node_name, Node::output(names[out_signal.id])))
+  let document = GraphDocument::of(entries)
+  let bindings : Array[Binding[K]] = []
   for pending in builder.bindings {
     match pending {
       NodeParam(key, id, param, unit, scale) =>
         bindings.push(
-          ControlBinding::graph(key~, node=names[id], param~, unit~, scale~),
+          Binding::param(key~, node=names[id], param~, unit~, scale~),
         )
-      NodeGate(key, id) =>
-        bindings.push(ControlBinding::gate(key~, node=names[id]))
+      NodeGate(key, id) => bindings.push(Binding::gate(key~, node=names[id]))
       HostValue(key, name, min, max, default) =>
-        bindings.push(
-          ControlBinding::cell(
-            key~,
-            name~,
-            least=min,
-            greatest=max,
-            initial=default,
-          ),
-        )
+        bindings.push(Binding::value(key~, name~, min~, max~, default~))
     }
   }
   let analyzed = AnalyzedGraph::analyze(document)
-  let template = BoundTemplate::of(analyzed, bindings) catch {
-    err => raise Binding(err)
-  }
+  let template = BoundTemplate::of(analyzed, bindings)
   { document, template, }
 }
 
@@ -623,7 +644,7 @@ pub fn[K] Signal::named(self : Signal[K], name : String) -> Signal[K] {
 pub fn[K] Signal::bind(
   self : Signal[K],
   key : K,
-  param : GraphParam,
+  param : NodeParam,
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
 ) -> Signal[K] {

@@ -12,41 +12,41 @@ let exit_deliverable : GraphSlot[ExitDeliverable] = GraphSlot(compile=fn(
   ctx,
 ) raise {
   let graph = compile_graph(
-    try! @moondsp.GraphDocument::of([
-      ("lfo_rate", @moondsp.DspNode::constant(2.0)),
+    try! @moondsp.Patch([
+      ("lfo_rate", @moondsp.Node::constant(2.0)),
       (
         "lfo",
-        @moondsp.DspNode::oscillator_from("lfo_rate", @moondsp.Waveform::Sine),
+        @moondsp.Node::oscillator_from("lfo_rate", @moondsp.Waveform::Sine),
       ),
-      ("range_offset", @moondsp.DspNode::constant(1.0)),
-      ("lfo_offset", @moondsp.DspNode::mix("lfo", "range_offset")),
-      ("range_scale", @moondsp.DspNode::constant(100.0)),
-      ("scaled_modulation", @moondsp.DspNode::mul("lfo_offset", "range_scale")),
-      ("base_frequency", @moondsp.DspNode::constant(200.0)),
+      ("range_offset", @moondsp.Node::constant(1.0)),
+      ("lfo_offset", @moondsp.Node::mix("lfo", "range_offset")),
+      ("range_scale", @moondsp.Node::constant(100.0)),
+      ("scaled_modulation", @moondsp.Node::mul("lfo_offset", "range_scale")),
+      ("base_frequency", @moondsp.Node::constant(200.0)),
       (
         "modulated_frequency",
-        @moondsp.DspNode::mix("scaled_modulation", "base_frequency"),
+        @moondsp.Node::mix("scaled_modulation", "base_frequency"),
       ),
       (
         "carrier",
-        @moondsp.DspNode::oscillator_from(
+        @moondsp.Node::oscillator_from(
           "modulated_frequency",
           @moondsp.Waveform::Sine,
         ),
       ),
       (
         "filter",
-        @moondsp.DspNode::biquad(
+        @moondsp.Node::biquad(
           input="carrier",
           mode=@moondsp.BiquadMode::LowPass,
           cutoff_hz=800.0,
           q=1.0,
         ),
       ),
-      ("master_gain", @moondsp.DspNode::gain("filter", 0.3)),
-      ("out", @moondsp.DspNode::output("master_gain")),
+      ("master_gain", @moondsp.Node::gain("filter", 0.3)),
+      ("out", @moondsp.Node::output("master_gain")),
     ]),
-    [("lfo_rate", Value), ("filter", Cutoff), ("master_gain", Amount)],
+    [("lfo_rate", Value), ("filter", Cutoff), ("master_gain", Gain)],
     ctx,
     Mono,
   )

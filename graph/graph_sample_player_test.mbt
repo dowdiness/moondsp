@@ -16,11 +16,11 @@ fn sample_graph_store(
 
 ///|
 fn sample_graph_render(
-  document : @graph.GraphDocument,
+  document : @graph.Patch[Unit],
   context : DspContext,
   blocks : Int32,
 ) -> Array[Double] raise {
-  let graph = @graph.AudioPatch::compile(controlled(document), context)
+  let graph = @graph.AudioPatch(controlled(document), context)
   let block = graph.left()
   let rendered = []
   for _ in 0..<blocks {
@@ -40,16 +40,16 @@ test "a compiled sample player reads the waveform from its context's store" {
     block_size=4,
     samples=store,
   )
-  let player = @graph.GraphDocument::of([
-    ("player", @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0)),
-    ("out", @graph.DspNode::output("player")),
+  let player = @graph.Patch([
+    ("player", @graph.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
+    ("out", @graph.Node::output("player")),
   ])
   assert_eq(sample_graph_render(player, context, 2), [
     0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.0, 0.0,
   ])
-  let unregistered = @graph.GraphDocument::of([
-    ("player", @graph.DspNode::sample_player(number=1.0, pitch=60.0, speed=1.0)),
-    ("out", @graph.DspNode::output("player")),
+  let unregistered = @graph.Patch([
+    ("player", @graph.Node::sample_player(number=1.0, pitch=60.0, speed=1.0)),
+    ("out", @graph.Node::output("player")),
   ])
   assert_eq(sample_graph_render(unregistered, context, 1), [0.0, 0.0, 0.0, 0.0])
   let no_store = DspContext(sample_rate=SampleRate(48000.0), block_size=4)
@@ -64,16 +64,12 @@ test "a topology recompile keeps the context's sample store" {
     block_size=4,
     samples=store,
   )
-  let topology = @graph.LivePatch::from_document(
-    @graph.GraphDocument::of([
-      (
-        "player",
-        @graph.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-      ),
-      ("amp", @graph.DspNode::gain("player", 1.0)),
-      ("out", @graph.DspNode::output("amp")),
-    ]),
-    no_bindings(),
+  let topology = @graph.LivePatch(
+    @graph.Patch([
+      ("player", @graph.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
+      ("amp", @graph.Node::gain("player", 1.0)),
+      ("out", @graph.Node::output("amp")),
+    ]).with_controls(no_bindings()),
     context,
     crossfade_samples=8,
   )
@@ -81,7 +77,7 @@ test "a topology recompile keeps the context's sample store" {
   topology.process(context)
   assert_true(block.all(sample => sample == 0.5))
   topology.edit_one(
-    @graph.PatchEdit::Replace("amp", @graph.DspNode::gain("player", 2.0)),
+    @graph.PatchEdit::Replace("amp", @graph.Node::gain("player", 2.0)),
   )
   // Two blocks cross-fade; the third is the recompiled graph alone.
   for _ in 0..<3 {

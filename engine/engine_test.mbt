@@ -1,29 +1,29 @@
 ///|
-fn patch(frequency : Double) -> @graph.GraphDocument raise {
-  @graph.GraphDocument::of([
-    ("osc", @graph.DspNode::oscillator(@dsp.Waveform::Sine, frequency)),
-    ("gain", @graph.DspNode::gain("osc", 0.1)),
-    ("out", @graph.DspNode::output("gain")),
+fn patch(frequency : Double) -> @graph.Patch[Unit] raise {
+  @graph.Patch([
+    ("osc", @graph.Node::oscillator(@dsp.Waveform::Sine, frequency)),
+    ("gain", @graph.Node::gain("osc", 0.1)),
+    ("out", @graph.Node::output("gain")),
   ])
 }
 
 ///|
 fn bound(
-  document : @graph.GraphDocument,
-  bindings~ : Array[@graph.ControlBinding[String]] = [],
-) -> @graph.BoundTemplate[String] raise {
-  @graph.BoundTemplate::of(@graph.AnalyzedGraph::analyze(document), bindings)
+  p : @graph.Patch[Unit],
+  bindings~ : Array[@graph.Binding[String]] = [],
+) -> @graph.Patch[String] raise {
+  p.with_controls(bindings)
 }
 
 ///|
-fn gain_binding() -> Array[@graph.ControlBinding[String]] {
-  [@graph.ControlBinding::graph(key="gain", node="gain", param=Amount)]
+fn gain_binding() -> Array[@graph.Binding[String]] {
+  [@graph.Binding::param(key="gain", node="gain", param=Gain)]
 }
 
 ///|
 /// `controls` staged for the slots of `template`.
 fn staged(
-  template : @graph.BoundTemplate[String],
+  template : @graph.Patch[String],
   controls : Array[(String, Double)],
 ) -> @graph.ControlUpdate[String] {
   let batch = @graph.ControlUpdate(controls.length()) catch {
@@ -41,8 +41,8 @@ test "independent MoonBit engines and graph handles preserve paused phase" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx)
-  let other_engine = @engine.GraphEngine::GraphEngine(ctx)
+  let engine = @engine.PatchEngine::PatchEngine(ctx)
+  let other_engine = @engine.PatchEngine::PatchEngine(ctx)
   let sound = engine.mount(bound(patch(437.0)))
   let other = engine.mount(bound(patch(613.0)))
   let independent = other_engine.mount(bound(patch(437.0)))
@@ -102,7 +102,7 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
+  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
   let retired = engine.mount(bound(patch(440.0)))
   retired.unmount()
   let replacement = engine.mount(bound(patch(375.0)))
@@ -113,7 +113,7 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
   } catch {
     error => Some(error)
   }
-  guard stale is Some(@engine.GraphEngineError::InvalidHandle) else {
+  guard stale is Some(@engine.PatchEngineError::InvalidHandle) else {
     fail("expected invalid handle")
   }
   replacement.play()
@@ -128,7 +128,7 @@ test "retired handles cannot affect a reused slot or seal mount admission" {
   } catch {
     error => Some(error)
   }
-  guard admission is Some(@engine.GraphEngineError::MountClosed) else {
+  guard admission is Some(@engine.PatchEngineError::MountClosed) else {
     fail("expected sealed admission")
   }
   engine.close()
@@ -140,14 +140,14 @@ test "invalid compilation and capacity rejection leave the engine usable" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
+  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
   let invalid = try {
-    let _ = engine.mount(bound(@graph.GraphDocument::of([])))
+    let _ = engine.mount(bound(@graph.Patch([])))
     None
   } catch {
     error => Some(error)
   }
-  guard invalid is Some(@engine.GraphEngineError::InvalidGraph(_)) else {
+  guard invalid is Some(@engine.PatchEngineError::InvalidPatch(_)) else {
     fail("expected compile failure")
   }
   let sound = engine.mount(bound(patch(375.0)))
@@ -157,7 +157,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   } catch {
     error => Some(error)
   }
-  guard full is Some(@engine.GraphEngineError::CapacityExceeded) else {
+  guard full is Some(@engine.PatchEngineError::CapacityExceeded) else {
     fail("expected capacity rejection")
   }
   sound.play()
@@ -170,7 +170,7 @@ test "invalid compilation and capacity rejection leave the engine usable" {
   }
   guard rejected
     is Some(
-      @engine.GraphEngineError::BufferSizeMismatch(expected=128, actual=127),
+      @engine.PatchEngineError::BufferSizeMismatch(expected=128, actual=127),
     ) else {
     fail("expected buffer mismatch")
   }
@@ -189,11 +189,11 @@ test "stereo graphs are rejected at mount without consuming capacity" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=16,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
-  let stereo = @graph.GraphDocument::of([
-    ("constant", @graph.DspNode::constant(0.25)),
-    ("pan", @graph.DspNode::pan("constant", 0.0)),
-    ("out", @graph.DspNode::output("pan")),
+  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
+  let stereo = @graph.Patch([
+    ("constant", @graph.Node::constant(0.25)),
+    ("pan", @graph.Node::pan("constant", 0.0)),
+    ("out", @graph.Node::output("pan")),
   ])
   let rejected = try {
     let _ = engine.mount(bound(stereo))
@@ -203,15 +203,15 @@ test "stereo graphs are rejected at mount without consuming capacity" {
   }
   guard rejected
     is Some(
-      @engine.GraphEngineError::InvalidGraph(WrongChannels("out", Mono, Stereo)),
+      @engine.PatchEngineError::InvalidPatch(WrongChannels("out", Mono, Stereo)),
     ) else {
     fail("expected stereo rejection")
   }
   let sound = engine.mount(
     bound(
-      @graph.GraphDocument::of([
-        ("constant", @graph.DspNode::constant(0.25)),
-        ("out", @graph.DspNode::output("constant")),
+      @graph.Patch([
+        ("constant", @graph.Node::constant(0.25)),
+        ("out", @graph.Node::output("constant")),
       ]),
     ),
   )
@@ -228,7 +228,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx)
+  let engine = @engine.PatchEngine::PatchEngine(ctx)
   let template = bound(patch(440.0), bindings=gain_binding())
   let sound = engine.mount(template)
   let rejected = sound.apply(
@@ -257,7 +257,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   } catch {
     error => Some(error)
   }
-  guard after_unmount is Some(@engine.GraphEngineError::InvalidHandle) else {
+  guard after_unmount is Some(@engine.PatchEngineError::InvalidHandle) else {
     fail("expected unmounted handle rejection")
   }
   engine.close()
@@ -267,7 +267,7 @@ test "mounted control batches are atomic and lifecycle-aware" {
   } catch {
     error => Some(error)
   }
-  guard after_close is Some(@engine.GraphEngineError::EngineClosed) else {
+  guard after_close is Some(@engine.PatchEngineError::EngineClosed) else {
     fail("expected closed engine rejection")
   }
 }
@@ -278,7 +278,7 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx)
+  let engine = @engine.PatchEngine::PatchEngine(ctx)
   let sound = engine.mount(bound(patch(440.0)))
   let retired = engine.mount(bound(patch(220.0)))
   retired.unmount()
@@ -320,7 +320,7 @@ test "close is idempotent and invalidates remaining handles with typed errors" {
     },
   ]
   for error in errors {
-    guard error is Some(@engine.GraphEngineError::EngineClosed) else {
+    guard error is Some(@engine.PatchEngineError::EngineClosed) else {
       fail("expected closed engine")
     }
   }
@@ -333,7 +333,7 @@ test "invalid engine configuration is rejected before allocation" {
     block_size=128,
   )
   let invalid = try {
-    let _ : @engine.GraphEngine[String] = @engine.GraphEngine::GraphEngine(
+    let _ : @engine.PatchEngine[String] = @engine.PatchEngine::PatchEngine(
       ctx,
       capacity=0,
     )
@@ -341,7 +341,7 @@ test "invalid engine configuration is rejected before allocation" {
   } catch {
     error => Some(error)
   }
-  guard invalid is Some(@engine.GraphEngineError::InvalidConfiguration) else {
+  guard invalid is Some(@engine.PatchEngineError::InvalidConfiguration) else {
     fail("expected invalid capacity")
   }
   @debug.assert_eq(ctx.block_size(), 128)
@@ -353,22 +353,18 @@ test "public controls reject orphan targets atomically without changing defaults
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=128,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=1)
-  let document = @graph.GraphDocument::of([
-    ("osc1", @graph.DspNode::oscillator(@dsp.Waveform::Sine, 220.0)),
-    ("osc2", @graph.DspNode::oscillator(@dsp.Waveform::Square, 375.0)),
-    (
-      "env",
-      @graph.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0),
-    ),
-    ("mix", @graph.DspNode::mul("osc2", "env")),
-    ("gain", @graph.DspNode::gain("mix", 0.1)),
-    ("out", @graph.DspNode::output("gain")),
+  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=1)
+  let document = @graph.Patch([
+    ("osc1", @graph.Node::oscillator(@dsp.Waveform::Sine, 220.0)),
+    ("osc2", @graph.Node::oscillator(@dsp.Waveform::Square, 375.0)),
+    ("env", @graph.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0)),
+    ("mix", @graph.Node::mul("osc2", "env")),
+    ("gain", @graph.Node::gain("mix", 0.1)),
+    ("out", @graph.Node::output("gain")),
   ])
-  let graph = @graph.AnalyzedGraph::analyze(document)
   try
-    @graph.BoundTemplate::of(graph, [
-      @graph.ControlBinding::graph(key="osc1", node="osc1", param=Frequency),
+    document.with_controls([
+      @graph.Binding::param(key="osc1", node="osc1", param=Frequency),
     ])
   catch {
     OrphanBinding(0, "osc1") => ()
@@ -378,10 +374,7 @@ test "public controls reject orphan targets atomically without changing defaults
   }
   let template = bound(
     document,
-    bindings=[
-      @graph.ControlBinding::gate(key="gate", node="env"),
-      ..gain_binding(),
-    ],
+    bindings=[@graph.Binding::gate(key="gate", node="env"), ..gain_binding()],
   )
   let sound = engine.mount(template)
   let rejected = sound.apply(
@@ -414,7 +407,7 @@ fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,
   )
-  let engine = @engine.GraphEngine::GraphEngine(ctx, capacity=4)
+  let engine = @engine.PatchEngine::PatchEngine(ctx, capacity=4)
   let mut state = seed.reinterpret_as_uint() * 2654435761U + 1U
   let next = (bound : Int32) => {
     state = state * 1664525U + 1013904223U
@@ -427,9 +420,9 @@ fn engine_mix_replaces_overflow(seed : Int32) -> Bool raise {
     let level = levels[next(levels.length())]
     let mount = engine.mount(
       bound(
-        @graph.GraphDocument::of([
-          ("level", @graph.DspNode::constant(level)),
-          ("out", @graph.DspNode::output("level")),
+        @graph.Patch([
+          ("level", @graph.Node::constant(level)),
+          ("out", @graph.Node::output("level")),
         ]),
       ),
     )

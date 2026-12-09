@@ -12,8 +12,8 @@ fn pm_step(freq_hz : Double) -> @dsp.PhaseStep raise {
 }
 
 ///|
-fn pm_dsp(document : @graph.GraphDocument) -> @graph.AudioPatch[Ctl] raise {
-  @graph.AudioPatch::compile(
+fn pm_dsp(document : @graph.Patch[Unit]) -> @graph.AudioPatch[Ctl] raise {
+  @graph.AudioPatch(
     controlled(document),
     DspContext(sample_rate=pm_rate(), block_size=PM_CAPACITY),
   )
@@ -120,21 +120,21 @@ fn pm_nodes(
 }
 
 ///|
-fn pm_document(nodes : Array[PmNode]) -> @graph.GraphDocument raise {
+fn pm_document(nodes : Array[PmNode]) -> @graph.Patch[Unit] raise {
   let name = (i : Int32) => "n\{i}"
-  @graph.GraphDocument::of(
+  @graph.Patch(
     nodes.mapi((i, node) => {
       let built = match node {
-        Hz(hz) => @graph.DspNode::constant(hz)
+        Hz(hz) => @graph.Node::constant(hz)
         Op(waveform, hz, phase) =>
-          @graph.DspNode::oscillator_from(
+          @graph.Node::oscillator_from(
             name(hz),
             waveform,
             phase?=phase.map(name),
           )
-        Depth(input, amount) => @graph.DspNode::gain(name(input), amount)
-        Sum(left, right) => @graph.DspNode::mix(name(left), name(right))
-        Out(input) => @graph.DspNode::output(name(input))
+        Depth(input, amount) => @graph.Node::gain(name(input), amount)
+        Sum(left, right) => @graph.Node::mix(name(left), name(right))
+        Out(input) => @graph.Node::output(name(input))
       }
       (name(i), built)
     }),
@@ -247,11 +247,11 @@ fn pm_offset_holds(seed : Int32) -> Bool raise {
   let carrier = (waveform : @dsp.Waveform, phase : String?) => {
     pm_play(
       pm_dsp(
-        @graph.GraphDocument::of([
-          ("hz", @graph.DspNode::constant(freq_hz)),
-          ("offset", @graph.DspNode::constant(turns)),
-          ("car", @graph.DspNode::oscillator_from("hz", waveform, phase?)),
-          ("out", @graph.DspNode::output("car")),
+        @graph.Patch([
+          ("hz", @graph.Node::constant(freq_hz)),
+          ("offset", @graph.Node::constant(turns)),
+          ("car", @graph.Node::oscillator_from("hz", waveform, phase?)),
+          ("out", @graph.Node::output("car")),
         ]),
       ),
       sizes,
@@ -301,15 +301,15 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
   let freq_hz = gen.between(-30000.0, 30000.0)
   let waveform = pm_waveform(gen)
   let dsp = pm_dsp(
-    @graph.GraphDocument::of([
-      ("a", @graph.DspNode::constant(0.0)),
-      ("b", @graph.DspNode::constant(0.0)),
-      ("big_a", @graph.DspNode::gain("a", 1.0e30)),
-      ("big_b", @graph.DspNode::gain("b", 1.0e30)),
-      ("offset", @graph.DspNode::mix("big_a", "big_b")),
-      ("hz", @graph.DspNode::constant(freq_hz)),
-      ("car", @graph.DspNode::oscillator_from("hz", waveform, phase="offset")),
-      ("out", @graph.DspNode::output("car")),
+    @graph.Patch([
+      ("a", @graph.Node::constant(0.0)),
+      ("b", @graph.Node::constant(0.0)),
+      ("big_a", @graph.Node::gain("a", 1.0e30)),
+      ("big_b", @graph.Node::gain("b", 1.0e30)),
+      ("offset", @graph.Node::mix("big_a", "big_b")),
+      ("hz", @graph.Node::constant(freq_hz)),
+      ("car", @graph.Node::oscillator_from("hz", waveform, phase="offset")),
+      ("out", @graph.Node::output("car")),
     ]),
   )
   let level = () => {
@@ -361,10 +361,10 @@ fn pm_edit_holds(seed : Int32) -> Bool raise {
   let size = 1 + gen.next(PM_CAPACITY)
   let ctx = DspContext(sample_rate=pm_rate(), block_size=size)
   let (rig, edit) = controller_rig(
-    @graph.GraphDocument::of([
-      ("hz", @graph.DspNode::constant(carrier_hz)),
-      ("car", @graph.DspNode::oscillator_from("hz", waveform)),
-      ("out", @graph.DspNode::output("car")),
+    @graph.Patch([
+      ("hz", @graph.Node::constant(carrier_hz)),
+      ("car", @graph.Node::oscillator_from("hz", waveform)),
+      ("out", @graph.Node::output("car")),
     ]),
     [],
     false,
@@ -379,12 +379,12 @@ fn pm_edit_holds(seed : Int32) -> Bool raise {
   })
   guard blocks_of(rig.block, before) == wanted else { return false }
   guard edit([
-      Add("mod_hz", @graph.DspNode::constant(modulator_hz)),
-      Add("mod", @graph.DspNode::oscillator_from("mod_hz", Sine)),
-      Add("index", @graph.DspNode::gain("mod", depth)),
+      Add("mod_hz", @graph.Node::constant(modulator_hz)),
+      Add("mod", @graph.Node::oscillator_from("mod_hz", Sine)),
+      Add("index", @graph.Node::gain("mod", depth)),
       Replace(
         "car",
-        @graph.DspNode::oscillator_from("hz", waveform, phase="index"),
+        @graph.Node::oscillator_from("hz", waveform, phase="index"),
       ),
     ])
     is Ok(_) else {
@@ -425,21 +425,20 @@ fn pm_rewire_holds(seed : Int32) -> Bool raise {
   let k = readers[gen.next(readers.length())]
   let others = readers.filter(m => m != k)
   let m = others[gen.next(others.length())]
-  let analyzed = (nodes : Array[PmNode]) => {
-    @graph.AnalyzedGraph::analyze(pm_document(nodes))
-  }
-  analyzed(pm_nodes(ops)) == analyzed(pm_nodes(ops)) &&
-  analyzed(pm_nodes(ops)) !=
-  analyzed(
-    pm_nodes(ops, phase=reader => {
-      if reader == k {
-        m
-      } else if reader == m {
-        k
-      } else {
-        reader
-      }
-    }),
+  let analyzed = (nodes : Array[PmNode]) => pm_document(nodes)
+  analyzed(pm_nodes(ops)).same_topology(analyzed(pm_nodes(ops))) &&
+  !analyzed(pm_nodes(ops)).same_topology(
+    analyzed(
+      pm_nodes(ops, phase=reader => {
+        if reader == k {
+          m
+        } else if reader == m {
+          k
+        } else {
+          reader
+        }
+      }),
+    ),
   )
 }
 

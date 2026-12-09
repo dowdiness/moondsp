@@ -23,60 +23,48 @@ fn PoolGen::between(self : PoolGen, low : Double, high : Double) -> Double {
 fn pool_graph(
   waveform : @dsp.Waveform,
   release : Double,
-) -> @graph.AnalyzedGraph raise {
-  @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(waveform, 220.0)),
-      (
-        "filter",
-        @graph.DspNode::biquad(
-          input="osc",
-          mode=LowPass,
-          cutoff_hz=3000.0,
-          q=0.9,
-        ),
-      ),
-      (
-        "env",
-        @graph.DspNode::adsr(attack=0.0005, decay=0.001, sustain=0.6, release~),
-      ),
-      ("shaped", @graph.DspNode::mul("filter", "env")),
-      ("out", @graph.DspNode::output("shaped")),
-    ]),
-  )
+) -> @graph.Patch[Unit] raise {
+  @graph.Patch([
+    ("osc", @graph.Node::oscillator(waveform, 220.0)),
+    (
+      "filter",
+      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=3000.0, q=0.9),
+    ),
+    (
+      "env",
+      @graph.Node::adsr(attack=0.0005, decay=0.001, sustain=0.6, release~),
+    ),
+    ("shaped", @graph.Node::mul("filter", "env")),
+    ("out", @graph.Node::output("shaped")),
+  ])
 }
 
 ///|
 /// Templates of one voice graph whose note gates its envelope and sets its
 /// pitch: the first also sets the cutoff, the second binds nothing more, the
 /// third sets half the cutoff and each envelope stage.
-fn pool_templates() -> Array[@graph.BoundTemplate[@control.Control]] raise {
-  let note = @graph.ControlBinding::graph(
+fn pool_templates() -> Array[@graph.Patch[@control.Control]] raise {
+  let note = @graph.Binding::param(
     key=@control.Control::Note,
     node="osc",
     param=Frequency,
     unit=MidiToHz,
   )
-  let gate = @graph.ControlBinding::gate(key=@control.Control::Gate, node="env")
+  let gate = @graph.Binding::gate(key=@control.Control::Gate, node="env")
   [
-    @graph.BoundTemplate::of(pool_graph(Saw, 0.002), [
+    pool_graph(Saw, 0.002).with_controls([
       note,
-      @graph.ControlBinding::graph(key=Lpf, node="filter", param=Cutoff),
+      @graph.Binding::param(key=Lpf, node="filter", param=Cutoff),
       gate,
     ]),
-    @graph.BoundTemplate::of(pool_graph(Square, 0.004), [note, gate]),
-    @graph.BoundTemplate::of(pool_graph(Saw, 0.003), [
+    pool_graph(Square, 0.004).with_controls([note, gate]),
+    pool_graph(Saw, 0.003).with_controls([
       note,
-      @graph.ControlBinding::graph(
-        key=Lpf,
-        node="filter",
-        param=Cutoff,
-        scale=0.5,
-      ),
-      @graph.ControlBinding::graph(key=Attack, node="env", param=Attack),
-      @graph.ControlBinding::graph(key=Decay, node="env", param=Decay),
-      @graph.ControlBinding::graph(key=Sustain, node="env", param=Sustain),
-      @graph.ControlBinding::graph(key=Release, node="env", param=Release),
+      @graph.Binding::param(key=Lpf, node="filter", param=Cutoff, scale=0.5),
+      @graph.Binding::param(key=Attack, node="env", param=Attack),
+      @graph.Binding::param(key=Decay, node="env", param=Decay),
+      @graph.Binding::param(key=Sustain, node="env", param=Sustain),
+      @graph.Binding::param(key=Release, node="env", param=Release),
       gate,
     ]),
   ]
@@ -159,7 +147,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
   let issued : Array[@voice.VoiceHandle] = []
   let mut order = 0
   let mut rejection : @voice.VoiceRejection? = None
-  let start = @voice.NoteStart()
+  let start = @voice.StartedNote()
   let output = @dsp.StereoBuffer::filled(64)
   let left = output.left()
   let right = output.right()
@@ -262,7 +250,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         if template.slot(Gate) is Some(gate) {
           onset.set(gate, 1.0)
         }
-        let lone = @graph.AudioPatch::compile(template, ctx)
+        let lone = @graph.AudioPatch(template, ctx)
         let before = start.handle()
         let checked = pool.check_note_on(controls)
         let checked_rejection = pool.last_rejection()
@@ -272,7 +260,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           .all(handle => pool.voice_state(handle) == state_of(handle)) else {
           return false
         }
-        let result = pool.note_on(controls, start)
+        let result = pool.start_note(controls, into=start)
         guard checked == result &&
           (
             result is None ||
@@ -309,7 +297,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       }
       4 if issued.length() > 0 => {
         let handle = any_handle()
-        let result = pool.kill(handle)
+        let result = pool.stop_now(handle)
         if sounding(handle) {
           states[handle.slot()] = Idle
           graphs[handle.slot()] = None
@@ -324,7 +312,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
             6,
           )]
         let value = drawn_value(gen, key)
-        let result = pool.apply_voice_control(handle, key, value)
+        let result = pool.set(handle, key, value)
         let refusal = if !sounding(handle) {
           stale(handle)
         } else if key is Gate {
@@ -342,7 +330,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       6 if issued.length() > 0 => {
         let handle = any_handle()
         let batch = staged()
-        let result = pool.apply_voice_controls(handle, batch)
+        let result = pool.apply(handle, batch)
         let refusal = if !sounding(handle) {
           stale(handle)
         } else if gate_write(batch) is Some(refusal) {
@@ -397,7 +385,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       }
       8 => {
         current = gen.next(templates.length())
-        pool.set_template(templates[current])
+        pool.set_patch(templates[current])
         (None, None)
       }
       _ => {
@@ -459,34 +447,22 @@ fn loud_gain(gen : PoolGen) -> Double {
 ///|
 /// `pool_graph(Saw, 0.002)` with its output passed through two gains, each
 /// `Speed` times.
-fn boosted_pool_graph() -> @graph.AnalyzedGraph raise {
-  @graph.AnalyzedGraph::analyze(
-    @graph.GraphDocument::of([
-      ("osc", @graph.DspNode::oscillator(Saw, 220.0)),
-      (
-        "filter",
-        @graph.DspNode::biquad(
-          input="osc",
-          mode=LowPass,
-          cutoff_hz=3000.0,
-          q=0.9,
-        ),
-      ),
-      (
-        "env",
-        @graph.DspNode::adsr(
-          attack=0.0005,
-          decay=0.001,
-          sustain=0.6,
-          release=0.002,
-        ),
-      ),
-      ("shaped", @graph.DspNode::mul("filter", "env")),
-      ("boost", @graph.DspNode::gain("shaped", 1.0)),
-      ("louder", @graph.DspNode::gain("boost", 1.0)),
-      ("out", @graph.DspNode::output("louder")),
-    ]),
-  )
+fn boosted_pool_graph() -> @graph.Patch[Unit] raise {
+  @graph.Patch([
+    ("osc", @graph.Node::oscillator(Saw, 220.0)),
+    (
+      "filter",
+      @graph.Node::biquad(input="osc", mode=LowPass, cutoff_hz=3000.0, q=0.9),
+    ),
+    (
+      "env",
+      @graph.Node::adsr(attack=0.0005, decay=0.001, sustain=0.6, release=0.002),
+    ),
+    ("shaped", @graph.Node::mul("filter", "env")),
+    ("boost", @graph.Node::gain("shaped", 1.0)),
+    ("louder", @graph.Node::gain("boost", 1.0)),
+    ("out", @graph.Node::output("louder")),
+  ])
 }
 
 ///|
@@ -510,31 +486,27 @@ fn graph_boost(gen : PoolGen) -> Double {
 fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
-  let template = @graph.BoundTemplate::of(boosted_pool_graph(), [
-    @graph.ControlBinding::graph(
+  let template = boosted_pool_graph().with_controls([
+    @graph.Binding::param(
       key=@control.Control::Note,
       node="osc",
       param=Frequency,
       unit=MidiToHz,
     ),
-    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
+    @graph.Binding::gate(key=@control.Control::Gate, node="env"),
     @voice.VoiceParam::Gain.binding(@control.Control::Gain),
     @voice.VoiceParam::Pan.binding(@control.Control::Pan),
-    @voice.VoiceParam::Send.binding(@control.Control::Room),
-    @graph.ControlBinding::graph(
-      key=@control.Control::Speed,
-      node="boost",
-      param=Amount,
-    ),
-    @graph.ControlBinding::graph(
+    @voice.VoiceParam::ReverbSend.binding(@control.Control::Room),
+    @graph.Binding::param(key=@control.Control::Speed, node="boost", param=Gain),
+    @graph.Binding::param(
       key=@control.Control::Speed,
       node="louder",
-      param=Amount,
+      param=Gain,
     ),
   ])
   let voices = 1 + gen.next(4)
   let pool = @voice.VoicePool(template, ctx, max_voices=voices)
-  let start = @voice.NoteStart()
+  let start = @voice.StartedNote()
   let lones : Array[@graph.AudioPatch[@control.Control]] = []
   let handles : Array[@voice.VoiceHandle] = []
   let gains : Array[Double] = []
@@ -548,7 +520,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       (Room, gen.between(0.0, 1.0)),
       (Speed, graph_boost(gen)),
     ]
-    guard pool.note_on(Map::from_array(values), start) is None else {
+    guard pool.start_note(Map::from_array(values), into=start) is None else {
       return false
     }
     let onset = @graph.ControlUpdate(values.length() + 1)
@@ -556,7 +528,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       onset.set(template.slot(entry.0).unwrap(), entry.1)
     }
     onset.set(template.slot(Gate).unwrap(), 1.0)
-    let lone = @graph.AudioPatch::compile(template, ctx)
+    let lone = @graph.AudioPatch(template, ctx)
     guard lone.restart(onset) is Applied else { return false }
     lones.push(lone)
     handles.push(start.handle())
@@ -570,9 +542,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     if gen.next(2) == 0 {
       let voice = gen.next(voices)
       let gain = loud_gain(gen)
-      guard pool.apply_voice_control(handles[voice], Gain, gain) is None else {
-        return false
-      }
+      guard pool.set(handles[voice], Gain, gain) is None else { return false }
       gains[voice] = gain
     }
     let with_send = gen.next(2) == 0
@@ -633,29 +603,29 @@ test "prop: a voice pool hands back its voices' raw mix with every non-finite sa
 }
 
 ///|
-/// Notes reuse a `NoteStart`, so a fresh one holds a handle rather than
+/// Notes reuse a `StartedNote`, so a fresh one holds a handle rather than
 /// `None`: a `VoiceHandle?` (an `Int64` inside) is boxed on wasm-gc, and
 /// writing `Some` on every accepted note made `voice_onsets` construct one
 /// object per note (measured in #349 step 18).
 fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
   let gen = PoolGen(seed)
   let ctx = @dsp.DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=64)
-  let template = @graph.BoundTemplate::of(pool_graph(Saw, 0.002), [
-    @graph.ControlBinding::graph(
+  let template = pool_graph(Saw, 0.002).with_controls([
+    @graph.Binding::param(
       key=@control.Control::Note,
       node="osc",
       param=Frequency,
       unit=MidiToHz,
     ),
-    @graph.ControlBinding::gate(key=@control.Control::Gate, node="env"),
+    @graph.Binding::gate(key=@control.Control::Gate, node="env"),
   ])
   let pool = @voice.VoicePool(template, ctx, max_voices=1 + gen.next(4))
-  let start = @voice.NoteStart()
-  let unwritten = @voice.NoteStart().handle()
+  let start = @voice.StartedNote()
+  let unwritten = @voice.StartedNote().handle()
   for _ in 0..<gen.next(12) {
-    guard pool.note_on(
+    guard pool.start_note(
         Map::from_array([(@control.Control::Note, gen.between(40.0, 80.0))]),
-        start,
+        into=start,
       )
       is None else {
       return false
@@ -663,7 +633,7 @@ fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
   }
   pool.voice_state(unwritten) is Idle &&
   pool.note_off(unwritten) is Some(_) &&
-  pool.kill(unwritten) is Some(_)
+  pool.stop_now(unwritten) is Some(_)
 }
 
 ///|

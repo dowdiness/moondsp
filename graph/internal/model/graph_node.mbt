@@ -1,9 +1,9 @@
 ///|
-/// Every `GraphParam`, in declaration order.
-pub let all_graph_params : FixedArray[GraphParam] = [
+/// Every `NodeParam`, in declaration order.
+pub let all_graph_params : FixedArray[NodeParam] = [
   Value,
   Frequency,
-  Amount,
+  Gain,
   Position,
   Threshold,
   Cutoff,
@@ -14,7 +14,7 @@ pub let all_graph_params : FixedArray[GraphParam] = [
   Decay,
   Sustain,
   Release,
-  Number,
+  Sample,
   Pitch,
   Speed,
   Begin,
@@ -160,7 +160,7 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
 pub extend DspNode with Eq::{not_equal, equal}
 
 ///|
-pub fn[I] DspNode::kind(self : DspNode[I]) -> DspNodeKind {
+pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
   match self {
     Constant(_) => Constant
     Oscillator(_) | OscillatorFrom(_) => Oscillator
@@ -431,7 +431,7 @@ pub extend ParamDomain with @moonbitlang/core/debug.Debug::{to_repr}
 ///|
 /// The value of `node`'s `param`, or `None` when the node has no such
 /// parameter.
-pub fn[I] param_value(node : DspNode[I], param : GraphParam) -> Double? {
+pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
   match (node, param) {
     (Constant(value~), Value) => Some(value)
     (Oscillator(frequency~, ..), Frequency) => Some(frequency)
@@ -443,10 +443,10 @@ pub fn[I] param_value(node : DspNode[I], param : GraphParam) -> Double? {
     (Biquad(q~, ..), Q) => Some(q)
     (Delay(delay_time~, ..), DelayTime) => Some(delay_time)
     (Delay(feedback~, ..), Feedback) => Some(feedback)
-    (Gain(amount~, ..), Amount) => Some(amount)
+    (Gain(amount~, ..), Gain) => Some(amount)
     (Clip(threshold~, ..), Threshold) => Some(threshold)
     (Pan(position~, ..), Position) => Some(position)
-    (SamplePlayer(number~, ..), Number) => Some(number)
+    (SamplePlayer(number~, ..), Sample) => Some(number)
     (SamplePlayer(pitch~, ..), Pitch) => Some(pitch)
     (SamplePlayer(speed~, ..), Speed) => Some(speed)
     (SamplePlayer(begin~, ..), Begin) => Some(begin)
@@ -459,7 +459,7 @@ pub fn[I] param_value(node : DspNode[I], param : GraphParam) -> Double? {
 /// `node` with `param`, a parameter it has, set to `value`.
 pub fn[I] with_param(
   node : DspNode[I],
-  param : GraphParam,
+  param : NodeParam,
   value : Double,
 ) -> DspNode[I] {
   match (node, param) {
@@ -482,11 +482,10 @@ pub fn[I] with_param(
       Delay(input~, max_delay~, delay_time=value, feedback~)
     (Delay(input~, max_delay~, delay_time~, ..), Feedback) =>
       Delay(input~, max_delay~, delay_time~, feedback=value)
-    (Gain(input~, envelope~, ..), Amount) =>
-      Gain(input~, envelope~, amount=value)
+    (Gain(input~, envelope~, ..), Gain) => Gain(input~, envelope~, amount=value)
     (Clip(input~, ..), Threshold) => Clip(input~, threshold=value)
     (Pan(input~, ..), Position) => Pan(input~, position=value)
-    (SamplePlayer(pitch~, speed~, begin~, end~, ..), Number) =>
+    (SamplePlayer(pitch~, speed~, begin~, end~, ..), Sample) =>
       SamplePlayer(number=value, pitch~, speed~, begin~, end~)
     (SamplePlayer(number~, speed~, begin~, end~, ..), Pitch) =>
       SamplePlayer(number~, pitch=value, speed~, begin~, end~)
@@ -502,13 +501,13 @@ pub fn[I] with_param(
 
 ///|
 /// The domain of `node`'s `param`, or `None` when the param is not settable.
-pub fn[I] param_domain(node : DspNode[I], param : GraphParam) -> ParamDomain? {
+pub fn[I] param_domain(node : DspNode[I], param : NodeParam) -> ParamDomain? {
   guard param_value(node, param) is Some(_) else { return None }
   Some(
     match param {
       Value | Frequency | Pitch | Speed => Finite
-      Amount => FiniteSignal
-      Number => ParamDomain::SampleNumber
+      Gain => FiniteSignal
+      Sample => ParamDomain::SampleNumber
       Begin | End => ParamDomain::SliceFraction
       Position => PanPosition
       Attack | Decay | Release => NonNegative
@@ -528,7 +527,7 @@ pub fn[I] param_domain(node : DspNode[I], param : GraphParam) -> ParamDomain? {
 ///|
 /// The first of `node`'s settable parameters outside its domain at every
 /// sample rate, with its value.
-pub fn[I] invalid_param(node : DspNode[I]) -> (GraphParam, Double)? {
+pub fn[I] invalid_param(node : DspNode[I]) -> (NodeParam, Double)? {
   for param in all_graph_params {
     guard param_domain(node, param) is Some(domain) &&
       param_value(node, param) is Some(value) else {
@@ -598,7 +597,7 @@ pub fn ParamDomain::contains(
 pub(all) struct ParamTarget {
   live : Int32
   name : String
-  param : GraphParam
+  param : NodeParam
   domain : ParamDomain
 }
 

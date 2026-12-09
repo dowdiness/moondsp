@@ -1,9 +1,9 @@
 ///|
 test "replay: Constant+Mul through Eval" {
-  let document = @moondsp.GraphDocument::of([
-    ("left", @moondsp.DspNode::constant(3.0)),
-    ("right", @moondsp.DspNode::constant(4.0)),
-    ("product", @moondsp.DspNode::mul("left", "right")),
+  let document = @moondsp.Patch([
+    ("left", @moondsp.Node::constant(3.0)),
+    ("right", @moondsp.Node::constant(4.0)),
+    ("product", @moondsp.Node::mul("left", "right")),
   ])
   let result : Eval = @moondsp.replay(document, root="product").unwrap()
   @debug.assert_eq(result.value, 12.0)
@@ -11,11 +11,11 @@ test "replay: Constant+Mul through Eval" {
 
 ///|
 test "replay: Gain+Clip+Output through Eval" {
-  let document = @moondsp.GraphDocument::of([
-    ("source", @moondsp.DspNode::constant(5.0)),
-    ("gain", @moondsp.DspNode::gain("source", 0.5)),
-    ("clip", @moondsp.DspNode::clip("gain", 2.0)),
-    ("out", @moondsp.DspNode::output("clip")),
+  let document = @moondsp.Patch([
+    ("source", @moondsp.Node::constant(5.0)),
+    ("gain", @moondsp.Node::gain("source", 0.5)),
+    ("clip", @moondsp.Node::clip("gain", 2.0)),
+    ("out", @moondsp.Node::output("clip")),
   ])
   let result : Eval = @moondsp.replay(document, root="out").unwrap()
   // 5.0 * 0.5 = 2.5, clipped to 2.0
@@ -27,17 +27,17 @@ test "replay: tagless -> GraphBuilder -> replay roundtrip" {
   let a : @moondsp.GraphBuilder = @moondsp.ArithSym::constant(3.0)
   let b : @moondsp.GraphBuilder = @moondsp.ArithSym::constant(4.0)
   let product : @moondsp.GraphBuilder = @moondsp.ArithSym::mul(a, b)
-  let result : Eval = @moondsp.replay(product.document(), root="n2").unwrap()
+  let result : Eval = @moondsp.replay(product.patch(), root="n2").unwrap()
   @debug.assert_eq(result.value, 12.0)
 }
 
 ///|
 test "replay: the named root, not the last entry" {
-  let document = @moondsp.GraphDocument::of([
-    ("left", @moondsp.DspNode::constant(3.0)),
-    ("right", @moondsp.DspNode::constant(4.0)),
-    ("product", @moondsp.DspNode::mix("left", "right")),
-    ("unused", @moondsp.DspNode::constant(9.0)),
+  let document = @moondsp.Patch([
+    ("left", @moondsp.Node::constant(3.0)),
+    ("right", @moondsp.Node::constant(4.0)),
+    ("product", @moondsp.Node::mix("left", "right")),
+    ("unused", @moondsp.Node::constant(9.0)),
   ])
   let result : Eval = @moondsp.replay(document, root="product").unwrap()
   @debug.assert_eq(result.value, 7.0)

@@ -180,27 +180,20 @@ fn ensure_compiled_graph(sample_rate : Double, block_size : Int32) -> Bool {
       return false
     }
   }
-  let document = try! @moondsp.GraphDocument::of([
+  let document = try! @moondsp.Patch([
     (
       "constant",
-      @moondsp.DspNode::constant(BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT),
+      @moondsp.Node::constant(BROWSER_TEST_FEEDBACK_DEFAULT_CONSTANT),
     ),
-    ("mix", @moondsp.DspNode::mix("constant", "clip")),
-    ("gain", @moondsp.DspNode::gain("mix", BROWSER_TEST_FEEDBACK_DEFAULT_GAIN)),
-    (
-      "clip",
-      @moondsp.DspNode::clip("gain", BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD),
-    ),
-    ("out", @moondsp.DspNode::output("clip")),
+    ("mix", @moondsp.Node::mix("constant", "clip")),
+    ("gain", @moondsp.Node::gain("mix", BROWSER_TEST_FEEDBACK_DEFAULT_GAIN)),
+    ("clip", @moondsp.Node::clip("gain", BROWSER_TEST_FEEDBACK_CLIP_THRESHOLD)),
+    ("out", @moondsp.Node::output("clip")),
   ])
-  let graph = @moondsp.AudioPatch::compile(
-    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(document), [
-      @moondsp.ControlBinding::graph(
-        key="constant",
-        node="constant",
-        param=Value,
-      ),
-      @moondsp.ControlBinding::graph(key="gain", node="gain", param=Amount),
+  let graph = @moondsp.AudioPatch(
+    document.with_controls([
+      @moondsp.Binding::param(key="constant", node="constant", param=Value),
+      @moondsp.Binding::param(key="gain", node="gain", param=Gain),
     ]),
     context,
     channels=Mono,
@@ -232,7 +225,7 @@ fn reset_compiled_graph() -> Unit {
 
 ///|
 /// Peak magnitude of one block from `[osc(Sine, 440Hz), adsr(0.005, 0.005, 0.5, 0.05),
-/// mul(0,1), output(2)]` with gate_on fired. Proves that `DspNode::mul` in a
+/// mul(0,1), output(2)]` with gate_on fired. Proves that `Node::mul` in a
 /// wasm-gc release build produces non-trivial audio — counter-evidence to the
 /// former "Mul wasm-gc bug" memory. Returns -1.0 if compile fails.
 #export_name("mul_adsr_peak")
@@ -243,24 +236,17 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   ) catch {
     _ => return -1.0
   }
-  let document = try! @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 440.0)),
+  let document = try! @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
     (
       "env",
-      @moondsp.DspNode::adsr(
-        attack=0.005,
-        decay=0.005,
-        sustain=0.5,
-        release=0.05,
-      ),
+      @moondsp.Node::adsr(attack=0.005, decay=0.005, sustain=0.5, release=0.05),
     ),
-    ("voice", @moondsp.DspNode::mul("osc", "env")),
-    ("out", @moondsp.DspNode::output("voice")),
+    ("voice", @moondsp.Node::mul("osc", "env")),
+    ("out", @moondsp.Node::output("voice")),
   ])
-  let graph = @moondsp.AudioPatch::compile(
-    @moondsp.BoundTemplate::of(@moondsp.AnalyzedGraph::analyze(document), [
-      @moondsp.ControlBinding::gate(key="env", node="env"),
-    ]),
+  let graph = @moondsp.AudioPatch(
+    document.with_controls([@moondsp.Binding::gate(key="env", node="env")]),
     ctx,
     channels=Mono,
   ) catch {

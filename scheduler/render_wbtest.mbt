@@ -5,15 +5,10 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     block_size=128,
   )
   let pool = @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(
-        @moondsp.GraphDocument::of([
-          ("constant", @moondsp.DspNode::constant(1.0)),
-          ("out", @moondsp.DspNode::output("constant")),
-        ]),
-      ),
-      [],
-    ),
+    @moondsp.Patch([
+      ("constant", @moondsp.Node::constant(1.0)),
+      ("out", @moondsp.Node::output("constant")),
+    ]).with_controls([]),
     ctx,
     max_voices=1,
   )
@@ -71,15 +66,10 @@ test "Finite song stops advancing clock after end and active notes finish" {
     block_size=128,
   )
   let pool = @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(
-      @moondsp.AnalyzedGraph::analyze(
-        @moondsp.GraphDocument::of([
-          ("constant", @moondsp.DspNode::constant(1.0)),
-          ("out", @moondsp.DspNode::output("constant")),
-        ]),
-      ),
-      [],
-    ),
+    @moondsp.Patch([
+      ("constant", @moondsp.Node::constant(1.0)),
+      ("out", @moondsp.Node::output("constant")),
+    ]).with_controls([]),
     ctx,
     max_voices=1,
   )

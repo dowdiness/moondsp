@@ -62,7 +62,7 @@ pub fn[K] AudioPatch::channels(self : AudioPatch[K]) -> Channels {
 /// feedback cycle, an input with the wrong channel count). Given `channels`,
 /// an output with another channel count is rejected; omitted, the output's
 /// channel count is inferred.
-pub fn[K] AudioPatch::compile(
+fn[K] AudioPatch::compile(
   template : BoundTemplate[K],
   context : DspContext,
   channels? : Channels,

@@ -2,9 +2,9 @@
 /// A topology edit of a `GraphDocument`, addressing entries by name.
 pub(all) enum PatchEdit {
   /// Add an entry at the end, wired by the node's own inputs.
-  Add(String, DspNode)
+  Add(String, Node)
   /// The named entry becomes this node, wired by its own inputs.
-  Replace(String, DspNode)
+  Replace(String, Node)
   /// Remove the entry; every input that read it reads its first input instead.
   Remove(String)
 }
@@ -21,7 +21,7 @@ pub(all) enum GraphTopologyEditError {
   DeletedNodeHasNoInput(String)
   /// The named node's parameter value lies outside its domain at every
   /// sample rate.
-  InvalidParamValue(String, GraphParam, Double)
+  InvalidParamValue(String, NodeParam, Double)
 }
 
 ///|
@@ -42,10 +42,10 @@ pub extend GraphTopologyEditError with Show::{to_string, output}
 /// Raise `Topology(index, InvalidParamValue(..))` when a parameter of
 /// `node`, named `name`, lies outside its domain.
 fn check_edit_params(
-  node : DspNode,
+  node : Node,
   name : String,
   index : Int32,
-) -> Unit raise GraphDocumentError {
+) -> Unit raise PatchError {
   if @model.invalid_param(node.node) is Some((param, value)) {
     raise Topology(index, InvalidParamValue(name, param, value))
   }
@@ -59,7 +59,7 @@ fn PatchEdit::apply_to(
   entries : Map[String, @model.DspNode[String]],
   retired : Map[String, Bool],
   index : Int32,
-) -> Unit raise GraphDocumentError {
+) -> Unit raise PatchError {
   match self {
     Add(name, node) => {
       guard is_node_name(name) else {

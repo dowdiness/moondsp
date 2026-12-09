@@ -1,8 +1,8 @@
 ///|
-let all_graph_params : Array[@graph.GraphParam] = [
+let all_graph_params : Array[@graph.NodeParam] = [
   Value,
   Frequency,
-  Amount,
+  Gain,
   Position,
   Threshold,
   Cutoff,
@@ -13,7 +13,7 @@ let all_graph_params : Array[@graph.GraphParam] = [
   Decay,
   Sustain,
   Release,
-  Number,
+  Sample,
   Pitch,
   Speed,
   Begin,
@@ -25,11 +25,11 @@ let all_graph_params : Array[@graph.GraphParam] = [
 /// (stereo), with the parameters it can set and a range to draw each from.
 /// `stereo` is whether the node's output is stereo.
 priv struct ParamCase {
-  kind : @graph.DspNodeKind
+  kind : @graph.NodeKind
   stereo : Bool
   gated : Bool
-  params : Array[(@graph.GraphParam, Double, Double)]
-  make : ((@graph.GraphParam) -> Double) -> @graph.DspNode
+  params : Array[(@graph.NodeParam, Double, Double)]
+  make : ((@graph.NodeParam) -> Double) -> @graph.Node
 }
 
 ///|
@@ -42,7 +42,7 @@ fn delay_case(input : String, stereo : Bool, max_delay : Double) -> ParamCase {
     gated: false,
     params: [(Feedback, -0.9, 0.9), (DelayTime, 0.0, max_delay)],
     make: v => {
-      @graph.DspNode::delay(
+      @graph.Node::delay(
         input~,
         max_delay~,
         delay=v(DelayTime),
@@ -69,15 +69,15 @@ fn keeping_cases(input : String, stereo : Bool) -> Array[ParamCase] {
       kind: Gain,
       stereo,
       gated: false,
-      params: [(Amount, -2.0, 2.0)],
-      make: v => @graph.DspNode::gain(input, v(Amount)),
+      params: [(Gain, -2.0, 2.0)],
+      make: v => @graph.Node::gain(input, v(Gain)),
     },
     {
       kind: Clip,
       stereo,
       gated: false,
       params: [(Threshold, 0.1, 2.0)],
-      make: v => @graph.DspNode::clip(input, v(Threshold)),
+      make: v => @graph.Node::clip(input, v(Threshold)),
     },
     {
       kind: Biquad,
@@ -85,12 +85,7 @@ fn keeping_cases(input : String, stereo : Bool) -> Array[ParamCase] {
       gated: false,
       params: [(Cutoff, 50.0, 10000.0), (Q, 0.3, 5.0)],
       make: v => {
-        @graph.DspNode::biquad(
-          input~,
-          mode=LowPass,
-          cutoff_hz=v(Cutoff),
-          q=v(Q),
-        )
+        @graph.Node::biquad(input~, mode=LowPass, cutoff_hz=v(Cutoff), q=v(Q))
       },
     },
     delay_case(input, stereo, 0.01),
@@ -105,40 +100,36 @@ fn param_cases() -> Array[ParamCase] {
       stereo: false,
       gated: false,
       params: [(Value, -2.0, 2.0)],
-      make: v => @graph.DspNode::constant(v(Value)),
+      make: v => @graph.Node::constant(v(Value)),
     },
     {
       kind: Oscillator,
       stereo: false,
       gated: false,
       params: [(Frequency, 20.0, 2000.0)],
-      make: v => @graph.DspNode::oscillator(Saw, v(Frequency)),
+      make: v => @graph.Node::oscillator(Saw, v(Frequency)),
     },
     {
       kind: Oscillator,
       stereo: false,
       gated: false,
       params: [],
-      make: _ => @graph.DspNode::oscillator_from("src", Sine),
+      make: _ => @graph.Node::oscillator_from("src", Sine),
     },
     {
       kind: Noise,
       stereo: false,
       gated: false,
       params: [],
-      make: _ => @graph.DspNode::noise(3),
+      make: _ => @graph.Node::noise(3),
     },
     {
       kind: Gain,
       stereo: false,
       gated: false,
-      params: [(Amount, -2.0, 2.0)],
+      params: [(Gain, -2.0, 2.0)],
       make: v => {
-        @graph.DspNode::envelope_gain(
-          input="src",
-          envelope="src",
-          amount=v(Amount),
-        )
+        @graph.Node::envelope_gain(input="src", envelope="src", amount=v(Gain))
       },
     },
     {
@@ -146,7 +137,7 @@ fn param_cases() -> Array[ParamCase] {
       stereo: true,
       gated: false,
       params: [(Position, -1.0, 1.0)],
-      make: v => @graph.DspNode::pan("src", v(Position)),
+      make: v => @graph.Node::pan("src", v(Position)),
     },
     {
       kind: Adsr,
@@ -159,7 +150,7 @@ fn param_cases() -> Array[ParamCase] {
         (Release, 0.0, 0.002),
       ],
       make: v => {
-        @graph.DspNode::adsr(
+        @graph.Node::adsr(
           attack=v(Attack),
           decay=v(Decay),
           sustain=v(Sustain),
@@ -172,15 +163,15 @@ fn param_cases() -> Array[ParamCase] {
       stereo: false,
       gated: false,
       params: [
-        (Number, 0.0, 1.0),
+        (Sample, 0.0, 1.0),
         (Pitch, 40.0, 80.0),
         (Speed, 0.5, 2.0),
         (Begin, 0.0, 0.5),
         (End, 0.5, 1.0),
       ],
       make: v => {
-        @graph.DspNode::sample_player(
-          number=v(Number),
+        @graph.Node::sample_player(
+          number=v(Sample),
           pitch=v(Pitch),
           speed=v(Speed),
           begin=v(Begin),
@@ -193,21 +184,21 @@ fn param_cases() -> Array[ParamCase] {
       stereo: false,
       gated: false,
       params: [],
-      make: _ => @graph.DspNode::mix("src", "src"),
+      make: _ => @graph.Node::mix("src", "src"),
     },
     {
       kind: Mul,
       stereo: false,
       gated: false,
       params: [],
-      make: _ => @graph.DspNode::mul("src", "src"),
+      make: _ => @graph.Node::mul("src", "src"),
     },
     {
       kind: StereoMixDown,
       stereo: false,
       gated: false,
       params: [],
-      make: _ => @graph.DspNode::stereo_mixdown("wide"),
+      make: _ => @graph.Node::stereo_mixdown("wide"),
     },
   ]
   cases.push_iter(keeping_cases("src", false).iter())
@@ -253,32 +244,32 @@ fn param_stereo(case : ParamCase, place : ParamPlace) -> Bool {
 fn param_document(
   case : ParamCase,
   place : ParamPlace,
-  value : (@graph.GraphParam) -> Double,
-) -> @graph.GraphDocument raise @graph.GraphDocumentError {
+  value : (@graph.NodeParam) -> Double,
+) -> @graph.Patch[Unit] raise @graph.PatchError {
   let source = if place.constant {
-    @graph.DspNode::constant(0.75)
+    @graph.Node::constant(0.75)
   } else {
-    @graph.DspNode::oscillator(Saw, 330.0)
+    @graph.Node::oscillator(Saw, 330.0)
   }
   let entries = if place.looped && !case.stereo {
     [
       ("osc", source),
-      ("src", @graph.DspNode::mix("osc", "fb")),
-      ("fb", @graph.DspNode::gain("node", 0.25)),
+      ("src", @graph.Node::mix("osc", "fb")),
+      ("fb", @graph.Node::gain("node", 0.25)),
     ]
   } else {
     [("src", source)]
   }
-  entries.push(("wide", @graph.DspNode::pan("src", 0.3)))
+  entries.push(("wide", @graph.Node::pan("src", 0.3)))
   entries.push(("node", (case.make)(value)))
   let last = if place.tailed {
     entries.push(
       (
         "tail",
         if case.stereo {
-          @graph.DspNode::stereo_mixdown("node")
+          @graph.Node::stereo_mixdown("node")
         } else {
-          @graph.DspNode::pan("node", -0.4)
+          @graph.Node::pan("node", -0.4)
         },
       ),
     )
@@ -286,8 +277,8 @@ fn param_document(
   } else {
     "node"
   }
-  entries.push(("out", @graph.DspNode::output(last)))
-  @graph.GraphDocument::of(entries)
+  entries.push(("out", @graph.Node::output(last)))
+  @graph.Patch(entries)
 }
 
 ///|
@@ -311,7 +302,7 @@ fn param_context() -> DspContext raise {
 /// `reset_runtime_state` when it has one.
 priv struct ParamRig {
   process : () -> Array[Double]
-  set : (@graph.GraphParam, Double) -> @graph.ControlStatus
+  set : (@graph.NodeParam, Double) -> @graph.ControlStatus
   last_rejection : () -> @graph.PatchRejection[Ctl]?
   gate : (Bool) -> Unit
   reset : (() -> Unit)?
@@ -321,7 +312,7 @@ priv struct ParamRig {
 fn param_rig(
   case : ParamCase,
   place : ParamPlace,
-  value : (@graph.GraphParam) -> Double,
+  value : (@graph.NodeParam) -> Double,
   through_control : Bool,
   controller : Bool,
   ctx : DspContext,
@@ -331,7 +322,7 @@ fn param_rig(
   let (rig, reset) : (GraphRig, (() -> Unit)?) = if controller {
     (controller_rig(document, ctl_bindings(document), stereo, 0, ctx).0, None)
   } else {
-    let dsp = @graph.AudioPatch::compile(
+    let dsp = @graph.AudioPatch(
       controlled(document),
       ctx,
       channels=rig_channels(stereo),
@@ -373,11 +364,11 @@ fn param_runs(rig : ParamRig, gated : Bool) -> Array[Double] {
 /// A value of `param` from `low` to `high`; a whole one for `Number`.
 fn ChannelsGen::param_between(
   self : ChannelsGen,
-  param : @graph.GraphParam,
+  param : @graph.NodeParam,
   low : Double,
   high : Double,
 ) -> Double {
-  if param is Number {
+  if param is Sample {
     let least = low.to_int()
     (least + self.next(high.to_int() - least + 1)).to_double()
   } else {
@@ -386,11 +377,11 @@ fn ChannelsGen::param_between(
 }
 
 ///|
-fn param_default(case : ParamCase, param : @graph.GraphParam) -> Double {
+fn param_default(case : ParamCase, param : @graph.NodeParam) -> Double {
   for entry in case.params {
     if entry.0 == param {
       let middle = (entry.1 + entry.2) / 2.0
-      return if param is Number { middle.floor() } else { middle }
+      return if param is Sample { middle.floor() } else { middle }
     }
   }
   abort("no default")
@@ -400,9 +391,9 @@ fn param_default(case : ParamCase, param : @graph.GraphParam) -> Double {
 /// The case's defaults, with `value` for `param`.
 fn authored_with(
   case : ParamCase,
-  param : @graph.GraphParam,
+  param : @graph.NodeParam,
   value : Double,
-) -> (@graph.GraphParam) -> Double {
+) -> (@graph.NodeParam) -> Double {
   p => if p == param { value } else { param_default(case, p) }
 }
 
@@ -462,14 +453,12 @@ test "prop: setting a parameter at runtime sounds the same as authoring it" {
 fn only_listed_params_are_settable(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   for case in param_cases() {
-    let graph = @graph.AnalyzedGraph::analyze(
-      param_document(case, plain_place, p => param_default(case, p)),
-    )
+    let graph = param_document(case, plain_place, p => param_default(case, p))
     for param in all_graph_params {
       let listed = case.params.iter().any(entry => entry.0 == param)
-      let bound : Result[_, @graph.ControlBindingError] = try
-        @graph.BoundTemplate::of(graph, [
-          @graph.ControlBinding::graph(key=gen.next(3), node="node", param~),
+      let bound : Result[_, @graph.PatchError] = try
+        graph.with_controls([
+          @graph.Binding::param(key=gen.next(3), node="node", param~),
         ])
       catch {
         error => Err(error)

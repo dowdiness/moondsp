@@ -8,48 +8,42 @@ fn transport_fixture(
     sample_rate=@moondsp.SampleRate(sample_rate),
     block_size=128,
   )
-  let template = @moondsp.AnalyzedGraph::analyze(
-    @moondsp.GraphDocument::of([
-      ("constant", @moondsp.DspNode::constant(1.0)),
-      (
-        "env",
-        @moondsp.DspNode::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0),
-      ),
-      (
-        "amp",
-        @moondsp.DspNode::envelope_gain(
-          input="constant",
-          envelope="env",
-          amount=1.0,
-        ),
-      ),
-      ("out", @moondsp.DspNode::output("amp")),
-    ]),
-  )
+  let template = @moondsp.Patch([
+    ("constant", @moondsp.Node::constant(1.0)),
+    (
+      "env",
+      @moondsp.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.0),
+    ),
+    (
+      "amp",
+      @moondsp.Node::envelope_gain(input="constant", envelope="env", amount=1.0),
+    ),
+    ("out", @moondsp.Node::output("amp")),
+  ])
   let pool = @moondsp.VoicePool(
-    @moondsp.BoundTemplate::of(template, [
+    template.with_controls([
       @moondsp.VoiceParam::Pan.binding(@moondsp.Control::Pan),
-      @moondsp.ControlBinding::graph(
+      @moondsp.Binding::param(
         key=Attack,
         node="env",
-        param=@moondsp.GraphParam::Attack,
+        param=@moondsp.NodeParam::Attack,
       ),
-      @moondsp.ControlBinding::graph(
+      @moondsp.Binding::param(
         key=Decay,
         node="env",
-        param=@moondsp.GraphParam::Decay,
+        param=@moondsp.NodeParam::Decay,
       ),
-      @moondsp.ControlBinding::graph(
+      @moondsp.Binding::param(
         key=Sustain,
         node="env",
-        param=@moondsp.GraphParam::Sustain,
+        param=@moondsp.NodeParam::Sustain,
       ),
-      @moondsp.ControlBinding::graph(
+      @moondsp.Binding::param(
         key=Release,
         node="env",
-        param=@moondsp.GraphParam::Release,
+        param=@moondsp.NodeParam::Release,
       ),
-      @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+      @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
     ]),
     ctx,
     max_voices=4,

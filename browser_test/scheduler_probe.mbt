@@ -46,32 +46,27 @@ let scheduler_probe_last_error : @ref.Ref[String] = Ref("")
 ///|
 fn scheduler_probe_synth_template(
   waveform : @moondsp.Waveform,
-) -> @moondsp.GraphDocument {
-  try! @moondsp.GraphDocument::of([
-    ("osc", @moondsp.DspNode::oscillator(waveform, 440.0)),
+) -> @moondsp.Patch[Unit] {
+  try! @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(waveform, 440.0)),
     (
       "env",
-      @moondsp.DspNode::adsr(
-        attack=0.002,
-        decay=0.8,
-        sustain=0.08,
-        release=0.02,
-      ),
+      @moondsp.Node::adsr(attack=0.002, decay=0.8, sustain=0.08, release=0.02),
     ),
     (
       "voice",
-      @moondsp.DspNode::envelope_gain(input="osc", envelope="env", amount=0.5),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=0.5),
     ),
     (
       "filter",
-      @moondsp.DspNode::biquad(
+      @moondsp.Node::biquad(
         input="voice",
         mode=@moondsp.BiquadMode::LowPass,
         cutoff_hz=8000.0,
         q=0.707,
       ),
     ),
-    ("out", @moondsp.DspNode::output("filter")),
+    ("out", @moondsp.Node::output("filter")),
   ])
 }
 
@@ -106,17 +101,14 @@ fn init_scheduler_probe_graph_with_waveform(
     }
   }
   let bindings = [
-    @moondsp.ControlBinding::graph(
+    @moondsp.Binding::param(
       key=@moondsp.Control::Note,
       node="osc",
-      param=@moondsp.GraphParam::Frequency,
+      param=@moondsp.NodeParam::Frequency,
     ),
-    @moondsp.ControlBinding::gate(key=@moondsp.Control::Gate, node="env"),
+    @moondsp.Binding::gate(key=@moondsp.Control::Gate, node="env"),
   ]
-  let bound = @moondsp.BoundTemplate::of(
-    @moondsp.AnalyzedGraph::analyze(scheduler_probe_synth_template(waveform)),
-    bindings,
-  ) catch {
+  let bound = scheduler_probe_synth_template(waveform).with_controls(bindings) catch {
     _ => {
       reset_scheduler_probe_graph()
       return false
@@ -247,10 +239,10 @@ fn scheduler_probe_start_notes(
   if scheduler_probe_voices_started.val {
     return true
   }
-  let handle = @moondsp.NoteStart()
+  let handle = @moondsp.StartedNote()
   for freq in notes {
     let controls : Map[@moondsp.Control, Double] = Map([(Note, freq)])
-    if runtime.pool.note_on(controls, handle) is Some(_) {
+    if runtime.pool.start_note(controls, into=handle) is Some(_) {
       scheduler_probe_last_error.val = "browser_test scheduler comparison note_on failed"
       return false
     }

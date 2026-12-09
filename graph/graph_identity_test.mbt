@@ -1,13 +1,12 @@
 ///|
 test "GraphDocument rejects duplicate names" {
   try
-    @graph.GraphDocument::of([
-      ("dup", @graph.DspNode::constant(1.0)),
-      ("dup", @graph.DspNode::output("dup")),
+    @graph.Patch([
+      ("dup", @graph.Node::constant(1.0)),
+      ("dup", @graph.Node::output("dup")),
     ])
   catch {
-    @graph.GraphDocumentError::DuplicateNodeId(value) =>
-      inspect(value, content="dup")
+    @graph.PatchError::DuplicateNodeId(value) => inspect(value, content="dup")
     _ => fail("expected duplicate node id error")
   } noraise {
     _ => fail("expected duplicate node id error")
@@ -16,14 +15,14 @@ test "GraphDocument rejects duplicate names" {
 
 ///|
 test "an insert of an invalid name reports its edit's index" {
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(1.0)),
-    ("out", @graph.DspNode::output("src")),
+  let document = @graph.Patch([
+    ("src", @graph.Node::constant(1.0)),
+    ("out", @graph.Node::output("src")),
   ])
   let refused = try
     document.edit([
-      Add("extra", @graph.DspNode::constant(0.5)),
-      Add("", @graph.DspNode::constant(0.5)),
+      Add("extra", @graph.Node::constant(0.5)),
+      Add("", @graph.Node::constant(0.5)),
     ])
   catch {
     error => Some(error)
@@ -32,18 +31,18 @@ test "an insert of an invalid name reports its edit's index" {
   }
   @debug.assert_eq(
     refused,
-    Some(@graph.GraphDocumentError::Topology(1, InvalidNodeId(""))),
+    Some(@graph.PatchError::Topology(1, InvalidNodeId(""))),
   )
 }
 
 ///|
 test "an edit of an out-of-range parameter reports its edit's index" {
-  let document = @graph.GraphDocument::of([
-    ("src", @graph.DspNode::constant(1.0)),
-    ("out", @graph.DspNode::output("src")),
+  let document = @graph.Patch([
+    ("src", @graph.Node::constant(1.0)),
+    ("out", @graph.Node::output("src")),
   ])
   let infinite = 1.0 / 0.0
-  let gain = @graph.DspNode::gain("src", infinite)
+  let gain = @graph.Node::gain("src", infinite)
   for
     name, edit in Iter2(
       [
@@ -52,7 +51,7 @@ test "an edit of an out-of-range parameter reports its edit's index" {
       ].iter(),
     ) {
     let refused = try
-      document.edit([Add("first", @graph.DspNode::constant(0.5)), edit])
+      document.edit([Add("first", @graph.Node::constant(0.5)), edit])
     catch {
       error => Some(error)
     } noraise {
@@ -61,10 +60,7 @@ test "an edit of an out-of-range parameter reports its edit's index" {
     @debug.assert_eq(
       refused,
       Some(
-        @graph.GraphDocumentError::Topology(
-          1,
-          InvalidParamValue(name, Amount, infinite),
-        ),
+        @graph.PatchError::Topology(1, InvalidParamValue(name, Gain, infinite)),
       ),
     )
   }
@@ -77,13 +73,13 @@ test "a delay whose maximum delay exceeds a delay line's capacity at the rate fa
     block_size=SMALL_BLOCK_SIZE,
   )
   for max_delay in [1.0e300, 1.0e6, 16777217.0 / STANDARD_SAMPLE_RATE] {
-    let document = @graph.GraphDocument::of([
-      ("src", @graph.DspNode::constant(1.0)),
-      ("echo", @graph.DspNode::delay(input="src", max_delay~, delay=0.0)),
-      ("out", @graph.DspNode::output("echo")),
+    let document = @graph.Patch([
+      ("src", @graph.Node::constant(1.0)),
+      ("echo", @graph.Node::delay(input="src", max_delay~, delay=0.0)),
+      ("out", @graph.Node::output("echo")),
     ])
-    let template = unbound(@graph.AnalyzedGraph::analyze(document))
-    let refused = try @graph.AudioPatch::compile(template, context) catch {
+    let template = unbound(document)
+    let refused = try @graph.AudioPatch(template, context) catch {
       error => Some(error)
     } noraise {
       _ => None
@@ -101,18 +97,13 @@ test "a delay whose maximum delay exceeds a delay line's capacity at the rate fa
     )
   }
   ignore(
-    @graph.AudioPatch::compile(
+    @graph.AudioPatch(
       unbound(
-        @graph.AnalyzedGraph::analyze(
-          @graph.GraphDocument::of([
-            ("src", @graph.DspNode::constant(1.0)),
-            (
-              "echo",
-              @graph.DspNode::delay(input="src", max_delay=1.0, delay=0.0),
-            ),
-            ("out", @graph.DspNode::output("echo")),
-          ]),
-        ),
+        @graph.Patch([
+          ("src", @graph.Node::constant(1.0)),
+          ("echo", @graph.Node::delay(input="src", max_delay=1.0, delay=0.0)),
+          ("out", @graph.Node::output("echo")),
+        ]),
       ),
       context,
     ),

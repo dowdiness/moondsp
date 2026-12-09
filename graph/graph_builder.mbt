@@ -35,11 +35,11 @@ fn finished_name(
 /// in a depth-first walk reading inputs in order, named `n0`, `n1`, ... in
 /// that order. Raises `InvalidParamValue` for a parameter outside its
 /// domain, as `GraphDocument::of` does.
-pub fn GraphBuilder::document(
+fn GraphBuilder::document(
   self : GraphBuilder,
-) -> GraphDocument raise GraphDocumentError {
+) -> GraphDocument raise PatchError {
   let finished : Array[GraphBuilder] = []
-  let entries : Array[(String, DspNode)] = []
+  let entries : Array[(String, Node)] = []
   let walk = [BuilderVisit(self)]
   while walk.last() is Some(visit) {
     if visit.next < visit.inputs.length() {
@@ -190,13 +190,13 @@ pub impl StereoSym for GraphBuilder with fn stereo_mixdown(a) -> GraphBuilder {
 /// named `root`, or when `root` reaches a node that reads a later entry (a
 /// feedback edge), a sample player, an oscillator with a phase input or an
 /// envelope gain, which the tagless API does not express.
-pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
-  document : GraphDocument,
+pub fn[K, T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
+  patch : Patch[K],
   root~ : String,
 ) -> T? {
   let results : Map[String, T?] = Map([])
   let read = (input : String) => results.get(input).bind(value => value)
-  for name, node in document.entries {
+  for name, node in patch.document.entries {
     let value : T? = match node {
       Constant(value~) => Some(@dsp.ArithSym::constant(value))
       OscillatorFrom(input~, waveform~, phase=None) =>
@@ -246,9 +246,10 @@ pub fn[T : ArithSym + DspSym + FilterSym + DelaySym + StereoSym] replay(
 }
 
 ///|
-/// `AnalyzedGraph::analyze(self.document())`.
-pub fn GraphBuilder::analyze(
-  self : GraphBuilder,
-) -> AnalyzedGraph raise GraphDocumentError {
-  AnalyzedGraph::analyze(self.document())
+/// Materialize this tagless builder into an immutable `Patch[Unit]`.
+pub fn GraphBuilder::patch(self : GraphBuilder) -> Patch[Unit] raise PatchError {
+  let document = self.document()
+  let analyzed = AnalyzedGraph::analyze(document)
+  let template = BoundTemplate::of(analyzed, [])
+  { document, template, }
 }

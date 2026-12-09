@@ -1,21 +1,21 @@
 ///|
 test "analyze: returns AnalyzedGraph with snapshot that survives caller mutation" {
   let document = GraphDocument::of([
-    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    ("out", DspNode::output("osc")),
+    ("osc", Node::oscillator(Waveform::Sine, 440.0)),
+    ("out", Node::output("osc")),
   ])
   let entries = document.entries()
   let ct = AnalyzedGraph::analyze(document)
-  entries[0] = ("osc", DspNode::constant(1.0))
-  assert_true(ct.raw().node_at(0).kind() is DspNodeKind::Oscillator)
+  entries[0] = ("osc", Node::constant(1.0))
+  assert_true(ct.raw().node_at(0).kind() is NodeKind::Oscillator)
 }
 
 ///|
 test "analyze: length matches input document length" {
   let document = GraphDocument::of([
-    ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-    ("gain", DspNode::gain("osc", 0.5)),
-    ("out", DspNode::output("gain")),
+    ("osc", Node::oscillator(Waveform::Sine, 440.0)),
+    ("gain", Node::gain("osc", 0.5)),
+    ("out", Node::output("gain")),
   ])
   let ct = AnalyzedGraph::analyze(document)
   @debug.assert_eq(ct.raw().length(), 3)
@@ -25,8 +25,8 @@ test "analyze: length matches input document length" {
 test "live_position: a surviving node has one" {
   let ct = AnalyzedGraph::analyze(
     GraphDocument::of([
-      ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-      ("out", DspNode::output("osc")),
+      ("osc", Node::oscillator(Waveform::Sine, 440.0)),
+      ("out", Node::output("osc")),
     ]),
   )
   assert_true(
@@ -41,10 +41,10 @@ test "live_position: a surviving node has one" {
 test "live_position: an eliminated node has none" {
   let ct = AnalyzedGraph::analyze(
     GraphDocument::of([
-      ("osc", DspNode::oscillator(Waveform::Sine, 440.0)),
-      ("env", DspNode::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
-      ("gain", DspNode::gain("osc", 0.3)),
-      ("out", DspNode::output("gain")),
+      ("osc", Node::oscillator(Waveform::Sine, 440.0)),
+      ("env", Node::adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)),
+      ("gain", Node::gain("osc", 0.3)),
+      ("out", Node::output("gain")),
     ]),
   )
   assert_true(ct.raw().live_position(ct.raw().position("env").unwrap()) is None)
@@ -63,10 +63,10 @@ test "live_position: an eliminated node has none" {
 /// B5: a live ADSR is listed.
 test "B5: adsr_nodes accounts for all authoring ADSRs" {
   let document = GraphDocument::of([
-    ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
-    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
-    ("amp", DspNode::envelope_gain(input="osc", envelope="env", amount=1.0)),
-    ("out", DspNode::output("amp")),
+    ("osc", Node::oscillator(@dsp.Waveform::Sine, 440.0)),
+    ("env", Node::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
+    ("amp", Node::envelope_gain(input="osc", envelope="env", amount=1.0)),
+    ("out", Node::output("amp")),
   ])
   let t = AnalyzedGraph::analyze(document)
   let live = t.adsr_nodes()
@@ -81,9 +81,9 @@ test "B5: adsr_nodes accounts for all authoring ADSRs" {
 /// B5: orphan ADSR excluded from adsr_nodes.
 test "B5: orphan ADSR is excluded from adsr_nodes" {
   let document = GraphDocument::of([
-    ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
-    ("env", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
-    ("out", DspNode::output("osc")),
+    ("osc", Node::oscillator(@dsp.Waveform::Sine, 440.0)),
+    ("env", Node::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
+    ("out", Node::output("osc")),
   ])
   let t = AnalyzedGraph::analyze(document)
   @debug.assert_eq(t.adsr_nodes().length(), 0)
@@ -93,16 +93,13 @@ test "B5: orphan ADSR is excluded from adsr_nodes" {
 /// B6: adsr_nodes lists each live ADSR once.
 test "B6: adsr_nodes lists each live ADSR once" {
   let document = GraphDocument::of([
-    ("env_a", DspNode::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
-    ("osc", DspNode::oscillator(@dsp.Waveform::Sine, 440.0)),
-    (
-      "env_b",
-      DspNode::adsr(attack=0.005, decay=0.025, sustain=0.7, release=0.05),
-    ),
-    ("amp_a", DspNode::envelope_gain(input="osc", envelope="env_a", amount=1.0)),
-    ("amp_b", DspNode::envelope_gain(input="osc", envelope="env_b", amount=1.0)),
-    ("mix", DspNode::mix("amp_a", "amp_b")),
-    ("out", DspNode::output("mix")),
+    ("env_a", Node::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
+    ("osc", Node::oscillator(@dsp.Waveform::Sine, 440.0)),
+    ("env_b", Node::adsr(attack=0.005, decay=0.025, sustain=0.7, release=0.05)),
+    ("amp_a", Node::envelope_gain(input="osc", envelope="env_a", amount=1.0)),
+    ("amp_b", Node::envelope_gain(input="osc", envelope="env_b", amount=1.0)),
+    ("mix", Node::mix("amp_a", "amp_b")),
+    ("out", Node::output("mix")),
   ])
   let live = AnalyzedGraph::analyze(document).adsr_nodes()
   let names = Array::makei(live.length(), i => live[i])
@@ -114,15 +111,15 @@ test "B6: adsr_nodes lists each live ADSR once" {
 test "AnalyzedGraph equality keeps authoring-only dead nodes visible" {
   let left = AnalyzedGraph::analyze(
     GraphDocument::of([
-      ("constant", DspNode::constant(1.0)),
-      ("out", DspNode::output("constant")),
+      ("constant", Node::constant(1.0)),
+      ("out", Node::output("constant")),
     ]),
   )
   let right = AnalyzedGraph::analyze(
     GraphDocument::of([
-      ("constant", DspNode::constant(1.0)),
-      ("dead", DspNode::constant(2.0)),
-      ("out", DspNode::output("constant")),
+      ("constant", Node::constant(1.0)),
+      ("dead", Node::constant(2.0)),
+      ("out", Node::output("constant")),
     ]),
   )
   assert_false(left == right)
