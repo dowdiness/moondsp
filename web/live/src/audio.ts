@@ -326,7 +326,7 @@ export class AudioEngine {
       analyser = new AnalyserNode(ctx, { fftSize: 1024, smoothingTimeConstant: 0 });
       gain.connect(ctx.destination);
       gain.connect(analyser);
-      const wasmModule = await abortable(() => loadWasmModule(this.wasmUrl), signal);
+      const wasmModule = await abortable(() => loadWasmModule(this.wasmUrl, signal), signal);
       // Onsets reach the page through shared memory, which needs cross-origin isolation.
       const onsets = this.options.enableOnsets !== false &&
         globalThis.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined"
