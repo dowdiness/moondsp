@@ -5,7 +5,7 @@ fn parse_then_tick(
   source_id : Int32,
   freq_hz : Double,
   sample_rate : @dsp.SampleRate,
-) -> Double {
+) -> Float {
   if source_id == 4 {
     return noise.tick_source(source_id=4, freq_hz=440.0)
   }

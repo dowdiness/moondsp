@@ -110,7 +110,7 @@ priv enum CrackleProbeStreamState {
     @moondsp.VoicePool,
     @moondsp.AudioBuffer,
     @moondsp.Oscillator,
-    Double,
+    Float,
   )
   StreamBrowserSynthShape(@moondsp.VoicePool, @moondsp.AudioBuffer)
 }
@@ -394,12 +394,7 @@ pub fn crackle_probe_stream_process() -> Bool {
             StreamDirect(route_id, waveform, step, output_osc, reference_osc) => {
               if route_id == 0 {
                 for i in 0..<block_size {
-                  output.set(
-                    i,
-                    Float::from_double(
-                      output_osc.tick_waveform(waveform~, step~),
-                    ),
-                  )
+                  output.set(i, output_osc.tick_waveform(waveform~, step~))
                 }
               } else {
                 output_osc.process_waveform(context~, output~, waveform~, step~)
@@ -653,10 +648,7 @@ fn crackle_probe_run_direct(
   for block in 0..<block_count {
     if route_id == 0 {
       for i in 0..<block_size {
-        output.set(
-          i,
-          Float::from_double(output_osc.tick_waveform(waveform~, step~)),
-        )
+        output.set(i, output_osc.tick_waveform(waveform~, step~))
       }
     } else {
       output_osc.process_waveform(context~, output~, waveform~, step~)
@@ -1035,10 +1027,10 @@ fn crackle_probe_copy_buffer(
 fn crackle_probe_scale_buffer(
   buffer : @moondsp.AudioBuffer,
   block_size : Int32,
-  gain : Double,
+  gain : Float,
 ) -> Unit {
   for i in 0..<block_size {
-    buffer.set(i, buffer.get(i) * Float::from_double(gain))
+    buffer.set(i, buffer.get(i) * gain)
   }
 }
 

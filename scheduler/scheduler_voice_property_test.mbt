@@ -321,8 +321,8 @@ fn pan_and_room_reach_the_voice(seed : Int32) -> Bool raise {
     assert_true(centred.render_block(centre_left, centre_right) is None)
     guard centre_left.any(sample => sample != 0.0) else { return false }
     for i in 0..<128 {
-      let dry_left = centre_left.get(i) * Float::from_double(left_scale)
-      let dry_right = centre_right.get(i) * Float::from_double(right_scale)
+      let dry_left = centre_left.get(i) * left_scale
+      let dry_right = centre_right.get(i) * right_scale
       guard close(left.get(i), dry_left) &&
         close(right.get(i), dry_right) &&
         send_left.get(i) == left.get(i) * Float::from_double(room) &&

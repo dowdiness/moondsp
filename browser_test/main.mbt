@@ -66,7 +66,7 @@ pub fn reset_phase() -> Unit {
 #export_name("tick")
 pub fn tick(freq_hz~ : Double) -> Double {
   match demo.val {
-    Some(source) => source.tick_source(source_id=0, freq_hz~)
+    Some(source) => source.tick_source(source_id=0, freq_hz~).to_double()
     None => 0.0
   }
 }
@@ -75,7 +75,7 @@ pub fn tick(freq_hz~ : Double) -> Double {
 #export_name("tick_source")
 pub fn tick_source(source_id~ : Int32, freq_hz~ : Double) -> Double {
   match demo.val {
-    Some(source) => source.tick_source(source_id~, freq_hz~)
+    Some(source) => source.tick_source(source_id~, freq_hz~).to_double()
     None => 0.0
   }
 }
@@ -272,13 +272,13 @@ pub fn mul_adsr_peak(sample_rate : Double, block_size : Int32) -> Double {
   ignore(graph.set("env", 1.0))
   graph.process(ctx)
   let buf = graph.left()
-  for i in 0..<block_size; best = 0.0 {
+  for i in 0..<block_size; best = (0.0 : Float) {
     let s = buf.get(i).abs()
-    if s > Float::from_double(best) {
-      continue s.to_double()
+    if s > best {
+      continue s
     }
     continue best
   } nobreak {
-    best
+    best.to_double()
   }
 }

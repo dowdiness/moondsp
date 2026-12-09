@@ -72,13 +72,13 @@ pub fn mb_engine_process(handle : Int32, frame_count : Int32) -> Int32 {
 
 ///|
 #export_name("mb_engine_left_sample")
-pub fn mb_engine_left_sample(handle : Int32, index : Int32) -> Double {
+pub fn mb_engine_left_sample(handle : Int32, index : Int32) -> Float {
   @host.engine_left_sample(handle, index)
 }
 
 ///|
 #export_name("mb_engine_right_sample")
-pub fn mb_engine_right_sample(handle : Int32, index : Int32) -> Double {
+pub fn mb_engine_right_sample(handle : Int32, index : Int32) -> Float {
   @host.engine_right_sample(handle, index)
 }
 

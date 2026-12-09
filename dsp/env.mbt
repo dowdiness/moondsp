@@ -150,7 +150,7 @@ pub fn Adsr::reset(self : Adsr) -> Unit {
 
 ///|
 /// Advance the envelope by one sample.
-pub fn Adsr::tick(self : Adsr) -> Double {
+pub fn Adsr::tick(self : Adsr) -> Float {
   // WHY bounded loop: zero-length stages (e.g. attack=0) advance to the next
   // stage without producing a sample. The loop re-evaluates until a non-zero
   // stage is reached. Bound of 4 = number of ADSR stages, guaranteeing termination.
@@ -205,7 +205,7 @@ pub fn Adsr::tick(self : Adsr) -> Double {
       }
     }
   }
-  self.level
+  Float::from_double(self.level)
 }
 
 ///|
@@ -221,7 +221,7 @@ pub fn Adsr::process(
   }
 
   for index = 0; index < sample_count; index = index + 1 {
-    output.set(index, Float::from_double(self.tick()))
+    output.set(index, self.tick())
   }
 
   for index = sample_count; index < output.length(); index = index + 1 {

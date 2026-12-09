@@ -8,17 +8,6 @@ const STEREO_DELAY_MAX_SAMPLES : Int64 = 1048576L
 const STEREO_DELAY_MAX_FEEDBACK : Double = 0.95
 
 ///|
-/// `value`, or 0 for a value too small to hear, so the delay state holds no
-/// denormals.
-fn delay_flush(value : Double) -> Double {
-  if value.abs() < 1.0e-30 {
-    0.0
-  } else {
-    value
-  }
-}
-
-///|
 /// Wet-only stereo echo delay backed by two preallocated circular delay lines.
 ///
 /// Delay length and feedback can be updated at audio rate without allocating.
@@ -162,25 +151,24 @@ pub fn StereoDelay::process_range(
     end = right_output.length()
   }
   for i in start..<end {
-    let raw_l = left_input.get(i).to_double()
-    let raw_r = right_input.get(i).to_double()
-    if !is_finite(raw_l) || !is_finite(raw_r) {
+    let raw_l = left_input.get(i)
+    let raw_r = right_input.get(i)
+    if !raw_l.is_finite() || !raw_r.is_finite() {
       self.reset()
       left_output.set(i, 0.0)
       right_output.set(i, 0.0)
       continue
     }
-    let in_l = delay_flush(raw_l)
-    let in_r = delay_flush(raw_r)
-    let out_l = delay_flush(self.left.tick(in_l))
-    let out_r = delay_flush(self.right.tick(in_r))
-    if !is_finite(out_l) || !is_finite(out_r) {
+    // DelayLine already flushes every history write.
+    let out_l = self.left.tick(delay_flush(raw_l))
+    let out_r = self.right.tick(delay_flush(raw_r))
+    if !out_l.is_finite() || !out_r.is_finite() {
       self.reset()
       left_output.set(i, 0.0)
       right_output.set(i, 0.0)
     } else {
-      left_output.set(i, Float::from_double(out_l))
-      right_output.set(i, Float::from_double(out_r))
+      left_output.set(i, out_l)
+      right_output.set(i, out_r)
     }
   }
 }

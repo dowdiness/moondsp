@@ -4,7 +4,7 @@
 /// Each input is the input's first lane; a node of `channels` reads and
 /// writes that many lanes from its input's and its own first lane.
 priv enum CompiledNode {
-  Constant(mut value~ : Double)
+  Constant(mut value~ : Float)
   Oscillator(
     mut step~ : @dsp.PhaseStep,
     waveform~ : @dsp.Waveform,
@@ -47,15 +47,9 @@ priv enum CompiledNode {
   EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
   Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32)
-  Clip(input~ : Int32, channels~ : Channels, mut threshold~ : Double)
+  Clip(input~ : Int32, channels~ : Channels, mut threshold~ : Float)
   Output(input~ : Int32, channels~ : Channels)
-  /// The gains derive from `position` once per block.
-  Pan(
-    input~ : Int32,
-    mut position~ : @dsp.PanPosition,
-    mut left_gain~ : Double,
-    mut right_gain~ : Double,
-  )
+  Pan(input~ : Int32, mut left_gain~ : Float, mut right_gain~ : Float)
   StereoMixDown(input~ : Int32)
 }
 
@@ -73,7 +67,7 @@ fn compile_node(
 ) -> CompiledNode {
   let width = channels.width()
   match node {
-    Constant(value~) => Constant(value~)
+    Constant(value~) => Constant(value=Float::from_double(value))
     OscillatorFrom(waveform~, phase~, ..) =>
       OscillatorFrom(
         input=lanes[0],
@@ -137,15 +131,17 @@ fn compile_node(
       Gain(input=lanes[0], channels~, amount=Float::from_double(amount))
     Mul(_) => Mul(left=lanes[0], right=lanes[1])
     Mix(_) => Mix(left=lanes[0], right=lanes[1])
-    Clip(threshold~, ..) => Clip(input=lanes[0], channels~, threshold~)
+    Clip(threshold~, ..) =>
+      Clip(input=lanes[0], channels~, threshold=Float::from_double(threshold))
     Output(_) => Output(input=lanes[0], channels~)
-    Pan(position~, ..) =>
+    Pan(position~, ..) => {
+      let pan = @dsp.PanPosition::or_abort(position)
       Pan(
         input=lanes[0],
-        position=@dsp.PanPosition::or_abort(position),
-        left_gain=0.0,
-        right_gain=0.0,
+        left_gain=@dsp.pan_left_gain(pan),
+        right_gain=@dsp.pan_right_gain(pan),
       )
+    }
     StereoMixDown(_) => StereoMixDown(input=lanes[0])
   }
 }
@@ -198,7 +194,7 @@ fn CompiledNode::assign(
   sample_rate : @dsp.SampleRate,
 ) -> Unit {
   match (self, param) {
-    (Constant(_) as node, Value) => node.value = value
+    (Constant(_) as node, Value) => node.value = Float::from_double(value)
     (Oscillator(_) as node, Frequency) =>
       node.step = @dsp.PhaseStep::or_abort(value, sample_rate)
     (SamplePlayer(_) as node, Number) =>
@@ -242,9 +238,12 @@ fn CompiledNode::assign(
     }
     (Gain(_) as node, Amount) => node.amount = Float::from_double(value)
     (EnvelopeGain(_) as node, Amount) => node.amount = Float::from_double(value)
-    (Clip(_) as node, Threshold) => node.threshold = value
-    (Pan(_) as node, Position) =>
-      node.position = @dsp.PanPosition::or_abort(value)
+    (Clip(_) as node, Threshold) => node.threshold = Float::from_double(value)
+    (Pan(_) as node, Position) => {
+      let pan = @dsp.PanPosition::or_abort(value)
+      node.left_gain = @dsp.pan_left_gain(pan)
+      node.right_gain = @dsp.pan_right_gain(pan)
+    }
     _ => abort("a parameter its node does not have")
   }
 }

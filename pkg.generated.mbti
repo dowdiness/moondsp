@@ -32,9 +32,9 @@ pub fn max_pulse_width() -> Double
 
 pub fn min_pulse_width() -> Double
 
-pub fn pan_left_gain(@dsp.PanPosition) -> Double
+pub fn pan_left_gain(@dsp.PanPosition) -> Float
 
-pub fn pan_right_gain(@dsp.PanPosition) -> Double
+pub fn pan_right_gain(@dsp.PanPosition) -> Float
 
 pub fn[T : @dsp.ArithSym] range(T, Double, Double) -> T
 

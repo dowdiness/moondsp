@@ -275,12 +275,10 @@ test "modulate a carrier's phase" {
   let carrier = @dsp.Oscillator()
   let step = (hz : Double) => @dsp.PhaseStep(hz, context.sample_rate())
   for i in 0..<64 {
-    let offset = Float::from_double(modulator.tick(step=step(440.0))) * 0.5
+    let offset = modulator.tick(step=step(440.0)) * 0.5
     assert_eq(
       compiled.left().get(i),
-      Float::from_double(
-        carrier.tick(step=step(220.0), phase_offset_turns=offset.to_double()),
-      ),
+      carrier.tick(step=step(220.0), phase_offset_turns=offset),
     )
   }
 }
@@ -325,7 +323,13 @@ test "replace a graph at a block boundary" {
   )
   let hot_swap = @graph.DspHotSwap::from_graph(old_graph)
 
-  assert_true((try hot_swap.queue_swap(replacement) catch { _ => false } noraise { _ => true }))
+  assert_true(
+    try hot_swap.queue_swap(replacement) catch {
+      _ => false
+    } noraise {
+      _ => true
+    },
+  )
   hot_swap.process(context)
 
   assert_true(hot_swap.left().all(sample => sample == 0.75))

@@ -172,7 +172,9 @@ test "prop: an envelope stays within 0 to 1 and a gate-on rises from its level" 
           _ =>
             for _ in 0U..<(op / 3U % 64U) {
               let value = env.tick()
-              guard value >= 0.0 && value <= 1.0 && value == env.level() else {
+              guard value >= 0.0 &&
+                value <= 1.0 &&
+                value == Float::from_double(env.level()) else {
                 return false
               }
               if rising_from is Some(level) {
@@ -180,11 +182,12 @@ test "prop: an envelope stays within 0 to 1 and a gate-on rises from its level" 
                 let expected = if attack_samples == 0.0 {
                   let fresh = make() catch { _ => return false }
                   fresh.gate_on()
-                  fresh.tick()
+                  ignore(fresh.tick())
+                  fresh.level()
                 } else {
                   (level + 1.0 / attack_samples).min(1.0)
                 }
-                guard value == expected else { return false }
+                guard env.level() == expected else { return false }
               }
             }
         }

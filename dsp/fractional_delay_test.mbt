@@ -57,7 +57,7 @@ test "fractional delay sub-sample impulse response between 0 and 1" {
 test "fractional delay zero delay is passthrough matching DelayLine" {
   let frac = fractional_delay_line(8, 0.0, feedback=0.5)
   let int_line = delay_line(8, 0, feedback=0.5)
-  for sample in [0.5, -0.75, 0.25, 1.0, 0.0] {
+  for sample in [0.5F, -0.75, 0.25, 1.0, 0.0] {
     assert_eq(frac.tick(sample), int_line.tick(sample))
   }
 }
@@ -68,20 +68,38 @@ test "fractional delay integer offsets match DelayLine for exactly representable
     let frac = fractional_delay_line(8, delay_len.to_double(), feedback=0.5)
     let int_line = delay_line(8, delay_len, feedback=0.5)
     for i in 0..<16 {
-      let input = if i % 7 == 0 { 1.0 } else if i % 5 == 0 { -0.5 } else { 0.0 }
+      let input : Float = if i % 7 == 0 {
+        1.0
+      } else if i % 5 == 0 {
+        -0.5
+      } else {
+        0.0
+      }
       assert_eq(frac.tick(input), int_line.tick(input))
     }
   }
 }
 
 ///|
-test "fractional delay rounds stored taps but not live input or interpolation" {
-  let delay = fractional_delay_line(2, 1.5)
-  let ulp = 1.0 / 8388608.0 // binary32 spacing at 1
-  let x = 1.0 + 1.25 * ulp
-  delay.write(1.0)
-  assert_eq(delay.tick_with_delay(x, 0.5), 1.0 + 0.625 * ulp)
-  assert_eq(delay.read(1.5), 1.0 + 0.5 * ulp)
+test "property: rounding the public tap before feedback loses a residual" {
+  @qc.quick_check_fn_error((seed : UInt32) => {
+    let ulp = 1.0F / 8388608.0
+    let lower = 1.0F +
+      Float::from_int((seed % 8192U).reinterpret_as_int()) * ulp
+    let upper = lower + ulp
+    let wide = (lower.to_double() + upper.to_double()) * 0.5
+    let rounded = Float::from_double(wide)
+    let input = rounded * -0.5
+    let early = input + rounded * 0.5
+    let late = Float::from_double(input.to_double() + wide * 0.5)
+    assert_not_eq(early, late)
+    let delay = fractional_delay_line(2, 1.5, feedback=0.5)
+    delay.write(lower)
+    delay.write(upper)
+    assert_eq(delay.read(1.5), rounded)
+    assert_eq(delay.tick(input), rounded)
+    assert_eq(delay.read(1.0), late)
+  })
 }
 
 ///|
@@ -90,13 +108,13 @@ test "fractional delay preserves sub-ULP changes in tap position and feedback" {
   let taps = fractional_delay_line(2, 1.0)
   taps.write(1.0)
   taps.write(0.0)
-  assert_eq(taps.read(1.0 + offset), offset)
+  assert_eq(taps.read(1.0 + offset).to_double(), offset)
 
   let residual = offset / 2.0
   let echo = fractional_delay_line(1, 1.0, feedback=0.5 + residual)
   echo.write(1.0)
   ignore(echo.tick(-0.5))
-  assert_eq(echo.read(1.0), residual)
+  assert_eq(echo.read(1.0).to_double(), residual)
 }
 
 ///|
@@ -160,7 +178,7 @@ test "fractional delay wraparound across buffer boundary" {
 test "fractional delay reset silences stale samples across interpolation boundary" {
   let delay = fractional_delay_line(4, 1.5, feedback=0.8)
   // Fill and wrap with large values so every physical slot is non-zero.
-  for v in [10.0, 20.0, 30.0, 40.0, 50.0, 60.0] {
+  for v in [10.0F, 20.0, 30.0, 40.0, 50.0, 60.0] {
     ignore(delay.tick(v))
   }
   delay.reset()
@@ -264,15 +282,15 @@ test "fractional delay continuous modulation is smooth without integer-step glit
   let frac = fractional_delay_line(512, 120.0)
   let int_line = delay_line(512, 120)
 
-  let mut prev_frac = 0.0
-  let mut prev_int = 0.0
-  let mut max_frac_delta = 0.0
-  let mut max_int_delta = 0.0
+  let mut prev_frac = 0.0F
+  let mut prev_int = 0.0F
+  let mut max_frac_delta = 0.0F
+  let mut max_int_delta = 0.0F
 
   // Warm up so both lines are filled with the sine tone.
   for i in 0..<2048 {
     let x = osc.tick(step=tone_step)
-    let mod_delay = 120.0 + 40.0 * lfo.tick(step=lfo_step)
+    let mod_delay = 120.0 + 40.0 * lfo.tick(step=lfo_step).to_double()
     let y_frac = frac.tick_with_delay(x, mod_delay)
     int_line.set_delay_samples(
       @dsp.DelaySamples::or_abort(mod_delay.floor().to_int(), capacity=512),
@@ -303,12 +321,12 @@ test "fractional delay bounded feedback remains finite and decays" {
   for fb in [0.99, -0.99, 0.5] {
     for d in [0.5, 1.5, 4.75] {
       let delay = fractional_delay_line(16, d, feedback=fb)
-      let mut peak = 0.0
-      let mut tail_peak = 0.0
+      let mut peak = 0.0F
+      let mut tail_peak = 0.0F
       for i in 0..<4000 {
-        let input = if i == 0 { 1.0 } else { 0.0 }
+        let input : Float = if i == 0 { 1.0 } else { 0.0 }
         let out = delay.tick(input)
-        assert_true(@dsp.is_finite(out))
+        assert_true(out.is_finite())
         let a = out.abs()
         if a > peak {
           peak = a
@@ -361,7 +379,7 @@ test "fractional delay process and process_modulated respect effective sample co
 test "fractional delay copy_state_from preserves destination settings and storage isolation" {
   let old = fractional_delay_line(8, 1.0)
   let next = fractional_delay_line(8, 2.5, feedback=0.5)
-  for sample in [1.0, 2.0, 3.0, 4.0] {
+  for sample in [1.0F, 2.0, 3.0, 4.0] {
     old.write(sample)
   }
   assert_true(next.copy_state_from(old))
@@ -486,7 +504,7 @@ test "property: integer offsets match DelayLine across feedback and reset for au
       raw_samples.length()
     }
     for i in 0..<limit {
-      let x = (raw_samples[i] % 1000).to_double() / 1000.0
+      let x = Float::from_int(raw_samples[i] % 1000) / 1000.0
       let y_int = int_line.tick(x)
       let y_frac = frac_line.tick(x)
       if y_int != physical_reference_tick(int_ref, x) || y_frac != y_int {
@@ -522,13 +540,13 @@ test "property: fractional delay matches unbounded physical reference across wra
         actual.reset()
         reference.history = []
       } else {
-        let x = (raw_x % 1000).to_double() / 1000.0
+        let x = Float::from_int(raw_x % 1000) / 1000.0
         // Span from 0.0 up to capacity + 0.5 to exercise sub-sample, interior, and clamp.
         let d = (raw_d % (capacity * 8 + 5).reinterpret_as_uint()).to_double() /
           8.0
         let y_actual = actual.tick_with_delay(x, d)
-        let y_ref = physical_fractional_tick(reference, x, d)
-        if (y_actual - y_ref).abs() >= 1.0e-11 {
+        let y_ref = physical_fractional_tick(reference, x.to_double(), d)
+        if y_actual != Float::from_double(y_ref) {
           return false
         }
         // Also verify standalone read at another tap without advancing write state.
@@ -536,7 +554,7 @@ test "property: fractional delay matches unbounded physical reference across wra
           4.0
         let r_actual = actual.read(tap)
         let r_ref = physical_fractional_read(reference, tap)
-        if (r_actual - r_ref).abs() >= 1.0e-11 {
+        if r_actual != Float::from_double(r_ref) {
           return false
         }
       }
@@ -557,11 +575,11 @@ test "property: arbitrary delay modulation and NaN/Inf always yield finite outpu
     let limit = if pairs.length() > 48 { 48 } else { pairs.length() }
     for i in 0..<limit {
       let (raw_x, raw_d_bits) = pairs[i]
-      let x = (raw_x % 1000).to_double() / 1000.0
+      let x = Float::from_int(raw_x % 1000) / 1000.0
       let d = raw_d_bits.reinterpret_as_double()
       let y = line.tick_with_delay(x, d)
       let r = line.read(d)
-      if !@dsp.is_finite(y) || !@dsp.is_finite(r) {
+      if !y.is_finite() || !r.is_finite() {
         return false
       }
     }
@@ -571,9 +589,9 @@ test "property: arbitrary delay modulation and NaN/Inf always yield finite outpu
 
 ///|
 test "fractional delay guards against NaN/Inf feedback poisoning and extreme interpolation overflow" {
-  let nan = 0.0 / 0.0
-  let pos_inf = 1.0 / 0.0
-  let neg_inf = -1.0 / 0.0
+  let nan = 0.0F / 0.0
+  let pos_inf = 1.0F / 0.0
+  let neg_inf = -1.0F / 0.0
 
   // Direct write sanitizes non-finite values so subsequent reads stay finite.
   let direct = fractional_delay_line(4, 1.5, feedback=0.9)
@@ -587,30 +605,23 @@ test "fractional delay guards against NaN/Inf feedback poisoning and extreme int
 
   // Non-finite input in tick_with_delay across all delay regimes must not poison feedback.
   for poison in [nan, pos_inf, neg_inf] {
-    for d in [0.0, 0.5, 1.5, nan] {
+    for d in [0.0, 0.5, 1.5, @double.not_a_number] {
       let line = fractional_delay_line(4, 1.5, feedback=0.9)
       ignore(line.tick_with_delay(0.5, 1.5))
       ignore(line.tick_with_delay(poison, d))
       for _ in 0..<16 {
         let y = line.tick_with_delay(0.0, 1.5)
-        assert_true(@dsp.is_finite(y))
+        assert_true(y.is_finite())
       }
-      assert_true(@dsp.is_finite(line.read(1.5)))
+      assert_true(line.read(1.5).is_finite())
     }
   }
 
-  // Inputs outside the binary32 range cannot poison history.
+  // Finite binary32 endpoints have a finite sub-sample interpolation even
+  // when their difference cannot be represented in binary32.
   let huge = fractional_delay_line(4, 1.5, feedback=0.9)
-  huge.write(1.0e308)
-  huge.write(-1.0e308)
-  assert_eq(huge.read(1.0), 0.0)
-  assert_eq(huge.read(2.0), 0.0)
-  assert_true(@dsp.is_finite(huge.read(1.5)))
-  for _ in 0..<16 {
-    let y = huge.tick_with_delay(1.0e308, 1.5)
-    assert_true(@dsp.is_finite(y))
-  }
-  assert_true(@dsp.is_finite(huge.tick_with_delay(-1.0e308, 0.5)))
+  huge.write(3.4e38)
+  assert_eq(huge.tick_with_delay(-3.4e38, 0.5), 0.0)
 }
 
 ///|
@@ -622,7 +633,7 @@ test "fractional delay widens large finite taps and sanitizes overflowing feedba
   assert_eq(line.read(1.5), 0.0)
 
   line.write(3.0e38)
-  assert_eq(line.tick(3.0e38), Float::from_double(3.0e38).to_double())
+  assert_eq(line.tick(3.0e38), 3.0e38)
   // Only the feedback sum overflows; zero the new slot, not the output.
   assert_eq(line.read(1.0), 0.0)
 }
@@ -631,7 +642,7 @@ test "fractional delay widens large finite taps and sanitizes overflowing feedba
 test "fractional delay copy_state_from preserves reset valid-history state" {
   let source = fractional_delay_line(4, 1.5, feedback=0.5)
   let dest = fractional_delay_line(4, 2.5, feedback=0.25)
-  for v in [10.0, 20.0, 30.0, 40.0, 50.0] {
+  for v in [10.0F, 20.0, 30.0, 40.0, 50.0] {
     source.write(v)
     dest.write(v)
   }

@@ -7,7 +7,7 @@ The study used [moondsp `7c7fcc0`](https://github.com/dowdiness/moondsp/tree/7c7
 | Question | Evidence or proposal |
 |---|---|
 | Which types change, and which stay? | [Decisions by processor: types, rationale, tradeoffs, tests and confidence](types.md) |
-| What can callers rely on? | [ADR-0042: Float DSP signals with precision-specific state (Proposed)](../../decisions/0042-float-dsp-signals.md) |
+| What can callers rely on? | [ADR-0042: Float DSP signals with precision-specific state](../../decisions/0042-float-dsp-signals.md) |
 | How do other systems handle these choices? | [12 DSP library families across 11 domains, with primary sources](libraries.md); [boards, hosts, Rust and Mooncakes](platforms.md) |
 | What does the compiled code do? | [Generated code on four MoonBit targets](backend/README.md); [four arithmetic models and baseline data](bench/README.md); compiled-graph results below |
 | What would justify shipping a change? | [Issue drafts, dependencies, related PRs and proposed per-algorithm acceptance criteria](migration.md); outstanding measurements below |

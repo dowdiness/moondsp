@@ -6,14 +6,14 @@ fn bl_at_48k(freq_hz : Double) -> @dsp.PhaseStep raise {
 ///|
 /// Compute the exact DFT power spectrum at bin `k` for a real signal `samples`
 /// of length `n`: `|X[k]|^2 / n^2`.
-fn dft_bin_power(samples : FixedArray[Double], k : Int32) -> Double {
+fn dft_bin_power(samples : FixedArray[Float], k : Int32) -> Double {
   let n = samples.length()
   let two_pi_k_over_n = 2.0 * @math.PI * k.to_double() / n.to_double()
   let mut re = 0.0
   let mut im = 0.0
   for i in 0..<n {
     let angle = two_pi_k_over_n * i.to_double()
-    let x = samples[i]
+    let x = samples[i].to_double()
     re = re + x * @math.cos(angle)
     im = im - x * @math.sin(angle)
   }
@@ -27,7 +27,7 @@ fn dft_bin_power(samples : FixedArray[Double], k : Int32) -> Double {
 /// aliased harmonics never collide with true harmonic bins and integer cycles
 /// eliminate spectral leakage.
 fn harmonic_and_alias_energy(
-  samples : FixedArray[Double],
+  samples : FixedArray[Float],
   k0 : Int32,
 ) -> (Double, Double) {
   let n = samples.length()
@@ -148,7 +148,7 @@ test "reset is deterministic and copy_state_from isolates runtime objects" {
   let step = bl_at_48k(440.0)
   let pw = @dsp.PulseWidth(0.3)
   let osc = @dsp.BandLimitedOscillator()
-  let first = FixedArray::make(64, 0.0)
+  let first : FixedArray[Float] = FixedArray::make(64, 0.0)
   for i in 0..<64 {
     first[i] = osc.tick_pulse(step~, pulse_width=pw)
   }
@@ -198,7 +198,7 @@ test "process methods match tick methods and zero-pad beyond block_size" {
     )
     for i in 0..<16 {
       let expected = osc_tick.tick_waveform(waveform~, step~, pulse_width=pw)
-      assert_eq(buf.get(i), Float::from_double(expected))
+      assert_eq(buf.get(i), expected)
     }
     for i in 16..<24 {
       assert_eq(buf.get(i), 0.0)
@@ -224,7 +224,7 @@ test "frequency sweep from 20 Hz to Nyquist and through-zero stays finite and in
       let freq = 20.0 + t * (24000.0 - 20.0)
       let step = @dsp.PhaseStep(freq, sr)
       let out = osc.tick_waveform(waveform~, step~, pulse_width=pw)
-      assert_true(@dsp.is_finite(out))
+      assert_true(out.is_finite())
       assert_true(out >= -1.0 && out <= 1.0)
     }
 
@@ -235,7 +235,7 @@ test "frequency sweep from 20 Hz to Nyquist and through-zero stays finite and in
       let freq = -6000.0 + t * 12000.0
       let step = @dsp.PhaseStep(freq, sr)
       let out = osc.tick_waveform(waveform~, step~, pulse_width=pw)
-      assert_true(@dsp.is_finite(out))
+      assert_true(out.is_finite())
       assert_true(out >= -1.0 && out <= 1.0)
     }
   }
@@ -250,7 +250,7 @@ test "pulse-width sweep including clamped out-of-range LFO stays finite and in [
     let raw_pw = 0.5 + 0.75 * @math.sin(2.0 * @math.PI * i.to_double() / 256.0)
     let pw = @dsp.PulseWidth::clamped(raw_pw)
     let out = osc.tick_pulse(step~, pulse_width=pw)
-    assert_true(@dsp.is_finite(out))
+    assert_true(out.is_finite())
     assert_true(out >= -1.0 && out <= 1.0)
   }
 }
@@ -266,8 +266,8 @@ test "zero and Nyquist steps stay finite and bounded" {
   for _ in 0..<16 {
     let s0 = saw.tick_saw(step=zero)
     let q0 = sq.tick_square(step=zero)
-    assert_true(@dsp.is_finite(s0) && s0 >= -1.0 && s0 <= 1.0)
-    assert_true(@dsp.is_finite(q0) && q0 >= -1.0 && q0 <= 1.0)
+    assert_true(s0.is_finite() && s0 >= -1.0 && s0 <= 1.0)
+    assert_true(q0.is_finite() && q0 >= -1.0 && q0 <= 1.0)
   }
   assert_eq(saw.phase(), 0.0)
   assert_eq(sq.phase(), 0.0)
@@ -289,7 +289,7 @@ test "phase_offset_turns does not accumulate and non-finite offset spoils only o
     ignore(
       modulated.tick_saw(
         step~,
-        phase_offset_turns=1.5 * @math.sin(i.to_double()),
+        phase_offset_turns=Float::from_double(1.5 * @math.sin(i.to_double())),
       ),
     )
   }
@@ -301,14 +301,15 @@ test "phase_offset_turns does not accumulate and non-finite offset spoils only o
       @dsp.BandLimitedWaveform::Square,
       @dsp.BandLimitedWaveform::Pulse,
     ] {
-    for bad in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
+    let offsets : Array[Float] = [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0]
+    for bad in offsets {
       let osc = @dsp.BandLimitedOscillator()
       assert_true(
         osc.tick_waveform(waveform~, step~, phase_offset_turns=bad).is_nan(),
       )
       assert_eq(osc.phase(), 0.25)
       let next = osc.tick_waveform(waveform~, step~)
-      assert_true(@dsp.is_finite(next) && next >= -1.0 && next <= 1.0)
+      assert_true(next.is_finite() && next >= -1.0 && next <= 1.0)
     }
   }
 }
@@ -323,8 +324,8 @@ test "spectral: PolyBLEP saw substantially reduces aliasing compared to naive sa
     let step = @dsp.PhaseStep(freq, sr)
     let naive_osc = @dsp.Oscillator()
     let blep_osc = @dsp.BandLimitedOscillator()
-    let naive_buf = FixedArray::make(n, 0.0)
-    let blep_buf = FixedArray::make(n, 0.0)
+    let naive_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
+    let blep_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
     for i in 0..<n {
       naive_buf[i] = naive_osc.tick_waveform(waveform=@dsp.Waveform::Saw, step~)
       blep_buf[i] = blep_osc.tick_saw(step~)
@@ -348,8 +349,8 @@ test "spectral: PolyBLEP square substantially reduces aliasing compared to naive
     let step = @dsp.PhaseStep(freq, sr)
     let naive_osc = @dsp.Oscillator()
     let blep_osc = @dsp.BandLimitedOscillator()
-    let naive_buf = FixedArray::make(n, 0.0)
-    let blep_buf = FixedArray::make(n, 0.0)
+    let naive_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
+    let blep_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
     for i in 0..<n {
       naive_buf[i] = naive_osc.tick_waveform(
         waveform=@dsp.Waveform::Square,
@@ -377,8 +378,8 @@ test "spectral: PolyBLEP 25% pulse reduces aliasing and preserves expected DC of
   let pw = @dsp.PulseWidth(width)
 
   let blep_osc = @dsp.BandLimitedOscillator()
-  let naive_buf = FixedArray::make(n, 0.0)
-  let blep_buf = FixedArray::make(n, 0.0)
+  let naive_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
+  let blep_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
   let mut phase = 0.0
   let mut dc_sum = 0.0
   for i in 0..<n {
@@ -389,7 +390,7 @@ test "spectral: PolyBLEP 25% pulse reduces aliasing and preserves expected DC of
     }
     let s = blep_osc.tick_pulse(step~, pulse_width=pw)
     blep_buf[i] = s
-    dc_sum = dc_sum + s
+    dc_sum = dc_sum + s.to_double()
   }
   let (naive_harm, naive_alias) = harmonic_and_alias_energy(naive_buf, k0)
   let (blep_harm, blep_alias) = harmonic_and_alias_energy(blep_buf, k0)
@@ -420,7 +421,7 @@ test "prop: BandLimitedOscillator outputs are finite and in [-1, 1] for all fini
         let osc = @dsp.BandLimitedOscillator()
         for _ in 0..<64 {
           let out = osc.tick_waveform(waveform~, step~, pulse_width=pw)
-          if !@dsp.is_finite(out) || out < -1.0 || out > 1.0 {
+          if !out.is_finite() || out < -1.0 || out > 1.0 {
             return false
           }
         }
@@ -440,7 +441,7 @@ test "pulse and square stay bounded and click-free when phase lands 1 ULP below 
     let osc = @dsp.BandLimitedOscillator()
     for _ in 0..<128 {
       let out = osc.tick_square(step~)
-      assert_true(@dsp.is_finite(out))
+      assert_true(out.is_finite())
       assert_true(out >= -1.0 && out <= 1.0)
     }
   }
@@ -457,12 +458,13 @@ test "pulse and square stay bounded and click-free when phase lands 1 ULP below 
     let (width, phase_just_below) = probe
     let pw = @dsp.PulseWidth(width)
     let osc = @dsp.BandLimitedOscillator()
-    let out = osc.tick_pulse(
-      step~,
-      pulse_width=pw,
-      phase_offset_turns=phase_just_below,
-    )
-    assert_true(@dsp.is_finite(out))
+    // The accumulator, not a Float modulation lane, holds this Double phase.
+    let half_step = @dsp.PhaseStep(phase_just_below / 2.0, @dsp.SampleRate(1.0))
+    ignore(osc.tick_saw(step=half_step))
+    ignore(osc.tick_saw(step=half_step))
+    assert_eq(osc.phase(), phase_just_below)
+    let out = osc.tick_pulse(step~, pulse_width=pw)
+    assert_true(out.is_finite())
     assert_true(out >= -1.0 && out <= 1.0)
     // Right before the falling edge, PolyBLEP smoothly crosses near 0.0 (not +2.0).
     assert_true(out.abs() < 0.05)
@@ -480,10 +482,10 @@ test "spectral: negative PhaseStep achieves equivalent PolyBLEP alias suppressio
   let blep_saw = @dsp.BandLimitedOscillator()
   let naive_sq = @dsp.Oscillator()
   let blep_sq = @dsp.BandLimitedOscillator()
-  let naive_saw_buf = FixedArray::make(n, 0.0)
-  let blep_saw_buf = FixedArray::make(n, 0.0)
-  let naive_sq_buf = FixedArray::make(n, 0.0)
-  let blep_sq_buf = FixedArray::make(n, 0.0)
+  let naive_saw_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
+  let blep_saw_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
+  let naive_sq_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
+  let blep_sq_buf : FixedArray[Float] = FixedArray::make(n, 0.0)
   for i in 0..<n {
     naive_saw_buf[i] = naive_saw.tick_waveform(
       waveform=@dsp.Waveform::Saw,

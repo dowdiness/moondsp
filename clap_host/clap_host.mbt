@@ -123,7 +123,7 @@ pub fn engine_process(handle : Int32, frame_count : Int32) -> Int32 {
 }
 
 ///|
-pub fn engine_left_sample(handle : Int32, index : Int32) -> Double {
+pub fn engine_left_sample(handle : Int32, index : Int32) -> Float {
   match get_engine(handle) {
     Some(engine) => engine.left_sample(index)
     None => 0.0
@@ -131,7 +131,7 @@ pub fn engine_left_sample(handle : Int32, index : Int32) -> Double {
 }
 
 ///|
-pub fn engine_right_sample(handle : Int32, index : Int32) -> Double {
+pub fn engine_right_sample(handle : Int32, index : Int32) -> Float {
   match get_engine(handle) {
     Some(engine) => engine.right_sample(index)
     None => 0.0

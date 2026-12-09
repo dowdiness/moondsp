@@ -54,7 +54,15 @@ test "prop: pan gains are equal-power, exactly 1 and 0 at the ends" {
       }
       left >= 0.0 &&
       right >= 0.0 &&
-      (left * left + right * right - 1.0).abs() < 1.0e-12 &&
+      left ==
+      Float::from_double(
+        if raw == 1.0 {
+          0.0
+        } else {
+          @math.cos((raw + 1.0) * @math.PI * 0.25)
+        },
+      ) &&
+      right == Float::from_double(@math.sin((raw + 1.0) * @math.PI * 0.25)) &&
       ends &&
       @dsp.pan_left_gain(same) == left &&
       @dsp.pan_right_gain(same) == right

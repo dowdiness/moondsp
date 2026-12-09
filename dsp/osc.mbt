@@ -142,16 +142,12 @@ pub fn Oscillator::tick_waveform(
   self : Oscillator,
   waveform~ : Waveform,
   step~ : PhaseStep,
-  phase_offset_turns~ : Double = 0.0,
-) -> Double {
-  let phase = if phase_offset_turns == 0.0 {
-    self.phase
-  } else {
-    wrap_phase(self.phase + phase_offset_turns)
-  }
+  phase_offset_turns~ : Float = 0.0,
+) -> Float {
+  let phase = read_phase(self.phase, phase_offset_turns)
   let out = sample_for_phase(waveform, phase)
   self.phase = advance_phase(self.phase, step.turns)
-  out
+  Float::from_double(out)
 }
 
 ///|
@@ -160,8 +156,8 @@ pub fn Oscillator::tick_waveform(
 pub fn Oscillator::tick(
   self : Oscillator,
   step~ : PhaseStep,
-  phase_offset_turns~ : Double = 0.0,
-) -> Double {
+  phase_offset_turns~ : Float = 0.0,
+) -> Float {
   self.tick_waveform(waveform=Waveform::Sine, step~, phase_offset_turns~)
 }
 
@@ -177,7 +173,7 @@ pub fn Oscillator::process_waveform(
 ) -> Unit {
   let sample_count = effective_sample_count(context, output)
   for index in 0..<sample_count {
-    output.set(index, Float::from_double(self.tick_waveform(waveform~, step~)))
+    output.set(index, self.tick_waveform(waveform~, step~))
   }
   for index in sample_count..<output.length() {
     output.set(index, 0.0)

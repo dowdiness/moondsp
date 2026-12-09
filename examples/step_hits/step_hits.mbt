@@ -46,11 +46,7 @@ fn HitVoice::render(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(
-      i,
-      Float::from_double(self.oscillator.tick(step=self.step)) *
-      Float::from_double(self.envelope.tick()),
-    )
+    output.set(i, self.oscillator.tick(step=self.step) * self.envelope.tick())
   }
 }
 

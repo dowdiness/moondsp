@@ -8,8 +8,8 @@ fn tick_frequency_signal(
   waveform : @dsp.Waveform,
   freq_hz : Double,
   sample_rate : @dsp.SampleRate,
-  phase_offset_turns~ : Double = 0.0,
-) -> Double {
+  phase_offset_turns~ : Float = 0.0,
+) -> Float {
   guard @dsp.is_finite(freq_hz) else { return 0.0 }
   osc.tick_waveform(
     waveform~,
@@ -23,9 +23,9 @@ fn tick_phase_signal(
   osc : @dsp.Oscillator,
   waveform : @dsp.Waveform,
   freq_hz : Double,
-  phase_offset_turns : Double,
+  phase_offset_turns : Float,
   sample_rate : @dsp.SampleRate,
-) -> Double {
+) -> Float {
   let sample = tick_frequency_signal(
     osc,
     waveform,
@@ -33,7 +33,7 @@ fn tick_phase_signal(
     sample_rate,
     phase_offset_turns~,
   )
-  if @dsp.is_finite(phase_offset_turns) {
+  if phase_offset_turns.is_finite() {
     sample
   } else {
     0.0
@@ -41,9 +41,8 @@ fn tick_phase_signal(
 }
 
 ///|
-/// Derive the node's per-block state from its parameters: filter
-/// coefficients and pan gains. Once per block, so a filter a non-finite
-/// sample silenced stays silent until the next block.
+/// Refresh filter coefficients once per block, so a filter silenced by a
+/// non-finite sample stays silent until the next block.
 fn CompiledNode::prepare_block(self : CompiledNode) -> Unit {
   match self {
     Biquad(channels~, mode~, cutoff~, q~, filters~, ..) => {
@@ -51,10 +50,6 @@ fn CompiledNode::prepare_block(self : CompiledNode) -> Unit {
       if channels is Stereo {
         filters[1].update(mode, cutoff, q)
       }
-    }
-    Pan(position~, ..) as node => {
-      node.left_gain = @dsp.pan_left_gain(position)
-      node.right_gain = @dsp.pan_right_gain(position)
     }
     _ => ()
   }
@@ -154,21 +149,9 @@ fn CompiledNode::run(
         copy_run(lanes[input + 1], lanes[out + 1], from, until)
       }
     }
-    Pan(input~, left_gain~, right_gain~, ..) => {
-      gain_run(
-        lanes[input],
-        lanes[out],
-        from,
-        until,
-        Float::from_double(left_gain),
-      )
-      gain_run(
-        lanes[input],
-        lanes[out + 1],
-        from,
-        until,
-        Float::from_double(right_gain),
-      )
+    Pan(input~, left_gain~, right_gain~) => {
+      gain_run(lanes[input], lanes[out], from, until, left_gain)
+      gain_run(lanes[input], lanes[out + 1], from, until, right_gain)
     }
     StereoMixDown(input~) =>
       mixdown_run(lanes[input], lanes[input + 1], lanes[out], from, until)
@@ -180,11 +163,10 @@ fn constant_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  value : Double,
+  value : Float,
 ) -> Unit {
-  let sample = Float::from_double(value)
   for i in from..<until {
-    output.set(i, sample)
+    output.set(i, value)
   }
 }
 
@@ -198,7 +180,7 @@ fn oscillator_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, Float::from_double(osc.tick_waveform(waveform~, step~)))
+    output.set(i, osc.tick_waveform(waveform~, step~))
   }
 }
 
@@ -215,14 +197,7 @@ fn frequency_signal_run(
   for i in from..<until {
     output.set(
       i,
-      Float::from_double(
-        tick_frequency_signal(
-          osc,
-          waveform,
-          frequencies.get(i).to_double(),
-          rate,
-        ),
-      ),
+      tick_frequency_signal(osc, waveform, frequencies.get(i).to_double(), rate),
     )
   }
 }
@@ -241,14 +216,12 @@ fn phase_signal_run(
   for i in from..<until {
     output.set(
       i,
-      Float::from_double(
-        tick_phase_signal(
-          osc,
-          waveform,
-          frequencies.get(i).to_double(),
-          offsets.get(i).to_double(),
-          rate,
-        ),
+      tick_phase_signal(
+        osc,
+        waveform,
+        frequencies.get(i).to_double(),
+        offsets.get(i),
+        rate,
       ),
     )
   }
@@ -262,7 +235,7 @@ fn noise_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, Float::from_double(noise.tick()))
+    output.set(i, noise.tick())
   }
 }
 
@@ -291,7 +264,7 @@ fn adsr_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, Float::from_double(env.tick()))
+    output.set(i, env.tick())
   }
 }
 
@@ -317,7 +290,7 @@ fn delay_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, Float::from_double(line.tick(input.get(i).to_double())))
+    output.set(i, line.tick(input.get(i)))
   }
 }
 
@@ -383,13 +356,10 @@ fn clip_run(
   output : AudioBuffer,
   from : Int32,
   until : Int32,
-  threshold : Double,
+  threshold : Float,
 ) -> Unit {
   for i in from..<until {
-    output.set(
-      i,
-      Float::from_double(@dsp.clip_sample(input.get(i).to_double(), threshold)),
-    )
+    output.set(i, @dsp.clip_sample(input.get(i), threshold))
   }
 }
 
@@ -402,12 +372,7 @@ fn mixdown_run(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(
-      i,
-      Float::from_double(
-        @dsp.mixdown_sample(left.get(i).to_double(), right.get(i).to_double()),
-      ),
-    )
+    output.set(i, @dsp.mixdown_sample(left.get(i), right.get(i)))
   }
 }
 

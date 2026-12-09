@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn clip_sample(Double, Double) -> Double
+pub fn clip_sample(Float, Float) -> Float
 
 pub fn effective_sample_count(DspContext, AudioBuffer) -> Int32
 
@@ -51,11 +51,11 @@ pub fn midi_to_hz(Double) -> Double
 
 pub fn min_pulse_width() -> Double
 
-pub fn mixdown_sample(Double, Double) -> Double
+pub fn mixdown_sample(Float, Float) -> Float
 
-pub fn pan_left_gain(PanPosition) -> Double
+pub fn pan_left_gain(PanPosition) -> Float
 
-pub fn pan_right_gain(PanPosition) -> Double
+pub fn pan_right_gain(PanPosition) -> Float
 
 pub fn[T : ArithSym] range(T, Double, Double) -> T
 
@@ -99,7 +99,7 @@ pub fn Adsr::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Adsr::reset(Self) -> Unit
 pub fn Adsr::set_parameters(Self, attack~ : StageLength, decay~ : StageLength, sustain~ : SustainLevel, release~ : StageLength) -> Unit
 pub fn Adsr::stage(Self) -> EnvStage
-pub fn Adsr::tick(Self) -> Double
+pub fn Adsr::tick(Self) -> Float
 
 pub struct AudioBuffer {
   // private fields
@@ -128,10 +128,10 @@ pub fn BandLimitedOscillator::process_saw(Self, context~ : DspContext, output~ :
 pub fn BandLimitedOscillator::process_square(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep) -> Unit
 pub fn BandLimitedOscillator::process_waveform(Self, context~ : DspContext, output~ : AudioBuffer, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth) -> Unit
 pub fn BandLimitedOscillator::reset(Self) -> Unit
-pub fn BandLimitedOscillator::tick_pulse(Self, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Double) -> Double
-pub fn BandLimitedOscillator::tick_saw(Self, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
-pub fn BandLimitedOscillator::tick_square(Self, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
-pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Double) -> Double
+pub fn BandLimitedOscillator::tick_pulse(Self, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Float) -> Float
+pub fn BandLimitedOscillator::tick_saw(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
+pub fn BandLimitedOscillator::tick_square(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
+pub fn BandLimitedOscillator::tick_waveform(Self, waveform~ : BandLimitedWaveform, step~ : PhaseStep, pulse_width? : PulseWidth, phase_offset_turns? : Float) -> Float
 
 #derive(Eq, @debug.Debug)
 pub(all) enum BandLimitedWaveform {
@@ -187,7 +187,7 @@ pub fn DelayLine::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn DelayLine::reset(Self) -> Unit
 pub fn DelayLine::set_delay_samples(Self, DelaySamples) -> Unit
 pub fn DelayLine::set_feedback(Self, FeedbackAmount) -> Unit
-pub fn DelayLine::tick(Self, Double) -> Double
+pub fn DelayLine::tick(Self, Float) -> Float
 
 pub struct DelaySamples {
   // private fields
@@ -200,7 +200,7 @@ pub struct DemoSource {
 }
 pub fn DemoSource::DemoSource(SampleRate) -> Self
 pub fn DemoSource::reset(Self) -> Unit
-pub fn DemoSource::tick_source(Self, source_id~ : Int32, freq_hz~ : Double) -> Double
+pub fn DemoSource::tick_source(Self, source_id~ : Int32, freq_hz~ : Double) -> Float
 
 pub struct DspContext {
   // private fields
@@ -239,13 +239,13 @@ pub fn FractionalDelayLine::feedback(Self) -> Double
 pub fn FractionalDelayLine::max_delay_samples(Self) -> Int32
 pub fn FractionalDelayLine::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn FractionalDelayLine::process_modulated(Self, DspContext, AudioBuffer, BufferView) -> Unit
-pub fn FractionalDelayLine::read(Self, Double) -> Double
+pub fn FractionalDelayLine::read(Self, Double) -> Float
 pub fn FractionalDelayLine::reset(Self) -> Unit
 pub fn FractionalDelayLine::set_delay_samples(Self, FractionalDelaySamples) -> Unit
 pub fn FractionalDelayLine::set_feedback(Self, FeedbackAmount) -> Unit
-pub fn FractionalDelayLine::tick(Self, Double) -> Double
-pub fn FractionalDelayLine::tick_with_delay(Self, Double, Double) -> Double
-pub fn FractionalDelayLine::write(Self, Double) -> Unit
+pub fn FractionalDelayLine::tick(Self, Float) -> Float
+pub fn FractionalDelayLine::tick_with_delay(Self, Float, Double) -> Float
+pub fn FractionalDelayLine::write(Self, Float) -> Unit
 
 pub struct FractionalDelaySamples {
   // private fields
@@ -275,7 +275,7 @@ pub fn Noise::copy_state_from(Self, Self) -> Unit
 pub fn Noise::process(Self, DspContext, AudioBuffer) -> Unit
 pub fn Noise::reset(Self, UInt32) -> Unit
 pub fn Noise::seed(Self) -> UInt32
-pub fn Noise::tick(Self) -> Double
+pub fn Noise::tick(Self) -> Float
 
 pub struct Oscillator {
   // private fields
@@ -286,8 +286,8 @@ pub fn Oscillator::phase(Self) -> Double
 pub fn Oscillator::process(Self, context~ : DspContext, output~ : AudioBuffer, step~ : PhaseStep) -> Unit
 pub fn Oscillator::process_waveform(Self, context~ : DspContext, output~ : AudioBuffer, waveform~ : Waveform, step~ : PhaseStep) -> Unit
 pub fn Oscillator::reset(Self) -> Unit
-pub fn Oscillator::tick(Self, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
-pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns? : Double) -> Double
+pub fn Oscillator::tick(Self, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
+pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns? : Float) -> Float
 
 pub struct PanPosition {
   // private fields

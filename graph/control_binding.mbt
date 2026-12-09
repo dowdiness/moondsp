@@ -394,13 +394,16 @@ pub fn[K : Eq] BoundTemplate::of(
         }
         let value = @model.param_value(template_node, param).unwrap()
         let score = unit.invert(value / scale)
-        let default = if domain is FiniteSignal &&
-          (
-            !score.is_finite() ||
-            Float::from_double(unit.convert(score) * scale).reinterpret_as_int() !=
-            Float::from_double(value).reinterpret_as_int()
-          ) {
-          None
+        let default = if param is (Value | Amount | Threshold) {
+          let replay = unit.convert(score) * scale
+          if score.is_finite() &&
+            domain.contains_at_some_rate(replay) &&
+            Float::from_double(replay).reinterpret_as_int() ==
+            Float::from_double(value).reinterpret_as_int() {
+            Some(score)
+          } else {
+            None
+          }
         } else {
           Some(score)
         }

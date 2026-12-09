@@ -10,7 +10,7 @@
 // through VoicePool with the browser synth shape.
 
 ///|
-const SCHEDULER_PROBE_DEFAULT_GAIN : Double = 0.5
+const SCHEDULER_PROBE_DEFAULT_GAIN : Float = 0.5
 
 ///|
 const SCHEDULER_PROBE_SUPPORTED_PATTERN : String = "note(\"60 64 67\")"
@@ -36,7 +36,7 @@ let scheduler_probe_active_notes : @ref.Ref[Array[Double]?] = Ref(None)
 let scheduler_probe_voices_started : @ref.Ref[Bool] = Ref(false)
 
 ///|
-let scheduler_probe_gain : @ref.Ref[Double] = Ref(SCHEDULER_PROBE_DEFAULT_GAIN)
+let scheduler_probe_gain : @ref.Ref[Float] = Ref(SCHEDULER_PROBE_DEFAULT_GAIN)
 
 ///|
 let scheduler_probe_pattern_input_chars : Array[Int32] = []
@@ -290,8 +290,8 @@ pub fn process_scheduler_block() -> Bool {
       }
       let gain = scheduler_probe_gain.val
       for i in 0..<runtime.left.length() {
-        runtime.left.set(i, runtime.left.get(i) * Float::from_double(gain))
-        runtime.right.set(i, runtime.right.get(i) * Float::from_double(gain))
+        runtime.left.set(i, runtime.left.get(i) * gain)
+        runtime.right.set(i, runtime.right.get(i) * gain)
       }
       true
     }
@@ -374,6 +374,6 @@ pub fn set_scheduler_bpm(_bpm : Double) -> Unit {
 #export_name("set_scheduler_gain")
 pub fn set_scheduler_gain(gain : Double) -> Bool {
   guard gain >= 0.0 && gain <= 1.0 else { return false }
-  scheduler_probe_gain.val = gain
+  scheduler_probe_gain.val = Float::from_double(gain)
   true
 }

@@ -68,7 +68,7 @@ fn RenderGen::param_value(
     PanPosition => self.pan_position()
     NonNegative => self.stage_time()
     UnitInterval => self.between(0.0, 1.0)
-    Positive => if self.next(6) == 0 { 1.0e300 } else { self.between(0.1, 4.0) }
+    Positive => if self.next(6) == 0 { 3.4e38 } else { self.between(0.1, 4.0) }
     QFactor =>
       match self.next(6) {
         0 => 1.0e300
@@ -200,7 +200,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
           DspNode::clip(
             input,
             if self.next(6) == 0 {
-              1.0e300
+              3.4e38
             } else {
               self.between(0.1, 1.5)
             },
@@ -564,10 +564,7 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
     graph.process(context)
     let step = @dsp.PhaseStep::or_abort(freq_hz, rate)
     for i in 0..<size {
-      guard same_sample(
-        graph.left.get(i),
-        Float::from_double(lone.tick_waveform(waveform~, step~)),
-      ) else {
+      guard same_sample(graph.left.get(i), lone.tick_waveform(waveform~, step~)) else {
         return false
       }
     }

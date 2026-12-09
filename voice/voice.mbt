@@ -343,8 +343,8 @@ priv struct VoiceFrame {
   /// WHY the gain pair cached: a voice mixes every block, and a pan changes
   /// at control rate, so the trig runs once per change.
   mut panned : Double
-  mut pan_left_gain : Double
-  mut pan_right_gain : Double
+  mut pan_left_gain : Float
+  mut pan_right_gain : Float
 }
 
 ///|
@@ -1348,9 +1348,9 @@ fn VoicePool::process_outputs(
     }
     let frame = slot.playing.frame
     frame.follow_pan(graph)
-    let gain = frame.gain(graph)
-    let left_gain = Float::from_double(gain * frame.pan_left_gain)
-    let right_gain = Float::from_double(gain * frame.pan_right_gain)
+    let gain = Float::from_double(frame.gain(graph))
+    let left_gain = gain * frame.pan_left_gain
+    let right_gain = gain * frame.pan_right_gain
     if write_send && write_delay_send {
       let send_gain = Float::from_double(frame.send(graph))
       let delay_send_gain = Float::from_double(frame.delay_send(graph))

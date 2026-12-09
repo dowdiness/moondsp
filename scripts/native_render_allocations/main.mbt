@@ -186,9 +186,8 @@ fn probe_bandlimited_osc() -> Double {
   for block in 0..<120 {
     let step = if block % 3 == 0 { step_rev } else { step_fwd }
     let pw = @dsp.PulseWidth::clamped(0.1 + (block % 8).to_double() * 0.1)
-    let offset = if block % 4 == 0 { 0.0 } else { 0.125 }
-    sum = sum +
-      osc.tick_saw(step~, phase_offset_turns=offset) +
+    let offset : Float = if block % 4 == 0 { 0.0 } else { 0.125 }
+    let samples = osc.tick_saw(step~, phase_offset_turns=offset) +
       osc.tick_square(step~, phase_offset_turns=offset) +
       osc.tick_pulse(step~, pulse_width=pw, phase_offset_turns=offset) +
       osc.tick_waveform(
@@ -197,6 +196,7 @@ fn probe_bandlimited_osc() -> Double {
         pulse_width=pw,
         phase_offset_turns=offset,
       )
+    sum = sum + samples.to_double()
     match block % 4 {
       0 => osc.process_saw(context=ctx, output~, step~)
       1 => osc.process_square(context=ctx, output~, step~)
@@ -250,11 +250,11 @@ fn probe_fractional_delay() -> Double {
     }
     let tap = delay.read(1.5 + (block % 20).to_double() * 0.5)
     delay.write(tap * 0.5 + 0.1)
-    sum = sum +
-      delay.tick(0.25) +
+    let samples = delay.tick(0.25) +
       delay.tick_with_delay(0.5, 0.0) +
       delay.tick_with_delay(0.5, 0.4) +
       delay.tick_with_delay(0.5, 8.75)
+    sum = sum + samples.to_double()
     if block % 2 == 0 {
       delay.process(ctx, buffer)
     } else {

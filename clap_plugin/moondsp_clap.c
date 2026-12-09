@@ -301,9 +301,9 @@ static void copy_engine_output(moondsp_plugin_state_t *state,
   } else if (output->data32 && output->data32[0] && output->data32[1]) {
     for (uint32_t i = 0; i < frames_count; i++) {
       output->data32[0][output_offset + i] =
-          (float)mb_engine_left_sample(state->engine_handle, (int32_t)i);
+          mb_engine_left_sample(state->engine_handle, (int32_t)i);
       output->data32[1][output_offset + i] =
-          (float)mb_engine_right_sample(state->engine_handle, (int32_t)i);
+          mb_engine_right_sample(state->engine_handle, (int32_t)i);
     }
   }
 }

@@ -10,23 +10,14 @@ fn new_test_engine() -> @clap_engine.ClapSynthEngine {
 }
 
 ///|
-fn abs_double(value : Double) -> Double {
-  if value < 0.0 {
-    -value
-  } else {
-    value
-  }
-}
-
-///|
 fn rendered_peak(
   engine : @clap_engine.ClapSynthEngine,
   frames : Int32,
-) -> Double {
+) -> Float {
   let processed = engine.process(frames)
-  for i in 0..<processed; peak = 0.0 {
-    let l = abs_double(engine.left_sample(i))
-    let r = abs_double(engine.right_sample(i))
+  for i in 0..<processed; peak = (0.0 : Float) {
+    let l = engine.left_sample(i).abs()
+    let r = engine.right_sample(i).abs()
     let next_l = if l > peak { l } else { peak }
     let next_peak = if r > next_l { r } else { next_l }
     continue next_peak
@@ -283,10 +274,10 @@ fn renders_same(
   let rendered = engine.process(frames)
   guard rendered == other.process(frames) else { return false }
   for i in 0..<rendered {
-    if engine.left_sample(i).reinterpret_as_int64() !=
-      other.left_sample(i).reinterpret_as_int64() ||
-      engine.right_sample(i).reinterpret_as_int64() !=
-      other.right_sample(i).reinterpret_as_int64() {
+    if engine.left_sample(i).reinterpret_as_int() !=
+      other.left_sample(i).reinterpret_as_int() ||
+      engine.right_sample(i).reinterpret_as_int() !=
+      other.right_sample(i).reinterpret_as_int() {
       return false
     }
   }
@@ -374,11 +365,11 @@ test "host automation reaches a voice in its release tail" {
   assert_true(engine.note_off(note_id=1, key=69))
   assert_true(engine.set_pan(1.0))
   let frames = engine.process(128)
-  let mut left = 0.0
-  let mut right = 0.0
+  let mut left : Float = 0.0
+  let mut right : Float = 0.0
   for i in 0..<frames {
-    let l = abs_double(engine.left_sample(i))
-    let r = abs_double(engine.right_sample(i))
+    let l = engine.left_sample(i).abs()
+    let r = engine.right_sample(i).abs()
     if l > left {
       left = l
     }

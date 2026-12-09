@@ -173,6 +173,45 @@ int main(int argc, char **argv) {
   const float before = peak(left, right, 0, 64);
   const float after = peak(left, right, 64, 128);
 
+  clap_event_param_value_t pan = {0};
+  pan.header.size = sizeof(pan);
+  pan.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+  pan.header.type = CLAP_EVENT_PARAM_VALUE;
+  pan.param_id = 4; // Pan
+  pan.note_id = pan.port_index = pan.channel = pan.key = -1;
+  event_ctx.event = &pan.header;
+  double l64[128], r64[128];
+  double *wide[2] = {l64, r64};
+  for (int use64 = 0; use64 <= 1; use64++) {
+    output.data32 = use64 ? NULL : channels;
+    output.data64 = use64 ? wide : NULL;
+    for (int ch = 0; ch < 2; ch++) {
+      pan.value = ch == 0 ? -1.0 : 1.0;
+      for (int i = 0; i < 128; i++) {
+        left[i] = right[i] = NAN;
+        l64[i] = r64[i] = NAN;
+      }
+      if (plugin->process(plugin, &process) != CLAP_PROCESS_CONTINUE) return 13;
+      double panned_peak = 0.0;
+      for (int i = 0; i < 128; i++) {
+        const double active = use64 ? wide[ch][i] : channels[ch][i];
+        const double silent = use64 ? wide[1-ch][i] : channels[1-ch][i];
+        if (!isfinite(active) || silent != 0.0 || active != (double)(float)active) {
+          fprintf(stderr, "invalid data%d pan %g at %d: active %g, silent %g\n",
+                  use64 ? 64 : 32, pan.value, i, active, silent);
+          return 13;
+        }
+        panned_peak = fmax(panned_peak, fabs(active));
+      }
+      if (panned_peak <= 0.000001) {
+        fprintf(stderr, "missing signal in data%d channel %d\n", use64 ? 64 : 32, ch);
+        return 13;
+      }
+    }
+  }
+  output.data32 = channels;
+  output.data64 = NULL;
+  event_ctx.event = &event_ctx.note.header;
   event_ctx.note.header.time = 0;
   event_ctx.note.header.type = CLAP_EVENT_NOTE_OFF;
   event_ctx.note.note_id = -1;

@@ -21,24 +21,20 @@ test "delay line delays impulse by delay_samples" {
 }
 
 ///|
-test "property: delay history rounds at binary32 midpoints across wraps" {
-  @qc.quick_check_fn_error((input : (UInt32, UInt32, UInt32)) => {
-    let (a, b, seed) = input
-    let capacity = 1 + (a % 16).reinterpret_as_int()
-    let lag = 1 + (b % capacity.reinterpret_as_uint()).reinterpret_as_int()
-    let line = delay_line(capacity, lag)
-    let ulp = 1.0 / 8388608.0 // binary32 spacing in [1, 2)
-    let expected = []
-    for i in 0..<(3 * capacity + 6) {
-      let k = (seed % 4096).reinterpret_as_int() + i
-      let side = i % 3 // below, at, or above halfway
-      let sign = if i % 2 == 0 { 1.0 } else { -1.0 }
-      let lower = 1.0 + k.to_double() * ulp
-      let x = sign * (lower + (side + 1).to_double() * ulp / 4.0)
-      let up = side == 2 || (side == 1 && k % 2 == 1)
-      expected.push(sign * (if up { lower + ulp } else { lower }))
-      assert_eq(line.tick(x), if i < lag { 0.0 } else { expected[i - lag] })
-    }
+test "property: feedback rounds after summing with binary32 input" {
+  @qc.quick_check_fn_error((seed : UInt32) => {
+    let tap = Float::from_int(1 + (seed % 1024U).reinterpret_as_int())
+    let feedback = 0.5 + 1.0 / 67108864.0
+    let input = tap * -0.5
+    let early = input + Float::from_double(tap.to_double() * feedback)
+    let late = Float::from_double(
+      input.to_double() + tap.to_double() * feedback,
+    )
+    assert_not_eq(early, late)
+    let line = delay_line(1, 1, feedback~)
+    ignore(line.tick(tap))
+    ignore(line.tick(input))
+    assert_eq(line.tick(0.0), late)
   })
 }
 
@@ -48,14 +44,16 @@ test "delay with zero delay_samples is passthrough" {
   assert_true(delay.tick(0.5) == 0.5)
   assert_true(delay.tick(0.7) == 0.7)
   delay.set_delay_samples(@dsp.DelaySamples(1, capacity=8))
-  assert_eq(delay.tick(0.0), Float::from_double(0.7).to_double())
+  assert_eq(delay.tick(0.0), 0.7)
 }
 
 ///|
 test "delay history overflows without clipping and reset discards nonfinite echoes" {
-  let delay = delay_line(1, 1)
-  assert_eq(delay.tick(1.0e40), 0.0)
-  assert_eq(delay.tick(0.0), @double.infinity)
+  let delay = delay_line(1, 1, feedback=0.5)
+  assert_eq(delay.tick(3.0e38), 0.0)
+  assert_eq(delay.tick(3.0e38), 3.0e38)
+  delay.set_feedback(@dsp.FeedbackAmount(0.0))
+  assert_eq(delay.tick(0.0), Float::from_double(@double.infinity))
   assert_true(delay.tick(0.0).is_nan()) // infinity * zero feedback
   delay.reset()
   assert_eq(delay.tick(1.0), 0.0)
@@ -160,14 +158,14 @@ test "delay reset blocks feedback from stale samples" {
 
 ///|
 enum DelayOperation {
-  Tick(Double)
+  Tick(Float)
   Reset
   SetDelay(Int32)
 }
 
 ///|
 struct PhysicalDelayReference {
-  mut history : Array[Double]
+  mut history : Array[Float]
   mut delay_samples : Int32
   feedback : Double
 }
@@ -183,10 +181,10 @@ fn new_physical_delay_reference(
 ///|
 fn physical_reference_tick(
   reference : PhysicalDelayReference,
-  input : Double,
-) -> Double {
+  input : Float,
+) -> Float {
   if reference.delay_samples == 0 {
-    reference.history.push(Float::from_double(input).to_double())
+    reference.history.push(input)
     input
   } else {
     let history_length = reference.history.length()
@@ -196,7 +194,9 @@ fn physical_reference_tick(
       0.0
     }
     reference.history.push(
-      Float::from_double(input + output * reference.feedback).to_double(),
+      Float::from_double(
+        input.to_double() + output.to_double() * reference.feedback,
+      ),
     )
     output
   }
@@ -218,7 +218,7 @@ fn assert_delay_operations(
       Tick(input) => {
         let actual_output = actual.tick(input)
         let reference_output = physical_reference_tick(reference, input)
-        assert_true((actual_output - reference_output).abs() < 0.000000000001)
+        assert_eq(actual_output, reference_output)
       }
       Reset => {
         actual.reset()

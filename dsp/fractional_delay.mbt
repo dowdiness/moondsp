@@ -17,7 +17,7 @@
 ///     delays return `0.0`.
 ///   - `tick` and `tick_with_delay` accept delays in `[0.0, capacity]`. At
 ///     `0.0`, the line acts as a zero-delay passthrough (writes `input` with no
-///     feedback and returns `input`), matching `DelayLine`. For `0.0 < d < 1.0`,
+///     feedback and returns `input`). For `0.0 < d < 1.0`,
 ///     output linearly interpolates `(1 - d) * input + d * x[n - 1]`, and
 ///     feedback writes `input + d * x[n - 1] * feedback`, which is strictly
 ///     causal, continuous at both `0.0` and `1.0`, and bounded by `|feedback|`.
@@ -44,8 +44,9 @@
 ///   `ParamSmoother` or `ParamRamp`. Feedback is bounded to
 ///   `[-max_feedback_amount(), max_feedback_amount()]` (`±0.99`) via
 ///   `FeedbackAmount`, keeping the feedback loop BIBO-stable for finite inputs.
-/// - **Precision**: Only ring writes round to binary32. Live input, delay
-///   positions, linear interpolation and feedback arithmetic use `Double`.
+/// - **Precision**: Signals and history are binary32. Delay positions,
+///   interpolation and feedback sums use `Double`; the returned tap and the
+///   history write round independently.
 pub struct FractionalDelayLine {
   priv buffer : FixedArray[Float]
   priv mut write_pos : Int32
@@ -212,23 +213,22 @@ pub fn FractionalDelayLine::reset(self : FractionalDelayLine) -> Unit {
 pub fn FractionalDelayLine::read(
   self : FractionalDelayLine,
   delay_samples : Double,
-) -> Double {
+) -> Float {
   if !is_finite(delay_samples) {
     return 0.0
   }
-  self.read_clamped(delay_samples)
+  Float::from_double(self.read_clamped(delay_samples))
 }
 
 ///|
 /// Write one sample into the circular buffer and advance the write cursor by
-/// one slot. Values that are non-finite after rounding to `Float` are stored
+/// one slot. Non-finite samples are stored
 /// as zero so they cannot poison the buffer or feedback loop.
 pub fn FractionalDelayLine::write(
   self : FractionalDelayLine,
-  sample : Double,
+  sample : Float,
 ) -> Unit {
-  let stored = Float::from_double(sample)
-  self.buffer[self.write_pos] = if stored.is_finite() { stored } else { 0.0 }
+  self.buffer[self.write_pos] = if sample.is_finite() { sample } else { 0.0 }
   self.advance_write_pos()
 }
 
@@ -237,8 +237,8 @@ pub fn FractionalDelayLine::write(
 /// returning the delayed output sample.
 pub fn FractionalDelayLine::tick(
   self : FractionalDelayLine,
-  input : Double,
-) -> Double {
+  input : Float,
+) -> Float {
   self.tick_with_delay(input, self.delay_samples)
 }
 
@@ -254,9 +254,9 @@ pub fn FractionalDelayLine::tick(
 /// Values above `capacity` clamp to `capacity`.
 pub fn FractionalDelayLine::tick_with_delay(
   self : FractionalDelayLine,
-  input : Double,
+  input : Float,
   delay_samples : Double,
-) -> Double {
+) -> Float {
   if !is_finite(delay_samples) {
     self.write(input)
     return 0.0
@@ -267,18 +267,14 @@ pub fn FractionalDelayLine::tick_with_delay(
   }
   if delay_samples < 1.0 {
     let s1 = self.read_history(1)
-    let raw_output = input + delay_samples * (s1 - input)
-    let output = if is_finite(input) && !is_finite(raw_output) {
-      (1.0 - delay_samples) * input + delay_samples * s1
-    } else {
-      raw_output
-    }
-    self.write(input + delay_samples * s1 * self.feedback)
-    return output
+    let live = input.to_double()
+    let output = live + delay_samples * (s1 - live)
+    self.write(Float::from_double(live + delay_samples * s1 * self.feedback))
+    return Float::from_double(output)
   }
   let output = self.read_clamped(delay_samples)
-  self.write(input + output * self.feedback)
-  output
+  self.write(Float::from_double(input.to_double() + output * self.feedback))
+  Float::from_double(output)
 }
 
 ///|
@@ -296,7 +292,7 @@ pub fn FractionalDelayLine::process(
 
   for index = 0; index < sample_count; index = index + 1 {
     let input = buffer.get(index)
-    buffer.set(index, Float::from_double(self.tick(input.to_double())))
+    buffer.set(index, self.tick(input))
   }
 
   for index = sample_count; index < buffer.length(); index = index + 1 {
@@ -326,12 +322,7 @@ pub fn FractionalDelayLine::process_modulated(
     let input = buffer.get(index)
     buffer.set(
       index,
-      Float::from_double(
-        self.tick_with_delay(
-          input.to_double(),
-          delay_samples.get(index).to_double(),
-        ),
-      ),
+      self.tick_with_delay(input, delay_samples.get(index).to_double()),
     )
   }
 

@@ -7,16 +7,69 @@ fn at_48k(freq_hz : Double) -> @dsp.PhaseStep raise {
 test "the phase offset moves the read position and wraps" {
   // With no phase step the phase stays at 0, so the offset alone sets the
   // read position.
-  let read = (offset : Double) => {
+  let read = (offset : Float) => {
     @dsp.Oscillator().tick(step=at_48k(0.0), phase_offset_turns=offset)
   }
   assert_true((read(0.25) - 1.0).abs() < 1.0e-12)
   assert_true((read(-0.25) + 1.0).abs() < 1.0e-12)
-  assert_true((read(0.125) - @math.sin(0.25 * @math.PI)).abs() < 1.0e-12)
+  assert_eq(read(0.125), Float::from_double(@math.sin(0.25 * @math.PI)))
   // Offsets a whole number of turns apart read the same position.
   assert_eq(read(1.25), read(0.25))
   assert_eq(read(-0.75), read(0.25))
   assert_eq(read(-2.75), read(0.25))
+}
+
+///|
+test "prop: whole-turn modulation preserves a nonzero carrier phase" {
+  @qc.quick_check_fn_error(fn(bits : UInt32) raise {
+    let hz = 6000.0 + (bits % 12000U).to_double()
+    let offset = Float::reinterpret_from_uint(
+      (bits & 0x807fffffU) | ((180U + bits % 75U) << 23),
+    )
+    let osc = @dsp.Oscillator()
+    let blep = @dsp.BandLimitedOscillator()
+    let advance = at_48k(hz)
+    let step = at_48k(0.0)
+    ignore(osc.tick(step=advance))
+    ignore(blep.tick_saw(step=advance))
+    assert_eq(
+      osc.tick_waveform(waveform=Saw, step~, phase_offset_turns=offset),
+      osc.tick_waveform(waveform=Saw, step~),
+    )
+    assert_eq(
+      blep.tick_saw(step~, phase_offset_turns=offset),
+      blep.tick_saw(step~),
+    )
+  })
+}
+
+///|
+test "prop: subtracting whole turns preserves which side of a square edge is read" {
+  let rate = @dsp.SampleRate(65536.0)
+  let step = @dsp.PhaseStep(0.0, rate)
+  @qc.quick_check_fn_error(fn(bits : UInt32) raise {
+    let fraction = (1U + bits % 127U).to_double() / 256.0
+    let turns = (1U + bits % 4096U).to_double()
+    for delta in [-0x1.0p-53, 0.0, 0x1.0p-53] {
+      let phase = 0.5 + fraction + delta
+      let advance = @dsp.PhaseStep(phase * 32768.0, rate)
+      let osc = @dsp.Oscillator()
+      let blep = @dsp.BandLimitedOscillator()
+      for _ in 0..<2 {
+        ignore(osc.tick(step=advance))
+        ignore(blep.tick_square(step=advance))
+      }
+      let expected : Float = if delta < 0.0 { 1.0 } else { -1.0 }
+      for offset in [-fraction, -turns - fraction] {
+        let phase_offset_turns = Float::from_double(offset)
+        assert_eq(
+          osc.tick_waveform(waveform=Square, step~, phase_offset_turns~),
+          expected,
+        )
+        assert_eq(blep.tick_square(step~, phase_offset_turns~), expected)
+      }
+    }
+  })
 }
 
 ///|
@@ -41,7 +94,10 @@ test "modulation does not accumulate in the phase" {
   for i in 0..<500 {
     ignore(plain.tick(step~))
     ignore(
-      modulated.tick(step~, phase_offset_turns=3.0 * @math.sin(i.to_double())),
+      modulated.tick(
+        step~,
+        phase_offset_turns=Float::from_double(3.0 * @math.sin(i.to_double())),
+      ),
     )
   }
   assert_eq(modulated.phase(), plain.phase())
@@ -51,7 +107,7 @@ test "modulation does not accumulate in the phase" {
 test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·modulator))" {
   let sample_rate = 48000.0
   let freq = 252.7
-  let index = 2.7
+  let turns_per_unit = Float::from_double(2.7 / (2.0 * @math.PI))
   let carrier_step = at_48k(freq)
   let modulator_step = at_48k(2.0 * freq)
   let carrier = @dsp.Oscillator()
@@ -60,14 +116,15 @@ test "a modulator driving the offset gives sin(2π·carrier + index·sin(2π·mo
     let modulation = modulator.tick(step=modulator_step)
     let actual = carrier.tick(
       step=carrier_step,
-      phase_offset_turns=index * modulation / (2.0 * @math.PI),
+      phase_offset_turns=turns_per_unit * modulation,
     )
     let t = n.to_double() / sample_rate
+    let mod_ref = Float::from_double(@math.sin(2.0 * @math.PI * 2.0 * freq * t))
+    let offset_ref = turns_per_unit * mod_ref
     let expected = @math.sin(
-      2.0 * @math.PI * freq * t +
-      index * @math.sin(2.0 * @math.PI * 2.0 * freq * t),
+      2.0 * @math.PI * (freq * t + offset_ref.to_double()),
     )
-    assert_true((actual - expected).abs() < 1.0e-9)
+    assert_true((actual - Float::from_double(expected)).abs() < 1.0e-9)
   }
 }
 
@@ -77,7 +134,7 @@ test "a non-finite offset spoils only its own sample" {
   let step = at_48k(12000.0)
   assert_true(osc.tick(step~, phase_offset_turns=0.0 / 0.0).is_nan())
   assert_eq(osc.phase(), 0.25)
-  assert_true((osc.tick(step~) - @math.sin(0.5 * @math.PI)).abs() < 1.0e-12)
+  assert_eq(osc.tick(step~), 1.0)
 }
 
 ///|
@@ -127,7 +184,8 @@ test "panic PhaseStep::or_abort aborts on a frequency that is not finite" {
 ///|
 test "prop: phase modulated output stays in [-1, 1]" {
   @qc.quick_check_fn(
-    fn(raw : Double) {
+    fn(bits : UInt64) {
+      let raw = any_double(bits)
       // A frequency that is not finite has no phase step: nothing to play.
       let step = at_48k(raw.abs() * 19999.0 + 1.0) catch { _ => return true }
       let waveforms : FixedArray[@dsp.Waveform] = [
@@ -139,12 +197,15 @@ test "prop: phase modulated output stays in [-1, 1]" {
       for waveform in waveforms {
         let osc = @dsp.Oscillator()
         for i = 0; i < 128; i = i + 1 {
+          let offset = Float::from_double(raw * 37.0 + i.to_double() * 0.37)
           let out = osc.tick_waveform(
             waveform~,
             step~,
-            phase_offset_turns=raw * 37.0 + i.to_double() * 0.37,
+            phase_offset_turns=offset,
           )
-          if out < -1.0 || out > 1.0 {
+          if offset.is_finite() {
+            guard out >= -1.0 && out <= 1.0 else { return false }
+          } else if !out.is_nan() {
             return false
           }
         }
@@ -164,9 +225,7 @@ test "a non-finite phase offset returns NaN for every waveform including Square"
     @dsp.Waveform::Square,
     @dsp.Waveform::Triangle,
   ]
-  let offsets : Array[Double] = [
-    @double.not_a_number, @double.infinity, @double.neg_infinity,
-  ]
+  let offsets : Array[Float] = [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0]
   for waveform in waveforms {
     for offset in offsets {
       let osc = @dsp.Oscillator()
@@ -175,7 +234,7 @@ test "a non-finite phase offset returns NaN for every waveform including Square"
       )
       assert_eq(osc.phase(), 0.25)
       let next = osc.tick_waveform(waveform~, step~)
-      assert_true(@dsp.is_finite(next))
+      assert_true(next.is_finite())
     }
   }
 }

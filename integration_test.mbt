@@ -337,8 +337,8 @@ test "stereo voice path with pan stays balanced and bounded" {
   let left_gain = @moondsp.pan_left_gain(centre)
   let right_gain = @moondsp.pan_right_gain(centre)
   for index in 0..<mono.length() {
-    left.set(index, mono.get(index) * Float::from_double(left_gain))
-    right.set(index, mono.get(index) * Float::from_double(right_gain))
+    left.set(index, mono.get(index) * left_gain)
+    right.set(index, mono.get(index) * right_gain)
   }
 
   assert_true(integration_buffer_is_finite_and_bounded(left, 1.0))

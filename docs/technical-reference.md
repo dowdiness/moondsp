@@ -350,9 +350,9 @@ match stage:
 
 [DelayLine](../dsp/delay.mbt) stores one binary32 (`Float`) sample per ring slot. For a positive delay it reads the old slot before writing, widening the delayed sample to `Double` (or returning silence for unwritten history). It computes `input + delayed * feedback` in `Double` and rounds once when writing the result to the ring. Writes do not clip: values outside the finite binary32 range can overflow to infinity and propagate through feedback.
 
-A zero-sample delay returns the original `Double` input unchanged but stores its binary32 value for later delay changes. Reset invalidates the history without changing the delay or feedback setting.
+A zero-sample delay stores and returns the input `Float`, flushing near-silence to zero. Reset invalidates the history without changing the delay or feedback setting.
 
-[FractionalDelayLine](../dsp/fractional_delay.mbt) also stores binary32 history, but replaces non-finite values (including overflow on conversion) with zero on write. It widens stored taps before linear interpolation. For delays below one sample, the live input keeps its `Double` precision; the delay position, output and feedback calculation also remain `Double`.
+[FractionalDelayLine](../dsp/fractional_delay.mbt) also stores binary32 history, but replaces non-finite values with zero on write. Delay positions, interpolation and feedback calculations use `Double`; the output and the history write round independently to `Float`.
 
 Graph `Delay` nodes, mono or stereo, author `max_delay` and `delay` in
 seconds. Compile rounds each to whole samples at the compile-time sample rate
@@ -813,7 +813,7 @@ Current settable-parameter matrix:
 | `Gain` (with or without envelope) | `Amount` | Must remain finite when rounded to binary32 |
 | `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
-| `Clip` | `Threshold` | Positive finite threshold only |
+| `Clip` | `Threshold` | Must be positive and finite after conversion to `Float` |
 | `Pan` | `Position` | Pan position in `[-1, 1]` only: `GraphDocument::of` refuses a pan outside it, naming the node |
 | `StereoMixDown` | none | Fixed equal-weight fold-down: `0.5 * (left + right)` |
 | `Output` | none | No runtime params |

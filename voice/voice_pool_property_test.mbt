@@ -409,10 +409,8 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           graph.process(ctx)
           let out = graph.left()
           for i in 0..<64 {
-            expected_left[i] = expected_left[i] +
-              out.get(i) * Float::from_double(centre_left)
-            expected_right[i] = expected_right[i] +
-              out.get(i) * Float::from_double(centre_right)
+            expected_left[i] = expected_left[i] + out.get(i) * centre_left
+            expected_right[i] = expected_right[i] + out.get(i) * centre_right
           }
           if graph.is_voice_finished() {
             states[slot] = Idle
@@ -591,11 +589,12 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       replaced += lones[voice].last_sanitized_count()
       let out = lones[voice].left()
       let pan = @dsp.PanPosition(pans[voice])
-      let left_gain = gains[voice] * @dsp.pan_left_gain(pan)
-      let right_gain = gains[voice] * @dsp.pan_right_gain(pan)
+      let gain = Float::from_double(gains[voice])
+      let left_gain = gain * @dsp.pan_left_gain(pan)
+      let right_gain = gain * @dsp.pan_right_gain(pan)
       for i in 0..<64 {
-        let left = out.get(i) * Float::from_double(left_gain)
-        let right = out.get(i) * Float::from_double(right_gain)
+        let left = out.get(i) * left_gain
+        let right = out.get(i) * right_gain
         wanted[0][i] += left
         wanted[1][i] += right
         wanted[2][i] += left * Float::from_double(sends[voice])

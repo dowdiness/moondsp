@@ -295,6 +295,69 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
 }
 
 ///|
+test "prop: constant and clip defaults replay an accepted value with the same signal bits" {
+  let ctx = channels_context()
+  @qc.quick_check_fn_error(fn(seed : Int32) raise {
+    let gen = ChannelsGen(seed)
+    let n = gen.between(1.0, 2.0)
+    for param in [@graph.GraphParam::Value, Threshold] {
+      let (value, scale, unit) : (Double, Double, @graph.ControlUnit) = match
+        gen.next(4) {
+        0 => (n, 0x1.0p-1074, Linear)
+        1 => (n, -n, MidiToHz)
+        2 if param is Value => (0x1.fffffffffffffp1023, n, MidiToHz)
+        _ => (n, 1.5, Linear)
+      }
+      let doc = @graph.GraphDocument::of([
+        (
+          "src",
+          @graph.DspNode::constant(if param is Value { value } else { 3.0 }),
+        ),
+        (
+          "cut",
+          @graph.DspNode::clip(
+            "src",
+            if param is Threshold {
+              value
+            } else {
+              2.0
+            },
+          ),
+        ),
+        ("out", @graph.DspNode::output("cut")),
+      ])
+      let template = @graph.BoundTemplate::of(
+        @graph.AnalyzedGraph::analyze(doc),
+        [
+          @graph.ControlBinding::graph(
+            key=0,
+            node=if param is Value { "src" } else { "cut" },
+            param~,
+            scale~,
+            unit~,
+          ),
+        ],
+      )
+      let dsp = @graph.Dsp::compile(template, ctx)
+      let candidate = match unit {
+        Linear => value / scale
+        MidiToHz => @dsp.hz_to_midi(value / scale)
+      }
+      let replay = unit.convert(candidate) * scale
+      let expected = if candidate.is_finite() &&
+        dsp.set(0, candidate) is None &&
+        Float::from_double(replay).reinterpret_as_int() ==
+        Float::from_double(value).reinterpret_as_int() {
+        Some(candidate)
+      } else {
+        None
+      }
+      assert_eq(template.bindings().default_value(0), expected)
+    }
+  })
+}
+
+///|
 test "prop: a shared key takes only its primary default, but writes must satisfy both targets" {
   let ctx = channels_context()
   @qc.quick_check_fn(fn(seed : Int32) {
