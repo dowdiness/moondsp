@@ -17,12 +17,12 @@ all details are finalized or implementation-ready.
 
 `moondsp` already has a strong runtime-side story:
 
-- declarative graph authoring through `DspNode`
-- graph construction through `GraphBuilder`
-- compiled mono and stereo graph runtimes
-- runtime control through the keys of a `BoundTemplate`
-- narrow runtime topology updates through `GraphTopologyEdit`
-- hot-swap wrappers for graph replacement
+- declarative patch authoring through `Patch` / `Node`
+- patch construction through `Patch::build` / `PatchBuilder`
+- compiled mono and stereo `AudioPatch` runtimes
+- runtime control through the keys of a `Patch`
+- narrow runtime topology updates through `PatchEdit`
+- `LivePatch` for hot-swap replacement and live topology editing
 
 What it does not yet have is a text-shaped authoring model that can support:
 
@@ -113,7 +113,7 @@ The editor document is not the runtime graph.
 
 The system should maintain a deliberate boundary:
 
-`editor document -> normalized DSP graph -> GraphDocument (named DspNodes) -> compiled runtime`
+`editor document -> normalized DSP graph -> Patch (named Nodes) -> compiled AudioPatch / LivePatch`
 
 That preserves the existing `moondsp` architecture rather than replacing it.
 
@@ -173,8 +173,8 @@ This work should complement the existing runtime rather than disturb it.
 The editor layer should lower into the current `moondsp` graph model and then
 reuse the current runtime capabilities:
 
-- keyed controls of a `BoundTemplate` for supported runtime parameter changes
-- `GraphTopologyEdit` for narrow structural runtime edits
+- keyed controls of a `Patch` for supported runtime parameter changes
+- `PatchEdit` for narrow structural runtime edits
 - full compile plus hot-swap when needed
 
 The editor is allowed to represent states the current runtime does not accept.

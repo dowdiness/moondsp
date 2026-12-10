@@ -12,7 +12,7 @@ For user-focused application concepts, creative goals, and workspace usage, see 
 
 - **Browser (Web AudioWorklet via `wasm-gc`)**: Compiled via `wasm-gc` for in-browser live coding and real-time synthesis. Automated tests cover rendered PCM, resource lifecycle, and atomic control updates.
 - **Native DAWs (CLAP Plugin Prototype)**: Native shared library via MoonBit's C ABI shim. It passes `clap-validator` and exports stable `mb_engine_*` bridge symbols through `#export_name`; real host/DAW loading and an audio-thread allocation audit remain production gates.
-- **Host-Independent MoonBit API**: Direct programmatic audio synthesis in pure MoonBit via `GraphEngine` — embeddable into games, tools, or custom runtimes without JavaScript or WebAudio.
+- **Host-Independent MoonBit API**: Direct programmatic audio synthesis in pure MoonBit via `PatchEngine` — embeddable into games, tools, or custom runtimes without JavaScript or WebAudio.
 - **CLI & Offline Rendering**: Headless command-line entry point for audio rendering, batch synthesis, and automated tests.
 
 ---
@@ -23,7 +23,7 @@ The engine bridges high-level musical structure to low-level audio signals throu
 
 ```text
 Pattern Engine (Human Time)           DSP Engine (Audio Time)
-  Pat.query(arc)                        Dsp.process(ctx), Dsp.left()
+  Pat.query(arc)                        AudioPatch.process(ctx), AudioPatch.left()
        |                                      |
        v                                      v
   Array[Event[ControlMap]]             VoicePool.process(ctx, L, R)
@@ -45,19 +45,21 @@ Pattern Engine (Human Time)           DSP Engine (Audio Time)
 
 ## Host-Independent MoonBit API
 
-`GraphEngine` is a platform-independent MoonBit API, requiring no JavaScript wrappers, JSON serialization, or browser globals. Each engine instance manages its mounted graphs and render context directly using canonical `DspNode` values:
+`PatchEngine` is a platform-independent MoonBit API, requiring no JavaScript wrappers, JSON serialization, or browser globals. Each engine instance manages its mounted patches and render context directly using canonical `Patch` values:
 
 ```moonbit
 let context = @moondsp.DspContext::DspContext(
   sample_rate=@moondsp.SampleRate(48000.0),
   block_size=128,
 )
-let engine = @moondsp.GraphEngine::GraphEngine(context)
-let sound = engine.mount([
-  @moondsp.DspNode::oscillator(@moondsp.Waveform::Sine, 375.0),
-  @moondsp.DspNode::gain(0, 0.1),
-  @moondsp.DspNode::output(1),
-])
+let engine = @moondsp.PatchEngine::PatchEngine(context)
+let sound = engine.mount(
+  @moondsp.Patch([
+    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 375.0)),
+    ("gain", @moondsp.Node::gain("osc", 0.1)),
+    ("out", @moondsp.Node::output("gain")),
+  ]),
+)
 let output = context.make_buffer()
 sound.play()
 engine.process(output)
@@ -66,7 +68,7 @@ sound.unmount()
 engine.close()
 ```
 
-Operations raise the checked `GraphEngineError` type. Mount compiles the graph and prepares its buffers before `process()` renders it.
+Operations raise the checked `PatchEngineError` type. Mount compiles the patch and prepares its buffers before `process()` renders it.
 
 For browser use, `web/graph-engine.js` adapts this engine to AudioWorklet and Promise-based methods. Its JSON subset accepts oscillator, gain, output, ADSR, biquad, and multiply nodes; `update` exposes atomic named parameter and gate updates. See [the browser contract](browser-api-contract.md).
 
@@ -138,8 +140,8 @@ Shared authoring identity:
 | Package | Role & Responsibility | Key Types / Entry Points |
 |---|---|---|
 | [`dsp/`](../dsp/README.mbt.md) | Sample buffers, oscillators, envelopes, biquad filters, delay lines, equal-power pan gains, and tagless DSP traits | `DspContext`, `AudioBuffer`, `Oscillator`, `Adsr`, `Biquad`, `DelayLine`, `PanPosition`, `ArithSym`, `DspSym` |
-| [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `DspNode`, `AnalyzedGraph`, `BoundTemplate`, `Dsp`, `DspHotSwap`, `GraphDocument` |
-| [`engine/`](../engine/README.mbt.md) | Host-independent graph lifecycle management, typed mount handles, and multi-graph mono buffer mixing | `GraphEngine`, `MountedGraph`, `GraphEngineError` |
+| [`graph/`](../graph/README.mbt.md) | DAG compilation, topological sorting, keyed runtime controls, block-boundary hot-swap, and topology editing | `Patch`, `PatchBuilder`, `Signal`, `Node`, `AudioPatch`, `LivePatch` |
+| [`engine/`](../engine/README.mbt.md) | Host-independent patch lifecycle management, typed mount handles, and multi-patch mono buffer mixing | `PatchEngine`, `MountedPatch`, `PatchEngineError` |
 | [`voice/`](../voice/README.mbt.md) | Polyphonic voice pool with priority voice stealing, generation handles, ADSR lifecycle, and equal-power stereo panning | `VoicePool`, `VoiceHandle`, `VoiceState`, `NoteGate` |
 | [`identity/`](../identity/README.mbt.md) | Type-safe stable node identifiers and monotonic revision tokens for structural live-editing trees | `GraphNodeId`, `PatternNodeId`, `SectionId`, `SectionLayerId`, `OccurrenceId`, `Revision` |
 | `time/` | Exact `Rational` musical time (leaf package below both `pattern` and `transport`) | `Rational` |
@@ -159,7 +161,7 @@ Shared authoring identity:
 | Package / Directory | Role & Responsibility | Key Files / Entry Points |
 |---|---|---|
 | [`browser/`](../browser/README.md) | AudioWorklet export ABI and WASM-to-JS transport adapter (128-frame quantum, JSON decoding, named params) | `graph_host_*`, `scheduler_*`, `get_browser_*`, `browser_abi.baseline` |
-| [`packages/browser/`](../packages/browser/README.md) | Local distribution bundle for `@moondsp/browser` (TypeScript declarations, JS API wrapper, processor, release Wasm) | `GraphEngine`, `Graph`, `GraphUpdate` |
+| [`packages/browser/`](../packages/browser/README.md) | Local distribution bundle for `@moondsp/browser` (TypeScript declarations, JS API wrapper, processor, release Wasm) | `PatchEngine`, `Patch`, `PatchUpdate` |
 | [`examples/basic-synth/`](../examples/basic-synth/README.md) | Shared synth core with framework-free TypeScript and Svelte 5 UI adapters | `AudioView`, `AudioActions`, `App.svelte`, `startApplication` |
 | [`clap_engine/`](../clap_engine/README.mbt.md) | Polyphonic subtractive synth engine core tailored for CLAP plugins (preallocated voices, note ID / wildcard matching) | `ClapSynthEngine`, `CLAP_PARAM_*`, `default_synth_template` |
 | [`clap_host/`](../clap_host/README.mbt.md) | Flat primitive integer-handle C-ABI bridge exposing scalar getters/setters without object leaking | `engine_create`, `engine_destroy`, `engine_note_on`, `engine_process`, `engine_set_param` |

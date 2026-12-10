@@ -1,7 +1,7 @@
 {
   "name": "@moondsp/browser",
   "version": "0.6.0",
-  "description": "MoonBit DSP graphs for browser AudioWorklets, with prebuilt WebAssembly and TypeScript declarations",
+  "description": "MoonBit DSP patches for browser AudioWorklets, with prebuilt WebAssembly and TypeScript declarations",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {

@@ -13,31 +13,29 @@ An editor or external graph DSL owns the authoring model:
 - graph node names, stable across edits; MoonDsp addresses nodes by these
   names;
 - control declarations: stable control keys, target node names, target
-  `GraphParam`s, and declaration source ranges;
-- source-language diagnostics before a `GraphDocument` exists;
+  `NodeParam`s, and declaration source ranges;
+- source-language diagnostics before a `Patch` exists;
 - the last-good source/lowering snapshot when the current edit is invalid.
 
-MoonDsp owns runtime artifacts and validation at the graph boundary:
+MoonDsp owns runtime artifacts and validation at the patch boundary:
 
-- `AnalyzedGraph::analyze(GraphDocument)` as the single crossing from an
-  authoring graph snapshot to a template artifact;
-- `BoundTemplate::of(template, bindings)` validation against that template;
-- `Dsp::compile`, which raises `GraphCompileError` for MoonDsp graph
-  rejection;
-- keyed runtime-control validation against each template's bindings;
-- `DspHotSwap`, topology controllers, and
-  `VoicePool::set_template` block-boundary staging.
+- `Patch(entries)` and `Patch::with_controls(bindings)` (with internal
+  `AnalyzedGraph` analysis behind `graph/internal/`);
+- `AudioPatch(patch, context)`, which raises `PatchCompileError` for MoonDsp
+  compile rejection;
+- keyed runtime-control validation against each patch's bindings;
+- `LivePatch` (`swap` / `edit`) and `VoicePool::set_patch` block-boundary
+  staging.
 
-Parser work, projection, semantic lowering, `AnalyzedGraph::analyze`,
-binding validation, compile, hot-swap setup, and voice-pool template replacement
-are editor/control-thread work. The audio callback only processes already
-compiled runtimes and applies already prepared block-boundary controls or swaps.
+Parser work, projection, semantic lowering, `Patch` construction and
+binding validation, `AudioPatch` compile, `LivePatch` setup, and voice-pool
+patch replacement are editor/control-thread work. The audio callback only
+processes already compiled runtimes and applies already prepared
+block-boundary controls or swaps.
 
 A `Ready` or last-good preview bundle should contain the authoring revision,
-source maps, the `GraphDocument` snapshot, the `AnalyzedGraph`, bindings
-proven against that template, and the compiled runtime or owning wrapper
-(`DspHotSwap`, stereo hot-swap, topology controller, or
-`VoicePool`). The editor owns the metadata and source maps; MoonDsp runtime
+source maps, the validated `Patch[K]` snapshot, and the compiled runtime or
+owning wrapper (`AudioPatch`, `LivePatch`, or `VoicePool`). The editor owns the metadata and source maps; MoonDsp runtime
 objects own their compiled graph state. Replace the bundle only after every
 piece for the candidate revision validates.
 
@@ -95,9 +93,9 @@ Use topology analysis and replacement when the authoring graph snapshot changes:
 - changing the output channel count (a hot swap refuses a graph with another
   count, and a topology controller keeps its own) or
   graph routing shape;
-- changing graph-authored static defaults encoded in `DspNode` values;
+- changing graph-authored static defaults encoded in `Node` values;
 - adding/removing a control declaration, changing a control key, or changing a
-  declaration's target node name or `GraphParam`;
+  declaration's target node name or `NodeParam`;
 - rebuilding or replacing a prepared template selected by Mini or another
   external pattern/control layer.
 
@@ -105,19 +103,18 @@ Topology replacement flow:
 
 ```text
 normalized authoring graph revision
-  -> GraphDocument::of (named nodes)
-  -> AnalyzedGraph::analyze
-  -> rebuild ControlBindings from stable declarations
-  -> BoundTemplate::of(template, bindings)
-  -> Dsp::compile
-  -> queue hot-swap, queue topology controller edit, or VoicePool::set_template
+  -> Patch(entries) (named nodes)
+  -> rebuild Bindings from stable declarations
+  -> patch.with_controls(bindings)
+  -> AudioPatch(patch, context) / LivePatch::swap / LivePatch::edit / VoicePool::set_patch
   -> publish at the next block boundary
 ```
 
-For editor diagnostics, prefer compiling the full candidate snapshot with
-`Dsp::compile` before staging. Topology controller queue errors are still
-useful for result-typed edit batches, but `GraphTopologyQueueError::RecompileRejected`
-does not carry the same source-mappable detail as `GraphCompileError`.
+`LivePatch::swap` and `LivePatch::edit` carry the underlying `PatchError` or
+`PatchCompileError` directly (`LivePatchError::Compile`,
+`LivePatchEditError::InvalidPatch`, `LivePatchEditError::RecompileRejected`),
+so editors can map every rejection back to authoring node names and control
+declarations.
 
 ## Which edits are control updates only
 
@@ -125,18 +122,17 @@ Use the control path when the graph topology and control declarations are
 unchanged and only runtime values change:
 
 - `GraphOperation::SetParam`-style edits for an already declared parameter;
-- `write(slot, value)` / `set_all(batch)` addressing slots the current
-  `BoundTemplate` resolves for keys it binds to live parameters or envelope
+- `set_slot(slot, value)` / `apply(update)` addressing slots the current
+  `Patch` resolves for keys it binds to live parameters or envelope
   gates, or `set(key, value)` for a one-off write;
-- Mini/pattern `ControlMap` events addressed through the current
-  `BoundTemplate`;
+- Mini/pattern `ControlMap` events addressed through the current `Patch`;
 - scheduler live voice-control edits that target already-sounding voices.
 
 Control update flow:
 
 ```text
 stable control key
-  -> slot resolved once against the current BoundTemplate
+  -> slot resolved once against the current Patch
   -> staged control batch
   -> runtime validation / preflight
   -> transactional block-boundary apply
@@ -161,39 +157,26 @@ Use those maps as follows:
 
 - Parser, projection, name-resolution, and semantic-lowering errors are Canopy
   diagnostics. Report them directly from the source/projection layer and stop
-  before constructing a `GraphDocument`.
-- `GraphDocument::of` raises `GraphDocumentError` for an invalid, duplicate, or
-  missing node name. Treat it as a lowering defect and map the name to its
-  source range.
-- `ControlBindingError` reports the offending binding's index in the
-  bindings array, or a node name. Map the index to its control declaration,
-  and node names to their source ranges.
-- `GraphCompileError` names the authoring node. Map the name to the narrowest
-  known source range for the reported input slot or `GraphParam`. Global
-  compile errors such as missing/multiple outputs should highlight the graph or
+  before constructing a `Patch`.
+- `Patch(...)` and `Patch::with_controls(...)` raise `PatchError` for invalid,
+  duplicate, or missing node names, out-of-domain sample-rate-independent
+  parameters, or invalid control bindings (carrying the offending binding's
+  index or node name). Map them back to their source ranges or control
+  declarations.
+- `PatchCompileError` names the authoring node. Map the name to the narrowest
+  known source range for the reported input slot or `NodeParam`. Global
+  compile errors such as missing/multiple outputs should highlight the patch or
   terminal declaration region.
-- A rejected control returns a field-less `GraphControlError`; the graph
-  owner's `last_rejection()` (`GraphRejection`) reports the key, and for a
+- A rejected control returns a field-less `ControlStatus`; the patch
+  owner's `last_rejection()` (`PatchRejection`) reports the key, and for a
   value outside its domain the target's node name and param. Map it through
   the active preview revision's control declarations and source map and show
-  it as a rejected parameter
-  update, not as a topology failure. A topology controller whose bindings no
-  longer fit an edited document reports
-  `GraphTopologyQueueError::InvalidBindings`; map its `ControlBindingError`
-  like a binding diagnostic.
-- `GraphTopologyQueueError::InvalidEdit(error)` carries a `GraphDocumentError`.
-  `Topology(edit_index, reason)` maps first to the source range of the submitted
-  edit operation, then to the node names carried by that operation; a missing,
-  duplicate, invalid, or retired name maps to the source range of that name. If
-  the queue reports `RecompileRejected`, reproduce the candidate snapshot
-  through `Dsp::compile` for source-mappable details when the UI needs a
-  precise diagnostic.
-
-`AnalyzedGraph::analyze` itself is infallible and does not validate source
-language semantics or numeric parameter domains. Diagnostics shown in the
-`Analyzing` state therefore come from the editor's own analysis/lowering,
-control-binding validation, compile diagnostics, runtime-control validation, or
-queue/staging APIs.
+  it as a rejected parameter update, not as a topology failure.
+- `LivePatch::edit` raises `LivePatchEditError`: `InvalidPatch(PatchError)`
+  carries `PatchError::Edit(edit_index, reason)` (mapping to the submitted
+  `PatchEdit` operation and node names) or a binding validation failure, and
+  `RecompileRejected(PatchCompileError)` carries the source-mappable compile
+  diagnostic directly.
 
 ## Staged preview example
 
@@ -201,9 +184,9 @@ A typical external UI edit should follow this shape:
 
 1. User inserts a filter or clip node in Canopy.
 2. Canopy updates its normalized graph, node names, and source-range maps.
-3. On the control side, Canopy lowers the valid snapshot to a `GraphDocument`,
-   analyzes it, rebuilds bindings from stable control declarations, and calls
-   `Dsp::compile`.
+3. On the control side, Canopy lowers the valid snapshot to a `Patch`,
+   attaches bindings from stable control declarations (`with_controls`), and
+   compiles it (`AudioPatch` / `LivePatch::swap`).
 4. If compile succeeds, Canopy queues a hot-swap or replaces the bound voice
    pool's prepared template. The audio callback observes the replacement only at
    the next block boundary.
@@ -215,8 +198,8 @@ A typical external UI edit should follow this shape:
    a block boundary without rebuilding the graph.
 
 The checked fixture in `editor_preview_handoff_test.mbt` exercises this pattern:
-it builds a named `GraphDocument`, stages an append-only topology
-replacement through `DspHotSwap::queue_swap`, applies a keyed parameter update
+it builds a named `Patch`, stages an append-only topology
+replacement through `LivePatch::swap`, applies a keyed parameter update
 while the replacement is pending, and verifies that a failed
 candidate's compile diagnostic names the authoring node while the last-good
 runtime remains usable.

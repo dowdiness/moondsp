@@ -1,8 +1,9 @@
 # Compiled DSP graphs
 
-`graph` accepts a named `GraphDocument` and compiles it into a reusable DSP
+`graph` accepts a `Patch[K]` blueprint and compiles it into a reusable `AudioPatch[K]`
 runtime. It validates topology, optimizes the graph once, compiles preallocated
-runtime state, applies live controls, and supports block-boundary replacement.
+runtime state, applies live controls, and supports block-boundary replacement
+and live topology editing via `LivePatch[K]`.
 
 ## Architecture context
 
@@ -25,7 +26,7 @@ and low-level sample processing:
 
 - **Upstream consumers**: [`voice/`](../voice/) compiles templates into voice
   slots and applies pitch/gate controls; [`engine/`](../engine/) mounts and
-  mixes independent graphs; live editors use `GraphDocument` and hot-swap.
+  mixes independent patches; live editors use `Patch` and `LivePatch`.
 - **Downstream dependencies**: [`dsp/`](../dsp/) executes individual sample
   operations; [`identity/`](../identity/) provides stable node IDs and
   revisions across edits.
@@ -40,30 +41,26 @@ and low-level sample processing:
 | **Live Editing & Hot-Swap** | `LivePatch`, `PatchEdit` | `LivePatch(patch, context, crossfade_samples?, channels?)`, `swap`, `edit`, `edit_one`, `process`, `set`, `set_slot`, `apply` |
 | **Diagnostics & Errors** | `PatchError`, `PatchEditError`, `PatchCompileError`, `LivePatchError`, `LivePatchEditError`, `PatchRejection` | Structured rejection reporting for invalid nodes, edits, bindings, cycles, or channel mismatches; rejected audio-thread controls return a flat `ControlStatus` and `last_rejection()` names the offending key, target, and value |
 
-## Analyze, compile, process
+## Author, compile, process
 
-The canonical boundary is:
+The canonical pipeline is:
 
 ```text
-GraphDocument
-  -> AnalyzedGraph::analyze
-  -> AnalyzedGraph
-  -> BoundTemplate::of (control bindings)
-  -> BoundTemplate
-  -> AudioPatch::compile
-  -> Dsp
+Patch[K] (via Patch(entries) or Patch::build(...), optionally .with_controls(...))
+  -> AudioPatch(patch, context, channels?)
+  -> AudioPatch[K]
 ```
-`AnalyzedGraph` is the only exchange type between graph authoring and runtime
-compilation. A `BoundTemplate` pairs it with the control bindings validated
-against it; a graph without controls is compiled from
-`BoundTemplate::of(graph, [])`. Bind once and reuse the template when creating
-multiple runtime instances, such as the slots in a voice pool.
+`Patch[K]` is the single immutable blueprint crossing between authoring and
+runtime compilation; analyzed/optimized IR (`AnalyzedGraph`) is maintained
+internally behind `graph/internal/`. A patch without controls has type
+`Patch[Unit]` and compiles directly with `AudioPatch(patch, context)`. Build and
+bind a `Patch[K]` once, then reuse it when creating multiple runtime instances
+such as the slots in a `VoicePool`.
 
-Analysis consumes a named authoring document, including drafts that cannot
-execute, and positions its nodes the same way whatever order they were
-declared or edited in. Compilation builds a checked internal program before
-allocating runtime state. The program retains feedback routing and compile
-context; each runtime instance owns its mutable parameters and histories.
+Internal analysis normalizes node order regardless of declaration or edit
+sequence. Compilation builds a checked internal program before allocating
+runtime state; each `AudioPatch` instance owns its mutable parameters and
+histories.
 
 ```mbt check
 ///|
@@ -92,13 +89,13 @@ topologically sorts reachable nodes.
 
 ## Compilation failures
 
-`BoundTemplate::of` and `AudioPatch::compile` raise the reason
-they reject their input. Compilation
+`Patch(...)`, `Patch::with_controls`, and `AudioPatch(...)` raise typed errors
+explaining why an input was rejected. Compilation (`PatchCompileError`)
 rejects missing or multiple outputs, a filter cutoff at or above the Nyquist
 frequency of the compile rate, a delay line longer than 2^24 samples at the
 compile rate, unreachable nodes, and unsupported feedback
-cycles. `GraphDocument::of` validates node names, input references, and every
-other parameter domain during authoring (`PatchError::InvalidParamValue`).
+cycles. Authoring (`PatchError`) validates node names, input references, control
+bindings, and every sample-rate-independent parameter domain up front.
 
 ```mbt check
 ///|
@@ -131,22 +128,22 @@ test "compile reports a cutoff above Nyquist" {
 
 ## Runtime controls
 
-Controls are addressed by key. `BoundTemplate::of` validates each
-`Binding` against the analyzed graph: a graph binding names a node and
-parameter and converts the key's value through `unit` times `scale`; a gate
-binding names an `Adsr` node and opens it at 1 and closes it at 0; a cell
-binding names a value the graph's owner keeps beside the graph. Each bound
-key has a slot: resolve it once with `BoundTemplate::slot` (or the owner's
-`slot`) and `write(slot, value)` sets every target of the key. `set(key,
-value)` resolves and writes. A `ControlUpdate`, made with a fixed capacity,
-stages slot writes that `set_all` checks whole before applying them in
-order.
+Controls are addressed by key. `Patch::with_controls` (or `Signal::bind` /
+`Signal::bind_gate` inside `Patch::build`) validates each `Binding` against the
+patch: a parameter binding names a node and `NodeParam` and converts the key's
+value through `unit` times `scale`; a gate binding names an `Adsr` node and
+opens it at 1 and closes it at 0; a value binding names a value the patch's
+owner keeps beside the patch. Each bound key has a slot: resolve it once with
+`Patch::slot` (or the owner's `slot`) and `set_slot(slot, value)` sets every
+target of the key. `set(key, value)` resolves and writes. A `ControlUpdate`,
+made with a fixed capacity, stages slot writes that `apply` checks whole before
+applying them in order, returning a flat `ControlStatus`.
 
-`Dsp` has this one control surface. `restart(batch)` starts the graph afresh
-from a batch; a voice starts each note with it. `cell` reads a cell by the
-`ValueRef` that `BoundTemplate::cell` resolves, and `addressed_by` views a
-running graph through another template's slots.
-`graph_restart_property_test.mbt` states the rules of restarts and cells.
+`AudioPatch` has this one control surface. `restart(update)` starts the patch
+afresh from a `ControlUpdate`; a voice starts each note with it. `value` reads
+a bound value by the `ValueRef` that `Patch::value` resolves, and `rebind`
+views a running patch through another patch's slots.
+`graph_restart_property_test.mbt` states the rules of restarts and values.
 
 ```mbt check
 ///|
@@ -302,39 +299,41 @@ test "replace a graph at a block boundary" {
 }
 ```
 
-Replacement graphs must match the active graph's sample rate, block capacity
-and channel count; `queue_swap` reports the first mismatch and changes
-nothing. Compile and queue replacements on the control side, not in the audio
-callback. Controls on a hot swap address the active and any pending graph by
-the slots of the graph it was made from. A hot swap's `left()` and `right()`
-are its own buffers, the same ones before, during and after a swap.
+Replacement patches must match the active patch's channel count; `swap`
+compiles the replacement at the live patch's context, reports the first error
+(`LivePatchError`), and changes nothing on failure. Prepare replacements on the
+control side, not in the audio callback. Controls on a `LivePatch` address the
+active and any pending patch by the slots of the patch it was made from. A
+`LivePatch`'s `left()` and `right()` are its own buffers, the same ones before,
+during, and after a swap.
 
-Internally a wrapper is either playing one graph or switching between two.
-Queueing prepares the completion state; the render callback only advances fade
-progress and adopts that prebuilt state. Direct requeue replaces the next graph
-and restarts the fade; topology controllers reject another edit until adoption.
+Internally `LivePatch` is either playing one patch or crossfading between two.
+Staging prepares the completion state; the render callback only advances fade
+progress and adopts that prebuilt state. Calling `swap` again replaces the
+pending patch and restarts the fade; `edit` / `edit_one` reject another edit
+with `LivePatchEditError::PendingSwap` until the active swap is adopted.
 
 ## Topology editing and stable identity
 
-`LivePatch` applies transactional, name-based `PatchEdit`
-batches, recompiles a replacement, and stages it through an internal hot-swap.
-It holds its control bindings and validates them again against each edited
-document; a batch they no longer fit is rejected with
-`GraphTopologyQueueError::InvalidBindings`. Each edit recompiles with the
-controller's channel count, so an edit that changes the output's count is
-`RecompileRejected`. `GraphDocument` owns the ordered node entries and
+`LivePatch` applies transactional, name-based `PatchEdit` batches (`edit` /
+`edit_one`), recompiles a replacement, and stages it for block-boundary
+adoption. It holds its control bindings and validates them again against each
+edited patch; a batch that breaks bindings or topology is rejected with
+`LivePatchEditError::InvalidPatch`. Each edit recompiles with the live patch's
+channel count, so an edit that changes the output's count raises
+`LivePatchEditError::RecompileRejected`. `Patch` owns the ordered node entries and
 revisions used by editors.
 
-Edits identify nodes and input references by name. New node ids must be fresh;
-deleted ids remain retired and cannot be reused. Compatible DSP histories
+Edits identify nodes and input references by name. New node names must be fresh;
+deleted names remain retired and cannot be reused. Compatible DSP histories
 follow surviving nodes by name and kind.
 
 Use these layers for structural live editing:
 
-1. create a `GraphDocument` and its control bindings on the control side;
-2. derive topology edits using node names, and controls by key;
-3. queue the validated replacement;
-4. let the next process block adopt it.
+1. create a `Patch[K]` with its control bindings on the control side;
+2. derive `PatchEdit` values using node names, and controls by key;
+3. stage the validated replacement via `LivePatch::edit` or `LivePatch::swap`;
+4. let the next `process` block adopt it.
 
 ## Real-time boundary
 

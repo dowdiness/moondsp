@@ -1,8 +1,8 @@
-# Host-independent graph engine
+# Host-independent patch engine
 
-`engine` manages the lifecycle of compiled mono graphs without browser globals,
-JSON, or a host registry. It mounts bound templates, returns typed handles that
-address controls by the slots of their template, and mixes every playing graph
+`engine` manages the lifecycle of compiled mono patches without browser globals,
+JSON, or a host registry. It mounts `Patch[K]` blueprints, returns typed handles that
+address controls by the slots of their patch, and mixes every playing patch
 into one caller-owned
 `AudioBuffer`.
 
@@ -25,7 +25,7 @@ of compiled graphs, providing host-independent mounting and buffer mixing:
   mount requests; CLI tools and standalone MoonBit applications embed
   `PatchEngine` directly for headless audio rendering.
 - **Downstream dependencies**: [`graph/`](../graph/) compiles DAG templates and
-  provides `Dsp` runtimes; [`dsp/`](../dsp/) supplies `DspContext` and
+  provides `AudioPatch` runtimes; [`dsp/`](../dsp/) supplies `DspContext` and
   `AudioBuffer`. `engine` has zero dependencies on browser globals or JSON.
 
 ## API quick reference
@@ -33,13 +33,13 @@ of compiled graphs, providing host-independent mounting and buffer mixing:
 | Category | Types | Key operations |
 |---|---|---|
 | **Lifecycle & Mixing** | `PatchEngine` | `PatchEngine::PatchEngine`, `PatchEngine::mount`, `PatchEngine::process`, `PatchEngine::close` |
-| **Mounted Sound** | `MountedPatch` | `MountedPatch::play`, `MountedPatch::pause`, `MountedPatch::unmount`, `MountedPatch::set_all` |
-| **Errors** | `PatchEngineError` | `InvalidConfiguration`, `EngineClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidGraph`, `BufferSizeMismatch` |
+| **Mounted Sound** | `MountedPatch` | `MountedPatch::play`, `MountedPatch::pause`, `MountedPatch::unmount`, `MountedPatch::set`, `MountedPatch::apply` |
+| **Errors** | `PatchEngineError` | `InvalidConfiguration`, `EngineClosed`, `MountClosed`, `CapacityExceeded`, `InvalidHandle`, `InvalidPatch`, `BufferSizeMismatch` |
 
-## Mount and play a graph
+## Mount and play a patch
 
 Construct an engine with a `DspContext` and the key type its mounts address
-controls by. Mounting compiles a `BoundTemplate` but leaves it paused.
+controls by. Mounting compiles a `Patch[K]` but leaves it paused.
 
 Allocate the output buffer once and reuse it for each host callback. `process`
 fills a buffer; it does not open an audio device or play through speakers.
@@ -78,10 +78,10 @@ test "mount and play a graph" {
 }
 ```
 
-`mount` compiles with `Dsp::compile(template, context, channels=Mono)`; bind
-the template with `BoundTemplate::of` after `AnalyzedGraph::analyze`. Invalid
-graphs, including stereo ones (`WrongChannels`), raise
-`PatchEngineError::InvalidGraph` with the underlying compile error and do not
+`mount` compiles with `AudioPatch(patch, context, channels=Mono)`; attach
+control bindings with `Patch::with_controls` (or inside `Patch::build`). Invalid
+patches, including stereo ones (`WrongChannels`), raise
+`PatchEngineError::InvalidPatch` with the underlying `PatchCompileError` and do not
 consume capacity.
 
 ## Mix independent mounts
@@ -131,13 +131,13 @@ test "mix playing mounts" {
 
 ## Set controls by slot
 
-`MountedPatch::set_all` writes a staged `ControlBatch` to the mounted graph;
-its slots come from the mounted template (`BoundTemplate::slot`). The graph
-checks the whole batch first and returns `None` when it applied; a rejected
-batch returns `Some` of the first failing write's `GraphControlError` and
-changes nothing. The code allocates nothing; `MountedPatch::last_rejection`
-names the key, target and value off the audio thread. Lifecycle failures
-raise.
+`MountedPatch::apply` writes a staged `ControlUpdate` to the mounted patch;
+its slots come from the mounted patch (`Patch::slot`). The patch
+checks the whole update first and returns `ControlStatus::Applied` when it
+succeeds; a rejected update returns the first failing write's `ControlStatus`
+and changes nothing. The status allocates nothing; `MountedPatch::last_rejection`
+names the key, target, and value off the audio thread. Lifecycle failures
+raise `PatchEngineError`.
 
 ```mbt check
 ///|

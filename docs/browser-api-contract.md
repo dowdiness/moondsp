@@ -16,10 +16,10 @@ For a new application, choose the public entry point rather than the raw ABI:
 | Application | Entry point |
 | --- | --- |
 | Realtime JavaScript or TypeScript instrument (recommended default) | `AudioPower` from `@moondsp/browser/audio`; see [owned audio power](#owned-audio-power) |
-| Caller-owned context or custom output routing | `GraphEngine` from `@moondsp/browser`; see [local distribution](#standalone-synth-examples-and-local-distribution) |
+| Caller-owned context or custom output routing | `PatchEngine` from `@moondsp/browser`; see [local distribution](#standalone-synth-examples-and-local-distribution) |
 | Repository-hosted browser integration | `web/graph-engine.js`; see [the external graph API](#external-graph-entry-point) |
 | MoonBit code observing an existing JS engine | The separate [JS-host lifetime module](#moonbit-lifetime-observation-and-ownership-on-the-js-host) |
-| Host-independent MoonBit rendering | Root-package `GraphEngine`; see [the engine contract](technical-reference.md#354-host-independent-graph-engine) |
+| Host-independent MoonBit rendering | Root-package `PatchEngine`; see [the engine contract](technical-reference.md#354-host-independent-patch-engine) |
 
 ## Contract summary
 
@@ -43,29 +43,29 @@ graph entry point below without calling its exports directly.
 
 ## External graph entry point
 
-`web/graph-engine.js` exports `GraphEngine` and `GraphEngineError`.
+`web/graph-engine.js` exports `Patch`, `PatchEngine`, and `PatchEngineError`.
 `web/graph-example.html` is an independent consumer: it defines its graph and
 imports only the public JS module, not the scheduler, demo exports, or private
 worklet messages.
 
-The implementation is MoonBit-first: `engine/` owns `GraphEngine`,
-`MountedGraph`, and checked domain errors, re-exported from the root package.
-Native MoonBit callers use `engine.mount(GraphDocument)` with named nodes, handle methods,
+The implementation is MoonBit-first: `engine/` owns `PatchEngine`,
+`MountedPatch`, and checked domain errors, re-exported from the root package.
+Native MoonBit callers use `engine.mount(Patch)` with named nodes or `Patch::build`, handle methods,
 and `engine.process(AudioBuffer)` directly. See the checked examples in
-[`engine/README.mbt.md`](../engine/README.mbt.md#mount-and-play-a-graph) and the authoritative
-[engine contract](technical-reference.md#354-host-independent-graph-engine).
+[`engine/README.mbt.md`](../engine/README.mbt.md#mount-and-play-a-patch) and the authoritative
+[engine contract](technical-reference.md#354-host-independent-patch-engine).
 JavaScript manages browser resources and asynchronous transport, not DSP
 state or compilation.
 
 ```js
-import { GraphEngine, Graph } from "./graph-engine.js";
+import { PatchEngine, Patch } from "./graph-engine.js";
 
-// The application owns this context. Mount graphs before resuming it.
+// The application owns this context. Mount patches before resuming it.
 const context = new AudioContext();
 await context.suspend();
-const engine = await GraphEngine({ context });
-const sound = await engine.mount(Graph({}, g => ({
-  output: g.gain(g.oscillator("triangle", 220), 0.1),
+const engine = await PatchEngine({ context });
+const sound = await engine.mount(Patch({}, p => ({
+  output: p.gain(p.oscillator("triangle", 220), 0.1),
 })));
 engine.connect(context.destination);
 
@@ -89,15 +89,15 @@ perform browser admission.
 
 ### Description and mounting
 
-- `engine.mount` accepts only opaque values made by this module's `Graph`
-  function. A graph exposes no `nodes`, `params`, or `gates` properties. Raw
+- `engine.mount` accepts only opaque values made by this module's `Patch`
+  function. A patch exposes no `nodes`, `params`, or `gates` properties. Raw
   objects, spread copies, structured clones, and JSON round-trips reject with
-  `INVALID_GRAPH`, without reading caller properties. JS-side closed-engine
+  `INVALID_PATCH`, without reading caller properties. JS-side closed-engine
   and context-state checks take precedence. Worklet mount admission runs only
-  after a genuine graph passes this boundary; JS does not mirror its sealed state.
-  The same graph can be mounted more
-  than once, with independent DSP state. Graphs from a separate module instance
-  are not interchangeable; import `Graph` and `GraphEngine` from the same module.
+  after a genuine patch passes this boundary; JS does not mirror its sealed state.
+  The same patch can be mounted more
+  than once, with independent DSP state. Patches from a separate module instance
+  are not interchangeable; import `Patch` and `PatchEngine` from the same module.
 - The following description format is private JS/Worklet/Wasm transport, not
   a public authoring or persistence API. There is no raw-data import API.
   A description contains `nodes`, an array of 1–64 node objects. It may also
@@ -111,7 +111,7 @@ perform browser admission.
   `release`. Every declared name must be referenced by at least one supported
   scalar field, every reference must name a declared parameter, and malformed,
   unknown, unused, or orphan declarations reject mounting with
-  `INVALID_GRAPH` (including `nodeIndex` when a node is known). References may
+  `INVALID_PATCH` (including `nodeIndex` when a node is known). References may
   intentionally fan out to multiple fields.
 - `oscillator`: required `waveform` (`sine`, `saw`, `square`, or `triangle`)
   and finite numeric `frequency` in Hz.
@@ -134,13 +134,13 @@ perform browser admission.
   Multiple names may refer to one envelope. All envelopes initially have closed gates.
   Named parameter and gate requirements are validated against the compiled
   graph before registration, without applying updates or gate actions.
-- `Graph(params, build)` constructs an opaque graph without `new` and retains
+- `Patch(params, build)` constructs an opaque patch without `new` and retains
   its description privately.
   The synchronous callback receives `param`, `oscillator`, `gain`, `mul`,
   `biquad`, and `adsr` operations and returns `{ output, gates? }`. Connections
   use opaque references owned by that callback's builder; shared references
   reuse nodes. Foreign references and post-callback builder calls reject with
-  `INVALID_GRAPH`. The result is a frozen graph; its private description has
+  `INVALID_PATCH`. The result is a frozen patch; its private description has
   one appended output.
   Parameter defaults and references are snapshotted. TypeScript infers parameter
   names from defaults and gate names from the returned map. It does not prove
@@ -148,7 +148,7 @@ perform browser admission.
 - The Worklet serializes the description as JSON. MoonBit decodes the browser
   node and parameter subset, naming node `i` `"n{i}"`, and analyzes and
   compiles it with the same graph analyzer and compiler as
-  `GraphEngine::mount`. There is no JS node validator, DSP implementation, or
+  `PatchEngine::mount`. There is no JS node validator, DSP implementation, or
   second compiler.
 - The browser's 64-node description and 256-parameter limits are adapter
   constraints; the direct MoonBit API accepts canonical nodes supported by the
@@ -166,9 +166,9 @@ perform browser admission.
 
 ### Rendering and lifecycle
 
-- `engine.mount(description)` resolves to a `MountedGraph` handle with
+- `engine.mount(patch)` resolves to a `MountedPatch` handle with
   asynchronous `play()`, `pause()`, `unmount()`, and
-  `update(changes)` methods. `MountedGraph` is an exported TypeScript type,
+  `update(changes)` methods. `MountedPatch` is an exported TypeScript type,
   not a runtime constructor. `update` applies named parameters and ordered
   gate actions as one transaction; see [Live controls](#live-controls).
 - Mounting creates independent DSP state and registers it with the engine's
@@ -178,7 +178,7 @@ perform browser admission.
   Repeated play/pause operations are allowed.
 - `unmount()` permanently removes that graph. Concurrent and repeated calls
   share one completion promise. Once unmounting begins, play, pause,
-  and `update` reject with `GraphEngineError.code === "INVALID_HANDLE"`.
+  and `update` reject with `PatchEngineError.code === "INVALID_HANDLE"`.
   Repeated unmount cannot affect another graph that reuses the underlying slot.
   An invalid command does not change another graph or close mount admission.
 - All playing graphs sum into one private mono Worklet output. Use synchronous
@@ -218,7 +218,7 @@ perform browser admission.
   processor retirement, output disconnection, and port closure. It does not
   close the context.
 - `engine.wait({ signal }?)` observes one retained `EngineExit`:
-  `{ type: "closed" }` or `{ type: "failed", error: GraphEngineError }`.
+  `{ type: "closed" }` or `{ type: "failed", error: PatchEngineError }`.
   It does not request shutdown. Multiple and late waiters receive the same result.
   Processor failure is published immediately, without waiting for another command
   or for cleanup. Normal close publishes `closed` after local cleanup; a cleanup
@@ -231,8 +231,8 @@ perform browser admission.
   the JS Promise first wins. Task cancellation at a MoonBit suspension boundary
   follows the async runtime's rules; the engine's retained result is unaffected.
   Pause, silence, unmounting a graph, and rejected controls do not end an engine.
-- `GraphEngineError` carries `code`, `message`, and, for node decoding errors,
-  `nodeIndex`. Invalid descriptions use `INVALID_GRAPH`; mounting after
+- `PatchEngineError` carries `code`, `message`, and, for node decoding errors,
+  `nodeIndex`. Invalid descriptions use `INVALID_PATCH`; mounting after
   playback uses `MOUNT_CLOSED`, enforced by the MoonBit engine and exposed
   through JS. Capacity exhaustion uses `MOUNT_REJECTED`. Processor failures reject pending
   requests with `PROCESSOR_FAILED`.
@@ -244,13 +244,13 @@ perform browser admission.
 - Creation requires a suspended context (`INVALID_STATE`). An unsuccessful
   HTTP response uses `LOAD_FAILED`. Native failures during fetch, WASM
   compilation, worklet module loading, or node construction are wrapped in
-  `GraphEngineError` with code `INITIALIZATION_FAILED` and the original exception
+  `PatchEngineError` with code `INITIALIZATION_FAILED` and the original exception
   in `cause`. Worklet initialization failures reported after node construction
   use `PROCESSOR_FAILED`. None of these failures closes the caller's context.
-- `GraphEngine({ context, signal })` accepts an optional `AbortSignal`
+- `PatchEngine({ context, signal })` accepts an optional `AbortSignal`
   that owns **creation only**. An already-aborted signal prevents loading.
   Aborting during fetch, compilation, module loading, or worklet readiness
-  rejects creation with `GraphEngineError.code === "ABORTED"` and preserves
+  rejects creation with `PatchEngineError.code === "ABORTED"` and preserves
   `signal.reason` as `cause`. The engine aborts its fetch, disconnects any node,
   retires its processor, closes its port, and removes its listeners. It never
   closes the caller's context.
@@ -315,7 +315,7 @@ comments live in [`web/audio-power.d.ts`](../web/audio-power.d.ts); a complete
 gesture-handler example is in the [package guide](../packages/browser/README.md#package-owned-realtime-audio).
 
 ```ts
-import type { GraphEngine } from "./graph-engine.js";
+import type { PatchEngine } from "./graph-engine.js";
 
 export interface AudioPowerOptions {
   readonly contextOptions?: AudioContextOptions;
@@ -326,7 +326,7 @@ export interface AudioPowerOptions {
 
 export interface AudioSetup {
   readonly context: AudioContext;
-  readonly engine: GraphEngine;
+  readonly engine: PatchEngine;
   readonly powerOff: AbortSignal;
 }
 
@@ -374,10 +374,10 @@ synchronous exception from that first native resume, reject `ready`, publish
 failed `ended`, and trigger cleanup rather than escaping from `turnOn()`.
 
 Setup order: await admission, suspend, await the captured cumulative retirement
-tail, create GraphEngine, call setup while suspended, resume, connect destination,
-then resolve `ready` with the exact setup value. Setup mounts/configures graphs
-and calls `play()` itself; mount every graph before the first play. Context and
-engine options are validated by AudioContext and GraphEngine, respectively.
+tail, create PatchEngine, call setup while suspended, resume, connect destination,
+then resolve `ready` with the exact setup value. Setup mounts/configures patches
+and calls `play()` itself; mount every patch before the first play. Context and
+engine options are validated by AudioContext and PatchEngine, respectively.
 
 #### Failure observation versus cleanup completion
 
@@ -430,7 +430,7 @@ resume and shutdown. Do not directly resume/suspend/close the owned context or
 connect/close the engine during managed setup. `readonly` prevents replacing the
 context property, not invoking native mutators. External context closure is
 supported as clean retirement unless a failure was already retained, not as the
-recommended shutdown API. Use the root GraphEngine for caller-owned lifecycles.
+recommended shutdown API. Use the root PatchEngine for caller-owned lifecycles.
 
 Retirement aborts `powerOff` and prevents late setup results from publishing
 readiness. It cannot forcibly stop a JavaScript callback or undo application
@@ -586,8 +586,8 @@ wire-message, or ABI alias remains. Ship the JS, Worklet, and Wasm together.
 The former JavaScript `applyControls()` method and `GraphControl` type are
 removed, without an alias. Declare parameters and gates on the graph and use
 `update` instead. The unused `graph_host_apply_controls` JSON ABI is also removed.
-The native MoonBit `MountedGraph::set_all` API remains independent and
-takes a `ControlBatch` staged by the mounted template's slots.
+The native MoonBit `MountedPatch::apply` API remains independent and
+takes a `ControlUpdate` staged by the mounted patch's slots.
 Updates take effect between render callbacks, not at sample timestamps.
 
 JS rejects unknown names before transport; MoonBit validates the whole numeric
@@ -628,7 +628,7 @@ JSON: `graph_host_error_length/char` read the message as UTF-16 code units;
 or -1.
 `graph_host_error_code` returns 0 for no error, 1 `INVALID_STATE`, 2 `ENGINE_CLOSED`,
 3 `MOUNT_CLOSED`, 4 `MOUNT_REJECTED`, 5 `INVALID_HANDLE`, 6 `PROCESSOR_FAILED`,
-7 `INVALID_CONTROL`, or 8 `INVALID_GRAPH`. Read the fields synchronously after
+7 `INVALID_CONTROL`, or 8 `INVALID_PATCH`. Read the fields synchronously after
 failure, before another command. Deploy matching Worklet and Wasm; there is no
 old JSON-error fallback. Public JavaScript errors retain `code`, `message`, and
 optional `nodeIndex`; control messages describe the failure category rather
@@ -651,39 +651,39 @@ objects, not just fresh literals. Its exact-key constraint is intentional;
 replacing it with only `Partial<Record<Name, number>>` would lose that guarantee.
 
 ```ts
-import { GraphEngine, Graph } from "./graph-engine.js";
+import { PatchEngine, Patch } from "./graph-engine.js";
 
-const graph = Graph({ volume: 0.1, cutoff: 2_000 }, g => {
-  const oscillator = g.oscillator("triangle", 220);
-  const filter = g.biquad(oscillator, "lowpass", g.param("cutoff"), 0.7);
-  return { output: g.gain(filter, g.param("volume")) };
+const patch = Patch({ volume: 0.1, cutoff: 2_000 }, p => {
+  const oscillator = p.oscillator("triangle", 220);
+  const filter = p.biquad(oscillator, "lowpass", p.param("cutoff"), 0.7);
+  return { output: p.gain(filter, p.param("volume")) };
 });
 
-const engine = await GraphEngine({ context });
-const sound = await engine.mount(graph);
+const engine = await PatchEngine({ context });
+const sound = await engine.mount(patch);
 await sound.update({ params: { volume: 0.2 } }); // updates every volume target
 ```
-The declaration exports the `Graph` function and `Graph<Name, Gate>` type,
-`GraphBuilder<Name>`, `GraphSignal`, `GraphUpdate<Name, Gate>`, `ParamRef<Name>`,
-`GraphEngineOptions`, `GraphEngineWaitOptions`, `EngineExit`, `GraphEngine`,
-`MountedGraph<Name, Gate>`, and `GraphEngineErrorCode`. `Name` is inferred from
+The declaration exports the `Patch` function and `Patch<Name, Gate>` type,
+`PatchBuilder<Name>`, `Signal`, `PatchUpdate<Name, Gate>`, `ParamRef<Name>`,
+`PatchEngineOptions`, `PatchEngineWaitOptions`, `EngineExit`, `PatchEngine`,
+`MountedPatch<Name, Gate>`, and `PatchEngineErrorCode`. `Name` is inferred from
 the constructor's parameter keys; an explicit union such as
-`Graph<"volume" | "cutoff">` enables exact ref and update-key
-checking. `Gate` is inferred from the builder's returned gate keys. Graphs without declarations do
+`Patch<"volume" | "cutoff">` enables exact ref and update-key
+checking. `Gate` is inferred from the builder's returned gate keys. Patches without declarations do
 not acquire parameter or gate names from updates. Runtime validation remains
 authoritative for broadened dynamic data.
 
-The graph type is branded; a plain object is not a graph. Runtime identity
+The patch type is branded; a plain object is not a patch. Runtime identity
 checks remain necessary even for typed values (for example, structured cloning
 does not preserve identity). Numeric node-shape types are not exported.
 Returned handle properties are readonly, matching their frozen runtime objects.
 Bounds, finite numbers, topology, and lifecycle
 state remain runtime checks; the declarations do not claim to prove them.
-Catch values still require narrowing with `instanceof GraphEngineError`;
+Catch values still require narrowing with `instanceof PatchEngineError`;
 `nodeIndex` is optional and `cause` is `unknown`, including arbitrary abort reasons.
 
-JavaScript consumers can annotate descriptions with
-`/** @type {import('./graph-engine.js').Graph} */` and enable
+JavaScript consumers can annotate patches with
+`/** @type {import('./graph-engine.js').Patch} */` and enable
 `// @ts-check` for diagnostics as well as editor completion.
 
 From the repository root, run `npm run typecheck:browser` to check positive
@@ -715,7 +715,7 @@ NEW_MOON_MOD=0 npx --no-install playwright test \
 
 The server script synchronizes WASM assets. Keep `graph-engine.js`,
 `graph-processor.js`, and `moonbit_dsp.wasm` together, or supply `wasmUrl` and
-`processorUrl` to `GraphEngine`. Serve them over HTTPS or localhost;
+`processorUrl` to `PatchEngine`. Serve them over HTTPS or localhost;
 deployments must permit their fetch/worklet execution under their CSP.
 
 The tests compare every rendered frame against analytic waveforms using a
@@ -902,7 +902,7 @@ timing and the complete state/receipt contract.
 ### Migrating prepared-playback clients
 
 This is a breaking cutover for the scheduler/player facade, not a change to
-`GraphEngine` or `AudioPower`. Remove token storage and split prepare/apply
+`PatchEngine` or `AudioPower`. Remove token storage and split prepare/apply
 transactions; the old symbols and wire aliases are not retained.
 
 | Removed API/protocol | Replacement |
