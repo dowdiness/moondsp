@@ -1,6 +1,6 @@
 /// <reference lib="esnext.disposable" />
 import { AudioPower, type AudioSetup, type AudioEnd, type PoweredAudio } from '../web/audio-power.js';
-import { Graph, type GraphEngine, type MountedGraph } from '../web/graph-engine.js';
+import { Patch, type PatchEngine, type MountedPatch } from '../web/graph-engine.js';
 
 const power: AudioPower = AudioPower({
   contextOptions: { sampleRate: 48000 },
@@ -12,16 +12,16 @@ const independent: AudioPower = AudioPower();
 
 const powered = power.turnOn(async (setup: AudioSetup) => {
   const context: AudioContext = setup.context;
-  const engine: GraphEngine = setup.engine;
+  const engine: PatchEngine = setup.engine;
   const signal: AbortSignal = setup.powerOff;
   signal.throwIfAborted();
-  const graph = await engine.mount(Graph({}, g => ({ output: g.gain(g.oscillator('sine', 220), 0.1) })));
+  const graph = await engine.mount(Patch({}, g => ({ output: g.gain(g.oscillator('sine', 220), 0.1) })));
   await graph.play();
   void context;
   return { graph, name: 'instrument' as const };
 });
-const exact: PoweredAudio<{ graph: MountedGraph; name: 'instrument' }> = powered;
-const ready: Promise<{ graph: MountedGraph; name: 'instrument' }> = powered.ready;
+const exact: PoweredAudio<{ graph: MountedPatch; name: 'instrument' }> = powered;
+const ready: Promise<{ graph: MountedPatch; name: 'instrument' }> = powered.ready;
 const ended: Promise<AudioEnd> = powered.ended;
 const resumed: Promise<void> = powered.resume();
 const stopped: Promise<void> = powered.turnOff();
@@ -46,7 +46,7 @@ async function inspectValue() {
 
 // @ts-expect-error AudioPower owns its context, not caller-provided contexts.
 AudioPower({ context: new AudioContext() });
-// @ts-expect-error Offline rendering uses the root GraphEngine entry point.
+// @ts-expect-error Offline rendering uses the root PatchEngine entry point.
 AudioPower({ context: new OfflineAudioContext(1, 128, 48000) });
 // @ts-expect-error Setup is required.
 power.turnOn();

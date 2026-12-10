@@ -19,11 +19,11 @@ test.beforeEach(async ({ page }) => {
 
 test('private output preserves native duplicate, indexed and AudioParam routing with targeted removal', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine, Graph } = await import('/graph-engine.js');
+    const { PatchEngine, Patch } = await import('/graph-engine.js');
     const context = new OfflineAudioContext(3, 1024, 48000);
-    const engine = await GraphEngine({ context });
+    const engine = await PatchEngine({ context });
     const hidden = !('output' in engine) && !('port' in engine);
-    const source = await engine.mount(Graph({}, g => ({ output: g.gain(g.oscillator('square', 375), 0.125) })));
+    const source = await engine.mount(Patch({}, g => ({ output: g.gain(g.oscillator('square', 375), 0.125) })));
     const merger = context.createChannelMerger(3);
     merger.connect(context.destination);
     const returnedNode = engine.connect(merger, 0, 0) === merger;
@@ -69,11 +69,11 @@ test('private output preserves native duplicate, indexed and AudioParam routing 
 
 test('connect rejects synchronously as close starts, while native disconnect remains available', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const context = new AudioContext();
     await context.suspend();
     try {
-      const engine = await GraphEngine({ context });
+      const engine = await PatchEngine({ context });
       engine.connect(context.destination);
       const closing = engine.close();
       let immediate;
@@ -96,13 +96,13 @@ test('connect rejects synchronously as close starts, while native disconnect rem
 
 test('processor failure rejects routing synchronously without affecting another engine in the same context', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const context = new AudioContext();
     await context.suspend();
     try {
-      const first = await GraphEngine({ context });
+      const first = await PatchEngine({ context });
       const firstNode = window.__workletNodes.at(-1);
-      const second = await GraphEngine({ context });
+      const second = await PatchEngine({ context });
       firstNode.onprocessorerror(new Event('processorerror'));
       let failure;
       try { first.connect(context.destination); }

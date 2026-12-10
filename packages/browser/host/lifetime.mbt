@@ -1,5 +1,5 @@
 ///|
-/// The JavaScript GraphEngine returned by @moondsp/browser, not a DSP engine.
+/// The JavaScript PatchEngine returned by @moondsp/browser, not a DSP engine.
 #external
 pub type NativeEngine
 
@@ -152,7 +152,7 @@ pub async fn EngineLifetime::wait(self : EngineLifetime) -> EngineExit {
 
 ///|
 /// Request close and observe cleanup, even during task cancellation. The native
-/// GraphEngine owns idempotence and the finite closeTimeoutMs deadline. It never
+/// PatchEngine owns idempotence and the finite closeTimeoutMs deadline. It never
 /// closes the caller's AudioContext. Native rejection is a structured Result.
 pub async fn EngineLifetime::close(
   self : EngineLifetime,

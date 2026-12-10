@@ -1,4 +1,4 @@
-import { GraphEngine } from './graph-engine.js';
+import { PatchEngine } from './graph-engine.js';
 import {
   audio_power_new,
   audio_power_turn_on,
@@ -8,7 +8,7 @@ import {
 
 /** Own a sequence of realtime audio power cycles. Construction allocates no audio resources. */
 export function AudioPower(options) {
-  const owner = audio_power_new(options, GraphEngine);
+  const owner = audio_power_new(options, PatchEngine);
   return Object.freeze({
     turnOn(setupAudio) {
       const started = audio_power_turn_on(owner, setupAudio);

@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 async function open(page) {
   await page.goto('/graph-example.html');
   await page.evaluate(async () => {
-    window.Graph = (await import('/graph-engine.js')).Graph;
+    window.Patch = (await import('/graph-engine.js')).Patch;
     window.__audioPower = import('/audio-power.js');
     window.__audioPower.then(({ AudioPower }) => { window.__AudioPower = AudioPower; });
   });
@@ -55,7 +55,7 @@ async function audible(page) {
   });
 }
 
-async function turnOn(page, body = `async ({ engine }) => { const graph = await engine.mount(Graph({}, g => ({ output: g.gain(g.oscillator('sine', 220), 0.15) }))); await graph.play(); return graph; }`) {
+async function turnOn(page, body = `async ({ engine }) => { const graph = await engine.mount(Patch({}, g => ({ output: g.gain(g.oscillator('sine', 220), 0.15) }))); await graph.play(); return graph; }`) {
   return page.evaluate(async source => {
     const power = window.__power ?? window.__AudioPower();
     const original = (0, eval)(`(${source})`);
@@ -94,7 +94,7 @@ test('1. one gesture preserves admission through delayed Wasm and produces audib
       const powered = power.turnOn(async ({ engine }) => {
         window.__engine = engine;
         window.__setupValue = value;
-        const graph = await engine.mount(Graph({}, g => ({ output: g.gain(g.oscillator('sine', 220), 0.15) })));
+        const graph = await engine.mount(Patch({}, g => ({ output: g.gain(g.oscillator('sine', 220), 0.15) })));
         await graph.play();
         return value;
       });
@@ -177,7 +177,7 @@ test('3. turning off during a held real mount does not await or publish the moun
   await expect.poll(() => page.evaluate(() => window.__ready.then(() => 'ok', e => e.name))).toBe('AbortError');
 });
 
-test('4. processor failure is retained as GraphEngineError and cleanup follows', async ({ page }) => {
+test('4. processor failure is retained as PatchEngineError and cleanup follows', async ({ page }) => {
   await open(page);
   await turnOn(page);
   await expect.poll(() => page.evaluate(() => window.__ready.then(() => true, () => false))).toBe(true);
@@ -185,12 +185,12 @@ test('4. processor failure is retained as GraphEngineError and cleanup follows',
     window.__workletByContext.get(window.__active.context).onprocessorerror(new Event('processorerror'));
     const end = await window.__ended;
     const exit = await window.__engine.wait();
-    const { GraphEngineError } = await import('/graph-engine.js');
+    const { PatchEngineError } = await import('/graph-engine.js');
     return {
       reason: end.reason,
       code: end.error.code,
       sameError: end.error === exit.error,
-      typed: end.error instanceof GraphEngineError,
+      typed: end.error instanceof PatchEngineError,
     };
   });
   expect(result).toEqual({ reason: 'failed', code: 'PROCESSOR_FAILED', sameError: true, typed: true });
@@ -246,7 +246,7 @@ test('6. duplicate turn-on is invalid, while a separate owner is independent', a
   await open(page);
   const result = await page.evaluate(() => {
     const first = window.__AudioPower();
-    const setup = async ({ engine }) => { const graph = await engine.mount(Graph({}, g => ({ output: g.oscillator('sine', 220) }))); await graph.play(); return graph; };
+    const setup = async ({ engine }) => { const graph = await engine.mount(Patch({}, g => ({ output: g.oscillator('sine', 220) }))); await graph.play(); return graph; };
     const powered = first.turnOn(setup);
     powered.ready.catch(() => {}); powered.ended.catch(() => {});
     let error;

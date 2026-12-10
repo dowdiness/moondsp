@@ -1,13 +1,13 @@
-import { Graph, type GraphUpdate, type MountedGraph } from "@moondsp/browser";
+import { Patch, type PatchUpdate, type MountedPatch } from "@moondsp/browser";
 
 export const DEFAULT_SETTINGS = { volume: 0.15, cutoff: 2_000 } as const;
 export interface Settings { readonly volume: number; readonly cutoff: number }
 
 type SynthParam = keyof Settings | "frequency";
-export type SynthGraph = MountedGraph<SynthParam, "amp">;
-export type SynthUpdate = GraphUpdate<SynthParam, "amp">;
+export type SynthPatch = MountedPatch<SynthParam, "amp">;
+export type SynthUpdate = PatchUpdate<SynthParam, "amp">;
 
-export const SYNTH_GRAPH = Graph({ ...DEFAULT_SETTINGS, frequency: 261.625565 }, g => {
+export const SYNTH_PATCH = Patch({ ...DEFAULT_SETTINGS, frequency: 261.625565 }, g => {
   const oscillator = g.oscillator("triangle", g.param("frequency"));
   const filter = g.biquad(oscillator, "lowpass", g.param("cutoff"), 0.7);
   const amp = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });

@@ -7,15 +7,15 @@ test.use({ launchOptions: { args: ['--disable-audio-output'] } });
 // us compare every PCM frame without device timing or listening judgments.
 test.beforeEach(async ({ page }) => {
   await page.goto('/graph-example.html');
-  await page.evaluate(async () => { window.Graph = (await import('/graph-engine.js')).Graph; });
+  await page.evaluate(async () => { window.Patch = (await import('/graph-engine.js')).Patch; });
 });
 
 test('external graph produces the requested oscillator and chained gains', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 4096, 48000);
-    const engine = await GraphEngine({ context });
-    const source = await engine.mount(Graph({}, g => ({
+    const engine = await PatchEngine({ context });
+    const source = await engine.mount(Patch({}, g => ({
       output: g.gain(g.gain(g.oscillator('sine', 375), 0.4), 0.5),
     })));
     engine.connect(context.destination);
@@ -33,10 +33,10 @@ test('external graph produces the requested oscillator and chained gains', async
 
 test('invalid graphs return reasons without damaging a mounted graph', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 1024, 48000);
-    const engine = await GraphEngine({ context });
-    const source = await engine.mount(Graph({}, g => ({ output: g.gain(g.oscillator('square', 750), 0.125) })));
+    const engine = await PatchEngine({ context });
+    const source = await engine.mount(Patch({}, g => ({ output: g.gain(g.oscillator('square', 750), 0.125) })));
     const errors = [];
     for (const build of [
       g => ({ output: g.gain({}, 0.2) }),
@@ -45,7 +45,7 @@ test('invalid graphs return reasons without damaging a mounted graph', async ({ 
       g => { g.oscillator('sine', 440); return {}; },
       g => ({ output: g.biquad(g.oscillator('sine', 440), 'lowpass', -1, 0.7) }),
     ]) {
-      try { await engine.mount(Graph({}, build)); errors.push(null); }
+      try { await engine.mount(Patch({}, build)); errors.push(null); }
       catch (error) { errors.push({ code: error.code, nodeIndex: error.nodeIndex }); }
     }
     engine.connect(context.destination);
@@ -59,17 +59,17 @@ test('invalid graphs return reasons without damaging a mounted graph', async ({ 
     return { errors, residual };
   });
   for (const error of result.errors) {
-    expect(error).toMatchObject({ code: 'INVALID_GRAPH' });
+    expect(error).toMatchObject({ code: 'INVALID_PATCH' });
   }
   expect(result.residual).toBeLessThan(1e-6);
 });
 
 test('named updates apply atomically and gate release keeps the graph playable', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 4096, 48000);
-    const engine = await GraphEngine({ context });
-    const source = await engine.mount(Graph({ volume: 0.2, sustain: 1 }, g => {
+    const engine = await PatchEngine({ context });
+    const source = await engine.mount(Patch({ volume: 0.2, sustain: 1 }, g => {
       const filtered = g.biquad(g.oscillator('sine', 440), 'lowpass', 2000, 0.7);
       const amp = g.adsr({ attack: 0, decay: 0, sustain: g.param('sustain'), release: 0.001 });
       return { output: g.gain(g.mul(filtered, amp), g.param('volume')), gates: { amp } };
@@ -116,10 +116,10 @@ test('named updates apply atomically and gate release keeps the graph playable',
 
 test('updates reject after unmount and engine close without reviving a graph', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 128, 48000);
-    const engine = await GraphEngine({ context });
-    const graph = Graph({ pitch: 440 }, g => ({ output: g.oscillator('triangle', g.param('pitch')) }));
+    const engine = await PatchEngine({ context });
+    const graph = Patch({ pitch: 440 }, g => ({ output: g.oscillator('triangle', g.param('pitch')) }));
     const retired = await engine.mount(graph);
     await retired.unmount();
     let afterUnmount;
@@ -145,10 +145,10 @@ test('updates reject after unmount and engine close without reviving a graph', a
 
 test('unmounting one playing graph preserves the other graph and its phase', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 4096, 48000);
-    const engine = await GraphEngine({ context });
-    const patch = (frequency, gain) => Graph({}, g => ({ output: g.gain(g.oscillator('sine', frequency), gain) }));
+    const engine = await PatchEngine({ context });
+    const patch = (frequency, gain) => Patch({}, g => ({ output: g.gain(g.oscillator('sine', frequency), gain) }));
     const first = await engine.mount(patch(375, 0.2));
     const second = await engine.mount(patch(562.5, 0.1));
     engine.connect(context.destination);
@@ -185,10 +185,10 @@ test('unmounting one playing graph preserves the other graph and its phase', asy
 
 test('unmounted handles cannot control a replacement graph in a reused slot', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 1024, 48000);
-    const engine = await GraphEngine({ context });
-    const patch = Graph({}, g => ({ output: g.gain(g.oscillator('triangle', 375), 0.2) }));
+    const engine = await PatchEngine({ context });
+    const patch = Patch({}, g => ({ output: g.gain(g.oscillator('triangle', 375), 0.2) }));
     const retired = await engine.mount(patch);
     await Promise.all([retired.unmount(), retired.unmount()]);
     const replacement = await engine.mount(patch);
@@ -228,10 +228,10 @@ test('external page mounts, plays, pauses and unmounts through public controls',
   await expect(page.getByRole('button', { name: 'Mount graph', exact: true })).toBeEnabled();
   await expect(page.getByRole('textbox', { name: 'Graph parameters' })).toBeEnabled();
   const ownership = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new AudioContext();
     await context.suspend();
-    const engine = await GraphEngine({ context });
+    const engine = await PatchEngine({ context });
     await engine.close();
     const state = context.state;
     await context.close();
@@ -272,10 +272,10 @@ test('example releases a failed engine and allows mounting again', async ({ page
 
 test('concurrent engine close shares completion and closes admission immediately', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 128, 48000);
-    const engine = await GraphEngine({ context });
-    const graph = Graph({}, g => ({ output: g.gain(g.oscillator('sine', 440), 0.1) }));
+    const engine = await PatchEngine({ context });
+    const graph = Patch({}, g => ({ output: g.gain(g.oscillator('sine', 440), 0.1) }));
     const source = await engine.mount(graph);
     const firstClose = engine.close();
     const secondClose = engine.close();
@@ -298,11 +298,11 @@ test('concurrent engine close shares completion and closes admission immediately
 
 test('closed engine takes precedence over playback admission and closed context', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new AudioContext();
     await context.suspend();
-    const engine = await GraphEngine({ context });
-    const graph = Graph({}, g => ({ output: g.oscillator('sine', 440) }));
+    const engine = await PatchEngine({ context });
+    const graph = Patch({}, g => ({ output: g.oscillator('sine', 440) }));
     const sound = await engine.mount(graph);
     await sound.play();
     const closing = engine.close();
@@ -322,7 +322,7 @@ test('native initialization failures expose structured errors with original caus
     contentType: 'text/javascript', body: 'throw new Error("processor initialization rejected");',
   }));
   const result = await page.evaluate(async () => {
-    const { GraphEngine, GraphEngineError } = await import('/graph-engine.js')
+    const { PatchEngine, PatchEngineError } = await import('/graph-engine.js')
     const errors = [];
     for (const options of [
       { wasmUrl: '/broken.wasm' },
@@ -331,9 +331,9 @@ test('native initialization failures expose structured errors with original caus
     ]) {
       const context = new AudioContext();
       await context.suspend();
-      try { await GraphEngine({ context, ...options }); errors.push(null); }
+      try { await PatchEngine({ context, ...options }); errors.push(null); }
       catch (error) {
-        errors.push({ structured: error instanceof GraphEngineError, code: error.code,
+        errors.push({ structured: error instanceof PatchEngineError, code: error.code,
           hasCause: error.cause instanceof Error, state: context.state });
       } finally { await context.close(); }
     }
@@ -346,10 +346,10 @@ test('native initialization failures expose structured errors with original caus
 
 test('pause freezes phase while another graph continues rendering', async ({ page }) => {
   const residual = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 4096, 48000);
-    const engine = await GraphEngine({ context });
-    const patch = frequency => Graph({}, g => ({ output: g.gain(g.oscillator('sine', frequency), 0.1) }));
+    const engine = await PatchEngine({ context });
+    const patch = frequency => Patch({}, g => ({ output: g.gain(g.oscillator('sine', frequency), 0.1) }));
     const sound = await engine.mount(patch(437));
     const other = await engine.mount(patch(613));
     engine.connect(context.destination);
@@ -383,12 +383,12 @@ test('creation aborts before starting and while fetching without closing the con
   const started = new Promise(resolve => { requestStarted = resolve; });
   await page.route('**/held.wasm', () => { requestStarted(); });
   await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     window.cancelContext = new AudioContext();
     await cancelContext.suspend();
     window.cancelController = new AbortController();
     window.cancelOutcome = null;
-    window.cancelCreation = GraphEngine({
+    window.cancelCreation = PatchEngine({
       context: cancelContext, signal: cancelController.signal, wasmUrl: '/held.wasm',
     }).then(engine => { window.cancelOutcome = 'unexpected success'; return engine.close(); },
       error => { window.cancelOutcome = { code: error.code, cause: error.cause }; });
@@ -397,11 +397,11 @@ test('creation aborts before starting and while fetching without closing the con
   await page.evaluate(() => cancelController.abort('navigation'));
   await expect.poll(() => page.evaluate(() => cancelOutcome)).toEqual({ code: 'ABORTED', cause: 'navigation' });
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const errors = await Promise.allSettled([
-      GraphEngine({ context: cancelContext, signal: cancelController.signal }),
+      PatchEngine({ context: cancelContext, signal: cancelController.signal }),
     ]);
-    const engine = await GraphEngine({ context: cancelContext });
+    const engine = await PatchEngine({ context: cancelContext });
     await engine.close();
     const state = cancelContext.state;
     await cancelContext.close();
@@ -426,7 +426,7 @@ test('aborting ready wait retires the worklet and ignores late readiness', async
       process() { return !this.stopped; }
     });`;
   await page.evaluate(async processorSource => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     window.readyContext = new AudioContext();
     await readyContext.suspend();
     window.readyController = new AbortController();
@@ -443,7 +443,7 @@ test('aborting ready wait retires the worklet and ignores late readiness', async
       }
     };
     const processorUrl = URL.createObjectURL(new Blob([processorSource], { type: 'text/javascript' }));
-    GraphEngine({ context: readyContext, processorUrl,
+    PatchEngine({ context: readyContext, processorUrl,
       signal: readyController.signal }).then(
       engine => { window.readyOutcome = 'unexpected success'; return engine.close(); },
       error => { window.readyOutcome = error.code; }).finally(() => URL.revokeObjectURL(processorUrl));
@@ -467,15 +467,15 @@ test('context closure settles commands whose worklet never replies', async ({ pa
       process() { return true; }
     });`;
   await page.evaluate(async processorSource => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     window.shutdownContext = new AudioContext();
     await shutdownContext.suspend();
     const processorUrl = URL.createObjectURL(new Blob([processorSource], { type: 'text/javascript' }));
-    window.shutdownEngine = await GraphEngine({
+    window.shutdownEngine = await PatchEngine({
       context: shutdownContext, processorUrl,
     });
     URL.revokeObjectURL(processorUrl);
-    const mounting = shutdownEngine.mount(Graph({}, g => ({ output: g.oscillator('sine', 440) })));
+    const mounting = shutdownEngine.mount(Patch({}, g => ({ output: g.oscillator('sine', 440) })));
     const closing = shutdownEngine.close();
     window.shutdownOutcome = null;
     Promise.allSettled([mounting, closing]).then(results => {
@@ -492,12 +492,12 @@ test('context closure settles commands whose worklet never replies', async ({ pa
 
 test('abort signal stops owning the engine after successful creation', async ({ page }) => {
   const peak = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     const context = new OfflineAudioContext(1, 256, 48000);
     const controller = new AbortController();
-    const engine = await GraphEngine({ context, signal: controller.signal });
+    const engine = await PatchEngine({ context, signal: controller.signal });
     controller.abort();
-    const sound = await engine.mount(Graph({}, g => ({ output: g.gain(g.oscillator('square', 440), 0.1) })));
+    const sound = await engine.mount(Patch({}, g => ({ output: g.gain(g.oscillator('square', 440), 0.1) })));
     engine.connect(context.destination);
     await sound.play();
     const buffer = await context.startRendering();
@@ -512,11 +512,11 @@ test('closing the context interrupts creation while the download is pending', as
   const started = new Promise(resolve => { requestStarted = resolve; });
   await page.route('**/closing-download.wasm', () => { requestStarted(); });
   await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     window.downloadContext = new AudioContext();
     await downloadContext.suspend();
     window.downloadOutcome = null;
-    GraphEngine({ context: downloadContext, wasmUrl: '/closing-download.wasm' }).then(
+    PatchEngine({ context: downloadContext, wasmUrl: '/closing-download.wasm' }).then(
       engine => { window.downloadOutcome = 'unexpected success'; return engine.close(); },
       error => { window.downloadOutcome = error.code; });
   });
@@ -527,7 +527,7 @@ test('closing the context interrupts creation while the download is pending', as
 
 test('late module loading cannot allocate a node after creation is aborted', async ({ page }) => {
   await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     window.moduleContext = new AudioContext();
     await moduleContext.suspend();
     window.moduleController = new AbortController();
@@ -548,7 +548,7 @@ test('late module loading cannot allocate a node after creation is aborted', asy
       window.AudioWorkletNode = NativeNode;
       moduleContext.audioWorklet.addModule = addModule;
     };
-    GraphEngine({ context: moduleContext, signal: moduleController.signal }).then(
+    PatchEngine({ context: moduleContext, signal: moduleController.signal }).then(
       engine => { window.moduleOutcome = 'unexpected success'; return engine.close(); },
       error => { window.moduleOutcome = error.code; });
   });
@@ -557,9 +557,9 @@ test('late module loading cannot allocate a node after creation is aborted', asy
   await expect.poll(() => page.evaluate(() => moduleOutcome)).toBe('ABORTED');
   await page.evaluate(() => releaseModule());
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js')
+    const { PatchEngine } = await import('/graph-engine.js')
     restoreModuleHost();
-    const engine = await GraphEngine({ context: moduleContext });
+    const engine = await PatchEngine({ context: moduleContext });
     await engine.close();
     const result = { abandonedNodes: allocatedNodes, outcome: moduleOutcome, state: moduleContext.state };
     await moduleContext.close();
@@ -570,7 +570,7 @@ test('late module loading cannot allocate a node after creation is aborted', asy
 
 test('wait retains processor failure and independently cancels waiters', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const context = new AudioContext();
     await context.suspend();
     let worklet;
@@ -578,7 +578,7 @@ test('wait retains processor failure and independently cancels waiters', async (
     window.AudioWorkletNode = class extends NativeNode {
       constructor(...args) { super(...args); worklet = this; window.AudioWorkletNode = NativeNode; }
     };
-    const engine = await GraphEngine({ context });
+    const engine = await PatchEngine({ context });
     const controller = new AbortController();
     const cancelled = engine.wait({ signal: controller.signal }).then(() => 'wrong', error => error.name);
     const survivor = engine.wait();
@@ -595,9 +595,9 @@ test('wait retains processor failure and independently cancels waiters', async (
 
 test('pre-aborted wait rejects without changing engine lifetime', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine } = await import('/graph-engine.js');
+    const { PatchEngine } = await import('/graph-engine.js');
     const context = new OfflineAudioContext(1, 32, 48000);
-    const engine = await GraphEngine({ context });
+    const engine = await PatchEngine({ context });
     const controller = new AbortController();
     controller.abort('already gone');
     const outcome = await engine.wait({ signal: controller.signal }).then(() => 'wrong', error => ({ name: error.name, cause: error.cause }));
@@ -610,14 +610,14 @@ test('pre-aborted wait rejects without changing engine lifetime', async ({ page 
 test.describe('named parameters', () => {
   test.beforeEach(async ({ page }) => {
     await page.evaluate(async () => {
-      const { GraphEngine } = await import('/graph-engine.js');
+      const { PatchEngine } = await import('/graph-engine.js');
       const context = new OfflineAudioContext(1, 256, 48000);
-      const engine = await GraphEngine({ context });
+      const engine = await PatchEngine({ context });
       engine.connect(context.destination);
       window.namedParameters = {
         engine,
         context,
-        graph: Graph({ level: 0.5, pitch: 375 }, g => ({
+        graph: Patch({ level: 0.5, pitch: 375 }, g => ({
           output: g.gain(g.gain(g.oscillator('square', g.param('pitch')), g.param('level')), g.param('level')),
         })),
         async render(sound) {
@@ -751,7 +751,7 @@ test.describe('named parameters', () => {
   test('one target rejecting a value leaves every target unchanged', async ({ page }) => {
     const result = await page.evaluate(async () => {
       const { engine, render } = window.namedParameters;
-      const sound = await engine.mount(Graph({ shared: 0.5 }, g => {
+      const sound = await engine.mount(Patch({ shared: 0.5 }, g => {
         const signal = g.gain(g.oscillator('square', 375), g.param('shared'));
         const amp = g.adsr({ attack: 0, decay: 0, sustain: g.param('shared'), release: 0 });
         return { output: g.mul(signal, amp), gates: { amp } };
@@ -791,7 +791,7 @@ test.describe('named parameters', () => {
         const defaults = reason === 'unused declarations' ? { unused: 1 }
           : { level: reason === 'undefined defaults' ? undefined : reason === 'non-finite defaults' ? NaN : 0.5 };
         try {
-          const graph = Graph(defaults, g => {
+          const graph = Patch(defaults, g => {
             const oscillator = g.oscillator('square', 375);
             const output = g.gain(oscillator, reason === 'unused declarations' ? 0.5
               : reason === 'malformed references' ? { param: 'level', extra: 1 }
@@ -808,16 +808,16 @@ test.describe('named parameters', () => {
           return null;
         } catch (error) { return error.code; }
       }, reason);
-      expect(code).toBe('INVALID_GRAPH');
+      expect(code).toBe('INVALID_PATCH');
     });
   }
 
   test('named envelope defaults use update domains without consuming rejected mount slots', async ({ page }) => {
     const result = await page.evaluate(async () => {
-      const { Graph } = await import('/graph-engine.js');
+      const { Patch } = await import('/graph-engine.js');
       const { engine, graph, render } = window.namedParameters;
       for (let i = 0; i < 15; i++) await engine.mount(graph);
-      const envelope = defaults => Graph(defaults, g => {
+      const envelope = defaults => Patch(defaults, g => {
         g.oscillator('sine', 220); // Optimized away: diagnostics must retain authoring index 1.
         const amp = g.adsr({
           attack: g.param('attack'), decay: g.param('decay'),
@@ -848,7 +848,7 @@ test.describe('named parameters', () => {
       await sound.update({ gates: [{ target: 'amp', action: 'on' }] });
       return { errors, samples: await render(sound) };
     });
-    expect(result.errors).toEqual(Array(5).fill({ code: 'INVALID_GRAPH', nodeIndex: 1 }));
+    expect(result.errors).toEqual(Array(5).fill({ code: 'INVALID_PATCH', nodeIndex: 1 }));
     for (const sample of result.samples.slice(8)) expect(sample).toBe(0.25);
   });
 
@@ -860,7 +860,7 @@ test.describe('named parameters', () => {
       for (let i = 0; i < capacity - 1; i++) await engine.mount(graph);
       let error;
       try {
-        const orphan = Graph({ level: 0.5, pitch: 375 }, g => {
+        const orphan = Patch({ level: 0.5, pitch: 375 }, g => {
           const output = g.oscillator('square', g.param('pitch'));
           g.gain(g.gain(output, g.param('level')), g.param('level'));
           return { output }; // Both named gains are outside the output path.
@@ -870,7 +870,7 @@ test.describe('named parameters', () => {
       const replacement = await engine.mount(graph);
       return { error, samples: await render(replacement) };
     });
-    expect(result.error).toEqual({ code: 'INVALID_GRAPH', nodeIndex: 1 });
+    expect(result.error).toEqual({ code: 'INVALID_PATCH', nodeIndex: 1 });
     expectSquareWave(result.samples, 0.5 * 0.5);
   });
 
@@ -878,7 +878,7 @@ test.describe('named parameters', () => {
     const names = ['__proto__', 'toJSON', 'constructor', '音\u{1F642}'];
     const samples = await page.evaluate(async names => {
       const { engine, render } = window.namedParameters;
-      const sound = await engine.mount(Graph(Object.fromEntries(names.map(name => [name, 0.5])), g => {
+      const sound = await engine.mount(Patch(Object.fromEntries(names.map(name => [name, 0.5])), g => {
         let output = g.oscillator('square', 375);
         for (const name of names) output = g.gain(output, g.param(name));
         return { output };
@@ -892,11 +892,11 @@ test.describe('named parameters', () => {
 
 test('builder graph applies named params and ordered gates atomically at render boundaries', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine, Graph } = await import('/graph-engine.js');
+    const { PatchEngine, Patch } = await import('/graph-engine.js');
     const context = new OfflineAudioContext(1, 768, 48000);
-    const engine = await GraphEngine({ context });
+    const engine = await PatchEngine({ context });
     engine.connect(context.destination);
-    const description = Graph({ pitch: 375, volume: 0.5, sustain: 1 }, g => {
+    const description = Patch({ pitch: 375, volume: 0.5, sustain: 1 }, g => {
       const oscillator = g.oscillator('square', g.param('pitch'));
       const envelope = g.adsr({ attack: 0, decay: 0, sustain: g.param('sustain'), release: 0 });
       return { output: g.gain(g.mul(oscillator, envelope), g.param('volume')), gates: { '音🙂': envelope } };
@@ -1004,25 +1004,25 @@ test('builder graph applies named params and ordered gates atomically at render 
 
 test('opaque tokens reject counterfeits and preserve independent mounts and shared signals', async ({ page }) => {
   const result = await page.evaluate(async () => {
-    const { GraphEngine, Graph } = await import('/graph-engine.js');
+    const { PatchEngine, Patch } = await import('/graph-engine.js');
     let builder, source;
     const defaults = { gain: 0.25 };
-    const graph = Graph(defaults, g => {
+    const graph = Patch(defaults, g => {
       builder = g;
       source = g.oscillator('sine', 375);
       return { output: g.gain(g.mul(source, source), g.param('gain')) };
     });
     defaults.gain = 1;
     const reject = operation => { try { operation(); return null; } catch (error) { return error.code; } };
-    const foreign = reject(() => Graph({}, g => ({ output: g.gain(source, 1) })));
+    const foreign = reject(() => Patch({}, g => ({ output: g.gain(source, 1) })));
     const late = reject(() => builder.gain(source, 1));
-    const fake = reject(() => Graph({}, g => ({ output: g.mul({}, {}) })));
-    const wrongGate = reject(() => Graph({}, g => {
+    const fake = reject(() => Patch({}, g => ({ output: g.mul({}, {}) })));
+    const wrongGate = reject(() => Patch({}, g => {
       const oscillator = g.oscillator('sine', 375);
       return { output: oscillator, gates: { amp: oscillator } };
     }));
     const context = new OfflineAudioContext(1, 128, 48000);
-    const engine = await GraphEngine({ context });
+    const engine = await PatchEngine({ context });
     engine.connect(context.destination);
     let getterCalls = 0;
     const getter = () => { getterCalls++; throw new Error('counterfeit getter invoked'); };
@@ -1030,7 +1030,7 @@ test('opaque tokens reject counterfeits and preserve independent mounts and shar
       ['nodes', 'params', 'gates', 'then', 'toJSON'].map(name => [name, { get: getter }]),
     ));
     const otherModule = await import('/graph-engine.js?foreign-token');
-    const foreignToken = otherModule.Graph({}, g => ({ output: g.oscillator('sine', 375) }));
+    const foreignToken = otherModule.Patch({}, g => ({ output: g.oscillator('sine', 375) }));
     const counterfeits = [
       { nodes: [{ type: 'oscillator', waveform: 'sine', frequency: 375 }, { type: 'output', input: 0 }] },
       { ...graph }, structuredClone(graph), Object.create(graph), counterfeit, foreignToken,
@@ -1054,11 +1054,11 @@ test('opaque tokens reject counterfeits and preserve independent mounts and shar
       hidden: !('nodes' in graph) && !('params' in graph) && !('gates' in graph),
       ownKeys: Reflect.ownKeys(graph).length, frozen: Object.isFrozen(graph) };
   });
-  expect([result.foreign, result.late, result.fake, result.wrongGate]).toEqual(Array(4).fill('INVALID_GRAPH'));
-  expect(result.rejected).toEqual(Array(6).fill('INVALID_GRAPH'));
+  expect([result.foreign, result.late, result.fake, result.wrongGate]).toEqual(Array(4).fill('INVALID_PATCH'));
+  expect(result.rejected).toEqual(Array(6).fill('INVALID_PATCH'));
   expect(result.getterCalls).toBe(0);
   expect(result.sealedGraph).toBe('MOUNT_CLOSED');
-  expect(result.sealedCounterfeit).toBe('INVALID_GRAPH');
+  expect(result.sealedCounterfeit).toBe('INVALID_PATCH');
   expect(result.closedCounterfeit).toBe('ENGINE_CLOSED');
   expect(result.hidden).toBe(true);
   expect(result.ownKeys).toBe(0);

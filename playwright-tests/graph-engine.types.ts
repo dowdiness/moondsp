@@ -1,29 +1,29 @@
 import {
-  GraphEngine,
-  Graph,
-  GraphEngineError,
+  PatchEngine,
+  Patch,
+  PatchEngineError,
   type EngineExit,
-  type GraphEngineErrorCode,
-  type GraphEngineWaitOptions,
-  type MountedGraph,
+  type PatchEngineErrorCode,
+  type PatchEngineWaitOptions,
+  type MountedPatch,
 } from '../web/graph-engine.js';
 
-const graph = Graph({}, g => ({ output: g.gain(g.oscillator('triangle', 220), 0.1) }));
+const graph = Patch({}, g => ({ output: g.gain(g.oscillator('triangle', 220), 0.1) }));
 
-const extendedGraph = Graph({}, g => {
+const extendedGraph = Patch({}, g => {
   const filtered = g.biquad(g.oscillator('triangle', 220), 'lowpass', 2000, 0.7);
   const envelope = g.adsr({ attack: 0.01, decay: 0.08, sustain: 0.7, release: 0.18 });
   return { output: g.gain(g.mul(filtered, envelope), 0.15) };
 });
 
-const parameterizedGraph = Graph({ volume: 0.2, cutoff: 1800 }, g => ({
+const parameterizedGraph = Patch({ volume: 0.2, cutoff: 1800 }, g => ({
   output: g.gain(g.biquad(g.oscillator('sine', 220), 'lowpass', g.param('cutoff'), 0.7), g.param('volume')),
-})) satisfies Graph<'volume' | 'cutoff'>;
+})) satisfies Patch<'volume' | 'cutoff'>;
 
 // @ts-expect-error Graphs are opaque, not structural wire descriptions.
-const rawGraph: Graph = { nodes: [] };
+const rawGraph: Patch = { nodes: [] };
 // @ts-expect-error Empty objects cannot counterfeit graph tokens.
-const emptyGraph: Graph = {};
+const emptyGraph: Patch = {};
 // @ts-expect-error Node arrays are private implementation details.
 graph.nodes;
 // @ts-expect-error Parameter defaults are not exposed on the token.
@@ -32,10 +32,10 @@ parameterizedGraph.params;
 graph.gates;
 
 async function consume(context: AudioContext | OfflineAudioContext, signal: AbortSignal) {
-  const engine: GraphEngine = await GraphEngine({
+  const engine: PatchEngine = await PatchEngine({
     context, signal, wasmUrl: new URL('engine.wasm', import.meta.url), processorUrl: './processor.js',
   });
-  const sound: MountedGraph = await engine.mount(extendedGraph);
+  const sound: MountedPatch = await engine.mount(extendedGraph);
   const parameterized = await engine.mount(parameterizedGraph);
   await parameterized.update({ params: { volume: 0.3 } });
   await parameterized.update({});
@@ -66,10 +66,10 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   await engine.mount(rawDescription);
   // @ts-expect-error Mount does not admit empty structural counterfeits.
   await engine.mount({});
-  const dynamic: Graph<string> = parameterizedGraph;
+  const dynamic: Patch<string> = parameterizedGraph;
   const dynamicValues: Record<string, number> = { volume: 0.2 };
   await (await engine.mount(dynamic)).update({ params: dynamicValues });
-  const built = Graph({ pitch: 220 }, g => {
+  const built = Patch({ pitch: 220 }, g => {
     const oscillator = g.oscillator('sine', g.param('pitch'));
     const amp = g.adsr({ attack: 0, decay: 0, sustain: 1, release: 0.01 });
     // @ts-expect-error Numeric indices are not builder references.
@@ -87,9 +87,9 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   // @ts-expect-error Graphs without gates cannot receive gate actions.
   await plain.update({ gates: [{ target: 'amp', action: 'on' }] });
   // @ts-expect-error Async construction cannot return a graph.
-  Graph({}, async g => ({ output: g.oscillator('sine', 220) }));
+  Patch({}, async g => ({ output: g.oscillator('sine', 220) }));
   // @ts-expect-error A gate must refer to an ADSR, not an oscillator.
-  Graph({}, g => { const osc = g.oscillator('sine', 220); return { output: osc, gates: { amp: osc } }; });
+  Patch({}, g => { const osc = g.oscillator('sine', 220); return { output: osc, gates: { amp: osc } }; });
   // @ts-expect-error The replaced update API is not retained as an alias.
   instrument.setParams({ pitch: 440 });
   const connected: AudioNode = engine.connect(context.destination);
@@ -122,10 +122,10 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   await sound.unmount();
   await parameterized.unmount();
   await engine.close();
-  const waitOptions: GraphEngineWaitOptions = {};
+  const waitOptions: PatchEngineWaitOptions = {};
   const exit: EngineExit = await engine.wait(waitOptions);
   if (exit.type === 'failed') {
-    const failureCode: GraphEngineErrorCode = exit.error.code;
+    const failureCode: PatchEngineErrorCode = exit.error.code;
     void failureCode;
   }
 
@@ -136,21 +136,21 @@ async function consume(context: AudioContext | OfflineAudioContext, signal: Abor
   // @ts-expect-error Engine lifecycle properties are frozen.
   engine.close = async () => {};
   // @ts-expect-error Mounted handles are type-only, not constructors.
-  new MountedGraph();
+  new MountedPatch();
 }
 
 // @ts-expect-error Unknown waveforms must be rejected at the authoring boundary.
-Graph({}, g => ({ output: g.oscillator('noise', 440) }));
+Patch({}, g => ({ output: g.oscillator('noise', 440) }));
 // @ts-expect-error A gain requires a signal input and a value.
-Graph({}, g => ({ output: g.gain(0.1) }));
+Patch({}, g => ({ output: g.gain(0.1) }));
 // @ts-expect-error Frequencies are numeric, not strings.
-Graph({}, g => ({ output: g.oscillator('sine', '440') }));
+Patch({}, g => ({ output: g.oscillator('sine', '440') }));
 // @ts-expect-error A context is required.
-GraphEngine({});
+PatchEngine({});
 
 function handle(error: unknown) {
-  if (error instanceof GraphEngineError) {
-    const code: GraphEngineErrorCode = error.code;
+  if (error instanceof PatchEngineError) {
+    const code: PatchEngineErrorCode = error.code;
     const index: number | undefined = error.nodeIndex;
     const cause: unknown = error.cause;
     // @ts-expect-error Abort reasons can be arbitrary values, not necessarily Errors.
@@ -159,10 +159,10 @@ function handle(error: unknown) {
   }
   throw error;
 }
-Graph({ volume: 0.2 }, g => ({
+Patch({ volume: 0.2 }, g => ({
   // @ts-expect-error Parameter references must use a declared name.
   output: g.gain(g.oscillator('sine', 220), g.param('loudness')),
 }));
 
 // @ts-expect-error Error codes form a closed public vocabulary.
-new GraphEngineError('NOT_AN_ENGINE_ERROR', 'invalid');
+new PatchEngineError('NOT_AN_ENGINE_ERROR', 'invalid');

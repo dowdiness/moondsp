@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **ADR-0043 Phase 3 (`@moondsp/browser` TypeScript & browser API migration):**
+  - Renamed `Graph(params, build)` / `Graph<Name, Gate>` to
+    `Patch(params, build)` / `Patch<Name, Gate>`, `GraphBuilder<Name>` to
+    `PatchBuilder<Name>`, `GraphSignal<Kind>` to `Signal<Kind>`, and
+    `GraphUpdate<Name, Gate>` to `PatchUpdate<Name, Gate>`.
+  - Renamed `GraphEngine` / `GraphEngine(options)` to `PatchEngine` /
+    `PatchEngine(options)`, `MountedGraph<Name, Gate>` to
+    `MountedPatch<Name, Gate>`, `GraphEngineOptions` /
+    `GraphEngineWaitOptions` to `PatchEngineOptions` /
+    `PatchEngineWaitOptions`, and `GraphEngineError` /
+    `GraphEngineErrorCode` to `PatchEngineError` / `PatchEngineErrorCode`
+    (`'INVALID_GRAPH'` → `'INVALID_PATCH'`).
+  - Updated `web/audio-power.{js,d.ts}`, `web/graph-example.html`,
+    `examples/basic-synth/core/`, `packages/browser/README.md`, and
+    `playwright-tests/` to the unified `Patch` / `PatchEngine` API.
+
 - **ADR-0043 Phase 2b (complete legacy removal & unified Patch vocabulary):**
   - **Single blueprint & builder (`graph`)**: `Patch[K]` is now the sole public
     graph blueprint type and `PatchBuilder[K]` is the sole builder.
