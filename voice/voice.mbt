@@ -295,6 +295,7 @@ pub(all) enum VoiceParam {
   Pan
   ReverbSend
   DelaySend
+  Duck
 }
 
 ///|
@@ -311,6 +312,7 @@ fn VoiceParam::cell_name(self : VoiceParam) -> String {
     Pan => "voice.pan"
     ReverbSend => "voice.send"
     DelaySend => "voice.delay"
+    Duck => "voice.duck"
   }
 }
 
@@ -333,6 +335,7 @@ pub fn[K] VoiceParam::binding(self : VoiceParam, key : K) -> Binding[K] {
     Pan => Binding::value(key~, name~, min=-1.0, max=1.0, default=0.0)
     ReverbSend => Binding::value(key~, name~, min=0.0, max=1.0, default=0.0)
     DelaySend => Binding::value(key~, name~, min=0.0, max=1.0, default=0.0)
+    Duck => Binding::value(key~, name~, min=0.0, max=1.0, default=0.0)
   }
 }
 
@@ -345,6 +348,7 @@ priv struct VoiceFrame {
   pan : ValueRef?
   send : ValueRef?
   delay_send : ValueRef?
+  duck : ValueRef?
   /// WHY the gain pair cached: a voice mixes every block, and a pan changes
   /// at control rate, so the trig runs once per change.
   mut panned : Double
@@ -360,6 +364,7 @@ fn VoiceFrame::of(patch : Patch[@control.Control]) -> VoiceFrame {
     pan: patch.value(VoiceParam::Pan.cell_name()),
     send: patch.value(VoiceParam::ReverbSend.cell_name()),
     delay_send: patch.value(VoiceParam::DelaySend.cell_name()),
+    duck: patch.value(VoiceParam::Duck.cell_name()),
     panned: 0.0,
     pan_left_gain: @dsp.pan_left_gain(@dsp.PanPosition::or_abort(0.0)),
     pan_right_gain: @dsp.pan_right_gain(@dsp.PanPosition::or_abort(0.0)),
@@ -414,6 +419,18 @@ fn VoiceFrame::delay_send(
   graph : AudioPatch[@control.Control],
 ) -> Double {
   match self.delay_send {
+    Some(cell) => graph.value(cell)
+    None => 0.0
+  }
+}
+
+///|
+/// `graph`'s sidechain ducking depth in `[0.0, 1.0]`. Allocates nothing.
+fn VoiceFrame::duck(
+  self : VoiceFrame,
+  graph : AudioPatch[@control.Control],
+) -> Double {
+  match self.duck {
     Some(cell) => graph.value(cell)
     None => 0.0
   }
@@ -565,6 +582,8 @@ fn prepare_voicings(
     guard binding.1 is Value(_, name~, min~, max~) else { continue }
     let valid = if name == VoiceParam::Pan.cell_name() {
       @dsp.is_pan_position(min) && @dsp.is_pan_position(max)
+    } else if name == VoiceParam::Duck.cell_name() {
+      min >= 0.0 && max <= 1.0
     } else if name == VoiceParam::Gain.cell_name() ||
       name == VoiceParam::ReverbSend.cell_name() ||
       name == VoiceParam::DelaySend.cell_name() {
@@ -1124,14 +1143,173 @@ pub fn VoicePool::last_sanitized_count(self : VoicePool) -> Int32 {
 }
 
 ///|
+/// Clamp `value` into `[0.0, 1.0]`, mapping NaN to `0.0`.
+fn clamp_unit_float(value : Float) -> Float {
+  let zero : Float = 0.0
+  let one : Float = 1.0
+  if value <= zero || value != value {
+    zero
+  } else if value >= one {
+    one
+  } else {
+    value
+  }
+}
+
+///|
+/// Gain multiplier for one sample under sidechain ducking (`depth` in `[0.0, 1.0]`).
+/// Clamps the envelope sample to `[0.0, 1.0]` so ducking only attenuates.
+fn sample_duck_gain(
+  envelope : @dsp.AudioBuffer,
+  sample_index : Int32,
+  depth : Float,
+) -> Float {
+  (1.0 : Float) - depth * clamp_unit_float(envelope.get(sample_index))
+}
+
+///|
+/// Accumulate a mono voice buffer into the dry stereo output bus.
+fn accumulate_dry_stereo_bus(
+  mono_buffer : @dsp.BufferView,
+  sample_count : Int32,
+  bus : StereoBuffer,
+  left_gain : Float,
+  right_gain : Float,
+) -> Unit {
+  let bus_left = bus.left()
+  let bus_right = bus.right()
+  for sample_index in 0..<sample_count {
+    let mono = mono_buffer.get(sample_index)
+    bus_left.set(sample_index, bus_left.get(sample_index) + mono * left_gain)
+    bus_right.set(sample_index, bus_right.get(sample_index) + mono * right_gain)
+  }
+}
+
+///|
+/// Accumulate a sidechain-ducked mono voice buffer into the dry stereo bus.
+fn accumulate_ducked_dry_stereo_bus(
+  mono_buffer : @dsp.BufferView,
+  duck_envelope : @dsp.AudioBuffer,
+  duck_depth : Float,
+  sample_count : Int32,
+  bus : StereoBuffer,
+  left_gain : Float,
+  right_gain : Float,
+) -> Unit {
+  let bus_left = bus.left()
+  let bus_right = bus.right()
+  for sample_index in 0..<sample_count {
+    let mono = mono_buffer.get(sample_index) *
+      sample_duck_gain(duck_envelope, sample_index, duck_depth)
+    bus_left.set(sample_index, bus_left.get(sample_index) + mono * left_gain)
+    bus_right.set(sample_index, bus_right.get(sample_index) + mono * right_gain)
+  }
+}
+
+///|
+/// Accumulate a post-pan send (`(mono * pan_gain) * send_gain`) into `bus`.
+fn accumulate_send_stereo_bus(
+  mono_buffer : @dsp.BufferView,
+  sample_count : Int32,
+  bus : StereoBuffer,
+  left_gain : Float,
+  right_gain : Float,
+  send_gain : Float,
+) -> Unit {
+  let bus_left = bus.left()
+  let bus_right = bus.right()
+  for sample_index in 0..<sample_count {
+    let mono = mono_buffer.get(sample_index)
+    let left = mono * left_gain
+    let right = mono * right_gain
+    bus_left.set(sample_index, bus_left.get(sample_index) + left * send_gain)
+    bus_right.set(sample_index, bus_right.get(sample_index) + right * send_gain)
+  }
+}
+
+///|
+/// Accumulate a sidechain-ducked post-pan send into `bus`.
+fn accumulate_ducked_send_stereo_bus(
+  mono_buffer : @dsp.BufferView,
+  duck_envelope : @dsp.AudioBuffer,
+  duck_depth : Float,
+  sample_count : Int32,
+  bus : StereoBuffer,
+  left_gain : Float,
+  right_gain : Float,
+  send_gain : Float,
+) -> Unit {
+  let bus_left = bus.left()
+  let bus_right = bus.right()
+  for sample_index in 0..<sample_count {
+    let mono = mono_buffer.get(sample_index) *
+      sample_duck_gain(duck_envelope, sample_index, duck_depth)
+    let left = mono * left_gain
+    let right = mono * right_gain
+    bus_left.set(sample_index, bus_left.get(sample_index) + left * send_gain)
+    bus_right.set(sample_index, bus_right.get(sample_index) + right * send_gain)
+  }
+}
+
+///|
+/// Mix one voice into the dry output bus, hoisting ducking out of the loop.
+fn mix_voice_into_dry_bus(
+  mono_buffer : @dsp.BufferView,
+  sample_count : Int32,
+  bus : StereoBuffer,
+  left_gain : Float,
+  right_gain : Float,
+  duck_envelope : @dsp.AudioBuffer?,
+  duck_depth : Float,
+) -> Unit {
+  match duck_envelope {
+    Some(envelope) =>
+      accumulate_ducked_dry_stereo_bus(
+        mono_buffer, envelope, duck_depth, sample_count, bus, left_gain, right_gain,
+      )
+    None =>
+      accumulate_dry_stereo_bus(
+        mono_buffer, sample_count, bus, left_gain, right_gain,
+      )
+  }
+}
+
+///|
+/// Mix one voice into a post-pan send bus, hoisting ducking out of the loop.
+fn mix_voice_into_send_bus(
+  mono_buffer : @dsp.BufferView,
+  sample_count : Int32,
+  bus : StereoBuffer,
+  left_gain : Float,
+  right_gain : Float,
+  send_gain : Float,
+  duck_envelope : @dsp.AudioBuffer?,
+  duck_depth : Float,
+) -> Unit {
+  match duck_envelope {
+    Some(envelope) =>
+      accumulate_ducked_send_stereo_bus(
+        mono_buffer, envelope, duck_depth, sample_count, bus, left_gain, right_gain,
+        send_gain,
+      )
+    None =>
+      accumulate_send_stereo_bus(
+        mono_buffer, sample_count, bus, left_gain, right_gain, send_gain,
+      )
+  }
+}
+
+///|
 /// Render active voices into `output`, optionally accumulating post-pan
-/// stereo `reverb_send` and `delay_send` buses in the same pass.
+/// stereo `reverb_send` and `delay_send` buses in the same pass and applying
+/// per-sample sidechain ducking from `duck_envelope`.
 pub fn VoicePool::process(
   self : VoicePool,
   context : DspContext,
   output~ : StereoBuffer,
   reverb_send? : StereoBuffer,
   delay_send? : StereoBuffer,
+  duck_envelope? : @dsp.AudioBuffer,
 ) -> Unit {
   let block_size = context.block_size()
   if block_size <= 0 || block_size > self.context.block_size() {
@@ -1147,6 +1325,9 @@ pub fn VoicePool::process(
   }
   if delay_send is Some(bus) && bus.length() < sample_count {
     sample_count = bus.length()
+  }
+  if duck_envelope is Some(envelope) && envelope.length() < sample_count {
+    sample_count = envelope.length()
   }
   if sample_count <= 0 {
     self.last_sanitized_count = 0
@@ -1173,60 +1354,37 @@ pub fn VoicePool::process(
     let gain = Float::from_double(frame.gain(graph))
     let left_gain = gain * frame.pan_left_gain
     let right_gain = gain * frame.pan_right_gain
-    match (reverb_send, delay_send) {
-      (Some(reverb), Some(delay)) => {
-        let send_gain = Float::from_double(frame.send(graph))
-        let delay_send_gain = Float::from_double(frame.delay_send(graph))
-        let send_left = reverb.left()
-        let send_right = reverb.right()
-        let delay_left = delay.left()
-        let delay_right = delay.right()
-        for s = 0; s < slot_samples; s = s + 1 {
-          let mono = mono_buffer.get(s)
-          let left = mono * left_gain
-          let right = mono * right_gain
-          left_output.set(s, left_output.get(s) + left)
-          right_output.set(s, right_output.get(s) + right)
-          send_left.set(s, send_left.get(s) + left * send_gain)
-          send_right.set(s, send_right.get(s) + right * send_gain)
-          delay_left.set(s, delay_left.get(s) + left * delay_send_gain)
-          delay_right.set(s, delay_right.get(s) + right * delay_send_gain)
-        }
-      }
-      (Some(reverb), None) => {
-        let send_gain = Float::from_double(frame.send(graph))
-        let send_left = reverb.left()
-        let send_right = reverb.right()
-        for s = 0; s < slot_samples; s = s + 1 {
-          let mono = mono_buffer.get(s)
-          let left = mono * left_gain
-          let right = mono * right_gain
-          left_output.set(s, left_output.get(s) + left)
-          right_output.set(s, right_output.get(s) + right)
-          send_left.set(s, send_left.get(s) + left * send_gain)
-          send_right.set(s, send_right.get(s) + right * send_gain)
-        }
-      }
-      (None, Some(delay)) => {
-        let delay_send_gain = Float::from_double(frame.delay_send(graph))
-        let delay_left = delay.left()
-        let delay_right = delay.right()
-        for s = 0; s < slot_samples; s = s + 1 {
-          let mono = mono_buffer.get(s)
-          let left = mono * left_gain
-          let right = mono * right_gain
-          left_output.set(s, left_output.get(s) + left)
-          right_output.set(s, right_output.get(s) + right)
-          delay_left.set(s, delay_left.get(s) + left * delay_send_gain)
-          delay_right.set(s, delay_right.get(s) + right * delay_send_gain)
-        }
-      }
-      (None, None) =>
-        for s = 0; s < slot_samples; s = s + 1 {
-          let mono = mono_buffer.get(s)
-          left_output.set(s, left_output.get(s) + mono * left_gain)
-          right_output.set(s, right_output.get(s) + mono * right_gain)
-        }
+    let duck_depth = Float::from_double(frame.duck(graph))
+    let active_duck = match duck_envelope {
+      Some(envelope) if duck_depth > (0.0 : Float) => Some(envelope)
+      _ => None
+    }
+    mix_voice_into_dry_bus(
+      mono_buffer, slot_samples, output, left_gain, right_gain, active_duck, duck_depth,
+    )
+    if reverb_send is Some(reverb) {
+      mix_voice_into_send_bus(
+        mono_buffer,
+        slot_samples,
+        reverb,
+        left_gain,
+        right_gain,
+        Float::from_double(frame.send(graph)),
+        active_duck,
+        duck_depth,
+      )
+    }
+    if delay_send is Some(delay) {
+      mix_voice_into_send_bus(
+        mono_buffer,
+        slot_samples,
+        delay,
+        left_gain,
+        right_gain,
+        Float::from_double(frame.delay_send(graph)),
+        active_duck,
+        duck_depth,
+      )
     }
     // Reclaim voices whose envelope has finished, whether in Release
     // or Active (e.g. sustain=0 decay completed). Without this check,

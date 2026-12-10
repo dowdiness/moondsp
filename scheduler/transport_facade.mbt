@@ -263,6 +263,7 @@ pub fn PatternScheduler::reset_transport(self : PatternScheduler) -> Unit {
   self.carried_sourced.clear()
   self.carried_whole.clear()
   self.query_events.clear()
+  self.duck_envelope.reset()
   self.active_notes.clear()
   self.playback_state.reset()
   self.rejected_notes = 0

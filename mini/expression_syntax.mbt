@@ -423,6 +423,7 @@ fn Parser::parse_method(
     Pan => Control(Pan, self.read_method_control_argument(method_start))
     Room => Control(Room, self.read_method_control_argument(method_start))
     Delay => Control(Delay, self.read_method_control_argument(method_start))
+    Duck => Control(Duck, self.read_method_control_argument(method_start))
     Begin => Control(Begin, self.read_method_control_argument(method_start))
     End => Control(End, self.read_method_control_argument(method_start))
     Speed => Control(Speed, self.read_method_control_argument(method_start))

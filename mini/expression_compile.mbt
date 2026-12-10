@@ -45,6 +45,7 @@ fn control_domain_message(key : @control.Control) -> String {
       "\{key}() expects seconds between 0 and \{@control.MAX_SECONDS}"
     Room => "room() expects a send between 0 and 1"
     Delay => "delay() expects a send between 0 and 1"
+    Duck => "duck() expects a depth between 0 and 1"
     Sustain => "sustain() expects a level between 0 and 1"
     Begin | End => "\{key}() expects a fraction between 0 and 1"
     Lpf => "lpf() expects a finite frequency above 0"

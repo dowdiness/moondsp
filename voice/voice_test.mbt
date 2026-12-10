@@ -920,3 +920,118 @@ test "VoicePool::process writes delay_send even when reverb_send is omitted" {
     )
   }
 }
+
+///|
+test "VoicePool::process scales voice output and sends by sidechain duck_envelope" {
+  let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let nodes = Patch([("c", Node::constant(0.5)), ("out", Node::output("c"))])
+  let template = nodes.with_controls([
+    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
+    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
+    @voice.VoiceParam::ReverbSend.binding(@control.Control::Room),
+    @voice.VoiceParam::Duck.binding(@control.Control::Duck),
+  ])
+  let dry_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  let zero_duck_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  ignore(start(dry_pool, fixed([(Room, 0.5)])).unwrap())
+  ignore(start(ducked_pool, fixed([(Room, 0.5), (Duck, 0.75)])).unwrap())
+  ignore(start(zero_duck_pool, fixed([(Room, 0.5), (Duck, 0.0)])).unwrap())
+
+  let envelope = ctx.make_buffer()
+  envelope.fill(0.8)
+
+  let dry_out = ctx.make_stereo_buffer()
+  let dry_send = ctx.make_stereo_buffer()
+  dry_pool.process(ctx, output=dry_out, reverb_send=dry_send)
+
+  let ducked_out = ctx.make_stereo_buffer()
+  let ducked_send = ctx.make_stereo_buffer()
+  ducked_pool.process(
+    ctx,
+    output=ducked_out,
+    reverb_send=ducked_send,
+    duck_envelope=envelope,
+  )
+
+  let zero_out = ctx.make_stereo_buffer()
+  let zero_send = ctx.make_stereo_buffer()
+  zero_duck_pool.process(
+    ctx,
+    output=zero_out,
+    reverb_send=zero_send,
+    duck_envelope=envelope,
+  )
+
+  // Expected gain = 1.0 - 0.75 * 0.8 = 0.4
+  for sample_index in 0..<16 {
+    let dry_left = dry_out.left().get(sample_index)
+    let dry_right = dry_out.right().get(sample_index)
+    // Duck depth 0.0 is bit-identical to omitting duck_envelope.
+    assert_eq(zero_out.left().get(sample_index), dry_left)
+    assert_eq(zero_out.right().get(sample_index), dry_right)
+    assert_eq(
+      zero_send.left().get(sample_index),
+      dry_send.left().get(sample_index),
+    )
+    // Duck depth 0.75 with envelope 0.8 scales both dry output and send by 0.4.
+    assert_true(
+      (ducked_out.left().get(sample_index).to_double() -
+      dry_left.to_double() * 0.4).abs() <
+      1.0e-5,
+    )
+    assert_true(
+      (ducked_out.right().get(sample_index).to_double() -
+      dry_right.to_double() * 0.4).abs() <
+      1.0e-5,
+    )
+    assert_true(
+      (ducked_send.left().get(sample_index).to_double() -
+      dry_send.left().get(sample_index).to_double() * 0.4).abs() <
+      1.0e-5,
+    )
+  }
+}
+
+///|
+test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
+  let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let nodes = Patch([("c", Node::constant(0.5)), ("out", Node::output("c"))])
+  let template = nodes.with_controls([
+    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
+    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
+    @voice.VoiceParam::Duck.binding(@control.Control::Duck),
+  ])
+  let dry_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  ignore(start(dry_pool, fixed([])).unwrap())
+  ignore(start(ducked_pool, fixed([(Duck, 0.8)])).unwrap())
+
+  let envelope = ctx.make_buffer()
+  for sample_index in 0..<8 {
+    envelope.set(sample_index, -2.0)
+  }
+  for sample_index in 8..<16 {
+    envelope.set(sample_index, 3.0)
+  }
+  let dry_out = ctx.make_stereo_buffer()
+  let ducked_out = ctx.make_stereo_buffer()
+  dry_pool.process(ctx, output=dry_out)
+  ducked_pool.process(ctx, output=ducked_out, duck_envelope=envelope)
+
+  for sample_index in 0..<8 {
+    // Negative envelope clamps to 0.0 -> gain 1.0 (no boost).
+    assert_eq(
+      ducked_out.left().get(sample_index),
+      dry_out.left().get(sample_index),
+    )
+  }
+  for sample_index in 8..<16 {
+    // Envelope > 1.0 clamps to 1.0 -> gain 1.0 - 0.8 = 0.2.
+    assert_true(
+      (ducked_out.left().get(sample_index).to_double() -
+      dry_out.left().get(sample_index).to_double() * 0.2).abs() <
+      1.0e-5,
+    )
+  }
+}

@@ -1,0 +1,10 @@
+bpm(122);
+delay(0.75, 0.5, 0.4, 0.45);
+master(0.35, 0.45);
+
+$: s("bd*4").gain(0.95)
+$: s("~ hh ~ hh ~ hh ~ oh").gain("0.45 0.55 0.4 0.6").pan(0.15)
+$: s("~ cp ~ cp").gain(0.5).room(0.25)
+$: note("F2 ~ F2 ~ Ab2 ~ G2 ~").s("bass").gain(0.55).lpf(650, 1.5).gate(0.75).duck(0.65)
+$: chord("Fm9 Abmaj7 Dbmaj7 C7").slow(4).s("pad").gain(0.35).lpf(sine.range(700, 2200).slow(4), 1.4).room(0.35).duck(0.8)
+$: note("C5 ~ Eb5 F5 ~ G5 Eb5 C5").slow(2).s("pluck").gain(0.22).lpf(2800).delay(0.45).pan(sine.range(-0.4, 0.4).slow(2)).duck(0.5)

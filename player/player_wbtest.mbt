@@ -1525,3 +1525,103 @@ test "master() default is bit-identical to transparent and live edits reconfigur
   processed_player.cue(tracked(processed_player, pattern)).replace()
   assert_true(processed_player.dynamics.config().is_transparent())
 }
+
+///|
+test ".duck() attenuates voices on kick onset, recovers smoothly, and leaves unducked scores bit-identical" {
+  let unducked = test_player()
+  let zero_duck = test_player()
+  let ducked = test_player()
+  let base_score = "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8))"
+  let zero_score = "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0))"
+  let ducked_score = "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0.85))"
+  ignore(unducked.cue(tracked(unducked, base_score)).start())
+  ignore(zero_duck.cue(tracked(zero_duck, zero_score)).start())
+  ignore(ducked.cue(tracked(ducked, ducked_score)).start())
+
+  let mut early_unducked_energy = 0.0
+  let mut early_ducked_energy = 0.0
+  let mut late_unducked_energy = 0.0
+  let mut late_ducked_energy = 0.0
+
+  // 200 blocks at 128 samples / 48 kHz ≈ 533 ms (past one 160 ms decay constant).
+  for block_index in 0..<200 {
+    assert_true(unducked.process() is None)
+    assert_true(zero_duck.process() is None)
+    assert_true(ducked.process() is None)
+    let block_size = unducked.block_size()
+    let mut unducked_block_energy = 0.0
+    let mut ducked_block_energy = 0.0
+    for sample_index in 0..<block_size {
+      // Omitted .duck() and .duck(0) are bit-identical.
+      assert_eq(
+        unducked.left_sample(sample_index),
+        zero_duck.left_sample(sample_index),
+      )
+      assert_eq(
+        unducked.right_sample(sample_index),
+        zero_duck.right_sample(sample_index),
+      )
+      let ul = unducked.left_sample(sample_index).to_double()
+      let dl = ducked.left_sample(sample_index).to_double()
+      assert_true(!dl.is_nan() && !dl.is_inf())
+      unducked_block_energy += ul * ul
+      ducked_block_energy += dl * dl
+    }
+    // Compare after the short kick transient fades (blocks 15..55 ≈ 40..145 ms)
+    // vs later after the ducking envelope recovers (blocks 150..190 ≈ 400..505 ms).
+    if block_index >= 15 && block_index < 55 {
+      early_unducked_energy += unducked_block_energy
+      early_ducked_energy += ducked_block_energy
+    } else if block_index >= 150 && block_index < 190 {
+      late_unducked_energy += unducked_block_energy
+      late_ducked_energy += ducked_block_energy
+    }
+  }
+  assert_true(early_unducked_energy > 0.0)
+  assert_true(late_unducked_energy > 0.0)
+  let early_ratio = early_ducked_energy / early_unducked_energy
+  let late_ratio = late_ducked_energy / late_unducked_energy
+  // Early window is strongly attenuated by the kick-triggered ducking envelope.
+  assert_true(early_ratio < 0.65)
+  // Late window has recovered substantially toward unity.
+  assert_true(late_ratio > early_ratio + 0.2)
+}
+
+///|
+test ".duck() applied to a stack does not self-duck the kick trigger" {
+  let stack_ducked = test_player()
+  let pad_only_ducked = test_player()
+  ignore(
+    stack_ducked
+    .cue(
+      tracked(
+        stack_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8)).duck(0.85)",
+      ),
+    )
+    .start(),
+  )
+  ignore(
+    pad_only_ducked
+    .cue(
+      tracked(
+        pad_only_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0.85))",
+      ),
+    )
+    .start(),
+  )
+  for _ in 0..<32 {
+    assert_true(stack_ducked.process() is None)
+    assert_true(pad_only_ducked.process() is None)
+    let block_size = stack_ducked.block_size()
+    for sample_index in 0..<block_size {
+      assert_eq(
+        stack_ducked.left_sample(sample_index),
+        pad_only_ducked.left_sample(sample_index),
+      )
+      assert_eq(
+        stack_ducked.right_sample(sample_index),
+        pad_only_ducked.right_sample(sample_index),
+      )
+    }
+  }
+}

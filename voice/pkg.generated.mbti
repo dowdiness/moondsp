@@ -63,6 +63,7 @@ pub(all) enum VoiceParam {
   Pan
   ReverbSend
   DelaySend
+  Duck
 }
 pub fn[K] VoiceParam::binding(Self, K) -> @graph.Binding[K]
 pub fn VoiceParam::equal(Self, Self) -> Bool
@@ -86,7 +87,7 @@ pub fn VoicePool::max_voices(Self) -> Int32
 pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceStatus
 pub fn VoicePool::note_off_all(Self) -> Unit
 pub fn[C : @control.ControlSource] VoicePool::note_on(Self, C, into~ : StartedNote) -> VoiceStatus
-pub fn VoicePool::process(Self, @dsp.DspContext, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer) -> Unit
+pub fn VoicePool::process(Self, @dsp.DspContext, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer, duck_envelope? : @dsp.AudioBuffer) -> Unit
 pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceStatus
 pub fn VoicePool::set_patch(Self, @graph.Patch[@control.Control]) -> Unit raise VoicePoolError
 pub fn VoicePool::silence_all(Self) -> Unit

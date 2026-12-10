@@ -45,6 +45,7 @@ pub using @dsp {
   type StereoDelayConfig,
   type MasterDynamics,
   type MasterDynamicsConfig,
+  type DuckEnvelope,
   type Bpm,
   type ParamSmoother,
   type SmoothingTime,
