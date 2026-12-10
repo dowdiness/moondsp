@@ -80,10 +80,7 @@ test "known time operations track their operation and parameters" {
     .jux(id=pid("ec-jrb"), transformed=rev_doc)
     .lower()
     .pat()
-  let j_fast = base_doc
-    .jux(id=pid("ec-jf"), transformed=fast_doc)
-    .lower()
-    .pat()
+  let j_fast = base_doc.jux(id=pid("ec-jf"), transformed=fast_doc).lower().pat()
   assert_true(j_rev_a.same_content(j_rev_b))
   assert_false(j_rev_a.same_content(j_fast))
 }

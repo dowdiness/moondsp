@@ -34,7 +34,7 @@ signal processing leaf layer:
 | Category | Types / Primitives | Key operations |
 |---|---|---|
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `BufferView` | `SampleRate(hz)`, `DspContext::make_buffer`, `DspContext::shorter_blocks`, `AudioBuffer::filled`, `AudioBuffer::adopt`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::view`, `BufferView::get`, `BufferView::length`, `BufferView::all`, `BufferView::any`, `sanitize_buffer` |
-| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process`, `Oscillator::tick`, `Noise::process`, `Noise::tick`, `Noise::reset` |
+| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep(freq_hz, sample_rate)`, `Oscillator::process_waveform`, `Oscillator::process_sine`, `Oscillator::tick_sine`, `Noise::process`, `Noise::tick`, `Noise::reset` |
 | **Envelopes & Modulation** | `Adsr`, `StageTime`, `SustainLevel`, `ParamSmoother`, `SmoothingTime`, `ParamRamp`, `RampTime`, `Smoothable`, `EnvStage` | `StageTime(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime(seconds, sample_rate)`, `RampTime(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_off`, `Adsr::process`, `Adsr::tick`, `Adsr::set_parameters`, `ParamSmoother::set_target`, `ParamSmoother::tick`, `ParamSmoother::current`, `ParamRamp::set_target`, `ParamRamp::tick`, `ParamRamp::reset` |
 | **Filters & Space** | `Biquad`, `BiquadMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency(hz, sample_rate)`, `QFactor(q)`, `Biquad::update`, `Biquad::process`, `Biquad::tick`, `PanPosition(position)`, `pan_left_gain`, `pan_right_gain`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
 | **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples, capacity~)`, `FractionalDelaySamples(samples, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated`, `max_feedback_amount` |
@@ -152,7 +152,7 @@ test "process a mono source into stereo" {
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep(220.0, context.sample_rate()),
   )
-  filter.update(
+  filter.configure(
     @dsp.BiquadMode::LowPass,
     @dsp.CutoffFrequency(1200.0, context.sample_rate()),
     @dsp.QFactor(0.707),
@@ -229,8 +229,8 @@ test "modulated fractional delay sweeps smoothly" {
 
   let mut max_abs = 0.0F
   for _ in 0..<256 {
-    let input = source.tick(step=tone_step)
-    let mod_delay = 240.0 + 32.0 * lfo.tick(step=lfo_step).to_double()
+    let input = source.tick_sine(step=tone_step)
+    let mod_delay = 240.0 + 32.0 * lfo.tick_sine(step=lfo_step).to_double()
     let out = delay.tick_with_delay(input, mod_delay)
     assert_true(out.is_finite())
     if out.abs() > max_abs {

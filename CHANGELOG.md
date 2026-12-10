@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Greenfield `dsp` primitive ergonomics & root facade cleanup (Phase 1, part 1; #555):**
+  - **Unified configuration & oscillator naming**: Renamed `Biquad::update` →
+    `Biquad::configure`, `Adsr::set_parameters` → `Adsr::configure`, and
+    `Oscillator::tick` / `Oscillator::process` → `Oscillator::tick_sine` /
+    `Oscillator::process_sine`.
+  - **Explicit `SampleStore` API & scoped `scan`**: Renamed `SampleStore`
+    constructor labels to `(max_entries~, max_samples_per_entry~,
+    total_sample_capacity~)`, added labeled parameters to `begin(id~, length~,
+    root_pitch~)`, `write(offset~, sample~)`, `register(id~, data, root_pitch~)`,
+    and `has(id~)`, and replaced `begin_scan()` / `end_scan()` with scoped
+    `SampleStore::scan(self, () -> Unit)` backed by `defer`.
+  - **Self-explanatory validated constructors**: Renamed `::or_abort` →
+    `::from_valid` across `dsp` and `pitch` value types (`Bpm`,
+    `CutoffFrequency`, `DelaySamples`, `FeedbackAmount`,
+    `FractionalDelaySamples`, `FrequencyRatio`, `MidiNote`, `PanPosition`,
+    `PhaseStep`, `PulseWidth`, `QFactor`, `RampTime`, `SampleNumber`,
+    `SliceFraction`, `SmoothingTime`, `StageTime`, `SustainLevel`).
+  - **Root facade & `dsp` scope cleanup**: Moved `DemoSource` out of `dsp` and
+    the root `dowdiness/moondsp` facade into `browser` (with local shims in
+    `browser_test` / `scripts/render_allocations`), and removed internal
+    validation helper re-exports (`is_finite`, `is_finite_positive`,
+    `is_fractional_delay_samples`, `effective_sample_count`,
+    `max_feedback_amount`, `min_pulse_width`, `max_pulse_width`,
+    `is_pulse_width`) from the root facade.
+
 - **Unified general transforms in `.every()` / `.jux()` and `PatternDoc::every` / `jux` (#540):**
   - Replaced `PatternDoc::every(transform=TimeTransform)` and `PatternDoc::jux(transform=TimeTransform)`
     with 2-child `transformed~ : PatternDoc[A]` parameters, removed `TimeTransform::every` / `TimeTransform::jux`,

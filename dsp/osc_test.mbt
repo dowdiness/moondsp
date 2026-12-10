@@ -89,8 +89,8 @@ test "oscillator tick matches process output" {
 ///|
 test "oscillator reset returns phase to zero" {
   let osc = @dsp.Oscillator()
-  ignore(osc.tick(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0))))
-  ignore(osc.tick(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0))))
+  ignore(osc.tick_sine(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0))))
+  ignore(osc.tick_sine(step=@dsp.PhaseStep(440.0, @dsp.SampleRate(48000.0))))
   assert_true(osc.phase() > 0.0)
   osc.reset()
   assert_true(osc.phase() == 0.0)
@@ -208,7 +208,9 @@ test "folding does not change what an oscillator plays" {
   let step = @dsp.PhaseStep(30000.0, @dsp.SampleRate(48000.0))
   for n in 0..<256 {
     let expected = @math.sin(2.0 * @math.PI * n.to_double() * 0.625)
-    assert_true((osc.tick(step~) - Float::from_double(expected)).abs() < 1.0e-9)
+    assert_true(
+      (osc.tick_sine(step~) - Float::from_double(expected)).abs() < 1.0e-9,
+    )
   }
 }
 
@@ -267,7 +269,7 @@ test "a ratio that is not finite is rejected" {
 }
 
 ///|
-test "prop: FrequencyRatio::or_abort scales as FrequencyRatio for every finite value" {
+test "prop: FrequencyRatio::from_valid scales as FrequencyRatio for every finite value" {
   @qc.quick_check_fn(
     (input : (UInt64, UInt64)) => {
       let value = any_double(input.0)
@@ -276,7 +278,8 @@ test "prop: FrequencyRatio::or_abort scales as FrequencyRatio for every finite v
       }
       match (Ok(@dsp.FrequencyRatio(value)) catch { e => Err(e) }) {
         Ok(ratio) =>
-          step.scale(@dsp.FrequencyRatio::or_abort(value)) == step.scale(ratio)
+          step.scale(@dsp.FrequencyRatio::from_valid(value)) ==
+          step.scale(ratio)
         Err(_) => !@dsp.is_finite(value)
       }
     },
@@ -285,15 +288,15 @@ test "prop: FrequencyRatio::or_abort scales as FrequencyRatio for every finite v
 }
 
 ///|
-test "panic FrequencyRatio::or_abort aborts on a non-finite value" {
-  ignore(@dsp.FrequencyRatio::or_abort(1.0 / 0.0))
+test "panic FrequencyRatio::from_valid aborts on a non-finite value" {
+  ignore(@dsp.FrequencyRatio::from_valid(1.0 / 0.0))
 }
 
 ///|
 test "FrequencyRatio derives Eq, Compare, and Debug" {
-  let half = @dsp.FrequencyRatio::or_abort(0.5)
-  let two = @dsp.FrequencyRatio::or_abort(2.0)
-  let two_again = @dsp.FrequencyRatio::or_abort(2.0)
+  let half = @dsp.FrequencyRatio::from_valid(0.5)
+  let two = @dsp.FrequencyRatio::from_valid(2.0)
+  let two_again = @dsp.FrequencyRatio::from_valid(2.0)
   assert_true(two == two_again)
   assert_true(half != two)
   @debug.assert_eq(two, two_again)

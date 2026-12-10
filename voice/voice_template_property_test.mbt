@@ -573,7 +573,7 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
       buffer.fill(0.0)
     }
     pool.process(ctx, output~, reverb_send~)
-    let pan = @dsp.PanPosition::or_abort(pan)
+    let pan = @dsp.PanPosition::from_valid(pan)
     left.get(0) == Float::from_double(level) * @dsp.pan_left_gain(pan) &&
     right.get(0) == Float::from_double(level) * @dsp.pan_right_gain(pan) &&
     send_left.get(0) == left.get(0) * Float::from_double(send) &&

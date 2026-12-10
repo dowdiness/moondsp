@@ -375,7 +375,9 @@ fn[A] copy_reachable_pattern_nodes(
           copy_reachable_pattern_nodes(source, plain, target)
           copy_reachable_pattern_nodes(source, transformed, target)
         }
-        MergeControl(left, _) | RetriggerControl(left, _, _) | MergeValues(left, _) =>
+        MergeControl(left, _)
+        | RetriggerControl(left, _, _)
+        | MergeValues(left, _) =>
           copy_reachable_pattern_nodes(source, left, target)
         Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
           for child in children {
@@ -1419,11 +1421,9 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     Every(plain_id, n, transformed_id) => {
       let plain = lower(plain_id)
       let transformed = lower(transformed_id)
-      let scope = pattern_source_path_for_opaque_children(
-        nodes,
-        id,
-        [plain_id, transformed_id],
-      )
+      let scope = pattern_source_path_for_opaque_children(nodes, id, [
+        plain_id, transformed_id,
+      ])
       let base = prepend(plain.pat)
       let offset = plain.buses.length()
       let shifted_transformed = if offset == 0 || transformed.buses.is_empty() {
@@ -1434,7 +1434,12 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
       let changed = prepend(shifted_transformed).map_payload_in_place(value => {
         value.remap(value.value, scope)
       })
-      let pat = every_branch(n, base, changed, transformed.pat.entry_signature())
+      let pat = every_branch(
+        n,
+        base,
+        changed,
+        transformed.pat.entry_signature(),
+      )
       let unchanged = base.body is Silence && changed.body is Silence
       let entries = if unchanged {
         plain.entries.map(entry => {
@@ -1462,11 +1467,9 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     Jux(plain_id, transformed_id, access) => {
       let plain = lower(plain_id)
       let transformed = lower(transformed_id)
-      let scope = pattern_source_path_for_opaque_children(
-        nodes,
-        id,
-        [plain_id, transformed_id],
-      )
+      let scope = pattern_source_path_for_opaque_children(nodes, id, [
+        plain_id, transformed_id,
+      ])
       let offset = plain.buses.length()
       let shifted_transformed = if offset == 0 || transformed.buses.is_empty() {
         transformed.pat
@@ -1774,8 +1777,7 @@ fn[A] pattern_node_cost(
         2,
       )
     }
-    MergeControl(c, provider) =>
-      child(c).merged_control(provider.signal_cost())
+    MergeControl(c, provider) => child(c).merged_control(provider.signal_cost())
     RetriggerControl(c, provider, _) =>
       child(c).retriggered_by(provider.root_cost().layers(1))
     MergeValues(c, provided) =>
@@ -1880,8 +1882,9 @@ fn[A] PatternDoc::delegates_to_named_reference(
         reached_delegatable = true
         break
       }
-      MergeControl(child, _) | RetriggerControl(child, _, _) | MergeValues(child, _) =>
-        cursor = child
+      MergeControl(child, _)
+      | RetriggerControl(child, _, _)
+      | MergeValues(child, _) => cursor = child
       _ => break
     }
   }

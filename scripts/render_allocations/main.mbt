@@ -69,11 +69,15 @@ fn stereo(
 ///|
 #export_name("render_every_node_kind")
 pub fn render_every_node_kind(blocks : Int32) -> Double {
-  let store = @dsp.SampleStore(entries=1, max_length=4096, capacity=4096)
+  let store = @dsp.SampleStore(
+    max_entries=1,
+    max_samples_per_entry=4096,
+    total_sample_capacity=4096,
+  )
   let waveform = FixedArray::makei(4096, i => {
     Float::from_double((i % 64).to_double() / 64.0)
   })
-  guard store.register(0, waveform, root_pitch=60.0) is None else {
+  guard store.register(id=0, waveform, root_pitch=60.0) is None else {
     abort("register")
   }
   let context = context(samples=store)
@@ -310,15 +314,45 @@ pub fn read_outputs(blocks : Int32) -> Double {
 ///|
 #export_name("tick_demo")
 pub fn tick_demo(calls : Int32) -> Double {
-  let source = @dsp.DemoSource(try! @dsp.SampleRate(48000.0))
+  let rate = try! @dsp.SampleRate(48000.0)
+  let osc = @dsp.Oscillator()
+  let noise = @dsp.Noise(0x6D2B79F5U)
   let mut sum = 0.0
   for i in 0..<calls {
-    sum = sum +
-      source
-      .tick_source(source_id=i % 5, freq_hz=220.0 + (i % 7).to_double())
-      .to_double()
+    let source_id = i % 5
+    let freq_hz = 220.0 + (i % 7).to_double()
+    let sample = match source_id {
+      4 => noise.tick()
+      1 =>
+        osc.tick_waveform(
+          waveform=@dsp.Waveform::Saw,
+          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+        )
+      2 =>
+        osc.tick_waveform(
+          waveform=@dsp.Waveform::Square,
+          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+        )
+      3 =>
+        osc.tick_waveform(
+          waveform=@dsp.Waveform::Triangle,
+          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+        )
+      _ =>
+        osc.tick_waveform(
+          waveform=@dsp.Waveform::Sine,
+          step=@dsp.PhaseStep::from_valid(freq_hz, rate),
+        )
+    }
+    sum = sum + sample.to_double()
   }
-  sum + source.tick_source(source_id=0, freq_hz=0.0 / 0.0).to_double()
+  let nan_freq = 0.0 / 0.0
+  let fallback = if !nan_freq.is_nan() && !nan_freq.is_inf() {
+    osc.tick_sine(step=@dsp.PhaseStep::from_valid(nan_freq, rate)).to_double()
+  } else {
+    0.0
+  }
+  sum + fallback
 }
 
 ///|

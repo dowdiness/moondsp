@@ -17,7 +17,7 @@ pub fn SampleNumber::SampleNumber(
 ///|
 /// `SampleNumber(number)` for `number` known to be accepted, without
 /// raising; aborts otherwise.
-pub fn SampleNumber::or_abort(number : Double) -> SampleNumber {
+pub fn SampleNumber::from_valid(number : Double) -> SampleNumber {
   guard is_sample_number(number) else { abort("not a sample number") }
   { entry: number.to_int(), }
 }
@@ -49,7 +49,7 @@ pub fn SliceFraction::SliceFraction(
 ///|
 /// `SliceFraction(fraction)` for `fraction` known to be accepted, without
 /// raising; aborts otherwise.
-pub fn SliceFraction::or_abort(fraction : Double) -> SliceFraction {
+pub fn SliceFraction::from_valid(fraction : Double) -> SliceFraction {
   guard is_slice_fraction(fraction) else { abort("not a slice fraction") }
   { fraction, }
 }

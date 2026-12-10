@@ -16,7 +16,7 @@ pub fn RampTime::RampTime(
 }
 
 ///|
-pub fn RampTime::or_abort(
+pub fn RampTime::from_valid(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> RampTime {

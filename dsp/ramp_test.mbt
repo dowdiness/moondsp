@@ -207,7 +207,7 @@ test "prop: a ramp time is accepted exactly when at least 0 and at most 21474836
 }
 
 ///|
-test "prop: RampTime::or_abort builds what RampTime builds" {
+test "prop: RampTime::from_valid builds what RampTime builds" {
   @qc.quick_check_fn_error((bits : UInt64) => {
     let rate = @dsp.SampleRate(ramp_rates[(bits % 4UL).to_int()])
     let seconds = (bits / 4UL % 4001UL).to_double() / 1000.0 / rate.hz()
@@ -217,7 +217,7 @@ test "prop: RampTime::or_abort builds what RampTime builds" {
     )
     let aborting = @dsp.ParamRamp(
       Level(0.0),
-      duration=@dsp.RampTime::or_abort(seconds, rate),
+      duration=@dsp.RampTime::from_valid(seconds, rate),
     )
     built.set_target(Level(1000.0))
     aborting.set_target(Level(1000.0))
@@ -242,13 +242,13 @@ test "a ramp time of 0 or -0 jumps, and 2147483647 samples is the longest" {
 }
 
 ///|
-test "panic RampTime::or_abort aborts on a negative time" {
-  ignore(@dsp.RampTime::or_abort(-1.0e-300, @dsp.SampleRate(RATE_HZ)))
+test "panic RampTime::from_valid aborts on a negative time" {
+  ignore(@dsp.RampTime::from_valid(-1.0e-300, @dsp.SampleRate(RATE_HZ)))
 }
 
 ///|
-test "panic RampTime::or_abort aborts on a time past 2147483647 samples" {
+test "panic RampTime::from_valid aborts on a time past 2147483647 samples" {
   ignore(
-    @dsp.RampTime::or_abort(2147483648.0 / RATE_HZ, @dsp.SampleRate(RATE_HZ)),
+    @dsp.RampTime::from_valid(2147483648.0 / RATE_HZ, @dsp.SampleRate(RATE_HZ)),
   )
 }

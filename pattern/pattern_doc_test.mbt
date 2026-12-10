@@ -1174,10 +1174,9 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
     source_atom=try! @identity.SourceAtomId(@identity.SourceEpoch(1L), 103L),
     value=@pattern.ControlMap::empty().set(Note, 67.0),
   )
-  let stacked = @pattern.PatternDoc::stack(
-    id=pid("mcr-stack"),
-    docs=[left_a, left_b],
-  )
+  let stacked = @pattern.PatternDoc::stack(id=pid("mcr-stack"), docs=[
+    left_a, left_b,
+  ])
   let lfo = @pattern.PatternDoc::continuous(
     id=pid("mcr-lfo"),
     key=Lpf,
@@ -1190,21 +1189,18 @@ test "PatternDoc::merge_control_right drives structure from right, keeps rests a
     right=lfo,
   )
   // Right structure: [Begin=0.0, silence, Begin=0.5, silence]
-  let right = @pattern.PatternDoc::sequence(
-    id=pid("mcr-right"),
-    docs=[
-      @pattern.PatternDoc::pure(
-        id=pid("mcr-r0"),
-        value=@pattern.ControlMap::empty().set(Begin, 0.0).set(End, 0.25),
-      ),
-      @pattern.PatternDoc::silence(id=pid("mcr-r1")),
-      @pattern.PatternDoc::pure(
-        id=pid("mcr-r2"),
-        value=@pattern.ControlMap::empty().set(Begin, 0.5).set(End, 0.75),
-      ),
-      @pattern.PatternDoc::silence(id=pid("mcr-r3")),
-    ],
-  )
+  let right = @pattern.PatternDoc::sequence(id=pid("mcr-right"), docs=[
+    @pattern.PatternDoc::pure(
+      id=pid("mcr-r0"),
+      value=@pattern.ControlMap::empty().set(Begin, 0.0).set(End, 0.25),
+    ),
+    @pattern.PatternDoc::silence(id=pid("mcr-r1")),
+    @pattern.PatternDoc::pure(
+      id=pid("mcr-r2"),
+      value=@pattern.ControlMap::empty().set(Begin, 0.5).set(End, 0.75),
+    ),
+    @pattern.PatternDoc::silence(id=pid("mcr-r3")),
+  ])
   let merged = @pattern.PatternDoc::merge_control_right(
     id=pid("mcr-root"),
     left=left_with_bus,

@@ -18,7 +18,7 @@ pub fn MidiNote::MidiNote(number : Int32) -> MidiNote raise InvalidMidiNote {
 }
 
 ///|
-pub fn MidiNote::or_abort(number : Int32) -> MidiNote {
+pub fn MidiNote::from_valid(number : Int32) -> MidiNote {
   guard number >= 0 && number <= 127 else { abort("not a MIDI note") }
   { number, }
 }

@@ -196,7 +196,7 @@ test "voice chain stays bounded across note on and release" {
   let signal = @moondsp.AudioBuffer::filled(16)
   let envelope = @moondsp.AudioBuffer::filled(16)
 
-  filter.update(
+  filter.configure(
     @moondsp.BiquadMode::LowPass,
     @moondsp.CutoffFrequency(1200.0, context.sample_rate()),
     @moondsp.QFactor(0.707),
@@ -260,7 +260,7 @@ test "mixed oscillator and noise buses remain finite and bounded" {
   let tone = @moondsp.AudioBuffer::filled(16)
   let noise_bus = @moondsp.AudioBuffer::filled(16)
 
-  filter.update(
+  filter.configure(
     @moondsp.BiquadMode::HighPass,
     @moondsp.CutoffFrequency(800.0, context.sample_rate()),
     @moondsp.QFactor(0.707),
@@ -312,7 +312,7 @@ test "stereo voice path with pan stays balanced and bounded" {
   let left = @moondsp.AudioBuffer::filled(16)
   let right = @moondsp.AudioBuffer::filled(16)
 
-  filter.update(
+  filter.configure(
     @moondsp.BiquadMode::BandPass,
     @moondsp.CutoffFrequency(900.0, context.sample_rate()),
     @moondsp.QFactor(0.9),

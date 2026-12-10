@@ -245,7 +245,9 @@ test "combined custom content without signatures is conservatively replaced" {
     stack_doc
     .jux(
       id=@identity.PatternNodeId::from_string("a:jux"),
-      transformed=stack_doc.rev(id=@identity.PatternNodeId::from_string("a:rev")),
+      transformed=stack_doc.rev(
+        id=@identity.PatternNodeId::from_string("a:rev"),
+      ),
     )
     .filter_map(id=@identity.PatternNodeId::from_string("a"), f=event => {
       Some(event)

@@ -1,5 +1,50 @@
 ///|
-let demo : @ref.Ref[@moondsp.DemoSource?] = Ref(None)
+const DEMO_NOISE_SEED : UInt32 = 0x6D2B79F5U
+
+///|
+priv struct DemoSource {
+  oscillator : @moondsp.Oscillator
+  noise : @moondsp.Noise
+  sample_rate : @moondsp.SampleRate
+}
+
+///|
+fn DemoSource::DemoSource(sample_rate : @moondsp.SampleRate) -> DemoSource {
+  {
+    oscillator: @moondsp.Oscillator(),
+    noise: @moondsp.Noise(DEMO_NOISE_SEED),
+    sample_rate,
+  }
+}
+
+///|
+fn DemoSource::reset(self : DemoSource) -> Unit {
+  self.oscillator.reset()
+  self.noise.reset(DEMO_NOISE_SEED)
+}
+
+///|
+fn DemoSource::tick_source(
+  self : DemoSource,
+  source_id~ : Int32,
+  freq_hz~ : Double,
+) -> Float {
+  let waveform = match source_id {
+    1 => @moondsp.Waveform::Saw
+    2 => @moondsp.Waveform::Square
+    3 => @moondsp.Waveform::Triangle
+    4 => return self.noise.tick()
+    _ => @moondsp.Waveform::Sine
+  }
+  guard !freq_hz.is_nan() && !freq_hz.is_inf() else { return 0.0 }
+  self.oscillator.tick_waveform(
+    waveform~,
+    step=@moondsp.PhaseStep::from_valid(freq_hz, self.sample_rate),
+  )
+}
+
+///|
+let demo : @ref.Ref[DemoSource?] = Ref(None)
 
 ///|
 /// Browser test wrapper package that proves mono compiled fallback when
@@ -48,7 +93,7 @@ pub fn init_demo(sample_rate : Double) -> Bool {
       return false
     }
   }
-  demo.val = Some(@moondsp.DemoSource(rate))
+  demo.val = Some(DemoSource(rate))
   true
 }
 

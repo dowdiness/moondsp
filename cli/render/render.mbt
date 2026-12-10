@@ -196,9 +196,9 @@ fn sample_store(
     (sample, recording)
   })
   let store = @moondsp.SampleStore(
-    entries=@sound.Sample::all().length(),
-    max_length=30 * RATE,
-    capacity=8388608,
+    max_entries=@sound.Sample::all().length(),
+    max_samples_per_entry=30 * RATE,
+    total_sample_capacity=8388608,
   )
   let rate = @moondsp.SampleRate(RATE.to_double()) catch {
     error => abort("\{RATE} Hz: \{error}")

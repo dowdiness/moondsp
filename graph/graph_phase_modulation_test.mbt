@@ -391,7 +391,7 @@ fn pm_edit_holds(seed : Int32) -> Bool raise {
     return false
   }
   let after = Array::makei(2 * size, _ => {
-    let offset = modulator.tick(step=pm_step(modulator_hz)) *
+    let offset = modulator.tick_sine(step=pm_step(modulator_hz)) *
       Float::from_double(depth)
     carrier
     .tick_waveform(

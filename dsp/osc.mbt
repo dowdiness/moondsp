@@ -70,7 +70,7 @@ pub fn PhaseStep::PhaseStep(
 ///|
 /// `PhaseStep(freq_hz, sample_rate)` for `freq_hz` known to be finite,
 /// without raising; aborts otherwise.
-pub fn PhaseStep::or_abort(
+pub fn PhaseStep::from_valid(
   freq_hz : Double,
   sample_rate : SampleRate,
 ) -> PhaseStep {
@@ -124,7 +124,7 @@ pub fn FrequencyRatio::FrequencyRatio(
 ///|
 /// `FrequencyRatio(value)` for `value` known to be finite, without raising;
 /// aborts otherwise.
-pub fn FrequencyRatio::or_abort(value : Double) -> FrequencyRatio {
+pub fn FrequencyRatio::from_valid(value : Double) -> FrequencyRatio {
   guard is_finite(value) else { abort("not a frequency ratio") }
   { value, }
 }
@@ -153,7 +153,7 @@ pub fn Oscillator::tick_waveform(
 ///|
 /// Generate one sine sample and advance the oscillator state. The arguments
 /// are as for `Oscillator::tick_waveform`.
-pub fn Oscillator::tick(
+pub fn Oscillator::tick_sine(
   self : Oscillator,
   step~ : PhaseStep,
   phase_offset_turns~ : Float = 0.0,
@@ -182,7 +182,7 @@ pub fn Oscillator::process_waveform(
 
 ///|
 /// Fill an output buffer with sine samples.
-pub fn Oscillator::process(
+pub fn Oscillator::process_sine(
   self : Oscillator,
   context~ : DspContext,
   output~ : AudioBuffer,

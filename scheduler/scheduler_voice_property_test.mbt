@@ -439,7 +439,7 @@ fn scheduler_replaces_overflow(seed : Int32) -> Bool raise {
   let got = buffers()
   let parts = [buffers(), buffers()]
   let clean = (value : Float) => {
-    if @moondsp.is_finite(value.to_double()) {
+    if !value.is_nan() && !value.is_inf() {
       value
     } else {
       0.0

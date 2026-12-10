@@ -37,7 +37,7 @@ test "prop: a MIDI note is exactly a number from 0 to 127" {
 }
 
 ///|
-test "prop: MidiNote::or_abort builds what MidiNote builds" {
+test "prop: MidiNote::from_valid builds what MidiNote builds" {
   @qc.quick_check_fn(
     (bits : Int32) => {
       let number = candidate(bits)
@@ -47,7 +47,7 @@ test "prop: MidiNote::or_abort builds what MidiNote builds" {
       } noraise {
         note => Some(note)
       }) ==
-      Some(@pitch.MidiNote::or_abort(number))
+      Some(@pitch.MidiNote::from_valid(number))
     },
     max_success=2000,
   )
@@ -59,8 +59,8 @@ test "prop: MIDI notes order and compare as their numbers" {
     (input : (Int32, Int32)) => {
       let a = (input.0 % 128).abs()
       let b = (input.1 % 128).abs()
-      let x = @pitch.MidiNote::or_abort(a)
-      let y = @pitch.MidiNote::or_abort(b)
+      let x = @pitch.MidiNote::from_valid(a)
+      let y = @pitch.MidiNote::from_valid(b)
       Compare::compare(x, y) == a.compare(b) && (x == y) == (a == b)
     },
     max_success=1000,
@@ -68,11 +68,11 @@ test "prop: MIDI notes order and compare as their numbers" {
 }
 
 ///|
-test "panic MidiNote::or_abort aborts below 0" {
-  ignore(@pitch.MidiNote::or_abort(-1))
+test "panic MidiNote::from_valid aborts below 0" {
+  ignore(@pitch.MidiNote::from_valid(-1))
 }
 
 ///|
-test "panic MidiNote::or_abort aborts above 127" {
-  ignore(@pitch.MidiNote::or_abort(128))
+test "panic MidiNote::from_valid aborts above 127" {
+  ignore(@pitch.MidiNote::from_valid(128))
 }

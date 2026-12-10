@@ -2975,7 +2975,10 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
   let c1 = lpf_snap.query(
     @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
-  assert_eq(@control.ControlSource::value(c0[0].controls(), Lpf).get(), Some(800.0))
+  assert_eq(
+    @control.ControlSource::value(c0[0].controls(), Lpf).get(),
+    Some(800.0),
+  )
   assert_eq(@control.ControlSource::value(c1[0].controls(), Lpf).get(), None)
 
   // Dot-chained transform inside every()
@@ -2988,9 +2991,15 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
     @pattern.TimeSpan(@time.Rational::from_int(1), @time.Rational::from_int(2)),
   )
   assert_eq(ch_c0.length(), 2)
-  assert_eq(@control.ControlSource::value(ch_c0[0].controls(), Gain).get(), Some(0.5))
+  assert_eq(
+    @control.ControlSource::value(ch_c0[0].controls(), Gain).get(),
+    Some(0.5),
+  )
   assert_eq(ch_c1.length(), 1)
-  assert_eq(@control.ControlSource::value(ch_c1[0].controls(), Gain).get(), None)
+  assert_eq(
+    @control.ControlSource::value(ch_c1[0].controls(), Gain).get(),
+    None,
+  )
 
   // degradeBy inside every()
   assert_true(compile_text("s(\"bd sd\").every(4, degradeBy(0.5))") is Ok(_))
@@ -3001,7 +3010,10 @@ test ".every() accepts general transforms, dot-chains, and bare rev" {
   let jux_lpf = @mini.Draft("note(\"60\").jux(lpf(600))")
   let jux_events = draft_snapshot(jux_lpf).query(draft_arc())
   assert_eq(jux_events.length(), 2)
-  assert_eq(@control.ControlSource::value(jux_events[0].controls(), Lpf).get(), None)
+  assert_eq(
+    @control.ControlSource::value(jux_events[0].controls(), Lpf).get(),
+    None,
+  )
   assert_eq(
     @control.ControlSource::value(jux_events[1].controls(), Lpf).get(),
     Some(600.0),
@@ -3065,11 +3077,8 @@ test ".slice() computes exact slice bounds, preserves rests and LFO buses, and r
   // Invalid slice arguments
   for
     invalid in [
-      "s(\"ping\").slice(0, \"0\")",
-      "s(\"ping\").slice(-2, \"0\")",
-      "s(\"ping\").slice(4, \"0 4\")",
-      "s(\"ping\").slice(4, \"-1\")",
-      "s(\"ping\").slice(4, \"1.5\")",
+      "s(\"ping\").slice(0, \"0\")", "s(\"ping\").slice(-2, \"0\")", "s(\"ping\").slice(4, \"0 4\")",
+      "s(\"ping\").slice(4, \"-1\")", "s(\"ping\").slice(4, \"1.5\")",
     ] {
     assert_true(compile_text(invalid) is Err(_), msg=invalid)
   }

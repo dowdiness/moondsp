@@ -1,9 +1,9 @@
 ///|
 fn bank_store(capacity~ : Int32 = 400000) -> @moondsp.SampleStore {
   @moondsp.SampleStore(
-    entries=@sound.Sample::all().length(),
-    max_length=150000,
-    capacity~,
+    max_entries=@sound.Sample::all().length(),
+    max_samples_per_entry=150000,
+    total_sample_capacity=capacity,
   )
 }
 
@@ -32,7 +32,7 @@ fn read(
   Array::makei(count, _ => {
     reader
     .tick(
-      number=@moondsp.SampleNumber::or_abort(sample.number().to_double()),
+      number=@moondsp.SampleNumber::from_valid(sample.number().to_double()),
       pitch=sample.root_pitch(),
       speed=1.0,
     )
@@ -192,7 +192,7 @@ test "a load refuses a recording with a sample a float cannot hold" {
       }
       _ => fail("\{bad} was not refused")
     }
-    assert_true(!store.has(sample("piano_c4").number()))
+    assert_true(!store.has(id=sample("piano_c4").number()))
   }
 }
 
@@ -225,7 +225,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
       let held = @sound.Sample::all()
         .iter()
         .all(s => {
-          store.has(s.number()) ==
+          store.has(id=s.number()) ==
           (generated().contains(s) || given.iter().any(g => g.0 == s))
         })
       let as_given = given
@@ -249,6 +249,6 @@ test "a load the store has no room for keeps the samples before it" {
     raised(() => @sounds.load_bank(store, @moondsp.SampleRate(48000.0), []))
     is Some(@sounds.SampleRefused::Limit(Burst, Memory)),
   )
-  assert_true(store.has(sample("ping").number()))
-  assert_true(!store.has(sample("burst").number()))
+  assert_true(store.has(id=sample("ping").number()))
+  assert_true(!store.has(id=sample("burst").number()))
 }

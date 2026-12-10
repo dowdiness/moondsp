@@ -71,7 +71,7 @@ pub fn SmoothingTime::SmoothingTime(
 ///|
 /// `SmoothingTime(seconds, sample_rate)` for `seconds` known to be a
 /// smoothing time, without raising; aborts otherwise.
-pub fn SmoothingTime::or_abort(
+pub fn SmoothingTime::from_valid(
   seconds : Double,
   sample_rate : SampleRate,
 ) -> SmoothingTime {

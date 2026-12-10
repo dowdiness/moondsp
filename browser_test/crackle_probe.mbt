@@ -943,7 +943,7 @@ fn crackle_probe_stream_voice_pool_state(
           pool,
           @moondsp.AudioBuffer::filled(block_size),
           @moondsp.Oscillator(),
-          @moondsp.pan_left_gain(@moondsp.PanPosition::or_abort(0.0)),
+          @moondsp.pan_left_gain(@moondsp.PanPosition::from_valid(0.0)),
         ),
       )
     }
@@ -1061,7 +1061,7 @@ fn crackle_probe_write_metrics(
     let reference_sample = reference.get(i).to_double()
     let residual_sample = sample - reference_sample
     residual.set(i, Float::from_double(residual_sample))
-    if !@moondsp.is_finite(sample) {
+    if sample.is_nan() || sample.is_inf() {
       nan_or_inf_count = nan_or_inf_count + 1
     }
     let abs_sample = sample.abs()

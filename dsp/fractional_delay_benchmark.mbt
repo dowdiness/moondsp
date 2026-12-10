@@ -4,8 +4,8 @@ fn fractional_delay_tick_fixture(
   delay_samples : Double,
 ) -> FractionalDelayLine {
   FractionalDelayLine(
-    FractionalDelaySamples::or_abort(delay_samples, capacity~),
-    feedback=FeedbackAmount::or_abort(0.3),
+    FractionalDelaySamples::from_valid(delay_samples, capacity~),
+    feedback=FeedbackAmount::from_valid(0.3),
   )
 }
 
@@ -39,8 +39,8 @@ fn fractional_mod_tick16(delay : FractionalDelayLine) -> Unit {
 /// (integer offset, fractional offset, and per-sample modulated delay).
 test "bench/dsp/fractional_delay_vs_integer" (b : @bench.T) {
   let integer = DelayLine(
-    DelaySamples::or_abort(2400, capacity=4800),
-    feedback=FeedbackAmount::or_abort(0.3),
+    DelaySamples::from_valid(2400, capacity=4800),
+    feedback=FeedbackAmount::from_valid(0.3),
   )
   let frac_int = fractional_delay_tick_fixture(4800, 2400.0)
   let frac_half = fractional_delay_tick_fixture(4800, 2400.5)

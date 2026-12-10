@@ -96,7 +96,7 @@ fn begin(
   sample : @sound.Sample,
   length : Int32,
 ) -> Unit raise SampleRefused {
-  if store.begin(sample.number(), length, root_pitch=sample.root_pitch())
+  if store.begin(id=sample.number(), length~, root_pitch=sample.root_pitch())
     is Some(limit) {
     raise Limit(sample, limit)
   }
@@ -111,7 +111,7 @@ fn write(
   offset : Int32,
   value : Float,
 ) -> Unit raise SampleRefused {
-  match store.write(offset, value) {
+  match store.write(offset~, sample=value) {
     None => ()
     Some(NotFinite) => raise NotFinite(sample)
     Some(NoRegistration | Offset) =>
@@ -170,7 +170,7 @@ pub fn load_bank(
     }
     match
       store.register(
-        sample.number(),
+        id=sample.number(),
         recording.waveform,
         root_pitch=sample.root_pitch(),
       ) {

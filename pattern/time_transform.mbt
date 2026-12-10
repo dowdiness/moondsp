@@ -15,4 +15,3 @@ pub fn[A] TimeTransform::apply(self : TimeTransform, pat : Pat[A]) -> Pat[A] {
     Reverse => pat.rev()
   }
 }
-

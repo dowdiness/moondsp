@@ -2,14 +2,14 @@
 test "reset rewinds phase to zero" {
   let osc = Oscillator()
 
-  ignore(osc.tick(step=PhaseStep(440.0, SampleRate(48000.0))))
-  ignore(osc.tick(step=PhaseStep(440.0, SampleRate(48000.0))))
+  ignore(osc.tick_sine(step=PhaseStep(440.0, SampleRate(48000.0))))
+  ignore(osc.tick_sine(step=PhaseStep(440.0, SampleRate(48000.0))))
   assert_true(osc.phase() > 0.0)
 
   osc.reset()
 
   assert_eq(osc.phase(), 0.0)
-  assert_eq(osc.tick(step=PhaseStep(440.0, SampleRate(48000.0))), 0.0)
+  assert_eq(osc.tick_sine(step=PhaseStep(440.0, SampleRate(48000.0))), 0.0)
 }
 
 ///|
@@ -59,7 +59,7 @@ test "process respects context block size" {
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=2)
   let buffer = AudioBuffer::filled(4, init=1.0)
 
-  osc.process(
+  osc.process_sine(
     context~,
     output=buffer,
     step=PhaseStep(440.0, context.sample_rate()),

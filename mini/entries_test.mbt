@@ -117,7 +117,8 @@ test "a transformed silent layer leaves its stacked sibling playing" {
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
   )
-  for silent in [".every(2, fast(2))", ".jux(rev())", ".degradeBy(0.5)", ".rev()"] {
+  for
+    silent in [".every(2, fast(2))", ".jux(rev())", ".degradeBy(0.5)", ".rev()"] {
     let snapshot = @mini.parse_snapshot(
       "stack(s(\"~\")" + silent + ", s(\"bd\"))",
     )

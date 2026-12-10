@@ -12,22 +12,6 @@ import {
 }
 
 // Values
-pub fn effective_sample_count(@dsp.DspContext, @dsp.AudioBuffer) -> Int32
-
-pub fn is_finite(Double) -> Bool
-
-pub fn is_finite_positive(Double) -> Bool
-
-pub fn is_fractional_delay_samples(Double, Int32) -> Bool
-
-pub fn is_pulse_width(Double) -> Bool
-
-pub fn max_feedback_amount() -> Double
-
-pub fn max_pulse_width() -> Double
-
-pub fn min_pulse_width() -> Double
-
 pub fn pan_left_gain(@dsp.PanPosition) -> Float
 
 pub fn pan_right_gain(@dsp.PanPosition) -> Float
@@ -94,8 +78,6 @@ pub using @dsp {type CutoffFrequency}
 pub using @dsp {type DelayLine}
 
 pub using @dsp {type DelaySamples}
-
-pub using @dsp {type DemoSource}
 
 pub using @dsp {type DspContext}
 

@@ -19,7 +19,7 @@ fn smoother(seconds : Double) -> @dsp.ParamSmoother[@dsp.PhaseStep] raise {
 /// A whole frequency from -24000 to 24000 Hz, so its step at 48 kHz is 0 or
 /// at least 1/48000 turns from 0.
 fn audible_step(bits : UInt64, rate : @dsp.SampleRate) -> @dsp.PhaseStep {
-  @dsp.PhaseStep::or_abort((bits % 48001UL).to_double() - 24000.0, rate)
+  @dsp.PhaseStep::from_valid((bits % 48001UL).to_double() - 24000.0, rate)
 }
 
 ///|
@@ -27,10 +27,10 @@ fn audible_step(bits : UInt64, rate : @dsp.SampleRate) -> @dsp.PhaseStep {
 /// toward a quarter turn.
 fn first_tick(smoothing : @dsp.SmoothingTime, rate : @dsp.SampleRate) -> Double {
   let smoother = @dsp.ParamSmoother(
-    @dsp.PhaseStep::or_abort(0.0, rate),
+    @dsp.PhaseStep::from_valid(0.0, rate),
     smoothing~,
   )
-  smoother.set_target(@dsp.PhaseStep::or_abort(rate.hz() / 4.0, rate))
+  smoother.set_target(@dsp.PhaseStep::from_valid(rate.hz() / 4.0, rate))
   smoother.tick().turns()
 }
 
@@ -73,13 +73,13 @@ test "prop: from rest, the first tick moves 1 - exp(-1 / (seconds * rate)) of th
 }
 
 ///|
-test "prop: SmoothingTime::or_abort builds what SmoothingTime builds" {
+test "prop: SmoothingTime::from_valid builds what SmoothingTime builds" {
   @qc.quick_check_fn(
     (input : (UInt64, UInt64)) => {
       let rate = @dsp.SampleRate(any_double(input.1)) catch { _ => return true }
       let seconds = any_double(input.0)
       let time = @dsp.SmoothingTime(seconds, rate) catch { _ => return true }
-      first_tick(@dsp.SmoothingTime::or_abort(seconds, rate), rate) ==
+      first_tick(@dsp.SmoothingTime::from_valid(seconds, rate), rate) ==
       first_tick(time, rate)
     },
     max_success=1000,
@@ -87,18 +87,18 @@ test "prop: SmoothingTime::or_abort builds what SmoothingTime builds" {
 }
 
 ///|
-test "panic SmoothingTime::or_abort aborts on a negative time" {
-  ignore(@dsp.SmoothingTime::or_abort(-1.0, @dsp.SampleRate(RATE_HZ)))
+test "panic SmoothingTime::from_valid aborts on a negative time" {
+  ignore(@dsp.SmoothingTime::from_valid(-1.0, @dsp.SampleRate(RATE_HZ)))
 }
 
 ///|
-test "panic SmoothingTime::or_abort aborts on a non-finite time" {
-  ignore(@dsp.SmoothingTime::or_abort(0.0 / 0.0, @dsp.SampleRate(RATE_HZ)))
+test "panic SmoothingTime::from_valid aborts on a non-finite time" {
+  ignore(@dsp.SmoothingTime::from_valid(0.0 / 0.0, @dsp.SampleRate(RATE_HZ)))
 }
 
 ///|
-test "panic SmoothingTime::or_abort aborts on a time whose factor rounds to 1" {
-  ignore(@dsp.SmoothingTime::or_abort(1.0e300, @dsp.SampleRate(RATE_HZ)))
+test "panic SmoothingTime::from_valid aborts on a time whose factor rounds to 1" {
+  ignore(@dsp.SmoothingTime::from_valid(1.0e300, @dsp.SampleRate(RATE_HZ)))
 }
 
 ///|
@@ -109,7 +109,7 @@ test "prop: a smoothing time of 0 or -0 reaches any target on the first tick" {
     let to = audible_step(input.1, rate)
     let smoother = @dsp.ParamSmoother(
       audible_step(input.0 >> 1, rate),
-      smoothing=@dsp.SmoothingTime::or_abort(zero, rate),
+      smoothing=@dsp.SmoothingTime::from_valid(zero, rate),
     )
     smoother.set_target(to)
     smoother.tick() == to
@@ -127,7 +127,7 @@ test "prop: a glide moves monotonically toward its target and ends on it" {
     let to = audible_step(to_bits, rate)
     let smoother = @dsp.ParamSmoother(
       from,
-      smoothing=@dsp.SmoothingTime::or_abort(seconds, rate),
+      smoothing=@dsp.SmoothingTime::from_valid(seconds, rate),
     )
     smoother.set_target(to)
     let mut previous = from

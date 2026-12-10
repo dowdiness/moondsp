@@ -27,9 +27,9 @@ pub fn init_sample_store(
     }
   }
   let store = @moondsp.SampleStore(
-    entries=SAMPLE_ENTRIES,
-    max_length=SAMPLE_MAX_LENGTH,
-    capacity=SAMPLE_CAPACITY,
+    max_entries=SAMPLE_ENTRIES,
+    max_samples_per_entry=SAMPLE_MAX_LENGTH,
+    total_sample_capacity=SAMPLE_CAPACITY,
   )
   load(store, rate) catch {
     error => {
@@ -73,8 +73,7 @@ pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
   let store = match host.val {
     NoStore => return 4
     Ready(samples=store, ..) => {
-      store.begin_scan()
-      store.end_scan()
+      store.scan(() => ())
       store
     }
     Playing(samples=store, player~, ..) => {
@@ -83,7 +82,7 @@ pub fn sample_load_begin(entry : Int32, length : Int32) -> Int32 {
     }
   }
   guard entry >= 0 && entry < bank.length() else { return 1 }
-  match store.begin(entry, length, root_pitch=bank[entry].root_pitch()) {
+  match store.begin(id=entry, length~, root_pitch=bank[entry].root_pitch()) {
     None => 0
     Some(Entries) => 1
     Some(Length) => 2
@@ -99,7 +98,7 @@ pub fn sample_load_write(offset : Int32, value : Float) -> Int32 {
   match host.val {
     NoStore => 4
     Ready(samples=store, ..) | Playing(samples=store, ..) =>
-      match store.write(offset, value) {
+      match store.write(offset~, sample=value) {
         None => 0
         Some(NoRegistration) => 1
         Some(Offset) => 2
@@ -123,6 +122,6 @@ pub fn sample_load_commit() -> Bool {
 pub fn sample_loaded(entry : Int32) -> Bool {
   match host.val {
     NoStore => false
-    Ready(samples=store, ..) | Playing(samples=store, ..) => store.has(entry)
+    Ready(samples=store, ..) | Playing(samples=store, ..) => store.has(id=entry)
   }
 }

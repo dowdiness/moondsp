@@ -283,7 +283,7 @@ fn feedback_graph_interprets(seed : Int32) -> Bool raise {
             )
           Spread(_, position) => {
             let value = read(0).0
-            let position = @dsp.PanPosition::or_abort(position)
+            let position = @dsp.PanPosition::from_valid(position)
             (
               value * @dsp.pan_left_gain(position).to_double(),
               value * @dsp.pan_right_gain(position).to_double(),

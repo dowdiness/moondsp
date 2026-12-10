@@ -14,7 +14,7 @@ test "wrap_phase keeps phases in [0, 1)" {
 ///|
 test "a tiny negative step wraps the phase to 0" {
   let oscillator = Oscillator()
-  let _ = oscillator.tick(
+  let _ = oscillator.tick_sine(
     step=PhaseStep(-1UL.reinterpret_as_double(), SampleRate(1.0)),
   )
   assert_eq(oscillator.phase(), 0.0)

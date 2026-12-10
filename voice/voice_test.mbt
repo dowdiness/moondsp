@@ -385,8 +385,12 @@ fn sample_voice_restart(
   let second = FixedArray::makei(16, index => {
     Float::from_double(-(index + 1).to_double() / 16.0)
   })
-  let store = @dsp.SampleStore(entries=1, max_length=16, capacity=32)
-  assert_eq(store.register(0, first, root_pitch=60.0), None)
+  let store = @dsp.SampleStore(
+    max_entries=1,
+    max_samples_per_entry=16,
+    total_sample_capacity=32,
+  )
+  assert_eq(store.register(id=0, first, root_pitch=60.0), None)
   let ctx = DspContext(
     sample_rate=SampleRate(48000.0),
     block_size=4,
@@ -421,7 +425,7 @@ fn sample_voice_restart(
   // The pan law's gain on the left channel, from the first sample, 1.0.
   let gain = left.get(0)
   render()
-  assert_eq(store.register(0, second, root_pitch=60.0), None)
+  assert_eq(store.register(id=0, second, root_pitch=60.0), None)
   if !steal {
     assert_true(pool.silence_voice(earlier) is Applied)
   }
@@ -431,10 +435,8 @@ fn sample_voice_restart(
   let expected = Array::makei(4, index => second[index] * gain)
   // No sounding voice plays `first` now, so a scan frees its memory for a
   // third waveform.
-  store.begin_scan()
-  pool.mark_samples()
-  store.end_scan()
-  let third = store.register(0, first, root_pitch=60.0)
+  store.scan(() => pool.mark_samples())
+  let third = store.register(id=0, first, root_pitch=60.0)
   (
     Array::makei(4, index => (left.get(index) - expected[index]).to_double()),
     gain.to_double(),
@@ -519,8 +521,12 @@ test "controls fixed at onset get no follower; speed and gain follow" {
 ///|
 test "a scan finds the sample of a releasing voice, and not of a finished one" {
   let waveform = FixedArray::make(4800, Float::from_double(0.5))
-  let store = @dsp.SampleStore(entries=1, max_length=4800, capacity=9600)
-  assert_eq(store.register(0, waveform, root_pitch=60.0), None)
+  let store = @dsp.SampleStore(
+    max_entries=1,
+    max_samples_per_entry=4800,
+    total_sample_capacity=9600,
+  )
+  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
   let ctx = DspContext(
     sample_rate=SampleRate(48000.0),
     block_size=4,
@@ -549,12 +555,8 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   let output = @dsp.StereoBuffer::filled(4)
   let voice = start(pool, fixed([(SampleNumber, 0.0)])).unwrap()
   pool.process(ctx, output~)
-  assert_eq(store.register(0, waveform, root_pitch=60.0), None)
-  let scan = () => {
-    store.begin_scan()
-    pool.mark_samples()
-    store.end_scan()
-  }
+  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
+  let scan = () => store.scan(() => pool.mark_samples())
   // The sounding voice plays the first waveform, 4,796 samples from its end,
   // and keeps it through its release.
   assert_true(pool.note_off(voice) is Applied)
@@ -562,7 +564,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   assert_true(pool.voice_state(voice) is @voice.VoiceState::Releasing)
   scan()
   assert_eq(
-    store.register(0, waveform, root_pitch=60.0),
+    store.register(id=0, waveform, root_pitch=60.0),
     Some(@dsp.SampleRegistrationError::Limit(Memory)),
   )
   for _ in 0..<100 {
@@ -571,7 +573,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
   // Idle, with a free slot beside it, the voice plays nothing.
   assert_true(pool.voice_state(voice) is @voice.VoiceState::Idle)
   scan()
-  assert_eq(store.register(0, waveform, root_pitch=60.0), None)
+  assert_eq(store.register(id=0, waveform, root_pitch=60.0), None)
 }
 
 ///|

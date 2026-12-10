@@ -65,7 +65,7 @@ pub fn CutoffFrequency::CutoffFrequency(
 ///|
 /// `CutoffFrequency(hz, sample_rate)` for `hz` known to be in range, without
 /// raising; aborts otherwise.
-pub fn CutoffFrequency::or_abort(
+pub fn CutoffFrequency::from_valid(
   hz : Double,
   sample_rate : SampleRate,
 ) -> CutoffFrequency {
@@ -98,7 +98,7 @@ pub fn QFactor::QFactor(q : Double) -> QFactor raise DspValueError {
 ///|
 /// `QFactor(q)` for `q` known to be accepted, without raising; aborts
 /// otherwise.
-pub fn QFactor::or_abort(q : Double) -> QFactor {
+pub fn QFactor::from_valid(q : Double) -> QFactor {
   guard is_q_factor(q) else { abort("not a Q factor") }
   { q, }
 }
@@ -111,7 +111,7 @@ pub fn is_q_factor(q : Double) -> Bool {
 
 ///|
 /// Recalculate filter coefficients for the given mode, cutoff, and resonance.
-pub fn Biquad::update(
+pub fn Biquad::configure(
   self : Biquad,
   mode : BiquadMode,
   cutoff : CutoffFrequency,

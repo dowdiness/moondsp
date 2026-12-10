@@ -34,7 +34,7 @@ test "prop: with no store, init_sample_store makes one at a valid rate, with wha
         guard !load_fails else { fail("load refused") }
         ignore(
           store.register(
-            ping,
+            id=ping,
             FixedArray::make(4, Float::from_double(0.5)),
             root_pitch=69.0,
           ),

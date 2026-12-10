@@ -82,7 +82,7 @@ test "StereoDelay set_bpm retimes delay lines and clamps extreme tempos" {
 test "Bpm smart constructor validates finite positive values" {
   assert_eq(@dsp.Bpm(120.0).value(), 120.0)
   assert_eq(@dsp.Bpm::default().value(), 120.0)
-  assert_eq(@dsp.Bpm::or_abort(96.0).value(), 96.0)
+  assert_eq(@dsp.Bpm::from_valid(96.0).value(), 96.0)
   assert_true((Some(@dsp.Bpm(0.0)) catch { _ => None }) is None)
   assert_true((Some(@dsp.Bpm(-60.0)) catch { _ => None }) is None)
   assert_true((Some(@dsp.Bpm(0.0 / 0.0)) catch { _ => None }) is None)

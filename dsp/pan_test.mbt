@@ -44,7 +44,7 @@ test "prop: pan gains are equal-power, exactly 1 and 0 at the ends" {
       let position = @dsp.PanPosition(raw) catch { _ => return true }
       let left = @dsp.pan_left_gain(position)
       let right = @dsp.pan_right_gain(position)
-      let same = @dsp.PanPosition::or_abort(raw)
+      let same = @dsp.PanPosition::from_valid(raw)
       let ends = if raw == -1.0 {
         left == 1.0 && right == 0.0
       } else if raw == 1.0 {
@@ -72,6 +72,6 @@ test "prop: pan gains are equal-power, exactly 1 and 0 at the ends" {
 }
 
 ///|
-test "panic PanPosition::or_abort aborts past hard right" {
-  ignore(@dsp.PanPosition::or_abort(1.0000000000000002))
+test "panic PanPosition::from_valid aborts past hard right" {
+  ignore(@dsp.PanPosition::from_valid(1.0000000000000002))
 }

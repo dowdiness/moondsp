@@ -28,7 +28,7 @@ priv struct HitVoice {
 ///|
 fn HitVoice::strike(self : HitVoice, hit : Hit) -> Unit {
   self.step = hit.step
-  self.envelope.set_parameters(
+  self.envelope.configure(
     attack=self.zero,
     decay=hit.decay,
     sustain=self.silent,
@@ -46,7 +46,10 @@ fn HitVoice::render(
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, self.oscillator.tick(step=self.step) * self.envelope.tick())
+    output.set(
+      i,
+      self.oscillator.tick_sine(step=self.step) * self.envelope.tick(),
+    )
   }
 }
 
