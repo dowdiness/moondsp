@@ -53,14 +53,24 @@ def generated_test(document: Path, blocks: list[tuple[int, str, str]]) -> str:
         test_name = json.dumps(f"cookbook Mini block {index + 1} at {label}:{line}")
         input_text = json.dumps(text, ensure_ascii=False)
         failure_prefix = json.dumps(f"{label}:{line}: ")
-        source.extend(
-            [
-                "///|",
-                f"test {test_name} {{",
+        if parser == "parse_song":
+            body = [
+                f"  try ignore({parser}({input_text})) catch {{",
+                f"    problem => fail({failure_prefix} + problem.to_string())",
+                "  }",
+            ]
+        else:
+            body = [
                 f"  match {parser}({input_text}) {{",
                 "    Ok(_) => ()",
                 f"    Err(problem) => fail({failure_prefix} + problem.to_string())",
                 "  }",
+            ]
+        source.extend(
+            [
+                "///|",
+                f"test {test_name} {{",
+                *body,
                 "}",
                 "",
             ]
