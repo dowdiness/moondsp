@@ -317,7 +317,6 @@ fn[A] every_branch(
     return inner
   }
   let n64 = n.count().to_int64()
-  let pat = inner
   make_pat(
     fn(arc, out) {
       let mut cycle = arc.begin.floor()
@@ -342,11 +341,11 @@ fn[A] every_branch(
         cycle = next_cycle
       }
     },
-    pat.metadata.period,
+    inner.metadata.period,
     Opaque([]),
-    pat.metadata.scope,
+    inner.metadata.scope,
     transformed_signature(
-      pat.entry_signature(),
+      inner.entry_signature(),
       if signature == "" {
         ""
       } else {

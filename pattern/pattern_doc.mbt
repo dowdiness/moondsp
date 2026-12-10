@@ -32,14 +32,14 @@ priv enum PatternDocNode[A] {
   DegradeBy(@identity.PatternNodeId, Probability, Int32)
   Every(@identity.PatternNodeId, @time.CycleCount, @identity.PatternNodeId)
   Jux(@identity.PatternNodeId, @identity.PatternNodeId, ControlAccess[A])
-  /// Merge controls from a right-hand `PatternDoc[ControlMap]`:
-  /// - `Left`: left drives event structure and right supplies control buses.
-  /// - `Right`: right drives event structure and onset controls while sampling
-  ///   left's sound and preserving left's control buses without time-squeezing.
-  MergeControl(
+  /// Left drives event structure and right supplies control buses (ADR-0019).
+  MergeControl(@identity.PatternNodeId, PatternDoc[ControlMap])
+  /// Right drives event structure and onset controls while sampling left's
+  /// sounding values and preserving left's control buses without time-squeezing.
+  RetriggerControl(
     @identity.PatternNodeId,
     PatternDoc[ControlMap],
-    MergeControlMode[A],
+    ControlAccess[A],
   )
   /// Each left-hand event takes the right-hand value at its onset; the value
   /// does not change while the event sounds, so it derives no bus.
@@ -48,12 +48,6 @@ priv enum PatternDocNode[A] {
   /// The weights `WeightedSlots` bounds.
   WeightedSequence(Array[@identity.PatternNodeId], Array[Int32])
   Stack(Array[@identity.PatternNodeId])
-}
-
-///|
-priv enum MergeControlMode[A] {
-  Left
-  Right(ControlAccess[A])
 }
 
 ///|
@@ -106,7 +100,9 @@ fn[A] PatternDocNode::snapshot(self : PatternDocNode[A]) -> PatternDocNode[A] {
     DegradeBy(child, p, seed) => DegradeBy(child, p, seed)
     Every(plain, n, transformed) => Every(plain, n, transformed)
     Jux(plain, transformed, access) => Jux(plain, transformed, access)
-    MergeControl(left, right, mode) => MergeControl(left, right, mode)
+    MergeControl(left, right) => MergeControl(left, right)
+    RetriggerControl(left, right, access) =>
+      RetriggerControl(left, right, access)
     MergeValues(left, provided) => MergeValues(left, provided)
     Sequence(children) => Sequence(children.copy())
     WeightedSequence(children, weights) =>
@@ -295,7 +291,7 @@ fn[A] pattern_node_cache_token_memoized(
                 pattern_node_cache_token_memoized(nodes, transformed, memo),
               )
             }
-            MergeControl(left, right, _) => {
+            MergeControl(left, right) | RetriggerControl(left, right, _) => {
               append_pattern_cache_token(
                 token,
                 pattern_node_cache_token_memoized(nodes, left, memo),
@@ -379,7 +375,7 @@ fn[A] copy_reachable_pattern_nodes(
           copy_reachable_pattern_nodes(source, plain, target)
           copy_reachable_pattern_nodes(source, transformed, target)
         }
-        MergeControl(left, _, _) | MergeValues(left, _) =>
+        MergeControl(left, _) | RetriggerControl(left, _, _) | MergeValues(left, _) =>
           copy_reachable_pattern_nodes(source, left, target)
         Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
           for child in children {
@@ -425,7 +421,7 @@ fn[A] pattern_node_revision_memoized(
                 pattern_node_revision_memoized(nodes, transformed, memo),
               )
             }
-            MergeControl(left, right, _) => {
+            MergeControl(left, right) | RetriggerControl(left, right, _) => {
               revision = revision.combine(
                 pattern_node_revision_memoized(nodes, left, memo),
               )
@@ -1122,7 +1118,7 @@ fn[A] append_reachable_pattern_source_ids(
           append_reachable_pattern_source_ids(nodes, plain, result, seen)
           append_reachable_pattern_source_ids(nodes, transformed, result, seen)
         }
-        MergeControl(left, right, _) => {
+        MergeControl(left, right) | RetriggerControl(left, right, _) => {
           append_reachable_pattern_source_ids(nodes, left, result, seen)
           append_reachable_pattern_source_ids(
             right.nodes,
@@ -1498,7 +1494,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     // Right-structure control merge: `provider` drives event structure and
     // onset controls while sampling `left`'s sound and keeping `left`'s buses
     // without time-squeezing.
-    MergeControl(left_id, provider, Right(access)) => {
+    RetriggerControl(left_id, provider, access) => {
       let left = lower(left_id)
       let right : CompiledPattern[ControlMap, Unit] = lower_pattern_node_cached(
         provider.nodes,
@@ -1536,7 +1532,7 @@ fn[A, O : DocumentOrigin] compile_pattern_node(
     // `gain` multiplies, and other keys take the outer value where it has one. The merged
     // values come from the buses at the snapshot root, on its clock, so the
     // provider is never queried.
-    MergeControl(left_id, provider, Left) => {
+    MergeControl(left_id, provider) => {
       let left = lower(left_id)
       let keys = []
       control_keys(provider.nodes, provider.root, keys)
@@ -1778,9 +1774,9 @@ fn[A] pattern_node_cost(
         2,
       )
     }
-    MergeControl(c, provider, Left) =>
+    MergeControl(c, provider) =>
       child(c).merged_control(provider.signal_cost())
-    MergeControl(c, provider, Right(_)) =>
+    RetriggerControl(c, provider, _) =>
       child(c).retriggered_by(provider.root_cost().layers(1))
     MergeValues(c, provided) =>
       match provided.constant {
@@ -1884,7 +1880,8 @@ fn[A] PatternDoc::delegates_to_named_reference(
         reached_delegatable = true
         break
       }
-      MergeControl(child, _, _) | MergeValues(child, _) => cursor = child
+      MergeControl(child, _) | RetriggerControl(child, _, _) | MergeValues(child, _) =>
+        cursor = child
       _ => break
     }
   }
@@ -1978,7 +1975,8 @@ fn[A] walk_cost_culprit(
     | FilterMap(c, _, _)
     | Euclid(c, _)
     | DegradeBy(c, _, _)
-    | MergeControl(c, _, _)
+    | MergeControl(c, _)
+    | RetriggerControl(c, _, _)
     | MergeValues(c, _) =>
       walk_cost_culprit(nodes, c, memo, metric, width, from_cycle_start)
     Every(plain, _, transformed) | Jux(plain, transformed, _) => {
@@ -2072,7 +2070,7 @@ fn[A] pattern_signal_cost(
       }
       { work, depth: depth + 1, magnitude, }
     }
-    MergeControl(c, provider, _) => {
+    MergeControl(c, provider) => {
       let inner = child(c)
       let outer = provider.signal_cost()
       {
@@ -2081,7 +2079,10 @@ fn[A] pattern_signal_cost(
         magnitude: inner.magnitude.max(outer.magnitude),
       }
     }
-    DegradeBy(c, _, _) | FilterMap(c, _, _) | Jux(c, _, _) => {
+    DegradeBy(c, _, _)
+    | FilterMap(c, _, _)
+    | Jux(c, _, _)
+    | RetriggerControl(c, _, _) => {
       let inner = child(c)
       { ..inner, work: inner.work + 1.0, depth: inner.depth + 1, }
     }
@@ -3071,7 +3072,7 @@ pub fn[A] PatternDoc::merge_control(
 ) -> PatternDoc[A] raise PatternDocError {
   let nodes = copy_pattern_nodes(left.nodes)
   let revision = left.revision.combine(right.revision).next()
-  insert_pattern_node(nodes, id, MergeControl(left.root, right, Left), revision~)
+  insert_pattern_node(nodes, id, MergeControl(left.root, right), revision~)
   PatternDoc(root=id, revision~, nodes~)
 }
 
@@ -3090,7 +3091,7 @@ pub fn[A : WithControls] PatternDoc::merge_control_right(
   insert_pattern_node(
     nodes,
     id,
-    MergeControl(left.root, right, Right(ControlAccess::of())),
+    RetriggerControl(left.root, right, ControlAccess::of()),
     revision~,
   )
   PatternDoc(root=id, revision~, nodes~)

@@ -403,7 +403,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Mini notation beat-aligned slicing (`.slice(n, index_pattern)`), cycle-synced loop playback (`.loopAt(cycles)`), and general dot-chained transforms inside `.every(n, ...)` and `.jux(...)` (#540):
-  - Added right-structure control merging (`PatternDoc::merge_control_right` / `MergeControlMode::Right`) with zero-growth scratch buffers, preserving rests, stacked sources, and left-hand LFO buses without time-squeezing.
+  - Added right-structure control merging (`PatternDoc::merge_control_right` / `RetriggerControl`) with zero-growth scratch buffers, preserving rests, stacked sources, and left-hand LFO buses without time-squeezing.
   - Added `Control::LoopCycles` (`follows() == false`), scheduler cycle-to-sample conversion (`240 / bpm * sample_rate`), `NodeParam::LoopSamples` binding in `player/sounds.mbt`, and unified `loop_scale` rate calculation in `dsp::SamplePlayer::tick`.
   - Generalized `PatternDocNode::Every` and `Jux` to arbitrary 2-child `PatternDoc` branches with DAG sharing and uniform `BusSignal::Every` bus switching while preserving bounded query admission limits.
 - Add ADR-0043 Phase 1 human-readable `Patch[K]` / `PatchBuilder[K]` / `Signal[K]`

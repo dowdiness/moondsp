@@ -148,8 +148,9 @@ fn ArrangementMethod::parse(name : String) -> ArrangementMethod? {
 }
 
 ///|
-/// A method after a pattern.
-priv enum Method {
+/// A pattern-to-pattern transform method, valid both after a pattern and as a
+/// transform callback inside `every(n, …)` or `jux(…)`.
+priv enum TransformMethod {
   Fast
   Slow
   FadeIn
@@ -175,12 +176,10 @@ priv enum Method {
   LoopAt
   Every
   Jux
-  /// `.s("…")`, which chooses the instrument of notes.
-  Instrument
 }
 
 ///|
-fn Method::all() -> Array[Method] {
+fn TransformMethod::all() -> Array[TransformMethod] {
   [
     Fast,
     Slow,
@@ -206,12 +205,11 @@ fn Method::all() -> Array[Method] {
     LoopAt,
     Every,
     Jux,
-    Instrument,
   ]
 }
 
 ///|
-fn Method::name(self : Method) -> String {
+fn TransformMethod::name(self : TransformMethod) -> String {
   match self {
     Fast => "fast"
     Slow => "slow"
@@ -237,6 +235,33 @@ fn Method::name(self : Method) -> String {
     LoopAt => "loopAt"
     Every => "every"
     Jux => "jux"
+  }
+}
+
+///|
+fn TransformMethod::parse(name : String) -> TransformMethod? {
+  TransformMethod::all()
+  .iter()
+  .find_first(candidate => candidate.name() == name)
+}
+
+///|
+/// A method after a pattern: either a pattern transform or `.s("…")`.
+priv enum Method {
+  Transform(TransformMethod)
+  /// `.s("…")`, which chooses the instrument of notes.
+  Instrument
+}
+
+///|
+fn Method::all() -> Array[Method] {
+  [..TransformMethod::all().map(m => Method::Transform(m)), Instrument]
+}
+
+///|
+fn Method::name(self : Method) -> String {
+  match self {
+    Transform(transform) => transform.name()
     Instrument => "s"
   }
 }
@@ -244,13 +269,6 @@ fn Method::name(self : Method) -> String {
 ///|
 fn Method::parse(name : String) -> Method? {
   Method::all().iter().find_first(candidate => candidate.name() == name)
-}
-
-///|
-/// Whether a method may stand as a transform callback inside `every(n, …)` or
-/// `jux(…)`. Every pattern transform except `.s("…")` is allowed.
-fn Method::is_callback(self : Method) -> Bool {
-  !(self is Instrument)
 }
 
 ///|
@@ -596,9 +614,7 @@ pub fn vocabulary() -> Vocabulary {
       ..SongItem::all().map(SongItem::call),
       ..ArrangementMethod::all().map(ArrangementMethod::call),
       ..Method::all().map(Method::call),
-      ..Method::all()
-      .filter(Method::is_callback)
-      .map(m => m.signature().call(m.name(), Callback)),
+      ..TransformMethod::all().map(m => m.signature().call(m.name(), Callback)),
       ..SignalMethod::all().map(SignalMethod::call),
     ],
   }
@@ -776,7 +792,7 @@ fn Method::call(self : Method) -> Call {
 }
 
 ///|
-fn Method::signature(self : Method) -> Signature {
+fn TransformMethod::signature(self : TransformMethod) -> Signature {
   let control = (description : String) => {
     signature(description, required=[argument("value", Control)])
   }
@@ -836,6 +852,13 @@ fn Method::signature(self : Method) -> Signature {
       signature("split stereo, apply f to right", required=[
         argument("f", Callback),
       ])
+  }
+}
+
+///|
+fn Method::signature(self : Method) -> Signature {
+  match self {
+    Transform(transform) => transform.signature()
     Instrument =>
       signature("play notes on an instrument or sample", required=[
         argument("instruments", Instruments),

@@ -1078,12 +1078,13 @@ fn[A : WithControls] control_keys(
       control_keys(nodes, plain, keys)
       control_keys(nodes, transformed, keys)
     }
-    MergeControl(left, right, _) => {
+    MergeControl(left, right) => {
       control_keys(nodes, left, keys)
       control_keys(right.nodes, right.root, keys)
     }
-    // Its values are sampled at onsets, so they cannot follow a bus.
-    MergeValues(_, _) => raise UnsupportedControl(id)
+    // Their values are sampled at onsets, so they cannot follow a bus.
+    RetriggerControl(_, _, _) | MergeValues(_, _) =>
+      raise UnsupportedControl(id)
     Sequence(children) | Stack(children) | WeightedSequence(children, _) =>
       for child in children {
         control_keys(nodes, child, keys)
@@ -1136,7 +1137,7 @@ fn[A : WithControls] compile_signal(
     WeightedSequence(children, weights) =>
       Mapped(TimeMap::weighted(weights), children.map(sub))
     Stack(children) => Stack(children.map(sub))
-    MergeControl(left, right, Left) =>
+    MergeControl(left, right) =>
       match key {
         None => sub(left)
         Some(key) => {
@@ -1152,10 +1153,10 @@ fn[A : WithControls] compile_signal(
           )
         }
       }
-    MergeControl(_, _, Right(_)) => raise UnsupportedControl(id)
     DegradeBy(_, _, _)
     | FilterMap(_, _, _)
     | Jux(_, _, _)
+    | RetriggerControl(_, _, _)
     | MergeValues(_, _) => raise UnsupportedControl(id)
   }
 }

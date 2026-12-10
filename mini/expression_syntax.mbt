@@ -354,16 +354,19 @@ fn Parser::parse_method(
     }
     raise Mistake(method_start, "unknown method '\{name}'")
   }
-  if called is Instrument {
-    let open_at = self.expect_open_paren()
-    let (text, at) = self.read_quoted_string_with_start()
-    self.expect_close_paren(open_at)
-    return Instruments(receiver, { text, at, })
+  match called {
+    Instrument => {
+      let open_at = self.expect_open_paren()
+      let (text, at) = self.read_quoted_string_with_start()
+      self.expect_close_paren(open_at)
+      Instruments(receiver, { text, at, })
+    }
+    Transform(transform) =>
+      Apply(
+        receiver,
+        self.parse_transform_body(transform, name, method_start, depth),
+      )
   }
-  Apply(
-    receiver,
-    self.parse_transform_body(called, name, method_start, depth),
-  )
 }
 
 ///|
@@ -382,7 +385,7 @@ fn Parser::parse_transform_chain(
     }
     let step_start = self.pos
     let name = self.read_ident()
-    guard Method::parse(name) is Some(called) && called.is_callback() else {
+    guard TransformMethod::parse(name) is Some(called) else {
       raise Mistake(
         step_start,
         "\{calling_method}() expects a pattern transform; got '\{name}'",
@@ -406,14 +409,12 @@ fn Parser::parse_transform_chain(
 ///|
 fn Parser::parse_transform_body(
   self : Parser,
-  called : Method,
+  called : TransformMethod,
   name : String,
   method_start : Int32,
   depth : Int32,
 ) -> MiniTransform[ControlArgument, QuotedNotation] raise SourceProblem {
   match called {
-    Instrument =>
-      raise Mistake(method_start, "'.s(...)' cannot be used as a transform callback")
     Fast => Fast(self.read_positive_factor(method_start, name))
     Slow => Slow(self.read_positive_factor(method_start, name))
     FadeIn | FadeOut => {
