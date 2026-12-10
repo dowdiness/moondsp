@@ -9,12 +9,8 @@ fn overlay_event_signatures(
 
 ///|
 test "plus matches explicit stack including event times and controls" {
-  let plus = unwrap_ok(
-    @mini.parse("s(\"bd\").gain(0.25) + s(\"sd\").pan(-0.5)"),
-  )
-  let explicit = unwrap_ok(
-    @mini.parse("stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))"),
-  )
+  let plus = @mini.parse("s(\"bd\").gain(0.25) + s(\"sd\").pan(-0.5)")
+  let explicit = @mini.parse("stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))")
   @debug.assert_eq(
     overlay_event_signatures(query_one_cycle(plus)),
     overlay_event_signatures(query_one_cycle(explicit)),
@@ -23,14 +19,14 @@ test "plus matches explicit stack including event times and controls" {
 
 ///|
 test "method chains bind more tightly than overlay unless grouped" {
-  let grouped = unwrap_ok(@mini.parse("(s(\"bd\") + s(\"sd\")).fast(2)"))
-  let explicit = unwrap_ok(@mini.parse("stack(s(\"bd\"), s(\"sd\")).fast(2)"))
+  let grouped = @mini.parse("(s(\"bd\") + s(\"sd\")).fast(2)")
+  let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\")).fast(2)")
   @debug.assert_eq(
     overlay_event_signatures(query_one_cycle(grouped)),
     overlay_event_signatures(query_one_cycle(explicit)),
   )
-  let ungrouped = unwrap_ok(@mini.parse("s(\"bd\") + s(\"sd\").fast(2)"))
-  let right_only = unwrap_ok(@mini.parse("stack(s(\"bd\"), s(\"sd\").fast(2))"))
+  let ungrouped = @mini.parse("s(\"bd\") + s(\"sd\").fast(2)")
+  let right_only = @mini.parse("stack(s(\"bd\"), s(\"sd\").fast(2))")
   @debug.assert_eq(
     overlay_event_signatures(query_one_cycle(ungrouped)),
     overlay_event_signatures(query_one_cycle(right_only)),
@@ -39,8 +35,8 @@ test "method chains bind more tightly than overlay unless grouped" {
 
 ///|
 test "ordinary whitespace around plus is accepted" {
-  let spaced = unwrap_ok(@mini.parse("s(\"bd\")  +\n  s(\"sd\")"))
-  let explicit = unwrap_ok(@mini.parse("stack(s(\"bd\"), s(\"sd\"))"))
+  let spaced = @mini.parse("s(\"bd\")  +\n  s(\"sd\")")
+  let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\"))")
   @debug.assert_eq(
     overlay_event_signatures(query_one_cycle(spaced)),
     overlay_event_signatures(query_one_cycle(explicit)),
@@ -49,11 +45,11 @@ test "ordinary whitespace around plus is accepted" {
 
 ///|
 test "parentheses keep repeated reference behavior" {
-  let references = unwrap_ok(
-    @mini.parse("let motif = note(\"60\").gain(0.5); (motif) + motif"),
+  let references = @mini.parse(
+    "let motif = note(\"60\").gain(0.5); (motif) + motif",
   )
-  let explicit = unwrap_ok(
-    @mini.parse("stack(note(\"60\").gain(0.5), note(\"60\").gain(0.5))"),
+  let explicit = @mini.parse(
+    "stack(note(\"60\").gain(0.5), note(\"60\").gain(0.5))",
   )
   @debug.assert_eq(
     overlay_event_signatures(query_one_cycle(references)),
@@ -63,8 +59,8 @@ test "parentheses keep repeated reference behavior" {
 
 ///|
 test "plus works in dollar stack lines" {
-  let dollar = unwrap_ok(@mini.parse("$: s(\"bd\") + s(\"sd\")"))
-  let explicit = unwrap_ok(@mini.parse("stack(s(\"bd\"), s(\"sd\"))"))
+  let dollar = @mini.parse("$: s(\"bd\") + s(\"sd\")")
+  let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\"))")
   @debug.assert_eq(
     overlay_event_signatures(query_one_cycle(dollar)),
     overlay_event_signatures(query_one_cycle(explicit)),
@@ -73,13 +69,11 @@ test "plus works in dollar stack lines" {
 
 ///|
 test "plus works in song sections" {
-  let song = unwrap_parsed_song(
-    @mini.parse_song(
-      "song(section(\"a\",1,s(\"bd\") + s(\"sd\")),part(\"a1\",\"a\"))",
-    ),
-  )
+  let song = @mini.parse_song(
+    "song(section(\"a\",1,s(\"bd\") + s(\"sd\")),part(\"a1\",\"a\"))",
+  ).song()
   let actual = song_events(song, song_span(0L, 1L, 1L, 1L))
-  let explicit = unwrap_ok(@mini.parse("stack(s(\"bd\"), s(\"sd\"))"))
+  let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\"))")
   @debug.assert_eq(
     overlay_event_signatures(actual),
     overlay_event_signatures(query_one_cycle(explicit)),
@@ -88,11 +82,9 @@ test "plus works in song sections" {
 
 ///|
 test "parentheses preserve document events and source paths" {
-  let plus = unwrap_doc(
-    @mini.parse_doc("s(\"bd\").gain(0.25) + (s(\"sd\").pan(-0.5))"),
-  )
-  let explicit = unwrap_doc(
-    @mini.parse_doc("stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))"),
+  let plus = @mini.parse_doc("s(\"bd\").gain(0.25) + (s(\"sd\").pan(-0.5))")
+  let explicit = @mini.parse_doc(
+    "stack(s(\"bd\").gain(0.25), s(\"sd\").pan(-0.5))",
   )
   let arc = song_span(0L, 1L, 1L, 1L)
   let actual = plus.lower()
@@ -116,14 +108,14 @@ test "overlay rejects missing operands, unmatched groups, and same-line trailing
       "$:", "$:\n$: s(\"bd\")", "s(\"bd\")\n$:", "s(\"bd\")\nlet x = s(\"sd\");\nx",
       "s(\"bd\")\nbpm(120);", "s(\"bd\")\n/* unterminated", "s(\"bd\ns(\"sd\")",
     ] {
-    assert_true(@mini.parse(source) is Err(_))
-    assert_true(@mini.parse_doc(source) is Err(_))
+    assert_true((Ok(@mini.parse(source)) catch { e => Err(e) }) is Err(_))
+    assert_true((Ok(@mini.parse_doc(source)) catch { e => Err(e) }) is Err(_))
   }
 }
 
 ///|
 test "plus inside quoted chord notation remains chord content" {
-  let pat = unwrap_ok(@mini.parse("chord(\"C+7\")"))
+  let pat = @mini.parse("chord(\"C+7\")")
   let events = query_one_cycle(pat)
   @debug.assert_eq(events.map(event => pitch_of(event.value)), [
     Some(60.0),
@@ -135,12 +127,8 @@ test "plus inside quoted chord notation remains chord content" {
 
 ///|
 test "editing a binding keeps the playback identity of its use site" {
-  let before = unwrap_doc(
-    @mini.parse_doc("let motif = note(\"60\").slow(3); motif"),
-  ).lower()
-  let after = unwrap_doc(
-    @mini.parse_doc("let motif = note(\"72\").slow(4); motif"),
-  ).lower()
+  let before = @mini.parse_doc("let motif = note(\"60\").slow(3); motif").lower()
+  let after = @mini.parse_doc("let motif = note(\"72\").slow(4); motif").lower()
   @debug.assert_eq(
     before.pat().entries()[0].entry_key(),
     after.pat().entries()[0].entry_key(),
@@ -153,15 +141,11 @@ test "editing a binding keeps the playback identity of its use site" {
 
 ///|
 test "regrouping a shaped document preserves known material content and addresses" {
-  let before = unwrap_doc(
-    @mini.parse_doc(
-      "(stack(note(\"60\"), note(\"72\")) + note(\"84\")).gain(0.3).slow(3).rev()",
-    ),
+  let before = @mini.parse_doc(
+    "(stack(note(\"60\"), note(\"72\")) + note(\"84\")).gain(0.3).slow(3).rev()",
   ).lower()
-  let after = unwrap_doc(
-    @mini.parse_doc(
-      "(note(\"60\") + (note(\"72\") + note(\"84\"))).gain(0.3).slow(3).rev()",
-    ),
+  let after = @mini.parse_doc(
+    "(note(\"60\") + (note(\"72\") + note(\"84\"))).gain(0.3).slow(3).rev()",
   ).lower()
   assert_true(before.pat().material().same_content(after.pat().material()))
   let old_entries = before.pat().entries()
@@ -177,10 +161,10 @@ test "regrouping a shaped document preserves known material content and addresse
 
 ///|
 test "implicit newline overlay matches dollar stack, plus, and explicit stack" {
-  let implicit = unwrap_doc(@mini.parse_doc("s(\"bd\")\ns(\"sd\")"))
-  let dollar = unwrap_doc(@mini.parse_doc("$: s(\"bd\")\n$: s(\"sd\")"))
-  let plus = unwrap_doc(@mini.parse_doc("s(\"bd\") + s(\"sd\")"))
-  let explicit = unwrap_doc(@mini.parse_doc("stack(s(\"bd\"), s(\"sd\"))"))
+  let implicit = @mini.parse_doc("s(\"bd\")\ns(\"sd\")")
+  let dollar = @mini.parse_doc("$: s(\"bd\")\n$: s(\"sd\")")
+  let plus = @mini.parse_doc("s(\"bd\") + s(\"sd\")")
+  let explicit = @mini.parse_doc("stack(s(\"bd\"), s(\"sd\"))")
   let arc = song_span(0L, 1L, 1L, 1L)
   let expected = explicit.lower()
   for doc in [implicit, dollar, plus] {
@@ -209,10 +193,10 @@ test "implicit newline overlay preserves multiline chains, multiline plus, comme
     #|
     #|// mixed with $:
     #|$: s("sd")
-  let explicit = unwrap_ok(
-    @mini.parse("stack(s(\"bd\").fast(2), note(\"60\") + s(\"hh\"), s(\"sd\"))"),
+  let explicit = @mini.parse(
+    "stack(s(\"bd\").fast(2), note(\"60\") + s(\"hh\"), s(\"sd\"))",
   )
-  let actual = unwrap_ok(@mini.parse(source))
+  let actual = @mini.parse(source)
   @debug.assert_eq(
     overlay_event_signatures(query_one_cycle(actual)),
     overlay_event_signatures(query_one_cycle(explicit)),
@@ -227,9 +211,9 @@ test "implicit newline overlay preserves multiline chains, multiline plus, comme
 
 ///|
 test "mixed dollar and bare top-level layers work in both orders" {
-  let explicit = unwrap_ok(@mini.parse("stack(s(\"bd\"), s(\"sd\"))"))
+  let explicit = @mini.parse("stack(s(\"bd\"), s(\"sd\"))")
   for source in ["$: s(\"bd\")\ns(\"sd\")", "s(\"bd\")\n$: s(\"sd\")"] {
-    let actual = unwrap_ok(@mini.parse(source))
+    let actual = @mini.parse(source)
     @debug.assert_eq(
       overlay_event_signatures(query_one_cycle(actual)),
       overlay_event_signatures(query_one_cycle(explicit)),
@@ -257,7 +241,7 @@ test "let and bpm declarations compose with implicit newline layers" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   assert_eq(prepared.playable_within(window).bpm(), 108.0)
   let events = draft_snapshot(draft).query(draft_arc())
-  let explicit = unwrap_ok(@mini.parse("stack(s(\"bd\"), s(\"hh\").fast(2))"))
+  let explicit = @mini.parse("stack(s(\"bd\"), s(\"hh\").fast(2))")
   @debug.assert_eq(
     overlay_event_signatures(events.map(e => e.event())),
     overlay_event_signatures(query_one_cycle(explicit)),

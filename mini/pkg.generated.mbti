@@ -28,15 +28,15 @@ pub fn capture_pattern(String, @pattern.QueryWindow) -> PatternSlice raise Captu
 
 pub fn methods_after(String) -> Array[Call]
 
-pub fn parse(String) -> Result[@pattern.Pat[@score.ScoreEvent], String]
+pub fn parse(String) -> @pattern.Pat[@score.ScoreEvent] raise SourceProblem
 
-pub fn parse_doc(String) -> Result[@pattern.PatternDoc[@score.ScoreEvent], String]
+pub fn parse_doc(String) -> @pattern.PatternDoc[@score.ScoreEvent] raise SourceProblem
 
-pub fn parse_snapshot(String) -> Result[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent], String]
+pub fn parse_snapshot(String) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise SourceProblem
 
-pub fn parse_song(String) -> Result[ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]], String]
+pub fn parse_song(String) -> ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem
 
-pub fn project_notation_nodes(String, String) -> Result[@json.Json, String]
+pub fn project_notation_nodes(String, String) -> @json.Json raise SourceProblem
 
 pub fn vocabulary() -> Vocabulary
 

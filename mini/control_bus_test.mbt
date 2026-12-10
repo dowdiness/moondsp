@@ -53,9 +53,8 @@ fn bus_with(
 
 ///|
 fn bus_doc(source : String) -> @pattern.PatternDoc[@score.ScoreEvent] {
-  match @mini.parse_doc(source) {
-    Ok(doc) => doc
-    Err(message) => abort(message)
+  @mini.parse_doc(source) catch {
+    problem => abort(problem.to_string())
   }
 }
 
@@ -76,9 +75,8 @@ fn bus_first_onset(
   end : @time.Rational,
   times : Array[@time.Rational],
 ) -> (Double?, Array[Double]) {
-  let snapshot = match @mini.parse_snapshot(source) {
-    Ok(snapshot) => snapshot
-    Err(message) => abort(message)
+  let snapshot = @mini.parse_snapshot(source) catch {
+    problem => abort(problem.to_string())
   }
   let onset = snapshot.query_sourced_events(
       @pattern.TimeSpan(bus_r(0L, 1L), end),
@@ -326,10 +324,7 @@ fn mini_control_at(
   key : @control.Control,
   at : @time.Rational,
 ) -> (Double?, Double) raise {
-  let snapshot = match @mini.parse_snapshot(source) {
-    Ok(snapshot) => snapshot
-    Err(message) => fail(message)
-  }
+  let snapshot = @mini.parse_snapshot(source)
   let onset = snapshot.query_sourced_events(
       @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 64L)),
     )[0]
@@ -422,9 +417,10 @@ test "ramp, fadeIn, and fadeOut run once and then hold their end value" {
 ///|
 test "Mini control arguments are range-checked and syntax-checked" {
   let error = (source : String) => {
-    match @mini.parse_snapshot(source) {
-      Ok(_) => "ok"
-      Err(message) => message
+    try @mini.parse_snapshot(source) catch {
+      problem => problem.to_string()
+    } noraise {
+      _ => "ok"
     }
   }
   inspect(
@@ -460,7 +456,7 @@ test "step argument spelling does not change identity or degrade drops" {
   fn shape(steps : String) -> (String, Array[@time.Rational]) raise {
     let doc = @mini.parse_doc(
       "s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)",
-    ).unwrap()
+    )
     let kept = doc
       .lower()
       .query(@pattern.TimeSpan(bus_r(0L, 1L), bus_r(8L, 1L)))
@@ -600,7 +596,7 @@ test "a provider that merges gain into gain multiplies them" {
 
 ///|
 test "a voice follows only the keys whose bus varies" {
-  let snapshot = @mini.parse_snapshot("note(\"60\").lpf(1200).gain(saw)").unwrap()
+  let snapshot = @mini.parse_snapshot("note(\"60\").lpf(1200).gain(saw)")
   let onset = snapshot.query_sourced_events(
       @pattern.TimeSpan(bus_r(0L, 1L), bus_r(1L, 4L)),
     )[0]
@@ -624,13 +620,16 @@ test "delay rejects out-of-range values in control patterns and signals" {
     source in [
       "note(\"60\").delay(\"0.5 2\")", "note(\"60\").delay(\"-0.1 0.5\")", "note(\"60\").delay(sine.range(0, 1.5))",
     ] {
-    match @mini.parse(source) {
-      Ok(_) => abort("expected invalid delay pattern/signal to fail")
-      Err(message) =>
+    try @mini.parse(source) catch {
+      problem => {
+        let message = problem.to_string()
         assert_true(
           message.contains("delay() expects a send between 0 and 1"),
           msg=message,
         )
+      }
+    } noraise {
+      _ => abort("expected invalid delay pattern/signal to fail")
     }
   }
 }

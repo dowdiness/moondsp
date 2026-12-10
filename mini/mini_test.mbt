@@ -1,6 +1,6 @@
 ///|
 test "parse s(\"cp oh\") cross-pool drum sequence" {
-  let pat = unwrap_ok(@mini.parse("s(\"cp oh\")"))
+  let pat = @mini.parse("s(\"cp oh\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
   assert_eq(drum_of(events[0].value), Some("cp"))
@@ -11,7 +11,7 @@ test "parse s(\"cp oh\") cross-pool drum sequence" {
 
 ///|
 test "relative durations distribute exact sequence timing" {
-  let pat = unwrap_ok(@mini.parse("note(\"C4@2 Eb4 F4\")"))
+  let pat = @mini.parse("note(\"C4@2 Eb4 F4\")")
   let events = query_one_cycle(pat)
   assert_eq(events.length(), 3)
   assert_eq(events[0].whole.unwrap().begin, @time.Rational::from_int(0))
@@ -32,19 +32,17 @@ test "relative durations distribute exact sequence timing" {
   assert_eq(clipped[0].part.begin, @time.Rational(1L, 4L))
   assert_eq(clipped[0].part.end_, @time.Rational(3L, 8L))
 
-  let drum_events = query_one_cycle(unwrap_ok(@mini.parse("s(\"bd ~@2 sd\")")))
+  let drum_events = query_one_cycle(@mini.parse("s(\"bd ~@2 sd\")"))
   assert_eq(drum_events.length(), 2)
   assert_eq(drum_events[0].whole.unwrap().end_, @time.Rational(1L, 4L))
   assert_eq(drum_events[1].whole.unwrap().begin, @time.Rational(3L, 4L))
 
-  let chord_events = query_one_cycle(unwrap_ok(@mini.parse("chord(\"C@2 G\")")))
+  let chord_events = query_one_cycle(@mini.parse("chord(\"C@2 G\")"))
   assert_eq(chord_events.length(), 6)
   assert_eq(chord_events[0].whole.unwrap().end_, @time.Rational(2L, 3L))
   assert_eq(chord_events[3].whole.unwrap().begin, @time.Rational(2L, 3L))
 
-  let grouped = query_one_cycle(
-    unwrap_ok(@mini.parse("note(\"[C4 E4]@2 G4\")")),
-  )
+  let grouped = query_one_cycle(@mini.parse("note(\"[C4 E4]@2 G4\")"))
   assert_eq(grouped.length(), 3)
   assert_eq(grouped[0].whole.unwrap().begin, @time.Rational::from_int(0))
   assert_eq(grouped[0].whole.unwrap().end_, @time.Rational(1L, 3L))
@@ -52,7 +50,7 @@ test "relative durations distribute exact sequence timing" {
   assert_eq(grouped[1].whole.unwrap().end_, @time.Rational(2L, 3L))
   assert_eq(grouped[2].whole.unwrap().begin, @time.Rational(2L, 3L))
 
-  let repeated = query_one_cycle(unwrap_ok(@mini.parse("note(\"C4@2*2 Eb4\")")))
+  let repeated = query_one_cycle(@mini.parse("note(\"C4@2*2 Eb4\")"))
   assert_eq(repeated.length(), 3)
   assert_eq(repeated[0].whole.unwrap().end_, @time.Rational(1L, 3L))
   assert_eq(repeated[1].whole.unwrap().begin, @time.Rational(1L, 3L))
@@ -66,7 +64,7 @@ test "relative duration weights reject invalid values and excessive sums" {
     source in [
       "note(\"C4@0\")", "note(\"C4@-1\")", "note(\"C4@17\")", "note(\"C4@999999999999999999999999999999999999\")",
     ] {
-    assert_true(@mini.parse(source) is Err(_))
+    assert_true(try_parse(source) is Err(_))
   }
   // The sum is a rule of the language: the step that goes over is a mistake.
   let sixteen_full_steps = "note(\"C4@16 D4@16 E4@16 F4@16 G4@16 A4@16 B4@16 C5@16 D5@16 E5@16 F5@16 G5@16 A5@16 B5@16 C6@16 D6@16 "
@@ -75,12 +73,12 @@ test "relative duration weights reject invalid values and excessive sums" {
     fail("expected a mistake")
   }
   assert_eq(at, sixteen_full_steps.length())
-  assert_true(@mini.parse(source) is Err(_))
+  assert_true(try_parse(source) is Err(_))
 }
 
 ///|
 test "unweighted sequence timing remains equal-slot" {
-  let events = query_one_cycle(unwrap_ok(@mini.parse("note(\"C4 Eb4 F4\")")))
+  let events = query_one_cycle(@mini.parse("note(\"C4 Eb4 F4\")"))
   assert_eq(events.length(), 3)
   assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 3L))
   assert_eq(events[1].whole.unwrap().begin, @time.Rational(1L, 3L))
@@ -90,28 +88,24 @@ test "unweighted sequence timing remains equal-slot" {
 
 ///|
 test "rest atoms reserve their notation slots without emitting events" {
-  let sound_events = query_one_cycle(unwrap_ok(@mini.parse("s(\"bd ~ sd ~\")")))
+  let sound_events = query_one_cycle(@mini.parse("s(\"bd ~ sd ~\")"))
   assert_eq(sound_events.length(), 2)
   assert_eq(sound_events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
   assert_eq(sound_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
-  let note_events = query_one_cycle(
-    unwrap_ok(@mini.parse("note(\"C4 ~ E4 ~\")")),
-  )
+  let note_events = query_one_cycle(@mini.parse("note(\"C4 ~ E4 ~\")"))
   assert_eq(note_events.length(), 2)
   assert_eq(note_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
-  let chord_events = query_one_cycle(unwrap_ok(@mini.parse("chord(\"C ~ G\")")))
+  let chord_events = query_one_cycle(@mini.parse("chord(\"C ~ G\")"))
   assert_eq(chord_events.length(), 6)
   assert_eq(chord_events[3].whole.unwrap().begin, @time.Rational(2L, 3L))
-  let doc = unwrap_doc(@mini.parse_doc("note(\"C4 ~ E4 ~\")"))
+  let doc = @mini.parse_doc("note(\"C4 ~ E4 ~\")")
   assert_true(doc.contains_node(pid("mini:rest:_x126_:0")))
   assert_true(doc.contains_node(pid("mini:rest:_x126_:1")))
 }
 
 ///|
 test "parse_snapshot preserves rest timing and source identity" {
-  let snapshot = unwrap_mini_snapshot(
-    @mini.parse_snapshot("note(\"C4 ~ E4 ~\")"),
-  )
+  let snapshot = @mini.parse_snapshot("note(\"C4 ~ E4 ~\")")
   assert_true(
     snapshot.pat().entry_period().map(p => p.cycles()) ==
     Some(@time.Rational::from_int(1)),
@@ -126,7 +120,7 @@ test "parse_snapshot preserves rest timing and source identity" {
 ///|
 test "gate records GateRatio control without mutating rational TimeSpan boundaries" {
   let source = "note(\"C4 D4 E4 G4\").gate(0.4)"
-  let events = query_one_cycle(unwrap_ok(@mini.parse(source)))
+  let events = query_one_cycle(@mini.parse(source))
   assert_eq(events.length(), 4)
   assert_eq(events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
   assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 4L))
@@ -147,9 +141,7 @@ test "gate preserves arbitrary decimals without rounding or inflating rational d
       ("1", 1.0),
     ] {
     let (literal, expected) = pair
-    let events = query_one_cycle(
-      unwrap_ok(@mini.parse("note(\"C4\").gate(\{literal})")),
-    )
+    let events = query_one_cycle(@mini.parse("note(\"C4\").gate(\{literal})"))
     assert_eq(events.length(), 1)
     assert_eq(events[0].whole.unwrap().begin, @time.Rational(0L, 1L))
     assert_eq(events[0].whole.unwrap().end_, @time.Rational(1L, 1L))
@@ -157,9 +149,7 @@ test "gate preserves arbitrary decimals without rounding or inflating rational d
     assert_true((actual - expected).abs() < 1.0e-12)
   }
   // Chained gates multiply cleanly.
-  let chained = query_one_cycle(
-    unwrap_ok(@mini.parse("note(\"C4\").gate(0.5).gate(0.5)")),
-  )
+  let chained = query_one_cycle(@mini.parse("note(\"C4\").gate(0.5).gate(0.5)"))
   assert_eq(chained.length(), 1)
   assert_eq(chained[0].value.controls.get(GateRatio), Some(0.25))
 }
@@ -170,11 +160,13 @@ test "gate rejects fractions outside zero through one" {
     source in [
       "note(\"C4\").gate(-0.01)", "note(\"C4\").gate(1.01)", "note(\"C4\").gate(18446744073709551616)",
     ] {
-    match @mini.parse(source) {
+    match try_parse(source) {
       Ok(_) => abort("expected invalid gate fraction to fail")
-      Err(message) =>
+      Err(problem) =>
         assert_true(
-          message.contains("gate() expects a fraction between 0 and 1"),
+          problem
+          .to_string()
+          .contains("gate() expects a fraction between 0 and 1"),
         )
     }
   }
@@ -193,33 +185,20 @@ fn query_one_cycle(
 }
 
 ///|
-/// Unwrap an Ok result or fail the test.
-fn unwrap_ok(
-  result : Result[@pattern.Pat[@score.ScoreEvent], String],
-) -> @pattern.Pat[@score.ScoreEvent] {
-  match result {
-    Ok(pat) => pat
-    Err(msg) => abort("expected Ok, got Err(\{msg})")
+fn try_parse(
+  input : String,
+) -> Result[@pattern.Pat[@score.ScoreEvent], @mini.SourceProblem] {
+  Ok(@mini.parse(input)) catch {
+    problem => Err(problem)
   }
 }
 
 ///|
-fn unwrap_doc(
-  result : Result[@pattern.PatternDoc[@score.ScoreEvent], String],
-) -> @pattern.PatternDoc[@score.ScoreEvent] {
-  match result {
-    Ok(doc) => doc
-    Err(msg) => abort("expected Ok, got Err(\{msg})")
-  }
-}
-
-///|
-fn unwrap_mini_snapshot(
-  result : Result[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent], String],
-) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] {
-  match result {
-    Ok(snapshot) => snapshot
-    Err(msg) => abort("expected Ok, got Err(\{msg})")
+fn try_parse_doc(
+  input : String,
+) -> Result[@pattern.PatternDoc[@score.ScoreEvent], @mini.SourceProblem] {
+  Ok(@mini.parse_doc(input)) catch {
+    problem => Err(problem)
   }
 }
 
@@ -246,7 +225,7 @@ fn assert_builder_result_error(
 
 ///|
 test "parse single drum sound" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd\")"))
+  let pat = @mini.parse("s(\"bd\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   assert_eq(drum_of(events[0].value), Some("bd"))
@@ -255,7 +234,7 @@ test "parse single drum sound" {
 
 ///|
 test "parse lpf and hpf methods merges cutoff and optional resonance controls" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd\").lpf(200, 2).hpf(40, 0.5)"))
+  let pat = @mini.parse("s(\"bd\").lpf(200, 2).hpf(40, 0.5)")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   assert_eq(drum_of(events[0].value), Some("bd"))
@@ -268,22 +247,24 @@ test "parse lpf and hpf methods merges cutoff and optional resonance controls" {
 ///|
 test "filter resonance accepts any finite positive value" {
   let high_q = query_one_cycle(
-    unwrap_ok(@mini.parse("note(\"C4\").lpf(800, 64).hpf(80, 128)")),
+    @mini.parse("note(\"C4\").lpf(800, 64).hpf(80, 128)"),
   )
   assert_eq(high_q[0].value.controls.get(LpfResonance), Some(64.0))
   assert_eq(high_q[0].value.controls.get(HpfResonance), Some(128.0))
   for source in ["note(\"C4\").lpf(800, 0)", "note(\"C4\").hpf(80, -1)"] {
-    match @mini.parse(source) {
+    match try_parse(source) {
       Ok(_) => abort("expected invalid filter resonance to fail")
-      Err(message) =>
-        assert_true(message.contains("expects finite resonance above 0"))
+      Err(problem) =>
+        assert_true(
+          problem.to_string().contains("expects finite resonance above 0"),
+        )
     }
   }
 }
 
 ///|
 test "parse gain and pan methods merge sound controls" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd\").gain(0.5).pan(-0.25)"))
+  let pat = @mini.parse("s(\"bd\").gain(0.5).pan(-0.25)")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -293,7 +274,7 @@ test "parse gain and pan methods merge sound controls" {
 
 ///|
 test "parse room method adds a shared reverb send" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd\").room(0.625)"))
+  let pat = @mini.parse("s(\"bd\").room(0.625)")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -306,10 +287,12 @@ test "parse room method adds a shared reverb send" {
 ///|
 test "room send must stay between zero and one" {
   for source in ["s(\"bd\").room(-0.01)", "s(\"bd\").room(1.01)"] {
-    match @mini.parse(source) {
+    match try_parse(source) {
       Ok(_) => abort("expected invalid room send to fail")
-      Err(message) =>
-        assert_true(message.contains("room() expects a send between 0 and 1"))
+      Err(problem) =>
+        assert_true(
+          problem.to_string().contains("room() expects a send between 0 and 1"),
+        )
     }
   }
 }
@@ -321,7 +304,7 @@ test "begin, end and speed take numbers, patterns and signals in their domains" 
       "s(\"ping\").begin(0.25).end(0.75).speed(-1)", "s(\"ping*4\").begin(\"0 0.25 0.5 0.75\")",
       "note(\"C4\").s(\"ping\").speed(sine.range(0.5, 2))",
     ] {
-    assert_true(@mini.parse(source) is Ok(_), msg=source)
+    assert_true(try_parse(source) is Ok(_), msg=source)
   }
   for
     case in [
@@ -331,16 +314,19 @@ test "begin, end and speed take numbers, patterns and signals in their domains" 
         "s(\"ping\").begin(sine.range(0, 2))", "begin() expects a fraction between 0 and 1",
       ),
     ] {
-    match @mini.parse(case.0) {
+    match try_parse(case.0) {
       Ok(_) => fail("expected \{case.0} to fail")
-      Err(message) => assert_true(message.contains(case.1), msg=message)
+      Err(problem) => {
+        let message = problem.to_string()
+        assert_true(message.contains(case.1), msg=message)
+      }
     }
   }
 }
 
 ///|
 test "parse_snapshot lowers mini output through PatternDoc" {
-  let snapshot = unwrap_mini_snapshot(@mini.parse_snapshot("s(\"bd sd\")"))
+  let snapshot = @mini.parse_snapshot("s(\"bd sd\")")
   inspect(
     snapshot.root().value(),
     content="mini:seq:mini:sound:bd:0:mini:sound:sd:0",
@@ -353,9 +339,7 @@ test "parse_snapshot lowers mini output through PatternDoc" {
 
 ///|
 test "parse_snapshot lowers filter resonance through PatternDoc" {
-  let snapshot = unwrap_mini_snapshot(
-    @mini.parse_snapshot("s(\"bd\").lpf(200, 2).hpf(40, 0.5)"),
-  )
+  let snapshot = @mini.parse_snapshot("s(\"bd\").lpf(200, 2).hpf(40, 0.5)")
   inspect(
     snapshot.root().value(),
     content="mini:merge_control:mini:merge_control:mini:merge_control:mini:merge_control:mini:sound:bd:0:lpf:200:lpf_resonance:2:hpf:40:hpf_resonance:0.5",
@@ -373,9 +357,7 @@ test "parse_snapshot lowers filter resonance through PatternDoc" {
 
 ///|
 test "parse_snapshot lowers gain and pan methods through PatternDoc" {
-  let snapshot = unwrap_mini_snapshot(
-    @mini.parse_snapshot("s(\"bd\").gain(0.5).pan(-0.25)"),
-  )
+  let snapshot = @mini.parse_snapshot("s(\"bd\").gain(0.5).pan(-0.25)")
   inspect(
     snapshot.root().value(),
     content="mini:merge_control:mini:merge_control:mini:sound:bd:0:gain:0.5:pan:-0.25",
@@ -391,8 +373,8 @@ test "parse_snapshot lowers gain and pan methods through PatternDoc" {
 
 ///|
 test "parse_snapshot supports repeated lpf values in PatternDoc" {
-  let snapshot = unwrap_mini_snapshot(
-    @mini.parse_snapshot("stack(s(\"bd\").lpf(200), s(\"sd\").lpf(200))"),
+  let snapshot = @mini.parse_snapshot(
+    "stack(s(\"bd\").lpf(200), s(\"sd\").lpf(200))",
   )
   let events = snapshot.query(
     @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
@@ -404,9 +386,7 @@ test "parse_snapshot supports repeated lpf values in PatternDoc" {
 
 ///|
 test "parse_snapshot supports repeated hpf chain in PatternDoc" {
-  let snapshot = unwrap_mini_snapshot(
-    @mini.parse_snapshot("s(\"bd\").hpf(200).hpf(200)"),
-  )
+  let snapshot = @mini.parse_snapshot("s(\"bd\").hpf(200).hpf(200)")
   let events = snapshot.query(
     @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
@@ -417,10 +397,8 @@ test "parse_snapshot supports repeated hpf chain in PatternDoc" {
 
 ///|
 test "parse_snapshot supports repeated gain and pan values in PatternDoc" {
-  let snapshot = unwrap_mini_snapshot(
-    @mini.parse_snapshot(
-      "stack(s(\"bd\").gain(0.5).pan(-0.25), s(\"sd\").gain(0.5).pan(-0.25))",
-    ),
+  let snapshot = @mini.parse_snapshot(
+    "stack(s(\"bd\").gain(0.5).pan(-0.25), s(\"sd\").gain(0.5).pan(-0.25))",
   )
   let events = snapshot.query(
     @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
@@ -434,7 +412,7 @@ test "parse_snapshot supports repeated gain and pan values in PatternDoc" {
 
 ///|
 test "parse pan method is overridden by jux outer pan" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd\").pan(0.5).jux(rev)"))
+  let pat = @mini.parse("s(\"bd\").pan(0.5).jux(rev)")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
   let (pan_neg1, pan_pos1) = for event in events; neg = 0, pos = 0 {
@@ -470,7 +448,7 @@ test "MiniDocBuilder::note_atom rejects invalid note text" {
 ///|
 test "MiniDocBuilder transforms documents it did not build" {
   let builder = @mini.MiniDocBuilder::new()
-  let parsed = unwrap_doc(@mini.parse_doc("note(\"60 62\")"))
+  let parsed = @mini.parse_doc("note(\"60 62\")")
   let own = builder.note_atom(pid("mini:note:64:0"), "64").unwrap()
   let fast = builder
     .fast(parsed, @pattern.TimeScale::new(@time.Rational::from_int(2)).unwrap())
@@ -484,8 +462,8 @@ test "MiniDocBuilder transforms documents it did not build" {
 
 ///|
 test "reparsing preserves ids across whitespace edits" {
-  let doc = unwrap_doc(@mini.parse_doc("s(\"bd sd\")"))
-  let edited = unwrap_doc(@mini.parse_doc("s(\"  bd   sd  \")"))
+  let doc = @mini.parse_doc("s(\"bd sd\")")
+  let edited = @mini.parse_doc("s(\"  bd   sd  \")")
   @debug.assert_eq(doc.root().value(), edited.root().value())
   assert_true(edited.contains_node(pid("mini:sound:bd:0")))
   assert_true(edited.contains_node(pid("mini:sound:sd:0")))
@@ -493,7 +471,7 @@ test "reparsing preserves ids across whitespace edits" {
 
 ///|
 test "reparsing lpf edit preserves sound atom id" {
-  let edited = unwrap_doc(@mini.parse_doc("s(\"bd\").lpf(300)"))
+  let edited = @mini.parse_doc("s(\"bd\").lpf(300)")
   assert_true(edited.contains_node(pid("mini:sound:bd:0")))
   assert_true(
     edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:lpf:300")),
@@ -512,7 +490,7 @@ test "reparsing lpf edit preserves sound atom id" {
 
 ///|
 test "reparsing gain edit preserves sound atom id" {
-  let edited = unwrap_doc(@mini.parse_doc("s(\"bd\").gain(2)"))
+  let edited = @mini.parse_doc("s(\"bd\").gain(2)")
   assert_true(edited.contains_node(pid("mini:sound:bd:0")))
   assert_true(
     edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:gain:2")),
@@ -535,7 +513,7 @@ test "reparsing gain edit preserves sound atom id" {
 
 ///|
 test "reparsing pan edit preserves sound atom id" {
-  let edited = unwrap_doc(@mini.parse_doc("s(\"bd\").pan(0)"))
+  let edited = @mini.parse_doc("s(\"bd\").pan(0)")
   assert_true(edited.contains_node(pid("mini:sound:bd:0")))
   assert_true(
     edited.contains_node(pid("mini:merge_control:mini:sound:bd:0:pan:0")),
@@ -558,7 +536,7 @@ test "reparsing pan edit preserves sound atom id" {
 
 ///|
 test "reparsing token replacement preserves unaffected token ids" {
-  let edited = unwrap_doc(@mini.parse_doc("s(\"bd cp hh\")"))
+  let edited = @mini.parse_doc("s(\"bd cp hh\")")
   assert_true(edited.contains_node(pid("mini:sound:bd:0")))
   assert_true(!edited.contains_node(pid("mini:sound:sd:0")))
   assert_true(edited.contains_node(pid("mini:sound:cp:0")))
@@ -579,11 +557,11 @@ test "reparsing token replacement preserves unaffected token ids" {
 
 ///|
 test "reparsing insertion and removal keep surviving token ids" {
-  let inserted = unwrap_doc(@mini.parse_doc("s(\"hh bd sd\")"))
+  let inserted = @mini.parse_doc("s(\"hh bd sd\")")
   assert_true(inserted.contains_node(pid("mini:sound:hh:0")))
   assert_true(inserted.contains_node(pid("mini:sound:bd:0")))
   assert_true(inserted.contains_node(pid("mini:sound:sd:0")))
-  let removed = unwrap_doc(@mini.parse_doc("s(\"bd\")"))
+  let removed = @mini.parse_doc("s(\"bd\")")
   assert_true(removed.contains_node(pid("mini:sound:bd:0")))
   assert_true(!removed.contains_node(pid("mini:sound:hh:0")))
   assert_true(!removed.contains_node(pid("mini:sound:sd:0")))
@@ -1235,7 +1213,7 @@ test "Draft chord tones share one atom and retain separate voice scopes" {
 
 ///|
 test "parse_doc stack chord and numeric note has disjoint node ids" {
-  let doc = unwrap_doc(@mini.parse_doc("stack(chord(\"C\"), note(\"60\"))"))
+  let doc = @mini.parse_doc("stack(chord(\"C\"), note(\"60\"))")
   assert_true(doc.contains_node(pid("mini:chord-tone:mini:chord:C:0:0:60")))
   assert_true(doc.contains_node(pid("mini:chord-tone:mini:chord:C:0:1:64")))
   assert_true(doc.contains_node(pid("mini:chord-tone:mini:chord:C:0:2:67")))
@@ -1244,14 +1222,14 @@ test "parse_doc stack chord and numeric note has disjoint node ids" {
 
 ///|
 test "parse drum sequence" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd hh sd\")"))
+  let pat = @mini.parse("s(\"bd sd hh sd\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="4")
 }
 
 ///|
 test "parse note sequence" {
-  let pat = unwrap_ok(@mini.parse("note(\"60 64 67\")"))
+  let pat = @mini.parse("note(\"60 64 67\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   assert_eq(pitch_of(events[0].value), Some(60.0))
@@ -1261,7 +1239,7 @@ test "parse note sequence" {
 
 ///|
 test "parse with fast method" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd\").fast(2)"))
+  let pat = @mini.parse("s(\"bd sd\").fast(2)")
   let events = query_one_cycle(pat)
   // fast(2) doubles the pattern, so 2 elements * 2 = 4 events
   inspect(events.length(), content="4")
@@ -1269,7 +1247,7 @@ test "parse with fast method" {
 
 ///|
 test "parse with sub-group brackets" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd [sd hh]\")"))
+  let pat = @mini.parse("s(\"bd [sd hh]\")")
   let events = query_one_cycle(pat)
   // bd takes first half, [sd hh] takes second half (2 events in sub-group)
   inspect(events.length(), content="3")
@@ -1277,7 +1255,7 @@ test "parse with sub-group brackets" {
 
 ///|
 test "parse with stack (comma)" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd, hh hh hh\")"))
+  let pat = @mini.parse("s(\"bd sd, hh hh hh\")")
   let events = query_one_cycle(pat)
   // stack of [bd sd] (2 events) and [hh hh hh] (3 events) = 5 events
   inspect(events.length(), content="5")
@@ -1285,15 +1263,15 @@ test "parse with stack (comma)" {
 
 ///|
 test "parse empty input returns error" {
-  match @mini.parse("") {
-    Err(msg) => inspect(msg, content="empty input")
+  match try_parse("") {
+    Err(problem) => inspect(problem, content="position 0: empty input")
     Ok(_) => fail("expected Err, got Ok")
   }
 }
 
 ///|
 test "parse unknown primary returns error" {
-  match @mini.parse("foo(\"bar\")") {
+  match try_parse("foo(\"bar\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err, got Ok")
   }
@@ -1301,7 +1279,7 @@ test "parse unknown primary returns error" {
 
 ///|
 test "parse fast(0) returns error" {
-  match @mini.parse("s(\"bd\").fast(0)") {
+  match try_parse("s(\"bd\").fast(0)") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err, got Ok")
   }
@@ -1309,7 +1287,7 @@ test "parse fast(0) returns error" {
 
 ///|
 test "parse fast(-1) returns error" {
-  match @mini.parse("s(\"bd\").fast(-1)") {
+  match try_parse("s(\"bd\").fast(-1)") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err, got Ok")
   }
@@ -1317,7 +1295,7 @@ test "parse fast(-1) returns error" {
 
 ///|
 test "parse unknown drum name returns error" {
-  match @mini.parse("s(\"snare\")") {
+  match try_parse("s(\"snare\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err, got Ok")
   }
@@ -1325,7 +1303,7 @@ test "parse unknown drum name returns error" {
 
 ///|
 test "parse with slow method" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd\").slow(2)"))
+  let pat = @mini.parse("s(\"bd sd\").slow(2)")
   // slow(2) halves the speed, querying [0,1) sees only 1 event (first half of pattern)
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
@@ -1333,7 +1311,7 @@ test "parse with slow method" {
 
 ///|
 test "parse euclid bd(3,8) tresillo" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd(3,8)\")"))
+  let pat = @mini.parse("s(\"bd(3,8)\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   assert_eq(drum_of(events[0].value), Some("bd"))
@@ -1342,7 +1320,7 @@ test "parse euclid bd(3,8) tresillo" {
 
 ///|
 test "parse euclid with rotation bd(3,8,2)" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd(3,8,2)\")"))
+  let pat = @mini.parse("s(\"bd(3,8,2)\")")
   let events = query_one_cycle(pat)
   // Rotation does not change pulse count
   inspect(events.length(), content="3")
@@ -1350,7 +1328,7 @@ test "parse euclid with rotation bd(3,8,2)" {
 
 ///|
 test "parse euclid on group [bd sd](5,8)" {
-  let pat = unwrap_ok(@mini.parse("s(\"[bd sd](5,8)\")"))
+  let pat = @mini.parse("s(\"[bd sd](5,8)\")")
   let events = query_one_cycle(pat)
   // 5 pulse slots, each containing the [bd sd] sub-group (2 events per slot)
   inspect(events.length(), content="10")
@@ -1358,7 +1336,7 @@ test "parse euclid on group [bd sd](5,8)" {
 
 ///|
 test "parse euclid alongside other elements" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd(3,8) sd\")"))
+  let pat = @mini.parse("s(\"bd(3,8) sd\")")
   let events = query_one_cycle(pat)
   // bd(3,8) takes first half (3 pulses), sd takes second half (1 event) = 4
   inspect(events.length(), content="4")
@@ -1366,7 +1344,7 @@ test "parse euclid alongside other elements" {
 
 ///|
 test "parse euclid k=0 produces silence for that element" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd(0,8) sd\")"))
+  let pat = @mini.parse("s(\"bd(0,8) sd\")")
   let events = query_one_cycle(pat)
   // bd(0,8) is silent, only sd plays in second half
   inspect(events.length(), content="1")
@@ -1376,7 +1354,7 @@ test "parse euclid k=0 produces silence for that element" {
 
 ///|
 test "parse euclid missing comma returns error" {
-  match @mini.parse("s(\"bd(3 8)\")") {
+  match try_parse("s(\"bd(3 8)\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for malformed euclid")
   }
@@ -1384,7 +1362,7 @@ test "parse euclid missing comma returns error" {
 
 ///|
 test "parse euclid unclosed paren returns error" {
-  match @mini.parse("s(\"bd(3,8\")") {
+  match try_parse("s(\"bd(3,8\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for unclosed euclid")
   }
@@ -1392,7 +1370,7 @@ test "parse euclid unclosed paren returns error" {
 
 ///|
 test "parse step replicate bd*4 in single-element layer" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd*4\")"))
+  let pat = @mini.parse("s(\"bd*4\")")
   let events = query_one_cycle(pat)
   // Single slot, replicated 4× via fast(4) → 4 events
   inspect(events.length(), content="4")
@@ -1400,7 +1378,7 @@ test "parse step replicate bd*4 in single-element layer" {
 
 ///|
 test "parse step replicate within sequence" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd*3\")"))
+  let pat = @mini.parse("s(\"bd sd*3\")")
   let events = query_one_cycle(pat)
   // bd takes first half (1 event), sd*3 takes second half (3 events) = 4
   inspect(events.length(), content="4")
@@ -1408,7 +1386,7 @@ test "parse step replicate within sequence" {
 
 ///|
 test "parse step slow bd/2 in single-element layer" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd/2\")"))
+  let pat = @mini.parse("s(\"bd/2\")")
   let events = query_one_cycle(pat)
   // slow(2) on a single-cycle pure event: querying [0,1) sees one event
   inspect(events.length(), content="1")
@@ -1416,7 +1394,7 @@ test "parse step slow bd/2 in single-element layer" {
 
 ///|
 test "parse step ops compose with euclid: bd*2(3,8)" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd*2(3,8)\")"))
+  let pat = @mini.parse("s(\"bd*2(3,8)\")")
   let events = query_one_cycle(pat)
   // bd*2 fires 2 events per slot, distributed via euclid (3,8) over 8 slots
   // 3 active slots × 2 events each = 6
@@ -1425,7 +1403,7 @@ test "parse step ops compose with euclid: bd*2(3,8)" {
 
 ///|
 test "parse step replicate on group [bd sd]*2" {
-  let pat = unwrap_ok(@mini.parse("s(\"[bd sd]*2\")"))
+  let pat = @mini.parse("s(\"[bd sd]*2\")")
   let events = query_one_cycle(pat)
   // Group plays 2× via fast(2) → 2 × 2 = 4 events
   inspect(events.length(), content="4")
@@ -1433,7 +1411,7 @@ test "parse step replicate on group [bd sd]*2" {
 
 ///|
 test "parse step replicate with zero returns error" {
-  match @mini.parse("s(\"bd*0\")") {
+  match try_parse("s(\"bd*0\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for bd*0")
   }
@@ -1441,7 +1419,7 @@ test "parse step replicate with zero returns error" {
 
 ///|
 test "parse step slow with zero returns error" {
-  match @mini.parse("s(\"bd/0\")") {
+  match try_parse("s(\"bd/0\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for bd/0")
   }
@@ -1449,7 +1427,7 @@ test "parse step slow with zero returns error" {
 
 ///|
 test "parse step replicate missing number returns error" {
-  match @mini.parse("s(\"bd*\")") {
+  match try_parse("s(\"bd*\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for bd*")
   }
@@ -1458,17 +1436,13 @@ test "parse step replicate missing number returns error" {
 ///|
 test "parse degrade step bd? drops some events deterministically" {
   // 16-step pattern with `?` — expect strict subset, repeatable.
-  let pat = unwrap_ok(
-    @mini.parse(
-      "s(\"bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd\").fast(1)",
-    ),
+  let pat = @mini.parse(
+    "s(\"bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd\").fast(1)",
   )
   let kept_full = query_one_cycle(pat).length()
   inspect(kept_full, content="16")
-  let pat_q = unwrap_ok(
-    @mini.parse(
-      "s(\"bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd?\")",
-    ),
+  let pat_q = @mini.parse(
+    "s(\"bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd? bd?\")",
   )
   let kept_q = query_one_cycle(pat_q).length()
   // Strictly less than full, strictly more than zero
@@ -1480,7 +1454,7 @@ test "parse degrade step bd? drops some events deterministically" {
 ///|
 test "a slowed step inside a sequence keeps playing its later cycles" {
   // [64 67]/2 spans two cycles of its slot: 64 in even cycles, 67 in odd.
-  let pat = unwrap_ok(@mini.parse("note(\"60 [64 67]/2\")"))
+  let pat = @mini.parse("note(\"60 [64 67]/2\")")
   let notes = (cycle : Int32) => {
     pat
     .query(
@@ -1505,10 +1479,8 @@ test "a slowed step inside a sequence keeps playing its later cycles" {
 
 ///|
 test "parse degradeBy method chain" {
-  let pat = unwrap_ok(
-    @mini.parse(
-      "s(\"bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd\").degradeBy(0.5)",
-    ),
+  let pat = @mini.parse(
+    "s(\"bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd bd\").degradeBy(0.5)",
   )
   let kept = query_one_cycle(pat).length()
   inspect(kept < 16 && kept > 0, content="true")
@@ -1516,8 +1488,8 @@ test "parse degradeBy method chain" {
 
 ///|
 test "degradeBy drops the same events wherever the same expression is written" {
-  fn kept_hats(source : String) -> Array[@time.Rational] {
-    let pat = @mini.parse_snapshot(source).unwrap().pat()
+  fn kept_hats(source : String) -> Array[@time.Rational] raise {
+    let pat = @mini.parse_snapshot(source).pat()
     pat
     .query(
       @pattern.TimeSpan(
@@ -1548,7 +1520,6 @@ test "degradeBy drops the same events wherever the same expression is written" {
 test "each ? step of a notation drops independently" {
   let steps = Array::make(16, "bd?").join(" ")
   let kept = @mini.parse_snapshot("s(\"\{steps}\")")
-    .unwrap()
     .pat()
     .query(
       @pattern.TimeSpan(
@@ -1562,13 +1533,13 @@ test "each ? step of a notation drops independently" {
 
 ///|
 test "parse degradeBy(0.0) keeps everything" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd hh sd\").degradeBy(0.0)"))
+  let pat = @mini.parse("s(\"bd sd hh sd\").degradeBy(0.0)")
   inspect(query_one_cycle(pat).length(), content="4")
 }
 
 ///|
 test "parse every(2, fast(2)) doubles events on cycle 0" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd\").every(2, fast(2))"))
+  let pat = @mini.parse("s(\"bd sd\").every(2, fast(2))")
   let events = query_one_cycle(pat)
   // Cycle 0: every fires → fast(2) on the 2-element pattern → 4 events
   inspect(events.length(), content="4")
@@ -1576,7 +1547,7 @@ test "parse every(2, fast(2)) doubles events on cycle 0" {
 
 ///|
 test "parse every(2, rev) — cycle 0 timing reversed" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd hh\").every(2, rev)"))
+  let pat = @mini.parse("s(\"bd sd hh\").every(2, rev)")
   let events = query_one_cycle(pat)
   // rev mirrors timing, not array order. bd's slot under rev moves from
   // [0, 1/3) to [2/3, 1) on cycle 0.
@@ -1591,7 +1562,7 @@ test "parse every(2, rev) — cycle 0 timing reversed" {
 
 ///|
 test "parse every with unknown callback returns error" {
-  match @mini.parse("s(\"bd sd\").every(2, weird)") {
+  match try_parse("s(\"bd sd\").every(2, weird)") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for unknown every() callback")
   }
@@ -1599,7 +1570,7 @@ test "parse every with unknown callback returns error" {
 
 ///|
 test "parse every with non-positive n returns error" {
-  match @mini.parse("s(\"bd sd\").every(0, rev)") {
+  match try_parse("s(\"bd sd\").every(0, rev)") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for every(0, ...)")
   }
@@ -1607,7 +1578,7 @@ test "parse every with non-positive n returns error" {
 
 ///|
 test "parse every with non-integer n returns error (no silent truncation)" {
-  match @mini.parse("s(\"bd sd\").every(2.5, rev)") {
+  match try_parse("s(\"bd sd\").every(2.5, rev)") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for every(2.5, ...)")
   }
@@ -1615,7 +1586,7 @@ test "parse every with non-integer n returns error (no silent truncation)" {
 
 ///|
 test "parse every with non-integer callback arg returns error" {
-  match @mini.parse("s(\"bd sd\").every(2, fast(1.5))") {
+  match try_parse("s(\"bd sd\").every(2, fast(1.5))") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for every(2, fast(1.5))")
   }
@@ -1623,11 +1594,11 @@ test "parse every with non-integer callback arg returns error" {
 
 ///|
 test "direct fast and slow transforms preserve exact decimal factors" {
-  let fast = unwrap_ok(@mini.parse("note(\"60\").fast(1.5)"))
+  let fast = @mini.parse("note(\"60\").fast(1.5)")
   let fast_events = query_one_cycle(fast)
   assert_eq(fast_events.length(), 2)
   assert_eq(fast_events[1].whole.unwrap().begin, @time.Rational(2L, 3L))
-  let slow = unwrap_ok(@mini.parse("note(\"60\").slow(0.5)"))
+  let slow = @mini.parse("note(\"60\").slow(0.5)")
   let slow_events = query_one_cycle(slow)
   assert_eq(slow_events.length(), 2)
   assert_eq(slow_events[1].whole.unwrap().begin, @time.Rational(1L, 2L))
@@ -1635,7 +1606,7 @@ test "direct fast and slow transforms preserve exact decimal factors" {
 
 ///|
 test "notation projection retains nested source spans and postfix order" {
-  let projection = @mini.project_notation_nodes("note", "[60 64]*2/3?@2,~").unwrap()
+  let projection = @mini.project_notation_nodes("note", "[60 64]*2/3?@2,~")
   guard projection is Object(fields) &&
     fields.get("nodes") is Some(Array(nodes)) else {
     fail("expected notation source projection")
@@ -1672,15 +1643,16 @@ test "notation projection retains nested source spans and postfix order" {
 
 ///|
 test "invalid notation reports its content-relative source position" {
-  match @mini.project_notation_nodes("note", "60 😀") {
-    Err(message) => assert_true(message.contains("position 3"))
-    Ok(_) => fail("expected invalid token after astral character")
+  try @mini.project_notation_nodes("note", "60 😀") catch {
+    problem => assert_true(problem.to_string().contains("position 3"))
+  } noraise {
+    _ => fail("expected invalid token after astral character")
   }
 }
 
 ///|
 test "parse chained postfix bd*3*4 stacks replications" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd*3*4\")"))
+  let pat = @mini.parse("s(\"bd*3*4\")")
   let events = query_one_cycle(pat)
   // *3 then *4 → fast(3).fast(4) = 12 events in one slot
   inspect(events.length(), content="12")
@@ -1688,7 +1660,7 @@ test "parse chained postfix bd*3*4 stacks replications" {
 
 ///|
 test "parse euclid with negative rotation" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd(3,8,-1)\")"))
+  let pat = @mini.parse("s(\"bd(3,8,-1)\")")
   let events = query_one_cycle(pat)
   // Negative rotation should still produce 3 pulses (modulo wrap)
   inspect(events.length(), content="3")
@@ -1696,7 +1668,7 @@ test "parse euclid with negative rotation" {
 
 ///|
 test "parse with rev method" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd hh\").rev()"))
+  let pat = @mini.parse("s(\"bd sd hh\").rev()")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   // Reversed: hh, sd, bd
@@ -1710,7 +1682,7 @@ test "parse with rev method" {
 
 ///|
 test "parse jux(rev) produces 4 events from 2-element pattern" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd sd\").jux(rev)"))
+  let pat = @mini.parse("s(\"bd sd\").jux(rev)")
   let events = query_one_cycle(pat)
   // 2 events left + 2 events right = 4
   inspect(events.length(), content="4")
@@ -1718,9 +1690,10 @@ test "parse jux(rev) produces 4 events from 2-element pattern" {
 
 ///|
 test "parse jux(weird) errors with jux() in the message" {
-  match @mini.parse("s(\"bd\").jux(weird)") {
-    Err(msg) => {
+  match try_parse("s(\"bd\").jux(weird)") {
+    Err(problem) => {
       // Lock in error-message threading: must say jux(), not every()
+      let msg = problem.to_string()
       let has_jux = msg.contains("jux()")
       let has_every = msg.contains("every()")
       assert_true(has_jux)
@@ -1732,7 +1705,7 @@ test "parse jux(weird) errors with jux() in the message" {
 
 ///|
 test "parse note(60 64).jux(rev) parses (non-s primary)" {
-  let pat = unwrap_ok(@mini.parse("note(\"60 64\").jux(rev)"))
+  let pat = @mini.parse("note(\"60 64\").jux(rev)")
   let events = query_one_cycle(pat)
   // 2 events left + 2 events right = 4
   inspect(events.length(), content="4")
@@ -1740,7 +1713,7 @@ test "parse note(60 64).jux(rev) parses (non-s primary)" {
 
 ///|
 test "parse stack(s, note) combines drum + melodic primaries" {
-  let pat = unwrap_ok(@mini.parse("stack(s(\"bd\"), note(\"60\"))"))
+  let pat = @mini.parse("stack(s(\"bd\"), note(\"60\"))")
   let events = query_one_cycle(pat)
   // 1 sound event + 1 note event = 2
   inspect(events.length(), content="2")
@@ -1748,9 +1721,7 @@ test "parse stack(s, note) combines drum + melodic primaries" {
 
 ///|
 test "parse stack with method chain on result" {
-  let pat = unwrap_ok(
-    @mini.parse("stack(s(\"bd sd\"), note(\"60 64\")).fast(2)"),
-  )
+  let pat = @mini.parse("stack(s(\"bd sd\"), note(\"60 64\")).fast(2)")
   let events = query_one_cycle(pat)
   // (2 + 2) stacked = 4 events, fast(2) doubles = 8
   inspect(events.length(), content="8")
@@ -1758,7 +1729,7 @@ test "parse stack with method chain on result" {
 
 ///|
 test "parse stack with per-arg method chain" {
-  let pat = unwrap_ok(@mini.parse("stack(s(\"bd\").fast(2), note(\"60\"))"))
+  let pat = @mini.parse("stack(s(\"bd\").fast(2), note(\"60\"))")
   let events = query_one_cycle(pat)
   // bd.fast(2) = 2 events, note(60) = 1 event = 3
   inspect(events.length(), content="3")
@@ -1766,14 +1737,14 @@ test "parse stack with per-arg method chain" {
 
 ///|
 test "parse stack with single argument is a no-op" {
-  let pat = unwrap_ok(@mini.parse("stack(s(\"bd sd\"))"))
+  let pat = @mini.parse("stack(s(\"bd sd\"))")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
 }
 
 ///|
 test "parse stack tolerates whitespace around args" {
-  let pat = unwrap_ok(@mini.parse("stack( s(\"bd\") , note(\"60\") )"))
+  let pat = @mini.parse("stack( s(\"bd\") , note(\"60\") )")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
 }
@@ -1783,7 +1754,7 @@ test "parse Strudel-style dollar stack lines" {
   let input =
     #|$: s("bd")
     #|$: note("60")
-  let pat = unwrap_ok(@mini.parse(input))
+  let pat = @mini.parse(input)
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
 }
@@ -1793,14 +1764,14 @@ test "parse Strudel-style dollar stack lines with per-line methods" {
   let input =
     #|$: s("bd").fast(2)
     #|$: s("hh")
-  let pat = unwrap_ok(@mini.parse(input))
+  let pat = @mini.parse(input)
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
 }
 
 ///|
 test "parse Strudel-style dollar single line is a no-op stack" {
-  let pat = unwrap_ok(@mini.parse("$: s(\"bd sd\")"))
+  let pat = @mini.parse("$: s(\"bd sd\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="2")
 }
@@ -1810,7 +1781,7 @@ test "parse_doc lowers Strudel-style dollar stack lines" {
   let input =
     #|$: s("bd")
     #|$: note("60")
-  let snapshot = unwrap_mini_snapshot(@mini.parse_snapshot(input))
+  let snapshot = @mini.parse_snapshot(input)
   let events = snapshot.query(
     @pattern.TimeSpan(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
@@ -1827,7 +1798,7 @@ test "Draft accepts dollar stack lines with independent exact origins" {
   let events = draft_snapshot(draft).query(draft_arc())
   assert_named_events(
     events.map(e => e.event()),
-    query_one_cycle(unwrap_ok(@mini.parse("stack(s(\"bd\"),s(\"hh\"))"))),
+    query_one_cycle(@mini.parse("stack(s(\"bd\"),s(\"hh\"))")),
   )
   assert_true(events[0].origin().atom() != events[1].origin().atom())
 }
@@ -1846,21 +1817,21 @@ test "dollar stack blocks continue across lines and comments until a line starts
     #|  2)
   let one_line = "$: note(\"C2\").lpf(1800) + s(\"bd\")\n$: s(\"sd\").fast(2)"
   inspect(
-    unwrap_mini_snapshot(@mini.parse_snapshot(input)).root().value(),
-    content=unwrap_mini_snapshot(@mini.parse_snapshot(one_line)).root().value(),
+    @mini.parse_snapshot(input).root().value(),
+    content=@mini.parse_snapshot(one_line).root().value(),
   )
   let draft = @mini.Draft(input)
   let events = draft_snapshot(draft).query(draft_arc())
   assert_named_events(
     events.map(e => e.event()),
-    query_one_cycle(unwrap_ok(@mini.parse(one_line))),
+    query_one_cycle(@mini.parse(one_line)),
   )
 }
 
 ///|
 test "parse Strudel-style dollar stack rejects same-line layers and empty dollar blocks" {
   for input in ["$: s(\"bd\") $: s(\"hh\")", "$: // empty\n$: s(\"hh\")"] {
-    match @mini.parse(input) {
+    match try_parse(input) {
       Err(_) => ()
       Ok(_) => fail("expected Err for \{input}")
     }
@@ -1869,7 +1840,7 @@ test "parse Strudel-style dollar stack rejects same-line layers and empty dollar
 
 ///|
 test "parse stack() with no args returns error" {
-  match @mini.parse("stack()") {
+  match try_parse("stack()") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for stack() with no args")
   }
@@ -1877,7 +1848,7 @@ test "parse stack() with no args returns error" {
 
 ///|
 test "parse stack with missing close paren returns error" {
-  match @mini.parse("stack(s(\"bd\"), note(\"60\")") {
+  match try_parse("stack(s(\"bd\"), note(\"60\")") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for unclosed stack(")
   }
@@ -1885,9 +1856,7 @@ test "parse stack with missing close paren returns error" {
 
 ///|
 test "parse nested stack(stack(...), ...) recurses through parse_expr" {
-  let pat = unwrap_ok(
-    @mini.parse("stack(stack(s(\"bd\"), note(\"60\")), s(\"sd\"))"),
-  )
+  let pat = @mini.parse("stack(stack(s(\"bd\"), note(\"60\")), s(\"sd\"))")
   let events = query_one_cycle(pat)
   // Inner stack: 1 sound (bd) + 1 note = 2 events.
   // Outer stack adds s("sd") = 1 sound. Total 3 events.
@@ -1900,7 +1869,7 @@ test "parse stack with trailing comma returns error" {
   // fails to find a primary. Locks current behavior — if the diagnostic
   // is ever improved (e.g. "expected expression after ','"), update this
   // test to assert the new message.
-  match @mini.parse("stack(s(\"bd\"),)") {
+  match try_parse("stack(s(\"bd\"),)") {
     Err(_) => () // expected
     Ok(_) => fail("expected Err for stack with trailing comma")
   }
@@ -1908,7 +1877,7 @@ test "parse stack with trailing comma returns error" {
 
 ///|
 test "chord(C) parses C major as 3 stacked notes" {
-  let pat = unwrap_ok(@mini.parse("chord(\"C\")"))
+  let pat = @mini.parse("chord(\"C\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
@@ -1919,7 +1888,7 @@ test "chord(C) parses C major as 3 stacked notes" {
 
 ///|
 test "chord(Dm G7) sequences two chords" {
-  let pat = unwrap_ok(@mini.parse("chord(\"Dm G7\")"))
+  let pat = @mini.parse("chord(\"Dm G7\")")
   let events = query_one_cycle(pat)
   // Dm = 3 notes, G7 = 4 notes = 7 total (sequenced)
   inspect(events.length(), content="7")
@@ -1927,7 +1896,7 @@ test "chord(Dm G7) sequences two chords" {
 
 ///|
 test "chord with unknown name returns error" {
-  match @mini.parse("chord(\"X\")") {
+  match try_parse("chord(\"X\")") {
     Err(_) => ()
     Ok(_) => fail("expected Err for unknown chord")
   }
@@ -1935,7 +1904,7 @@ test "chord with unknown name returns error" {
 
 ///|
 test "note notation rejects adjacent note names without separator" {
-  match @mini.parse("note(\"C4E4\")") {
+  match try_parse("note(\"C4E4\")") {
     Err(_) => ()
     Ok(_) => fail("expected Err for adjacent note names without separator")
   }
@@ -1943,7 +1912,7 @@ test "note notation rejects adjacent note names without separator" {
 
 ///|
 test "note notation rejects numeric note followed by letters without separator" {
-  match @mini.parse("note(\"60abc\")") {
+  match try_parse("note(\"60abc\")") {
     Err(_) => ()
     Ok(_) =>
       fail("expected Err for adjacent number and letters without separator")
@@ -1952,7 +1921,7 @@ test "note notation rejects numeric note followed by letters without separator" 
 
 ///|
 test "parse_doc rejects adjacent note names without separator" {
-  match @mini.parse_doc("note(\"C4E4\")") {
+  match try_parse_doc("note(\"C4E4\")") {
     Err(_) => ()
     Ok(_) => fail("expected Err for adjacent note names without separator")
   }
@@ -1960,7 +1929,7 @@ test "parse_doc rejects adjacent note names without separator" {
 
 ///|
 test "note(C4 E4 G4) parses note names into MIDI numbers" {
-  let pat = unwrap_ok(@mini.parse("note(\"C4 E4 G4\")"))
+  let pat = @mini.parse("note(\"C4 E4 G4\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   assert_eq(pitch_of(events[0].value), Some(60.0))
@@ -1970,7 +1939,7 @@ test "note(C4 E4 G4) parses note names into MIDI numbers" {
 
 ///|
 test "note(C D E F G) defaults octave to 4" {
-  let pat = unwrap_ok(@mini.parse("note(\"C D E F G\")"))
+  let pat = @mini.parse("note(\"C D E F G\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="5")
   @debug.assert_eq(pitch_of(events[0].value), Some(60.0))
@@ -1982,7 +1951,7 @@ test "note(C D E F G) defaults octave to 4" {
 
 ///|
 test "note(C-1) parses negative octave note name" {
-  let pat = unwrap_ok(@mini.parse("note(\"C-1\")"))
+  let pat = @mini.parse("note(\"C-1\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   @debug.assert_eq(pitch_of(events[0].value), Some(0.0))
@@ -1990,24 +1959,24 @@ test "note(C-1) parses negative octave note name" {
 
 ///|
 test "parse_doc note(C-1) preserves full negative octave token" {
-  let doc = unwrap_doc(@mini.parse_doc("note(\"C-1\")"))
+  let doc = @mini.parse_doc("note(\"C-1\")")
   assert_true(doc.contains_node(pid("mini:note:C-1:0")))
 }
 
 ///|
 test "note(...) enforces MIDI 0-127 range for note names" {
-  let top = unwrap_ok(@mini.parse("note(\"G9\")"))
+  let top = @mini.parse("note(\"G9\")")
   let events = query_one_cycle(top)
   inspect(events.length(), content="1")
   @debug.assert_eq(pitch_of(events[0].value), Some(127.0))
   for name in ["C10", "C-2", "C99", "B#9", "G#9", "Cb-1"] {
-    assert_true(@mini.parse("note(\"\{name}\")") is Err(_))
+    assert_true(try_parse("note(\"\{name}\")") is Err(_))
   }
 }
 
 ///|
 test "note(name).jux(rev) works with note names" {
-  let pat = unwrap_ok(@mini.parse("note(\"C4 E4\").jux(rev)"))
+  let pat = @mini.parse("note(\"C4 E4\").jux(rev)")
   let events = query_one_cycle(pat)
   // 2 events left + 2 events right = 4
   inspect(events.length(), content="4")
@@ -2015,7 +1984,7 @@ test "note(name).jux(rev) works with note names" {
 
 ///|
 test "stack(chord, s) combines chord and drum primaries" {
-  let pat = unwrap_ok(@mini.parse("stack(chord(\"C\"), s(\"bd\"))"))
+  let pat = @mini.parse("stack(chord(\"C\"), s(\"bd\"))")
   let events = query_one_cycle(pat)
   // 3 chord notes + 1 drum = 4
   inspect(events.length(), content="4")
@@ -2023,7 +1992,7 @@ test "stack(chord, s) combines chord and drum primaries" {
 
 ///|
 test "chord method chain .gain(0.5).pan(-0.5)" {
-  let pat = unwrap_ok(@mini.parse("chord(\"C\").gain(0.5).pan(-0.5)"))
+  let pat = @mini.parse("chord(\"C\").gain(0.5).pan(-0.5)")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   for event in events {
@@ -2034,7 +2003,7 @@ test "chord method chain .gain(0.5).pan(-0.5)" {
 
 ///|
 test "note(F#3) parses single note with sharp" {
-  let pat = unwrap_ok(@mini.parse("note(\"F#3\")"))
+  let pat = @mini.parse("note(\"F#3\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   @debug.assert_eq(pitch_of(events[0].value), Some(54.0))
@@ -2042,7 +2011,7 @@ test "note(F#3) parses single note with sharp" {
 
 ///|
 test "note(C#4 Bb3 D#5) parses various accidentals" {
-  let pat = unwrap_ok(@mini.parse("note(\"C#4 Bb3 D#5\")"))
+  let pat = @mini.parse("note(\"C#4 Bb3 D#5\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
@@ -2053,7 +2022,7 @@ test "note(C#4 Bb3 D#5) parses various accidentals" {
 
 ///|
 test "note notation rejects mixed accidentals" {
-  match @mini.parse("note(\"C#b Cb# C#b4\")") {
+  match try_parse("note(\"C#b Cb# C#b4\")") {
     Err(_) => ()
     Ok(_) => fail("expected Err for mixed accidentals")
   }
@@ -2061,7 +2030,7 @@ test "note notation rejects mixed accidentals" {
 
 ///|
 test "parse_doc rejects mixed accidentals" {
-  match @mini.parse_doc("note(\"C#b\")") {
+  match try_parse_doc("note(\"C#b\")") {
     Err(_) => ()
     Ok(_) => fail("expected Err for mixed accidentals")
   }
@@ -2069,7 +2038,7 @@ test "parse_doc rejects mixed accidentals" {
 
 ///|
 test "note(C#4) parses note with sharp and octave" {
-  let pat = unwrap_ok(@mini.parse("note(\"C#4\")"))
+  let pat = @mini.parse("note(\"C#4\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   @debug.assert_eq(pitch_of(events[0].value), Some(61.0))
@@ -2077,7 +2046,7 @@ test "note(C#4) parses note with sharp and octave" {
 
 ///|
 test "chord(C#) parses C-sharp major" {
-  let pat = unwrap_ok(@mini.parse("chord(\"C#\")"))
+  let pat = @mini.parse("chord(\"C#\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
@@ -2088,7 +2057,7 @@ test "chord(C#) parses C-sharp major" {
 
 ///|
 test "chord(F#m7) parses F-sharp minor 7" {
-  let pat = unwrap_ok(@mini.parse("chord(\"F#m7\")"))
+  let pat = @mini.parse("chord(\"F#m7\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="4")
   let notes = events.map(ev => pitch_of(ev.value))
@@ -2100,7 +2069,7 @@ test "chord(F#m7) parses F-sharp minor 7" {
 
 ///|
 test "chord(Bb) parses B-flat major" {
-  let pat = unwrap_ok(@mini.parse("chord(\"Bb\")"))
+  let pat = @mini.parse("chord(\"Bb\")")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="3")
   let notes = events.map(ev => pitch_of(ev.value))
@@ -2111,7 +2080,7 @@ test "chord(Bb) parses B-flat major" {
 
 ///|
 test "chord(C) produces same events each cycle" {
-  let pat = unwrap_ok(@mini.parse("chord(\"C\")"))
+  let pat = @mini.parse("chord(\"C\")")
   let arc1 = @pattern.TimeSpan(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
@@ -2137,8 +2106,8 @@ test "chord(C) produces same events each cycle" {
 
 ///|
 test "chord(C) and note(60 64 67) produce identical events" {
-  let pat1 = unwrap_ok(@mini.parse("chord(\"C\")"))
-  let pat2 = unwrap_ok(@mini.parse("note(\"60 64 67\")"))
+  let pat1 = @mini.parse("chord(\"C\")")
+  let pat2 = @mini.parse("note(\"60 64 67\")")
   let arc = @pattern.TimeSpan(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
@@ -2158,9 +2127,7 @@ test "chord(C) and note(60 64 67) produce identical events" {
 
 ///|
 test "explicit chord notation compiles with named chords weights repeats and rests" {
-  let events = query_one_cycle(
-    unwrap_ok(@mini.parse("chord(\"[C {60,63,68}@2]*2 ~\")")),
-  )
+  let events = query_one_cycle(@mini.parse("chord(\"[C {60,63,68}@2]*2 ~\")"))
   assert_true(events.map(event => pitch_of(event.value)).contains(Some(60.0)))
   assert_true(events.map(event => pitch_of(event.value)).contains(Some(63.0)))
   assert_true(events.map(event => pitch_of(event.value)).contains(Some(68.0)))
@@ -2173,7 +2140,7 @@ test "malformed explicit chord notation is rejected" {
     atom in [
       "{}", "{60,}", "{60,,63}", "{60, 63}", "{60,60}", "{63,60}", "{128}", "{60",
     ] {
-    assert_true(@mini.parse("chord(\"" + atom + "\")") is Err(_))
+    assert_true(try_parse("chord(\"" + atom + "\")") is Err(_))
   }
 }
 
@@ -2195,23 +2162,19 @@ fn sound_names(events : Array[@pattern.Event[@score.ScoreEvent]]) -> String {
 test ".s chooses each note's instrument at its onset" {
   inspect(
     sound_names(
-      query_one_cycle(
-        unwrap_ok(@mini.parse("note(\"60 62 64 65\").s(\"bass pad\")")),
-      ),
+      query_one_cycle(@mini.parse("note(\"60 62 64 65\").s(\"bass pad\")")),
     ),
     content="bass:60 bass:62 pad:64 pad:65",
   )
   inspect(
-    sound_names(query_one_cycle(unwrap_ok(@mini.parse("note(\"60\")")))),
+    sound_names(query_one_cycle(@mini.parse("note(\"60\")"))),
     content="triangle:60",
   )
   // The outer `.s` wins; drums beside chosen notes keep their hits.
   inspect(
     sound_names(
       query_one_cycle(
-        unwrap_ok(
-          @mini.parse("stack(s(\"bd\"), note(\"60\").s(\"bass\").s(\"pad\"))"),
-        ),
+        @mini.parse("stack(s(\"bd\"), note(\"60\").s(\"bass\").s(\"pad\"))"),
       ),
     ),
     content="bd pad:60",
@@ -2221,39 +2184,31 @@ test ".s chooses each note's instrument at its onset" {
 ///|
 test "s plays drums and samples at the sample's root; .s plays notes on samples" {
   inspect(
-    sound_names(query_one_cycle(unwrap_ok(@mini.parse("s(\"bd ping burst\")")))),
+    sound_names(query_one_cycle(@mini.parse("s(\"bd ping burst\")"))),
     content="bd ping:69 burst:60",
   )
   // A sample plays each note's pitch; the outer `.s` still wins.
   inspect(
     sound_names(
-      query_one_cycle(
-        unwrap_ok(@mini.parse("note(\"60 72\").s(\"ping bass\")")),
-      ),
+      query_one_cycle(@mini.parse("note(\"60 72\").s(\"ping bass\")")),
     ),
     content="ping:60 bass:72",
   )
   inspect(
     sound_names(
-      query_one_cycle(
-        unwrap_ok(@mini.parse("note(\"48\").s(\"pad\").s(\"ping\")")),
-      ),
+      query_one_cycle(@mini.parse("note(\"48\").s(\"pad\").s(\"ping\")")),
     ),
     content="ping:48",
   )
   // Recorded sample names hold an underscore and end in a digit.
   inspect(
     sound_names(
-      query_one_cycle(
-        unwrap_ok(@mini.parse("s(\"piano_c2 mbira_fs5 kalimba_cs5\")")),
-      ),
+      query_one_cycle(@mini.parse("s(\"piano_c2 mbira_fs5 kalimba_cs5\")")),
     ),
     content="piano_c2:36 mbira_fs5:78 kalimba_cs5:73",
   )
   inspect(
-    sound_names(
-      query_one_cycle(unwrap_ok(@mini.parse("note(\"62\").s(\"upright_a4\")"))),
-    ),
+    sound_names(query_one_cycle(@mini.parse("note(\"62\").s(\"upright_a4\")"))),
     content="upright_a4:62",
   )
 }
@@ -2280,8 +2235,8 @@ test ".s names instruments of notes only" {
         "let beat = stack(s(\"bd\"), note(\"60\")); beat.s(\"bass\")", "position 47: .s(\"...\") chooses the instrument of notes, and drums have none",
       ),
     ] {
-    match @mini.parse(case.0) {
-      Err(message) => assert_eq(message, case.1)
+    match try_parse(case.0) {
+      Err(problem) => assert_eq(problem.to_string(), case.1)
       Ok(_) => fail("expected \{case.0} to be refused")
     }
   }
@@ -2720,8 +2675,7 @@ test "degrade seeds follow nested content and stay fixed" {
     "note(\"60 [62 64]? 65(3,8)?\").every(2, fast(2)).gain(\"0.2 0.4\").degradeBy(0.3)",
   ]
   let kept = sources.map(source => {
-    @mini.parse(source)
-    .unwrap()
+    (@mini.parse(source) catch { e => abort(e.to_string()) })
     .query(
       @pattern.TimeSpan(
         @time.Rational::from_int(0),
@@ -2748,12 +2702,12 @@ test "documents of deeply shared bindings build without copying them" {
   for i in 1..<=24 {
     defs.push("let a\{i} = a\{i - 1} + a\{i - 1}.fast(2)")
   }
-  assert_true(@mini.parse_doc(defs.join("; ") + "; a24") is Ok(_))
+  assert_true(try_parse_doc(defs.join("; ") + "; a24") is Ok(_))
 }
 
 ///|
 test "parse delay method adds a shared stereo delay send" {
-  let pat = unwrap_ok(@mini.parse("s(\"bd\").delay(0.625)"))
+  let pat = @mini.parse("s(\"bd\").delay(0.625)")
   let events = query_one_cycle(pat)
   inspect(events.length(), content="1")
   assert_true(drum_of(events[0].value) == Some("bd"))
@@ -2766,10 +2720,12 @@ test "parse delay method adds a shared stereo delay send" {
 ///|
 test "delay send must stay between zero and one" {
   for source in ["s(\"bd\").delay(-0.01)", "s(\"bd\").delay(1.01)"] {
-    match @mini.parse(source) {
+    match try_parse(source) {
       Ok(_) => abort("expected invalid delay send to fail")
-      Err(message) =>
-        assert_true(message.contains("delay() expects a send between 0 and 1"))
+      Err(problem) =>
+        assert_true(
+          problem.to_string().contains("delay() expects a send between 0 and 1"),
+        )
     }
   }
 }
@@ -2781,11 +2737,11 @@ test "delay send accepts constants, patterns, and signals in range, and rejects 
       "note(\"C4 E4\").delay(\"0.2 0.6\")", "chord(\"Am G\").s(\"pluck\").delay(sine.range(0, 0.5))",
       "s(\"bd sd\").room(0.3).delay(0.4)",
     ] {
-    assert_true(@mini.parse(source) is Ok(_), msg=source)
+    assert_true(try_parse(source) is Ok(_), msg=source)
   }
-  let one = query_one_cycle(unwrap_ok(@mini.parse("note(\"C4\").delay(0.4)")))
+  let one = query_one_cycle(@mini.parse("note(\"C4\").delay(0.4)"))
   assert_eq(one[0].value.controls.get(Delay), Some(0.4))
-  assert_true(@mini.parse("note(\"C4\").delay(0.4, 0.5)") is Err(_))
+  assert_true(try_parse("note(\"C4\").delay(0.4, 0.5)") is Err(_))
 }
 
 ///|
