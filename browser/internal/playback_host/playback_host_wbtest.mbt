@@ -17,6 +17,7 @@ fn test_drum(
       attack=0.0005,
       decay=0.06,
       release=0.04,
+      lpf_hz=8000.0,
     )
   })
 }
@@ -207,7 +208,7 @@ test "live edits preserve the sounding envelope" {
 }
 
 ///|
-test "envelope controls on a mixed stack leave drum voices unchanged" {
+test "envelope controls on a mixed stack shape drum voices too" {
   fn render(text : String) -> Array[Double] raise {
     assert_true(init_scheduler_graph_for_test())
     assert_eq(submit_for_test(text), 0)
@@ -224,14 +225,14 @@ test "envelope controls on a mixed stack leave drum voices unchanged" {
 
   let drums = render("s(\"bd\").slow(8)")
   assert_true(drums.any(fn(sample) { sample.abs() > 0.01 }))
-  assert_eq(render("s(\"bd\").slow(8).hold(0)"), drums)
-  assert_eq(render("s(\"bd\").slow(8).hold(3)"), drums)
+  assert_not_eq(render("s(\"bd\").slow(8).hold(0)"), drums)
+  assert_not_eq(render("s(\"bd\").slow(8).attack(0.05)"), drums)
   assert_eq(
     render(
       "stack(note(\"60\"), s(\"bd\")).attack(0.01).hold(0.02).release(0.03)",
     ),
     render(
-      "stack(note(\"60\").attack(0.01).hold(0.02).release(0.03), s(\"bd\"))",
+      "stack(note(\"60\").attack(0.01).hold(0.02).release(0.03), s(\"bd\").attack(0.01).hold(0.02).release(0.03))",
     ),
   )
 }
