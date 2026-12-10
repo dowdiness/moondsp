@@ -83,6 +83,12 @@ pub suberror DspValueError {
   InvalidPulseWidth(Double)
   ChannelLengthMismatch(Int32, Int32)
   InvalidDelayTime(Double)
+  InvalidDrive(Double)
+  InvalidCompression(Double)
+  InvalidThresholdDb(Double)
+  InvalidCompressorRatio(Double)
+  InvalidMakeupGainDb(Double)
+  InvalidDynamicsTime(Double)
 }
 pub impl Show for DspValueError
 
@@ -275,6 +281,30 @@ pub struct FrequencyRatio {
 }
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
 pub fn FrequencyRatio::or_abort(Double) -> Self
+
+pub struct MasterDynamics {
+  // private fields
+}
+pub fn MasterDynamics::MasterDynamics(SampleRate, config? : MasterDynamicsConfig) -> Self
+pub fn MasterDynamics::config(Self) -> MasterDynamicsConfig
+pub fn MasterDynamics::configure(Self, MasterDynamicsConfig) -> Unit
+pub fn MasterDynamics::process(Self, DspContext, StereoBuffer) -> Unit
+pub fn MasterDynamics::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub struct MasterDynamicsConfig {
+  // private fields
+}
+pub fn MasterDynamicsConfig::MasterDynamicsConfig(drive? : Double, threshold_db? : Double, ratio? : Double, attack? : Double, release? : Double, makeup_gain_db? : Double) -> Self raise DspValueError
+pub fn MasterDynamicsConfig::attack(Self) -> Double
+pub fn MasterDynamicsConfig::default() -> Self
+pub fn MasterDynamicsConfig::drive(Self) -> Double
+pub fn MasterDynamicsConfig::glue(drive? : Double, compression? : Double) -> Self raise DspValueError
+pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
+pub fn MasterDynamicsConfig::makeup_gain_db(Self) -> Double
+pub fn MasterDynamicsConfig::ratio(Self) -> Double
+pub fn MasterDynamicsConfig::release(Self) -> Double
+pub fn MasterDynamicsConfig::threshold_db(Self) -> Double
 
 pub struct Noise {
   // private fields

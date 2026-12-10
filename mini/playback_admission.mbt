@@ -270,6 +270,7 @@ fn PlaySource::admit(
       material,
       bpm: self.bpm(),
       delay: self.delay(),
+      master: self.master(),
       window,
       outline: self.outline,
       solo_sources: self.solo_sources,

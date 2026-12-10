@@ -66,10 +66,48 @@ pub fn DelayConfig::damping(self : DelayConfig) -> Double {
 }
 
 ///|
+/// Default master bus soft-clipper drive when a score declares no `master(...)`.
+pub const DEFAULT_MASTER_DRIVE : Double = 0.0
+
+///|
+/// Default master bus compressor amount when a score declares no `master(...)`.
+pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
+
+///|
+/// Master bus dynamics configuration for a score (`drive` and `compression` in `0..1`).
+/// The default (`0.0, 0.0`) is transparent and leaves dry + wet output untouched.
+#derive(Eq, Debug)
+pub struct MasterConfig {
+  priv drive : Double
+  priv compression : Double
+}
+
+///|
+pub fn MasterConfig::default() -> MasterConfig {
+  { drive: DEFAULT_MASTER_DRIVE, compression: DEFAULT_MASTER_COMPRESSION, }
+}
+
+///|
+pub fn MasterConfig::drive(self : MasterConfig) -> Double {
+  self.drive
+}
+
+///|
+pub fn MasterConfig::compression(self : MasterConfig) -> Double {
+  self.compression
+}
+
+///|
+pub fn MasterConfig::is_transparent(self : MasterConfig) -> Bool {
+  self.drive == 0.0 && self.compression == 0.0
+}
+
+///|
 priv struct PlaySource {
   body : PlayBody
   bpm : Double
   delay : DelayConfig
+  master : MasterConfig
   outline : Array[PartOutline]
   solo_sources : SoloSources?
   warnings : Array[SourceWarning]
@@ -89,6 +127,11 @@ fn PlaySource::bpm(self : PlaySource) -> Double {
 ///|
 fn PlaySource::delay(self : PlaySource) -> DelayConfig {
   self.delay
+}
+
+///|
+fn PlaySource::master(self : PlaySource) -> MasterConfig {
+  self.master
 }
 
 ///|
@@ -185,6 +228,53 @@ fn Parser::parse_delay_statement(
 }
 
 ///|
+/// The `master(drive[, compression])` arguments written at `start`, read from after
+/// `(` through `)`.
+fn Parser::parse_master_args(
+  self : Parser,
+  start : Int32,
+) -> MasterConfig raise SourceProblem {
+  let open_at = self.pos - 1
+  self.skip_whitespace()
+  let drive = self.read_number()
+  self.skip_whitespace()
+  let mut compression = DEFAULT_MASTER_COMPRESSION
+  if !self.at_end() && self.input[self.pos] == ',' {
+    self.pos += 1
+    self.skip_whitespace()
+    compression = self.read_number()
+    self.skip_whitespace()
+  }
+  self.expect_close_paren(open_at)
+  guard drive >= 0.0 && drive <= 1.0 else {
+    raise Mistake(
+      start,
+      "master() requires drive between 0 and 1, got \{drive}",
+    )
+  }
+  guard compression >= 0.0 && compression <= 1.0 else {
+    raise Mistake(
+      start,
+      "master() requires compression between 0 and 1, got \{compression}",
+    )
+  }
+  { drive, compression, }
+}
+
+///|
+/// The master bus dynamics configuration of the `master(` statement written at
+/// `start`, read from after its `(` through its `;`.
+fn Parser::parse_master_statement(
+  self : Parser,
+  start : Int32,
+) -> MasterConfig raise SourceProblem {
+  let config = self.parse_master_args(start)
+  self.skip_whitespace()
+  self.expect_char(';')
+  config
+}
+
+///|
 /// Parse one source, optionally tracking its source origins. Bindings use the existing
 /// mini parser and are resolved before dispatching the body by its leading
 /// token (`song(` versus an ordinary pattern expression); no parser fallback
@@ -210,9 +300,10 @@ fn parse_source(
   }
   let parser = Parser(input, solo_sources?)
   let builder = MiniDocBuilder(origins~)
-  // A top-level `bpm(...)` and `delay(...)` and where each was written.
+  // Top-level `bpm(...)`, `delay(...)`, and `master(...)` declarations.
   let mut authored_bpm : (Int32, Double)? = None
   let mut authored_delay : (Int32, DelayConfig)? = None
+  let mut authored_master : (Int32, MasterConfig)? = None
   // Where `song(` opens the body, when it does.
   let song_at : Int32? = while true {
     parser.parse_bindings(builder)
@@ -230,6 +321,12 @@ fn parse_source(
           raise Mistake(at, "duplicate delay(...)")
         }
         authored_delay = Some((at, parser.parse_delay_statement(at)))
+      }
+      Some(Master) => {
+        guard authored_master is None else {
+          raise Mistake(at, "duplicate master(...)")
+        }
+        authored_master = Some((at, parser.parse_master_statement(at)))
       }
       None =>
         break match parser.read_call(Arrangement::parse) {
@@ -251,6 +348,9 @@ fn parse_source(
       delay: authored_delay
       .map(declared => declared.1)
       .unwrap_or(DelayConfig::default()),
+      master: authored_master
+      .map(declared => declared.1)
+      .unwrap_or(MasterConfig::default()),
       outline: parsed.outline,
       solo_sources,
       warnings: parser.warnings,
@@ -265,6 +365,9 @@ fn parse_source(
       delay: authored_delay
       .map(declared => declared.1)
       .unwrap_or(DelayConfig::default()),
+      master: authored_master
+      .map(declared => declared.1)
+      .unwrap_or(MasterConfig::default()),
       outline: [],
       solo_sources,
       warnings: parser.warnings,

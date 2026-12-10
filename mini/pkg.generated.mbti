@@ -24,6 +24,10 @@ pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
 
 pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
 
+pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
+
+pub const DEFAULT_MASTER_DRIVE : Double = 0.0
+
 pub fn capture_pattern(String, @pattern.QueryWindow) -> PatternSlice raise CaptureError
 
 pub fn methods_after(String) -> Array[Call]
@@ -200,6 +204,15 @@ pub struct Instruments {
 }
 pub impl @json.ToJson for Instruments
 
+#derive(Eq, @debug.Debug)
+pub struct MasterConfig {
+  // private fields
+}
+pub fn MasterConfig::compression(Self) -> Double
+pub fn MasterConfig::default() -> Self
+pub fn MasterConfig::drive(Self) -> Double
+pub fn MasterConfig::is_transparent(Self) -> Bool
+
 pub struct MiniDocBuilder {
   // private fields
 }
@@ -256,6 +269,7 @@ pub(all) struct PartOutline {
 pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
+  master : MasterConfig
   onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
@@ -264,6 +278,7 @@ pub struct Playable {
 }
 pub fn Playable::bpm(Self) -> Double
 pub fn Playable::delay(Self) -> DelayConfig
+pub fn Playable::master(Self) -> MasterConfig
 pub fn Playable::material(Self) -> AdmittedMaterial
 pub fn Playable::outline(Self) -> Array[PartOutline]
 pub fn Playable::solos(Self) -> Array[Solo]

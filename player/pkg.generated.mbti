@@ -161,6 +161,7 @@ pub fn Score::delay(Self) -> @mini.DelayConfig
 pub fn Score::end(Self) -> @time.Rational?
 pub fn Score::from_mini(@mini.Playable) -> Self raise @transport.TempoOutOfRange
 pub fn Score::kind(Self) -> ScoreKind
+pub fn Score::master(Self) -> @mini.MasterConfig
 pub fn[O : @scheduler.PlaybackOrigin] Score::pattern(@pattern.LoopingPattern[@score.ScoreEvent, O], tempo~ : @transport.Tempo) -> Self
 pub fn[C : @scheduler.PlaybackSongContent] Score::song(@song.Song[C], tempo~ : @transport.Tempo, repeat? : Bool) -> Self
 pub fn Score::tempo(Self) -> @transport.Tempo

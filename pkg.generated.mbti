@@ -119,6 +119,10 @@ pub using @graph {type LivePatchEditError}
 
 pub using @graph {type LivePatchError}
 
+pub using @dsp {type MasterDynamics}
+
+pub using @dsp {type MasterDynamicsConfig}
+
 pub using @engine {type MountedPatch}
 
 pub using @graph {type Node}

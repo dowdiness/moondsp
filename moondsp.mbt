@@ -43,6 +43,8 @@ pub using @dsp {
   type StereoReverb,
   type StereoDelay,
   type StereoDelayConfig,
+  type MasterDynamics,
+  type MasterDynamicsConfig,
   type Bpm,
   type ParamSmoother,
   type SmoothingTime,

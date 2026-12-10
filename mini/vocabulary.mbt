@@ -8,11 +8,12 @@
 priv enum Declaration {
   Bpm
   Delay
+  Master
 }
 
 ///|
 fn Declaration::all() -> Array[Declaration] {
-  [Bpm, Delay]
+  [Bpm, Delay, Master]
 }
 
 ///|
@@ -20,6 +21,7 @@ fn Declaration::name(self : Declaration) -> String {
   match self {
     Bpm => "bpm"
     Delay => "delay"
+    Master => "master"
   }
 }
 
@@ -681,6 +683,12 @@ fn Declaration::signature(self : Declaration) -> Signature {
           argument("feedback", Number),
           argument("damping", Number),
         ],
+      )
+    Master =>
+      signature(
+        "master bus soft-clipper drive and bus compressor glue (0..1; default off)",
+        required=[argument("drive", Number)],
+        optional=[argument("compression", Number)],
       )
   }
 }

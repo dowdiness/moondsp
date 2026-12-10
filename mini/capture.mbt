@@ -10,6 +10,7 @@ const CAPTURE_WORK_LIMIT : Double = 65536.0
 pub struct PatternSlice {
   bpm : Double
   delay : DelayConfig
+  master : MasterConfig
   onsets : Array[(@time.Rational, @sound.Sound, @pattern.Controls)]
 }
 
@@ -66,5 +67,5 @@ pub fn capture_pattern(
       onsets,
     )
   }
-  { bpm: source.bpm(), delay: source.delay(), onsets, }
+  { bpm: source.bpm(), delay: source.delay(), master: source.master(), onsets, }
 }

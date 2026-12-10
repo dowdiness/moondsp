@@ -488,6 +488,17 @@ fn recognize_mini_source(input : String) -> SourceRecognition {
             parser.pos = boundary + 1
             continue
           }
+          Some(Master) => {
+            try parser.parse_master_statement(start) catch {
+              _ => ()
+            } noraise {
+              _ => ()
+            }
+            scope_opaque = scope_opaque || hides_declaration
+            guard boundary < input.length() else { break }
+            parser.pos = boundary + 1
+            continue
+          }
           None => ()
         }
         if parser.read_call(Arrangement::parse) is Some(Song) {
