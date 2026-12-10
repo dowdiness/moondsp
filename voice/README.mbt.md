@@ -26,7 +26,7 @@ compiled DSP graph execution:
 
 - **Upstream consumers**: [`scheduler/`](../scheduler/) routes pattern note
   events to voice slots and reads each note's gate duration from the
-  `StartedNote` that `VoicePool::note_on` fills;
+  `StartedNote` that `VoicePool::start_note` fills;
   [`clap_engine/`](../clap_engine/) uses `VoicePool` for polyphonic native synthesis.
 - **Downstream dependencies**: [`graph/`](../graph/) provides the compiled
   synth templates and runtime controls; [`dsp/`](../dsp/) performs sample-level
@@ -217,7 +217,7 @@ recent call.
 
 ## Gate timing
 
-`note_on` also resolves a note's gate into its `StartedNote`.
+`start_note` also resolves a note's gate into its `StartedNote`.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.

@@ -256,11 +256,11 @@ browser proof.
 arbitrary control maps need open extensibility.
 
 Implemented:
-- `VoicePool` managing 32+ mono `Dsp` instances with stereo mixdown
+- `VoicePool` managing 32+ mono `AudioPatch` instances with stereo mixdown
 - Priority-based stealing: idle → oldest releasing → oldest active
 - Generation-tagged `VoiceHandle` preventing stale-handle bugs
 - Two-stage silence detection: ADSR idle AND output buffer silent (catches delay tails)
-- Transactional `note_on` with param validation via `apply_controls`
+- Transactional `start_note` with param validation via `apply`
 - Per-voice equal-power pan cached at control rate (no trig in audio thread)
 - Recompile-on-steal template changes (no N-voice recompile spike)
 - 21 tests in `voice/voice.mbt` / `voice/voice_test.mbt`

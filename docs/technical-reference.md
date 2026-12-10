@@ -622,10 +622,10 @@ for historical context).
 The current repository already implements:
 
 - a compiled patch path: `Node` authoring patches compile into an opaque
-  `Dsp`, including explicit `Mono -> Stereo -> Mono` subgraphs through
+  `AudioPatch`, including explicit `Mono -> Stereo -> Mono` subgraphs through
   `Pan` and `StereoMixDown`, plus feedback cycles of either channel count
   through automatic `z^-1` back-edge insertion
-- one graph type for every output channel count: `Dsp::channels()` is the
+- one patch type for every output channel count: `AudioPatch::channels()` is the
   count compile inferred. The graph owns its output: `process(context)`
   renders one block of the context's block size into it, and `left()` and
   `right()` give channel 0 and channel 1 as read-only `BufferView`s (the same
@@ -784,11 +784,11 @@ Current runtime control support:
   `StereoMixDown`, including stereo-filtered and stereo-delayed paths through
   stereo `Biquad` and `Delay`
 - mono graph coverage now also includes a bounded `z^-1` feedback recurrence in
-  `Dsp`, direct self-feedback acceptance with zero-initialized state,
+  `AudioPatch`, direct self-feedback acceptance with zero-initialized state,
   a direct multi-back-edge fanout regression, runtime
   gain/delay/biquad/control-batch retunes on accepted loops, and rejection
   coverage for unsupported output/stereo cycles
-- browser automation now also exercises the mono `Dsp` feedback path
+- browser automation now also exercises the mono `AudioPatch` feedback path
   through the wasm-side stereo-init-failure fallback route, checking both the
   first-block `z^-1` recurrence preview and a live loop-gain retune in the
   AudioWorklet pipeline
@@ -990,7 +990,7 @@ Current semantics:
   control bindings.
 - `PatternScheduler::render_block(...)` routes each event to the first
   instrument pool whose selector matches it, expires old notes, queries the accepted snapshot for the current block arc, passes the
-  event's `@pattern.Controls` to `note_on(...)`, then renders and sums
+  event's `@pattern.Controls` to `start_note(...)`, then renders and sums
   every instrument pool. The pool's bindings decide what each key sets: a
   graph parameter, converted by the binding's unit (`Linear` or `MidiToHz`),
   or a voice-frame parameter (gain, pan, or the single

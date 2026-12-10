@@ -10,7 +10,7 @@ Applications using this package do not need the MoonBit toolchain or moondsp sou
 |---|---|---|
 | Realtime instrument with Power on/off | [`AudioPower`](#package-owned-realtime-audio) from `@moondsp/browser/audio` | Package owns the context, engine, output connection, and cleanup |
 | Existing context, custom routing, or an OfflineAudioContext | [`PatchEngine`](#2-caller-owned-context-example) from `@moondsp/browser` | Application owns the context and output routing; close the engine before the context |
-| Graph creation without connection indices | `Patch(params, build)` | One synchronous builder owns all node references |
+| Patch creation without connection indices | `Patch(params, build)` | One synchronous builder owns all node references |
 | Volume, cutoff, note-on/off, or a parameter-and-gate transaction | [`sound.update()`](#updating-sound-prefer-named-parameters) | Application supplies named parameters and ordered gates; each update is atomic |
 
 Start with `AudioPower` unless you need to own the context. It handles browser
@@ -101,8 +101,8 @@ lifecycle for the common case.
 ```ts
 import { PatchEngine, Patch } from "@moondsp/browser";
 
-// 1. Build a reusable graph
-const synthGraph = Patch({ frequency: 220, cutoff: 1200, volume: 0.2 }, g => {
+// 1. Build a reusable patch
+const synthPatch = Patch({ frequency: 220, cutoff: 1200, volume: 0.2 }, g => {
   const oscillator = g.oscillator("saw", g.param("frequency"));
   const filter = g.biquad(oscillator, "lowpass", g.param("cutoff"), 1.0);
   return { output: g.gain(filter, g.param("volume")) };
@@ -118,8 +118,8 @@ await context.suspend();
 const engine = await PatchEngine({ context });
 engine.connect(context.destination);
 
-// 4. Mount the graph (starts paused)
-const sound = await engine.mount(synthGraph);
+// 4. Mount the patch (starts paused)
+const sound = await engine.mount(synthPatch);
 
 // 5. Start playback within a user gesture (e.g. Start button)
 const startButton = document.querySelector<HTMLButtonElement>("#start")!;
@@ -144,7 +144,7 @@ stopButton.addEventListener("click", async () => {
 
 ## Updating sound: prefer named parameters
 
-Prefer `Graph` to author connections without numeric indices. Declare
+Prefer `Patch` to author connections without numeric indices. Declare
 parameter defaults up front; return the output signal and named ADSR gates.
 Parameter and gate names are inferred through construction, mounting, and updates:
 
@@ -177,10 +177,10 @@ an update is pending.
 - `Patch(params, build)` is called without `new`; it returns a frozen, reusable
   `Patch<Name, Gate>` value, not a running graph. The function and type share
   one name; no wrapper class or compatibility alias is needed.
-  `mount` accepts only values created by the same module's `Graph` function.
-  Graph values expose no nodes, parameters, or gate indices. They cannot be
+  `mount` accepts only values created by the same module's `Patch` function.
+  Patch values expose no nodes, parameters, or gate indices. They cannot be
   reconstructed by object spread, JSON, or structured cloning. Keep application
-  settings separately and call `Graph` again when constructing a new graph.
+  settings separately and call `Patch` again when constructing a new patch.
   Its callback is synchronous; foreign node references and use of the builder
   after it returns are rejected. Shared references do not duplicate nodes.
   Numeric descriptions remain the serialization format; MoonBit still validates
