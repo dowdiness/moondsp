@@ -1586,3 +1586,42 @@ test ".duck() attenuates voices on kick onset, recovers smoothly, and leaves und
   // Late window has recovered substantially toward unity.
   assert_true(late_ratio > early_ratio + 0.2)
 }
+
+///|
+test ".duck() applied to a stack does not self-duck the kick trigger" {
+  let stack_ducked = test_player()
+  let pad_only_ducked = test_player()
+  ignore(
+    stack_ducked
+    .cue(
+      tracked(
+        stack_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8)).duck(0.85)",
+      ),
+    )
+    .start(),
+  )
+  ignore(
+    pad_only_ducked
+    .cue(
+      tracked(
+        pad_only_ducked, "bpm(120); stack(s(\"bd\"), note(\"C3\").s(\"pad\").gain(0.8).duck(0.85))",
+      ),
+    )
+    .start(),
+  )
+  for _ in 0..<32 {
+    assert_true(stack_ducked.process() is None)
+    assert_true(pad_only_ducked.process() is None)
+    let block_size = stack_ducked.block_size()
+    for sample_index in 0..<block_size {
+      assert_eq(
+        stack_ducked.left_sample(sample_index),
+        pad_only_ducked.left_sample(sample_index),
+      )
+      assert_eq(
+        stack_ducked.right_sample(sample_index),
+        pad_only_ducked.right_sample(sample_index),
+      )
+    }
+  }
+}

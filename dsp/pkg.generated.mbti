@@ -236,6 +236,7 @@ pub struct DuckEnvelope {
   // private fields
 }
 pub fn DuckEnvelope::DuckEnvelope(SampleRate, release_seconds? : Double) -> Self raise DspValueError
+pub fn DuckEnvelope::default(SampleRate) -> Self
 pub fn DuckEnvelope::fill_block(Self, AudioBuffer, Int32) -> Unit
 pub fn DuckEnvelope::is_active(Self) -> Bool
 pub fn DuckEnvelope::level(Self) -> Float

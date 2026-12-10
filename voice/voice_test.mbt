@@ -992,3 +992,46 @@ test "VoicePool::process scales voice output and sends by sidechain duck_envelop
     )
   }
 }
+
+///|
+test "VoicePool::process clamps out-of-range duck_envelope samples to [0, 1]" {
+  let ctx = DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=16)
+  let nodes = Patch([("c", Node::constant(0.5)), ("out", Node::output("c"))])
+  let template = nodes.with_controls([
+    @voice.VoiceParam::Gain.binding(@control.Control::Gain),
+    @voice.VoiceParam::Pan.binding(@control.Control::Pan),
+    @voice.VoiceParam::Duck.binding(@control.Control::Duck),
+  ])
+  let dry_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  let ducked_pool = @voice.VoicePool(template, ctx, max_voices=2)
+  ignore(start(dry_pool, fixed([])).unwrap())
+  ignore(start(ducked_pool, fixed([(Duck, 0.8)])).unwrap())
+
+  let envelope = ctx.make_buffer()
+  for sample_index in 0..<8 {
+    envelope.set(sample_index, -2.0)
+  }
+  for sample_index in 8..<16 {
+    envelope.set(sample_index, 3.0)
+  }
+  let dry_out = ctx.make_stereo_buffer()
+  let ducked_out = ctx.make_stereo_buffer()
+  dry_pool.process(ctx, output=dry_out)
+  ducked_pool.process(ctx, output=ducked_out, duck_envelope=envelope)
+
+  for sample_index in 0..<8 {
+    // Negative envelope clamps to 0.0 -> gain 1.0 (no boost).
+    assert_eq(
+      ducked_out.left().get(sample_index),
+      dry_out.left().get(sample_index),
+    )
+  }
+  for sample_index in 8..<16 {
+    // Envelope > 1.0 clamps to 1.0 -> gain 1.0 - 0.8 = 0.2.
+    assert_true(
+      (ducked_out.left().get(sample_index).to_double() -
+      dry_out.left().get(sample_index).to_double() * 0.2).abs() <
+      1.0e-5,
+    )
+  }
+}

@@ -8,6 +8,15 @@ const MAX_DUCK_RELEASE_SECONDS : Double = 2.0
 const DUCK_SILENCE_FLOOR : Float = 1.0e-6
 
 ///|
+fn release_decay_coefficient(
+  sample_rate : SampleRate,
+  release_seconds : Double,
+) -> Float {
+  let release_samples = release_seconds * sample_rate.hz()
+  Float::from_double(@math.exp(-1.0 / release_samples))
+}
+
+///|
 /// Allocation-free trigger-driven exponential decay envelope for sidechain
 /// ducking. Calling `trigger()` snaps the envelope to `1.0` at the onset sample
 /// boundary, then `fill_block()` writes a smooth exponential release curve into
@@ -15,6 +24,18 @@ const DUCK_SILENCE_FLOOR : Float = 1.0e-6
 pub struct DuckEnvelope {
   priv release_decay : Float
   priv mut level : Float
+}
+
+///|
+/// Create a ducking envelope with the default 160 ms release time.
+pub fn DuckEnvelope::default(sample_rate : SampleRate) -> DuckEnvelope {
+  {
+    release_decay: release_decay_coefficient(
+      sample_rate,
+      DEFAULT_DUCK_RELEASE_SECONDS,
+    ),
+    level: (0.0 : Float),
+  }
 }
 
 ///|
@@ -26,9 +47,10 @@ pub fn DuckEnvelope::DuckEnvelope(
     release_seconds <= MAX_DUCK_RELEASE_SECONDS else {
     raise InvalidDynamicsTime(release_seconds)
   }
-  let release_samples = release_seconds * sample_rate.hz()
-  let release_decay = Float::from_double(@math.exp(-1.0 / release_samples))
-  { release_decay, level: (0.0 : Float), }
+  {
+    release_decay: release_decay_coefficient(sample_rate, release_seconds),
+    level: (0.0 : Float),
+  }
 }
 
 ///|
@@ -75,14 +97,9 @@ pub fn DuckEnvelope::fill_block(
   let release_decay = self.release_decay
   let mut level = self.level
   for sample_index in 0..<limit {
-    if level <= DUCK_SILENCE_FLOOR {
-      level = zero
-    }
     output.set(sample_index, level)
-    level = level * release_decay
-  }
-  if level <= DUCK_SILENCE_FLOOR {
-    level = zero
+    let decayed = level * release_decay
+    level = if decayed <= DUCK_SILENCE_FLOOR { zero } else { decayed }
   }
   self.level = level
 }

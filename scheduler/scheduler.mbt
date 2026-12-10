@@ -36,6 +36,7 @@ pub struct PatternScheduler {
   priv scratch_delay_send : @moondsp.StereoBuffer
   priv scratch_duck : @moondsp.AudioBuffer
   priv duck_envelope : @moondsp.DuckEnvelope
+  priv duck_trigger_pool : Int32
   priv carried_sourced : Array[@playback.PlaybackSourcedEvent]
   priv carried_whole : Array[@pattern.TimeSpan]
   priv query_events : Array[@playback.PlaybackSourcedEvent]
@@ -68,6 +69,7 @@ pub fn PatternScheduler::PatternScheduler(
   ctx~ : @moondsp.DspContext,
   pools~ : VoicePools,
   route~ : (@sound.Sound) -> PoolId,
+  duck_trigger? : PoolId,
 ) -> PatternScheduler raise UnsupportedFormat {
   let owner = pools
   let pools = owner.pools.copy()
@@ -77,8 +79,11 @@ pub fn PatternScheduler::PatternScheduler(
   let block_frames = @transport.BlockFrames(ctx.block_size()) catch {
     _ => raise UnsupportedBlockSize
   }
-  let duck_envelope = @moondsp.DuckEnvelope(ctx.sample_rate()) catch {
-    _ => raise UnsupportedSampleRate
+  let duck_trigger_pool = match duck_trigger {
+    Some(id) if physical_equal(id.owner, owner) &&
+      id.index >= 0 &&
+      id.index < pools.length() => id.index
+    _ => -1
   }
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   let max_query_window = max_query_window_for(sample_rate~, frames=block_frames)
@@ -92,7 +97,8 @@ pub fn PatternScheduler::PatternScheduler(
     scratch_reverb_send: ctx.make_stereo_buffer(),
     scratch_delay_send: ctx.make_stereo_buffer(),
     scratch_duck: ctx.make_buffer(),
-    duck_envelope,
+    duck_envelope: @moondsp.DuckEnvelope::default(ctx.sample_rate()),
+    duck_trigger_pool,
     carried_sourced: [],
     carried_whole: [],
     query_events: [],
@@ -271,7 +277,7 @@ fn PatternScheduler::start_note(
     is Some(release) else {
     return Exhausted
   }
-  if event.value.sound is @sound.Sound::Hit(Bd) {
+  if instrument == self.duck_trigger_pool {
     self.duck_envelope.trigger()
   }
   self.active_notes.push_note(instrument~, handle~, origin~, release~)
@@ -344,7 +350,7 @@ fn PatternScheduler::render_pools_slice(
   }
   // WHY per-instrument scratch: each pool sanitizes its own output, so one
   // instrument's non-finite sample cannot erase another's contribution.
-  for pool in self.pools {
+  for pool_index, pool in self.pools {
     zero_stereo_prefix(self.scratch_output, count)
     if scratch_reverb is Some(buf) {
       zero_stereo_prefix(buf, count)
@@ -352,12 +358,19 @@ fn PatternScheduler::render_pools_slice(
     if scratch_delay is Some(buf) {
       zero_stereo_prefix(buf, count)
     }
+    // The trigger pool itself never self-ducks, so applying .duck(...) to a
+    // stack containing the kick leaves the kick full-scale.
+    let pool_duck_envelope = if pool_index == self.duck_trigger_pool {
+      None
+    } else {
+      active_duck_envelope
+    }
     pool.process(
       self.contexts[count],
       output=self.scratch_output,
       reverb_send?=scratch_reverb,
       delay_send?=scratch_delay,
-      duck_envelope?=active_duck_envelope,
+      duck_envelope?=pool_duck_envelope,
     )
     self.last_sanitized_count += pool.last_sanitized_count()
     accumulate_stereo_slice(output, offset, self.scratch_output, count)

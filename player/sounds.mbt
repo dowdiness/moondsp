@@ -261,6 +261,7 @@ fn scheduler_with_sounds(
     ctx~,
     pools~,
     route~,
+    duck_trigger=drum_pools[0],
   ) catch {
     _ => raise UnsupportedFormat
   }
