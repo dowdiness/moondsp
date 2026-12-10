@@ -61,4 +61,3 @@ shipped plan or spec.
 - [ADR-0041 — FLAC decoding belongs to an offline leaf, `codec/flac`, with no new dependency](0041-offline-flac-decoder-leaf.md) (Accepted)
 - [ADR-0042 — DSP signals use Float; processor state keeps the precision it needs](0042-float-dsp-signals.md) (Accepted)
 - [ADR-0043 — Patch-centered, human-readable public API](0043-patch-centered-human-api.md) (Accepted)
-- [ADR-0044 — Semantic, self-explanatory API across Patch, Voice, and Transport](0044-semantic-self-explanatory-api.md) (Proposed)
