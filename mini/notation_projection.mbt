@@ -178,17 +178,15 @@ fn projection_node_json(node : NotationProjectionNode) -> Json {
 pub fn project_notation_nodes(
   kind : String,
   content : String,
-) -> Result[Json, String] {
-  guard content.length() <= 8192 else {
-    return Err("notation exceeds 8192 UTF-16 code units")
-  }
+) -> Json raise SourceProblem {
+  guard content.length() <= 8192 else { raise OverLimit(Length) }
   match kind {
     "drum" =>
       project_notation(content, sound_names(), MiniDocBuilder::sound_name_doc)
     "note" => project_notation(content, pitches(), MiniDocBuilder::pitch_doc)
     "chord" =>
       project_notation(content, chord_names(), MiniDocBuilder::chord_name_doc)
-    _ => Err("kind must be note, drum, or chord")
+    _ => raise Mistake(0, "kind must be note, drum, or chord")
   }
 }
 
@@ -197,35 +195,28 @@ fn[W] project_notation(
   content : String,
   vocabulary : NotationVocabulary[W],
   word_doc : (MiniDocBuilder, W, MiniSpan) -> ScoreDoc raise SourceProblem,
-) -> Result[Json, String] {
-  let syntax = NotationSyntax::parse(content, vocabulary, at=0) catch {
-    problem => return Err(problem.to_string())
-  }
+) -> Json raise SourceProblem {
+  let syntax = NotationSyntax::parse(content, vocabulary, at=0)
   let projection = NotationProjection::{ content, nodes: [], }
-  let root = projection.layers(syntax.layers) catch {
-    problem => return Err(problem.to_string())
-  }
+  let root = projection.layers(syntax.layers)
   // A reduced p/q period repeats on the integer-cycle grid after p cycles.
   // Ceil(p/q) is not a repeat span (e.g. 3/2 needs 3 cycles, not 2).
-  let doc = MiniDocBuilder().notation_doc(syntax, word_doc) catch {
-    _ => return Err("internal mini PatternDoc lowering failed")
-  }
-  let pattern = doc.lower().pat() catch {
-      _ => return Err("internal mini PatternDoc lowering failed")
-    }
+  let doc = MiniDocBuilder().notation_doc(syntax, word_doc)
+  let pattern = doc.lower().pat() catch { error => raise lowering(error) }
   guard pattern.entry_period() is Some(period) &&
     period.cycles().num.to_double().max(1.0) is span &&
     span <= 16.0 else {
-    return Err("notation entry period exceeds 16 cycles")
+    raise OverLimit(EntryPeriod)
   }
   // Projection queries start at zero and cover whole cycles. The caller
   // counts the events that query returns; here only its cost is bounded.
-  guard query_affordable(doc.query_cost(span, from_cycle_start=true)) else {
-    return Err("notation projection exceeds the bounded query budget")
+  let cost = doc.query_cost(span, from_cycle_start=true)
+  if query_excess(cost) is Some(detail) {
+    raise OverLimit(PatternExpansion(detail))
   }
-  Ok({
+  {
     "roots": Json::array([Json(root)]),
     "nodes": Json::array(projection.nodes.map(projection_node_json)),
     "span": Json(span),
-  })
+  }
 }

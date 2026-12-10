@@ -21,8 +21,8 @@ test "definitions are scoped to one input" {
   let source = "let tone = note(\"60\"); tone"
   for
     parse in [
-      fn(input) { @mini.parse(input).map(_ => ()) },
-      fn(input) { @mini.parse_doc(input).map(_ => ()) },
+      fn(input) { Ok(ignore(@mini.parse(input))) catch { e => Err(e) } },
+      fn(input) { Ok(ignore(@mini.parse_doc(input))) catch { e => Err(e) } },
     ] {
     assert_true(parse(source) is Ok(_))
     assert_true(parse("tone") is Err(_))
@@ -46,12 +46,18 @@ test "binding diagnostics reject duplicates unresolved names and recursive defin
     let (source, message) = item
     for
       result in [
-        @mini.parse(source).map(_ => ()),
-        @mini.parse_song(source).map(_ => ()),
-        @mini.parse_doc(source).map(_ => ()),
+        Ok(ignore(@mini.parse(source))) catch {
+          e => Err(e)
+        },
+        Ok(ignore(@mini.parse_song(source))) catch {
+          e => Err(e)
+        },
+        Ok(ignore(@mini.parse_doc(source))) catch {
+          e => Err(e)
+        },
       ] {
       match result {
-        Err(error) => assert_true(error.contains(message))
+        Err(problem) => assert_true(problem.to_string().contains(message))
         Ok(_) => fail("expected binding error: \{source}")
       }
     }
@@ -61,12 +67,8 @@ test "binding diagnostics reject duplicates unresolved names and recursive defin
 ///|
 test "one definition edit changes every section while preserving song layout" {
   let suffix = "song(section(\"a\",3,theme),section(\"b\",4,theme),part(\"a1\",\"a\"),part(\"b1\",\"b\"))"
-  let before = unwrap_parsed_song(
-    @mini.parse_song("let theme = note(\"60\").slow(3); " + suffix),
-  )
-  let after = unwrap_parsed_song(
-    @mini.parse_song("let theme = note(\"72\").slow(3); " + suffix),
-  )
+  let before = @mini.parse_song("let theme = note(\"60\").slow(3); " + suffix).song()
+  let after = @mini.parse_song("let theme = note(\"72\").slow(3); " + suffix).song()
   @debug.assert_eq(before.duration(), after.duration())
   let span = song_span(0L, 1L, 7L, 1L)
   let old_events = song_events(before, span)
@@ -103,8 +105,8 @@ fn assert_named_compiles_like(
   span : @pattern.TimeSpan,
 ) -> Unit raise {
   assert_named_events(
-    unwrap_ok(@mini.parse(source)).query(span),
-    unwrap_ok(@mini.parse(inline)).query(span),
+    @mini.parse(source).query(span),
+    @mini.parse(inline).query(span),
   )
 }
 
@@ -120,15 +122,15 @@ test "Draft definition edits update nested named groups without stale playback" 
     let inline = "stack(note(\"\{note}\"),note(\"\{note}\").gain(0.2)).slow(3)"
     assert_named_events(
       snapshot.query(span).map(event => event.event()),
-      unwrap_ok(@mini.parse(inline)).query(span),
+      @mini.parse(inline).query(span),
     )
   }
 }
 
 ///|
 test "named document events retain distinct references and their shared definition source" {
-  let doc = unwrap_doc(
-    @mini.parse_doc("let phrase = note(\"60\").slow(3); stack(phrase,phrase)"),
+  let doc = @mini.parse_doc(
+    "let phrase = note(\"60\").slow(3); stack(phrase,phrase)",
   )
   let snapshot = doc.lower()
   let events = snapshot.query_sourced_events(song_span(0L, 1L, 3L, 1L))
@@ -145,11 +147,12 @@ test "named document events retain distinct references and their shared definiti
 
 ///|
 fn[T] assert_undefined_pattern_at(
-  result : Result[T, String],
+  result : Result[T, @mini.SourceProblem],
   name : String,
   position : Int32,
 ) -> Unit raise {
-  guard result is Err(error) else { fail("expected an undefined pattern") }
+  guard result is Err(problem) else { fail("expected an undefined pattern") }
+  let error = problem.to_string()
   assert_true(error.contains("undefined pattern '\{name}'"))
   assert_true(error.has_prefix("position \{position}:"))
 }
@@ -160,20 +163,34 @@ test "notation mistakes and undefined names are reported in source order" {
   let undefined_name_first = "stack(missing, note(\"NotANote\"))"
   for
     parsed in [
-      @mini.parse(invalid_note_first).map(_ => ()),
-      @mini.parse_doc(invalid_note_first).map(_ => ()),
+      Ok(ignore(@mini.parse(invalid_note_first))) catch {
+        e => Err(e)
+      },
+      Ok(ignore(@mini.parse_doc(invalid_note_first))) catch {
+        e => Err(e)
+      },
     ] {
-    assert_eq(parsed, Err("position 12: expected note name or number"))
+    assert_eq(parsed, Err(Mistake(12, "expected note name or number")))
   }
   // Control values are read in the same pass as the notation before them.
   let control_after_note = "note(\"c4 x\").gain(\"0.5 y\")"
   assert_eq(
-    @mini.parse(control_after_note).map(_ => ()),
-    Err("position 9: expected note name or number"),
+    Ok(ignore(@mini.parse(control_after_note))) catch {
+      e => Err(e)
+    },
+    Err(Mistake(9, "expected note name or number")),
   )
-  assert_undefined_pattern_at(@mini.parse(undefined_name_first), "missing", 6)
   assert_undefined_pattern_at(
-    @mini.parse_doc(undefined_name_first),
+    Ok(@mini.parse(undefined_name_first)) catch {
+      e => Err(e)
+    },
+    "missing",
+    6,
+  )
+  assert_undefined_pattern_at(
+    Ok(@mini.parse_doc(undefined_name_first)) catch {
+      e => Err(e)
+    },
     "missing",
     6,
   )
@@ -183,14 +200,24 @@ test "notation mistakes and undefined names are reported in source order" {
 test "undefined names are reported before missing declaration terminators" {
   let prefix = "let a = "
   let source = prefix + "missing note(\"60\")"
-  assert_undefined_pattern_at(@mini.parse(source), "missing", prefix.length())
   assert_undefined_pattern_at(
-    @mini.parse_doc(source),
+    Ok(@mini.parse(source)) catch {
+      e => Err(e)
+    },
     "missing",
     prefix.length(),
   )
   assert_undefined_pattern_at(
-    @mini.parse_song(source),
+    Ok(@mini.parse_doc(source)) catch {
+      e => Err(e)
+    },
+    "missing",
+    prefix.length(),
+  )
+  assert_undefined_pattern_at(
+    Ok(@mini.parse_song(source)) catch {
+      e => Err(e)
+    },
     "missing",
     prefix.length(),
   )
@@ -199,7 +226,7 @@ test "undefined names are reported before missing declaration terminators" {
 ///|
 test "unused definitions are validated" {
   let source = "let unused = note(\"NotANote\"); note(\"60\")"
-  assert_true(@mini.parse(source) is Err(_))
+  assert_true((Ok(@mini.parse(source)) catch { e => Err(e) }) is Err(_))
 }
 
 ///|
@@ -226,16 +253,16 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       let song_source = "\{defs}song(section(\"sec\", 1, \{root}), part(\"p\", \"sec\"))"
 
       assert_true(
-        @mini.parse(pattern_source) is Err(msg) &&
-        msg.contains("exceeds the query expansion limit"),
+        (Ok(@mini.parse(pattern_source)) catch { e => Err(e) })
+        is Err(OverLimit(PatternExpansion(_))),
       )
       assert_true(
-        @mini.parse_snapshot(pattern_source) is Err(msg) &&
-        msg.contains("exceeds the query expansion limit"),
+        (Ok(@mini.parse_snapshot(pattern_source)) catch { e => Err(e) })
+        is Err(OverLimit(PatternExpansion(_))),
       )
       assert_true(
-        @mini.parse_song(song_source) is Err(msg) &&
-        msg.contains("exceeds the query expansion limit"),
+        (Ok(@mini.parse_song(song_source)) catch { e => Err(e) })
+        is Err(OverLimit(PatternExpansion(_))),
       )
 
       let pattern_input = @mini.PlaybackInput::text(pattern_source)
@@ -262,9 +289,9 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
   let (small_defs, small_root) = exponential_let_dag_bindings(3, "s(\"bd\")")
   let small_pat = "\{small_defs}\{small_root}"
   let small_song = "\{small_defs}song(section(\"sec\", 1, \{small_root}), part(\"p\", \"sec\"))"
-  assert_true(@mini.parse(small_pat) is Ok(_))
-  assert_true(@mini.parse_snapshot(small_pat) is Ok(_))
-  assert_true(@mini.parse_song(small_song) is Ok(_))
+  ignore(@mini.parse(small_pat))
+  ignore(@mini.parse_snapshot(small_pat))
+  ignore(@mini.parse_song(small_song))
 }
 
 ///|

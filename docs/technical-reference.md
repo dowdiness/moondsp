@@ -1428,7 +1428,7 @@ Minimum set needed for a useful synthesizer:
 | `FeedbackWrite` | Write to feedback register |
 | `Range` | Map [-1,1] to [min,max]: `(input + 1) / 2 * (max - min) + min` |
 | `range()` | Composed `ArithSym` function — maps [-1,1] to [min,max] using arithmetic; no new enum variant |
-| `lin_map()` | Composed `ArithSym` function — linear map from [in_min,in_max] to [out_min,out_max]; no new enum variant |
+| `remap()` / `scale_bipolar()` / `scale_unit()` | Composed `ArithSym` functions — linear range mapping; no new enum variant |
 
 ---
 

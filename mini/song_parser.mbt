@@ -63,28 +63,22 @@ pub fn[C] ParsedSong::bpm(self : ParsedSong[C]) -> Double? {
 /// untracked patterns, without source origins.
 pub fn parse_song(
   input : String,
-) -> Result[
-  ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]],
-  String,
-] {
-  guard !input.is_empty() else { return Err("empty input") }
+) -> ParsedSong[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent]] raise SourceProblem {
+  guard !input.is_empty() else { raise Mistake(0, "empty input") }
   let p = Parser(input)
   let builder = MiniDocBuilder()
-  p.parse_bindings(builder) catch {
-    problem => return Err(problem.to_string())
-  }
+  p.parse_bindings(builder)
   p.skip_whitespace()
   let song_at = p.pos
   guard p.read_call(Arrangement::parse) is Some(Song) else {
-    return Err("position \{song_at}: expected 'song('")
+    raise Mistake(song_at, "expected 'song('")
   }
-  let parsed = p.parse_song_body(song_at, builder) catch {
-    problem => return Err(problem.to_string())
-  }
+  let parsed = p.parse_song_body(song_at, builder)
   p.skip_whitespace()
   guard p.at_end() else {
-    return Err(
-      "position \{p.pos}: unexpected trailing input '\{input[p.pos:].to_owned()}'",
+    raise Mistake(
+      p.pos,
+      "unexpected trailing input '\{input[p.pos:].to_owned()}'",
     )
   }
   let song = parsed.song.map(doc => {
@@ -92,10 +86,8 @@ pub fn parse_song(
     doc.lower() catch {
       error => raise lowering(error)
     }
-  }) catch {
-    problem => return Err(problem.to_string())
-  }
-  Ok({ song, bpm: parsed.bpm, outline: parsed.outline, })
+  })
+  { song, bpm: parsed.bpm, outline: parsed.outline, }
 }
 
 ///|

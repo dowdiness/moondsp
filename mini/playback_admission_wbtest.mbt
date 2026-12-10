@@ -12,7 +12,7 @@ test "query costs cover phase edges full-cycle slots and future callbacks" {
   ]
   let widths = [@time.Rational(1L, 1000L), @time.Rational(1L, 8L)]
   for source in sources {
-    let doc = parse_doc(source).unwrap()
+    let doc = parse_doc(source)
     let pat = doc.lower().pat()
     for start in starts {
       for width in widths {
@@ -81,8 +81,12 @@ test "unterminated comments never publish a valid source prefix" {
     assert_true(
       parse_play_source(source, query_window=calibrated_window()) is Err(_),
     )
-    assert_true(parse("note(\"64\") " + suffix) is Err(_))
-    assert_true(parse_doc("note(\"64\") " + suffix) is Err(_))
+    assert_true(
+      (Ok(parse("note(\"64\") " + suffix)) catch { e => Err(e) }) is Err(_),
+    )
+    assert_true(
+      (Ok(parse_doc("note(\"64\") " + suffix)) catch { e => Err(e) }) is Err(_),
+    )
   }
 }
 
@@ -140,7 +144,7 @@ test "generated transform compositions respect their query cost and preserve out
     for first in transforms {
       for second in transforms {
         let source = atom + first + second
-        let ordinary = parse(source).unwrap()
+        let ordinary = parse(source)
         let bounded = parse_play_source(
           source,
           query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 8L)).unwrap(),
@@ -237,8 +241,8 @@ test "nested and flat spellings of the same events get the same event bound" {
     groups.map(group => "[\{group}]*4").join(" ") +
     "\").slow(4)"
   let flat = "note(\"" + flat_spelling(groups) + "\").slow(4)"
-  let nested_doc = parse_doc(nested).unwrap()
-  let flat_doc = parse_doc(flat).unwrap()
+  let nested_doc = parse_doc(nested)
+  let flat_doc = parse_doc(flat)
   let span = @pattern.TimeSpan(
     @time.Rational::from_int(0),
     @time.Rational::from_int(4),
@@ -765,12 +769,12 @@ test "exact_arrangement_peak handles half-open boundary ties and 128 repeating o
 ///|
 test "issue 515: arbitrary decimal .gate(...) never inflates time precision" {
   let window = calibrated_window()
-  let base_doc = parse_doc("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)").unwrap()
+  let base_doc = parse_doc("note(\"C4@4 D4@4 E4@4 F4@4\").slow(8)")
   let base_magnitude = base_doc.query_cost(window.span().to_double()).magnitude
   for ratio in ["0.88", "0.65", "0.123456"] {
     let gated_doc = parse_doc(
       "note(\"C4@4 D4@4 E4@4 F4@4\").slow(8).gate(\{ratio})",
-    ).unwrap()
+    )
     assert_eq(
       gated_doc.query_cost(window.span().to_double()).magnitude,
       base_magnitude,

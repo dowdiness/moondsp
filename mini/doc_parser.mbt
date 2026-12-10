@@ -777,15 +777,12 @@ fn[A] MiniDocBuilder::control_value_doc(
 ///|
 fn parse_doc_with_layers(
   input : String,
-) -> Result[(ScoreDoc, LayerIndex), String] {
-  guard !input.is_empty() else { return Err("empty input") }
+) -> (ScoreDoc, LayerIndex) raise SourceProblem {
+  guard !input.is_empty() else { raise Mistake(0, "empty input") }
   let p = Parser(input)
   let builder = MiniDocBuilder()
-  try parse_doc_body(p, builder) catch {
-    problem => Err(problem.to_string())
-  } noraise {
-    doc => Ok((doc, builder.layers))
-  }
+  let doc = parse_doc_body(p, builder)
+  (doc, builder.layers)
 }
 
 ///|
@@ -835,29 +832,22 @@ fn Parser::parse_doc_layers(
 ///
 /// IDs are deterministic from the parsed structure and ignore whitespace-only
 /// edits.
-pub fn parse_doc(input : String) -> Result[ScoreDoc, String] {
-  parse_doc_with_layers(input).map(pair => pair.0)
+pub fn parse_doc(input : String) -> ScoreDoc raise SourceProblem {
+  parse_doc_with_layers(input).0
 }
 
 ///|
 /// Parse a mini-notation string into a lowered pattern snapshot.
 pub fn parse_snapshot(
   input : String,
-) -> Result[@pattern.UntrackedPatternSnapshot[@score.ScoreEvent], String] {
-  match parse_doc_with_layers(input) {
-    Err(msg) => Err(msg)
-    Ok((doc, layers)) => {
-      if query_excess(doc.query_cost(0.0)) is Some(detail) {
-        let layer = culprit_layer(doc, layers, detail.metric, 0.0)
-        return Err(
-          OverLimit(PatternExpansion({ ..detail, layer, })).to_string(),
-        )
-      }
-      let snapshot = doc.lower() catch {
-        _ => return Err("internal mini PatternDoc lowering failed")
-      }
-      Ok(snapshot)
-    }
+) -> @pattern.UntrackedPatternSnapshot[@score.ScoreEvent] raise SourceProblem {
+  let (doc, layers) = parse_doc_with_layers(input)
+  if query_excess(doc.query_cost(0.0)) is Some(detail) {
+    let layer = culprit_layer(doc, layers, detail.metric, 0.0)
+    raise OverLimit(PatternExpansion({ ..detail, layer, }))
+  }
+  doc.lower() catch {
+    error => raise lowering(error)
   }
 }
 

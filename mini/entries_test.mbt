@@ -3,13 +3,11 @@ test "named entry identities survive reordering and unchanged material stays unc
   let a = @mini.parse_snapshot(
       "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); stack(a,b)",
     )
-    .unwrap()
     .pat()
     .entries()
   let b = @mini.parse_snapshot(
       "let a = note(\"60\").slow(3); let b = note(\"74\").slow(4); stack(b,a)",
     )
-    .unwrap()
     .pat()
     .entries()
   assert_eq(a[0].entry_key(), b[1].entry_key())
@@ -28,7 +26,7 @@ test "named entry identities survive reordering and unchanged material stays unc
 
 ///|
 test "silent, filtered and transformed materials retain their entry period" {
-  let pat = @mini.parse("note(\"60\").slow(8).degradeBy(1).gain(0.2)").unwrap()
+  let pat = @mini.parse("note(\"60\").slow(8).degradeBy(1).gain(0.2)")
   assert_true(
     pat.entry_period().map(p => p.cycles()) == Some(@time.Rational::from_int(8)),
   )
@@ -36,8 +34,8 @@ test "silent, filtered and transformed materials retain their entry period" {
     pat.filter_map(_ => None).entry_period().map(p => p.cycles()) ==
     pat.entry_period().map(p => p.cycles()),
   )
-  let a = @mini.parse("stack(note(\"60\"),note(\"72\")).jux(rev)").unwrap()
-  let b = @mini.parse("stack(note(\"61\"),note(\"72\")).jux(rev)").unwrap()
+  let a = @mini.parse("stack(note(\"60\"),note(\"72\")).jux(rev)")
+  let b = @mini.parse("stack(note(\"61\"),note(\"72\")).jux(rev)")
   assert_eq(a.entries().length(), 1)
   assert_false(a.same_content(b))
 }
@@ -54,9 +52,9 @@ test "compiled transforms keep stable identities and distinguish their parameter
   for pair in pairs {
     let (first, second) = pair
     let text = "stack(note(\"60\"), note(\"72\"))"
-    let a = @mini.parse(text + first).unwrap()
-    let same = @mini.parse(text + first).unwrap()
-    let changed = @mini.parse(text + second).unwrap()
+    let a = @mini.parse(text + first)
+    let same = @mini.parse(text + first)
+    let changed = @mini.parse(text + second)
     assert_true(a.same_content(same))
     assert_false(a.same_content(changed))
   }
@@ -65,8 +63,8 @@ test "compiled transforms keep stable identities and distinguish their parameter
 ///|
 test "envelope seconds change content without stretching the source period" {
   let text = "note(\"60 64\").slow(3)"
-  let base = @mini.parse(text).unwrap()
-  let shaped = @mini.parse(text + ".attack(2).hold(3).release(8)").unwrap()
+  let base = @mini.parse(text)
+  let shaped = @mini.parse(text + ".attack(2).hold(3).release(8)")
   assert_true(
     base.entry_period().map(p => p.cycles()) ==
     shaped.entry_period().map(p => p.cycles()),
@@ -86,22 +84,26 @@ test "envelope seconds change content without stretching the source period" {
     assert_eq(events[i].value.controls.get(Release), Some(8.0))
   }
   for method_name in ["attack", "hold", "release"] {
-    assert_true(@mini.parse(text + ".\{method_name}(0)") is Ok(_))
-    assert_true(@mini.parse(text + ".\{method_name}(-1)") is Err(_))
-    assert_true(@mini.parse(text + ".\{method_name}(86401)") is Err(_))
+    ignore(@mini.parse(text + ".\{method_name}(0)"))
+    assert_true(
+      (Ok(@mini.parse(text + ".\{method_name}(-1)")) catch { e => Err(e) })
+      is Err(_),
+    )
+    assert_true(
+      (Ok(@mini.parse(text + ".\{method_name}(86401)")) catch { e => Err(e) })
+      is Err(_),
+    )
   }
 }
 
 ///|
 test "song section entries keep their binding addresses across reordering" {
-  fn keys(body : String) -> Array[String] {
+  fn keys(body : String) -> Array[String] raise {
     let song = @mini.parse_song(
-        "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); song(section(\"s\",4," +
-        body +
-        "),part(\"p\",\"s\"))",
-      )
-      .unwrap()
-      .song()
+      "let a = note(\"60\").slow(3); let b = note(\"72\").slow(4); song(section(\"s\",4," +
+      body +
+      "),part(\"p\",\"s\"))",
+    ).song()
     song.entries().map(e => e.body().entry_key())
   }
 
@@ -118,7 +120,7 @@ test "a transformed silent layer leaves its stacked sibling playing" {
   for silent in [".every(2, fast(2))", ".jux(rev)", ".degradeBy(0.5)", ".rev()"] {
     let snapshot = @mini.parse_snapshot(
       "stack(s(\"~\")" + silent + ", s(\"bd\"))",
-    ).unwrap()
+    )
     let entries = snapshot.pat().entries()
     let per_entry = Array::makei(entries.length(), index => {
       snapshot.query_sourced_events_for_entry(index, arc).length()

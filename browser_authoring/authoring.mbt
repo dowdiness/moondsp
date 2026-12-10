@@ -386,9 +386,8 @@ fn notation_projection_json(
   }
   let content_start = source_prefix.length()
   let source = source_prefix + content + "\")"
-  let source_projection = match @mini.project_notation_nodes(kind, content) {
-    Ok(value) => value
-    Err(message) => raise InvalidEdit(message)
+  let source_projection = @mini.project_notation_nodes(kind, content) catch {
+    problem => raise InvalidEdit(problem.to_string())
   }
   guard source_projection is Object(projection_fields) &&
     projection_fields.get("roots") is Some(roots) &&
@@ -423,9 +422,8 @@ fn notation_projection_json(
   let rests = if kind == "note" && has_rests {
     let rest_content = notation_projection_rest_source(content, nodes)
     // Sounding a rest changes what the query costs.
-    match @mini.project_notation_nodes("note", rest_content) {
-      Err(message) => raise InvalidEdit(message)
-      Ok(_) => ()
+    let _ = @mini.project_notation_nodes("note", rest_content) catch {
+      problem => raise InvalidEdit(problem.to_string())
     }
     let rest_source = source_prefix + rest_content + "\")"
     let rest_draft = notation_projection_temp_draft(rest_source)

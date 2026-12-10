@@ -77,8 +77,8 @@ fn find_prepared_template(
 }
 
 ///|
-fn first_mini_event(input : String) -> @score.ScoreEvent {
-  let pat = @mini.parse(input).unwrap()
+fn first_mini_event(input : String) -> @score.ScoreEvent raise {
+  let pat = @mini.parse(input)
   let arc = @pattern.TimeSpan(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),

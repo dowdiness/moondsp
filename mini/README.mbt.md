@@ -67,15 +67,12 @@ origins; `Draft` adds them.
 
 ## Parse a pattern
 
-`parse` returns `Result`, so callers must handle invalid input.
+`parse` raises `SourceProblem` on invalid input.
 
 ```mbt check
 ///|
 test "parse a layered mini pattern" {
-  let pat = match @mini.parse("s(\"bd sd\") + note(\"C4 E4\")") {
-    Ok(value) => value
-    Err(message) => fail(message)
-  }
+  let pat = @mini.parse("s(\"bd sd\") + note(\"C4 E4\")")
   let cycle = @pattern.TimeSpan(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
@@ -102,10 +99,11 @@ working pattern until parsing succeeds.
 
 ```mbt check
 ///|
-test "invalid mini input returns an error" {
-  match @mini.parse("s(\"bd\") trailing") {
-    Err(message) => assert_true(message.contains("position"))
-    Ok(_) => fail("expected a parse error")
+test "invalid mini input raises a SourceProblem" {
+  try @mini.parse("s(\"bd\") trailing") catch {
+    problem => assert_true(problem.to_string().contains("position"))
+  } noraise {
+    _ => fail("expected a parse error")
   }
 }
 ```
@@ -205,13 +203,9 @@ inline notation pulses in both Pattern and Song; see the
 ```mbt check
 ///|
 test "parse song layout and tempo" {
-  let parsed = match
-    @mini.parse_song(
-      "song(bpm(96),section(\"groove\",4,s(\"bd*4\")),part(\"g1\",\"groove\"))",
-    ) {
-    Ok(value) => value
-    Err(message) => fail(message)
-  }
+  let parsed = @mini.parse_song(
+    "song(bpm(96),section(\"groove\",4,s(\"bd*4\")),part(\"g1\",\"groove\"))",
+  )
 
   assert_true(parsed.bpm() == Some(96.0))
   assert_true(parsed.song().duration() == @time.Rational::from_int(4))

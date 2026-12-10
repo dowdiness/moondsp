@@ -22,6 +22,8 @@
 ///   `.room(send)`, `.delay(send)` (merge per-event controls),
 ///   `.every(n, fast(k)|slow(k)|rev)` (apply f every n cycles),
 ///   `.jux(fast(k)|slow(k)|rev)` — split stereo, apply f to right channel
-pub fn parse(input : String) -> Result[@pattern.Pat[@score.ScoreEvent], String] {
-  parse_snapshot(input).map(snapshot => snapshot.pat())
+pub fn parse(
+  input : String,
+) -> @pattern.Pat[@score.ScoreEvent] raise SourceProblem {
+  parse_snapshot(input).pat()
 }

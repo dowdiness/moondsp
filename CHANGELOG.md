@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Semantic `dsp`, `pattern`, and `mini` API unification (Phase 2):**
+  - **`dsp` tagless scaling vocabulary**: Replaced `range(input, lo, hi)` with
+    `scale_bipolar(input, from~, to~)`, added `scale_unit(input, from~, to~)`
+    for `[0, 1]` signals, and replaced `lin_map(input, in_lo, in_hi, out_lo, out_hi)`
+    with `remap(input, from_min~, from_max~, to_min~, to_max~)` across `dsp` and
+    root facade re-exports, matching `graph::Signal`.
+  - **`pattern` control naming**: Removed the `s_` prefix from `Pat[ScoreEvent]`
+    control combinators: renamed `s_gain` → `gain`, `s_pan` → `pan`,
+    `s_lpf` → `lowpass`, and `s_hpf` → `highpass`.
+  - **`mini` structured error model**: Unified `parse`, `parse_doc`,
+    `parse_snapshot`, `parse_song`, and `project_notation_nodes` to raise
+    `SourceProblem` instead of returning `Result[_, String]`, matching
+    `PlaybackInput::lower`, `PlaybackInput::playable_within`, and
+    `capture_pattern`.
+
 - **Semantic `transport` & `scheduler` status enums (`BlockStatus`, `ClockStatus`):**
   - Replaced `BlockRefusal?` with a flat, zero-allocation `BlockStatus` enum
     (`Ready`, `OnsetsUnread`, `ClockExhausted` + `is_ready()`) across
