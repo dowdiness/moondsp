@@ -58,7 +58,7 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
       ),
       (
         "amp",
-        @moondsp.Node::envelope_gain(input="lpf", envelope="env", amount=1.0),
+        @moondsp.Node::envelope_gain(input="lpf", envelope="env", level=1.0),
       ),
       ("out", @moondsp.Node::output("amp")),
     ]).with_controls([

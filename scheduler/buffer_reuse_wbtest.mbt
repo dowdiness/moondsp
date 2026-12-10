@@ -12,7 +12,7 @@ test "ActiveNotes and scheduler scratch buffers reset cleanly and handle voice e
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=0.5),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=0.5),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])

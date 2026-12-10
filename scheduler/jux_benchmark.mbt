@@ -27,7 +27,7 @@ fn bench_template() -> @moondsp.Patch[Unit] raise {
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])

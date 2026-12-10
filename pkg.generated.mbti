@@ -111,8 +111,6 @@ pub using @dsp {type FrequencyRatio}
 
 pub using @graph {type GateTarget}
 
-pub using @identity {type GraphNodeId}
-
 pub using @vocab {type InputSlot}
 
 pub using @graph {type LivePatch}
@@ -156,6 +154,8 @@ pub using @engine {type PatchEngine}
 pub using @engine {type PatchEngineError}
 
 pub using @graph {type PatchError}
+
+pub using @identity {type PatchNodeId}
 
 pub using @graph {type PatchRejection}
 

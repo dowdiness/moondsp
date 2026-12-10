@@ -2107,7 +2107,7 @@ test "compiled graph runtime band-pass retune changes output" {
 ///|
 test "exit deliverable compiles and produces non-zero output" {
   let patch : @moondsp.Patch[Unit] = @moondsp.Patch::build(p => {
-    let lfo = p.sine(2.0).range(200.0, 400.0)
+    let lfo = p.sine(2.0).scale_bipolar(from=200.0, to=400.0)
     p
     .oscillator_from(lfo, waveform=Sine)
     .lowpass(cutoff_hz=800.0, q=1.0)

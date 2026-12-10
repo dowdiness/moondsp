@@ -319,7 +319,7 @@ pub fn default_synth_template() -> @moondsp.Patch[Unit] {
       @moondsp.Node::envelope_gain(
         input=FILTER_NODE_NAME,
         envelope=ENVELOPE_NODE_NAME,
-        amount=1.0,
+        level=1.0,
       ),
     ),
     ("out", @moondsp.Node::output(GAIN_NODE_NAME)),

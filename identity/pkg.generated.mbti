@@ -30,20 +30,20 @@ pub fn DefinitionId::serial(Self) -> Int64
 pub fn DefinitionId::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct GraphNodeId(String)
-pub fn GraphNodeId::equal(Self, Self) -> Bool
-pub fn GraphNodeId::from_string(String) -> Self raise StableIdError
-pub fn GraphNodeId::not_equal(Self, Self) -> Bool
-pub fn GraphNodeId::to_repr(Self) -> @debug.Repr
-pub fn GraphNodeId::value(Self) -> String
-
-#derive(Eq, @debug.Debug)
 pub struct OccurrenceId(String)
 pub fn OccurrenceId::equal(Self, Self) -> Bool
 pub fn OccurrenceId::from_string(String) -> Self raise StableIdError
 pub fn OccurrenceId::not_equal(Self, Self) -> Bool
 pub fn OccurrenceId::to_repr(Self) -> @debug.Repr
 pub fn OccurrenceId::value(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct PatchNodeId(String)
+pub fn PatchNodeId::equal(Self, Self) -> Bool
+pub fn PatchNodeId::from_string(String) -> Self raise StableIdError
+pub fn PatchNodeId::not_equal(Self, Self) -> Bool
+pub fn PatchNodeId::to_repr(Self) -> @debug.Repr
+pub fn PatchNodeId::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct PatternNodeId(String)

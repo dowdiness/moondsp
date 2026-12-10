@@ -89,23 +89,23 @@ test "drum templates are calibrated in both peak and RMS without clipping" {
 test "instrument templates and sampler voice are calibrated in peak and RMS" {
   let sounds = @sounds.standard()
   let tri = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("triangle").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("triangle").unwrap()).patch,
     Some(261.63),
   )
   let bass = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("bass").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("bass").unwrap()).patch,
     Some(65.41),
   )
   let pad = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("pad").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("pad").unwrap()).patch,
     Some(261.63),
   )
   let pluck = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("pluck").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("pluck").unwrap()).patch,
     Some(261.63),
   )
   let saw = measure_template_levels(
-    (sounds.instrument)(@sound.Instrument::parse("sawtooth").unwrap()).template,
+    (sounds.instrument)(@sound.Instrument::parse("sawtooth").unwrap()).patch,
     Some(261.63),
   )
   for s in [tri, bass, pad, pluck, saw] {
@@ -117,7 +117,7 @@ test "instrument templates and sampler voice are calibrated in peak and RMS" {
   assert_true((to_db(pluck.rms) - to_db(tri.rms)).abs() <= 4.0)
   assert_true((to_db(saw.rms) - to_db(tri.rms)).abs() <= 4.0)
   // Sampler voice stays at or below unity so full-scale external samples never clip
-  assert_true(sounds.sampler.amount > 0.0 && sounds.sampler.amount <= 1.0)
+  assert_true(sounds.sampler.level > 0.0 && sounds.sampler.level <= 1.0)
 }
 
 ///|

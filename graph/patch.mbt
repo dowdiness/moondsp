@@ -302,7 +302,7 @@ fn materialize_builder_node(
     Mul(a, b) => Node::mul(names[a], names[b])
     Gain(input, level) => Node::gain(names[input], level)
     EnvelopeGain(input, env, level) =>
-      Node::envelope_gain(input=names[input], envelope=names[env], amount=level)
+      Node::envelope_gain(input=names[input], envelope=names[env], level~)
     Biquad(input, mode, cutoff_hz, q) =>
       Node::biquad(input=names[input], mode~, cutoff_hz~, q~)
     Delay(input, max_delay, delay, feedback) =>
@@ -430,6 +430,46 @@ pub fn[K] PatchBuilder::oscillator_from(
 }
 
 ///|
+/// Sine oscillator driven by a frequency signal (and optional phase modulation).
+pub fn[K] PatchBuilder::sine_from(
+  self : PatchBuilder[K],
+  freq : Signal[K],
+  phase? : Signal[K],
+) -> Signal[K] {
+  self.oscillator_from(freq, waveform=Sine, phase?)
+}
+
+///|
+/// Sawtooth oscillator driven by a frequency signal (and optional phase modulation).
+pub fn[K] PatchBuilder::saw_from(
+  self : PatchBuilder[K],
+  freq : Signal[K],
+  phase? : Signal[K],
+) -> Signal[K] {
+  self.oscillator_from(freq, waveform=Saw, phase?)
+}
+
+///|
+/// Square oscillator driven by a frequency signal (and optional phase modulation).
+pub fn[K] PatchBuilder::square_from(
+  self : PatchBuilder[K],
+  freq : Signal[K],
+  phase? : Signal[K],
+) -> Signal[K] {
+  self.oscillator_from(freq, waveform=Square, phase?)
+}
+
+///|
+/// Triangle oscillator driven by a frequency signal (and optional phase modulation).
+pub fn[K] PatchBuilder::triangle_from(
+  self : PatchBuilder[K],
+  freq : Signal[K],
+  phase? : Signal[K],
+) -> Signal[K] {
+  self.oscillator_from(freq, waveform=Triangle, phase?)
+}
+
+///|
 /// White noise generator.
 pub fn[K] PatchBuilder::noise(
   self : PatchBuilder[K],
@@ -515,11 +555,11 @@ pub fn[K] Signal::gain(self : Signal[K], level : Double) -> Signal[K] {
 }
 
 ///|
-/// Apply an envelope signal and gain level in one node.
-pub fn[K] Signal::envelope_gain(
+/// Shape this signal's amplitude with `envelope` at peak `level` (defaults to `1.0`).
+pub fn[K] Signal::shaped_by(
   self : Signal[K],
-  envelope~ : Signal[K],
-  level~ : Double,
+  envelope : Signal[K],
+  level~ : Double = 1.0,
 ) -> Signal[K] {
   if !physical_equal(self.builder, envelope.builder) {
     self.builder.cross_builder = true
@@ -599,32 +639,42 @@ pub fn[K] Signal::stereo_mixdown(self : Signal[K]) -> Signal[K] {
 }
 
 ///|
-/// Map a bipolar signal in `[-1.0, 1.0]` to `[lo, hi]`.
-pub fn[K] Signal::range(
+/// Map a bipolar signal in `[-1.0, 1.0]` to `[from, to]`.
+pub fn[K] Signal::scale_bipolar(
   self : Signal[K],
-  lo : Double,
-  hi : Double,
+  from~ : Double,
+  to~ : Double,
 ) -> Signal[K] {
-  let half = (hi - lo) * 0.5
-  let mid = (hi + lo) * 0.5
+  let half = (to - from) * 0.5
+  let mid = (to + from) * 0.5
   self.gain(half) + self.builder.constant(mid)
 }
 
 ///|
-/// Linearly map a signal from `[in_lo, in_hi]` to `[out_lo, out_hi]`.
-pub fn[K] Signal::lin_map(
+/// Map a unit-range signal in `[0.0, 1.0]` (such as an ADSR envelope) to `[from, to]`.
+pub fn[K] Signal::scale_unit(
   self : Signal[K],
-  in_lo~ : Double,
-  in_hi~ : Double,
-  out_lo~ : Double,
-  out_hi~ : Double,
+  from~ : Double,
+  to~ : Double,
 ) -> Signal[K] {
-  let span = in_hi - in_lo
+  self.gain(to - from) + self.builder.constant(from)
+}
+
+///|
+/// Linearly remap a signal from `[from_min, from_max]` to `[to_min, to_max]`.
+pub fn[K] Signal::remap(
+  self : Signal[K],
+  from_min~ : Double,
+  from_max~ : Double,
+  to_min~ : Double,
+  to_max~ : Double,
+) -> Signal[K] {
+  let span = from_max - from_min
   if span == 0.0 {
-    self.builder.constant(out_lo)
+    self.builder.constant(to_min)
   } else {
-    let scale = (out_hi - out_lo) / span
-    let offset = out_lo - in_lo * scale
+    let scale = (to_max - to_min) / span
+    let offset = to_min - from_min * scale
     self.gain(scale) + self.builder.constant(offset)
   }
 }

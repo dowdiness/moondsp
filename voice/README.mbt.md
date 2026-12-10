@@ -61,10 +61,7 @@ test "start, render, and release a voice" {
       "env",
       @graph.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.005),
     ),
-    (
-      "amp",
-      @graph.Node::envelope_gain(input="osc", envelope="env", amount=0.25),
-    ),
+    ("amp", @graph.Node::envelope_gain(input="osc", envelope="env", level=0.25)),
     ("out", @graph.Node::output("amp")),
   ])
   let template = template.with_controls([

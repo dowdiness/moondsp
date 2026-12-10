@@ -1,6 +1,6 @@
 ///|
 using @identity {
-  type GraphNodeId,
+  type PatchNodeId,
   type OccurrenceId,
   type PatternNodeId,
   type Revision,
@@ -56,7 +56,7 @@ test "stable IDs accept portable authoring strings" {
   let section = SectionId::from_string("section.intro")
   let layer = SectionLayerId::from_string("layer-main")
   let occurrence = OccurrenceId::from_string("verse:2")
-  let graph = GraphNodeId::from_string("graph.node_3")
+  let graph = PatchNodeId::from_string("graph.node_3")
   @debug.assert_eq(pattern.value(), "pat:intro_1")
   @debug.assert_eq(section.value(), "section.intro")
   @debug.assert_eq(layer.value(), "layer-main")

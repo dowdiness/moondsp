@@ -65,7 +65,7 @@ test "B5: adsr_nodes accounts for all authoring ADSRs" {
   let document = GraphDocument::of([
     ("osc", Node::oscillator(@dsp.Waveform::Sine, 440.0)),
     ("env", Node::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
-    ("amp", Node::envelope_gain(input="osc", envelope="env", amount=1.0)),
+    ("amp", Node::envelope_gain(input="osc", envelope="env", level=1.0)),
     ("out", Node::output("amp")),
   ])
   let t = AnalyzedGraph::analyze(document)
@@ -96,8 +96,8 @@ test "B6: adsr_nodes lists each live ADSR once" {
     ("env_a", Node::adsr(attack=0.01, decay=0.05, sustain=0.5, release=0.1)),
     ("osc", Node::oscillator(@dsp.Waveform::Sine, 440.0)),
     ("env_b", Node::adsr(attack=0.005, decay=0.025, sustain=0.7, release=0.05)),
-    ("amp_a", Node::envelope_gain(input="osc", envelope="env_a", amount=1.0)),
-    ("amp_b", Node::envelope_gain(input="osc", envelope="env_b", amount=1.0)),
+    ("amp_a", Node::envelope_gain(input="osc", envelope="env_a", level=1.0)),
+    ("amp_b", Node::envelope_gain(input="osc", envelope="env_b", level=1.0)),
     ("mix", Node::mix("amp_a", "amp_b")),
     ("out", Node::output("mix")),
   ])

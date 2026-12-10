@@ -965,7 +965,7 @@ fn crackle_probe_stream_browser_synth_shape_state(
     ),
     (
       "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=0.5),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=0.5),
     ),
     (
       "filter",

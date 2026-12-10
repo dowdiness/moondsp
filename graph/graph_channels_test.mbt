@@ -205,7 +205,7 @@ fn channel_inference_holds(seed : Int32) -> Bool raise {
       MixDown => (@graph.Node::stereo_mixdown(input), Some(Stereo), Mono)
       EnvelopeGain =>
         (
-          @graph.Node::envelope_gain(input~, envelope="osc", amount=0.5),
+          @graph.Node::envelope_gain(input~, envelope="osc", level=0.5),
           Some(Mono),
           Mono,
         )

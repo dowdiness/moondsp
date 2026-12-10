@@ -102,7 +102,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
       ("tri", @graph.Node::oscillator_from("pitch", @dsp.Waveform::Triangle)),
       (
         "voiced",
-        @graph.Node::envelope_gain(input="tri", envelope="env", amount=0.5),
+        @graph.Node::envelope_gain(input="tri", envelope="env", level=0.5),
       ),
       ("sample", @graph.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
       ("both", @graph.Node::mix("limit", "voiced")),

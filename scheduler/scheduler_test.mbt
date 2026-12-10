@@ -48,7 +48,7 @@ fn make_test_pool() -> (
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])
@@ -186,7 +186,7 @@ fn loud_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="level", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="level", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])
@@ -512,7 +512,7 @@ test "Retune preflights later voices before mutating the first voice" {
         ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 440.0)),
         (
           "amp",
-          @moondsp.Node::envelope_gain(input="osc", envelope="gate", amount=1.0),
+          @moondsp.Node::envelope_gain(input="osc", envelope="gate", level=1.0),
         ),
         ("out", @moondsp.Node::output("amp")),
       ]).with_controls([
@@ -1026,7 +1026,7 @@ test "render_block: stolen voice gate-off is harmless" {
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])

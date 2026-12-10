@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **ADR-0044 Slice 1 (Semantic, self-explanatory `Patch`, `Signal`, `player`, `sounds`, and `identity` naming):**
+  - Replaced `Signal::range(lo, hi)` with explicit `Signal::scale_bipolar(from~, to~)` and added `Signal::scale_unit(from~, to~)` for `[0, 1]` envelope outputs.
+  - Replaced `Signal::lin_map(in_lo~, in_hi~, out_lo~, out_hi~)` with `Signal::remap(from_min~, from_max~, to_min~, to_max~)`.
+  - Replaced `Signal::envelope_gain(envelope~, level~)` with `Signal::shaped_by(envelope, level? = 1.0)` and unified `Node::envelope_gain` to use `level~` instead of `amount~`.
+  - Added `PatchBuilder::sine_from`, `saw_from`, `square_from`, and `triangle_from` shorthands.
+  - Renamed `identity::GraphNodeId` → `identity::PatchNodeId`, `player::NoteTemplate` → `player::VoicePatch` (`patch` field), `NoteVoice::template()` → `NoteVoice::to_patch()`, `NoteVoice.amount` / `SamplerVoice.amount` → `level`, and `SetupError::InvalidInstrumentGraph` / `InvalidSamplerGraph` → `InvalidInstrumentPatch` / `InvalidSamplerPatch`.
+  - Added `player::bind_voice_frame` and rewrote `sounds/sounds.mbt` drum patches directly with `Patch::build`, `scale_unit`, `sine_from`, and `shaped_by`.
+
 - **ADR-0043 Phase 3 (`@moondsp/browser` TypeScript & browser API migration):**
   - Renamed `Graph(params, build)` / `Graph<Name, Gate>` to
     `Patch(params, build)` / `Patch<Name, Gate>`, `GraphBuilder<Name>` to

@@ -224,7 +224,7 @@ test "drum template sd: noise envelope decays to silence via envelope_gain" {
       ),
     ),
     ("env", Node::adsr(attack=0.001, decay=0.08, sustain=0.0, release=0.05)),
-    ("amp", Node::envelope_gain(input="filter", envelope="env", amount=1.0)),
+    ("amp", Node::envelope_gain(input="filter", envelope="env", level=1.0)),
     ("out", Node::output("amp")),
   ])
   let pool = unbound_pool(nodes, ctx, max_voices=4)
@@ -256,7 +256,7 @@ test "a held note sustains at full level until its gate ends" {
   let template = Patch([
     ("level", Node::constant(1.0)),
     ("env", Node::adsr(attack=0.01, decay=0.01, sustain=0.5, release=0.1)),
-    ("amp", Node::envelope_gain(input="level", envelope="env", amount=1.0)),
+    ("amp", Node::envelope_gain(input="level", envelope="env", level=1.0)),
     ("out", Node::output("amp")),
   ])
   let bindings = template.with_controls([
@@ -300,7 +300,7 @@ test "followed values reach a releasing voice and end with the voice's slot" {
         "env",
         Node::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
       ),
-      ("amp", Node::envelope_gain(input="level", envelope="env", amount=1.0)),
+      ("amp", Node::envelope_gain(input="level", envelope="env", level=1.0)),
       ("out", Node::output("amp")),
     ]).with_controls([
       @voice.VoiceParam::Gain.binding(@control.Control::Gain),
@@ -532,7 +532,7 @@ test "a scan finds the sample of a releasing voice, and not of a finished one" {
       ("env", Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.001)),
       (
         "amp",
-        Node::envelope_gain(input="sampleplayer", envelope="env", amount=1.0),
+        Node::envelope_gain(input="sampleplayer", envelope="env", level=1.0),
       ),
       ("out", Node::output("amp")),
     ]).with_controls([
@@ -585,7 +585,7 @@ test "one follower sets every target its key binds, each at its scale" {
         "env",
         Node::adsr(attack=0.00001, decay=0.00001, sustain=1.0, release=1.0),
       ),
-      ("amp", Node::envelope_gain(input="level", envelope="env", amount=1.0)),
+      ("amp", Node::envelope_gain(input="level", envelope="env", level=1.0)),
       ("gain", Node::gain("amp", 1.0)),
       ("gain2", Node::gain("gain", 1.0)),
       ("out", Node::output("gain2")),

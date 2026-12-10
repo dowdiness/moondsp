@@ -15,7 +15,7 @@ fn restart_template() -> @graph.Patch[Int32] raise {
     ),
     (
       "amp",
-      @graph.Node::envelope_gain(input="filter", envelope="env", amount=1.0),
+      @graph.Node::envelope_gain(input="filter", envelope="env", level=1.0),
     ),
     ("out", @graph.Node::output("amp")),
   ]).with_controls([

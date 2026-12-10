@@ -479,7 +479,7 @@ test "a gate opens its envelope when eliminated nodes are positioned before it" 
       ),
       (
         "amp",
-        @graph.Node::envelope_gain(input="level", envelope="env", amount=1.0),
+        @graph.Node::envelope_gain(input="level", envelope="env", level=1.0),
       ),
       ("out", @graph.Node::output("amp")),
     ])

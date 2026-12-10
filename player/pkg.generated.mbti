@@ -19,6 +19,8 @@ import {
 }
 
 // Values
+pub fn bind_voice_frame(@graph.PatchBuilder[@control.Control]) -> Unit
+
 pub fn voice_frame_bindings() -> Array[@graph.Binding[@control.Control]]
 
 // Errors
@@ -49,9 +51,9 @@ pub fn ReplaceError::message(Self) -> String
 pub suberror SetupError {
   UnsupportedFormat
   InvalidDrum(@sound.Drum, @voice.VoicePoolError)
-  InvalidInstrumentGraph(@sound.Instrument, @graph.PatchError)
+  InvalidInstrumentPatch(@sound.Instrument, @graph.PatchError)
   InvalidInstrument(@sound.Instrument, @voice.VoicePoolError)
-  InvalidSamplerGraph(@graph.PatchError)
+  InvalidSamplerPatch(@graph.PatchError)
   InvalidSampler(@voice.VoicePoolError)
 }
 pub fn SetupError::message(Self) -> String
@@ -80,11 +82,6 @@ pub fn FaultReason::message(Self) -> String
 pub fn FaultReason::not_equal(Self, Self) -> Bool
 pub fn FaultReason::to_repr(Self) -> @debug.Repr
 
-pub(all) struct NoteTemplate {
-  template : @graph.Patch[@control.Control]
-  voices : Int32
-}
-
 pub(all) struct NoteVoice {
   waveform : @dsp.Waveform
   attack : Double
@@ -93,10 +90,10 @@ pub(all) struct NoteVoice {
   release : Double
   lpf_hz : Double
   lpf_q : Double
-  amount : Double
+  level : Double
   voices : Int32
 }
-pub fn NoteVoice::template(Self) -> NoteTemplate raise @graph.PatchError
+pub fn NoteVoice::to_patch(Self) -> VoicePatch raise @graph.PatchError
 
 pub struct Performance {
   // private fields
@@ -154,7 +151,7 @@ pub(all) struct SamplerVoice {
   release : Double
   lpf_hz : Double
   lpf_q : Double
-  amount : Double
+  level : Double
   voices : Int32
 }
 
@@ -181,8 +178,13 @@ pub fn ScoreKind::to_repr(Self) -> @debug.Repr
 
 pub(all) struct Sounds {
   drum : (@sound.Drum) -> @graph.Patch[@control.Control]
-  instrument : (@sound.Instrument) -> NoteTemplate raise @graph.PatchError
+  instrument : (@sound.Instrument) -> VoicePatch raise @graph.PatchError
   sampler : SamplerVoice
+}
+
+pub(all) struct VoicePatch {
+  patch : @graph.Patch[@control.Control]
+  voices : Int32
 }
 
 // Type aliases

@@ -227,7 +227,7 @@ pub fn Node::biquad(input~ : String, mode~ : @dsp.BiquadMode, cutoff_hz~ : Doubl
 pub fn Node::clip(String, Double) -> Self
 pub fn Node::constant(Double) -> Self
 pub fn Node::delay(input~ : String, max_delay~ : Double, delay? : Double, feedback? : Double) -> Self
-pub fn Node::envelope_gain(input~ : String, envelope~ : String, amount~ : Double) -> Self
+pub fn Node::envelope_gain(input~ : String, envelope~ : String, level~ : Double) -> Self
 pub fn Node::equal(Self, Self) -> Bool
 pub fn Node::gain(String, Double) -> Self
 pub fn Node::inputs(Self) -> Array[String]
@@ -284,9 +284,13 @@ pub fn[K] PatchBuilder::oscillator(Self[K], waveform~ : @dsp.Waveform, freq_hz~ 
 pub fn[K] PatchBuilder::oscillator_from(Self[K], Signal[K], waveform~ : @dsp.Waveform, phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::sample_player(Self[K], number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double) -> Signal[K]
 pub fn[K] PatchBuilder::saw(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::saw_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::sine(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::sine_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::square(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::square_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::triangle(Self[K], Double) -> Signal[K]
+pub fn[K] PatchBuilder::triangle_from(Self[K], Signal[K], phase? : Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::value(Self[K], key~ : K, name~ : String, min~ : Double, max~ : Double, default~ : Double) -> Unit
 
 pub(all) enum PatchEdit {
@@ -337,14 +341,15 @@ pub fn[K] Signal::bind_gate(Self[K], K) -> Self[K]
 pub fn[K] Signal::biquad(Self[K], mode~ : @dsp.BiquadMode, cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::clip(Self[K], Double) -> Self[K]
 pub fn[K] Signal::delay(Self[K], max_delay~ : Double, delay? : Double, feedback? : Double) -> Self[K]
-pub fn[K] Signal::envelope_gain(Self[K], envelope~ : Self[K], level~ : Double) -> Self[K]
 pub fn[K] Signal::gain(Self[K], Double) -> Self[K]
 pub fn[K] Signal::highpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
-pub fn[K] Signal::lin_map(Self[K], in_lo~ : Double, in_hi~ : Double, out_lo~ : Double, out_hi~ : Double) -> Self[K]
 pub fn[K] Signal::lowpass(Self[K], cutoff_hz~ : Double, q~ : Double) -> Self[K]
 pub fn[K] Signal::named(Self[K], String) -> Self[K]
 pub fn[K] Signal::pan(Self[K], Double) -> Self[K]
-pub fn[K] Signal::range(Self[K], Double, Double) -> Self[K]
+pub fn[K] Signal::remap(Self[K], from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> Self[K]
+pub fn[K] Signal::scale_bipolar(Self[K], from~ : Double, to~ : Double) -> Self[K]
+pub fn[K] Signal::scale_unit(Self[K], from~ : Double, to~ : Double) -> Self[K]
+pub fn[K] Signal::shaped_by(Self[K], Self[K], level? : Double) -> Self[K]
 pub fn[K] Signal::stereo_mixdown(Self[K]) -> Self[K]
 pub impl[K] Add for Signal[K]
 pub impl[K] Mul for Signal[K]

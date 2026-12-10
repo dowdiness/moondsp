@@ -365,7 +365,7 @@ fn level_pool(
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="tone", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="tone", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])

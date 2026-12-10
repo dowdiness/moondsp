@@ -146,17 +146,17 @@ pub fn OccurrenceId::value(self : OccurrenceId) -> String {
 
 ///|
 #derive(Eq, Debug)
-pub struct GraphNodeId(String)
+pub struct PatchNodeId(String)
 
 ///|
-pub fn GraphNodeId::from_string(
+pub fn PatchNodeId::from_string(
   value : String,
-) -> GraphNodeId raise StableIdError {
-  GraphNodeId(validate_id_value(value))
+) -> PatchNodeId raise StableIdError {
+  PatchNodeId(validate_id_value(value))
 }
 
 ///|
-pub fn GraphNodeId::value(self : GraphNodeId) -> String {
+pub fn PatchNodeId::value(self : PatchNodeId) -> String {
   self.0
 }
 
@@ -197,7 +197,7 @@ pub extend OccurrenceId with Eq::{equal, not_equal}
 pub extend OccurrenceId with Debug::{to_repr}
 
 ///|
-pub extend GraphNodeId with Eq::{equal, not_equal}
+pub extend PatchNodeId with Eq::{equal, not_equal}
 
 ///|
-pub extend GraphNodeId with Debug::{to_repr}
+pub extend PatchNodeId with Debug::{to_repr}

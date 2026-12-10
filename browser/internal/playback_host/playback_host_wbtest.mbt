@@ -8,7 +8,7 @@ fn test_drum_template(freq : Double) -> @moondsp.Patch[Unit] {
     ),
     (
       "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("voice")),
   ])
@@ -45,7 +45,7 @@ fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
     release: 0.3,
     lpf_hz: 8000.0,
     lpf_q: 0.707,
-    amount: 1.0,
+    level: 1.0,
     voices: 12,
   }
 }
@@ -58,14 +58,14 @@ let test_sampler : @player.SamplerVoice = {
   release: 0.01,
   lpf_hz: 8000.0,
   lpf_q: 0.707,
-  amount: 1.0,
+  level: 1.0,
   voices: 4,
 }
 
 ///|
 let test_sounds : @player.Sounds = {
   drum: test_drum,
-  instrument: i => test_voice(i).template(),
+  instrument: i => test_voice(i).to_patch(),
   sampler: test_sampler,
 }
 
@@ -267,7 +267,7 @@ test ".s plays each note on its instrument's pool" {
         ..test_sounds,
         instrument: i => {
           let index = @sound.Instrument::all().search(i).unwrap()
-          { ..test_voice(i), amount: (1 << index).to_double() / 16.0, }.template()
+          { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
         },
       }),
     )

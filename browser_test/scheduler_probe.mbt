@@ -55,7 +55,7 @@ fn scheduler_probe_synth_template(
     ),
     (
       "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=0.5),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=0.5),
     ),
     (
       "filter",

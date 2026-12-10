@@ -75,7 +75,7 @@ fn gate_case(
         (
           amp,
           if gen.next(2) == 0 {
-            @graph.Node::envelope_gain(input=last, envelope=env, amount=1.0)
+            @graph.Node::envelope_gain(input=last, envelope=env, level=1.0)
           } else {
             @graph.Node::mul(last, env)
           },
@@ -250,7 +250,7 @@ fn held_case(
     ),
     (
       "amp",
-      @graph.Node::envelope_gain(input="level", envelope="env", amount=1.0),
+      @graph.Node::envelope_gain(input="level", envelope="env", level=1.0),
     ),
     ("out", @graph.Node::output("amp")),
   ])

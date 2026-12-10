@@ -15,13 +15,13 @@ providing identity types for structural live editing:
 
 ```text
 [ graph ] (Patch)
-   ↓ uses GraphNodeId, Revision
+   ↓ uses PatchNodeId, Revision
 [ identity ] ← (stable node identities & revision tokens)
    ↑ uses PatternNodeId, Revision
 [ pattern ] (PatternDoc, UntrackedPatternSnapshot, TrackedPatternSnapshot)
 ```
 
-- **Upstream consumers**: [`graph/`](../graph/) uses `GraphNodeId` and
+- **Upstream consumers**: [`graph/`](../graph/) uses `PatchNodeId` and
   `Revision` for template document editing and hot-swap; [`pattern/`](../pattern/)
   uses `PatternNodeId` and `Revision` for incremental pattern tree lowering;
   [`song/`](../song/) uses `SectionId`, `SectionLayerId`, and `OccurrenceId`.
@@ -32,7 +32,7 @@ providing identity types for structural live editing:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Graph Identity** | `GraphNodeId` | `GraphNodeId::from_string`, `GraphNodeId::value` |
+| **Graph Identity** | `PatchNodeId` | `PatchNodeId::from_string`, `PatchNodeId::value` |
 | **Pattern Identity** | `PatternNodeId` | `PatternNodeId::from_string`, `PatternNodeId::value` |
 | **Song & Section Identity** | `SectionId`, `SectionLayerId`, `OccurrenceId` | `SectionId::from_string`, `SectionLayerId::from_string`, `OccurrenceId::from_string` |
 | **Revisions** | `Revision` | `Revision::zero`, `Revision::next`, `Revision::value`, `Revision::combine`, `Revision::max` |
@@ -48,7 +48,7 @@ The wrappers prevent IDs from unrelated domains from being mixed accidentally.
 | `SectionId` | A reusable section definition |
 | `SectionLayerId` | A named layer inside a section |
 | `OccurrenceId` | One placement of a section in a song |
-| `GraphNodeId` | An authored DSP graph node |
+| `PatchNodeId` | An authored DSP graph node |
 
 Create IDs with `from_string` and recover their serialized form with `value`.
 
@@ -59,7 +59,7 @@ test "create typed stable IDs" {
   let section = @identity.SectionId::from_string("section.intro")
   let layer = @identity.SectionLayerId::from_string("layer-main")
   let occurrence = @identity.OccurrenceId::from_string("verse:2")
-  let graph = @identity.GraphNodeId::from_string("graph.node_3")
+  let graph = @identity.PatchNodeId::from_string("graph.node_3")
 
   @debug.assert_eq(pattern.value(), "pattern:intro_1")
   @debug.assert_eq(section.value(), "section.intro")
@@ -98,7 +98,7 @@ test "reject invalid stable IDs" {
   assert_true(empty is Some(@identity.StableIdError::EmptyId))
 
   let invalid = try {
-    let _ = @identity.GraphNodeId::from_string("oscillator 1")
+    let _ = @identity.PatchNodeId::from_string("oscillator 1")
     None
   } catch {
     error => Some(error)
@@ -165,7 +165,7 @@ diagnostic data while equality compares the complete token identity. Compare
 
 Stable IDs and user-facing names serve different purposes. A section can be
 renamed while preserving its `SectionId`; moving an occurrence can preserve its
-`OccurrenceId`; compacting a graph can preserve each surviving `GraphNodeId`.
+`OccurrenceId`; compacting a graph can preserve each surviving `PatchNodeId`.
 Generate a new ID only when authoring creates a distinct object.
 
 The package allocates no global IDs and owns no registry. The authoring layer

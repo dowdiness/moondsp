@@ -16,7 +16,7 @@ fn transport_fixture(
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="constant", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="constant", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])
