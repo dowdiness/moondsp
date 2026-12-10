@@ -824,7 +824,7 @@ pub fn transport_steps(blocks : Int32) -> Double {
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is None else { abort("block") }
+    guard sequencer.begin_block(frames) is Ready else { abort("block") }
     while sequencer.next_onset() is Some(payload) {
       sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
     }
@@ -867,7 +867,7 @@ pub fn transport_edits(blocks : Int32) -> Double {
     if block % 32 == 31 {
       sequencer.play(grooves[block / 32 % 2])
     }
-    guard sequencer.begin_block(frames) is None else { abort("block") }
+    guard sequencer.begin_block(frames) is Ready else { abort("block") }
     while sequencer.next_onset() is Some(payload) {
       sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
       edited[0] = hits[block % 3]
@@ -890,7 +890,7 @@ pub fn transport_struct_steps(blocks : Int32) -> Double {
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is None else { abort("block") }
+    guard sequencer.begin_block(frames) is Ready else { abort("block") }
     while sequencer.next_onset() is Some(accent) {
       sum = sum +
         (accent.level + accent.pitch) *
@@ -946,7 +946,7 @@ pub fn transport_hits(blocks : Int32) -> Double {
   let output = context.make_buffer()
   let mut sum = 0.0
   for i in 0..<blocks {
-    guard hits.render_block(output) is None else { abort("block") }
+    guard hits.render_block(output) is Ready else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum
@@ -980,7 +980,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
     if i % 50 == 49 {
       hits.set_tempo(tempos[i / 50 % 2])
     }
-    guard hits.render_block(output) is None else { abort("block") }
+    guard hits.render_block(output) is Ready else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum

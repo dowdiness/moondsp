@@ -53,15 +53,8 @@ Continue ADR-0043 in three independent, zero-shim PR slices that prioritize natu
 
 ### Slice 3: `transport` — `#valtype` onset chunks & shared timing leaf
 
-* **Group onset payload and block sample offset (`transport/sequencer.mbt`):**
-  ```moonbit
-  #valtype
-  pub(all) struct StepOnset[T] {
-    payload : T
-    sample_offset : Int32
-  }
-  ```
-  `StepCursor::next_onset() -> StepOnset[T]?` and `Sequencer::next_onset() -> StepOnset[T]?` eliminate implicit cursor state (`onset_offset()`), while `#valtype` preserves zero-allocation hot-path rendering.
+* **Retain zero-allocation `next_onset() -> T?` + `onset_offset() -> Int32` (`transport/sequencer.mbt`):**
+  MoonBit forbids `#valtype` on structs with generic type-parameter fields (`Error [4173]: Value type is not allowed for type with type parameter as field`). A boxed `StepOnset[T]?` would allocate on every onset in the audio hot path, so `next_onset() -> T?` paired with `onset_offset() -> Int32` is intentionally retained to preserve zero-allocation rendering.
 * **Replace `BlockRefusal?` with flat `BlockStatus`:**
   ```moonbit
   pub(all) enum BlockStatus {

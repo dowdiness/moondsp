@@ -13,7 +13,7 @@ fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   let output = context.make_buffer()
   let pcm : Array[Double] = []
   while pcm.length() < samples {
-    assert_true(hits.render_block(output) is None)
+    assert_true(hits.render_block(output) is Ready)
     for i in 0..<block {
       pcm.push(output.get(i).to_double())
     }
@@ -99,7 +99,7 @@ fn played_hits(
         (edit.1)(hits, steps)
       }
     }
-    assert_true(hits.render_block(output) is None)
+    assert_true(hits.render_block(output) is Ready)
     for i in 0..<block {
       pcm.push(output.get(i).to_double())
     }
@@ -237,7 +237,7 @@ fn onsets(
         (edit.1)(sequencer, steps)
       }
     }
-    assert_true(sequencer.begin_block(frames) is None)
+    assert_true(sequencer.begin_block(frames) is Ready)
     while sequencer.next_onset() is Some(name) {
       played.push("\{sample + sequencer.onset_offset()}:\{name}")
     }

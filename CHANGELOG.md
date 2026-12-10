@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **ADR-0044 Slice 3 (`transport` semantic `BlockStatus`):**
+  - Replaced `BlockRefusal?` (`None` = ready, `Some(err)` = refused) with a
+    flat, zero-allocation `BlockStatus` enum (`Ready`, `OnsetsUnread`,
+    `ClockExhausted`) and `BlockStatus::is_ready(self) -> Bool` across
+    `StepCursor::begin_block`, `Sequencer::begin_block`, and
+    `examples/step_hits` (`StepHits::render_block`).
+  - Documented in ADR-0044 that `next_onset() -> T?` + `onset_offset()` is
+    intentionally retained because MoonBit prohibits `#valtype` on generic
+    struct fields (`Error [4173]`), preserving zero-allocation audio hot paths.
+
 - **ADR-0044 Slice 2 (`voice` & `scheduler` semantic `VoiceStatus` and MIDI-aligned voice control):**
   - Replaced `VoiceControlError?` (`None` = success, `Some(err)` = refusal) with
     a flat, zero-allocation `VoiceStatus` enum (`Applied`,

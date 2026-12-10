@@ -106,7 +106,7 @@ fn parity_played(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
-    guard sequencer.begin_block(frames) is None else { fail("block") }
+    guard sequencer.begin_block(frames) is Ready else { fail("block") }
     while sequencer.next_onset() is Some(payload) {
       trace.push((sample + sequencer.onset_offset().to_int64(), payload))
     }

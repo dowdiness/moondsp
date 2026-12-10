@@ -54,7 +54,7 @@ fn compile_test_sequencer_trace(
     let wanted = partition[i % partition.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
-    guard sequencer.begin_block(frames) is None else { fail("begin_block") }
+    guard sequencer.begin_block(frames) is Ready else { fail("begin_block") }
     while sequencer.next_onset() is Some(payload) {
       trace.push((sample + sequencer.onset_offset().to_int64(), payload))
     }
@@ -657,8 +657,8 @@ test "compiled Steps play in lockstep on shared Clock via StepCursor" {
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
     assert_true(clock.begin_block(frames) is None)
-    assert_true(kick_cursor.begin_block() is None)
-    assert_true(hat_cursor.begin_block() is None)
+    assert_true(kick_cursor.begin_block() is Ready)
+    assert_true(hat_cursor.begin_block() is Ready)
     while kick_cursor.next_onset() is Some(v) {
       kick_trace.push((sample + kick_cursor.onset_offset().to_int64(), v))
     }

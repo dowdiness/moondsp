@@ -251,7 +251,7 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
         }).to_int()
         assert_true(
           sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
-          is None,
+          is Ready,
         )
         let mut read = 0
         if mid_block && i == change_block && change_after == 0 {
@@ -300,7 +300,7 @@ test "prop: edits while stopped play nothing, and play from step 0 at the next s
       let frames = @transport.BlockFrames::BlockFrames(
         lengths[i % lengths.length()],
       )
-      assert_true(sequencer.begin_block(frames) is None)
+      assert_true(sequencer.begin_block(frames) is Ready)
       if i < last {
         while sequencer.next_onset() is Some(_) {
 

@@ -13,15 +13,6 @@ pub fn reachable(@time.Rational) -> Reachable?
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub(all) suberror BlockRefusal {
-  OnsetsUnread
-  ClockExhausted
-}
-pub fn BlockRefusal::equal(Self, Self) -> Bool
-pub fn BlockRefusal::not_equal(Self, Self) -> Bool
-pub fn BlockRefusal::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) suberror ClockExhausted
 pub fn ClockExhausted::equal(Self, Self) -> Bool
 pub fn ClockExhausted::not_equal(Self, Self) -> Bool
@@ -70,6 +61,17 @@ pub struct BlockFrames {
 }
 pub fn BlockFrames::BlockFrames(Int32) -> Self raise InvalidBlockSize
 
+#derive(Eq, @debug.Debug)
+pub(all) enum BlockStatus {
+  Ready
+  OnsetsUnread
+  ClockExhausted
+}
+pub fn BlockStatus::equal(Self, Self) -> Bool
+pub fn BlockStatus::is_ready(Self) -> Bool
+pub fn BlockStatus::not_equal(Self, Self) -> Bool
+pub fn BlockStatus::to_repr(Self) -> @debug.Repr
+
 pub struct Clock {
   // private fields
 }
@@ -103,7 +105,7 @@ pub struct Sequencer[T] {
   // private fields
 }
 pub fn[T] Sequencer::Sequencer(Steps[T], Tempo, sample_rate~ : SampleRate) -> Self[T]
-pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockRefusal?
+pub fn[T] Sequencer::begin_block(Self[T], BlockFrames) -> BlockStatus
 pub fn[T] Sequencer::current_step(Self[T]) -> Int32
 pub fn[T] Sequencer::next_onset(Self[T]) -> T?
 pub fn[T] Sequencer::next_step(Self[T]) -> Int32?
@@ -122,7 +124,7 @@ pub struct StepCursor[T] {
   // private fields
 }
 pub fn[T] StepCursor::StepCursor(Steps[T], Clock) -> Self[T]
-pub fn[T] StepCursor::begin_block(Self[T]) -> BlockRefusal?
+pub fn[T] StepCursor::begin_block(Self[T]) -> BlockStatus
 pub fn[T] StepCursor::current_step(Self[T]) -> Int32
 pub fn[T] StepCursor::next_onset(Self[T]) -> T?
 pub fn[T] StepCursor::next_step(Self[T]) -> Int32?
