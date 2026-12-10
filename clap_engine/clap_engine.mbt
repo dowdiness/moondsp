@@ -319,7 +319,7 @@ pub fn default_patch() -> @moondsp.Patch[Unit] {
       @moondsp.Node::envelope_gain(
         input=FILTER_NODE_NAME,
         envelope=ENVELOPE_NODE_NAME,
-        amount=1.0,
+        level=1.0,
       ),
     ),
     ("out", @moondsp.Node::output(GAIN_NODE_NAME)),
@@ -461,7 +461,8 @@ fn ClapSynth::release_active_note_index(
   }
   let handle = self.active_notes.handle_at(index)
   self.active_notes.clear_index(index)
-  !(self.pool.voice_state(handle) is Idle) && self.pool.note_off(handle) is None
+  !(self.pool.voice_state(handle) is Idle) &&
+  self.pool.note_off(handle) is Applied
 }
 
 ///|
@@ -516,11 +517,11 @@ pub fn ClapSynth::note_on(
   self.note.key = key.to_double()
   // The note's velocity scales its voice, in the voice frame.
   self.note.velocity = velocity
-  guard self.pool.check_note_on(self.note) is None else { return false }
+  guard self.pool.check_note_on(self.note) is Applied else { return false }
   // Released first, the earlier note's voice is the one a full pool steals.
   let map_key = note_map_key(note_id, key)
   ignore(self.release_active_note(map_key))
-  guard self.pool.start_note(self.note, into=self.started) is None else {
+  guard self.pool.note_on(self.note, into=self.started) is Applied else {
     return false
   }
   let handle = self.started.handle()

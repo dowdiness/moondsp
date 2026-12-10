@@ -153,11 +153,11 @@ pub suberror SetupError {
   /// A drum's template makes no voice pool.
   InvalidDrum(@sound.Drum, @moondsp.VoicePoolError)
   /// An instrument's graph refuses a field of its voice.
-  InvalidInstrumentGraph(@sound.Instrument, @moondsp.PatchError)
+  InvalidInstrumentPatch(@sound.Instrument, @moondsp.PatchError)
   /// An instrument's template makes no voice pool.
   InvalidInstrument(@sound.Instrument, @moondsp.VoicePoolError)
   /// The sampler's graph refuses a field of its voice.
-  InvalidSamplerGraph(@moondsp.PatchError)
+  InvalidSamplerPatch(@moondsp.PatchError)
   /// The sampler's voice makes no voice pool.
   InvalidSampler(@moondsp.VoicePoolError)
 }
@@ -168,11 +168,11 @@ pub fn SetupError::message(self : SetupError) -> String {
     UnsupportedFormat => "the player cannot run this sample rate and block size"
     InvalidDrum(drum, error) =>
       "the \{drum.name()} drum makes no voice pool: \{error}"
-    InvalidInstrumentGraph(instrument, error) =>
+    InvalidInstrumentPatch(instrument, error) =>
       "the \{instrument.name()} instrument's graph refuses its voice: \{error}"
     InvalidInstrument(instrument, error) =>
       "the \{instrument.name()} instrument makes no voice pool: \{error}"
-    InvalidSamplerGraph(error) =>
+    InvalidSamplerPatch(error) =>
       "the sampler's graph refuses its voice: \{error}"
     InvalidSampler(error) => "the sampler makes no voice pool: \{error}"
   }
@@ -480,7 +480,7 @@ pub fn Player::process(self : Player) -> FaultReason? {
       reverb_send=self.reverb_send,
       delay_send=self.delay_send,
     )
-    is Some(_) {
+    is Exhausted {
     self.session = Fault(TransportExhausted)
     return Some(TransportExhausted)
   }

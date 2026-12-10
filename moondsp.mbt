@@ -88,7 +88,7 @@ pub using @dsp {
 ///|
 // Re-export identity/ package — stable IDs and revision tokens used by
 // authoring-layer APIs.
-pub using @identity {type GraphNodeId, type Revision, type StableIdError}
+pub using @identity {type PatchNodeId, type Revision, type StableIdError}
 
 ///|
 // Re-export control/ package — the closed set of controls voice pools bind,
@@ -141,7 +141,7 @@ pub using @voice {
   type NoteGate,
   type StartedNote,
   type VoiceParam,
-  type VoiceControlError,
+  type VoiceStatus,
   type VoiceRejection,
   type VoiceHandle,
   type VoicePoolError,

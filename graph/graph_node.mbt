@@ -124,9 +124,9 @@ pub fn Node::gain(input : String, amount : Double) -> Node {
 pub fn Node::envelope_gain(
   input~ : String,
   envelope~ : String,
-  amount~ : Double,
+  level~ : Double,
 ) -> Node {
-  { node: @model.DspNode::envelope_gain(input~, envelope~, amount~), }
+  { node: @model.DspNode::envelope_gain(input~, envelope~, level~), }
 }
 
 ///|

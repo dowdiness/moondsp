@@ -20,7 +20,7 @@ fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let frames = @transport.BlockFrames::BlockFrames(128)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
-    guard sequencer.begin_block(frames) is None else { fail("block") }
+    guard sequencer.begin_block(frames) is Ready else { fail("block") }
     while sequencer.next_onset() is Some(value) {
       sum += sequencer.onset_offset().to_int64() * value.to_int64()
     }
@@ -49,7 +49,7 @@ fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
     } else {
       edited[block % 16] = other[block % 16]
     }
-    guard sequencer.begin_block(frames) is None else { fail("block") }
+    guard sequencer.begin_block(frames) is Ready else { fail("block") }
     while sequencer.next_onset() is Some(value) {
       sum += sequencer.onset_offset().to_int64() * value.to_int64()
     }

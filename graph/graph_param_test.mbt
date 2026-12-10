@@ -129,7 +129,7 @@ fn param_cases() -> Array[ParamCase] {
       gated: false,
       params: [(Gain, -2.0, 2.0)],
       make: v => {
-        @graph.Node::envelope_gain(input="src", envelope="src", amount=v(Gain))
+        @graph.Node::envelope_gain(input="src", envelope="src", level=v(Gain))
       },
     },
     {

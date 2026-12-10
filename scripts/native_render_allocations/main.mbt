@@ -46,9 +46,9 @@ fn[T] play(
       sequencer.play(steps)
     }
     match sequencer.begin_block(frames) {
-      None => ()
-      Some(refusal) =>
-        sum = sum + (if refusal is OnsetsUnread { 1.0 } else { 2.0 })
+      Ready => ()
+      OnsetsUnread => sum = sum + 1.0
+      ClockExhausted => sum = sum + 2.0
     }
     if block % 2 == 0 {
       while sequencer.next_onset() is Some(payload) {
@@ -115,18 +115,18 @@ fn[T] play_shared(
       cursor_a.play(track_a)
     }
     match clock.begin_block(frames) {
-      None => ()
-      Some(_) => sum = sum + 3.0
+      Completed => ()
+      Exhausted => sum = sum + 3.0
     }
     match cursor_a.begin_block() {
-      None => ()
-      Some(refusal) =>
-        sum = sum + (if refusal is OnsetsUnread { 1.0 } else { 2.0 })
+      Ready => ()
+      OnsetsUnread => sum = sum + 1.0
+      ClockExhausted => sum = sum + 2.0
     }
     match cursor_b.begin_block() {
-      None => ()
-      Some(refusal) =>
-        sum = sum + (if refusal is OnsetsUnread { 1.0 } else { 2.0 })
+      Ready => ()
+      OnsetsUnread => sum = sum + 1.0
+      ClockExhausted => sum = sum + 2.0
     }
     if block % 2 == 0 {
       while cursor_a.next_onset() is Some(payload) {

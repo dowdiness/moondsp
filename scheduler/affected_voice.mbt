@@ -104,7 +104,7 @@ fn[S : @model.VoiceScope] PatternScheduler::apply_matching_voice_effect(
   scope : S,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
-) -> @moondsp.VoiceControlError? {
+) -> @moondsp.VoiceStatus {
   match effect {
     Release | Kill => {
       let detached = self.active_notes.remove_matching_scope(
@@ -117,25 +117,22 @@ fn[S : @model.VoiceScope] PatternScheduler::apply_matching_voice_effect(
     Retune(batch) => {
       guard physical_equal(batch.pool.owner, self.owner) else {
         outcome.record(retuned=0, detached=0)
-        return None
+        return Applied
       }
       let selection = batch.selection
       selection.clear()
-      if self.active_notes.select_voices_scope(
-          scope,
-          batch.pool.index,
-          selection,
-        )
-        is Some(error) {
-        return Some(error)
-      }
-      if selection.apply(batch.controls) is Some(error) {
-        return Some(error)
-      }
+      let selected = self.active_notes.select_voices_scope(
+        scope,
+        batch.pool.index,
+        selection,
+      )
+      guard selected is Applied else { return selected }
+      let applied = selection.apply(batch.controls)
+      guard applied is Applied else { return applied }
       outcome.record(retuned=selection.length(), detached=0)
     }
   }
-  None
+  Applied
 }
 
 ///|
@@ -149,7 +146,7 @@ pub fn PatternScheduler::apply_pattern_voice_effect(
   scope : PatternVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
-) -> @moondsp.VoiceControlError? {
+) -> @moondsp.VoiceStatus {
   self.apply_matching_voice_effect(scope.raw, effect, outcome)
 }
 
@@ -161,6 +158,6 @@ pub fn PatternScheduler::apply_song_voice_effect(
   scope : SongVoiceScope,
   effect : ActiveVoiceEffect,
   outcome : ActiveVoiceEffectOutcome,
-) -> @moondsp.VoiceControlError? {
+) -> @moondsp.VoiceStatus {
   self.apply_matching_voice_effect(scope.raw, effect, outcome)
 }

@@ -152,7 +152,8 @@ fn[T] played(
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
     assert_true(
-      sequencer.begin_block(@transport.BlockFrames::BlockFrames(length)) is None,
+      sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
+      is Ready,
     )
     while sequencer.next_onset() is Some(payload) {
       let offset = sequencer.onset_offset()
@@ -224,7 +225,7 @@ test "prop: block boundaries on onset samples change nothing" {
       guard sample < until else { break }
       assert_true(
         sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
-        is None,
+        is Ready,
       )
       while sequencer.next_onset() is Some(payload) {
         let at = sample + sequencer.onset_offset().to_int64()
@@ -320,7 +321,7 @@ test "prop: a tempo change while a block is read takes effect from the next bloc
         let length = lengths[i % lengths.length()]
         assert_true(
           sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
-          is None,
+          is Ready,
         )
         let mut read = 0
         while sequencer.next_onset() is Some(payload) {
@@ -357,7 +358,7 @@ test "prop: a restart plays what a fresh sequencer plays; a stopped one plays no
       let frames = @transport.BlockFrames::BlockFrames(
         lengths[i % lengths.length()],
       )
-      assert_true(sequencer.begin_block(frames) is None)
+      assert_true(sequencer.begin_block(frames) is Ready)
       if i < last {
         while sequencer.next_onset() is Some(_) {
 
@@ -401,7 +402,7 @@ test "prop: a block is refused until the last one is read to its end, and no ons
         until - sample
       }).to_int()
       let frames = @transport.BlockFrames::BlockFrames(length)
-      assert_true(sequencer.begin_block(frames) is None)
+      assert_true(sequencer.begin_block(frames) is Ready)
       let mut ended = false
       for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {
         match sequencer.next_onset() {
@@ -414,7 +415,7 @@ test "prop: a block is refused until the last one is read to its end, and no ons
         }
       }
       if !ended {
-        assert_eq(sequencer.begin_block(frames), Some(OnsetsUnread))
+        assert_eq(sequencer.begin_block(frames), OnsetsUnread)
       }
       while sequencer.next_onset() is Some(payload) {
         trace.push((sample + sequencer.onset_offset().to_int64(), payload))

@@ -199,7 +199,7 @@ fn ActiveNote::note_off(
 
 ///|
 fn ActiveNote::kill(self : ActiveNote, pools : Array[@voice.VoicePool]) -> Unit {
-  ignore(pools[self.instrument].stop_now(self.handle))
+  ignore(pools[self.instrument].silence_voice(self.handle))
 }
 
 ///|
@@ -368,16 +368,15 @@ pub fn ActiveNotes::select_voices(
   matches : (@model.VoiceOrigin) -> Bool,
   instrument : Int32,
   selection : @voice.VoiceSelection,
-) -> @voice.VoiceControlError? {
+) -> @voice.VoiceStatus {
   for i in 0..<self.len {
     let note = self.notes[i]
-    if note.instrument == instrument &&
-      matches(note.origin()) &&
-      selection.push(note.handle()) is Some(error) {
-      return Some(error)
+    if note.instrument == instrument && matches(note.origin()) {
+      let status = selection.push(note.handle())
+      guard status is Applied else { return status }
     }
   }
-  None
+  Applied
 }
 
 ///|
@@ -388,16 +387,15 @@ pub fn[S : @model.VoiceScope] ActiveNotes::select_voices_scope(
   scope : S,
   instrument : Int32,
   selection : @voice.VoiceSelection,
-) -> @voice.VoiceControlError? {
+) -> @voice.VoiceStatus {
   for i in 0..<self.len {
     let note = self.notes[i]
-    if note.instrument == instrument &&
-      scope.matches(note.origin()) &&
-      selection.push(note.handle()) is Some(error) {
-      return Some(error)
+    if note.instrument == instrument && scope.matches(note.origin()) {
+      let status = selection.push(note.handle())
+      guard status is Applied else { return status }
     }
   }
-  None
+  Applied
 }
 
 ///|

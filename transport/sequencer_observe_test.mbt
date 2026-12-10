@@ -37,7 +37,8 @@ fn[T] stepped(
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
     assert_true(
-      sequencer.begin_block(@transport.BlockFrames::BlockFrames(length)) is None,
+      sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
+      is Ready,
     )
     while sequencer.next_step() is Some(step) {
       let offset = sequencer.step_offset()
@@ -99,7 +100,8 @@ fn advance_to(
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
     assert_true(
-      sequencer.begin_block(@transport.BlockFrames::BlockFrames(length)) is None,
+      sequencer.begin_block(@transport.BlockFrames::BlockFrames(length))
+      is Ready,
     )
     while sequencer.next_step() is Some(_) {
 
@@ -239,7 +241,7 @@ test "stopped sequencer yields no steps and freezes playhead until restart" {
   sequencer.stop()
   assert_eq(sequencer.next_step(), None)
   assert_true(
-    sequencer.begin_block(@transport.BlockFrames::BlockFrames(256)) is None,
+    sequencer.begin_block(@transport.BlockFrames::BlockFrames(256)) is Ready,
   )
   assert_eq(sequencer.next_step(), None)
   assert_eq(sequencer.current_step(), 1)
@@ -339,7 +341,7 @@ test "prop: next_step enforces block draining before begin_block without droppin
         until - sample
       }).to_int()
       let frames = @transport.BlockFrames::BlockFrames(length)
-      assert_true(sequencer.begin_block(frames) is None)
+      assert_true(sequencer.begin_block(frames) is Ready)
       let mut ended = false
       for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {
         match sequencer.next_step() {
@@ -358,7 +360,7 @@ test "prop: next_step enforces block draining before begin_block without droppin
         }
       }
       if !ended {
-        assert_eq(sequencer.begin_block(frames), Some(OnsetsUnread))
+        assert_eq(sequencer.begin_block(frames), OnsetsUnread)
       }
       while sequencer.next_step() is Some(step) {
         trace.push(

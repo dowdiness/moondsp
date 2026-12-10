@@ -46,19 +46,6 @@ pub fn StartedNote::handle(Self) -> VoiceHandle
 pub fn StartedNote::seconds(Self) -> Double
 
 #derive(Eq, @debug.Debug)
-pub(all) enum VoiceControlError {
-  InvalidVoiceHandle
-  Patch
-  InvalidHeldValue
-}
-pub fn VoiceControlError::equal(Self, Self) -> Bool
-pub fn VoiceControlError::not_equal(Self, Self) -> Bool
-pub fn VoiceControlError::output(Self, &Logger) -> Unit
-pub fn VoiceControlError::to_repr(Self) -> @debug.Repr
-pub fn VoiceControlError::to_string(Self) -> String
-pub impl Show for VoiceControlError
-
-#derive(Eq, @debug.Debug)
 type VoiceHandle
 pub fn VoiceHandle::equal(Self, Self) -> Bool
 pub fn VoiceHandle::from_parts(slot~ : Int32, generation~ : Int32) -> Self
@@ -87,24 +74,24 @@ pub struct VoicePool {
 }
 pub fn VoicePool::VoicePool(@graph.Patch[@control.Control], @dsp.DspContext, max_voices? : Int32) -> Self raise VoicePoolError
 pub fn VoicePool::active_voice_count(Self) -> Int32
-pub fn VoicePool::apply(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceControlError?
+pub fn VoicePool::apply(Self, VoiceHandle, @graph.ControlUpdate[@control.Control]) -> VoiceStatus
 pub fn VoicePool::bindings(Self, @control.Control) -> ReadOnlyArray[@graph.BoundTarget]?
-pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> VoiceControlError?
+pub fn[C : @control.ControlSource] VoicePool::check_note_on(Self, C) -> VoiceStatus
 pub fn VoicePool::followed_key(Self, VoiceHandle, Int32) -> @control.Control?
 pub fn VoicePool::followed_reader(Self, VoiceHandle, Int32) -> ((Int64, Int64) -> @control.ControlValue)?
 pub fn VoicePool::last_rejection(Self) -> VoiceRejection?
 pub fn VoicePool::last_sanitized_count(Self) -> Int32
 pub fn VoicePool::mark_samples(Self) -> Unit
 pub fn VoicePool::max_voices(Self) -> Int32
-pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceControlError?
+pub fn VoicePool::note_off(Self, VoiceHandle) -> VoiceStatus
 pub fn VoicePool::note_off_all(Self) -> Unit
+pub fn[C : @control.ControlSource] VoicePool::note_on(Self, C, into~ : StartedNote) -> VoiceStatus
 pub fn VoicePool::process(Self, @dsp.DspContext, output~ : @dsp.StereoBuffer, reverb_send? : @dsp.StereoBuffer, delay_send? : @dsp.StereoBuffer) -> Unit
-pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceControlError?
+pub fn VoicePool::set(Self, VoiceHandle, @control.Control, Double) -> VoiceStatus
 pub fn VoicePool::set_patch(Self, @graph.Patch[@control.Control]) -> Unit raise VoicePoolError
 pub fn VoicePool::silence_all(Self) -> Unit
+pub fn VoicePool::silence_voice(Self, VoiceHandle) -> VoiceStatus
 pub fn VoicePool::slot(Self, @control.Control) -> @graph.ControlSlot?
-pub fn[C : @control.ControlSource] VoicePool::start_note(Self, C, into~ : StartedNote) -> VoiceControlError?
-pub fn VoicePool::stop_now(Self, VoiceHandle) -> VoiceControlError?
 pub fn VoicePool::update_follows(Self, Int64, Int64) -> Unit
 pub fn VoicePool::voice_state(Self, VoiceHandle) -> VoiceState
 
@@ -126,10 +113,10 @@ pub struct VoiceSelection {
   // private fields
 }
 pub fn VoiceSelection::VoiceSelection(VoicePool) -> Self
-pub fn VoiceSelection::apply(Self, @graph.ControlUpdate[@control.Control]) -> VoiceControlError?
+pub fn VoiceSelection::apply(Self, @graph.ControlUpdate[@control.Control]) -> VoiceStatus
 pub fn VoiceSelection::clear(Self) -> Unit
 pub fn VoiceSelection::length(Self) -> Int32
-pub fn VoiceSelection::push(Self, VoiceHandle) -> VoiceControlError?
+pub fn VoiceSelection::push(Self, VoiceHandle) -> VoiceStatus
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VoiceState {
@@ -143,6 +130,21 @@ pub fn VoiceState::output(Self, &Logger) -> Unit
 pub fn VoiceState::to_repr(Self) -> @debug.Repr
 pub fn VoiceState::to_string(Self) -> String
 pub impl Show for VoiceState
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VoiceStatus {
+  Applied
+  InvalidVoiceHandle
+  PatchRejected
+  InvalidHeldValue
+}
+pub fn VoiceStatus::equal(Self, Self) -> Bool
+pub fn VoiceStatus::is_applied(Self) -> Bool
+pub fn VoiceStatus::not_equal(Self, Self) -> Bool
+pub fn VoiceStatus::output(Self, &Logger) -> Unit
+pub fn VoiceStatus::to_repr(Self) -> @debug.Repr
+pub fn VoiceStatus::to_string(Self) -> String
+pub impl Show for VoiceStatus
 
 // Type aliases
 

@@ -39,7 +39,7 @@ fn order_entries(
         @graph.Node::envelope_gain(
           input=earlier(),
           envelope=envelopes[gen.next(envelopes.length())],
-          amount=gen.between(0.1, 1.5),
+          level=gen.between(0.1, 1.5),
         )
       8 => @graph.Node::gain(earlier(), gen.between(0.1, 1.5))
       9 =>

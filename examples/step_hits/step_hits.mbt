@@ -109,8 +109,8 @@ pub fn StepHits::set_tempo(self : StepHits, tempo : @transport.Tempo) -> Unit {
 pub fn StepHits::render_block(
   self : StepHits,
   output : @dsp.AudioBuffer,
-) -> @transport.BlockRefusal? {
-  let refused = self.sequencer.begin_block(self.frames)
+) -> @transport.BlockStatus {
+  let status = self.sequencer.begin_block(self.frames)
   let mut cursor = 0
   while self.sequencer.next_onset() is Some(hit) {
     let at = self.sequencer.onset_offset()
@@ -119,5 +119,5 @@ pub fn StepHits::render_block(
     cursor = at
   }
   self.voice.render(output, cursor, self.length)
-  refused
+  status
 }

@@ -62,7 +62,7 @@ fn LoopOp::node(self : LoopOp) -> @graph.Node {
       @graph.Node::envelope_gain(
         input=loop_name(input),
         envelope=loop_name(envelope),
-        amount~,
+        level=amount,
       )
   }
 }

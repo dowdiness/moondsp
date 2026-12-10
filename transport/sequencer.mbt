@@ -2,17 +2,25 @@
 pub const MAX_STEPS : Int32 = 65536
 
 ///|
+/// Outcome of preparing a `StepCursor` or `Sequencer` for the next audio block.
 #derive(Eq, Debug)
-pub(all) suberror BlockRefusal {
+pub(all) enum BlockStatus {
+  Ready
   OnsetsUnread
   ClockExhausted
 }
 
 ///|
-pub extend BlockRefusal with Eq::{not_equal, equal}
+pub extend BlockStatus with Eq::{not_equal, equal}
 
 ///|
-pub extend BlockRefusal with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend BlockStatus with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// Whether the block was prepared and is ready to drain onsets or steps.
+pub fn BlockStatus::is_ready(self : BlockStatus) -> Bool {
+  self is Ready
+}
 
 ///|
 #derive(Eq, Debug)
@@ -258,14 +266,14 @@ fn floor_div(numerator : Int64, denominator : Int64) -> Int64 {
 }
 
 ///|
-pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockRefusal? {
+pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockStatus {
   guard self.clock.running else {
     self.read = true
     self.frames = 0
     self.offset = 0
     self.last_payload = None
     self.seen_epoch = self.clock.transport_epoch
-    return None
+    return Ready
   }
   if self.seen_epoch != self.clock.transport_epoch {
     self.seen_epoch = self.clock.transport_epoch
@@ -274,10 +282,10 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockRefusal? {
     self.offset = 0
     self.last_payload = None
   }
-  guard self.read else { return Some(OnsetsUnread) }
+  guard self.read else { return OnsetsUnread }
   guard self.clock.block_frames > 0 &&
     self.seen_block_gen != self.clock.block_gen else {
-    return None
+    return Ready
   }
   self.playing = self.next.publish()
   self.playing_cycles = self.next.cycles
@@ -303,7 +311,7 @@ pub fn[T] StepCursor::begin_block(self : StepCursor[T]) -> BlockRefusal? {
   self.frames = self.clock.block_frames
   self.seen_block_gen = self.clock.block_gen
   self.read = false
-  None
+  Ready
 }
 
 ///|
@@ -438,11 +446,11 @@ pub fn[T] Sequencer::play(self : Sequencer[T], steps : Steps[T]) -> Unit {
 pub fn[T] Sequencer::begin_block(
   self : Sequencer[T],
   frames : BlockFrames,
-) -> BlockRefusal? {
-  guard self.clock.running else { return None }
-  guard self.cursor.is_ready_for_block() else { return Some(OnsetsUnread) }
-  guard self.clock.begin_block(frames) is None else {
-    return Some(ClockExhausted)
+) -> BlockStatus {
+  guard self.clock.running else { return Ready }
+  guard self.cursor.is_ready_for_block() else { return OnsetsUnread }
+  guard self.clock.begin_block(frames) is Completed else {
+    return ClockExhausted
   }
   self.cursor.begin_block()
 }

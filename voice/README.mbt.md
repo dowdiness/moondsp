@@ -26,7 +26,7 @@ compiled DSP graph execution:
 
 - **Upstream consumers**: [`scheduler/`](../scheduler/) routes pattern note
   events to voice slots and reads each note's gate duration from the
-  `StartedNote` that `VoicePool::start_note` fills;
+  `StartedNote` that `VoicePool::note_on` fills;
   [`clap_engine/`](../clap_engine/) uses `VoicePool` for polyphonic native synthesis.
 - **Downstream dependencies**: [`graph/`](../graph/) provides the compiled
   synth templates and runtime controls; [`dsp/`](../dsp/) performs sample-level
@@ -37,10 +37,10 @@ compiled DSP graph execution:
 | Category | Types | Key operations |
 |---|---|---|
 | **Voice Pools** | `VoicePool` | `VoicePool(...)`, `VoicePool::set_patch`, `VoicePool::process` |
-| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `StartedNote`, `NoteGate` | `VoicePool::start_note`, `VoicePool::note_off`, `VoicePool::stop_now`, `VoicePool::silence_all` |
+| **Note Lifecycle** | `VoiceHandle`, `VoiceState`, `StartedNote`, `NoteGate` | `VoicePool::note_on`, `VoicePool::note_off`, `VoicePool::silence_voice`, `VoicePool::silence_all` |
 | **Voice Control & Frame** | `VoicePool`, `VoiceParam` | `VoiceParam::binding`, `VoicePool::set`, `VoicePool::apply`, `VoiceSelection::apply` |
 | **Inspection & Safety** | `VoicePool` | `VoicePool::active_voice_count`, `VoicePool::voice_state`, `VoicePool::last_sanitized_count` |
-| **Errors** | `VoicePoolError`, `VoiceControlError` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
+| **Errors & Status** | `VoicePoolError`, `VoiceStatus` | Rejection reporting for invalid max voices, ungated envelopes, a `Gate` key bound to anything but gates, compile failures, out-of-range values, or stale `VoiceHandle` values |
 
 ## Create a voice pool
 
@@ -61,10 +61,7 @@ test "start, render, and release a voice" {
       "env",
       @graph.Node::adsr(attack=0.0, decay=0.0, sustain=1.0, release=0.005),
     ),
-    (
-      "amp",
-      @graph.Node::envelope_gain(input="osc", envelope="env", amount=0.25),
-    ),
+    ("amp", @graph.Node::envelope_gain(input="osc", envelope="env", level=0.25)),
     ("out", @graph.Node::output("amp")),
   ])
   let template = template.with_controls([
@@ -73,7 +70,7 @@ test "start, render, and release a voice" {
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let no_controls : Map[@control.Control, Double] = Map([])
   let started = @voice.StartedNote()
-  assert_true(pool.start_note(no_controls, into=started) is None)
+  assert_true(pool.note_on(no_controls, into=started) is Applied)
   let handle = started.handle()
   let left = context.make_buffer()
   let right = context.make_buffer()
@@ -83,14 +80,14 @@ test "start, render, and release a voice" {
   assert_true(left.any(sample => sample != 0.0))
   assert_true(right.any(sample => sample != 0.0))
 
-  assert_true(pool.note_off(handle) is None)
+  assert_true(pool.note_off(handle) is Applied)
   assert_true(pool.voice_state(handle) is @voice.VoiceState::Releasing)
 }
 ```
 
-`start_note` writes the new voice's handle and gate to the `StartedNote` it is
+`note_on` writes the new voice's handle and gate to the `StartedNote` it is
 given and returns `None`, or returns why it rejects the note and claims
-nothing. `note_off` starts the envelope release. `stop_now` immediately returns
+nothing. `note_off` starts the envelope release. `silence_voice` immediately returns
 a slot to `Idle`; `note_off_all` and `silence_all` apply those behaviors to the
 whole pool.
 
@@ -104,7 +101,7 @@ Allocation follows three priorities:
 
 `VoiceHandle` combines a slot index with a generation. Reusing a stolen slot
 increments its generation, so an old handle cannot release or modify the new
-occupant. A refused voice control returns a field-less `VoiceControlError`,
+occupant. A voice control returns a field-less `VoiceStatus` (`Applied` on success, or a refusal variant),
 so refusing allocates nothing; `VoicePool::last_rejection` reads the
 handle, key, target and value off the audio thread.
 
@@ -123,15 +120,13 @@ test "a stolen handle cannot control its replacement" {
   let pool = @voice.VoicePool(template, context, max_voices=1)
   let no_controls : Map[@control.Control, Double] = Map([])
   let started = @voice.StartedNote()
-  ignore(pool.start_note(no_controls, into=started))
+  ignore(pool.note_on(no_controls, into=started))
   let stale = started.handle()
-  ignore(pool.start_note(no_controls, into=started))
+  ignore(pool.note_on(no_controls, into=started))
   let current = started.handle()
 
   assert_true(stale != current)
-  assert_true(
-    pool.note_off(stale) is Some(@voice.VoiceControlError::InvalidVoiceHandle),
-  )
+  assert_true(pool.note_off(stale) is @voice.VoiceStatus::InvalidVoiceHandle)
   assert_true(
     pool.last_rejection()
     is Some(@voice.VoiceRejection::InvalidVoiceHandle(handle)) &&
@@ -168,11 +163,11 @@ test "resolve a named control at note-on" {
   let pool = @voice.VoicePool(template, context, max_voices=4)
   let started = @voice.StartedNote()
   let controls : Map[@control.Control, Double] = Map([(Note, 330.0)])
-  assert_true(pool.start_note(controls, into=started) is None)
+  assert_true(pool.note_on(controls, into=started) is Applied)
   assert_eq(pool.active_voice_count(), 1)
   // A value outside its target's domain rejects the whole note.
   let infinite : Map[@control.Control, Double] = Map([(Note, 1.0 / 0.0)])
-  assert_true(pool.start_note(infinite, into=started) is Some(Patch))
+  assert_true(pool.note_on(infinite, into=started) is PatchRejected)
   assert_true(
     pool.last_rejection() is Some(Patch(InvalidParamValue(Note, _, _, _, ..))),
   )
@@ -217,7 +212,7 @@ recent call.
 
 ## Gate timing
 
-`start_note` also resolves a note's gate into its `StartedNote`.
+`note_on` also resolves a note's gate into its `StartedNote`.
 
 Release processing continues after gate-off until the compiled graph reports
 that the voice is finished.
@@ -226,7 +221,7 @@ that the voice is finished.
 
 `VoicePool(...)` and `set_patch` allocate every slot, mono scratch
 buffer, and compiled `AudioPatch` before playback. A note resets and reuses its
-slot's prepared patch, so `start_note` allocates nothing when its `ControlSource`
+slot's prepared patch, so `note_on` allocates nothing when its `ControlSource`
 reads without allocating; a host may start notes on the audio callback from a
 source over preallocated storage. `note_off` on a sounding voice allocates
 nothing either. Keep patch changes off the audio callback.

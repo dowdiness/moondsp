@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Semantic `transport` & `scheduler` status enums (`BlockStatus`, `ClockStatus`):**
+  - Replaced `BlockRefusal?` with a flat, zero-allocation `BlockStatus` enum
+    (`Ready`, `OnsetsUnread`, `ClockExhausted` + `is_ready()`) across
+    `StepCursor::begin_block`, `Sequencer::begin_block`, and
+    `examples/step_hits` (`StepHits::render_block`), and replaced
+    `ClockExhausted?` with a flat `ClockStatus` enum (`Completed`, `Exhausted`
+    + `is_completed()`) across `Clock::begin_block`, `Clock::advance`, and
+    `PatternScheduler::render_block`.
+
+- **Semantic `voice` status & MIDI-aligned lifecycle (`VoiceStatus`, `note_on`, `silence_voice`):**
+  - Replaced `VoiceControlError?` (`None` = success, `Some(err)` = refusal) with
+    a flat, zero-allocation `VoiceStatus` enum (`Applied`,
+    `InvalidVoiceHandle`, `PatchRejected`, `InvalidHeldValue`) and
+    `VoiceStatus::is_applied(self) -> Bool` across `voice` (`VoicePool`,
+    `VoiceSelection`), root facade re-exports, `scheduler`
+    (`PatternScheduler::apply_pattern_voice_effect`,
+    `apply_song_voice_effect`, `queue_pattern_snapshot_effect`,
+    `queue_song_snapshot_effect`), `clap_engine`, and probes.
+  - Aligned `VoicePool` lifecycle verbs consistently with MIDI:
+    renamed `VoicePool::start_note` → `VoicePool::note_on` (pairing with
+    `check_note_on`, `note_off`, `note_off_all`) and `VoicePool::stop_now` →
+    `VoicePool::silence_voice` (pairing symmetrically with `silence_all`).
+- **ADR-0044 Slice 1 (Semantic, self-explanatory `Patch`, `Signal`, `player`, `sounds`, and `identity` naming):**
+  - Replaced `Signal::range(lo, hi)` with explicit `Signal::scale_bipolar(from~, to~)` and added `Signal::scale_unit(from~, to~)` for `[0, 1]` envelope outputs.
+  - Replaced `Signal::lin_map(in_lo~, in_hi~, out_lo~, out_hi~)` with `Signal::remap(from_min~, from_max~, to_min~, to_max~)`.
+  - Replaced `Signal::envelope_gain(envelope~, level~)` with `Signal::shaped_by(envelope, level? = 1.0)` and unified `Node::envelope_gain` to use `level~` instead of `amount~`.
+  - Added `PatchBuilder::sine_from`, `saw_from`, `square_from`, and `triangle_from` shorthands.
+  - Renamed `identity::GraphNodeId` → `identity::PatchNodeId`, `player::NoteTemplate` → `player::VoicePatch` (`patch` field), `NoteVoice::template()` → `NoteVoice::to_patch()`, `NoteVoice.amount` / `SamplerVoice.amount` → `level`, and `SetupError::InvalidInstrumentGraph` / `InvalidSamplerGraph` → `InvalidInstrumentPatch` / `InvalidSamplerPatch`.
+  - Added `player::bind_voice_frame` and rewrote `sounds/sounds.mbt` drum patches directly with `Patch::build`, `scale_unit`, `sine_from`, and `shaped_by`.
+
 - **ADR-0043 Phase 3 (`@moondsp/browser` TypeScript & browser API migration):**
   - Renamed `Graph(params, build)` / `Graph<Name, Gate>` to
     `Patch(params, build)` / `Patch<Name, Gate>`, `GraphBuilder<Name>` to

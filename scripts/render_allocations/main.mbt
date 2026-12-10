@@ -102,7 +102,7 @@ pub fn render_every_node_kind(blocks : Int32) -> Double {
       ("tri", @graph.Node::oscillator_from("pitch", @dsp.Waveform::Triangle)),
       (
         "voiced",
-        @graph.Node::envelope_gain(input="tri", envelope="env", amount=0.5),
+        @graph.Node::envelope_gain(input="tri", envelope="env", level=0.5),
       ),
       ("sample", @graph.Node::sample_player(number=0.0, pitch=60.0, speed=1.0)),
       ("both", @graph.Node::mix("limit", "voiced")),
@@ -526,12 +526,12 @@ pub fn voice_onsets(notes : Int32) -> Double {
   for i in 0..<notes {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-    guard pool.start_note(onset, into=handle) is None else { abort("note_on") }
+    guard pool.note_on(onset, into=handle) is Applied else { abort("note_on") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, output~)
     sum = sum + left.get(17).to_double()
-    guard pool.note_off(handle.handle()) is None else { abort("note_off") }
+    guard pool.note_off(handle.handle()) is Applied else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, output~)
@@ -558,13 +558,13 @@ pub fn voice_onsets_rejected(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     if i % 2 == 0 {
       onset.values[1] = 500.0 + (i % 9).to_double() * 100.0
-      guard pool.start_note(onset, into=handle) is None else {
+      guard pool.note_on(onset, into=handle) is Applied else {
         abort("note_on")
       }
     } else {
       onset.values[1] = 30000.0
-      guard pool.start_note(onset, into=handle)
-        is Some(@voice.VoiceControlError::Patch) else {
+      guard pool.note_on(onset, into=handle)
+        is @voice.VoiceStatus::PatchRejected else {
         abort("rejected note_on")
       }
     }
@@ -653,7 +653,7 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     onset.values[0] = 48.0 + (i % 12).to_double()
     onset.values[1] = 0.0005 + (i % 5).to_double() * 0.0005
     onset.values[2] = 0.001 + (i % 7).to_double() * 0.001
-    guard pool.start_note(onset, into=handle) is None &&
+    guard pool.note_on(onset, into=handle) is Applied &&
       handle.gate() is AfterSeconds else {
       abort("held note_on")
     }
@@ -662,7 +662,7 @@ pub fn voice_held_onsets(notes : Int32) -> Double {
     right.fill(0.0)
     pool.process(context, output~)
     sum = sum + left.get(17).to_double()
-    guard pool.note_off(handle.handle()) is None else { abort("note_off") }
+    guard pool.note_off(handle.handle()) is Applied else { abort("note_off") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, output~)
@@ -682,7 +682,7 @@ fn sounding_voices(
   FixedArray::makei(3, i => {
     onset.values[0] = 48.0 + i.to_double()
     onset.values[1] = 800.0
-    guard pool.start_note(onset, into=start) is None else { abort("note_on") }
+    guard pool.note_on(onset, into=start) is Applied else { abort("note_on") }
     start.handle()
   })
 }
@@ -710,14 +710,14 @@ pub fn voice_controls(blocks : Int32) -> Double {
     batch.clear()
     batch.set(note, 50.0 + (i % 12).to_double())
     batch.set(cutoff, 600.0 + (i % 9).to_double() * 100.0)
-    guard pool.apply(handles[i % 3], batch) is None else {
+    guard pool.apply(handles[i % 3], batch) is Applied else {
       abort("apply_voice_controls")
     }
     selection.clear()
     for handle in handles {
-      guard selection.push(handle) is None else { abort("push") }
+      guard selection.push(handle) is Applied else { abort("push") }
     }
-    guard selection.apply(batch) is None else { abort("apply") }
+    guard selection.apply(batch) is Applied else { abort("apply") }
     left.fill(0.0)
     right.fill(0.0)
     pool.process(context, output~)
@@ -757,15 +757,15 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
     } else {
       batch.set(cutoff, 30000.0)
     }
-    guard pool.apply(handles[i % 3], batch) is Some(Patch) else {
+    guard pool.apply(handles[i % 3], batch) is PatchRejected else {
       abort("rejected apply_voice_controls")
     }
     selection.clear()
     for handle in handles {
-      guard selection.push(handle) is None else { abort("push") }
+      guard selection.push(handle) is Applied else { abort("push") }
     }
-    guard selection.apply(batch) is Some(Patch) &&
-      selection.push(unstarted) is Some(InvalidVoiceHandle) else {
+    guard selection.apply(batch) is PatchRejected &&
+      selection.push(unstarted) is InvalidVoiceHandle else {
       abort("rejected apply")
     }
     left.fill(0.0)
@@ -820,7 +820,7 @@ pub fn transport_steps(blocks : Int32) -> Double {
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is None else { abort("block") }
+    guard sequencer.begin_block(frames) is Ready else { abort("block") }
     while sequencer.next_onset() is Some(payload) {
       sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
     }
@@ -863,7 +863,7 @@ pub fn transport_edits(blocks : Int32) -> Double {
     if block % 32 == 31 {
       sequencer.play(grooves[block / 32 % 2])
     }
-    guard sequencer.begin_block(frames) is None else { abort("block") }
+    guard sequencer.begin_block(frames) is Ready else { abort("block") }
     while sequencer.next_onset() is Some(payload) {
       sum = sum + payload * (sequencer.onset_offset() + 1).to_double()
       edited[0] = hits[block % 3]
@@ -886,7 +886,7 @@ pub fn transport_struct_steps(blocks : Int32) -> Double {
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is None else { abort("block") }
+    guard sequencer.begin_block(frames) is Ready else { abort("block") }
     while sequencer.next_onset() is Some(accent) {
       sum = sum +
         (accent.level + accent.pitch) *
@@ -942,7 +942,7 @@ pub fn transport_hits(blocks : Int32) -> Double {
   let output = context.make_buffer()
   let mut sum = 0.0
   for i in 0..<blocks {
-    guard hits.render_block(output) is None else { abort("block") }
+    guard hits.render_block(output) is Ready else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum
@@ -976,7 +976,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
     if i % 50 == 49 {
       hits.set_tempo(tempos[i / 50 % 2])
     }
-    guard hits.render_block(output) is None else { abort("block") }
+    guard hits.render_block(output) is Ready else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum

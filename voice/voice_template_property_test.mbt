@@ -75,7 +75,7 @@ fn gate_case(
         (
           amp,
           if gen.next(2) == 0 {
-            @graph.Node::envelope_gain(input=last, envelope=env, amount=1.0)
+            @graph.Node::envelope_gain(input=last, envelope=env, level=1.0)
           } else {
             @graph.Node::mul(last, env)
           },
@@ -186,7 +186,7 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
         // The pool still plays the earlier template: its level, set by the
         // note, centred.
         let start = @voice.StartedNote()
-        guard pool.start_note(fixed([(Note, 0.5)]), into=start) is None &&
+        guard pool.note_on(fixed([(Note, 0.5)]), into=start) is Applied &&
           pool.active_voice_count() == 1 else {
           return false
         }
@@ -212,11 +212,11 @@ fn preparation_follows_gate_rule(seed : Int32) -> Bool raise {
   }
   let start = @voice.StartedNote()
   guard pool.slot(Gate) is None &&
-    pool.start_note(fixed([]), into=start) is None else {
+    pool.note_on(fixed([]), into=start) is Applied else {
     return false
   }
   let handle = start.handle()
-  pool.set(handle, Gate, gen.next(2).to_double()) is Some(Patch) &&
+  pool.set(handle, Gate, gen.next(2).to_double()) is PatchRejected &&
   pool.last_rejection() is Some(Patch(UnknownKey(Gate, entry=None))) &&
   pool.voice_state(handle) is Active
 }
@@ -250,7 +250,7 @@ fn held_case(
     ),
     (
       "amp",
-      @graph.Node::envelope_gain(input="level", envelope="env", amount=1.0),
+      @graph.Node::envelope_gain(input="level", envelope="env", level=1.0),
     ),
     ("out", @graph.Node::output("amp")),
   ])
@@ -336,9 +336,12 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
     guard pool.active_voice_count() == sounding && start.handle().slot() == -1 else {
       return false
     }
-    let result = pool.start_note(controls, into=start)
+    let result = pool.note_on(controls, into=start)
     guard checked == result &&
-      (result is None || same_refusal(checked_rejection, pool.last_rejection())) else {
+      (
+        result is Applied ||
+        same_refusal(checked_rejection, pool.last_rejection())
+      ) else {
       return false
     }
     let as_modelled = match hold {
@@ -350,11 +353,11 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
           } else {
             InvalidHeldValue(Attack, attack)
           }
-          result is Some(InvalidHeldValue) &&
+          result is InvalidHeldValue &&
           pool.last_rejection() == Some(wanted) &&
           start.handle().slot() == -1
         } else {
-          result is None &&
+          result is Applied &&
           start.gate() is AfterSeconds &&
           start.seconds() == attack + hold
         }
@@ -365,11 +368,11 @@ fn held_notes_gate_for_attack_and_hold(seed : Int32) -> Bool raise {
             !(@dsp.is_finite(value) && value >= 0.0) =>
             if pool.last_rejection()
               is Some(Patch(InvalidParamValue(Attack, "env", Attack, got, ..))) {
-              result is Some(Patch) && got == value
+              result is PatchRejected && got == value
             } else {
               false
             }
-          _ => result is None && start.gate() is EventEnd
+          _ => result is Applied && start.gate() is EventEnd
         }
     }
     guard as_modelled else { return false }
@@ -419,14 +422,14 @@ test "prop: held notes distinguish a bound envelope key from its missing default
     let controls : Map[@control.Control, Double] = Map([(Hold, hold)])
     let start = @voice.StartedNote()
     if primary is Attack {
-      guard pool.start_note(controls, into=start) is Some(InvalidHeldValue) &&
+      guard pool.note_on(controls, into=start) is InvalidHeldValue &&
         pool.last_rejection() is Some(MissingHeldAttack) &&
         pool.active_voice_count() == 0 else {
         return false
       }
       controls[Attack] = attack
     }
-    pool.start_note(controls, into=start) is None &&
+    pool.note_on(controls, into=start) is Applied &&
     start.gate() is AfterSeconds &&
     start.seconds() == attack + hold
   })
@@ -592,22 +595,22 @@ fn voice_cells_stay_in_domain(seed : Int32) -> Bool raise {
           @control.Control::all()
           .iter()
           .all(key => pool.bindings(key) == earlier.bindings().bindings(key)) &&
-          pool.start_note(fixed([]), into=start) is None &&
+          pool.note_on(fixed([]), into=start) is Applied &&
           mixes_at(pool, 0.0, 0.0)
     }
     pool
   }
   let pan = if with_pan { initial } else { 0.0 }
   guard !refused &&
-    pool.start_note(fixed([]), into=start) is None &&
+    pool.note_on(fixed([]), into=start) is Applied &&
     mixes_at(pool, pan, send) &&
-    pool.set(start.handle(), Gain, gen.between(1.0e39, 1.0e40)) is Some(Patch) &&
+    pool.set(start.handle(), Gain, gen.between(1.0e39, 1.0e40)) is PatchRejected &&
     mixes_at(pool, pan, send) else {
     return false
   }
   guard with_pan else { return true }
   let moved = if @dsp.is_finite(greatest) { greatest } else { least }
-  pool.set(start.handle(), Pan, moved) is None && mixes_at(pool, moved, send)
+  pool.set(start.handle(), Pan, moved) is Applied && mixes_at(pool, moved, send)
 }
 
 ///|
@@ -662,7 +665,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
     let op = if step == 0 { 0 } else { gen.next(5) }
     match op {
       0 => {
-        guard pool.start_note(fixed([]), into=start) is None else {
+        guard pool.note_on(fixed([]), into=start) is Applied else {
           return false
         }
         issued.push(start.handle())
@@ -677,17 +680,17 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
         let value = frame_value(gen, least, greatest)
         let result = pool.set(handle, key, value)
         if handle != issued[issued.length() - 1] {
-          guard result is Some(InvalidVoiceHandle) &&
+          guard result is InvalidVoiceHandle &&
             pool.last_rejection() == Some(InvalidVoiceHandle(handle)) else {
             return false
           }
         } else if !bound[index] {
-          guard result is Some(Patch) &&
+          guard result is PatchRejected &&
             pool.last_rejection() == Some(Patch(UnknownKey(key, entry=None))) else {
             return false
           }
         } else if !(value >= least && value <= greatest) {
-          guard result is Some(Patch) &&
+          guard result is PatchRejected &&
             pool.last_rejection()
             is Some(Patch(InvalidValue(got_key, name, got, entry=None))) &&
             got_key == key &&
@@ -697,7 +700,7 @@ fn frame_mixes_as_modelled(seed : Int32) -> Bool raise {
             return false
           }
         } else {
-          guard result is None else { return false }
+          guard result is Applied else { return false }
           values[index] = value
         }
       }

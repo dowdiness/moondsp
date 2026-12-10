@@ -111,8 +111,6 @@ pub using @dsp {type FrequencyRatio}
 
 pub using @graph {type GateTarget}
 
-pub using @identity {type GraphNodeId}
-
 pub using @vocab {type InputSlot}
 
 pub using @graph {type LivePatch}
@@ -156,6 +154,8 @@ pub using @engine {type PatchEngine}
 pub using @engine {type PatchEngineError}
 
 pub using @graph {type PatchError}
+
+pub using @identity {type PatchNodeId}
 
 pub using @graph {type PatchRejection}
 
@@ -205,8 +205,6 @@ pub using @dsp {type SustainLevel}
 
 pub using @graph {type ValueRef}
 
-pub using @voice {type VoiceControlError}
-
 pub using @voice {type VoiceHandle}
 
 pub using @voice {type VoiceParam}
@@ -220,6 +218,8 @@ pub using @voice {type VoiceRejection}
 pub using @voice {type VoiceSelection}
 
 pub using @voice {type VoiceState}
+
+pub using @voice {type VoiceStatus}
 
 pub using @dsp {type Waveform}
 

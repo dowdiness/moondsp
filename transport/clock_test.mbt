@@ -68,7 +68,7 @@ test "a clock advanced in place reaches the closed-form position across tempo ed
       let count = count % 10000000U
       let milli = (milli % 1000000U).reinterpret_as_int() + 1
       head.set_tempo(millibeats(milli))
-      assert_true(head.advance(count) is None)
+      assert_true(head.advance(count) is Completed)
       sample += count.to_uint64().reinterpret_as_int64()
       ticks = ticks + BigInt::from_uint(count) * BigInt::from_int(milli)
       assert_eq(head.sample(), sample)
@@ -88,18 +88,20 @@ test "prop: a clock advances exactly to the last tick every clock reaches, and n
     let clock = at_start(millibeats(1000000), rate.to_double())
     let bulk = 4294967295L * 1000000L
     for _ in 0L..<(last / bulk) {
-      assert_true(clock.advance(4294967295U) is None)
+      assert_true(clock.advance(4294967295U) is Completed)
     }
     let rest = last % bulk
     assert_true(
-      clock.advance((rest / 1000000L).reinterpret_as_uint64().to_uint()) is None,
+      clock.advance((rest / 1000000L).reinterpret_as_uint64().to_uint())
+      is Completed,
     )
     clock.set_tempo(millibeats(1))
     assert_true(
-      clock.advance((rest % 1000000L).reinterpret_as_uint64().to_uint()) is None,
+      clock.advance((rest % 1000000L).reinterpret_as_uint64().to_uint())
+      is Completed,
     )
     assert_true(@transport.reachable(now(clock)) is Some(_))
-    assert_true(clock.advance(1U) is Some(ClockExhausted))
+    assert_true(clock.advance(1U) is Exhausted)
     true
   })
 }
@@ -119,7 +121,7 @@ test "prop: an advance past the range every clock reaches reports it and moves n
     let near = limit.to_int64() / milli.to_int64() / 4294967295L - 1L
     let near = if near < 0L { 0L } else { near }
     for _ in 0L..<near {
-      assert_true(head.advance(step) is None)
+      assert_true(head.advance(step) is Completed)
     }
     let mut ticks = BigInt::from_int64(near) *
       BigInt::from_uint(step) *
@@ -129,7 +131,7 @@ test "prop: an advance past the range every clock reaches reports it and moves n
       let before = (head.sample(), head.position_num(), head.position_den())
       let reached = ticks + BigInt::from_uint(count) * BigInt::from_int(milli)
       match head.advance(count) {
-        None => {
+        Completed => {
           assert_true(reached <= limit)
           ticks = reached
           assert_eq(
@@ -138,8 +140,7 @@ test "prop: an advance past the range every clock reaches reports it and moves n
             ticks * BigInt::from_int64(head.position_den()),
           )
         }
-        Some(error) => {
-          assert_true(error is ClockExhausted)
+        Exhausted => {
           assert_true(reached > limit)
           assert_true(
             (head.sample(), head.position_num(), head.position_den()) == before,
@@ -153,7 +154,7 @@ test "prop: an advance past the range every clock reaches reports it and moves n
 
 ///|
 fn advanced(clock : @transport.Clock, count : UInt32) -> @transport.Clock {
-  guard clock.advance(count) is None else { abort("advance out of range") }
+  guard clock.advance(count) is Completed else { abort("advance out of range") }
   clock
 }
 
@@ -196,9 +197,9 @@ test "a clock near the end of its range reaches exactly the positions behind it"
     let (count, num, den) = values
     let clock = at_start(@transport.Tempo(1000.0), 48000.0)
     for _ in 0..<268 {
-      assert_true(clock.advance(4294967295U) is None)
+      assert_true(clock.advance(4294967295U) is Completed)
     }
-    assert_true(clock.advance(count % 1000000U) is None)
+    assert_true(clock.advance(count % 1000000U) is Completed)
     let num = if num < 0L { -(num / 2L) } else { num }
     let den = den.to_uint64().reinterpret_as_int64() + 1L
     let behind = BigInt::from_int64(clock.position_num()) *
@@ -491,7 +492,9 @@ fn onset_trace(
       limit - clock.sample()
     }
     i += 1
-    assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
+    assert_true(
+      clock.advance(length.to_int().reinterpret_as_uint()) is Completed,
+    )
     while true {
       let at = sample_of(clock, @time.Rational(next, steps))
       guard at <= clock.sample() else { break }

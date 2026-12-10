@@ -20,7 +20,11 @@ test "prop: both gain forms prepare a finite binary32 amount before multiplying"
             match envelope {
               None => @graph.Node::gain("in", amount)
               Some(_) =>
-                @graph.Node::envelope_gain(input="in", envelope="env", amount~)
+                @graph.Node::envelope_gain(
+                  input="in",
+                  envelope="env",
+                  level=amount,
+                )
             },
           ),
           ("out", @graph.Node::output("gain")),

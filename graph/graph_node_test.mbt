@@ -63,7 +63,7 @@ fn AuthoredNode::build(self : AuthoredNode) -> @graph.Node {
     6 =>
       @graph.Node::delay(input=i[0], max_delay=v[0], delay=v[1], feedback=v[2])
     7 => @graph.Node::gain(i[0], v[0])
-    8 => @graph.Node::envelope_gain(input=i[0], envelope=i[1], amount=v[0])
+    8 => @graph.Node::envelope_gain(input=i[0], envelope=i[1], level=v[0])
     9 => @graph.Node::mul(i[0], i[1])
     10 => @graph.Node::mix(i[0], i[1])
     11 => @graph.Node::clip(i[0], v[0])

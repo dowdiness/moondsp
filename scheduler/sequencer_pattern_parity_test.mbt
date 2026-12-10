@@ -62,7 +62,7 @@ fn parity_query_second(pattern : @pattern.Pat[Int32]) -> Int64 raise {
   for _ in 0..<PARITY_BENCH_BLOCKS {
     let begin = parity_now(clock)
     let first = clock.sample()
-    guard clock.advance(128U) is None else { fail("advance") }
+    guard clock.advance(128U) is Completed else { fail("advance") }
     let span = @pattern.TimeSpan(begin, parity_now(clock))
     for event in pattern.query(span) {
       guard event.whole is Some(whole) && span.contains(whole.begin) else {
@@ -106,7 +106,7 @@ fn parity_played(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @transport.BlockFrames::BlockFrames(length.to_int())
-    guard sequencer.begin_block(frames) is None else { fail("block") }
+    guard sequencer.begin_block(frames) is Ready else { fail("block") }
     while sequencer.next_onset() is Some(payload) {
       trace.push((sample + sequencer.onset_offset().to_int64(), payload))
     }
@@ -157,7 +157,9 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
         until - clock.sample()
       }
       let begin = parity_now(clock)
-      assert_true(clock.advance(length.to_int().reinterpret_as_uint()) is None)
+      assert_true(
+        clock.advance(length.to_int().reinterpret_as_uint()) is Completed,
+      )
       let span = @pattern.TimeSpan(begin, parity_now(clock))
       for event in pattern.query(span) {
         guard event.whole is Some(whole) && span.contains(whole.begin) else {

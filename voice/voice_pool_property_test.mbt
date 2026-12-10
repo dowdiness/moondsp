@@ -92,13 +92,13 @@ fn drawn_value(gen : PoolGen, key : @control.Control) -> Double {
 /// Whether a voice control returned `result` as `refusal` says: nothing
 /// when it applies, else the kind of the refusal.
 fn returned_as(
-  result : @voice.VoiceControlError?,
+  result : @voice.VoiceStatus,
   refusal : @voice.VoiceRejection?,
 ) -> Bool {
   match (result, refusal) {
-    (None, None) => true
-    (Some(InvalidVoiceHandle), Some(InvalidVoiceHandle(_))) => true
-    (Some(Patch), Some(Patch(_))) => true
+    (Applied, None) => true
+    (InvalidVoiceHandle, Some(InvalidVoiceHandle(_))) => true
+    (PatchRejected, Some(Patch(_))) => true
     _ => false
   }
 }
@@ -204,7 +204,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
     if step == 0 {
       continue
     }
-    let (result, refusal) : (@voice.VoiceControlError?, @voice.VoiceRejection?) = match
+    let (result, refusal) : (@voice.VoiceStatus, @voice.VoiceRejection?) = match
       gen.next(11) {
       0 | 1 | 2 => {
         let controls : Map[@control.Control, Double] = Map([
@@ -260,10 +260,10 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           .all(handle => pool.voice_state(handle) == state_of(handle)) else {
           return false
         }
-        let result = pool.start_note(controls, into=start)
+        let result = pool.note_on(controls, into=start)
         guard checked == result &&
           (
-            result is None ||
+            result is Applied ||
             same_refusal(checked_rejection, pool.last_rejection())
           ) else {
           return false
@@ -297,7 +297,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       }
       4 if issued.length() > 0 => {
         let handle = any_handle()
-        let result = pool.stop_now(handle)
+        let result = pool.silence_voice(handle)
         if sounding(handle) {
           states[handle.slot()] = Idle
           graphs[handle.slot()] = None
@@ -349,7 +349,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
         let targets = Array::makei(1 + gen.next(3), _ => any_handle())
         let batch = staged()
         let selection = @voice.VoiceSelection(pool)
-        let mut result = None
+        let mut result = @voice.VoiceStatus::Applied
         let mut refusal = None
         for handle in targets {
           result = selection.push(handle)
@@ -357,7 +357,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
             refusal = stale(handle)
             break
           }
-          guard result is None else { return false }
+          guard result is Applied else { return false }
         }
         if refusal is None {
           let chosen = targets.map(handle => handle.slot())
@@ -386,7 +386,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       8 => {
         current = gen.next(templates.length())
         pool.set_patch(templates[current])
-        (None, None)
+        (Applied, None)
       }
       _ => {
         left.fill(0.0)
@@ -414,7 +414,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
             return false
           }
         }
-        (None, None)
+        (Applied, None)
       }
     }
     guard returned_as(result, refusal) else { return false }
@@ -520,7 +520,7 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       (Room, gen.between(0.0, 1.0)),
       (Speed, graph_boost(gen)),
     ]
-    guard pool.start_note(Map::from_array(values), into=start) is None else {
+    guard pool.note_on(Map::from_array(values), into=start) is Applied else {
       return false
     }
     let onset = @graph.ControlUpdate(values.length() + 1)
@@ -542,7 +542,9 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     if gen.next(2) == 0 {
       let voice = gen.next(voices)
       let gain = loud_gain(gen)
-      guard pool.set(handles[voice], Gain, gain) is None else { return false }
+      guard pool.set(handles[voice], Gain, gain) is Applied else {
+        return false
+      }
       gains[voice] = gain
     }
     let with_send = gen.next(2) == 0
@@ -623,17 +625,17 @@ fn unwritten_start_names_no_voice(seed : Int32) -> Bool raise {
   let start = @voice.StartedNote()
   let unwritten = @voice.StartedNote().handle()
   for _ in 0..<gen.next(12) {
-    guard pool.start_note(
+    guard pool.note_on(
         Map::from_array([(@control.Control::Note, gen.between(40.0, 80.0))]),
         into=start,
       )
-      is None else {
+      is Applied else {
       return false
     }
   }
   pool.voice_state(unwritten) is Idle &&
-  pool.note_off(unwritten) is Some(_) &&
-  pool.stop_now(unwritten) is Some(_)
+  pool.note_off(unwritten) is InvalidVoiceHandle &&
+  pool.silence_voice(unwritten) is InvalidVoiceHandle
 }
 
 ///|

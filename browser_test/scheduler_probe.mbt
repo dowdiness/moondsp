@@ -55,7 +55,7 @@ fn scheduler_probe_synth_template(
     ),
     (
       "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=0.5),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=0.5),
     ),
     (
       "filter",
@@ -242,7 +242,7 @@ fn scheduler_probe_start_notes(
   let handle = @moondsp.StartedNote()
   for freq in notes {
     let controls : Map[@moondsp.Control, Double] = Map([(Note, freq)])
-    if runtime.pool.start_note(controls, into=handle) is Some(_) {
+    if !(runtime.pool.note_on(controls, into=handle) is Applied) {
       scheduler_probe_last_error.val = "browser_test scheduler comparison note_on failed"
       return false
     }

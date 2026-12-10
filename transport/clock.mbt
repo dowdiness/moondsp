@@ -29,6 +29,26 @@ pub extend ClockExhausted with Eq::{not_equal, equal}
 pub extend ClockExhausted with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
+/// Outcome of advancing a `Clock` or rendering a transport-driven block.
+#derive(Eq, Debug)
+pub(all) enum ClockStatus {
+  Completed
+  Exhausted
+}
+
+///|
+pub extend ClockStatus with Eq::{not_equal, equal}
+
+///|
+pub extend ClockStatus with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+/// Whether the clock operation completed without reaching its representable limit.
+pub fn ClockStatus::is_completed(self : ClockStatus) -> Bool {
+  self is Completed
+}
+
+///|
 #derive(Eq, Debug)
 pub suberror TempoOutOfRange
 
@@ -220,15 +240,12 @@ pub fn Clock::is_running(self : Clock) -> Bool {
 }
 
 ///|
-pub fn Clock::begin_block(
-  self : Clock,
-  frames : BlockFrames,
-) -> ClockExhausted? {
-  guard self.running else { return None }
+pub fn Clock::begin_block(self : Clock, frames : BlockFrames) -> ClockStatus {
+  guard self.running else { return Completed }
   let start = self.ticks
   let milli = self.tempo.milli
-  guard self.advance(frames.count.reinterpret_as_uint()) is None else {
-    return Some(ClockExhausted)
+  guard self.advance(frames.count.reinterpret_as_uint()) is Completed else {
+    return Exhausted
   }
   self.block_start = start
   self.block_prev_sample_ticks = self.last_sample_ticks
@@ -236,7 +253,7 @@ pub fn Clock::begin_block(
   self.block_frames = frames.count
   self.last_sample_ticks = milli
   self.block_gen += 1UL
-  None
+  Completed
 }
 
 ///|
@@ -253,15 +270,15 @@ fn Clock::ticks_at(self : Clock, to : Int64) -> Int64 {
 }
 
 ///|
-pub fn Clock::advance(self : Clock, count : UInt32) -> ClockExhausted? {
+pub fn Clock::advance(self : Clock, count : UInt32) -> ClockStatus {
   let count = count.to_uint64().reinterpret_as_int64()
   guard !add_overflows(self.sample, count) && self.reaches(self.sample + count) else {
-    return Some(ClockExhausted)
+    return Exhausted
   }
   let to = self.sample + count
   self.ticks = self.ticks_at(to)
   self.sample = to
-  None
+  Completed
 }
 
 ///|

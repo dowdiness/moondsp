@@ -66,7 +66,7 @@ fn build_bench_minimal_voice() -> Patch[Unit] raise {
 fn build_bench_fm_voice() -> Patch[Unit] raise {
   Patch::build(p => {
     let lfo = p.oscillator_from(p.constant(2.0), waveform=Sine)
-    let freq = lfo.range(200.0, 400.0)
+    let freq = lfo.scale_bipolar(from=200.0, to=400.0)
     p
     .oscillator_from(freq, waveform=Sine)
     .lowpass(cutoff_hz=800.0, q=1.0)

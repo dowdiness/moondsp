@@ -12,7 +12,7 @@ priv struct GraphDocument {
 ///|
 fn is_node_name(name : String) -> Bool {
   try {
-    ignore(@identity.GraphNodeId::from_string(name))
+    ignore(@identity.PatchNodeId::from_string(name))
     true
   } catch {
     _ => false

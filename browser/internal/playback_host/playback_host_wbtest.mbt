@@ -1,38 +1,22 @@
 ///|
-fn test_drum_template(freq : Double) -> @moondsp.Patch[Unit] {
-  try! @moondsp.Patch([
-    ("osc", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, freq)),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04),
-    ),
-    (
-      "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
-    ),
-    ("out", @moondsp.Node::output("voice")),
-  ])
-}
-
-///|
-/// Each drum's test graph bound to the voice frame, a hit gating its
+/// Each drum's test patch bound to the voice frame, a hit gating its
 /// envelope.
 fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
-  let document = test_drum_template(
-    match drum {
-      Bd => 60.0
-      Sd => 180.0
-      Hh => 8000.0
-      Cp => 1200.0
-      Oh => 6000.0
-    },
-  )
-  try! document.with_controls(
-    [
-      ..@player.voice_frame_bindings(),
-      @moondsp.Binding::gate(key=Gate, node="env"),
-    ],
-  )
+  let freq = match drum {
+    Bd => 60.0
+    Sd => 180.0
+    Hh => 8000.0
+    Cp => 1200.0
+    Oh => 6000.0
+  }
+  try! @moondsp.Patch::build(b => {
+    @player.bind_voice_frame(b)
+    let env = b
+      .adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04)
+      .named("env")
+      .bind_gate(Gate)
+    b.sine(freq).shaped_by(env)
+  })
 }
 
 ///|
@@ -45,7 +29,7 @@ fn test_voice(_ : @sound.Instrument) -> @player.NoteVoice {
     release: 0.3,
     lpf_hz: 8000.0,
     lpf_q: 0.707,
-    amount: 1.0,
+    level: 1.0,
     voices: 12,
   }
 }
@@ -58,14 +42,14 @@ let test_sampler : @player.SamplerVoice = {
   release: 0.01,
   lpf_hz: 8000.0,
   lpf_q: 0.707,
-  amount: 1.0,
+  level: 1.0,
   voices: 4,
 }
 
 ///|
 let test_sounds : @player.Sounds = {
   drum: test_drum,
-  instrument: i => test_voice(i).template(),
+  instrument: i => test_voice(i).to_patch(),
   sampler: test_sampler,
 }
 
@@ -267,7 +251,7 @@ test ".s plays each note on its instrument's pool" {
         ..test_sounds,
         instrument: i => {
           let index = @sound.Instrument::all().search(i).unwrap()
-          { ..test_voice(i), amount: (1 << index).to_double() / 16.0, }.template()
+          { ..test_voice(i), level: (1 << index).to_double() / 16.0, }.to_patch()
         },
       }),
     )

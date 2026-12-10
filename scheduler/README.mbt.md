@@ -58,7 +58,7 @@ success; enabling or disabling sends does not change dry playback.
 
 The caller owns the `StereoBuffer` values. Each must hold at least the
 configured block size, and their backing storage must not overlap. Buffers do
-not need to be pre-cleared. It returns the `ClockExhausted` that silenced the
+not need to be pre-cleared. It returns `ClockStatus::Exhausted` when the clock limit silences the
 block, if any.
 
 ## Transport
@@ -276,7 +276,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
       ),
       (
         "amp",
-        @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+        @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
       ),
       ("out", @moondsp.Node::output("amp")),
     ]).with_controls([
@@ -323,7 +323,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     @scheduler.PlaybackSnapshot::pattern(active_snapshot.looping().unwrap()),
   )
   assert_true(
-    sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is None,
+    sched.render_block(output=@moondsp.StereoBuffer(left~, right~)) is Completed,
   )
   let outcome = @scheduler.ActiveVoiceEffectOutcome()
   let refused = sched.queue_pattern_snapshot_effect(
@@ -333,7 +333,7 @@ test "edit orchestration stages a replacement and reconciles active voices" {
     outcome,
   )
 
-  assert_true(refused is None)
+  assert_true(refused is Applied)
 
   assert_eq(outcome.retuned_voice_count, 0)
   assert_eq(outcome.detached_note_count, 1)

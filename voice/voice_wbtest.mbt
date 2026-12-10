@@ -42,7 +42,7 @@ fn start(
   controls : Map[@control.Control, Double],
 ) -> VoiceHandle? {
   let start = StartedNote()
-  guard pool.start_note(controls, into=start) is None else { return None }
+  guard pool.note_on(controls, into=start) is Applied else { return None }
   Some(start.handle())
 }
 
@@ -65,8 +65,8 @@ test "VoiceHandle becomes invalid after generation overflow resets to 0" {
   let h2 = start(pool, no_controls()).unwrap()
   assert_true(pool.voice_state(h2) is VoiceState::Active)
   assert_true(pool.voice_state(h1) is VoiceState::Idle)
-  assert_true(pool.note_off(h1) is Some(_))
-  assert_true(pool.note_off(h2) is None)
+  assert_true(pool.note_off(h1) is InvalidVoiceHandle)
+  assert_true(pool.note_off(h2) is Applied)
 }
 
 ///|
@@ -110,7 +110,7 @@ test "compacted allocation orders keep the sounding voices' age order and steal 
   pool.slots[handles[0].slot()].allocation_order = 900
   pool.slots[handles[1].slot()].allocation_order = 40
   pool.slots[handles[2].slot()].allocation_order = 7000
-  ignore(pool.stop_now(handles[1]))
+  ignore(pool.silence_voice(handles[1]))
   set_next_allocation_order(pool, @int.MAX_VALUE - 1)
   let newest = start(pool, no_controls()).unwrap()
   @debug.assert_eq(newest.slot(), handles[1].slot())

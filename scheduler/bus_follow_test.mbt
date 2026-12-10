@@ -58,7 +58,7 @@ fn bus_pool(ctx : @moondsp.DspContext) -> @moondsp.VoicePool raise {
       ),
       (
         "amp",
-        @moondsp.Node::envelope_gain(input="lpf", envelope="env", amount=1.0),
+        @moondsp.Node::envelope_gain(input="lpf", envelope="env", level=1.0),
       ),
       ("out", @moondsp.Node::output("amp")),
     ]).with_controls([
@@ -93,7 +93,7 @@ fn bus_brightness(
   let mut previous = 0.0
   [
     for _ in 0..<((2.0 * BUS_SECONDS_PER_CYCLE * BUS_RATE).to_int() / BUS_BLOCK) => {
-      assert_true(scheduler.render_block(output~) is None)
+      assert_true(scheduler.render_block(output~) is Completed)
       let mut slope = 0.0
       for i in 0..<BUS_BLOCK {
         let step = left.get(i) - Float::from_double(previous)
@@ -166,7 +166,7 @@ fn bus_first_block_rms(
   )
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   let left = output.left()
-  assert_true(scheduler.render_block(output~) is None)
+  assert_true(scheduler.render_block(output~) is Completed)
   let mut energy = 0.0
   for i in 0..<BUS_BLOCK {
     energy += left.get(i).to_double() * left.get(i).to_double()
@@ -262,7 +262,7 @@ test "the scheduler reports the value each held voice follows, at every block st
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   // Block 375 starts at sample 48000: one cycle, halfway through the stretched sweep.
   for _ in 0..<376 {
-    assert_true(scheduler.render_block(output~) is None)
+    assert_true(scheduler.render_block(output~) is Completed)
   }
   // Block 375 reports sample 48000: signal 3/7 at material cycle 1, value
   // 2100, once for each chord tone.
@@ -316,13 +316,13 @@ test "the scheduler keeps reporting through a voice's release and stops once it 
   // The cycle is 48000 samples: the gate closes at sample 24000, the 50 ms
   // release ends 2400 samples later, and the next note starts at 48000.
   for _ in 0..<300 {
-    assert_true(scheduler.render_block(output~) is None)
+    assert_true(scheduler.render_block(output~) is Completed)
   }
   let last = observer.signals[observer.signals.length() - 1].0
   assert_true(last > 24000L && last < 24000L + 2400L + 2L * 128L)
   let count = observer.signals.length()
   for _ in 0..<50 {
-    assert_true(scheduler.render_block(output~) is None)
+    assert_true(scheduler.render_block(output~) is Completed)
   }
   assert_eq(observer.signals.length(), count)
 }
@@ -365,7 +365,7 @@ test "the scheduler keeps signals of different epochs apart even when their seri
   )
   let output = @moondsp.StereoBuffer::filled(BUS_BLOCK)
   for _ in 0..<11 {
-    assert_true(scheduler.render_block(output~) is None)
+    assert_true(scheduler.render_block(output~) is Completed)
   }
   // Blocks 1 to 10 each give one report per epoch.
   let epochs = observer.signals.map(signal => signal.1)

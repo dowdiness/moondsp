@@ -1,170 +1,86 @@
 ///|
-fn bd_template() -> @moondsp.Patch[Unit] {
-  // Kick drum: pitch sweep 240→60 Hz + amplitude envelope. The pitch
-  // envelope, scaled by 180 Hz over a 60 Hz base, drives the oscillator.
-  try! @moondsp.Patch([
-    (
-      "pitch_env",
-      @moondsp.Node::adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04),
-    ),
-    ("pitch_range", @moondsp.Node::gain("pitch_env", 180.0)),
-    ("base_pitch", @moondsp.Node::constant(60.0)),
-    ("pitch_mix", @moondsp.Node::mix("pitch_range", "base_pitch")),
-    (
-      "osc",
-      @moondsp.Node::oscillator_from("pitch_mix", @moondsp.Waveform::Sine),
-    ),
-    (
-      "amp_env",
-      @moondsp.Node::adsr(attack=0.0005, decay=0.12, sustain=0.0, release=0.08),
-    ),
-    (
-      "voice",
-      @moondsp.Node::envelope_gain(input="osc", envelope="amp_env", amount=1.0),
-    ),
-    ("out", @moondsp.Node::output("voice")),
-  ])
+fn kick_patch() -> @moondsp.Patch[@moondsp.Control] {
+  // Pitch sweep 240 -> 60 Hz with amplitude envelope.
+  try! @moondsp.Patch::build(patch => {
+    @player.bind_voice_frame(patch)
+    let pitch_envelope = patch
+      .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
+      .named("pitch_env")
+      .bind_gate(Gate)
+    let pitch_hz = pitch_envelope.scale_unit(from=60.0, to=240.0)
+    let body = patch.sine_from(pitch_hz)
+    let amp_envelope = patch
+      .adsr(attack=0.0005, decay=0.12, sustain=0.0, release=0.08)
+      .named("amp_env")
+      .bind_gate(Gate)
+    body.shaped_by(amp_envelope)
+  })
 }
 
 ///|
-fn sd_template() -> @moondsp.Patch[Unit] {
-  // Snare: bandpass noise + sine body, amplitude envelope
-  try! @moondsp.Patch([
-    ("noise", @moondsp.Node::noise(12345U)),
-    (
-      "filter",
-      @moondsp.Node::biquad(
-        input="noise",
-        mode=@moondsp.BiquadMode::BandPass,
-        cutoff_hz=1500.0,
-        q=1.5,
-      ),
-    ),
-    ("tone", @moondsp.Node::oscillator(@moondsp.Waveform::Sine, 180.0)),
-    ("mix", @moondsp.Node::mix("filter", "tone")),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04),
-    ),
-    (
-      "voice",
-      @moondsp.Node::envelope_gain(input="mix", envelope="env", amount=1.0),
-    ),
-    ("out", @moondsp.Node::output("voice")),
-  ])
+fn snare_patch() -> @moondsp.Patch[@moondsp.Control] {
+  try! @moondsp.Patch::build(patch => {
+    @player.bind_voice_frame(patch)
+    let rattle = patch.noise(seed=12345U).bandpass(cutoff_hz=1500.0, q=1.5)
+    let body = patch.sine(180.0)
+    let amp_envelope = patch
+      .adsr(attack=0.0005, decay=0.06, sustain=0.0, release=0.04)
+      .named("env")
+      .bind_gate(Gate)
+    (rattle + body).shaped_by(amp_envelope)
+  })
 }
 
 ///|
-fn hh_template() -> @moondsp.Patch[Unit] {
-  // Hi-hat: high-pass filtered noise, short envelope
-  try! @moondsp.Patch([
-    ("noise", @moondsp.Node::noise(67890U)),
-    (
-      "filter",
-      @moondsp.Node::biquad(
-        input="noise",
-        mode=@moondsp.BiquadMode::HighPass,
-        cutoff_hz=7000.0,
-        q=1.5,
-      ),
-    ),
-    (
-      "env",
-      @moondsp.Node::adsr(
-        attack=0.0005,
-        decay=0.025,
-        sustain=0.0,
-        release=0.015,
-      ),
-    ),
-    (
-      "voice",
-      @moondsp.Node::envelope_gain(input="filter", envelope="env", amount=0.8),
-    ),
-    ("out", @moondsp.Node::output("voice")),
-  ])
+fn closed_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
+  try! @moondsp.Patch::build(patch => {
+    @player.bind_voice_frame(patch)
+    let shimmer = patch.noise(seed=67890U).highpass(cutoff_hz=7000.0, q=1.5)
+    let amp_envelope = patch
+      .adsr(attack=0.0005, decay=0.025, sustain=0.0, release=0.015)
+      .named("env")
+      .bind_gate(Gate)
+    shimmer.shaped_by(amp_envelope, level=0.8)
+  })
 }
 
 ///|
-fn oh_template() -> @moondsp.Patch[Unit] {
-  // Open hi-hat: same shape as hh but longer decay + slightly lower
-  // cutoff so it reads as "open" against the closed hh in patterns.
-  // Different noise seed so layered hh + oh don't beat phase-coherently.
-  try! @moondsp.Patch([
-    ("noise", @moondsp.Node::noise(24680U)),
-    (
-      "filter",
-      @moondsp.Node::biquad(
-        input="noise",
-        mode=@moondsp.BiquadMode::HighPass,
-        cutoff_hz=6000.0,
-        q=1.5,
-      ),
-    ),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.0005, decay=0.2, sustain=0.0, release=0.1),
-    ),
-    (
-      "voice",
-      @moondsp.Node::envelope_gain(input="filter", envelope="env", amount=0.5),
-    ),
-    ("out", @moondsp.Node::output("voice")),
-  ])
+fn open_hihat_patch() -> @moondsp.Patch[@moondsp.Control] {
+  // Different noise seed from closed hi-hat so layered hits do not beat phase-coherently.
+  try! @moondsp.Patch::build(patch => {
+    @player.bind_voice_frame(patch)
+    let shimmer = patch.noise(seed=24680U).highpass(cutoff_hz=6000.0, q=1.5)
+    let amp_envelope = patch
+      .adsr(attack=0.0005, decay=0.2, sustain=0.0, release=0.1)
+      .named("env")
+      .bind_gate(Gate)
+    shimmer.shaped_by(amp_envelope, level=0.5)
+  })
 }
 
 ///|
-fn cp_template() -> @moondsp.Patch[Unit] {
-  // Clap: bandpass noise around 1.2 kHz with a sharp short envelope.
-  // The classic 808 multi-burst texture would need a multi-tap envelope
-  // primitive we don't have; a single sharp burst still reads as "clap"
-  // distinct from sd (which has a tonal sine body and broader bandpass).
-  try! @moondsp.Patch([
-    ("noise", @moondsp.Node::noise(13579U)),
-    (
-      "filter",
-      @moondsp.Node::biquad(
-        input="noise",
-        mode=@moondsp.BiquadMode::BandPass,
-        cutoff_hz=1200.0,
-        q=2.0,
-      ),
-    ),
-    (
-      "env",
-      @moondsp.Node::adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.03),
-    ),
-    (
-      "voice",
-      // 3.2 compensates the ~13 dB attenuation of Q=2.0 bandpass white noise.
-      @moondsp.Node::envelope_gain(input="filter", envelope="env", amount=3.2),
-    ),
-    ("out", @moondsp.Node::output("voice")),
-  ])
+fn clap_patch() -> @moondsp.Patch[@moondsp.Control] {
+  // Peak level 3.2 compensates the ~13 dB attenuation of Q=2.0 bandpass white noise.
+  try! @moondsp.Patch::build(patch => {
+    @player.bind_voice_frame(patch)
+    let burst = patch.noise(seed=13579U).bandpass(cutoff_hz=1200.0, q=2.0)
+    let amp_envelope = patch
+      .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.03)
+      .named("env")
+      .bind_gate(Gate)
+    burst.shaped_by(amp_envelope, level=3.2)
+  })
 }
 
 ///|
-/// The sound of each drum: its graph and envelopes.
-fn drum_graph(drum : @sound.Drum) -> (@moondsp.Patch[Unit], Array[String]) {
+/// Each drum's patch bound to the voice frame, with a hit gating its envelopes.
+fn drum_patch(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
   match drum {
-    Bd => (bd_template(), ["pitch_env", "amp_env"])
-    Sd => (sd_template(), ["env"])
-    Cp => (cp_template(), ["env"])
-    Hh => (hh_template(), ["env"])
-    Oh => (oh_template(), ["env"])
-  }
-}
-
-///|
-/// Each drum's graph bound to the voice frame, a hit gating its envelopes.
-fn drum_template(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
-  let (patch, envelopes) = drum_graph(drum)
-  let bindings = @player.voice_frame_bindings()
-  for node in envelopes {
-    bindings.push(@moondsp.Binding::gate(key=Gate, node~))
-  }
-  patch.with_controls(bindings) catch {
-    error => abort("the drum bindings are valid: \{error}")
+    Bd => kick_patch()
+    Sd => snare_patch()
+    Cp => clap_patch()
+    Hh => closed_hihat_patch()
+    Oh => open_hihat_patch()
   }
 }
 
@@ -179,7 +95,7 @@ fn sampler_voice() -> @player.SamplerVoice {
     release: 0.04,
     lpf_hz: 18000.0,
     lpf_q: 0.707,
-    amount: 0.8,
+    level: 0.8,
     voices: 16,
   }
 }
@@ -205,7 +121,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         release: 0.02,
         lpf_hz: 8000.0,
         lpf_q: 0.707,
-        amount: 0.5,
+        level: 0.5,
         voices: 24,
       }
     Bass =>
@@ -217,7 +133,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         release: 0.08,
         lpf_hz: 700.0,
         lpf_q: 1.2,
-        amount: 0.45,
+        level: 0.45,
         voices: 12,
       }
     Pad =>
@@ -229,7 +145,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         release: 0.9,
         lpf_hz: 1800.0,
         lpf_q: 0.707,
-        amount: 0.26,
+        level: 0.26,
         voices: 12,
       }
     Pluck =>
@@ -241,7 +157,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         release: 0.12,
         lpf_hz: 3000.0,
         lpf_q: 0.707,
-        amount: 0.42,
+        level: 0.42,
         voices: 12,
       }
     Sawtooth =>
@@ -253,7 +169,7 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
         release: 0.12,
         lpf_hz: 6000.0,
         lpf_q: 0.707,
-        amount: 0.34,
+        level: 0.34,
         voices: 12,
       }
   }
@@ -262,8 +178,8 @@ fn instrument_voice(instrument : @sound.Instrument) -> @player.NoteVoice {
 ///|
 pub fn standard() -> @player.Sounds {
   {
-    drum: drum_template,
-    instrument: instrument => instrument_voice(instrument).template(),
+    drum: drum_patch,
+    instrument: instrument => instrument_voice(instrument).to_patch(),
     sampler: sampler_voice(),
   }
 }

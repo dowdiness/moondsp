@@ -60,7 +60,7 @@ fn finished_document(
         @graph.Node::envelope_gain(
           input="one",
           envelope="env\{index}",
-          amount=[0.0, 0.00005, 1.0][gen.next(3)],
+          level=[0.0, 0.00005, 1.0][gen.next(3)],
         ),
       ),
     )

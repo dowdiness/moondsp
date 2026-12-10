@@ -117,7 +117,7 @@ test "Signal::range maps bipolar signal cleanly" {
   )
   let patch : @graph.Patch[Unit] = @graph.Patch::build(p => {
     // 1.0 in [-1, 1] maps to hi (800.0)
-    p.constant(1.0).range(200.0, 800.0)
+    p.constant(1.0).scale_bipolar(from=200.0, to=800.0)
   })
   let audio = @graph.AudioPatch(patch, context)
   audio.process(context)
@@ -324,4 +324,47 @@ test "LivePatch unifies live topology edit and crossfade swap" {
   live.process(context)
   live.process(context)
   assert_true(live.left().all(sample => (sample - 0.8).abs() < 0.0001))
+}
+
+///|
+test "Signal::scale_unit, remap, shaped_by, and sine_from compose self-explanatorily" {
+  let context = @dsp.DspContext(
+    sample_rate=@dsp.SampleRate(48000.0),
+    block_size=8,
+  )
+  let unit_patch : @graph.Patch[Unit] = @graph.Patch::build(patch => {
+    // 0.5 in [0, 1] maps to 150.0 in [60, 240]
+    patch.constant(0.5).scale_unit(from=60.0, to=240.0)
+  })
+  let unit_audio = @graph.AudioPatch(unit_patch, context)
+  unit_audio.process(context)
+  assert_true(unit_audio.left().all(sample => (sample - 150.0).abs() < 0.01))
+
+  let remap_patch : @graph.Patch[Unit] = @graph.Patch::build(patch => {
+    // 2.0 in [0, 4] maps to 50.0 in [0, 100]
+    patch
+    .constant(2.0)
+    .remap(from_min=0.0, from_max=4.0, to_min=0.0, to_max=100.0)
+  })
+  let remap_audio = @graph.AudioPatch(remap_patch, context)
+  remap_audio.process(context)
+  assert_true(remap_audio.left().all(sample => (sample - 50.0).abs() < 0.01))
+
+  let kick : @graph.Patch[String] = @graph.Patch::build(patch => {
+    let pitch_env = patch
+      .adsr(attack=0.0005, decay=0.04, sustain=0.0, release=0.04)
+      .bind_gate("gate")
+    let amp_env = patch
+      .adsr(attack=0.0005, decay=0.1, sustain=0.0, release=0.05)
+      .bind_gate("gate")
+    let pitch_hz = pitch_env.scale_unit(from=60.0, to=240.0)
+    patch.sine_from(pitch_hz).shaped_by(amp_env, level=0.8)
+  })
+  let kick_audio = @graph.AudioPatch(kick, context)
+  let gate = kick.slot("gate").unwrap()
+  let batch : @graph.ControlUpdate[String] = @graph.ControlUpdate(1)
+  batch.gate_on(gate)
+  assert_true(kick_audio.apply(batch) is Applied)
+  kick_audio.process(context)
+  assert_true(kick_audio.left().any(sample => sample != 0.0))
 }

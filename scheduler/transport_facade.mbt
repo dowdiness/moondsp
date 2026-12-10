@@ -216,8 +216,8 @@ pub fn Playback::start_skipping_leading_silence(
   let size = owner.ctx.block_size().to_int64()
   let skipped = skip / size * size
   if skipped > 0L &&
-    owner.clock.advance(skipped.to_int().reinterpret_as_uint()) is Some(error) {
-    raise error
+    owner.clock.advance(skipped.to_int().reinterpret_as_uint()) is Exhausted {
+    raise @transport.ClockExhausted
   }
   owner.accept_playback_snapshot(self.snapshot)
   skipped

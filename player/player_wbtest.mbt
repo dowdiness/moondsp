@@ -1,4 +1,15 @@
 ///|
+/// `graph` bound to `bindings`, which the player makes valid for it.
+fn bound(
+  patch : @moondsp.Patch[Unit],
+  bindings : Array[@moondsp.Binding[@moondsp.Control]],
+) -> @moondsp.Patch[@moondsp.Control] {
+  patch.with_controls(bindings) catch {
+    error => abort("the player's bindings are valid: \{error}")
+  }
+}
+
+///|
 /// `graph` bound to the voice frame, `Note` on `pitch_node`'s `pitch_param`
 /// (MIDI to Hz), the gate of every envelope it reaches, and `controls`.
 fn note_template(
@@ -7,7 +18,7 @@ fn note_template(
   pitch_param~ : @moondsp.NodeParam,
   controls~ : Array[@moondsp.Binding[@moondsp.Control]] = [],
   voices~ : Int32,
-) -> NoteTemplate {
+) -> VoicePatch {
   let bindings = voice_frame_bindings()
   bindings.push(
     @moondsp.Binding::param(
@@ -21,7 +32,7 @@ fn note_template(
     bindings.push(@moondsp.Binding::gate(key=Gate, node~))
   }
   bindings.append(controls)
-  { template: bound(graph, bindings), voices, }
+  { patch: bound(graph, bindings), voices, }
 }
 
 ///|
@@ -42,7 +53,7 @@ fn test_drum(drum : @sound.Drum) -> @moondsp.Patch[@moondsp.Control] {
     ),
     (
       "amp",
-      @moondsp.Node::envelope_gain(input="osc", envelope="env", amount=1.0),
+      @moondsp.Node::envelope_gain(input="osc", envelope="env", level=1.0),
     ),
     ("out", @moondsp.Node::output("amp")),
   ])
@@ -61,7 +72,7 @@ fn test_voice(_ : @sound.Instrument) -> NoteVoice {
     release: 0.3,
     lpf_hz: 8000.0,
     lpf_q: 0.707,
-    amount: 1.0,
+    level: 1.0,
     voices: 12,
   }
 }
@@ -77,7 +88,7 @@ fn test_player(
   )
   Player(ctx, {
     drum: test_drum,
-    instrument: i => test_voice(i).template(),
+    instrument: i => test_voice(i).to_patch(),
     sampler: {
       attack: 0.0,
       decay: 0.0,
@@ -85,7 +96,7 @@ fn test_player(
       release: 0.01,
       lpf_hz: 8000.0,
       lpf_q: 0.707,
-      amount: 1.0,
+      level: 1.0,
       voices: 4,
     },
   })
@@ -284,7 +295,7 @@ test "a player counts the non-finite samples its voices' graphs replaced" {
       release: 0.01,
       lpf_hz: 8000.0,
       lpf_q: 0.707,
-      amount: 1.0,
+      level: 1.0,
       voices: 4,
     },
   })
@@ -313,7 +324,7 @@ fn sampler_energy(
     (Lpf, lpf_hz),
     (Gain, gain),
   ])
-  assert_true(pool.start_note(controls, into=@moondsp.StartedNote()) is None)
+  assert_true(pool.note_on(controls, into=@moondsp.StartedNote()) is Applied)
   let output = @moondsp.StereoBuffer::filled(128)
   let mut energy = 0.0
   for _ in 0..<blocks {
@@ -347,7 +358,7 @@ test "the sampler pool is silent until its sample loads, then lpf and gain shape
       release: 0.01,
       lpf_hz: 8000.0,
       lpf_q: 0.707,
-      amount: 1.0,
+      level: 1.0,
       voices: 4,
     },
     ctx,
@@ -437,7 +448,7 @@ test "a score compiled for shorter blocks is refused, and for the same blocks ac
 /// Both channels of `blocks` blocks of `text` played on a player whose
 /// instruments all play `instrument`.
 fn rendered_with(
-  instrument : () -> NoteTemplate,
+  instrument : () -> VoicePatch,
   text : String,
   blocks~ : Int32 = 200,
 ) -> Array[Double] raise {
@@ -455,7 +466,7 @@ fn rendered_with(
       release: 0.01,
       lpf_hz: 8000.0,
       lpf_q: 0.707,
-      amount: 1.0,
+      level: 1.0,
       voices: 4,
     },
   })
@@ -493,7 +504,7 @@ test "a custom note template plays through the player with Note on its oscillato
         ),
         (
           "amp",
-          @moondsp.Node::envelope_gain(input="mix", envelope="env", amount=1.0),
+          @moondsp.Node::envelope_gain(input="mix", envelope="env", level=1.0),
         ),
         ("clip", @moondsp.Node::clip("amp", 0.5)),
         ("out", @moondsp.Node::output("clip")),
@@ -558,7 +569,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
         ),
         (
           "amp",
-          @moondsp.Node::envelope_gain(input="hpf", envelope="env", amount=1.0),
+          @moondsp.Node::envelope_gain(input="hpf", envelope="env", level=1.0),
         ),
         ("gain", @moondsp.Node::gain("amp", 1.0)),
         ("out", @moondsp.Node::output("gain")),
@@ -582,7 +593,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
   let text = "note(\"[48,55,60] 62 ~ 67\").attack(0.01).release(0.2).lpf(\"900 3000\", 4).hpf(200, 2).gain(0.7).pan(0.3).room(0.4)"
   let expected = rendered_with(spelled, text, blocks=400)
   assert_true(expected.fold(init=0.0, (sum, x) => sum + x.abs()) > 1.0)
-  let template = voice.template()
+  let template = voice.to_patch()
   assert_true(rendered_with(() => template, text, blocks=400) == expected)
 }
 
@@ -590,7 +601,7 @@ test "a NoteVoice template renders the layout and bindings note instruments alwa
 /// What `Player(ctx, sounds)` raised, if it raised, with the test drums,
 /// `sampler` and `instrument`'s templates.
 fn setup_error(
-  instrument : (@sound.Instrument) -> NoteTemplate raise @moondsp.PatchError,
+  instrument : (@sound.Instrument) -> VoicePatch raise @moondsp.PatchError,
   sampler~ : SamplerVoice = {
     attack: 0.0,
     decay: 0.0,
@@ -598,7 +609,7 @@ fn setup_error(
     release: 0.01,
     lpf_hz: 8000.0,
     lpf_q: 0.707,
-    amount: 1.0,
+    level: 1.0,
     voices: 4,
   },
   sample_rate~ : Double = 48000.0,
@@ -618,9 +629,9 @@ fn setup_error(
 ///|
 test "a player names the instrument whose template makes no pool, apart from the format" {
   let bass = @sound.Instrument::all()[1]
-  let only_bass = (change : (NoteTemplate) -> NoteTemplate) => {
+  let only_bass = (change : (VoicePatch) -> VoicePatch) => {
     (i : @sound.Instrument) => {
-      let template = test_voice(i).template()
+      let template = test_voice(i).to_patch()
       if i == bass {
         change(template)
       } else {
@@ -628,17 +639,23 @@ test "a player names the instrument whose template makes no pool, apart from the
       }
     }
   }
-  assert_true(setup_error(i => test_voice(i).template()) is None)
+  assert_true(setup_error(i => test_voice(i).to_patch()) is None)
   // No note would open or close the envelope.
-  let ungated = bound(test_voice(bass).graph(), [..voice_frame_bindings()])
-  guard setup_error(only_bass(t => { ..t, template: ungated, }))
+  let ungated = try! @moondsp.Patch::build(b => {
+    bind_voice_frame(b)
+    let env = b
+      .adsr(attack=0.01, decay=0.1, sustain=0.7, release=0.3)
+      .named("env")
+    b.sine(440.0).shaped_by(env)
+  })
+  guard setup_error(only_bass(t => { ..t, patch: ungated, }))
     is Some(InvalidInstrument(instrument, UngatedEnvelope("env"))) else {
     fail("an ungated envelope sets up")
   }
   assert_eq(instrument, bass)
   // Valid sounds in a format the scheduler cannot run.
   assert_true(
-    setup_error(i => test_voice(i).template(), sample_rate=768000.0)
+    setup_error(i => test_voice(i).to_patch(), sample_rate=768000.0)
     is Some(UnsupportedFormat),
   )
 }
@@ -649,7 +666,7 @@ test "a player raises which voice has a field its graph refuses" {
   let only_bass = (change : (NoteVoice) -> NoteVoice) => {
     (i : @sound.Instrument) => {
       let voice = test_voice(i)
-      (if i == bass { change(voice) } else { voice }).template()
+      (if i == bass { change(voice) } else { voice }).to_patch()
     }
   }
   let refused = (
@@ -661,12 +678,12 @@ test "a player raises which voice has a field its graph refuses" {
     error is InvalidParamValue(n, p, v) && n == node && p == param && v == value
   }
   guard setup_error(only_bass(v => { ..v, sustain: 2.0, }))
-    is Some(InvalidInstrumentGraph(instrument, error)) else {
+    is Some(InvalidInstrumentPatch(instrument, error)) else {
     fail("a sustain above 1 sets up")
   }
   assert_true(instrument == bass && refused(error, "env", Sustain, 2.0))
   guard setup_error(only_bass(v => { ..v, lpf_q: 0.0, }))
-    is Some(InvalidInstrumentGraph(instrument, error)) else {
+    is Some(InvalidInstrumentPatch(instrument, error)) else {
     fail("a low-pass Q of 0 sets up")
   }
   assert_true(instrument == bass && refused(error, "lpf", Q, 0.0))
@@ -677,20 +694,20 @@ test "a player raises which voice has a field its graph refuses" {
     release: 0.01,
     lpf_hz: 8000.0,
     lpf_q: 0.707,
-    amount: 1.0,
+    level: 1.0,
     voices: 4,
   }
-  guard setup_error(i => test_voice(i).template(), sampler~)
-    is Some(InvalidSamplerGraph(error)) else {
+  guard setup_error(i => test_voice(i).to_patch(), sampler~)
+    is Some(InvalidSamplerPatch(error)) else {
     fail("a sampler sustain above 1 sets up")
   }
   assert_true(refused(error, "env", Sustain, 2.0))
-  guard setup_error(i => test_voice(i).template(), sampler={
+  guard setup_error(i => test_voice(i).to_patch(), sampler={
       ..sampler,
       sustain: 1.0,
       attack: -1.0,
     })
-    is Some(InvalidSamplerGraph(error)) else {
+    is Some(InvalidSamplerPatch(error)) else {
     fail("a negative sampler attack sets up")
   }
   assert_true(refused(error, "env", Attack, -1.0))
@@ -780,7 +797,7 @@ test "a note's sustain sets its level after the decay, and its decay how long it
 fn layered_template(
   sources : Array[(String, @moondsp.Node)],
   controls : Array[@moondsp.Binding[@moondsp.Control]],
-) -> NoteTemplate {
+) -> VoicePatch {
   let (first, source) = sources[0]
   note_template(
     try! @moondsp.Patch(
@@ -800,7 +817,7 @@ fn layered_template(
           @moondsp.Node::envelope_gain(
             input=sources[sources.length() - 1].0,
             envelope="env",
-            amount=0.4,
+            level=0.4,
           ),
         ),
         ("out", @moondsp.Node::output("amp")),
@@ -877,7 +894,7 @@ test "Note drives a second oscillator at its binding's scale" {
     }
   }
   // The pitch param is Note's first, primary target, whatever `controls` add.
-  let targets = octave(2.0)().template.bindings().bindings(Note).unwrap()
+  let targets = octave(2.0)().patch.bindings().bindings(Note).unwrap()
   assert_eq(targets.length(), 2)
   for index, scale in [1.0, 2.0] {
     guard targets[index] is Param(param, unit=MidiToHz, scale=bound) &&
@@ -1027,7 +1044,7 @@ fn player_output_is_finite(seed : Int32) -> Bool raise {
         ),
         (
           "amp",
-          @moondsp.Node::envelope_gain(input="tone", envelope="env", amount=1.0),
+          @moondsp.Node::envelope_gain(input="tone", envelope="env", level=1.0),
         ),
         ("out", @moondsp.Node::output("amp")),
       ]),

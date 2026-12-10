@@ -35,7 +35,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
     } else {
       remaining.to_int()
     }
-    assert_true(sched.clock.advance(count.reinterpret_as_uint()) is None)
+    assert_true(sched.clock.advance(count.reinterpret_as_uint()) is Completed)
     remaining -= count.to_int64()
   }
   let before = sched.sample_counter()
@@ -49,7 +49,7 @@ test "Unrepresentable render frame silences dry and send without accepting queue
   let right = output.right()
   let send_left = reverb_send.left()
   let send_right = reverb_send.right()
-  assert_true(sched.render_block(output~, reverb_send~) is Some(ClockExhausted))
+  assert_true(sched.render_block(output~, reverb_send~) is Exhausted)
   for buffer in [left, right, send_left, send_right] {
     for i in 0..<buffer.length() {
       assert_eq(buffer.get(i), 0.0)
@@ -106,13 +106,13 @@ test "Finite song stops advancing clock after end and active notes finish" {
   let reverb_send = @moondsp.StereoBuffer::filled(128, init=0.0)
   // Render past the finite end and wait for active notes to clear.
   for _ in 0..<120 {
-    assert_true(sched.render_block(output~, reverb_send~) is None)
+    assert_true(sched.render_block(output~, reverb_send~) is Completed)
   }
   assert_true(sched.song_end() is Reached(_, _))
   assert_eq(sched.active_note_count(), 0)
   let frozen_sample = sched.sample_counter()
   for _ in 0..<10 {
-    assert_true(sched.render_block(output~, reverb_send~) is None)
+    assert_true(sched.render_block(output~, reverb_send~) is Completed)
     assert_eq(sched.sample_counter(), frozen_sample)
   }
   // Even if the clock were near the hard tick limit, finished finite songs
@@ -124,10 +124,10 @@ test "Finite song stops advancing clock after end and active notes finish" {
     } else {
       remaining.to_int()
     }
-    assert_true(sched.clock.advance(count.reinterpret_as_uint()) is None)
+    assert_true(sched.clock.advance(count.reinterpret_as_uint()) is Completed)
     remaining -= count.to_int64()
   }
   let at_limit = sched.sample_counter()
-  assert_true(sched.render_block(output~, reverb_send~) is None)
+  assert_true(sched.render_block(output~, reverb_send~) is Completed)
   assert_eq(sched.sample_counter(), at_limit)
 }
