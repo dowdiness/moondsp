@@ -109,9 +109,9 @@ test "property: either channel overflowing resets both before the next frame" {
     for i in 0..<ctx.block_size() {
       stereo_input.left().set(i, input.get(i))
     }
-    reverb.process(ctx, input=stereo_input, output~)
+    reverb.process(input=stereo_input.mut_view(), output=output.mut_view())
     stereo_input.left().set(frame, 0.0)
-    fresh.process(ctx, input=stereo_input, output=fresh_output)
+    fresh.process(input=stereo_input.mut_view(), output=fresh_output.mut_view())
     for i in 0..<ctx.block_size() {
       if i == frame {
         let (bad, good) = if poison_left {

@@ -13,7 +13,7 @@ test "low-pass filter smooths a step input" {
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(context, buffer)
+  biquad.process(buffer.mut_view())
 
   assert_true(buffer.get(0) > 0.0)
   assert_true(buffer.get(0) < 1.0)
@@ -38,8 +38,8 @@ test "high-pass filter attenuates dc across successive blocks" {
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(context, first)
-  biquad.process(context, second)
+  biquad.process(first.mut_view())
+  biquad.process(second.mut_view())
 
   assert_true(second.get(63).abs() < 0.001)
 }
@@ -60,33 +60,30 @@ test "band-pass filter rejects dc input" {
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(context, first)
-  biquad.process(context, second)
+  biquad.process(first.mut_view())
+  biquad.process(second.mut_view())
 
   assert_true(second.get(63).abs() < 0.001)
 }
 
 ///|
-test "biquad respects context block size" {
+test "biquad respects slice length and leaves tail untouched" {
   let biquad = @dsp.Biquad()
-  let context = @dsp.DspContext(
-    sample_rate=@dsp.SampleRate(48000.0),
-    block_size=2,
-  )
+  let rate = @dsp.SampleRate(48000.0)
   let buffer = @dsp.AudioBuffer::filled(4, init=1.0)
 
   biquad.configure(
     @dsp.BiquadMode::LowPass,
-    @dsp.CutoffFrequency(1000.0, context.sample_rate()),
+    @dsp.CutoffFrequency(1000.0, rate),
     @dsp.QFactor(0.707),
   )
 
-  biquad.process(context, buffer)
+  biquad.process(buffer.mut_view(end=2))
 
   assert_true(buffer.get(0) > 0.0)
   assert_true(buffer.get(1) > buffer.get(0))
-  @debug.assert_eq(buffer.get(2), 0.0)
-  @debug.assert_eq(buffer.get(3), 0.0)
+  @debug.assert_eq(buffer.get(2), 1.0)
+  @debug.assert_eq(buffer.get(3), 1.0)
 }
 
 ///|
@@ -250,10 +247,7 @@ test "prop: biquad block partitions match scalar samples and continuation" {
         buffer.set(i, sample)
         scalar.tick(sample)
       })
-      blocked.process(
-        @dsp.DspContext(sample_rate=rate, block_size=count),
-        buffer,
-      )
+      blocked.process(buffer.mut_view(end=count))
       for i in 0..<count {
         assert_eq(buffer.get(i), expected[i])
       }

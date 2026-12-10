@@ -256,16 +256,11 @@ pub fn BandLimitedOscillator::tick_waveform(
 /// Fill `output` with PolyBLEP band-limited sawtooth samples.
 pub fn BandLimitedOscillator::process_saw(
   self : BandLimitedOscillator,
-  context~ : DspContext,
-  output~ : AudioBuffer,
+  output~ : MutArrayView[Float],
   step~ : PhaseStep,
 ) -> Unit {
-  let sample_count = effective_sample_count(context, output)
-  for index in 0..<sample_count {
-    output.set(index, self.tick_saw(step~))
-  }
-  for index in sample_count..<output.length() {
-    output.set(index, 0.0)
+  for index in 0..<output.length() {
+    output[index] = self.tick_saw(step~)
   }
 }
 
@@ -273,16 +268,11 @@ pub fn BandLimitedOscillator::process_saw(
 /// Fill `output` with PolyBLEP band-limited square samples (50% duty cycle).
 pub fn BandLimitedOscillator::process_square(
   self : BandLimitedOscillator,
-  context~ : DspContext,
-  output~ : AudioBuffer,
+  output~ : MutArrayView[Float],
   step~ : PhaseStep,
 ) -> Unit {
-  let sample_count = effective_sample_count(context, output)
-  for index in 0..<sample_count {
-    output.set(index, self.tick_square(step~))
-  }
-  for index in sample_count..<output.length() {
-    output.set(index, 0.0)
+  for index in 0..<output.length() {
+    output[index] = self.tick_square(step~)
   }
 }
 
@@ -290,17 +280,12 @@ pub fn BandLimitedOscillator::process_square(
 /// Fill `output` with PolyBLEP band-limited pulse samples.
 pub fn BandLimitedOscillator::process_pulse(
   self : BandLimitedOscillator,
-  context~ : DspContext,
-  output~ : AudioBuffer,
+  output~ : MutArrayView[Float],
   step~ : PhaseStep,
   pulse_width~ : PulseWidth = PulseWidth::center(),
 ) -> Unit {
-  let sample_count = effective_sample_count(context, output)
-  for index in 0..<sample_count {
-    output.set(index, self.tick_pulse(step~, pulse_width~))
-  }
-  for index in sample_count..<output.length() {
-    output.set(index, 0.0)
+  for index in 0..<output.length() {
+    output[index] = self.tick_pulse(step~, pulse_width~)
   }
 }
 
@@ -308,16 +293,15 @@ pub fn BandLimitedOscillator::process_pulse(
 /// Fill `output` with samples for the selected `BandLimitedWaveform`.
 pub fn BandLimitedOscillator::process_waveform(
   self : BandLimitedOscillator,
-  context~ : DspContext,
-  output~ : AudioBuffer,
+  output~ : MutArrayView[Float],
   waveform~ : BandLimitedWaveform,
   step~ : PhaseStep,
   pulse_width~ : PulseWidth = PulseWidth::center(),
 ) -> Unit {
   match waveform {
-    Saw => self.process_saw(context~, output~, step~)
-    Square => self.process_square(context~, output~, step~)
-    Pulse => self.process_pulse(context~, output~, step~, pulse_width~)
+    Saw => self.process_saw(output~, step~)
+    Square => self.process_square(output~, step~)
+    Pulse => self.process_pulse(output~, step~, pulse_width~)
   }
 }
 

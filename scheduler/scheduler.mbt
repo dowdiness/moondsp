@@ -41,7 +41,6 @@ pub struct PatternScheduler {
   priv block_frames : @transport.BlockFrames
   /// The longest span one of its blocks can query, at any tempo it accepts.
   priv max_query_window : @pattern.QueryWindow
-  priv contexts : FixedArray[@moondsp.DspContext]
   priv scratch_output : @moondsp.StereoBuffer
   priv scratch_reverb_send : @moondsp.StereoBuffer
   priv scratch_delay_send : @moondsp.StereoBuffer
@@ -103,7 +102,6 @@ pub fn PatternScheduler::PatternScheduler(
     sample_rate,
     block_frames,
     max_query_window,
-    contexts: ctx.shorter_blocks(),
     scratch_output: ctx.make_stereo_buffer(),
     scratch_reverb_send: ctx.make_stereo_buffer(),
     scratch_delay_send: ctx.make_stereo_buffer(),
@@ -304,16 +302,6 @@ fn PatternScheduler::start_note(
 }
 
 ///|
-fn zero_stereo_prefix(buf : @moondsp.StereoBuffer, count : Int32) -> Unit {
-  let left = buf.left()
-  let right = buf.right()
-  for i in 0..<count {
-    left.set(i, 0.0)
-    right.set(i, 0.0)
-  }
-}
-
-///|
 fn accumulate_stereo_slice(
   dest : @moondsp.StereoBuffer,
   offset : Int32,
@@ -332,8 +320,15 @@ fn accumulate_stereo_slice(
 
 ///|
 fn sanitize_stereo(buf : @moondsp.StereoBuffer, count : Int32) -> Int32 {
-  @moondsp.sanitize_buffer(buf.left(), count) +
-  @moondsp.sanitize_buffer(buf.right(), count)
+  let clamped = if count > buf.length() {
+    buf.length()
+  } else if count < 0 {
+    0
+  } else {
+    count
+  }
+  @moondsp.sanitize_buffer(buf.left().mut_view(end=clamped)) +
+  @moondsp.sanitize_buffer(buf.right().mut_view(end=clamped))
 }
 
 ///|
@@ -347,18 +342,21 @@ fn PatternScheduler::render_pools_slice(
   reverb_send : @moondsp.StereoBuffer?,
   delay_send : @moondsp.StereoBuffer?,
 ) -> Unit {
-  let scratch_reverb = if reverb_send is Some(_) {
-    Some(self.scratch_reverb_send)
+  let has_reverb = reverb_send is Some(_)
+  let has_delay = delay_send is Some(_)
+  let scratch_out = self.scratch_output.mut_view(end=count)
+  let scratch_reverb = if has_reverb {
+    self.scratch_reverb_send.mut_view(end=count)
   } else {
-    None
+    @moondsp.StereoView::empty()
   }
-  let scratch_delay = if delay_send is Some(_) {
-    Some(self.scratch_delay_send)
+  let scratch_delay = if has_delay {
+    self.scratch_delay_send.mut_view(end=count)
   } else {
-    None
+    @moondsp.StereoView::empty()
   }
   let active_duck_envelope = if self.duck_envelope.is_active() {
-    self.duck_envelope.fill_block(self.scratch_duck, count)
+    self.duck_envelope.fill_block(self.scratch_duck.mut_view(end=count))
     Some(self.scratch_duck)
   } else {
     None
@@ -366,12 +364,12 @@ fn PatternScheduler::render_pools_slice(
   // WHY per-instrument scratch: each pool sanitizes its own output, so one
   // instrument's non-finite sample cannot erase another's contribution.
   for pool_index, pool in self.pools {
-    zero_stereo_prefix(self.scratch_output, count)
-    if scratch_reverb is Some(buf) {
-      zero_stereo_prefix(buf, count)
+    scratch_out.fill(0.0)
+    if has_reverb {
+      scratch_reverb.fill(0.0)
     }
-    if scratch_delay is Some(buf) {
-      zero_stereo_prefix(buf, count)
+    if has_delay {
+      scratch_delay.fill(0.0)
     }
     // The trigger pool itself never self-ducks, so applying .duck(...) to a
     // stack containing the kick leaves the kick full-scale.
@@ -381,10 +379,9 @@ fn PatternScheduler::render_pools_slice(
       active_duck_envelope
     }
     pool.process(
-      self.contexts[count],
-      output=self.scratch_output,
-      reverb_send?=scratch_reverb,
-      delay_send?=scratch_delay,
+      output=scratch_out,
+      reverb_send=scratch_reverb,
+      delay_send=scratch_delay,
       duck_envelope?=pool_duck_envelope,
     )
     self.last_sanitized_count += pool.last_sanitized_count()

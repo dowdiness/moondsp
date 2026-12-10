@@ -186,7 +186,7 @@ for the current parameter matrix and validation rules.
 
 A compiled graph owns its output: `process` renders one block into it, and
 `left()` and `right()` give channel 0 and channel 1 as read-only
-`BufferView`s, the same buffer for a
+`ArrayView[Float]` slices, the same buffer for a
 mono output. `channels()` is `Mono` or `Stereo`, inferred at compile. Read the
 buffers after each `process`; the next one overwrites them, so do not keep
 their samples across blocks. An owner that needs a channel count states it
@@ -256,7 +256,7 @@ test "modulate a carrier's phase" {
   for i in 0..<64 {
     let offset = modulator.tick_sine(step=step(440.0)) * 0.5
     assert_eq(
-      compiled.left().get(i),
+      compiled.left()[i],
       carrier.tick_sine(step=step(220.0), phase_offset_turns=offset),
     )
   }

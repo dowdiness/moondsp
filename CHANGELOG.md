@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- **Zero-allocation slice views (`MutArrayView[Float]`, `#valtype StereoView`) & `shorter_blocks` removal (Phase 1, part 2; #555):**
+  - Removed custom `BufferView` wrapper and legacy `AudioBuffer` `#alias(every)` /
+    `#alias(exists)` aliases in favor of MoonBit's native `ArrayView[Float]` and
+    `MutArrayView[Float]` (`AudioBuffer::as_view`, `AudioBuffer::mut_view`,
+    `StereoBuffer::mut_view`, `#valtype StereoView` with `StereoView::mut_view`
+    and `StereoView::empty()`, and `AudioPatch`/`LivePatch::left`/`right`
+    returning `ArrayView[Float]`).
+  - Removed the redundant `DspContext` argument from all `dsp` block `process`
+    methods (`Oscillator`, `BandLimitedOscillator`, `Noise`, `Adsr`, `Biquad`,
+    `DelayLine`, `FractionalDelayLine`, `SamplePlayer`, `MasterDynamics`,
+    `StereoDelay`, `StereoReverb`), `AudioBuffer::mix_from`, `sanitize_buffer`,
+    and `VoicePool::process`; processing length is now determined directly by
+    the passed `MutArrayView[Float]` / `StereoView` slice.
+  - Added optional `frames? : Int32` to `AudioPatch::process`,
+    `LivePatch::process`, `CompiledGraph::process`, and `DspHotSwap::process`,
+    and removed `DspContext::shorter_blocks()` and `effective_sample_count()`
+    along with preallocated context tables in `PatternScheduler` and `ClapSynth`.
+
 - **Greenfield `dsp` primitive ergonomics & root facade cleanup (Phase 1, part 1; #555):**
   - **Unified configuration & oscillator naming**: Renamed `Biquad::update` →
     `Biquad::configure`, `Adsr::set_parameters` → `Adsr::configure`, and

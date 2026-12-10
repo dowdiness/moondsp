@@ -148,8 +148,8 @@ fn rig_block(
   ctx : DspContext,
   channels : @graph.Channels,
   play : () -> Unit,
-  left : BufferView,
-  right : BufferView,
+  left : ArrayView[Float],
+  right : ArrayView[Float],
 ) -> () -> Array[Double] {
   let size = ctx.block_size()
   let buffers = [left, right]
@@ -159,7 +159,7 @@ fn rig_block(
   }
   () => {
     play()
-    Array::makei(width * size, i => buffers[i / size].get(i % size).to_double())
+    Array::makei(width * size, i => buffers[i / size][i % size].to_double())
   }
 }
 

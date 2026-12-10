@@ -174,9 +174,8 @@ test "reset is deterministic and copy_state_from isolates runtime objects" {
 }
 
 ///|
-test "process methods match tick methods and zero-pad beyond block_size" {
+test "process methods match tick methods and leave tail beyond slice untouched" {
   let sr = @dsp.SampleRate(48000.0)
-  let ctx = @dsp.DspContext(sample_rate=sr, block_size=16)
   let step = @dsp.PhaseStep(1234.5, sr)
   let pw = @dsp.PulseWidth(0.25)
 
@@ -190,8 +189,7 @@ test "process methods match tick methods and zero-pad beyond block_size" {
     let osc_tick = @dsp.BandLimitedOscillator()
     let buf = @dsp.AudioBuffer::filled(24, init=99.0)
     osc_proc.process_waveform(
-      context=ctx,
-      output=buf,
+      output=buf.mut_view(end=16),
       waveform~,
       step~,
       pulse_width=pw,
@@ -201,7 +199,7 @@ test "process methods match tick methods and zero-pad beyond block_size" {
       assert_eq(buf.get(i), expected)
     }
     for i in 16..<24 {
-      assert_eq(buf.get(i), 0.0)
+      assert_eq(buf.get(i), 99.0)
     }
   }
 }

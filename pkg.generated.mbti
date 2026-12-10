@@ -20,7 +20,7 @@ pub fn[T : @dsp.ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_mi
 
 pub fn[K, T : @dsp.ArithSym + @dsp.DspSym + @dsp.FilterSym + @dsp.DelaySym + @dsp.StereoSym] replay(@graph.Patch[K], root~ : String) -> T?
 
-pub fn sanitize_buffer(@dsp.AudioBuffer, Int32) -> Int32
+pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
 
 pub fn[T : @dsp.ArithSym] scale_bipolar(T, from~ : Double, to~ : Double) -> T
 
@@ -52,8 +52,6 @@ pub using @dsp {type BiquadMode}
 pub using @graph {type BoundTarget}
 
 pub using @dsp {type Bpm}
-
-pub using @dsp {type BufferView}
 
 pub using @vocab {type Channels}
 
@@ -190,6 +188,8 @@ pub using @dsp {type StereoDelay}
 pub using @dsp {type StereoDelayConfig}
 
 pub using @dsp {type StereoReverb}
+
+pub using @dsp {type StereoView}
 
 pub using @dsp {type SustainLevel}
 

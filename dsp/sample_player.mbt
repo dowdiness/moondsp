@@ -315,8 +315,7 @@ pub fn SamplePlayer::tick(
 /// Fill `output` with the next samples, as `tick` makes them.
 pub fn SamplePlayer::process(
   self : SamplePlayer,
-  context : DspContext,
-  output : AudioBuffer,
+  output : MutArrayView[Float],
   number~ : SampleNumber,
   pitch~ : Double,
   speed~ : Double,
@@ -324,14 +323,14 @@ pub fn SamplePlayer::process(
   end~ : SliceFraction = { fraction: 1.0, },
   loop_samples~ : Double = 0.0,
 ) -> Unit {
-  let sample_count = effective_sample_count(context, output)
-  for index in 0..<sample_count {
-    output.set(
-      index,
-      self.tick(number~, pitch~, speed~, begin~, end~, loop_samples~),
+  for index in 0..<output.length() {
+    output[index] = self.tick(
+      number~,
+      pitch~,
+      speed~,
+      begin~,
+      end~,
+      loop_samples~,
     )
-  }
-  for index in sample_count..<output.length() {
-    output.set(index, 0.0)
   }
 }

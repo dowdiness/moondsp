@@ -79,14 +79,14 @@ pub fn[K] AudioPatch::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] AudioPatch::has_finished(Self[K]) -> Bool
 pub fn[K] AudioPatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] AudioPatch::last_sanitized_count(Self[K]) -> Int32
-pub fn[K] AudioPatch::left(Self[K]) -> @dsp.BufferView
+pub fn[K] AudioPatch::left(Self[K]) -> ArrayView[Float]
 pub fn[K] AudioPatch::mark_samples(Self[K]) -> Unit
-pub fn[K] AudioPatch::process(Self[K], @dsp.DspContext) -> Unit
+pub fn[K] AudioPatch::process(Self[K], @dsp.DspContext, frames? : Int32) -> Unit
 pub fn[K : Eq] AudioPatch::rebind(Self[K], Patch[K]) -> Self[K]
 pub fn[K] AudioPatch::refused_entry(Self[K]) -> Int32?
 pub fn[K] AudioPatch::reset(Self[K]) -> Unit
 pub fn[K] AudioPatch::restart(Self[K], ControlUpdate[K]) -> ControlStatus
-pub fn[K] AudioPatch::right(Self[K]) -> @dsp.BufferView
+pub fn[K] AudioPatch::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] AudioPatch::set(Self[K], K, Double) -> ControlStatus
 pub fn[K] AudioPatch::set_slot(Self[K], ControlSlot, Double) -> ControlStatus
 pub fn[K : Eq] AudioPatch::slot(Self[K], K) -> ControlSlot?
@@ -211,9 +211,9 @@ pub fn[K : Eq] LivePatch::edit(Self[K], Array[PatchEdit]) -> Unit raise LivePatc
 pub fn[K : Eq] LivePatch::edit_one(Self[K], PatchEdit) -> Unit raise LivePatchEditError
 pub fn[K] LivePatch::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] LivePatch::last_sanitized_count(Self[K]) -> Int32
-pub fn[K] LivePatch::left(Self[K]) -> @dsp.BufferView
-pub fn[K] LivePatch::process(Self[K], @dsp.DspContext) -> Unit
-pub fn[K] LivePatch::right(Self[K]) -> @dsp.BufferView
+pub fn[K] LivePatch::left(Self[K]) -> ArrayView[Float]
+pub fn[K] LivePatch::process(Self[K], @dsp.DspContext, frames? : Int32) -> Unit
+pub fn[K] LivePatch::right(Self[K]) -> ArrayView[Float]
 pub fn[K : Eq] LivePatch::set(Self[K], K, Double) -> ControlStatus
 pub fn[K] LivePatch::set_slot(Self[K], ControlSlot, Double) -> ControlStatus
 pub fn[K : Eq] LivePatch::slot(Self[K], K) -> ControlSlot?

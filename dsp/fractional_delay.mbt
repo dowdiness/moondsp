@@ -281,22 +281,10 @@ pub fn FractionalDelayLine::tick_with_delay(
 /// Process one block of samples in place at the configured delay and feedback.
 pub fn FractionalDelayLine::process(
   self : FractionalDelayLine,
-  context : DspContext,
-  buffer : AudioBuffer,
+  buffer : MutArrayView[Float],
 ) -> Unit {
-  let sample_count = effective_sample_count(context, buffer)
-  if sample_count <= 0 {
-    buffer.fill(0.0)
-    return
-  }
-
-  for index = 0; index < sample_count; index = index + 1 {
-    let input = buffer.get(index)
-    buffer.set(index, self.tick(input))
-  }
-
-  for index = sample_count; index < buffer.length(); index = index + 1 {
-    buffer.set(index, 0.0)
+  for index in 0..<buffer.length() {
+    buffer[index] = self.tick(buffer[index])
   }
 }
 
@@ -305,29 +293,22 @@ pub fn FractionalDelayLine::process(
 /// offsets (in samples) read from `delay_samples`.
 pub fn FractionalDelayLine::process_modulated(
   self : FractionalDelayLine,
-  context : DspContext,
-  buffer : AudioBuffer,
-  delay_samples : BufferView,
+  buffer : MutArrayView[Float],
+  delay_samples : ArrayView[Float],
 ) -> Unit {
-  let mut sample_count = effective_sample_count(context, buffer)
-  if delay_samples.length() < sample_count {
-    sample_count = delay_samples.length()
+  let sample_count = if delay_samples.length() < buffer.length() {
+    delay_samples.length()
+  } else {
+    buffer.length()
   }
-  if sample_count <= 0 {
-    buffer.fill(0.0)
-    return
-  }
-
-  for index = 0; index < sample_count; index = index + 1 {
-    let input = buffer.get(index)
-    buffer.set(
-      index,
-      self.tick_with_delay(input, delay_samples.get(index).to_double()),
+  for index in 0..<sample_count {
+    buffer[index] = self.tick_with_delay(
+      buffer[index],
+      delay_samples[index].to_double(),
     )
   }
-
-  for index = sample_count; index < buffer.length(); index = index + 1 {
-    buffer.set(index, 0.0)
+  for index in sample_count..<buffer.length() {
+    buffer[index] = 0.0
   }
 }
 

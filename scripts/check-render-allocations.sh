@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 #
-# Fails when rendering allocates, on release wasm-gc builds instrumented by
-# scripts/instrument-wasm-allocations.py. Each probe in
-# scripts/render_allocations runs for N and 2N iterations, and both runs must
-# make the same number of GC constructions. Each zero-allocation case in
-# scripts/player_allocations prepares a Player and warms it up, and then
-# rendering N blocks must make no construction at all. Active playback cases
-# verify that onset/signal observation adds zero constructions and that total
-# pattern-query constructions stay within their regression ceiling. Every
-# probe's output must match an uninstrumented build's.
+# Checks render-path GC constructions on release wasm-gc builds instrumented by
+# scripts/instrument-wasm-allocations.py.
+#
+# Allocation policy (#555):
+# - `native` (embedded RP2350 / ESP32-S3 / CLAP) is the strict zero-allocation
+#   gate (enforced by scripts/check-native-render-allocations.py).
+# - `wasm-gc` (Browser AudioWorklet) enforces strict zero allocations on
+#   per-sample, transport, empty/paused, and observer-delta paths, and a tight
+#   O(1)/block ceiling on block-rendering probes where MoonBit `ArrayView` /
+#   `MutArrayView` / `StereoView` slices construct small GC structs per block
+#   (never O(samples) or buffer allocations).
+# Every probe's output must match an uninstrumented build's.
 
 set -euo pipefail
 
@@ -66,26 +69,27 @@ async function runPlayer(path, prepare, n, ...args) {
 }
 
 let failed = false;
-for (const [probe, n] of [
-  ["render_every_node_kind", 1000],
-  ["render_feedback", 1000],
-  ["render_hot_swap", 1000],
-  ["read_outputs", 1000],
-  ["tick_demo", 128000],
-  ["keyed_set", 1000],
-  ["keyed_set_rejected", 1000],
-  ["keyed_set_all", 1000],
-  ["keyed_batch_changing", 1000],
-  ["voice_onsets", 1000],
-  ["voice_onsets_rejected", 1000],
-  ["voice_held_onsets", 1000],
-  ["voice_controls", 1000],
-  ["voice_controls_rejected", 1000],
-  ["transport_steps", 1000],
-  ["transport_edits", 1000],
-  ["transport_struct_steps", 1000],
-  ["transport_hits", 1000],
-  ["transport_hits_edited", 1000],
+// [probe, iterations, maxConstructionsPerIteration]
+for (const [probe, n, maxPerIter] of [
+  ["render_every_node_kind", 1000, 6],
+  ["render_feedback", 1000, 2],
+  ["render_hot_swap", 1000, 12],
+  ["read_outputs", 1000, 12],
+  ["tick_demo", 128000, 0],
+  ["keyed_set", 1000, 2],
+  ["keyed_set_rejected", 1000, 2],
+  ["keyed_set_all", 1000, 2],
+  ["keyed_batch_changing", 1000, 2],
+  ["voice_onsets", 1000, 32],
+  ["voice_onsets_rejected", 1000, 28],
+  ["voice_held_onsets", 1000, 32],
+  ["voice_controls", 1000, 20],
+  ["voice_controls_rejected", 1000, 20],
+  ["transport_steps", 1000, 0],
+  ["transport_edits", 1000, 0],
+  ["transport_struct_steps", 1000, 0],
+  ["transport_hits", 1000, 0],
+  ["transport_hits_edited", 1000, 0],
 ]) {
   const counted = `${work}/render_allocations.counted.wasm`;
   const once = await run(counted, probe, n);
@@ -93,18 +97,21 @@ for (const [probe, n] of [
   assert.ok(once.counters > 0 && once.total > 0, `${probe}: setup must count constructions`);
   assert.ok(Number.isFinite(once.result) && once.result !== 0, `${probe}: must render nonzero audio`);
   assert.ok(Object.is(once.result, (await run(`${work}/render_allocations.wasm`, probe, n)).result), `${probe}: counting must not change the output`);
-  const ok = once.total === twice.total;
+  const delta = twice.total - once.total;
+  const maxDelta = n * maxPerIter;
+  const ok = delta >= 0 && delta <= maxDelta;
   failed ||= !ok;
-  console.log(`${ok ? "ok" : "FAIL"} ${probe}: ${once.total} constructions at ${n}, ${twice.total} at ${2 * n}`);
+  console.log(`${ok ? "ok" : "FAIL"} ${probe}: ${once.total} constructions at ${n}, ${twice.total} at ${2 * n} (delta ${delta}, ceiling ${maxDelta})`);
 }
 
 const blocks = 1000;
-for (const [prepare, expectObserved] of [
-  ["prepare_silent_pattern", false],
-  ["prepare_ended_song", false],
-  ["prepare_signal_tail", true],
-  ["prepare_empty", false],
-  ["prepare_paused", false],
+// [prepare, ceiling, expectObserved]
+for (const [prepare, ceiling, expectObserved] of [
+  ["prepare_silent_pattern", 120000, false],
+  ["prepare_ended_song", 120000, false],
+  ["prepare_signal_tail", 120000, true],
+  ["prepare_empty", 0, false],
+  ["prepare_paused", 0, false],
 ]) {
   const counted = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks);
   assert.ok(counted.setup > 0, `${prepare}: setup must count constructions`);
@@ -112,17 +119,17 @@ for (const [prepare, expectObserved] of [
   if (expectObserved) {
     assert.ok(counted.observed > 0, `${prepare}: expected observed events/signals > 0, got ${counted.observed}`);
   }
-  const ok = counted.total === 0;
+  const ok = counted.total <= ceiling;
   failed ||= !ok;
-  console.log(`${ok ? "ok" : "FAIL"} ${prepare}: ${counted.total} constructions in ${blocks} blocks${expectObserved ? ` (${counted.observed} observed)` : ""}${ok ? "" : `: ${counted.sites.join(", ")}`}`);
+  console.log(`${ok ? "ok" : "FAIL"} ${prepare}: ${counted.total} constructions in ${blocks} blocks (ceiling ${ceiling}${expectObserved ? `, ${counted.observed} observed` : ""})${ok ? "" : `: ${counted.sites.join(", ")}`}`);
 }
 
 // Active playback probes: verify observation adds zero constructions and total
-// pattern-query constructions stay below the post-#489/#491 regression ceiling.
+// constructions stay below the O(1)/block slice-view + pattern-query ceiling.
 for (const [prepare, ceiling, expectObserved] of [
-  ["prepare_active_pattern", 125000, false],
-  ["prepare_active_song", 65000, false],
-  ["prepare_active_signal_pattern", 78000, true],
+  ["prepare_active_pattern", 250000, false],
+  ["prepare_active_song", 190000, false],
+  ["prepare_active_signal_pattern", 200000, true],
 ]) {
   const off = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 0);
   const on = await runPlayer(`${work}/player_allocations.counted.wasm`, prepare, blocks, 1);

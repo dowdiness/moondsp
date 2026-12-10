@@ -18,7 +18,7 @@ test "StereoDelay produces tempo-synced stereo echoes on centered impulse" {
   let out_l = output.left()
   let out_r = output.right()
 
-  delay.process(ctx, input~, output~)
+  delay.process(input=input.mut_view(), output=output.mut_view())
 
   // Wet-only: dry impulse at sample 0 is silent in delay output.
   assert_eq(out_l.get(0), 0.0)
@@ -47,7 +47,7 @@ test "StereoDelay preserves panned input and bounces across stereo field" {
   let out_l = output.left()
   let out_r = output.right()
 
-  delay.process(ctx, input~, output~)
+  delay.process(input=input.mut_view(), output=output.mut_view())
 
   // First echo on Left at 375, Right silent at 375 and 500
   assert_true((out_l.get(375).to_double() - 1.0).abs() < 1.0e-5)
@@ -101,12 +101,12 @@ test "StereoDelay reset clears tail immediately" {
 
   input.left().set(0, 1.0)
   input.right().set(0, 1.0)
-  delay.process(ctx, input~, output~)
+  delay.process(input=input.mut_view(), output=output.mut_view())
   delay.reset()
 
   input.fill(0.0)
   for _ in 0..<5 {
-    delay.process(ctx, input~, output~)
+    delay.process(input=input.mut_view(), output=output.mut_view())
     assert_true(out_l.all(x => x == 0.0))
     assert_true(out_r.all(x => x == 0.0))
   }
@@ -123,12 +123,12 @@ test "StereoDelay clears state when given non-finite input" {
   let out_r = output.right()
 
   input.left().set(0, Float::from_double(0.0 / 0.0))
-  delay.process(ctx, input~, output~)
+  delay.process(input=input.mut_view(), output=output.mut_view())
   assert_true(!out_l.get(0).is_finite())
 
   input.fill(0.0)
   for _ in 0..<10 {
-    delay.process(ctx, input~, output~)
+    delay.process(input=input.mut_view(), output=output.mut_view())
     assert_true(out_l.all(x => x.is_finite() && x == 0.0))
     assert_true(out_r.all(x => x.is_finite() && x == 0.0))
   }

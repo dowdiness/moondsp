@@ -391,7 +391,7 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
       _ => {
         left.fill(0.0)
         right.fill(0.0)
-        pool.process(ctx, output~)
+        pool.process(output=output.mut_view())
         let expected_left : Array[Float] = Array::make(64, 0.0)
         let expected_right : Array[Float] = Array::make(64, 0.0)
         for slot in 0..<voices {
@@ -399,8 +399,8 @@ fn pool_matches_lone_graphs(seed : Int32) -> Bool raise {
           graph.process(ctx)
           let out = graph.left()
           for i in 0..<64 {
-            expected_left[i] = expected_left[i] + out.get(i) * centre_left
-            expected_right[i] = expected_right[i] + out.get(i) * centre_right
+            expected_left[i] = expected_left[i] + out[i] * centre_left
+            expected_right[i] = expected_right[i] + out[i] * centre_right
           }
           if graph.has_finished() {
             states[slot] = Idle
@@ -553,12 +553,16 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
     }
     if with_send {
       pool.process(
-        ctx,
-        output=@dsp.StereoBuffer(left=dry[0], right=dry[1]),
-        reverb_send=@dsp.StereoBuffer(left=send[0], right=send[1]),
+        output=@dsp.StereoView(left=dry[0].mut_view(), right=dry[1].mut_view()),
+        reverb_send=@dsp.StereoView(
+          left=send[0].mut_view(),
+          right=send[1].mut_view(),
+        ),
       )
     } else {
-      pool.process(ctx, output=@dsp.StereoBuffer(left=dry[0], right=dry[1]))
+      pool.process(
+        output=@dsp.StereoView(left=dry[0].mut_view(), right=dry[1].mut_view()),
+      )
     }
     let wanted : Array[Array[Float]] = Array::makei(4, _ => Array::make(64, 0.0))
     let mut replaced = 0
@@ -571,8 +575,8 @@ fn pool_replaces_what_its_mix_overflows(seed : Int32) -> Bool raise {
       let left_gain = gain * @dsp.pan_left_gain(pan)
       let right_gain = gain * @dsp.pan_right_gain(pan)
       for i in 0..<64 {
-        let left = out.get(i) * left_gain
-        let right = out.get(i) * right_gain
+        let left = out[i] * left_gain
+        let right = out[i] * right_gain
         wanted[0][i] += left
         wanted[1][i] += right
         wanted[2][i] += left * Float::from_double(sends[voice])

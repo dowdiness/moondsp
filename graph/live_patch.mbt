@@ -287,22 +287,26 @@ pub fn[K : Eq] LivePatch::edit(
 /// Process one block of the context's block size into the buffers `left`
 /// and `right` give, crossfading between active and pending patches when a
 /// swap or edit is in flight. Allocates nothing.
-pub fn[K] LivePatch::process(self : LivePatch[K], context : DspContext) -> Unit {
-  self.raw.process(context)
+pub fn[K] LivePatch::process(
+  self : LivePatch[K],
+  context : DspContext,
+  frames? : Int32,
+) -> Unit {
+  self.raw.process(context, frames?)
 }
 
 ///|
 /// The output's channel 0 as the last `process` rendered it: the same
 /// buffer across swaps and edits.
-pub fn[K] LivePatch::left(self : LivePatch[K]) -> BufferView {
-  self.raw.left().view()
+pub fn[K] LivePatch::left(self : LivePatch[K]) -> ArrayView[Float] {
+  self.raw.left().as_view()
 }
 
 ///|
 /// The output's channel 1 as the last `process` rendered it; for a mono
 /// output, the buffer `left` gives.
-pub fn[K] LivePatch::right(self : LivePatch[K]) -> BufferView {
-  self.raw.right().view()
+pub fn[K] LivePatch::right(self : LivePatch[K]) -> ArrayView[Float] {
+  self.raw.right().as_view()
 }
 
 ///|

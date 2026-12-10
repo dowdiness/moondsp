@@ -78,18 +78,12 @@ pub fn DuckEnvelope::level(self : DuckEnvelope) -> Float {
 }
 
 ///|
-/// Write `sample_count` samples of the decaying ducking envelope into `output`
-/// without allocating.
+/// Write decaying ducking envelope samples into `output` without allocating.
 pub fn DuckEnvelope::fill_block(
   self : DuckEnvelope,
-  output : AudioBuffer,
-  sample_count : Int32,
+  output : MutArrayView[Float],
 ) -> Unit {
-  let limit = if sample_count < output.length() {
-    sample_count
-  } else {
-    output.length()
-  }
+  let limit = output.length()
   if limit <= 0 {
     return
   }
@@ -97,7 +91,7 @@ pub fn DuckEnvelope::fill_block(
   let release_decay = self.release_decay
   let mut level = self.level
   for sample_index in 0..<limit {
-    output.set(sample_index, level)
+    output[sample_index] = level
     let decayed = level * release_decay
     level = if decayed <= DUCK_SILENCE_FLOOR { zero } else { decayed }
   }

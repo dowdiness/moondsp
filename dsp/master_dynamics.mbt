@@ -341,10 +341,9 @@ pub fn MasterDynamics::reset(self : MasterDynamics) -> Unit {
 /// returns immediately without modifying any sample.
 pub fn MasterDynamics::process(
   self : MasterDynamics,
-  context : DspContext,
-  buffer : StereoBuffer,
+  buffer : StereoView,
 ) -> Unit {
-  let sample_count = effective_sample_count(context, buffer.left())
+  let sample_count = buffer.length()
   if sample_count <= 0 || self.config.is_transparent() {
     return
   }
@@ -363,8 +362,8 @@ pub fn MasterDynamics::process(
   let clipper_active = clip_headroom > zero
   let mut envelope = self.envelope
   for sample_index in 0..<sample_count {
-    let mut left_sample = finite_or_silence(left.get(sample_index))
-    let mut right_sample = finite_or_silence(right.get(sample_index))
+    let mut left_sample = finite_or_silence(left[sample_index])
+    let mut right_sample = finite_or_silence(right[sample_index])
     if compressor_active {
       let peak = stereo_peak_amplitude(left_sample, right_sample)
       envelope = follow_peak_envelope(
@@ -382,8 +381,8 @@ pub fn MasterDynamics::process(
         right_sample, clip_knee, clip_headroom,
       )
     }
-    left.set(sample_index, left_sample)
-    right.set(sample_index, right_sample)
+    left[sample_index] = left_sample
+    right[sample_index] = right_sample
   }
   self.envelope = envelope
 }

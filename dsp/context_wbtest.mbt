@@ -29,14 +29,3 @@ test "a negative block size is rejected" {
     is Err(InvalidBlockSize(-64)),
   )
 }
-
-///|
-test "shorter_blocks has every size up to the block size at the same rate" {
-  let ctx = DspContext(sample_rate=SampleRate(44100.0), block_size=4)
-  let shorter = ctx.shorter_blocks()
-  assert_eq(shorter.length(), 5)
-  for size in 0..<shorter.length() {
-    assert_eq(shorter[size].block_size(), size)
-    assert_eq(shorter[size].sample_rate(), ctx.sample_rate())
-  }
-}

@@ -138,26 +138,26 @@ pub fn DspHotSwap::is_switching(self : DspHotSwap) -> Bool {
 /// Process one block of the context's block size into the buffers `left`
 /// and `right` give, crossfading between the active and pending graphs when
 /// a swap is in flight.
-pub fn DspHotSwap::process(self : DspHotSwap, context : DspContext) -> Unit {
+pub fn DspHotSwap::process(
+  self : DspHotSwap,
+  context : DspContext,
+  frames? : Int32,
+) -> Unit {
+  let n = frames.unwrap_or(context.block_size())
   match self.state {
-    Playing(graph) => self.play(graph, context)
+    Playing(graph) => self.play(graph, context, frames=n)
     Switching(prepared) =>
       match prepared.mode {
         Cut => {
           self.state = prepared.completion
-          self.play(prepared.next, context)
+          self.play(prepared.next, context, frames=n)
         }
         Crossfade(fade) => {
-          prepared.old.process(context)
-          prepared.next.process(context)
+          prepared.old.process(context, frames=n)
+          prepared.next.process(context, frames=n)
           self.last_sanitized_count = prepared.old.last_sanitized_count() +
             prepared.next.last_sanitized_count() +
-            self.crossfade_block(
-              fade,
-              prepared.old,
-              prepared.next,
-              context.block_size(),
-            )
+            self.crossfade_block(fade, prepared.old, prepared.next, n)
           if fade.position >= fade.length {
             self.state = prepared.completion
           }
@@ -172,8 +172,9 @@ fn DspHotSwap::play(
   self : DspHotSwap,
   graph : @runtime.CompiledGraph,
   context : DspContext,
+  frames~ : Int32,
 ) -> Unit {
-  graph.process(context)
+  graph.process(context, frames~)
   self.last_sanitized_count = graph.last_sanitized_count()
   copy_lane(graph.left(), self.left)
   if self.channels is Stereo {
@@ -232,7 +233,14 @@ fn DspHotSwap::crossfade_channel(
       old.get(index) * old_gains[index] + new.get(index) * new_gains[index],
     )
   }
-  let sanitized = @dsp.sanitize_buffer(output, n)
+  let clamped = if n > output.length() {
+    output.length()
+  } else if n < 0 {
+    0
+  } else {
+    n
+  }
+  let sanitized = @dsp.sanitize_buffer(output.mut_view(end=clamped))
   for index in n..<output.length() {
     output.set(index, 0.0)
   }

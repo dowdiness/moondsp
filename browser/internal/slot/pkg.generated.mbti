@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn checked_sample(Int32, @dsp.BufferView) -> Double
+pub fn checked_sample(Int32, ArrayView[Float]) -> Double
 
 // Errors
 

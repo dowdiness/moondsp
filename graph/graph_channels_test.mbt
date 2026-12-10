@@ -99,14 +99,13 @@ fn channel_keeping_holds(seed : Int32) -> Bool raise {
     dsp.process(ctx)
     for i in 0..<64 {
       let (want_left, want_right) = if mixed_down {
-        let mean = (left_ref.get(i) + right_ref.get(i)) * 0.5
+        let mean = (left_ref[i] + right_ref[i]) * 0.5
         (mean, mean)
       } else {
-        (left_ref.get(i), right_ref.get(i))
+        (left_ref[i], right_ref[i])
       }
-      if (left.get(i) - want_left).abs() > 0.000000001 * (1.0 + want_left.abs()) ||
-        (right.get(i) - want_right).abs() >
-        0.000000001 * (1.0 + want_right.abs()) {
+      if (left[i] - want_left).abs() > 0.000000001 * (1.0 + want_left.abs()) ||
+        (right[i] - want_right).abs() > 0.000000001 * (1.0 + want_right.abs()) {
         return false
       }
     }

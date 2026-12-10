@@ -113,5 +113,5 @@ test "external DSL lowering contract: compile errors preserve last good runtime"
     _ => fail("expected invalid generated graph to report InvalidParamValue")
   }
   last_good.process(context)
-  @debug.assert_eq(last_good.left().get(0), 0.25)
+  @debug.assert_eq(last_good.left()[0], 0.25)
 }

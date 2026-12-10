@@ -131,7 +131,7 @@ test "bench/jux/stereo_routing" (b : @bench.T) {
   let output = @moondsp.StereoBuffer::filled(BENCH_BLOCK_SIZE)
   b.bench(name="voicepool_process_8_panned_jux_voices", fn() {
     output.fill(0.0)
-    pool.process(ctx, output~)
+    pool.process(output=output.mut_view())
     b.keep(output)
   })
 }
