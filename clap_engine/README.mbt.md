@@ -34,11 +34,11 @@ and the DSP graph / voice subsystem:
 
 | Category | Types / Constants | Key operations |
 |---|---|---|
-| **Lifecycle** | `ClapSynthEngine`, `ClapEngineError` | `ClapSynthEngine(...)`, error variants for sample rate, block size, voices |
-| **Note Events** | `ClapSynthEngine` | `ClapSynthEngine::note_on`, `ClapSynthEngine::note_off`, `ClapSynthEngine::all_notes_off` |
-| **Parameters** | `CLAP_PARAM_*`, `ClapSynthEngine` | `ClapSynthEngine::set_param`, `ClapSynthEngine::set_master_gain`, `ClapSynthEngine::set_voice_gain`, `ClapSynthEngine::set_cutoff_hz`, `ClapSynthEngine::set_resonance`, `ClapSynthEngine::set_pan` |
-| **Audio Rendering** | `ClapSynthEngine` | `ClapSynthEngine::process`, `ClapSynthEngine::left_sample`, `ClapSynthEngine::right_sample` |
-| **Template** | `default_synth_template` | Named six-node subtractive synth graph compiled for each voice |
+| **Lifecycle** | `ClapSynth`, `ClapSynthError` | `ClapSynth(...)`, error variants for sample rate, block size, voices |
+| **Note Events** | `ClapSynth` | `ClapSynth::note_on`, `ClapSynth::note_off`, `ClapSynth::all_notes_off` |
+| **Parameters** | `PARAM_*`, `ClapSynth` | `ClapSynth::set_param`, `ClapSynth::set_master_gain`, `ClapSynth::set_voice_gain`, `ClapSynth::set_cutoff_hz`, `ClapSynth::set_resonance`, `ClapSynth::set_pan` |
+| **Audio Rendering** | `ClapSynth` | `ClapSynth::process`, `ClapSynth::left_sample`, `ClapSynth::right_sample` |
+| **Patch** | `default_patch` | Named six-node subtractive synth patch compiled for each voice |
 
 ## Initialize and render audio
 
@@ -48,7 +48,7 @@ voice count. The engine preallocates all buffers and voice slots up front.
 ```mbt check
 ///|
 test "initialize clap synth engine and process audio" {
-  let engine = @clap_engine.ClapSynthEngine(
+  let engine = @clap_engine.ClapSynth(
     sample_rate=48000.0,
     max_block_size=128,
     max_voices=8,
@@ -115,11 +115,11 @@ returns 0 and every sample reads 0.
 ```mbt check
 ///|
 test "out-of-range host values leave the engine unchanged" {
-  let engine = @clap_engine.ClapSynthEngine(max_block_size=128) catch {
+  let engine = @clap_engine.ClapSynth(max_block_size=128) catch {
     _ => fail("failed to initialize clap engine")
   }
-  assert_true(engine.set_param(@clap_engine.CLAP_PARAM_PAN, 0.5))
-  assert_true(!engine.set_param(@clap_engine.CLAP_PARAM_PAN, 2.0))
+  assert_true(engine.set_param(@clap_engine.PARAM_PAN, 0.5))
+  assert_true(!engine.set_param(@clap_engine.PARAM_PAN, 2.0))
   assert_eq(engine.pan(), 0.5)
   assert_true(!engine.note_on(note_id=1, key=60, velocity=1.5))
   assert_eq(engine.process(256), 0)
@@ -128,6 +128,6 @@ test "out-of-range host values leave the engine unchanged" {
 
 ## Real-time allocation rule
 
-`ClapSynthEngine::process` reuses preallocated scratch and voice buffers. It
+`ClapSynth::process` reuses preallocated scratch and voice buffers. It
 does not allocate memory, resize collections, or trigger garbage collection
 during audio block processing.

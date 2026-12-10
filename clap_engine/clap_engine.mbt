@@ -1,22 +1,22 @@
 ///|
 /// Parameter id for the final plugin-output gain.
-pub const CLAP_PARAM_MASTER_GAIN : Int32 = 0
+pub const PARAM_MASTER_GAIN : Int32 = 0
 
 ///|
 /// Parameter id for per-voice oscillator/envelope gain.
-pub const CLAP_PARAM_VOICE_GAIN : Int32 = 1
+pub const PARAM_VOICE_GAIN : Int32 = 1
 
 ///|
 /// Parameter id for the low-pass cutoff in Hz.
-pub const CLAP_PARAM_CUTOFF_HZ : Int32 = 2
+pub const PARAM_CUTOFF_HZ : Int32 = 2
 
 ///|
 /// Parameter id for the low-pass resonance/Q value.
-pub const CLAP_PARAM_RESONANCE : Int32 = 3
+pub const PARAM_RESONANCE : Int32 = 3
 
 ///|
 /// Parameter id for per-voice stereo pan in the range [-1, 1].
-pub const CLAP_PARAM_PAN : Int32 = 4
+pub const PARAM_PAN : Int32 = 4
 
 ///|
 const NOTE_NODE_NAME : String = "note"
@@ -74,7 +74,7 @@ const MAX_RESONANCE : Double = 32.0
 
 ///|
 #derive(Eq, Debug)
-pub(all) suberror ClapEngineError {
+pub(all) suberror ClapSynthError {
   InvalidSampleRate
   InvalidMaxBlockSize
   InvalidMaxVoices
@@ -82,18 +82,18 @@ pub(all) suberror ClapEngineError {
 }
 
 ///|
-pub extend ClapEngineError with Eq::{not_equal, equal}
+pub extend ClapSynthError with Eq::{not_equal, equal}
 
 ///|
-pub extend ClapEngineError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend ClapSynthError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub impl Show for ClapEngineError with fn output(self, logger) {
+pub impl Show for ClapSynthError with fn output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub extend ClapEngineError with Show::{to_string, output}
+pub extend ClapSynthError with Show::{to_string, output}
 
 ///|
 /// Native-host-facing synth engine state for an initial CLAP instrument.
@@ -101,7 +101,7 @@ pub extend ClapEngineError with Show::{to_string, output}
 /// The CLAP C shim should allocate one instance during plugin activation,
 /// call note/parameter methods from CLAP events, call `process` for each audio
 /// block, then copy `left_sample`/`right_sample` into the host's output ports.
-pub struct ClapSynthEngine {
+pub struct ClapSynth {
   priv sample_rate : Double
   priv max_block_size : Int32
   priv pool : @moondsp.VoicePool
@@ -145,10 +145,10 @@ fn ClapNote::ClapNote(params : FixedArray[Double]) -> ClapNote {
     key: 0.0,
     velocity: 0.0,
     params,
-    gain: bus(CLAP_PARAM_VOICE_GAIN),
-    cutoff: bus(CLAP_PARAM_CUTOFF_HZ),
-    resonance: bus(CLAP_PARAM_RESONANCE),
-    pan: bus(CLAP_PARAM_PAN),
+    gain: bus(PARAM_VOICE_GAIN),
+    cutoff: bus(PARAM_CUTOFF_HZ),
+    resonance: bus(PARAM_RESONANCE),
+    pan: bus(PARAM_PAN),
   }
 }
 
@@ -157,10 +157,10 @@ impl @moondsp.ControlSource for ClapNote with fn value(self, key) {
   match key {
     Note => @moondsp.ControlValue::of(self.key)
     Velocity => @moondsp.ControlValue::of(self.velocity)
-    Gain => @moondsp.ControlValue::of(self.params[CLAP_PARAM_VOICE_GAIN])
-    Lpf => @moondsp.ControlValue::of(self.params[CLAP_PARAM_CUTOFF_HZ])
-    LpfResonance => @moondsp.ControlValue::of(self.params[CLAP_PARAM_RESONANCE])
-    Pan => @moondsp.ControlValue::of(self.params[CLAP_PARAM_PAN])
+    Gain => @moondsp.ControlValue::of(self.params[PARAM_VOICE_GAIN])
+    Lpf => @moondsp.ControlValue::of(self.params[PARAM_CUTOFF_HZ])
+    LpfResonance => @moondsp.ControlValue::of(self.params[PARAM_RESONANCE])
+    Pan => @moondsp.ControlValue::of(self.params[PARAM_PAN])
     _ => @moondsp.ControlValue::absent()
   }
 }
@@ -294,7 +294,7 @@ fn ActiveNoteTable::store_handle(
 ///|
 /// Default subtractive synth graph used by the CLAP MVP. Its names and wiring
 /// are literals, so building it cannot fail.
-pub fn default_synth_template() -> @moondsp.Patch[Unit] {
+pub fn default_patch() -> @moondsp.Patch[Unit] {
   @moondsp.Patch([
     (NOTE_NODE_NAME, @moondsp.Node::constant(440.0)),
     (
@@ -336,7 +336,7 @@ pub fn default_synth_template() -> @moondsp.Patch[Unit] {
 /// cutoff, resonance and pan buses set the envelope's level, the filter and
 /// the voice's pan. A note's `Velocity` is its voice-frame gain.
 fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
-  let graph = default_synth_template()
+  let graph = default_patch()
   let bindings : Array[@moondsp.Binding[@moondsp.Control]] = [
     @moondsp.Binding::param(
       key=Note,
@@ -369,35 +369,35 @@ fn synth_template() -> @moondsp.Patch[@moondsp.Control] {
 }
 
 ///|
-pub fn ClapSynthEngine::ClapSynthEngine(
+pub fn ClapSynth::ClapSynth(
   sample_rate~ : Double = DEFAULT_SAMPLE_RATE,
   max_block_size~ : Int32 = DEFAULT_MAX_BLOCK_SIZE,
   max_voices~ : Int32 = DEFAULT_MAX_VOICES,
-) -> ClapSynthEngine raise ClapEngineError {
+) -> ClapSynth raise ClapSynthError {
   let rate = @moondsp.SampleRate(sample_rate) catch {
-    _ => raise ClapEngineError::InvalidSampleRate
+    _ => raise ClapSynthError::InvalidSampleRate
   }
   guard rate.hz() >= MIN_SAFE_SAMPLE_RATE else {
-    raise ClapEngineError::InvalidSampleRate
+    raise ClapSynthError::InvalidSampleRate
   }
   if max_block_size <= 0 {
-    raise ClapEngineError::InvalidMaxBlockSize
+    raise ClapSynthError::InvalidMaxBlockSize
   }
   if max_voices <= 0 {
-    raise ClapEngineError::InvalidMaxVoices
+    raise ClapSynthError::InvalidMaxVoices
   }
   let ctx = @moondsp.DspContext(sample_rate=rate, block_size=max_block_size) catch {
-    _ => raise ClapEngineError::InvalidMaxBlockSize
+    _ => raise ClapSynthError::InvalidMaxBlockSize
   }
   let pool = @moondsp.VoicePool(synth_template(), ctx, max_voices~) catch {
-    error => raise ClapEngineError::PoolInitFailed(error)
+    error => raise ClapSynthError::PoolInitFailed(error)
   }
   let params = FixedArray::make(5, 0.0)
-  params[CLAP_PARAM_MASTER_GAIN] = DEFAULT_MASTER_GAIN
-  params[CLAP_PARAM_VOICE_GAIN] = DEFAULT_VOICE_GAIN
-  params[CLAP_PARAM_CUTOFF_HZ] = DEFAULT_CUTOFF_HZ
-  params[CLAP_PARAM_RESONANCE] = DEFAULT_RESONANCE
-  params[CLAP_PARAM_PAN] = DEFAULT_PAN
+  params[PARAM_MASTER_GAIN] = DEFAULT_MASTER_GAIN
+  params[PARAM_VOICE_GAIN] = DEFAULT_VOICE_GAIN
+  params[PARAM_CUTOFF_HZ] = DEFAULT_CUTOFF_HZ
+  params[PARAM_RESONANCE] = DEFAULT_RESONANCE
+  params[PARAM_PAN] = DEFAULT_PAN
   {
     sample_rate,
     max_block_size,
@@ -414,28 +414,28 @@ pub fn ClapSynthEngine::ClapSynthEngine(
 }
 
 ///|
-pub fn ClapSynthEngine::master_gain(self : ClapSynthEngine) -> Double {
-  self.params[CLAP_PARAM_MASTER_GAIN]
+pub fn ClapSynth::master_gain(self : ClapSynth) -> Double {
+  self.params[PARAM_MASTER_GAIN]
 }
 
 ///|
-pub fn ClapSynthEngine::voice_gain(self : ClapSynthEngine) -> Double {
-  self.params[CLAP_PARAM_VOICE_GAIN]
+pub fn ClapSynth::voice_gain(self : ClapSynth) -> Double {
+  self.params[PARAM_VOICE_GAIN]
 }
 
 ///|
-pub fn ClapSynthEngine::cutoff_hz(self : ClapSynthEngine) -> Double {
-  self.params[CLAP_PARAM_CUTOFF_HZ]
+pub fn ClapSynth::cutoff_hz(self : ClapSynth) -> Double {
+  self.params[PARAM_CUTOFF_HZ]
 }
 
 ///|
-pub fn ClapSynthEngine::resonance(self : ClapSynthEngine) -> Double {
-  self.params[CLAP_PARAM_RESONANCE]
+pub fn ClapSynth::resonance(self : ClapSynth) -> Double {
+  self.params[PARAM_RESONANCE]
 }
 
 ///|
-pub fn ClapSynthEngine::pan(self : ClapSynthEngine) -> Double {
-  self.params[CLAP_PARAM_PAN]
+pub fn ClapSynth::pan(self : ClapSynth) -> Double {
+  self.params[PARAM_PAN]
 }
 
 ///|
@@ -452,8 +452,8 @@ fn note_map_key(note_id : Int32, key : Int32) -> Int32 {
 }
 
 ///|
-fn ClapSynthEngine::release_active_note_index(
-  self : ClapSynthEngine,
+fn ClapSynth::release_active_note_index(
+  self : ClapSynth,
   index : Int32,
 ) -> Bool {
   if !self.active_notes.is_used(index) {
@@ -465,10 +465,7 @@ fn ClapSynthEngine::release_active_note_index(
 }
 
 ///|
-fn ClapSynthEngine::release_active_note(
-  self : ClapSynthEngine,
-  map_key : Int32,
-) -> Bool {
+fn ClapSynth::release_active_note(self : ClapSynth, map_key : Int32) -> Bool {
   match self.active_notes.index_for_map_key(map_key) {
     None => false
     Some(index) => self.release_active_note_index(index)
@@ -476,8 +473,8 @@ fn ClapSynthEngine::release_active_note(
 }
 
 ///|
-fn ClapSynthEngine::release_active_note_matching_key(
-  self : ClapSynthEngine,
+fn ClapSynth::release_active_note_matching_key(
+  self : ClapSynth,
   map_key : Int32,
   key : Int32,
 ) -> Bool {
@@ -489,8 +486,8 @@ fn ClapSynthEngine::release_active_note_matching_key(
 }
 
 ///|
-fn ClapSynthEngine::release_active_notes_by_key(
-  self : ClapSynthEngine,
+fn ClapSynth::release_active_notes_by_key(
+  self : ClapSynth,
   key : Int32,
 ) -> Bool {
   let mut released = false
@@ -506,8 +503,8 @@ fn ClapSynthEngine::release_active_notes_by_key(
 }
 
 ///|
-pub fn ClapSynthEngine::note_on(
-  self : ClapSynthEngine,
+pub fn ClapSynth::note_on(
+  self : ClapSynth,
   note_id~ : Int32,
   key~ : Int32,
   velocity~ : Double,
@@ -532,8 +529,8 @@ pub fn ClapSynthEngine::note_on(
 }
 
 ///|
-pub fn ClapSynthEngine::note_off(
-  self : ClapSynthEngine,
+pub fn ClapSynth::note_off(
+  self : ClapSynth,
   note_id~ : Int32,
   key~ : Int32,
 ) -> Bool {
@@ -554,14 +551,14 @@ pub fn ClapSynthEngine::note_off(
 }
 
 ///|
-pub fn ClapSynthEngine::all_notes_off(self : ClapSynthEngine) -> Unit {
+pub fn ClapSynth::all_notes_off(self : ClapSynth) -> Unit {
   self.pool.note_off_all()
   self.active_notes.clear_all()
 }
 
 ///|
-fn ClapSynthEngine::store_param(
-  self : ClapSynthEngine,
+fn ClapSynth::store_param(
+  self : ClapSynth,
   id : Int32,
   value : Double,
   min : Double,
@@ -573,56 +570,44 @@ fn ClapSynthEngine::store_param(
 }
 
 ///|
-pub fn ClapSynthEngine::set_master_gain(
-  self : ClapSynthEngine,
-  value : Double,
-) -> Bool {
-  self.store_param(CLAP_PARAM_MASTER_GAIN, value, 0.0, MAX_GAIN)
+pub fn ClapSynth::set_master_gain(self : ClapSynth, value : Double) -> Bool {
+  self.store_param(PARAM_MASTER_GAIN, value, 0.0, MAX_GAIN)
 }
 
 ///|
-pub fn ClapSynthEngine::set_voice_gain(
-  self : ClapSynthEngine,
-  value : Double,
-) -> Bool {
-  self.store_param(CLAP_PARAM_VOICE_GAIN, value, 0.0, MAX_GAIN)
+pub fn ClapSynth::set_voice_gain(self : ClapSynth, value : Double) -> Bool {
+  self.store_param(PARAM_VOICE_GAIN, value, 0.0, MAX_GAIN)
 }
 
 ///|
-pub fn ClapSynthEngine::set_cutoff_hz(
-  self : ClapSynthEngine,
-  value : Double,
-) -> Bool {
+pub fn ClapSynth::set_cutoff_hz(self : ClapSynth, value : Double) -> Bool {
   value < self.sample_rate * 0.5 &&
-  self.store_param(CLAP_PARAM_CUTOFF_HZ, value, MIN_CUTOFF_HZ, MAX_CUTOFF_HZ)
+  self.store_param(PARAM_CUTOFF_HZ, value, MIN_CUTOFF_HZ, MAX_CUTOFF_HZ)
 }
 
 ///|
-pub fn ClapSynthEngine::set_resonance(
-  self : ClapSynthEngine,
-  value : Double,
-) -> Bool {
-  self.store_param(CLAP_PARAM_RESONANCE, value, MIN_RESONANCE, MAX_RESONANCE)
+pub fn ClapSynth::set_resonance(self : ClapSynth, value : Double) -> Bool {
+  self.store_param(PARAM_RESONANCE, value, MIN_RESONANCE, MAX_RESONANCE)
 }
 
 ///|
-pub fn ClapSynthEngine::set_pan(self : ClapSynthEngine, value : Double) -> Bool {
-  self.store_param(CLAP_PARAM_PAN, value, -1.0, 1.0)
+pub fn ClapSynth::set_pan(self : ClapSynth, value : Double) -> Bool {
+  self.store_param(PARAM_PAN, value, -1.0, 1.0)
 }
 
 ///|
 /// Flat integer-parameter dispatcher intended for the C CLAP bridge.
-pub fn ClapSynthEngine::set_param(
-  self : ClapSynthEngine,
+pub fn ClapSynth::set_param(
+  self : ClapSynth,
   param_id : Int32,
   value : Double,
 ) -> Bool {
   match param_id {
-    CLAP_PARAM_MASTER_GAIN => self.set_master_gain(value)
-    CLAP_PARAM_VOICE_GAIN => self.set_voice_gain(value)
-    CLAP_PARAM_CUTOFF_HZ => self.set_cutoff_hz(value)
-    CLAP_PARAM_RESONANCE => self.set_resonance(value)
-    CLAP_PARAM_PAN => self.set_pan(value)
+    PARAM_MASTER_GAIN => self.set_master_gain(value)
+    PARAM_VOICE_GAIN => self.set_voice_gain(value)
+    PARAM_CUTOFF_HZ => self.set_cutoff_hz(value)
+    PARAM_RESONANCE => self.set_resonance(value)
+    PARAM_PAN => self.set_pan(value)
     _ => false
   }
 }
@@ -630,10 +615,7 @@ pub fn ClapSynthEngine::set_param(
 ///|
 /// Render `frame_count` frames, from 1 to `max_block_size`, and return the
 /// count; any other count renders nothing and returns 0.
-pub fn ClapSynthEngine::process(
-  self : ClapSynthEngine,
-  frame_count : Int32,
-) -> Int32 {
+pub fn ClapSynth::process(self : ClapSynth, frame_count : Int32) -> Int32 {
   guard frame_count >= 1 && frame_count <= self.max_block_size else {
     self.last_frame_count = 0
     return 0
@@ -668,17 +650,11 @@ fn checked_sample(
 }
 
 ///|
-pub fn ClapSynthEngine::left_sample(
-  self : ClapSynthEngine,
-  index : Int32,
-) -> Float {
+pub fn ClapSynth::left_sample(self : ClapSynth, index : Int32) -> Float {
   checked_sample(self.output.left(), index, self.last_frame_count)
 }
 
 ///|
-pub fn ClapSynthEngine::right_sample(
-  self : ClapSynthEngine,
-  index : Int32,
-) -> Float {
+pub fn ClapSynth::right_sample(self : ClapSynth, index : Int32) -> Float {
   checked_sample(self.output.right(), index, self.last_frame_count)
 }

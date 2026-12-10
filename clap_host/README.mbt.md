@@ -1,7 +1,7 @@
 # CLAP host primitive bridge
 
 `clap_host` provides a flat, primitive C-ABI bridge between the C CLAP plugin
-shim (`moondsp_clap.c`) and MoonBit's `ClapSynthEngine`. It exposes integer
+shim (`moondsp_clap.c`) and MoonBit's `ClapSynth`. It exposes integer
 handles, primitive scalar types (`Float`, `Double`, `Int`, `Bool`), and direct sample
 accessors without leaking MoonBit object references or complex memory layouts
 across the foreign function boundary.
@@ -17,14 +17,14 @@ In moondsp's native CLAP bridge, `clap_host` serves as the immediate boundary:
    ↓ C ABI bridge
 [ clap_host ] ← (flat primitive handles: engine_create, engine_process, etc.)
    ↓ MoonBit native objects
-[ clap_engine ] (ClapSynthEngine polyphonic synth)
+[ clap_engine ] (ClapSynth polyphonic synth)
 ```
 
 - **Upstream consumers**: [`clap_plugin/`](../clap_plugin/) re-exports these
   functions under stable `mb_engine_*` C names with `#export_name`, declared in
   `moondsp_clap_moonbit.h` for `moondsp_clap.c`.
 - **Downstream dependencies**: [`clap_engine/`](../clap_engine/) provides the
-  underlying `ClapSynthEngine` instances referenced by the integer handles.
+  underlying `ClapSynth` instances referenced by the integer handles.
 
 ## API quick reference
 

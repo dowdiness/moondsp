@@ -15,7 +15,7 @@ In moondsp's native audio architecture, `clap_plugin` sits at the boundary betwe
    ↓ C ABI bridge
 [ clap_host ] (Flat primitive integer-handle bridge)
    ↓ Native objects
-[ clap_engine ] (ClapSynthEngine polyphonic synth core)
+[ clap_engine ] (ClapSynth polyphonic synth core)
    ↓
 [ voice ] / [ graph ] / [ dsp ]
 ```

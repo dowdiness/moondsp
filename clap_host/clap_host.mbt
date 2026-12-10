@@ -1,5 +1,5 @@
 ///|
-let engine_slots : Array[@engine.ClapSynthEngine?] = []
+let engine_slots : Array[@engine.ClapSynth?] = []
 
 ///|
 fn handle_to_index(handle : Int32) -> Int32 {
@@ -17,13 +17,13 @@ fn valid_handle_index(handle : Int32) -> Int32? {
 }
 
 ///|
-fn push_engine(engine : @engine.ClapSynthEngine) -> Int32 {
+fn push_engine(engine : @engine.ClapSynth) -> Int32 {
   engine_slots.push(Some(engine))
   engine_slots.length()
 }
 
 ///|
-fn get_engine(handle : Int32) -> @engine.ClapSynthEngine? {
+fn get_engine(handle : Int32) -> @engine.ClapSynth? {
   match valid_handle_index(handle) {
     Some(index) => engine_slots[index]
     None => None
@@ -41,9 +41,7 @@ pub fn engine_create(
   max_block_size : Int32,
   max_voices : Int32,
 ) -> Int32 {
-  try
-    @engine.ClapSynthEngine(sample_rate~, max_block_size~, max_voices~)
-  catch {
+  try @engine.ClapSynth(sample_rate~, max_block_size~, max_voices~) catch {
     _ => 0
   } noraise {
     engine => push_engine(engine)

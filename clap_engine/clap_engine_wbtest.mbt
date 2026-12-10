@@ -7,10 +7,10 @@ test "a note starts from its key, velocity and each parameter bus, and reads no 
   let expected : Map[@moondsp.Control, Double] = Map([
     (Note, 69.0),
     (Velocity, 0.5),
-    (Gain, params[CLAP_PARAM_VOICE_GAIN]),
-    (Lpf, params[CLAP_PARAM_CUTOFF_HZ]),
-    (LpfResonance, params[CLAP_PARAM_RESONANCE]),
-    (Pan, params[CLAP_PARAM_PAN]),
+    (Gain, params[PARAM_VOICE_GAIN]),
+    (Lpf, params[PARAM_CUTOFF_HZ]),
+    (LpfResonance, params[PARAM_RESONANCE]),
+    (Pan, params[PARAM_PAN]),
   ])
   for key in @moondsp.Control::all() {
     let value = @moondsp.ControlSource::value(note, key)
@@ -24,17 +24,13 @@ test "a note starts from its key, velocity and each parameter bus, and reads no 
 ///|
 test "a note-on the voice pool refuses leaves the earlier note on its key sounding" {
   for note_id in [-1, 5] {
-    let engine = ClapSynthEngine(
-      sample_rate=48000.0,
-      max_block_size=64,
-      max_voices=2,
-    )
+    let engine = ClapSynth(sample_rate=48000.0, max_block_size=64, max_voices=2)
     assert_true(engine.note_on(note_id~, key=60, velocity=1.0))
     let held = engine.started.handle()
     // A cutoff outside the filter's domain, which the host setter refuses.
-    engine.params[CLAP_PARAM_CUTOFF_HZ] = 0.0
+    engine.params[PARAM_CUTOFF_HZ] = 0.0
     assert_true(!engine.note_on(note_id~, key=60, velocity=1.0))
-    engine.params[CLAP_PARAM_CUTOFF_HZ] = DEFAULT_CUTOFF_HZ
+    engine.params[PARAM_CUTOFF_HZ] = DEFAULT_CUTOFF_HZ
     assert_true(
       engine.pool.voice_state(held) is @moondsp.VoiceState::Active,
       msg="\{note_id}",
@@ -46,11 +42,7 @@ test "a note-on the voice pool refuses leaves the earlier note on its key soundi
 ///|
 test "retriggering a key in a full pool reuses that key's voice and cuts no other note" {
   for note_id in [-1, 5] {
-    let engine = ClapSynthEngine(
-      sample_rate=48000.0,
-      max_block_size=64,
-      max_voices=2,
-    )
+    let engine = ClapSynth(sample_rate=48000.0, max_block_size=64, max_voices=2)
     // The other key's note is the oldest, the voice a full pool steals.
     assert_true(engine.note_on(note_id=-1, key=64, velocity=1.0))
     let other = engine.started.handle()
