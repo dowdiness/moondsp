@@ -39,8 +39,6 @@ pub fn is_stage_time(Double) -> Bool
 
 pub fn is_sustain_level(Double) -> Bool
 
-pub fn[T : ArithSym] lin_map(T, Double, Double, Double, Double) -> T
-
 pub fn max_feedback_amount() -> Double
 
 pub fn max_pulse_width() -> Double
@@ -55,9 +53,13 @@ pub fn pan_left_gain(PanPosition) -> Float
 
 pub fn pan_right_gain(PanPosition) -> Float
 
-pub fn[T : ArithSym] range(T, Double, Double) -> T
+pub fn[T : ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_min~ : Double, to_max~ : Double) -> T
 
 pub fn sanitize_buffer(AudioBuffer, Int32) -> Int32
+
+pub fn[T : ArithSym] scale_bipolar(T, from~ : Double, to~ : Double) -> T
+
+pub fn[T : ArithSym] scale_unit(T, from~ : Double, to~ : Double) -> T
 
 // Errors
 #derive(@debug.Debug)

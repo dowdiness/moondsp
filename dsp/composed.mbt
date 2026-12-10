@@ -1,28 +1,40 @@
 ///|
-/// Maps [-1, 1] -> [lo, hi]. Only requires ArithSym.
-pub fn[T : ArithSym] range(input : T, lo : Double, hi : Double) -> T {
+/// Map a bipolar signal in `[-1, 1]` linearly to `[from, to]`.
+/// Only requires `ArithSym`.
+pub fn[T : ArithSym] scale_bipolar(
+  input : T,
+  from~ : Double,
+  to~ : Double,
+) -> T {
   T::mix(
-    T::mul(T::mix(input, T::constant(1.0)), T::constant(0.5 * (hi - lo))),
-    T::constant(lo),
+    T::mul(T::mix(input, T::constant(1.0)), T::constant(0.5 * (to - from))),
+    T::constant(from),
   )
 }
 
 ///|
-/// Maps [in_lo, in_hi] -> [out_lo, out_hi]. Only requires ArithSym.
-/// Precondition: in_lo != in_hi (division by zero otherwise).
-pub fn[T : ArithSym] lin_map(
+/// Map a unipolar signal in `[0, 1]` linearly to `[from, to]`.
+/// Only requires `ArithSym`.
+pub fn[T : ArithSym] scale_unit(input : T, from~ : Double, to~ : Double) -> T {
+  T::mix(T::mul(input, T::constant(to - from)), T::constant(from))
+}
+
+///|
+/// Map a signal linearly from `[from_min, from_max]` to `[to_min, to_max]`.
+/// Only requires `ArithSym`.
+pub fn[T : ArithSym] remap(
   input : T,
-  in_lo : Double,
-  in_hi : Double,
-  out_lo : Double,
-  out_hi : Double,
+  from_min~ : Double,
+  from_max~ : Double,
+  to_min~ : Double,
+  to_max~ : Double,
 ) -> T {
-  if in_hi == in_lo {
-    return T::constant(out_lo)
+  if from_max == from_min {
+    return T::constant(to_min)
   }
-  let scale = (out_hi - out_lo) / (in_hi - in_lo)
+  let scale = (to_max - to_min) / (from_max - from_min)
   T::mix(
-    T::mul(T::mix(input, T::constant(-in_lo)), T::constant(scale)),
-    T::constant(out_lo),
+    T::mul(T::mix(input, T::constant(-from_min)), T::constant(scale)),
+    T::constant(to_min),
   )
 }

@@ -126,43 +126,69 @@ test "DspSym gain" {
 }
 
 ///|
-test "range maps -1 to lo" {
+test "scale_bipolar maps -1 to from" {
   let input : Eval = @moondsp.ArithSym::constant(-1.0)
-  let result = @moondsp.range(input, 200.0, 400.0)
+  let result = @moondsp.scale_bipolar(input, from=200.0, to=400.0)
   @debug.assert_eq(result.value, 200.0)
 }
 
 ///|
-test "range maps 1 to hi" {
+test "scale_bipolar maps 1 to to" {
   let input : Eval = @moondsp.ArithSym::constant(1.0)
-  let result = @moondsp.range(input, 200.0, 400.0)
+  let result = @moondsp.scale_bipolar(input, from=200.0, to=400.0)
   @debug.assert_eq(result.value, 400.0)
 }
 
 ///|
-test "range maps 0 to midpoint" {
+test "scale_bipolar maps 0 to midpoint" {
   let input : Eval = @moondsp.ArithSym::constant(0.0)
-  let result = @moondsp.range(input, 200.0, 400.0)
+  let result = @moondsp.scale_bipolar(input, from=200.0, to=400.0)
   @debug.assert_eq(result.value, 300.0)
 }
 
 ///|
-test "lin_map maps in_lo to out_lo" {
+test "scale_unit maps [0, 1] to [from, to]" {
+  let zero : Eval = @moondsp.ArithSym::constant(0.0)
+  let one : Eval = @moondsp.ArithSym::constant(1.0)
+  @debug.assert_eq(@moondsp.scale_unit(zero, from=50.0, to=150.0).value, 50.0)
+  @debug.assert_eq(@moondsp.scale_unit(one, from=50.0, to=150.0).value, 150.0)
+}
+
+///|
+test "remap maps from_min to to_min" {
   let input : Eval = @moondsp.ArithSym::constant(0.0)
-  let result = @moondsp.lin_map(input, 0.0, 10.0, 100.0, 200.0)
+  let result = @moondsp.remap(
+    input,
+    from_min=0.0,
+    from_max=10.0,
+    to_min=100.0,
+    to_max=200.0,
+  )
   @debug.assert_eq(result.value, 100.0)
 }
 
 ///|
-test "lin_map maps in_hi to out_hi" {
+test "remap maps from_max to to_max" {
   let input : Eval = @moondsp.ArithSym::constant(10.0)
-  let result = @moondsp.lin_map(input, 0.0, 10.0, 100.0, 200.0)
+  let result = @moondsp.remap(
+    input,
+    from_min=0.0,
+    from_max=10.0,
+    to_min=100.0,
+    to_max=200.0,
+  )
   @debug.assert_eq(result.value, 200.0)
 }
 
 ///|
-test "lin_map with in_lo == in_hi returns out_lo fallback" {
+test "remap with from_min == from_max returns to_min" {
   let input : Eval = @moondsp.ArithSym::constant(5.0)
-  let result = @moondsp.lin_map(input, 3.0, 3.0, 0.0, 100.0)
-  @debug.assert_eq(result.value, 0.0) // out_lo = 0.0
+  let result = @moondsp.remap(
+    input,
+    from_min=3.0,
+    from_max=3.0,
+    to_min=0.0,
+    to_max=100.0,
+  )
+  @debug.assert_eq(result.value, 0.0)
 }

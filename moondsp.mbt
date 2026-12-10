@@ -78,8 +78,9 @@ pub using @dsp {
   pan_right_gain,
 
   // Tagless compositions
-  range,
-  lin_map,
+  scale_bipolar,
+  scale_unit,
+  remap,
 
   // Demo
   type DemoSource,
